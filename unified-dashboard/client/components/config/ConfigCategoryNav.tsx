@@ -8,7 +8,7 @@ export interface ConfigCategoryNavItem { name: string; label: string }
 
 const japaneseNavLabels: Readonly<Record<string, string>> = {
   persistent: "常駐セッション",
-  persistent_defaults: "常駐の既定モデル",
+  persistent_defaults: "既定モデル",
   agents: "プロフィール",
   coding_agents: "エージェント接続",
 };
@@ -53,7 +53,8 @@ export function ConfigCategoryNav({ categories, tabs, activeCategory, onSelect, 
   return <nav ref={navRef} aria-label={t("settings.category")} data-testid="config-category-nav" className="config-category-nav">
     {groups.filter(group => group.items.length).map(group => <section key={group.label}>
       {showGroupLabels ? <h3>{group.label}</h3> : null}
-      {group.items.map(({ name, label, Icon, navLabel }) => <button key={name} type="button" aria-label={navLabel ? label : undefined}
+      {group.items.map(({ name, label, Icon, navLabel }) => <button key={name} type="button"
+        aria-label={navLabel && !label.includes(navLabel) ? `${navLabel}（${label}）` : navLabel ? label : undefined}
         aria-current={activeCategory === name ? "page" : undefined}
         onClick={() => { clickedRef.current = name; onSelect(name); }} className={cn("config-category-item", activeCategory === name && "is-active")}>
         <Icon className="size-4" aria-hidden="true"/><span>{navLabel ?? label}</span><ChevronRight className="config-category-chevron size-4" aria-hidden="true"/>

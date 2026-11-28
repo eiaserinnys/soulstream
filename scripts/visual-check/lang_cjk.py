@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from copy import deepcopy
 from pathlib import Path
 import re
@@ -13,7 +14,7 @@ from playwright.sync_api import expect, sync_playwright
 from cards_i18n import CardsFake, DETAIL, DETAIL_ID, select_tab
 from persistent_i18n import FIXTURE_MODULE, PersistentFake
 from sessions_i18n import copy_for
-from settings_i18n import capture, focus, page_for, start_vite
+from settings_i18n import capture, page_for, start_vite
 from settings_toolbar_fakes import SESSION_ID, open_settings
 
 NAMES = ("한국어", "English", "日本語", "简体中文")
@@ -73,10 +74,18 @@ def record(page, out, notes, language, screen, width, region):
     print(f"{language}-{screen}-{width}", flush=True)
 
 
+def focus_label(page):
+    return page.evaluate("""() => {
+      const el = document.activeElement;
+      if (!el || el === document.body) return 'BODY';
+      return el.getAttribute('aria-label') || el.textContent.trim().slice(0, 60) || el.tagName;
+    }""")
+
+
 def select_language(page, fake, out, notes, operations, language, width):
     open_settings(page)
     dialog = page.locator('[data-slot="dialog-popup"]')
-    first_focus = focus(page)
+    first_focus = focus_label(page)
     appearance = copy_for("ko", "settings")["tabs"]["appearance"]["label"]
     dialog.get_by_role("button", name=appearance, exact=True).click()
     field = page.get_by_role("combobox", name=copy_for("ko", "settings")["language"], exact=True)
@@ -102,23 +111,26 @@ def select_language(page, fake, out, notes, operations, language, width):
             expect(page.get_by_role("option", name=name, exact=True)).to_be_visible()
         expect(page.get_by_role("option", name="日本語", exact=True).locator(".break-keep")).to_have_css("word-break", "normal")
         record(page, out, notes, language, "language", width, dialog)
+        menu_focus = focus_label(page)
         page.keyboard.press("Escape")
         expect(field).to_be_focused()
+        operations.append((f"{language} {width}px 언어 목록", "언어 버튼에서 Enter",
+                           menu_focus, "네 언어 목록 열림", "목록 닫힘", focus_label(page)))
         page.keyboard.press("Tab")
-        assert focus(page)["inside"]
+        assert dialog.evaluate("el => el.contains(document.activeElement)")
         field.focus()
         page.set_viewport_size({"width": 360, "height": 800})
         expect(field).to_be_visible()
         page.set_viewport_size({"width": width, "height": 900})
         expect(field).to_be_visible()
-        operations.append(f"- {language} 언어 선택 Enter/Esc 후 선택 버튼에 초점, "
-                          f"Tab 초점은 창 내부, 1440→360→1440에서 언어 행 보임. 첫 초점 {first_focus}.")
+        operations.append(f"- {language} Tab 초점은 설정 창 안에 있으며 1440→360→1440에서 언어 행이 보인다.")
     else:
         page.locator(".config-detail").get_by_role("button", name=settings["allSettings"], exact=True).click()
         record(page, out, notes, language, "settings-tabs", width, dialog)
     page.keyboard.press("Escape")
     expect(dialog).to_have_count(0)
-    operations.append(f"- {language} {width}px 설정 창 닫은 뒤 초점 {focus(page)}.")
+    operations.append((f"{language} {width}px 설정 창", "툴바 설정 버튼", first_focus,
+                       "언어 목록에서 선택", "설정 창 닫힘", focus_label(page)))
 
 
 def dashboard(browser, base, out, notes, operations, language, width):
@@ -144,7 +156,7 @@ def dashboard(browser, base, out, notes, operations, language, width):
         board.locator(f'[data-card-id="{DETAIL_ID}"] .v3-postit-open').click()
         detail = page.get_by_test_id("card-detail")
         expect(detail.locator(".v3-card-title-button")).to_have_text(SAMPLES[language][0])
-        opened_focus = focus(page)
+        opened_focus = focus_label(page)
         expect(detail.get_by_test_id("card-check-items").get_by_text("Confirm the release window")).to_be_visible()
         record(page, out, notes, language, "detail", width, detail)
         if language == "ko":
@@ -171,7 +183,8 @@ def dashboard(browser, base, out, notes, operations, language, width):
         operations.append(f"- {language} {width}px 요청 본문 {measurements}.")
         page.keyboard.press("Escape")
         expect(detail).to_have_count(0)
-        operations.append(f"- {language} {width}px 카드 상세 첫 초점 {opened_focus}, Esc 후 {focus(page)}.")
+        operations.append((f"{language} {width}px 카드 상세", "판의 카드 버튼", opened_focus,
+                           "기본 제출 동작 없음", "카드 상세 닫힘", focus_label(page)))
     except Exception:
         print(f"{language} {width}px, html lang={page.locator('html').get_attribute('lang')}", flush=True)
         print(page.locator("body").inner_text()[:1800], flush=True)
@@ -219,45 +232,191 @@ def card_recovery(browser, base, out, notes, operations):
         context.close()
 
 
+def accessible_labels(controls):
+    labels = []
+    for control in controls.all():
+        visible = control.evaluate("""el => [...el.childNodes].filter(node =>
+          node.nodeType === Node.TEXT_NODE || (node.nodeType === Node.ELEMENT_NODE
+          && !node.matches('[aria-hidden="true"], .sr-only')))
+          .map(node => node.textContent).join('').trim()""")
+        name = re.search(r'(?m)^- (?:button|tab) "([^"]+)"', control.aria_snapshot())
+        labels.append({"visible": visible, "name": name[1] if name else ""})
+    return labels
+
+
+def layout_review(browser, base, out, language):
+    fake = CjkCards(language)
+    fake.preferences["language"] = language
+    context, page, _ = page_for(browser, base, 1440, language, fake)
+    results = {}
+    failures = []
+    try:
+        expect(page.locator("html")).to_have_attribute("lang", language)
+        panel = page.get_by_test_id("v3-session-panel")
+        board = page.locator(".v3-card-board")
+        expect(board.locator('[data-board-column="review"]')).to_be_visible()
+        page.evaluate("() => document.fonts.ready")
+        if language == "ja":
+            for width in (1280, 1440, 1920):
+                page.set_viewport_size({"width": width, "height": 900})
+                status = panel.locator(".v3-run-row:has(.v3-status-label)")
+                boxes = status.evaluate_all("""rows => rows.flatMap(row => {
+                  const chip = row.querySelector('.v3-status-label');
+                  const preview = row.matches('[data-session-id]') ? row.querySelector('.v3-run-copy small') : null;
+                  const measure = el => ({text: el.textContent.trim(), scroll: el.scrollWidth, client: el.clientWidth});
+                  const label = measure(chip);
+                  const emptyPreview = preview ? measure(preview) : null;
+                  const original = chip.textContent;
+                  const longest = ['キャンセル済み', 'レビュー待ち'].map(text => {
+                    chip.textContent = text;
+                    return measure(chip);
+                  });
+                  chip.textContent = original;
+                  return [label, ...(emptyPreview ? [emptyPreview] : []), ...longest];
+                })""")
+                results[f"session-panel-{width}"] = boxes
+                if len(boxes) != 7 or any(box["scroll"] > box["client"] for box in boxes):
+                    failures.append(f"session-panel-{width}: {boxes}")
+                capture(page, out, f"{language}-sessions-{width}.png")
+
+            page.set_viewport_size({"width": 1440, "height": 900})
+            header = board.locator("xpath=..").locator(".v3-folder-card-head")
+            positions = header.evaluate("""head => {
+              const rect = el => el.getBoundingClientRect();
+              const controls = [...head.querySelectorAll('.v3-card-actions button')].map(rect);
+              const toggle = rect(head.querySelector('[role="switch"]'));
+              return {
+                actionTops: controls.map(box => Math.round(box.top)),
+                oneRow: controls.every(box => box.top < toggle.bottom && toggle.top < box.bottom),
+                toggleTop: Math.round(toggle.top),
+                columnTop: Math.round(rect(head.parentElement.querySelector('[data-board-column]')).top)
+              };
+            }""")
+            results["board-header-1440"] = positions
+            if (len(positions["actionTops"]) != 3 or len(set(positions["actionTops"])) != 1
+                    or not positions["oneRow"]
+                    or abs(positions["columnTop"] - 141) > 1):
+                failures.append(f"board-header-1440: {positions}")
+            capture(page, out, f"{language}-board-1440.png")
+
+            open_settings(page)
+            nav = page.get_by_test_id("config-category-nav").locator("button[aria-label]")
+            settings = accessible_labels(nav)
+            results["settings-names"] = settings
+            tabs_copy = copy_for(language, "settings")["tabs"]
+            full_names = [tabs_copy[key]["label"] for key in ("persistent", "persistent_defaults", "agents", "coding_agents")]
+            if len(settings) != len(full_names) or any(
+                not row["visible"] or row["visible"] not in row["name"] or full not in row["name"]
+                for row, full in zip(settings, full_names)
+            ):
+                failures.append(f"settings-names: {settings}")
+            page.keyboard.press("Escape")
+
+        page.set_viewport_size({"width": 360, "height": 800})
+        tabs = page.locator(".v3-mobile-tab[aria-label]")
+        expect(tabs).to_have_count(2)
+        mobile = accessible_labels(tabs)
+        results["mobile-names"] = mobile
+        folder_word = "フォルダ" if language == "ja" else "文件夹"
+        folder_copy = copy_for(language, "folders")
+        mobile_full = [folder_copy["mobile"]["allFolders"], folder_copy["common"]["folder"]]
+        if any(folder_word not in row["visible"] or row["visible"] not in row["name"] or full not in row["name"]
+               for row, full in zip(mobile, mobile_full)):
+            failures.append(f"mobile-names: {mobile}")
+        mobile_lines = page.locator(".v3-mobile-tab").evaluate_all("""buttons => buttons.map(button => {
+          const text = [...button.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+          const range = document.createRange();
+          range.selectNode(text);
+          return range.getClientRects().length;
+        })""")
+        results["mobile-label-lines"] = mobile_lines
+        if len(mobile_lines) != 4 or any(lines != 1 for lines in mobile_lines):
+            failures.append(f"mobile-label-lines: {mobile_lines}")
+        tab_bar = page.locator(".v3-mobile-tabs").evaluate("el => ({scroll: el.scrollWidth, client: el.clientWidth})")
+        results["mobile-tab-bar"] = tab_bar
+        if tab_bar["scroll"] > tab_bar["client"]:
+            failures.append(f"mobile-tab-bar: {tab_bar}")
+        capture(page, out, f"{language}-board-360.png")
+        if language == "ja":
+            board.locator(f'[data-card-id="{DETAIL_ID}"] .v3-postit-open').click()
+            detail = page.get_by_test_id("card-detail")
+            expect(detail.locator(".v3-card-title-button")).to_have_text(SAMPLES[language][0])
+            for width in (360, 375, 390, 414):
+                page.set_viewport_size({"width": width, "height": 800})
+                tops = detail.locator(".v3-card-detail-tab").evaluate_all(
+                    "tabs => tabs.map(tab => Math.round(tab.getBoundingClientRect().top))"
+                )
+                results[f"detail-tabs-{width}"] = tops
+                if len(tops) != 4 or len(set(tops)) != 1:
+                    failures.append(f"detail-tabs-{width}: {tops}")
+                capture(page, out, f"{language}-detail-{width}.png")
+    finally:
+        context.close()
+        (out / f"layout-{language}.json").write_text(
+            json.dumps({"measurements": results, "failures": failures}, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+    return failures
+
+
+def capture_dashboard(browser, base, out, notes, operations, languages):
+    for language in languages:
+        widths = (1440,) if language == "ko" else (1440, 360)
+        for width in widths:
+            dashboard(browser, base, out, notes, operations, language, width)
+        if language != "ko":
+            pas(browser, base, out, notes, language)
+    if "ja" in languages:
+        card_recovery(browser, base, out, notes, operations)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path, help="Directory for screenshots and operations.md")
     parser.add_argument("--language", choices=tuple(SAMPLES), help="Run one language and write a separate operations file")
+    parser.add_argument("--layout-only", action="store_true", help="Measure the CJK layout and accessible-name contracts")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    notes, operations = [], []
+    notes, operations, layout_failures = [], [], []
     proc, base = start_vite()
     print(f"Vite PID {proc.pid} at {base}", flush=True)
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             languages = (args.language,) if args.language else tuple(SAMPLES)
-            for language in languages:
-                if language == "ko":
-                    dashboard(browser, base, args.output, notes, operations, language, 1440)
-                    continue
-                for width in (1440, 360):
-                    dashboard(browser, base, args.output, notes, operations, language, width)
-                pas(browser, base, args.output, notes, language)
-            if args.language in (None, "ja"):
-                card_recovery(browser, base, args.output, notes, operations)
+            if args.layout_only:
+                for language in languages:
+                    if language != "ko":
+                        layout_failures.extend(layout_review(browser, base, args.output, language))
+            else:
+                capture_dashboard(browser, base, args.output, notes, operations, languages)
+
     finally:
         if proc.poll() is None:
             proc.terminate()
         proc.wait(timeout=20)
-        report = f"operations-{args.language}.md" if args.language else "operations.md"
-        command = f"python3 -P scripts/visual-check/lang_cjk.py --output {args.output}"
-        if args.language:
-            command += f" --language {args.language}"
-        (args.output / report).write_text("\n".join([
-            "# 조작 결과", "",
-            f"`{command}`", "",
-            "Vite 개발 서버, Chromium, 개발 로그인과 브라우저 API 대역으로 확인했다.",
-            "", "## 장면별 측정", "",
-            "| 캡처 | 장면 좌우 / 문서 너비 | 버튼·탭의 스크롤 폭 초과 | 노출된 번역 키 |",
-            "| --- | --- | --- | --- |", *notes,
-            "", "## 직접 조작", "", *operations, "",
-        ]), encoding="utf-8")
+    if args.layout_only:
+        if layout_failures:
+            raise SystemExit("\n".join(layout_failures))
+        print("CJK layout and accessible names passed", flush=True)
+        return
+    report = f"operations-{args.language}.md" if args.language else "operations.md"
+    command = f"python3 -P scripts/visual-check/lang_cjk.py --output {args.output}"
+    if args.language:
+        command += f" --language {args.language}"
+    (args.output / report).write_text("\n".join([
+        "# 조작 결과", "",
+        f"`{command}`", "",
+        "Vite 개발 서버, Chromium, 개발 로그인과 브라우저 API 대역으로 확인했다.",
+        "", "## 장면별 측정", "",
+        "| 캡처 | 장면 좌우 / 문서 너비 | 버튼·탭의 스크롤 폭 초과 | 노출된 번역 키 |",
+        "| --- | --- | --- | --- |", *notes,
+        "", "## 대화상자와 줄 안 편집", "",
+        "| 대상 | 여는 법 | 첫 초점 | Enter | Esc | 닫은 뒤 초점 |",
+        "| --- | --- | --- | --- | --- | --- |",
+        *["| " + " | ".join(row) + " |" for row in operations if isinstance(row, tuple)],
+        "", "## 직접 조작", "", *[row for row in operations if isinstance(row, str)], "",
+    ]), encoding="utf-8")
 
 
 if __name__ == "__main__":

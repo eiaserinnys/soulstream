@@ -12,8 +12,8 @@ const TABS: ReadonlyArray<{ id: MobilePlannerTab; icon: string; label: string }>
   { id: "chat", icon: "💬", label: "folders.mobile.chat" },
 ];
 const folderTabLabels: Readonly<Record<string, { projects: string; task: string }>> = {
-  ja: { projects: "フォルダ", task: "詳細" },
-  "zh-Hans": { projects: "文件夹", task: "详情" },
+  ja: { projects: "全フォルダ", task: "フォルダ" },
+  "zh-Hans": { projects: "全文件夹", task: "文件夹" },
 };
 
 export function MobilePlannerTabs({
@@ -45,7 +45,7 @@ export function MobilePlannerTabs({
           type="button"
           className={`v3-mobile-tab${activeTab === tab.id ? " is-active" : ""}`}
           role="tab"
-          aria-label={shortLabel ? label : undefined}
+          aria-label={shortLabel && !label.includes(shortLabel) ? `${shortLabel}（${label}）` : shortLabel ? label : undefined}
           aria-selected={activeTab === tab.id}
           data-testid={`v3-mobile-tab-${tab.id}`}
           onClick={() => onSelect(tab.id)}

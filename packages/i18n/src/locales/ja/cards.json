@@ -24,7 +24,7 @@
   "sendComment": "コメント送信",
   "sendAnswer": "回答を送信",
   "attachmentNeedsSession": "添付機能は近日対応予定です。担当セッションがつながると使えます。",
-  "hideCompletedAndCancelled": "完了・キャンセル済みを非表示",
+  "hideCompletedAndCancelled": "完了・取消を隠す",
   "closeExecutionSettings": "カード設定を閉じる",
   "closeCreate": "新規カードを閉じる",
   "executionSettings": "カードの実行設定",
@@ -213,7 +213,7 @@
   },
   "count": "{{count, number}}件",
   "shownCount": "{{count, number}}件表示",
-  "cardStatus": "カードの状態（{{status}}）",
+  "cardStatus": "{{status}}",
   "openNamedCard": "カード「{{title}}」を開く",
   "toReviewCount": "要確認{{count, number}}件",
   "item": "項目",
@@ -274,7 +274,7 @@
   "moreDependencies": "{{name}}ほか{{count, number}}件",
   "waitingForDependencies": "先行カード待ち（{{names}}）",
   "noModelShort": "モデル未指定",
-  "checkItemsTab": "確認項目",
+  "checkItemsTab": "項目",
   "commentTab": "コメント",
-  "sessionTab": "セッション"
+  "sessionTab": "実行"
 }

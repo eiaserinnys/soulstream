@@ -83,6 +83,10 @@
     cursor: pointer;
   }
 
+  .v3-mobile-tabs:lang(ja) {
+    grid-template-columns: repeat(4, minmax(max-content, 1fr));
+  }
+
   .v3-mobile-tab.is-active {
     color: var(--primary);
     background: color-mix(in srgb, var(--primary) 10%, transparent);

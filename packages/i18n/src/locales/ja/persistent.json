@@ -101,7 +101,7 @@
     "item": "項目",
     "appendTo": "追記先（{{answer}}）",
     "revisedAt": "{{time}}に修正",
-    "cardStatus": "カードの状態（{{status}}）",
+    "cardStatus": "{{status}}",
     "loading": "カードを読み込み中…",
     "openCard": "カードを開く",
     "clearCommentTarget": "コメント対象を解除",
