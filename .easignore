@@ -7,6 +7,9 @@
 !/packages/chat-ui
 /packages/chat-ui/*
 !/packages/chat-ui/package.json
+!/packages/chat-ui/fixtures
+/packages/chat-ui/fixtures/*
+!/packages/chat-ui/fixtures/display-documents.ts
 !/packages/chat-ui/src
 /packages/chat-ui/src/*
 !/packages/chat-ui/src/index.ts
@@ -18,6 +21,7 @@
 !/packages/chat-ui/src/controller.ts
 !/packages/chat-ui/src/text.ts
 !/packages/chat-ui/src/canonical.ts
+!/packages/chat-ui/src/display_layout.ts
 !/packages/soul-ui
 /packages/soul-ui/*
 !/packages/soul-ui/src

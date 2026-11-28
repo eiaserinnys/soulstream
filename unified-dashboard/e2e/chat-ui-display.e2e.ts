@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { renderText, validateChatUiDocument } from '@soulstream/chat-ui';
-import { displayDocuments, displayMediaDocument } from './chat-ui-display-documents';
+import { displayDocuments, displayMediaDocument } from '../../packages/chat-ui/fixtures/display-documents';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { installV3VisualQaRoutes } from './v3-visual-fixtures';

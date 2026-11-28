@@ -30,6 +30,14 @@ it('uses local times and keeps percent grids anchored at 0, 50 and 100', () => {
   expect([labels[0]?.textContent, labels[2]?.textContent]).toEqual([localLabel(start), localLabel(end)]);
 });
 
+it('extends percent ticks above 100 when the data goes past 100', () => {
+  const host = renderDisplay([{ id: 'line', kind: 'line', unit: 'percent', series: [{ label: 'CPU', points: [
+    { x: '2026-11-28T13:05:00+09:00', y: 40 }, { x: '2026-11-28T14:05:00+09:00', y: 120 },
+  ] }] }]);
+  const top = Math.max(...[...host.querySelectorAll('.chat-ui-chart-scale span')].map(el => parseFloat(el.textContent!.replace(/,/g, ''))));
+  expect(top).toBeGreaterThanOrEqual(120);
+});
+
 it('keeps an omitted comparison mark visually distinct from partial', () => {
   const host = renderDisplay([{ id: 'compare', kind: 'compare', columns: [
     { id: 'a', title: 'A', items: [{ text: 'Unmarked' }, { text: 'Partial', mark: 'partial' }] },

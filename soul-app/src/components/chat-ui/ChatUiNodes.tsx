@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { isNodeVisible, renderParts, unreferencedSourceKeys, type Node, type NormalizedChatUiDocumentV1 } from '@soulstream/chat-ui';
 import { useTokens } from '../../theme';
@@ -7,12 +7,14 @@ import { ChatUiField } from './ChatUiFields';
 import { ChatUiSlider } from './ChatUiSlider';
 import { ChatUiSourceLink } from './ChatUiSourceLink';
 import type { ChatUiController } from './ChatUiControllerProvider';
+import { ChatUiDisplay, isDisplayNode } from './ChatUiDisplay';
+import { ChatUiWidthContext, useChatUiText } from './chatUiDisplayStyle';
 
 type Props = { doc: NormalizedChatUiDocumentV1; controller: ChatUiController; presentation: 'default' | 'manuscript' };
 export function ChatUiNodes({ doc, controller, presentation }: Props) {
   const t = useTokens();
-  const body = { fontSize: t.chatFontSize.body, lineHeight: t.chatFontSize.body * (presentation === 'manuscript' ? 1.6 : t.lineHeightRatio), color: t.colors.textPrimary };
-  const meta = { fontSize: t.chatFontSize.meta, lineHeight: t.chatFontSize.meta * t.lineHeightRatio, color: t.colors.textSecondary };
+  const { body, meta } = useChatUiText(presentation);
+  const [width, setWidth] = useState<number | null>(null);
   const stack = { gap: t.spacing.md, minWidth: 0 };
   const row = { flexDirection: 'row' as const, alignItems: 'center' as const, flexWrap: 'wrap' as const, gap: t.spacing.sm, minWidth: 0 };
   const remaining = unreferencedSourceKeys(doc);
@@ -29,6 +31,7 @@ export function ChatUiNodes({ doc, controller, presentation }: Props) {
     variant={presentation === 'manuscript' ? 'paper' : 'secondary'} size="compact" accessibilityLabel={label}
     onPress={press} style={{ maxWidth: '100%' }}><Text style={[body, { flexShrink: 1 }]}>{label}</Text></GlassButton>;
   const nodes = (items: Node[]): React.ReactNode => items.filter(node => isNodeVisible(doc, controller.state, node)).map(node => {
+    if (isDisplayNode(node)) return <ChatUiDisplay key={node.id} node={node} doc={doc} state={controller.state} presentation={presentation} />;
     switch (node.kind) {
       case 'heading': return <Text key={node.id} accessibilityRole="header" {...(Platform.OS === 'web' ? { 'aria-level': node.level } : {})} style={[body, { fontWeight: '700' }]}>{renderParts(doc, controller.state, node.parts)}</Text>;
       case 'text': return <Text key={node.id} testID={`chat-ui-node-${node.id}`} style={[body, node.emphasis === 'strong' && { fontWeight: '700' }]}>{renderParts(doc, controller.state, node.parts)}</Text>;
@@ -55,10 +58,11 @@ export function ChatUiNodes({ doc, controller, presentation }: Props) {
       case 'citation': return <ChatUiSourceLink key={node.id} source={doc.sources[node.source]} />;
     }
   });
-  return <View testID="chat-ui-rich" style={stack}>
+  return <ChatUiWidthContext.Provider value={width}><View testID="chat-ui-rich" style={stack}
+    onLayout={event => { const next = Math.round(event.nativeEvent.layout.width); setWidth(previous => previous === next ? previous : next); }}>
     {doc.title && <Text accessibilityRole="header" style={[body, { fontWeight: '700' }]}>{doc.title}</Text>}
     {nodes(doc.body)}
     {doc.assumptions.map((assumption, index) => <Text key={`assumption-${index}`} style={meta}>{assumption}</Text>)}
     {remaining.filter(key => !expandedSources.has(key)).map(key => <ChatUiSourceLink key={key} source={doc.sources[key]} />)}
-  </View>;
+  </View></ChatUiWidthContext.Provider>;
 }
