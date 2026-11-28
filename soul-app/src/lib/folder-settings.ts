@@ -3,8 +3,6 @@ import type { InitialFolderContext } from '../api/initialFolderContext';
 import type { PageStructureOperation } from '../../../packages/soul-ui/src/page/page-structure-operation';
 import { parseAtomReference, stringProperty, type FolderAtomReference } from './folder-context';
 
-export type ContextSource = 'inherit' | 'own';
-
 export interface FolderExecutionDefaults {
   nodeId: string | null;
   agentId: string | null;
@@ -14,10 +12,10 @@ export interface FolderExecutionDefaults {
 export interface FolderSettingsDraft {
   title: string;
   description: string;
-  guidanceSource: ContextSource;
+  guidanceSource: 'inherit' | 'own';
   guidance: string;
   atomReferences: FolderAtomReference[];
-  defaultsSource: ContextSource;
+  defaultsSource: FolderSettingsDraft['guidanceSource'];
   defaults: FolderExecutionDefaults;
 }
 
@@ -64,8 +62,8 @@ export function folderSettingsDraftFromBlocks({ title, description, blocks }: {
  * and empty guidance or unset defaults write no block. Empty own guidance is saved as inherit everywhere.
  */
 export function resolveDraftSources(draft: FolderSettingsDraft, hasParent: boolean): FolderSettingsDraft {
-  const guidanceSource: ContextSource = (!hasParent || draft.guidanceSource === 'own') && draft.guidance.trim() ? 'own' : 'inherit';
-  const defaultsSource: ContextSource = hasParent
+  const guidanceSource = (!hasParent || draft.guidanceSource === 'own') && draft.guidance.trim() ? 'own' : 'inherit';
+  const defaultsSource = hasParent
     ? draft.defaultsSource
     : draft.defaults.nodeId || draft.defaults.agentId ? 'own' : 'inherit';
   return { ...draft, guidanceSource, defaultsSource };

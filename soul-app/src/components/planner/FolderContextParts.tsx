@@ -1,10 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo, type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { atomReferenceMeta, type ContextSource } from '../../lib/folder-settings';
+import { atomReferenceMeta, type FolderSettingsDraft } from '../../lib/folder-settings';
 import { useTokens, type DesignTokens } from '../../theme';
 import { GroupedGlassRow } from './GroupedGlassSheet';
 import { SettingsSegmentedControl } from '../settings/SettingsSegmentedControl';
+
+type FolderSettingSource = FolderSettingsDraft['guidanceSource'];
 
 /** Shared pieces of the folder settings, reference picker and new session sheets. */
 export function useFolderContextPartStyles() {
@@ -13,9 +15,9 @@ export function useFolderContextPartStyles() {
 }
 
 export function SourceToggle({ id, value, disabled, onChange }: {
-  id: string; value: ContextSource; disabled?: boolean; onChange(value: ContextSource): void;
+  id: string; value: FolderSettingSource; disabled?: boolean; onChange(value: FolderSettingSource): void;
 }) {
-  return <SettingsSegmentedControl<ContextSource> id={id} value={value} onChange={onChange} disabled={disabled} evenRows
+  return <SettingsSegmentedControl<FolderSettingSource> id={id} value={value} onChange={onChange} disabled={disabled} evenRows
     options={[{ value: 'inherit', label: '물려받기' }, { value: 'own', label: '직접 정하기' }]} />;
 }
 
