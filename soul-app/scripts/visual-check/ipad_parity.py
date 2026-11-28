@@ -14,6 +14,8 @@
 - 2회차 영역(`ipad_parity_round2.py`): pas(PAS 정상 화면), starred-retry-failed / starred-retry-loaded,
   search-entry / search-open, board-title, sidebar-daily-row, folder-list(폰 중요 작업, 전체 폴더와
   아이패드 서랍, 사이드바)
+- 3회차 영역(`ipad_parity_round3.py`): r3-sidebar, r3-project-menu, r3-folder, r3-folder-menu, r3-card, r3-narrow,
+  설정 r3-settings-jobs, r3-settings-pas-add, r3-settings-quota(616, 704 폭 포함, `<phase>-<area>-widths.png`)
 
 단언 (고치기 전 번들에서 실패하는 것이 정상인 것이 있다)
 - 아이패드 채팅 머리에 「세션 메뉴」 단추가 있고 「세션 파일」 단추와 크기, 세로 가운데가 같으며,
@@ -22,7 +24,7 @@
   불러온 뒤에는 그것이 사라지고 목록 행이 보인다.
 - 616x900(아이패드 틀의 가장 좁은 폭)에서 세션 이름이 아주 길어도 채팅 머리 단추가 머리 안에 있고,
   제목이 단추와 겹치지 않으며 말줄임으로 끝난다.
-- 2회차 단언은 `ipad_parity_round2.py` 머리에 있다.
+- 2회차 단언은 `ipad_parity_round2.py`, 3회차 단언은 `ipad_parity_round3.py` 머리에 있다.
 - 조작 항목(초점, Tab, Esc, 창 크기 바꾸기)은 `operations`에 잰 값을 남긴다.
 
 실행 방법
@@ -50,6 +52,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from playwright.sync_api import Page, sync_playwright  # noqa: E402
 
 import ipad_parity_round2  # noqa: E402
+import ipad_parity_round3  # noqa: E402
 from parity_harness import (  # noqa: E402
     EDGE_TOLERANCE, FRAMES, NARROW, TABLET_FRAMES, BundleServer, Run, capture_area, compose,
     ensure_sidebar, stack, visible,
@@ -115,7 +118,7 @@ def go_folder(page: Page, frame: str, width: int) -> None:
     else:
         ensure_sidebar(page, width)
         page.get_by_test_id("sidebar-main-list").get_by_text("공개 예", exact=False).first.click()
-        page.get_by_test_id("task-workspace-tablet-header").wait_for(state="visible")
+        page.get_by_test_id("task-workspace-tablet-title-read").filter(visible=True).first.wait_for(state="visible")
     page.wait_for_timeout(1200)
 
 
@@ -351,8 +354,8 @@ def main() -> int:
     parser.add_argument("--out", required=True, help="캡처와 JSON을 저장할 디렉토리")
     parser.add_argument("--phase", required=True, help="파일 이름 앞머리(before, after 등)")
     parser.add_argument("--pair", help="이 phase(쉼표로 여럿)의 같은 영역 비교 그림을 위에 붙여 전후 그림을 만든다")
-    parser.add_argument("--part", choices=("all", "round1", "round2"), default="all",
-                        help="한 번에 다 돌면 오래 걸리므로 1회차, 2회차 장면을 나눠 돌린다")
+    parser.add_argument("--part", choices=("all", "round1", "round2", "round3"), default="all",
+                        help="한 번에 다 돌면 오래 걸리므로 1, 2, 3회차 장면을 나눠 돌린다")
     args = parser.parse_args()
 
     bundle = Path(args.bundle).resolve()
@@ -372,6 +375,8 @@ def main() -> int:
                 capture_round1(run, long_server.base)
             if args.part in ("all", "round2"):
                 ipad_parity_round2.capture_all(run)
+            if args.part in ("all", "round3"):
+                ipad_parity_round3.capture_all(run, bundle)
         finally:
             browser.close()
 

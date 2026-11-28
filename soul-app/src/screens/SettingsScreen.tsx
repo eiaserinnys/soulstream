@@ -32,10 +32,11 @@ interface Props {
   registerCloseRequest?: (close: () => void) => void;
   initialPersistentDestination?: SettingsPersistentDestination;
   active?: boolean;
+  singleColumn?: boolean;
 }
 
 /** All three entry points share this stable host and the production form controllers. */
-export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = 'screen', flattened = false, category: initialCategory, showAdmin, onClose, connectionOnly = false, registerCloseRequest, initialPersistentDestination, active: screenActive = true }: Props = {}) {
+export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = 'screen', flattened = false, category: initialCategory, showAdmin, onClose, connectionOnly = false, registerCloseRequest, initialPersistentDestination, active: screenActive = true, singleColumn = false }: Props = {}) {
   const t = useTokens();
   const insets = useSafeAreaInsets();
   const columnBottomInset = bottomSafeAreaOwner === 'columns' ? insets.bottom : 0;
@@ -45,7 +46,7 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
   const railMode = usePhoneRailMode();
   const duo = useDuoSideBand();
   const [width, setWidth] = useState(window.width);
-  const wide = !connectionOnly && device !== 'phone' && width >= TABLET_BREAKPOINT;
+  const wide = !connectionOnly && !singleColumn && device !== 'phone' && width >= TABLET_BREAKPOINT;
   const detectedAdmin = useDashboardAdminStatus(showAdmin === undefined);
   const isAdmin = showAdmin ?? detectedAdmin;
   const continuity = useOptionalLayoutContinuity();

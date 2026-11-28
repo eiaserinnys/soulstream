@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Text, View, type LayoutChangeEvent } from 'react-native';
 import {
   providerQuotaSlots,
   sevenDayElapsedFraction,
@@ -73,12 +73,23 @@ export function providerQuotaCells(provider: UsageSummaryProvider | null): (Quot
   });
 }
 
+// 창 768(격자 454)은 이름표와 값을 한 줄에 다 담고, 704(격자 390)부터 이름표가 잘린다.
+const QUOTA_LABEL_ROW_MIN_GRID_WIDTH = 420;
+
+function useQuotaGridCompact() {
+  const phone = useDeviceType() === 'phone';
+  const [gridWidth, setGridWidth] = useState<number | null>(null);
+  const onLayout = (event: LayoutChangeEvent) => setGridWidth(event.nativeEvent.layout.width);
+  const compact = phone || (gridWidth !== null && gridWidth < QUOTA_LABEL_ROW_MIN_GRID_WIDTH);
+  return { compact, onLayout };
+}
+
 export function ProviderQuotaSkeleton({ testID = 'claude-gauge-loading' }: { testID?: string }) {
   const t = useTokens();
   const styles = useMemo(() => makeClaudePoolStyles(t), [t]);
-  const compact = useDeviceType() === 'phone';
+  const { compact, onLayout } = useQuotaGridCompact();
   return (
-    <View testID={testID} style={styles.quotaGrid}>
+    <View testID={testID} style={styles.quotaGrid} onLayout={onLayout}>
       {[0, 1, 2].map(index => (
         <View key={index} style={styles.quotaColumn}>
           {compact ? (
@@ -108,9 +119,9 @@ export function ProviderQuotaGrid({
 }) {
   const t = useTokens();
   const styles = useMemo(() => makeClaudePoolStyles(t), [t]);
-  const compact = useDeviceType() === 'phone';
+  const { compact, onLayout } = useQuotaGridCompact();
   return (
-    <View style={styles.quotaGrid}>
+    <View testID={`${prefix}-grid`} style={styles.quotaGrid} onLayout={onLayout}>
       {cells.map((cell, index) => {
         if (cell === null) {
           return (
@@ -141,7 +152,7 @@ export function ProviderQuotaGrid({
                 </View>
               </>
             ) : (
-              <View style={styles.quotaLabelRow}>
+              <View testID={`${prefix}-label-row-${index}`} style={styles.quotaLabelRow}>
                 <Text numberOfLines={1} style={styles.quotaName}>{cell.label}</Text>
                 <View style={styles.quotaValueGroup}>
                   <Text style={styles.quotaPercent}>{`${Math.round(cell.usedPercent)}%`}</Text>

@@ -80,7 +80,7 @@ export function ThreePaneLayout() {
             )}
           />
           <SplitPanelSurface testID="split-panel-main" style={[styles.pane, { width: paneWidths.middle }]}>
-            <MainListPane paneWidth={paneWidths.middle} />
+            <MainListPane paneWidth={paneWidths.middle} ownsFolderHeader />
           </SplitPanelSurface>
           <Splitter
             initialWidth={paneWidths.middle}

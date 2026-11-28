@@ -11,10 +11,12 @@ import {
   type DesignTokens,
 } from '../../theme';
 import { capsuleRadius } from '../../theme/tokens';
+import { LiquidGlassButton } from '../LiquidGlassButton';
 
 type ToggleAction = 'starred';
 
 export function FolderWorkspaceToggleActions({
+  appearance = 'inline',
   starred,
   starredDisabled = false,
   showToggles = true,
@@ -22,6 +24,7 @@ export function FolderWorkspaceToggleActions({
   onOpenMenu,
   onError,
 }: {
+  appearance?: 'inline' | 'paneHeader';
   starred: boolean;
   starredDisabled?: boolean;
   showToggles?: boolean;
@@ -31,8 +34,11 @@ export function FolderWorkspaceToggleActions({
 }) {
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
+  const paneHeader = appearance === 'paneHeader';
+  const iconSize = paneHeader ? t.iconSize.standard : t.iconSize.navigation;
+  const idleColor = paneHeader ? t.colors.textPrimary : t.colors.textSecondary;
   return (
-    <View testID="task-workspace-toggle-actions" style={styles.row}>
+    <View testID="task-workspace-toggle-actions" style={[styles.row, paneHeader && styles.paneHeaderRow]}>
       {showToggles ? <>
         <ToggleIconButton
           testID="task-workspace-starred-toggle"
@@ -40,27 +46,38 @@ export function FolderWorkspaceToggleActions({
           label={starred ? '중요 폴더 지정 해제' : '중요 폴더로 지정'}
           disabled={starredDisabled}
           loading={false}
+          paneHeader={paneHeader}
           styles={styles}
           icon={(
             <Ionicons
               testID="task-workspace-starred-icon"
               name={starred ? 'star' : 'star-outline'}
-              size={t.iconSize.navigation}
-              color={starred ? t.colors.accent : t.colors.textSecondary}
+              size={iconSize}
+              color={starred ? t.colors.accent : idleColor}
             />
           )}
           onToggle={onToggleStarred}
           onError={(error) => onError('starred', error)}
         />
       </> : null}
-      {onOpenMenu ? <TouchableOpacity
+      {onOpenMenu && paneHeader ? (
+        <LiquidGlassButton
+          iconOnly
+          borderRadius={t.foundation.radius.capsule}
+          testID="folder-workspace-menu"
+          accessibilityLabel="폴더 메뉴"
+          onPress={onOpenMenu}
+        >
+          <Ionicons name="ellipsis-horizontal" size={iconSize} color={idleColor} />
+        </LiquidGlassButton>
+      ) : onOpenMenu ? <TouchableOpacity
         testID="folder-workspace-menu"
         accessibilityRole="button"
         accessibilityLabel="폴더 메뉴"
         style={[styles.button, styles.buttonInactive]}
         onPress={onOpenMenu}
       >
-        <Ionicons name="ellipsis-horizontal" size={t.iconSize.navigation} color={t.colors.textSecondary} />
+        <Ionicons name="ellipsis-horizontal" size={iconSize} color={idleColor} />
       </TouchableOpacity> : null}
     </View>
   );
@@ -72,6 +89,7 @@ function ToggleIconButton({
   label,
   disabled,
   loading,
+  paneHeader,
   styles,
   icon,
   onToggle,
@@ -82,11 +100,13 @@ function ToggleIconButton({
   label: string;
   disabled: boolean;
   loading: boolean;
+  paneHeader: boolean;
   styles: ReturnType<typeof makeStyles>;
   icon: React.ReactNode;
   onToggle(): Promise<unknown>;
   onError(error: unknown): void;
 }) {
+  const t = useTokens();
   const inFlight = useRef(false);
   const [pending, setPending] = useState(false);
   const controlsDisabled = disabled || loading || pending;
@@ -104,6 +124,24 @@ function ToggleIconButton({
       setPending(false);
     }
   };
+
+  if (paneHeader) {
+    return (
+      <LiquidGlassButton
+        iconOnly
+        borderRadius={t.foundation.radius.capsule}
+        testID={testID}
+        accessibilityLabel={label}
+        accessibilityState={{ selected: active, busy: loading || pending }}
+        aria-pressed={active}
+        disabled={disabled}
+        busy={loading || pending}
+        onPress={() => { void run(); }}
+      >
+        {icon}
+      </LiquidGlassButton>
+    );
+  }
 
   return (
     <TouchableOpacity
@@ -139,6 +177,7 @@ function makeStyles(t: DesignTokens) {
       justifyContent: 'flex-start',
       gap: t.spacing.xs,
     },
+    paneHeaderRow: { gap: t.uiSpacing.sm },
     button: {
       width: size,
       height: size,

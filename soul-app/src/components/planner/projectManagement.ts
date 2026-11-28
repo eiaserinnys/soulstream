@@ -9,11 +9,11 @@ interface ProjectManagementActions {
   archiveFolder(folderId: string, version: number): Promise<unknown>;
 }
 
-export function showProjectManagement(
+export function buildProjectManagementActions(
   folder: Folder,
   actions: ProjectManagementActions,
-  options: { extraActions?: PlannerContextMenuAction[]; nameLabel?: string } = {},
-) {
+  options: { nameLabel?: string; separatorBefore?: boolean } = {},
+): [PlannerContextMenuAction, PlannerContextMenuAction] {
   const rename = () => promptText(`${options.nameLabel ?? '프로젝트'} 이름 변경`, '새 이름', (name) => {
     void actions.renameFolder(folder.id, name).catch(
       reportPlannerError('프로젝트 이름을 바꾸지 못했습니다.'),
@@ -34,14 +34,22 @@ export function showProjectManagement(
       );
     },
   });
-  const managementActions = buildProjectManagementMenuActions({
+  const [renameAction, archiveAction] = buildProjectManagementMenuActions({
     actions: { rename, archive },
   });
-  showAppContextMenu([
-    managementActions[0]!,
-    ...(options.extraActions ?? []),
-    managementActions[1]!,
-  ], folder.name);
+  return [
+    options.separatorBefore ? { ...renameAction!, separatorBefore: true } : renameAction!,
+    archiveAction!,
+  ];
+}
+
+export function showProjectManagement(
+  folder: Folder,
+  actions: ProjectManagementActions,
+  options: { extraActions?: PlannerContextMenuAction[]; nameLabel?: string } = {},
+) {
+  const [rename, archive] = buildProjectManagementActions(folder, actions, { nameLabel: options.nameLabel });
+  showAppContextMenu([rename, ...(options.extraActions ?? []), archive], folder.name);
 }
 
 export function promptText(

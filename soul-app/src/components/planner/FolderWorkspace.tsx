@@ -16,6 +16,7 @@ import { plannerDescriptionText } from '../../lib/planner-description-blocks';
 import { useSessionStore } from '../../store/sessionStore';
 import { SessionSuccessionHost } from './SessionSuccessionHost';
 import { TabletPaneHeader } from '../split/TabletPaneHeader';
+import { TabletHeaderSlotFill, useTabletHeaderSlot } from '../split/tabletHeaderSlot';
 import { FolderSessionHistory } from './FolderSessionHistory';
 import { FolderCards, type FolderCardsHandle } from './FolderCards';
 import { useCardDisplay } from '../../hooks/useCardDisplay';
@@ -67,6 +68,7 @@ export function FolderWorkspace({
   const t = useTokens();
   const tablet = useDeviceType() !== 'phone';
   const duo = useDuoBandOwnsPanelActions();
+  const headerSlot = useTabletHeaderSlot();
   const styles = useMemo(() => makeFolderWorkspaceStyles(t), [t]);
   // 카드 패널 머리와 같은 관례: 한 줄이 머리 버튼(48) 가운데에 서고 세 줄까지 자란다.
   const tabletTitleLayout = useMemo(() => {
@@ -357,6 +359,7 @@ export function FolderWorkspace({
   const toggleActions = (
     <FolderWorkspaceToggleActions
       key={folderSummary.page.id}
+      appearance={headerSlot ? 'paneHeader' : 'inline'}
       starred={folderSummary.page.metadata.starred === true}
       showToggles={folder?.id !== 'claude' && folder?.id !== 'llm'}
       starredDisabled={!scopedApi}
@@ -375,6 +378,50 @@ export function FolderWorkspace({
         onCreateFolder: () => setNewFolderDraft({ parentPageId: folder.projectPageId! }),
       }) : undefined}
     />
+  );
+
+  const tabletTitle = editingTabletTitle ? (
+    <GrowingMultilineInput
+      testID="task-workspace-tablet-title"
+      autoFocus
+      value={visibleTitle}
+      onChangeText={(value) => {
+        titleDraft.current = value;
+        plannerFolderTitleSaveCoordinator.setDraft(folderSummary.page.id, value, scopeGeneration);
+        setTitle(value);
+      }}
+      onBlur={() => {
+        queueTabletTitleSave();
+        setEditingTabletTitle(false);
+      }}
+      accessibilityLabel="폴더 제목"
+      style={styles.tabletTitle}
+      minHeight={tabletTitleLayout.minHeight}
+      maxHeight={Number.POSITIVE_INFINITY}
+      verticalPadding={tabletTitleLayout.verticalPadding}
+    />
+  ) : (
+    <Pressable
+      testID="task-workspace-tablet-title-read"
+      accessibilityRole="button"
+      accessibilityLabel={visibleTitle ? `폴더 제목 ${visibleTitle}` : '폴더 제목'}
+      accessibilityHint="이름을 편집합니다"
+      style={[styles.tabletTitleRead, {
+        minHeight: t.hitTarget.min,
+        paddingVertical: tabletTitleLayout.verticalPadding,
+      }]}
+      onPress={() => setEditingTabletTitle(true)}
+    >
+      {/* 위아래 여백은 바깥 Pressable이 갖는다. Text가 여백을 가지면 말줄임 아래 여백에 다음 줄이 그려진다. */}
+      <Text
+        testID="task-workspace-tablet-title-text"
+        numberOfLines={3}
+        ellipsizeMode="tail"
+        style={styles.tabletTitle}
+      >
+        {visibleTitle}
+      </Text>
+    </Pressable>
   );
 
   const saveTabletDescription = async (submittedDescription: string,
@@ -415,51 +462,11 @@ export function FolderWorkspace({
   const parentFolder = folders.find((candidate) => candidate.id === folder?.parentFolderId);
   return (
     <AppKeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.container}>
-      {tablet ? (
+      {tablet && headerSlot ? (
+        <TabletHeaderSlotFill slot={headerSlot} title={tabletTitle} actions={toggleActions} />
+      ) : tablet ? (
         <TabletPaneHeader testID="task-workspace-tablet-header" style={styles.tabletHeader}>
-          {editingTabletTitle ? (
-            <GrowingMultilineInput
-              testID="task-workspace-tablet-title"
-              autoFocus
-              value={visibleTitle}
-              onChangeText={(value) => {
-                titleDraft.current = value;
-                plannerFolderTitleSaveCoordinator.setDraft(folderSummary.page.id, value, scopeGeneration);
-                setTitle(value);
-              }}
-              onBlur={() => {
-                queueTabletTitleSave();
-                setEditingTabletTitle(false);
-              }}
-              accessibilityLabel="폴더 제목"
-              style={styles.tabletTitle}
-              minHeight={tabletTitleLayout.minHeight}
-              maxHeight={Number.POSITIVE_INFINITY}
-              verticalPadding={tabletTitleLayout.verticalPadding}
-            />
-          ) : (
-            <Pressable
-              testID="task-workspace-tablet-title-read"
-              accessibilityRole="button"
-              accessibilityLabel={visibleTitle ? `폴더 제목 ${visibleTitle}` : '폴더 제목'}
-              accessibilityHint="이름을 편집합니다"
-              style={[styles.tabletTitleRead, {
-                minHeight: t.hitTarget.min,
-                paddingVertical: tabletTitleLayout.verticalPadding,
-              }]}
-              onPress={() => setEditingTabletTitle(true)}
-            >
-              {/* 위아래 여백은 바깥 Pressable이 갖는다. Text가 여백을 가지면 말줄임 아래 여백에 다음 줄이 그려진다. */}
-              <Text
-                testID="task-workspace-tablet-title-text"
-                numberOfLines={3}
-                ellipsizeMode="tail"
-                style={styles.tabletTitle}
-              >
-                {visibleTitle}
-              </Text>
-            </Pressable>
-          )}
+          {tabletTitle}
           {!duo ? toggleActions : null}
           {!duo && onClose ? (
             <TouchableOpacity

@@ -1,11 +1,11 @@
 /**
  * 2·3단 split의 기준 폭. 화면 폭과 무관한 설계 값의 정본이다.
  *  - card: 가운데 카드 pane (min 280은 피드 300과 공존하는 하한)
- *  - folder: 3단 왼쪽 폴더 pane
+ *  - folder: 3단 왼쪽 사이드바 pane이자 세로 서랍 폭
  *  - feed: 오른쪽 세션 피드. 320 이상이면 카드 한 줄이 넓은 배치를 쓴다.
  */
 export const PANE_SPECS = {
-  folder: { default: 240 },
+  folder: { default: 280 },
   card: { min: 280, default: 480 },
   feed: { min: 300, default: 300, max: 400 },
 } as const;

@@ -21,6 +21,12 @@ import { useCardDisplay } from '../../hooks/useCardDisplay';
 import { TabletPersistentEntry } from '../../navigation/TabletPersistentEntry';
 import { GroupedGlassRow, GroupedGlassSheet } from '../planner/GroupedGlassSheet';
 import { useDuoBandOwnsPanelActions } from '../../navigation/duoSideBand';
+import { ROOT_SECTION_CONFIG } from '../../navigation/rootSectionConfig';
+import {
+  createTabletHeaderSlot,
+  TabletHeaderSlotContext,
+  TabletHeaderSlotOutlet,
+} from './tabletHeaderSlot';
 
 /** 이 폭 미만이면 보드 헤더 액션을 오버플로 메뉴로 접는다. */
 export const MAIN_LIST_HEADER_OVERFLOW_MAX_WIDTH = 440;
@@ -32,11 +38,13 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
   topInsetPadding?: boolean;
   showSearch?: boolean;
   paneWidth?: number;
+  ownsFolderHeader?: boolean;
 }>(function MainListPane({
   onMenuPress,
   topInsetPadding = false,
   showSearch = false,
   paneWidth,
+  ownsFolderHeader = false,
 }, ref) {
   const t = useTokens();
   const c = t.colors;
@@ -48,6 +56,8 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
     openExpanded: () => boardRef.current?.openExpanded(),
   }), []);
   const duo = useDuoBandOwnsPanelActions();
+  const ownedFolderHeaderSlot = useMemo(() => createTabletHeaderSlot(), []);
+  const folderHeaderSlot = ownsFolderHeader && !duo ? ownedFolderHeaderSlot : null;
   const insets = useSafeAreaInsets();
   const activeSection = useUIStore((state) => state.activeSection);
   const effectiveShowSearch = !duo && showSearch && activeSection.kind !== 'daily';
@@ -116,13 +126,25 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
               }}
             />
           ) : (
-            <RootSectionHeaderTitle
-              section={activeSection.kind === 'daily' ? 'DailyTab' : 'ProjectTab'}
-              title={title}
-            />
+            <TabletHeaderSlotOutlet slot={folderHeaderSlot} render={(folderHeader) => folderHeader ? (
+              <View style={styles.folderTitle}>
+                <Ionicons
+                  name={ROOT_SECTION_CONFIG.ProjectTab.icon}
+                  color={t.colors.textPrimary}
+                  size={t.foundation.typography.navigation.fontSize}
+                />
+                {folderHeader.title}
+              </View>
+            ) : (
+              <RootSectionHeaderTitle
+                section={activeSection.kind === 'daily' ? 'DailyTab' : 'ProjectTab'}
+                title={title}
+              />
+            )} />
           )}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm }}>
+        <TabletHeaderSlotOutlet slot={folderHeaderSlot} render={(folderHeader) => folderHeader?.actions} />
         {view === 'board' && !effectiveShowSearch ? <CardBoardHeaderActions cardDisplay={cardDisplay} refreshing={boardRefreshing}
           slotTestID="tablet-board-header-refresh-slot" compact={compactHeader} overflowOpen={overflowOpen}
           onToggleOverflow={() => setOverflowOpen(open => !open)} onCreate={() => boardRef.current?.openCreate()} onExpand={() => boardRef.current?.openExpanded()} /> : null}
@@ -140,15 +162,17 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
             cardDisplay={cardDisplay} reserveHomeComposerSpace onAutoRefreshChange={duo ? undefined : setBoardRefreshing} onOpen={(id) => useUIStore.getState().openCardOverlay(id)} />
         </View> : null}
         {view === 'existing' && activeSection.kind === 'project' ? (
-          <FolderWorkspace
-            api={api}
-            folderId={activeSection.folderId}
-            folderPageId={activeSection.projectPageId}
-            cardDisplay={cardDisplay}
-            onOpenFolder={(folderId, projectPageId) => setActiveSection({
-              kind: 'project', folderId, projectPageId,
-            })}
-          />
+          <TabletHeaderSlotContext.Provider value={folderHeaderSlot}>
+            <FolderWorkspace
+              api={api}
+              folderId={activeSection.folderId}
+              folderPageId={activeSection.projectPageId}
+              cardDisplay={cardDisplay}
+              onOpenFolder={(folderId, projectPageId) => setActiveSection({
+                kind: 'project', folderId, projectPageId,
+              })}
+            />
+          </TabletHeaderSlotContext.Provider>
         ) : null}
       </View>
       {compactHeader && overflowOpen ? (
@@ -243,6 +267,7 @@ function makeStyles(t: DesignTokens) {
   return StyleSheet.create({
     container: { flex: 1 },
     title: { flex: 1, flexShrink: 1 },
+    folderTitle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm },
     headerAction: {
       minWidth: t.hitTarget.min,
       minHeight: t.hitTarget.min,

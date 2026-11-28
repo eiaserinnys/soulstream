@@ -8,6 +8,7 @@ import { DisclosureIcon } from '../DisclosureIcon';
 import { GroupedGlassRow, GroupedGlassSheet } from './GroupedGlassSheet';
 
 export function ProjectTreeSheet({
+  variant = 'list',
   rows,
   activeProjectPageId,
   onToggle,
@@ -16,6 +17,7 @@ export function ProjectTreeSheet({
   onManage,
   onSelectFolder,
 }: {
+  variant?: 'list' | 'sidebar';
   rows: readonly PlannerProjectTreeRow[];
   activeProjectPageId?: string | null;
   onToggle: (folderId: string) => void;
@@ -29,8 +31,9 @@ export function ProjectTreeSheet({
   const styles = useMemo(() => makeStyles(t), [t]);
 
   if (rows.length === 0) return null;
+  const sidebar = variant === 'sidebar';
   return (
-    <GroupedGlassSheet surface="inherited" testID="project-tree-sheet">
+    <GroupedGlassSheet surface={sidebar ? 'glass' : 'inherited'} testID="project-tree-sheet">
       {rows.map((treeRow) => {
         const { folder } = treeRow;
         const projectPageId = folder.projectPageId;
@@ -91,7 +94,7 @@ export function ProjectTreeSheet({
                   </Text>
                 ) : null}
               </View>
-              {projectPageId && onManage ? (
+              {sidebar ? null : projectPageId && onManage ? (
                 <TouchableOpacity
                   testID={`project-menu-${folder.id}`}
                   accessibilityLabel={`${folder.name} 관리`}
@@ -104,9 +107,11 @@ export function ProjectTreeSheet({
                   <Text style={styles.manage}>•••</Text>
                 </TouchableOpacity>
               ) : <View style={styles.action} />}
-              <View testID={`project-chevron-${folder.id}`} style={styles.chevronFrame}>
-                {projectPageId || onSelectFolder ? <Text style={styles.chevron}>›</Text> : null}
-              </View>
+              {sidebar ? null : (
+                <View testID={`project-chevron-${folder.id}`} style={styles.chevronFrame}>
+                  {projectPageId || onSelectFolder ? <Text style={styles.chevron}>›</Text> : null}
+                </View>
+              )}
             </View>
           </GroupedGlassRow>
         );

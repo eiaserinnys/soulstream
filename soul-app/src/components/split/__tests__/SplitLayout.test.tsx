@@ -73,7 +73,7 @@ describe('SplitLayout persisted width hydration gate', () => {
     expect(screen.getByTestId('two-pane-layout')).toBeTruthy();
   });
 
-  test('안전 영역 1068 이상에서만 3단을 그린다', () => {
+  test('안전 영역 1108 이상에서만 3단을 그린다', () => {
     hydrated = true;
     mockWindow = { width: 1024, height: 768, scale: 1, fontScale: 1 };
 
@@ -81,7 +81,7 @@ describe('SplitLayout persisted width hydration gate', () => {
     expect(twoPane.getByTestId('two-pane-layout')).toBeTruthy();
     twoPane.unmount();
 
-    mockWindow = { width: 1068, height: 768, scale: 1, fontScale: 1 };
+    mockWindow = { width: 1108, height: 768, scale: 1, fontScale: 1 };
     const threePane = render(<SplitLayout />);
     expect(threePane.getByTestId('three-pane-layout')).toBeTruthy();
   });
