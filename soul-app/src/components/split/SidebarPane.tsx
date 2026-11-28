@@ -41,6 +41,7 @@ import {
 import { showAppContextMenu } from '../menus/AppContextMenu';
 import { SettingsModal } from '../settings/SettingsModal';
 import { ProjectTreeSheet } from '../planner/ProjectTreeSheet';
+import { GroupedGlassSheet } from '../planner/GroupedGlassSheet';
 import { TabletPaneHeader } from './TabletPaneHeader';
 import { resolveTabletBottomSafeAreaPadding } from './tabletShellInsets';
 import { SessionSearchField } from '../search/SessionSearchField';
@@ -161,39 +162,41 @@ export function SidebarPane({
           keyExtractor={(item) => item}
           renderItem={() => (
             <View style={styles.projects}>
-              <ProjectTreeSheet
-                variant="sidebar"
-                rows={treeRows}
-                activeProjectPageId={activeSection.kind === 'project'
-                  ? activeSection.projectPageId
-                  : null}
-                onToggle={(folderId) => setExpandedFolderIds((current) => {
-                  const next = new Set(current);
-                  if (next.has(folderId)) next.delete(folderId);
-                  else next.add(folderId);
-                  return next;
-                })}
-                onOpen={(folder, projectPageId) => select({
-                  kind: 'project',
-                  folderId: folder.id,
-                  projectPageId,
-                })}
-                onLongPress={(folder, projectPageId) => showAppContextMenu([
-                  ...menus.projectMenuItems({
-                    folder,
+              <GroupedGlassSheet testID="sidebar-project-sheet">
+                <ProjectTreeSheet
+                  variant="sidebar"
+                  rows={treeRows}
+                  activeProjectPageId={activeSection.kind === 'project'
+                    ? activeSection.projectPageId
+                    : null}
+                  onToggle={(folderId) => setExpandedFolderIds((current) => {
+                    const next = new Set(current);
+                    if (next.has(folderId)) next.delete(folderId);
+                    else next.add(folderId);
+                    return next;
+                  })}
+                  onOpen={(folder, projectPageId) => select({
+                    kind: 'project',
+                    folderId: folder.id,
                     projectPageId,
-                    onOpen: () => select({ kind: 'project', folderId: folder.id, projectPageId }),
-                    onCreateFolder: () => promptText('새 폴더', '폴더 이름', (title) => {
-                      void actions.createFolder({
-                        title,
-                        folderId: folder.id,
-                        projectPageId,
-                      }).catch(reportPlannerError('폴더를 만들지 못했습니다.'));
+                  })}
+                  onLongPress={(folder, projectPageId) => showAppContextMenu([
+                    ...menus.projectMenuItems({
+                      folder,
+                      projectPageId,
+                      onOpen: () => select({ kind: 'project', folderId: folder.id, projectPageId }),
+                      onCreateFolder: () => promptText('새 폴더', '폴더 이름', (title) => {
+                        void actions.createFolder({
+                          title,
+                          folderId: folder.id,
+                          projectPageId,
+                        }).catch(reportPlannerError('폴더를 만들지 못했습니다.'));
+                      }),
                     }),
-                  }),
-                  ...buildProjectManagementActions(folder, actions, { separatorBefore: true }),
-                ], folder.name)}
-              />
+                    ...buildProjectManagementActions(folder, actions, { separatorBefore: true }),
+                  ], folder.name)}
+                />
+              </GroupedGlassSheet>
             </View>
           )}
           ListHeaderComponent={

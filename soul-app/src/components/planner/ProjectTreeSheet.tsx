@@ -33,7 +33,7 @@ export function ProjectTreeSheet({
   if (rows.length === 0) return null;
   const sidebar = variant === 'sidebar';
   return (
-    <GroupedGlassSheet surface={sidebar ? 'glass' : 'inherited'} testID="project-tree-sheet">
+    <GroupedGlassSheet surface="inherited" testID="project-tree-sheet">
       {rows.map((treeRow) => {
         const { folder } = treeRow;
         const projectPageId = folder.projectPageId;

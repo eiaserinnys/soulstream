@@ -50,7 +50,7 @@ SIDEBAR_JS = r"""
   const header = panel.querySelector('[data-testid="tablet-sidebar-header"]');
   const headerShown = header && shown(header);
   const frame = panel.querySelector('[data-testid="sidebar-main-list-frame"]');
-  const projectSheet = panel.querySelector('[data-testid="project-tree-sheet"]');
+  const projectSheet = panel.querySelector('[data-testid="sidebar-project-sheet"]');
   const starredSheet = panel.querySelector('[data-testid="starred-task-sheet"]');
   const names = [...panel.querySelectorAll('[data-testid^="project-title-column-"]')].filter(shown)
     .map((el) => { const leaf = el.querySelector('div'); return { width: Math.round(el.getBoundingClientRect().width),
