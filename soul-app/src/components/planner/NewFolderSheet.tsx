@@ -47,6 +47,9 @@ export type FolderSheetTarget =
   | { kind: 'edit'; folder: PlannerFolder };
 
 type PickerState = null | { kind: 'add' } | { kind: 'edit'; index: number };
+type EditableFolderSettingsDraft = Omit<FolderSettingsDraft, 'guidanceSource'> & {
+  guidanceSource: FolderSettingsDraft['guidanceSource'] | null;
+};
 
 /** One sheet for new folders and folder settings; the confirm writes everything at once. */
 export function NewFolderSheet({
@@ -72,7 +75,10 @@ export function NewFolderSheet({
   const scopeGeneration = useAuthScopeGeneration();
   const editFolder = target.kind === 'edit' ? target.folder : null;
   const draftTarget = [target.kind === 'create' ? target.parentProjectPageId ?? 'root' : `edit:${editFolder!.page.id}`];
-  const [draft, setDraft] = useState<FolderSettingsDraft>(emptyFolderSettingsDraft);
+  const [draft, setDraft] = useState<EditableFolderSettingsDraft>(() => ({
+    ...emptyFolderSettingsDraft(),
+    guidanceSource: null,
+  }));
   const [baseline, setBaseline] = useState<FolderSettingsDraft>(emptyFolderSettingsDraft);
   const descriptionDraft = usePersistentDraft('folder-create-description', draftTarget, baseline.description);
   const guidanceDraft = usePersistentDraft('folder-create-guidance', draftTarget, baseline.guidance);
@@ -110,7 +116,7 @@ export function NewFolderSheet({
     submittingRef.current = false;
     completedRef.current = false;
     setRetryingSnapshot(false);
-    setDraft(initial);
+    setDraft({ ...initial, guidanceSource: null });
     setBaseline(initial);
     setDefaultsValid(true);
     setParentPageId(openingTarget.kind === 'create'
@@ -126,7 +132,7 @@ export function NewFolderSheet({
     ...draft,
     description: descriptionDraft.value,
     guidance: guidanceDraft.value,
-    guidanceSource: draft.guidanceSource === 'own' || guidanceDraft.value.trim() ? 'own' : 'inherit',
+    guidanceSource: draft.guidanceSource ?? (baseline.guidanceSource === 'own' || guidanceDraft.value.trim() ? 'own' : 'inherit'),
   };
 
   const parentOption = parentPageId ? options.find((option) => option.projectPageId === parentPageId) ?? null : null;
@@ -154,7 +160,6 @@ export function NewFolderSheet({
   const update = (patch: Partial<FolderSettingsDraft>) => {
     if (patch.description !== undefined) descriptionDraft.setValue(patch.description);
     if (patch.guidance !== undefined) guidanceDraft.setValue(patch.guidance);
-    if (patch.guidanceSource === 'inherit') guidanceDraft.setValue('');
     const inheritedDefaults = patch.defaultsSource === 'own' && !visibleDraft.defaults.nodeId && !visibleDraft.defaults.agentId
       ? parentDefaults.data?.defaults ?? null
       : null;

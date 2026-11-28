@@ -87,7 +87,7 @@ export function ReferenceRow({ item, testID, sourceName, disabled, onPress, onRe
 export function FailedRow({ testID, message, onRetry }: { testID?: string; message: string; onRetry(): void }) {
   const { styles } = useFolderContextPartStyles();
   return <View testID={testID} style={styles.failed}>
-    <Text style={styles.failedText} accessibilityRole="alert" numberOfLines={2}>{message}</Text>
+    <Text style={styles.failedText} accessibilityRole="alert" numberOfLines={2} lineBreakStrategyIOS="hangul-word">{message}</Text>
     <TouchableOpacity testID={testID ? `${testID}-retry` : undefined} accessibilityRole="button" style={styles.retry} onPress={onRetry}>
       <Text style={styles.retryText}>다시 시도</Text>
     </TouchableOpacity>
@@ -114,7 +114,7 @@ function makeStyles(t: DesignTokens) {
     addText: { color: t.colors.accent, ...t.foundation.typography.body },
     disabledText: { color: t.colors.textMuted },
     failed: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm, paddingHorizontal: t.cardLayout.padding, minHeight: t.foundation.minHeight.field },
-    failedText: { flex: 1, color: t.colors.errorText, ...t.foundation.typography.body },
+    failedText: { flex: 1, color: t.colors.errorText, ...t.foundation.typography.body, ...keepAll },
     retry: { minWidth: t.hitTarget.min, minHeight: t.hitTarget.min, alignItems: 'flex-end', justifyContent: 'center' },
     retryText: { color: t.colors.accent, ...t.foundation.typography.body },
     iconButton: { minWidth: t.hitTarget.min, minHeight: t.hitTarget.min, alignItems: 'center', justifyContent: 'center' },

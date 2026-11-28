@@ -15,7 +15,11 @@ const root = path.resolve(__dirname, '../../unified-dashboard/dist/assets/ios-co
 const prefix = '/assets/ios-components/';
 const mime = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.ttf': 'font/ttf', '.json': 'application/json' };
 const evidence = { passed: false, shots: [], checks: [], errors: [] };
-const VIEWPORTS = { iphone: { width: 390, height: 844 }, ipad: { width: 1366, height: 1024 } };
+const VIEWPORTS = {
+  iphone: { width: 390, height: 844 },
+  ipadPortrait: { width: 834, height: 1210 },
+  ipad: { width: 1210, height: 834 },
+};
 const THEMES = ['light', 'dark'];
 const operationsFromScenes = [];
 
@@ -123,13 +127,65 @@ async function focusLabel(page) {
   });
 }
 
+async function checkGuidanceRoundTrip(page, scene, shot) {
+  const guidance = page.getByTestId('folder-settings-guidance');
+  const inherit = page.getByTestId('settings-segment-folder-guidance-inherit');
+  const own = page.getByTestId('settings-segment-folder-guidance-own');
+  const before = await guidance.inputValue();
+  if (shot) await shot(page, scene + '-guidance-own');
+  await inherit.click();
+  const hidden = await guidance.count() === 0;
+  if (shot) await shot(page, scene + '-guidance-inherit');
+  await own.click();
+  const after = await guidance.inputValue();
+  if (shot) await shot(page, scene + '-guidance-restored');
+  check(scene + ' 지침 출처 왕복에 글이 남는다', before.length > 0 && hidden && after === before, { before, hidden, after });
+}
+
+async function checkDisabledRowPixels(page, scene, screenshot) {
+  const contrasts = await page.evaluate(async (png) => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + png;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const pixels = canvas.getContext('2d');
+    pixels.drawImage(image, 0, 0);
+    const luminance = (rgb) => 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+    return ['node', 'agent', 'model'].map((field) => {
+      const row = document.querySelector('[data-testid="folder-defaults-' + field + '"]');
+      const value = row.lastElementChild;
+      const range = document.createRange();
+      range.selectNodeContents(value);
+      const rect = range.getBoundingClientRect();
+      const left = Math.floor(rect.left);
+      const top = Math.floor(rect.top);
+      const width = Math.ceil(rect.right) - left;
+      const height = Math.ceil(rect.bottom) - top;
+      const glyphs = pixels.getImageData(left, top, width, height).data;
+      const background = pixels.getImageData(left - 3, top, 1, height).data;
+      const differences = Array.from({ length: width * height }, (_, index) => {
+        const glyph = luminance(glyphs.subarray(index * 4));
+        const backdrop = luminance(background.subarray(Math.floor(index / width) * 4));
+        return Math.abs(glyph - backdrop);
+      }).sort((a, b) => a - b);
+      return differences[Math.floor(differences.length * 0.98)];
+    });
+  }, screenshot.toString('base64'));
+  const [node, agent, model] = contrasts;
+  check(scene + ' 비활성 행의 글자 대비가 화면 화소에서 낮다',
+    node > 0 && agent > 0 && model > 0 && Math.max(agent, model) < node * 0.7, { node, agent, model });
+}
+
 async function captureScenes(browser, base, device, theme) {
   const context = await browser.newContext({ viewport: VIEWPORTS[device], hasTouch: device === 'iphone', locale: 'ko-KR' });
   const query = 'section=dialogues' + (theme === 'dark' ? '&theme=dark' : '');
   const shot = async (page, scene) => {
     const file = `${scene}-${device}-${theme}.png`;
-    await page.screenshot({ path: path.join(output, file) });
+    const screenshot = await page.screenshot({ path: path.join(output, file), scale: 'css' });
     evidence.shots.push(file);
+    return screenshot;
   };
   const page = await openPage(context, base, query, `${device}-${theme}`);
 
@@ -137,6 +193,9 @@ async function captureScenes(browser, base, device, theme) {
   await shot(page, 'folder-create');
   const createEdge = await headerEdge(page, 'new-task-submit', 'folder-settings-references');
   check(`${device}-${theme} 새 폴더 머리 오른쪽 단추 글 끝이 카드 끝과 같다`, Math.abs(createEdge.textRight - createEdge.cardRight) <= 1, createEdge);
+  await page.getByTestId('settings-segment-folder-guidance-own').click();
+  await page.getByTestId('folder-settings-guidance').fill('하위 폴더에서 따를 지침');
+  await checkGuidanceRoundTrip(page, `folder-create-${device}-${theme}`);
   await page.getByTestId('settings-segment-folder-defaults-own').click();
   await scrollSheet(page, 'new-task-content');
   await shot(page, 'folder-create-bottom');
@@ -150,10 +209,11 @@ async function captureScenes(browser, base, device, theme) {
   const rootText = await modalText(page);
   check(`${device}-${theme} 최상위 새 폴더에 물려받기 전환과 없습니다 문구가 없다`,
     await page.getByTestId('settings-segment-folder-guidance-own').count() === 0 && !rootText.includes('물려받을') && !rootText.includes('노드와 에이전트를 고르고'));
-  check(`${device}-${theme} 최상위 새 폴더의 에이전트와 모델 행은 노드 전까지 흐리다`,
+  check(`${device}-${theme} 최상위 새 폴더의 에이전트와 모델 행은 노드 전까지 비활성이다`,
     !(await enabled(page, 'folder-defaults-agent')) && !(await enabled(page, 'folder-defaults-model')));
   await scrollSheet(page, 'new-task-content');
-  await shot(page, 'folder-create-root-bottom');
+  const disabledRows = await shot(page, 'folder-create-root-bottom');
+  await checkDisabledRowPixels(page, `folder-create-root-${device}-${theme}`, disabledRows);
   await page.keyboard.press('Escape');
   await page.getByTestId('app-modal-viewport').waitFor({ state: 'hidden' });
 
@@ -165,6 +225,16 @@ async function captureScenes(browser, base, device, theme) {
   check(`${device}-${theme} 물려받은 참고 자료 행의 좌우 여백이 같다`, Math.abs(insets.left - insets.right) <= 1, insets);
   const settingsEdge = await headerEdge(page, 'new-task-submit', 'folder-settings-references');
   check(`${device}-${theme} 폴더 설정 머리 오른쪽 단추 글 끝이 카드 끝과 같다`, Math.abs(settingsEdge.textRight - settingsEdge.cardRight) <= 1, settingsEdge);
+  const originalGuidance = await page.getByTestId('folder-settings-guidance').inputValue();
+  await checkGuidanceRoundTrip(page, 'folder-settings', shot);
+  await page.getByTestId('settings-segment-folder-guidance-inherit').click();
+  await page.getByTestId('new-task-cancel').click();
+  await page.getByTestId('app-modal-viewport').waitFor({ state: 'hidden' });
+  await openSample(page, 'folder-settings');
+  const reopened = page.getByTestId('folder-settings-guidance');
+  const reopenedText = await reopened.count() ? await reopened.inputValue() : null;
+  check(`${device}-${theme} 폴더 설정 취소 뒤 원래 지침과 직접 정하기로 열린다`,
+    reopenedText === originalGuidance && await page.getByTestId('settings-segment-folder-guidance-own').getAttribute('aria-pressed') === 'true', reopenedText);
   await page.getByTestId('settings-segment-folder-defaults-own').click();
   await settle(page);
   const direct = {
@@ -174,6 +244,12 @@ async function captureScenes(browser, base, device, theme) {
   };
   check(`${device}-${theme} 폴더 설정 직접 정하기는 물려받은 세 값으로 차고 저장이 켜진다`,
     /public-node/.test(direct.node) && /공개 예시 에이전트/.test(direct.agent) && /사용 가능한 예시 모델/.test(direct.model) && await enabled(page, 'new-task-submit'), direct);
+  await page.getByTestId('settings-segment-folder-defaults-inherit').click();
+  await page.getByTestId('settings-segment-folder-defaults-own').click();
+  await settle(page);
+  const defaultsRestored = await Promise.all(['node', 'agent', 'model'].map((field) => page.getByTestId('folder-defaults-' + field).textContent()));
+  check(`${device}-${theme} 기본 실행 환경 출처 왕복에 값이 남는다`,
+    defaultsRestored.every((value, index) => value === Object.values(direct)[index]), defaultsRestored);
   await page.getByTestId('folder-reference-add').scrollIntoViewIfNeeded();
   await page.getByTestId('new-task-content').evaluate((element) => { element.scrollTop = Math.min(element.scrollTop + 120, element.scrollHeight); });
   await settle(page);
@@ -235,6 +311,8 @@ async function captureScenes(browser, base, device, theme) {
   const failedText = await modalText(page);
   check(`${device}-${theme} 폴더 설정 실패는 자리마다 다시 시도를 두고 없습니다라고 말하지 않는다`,
     !failedText.includes('없습니다') && await page.getByText('다시 시도', { exact: true }).count() === 3, failedText.slice(0, 200));
+  await page.getByTestId('folder-settings-references-failed-retry').click();
+  await page.getByTestId('folder-settings-references-failed').waitFor();
   await page.keyboard.press('Escape');
   await page.getByTestId('app-modal-viewport').waitFor({ state: 'hidden' });
   await openSample(page, 'reference-picker', { fail: true });
@@ -309,11 +387,15 @@ async function measureOperations(browser, base) {
   const longList = await page.evaluate(() => {
     const list = document.querySelector('[data-testid="atom-picker-node-list"]');
     const options = document.querySelector('[data-testid="atom-picker-options"]').getBoundingClientRect();
-    return { listHeight: list.clientHeight, listScrollHeight: list.scrollHeight, optionsBottom: options.bottom, viewportHeight: innerHeight };
+    const ninth = list.querySelector('[data-testid="atom-picker-select-public-atom-mistake-9"]').getBoundingClientRect();
+    const visibleNinth = Math.max(0, Math.min(ninth.bottom, list.getBoundingClientRect().bottom) - ninth.top);
+    return { listHeight: list.clientHeight, listScrollHeight: list.scrollHeight, visibleNinth, rowHeight: ninth.height, optionsBottom: options.bottom, viewportHeight: innerHeight };
   });
   operations.longPickerList = longList;
   check('자식이 많아도 피커의 깊이와 제목만 줄이 화면 안에 남는다',
     longList.listScrollHeight > longList.listHeight && longList.optionsBottom <= longList.viewportHeight, longList);
+  check('자식 24개 중 9번째 행이 반쯤 보인다',
+    longList.visibleNinth / longList.rowHeight >= 0.3 && longList.visibleNinth / longList.rowHeight <= 0.65, longList);
   await page.screenshot({ path: path.join(output, 'reference-picker-long-390.png') });
   evidence.shots.push('reference-picker-long-390.png');
   await page.keyboard.press('Escape');
@@ -354,6 +436,18 @@ async function measureOperations(browser, base) {
   check('360 폭에서 가로 넘침과 잘린 글이 없다', !narrow.documentOverflow && narrow.clipped.length === 0 && narrow.zeroWidth.length === 0, narrow);
   await page.screenshot({ path: path.join(output, 'folder-settings-360.png') });
   evidence.shots.push('folder-settings-360.png');
+  await page.keyboard.press('Escape');
+  await openSample(page, 'folder-settings', { fail: true });
+  await page.getByTestId('settings-segment-folder-guidance-inherit').click();
+  await page.getByTestId('settings-segment-folder-defaults-inherit').click();
+  await page.getByTestId('folder-settings-defaults-failed').waitFor();
+  await settle(page);
+  for (const [position, id] of [['top', 'guidance'], ['bottom', 'defaults']]) {
+    await page.getByTestId(`folder-settings-${id}-failed`).scrollIntoViewIfNeeded();
+    const file = `folder-settings-failed-360-${position}.png`;
+    await page.screenshot({ path: path.join(output, file) });
+    evidence.shots.push(file);
+  }
   await page.close();
   await context.close();
   await fs.writeFile(path.join(output, 'operations.json'), JSON.stringify(operations, null, 2));

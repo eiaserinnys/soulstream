@@ -72,9 +72,9 @@ beforeEach(() => {
   } as never;
 });
 
-function Harness({ target, onClose = jest.fn() }: { target: FolderSheetTarget; onClose?: () => void }) {
+function Harness({ target, onClose = jest.fn(), visible = true }: { target: FolderSheetTarget; onClose?: () => void; visible?: boolean }) {
   const actions = useFolderSettingsActions(api);
-  return <NewFolderSheet visible api={api} folders={folders} target={target}
+  return <NewFolderSheet visible={visible} api={api} folders={folders} target={target}
     onClose={onClose} onSubmit={actions.createFolder} onSave={actions.saveFolderSettings} />;
 }
 
@@ -287,6 +287,55 @@ test('폴더 설정 초안은 닫기와 실패 뒤 복원되고 저장에 성공
   expect(api.applyPageOperations.mock.calls[1][1].operations).toContainEqual({ op: 'update_block_text', block_id: 'g1', text: '영속 지침 초안' });
 });
 
+test('영속 초안을 쓰는 폴더 설정에서 지침 출처를 바꾸거나 취소해도 기존 지침이 남는다', async () => {
+  const { useDraftStore } = require('../../../store/draftStore');
+  const { useAuthStore } = require('../../../store/authStore');
+  await useAuthStore.persist.rehydrate();
+  await useSettingsStore.persist.rehydrate();
+  await useDraftStore.persist.rehydrate();
+  const priorJwt = useAuthStore.getState().jwt;
+  const priorDrafts = useDraftStore.getState().drafts;
+  useSettingsStore.setState({ serverUrl: 'https://planner.test' });
+  useAuthStore.setState({ jwt: `header.${Buffer.from(JSON.stringify({ email: 'guidance-toggle@example.com' })).toString('base64url')}.signature` });
+  useDraftStore.setState({ drafts: {} });
+  const target = { kind: 'edit' as const, folder: { ...plannerFolder(), blocks: folderBlocks.filter((item) => item.id !== 'g1') } };
+  const getPage = api.getPage as jest.Mock;
+  const readPage = getPage.getMockImplementation()!;
+  getPage.mockImplementation(async (pageId: string) => {
+    const result = await readPage(pageId);
+    return pageId === 'folder-page' ? { ...result, blocks: target.folder.blocks } : result;
+  });
+  const onClose = jest.fn();
+  const screen = render(<Harness target={target} onClose={onClose} />);
+  const inherit = 'settings-segment-folder-guidance-inherit';
+  const own = 'settings-segment-folder-guidance-own';
+  try {
+    await settle();
+    expect(screen.getByTestId('folder-settings-guidance').props.value).toBe('둘째 지침');
+    fireEvent.press(screen.getByTestId(inherit));
+    expect(screen.queryByTestId('folder-settings-guidance')).toBeNull();
+    fireEvent.press(screen.getByTestId(own));
+    expect(screen.getByTestId('folder-settings-guidance').props.value).toBe('둘째 지침');
+
+    fireEvent.press(screen.getByTestId(inherit));
+    fireEvent.press(screen.getByTestId('new-task-cancel'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    screen.rerender(<Harness target={target} onClose={onClose} visible={false} />);
+    screen.rerender(<Harness target={target} onClose={onClose} />);
+    await settle();
+    expect(screen.getByTestId(own).props.accessibilityState.selected).toBe(true);
+    expect(screen.getByTestId('folder-settings-guidance').props.value).toBe('둘째 지침');
+
+    fireEvent.press(screen.getByTestId('folder-reference-n1-remove'));
+    await act(async () => { fireEvent.press(screen.getByTestId('new-task-submit')); });
+    expect(operations()).toEqual([{ op: 'delete_block_subtree', block_id: 'a1' }]);
+  } finally {
+    screen.unmount();
+    useAuthStore.setState({ jwt: priorJwt });
+    useDraftStore.setState({ drafts: priorDrafts });
+  }
+});
+
 test('인증 범위가 바뀌면 열린 폴더 설정의 초안을 버린다', async () => {
   const { useAuthStore } = require('../../../store/authStore');
   const { resetAuthScopeForTest } = require('../../../lib/auth-scope');
@@ -302,13 +351,14 @@ test('인증 범위가 바뀌면 열린 폴더 설정의 초안을 버린다', a
 });
 
 test('직접 정하기로 바꾸면 이 폴더 값이 없을 때 물려받은 기본 실행 환경으로 채운다', async () => {
+  (api.listNodes as jest.Mock).mockResolvedValue({ nodes: [{ nodeId: 'eiaserinnys', displayName: '공유 서버' }] });
   const folder = { ...plannerFolder(), blocks: folderBlocks.filter((item) => item.blockType !== 'session_defaults') };
   const screen = render(<Harness target={{ kind: 'edit', folder }} />);
   await settle();
-  expect(screen.getByTestId('folder-settings-inherited-defaults')).toHaveTextContent(/서소영 · eiaserinnys/);
+  expect(screen.getByTestId('folder-settings-inherited-defaults')).toHaveTextContent(/서소영 · 공유 서버/);
   fireEvent.press(screen.getByTestId('settings-segment-folder-defaults-own'));
   await settle();
-  expect(within(screen.getByTestId('folder-defaults-node')).getByText('eiaserinnys')).toBeTruthy();
+  expect(within(screen.getByTestId('folder-defaults-node')).getByText('공유 서버')).toBeTruthy();
   expect(within(screen.getByTestId('folder-defaults-agent')).getByText('서소영')).toBeTruthy();
   expect(screen.getByTestId('new-task-submit')).toBeEnabled();
   await act(async () => { fireEvent.press(screen.getByText('저장')); });

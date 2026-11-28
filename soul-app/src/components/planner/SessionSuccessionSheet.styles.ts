@@ -57,6 +57,7 @@ export function makeStyles(t: DesignTokens) {
       gap: t.spacing.sm,
       paddingHorizontal: t.cardLayout.padding,
     },
+    selectionRowDisabled: { opacity: 0.45 },
     fieldLabel: {
       width: 76,
       color: t.colors.textSecondary,

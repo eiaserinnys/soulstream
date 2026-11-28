@@ -122,16 +122,17 @@ export function useExecutionDefaultsNames(api: NamesApi | null, defaults: Folder
   const agent = loaded.data?.agents.find((candidate) => candidate.id === defaults.agentId);
   const modelId = defaults.modelPreset ?? agent?.default_preset ?? null;
   const preset = modelId ? loaded.data?.presets.find((candidate) => candidate.id === modelId) : undefined;
-  const node = loaded.data?.nodes.find((candidate) => candidate.nodeId === defaults.nodeId);
   return {
-    nodeName: loaded.data && defaults.nodeId ? node ? nodeDisplayName(node) : '알 수 없는 노드' : null,
+    nodeName: loaded.data && defaults.nodeId ? nodeDisplayName(defaults.nodeId, loaded.data.nodes) : null,
     agentName: loaded.data && defaults.agentId ? agent?.name ?? '알 수 없는 에이전트' : null,
     modelName: preset ? resolveSelectedModelPresetName(preset.id, [preset], true, false, !defaults.modelPreset) : null,
     loading: loaded.loading,
   };
 }
 
-function nodeDisplayName(node: { nodeId: string; [key: string]: unknown }): string {
+export function nodeDisplayName(nodeId: string, nodes: readonly { nodeId: string; displayName?: unknown; name?: unknown }[]): string {
+  const node = nodes.find((candidate) => candidate.nodeId === nodeId);
+  if (!node) return '알 수 없는 노드';
   const named = node.displayName ?? node.name;
-  return typeof named === 'string' && named.trim() ? named : node.nodeId;
+  return typeof named === 'string' && named.trim() ? named : nodeId;
 }
