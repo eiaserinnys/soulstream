@@ -18,9 +18,22 @@ type State = typeof options[number]['value'];
 export function ReviewProject() {
   const [state, setState] = useState<State>('project');
   const folders = useSessionStore((store) => store.catalog.folders);
-  const api = useMemo(() => withSlowFolderNodes(withFolderContext(createReviewApi(
-    state === 'loading' ? 'loading' : state === 'error' ? 'error' : 'normal',
-  ))), [state]);
+  const api = useMemo(() => {
+    const fixture = withSlowFolderNodes(withFolderContext(createReviewApi(
+      state === 'loading' ? 'loading' : state === 'error' ? 'error' : 'normal',
+    )));
+    if (typeof window === 'undefined' || new URLSearchParams(window.location.search).get('offlineFolderNode') !== '1') return fixture;
+    const offline = async () => { throw new Error('404'); };
+    return {
+      ...fixture,
+      getPageSessionDefaults: async (pageId: string) => {
+        const defaults = await fixture.getPageSessionDefaults(pageId);
+        return defaults ? { ...defaults, nodeId: 'offline-node', agentId: 'public-agent', modelPreset: null } : null;
+      },
+      listNodeAgents: offline,
+      listModelPresets: offline,
+    };
+  }, [state]);
   const child = state === 'child';
   return <ReviewSection title="폴더 맥락 · 읽기 요약과 설정">
     <SettingsSegmentedControl<State> id="review-context-state" value={state} onChange={setState} options={options} wrap />

@@ -7,7 +7,7 @@ const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { once } = require('node:events');
-const { checkDelayedFolderNodes } = require('./folder-node-review.cjs');
+const { checkDelayedFolderNodes, captureOfflineFolder } = require('./folder-node-review.cjs');
 const [playwrightPath, outputPath] = process.argv.slice(2);
 if (!playwrightPath || !outputPath) throw new Error('Playwright 경로와 산출물 경로가 필요합니다.');
 const { chromium } = require(path.resolve(playwrightPath));
@@ -364,6 +364,7 @@ async function captureScenes(browser, base, device, theme) {
   check(`${device}-${theme} 폴더 화면에 비활성 추가가 없다`, await workspace.getByTestId('task-workspace-add-context').count() === 0);
   await workspace.close();
   await checkDelayedFolderNodes(context, base, prefix, theme, `${device}-${theme}`, { openSample, shot, check });
+  if (device === 'iphone' && theme === 'light') await captureOfflineFolder(context, base, prefix, theme, shot, check);
   await context.close();
 }
 

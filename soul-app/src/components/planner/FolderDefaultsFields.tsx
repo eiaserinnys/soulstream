@@ -39,7 +39,8 @@ export function FolderDefaultsFields({ api, initial, disabled, onChange }: {
   const node = selection.selectedNodeId;
   const agent = selection.agentId;
   const model = selection.selectedModelPresetId;
-  const agentKnown = !agent || selection.agents.length === 0 || selection.agents.some((item) => item.id === agent);
+  const selectedAgent = selection.agents.find((item) => item.id === agent);
+  const agentKnown = !agent || selection.agents.length === 0 || Boolean(selectedAgent);
   const valid = Boolean(node && agent && agentKnown && !selection.modelPresetSelectionInvalid);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -77,7 +78,7 @@ export function FolderDefaultsFields({ api, initial, disabled, onChange }: {
     <SessionSelectionRow testID="folder-defaults-node" label="노드" accessibilityLabel="기본 노드" styles={styles}
       value={node ? nodeDisplayName(node, selection.nodes) : unset} disabled={disabled} onPress={pickNode} />
     <SessionSelectionRow testID="folder-defaults-agent" label="에이전트" accessibilityLabel="기본 에이전트" styles={styles}
-      value={agent ? selection.selectedAgentName : unset} disabled={disabled || !node} onPress={pickAgent} />
+      value={agent ? selectedAgent?.name || agent : unset} disabled={disabled || !node} onPress={pickAgent} />
     <SessionSelectionRow testID="folder-defaults-model" label="모델" accessibilityLabel="기본 모델" styles={styles} valueLines={2}
       value={agent || model ? <SelectedModelPresetName selection={selection} /> : unset} disabled={disabled || !node} onPress={pickModel} />
   </GroupedGlassSheet>;

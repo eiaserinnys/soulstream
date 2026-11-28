@@ -29,7 +29,7 @@ export function FolderContextSection({ api, folderId, folderPageId, folders, act
   const loading = chain.loading || defaults.loading;
   const failed = Boolean(chain.error ?? defaults.error);
   const retry = () => { chain.retry(); defaults.retry(); };
-  const value = (text: string, lines: number, pending = loading || names.loading) => pending
+  const value = (text: string, lines: number, pending: boolean) => pending
     ? <ActivityIndicator style={styles.loading} color={t.colors.accent} />
     : <Text selectable style={[text ? styles.value : styles.empty, styles.keepAll]} numberOfLines={lines} lineBreakStrategyIOS="hangul-word">{text || '없음'}</Text>;
   return (
@@ -42,15 +42,15 @@ export function FolderContextSection({ api, folderId, folderPageId, folders, act
         ] : [
           <View key="guidance" testID="folder-context-guidance" style={[styles.row, styles.top]}>
             <Text style={styles.label}>지침</Text>
-            {value(guidance, 2)}
+            {value(guidance, 2, chain.loading)}
           </View>,
           <View key="references" testID="folder-context-references" style={styles.row}>
             <Text style={styles.label}>참고 자료</Text>
-            {value(references, 1)}
+            {value(references, 1, chain.loading)}
           </View>,
           <View key="defaults" testID="folder-context-defaults" style={styles.row}>
             <Text style={styles.label}>기본 실행 환경</Text>
-            {value(defaultsSummary, 1, loading)}
+            {value(defaultsSummary, 1, loading || names.loading)}
           </View>,
         ]}
       </GroupedGlassSheet>

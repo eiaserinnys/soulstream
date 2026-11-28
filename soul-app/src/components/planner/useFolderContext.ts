@@ -12,7 +12,6 @@ import {
 import { nodeDisplayName, type FolderExecutionDefaults } from '../../lib/folder-settings';
 import { selectPlannerInvalidationKeys } from '../../lib/planner-invalidation';
 import { usePlannerStore } from '../../store/plannerStore';
-import { resolveSelectedModelPresetName } from '../sheets/newSessionSelection';
 import { sheetErrorDetail } from './SheetErrorNotice';
 
 type ContextApi = Pick<ApiClient, 'getPage' | 'getPageSessionDefaults'>;
@@ -113,19 +112,22 @@ export function useExecutionDefaultsNames(api: NamesApi | null, defaults: Folder
   const loaded = useLoaded(key, api && nodeId ? async () => {
     const [nodes, agents, presets] = await Promise.all([
       api.listNodes().then((result) => result.nodes ?? []).catch(() => []),
-      api.listNodeAgents(nodeId).then((result) => result.agents ?? []),
-      api.listModelPresets(nodeId).then((result) => result.model_presets ?? []).catch(() => []),
+      api.listNodeAgents(nodeId).then((result) => result.agents ?? []).catch(() => []),
+      api.listModelPresets(nodeId).then((result) => result.model_presets ?? []).catch(() => null),
     ]);
     return { nodes, agents, presets };
   } : null);
   if (!defaults) return { nodeName: null, agentName: null, modelName: null, loading: false };
   const agent = loaded.data?.agents.find((candidate) => candidate.id === defaults.agentId);
-  const modelId = defaults.modelPreset ?? agent?.default_preset ?? null;
-  const preset = modelId ? loaded.data?.presets.find((candidate) => candidate.id === modelId) : undefined;
+  const modelId = defaults.modelPreset;
+  const presets = loaded.data?.presets;
+  const preset = presets?.find((candidate) => candidate.id === modelId);
+  const missingModelLabel = presets === null ? '모델 목록을 불러오지 못했습니다'
+    : presets ? '이 노드 목록에 없음' : '선택한 모델 확인 중…';
   return {
     nodeName: nodeId ? nodeDisplayName(nodeId, loaded.data?.nodes ?? []) : null,
-    agentName: loaded.data && defaults.agentId ? agent?.name ?? '알 수 없는 에이전트' : null,
-    modelName: preset ? resolveSelectedModelPresetName(preset.id, [preset], true, false, !defaults.modelPreset) : null,
+    agentName: agent?.name ?? defaults.agentId,
+    modelName: modelId ? preset?.label ?? missingModelLabel : null,
     loading: loaded.loading,
   };
 }
