@@ -199,7 +199,7 @@ function makeStyles(t: DesignTokens) {
     crumbBack: { minWidth: t.hitTarget.min, minHeight: t.hitTarget.min, alignItems: 'center', justifyContent: 'center' },
     crumbTitle: { flex: 1, minHeight: t.hitTarget.min, flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm },
     crumbText: { flex: 1, color: t.colors.textSecondary, ...t.foundation.typography.meta },
-    nodeList: { maxHeight: (t.foundation.minHeight.field + StyleSheet.hairlineWidth) * 8 + t.foundation.minHeight.field * 0.6 },
+    nodeList: { maxHeight: (t.foundation.minHeight.field + StyleSheet.hairlineWidth) * 8 + t.foundation.minHeight.field * 0.5 },
     node: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm, paddingLeft: t.cardLayout.padding, minHeight: t.foundation.minHeight.field },
     nodeTitle: { flex: 1, color: t.colors.textPrimary, ...t.foundation.typography.body },
     drill: { minWidth: t.hitTarget.min, minHeight: t.hitTarget.min, alignItems: 'center', justifyContent: 'center' },
