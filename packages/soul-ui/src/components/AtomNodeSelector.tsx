@@ -9,6 +9,7 @@
 
 import { useTranslation } from "react-i18next";
 import { useState, useEffect, useRef } from "react";
+import { ArrowLeft, ChevronDown, ChevronRight } from "lucide-react";
 
 import { FrameLoading } from "./FrameLoading";
 import { Button } from "./ui/button";
@@ -41,6 +42,8 @@ export interface AtomNodeSelectorProps {
   open?: boolean;
   onOpenChange?(open: boolean): void;
   onStatusChange?(status: "loading" | "ready" | "error"): void;
+  /** inline: 처음 그릴 때 초점을 잡는다. 열려 있으면 목록 첫 행, 닫혀 있으면 노드 단추. */
+  autoFocus?: boolean;
 }
 
 export function AtomNodeSelector({
@@ -50,7 +53,7 @@ export function AtomNodeSelector({
   onChange,
   disabled = false,
   presentation = "popup",
-  open: controlledOpen, onOpenChange, onStatusChange,
+  open: controlledOpen, onOpenChange, onStatusChange, autoFocus = false,
 }: AtomNodeSelectorProps) {
   const { t } = useTranslation();
   const [localOpen, setLocalOpen] = useState(false);
@@ -64,9 +67,10 @@ export function AtomNodeSelector({
     { nodeId: null, title: "" },
   ]);
   // 다시 시도 결과에 따라 초점을 옮길 곳. 목록이 그려진 뒤 효과에서 처리한다.
-  const [pendingFocus, setPendingFocus] = useState<"first-node" | "retry" | null>(null);
+  const [pendingFocus, setPendingFocus] = useState<"first-node" | "retry" | "trigger" | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const retryButtonRef = useRef<HTMLButtonElement>(null);
+  const focusOnFirstLoad = useRef(autoFocus && presentation === "inline");
 
   const loadNodes = async (nodeId: string | null): Promise<boolean> => {
     setLoading(true);
@@ -102,8 +106,8 @@ export function AtomNodeSelector({
   useEffect(() => {
     if (!pendingFocus) return;
     const target = pendingFocus === "first-node"
-      ? listRef.current?.querySelector<HTMLButtonElement>("button")
-      : retryButtonRef.current;
+      ? listRef.current?.querySelector<HTMLButtonElement>("button") ?? inlineTriggerRef.current
+      : pendingFocus === "trigger" ? inlineTriggerRef.current : retryButtonRef.current;
     target?.focus();
     // 감싼 Popover의 포커스 관리자는 초점이 잠깐 body로 떨어진 사이 팝업으로
     // 되돌아갈 수 있다. 한 프레임 뒤 한 번 더 잡아 그 되돌림을 이긴다.
@@ -117,9 +121,13 @@ export function AtomNodeSelector({
 
   // 열릴 때 브레드크럼 초기화 및 루트 노드 로드
   useEffect(() => {
+    const focusAfterLoad = focusOnFirstLoad.current;
+    focusOnFirstLoad.current = false;
     if (open) {
       setBreadcrumbs([{ nodeId: null, title: "" }]);
-      loadNodes(null);
+      void loadNodes(null).then((ok) => { if (focusAfterLoad) setPendingFocus(ok ? "first-node" : "retry"); });
+    } else if (focusAfterLoad) {
+      setPendingFocus("trigger");
     }
   }, [open]);
 
@@ -161,19 +169,20 @@ export function AtomNodeSelector({
   const triggerClass = "w-full rounded-floor border border-input bg-background dark:bg-input/32 px-3 py-1.5 text-sm text-left flex items-center justify-between gap-2 disabled:opacity-50 disabled:pointer-events-none";
   const triggerContent = <>
     <span className={`${value ? "" : "text-muted-foreground"} ${presentation === "inline" ? "min-w-0 truncate" : ""}`}>{displayLabel}</span>
-    <span className="text-muted-foreground text-xs flex-shrink-0">▼</span>
+    <ChevronDown className="size-4 flex-shrink-0 text-muted-foreground" aria-hidden="true" />
   </>;
   const panel = <>
         {/* 브레드크럼 + 뒤로가기 버튼 */}
-        <div className="flex items-center gap-1 px-2 py-1.5 border-b border-border text-xs">
+        <div className="flex items-center gap-1 px-2 py-1.5 border-b border-border text-sm">
           {breadcrumbs.length > 1 && (
             <button
               type="button"
               onClick={() => navigateToBreadcrumb(breadcrumbs.length - 2)}
-              className={`flex-shrink-0 text-muted-foreground hover:text-foreground px-1 ${panelButtonFocus}`}
+              className={`flex-shrink-0 rounded-full p-1 text-muted-foreground hover:text-foreground ${panelButtonFocus}`}
               title={t("ui.node.back")}
+              aria-label={t("ui.node.back")}
             >
-              ←
+              <ArrowLeft className="size-4" aria-hidden="true" />
             </button>
           )}
           <div className={`flex items-center gap-0.5 min-w-0 ${presentation === "inline" ? "overflow-hidden" : "flex-wrap"}`}>
@@ -195,10 +204,10 @@ export function AtomNodeSelector({
         </div>
 
         {/* 노드 목록 */}
-        <div ref={listRef} className={presentation === "popup" ? "max-h-48 overflow-y-auto" : undefined}>
+        <div ref={listRef} className={presentation === "popup" ? "max-h-48 overflow-y-auto" : "max-h-[min(calc((var(--text-sm)*var(--text-sm--line-height)_+_var(--spacing)*3)*8.5),40dvh)] overflow-y-auto overscroll-contain"}>
           {loading && <FrameLoading inline label={t("ui.common.loading")} />}
           {error && (
-            <div className="px-3 py-2 text-xs text-destructive" data-slot="dialog-error-message">
+            <div className="px-3 py-2 text-sm text-destructive" data-slot="dialog-error-message">
               <div>{t("ui.node.loadFailed")}</div>
               <Button ref={retryButtonRef} variant="outline" size="sm" className="mt-1.5"
                 onClick={() => { void retryLoad(); }}>
@@ -207,7 +216,7 @@ export function AtomNodeSelector({
             </div>
           )}
           {!loading && !error && nodes.length === 0 && (
-            <div className="px-3 py-2 text-xs text-muted-foreground">
+            <div className="px-3 py-2 text-sm text-muted-foreground">
               {t("ui.node.noChildren")}
             </div>
           )}
@@ -229,10 +238,11 @@ export function AtomNodeSelector({
                 <button
                   type="button"
                   onClick={() => navigateInto(node)}
-                  className={`flex-shrink-0 text-xs text-muted-foreground hover:text-foreground px-2 py-1.5 ${panelButtonFocus}`}
+                  className={`flex-shrink-0 text-muted-foreground hover:text-foreground px-2 py-1.5 ${panelButtonFocus}`}
                   title={t("ui.node.viewChildren")}
+                  aria-label={t("ui.node.viewChildren")}
                 >
-                  ▶
+                  <ChevronRight className="size-4" aria-hidden="true" />
                 </button>
               </div>
             ))}
@@ -244,7 +254,7 @@ export function AtomNodeSelector({
             <button
               type="button"
               onClick={clearSelection}
-              className={`text-xs text-muted-foreground hover:text-foreground ${panelButtonFocus}`}
+              className={`text-sm text-muted-foreground hover:text-foreground ${panelButtonFocus}`}
             >
               {t("ui.node.clearSelection")}
             </button>
