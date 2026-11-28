@@ -69,7 +69,6 @@
   "home": "홈",
   "imageLoadFailed": "이미지를 불러오지 못했습니다.",
   "importantWork": "중요 작업",
-  "includeCardContext": "카드 본문과 컨텍스트 포함",
   "initialInstruction": "초기 지시",
   "initialInstructionPlaceholder": "세션을 시작하자마자 수행할 지시…",
   "invalidSessionEvent": "세션 링크의 이벤트 ID가 잘못되었습니다. URL을 확인한 뒤 다시 시도하세요.",

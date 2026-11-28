@@ -110,6 +110,8 @@ describe("v3 modal shell contract", () => {
     expect(source).not.toContain("추가 지침");
     expect(source).not.toContain("기본 지침");
     expect(source).not.toContain("실행 에이전트");
+    expect(source).toMatch(/<div className="v3-material-documents">[\s\S]*?documentOptions\.map/);
+    expect(read("./v3-folder-settings.css")).toMatch(/\.v3-material-documents\s*\{[^}]*max-height:[^}]*overflow-y:\s*auto/s);
     expect(source).toContain("initialInstruction,");
     expect(source).not.toContain("buildSessionInitiationPrompt");
     expect(source).not.toContain("./session-initiation-prompt");

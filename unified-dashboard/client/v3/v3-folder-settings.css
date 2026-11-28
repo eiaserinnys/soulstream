@@ -83,7 +83,11 @@
   text-align: start;
 }
 
-[data-slot="dialog-popup"] button.v3-reference-main { cursor: pointer; }
+[data-slot="dialog-popup"] button.v3-reference-main {
+  margin-inline-start: calc(-1 * var(--v3-space-2));
+  padding-inline: var(--v3-space-2);
+  cursor: pointer;
+}
 [data-slot="dialog-popup"] button.v3-reference-main:focus-visible { outline: none; box-shadow: 0 0 0 calc(var(--spacing) / 2) var(--ring); }
 
 [data-slot="dialog-popup"] .v3-reference-main > span {
@@ -137,7 +141,7 @@
   cursor: pointer;
 }
 
-[data-slot="dialog-popup"] .v3-material-toggle > span {
+[data-slot="dialog-popup"] .v3-material-text {
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -145,12 +149,24 @@
   font: var(--v3-type-body) var(--v3-font-family);
 }
 
-[data-slot="dialog-popup"] .v3-material-toggle > span > small {
+[data-slot="dialog-popup"] .v3-material-text > small {
   color: var(--v3-text-secondary);
   font: var(--v3-type-meta) var(--v3-font-family);
 }
 
 [data-slot="dialog-popup"] .v3-material-toggle:has([data-disabled]) { cursor: default; }
+[data-slot="dialog-popup"] .v3-material-toggle > [role="switch"] { flex: none; }
+
+[data-slot="dialog-popup"] .v3-material-documents {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v3-space-2);
+  max-height: min(calc(var(--v3-action-size) * 6), 24dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: calc(-1 * var(--v3-space-1));
+  padding: var(--v3-space-1);
+}
 
 .v3-succession-head > span svg { width: 1.1em; height: 1.1em; }
 
@@ -196,5 +212,5 @@
 }
 
 /* Korean wraps between words (ui-design §15). */
-[data-slot="dialog-popup"] :is(.v3-inherited-value, .v3-material-toggle small, .v3-reference-main, .v3-creation-request),
+[data-slot="dialog-popup"] :is(.v3-inherited-value, .v3-material-text small, .v3-reference-main, .v3-creation-request),
 .v3-context-summary dd { word-break: keep-all; overflow-wrap: anywhere; }

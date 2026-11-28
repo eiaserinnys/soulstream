@@ -106,19 +106,6 @@ async function verifyTheme(browser: Browser, theme: "dark" | "light") {
     }
     await page.locator(".v3-run-row").filter({ hasText: "세션 #1" }).first().waitFor({ state: "visible" });
 
-    // 폴더 공통 컨텍스트 편집기: atom 추가 팝오버가 노드 선택기를 띄우고 상속 표시를 겹쳐 쓰지 않는다.
-    const projectContext = page.getByTestId("v3-project-context");
-    assert(!(await projectContext.textContent() ?? "").includes("상속됨(프로젝트에서)"), "공통 컨텍스트에 중복 상속 표시가 남았습니다.");
-    await projectContext.getByRole("button", { name: "atom 추가", exact: true }).click();
-    const sharedPicker = page.locator('[data-slot="popover-popup"]').filter({ hasText: "atom 노드" });
-    // 노드 트리가 함께 열리면 바깥 팝오버가 접근성 트리에서 가려지므로 글로 찾는다.
-    await sharedPicker.locator("button", { hasText: "노드 선택" }).waitFor({ state: "visible" });
-    for (let attempt = 0; attempt < 2 && await sharedPicker.isVisible(); attempt += 1) {
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(200);
-    }
-    await sharedPicker.waitFor({ state: "hidden" });
-
     // 세션을 만든 뒤에는 세션 히스토리 쪽에도 같은 이름의 단추가 생기므로 폴더 화면의 단추로 좁힌다.
     const openButton = page.getByTestId("v3-planner-scroll").getByRole("button", { name: "새 세션", exact: true });
     await openButton.click();
@@ -173,21 +160,8 @@ async function verifyTheme(browser: Browser, theme: "dark" | "light") {
     const defaultFocusTarget = await effort.evaluate(element => document.activeElement === element);
     assert(defaultFocusTarget, "기본값 사용 뒤 추론 강도 칸에 초점이 없습니다.");
     assert(await effort.getAttribute("aria-expanded") === "false", "기본값 사용 뒤 강도 목록이 열렸습니다.");
-    const previousCheckbox = modal.getByRole("checkbox", { name: "이전 세션 이어받기" });
-    const activeOpacity = await predecessor.evaluate(element => getComputedStyle(element).opacity);
-    await previousCheckbox.uncheck();
-    const disabledOpacity = await predecessor.evaluate(element => getComputedStyle(element).opacity);
-    assert(activeOpacity === "1" && disabledOpacity === "0.64", `선택 칸 투명도 오류: 활성 ${activeOpacity}, 비활성 ${disabledOpacity}`);
     for (const width of [1440, 360]) {
       await page.setViewportSize({ width, height: 1000 });
-      await predecessor.scrollIntoViewIfNeeded();
-      await capture(page, theme, `disabled-previous-${width}`);
-    }
-    await previousCheckbox.check();
-    const previousInteractionMetrics = [];
-    for (const width of [1440, 360]) {
-      await page.setViewportSize({ width, height: 1000 });
-      previousInteractionMetrics.push(await verifyPreviousInteraction(page, modal));
       await modal.locator('[data-slot="dialog-panel-scroll"]').evaluate(element => { element.scrollTop = 0; });
       await capture(page, theme, `succession-${width}`);
       await predecessor.scrollIntoViewIfNeeded();
@@ -218,7 +192,7 @@ async function verifyTheme(browser: Browser, theme: "dark" | "light") {
       "대비와 잘림을 실제 픽셀로 확인",
       "보드 문서",
       "PR-O 결정 로그",
-      "추가 참고 자료",
+      "참고 자료",
       "무엇을 시작할까요?",
       "이전 세션을 이어 받을 경우 세션을 승계한 것으로 간주됩니다.",
     ]) assert(modalText.includes(required), `필수 문구/컨텍스트가 없습니다: ${required}`);
@@ -252,7 +226,7 @@ async function verifyTheme(browser: Browser, theme: "dark" | "light") {
       .click();
     await modal.getByText("사용량 확인 지연", { exact: true }).waitFor({ state: "visible" });
 
-    await modal.getByRole("checkbox", { name: "PR-O 결정 로그" }).check();
+    await modal.getByRole("switch", { name: "PR-O 결정 로그" }).click();
     // 버튼이 「추가 참고 자료」 label 안에 있어 접근 이름은 label 글이다.
     await modal.getByRole("button", { name: "추가 참고 자료", exact: true }).filter({ hasText: "atom에서 추가" }).click();
     await page.getByRole("button", { name: "QA atom 컨텍스트", exact: true }).click();
@@ -330,7 +304,6 @@ async function verifyTheme(browser: Browser, theme: "dark" | "light") {
     assert(createPayload?.model_preset === "qa-warning", "선택한 모델 프리셋이 생성 요청에 없습니다.");
 
     return {
-      previousInteractionMetrics,
       options: optionLabels.length,
       optionLabels,
       observedMs: observationMs,
@@ -350,54 +323,11 @@ async function verifyTheme(browser: Browser, theme: "dark" | "light") {
       focusRestored,
       defaultFocusStyle,
       defaultFocusTarget,
-      activeOpacity,
-      disabledOpacity,
       resize,
     };
   } finally {
     await context.close();
   }
-}
-
-/** Regression for the title/guidance checkbox target reported in visual review. */
-async function verifyPreviousInteraction(page: Page, modal: Locator) {
-  const row = modal.locator(".v3-succession-previous");
-  const checkbox = row.getByRole("checkbox", { name: "이전 세션 이어받기" });
-  const title = row.getByText("이전 세션", { exact: true }).filter({ visible: true });
-  const trigger = row.getByRole("combobox", { name: "이어받을 이전 세션", exact: true });
-  assert(await checkbox.isChecked(), "이전 세션 이어받기가 처음부터 꺼져 있습니다.");
-  assert(await title.count() === 1, "이전 세션 제목이 한 번만 보여야 합니다.");
-  await title.scrollIntoViewIfNeeded();
-  const box = await title.boundingBox();
-  assert(box, "이전 세션 제목의 누름 좌표가 없습니다.");
-  const clickTitle = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await clickTitle();
-  assert(!await checkbox.isChecked(), "제목을 눌러도 체크가 꺼지지 않았습니다.");
-  assert(await page.locator('[data-slot="select-popup"]:visible').count() === 0, "제목 누름으로 선택 목록이 열렸습니다.");
-  assert(await trigger.isDisabled(), "체크를 끈 뒤 선택 칸이 활성 상태입니다.");
-  await clickTitle();
-  assert(await checkbox.isChecked(), "같은 제목 좌표를 다시 눌러도 체크가 켜지지 않았습니다.");
-  const guidance = row.locator("small");
-  await guidance.click();
-  assert(!await checkbox.isChecked(), "안내를 눌러도 체크가 꺼지지 않았습니다.");
-  await guidance.click();
-  assert(await checkbox.isChecked(), "안내를 다시 눌러도 체크가 켜지지 않았습니다.");
-  assert(await page.locator('[data-slot="select-popup"]:visible').count() === 0, "안내 누름으로 선택 목록이 열렸습니다.");
-  const metrics = await row.evaluate(element => {
-    const label = element.querySelector('input[type="checkbox"]')?.closest("label");
-    const inactive = [element, ...element.querySelectorAll("*")].filter(child =>
-      child.getClientRects().length > 0 && !label?.contains(child)
-      && !child.closest('[data-slot="select-trigger"]'));
-    return {
-      width: window.innerWidth,
-      labelHeight: label?.getBoundingClientRect().height ?? 0,
-      inactiveCursors: inactive.map(child => ({ tag: child.tagName, cursor: getComputedStyle(child).cursor })),
-    };
-  });
-  assert(metrics.labelHeight >= 24, `체크 누름 영역이 작습니다: ${JSON.stringify(metrics)}`);
-  assert(metrics.inactiveCursors.every(item => item.cursor !== "pointer"), `반응 없는 곳에 손가락 커서가 있습니다: ${JSON.stringify(metrics)}`);
-  assert(!await trigger.isDisabled(), "체크를 켠 뒤 선택 칸이 비활성 상태입니다.");
-  return metrics;
 }
 
 interface ControlMetric {

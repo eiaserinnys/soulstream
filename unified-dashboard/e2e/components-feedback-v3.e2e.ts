@@ -230,8 +230,7 @@ test(`composer and surfaces ${width} ${webgl ? "webgl" : "fallback"}`, async ({ 
     await page.getByTestId("v3-mobile-tab-projects").click();
     await page.getByTestId("v3-mobile-project-list").getByRole("button", { name: "소울스트림", exact: true }).click();
   } else await page.getByTestId("v3-all-projects").getByRole("button", { name: "소울스트림", exact: true }).click();
-  // 폴더 화면 진입은 프로젝트 컨텍스트 표면의 가시성으로 확인한다
-  // (client/v3/ProjectContextEditor.tsx:157).
+  // 폴더 화면 진입은 「맥락」 요약의 가시성으로 확인한다(client/v3/FolderContextSummary.tsx).
   const context = page.getByTestId("v3-project-context");
   await expect(context).toBeVisible({ timeout: 30_000 });
   await page.locator(".v3-description-shell").first().waitFor({ state: "visible", timeout: 30_000 });

@@ -14,7 +14,7 @@ export function translateFolderFallback(key: string, options?: MessageOptions): 
 export class FolderMessageError extends Error {
   constructor(
     private readonly key: string,
-    private readonly options?: MessageOptions,
+    readonly options?: MessageOptions,
     private readonly detail?: string | null,
   ) {
     super([translateFolderFallback(key, options), detail].filter(Boolean).join("\n"));
@@ -28,4 +28,10 @@ export class FolderMessageError extends Error {
 export function folderErrorText(t: FolderTranslate, error: unknown): string {
   if (error instanceof FolderMessageError) return error.translate(t);
   return error instanceof Error && error.message ? error.message : String(error);
+}
+
+/** The HTTP status of a failed folder read, or the error text when there is none. */
+export function folderErrorStatus(t: FolderTranslate, error: unknown): string {
+  const status = error instanceof FolderMessageError ? error.options?.status : undefined;
+  return typeof status === "number" ? `HTTP ${status}` : folderErrorText(t, error);
 }

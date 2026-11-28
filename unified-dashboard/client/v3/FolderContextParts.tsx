@@ -98,7 +98,7 @@ export function ReferencePicker({ value, request, disabled, selectorOpen, onSele
     <section role="group" aria-labelledby={nodeLabel}>
       <strong id={nodeLabel}>{t("folders.settings.node")}</strong>
       <AtomNodeSelector presentation="inline" request={request} value={value.nodeId} selectedTitle={value.nodeTitle}
-        disabled={disabled || value.instance !== "atom"} open={selectorOpen} onOpenChange={onSelectorOpenChange}
+        disabled={disabled || value.instance !== "atom"} open={selectorOpen} onOpenChange={onSelectorOpenChange} autoFocus
         onStatusChange={onSelectorStatusChange}
         onChange={(nodeId, nodeTitle) => onChange({ ...value, nodeId, nodeTitle })} />
     </section>
@@ -116,6 +116,19 @@ export function ReferencePicker({ value, request, disabled, selectorOpen, onSele
       </label>
     </section>
   </div>;
+}
+
+function modelLabel(
+  modelPreset: string | null,
+  catalog: { status: "idle" | "loading" | "ready" | "error"; presets: readonly { id: string; label: string }[] },
+  t: ReturnType<typeof useTranslation>["t"],
+): string | null {
+  if (!modelPreset) return null;
+  const label = catalog.presets.find((preset) => preset.id === modelPreset)?.label;
+  if (label) return label;
+  if (catalog.status === "error") return t("accounts.models.loadError");
+  if (catalog.status === "ready") return t("accounts.models.missingOnNode");
+  return t("accounts.models.checkingSelected");
 }
 
 /** The folder's default environment as people read it: agent name, node, model label. */
@@ -138,8 +151,8 @@ export function useExecutionEnvironmentLabel(
       .then((next) => { if (active) setAgents(next); });
     return () => { active = false; };
   }, [assignment, defaults?.agentId, nodeId]);
+  const { t } = useTranslation();
   if (!defaults) return "";
   const agentName = agents.find((agent) => agent.id === defaults.agentId)?.name ?? defaults.agentId;
-  const modelLabel = catalog.presets.find((preset) => preset.id === defaults.modelPreset)?.label ?? defaults.modelPreset;
-  return [agentName, defaults.nodeId, modelLabel].filter(Boolean).join(" · ");
+  return [agentName, defaults.nodeId, modelLabel(defaults.modelPreset, catalog, t)].filter(Boolean).join(" · ");
 }

@@ -69,7 +69,6 @@
   "home": "ホーム",
   "imageLoadFailed": "画像を読み込めませんでした。",
   "importantWork": "重要な作業",
-  "includeCardContext": "カード本文とコンテキストを含める",
   "initialInstruction": "初期指示",
   "initialInstructionPlaceholder": "セッション開始直後に実行する指示…",
   "invalidSessionEvent": "セッションリンクのイベントIDが正しくありません。URLを確認してから、もう一度お試しください。",

@@ -116,7 +116,7 @@ async function readSuccessionMetrics(page: Page, dialog: Locator) {
   const text = await dialog.textContent() ?? "";
   const labels = ["시작할 폴더", "무엇을 시작할까요?", "실행 환경"];
   const positions = labels.map((label) => text.indexOf(label));
-  const documents = dialog.locator(".v3-succession-document-options");
+  const documents = dialog.locator(".v3-material-documents");
   const documentStyle = await documents.evaluate((element) => {
     const style = getComputedStyle(element);
     return { overflowY: style.overflowY, maxHeight: style.maxHeight };

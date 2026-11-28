@@ -1,9 +1,7 @@
-import { folderErrorText } from "./folder-messages";
 import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DashboardIconCap,
-  FrameLoading,
   retainEqualValue,
   type CatalogFolder,
   type SessionSummary,
@@ -19,7 +17,6 @@ import { fetchProjectPageDetails, type ProjectPageSnapshot } from "./project-pag
 import { loadConfirmedResult } from "./planner-query-state";
 import type { PlannerFolder } from "./planner-data";
 import type { SessionNodeConnectivity } from "@seosoyoung/soul-ui/lib/session-node-connectivity";
-import { V3ErrorNotice } from "./V3ErrorNotice";
 import { plannerEntryForFolder } from "./folder-workspace-model";
 
 export function FolderWorkspaceSections({
@@ -74,6 +71,7 @@ export function FolderWorkspaceSections({
     error: unknown;
   }>({ status: "loading", data: null, error: null });
   const [cardPages, setCardPages] = useState<Record<string, PageDto>>({});
+  const [detailsReload, setDetailsReload] = useState(0);
   const pageId = folder.projectPageId;
   const inherited = useProjectContextInheritance({ folderId: parentFolder?.id ?? "", folders, invalidationKey });
 
@@ -105,7 +103,7 @@ export function FolderWorkspaceSections({
       if (active) setDetails({ status: "error", data: null, error });
     });
     return () => { active = false; };
-  }, [pageId, invalidationKey]);
+  }, [pageId, invalidationKey, detailsReload]);
 
   useEffect(() => {
     let active = true;
@@ -136,12 +134,13 @@ export function FolderWorkspaceSections({
 
   return (
     <>
-      {details.status === "ready" && details.data && pageId ? (
-        <FolderContextSummary details={details.data} inherited={inherited.status === "ready" ? inherited.data : null} onOpenSettings={onOpenSettings} />
-      ) : details.status === "loading" ? (
-        <section className="v3-project-context" aria-busy="true"><FrameLoading inline label={t("folders.context.loading")} /></section>
-      ) : details.status === "error" ? (
-        <V3ErrorNotice className="v3-project-context v3-project-star-error" message={t("folders.context.loadError")} detail={folderErrorText(t, details.error)} />
+      {pageId ? (
+        <FolderContextSummary
+          load={details.status === "ready" && details.data ? { status: "ready", details: details.data }
+            : details.status === "error" ? { status: "error", error: details.error, onRetry: () => setDetailsReload((count) => count + 1) }
+              : { status: "loading" }}
+          inherited={inherited.status === "ready" ? inherited.data : null}
+          onOpenSettings={onOpenSettings} />
       ) : null}
 
       <section className="v3-child-folders">

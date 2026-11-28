@@ -136,8 +136,8 @@
     "hint": "クリックしてフォルダーのタイトルを編集"
   },
   "context": {
-    "loading": "プロジェクトのコンテキストを読み込み中…",
-    "loadError": "プロジェクトのコンテキストを読み込めませんでした。",
+    "loading": "コンテキストを読み込み中…",
+    "loadError": "コンテキストを読み込めませんでした。",
     "title": "プロジェクトのコンテキスト",
     "thisFolder": "このフォルダー",
     "pageLabel": "{{name}}・このフォルダー",
@@ -184,7 +184,7 @@
     "statusOpen": "未完了"
   },
   "dialog": {
-    "loadError": "フォルダー設定を読み込めませんでした（{{detail}}）。",
+    "loadError": "フォルダー設定を読み込めませんでした",
     "title": "フォルダー設定",
     "saveError": "フォルダーを保存できませんでした（{{detail}}）。",
     "loading": "フォルダー設定を読み込み中…",
@@ -217,7 +217,7 @@
     "archiveRejected": "サーバーがフォルダーのアーカイブを拒否しました。",
     "moveRejected": "サーバーがフォルダーの移動を拒否しました。",
     "saveUnconfirmed": "保存結果を確認できませんでした。同じリクエストで再確認してください。",
-    "projectContextHttp": "プロジェクトのコンテキストを読み込めませんでした({{status}})。",
+    "projectContextHttp": "フォルダー設定を読み込めませんでした({{status}})。",
     "starMoveMissing": "移動するスター付きフォルダーが見つかりません。",
     "starCursorMissing": "スター一覧のカーソルがありません。",
     "starBoundaryMissing": "スター一覧の次のページ境界を確認できませんでした。",

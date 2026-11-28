@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useTextareaAutoHeight } from "@seosoyoung/soul-ui/components/chat/useTextareaAutoHeight";
 import { appendAttachmentPathNotes } from "../../../packages/wire-schema/src/attachment_path_notes";
 import { NEW_REFERENCE, ReferencePicker, ReferenceRows, type ReferenceDraft } from "./FolderContextParts";
-import { ArrowUpRight, Plus } from "lucide-react";
+import { ArrowUpRight, Pencil, Plus } from "lucide-react";
 import {CreationDisclosure} from "./CreationDisclosure";
 import {SessionAttachmentFields} from "./SessionAttachmentFields";
 import { handleClipboardFiles } from "@seosoyoung/soul-ui/lib/clipboard-files";
@@ -336,7 +336,7 @@ export function SessionSuccessionModal({
         closeProps={{ "aria-label": t("sessions.closeSuccession"), disabled: pending }}
       >
         <DialogHeader className="v3-succession-head">
-          <span aria-hidden="true">{atomDraft ? <Plus /> : <ArrowUpRight />}</span>
+          <span aria-hidden="true">{atomDraft ? atomDraft.index === null ? <Plus /> : <Pencil /> : <ArrowUpRight />}</span>
           <DialogTitle>{atomDraft ? atomDraft.index === null ? t("folders.settings.addReference") : t("folders.settings.editReference") : t("sessions.newSession")}</DialogTitle>
         </DialogHeader>
         <DialogPanel className="v3-succession-body" scrollFade={false}>
@@ -405,12 +405,12 @@ export function SessionSuccessionModal({
             <CreationDisclosure title={t("sessions.sharedMaterials")} summary={materialsSummary}>
               <div className="v3-session-materials">
                 <label className="v3-material-toggle">
-                  <span><strong>{t("sessions.folderContext")}</strong><small>{folderContextMeta}</small></span>
-                  <Switch aria-label={t("sessions.includeCardContext")} checked={inheritCard} disabled={!folderPageId} onCheckedChange={setInheritCard} />
+                  <span className="v3-material-text"><strong>{t("sessions.folderContext")}</strong><small>{folderContextMeta}</small></span>
+                  <Switch aria-label={t("sessions.folderContext")} checked={inheritCard} disabled={!folderPageId} onCheckedChange={setInheritCard} />
                 </label>
                 <div className="v3-material">
                   <label className="v3-material-toggle">
-                    <span><strong>{t("sessions.previousSession")}</strong><small>{predecessorId ? t("sessions.successionDescription") : t("sessions.noPreviousSession")}</small></span>
+                    <span className="v3-material-text"><strong>{t("sessions.previousSession")}</strong><small>{predecessorId ? t("sessions.successionDescription") : t("sessions.noPreviousSession")}</small></span>
                     <Switch aria-label={t("sessions.continuePrevious")} checked={inheritSummary && Boolean(predecessorId)} disabled={!predecessorId} onCheckedChange={setInheritSummary} />
                   </label>
                   {inheritSummary && predecessorOptions.length > 0 ? <CatalogSelectionField className="v3-assignment-field" label={t("sessions.previousSession")} labelClassName="sr-only" ariaLabel={t("sessions.choosePrevious")}
@@ -424,9 +424,10 @@ export function SessionSuccessionModal({
                 </div>
                 {documentOptions.length > 0 ? <div className="v3-material">
                   <strong>{t("sessions.boardDocuments")}</strong>
+                  <div className="v3-material-documents">
                   {documentOptions.map((document) => (
                     <label key={document.pageId} className="v3-material-toggle">
-                      <span><span>{document.title}</span></span>
+                      <span className="v3-material-text"><span>{document.title}</span></span>
                       <Switch aria-label={document.title} checked={selectedDocumentIds.has(document.pageId)} onCheckedChange={() => setSelectedDocumentIds((current) => {
                         const next = new Set(current);
                         if (next.has(document.pageId)) next.delete(document.pageId);
@@ -435,6 +436,7 @@ export function SessionSuccessionModal({
                       })} />
                     </label>
                   ))}
+                  </div>
                 </div> : null}
                 <div className="v3-material">
                   <div className="v3-context-section-head">

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogFolder } from "@seosoyoung/soul-ui";
 
 import { dialoguesAssignment } from "./dialogues-api";
+import { FolderMessageError } from "./folder-messages";
 import { FolderWorkspaceSections } from "./FolderWorkspaceSections";
 import { ProjectDialog, type ProjectDialogTarget } from "./ProjectDialog";
 import { fetchProjectPageDetails, type ProjectPageSnapshot } from "./project-page-details";
@@ -24,7 +25,10 @@ const snapshot: ProjectPageSnapshot = {
   blocks: [],
   stateVector: "",
   guidance: [{ blockId: "g", text: "결정은 근거와 함께 기록한다.", scope: "project" }],
-  atomReferences: [{ blockId: "a", instance: "atom", nodeId: "n", nodeTitle: "프론트엔드 아키텍처", depth: 2, titlesOnly: true, limit: 5, mode: "index" }],
+  atomReferences: [
+    { blockId: "a", instance: "atom", nodeId: "n", nodeTitle: "프론트엔드 아키텍처", depth: 2, titlesOnly: true, limit: 5, mode: "index" },
+    { blockId: "b", instance: "atom", nodeId: "m", nodeTitle: "세션", depth: 1, titlesOnly: false },
+  ],
   sessionDefaults: [{ blockId: "d", scope: "session", agentId: "roselin", nodeId: "sample-node", modelPreset: "sample-sol" }],
 };
 
@@ -65,10 +69,26 @@ describe("folder context summary", () => {
     await vi.waitFor(() => expect(summary()?.textContent).toContain("결정은 근거와 함께 기록한다."));
     const rows = [...summary()!.querySelectorAll("dt")].map((term) => term.textContent);
     expect(rows).toEqual(["지침", "참고 자료", "기본 실행 환경"]);
-    expect(summary()!.textContent).toContain("프론트엔드 아키텍처");
+    expect(summary()!.querySelectorAll("dd")[1]!.textContent).toBe("프론트엔드 아키텍처 · 세션");
     await vi.waitFor(() => expect(summary()!.textContent).toContain("로젤린 · sample-node · Sol"));
     expect(summary()!.textContent).not.toMatch(/depth|titlesOnly|\bon\b|\boff\b/);
     expect(summary()!.querySelectorAll("button")).toHaveLength(1);
+  });
+
+  it("keeps loading and failure inside the context frame and loads again from the notice", async () => {
+    let fail: (error: unknown) => void = () => undefined;
+    vi.mocked(fetchProjectPageDetails).mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
+    flushSync(() => root.render(<Harness />));
+    const summary = () => document.body.querySelector<HTMLElement>('[data-testid="v3-project-context"]')!;
+    expect(summary().querySelector("h3")?.textContent).toBe("맥락");
+    expect(summary().textContent).toContain("맥락을 불러오는 중…");
+    expect(summary().querySelector('button[aria-label="설정"]')).toBeTruthy();
+    fail(new FolderMessageError("folders.errors.projectContextHttp", { status: 500 }));
+    await vi.waitFor(() => expect(summary().querySelector('[role="alert"] strong')?.textContent).toBe("맥락을 불러오지 못했습니다."));
+    expect(summary().querySelector('[role="alert"] pre')?.textContent).toBe("HTTP 500");
+    expect(summary().querySelector('button[aria-label="설정"]')).toBeTruthy();
+    flushSync(() => [...summary().querySelectorAll("button")].find((button) => button.textContent === "다시 불러오기")!.click());
+    await vi.waitFor(() => expect(summary().textContent).toContain("결정은 근거와 함께 기록한다."));
   });
 
   it("opens the folder settings dialog with that folder's values from 「설정」", async () => {

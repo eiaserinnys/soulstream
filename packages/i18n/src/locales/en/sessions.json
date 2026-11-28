@@ -69,7 +69,6 @@
   "home": "Home",
   "imageLoadFailed": "Couldn't load the image.",
   "importantWork": "Important work",
-  "includeCardContext": "Include card content and context",
   "initialInstruction": "Initial instruction",
   "initialInstructionPlaceholder": "Instructions to run when the session starts…",
   "invalidSessionEvent": "Invalid event ID in the session link. Check the URL and try again.",

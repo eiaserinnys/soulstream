@@ -16,8 +16,8 @@ const inherited = mergeProjectContextPages([{ source: { folderId: "parent", fold
 
 export function FolderContextSummaryReviewSample({ onOpenSettings }: { onOpenSettings(): void }) {
   return <div className="v3-components-panel-pair">
-    <FolderContextSummary details={own} inherited={null} assignment={dialoguesAssignment} onOpenSettings={onOpenSettings} />
-    <FolderContextSummary details={empty} inherited={inherited} assignment={dialoguesAssignment} onOpenSettings={onOpenSettings} />
-    <FolderContextSummary details={empty} inherited={null} assignment={dialoguesAssignment} onOpenSettings={onOpenSettings} />
+    <FolderContextSummary load={{ status: "ready", details: own }} inherited={null} assignment={dialoguesAssignment} onOpenSettings={onOpenSettings} />
+    <FolderContextSummary load={{ status: "ready", details: empty }} inherited={inherited} assignment={dialoguesAssignment} onOpenSettings={onOpenSettings} />
+    <FolderContextSummary load={{ status: "ready", details: empty }} inherited={null} assignment={dialoguesAssignment} onOpenSettings={onOpenSettings} />
   </div>;
 }

@@ -114,6 +114,20 @@ describe("folder settings execution defaults", () => {
   });
 });
 
+describe("folder settings left empty", () => {
+  it("saves empty own instructions and an environment without a node as no block", async () => {
+    const initial = [block("g", "guidance", "지침", { enabled: true, scope: "project" }),
+      block("d", "session_defaults", "", { agentId: "roselin", nodeId: "eiaserinnys", scope: "session" })];
+    const page = fakePage(initial);
+    await save(page, initial, {
+      ...loaded(initial),
+      guidance: { source: "own", text: "  " },
+      sessionDefaults: { source: "own", nodeId: "", agentId: "", modelPreset: "" },
+    });
+    expect(page.blocks).toEqual([]);
+  });
+});
+
 describe("folder settings references", () => {
   const atom = () => block("a1", "atom_ref", "", {
     instance: "atom", nodeId: "node-a", nodeTitle: "프론트엔드 아키텍처", depth: 2, titlesOnly: true, limit: 15, mode: "index",
@@ -152,5 +166,31 @@ describe("folder settings references", () => {
     const page = fakePage(initial);
     await save(page, initial, loaded(initial));
     expect(page.applyOperations).not.toHaveBeenCalled();
+  });
+});
+
+describe("folder settings save request", () => {
+  it("writes with a browser idempotency key, the page version and state vector read after the description save", async () => {
+    let version = 1;
+    const vector = () => btoa(`sv-${version}`);
+    const blocks: FakeBlock[] = [];
+    const calls: Array<Record<string, any>> = [];
+    const api = {
+      getPage: vi.fn(async () => ({ page: { id: "p", title: "대시보드", version }, blocks: blocks.map((item) => ({ ...item })), state_vector: vector() })),
+      applyOperations: vi.fn(async (_pageId: string, input: Record<string, any>) => {
+        calls.push(input);
+        for (const op of input.operations) if (op.op === "create_block") blocks.push(block(op.temp_id, op.block_type, op.text, op.properties));
+        version += 1;
+        return { page: { id: "p", version }, blocks: blocks.map((item) => ({ ...item })), temp_id_mapping: {}, operation: { id: "op" } };
+      }),
+    } as unknown as PageApiClient;
+    await saveProjectFormContext(api, "p", parseProjectPageDetails([]), {
+      ...loaded([]), description: "새 설명", guidance: { source: "own", text: "지침" },
+    }, {});
+    expect(calls).toHaveLength(2);
+    const context = calls[1]!;
+    expect(context.idempotencyKey).toMatch(/^v3-project-context:browser:[0-9a-f-]{36}$/);
+    expect(context.expectedVersion).toBe(2);
+    expect([...context.expectedStateVector]).toEqual([..."sv-2"].map((character) => character.charCodeAt(0)));
   });
 });

@@ -42,6 +42,8 @@ export interface AtomNodeSelectorProps {
   open?: boolean;
   onOpenChange?(open: boolean): void;
   onStatusChange?(status: "loading" | "ready" | "error"): void;
+  /** inline: 처음 그릴 때 초점을 잡는다. 열려 있으면 목록 첫 행, 닫혀 있으면 노드 단추. */
+  autoFocus?: boolean;
 }
 
 export function AtomNodeSelector({
@@ -51,7 +53,7 @@ export function AtomNodeSelector({
   onChange,
   disabled = false,
   presentation = "popup",
-  open: controlledOpen, onOpenChange, onStatusChange,
+  open: controlledOpen, onOpenChange, onStatusChange, autoFocus = false,
 }: AtomNodeSelectorProps) {
   const { t } = useTranslation();
   const [localOpen, setLocalOpen] = useState(false);
@@ -65,9 +67,10 @@ export function AtomNodeSelector({
     { nodeId: null, title: "" },
   ]);
   // 다시 시도 결과에 따라 초점을 옮길 곳. 목록이 그려진 뒤 효과에서 처리한다.
-  const [pendingFocus, setPendingFocus] = useState<"first-node" | "retry" | null>(null);
+  const [pendingFocus, setPendingFocus] = useState<"first-node" | "retry" | "trigger" | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const retryButtonRef = useRef<HTMLButtonElement>(null);
+  const focusOnFirstLoad = useRef(autoFocus && presentation === "inline");
 
   const loadNodes = async (nodeId: string | null): Promise<boolean> => {
     setLoading(true);
@@ -103,8 +106,8 @@ export function AtomNodeSelector({
   useEffect(() => {
     if (!pendingFocus) return;
     const target = pendingFocus === "first-node"
-      ? listRef.current?.querySelector<HTMLButtonElement>("button")
-      : retryButtonRef.current;
+      ? listRef.current?.querySelector<HTMLButtonElement>("button") ?? inlineTriggerRef.current
+      : pendingFocus === "trigger" ? inlineTriggerRef.current : retryButtonRef.current;
     target?.focus();
     // 감싼 Popover의 포커스 관리자는 초점이 잠깐 body로 떨어진 사이 팝업으로
     // 되돌아갈 수 있다. 한 프레임 뒤 한 번 더 잡아 그 되돌림을 이긴다.
@@ -118,9 +121,13 @@ export function AtomNodeSelector({
 
   // 열릴 때 브레드크럼 초기화 및 루트 노드 로드
   useEffect(() => {
+    const focusAfterLoad = focusOnFirstLoad.current;
+    focusOnFirstLoad.current = false;
     if (open) {
       setBreadcrumbs([{ nodeId: null, title: "" }]);
-      loadNodes(null);
+      void loadNodes(null).then((ok) => { if (focusAfterLoad) setPendingFocus(ok ? "first-node" : "retry"); });
+    } else if (focusAfterLoad) {
+      setPendingFocus("trigger");
     }
   }, [open]);
 
@@ -197,7 +204,7 @@ export function AtomNodeSelector({
         </div>
 
         {/* 노드 목록 */}
-        <div ref={listRef} className={presentation === "popup" ? "max-h-48 overflow-y-auto" : undefined}>
+        <div ref={listRef} className={presentation === "popup" ? "max-h-48 overflow-y-auto" : "max-h-[min(16rem,40dvh)] overflow-y-auto overscroll-contain"}>
           {loading && <FrameLoading inline label={t("ui.common.loading")} />}
           {error && (
             <div className="px-3 py-2 text-sm text-destructive" data-slot="dialog-error-message">

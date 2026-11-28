@@ -136,8 +136,8 @@
     "hint": "点击编辑文件夹标题"
   },
   "context": {
-    "loading": "正在加载项目上下文…",
-    "loadError": "无法加载项目上下文。",
+    "loading": "正在加载上下文…",
+    "loadError": "无法加载上下文。",
     "title": "项目上下文",
     "thisFolder": "此文件夹",
     "pageLabel": "{{name}} · 此文件夹",
@@ -184,7 +184,7 @@
     "statusOpen": "未关闭"
   },
   "dialog": {
-    "loadError": "无法加载文件夹设置：{{detail}}。",
+    "loadError": "无法加载文件夹设置",
     "title": "文件夹设置",
     "saveError": "文件夹保存失败：{{detail}}。",
     "loading": "正在加载文件夹设置…",
@@ -217,7 +217,7 @@
     "archiveRejected": "服务器拒绝归档文件夹。",
     "moveRejected": "服务器拒绝移动文件夹。",
     "saveUnconfirmed": "无法确认是否已保存。请用同一请求重新确认。",
-    "projectContextHttp": "无法加载项目上下文 ({{status}})。",
+    "projectContextHttp": "无法加载文件夹设置 ({{status}})。",
     "starMoveMissing": "找不到要移动的星标文件夹。",
     "starCursorMissing": "缺少星标列表游标。",
     "starBoundaryMissing": "无法确认星标列表的下一页边界。",

@@ -136,8 +136,8 @@
     "hint": "Click to edit the folder title"
   },
   "context": {
-    "loading": "Loading project context…",
-    "loadError": "Couldn't load project context.",
+    "loading": "Loading context…",
+    "loadError": "Couldn't load context.",
     "title": "Project context",
     "thisFolder": "This folder",
     "pageLabel": "{{name}} · This folder",
@@ -184,7 +184,7 @@
     "statusOpen": "Open"
   },
   "dialog": {
-    "loadError": "Couldn't load folder settings · {{detail}}",
+    "loadError": "Couldn't load folder settings",
     "title": "Folder settings",
     "saveError": "Couldn't save folder · {{detail}}",
     "loading": "Loading folder settings…",
@@ -217,7 +217,7 @@
     "archiveRejected": "The server rejected the folder archive",
     "moveRejected": "The server rejected the folder move",
     "saveUnconfirmed": "Couldn't confirm the save. Retry the same request.",
-    "projectContextHttp": "Couldn't load project context ({{status}})",
+    "projectContextHttp": "Couldn't load folder settings ({{status}})",
     "starMoveMissing": "Couldn't find the starred folder to move.",
     "starCursorMissing": "Missing starred folder cursor.",
     "starBoundaryMissing": "Couldn't find the start of the next starred folder page.",

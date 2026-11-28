@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogFolder } from "@seosoyoung/soul-ui";
 
 import { dialoguesAssignment } from "./dialogues-api";
+import { FolderMessageError } from "./folder-messages";
 import { ProjectDialog } from "./ProjectDialog";
 import { fetchProjectPageDetails, type ProjectPageSnapshot } from "./project-page-details";
 
@@ -109,12 +110,45 @@ describe("ProjectDialog folder settings form", () => {
     expect(section("defaults").textContent).toContain("Sol");
   });
 
-  it("does not expose stale settings when loading fails", async () => {
-    vi.mocked(fetchProjectPageDetails).mockRejectedValue(new Error("load failed"));
+  it("does not expose stale settings when loading fails and loads again from the notice", async () => {
+    let failChild = true;
+    vi.mocked(fetchProjectPageDetails).mockImplementation(async (pageId: string) => {
+      if (pageId === "child-page" && failChild) { failChild = false; throw new FolderMessageError("folders.errors.projectContextHttp", { status: 503 }); }
+      return pages[pageId]!;
+    });
     render({ mode: "edit", folder: child });
-    await vi.waitFor(() => expect(document.body.textContent).toContain("폴더 설정을 불러오지 못했습니다"));
+    await vi.waitFor(() => expect(document.body.querySelector('.v3-error-notice strong')?.textContent).toBe("폴더 설정을 불러오지 못했습니다"));
+    expect(document.body.querySelector('.v3-error-notice pre')?.textContent).toBe("HTTP 503");
     expect(document.body.querySelector('[data-testid="v3-project-dialog-form"]')).toBeNull();
-    expect(button("저장").disabled).toBe(true);
+    expect(footerButton("저장").disabled).toBe(true);
+    flushSync(() => button("다시 불러오기").click());
+    await vi.waitFor(() => expect(document.body.querySelector('[data-testid="v3-project-dialog-form"]')).toBeTruthy());
+    expect(footerButton("저장").disabled).toBe(false);
+  });
+
+  it("keeps saving available with own instructions left empty, using the plain prompt as the hint", async () => {
+    const onSaveContext = vi.fn().mockResolvedValue(undefined);
+    render({ mode: "edit", folder: child }, { onSaveContext });
+    await vi.waitFor(() => expect(section("guidance").textContent).toContain("부모 지침"));
+    flushSync(() => sectionButton("guidance", "직접 정하기").click());
+    expect(textarea("지침").value).toBe("");
+    expect(textarea("지침").placeholder).toBe("이 폴더에서 에이전트가 따를 지침");
+    expect(footerButton("저장").disabled).toBe(false);
+    flushSync(() => footerButton("저장").click());
+    await vi.waitFor(() => expect(onSaveContext).toHaveBeenCalled());
+  });
+
+  it("shows a top-level folder's own fields without the inherit switch", async () => {
+    render({ mode: "create", parentFolderId: null, parentName: null });
+    expect(document.body.querySelector("[aria-pressed]")).toBeNull();
+    expect(textarea("지침")).toBeTruthy();
+    expect(section("defaults").querySelectorAll("label")).toHaveLength(3);
+    expect(document.body.textContent).not.toContain("물려받을 값이 없습니다");
+
+    render({ mode: "edit", folder: parent });
+    await vi.waitFor(() => expect(textarea("지침")?.value).toBe("부모 지침"));
+    expect(document.body.querySelector("[aria-pressed]:not([data-section=references] *)")).toBeNull();
+    expect(document.body.textContent).not.toContain("물려받을 값이 없습니다");
   });
 
   it("adds a reference with the node picker, depth buttons and titles-only switch, and returns focus on cancel", async () => {

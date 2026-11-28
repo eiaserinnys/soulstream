@@ -1,8 +1,8 @@
-import { folderErrorText } from "./folder-messages";
+import { folderErrorStatus, folderErrorText } from "./folder-messages";
 import { dictionaries } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, SlidersHorizontal } from "lucide-react";
+import { Pencil, Plus, SlidersHorizontal } from "lucide-react";
 import {
   Button,
   Dialog,
@@ -31,6 +31,7 @@ import {
   emptyProjectFormValue,
   isProjectFormValid,
   projectFormValueFromDetails,
+  withOwnSources,
   type ContextSource,
   type ProjectFormValue,
 } from "./project-form-model";
@@ -39,6 +40,7 @@ import { descriptionMarkdown } from "./folder-workspace-run-model";
 import { useProjectContextInheritance } from "./use-project-context-inheritance";
 import type { ProjectContextInheritance } from "./project-context-inheritance";
 import type { ProjectContextSaveSession } from "./project-form-actions";
+import { V3ErrorNotice } from "./V3ErrorNotice";
 
 export type ProjectDialogTarget =
   | { mode: "create"; parentFolderId: string | null; parentName: string | null }
@@ -81,7 +83,8 @@ export function ProjectDialog({
   const [previous, setPrevious] = useState<ProjectPageDetails>(EMPTY_DETAILS);
   const [createdFolder, setCreatedFolder] = useState<CatalogFolder | null>(null);
   const [loading, setLoading] = useState(false);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [reload, setReload] = useState(0);
   const [pending, setPending] = useState(false);
   const [modelValid, setModelValid] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -90,6 +93,7 @@ export function ProjectDialog({
   const parentName = target?.mode === "create"
     ? target.parentName
     : folders.find((folder) => folder.id === parentFolderId)?.name ?? null;
+  const root = parentFolderId === null;
   const inheritance = useProjectContextInheritance({ folderId: parentFolderId ?? "", folders, request });
   const inherited = inheritance.status === "ready" ? inheritance.data : null;
   const effectiveFolder = target?.mode === "edit" ? target.folder : createdFolder;
@@ -113,12 +117,15 @@ export function ProjectDialog({
     setCreatedFolder(null);
     setError(null);
     setDialogError(null);
-    setLoadFailed(false);
+    setLoadError(null);
     setModelValid(true);
     if (!target) return;
+    const ownWhenRoot = (next: ProjectFormValue) => target.mode === "create"
+      ? target.parentFolderId === null ? withOwnSources(next) : next
+      : target.folder.parentFolderId ? next : withOwnSources(next);
     if (target.mode === "create") {
       setPrevious(EMPTY_DETAILS);
-      setValue(emptyProjectFormValue());
+      setValue(ownWhenRoot(emptyProjectFormValue()));
       setLoading(false);
       if (initialEditor === "reference-add") openEditor({ index: null, value: NEW_REFERENCE }, null);
       return;
@@ -128,21 +135,18 @@ export function ProjectDialog({
     const pageId = target.folder.projectPageId ?? target.folder.id;
     void fetchProjectPageDetails(pageId, request).then((snapshot) => {
       if (!active) return;
-      const loaded = projectFormValueFromDetails(target.folder.name, descriptionMarkdown(snapshot.page, snapshot.blocks), snapshot);
+      const loaded = ownWhenRoot(projectFormValueFromDetails(target.folder.name, descriptionMarkdown(snapshot.page, snapshot.blocks), snapshot));
       setPrevious(snapshot);
       setValue(loaded);
       if (initialEditor === "reference-add") openEditor({ index: null, value: NEW_REFERENCE }, null);
       if (initialEditor === "reference-edit" && loaded.atomReferences[0]) openEditor({ index: 0, value: loaded.atomReferences[0] }, null);
     }).catch((cause: unknown) => {
-      if (active) {
-        setLoadFailed(true);
-        setDialogError({ key: "folders.dialog.loadError", cause });
-      }
+      if (active) setLoadError(cause ?? new Error("load failed"));
     }).finally(() => {
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [initialEditor, request, target]);
+  }, [initialEditor, reload, request, target]);
 
   const visibleError = dialogError
     ? t(dialogError.key, { detail: folderErrorText(t, dialogError.cause) }) : error;
@@ -152,7 +156,7 @@ export function ProjectDialog({
   const title = editor
     ? editor.index === null ? t("folders.settings.addReference") : t("folders.settings.editReference")
     : creating ? newFolderLabel : t("folders.dialog.title");
-  const canSubmit = !loadFailed && isProjectFormValid(value)
+  const canSubmit = !loadError && isProjectFormValid(value)
     && (value.sessionDefaults.source === "inherit" || modelValid);
 
   const confirmEditor = () => {
@@ -203,7 +207,7 @@ export function ProjectDialog({
     }}>
       <DialogPopup className="v3-surface v3-succession-modal v3-folder-settings max-w-[640px]" closeProps={{ disabled: pending }}>
         <DialogHeader className="v3-succession-head">
-          <span aria-hidden="true">{editor ? <Plus /> : <SlidersHorizontal />}</span>
+          <span aria-hidden="true">{editor ? editor.index === null ? <Plus /> : <Pencil /> : <SlidersHorizontal />}</span>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <DialogPanel className="v3-succession-body" scrollFade={false}>
@@ -211,9 +215,12 @@ export function ProjectDialog({
             selectorOpen={treeOpen} onSelectorOpenChange={setTreeOpen} onSelectorStatusChange={setTreeStatus}
             onChange={(next) => setEditor({ ...editor, value: next })} /> : null}
           <div hidden={editor !== null}>
-            {loading ? <FrameLoading label={t("folders.dialog.loading")} /> : loadFailed ? null : (
+            {loading ? <FrameLoading label={t("folders.dialog.loading")} /> : loadError ? (
+              <V3ErrorNotice message={t("folders.dialog.loadError")} detail={folderErrorStatus(t, loadError)}
+                onRetry={() => setReload((count) => count + 1)} />
+            ) : (
               <FolderSettingsForm key={target?.mode === "edit" ? target.folder.id : "create"}
-                value={value} disabled={pending} parentName={parentName} inherited={inherited}
+                value={value} disabled={pending} root={root} parentName={parentName} inherited={inherited}
                 assignment={assignment} onChange={setValue} onModelValidityChange={setModelValid} onError={setError}
                 onEditReference={(index, element) => openEditor(index === null
                   ? { index: null, value: NEW_REFERENCE }
@@ -249,9 +256,10 @@ function GrowingTextarea({ value, label, placeholder, disabled, onChange }: {
     value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} />;
 }
 
-function FolderSettingsForm({ value, disabled, parentName, inherited, assignment, onChange, onModelValidityChange, onError, onEditReference }: {
+function FolderSettingsForm({ value, disabled, root, parentName, inherited, assignment, onChange, onModelValidityChange, onError, onEditReference }: {
   value: ProjectFormValue;
   disabled: boolean;
+  root: boolean;
   parentName: string | null;
   inherited: ProjectContextInheritance | null;
   assignment?: AssignmentData;
@@ -296,11 +304,11 @@ function FolderSettingsForm({ value, disabled, parentName, inherited, assignment
     <section className="v3-folder-settings-section" data-section="guidance">
       <div className="v3-context-section-head">
         <strong>{t("folders.settings.guidance")}</strong>
-        <ContextSourceToggle label={t("folders.settings.guidance")} value={value.guidance.source} disabled={disabled} onChange={setGuidanceSource} />
+        {root ? null : <ContextSourceToggle label={t("folders.settings.guidance")} value={value.guidance.source} disabled={disabled} onChange={setGuidanceSource} />}
       </div>
       {value.guidance.source === "own"
         ? <GrowingTextarea label={t("folders.settings.guidance")} value={value.guidance.text} disabled={disabled}
-            placeholder={inheritedGuidanceText || t("folders.settings.guidancePlaceholder")}
+            placeholder={t("folders.settings.guidancePlaceholder")}
             onChange={(text) => onChange({ ...value, guidance: { source: "own", text } })} />
         : inheritedGuidance.length > 0
           ? <p className="v3-inherited-value"><ContextSourceMark name={inheritedGuidance.at(-1)!.source.folderName} /><span>{inheritedGuidanceText}</span></p>
@@ -320,7 +328,7 @@ function FolderSettingsForm({ value, disabled, parentName, inherited, assignment
     <section className="v3-folder-settings-section" data-section="defaults">
       <div className="v3-context-section-head">
         <strong>{t("folders.settings.sessionDefaults")}</strong>
-        <ContextSourceToggle label={t("folders.settings.sessionDefaults")} value={defaults.source} disabled={disabled} onChange={setDefaultsSource} />
+        {root ? null : <ContextSourceToggle label={t("folders.settings.sessionDefaults")} value={defaults.source} disabled={disabled} onChange={setDefaultsSource} />}
       </div>
       {defaults.source === "own"
         ? <AgentNodeAssignmentFields data={assignment} disabled={disabled}

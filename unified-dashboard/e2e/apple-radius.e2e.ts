@@ -456,14 +456,14 @@ test("대화상자 1440: 틀 24·입력 12·바닥 단추 알약 + 390 시트", 
   await page.waitForTimeout(1200);
 
   await expectFrame(popup, "대화상자 팝업");
-  await expectFloor(page.locator('[data-slot="dialog-popup"] input[aria-label="폴더 이름"]').first(), "대화상자 입력 칸");
+  await expectFloor(page.locator('[data-slot="dialog-popup"] input[aria-label="이름"]').first(), "대화상자 입력 칸");
   await expectPill(page.locator('[data-slot="dialog-footer"] button:visible').first(), "대화상자 바닥 단추");
   await page.screenshot({ path: path.join(OUT, "web-dialog-1440.png"), animations: "disabled" });
 
-  // atom-edit 표본: 처음부터 펼쳐진 atom 목록 판과 트리거가 같은 동심 12다(R2).
-  await page.goto("/dialogues?sample=atom-edit", { waitUntil: "domcontentloaded" });
+  // reference-add 표본: 처음부터 펼쳐진 atom 목록 판과 트리거가 같은 동심 12다(R2).
+  await page.goto("/dialogues?sample=reference-add", { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("dialogue-sample")).toBeVisible({ timeout: 120_000 });
-  const atomPopup = page.locator("[data-slot=popover-popup]:visible").first();
+  const atomPopup = page.locator("[data-slot=dialog-popup]:visible").first();
   await expect(atomPopup).toBeVisible({ timeout: 60_000 });
   const atomTrigger = atomPopup.locator("[data-slot=atom-node-selector-trigger]").first();
   await expect(atomTrigger).toBeVisible({ timeout: 60_000 });
@@ -473,7 +473,7 @@ test("대화상자 1440: 틀 24·입력 12·바닥 단추 알약 + 390 시트", 
   const atomPanelCorners = await corners(atomPanel);
   expect(atomTriggerCorners[0], `atom 트리거 곡률 ${atomTriggerCorners[0]} ≠ 12`).toBeCloseTo(12, 1);
   expect(atomPanelCorners[0], `atom 목록 판 곡률 ${atomPanelCorners[0]} ≠ 트리거 ${atomTriggerCorners[0]}`).toBeCloseTo(atomTriggerCorners[0], 1);
-  await atomPopup.screenshot({ path: path.join(OUT, "web-atom-edit-1440.png"), animations: "disabled" });
+  await atomPopup.screenshot({ path: path.join(OUT, "web-reference-add-1440.png"), animations: "disabled" });
 
   // 390 하단 시트: 위는 24, 아래는 0.
   await page.setViewportSize({ width: 390, height: 844 });

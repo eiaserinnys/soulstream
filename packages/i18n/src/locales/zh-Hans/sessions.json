@@ -69,7 +69,6 @@
   "home": "首页",
   "imageLoadFailed": "无法加载图片。",
   "importantWork": "重要任务",
-  "includeCardContext": "包含卡片正文和上下文",
   "initialInstruction": "初始指令",
   "initialInstructionPlaceholder": "输入会话启动后立即执行的指令…",
   "invalidSessionEvent": "会话链接中的事件 ID 无效。请检查 URL 后重试。",

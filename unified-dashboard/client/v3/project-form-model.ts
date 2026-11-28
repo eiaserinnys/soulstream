@@ -74,11 +74,20 @@ export function projectFormValueFromDetails(
   };
 }
 
+/** A folder with no parent has nothing to inherit, so its values are always its own. */
+export function withOwnSources(value: ProjectFormValue): ProjectFormValue {
+  return {
+    ...value,
+    guidance: { ...value.guidance, source: "own" },
+    sessionDefaults: { ...value.sessionDefaults, source: "own" },
+  };
+}
+
+/** Empty own instructions and an own environment without a node are saved as no block. */
 export function isProjectFormValid(value: ProjectFormValue): boolean {
+  const defaults = value.sessionDefaults;
   return value.title.trim().length > 0
-    && (value.guidance.source === "inherit" || value.guidance.text.trim().length > 0)
-    && (value.sessionDefaults.source === "inherit"
-      || (value.sessionDefaults.nodeId.length > 0 && value.sessionDefaults.agentId.length > 0));
+    && (defaults.source === "inherit" || !defaults.nodeId || defaults.agentId.length > 0);
 }
 
 export function projectHasContents(

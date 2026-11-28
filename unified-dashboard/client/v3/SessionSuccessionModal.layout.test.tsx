@@ -117,6 +117,28 @@ describe("new session layout", () => {
     expect(items.find((item) => item.key === "atom_context_sources")?.content.nodes).toEqual([{ node_id: "atom-a", depth: 4, titles_only: false }]);
   });
 
+  it("sends no previous-session hand-over when the folder has no previous session", async () => {
+    mount();
+    expect(document.body.querySelector<HTMLElement>('[role="switch"][aria-label="이전 세션 이어받기"]')!.getAttribute("aria-checked")).toBe("false");
+    await vi.waitFor(() => expect(footerButton("세션 시작").disabled).toBe(false));
+    flushSync(() => footerButton("세션 시작").click());
+    await vi.waitFor(() => expect(createDashboardSession).toHaveBeenCalled());
+    expect(createDashboardSession.mock.calls[0]![0]).not.toHaveProperty("predecessorSessionId");
+  });
+
+  it("hands over the previous session when there is one and the switch stays on", async () => {
+    mount({ predecessorOptions: [{ sessionId: "s-old", label: "이전 작업", runNumber: 1 }] });
+    await vi.waitFor(() => expect(footerButton("세션 시작").disabled).toBe(false));
+    flushSync(() => footerButton("세션 시작").click());
+    await vi.waitFor(() => expect(createDashboardSession).toHaveBeenCalled());
+    expect(createDashboardSession.mock.calls[0]![0].predecessorSessionId).toBe("s-old");
+  });
+
+  it("names the folder context switch with its visible title", () => {
+    mount();
+    expect(document.body.querySelector('[role="switch"][aria-label="폴더 맥락"]')).toBeTruthy();
+  });
+
   it("removes a reference with its remove button", async () => {
     mount();
     const add = [...document.body.querySelectorAll<HTMLButtonElement>(".v3-session-materials button")].find((button) => button.textContent?.trim() === "추가")!;

@@ -136,8 +136,8 @@
     "hint": "클릭해서 폴더 제목 편집"
   },
   "context": {
-    "loading": "프로젝트 컨텍스트를 불러오는 중…",
-    "loadError": "프로젝트 컨텍스트를 불러오지 못했습니다.",
+    "loading": "맥락을 불러오는 중…",
+    "loadError": "맥락을 불러오지 못했습니다.",
     "title": "프로젝트 컨텍스트",
     "thisFolder": "이 폴더",
     "pageLabel": "{{name}} · 이 폴더",
@@ -184,7 +184,7 @@
     "statusOpen": "Open"
   },
   "dialog": {
-    "loadError": "폴더 설정을 불러오지 못했습니다 · {{detail}}",
+    "loadError": "폴더 설정을 불러오지 못했습니다",
     "title": "폴더 설정",
     "saveError": "폴더 저장 실패 · {{detail}}",
     "loading": "폴더 설정을 불러오는 중…",
@@ -217,7 +217,7 @@
     "archiveRejected": "폴더 보관이 서버에서 거절되었습니다",
     "moveRejected": "폴더 이동이 서버에서 거절되었습니다",
     "saveUnconfirmed": "저장 결과를 확인하지 못했습니다. 같은 요청으로 다시 확인하세요.",
-    "projectContextHttp": "프로젝트 컨텍스트를 불러오지 못했습니다 ({{status}})",
+    "projectContextHttp": "폴더 설정을 불러오지 못했습니다 ({{status}})",
     "starMoveMissing": "이동할 별표 폴더를 찾을 수 없습니다.",
     "starCursorMissing": "별표 목록 cursor가 없습니다.",
     "starBoundaryMissing": "다음 별표 페이지 경계를 확인하지 못했습니다.",

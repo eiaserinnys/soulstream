@@ -44,11 +44,11 @@ export async function saveProjectFormContext(
   });
   const retainedAtoms = new Set(atoms.map((row) => row.blockId));
   const removedAtoms = baseline.atomReferences.filter((row) => !retainedAtoms.has(row.blockId)).map((row) => row.blockId);
-  const replaced = replaceSingleBlock(current.blocks, "guidance", next.guidance.source === "own"
+  const replaced = replaceSingleBlock(current.blocks, "guidance", next.guidance.source === "own" && next.guidance.text.trim()
     ? { text: next.guidance.text.trim(), properties: (prior) => ({ ...prior, enabled: true, scope: "project" }) }
     : null);
   const defaults = next.sessionDefaults;
-  const replacedDefaults = replaceSingleBlock(current.blocks, "session_defaults", defaults.source === "own"
+  const replacedDefaults = replaceSingleBlock(current.blocks, "session_defaults", defaults.source === "own" && defaults.nodeId.trim()
     ? { text: "", properties: () => ({
       agentId: defaults.agentId.trim(), nodeId: defaults.nodeId.trim(),
       ...(defaults.modelPreset.trim() ? { modelPreset: defaults.modelPreset.trim() } : {}), scope: "session",
