@@ -81,3 +81,52 @@ export const displayMediaDocument = {
     { id: 'html', kind: 'html', height: 120, alt: '노드별 사용량 보고', html: '<p style="color:var(--host-accent)">작은 정적 보고</p>' },
   ],
 };
+
+const longName = 'eias-linegames-wsl-render-farm-node-without-any-spaces';
+export const displayWorstDocuments = {
+  qOverflow: { schema_version: 1, units, body: [
+    { id: 'w_intro', kind: 'text', parts: ['한도를 넘긴 노드와 긴 이름을 그대로 보여 줍니다.'] },
+    { id: 'w_stats', kind: 'stats', tiles: [
+      { label: '가장 긴 노드 이름을 그대로 쓴 자원 타일', value: 'render-farm-node-0123456789abcdef', note: longName },
+      { label: '메모리', value: 120, unit: 'pct', note: '한도 초과', tone: 'bad' },
+      { label: '디스크', value: 87.5, unit: 'pct', tone: 'warn' },
+      { label: '슬롯', value: 12, unit: 'slot', tone: 'info' },
+    ] },
+    { id: 'w_line', kind: 'line', label: '한도를 넘긴 CPU', unit: 'pct', baseline: { value: 100, label: '한도' }, series: [
+      { label: 'CPU', points: Array.from({ length: 7 }, (_, i) => ({ x: kst(i * 10), y: [44, 58, 71, 96, 112, 120, 104][i]! })) },
+    ] },
+    { id: 'w_bars', kind: 'bars', label: '노드 열두 곳 CPU', unit: 'pct', max: 100, items: Array.from({ length: 12 }, (_, i) => ({
+      label: i === 0 ? longName : `node-${String(i + 1).padStart(2, '0')}`,
+      value: [120, 96, 88, 74, 66, 58, 51, 43, 37, 25, 14, 3][i]!,
+      ...(i === 0 ? { tone: 'bad' } : i < 2 ? { tone: 'warn' } : {}),
+    })) },
+    { id: 'w_table', kind: 'table', label: '여덟 열 표', columns: [
+      { key: 'node', label: '노드' },
+      { key: 'region', label: 'datacenterregionidentifierwithoutspaces' },
+      { key: 'cpu', label: 'CPU', type: 'number', unit: 'pct' },
+      { key: 'mem', label: '메모리', type: 'number', unit: 'gib' },
+      { key: 'slots', label: '슬롯', type: 'number' },
+      { key: 'state', label: '상태', type: 'badge' },
+      { key: 'note', label: '메모', wrap: true },
+      { key: 'link', label: '근거', type: 'link' },
+    ], rows: [
+      { node: longName, region: 'ap-northeast-2-seoul-zone-a', cpu: 120, mem: 15.8, slots: 3, state: { label: '초과', tone: 'bad' }, note: '메모리 한도를 넘겨 무거운 검증을 받지 않습니다', link: { label: '노드 로그', url: 'https://example.com/log/1' } },
+      { node: 'eiaserinnys', region: 'eu-central-1-frankfurt', cpu: 38, mem: 12.6, slots: 2, state: { label: '정상', tone: 'good' }, note: '여유 있음', link: null },
+      { node: 'silent-manari-ts', region: 'home-office', cpu: 4, mem: 3.1, slots: 0, state: { label: '끊김', tone: 'neutral' }, note: null, link: { label: '연결 기록', url: 'https://example.com/log/3' } },
+    ] },
+    { id: 'w_flow', kind: 'flow', nodes: [
+      { id: 'in', title: '요청', col: 1, row: 1 },
+      { id: 'queue', title: 'heavyverificationqueue', note: '슬롯 셋', col: 2, row: 1, tone: 'warn' },
+      { id: 'run', title: '검증 실행', col: 3, row: 1, tone: 'info' },
+      { id: 'out', title: '봉인 꾸러미', col: 4, row: 1, tone: 'good' },
+      { id: 'retry', title: '다시 시도', col: 3, row: 2, tone: 'bad' },
+    ], edges: [{ from: 'in', to: 'queue' }, { from: 'queue', to: 'run' }, { from: 'run', to: 'out' }, { from: 'run', to: 'retry', both: true }] },
+  ] },
+  qMixed: { schema_version: 1, units, body: [
+    { id: 'm_intro', kind: 'text', parts: ['지금 값을 보여 주고 복사할 수 있게 둡니다.'] },
+    { id: 'm_stats', kind: 'stats', tiles: [{ label: 'CPU', value: 38, unit: 'pct' }, { label: '메모리', value: 12.6, unit: 'gib', tone: 'warn' }] },
+    { id: 'm_table', kind: 'table', columns: [{ key: 'name', label: '노드' }, { key: 'cpu', label: 'CPU', type: 'number', unit: 'pct' }], rows: [{ name: 'eiaserinnys', cpu: 38 }] },
+    { id: 'm_badge', kind: 'badge', label: '검수 대기', tone: 'warn' },
+    { id: 'm_copy', kind: 'button', label: '값 복사', action: { type: 'copy' } },
+  ] },
+};

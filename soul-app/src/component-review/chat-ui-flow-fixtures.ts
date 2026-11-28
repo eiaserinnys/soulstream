@@ -3,6 +3,7 @@ import type { Session } from '../api/types';
 import { chatUiFixtureEvent, chatUiCoverageDocument, type ChatUiExample } from './chat-ui-fixtures';
 import sonnet from './chat-ui-published/sonnet.json';
 import sol from './chat-ui-published/sol.json';
+import { displayDocuments, displayMediaDocument, displayWorstDocuments } from '../../../packages/chat-ui/fixtures/display-documents';
 
 export const chatUiReviewSessionId = 'public-chat-ui-flow';
 export function chatUiReviewSession(id = chatUiReviewSessionId): Session {
@@ -21,6 +22,7 @@ export function chatUiReviewHistory(search: string): HistoricalMessage[] {
       ...history.map(event => event.id === 106 ? { ...event, event_type: 'intervention_sent' } : event)];
   }
   if (sample === 'selmod') return chatUiAttachmentWidthHistory();
+  if (sample === 'display') return chatUiDisplayHistory(params.get('doc'));
   if (sample === 'attachments' || sample === 'attachments-missing') {
     return chatUiAttachmentReviewHistory();
   }
@@ -97,4 +99,18 @@ function chatUiAttachmentWidthHistory(): HistoricalMessage[] {
       text: '이 긴 문장은 사용자 말풍선이 넓어질 때 첨부 묶음의 크기가 어떻게 달라지는지 보기 위한 표본 문장입니다.', attachment_ids: ids,
     }, created_at: '2026-10-17T00:00:07Z' },
   ].sort((a, b) => b.id - a.id);
+}
+
+/** Display parts in production shape: every shared display document, or one when `doc` names it. */
+export const chatUiDisplayDocuments = { ...displayDocuments, media: displayMediaDocument, ...displayWorstDocuments };
+export type ChatUiDisplayDocumentKey = keyof typeof chatUiDisplayDocuments;
+function chatUiDisplayHistory(only: string | null): HistoricalMessage[] {
+  const keys = (Object.keys(chatUiDisplayDocuments) as ChatUiDisplayDocumentKey[]).filter(key => !only || key === only);
+  return keys.flatMap((key, index) => {
+    const base = chatUiFixtureEvent('normal', { document: chatUiDisplayDocuments[key], ui_id: `display_${key}`, hash: index.toString(16).padStart(64, '0') });
+    return [
+      { id: 200 + index * 2, parent_event_id: null, event_type: 'user_message', payload: { text: `${key} 보여 줘.` }, created_at: '2026-11-28T05:00:00Z' },
+      { id: 201 + index * 2, parent_event_id: 200 + index * 2, event_type: 'assistant_message', payload: base.data, created_at: '2026-11-28T05:00:01Z' },
+    ];
+  }).reverse();
 }
