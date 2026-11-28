@@ -64,3 +64,11 @@ export function withFailingFolderContext<T extends Pick<ApiClient, 'getPage'>>(a
   const fail = async (): Promise<never> => { throw new Error('공개 예시: 맥락을 불러오지 못했습니다.'); };
   return { ...withFolderContext(api), getPage: fail, getPageSessionDefaults: fail, listAtomRootNodes: fail, listAtomNodeChildren: fail };
 }
+
+export function withSlowFolderNodes<T extends Pick<ApiClient, 'listNodes'>>(api: T): T {
+  if (typeof window === 'undefined' || new URLSearchParams(window.location.search).get('slowFolderNodes') !== '1') return api;
+  return { ...api, listNodes: async () => {
+    await fetch('/__review/folder-nodes');
+    return api.listNodes();
+  } };
+}

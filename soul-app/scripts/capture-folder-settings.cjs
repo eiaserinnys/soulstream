@@ -7,6 +7,7 @@ const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { once } = require('node:events');
+const { checkDelayedFolderNodes } = require('./folder-node-review.cjs');
 const [playwrightPath, outputPath] = process.argv.slice(2);
 if (!playwrightPath || !outputPath) throw new Error('Playwright 경로와 산출물 경로가 필요합니다.');
 const { chromium } = require(path.resolve(playwrightPath));
@@ -289,6 +290,12 @@ async function captureScenes(browser, base, device, theme) {
   await page.getByTestId('app-modal-viewport').waitFor({ state: 'hidden' });
   check(`${device}-${theme} 피커 추가 결과`, /프론트엔드 아키텍처/.test(await page.getByTestId('review-dialogue-result').textContent()));
 
+  await openSample(page, 'reference-picker');
+  await openLongPickerList(page);
+  await shot(page, 'reference-picker-long');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('app-modal-viewport').waitFor({ state: 'hidden' });
+
   await openSample(page, 'session-create');
   await page.getByTestId('succession-execution-disclosure').click();
   await settle(page);
@@ -356,7 +363,18 @@ async function captureScenes(browser, base, device, theme) {
   check(`${device}-${theme} 폴더 화면에 프로젝트 컨텍스트 절이 없다`, await workspace.getByText('프로젝트 컨텍스트', { exact: true }).count() === 0);
   check(`${device}-${theme} 폴더 화면에 비활성 추가가 없다`, await workspace.getByTestId('task-workspace-add-context').count() === 0);
   await workspace.close();
+  await checkDelayedFolderNodes(context, base, prefix, theme, `${device}-${theme}`, { openSample, shot, check });
   await context.close();
+}
+
+async function openLongPickerList(page) {
+  await page.getByTestId('atom-picker-drill-public-atom-soulstream').click();
+  const shortListGap = await page.getByTestId('atom-picker-select-public-atom-child-6').evaluate((row) =>
+    row.closest('[data-testid="atom-picker-node-list"]').getBoundingClientRect().bottom - row.getBoundingClientRect().bottom);
+  await page.getByTestId('atom-picker-drill-public-atom-child-6').click();
+  await page.getByTestId('atom-picker-select-public-atom-mistake-24').waitFor({ state: 'attached' });
+  await settle(page);
+  return shortListGap;
 }
 
 /** §0 14-18: focus, Tab and Esc, the narrowest width, failure state, resize. */
@@ -380,22 +398,23 @@ async function measureOperations(browser, base) {
 
   await page.setViewportSize({ width: 390, height: 844 });
   await openSample(page, 'reference-picker');
-  await page.getByTestId('atom-picker-drill-public-atom-soulstream').click();
-  await page.getByTestId('atom-picker-drill-public-atom-child-6').click();
-  await page.getByTestId('atom-picker-select-public-atom-mistake-24').waitFor({ state: 'attached' });
-  await settle(page);
+  const shortListGap = await openLongPickerList(page);
+  check('자식 6개 목록은 마지막 행에서 끝난다', Math.abs(shortListGap) <= 1, shortListGap);
   const longList = await page.evaluate(() => {
     const list = document.querySelector('[data-testid="atom-picker-node-list"]');
     const options = document.querySelector('[data-testid="atom-picker-options"]').getBoundingClientRect();
-    const ninth = list.querySelector('[data-testid="atom-picker-select-public-atom-mistake-9"]').getBoundingClientRect();
-    const visibleNinth = Math.max(0, Math.min(ninth.bottom, list.getBoundingClientRect().bottom) - ninth.top);
-    return { listHeight: list.clientHeight, listScrollHeight: list.scrollHeight, visibleNinth, rowHeight: ninth.height, optionsBottom: options.bottom, viewportHeight: innerHeight };
+    const title = list.querySelector('[data-testid="atom-picker-select-public-atom-mistake-9"]').firstElementChild;
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    const { top: titleTop, bottom: titleBottom } = range.getBoundingClientRect();
+    const listBottom = list.getBoundingClientRect().bottom;
+    return { listHeight: list.clientHeight, listScrollHeight: list.scrollHeight, listBottom, titleTop, titleBottom, optionsBottom: options.bottom, viewportHeight: innerHeight };
   });
   operations.longPickerList = longList;
   check('자식이 많아도 피커의 깊이와 제목만 줄이 화면 안에 남는다',
     longList.listScrollHeight > longList.listHeight && longList.optionsBottom <= longList.viewportHeight, longList);
-  check('자식 24개 중 9번째 행이 반쯤 보인다',
-    longList.visibleNinth / longList.rowHeight >= 0.3 && longList.visibleNinth / longList.rowHeight <= 0.65, longList);
+  check('자식 24개 중 9번째 제목을 목록 끝이 가로지른다',
+    longList.listBottom - longList.titleTop > 4 && longList.titleBottom - longList.listBottom > 4, longList);
   await page.screenshot({ path: path.join(output, 'reference-picker-long-390.png') });
   evidence.shots.push('reference-picker-long-390.png');
   await page.keyboard.press('Escape');

@@ -20,7 +20,7 @@ import { createSessionSuccessionFailureRecord } from '../lib/session-succession-
 import { createPlannerMutationPort } from '../api/plannerMutationPort';
 import { makeCard } from './fixtures';
 import { dialogueApi, dialogueChildFolder, dialogueFolder, dialogueFolders } from './dialogue-fixtures';
-import { withFailingFolderContext } from './folder-context-fixtures';
+import { withFailingFolderContext, withSlowFolderNodes } from './folder-context-fixtures';
 import { PlannerAtomContextPicker } from '../components/planner/PlannerAtomContextPicker';
 import { AppModalSurface } from '../components/AppModalSurface';
 import { type DialogueSample } from './dialogue-inventory';
@@ -33,7 +33,7 @@ const exhaustedSample = typeof window === 'undefined' ? null : new URLSearchPara
 //  makes the folder context reads of these sheets and 「새 세션」 fail.
 const folderSheetVariant = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('folderSheet');
 const contextFail = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('contextFail') === '1';
-const api = contextFail ? withFailingFolderContext(dialogueApi) : dialogueApi;
+const api = contextFail ? withFailingFolderContext(dialogueApi) : withSlowFolderNodes(dialogueApi);
 const exhaustedAssignments: Record<string, typeof assignment> = {
   direct: { ...assignment, modelPreset: 'public-exhausted-model' },
   auto: { ...assignment, agentId: 'public-exhausted-agent', modelPreset: null },

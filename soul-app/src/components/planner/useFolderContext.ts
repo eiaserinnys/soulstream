@@ -112,7 +112,7 @@ export function useExecutionDefaultsNames(api: NamesApi | null, defaults: Folder
   const key = api && nodeId ? nodeId : null;
   const loaded = useLoaded(key, api && nodeId ? async () => {
     const [nodes, agents, presets] = await Promise.all([
-      api.listNodes().then((result) => result.nodes ?? []),
+      api.listNodes().then((result) => result.nodes ?? []).catch(() => []),
       api.listNodeAgents(nodeId).then((result) => result.agents ?? []),
       api.listModelPresets(nodeId).then((result) => result.model_presets ?? []).catch(() => []),
     ]);
@@ -123,7 +123,7 @@ export function useExecutionDefaultsNames(api: NamesApi | null, defaults: Folder
   const modelId = defaults.modelPreset ?? agent?.default_preset ?? null;
   const preset = modelId ? loaded.data?.presets.find((candidate) => candidate.id === modelId) : undefined;
   return {
-    nodeName: loaded.data && defaults.nodeId ? nodeDisplayName(defaults.nodeId, loaded.data.nodes) : null,
+    nodeName: nodeId ? nodeDisplayName(nodeId, loaded.data?.nodes ?? []) : null,
     agentName: loaded.data && defaults.agentId ? agent?.name ?? '알 수 없는 에이전트' : null,
     modelName: preset ? resolveSelectedModelPresetName(preset.id, [preset], true, false, !defaults.modelPreset) : null,
     loading: loaded.loading,

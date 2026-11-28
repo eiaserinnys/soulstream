@@ -240,12 +240,31 @@ test('기본 실행 환경을 고른 뒤 참고 자료를 더해도 값이 남�
   jest.restoreAllMocks();
 });
 
-test('목록에 없는 노드는 원 ID 대신 알 수 없는 노드로 요약한다', async () => {
-  api.getPageSessionDefaults.mockResolvedValue({ agentId: 'roselin', nodeId: 'ghost-node', modelPreset: null, sourcePageId: 'folder-page', sourceBlockId: 'd1' });
-  const screen = render(<FolderContextSection api={api} folderId="folder" folderPageId="folder-page" folders={folders} active />);
+test.each(['다른 노드만 응답', '조회 실패'])('노드 목록 대기 중과 %s 뒤에 저장된 기본 노드를 표시한다', async (outcome) => {
+  const nodeId = 'offline-node';
+  const folder = plannerFolder();
+  const target = { kind: 'edit' as const, folder: { ...folder, blocks: folder.blocks.map((item) =>
+    item.id === 'd1' ? { ...item, properties: { ...item.properties, nodeId } } : item) } };
+  api.getPageSessionDefaults.mockResolvedValue({ agentId: 'roselin', nodeId, modelPreset: null, sourcePageId: 'folder-page', sourceBlockId: 'd1' });
+  let finishList!: () => void;
+  const nodeList = new Promise<Awaited<ReturnType<ApiClient['listNodes']>>>((resolve, reject) => {
+    finishList = () => outcome === '조회 실패' ? reject(new Error('노드 목록 조회 실패')) : resolve({ nodes: [{ nodeId: 'eiaserinnys' }] });
+  });
+  (api.listNodes as jest.Mock).mockReturnValue(nodeList);
+  const screen = render(<>
+    <Harness target={target} />
+    <FolderContextSection api={api} folderId="folder" folderPageId="folder-page" folders={folders} active />
+  </>);
+  const expectStoredNode = () => {
+    expect(within(screen.getByTestId('folder-defaults-node')).getByText(nodeId)).toBeTruthy();
+    expect(screen.getByTestId('folder-context-defaults')).toHaveTextContent(/offline-node/);
+    expect(screen.queryByText('알 수 없는 노드')).toBeNull();
+  };
   await settle();
-  expect(screen.getByTestId('folder-context-defaults')).toHaveTextContent(/로젤린 · 알 수 없는 노드$/);
-  expect(screen.queryByText(/ghost-node/)).toBeNull();
+  expectStoredNode();
+  await act(async () => { finishList(); });
+  await settle();
+  expectStoredNode();
 });
 
 test('저장이 실패하면 시트와 입력을 그대로 두고, 저장 연타는 한 번만 보낸다', async () => {

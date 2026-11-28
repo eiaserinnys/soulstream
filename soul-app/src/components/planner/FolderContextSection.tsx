@@ -26,10 +26,10 @@ export function FolderContextSection({ api, folderId, folderPageId, folders, act
   const guidance = chain.data?.guidance.map((item) => item.text).join('\n\n') ?? '';
   const references = chain.data?.atomReferences.map((item) => item.nodeTitle).join(' · ') ?? '';
   const defaultsSummary = defaults.data ? formatExecutionDefaultsSummary(names) : '';
-  const loading = chain.loading || defaults.loading || names.loading;
+  const loading = chain.loading || defaults.loading;
   const failed = Boolean(chain.error ?? defaults.error);
   const retry = () => { chain.retry(); defaults.retry(); };
-  const value = (text: string, lines: number) => loading
+  const value = (text: string, lines: number, pending = loading || names.loading) => pending
     ? <ActivityIndicator style={styles.loading} color={t.colors.accent} />
     : <Text selectable style={[text ? styles.value : styles.empty, styles.keepAll]} numberOfLines={lines} lineBreakStrategyIOS="hangul-word">{text || '없음'}</Text>;
   return (
@@ -50,7 +50,7 @@ export function FolderContextSection({ api, folderId, folderPageId, folders, act
           </View>,
           <View key="defaults" testID="folder-context-defaults" style={styles.row}>
             <Text style={styles.label}>기본 실행 환경</Text>
-            {value(defaultsSummary, 1)}
+            {value(defaultsSummary, 1, loading)}
           </View>,
         ]}
       </GroupedGlassSheet>

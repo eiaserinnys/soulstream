@@ -3,7 +3,7 @@ import { FolderContextSection } from '../components/planner/FolderContextSection
 import { SettingsSegmentedControl } from '../components/settings/SettingsSegmentedControl';
 import { useSessionStore } from '../store/sessionStore';
 import { createReviewApi } from './fixtures';
-import { withFolderContext } from './folder-context-fixtures';
+import { withFolderContext, withSlowFolderNodes } from './folder-context-fixtures';
 import { ReviewSection } from './ReviewSection';
 
 const options = [
@@ -18,9 +18,9 @@ type State = typeof options[number]['value'];
 export function ReviewProject() {
   const [state, setState] = useState<State>('project');
   const folders = useSessionStore((store) => store.catalog.folders);
-  const api = useMemo(() => withFolderContext(createReviewApi(
+  const api = useMemo(() => withSlowFolderNodes(withFolderContext(createReviewApi(
     state === 'loading' ? 'loading' : state === 'error' ? 'error' : 'normal',
-  )), [state]);
+  ))), [state]);
   const child = state === 'child';
   return <ReviewSection title="폴더 맥락 · 읽기 요약과 설정">
     <SettingsSegmentedControl<State> id="review-context-state" value={state} onChange={setState} options={options} wrap />
