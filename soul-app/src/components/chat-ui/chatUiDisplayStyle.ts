@@ -5,6 +5,9 @@ import { useTokens, type DesignTokens } from '../../theme';
 
 export type ChatUiPresentation = 'default' | 'manuscript';
 
+/** RN web reports onLayout widths as whole pixels rounded down, so a box sized to a measured text gets one spare pixel. */
+export const boxWidthFor = (measured: number) => Math.ceil(measured) + 1;
+
 export const ChatUiWidthContext = createContext<number | null>(null);
 /** Measured answer width; null until the first layout, which renders the narrow arrangement. */
 export function useChatUiWidth() {

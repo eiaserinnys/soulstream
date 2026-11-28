@@ -1,4 +1,4 @@
-import { formatTickValue, GRID_POSITIONS, lineLayout, tickPosition, type Node, type NormalizedChatUiDocumentV1 } from '@soulstream/chat-ui';
+import { formatTickValue, GRID_POSITIONS, lineLayout, tickPosition, type Node, type NormalizedChatUiDocumentV1, type TimeLabel } from '@soulstream/chat-ui';
 
 type Line = Extract<Node, { kind: 'line' }>;
 export function ChartHeading({ label, series }: { label?: string; series?: { label: string }[] }) {
@@ -11,9 +11,14 @@ export function ChartHeading({ label, series }: { label?: string; series?: { lab
   </div>;
 }
 
+const localTime: TimeLabel = (time, sameDay) => new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  ...(sameDay ? {} : { month: '2-digit', day: '2-digit' }),
+}).format(time);
+
 export function ChatUiLine({ node, doc }: { node: Line; doc: NormalizedChatUiDocumentV1 }) {
   const unit = node.unit ? doc.units[node.unit]?.symbol ?? '' : '';
-  const layout = lineLayout(node, unit);
+  const layout = lineLayout(node, unit, localTime);
   return <section className="chat-ui-display-container"><ChartHeading label={node.label} series={node.series.length > 1 ? node.series : undefined} />
     <div className="chat-ui-chart" role="img" aria-label={layout.description}>
       <div className="chat-ui-chart-scale">{layout.ticks.map(value => <span key={value} style={{ top: `${tickPosition(layout.ticks, value)}%` }}>{formatTickValue(value)}{unit}</span>)}

@@ -3,7 +3,7 @@ import { ChatUiControllerProvider, type AppendGeneratedText } from '../ChatUiCon
 import { ChatUiMessage } from '../ChatUiMessage';
 import { ChatUiNotice } from '../ChatUiNotice';
 import { chatUiFixtureEvent } from '../../../component-review/chat-ui-fixtures';
-import { displayWorstDocuments } from '../../../../../packages/chat-ui/fixtures/display-documents';
+import { displayMediaDocument, displayWorstDocuments } from '../../../../../packages/chat-ui/fixtures/display-documents';
 import { AttachmentReadContextProvider } from '../../../navigation/ContentLinkContexts';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { useAuthStore } from '../../../store/authStore';
@@ -83,6 +83,15 @@ test('그림은 세션 문맥 첨부 주소와 Bearer 머리로 그리고 누르
     uri: 'https://soul.example/api/attachments/att-1/content?context_type=session&context_id=session-one',
     headers: { Authorization: 'Bearer jwt-token' },
   });
+});
+
+test('그림 확대 보기 머리글은 주소 끝 조각이 아니라 그림 설명이다', () => {
+  const screen = render(sample(displayMediaDocument));
+  expect(screen.queryByTestId('chat-ui-image-landscape-picture-caption')).toBeNull();
+  fireEvent.press(screen.getByLabelText('가로 그림 크게 보기'));
+  const titles = screen.getByTestId('image-viewer-modal').props.filenames;
+  expect(titles).toEqual(['가로 그림']);
+  expect(titles).not.toContain('content');
 });
 
 test('답변 폭 400과 800에서 비교와 4열 흐름 배치가 바뀌고 표 첫 열은 가로 스크롤 밖에 있다', () => {

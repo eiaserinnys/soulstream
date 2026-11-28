@@ -31,11 +31,12 @@ export function formatTickValue(value: number): string {
 }
 
 const pad = (value: number) => String(value).padStart(2, "0");
-function timeLabel(time: number, sameDay: boolean): string {
+export type TimeLabel = (time: number, sameDay: boolean) => string;
+const timeLabel: TimeLabel = (time, sameDay) => {
   const date = new Date(time);
   const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
   return sameDay ? clock : `${pad(date.getMonth() + 1)}. ${pad(date.getDate())}. ${clock}`;
-}
+};
 
 export type LineLayout = {
   ticks: readonly [number, number, number];
@@ -46,7 +47,7 @@ export type LineLayout = {
   times: { start: string; middle: string; end: string };
 };
 
-export function lineLayout(node: LineNode, unit: string): LineLayout {
+export function lineLayout(node: LineNode, unit: string, formatTime: TimeLabel = timeLabel): LineLayout {
   const points = node.series.flatMap(series => series.points);
   const values = points.map(point => point.y).concat(node.baseline ? [node.baseline.value] : []);
   const ticks = chartTicks(Math.min(...values), Math.max(...values), unit);
@@ -81,7 +82,7 @@ export function lineLayout(node: LineNode, unit: string): LineLayout {
   return {
     ticks, series, ends, description,
     ...(baseline ? { baseline } : {}),
-    times: { start: timeLabel(minX, sameDay), middle: timeLabel((minX + maxX) / 2, sameDay), end: timeLabel(maxX, sameDay) },
+    times: { start: formatTime(minX, sameDay), middle: formatTime((minX + maxX) / 2, sameDay), end: formatTime(maxX, sameDay) },
   };
 }
 

@@ -23,7 +23,7 @@ export function ChatUiImage({ node, presentation }: DisplayProps<'image'>) {
   const source = chatImageSource(attachmentContentUrl(node.attachment_id, context), serverUrl, jwt);
   return <View testID={`chat-ui-image-${node.id}`}>
     <AttachmentImage source={source} variant="chatRefined" chatImageRole="assistant" alt={node.alt}
-      accessibilityLabel={`${node.alt} 크게 보기`} testID={`chat-ui-image-${node.id}-picture`} />
+      filenames={[node.alt]} accessibilityLabel={`${node.alt} 크게 보기`} testID={`chat-ui-image-${node.id}-picture`} />
     {node.caption ? <DisplayText style={[text.meta, { marginTop: t.uiSpacing.sm }]}>{node.caption}</DisplayText> : null}
   </View>;
 }

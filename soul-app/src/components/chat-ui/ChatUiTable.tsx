@@ -6,12 +6,12 @@ import { renderDisplayValue, type Cell } from '@soulstream/chat-ui';
 import { useTokens } from '../../theme';
 import { useOpenContentLink } from '../../hooks/useOpenContentLink';
 import { ChatUiBadge, DisplayLabel, type DisplayProps } from './ChatUiDisplayParts';
-import { mixColor, useChatUiText, useChatUiWidth, useDisplayFrame } from './chatUiDisplayStyle';
+import { boxWidthFor, mixColor, useChatUiText, useChatUiWidth, useDisplayFrame } from './chatUiDisplayStyle';
 
 const FIRST_COLUMN_SHARE = 0.48;
 type Measured = Record<string, number>;
 const grow = (key: string, value: number) => (previous: Measured) =>
-  (previous[key] ?? 0) >= Math.ceil(value) ? previous : { ...previous, [key]: Math.ceil(value) };
+  (previous[key] ?? 0) >= value ? previous : { ...previous, [key]: value };
 
 export function ChatUiTable(props: DisplayProps<'table'>) {
   const { width } = useChatUiWidth();
@@ -39,23 +39,27 @@ function TableBody({ node, doc, state, presentation, answerWidth }: DisplayProps
     }
     return renderDisplayValue(doc, state, value, unit);
   };
-  const measureWidth = (column: number) => (event: LayoutChangeEvent) => setWidths(grow(String(column), event.nativeEvent.layout.width));
+  const cellPadding = t.uiSpacing.md;
+  const measureWidth = (column: number) => (event: LayoutChangeEvent) => setWidths(grow(String(column), boxWidthFor(event.nativeEvent.layout.width)));
   const measureHeight = (part: 'fixed' | 'scroll', row: number) => (event: LayoutChangeEvent) =>
-    setHeights(grow(`${part}/${row}`, event.nativeEvent.layout.height));
+    setHeights(grow(`${part}/${row}`, Math.ceil(event.nativeEvent.layout.height)));
   const rowHeight = (row: number) => Math.max(heights[`fixed/${row}`] ?? 0, heights[`scroll/${row}`] ?? 0) || undefined;
-  const firstWidth = widths['0'] !== undefined && answerWidth !== null ? Math.min(widths['0'], answerWidth * FIRST_COLUMN_SHARE) : undefined;
+  const columnWidth = (column: number) => widths[String(column)] === undefined ? undefined : widths[String(column)]! + cellPadding * 2;
+  const naturalFirst = columnWidth(0);
+  const firstWidth = naturalFirst !== undefined && answerWidth !== null ? Math.min(naturalFirst, answerWidth * FIRST_COLUMN_SHARE) : undefined;
   const headerBackground = mixColor(t.colors.textPrimary, panel, 0.05);
 
   const cell = (column: number, row: number, children: ReactNode, numeric: boolean, wrap: boolean) => {
     const header = row === 0;
-    const fixedWidth = column === 0 ? firstWidth : wrap ? wrapWidth : widths[String(column)];
+    const fixedWidth = column === 0 ? firstWidth : wrap ? wrapWidth : columnWidth(column);
     const content = typeof children === 'string' || typeof children === 'number'
       ? <DisplayText numberOfLines={column === 0 || wrap ? undefined : 1} style={[header ? text.label : text.body, { textAlign: numeric ? 'right' : 'left' },
         column === 0 && !header && { fontWeight: '600' }]}>{children}</DisplayText>
       : children;
-    return <View key={column} onLayout={column === 0 && firstWidth !== undefined ? undefined : measureWidth(column)}
-      style={{ paddingVertical: t.uiSpacing.sm, paddingHorizontal: t.uiSpacing.md, justifyContent: 'center',
-        alignItems: numeric ? 'flex-end' : 'flex-start', ...(fixedWidth !== undefined ? { width: fixedWidth } : {}) }}>{content}</View>;
+    return <View key={column} style={{ paddingVertical: t.uiSpacing.sm, paddingHorizontal: cellPadding, justifyContent: 'center',
+      alignItems: numeric ? 'flex-end' : 'flex-start', ...(fixedWidth !== undefined ? { width: fixedWidth } : {}) }}>
+      <View onLayout={wrap && column !== 0 ? undefined : measureWidth(column)} style={{ maxWidth: '100%' }}>{content}</View>
+    </View>;
   };
   const rowStyle = (row: number, part: 'fixed' | 'scroll') => ({
     flexDirection: 'row' as const, minHeight: rowHeight(row), backgroundColor: row === 0 ? headerBackground : panel,

@@ -24,6 +24,9 @@ Assertions, per surface and theme:
     the topmost element at its own position
   - on 360 and 390 the 4-column flow is transposed; on the wide surface the 3-column
     comparison sits side by side and the flow is not transposed
+  - no text sized by a measured width (bar values and labels, table cells) is
+    ellipsized beyond 0.05px or, in a non-wrap table cell, broken onto a second line,
+    unless it reached its cap (bar label 40%, first column 48%, wrap column 224)
   - the top tick of the percent line that reaches 120 reads 120 or more
   - badge glyphs measured in screenshot pixels match the light or dark tone token
     (warn → warningText, bad → errorText, good → success)
@@ -63,6 +66,9 @@ TONES = {
 }
 BADGES = [("qDiagrams", "검수 대기", "warn"), ("qOverflow", "초과", "bad"), ("qOverflow", "정상", "good")]
 RICH = '[data-testid="chat-ui-rich"]'
+TABLE_WRAP_WIDTH = 224
+TABLE_FIRST_COLUMN_SHARE = 0.48
+MEASURED_CUT_TOLERANCE = 0.05
 
 
 def png(width: int, height: int, colors: tuple[tuple[int, int, int], tuple[int, int, int]]) -> bytes:
@@ -157,6 +163,48 @@ OVERFLOW_JS = """sel => {
 }"""
 
 
+MEASURED_CUT_JS = """([sel, wrapWidth, firstShare, tolerance]) => {
+  const root = [...document.querySelectorAll(sel)].pop();
+  const answer = root.getBoundingClientRect().width;
+  const hidden = el => { for (let node = el; node && node !== root; node = node.parentElement) {
+    if (getComputedStyle(node).opacity === '0') return true; } return false; };
+  const sizedBox = el => { for (let node = el, depth = 0; node && node !== root && depth < 4; node = node.parentElement, depth++)
+    if (/px$/.test(node.style.width)) return node; return null; };
+  const natural = el => {
+    const clone = el.cloneNode(true);
+    Object.assign(clone.style, { width: 'auto', maxWidth: 'none', minWidth: '0', position: 'absolute', visibility: 'hidden',
+      whiteSpace: 'nowrap', webkitLineClamp: 'none', display: 'inline-block' });
+    document.body.appendChild(clone); const width = clone.getBoundingClientRect().width; clone.remove(); return width;
+  };
+  const lines = el => { const range = document.createRange(); range.selectNodeContents(el);
+    return new Set([...range.getClientRects()].filter(rect => rect.width > 0).map(rect => Math.round(rect.bottom))).size; };
+  const atCap = (el, box) => {
+    const width = box.getBoundingClientRect().width;
+    if (box.closest('[data-testid^="chat-ui-table-fixed-"]')) return width >= answer * firstShare - 1;
+    if (box.style.width === `${wrapWidth}px`) return true;
+    if (el.style.maxWidth.endsWith('%')) return el.getBoundingClientRect().width >= parseFloat(el.style.maxWidth) / 100 * el.parentElement.getBoundingClientRect().width - 1;
+    return false;
+  };
+  const cut = [];
+  for (const el of root.querySelectorAll('*')) {
+    if (el.closest('svg') || ![...el.childNodes].some(node => node.nodeType === 3 && node.textContent.trim()) || hidden(el)) continue;
+    const style = getComputedStyle(el);
+    if (style.webkitLineClamp && style.webkitLineClamp !== 'none') continue;
+    const box = sizedBox(el);
+    if (!box || atCap(el, box)) continue;
+    const text = (el.textContent || '').slice(0, 40);
+    const width = el.getBoundingClientRect().width;
+    if (style.textOverflow === 'ellipsis') {
+      const full = natural(el);
+      if (full > width + tolerance) cut.push({ kind: 'ellipsis', text, box: +width.toFixed(2), natural: +full.toFixed(2) });
+    } else if (box.closest('[data-testid^="chat-ui-table-"]') && lines(el) > 1) {
+      cut.push({ kind: 'wrapped', text, box: +width.toFixed(2), natural: +natural(el).toFixed(2), lines: lines(el) });
+    }
+  }
+  return cut.slice(0, 8);
+}"""
+
+
 def open_doc(page: Page, base: str, surface: dict, theme: str, doc: str) -> bool:
     page.goto(page_url(base, surface, theme, doc))
     try:
@@ -212,6 +260,8 @@ def check_doc(page: Page, surface: dict, theme: str, doc: str, scene: str, out: 
     record(result, "답변 틀 밖 가로 넘침 없음", f"{scene}/{doc}",
            overflow["scrollWidth"] <= overflow["clientWidth"] + 1 and not overflow["offenders"], overflow)
     record(result, "말줄임 없이 잘린 글 없음", f"{scene}/{doc}", not overflow["clipped"], overflow["clipped"])
+    cut = page.evaluate(MEASURED_CUT_JS, [RICH, TABLE_WRAP_WIDTH, TABLE_FIRST_COLUMN_SHARE, MEASURED_CUT_TOLERANCE])
+    record(result, "측정 폭 때문에 잘린 글 없음", f"{scene}/{doc}", not cut, cut)
     result["captures"].append(capture(page, out, f"{scene}-{doc}"))
 
     if doc == "qOverflow":

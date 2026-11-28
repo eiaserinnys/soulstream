@@ -5,7 +5,7 @@ import Svg, { Circle, Line, Polyline, Rect } from 'react-native-svg';
 import { barRatio, barsMax, formatTickValue, GRID_POSITIONS, lineLayout, tickPosition } from '@soulstream/chat-ui';
 import { useTokens } from '../../theme';
 import type { DisplayProps } from './ChatUiDisplayParts';
-import { seriesColor, toneColors, useChatUiText, useChatUiWidth } from './chatUiDisplayStyle';
+import { boxWidthFor, seriesColor, toneColors, useChatUiText, useChatUiWidth } from './chatUiDisplayStyle';
 
 function ChartHeading({ label, series, presentation }: { label?: string; series?: { label: string }[]; presentation: DisplayProps<'bars'>['presentation'] }) {
   const t = useTokens();
@@ -31,7 +31,7 @@ export function ChatUiBars({ node, doc, presentation }: DisplayProps<'bars'>) {
   const track = t.uiSpacing.sm;
   const valueText = (item: typeof node.items[number]) => `${(Array.isArray(item.value) ? item.value : [item.value]).join(' / ')}${unit}`;
   const measure = (key: keyof Widths) => (event: LayoutChangeEvent) => {
-    const measured = Math.ceil(event.nativeEvent.layout.width);
+    const measured = boxWidthFor(event.nativeEvent.layout.width);
     setNatural(previous => previous[key] >= measured ? previous : { ...previous, [key]: measured });
   };
   const labelWidth = width === null ? undefined : Math.min(natural.label, width * 0.4);
@@ -76,7 +76,7 @@ export function ChatUiLine({ node, doc, presentation }: DisplayProps<'line'>) {
   const px = (point: { x: number; y: number }) => ({ x: point.x / 100 * plot.width, y: point.y / 100 * plot.height });
   const [labels, setLabels] = useState({ scale: 0, ends: 0 });
   const measure = (key: keyof typeof labels) => (event: LayoutChangeEvent) => {
-    const measured = Math.ceil(event.nativeEvent.layout.width);
+    const measured = boxWidthFor(event.nativeEvent.layout.width);
     setLabels(previous => previous[key] >= measured ? previous : { ...previous, [key]: measured });
   };
   const scaleWidth = Math.max(t.uiSpacing.xxl + t.uiSpacing.xs, labels.scale + t.uiSpacing.xs);
