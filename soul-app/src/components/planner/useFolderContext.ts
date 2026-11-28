@@ -9,7 +9,7 @@ import {
   parseFolderPageContext,
   type FolderContextInheritance,
 } from '../../lib/folder-context';
-import type { FolderExecutionDefaults } from '../../lib/folder-settings';
+import { nodeDisplayName, type FolderExecutionDefaults } from '../../lib/folder-settings';
 import { selectPlannerInvalidationKeys } from '../../lib/planner-invalidation';
 import { usePlannerStore } from '../../store/plannerStore';
 import { resolveSelectedModelPresetName } from '../sheets/newSessionSelection';
@@ -128,11 +128,4 @@ export function useExecutionDefaultsNames(api: NamesApi | null, defaults: Folder
     modelName: preset ? resolveSelectedModelPresetName(preset.id, [preset], true, false, !defaults.modelPreset) : null,
     loading: loaded.loading,
   };
-}
-
-export function nodeDisplayName(nodeId: string, nodes: readonly { nodeId: string; displayName?: unknown; name?: unknown }[]): string {
-  const node = nodes.find((candidate) => candidate.nodeId === nodeId);
-  if (!node) return '알 수 없는 노드';
-  const named = node.displayName ?? node.name;
-  return typeof named === 'string' && named.trim() ? named : nodeId;
 }

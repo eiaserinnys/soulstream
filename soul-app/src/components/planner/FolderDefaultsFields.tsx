@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { ActionSheetIOS, Text } from 'react-native';
 import type { ApiClient } from '../../api/client';
-import type { FolderExecutionDefaults } from '../../lib/folder-settings';
+import { nodeDisplayName, type FolderExecutionDefaults } from '../../lib/folder-settings';
 import { useTokens } from '../../theme';
 import { SelectedModelPresetName } from '../sheets/SelectedModelPresetName';
 import { useNewSessionSelection } from '../sheets/useNewSessionSelection';
@@ -16,7 +16,6 @@ import {
 import { GroupedGlassSheet } from './GroupedGlassSheet';
 import { SessionSelectionRow } from './SessionSelectionRow';
 import { makeStyles } from './SessionSuccessionSheet.styles';
-import { nodeDisplayName } from './useFolderContext';
 
 export interface FolderDefaultsFieldsChange {
   value: FolderExecutionDefaults;

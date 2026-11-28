@@ -23,6 +23,13 @@ export interface FolderSettingsDraft {
 
 export const EMPTY_EXECUTION_DEFAULTS: FolderExecutionDefaults = { nodeId: null, agentId: null, modelPreset: null };
 
+export function nodeDisplayName(nodeId: string, nodes: readonly { nodeId: string; displayName?: unknown; name?: unknown }[]): string {
+  const node = nodes.find((candidate) => candidate.nodeId === nodeId);
+  if (!node) return '알 수 없는 노드';
+  const named = node.displayName ?? node.name;
+  return typeof named === 'string' && named.trim() ? named : nodeId;
+}
+
 export function emptyFolderSettingsDraft(): FolderSettingsDraft {
   return folderSettingsDraftFromBlocks({ title: '', description: '', blocks: [] });
 }
