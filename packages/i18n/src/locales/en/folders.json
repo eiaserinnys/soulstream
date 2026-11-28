@@ -138,6 +138,8 @@
   },
   "mobile": {
     "allFolders": "All folders",
+    "allFoldersShort": "All folders",
+    "folderShort": "Folder",
     "chat": "Chat",
     "tabs": "Mobile dashboard tabs",
     "empty": "No folders."

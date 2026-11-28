@@ -8,6 +8,7 @@
     "flow": "Flow",
     "media": "Images and HTML"
   },
+  "shortLabelWithFull": "{{short}} ({{full}})",
   "chat": {
     "assistantModel": "Assistant ({{model}})",
     "assistant": "Assistant",

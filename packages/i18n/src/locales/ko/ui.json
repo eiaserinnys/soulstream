@@ -8,6 +8,7 @@
     "flow": "흐름",
     "media": "그림과 HTML"
   },
+  "shortLabelWithFull": "{{short}}({{full}})",
   "chat": {
     "assistantModel": "어시스턴트 ({{model}})",
     "assistant": "어시스턴트",

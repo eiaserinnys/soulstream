@@ -138,6 +138,8 @@
   },
   "mobile": {
     "allFolders": "全部文件夹",
+    "allFoldersShort": "全文件夹",
+    "folderShort": "文件夹",
     "chat": "聊天",
     "tabs": "移动端标签页",
     "empty": "没有文件夹。"

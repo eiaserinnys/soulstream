@@ -1,4 +1,5 @@
 {
+  "shortLabelWithFull": "{{short}}（{{full}}）",
   "chat": {
     "assistantModel": "アシスタント({{model}})",
     "assistant": "アシスタント",

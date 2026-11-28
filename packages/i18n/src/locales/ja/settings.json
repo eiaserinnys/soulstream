@@ -20,10 +20,12 @@
     },
     "persistent": {
       "label": "常駐エージェントセッション",
+      "shortLabel": "常駐セッション",
       "description": "常駐セッションの指示、表示、記録を管理します。"
     },
     "persistent_defaults": {
       "label": "常駐セッションの既定モデル",
+      "shortLabel": "既定モデル",
       "description": "新しい常駐セッションの既定モデルと代替モデルの順番を設定します。既存のセッションには影響しません。"
     },
     "summaries": {
@@ -40,6 +42,7 @@
     },
     "agents": {
       "label": "エージェントプロフィール",
+      "shortLabel": "プロフィール",
       "description": "エージェントプロフィールと既定の実行環境を管理します。"
     },
     "mcp": {
@@ -52,6 +55,7 @@
     },
     "coding_agents": {
       "label": "コーディングエージェントの接続",
+      "shortLabel": "エージェント接続",
       "description": "ノードごとにコーディングエージェントにログインして接続します。"
     },
     "git_repos": {

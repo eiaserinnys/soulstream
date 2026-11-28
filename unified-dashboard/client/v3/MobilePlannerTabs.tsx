@@ -1,21 +1,17 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { useGlassSurface } from "@seosoyoung/soul-ui";
+import { accessibleShortLabel } from "../lib/accessible-short-label";
 
 import type { MobilePlannerTab } from "./mobile-planner-state";
 
 const MOBILE_PLANNER_QUERY = "(max-width: 760px)";
-const TABS: ReadonlyArray<{ id: MobilePlannerTab; icon: string; label: string }> = [
+const TABS: ReadonlyArray<{ id: MobilePlannerTab; icon: string; label: string; shortLabel?: string }> = [
   { id: "today", icon: "▦", label: "folders.sections.cards" },
-  { id: "projects", icon: "📁", label: "folders.mobile.allFolders" },
-  { id: "task", icon: "📋", label: "folders.common.folder" },
+  { id: "projects", icon: "📁", label: "folders.mobile.allFolders", shortLabel: "folders.mobile.allFoldersShort" },
+  { id: "task", icon: "📋", label: "folders.common.folder", shortLabel: "folders.mobile.folderShort" },
   { id: "chat", icon: "💬", label: "folders.mobile.chat" },
 ];
-const folderTabLabels: Readonly<Record<string, { projects: string; task: string }>> = {
-  ja: { projects: "全フォルダ", task: "フォルダ" },
-  "zh-Hans": { projects: "全文件夹", task: "文件夹" },
-};
-
 export function MobilePlannerTabs({
   activeTab,
   onSelect,
@@ -23,8 +19,7 @@ export function MobilePlannerTabs({
   activeTab: MobilePlannerTab;
   onSelect(tab: MobilePlannerTab): void;
 }) {
-  const { t, i18n } = useTranslation();
-  const shortLabels = folderTabLabels[i18n.resolvedLanguage ?? ""];
+  const { t } = useTranslation();
   const surfaceRef = useRef<HTMLElement>(null);
   const webglActive = useGlassSurface(surfaceRef, { enabled: true });
 
@@ -38,19 +33,19 @@ export function MobilePlannerTabs({
     >
       {TABS.map((tab) => {
         const label = t(tab.label);
-        const shortLabel = tab.id === "projects" || tab.id === "task" ? shortLabels?.[tab.id] : undefined;
+        const shortLabel = tab.shortLabel ? t(tab.shortLabel) : label;
         return (
         <button
           key={tab.id}
           type="button"
           className={`v3-mobile-tab${activeTab === tab.id ? " is-active" : ""}`}
           role="tab"
-          aria-label={shortLabel && !label.includes(shortLabel) ? `${shortLabel}（${label}）` : shortLabel ? label : undefined}
+          aria-label={accessibleShortLabel(t, shortLabel, label)}
           aria-selected={activeTab === tab.id}
           data-testid={`v3-mobile-tab-${tab.id}`}
           onClick={() => onSelect(tab.id)}
         >
-          <span className="v3-emoji" aria-hidden="true">{tab.icon}</span> {shortLabel ?? label}
+          <span className="v3-emoji" aria-hidden="true">{tab.icon}</span> {shortLabel}
         </button>
         );
       })}

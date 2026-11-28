@@ -2,16 +2,10 @@ import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@seosoyoung/soul-ui";
 import { ChevronRight, SlidersHorizontal } from "lucide-react";
+import { accessibleShortLabel } from "../../lib/accessible-short-label";
 import { CONFIG_TAB_GROUPS, type ConfigTabDefinition } from "./configTabs";
 
 export interface ConfigCategoryNavItem { name: string; label: string }
-
-const japaneseNavLabels: Readonly<Record<string, string>> = {
-  persistent: "常駐セッション",
-  persistent_defaults: "既定モデル",
-  agents: "プロフィール",
-  coding_agents: "エージェント接続",
-};
 
 /** 목차 밖에서 칸이 정해졌을 때, 현재 칸이 목차 스크롤 영역 안에 다 보이도록 그 영역만 움직인다(창과 페이지는 움직이지 않는다). */
 function revealCurrentItem(nav: HTMLElement) {
@@ -30,7 +24,7 @@ export function ConfigCategoryNav({ categories, tabs, activeCategory, onSelect, 
   activeCategory: string; onSelect(name: string): void;
   showGroupLabels?: boolean;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navRef = useRef<HTMLElement>(null);
   const clickedRef = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -43,10 +37,10 @@ export function ConfigCategoryNav({ categories, tabs, activeCategory, onSelect, 
     items: [
       ...tabs.filter(tab => tab.group === group.id).map(tab => ({
         name: tab.id, label: tab.label, Icon: tab.icon,
-        navLabel: i18n.resolvedLanguage === "ja" ? japaneseNavLabels[tab.id] : undefined,
+        navLabel: tab.shortLabel ?? tab.label,
       })),
       ...(group.id === lastGroup ? categories.map(category => ({
-        name: category.name, label: category.label, Icon: SlidersHorizontal, navLabel: undefined,
+        name: category.name, label: category.label, Icon: SlidersHorizontal, navLabel: category.label,
       })) : []),
     ],
   }));
@@ -54,10 +48,10 @@ export function ConfigCategoryNav({ categories, tabs, activeCategory, onSelect, 
     {groups.filter(group => group.items.length).map(group => <section key={group.label}>
       {showGroupLabels ? <h3>{group.label}</h3> : null}
       {group.items.map(({ name, label, Icon, navLabel }) => <button key={name} type="button"
-        aria-label={navLabel && !label.includes(navLabel) ? `${navLabel}（${label}）` : navLabel ? label : undefined}
+        aria-label={accessibleShortLabel(t, navLabel, label)}
         aria-current={activeCategory === name ? "page" : undefined}
         onClick={() => { clickedRef.current = name; onSelect(name); }} className={cn("config-category-item", activeCategory === name && "is-active")}>
-        <Icon className="size-4" aria-hidden="true"/><span>{navLabel ?? label}</span><ChevronRight className="config-category-chevron size-4" aria-hidden="true"/>
+        <Icon className="size-4" aria-hidden="true"/><span>{navLabel}</span><ChevronRight className="config-category-chevron size-4" aria-hidden="true"/>
       </button>)}
     </section>)}
   </nav>;

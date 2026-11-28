@@ -18,7 +18,10 @@ from settings_i18n import capture, page_for, start_vite
 from settings_toolbar_fakes import SESSION_ID, open_settings
 
 NAMES = ("한국어", "English", "日本語", "简体中文")
+PHONE_WIDTHS = (360, 375, 390, 414)
+MOBILE_LAYOUT_LANGUAGES = ("ja", "zh-Hans")
 SAMPLES = {
+    "en": ("Check the dashboard before release", "Save the account display language."),
     "ja": (
         "公開前の画面確認",
         "設定を保存し、別のブラウザーでダッシュボードを開いて、同じアカウントに保存した表示言語が正しく選択されることを確認してください。",
@@ -235,16 +238,45 @@ def card_recovery(browser, base, out, notes, operations):
 def accessible_labels(controls):
     labels = []
     for control in controls.all():
-        visible = control.evaluate("""el => [...el.childNodes].filter(node =>
-          node.nodeType === Node.TEXT_NODE || (node.nodeType === Node.ELEMENT_NODE
-          && !node.matches('[aria-hidden="true"], .sr-only')))
-          .map(node => node.textContent).join('').trim()""")
+        visible = control.evaluate("""el => {
+          const copy = el.cloneNode(true);
+          copy.querySelectorAll('.sr-only, svg, .v3-emoji, .v3-card-tab-count, .v3-card-tab-total, .v3-card-tab-dot').forEach(node => node.remove());
+          return copy.textContent.trim().replace(/\\s+/g, ' ');
+        }""")
         name = re.search(r'(?m)^- (?:button|tab) "([^"]+)"', control.aria_snapshot())
         labels.append({"visible": visible, "name": name[1] if name else ""})
     return labels
 
 
-def layout_review(browser, base, out, language):
+def mobile_layout(page):
+    return page.locator(".v3-mobile-tabs").evaluate("""nav => {
+      const groups = [...nav.querySelectorAll('.v3-mobile-tab')].map(button => {
+        const text = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+        const rects = [];
+        while (text.nextNode()) {
+          const node = text.currentNode;
+          if (!node.textContent.trim() || node.parentElement.closest('.v3-emoji, .sr-only')) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          rects.push(...[...range.getClientRects()].filter(box => box.width > 0));
+        }
+        const icon = button.querySelector('.v3-emoji').getBoundingClientRect();
+        return {
+          left: Math.min(icon.left, ...rects.map(box => box.left)),
+          right: Math.max(icon.right, ...rects.map(box => box.right)),
+          lines: new Set(rects.map(box => box.top)).size,
+        };
+      });
+      return {
+        gaps: groups.slice(1).map((group, i) => group.left - groups[i].right),
+        edges: [groups[0].left, innerWidth - groups.at(-1).right],
+        lines: groups.map(group => group.lines),
+        document: document.documentElement.scrollWidth,
+      };
+    }""")
+
+
+def layout_review(browser, base, out, language, mobile_layout_languages):
     fake = CjkCards(language)
     fake.preferences["language"] = language
     context, page, _ = page_for(browser, base, 1440, language, fake)
@@ -312,42 +344,44 @@ def layout_review(browser, base, out, language):
                 failures.append(f"settings-names: {settings}")
             page.keyboard.press("Escape")
 
+        for width in PHONE_WIDTHS:
+            page.set_viewport_size({"width": width, "height": 800})
+            expect(page.locator(".v3-mobile-tab")).to_have_count(4)
+            geometry = mobile_layout(page)
+            results[f"mobile-layout-{width}"] = geometry
+            if language in mobile_layout_languages and (
+                min(geometry["gaps"] + geometry["edges"]) < 8
+                or geometry["lines"] != [1, 1, 1, 1] or geometry["document"] > width
+            ):
+                failures.append(f"A mobile-layout-{width}: {geometry}")
+
         page.set_viewport_size({"width": 360, "height": 800})
-        tabs = page.locator(".v3-mobile-tab[aria-label]")
-        expect(tabs).to_have_count(2)
-        mobile = accessible_labels(tabs)
-        results["mobile-names"] = mobile
-        folder_word = "フォルダ" if language == "ja" else "文件夹"
-        folder_copy = copy_for(language, "folders")
-        mobile_full = [folder_copy["mobile"]["allFolders"], folder_copy["common"]["folder"]]
-        if any(folder_word not in row["visible"] or row["visible"] not in row["name"] or full not in row["name"]
-               for row, full in zip(mobile, mobile_full)):
-            failures.append(f"mobile-names: {mobile}")
-        mobile_lines = page.locator(".v3-mobile-tab").evaluate_all("""buttons => buttons.map(button => {
-          const text = [...button.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
-          const range = document.createRange();
-          range.selectNode(text);
-          return range.getClientRects().length;
-        })""")
-        results["mobile-label-lines"] = mobile_lines
-        if len(mobile_lines) != 4 or any(lines != 1 for lines in mobile_lines):
-            failures.append(f"mobile-label-lines: {mobile_lines}")
-        tab_bar = page.locator(".v3-mobile-tabs").evaluate("el => ({scroll: el.scrollWidth, client: el.clientWidth})")
-        results["mobile-tab-bar"] = tab_bar
-        if tab_bar["scroll"] > tab_bar["client"]:
-            failures.append(f"mobile-tab-bar: {tab_bar}")
+        if language in ("ja", "zh-Hans"):
+            mobile = accessible_labels(page.locator(
+                '[data-testid="v3-mobile-tab-projects"], [data-testid="v3-mobile-tab-task"]'
+            ))
+            results["mobile-names"] = mobile
+            folder_copy = copy_for(language, "folders")
+            folder_word = "フォルダ" if language == "ja" else "文件夹"
+            full_names = [folder_copy["mobile"]["allFolders"], folder_copy["common"]["folder"]]
+            if len(mobile) != 2 or any(folder_word not in row["visible"] or row["visible"] not in row["name"] or full not in row["name"]
+                                       for row, full in zip(mobile, full_names)):
+                failures.append(f"mobile-names: {mobile}")
         capture(page, out, f"{language}-board-360.png")
-        if language == "ja":
+        if language in ("ja", "en"):
             board.locator(f'[data-card-id="{DETAIL_ID}"] .v3-postit-open').click()
             detail = page.get_by_test_id("card-detail")
             expect(detail.locator(".v3-card-title-button")).to_have_text(SAMPLES[language][0])
-            for width in (360, 375, 390, 414):
+            tabs = detail.locator(".v3-card-detail-tab")
+            names = accessible_labels(tabs)
+            results["detail-names"] = names
+            if len(names) != 4 or any(not row["visible"] or row["visible"] not in row["name"] for row in names):
+                failures.append(f"B detail-names: {names}")
+            for width in PHONE_WIDTHS if language == "ja" else (360,):
                 page.set_viewport_size({"width": width, "height": 800})
-                tops = detail.locator(".v3-card-detail-tab").evaluate_all(
-                    "tabs => tabs.map(tab => Math.round(tab.getBoundingClientRect().top))"
-                )
+                tops = tabs.evaluate_all("tabs => tabs.map(tab => Math.round(tab.getBoundingClientRect().top))")
                 results[f"detail-tabs-{width}"] = tops
-                if len(tops) != 4 or len(set(tops)) != 1:
+                if language == "ja" and (len(tops) != 4 or len(set(tops)) != 1):
                     failures.append(f"detail-tabs-{width}: {tops}")
                 capture(page, out, f"{language}-detail-{width}.png")
     finally:
@@ -375,7 +409,11 @@ def main():
     parser.add_argument("--output", required=True, type=Path, help="Directory for screenshots and operations.md")
     parser.add_argument("--language", choices=tuple(SAMPLES), help="Run one language and write a separate operations file")
     parser.add_argument("--layout-only", action="store_true", help="Measure the CJK layout and accessible-name contracts")
+    parser.add_argument("--mobile-layout-languages", nargs="*", choices=tuple(SAMPLES), default=MOBILE_LAYOUT_LANGUAGES,
+                        help="Languages that must pass mobile spacing checks (all are still measured)")
     args = parser.parse_args()
+    if args.language == "en" and not args.layout_only:
+        parser.error("--language en requires --layout-only")
     args.output.mkdir(parents=True, exist_ok=True)
     notes, operations, layout_failures = [], [], []
     proc, base = start_vite()
@@ -386,10 +424,9 @@ def main():
             languages = (args.language,) if args.language else tuple(SAMPLES)
             if args.layout_only:
                 for language in languages:
-                    if language != "ko":
-                        layout_failures.extend(layout_review(browser, base, args.output, language))
+                    layout_failures.extend(layout_review(browser, base, args.output, language, args.mobile_layout_languages))
             else:
-                capture_dashboard(browser, base, args.output, notes, operations, languages)
+                capture_dashboard(browser, base, args.output, notes, operations, [lang for lang in languages if lang != "en"])
 
     finally:
         if proc.poll() is None:

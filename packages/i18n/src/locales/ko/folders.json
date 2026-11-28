@@ -138,6 +138,8 @@
   },
   "mobile": {
     "allFolders": "전체 폴더",
+    "allFoldersShort": "전체 폴더",
+    "folderShort": "폴더",
     "chat": "채팅",
     "tabs": "모바일 화면 탭",
     "empty": "폴더가 없습니다."

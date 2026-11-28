@@ -27,6 +27,7 @@ export type ConfigTabGroupId = "personal" | "sessions" | "agents" | "records";
 export interface ConfigTabDefinition {
   id: string;
   label: string;
+  shortLabel?: string;
   description: string;
   group: ConfigTabGroupId;
   adminOnly: boolean;
@@ -48,16 +49,16 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
   { id: "access_links", label: "settings.tabs.access_links.label", description: "settings.tabs.access_links.description", group: "personal", adminOnly: false, icon: Link },
   { id: "webhooks", label: "settings.tabs.webhooks.label", description: "settings.tabs.webhooks.description", group: "personal", adminOnly: false, icon: Webhook },
 
-  { id: "persistent", label: "settings.tabs.persistent.label", description: "settings.tabs.persistent.description", group: "sessions", adminOnly: false, icon: InfinityIcon },
-  { id: "persistent_defaults", label: "settings.tabs.persistent_defaults.label", description: "settings.tabs.persistent_defaults.description", group: "sessions", adminOnly: true, icon: Sparkles },
+  { id: "persistent", label: "settings.tabs.persistent.label", shortLabel: "settings.tabs.persistent.shortLabel", description: "settings.tabs.persistent.description", group: "sessions", adminOnly: false, icon: InfinityIcon },
+  { id: "persistent_defaults", label: "settings.tabs.persistent_defaults.label", shortLabel: "settings.tabs.persistent_defaults.shortLabel", description: "settings.tabs.persistent_defaults.description", group: "sessions", adminOnly: true, icon: Sparkles },
   { id: "summaries", label: "settings.tabs.summaries.label", description: "settings.tabs.summaries.description", group: "sessions", adminOnly: true, icon: ScrollText },
   { id: "card_dispatch", label: "settings.tabs.card_dispatch.label", description: "settings.tabs.card_dispatch.description", group: "sessions", adminOnly: true, icon: Workflow },
   { id: "recurring_jobs", label: "settings.tabs.recurring_jobs.label", description: "settings.tabs.recurring_jobs.description", group: "sessions", adminOnly: false, icon: CalendarClock },
 
-  { id: "agents", label: "settings.tabs.agents.label", description: "settings.tabs.agents.description", group: "agents", adminOnly: true, icon: Bot },
+  { id: "agents", label: "settings.tabs.agents.label", shortLabel: "settings.tabs.agents.shortLabel", description: "settings.tabs.agents.description", group: "agents", adminOnly: true, icon: Bot },
   { id: "mcp", label: "settings.tabs.mcp.label", description: "settings.tabs.mcp.description", group: "agents", adminOnly: true, icon: Plug },
   { id: "skills", label: "settings.tabs.skills.label", description: "settings.tabs.skills.description", group: "agents", adminOnly: true, icon: Library },
-  { id: "coding_agents", label: "settings.tabs.coding_agents.label", description: "settings.tabs.coding_agents.description", group: "agents", adminOnly: true, icon: TerminalSquare },
+  { id: "coding_agents", label: "settings.tabs.coding_agents.label", shortLabel: "settings.tabs.coding_agents.shortLabel", description: "settings.tabs.coding_agents.description", group: "agents", adminOnly: true, icon: TerminalSquare },
   { id: "git_repos", label: "settings.tabs.git_repos.label", description: "settings.tabs.git_repos.description", group: "agents", adminOnly: true, icon: GitBranch },
   { id: "nodes", label: "settings.tabs.nodes.label", description: "settings.tabs.nodes.description", group: "agents", adminOnly: false, icon: Server },
 
@@ -71,5 +72,10 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
 export const DEFAULT_CONFIG_TAB_ID = "appearance";
 
 export function visibleConfigTabs(isAdmin: boolean, translate: (key: string) => string): ConfigTabDefinition[] {
-  return CONFIG_TABS.filter(tab => isAdmin || !tab.adminOnly).map(tab => ({ ...tab, label: translate(tab.label), description: translate(tab.description) }));
+  return CONFIG_TABS.filter(tab => isAdmin || !tab.adminOnly).map(tab => ({
+    ...tab,
+    label: translate(tab.label),
+    shortLabel: tab.shortLabel ? translate(tab.shortLabel) : undefined,
+    description: translate(tab.description),
+  }));
 }
