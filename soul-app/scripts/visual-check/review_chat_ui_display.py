@@ -258,23 +258,27 @@ def check_doc(page: Page, surface: dict, theme: str, doc: str, scene: str, out: 
 
 
 def check_image_states(page: Page, surface: dict, theme: str, out: Path, scene: str, result: dict) -> None:
-    """Loading (response held) and failure (500) of the landscape picture, in the same frame."""
-    pattern = "**/api/attachments/landscape/content**"
+    """Loading (response held) and failure (500) of the landscape picture, each on its own page so no route outlives it."""
     base = page.url.split("?")[0]
     for state, handler in (("loading", lambda route: None), ("failed", lambda route: route.fulfill(status=500, body="fail"))):
-        page.route(pattern, handler)
-        page.goto(page_url(base, surface, theme, "media"))
-        page.locator(RICH).last.wait_for(state="visible", timeout=30_000)
-        page.wait_for_timeout(1500)
-        root = page.locator('[data-testid="chat-ui-image-landscape"]')
-        if state == "loading":
-            shown = root.locator('[data-testid="chat-image-loading"]').count() > 0
-            record(result, "그림을 기다리는 동안 틀 안에 진행 표시", f"{scene}/media", shown, {"spinner": shown})
-        else:
-            text = root.inner_text()
-            record(result, "그림을 못 받으면 틀 안에 실패 안내", f"{scene}/media", "불러오지 못함" in text, {"text": text[:80]})
-        capture(page, out, f"{scene}-media-image-{state}")
-        page.unroute(pattern, behavior="ignoreErrors")
+        probe = page.context.browser.new_page(locale="ko-KR", timezone_id="Asia/Seoul")
+        try:
+            probe.set_viewport_size({"width": surface["width"], "height": surface["height"]})
+            probe.route("**/api/auth/status", lambda route: route.fulfill(status=200, content_type="application/json", body='{"authenticated":true}'))
+            probe.route("**/api/attachments/landscape/content**", handler)
+            probe.goto(page_url(base, surface, theme, "media"))
+            probe.locator(RICH).last.wait_for(state="visible", timeout=30_000)
+            probe.wait_for_timeout(1500)
+            root = probe.locator('[data-testid="chat-ui-image-landscape"]')
+            if state == "loading":
+                shown = root.locator('[data-testid="chat-image-loading"]').count() > 0
+                record(result, "그림을 기다리는 동안 틀 안에 진행 표시", f"{scene}/media", shown, {"spinner": shown})
+            else:
+                text = root.inner_text()
+                record(result, "그림을 못 받으면 틀 안에 실패 안내", f"{scene}/media", "불러오지 못함" in text, {"text": text[:80]})
+            capture(probe, out, f"{scene}-media-image-{state}")
+        finally:
+            probe.close()
 
 
 def main() -> int:
