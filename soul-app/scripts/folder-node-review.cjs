@@ -48,7 +48,8 @@ async function checkDelayedFolderNodes(context, base, prefix, theme, scene, { op
         loading: await row.getByRole('progressbar').isVisible(),
       } : null;
       const waitingText = await row.textContent();
-      await shot(page, screenshot);
+      const frame = waitingSummary ? page.getByTestId('planner-section-header-context').locator('..') : page;
+      await shot(frame, screenshot);
       const responded = page.waitForResponse(delayedNodeRequest);
       release();
       await responded;
@@ -58,13 +59,18 @@ async function checkDelayedFolderNodes(context, base, prefix, theme, scene, { op
       const changes = await page.evaluate(() => window.folderNodeValues);
       const knownLabels = Object.values(changes).flat().every((value) => !value.includes('알 수 없'));
       if (waitingSummary) {
-        await shot(page, 'folder-context-node-loaded');
-        const lineClamp = await finalValue.evaluate((element) => getComputedStyle(element).webkitLineClamp);
+        await shot(frame, 'folder-context-node-loaded');
+        const oneLine = await finalValue.evaluate((element) => {
+          const { whiteSpace, textOverflow } = getComputedStyle(element);
+          return { whiteSpace, textOverflow, clipped: element.scrollWidth > element.clientWidth };
+        });
         check(scene + ' 이름 조회 동안 지침과 참고 자료가 표시되고 실행 환경은 로딩 뒤 한 번에 표시된다',
           waitingSummary.loading && /결정은 실제 근거/.test(waitingSummary.guidance)
-          && waitingSummary.references === '참고 자료soulstream' && lineClamp === '1'
+          && waitingSummary.references === '참고 자료soulstream'
+          && oneLine.whiteSpace === 'nowrap' && oneLine.textOverflow === 'ellipsis'
+          && (!scene.startsWith('iphone-') || oneLine.clipped)
           && knownLabels && changes[testID].join('|') === '기본 실행 환경|기본 실행 환경' + executionLabel,
-          { waitingText, waitingSummary, finalText, lineClamp, changes });
+          { waitingText, waitingSummary, finalText, oneLine, changes });
       } else {
         check(scene + ' ' + screenshot + ' 응답 전후 저장 노드 ID 표시',
           knownLabels && waitingText.includes(savedNode) && finalText.includes(savedNode), { waitingText, finalText, changes });
@@ -84,7 +90,7 @@ async function captureOfflineFolder(context, base, prefix, theme, shot, check) {
     await row.getByText('public-agent · offline-node', { exact: true }).waitFor();
     await row.scrollIntoViewIfNeeded();
     check('꺼진 노드 요약에 저장된 에이전트와 노드 ID가 표시된다', true, await row.textContent());
-    await shot(page, 'folder-context-node-offline');
+    await shot(page.getByTestId('planner-section-header-context').locator('..'), 'folder-context-node-offline');
   } finally {
     await page.close();
   }
