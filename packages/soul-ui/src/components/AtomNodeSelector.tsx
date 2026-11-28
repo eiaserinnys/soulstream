@@ -204,7 +204,7 @@ export function AtomNodeSelector({
         </div>
 
         {/* 노드 목록 */}
-        <div ref={listRef} className={presentation === "popup" ? "max-h-48 overflow-y-auto" : "max-h-[min(16rem,40dvh)] overflow-y-auto overscroll-contain"}>
+        <div ref={listRef} className={presentation === "popup" ? "max-h-48 overflow-y-auto" : "max-h-[min(calc((var(--text-sm)*var(--text-sm--line-height)_+_var(--spacing)*3)*8.5),40dvh)] overflow-y-auto overscroll-contain"}>
           {loading && <FrameLoading inline label={t("ui.common.loading")} />}
           {error && (
             <div className="px-3 py-2 text-sm text-destructive" data-slot="dialog-error-message">

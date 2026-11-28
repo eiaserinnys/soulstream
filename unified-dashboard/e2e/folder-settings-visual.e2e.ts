@@ -17,7 +17,10 @@ mkdirSync(out, { recursive: true });
 const measurementsFile = path.join(out, "measurements.json");
 
 const LONG_NODE = "프로젝트 컨텍스트에서 아주 긴 노드 제목이 말줄임으로 끊기는지 확인하는 참고 자료 제목";
-const atomChildren = (prefix: string) => [
+const FEW_CHILDREN_PARENT = "root-0";
+const atomChildren = (prefix: string) => prefix === FEW_CHILDREN_PARENT ? ["설계", "결정", "회고"].map((title, index) => ({
+  id: `${prefix}-few-${index}`, card_id: `${prefix}-few-${index}-card`, card: { title, card_type: "knowledge" },
+})) : [
   { id: `${prefix}-long`, card_id: `${prefix}-long-card`, card: { title: LONG_NODE, card_type: "knowledge" } },
   ...["시스템 아키텍처", "세션", "API 레퍼런스", "프론트엔드 아키텍처", "개발 가이드", "실수 사례", "운영 기록", "배포 절차",
     "검수 기준", "화면 규칙", "문구 사전", "용어집", "회고"].map((title, index) => ({
@@ -108,7 +111,9 @@ async function pickerFit(page: Page) {
     const list = dialog.querySelector<HTMLElement>("[data-slot=atom-node-selector-panel] > div:nth-of-type(2)")!;
     const titlesOnly = dialog.querySelector(".v3-reference-picker [role=switch]")!.getBoundingClientRect();
     const depth = dialog.querySelector(".v3-reference-picker .v3-completed-periods button")!.getBoundingClientRect();
+    const rowHeight = list.querySelector("div")!.getBoundingClientRect().height;
     return { listOverflow: getComputedStyle(list).overflowY, listScrolls: list.scrollHeight > list.clientHeight, listHeight: list.clientHeight,
+      rowHeight, visibleRows: Math.round(list.clientHeight / rowHeight * 100) / 100, contentHeight: list.scrollHeight,
       depthBottom: Math.round(depth.bottom), titlesOnlyBottom: Math.round(titlesOnly.bottom), innerHeight };
   });
 }
@@ -204,9 +209,16 @@ for (const theme of ["dark", "light"] as const) {
       checks.push({ name: "3 adding a reference focuses the first row of the open node list", ok: addFocus.text === LONG_NODE, detail: addFocus });
       checks.push({ name: "10 the add picker head shows a plus", ok: await popup(page).locator(".v3-succession-head svg.lucide-plus").count() === 1 });
       const fit = await pickerFit(page);
-      checks.push({ name: "11 a long node list scrolls inside its panel and depth and titles-only stay on screen",
-        ok: fit.listOverflow === "auto" && fit.listScrolls && fit.depthBottom <= fit.innerHeight && fit.titlesOnlyBottom <= fit.innerHeight, detail: fit });
+      checks.push({ name: "11 a long node list scrolls inside its panel, shows half of the next row, and depth and titles-only stay on screen",
+        ok: fit.listOverflow === "auto" && fit.listScrolls && Math.abs(fit.visibleRows - 8.5) <= 0.05
+          && fit.depthBottom <= fit.innerHeight && fit.titlesOnlyBottom <= fit.innerHeight, detail: fit });
       await shot(page, `picker-browse-${suffix}`);
+      await popup(page).getByRole("button", { name: "자식 보기" }).nth(1).click();
+      await expect(popup(page).getByRole("button", { name: "회고", exact: true })).toBeVisible();
+      const few = await pickerFit(page);
+      checks.push({ name: "11 a short node list leaves no empty space under its rows",
+        ok: !few.listScrolls && Math.abs(few.listHeight - few.rowHeight * 3) <= 1, detail: few });
+      await shot(page, `picker-few-children-${suffix}`);
       checks.push({ name: "picker has no native select, checkbox or number field", ok: await popup(page).locator("select, input[type=number], input[type=checkbox]:not([aria-hidden=true])").count() === 0 });
       await page.keyboard.press("Escape");
       checks.push({ name: "15 Esc closes the node list first and keeps the picker", ok: await popup(page).getByRole("heading", { name: "참고 자료 추가" }).isVisible() && await popup(page).getByRole("button", { name: LONG_NODE }).count() === 0 });
