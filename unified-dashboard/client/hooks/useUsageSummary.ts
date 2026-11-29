@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { retainEqualValue } from "@seosoyoung/soul-ui/lib/structural-sharing";
 import {
   applyUsageSummaryOutcome,
   selectUsageSummaryNode,
@@ -58,7 +59,10 @@ export function useUsageSummary({
   request = globalThis.fetch,
 }: UseUsageSummaryOptions): UseUsageSummaryResult {
   const [state, setState] = useState<UsageSummaryState>(EMPTY_STATE);
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const [reload, setReload] = useState(0);
+  const lastReload = useRef(0);
   const retry = useCallback(() => setReload((value) => value + 1), []);
 
   useEffect(() => {
@@ -71,26 +75,38 @@ export function useUsageSummary({
     }
 
     let active = true;
+    let explicitRetry = reload !== lastReload.current;
+    lastReload.current = reload;
     setState((current) => {
       const scoped = current.scopeKey === scopeKey ? current : emptyState(scopeKey);
-      return { ...scoped, loading: true, evaluatedAtMs: Date.now() };
+      return scoped.lastSuccess && !scoped.hideSummary ? scoped : { ...scoped, loading: true };
     });
 
     const load = async () => {
       try {
         const summary = await fetchUsageSummary(request);
         if (!active) return;
-        setState((current) => ({
-          ...applyUsageSummaryOutcome(current, { scopeKey, outcome: "success", status: null, summary }),
-          evaluatedAtMs: Date.now(),
-        }));
+        const recordEvaluation = explicitRetry;
+        explicitRetry = false;
+        const currentState = stateRef.current;
+        const candidate = retainEqualValue(currentState, applyUsageSummaryOutcome(currentState, { scopeKey, outcome: "success", status: null, summary }));
+        if (candidate === currentState && !recordEvaluation) return;
+        setState((current) => {
+          const next = retainEqualValue(current, applyUsageSummaryOutcome(current, { scopeKey, outcome: "success", status: null, summary }));
+          return next === current && !recordEvaluation ? current : { ...next, evaluatedAtMs: Date.now() };
+        });
       } catch (caught) {
         if (!active) return;
         const status = statusOf(caught);
-        setState((current) => ({
-          ...applyUsageSummaryOutcome(current, { scopeKey, outcome: "error", status, summary: null }),
-          evaluatedAtMs: Date.now(),
-        }));
+        const recordEvaluation = explicitRetry;
+        explicitRetry = false;
+        const currentState = stateRef.current;
+        const candidate = retainEqualValue(currentState, applyUsageSummaryOutcome(currentState, { scopeKey, outcome: "error", status, summary: null }));
+        if (candidate === currentState && !recordEvaluation) return;
+        setState((current) => {
+          const next = retainEqualValue(current, applyUsageSummaryOutcome(current, { scopeKey, outcome: "error", status, summary: null }));
+          return next === current && !recordEvaluation ? current : { ...next, evaluatedAtMs: Date.now() };
+        });
       }
     };
 

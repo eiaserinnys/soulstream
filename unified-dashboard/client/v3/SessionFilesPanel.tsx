@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { retainEqualValue } from "@seosoyoung/soul-ui/lib/structural-sharing";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, DashboardIconCap, DisclosureActionIcon, FrameLoading, type ChatSessionStoreScope } from "@seosoyoung/soul-ui";
 import { AttachmentViewer } from "@seosoyoung/soul-ui/components/AttachmentViewer";
@@ -17,6 +18,8 @@ type ViewState = { data: SessionWorkspaceResponse | null; loading: boolean; erro
 
 export function useSessionFiles(sessionId: string, turnKey?: string | number | null) {
   const [state, setState] = useState<ViewState>({ data: null, loading: true, error: false });
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const [revision, setRevision] = useState(0);
   const previousTurn = useRef(turnKey);
   const refresh = useCallback(() => setRevision(value => value + 1), []);
@@ -27,14 +30,18 @@ export function useSessionFiles(sessionId: string, turnKey?: string | number | n
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let retries = 0;
-    setState(previous => ({ data: previous.data?.session_id === sessionId ? previous.data : null, loading: true, error: false }));
+    setState(previous => {
+      const data = previous.data?.session_id === sessionId ? previous.data : null;
+      return retainEqualValue(previous, { data, loading: data === null, error: false });
+    });
     const load = async () => {
       try {
         const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/workspace`, { credentials: "same-origin", signal: controller.signal });
         if (!response.ok) throw new Error("workspace request failed");
         const data = await response.json() as SessionWorkspaceResponse;
         if (controller.signal.aborted) return;
-        setState({ data, loading: false, error: false });
+        const next = retainEqualValue(stateRef.current, { data, loading: false, error: false });
+        if (next !== stateRef.current) setState(next);
         if ((data.snapshot?.state === "pending" || data.snapshot?.refreshing) && retries < 10) {
           retries += 1;
           timer = setTimeout(() => void load(), 3000);

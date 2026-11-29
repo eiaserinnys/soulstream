@@ -1,4 +1,5 @@
 import type { StateCreator } from "zustand";
+import { retainEqualValue } from "../../lib/structural-sharing";
 import {
   normalizeLiquidGlassSettings,
   type LiquidGlassSettings,
@@ -21,7 +22,7 @@ export const createLiquidGlassSlice: StateCreator<
       ...get().liquidGlass,
       ...settings,
     });
-    set({ liquidGlass: next });
+    set((state) => { const liquidGlass = retainEqualValue(state.liquidGlass, next); return liquidGlass === state.liquidGlass ? state : { liquidGlass }; });
   },
 
   setLiquidGlassEnabled: (enabled: boolean) => {
@@ -29,6 +30,6 @@ export const createLiquidGlassSlice: StateCreator<
       ...get().liquidGlass,
       enabled,
     });
-    set({ liquidGlass: next });
+    set((state) => { const liquidGlass = retainEqualValue(state.liquidGlass, next); return liquidGlass === state.liquidGlass ? state : { liquidGlass }; });
   },
 });

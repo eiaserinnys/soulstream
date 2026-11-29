@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { retainEqualValue } from "@seosoyoung/soul-ui/lib/structural-sharing";
 import type { ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
 
 import { fetchNodeModelPresets } from "@seosoyoung/soul-ui/shared/model-presets";
@@ -23,6 +24,8 @@ export function useNodeModelPresetCatalog(
     nodeId: "",
     presets: [],
   });
+  const catalogRef = useRef(catalog);
+  catalogRef.current = catalog;
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
 
@@ -38,10 +41,13 @@ export function useNodeModelPresetCatalog(
       () => controller.abort(),
       MODEL_PRESET_FETCH_TIMEOUT_MS,
     );
-    setCatalog({ status: "loading", nodeId, presets: [] });
+    setCatalog(current => current.nodeId === nodeId && current.status === "ready" ? current : { status: "loading", nodeId, presets: [] });
     void fetchNodeModelPresets(nodeId, globalThis.fetch, controller.signal)
       .then((presets) => {
-        if (active) setCatalog({ status: "ready", nodeId, presets });
+        if (active) {
+          const next = retainEqualValue(catalogRef.current, { status: "ready", nodeId, presets } as NodeModelPresetCatalog);
+          if (next !== catalogRef.current) setCatalog(next);
+        }
       })
       .catch(() => {
         if (!active) return;
