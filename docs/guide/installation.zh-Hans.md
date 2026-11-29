@@ -89,7 +89,7 @@ ssh -L 127.0.0.1:5200:127.0.0.1:5200 -L 127.0.0.1:4200:127.0.0.1:4200 <user>@<se
 
 安装程序会在停止任何服务前检查两个仓库。遇到以下情况会中止，服务继续运行：有未提交的改动、目录不是 Git 仓库、无法解析版本、`origin` 中没有本地提交、Soulstream 版本早于对 atom 的支持、当前 `HEAD` 不是目标版本的祖先（包括从领先于 `beta` 的 `main` 安装的服务器），或者运行中的安装程序与目标版本的 `install/install.sh` 不同。对已有安装，两项祖先检查和安装程序比较会在更改软件包、Node.js 或 CLI 之前执行。从 `main` 安装的服务器应继续用 `main` 上的安装程序并传入 `--ref main --atom-ref main`，直到 `beta` 追上。这两类检查只在省略 `--ref` 和 `--atom-ref` 时执行。未跟踪的安装文件（配置文件和 `.env`）不会阻止更新。
 
-更新会保留密钥、管理员密码（直接读取 `/home/soulstream/soulstream/.admin-password`，无需输入）、两个数据库 (`soulstream` 和 `atom`)、工作区、安装程序未管理的 `.env` 行，以及手动编辑过的配置文件。如果修改过受管理的配置文件，安装程序会把新的默认配置写到同一目录中的 `<file>.installer-new`，并在结束时列在 `Configuration:` 下，原文件仍可继续使用。参阅[受管理的配置文件](configuration.md#files-the-linux-installer-manages)。
+更新会保留密钥、管理员密码（直接读取 `/home/soulstream/soulstream/.admin-password`，无需输入）、两个数据库（`soulstream` 和 `atom`）、工作区、安装程序未管理的 `.env` 行，以及手动编辑过的配置文件。如果修改过受管理的配置文件，安装程序会把新的默认配置写到同一目录中的 `<file>.installer-new`，并在结束时列在 `Configuration:` 下，原文件仍可继续使用。参阅[受管理的配置文件](configuration.md#files-the-linux-installer-manages)。
 
 检查通过后，安装程序会停止 `soulstream-worker`、`soulstream-orch` 和 `soulstream-atom`，然后切换源码、构建、迁移并重启服务。结束时会显示两个仓库更新前后的版本。如果服务停止后某一步失败，三个服务都会保持停止，`/home/soulstream/soulstream/.local/install-state.json` 会保存失败步骤和版本。修复原因后重新运行即可。检出的版本和数据库都需要手动回滚。安装程序在非纯新增的数据库架构变更前备份 `soulstream`，并在每次迁移前备份非空的 `atom` 数据库。转储文件写入 `/home/soulstream/soulstream/.local/backups/`，权限为 `0600`，每个数据库保留最新的 3 份。重试失败的更新时，沿用该次更新的第一份 `atom` 备份，不会生成新的转储。失败信息和 `install-state.json` (`backups`) 会列出备份路径和恢复命令。仅在放弃新版本时恢复备份。保持服务停止，检出兼容版本，然后在 `root` Shell 中恢复到空数据库。
 

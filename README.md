@@ -92,7 +92,7 @@ If you cannot use the dashboard, [Installation](docs/guide/installation.md) desc
 
 The dashboard opens the persistent assistant session view by default. When you connect your first coding agent, Soulstream creates the default persistent assistant session and opens it. Ask for your first piece of work there.
 
-To try the full workflow, paste this request. If you installed in a different language, replace the folder and guide names with their installed names.
+To try the full workflow, paste this request. If you installed in another language, use the example in that language's README.
 
 ```text
 Create a card in the Workspace folder and start it right away. Use the Soulstream guide in atom to write a one-page introduction to Soulstream. Explain what it is, describe three core features, and show how to get started. Track those three parts as check items, link each one to the document, and send it to me for review.

@@ -17,11 +17,11 @@
 
 ```mermaid
 flowchart LR
-  Ask["You ask for work in a conversation"] --> Card["A card holds the request and check items"]
-  Card --> Session["An agent session (Claude Code, Codex, and others) does the work"]
-  Session --> Results["Progress, results, and evidence collect on the card"]
-  Results --> Review["You review: complete the card or ask for fixes"]
-  Review --> Next["The next conversation continues from the same context"]
+  Ask["대화에서 일을 요청합니다"] --> Card["카드에 요청과 확인 항목을 담습니다"]
+  Card --> Session["에이전트 세션(Claude Code, Codex 등)이 일을 합니다"]
+  Session --> Results["카드에 진행 상황, 결과, 근거가 쌓입니다"]
+  Results --> Review["결과를 검수하고 카드를 완료하거나 수정을 요청합니다"]
+  Review --> Next["다음 대화에서 같은 맥락으로 일을 이어갑니다"]
 ```
 
 - **일 맡기기.** 대화로 요청하면 확인 항목이 담긴 카드가 생기고, 에이전트 세션이 일을 합니다.
@@ -96,10 +96,10 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 
 대시보드는 기본적으로 영구 비서 세션 화면을 엽니다. 첫 코딩 에이전트를 연결하면 Soulstream이 기본 영구 비서 세션을 만들어 엽니다. 그곳에서 첫 작업을 요청하세요.
 
-아래 요청을 복사해 작업 흐름을 한 번 따라가 보세요. 영어로 설치하지 않았다면 예시의 폴더와 안내 이름을 실제 설치된 이름으로 바꾸세요. 한국어 설치에서는 폴더가 **작업실**, atom의 안내가 **소울스트림 안내**입니다.
+아래 요청을 붙여 넣어 한 번 따라 해 보세요.
 
 ```text
-Create a card in the Workspace folder and start it right away. Use the Soulstream guide in atom to write a one-page introduction to Soulstream. Explain what it is, describe three core features, and show how to get started. Track those three parts as check items, link each one to the document, and send it to me for review.
+작업실 폴더에 카드를 만들고 바로 시작해 주세요. atom의 소울스트림 안내를 참고해 소울스트림 소개를 한 페이지로 써 주세요. 소울스트림이 무엇인지, 핵심 기능 세 가지는 무엇인지, 어떻게 시작하는지 설명해 주세요. 이 세 부분을 각각 확인 항목으로 만들고 각 항목에 문서 링크를 달아 제가 검수할 수 있게 보내 주세요.
 ```
 
 비서가 **작업실** 폴더에 카드를 만들면 에이전트 세션이 일을 시작합니다. 몇 분 뒤 대화 옆에 검수할 카드가 나타납니다. 각 확인 항목의 링크를 열면 대시보드에서 문서를 볼 수 있습니다. **완료**를 누르면 카드가 닫힙니다.

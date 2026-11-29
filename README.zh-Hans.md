@@ -17,11 +17,11 @@
 
 ```mermaid
 flowchart LR
-  Ask["You ask for work in a conversation"] --> Card["A card holds the request and check items"]
-  Card --> Session["An agent session (Claude Code, Codex, and others) does the work"]
-  Session --> Results["Progress, results, and evidence collect on the card"]
-  Results --> Review["You review: complete the card or ask for fixes"]
-  Review --> Next["The next conversation continues from the same context"]
+  Ask["在对话中提出请求"] --> Card["卡片记录请求和检查项"]
+  Card --> Session["智能体会话（Claude Code、Codex 等）执行任务"]
+  Session --> Results["卡片汇集进度、结果和依据"]
+  Results --> Review["审核后将卡片标记完成或要求修改"]
+  Review --> Next["下次对话沿用当前上下文，继续工作"]
 ```
 
 - **委派工作。** 在对话中提出请求后，系统会创建一张带确认项的卡片，由智能体会话执行任务。
@@ -96,10 +96,10 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 
 仪表盘默认打开常驻助手会话页面。连接第一个编程智能体后，Soulstream 会创建并打开默认的常驻助手会话。你可以在那里提出第一个请求。
 
-粘贴以下请求即可试用完整流程。如果安装时选了英语以外的语言，请将示例中的文件夹和指南名称换成安装后的名称。简体中文安装对应的是**工作区**和 **Soulstream 使用指南**。
+粘贴下面的请求，试一遍完整流程。
 
 ```text
-Create a card in the Workspace folder and start it right away. Use the Soulstream guide in atom to write a one-page introduction to Soulstream. Explain what it is, describe three core features, and show how to get started. Track those three parts as check items, link each one to the document, and send it to me for review.
+请在「工作区」文件夹里创建一张卡片，并立即开始。参考 atom 中的「Soulstream 使用指南」，写一页 Soulstream 简介，说明它是什么、有哪些核心功能（列出三项），以及如何上手。把这三部分分别记为检查项，在每个检查项中加入文档链接，再发给我审核。
 ```
 
 助手在**工作区**文件夹中创建卡片后，智能体会话开始工作。几分钟后，待审核的卡片会出现在对话旁。点击确认项中的链接可在仪表盘打开文档。选择**标记完成**即可关闭卡片。

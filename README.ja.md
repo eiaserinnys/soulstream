@@ -17,11 +17,11 @@
 
 ```mermaid
 flowchart LR
-  Ask["You ask for work in a conversation"] --> Card["A card holds the request and check items"]
-  Card --> Session["An agent session (Claude Code, Codex, and others) does the work"]
-  Session --> Results["Progress, results, and evidence collect on the card"]
-  Results --> Review["You review: complete the card or ask for fixes"]
-  Review --> Next["The next conversation continues from the same context"]
+  Ask["会話で仕事を依頼する"] --> Card["カードに依頼内容と確認項目をまとめる"]
+  Card --> Session["エージェントセッション（Claude CodeやCodexなど）が作業する"]
+  Session --> Results["進捗、結果、根拠がカードに集まる"]
+  Results --> Review["レビューしてカードを完了するか、修正を依頼する"]
+  Review --> Next["次の会話で同じ文脈のまま作業を続ける"]
 ```
 
 - **仕事を任せる。** 会話で依頼すると、確認項目付きのカードが作られ、エージェントセッションが作業します。
@@ -96,10 +96,10 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 
 ダッシュボードは既定でアシスタント用の常駐セッション画面を開きます。最初のコーディングエージェントを接続すると、Soulstreamが既定の常駐セッションを作って開きます。そこで最初の仕事を依頼してください。
 
-次の依頼を貼り付けて一連の操作を試せます。英語以外でインストールした場合は、例のフォルダーとガイドをインストール時の名前に置き換えてください。日本語でインストールした場合は**ワークスペース**と**Soulstreamガイド**です。
+次の依頼を貼り付けると、一連の流れを試せます。
 
 ```text
-Create a card in the Workspace folder and start it right away. Use the Soulstream guide in atom to write a one-page introduction to Soulstream. Explain what it is, describe three core features, and show how to get started. Track those three parts as check items, link each one to the document, and send it to me for review.
+ワークスペースフォルダーにカードを作り、すぐに作業を始めてください。atomの「Soulstreamガイド」を参考に、Soulstreamの概要、主な機能3つ、使い始める手順を1ページにまとめてください。この3つをそれぞれ確認項目にして、各項目に文書へのリンクを付けてください。私がレビューできるよう、結果を送ってください。
 ```
 
 アシスタントが**ワークスペース**フォルダーにカードを作ると、エージェントセッションが作業を始めます。数分後、会話の横にレビュー用のカードが表示されます。各確認項目のリンクからダッシュボードで文書を開けます。**完了**を選ぶとカードが閉じます。
