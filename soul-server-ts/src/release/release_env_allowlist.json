@@ -33,6 +33,7 @@
     "SOUL_RUNNER_STATE_DIR": { "owner": "runner", "kind": "non_secret", "identity_scope": "deployment", "normalization": "path" },
     "SOUL_RUNNER_ARTIFACT_DIR": { "owner": "runner", "kind": "non_secret", "identity_scope": "deployment", "normalization": "path" },
     "SOUL_RUNNER_RELEASES_DIR": { "owner": "runner", "kind": "non_secret", "identity_scope": "deployment", "normalization": "path" },
+    "SOUL_READKIT_MCP": { "owner": "runner", "kind": "non_secret", "identity_scope": "deployment", "normalization": "string" },
     "SOUL_RUNNER_LEASE_TIMEOUT_MS": { "owner": "runner", "kind": "non_secret", "identity_scope": "deployment", "normalization": "number" },
     "SOUL_RUNNER_REAPER_INTERVAL_MS": { "owner": "runner", "kind": "non_secret", "identity_scope": "deployment", "normalization": "number" },
     "SOUL_RUNNER_TERMINAL_RETENTION_MS": { "owner": "runner", "kind": "non_secret", "identity_scope": "deployment", "normalization": "number" },
