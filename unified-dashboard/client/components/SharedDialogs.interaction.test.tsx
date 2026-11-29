@@ -2,6 +2,7 @@
 import { act, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Dialog, DialogPopup, DialogTitle, DialogTrigger } from "@seosoyoung/soul-ui";
 import { FolderDialog } from "@seosoyoung/soul-ui/components/FolderDialog";
 import { SessionContinueErrorDialog } from "@seosoyoung/soul-ui/components/SessionDialogViews";
 import { I18nextProvider } from "react-i18next";
@@ -169,4 +170,48 @@ it("returns focus to Add user after Escape", async () => {
     document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   });
   await vi.waitFor(() => expect(document.activeElement).toBe(add));
+});
+
+it("keeps focus moved by a dialog confirmation", async () => {
+  function Scene() {
+    const [open, setOpen] = useState(false);
+    return <>
+      <button onClick={() => setOpen(true)}>Open</button>
+      <button>Next action</button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogPopup><DialogTitle>Confirm change</DialogTitle>
+          <button onClick={() => {
+            button("Next action").focus();
+            setOpen(false);
+          }}>Confirm change</button>
+        </DialogPopup>
+      </Dialog>
+    </>;
+  }
+  await render(<Scene />);
+  button("Open").focus();
+  await click("Open");
+  await click("Confirm change");
+  expect(document.activeElement).toBe(button("Next action"));
+});
+
+it("falls back to the dialog trigger when the previously focused element becomes inert", async () => {
+  function Scene() {
+    const [open, setOpen] = useState(false);
+    const [inert, setInert] = useState(false);
+    return <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger>Default trigger</DialogTrigger>
+      <div inert={inert}><button onClick={() => setOpen(true)}>Other opener</button></div>
+      <DialogPopup><DialogTitle>Confirm change</DialogTitle>
+        <button onClick={() => setInert(true)}>Make opener inert</button>
+      </DialogPopup>
+    </Dialog>;
+  }
+  await render(<Scene />);
+  button("Other opener").focus();
+  await click("Other opener");
+  await click("Make opener inert");
+  expect(button("Other opener").closest("[inert]")).not.toBeNull();
+  await click("닫기");
+  expect(document.activeElement).toBe(button("Default trigger"));
 });

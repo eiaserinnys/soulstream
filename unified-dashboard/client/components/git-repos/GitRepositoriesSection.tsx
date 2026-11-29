@@ -1,5 +1,6 @@
+import { useRetryFocus } from "../useRetryFocus";
 import { useTranslation } from "react-i18next";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Badge, Button, FrameLoading } from "@seosoyoung/soul-ui";
 import type { NodeGitCloneJob, NodeGitRepoSummary } from "../../../../packages/wire-schema/generated/typescript/index";
@@ -67,14 +68,8 @@ function ReadyProjects({ nodeId, request, snapshot, onSnapshot, onReload, root, 
     retry: false,
   });
   const job = poll.data ?? null;
-  const retryPending = useRef(false);
-  const resultRegion = useRef<HTMLDivElement>(null);
-  const pollFailed = poll.isError || (poll.isFetching && retryPending.current);
-  useLayoutEffect(() => {
-    if (!retryPending.current || poll.isFetching || !poll.isSuccess) return;
-    retryPending.current = false;
-    resultRegion.current?.focus();
-  }, [poll.isFetching, poll.isSuccess]);
+  const retryFocus = useRetryFocus();
+  const pollFailed = poll.isError || retryFocus.pending;
   const running = starting || (cloneId !== null && (!pollFailed || poll.isFetching) && (job === null || job.state === "running"));
 
   useEffect(() => {
@@ -103,7 +98,7 @@ function ReadyProjects({ nodeId, request, snapshot, onSnapshot, onReload, root, 
     ? <p role="alert" data-v3-selectable-content="true" className="text-xs text-destructive-foreground">{nodeGitErrorText(startError, t)}</p>
     : null;
 
-  return <div className="space-y-3" tabIndex={-1} ref={resultRegion}>
+  return <div className="space-y-3 outline-hidden" tabIndex={-1} ref={retryFocus.target}>
     <p data-v3-selectable-content="true" className="break-all text-xs text-muted-foreground">{root}</p>
     <SettingsGroupBox>
       {repos.length === 0
@@ -120,7 +115,7 @@ function ReadyProjects({ nodeId, request, snapshot, onSnapshot, onReload, root, 
         {startError && !startError.field ? <p role="alert" data-v3-selectable-content="true" className="text-xs text-destructive-foreground">{nodeGitErrorText(startError, t)}</p> : null}
       </div>} />
     </form>
-    {pollFailed ? <V3ErrorNotice message={t("accounts.git.pollError")} detail={poll.error && nodeGitRequestDetail(poll.error, t)} retryLabel={t("accounts.common.checkAgain")} onRetry={() => { retryPending.current = true; void poll.refetch(); }} /> : null}
+    {pollFailed ? <V3ErrorNotice message={t("accounts.git.pollError")} detail={poll.error && nodeGitRequestDetail(poll.error, t)} retryLabel={t("accounts.common.checkAgain")} onRetry={(event) => void retryFocus.run(event.currentTarget, async () => (await poll.refetch()).isSuccess)} /> : null}
     {job?.state === "failed" ? <V3ErrorNotice message={cloneFailureText(job, t)} detail={job.error?.detail ?? null} /> : null}
   </div>;
 }

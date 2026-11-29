@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useRetryFocus } from "../useRetryFocus";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { NodeGitSetupSnapshot } from "../../../../packages/wire-schema/generated/typescript/index";
@@ -36,16 +36,10 @@ function LoadedNodeGit({ nodeId, request }: { nodeId: string; request: typeof fe
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: nodeGitKey(nodeId), queryFn: () => getNodeGit(request, nodeId), retry: false });
-  const retryPending = useRef(false);
-  const content = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (query.data === undefined || !retryPending.current) return;
-    retryPending.current = false;
-    content.current?.focus();
-  }, [query.data]);
+  const retryFocus = useRetryFocus();
   if (query.data === undefined) {
-    return query.isError || retryPending.current
-      ? <V3ErrorNotice message={t("accounts.git.loadError")} detail={nodeGitRequestDetail(query.error, t)} retryLabel={t("accounts.git.reload")} onRetry={() => { retryPending.current = true; void query.refetch(); }} />
+    return query.isError || retryFocus.pending
+      ? <V3ErrorNotice message={t("accounts.git.loadError")} detail={nodeGitRequestDetail(query.error, t)} retryLabel={t("accounts.git.reload")} onRetry={(event) => void retryFocus.run(event.currentTarget, async () => (await query.refetch()).isSuccess)} />
       : <FrameLoading inline label={t("accounts.common.loading")} />;
   }
   const props: NodeGitSectionProps = {
@@ -54,7 +48,7 @@ function LoadedNodeGit({ nodeId, request }: { nodeId: string; request: typeof fe
     snapshot: query.data,
     onSnapshot: (next) => queryClient.setQueryData(nodeGitKey(nodeId), next),
   };
-  return <div className="space-y-4" tabIndex={-1} ref={content}>
+  return <div className="space-y-4 outline-hidden" tabIndex={-1} ref={retryFocus.target}>
     <GitIdentitySection {...props} />
     <GitSshSection {...props} />
     <GitRepositoriesSection {...props} onReload={() => { void queryClient.invalidateQueries({ queryKey: nodeGitKey(nodeId) }); }} />

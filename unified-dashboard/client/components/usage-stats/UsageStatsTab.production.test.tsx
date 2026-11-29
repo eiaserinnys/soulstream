@@ -812,3 +812,19 @@ it("keeps a day retry focused while the overview has already recovered", async (
   await act(async () => retry.click());
   expect(document.activeElement).toBe(document.querySelector(".usage-stats-summary"));
 });
+
+it("keeps focus on the period when a later usage request recovers after a failed retry", async () => {
+  request.mockResolvedValue(new Response(null, { status: 503 }));
+  await act(async () => root.render(<UsageStatsTab request={request} />));
+  const retry = [...document.querySelectorAll("button")].find((button) => button.textContent === "다시 불러오기")!;
+  retry.focus();
+  await act(async () => retry.click());
+  expect(document.activeElement).toBe(retry);
+
+  const period = [...document.querySelectorAll("button")].find((button) => button.textContent?.trim() === "월간")!;
+  period.focus();
+  request.mockImplementation(async () => jsonResponse(overview(100)));
+  await act(async () => period.click());
+  expect(document.querySelector(".usage-stats-summary")).not.toBeNull();
+  expect(document.activeElement).toBe(period);
+});

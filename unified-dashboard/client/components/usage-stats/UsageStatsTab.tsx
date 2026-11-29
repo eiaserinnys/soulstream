@@ -1,3 +1,4 @@
+import { captureRetryFocus } from "../useRetryFocus";
 import { intlLocale, resolveLanguage } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
 import type { AdminTranslate } from "../config/admin-translation";
@@ -265,22 +266,14 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
       ? usageValue(displayedAggregate.metrics, displayedAggregate.coverage, metricName, false, includeCacheRead, t, locale)
       : t("admin.stats.missingUsage");
   };
-  const [retryPending, setRetryPending] = useState(false);
+  const [restoreRetryFocus, setRestoreRetryFocus] = useState<ReturnType<typeof captureRetryFocus> | null>(null);
   const summaryRegion = useRef<HTMLDivElement>(null);
-  const retryState = detailLoading ? "loading" : state;
-  const previousLoadState = useRef(retryState);
-  const retryInFlight = retryPending && retryState === "loading";
+  const retryInFlight = restoreRetryFocus !== null && (overviewLoading || detailLoading);
   useLayoutEffect(() => {
-    const retrySettled = previousLoadState.current === "loading" && retryState !== "loading";
-    previousLoadState.current = retryState;
-    if (!retryPending) return;
-    if (retryState === "ready") {
-      summaryRegion.current?.focus();
-      setRetryPending(false);
-    } else if (retrySettled) {
-      setRetryPending(false);
-    }
-  }, [retryPending, retryState]);
+    if (!restoreRetryFocus || retryInFlight) return;
+    if (state === "ready" && summaryRegion.current) restoreRetryFocus(summaryRegion.current);
+    setRestoreRetryFocus(null);
+  }, [restoreRetryFocus, retryInFlight, state]);
   const shownError = state === "forbidden" || state === "error" || retryInFlight;
 
   return <div className="usage-stats-tab">
@@ -318,16 +311,17 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
     {shownError ? <SettingsAlert>
       <div className="usage-stats-error-content">
         <span data-v3-selectable-content="true">{state === "forbidden" ? t("admin.stats.forbidden") : t("admin.stats.loadError")}</span>
-        {state !== "forbidden" ? <Button size="sm" variant="ghost" aria-disabled={retryInFlight || undefined} onClick={() => {
+        {state !== "forbidden" ? <Button size="sm" variant="ghost" aria-disabled={retryInFlight || undefined} onClick={(event) => {
           if (retryInFlight) return;
-          setRetryPending(true);
+          const restore = captureRetryFocus(event.currentTarget);
+          setRestoreRetryFocus(() => restore);
           retry();
         }}>{t("admin.stats.retry")}</Button> : null}
       </div>
     </SettingsAlert> : (
       <>
         <SettingsGroupBox>
-          <div className="usage-stats-summary" ref={summaryRegion} tabIndex={-1}>
+          <div className="usage-stats-summary outline-hidden" ref={summaryRegion} tabIndex={-1}>
             {selectedDate ? <Button size="sm" variant="outline" className="usage-stats-date-chip" onClick={() => setSelectedDate(null)}>
               {dateLabel}<X className="size-3" aria-hidden="true" />
             </Button> : null}

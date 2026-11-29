@@ -433,6 +433,13 @@
   }
 }
 
+@media (760px < width <= 900px) {
+  .v3-shell[data-mobile-project-open="true"] > .v3-main {
+    grid-column: 3 / -1;
+    margin-inline-end: var(--v3-main-columns-outer-margin);
+  }
+}
+
 @media (max-width: 760px) {
   .v3-shell {
     display: block;

@@ -3,7 +3,7 @@
 import { useTranslation } from "react-i18next";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { XIcon } from "lucide-react";
-import { useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { cn } from "../../lib/cn";
 import {
   LiquidGlassLayer,
@@ -61,13 +61,25 @@ function DialogViewport({
   );
 }
 
-function FocusRestoringPopup({ finalFocus, ...props }: DialogPrimitive.Popup.Props) {
+function FocusRestoringPopup({ finalFocus, ref, ...props }: DialogPrimitive.Popup.Props) {
   const [opener] = useState(() => typeof document === "undefined" ? null : document.activeElement);
-  return <DialogPrimitive.Popup {...props} finalFocus={finalFocus ?? (() => {
-    if (!(opener instanceof HTMLElement) || opener === opener.ownerDocument.body) return true;
-    return opener.isConnected && !opener.matches(":disabled") && !opener.closest("[hidden]") && (opener.checkVisibility?.({ visibilityProperty: true }) ?? true)
-      ? opener
-      : false;
+  const popup = useRef<HTMLDivElement | null>(null);
+
+  return <DialogPrimitive.Popup {...props} ref={(element) => {
+    if (element) popup.current = element;
+    if (typeof ref === "function") return ref(element);
+    if (ref) ref.current = element;
+  }} finalFocus={finalFocus ?? (() => {
+    const document = popup.current?.ownerDocument;
+    const active = document?.activeElement;
+    if (active?.isConnected && active !== document?.body && !popup.current?.contains(active)) return false;
+    if (!(opener instanceof HTMLElement) || !opener.isConnected || opener === document?.body
+        || opener.matches(":disabled") || opener.closest("[hidden], [inert]")
+        || (opener.tabIndex < 0 && !opener.hasAttribute("tabindex") && !opener.isContentEditable)
+        || opener.checkVisibility?.({ visibilityProperty: true }) === false) {
+      return true;
+    }
+    return opener;
   })} />;
 }
 

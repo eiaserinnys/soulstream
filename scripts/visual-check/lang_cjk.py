@@ -12,6 +12,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from playwright.sync_api import expect, sync_playwright
+from admin_i18n import AdminFake, choose, usage_fixtures
 from cards_i18n import CardsFake, DETAIL, DETAIL_ID, select_tab
 from persistent_i18n import FIXTURE_MODULE, PersistentFake
 from sessions_i18n import DashboardFixture, FOLDER, RUN, copy_for
@@ -473,11 +474,14 @@ def sweep(browser, base, out, notes, operations, language):
     try:
         page.locator(f'[data-card-id="{DETAIL_ID}"] .v3-postit-open').click()
         detail = page.get_by_test_id("card-detail")
-        label = copy_for(language, "cards")["answerFreely"]
+        cards = copy_for(language, "cards")
+        short, full = cards["answerPlaceholder"], cards["answerFreely"]
+        label = full if short in full else copy_for(language, "ui")["shortLabelWithFull"].replace("{{short}}", short).replace("{{full}}", full)
         composer = detail.get_by_role("textbox", name=label, exact=True)
         expect(composer).to_be_visible()
         for width in (360, 375):
             page.set_viewport_size({"width": width, "height": 800})
+            expect(composer).to_have_attribute("placeholder", short)
             expect(composer).to_have_accessible_name(label)
             metrics = composer.evaluate("""el => {
               const style = getComputedStyle(el, '::placeholder');
@@ -523,12 +527,128 @@ def sweep(browser, base, out, notes, operations, language):
         page.get_by_role("button", name=FOLDER["name"], exact=False).first.click()
         history = page.locator(".v3-runs")
         row = history.locator(f'[data-session-id="{RUN["agentSessionId"]}"]')
-        badge = row.locator(".v3-run-number-short")
-        expect(badge).to_be_visible()
-        expect(row.get_by_role("button").first).to_have_accessible_name(re.compile(r"#1"))
-        row.scroll_into_view_if_needed()
-        record(page, out, notes, language, "run-history", 360, history)
-        operations.append(f"- {language} 360px 폴더 기록의 번호 `#1`이 주 행 버튼의 접근성 이름에 포함됨.")
+        expect(row).to_be_visible()
+        for width in (360, 375, 390, 430, 481, 760, 761, 768, 834, 900, 1024, 1280, 1440):
+            page.set_viewport_size({"width": width, "height": 900 if width > 760 else 800})
+            row.scroll_into_view_if_needed()
+            metrics = check_run_row(row, language)
+            if language == "zh-Hans" and width <= 430:
+                assert metrics["status"] == copy_for(language, "ui")["session"]["status"]["running"], metrics
+                assert metrics["statusFits"], metrics
+            operations.append(f"- {language} 폴더 {width}px · {metrics}.")
+            if width == 360 or (width == 390 and language in ("en", "zh-Hans")):
+                record(page, out, notes, language, "run-history", width, history)
+            if (language in ("en", "ko") and width in (768, 834)) or (language == "en" and width in (1024, 1280, 1440)):
+                record(page, out, notes, language, "folder", width, page.locator(".v3-main"))
+            if language == "ja" and width == 834:
+                record(page, out, notes, language, "run-history", width, history)
+        if language == "en":
+            page.set_viewport_size({"width": 1440, "height": 900})
+            folder_menu = page.get_by_role("button", name="Folder menu", exact=True).first
+            folder_menu.scroll_into_view_if_needed()
+            folder_menu.focus()
+            folder_menu.press("Enter")
+            page.get_by_role("menuitem", name="Archive folder", exact=True).press("Enter")
+            dialog = page.get_by_role("dialog")
+            expect(dialog).to_be_visible()
+            opened = focus_label(page)
+            page.keyboard.press("Escape")
+            expect(dialog).to_have_count(0)
+            expect(folder_menu).to_be_focused()
+            operations.append(("폴더 보관", "폴더 메뉴 → 보관", opened, "보관 항목을 열었음", "닫힘", "Folder menu"))
+    finally:
+        context.close()
+
+    fake = SweepCardRun(language)
+    fake.preferences["language"] = language
+    context, page, _ = page_for(browser, base, 1024, language, fake)
+    try:
+        page.locator(f'[data-card-id="{DETAIL_ID}"] .v3-postit-open').click()
+        detail = page.get_by_test_id("card-detail")
+        tab_label = copy_for(language, "cards")["sessionTab"]
+        detail.get_by_role("tab", name=re.compile(re.escape(tab_label))).click()
+        row = detail.locator(".v3-run-row").first
+        expect(row).to_be_visible()
+        metrics = check_run_row(row, language)
+        operations.append(f"- {language} 카드 Runs 1024px · {metrics}.")
+        if language == "en":
+            record(page, out, notes, language, "card-runs", 1024, detail)
+    finally:
+        context.close()
+
+    if language == "en":
+        sweep_usage_retry(browser, base, out, notes, operations)
+
+
+class SweepCardRun(CjkCards):
+    def __init__(self, language):
+        super().__init__(language)
+        self.detail["sessions"] = [{
+            "sessionId": RUN["agentSessionId"], "cardId": DETAIL_ID, "displayName": RUN["displayName"],
+            "nodeId": RUN["nodeId"], "agentId": RUN["agentId"], "status": "running",
+            "createdAt": "2026-10-01T00:00:00Z", "callerSessionId": None, "updatedAt": "2026-10-01T00:00:00Z",
+            "agentName": RUN["agentName"], "backend": "codex"}]
+
+    def handle(self, route):
+        path = route.request.url.split("?", 1)[0]
+        if path.endswith("/api/sessions") and route.request.method == "GET":
+            return route.fulfill(json={"sessions": [RUN], "total": 1})
+        if path.endswith("/api/sessions/stream"):
+            payload = json.dumps({"type": "session_list", "sessions": [RUN], "total": 1})
+            return route.fulfill(content_type="text/event-stream", body=f"event: session_list\ndata: {payload}\n\n")
+        return super().handle(route)
+
+
+def check_run_row(row, language):
+    metrics = row.evaluate("""row => {
+      const title = row.querySelector('.v3-run-title-line strong');
+      const badge = row.querySelector('.v3-run-number');
+      const full = badge.querySelector('.v3-run-number-full');
+      const short = badge.querySelector('.v3-run-number-short [aria-hidden]');
+      const status = row.querySelector('.v3-status-label');
+      const hidden = getComputedStyle(badge).clipPath !== 'none';
+      const displayed = el => getComputedStyle(el).display !== 'none';
+      const box = el => el.getBoundingClientRect();
+      const overlaps = (first, second) => first.left < second.right - .5 && second.left < first.right - .5
+        && first.top < second.bottom - .5 && second.top < first.bottom - .5;
+      const trail = box(row.querySelector('.v3-run-trailing'));
+      return {row: row.clientWidth, title: title.clientWidth, titleText: title.scrollWidth,
+        number: hidden ? null : (displayed(full) ? full : short).textContent,
+        badgeInTree: displayed(badge), status: status.textContent.trim(),
+        statusFits: status.scrollWidth <= status.clientWidth + 1,
+        overlap: overlaps(box(title), trail) || (!hidden && (overlaps(box(badge), trail) || overlaps(box(badge), box(title)))),
+        page: document.documentElement.scrollWidth, viewport: innerWidth};
+    }""")
+    full = copy_for(language, "sessions")["sessionNumber"].replace("{{number}}", "1")
+    number = None if metrics["row"] <= 320 else "#1" if metrics["row"] <= 400 else full
+    assert metrics["title"] >= min(96, metrics["titleText"]) and metrics["title"] > 0, metrics
+    assert metrics["number"] == number and metrics["badgeInTree"] and not metrics["overlap"], metrics
+    assert metrics["page"] <= metrics["viewport"], metrics
+    expect(row.get_by_role("button").first).to_have_accessible_name(re.compile(re.escape(full)))
+    if number:
+        expect(row.get_by_role("button").first).to_have_accessible_name(re.compile(re.escape(number)))
+    return metrics
+
+
+def sweep_usage_retry(browser, base, out, notes, operations):
+    fake = AdminFake("en", usage_fixtures())
+    fake.stats = "error"
+    context, page, _ = page_for(browser, base, 1440, "en", fake)
+    try:
+        open_settings(page)
+        choose(page, copy_for("en", "settings"), "usage_stats")
+        detail = page.locator(".config-detail")
+        stats = copy_for("en", "admin")["stats"]
+        retry = detail.get_by_role("button", name=stats["retry"], exact=True)
+        retry.focus()
+        fake.stats = "ready"
+        retry.press("Enter")
+        summary = detail.locator(".usage-stats-summary")
+        expect(summary).to_be_focused()
+        outline = summary.evaluate("el => getComputedStyle(el).outlineStyle")
+        assert outline != "auto", outline
+        record(page, out, notes, "en", "usage-retry-success", 1440, page.get_by_role("dialog"))
+        operations.append(f"- en 1440px 사용량 재시도 성공 · 요약에 초점, outline-style `{outline}`.")
     finally:
         context.close()
 
