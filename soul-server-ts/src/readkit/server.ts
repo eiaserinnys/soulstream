@@ -39,7 +39,7 @@ const tools: Tool[] = [
     } }, annotations: { readOnlyHint: true } },
 ];
 
-export async function runReadkitMcp(): Promise<void> {
+export async function runReadkitMcp(rg?: string): Promise<void> {
   const server = new Server({ name: "readkit", version: "1" }, { capabilities: { tools: {} } });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
@@ -47,7 +47,7 @@ export async function runReadkitMcp(): Promise<void> {
     switch (params.name) {
       case "batch_search": {
         const args = argumentsByTool.batch_search.parse(params.arguments ?? {});
-        text = formatOutput(await Promise.all(args.searches.map(batchSearch)), args.max_chars);
+        text = formatOutput(await Promise.all(args.searches.map(search => batchSearch(search, rg))), args.max_chars);
         break;
       }
       case "quick_outline": {
