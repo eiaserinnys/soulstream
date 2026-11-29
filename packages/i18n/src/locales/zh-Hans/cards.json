@@ -1,4 +1,14 @@
 {
+  "systemNow": {
+    "assignmentChanged": "负责人已变更，自动恢复安排已取消。",
+    "limitWait": "已达到用量上限，暂停至 {{time, datetime}} 后自动恢复。",
+    "limitResumed": "负责人将继续处理。",
+    "verificationResumed": "负责人正在检查此前等待的事项。",
+    "merged": "已合并到卡片 {{cardLabel}} 并关闭。",
+    "verificationWait": "{{waitingFor}}，将在 {{time, datetime}} 再次检查。",
+    "ownerSilent": "负责人结束轮次 30 分钟后收到唤醒提醒，此后 30 分钟内没有活动。",
+    "assigneeError": "负责人的会话因错误结束，工作已暂停。"
+  },
   "attachmentLoadError": "无法加载附件。",
   "attachmentForbidden": "无法读取附件。",
   "attachmentMissing": "找不到附件。",

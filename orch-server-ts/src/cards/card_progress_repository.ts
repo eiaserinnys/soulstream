@@ -26,6 +26,7 @@ export async function readCardProgress(sql: RepositorySql, cardId: string) {
   const milestones: CardProgressMilestone[] = milestoneRows.map(row => ({
     id: row.id, at: row.created_at.toISOString(), text: row.payload_json.text ?? null,
     ask: row.payload_json.ask ?? null, turn: row.payload_json.turn ?? null,
+    ...(row.payload_json.system != null && { system: row.payload_json.system }),
   }));
   const recorded: CardProgressRecord[] = recordRows.map(row => ({ sessionId: row.session_id, at: row.at.toISOString() }));
   const turns = sessionIds.length ? await readTurns(sql, sessionIds) : [];

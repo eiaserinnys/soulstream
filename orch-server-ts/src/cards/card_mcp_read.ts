@@ -225,6 +225,7 @@ function serializePage(
           text: row.text,
           turn: row.turn,
           ask: row.ask ?? null,
+          ...(row.system != null && { system: row.system }),
           at: row.at instanceof Date ? row.at.toISOString() : row.at,
         }))
       : page.items.map((row) => serializeCardRow(row));

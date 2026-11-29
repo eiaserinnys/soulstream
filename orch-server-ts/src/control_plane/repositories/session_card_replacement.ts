@@ -2,7 +2,7 @@ import { decideCardTransition } from '../../cards/state/card_decision.js';
 import { decodeCardDecision } from '../../cards/state/card_decision_decoder.js';
 import { remainingCardEvidence } from '../../cards/state/card_remaining_evidence.js';
 import { formatCardDecisionFailure } from '../../cards/state/card_decision_errors.js';
-import { makeCardNow } from '../../cards/card_item_rules.js';
+import { assignmentChangedCardNow } from '../../cards/card_item_rules.js';
 import { randomUUID } from "node:crypto";
 import type { SqlClient } from "../control_plane_types.js";
 import type { RepositorySql, CardRow } from "../../cards/control_plane/card_types.js";
@@ -36,7 +36,7 @@ export async function applySessionCardReplacement(sql:SqlClient,sessionId:string
   const at=new Date();
   const writes=decodeCardDecision(decision,{card,command,actor:{kind:'agent',sessionId:row.actor_session_id,userId:row.actor_user_id},now:at,eventId:null,
     values:{'command.control':{node_id:row.payload_json.target.nodeId,model_preset:row.payload_json.target.modelPreset}},
-    lazy:{'formatted.replacement':()=>repositorySql.json(makeCardNow({text:'담당이 바뀌어 자동 재개 예약을 해제했습니다',turn:'agent'},at.toISOString(),row.actor_session_id))}});
+    lazy:{'formatted.replacement':()=>repositorySql.json(assignmentChangedCardNow(at.toISOString(),row.actor_session_id))}});
   for(const write of writes)await patchCardTx(repositorySql,card,write.fields,actor,null);
   const reassignedChildren=await sql<Array<{session_id:string}>>`
     UPDATE sessions SET caller_session_id=${sessionId} WHERE card_id=${row.card_id}

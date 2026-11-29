@@ -338,7 +338,7 @@ export class CardMcpReadRepository {
       `);
     }
     return this.readRecordPage(limit, () => sql<RecordCursorRow[]>`
-      SELECT id,payload_json->>'text' AS text,payload_json->>'turn' AS turn,payload_json->'ask' AS ask,
+      SELECT id,payload_json->>'text' AS text,payload_json->>'turn' AS turn,payload_json->'ask' AS ask,payload_json->'system' AS system,
         created_at AS at,created_at::text AS cursor_time,id AS cursor_id
       FROM folder_operations
       WHERE target_kind='card' AND target_id=${cardId} AND operation_type='update_card_now'

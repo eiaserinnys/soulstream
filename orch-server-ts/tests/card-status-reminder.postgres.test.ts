@@ -355,6 +355,7 @@ describe("durable card status reminders", () => {
     expect(card.blocked_kind).toBe("no_report");
     expect(card.blocked_detail).toBe("담당이 턴을 마친 채 30분이 지나 깨웠지만, 그 뒤 30분 동안 움직임이 없음");
     expect(card.now?.text).toBe(card.blocked_detail);
+    expect(card.now?.system).toEqual({ code: "ownerSilent" });
     expect(ownerSilentCalls()).toHaveLength(1);              // 두 번째는 깨움이 아니라 막힘이다
     for (const change of changes) if (change.result.operation.operation_type === "set_card_status") dispatcher.acceptMutation(change);
     await dispatcher.drain();

@@ -13,6 +13,7 @@ export type CardProgressMilestone = {
   text: unknown;
   ask: unknown;
   turn: unknown;
+  system?: unknown;
 };
 
 export type CardProgressRecord = { sessionId: string; at: string };

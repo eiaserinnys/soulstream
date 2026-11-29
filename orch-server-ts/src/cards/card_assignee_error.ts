@@ -22,6 +22,6 @@ export async function blockAssigneeError(
   }
   try {
     await cards.updateCardNow({ actorKind: "system", actorSessionId: null, cardId: card.id,
-      now: "담당 세션이 오류로 끝나 멈췄습니다", turn: "outside" });
+      now: "담당 세션이 오류로 끝나 멈췄습니다", turn: "outside", system: { code: "assigneeError" } });
   } catch (error) { warn(`card ${card.id} assignee error board reason failed: ${String(error)}`); }
 }

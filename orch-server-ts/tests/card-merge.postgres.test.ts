@@ -115,7 +115,7 @@ describe("merge_cards", () => {
       const source = (await cards.getCard(sourceId))!.card;
       expect(source.status).toBe("cancelled");
       expect(source.queue_position_key).toBeNull();
-      expect(source.now).toMatchObject({ text: `#${numbers.get(targetId)} 카드에 합쳐 닫았습니다`, turn: "outside", sessionId: "pas" });
+      expect(source.now).toMatchObject({ text: `#${numbers.get(targetId)} 카드에 합쳐 닫았습니다`, turn: "outside", sessionId: "pas", system: { code: "merged", params: { cardLabel: `#${numbers.get(targetId)}` } } });
       expect((await notes(sourceId)).map(row => row.body)).toContain(
         `이 카드는 #${numbers.get(targetId)} 「합칠 대상」에 합쳐 닫았다`);
     }

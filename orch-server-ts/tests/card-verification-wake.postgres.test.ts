@@ -89,7 +89,7 @@ it.each([true, false])("wakes the assignee at the deadline with a deterministic 
     { deliveryId: `card-verify-wake:${id}:${wakeAt}`, actorKind: "system", actorSessionId: null }]);
   const row = await stored(id);
   expect(row).toMatchObject({ status: "running", wake_at: null, waiting_for: null });
-  expect(row.now).toMatchObject({ text: "담당이 기다리던 것을 확인합니다", turn: "agent", sessionId: owners.get(id)! });
+  expect(row.now).toMatchObject({ text: "담당이 기다리던 것을 확인합니다", turn: "agent", sessionId: owners.get(id)!, system: { code: "verificationResumed" } });
   await dispatcher.checkLimits();
   expect(messages).toHaveBeenCalledTimes(1);
 });

@@ -93,12 +93,39 @@ export type PushNotificationLogEvent = {
 export const PUSH_EVENT_MAX_AGE_MS = 10 * 60_000;
 const PUSH_BODY_MAX = 100;
 const PUSH_TITLE_PREFIXES = {
-  ko: { question: "확인 요청: ", request: "부탁: ", report: "지금의 보고: " },
-  en: { question: "Question: ", request: "Request: ", report: "Current reports: " },
-  ja: { question: "質問：", request: "依頼：", report: "現在の報告：" },
-  "zh-Hans": { question: "问题：", request: "请求：", report: "当前报告：" },
-} satisfies Record<NonNullable<NormalizedUserPreferences["language"]>, Record<"question" | "request" | "report", string>>;
-type PushTitlePrefixes = typeof PUSH_TITLE_PREFIXES.ko;
+  ko: { question: "확인 요청: ", request: "부탁: ", report: "지금의 보고: ", review: "검수 요청: " },
+  en: { question: "Question: ", request: "Request: ", report: "Current reports: ", review: "Review requested: " },
+  ja: { question: "質問：", request: "依頼：", report: "現在の報告：", review: "レビュー依頼：" },
+  "zh-Hans": { question: "问题：", request: "请求：", report: "当前报告：", review: "审核请求：" },
+} satisfies Record<NonNullable<NormalizedUserPreferences["language"]>, Record<"question" | "request" | "report" | "review", string>>;
+type PushLanguage = keyof typeof PUSH_TITLE_PREFIXES;
+
+const RELOGIN_COPY = {
+  ko: {
+    title: "클로드 계정 다시 로그인 필요",
+    nodeBody: (nodeId, email) => `${nodeId}의 ${email} 계정 자격 갱신이 끊겼습니다. 설정에서 다시 로그인해 주세요.`,
+    centralBody: (email) => `중앙 풀의 ${email} 계정 자격 갱신이 끊겼습니다. 설정에서 다시 로그인해 주세요.`,
+  },
+  en: {
+    title: "Sign in to the Claude account again",
+    nodeBody: (nodeId, email) => `The credentials for ${email} on ${nodeId} could no longer be renewed. Sign in again in Settings.`,
+    centralBody: (email) => `The credentials for ${email} in the central pool could no longer be renewed. Sign in again in Settings.`,
+  },
+  ja: {
+    title: "Claude アカウントへの再ログインが必要です",
+    nodeBody: (nodeId, email) => `${nodeId} の ${email} の認証情報を更新できなくなりました。設定から再ログインしてください。`,
+    centralBody: (email) => `中央プールの ${email} の認証情報を更新できなくなりました。設定から再ログインしてください。`,
+  },
+  "zh-Hans": {
+    title: "需要重新登录 Claude 账号",
+    nodeBody: (nodeId, email) => `${nodeId} 上的 ${email} 账号凭据无法续期。请在设置中重新登录。`,
+    centralBody: (email) => `中央账号池中的 ${email} 账号凭据无法续期。请在设置中重新登录。`,
+  },
+} satisfies Record<PushLanguage, {
+  title: string;
+  nodeBody: (nodeId: string, email: string) => string;
+  centralBody: (email: string) => string;
+}>;
 
 export type CardQuestionPushInput = {
   ownerEmail: string;
@@ -110,7 +137,7 @@ export type CardQuestionPushInput = {
   questionTitle?: string | null;
   questionKind?: "choice" | "request" | null;
 };
-function cardQuestionPushTitle(input: CardQuestionPushInput, prefixes: PushTitlePrefixes): string {
+function cardQuestionPushTitle(input: CardQuestionPushInput, prefixes: typeof PUSH_TITLE_PREFIXES.ko): string {
   const title = typeof input.questionTitle === "string" && input.questionTitle.trim() !== "" ? input.questionTitle : null;
   if (title === null) return prefixes.question + clip(input.cardTitle, 24);
   return (input.questionKind === "request" ? prefixes.request : prefixes.question) + title;
@@ -134,8 +161,11 @@ export class PushNotifier {
 
   private async notifyReviewCard(input: CardNotification): Promise<boolean> {
     if (await this.folderExcludes(input.folderId)) return false;
-    const title = `검수 요청: ${input.title}`;
-    return this.sendToUser(input.nodeId, title, title, {
+    return this.sendToUser(input.nodeId, {
+      message: (language) => {
+        const title = PUSH_TITLE_PREFIXES[language].review + input.title;
+        return { title, body: title };
+      },
       cardId: input.cardId,
       folderId: input.folderId,
       kind: "card_review",
@@ -179,7 +209,7 @@ export class PushNotifier {
     }
 
     const email = input.ownerEmail.trim();
-    const prefixes = await this.recipientTitlePrefixes(email);
+    const prefixes = PUSH_TITLE_PREFIXES[await this.recipientLanguage(email)];
     const title = (input.entry.kind === "ask" ? prefixes.question : prefixes.report) + input.entry.title;
     const body = truncate(firstMeaningful(
       input.entry.context,
@@ -216,7 +246,7 @@ export class PushNotifier {
     const email = input.ownerEmail.trim();
     return this.sendToEmail(
       email,
-      cardQuestionPushTitle(input, await this.recipientTitlePrefixes(email)),
+      cardQuestionPushTitle(input, PUSH_TITLE_PREFIXES[await this.recipientLanguage(email)]),
       truncate(input.question, PUSH_BODY_MAX),
       {
         kind: "card_question",
@@ -234,12 +264,13 @@ export class PushNotifier {
     accountEmail: string;
   }): Promise<boolean> {
     if (this.closed) return false;
-    return this.trackSend(this.sendToUser(
-      input.nodeId,
-      "클로드 계정 다시 로그인 필요",
-      `${input.nodeId}의 ${input.accountEmail} 계정 자격 갱신이 끊겼습니다. 설정에서 다시 로그인해 주세요.`,
-      { kind: "claude_account_relogin", nodeId: input.nodeId, accountId: input.accountId },
-    ));
+    return this.trackSend(this.sendToUser(input.nodeId, {
+      message: (language) => {
+        const copy = RELOGIN_COPY[language];
+        return { title: copy.title, body: copy.nodeBody(input.nodeId, input.accountEmail) };
+      },
+      kind: "claude_account_relogin", nodeId: input.nodeId, accountId: input.accountId,
+    }));
   }
 
   /** 중앙 풀 계정의 재로그인 알림. 계정이 노드에 매이지 않으므로 소유자에게 보낸다. */
@@ -257,12 +288,11 @@ export class PushNotifier {
       );
       return false;
     }
-    return this.trackSend(this.sendToEmail(
-      email,
-      "클로드 계정 다시 로그인 필요",
-      `중앙 풀의 ${input.accountEmail} 계정 자격 갱신이 끊겼습니다. 설정에서 다시 로그인해 주세요.`,
-      { kind: "claude_account_relogin", accountId: input.accountId },
-    ));
+    return this.trackSend(this.recipientLanguage(email).then((language) => {
+      const copy = RELOGIN_COPY[language];
+      return this.sendToEmail(email, copy.title, copy.centralBody(input.accountEmail),
+        { kind: "claude_account_relogin", accountId: input.accountId });
+    }));
   }
 
   async flush(): Promise<void> {
@@ -297,13 +327,13 @@ export class PushNotifier {
     return { toolInputs: 0, notificationEvents: 0, total: 0 };
   }
 
-  private async recipientTitlePrefixes(email: string): Promise<PushTitlePrefixes> {
+  private async recipientLanguage(email: string): Promise<PushLanguage> {
     try {
       const language = await this.options.loadRecipientLanguage?.(email);
-      return PUSH_TITLE_PREFIXES[language ?? "ko"];
+      return language ?? "ko";
     } catch (error) {
       this.warn(`Push language lookup failed for ${email}`, error);
-      return PUSH_TITLE_PREFIXES.ko;
+      return "ko";
     }
   }
 
@@ -318,12 +348,11 @@ export class PushNotifier {
 
   private async sendToUser(
     nodeId: string,
-    title: string,
-    body: string,
-    data: PushNotificationData,
+    { message, ...data }: PushNotificationData & { message: (language: PushLanguage) => { title: string; body: string } },
   ): Promise<boolean> {
     const email = this.options.resolveNodeEmail(nodeId)?.trim();
     if (!email) return false;
+    const { title, body } = message(await this.recipientLanguage(email));
     return this.sendToEmail(email, title, body, data);
   }
 

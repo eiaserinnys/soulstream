@@ -66,6 +66,7 @@ export function verificationWaitNow(waitingFor: string, wakeAt: Date, at: Date, 
     { text: `${waitingFor}, ${formatSeoulWakeTime(wakeAt, at)}에 다시 확인`, turn: "outside" },
     at.toISOString(),
     sessionId,
+    { code: "verificationWait", params: { waitingFor, wakeAt: wakeAt.toISOString() } },
   );
 }
 

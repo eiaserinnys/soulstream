@@ -95,6 +95,8 @@ export function intlLocale(language: Language): string {
   return intlLocales[language];
 }
 
+export const clock24Options = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const satisfies Intl.DateTimeFormatOptions;
+
 export function createI18n(language: Language): i18n {
   const instance = createInstance();
   void instance.init({

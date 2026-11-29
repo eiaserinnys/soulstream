@@ -141,7 +141,7 @@ export function mergeCardItems(target: readonly CardItem[], sources: readonly Ca
   return { items, itemIdMap };
 }
 
-/** "#T 카드에 합쳐 닫았습니다" stays within makeCardNow's 60-code-point limit. */
 export function mergedCloseNow(target: CardRow, at: string, sessionId: string | null) {
-  return makeCardNow({ text: `${cardLabel(target)} 카드에 합쳐 닫았습니다`, turn: "outside" }, at, sessionId);
+  const label = cardLabel(target);
+  return makeCardNow({ text: `${label} 카드에 합쳐 닫았습니다`, turn: "outside" }, at, sessionId, { code: "merged", params: { cardLabel: label } });
 }

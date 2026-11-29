@@ -1,4 +1,14 @@
 {
+  "systemNow": {
+    "assignmentChanged": "担当が変わったため、自動再開の予約を解除しました。",
+    "limitWait": "利用上限に達したため停止しました。{{time, datetime}}に自動で再開します。",
+    "limitResumed": "担当が作業を続けます。",
+    "verificationResumed": "担当が待っていた内容を確認します。",
+    "merged": "カード{{cardLabel}}に統合したため閉じました。",
+    "verificationWait": "{{waitingFor}}。{{time, datetime}}に再確認します。",
+    "ownerSilent": "担当のターン終了から30分後に再開を促しましたが、その後30分間動きがありませんでした。",
+    "assigneeError": "担当セッションがエラーで終了したため停止しました。"
+  },
   "attachmentLoadError": "添付ファイルを読み込めませんでした。",
   "attachmentForbidden": "添付ファイルを読み取れません。",
   "attachmentMissing": "添付ファイルが見つかりません。",

@@ -1,6 +1,7 @@
 import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import type { AttachmentDescriptor } from "@soulstream/wire-schema/attachments";
 import type { CardQuestionAttachment, CardQuestionKind, CardQuestionOption } from "@soulstream/wire-schema/card-questions";
+import type { CardNowSystem } from "@soulstream/wire-schema/card-now";
 import type { CardColor } from "@soulstream/wire-schema/card-colors";
 import type { CardStatus } from "@soulstream/wire-schema";
 import type { CardItemDisplay } from "@soulstream/wire-schema/card-item-display";
@@ -23,8 +24,8 @@ export interface CardCheckItem {
   fixOpen: number; reopened: string | null; from: { commentId: string; kind: "comment" | "spoken"; at: string } | null;
   createdAt: string; reportedAt: string | null; display: CardItemDisplay;
 }
-export interface CardNow { text: string; turn: "agent" | "user" | "outside"; ask: string | null; updatedAt: string; sessionId: string | null }
-export interface CardNowHistoryEntry { text: string; turn: CardNow["turn"]; ask: string | null; at: string }
+export interface CardNow { text: string; turn: "agent" | "user" | "outside"; ask: string | null; updatedAt: string; sessionId: string | null; system?: CardNowSystem }
+export interface CardNowHistoryEntry { text: string; turn: CardNow["turn"]; ask: string | null; at: string; system?: CardNowSystem }
 /** 카드 상세가 싣는 상태 전환 이력(최신 20개). 서버 단위가 더하기 전 응답에는 없다. */
 export interface CardStatusHistoryEntry { status: CardStatus; at: string; actorKind: string | null; sessionId: string | null }
 /** 카드 목록·상세 응답이 싣는 담당 에이전트 표시 정보. 담당이 없거나 사람이면 null이다. */

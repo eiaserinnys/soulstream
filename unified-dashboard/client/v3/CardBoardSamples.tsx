@@ -1,6 +1,7 @@
 import {dialoguesAssignment} from "./dialogues-api";
 import {createPortal} from "react-dom";
 import { useCallback,useMemo,useState } from "react";
+import { dictionaries } from "@soulstream/i18n";
 import { Button, DashboardIconCap, FrameLoading, useDashboardStore, type SessionSummary } from "@seosoyoung/soul-ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { List, Plus } from "lucide-react";
@@ -24,8 +25,19 @@ const legacyReviewDetail={...reviewDetail};
 delete legacyReviewDetail.notes;
 delete legacyReviewDetail.nowHistory;
 
+const systemNowCards: (CardRow & { completedAt: string })[] = [
+  { ...reviewCard, id: "system-now-limit", number: 541, title: "Publish release notes", status: "blocked", blockedKind: "limit",
+    completedAt: reviewNow.updatedAt,
+    now: { ...reviewNow, updatedAt: "2026-10-05T04:30:00Z", text: dictionaries.ko.cards.systemNow.limitWait.replace("{{time, datetime}}", "14:30"), turn: "outside", ask: null,
+      system: { code: "limitWait", params: { resumeAt: "2026-10-05T05:30:00Z" } } } },
+  { ...reviewCard, id: "system-now-merged", number: 542, title: "Update release checklist", status: "cancelled",
+    completedAt: reviewNow.updatedAt,
+    now: { ...reviewNow, text: dictionaries.ko.cards.systemNow.merged.replace("{{cardLabel}}", "#541"), turn: "outside", ask: null,
+      system: { code: "merged", params: { cardLabel: "#541" } } } },
+];
+
 /** The actual board and card, with fixture-only state and no operational writes. */
-export function CardBoardSamples() {
+export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean }) {
   const queryClient=useQueryClient();
   const filesReview = new URLSearchParams(window.location.search).get("filesReview") === "1";
   const [scope,setScope]=useState<"folder"|"all">("folder");
@@ -55,6 +67,7 @@ export function CardBoardSamples() {
   const [adding,setAdding]=useState(false);
   const mobileMode=useMobilePlannerMode();
   const cards=useMemo(()=>{
+    if(systemNow)return systemNowCards;
     if(scenario==="empty")return [];
     const seeds=boardColumns.flatMap(({status},index)=>Array.from({length:index===0?4:status==='done'?1000:1},(_,copy)=>({
       ...reviewCard,...assignmentCard,...settings[`board-${index}-${copy}`],id:`board-${index}-${copy}`,status:assignmentScenario==='live'?'running':scenario==="done"?"done":status,
@@ -68,7 +81,7 @@ export function CardBoardSamples() {
     return seeds.filter(card=>(scenario!=="none"||card.status!=="done")
       &&(scenario!=="mixed"||card.status==="todo"||card.status==="running"||card.status==="awaiting_verification"||card.status==="review"||card.status==="on_hold"||card.status==="done"))
       .map(card=>({...card,status:statuses[card.id]??card.status}));
-  },[scenario,statuses,assignmentScenario,settings,sampleDetails,checkScenario]);
+  },[scenario,statuses,assignmentScenario,settings,sampleDetails,checkScenario,systemNow]);
   const loader=useCallback<CompletedPageLoader>(async params=>{
     const result=cards.filter(card=>card.status==='done'&&(!params.completedFrom||card.completedAt>=params.completedFrom)&&(!params.completedBefore||card.completedAt<params.completedBefore)&&(`${card.title} ${card.request}`.toLocaleLowerCase().includes((params.q??'').toLocaleLowerCase()))).sort((a,b)=>b.completedAt.localeCompare(a.completedAt)||b.id.localeCompare(a.id));
     const offset=Number(params.cursor??0),limit=params.limit??60;
@@ -76,7 +89,7 @@ export function CardBoardSamples() {
   },[cards]);
   const completed=useCompletedCards(undefined,includeCompleted,loader);
   const visibleCards=[...cards.filter(card=>card.status!=='done'),...completed.cards];
-  const renderCard=(card:CardRow,variant:PostItVariant="compact")=><PostItCardView card={card} variant={variant} activity={card.latestActivity??null} assignee={reviewSession}
+  const renderCard=(card:CardRow,variant:PostItVariant="compact")=><PostItCardView key={card.id} card={card} variant={variant} activity={card.latestActivity??null} assignee={reviewSession}
     onOpen={()=>{
       queryClient.setQueryData(["sessions","ids",null,[reviewSession.agentSessionId],"card-history"],{
         pages:[{sessions:[assignmentSession],total:1}],pageParams:[0],
@@ -103,6 +116,7 @@ export function CardBoardSamples() {
   const mobileTabsHost=selectedCard&&mobileMode?document.querySelector('.v3-shell.v3-components-page'):null;
   return <div className="v3-card-board-sample" data-testid="card-board-sample">
     {adding?<CardCreateDialog assignment={dialoguesAssignment} onSave={async()=>({id:"sample-created"})} folders={reviewFolders} initialFolderId={scope==="folder"?reviewFolders[0].id:undefined} onClose={()=>setAdding(false)}/>:null}
+    {systemNow?<PostItGrid data-testid="system-now-cards">{cards.map(card=>renderCard(card,"default"))}</PostItGrid>:<>
     <div className="v3-postit-size-comparison" data-testid="postit-size-comparison">
       <div><p className="v3-components-label">기본 · 같은 제목과 원문</p>{renderCard(comparison,"default")}</div>
       <div><p className="v3-components-label">보드 compact · 같은 제목과 원문</p>{renderCard(comparison,"compact")}</div>
@@ -129,6 +143,7 @@ export function CardBoardSamples() {
         draftAction={<DashboardIconCap size="small" label="새 카드" onClick={()=>setAdding(true)}><Plus className="h-4 w-4"/></DashboardIconCap>}
         actions={<DashboardIconCap size="small" label="일반 보기" onClick={()=>setMode("grid")}><List className="h-4 w-4"/></DashboardIconCap>}/>
     </div>}
+    </>}
     {selectedCard?<CardWorkspace cardId={selectedCard.id} sampleExecution={startExample==='pending'?{phase:'pending',message:'시작 중…'}:undefined} sampleDetail={selectedCardDetail}
       onSampleChange={update=>setSampleDetails(previous=>({...previous,[selectedCard.id]:update(previous[selectedCard.id]??selectedCardDetail!)}))}
       folders={reviewFolders} onClose={()=>setSelected(null)} onCloseChat={()=>setMobileTab("today")} onOpenSession={(session,selection)=>{

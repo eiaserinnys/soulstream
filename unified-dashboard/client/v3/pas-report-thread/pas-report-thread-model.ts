@@ -1,3 +1,4 @@
+import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
 import type { useTranslation } from "react-i18next";
 import type { CardComment, CardDetail, CardQuestion, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { CARD_QUESTION_KEY_PREFIX, type PersistentReportEntry } from "../../../../packages/wire-schema/src/persistent_report";
@@ -108,13 +109,14 @@ export function buildThread(detail: CardDetail, t: Translate): ThreadItem<CardCo
   const flat: ThreadItem<CardComment, CardQuestion>[] = [];
   if (card.request.trim()) flat.push({ id: "request", at: parseTime(card.createdAt) ?? 0, kind: "request" });
   const nowEntries = detail.nowHistory?.length ? detail.nowHistory
-    : card.now ? [{ text: card.now.text, at: card.now.updatedAt }] : [];
+    : card.now ? [{ ...card.now, at: card.now.updatedAt }] : [];
   const seenNow = new Set<string>();
   nowEntries.forEach((entry, index) => {
-    const key = `${entry.at}\0${entry.text}`;
-    if (!entry.text.trim() || seenNow.has(key)) return;
+    const text = cardNowText(entry, t);
+    const key = `${entry.at}\0${entry.system ? JSON.stringify(entry.system) : entry.text}`;
+    if (!text.trim() || seenNow.has(key)) return;
     seenNow.add(key);
-    flat.push({ id: `now:${entry.at}:${index}`, at: parseTime(entry.at) ?? 0, kind: "milestone", tone: "now", text: entry.text });
+    flat.push({ id: `now:${entry.at}:${index}`, at: parseTime(entry.at) ?? 0, kind: "milestone", tone: "now", text });
   });
   (detail.statusHistory ?? []).forEach((entry, index) => {
     flat.push({ id: `status:${entry.at}:${index}`, at: parseTime(entry.at) ?? 0, kind: "milestone", tone: "status",

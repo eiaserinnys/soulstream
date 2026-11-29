@@ -189,7 +189,7 @@ export class CardDispatcher {
         }
         try {
             await cards.updateCardNow({ actorKind: "system", actorSessionId: null, cardId: facts.cardId,
-                now: blockedDetail, turn: "outside" });
+                now: blockedDetail, turn: "outside", system: { code: "ownerSilent" } });
         } catch (error) { this.options.warn(`card ${facts.cardId} owner silent board reason failed: ${String(error)}`); }
         return true;
     }

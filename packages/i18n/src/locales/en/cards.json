@@ -1,4 +1,14 @@
 {
+  "systemNow": {
+    "assignmentChanged": "Automatic resume was canceled after the assignee changed.",
+    "limitWait": "Paused at the usage limit. Resumes automatically at {{time, datetime}}.",
+    "limitResumed": "The assignee is continuing the work.",
+    "verificationResumed": "The assignee is checking what they were waiting for.",
+    "merged": "Closed after merging into card {{cardLabel}}.",
+    "verificationWait": "{{waitingFor}}. Check again at {{time, datetime}}.",
+    "ownerSilent": "The assignee was prompted 30 minutes after their turn ended and remained inactive for another 30 minutes.",
+    "assigneeError": "Paused because the assignee’s session ended with an error."
+  },
   "attachmentLoadError": "Couldn’t load the attachment.",
   "attachmentForbidden": "You don’t have access to this attachment.",
   "attachmentMissing": "Attachment not found.",

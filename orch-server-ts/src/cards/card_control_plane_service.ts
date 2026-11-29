@@ -13,6 +13,7 @@ import { PersistentReportService, type PublishPersistentReports } from "../sessi
 import { readCardBoardSessions } from "../session/card_board_connections.js";
 import type { AppendReportTimeline } from "../session/report_timeline_publisher.js";
 import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
+import type { CardNowSystem } from "@soulstream/wire-schema/card-now";
 import type { CardColor } from "@soulstream/wire-schema/card-colors";
 import type { AttachmentRef } from "@soulstream/wire-schema/attachments";
 import { attachmentRefIds, attachmentRefsOf, collectCardAttachmentRefs, collectCardItemAttachmentRefs, validateCardSourceRefsTx } from "./card_attachment_refs.js";
@@ -60,6 +61,7 @@ import {
   addCardItem as addItemRule,
   codePointLength,
   confirmCardItem as confirmItemRule,
+  assignmentChangedCardNow,
   makeCardNow,
   openCardItemFix,
   questionCardNow,
@@ -420,12 +422,12 @@ export class CardControlPlaneService {
       await this.patch(sql,card,{items:sql.json(items)},params,eventId);
     },false);
   }
-  async updateCardNow(params: CardMutationParams & { now: string; turn: CardNowTurn; ask?: string }) {
+  async updateCardNow(params: CardMutationParams & { now: string; turn: CardNowTurn; ask?: string; system?: CardNowSystem }) {
     const existing=params.idempotencyKey ? await this.repo.getOperationByIdempotencyKey(params.idempotencyKey) : null;
     const previous=existing?.operation_type === "update_card_now" && existing.target_kind === "card" && existing.target_id === params.cardId
       ? existing.payload_json : null;
     const at=typeof previous?.updatedAt === "string" ? previous.updatedAt : new Date().toISOString();
-    const now=makeCardNow({text:params.now,turn:params.turn,...(params.ask===undefined?{}:{ask:params.ask})},at,params.actorSessionId);
+    const now=makeCardNow({text:params.now,turn:params.turn,...(params.ask===undefined?{}:{ask:params.ask})},at,params.actorSessionId,params.actorKind==="system"?params.system:undefined);
     return this.mutateCard(params,"update_card_now",now as unknown as Record<string,unknown>,async(sql,card,eventId)=>{
       if (params.actorKind !== "system") assertAssignedCardSession(card,params);
       await this.patch(sql,card,{now:sql.json(now)},params,eventId);
@@ -851,7 +853,7 @@ export class CardControlPlaneService {
     const needsQueue=decision.actions.some(action=>Object.values(action.params?.fields??{}).some(value=>(value as {bind?:string}).bind==='queue.new'));
     const writes=decodeCardDecision(decision,{card:card??{},command,actor:{...actor,kind:params.actorKind??'agent'},now:at,eventId,
       queuePosition:needsQueue?await this.position(sql,null,null,card?.id??null):undefined,
-      lazy:{'formatted.replacement':()=>makeCardNow({text:'담당이 바뀌어 자동 재개 예약을 해제했습니다',turn:'agent'},at.toISOString(),params.actorSessionId),...bindings.lazy},values:bindings.values});
+      lazy:{'formatted.replacement':()=>assignmentChangedCardNow(at.toISOString(),params.actorSessionId),...bindings.lazy},values:bindings.values});
     return {decision,writes};
   }
   private async patchDecisionWrites(sql:RepositorySql,card:CardRow,writes:DecodedCardWrite[],params:FolderActorParams,eventId:number|null) {

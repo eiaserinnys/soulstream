@@ -1,3 +1,4 @@
+import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
 import { useTranslation } from "react-i18next";
 import { memo, useEffect, useRef, useState, type HTMLAttributes, type Ref } from "react";
 import { ProfileAvatar, StatusChip, useAgentPortraitUrlResolver, useDashboardStore, type SessionSummary } from "@seosoyoung/soul-ui";
@@ -63,7 +64,7 @@ export function PostItCardView({ card, activity, assignee, onOpen, statusControl
   const displayTitle = card.number == null ? card.title : `#${card.number} ${card.title}`;
   const itemSummary=summarizeCardItems(card.items,pendingConfirmations);
   const hasItems=Boolean(card.items?.length);
-  const nowText=card.now?.text;
+  const nowText=card.now?cardNowText(card.now,t):undefined;
   const turnText=card.now?.turn==="user"?card.now.ask??undefined:undefined;
   const dependency=cardDependencyNotice(card,t);
   const statusActions=statusControl?cardStatusChoices.map(status=>({

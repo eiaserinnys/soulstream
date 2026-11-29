@@ -147,7 +147,7 @@ describe("card MCP execution", () => {
       ["set_card_items",{card_id:"card-1",items:[{title:"화면 결과"}]},"setCardItems",{items:["화면 결과"]}],
       ["add_card_item",{card_id:"card-1",title:"후속 결과",from_comment_id:"comment-1"},"addCardItem",{title:"후속 결과",fromCommentId:"comment-1"}],
       ["report_card_item",{card_id:"card-1",item_id:1,state:"done",result:"완료",evidence:[{type:"link",url:"https://example.test",label:"화면"}]},"reportCardItem",{itemId:1,state:"done",result:"완료",evidence:[{type:"link",url:"https://example.test",label:"화면"}]}],
-      ["update_card_now",{card_id:"card-1",now:"결과 반영 중",turn:"agent"},"updateCardNow",{now:"결과 반영 중",turn:"agent"}],
+      ["update_card_now",{card_id:"card-1",now:"결과 반영 중",turn:"agent",system:{code:"merged"}},"updateCardNow",{now:"결과 반영 중",turn:"agent"}],
       ["add_card_note",{card_id:"card-1",text:"상세 기록"},"addCardNote",{text:"상세 기록"}],
       ["ask_card_question", { card_id: "card-1", text: "질문", options: ["하나", "둘"] }, "askQuestion", { text: "질문", options: ["하나", "둘"] }],
       ["withdraw_card_question", { card_id: "card-1", question_id: "question-1", reason: "대화에서 결정됨" }, "withdrawQuestion",
@@ -163,6 +163,7 @@ describe("card MCP execution", () => {
         expect(h.mcpRead.getCard).toHaveBeenLastCalledWith(expected, {}, null);
       } else {
         const spy = h.service[method];
+        if (name === "update_card_now") expect(spy.mock.lastCall?.[0]).not.toHaveProperty("system");
         if (typeof expected === "string") expect(spy).toHaveBeenLastCalledWith(expected);
         else expect(spy).toHaveBeenLastCalledWith(expect.objectContaining({ ...expected,
           actorKind: "agent", actorSessionId: "session-1", idempotencyKey: expect.any(String) }));
