@@ -52,6 +52,7 @@
     "unobserved": "Unobserved",
     "estimated": "Estimated: ~{{value}} tokens",
     "approximate": "~{{value}} tokens",
+    "characters": "{{value}} characters",
     "unknownProvider": "Unknown provider",
     "unknownModel": "Unknown model",
     "otherFolders": "Other",

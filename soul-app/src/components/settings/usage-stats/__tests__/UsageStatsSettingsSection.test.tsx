@@ -145,6 +145,11 @@ test('날짜 상세 로딩 중에는 기존 요약과 그래프를 유지하고 
   const overview = buildUsageStatsOverview(query);
   const projectRoster = overview.by_project.flatMap(row => row.project_id && row.project_id !== '__other__' ? [row.project_id] : []);
   const detail = buildUsageStatsDayDetail('2026-10-16', emptyFilter, projectRoster);
+  detail.input_material.observed_chars_utf16 = 27_323;
+  detail.input_material.parts = [
+    { category: 'soulstream_injection', source_key: 'atom', raw_chars_utf16: 27_323, approximate_tokens: 6_831, share: 1, measurement: 'estimate' },
+    { category: 'harness_internal', source_key: null, raw_chars_utf16: null, approximate_tokens: null, share: null, measurement: 'unobserved' },
+  ];
   const mockFetch = createUsageStatsMockFetch('ready', originalFetch, pendingResponses);
   let finishDay!: (value: Response) => void;
   const request = jest.fn((input: RequestInfo | URL, init?: RequestInit) => requestUrl(input).pathname.includes('/days/')
@@ -199,10 +204,7 @@ test('날짜 상세 로딩 중에는 기존 요약과 그래프를 유지하고 
     .toBe(detail.totals.metrics.reference_cost_usd === null
       ? '미확인'
       : `${formatUsageStatsUsd(detail.totals.metrics.reference_cost_usd)}${detail.totals.is_partial ? '+' : ''}`);
-  expect(screen.getByTestId('usage-stats-observed-tokens').props.children)
-    .toBe(detail.input_material.observed_approximate_tokens === null
-      ? '미기록'
-      : `추정 약 ${detail.input_material.observed_approximate_tokens.toLocaleString('ko-KR')} 토큰`);
+  expect(screen.getByTestId('usage-stats-observed-tokens').props.children).toBe('27,323자');
   expect(screen.getByTestId('usage-stats-input-harness').props.children).toBe('관측 안 됨');
   expect(request).toHaveBeenCalledTimes(2);
 });

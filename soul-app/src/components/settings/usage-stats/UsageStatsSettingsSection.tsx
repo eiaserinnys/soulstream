@@ -28,7 +28,7 @@ import {
   usageStatsModelColorIndex,
   USAGE_STATS_LABELS,
   formatUsageStatsValue,
-  formatUsageStatsApproximateTokens,
+  formatUsageStatsInputSize,
   usageStatsMetricValue,
 } from '../../../../../packages/soul-ui/src/lib/usage-stats-format';
 import type {
@@ -413,10 +413,10 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
             {detailLoading
               ? <Text testID="usage-stats-observed-tokens" style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>불러오는 중…</Text>
               : inputMaterial ? <>
-              <Text testID="usage-stats-observed-tokens" style={{ ...t.foundation.typography.cardTitle, color: t.colors.textPrimary, fontVariant: ['tabular-nums'] }}>{formatUsageStatsApproximateTokens(inputMaterial.observed_approximate_tokens, true)}</Text>
+              <Text testID="usage-stats-observed-tokens" style={{ ...t.foundation.typography.cardTitle, color: t.colors.textPrimary, fontVariant: ['tabular-nums'] }}>{formatUsageStatsInputSize(inputMaterial.observed_approximate_tokens, inputMaterial.observed_chars_utf16, true)}</Text>
               {inputRows.map(row => {
                 const isHarness = row.category === 'harness_internal';
-                const value = isHarness ? '관측 안 됨' : formatUsageStatsApproximateTokens(row.approximate_tokens, false, row.partial);
+                const value = formatUsageStatsInputSize(row.approximate_tokens, row.raw_chars_utf16, isHarness, row.partial);
                 return <UsageShareRow key={row.category} testID={isHarness ? 'usage-stats-input-harness-row' : undefined} valueTestID={isHarness ? 'usage-stats-input-harness' : undefined} label={row.label} value={value} share={isHarness ? null : row.share} color={t.colors.accent} />;
               })}
               <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>툴 호출 {selectedDetail?.tool_calls ?? 0}회</Text>

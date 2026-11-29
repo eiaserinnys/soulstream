@@ -76,8 +76,8 @@ describe("context compiler golden parity", () => {
       expect(compiled.materialParts).toContainEqual(expect.objectContaining({
         category: "soulstream_injection",
         source_key: `source/atom/${golden.spec.nodeId}/0`,
-        approximate_tokens: compiled.manifest.sources[0]?.token_estimate,
-        estimate_source: "manifest",
+        approximate_tokens: null,
+        estimate_source: null,
       }));
       expect(compiled.sections).toHaveLength(1);
       expect(compiled.sections[0]?.source).toMatchObject({

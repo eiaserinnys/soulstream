@@ -1,4 +1,3 @@
-import { estimateInputTokens } from "@soulstream/model-catalog/input-token-estimate";
 import type { InputMaterialPartV1 } from "@soulstream/wire-schema";
 
 import {
@@ -16,18 +15,13 @@ export function createInputMaterialPart(
   text: string,
   storedTokenEstimate?: number | null,
 ): InputMaterialPartV1 {
-  const approximateTokens = estimateInputTokens({
-    storedTokenEstimate,
-    charsUtf16: text.length,
-  });
   return {
     category,
     source_key: sourceKey,
     raw_chars_utf16: text.length,
-    approximate_tokens: approximateTokens,
-    estimate_source: typeof storedTokenEstimate === "number"
-      ? "manifest"
-      : approximateTokens === null ? null : "derived_chars",
+    // shortcut: report character counts until the backend can count tokens per source.
+    approximate_tokens: storedTokenEstimate ?? null,
+    estimate_source: typeof storedTokenEstimate === "number" ? "manifest" : null,
   };
 }
 
@@ -195,7 +189,6 @@ export function assembleContextSectionsWithMaterial(
       "soulstream_injection",
       `source/${entry.section.source.instance}/${entry.section.source.id}/${entry.index}`,
       body,
-      estimateInputTokens({ charsUtf16: body.length }),
     );
     return {
       text: `${ATOM_CONTEXT_HEADER}${body}`,
@@ -218,7 +211,6 @@ export function assembleContextSectionsWithMaterial(
       "soulstream_injection",
       `source/${section.source.instance}/${section.source.id}/${entry.index}`,
       body,
-      estimateInputTokens({ charsUtf16: body.length }),
     );
     return [{ prefix, body, sourcePart }];
   });

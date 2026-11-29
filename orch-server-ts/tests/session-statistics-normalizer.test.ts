@@ -472,6 +472,30 @@ describe("session statistics normalizer", () => {
     expect(facts.find((fact) => fact.event_id === 7 && fact.fact_kind === "boundary")?.quality).not.toContain("material_breakdown_unavailable");
   });
 
+  it("keeps missing manifest estimates null and accepts stored legacy estimates", () => {
+    const normalized = normalize({
+      sessionId: "material",
+      eventId: 8,
+      eventType: "input_material_manifest",
+      createdAt: "2026-10-19T00:06:07Z",
+      payload: {
+        type: "input_material_manifest",
+        output_command_id: "command-mixed",
+        input_id: "input-mixed",
+        execution_input: { parts: [
+          { category: "soulstream_injection", raw_chars_utf16: 27_323, approximate_tokens: null, estimate_source: null },
+          { category: "user_prompt", raw_chars_utf16: 8, approximate_tokens: 2, estimate_source: "derived_chars" },
+        ] },
+      },
+    });
+    expect(normalized.issues).not.toContain("normalization_error");
+    const parts = normalized.facts.filter((fact) => fact.fact_kind === "input_material");
+    expect(parts).toMatchObject([
+      { raw_chars_utf16: 27_323, approximate_tokens: null, estimate_source: null },
+      { raw_chars_utf16: 8, approximate_tokens: 2, estimate_source: "derived_chars" },
+    ]);
+  });
+
   it("uses A1's UTF-16 estimate for stored tool-result strings and does not retain the text", () => {
     const resultText = "safe tool result";
     const normalized = normalize({ sessionId: "tool", eventId: 100, eventType: "tool_result", createdAt: "2026-10-19T00:07:00Z", payload: { type: "tool_result", tool_use_id: "tool-1", result: resultText } });

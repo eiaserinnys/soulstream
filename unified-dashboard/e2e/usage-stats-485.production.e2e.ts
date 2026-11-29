@@ -155,7 +155,8 @@ test("485 E1 production ConfigModal flow with controlled statistics transport", 
   const inputRows = stats.locator(".usage-stats-input-material .usage-stats-share-row");
   await expect(inputRows).toHaveCount(3);
   await expect(inputRows.nth(0)).toContainText("시스템 프롬프트");
-  await expect(inputRows.nth(0)).toContainText("약 12+ 토큰");
+  await expect(stats.locator(".usage-stats-input-total")).toHaveText("27,331자");
+  await expect(inputRows.nth(0)).toContainText("27,323+자");
   await expect(inputRows.nth(1)).toContainText("분류 미확인");
   await expect(inputRows.nth(2)).toContainText("하네스 내부 입력");
   await expect(inputRows.nth(2)).toContainText("관측 안 됨");
@@ -192,6 +193,9 @@ test("485 E1 production ConfigModal flow with controlled statistics transport", 
   await page.getByTestId("v3-global-toolbar").getByRole("button", { name: "설정", exact: true }).click();
   const narrowDialog = page.getByRole("dialog");
   await expect(narrowDialog.getByRole("heading", { name: "설정" })).toBeVisible();
+  await expect(narrowDialog.locator(".config-layout")).toBeVisible();
+  const allSettings = narrowDialog.getByRole("button", { name: "모든 설정" });
+  if (await allSettings.isVisible()) await allSettings.click();
   await narrowDialog.getByTestId("config-category-nav").getByRole("button", { name: "세션 통계" }).click();
   const narrowStats = narrowDialog.locator(".usage-stats-tab");
   await expect(narrowStats.locator("[data-bucket-index]")).toHaveCount(7);
@@ -211,6 +215,9 @@ test("485 E1 production ConfigModal flow with controlled statistics transport", 
 
   async function captureStats(name: string) {
     await page.evaluate(() => document.fonts.ready);
+    if (name.endsWith("day-detail")) {
+      await page.locator(".usage-stats-input-material").evaluate(element => element.scrollIntoView({ block: "nearest", behavior: "instant" }));
+    }
     await page.screenshot({ path: path.join(evidenceDir, name + ".png"), fullPage: true });
     const metrics = await page.evaluate(() => {
       const rect = (selector: string) => {
@@ -348,12 +355,13 @@ function dayFixture() {
     by_project: [{ project_id: "folder-amber", label: "소울스트림", ...statsAggregate(100) }],
     input_material: {
       basis: "observed_input_material", unit: "approximate_tokens", estimate_method: "utf16_chars_div4_ceil_v1", method: "combined_visible",
-      observed_approximate_tokens: 24,
+      observed_approximate_tokens: 6_833,
+      observed_chars_utf16: 27_331,
       parts: [
-        { category: "system_prompt", source_key: "system", approximate_tokens: 12, share: 0.5, measurement: "estimate" },
-        { category: "system_prompt", source_key: "history", approximate_tokens: null, share: null, measurement: "unobserved" },
-        { category: "future_payload", source_key: "future", approximate_tokens: 12, share: 0.5, measurement: "estimate" },
-        { category: "harness_internal", source_key: null, approximate_tokens: null, share: null, measurement: "unobserved" },
+        { category: "system_prompt", source_key: "system", raw_chars_utf16: 27_323, approximate_tokens: 6_831, share: 6_831 / 6_833, measurement: "estimate" },
+        { category: "system_prompt", source_key: "history", raw_chars_utf16: null, approximate_tokens: null, share: null, measurement: "unobserved" },
+        { category: "future_payload", source_key: "future", raw_chars_utf16: 8, approximate_tokens: 2, share: 2 / 6_833, measurement: "estimate" },
+        { category: "harness_internal", source_key: null, raw_chars_utf16: null, approximate_tokens: null, share: null, measurement: "unobserved" },
       ],
       calibration: { status: "not_comparable", sample_count: 0, factor: null, reasons: ["missing_source_token_breakdown"] },
       coverage: { complete_samples: 1, partial_samples: 1, manifest_only_samples: 0, missing_samples: 0 },

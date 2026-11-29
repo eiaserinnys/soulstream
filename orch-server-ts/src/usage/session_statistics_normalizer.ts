@@ -77,18 +77,18 @@ function parseManifestPart(
     : null;
   if ((value.category !== undefined && category === null)
     || (value.source_key !== undefined && value.source_key !== null && sourceKey === null)
-    || (hasOwn(value, "raw_chars_utf16") && rawChars === null)
-    || (hasOwn(value, "approximate_tokens") && storedEstimate === null)
+    || (value.raw_chars_utf16 != null && rawChars === null)
+    || (value.approximate_tokens != null && storedEstimate === null)
     || (sourceValue !== undefined && sourceValue !== null && estimateSource === null)) {
     localIssues.add("normalization_error");
   }
-  const approximateTokens = estimateInputTokens({
+  const approximateTokens = value.approximate_tokens === null ? null : estimateInputTokens({
     storedTokenEstimate: storedEstimate,
     charsUtf16: rawChars,
   });
   const finalEstimateSource = storedEstimate !== null
     ? estimateSource ?? "manifest"
-    : rawChars !== null && approximateTokens !== null ? "derived_chars" : estimateSource;
+    : approximateTokens !== null ? "derived_chars" : null;
   for (const issue of localIssues) addIssue(issues, issue);
   return materialRow(event, identity, `material/${index}`, {
     category,
