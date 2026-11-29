@@ -6,7 +6,7 @@ import {
   View,
   type ModalProps,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { DESIGN_HIT_TARGET, DESIGN_SPACING, useTokens } from '../theme';
 import {
   createSurfaceRoles,
@@ -44,6 +44,7 @@ type AppModalSurfaceCommonProps = {
   sideBand?: React.ReactNode;
   sideBandWidth?: number;
   bottomInsetOwner?: 'surface' | 'content';
+  topInsetOwner?: 'surface' | 'content';
 };
 
 type AppModalSurfaceProps = AppModalSurfaceCommonProps & (
@@ -89,6 +90,7 @@ export function AppModalSurface({
   sideBand,
   sideBandWidth = 0,
   bottomInsetOwner = 'surface',
+  topInsetOwner = 'surface',
 }: AppModalSurfaceProps) {
   const t = useTokens();
   const previousVisible = useRef(false);
@@ -166,9 +168,7 @@ export function AppModalSurface({
                   ? ['bottom', 'left', 'right']
                   : popover
                     ? []
-                    : sideBandWidth
-                      ? bottomInsetOwner === 'content' ? ['top', 'left'] : ['top', 'bottom', 'left']
-                      : bottomInsetOwner === 'content' ? ['top', 'left', 'right'] : undefined
+                    : expandedSafeAreaEdges(sideBandWidth > 0, bottomInsetOwner, topInsetOwner)
               }
               style={
                 compact
@@ -188,6 +188,16 @@ export function AppModalSurface({
       </DuoTopBandMainContext.Provider>
     </Modal>
   );
+}
+
+function expandedSafeAreaEdges(sideBand: boolean, bottomInsetOwner: 'surface' | 'content', topInsetOwner: 'surface' | 'content'): Edge[] | undefined {
+  if (!sideBand && bottomInsetOwner === 'surface' && topInsetOwner === 'surface') return undefined;
+  return [
+    ...(topInsetOwner === 'surface' ? ['top' as const] : []),
+    ...(bottomInsetOwner === 'surface' ? ['bottom' as const] : []),
+    'left',
+    ...(sideBand ? [] : ['right' as const]),
+  ];
 }
 
 function SideBandFrame({ width, children }: { width: number; children: React.ReactNode }) {
