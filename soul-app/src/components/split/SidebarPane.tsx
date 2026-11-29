@@ -235,6 +235,7 @@ export function SidebarPane({
                   onMove={moveStarredFolder}
                   onDragStateChange={setStarredDragging}
                   reordering={starred.reordering}
+                  rowVariant="sidebar"
                 />}
               </View>
               <View style={styles.sectionHeader}>

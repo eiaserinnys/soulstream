@@ -19,7 +19,7 @@ import {
 } from '../../lib/starred-folder-order';
 import { createPlannerVisualRoles, useTokens, type DesignTokens } from '../../theme';
 import { GroupedGlassRow, GroupedGlassSheet } from './GroupedGlassSheet';
-import { PlannerFolderRow } from './PlannerFolderRow';
+import { PlannerFolderRow, type PlannerFolderRowVariant } from './PlannerFolderRow';
 
 export function StarredFolderList({
   folders,
@@ -34,6 +34,7 @@ export function StarredFolderList({
   onMove,
   onDragStateChange,
   reordering = false,
+  rowVariant,
 }: {
   folders: readonly PlannerFolder[];
   loading: boolean;
@@ -47,6 +48,7 @@ export function StarredFolderList({
   onMove?: (sourcePageId: string, beforePageId: string | null) => void;
   onDragStateChange?: (dragging: boolean) => void;
   reordering?: boolean;
+  rowVariant?: PlannerFolderRowVariant;
 }) {
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
@@ -115,11 +117,13 @@ export function StarredFolderList({
             onDrop={handleDrop}
             onDragStateChange={handleDragStateChange}
             onSelect={onSelect}
+            rowVariant={rowVariant}
           />
         ) : (
           <PlannerFolderRow
             key={folder.page.id}
             folder={folder}
+            variant={rowVariant}
             onPress={() => onSelect?.(folder)}
             onLongPress={() => onLongPress?.(folder)}
           />
@@ -155,6 +159,7 @@ function DraggableStarredFolderRow({
   onDrop,
   onDragStateChange,
   onSelect,
+  rowVariant,
 }: {
   folder: PlannerFolder;
   top: number;
@@ -163,6 +168,7 @@ function DraggableStarredFolderRow({
   onDrop: (sourcePageId: string, dropY: number, moved: boolean) => void;
   onDragStateChange?: (dragging: boolean) => void;
   onSelect?: (folder: PlannerFolder) => void;
+  rowVariant?: PlannerFolderRowVariant;
 }) {
   const translationY = useSharedValue(0);
   const touchStartY = useSharedValue(0);
@@ -206,7 +212,7 @@ function DraggableStarredFolderRow({
     >
       <GestureDetector gesture={gesture}>
         <View collapsable={false}>
-          <PlannerFolderRow folder={folder} onPress={() => onSelect?.(folder)} />
+          <PlannerFolderRow folder={folder} variant={rowVariant} onPress={() => onSelect?.(folder)} />
         </View>
       </GestureDetector>
     </Animated.View>

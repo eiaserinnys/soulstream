@@ -46,6 +46,13 @@ export function useTabletHeaderSlot() {
 const noSlot = () => () => undefined;
 const nothing = () => null;
 
+const neverFilled = () => false;
+
+export function useTabletHeaderSlotFilled(slot: TabletHeaderSlot | null) {
+  const filled = slot ? () => slot.get() !== null : neverFilled;
+  return useSyncExternalStore(slot?.subscribe ?? noSlot, filled, filled);
+}
+
 export function TabletHeaderSlotOutlet({ slot, render }: {
   slot: TabletHeaderSlot | null;
   render(parts: TabletHeaderParts | null): ReactNode;

@@ -13,7 +13,8 @@
 - 세로 카드 상세는 한 열(folder-workspace-single-panel)이고, 가로 카드 상세는 고치기 전과 같은 두 칸이다.
 - 아이폰 가로(844x390) 카드 상세는 화소가 고치기 전과 같다. 폰은 카드 상세 오버레이 대신 폰 카드 상세 화면을 연다.
 - 아이폰 장면(같은 phase 이름 before의 그림이 있으면)은 화소가 고치기 전과 같다.
-- 설정 장면(마. S2, S3)의 단언은 `ipad_parity_round3_settings.py` 머리에 있다.
+- 설정 장면(마. S2, S3)의 단언은 `ipad_parity_round3_settings.py`, 검수 반려 장면(바. R1, R2)의 단언은
+  `ipad_parity_round3_review.py` 머리에 있다.
 조작 항목(초점, Tab, Esc, 좁은 폭, 창 크기 바꾸기)은 `operations`에 잰 값을 남긴다.
 """
 from __future__ import annotations
@@ -23,6 +24,7 @@ from pathlib import Path
 from PIL import Image, ImageChops
 from playwright.sync_api import Page
 
+from ipad_parity_round3_review import capture_review
 from ipad_parity_round3_settings import capture_settings
 
 from parity_harness import (
@@ -123,6 +125,7 @@ def capture_all(run: Run, bundle: Path) -> None:
     check_narrow(run)
     check_resize(run)
     capture_settings(run, bundle)
+    capture_review(run)
     check_phone_unchanged(run)
 
 
@@ -375,7 +378,7 @@ def check_phone_unchanged(run: Run) -> None:
     if run.phase == "before":
         return
     for area in ("r3-sidebar", "r3-folder", "r3-card", "r3-settings-jobs", "r3-settings-pas-add",
-                 "r3-settings-quota"):
+                 "r3-settings-quota", "r3-starred"):
         for frame_id in PHONE_FRAMES:
             before = run.out / f"before-{area}-{frame_id}.png"
             after = run.out / f"{run.phase}-{area}-{frame_id}.png"

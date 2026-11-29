@@ -26,6 +26,7 @@ import {
   createTabletHeaderSlot,
   TabletHeaderSlotContext,
   TabletHeaderSlotOutlet,
+  useTabletHeaderSlotFilled,
 } from './tabletHeaderSlot';
 
 /** 이 폭 미만이면 보드 헤더 액션을 오버플로 메뉴로 접는다. */
@@ -58,6 +59,7 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
   const duo = useDuoBandOwnsPanelActions();
   const ownedFolderHeaderSlot = useMemo(() => createTabletHeaderSlot(), []);
   const folderHeaderSlot = ownsFolderHeader && !duo ? ownedFolderHeaderSlot : null;
+  const folderHeaderFilled = useTabletHeaderSlotFilled(folderHeaderSlot);
   const insets = useSafeAreaInsets();
   const activeSection = useUIStore((state) => state.activeSection);
   const effectiveShowSearch = !duo && showSearch && activeSection.kind !== 'daily';
@@ -96,10 +98,10 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
     <View style={styles.container}>
       {!duo ? <TabletPaneHeader
         testID="tablet-main-header"
-        style={topInsetPadding && {
+        style={[folderHeaderFilled && !effectiveShowSearch && styles.folderHeaderRow, topInsetPadding && {
           paddingTop: t.tabletShell.header.paddingVertical + insets.top,
           minHeight: t.tabletShell.header.minHeight + insets.top,
-        }}
+        }]}
       >
         {onMenuPress ? (
           <LiquidGlassButton
@@ -128,11 +130,13 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
           ) : (
             <TabletHeaderSlotOutlet slot={folderHeaderSlot} render={(folderHeader) => folderHeader ? (
               <View style={styles.folderTitle}>
-                <Ionicons
-                  name={ROOT_SECTION_CONFIG.ProjectTab.icon}
-                  color={t.colors.textPrimary}
-                  size={t.foundation.typography.navigation.fontSize}
-                />
+                <View testID="tablet-main-folder-icon" style={styles.folderIcon}>
+                  <Ionicons
+                    name={ROOT_SECTION_CONFIG.ProjectTab.icon}
+                    color={t.colors.textPrimary}
+                    size={t.foundation.typography.navigation.fontSize}
+                  />
+                </View>
                 {folderHeader.title}
               </View>
             ) : (
@@ -267,7 +271,9 @@ function makeStyles(t: DesignTokens) {
   return StyleSheet.create({
     container: { flex: 1 },
     title: { flex: 1, flexShrink: 1 },
-    folderTitle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm },
+    folderHeaderRow: { alignItems: 'flex-start' },
+    folderTitle: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: t.spacing.sm },
+    folderIcon: { height: t.hitTarget.min, justifyContent: 'center' },
     headerAction: {
       minWidth: t.hitTarget.min,
       minHeight: t.hitTarget.min,
