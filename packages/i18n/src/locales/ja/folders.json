@@ -19,12 +19,8 @@
     "newFolder": "新規フォルダー",
     "removeStar": "スターを外す",
     "collapseNamed": "「{{name}}」を折りたたむ",
-    "saveError": "保存できませんでした（{{detail}}）。",
-    "deleteError": "削除できませんでした（{{detail}}）。",
-    "delete": "削除",
     "confirm": "確認",
-    "create": "作成",
-    "remove": "削除"
+    "create": "作成"
   },
   "cards": {
     "loading": "カードを読み込み中…",
@@ -42,9 +38,6 @@
     "sessions": "セッション",
     "label": "フォルダーのセクション",
     "jump": "「{{name}}」セクションへ移動"
-  },
-  "assignment": {
-    "noNode": "ノード未指定"
   },
   "description": {
     "label": "フォルダーの説明",
@@ -208,7 +201,6 @@
     "saveStarOrderHttp": "スターの順番を保存できませんでした({{status}})。",
     "invalidStarOrder": "スターの順番を保存したときの応答が正しくありません。",
     "noStarredFolder": "スター付きフォルダーが見つかりません。",
-    "requireGuidance": "プロジェクトの指示を入力してください。",
     "decodeState": "状態ベクトルをデコードできません。",
     "chooseAtom": "atomノードを選択してください。",
     "atomDepth": "atomの深さは1〜5で指定してください。",
@@ -242,16 +234,16 @@
     "guidancePlaceholder": "このフォルダーでエージェントが従う指示",
     "references": "参考資料",
     "sessionDefaults": "既定の実行環境",
-    "inherit": "引き継ぐ",
+    "inherit": "継承",
     "own": "ここで設定",
-    "sourceGroup": "{{name}}の出どころ",
-    "nothingInherited": "引き継ぐ値がありません",
+    "sourceGroup": "{{name}}の設定元",
+    "nothingInherited": "継承する値がありません",
     "add": "追加",
     "addReference": "参考資料を追加",
     "editReference": "参考資料を編集",
     "editNamed": "{{name}}を編集",
     "removeNamed": "{{name}}を外す",
-    "referenceDepth": "深さ {{depth, number}}",
+    "referenceDepth": "深さ{{depth, number}}",
     "referenceTitlesOnly": "タイトルのみ",
     "node": "ノード",
     "depth": "深さ",
