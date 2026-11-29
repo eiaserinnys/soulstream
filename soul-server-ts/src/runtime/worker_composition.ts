@@ -246,7 +246,8 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   worktreeService = composeWorktreeService(env, orchHostClientDeps,
     () => listActiveTaskWorkspaceDirs(taskManager.listTasks(), (profileId) => agentRegistry.get(profileId)?.workspace_dir),
     () => { const projectsRoot = env.WORKTREE_PROJECTS_ROOT; if (projectsRoot) invalidateEnvMaskScanRoot(projectsRoot); });
-  const worktreeSweeper = composeWorktreeSweeper(worktreeService, logger);
+  const worktreeSweeper = composeWorktreeSweeper(worktreeService, logger, env.WORKTREE_PROJECTS_ROOT,
+    () => agentRegistry.list().map(profile => profile.workspace_dir), orchHostClientDeps);
   const sessionIsolation = composeSessionIsolation({ env, worktreeService, mcpConfigService, codexCliPath, agentRegistry });
   const nodeServicesObservation = resolveNodeServicesObservation(env);
   db.configureScheduleHost(new ScheduleHostClient(orchHostClientDeps));
