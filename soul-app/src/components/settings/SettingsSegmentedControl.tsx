@@ -32,6 +32,7 @@ export function SettingsSegmentedControl<T extends string>({
   disabled = false,
   wrap = false,
   evenRows = false,
+  intrinsicOptions = false,
   variant = 'settings',
 }: {
   id: string;
@@ -42,6 +43,7 @@ export function SettingsSegmentedControl<T extends string>({
   wrap?: boolean;
   /** 칩을 같은 너비로 두고, 한 줄에 다 들어가지 않으면 절반씩 두 줄로 놓는다. */
   evenRows?: boolean;
+  intrinsicOptions?: boolean;
   variant?: 'settings' | 'detail';
 }) {
   const t = useTokens();
@@ -73,7 +75,7 @@ export function SettingsSegmentedControl<T extends string>({
             accessibilityState={{ selected, disabled }}
             disabled={disabled}
             {...(Platform.OS === 'web' ? { 'aria-pressed': selected } : {})}
-            style={[variant === 'detail' ? styles.detailHitTarget : styles.hitTarget, flowWrap && styles.wrapHitTarget, evenHitTarget, disabled && styles.disabled]}
+            style={[variant === 'detail' ? styles.detailHitTarget : styles.hitTarget, flowWrap && styles.wrapHitTarget, intrinsicOptions && styles.intrinsicHitTarget, evenHitTarget, disabled && styles.disabled]}
             onFocus={() => setFocusedValue(option.value)}
             onBlur={() => setFocusedValue(null)}
             onPress={() => onChange(option.value)}
@@ -93,7 +95,7 @@ export function SettingsSegmentedControl<T extends string>({
                   {option.dot ? <View testID={`settings-segment-${id}-${option.value}-dot`} style={styles.detailDot} /> : null}
                 </View>
               ) : (
-                <Text testID={`settings-segment-${id}-${option.value}-label`} numberOfLines={wrap || evenRows ? 1 : undefined}
+                <Text testID={`settings-segment-${id}-${option.value}-label`} numberOfLines={wrap || evenRows || intrinsicOptions ? 1 : undefined}
                   style={[styles.label, selected && styles.selectedLabel]}>
                   {option.label}
                 </Text>
@@ -148,6 +150,7 @@ function makeStyles(t: DesignTokens) {
     },
     wrapTrack: { flexWrap: 'wrap' },
     wrapHitTarget: { flex: 0, flexShrink: 0, flexBasis: 'auto' },
+    intrinsicHitTarget: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto' },
     wrapVisual: { width: 'auto' },
     visual: {
       width: '100%',

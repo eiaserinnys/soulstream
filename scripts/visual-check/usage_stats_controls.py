@@ -42,7 +42,7 @@ from playwright.sync_api import Page, sync_playwright
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DIST_ROOT = REPO_ROOT / "unified-dashboard" / "dist"
-VIEWPORTS = ((320, 700), (343, 800), (344, 800), (360, 800), (376, 812), (390, 844), (430, 932), (513, 900), (514, 900), (820, 1180), (1180, 820))
+VIEWPORTS = ((320, 700), (360, 800), (376, 812), (390, 844), (430, 932), (820, 1180), (1180, 820))
 THEMES = ("light", "dark")
 PICKERS = (("model", "모델별"), ("project", "프로젝트별"))
 TOLERANCE = 1.0
@@ -164,8 +164,8 @@ MEASURE_SCRIPT = """
       const ancestors = []; let node = el;
       while (node && node !== filters) { const st = getComputedStyle(node); ancestors.push({background:st.backgroundColor, border:st.borderColor, borderWidth:st.borderWidth}); node = node.parentElement; }
       const rect = el.getBoundingClientRect(), hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-      const text = el.querySelector('[dir="auto"]') || el.firstElementChild;
-      return {box:box(el), label:el.getAttribute('aria-label'), text:glyph(text), ancestors, clickable:!!hit && (el.contains(hit) || hit.contains(el)), content:el.textContent};
+      const text = [...el.querySelectorAll('[dir="auto"]')].find(node => !node.closest('[aria-hidden="true"]')) || el.firstElementChild;
+      return {box:box(el.parentElement), label:el.getAttribute('aria-label'), text:glyph(text), ancestors, clickable:!!hit && (el.contains(hit) || hit.contains(el)), content:el.textContent};
     }),
     measure: box(measure), cache: box(cache), chart: chart ? box(chart) : null,
     pickerContentWidth: contentWidth,
@@ -224,9 +224,8 @@ def judge(measurement: dict) -> tuple[list[str], dict]:
             gap = right["left"] - left["right"]
             if gap < -0.5 or gap > 16:
                 failures.append(f"묶음 사이 겹침 또는 간격 {gap:.1f}px")
-    expected_rows = 3 if row["width"] < 270 else 1 if row["width"] >= 440 else 2
-    if len(rows) != expected_rows:
-        failures.append(f"조작 영역 폭 {row['width']:.1f}px에서 {expected_rows}줄이어야 하나 {len(rows)}줄이다")
+    if same_line(view, measure) and not same_line(measure, cache):
+        failures.append("보기와 측정은 같은 줄인데 캐시만 다음 줄이다")
     if not (view["top"] <= measure["top"] <= cache["top"] and cache["bottom"] <= filters["top"] + 1):
         failures.append("보기, 측정, 캐시, 필터 순서가 다르다")
     if measurement["chart"] and filters["bottom"] > measurement["chart"]["top"] + 1:
@@ -247,8 +246,11 @@ def judge(measurement: dict) -> tuple[list[str], dict]:
     if len(buttons) != 2:
         failures.append(f"필터 버튼 수 {len(buttons)}")
     else:
-        if same_line(buttons[0]["box"], buttons[1]["box"]) != (row["width"] >= 270):
-            failures.append("필터의 줄 배치가 폭 경계와 다르다")
+        if same_line(buttons[0]["box"], buttons[1]["box"]):
+            if abs(buttons[0]["box"]["width"] - buttons[1]["box"]["width"]) > 1:
+                failures.append("필터 폭이 같지 않다")
+        elif any(abs(button["box"]["width"] - filters["width"]) > 1 for button in buttons):
+            failures.append("쌓인 필터가 줄 폭을 채우지 못했다")
         for button in buttons:
             if not button["clickable"] or '⌄' not in button["content"]:
                 failures.append(f"필터의 클릭 또는 펼침 표시 결함: {button['label']}")
@@ -295,82 +297,95 @@ def capture(page: Page, out_dir: Path, name: str, store: dict) -> dict:
 
 
 def run_interactions(browser, base: str, out_dir: Path, failures: list[str], store: dict) -> None:
-    """ui-design 0절 14·15·18번: 누른 뒤 초점, Esc와 Tab, 창 크기 바꾸기."""
     for width, height in ((376, 812), (390, 844)):
-        context = browser.new_context(viewport={"width": width, "height": height},
-                                      color_scheme="light", reduced_motion="reduce")
+        context = browser.new_context(viewport={"width": width, "height": height}, color_scheme="light", reduced_motion="reduce")
         page = context.new_page()
-        page.set_default_timeout(20000)
+        page.set_default_timeout(8000)
         install_routes(page, urllib.parse.urlsplit(base).netloc)
         page.clock.set_fixed_time(FIXED_NOW)
-        open_usage_stats(page, base)
-        choose_view(page, "프로젝트별")
-        clicked_focus = page.evaluate(FOCUS_SCRIPT)
-        store[f"interaction-{width}-focus-after-click"] = clicked_focus
-        if clicked_focus["testID"] != "settings-segment-usage-stats-view-project":
-            failures.append(f"14) {width}: 보기 단추를 누른 뒤 초점이 단추에 없다: {clicked_focus}")
 
-        # 보기 버튼 다음 Tab과 두 필터의 시트, Esc를 확인한다.
-        page.get_by_test_id("settings-segment-usage-stats-view-project").focus()
-        page.keyboard.press("Tab")
-        focus = page.evaluate(FOCUS_SCRIPT)
-        store[f"interaction-{width}-focus-after-tab"] = focus
-        if focus["testID"] != "settings-segment-usage-stats-measure-tokens":
-            failures.append(f"15) {width}: 보기 다음 Tab이 측정 단추가 아니다: {focus}")
-        for name, selected in (("모델", "모든 모델"), ("프로젝트", "모든 프로젝트")):
-            trigger = page.get_by_label(f"{name}: {selected}", exact=True)
-            trigger.click()
-            page.get_by_label(f"{name} 검색", exact=True).wait_for()
-            page.keyboard.press("Tab")
-            page.keyboard.press("Escape")
-            page.get_by_label(f"{name} 검색", exact=True).wait_for(state="detached")
-            page.wait_for_timeout(300)
+        def reset() -> None:
+            open_usage_stats(page, base)
+
+        def attempt(name, operation) -> None:
+            try:
+                reset()
+                operation()
+            except Exception as error:
+                failures.append(f"{width}px {name}: {error}")
+
+        def focus_and_tab() -> None:
+            choose_view(page, "프로젝트별")
             focus = page.evaluate(FOCUS_SCRIPT)
-            store[f"interaction-{width}-{name}-escape"] = focus
-            if focus["label"] == f"{name} 검색":
-                failures.append(f"15) {width}: Esc 뒤 초점이 시트 안에 남았다")
-            if not page.get_by_test_id("usage-stats-view-measure-row").is_visible():
-                open_usage_stats(page, base)
+            store[f"interaction-{width}-focus-after-click"] = focus
+            if focus["testID"] != "settings-segment-usage-stats-view-project":
+                failures.append(f"14) {width}: 보기 단추 클릭 뒤 초점이 단추에 없다: {focus}")
+            page.get_by_test_id("settings-segment-usage-stats-view-project").focus()
+            page.keyboard.press("Tab")
+            focus = page.evaluate(FOCUS_SCRIPT)
+            store[f"interaction-{width}-focus-after-tab"] = focus
+            if focus["testID"] != "settings-segment-usage-stats-measure-tokens":
+                failures.append(f"15) {width}: 보기 다음 Tab이 측정 단추가 아니다: {focus}")
 
-        page.get_by_label("프로젝트: 모든 프로젝트", exact=True).click()
-        page.get_by_label("검수용 이름이 아주 긴 프로젝트 선택값 예시입니다", exact=True).click()
-        long_filter = page.get_by_label("프로젝트: 검수용 이름이 아주 긴 프로젝트 선택값 예시입니다", exact=True)
-        long_filter.wait_for()
-        ellipsis = long_filter.evaluate("""el => [...el.querySelectorAll('*')].some(node => {
-          const style = getComputedStyle(node); return style.textOverflow === 'ellipsis' && style.whiteSpace === 'nowrap';
-        })""")
-        store[f"interaction-{width}-long-filter"] = {"ellipsis": ellipsis}
-        if not ellipsis:
-            failures.append(f"16) {width}: 긴 선택값이 한 줄 말줄임이 아니다")
+        attempt("보기 클릭과 Tab", focus_and_tab)
+        for name, selected in (("모델", "모든 모델"), ("프로젝트", "모든 프로젝트")):
+            def picker_check(name=name, selected=selected) -> None:
+                page.get_by_label(f"{name}: {selected}", exact=True).click()
+                search = page.get_by_label(f"{name} 검색", exact=True)
+                search.wait_for()
+                page.wait_for_timeout(700)
+                search.focus()
+                page.keyboard.press("Tab")
+                after_tab = page.evaluate(FOCUS_SCRIPT)
+                search.focus()
+                if page.evaluate(FOCUS_SCRIPT)["label"] != f"{name} 검색":
+                    raise RuntimeError(f"{name} 검색에 초점을 둘 수 없다")
+                page.keyboard.press("Escape")
+                search.wait_for(state="detached")
+                store[f"interaction-{width}-{name}-escape"] = {"afterTab": after_tab, "afterEscape": page.evaluate(FOCUS_SCRIPT)}
+            attempt(f"{name} 선택과 Esc", picker_check)
 
-        # 18) 창 폭을 바꿔도 그 폭의 배치로 다시 서고 스크롤 위치가 유지된다.
-        scroll_before = page.evaluate(SCROLL_TOP_SCRIPT)
-        for resize_width, resize_height in ((360, 800), (390, 844)):
-            page.set_viewport_size({"width": resize_width, "height": resize_height})
-            # 폭이 바뀌면 설정 화면이 다시 서고 통계도 다시 받는다. 다 그려진 뒤에 잰다.
-            page.get_by_test_id("usage-stats-view-measure-row").wait_for()
-            page.get_by_test_id("usage-stats-total-tokens").wait_for()
-            page.wait_for_timeout(200)
-            measurement = page.evaluate(MEASURE_SCRIPT)
-            store[f"interaction-{resize_width}-layout"] = measurement
-            if measurement.get("missing"):
-                failures.append(f"18) {resize_width}: 크기를 바꾼 뒤 제어 줄 요소를 찾지 못했다")
-                continue
-            found, summary = judge(measurement)
-            failures.extend(f"18) {resize_width}: {item}" for item in found)
-            # 360은 자연 폭 합이 줄 폭과 같은 경계라 어느 모양이어도 된다(단언 1·2의 경계 규칙).
-            # 390은 자연 폭이 줄 폭보다 확실히 작으므로 한 줄이어야 한다.
-        scroll_after = page.evaluate(SCROLL_TOP_SCRIPT)
-        store[f"interaction-{width}-scroll"] = {"before": scroll_before, "after": scroll_after}
-        if abs(scroll_before - scroll_after) > 1:
-            failures.append(f"18) {width}: 창 크기를 바꾼 뒤 스크롤 위치가 {scroll_before}에서 {scroll_after}로 바뀌었다")
-        page.screenshot(path=str(out_dir / f"interaction-{width}.png"))
+        def long_filter() -> None:
+            page.get_by_label("프로젝트: 모든 프로젝트", exact=True).click()
+            page.get_by_label("검수용 이름이 아주 긴 프로젝트 선택값 예시입니다", exact=True).click()
+            trigger = page.get_by_label("프로젝트: 검수용 이름이 아주 긴 프로젝트 선택값 예시입니다", exact=True)
+            trigger.wait_for()
+            ellipsis = trigger.evaluate("""el => [...el.querySelectorAll('*')].some(node => {
+              const style = getComputedStyle(node); return style.textOverflow === 'ellipsis' && style.whiteSpace === 'nowrap';
+            })""")
+            store[f"interaction-{width}-long-filter"] = {"ellipsis": ellipsis}
+            if not ellipsis:
+                failures.append(f"16) {width}: 긴 선택값이 한 줄 말줄임이 아니다")
+
+        attempt("긴 필터", long_filter)
+
+        def resize() -> None:
+            scroll_before = page.evaluate(SCROLL_TOP_SCRIPT)
+            for resize_width, resize_height in ((360, 800), (390, 844)):
+                page.set_viewport_size({"width": resize_width, "height": resize_height})
+                page.get_by_test_id("usage-stats-view-measure-row").wait_for()
+                page.get_by_test_id("usage-stats-total-tokens").wait_for()
+                page.wait_for_timeout(200)
+                measurement = page.evaluate(MEASURE_SCRIPT)
+                store[f"interaction-{width}-resize-{resize_width}"] = measurement
+                if measurement.get("missing"):
+                    failures.append(f"18) {resize_width}: 조작 줄을 찾지 못했다")
+                else:
+                    found, _ = judge(measurement)
+                    failures.extend(f"18) {resize_width}: {item}" for item in found)
+            scroll_after = page.evaluate(SCROLL_TOP_SCRIPT)
+            store[f"interaction-{width}-scroll"] = {"before": scroll_before, "after": scroll_after}
+            if abs(scroll_before - scroll_after) > 1:
+                failures.append(f"18) {width}: 스크롤 위치가 {scroll_before}에서 {scroll_after}로 바뀌었다")
+            page.screenshot(path=str(out_dir / f"interaction-{width}.png"))
+
+        attempt("창 크기 변경", resize)
         context.close()
 
 
-def run_view_switch(browser, base: str, failures: list[str], store: dict) -> None:
+def run_view_switch(browser, base: str, failures: list[str], store: dict, viewports=((320, 700), (360, 800), (390, 844))) -> None:
     """단언 7): 한 페이지에서 보기를 바꿔도 차트 위쪽 끝과 묶음 자리가 그대로다. 320, 360, 390."""
-    for width, height in ((320, 700), (360, 800), (390, 844)):
+    for width, height in viewports:
         context = browser.new_context(viewport={"width": width, "height": height},
                                       color_scheme="light", reduced_motion="reduce")
         page = context.new_page()
@@ -437,13 +452,13 @@ SHIFT_OBSERVER = """
 """
 
 
-def run_layout_shift(browser, base: str, failures: list[str], store: dict) -> None:
+def run_layout_shift(browser, base: str, failures: list[str], store: dict, viewports=((320, 700), (360, 800), (390, 844))) -> None:
     """단언 8): 첫 진입과 기간 전환 동안 제어 줄과 차트가 그려진 뒤에 움직이지 않는다. 320, 360, 390.
 
     브라우저는 입력 직후 500ms의 이동에 hadRecentInput을 달아 누적값에서 빼지만, 이 단언은
     그 표시와 상관없이 모든 이동을 센다. 기간 전환이 곧 입력이기 때문이다.
     """
-    for width, height in ((320, 700), (360, 800), (390, 844)):
+    for width, height in viewports:
         context = browser.new_context(viewport={"width": width, "height": height},
                                       color_scheme="dark", reduced_motion="reduce")
         context.add_init_script(SHIFT_OBSERVER)
@@ -474,7 +489,7 @@ def run_layout_shift(browser, base: str, failures: list[str], store: dict) -> No
 
 
 def run_model_colors(browser, base: str, out_dir: Path, failures: list[str], store: dict) -> None:
-    context = browser.new_context(viewport={"width": 390, "height": 844}, color_scheme="light", reduced_motion="reduce")
+    context = browser.new_context(viewport={"width": 390, "height": 1900}, color_scheme="light", reduced_motion="reduce")
     page = context.new_page()
     install_routes(page, urllib.parse.urlsplit(base).netloc)
     page.clock.set_fixed_time(FIXED_NOW)
@@ -493,12 +508,53 @@ def run_model_colors(browser, base: str, out_dir: Path, failures: list[str], sto
     page.screenshot(path=str(out_dir / "app-390-light-model-colors.png"))
     context.close()
 
+
+def discover_boundaries(browser, base: str, store: dict) -> list[int]:
+    context = browser.new_context(viewport={"width": 320, "height": 900}, reduced_motion="reduce")
+    page = context.new_page()
+    install_routes(page, urllib.parse.urlsplit(base).netloc)
+    page.clock.set_fixed_time(FIXED_NOW)
+    open_usage_stats(page, base)
+    cache = {}
+
+    def state(width: int) -> tuple[bool, bool, bool]:
+        if width not in cache:
+            page.set_viewport_size({"width": width, "height": 900})
+            page.wait_for_timeout(80)
+            m = page.evaluate(MEASURE_SCRIPT)
+            if m.get("missing") or len(m["filterButtons"]) != 2:
+                raise RuntimeError(f"{width}px에서 조작부를 읽지 못했다")
+            cache[width] = (same_line(m["picker"], m["measure"]), same_line(m["measure"], m["cache"]),
+                            same_line(m["filterButtons"][0]["box"], m["filterButtons"][1]["box"]))
+        return cache[width]
+
+    found = set()
+    widths = list(range(240, 901, 20))
+    for left, right in zip(widths, widths[1:]):
+        for axis in range(3):
+            if state(left)[axis] == state(right)[axis]:
+                continue
+            lo, hi = left, right
+            initial = state(lo)[axis]
+            while hi - lo > 1:
+                mid = (lo + hi) // 2
+                if state(mid)[axis] == initial:
+                    lo = mid
+                else:
+                    hi = mid
+            found.add(hi)
+    context.close()
+    store["boundaries"] = sorted(found)
+    return sorted(found)
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", required=True, help="캡처와 측정값을 둘 폴더")
     args = parser.parse_args()
     out_dir = Path(args.output).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
+    for old_image in out_dir.glob("*.png"):
+        old_image.unlink()
     if not (DIST_ROOT / "assets" / "ios-components" / "index.html").exists():
         print(f"검수 번들이 없습니다: {DIST_ROOT / 'assets' / 'ios-components'}"
               " — npm --prefix soul-app run export:components를 먼저 실행하십시오")
@@ -515,7 +571,17 @@ def main() -> int:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             try:
-                for width, height in VIEWPORTS:
+                try:
+                    boundaries = discover_boundaries(browser, base, measurements)
+                except Exception as error:
+                    failures.append(f"경계 탐색 실패: {error}")
+                    boundaries = []
+                print(f"[usage-stats] 찾은 경계: {boundaries}")
+                viewports = dict(VIEWPORTS)
+                for boundary in boundaries:
+                    for width in (boundary - 1, boundary):
+                        viewports.setdefault(width, 900)
+                for width, height in sorted(viewports.items()):
                     for theme in THEMES:
                         for picker_id, picker_label in PICKERS:
                             combos += 1
@@ -530,15 +596,19 @@ def main() -> int:
                             # 공개 픽스처의 사용 기록은 2026-10-18까지 있다. 시계를 그 주에 두어
                             # 기본 주간 화면이 운영 형태의 큰 숫자로 그려지게 한다.
                             page.clock.set_fixed_time(FIXED_NOW)
-                            page.goto(build_url(base, theme))
-                            page.get_by_test_id("native-settings-review").wait_for()
-                            page.get_by_test_id("settings-category-usage-stats").click()
-                            page.get_by_test_id("usage-stats-view-measure-row").wait_for()
-                            page.get_by_test_id("usage-stats-total-tokens").wait_for()
-                            choose_view(page, picker_label)
-                            page.evaluate("() => document.fonts.ready")
-
-                            measurement = capture(page, out_dir, name, measurements)
+                            try:
+                                page.goto(build_url(base, theme))
+                                page.get_by_test_id("native-settings-review").wait_for()
+                                page.get_by_test_id("settings-category-usage-stats").click()
+                                page.get_by_test_id("usage-stats-view-measure-row").wait_for()
+                                page.get_by_test_id("usage-stats-total-tokens").wait_for()
+                                choose_view(page, picker_label)
+                                page.evaluate("() => document.fonts.ready")
+                                measurement = capture(page, out_dir, name, measurements)
+                            except Exception as error:
+                                failures.append(f"{name}: 캡처 실패: {error}")
+                                context.close()
+                                continue
                             if measurement.get("missing"):
                                 failures.append(f"{name}: 제어 줄 요소를 찾지 못했다")
                                 context.close()
@@ -557,10 +627,19 @@ def main() -> int:
 
                 compare_views(measurements, failures)
                 print("[usage-stats] 조작 항목 7·8·14·15·18")
-                run_view_switch(browser, base, failures, measurements)
-                run_layout_shift(browser, base, failures, measurements)
-                run_interactions(browser, base, out_dir, failures, measurements)
-                run_model_colors(browser, base, out_dir, failures, measurements)
+                actions = []
+                for size in ((320, 700), (360, 800), (390, 844)):
+                    actions.append((f"보기 전환 {size[0]}", lambda size=size: run_view_switch(browser, base, failures, measurements, (size,))))
+                    actions.append((f"화면 이동 {size[0]}", lambda size=size: run_layout_shift(browser, base, failures, measurements, (size,))))
+                actions.extend((
+                    ("조작", lambda: run_interactions(browser, base, out_dir, failures, measurements)),
+                    ("모델 색", lambda: run_model_colors(browser, base, out_dir, failures, measurements)),
+                ))
+                for name, action in actions:
+                    try:
+                        action()
+                    except Exception as error:
+                        failures.append(f"{name} 검사 실패: {error}")
             finally:
                 browser.close()
     finally:

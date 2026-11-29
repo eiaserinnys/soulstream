@@ -99,7 +99,6 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
   const [measure, setMeasure] = useState<Measure>('tokens');
   const [includeCacheRead, setIncludeCacheRead] = useState(true);
   const [view, setView] = useState<'model' | 'project'>('model');
-  const [controlsWidth, setControlsWidth] = useState(0);
 
   const query = useMemo<UsageStatsQuery>(() => ({
     period,
@@ -259,37 +258,34 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
     setSelectedDate(null);
   }
 
-  const wideControls = controlsWidth >= 440;
-  const narrowControls = controlsWidth < 270;
   const chartControls = <>
     <View testID="usage-stats-view-measure-row" style={{ gap: t.spacing.sm }}>
-      <View style={{ flexDirection: wideControls ? 'row' : 'column', gap: t.spacing.sm }}>
-        <View accessibilityLabel="보기" style={{ flex: wideControls ? 1.4 : undefined, minWidth: 0 }}>
-          <SettingsSegmentedControl<'model' | 'project'> id="usage-stats-view" value={view}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm }}>
+        <View accessibilityLabel="보기" style={{ flexGrow: 1, flexShrink: 0, flexBasis: 'auto' }}>
+          <SettingsSegmentedControl<'model' | 'project'> intrinsicOptions id="usage-stats-view" value={view}
             options={[{ value: 'model', label: '모델별' }, { value: 'project', label: '프로젝트별' }]}
             onChange={setView} />
         </View>
-        <View testID="usage-stats-view-measure-bundle" style={{ flex: wideControls ? 1.8 : undefined, flexDirection: narrowControls ? 'column' : 'row', gap: t.spacing.sm }}>
-          <View style={{ flex: narrowControls ? undefined : 0.39, minWidth: 0 }}><SettingsSegmentedControl<Measure> id="usage-stats-measure" value={measure} options={MEASURE_OPTIONS} onChange={setMeasure} /></View>
-          <View style={{ flex: narrowControls ? undefined : 0.61, minWidth: 0 }}><SettingsSegmentedControl<CacheReadSetting>
+        <View testID="usage-stats-view-measure-bundle" style={{ flexGrow: 2, flexShrink: 1, flexBasis: 'auto', flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm }}>
+          <View style={{ flexGrow: 1, flexShrink: 0, flexBasis: 'auto' }}><SettingsSegmentedControl<Measure> intrinsicOptions id="usage-stats-measure" value={measure} options={MEASURE_OPTIONS} onChange={setMeasure} /></View>
+          <View style={{ flexGrow: 1, flexShrink: 0, flexBasis: 'auto' }}><SettingsSegmentedControl<CacheReadSetting> intrinsicOptions
             id="usage-stats-cache-read" value={includeCacheRead ? 'include' : 'exclude'} options={CACHE_READ_OPTIONS}
             onChange={value => setIncludeCacheRead(value === 'include')} /></View>
         </View>
       </View>
     </View>
-    <View testID="usage-stats-filters" style={{ flexDirection: narrowControls ? 'column' : 'row', gap: t.spacing.sm }}>
-      <View style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-        <SettingsOptionRow pickerMode="picker" truncateSelected label="모델" selected={modelFilter.id}
+    <View testID="usage-stats-filters" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm }}>
+      <View style={{ flexGrow: 1, flexShrink: 0, flexBasis: 'auto', overflow: 'hidden' }}>
+        <SettingsOptionRow pickerMode="picker" truncateSelected minimumLabel={ALL_PROJECT_FILTER.label} label="모델" selected={modelFilter.id}
           options={modelOptions.map(option => ({ id: option.id, label: option.label }))}
           onSelect={selectModelFilter} emptyLabel="모델 없음" />
       </View>
-      <View style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-        <SettingsOptionRow pickerMode="picker" truncateSelected label="프로젝트" selected={projectFilter.id}
+      <View style={{ flexGrow: 1, flexShrink: 0, flexBasis: 'auto', overflow: 'hidden' }}>
+        <SettingsOptionRow pickerMode="picker" truncateSelected minimumLabel={ALL_PROJECT_FILTER.label} label="프로젝트" selected={projectFilter.id}
           options={projectOptions} onSelect={selectProjectFilter} emptyLabel="프로젝트 없음" />
       </View>
     </View>
   </>;
-  const measureControls = (width: number) => setControlsWidth(current => current === width ? current : width);
 
   return (
     <View testID="usage-stats-screen" style={{ gap: t.spacing.lg }}>
@@ -305,7 +301,7 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
       {unavailable ? <>
         <StatusSection flattened={flattened} state={state} loading={loading} onRetry={retry} />
         <SettingsSection id="usage-stats-chart-controls" title="사용량" flattened={flattened}>
-          <View testID="usage-stats-models" onLayout={event => measureControls(event.nativeEvent.layout.width)} style={{ gap: t.spacing.md, padding: t.cardLayout.padding }}>{chartControls}</View>
+          <View testID="usage-stats-models" style={{ gap: t.spacing.md, padding: t.cardLayout.padding }}>{chartControls}</View>
         </SettingsSection>
       </> : null}
       {!unavailable && overview ? <>
@@ -353,7 +349,7 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
                 {coverageLabel ? <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{coverageLabel}</Text> : null}
               </View>
             ) : null}
-            <View testID="usage-stats-models" onLayout={event => measureControls(event.nativeEvent.layout.width)} style={{ gap: t.spacing.md }}>
+            <View testID="usage-stats-models" style={{ gap: t.spacing.md }}>
               {chartControls}
               <UsageStackedBars
                 testID={view === 'model' ? 'usage-stats-model-chart' : 'usage-stats-project-chart'}

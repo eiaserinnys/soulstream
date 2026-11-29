@@ -95,14 +95,12 @@ test('보기 단추 아래에 두 필터가 있고 빈 화면에서도 보인다
   expect(within(screen.getByTestId('usage-stats-models')).getByLabelText('프로젝트: 모든 프로젝트')).toBeTruthy();
 });
 
-test('조작 영역 폭 경계에서 측정과 필터가 함께 재배치된다', async () => {
+test('조작 영역은 폭 측정 상태 없이 내용 폭으로 줄을 나눈다', async () => {
   const screen = render(<UsageStatsTestHarness><UsageStatsSettingsSection /></UsageStatsTestHarness>);
   await ready(screen);
-  for (const [width, direction] of [[269, 'column'], [270, 'row']] as const) {
-    fireEvent(screen.getByTestId('usage-stats-models'), 'layout', { nativeEvent: { layout: { width } } });
-    expect(screen.getByTestId('usage-stats-view-measure-bundle').props.style.flexDirection).toBe(direction);
-    expect(screen.getByTestId('usage-stats-filters').props.style.flexDirection).toBe(direction);
-  }
+  expect(screen.getByTestId('usage-stats-models').props.onLayout).toBeUndefined();
+  expect(screen.getByTestId('usage-stats-view-measure-bundle').props.style).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap' });
+  expect(screen.getByTestId('usage-stats-filters').props.style).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap' });
 });
 
 test('모델 roster의 열한 색을 차트와 비중 행에 같이 쓴다', async () => {

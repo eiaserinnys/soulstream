@@ -8,7 +8,7 @@ import { GroupedGlassRow, GroupedGlassSheet } from '../planner/GroupedGlassSheet
 import { cardStyles } from '../planner/Card.styles';
 
 export interface SettingsOption { id: string; label: string; available?: boolean; reason?: string | null }
-export function SettingsOptionRow({ selected, options, onSelect, emptyLabel, label = '항목 선택', variant, presentation = 'default', pickerMode = 'auto', stabilizePickerWidth = false, truncateSelected = false, loading = false }: {
+export function SettingsOptionRow({ selected, options, onSelect, emptyLabel, label = '항목 선택', variant, presentation = 'default', pickerMode = 'auto', stabilizePickerWidth = false, truncateSelected = false, minimumLabel, loading = false }: {
   selected: string; options: SettingsOption[]; onSelect(value: string): void; emptyLabel: string; label?: string;
   /** 선택지를 받는 중이면 고르기 단추 자리에 같은 높이의 진행 표시를 둔다. 저장된 값을 「목록에 없음」으로 보이지 않는다. */
   loading?: boolean;
@@ -17,6 +17,7 @@ export function SettingsOptionRow({ selected, options, onSelect, emptyLabel, lab
   /** 피커 폭을 가장 긴 선택지의 내용 폭에 고정한다. 보기를 바꿔도 줄 모양이 흔들리지 않는다. 기본 꺼짐. */
   stabilizePickerWidth?: boolean;
   truncateSelected?: boolean;
+  minimumLabel?: string;
 }) {
   const t = useTokens();
   const baseStyles = useMemo(() => cardStyles(t), [t]);
@@ -29,7 +30,7 @@ export function SettingsOptionRow({ selected, options, onSelect, emptyLabel, lab
   const selectedOption = items.find(option => option.id === selected);
   const description = (option: SettingsOption) => option.reason ?? (option.available === false ? '현재 사용 불가' : null);
   const choose = (id: string) => { onSelect(id); setOpen(false); setQuery(''); };
-  const selectedText = <Text numberOfLines={truncateSelected ? 1 : undefined} style={[styles.body, truncateSelected && { flexShrink: 1 }]}>{selectedOption?.label ?? '선택하세요'}{selectedOption && description(selectedOption) ? ' · ' : ''}{selectedOption && description(selectedOption) ? <Text style={styles.meta}>{description(selectedOption)}</Text> : null}</Text>;
+  const selectedText = <Text numberOfLines={truncateSelected ? 1 : undefined} style={[styles.body, truncateSelected && { flexShrink: 1 }, minimumLabel && { position: 'absolute', left: 0, right: 0 }]}>{selectedOption?.label ?? '선택하세요'}{selectedOption && description(selectedOption) ? ' · ' : ''}{selectedOption && description(selectedOption) ? <Text style={styles.meta}>{description(selectedOption)}</Text> : null}</Text>;
   const large = pickerMode === 'picker' || items.length > 5 || items.some(option => option.label.length > 24);
   if (loading) return <View>
     <GlassButton borderRadius={t.radius.floor} busy accessibilityLabel={`${label} 불러오는 중`} onPress={() => undefined}>
@@ -49,6 +50,9 @@ export function SettingsOptionRow({ selected, options, onSelect, emptyLabel, lab
         <View testID="settings-option-hidden-labels" aria-hidden accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ height: 0, overflow: 'hidden', alignItems: 'center' }}>
           {items.map(option => <Text key={option.id} numberOfLines={1} style={styles.body}>{option.label}</Text>)}
         </View>
+      </View> : minimumLabel ? <View style={{ flexGrow: 1, flexShrink: 1, justifyContent: 'center' }}>
+        <Text aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" numberOfLines={1} style={[styles.body, { opacity: 0 }]}>{minimumLabel}</Text>
+        {selectedText}
       </View> : selectedText}
       {truncateSelected ? <Text aria-hidden accessibilityElementsHidden importantForAccessibility="no" style={styles.body}>⌄</Text> : null}
     </GlassButton> : <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.xs }}>
