@@ -250,7 +250,7 @@ class Packet:
             header += f'\n푸시 여부: {self.pushed}'
         header += f'\n\n기준본: {self.path}\nsha256: {self.actual_hash}\n해시 대조: {"일치" if self.hash_ok else "불일치"}'
         header += f'\n\n실행 호스트: {os.uname().nodename}\n지역 시각: {datetime.now().astimezone().isoformat()}'
-        header += '\n\n## Opus가 볼 것\n\n'
+        header += '\n\n## 담당이 볼 것\n\n'
         labels = {'1': '시험 파일이 아닌 새 파일', '2': '선언 이름의 변경분 밖 사용처', '3': '산출물 그림', '4': 'scope 밖 파일', '5': '시험 약화'}
         header += '\n'.join(f'- 눈으로 볼 것 표시 {k}: {labels[k]} ({len(v)}항목, 본문 참조)' for k, v in sorted(self.marks.items())) or '눈 표시 없음'
         if '5' in self.marks:

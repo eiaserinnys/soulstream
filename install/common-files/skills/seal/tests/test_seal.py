@@ -85,6 +85,7 @@ def test_review_verdicts(repo, case, expected):
 def test_marks_and_history(repo):
     assert invoke(repo) == 0
     packet = (repo[1].parent / 'review-packet.md').read_text()
+    assert '\n## 담당이 볼 것\n' in packet
     for mark in ('표시 1', '표시 2', '표시 4'):
         assert mark in packet
     assert 'registry.txt' in packet
