@@ -67,9 +67,10 @@ async function runPersistentFullscreenCaptures({ browser, base, prefix, output, 
     await page.getByTestId('persistent-session-character-seat').waitFor({ state: 'hidden' });
     await page.getByTestId('persistent-session-character-toggle').waitFor();
     await page.getByTestId('persistent-session-settings').click();
-    await page.getByText('표시와 모션', { exact: true }).click();
     await page.getByTestId('persistent-show-character').click();
     await page.screenshot({ path: path.join(output, `${scenario.name}-settings.png`) });
+    await page.getByTestId('settings-scope-save').click();
+    await page.getByTestId('settings-persistent-list-scroll').waitFor();
     await page.getByLabel('설정 닫기', { exact: true }).click();
     await page.getByTestId('persistent-session-character-seat').waitFor();
     result.viewports.push({ ...scenario, body, line, conversation, panel });
@@ -142,20 +143,18 @@ async function runSettingsCaptures(env) {
     await pas.getByTestId('chat-composer-attach-button').click();
     await pas.getByTestId('chat-attachment-remove-0').waitFor();
     await page.getByTestId('persistent-session-settings').click();
-    await page.getByText('표시와 모션', { exact: true }).click();
+    const editorScroll = page.getByTestId('settings-persistent-editor-scroll');
+    await editorScroll.waitFor();
     // AppModalSurface's existing fade must settle before comparing its surface.
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(env.output, `${scenario.name}-settings.png`) });
-    const surface = await page.getByTestId('persistent-session-pas-settings-surface').evaluate(element => ({
+    const surface = await editorScroll.evaluate(element => ({
       background: getComputedStyle(element).backgroundColor, box: element.getBoundingClientRect().toJSON(),
     }));
-    const storyTab = page.getByText('세션 스토리', { exact: true });
-    const storyTabBox = await storyTab.boundingBox();
-    assert.ok(storyTabBox, '세션 스토리 탭 터치 영역');
-    await page.touchscreen.tap(storyTabBox.x + storyTabBox.width / 2, storyTabBox.y + storyTabBox.height / 2);
+    await page.getByTestId('persistent-editor-area-story').scrollIntoViewIfNeeded();
     await page.getByTestId('session-story-panel').waitFor();
     if (storyState === 'pas-story-long') {
-      const scroll = page.getByTestId('persistent-session-pas-story-scroll');
+      const scroll = editorScroll;
       const before = await scroll.evaluate(element => ({ height: element.clientHeight, content: element.scrollHeight }));
       assert.ok(before.content > before.height, '세션 스토리 설정 페이지가 콘텐츠를 스크롤함');
       await page.screenshot({ path: path.join(env.output, `${scenario.name}-story-settings.png`) });

@@ -139,6 +139,31 @@ test('a new session shows the add form, without record and story areas', async (
   expect(api.getSessionStory).not.toHaveBeenCalled();
 });
 
+test('saving a changed display item with the footer save sends only that display field and updates the open chat', async () => {
+  await act(async () => {
+    const requestId = useChatStore.getState().beginPersistentDisplaySettingsLoad('pas-1');
+    useChatStore.getState().finishPersistentDisplaySettingsLoad('pas-1', requestId, {
+      show_generation_separator: true,
+      show_jev_candidates: false,
+      show_character: true,
+      animate_character: false,
+      turn_usage_mode: 'collapsed',
+    });
+  });
+  const screen = await open();
+  fireEvent(await screen.findByTestId('persistent-show-character'), 'valueChange', false);
+  expect(api.updatePersistentSession).not.toHaveBeenCalled();
+
+  fireEvent.press(screen.getByTestId('settings-scope-save'));
+
+  await waitFor(() => expect(api.updatePersistentSession).toHaveBeenCalledTimes(1));
+  expect(api.updatePersistentSession).toHaveBeenCalledWith('pas-1', {
+    display_name: '관제 세션',
+    settings: { default_model: { model_preset: 'model-a', reasoning_effort: null }, show_character: false },
+  });
+  await waitFor(() => expect(useChatStore.getState().persistentDisplaySettingsBySession['pas-1']?.settings?.show_character).toBe(false));
+});
+
 test('shows persistent instructions first and the session story in the same editor', async () => {
   api.getPersistentSessionInstructions.mockResolvedValueOnce({ instructions: [{
     id: 'instruction-1', text: '요청한 범위부터 확인합니다.', source_turns: ['T195', 'T210'],
