@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { repositoryModelCatalog } from "./helpers/model_catalog.js";
 import { parsePersistentInstructionsApplyPayload, type PersistentInstructionsApplyPayload } from "@soulstream/wire-schema/persistent-session-instructions";
 
 import type { NodeRegistryEvent } from "../src/node/registry.js";
@@ -15,6 +16,8 @@ import type { TurnSummaryConfig } from "../src/turn-summary/turn_summary_config.
 import type { TurnSummarizer } from "../src/turn-summary/turn_summarizer.js";
 import type { TurnSummaryStartEvidence } from
   "../src/turn-summary/turn_summary_completion_evidence.js";
+
+const modelCatalog = repositoryModelCatalog();
 
 const CONFIG: TurnSummaryConfig = {
   turnEnabled: true,
@@ -242,33 +245,76 @@ describe("turn summary policy", () => {
 });
 
 describe("TurnSummaryPipeline", () => {
-  it("does no DB or provider work while the hot-reloaded feature flag is off", async () => {
+  it.each([false, true])("summarizes a PAS with turn summaries enabled=%s", async (enabled) => {
+    const repository = fakeRepository();
+    repository.loadTurn.mockResolvedValue({
+      sessionId: "session-a", folderId: "allowed-folder", modelPreset: "claude-opus",
+      metadata: [{ type: "persistent_session", value: { enabled: true } }],
+      turnStartEventId: 10, finalResponseEventId: 19, userText: "요청", assistantText: "응답",
+      startEvidence: { kind: "user_message", evidenceState: "complete" },
+      speaker: { kind: "user", displayName: "사용자", source: "browser", userId: "user" },
+    });
+    const config = { ...CONFIG, turnEnabled: enabled, sessionEnabled: enabled };
+    const summarize = vi.fn().mockResolvedValue({ content: "인계 요약", model: "sonnet", latencyMs: 1, attempts: 1 });
+    const extract = vi.fn().mockResolvedValue([]);
+    const foldIfNeeded = vi.fn();
+    const pipeline = new TurnSummaryPipeline({ repository, configService: { read: () => config },
+      modelCatalog, summarizer: { summarize }, persistentInstructionExtractor: { extract },
+      storyFolder: { foldIfNeeded }, eventHub: new RuntimeSessionEventHub(), logger: { info: vi.fn(), warn: vi.fn() } });
+    expect(await pipeline.enqueue({ nodeId: "node-a", sessionId: "session-a", completeEventId: 20 })).toEqual({ status: "stored" });
+    const sent = summarize.mock.calls[0]![1];
+    if (enabled) expect(sent).toBe(config);
+    else expect(sent).toMatchObject({ turnEnabled: true, sessionEnabled: true, turnStages: [{ backend: "claude", model: "sonnet" }] });
+    expect(repository.appendSummary).toHaveBeenCalledWith("session-a", expect.objectContaining({ content: "인계 요약" }), expect.any(String));
+    expect(extract).toHaveBeenCalledWith(expect.anything(), sent);
+    if (enabled) expect(foldIfNeeded).toHaveBeenCalledWith("session-a");
+    else expect(foldIfNeeded).toHaveBeenCalledWith("session-a", sent);
+  });
+
+  it("uses the original turn settings and enables folding for a PAS when only session summaries are off", async () => {
+    const repository = fakeRepository();
+    repository.loadTurn.mockResolvedValue({ sessionId: "session-a", folderId: "allowed-folder", modelPreset: "claude-opus",
+      metadata: [{ type: "persistent_session", value: { enabled: true } }], turnStartEventId: 10, finalResponseEventId: 19,
+      userText: "요청", assistantText: "응답", startEvidence: { kind: "user_message", evidenceState: "complete" } });
+    const config = { ...CONFIG, sessionEnabled: false };
+    const summarize = vi.fn().mockResolvedValue({ content: "요약", model: "test", latencyMs: 1, attempts: 1 });
+    const foldIfNeeded = vi.fn();
+    const pipeline = new TurnSummaryPipeline({ repository, modelCatalog, configService: { read: () => config },
+      summarizer: { summarize }, storyFolder: { foldIfNeeded }, eventHub: new RuntimeSessionEventHub(), logger: { info: vi.fn(), warn: vi.fn() } });
+    expect(await pipeline.enqueue({ nodeId: "node-a", sessionId: "session-a", completeEventId: 20 })).toEqual({ status: "stored" });
+    expect(summarize).toHaveBeenCalledWith(expect.anything(), config);
+    expect(foldIfNeeded).toHaveBeenCalledWith("session-a", expect.objectContaining({ sessionEnabled: true, sessionStages: [{ backend: "claude", model: "sonnet" }] }));
+  });
+
+  it("does no provider work for an ordinary session while the feature flag is off", async () => {
     const repository = fakeRepository();
     const summarizer = {
       summarize: vi.fn(),
     } satisfies TurnSummarizer;
+    const extract = vi.fn();
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => ({ ...CONFIG, turnEnabled: false, sessionEnabled: true }) },
       summarizer,
+      persistentInstructionExtractor: { extract },
       eventHub: new RuntimeSessionEventHub(),
       logger: { info: vi.fn(), warn: vi.fn() },
     });
 
-    pipeline.accept([nodeEvent("node-a", "session-a", {
-      type: "complete",
-      _event_id: 20,
-    })]);
-    await pipeline.drain();
+    await expect(pipeline.enqueue({ nodeId: "node-a", sessionId: "session-a", completeEventId: 20 }))
+      .resolves.toEqual({ status: "skipped", reason: "disabled" });
 
-    expect(repository.loadTurn).not.toHaveBeenCalled();
+    expect(repository.loadTurn).toHaveBeenCalled();
     expect(summarizer.summarize).not.toHaveBeenCalled();
+    expect(extract).not.toHaveBeenCalled();
     expect(repository.appendSummary).not.toHaveBeenCalled();
   });
 
   it("reports stored and skipped outcomes through the public queue entry", async () => {
     const repository = fakeRepository();
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => CONFIG },
       summarizer: {
@@ -310,6 +356,7 @@ describe("TurnSummaryPipeline", () => {
     });
     const warn = vi.fn();
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => CONFIG },
       summarizer: { summarize: vi.fn().mockRejectedValue(failure) },
@@ -363,6 +410,7 @@ describe("TurnSummaryPipeline", () => {
       },
     });
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: {
         read: () => ({
@@ -452,6 +500,7 @@ describe("TurnSummaryPipeline", () => {
     }));
     const summarizer = { summarize: vi.fn() } satisfies TurnSummarizer;
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => CONFIG },
       summarizer,
@@ -494,6 +543,7 @@ describe("TurnSummaryPipeline", () => {
     const extract = vi.fn();
     const instructionCommandSender = vi.fn();
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => CONFIG },
       summarizer: { summarize },
@@ -578,6 +628,7 @@ describe("TurnSummaryPipeline", () => {
       type: "persistent_session_instructions_applied",
     });
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => CONFIG },
       summarizer: { summarize },
@@ -726,6 +777,7 @@ describe("TurnSummaryPipeline", () => {
       };
     });
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => CONFIG },
       summarizer: { summarize },
@@ -809,6 +861,7 @@ describe("TurnSummaryPipeline", () => {
     const foldIfNeeded = vi.fn();
     const instructionCommandSender = vi.fn();
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => CONFIG },
       summarizer: {
@@ -875,6 +928,7 @@ describe("TurnSummaryPipeline", () => {
       new Error("private command payload"),
     );
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => CONFIG },
       summarizer: {
@@ -940,6 +994,7 @@ describe("TurnSummaryPipeline", () => {
     const foldIfNeeded = vi.fn();
     const instructionCommandSender = vi.fn();
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => CONFIG },
       summarizer: {
@@ -994,6 +1049,7 @@ describe("TurnSummaryPipeline", () => {
     repository.countTurnSummariesThrough.mockResolvedValue(5);
     const instructionCommandSender = vi.fn();
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => CONFIG },
       summarizer: {
@@ -1065,6 +1121,7 @@ describe("TurnSummaryPipeline", () => {
     }));
     const debug = vi.fn();
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => CONFIG },
       summarizer: { summarize },
@@ -1132,6 +1189,7 @@ describe("TurnSummaryPipeline", () => {
     const debug = vi.fn();
     const summarizer = { summarize: vi.fn() } satisfies TurnSummarizer;
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => CONFIG },
       summarizer,
@@ -1176,6 +1234,7 @@ describe("TurnSummaryPipeline", () => {
     });
     const debug = vi.fn();
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => CONFIG },
       summarizer: { summarize: vi.fn() },
@@ -1209,6 +1268,7 @@ describe("TurnSummaryPipeline", () => {
       summarize: vi.fn(),
     } satisfies TurnSummarizer;
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => CONFIG },
       summarizer,
@@ -1261,6 +1321,7 @@ describe("TurnSummaryPipeline", () => {
       summarize: vi.fn(),
     } satisfies TurnSummarizer;
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => CONFIG },
       summarizer,
@@ -1289,6 +1350,7 @@ describe("TurnSummaryPipeline", () => {
     const repository = fakeRepository();
     const warn = vi.fn();
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => CONFIG },
       summarizer: {
@@ -1332,6 +1394,7 @@ describe("TurnSummaryPipeline", () => {
       }),
     } satisfies TurnSummarizer;
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => CONFIG },
       summarizer,
@@ -1368,6 +1431,7 @@ describe("TurnSummaryPipeline", () => {
       })))
     );
     const pipeline = new TurnSummaryPipeline({
+      modelCatalog,
       repository,
       configService: { read: () => CONFIG },
       summarizer: { summarize },

@@ -123,6 +123,9 @@ describe("TurnSummaryCatchUpRepository candidates (PostgreSQL)", () => {
         completeEventId: 10,
       },
     ]);
+    await expect(repository.listCatchUpCandidates({ ...input, persistentOnly: true })).resolves.toEqual([
+      { sessionId: "j-agent-persistent", nodeId: "node-j", completeEventId: 10 },
+    ]);
     await expect(
       repository.listCatchUpCandidates({
         ...input,

@@ -3,8 +3,10 @@ import { useEffect, useRef } from "react";
 import { useOrchestratorStore, type OrchestratorNode } from "../store/orchestrator-store";
 
 export function useNodes(onConnectionError?: () => void) {
-  const { setNode, removeNode, setNodes, setConnectionStatus } =
-    useOrchestratorStore();
+  const setNode = useOrchestratorStore((state) => state.setNode);
+  const removeNode = useOrchestratorStore((state) => state.removeNode);
+  const setNodes = useOrchestratorStore((state) => state.setNodes);
+  const setConnectionStatus = useOrchestratorStore((state) => state.setConnectionStatus);
   const retryRef = useRef(0);
 
   useEffect(() => {

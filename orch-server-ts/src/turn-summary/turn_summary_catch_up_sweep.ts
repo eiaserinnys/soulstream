@@ -81,10 +81,10 @@ export class TurnSummaryCatchUpSweep {
   private async executeSweep(): Promise<void> {
     try {
       const config = this.deps.configService.read();
-      if (!config.turnEnabled) return;
       const now = this.nowMs();
       this.pruneRemembered(now, config.catchUpWindowHours);
       const candidates = await this.deps.repository.listCatchUpCandidates({
+        ...(!config.turnEnabled ? { persistentOnly: true } : {}),
         since: new Date(now - config.catchUpWindowHours * 3_600_000),
         olderThan: new Date(now - CANDIDATE_MIN_AGE_MS),
         excludedFolderIds: config.excludedFolderIds,

@@ -104,7 +104,7 @@ export function usePlannerCollections({
       currentOrderRevision: starredOrderRevisionRef.current,
     });
     starredLoadedRefreshKeyRef.current = null;
-    setStarredLoadedRefreshKey(null);
+    if (!starredFolderIndexRef.current.data) setStarredLoadedRefreshKey(null);
     const previous = starredFolderIndexRef.current.data;
     setStarredFolderIndex(beginPlannerLoad);
     void trackRead(loadConfirmedResult({
@@ -292,10 +292,9 @@ export function usePlannerCollections({
     projects,
     selectedProject,
     starredFolders,
-    starredFoldersHasMore: Boolean(starredFolderIndex.data?.nextCursor)
-      && isStarredFolderRefreshCurrent(starredLoadedRefreshKey, refreshKeys.starred),
-    starredFoldersLoading: (starredFolderIndex.status === "loading" && !starredFolderIndex.data)
-      || !isStarredFolderRefreshCurrent(starredLoadedRefreshKey, refreshKeys.starred),
+    starredFoldersHasMore: Boolean(starredFolderIndex.data?.nextCursor),
+    starredFoldersLoading: !starredFolderIndex.data && (starredFolderIndex.status === "loading"
+      || !isStarredFolderRefreshCurrent(starredLoadedRefreshKey, refreshKeys.starred)),
     starredFoldersLoadingMore,
     starredFoldersReordering,
     subfoldersLoadingMore,

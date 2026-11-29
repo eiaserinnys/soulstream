@@ -72,7 +72,7 @@ export class SessionStoryFoldService {
     this.nowMs = deps.nowMs ?? Date.now;
   }
 
-  async foldIfNeeded(sessionId: string): Promise<void> {
+  async foldIfNeeded(sessionId: string, suppliedConfig?: TurnSummaryConfig): Promise<void> {
     await this.runExclusive(sessionId, "batch", async (startedAt, context, config) => {
       const digest = await this.deps.repository.loadDigest(sessionId);
       let narrative = digest?.narrative ?? null;
@@ -132,7 +132,7 @@ export class SessionStoryFoldService {
         expectedVersion += 1;
         foldCount += 1;
       }
-    });
+    }, suppliedConfig);
   }
 
   async foldCompletedIfNeeded(
@@ -237,6 +237,7 @@ export class SessionStoryFoldService {
     sessionId: string,
     foldKind: FoldKind,
     action: (startedAt: number, context: FoldContext, config: TurnSummaryConfig) => Promise<void>,
+    suppliedConfig?: TurnSummaryConfig,
   ): Promise<void> {
     if (this.inFlight.has(sessionId)) {
       this.deps.logger.info?.(
@@ -250,7 +251,7 @@ export class SessionStoryFoldService {
     const context: FoldContext = { foldKind, summaryCount: 0, promptChars: 0, timeoutMs: null, startedAt };
     let config: TurnSummaryConfig | undefined;
     try {
-      config = this.deps.configService.read();
+      config = suppliedConfig ?? this.deps.configService.read();
       context.timeoutMs = config.storyTimeoutMs;
       if (!config.sessionEnabled) return;
       const cooldownUntil = this.failureCooldownUntil.get(sessionId);

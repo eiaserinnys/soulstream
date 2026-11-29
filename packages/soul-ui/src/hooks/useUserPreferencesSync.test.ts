@@ -34,6 +34,9 @@ describe("useUserPreferencesSync with an uploaded photo", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false, media: "", addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+    }));
     localStorage.clear();
     useDashboardStore.getState().reset();
     container = document.createElement("div");
@@ -57,6 +60,7 @@ describe("useUserPreferencesSync with an uploaded photo", () => {
     await act(async () => root.render(createElement(Harness)));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
     expect(useDashboardStore.getState().uploadedBackgroundUrl).toBe(UPLOADED);
+    expect(useDashboardStore.getState().wallpaper).toEqual({ mode: "photo", customImage: UPLOADED });
 
     await act(async () => useDashboardStore.getState().setWallpaper({ mode: "bokeh" }));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
