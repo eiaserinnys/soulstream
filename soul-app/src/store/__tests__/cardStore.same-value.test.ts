@@ -11,16 +11,54 @@ const detail = (id: string): CardDetail => ({
 
 beforeEach(() => useCardStore.setState({ rows: {}, seq: 0, rowSeq: {}, listTicket: {}, details: {}, pendingItemConfirmations: {} }));
 
-test('같은 상세와 목록은 상태와 순서를 유지한다', () => {
+test('같은 상세와 목록은 행과 상세를 유지하면서 순서를 기록한다', () => {
   const a = detail('a');
   useCardStore.getState().putDetail(a);
   const before = useCardStore.getState();
   useCardStore.getState().putDetail(copy(a));
-  expect(useCardStore.getState()).toBe(before);
+  const afterDetail = useCardStore.getState();
+  expect(afterDetail.rows).toBe(before.rows);
+  expect(afterDetail.details).toBe(before.details);
+  expect(afterDetail.rows.a).toBe(before.rows.a);
+  expect(afterDetail.details.a).toBe(before.details.a);
+  expect(afterDetail.seq).toBe(before.seq + 1);
+  expect(afterDetail.rowSeq.a).toBe(afterDetail.seq);
+  expect(afterDetail.listTicket.a).toBeUndefined();
   const request = beginCardListRequest();
   useCardStore.getState().putCards([copy(a.card)], request.seq, request.ticket);
-  expect(useCardStore.getState()).toBe(before);
-  expect(useCardStore.getState().seq).toBe(before.seq);
+  const afterList = useCardStore.getState();
+  expect(afterList.rows).toBe(before.rows);
+  expect(afterList.details).toBe(before.details);
+  expect(afterList.rows.a).toBe(before.rows.a);
+  expect(afterList.details.a).toBe(before.details.a);
+  expect(afterList.seq).toBe(afterDetail.seq + 1);
+  expect(afterList.rowSeq.a).toBe(afterList.seq);
+  expect(afterList.listTicket.a).toBe(request.ticket);
+});
+
+test('같은 최신 목록 뒤에 도착한 오래된 목록은 덮어쓰지 않는다', () => {
+  const a = detail('a');
+  useCardStore.getState().putDetail(a);
+  const before = useCardStore.getState();
+  const older = beginCardListRequest();
+  const newer = beginCardListRequest();
+  useCardStore.getState().putCards([copy(a.card)], newer.seq, newer.ticket);
+  useCardStore.getState().putCards([{ ...a.card, title: '오래된 값' }], older.seq, older.ticket);
+  expect(useCardStore.getState().rows.a).toBe(before.rows.a);
+  expect(useCardStore.getState().details.a).toBe(before.details.a);
+  expect(useCardStore.getState().rows.a.title).toBe(a.card.title);
+});
+
+test('같은 상세 뒤에 도착한 오래된 목록은 덮어쓰지 않는다', () => {
+  const a = detail('a');
+  useCardStore.getState().putDetail(a);
+  const before = useCardStore.getState();
+  const older = beginCardListRequest();
+  useCardStore.getState().putDetail(copy(a));
+  useCardStore.getState().putCards([{ ...a.card, title: '오래된 값' }], older.seq, older.ticket);
+  expect(useCardStore.getState().rows.a).toBe(before.rows.a);
+  expect(useCardStore.getState().details.a).toBe(before.details.a);
+  expect(useCardStore.getState().rows.a.title).toBe(a.card.title);
 });
 
 test('항목 하나가 바뀌면 해당 카드와 항목만 새 참조다', () => {

@@ -34,10 +34,10 @@ export const useCardStore = create<CardState>((set, get) => ({
     };
   }),
   putCards: (cards, snapshotSeq, ticket = ++nextListTicket) => set((state) => {
-    const rows = { ...state.rows };
+    let rows = state.rows;
     const rowSeq = { ...state.rowSeq };
     const listTicket = { ...state.listTicket };
-    const details = { ...state.details };
+    let details = state.details;
     let seq = state.seq;
     for (const card of cards) {
       const currentVersion = rows[card.id]?.version ?? 0;
@@ -49,12 +49,17 @@ export const useCardStore = create<CardState>((set, get) => ({
       const sharedCard = replaceEqualDeep(rows[card.id], card);
       const detail = details[card.id];
       const sharedDetail = detail && replaceEqualDeep(detail, { ...detail, card: sharedCard });
-      if (sharedCard === rows[card.id] && sharedDetail === detail) continue;
       seq += 1;
-      rows[card.id] = sharedCard;
       rowSeq[card.id] = seq;
       listTicket[card.id] = ticket;
-      if (sharedDetail) details[card.id] = sharedDetail.card === sharedCard ? sharedDetail : { ...sharedDetail, card: sharedCard };
+      if (sharedCard !== rows[card.id]) {
+        if (rows === state.rows) rows = { ...rows };
+        rows[card.id] = sharedCard;
+      }
+      if (sharedDetail && sharedDetail !== detail) {
+        if (details === state.details) details = { ...details };
+        details[card.id] = sharedDetail.card === sharedCard ? sharedDetail : { ...sharedDetail, card: sharedCard };
+      }
     }
     return seq === state.seq ? state : { seq, rows, rowSeq, listTicket, details };
   }),
@@ -62,7 +67,6 @@ export const useCardStore = create<CardState>((set, get) => ({
     if (state.rows[detail.card.id]?.version > detail.card.version) return state;
     const card = replaceEqualDeep(state.rows[detail.card.id], detail.card);
     const sharedDetail = replaceEqualDeep(state.details[card.id], card === detail.card ? detail : { ...detail, card });
-    if (card === state.rows[card.id] && sharedDetail === state.details[card.id]) return state;
     const seq = state.seq + 1;
     const listTicket = { ...state.listTicket };
     delete listTicket[detail.card.id];
@@ -70,8 +74,10 @@ export const useCardStore = create<CardState>((set, get) => ({
       seq,
       listTicket,
       rowSeq: { ...state.rowSeq, [detail.card.id]: seq },
-      rows: { ...state.rows, [detail.card.id]: card },
-      details: { ...state.details, [detail.card.id]: sharedDetail.card === card ? sharedDetail : { ...sharedDetail, card } },
+      rows: card === state.rows[card.id] ? state.rows : { ...state.rows, [detail.card.id]: card },
+      details: sharedDetail === state.details[card.id] ? state.details : {
+        ...state.details, [detail.card.id]: sharedDetail.card === card ? sharedDetail : { ...sharedDetail, card },
+      },
     };
   }),
   putMutationCard: (card) => set((state) => {

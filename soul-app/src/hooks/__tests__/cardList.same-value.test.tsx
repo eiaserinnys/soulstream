@@ -23,3 +23,14 @@ test('같은 카드 목록을 다시 읽으면 목록과 행 참조를 유지한
   expect(result.current.cards).toBe(before);
   expect(result.current.cards[0]).toBe(before[0]);
 });
+
+test('같은 카드의 순서 기록만 바뀌면 목록 훅을 다시 그리지 않는다', async () => {
+  const card = cardFixture({ id: 'same-order' });
+  const api = { listCards: jest.fn(async () => ({ cards: [card] })) } as unknown as ApiClient;
+  let renders = 0;
+  const { result } = renderHook(() => { renders += 1; return useCardList(api); });
+  await waitFor(() => expect(result.current.cards).toHaveLength(1));
+  const before = renders;
+  act(() => useCardStore.getState().putDetail({ card, reports: [], comments: [], questions: [], sessions: [] }));
+  expect(renders).toBe(before);
+});
