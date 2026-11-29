@@ -82,7 +82,7 @@ it.each([
   ["en", "bootstrap_disabled", undefined, undefined, "Default persistent session creation is disabled."],
   ["en", "INVALID_MODEL_PRESET", "no_connected_node", undefined, "No nodes are connected. Connect a node and try again."],
   ["en", "bootstrap_unavailable", "future_reason", {}, "서버 원문"],
-])("displays the %s %s %s response", async (language, code, reason, values, message) => {
+] as const)("displays the %s %s %s response", async (language, code, reason, values, message) => {
   const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
     error: { code, message: "서버 원문" }, reason, values,
   }, { status: code === "INVALID_MODEL_PRESET" ? 422 : 409 }));
