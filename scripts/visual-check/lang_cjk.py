@@ -318,22 +318,24 @@ def layout_review(browser, base, out, language):
                 page.set_viewport_size({"width": width, "height": 900})
                 rows = panel.locator(".v3-run-row")
                 expect(rows.first).to_be_visible()
-                expected_boxes = rows.count() * 3 + rows.locator("[data-session-id] .v3-run-copy small").count()
+                long_statuses = ["キャンセル済み", "レビュー待ち"]
+                previews = panel.locator(".v3-run-row[data-session-id]").filter(has=page.locator(".v3-run-copy small"))
+                expected_boxes = rows.count() * (1 + len(long_statuses)) + previews.count()
                 status = rows.filter(has=page.locator(".v3-status-label"))
-                boxes = status.evaluate_all("""rows => rows.flatMap(row => {
+                boxes = status.evaluate_all("""(rows, labels) => rows.flatMap(row => {
                   const chip = row.querySelector('.v3-status-label');
                   const preview = row.matches('[data-session-id]') ? row.querySelector('.v3-run-copy small') : null;
                   const measure = el => ({text: el.textContent.trim(), scroll: el.scrollWidth, client: el.clientWidth});
                   const label = measure(chip);
                   const emptyPreview = preview ? measure(preview) : null;
                   const original = chip.textContent;
-                  const longest = ['キャンセル済み', 'レビュー待ち'].map(text => {
+                  const longest = labels.map(text => {
                     chip.textContent = text;
                     return measure(chip);
                   });
                   chip.textContent = original;
                   return [label, ...(emptyPreview ? [emptyPreview] : []), ...longest];
-                })""")
+                })""", long_statuses)
                 results[f"session-panel-{width}"] = boxes
                 if len(boxes) != expected_boxes or any(box["scroll"] > box["client"] for box in boxes):
                     failures.append(f"session-panel-{width}: {boxes}")
