@@ -9,7 +9,7 @@ import type { SessionStatisticsReadResult } from "./session_statistics_types.js"
 import { withSessionStatisticsSubagentRows } from "./session_statistics_subagent_rows.js";
 
 // Bump for aggregation, normalization, or pricing policy changes.
-export const SESSION_STATISTICS_DAILY_AGGREGATION_VERSION = 3;
+export const SESSION_STATISTICS_DAILY_AGGREGATION_VERSION = 4;
 export type DailySelector = { provider?: UsageStatsProvider; model?: { value: string | null } };
 export type DailyMaterial = Pick<UsageStatsDayDetail, "input_material" | "tool_calls">;
 export type DailyAggregateState = {
@@ -72,7 +72,7 @@ export function createSessionStatisticsDailyState(read: SessionStatisticsReadRes
       range: { ...read.range, since: day, effective_until: next.toISOString().slice(0, 10) },
       sessions: [session], rows };
     const index = createSessionStatisticsCoverageIndex(slice);
-    const options = buildSessionStatisticsOptions(slice, index).models;
+    const options = buildSessionStatisticsOptions(slice, index, catalog).models;
     const selectors = new Map<string, DailySelector>();
     const add = (selector: DailySelector) => selectors.set(dailySelectorKey(selector), selector);
     add({});
@@ -86,13 +86,13 @@ export function createSessionStatisticsDailyState(read: SessionStatisticsReadRes
     const prepared: DailySessionState["selectors"] = {};
     for (const [key, selector] of selectors) {
       const scope: SessionStatisticsScope = { ...selector, date: day };
-      const selected = selectOwnedSessionStatisticsRows(slice, scope);
-      const coverage = sessionStatisticsCoverage(slice, index, scope, selected);
+      const selected = selectOwnedSessionStatisticsRows(slice, scope, catalog);
+      const coverage = sessionStatisticsCoverage(slice, index, scope, selected, catalog);
       prepared[key] = {
         metrics: createSessionStatisticsMetricState(slice, selected, catalog), coverage, sourceCount: selected.length,
         tokenEvidence: selected.length > 0 || coverage.usage_partial_events > 0
           || coverage.missing_usage_turns > 0 || unattributedAllFields,
-        material: emptyMaterial ?? buildSessionStatisticsMaterial(slice, day, scope),
+        material: emptyMaterial ?? buildSessionStatisticsMaterial(slice, day, scope, catalog),
       };
     }
     sessions.push({ sessionId: session.sessionId, folderId: session.folderId,
