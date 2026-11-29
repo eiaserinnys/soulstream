@@ -56,6 +56,7 @@ import {
 } from "./full_session_credential.js";
 import { applyRestrictedRunnerIsolation, withRecoveredRunnerIsolation, type RunnerIsolationHost } from "./runner_process_isolation.js";
 import type { RunnerIsolationChildConfig } from "./runner_isolation_config.js";
+import { READKIT_MCP_FLAG } from "../readkit/launch.js";
 import {
   withRunnerRecoveryStorage,
   type RunnerRecoveryStorage,
@@ -81,7 +82,7 @@ type RunnerEnv = Pick<Env,
   | "CLAUDE_ACCOUNTS_DIR"
   | "MCP_INTERNAL_PORT"
   | "MCP_PATH"
-> & Partial<Pick<Env, "OPENCODE_CLI_PATH" | "AUTH_BEARER_TOKEN">>;
+> & Partial<Pick<Env, "OPENCODE_CLI_PATH" | "AUTH_BEARER_TOKEN" | "SOUL_READKIT_MCP">>;
 
 /**
  * 호스트가 restricted(격리) 선택을 부를 때만 쓰는 확장 계약. 이 옵션은
@@ -185,7 +186,6 @@ export function createRunnerProcessRuntimeFactory(
   };
 
   const factory = ((task, agent, backend) => {
-    const runtimeMcpConfig = resolveRuntimeMcpConfig(options, agent);
     const childProcessEnv = options.buildChildProcessEnv();
     const codexHome = backend === "codex"
       ? childProcessEnv.CODEX_HOME?.trim() || join(homedir(), ".codex")
@@ -231,7 +231,7 @@ export function createRunnerProcessRuntimeFactory(
       claudeRuntimeTurnTimeoutMs: options.env.CLAUDE_SESSION_RUNTIME_TURN_TIMEOUT_MS,
       runnerLeaseTimeoutMs: options.env.SOUL_RUNNER_LEASE_TIMEOUT_MS,
       incomingFileDir: options.env.INCOMING_FILE_DIR,
-      ...runtimeMcpConfig,
+      ...resolveRuntimeMcpConfig(options, agent, release.runnerModuleRoot),
       codexHome,
       rolloutRoot: codexHome ? join(codexHome, "sessions") : null,
       childProcessEnv,
@@ -405,9 +405,14 @@ type RunnerRuntimeMcpConfig = Pick<
 function resolveRuntimeMcpConfig(
   options: Pick<RunnerProcessRuntimeFactoryOptions, "env" | "mcpConfigService">,
   agent: import("@soulstream/agent-profile-contract").AgentProfile,
+  runnerModuleRoot: string,
 ): RunnerRuntimeMcpConfig {
-  const resolvedMcpServers = options.mcpConfigService
+  const profileServers = options.mcpConfigService
     .resolveMcpProfile(agent)?.mcp_servers;
+  const resolvedMcpServers = profileServers && options.env.SOUL_READKIT_MCP !== "off"
+    ? [...profileServers, { type: "stdio" as const, name: "readkit", command: process.execPath,
+      args: [join(runnerModuleRoot, "runner_entry.js"), READKIT_MCP_FLAG] }]
+    : profileServers;
   return {
     internalMcpUrl: localInternalMcpUrl(
       options.env.MCP_INTERNAL_PORT,
