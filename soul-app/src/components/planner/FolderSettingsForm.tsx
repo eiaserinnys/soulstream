@@ -16,6 +16,7 @@ export interface FolderInheritedContext {
   references: Array<Sourced<FolderAtomReference>>;
   defaults: { summary: string; sourceName: string | null } | null;
   loading: boolean;
+  defaultsLoading: boolean;
   chainFailed: boolean;
   defaultsFailed: boolean;
   retry(): void;
@@ -129,18 +130,18 @@ export function FolderSettingsForm({
       {defaultsOwn
         ? <FolderDefaultsFields api={api} initial={draft.defaults} disabled={locked} onChange={onDefaultsChange} />
         : <GroupedGlassSheet>
-          {inherited.loading ? <Loading /> : inherited.defaultsFailed
+          {inherited.defaultsLoading ? <Loading testID="folder-settings-inherited-defaults-loading" /> : inherited.defaultsFailed
             ? <FailedRow testID="folder-settings-defaults-failed" message="물려받은 기본 실행 환경을 불러오지 못했습니다." onRetry={inherited.retry} />
-            : <InheritedValue testID="folder-settings-inherited-defaults"
+            : <InheritedValue testID="folder-settings-inherited-defaults" lines={1}
             sourceName={inherited.defaults?.sourceName ?? null} text={inherited.defaults?.summary ?? null} empty="물려받을 기본 실행 환경이 없습니다." />}
         </GroupedGlassSheet>}
     </View>
   </>;
 }
 
-function Loading() {
+function Loading({ testID }: { testID?: string }) {
   const t = useTokens();
   return <View style={{ minHeight: t.foundation.minHeight.field, justifyContent: 'center' }}>
-    <ActivityIndicator color={t.colors.accent} />
+    <ActivityIndicator testID={testID} color={t.colors.accent} />
   </View>;
 }

@@ -153,6 +153,7 @@ export function NewFolderSheet({
       sourceName: parentDefaults.data.sourceName,
     } : null,
     loading: chain.loading || parentDefaults.loading,
+    defaultsLoading: !wasVisible.current || parentDefaults.loading || defaultsNames.loading,
     chainFailed: Boolean(chain.error),
     defaultsFailed: Boolean(parentDefaults.error),
     retry: () => { chain.retry(); parentDefaults.retry(); },

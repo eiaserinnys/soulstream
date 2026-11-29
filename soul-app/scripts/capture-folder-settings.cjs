@@ -364,7 +364,7 @@ async function captureScenes(browser, base, device, theme) {
   check(`${device}-${theme} 폴더 화면에 비활성 추가가 없다`, await workspace.getByTestId('task-workspace-add-context').count() === 0);
   await workspace.close();
   await checkDelayedFolderNodes(context, base, prefix, theme, `${device}-${theme}`, { openSample, shot, check });
-  if (device === 'iphone' && theme === 'light') await captureOfflineFolder(context, base, prefix, theme, shot, check);
+  if (device === 'iphone' && theme === 'light') await captureOfflineFolder(context, base, prefix, theme, shot, check, openSample);
   await context.close();
 }
 

@@ -81,6 +81,24 @@ function Harness({ target, onClose = jest.fn(), visible = true }: { target: Fold
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 const operations = () => api.applyPageOperations.mock.calls[0]?.[1].operations;
 
+test('물려받는 기본 실행 환경은 이름 조회가 끝나면 완성된 줄을 보여 준다', async () => {
+  let releaseNodes!: () => void;
+  const waiting = new Promise((resolve) => {
+    releaseNodes = () => resolve({ nodes: [{ nodeId: 'eiaserinnys' }] });
+  });
+  (api.listNodes as jest.Mock).mockReturnValue(waiting);
+  const screen = render(<Harness target={{ kind: 'create', parentProjectPageId: 'parent-page' }} />);
+  await settle();
+  expect(screen.queryByTestId('folder-settings-inherited-defaults')).toBeNull();
+  expect(screen.getByTestId('folder-settings-inherited-defaults-loading')).toBeTruthy();
+  expect(screen.getByTestId('folder-settings-inherited-guidance')).toHaveTextContent(/상위 폴더의 지침/);
+  expect(screen.getByTestId('folder-reference-inherited-n-root')).toHaveTextContent(/soulstream/);
+  await act(async () => { releaseNodes(); });
+  await settle();
+  expect(screen.queryByTestId('folder-settings-inherited-defaults-loading')).toBeNull();
+  expect(screen.getByTestId('folder-settings-inherited-defaults')).toHaveTextContent(/서소영 · eiaserinnys/);
+});
+
 test('지침 블록이 여럿인 폴더를 열면 글 상자 하나에 이어 보이고, 저장하면 project 블록 하나로 바뀐다', async () => {
   const screen = render(<Harness target={{ kind: 'edit', folder: plannerFolder() }} />);
   await settle();

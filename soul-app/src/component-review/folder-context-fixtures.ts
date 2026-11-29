@@ -72,3 +72,17 @@ export function withSlowFolderNodes<T extends Pick<ApiClient, 'listNodes'>>(api:
     return api.listNodes();
   } };
 }
+
+export function withOfflineFolderNode<T extends Pick<ApiClient, 'getPageSessionDefaults' | 'listNodeAgents' | 'listModelPresets'>>(api: T): T {
+  if (typeof window === 'undefined' || new URLSearchParams(window.location.search).get('offlineFolderNode') !== '1') return api;
+  const offline = async () => { throw new Error('404'); };
+  return {
+    ...api,
+    getPageSessionDefaults: async (pageId: string) => {
+      const defaults = await api.getPageSessionDefaults(pageId);
+      return defaults ? { ...defaults, nodeId: 'offline-node', agentId: 'public-agent', modelPreset: null } : null;
+    },
+    listNodeAgents: offline,
+    listModelPresets: offline,
+  };
+}
