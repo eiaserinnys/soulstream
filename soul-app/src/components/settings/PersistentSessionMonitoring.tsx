@@ -1,7 +1,6 @@
 import { clock24Options } from '../../../../packages/i18n/src/app';
-import { getAppLocale } from '../../i18n/appI18n';
+import { getAppLocale, translate } from '../../i18n/appI18n';
 import { useTranslation } from 'react-i18next';
-import { translate } from '../../i18n/appI18n';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 

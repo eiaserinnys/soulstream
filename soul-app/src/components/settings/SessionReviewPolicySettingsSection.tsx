@@ -1,6 +1,5 @@
-import { formatAppDateTime } from '../../i18n/appI18n';
+import { formatAppDateTime, translate } from '../../i18n/appI18n';
 import { useTranslation } from 'react-i18next';
-import { translate } from '../../i18n/appI18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,

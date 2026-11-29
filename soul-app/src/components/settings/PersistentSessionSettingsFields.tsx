@@ -1,6 +1,5 @@
-import { getAppLocale } from '../../i18n/appI18n';
+import { getAppLocale, translate } from '../../i18n/appI18n';
 import { useTranslation } from 'react-i18next';
-import { translate } from '../../i18n/appI18n';
 import { ActivityIndicator, Text, View } from 'react-native';
 import type { ReactNode } from 'react';
 

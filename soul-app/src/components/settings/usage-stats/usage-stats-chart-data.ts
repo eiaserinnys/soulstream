@@ -1,4 +1,4 @@
-import { translate } from '../../../i18n/appI18n';
+import { getAppLanguage, translate } from '../../../i18n/appI18n';
 import { usageStatsBucketStarts } from '../../../../../packages/soul-ui/src/lib/usage-stats-format';
 import { usageStatsSeriesKey } from '../../../../../packages/soul-ui/src/lib/usage-stats-presentation';
 import type {
@@ -8,7 +8,6 @@ import type {
   UsageStatsSeriesPoint,
 } from '../../../../../packages/wire-schema/src/session_statistics';
 import { formatUsageStatsDateWithWeekday, usageDate } from './usage-stat-format';
-import { getAppLanguage } from '../../../i18n/appI18n';
 import type { UsageStackBucket } from './UsageStackedBars';
 
 type Measure = 'tokens' | 'cost';
