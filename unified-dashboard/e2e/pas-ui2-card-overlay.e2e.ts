@@ -1,8 +1,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { chromium, expect, test, type Locator } from "./test";
+import { chromium, expect, test, type Browser, type Locator } from "./test";
 import { reviewCard, reviewDetail } from "../client/v3/components-review-fixtures";
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
+import { runPlaywrightLifecycle } from "./playwright-lifecycle-harness.mjs";
 
 const output = path.resolve("../../../.local/artifacts/20261008-w6-chat-header-inset");
 async function capturePhoneHeader(chat: Locator, name: string) {
@@ -27,11 +28,15 @@ async function capturePhoneHeader(chat: Locator, name: string) {
 
 test.describe('card stability running bottom', () => {
   test.use({
-    page: async ({ baseURL }, use) => {
-      const browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
-      const context = await browser.newContext({ baseURL, locale: 'ko-KR' });
-      await use(await context.newPage());
-      await browser.close();
+    page: async ({ baseURL }, use, testInfo) => {
+      await runPlaywrightLifecycle({
+        lockName: `card1996-running-bottom-${testInfo.title}`,
+        launchBrowser: chromium.launch.bind(chromium),
+        launchOptions: { headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] },
+      }, async ({ browser }: { browser: Browser }) => {
+        const context = await browser.newContext({ baseURL, locale: 'ko-KR' });
+        await use(await context.newPage());
+      });
     },
   });
 
