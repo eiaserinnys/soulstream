@@ -24,8 +24,8 @@
 | 서술형 재실행 사유 / CardStatusMenu | card-reason / cardId | 상태 변경 성공 |
 | 폴더 설명 / FolderWorkspace | folder-description / folderId | 설명 저장 성공 또는 태블릿 명시 취소 |
 | 새 폴더 설명 / NewFolderSheet | folder-create-description / 부모 projectPageId 또는 root | 폴더 생성 성공 |
-| 새 폴더 초기 지침 / InitialFolderContextEditor → NewFolderSheet | folder-create-guidance / 부모 projectPageId 또는 root | 폴더 생성 성공 |
-| 프로젝트 지침 / ProjectContextEditorView | project-context / projectPageId | 지침 저장 성공 또는 명시 취소 |
+| 새 폴더 초기 지침 / NewFolderSheet → FolderSettingsForm | folder-create-guidance / 부모 projectPageId 또는 root | 폴더 생성 성공 |
+| 기존 폴더 지침 / NewFolderSheet → FolderSettingsForm | folder-create-guidance / edit:`projectPageId` | 폴더 설정 저장 성공 |
 | 승계 초기 지시 / SessionSuccessionSheet | session-succession / sourceSessionId 또는 folderId | 세션 생성 성공 |
 | 반복작업 지시 본문 / RecurringJobEditor | recurring-prompt / jobId 또는 new | 폼 저장 성공; 활성화만 바꾸는 동작은 제거하지 않음 |
 
