@@ -1,4 +1,5 @@
 import { ActivityIndicator, Text, View } from 'react-native';
+import type { ReactNode } from 'react';
 
 import type { PersistentTurnUsageMode } from '../../../../packages/wire-schema/src/persistent_session_settings';
 import type {
@@ -172,6 +173,7 @@ export function PersistentSessionSettingsFields({
   defaultsNotice,
   nodeMissing,
   needsResave,
+  quota,
 }: {
   section: PersistentSessionEditorSection;
   session: PersistentSessionResource;
@@ -190,6 +192,7 @@ export function PersistentSessionSettingsFields({
   defaultsNotice: string | null;
   nodeMissing: boolean;
   needsResave: boolean;
+  quota?: ReactNode;
 }) {
   const styles = useSettingsFormStyles();
   const t = useTokens();
@@ -197,11 +200,10 @@ export function PersistentSessionSettingsFields({
     <Input label="세션 이름" value={name} onChangeText={onNameChange} />
     <ReadOnlyField label="프로필" value={session.agent_name ?? session.agent_id ?? '프로필 정보 없음'} />
     {nodeMissing ? <Text accessibilityRole="alert" style={styles.error}>이 세션의 노드를 알 수 없어 편집할 수 없습니다.</Text> : null}
-    {loadingTargets ? <ActivityIndicator color={t.colors.accent} /> : null}
     {targetsError ? <View><Text accessibilityRole="alert" style={styles.error}>{targetsError}</Text><Action label="다시 시도" onPress={onRetryTargets} testID="persistent-targets-retry" /></View> : null}
     {defaultsNotice ? <Notice text={defaultsNotice} /> : null}
     <Text style={styles.label}>기본 모델</Text>
-    <OptionRow label="기본 모델" selected={modelPreset} options={presets.map((preset) => ({
+    <OptionRow label="기본 모델" loading={loadingTargets} selected={modelPreset} options={presets.map((preset) => ({
       id: preset.id,
       label: preset.label,
       available: preset.available,
@@ -266,9 +268,10 @@ export function PersistentSessionSettingsFields({
   </>;
 
   if (section === 'account-model') {
-    return <SettingsSection id="persistent-editor-groups" title="" flattened>
+    return <SettingsSection id="persistent-editor-groups" title="" flattened fullWidthChildIndexes={quota ? [2] : []}>
       <Group>{accountFields}</Group>
       <PersistentSessionRuntimeFields session={session} presets={presets} needsResave={needsResave} />
+      {quota}
     </SettingsSection>;
   }
   return <SettingsSection id="persistent-editor-display" title="" flattened>{session.persistent ? <Group>

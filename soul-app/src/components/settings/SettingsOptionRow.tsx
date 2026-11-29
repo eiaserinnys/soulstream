@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { StyleSheet, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useTokens } from '../../theme';
 import { AppModalSurface } from '../AppModalSurface';
 import { GlassButton } from '../GlassSurface';
@@ -8,8 +8,10 @@ import { GroupedGlassRow, GroupedGlassSheet } from '../planner/GroupedGlassSheet
 import { cardStyles } from '../planner/Card.styles';
 
 export interface SettingsOption { id: string; label: string; available?: boolean; reason?: string | null }
-export function SettingsOptionRow({ selected, options, onSelect, emptyLabel, label = '항목 선택', variant, presentation = 'default', pickerMode = 'auto', stabilizePickerWidth = false }: {
+export function SettingsOptionRow({ selected, options, onSelect, emptyLabel, label = '항목 선택', variant, presentation = 'default', pickerMode = 'auto', stabilizePickerWidth = false, loading = false }: {
   selected: string; options: SettingsOption[]; onSelect(value: string): void; emptyLabel: string; label?: string;
+  /** 선택지를 받는 중이면 고르기 단추 자리에 같은 높이의 진행 표시를 둔다. 저장된 값을 「목록에 없음」으로 보이지 않는다. */
+  loading?: boolean;
   variant?: 'chat'; presentation?: 'default' | 'manuscript';
   pickerMode?: 'auto' | 'picker';
   /** 피커 폭을 가장 긴 선택지의 내용 폭에 고정한다. 보기를 바꿔도 줄 모양이 흔들리지 않는다. 기본 꺼짐. */
@@ -28,6 +30,14 @@ export function SettingsOptionRow({ selected, options, onSelect, emptyLabel, lab
   const choose = (id: string) => { onSelect(id); setOpen(false); setQuery(''); };
   const selectedText = <Text style={styles.body}>{selectedOption?.label ?? '선택하세요'}{selectedOption && description(selectedOption) ? ' · ' : ''}{selectedOption && description(selectedOption) ? <Text style={styles.meta}>{description(selectedOption)}</Text> : null}</Text>;
   const large = pickerMode === 'picker' || items.length > 5 || items.some(option => option.label.length > 24);
+  if (loading) return <View>
+    <GlassButton borderRadius={t.radius.floor} busy accessibilityLabel={`${label} 불러오는 중`} onPress={() => undefined}>
+      <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={[styles.body, { opacity: 0 }]}> </Text>
+        <ActivityIndicator color={t.colors.accent} style={StyleSheet.absoluteFill} />
+      </View>
+    </GlassButton>
+  </View>;
   if (!items.length) return <Text style={styles.body}>{emptyLabel}</Text>;
   const rows = items.filter(option => `${option.label} ${option.id}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   return <View>

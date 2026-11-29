@@ -33,7 +33,8 @@ import {
   type PersistentSessionDisplayField,
   type PersistentSessionDisplayValue,
 } from './PersistentSessionSettingsFields';
-import { PersistentSessionInstructions } from './PersistentSessionInstructions';
+import { PersistentSessionInstructions, type PersistentSessionInstructionsHandle } from './PersistentSessionInstructions';
+import { DisplayText } from '../chat-ui/DisplayText';
 import { SessionStoryPanel } from '../chat/SessionStoryPanel';
 import {
   persistentChatDisplaySettings,
@@ -154,7 +155,9 @@ export function PersistentSessionEditor({
   const [targetsReload, setTargetsReload] = useState(0);
   const [saving, setSaving] = useState(false);
   const [instructionEditing, setInstructionEditing] = useState(false);
-  const [cancelInstructionEdit, setCancelInstructionEdit] = useState(0);
+  const [instructionPending, setInstructionPending] = useState(false);
+  const [discardInstructions, setDiscardInstructions] = useState(0);
+  const instructions = useRef<PersistentSessionInstructionsHandle>(null);
   const [error, setError] = useState<string | null>(null);
   const [modelError, setModelError] = useState<string | null>(null);
   const [registration, setRegistration] = useState<{ sessionId: string; name: string } | null>(null);
@@ -239,7 +242,7 @@ export function PersistentSessionEditor({
   };
 
   const loaded = Boolean(session ?? defaults);
-  const dirty = (loaded && JSON.stringify(draft) !== JSON.stringify(baseline)) || instructionEditing;
+  const dirty = (loaded && JSON.stringify(draft) !== JSON.stringify(baseline)) || instructionEditing || instructionPending;
   // After a lost create answer the session may already exist; adding again would make a second one.
   const canSave = loaded && !loading && !loadError && !responseLost && !nodeMissing && !instructionEditing && Boolean(draft.name.trim() && draft.modelPreset)
     && (Boolean(session) || (Boolean(draft.agentId && draft.folderId) && !loadingTargets));
@@ -252,6 +255,7 @@ export function PersistentSessionEditor({
       const api = createApi(serverUrl);
       let saved: PersistentSessionResource | null = null;
       if (session) {
+        if (instructions.current && !(await instructions.current.commitPending())) return;
         const settings: PersistentSessionSettingsPatch = { default_model: defaultModel };
         if (draft.showCharacter !== baseline.showCharacter) settings.show_character = draft.showCharacter;
         if (draft.animateCharacter !== baseline.animateCharacter) settings.animate_character = draft.animateCharacter;
@@ -303,7 +307,7 @@ export function PersistentSessionEditor({
     save,
     discard: () => {
       setDraft(baseline); setError(null); setModelError(null);
-      if (instructionEditing) setCancelInstructionEdit((value) => value + 1);
+      if (instructionEditing || instructionPending) setDiscardInstructions((value) => value + 1);
     },
   });
 
@@ -317,6 +321,7 @@ export function PersistentSessionEditor({
     ? defaults.unavailable_reason ?? (targetsLoaded && (!baseline.agentId || !baseline.modelPreset) ? '기본 프로필이나 기본 모델을 지금 쓸 수 없습니다. 목록에서 골라 주세요.' : null)
     : null;
   const quotaRows = session ? persistentSessionQuotaRows(session, presets) : [];
+  const targetsPending = loadingTargets || (Boolean(nodeId) && !targetsLoaded && !targetsError);
   const displayChange = (field: PersistentSessionDisplayField, value: PersistentSessionDisplayValue) => {
     if (field === 'turn_usage_mode') update({ turnUsageMode: value as PersistentTurnUsageMode });
     else update({ [displayDraftField[field]]: value as boolean });
@@ -338,7 +343,7 @@ export function PersistentSessionEditor({
     },
     displaySaving: saving,
     onDisplayChange: displayChange,
-    loadingTargets,
+    loadingTargets: targetsPending,
     targetsError,
     onRetryTargets: () => setTargetsReload((value) => value + 1),
     modelError,
@@ -349,7 +354,7 @@ export function PersistentSessionEditor({
   return <View testID="persistent-session-editor" style={styles.editor}>
     {loading ? <ActivityIndicator color={t.colors.accent} /> : null}
     {loadError ? <View style={styles.block}><Text accessibilityRole="alert" style={styles.error}>{loadError}</Text><Action label="다시 불러오기" onPress={() => setReload((value) => value + 1)} testID="persistent-session-reload" /></View> : null}
-    {loaded ? <Text style={styles.heading}>{session ? session.display_name ?? '이름 없음' : '새 영구 에이전트 세션'}</Text> : null}
+    {loaded ? <DisplayText accessibilityRole={session ? 'header' : undefined} style={session ? { ...t.foundation.typography.navigation, color: t.colors.textPrimary } : styles.heading}>{session ? session.display_name ?? '이름 없음' : '새 영구 에이전트 세션'}</DisplayText> : null}
     {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     {registration ? <View style={styles.block}>
       <Text accessibilityRole="alert" style={styles.error}>세션은 만들어졌으나 등록하지 못했습니다. ({registration.name})</Text>
@@ -362,23 +367,20 @@ export function PersistentSessionEditor({
     {session && fieldProps ? <>
       <PersistentSessionEditorArea name="instructions" title={PERSISTENT_EDITOR_AREAS.instructions}>
         <SettingsSection id="persistent-session-instructions" title="" flattened>
-          <PersistentSessionInstructions title="" serverUrl={serverUrl} sessionId={session.session_id}
-            cancelEditRequest={cancelInstructionEdit} onEditingChange={setInstructionEditing} />
+          <PersistentSessionInstructions ref={instructions} title="" serverUrl={serverUrl} sessionId={session.session_id}
+            discardRequest={discardInstructions} onEditingChange={setInstructionEditing} onPendingTextChange={setInstructionPending} />
         </SettingsSection>
       </PersistentSessionEditorArea>
       <PersistentSessionEditorArea name="account" title={PERSISTENT_EDITOR_AREAS.account}>
-        <PersistentSessionSettingsFields section="account-model" {...fieldProps} />
-        <SettingsSection id="persistent-session-account-quota" title="" flattened>
-          <Group title="계정 여유">
-            {loadingTargets ? <ActivityIndicator accessibilityLabel="계정 여유 불러오는 중" color={t.colors.accent} />
-              : targetsError ? <ReadOnlyField label="7일 여유" value="조회 실패" />
-                : quotaRows.length ? quotaRows.map((row) => <View key={row.key} style={{ gap: t.spacing.xs }}>
-                  <ReadOnlyField label={row.label} value={row.headroomLabel ?? '기록 없음'} />
-                  {row.metadata ? <Text style={{ ...t.foundation.typography.meta, color: t.colors.textMuted }}>{row.metadata}</Text> : null}
-                </View>)
-                  : <ReadOnlyField label="7일 여유" value="기록 없음" />}
-          </Group>
-        </SettingsSection>
+        <PersistentSessionSettingsFields section="account-model" {...fieldProps} quota={<Group title="계정 여유">
+          {targetsPending ? <ActivityIndicator accessibilityLabel="계정 여유 불러오는 중" color={t.colors.accent} />
+            : targetsError ? <ReadOnlyField label="7일 여유" value="조회 실패" />
+              : quotaRows.length ? quotaRows.map((row) => <View key={row.key} style={{ gap: t.spacing.xs }}>
+                <ReadOnlyField label={row.label} value={row.headroomLabel ?? '기록 없음'} />
+                {row.metadata ? <Text style={{ ...t.foundation.typography.meta, color: t.colors.textMuted }}>{row.metadata}</Text> : null}
+              </View>)
+                : <ReadOnlyField label="7일 여유" value="기록 없음" />}
+        </Group>} />
       </PersistentSessionEditorArea>
       {session.persistent ? <PersistentSessionEditorArea name="display" title={PERSISTENT_EDITOR_AREAS.display}>
         <PersistentSessionSettingsFields section="display" {...fieldProps} />

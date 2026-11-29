@@ -226,6 +226,72 @@ test('an open instruction edit counts as unsaved: closing asks, and discarding c
   fireEvent.press(screen.getByTestId('settings-modal-close'));
   expect(onClose).toHaveBeenCalledTimes(1);
 });
+test('text typed into the new instruction field counts as unsaved: closing asks, discard empties it, and the footer save adds it', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const onClose = jest.fn();
+  api.createPersistentSessionInstruction.mockImplementation(async (_id: string, text: string) => ({ instruction: {
+    id: 'instruction-new', text, source_turns: [], created_at: '2026-10-06T00:00:00Z', updated_at: '2026-10-06T00:00:00Z', origin: 'user',
+  } }));
+  const screen = renderEditor(onClose);
+  await screen.findByLabelText('세션 이름');
+  const field = await screen.findByPlaceholderText('지속 지시 추가');
+  await waitFor(() => expect(field.props.editable).not.toBe(false));
+  fireEvent.changeText(field, '새로 쓴 지시');
+
+  fireEvent.press(screen.getByTestId('settings-modal-close'));
+  expect(alert).toHaveBeenCalledWith('저장하지 않은 변경', expect.any(String), expect.any(Array));
+  pressAlertButton(alert, '계속 편집');
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByPlaceholderText('지속 지시 추가').props.value).toBe('새로 쓴 지시');
+
+  fireEvent.press(screen.getByText('변경 버리기'));
+  pressAlertButton(alert, '버리기');
+  await waitFor(() => expect(screen.getByPlaceholderText('지속 지시 추가').props.value).toBe(''));
+  expect(screen.queryByText('변경 버리기')).toBeNull();
+
+  fireEvent.changeText(screen.getByPlaceholderText('지속 지시 추가'), '저장으로 남길 지시');
+  fireEvent.press(screen.getByTestId('settings-scope-save'));
+  await waitFor(() => expect(api.updatePersistentSession).toHaveBeenCalledTimes(1));
+  expect(api.createPersistentSessionInstruction).toHaveBeenCalledWith('pas-1', '저장으로 남길 지시');
+});
+
+test('a failed add on footer save keeps the typed instruction and stays in the editor', async () => {
+  api.createPersistentSessionInstruction.mockRejectedValue(new Error('offline'));
+  const screen = renderEditor();
+  await screen.findByLabelText('세션 이름');
+  const field = await screen.findByPlaceholderText('지속 지시 추가');
+  await waitFor(() => expect(field.props.editable).not.toBe(false));
+  fireEvent.changeText(field, '남아야 할 지시');
+  fireEvent.press(screen.getByTestId('settings-scope-save'));
+  await waitFor(() => expect(api.createPersistentSessionInstruction).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.getByTestId('settings-scope-save').props.accessibilityState?.busy).toBeFalsy());
+  expect(api.updatePersistentSession).not.toHaveBeenCalled();
+  expect(screen.getByTestId('persistent-session-editor')).toBeTruthy();
+  expect(screen.getByPlaceholderText('지속 지시 추가').props.value).toBe('남아야 할 지시');
+});
+
+test('while the model list loads, the default model does not claim the saved value is missing', async () => {
+  let resolvePresets!: (value: unknown) => void;
+  api.listModelPresets.mockReturnValueOnce(new Promise((resolve) => { resolvePresets = resolve; }));
+  const screen = renderEditor();
+  await screen.findByLabelText('세션 이름');
+  expect(screen.queryByText('저장된 값이 현재 목록에 없습니다.', { exact: false })).toBeNull();
+  expect(screen.getByLabelText('기본 모델 불러오는 중')).toBeTruthy();
+  await act(async () => { resolvePresets({ model_presets: [
+    { id: 'model-a', label: '모델 A', backend: 'claude', available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, weekly_headroom: null },
+  ] }); });
+  expect(screen.queryByLabelText('기본 모델 불러오는 중')).toBeNull();
+  expect(screen.queryByText('저장된 값이 현재 목록에 없습니다.', { exact: false })).toBeNull();
+});
+
+test('a saved model that really is missing from the loaded list still says so', async () => {
+  api.listModelPresets.mockResolvedValue({ model_presets: [
+    { id: 'model-b', label: '모델 B', backend: 'codex', available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, weekly_headroom: null },
+  ] });
+  const screen = renderEditor();
+  expect(await screen.findByText('저장된 값이 현재 목록에 없습니다.', { exact: false })).toBeTruthy();
+});
+
 test('shows pending feedback on the settings footer save action', async () => {
   api.updatePersistentSession.mockImplementation(() => new Promise(() => {}));
   const screen = await open();
