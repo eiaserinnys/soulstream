@@ -1,6 +1,22 @@
 # Installation
 
+**English** | [한국어](installation.ko.md) | [日本語](installation.ja.md) | [简体中文](installation.zh-Hans.md)
+
 This guide covers the Linux one-line installer (including updates, Tailscale Serve, and uninstalling), the Windows full installer, the Windows worker installer, and running the full Soulstream stack from source.
+
+## Installer language
+
+On a fresh install, choose an available language with `--lang <language>` in `install.sh` or `-Lang <language>` in the Windows full installer. The language codes are `ko`, `en`, `ja`, and `zh-Hans`. When atom already has a saved seed language, the installer uses it and stops if you request a different language.
+
+When there is no saved or requested language, the Windows full installer reads the Windows display language with `Get-UICulture` and passes it to the language selector as `--ui-culture`. On macOS and Linux, the shell installer checks `LC_ALL`, `LC_MESSAGES`, then `LANG` and uses the first nonempty value.
+
+- Korean locales select `ko`. Japanese locales select `ja`.
+- Chinese locales such as `zh`, `zh-CN`, `zh-SG`, and `zh-Hans` select `zh-Hans`. Traditional Chinese locales `zh-TW`, `zh-HK`, `zh-MO`, and `zh-Hant` select `en`.
+- All other locales and an empty locale select `en`. If the detected language is incomplete, the installer tries `en` and then `ko`.
+
+If the installer detects the language in an interactive terminal and more than one language is available, it prompts you to choose. Press Enter to accept the detected language or its fallback. A non-interactive run uses that default automatically.
+
+After installation, choose **Settings → Appearance → Language** to change the dashboard display language. This saves a preference to your account. The starter instructions and skills in atom keep the language in which they were installed.
 
 ## Linux one-line installer
 
@@ -44,9 +60,9 @@ Starter instructions load once, on a fresh install, when the atom tree is empty.
 
 Before finishing, the installer refreshes model preset status (up to 6 attempts, 60 s per request, 10 s between retries). Installation continues even if refresh fails.
 
-After installation, open **Settings > Connect coding agents** (`설정 > 코딩 에이전트 연결`) in the dashboard to connect Claude, Codex, and Antigravity without server commands. The node's model presets refresh right away.
+After installation, open **Settings → Coding agent logins** in the dashboard to connect Claude, Codex, and Antigravity without server commands. The node's model presets refresh right away.
 
-- **Claude** uses the account pool that the installer turns on, so zero accounts is valid. Expand the Claude row and choose Add account (`계정 추가`). While no pool store exists, the worker tries to import an existing `~/.claude/.credentials.json` at each startup and skips it if identity verification fails.
+- **Claude** uses the account pool that the installer turns on, so zero accounts is valid. Expand the Claude row and choose **Add**. While no pool store exists, the worker tries to import an existing `~/.claude/.credentials.json` at each startup and skips it if identity verification fails.
 - **Codex** uses device-code login. Open the URL the dashboard shows and enter the one-time code. If the dashboard reports that device code authentication is off, turn it on in the security section of your ChatGPT settings and try again.
 - **Antigravity** uses Google authentication. Open the URL the dashboard shows and paste the returned code into the dashboard.
 
@@ -60,9 +76,9 @@ ssh -L 127.0.0.1:5200:127.0.0.1:5200 -L 127.0.0.1:4200:127.0.0.1:4200 <user>@<se
 
 If port 5200 or 4200 on your computer is already in use, open the tunnel on other local ports (for example `-L 127.0.0.1:15200:127.0.0.1:5200 -L 127.0.0.1:14200:127.0.0.1:4200`) and run the install command again with `--public-url http://127.0.0.1:15200 --atom-public-url http://127.0.0.1:14200`.
 
-Open Soulstream at `http://127.0.0.1:5200` and atom at `http://127.0.0.1:4200` with the same administrator password. Use the password you entered during installation (or the generated one shown once on your terminal); if you installed non-interactively or need to look it up later, read it on the server with `sudo cat /home/soulstream/soulstream/.admin-password`. The atom button (`atom 열기`) in the global dashboard toolbar also opens atom (`ATOM_PUBLIC_URL`) in a new browser tab.
+Open Soulstream at `http://127.0.0.1:5200` and atom at `http://127.0.0.1:4200` with the same administrator password. Use the password you entered during installation (or the generated one shown once on your terminal); if you installed non-interactively or need to look it up later, read it on the server with `sudo cat /home/soulstream/soulstream/.admin-password`. Select **Open atom** in the dashboard toolbar to open atom (`ATOM_PUBLIC_URL`) in a new tab.
 
-In a new browser, the dashboard opens the persistent assistant session view (`/persistent`) by default. You can change this in **Settings > Appearance** (`설정 > 화면과 읽기`). The installer sets `PERSISTENT_SESSION_BOOTSTRAP=true`, so when you connect the first coding agent, the dashboard creates one default persistent session (`seosoyoung-pas`) and opens it.
+In a new browser, the dashboard opens the persistent assistant session view (`/persistent`) by default. You can change this in **Settings → Appearance**. The installer sets `PERSISTENT_SESSION_BOOTSTRAP=true`, so when you connect the first coding agent, the dashboard creates one default persistent session (`seosoyoung-pas`) and opens it.
 
 ### Updating
 
@@ -205,6 +221,7 @@ The installer follows the `main` channel of Soulstream and atom.
 | `-Ref`, `-AtomRef` | `main` | Branch, tag, or commit of Soulstream and atom |
 | `-PostgresPassword` | none | Superuser password of an existing PostgreSQL 17 |
 | `-AdminPasswordFile` | none | Single-line file with the administrator password. Without it, one is generated |
+| `-Lang` | Saved or detected language | [Installer language](#installer-language) for the full installation |
 | `-NonInteractive` | off | Never prompt |
 
 What it installs:
@@ -218,7 +235,7 @@ What it installs:
 
 After it finishes, open `http://127.0.0.1:5200` and sign in with the administrator password. The password is printed at the end and saved in `<InstallRoot>\soulstream\.admin-password`. Atom is at `http://127.0.0.1:4200` with the same password. If the atom dashboard does not build, atom still serves its API, the dashboard hides its atom link, and the installer lists this under Notes.
 
-Soulstream keeps its own Claude and Codex logins in `<InstallRoot>\agent-home` and does not use or change the logins of your Claude Code and Codex CLIs. So after installing, sign in once in the dashboard. To connect a coding agent, open **Settings > Connect coding agents** (`설정 > 코딩 에이전트 연결`) in the dashboard. For Claude, expand the row and choose Add account (`계정 추가`). For Codex, open the URL the dashboard shows and enter the one-time code.
+Soulstream keeps its own Claude and Codex logins in `<InstallRoot>\agent-home` and does not use or change the logins of your Claude Code and Codex CLIs. So after installing, sign in once in the dashboard. To connect a coding agent, open **Settings → Coding agent logins** in the dashboard. For Claude, expand the row and choose **Add**. For Codex, open the URL the dashboard shows and enter the one-time code.
 
 Soulstream starts from a scheduled task named `SoulstreamServer` that runs at your logon. It does not store your Windows password, so it runs only while you are signed in. The installer starts the task right away. If the task does not start in that session, the installer starts Soulstream directly and says so; the task takes over at your next logon.
 

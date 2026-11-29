@@ -1,12 +1,16 @@
 # Soulstream
 
+**English** | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-Hans.md)
+
 **Soulstream is a personal workspace for your coding agents.** Hand work to Claude Code, Codex, and other agents, follow the progress and results of many tasks in one place, and pick up where you left off in the next conversation.
 
-> **Public beta.** Soulstream runs on your own server: a fresh Debian 13 (`x86_64`) machine with root access. The dashboard is in Korean for now. Read [Before you install](#before-you-install) first.
+> **Public beta.** Run Soulstream on a fresh Debian 13 (`x86_64`) server with root access. Read [Before you install](#before-you-install) first.
+
+Korean, English, Japanese, and Simplified Chinese are the four supported languages for the dashboard, atom, and the starter instructions and skills on new installations. Choose the dashboard language in **Settings → Appearance → Language**. The [installer uses your system language](docs/guide/installation.md#installer-language) by default and falls back to English for Traditional Chinese.
 
 ![Soulstream dashboard](docs/screenshots/dashboard.png)
 
-The screenshots use demo data.
+The screenshots show demo data in Korean.
 
 ## How it works
 
@@ -76,9 +80,9 @@ The command also updates the server to the latest verified version on the `beta`
 
 #### Connect coding agents
 
-Sign in as the administrator, then open **Settings > Connect coding agents** (`설정 > 코딩 에이전트 연결`) to connect Claude, Codex, and Antigravity from the browser:
+Sign in as the administrator. To connect Claude, Codex, or Antigravity from the browser, open **Settings → Coding agent logins**.
 
-- **Claude** uses the account pool that the installer turns on. Expand the Claude row and choose Add account (`계정 추가`).
+- **Claude** uses the account pool that the installer turns on. Expand the Claude row and choose **Add**.
 - **Codex** uses device-code login. Open the URL the dashboard shows and enter the one-time code. If the dashboard reports that device code authentication is off, turn it on in the security section of your ChatGPT settings and try again.
 - **Antigravity** uses Google authentication. Open the URL the dashboard shows and paste the returned code back into the dashboard.
 
@@ -88,13 +92,13 @@ If you cannot use the dashboard, [Installation](docs/guide/installation.md) desc
 
 The dashboard opens the persistent assistant session view by default. When you connect your first coding agent, Soulstream creates the default persistent assistant session and opens it. Ask for your first piece of work there.
 
-To see the whole flow once, paste this request. The assistant's first greeting suggests the same request in Korean.
+To try the full workflow, paste this request. If you installed in another language, use the example in that language's README.
 
 ```text
-Make a card in the 작업실 folder and start it right away: using the Soulstream guide (소울스트림 안내) in atom, write a one-page introduction to Soulstream (what it is, three core features, and how to get started). Track those three parts as check items, link each one to the document, and send it to me for review.
+Create a card in the Workspace folder and start it right away. Use the Soulstream guide in atom to write a one-page introduction to Soulstream. Explain what it is, describe three core features, and show how to get started. Track those three parts as check items, link each one to the document, and send it to me for review.
 ```
 
-The assistant creates a card in the `작업실` (workroom) folder, and an agent session starts the work. Within a few minutes, the card appears beside the chat for your review. Each check item links to the document, which opens in the dashboard. Choose Complete (`완료`) to close the card.
+The assistant creates a card in the **Workspace** folder, and an agent session starts the work. Within a few minutes, the card appears beside the chat for your review. Each check item links to the document, which opens in the dashboard. Choose **Complete** to close the card.
 
 ![The assistant turned the first request into a card that waits for review](docs/screenshots/first-run-review.png)
 
