@@ -11,9 +11,16 @@ const cjkTarget = {
   'zh-Hans': String.raw` *(?:技能 *)?(?:中?的?|中的) *`,
 };
 const cjkTitle = {
-  ko: /「([^」\n]+)」(?: (카드|문서|스킬))?의 「([^」\n]+)」/g,
-  ja: /「([^」\n]+)」(カード|文書|スキル)?の「([^」\n]+)」/g,
-  'zh-Hans': /[「“]([^」”\n]+)[」”](卡片|文档|技能)?的[「“]([^」”\n]+)[」”]/g,
+  ko: /「([^」\n]+)」(?: (카드|문서|스킬))?의 /g,
+  ja: /「([^」\n]+)」(カード|文書|スキル)?の/g,
+  'zh-Hans': /[「“]([^」”\n]+)[」”](卡片|文档|技能)?的/g,
+};
+const sectionMarker = String.raw`(?:§[ \t]*["“「]([^"”」\n]+)["”」])`;
+const ruleQualifier = {
+  ko: String.raw`(?:규칙[ \t]+)?`,
+  en: String.raw`(?:rules?[ \t]+)?`,
+  ja: String.raw`(?:規則[ \t]*)?`,
+  'zh-Hans': String.raw`(?:规则[ \t]*)?`,
 };
 
 const unresolvedTargets = {
@@ -87,6 +94,9 @@ function* sectionReferences(content, lang, targets) {
     const original = content.slice(start, start + masked.length);
     return /^`+[\w.-]+`+$/.test(original) ? '`' + original.replaceAll('`', '') + '`' : masked;
   });
+  const connector = lang === 'en' ? String.raw`(?:’s|'s)?[ \t]*` : cjkTarget[lang];
+  const marked = new RegExp(`(${named})${connector}${ruleQualifier[lang]}${sectionMarker}`, 'g');
+  for (const [, name, section] of prose.matchAll(marked)) yield [name, section];
   if (lang === 'en') {
     const forms = [
       /[“"]([^”"\n]+)[”"] (?:section )?(?:in|of) (`[\w.-]+`|[a-z][\w.-]+)/g,
@@ -108,9 +118,10 @@ function* sectionReferences(content, lang, targets) {
   const quote = lang === 'zh-Hans' ? '[「“]([^」”\\n]+)[」”]' : '「([^」\\n]+)」';
   const form = new RegExp(`(${named})${cjkTarget[lang]}${quote}`, 'g');
   for (const [, name, section] of prose.matchAll(form)) yield [name, section];
-  for (const [, name, kind, section] of prose.matchAll(cjkTitle[lang])) {
+  const titleForm = new RegExp(`${cjkTitle[lang].source}(?:${quote}|${sectionMarker})`, 'g');
+  for (const [, name, kind, quotedSection, markedSection] of prose.matchAll(titleForm)) {
     // Unqualified quoted names can be prose quotations. Explicit card, document and skill names must resolve.
-    if (kind || targets.has(name)) yield [name, section];
+    if (kind || targets.has(name)) yield [name, quotedSection ?? markedSection];
   }
 }
 
