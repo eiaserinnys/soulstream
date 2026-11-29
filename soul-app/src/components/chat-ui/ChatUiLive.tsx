@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { LIVE_TIMING, liveCardProgress, liveClock, liveNodeTiles, type LiveListBinding, type Node } from '@soulstream/chat-ui';
+import { LIVE_TIMING, liveCardProgress, liveClock, liveNodeTiles, type LiveListBinding, type LiveNode, type LiveRead, type LiveSource, type Node } from '@soulstream/chat-ui';
 import type { CardDto } from '../../api/cardTypes';
 import type { Session } from '../../api/types';
 import { useOpenContentLink } from '../../hooks/useOpenContentLink';
@@ -13,7 +13,7 @@ import { StatusChip } from '../StatusChip';
 import { ChatUiBadge, ChatUiStatsGrid } from './ChatUiDisplayParts';
 import { useChatUiText, useDisplayFrame, type ChatUiPresentation } from './chatUiDisplayStyle';
 import { DisplayText } from './DisplayText';
-import { useLiveCardList, useLiveCards, useLiveNodes, useLiveSessions, type LiveNode, type LiveRead, type LiveSource } from './useLiveBinding';
+import { useLiveCardList, useLiveCards, useLiveNodes, useLiveSessions } from './useLiveBinding';
 
 type LiveList = Extract<Node, { kind: 'list' }> & { live: LiveListBinding };
 type LiveStats = Extract<Node, { kind: 'stats' }> & { live: NonNullable<Extract<Node, { kind: 'stats' }>['live']> };

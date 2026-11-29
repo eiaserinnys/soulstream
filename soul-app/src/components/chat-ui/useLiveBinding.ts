@@ -1,19 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { LIVE_TIMING, liveCardListParams, liveFailure, type LiveListBinding } from '@soulstream/chat-ui';
+import { LIVE_TIMING, liveCardListParams, liveFailure, type LiveCardEvent, type LiveListBinding, type LiveNode, type LiveRead, type LiveSource } from '@soulstream/chat-ui';
 import { createApiClient, type ApiClient } from '../../api/client';
 import { ApiHttpError } from '../../api/clientCore';
 import type { CardDto } from '../../api/cardTypes';
 import type { Session } from '../../api/types';
 import { useCardStore } from '../../store/cardStore';
-import { useLiveSignalStore, type LiveCardEvent } from '../../store/liveSignalStore';
+import { useLiveSignalStore } from '../../store/liveSignalStore';
 import { useSettingsStore } from '../../store/settingsStore';
 
-export type LiveRead<T> =
-  | { phase: 'loading' }
-  | { phase: 'forbidden' | 'failed' }
-  | { phase: 'ready'; data: T; receivedAt: number; refreshFailed: boolean };
-export type LiveSource<T> = { read: LiveRead<T>; online: boolean; retry(): void };
 
 function useApi(): ApiClient | null {
   const serverUrl = useSettingsStore(state => state.serverUrl);
@@ -108,15 +103,6 @@ export function useLiveSessions(ids: readonly string[]): LiveSource<Session[]> {
   return { read: state, online, retry };
 }
 
-export type LiveNode = {
-  nodeId: string; host?: string; connected?: boolean; sessionCount?: number;
-  resources?: {
-    collectedAt: string;
-    cpu: { usagePercent: number; cores: number };
-    memory: { usagePercent: number; usedBytes: number; totalBytes: number };
-    disk: { availableBytes: number } | null;
-  };
-};
 
 /** GET /api/nodes every poll interval while the app is active; the node stream does not carry resource updates. */
 export function useLiveNodes(): LiveSource<LiveNode[]> {

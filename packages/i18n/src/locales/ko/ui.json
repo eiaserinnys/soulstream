@@ -6,7 +6,8 @@
     "research": "조사 요약",
     "largeTable": "긴 표",
     "flow": "흐름",
-    "media": "그림과 HTML"
+    "media": "그림과 HTML",
+    "live": "실시간 묶음"
   },
   "chat": {
     "assistantModel": "어시스턴트 ({{model}})",

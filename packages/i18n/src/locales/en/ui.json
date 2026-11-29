@@ -6,7 +6,8 @@
     "research": "Research summary",
     "largeTable": "Long table",
     "flow": "Flow",
-    "media": "Images and HTML"
+    "media": "Images and HTML",
+    "live": "Live bindings"
   },
   "chat": {
     "assistantModel": "Assistant ({{model}})",

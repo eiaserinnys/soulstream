@@ -1,7 +1,6 @@
 import { create } from "zustand";
+import type { LiveCardEvent, LiveSessionEvent } from "@soulstream/chat-ui";
 
-export type LiveCardEvent = { seq: number; folderId: string | null; cardId: string | null };
-export type LiveSessionEvent = { seq: number; sessionId: string };
 
 /** What the session catalog stream tells live-bound chat parts: whether it is attached, and which cards and sessions changed. */
 type LiveSignalState = {

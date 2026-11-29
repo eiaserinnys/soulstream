@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LIVE_TIMING, liveCardListQuery, liveFailure, type LiveListBinding } from "@soulstream/chat-ui";
+import { LIVE_TIMING, liveCardListQuery, liveFailure, type LiveCardEvent, type LiveListBinding, type LiveNode, type LiveRead, type LiveSource } from "@soulstream/chat-ui";
 import { CardApiError, cardRequest } from "../../../cards/card-api";
 import { useCardStore } from "../../../cards/card-store";
 import type { CardRow } from "../../../cards/card-types";
@@ -7,13 +7,8 @@ import { orchestratorFetch } from "../../../lib/orchestrator-connection";
 import { buildFetchSessionsUrl } from "../../../providers/fetch-sessions-url";
 import { toSessionSummary } from "../../../shared/mappers";
 import type { SessionSummary } from "../../../shared/session-types";
-import { liveSignals, type LiveCardEvent } from "./live-signals";
+import { liveSignals } from "./live-signals";
 
-export type LiveRead<T> =
-  | { phase: "loading" }
-  | { phase: "forbidden" | "failed" }
-  | { phase: "ready"; data: T; receivedAt: number; refreshFailed: boolean };
-export type LiveSource<T> = { read: LiveRead<T>; online: boolean; retry(): void };
 
 class LiveHttpError extends Error {
   constructor(readonly status: number) { super(`HTTP ${status}`); }
@@ -118,15 +113,6 @@ export function useLiveSessions(ids: readonly string[]): LiveSource<SessionSumma
   return { read: state, online, retry };
 }
 
-export type LiveNode = {
-  nodeId: string; host?: string; connected?: boolean; sessionCount?: number;
-  resources?: {
-    collectedAt: string;
-    cpu: { usagePercent: number; cores: number };
-    memory: { usagePercent: number; usedBytes: number; totalBytes: number };
-    disk: { availableBytes: number } | null;
-  };
-};
 
 /** GET /api/nodes every poll interval while the page is visible; the node stream does not carry resource updates. */
 export function useLiveNodes(): LiveSource<LiveNode[]> {

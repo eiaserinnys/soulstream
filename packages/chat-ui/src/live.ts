@@ -90,13 +90,25 @@ export type LiveNodeResources = {
   memory: { usagePercent: number; usedBytes: number; totalBytes: number };
   disk: { availableBytes: number } | null;
 };
+/** A GET /api/nodes row as live parts read it. */
+export type LiveNode = { nodeId: string; host?: string; connected?: boolean; sessionCount?: number; resources?: LiveNodeResources };
+
+/** State of one live read: a failed refresh keeps the last values and only marks them stale. */
+export type LiveRead<T> =
+  | { phase: "loading" }
+  | { phase: "forbidden" | "failed" }
+  | { phase: "ready"; data: T; receivedAt: number; refreshFailed: boolean };
+export type LiveSource<T> = { read: LiveRead<T>; online: boolean; retry(): void };
+/** Catalog stream signals renderers keep: which card or session changed last. */
+export type LiveCardEvent = { seq: number; folderId: string | null; cardId: string | null };
+export type LiveSessionEvent = { seq: number; sessionId: string };
 export type LiveNodeTile =
   | { key: "cpu"; value: string; unit: "%"; cores: number; tone: "good" | "warn" }
   | { key: "memory"; value: string; unit: "GiB"; totalGiB: string; tone: "good" | "warn" }
   | { key: "disk"; value: string; unit: "GiB"; thresholdGiB: number; tone: "good" | "warn" };
 
 const GIB = 1024 ** 3;
-const formatGiB = (bytes: number) => { const gib = bytes / GIB; return gib >= 100 ? Math.round(gib).toString() : gib.toFixed(1); };
+const formatGiB = (bytes: number) => { const gib = bytes / GIB; return gib >= 100 ? Math.round(gib).toString() : Number(gib.toFixed(1)).toString(); };
 
 export function liveNodeTiles(resources: LiveNodeResources | undefined): LiveNodeTile[] | undefined {
   if (!resources) return undefined;

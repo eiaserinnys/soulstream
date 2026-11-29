@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CircleAlert, Lock, RefreshCw, SquareCheck } from 'lucide-react';
-import { LIVE_TIMING, liveCardProgress, liveClock, liveNodeTiles, type LiveListBinding, type Node } from '@soulstream/chat-ui';
+import { LIVE_TIMING, liveCardProgress, liveClock, liveNodeTiles, type LiveListBinding, type LiveNode, type LiveRead, type LiveSource, type Node } from '@soulstream/chat-ui';
 import { cardElapsed, cardStatusLabel, cardStatusTone } from '../../cards/card-display';
 import type { CardRow } from '../../cards/card-types';
 import type { SessionSummary } from '../../shared/session-types';
@@ -10,7 +10,7 @@ import { getSessionStatusLabel } from '../SessionItem';
 import { Button } from '../ui/button';
 import { StatusChip } from '../ui/status-chip';
 import { ChatUiStat } from './ChatUiStat';
-import { useLiveCardList, useLiveCards, useLiveNodes, useLiveSessions, type LiveNode, type LiveRead, type LiveSource } from './live/use-live-binding';
+import { useLiveCardList, useLiveCards, useLiveNodes, useLiveSessions } from './live/use-live-binding';
 import './chat-ui-live.css';
 
 type LiveList = Extract<Node, { kind: 'list' }> & { live: LiveListBinding };

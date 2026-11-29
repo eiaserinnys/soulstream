@@ -15,10 +15,11 @@ import { processEventsBatch } from '@seosoyoung/soul-ui/stores/event-processor';
 import { flattenTree, type ChatMessage } from '@seosoyoung/soul-ui/lib/flatten-tree';
 import type { SoulSSEEvent } from '@seosoyoung/soul-ui/shared/types';
 import { DEFAULT_CHAT_REVIEW_COLUMN_CLASS_NAME, MANUSCRIPT_CHAT_REVIEW_COLUMN_CLASS_NAME } from './PersistentManuscriptChatReviewSample';
+import { liveDocuments } from '../../../packages/chat-ui/fixtures/live-documents';
 import { reviewDocuments, reviewPrompts, publishedSonnetEvent, publishedSolEvent } from './chat-ui-review-documents';
 import './chat-ui-review-sample.css';
 
-type Example = 'pas' | 'normal' | 'gallery' | 'sonnet' | 'sol' | 'long' | 'displayCards' | 'displayResources' | 'displayDeploy' | 'displayResearch' | 'displayLargeTable' | 'displayFlow' | 'displayMedia';
+type Example = 'pas' | 'normal' | 'gallery' | 'sonnet' | 'sol' | 'long' | 'displayCards' | 'displayResources' | 'displayDeploy' | 'displayResearch' | 'displayLargeTable' | 'displayFlow' | 'displayMedia' | 'live';
 type Mode = 'rich' | 'error' | 'unsupported' | 'invalid';
 const baseExamples: [Example, string][] = [['pas', '카드'], ['normal', '요금'], ['gallery', '갤러리'], ['long', '긴 이름'], ['sonnet', 'Sonnet 발행본'], ['sol', 'Sol 발행본']];
 const modes: [Mode, string][] = [['rich', '화면'], ['error', '렌더 오류'], ['unsupported', '미지원 버전'], ['invalid', '손상 문서']];
@@ -34,8 +35,22 @@ function longDocument() {
   return result.document;
 }
 
+function liveMessages(sessionId: string) {
+  const events = Object.entries(liveDocuments).flatMap(([key, input], index) => {
+    const result = validateChatUiDocument(input);
+    if (!result.ok) throw new Error(`invalid live review fixture ${key}`);
+    return [
+      { event: { type: 'user_message', timestamp: index * 2 + 1, text: key, input_id: `review-${sessionId}-${key}` } as SoulSSEEvent, eventId: index * 2 + 1 },
+      { event: { type: 'assistant_message', timestamp: index * 2 + 2, content: renderText(result.document),
+        ui: { schema_version: 1, revision: 1, ui_id: `ui_live_${key}`, hash: String(index).padStart(64, '0'), document: result.document } } as SoulSSEEvent, eventId: index * 2 + 2 },
+    ];
+  });
+  return flattenTree(processEventsBatch(events, createProcessingContext(), null, sessionId, null, 0, true).root);
+}
+
 /** Raw publication events use the same factory and flattening path as the web reader. */
 export function reviewMessages(example: Example, mode: Mode, sessionId: string) {
+  if (example === 'live') return liveMessages(sessionId);
   const published = example === 'sonnet' ? publishedSonnetEvent : example === 'sol' ? publishedSolEvent : null;
   const doc = example === 'long' ? longDocument() : reviewDocuments[example] ?? reviewDocuments.normal;
   const raw = published ?? {
@@ -68,7 +83,7 @@ export function ChatUiReviewSample({ presentation }: { presentation: 'default' |
     ['displayCards', t('ui.chatUiReview.cards')], ['displayResources', t('ui.chatUiReview.resources')],
     ['displayDeploy', t('ui.chatUiReview.deploy')], ['displayResearch', t('ui.chatUiReview.research')],
     ['displayLargeTable', t('ui.chatUiReview.largeTable')],
-    ['displayFlow', t('ui.chatUiReview.flow')], ['displayMedia', t('ui.chatUiReview.media')],
+    ['displayFlow', t('ui.chatUiReview.flow')], ['displayMedia', t('ui.chatUiReview.media')], ['live', t('ui.chatUiReview.live')],
   ];
   const [example, setExample] = useState<Example>('pas');
   const [mode, setMode] = useState<Mode>('rich');
