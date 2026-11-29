@@ -42,7 +42,7 @@ from playwright.sync_api import Page, sync_playwright
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DIST_ROOT = REPO_ROOT / "unified-dashboard" / "dist"
-VIEWPORTS = ((320, 700), (360, 800), (376, 812), (390, 844), (430, 932), (820, 1180), (1180, 820))
+VIEWPORTS = ((320, 700), (360, 800), (376, 812), (390, 844), (430, 932), (431, 900), (703, 900), (820, 1180), (1180, 820))
 THEMES = ("light", "dark")
 PICKERS = (("model", "모델별"), ("project", "프로젝트별"))
 TOLERANCE = 1.0
@@ -125,10 +125,13 @@ MEASURE_SCRIPT = """
   const segment = id => {
     const button = q(`settings-segment-usage-stats-${id}`);
     const label = q(`settings-segment-usage-stats-${id}-label`);
+    const visual = q(`settings-segment-usage-stats-${id}-visual`);
     const rect = button?.getBoundingClientRect();
     const hit = rect && document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-    return button && label
-      ? { text: (label.textContent || '').trim(), ariaLabel: button.getAttribute('aria-label'), clickable:!!hit && (button.contains(hit) || hit.contains(button)) }
+    const style = visual && getComputedStyle(visual);
+    return button && label && visual
+      ? { text: (label.textContent || '').trim(), ariaLabel: button.getAttribute('aria-label'), clickable:!!hit && (button.contains(hit) || hit.contains(button)),
+          label: glyph(label), visual: box(visual), paddingLeft: px(style.paddingLeft), paddingRight: px(style.paddingRight) }
       : null;
   };
   const row = q('usage-stats-view-measure-row');
@@ -237,6 +240,17 @@ def judge(measurement: dict) -> tuple[list[str], dict]:
         item = measurement["segments"].get(key)
         if not item or item["text"] != text or item["ariaLabel"] != aria or not item["clickable"]:
             failures.append(f"접근성 이름 불일치: {key}")
+        elif not item["label"] or item["label"]["left"] - item["visual"]["left"] < item["paddingLeft"] - 1 or item["visual"]["right"] - item["label"]["right"] < item["paddingRight"] - 1:
+            failures.append(f"버튼 글자 좌우 안쪽 여백 부족: {key}")
+    for left, right, left_segment, right_segment in (
+        (view, measure, "view-project", "measure-tokens"),
+        (measure, cache, "measure-cost", "cache-read-exclude"),
+    ):
+        if same_line(left, right):
+            left_item, right_item = measurement["segments"].get(left_segment), measurement["segments"].get(right_segment)
+            expected_gap = min(16, 3 * max(left_item["paddingRight"], right_item["paddingLeft"])) if left_item and right_item else 0
+            if left_item and right_item and right["left"] - left["right"] < expected_gap - 0.5:
+                failures.append(f"조작 묶음 사이 간격 부족: {left_segment}, {right_segment}")
     for key in ("scrollWidth", "bodyScrollWidth"):
         if measurement["documentScroll"][key] > measurement["documentScroll"]["clientWidth"] + 1:
             failures.append(f"문서 가로 넘침: {key}")
@@ -314,20 +328,21 @@ def run_interactions(browser, base: str, out_dir: Path, failures: list[str], sto
             except Exception as error:
                 failures.append(f"{width}px {name}: {error}")
 
-        def focus_and_tab() -> None:
+        def focus_and_tab(trial: int) -> None:
             choose_view(page, "프로젝트별")
             focus = page.evaluate(FOCUS_SCRIPT)
-            store[f"interaction-{width}-focus-after-click"] = focus
+            store[f"interaction-{width}-focus-after-click-{trial}"] = focus
             if focus["testID"] != "settings-segment-usage-stats-view-project":
                 failures.append(f"14) {width}: 보기 단추 클릭 뒤 초점이 단추에 없다: {focus}")
             page.get_by_test_id("settings-segment-usage-stats-view-project").focus()
             page.keyboard.press("Tab")
             focus = page.evaluate(FOCUS_SCRIPT)
-            store[f"interaction-{width}-focus-after-tab"] = focus
+            store[f"interaction-{width}-focus-after-tab-{trial}"] = focus
             if focus["testID"] != "settings-segment-usage-stats-measure-tokens":
-                failures.append(f"15) {width}: 보기 다음 Tab이 측정 단추가 아니다: {focus}")
+                failures.append(f"15) {width} 시도 {trial}: 보기 다음 Tab이 측정 단추가 아니다: {focus}")
 
-        attempt("보기 클릭과 Tab", focus_and_tab)
+        for trial in range(1, 4):
+            attempt(f"보기 클릭과 Tab {trial}", lambda trial=trial: focus_and_tab(trial))
         for name, selected in (("모델", "모든 모델"), ("프로젝트", "모든 프로젝트")):
             def picker_check(name=name, selected=selected) -> None:
                 page.get_by_label(f"{name}: {selected}", exact=True).click()
@@ -356,6 +371,9 @@ def run_interactions(browser, base: str, out_dir: Path, failures: list[str], sto
             store[f"interaction-{width}-long-filter"] = {"ellipsis": ellipsis}
             if not ellipsis:
                 failures.append(f"16) {width}: 긴 선택값이 한 줄 말줄임이 아니다")
+            if width == 390:
+                trigger.scroll_into_view_if_needed()
+                page.screenshot(path=str(out_dir / "app-390-light-long-project.png"))
 
         attempt("긴 필터", long_filter)
 
@@ -488,12 +506,12 @@ def run_layout_shift(browser, base: str, failures: list[str], store: dict, viewp
         context.close()
 
 
-def run_model_colors(browser, base: str, out_dir: Path, failures: list[str], store: dict) -> None:
-    context = browser.new_context(viewport={"width": 390, "height": 1900}, color_scheme="light", reduced_motion="reduce")
+def run_model_colors(browser, base: str, out_dir: Path, failures: list[str], store: dict, theme: str) -> None:
+    context = browser.new_context(viewport={"width": 390, "height": 1900}, color_scheme=theme, reduced_motion="reduce")
     page = context.new_page()
     install_routes(page, urllib.parse.urlsplit(base).netloc)
     page.clock.set_fixed_time(FIXED_NOW)
-    open_usage_stats(page, base)
+    open_usage_stats(page, base, theme)
     page.get_by_label("모델: 모든 모델", exact=True).click()
     page.get_by_label("Claude", exact=True).click()
     page.get_by_test_id("usage-stats-model-row-claude-fixture-model-11-track").wait_for()
@@ -502,10 +520,10 @@ def run_model_colors(browser, base: str, out_dir: Path, failures: list[str], sto
       const track = document.querySelector(`[data-testid="usage-stats-model-row-claude-fixture-model-${i + 1}-track"]`);
       return {name:row?.textContent, color:track?.firstElementChild && getComputedStyle(track.firstElementChild).backgroundColor};
     })""")
-    store["model-colors"] = result
+    store[f"model-colors-{theme}"] = result
     if len({item["color"] for item in result}) != 11 or len({item["name"] for item in result}) != 11:
-        failures.append("11개 모델 이름이나 색이 서로 다르지 않다")
-    page.screenshot(path=str(out_dir / "app-390-light-model-colors.png"))
+        failures.append(f"{theme}: 11개 모델 이름이나 색이 서로 다르지 않다")
+    page.screenshot(path=str(out_dir / f"app-390-{theme}-model-colors.png"))
     context.close()
 
 
@@ -633,7 +651,8 @@ def main() -> int:
                     actions.append((f"화면 이동 {size[0]}", lambda size=size: run_layout_shift(browser, base, failures, measurements, (size,))))
                 actions.extend((
                     ("조작", lambda: run_interactions(browser, base, out_dir, failures, measurements)),
-                    ("모델 색", lambda: run_model_colors(browser, base, out_dir, failures, measurements)),
+                    ("라이트 모델 색", lambda: run_model_colors(browser, base, out_dir, failures, measurements, "light")),
+                    ("다크 모델 색", lambda: run_model_colors(browser, base, out_dir, failures, measurements, "dark")),
                 ))
                 for name, action in actions:
                     try:

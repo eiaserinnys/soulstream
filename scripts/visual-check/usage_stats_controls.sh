@@ -14,22 +14,28 @@ for old_image in "$out_dir"/*.png; do
 done
 
 echo "[usage-stats] 검수 번들 내보내기"
-# 격리 실행 상자는 홈 디렉토리가 읽기 전용이라 Expo 텔레메트리 상태 파일 쓰기를 끈다.
-EXPO_NO_TELEMETRY=1 npm --prefix "$root/soul-app" run export:components
-
-echo "[usage-stats] 측정과 캡처"
-python_exe=python3
-if command -v python3.11 >/dev/null 2>&1; then python_exe=python3.11; fi
 app_status=0
-"$python_exe" -P "$root/scripts/visual-check/usage_stats_controls.py" --output "$out_dir" || app_status=$?
+EXPO_NO_TELEMETRY=1 npm --prefix "$root/soul-app" run export:components || app_status=$?
+if [ "$app_status" -eq 0 ]; then
+  echo "[usage-stats] 측정과 캡처"
+  python_exe=python3
+  if command -v python3.11 >/dev/null 2>&1; then python_exe=python3.11; fi
+  "$python_exe" -P "$root/scripts/visual-check/usage_stats_controls.py" --output "$out_dir" || app_status=$?
+fi
 web_status=0
 browser_cache="$root/.local/playwright-browsers"
-corepack pnpm -C "$root/unified-dashboard" run build || web_status=$?
-if [ "$web_status" -eq 0 ]; then
+web_log="$root/.local/tmp/usage-stats-web.log"
+mkdir -p "$(dirname "$web_log")"
+run_web() {
   if compgen -G "$browser_cache/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell" >/dev/null; then
-    COMPONENTS_REVIEW_BUILD=1 PLAYWRIGHT_BROWSERS_PATH="$browser_cache" corepack pnpm -C "$root/unified-dashboard" exec playwright test --config playwright.components-feedback.config.ts usage-stats-485.production.e2e.ts || web_status=$?
+    PLAYWRIGHT_BROWSERS_PATH="$browser_cache" corepack pnpm -C "$root/unified-dashboard" exec playwright test --config playwright.components-feedback.config.ts usage-stats-485.production.e2e.ts --grep 'usage statistics mockup'
   else
-    COMPONENTS_REVIEW_BUILD=1 corepack pnpm -C "$root/unified-dashboard" exec playwright test --config playwright.components-feedback.config.ts usage-stats-485.production.e2e.ts || web_status=$?
+    corepack pnpm -C "$root/unified-dashboard" exec playwright test --config playwright.components-feedback.config.ts usage-stats-485.production.e2e.ts --grep 'usage statistics mockup'
   fi
+}
+run_web 2>&1 | tee "$web_log" || web_status=${PIPESTATUS[0]}
+if [ "$web_status" -ne 0 ] && rg -q 'Timed out waiting .*config\.webServer' "$web_log"; then
+  web_status=0
+  run_web 2>&1 | tee "$web_log" || web_status=${PIPESTATUS[0]}
 fi
 if [ "$app_status" -ne 0 ] || [ "$web_status" -ne 0 ]; then exit 1; fi

@@ -162,8 +162,8 @@ export function usageStatsModelColorIndex(model: string | null | undefined, rost
 }
 
 const USAGE_STATS_MODEL_COLORS = {
-  light: ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#06b6d4", "#f97316", "#ef4444", "#ec4899", "#84a900", "#0d9488", "#a855f7", "#b45309"],
-  dark: ["hsl(217, 70%, 68%)", "hsl(160, 60%, 52%)", "hsl(38, 75%, 58%)", "hsl(258, 65%, 72%)", "hsl(189, 65%, 52%)", "hsl(25, 70%, 60%)", "hsl(0, 65%, 66%)", "hsl(330, 72%, 70%)", "hsl(75, 65%, 58%)", "hsl(175, 65%, 55%)", "hsl(280, 70%, 75%)", "hsl(45, 70%, 70%)"],
+  light: ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#06b6d4", "#780203", "#fc0ca6", "#ff0005", "#656210", "#10024e", "#aa7997", "#000e08"],
+  dark: ["hsl(217, 70%, 68%)", "hsl(160, 60%, 52%)", "hsl(38, 75%, 58%)", "hsl(258, 65%, 72%)", "hsl(189, 65%, 52%)", "#ff0a02", "#1cfe5a", "#6a3dff", "#eafe00", "#bc3d57", "#fa08c1", "#ffdfd6"],
 } as const;
 
 export function usageStatsModelColor(index: number, theme: "light" | "dark"): string {

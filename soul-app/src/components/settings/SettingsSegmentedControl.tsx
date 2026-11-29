@@ -83,7 +83,7 @@ export function SettingsSegmentedControl<T extends string>({
             <View
               testID={`settings-segment-${id}-${option.value}-visual`}
               pointerEvents="none"
-              style={[variant === 'detail' ? styles.detailVisual : styles.visual, flowWrap && styles.wrapVisual,
+              style={[variant === 'detail' ? styles.detailVisual : styles.visual, (flowWrap || intrinsicOptions) && styles.wrapVisual,
                 selected && (variant === 'detail' ? styles.detailSelected : styles.selected)]}
             >
               {variant === 'detail' ? (

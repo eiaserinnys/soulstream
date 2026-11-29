@@ -249,6 +249,86 @@ test("485 E1 production ConfigModal flow with controlled statistics transport", 
   }
 });
 
+test("usage statistics mockup captures controls and eleven model colors", async ({ page }) => {
+  test.setTimeout(120_000);
+  const fixtureDir = path.resolve(".local/usage-stats-mockup");
+  const shotsDir = path.resolve("../.local/shots");
+  mkdirSync(fixtureDir, { recursive: true });
+  mkdirSync(shotsDir, { recursive: true });
+  const entry = path.join(fixtureDir, "frame.tsx");
+  writeFileSync(entry, `
+import React from "react";
+import { I18nextProvider } from "react-i18next";
+import { createI18n } from "@soulstream/i18n";
+import { mockApi } from "../../mockups/_shell/mock-env";
+import { mountMockup } from "../../mockups/_shell/MockupShell";
+import "../../client/components/config/config-layout.css";
+import "../../client/v3/v3-card-board.css";
+import { UsageStatsTab } from "../../client/components/usage-stats/UsageStatsTab";
+import { buildUsageStatsOverview } from "../../../packages/soul-ui/src/lib/usage-stats-fixtures";
+const models = Array.from({ length: 11 }, (_, index) => "fixture-model-" + (index + 1));
+mockApi({ "GET /api/session-statistics": ({ url }) => {
+  const provider = url.searchParams.get("provider");
+  const overview = buildUsageStatsOverview({ period: url.searchParams.get("period"), anchor: url.searchParams.get("anchor"), provider, model: null, project_ids: [] });
+  overview.options.model_rosters = overview.options.model_rosters.filter(item => item.provider !== "claude");
+  overview.options.model_rosters.push({ provider: "claude", models });
+  overview.options.models = overview.options.models.filter(item => item.provider !== "claude");
+  overview.options.models.push(...models.map(model => ({ provider: "claude", model, backend: "claude", label: model })));
+  if (provider === "claude") {
+    const row = overview.by_model.find(item => item.model !== null);
+    const point = overview.series.find(item => item.provider === "claude");
+    if (row && point) {
+      overview.by_model = models.map(model => ({ ...row, model, model_label: model, attribution: "model" }));
+      overview.series = models.map(model => ({ ...point, model, label: model }));
+    }
+  }
+  return overview;
+} });
+mountMockup(React.createElement(I18nextProvider, { i18n: createI18n("ko") },
+  React.createElement("div", { className: "config-dialog usage-stats-review-sample max-w-5xl" }, React.createElement(UsageStatsTab))));
+`);
+  const moduleUrl = `/@fs/${entry}`;
+  await page.route("**/mockups/proof-343/frame.html*", route => route.fulfill({ contentType: "text/html", body: `<!doctype html><html lang="ko"><head><meta name="viewport" content="width=device-width, initial-scale=1"><script type="module">import RefreshRuntime from "/@react-refresh"; RefreshRuntime.injectIntoGlobalHook(window); window.$RefreshReg$=()=>{}; window.$RefreshSig$=()=>type=>type; window.__vite_plugin_react_preamble_installed__=true;</script></head><body><div id="root"></div><script type="module" src="${moduleUrl}"></script></body></html>` }));
+  await page.clock.setFixedTime(new Date("2026-10-18T03:00:00.000Z"));
+  page.setDefaultTimeout(10_000);
+  const failures: string[] = [];
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1900 });
+    try {
+      await page.goto("/mockups/proof-343/frame.html?theme=light&glass=css");
+      const stats = page.locator(".usage-stats-tab");
+      await expect(stats.getByRole("group", { name: "보기" })).toBeVisible();
+      await stats.getByRole("combobox", { name: "모델" }).click();
+      await page.getByRole("option", { name: "Claude", exact: true }).click();
+      const rows = stats.locator(".usage-stats-share-row").filter({ hasText: "fixture-model-" });
+      await expect(rows).toHaveCount(11);
+      const result = await stats.evaluate(element => {
+        const groups = ["보기", "표시 값", "캐시 읽기"].map(name => element.querySelector(`[role="group"][aria-label="${name}"]`));
+        const filters = element.querySelector(".usage-stats-filters");
+        const ordered = [...groups, filters].every((item, index, items) => index === 0 || Boolean((items[index - 1]?.compareDocumentPosition(item!) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING));
+        const labels = groups.flatMap(group => Array.from(group?.querySelectorAll("button") ?? []).map(button => {
+          const range = document.createRange(); range.selectNodeContents(button);
+          const rects = Array.from(range.getClientRects()).filter(rect => rect.width > 0 && rect.height > 0);
+          return { text: button.textContent, lines: new Set(rects.map(rect => Math.round(rect.top))).size, overflow: button.scrollWidth > button.clientWidth + 1 };
+        }));
+        const colors = Array.from(element.querySelectorAll(".usage-stats-share-row"))
+          .filter(row => row.textContent?.includes("fixture-model-"))
+          .map(row => getComputedStyle(row.querySelector(".usage-stats-share-fill")!).backgroundColor);
+        return { ordered, labels, colors };
+      });
+      expect(result.ordered).toBe(true);
+      expect(result.labels).toHaveLength(6);
+      expect(result.labels.every(label => label.lines === 1 && !label.overflow)).toBe(true);
+      expect(new Set(result.colors).size).toBe(11);
+    } catch (error) {
+      failures.push(`${width}px: ${String(error)}`);
+    } finally {
+      await page.screenshot({ path: path.join(shotsDir, `web-${width}-model-colors.png`), fullPage: true });
+    }
+  }
+  expect(failures).toEqual([]);
+});
+
 function statsMetrics(totalTokens: number, cost = totalTokens / 25) {
   return {
     input_total: totalTokens + 40, cache_read: 40, cache_write: 0, output_total: 0,

@@ -260,13 +260,13 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
 
   const chartControls = <>
     <View testID="usage-stats-view-measure-row" style={{ gap: t.spacing.sm }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.md }}>
         <View accessibilityLabel="보기" style={{ flexGrow: 1, flexShrink: 0, flexBasis: 'auto' }}>
           <SettingsSegmentedControl<'model' | 'project'> intrinsicOptions id="usage-stats-view" value={view}
             options={[{ value: 'model', label: '모델별' }, { value: 'project', label: '프로젝트별' }]}
             onChange={setView} />
         </View>
-        <View testID="usage-stats-view-measure-bundle" style={{ flexGrow: 2, flexShrink: 1, flexBasis: 'auto', flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm }}>
+        <View testID="usage-stats-view-measure-bundle" style={{ flexGrow: 2, flexShrink: 1, flexBasis: 'auto', flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.md }}>
           <View style={{ flexGrow: 1, flexShrink: 0, flexBasis: 'auto' }}><SettingsSegmentedControl<Measure> intrinsicOptions id="usage-stats-measure" value={measure} options={MEASURE_OPTIONS} onChange={setMeasure} /></View>
           <View style={{ flexGrow: 1, flexShrink: 0, flexBasis: 'auto' }}><SettingsSegmentedControl<CacheReadSetting> intrinsicOptions
             id="usage-stats-cache-read" value={includeCacheRead ? 'include' : 'exclude'} options={CACHE_READ_OPTIONS}
@@ -298,16 +298,11 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
         </View>
       </View>
 
-      {unavailable ? <>
-        <StatusSection flattened={flattened} state={state} loading={loading} onRetry={retry} />
-        <SettingsSection id="usage-stats-chart-controls" title="사용량" flattened={flattened}>
-          <View testID="usage-stats-models" style={{ gap: t.spacing.md, padding: t.cardLayout.padding }}>{chartControls}</View>
-        </SettingsSection>
-      </> : null}
-      {!unavailable && overview ? <>
-        {overview.projection_status.state === 'backfilling' ? <Text testID="usage-stats-backfilling" style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>이전 기록 정리 중</Text> : null}
-        <SettingsSection id="usage-stats-summary" title="요약" flattened={flattened}>
+      {unavailable ? <StatusSection flattened={flattened} state={state} loading={loading} onRetry={retry} /> : null}
+      {!unavailable && overview?.projection_status.state === 'backfilling' ? <Text testID="usage-stats-backfilling" style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>이전 기록 정리 중</Text> : null}
+        <SettingsSection id="usage-stats-summary" title={unavailable ? '사용량' : '요약'} flattened={flattened}>
           <View style={{ gap: t.spacing.lg, padding: t.cardLayout.padding }}>
+            {!unavailable && overview ? <>
             {activeDate ? <GlassButton size="compact" style={{ alignSelf: 'flex-start' }} accessibilityLabel={`${formatUsageStatsDateWithWeekday(activeDate)} 선택 해제`} onPress={() => setSelectedDate(null)}>
               <Text style={{ ...t.foundation.typography.meta, color: t.colors.textPrimary }}>{formatUsageStatsDateWithWeekday(activeDate)} ×</Text>
             </GlassButton> : null}
@@ -349,8 +344,10 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
                 {coverageLabel ? <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{coverageLabel}</Text> : null}
               </View>
             ) : null}
+            </> : null}
             <View testID="usage-stats-models" style={{ gap: t.spacing.md }}>
               {chartControls}
+              {!unavailable && overview ? <>
               <UsageStackedBars
                 testID={view === 'model' ? 'usage-stats-model-chart' : 'usage-stats-project-chart'}
                 buckets={view === 'model' ? modelBuckets : projectBuckets}
@@ -406,11 +403,12 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
                   />;
                 }) : null}
               </View>
+              </> : null}
             </View>
           </View>
         </SettingsSection>
 
-        {!emptyData && !beforeCoverage && !unknownEmptyRange && period !== 'all' ? <SettingsSection id="usage-stats-input" title="입력 자료 구성" flattened={flattened}>
+        {!unavailable && overview && !emptyData && !beforeCoverage && !unknownEmptyRange && period !== 'all' ? <SettingsSection id="usage-stats-input" title="입력 자료 구성" flattened={flattened}>
           <View style={{ gap: t.spacing.md, padding: t.cardLayout.padding }}>
             {workspace ? <Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary, fontWeight: '700' }}>입력 자료 구성</Text> : null}
             {detailLoading
@@ -427,7 +425,6 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
             </> : <Text testID="usage-stats-observed-tokens" style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>막대에서 날짜를 고르세요</Text>}
           </View>
         </SettingsSection> : null}
-      </> : null}
     </View>
   );
 }

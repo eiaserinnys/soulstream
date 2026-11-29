@@ -31,7 +31,7 @@ test.each(['loading', 'error', 'forbidden'] as const)('%s 응답 상태에서도
   if (state === 'error') expect(screen.getByText('다시 불러오기')).toBeTruthy();
   if (state === 'forbidden') expect(screen.getByText('이 통계를 볼 권한이 없습니다.')).toBeTruthy();
   expect(screen.getByTestId('usage-stats-controls')).toBeTruthy();
-  expect(screen.queryByTestId('settings-section-usage-stats-summary')).toBeNull();
+  expect(screen.getByTestId('settings-section-usage-stats-summary')).toBeTruthy();
   expect(screen.getByLabelText('모델: 모든 모델')).toBeTruthy();
   expect(screen.getByLabelText('프로젝트: 모든 프로젝트')).toBeTruthy();
 });
@@ -101,6 +101,28 @@ test('조작 영역은 폭 측정 상태 없이 내용 폭으로 줄을 나눈�
   expect(screen.getByTestId('usage-stats-models').props.onLayout).toBeUndefined();
   expect(screen.getByTestId('usage-stats-view-measure-bundle').props.style).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap' });
   expect(screen.getByTestId('usage-stats-filters').props.style).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap' });
+});
+
+test('조작 영역은 로딩, 오류, 정상 전환에서도 같은 인스턴스를 유지한다', async () => {
+  const resolveRequests: Array<(response: Response) => void> = [];
+  global.fetch = jest.fn(() => new Promise<Response>(resolve => { resolveRequests.push(resolve); }));
+  const screen = render(<UsageStatsSettingsSection />);
+  const controls = screen.getByTestId('usage-stats-models');
+  const overview = (period: 'week' | 'month') => new Response(JSON.stringify(buildUsageStatsOverview({
+    period, anchor: USAGE_STATS_FIXTURE_ANCHOR, provider: null, model: null, project_ids: [],
+  })), { status: 200, headers: { 'Content-Type': 'application/json' } });
+
+  await act(async () => { resolveRequests.shift()!(overview('week')); });
+  expect(screen.getByTestId('usage-stats-models')).toBe(controls);
+  fireEvent.press(screen.getByTestId('settings-segment-usage-stats-period-month'));
+  expect(screen.getByTestId('usage-stats-models')).toBe(controls);
+  await act(async () => { resolveRequests.shift()!(new Response('{}', { status: 503 })); });
+  expect(screen.getByText('다시 불러오기')).toBeTruthy();
+  expect(screen.getByTestId('usage-stats-models')).toBe(controls);
+  fireEvent.press(screen.getByText('다시 불러오기'));
+  expect(screen.getByTestId('usage-stats-models')).toBe(controls);
+  await act(async () => { resolveRequests.shift()!(overview('month')); });
+  expect(screen.getByTestId('usage-stats-models')).toBe(controls);
 });
 
 test('모델 roster의 열한 색을 차트와 비중 행에 같이 쓴다', async () => {
