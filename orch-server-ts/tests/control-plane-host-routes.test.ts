@@ -25,6 +25,19 @@ afterEach(async () => {
 });
 
 describe("control-plane host routes", () => {
+  it("authenticates and returns card statuses for the node sweep", async () => {
+    const rows = [{ number: 100, status: "done", status_changed_at: "2026-11-01T00:00:00.000Z" }];
+    const cardStatusesByNumber = vi.fn(async () => rows);
+    const app = Fastify(); apps.push(app);
+    registerPersistenceHostRoutes(app, { nodeCredentials: null, authBearerToken: token, environment: "production", repositoryProvider: async () => ({ worktrees: { cardStatusesByNumber } }) as unknown as PersistenceHostRepositories });
+    const request = { method: "POST" as const, url: "/api/worktrees/host/card_statuses_by_number", payload: { args: [[100, 999]] } };
+    expect((await app.inject(request)).statusCode).toBe(401);
+    const response = await app.inject({ ...request, headers: { authorization: `Bearer ${token}` } });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(rows);
+    expect(cardStatusesByNumber).toHaveBeenCalledWith([100, 999]);
+  });
+
   it("authenticates sweep candidates and carries the node sweeper actor on removal operations", async () => {
     const methods = { sweepCandidates: vi.fn(async () => []), beginRemove: vi.fn(async () => ({})), restoreReady: vi.fn(async () => ({})), finishRemove: vi.fn(async () => ({})) };
     const app = Fastify(); apps.push(app);

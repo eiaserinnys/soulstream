@@ -206,7 +206,10 @@ export async function createCardDispatchRuntime(options: {
     defaultNodeId: options.defaultExecutionNodeId,
     isNodeConnected: nodeId => options.router.isNodeConnected(nodeId),
     cards: serviceProvider,
-    deliveryExists: async id => !!await new SessionDeliveryRepository(await resolveSql() as unknown as DeliverySqlClient).get(id),
+    deliveryExists: async (id, acceptedOnly) => {
+      const row = await new SessionDeliveryRepository(await resolveSql() as unknown as DeliverySqlClient).get(id);
+      return acceptedOnly ? isAcceptedDelivery(row) : !!row;
+    },
     abandonDelivery: async (deliveryId, reason) => { await new SessionDeliveryRepository(await resolveSql() as unknown as DeliverySqlClient).markUncertain(deliveryId, undefined, reason); },
     warn: options.warn,
     resolveTarget: (card, modelPreset) => {
