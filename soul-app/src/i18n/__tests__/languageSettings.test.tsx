@@ -1,5 +1,5 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, Text } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { resolveLanguage } from '../../../../packages/i18n/src/app';
 import { createPreferencesEndpoints, DEFAULT_USER_PREFERENCES } from '../../api/preferencesEndpoints';
@@ -7,6 +7,7 @@ import { DisplaySettingsSection } from '../../components/settings/DisplaySetting
 import { SettingsCategorySidebar } from '../../components/settings/SettingsCategorySidebar';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useAuthStore } from '../../store/authStore';
+import { AppLanguageProvider } from '../AppLanguageProvider';
 import { appI18n, applyAccountLanguage, getAppLanguage, restoreAccountLanguage } from '../appI18n';
 
 const mockAuthFetch = jest.fn();
@@ -40,6 +41,8 @@ afterEach(async () => {
 });
 
 test.each(['logout', 'switch accounts'] as const)('%s clears the stored account language', async (action) => {
+  const view = render(<AppLanguageProvider><Text>Ready</Text></AppLanguageProvider>);
+  await view.findByText('Ready');
   const token = (email: string) => `header.${Buffer.from(JSON.stringify({ email })).toString('base64url')}.signature`;
   useAuthStore.getState().setJwt(token('first@example.test'));
   applyAccountLanguage('ja');
