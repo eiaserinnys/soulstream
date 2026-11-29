@@ -61,7 +61,7 @@ export const useCardStore = create<CardState>((set, get) => ({
   putDetail: (detail) => set((state) => {
     if (state.rows[detail.card.id]?.version > detail.card.version) return state;
     const card = replaceEqualDeep(state.rows[detail.card.id], detail.card);
-    const sharedDetail = replaceEqualDeep(state.details[card.id], { ...detail, card });
+    const sharedDetail = replaceEqualDeep(state.details[card.id], card === detail.card ? detail : { ...detail, card });
     if (card === state.rows[card.id] && sharedDetail === state.details[card.id]) return state;
     const seq = state.seq + 1;
     const listTicket = { ...state.listTicket };

@@ -2,12 +2,14 @@ export function replaceEqualDeep<T>(previous: T, incoming: T): T {
   if (Object.is(previous, incoming)) return previous;
   if (Array.isArray(previous) && Array.isArray(incoming)) {
     let equal = previous.length === incoming.length;
+    let sharedChild = false;
     const shared = incoming.map((value, index) => {
       const next = replaceEqualDeep(previous[index], value);
       if (!Object.is(next, previous[index])) equal = false;
+      if (!Object.is(next, value)) sharedChild = true;
       return next;
     });
-    return (equal ? previous : shared) as T;
+    return (equal ? previous : sharedChild ? shared : incoming) as T;
   }
   if (isRecord(previous) && isRecord(incoming)) {
     const previousKeys = Object.keys(previous);
