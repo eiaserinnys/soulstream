@@ -118,6 +118,9 @@ jobs:
           - name: chat-ui contract tests
             package: packages/chat-ui
             kind: unit
+          - name: i18n tests
+            package: packages/i18n
+            kind: unit
           - name: chrome-extension tests
             package: chrome-extension
             kind: unit
@@ -192,6 +195,8 @@ jobs:
             corepack pnpm --dir "${{ matrix.package }}" exec vitest run --minWorkers=1 --maxWorkers=2 --testTimeout=60000
           elif [[ "${{ matrix.package }}" == "packages/search-contract" ]]; then
             corepack pnpm --dir packages/search-contract test
+          elif [[ "${{ matrix.package }}" == "packages/i18n" ]]; then
+            corepack pnpm --dir packages/i18n test
           elif [[ "${{ matrix.package }}" == "scripts" ]]; then
             node --test scripts/tests/verify_bundle_load.test.mjs scripts/verify-workspace-bundle.test.mjs scripts/check-ui-css.test.mjs scripts/check-i18n-literals.test.mjs scripts/check-source-guards.test.mjs scripts/check-ts-guards.test.mjs scripts/test-affected.test.mjs
           elif [[ "${{ matrix.kind }}" == "python" ]]; then
