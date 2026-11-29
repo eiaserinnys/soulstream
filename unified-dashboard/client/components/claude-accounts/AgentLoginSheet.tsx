@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { retainEqualValue } from "@seosoyoung/soul-ui/lib/structural-sharing";
 import { Button, Input } from "@seosoyoung/soul-ui";
 import { AlertCircle, Check, Copy, ExternalLink, Loader2, RotateCcw } from "lucide-react";
 import {
@@ -37,6 +38,10 @@ export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone }: 
   const label = AGENT_LOGIN_PROVIDER_LABEL[provider];
   const [flow, setFlow] = useState<AgentLoginFlow | null>(null);
   const [requestError, setRequestError] = useState<{ cause: unknown } | null>(null);
+  const flowRef = useRef(flow);
+  const requestErrorRef = useRef(requestError);
+  flowRef.current = flow;
+  requestErrorRef.current = requestError;
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
@@ -52,7 +57,11 @@ export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone }: 
 
   const accept = useCallback((next: AgentLoginFlow) => {
     activeLogin.current = { loginId: next.login_id, shouldCancel: !isTerminalAgentLoginState(next.state) };
-    setFlow(next);
+    const retained = retainEqualValue(flowRef.current, next);
+    if (retained !== flowRef.current) {
+      flowRef.current = retained;
+      setFlow(retained);
+    }
     if (next.state === "done" && !doneNotified.current) {
       doneNotified.current = true;
       context.current.onDone();
@@ -66,6 +75,7 @@ export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone }: 
     setRequestError(null);
     setCode("");
     setFlow(null);
+    flowRef.current = null;
     doneNotified.current = false;
     try {
       const next = await startAgentLogin(context.current.request, context.current.nodeId, provider);
@@ -109,20 +119,20 @@ export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone }: 
   useEffect(() => {
     if (!polling || !loginId) return;
     let active = true;
-    const timer = globalThis.setTimeout(() => {
-      void getAgentLogin(context.current.request, context.current.nodeId, loginId)
-        .then((next) => {
-          if (!active) return;
-          setRequestError(null);
-          accept(next);
-        })
-        .catch((caught: unknown) => {
-          if (!active) return;
-          setRequestError({ cause: caught });
-          // 같은 상태로 다시 그려 다음 읽기를 예약한다.
-          setFlow((current) => current ? { ...current } : current);
-        });
-    }, POLL_INTERVAL_MS);
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const next = await getAgentLogin(context.current.request, context.current.nodeId, loginId);
+        if (!active) return;
+        if (requestErrorRef.current !== null) setRequestError(null);
+        accept(next);
+      } catch (caught) {
+        if (active) setRequestError({ cause: caught });
+      } finally {
+        if (active) timer = globalThis.setTimeout(() => void poll(), POLL_INTERVAL_MS);
+      }
+    };
+    timer = globalThis.setTimeout(() => void poll(), POLL_INTERVAL_MS);
     return () => {
       active = false;
       globalThis.clearTimeout(timer);

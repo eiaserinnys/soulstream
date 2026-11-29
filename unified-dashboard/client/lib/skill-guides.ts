@@ -3,6 +3,7 @@
 //  - GET /api/nodes/:node_id/agents/context-overview: 노드의 프로필마다 실린 소스와 문서
 import type { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { retainEqualValue } from "@seosoyoung/soul-ui/lib/structural-sharing";
 
 export type LinkKind = "call" | "include" | "pick" | "uses";
 export type FindingLevel = "error" | "warning" | "info";
@@ -100,6 +101,8 @@ export function useSkillGuides(request: typeof fetch = fetch): {
   refresh(): Promise<SkillGuides | null>;
 } {
   const [state, setState] = useState<GuidesState>({ status: "loading" });
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const [attempt, setAttempt] = useState(0);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -108,7 +111,7 @@ export function useSkillGuides(request: typeof fetch = fetch): {
     void (async () => {
       try {
         const data = await fetchGuides(request, controller.signal);
-        setState({ status: "ready", data });
+        setState(current => retainEqualValue(current, { status: "ready", data }));
       } catch {
         if (!controller.signal.aborted) setState({ status: "error" });
       }
@@ -119,7 +122,10 @@ export function useSkillGuides(request: typeof fetch = fetch): {
   const refresh = useCallback(async () => {
     try {
       const data = await fetchGuides(request);
-      if (alive.current) setState({ status: "ready", data });
+      if (alive.current) {
+        const next = retainEqualValue(stateRef.current, { status: "ready", data } as GuidesState);
+        if (next !== stateRef.current) setState(next);
+      }
       return data;
     } catch {
       return null;

@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { create } from "zustand";
+import { retainEqualValue } from "../lib/structural-sharing";
 
 import {
   EMPTY_AGENT_PORTRAIT_DICTIONARY,
@@ -41,8 +42,12 @@ export const useAgentPortraitStore = create<AgentPortraitState>((set, get) => ({
       }
       if (!response.ok) return;
       const body = (await response.json()) as AgentPortraitListResponse;
+      const previous = get().dictionary;
+      const dictionary = new Map(buildAgentPortraitDictionary(body));
+      for (const [id, portrait] of dictionary) dictionary.set(id, retainEqualValue(previous.get(id), portrait));
+      const unchanged = dictionary.size === previous.size && [...dictionary].every(([id, portrait]) => previous.get(id) === portrait);
       set({
-        dictionary: buildAgentPortraitDictionary(body),
+        dictionary: unchanged ? previous : dictionary,
         loaded: true,
         etag: response.headers.get("ETag"),
       });
