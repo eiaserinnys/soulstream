@@ -118,8 +118,8 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
     {adding?<CardCreateDialog assignment={dialoguesAssignment} onSave={async()=>({id:"sample-created"})} folders={reviewFolders} initialFolderId={scope==="folder"?reviewFolders[0].id:undefined} onClose={()=>setAdding(false)}/>:null}
     {systemNow?<PostItGrid data-testid="system-now-cards">{cards.map(card=>renderCard(card,"default"))}</PostItGrid>:<>
     <div className="v3-postit-size-comparison" data-testid="postit-size-comparison">
-      <div><p className="v3-components-label">기본 · 같은 제목과 원문</p>{renderCard(comparison,"default")}</div>
-      <div><p className="v3-components-label">보드 compact · 같은 제목과 원문</p>{renderCard(comparison,"compact")}</div>
+      <div><p className="v3-components-label">기본 · 같은 제목과 원문</p><PostItGrid>{renderCard(comparison,"default")}</PostItGrid></div>
+      <div><p className="v3-components-label">보드 compact · 같은 제목과 원문</p><PostItGrid variant="compact">{renderCard(comparison,"compact")}</PostItGrid></div>
     </div>
     <div className="v3-detail-section-head"><h3>{scope==="folder"?"현재 폴더 카드":"전체 카드"}</h3>
       <span className="v3-spacer"/><CardCompletionFilter includeCompleted={includeCompleted} onChange={onChange}/>
