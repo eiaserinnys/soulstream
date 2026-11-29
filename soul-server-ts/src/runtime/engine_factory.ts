@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import type { Logger } from "pino";
 
 import type { Env } from "../config.js";
@@ -13,6 +14,7 @@ import type { AntigravityCliPathResolution, CodexCliPathResolution } from "@soul
 import type { McpConfigService, ResolvedMcpServer } from "../mcp_config_service.js";
 import { localInternalMcpUrl } from "../mcp/endpoint_paths.js";
 import { withFullSessionCredential } from "../runner/full_session_credential.js";
+import { appendReadkitMcpServer, resolveReadkitRunnerEntry } from "../readkit/mcp_config.js";
 import type { EngineFactory } from "../task/task_executor.js";
 import type { ModelCatalogConfig } from "@soulstream/model-catalog";
 
@@ -30,7 +32,7 @@ type EngineFactoryEnv = Pick<
   | "MCP_INTERNAL_PORT"
   | "MCP_PATH"
   | "SOUL_RUNNER_STATE_DIR"
-> & Partial<Pick<Env, "OPENCODE_CLI_PATH">>;
+> & Partial<Pick<Env, "OPENCODE_CLI_PATH" | "SOUL_READKIT_MCP" | "SOUL_RUNNER_ARTIFACT_DIR">>;
 
 export interface CreateEngineFactoryParams {
   env: EngineFactoryEnv;
@@ -70,6 +72,13 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
 
   return (agent, backendOverride, agentSessionId) => {
     const backend = backendOverride ?? agent.backend;
+    const profileServers = mcpConfigService.resolveMcpProfile(agent)?.mcp_servers;
+    const runnerEntry = profileServers && env.SOUL_READKIT_MCP !== "off"
+      ? resolveReadkitRunnerEntry(env.SOUL_RUNNER_ARTIFACT_DIR, import.meta.url)
+      : undefined;
+    const mcpServers = appendReadkitMcpServer(
+      profileServers, env.SOUL_READKIT_MCP, runnerEntry && existsSync(runnerEntry) ? runnerEntry : undefined,
+    );
     /**
      * in-process 경로는 restricted 판정에서 내려오지 않으므로 여기서 만드는
      * 엔진은 모두 full 세션이다. 러너 경로와 같은 변환 함수로 엔진에 넘기는
@@ -97,7 +106,7 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
     if (backend === "antigravity") {
       const input = credentialedInput(
         antigravityProcessEnv,
-        mcpConfigService.resolveMcpProfile(agent)?.mcp_servers,
+        mcpServers,
       );
       return new AntigravityEngineAdapter({
         workspaceDir: agent.workspace_dir,
@@ -117,7 +126,7 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
     if (backend === "opencode") {
       const input = credentialedInput(
         process.env,
-        mcpConfigService.resolveMcpProfile(agent)?.mcp_servers,
+        mcpServers,
       );
       return new OpenCodeEngineAdapter({
         workspaceDir: agent.workspace_dir,
@@ -132,7 +141,7 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
     if (backend === "codex") {
       const input = credentialedInput(
         codexProcessEnv,
-        mcpConfigService.resolveMcpProfile(agent)?.mcp_servers,
+        mcpServers,
       );
       const resolvedMcpServers = input.servers;
       if (env.CODEX_ADAPTER_MODE === "app-server") {
@@ -177,7 +186,7 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
     if (backend === "claude") {
       const input = credentialedInput(
         buildClaudeProcessEnv(),
-        mcpConfigService.resolveMcpProfile(agent)?.mcp_servers,
+        mcpServers,
       );
       const resolvedMcpServers = input.servers;
       return new ClaudeEngineAdapter(
