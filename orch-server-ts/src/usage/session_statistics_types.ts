@@ -6,6 +6,7 @@ import type {
 import type { BoardAccess } from "../board/board_access.js";
 import type { FolderRecord } from "../folders/folder_route_access.js";
 import type { CanonicalSessionStatisticsRow } from "./session_statistics_canonical_sql.js";
+import type { SessionSubagentUsage } from "../control_plane/repositories/turn_usage_subagent_reader.js";
 
 export type SessionStatisticsReadRequest = {
   query: UsageStatsQuery;
@@ -34,6 +35,7 @@ export type SessionStatisticsReadResult = {
   sessions: readonly SessionStatisticsScopeSession[];
   rows: readonly CanonicalSessionStatisticsRow[];
   costDecimals: ReadonlyMap<string, string>;
+  subagentUsage?: ReadonlyMap<string, SessionSubagentUsage>;
 };
 
 export type SessionStatisticsRepositoryPort = {
