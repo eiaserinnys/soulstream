@@ -467,6 +467,23 @@ class SweepFolder(DashboardFixture, LocaleFake):
     pass
 
 
+def check_folder_header(header):
+    metrics = header.evaluate("""header => {
+      const [back, status, editor, actions] = header.children;
+      const title = editor.querySelector('.v3-task-title-button');
+      const [star, menu] = actions.querySelectorAll('button');
+      const boxes = [back, status, editor, star, menu].map(el => el.getBoundingClientRect());
+      return {title: title.clientWidth, titleText: title.scrollWidth,
+        statusTitle: status.title, statusText: status.lastElementChild.textContent,
+        controls: [boxes[3].width, boxes[4].width],
+        clear: boxes.every((box, index) => !index || boxes[index - 1].right <= box.left + .5)};
+    }""")
+    assert metrics["title"] >= min(120, metrics["titleText"]), metrics
+    assert metrics["clear"] and all(metrics["controls"]), metrics
+    assert metrics["statusTitle"] == metrics["statusText"], metrics
+    return metrics
+
+
 def sweep(browser, base, out, notes, operations, language):
     fake = CjkCards(language)
     fake.preferences["language"] = language
@@ -532,13 +549,13 @@ def sweep(browser, base, out, notes, operations, language):
         history = page.locator(".v3-runs")
         row = history.locator(f'[data-session-id="{RUN["agentSessionId"]}"]')
         expect(row).to_be_visible()
-        for width in (360, 375, 390, 430, 481, 760, 761, 768, 834, 900, 1024, 1280, 1440):
+        header = page.locator(".v3-main .v3-folder-panel-header")
+        for width in (360, 375, 390, 430, 481, 760, 761, 768, 834, 900, 901, 940, 945, 1023, 1024, 1280, 1440):
             page.set_viewport_size({"width": width, "height": 900 if width > 760 else 800})
             row.scroll_into_view_if_needed()
             metrics = check_run_row(row, language)
-            if language == "zh-Hans" and width <= 430:
+            if width <= 430:
                 assert metrics["status"] == copy_for(language, "ui")["session"]["status"]["running"], metrics
-                assert metrics["statusFits"], metrics
             operations.append(f"- {language} 폴더 {width}px · {metrics}.")
             if width == 360 or (width == 390 and language in ("en", "zh-Hans")):
                 record(page, out, notes, language, "run-history", width, history)
@@ -546,6 +563,21 @@ def sweep(browser, base, out, notes, operations, language):
                 record(page, out, notes, language, "folder", width, page.locator(".v3-main"))
             if language == "ja" and width == 834:
                 record(page, out, notes, language, "run-history", width, history)
+            if language == "en" and width == 940:
+                record(page, out, notes, language, "folder", width, page.locator(".v3-main"))
+            if width in (360, 834, 1024, 1280):
+                head = check_folder_header(header)
+                operations.append(f"- {language} 폴더 머리 {width}px · {head}.")
+                if (language, width) in (("ja", 360), ("en", 1024), ("en", 1280)):
+                    header.scroll_into_view_if_needed()
+                    record(page, out, notes, language, "folder-head", width, header)
+        minimum = None
+        for width in range(761, 1024):
+            page.set_viewport_size({"width": width, "height": 900})
+            band = measure_run_row(row)
+            assert band["title"] >= 96 and not band["overlap"] and band["statusFits"], (width, band)
+            minimum = min(minimum, band["title"]) if minimum is not None else band["title"]
+        operations.append(f"- {language} 폴더 761~1023px 전 폭 · 최소 제목 {minimum}px, 칩 잘림 및 겹침 없음.")
         if language == "en":
             page.set_viewport_size({"width": 1440, "height": 900})
             folder_menu = page.get_by_role("button", name="Folder menu", exact=True).first
@@ -567,7 +599,26 @@ def sweep(browser, base, out, notes, operations, language):
     fake.preferences["language"] = language
     context, page, _ = page_for(browser, base, 1024, language, fake)
     try:
-        page.locator(f'[data-card-id="{DETAIL_ID}"] .v3-postit-open').click()
+        card = page.locator(f'[data-card-id="{DETAIL_ID}"] .v3-postit-open')
+        expect(card).to_be_visible()
+        for width in (768, 834, 940):
+            page.set_viewport_size({"width": width, "height": 900})
+            card.scroll_into_view_if_needed()
+            home = card.evaluate("""card => {
+              const main = card.closest('.v3-main');
+              const surface = card.closest('.v3-planner').getBoundingClientRect();
+              const board = card.closest('.v3-card-board').getBoundingClientRect();
+              const postit = card.getBoundingClientRect();
+              const margin = parseFloat(getComputedStyle(main).getPropertyValue('--v3-main-columns-outer-margin'));
+              return {left: surface.left, right: surface.right, margin,
+                postitWidth: Math.round(postit.width), visible: postit.left >= board.left && postit.right <= board.right};
+            }""")
+            assert abs(width - home["right"] - home["margin"]) <= 1 and home["visible"], (width, home)
+            operations.append(f"- {language} 홈 {width}px · {home}.")
+            if width == 834 and language in ("en", "ja"):
+                record(page, out, notes, language, "home", width, page.get_by_test_id("card-home"))
+        page.set_viewport_size({"width": 1024, "height": 900})
+        card.click()
         detail = page.get_by_test_id("card-detail")
         tab_label = copy_for(language, "cards")["sessionTab"]
         detail.get_by_role("tab", name=re.compile(re.escape(tab_label))).click()
@@ -577,6 +628,32 @@ def sweep(browser, base, out, notes, operations, language):
         operations.append(f"- {language} 카드 Runs 1024px · {metrics}.")
         if language == "en":
             record(page, out, notes, language, "card-runs", 1024, detail)
+        for width in (768, 834, 940):
+            page.set_viewport_size({"width": width, "height": 900})
+            page.wait_for_function("""() => {
+              const panel = document.querySelector('[data-testid="v3-card-workspace"]');
+              return panel.closest('.v3-workspace-scrim').clientWidth === innerWidth
+                && Number(panel.dataset.pairWidthPx) === Math.round(panel.clientWidth);
+            }""")
+            metrics = check_run_row(row, language)
+            metadata = detail.locator(".v3-task-default-values").evaluate("""values => {
+              const items = [...values.children];
+              const singleLines = items.every(item => item.getBoundingClientRect().height <=
+                parseFloat(getComputedStyle(item).lineHeight) + .5);
+              return {singleLines, detailWidth: values.closest('[data-testid="card-detail"]').clientWidth};
+            }""")
+            assert metadata["singleLines"], (language, width, metadata)
+            operations.append(f"- {language} 카드 Runs {width}px · {metrics}, {metadata}.")
+            if (language, width) in (("en", 834), ("ja", 834), ("ko", 768)):
+                record(page, out, notes, language, "card-runs", width, detail)
+        if language == "en":
+            page.set_viewport_size({"width": 834, "height": 900})
+            row.get_by_role("button").first.click()
+            chat = page.get_by_test_id("v3-card-session-chat").locator("textarea")
+            expect(chat).to_be_editable()
+            chat.fill("Tablet chat draft")
+            expect(chat).to_have_value("Tablet chat draft")
+            operations.append("- en 834px 카드 Runs에서 세션을 열고 채팅 입력에 초안을 작성했다.")
     finally:
         context.close()
 
@@ -603,8 +680,8 @@ class SweepCardRun(CjkCards):
         return super().handle(route)
 
 
-def check_run_row(row, language):
-    metrics = row.evaluate("""row => {
+def measure_run_row(row):
+    return row.evaluate("""row => {
       const title = row.querySelector('.v3-run-title-line strong');
       const badge = row.querySelector('.v3-run-number');
       const full = badge.querySelector('.v3-run-number-full');
@@ -619,15 +696,21 @@ def check_run_row(row, language):
       return {row: row.clientWidth, title: title.clientWidth, titleText: title.scrollWidth,
         number: hidden ? null : (displayed(full) ? full : short).textContent,
         badgeInTree: displayed(badge), status: status.textContent.trim(),
-        statusFits: status.scrollWidth <= status.clientWidth + 1,
+        statusWidth: status.clientWidth, statusTextWidth: status.scrollWidth,
+        statusFits: status.scrollWidth <= status.clientWidth,
         overlap: overlaps(box(title), trail) || (!hidden && (overlaps(box(badge), trail) || overlaps(box(badge), box(title)))),
         page: document.documentElement.scrollWidth, viewport: innerWidth};
     }""")
+
+
+def check_run_row(row, language):
+    metrics = measure_run_row(row)
     full = copy_for(language, "sessions")["sessionNumber"].replace("{{number}}", "1")
     number = None if metrics["row"] <= 320 else "#1" if metrics["row"] <= 400 else full
     assert metrics["title"] >= min(96, metrics["titleText"]) and metrics["title"] > 0, metrics
     assert metrics["number"] == number and metrics["badgeInTree"] and not metrics["overlap"], metrics
     assert metrics["page"] <= metrics["viewport"], metrics
+    assert metrics["statusFits"], metrics
     expect(row.get_by_role("button").first).to_have_accessible_name(re.compile(re.escape(full)))
     if number:
         expect(row.get_by_role("button").first).to_have_accessible_name(re.compile(re.escape(number)))

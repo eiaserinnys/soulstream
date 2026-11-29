@@ -610,6 +610,27 @@
   border-bottom: 1px solid var(--border);
 }
 .v3-panel-header + .v3-detail-scroll { padding-top: 0; }
+.v3-panel-header.v3-folder-panel-header {
+  flex-wrap: nowrap;
+}
+
+.v3-folder-panel-header .v3-task-title-editor {
+  min-inline-size: 120px;
+}
+
+.v3-folder-panel-header > .v3-status-chip {
+  min-inline-size: 0;
+  flex: 0 1 auto;
+  gap: var(--v3-space-1);
+  padding-inline: var(--v3-space-1);
+}
+
+.v3-folder-panel-header > .v3-status-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .v3-panel-header ~ .v3-chat-content [data-slot="chat-root"],
 .v3-panel-header ~ .v3-chat-content [data-virtuoso-scroller="true"] { padding-top: 0; }
 @media (max-width: 759px) {

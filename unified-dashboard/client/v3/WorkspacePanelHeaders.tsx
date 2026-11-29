@@ -15,9 +15,9 @@ export function FolderPanelHeader({ title, onRename, backLabel, onBack, inline, 
   backLabel: string; onBack(): void; inline?: boolean;
   status?: { value: string; icon: ReactNode; label: string }; actions: ReactNode;
 }) {
-  return <header className={`v3-panel-header v3-folder-header${inline ? " v3-inline-folder-header" : " v3-workspace-toolbar"}`}>
+  return <header className={`v3-panel-header v3-folder-header v3-folder-panel-header${inline ? " v3-inline-folder-header" : " v3-workspace-toolbar"}`}>
     <DashboardIconCap label={backLabel} onClick={onBack}><ArrowLeft className="h-4 w-4" aria-hidden="true"/></DashboardIconCap>
-    {status ? <span className={`v3-status-chip v3-status-chip--${status.value}`}>{status.icon} {status.label}</span> : null}
+    {status ? <span className={`v3-status-chip v3-status-chip--${status.value}`} title={status.label}>{status.icon}<span>{status.label}</span></span> : null}
     <FolderTitleEditor title={title} onRename={onRename} headingLevel={1}/>
     <div className="v3-folder-header-actions">{actions}</div>
   </header>;

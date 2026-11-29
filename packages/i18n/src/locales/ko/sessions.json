@@ -162,7 +162,7 @@
   "sessionMissingRefresh": "세션을 찾을 수 없습니다. 목록을 새로 고쳐주세요.",
   "sessionNumber": "세션 #{{number}}",
   "sessionSearch": "세션 검색",
-  "sessionStatus": "세션 {{status}}",
+  "sessionStatus": "{{status}}",
   "sharedMaterials": "함께 전달할 자료",
   "shellChanges": "셸로 고친 파일은 여기 나옵니다",
   "snapshotTime": " · {{time}} 기준",
