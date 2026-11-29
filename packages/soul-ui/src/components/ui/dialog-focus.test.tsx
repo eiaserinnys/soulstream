@@ -1,8 +1,9 @@
 /** @vitest-environment jsdom */
+import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Dialog, DialogPopup, DialogTitle } from "./dialog";
+import { Dialog, DialogPopup, DialogTitle, DialogTrigger } from "./dialog";
 
 describe("dialog keyboard focus", () => {
   const host = document.createElement("div");
@@ -36,5 +37,61 @@ describe("dialog keyboard focus", () => {
     expect(onKeyDown).toHaveBeenCalledOnce();
     expect(document.activeElement).toBe(last);
     expect(document.activeElement).not.toBe(first);
+  });
+
+  it("keeps focus moved by a dialog confirmation", async () => {
+    function Scene() {
+      const [open, setOpen] = useState(false);
+      const next = useRef<HTMLButtonElement>(null);
+      return <>
+        <button id="opener" onClick={() => setOpen(true)}>Open</button>
+        <button id="next" ref={next}>Next action</button>
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogPopup showCloseButton={false}>
+            <DialogTitle>Confirm change</DialogTitle>
+            <button id="confirm" onClick={() => {
+              next.current?.focus();
+              setOpen(false);
+            }}>Confirm change</button>
+          </DialogPopup>
+        </Dialog>
+      </>;
+    }
+    flushSync(() => root.render(<Scene />));
+    const opener = host.querySelector<HTMLButtonElement>("#opener")!;
+    opener.focus();
+    flushSync(() => opener.click());
+    const confirm = document.querySelector<HTMLButtonElement>("#confirm")!;
+    confirm.focus();
+    flushSync(() => confirm.click());
+    await vi.waitFor(() => expect(document.querySelector("#confirm")).toBeNull());
+    expect(document.activeElement).toBe(host.querySelector("#next"));
+  });
+
+  it("falls back to the dialog trigger when the previously focused element becomes inert", async () => {
+    function Scene() {
+      const [open, setOpen] = useState(false);
+      const [inert, setInert] = useState(false);
+      return <Dialog open={open} onOpenChange={setOpen} triggerId="default-trigger">
+        <DialogTrigger id="default-trigger">Default trigger</DialogTrigger>
+        <div inert={inert}><button id="other-opener" onClick={() => setOpen(true)}>Other opener</button></div>
+        <DialogPopup showCloseButton={false}>
+          <DialogTitle>Confirm change</DialogTitle>
+          <button id="make-inert" onClick={() => setInert(true)}>Make opener inert</button>
+          <button id="close" onClick={() => setOpen(false)}>Close</button>
+        </DialogPopup>
+      </Dialog>;
+    }
+    flushSync(() => root.render(<Scene />));
+    const opener = host.querySelector<HTMLButtonElement>("#other-opener")!;
+    opener.focus();
+    flushSync(() => opener.click());
+    const close = document.querySelector<HTMLButtonElement>("#close")!;
+    close.focus();
+    flushSync(() => document.querySelector<HTMLButtonElement>("#make-inert")!.click());
+    expect(opener.closest("[inert]")).not.toBeNull();
+    expect(document.activeElement).toBe(close);
+    flushSync(() => close.click());
+    await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector("#default-trigger")));
   });
 });

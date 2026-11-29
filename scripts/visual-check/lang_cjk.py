@@ -470,11 +470,15 @@ class SweepFolder(DashboardFixture, LocaleFake):
 def sweep(browser, base, out, notes, operations, language):
     fake = CjkCards(language)
     fake.preferences["language"] = language
+    fake.detail["card"]["now"]["updatedAt"] = "2026-11-28T04:30:00Z"
     context, page, _ = page_for(browser, base, 360, language, fake)
     try:
         page.locator(f'[data-card-id="{DETAIL_ID}"] .v3-postit-open').click()
         detail = page.get_by_test_id("card-detail")
         cards = copy_for(language, "cards")
+        updated = cards["updatedAt"].replace("{{time}}", "13:30")
+        expect(detail.get_by_test_id("card-now-panel").locator("time")).to_have_text(updated)
+        operations.append(f"- {language} 360px 카드 상황판 갱신 시각 `{updated}` 표시.")
         short, full = cards["answerPlaceholder"], cards["answerFreely"]
         label = full if short in full else copy_for(language, "ui")["shortLabelWithFull"].replace("{{short}}", short).replace("{{full}}", full)
         composer = detail.get_by_role("textbox", name=label, exact=True)
