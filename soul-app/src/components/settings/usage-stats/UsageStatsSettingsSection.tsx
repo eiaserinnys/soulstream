@@ -114,7 +114,12 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
   const { overview, detail: selectedDetail, state, retry } = useUsageStats(query, selectedDate);
   const provider = modelFilter.provider;
   const modelOptions = overview
-    ? buildUsageStatsModelOptions(overview.options).map(option => option.provider === null && option.model === null
+    ? buildUsageStatsModelOptions({
+      ...overview.options,
+      providers: overview.options.providers.map(option => option.provider === 'unknown'
+        ? { ...option, label: translate('admin:stats.unknownProvider') }
+        : option),
+    }).map(option => option.provider === null && option.model === null
       ? { ...option, label: ALL_MODEL_FILTER.label }
       : option)
     : [ALL_MODEL_FILTER];

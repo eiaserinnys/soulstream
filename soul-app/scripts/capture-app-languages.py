@@ -184,6 +184,75 @@ def no_hangul(locator):
     assert not any(re.search("[가-힣]", value) for value in copy), copy
 
 
+def verify_usage_stats_model_picker(page, base, output, results):
+    labels = {
+        "en": ("Model", "All models", "Unknown provider"),
+        "ja": ("モデル", "すべてのモデル", "プロバイダー未確認"),
+        "zh-Hans": ("模型", "所有模型", "提供方未知"),
+        "ko": ("모델", "모든 모델", "공급자 미확인"),
+    }
+    page.clock.set_fixed_time("2026-10-18T12:00:00+09:00")
+    for lang, (model, all_models, unknown) in labels.items():
+        for width, height in ((375, 812), (834, 1210)):
+            page.set_viewport_size({"width": width, "height": height})
+            page.goto(f"{base}{PREFIX}index.html?section=nativeSettings&entry=modal&theme=dark&lang={lang}&usageStats=fixture")
+            page.get_by_test_id("settings-category-usage-stats").click()
+            page.get_by_test_id("usage-stats-total-tokens").wait_for()
+            filters = page.get_by_test_id("usage-stats-filters")
+            trigger = filters.get_by_role("button", name=re.compile(rf"^{re.escape(model)}: "))
+            expect(trigger).to_have_attribute("aria-label", f"{model}: {all_models}")
+            trigger.click()
+            picker = page.get_by_role("dialog").filter(has=page.get_by_role("textbox"))
+            if lang != "ko":
+                no_hangul(picker)
+            picker.get_by_role("button", name=unknown, exact=True).click()
+            expect(picker).to_be_hidden()
+            expect(trigger).to_have_attribute("aria-label", f"{model}: {unknown}")
+            after_pick = trigger.get_attribute("aria-label")
+            if lang == "en" and width == 375:
+                filters.scroll_into_view_if_needed()
+                page.screenshot(path=output / "r8-en-usage-stats-model-375.png")
+                page.set_viewport_size({"width": 320, "height": 700})
+                expect(trigger).to_have_attribute("aria-label", f"{model}: {unknown}")
+                label = trigger.get_by_text(unknown, exact=True)
+                measure = label.evaluate("""label => {
+                  const button = label.closest('[role="button"]');
+                  const arrow = [...button.querySelectorAll('[aria-hidden="true"]')]
+                    .find(element => element.textContent === '⌄').getBoundingClientRect();
+                  const area = button.getBoundingClientRect();
+                  const bounds = label.getBoundingClientRect();
+                  const range = document.createRange();
+                  range.selectNodeContents(label);
+                  const lines = [...range.getClientRects()];
+                  const style = getComputedStyle(label);
+                  return { labelWidth: bounds.width, textWidth: range.getBoundingClientRect().width,
+                    oneLine: lines.every(line => Math.abs(line.top - lines[0].top) < 1) &&
+                      (style.webkitLineClamp === '1' || style.whiteSpace === 'nowrap'),
+                    ellipsis: style.textOverflow === 'ellipsis' && style.overflowX === 'hidden',
+                    arrowInside: arrow.left >= bounds.right && arrow.right <= area.right &&
+                      arrow.top >= area.top && arrow.bottom <= area.bottom,
+                    documentWidth: document.documentElement.scrollWidth };
+                }""")
+                assert 0 < measure["labelWidth"] < measure["textWidth"], measure
+                assert measure["oneLine"] and measure["ellipsis"] and measure["arrowInside"], measure
+                assert measure["documentWidth"] <= 320, measure
+                filters.scroll_into_view_if_needed()
+                page.screenshot(path=output / "r8-en-usage-stats-model-320.png")
+                results["r8-en-320"] = measure
+                page.set_viewport_size({"width": width, "height": height})
+            trigger.click()
+            picker.get_by_role("button", name=all_models, exact=True).click()
+            expect(picker).to_be_hidden()
+            row = page.get_by_test_id("usage-stats-model-row-unknown-provider")
+            expect(row.get_by_text(unknown, exact=True)).to_be_visible()
+            row.click()
+            expect(trigger).to_have_attribute("aria-label", f"{model}: {unknown}")
+            if lang == "en" and width == 834:
+                filters.scroll_into_view_if_needed()
+                page.screenshot(path=output / "r8-en-usage-stats-model-834.png")
+            results[f"r8-{lang}-{width}"] = {"afterPick": after_pick, "afterRow": trigger.get_attribute("aria-label")}
+
+
 def verify_tablet_search(page, base, output, results):
     url = f"{base}{PREFIX}index.html?section=entryShell&safeArea=fixture&theme=dark"
     search_checks["verify_tablet_search"](page, url, output, results, TABLET_MENU, SEARCH_PLACEHOLDER, no_hangul)
@@ -373,6 +442,7 @@ def capture_round_two(browser, base, output, planner_baseline):
     verify_shell(page, base, output, results)
     verify_policy_and_persistent(page, base, output, results)
     verify_tablet_card_view(page, base, output, results)
+    verify_usage_stats_model_picker(page, base, output, results)
     results["planner"] = planner_columns(page, base)
     assert results["planner"] == json.loads(planner_baseline.read_text()), results["planner"]
     context.close()
@@ -465,6 +535,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True, help="Directory for PNG captures and measurements")
     parser.add_argument("--planner-only", action="store_true", help="Measure the other evenRows callers on the baseline bundle")
     parser.add_argument("--tablet-search-only", action="store_true", help="Check tablet search placeholders")
+    parser.add_argument("--usage-stats-only", action="store_true", help="Check usage statistics model selection")
     parser.add_argument("--planner-baseline", type=Path, help="Run round-two checks and compare planner columns to this JSON")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
@@ -482,6 +553,12 @@ def main():
                 elif args.tablet_search_only:
                     results = {}
                     verify_tablet_search(browser.new_page(), base, args.output, results)
+                elif args.usage_stats_only:
+                    context = browser.new_context(timezone_id="Asia/Seoul")
+                    context.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
+                    results = {}
+                    verify_usage_stats_model_picker(context.new_page(), base, args.output, results)
+                    context.close()
                 elif args.planner_baseline:
                     results = capture_round_two(browser, base, args.output, args.planner_baseline)
                 else:
@@ -491,6 +568,8 @@ def main():
             server.shutdown()
             worker.join()
     report = "planner-before.json" if args.planner_only else "app-languages-r2.json" if args.planner_baseline else "app-languages.json"
+    if args.usage_stats_only:
+        report = "app-languages-r8.json"
     (args.output / report).write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n")
     print(f"Captured {len(results)} app language checks.")
 
