@@ -10,6 +10,7 @@ async function observe(page: Page) {
   page.on('pageerror', error => errors.push(error.message));
   page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigations.push(new URL(frame.url()).pathname); });
   await page.addInitScript(() => {
+    if (window !== window.top) return;
     localStorage.setItem('ls.webglGlass', '0');
     const postMessage = ServiceWorker.prototype.postMessage;
     ServiceWorker.prototype.postMessage = function(message, ...rest) {

@@ -65,6 +65,14 @@ describe("one reload decision", () => {
       expect(document.querySelector('[data-sw-update-banner]')?.textContent).toContain("작성 중인 내용을 확인한 뒤 새로고침합니다");
       document.body.replaceChildren();
       expect(await createDashboardReloadCoordinator({ ...env, hasPendingEdits: () => false, hasAttachments: () => false }).request(undefined, false)).toBe(false);
+      expect(document.querySelector('[data-sw-update-banner]')?.textContent).toContain("새 버전이 나왔습니다");
+    } finally { unregister(); document.body.replaceChildren(); }
+  });
+  it("keeps the draft message for a service worker when a reader has pending edits", async () => {
+    const unregister = registerDashboardReader();
+    try {
+      const owner = createDashboardReloadCoordinator({ document, reload: vi.fn(), hasPendingEdits: () => true, hasAttachments: () => false, flushPendingEdits: async () => true });
+      expect(await owner.request(undefined, false)).toBe(false);
       expect(document.querySelector('[data-sw-update-banner]')?.textContent).toContain("작성 중인 내용을 확인한 뒤 새로고침합니다");
     } finally { unregister(); document.body.replaceChildren(); }
   });

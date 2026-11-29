@@ -22,7 +22,8 @@ createServer(async (request, response) => {
   }
   if (path.startsWith('/api/')) {
     response.setHeader('Content-Type', 'application/json');
-    const data = path === '/api/auth/config' ? { authEnabled: true, devModeEnabled: false }
+    const data = path === '/api/config/settings' ? { categories: [] }
+      : path === '/api/auth/config' ? { authEnabled: true, devModeEnabled: false }
       : path === '/api/auth/status' ? { authenticated: true, user: { email: 'sw-fixture@example.test', name: 'SW fixture', isAdmin: true } }
       : path === '/api/user/preferences' ? { preferences: { chatFontSize: 17, glass: { enabled: false } }, hasBackground: false }
       : {};
