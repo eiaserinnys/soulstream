@@ -199,16 +199,14 @@ describe("TurnSummaryCatchUpSweep", () => {
     );
   });
 
-  it("does not query while turn summaries are disabled", async () => {
-    const { sweep, listCatchUpCandidates, info } = createSweep({
-      candidates: CANDIDATES,
+  it("requests only persistent sessions while turn summaries are disabled", async () => {
+    const { sweep, listCatchUpCandidates, enqueue } = createSweep({
+      candidates: [CANDIDATES[0]!], outcomes: [{ status: "stored" }],
       config: { ...BASE_CONFIG, turnEnabled: false },
     });
-
     await sweep.sweep();
-
-    expect(listCatchUpCandidates).not.toHaveBeenCalled();
-    expect(info).not.toHaveBeenCalled();
+    expect(listCatchUpCandidates).toHaveBeenCalledWith(expect.objectContaining({ persistentOnly: true }));
+    expect(enqueue).toHaveBeenCalledWith(CANDIDATES[0]);
   });
 
   it("runs the first round about a minute after start", async () => {

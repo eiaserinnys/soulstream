@@ -697,6 +697,19 @@ describe("turn summary model chain", () => {
     expect(codex.generate.mock.calls[0]![2]).toMatchObject({ maxAttempts: 1 });
   });
 
+  it("moves on after a timeout when the handoff flag is set", async () => {
+    const { chain, antigravity } = build({ claude: () => { throw coded("CLAUDE_TIMEOUT"); } });
+    const result = await chain.summarize(input, { ...chainConfig, fallbackOnAnyError: ["turn"] });
+    expect(result.model).toBe("gemini-4-hydrogen");
+    expect(antigravity.generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the enabled session chain's timeout behavior when only turn fallback is enabled", async () => {
+    const { chain, codex } = build({ purpose: "session", claude: () => { throw coded("CLAUDE_TIMEOUT"); } });
+    await expect(chain.summarize(input, { ...chainConfig, fallbackOnAnyError: ["turn"] })).rejects.toMatchObject({ cause: { code: "CLAUDE_TIMEOUT" } });
+    expect(codex.generate).not.toHaveBeenCalled();
+  });
+
   it("does not move on when claude times out", async () => {
     const { chain, antigravity, codex } = build({ claude: () => { throw coded("CLAUDE_TIMEOUT"); } });
     await expect(chain.summarize(input, chainConfig)).rejects.toMatchObject({ cause: { code: "CLAUDE_TIMEOUT" } });

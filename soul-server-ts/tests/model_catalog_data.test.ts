@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
+  ModelCatalogSchema,
   findModelProvider,
   findModelRow,
   modelDisplayName,
@@ -965,5 +966,23 @@ describe("persistent settings fallback defaults", () => {
   it("returns undefined when no persistent settings entry exists", () => {
     expect(readStoredPersistentSettings([], defaults)).toBeUndefined();
     expect(readStoredPersistentSettings(undefined, defaults)).toBeUndefined();
+  });
+});
+
+
+describe("persistent handoff defaults", () => {
+  it("uses known summary-selectable presets", () => {
+    const defaults = catalog.task_defaults.persistent_handoff_summary!;
+    expect(Object.keys(defaults).length).toBeGreaterThan(0);
+    for (const id of Object.values(defaults)) {
+      const preset = catalog.presets.find((item) => item.id === id);
+      expect(preset).toBeDefined();
+      expect(["claude", "codex", "antigravity"]).toContain(preset!.backend);
+      if (preset!.backend === "claude") expect(Object.keys(preset!.env ?? {}).some((key) => key.startsWith("ANTHROPIC_"))).toBe(false);
+    }
+  });
+  it("rejects unknown preset ids", () => {
+    expect(() => ModelCatalogSchema.parse({ ...catalog, task_defaults: { ...catalog.task_defaults,
+      persistent_handoff_summary: { claude: "missing-preset" } } })).toThrow();
   });
 });

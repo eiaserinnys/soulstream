@@ -223,6 +223,7 @@ export const ModelCatalogSchema = z.object({
     turn_summary: z.object({ model_preset: z.string().trim().min(1) }),
     turn_story: z.object({ model_preset: z.string().trim().min(1) }),
     instruction_extraction: z.object({ model_preset: z.string().trim().min(1) }),
+    persistent_handoff_summary: z.partialRecord(z.enum(MODEL_PRESET_PROVIDERS), z.string().trim().min(1)).optional(),
     turn_summary_preferred: z.object({ model_presets: z.array(z.string().trim().min(1)) }).optional(),
   }),
   provider_model_prefixes: z.array(z.object({
@@ -294,7 +295,7 @@ export const ModelCatalogSchema = z.object({
       }
     }
   }
-  const { turn_summary_preferred: preferred, ...singlePresetTasks } = catalog.task_defaults;
+  const { turn_summary_preferred: preferred, persistent_handoff_summary: handoff, ...singlePresetTasks } = catalog.task_defaults;
   for (const [index, presetId] of (preferred?.model_presets ?? []).entries()) {
     if (presetIds.has(presetId)) continue;
     ctx.addIssue({
@@ -302,6 +303,10 @@ export const ModelCatalogSchema = z.object({
       path: ["task_defaults", "turn_summary_preferred", "model_presets", index],
       message: `task_defaults.turn_summary_preferred.model_presets "${presetId}" is not a known model preset`,
     });
+  }
+  for (const [provider, presetId] of Object.entries(handoff ?? {})) {
+    if (presetIds.has(presetId)) continue;
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["task_defaults", "persistent_handoff_summary", provider], message: "Unknown handoff preset: " + presetId });
   }
   for (const [task, value] of Object.entries(singlePresetTasks)) {
     if (presetIds.has(value.model_preset)) continue;
