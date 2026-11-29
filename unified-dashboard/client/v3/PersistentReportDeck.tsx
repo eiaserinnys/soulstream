@@ -13,6 +13,7 @@ import { usePersistentCardCompletion, type CardTransition } from './usePersisten
 import { UndoCountdownRing } from './UndoCountdownRing';
 import { ChevronLeft, ChevronRight, Link, Maximize2, Minimize2, PanelRightOpen } from 'lucide-react';
 import { useCardStore } from '@seosoyoung/soul-ui/cards/card-store';
+import { useShallow } from 'zustand/react/shallow';
 import { cardRequest } from '@seosoyoung/soul-ui/cards/card-api';
 import type { CardRow } from '@seosoyoung/soul-ui/cards/card-types';
 import '@seosoyoung/soul-ui/components/chat-ui/chat-ui.css';
@@ -45,9 +46,9 @@ export function PersistentReportDeck({ sessionId, focusInput, dismissReport, not
     : visibleKey;
   const selectKey = useCallback((key: string) => { setLocalVisibleKey(key); report.view(key); }, [report]);
   const pendingCardNumbers = useRef(new Set<number>()).current;
-  const byId = useCardStore(state => state.byId);
   const numbers = [...new Set(entries.flatMap(entry => entry.card_numbers))].sort((a, b) => a - b);
   const numbersKey = JSON.stringify(numbers);
+  const knownNumbers = useCardStore(useShallow(state => numbers.filter(number => Object.values(state.byId).some(card => card.number === number))));
   const lookupScope = useRef({ key: numbersKey, numbers, missing: new Set<number>() });
   if (lookupScope.current.key !== numbersKey) lookupScope.current = { key: numbersKey, numbers, missing: new Set() };
   const pendingLookup = useRef<Promise<void> | null>(null);
@@ -67,9 +68,9 @@ export function PersistentReportDeck({ sessionId, focusInput, dismissReport, not
     return lookup;
   }, []);
   useEffect(() => {
-    const known = new Set(Object.values(byId).map(card => card.number));
+    const known = new Set(knownNumbers);
     if (lookupScope.current.numbers.some(number => !known.has(number) && !lookupScope.current.missing.has(number))) void lookupCards();
-  }, [byId, numbersKey, lookupCards]);
+  }, [knownNumbers, numbersKey, lookupCards]);
   const index = Math.max(0, entries.findIndex(entry => entry.key === effectiveVisibleKey));
   const currentKey = entries[index]?.key ?? null;
   const activeExpandedKey = expandedKey === currentKey ? expandedKey : null;

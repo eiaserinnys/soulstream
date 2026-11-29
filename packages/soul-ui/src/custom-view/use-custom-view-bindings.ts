@@ -1,5 +1,7 @@
 import { useCardStore } from "../cards/card-store";
 import { useEffect, useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
+import type { CardRow } from "../cards/card-types";
 
 import type { CustomViewBindingData } from "./CustomViewRenderer";
 import { useCustomViewStore, type CustomViewProjection } from "../stores/custom-view-store";
@@ -10,7 +12,10 @@ function sessionTitle(session: { displayName?: string | null; prompt?: string; a
   return session.displayName || session.prompt || session.agentSessionId;
 }
 
-function taskProgress(snapshot: FolderSnapshot): { completed: number; total: number } {
+type BindingCard = Pick<CardRow, "id" | "title" | "status" | "archived" | "folderId">;
+type BindingSnapshot = { folder: FolderSnapshot["folder"]; cards: BindingCard[] };
+
+function taskProgress(snapshot: BindingSnapshot): { completed: number; total: number } {
   let completed = 0;
   let total = 0;
   for (const item of snapshot.cards) {
@@ -22,7 +27,7 @@ function taskProgress(snapshot: FolderSnapshot): { completed: number; total: num
 }
 
 function buildBindings(
-  taskSnapshots: readonly FolderSnapshot[],
+  taskSnapshots: readonly BindingSnapshot[],
   sessions: CustomViewBindingData["sessions"],
 ): CustomViewBindingData {
   const tasks: CustomViewBindingData["tasks"] = {};
@@ -44,8 +49,10 @@ function buildBindings(
 /** catalog·폴더 정본에서 <soul-bind> 라이브 바인딩 데이터를 만든다 (패널·타일 공용). */
 export function useCustomViewBindings(): CustomViewBindingData {
   const catalog = useDashboardStore((s) => s.catalog);
-  const cards = useCardStore(s=>s.byId);
   const taskById = useFolderCardStore((s) => s.byId);
+  const folderIds = Object.values(taskById).flatMap(projection=>projection.snapshot ? [projection.snapshot.folder.id] : []);
+  const cards = useCardStore(useShallow(s=>Object.values(s.byId).filter(card=>folderIds.includes(card.folderId))
+    .map(card=>JSON.stringify([card.id,card.title,card.status,card.archived,card.folderId]))));
 
   return useMemo(() => {
     const sessions: CustomViewBindingData["sessions"] = {};
@@ -66,7 +73,11 @@ export function useCustomViewBindings(): CustomViewBindingData {
     const taskSnapshots = Object.values(taskById)
       .map((projection) => projection.snapshot)
       .filter((snapshot): snapshot is FolderSnapshot => Boolean(snapshot));
-    return buildBindings(taskSnapshots.map(snapshot=>({...snapshot,cards:Object.values(cards).filter(card=>card.folderId===snapshot.folder.id)})), sessions);
+    const bindingCards:BindingCard[] = cards.map(value=>{
+      const [id,title,status,archived,folderId] = JSON.parse(value) as [string,string,CardRow["status"],boolean,string];
+      return {id,title,status,archived,folderId};
+    });
+    return buildBindings(taskSnapshots.map(snapshot=>({...snapshot,cards:bindingCards.filter(card=>card.folderId===snapshot.folder.id)})), sessions);
   }, [catalog?.sessionList, catalog?.sessions, taskById, cards]);
 }
 

@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import { SessionFilesPane } from "./SessionFilesPanel";
 import { useSessionFilesToggle } from "./use-session-files-toggle";
@@ -21,6 +21,11 @@ export function CardWorkspace({cardId,folders,onClose,onCloseChat,onOpenSession,
  onSampleChange?:ComponentProps<typeof CardDetailPane>["onSampleChange"];
 } & Omit<ComponentProps<typeof WorkspaceSessionColumn>,"chatClassName"|"chatTestId"|"resizeClassName"|"resizeTestId"|"onResize"|"onResizeKeyDown"|"cardSessionCount">) {
  const {t}=useTranslation();
+ const detailCallbacks=useRef({onClose,onOpenSession,onSampleChange});
+ detailCallbacks.current={onClose,onOpenSession,onSampleChange};
+ const closeDetail=useCallback(()=>detailCallbacks.current.onClose(),[]);
+ const openDetailSession=useCallback< ComponentProps<typeof CardDetailPane>["onOpenSession"]>((session,selection)=>detailCallbacks.current.onOpenSession(session,selection),[]);
+ const changeSample=useCallback<NonNullable<ComponentProps<typeof CardDetailPane>["onSampleChange"]>>(update=>detailCallbacks.current.onSampleChange?.(update),[]);
  const files=useSessionFilesToggle();
  const storedDetail=useCardStore(s=>s.details[cardId]);
  const cardDetail=sampleDetail??storedDetail;
@@ -63,7 +68,7 @@ export function CardWorkspace({cardId,folders,onClose,onCloseChat,onOpenSession,
   if(next!==undefined)update(next);
  };
  const panes=<>
-  <div className={files.open && chat.activeSession ? "v3-files-detail-hidden" : "v3-files-detail-visible"}><CardDetailPane cardId={cardId} folders={folders} onClose={onClose} onOpenSession={onOpenSession} initialSessionId={initialSessionId} sampleDetail={sampleDetail} sampleExecution={sampleExecution} onSampleChange={onSampleChange}/></div>
+  <div className={files.open && chat.activeSession ? "v3-files-detail-hidden" : "v3-files-detail-visible"}><CardDetailPane cardId={cardId} folders={folders} onClose={closeDetail} onOpenSession={openDetailSession} initialSessionId={initialSessionId} sampleDetail={sampleDetail} sampleExecution={sampleExecution} onSampleChange={onSampleChange?changeSample:undefined}/></div>
   {files.open && chat.activeSession && <SessionFilesPane sessionId={chat.activeSession.agentSessionId} storeScope={chat.storeScope} onClose={files.close} scrollTop={files.readScroll(chat.activeSession.agentSessionId)} onScroll={position=>files.saveScroll(chat.activeSession!.agentSessionId,position)} initiallyExpanded={files.readExpanded(chat.activeSession.agentSessionId)} onExpandedChange={value=>files.saveExpanded(chat.activeSession!.agentSessionId,value)} initiallySessionOpen={files.readSection(chat.activeSession!.agentSessionId, "session")} initiallyOtherOpen={files.readSection(chat.activeSession!.agentSessionId, "other")} onSectionChange={(section,value)=>files.saveSection(chat.activeSession!.agentSessionId,section,value)}/>}
   <WorkspaceSessionColumn cardSessionCount={cardSessionCount} filesOpen={files.open} onToggleFiles={files.toggle} {...chat} onClose={mobileMode?onCloseChat:undefined} chatClassName="" chatTestId="v3-card-session-chat" resizeClassName="v3-workspace-divider" resizeTestId="v3-card-workspace-divider" onResize={delta=>drag(delta,"middle")} onResizeKeyDown={event=>key(event,"middle")}
    separatorAria={{"aria-valuenow":resolved.cardWidth,"aria-valuemin":resolved.minimum,"aria-valuemax":resolved.totalWidth-resolved.gap-resolved.minimum,"aria-valuetext":t("cards.splitWidths", {card:Math.round(resolved.cardWidth),chat:Math.round(resolved.chatWidth)})}}/>

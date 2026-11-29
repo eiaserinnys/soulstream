@@ -1,5 +1,6 @@
 import {executeCard,resetCardExecutions,type CardExecutionResult} from "./card-execution";
 import { create } from "zustand";
+import { retainEqualValue } from "../lib/structural-sharing";
 import { cardRequest, cardPath, cardMutationKey, confirmCardItem, fetchCards, type CardTranslate } from "./card-api";
 import type { CardComment, CardDetail, CardRow } from "./card-types";
 let globalLists=0;
@@ -46,10 +47,11 @@ export const useCardStore = create<CardState>((set,get) => ({
       const rowSequence = rowSequences.get(card.id) ?? 0;
       if (current?.version === card.version && rowSequence > startedAt) continue;
       rowSequences.set(card.id, Math.max(rowSequence, startedAt));
-      if(current!==card){if(byId===s.byId)byId={...byId};byId[card.id]=card;}
+      const retained=retainEqualValue(current,card);
+      if(current!==retained){if(byId===s.byId)byId={...byId};byId[card.id]=retained;}
       const detail=details[card.id];
-      if(detail!==undefined&&detail.card.version<=card.version&&detail.card!==card)
-        {if(details===s.details)details={...details};details[card.id]={...detail,card};}
+      if(detail!==undefined&&detail.card.version<=card.version&&detail.card!==retained)
+        {if(details===s.details)details={...details};details[card.id]={...detail,card:retained};}
     }
     return byId===s.byId&&details===s.details?s:{byId,details};
   }); },
@@ -71,8 +73,17 @@ export const useCardStore = create<CardState>((set,get) => ({
         return latestDetail;
       }
       markRow(id);
-      set(s=>({byId:{...s.byId,[id]:detail.card},details:{...s.details,[id]:detail},errors:{...s.errors,[id]:""}}));
-      return detail;
+      let retainedDetail=detail;
+      set(s=>{
+        const card=retainEqualValue(s.byId[id],detail.card);
+        retainedDetail=retainEqualValue(s.details[id],{...detail,card});
+        if(retainedDetail.card!==card)retainedDetail={...retainedDetail,card};
+        const byId=card===s.byId[id]?s.byId:{...s.byId,[id]:card};
+        const details=retainedDetail===s.details[id]?s.details:{...s.details,[id]:retainedDetail};
+        const errors=s.errors[id]===""?s.errors:{...s.errors,[id]:""};
+        return byId===s.byId&&details===s.details&&errors===s.errors?s:{byId,details,errors};
+      });
+      return retainedDetail;
     } catch(error) {
       set(s=>({errors:{...s.errors,[id]:error instanceof Error ? error.message : String(error)}})); throw error;
     }
@@ -92,7 +103,10 @@ export const useCardStore = create<CardState>((set,get) => ({
     const result=await executeCard(id,version,result=>set(state=>{
       if((state.byId[id]?.version??0)>result.card.version)return state;
       markRow(id);
-      return {byId:{...state.byId,[id]:result.card},details:state.details[id]?{...state.details,[id]:{...state.details[id],card:result.card}}:state.details};
+      const card=retainEqualValue(state.byId[id],result.card);
+      const detail=state.details[id];
+      if(card===state.byId[id]&&(!detail||detail.card===card))return state;
+      return {byId:card===state.byId[id]?state.byId:{...state.byId,[id]:card},details:detail&&detail.card!==card?{...state.details,[id]:{...detail,card}}:state.details};
     }),t);
     get().markLocalChange();
     return result;
@@ -105,9 +119,9 @@ export const useCardStore = create<CardState>((set,get) => ({
         const pendingForCard={...state.pendingItemConfirmations[id]};delete pendingForCard[itemId];
         const pendingItemConfirmations={...state.pendingItemConfirmations};
         if(Object.keys(pendingForCard).length)pendingItemConfirmations[id]=pendingForCard;else delete pendingItemConfirmations[id];
-        const currentCard=(state.byId[id]?.version??0)>card.version?state.byId[id]:card;
+        const currentCard=(state.byId[id]?.version??0)>card.version?state.byId[id]:retainEqualValue(state.byId[id],card);
         if(currentCard!==state.byId[id])markRow(id);
-        return {byId:{...state.byId,[id]:currentCard},details:state.details[id]?{...state.details,[id]:{...state.details[id],card:currentCard}}:state.details,pendingItemConfirmations,errors:{...state.errors,[id]:""}};
+        return {byId:currentCard===state.byId[id]?state.byId:{...state.byId,[id]:currentCard},details:state.details[id]&&state.details[id].card!==currentCard?{...state.details,[id]:{...state.details[id],card:currentCard}}:state.details,pendingItemConfirmations,errors:{...state.errors,[id]:""}};
       });
       get().markLocalChange();
       return card;
@@ -162,7 +176,7 @@ export const useCardStore = create<CardState>((set,get) => ({
     pendingListUpdates.delete(event.cardId);
     const detail=await get().loadCard(event.cardId);
     if(staleCards.get(event.cardId)===revision)staleCards.delete(event.cardId);
-    set(s=>({folderIds:Object.fromEntries(Object.entries(s.folderIds).map(([id,ids])=>[id,id===detail.card.folderId ? [...new Set([...ids,event.cardId])] : ids.filter(c=>c!==event.cardId)]))}));
+    set(s=>{const folderIds=retainEqualValue(s.folderIds,Object.fromEntries(Object.entries(s.folderIds).map(([id,ids])=>[id,id===detail.card.folderId ? [...new Set([...ids,event.cardId])] : ids.filter(c=>c!==event.cardId)])));return folderIds===s.folderIds?s:{folderIds};});
     return detail;
   },
   registerGlobalList(){

@@ -13,10 +13,13 @@ export function useReportDeckHeight(root: RefObject<HTMLElement | null>, revisio
   const readingPositions = useRef(new WeakMap<HTMLElement, { top: number; atBottom: boolean }>());
   const measureCurrent = useRef<() => void>(() => {});
   const previousLayout = useRef(layoutKey);
+  const publishMeasurement = useCallback((next: { revision: unknown; layoutKey: string; height: number }) => {
+    setMeasurement(current => current && current.revision === next.revision && current.layoutKey === next.layoutKey && current.height === next.height ? current : next);
+  }, []);
   const releaseIfSettled = useCallback(() => {
     holding.current = pressing.current || scrolling.current;
-    if (!holding.current && pending.current) setMeasurement(pending.current);
-  }, []);
+    if (!holding.current && pending.current) publishMeasurement(pending.current);
+  }, [publishMeasurement]);
   const reset = useCallback(() => {
     pressing.current = false; scrolling.current = false; handling.current = false; handled.current = 0;
     releaseIfSettled();
@@ -26,6 +29,8 @@ export function useReportDeckHeight(root: RefObject<HTMLElement | null>, revisio
     const node = root.current;
     if (!node?.isConnected) { reset(); return; }
     let width = node.clientWidth;
+    let lastSize = '';
+    const sizeKey = () => JSON.stringify([node.clientWidth,node.clientHeight,...[...node.querySelectorAll<HTMLElement>('.pas-report-content, .pas-report-footer, .pas-report-reading, .pas-report-undo')].map(element=>[element.clientWidth,element.clientHeight,element.scrollHeight])]);
     const position = (reading: HTMLElement) => ({ top: reading.scrollTop,
       atBottom: reading.scrollHeight > reading.clientHeight + 1 && Math.abs(reading.scrollHeight - reading.scrollTop - reading.clientHeight) <= 1 });
     const rememberScroll = (event: Event) => {
@@ -35,6 +40,8 @@ export function useReportDeckHeight(root: RefObject<HTMLElement | null>, revisio
     node.addEventListener('scroll', rememberScroll, true);
     const measure = () => {
       if (!node.isConnected) return;
+      const size = sizeKey();
+      if (size === lastSize) return;
       if (width !== node.clientWidth) { width = node.clientWidth; beforeAnswer.current.clear(); reset(); }
       // Never measure through an old height or the scrollbar it temporarily creates.
       const oldHeight = node.style.height, oldMaximum = node.style.maxHeight;
@@ -65,11 +72,13 @@ export function useReportDeckHeight(root: RefObject<HTMLElement | null>, revisio
       for (const key of beforeAnswer.current.keys()) if (!keys.has(key)) beforeAnswer.current.delete(key);
       node.style.height = oldHeight; node.style.maxHeight = oldMaximum;
       readings.forEach((reading, index) => {
-        reading.scrollTop = positions[index].atBottom ? reading.scrollHeight : positions[index].top;
+        const desiredTop = positions[index].atBottom ? reading.scrollHeight - reading.clientHeight : positions[index].top;
+        if (reading.scrollTop !== desiredTop) reading.scrollTop = desiredTop;
         const composer = reading.querySelector<HTMLElement>('.pas-report-card-preview .v3-card-comment-dock');
         if (composer?.contains(document.activeElement)) {
           // Caret scrolling may have moved the viewport before this resize.
-          reading.scrollTop += Math.max(0, composer.getBoundingClientRect().bottom - reading.getBoundingClientRect().bottom);
+          const adjustment = Math.max(0, composer.getBoundingClientRect().bottom - reading.getBoundingClientRect().bottom);
+          if (adjustment) reading.scrollTop += adjustment;
         }
         readingPositions.current.set(reading, position(reading));
       });
@@ -77,10 +86,12 @@ export function useReportDeckHeight(root: RefObject<HTMLElement | null>, revisio
       const height = handling.current ? Math.max(measured, handled.current) : measured;
       if (handling.current) handled.current = height;
       pending.current = { revision, layoutKey, height };
-      if (!holding.current) setMeasurement(pending.current);
+      if (!holding.current) publishMeasurement(pending.current);
       node.querySelectorAll<HTMLElement>('.pas-report-reading').forEach(reading => {
-        reading.dataset.more = String(reading.scrollHeight - reading.scrollTop - reading.clientHeight > 1);
+        const more = String(reading.scrollHeight - reading.scrollTop - reading.clientHeight > 1);
+        if (reading.dataset.more !== more) reading.dataset.more = more;
       });
+      lastSize = sizeKey();
     };
     measureCurrent.current = measure;
     // Gate only the first connected node, before paint. Later revisions and
@@ -108,7 +119,7 @@ export function useReportDeckHeight(root: RefObject<HTMLElement | null>, revisio
     observer.observe(node);
     node.querySelectorAll('.pas-report-content, .pas-report-footer, .pas-report-reading').forEach(child => observer.observe(child));
     return () => { observer.disconnect(); node.removeEventListener('scroll', rememberScroll, true); measureCurrent.current = () => {}; };
-  }, [root, revision, sessionId, layoutKey, reset]);
+  }, [root, revision, sessionId, layoutKey, reset, publishMeasurement]);
   useEffect(() => {
     mounted.current = true;
     let active = true;

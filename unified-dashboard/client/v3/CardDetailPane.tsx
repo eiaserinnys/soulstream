@@ -4,7 +4,7 @@ import { accessibleShortLabel } from "../lib/accessible-short-label";
 import {dialoguesAssignment} from "./dialogues-api";
 import {CardExecutionSettings} from "./CardExecutionSettings";
 import {useLocalDialogueUpload} from "./use-local-dialogue-upload";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { Button, DashboardIconCap, FrameLoading, StatusChip, useAuth, useAgentPortraitUrlResolver, useDashboardStore, useGlassSurface, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
 import { ArrowLeft, Check, Play, LoaderCircle, RotateCw, ChevronRight } from "lucide-react";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
@@ -31,7 +31,7 @@ import { cardDependencyStopReason } from "../../../packages/wire-schema/src/card
 const EMPTY_PENDING_CONFIRMATIONS:Readonly<Record<number,boolean>>={};
 export { cardRequestMarkdown } from "./card-request-markdown";
 export type CardDetailPaneProps={cardId:string;folders:readonly CatalogFolder[];onClose():void;onOpenSession(session:SessionSummary,selection?:CardSessionSelection):void;focus?:string|null;initialSessionId?:string|null;sampleDetail?:CardDetail;sampleExecution?:CardExecutionState;onSampleChange?(update:(current:CardDetail)=>CardDetail):void};
-export function CardDetailPane(props:CardDetailPaneProps) {
+export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneProps) {
  const {t}=useTranslation();
  const {cardId,folders,onClose,onOpenSession,initialSessionId,sampleDetail,sampleExecution,onSampleChange}=props;
  const openCard=useCardNavigation(s=>s.open);
@@ -46,7 +46,7 @@ export function CardDetailPane(props:CardDetailPaneProps) {
   else setLocalSample(current=>current?update(current):current);
  };
  const detail=activeSample??storedDetail,card=activeSample?.card??storedCard;
- const catalog=useDashboardStore(s=>s.catalog);
+ const catalogAssignee=useDashboardStore(s=>s.catalog?.sessionList?.find(session=>session.agentSessionId===card?.assigneeSessionId));
  const {user}=useAuth();
  const scroll=useRef<HTMLDivElement>(null);
  const previousTimeline=useRef<{cardId:string;tab:string;questions:number;reports:number;comments:number}|null>(null);
@@ -76,7 +76,7 @@ export function CardDetailPane(props:CardDetailPaneProps) {
  const startable=card?.status==='todo'||card?.status==='queued'||card?.status==='on_hold';
  const actionLabel=allChecked?t("cards.complete"):execution?.phase==='pending'?t("cards.starting"):execution?(execution.phase==='delayed'?t("cards.checkAgain"):t("cards.retry")):startable?t("cards.start"):t("cards.complete");
  const sessionIds=useMemo(()=>[...new Set([...(initialSessionId?[initialSessionId]:[]),...(card?.assigneeSessionId ? [card.assigneeSessionId]:[]),...(detail?.sessions.map(session=>session.sessionId)??[])])],[card?.assigneeSessionId,detail?.sessions,initialSessionId]);
- const assignee=catalog?.sessionList?.find(session=>session.agentSessionId===card?.assigneeSessionId) ?? detail?.sessions.find(session=>session.sessionId===card?.assigneeSessionId);
+ const assignee=catalogAssignee ?? detail?.sessions.find(session=>session.sessionId===card?.assigneeSessionId);
  const nodeId=assignee?.nodeId ?? card?.nodeId;
  const agentId=assignee?.agentId ?? card?.assigneeAgentId;
  const resolvePortrait=useAgentPortraitUrlResolver();
@@ -109,7 +109,7 @@ export function CardDetailPane(props:CardDetailPaneProps) {
   const observer=new ResizeObserver(()=>setDockHeight(element.getBoundingClientRect().height));
   observer.observe(element);setDockHeight(element.getBoundingClientRect().height);
   return ()=>observer.disconnect();
- },[cardId,targetItemId,sentNotice]);
+ },[cardId,cardAvailable,targetItemId,sentNotice]);
  const answer=async(questionId:string,text:string):Promise<boolean>=>{
   // 선택지는 한 번 누르면 바로 간다. 덧붙일 말은 보낸 뒤 입력창의 「덧붙이기」 대상으로 받는다.
   // 답 저장 중에 카드 상세가 닫히면 늦게 온 성공 응답이 새 화면의 대상을 되살리지 않는다.
@@ -236,4 +236,4 @@ export function CardDetailPane(props:CardDetailPaneProps) {
     kind={targetItemId===null&&(validTarget||openQuestion)?"answer":"comment"} placeholder={targetItemId!==null?t("cards.comment"):validTarget?.kind==="ask"?t("cards.followUpPlaceholder"):validTarget?.kind==="append"?t("cards.appendPlaceholder"):openQuestion?t("cards.answerFreely"):t("cards.comment")}/>
   </div>
  </article>;
-}
+});
