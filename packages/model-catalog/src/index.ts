@@ -142,6 +142,7 @@ export type ModelCatalogModel = z.infer<typeof ModelCatalogModelSchema>;
 
 export const PriceSnapshotMetadataSchema = z.object({
   price_version: z.string().trim().min(1),
+  rate_compatible_price_versions: z.array(z.string().trim().min(1)).optional(),
   as_of: z.string().trim().min(1),
   checked_at: z.string().trim().min(1),
   currency: z.string().trim().min(1),
@@ -151,6 +152,18 @@ export const PriceSnapshotMetadataSchema = z.object({
   refreshed_model_rows: z.record(z.string(), z.array(z.string().trim().min(1))),
   sources: z.record(z.string(), z.string().trim().min(1)),
   assumptions: z.array(z.string()),
+}).superRefine((snapshot, ctx) => {
+  const seen = new Set<string>();
+  for (const [index, version] of (snapshot.rate_compatible_price_versions ?? []).entries()) {
+    if (version === snapshot.price_version || seen.has(version)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["rate_compatible_price_versions", index],
+        message: "Compatible price versions must be unique and different from the current version",
+      });
+    }
+    seen.add(version);
+  }
 });
 export type PriceSnapshotMetadata = z.infer<typeof PriceSnapshotMetadataSchema>;
 
@@ -334,6 +347,12 @@ export class UnknownModelPresetError extends Error {
 export function parseModelCatalogYaml(raw: string): ModelCatalogConfig {
   const parsed: unknown = parseYaml(raw) ?? {};
   return ModelCatalogSchema.parse(parsed);
+}
+
+export function sharesPriceRates(catalog: ModelCatalogConfig, pricingVersion: string | null): boolean {
+  if (pricingVersion === null) return false;
+  return pricingVersion === catalog.price_snapshot.price_version
+    || (catalog.price_snapshot.rate_compatible_price_versions ?? []).includes(pricingVersion);
 }
 
 export function resolveModelPreset(

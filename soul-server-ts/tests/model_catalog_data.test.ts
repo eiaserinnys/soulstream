@@ -613,6 +613,12 @@ describe("repository model catalogue data", () => {
   it("keeps the price snapshot metadata", () => {
     expect(catalog.price_snapshot).toEqual({
       price_version: "api-list-usd-2026-11-19-v1",
+      rate_compatible_price_versions: [
+        "api-list-usd-2026-10-19-v1",
+        "api-list-usd-2026-11-17-v1",
+        "api-list-usd-2026-11-17-v2",
+        "api-list-usd-2026-11-18-v1",
+      ],
       as_of: "2026-10-19",
       checked_at: "2026-10-19",
       currency: "USD",

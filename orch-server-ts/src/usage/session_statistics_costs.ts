@@ -1,4 +1,4 @@
-import type { ModelCatalogConfig } from "@soulstream/model-catalog";
+import { sharesPriceRates, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import { priceInferenceUsageComponents } from "@soulstream/model-catalog/inference-pricing";
 import type { FactDraft } from "./session_statistics_fact_types.js";
 import {
@@ -40,9 +40,7 @@ export function splitSourceCost(
   const tokens = sourceTokenMetrics(fact);
   const cacheReadPartial = fact.cache_read === null;
   const nonCachePartial = tokens.ordinary_input === null || tokens.total_tokens === null;
-  // A stored fact is split only by the policy that priced it. When the file moved
-  // on, the stored total stays and the split stays unknown; nothing is re-priced.
-  if (fact.pricing_version === null || fact.pricing_version !== catalog.price_snapshot.price_version) {
+  if (!sharesPriceRates(catalog, fact.pricing_version)) {
     return unsplit();
   }
 

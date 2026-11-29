@@ -9,7 +9,7 @@ import type { SessionStatisticsReadResult } from "./session_statistics_types.js"
 import { withSessionStatisticsSubagentRows } from "./session_statistics_subagent_rows.js";
 
 // Bump for aggregation, normalization, or pricing policy changes.
-export const SESSION_STATISTICS_DAILY_AGGREGATION_VERSION = 2;
+export const SESSION_STATISTICS_DAILY_AGGREGATION_VERSION = 3;
 export type DailySelector = { provider?: UsageStatsProvider; model?: { value: string | null } };
 export type DailyMaterial = Pick<UsageStatsDayDetail, "input_material" | "tool_calls">;
 export type DailyAggregateState = {
