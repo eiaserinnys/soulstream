@@ -15,9 +15,11 @@ const TABS: ReadonlyArray<{ id: MobilePlannerTab; icon: string; label: string; s
 export function MobilePlannerTabs({
   activeTab,
   onSelect,
+  embedded = false,
 }: {
   activeTab: MobilePlannerTab;
   onSelect(tab: MobilePlannerTab): void;
+  embedded?: boolean;
 }) {
   const { t } = useTranslation();
   const surfaceRef = useRef<HTMLElement>(null);
@@ -26,7 +28,7 @@ export function MobilePlannerTabs({
   return (
     <nav
       ref={surfaceRef}
-      className="v3-mobile-tabs border border-glass-border glass-strong glass-chrome"
+      className={`v3-mobile-tabs${embedded ? " v3-mobile-tabs--embedded" : ""} border border-glass-border glass-strong glass-chrome`}
       data-liquid-glass-webgl={webglActive ? "true" : undefined}
       aria-label={t("folders.mobile.tabs")}
       role="tablist"
@@ -45,7 +47,8 @@ export function MobilePlannerTabs({
           data-testid={`v3-mobile-tab-${tab.id}`}
           onClick={() => onSelect(tab.id)}
         >
-          <span className="v3-emoji" aria-hidden="true">{tab.icon}</span> {shortLabel}
+          <span className="v3-emoji" aria-hidden="true">{tab.icon}</span>
+          <span>{shortLabel}</span>
         </button>
         );
       })}

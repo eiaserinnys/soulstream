@@ -19,7 +19,6 @@ from settings_toolbar_fakes import SESSION_ID, open_settings
 
 NAMES = ("한국어", "English", "日本語", "简体中文")
 PHONE_WIDTHS = (360, 375, 390, 414)
-MOBILE_LAYOUT_LANGUAGES = ("ja", "zh-Hans")
 SAMPLES = {
     "en": ("Check the dashboard before release", "Save the account display language."),
     "ja": (
@@ -248,8 +247,8 @@ def accessible_labels(controls):
     return labels
 
 
-def mobile_layout(page):
-    return page.locator(".v3-mobile-tabs").evaluate("""nav => {
+def mobile_layout(tablist):
+    return tablist.evaluate("""nav => {
       const groups = [...nav.querySelectorAll('.v3-mobile-tab')].map(button => {
         const text = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
         const rects = [];
@@ -261,22 +260,43 @@ def mobile_layout(page):
           rects.push(...[...range.getClientRects()].filter(box => box.width > 0));
         }
         const icon = button.querySelector('.v3-emoji').getBoundingClientRect();
+        const cell = button.getBoundingClientRect();
+        const labelLeft = Math.min(...rects.map(box => box.left));
+        const labelRight = Math.max(...rects.map(box => box.right));
+        const center = (cell.left + cell.right) / 2;
         return {
-          left: Math.min(icon.left, ...rects.map(box => box.left)),
-          right: Math.max(icon.right, ...rects.map(box => box.right)),
+          left: Math.min(icon.left, labelLeft),
+          right: Math.max(icon.right, labelRight),
           lines: new Set(rects.map(box => box.top)).size,
+          stack: Math.min(...rects.map(box => box.top)) - icon.bottom,
+          centered: Math.abs((icon.left + icon.right) / 2 - center) < 1
+            && Math.abs((labelLeft + labelRight) / 2 - center) < 1,
+          width: cell.width,
+          inside: icon.top >= cell.top && rects.every(box => box.bottom <= cell.bottom),
         };
       });
       return {
         gaps: groups.slice(1).map((group, i) => group.left - groups[i].right),
         edges: [groups[0].left, innerWidth - groups.at(-1).right],
         lines: groups.map(group => group.lines),
+        stacks: groups.map(group => group.stack),
+        centered: groups.every(group => group.centered),
+        inside: groups.every(group => group.inside),
+        cellWidths: groups.map(group => group.width),
+        height: nav.getBoundingClientRect().height,
         document: document.documentElement.scrollWidth,
       };
     }""")
 
 
-def layout_review(browser, base, out, language, mobile_layout_languages):
+def stacked_tabs(geometry):
+    widths = geometry["cellWidths"]
+    return (geometry["lines"] == [1, 1, 1, 1] and all(0 <= gap <= 4 for gap in geometry["stacks"])
+            and geometry["centered"] and geometry["inside"] and max(widths) - min(widths) < 1
+            and geometry["height"] == 58)
+
+
+def layout_review(browser, base, out, language):
     fake = CjkCards(language)
     fake.preferences["language"] = language
     context, page, _ = page_for(browser, base, 1440, language, fake)
@@ -344,29 +364,28 @@ def layout_review(browser, base, out, language, mobile_layout_languages):
                 failures.append(f"settings-names: {settings}")
             page.keyboard.press("Escape")
 
+        tablist = page.locator(".v3-mobile-tabs")
+        tabs = tablist.get_by_role("tab")
         for width in PHONE_WIDTHS:
             page.set_viewport_size({"width": width, "height": 800})
-            expect(page.locator(".v3-mobile-tab")).to_have_count(4)
-            geometry = mobile_layout(page)
+            expect(tabs).to_have_count(4)
+            geometry = mobile_layout(tablist)
             results[f"mobile-layout-{width}"] = geometry
-            if language in mobile_layout_languages and (
-                min(geometry["gaps"] + geometry["edges"]) < 8
-                or geometry["lines"] != [1, 1, 1, 1] or geometry["document"] > width
+            if (min(geometry["gaps"] + geometry["edges"]) < 8
+                or not stacked_tabs(geometry) or geometry["document"] > width
             ):
                 failures.append(f"A mobile-layout-{width}: {geometry}")
 
         page.set_viewport_size({"width": 360, "height": 800})
-        if language in ("ja", "zh-Hans"):
-            mobile = accessible_labels(page.locator(
-                '[data-testid="v3-mobile-tab-projects"], [data-testid="v3-mobile-tab-task"]'
-            ))
-            results["mobile-names"] = mobile
-            folder_copy = copy_for(language, "folders")
-            folder_word = "フォルダ" if language == "ja" else "文件夹"
-            full_names = [folder_copy["mobile"]["allFolders"], folder_copy["common"]["folder"]]
-            if len(mobile) != 2 or any(folder_word not in row["visible"] or row["visible"] not in row["name"] or full not in row["name"]
-                                       for row, full in zip(mobile, full_names)):
-                failures.append(f"mobile-names: {mobile}")
+        mobile = accessible_labels(tabs)
+        results["mobile-names"] = mobile
+        folders = copy_for(language, "folders")
+        full_names = [folders["sections"]["cards"], folders["mobile"]["allFolders"],
+                      folders["common"]["folder"], folders["mobile"]["chat"]]
+        if len(mobile) != 4 or any(not row["visible"] or row["visible"] not in row["name"] or full not in row["name"]
+                                   for row, full in zip(mobile, full_names)):
+            failures.append(f"mobile-names: {mobile}")
+        capture(page, out, f"{language}-tabs-360.png")
         capture(page, out, f"{language}-board-360.png")
         if language in ("ja", "en"):
             board.locator(f'[data-card-id="{DETAIL_ID}"] .v3-postit-open').click()
@@ -393,6 +412,32 @@ def layout_review(browser, base, out, language, mobile_layout_languages):
     return failures
 
 
+def mobile_tabs_sample(browser, base, out):
+    context, page, _ = page_for(browser, base, 1440)
+    try:
+        page.goto(base + "/components", wait_until="domcontentloaded")
+        sample = page.locator('[data-component="MobilePlannerTabs"]')
+        tablist = sample.get_by_role("tablist")
+        expect(tablist).to_be_visible(timeout=30000)
+        page.evaluate("() => document.fonts.ready")
+        expect(tablist).to_have_css("position", "relative")
+        assert tablist.bounding_box()["width"] == 360 and stacked_tabs(mobile_layout(tablist))
+        selected = tablist.get_by_role("tab", selected=True)
+        expect(selected).to_have_count(1)
+        selected.focus()
+        page.keyboard.press("Tab")
+        projects = tablist.get_by_test_id("v3-mobile-tab-projects")
+        expect(projects).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(selected).to_have_attribute("data-testid", "v3-mobile-tab-projects")
+        expect(projects).to_be_focused()
+        tablist.get_by_test_id("v3-mobile-tab-today").click()
+        sample.scroll_into_view_if_needed()
+        capture(page, out, "ko-components-tabs-1440.png")
+    finally:
+        context.close()
+
+
 def capture_dashboard(browser, base, out, notes, operations, languages):
     for language in languages:
         widths = (1440,) if language == "ko" else (1440, 360)
@@ -409,8 +454,6 @@ def main():
     parser.add_argument("--output", required=True, type=Path, help="Directory for screenshots and operations.md")
     parser.add_argument("--language", choices=tuple(SAMPLES), help="Run one language and write a separate operations file")
     parser.add_argument("--layout-only", action="store_true", help="Measure the CJK layout and accessible-name contracts")
-    parser.add_argument("--mobile-layout-languages", nargs="*", choices=tuple(SAMPLES), default=MOBILE_LAYOUT_LANGUAGES,
-                        help="Languages that must pass mobile spacing checks (all are still measured)")
     args = parser.parse_args()
     if args.language == "en" and not args.layout_only:
         parser.error("--language en requires --layout-only")
@@ -424,7 +467,9 @@ def main():
             languages = (args.language,) if args.language else tuple(SAMPLES)
             if args.layout_only:
                 for language in languages:
-                    layout_failures.extend(layout_review(browser, base, args.output, language, args.mobile_layout_languages))
+                    layout_failures.extend(layout_review(browser, base, args.output, language))
+                if not args.language and not layout_failures:
+                    mobile_tabs_sample(browser, base, args.output)
             else:
                 capture_dashboard(browser, base, args.output, notes, operations, [lang for lang in languages if lang != "en"])
 
