@@ -101,7 +101,7 @@
     },
     "builder.rules.role": {
       "title": "builder.md",
-      "content": "1. 阅读收到的规格书并核对 SHA-256。实现前先运行指定测试，确认它按预期失败。只在分配的工作树中修改 `scope` 内的文件。\n2. 亲自运行 `verify`，然后提交并推送。若 `ci.mode` 为 `github`，先创建 PR 再运行审核封存。CI 在 PR 上运行。\n3. 运行审核封存。\n\n   ```sh\n   python3 $AGENT_COMMON_FILES_DIR/skills/seal/scripts/seal.py review --spec <spec-path> --spec-sha256 <hash> --worktree <worktree-path>\n   ```\n\n   退出码为 `3` 时，按输出中的 `wait` 命令继续等待判定。若为 `1` 或 `2`，检查原因，解决范围内能处理的问题后重新封存。如果原因在规格书中，或缺少核实手段，就报告当前判定和原因。`0` 表示机器检查通过，是否批准由卡片负责人决定。\n\n合并由交付员负责。只有交付员不在且卡片负责人把合并交给你时，才按 `{{node_id:delivery.rules.role}}` 执行合并和部署封存。"
+      "content": "1. 阅读收到的规格书并核对 SHA-256。实现前先运行指定测试，确认它按预期失败。只在分配的工作树中修改 `scope` 内的文件。\n2. 亲自运行 `verify`，然后提交，有远程仓库时推送。若 `ci.mode` 为 `github`，先创建 PR 再运行审核封存。CI 在 PR 上运行。\n3. 运行审核封存。\n\n   ```sh\n   python3 $AGENT_COMMON_FILES_DIR/skills/seal/scripts/seal.py review --spec <spec-path> --spec-sha256 <hash> --worktree <worktree-path>\n   ```\n\n   退出码为 `3` 时，按输出中的 `wait` 命令继续等待判定。若为 `1` 或 `2`，检查原因，解决范围内能处理的问题后重新封存。如果原因在规格书中，或缺少核实手段，就报告当前判定和原因。`0` 表示机器检查通过，是否批准由卡片负责人决定。\n\n合并由交付员负责。只有交付员不在且卡片负责人把合并交给你时，才按 `{{node_id:delivery.rules.role}}` 执行合并和部署封存。"
     },
     "delivery.root": {
       "title": "Jinju",

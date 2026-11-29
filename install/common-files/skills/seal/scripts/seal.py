@@ -195,21 +195,30 @@ def review(packet, s, root):
     residue = [l for l in dirty.splitlines() if not l.startswith('?? .local/')]
     if residue:
         packet.fail.append('커밋 안 된 잔여물: ' + '\n'.join(residue))
-    remote = git(root, 'ls-remote', 'origin', f'refs/heads/{packet.branch}')
-    pattern = r'([0-9a-f]{40})\t' + re.escape(f'refs/heads/{packet.branch}')
-    match = next((m for line in remote.splitlines() if (m := re.fullmatch(pattern, line))), None)
-    if match or not remote:
-        packet.pushed = '예' if match and match.group(1) == packet.target else '아니오'
+    remote_rc, _, _ = run(['git', 'remote', 'get-url', 'origin'], root)
+    if remote_rc == 0:
+        remote = git(root, 'ls-remote', 'origin', f'refs/heads/{packet.branch}')
+        pattern = r'([0-9a-f]{40})\t' + re.escape(f'refs/heads/{packet.branch}')
+        match = next((m for line in remote.splitlines() if (m := re.fullmatch(pattern, line))), None)
+        if match or not remote:
+            packet.pushed = '예' if match and match.group(1) == packet.target else '아니오'
+        else:
+            packet.incomplete.append(f'원격 가지 조회 결과를 읽을 수 없음: {remote[:200]}')
+        if packet.pushed == '아니오':
+            packet.fail.append('푸시 안 됨')
+        git(root, 'fetch', 'origin', s['base'])
+        base_ref = 'FETCH_HEAD'
     else:
-        packet.incomplete.append(f'원격 가지 조회 결과를 읽을 수 없음: {remote[:200]}')
-    if packet.pushed == '아니오':
-        packet.fail.append('푸시 안 됨')
-    git(root, 'fetch', 'origin', s['base'])
-    base = git(root, 'merge-base', 'HEAD', 'FETCH_HEAD')
+        packet.pushed = '원격 없음'
+        base_ref = f"refs/heads/{s['base']}"
+    base = git(root, 'merge-base', 'HEAD', base_ref)
     listing = git(root, 'diff', '--no-renames', '--name-status', base, 'HEAD')
     files = [tuple(line.split('\t', 1)) for line in listing.splitlines() if line]
     packet.commands(s['verify'], root)
-    ci(packet, root, s['ci'])
+    if remote_rc != 0 and s['ci']['mode'] == 'github':
+        packet.incomplete.append('원격 없음: ci.mode는 none이어야 함')
+    else:
+        ci(packet, root, s['ci'])
     packet.add('변경 목차', fenced(listing + '\n' + git(root, 'diff', '--stat', base, 'HEAD')))
     for _, path in files:
         diff = git(root, 'diff', '--no-renames', '--function-context', base, 'HEAD', '--', path)

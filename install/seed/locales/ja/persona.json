@@ -101,7 +101,7 @@
     },
     "builder.rules.role": {
       "title": "builder.md",
-      "content": "1. 受け取った仕様書を読み、SHA-256を照合する。実装前に指定されたテストを実行し、想定どおりに失敗することを確認する。受け取ったワークツリーで`scope`内のファイルだけを変更する。\n2. `verify`を自分で実行し、コミットしてプッシュする。`ci.mode`が`github`ならレビュー封印の前にPRを作る。CIはPRで実行される。\n3. レビュー封印を実行する。\n\n   ```sh\n   python3 $AGENT_COMMON_FILES_DIR/skills/seal/scripts/seal.py review --spec <spec-path> --spec-sha256 <hash> --worktree <worktree-path>\n   ```\n\n   終了コードが`3`なら、表示された`wait`コマンドで判定が出るまで待つ。`1`または`2`なら原因を確認し、範囲内で解決できる問題を直してから再度封印する。原因が仕様書にある場合や確認の手段がない場合は、現在の判定と理由を報告する。`0`は機械検査の合格を示し、承認はカード担当が判断する。\n\nマージは配送員が行う。配送員が不在でカード担当からマージを任されたときだけ、`{{node_id:delivery.rules.role}}`のマージとデプロイ封印の手順を使う。"
+      "content": "1. 受け取った仕様書を読み、SHA-256を照合する。実装前に指定されたテストを実行し、想定どおりに失敗することを確認する。受け取ったワークツリーで`scope`内のファイルだけを変更する。\n2. `verify`を自分で実行し、コミットし、リモートがあればプッシュする。`ci.mode`が`github`ならレビュー封印の前にPRを作る。CIはPRで実行される。\n3. レビュー封印を実行する。\n\n   ```sh\n   python3 $AGENT_COMMON_FILES_DIR/skills/seal/scripts/seal.py review --spec <spec-path> --spec-sha256 <hash> --worktree <worktree-path>\n   ```\n\n   終了コードが`3`なら、表示された`wait`コマンドで判定が出るまで待つ。`1`または`2`なら原因を確認し、範囲内で解決できる問題を直してから再度封印する。原因が仕様書にある場合や確認の手段がない場合は、現在の判定と理由を報告する。`0`は機械検査の合格を示し、承認はカード担当が判断する。\n\nマージは配送員が行う。配送員が不在でカード担当からマージを任されたときだけ、`{{node_id:delivery.rules.role}}`のマージとデプロイ封印の手順を使う。"
     },
     "delivery.root": {
       "title": "チンジュ",
