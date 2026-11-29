@@ -6,7 +6,7 @@ import { rowToStateValue } from '../src/cards/state/card_state_value.js';
 import { type CardDecision, decideCardTransition } from '../src/cards/state/card_decision.js';
 import { generateKeyBetween } from '@soulstream/fractional-position';
 import { assigneeToFields } from '../src/cards/control_plane/card_models.js';
-import { questionCardNow, checkCardReviewAsk, reviewCardNowFromCheckedAsk, makeCardNow, openCardItemFix } from '../src/cards/card_item_rules.js';
+import { assignmentChangedCardNow, questionCardNow, checkCardReviewAsk, reviewCardNowFromCheckedAsk, makeCardNow, openCardItemFix } from '../src/cards/card_item_rules.js';
 import { verificationWaitNow } from '../src/cards/card_verification_wait.js';
 import { formatLimitResumeClock } from '../src/cards/card_limit_auto_resume.js';
 import { mergedCloseNow } from '../src/cards/card_maintenance_tx.js';
@@ -67,10 +67,14 @@ export function predictObservation(r:DecisionObservation) {
  'formatted.review':()=>reviewCardNowFromCheckedAsk(row.now??null,checkedAsk,stamp,actor.sessionId),
  'formatted.verification':()=>verificationWaitNow(c.waitingFor.trim(),new Date(c.wakeAt),at,actor.sessionId),
  'formatted.limitDetail':()=>evidence.resumeAt?`사용량 한도, ${formatLimitResumeClock(new Date(String(evidence.resumeAt)))} 자동 재개`:'세션 사용량 한도',
- 'formatted.limit':()=>evidence.resumeAt?makeCardNow({text:`사용량 한도로 멈춤, ${formatLimitResumeClock(new Date(String(evidence.resumeAt)))}에 저절로 이어집니다`,turn:'outside'},stamp,null):null,
- 'formatted.limitResume':()=>makeCardNow({text:'담당이 이어서 진행합니다',turn:'agent'},stamp,null),
- 'formatted.verificationResume':()=>makeCardNow({text:'담당이 기다리던 것을 확인합니다',turn:'agent'},stamp,c.sessionId??null),
- 'formatted.replacement':()=>makeCardNow({text:'담당이 바뀌어 자동 재개 예약을 해제했습니다',turn:'agent'},stamp,actor.sessionId),
+ 'formatted.limit':()=>{
+  if(!evidence.resumeAt)return null;
+  const resumeAt=new Date(String(evidence.resumeAt));
+  return makeCardNow({text:`사용량 한도로 멈춤, ${formatLimitResumeClock(resumeAt)}에 저절로 이어집니다`,turn:'outside'},stamp,null,{code:'limitWait',params:{resumeAt:resumeAt.toISOString()}});
+ },
+ 'formatted.limitResume':()=>makeCardNow({text:'담당이 이어서 진행합니다',turn:'agent'},stamp,null,{code:'limitResumed'}),
+ 'formatted.verificationResume':()=>makeCardNow({text:'담당이 기다리던 것을 확인합니다',turn:'agent'},stamp,c.sessionId??null,{code:'verificationResumed'}),
+ 'formatted.replacement':()=>assignmentChangedCardNow(stamp,actor.sessionId),
  'formatted.merge':()=>mergedCloseNow(reads.cards.find((card:any)=>card.id===c.targetCardId),stamp,actor.sessionId),
  'formatted.items':()=>openCardItemFix(row.items??[],c.itemId),
  }};
