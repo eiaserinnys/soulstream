@@ -16,6 +16,10 @@ export const liveDocuments = {
   ] },
   nodes: { schema_version: 1, body: [
     { id: 'nodes', kind: 'list', label: '노드', live: { source: 'node' } },
+    { id: 'plan', kind: 'list', label: '답한 때의 순서', numbered: true, items: [
+      { id: 'a', title: '중앙 노드 먼저 확인', badge: { label: '끝남', tone: 'info' } },
+      { id: 'b', title: '작업 노드 둘 확인', badge: { label: '대기', tone: 'neutral' } },
+    ] },
   ] },
   nodeStats: { schema_version: 1, body: [
     { id: 'intro', kind: 'text', parts: ['eiaserinnys 자원을 실시간으로 보여 줄게.'] },
@@ -34,7 +38,10 @@ export const liveDocuments = {
 export type LiveDocumentKey = keyof typeof liveDocuments;
 
 const minutesAgo = (now: number, minutes: number) => new Date(now - minutes * 60_000).toISOString();
-const items = (done: number, total: number) => Array.from({ length: total }, (_, i) => ({ id: i + 1, title: `항목 ${i + 1}`, state: i < done ? 'done' : 'todo' }));
+const items = (done: number, total: number) => Array.from({ length: total }, (_, i) => ({
+  id: i + 1, title: `항목 ${i + 1}`, state: i < done ? 'done' : 'todo', result: null, evidence: [], caveat: null, rev: 1, confirmed: null,
+  fixOpen: 0, reopened: null, from: null, createdAt: '2026-11-29T00:00:00.000Z', reportedAt: null, display: i < done ? 'reported' : 'todo',
+}));
 const agent = (agentName: string, nodeId: string) => ({ agentId: agentName, nodeId, agentName, portraitUrl: null, modelPreset: null, modelLabel: null });
 const card = (now: number, id: string, number: number, title: string, status: string, blockedKind: string | null, assignee: string, nodeId: string, minutes: number, done: number, total: number) => ({
   id, number, folderId: liveFolders.open, title, request: '', brief: '', attachments: [], status, blockedKind, blockedDetail: null,
