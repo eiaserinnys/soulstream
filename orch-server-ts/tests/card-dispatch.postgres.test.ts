@@ -344,7 +344,7 @@ describe("card dispatch and session lifecycle", () => {
         await cards.requestCardReview({ ...human, cardId: id, idempotencyKey: key() });
         await dispatcher.drain();
         await cards.patchCard({ ...human, cardId: id, assignee: { kind: 'session', sessionId } });
-        await cards.updateCardNow({ actorKind: 'agent', actorSessionId: sessionId, cardId: id, now: '추가 확인', turn: 'agent' });
+        await cards.updateCardNow({ actorKind: 'agent', actorSessionId: sessionId, cardId: id, now: '추가 확인', turn: 'user', ask: '추가 확인' });
         await cards.setCardStatus({ ...human, cardId: id, status: 'review', idempotencyKey: key() });
         await dispatcher.drain();
         expect(notify).toHaveBeenCalledTimes(1);

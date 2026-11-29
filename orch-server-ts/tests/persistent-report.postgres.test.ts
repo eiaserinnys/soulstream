@@ -435,7 +435,7 @@ describe("PAS reports on production PostgreSQL schema", () => {
     expect((await reports.get('pas')).some(e=>e.key===`card_${cardId}`)).toBe(false);
     await cards.addComment({...human,cardId,body:'기록만 남깁니다'});
     expect((await reports.get('pas')).some(e=>e.key===`card_${cardId}`)).toBe(false);
-    await cards.updateCardNow({actorKind:'agent',actorSessionId:'pas',cardId,now:'상황판 변경',turn:'agent'});
+    await cards.updateCardNow({actorKind:'agent',actorSessionId:'pas',cardId,now:'상황판 변경',turn:'user',ask:'상황판 확인'});
     expect(await reports.get('pas')).toEqual([]);
     await cards.setCardStatus({...human,cardId,status:'blocked',blockedKind:'no_report'});
     expect((await reports.get('pas')).map(e=>e.key)).toEqual([`card_${cardId}`]);
