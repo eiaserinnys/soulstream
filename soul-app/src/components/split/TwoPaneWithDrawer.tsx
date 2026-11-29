@@ -35,7 +35,7 @@ import { useOptionalPersistentSessionHost } from '../../navigation/PersistentSes
 import { ROOT_SECTION_CONFIG } from '../../navigation/rootSectionConfig';
 import { duoRailLayout } from '../../navigation/duoRailLayout';
 
-const DRAWER_WIDTH = 280;
+const DRAWER_WIDTH = PANE_SPECS.folder.default;
 const FEED_DRAWER_WIDTH = 360;
 const DRAWER_SHADOW_MARGIN = 24;
 const ANIM_MS = 240;

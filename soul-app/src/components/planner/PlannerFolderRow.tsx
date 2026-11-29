@@ -14,16 +14,21 @@ const STATUS_LABEL: Record<PlannerFolderStatus, string> = {
   completed: '✓ 완료',
 };
 
+export type PlannerFolderRowVariant = 'list' | 'sidebar';
+
 export function PlannerFolderRow({
   folder,
   onPress,
   onLongPress,
   parentNavigation = false,
+  variant = 'list',
 }: {
   folder: PlannerFolder;
   onPress?: () => void;
   onLongPress?: () => void;
   parentNavigation?: boolean;
+  /** sidebar: 이모지가 없으면 앞 칸을 비우지 않고, 상태 칸을 글자 폭으로 둔다. */
+  variant?: PlannerFolderRowVariant;
 }) {
   const t = useTokens();
   const planner = useMemo(() => createPlannerVisualRoles(t), [t]);
@@ -34,6 +39,8 @@ export function PlannerFolderRow({
     folder.progress == null ? null : `${folder.progress}%`,
     folder.contextCount > 0 ? `컨텍스트 ${folder.contextCount}` : null,
   ].filter(Boolean).join(' · ');
+  const sidebar = variant === 'sidebar';
+  const showLeading = !sidebar || parentNavigation || Boolean(label.emoji);
   return (
     <GroupedGlassRow
       testID={`planner-task-row-${folder.page.id}`}
@@ -42,10 +49,10 @@ export function PlannerFolderRow({
       onLongPress={onLongPress}
       style={styles.row}
     >
-      <View testID={`planner-task-leading-${folder.page.id}`} style={styles.leading}>
+      {showLeading ? <View testID={`planner-task-leading-${folder.page.id}`} style={styles.leading}>
         {parentNavigation ? <Ionicons name="folder-outline" size={t.iconSize.prominent} color={t.colors.textMuted} />
           : label.emoji ? <Text style={styles.emoji}>{label.emoji}</Text> : null}
-      </View>
+      </View> : null}
       <View style={styles.copy}>
         {parentNavigation ? <Text style={styles.caption}>상위 폴더</Text> : null}
         <Text
@@ -69,7 +76,7 @@ export function PlannerFolderRow({
         <Ionicons name="arrow-up" size={t.iconSize.standard} color={t.colors.textMuted} />
       </View> : <Text
         testID={`planner-task-status-${folder.page.id}`}
-        style={[styles.status, { color: planner.statusTone[folder.status] }]}
+        style={[styles.status, !sidebar && styles.statusColumn, { color: planner.statusTone[folder.status] }]}
         numberOfLines={1}
       >
         {STATUS_LABEL[folder.status]}
@@ -102,10 +109,10 @@ function makeStyles(t: DesignTokens) {
     caption: { color: t.colors.textSecondary, ...planner.typography.meta },
     parentArrow: { width: planner.statusColumn, flexShrink: 0, alignItems: 'flex-end', justifyContent: 'center' },
     status: {
-      width: planner.statusColumn,
       flexShrink: 0,
       textAlign: 'right',
       ...planner.typography.label,
     },
+    statusColumn: { width: planner.statusColumn },
   });
 }

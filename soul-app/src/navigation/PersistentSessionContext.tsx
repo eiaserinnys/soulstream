@@ -130,7 +130,7 @@ export function PersistentSessionProvider({ children, sessionIntent = false, onL
       sideBand={duo && sheet === 'add' ? <ThemeProvider value={t.mode === 'dark' ? DarkTheme : DefaultTheme}><DuoRailOverride /></ThemeProvider> : undefined}
       sideBandWidth={duo ? insets.right : 0}
       onRequestClose={() => sheet === 'add' ? closeAdd.current() : setSheet(null)}>
-      {sheet === 'add' ? <SettingsScreen category="persistent" initialPersistentDestination={{ kind: 'editor' }}
+      {sheet === 'add' ? <SettingsScreen category="persistent" initialPersistentDestination={{ kind: 'editor' }} singleColumn
         onClose={() => setSheet(null)} registerCloseRequest={close => { closeAdd.current = close; }} />
         : <View testID="persistent-entry-dialog" style={{ flex: 1, justifyContent: 'center', padding: t.foundation.pageInset, gap: t.uiSpacing.lg }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm }}>

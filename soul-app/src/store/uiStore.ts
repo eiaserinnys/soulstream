@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { subscribeAuthScope } from '../lib/auth-scope';
 import { useSearchStore } from './searchStore';
+import { PANE_SPECS } from '../components/split/paneWidths';
 
 /**
  * 태블릿 v3 레이아웃에서 좌측 내비·중앙 플래너·우측 세션 패널의 선택 상태와
@@ -143,7 +144,8 @@ function reportHydrationFailure(error: unknown) {
   hydrationFailureListeners.forEach((listener) => listener());
 }
 
-const PANE_LEFT_DEFAULT = 240;
+const PANE_LEFT_DEFAULT = PANE_SPECS.folder.default;
+const PANE_LEFT_LEGACY_DEFAULT = 240;
 // 중앙 플래너는 480pt를 기본으로 두고 우측 세션 패널이 남은 폭을 차지한다.
 const PANE_MIDDLE_DEFAULT = 480;
 
@@ -358,13 +360,15 @@ export const useUIStore = create<UIState>()(
         paneMiddleWidth: state.paneMiddleWidth,
         paneMiddleWidthTwoPane: state.paneMiddleWidthTwoPane,
       }),
-      // 빌드 19: paneMiddleWidth 기본값 360 → 480로 변경. 빌드 18에서 한 번 떴다가
-      // 360을 persist한 사용자도 새 기본값을 받게 한다 (스플리터 버그 때문에 그 때
-      // 사용자가 직접 360에서 다른 값으로 변경했을 가능성은 0이라 안전).
-      version: 1,
+      // v1: paneMiddleWidth 옛 기본값 360을 480으로, v2: paneLeftWidth 옛 기본값 240을 280으로 읽는다.
+      // 사용자가 끌어 바꾼 다른 값은 그대로 둔다.
+      version: 2,
       migrate: (persistedState: any, fromVersion: number) => {
         if (fromVersion < 1 && persistedState?.paneMiddleWidth === 360) {
           persistedState.paneMiddleWidth = PANE_MIDDLE_DEFAULT;
+        }
+        if (fromVersion < 2 && persistedState?.paneLeftWidth === PANE_LEFT_LEGACY_DEFAULT) {
+          persistedState.paneLeftWidth = PANE_LEFT_DEFAULT;
         }
         return persistedState;
       },

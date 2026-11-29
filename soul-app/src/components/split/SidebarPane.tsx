@@ -33,11 +33,16 @@ import {
 import { AppGlassPressable } from '../AppGlassCard';
 import { usePlannerActions } from '../../hooks/usePlannerActions';
 import { usePlannerContextMenus } from '../../hooks/usePlannerContextMenus';
-import { reportPlannerError, showProjectManagement } from '../planner/projectManagement';
+import {
+  buildProjectManagementActions,
+  reportPlannerError,
+} from '../planner/projectManagement';
+import { showAppContextMenu } from '../menus/AppContextMenu';
 import { NewFolderSheet } from '../planner/NewFolderSheet';
 import { useFolderSettingsActions } from '../planner/folderSettingsActions';
 import { SettingsModal } from '../settings/SettingsModal';
 import { ProjectTreeSheet } from '../planner/ProjectTreeSheet';
+import { GroupedGlassSheet } from '../planner/GroupedGlassSheet';
 import { TabletPaneHeader } from './TabletPaneHeader';
 import { resolveTabletBottomSafeAreaPadding } from './tabletShellInsets';
 import { SessionSearchField } from '../search/SessionSearchField';
@@ -129,29 +134,27 @@ export function SidebarPane({
     <View
       style={[styles.container, topInsetPadding && { paddingTop: insets.top }]}
     >
-      <TabletPaneHeader testID="tablet-sidebar-header">
-        <SidebarSectionTitle
-          testID="sidebar-section-daily"
-          section="DailyTab"
-          styles={styles}
-          t={t}
-        />
-      </TabletPaneHeader>
       {showSearch ? (
-        <View style={styles.searchField}>
-          <SessionSearchField
-            ref={searchInputRef}
-            value={searchQuery}
-            autoFocus={false}
-            onFocus={useSearchStore.getState().openTabletSearch}
-            onChangeText={(query) => {
-              useSearchStore.getState().openTabletSearch();
-              useSearchStore.getState().setQuery(query);
-            }}
-          />
-        </View>
+        <TabletPaneHeader testID="tablet-sidebar-header">
+          <View style={styles.searchField}>
+            <SessionSearchField
+              ref={searchInputRef}
+              compact
+              value={searchQuery}
+              autoFocus={false}
+              onFocus={useSearchStore.getState().openTabletSearch}
+              onChangeText={(query) => {
+                useSearchStore.getState().openTabletSearch();
+                useSearchStore.getState().setQuery(query);
+              }}
+            />
+          </View>
+        </TabletPaneHeader>
       ) : null}
-      <View testID="sidebar-main-list-frame" style={styles.listFrame}>
+      <View
+        testID="sidebar-main-list-frame"
+        style={[styles.listFrame, !showSearch && styles.listFrameWithoutHeader]}
+      >
         <FlatList
           testID="sidebar-main-list"
           contentContainerStyle={{ paddingBottom: 0 }}
@@ -161,30 +164,37 @@ export function SidebarPane({
           data={treeRows.length > 0 ? ['project-tree'] : []}
           keyExtractor={(item) => item}
           renderItem={() => (
-            <ProjectTreeSheet
-              rows={treeRows}
-              activeProjectPageId={activeSection.kind === 'project'
-                ? activeSection.projectPageId
-                : null}
-              onToggle={(folderId) => setExpandedFolderIds((current) => {
-                const next = new Set(current);
-                if (next.has(folderId)) next.delete(folderId);
-                else next.add(folderId);
-                return next;
-              })}
-              onOpen={(folder, projectPageId) => select({
-                kind: 'project',
-                folderId: folder.id,
-                projectPageId,
-              })}
-              onLongPress={(folder, projectPageId) => menus.openProjectMenu({
-                folder,
-                projectPageId,
-                onOpen: () => select({ kind: 'project', folderId: folder.id, projectPageId }),
-                onCreateFolder: () => setNewFolderParent(projectPageId),
-              })}
-              onManage={(folder) => showProjectManagement(folder, actions)}
-            />
+            <View style={styles.projects}>
+              <GroupedGlassSheet testID="sidebar-project-sheet">
+                <ProjectTreeSheet
+                  variant="sidebar"
+                  rows={treeRows}
+                  activeProjectPageId={activeSection.kind === 'project'
+                    ? activeSection.projectPageId
+                    : null}
+                  onToggle={(folderId) => setExpandedFolderIds((current) => {
+                    const next = new Set(current);
+                    if (next.has(folderId)) next.delete(folderId);
+                    else next.add(folderId);
+                    return next;
+                  })}
+                  onOpen={(folder, projectPageId) => select({
+                    kind: 'project',
+                    folderId: folder.id,
+                    projectPageId,
+                  })}
+                  onLongPress={(folder, projectPageId) => showAppContextMenu([
+                    ...menus.projectMenuItems({
+                      folder,
+                      projectPageId,
+                      onOpen: () => select({ kind: 'project', folderId: folder.id, projectPageId }),
+                      onCreateFolder: () => setNewFolderParent(projectPageId),
+                    }),
+                    ...buildProjectManagementActions(folder, actions, { separatorBefore: true }),
+                  ], folder.name)}
+                />
+              </GroupedGlassSheet>
+            </View>
           )}
           ListHeaderComponent={
             <View style={styles.headerContent}>
@@ -222,6 +232,7 @@ export function SidebarPane({
                   onMove={moveStarredFolder}
                   onDragStateChange={setStarredDragging}
                   reordering={starred.reordering}
+                  rowVariant="sidebar"
                 />}
               </View>
               <View style={styles.sectionHeader}>
@@ -296,10 +307,7 @@ function SidebarSectionTitle({ testID, section, styles, t }: {
         color={t.colors.textSecondary}
         size={t.iconSize.standard}
       />
-      <Text
-        testID={testID === 'sidebar-section-daily' ? 'tablet-sidebar-title' : undefined}
-        style={styles.sectionLabel}
-      >
+      <Text style={styles.sectionLabel}>
         {config.title}
       </Text>
     </View>
@@ -330,15 +338,11 @@ function makeStyles(t: DesignTokens) {
   const planner = createPlannerVisualRoles(t);
   return StyleSheet.create({
     container: { flex: 1 },
-    listFrame: {
-      flex: 1,
-      marginTop: -planner.sidebar.firstItemPullUp,
-    },
+    listFrame: { flex: 1 },
+    listFrameWithoutHeader: { paddingTop: t.tabletShell.header.paddingVertical },
     listScroll: { flex: 1 },
-    searchField: {
-      paddingHorizontal: planner.sidebar.contentInset,
-      paddingBottom: t.spacing.sm,
-    },
+    searchField: { flex: 1 },
+    projects: { paddingHorizontal: planner.sidebar.contentInset },
     headerContent: { gap: planner.sidebar.sectionGap },
     dailyRow: { paddingHorizontal: planner.sidebar.contentInset },
     dateList: {

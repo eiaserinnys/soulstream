@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import threading
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -109,7 +110,7 @@ class Run:
         self.checks.append({"name": name, "passed": bool(condition), "detail": detail})
 
     def open(self, frame: tuple[str, int, int], query: str = "", base: str | None = None,
-             section: str = ENTRY_SHELL) -> Page:
+             section: str = ENTRY_SHELL, clock: datetime | None = None) -> Page:
         _, width, height = frame
         base = base or self.base
         context = self.browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1)
@@ -120,6 +121,8 @@ class Run:
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.route("**/*", lambda route: route.continue_()
                    if route.request.url.startswith(base) else route.abort())
+        if clock:
+            page.clock.install(time=clock)
         page.goto(f"{base}{PREFIX}index.html?{section}{query}", wait_until="load")
         page.wait_for_timeout(2500)
         page.evaluate("async () => { await document.fonts.ready; }")
