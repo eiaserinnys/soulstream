@@ -1,0 +1,29 @@
+# Example spec for seal.py. Put each unit's spec at
+#   <workspace>/.local/tmp/card<number>/<unit>/spec.yaml
+# e.g. /home/soulstream/workspace/.local/tmp/card1234/example-unit/spec.yaml.
+# The deploy seal then looks for the base checkout at <workspace>/.projects/<repo>
+# (here /home/soulstream/workspace/.projects/soulstream).
+unit: example-unit
+card: "#1234"
+goal: Collect review evidence into one packet. A machine pass is not approval.
+repo: soulstream
+base: main
+scope:                           # repo-relative globs; `*` stays inside one folder, `**` crosses folders
+  - install/common-files/skills/seal/**
+verify:
+  - name: seal tests
+    run: python3 -m pytest install/common-files/skills/seal/tests -q
+    timeout_sec: 600
+ci:
+  mode: github                   # github or none
+  timeout_min: 30
+artifacts: []                    # image globs (PNG, JPEG, SVG; SVG needs pymupdf to convert)
+also_read: []                    # extra repo files to show in the packet
+# Add a deploy section only when the unit needs post-deploy checks.
+# Without a deploy section and without --checkout, the deploy seal checks that the merge
+# commit is on origin/<base> and pulled into <workspace>/.projects/<repo>.
+# deploy:
+#   post_check:
+#     - name: health
+#       run: curl -sf http://127.0.0.1:<port>/health
+#   artifacts: []
