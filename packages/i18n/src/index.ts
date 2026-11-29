@@ -1,4 +1,4 @@
-import type { Language } from "./languages";
+import { clock24Options, type Language } from "./languages";
 import { createInstance, type i18n } from "i18next";
 import koAuth from "./locales/ko/auth.json";
 import koSettings from "./locales/ko/settings.json";
