@@ -19,6 +19,8 @@ import type {
   SessionStatisticsScopeSession,
 } from "./session_statistics_types.js";
 import { resolveVisibleProject } from "./session_statistics_visible_project.js";
+import { readSubagentUsage, type SessionSubagentUsage } from "../control_plane/repositories/turn_usage_subagent_reader.js";
+import type { SqlClient } from "../control_plane/control_plane_types.js";
 
 type SessionSqlRow = {
   session_id: string;
@@ -113,6 +115,7 @@ export class SessionStatisticsRepository implements SessionStatisticsRepositoryP
 
       let rows: readonly CanonicalSessionStatisticsRow[] = [];
       let costDecimals: ReadonlyMap<string, string> = new Map();
+      let subagentUsage: ReadonlyMap<string, SessionSubagentUsage> = new Map();
       let readPurpose: {
         kind: "overview";
       } | {
@@ -146,6 +149,12 @@ export class SessionStatisticsRepository implements SessionStatisticsRepositoryP
           input.asOf,
           rows,
         );
+        const usageSessionIds = [...new Set(rows.filter(row => row.row_kind === "usage"
+          && row.state === "owned" && row.representation === "aggregate" && row.fact !== null)
+          .map(row => row.session_id))];
+        subagentUsage = await readSubagentUsage(transaction as unknown as SqlClient, usageSessionIds, {
+          since: new Date(period.recordedAtFrom), until: new Date(period.recordedAtBefore),
+        }, "list");
       }
 
       return {
@@ -158,6 +167,7 @@ export class SessionStatisticsRepository implements SessionStatisticsRepositoryP
         sessions,
         rows,
         costDecimals,
+        subagentUsage,
       };
     });
   }

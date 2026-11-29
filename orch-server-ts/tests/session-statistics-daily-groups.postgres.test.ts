@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createFullSchemaPostgresHarness, type FullSchemaPostgresHarness } from "./board_yjs_postgres_harness.js";
 import { SessionStatisticsRepository } from "../src/usage/session_statistics_repository.js";
 import { buildDailyOverview } from "../src/usage/session_statistics_daily_merge.js";
-import { createSessionStatisticsDailyState } from "../src/usage/session_statistics_daily_state.js";
+import { createSessionStatisticsDailyState, SESSION_STATISTICS_DAILY_AGGREGATION_VERSION } from "../src/usage/session_statistics_daily_state.js";
 import type { FolderContentSql } from "../src/board/folder_content_sql.js";
 import type { SessionStatisticsReadRequest, SessionStatisticsReadResult } from "../src/usage/session_statistics_types.js";
 import { read, usageRow, fact } from "./fixtures/session_statistics_aggregation.fixtures.js";
@@ -45,8 +45,8 @@ describe("daily groups PostgreSQL membership and fallback", () => {
   async function compare(request = input) {
     const metadata = await repository.readMetadata(request);
     const ids = metadata.sessions.map(session => session.sessionId);
-    const grouped = await repository.daily.loadOverview("2026-10-19", "2026-10-20", 1, request, ids);
-    const sessions = await repository.daily.load("2026-10-19", "2026-10-20", 1, ids);
+    const grouped = await repository.daily.loadOverview("2026-10-19", "2026-10-20", SESSION_STATISTICS_DAILY_AGGREGATION_VERSION, request, ids);
+    const sessions = await repository.daily.load("2026-10-19", "2026-10-20", SESSION_STATISTICS_DAILY_AGGREGATION_VERSION, ids);
     expect(buildDailyOverview(metadata, grouped, CATALOG)).toEqual(buildDailyOverview(metadata, sessions, CATALOG));
     return grouped[0]!;
   }
@@ -64,18 +64,18 @@ describe("daily groups PostgreSQL membership and fallback", () => {
     expect((await compare()).groups).toBeUndefined();
     // This single-connection harness exercises the stored-cell regroup operation
     // directly. The scheduler's advisory lock is covered by the service tests.
-    expect(await repository.daily.regroupNext("2026-10-19", "2026-10-20", 1)).toBe(true);
+    expect(await repository.daily.regroupNext("2026-10-19", "2026-10-20", SESSION_STATISTICS_DAILY_AGGREGATION_VERSION)).toBe(true);
     expect(new Set((await compare()).groups?.map(group => JSON.stringify([group.folderId, group.cardFolderId]))))
       .toEqual(new Set([JSON.stringify([null, "f1"]), JSON.stringify(["f2", null])]));
-    expect(await repository.daily.regroupNext("2026-10-19", "2026-10-20", 1)).toBe(false);
+    expect(await repository.daily.regroupNext("2026-10-19", "2026-10-20", SESSION_STATISTICS_DAILY_AGGREGATION_VERSION)).toBe(false);
   });
 
   it("excludes deleted sessions before and after regrouping", async () => {
     await harness.sql`DELETE FROM sessions WHERE session_id = 's2'`;
     expect((await compare()).groups).toBeUndefined();
-    expect(await repository.daily.regroupNext("2026-10-19", "2026-10-20", 1)).toBe(true);
+    expect(await repository.daily.regroupNext("2026-10-19", "2026-10-20", SESSION_STATISTICS_DAILY_AGGREGATION_VERSION)).toBe(true);
     expect((await compare()).groups).toHaveLength(1);
-    expect(await repository.daily.regroupNext("2026-10-19", "2026-10-20", 1)).toBe(false);
+    expect(await repository.daily.regroupNext("2026-10-19", "2026-10-20", SESSION_STATISTICS_DAILY_AGGREGATION_VERSION)).toBe(false);
   });
 
   it("uses existing session cells until groups are ready and fills legacy folder keys", async () => {
@@ -83,7 +83,7 @@ describe("daily groups PostgreSQL membership and fallback", () => {
     await harness.sql`UPDATE session_statistics_daily_sessions SET folder_id = null, card_folder_id = null,
       payload = payload - 'folderId' - 'cardFolderId'`;
     expect((await compare()).groups).toBeUndefined();
-    expect(await repository.daily.regroupNext("2026-10-19", "2026-10-20", 1)).toBe(true);
+    expect(await repository.daily.regroupNext("2026-10-19", "2026-10-20", SESSION_STATISTICS_DAILY_AGGREGATION_VERSION)).toBe(true);
     expect((await compare()).groups).toHaveLength(2);
     const keys = await harness.sql`SELECT folder_id, card_folder_id FROM session_statistics_daily_sessions ORDER BY session_id`;
     expect(keys).toEqual([{ folder_id: null, card_folder_id: "f2" }, { folder_id: "f1", card_folder_id: null }]);

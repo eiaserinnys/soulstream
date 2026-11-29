@@ -6,9 +6,10 @@ import { createSessionStatisticsCoverageIndex, sessionStatisticsCoverage } from 
 import { buildSessionStatisticsMaterial } from "./session_statistics_material.js";
 import { buildSessionStatisticsOptions } from "./session_statistics_options.js";
 import type { SessionStatisticsReadResult } from "./session_statistics_types.js";
+import { withSessionStatisticsSubagentRows } from "./session_statistics_subagent_rows.js";
 
 // Bump for aggregation, normalization, or pricing policy changes.
-export const SESSION_STATISTICS_DAILY_AGGREGATION_VERSION = 1;
+export const SESSION_STATISTICS_DAILY_AGGREGATION_VERSION = 2;
 export type DailySelector = { provider?: UsageStatsProvider; model?: { value: string | null } };
 export type DailyMaterial = Pick<UsageStatsDayDetail, "input_material" | "tool_calls">;
 export type DailyAggregateState = {
@@ -51,6 +52,7 @@ export function dailySelectorKey(selector: DailySelector): string {
 /** Existing canonical/coverage/metric policies prepare each disjoint session slice. */
 export function createSessionStatisticsDailyState(read: SessionStatisticsReadResult, day: string,
   catalog: ModelCatalogConfig, options?: { includeMaterial?: boolean }): SessionStatisticsDailyState {
+  read = withSessionStatisticsSubagentRows(read, catalog);
   const grouped = new Map<string, SessionStatisticsReadResult["rows"][number][]>();
   for (const row of read.rows) {
     const group = grouped.get(row.session_id) ?? [];

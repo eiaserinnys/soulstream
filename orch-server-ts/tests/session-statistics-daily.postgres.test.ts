@@ -24,12 +24,12 @@ describe("daily statistics PostgreSQL storage", () => {
     const repository = new SessionStatisticsDailyRepository(sql as unknown as FolderContentSql);
     const state = createSessionStatisticsDailyState(read([usageRow()]), "2026-10-19", CATALOG);
     await repository.save(state, "20");
-    const loaded = await repository.load("2026-10-19", "2026-10-20", 1, ["session-1"]);
+    const loaded = await repository.load("2026-10-19", "2026-10-20", state.version, ["session-1"]);
     expect(loaded).toEqual([{ ...state, sourceMaxEventId: "20" }]);
-    expect((await repository.load("2026-10-19", "2026-10-20", 1, []))[0]?.sessions).toEqual([]);
+    expect((await repository.load("2026-10-19", "2026-10-20", state.version, []))[0]?.sessions).toEqual([]);
     await repository.save({ ...state, day: "2026-10-18", sessions: [] }, "0");
-    expect((await repository.load("2026-10-18", "2026-10-19", 1))[0]?.sessions).toEqual([]);
-    expect(await repository.load("2026-10-18", "2026-10-20", 2)).toEqual([]);
+    expect((await repository.load("2026-10-18", "2026-10-19", state.version))[0]?.sessions).toEqual([]);
+    expect(await repository.load("2026-10-18", "2026-10-20", state.version + 1)).toEqual([]);
     await sql`DELETE FROM session_statistics_daily_batches WHERE day = '2026-10-19'`;
     expect((await sql`SELECT * FROM session_statistics_daily_sessions`).length).toBe(0);
   });

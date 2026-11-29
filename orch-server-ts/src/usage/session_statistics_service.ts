@@ -22,6 +22,7 @@ import {
 } from "./session_statistics_coverage.js";
 import { buildSessionStatisticsMaterial } from "./session_statistics_material.js";
 import { buildSessionStatisticsOptions } from "./session_statistics_options.js";
+import { withSessionStatisticsSubagentRows } from "./session_statistics_subagent_rows.js";
 
 type Read = SessionStatisticsReadResult;
 type ModelTarget = {
@@ -334,6 +335,7 @@ export type SessionStatisticsView = {
 };
 
 function directView(read: Read, catalog: ModelCatalogConfig): SessionStatisticsView {
+  read = withSessionStatisticsSubagentRows(read, catalog);
   const index = createSessionStatisticsCoverageIndex(read);
   const rowsFor = (scope: SessionStatisticsScope) => {
     if (scope.date?.length !== 7) return selectOwnedSessionStatisticsRows(read, scope);
