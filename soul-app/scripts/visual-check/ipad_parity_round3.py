@@ -11,6 +11,7 @@
   ☆과 •••가 PAS 앞에 PAS와 같은 크기, 같은 세로 가운데로 있다. ☆을 누르면 별표가 바뀌고 •••는 폴더 메뉴를 연다.
   세로 폴더에는 안쪽 머리가 그대로 있다.
 - 세로 카드 상세는 한 열(folder-workspace-single-panel)이고, 가로 카드 상세는 고치기 전과 같은 두 칸이다.
+- 아이폰 가로(844x390) 카드 상세는 화소가 고치기 전과 같다. 폰은 카드 상세 오버레이 대신 폰 카드 상세 화면을 연다.
 - 아이폰 장면(같은 phase 이름 before의 그림이 있으면)은 화소가 고치기 전과 같다.
 - 설정 장면(마. S2, S3)의 단언은 `ipad_parity_round3_settings.py` 머리에 있다.
 조작 항목(초점, Tab, Esc, 좁은 폭, 창 크기 바꾸기)은 `operations`에 잰 값을 남긴다.
@@ -300,12 +301,21 @@ def capture_folder(run: Run) -> None:
             page.context.close()
 
 
+PHONE_LANDSCAPE = ("phone-landscape", 844, 390)
+PHONE_FRAMES = ("phone", PHONE_LANDSCAPE[0])
+
+
 def capture_card(run: Run) -> None:
-    for frame in FRAMES:
+    for frame in (*FRAMES, PHONE_LANDSCAPE):
         frame_id, _, _ = frame
         page = run.open(frame)
         try:
-            page.get_by_test_id(CARD_ID).first.click()
+            card = page.get_by_test_id(CARD_ID).first
+            if frame_id == PHONE_LANDSCAPE[0]:
+                card.focus()  # 가로 폰에서는 홈 입력칸이 보드 카드 위를 덮어 마우스 누름이 가로막힌다.
+                page.keyboard.press("Enter")
+            else:
+                card.click()
             page.get_by_test_id("card-detail-title").filter(visible=True).first.wait_for(state="visible")
             run.shot(page, "r3-card", frame_id)
             panes = page.evaluate(PANES_JS)
@@ -366,11 +376,14 @@ def check_phone_unchanged(run: Run) -> None:
         return
     for area in ("r3-sidebar", "r3-folder", "r3-card", "r3-settings-jobs", "r3-settings-pas-add",
                  "r3-settings-quota"):
-        before = run.out / f"before-{area}-phone.png"
-        after = run.out / f"{run.phase}-{area}-phone.png"
-        if not (before.is_file() and after.is_file()):
-            run.notes.append(f"{area}/phone: no before image to compare")
-            continue
-        diff = ImageChops.difference(Image.open(before).convert("RGB"), Image.open(after).convert("RGB")).getbbox()
-        run.check(f"phone: {area} is unchanged from before", diff is None, diff)
+        for frame_id in PHONE_FRAMES:
+            before = run.out / f"before-{area}-{frame_id}.png"
+            after = run.out / f"{run.phase}-{area}-{frame_id}.png"
+            if not (before.is_file() and after.is_file()):
+                if frame_id == "phone":
+                    run.notes.append(f"{area}/phone: no before image to compare")
+                continue
+            diff = ImageChops.difference(Image.open(before).convert("RGB"),
+                                         Image.open(after).convert("RGB")).getbbox()
+            run.check(f"{frame_id}: {area} is unchanged from before", diff is None, diff)
 

@@ -20,7 +20,7 @@ export function PersistentSessionCardOverlay({ api, cardId, sessionId, bottomSaf
   const { width } = useWindowDimensions();
   const overlayWidth = getFolderWorkspaceOverlayWidth(width);
   const frameWidth = overlayWidth + StyleSheet.hairlineWidth * 2;
-  const singlePanel = shouldUseSinglePanel(overlayWidth);
+  const singlePanel = shouldUseSinglePanel(overlayWidth, phone);
   const sheetRight = railBand ? DUO_SIDE_BAND_WIDTH : 0;
   const sheetWidth = railBand ? width - DUO_SIDE_BAND_WIDTH : frameWidth;
   const detailWidth = getCardDetailPaneWidth(overlayWidth);

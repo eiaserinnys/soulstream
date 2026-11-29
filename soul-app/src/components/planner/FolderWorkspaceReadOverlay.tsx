@@ -394,7 +394,7 @@ function FolderWorkspaceOverlayContent({ host, parentWidth }: { host: 'root' | '
   // 레일 모드에서는 화면 폭에서 좌우 안전 여백을 뺀 폭이 실제 시트 가용 폭이다.
   const safeParentWidth = Math.max(0, parentWidth ?? (screenWidth - insets.left - insets.right));
   const overlayWidth = getFolderWorkspaceOverlayWidth(safeParentWidth);
-  const singlePanel = shouldUseSinglePanel(overlayWidth);
+  const singlePanel = shouldUseSinglePanel(overlayWidth, device === 'phone');
   const railBand = duoTopBand && host === 'root' && device !== 'phone';
   useRegisterDuoRailOverride('unlinked-chat', duo && visible && !singlePanel && !cardId && !pageId && !!sessionId,
     [{ id: 'close', label: '챗 닫기', icon: 'close', onPress: close }]);

@@ -437,6 +437,16 @@ test('카드 상세는 iPad 834×1210 overlay에서 한 열로 상세만 먼저 
   mockWindowDimensions = { width: 1210, height: 834, scale: 1, fontScale: 1 };
 });
 
+test.each([[844, 390], [852, 393]])('아이폰 가로 %i×%i 카드 상세는 옛 문턱 640을 지켜 두 칸이다', (width, height) => {
+  mockWindowDimensions = { width, height, scale: 1, fontScale: 1 };
+  const detail = cardDetail(`card-phone-${width}`, 'owner');
+  useCardStore.getState().putDetail(detail);
+  useUIStore.getState().openCardOverlay(detail.card.id);
+  const screen = render(<FolderWorkspaceReadOverlay />);
+  expect(screen.getByTestId('task-workspace-task-pane')).toBeTruthy();
+  expect(screen.getByTestId('task-workspace-chat-pane')).toBeTruthy();
+});
+
 test('듀오 두 열에서는 상세 닫기 외에 중복 채팅 닫기 액션을 두지 않는다', () => {
   mockWindowDimensions = { width: 951, height: 669, scale: 1, fontScale: 1 };
   const detail = cardDetail('card-duo-chat', 'session-only');
