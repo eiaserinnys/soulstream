@@ -25,6 +25,7 @@ import {
   usageStatsCalendarRange,
   usageStatsKstDate,
   usageStatsMonthAnchor,
+  usageStatsModelColor,
   usageStatsModelColorIndex,
   USAGE_STATS_LABELS,
   formatUsageStatsValue,
@@ -98,6 +99,7 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
   const [measure, setMeasure] = useState<Measure>('tokens');
   const [includeCacheRead, setIncludeCacheRead] = useState(true);
   const [view, setView] = useState<'model' | 'project'>('model');
+  const [controlsWidth, setControlsWidth] = useState(0);
 
   const query = useMemo<UsageStatsQuery>(() => ({
     period,
@@ -197,9 +199,9 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
   const modelRoster = overview?.options.model_rosters.find(roster => roster.provider === provider)?.models ?? [];
   const modelColorById: Record<string, string> = {};
   for (const model of modelRoster) {
-    if (model === null || provider === 'unknown') continue;
+    if (model === null) continue;
     const colorIndex = usageStatsModelColorIndex(model, modelRoster);
-    if (colorIndex >= 0) modelColorById[model] = projectPalette[colorIndex] ?? t.colors.textTertiary;
+    if (colorIndex >= 0) modelColorById[model] = usageStatsModelColor(colorIndex, t.mode);
   }
   const modelBuckets = overview && range
     ? makeUsageStatsBuckets(modelChartPoints, period, range, measure, 'model', seriesColors, projectColorById, t.colors.textTertiary, coveredSince, provider ? modelColorById : undefined)
@@ -257,6 +259,37 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
     setSelectedDate(null);
   }
 
+  const wideControls = controlsWidth >= 440;
+  const chartControls = <>
+    <View testID="usage-stats-view-measure-row" style={{ gap: t.spacing.sm }}>
+      <View style={{ flexDirection: wideControls ? 'row' : 'column', gap: t.spacing.sm }}>
+        <View accessibilityLabel="보기" style={{ flex: wideControls ? 1.2 : undefined, minWidth: 0 }}>
+          <SettingsSegmentedControl<'model' | 'project'> id="usage-stats-view" value={view}
+            options={[{ value: 'model', label: '모델별' }, { value: 'project', label: '프로젝트별' }]}
+            onChange={setView} />
+        </View>
+        <View testID="usage-stats-view-measure-bundle" style={{ flex: wideControls ? 2 : undefined, flexDirection: 'row', gap: t.spacing.sm }}>
+          <View style={{ flex: 0.39, minWidth: 0 }}><SettingsSegmentedControl<Measure> id="usage-stats-measure" value={measure} options={MEASURE_OPTIONS} onChange={setMeasure} /></View>
+          <View style={{ flex: 0.61, minWidth: 0 }}><SettingsSegmentedControl<CacheReadSetting>
+            id="usage-stats-cache-read" value={includeCacheRead ? 'include' : 'exclude'} options={CACHE_READ_OPTIONS}
+            onChange={value => setIncludeCacheRead(value === 'include')} /></View>
+        </View>
+      </View>
+    </View>
+    <View testID="usage-stats-filters" style={{ flexDirection: 'row', gap: t.spacing.sm }}>
+      <View style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
+        <SettingsOptionRow pickerMode="picker" label="모델" selected={modelFilter.id}
+          options={modelOptions.map(option => ({ id: option.id, label: option.label }))}
+          onSelect={selectModelFilter} emptyLabel="모델 없음" />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
+        <SettingsOptionRow pickerMode="picker" label="프로젝트" selected={projectFilter.id}
+          options={projectOptions} onSelect={selectProjectFilter} emptyLabel="프로젝트 없음" />
+      </View>
+    </View>
+  </>;
+  const measureControls = (width: number) => setControlsWidth(current => current === width ? current : width);
+
   return (
     <View testID="usage-stats-screen" style={{ gap: t.spacing.lg }}>
       <View testID="usage-stats-controls" style={{ gap: t.spacing.md }}>
@@ -266,25 +299,14 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
           <Text testID="usage-stats-period-label" numberOfLines={1} style={{ flex: 1, ...t.foundation.typography.body, color: t.colors.textPrimary, textAlign: 'center' }}>{periodLabel}</Text>
           {period !== 'all' ? <GlassButton iconOnly variant="plain" borderRadius={t.foundation.radius.capsule} accessibilityLabel="다음 기간" disabled={nextDisabled} onPress={() => movePeriod(1)}><Text style={{ ...t.foundation.typography.section, color: t.colors.accent }}>›</Text></GlassButton> : null}
         </View>
-        <SettingsOptionRow
-          pickerMode="picker"
-          label="모델"
-          selected={modelFilter.id}
-          options={modelOptions.map(option => ({ id: option.id, label: option.label }))}
-          onSelect={selectModelFilter}
-          emptyLabel="모델 없음"
-        />
-        <SettingsOptionRow
-          pickerMode="picker"
-          label="프로젝트"
-          selected={projectFilter.id}
-          options={projectOptions}
-          onSelect={selectProjectFilter}
-          emptyLabel="프로젝트 없음"
-        />
       </View>
 
-      {unavailable ? <StatusSection flattened={flattened} state={state} loading={loading} onRetry={retry} /> : null}
+      {unavailable ? <>
+        <StatusSection flattened={flattened} state={state} loading={loading} onRetry={retry} />
+        <SettingsSection id="usage-stats-chart-controls" title="사용량" flattened={flattened}>
+          <View testID="usage-stats-models" onLayout={event => measureControls(event.nativeEvent.layout.width)} style={{ gap: t.spacing.md, padding: t.cardLayout.padding }}>{chartControls}</View>
+        </SettingsSection>
+      </> : null}
       {!unavailable && overview ? <>
         {overview.projection_status.state === 'backfilling' ? <Text testID="usage-stats-backfilling" style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>이전 기록 정리 중</Text> : null}
         <SettingsSection id="usage-stats-summary" title="요약" flattened={flattened}>
@@ -330,24 +352,8 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
                 {coverageLabel ? <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{coverageLabel}</Text> : null}
               </View>
             ) : null}
-            <View testID="usage-stats-models" style={{ gap: t.spacing.md }}>
-              <View testID="usage-stats-view-measure-row" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: t.spacing.sm }}>
-                <View testID="usage-stats-view-picker">
-                  <SettingsOptionRow label="보기" pickerMode="picker" stabilizePickerWidth selected={view}
-                    options={[{ id: 'model', label: '모델별' }, { id: 'project', label: '프로젝트별' }]}
-                    onSelect={value => setView(value as 'model' | 'project')} emptyLabel="보기 없음" />
-                </View>
-                <View testID="usage-stats-view-measure-bundle" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.spacing.sm, maxWidth: '100%' }}>
-                  <SettingsSegmentedControl<Measure> id="usage-stats-measure" value={measure} options={MEASURE_OPTIONS} onChange={setMeasure} wrap />
-                  <SettingsSegmentedControl<CacheReadSetting>
-                    id="usage-stats-cache-read"
-                    value={includeCacheRead ? 'include' : 'exclude'}
-                    options={CACHE_READ_OPTIONS}
-                    onChange={value => setIncludeCacheRead(value === 'include')}
-                    wrap
-                  />
-                </View>
-              </View>
+            <View testID="usage-stats-models" onLayout={event => measureControls(event.nativeEvent.layout.width)} style={{ gap: t.spacing.md }}>
+              {chartControls}
               <UsageStackedBars
                 testID={view === 'model' ? 'usage-stats-model-chart' : 'usage-stats-project-chart'}
                 buckets={view === 'model' ? modelBuckets : projectBuckets}
@@ -373,7 +379,7 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
                     label={label}
                     value={formatUsageStatsValue(row.metrics, row.coverage, measure, true, includeCacheRead)}
                     share={share}
-                    color={provider !== null ? (provider !== 'unknown' && row.model !== null ? modelColorById[row.model] : undefined) ?? t.colors.textTertiary : seriesColors[row.provider]}
+                    color={provider !== null ? (row.model !== null ? modelColorById[row.model] : undefined) ?? t.colors.textTertiary : seriesColors[row.provider]}
                     onPress={modelFilter.provider === null && row.model === null ? () => {
                       const selected = modelOptions.find(option => option.provider === row.provider && option.model === null);
                       setModelFilter(selected ?? {

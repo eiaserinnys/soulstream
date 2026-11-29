@@ -4,6 +4,7 @@ import {
 } from '../../../../../../packages/soul-ui/src/lib/usage-stats-fixtures';
 import type { UsageStatsPeriod, UsageStatsProvider, UsageStatsSeriesPoint } from '../../../../../../packages/wire-schema/src/session_statistics';
 import { makeUsageStatsBuckets } from '../usage-stats-chart-data';
+import { usageStatsModelColor, usageStatsModelColorIndex } from '../../../../../../packages/soul-ui/src/lib/usage-stats-format';
 
 const providerColors: Record<UsageStatsProvider, string> = {
   claude: 'claude',
@@ -13,6 +14,18 @@ const providerColors: Record<UsageStatsProvider, string> = {
   kimi: 'kimi',
   unknown: 'unknown',
 };
+
+test('열한 모델의 차트 색은 roster 순서의 비중 색과 같다', () => {
+  const overview = buildUsageStatsOverview({ period: 'week', anchor: USAGE_STATS_FIXTURE_ANCHOR, provider: 'claude' });
+  const models = Array.from({ length: 11 }, (_, index) => `fixture-model-${index}`);
+  const point = overview.series.find(item => item.provider !== undefined)!;
+  const points = models.map(model => ({ ...point, model, provider: 'claude' as const }));
+  const colors = Object.fromEntries(models.map(model => [model, usageStatsModelColor(usageStatsModelColorIndex(model, models), 'light')]));
+  const buckets = makeUsageStatsBuckets(points, 'week', overview.range, 'tokens', 'model', providerColors, {}, 'muted', overview.projection_status.covered_since, colors);
+  const segments = buckets.flatMap(bucket => bucket.segments);
+  expect(segments.map(segment => segment.color)).toEqual(models.map(model => colors[model]));
+  expect(new Set(segments.map(segment => segment.color)).size).toBe(11);
+});
 
 function bucketsFor(period: UsageStatsPeriod, anchor: string) {
   const overview = buildUsageStatsOverview({ period, anchor });

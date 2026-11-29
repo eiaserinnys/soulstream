@@ -7,7 +7,9 @@ import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
 test("485 E1 production ConfigModal flow with controlled statistics transport", async ({ page }) => {
   test.setTimeout(120_000);
   const evidenceDir = path.resolve("../.local/artifacts/485-e1-browser");
+  const shotsDir = path.resolve("../.local/shots");
   mkdirSync(evidenceDir, { recursive: true });
+  mkdirSync(shotsDir, { recursive: true });
   const errors: string[] = [];
   const requests: Array<{ method: string; path: string; query: Array<[string, string]>; status: number; responseBody: string; responseSha256: string }> = [];
   let responseMode: "ok" | "server-error" | "forbidden" = "ok";
@@ -124,7 +126,7 @@ test("485 E1 production ConfigModal flow with controlled statistics transport", 
   expect(requests[2]?.query).toContainEqual(["project_ids", "folder-amber"]);
 
   const filterRequestCount = requests.length;
-  await chooseStatsOption(dialog, page, "그래프 보기", "폴더별");
+  await stats.getByRole("group", { name: "보기" }).getByRole("button", { name: "폴더별" }).click();
   await expectCacheReadToggle(stats, "캐시 포함");
   const projectChart = stats.locator('.usage-stats-chart[aria-label="폴더별 사용량"]');
   await expect(projectChart).toHaveCount(1);
@@ -219,6 +221,9 @@ test("485 E1 production ConfigModal flow with controlled statistics transport", 
       await page.locator(".usage-stats-input-material").evaluate(element => element.scrollIntoView({ block: "nearest", behavior: "instant" }));
     }
     await page.screenshot({ path: path.join(evidenceDir, name + ".png"), fullPage: true });
+    if (name === "1440-overview" || name === "390-overview") {
+      await page.screenshot({ path: path.join(shotsDir, `web-${name}.png`), fullPage: true });
+    }
     const metrics = await page.evaluate(() => {
       const rect = (selector: string) => {
         const element = document.querySelector(selector);

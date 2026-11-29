@@ -16,6 +16,7 @@ import {
   usageStatsKstDate,
   usageStatsMonthAnchor,
   usageStatsModelColorIndex,
+  usageStatsModelColor,
   formatUsageStatsValue,
   USAGE_STATS_LABELS,
   usageStatsMetricValue,
@@ -64,6 +65,16 @@ function splitMetrics(): UsageStatsMetrics {
 }
 
 describe("usage statistics formatting", () => {
+  it("assigns every roster model a distinct themed color", () => {
+    const roster = Array.from({ length: 11 }, (_, index) => `model-${index}`);
+    expect(usageStatsModelColorIndex(roster[6], roster)).toBe(6);
+    expect(usageStatsModelColorIndex(roster[9], roster)).toBe(9);
+    expect(usageStatsModelColorIndex(null, roster)).toBe(-1);
+    expect(usageStatsModelColorIndex("outside", roster)).toBe(-1);
+    for (const theme of ["light", "dark"] as const) {
+      expect(new Set(Array.from({ length: 24 }, (_, index) => usageStatsModelColor(index, theme))).size).toBe(24);
+    }
+  });
   it("shares month drilldown anchors, stable model ranks, and estimated input token units", () => {
     expect(usageStatsMonthAnchor("2026-10-01", "2026-10-19T00:00:00+09:00")).toBe("2026-10-19");
     expect(usageStatsMonthAnchor("2026-09-01", "2026-10-19T00:00:00+09:00")).toBe("2026-09-30");

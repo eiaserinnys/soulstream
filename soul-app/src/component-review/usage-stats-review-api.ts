@@ -1,13 +1,25 @@
 import { buildUsageStatsDayDetail, buildUsageStatsOverview } from '../../../packages/soul-ui/src/lib/usage-stats-fixtures';
 import type { UsageStatsDayDetail, UsageStatsOverview, UsageStatsQuery } from '../../../packages/wire-schema/src/session_statistics';
 
-/**
- * 카드 #1752 검수용: 세션 통계 화면은 overview가 있어야 보기·측정·캐시 제어 줄을 그린다.
- * 검수 번들은 노드에 닿지 않으므로 소울UI 공개 픽스처로 만든 운영 형태 응답을 끼운다.
- */
 export function createUsageStatsReviewApi() {
   return {
-    getSessionStatistics: async (query: UsageStatsQuery): Promise<UsageStatsOverview> => buildUsageStatsOverview(query),
+    getSessionStatistics: async (query: UsageStatsQuery): Promise<UsageStatsOverview> => {
+      const overview = buildUsageStatsOverview(query);
+      const models = Array.from({ length: 11 }, (_, index) => `fixture-model-${index + 1}`);
+      overview.options.model_rosters = overview.options.model_rosters.filter(item => item.provider !== 'claude');
+      overview.options.model_rosters.push({ provider: 'claude', models });
+      overview.options.models = overview.options.models.filter(item => item.provider !== 'claude');
+      overview.options.models.push(...models.map(model => ({ provider: 'claude' as const, model, backend: 'claude', label: model })));
+      if (query.provider === 'claude' && !query.model) {
+        const row = overview.by_model.find(item => item.model !== null);
+        const point = overview.series.find(item => item.provider === 'claude');
+        if (row && point) {
+          overview.by_model = models.map(model => ({ ...row, model, attribution: 'model' as const }));
+          overview.series = models.map(model => ({ ...point, model, label: model }));
+        }
+      }
+      return overview;
+    },
     getSessionStatisticsDay: async (date: string, query: UsageStatsQuery): Promise<UsageStatsDayDetail> => {
       const roster = buildUsageStatsOverview(query).by_project
         .flatMap(row => row.project_id && row.project_id !== '__other__' ? [row.project_id] : []);
