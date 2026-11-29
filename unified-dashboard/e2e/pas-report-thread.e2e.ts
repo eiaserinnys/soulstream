@@ -1391,6 +1391,7 @@ test("카드 패널 안 팝업의 Esc는 팝업만 닫고 패널과 보고 창�
   await dialogOf(page).getByTestId("pas-rt-open-card-panel").click();
   const workspace = page.getByTestId("v3-card-workspace");
   await expect(workspace).toBeVisible();
+  await workspace.getByRole("tab", { name: /^확인 항목/ }).click();
   const evidence = workspace.locator(".v3-card-check-item-evidence img").first();
   await evidence.scrollIntoViewIfNeeded();
   await evidence.click();
@@ -1685,6 +1686,7 @@ test("결함 12: 카드 패널 안 증거 확대를 더한 순서(Esc 셋)도 6�
     await button(decideOf(page), "지시 적기").click();
     await dialogOf(page).getByTestId("pas-rt-open-card-panel").click();
     await expect(workspace).toBeVisible();
+    await workspace.getByRole("tab", { name: /^확인 항목/ }).click();
     const evidence = workspace.locator(".v3-card-check-item-evidence img").first();
     await evidence.scrollIntoViewIfNeeded();
     await evidence.click();
