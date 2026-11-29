@@ -49,12 +49,22 @@ function seedTexts(seed) {
 
 test('seed shape: schema, entry counts, exported keys, roots', () => {
   assert.equal(SEED.schema_version, 1);
-  assert.equal(SEED.entries.length, 210);
-  assert.equal(CARDS.length, 172);
+  assert.equal(SEED.entries.length, 229);
+  assert.equal(CARDS.length, 191);
   assert.equal(SYMLINKS.length, 38);
-  assert.equal(Object.keys(SEED.exported_keys).length, 20);
+  assert.equal(Object.keys(SEED.exported_keys).length, 25);
   const roots = SEED.entries.filter((entry) => (entry.parent ?? null) === null).map((entry) => entry.title);
   assert.deepEqual(roots, ['에이전트', '프로젝트', '실수 사례']);
+});
+
+test('the seed exports the delegation rules, agent roots and installer seed names', () => {
+  const delegationNames = ['delegation_shared_rules', 'card_lead_root', 'researcher_root', 'builder_root', 'delivery_root'];
+  const installerPath = new URL('../install.sh', import.meta.url);
+  const installer = fs.readFileSync(installerPath, 'utf8');
+  const [, names] = /^ATOM_SEED_NAMES='([^']+)'$/m.exec(installer);
+  for (const name of new Set([...delegationNames, ...names.split(/\s+/)])) {
+    assert.ok(Object.hasOwn(SEED.exported_keys, name), `missing seed export: ${name}`);
+  }
 });
 
 test('validateSeed accepts the approved seed and rejects contract violations', () => {
@@ -86,10 +96,10 @@ test('validateSeed accepts the approved seed and rejects contract violations', (
   assert.throws(() => validateSeed(badExport), /does not exist/);
 });
 
-test('buildCreatePayload: 172 creates, seed order, positions, body under the Fastify limit', () => {
+test('buildCreatePayload: 191 creates, seed order, positions, body under the Fastify limit', () => {
   const installId = '00000000-0000-4000-8000-000000000000';
   const payload = buildCreatePayload(SEED, installId);
-  assert.equal(payload.creates.length, 172);
+  assert.equal(payload.creates.length, 191);
   assert.deepEqual(payload.creates.map((item) => item.temp_id), CARDS.map((entry) => entry.key));
   const size = Buffer.byteLength(JSON.stringify(payload));
   assert.ok(size < 1_048_576, `batch body is ${size} bytes`);
@@ -153,9 +163,11 @@ function seedStringFields(seed) {
 // --- install profile arguments ---------------------------------------------
 
 test('agent_id / profile / mcp_profile arguments match the install profile set', () => {
+  const agentIds = new Set(['seosoyoung', 'seosoyoung-pas', 'card-orchestrator', 'card-lead', 'researcher', 'builder', 'delivery',
+    'claude-default', 'codex-default', 'antigravity-default']);
   const allowed = {
-    agent_id: new Set(['seosoyoung', 'seosoyoung-pas', 'card-orchestrator', 'claude-default', 'codex-default', 'antigravity-default']),
-    agentId: new Set(['seosoyoung', 'seosoyoung-pas', 'card-orchestrator', 'claude-default', 'codex-default', 'antigravity-default']),
+    agent_id: agentIds,
+    agentId: agentIds,
     profile: new Set(['default', 'pas']),
     mcp_profile: new Set(['default', 'pas']),
   };
@@ -179,11 +191,13 @@ test('agent_id / profile / mcp_profile arguments match the install profile set',
 
 // --- first request path -----------------------------------------------------
 
-test('first request path: the PAS role runs cards under the default agent and card-work links documents by relative url', () => {
+test('first request path: the PAS prefers card-lead for code cards and card-work links documents by relative url', () => {
   const content = (key) => SEED.entries.find((entry) => entry.key === key)?.content ?? '';
   const pasRole = content('seosoyoung.rules_pas.pas_role');
   assert.ok(pasRole.includes('run=true'), 'pas_role must tell the PAS to run the card it creates');
-  assert.ok(pasRole.includes('agent_id: "seosoyoung"'), 'pas_role must name the default card assignee agent');
+  assert.match(pasRole, /코드를 고치는 카드[^\n]*`list_local_agents`[^\n]*`card-lead`[^\n]*agent_id: "card-lead"/);
+  assert.match(pasRole, /코드 카드[^\n]*`card-lead`[^\n]*없거나[^\n]*코드를 고치지 않는 카드[^\n]*agent_id: "seosoyoung"/);
+  assert.match(pasRole, /`available: true`[^\n]*`card-lead`의 `model_preset`은 Claude의 가용 프리셋/);
   const cardWork = content('skill.card_work.body');
   assert.ok(cardWork.includes('/?document='), 'card-work must show the relative document link form');
   assert.ok(cardWork.includes('document.id'), 'card-work must name the document id to use');
@@ -289,7 +303,6 @@ test('guidance cards carry the first-conversation, daily-review, repository and 
   for (const text of ['첫 대화 안내', '카드가 0장', '일간 정리', '`put_report_entry`', '"ask"', 'Asia/Seoul', '저장소 연결 확인', '`git-setup`', '`list_worktrees`']) {
     assert.ok(pasRole.includes(text), `pas_role is missing: ${text}`);
   }
-  assert.ok(pasRole.includes('run=true') && pasRole.includes('agent_id: "seosoyoung"'));
   const projects = contentOf('projects.root');
   for (const text of ['개요와 경로', '아키텍처와 결정', '개발 주의사항', '4,000자', '1,500자', '`initial_context`', '`atomReferences`', '`batch_page_operations`', '`expected_version`']) {
     assert.ok(projects.includes(text), `projects.root is missing: ${text}`);
@@ -337,7 +350,7 @@ for (const lang of completeLanguages) {
     }
   });
 
-  test(`${lang} placeholders: 47 cards, 79 references, 70 distinct card keys, no card_id form`, () => {
+  test(`${lang} placeholders: 52 cards, 85 references, 73 distinct card keys, no card_id form`, () => {
     const replacements = cards.filter((entry) => placeholderKeys(entry.content ?? '').length > 0);
     const symlinks = seed.entries.filter((entry) => entry.entry_kind === 'symlink');
     const cardKeys = new Set(cards.map((entry) => entry.key));
@@ -350,9 +363,9 @@ for (const lang of completeLanguages) {
         assert.ok(cardKeys.has(key), `placeholder points at a non-card key: ${key}`);
       }
     }
-    assert.equal(replacements.length, 47);
-    assert.equal(references, 79);
-    assert.equal(distinct.size, 70);
+    assert.equal(replacements.length, 52);
+    assert.equal(references, 85);
+    assert.equal(distinct.size, 73);
     for (const [, text] of seedTexts(seed)) {
       assert.equal(text.includes('{{card_id:'), false, 'seed must not use the {{card_id: placeholder form');
     }
