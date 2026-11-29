@@ -18,7 +18,7 @@ import { SummarySettingsForm } from "./SummarySettingsForm";
  * V3 설정 탭과 운영 패널을 조합한다.
  */
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Dialog,
@@ -63,6 +63,7 @@ import { PersistentSessionsTab } from "./PersistentSessionsTab";
 import { CodingAgentsTab } from "./CodingAgentsTab";
 import { GitReposTab } from "./GitReposTab";
 import { UsageStatsTab } from "./usage-stats/UsageStatsTab";
+import { registerDashboardReader, updateDashboardReaderPlacement } from "../pwa/dashboard-reload";
 
 export interface ConfigModalApi {
   request: typeof fetch;
@@ -87,6 +88,12 @@ interface ConfigModalProps {
 export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, initialPersistentSessionId, onPersistentSessionSaved }: ConfigModalProps) {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const popupRef = useRef<HTMLDivElement>(null);
+  const setPopupRef = useCallback((popup: HTMLDivElement | null) => {
+    popupRef.current = popup;
+    updateDashboardReaderPlacement();
+  }, []);
+  useEffect(() => open ? registerDashboardReader(() => ({ popup: popupRef.current })) : undefined, [open]);
 
   const {
     categories,
@@ -144,7 +151,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
   const close = () => { if (saving || saveInFlight.current) return; if (hasChanges) setDiscardPrompt(true); else onOpenChange(false); };
   return (
     <Dialog open={open} onOpenChange={next => { if (!next) close(); }}>
-      <DialogPopup className="approved-dialog config-dialog max-w-5xl" closeProps={{ disabled: saving, onClick: event => { event.preventDefault(); close(); } }} style={{ "--v3-card-gap": `${V3_CARD_GAP_PX}px` } as CSSProperties}>
+      <DialogPopup ref={setPopupRef} className="approved-dialog config-dialog max-w-5xl" closeProps={{ disabled: saving, onClick: event => { event.preventDefault(); close(); } }} style={{ "--v3-card-gap": `${V3_CARD_GAP_PX}px` } as CSSProperties}>
         <DialogHeader>
           <DialogTitle>{t("settings.title")}</DialogTitle>
         </DialogHeader>
