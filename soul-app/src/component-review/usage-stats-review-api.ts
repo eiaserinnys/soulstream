@@ -5,6 +5,7 @@ export function createUsageStatsReviewApi() {
   return {
     getSessionStatistics: async (query: UsageStatsQuery): Promise<UsageStatsOverview> => {
       const overview = buildUsageStatsOverview(query);
+      overview.options.projects.push({ project_id: 'fixture-long-project', label: '검수용 이름이 아주 긴 프로젝트 선택값 예시입니다' });
       const models = Array.from({ length: 11 }, (_, index) => `fixture-model-${index + 1}`);
       overview.options.model_rosters = overview.options.model_rosters.filter(item => item.provider !== 'claude');
       overview.options.model_rosters.push({ provider: 'claude', models });
@@ -14,7 +15,7 @@ export function createUsageStatsReviewApi() {
         const row = overview.by_model.find(item => item.model !== null);
         const point = overview.series.find(item => item.provider === 'claude');
         if (row && point) {
-          overview.by_model = models.map(model => ({ ...row, model, attribution: 'model' as const }));
+          overview.by_model = models.map(model => ({ ...row, model, model_label: model, attribution: 'model' as const }));
           overview.series = models.map(model => ({ ...point, model, label: model }));
         }
       }

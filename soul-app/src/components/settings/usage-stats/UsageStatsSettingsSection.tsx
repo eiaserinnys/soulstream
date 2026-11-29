@@ -260,30 +260,31 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
   }
 
   const wideControls = controlsWidth >= 440;
+  const narrowControls = controlsWidth < 270;
   const chartControls = <>
     <View testID="usage-stats-view-measure-row" style={{ gap: t.spacing.sm }}>
       <View style={{ flexDirection: wideControls ? 'row' : 'column', gap: t.spacing.sm }}>
-        <View accessibilityLabel="보기" style={{ flex: wideControls ? 1.2 : undefined, minWidth: 0 }}>
+        <View accessibilityLabel="보기" style={{ flex: wideControls ? 1.4 : undefined, minWidth: 0 }}>
           <SettingsSegmentedControl<'model' | 'project'> id="usage-stats-view" value={view}
             options={[{ value: 'model', label: '모델별' }, { value: 'project', label: '프로젝트별' }]}
             onChange={setView} />
         </View>
-        <View testID="usage-stats-view-measure-bundle" style={{ flex: wideControls ? 2 : undefined, flexDirection: 'row', gap: t.spacing.sm }}>
-          <View style={{ flex: 0.39, minWidth: 0 }}><SettingsSegmentedControl<Measure> id="usage-stats-measure" value={measure} options={MEASURE_OPTIONS} onChange={setMeasure} /></View>
-          <View style={{ flex: 0.61, minWidth: 0 }}><SettingsSegmentedControl<CacheReadSetting>
+        <View testID="usage-stats-view-measure-bundle" style={{ flex: wideControls ? 1.8 : undefined, flexDirection: narrowControls ? 'column' : 'row', gap: t.spacing.sm }}>
+          <View style={{ flex: narrowControls ? undefined : 0.39, minWidth: 0 }}><SettingsSegmentedControl<Measure> id="usage-stats-measure" value={measure} options={MEASURE_OPTIONS} onChange={setMeasure} /></View>
+          <View style={{ flex: narrowControls ? undefined : 0.61, minWidth: 0 }}><SettingsSegmentedControl<CacheReadSetting>
             id="usage-stats-cache-read" value={includeCacheRead ? 'include' : 'exclude'} options={CACHE_READ_OPTIONS}
             onChange={value => setIncludeCacheRead(value === 'include')} /></View>
         </View>
       </View>
     </View>
-    <View testID="usage-stats-filters" style={{ flexDirection: 'row', gap: t.spacing.sm }}>
+    <View testID="usage-stats-filters" style={{ flexDirection: narrowControls ? 'column' : 'row', gap: t.spacing.sm }}>
       <View style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-        <SettingsOptionRow pickerMode="picker" label="모델" selected={modelFilter.id}
+        <SettingsOptionRow pickerMode="picker" truncateSelected label="모델" selected={modelFilter.id}
           options={modelOptions.map(option => ({ id: option.id, label: option.label }))}
           onSelect={selectModelFilter} emptyLabel="모델 없음" />
       </View>
       <View style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-        <SettingsOptionRow pickerMode="picker" label="프로젝트" selected={projectFilter.id}
+        <SettingsOptionRow pickerMode="picker" truncateSelected label="프로젝트" selected={projectFilter.id}
           options={projectOptions} onSelect={selectProjectFilter} emptyLabel="프로젝트 없음" />
       </View>
     </View>
