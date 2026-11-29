@@ -14,7 +14,7 @@ ATOM_SEED_WARNINGS=
 INSTALL_LANG=ko
 INSTALL_SOURCE=
 # Exported seed names that configuration reads from config/.atom-seed-map.json.
-ATOM_SEED_NAMES='skill_catalog domain_catalog common_rules common_rules_extra codex_rules claude_common_rules coding_common_rules coding_common_rules_extra seosoyoung_rules seosoyoung_general seosoyoung_skills seosoyoung_rules_pas seosoyoung_skills_pas seosoyoung_rules_extra_pas card_orchestrator_root'
+ATOM_SEED_NAMES='skill_catalog domain_catalog common_rules common_rules_extra codex_rules claude_common_rules coding_common_rules coding_common_rules_extra seosoyoung_rules seosoyoung_general seosoyoung_skills seosoyoung_rules_pas seosoyoung_skills_pas seosoyoung_rules_extra_pas card_orchestrator_root delegation_shared_rules card_lead_root researcher_root builder_root'
 # Tests reassign these three after sourcing.
 SOULSTREAM_REPO_URL=https://github.com/eiaserinnys/soulstream.git
 ATOM_REPO_URL=https://github.com/eiaserinnys/atom.git
@@ -537,6 +537,48 @@ atom_contexts_yaml() {
   [[ -z "$out" ]] || printf '    atom_contexts:\n%s' "$out"
 }
 
+base_disallowed_tools_yaml() {
+  cat <<'YAML'
+      - Workflow
+      - ScheduleWakeup
+      - AskUserQuestion
+      - Skill
+      - ReportFindings
+      - ListAgents
+YAML
+}
+
+# The card lead reads, delegates and asks through its own tools; its only shell command checks a spec.
+card_lead_allowed_tools_yaml() {
+  local home=$1 tool
+  printf '      - %s\n' Read Agent SendMessage 'Bash(python3 common-files/skills/seal/scripts/seal.py spec:*)' \
+    "Write(/${home}/workspace/.local/tmp/**)" "Edit(/${home}/workspace/.local/tmp/**)"
+  for tool in get_card set_card_items add_card_item report_card_item update_card_now set_card_depends_on add_card_note \
+    update_card_brief request_card_review ask_card_question withdraw_card_question add_card_comment set_card_status \
+    start_card_work register_attachment create_agent_session send_message_to_session set_session_name get_session_name \
+    create_worktree list_persistent_sessions list_node_model_presets list_local_agents; do
+    printf '      - mcp__soulstream__%s\n' "$tool"
+  done
+  printf '      - mcp__atom__compile_subtree\n'
+}
+
+card_lead_disallowed_tools_yaml() {
+  base_disallowed_tools_yaml
+  printf '      - %s\n' NotebookEdit WebSearch WebFetch EnterPlanMode ExitPlanMode EnterWorktree ExitWorktree CronCreate CronDelete \
+    CronList DesignSync Monitor PushNotification RemoteTrigger SendToProject SendToProjectContext TaskStop ListMcpResourcesTool \
+    ReadMcpResourceTool ReadMcpResourceDirTool Glob Grep TodoWrite 'Agent(general-purpose)' 'Agent(Explore)' 'Agent(Plan)' \
+    'Agent(claude)' 'Agent(statusline-setup)'
+}
+
+# A delegation profile is rendered only when the seed map has the shared delegation rules and its own root,
+# so no agent starts without its rules. Installations seeded before these names existed get none of them.
+has_seed_nodes() {
+  local name
+  for name in "$@"; do [[ -n "${ATOM_NODES[$name]:-}" ]] || return 1; done
+}
+
+card_lead_enabled() { has_backend claude && has_seed_nodes delegation_shared_rules card_lead_root; }
+
 pas_disallowed_tools_yaml() {
   cat <<'YAML'
       - Agent
@@ -652,11 +694,29 @@ installer_text_path() {
   printf '%s/seed/locales/%s/installer.json' "$install_dir" "$INSTALL_LANG"
 }
 
+# The researcher and builder the card lead delegates to run on the first backend in the shared workspace.
+delegation_helper_yaml() {
+  local id=$1 name=$2 home=$3 backend=$4
+  cat <<YAML
+  - id: ${id}
+    name: ${name}
+    backend: ${backend}
+    default_preset: $(backend_preset "$backend")
+    workspace_dir: ${home}/workspace
+    disallowed_tools:
+YAML
+  base_disallowed_tools_yaml
+  cat <<YAML
+    claude_auto_memory_enabled: false
+    mcp_profile: default
+YAML
+}
+
 render_agents() {
   local home=$1 root=$2 first=${BACKENDS%%,*} backend name rules
   local profile_names
   profile_names=$(jq -er --arg lang "$INSTALL_LANG" '
-    .profiles | [.seosoyoung, ."seosoyoung-pas", ."card-orchestrator"] |
+    .profiles | [.seosoyoung, ."seosoyoung-pas", ."card-orchestrator", ."card-lead", .researcher, .builder] |
     .[] | if $lang == "ko" then . else tojson end
   ' "$(installer_text_path)") || return 1
   local -a localized_names
@@ -670,12 +730,9 @@ render_agents() {
     default_preset: $(backend_preset "$first")
     workspace_dir: ${home}/workspace
     disallowed_tools:
-      - Workflow
-      - ScheduleWakeup
-      - AskUserQuestion
-      - Skill
-      - ReportFindings
-      - ListAgents
+YAML
+  base_disallowed_tools_yaml
+  cat <<YAML
     claude_auto_memory_enabled: false
     mcp_profile: default
     portrait_path: ${root}/install/assets/portraits/seosoyoung.png
@@ -707,6 +764,34 @@ YAML
     context_scope: minimal
 YAML
     atom_contexts_yaml card_orchestrator_root:5
+  fi
+  if card_lead_enabled; then
+    cat <<YAML
+  - id: card-lead
+    name: ${localized_names[3]}
+    backend: claude
+    default_preset: $(backend_preset claude)
+    workspace_dir: ${root}/.local/agent-workspaces/card-lead
+    allowed_tools:
+YAML
+    card_lead_allowed_tools_yaml "$home"
+    printf '    disallowed_tools:\n'
+    card_lead_disallowed_tools_yaml
+    cat <<YAML
+    claude_permission_mode: dontAsk
+    context_scope: minimal
+    claude_auto_memory_enabled: false
+    mcp_profile: default
+YAML
+    atom_contexts_yaml common_rules:5 delegation_shared_rules:5 card_lead_root:5
+  fi
+  if has_seed_nodes delegation_shared_rules researcher_root; then
+    delegation_helper_yaml researcher "${localized_names[4]}" "$home" "$first"
+    atom_contexts_yaml common_rules:5 delegation_shared_rules:5 researcher_root:5
+  fi
+  if has_seed_nodes delegation_shared_rules builder_root; then
+    delegation_helper_yaml builder "${localized_names[5]}" "$home" "$first"
+    atom_contexts_yaml common_rules:5 coding_common_rules:5 coding_common_rules_extra:0 delegation_shared_rules:5 builder_root:5
   fi
   for backend in ${BACKENDS//,/ }; do
     case "$backend" in
@@ -853,6 +938,12 @@ ENV
   rm -f "$fresh_orch" "$fresh_worker"
   work=$(mktemp -d)
   render_agents "$home" "$root" > "$work/agents" || { rm -rf "$work"; return 1; }
+  local lead=$root/.local/agent-workspaces/card-lead
+  local -a lead_files=()
+  if card_lead_enabled; then
+    prepare_card_lead_workspace "$home" "$root" "$work" || { rm -rf "$work"; return 1; }
+    lead_files=("card-lead-settings=$lead/.claude/settings.json" "card-lead-eye=$lead/.claude/agents/eye.md")
+  fi
   cat > "$work/mcp-registry" <<YAML
 servers:
   - id: soulstream
@@ -887,7 +978,7 @@ The `soulstream` MCP server provides session and workspace tools.
 The `atom` MCP server holds your instructions and skills. Rules live under `에이전트 > 공통 > rules` and skills under `에이전트 > 공통 > skills`.
 Find skills with `search_skills` and read them with `load_skill`. Read any other atom node with `compile_subtree`.
 MARKDOWN
-  write_managed_configs "$home" "$root" "$work" "$previous_backends" || return 1
+  write_managed_configs "$home" "$root" "$work" "$previous_backends" "${lead_files[@]}" || return 1
   rm -rf "$work"
   claude=$home/workspace/CLAUDE.md
   if [[ ! -e "$claude" && ! -L "$claude" ]] || { [[ -L "$claude" ]] && [[ "$(readlink "$claude")" == AGENTS.md || "$(readlink "$claude")" == "$home/workspace/AGENTS.md" ]]; }; then
@@ -895,6 +986,23 @@ MARKDOWN
   else
     MANAGED_CONFIG_WARNINGS+="Kept your ${claude}."$'\n'
   fi
+}
+
+# Fills the card lead's folder: its Claude settings and eye subagent go to <work> for write_managed_configs, and
+# common-files links the shared folder its relative seal rule runs from. A path you replaced with a real file is kept.
+prepare_card_lead_workspace() {
+  local home=$1 root=$2 work=$3 template=$2/install/agent-workspaces/card-lead lead=$2/.local/agent-workspaces/card-lead
+  mkdir -p "$lead/.claude/agents" || return 1
+  render_workspace_template "$template/.claude/settings.json" "$home" "$root" > "$work/card-lead-settings" || return 1
+  render_workspace_template "$template/.claude/agents/eye.md" "$home" "$root" > "$work/card-lead-eye" || return 1
+  if [[ -L "$lead/common-files" || ! -e "$lead/common-files" ]]; then ln -sfn "$root/.local/agent-common" "$lead/common-files" || return 1; fi
+}
+
+render_workspace_template() {
+  local text
+  text=$(<"$1") || return 1
+  text=${text//@HOME@/"$2"}
+  printf '%s\n' "${text//@ROOT@/"$3"}"
 }
 
 # The four managed files as the first-stage installer (d785f798, before atom support) wrote them, byte for byte.
@@ -952,9 +1060,11 @@ MARKDOWN
 
 # Writes the new content from <work>/<kind> unless you edited the file, then records the hashes.
 # An edited file is kept and the new content goes to <file>.installer-new; its record line stays as it was.
+# Arguments after the fourth add <kind>=<file> pairs to the four configuration files.
 write_managed_configs() {
   local home=$1 root=$2 work=$3 previous_backends=$4 record=$2/config/.installer-managed.sha256 lines= item kind file recorded current temp
-  for item in "agents=$root/config/agents.yaml" "mcp-registry=$root/config/mcp-registry.yaml" "mcp-profiles=$root/config/mcp-profiles.yaml" "agents-md=$home/workspace/AGENTS.md"; do
+  shift 4
+  for item in "agents=$root/config/agents.yaml" "mcp-registry=$root/config/mcp-registry.yaml" "mcp-profiles=$root/config/mcp-profiles.yaml" "agents-md=$home/workspace/AGENTS.md" "$@"; do
     kind=${item%%=*}; file=${item#*=}; recorded=; current=
     if [[ -f "$record" ]]; then recorded=$(awk -v path="$file" 'substr($0, 67) == path { print substr($0, 1, 64) }' "$record") || return 1; fi
     if [[ -e "$file" ]]; then current=$(sha256sum < "$file") || return 1; current=${current%% *}; fi
@@ -1038,7 +1148,7 @@ install_packages() {
   export DEBIAN_FRONTEND=noninteractive
   if command -v cloud-init >/dev/null; then timeout 300 cloud-init status --wait >/dev/null 2>&1 || true; fi
   apt-get update
-  apt-get -o DPkg::Lock::Timeout=300 install -y sudo tmux curl ca-certificates git jq openssl build-essential python3 gh postgresql-17
+  apt-get -o DPkg::Lock::Timeout=300 install -y sudo tmux curl ca-certificates git jq openssl build-essential python3 python3-yaml gh postgresql-17
 }
 setup_account() {
   id soulstream >/dev/null 2>&1 || useradd -m -d /home/soulstream -s /bin/bash soulstream

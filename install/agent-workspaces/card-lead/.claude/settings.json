@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "additionalDirectories": ["@HOME@/workspace", "@ROOT@/.local/agent-common"]
+  },
+  "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"
+  }
+}

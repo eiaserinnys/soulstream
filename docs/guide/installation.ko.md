@@ -49,6 +49,7 @@ Soulstream 대시보드와 atom은 관리자 비밀번호를 함께 씁니다.
 - atom의 기본 지침과 스킬.
 - 기본 에이전트 프로필 `seosoyoung`, `seosoyoung-pas`.
 - 선택한 백엔드별 기본 프로필 (`claude-default`, `codex-default`, `antigravity-default`). `claude`를 선택하면 `card-orchestrator`도 추가합니다.
+- 첫 번째 백엔드로 도는 위임 프로필 `researcher`(조사원), `builder`(구현원). `claude`를 선택하면 카드 담당 `card-lead`도 추가하며, 카드 담당은 Soulstream 체크아웃 아래 `.local/agent-workspaces/card-lead` 전용 폴더에서 일합니다.
 - 설치 시 활성화하고 시작하는 systemd 서비스 세 개 (`soulstream-atom.service`, `soulstream-orch.service`, `soulstream-worker.service`).
 
 설치기는 필요한 패키지를 설치하고 `soulstream` 사용자를 만듭니다. Node.js와 선택한 CLI, PostgreSQL을 준비하고 Soulstream과 atom 저장소를 복제합니다. atom을 빌드하고 시작한 뒤 API 키를 발급하고 기본 지침을 불러옵니다. 이어서 Soulstream을 설정하고 빌드해 스키마를 초기화하고 systemd로 시작합니다. 로컬 작업 폴더를 만들고 서비스 연결과 인증을 확인합니다. 로그는 `/var/log/soulstream-install.log`에 있습니다.
