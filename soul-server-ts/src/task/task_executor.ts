@@ -420,6 +420,7 @@ export class TaskExecutor {
     private readonly sessionModelFallbackRuntime?: SessionModelFallbackRuntime,
     /** 클로드 백그라운드 보유 상한. 넘기면 보유를 풀고 부른 세션에 알린다. */
     backgroundRetentionCapMs?: number,
+    readAtomToolPolicy?: import("../context/atom_tool_policy.js").AtomToolPolicyReader,
   ) {
     this.lifecycleTransition = new TaskLifecycleTransition({
       logger: this.logger,
@@ -464,6 +465,7 @@ export class TaskExecutor {
       scheduleToolHandler,
       modelCatalog: this.modelCatalog,
       claudeAccountPoolEnabled: this.claudeAccountPoolEnabled,
+      readAtomToolPolicy,
     });
     this.deliveryConsumption = deliveryConsumptionRecorder
       ? new TaskDeliveryConsumption(deliveryConsumptionRecorder, this.logger)
@@ -2695,7 +2697,7 @@ export class TaskExecutor {
     }
     const compactParams = incoming === undefined
       ? undefined
-      : this.engineTurnRunner.buildCompactExecuteParams(task, agent, incoming);
+      : await this.engineTurnRunner.buildCompactExecuteParams(task, agent, incoming);
     try {
       const compactedContextUsage = compactParams === undefined
         ? await (runner.engine as EnginePort & SupportsCompact).compact(task.codexThreadId)

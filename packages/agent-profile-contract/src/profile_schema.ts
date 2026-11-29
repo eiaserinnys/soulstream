@@ -235,6 +235,8 @@ export const AgentProfileSchema = z.object({
   max_turns: z.number().int().positive().optional(),
   allowed_tools: z.array(z.string()).optional(),
   disallowed_tools: z.array(z.string()).optional(),
+  tool_policy_atom_node_id: z.string().regex(UUID_RE)
+    .describe("Atom tree node containing a Claude tool deny list").optional(),
   claude_permission_mode: z.enum(CLAUDE_PERMISSION_MODES).optional(),
   /**
    * 문맥 주입 범위. 없거나 "full"이면 지금까지와 같다.

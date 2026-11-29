@@ -61,6 +61,7 @@ async function startServer(options: {
   stateless?: boolean;
   taskProfile?: AgentProfile;
   restricted?: boolean;
+  readAtomToolPolicy?: McpRuntime["readAtomToolPolicy"];
 } = {}): Promise<Harness> {
   const db = new SessionDB();
   const warn = vi.fn();
@@ -78,6 +79,7 @@ async function startServer(options: {
     taskExecutor: {},
     onResume: () => undefined,
     agentRegistry: { listAgents: () => [], get: () => undefined },
+    readAtomToolPolicy: options.readAtomToolPolicy,
     catalogService: { broadcastSessionDeletion: vi.fn(async () => undefined) },
     worktreeService: { list: vi.fn(async () => []) },
     logger: silentLogger(warn),
@@ -195,6 +197,28 @@ async function callTool(
 }
 
 describe("session profile tool filtering", () => {
+  it("applies Atom denials to the listing and rechecks a connected client's calls", async () => {
+    const readAtomToolPolicy = vi.fn(async () => ["mcp__soulstream__search_sessions"]);
+    const harness = await startServer({
+      taskProfile: { ...profile(), tool_policy_atom_node_id: SESSION_A },
+      readAtomToolPolicy,
+    });
+    const sessionId = await initialize(harness.baseUrl, FULL);
+    const names = await toolNames(harness.baseUrl, FULL, sessionId);
+    expect(names).not.toContain("search_sessions");
+    expect(names).toContain("list_sessions");
+
+    readAtomToolPolicy.mockResolvedValue(["mcp__soulstream__list_sessions"]);
+    const blocked = await callTool(harness.baseUrl, FULL, sessionId, "list_sessions");
+    expect(blocked.result?.isError).toBe(true);
+    expect(blocked.result?.content?.[0]?.text).toContain("disabled");
+
+    readAtomToolPolicy.mockRejectedValue(new Error("Atom unavailable"));
+    const unavailable = await callTool(harness.baseUrl, FULL, sessionId, "list_sessions");
+    expect(unavailable.result?.isError).toBe(true);
+    expect(JSON.stringify(unavailable)).toContain("MCP_PROFILE_UNAVAILABLE");
+  });
+
   it("hides a profile-disallowed soulstream tool from ssf1 and rejects its call", async () => {
     const harness = await startServer({
       taskProfile: profile([

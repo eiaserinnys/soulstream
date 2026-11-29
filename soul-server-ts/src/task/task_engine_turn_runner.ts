@@ -34,6 +34,7 @@ import {
   resolveOpenCodeMcpToolAllowlist,
 } from "./task_model_preset.js";
 import { resolveTurnReasoningEffort } from "./session_effort_storage.js";
+import type { AtomToolPolicyReader } from "../context/atom_tool_policy.js";
 
 export interface TaskEngineTurnInput {
   prompt: string;
@@ -53,6 +54,7 @@ export interface TaskEngineTurnRunnerDeps {
   scheduleToolHandler?: ScheduleToolUseHandler;
   modelCatalog?: Pick<ModelCatalog, "resolve" | "snapshot">;
   claudeAccountPoolEnabled?: boolean;
+  readAtomToolPolicy?: AtomToolPolicyReader;
 }
 
 export interface TaskEngineTurnRunnerParams {
@@ -133,10 +135,20 @@ export class TaskEngineTurnRunner {
    * turns and by compact fallback params so a compact that has to spawn a new
    * client resolves the same env, account pool, model and effort.
    */
+  private async loadAtomDenials(
+    nodeId: string,
+    backend: AgentProfile["backend"],
+  ): Promise<string[]> {
+    if (backend !== "claude") throw new Error("Atom tool restrictions require a Claude session");
+    if (!this.deps.readAtomToolPolicy) throw new Error("Atom tool policy reader is unavailable");
+    return this.deps.readAtomToolPolicy(nodeId);
+  }
+
   private resolveTurnPolicy(
     task: Task,
     agent: AgentProfile,
     engineBackendId: AgentProfile["backend"],
+    atomDenials?: string[],
   ): ResolvedTurnPolicy {
     // Single legacy-compat boundary: the effective backend is known here, so a
     // pre-089 unrecorded row can replay exactly what it used to get.
@@ -196,7 +208,13 @@ export class TaskEngineTurnRunner {
       effectiveModel,
       turnReasoningEffort,
       effectiveAllowedTools: task.allowedTools ?? agent.allowed_tools,
-      effectiveDisallowedTools: task.disallowedTools ?? agent.disallowed_tools,
+      effectiveDisallowedTools: atomDenials === undefined
+        ? task.disallowedTools ?? agent.disallowed_tools
+        : [...new Set([
+          ...(agent.disallowed_tools ?? []),
+          ...(task.disallowedTools ?? []),
+          ...atomDenials,
+        ])],
       effectiveClaudePermissionMode: task.claudePermissionMode ?? agent.claude_permission_mode,
       opencodeMcpToolAllowlist,
       claudeAccountPoolTarget,
@@ -209,12 +227,16 @@ export class TaskEngineTurnRunner {
    * client in this process). The compact itself performs no turn, so the prompt
    * only satisfies the execute-params contract.
    */
-  buildCompactExecuteParams(
+  async buildCompactExecuteParams(
     task: Task,
     agent: AgentProfile,
     turnInput?: TaskEngineTurnInput,
-  ): EngineExecuteParams {
-    const policy = this.resolveTurnPolicy(task, agent, effectiveTaskBackend(task, agent));
+  ): Promise<EngineExecuteParams> {
+    const backend = effectiveTaskBackend(task, agent);
+    const atomDenials = agent.tool_policy_atom_node_id
+      ? await this.loadAtomDenials(agent.tool_policy_atom_node_id, backend)
+      : undefined;
+    const policy = this.resolveTurnPolicy(task, agent, backend, atomDenials);
     return {
       agentSessionId: task.agentSessionId,
       prompt: turnInput?.prompt ?? "",
@@ -263,17 +285,28 @@ export class TaskEngineTurnRunner {
     };
   }
 
-  executeTurn({
-    task,
-    agent,
-    runner,
-    input,
-  }: TaskEngineTurnRunnerParams): AsyncIterable<SSEEventPayload> {
+  executeTurn(params: TaskEngineTurnRunnerParams): AsyncIterable<SSEEventPayload> {
+    const nodeId = params.agent.tool_policy_atom_node_id;
+    return nodeId ? this.executeAtomManagedTurn(params, nodeId) : this.executeWithPolicy(params);
+  }
+
+  private async *executeAtomManagedTurn(
+    params: TaskEngineTurnRunnerParams,
+    nodeId: string,
+  ): AsyncIterable<SSEEventPayload> {
+    const atomDenials = await this.loadAtomDenials(nodeId, params.runner.engine.backendId);
+    yield* this.executeWithPolicy(params, atomDenials);
+  }
+
+  private executeWithPolicy(
+    { task, agent, runner, input }: TaskEngineTurnRunnerParams,
+    atomDenials?: string[],
+  ): AsyncIterable<SSEEventPayload> {
     const { engine, dispatcher } = runner;
     const queuedToolApproval = task.agentsQueuedToolApproval;
     task.agentsQueuedToolApproval = undefined;
 
-    const policy = this.resolveTurnPolicy(task, agent, engine.backendId);
+    const policy = this.resolveTurnPolicy(task, agent, engine.backendId, atomDenials);
     const {
       backend,
       provider,

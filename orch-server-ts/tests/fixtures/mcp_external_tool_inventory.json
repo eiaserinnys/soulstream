@@ -3243,6 +3243,18 @@
                 }
               ]
             },
+            "tool_policy_atom_node_id": {
+              "anyOf": [
+                {
+                  "description": "Atom tree node containing a Claude tool deny list",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "workspace_dir": {
               "anyOf": [
                 {

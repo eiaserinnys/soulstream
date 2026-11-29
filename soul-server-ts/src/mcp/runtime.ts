@@ -23,6 +23,7 @@ import type {
   TaskManager,
 } from "../task/task_manager.js";
 import type { WorktreeService } from "../worktree/worktree_service.js";
+import type { AtomToolPolicyReader } from "../context/atom_tool_policy.js";
 
 export interface OrchProxyConfig {
   /** http[s]://host[:port] base. ws→http 변환 후. */
@@ -56,6 +57,7 @@ export interface McpRuntime {
     "recordObserved" | "recordObservedBatch"
   >;
   agentRegistry: AgentRegistry;
+  readAtomToolPolicy?: AtomToolPolicyReader;
   agentProfileSource?: NewSessionAgentProfileSource;
   agentConfigService?: AgentConfigService;
   mcpConfigService?: McpConfigService;

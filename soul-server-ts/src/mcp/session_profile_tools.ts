@@ -114,7 +114,7 @@ export class SessionAgentIdCache {
  * 찾는다. 세션 데이터 조회가 예외를 던지면 `retryDelaysMs` 간격으로 다시 시도한다.
  */
 export async function findSessionAgentProfile(
-  runtime: Pick<McpRuntime, "taskManager" | "db" | "agentRegistry">,
+  runtime: Pick<McpRuntime, "taskManager" | "db" | "agentRegistry" | "readAtomToolPolicy">,
   sessionId: string,
   options: SessionProfileLookupOptions = {},
 ): Promise<SessionProfileLookup> {
@@ -122,13 +122,13 @@ export async function findSessionAgentProfile(
   if (task) {
     const fromTask = task.agentProfileSnapshot
       ?? (task.profileId ? runtime.agentRegistry.get(task.profileId) : undefined);
-    if (fromTask) return { status: "found", profile: fromTask };
+    if (fromTask) return resolveProfileToolPolicy(runtime, fromTask);
   }
 
   const cachedAgentId = options.cache?.get(sessionId);
   if (cachedAgentId !== undefined) {
     const cachedProfile = runtime.agentRegistry.get(cachedAgentId);
-    if (cachedProfile) return { status: "found", profile: cachedProfile };
+    if (cachedProfile) return resolveProfileToolPolicy(runtime, cachedProfile);
     return { status: "missing", reason: "unknown_agent" };
   }
 
@@ -153,7 +153,7 @@ export async function findSessionAgentProfile(
     if (!profile) return { status: "missing", reason: "unknown_agent" };
     options.cache?.set(sessionId, agentId);
     // 프로필 내용은 지금처럼 매번 registry에서 꺼낸다.
-    return { status: "found", profile };
+    return resolveProfileToolPolicy(runtime, profile);
   }
 
   return {
@@ -161,6 +161,23 @@ export async function findSessionAgentProfile(
     attempts: delays.length + 1,
     reason: errorReason(lastError),
   };
+}
+
+async function resolveProfileToolPolicy(
+  { readAtomToolPolicy }: Pick<McpRuntime, "readAtomToolPolicy">,
+  profile: AgentProfile,
+): Promise<SessionProfileLookup> {
+  if (!profile.tool_policy_atom_node_id) return { status: "found", profile };
+  try {
+    if (!readAtomToolPolicy) throw new Error("Atom tool policy reader is unavailable");
+    const denied = await readAtomToolPolicy(profile.tool_policy_atom_node_id);
+    return { status: "found", profile: {
+      ...profile,
+      disallowed_tools: [...(profile.disallowed_tools ?? []), ...denied],
+    } };
+  } catch (error) {
+    return { status: "unavailable", attempts: 1, reason: errorReason(error) };
+  }
 }
 
 /**

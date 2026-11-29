@@ -40,6 +40,7 @@ import {
 
 export interface TaskRuntimeCompositionParams {
   env: Env;
+  readAtomToolPolicy?: import("../context/atom_tool_policy.js").AtomToolPolicyReader;
   db: SessionDB;
   logger: Logger;
   agentRegistry: AgentRegistry;
@@ -246,6 +247,7 @@ export function composeTaskRuntime(
       scheduleService,
     },
     env.CLAUDE_BACKGROUND_RETENTION_CAP_MS,
+    params.readAtomToolPolicy,
   );
   completionDeliveryRecoveryWorker?.start();
   const scheduleDispatcher = new ScheduleDispatcher(

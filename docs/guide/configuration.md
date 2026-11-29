@@ -145,6 +145,20 @@ agents:
 - Optional fields: `default_preset` (a model catalog preset id; when empty, no preset is chosen: the agent runs on the backend's own default model (Claude or Codex), and startup logs a warning that recommends setting it), `max_turns`, `allowed_tools`, `disallowed_tools`, `portrait_path`, `context_scope` (`full` by default; `minimal` omits folder-inherited `page_context`, folder `atom_context`, `board_workspace`, `running_sessions`, and `cogito_context`), `claude_auto_memory_enabled` (Claude-only; `false` disables reading and writing `MEMORY.md`), `mcp_profile`, `atom_contexts`, and `env`. The `model` field is deprecated: it is still accepted and applied, but startup logs a warning, so use `default_preset` instead.
 - For Claude sessions, the runner always adds `Monitor` to `disallowed_tools` to block this background task entry point.
 
+### Manage Claude tool restrictions in Atom
+
+Create an Atom card for the agent and put a single JSON code block in its body.
+
+````json
+{
+  "disallowed_tools": ["Bash", "mcp__soulstream__create_agent_session"]
+}
+```
+
+On each node that runs the agent, set `tool_policy_atom_node_id` on its entry in `agents.yaml` to the Atom card's **tree node ID**. Atom must be enabled on that node. Keep write access to policy cards with trusted operators. Give agents governed by these cards read-scoped Atom credentials if they need Atom access.
+
+Edit and save the card in Atom to change the policy. Use exact tool names, including the full `mcp__server__tool` name for MCP tools, or an empty array to clear the card's restrictions. Claude applies edits on the next turn, including for resumed sessions. Its existing local and request-specific denials still apply. Soulstream also checks its own MCP calls against the card. If the card cannot be loaded or parsed, the configured session cannot start its turn. Use a Claude model preset for linked profiles.
+
 ### Profiles created by the Linux installer
 
 The installer writes `config/agents.yaml` with these profiles, in this order (a file you edited is kept; see [Files the Linux installer manages](#files-the-linux-installer-manages)). "First backend" is the first value of `--backends`; its preset comes from the corresponding entry in the catalog's `install_defaults.backends`.

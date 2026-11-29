@@ -11,14 +11,17 @@ import { createHash } from "node:crypto";
 export interface ClaudePersistentQueryIdentity {
   configDir: string | null;
   credentialFingerprint: string | null;
+  deniedToolsKey: string;
 }
 
 export function claudePersistentQueryIdentity(
   env: Record<string, string> | undefined,
+  disallowedTools: readonly string[] | undefined,
 ): ClaudePersistentQueryIdentity {
   const token = env?.CLAUDE_CODE_OAUTH_TOKEN;
   return {
     configDir: env?.CLAUDE_CONFIG_DIR ?? null,
+    deniedToolsKey: JSON.stringify([...new Set(disallowedTools)].sort()),
     credentialFingerprint: token !== undefined && token.length > 0
       ? createHash("sha256").update(token).digest("hex")
       : null,

@@ -46,6 +46,7 @@ import { composeClaudeRuntime, composeClaudeAccountServices, composeQueuedDelive
 import { composeClaudeLoginService, seedLegacyClaudeAccount } from "./claude_login_runtime_composition.js";
 import { createDetachedClaudeEventBridge } from "./detached_claude_event_bridge.js";
 import { createEngineFactory } from "./engine_factory.js";
+import { createAtomToolPolicyReader } from "../context/atom_tool_policy.js";
 import { backgroundLifecycleObserver, composeRunnerOrphanReaper, composeRunnerProcessRuntime, composeRunnerRecoveryCoordinator } from "./runner_process_composition.js";
 import { invalidateEnvMaskScanRoot } from "../runner/session_filesystem_masks.js";
 import { composeSessionIsolation } from "./session_isolation_composition.js"; import { composeCompletionSettlement } from "./completion_settlement_composition.js";
@@ -61,6 +62,12 @@ export type { WorkerComposition, WorkerCompositionParams } from "./worker_compos
 export async function composeWorkerRuntime(params: WorkerCompositionParams): Promise<WorkerComposition> {
   const { env, logger, agentRegistry, mcpConfigService, codexCliPath, antigravityCliPath, agentProfileSource } = params;
   const modelCatalog = params.modelCatalog;
+  const atomConfig = {
+    enabled: Boolean(env.ATOM_ENABLED),
+    serverUrl: env.ATOM_SERVER_URL ?? "",
+    apiKey: env.ATOM_API_KEY ?? "",
+  };
+  const readAtomToolPolicy = createAtomToolPolicyReader(atomConfig, logger);
   let upstreamAdapter: UpstreamAdapter | null = null;
   if (params.modelCatalogStore) {
     subscribeModelCatalogReannounce({ store: params.modelCatalogStore, logger, currentAdapter: () => upstreamAdapter });
@@ -168,11 +175,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     {
       nodeId: env.SOULSTREAM_NODE_ID,
       captureAssignedCardContext: createAssignedCardSnapshotRecorder(persistence, logger),
-      atom: {
-        enabled: Boolean(env.ATOM_ENABLED),
-        serverUrl: env.ATOM_SERVER_URL ?? "",
-        apiKey: env.ATOM_API_KEY ?? "",
-      },
+      atom: atomConfig,
       cogito: nodeContextConfig,
       nodeResources: nodeContextConfig,
     },
@@ -285,6 +288,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   });
   taskRuntime = composeTaskRuntime({
     env,
+    readAtomToolPolicy,
     db,
     logger,
     agentRegistry,
@@ -343,6 +347,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   const llm = composeLlmRoute({ env, db, taskManager, persistence, broadcaster, logger });
   const mcpRuntime: McpRuntime = {
     ...attachmentRuntime.mcpRuntime,
+    readAtomToolPolicy,
     persistentReports: new PersistentReportHostClient(orchHostClientDeps),
     nodeId: env.SOULSTREAM_NODE_ID,
     agentsConfigPath: path.resolve(env.AGENTS_CONFIG_PATH),

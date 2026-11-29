@@ -727,6 +727,31 @@ describe("TaskEngineTurnRunner", () => {
     expect(captured).not.toHaveProperty("claudeAutoMemoryEnabled");
   });
 
+  it("reads the current Atom denials for each turn and preserves local and request denials", async () => {
+    const readAtomToolPolicy = vi.fn<() => Promise<string[]>>()
+      .mockResolvedValueOnce(["Edit"])
+      .mockResolvedValueOnce(["Write"])
+      .mockRejectedValueOnce(new Error("Atom unavailable"));
+    const runner = new TaskEngineTurnRunner({ readAtomToolPolicy });
+    const capture = vi.fn<(options: EngineExecuteParams) => void>();
+    const params = {
+      task: { ...makeTask(), disallowedTools: ["Bash"], allowedTools: ["Edit"] },
+      agent: { ...agent, tool_policy_atom_node_id: "e64048b0-98c9-4f4f-9608-bc8e12fdc746" },
+      runner: createInProcessTaskRunnerRuntime(makeEngine(capture)),
+      input: { prompt: "turn" },
+    };
+
+    await drain(runner.executeTurn(params));
+    await drain(runner.executeTurn(params));
+    await expect(drain(runner.executeTurn(params))).rejects.toThrow("Atom unavailable");
+
+    expect(readAtomToolPolicy).toHaveBeenCalledWith(params.agent.tool_policy_atom_node_id);
+    expect(capture.mock.calls.map(([options]) => options.disallowedTools)).toEqual([
+      ["WebFetch", "Bash", "Edit"],
+      ["WebFetch", "Bash", "Write"],
+    ]);
+  });
+
   it("forwards the profile's claude_auto_memory_enabled=false to the engine", async () => {
     const task = makeTask();
     let captured: EngineExecuteParams | undefined;

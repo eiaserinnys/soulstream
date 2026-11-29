@@ -284,6 +284,34 @@ describe("ClaudeSdkClient persistent runtime", () => {
     await client.close();
   });
 
+  it("reopens an untracked persistent Query with updated tool denials", async () => {
+    const first = makeHarness();
+    const second = makeHarness();
+    const query = vi.fn(first.queryFn).mockImplementationOnce(first.queryFn)
+      .mockImplementationOnce(second.queryFn);
+    const client = new ClaudeSdkClient({ query }, silentLogger);
+
+    const initial = collect(client.runPersistent({
+      ...runOptions("first"), disallowedTools: ["Edit"],
+    }, abortSignal()));
+    const initialInput = await first.nextInput();
+    first.push(sdkResult("sdk-session", initialInput.uuid, "first done"));
+    await initial;
+
+    const updated = collect(client.runPersistent({
+      ...runOptions("second"), resumeSessionId: "sdk-session", disallowedTools: ["Write"],
+    }, abortSignal()));
+    await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2));
+    expect(first.close).toHaveBeenCalledOnce();
+    expect(second.captured[0]?.options).toMatchObject({
+      resume: "sdk-session", disallowedTools: ["Write", "Monitor"],
+    });
+    const updatedInput = await second.nextInput();
+    second.push(sdkResult("sdk-session", updatedInput.uuid, "second done"));
+    await updated;
+    await client.close();
+  });
+
   it("reuses the Query and carries second-turn usage across a paired rate-limit account switch", async () => {
     const lifecycle: string[] = [];
     const runtimeEvents: import("../../src/engine/claude_client_event.js").ClaudeClientEvent[] = [];

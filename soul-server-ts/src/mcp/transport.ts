@@ -389,11 +389,13 @@ async function toolAccess(
   const lookup = await findSessionAgentProfile(runtime, sessionId, profileLookup);
   if (lookup.status === "found") {
     const disallowedTools = disallowedSoulstreamTools(lookup.profile);
-    if (!policy && disallowedTools.size === 0) return undefined;
+    const hasAtomToolPolicy = lookup.profile.tool_policy_atom_node_id !== undefined;
+    if (!policy && disallowedTools.size === 0 && !hasAtomToolPolicy) return undefined;
     return {
       principal,
       ...(policy ? { policy } : {}),
       ...(disallowedTools.size > 0 ? { disallowedTools } : {}),
+      ...(hasAtomToolPolicy ? { profileCall } : {}),
     };
   }
   if (lookup.status === "missing") {
