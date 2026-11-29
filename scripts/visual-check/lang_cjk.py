@@ -9,13 +9,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 import re
 import sys
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from playwright.sync_api import expect, sync_playwright
 from admin_i18n import AdminFake, choose, usage_fixtures
 from cards_i18n import CardsFake, DETAIL, DETAIL_ID, select_tab
 from persistent_i18n import FIXTURE_MODULE, PersistentFake
-from sessions_i18n import DashboardFixture, FOLDER, RUN, copy_for
+from sessions_i18n import DashboardFixture, FOLDER, PROJECT, RUN, copy_for
 from settings_i18n import LocaleFake, capture, page_for, start_vite
 from settings_toolbar_fakes import SESSION_ID, open_settings
 
@@ -464,14 +465,33 @@ def mobile_tabs_sample(browser, base, out, detail_font):
 
 
 class SweepFolder(DashboardFixture, LocaleFake):
-    pass
+    def __init__(self, status="open"):
+        super().__init__()
+        self.status = status
+
+    def handle(self, route):
+        if self.status != "open" and urlsplit(route.request.url).path == "/api/planner/folders/demo-folder":
+            folder = {**FOLDER, "status": "completed"} if self.status == "completed" else FOLDER
+            card_status = {"in_progress": "running", "review": "review"}.get(self.status)
+            cards = [{**DETAIL["card"], "folderId": FOLDER["id"], "status": card_status}] if card_status else []
+            return route.fulfill(json={"folder": folder, "page": PROJECT, "blocks": [], "sections": [], "cards": cards,
+                                       "subfolders": {"items": [], "nextCursor": None},
+                                       "sessions": {"items": [RUN], "nextCursor": None}})
+        return super().handle(route)
 
 
-FOLDER_HEADER_WIDTHS = (360, 375, 390, 414, 430, 834, 1024, 1180, 1280, 1440)
-FOLDER_HEADER_SHOTS = {("ja", 360), ("ko", 390), ("en", 1024), ("en", 1280), ("zh-Hans", 1440)}
+FOLDER_HEADER_BOUNDARIES = {383: 319, 384: 320, 447: 383, 448: 384, 463: 399, 464: 400}
+FOLDER_HEADER_WIDTHS = sorted({360, 375, 390, 402, 414, 430, 440, 834, 1024, 1180, 1280, 1364, 1366, 1440,
+                               *FOLDER_HEADER_BOUNDARIES})
+FOLDER_HEADER_STATES = {"open": "statusOpen", "completed": "completed", "in_progress": "inProgress", "review": "review"}
+FOLDER_HEADER_SHOTS = {
+    ("open", "ja", 360), ("open", "ko", 390), ("open", "en", 414), ("open", "en", 1024),
+    ("open", "en", 1280), ("open", "en", 1366), ("open", "zh-Hans", 1440),
+    ("in_progress", "en", 430), ("review", "en", 430),
+}
 
 
-def check_folder_header(header, *, sample=False):
+def check_folder_header(header, *, sample=False, status="open", expected_label=None):
     metrics = header.evaluate("""header => {
       const chip = header.querySelector(':scope > .v3-status-chip');
       const label = chip.querySelector(':scope > span');
@@ -479,23 +499,30 @@ def check_folder_header(header, *, sample=False):
       icon.selectNode(chip.firstChild);
       const [chipBox, labelBox, iconBox] = [chip, label, icon].map(element => element.getBoundingClientRect());
       const title = header.querySelector('.v3-task-title-button');
+      const actions = header.querySelector('.v3-folder-header-actions');
       const controls = [...header.querySelectorAll('.v3-folder-header-actions button')];
       const controlBoxes = controls.map(button => button.getBoundingClientRect());
       const headerBox = header.getBoundingClientRect();
       const headerStyle = getComputedStyle(header);
       const chipStyle = getComputedStyle(chip);
+      const labelStyle = getComputedStyle(label);
       const hidden = chipStyle.clipPath !== 'none';
       const inside = (outer, inner) => inner.left >= outer.left - .5 && inner.right <= outer.right + .5
         && inner.top >= outer.top - .5 && inner.bottom <= outer.bottom + .5;
       const full = inside(chipBox, labelBox) && label.scrollWidth <= label.clientWidth;
-      const iconOnly = ['hidden', 'clip'].includes(chipStyle.overflowY) && labelBox.top >= chipBox.bottom - .5;
+      const labelClipped = labelStyle.clipPath !== 'none' && labelBox.width <= 1 && labelBox.height <= 1;
+      const iconOnly = labelClipped ||
+        (['hidden', 'clip'].includes(chipStyle.overflowY) && labelBox.top >= chipBox.bottom - .5);
       const contentRight = headerBox.right - parseFloat(headerStyle.paddingRight) - parseFloat(headerStyle.borderRightWidth);
+      const contentLeft = headerBox.left + parseFloat(headerStyle.paddingLeft) + parseFloat(headerStyle.borderLeftWidth);
+      const titleGap = actions.getBoundingClientRect().left - title.getBoundingClientRect().right;
       return {title: title.clientWidth, titleText: title.scrollWidth,
-        statusTitle: chip.title, statusText: label.textContent,
-        chip: hidden ? 'hidden' : full ? 'full' : iconOnly ? 'icon' : 'fragment',
-        chipWidth: Math.round(chipBox.width), labelWidth: label.clientWidth, labelTextWidth: label.scrollWidth,
+        statusTitle: chip.title, statusText: label.textContent, statusClass: chip.className,
+        chip: hidden ? 'hidden' : iconOnly ? 'icon' : full ? 'full' : 'fragment',
+        chipWidth: chipBox.width, iconWidth: iconBox.width, labelWidth: label.clientWidth, labelTextWidth: label.scrollWidth,
         iconInside: inside(chipBox, iconBox), padding: [chipStyle.paddingLeft, chipStyle.paddingRight], gap: chipStyle.columnGap,
-        headerWidth: header.clientWidth, headerScrollWidth: header.scrollWidth,
+        headerWidth: header.clientWidth, headerScrollWidth: header.scrollWidth, contentWidth: Math.round(contentRight - contentLeft),
+        titleFills: Math.abs(titleGap - parseFloat(headerStyle.columnGap)) <= .5,
         controls: controlBoxes.map(box => box.width), menuRight: Math.round(controlBoxes.at(-1).right),
         contentRight: Math.round(contentRight), menuInside: controlBoxes.at(-1).right <= contentRight + .5};
     }""")
@@ -506,30 +533,41 @@ def check_folder_header(header, *, sample=False):
         failures.append("icon or chip spacing")
     if metrics["headerScrollWidth"] > metrics["headerWidth"] or not metrics["menuInside"]:
         failures.append("header or menu overflow")
+    if metrics["chip"] == "icon" and abs(metrics["chipWidth"] - metrics["iconWidth"] - 16) > .5:
+        failures.append("icon chip width")
+    if metrics["chip"] in ("icon", "hidden") and metrics["title"] < metrics["titleText"] and not metrics["titleFills"]:
+        failures.append("unused title space")
     assert not failures, (failures, metrics)
     assert sample or metrics["title"] >= min(120, metrics["titleText"]), metrics
     assert len(metrics["controls"]) == (3 if sample else 2) and all(metrics["controls"]), metrics
     assert metrics["statusTitle"] == metrics["statusText"], metrics
+    if expected_label is not None:
+        assert metrics["statusTitle"] == expected_label and f"v3-status-chip--{status}" in metrics["statusClass"].split(), metrics
     assert metrics["statusText"] in header.locator(":scope > .v3-status-chip").aria_snapshot(), metrics
     return metrics
 
 
-def sweep_folder_header(page, header, out, notes, operations, language, *, sample=False):
+def sweep_folder_header(page, header, out, notes, operations, language, *, sample=False, status="open"):
     header.wait_for()
     page.evaluate("() => document.fonts.ready")
+    label = None if sample else copy_for(language, "folders")["planner"][FOLDER_HEADER_STATES[status]]
+    if not sample:
+        expect(header.locator(f".v3-status-chip--{status}")).to_have_attribute("title", label)
     for width in (360, 390) if sample else FOLDER_HEADER_WIDTHS:
         page.set_viewport_size({"width": width, "height": 900 if width > 760 else 800})
         page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
         header.scroll_into_view_if_needed()
-        head = check_folder_header(header, sample=sample)
-        screen = "components-folder-head" if sample else "folder-head"
+        head = check_folder_header(header, sample=sample, status=status, expected_label=label)
+        if not sample and width in FOLDER_HEADER_BOUNDARIES:
+            assert head["contentWidth"] == FOLDER_HEADER_BOUNDARIES[width], (width, head)
+        screen = "components-folder-head" if sample else f"{status}-folder-head"
         operations.append(f"- {language} {screen} {width}px · {head}.")
-        if (sample and width == 360) or (language, width) in FOLDER_HEADER_SHOTS:
+        if (sample and width == 360) or (not sample and (status, language, width) in FOLDER_HEADER_SHOTS):
             record(page, out, notes, language, screen, width, header)
 
 
-def folder_header_review(browser, base, out, notes, operations, language, *, sample=False):
-    fake = SweepFolder()
+def folder_header_review(browser, base, out, notes, operations, language, *, sample=False, status="open"):
+    fake = SweepFolder(status)
     fake.preferences["language"] = language
     context, page, _ = page_for(browser, base, 360, language, fake)
     try:
@@ -540,7 +578,7 @@ def folder_header_review(browser, base, out, notes, operations, language, *, sam
             page.get_by_test_id("v3-mobile-tab-projects").click()
             page.get_by_role("button", name=FOLDER["name"], exact=False).first.click()
             panel = page.locator(".v3-main")
-        sweep_folder_header(page, panel.locator(".v3-folder-panel-header"), out, notes, operations, language, sample=sample)
+        sweep_folder_header(page, panel.locator(".v3-folder-panel-header"), out, notes, operations, language, sample=sample, status=status)
     finally:
         context.close()
 
@@ -830,7 +868,8 @@ def main():
                     sweep(browser, base, args.output, notes, operations, language)
             elif args.folder_head:
                 for language in languages:
-                    folder_header_review(browser, base, args.output, notes, operations, language)
+                    for status in FOLDER_HEADER_STATES:
+                        folder_header_review(browser, base, args.output, notes, operations, language, status=status)
             elif args.layout_only:
                 for language in languages:
                     failures, detail_font = layout_review(browser, base, args.output, language)
