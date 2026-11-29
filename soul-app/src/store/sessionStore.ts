@@ -209,8 +209,11 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     if (baseline && (state.scopeGeneration !== baseline.generation
       || state.persistentReportsBySession[sessionId] !== baseline.snapshot)) return state;
     const previous = state.persistentReportsBySession[sessionId];
-    const report = replaceEqualDeep(previous, { entries });
-    if (report === previous) return state;
+    let report = replaceEqualDeep(previous, { entries });
+    if (report === previous) {
+      if (baseline) return state;
+      report = { entries: previous.entries };
+    }
     return { persistentReportsBySession: { ...state.persistentReportsBySession, [sessionId]: report } };
   }),
   setSessions: (list) =>
