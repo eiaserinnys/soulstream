@@ -101,12 +101,13 @@ const ThreadRow = React.memo(function ThreadRow({ item, detail, portraitUri, sty
 
 function RequestRow({ detail, styles }: { detail: CardDetail; styles: Styles }) {
   const [expanded, setExpanded] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
   const card = detail.card;
-  const long = card.request.split('\n').length > 6 || card.request.length > 280;
   return <View testID="pas-report-request" style={styles.bubble}>
     <View style={styles.labelRow}><Text style={styles.label}>원 요청</Text><Text style={styles.time}>{formatCardTime(card.createdAt)}</Text></View>
-    <CardRequestView request={card.request} attachments={card.attachments} numberOfLines={long && !expanded ? 6 : undefined} />
-    {long ? <CompactTouchTarget accessibilityRole="button" accessibilityLabel={expanded ? '원 요청 접기' : '원 요청 더 보기'}
+    <View><CardTextMeasure text={card.request} onOverflow={setOverflowing} paused={expanded} />
+      <CardRequestView request={card.request} attachments={card.attachments} numberOfLines={expanded ? undefined : 3} /></View>
+    {overflowing ? <CompactTouchTarget accessibilityRole="button" accessibilityLabel={expanded ? '원 요청 접기' : '원 요청 더 보기'}
       frameStyle={styles.foldFrame} onPress={() => setExpanded(value => !value)}>
       <Text style={styles.link}>{expanded ? '접기' : '더 보기'}</Text>
     </CompactTouchTarget> : null}

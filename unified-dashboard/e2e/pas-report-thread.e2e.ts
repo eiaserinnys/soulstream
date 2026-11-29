@@ -746,6 +746,38 @@ for (const width of [1440, 390]) {
 }
 
 for (const width of [1440, 390] as const) {
+  test(`카드 요청의 짧은 글과 긴 글 · ${width}`, async ({ page }) => {
+    const fixture = buildPasThreadFixture();
+    fixture.details[ID.review].card.request = "짧은 원 요청입니다.";
+    const harness = await openScreen(page, width, "light", { height: width === 390 ? 844 : 900, fixture });
+    await openWindow(page);
+    const reportRequest = dialogOf(page).locator('[data-kind="request"] [data-card-entry="지시"]');
+    await expect(reportRequest.locator('.v3-card-collapse-hint')).toHaveCount(0);
+    await dialogOf(page).getByTestId("pas-rt-open-card-panel").click();
+    const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
+    const request = detail.locator('[data-card-entry="지시"]');
+    await request.scrollIntoViewIfNeeded();
+    const bubble = request.locator('[data-slot="chat-message-bubble"]');
+    await expect(request.locator('.v3-card-collapse-hint')).toHaveCount(0);
+    await expect(bubble).not.toHaveAttribute("role", "button");
+    await expect(bubble).not.toHaveAttribute("aria-expanded", /.+/);
+    await shot(page, `short-request-${width}`);
+    const long = Array.from({ length: 8 }, (_, index) => `긴 원 요청 ${index + 1}번째 문장입니다. 화면과 동작을 확인해 주세요.`).join("\n\n");
+    await harness.touchCard(ID.review, item => { item.card.request = long; });
+    await expect(request).toContainText("긴 원 요청 1번째 문장입니다.");
+    await request.scrollIntoViewIfNeeded();
+    await expect(bubble).toHaveAttribute("role", "button");
+    await expect(bubble).toHaveAttribute("aria-expanded", "false");
+    await expect(request.locator('.v3-card-collapse-hint')).toHaveText("더 보기");
+    await shot(page, `long-request-${width}`);
+    await bubble.click();
+    await expect(bubble).toHaveAttribute("aria-expanded", "true");
+    await expect(request.locator('.v3-card-collapse-hint')).toHaveText("접기");
+    await shot(page, `expanded-request-${width}`);
+  });
+}
+
+for (const width of [1440, 390] as const) {
   test(`일반 카드의 이정표와 짧고 긴 경과 · ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });

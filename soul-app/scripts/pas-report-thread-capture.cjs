@@ -104,6 +104,26 @@ async function captureCommentFolding(browser, base) {
   record('짧은 글과 긴 글 접기', '짧은 글에는 단추가 없고 긴 글만 펼칠 수 있음');
   await context.close();
 }
+async function captureRequestFolding(browser, base) {
+  for (const state of ['request', 'review']) {
+    const { context, page } = await open(browser, base, VIEWPORTS[0], 'light', state);
+    const request = page.getByTestId('pas-report-request');
+    await request.scrollIntoViewIfNeeded();
+    const more = request.getByLabel('원 요청 더 보기');
+    if (state === 'request') {
+      assert.equal(await more.count(), 0);
+      await shot(page, 'phone-390-request-short');
+    } else {
+      await more.waitFor();
+      await shot(page, 'phone-390-request-long');
+      await more.click();
+      await request.getByLabel('원 요청 접기').waitFor();
+      await shot(page, 'phone-390-request-expanded');
+    }
+    await context.close();
+  }
+  record('짧은 요청과 긴 요청 접기', '짧은 요청에는 단추가 없고 긴 요청만 펼칠 수 있음');
+}
 const shot = async (page, name) => { await page.screenshot({ path: path.join(output, `${name}.png`) }); result.shots.push(`${name}.png`); };
 const rect = (page, testId, nth = 0) => page.getByTestId(testId).nth(nth).evaluate(el => {
   const b = el.getBoundingClientRect(); return { x: b.x, y: b.y, left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height };
@@ -784,6 +804,7 @@ function writeOperations(failure) {
     }
     await captureProgressFailure(browser, base);
     await captureCommentFolding(browser, base);
+    await captureRequestFolding(browser, base);
     assert.deepEqual(result.errors, [], '페이지 오류 또는 외부 요청');
   } catch (error) {
     failure = error instanceof Error ? error.message : String(error);
