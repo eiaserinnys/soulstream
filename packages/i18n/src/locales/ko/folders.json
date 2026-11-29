@@ -19,12 +19,8 @@
     "newFolder": "새 폴더",
     "removeStar": "별표 해제",
     "collapseNamed": "{{name}} 접기",
-    "saveError": "저장 실패 · {{detail}}",
-    "deleteError": "삭제 실패 · {{detail}}",
-    "delete": "삭제",
     "confirm": "확인",
-    "create": "만들기",
-    "remove": "제거"
+    "create": "만들기"
   },
   "cards": {
     "loading": "카드를 불러오는 중…",
@@ -42,9 +38,6 @@
     "sessions": "세션",
     "label": "폴더 섹션",
     "jump": "{{name}} 섹션으로 이동"
-  },
-  "assignment": {
-    "noNode": "노드 미지정"
   },
   "description": {
     "label": "폴더 설명",
@@ -208,7 +201,6 @@
     "saveStarOrderHttp": "별표 순서 저장 실패 ({{status}})",
     "invalidStarOrder": "별표 순서 저장 응답이 올바르지 않습니다.",
     "noStarredFolder": "별표 폴더를 찾을 수 없습니다",
-    "requireGuidance": "프로젝트 지침을 입력해야 합니다",
     "decodeState": "state vector를 디코딩할 수 없습니다",
     "chooseAtom": "atom 노드를 선택해야 합니다",
     "atomDepth": "atom 깊이는 1~5여야 합니다",

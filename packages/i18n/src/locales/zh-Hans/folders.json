@@ -19,12 +19,8 @@
     "newFolder": "新建文件夹",
     "removeStar": "取消星标",
     "collapseNamed": "收起 {{name}}",
-    "saveError": "保存失败：{{detail}}。",
-    "deleteError": "删除失败：{{detail}}。",
-    "delete": "删除",
     "confirm": "确认",
-    "create": "创建",
-    "remove": "移除"
+    "create": "创建"
   },
   "cards": {
     "loading": "正在加载卡片…",
@@ -42,9 +38,6 @@
     "sessions": "会话",
     "label": "文件夹分区",
     "jump": "跳转到“{{name}}”分区"
-  },
-  "assignment": {
-    "noNode": "未指定节点"
   },
   "description": {
     "label": "文件夹说明",
@@ -208,7 +201,6 @@
     "saveStarOrderHttp": "星标顺序保存失败 ({{status}})。",
     "invalidStarOrder": "星标顺序保存响应无效。",
     "noStarredFolder": "找不到星标文件夹。",
-    "requireGuidance": "请输入项目指令。",
     "decodeState": "无法解码状态向量。",
     "chooseAtom": "请选择 Atom 节点。",
     "atomDepth": "Atom 深度必须在 1 至 5 之间。",
@@ -249,8 +241,8 @@
     "add": "添加",
     "addReference": "添加参考资料",
     "editReference": "编辑参考资料",
-    "editNamed": "编辑{{name}}",
-    "removeNamed": "移除{{name}}",
+    "editNamed": "编辑 {{name}}",
+    "removeNamed": "移除 {{name}}",
     "referenceDepth": "深度 {{depth, number}}",
     "referenceTitlesOnly": "仅标题",
     "node": "节点",

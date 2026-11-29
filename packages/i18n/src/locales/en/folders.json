@@ -19,12 +19,8 @@
     "newFolder": "New folder",
     "removeStar": "Unstar",
     "collapseNamed": "Collapse {{name}}",
-    "saveError": "Couldn't save · {{detail}}",
-    "deleteError": "Couldn't delete · {{detail}}",
-    "delete": "Delete",
     "confirm": "Confirm",
-    "create": "Create",
-    "remove": "Remove"
+    "create": "Create"
   },
   "cards": {
     "loading": "Loading cards…",
@@ -42,9 +38,6 @@
     "sessions": "Sessions",
     "label": "Folder sections",
     "jump": "Go to {{name}} section"
-  },
-  "assignment": {
-    "noNode": "No node selected"
   },
   "description": {
     "label": "Folder description",
@@ -208,7 +201,6 @@
     "saveStarOrderHttp": "Couldn't save starred folder order ({{status}})",
     "invalidStarOrder": "Invalid response after saving starred folder order.",
     "noStarredFolder": "Starred folder not found",
-    "requireGuidance": "Enter project instructions",
     "decodeState": "Couldn't decode the state vector",
     "chooseAtom": "Choose an Atom node",
     "atomDepth": "Atom depth must be 1–5",
