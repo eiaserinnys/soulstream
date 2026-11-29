@@ -199,6 +199,7 @@ For new persistent sessions, the catalog's `persistent_defaults` supplies the ag
 - **Node groups**: a preset without `group` is advertised on every node. A preset with `group: china` is advertised only when the node sets `MODEL_CATALOG_GROUPS=china` (comma-separated; empty by default).
 - **No restart**: `soul-server-ts` re-reads the file when it changes and re-advertises its catalog, so data-only edits apply without restarting the process.
 - **Usage rates**: `orch-server-ts` reads the same file and prices new usage ingests with its rates. When rates change, update `price_snapshot.price_version` in the same edit so stored usage stays attributable to the rate table that priced it.
+- **Rate-compatible versions**: `price_snapshot.rate_compatible_price_versions` lists earlier versions whose model rows retain the same provider, model, aliases, and rates. If an existing row's rates or aliases change, remove versions that contained that row. If a version adds rows only, add the previous version to this list and to the price history test fixture.
 - **Invalid edits**: an invalid edit leaves the last valid catalog in effect and is reported in the log.
 - **Startup**: a missing or invalid file at process startup fails startup.
 

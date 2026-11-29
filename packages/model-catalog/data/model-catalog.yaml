@@ -522,6 +522,14 @@ models:
 
 price_snapshot:
   price_version: api-list-usd-2026-11-19-v1
+  # These versions retain identical provider, model, aliases, and rates for every existing row.
+  # If a row's rates or aliases change, remove versions containing it. When only adding rows
+  # and advancing price_version, add the previous version here and to the history fixture.
+  rate_compatible_price_versions:
+    - api-list-usd-2026-10-19-v1
+    - api-list-usd-2026-11-17-v1
+    - api-list-usd-2026-11-17-v2
+    - api-list-usd-2026-11-18-v1
   as_of: "2026-10-19"
   checked_at: "2026-10-19"
   currency: USD

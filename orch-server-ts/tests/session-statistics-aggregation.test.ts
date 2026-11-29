@@ -34,6 +34,34 @@ const CATALOG = catalog.snapshot();
 
 
 describe("session statistics coverage aggregation", () => {
+  it("splits compatible historical costs and leaves unknown versions unsplit", () => {
+    const breakdown = (pricingVersion: string | null) => {
+      const row = usageRow({ fact: fact({
+        provider: "claude", model: "claude-sonnet-5", input_total: 100,
+        cache_read: 40, cache_write: 0, output_total: 20,
+        known_cost_usd: 0.000328, pricing_version: pricingVersion,
+      }) });
+      const result = read([row], {}, new Map([
+        [sessionStatisticsSourceKey("session-1", 20, "usage:aggregate"), "0.000329"],
+      ]));
+      return aggregateSessionStatisticsMetrics(result, selectOwnedSessionStatisticsRows(result), CATALOG).reference_cost_breakdown;
+    };
+    const current = breakdown(CATALOG.price_snapshot.price_version);
+    expect(current).toEqual({
+      cache_read: { known_cost_usd: 0.000008, is_partial: false },
+      non_cache: { known_cost_usd: 0.000321, is_partial: false },
+    });
+    for (const version of ["api-list-usd-2026-10-19-v1", "api-list-usd-2026-11-17-v1", "api-list-usd-2026-11-17-v2", "api-list-usd-2026-11-18-v1"]) {
+      expect(breakdown(version), version).toEqual(current);
+    }
+    for (const version of ["api-list-usd-2026-10-19-v1-probe1209", null]) {
+      expect(breakdown(version)).toEqual({
+        cache_read: { known_cost_usd: null, is_partial: true },
+        non_cache: { known_cost_usd: null, is_partial: true },
+      });
+    }
+  });
+
   it("applies the final period after canonical owner and coverage date selection", () => {
     const source = periodBoundaryRead();
     const result = buildOverview(source, CATALOG);
