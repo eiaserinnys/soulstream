@@ -84,7 +84,6 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-/** The way the PAS screen opens it: the settings window on the persistent category, editing that session. */
 const renderEditor = (onClose = jest.fn(), destination: { kind: 'editor'; sessionId?: string } = { kind: 'editor', sessionId: 'pas-1' }) =>
   render(<SettingsScreen showAdmin={false} category="persistent" initialPersistentDestination={destination} onClose={onClose} />);
 const open = async () => {
@@ -439,6 +438,5 @@ test('distinguishes model preset quota loading from a failed read', async () => 
   loading.unmount();
   api.listModelPresets.mockRejectedValueOnce(new Error('offline'));
   const failed = await open();
-  expect(failed.getByTestId('persistent-editor-area-account')).toBeTruthy();
-  expect(await failed.findByText('조회 실패')).toBeTruthy();
+  expect(await within(failed.getByTestId('persistent-editor-area-account')).findByText('조회 실패')).toBeTruthy();
 });

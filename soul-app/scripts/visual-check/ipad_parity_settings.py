@@ -278,11 +278,7 @@ class Scenes:
             name = page.get_by_label("세션 이름", exact=True).locator("visible=true").first
             name.fill("공개 예시 관제 세션 고친 이름")
             page.wait_for_timeout(600)
-            close = page.get_by_test_id("settings-modal-close").locator("visible=true")
-            if close.count():
-                close.first.click()
-            else:
-                page.get_by_test_id("persistent-session-pas-close").locator("visible=true").first.click()
+            page.get_by_test_id("settings-modal-close").locator("visible=true").first.click()
             page.wait_for_timeout(1200)
             state = read_state(page)
             self.ops("settings_dirty_close", frame_id, {k: state[k] for k in ("alert", "settingsModal", "pasSheet", "focus")})

@@ -30,7 +30,6 @@ import { SettingsSection } from './SettingsSection';
 import { useSettingsSaveScope } from './SettingsWorkspaceContext';
 import {
   PersistentSessionSettingsFields,
-  persistentSessionDisplayValues,
   type PersistentSessionDisplayField,
   type PersistentSessionDisplayValue,
 } from './PersistentSessionSettingsFields';
@@ -317,13 +316,12 @@ export function PersistentSessionEditor({
   const defaultsNotice = !session && defaults
     ? defaults.unavailable_reason ?? (targetsLoaded && (!baseline.agentId || !baseline.modelPreset) ? '기본 프로필이나 기본 모델을 지금 쓸 수 없습니다. 목록에서 골라 주세요.' : null)
     : null;
-  const sessionDisplay = session ? persistentSessionDisplayValues(session) : null;
   const quotaRows = session ? persistentSessionQuotaRows(session, presets) : [];
   const displayChange = (field: PersistentSessionDisplayField, value: PersistentSessionDisplayValue) => {
     if (field === 'turn_usage_mode') update({ turnUsageMode: value as PersistentTurnUsageMode });
     else update({ [displayDraftField[field]]: value as boolean });
   };
-  const fieldProps = session && sessionDisplay ? {
+  const fieldProps = session ? {
     session,
     name: draft.name,
     onNameChange: (name: string) => update({ name }),

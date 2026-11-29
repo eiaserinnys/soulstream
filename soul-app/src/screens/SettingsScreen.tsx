@@ -50,13 +50,14 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
   const detectedAdmin = useDashboardAdminStatus(showAdmin === undefined);
   const isAdmin = showAdmin ?? detectedAdmin;
   const continuity = useOptionalLayoutContinuity();
-  const savedWorkspace = !connectionOnly ? continuity?.getViewState<SettingsWorkspaceContinuityState>(SETTINGS_WORKSPACE_CONTINUITY_KEY) : undefined;
+  const ownsSavedWorkspace = !connectionOnly && initialCategory === undefined && initialPersistentDestination === undefined;
+  const savedWorkspace = ownsSavedWorkspace ? continuity?.getViewState<SettingsWorkspaceContinuityState>(SETTINGS_WORKSPACE_CONTINUITY_KEY) : undefined;
   const [category, setCategory] = useState<SettingsCategory | null>(connectionOnly ? 'connection' : initialCategory ?? savedWorkspace?.category ?? null);
   const [jobs, setJobs] = useState<SettingsJobDestination>(savedWorkspace?.jobs ?? { kind: 'list' });
   const [persistent, setPersistent] = useState<SettingsPersistentDestination>(initialPersistentDestination ?? savedWorkspace?.persistent ?? { kind: 'list' });
   useEffect(() => {
-    if (!connectionOnly) continuity?.setViewState(SETTINGS_WORKSPACE_CONTINUITY_KEY, { category, jobs, persistent });
-  }, [continuity, connectionOnly, category, jobs, persistent]);
+    if (ownsSavedWorkspace) continuity?.setViewState(SETTINGS_WORKSPACE_CONTINUITY_KEY, { category, jobs, persistent });
+  }, [continuity, ownsSavedWorkspace, category, jobs, persistent]);
   const [scopes, setScopes] = useState<Partial<Record<SettingsCategory, SettingsSaveScope>>>({});
   const register = useCallback((id: SettingsCategory, scope: SettingsSaveScope | null) => setScopes(current => {
     const next = { ...current }; if (scope) next[id] = scope; else delete next[id]; return next;

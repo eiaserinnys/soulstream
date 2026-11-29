@@ -131,17 +131,6 @@ export function PersistentSessionInstructionsFields({
   </Group>;
 }
 
-export function persistentSessionDisplayValues(session: PersistentSessionResource): PersistentSessionDisplayValues {
-  return {
-    show_character: session.settings.show_character !== false,
-    animate_character: session.settings.animate_character !== false,
-    show_generation_separator: session.settings.show_generation_separator === true,
-    show_jev_candidates: session.settings.show_jev_candidates === true,
-    show_work_details: session.settings.show_work_details === true,
-    turn_usage_mode: session.settings.turn_usage_mode,
-  };
-}
-
 export function persistentSessionRuntimeLabels(session: PersistentSessionResource, presets: ModelPresetAvailability[]) {
   const presetLabel = (id: string | null) => id ? presets.find((item) => item.id === id)?.label ?? id : '모델 정보 없음';
   const current = session.runtime.current_model;
