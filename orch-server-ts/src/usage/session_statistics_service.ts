@@ -8,7 +8,7 @@ import type {
   UsageStatsProviderRow,
   UsageStatsSeriesPoint,
 } from "@soulstream/wire-schema/session-statistics";
-import type { ModelCatalogConfig } from "@soulstream/model-catalog";
+import { statisticsModelKey, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import type { ModelCatalogSource } from "../model/model_catalog_source.js";
 import type {
   SessionStatisticsReadRequest,
@@ -103,7 +103,7 @@ function backendFor(
   return backends.size > 1 ? "mixed" : "unknown";
 }
 
-function modelTargets(read: Read, options: UsageStatsOverview["options"]): ModelTarget[] {
+function modelTargets(read: Read, options: UsageStatsOverview["options"], catalog: ModelCatalogConfig): ModelTarget[] {
   const hasModelFilter = read.query.provider != null || read.query.model != null;
   if (!hasModelFilter) {
     const providers = [...new Set(options.models.map((model) => model.provider))];
@@ -119,7 +119,7 @@ function modelTargets(read: Read, options: UsageStatsOverview["options"]): Model
 
   return options.models
     .filter((option) => (read.query.provider == null || option.provider === read.query.provider)
-      && (read.query.model == null || option.model === read.query.model))
+      && (read.query.model == null || option.model === statisticsModelKey(catalog, option.provider, read.query.model)))
     .map((option): ModelTarget => ({
       provider: option.provider,
       model: option.model,
@@ -284,7 +284,7 @@ export function buildOverview(
   view = directView(read, catalog),
 ): UsageStatsOverview {
   const options = view.options;
-  const models = modelTargets(read, options);
+  const models = modelTargets(read, options, catalog);
   const projects = projectTargets(read, options, view);
   return {
     schema_version: 1,
@@ -319,7 +319,7 @@ export function buildDay(
     generated_at: read.asOf,
     as_of: read.asOf,
     totals: view.aggregate({ date }),
-    by_model: providerRows(read, view, modelTargets(read, options), date),
+    by_model: providerRows(read, view, modelTargets(read, options, catalog), date),
     by_project: projectRows(read, view, projectTargets(read, options, view), date),
     ...view.material(date),
   };
@@ -338,22 +338,22 @@ function directView(read: Read, catalog: ModelCatalogConfig): SessionStatisticsV
   read = withSessionStatisticsSubagentRows(read, catalog);
   const index = createSessionStatisticsCoverageIndex(read);
   const rowsFor = (scope: SessionStatisticsScope) => {
-    if (scope.date?.length !== 7) return selectOwnedSessionStatisticsRows(read, scope);
-    return selectOwnedSessionStatisticsRows(read, { ...scope, date: undefined }).filter(row =>
+    if (scope.date?.length !== 7) return selectOwnedSessionStatisticsRows(read, scope, catalog);
+    return selectOwnedSessionStatisticsRows(read, { ...scope, date: undefined }, catalog).filter(row =>
       sessionStatisticsDate(row.owner_recorded_at ?? row.fact?.recorded_at ?? null)?.startsWith(scope.date!) === true);
   };
   const projects = new Map(read.sessions.map(session => [session.sessionId, session.projectId]));
   return {
-    options: buildSessionStatisticsOptions(read, index),
+    options: buildSessionStatisticsOptions(read, index, catalog),
     hasUsage: read.rows.some(row => row.row_kind === "usage"),
     hasUnclassifiedUsage: read.rows.some(row => row.row_kind === "usage" && projects.get(row.session_id) === null),
     aggregate(scope) {
       const selected = rowsFor(scope);
       return finalizeSessionStatisticsAggregate(read, aggregateSessionStatisticsMetrics(read, selected, catalog),
-        sessionStatisticsCoverage(read, index, scope, selected));
+        sessionStatisticsCoverage(read, index, scope, selected, catalog));
     },
     rowCount: scope => rowsFor(scope).length,
-    material: date => buildSessionStatisticsMaterial(read, date),
+    material: date => buildSessionStatisticsMaterial(read, date, {}, catalog),
   };
 }
 

@@ -2,6 +2,7 @@ import type {
   UsageStatsDayDetail,
   UsageStatsInputPart,
 } from "@soulstream/wire-schema/session-statistics";
+import type { ModelCatalogConfig } from "@soulstream/model-catalog";
 import type { SessionStatisticsReadResult } from "./session_statistics_types.js";
 import { sessionStatisticsInPeriod } from "./session_statistics_scope.js";
 import { sessionStatisticsCompareText, sessionStatisticsDate, sessionStatisticsSourceKey, type SessionStatisticsScope } from "./session_statistics_aggregate.js";
@@ -91,8 +92,9 @@ export function buildSessionStatisticsMaterial(
   read: SessionStatisticsReadResult,
   date: string,
   scope: SessionStatisticsScope = {},
+  catalog?: ModelCatalogConfig,
 ): MaterialResult {
-  const filteredRows = sessionStatisticsRowsForQuery(read, scope);
+  const filteredRows = sessionStatisticsRowsForQuery(read, scope, catalog);
   const ownerDates = new Map<string, string>();
   for (const row of filteredRows) {
     if (row.row_kind !== "usage" || row.state !== "owned" || row.fact?.fact_kind !== "usage"
