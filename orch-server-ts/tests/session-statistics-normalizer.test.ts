@@ -496,6 +496,21 @@ describe("session statistics normalizer", () => {
     ]);
   });
 
+  it("preserves character-only context sources and reads historical estimates", () => {
+    const normalized = normalize({
+      sessionId: "material", eventId: 9, eventType: "context_manifest", createdAt: "2026-10-19T00:06:08Z",
+      payload: { type: "context_manifest", sources: [
+        { id: "korean", instance: "atom", chars: 27_323, token_estimate: null },
+        { id: "legacy", instance: "atom", chars: 8, token_estimate: 2 },
+      ] },
+    });
+    expect(normalized.issues).not.toContain("normalization_error");
+    expect(normalized.facts).toMatchObject([
+      { raw_chars_utf16: 27_323, approximate_tokens: null, estimate_source: null },
+      { raw_chars_utf16: 8, approximate_tokens: 2, estimate_source: "manifest" },
+    ]);
+  });
+
   it("uses A1's UTF-16 estimate for stored tool-result strings and does not retain the text", () => {
     const resultText = "safe tool result";
     const normalized = normalize({ sessionId: "tool", eventId: 100, eventType: "tool_result", createdAt: "2026-10-19T00:07:00Z", payload: { type: "tool_result", tool_use_id: "tool-1", result: resultText } });

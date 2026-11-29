@@ -524,7 +524,7 @@ describe("AgentProfileEditorTab", () => {
       .toBe("충돌할 초안");
   });
 
-  it("assembles the current spec and shows title, status and estimates", async () => {
+  it("assembles the current spec and shows title, status and character counts", async () => {
     const requests: Array<{ url: string; body?: Record<string, unknown> }> = [];
     vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
@@ -552,7 +552,7 @@ describe("AgentProfileEditorTab", () => {
     expect(row!.hasAttribute("aria-expanded")).toBe(false);
     flushSync(() => row!.click());
     expect(document.body.textContent).toContain("345자");
-    expect(document.body.textContent).toContain("예상 87 토큰");
+    expect(document.body.textContent).not.toContain("예상 87 토큰");
   });
 
   it("opens the MCP tab for a node-only YAML agent and keeps its edit tab for the portrait", async () => {

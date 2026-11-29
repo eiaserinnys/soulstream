@@ -159,8 +159,10 @@ function normalizeLegacyContextManifest(
     const chars = knownInteger(source.chars);
     const stored = knownInteger(source.token_estimate);
     if (chars === null && hasOwn(source, "chars")) localIssues.add("normalization_error");
-    if (stored === null && hasOwn(source, "token_estimate")) localIssues.add("normalization_error");
-    const approximateTokens = estimateInputTokens({ storedTokenEstimate: stored, charsUtf16: chars });
+    if (stored === null && source.token_estimate != null) localIssues.add("normalization_error");
+    const approximateTokens = source.token_estimate === null
+      ? null
+      : estimateInputTokens({ storedTokenEstimate: stored, charsUtf16: chars });
     const rawId = stringOrNull(source.id);
     const instance = stringOrNull(source.instance);
     const sourceKey = rawId !== null && instance !== null ? `context/${instance}/${rawId}` : null;

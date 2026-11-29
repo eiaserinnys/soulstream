@@ -64,9 +64,10 @@ describe("context preview route", () => {
     expect(response.json()).toMatchObject({
       manifest: {
         source_count: 2,
+        total_token_estimate: null,
         sources: [
-          expect.objectContaining({ status: "ok", chars: 14, token_estimate: 4 }),
-          expect.objectContaining({ status: "filtered", chars: 0, token_estimate: 0 }),
+          expect.objectContaining({ status: "ok", chars: 14, token_estimate: null }),
+          expect.objectContaining({ status: "filtered", chars: 0, token_estimate: null }),
         ],
       },
     });

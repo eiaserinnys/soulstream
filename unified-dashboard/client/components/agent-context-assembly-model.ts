@@ -17,14 +17,14 @@ export interface ManifestSource {
   documents?: PreviewDocument[];
   status: "ok" | "empty" | "error" | "filtered";
   chars: number;
-  token_estimate: number;
+  token_estimate: number | null;
 }
 
 /** sections[i]는 spec_index, title, markdown만 가진다. */
 export interface PreviewSection { spec_index: number; title: string | null; markdown: string | null }
 
 export interface PreviewResponse {
-  manifest: { sources: ManifestSource[]; total_chars?: number; total_token_estimate?: number };
+  manifest: { sources: ManifestSource[]; total_chars?: number; total_token_estimate?: number | null };
   assembled: string | null;
   sections: PreviewSection[];
   atom_base_url: string | null;
@@ -42,7 +42,6 @@ export interface Row {
   /** 서버가 실린 문서를 주지 않은 옛 응답이면 null. 줄을 펼치지 않고 본문으로 바로 들어간다. */
   documents: PreviewDocument[] | null;
   status: RowStatus | null;
-  tokens: number | null;
   chars: number | null;
   markdown: string | null;
 }
@@ -65,7 +64,6 @@ export function buildRows(specs: Specs | null, data: PreviewResponse | null, nod
         parentTitle: manifest?.parent_title ?? null,
         documents: manifest?.documents ?? null,
         status: data ? (manifest?.status ?? "duplicate") : null,
-        tokens: manifest?.token_estimate ?? null,
         chars: manifest?.chars ?? null,
         markdown: at >= 0 ? sections[at]!.markdown : null,
       };
@@ -82,7 +80,6 @@ export function buildRows(specs: Specs | null, data: PreviewResponse | null, nod
       parentTitle: manifest.parent_title ?? null,
       documents: manifest.documents ?? null,
       status: manifest.status,
-      tokens: manifest.token_estimate,
       chars: manifest.chars,
       markdown: section.markdown,
     };
@@ -100,10 +97,6 @@ export function contextShape(context: AgentAtomContext, t: ReturnType<typeof use
 
 export function rowMeta(row: Row, t: ReturnType<typeof useTranslation>["t"]): string {
   return [row.origin, contextShape(row.context, t), conditionSummary(row.context.applies_when) || null].filter(Boolean).join(" · ");
-}
-
-export function formatTokens(tokens: number): string {
-  return tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : String(tokens);
 }
 
 export interface ListedSkill { skill: SkillGuide; rowKey: string; how: LoadedHow }

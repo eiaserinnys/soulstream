@@ -172,8 +172,9 @@ describe("DefaultPageContextAssembler", () => {
       }),
     ]);
     expect(assembly.contextManifest.sources).toEqual([
-      expect.objectContaining({ node_id: "n1", status: "error" }),
+      expect.objectContaining({ node_id: "n1", status: "error", token_estimate: null }),
     ]);
+    expect(assembly.contextManifest.total_token_estimate).toBeNull();
   });
 
   it("replaces budget-cut atom markdown with a reachable root anchor", () => {

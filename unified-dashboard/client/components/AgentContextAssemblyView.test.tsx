@@ -334,14 +334,29 @@ describe("documents가 있는 새 응답과 없는 옛 응답", () => {
     }
   });
 
-  it("줄 오른쪽의 수는 글자 수 하나로 적고 토큰은 「전체」 줄에만 남는다", async () => {
-    const { host, unmount } = await mountView(assemblyPreviewDocuments);
+  it("옛 응답의 토큰 추정을 숨기고 전체와 소스에 글자 수를 표시한다", async () => {
+    const { host, unmount } = await mountView(body => {
+      const preview = assemblyPreviewDocuments(body);
+      const source = preview.manifest.sources[0]!;
+      preview.manifest.sources[0] = { ...source, chars: 27_323, token_estimate: 6_831 };
+      preview.manifest.total_chars = 27_500;
+      preview.manifest.total_token_estimate = 6_875;
+      return preview;
+    });
     for (const row of sourceRows(host).filter(item => item.dataset.status === "ok")) {
       expect(row.textContent).toMatch(/자$/);
       expect(row.textContent).not.toContain("토큰");
     }
     const all = Array.from(host.querySelectorAll("button")).find(button => button.textContent?.startsWith("전체"))!;
-    expect(all.textContent).toContain("토큰");
+    expect(all.textContent).toContain("27,500자");
+    flushSync(() => all.click());
+    const detail = () => host.querySelector('[data-testid="agent-context-assembly-detail"]')!;
+    expect(detail().querySelector("p")?.textContent).toBe("27,500자");
+    flushSync(() => host.querySelector<HTMLButtonElement>('button[aria-label="소스 목록으로"]')!.click());
+    const sourceBody = host.querySelector<HTMLButtonElement>('button[aria-label$="본문 보기"]')!;
+    flushSync(() => sourceBody.click());
+    expect(detail().querySelector("p")?.textContent).toContain("27,323자");
+    expect(detail().querySelector("p")?.textContent).not.toContain("6,831");
     unmount();
   });
 

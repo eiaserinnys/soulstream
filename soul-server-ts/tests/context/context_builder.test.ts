@@ -999,7 +999,7 @@ describe("ExecutionContextBuilder.build — atom_context fetch", () => {
         node_id: "66666666-7777-4888-8999-aaaaaaaaaaaa",
         status: "filtered",
         chars: 0,
-        token_estimate: 0,
+        token_estimate: null,
       }),
     ]);
   });
@@ -1326,7 +1326,7 @@ describe("ExecutionContextBuilder.build — atom_context fetch", () => {
     expect(ctx.contextManifest).toMatchObject({
       source_count: 1,
       total_chars: 12,
-      total_token_estimate: 3,
+      total_token_estimate: null,
       sources: [pageSource],
       page_context: { truncation },
     });

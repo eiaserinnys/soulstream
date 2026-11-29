@@ -7,7 +7,7 @@ import { Button, ContextContentRenderer, DashboardIconCap, FrameLoading, FrameNo
 
 import { conditionSummary, inputClassName, type AgentAtomContext } from "./AgentAtomContextFields";
 import { formatChars, reportTime as formatReport, skillsByEntryCard as indexSkills, useSkillGuides, type SkillGuide } from "../lib/skill-guides";
-import { buildRows, collectListedSkills, contextShape, formatTokens, rowTitle, skillChoices, type PreviewResponse, type Row } from "./agent-context-assembly-model";
+import { buildRows, collectListedSkills, contextShape, rowTitle, skillChoices, type PreviewResponse, type Row } from "./agent-context-assembly-model";
 import { AssemblyRow, SourceItem, useCompact } from "./AssemblyRows";
 import { LinkChips, SkillLintBadge, howLabel } from "./guides/GuideParts";
 import "../v3/v3-run-history.css";
@@ -189,7 +189,7 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
                 title={t("agents.assembly.all")}
                 strong
                 meta={null}
-                size={data ? t("agents.assembly.tokens", { countLabel: formatTokens(data.manifest.total_token_estimate ?? 0) }) : null}
+                size={data ? formatChars(data.manifest.total_chars ?? data.assembled?.length ?? 0, t, i18n.resolvedLanguage) : null}
                 compact={compact}
                 loading={state.status === "loading"}
                 onClick={() => open({ kind: "all" })}
@@ -287,9 +287,8 @@ function SourceDetail({ row, data, skillsByEntryCard, atomBaseUrl, requestState,
   const skills = all ? [] : skillChoices(row, skillsByEntryCard);
   const atomUrl = !all && atomBaseUrl && row.nodeId ? `${atomBaseUrl}/#${row.nodeId}` : null;
   const origin = all ? null : [row.origin, contextShape(row.context, t)].filter(Boolean).join(" · ");
-  const chars = all ? data.manifest.total_chars ?? 0 : row.chars;
-  const tokens = all ? data.manifest.total_token_estimate ?? 0 : row.status === "ok" ? row.tokens : null;
-  const meta = <>{origin && <span className="max-w-full min-w-0 truncate">{origin} · </span>}{chars !== null && <span className="shrink-0 whitespace-nowrap">{formatChars(chars, t, i18n.resolvedLanguage)}{tokens !== null ? " · " : ""}</span>}{tokens !== null && <span className="shrink-0 whitespace-nowrap">{t("agents.assembly.estimatedTokens", { tokens: tokens.toLocaleString(i18n.resolvedLanguage) })}</span>}</>;
+  const chars = all ? data.manifest.total_chars ?? text?.length ?? 0 : row.chars;
+  const meta = <>{origin && <span className="max-w-full min-w-0 truncate">{origin} · </span>}{chars !== null && <span className="shrink-0 whitespace-nowrap">{formatChars(chars, t, i18n.resolvedLanguage)}</span>}</>;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="agent-context-assembly-detail">
       <DetailHeader title={all ? t("agents.assembly.all") : rowTitle(row)} meta={meta} copyText={text ?? null} copyLabel={all ? t("agents.assembly.copyAll") : t("agents.copyBody")} atomUrl={atomUrl} onBack={onBack} backLabel={t("agents.assembly.backToSources")} />
