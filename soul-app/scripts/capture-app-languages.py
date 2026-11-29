@@ -117,6 +117,18 @@ def capture(browser, base, output):
                 page.keyboard.press("Escape")
                 expect(language_row).to_be_hidden()
 
+                page.set_viewport_size({"width": 375, "height": 812})
+                page.goto(f"{base}{PREFIX}index.html?section=nativeSettings&entry=modal&state=language-error{params}")
+                page.get_by_test_id("settings-category-display").click(timeout=20000)
+                language_row.get_by_test_id("settings-segment-language-ja").click()
+                alert_harness = page.get_by_test_id("entry-shell-os-alert-harness")
+                expect(alert_harness.get_by_text("Couldn’t save the language. Try again.")).to_be_visible()
+                page.screenshot(path=output / "en-language-error-375.png")
+                page.keyboard.press("Escape")
+                expect(alert_harness).to_be_hidden()
+                expect(language_row.get_by_test_id("settings-segment-language-en")).to_have_attribute("aria-pressed", "true")
+                results["language-error"] = {"rolledBack": True, "alert": True}
+
             if lang in LOGIN:
                 page.goto(f"{base}{PREFIX}index.html?section=login{params}")
                 sign_in = page.get_by_test_id("login-safe-area")
@@ -130,8 +142,10 @@ def capture(browser, base, output):
                 page.goto(f"{base}{PREFIX}index.html?section=entryShell{params}")
                 expect(page.get_by_test_id("phone-tab-SettingsTab")).to_be_visible(timeout=20000)
                 expect(page.get_by_test_id("phone-tab-SettingsTab")).to_have_attribute("aria-label", "設定")
+                page.get_by_test_id("phone-tab-DailyTab").click()
+                expect(page.get_by_test_id("root-header-title-DailyTab")).to_have_text("カード")
                 page.screenshot(path=output / "ja-sections-375.png")
-                results["ja-sections-375"] = {"settingsTab": "設定"}
+                results["ja-sections-375"] = {"settingsTab": "設定", "cardHeader": "カード"}
 
             if lang == "zh-Hans":
                 page.goto(f"{base}{PREFIX}index.html?section=claudePool{params}")

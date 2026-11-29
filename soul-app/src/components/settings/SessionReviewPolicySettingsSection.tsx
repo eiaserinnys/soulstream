@@ -25,7 +25,7 @@ import { SettingsSection } from './SettingsSection';
 import { useSettingsSaveScope, confirmSettingsDiscard } from './SettingsWorkspaceContext';
 
 const SOURCE_PATTERN = /^[a-z][a-z0-9_-]{0,63}$/;
-const UNSAFE_SOURCE_COPY = /\b(?:user_id|email|display_name|ingress|mcp|parent)\b|권한|도구|상위\s*요청|알림|·/i;
+const UNSAFE_SOURCE_COPY = /\b(?:user_id|email|display_name|ingress|mcp|parent)\b|권한|도구|상위\s*요청|알림|·/i; // i18n-ignore: Matches technical terms in incoming metadata.
 const SOURCE_PRESENTATION = new Map<string, { label: string; description: string }>([
   ['slack', {
     label: 'Slack',

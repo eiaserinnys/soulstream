@@ -675,10 +675,11 @@ function PhoneTabNavigator({ initialTab }: { initialTab?: string }) {
               } } : {}),
             })}
             options={{
+              title: config.title,
               tabBarButtonTestID: `phone-tab-${name}`,
-              ...(name === 'PersistentTab' ? { tabBarAccessibilityLabel: focusedTab === 'PersistentTab'
+              tabBarAccessibilityLabel: name === 'PersistentTab' ? focusedTab === 'PersistentTab'
                 ? (duoSideBand || hasMultiplePas) ? translate('app-shell:tabNavigation.chooseAPersistentSession') : scene !== 'conversation' ? translate('app-shell:tabNavigation.backToPersistentSessionChat') : translate('app-shell:tabNavigation.viewCardList')
-                : translate('persistent:session.open') } : {}),
+                : translate('persistent:session.open') : config.title,
               tabBarIcon: ({ color, size }) => name === 'PersistentTab'
                 ? <PersistentPhoneTabIcon color={color} size={size} active={focusedTab === name} />
                 : <Ionicons name={config.icon} color={color} size={size} />,

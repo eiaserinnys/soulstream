@@ -7,7 +7,8 @@ type Coverage = UsageStatsAggregate['coverage'];
 type Measure = 'tokens' | 'cost';
 
 export function usageDate(date: string, options: Intl.DateTimeFormatOptions): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString(getAppLocale(), { ...options, timeZone: 'UTC' });
+  const format = new Intl.DateTimeFormat(getAppLocale(), { ...options, timeZone: 'UTC' });
+  return format.format(new Date(`${date}T00:00:00Z`));
 }
 
 export function formatUsageStatsDateWithWeekday(date: string): string {
