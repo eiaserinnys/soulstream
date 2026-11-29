@@ -9,7 +9,8 @@ import { resolve } from 'node:path';
 const read = (path) => readFileSync(resolve(path), 'utf8');
 const RAW = /https:\/\/raw\.githubusercontent\.com\/[^\s"'\\]+\/install\/(?:install|uninstall)\.sh/g;
 
-for (const path of ['README.md', 'docs/guide/installation.md']) {
+for (const path of ['README', 'docs/guide/installation'].flatMap((base) =>
+  ['', '.ko', '.ja', '.zh-Hans'].map((suffix) => `${base}${suffix}.md`))) {
   test(`${path} downloads install.sh and uninstall.sh from the beta branch`, () => {
     const text = read(path);
     const urls = text.match(RAW) ?? [];
