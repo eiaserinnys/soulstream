@@ -157,7 +157,7 @@ function ToolApprovalBanner({ node, sessionId }: { node: ToolApprovalNodeDef; se
         setFailureMessage(actionFailureMessage("tool-approval", {
           status: result.status,
           body: result.body,
-        }));
+        }, t));
       }
     }
   };

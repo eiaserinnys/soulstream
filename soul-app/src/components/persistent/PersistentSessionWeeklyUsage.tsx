@@ -1,3 +1,4 @@
+import { translateShared } from '../../i18n/appI18n';
 import { Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
@@ -59,8 +60,8 @@ export function PersistentSessionWeeklyUsage({
     const used = weeklyUsedPercent(gauge.remainingPercent);
     const percent = used === null ? '—' : formatWeeklyUsedPercent(used);
     const warning = used !== null && used >= 80;
-    const compactCountdown = gauge.resetLabel ?? formatUsageResetCountdown(gauge.resetAt, evaluatedAtMs, true);
-    const fullCountdown = gauge.resetLabel ?? formatUsageResetCountdown(gauge.resetAt, evaluatedAtMs, false);
+    const compactCountdown = gauge.resetLabel ?? formatUsageResetCountdown(gauge.resetAt, evaluatedAtMs, true, translateShared);
+    const fullCountdown = gauge.resetLabel ?? formatUsageResetCountdown(gauge.resetAt, evaluatedAtMs, false, translateShared);
     const poolFractionColor = gauge.poolState === 'partial' ? t.colors.warningText
       : gauge.poolState === 'blocked' ? t.colors.errorText : t.colors.textPrimary;
     const gaugeLabel = gauge.poolFraction ? `${gauge.label} ${gauge.poolFraction}` : gauge.label;

@@ -40,7 +40,7 @@ export const ChatToolApproval = memo(function ChatToolApproval({
         setFailureMessage(actionFailureMessage("tool-approval", {
           status: result.status,
           body: result.body,
-        }));
+        }, t));
       }
     }
   };

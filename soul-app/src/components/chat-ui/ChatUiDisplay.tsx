@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from 'react-native';
 import { DisplayText } from './DisplayText';
 import { renderDisplayValue, renderDisplayValueParts, type ChatUiState, type ListItem, type Node, type NormalizedChatUiDocumentV1, type StatsTile } from '@soulstream/chat-ui';
@@ -19,7 +20,9 @@ export function isDisplayNode(node: Node): node is DisplayNode {
 }
 
 function Stats({ node, doc, state, presentation }: DisplayProps<'stats'> & { node: { tiles: StatsTile[] } }) {
-  const tiles = node.tiles.map(tile => ({ label: tile.label, ...renderDisplayValueParts(doc, state, tile.value, tile.unit), note: tile.note, tone: tile.tone }));
+  const { t: appT } = useTranslation();
+  const translate = (key: string, options?: Record<string, unknown>) => appT(key.replace(/^shared\./, "shared:"), options);
+  const tiles = node.tiles.map(tile => ({ label: tile.label, ...renderDisplayValueParts(doc, state, tile.value, tile.unit, translate), note: tile.note, tone: tile.tone }));
   return <View testID={`chat-ui-stats-${node.id}`}>
     {node.label && <DisplayLabel presentation={presentation}>{node.label}</DisplayLabel>}
     <ChatUiStatsGrid tiles={tiles} presentation={presentation} />
@@ -27,6 +30,8 @@ function Stats({ node, doc, state, presentation }: DisplayProps<'stats'> & { nod
 }
 
 function List({ node, doc, state, presentation }: DisplayProps<'list'> & { node: { items: ListItem[] } }) {
+  const { t: appT } = useTranslation();
+  const translate = (key: string, options?: Record<string, unknown>) => appT(key.replace(/^shared\./, "shared:"), options);
   const t = useTokens();
   const text = useChatUiText(presentation);
   const { frame, line } = useDisplayFrame(presentation);
@@ -44,7 +49,7 @@ function List({ node, doc, state, presentation }: DisplayProps<'list'> & { node:
         </View>
         {(item.badge || item.value !== undefined) && <View style={{ alignItems: 'flex-end', justifyContent: 'space-between', maxWidth: '40%' }}>
           {item.badge ? <View style={{ marginTop: badgeOffset }}><ChatUiBadge {...item.badge} /></View> : <View />}
-          {item.value !== undefined && <DisplayText numberOfLines={1} style={text.meta}>{renderDisplayValue(doc, state, item.value)}</DisplayText>}
+          {item.value !== undefined && <DisplayText numberOfLines={1} style={text.meta}>{renderDisplayValue(doc, state, item.value, undefined, translate)}</DisplayText>}
         </View>}
       </>;
       const rowStyle = { flexDirection: 'row' as const, gap: t.uiSpacing.md, paddingVertical: t.uiSpacing.md, paddingHorizontal: t.uiSpacing.lg,
@@ -87,6 +92,8 @@ function Steps({ node, presentation }: DisplayProps<'steps'>) {
 }
 
 function Compare({ node, doc, state, presentation }: DisplayProps<'compare'>) {
+  const { t: appT } = useTranslation();
+  const translate = (key: string, options?: Record<string, unknown>) => appT(key.replace(/^shared\./, "shared:"), options);
   const t = useTokens();
   const text = useChatUiText(presentation);
   const { frame } = useDisplayFrame(presentation);
@@ -97,7 +104,7 @@ function Compare({ node, doc, state, presentation }: DisplayProps<'compare'>) {
       <DisplayText numberOfLines={1} style={[text.label, column.selected && { color: t.colors.accent }]}>{column.title}</DisplayText>
       {column.items.map((item, i) => <View key={i} style={{ flexDirection: 'row', gap: t.uiSpacing.sm, marginTop: t.uiSpacing.sm }}>
         <DisplayText testID="chat-ui-compare-mark" style={[text.body, { width: t.uiSpacing.lg, color: t.colors.textTertiary }]}>{item.mark ? comparisonMarks[item.mark] : ''}</DisplayText>
-        <DisplayText style={[text.body, { flex: 1, minWidth: 0 }]}>{renderDisplayValue(doc, state, item.text)}</DisplayText>
+        <DisplayText style={[text.body, { flex: 1, minWidth: 0 }]}>{renderDisplayValue(doc, state, item.text, undefined, translate)}</DisplayText>
       </View>)}
     </View>)}
   </View>;

@@ -1,3 +1,5 @@
+import { createI18n } from "@soulstream/i18n";
+const koT = createI18n("ko").t;
 import { describe, expect, it } from "vitest";
 
 import {
@@ -174,12 +176,12 @@ describe("usage summary projection", () => {
 
   it("formats reset epoch seconds against the supplied millisecond evaluation time", () => {
     const nowMs = 1_000_000;
-    expect(formatUsageResetCountdown(91_061, nowMs, false)).toBe("1일 1시간");
-    expect(formatUsageResetCountdown(91_061, nowMs, true)).toBe("1일");
-    expect(formatUsageResetCountdown(4_599, nowMs, false)).toBe("59분");
-    expect(formatUsageResetCountdown(999, nowMs, false)).toBe("0분");
-    expect(formatUsageResetCountdown(0, nowMs, false)).toBe("0분");
-    expect(formatUsageResetCountdown(null, nowMs, false)).toBeNull();
+    expect(formatUsageResetCountdown(91_061, nowMs, false, koT)).toBe("1일 1시간");
+    expect(formatUsageResetCountdown(91_061, nowMs, true, koT)).toBe("1일");
+    expect(formatUsageResetCountdown(4_599, nowMs, false, koT)).toBe("59분");
+    expect(formatUsageResetCountdown(999, nowMs, false, koT)).toBe("0분");
+    expect(formatUsageResetCountdown(0, nowMs, false, koT)).toBe("0분");
+    expect(formatUsageResetCountdown(null, nowMs, false, koT)).toBeNull();
   });
 
   it("formats the node fetchedAt and stale label without substituting generatedAt", () => {

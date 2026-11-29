@@ -1,0 +1,44 @@
+{
+  "actionFailure": {
+    "interruptNotRunning": "There is no task to stop. The session may have already ended.",
+    "interruptSessionMissing": "Could not stop because the session was not found.",
+    "interruptUnreachable": "Could not connect to the node to stop. Please try again.",
+    "interruptUnauthorized": "Could not stop because your login has expired.",
+    "interruptOther": "Could not stop. Please try again.",
+    "approvalUnreachable": "Could not connect to send. Please try again.",
+    "approvalAlreadyResolved": "Could not send because the request has already ended.",
+    "approvalOther": "Could not send. Please try again."
+  },
+  "chatUi": {
+    "yes": "Yes",
+    "no": "No",
+    "noSelection": "No selection",
+    "source": "Source",
+    "assumptions": "Assumptions",
+    "calculationError": "Cannot calculate ({{message}})",
+    "liveCards": "Live cards ({{count}}): {{ids}}",
+    "liveFolder": "Folder {{id}}",
+    "liveAllFolders": "All visible folders",
+    "liveStatuses": "Status {{statuses}}",
+    "liveIncludingCompleted": "Including completed cards",
+    "liveOpenCards": "Open cards",
+    "liveCardList": "Live cards: {{scope}}, {{states}}, up to {{limit}}",
+    "liveSessions": "Live sessions ({{count}}): {{ids}}",
+    "liveNodeResources": "Live node resources: {{id}} CPU, memory, free disk",
+    "liveNodes": "Live nodes: {{ids}}",
+    "liveAllNodes": "All nodes",
+    "divisionByZero": "Cannot divide by zero",
+    "outOfRange": "Value is out of range"
+  },
+  "duration": {
+    "day": "{{count}} days",
+    "hour": "{{count}} hours",
+    "minute": "{{count}} minutes",
+    "day_one": "{{count}} day",
+    "hour_one": "{{count}} hour",
+    "minute_one": "{{count}} minute",
+    "day_other": "{{count}} days",
+    "hour_other": "{{count}} hours",
+    "minute_other": "{{count}} minutes"
+  }
+}

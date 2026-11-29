@@ -1,7 +1,6 @@
 import { CARD_BOARD_STATUS_LABELS } from "../lib/card-board-status-labels";
 import type { CardRow } from "./card-types";
-
-type Translate = (key: string, options?: Record<string, unknown>) => string;
+import type { Translate } from "@soulstream/i18n";
 
 export function cardStatusLabel(card: Pick<CardRow, "status" | "blockedKind"> & Partial<Pick<CardRow, "blockedDetail">>, t: Translate) {
   if (card.status === "blocked") return card.blockedKind === "question" ? t("cards.question") : card.blockedKind === "limit" ? t("cards.quotaWait") : t("cards.blocked");

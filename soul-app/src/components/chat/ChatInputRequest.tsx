@@ -1,3 +1,4 @@
+import { translateShared } from '../../i18n/appI18n';
 /**
  * ChatInputRequest — Claude AskUserQuestion 인라인 카드
  *
@@ -21,7 +22,6 @@ import type {
 } from '../../api/types';
 import { createApiClient } from '../../api/client';
 import {
-  TOOL_APPROVAL_FAILURE_MESSAGES,
   isInputResponseAlreadyHandled,
 } from '../../../../packages/soul-ui/src/lib/action-failure';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -174,7 +174,7 @@ export const ChatInputRequest = memo(function ChatInputRequest({
           reportSubmissionFailure(
             'already_resolved',
             { status: response.status },
-            TOOL_APPROVAL_FAILURE_MESSAGES.alreadyResolved,
+            translateShared('shared.actionFailure.approvalAlreadyResolved'),
           );
           return;
         }

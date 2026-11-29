@@ -1,6 +1,6 @@
 import type { UsageStatsAggregate, UsageStatsPeriod } from '../../../../../packages/wire-schema/src/session_statistics';
-import { isUsageStatsCostPartial, formatUsageStatsPeriodLabel as koreanPeriodLabel } from '../../../../../packages/soul-ui/src/lib/usage-stats-format';
-import { getAppLanguage, getAppLocale, translate } from '../../../i18n/appI18n';
+import { isUsageStatsCostPartial, formatUsageStatsPeriodLabel as sharedPeriodLabel } from '../../../../../packages/soul-ui/src/lib/usage-stats-format';
+import { getAppLocale, translate, translateShared } from '../../../i18n/appI18n';
 
 type Metrics = UsageStatsAggregate['metrics'];
 type Coverage = UsageStatsAggregate['coverage'];
@@ -16,13 +16,7 @@ export function formatUsageStatsDateWithWeekday(date: string): string {
 }
 
 export function formatUsageStatsPeriodLabel(period: UsageStatsPeriod, since: string, until: string): string {
-  if (getAppLanguage() === 'ko') return koreanPeriodLabel(period, since, until);
-  const last = new Date(Date.parse(`${until}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-  const options: Intl.DateTimeFormatOptions = period === 'week'
-    ? { month: 'short', day: 'numeric', ...(since.slice(0, 4) === last.slice(0, 4) ? {} : { year: 'numeric' }) }
-    : { year: 'numeric', month: 'short' };
-  const first = usageDate(since, options);
-  return period === 'month' ? first : `${first} ~ ${usageDate(last, options)}`;
+  return sharedPeriodLabel(period, since, until, getAppLocale(), translateShared);
 }
 
 export function formatUsageNumber(value: number, metric: Measure): string {

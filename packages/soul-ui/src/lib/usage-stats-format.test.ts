@@ -1,3 +1,5 @@
+import { createI18n } from "@soulstream/i18n";
+const koT = createI18n("ko").t;
 import { describe, expect, it } from "vitest";
 import type { UsageStatsMetrics } from "../../../wire-schema/src/session_statistics";
 
@@ -352,11 +354,11 @@ describe("usage statistics formatting", () => {
   });
 
   it("formats the corrected KST week, month, and full-period ranges", () => {
-    expect(formatUsageStatsPeriodLabel("week", "2026-10-12", "2026-10-19"))
+    expect(formatUsageStatsPeriodLabel("week", "2026-10-12", "2026-10-19", "ko-KR", koT))
       .toBe("10월 12일 ~ 18일");
-    expect(formatUsageStatsPeriodLabel("month", "2026-10-01", "2026-11-01"))
+    expect(formatUsageStatsPeriodLabel("month", "2026-10-01", "2026-11-01", "ko-KR", koT))
       .toBe("2026년 10월");
-    expect(formatUsageStatsPeriodLabel("all", "2026-09-01", "2026-10-19"))
+    expect(formatUsageStatsPeriodLabel("all", "2026-09-01", "2026-10-19", "ko-KR", koT))
       .toBe("2026년 9월 ~ 10월");
     expect(formatUsageStatsDateWithWeekday("2026-10-16")).toBe("10월 16일 (금)");
   });

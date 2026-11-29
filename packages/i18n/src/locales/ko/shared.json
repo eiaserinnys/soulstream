@@ -1,0 +1,44 @@
+{
+  "actionFailure": {
+    "interruptNotRunning": "멈출 작업이 없습니다. 이미 끝난 세션일 수 있습니다.",
+    "interruptSessionMissing": "세션을 찾지 못해 멈추지 못했습니다.",
+    "interruptUnreachable": "노드에 연결하지 못해 멈추지 못했습니다. 다시 눌러 주세요.",
+    "interruptUnauthorized": "로그인이 만료되어 멈추지 못했습니다.",
+    "interruptOther": "멈추지 못했습니다. 다시 눌러 주세요.",
+    "approvalUnreachable": "연결하지 못해 보내지 못했습니다. 다시 눌러 주세요.",
+    "approvalAlreadyResolved": "이미 끝난 요청이라 보내지 못했습니다.",
+    "approvalOther": "보내지 못했습니다. 다시 눌러 주세요."
+  },
+  "chatUi": {
+    "yes": "예",
+    "no": "아니오",
+    "noSelection": "선택 없음",
+    "source": "출처",
+    "assumptions": "가정",
+    "calculationError": "계산할 수 없음({{message}})",
+    "liveCards": "실시간 카드 {{count}}장: {{ids}}",
+    "liveFolder": "폴더 {{id}}",
+    "liveAllFolders": "볼 수 있는 모든 폴더",
+    "liveStatuses": "상태 {{statuses}}",
+    "liveIncludingCompleted": "끝난 카드 포함",
+    "liveOpenCards": "열린 카드",
+    "liveCardList": "실시간 카드 목록: {{scope}}, {{states}}, 최대 {{limit}}장",
+    "liveSessions": "실시간 세션 {{count}}개: {{ids}}",
+    "liveNodeResources": "실시간 노드 자원: {{id}}의 CPU, 메모리, 디스크 여유",
+    "liveNodes": "실시간 노드 목록: {{ids}}",
+    "liveAllNodes": "모든 노드",
+    "divisionByZero": "0으로 나눌 수 없습니다",
+    "outOfRange": "값이 표현 범위를 벗어났습니다"
+  },
+  "duration": {
+    "day": "{{count}}일",
+    "hour": "{{count}}시간",
+    "minute": "{{count}}분",
+    "day_one": "{{count}}일",
+    "day_other": "{{count}}일",
+    "hour_one": "{{count}}시간",
+    "hour_other": "{{count}}시간",
+    "minute_one": "{{count}}분",
+    "minute_other": "{{count}}분"
+  }
+}

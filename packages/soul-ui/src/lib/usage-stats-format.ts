@@ -1,3 +1,4 @@
+import type { Translate } from "@soulstream/i18n";
 // soul-app imports this source file directly. Keep it import-free and avoid
 // destructuring/spread so Metro does not need to inject Babel runtime helpers.
 export function formatUsageStatsTokenCount(value: number | null | undefined, compact = true): string {
@@ -297,29 +298,23 @@ export function formatUsageStatsPeriodLabel(
   period: "week" | "month" | "all",
   since: string,
   until: string,
+  locale: string,
+  _t: Translate,
 ): string {
-  if (period === "month") return formatYearMonth(since);
-
-  const untilDate = parseDate(until);
-  const lastDate = formatDate(Date.UTC(untilDate.year, untilDate.month - 1, untilDate.day - 1));
-  if (period === "week") {
-    const start = parseDate(since);
-    const end = parseDate(lastDate);
-    if (start.year !== end.year) {
-      return `${formatYearDate(since)} ~ ${formatYearDate(lastDate)}`;
-    }
-    if (start.month !== end.month) {
-      return `${formatMonthDate(since)} ~ ${formatMonthDate(lastDate)}`;
-    }
-    return `${formatMonthDate(since)} ~ ${end.day}일`;
-  }
-
+  const date = (value: string) => new Date(`${value}T00:00:00Z`);
+  const format = (value: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { timeZone: "UTC", ...options }).format(date(value));
+  const lastDate = formatDate(date(until).getTime() - 86_400_000);
   const first = parseDate(since);
   const last = parseDate(lastDate);
-  if (first.year === last.year && first.month === last.month) return formatYearMonth(since);
-  const firstLabel = formatYearMonth(since);
-  const lastLabel = first.year === last.year ? `${last.month}월` : formatYearMonth(lastDate);
-  return `${firstLabel} ~ ${lastLabel}`;
+  const yearMonth = (value: string) => format(value, { year: "numeric", month: "long" });
+  if (period === "month" || (period === "all" && first.year === last.year && first.month === last.month)) return yearMonth(since);
+  if (period === "all") {
+    return `${yearMonth(since)} ~ ${first.year === last.year ? format(lastDate, { month: "long" }) : yearMonth(lastDate)}`;
+  }
+  const withYear = first.year !== last.year;
+  const dateOptions: Intl.DateTimeFormatOptions = { ...(withYear ? { year: "numeric" } : {}), month: "long", day: "numeric" };
+  const endOptions: Intl.DateTimeFormatOptions = locale.startsWith("ko") && !withYear && first.month === last.month ? { day: "numeric" } : dateOptions;
+  return `${format(since, dateOptions)} ~ ${format(lastDate, endOptions)}`;
 }
 
 export function formatUsageStatsDateWithWeekday(date: string): string {
@@ -393,19 +388,4 @@ function parseDate(value: string): { year: number; month: number; day: number } 
 export function formatDate(timestamp: number): string {
   const date = new Date(timestamp);
   return `${String(date.getUTCFullYear()).padStart(4, "0")}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
-}
-
-function formatYearMonth(value: string): string {
-  const date = parseDate(value);
-  return `${date.year}년 ${date.month}월`;
-}
-
-function formatMonthDate(value: string): string {
-  const date = parseDate(value);
-  return `${date.month}월 ${date.day}일`;
-}
-
-function formatYearDate(value: string): string {
-  const date = parseDate(value);
-  return `${date.year}년 ${date.month}월 ${date.day}일`;
 }

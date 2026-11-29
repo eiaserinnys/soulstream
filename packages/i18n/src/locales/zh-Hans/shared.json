@@ -1,0 +1,44 @@
+{
+  "actionFailure": {
+    "interruptNotRunning": "没有可停止的任务。会话可能已结束。",
+    "interruptSessionMissing": "找不到会话，无法停止。",
+    "interruptUnreachable": "无法连接节点以停止。请重试。",
+    "interruptUnauthorized": "登录已过期，无法停止。",
+    "interruptOther": "无法停止。请重试。",
+    "approvalUnreachable": "无法连接，未能发送。请重试。",
+    "approvalAlreadyResolved": "请求已结束，无法发送。",
+    "approvalOther": "未能发送。请重试。"
+  },
+  "chatUi": {
+    "yes": "是",
+    "no": "否",
+    "noSelection": "未选择",
+    "source": "来源",
+    "assumptions": "假设",
+    "calculationError": "无法计算（{{message}}）",
+    "liveCards": "实时卡片 {{count}} 张：{{ids}}",
+    "liveFolder": "文件夹 {{id}}",
+    "liveAllFolders": "所有可见文件夹",
+    "liveStatuses": "状态 {{statuses}}",
+    "liveIncludingCompleted": "包含已完成卡片",
+    "liveOpenCards": "未完成卡片",
+    "liveCardList": "实时卡片列表：{{scope}}，{{states}}，最多 {{limit}} 张",
+    "liveSessions": "实时会话 {{count}} 个：{{ids}}",
+    "liveNodeResources": "实时节点资源：{{id}} 的 CPU、内存和磁盘剩余空间",
+    "liveNodes": "实时节点列表：{{ids}}",
+    "liveAllNodes": "所有节点",
+    "divisionByZero": "不能除以零",
+    "outOfRange": "值超出可表示范围"
+  },
+  "duration": {
+    "day": "{{count}}天",
+    "hour": "{{count}}小时",
+    "minute": "{{count}}分钟",
+    "day_one": "{{count}}天",
+    "day_other": "{{count}}天",
+    "hour_one": "{{count}}小时",
+    "hour_other": "{{count}}小时",
+    "minute_one": "{{count}}分钟",
+    "minute_other": "{{count}}分钟"
+  }
+}

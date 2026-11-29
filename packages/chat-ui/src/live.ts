@@ -1,3 +1,4 @@
+import { chatUiTranslate, type Translate } from "./translation.js";
 import { CARD_STATUS_LABELS } from "../../wire-schema/src/card_status_labels.js";
 import type { LiveListBinding, LiveStatsBinding } from "./types.js";
 import { hasOwn, isPlainObject, type UnknownRecord } from "./validate_utils.js";
@@ -47,18 +48,18 @@ export function checkLiveBinding(kind: "list" | "stats", value: unknown, path: s
 }
 
 /** Fallback text names the binding only: the values the publishing agent saw are never in the document. */
-export function describeLiveBinding(live: LiveListBinding | LiveStatsBinding): string {
+export function describeLiveBinding(live: LiveListBinding | LiveStatsBinding, t: Translate = chatUiTranslate): string {
   switch (live.source) {
-    case "card": return `실시간 카드 ${live.card_ids.length}장: ${live.card_ids.join(", ")}`;
+    case "card": return t("shared.chatUi.liveCards", { count: live.card_ids.length, ids: live.card_ids.join(", ") });
     case "card_list": {
-      const scope = live.folder_id ? `폴더 ${live.folder_id}` : "볼 수 있는 모든 폴더";
-      const states = live.statuses ? `상태 ${live.statuses.join(", ")}` : live.include_completed ? "끝난 카드 포함" : "열린 카드";
-      return `실시간 카드 목록: ${scope}, ${states}, 최대 ${live.limit ?? LIVE_LIMITS.defaultListLimit}장`;
+      const scope = live.folder_id ? t("shared.chatUi.liveFolder", { id: live.folder_id }) : t("shared.chatUi.liveAllFolders");
+      const states = live.statuses ? t("shared.chatUi.liveStatuses", { statuses: live.statuses.join(", ") }) : t(live.include_completed ? "shared.chatUi.liveIncludingCompleted" : "shared.chatUi.liveOpenCards");
+      return t("shared.chatUi.liveCardList", { scope, states, limit: live.limit ?? LIVE_LIMITS.defaultListLimit });
     }
-    case "session": return `실시간 세션 ${live.session_ids.length}개: ${live.session_ids.join(", ")}`;
+    case "session": return t("shared.chatUi.liveSessions", { count: live.session_ids.length, ids: live.session_ids.join(", ") });
     case "node": return "node_id" in live
-      ? `실시간 노드 자원: ${live.node_id}의 CPU, 메모리, 디스크 여유`
-      : `실시간 노드 목록: ${live.node_ids?.join(", ") ?? "모든 노드"}`;
+      ? t("shared.chatUi.liveNodeResources", { id: live.node_id })
+      : t("shared.chatUi.liveNodes", { ids: live.node_ids?.join(", ") ?? t("shared.chatUi.liveAllNodes") });
   }
 }
 

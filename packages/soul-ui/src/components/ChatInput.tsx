@@ -319,7 +319,7 @@ export function ChatInput({
       setInterruptError(actionFailureMessage(
         "interrupt",
         err instanceof InterruptHttpError ? { status: err.status, body: err.body } : {},
-      ));
+       t));
     } finally {
       setInterrupting(false);
     }

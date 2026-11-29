@@ -1,8 +1,8 @@
+import { translate } from '../i18n/appI18n';
 // 카드 #1871: PAS 결재형 보고 창의 순수 로직. 레일 묶음, 안건 종류, 스레드 항목, 미루기 선택지, 항목 지시 머리글.
 // 웹판(unified-dashboard pas-report-thread-model.ts)과 같은 뜻으로 맞추되, 앱 타입(api/cardTypes.ts)만 읽는다.
 import type { CardComment, CardDetail, CardDto, CardQuestion } from '../api/cardTypes';
 import { CARD_QUESTION_KEY_PREFIX, type PersistentReportEntry } from '../../../packages/wire-schema/src/persistent_report';
-import { CARD_STATUS_LABELS } from '../../../packages/wire-schema/src/card_status_labels';
 import type { AgendaKind, RailGroups, ThreadItem } from '../../../packages/soul-ui/src/lib/pas-report-thread-core';
 
 export interface Agenda {
@@ -115,7 +115,7 @@ export function buildThread(detail: CardDetail): ThreadItem<CardComment, CardQue
   });
   (detail.statusHistory ?? []).forEach((entry, index) => {
     flat.push({ id: `status:${entry.at}:${index}`, at: parseTime(entry.at) ?? 0, kind: 'milestone', tone: 'status',
-      text: `상태: ${CARD_STATUS_LABELS[entry.status] ?? entry.status}` });
+      text: `상태: ${translate(`cards:status.${entry.status}`, { defaultValue: entry.status })}` });
   });
   for (const session of detail.sessions) {
     if (session.agentSessionId === card.assigneeSessionId) continue;

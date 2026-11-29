@@ -44,18 +44,18 @@ export function ChatUiRenderer({ doc, state, onSet, onAction, presentation = 'de
       switch (node.kind) {
         case 'heading': {
           const Heading = `h${node.level}` as 'h1' | 'h2' | 'h3';
-          return <Heading>{renderParts(doc, state, node.parts)}</Heading>;
+          return <Heading>{renderParts(doc, state, node.parts, t)}</Heading>;
         }
-        case 'text': return <p>{node.emphasis === 'strong' ? <strong>{renderParts(doc, state, node.parts)}</strong> : renderParts(doc, state, node.parts)}</p>;
-        case 'caption': return <p className="chat-ui-meta">{renderParts(doc, state, node.parts)}</p>;
+        case 'text': return <p>{node.emphasis === 'strong' ? <strong>{renderParts(doc, state, node.parts, t)}</strong> : renderParts(doc, state, node.parts, t)}</p>;
+        case 'caption': return <p className="chat-ui-meta">{renderParts(doc, state, node.parts, t)}</p>;
         case 'group': return <div className={`chat-ui-group chat-ui-${node.layout}`}>{nodes(node.children, node.layout !== 'stack')}</div>;
         case 'slider': {
           const field = doc.fields[node.field];
           if (field.type !== 'number') throw new Error('slider requires a number field');
           const labelId = `${prefix}-${node.id}`;
-          return <div className="chat-ui-field"><div className="chat-ui-between"><label id={labelId}>{node.label}</label><span>{renderParts(doc, state, [{ value: { field: node.field } }])}</span></div>
+          return <div className="chat-ui-field"><div className="chat-ui-between"><label id={labelId}>{node.label}</label><span>{renderParts(doc, state, [{ value: { field: node.field } }], t)}</span></div>
             <Slider aria-labelledby={labelId} value={state.values[node.field] as number} min={field.min} max={field.max} step={field.step}
-              getAriaLabel={() => node.label} getAriaValueText={() => renderParts(doc, state, [{ value: { field: node.field } }])}
+              getAriaLabel={() => node.label} getAriaValueText={() => renderParts(doc, state, [{ value: { field: node.field } }], t)}
               onValueChange={value => onSet(node.field, Array.isArray(value) ? value[0] : value)} />
           </div>;
         }

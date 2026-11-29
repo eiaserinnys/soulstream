@@ -1,0 +1,44 @@
+{
+  "actionFailure": {
+    "interruptNotRunning": "停止する作業がありません。セッションはすでに終了した可能性があります。",
+    "interruptSessionMissing": "セッションが見つからず、停止できませんでした。",
+    "interruptUnreachable": "ノードに接続できず、停止できませんでした。もう一度お試しください。",
+    "interruptUnauthorized": "ログインの有効期限が切れたため、停止できませんでした。",
+    "interruptOther": "停止できませんでした。もう一度お試しください。",
+    "approvalUnreachable": "接続できず、送信できませんでした。もう一度お試しください。",
+    "approvalAlreadyResolved": "リクエストはすでに終了しているため、送信できませんでした。",
+    "approvalOther": "送信できませんでした。もう一度お試しください。"
+  },
+  "chatUi": {
+    "yes": "はい",
+    "no": "いいえ",
+    "noSelection": "選択なし",
+    "source": "出典",
+    "assumptions": "前提",
+    "calculationError": "計算できません（{{message}}）",
+    "liveCards": "リアルタイムカード {{count}}件: {{ids}}",
+    "liveFolder": "フォルダー {{id}}",
+    "liveAllFolders": "表示できるすべてのフォルダー",
+    "liveStatuses": "状態 {{statuses}}",
+    "liveIncludingCompleted": "完了カードを含む",
+    "liveOpenCards": "未完了カード",
+    "liveCardList": "リアルタイムカード一覧: {{scope}}、{{states}}、最大{{limit}}件",
+    "liveSessions": "リアルタイムセッション {{count}}件: {{ids}}",
+    "liveNodeResources": "リアルタイムノード資源: {{id}}のCPU、メモリ、ディスク空き容量",
+    "liveNodes": "リアルタイムノード一覧: {{ids}}",
+    "liveAllNodes": "すべてのノード",
+    "divisionByZero": "ゼロで割ることはできません",
+    "outOfRange": "値が表現できる範囲を超えています"
+  },
+  "duration": {
+    "day": "{{count}}日",
+    "hour": "{{count}}時間",
+    "minute": "{{count}}分",
+    "day_one": "{{count}}日",
+    "day_other": "{{count}}日",
+    "hour_one": "{{count}}時間",
+    "hour_other": "{{count}}時間",
+    "minute_one": "{{count}}分",
+    "minute_other": "{{count}}分"
+  }
+}

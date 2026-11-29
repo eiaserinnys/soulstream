@@ -1,3 +1,4 @@
+import type { Translate } from "@soulstream/i18n";
 import type { ClaudeAccount, ClaudeAccountPool } from "../../../wire-schema/generated/typescript/index";
 
 export const USAGE_SUMMARY_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
@@ -299,6 +300,7 @@ export function formatUsageResetCountdown(
   resetAtEpochSeconds: number | null,
   nowMs: number,
   compact: boolean,
+  t: Translate,
 ): string | null {
   if (resetAtEpochSeconds === null) return null;
 
@@ -307,14 +309,14 @@ export function formatUsageResetCountdown(
   const secondsPerHour = 60 * 60;
   if (secondsRemaining >= secondsPerDay) {
     const days = Math.floor(secondsRemaining / secondsPerDay);
-    if (compact) return `${days}일`;
+    if (compact) return t("shared.duration.day", { count: days });
     const hours = Math.floor((secondsRemaining % secondsPerDay) / secondsPerHour);
-    return `${days}일 ${hours}시간`;
+    return `${t("shared.duration.day", { count: days })} ${t("shared.duration.hour", { count: hours })}`;
   }
   if (secondsRemaining >= secondsPerHour) {
-    return `${Math.floor(secondsRemaining / secondsPerHour)}시간`;
+    return t("shared.duration.hour", { count: Math.floor(secondsRemaining / secondsPerHour) });
   }
-  return `${Math.floor(secondsRemaining / 60)}분`;
+  return t("shared.duration.minute", { count: Math.floor(secondsRemaining / 60) });
 }
 
 export function formatUsageUpdatedLabel(fetchedAt: string | null, stale: boolean): string {

@@ -1,5 +1,5 @@
+import { translate } from '../i18n/appI18n';
 import type { CardDto } from '../api/cardTypes';
-import { CARD_STATUS_LABELS } from '../../../packages/wire-schema/src/card_status_labels';
 import { sortCardsInStatus } from '../../../packages/soul-ui/src/cards/card-order';
 import { BOARD_COLUMNS } from './card-board-layout';
 
@@ -18,7 +18,7 @@ export function groupPersistentSessionTasks(cards: readonly CardDto[]): Persiste
     if (matching.length === 0) return [];
     const label = status === 'todo'
       ? BOARD_COLUMNS.find(([columnStatus]) => columnStatus === 'todo')![1]
-      : CARD_STATUS_LABELS[status];
+      : translate(`cards:status.${status}`);
     return [{ status, label, cards: matching }];
   });
 }

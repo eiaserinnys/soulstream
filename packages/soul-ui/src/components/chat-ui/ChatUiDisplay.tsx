@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useLayoutEffect, useRef, useState } from 'react';
 import { barRatio, barsMax, renderDisplayValue, renderDisplayValueParts, type ChatUiState, type ListItem, type Node, type NormalizedChatUiDocumentV1, type StatsTile, type Tone } from '@soulstream/chat-ui';
 import { useInternalLinkClick } from '../InternalLinkProvider';
@@ -20,11 +21,12 @@ function ChatUiBadge({ label, tone }: { label: string; tone: Tone }) {
 type DisplayContext = { doc: NormalizedChatUiDocumentV1; state: ChatUiState };
 
 function Stats({ node, doc, state }: DisplayContext & { node: Extract<DisplayNode, { kind: 'stats' }> & { tiles: StatsTile[] } }) {
+  const { t } = useTranslation();
   return <section className="chat-ui-display-container">
     {node.label && <div className="chat-ui-display-label">{node.label}</div>}
     <div className={`chat-ui-stats chat-ui-stats-${node.tiles.length}`}>
       {node.tiles.map((tile, i) => {
-        const { text, symbol } = renderDisplayValueParts(doc, state, tile.value, tile.unit);
+        const { text, symbol } = renderDisplayValueParts(doc, state, tile.value, tile.unit, t);
         return <ChatUiStat key={i} label={tile.label} text={text} symbol={symbol} note={tile.note} tone={tile.tone} />;
       })}
     </div>
@@ -32,6 +34,7 @@ function Stats({ node, doc, state }: DisplayContext & { node: Extract<DisplayNod
 }
 
 function List({ node, doc, state }: DisplayContext & { node: Extract<DisplayNode, { kind: 'list' }> & { items: ListItem[] } }) {
+  const { t } = useTranslation();
   const handleLink = useInternalLinkClick();
   return <section>
     {node.label && <div className="chat-ui-display-label">{node.label}</div>}
@@ -40,7 +43,7 @@ function List({ node, doc, state }: DisplayContext & { node: Extract<DisplayNode
         <div className="chat-ui-list-title">{node.numbered && <span>{i + 1}. </span>}{item.title}</div>
         {item.note && <div className="chat-ui-display-meta chat-ui-list-note">{item.note}</div>}
         {item.badge && <div className="chat-ui-list-badge"><ChatUiBadge {...item.badge} /></div>}
-        {item.value !== undefined && <div className="chat-ui-display-meta chat-ui-list-value">{renderDisplayValue(doc, state, item.value)}</div>}
+        {item.value !== undefined && <div className="chat-ui-display-meta chat-ui-list-value">{renderDisplayValue(doc, state, item.value, undefined, t)}</div>}
       </>;
       return item.url
         ? <a key={item.id} className="chat-ui-list-row" href={item.url} target="_blank" rel="noopener noreferrer" onClick={handleLink}>{children}</a>
@@ -68,6 +71,7 @@ function Bars({ node, doc }: { node: Extract<DisplayNode, { kind: 'bars' }>; doc
 }
 
 export function ChatUiDisplay({ node, doc, state, sessionId, imageUrl }: DisplayContext & { node: DisplayNode; sessionId?: string; imageUrl?: (attachmentId: string) => string }) {
+  const { t } = useTranslation();
   switch (node.kind) {
     case 'stats': return node.live ? <ChatUiLiveStats node={node} /> : <Stats node={node} doc={doc} state={state} />;
     case 'badge': return <ChatUiBadge label={node.label} tone={node.tone} />;
@@ -80,7 +84,7 @@ export function ChatUiDisplay({ node, doc, state, sessionId, imageUrl }: Display
       <div className="chat-ui-display-label">{column.title}</div>
       {column.items.map((item, i) => <div className="chat-ui-compare-item" key={i}>
         <span aria-hidden="true">{item.mark && comparisonMarks[item.mark]}</span>
-        <div>{renderDisplayValue(doc, state, item.text)}</div>
+        <div>{renderDisplayValue(doc, state, item.text, undefined, t)}</div>
       </div>)}
     </div>)}</div></div>;
     case 'flow': return <ChatUiFlow node={node} />;
@@ -92,6 +96,7 @@ export function ChatUiDisplay({ node, doc, state, sessionId, imageUrl }: Display
 type Table = Extract<Node, { kind: 'table' }>;
 
 function ChatUiTable({ node, doc, state }: { node: Table; doc: NormalizedChatUiDocumentV1; state: ChatUiState }) {
+  const { t } = useTranslation();
   const frame = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLTableElement>(null);
   const [{ scrolled, moreRight }, setScrollEdges] = useState({ scrolled: false, moreRight: false });
@@ -125,7 +130,7 @@ function ChatUiTable({ node, doc, state }: { node: Table; doc: NormalizedChatUiD
             return <td key={column.key} data-wrap={column.wrap} data-numeric={column.type === 'number'}>{
               value == null ? null : typeof value === 'object' && 'label' in value
                 ? 'tone' in value ? <ChatUiBadge {...value} /> : <SourceLink href={value.url} className="chat-ui-source">{value.label}</SourceLink>
-                : renderDisplayValue(doc, state, value, column.unit)
+                : renderDisplayValue(doc, state, value, column.unit, t)
             }</td>;
           })}</tr>)}</tbody>
         </table>

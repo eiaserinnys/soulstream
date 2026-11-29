@@ -4,9 +4,9 @@
 
 /** 보고 창이 다루는 안건의 종류. 데이터로 가른다. */
 export type AgendaKind = "question" | "request" | "review" | "blocked" | "running" | "verifying";
-export const AGENDA_KIND_LABEL: Readonly<Record<AgendaKind, string>> = {
-  question: "질문", request: "부탁", review: "검수", blocked: "막힘", running: "진행", verifying: "검증 대기",
-};
+export function agendaKindLabel(kind: AgendaKind, t: (key: string) => string): string {
+  return t(`persistent.thread.kind.${kind}`);
+}
 
 /** 안건 하나에서 이 묶음이 읽는 것은 미뤄 둔 시각뿐이다. */
 interface Snoozable { snoozedUntil: number | null }
