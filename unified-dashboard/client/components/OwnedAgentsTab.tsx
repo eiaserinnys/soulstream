@@ -1,3 +1,4 @@
+import { dateTimeWithSecondsOptions } from "@soulstream/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle, FrameLoading, Input, Switch, type OwnedAgent, type OwnedAgentKey, type OwnedAgentsResponse } from '@seosoyoung/soul-ui';
@@ -55,6 +56,7 @@ export function OwnedAgentsTab({ request = fetch }: { request?: typeof fetch }) 
       await load();
     });
   }
+  const renameButton = useRef<HTMLButtonElement>(null);
   const existing = data?.existingConnection;
   return <div className="owned-agents">
     <div className="owned-agents-actions"><Button onClick={() => { setEditorError(null); setEditor({ id: null, name: '' }); }} disabled={busy}>{t('webhooks.owned.add')}</Button></div>
@@ -68,13 +70,13 @@ export function OwnedAgentsTab({ request = fetch }: { request?: typeof fetch }) 
       <div className="owned-agents-row">
         <Button className="owned-agents-name" variant="ghost" aria-pressed={agent.id === selectedId} onClick={() => select(agent.id)}><span>{agent.name}</span></Button>
         <Switch aria-label={t('webhooks.owned.enableAgent', { name: agent.name })} checked={agent.enabled} disabled={busy} onCheckedChange={enabled => void mutate(async () => { await api.update(agent.id, { enabled }); await load(); })}/>
-        <Button variant="outline" disabled={busy} aria-label={t('webhooks.owned.rename')} onClick={() => { closeKey(); setEditorError(null); setEditor({ id: agent.id, name: agent.name }); }}>{t('webhooks.owned.rename')}</Button>
+        <Button ref={agent.id === selectedId ? renameButton : undefined} variant="outline" disabled={busy} aria-label={t('webhooks.owned.rename')} onClick={() => { closeKey(); setEditorError(null); setEditor({ id: agent.id, name: agent.name }); }}>{t('webhooks.owned.rename')}</Button>
       </div>
       {selectedId === agent.id && <div className="owned-agents-keys">
         <div className="owned-agents-row"><h3>{t('webhooks.owned.connectionKeys')}</h3><Button variant="outline" disabled={busy} onClick={() => void issue()}>{busy ? t('webhooks.owned.processing') : t('webhooks.owned.issueKey')}</Button></div>
         {!agent.keys.length && <p>{t('webhooks.owned.noKeys')}</p>}
         {agent.keys.map(key => <div key={key.id} className="owned-agents-key-row">
-          <div><p data-v3-selectable-content="true">{key.revokedAt ? t('webhooks.owned.revoked') : t('webhooks.owned.available')}{key.isExistingConnection ? <> · {t('webhooks.owned.existing')}</> : null}</p><p className="owned-agents-meta" data-v3-selectable-content="true">{t('webhooks.owned.keyDates', { created: new Date(key.createdAt).toLocaleString(locale), lastUsed: key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleString(locale) : t('webhooks.owned.noLastUse') })}</p></div>
+          <div><p data-v3-selectable-content="true">{key.revokedAt ? t('webhooks.owned.revoked') : t('webhooks.owned.available')}{key.isExistingConnection ? <> · {t('webhooks.owned.existing')}</> : null}</p><p className="owned-agents-meta" data-v3-selectable-content="true">{t('webhooks.owned.keyDates', { created: new Date(key.createdAt).toLocaleString(locale, dateTimeWithSecondsOptions()), lastUsed: key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleString(locale, dateTimeWithSecondsOptions()) : t('webhooks.owned.noLastUse') })}</p></div>
           {!key.revokedAt && <Button variant="outline" disabled={busy} onClick={() => { setRevokeError(null); setRevoking({ agent, key }); }}>{t('webhooks.owned.revokeKey')}</Button>}
         </div>)}
       </div>}
@@ -87,7 +89,7 @@ export function OwnedAgentsTab({ request = fetch }: { request?: typeof fetch }) 
       </DialogPopup>
     </Dialog>
     {token !== null && <Dialog open onOpenChange={open => { if (!open) closeKey(); }}>
-      <DialogPopup className="approved-dialog"><DialogHeader><DialogTitle>{t('webhooks.owned.newKey')}</DialogTitle><DialogDescription>{t('webhooks.owned.keyOnce')}</DialogDescription></DialogHeader>
+      <DialogPopup className="approved-dialog" finalFocus={renameButton}><DialogHeader><DialogTitle>{t('webhooks.owned.newKey')}</DialogTitle><DialogDescription>{t('webhooks.owned.keyOnce')}</DialogDescription></DialogHeader>
         <DialogPanel><p className="owned-agents-token" data-testid="owned-agent-token" data-v3-selectable-content="true">{token}</p>{copyError && <p role="alert" className="text-destructive-foreground" data-v3-selectable-content="true">{t('webhooks.owned.copyError')}</p>}</DialogPanel>
         <DialogFooter><Button variant="outline" onClick={closeKey}>{t('webhooks.common.close')}</Button><Button onClick={() => { const value = token; void navigator.clipboard.writeText(value).then(() => setCopied(true)).catch(() => setCopyError(true)); }}>{copied ? t('webhooks.common.copied') : t('webhooks.common.copy')}</Button></DialogFooter>
       </DialogPopup>

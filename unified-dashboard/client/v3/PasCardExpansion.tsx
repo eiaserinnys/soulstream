@@ -1,3 +1,4 @@
+import { clockOptions } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from 'react';
 import type { PersistentReportEntry } from '../../../packages/wire-schema/src/persistent_report';
@@ -174,7 +175,7 @@ export function pasCardQuestion(entry: PersistentReportEntry, controls: ReportQu
 
 function PasQuestionRevision({ revisedAt }: { revisedAt: string }) {
   const { t, i18n } = useTranslation();
-  const time = new Date(revisedAt).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const time = new Date(revisedAt).toLocaleTimeString(i18n.language, clockOptions());
   return <span className="v3-card-question-meta">{t("persistent.expansion.revisedAt", { time })}</span>;
 }
 

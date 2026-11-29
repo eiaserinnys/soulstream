@@ -1,3 +1,4 @@
+import { clockOptions } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
 /**
  * 사용 로그 열람 탭.
@@ -188,7 +189,7 @@ function summarize(attrs: Record<string, unknown>): string {
 
 function clockTime(iso: string, locale: string | undefined): string {
   const parsed = new Date(iso);
-  return Number.isNaN(parsed.getTime()) ? iso : parsed.toLocaleTimeString(locale);
+  return Number.isNaN(parsed.getTime()) ? iso : parsed.toLocaleTimeString(locale, { ...clockOptions(), second: "2-digit" });
 }
 
 function todayInputValue(): string {

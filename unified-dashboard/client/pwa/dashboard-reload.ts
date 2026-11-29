@@ -117,7 +117,7 @@ function showUpdateBanner(
   });
   const message = document.createElement("span");
   message.textContent = reading
-    ? "새 버전이 나왔습니다"
+    ? t("admin.pwa.newVersion")
     : t("admin.pwa.reviewDraft");
   const action = document.createElement("button");
   action.type = "button";

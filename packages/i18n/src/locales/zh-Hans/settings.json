@@ -76,7 +76,7 @@
     },
     "session_review": {
       "label": "请求审核",
-      "description": "指定哪些请求需要在执行前审核。"
+      "description": "指定哪些请求在执行结束后进入审核列表。"
     },
     "users": {
       "label": "用户",

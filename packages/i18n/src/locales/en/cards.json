@@ -92,6 +92,7 @@
   "followUpPlaceholder": "What would you like to ask?",
   "appendPlaceholder": "Add to your answer",
   "answerFreely": "Answer in your own words",
+  "answerPlaceholder": "Write an answer",
   "agent": "Agent",
   "node": "Node",
   "noConnectedNodes": "No nodes connected",

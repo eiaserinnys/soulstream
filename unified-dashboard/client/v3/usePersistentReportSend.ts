@@ -1,3 +1,4 @@
+import { resolveLanguage } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
 import { usePersistentReport } from '@seosoyoung/soul-ui/components/persistent-report/PersistentReportProvider';
 import type { PersistentReportEntry } from '../../../packages/wire-schema/src/persistent_report';
@@ -8,7 +9,7 @@ import { submitIntervention, SubmitInterventionHttpError } from '@seosoyoung/sou
 
 /** Uses the existing per-session chat send slot without touching the composer. */
 export function usePersistentReportSend(sessionId: string, notify: (text: string) => void, transport = submitIntervention) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const pending = useDashboardStore(state => state.pendingChatSends[sessionId]);
   const report = usePersistentReport()!;
   const start = (entry: PersistentReportEntry, kind: 'reply' | 'cancel' | 'close', option?: string) => {
@@ -40,7 +41,7 @@ export function usePersistentReportSend(sessionId: string, notify: (text: string
   const deliver = async (next: PendingChatSend) => {
     const state = useDashboardStore.getState();
     try {
-      const result = await transport({ sessionKey: sessionId, text: next.messageText, contextItems: next.contextItems });
+      const result = await transport({ sessionKey: sessionId, language: resolveLanguage(i18n?.resolvedLanguage, [i18n?.language ?? ""]), text: next.messageText, contextItems: next.contextItems });
       if (result.delivered === null) throw new Error(t("persistent.report.unknownDelivery"));
       const current = useDashboardStore.getState().pendingChatSends[sessionId];
       if (current?.id === next.id) {

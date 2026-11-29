@@ -1,4 +1,3 @@
-import { cardErrorTranslationKey } from "../../cards/card-api";
 /**
  * useChatInputSend — ChatInput 의 submit 디스패처 훅.
  *
@@ -7,6 +6,8 @@ import { cardErrorTranslationKey } from "../../cards/card-api";
 
 import { useTranslation } from "react-i18next";
 import { useCallback, useState } from "react";
+import { resolveLanguage } from "@soulstream/i18n";
+import { cardErrorTranslationKey } from "../../cards/card-api";
 import type { PendingChatSend, PendingChatSendAttachment } from "../../stores/dashboard-store-types";
 import { appendAttachmentPathNotes } from "@soulstream/wire-schema/attachment-path-notes";
 import { submitIntervention, SubmitInterventionHttpError } from "./submitIntervention";
@@ -58,7 +59,7 @@ function getFailureReason(error: unknown, t: ReturnType<typeof useTranslation>["
 }
 
 export function useChatInputSend(args: UseChatInputSendArgs): UseChatInputSendResult {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [error, setError] = useState<string | null>(null);
 
   const activePending = args.activeSessionKey
@@ -70,6 +71,7 @@ export function useChatInputSend(args: UseChatInputSendArgs): UseChatInputSendRe
     try {
       const context = {
         sessionKey: sessionId,
+        language: resolveLanguage(i18n?.resolvedLanguage, [i18n?.language ?? ""]),
         text: pending.messageText,
         contextItems: pending.contextItems,
         attachmentPaths: pending.attachmentPaths.length > 0
@@ -109,7 +111,7 @@ export function useChatInputSend(args: UseChatInputSendArgs): UseChatInputSendRe
       }
       args.onSendFailure?.();
     }
-  }, [args, t]);
+  }, [args, i18n, t]);
 
   const send = useCallback(
     async (rawText: string) => {

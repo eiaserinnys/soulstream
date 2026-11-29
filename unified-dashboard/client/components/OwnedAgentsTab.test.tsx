@@ -40,7 +40,11 @@ it('registers the existing connection, copies a one-time key, clears it on close
   expect(document.body.textContent).not.toContain(agent.ownerEmail);
   await click('새 키 발급'); expect(document.body.textContent).toContain('fake-once-token');
   await click('복사'); expect(navigator.clipboard.writeText).toHaveBeenCalledWith('fake-once-token');
-  await click('닫기'); expect(document.body.textContent).not.toContain('fake-once-token');
+  await act(async () => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+  expect(document.body.textContent).not.toContain('fake-once-token');
+  await vi.waitFor(() => expect(document.activeElement).toBe(button('이름 변경')));
   await click('키 폐기'); await click('폐기'); expect(document.body.textContent).toContain('폐기됨');
   for (const [, init] of request.mock.calls) expect(init?.body ?? '').not.toMatch(/owner|caller|token/);
 });

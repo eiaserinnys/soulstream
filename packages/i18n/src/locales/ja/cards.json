@@ -92,6 +92,7 @@
   "followUpPlaceholder": "質問を入力",
   "appendPlaceholder": "追記を入力",
   "answerFreely": "別の回答",
+  "answerPlaceholder": "自由に回答",
   "agent": "エージェント",
   "node": "ノード",
   "noConnectedNodes": "接続済みのノードがありません。",

@@ -1,3 +1,4 @@
+import { clockOptions } from "@soulstream/i18n";
 // 지침과 스킬 보기의 자료층. 서버 응답 꼴(snake_case) 그대로 읽고, 쓰이는 곳과 실린 방식은 화면이 계산한다.
 //  - GET /api/skill-guides: 스킬과 카탈로그 목록, 린트 보고(lint, report)
 //  - GET /api/nodes/:node_id/agents/context-overview: 노드의 프로필마다 실린 소스와 문서
@@ -388,7 +389,7 @@ export function severityRank(findings: readonly GuideFinding[]): number {
 export const skillFindings = (skill: SkillGuide): readonly GuideFinding[] => skill.lint?.findings ?? [];
 export const catalogFindings = (catalog: CatalogGuide): readonly GuideFinding[] => catalog.lint?.findings ?? [];
 
-const REPORT_TIME_OPTIONS = { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Seoul" } satisfies Intl.DateTimeFormatOptions;
+const REPORT_TIME_OPTIONS = { month: "short", day: "numeric", ...clockOptions(), timeZone: "Asia/Seoul" } satisfies Intl.DateTimeFormatOptions;
 
 function formatReportTime(iso: string | null | undefined, language: string | undefined): string | null {
   if (!iso) return null;

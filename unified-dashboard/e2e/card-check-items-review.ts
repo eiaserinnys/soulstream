@@ -37,14 +37,15 @@ export async function textEvidence(page: Page, detail: Locator, output: string, 
 
 export async function reviewCorrections(page: Page, width: number, output: string) {
   const board = page.getByTestId("card-board-sample");
+  const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
   await board.scrollIntoViewIfNeeded();
   await board.getByTestId("postit-size-comparison").screenshot({ path: path.join(output, `${width}-postit-sizes.png`) });
   const open = async () => {
     await board.getByTestId("postit-size-comparison").locator(".v3-postit-open").first().click();
-    await expect(page.getByTestId("card-detail")).toBeVisible();
+    await expect(detail).toBeVisible();
   };
   await open();
-  const detail = page.getByTestId("card-detail"), panel = detail.getByTestId("card-now-panel");
+  const panel = detail.getByTestId("card-now-panel");
   const scroll = detail.locator(".v3-card-panel-scroll");
   await page.evaluate(() => document.fonts.ready);
   await expect(detail.getByRole("tab", { name: /^세션/ })).toHaveText("세션1");
@@ -119,6 +120,7 @@ export async function reviewCorrections(page: Page, width: number, output: strin
     await page.screenshot({ path: path.join(output, `${width}-focus-${label}.png`), animations: "disabled" });
   }
   await detail.getByRole("tab", { name: /^노트/ }).click();
+  await detail.locator(".v3-card-note-more").evaluate(el => el.scrollIntoView({ block: "start" }));
   const noteFont = await textEvidence(page, detail, output, `${width}-notes-review`);
   expect(noteFont.find(value => value.selector === ".v3-card-note-more")?.font).toBe("500 12px/18px");
   await expect(detail.locator(".v3-card-note-row")).toHaveCount(5);

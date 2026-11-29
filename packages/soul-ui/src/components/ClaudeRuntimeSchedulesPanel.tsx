@@ -1,3 +1,4 @@
+import { clockOptions, dateTimeWithSecondsOptions } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
 import { useEffect, useId, useMemo, useState } from "react";
 import { CalendarClock, Loader2, RefreshCw, Trash2 } from "lucide-react";
@@ -270,7 +271,7 @@ function firstNextRunAt(schedules: ClaudeRuntimeScheduleView[]): string | null {
 function formatDateTime(value: string, language: string | undefined): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(language);
+  return date.toLocaleString(language, dateTimeWithSecondsOptions());
 }
 
 function formatCaptionDateTime(value: string, language: string | undefined): string {
@@ -279,8 +280,7 @@ function formatCaptionDateTime(value: string, language: string | undefined): str
   return date.toLocaleString(language, {
     month: "numeric",
     day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
+    ...clockOptions(),
   });
 }
 

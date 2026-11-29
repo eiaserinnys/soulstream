@@ -1,3 +1,4 @@
+import { dateTimeWithSecondsOptions } from "@soulstream/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, FrameLoading } from "@seosoyoung/soul-ui";
@@ -271,5 +272,5 @@ function apiMessage(value: unknown, fallback: string): string {
 
 function formatTimestamp(value: string, locale: string | undefined): string {
   const timestamp = new Date(value);
-  return Number.isFinite(timestamp.getTime()) ? timestamp.toLocaleString(locale) : value;
+  return Number.isFinite(timestamp.getTime()) ? timestamp.toLocaleString(locale, dateTimeWithSecondsOptions()) : value;
 }

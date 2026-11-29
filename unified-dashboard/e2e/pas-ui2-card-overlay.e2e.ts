@@ -1,8 +1,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test, type Locator } from "./test";
+import { chromium, expect, test, type Browser, type Locator } from "./test";
 import { reviewCard, reviewDetail } from "../client/v3/components-review-fixtures";
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
+import { runPlaywrightLifecycle } from "./playwright-lifecycle-harness.mjs";
 
 const output = path.resolve("../../../.local/artifacts/20261008-w6-chat-header-inset");
 async function capturePhoneHeader(chat: Locator, name: string) {
@@ -24,6 +25,104 @@ async function capturePhoneHeader(chat: Locator, name: string) {
   await header.screenshot({ path: path.join(output, `${name}-header.png`), animations: 'disabled' });
   await chat.screenshot({ path: path.join(output, `${name}-chat.png`), animations: 'disabled' });
 }
+
+test.describe('card stability running bottom', () => {
+  test.use({
+    page: async ({ baseURL }, use, testInfo) => {
+      await runPlaywrightLifecycle({
+        lockName: `card1996-running-bottom-${testInfo.title}`,
+        launchBrowser: chromium.launch.bind(chromium),
+        launchOptions: { headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] },
+      }, async ({ browser }: { browser: Browser }) => {
+        const context = await browser.newContext({ baseURL, locale: 'ko-KR' });
+        await use(await context.newPage());
+      });
+    },
+  });
+
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    test(`${width}px`, async ({ page }) => {
+      test.setTimeout(60_000);
+      const { reviewCardItems, reviewNow } = await import('../client/v3/components-review-fixtures');
+      const card = {
+        ...assigned, number: 1976,
+        items: Array.from({ length: 14 }, (_, index) => ({
+          ...reviewCardItems[index === 13 ? 1 : 0], id: index + 1,
+          result: `항목 ${index + 1}의 결과입니다. 긴 결과가 좁은 화면에서 여러 줄로 이어집니다. `.repeat(3),
+        })),
+        now: reviewNow,
+      };
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'no-preference' });
+      await page.addInitScript(() => {
+        localStorage.setItem('soul-dashboard-theme', 'dark');
+        localStorage.setItem('ls.webglGlass', '0');
+        Object.defineProperty(navigator.serviceWorker, 'register', { configurable: true, value: async () => ({ update: async () => undefined, active: null, addEventListener: () => undefined }) });
+      });
+      await installV3VisualQaRoutes(page, { unifiedFolderView: true, timelineEventCount: 1, liveEventText: '배경 PAS 대화 메시지' });
+      await page.route(url => url.pathname === '/api/auth/config', route => route.fulfill({ json: { authEnabled: true, devModeEnabled: false } }));
+      await page.route(url => url.pathname === '/api/auth/status', route => route.fulfill({ json: { authenticated: true, user: { email: 'qa@example.test', name: 'QA', isAdmin: true } } }));
+      await page.route(url => url.pathname === '/api/persistent-sessions', route => route.fulfill({ json: { sessions: [persistentSession], total: 1, create_defaults: { node_id: 'eiaserinnys', preferred_agent_id: 'roselin_codex', settings, initial_instruction: '', unavailable_reason: null } } }));
+      await page.route(url => url.pathname === '/api/persistent-sessions/pas-main', route => route.fulfill({ json: { session: persistentSession } }));
+      await page.route(url => url.pathname === '/api/sessions/stream', route => route.fulfill({ contentType: 'text/event-stream', body: `event: session_list\ndata: ${JSON.stringify({ type: 'session_list', sessions: [session], total: 1 })}\n\n` }));
+      await page.route(url => url.pathname === '/api/sessions', route => route.fulfill({ json: { sessions: [session], total: 1 } }));
+      await page.route(url => url.pathname === '/api/cards', route => route.fulfill({ json: { cards: [card] } }));
+      await page.route(url => url.pathname === `/api/cards/${card.id}`, route => route.fulfill({ json: { ...reviewDetail, card, sessions: [] } }));
+      await page.goto('/persistent/pas-main');
+      await page.getByRole('button', { name: '작업 목록', exact: true }).click();
+      await page.locator(`[data-testid="persistent-session-task-list"] [data-card-id="${card.id}"]`).click();
+      const pane = page.getByTestId('card-detail');
+      await pane.getByRole('tab', { name: '확인 항목', exact: true }).click();
+      await expect(pane.locator('[data-item-id]')).toHaveCount(14);
+      const shell = pane.locator('.v3-card-check-item-shell.card-running-base');
+      await expect(shell).toHaveCount(1);
+      const animationName = await shell.evaluate(el => getComputedStyle(el, '::before').animationName);
+      expect(animationName).not.toBe('none');
+      await shell.evaluate(el => {
+        const animation = el.getAnimations({ subtree: true }).find(a => (a.effect as KeyframeEffect).pseudoElement === '::before')!;
+        animation.pause(); animation.currentTime = 840;
+      });
+      await pane.locator('.v3-card-panel-scroll').evaluate(el => { el.scrollTop = el.scrollHeight - el.clientHeight; });
+      if (width === 1440 && process.env.CARD_STABILITY_SHOTS) {
+        const shots = process.env.CARD_STABILITY_SHOTS;
+        mkdirSync(shots, { recursive: true });
+        await page.screenshot({ path: path.join(shots, `card-${width}-${process.env.CARD_STABILITY_PHASE ?? 'after'}.png`) });
+      }
+      await shell.evaluate(el => { el.getAnimations({ subtree: true }).find(a => (a.effect as KeyframeEffect).pseudoElement === '::before')!.currentTime = 1150; });
+      await pane.locator('.v3-card-panel-scroll').evaluate(el => { el.scrollTop = el.scrollHeight - el.clientHeight; });
+      await shell.evaluate(el => el.getAnimations({ subtree: true }).find(a => (a.effect as KeyframeEffect).pseudoElement === '::before')!.play());
+      const metrics = await pane.evaluate(async root => {
+        const scroll = root.querySelector<HTMLElement>('.v3-card-panel-scroll')!;
+        const row = root.querySelector<HTMLElement>('[data-item-id="14"]')!;
+        const dock = root.querySelector<HTMLElement>('.v3-card-comment-dock')!;
+        const read = () => ({ scrollTop: scroll.scrollTop, clientHeight: scroll.clientHeight, overflow: scroll.scrollWidth - scroll.clientWidth, rowTop: row.getBoundingClientRect().top, dockHeight: dock.getBoundingClientRect().height });
+        const first = read();
+        const min = { ...first }, max = { ...first };
+        let frames = 0;
+        await new Promise<void>(resolve => {
+          const start = performance.now();
+          const frame = () => {
+            const sample = read();
+            for (const key of Object.keys(sample) as (keyof typeof sample)[]) {
+              min[key] = Math.min(min[key], sample[key]); max[key] = Math.max(max[key], sample[key]);
+            }
+            frames++;
+            if (performance.now() - start >= 7200) resolve(); else requestAnimationFrame(frame);
+          };
+          requestAnimationFrame(frame);
+        });
+        return { first, min, max, frames };
+      });
+      console.log(`running bottom ${width}: ${JSON.stringify({ animationName, ...metrics })}`);
+      expect(metrics.frames).toBeGreaterThan(0);
+      expect(metrics.first.overflow).toBe(0);
+      expect(metrics.min).toEqual(metrics.first);
+      expect(metrics.max).toEqual(metrics.first);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      expect(await shell.evaluate(el => getComputedStyle(el, '::before').animationName)).toBe('none');
+    });
+  }
+});
 const settings = {
   default_model: { model_preset: null, reasoning_effort: null },
   fallback_models: [],

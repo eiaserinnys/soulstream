@@ -7,7 +7,7 @@
     "largeTable": "长表",
     "flow": "流程",
     "media": "图片与 HTML",
-    "live": "实时绑定"
+    "live": "实时数据"
   },
   "shortLabelWithFull": "{{short}}（{{full}}）",
   "chat": {

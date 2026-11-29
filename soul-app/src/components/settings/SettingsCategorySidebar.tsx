@@ -29,6 +29,9 @@ export function SettingsCategorySidebar({ selected, onSelect, showAdmin = false,
     </View>)}
   </View>;
 }
+export function settingsSidebarTextInset(t: DesignTokens): number {
+  return t.spacing.md + t.spacing.sm;
+}
 function makeStyles(t: DesignTokens) {
   return StyleSheet.create({
     // Preserve the existing iPad settings sidebar width.

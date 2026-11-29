@@ -1,3 +1,4 @@
+import { clockOptions } from "@soulstream/i18n";
 import type { useTranslation } from 'react-i18next';
 import type { PersistentSession } from './persistent-sessions';
 
@@ -249,7 +250,7 @@ export function outboundDisabledDetail(reason: string | null, t: WebhookTranslat
   return null;
 }
 
-/** 「12월 18일 오후 2:10」 꼴. 올해가 아니면 연도를 붙인다. */
+/** 「12월 18일 14:10」 꼴. 올해가 아니면 연도를 붙인다. */
 export function formatStamp(value: string, locale: string, withTime = false, now = Date.now()): string {
   const date = new Date(value);
   const sameYear = date.getFullYear() === new Date(now).getFullYear();
@@ -257,11 +258,11 @@ export function formatStamp(value: string, locale: string, withTime = false, now
     ...(sameYear ? {} : { year: 'numeric' as const }),
     month: 'short',
     day: 'numeric',
-    ...(withTime ? { hour: 'numeric', minute: '2-digit' } : {}),
+    ...(withTime ? clockOptions() : {}),
   }).format(date);
 }
 
-/** 기록 시각. 오늘이면 「오후 3:14」, 아니면 날짜와 시각, 올해가 아니면 연도까지. */
+/** 기록 시각. 오늘이면 「15:14」, 아니면 날짜와 시각, 올해가 아니면 연도까지. */
 export function formatClock(value: string, locale: string, now = Date.now()): string {
   const date = new Date(value);
   const today = new Date(now);
@@ -270,7 +271,6 @@ export function formatClock(value: string, locale: string, now = Date.now()): st
     && date.getDate() === today.getDate();
   return new Intl.DateTimeFormat(locale, {
     ...(sameDay ? {} : { ...(date.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' as const }), month: 'long', day: 'numeric' }),
-    hour: 'numeric',
-    minute: '2-digit',
+    ...clockOptions(),
   }).format(date);
 }

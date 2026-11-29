@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { dictionaries } from "@soulstream/i18n";
+import { clockOptions, dictionaries } from "@soulstream/i18n";
 /**
  * SessionItem - 폴더 내 세션 목록에서 개별 세션 행을 렌더링하는 컴포넌트.
  *
@@ -136,8 +136,7 @@ export const SessionItem = memo(function SessionItem({
     ? new Date(displayTime).toLocaleString(i18n.resolvedLanguage, {
         month: "2-digit",
         day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
+        ...clockOptions(),
       })
     : "...";
 
