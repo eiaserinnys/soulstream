@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import type { PersistentSessionInstruction } from '../../api/persistentSessionEndpoints';
 import { ApiHttpError } from '../../api/clientCore';
 import { PersistentSessionInstructionsFields } from './PersistentSessionSettingsFields';
@@ -10,18 +10,27 @@ import {
 import { describePersistentFailure } from './persistentSessionFailure';
 import { usePersistentSessionApiFactory } from './persistentSessionApi';
 
+export interface PersistentSessionInstructionsHandle {
+  /** Adds the text left in the new-instruction field. Resolves false when the add failed; the text and the error stay. */
+  commitPending(): Promise<boolean>;
+}
+
 export function PersistentSessionInstructions({
+  ref,
   serverUrl,
   sessionId,
   title,
-  cancelEditRequest = 0,
+  discardRequest = 0,
   onEditingChange,
+  onPendingTextChange,
 }: {
+  ref?: Ref<PersistentSessionInstructionsHandle>;
   serverUrl: string;
   sessionId: string;
   title?: string;
-  cancelEditRequest?: number;
+  discardRequest?: number;
   onEditingChange?(editing: boolean): void;
+  onPendingTextChange?(pending: boolean): void;
 }) {
   const createApi = usePersistentSessionApiFactory();
   const [instructions, setInstructions] = useState<PersistentSessionInstruction[]>([]);
@@ -34,19 +43,23 @@ export function PersistentSessionInstructions({
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
   const mounted = useRef(true);
-  const handledCancelEditRequest = useRef(0);
+  const handledDiscardRequest = useRef(0);
   const locked = loading || busy;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   useEffect(() => {
-    if (cancelEditRequest <= handledCancelEditRequest.current) return;
-    handledCancelEditRequest.current = cancelEditRequest;
+    if (discardRequest <= handledDiscardRequest.current) return;
+    handledDiscardRequest.current = discardRequest;
+    setAddingText('');
+    setMutationError(null);
     if (!editingId) return;
     setEditingId(null);
     setEditingText('');
-    setMutationError(null);
     onEditingChange?.(false);
-  }, [cancelEditRequest, editingId, onEditingChange]);
+  }, [discardRequest, editingId, onEditingChange]);
+
+  const pendingText = Boolean(addingText.trim());
+  useEffect(() => { onPendingTextChange?.(pendingText); }, [pendingText, onPendingTextChange]);
 
   useEffect(() => {
     let active = true;
@@ -74,16 +87,19 @@ export function PersistentSessionInstructions({
 
   const add = async () => {
     const text = addingText.trim();
-    if (!text || locked) return;
+    if (!text || locked) return false;
     setBusy(true); setMutationError(null);
     try {
       const result = await addPersistentSessionInstruction(createApi(serverUrl), sessionId, text);
-      if (!mounted.current) return;
-      setInstructions((current) => [result.instruction, ...current.filter((item) => item.id !== result.instruction.id)]);
-      setAddingText('');
-    } catch (cause) { failMutation(cause); }
+      if (mounted.current) {
+        setInstructions((current) => [result.instruction, ...current.filter((item) => item.id !== result.instruction.id)]);
+        setAddingText('');
+      }
+      return true;
+    } catch (cause) { failMutation(cause); return false; }
     finally { if (mounted.current) setBusy(false); }
   };
+  useImperativeHandle(ref, () => ({ commitPending: async () => !addingText.trim() || add() }));
 
   const save = async () => {
     if (!editingId || locked) return;

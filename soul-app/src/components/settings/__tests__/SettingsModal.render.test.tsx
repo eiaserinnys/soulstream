@@ -149,3 +149,27 @@ test('변경 버리기 보조 단추는 link 글자를 쓴다', async () => {
   expect(StyleSheet.flatten(screen.getByText('변경 버리기').props.style).color)
     .toBe(tokens.colors.link);
 });
+
+test('a PAS entry opens the persistent editor and leaves where settings opens next untouched', async () => {
+  const saved = { category: 'display', jobs: { kind: 'list' }, persistent: { kind: 'list' } };
+  let memory!: ReturnType<typeof useLayoutContinuity>;
+  function Seed() {
+    const continuity = useLayoutContinuity();
+    memory = continuity;
+    React.useEffect(() => { continuity.setViewState(SETTINGS_WORKSPACE_CONTINUITY_KEY, saved); }, [continuity]);
+    return null;
+  }
+  const shell = (entry: 'pas' | 'sidebar' | null) => <LayoutContinuityProvider><Seed />
+    {entry === 'pas' ? <SettingsModal visible onClose={jest.fn()} category="persistent" initialPersistentDestination={{ kind: 'editor', sessionId: 'pas-1' }} />
+      : entry === 'sidebar' ? <SettingsModal visible onClose={jest.fn()} /> : null}
+  </LayoutContinuityProvider>;
+  const view = render(shell(null));
+  await act(async () => { view.rerender(shell('pas')); });
+  expect(view.getByTestId('settings-persistent-editor-scroll')).toBeTruthy();
+  expect(view.getByTestId('settings-modal-header')).toHaveTextContent(/영구 에이전트 세션/);
+  await act(async () => { view.rerender(shell(null)); });
+  expect(memory.getViewState(SETTINGS_WORKSPACE_CONTINUITY_KEY)).toEqual(saved);
+  await act(async () => { view.rerender(shell('sidebar')); });
+  expect(view.queryByTestId('settings-persistent-editor-scroll')).toBeNull();
+  view.unmount();
+});

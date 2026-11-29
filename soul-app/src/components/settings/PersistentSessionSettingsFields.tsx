@@ -1,4 +1,5 @@
 import { ActivityIndicator, Text, View } from 'react-native';
+import type { ReactNode } from 'react';
 
 import type { PersistentTurnUsageMode } from '../../../../packages/wire-schema/src/persistent_session_settings';
 import type {
@@ -34,7 +35,7 @@ export type PersistentSessionDisplayValues = Omit<Record<PersistentSessionDispla
   turn_usage_mode: PersistentTurnUsageMode;
 };
 export type PersistentSessionDisplayValue = boolean | PersistentTurnUsageMode;
-export type PersistentSessionEditorSection = 'all' | 'account-model' | 'display';
+export type PersistentSessionEditorSection = 'account-model' | 'display';
 
 export function PersistentSessionInstructionsFields({
   title = '지속 지시',
@@ -131,17 +132,6 @@ export function PersistentSessionInstructionsFields({
   </Group>;
 }
 
-export function persistentSessionDisplayValues(session: PersistentSessionResource): PersistentSessionDisplayValues {
-  return {
-    show_character: session.settings.show_character !== false,
-    animate_character: session.settings.animate_character !== false,
-    show_generation_separator: session.settings.show_generation_separator === true,
-    show_jev_candidates: session.settings.show_jev_candidates === true,
-    show_work_details: session.settings.show_work_details === true,
-    turn_usage_mode: session.settings.turn_usage_mode,
-  };
-}
-
 export function persistentSessionRuntimeLabels(session: PersistentSessionResource, presets: ModelPresetAvailability[]) {
   const presetLabel = (id: string | null) => id ? presets.find((item) => item.id === id)?.label ?? id : '모델 정보 없음';
   const current = session.runtime.current_model;
@@ -175,7 +165,6 @@ export function PersistentSessionSettingsFields({
   presets,
   display,
   displaySaving,
-  displayStatus,
   onDisplayChange,
   loadingTargets,
   targetsError,
@@ -184,6 +173,7 @@ export function PersistentSessionSettingsFields({
   defaultsNotice,
   nodeMissing,
   needsResave,
+  quota,
 }: {
   section: PersistentSessionEditorSection;
   session: PersistentSessionResource;
@@ -194,7 +184,6 @@ export function PersistentSessionSettingsFields({
   presets: ModelPresetAvailability[];
   display: PersistentSessionDisplayValues;
   displaySaving: boolean;
-  displayStatus: 'saving' | 'error' | null;
   onDisplayChange(field: PersistentSessionDisplayField, value: PersistentSessionDisplayValue): void;
   loadingTargets: boolean;
   targetsError: string | null;
@@ -203,6 +192,7 @@ export function PersistentSessionSettingsFields({
   defaultsNotice: string | null;
   nodeMissing: boolean;
   needsResave: boolean;
+  quota?: ReactNode;
 }) {
   const styles = useSettingsFormStyles();
   const t = useTokens();
@@ -210,11 +200,10 @@ export function PersistentSessionSettingsFields({
     <Input label="세션 이름" value={name} onChangeText={onNameChange} />
     <ReadOnlyField label="프로필" value={session.agent_name ?? session.agent_id ?? '프로필 정보 없음'} />
     {nodeMissing ? <Text accessibilityRole="alert" style={styles.error}>이 세션의 노드를 알 수 없어 편집할 수 없습니다.</Text> : null}
-    {loadingTargets ? <ActivityIndicator color={t.colors.accent} /> : null}
     {targetsError ? <View><Text accessibilityRole="alert" style={styles.error}>{targetsError}</Text><Action label="다시 시도" onPress={onRetryTargets} testID="persistent-targets-retry" /></View> : null}
     {defaultsNotice ? <Notice text={defaultsNotice} /> : null}
     <Text style={styles.label}>기본 모델</Text>
-    <OptionRow label="기본 모델" selected={modelPreset} options={presets.map((preset) => ({
+    <OptionRow label="기본 모델" loading={loadingTargets} selected={modelPreset} options={presets.map((preset) => ({
       id: preset.id,
       label: preset.label,
       available: preset.available,
@@ -279,20 +268,13 @@ export function PersistentSessionSettingsFields({
   </>;
 
   if (section === 'account-model') {
-    return <SettingsSection id="persistent-editor-groups" title="" flattened>
+    return <SettingsSection id="persistent-editor-groups" title="" flattened fullWidthChildIndexes={quota ? [2] : []}>
       <Group>{accountFields}</Group>
       <PersistentSessionRuntimeFields session={session} presets={presets} needsResave={needsResave} />
+      {quota}
     </SettingsSection>;
   }
-  if (section === 'display') {
-    return <SettingsSection id="persistent-editor-groups" title="" flattened>{session.persistent ? <Group>
-      {displayFields}
-      {displayStatus === 'error' ? <Text accessibilityRole="alert" style={styles.error}>저장 실패. 다시 눌러 주세요.</Text> : null}
-    </Group> : null}</SettingsSection>;
-  }
-  return <SettingsSection id="persistent-editor-groups" title="" flattened>
-    <Group title="세션 설정">{accountFields}</Group>
-    {session.persistent ? <Group title="채팅 표시">{displayFields}</Group> : null}
-    <PersistentSessionRuntimeFields session={session} presets={presets} needsResave={needsResave} />
-  </SettingsSection>;
+  return <SettingsSection id="persistent-editor-display" title="" flattened>{session.persistent ? <Group>
+    {displayFields}
+  </Group> : null}</SettingsSection>;
 }
