@@ -1,4 +1,13 @@
 {
+  "chatUiReview": {
+    "cards": "卡片状态",
+    "resources": "节点资源",
+    "deploy": "部署",
+    "research": "调查摘要",
+    "largeTable": "长表",
+    "flow": "流程",
+    "media": "图片与 HTML"
+  },
   "shortLabelWithFull": "{{short}}（{{full}}）",
   "chat": {
     "assistantModel": "助手 ({{model}})",

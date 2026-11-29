@@ -1,4 +1,13 @@
 {
+  "chatUiReview": {
+    "cards": "カード状況",
+    "resources": "ノード資源",
+    "deploy": "配備",
+    "research": "調査要約",
+    "largeTable": "長い表",
+    "flow": "流れ",
+    "media": "画像とHTML"
+  },
   "shortLabelWithFull": "{{short}}（{{full}}）",
   "chat": {
     "assistantModel": "アシスタント({{model}})",
