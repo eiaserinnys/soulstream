@@ -23,7 +23,7 @@
 ## ひな形と参照
 
 - `skill.retrospective.body`、`skill.work_plan.body`、`skill.general_create_rule.body`のひな形は、見出し、文言、人が埋める欄を日本語にした。出力の構造と識別子は維持した。リポジトリ内で日本語に合わせて変更が必要な、これらの見出しを読むコードは見つからなかった。
-- `skill.atom_zettelkasten.body`の無効化表示「[無効化済み YYYY-MM-DD]」はカード本文の慣例で、コードが読む値ではない。
+- `skill.atom_zettelkasten.body`の無効化表示「`[無効化済み YYYY-MM-DD]`」はカード本文の慣例で、コードが読む値ではない。
 - `skill.skill_link_blocks.body`の`section: "担当と所属"`は、展開されない説明用フェンスの例である。原文の「담당과 소속」は`card-work`の実在見出しではない。実際にincludeするときは対象の見出しをそのまま使うよう追記した。
 - `skill.work_plan.body`、`skill.work_plan_execute.body`、`skill.recurring_jobs.body`、`skill.daily_review.body`から`card-work`の各節を指す箇所は、エージェントが読む案内である。日本語版のskills-aを合わせる際に節名の表記を照合する。
 - 「日次まとめ」はガイドの設定カードとPASの役割カードでも同じ名前にする。「ソ・ソヨン常駐セッション」と「常駐セッション(PAS)を探す」は、`card-work`から参照する箇所でも照合する。

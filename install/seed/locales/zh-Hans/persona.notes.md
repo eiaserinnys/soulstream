@@ -8,7 +8,7 @@
 
 ## 界面用语与运行时值
 
-- 请求完成按钮是“我已处理”（`persistent.thread.didIt`、`cards.doneResponse`），发送时保留服务器值。报告确认按钮是“我已确认”（`persistent.thread.acknowledge`），发送确认或取消请求时保留原来的消息值和消息格式。首轮报告上下文保留服务器标题，并附中文释义。
+- 请求完成按钮是“我已处理”(`persistent.thread.didIt`、`cards.doneResponse`)，发送时保留服务器值。报告确认按钮是“我已确认”(`persistent.thread.acknowledge`)，发送确认或取消请求时保留原来的消息值和消息格式。首轮报告上下文保留服务器标题，并附中文释义。
 - “补充”使用 `cards.appendAnswer`，选择后输入区使用 `persistent.expansion.appendTo`。“#{{number}} 已完成”由 `persistent.completion.numbered` 与 `persistent.completion.done` 组合。
 - 字典中没有对应界面项的原文用语有“관리자 전용”（仅限管理员，权限说明）、“저장소 연결 확인”（确认仓库连接，示例检查项）、“켜기”“나중에”“끄기”（启用、稍后、不启用，PAS 自拟选项）、“응”“아니”“다른 안”（同意、不同意、其他方案，PAS 自拟选项）。这些用语按原意翻译。
 - “작업실”“일간 정리”是安装名称，按基准文档译为“工作区”“每日整理”。“폴더와 연결”是项目种子卡片中的章节，按原意译为“关联文件夹”。

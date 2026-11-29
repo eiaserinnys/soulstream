@@ -12,4 +12,4 @@
 - `common.soulstream_guide.first_window`と`common.soulstream_guide.settings`では、現在の設定ツールチップに合わせて`settings.title`の「設定」を使った。ログインを促す2文は`persistent.empty.signIn`と`persistent.empty.adminSignIn`の日本語値から`<br />`だけを除いた。
 - `common.soulstream_guide.coding_login`の再接続の確認文は、原文が後半だけを引用しているため、辞書の`accounts.login.reconnectPrompt`の全文を使った。接続シートのタイトルとCLIのエラーには、該当するプロバイダー名を代入した。
 - 「작업실」「일간 정리」はダッシュボード辞書の固定ラベルではなく、インストーラーが作る項目の名前である。日本語インストールでの名前「ワークスペース」「日次まとめ」を使った。各ガイドカードへの参照は、対応する日本語のカードタイトルに合わせた。
-- `common.rules.workflow_md`の `[카드 실행]` と `[카드 커멘트]` はサーバーが出力する接頭辞なので保持した。
+- `common.rules.workflow_md`の`[카드 실행]`と`[카드 커멘트]`はサーバーが出力する接頭辞なので保持した。
