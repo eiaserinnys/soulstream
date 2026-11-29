@@ -37,7 +37,9 @@ test("small D: past hint and all tabs fit the dragged card pane", async ({ page 
   mkdirSync(smallOutput, { recursive: true });
   const { board, errors, writes } = await prepare(page, 1440, false);
   await board.getByTestId("postit-size-comparison").locator(".v3-postit-open").first().click();
-  const detail = page.getByTestId("card-detail"), workspace = page.getByTestId("v3-card-workspace");
+  const workspace = page.getByTestId("v3-card-workspace"), detail = workspace.getByTestId("card-detail");
+  await expect(workspace).toHaveAttribute("data-card-width-px", "480");
+  await workspace.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
   const records = [];
   for (const width of [466, 316, 268]) {
     const handle = page.getByTestId("v3-card-workspace-divider").locator(".cursor-col-resize");
@@ -100,7 +102,9 @@ test("small E: title block encloses the visible focused title", async ({ page, b
   mkdirSync(smallOutput, { recursive: true });
   const { board } = await prepare(page, 1440, false);
   await board.getByTestId("postit-size-comparison").locator(".v3-postit-open").first().click();
-  const detail = page.getByTestId("card-detail"), title = detail.locator(".v3-card-title-button");
+  const workspace = page.getByTestId("v3-card-workspace"), detail = workspace.getByTestId("card-detail"), title = detail.locator(".v3-card-title-button");
+  await expect(workspace).toHaveAttribute("data-card-width-px", "480");
+  await workspace.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
   const focusTitle = async () => {
     await detail.getByRole("button", { name: "카드 닫기", exact: true }).focus();
     for (let i = 0; i < 12 && !(await title.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press("Tab");
@@ -108,7 +112,6 @@ test("small E: title block encloses the visible focused title", async ({ page, b
   };
   const records = [];
   for (const width of [466, 316, 268]) {
-    const workspace = page.getByTestId("v3-card-workspace");
     const handle = page.getByTestId("v3-card-workspace-divider").locator(".cursor-col-resize");
     const box = (await handle.boundingBox())!, current = Number(await workspace.getAttribute("data-card-width-px"));
     await page.mouse.move(box.x + box.width / 2, box.y + 80); await page.mouse.down();
@@ -238,7 +241,7 @@ for (const width of [1440, 1920]) for (const webgl of [false, true]) {
     const prefix = `followup-${width}-${webgl ? "webgl" : "css"}`;
     await postits.screenshot({ path: path.join(output, `${prefix}-B-postits.png`) });
     await postits.locator(".v3-postit-open").first().click();
-    const detail = page.getByTestId("card-detail");
+    const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
     await expect(detail).toBeVisible();
     if (webgl) await page.evaluate(() => {
       localStorage.setItem("ls.webglGlass", "1");
