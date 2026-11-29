@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type MouseEventHandler } from "react";
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
+import { useInternalLinkClick } from "@seosoyoung/soul-ui";
 import type { CardCheckItem } from "@seosoyoung/soul-ui/cards/card-types";
 import type { ChatAttachmentItem } from "@seosoyoung/soul-ui/lib/chat-attachment-model";
 import { CardImageViewer, type CardImageSelection } from "./CardImageViewer";
@@ -15,6 +16,7 @@ export function CardCheckItems({items,pendingConfirmations={},onConfirmChange,on
  onOpenImage?(src:string,alt:string,attachment?:ChatAttachmentItem):void;readOnly?:boolean;
 }) {
  const {t}=useTranslation();
+ const internalLinkClick=useInternalLinkClick();
  const current=items??[];
  const initialized=useRef(current.length>0);
  const [initialConfirmedIds,setInitialConfirmedIds]=useState<ReadonlySet<number>>(()=>new Set(current.filter(item=>item.display==="confirmed").map(item=>item.id)));
@@ -24,11 +26,16 @@ export function CardCheckItems({items,pendingConfirmations={},onConfirmChange,on
  const [image,setImage]=useState<CardImageSelection|null>(null);
  const [imageAttachments,setImageAttachments]=useState<readonly ChatAttachmentItem[]>([]);
  const imageTrigger=useRef<HTMLElement|null>(null);
- const openImage=(src:string,alt:string,attachment?:ChatAttachmentItem,attachments:readonly ChatAttachmentItem[]=[] )=>{
+ const latest=useRef({onConfirmChange,onTargetItem,onOpenImage,expandedIds,internalLinkClick});
+ latest.current={onConfirmChange,onTargetItem,onOpenImage,expandedIds,internalLinkClick};
+ const openImage=useCallback((item:CardCheckItem,src:string,alt:string,attachment?:ChatAttachmentItem)=>{
+  if(latest.current.onOpenImage){latest.current.onOpenImage(src,alt,attachment);return;}
+  const ordered=[...item.evidence.filter(evidence=>evidence.type==="image"),...item.evidence.filter(evidence=>evidence.type!=="image")];
+  const attachments=ordered.flatMap(evidence=>{const value=cardAttachmentSelectionFromEvidence(evidence);return value?[value]:[];});
   imageTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
   setImage({src,alt,...(attachment?{attachment}:{})});
   setImageAttachments(attachment?attachments:[]);
- };
+ },[]);
  const closeImage=()=>{
   setImage(null);
   requestAnimationFrame(()=>imageTrigger.current?.focus({preventScroll:true}));
@@ -50,25 +57,22 @@ export function CardCheckItems({items,pendingConfirmations={},onConfirmChange,on
  const grouped=readOnly?[]:current.filter(item=>groupOnOpen&&initialConfirmedIds.has(item.id)&&item.display==="confirmed"
   &&pendingConfirmations[item.id]!==false&&!excludedFromGroup.has(item.id));
  const groupedIds=new Set(grouped.map(item=>item.id));
- const changeExpanded=(id:number)=>setExpandedIds(existing=>{const next=new Set(existing);if(next.has(id))next.delete(id);else next.add(id);return next;});
- const renderItem=(item:CardCheckItem)=>{
-  const orderedEvidence=[...item.evidence.filter(evidence=>evidence.type==="image"),...item.evidence.filter(evidence=>evidence.type!=="image")];
-  const attachments=orderedEvidence.flatMap(evidence=>{
-   const attachment=cardAttachmentSelectionFromEvidence(evidence);
-   return attachment?[attachment]:[];
+ const changeExpanded=useCallback((id:number)=>setExpandedIds(existing=>{const next=new Set(existing);if(next.has(id))next.delete(id);else next.add(id);return next;}),[]);
+ const targetItem=useCallback((id:number)=>latest.current.onTargetItem(id),[]);
+ const onInternalLinkClick=useCallback<MouseEventHandler<HTMLAnchorElement>>(event=>latest.current.internalLinkClick(event),[]);
+ const confirmItem=useCallback((id:number,confirmed:boolean)=>{
+  const wasExpanded=latest.current.expandedIds.has(id);
+  setExcludedFromGroup(existing=>new Set(existing).add(id));
+  setExpandedIds(existing=>{const next=new Set(existing);if(confirmed)next.delete(id);else next.add(id);return next;});
+  if(!confirmed)latest.current.onTargetItem(id);
+  void Promise.resolve(latest.current.onConfirmChange(id,confirmed)).catch(()=>{
+   setExpandedIds(existing=>{const next=new Set(existing);if(wasExpanded)next.add(id);else next.delete(id);return next;});
   });
-  return <CardCheckItemRow key={item.id} item={item}
+ },[]);
+ const renderItem=(item:CardCheckItem)=><MemoItemRow key={item.id} item={item}
   checked={pendingConfirmations[item.id]??item.display==="confirmed"} pending={Object.prototype.hasOwnProperty.call(pendingConfirmations,item.id)}
-  expanded={readOnly||expandedIds.has(item.id)} readOnly={readOnly} onToggleExpanded={()=>changeExpanded(item.id)}
-  onConfirmChange={confirmed=>{const wasExpanded=expandedIds.has(item.id);setExcludedFromGroup(existing=>new Set(existing).add(item.id));setExpandedIds(existing=>{
-   const next=new Set(existing);if(confirmed)next.delete(item.id);else next.add(item.id);return next;
-  });if(!confirmed)onTargetItem(item.id);void Promise.resolve(onConfirmChange(item.id,confirmed)).catch(()=>{
-   setExpandedIds(existing=>{const next=new Set(existing);if(wasExpanded)next.add(item.id);else next.delete(item.id);return next;});
-  });}}
-  onTargetItem={()=>onTargetItem(item.id)} onOpenImage={(src,alt,attachment)=>onOpenImage
-   ?attachment?onOpenImage(src,alt,attachment):onOpenImage(src,alt)
-   :openImage(src,alt,attachment,attachments)}/>;
- };
+  expanded={readOnly||expandedIds.has(item.id)} readOnly={readOnly} onToggleExpanded={changeExpanded}
+  onConfirmChange={confirmItem} onTargetItem={targetItem} onOpenImage={openImage} onInternalLinkClick={onInternalLinkClick}/>;
  return <>
   <div className="v3-card-check-items" data-testid="card-check-items" data-active-count={summary.activeCount} data-confirmed-count={summary.confirmedCount}>
    {current.length===0?<p className="v3-detail-empty">{t("cards.noCheckItems")}</p>:<>
@@ -90,3 +94,13 @@ function isInitiallyExpanded(item:CardCheckItem) {
  return item.display==="doing"||item.display==="reported"||item.display==="changed"||item.display==="fix"||item.display==="dropped"
   ||(item.display==="todo"&&Boolean(item.result||item.caveat||item.evidence.length));
 }
+
+const MemoItemRow=memo(function MemoItemRow({item,onToggleExpanded,onConfirmChange,onTargetItem,onOpenImage,onInternalLinkClick,...state}:{
+ item:CardCheckItem;checked:boolean;pending:boolean;expanded:boolean;readOnly:boolean;
+ onToggleExpanded(id:number):void;onConfirmChange(id:number,confirmed:boolean):void;onTargetItem(id:number):void;
+ onOpenImage(item:CardCheckItem,src:string,alt:string,attachment?:ChatAttachmentItem):void;onInternalLinkClick:MouseEventHandler<HTMLAnchorElement>;
+}) {
+ return <CardCheckItemRow {...state} item={item} onInternalLinkClick={onInternalLinkClick} onToggleExpanded={()=>onToggleExpanded(item.id)}
+  onConfirmChange={confirmed=>onConfirmChange(item.id,confirmed)} onTargetItem={()=>onTargetItem(item.id)}
+  onOpenImage={(src,alt,attachment)=>onOpenImage(item,src,alt,attachment)}/>;
+});

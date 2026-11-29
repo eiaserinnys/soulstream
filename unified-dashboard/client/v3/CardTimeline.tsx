@@ -2,7 +2,7 @@ import { dictionaries } from "@soulstream/i18n";
 import { formatTime } from "./CardCheckItemRow";
 import { useTranslation } from "react-i18next";
 import { useChatTypography } from "@seosoyoung/soul-ui/components/chat/useChatTypography";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type HTMLAttributes, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type HTMLAttributes, type ReactNode } from "react";
 import { Button, MarkdownContent, useInternalLinkClick } from "@seosoyoung/soul-ui";
 import { UserMessage } from "@seosoyoung/soul-ui/components/chat/UserMessage";
 import { AssistantMessage } from "@seosoyoung/soul-ui/components/chat/AssistantMessage";
@@ -41,17 +41,37 @@ type TimelineEntry = {
 type MarkdownSourceLink = NonNullable<ComponentProps<typeof MarkdownContent>["sourceLinkComponent"]>;
 
 export type CardQuestionHandlers={onAskBack(question:CardQuestion):void;onAnswerFreely(question:CardQuestion):void};
-export function CardTimeline({card,detail,portraitUrl,userPortraitUrl,onAnswer,pending,initialImage,commentsOnly=false,questionHandlers}: {
+type CardTimelineProps = {
  commentsOnly?:boolean;
  /** 카드 #1197: 새 질문 장을 쓴다. 열린 질문은 커멘트 탭 맨 아래, 입력창 바로 위에 선다. */
  questionHandlers?:CardQuestionHandlers;
  initialImage?:{src:string;alt:string};
  card:CardRow;detail?:CardDetail;portraitUrl:string|null;userPortraitUrl?:string|null;
  onAnswer(questionId:string,answer:string):boolean|void|Promise<boolean|void>;pending:boolean;
-}) {
+};
+export function CardTimeline(props:CardTimelineProps) {
+ const linkClick=useInternalLinkClick();
+ const callbacks=useRef({onAnswer:props.onAnswer,questionHandlers:props.questionHandlers,linkClick});
+ callbacks.current={onAnswer:props.onAnswer,questionHandlers:props.questionHandlers,linkClick};
+ const internalLinkClick=useCallback<React.MouseEventHandler<HTMLAnchorElement>>(event=>callbacks.current.linkClick(event),[]);
+ const onAnswer=useCallback<CardTimelineProps["onAnswer"]>((id,answer)=>callbacks.current.onAnswer(id,answer),[]);
+ const questionHandlers=useMemo(()=>({
+  onAskBack:(question:CardQuestion)=>callbacks.current.questionHandlers?.onAskBack(question),
+  onAnswerFreely:(question:CardQuestion)=>callbacks.current.questionHandlers?.onAnswerFreely(question),
+ }),[]);
+ return <MemoTimeline {...props} onAnswer={onAnswer} questionHandlers={props.questionHandlers?questionHandlers:undefined} internalLinkClick={internalLinkClick}/>;
+}
+const MemoTimeline=memo(CardTimelineBody,(a,b)=>{
+ const x=a.card,y=b.card;
+ const itemTitles=(items:CardRow["items"])=>JSON.stringify(items?.map(item=>[item.id,item.title]));
+ const sameCard=x.id===y.id&&x.title===y.title&&x.request===y.request&&x.createdAt===y.createdAt&&x.attachments===y.attachments&&itemTitles(x.items)===itemTitles(y.items);
+ const d=a.detail,e=b.detail;
+ const sameDetail=d===e||Boolean(d&&e&&itemTitles(d.card.items)===itemTitles(e.card.items)&&d.reports===e.reports&&d.questions===e.questions&&d.sessions===e.sessions&&d.comments===e.comments&&d.notes===e.notes&&d.nowHistory===e.nowHistory&&d.statusHistory===e.statusHistory);
+ return sameCard&&sameDetail&&a.portraitUrl===b.portraitUrl&&a.userPortraitUrl===b.userPortraitUrl&&a.pending===b.pending&&a.commentsOnly===b.commentsOnly&&a.initialImage===b.initialImage&&Boolean(a.questionHandlers)===Boolean(b.questionHandlers);
+});
+function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pending,initialImage,commentsOnly=false,questionHandlers,internalLinkClick}:CardTimelineProps & {internalLinkClick:React.MouseEventHandler<HTMLAnchorElement>}) {
  const {t,i18n}=useTranslation();
  const {chatTypographyStyle}=useChatTypography();
- const internalLinkClick=useInternalLinkClick();
  const timeline=useRef<HTMLDivElement>(null);
  const [overflowingComments,setOverflowingComments]=useState<ReadonlySet<string>>(()=>new Set());
  const [expanded,setExpanded]=useState<ReadonlySet<string>>(()=>new Set());

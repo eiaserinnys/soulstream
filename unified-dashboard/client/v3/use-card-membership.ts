@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
+import { retainEqualValue } from "@seosoyoung/soul-ui/lib/structural-sharing";
 import { useShallow } from "zustand/react/shallow";
 import { cardRequest } from "@seosoyoung/soul-ui/cards/card-api";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
@@ -60,7 +61,7 @@ export function useCardMembership(folderId?:string,createdIds:readonly string[]=
               scopeRevision: isSynced ? startedImmediate : undefined,
             });
           }
-          setMembership({scope:folderId,ids:[...new Set(cards.map(card=>card.id))]});setError(null);
+          setMembership(current=>retainEqualValue(current,{scope:folderId,ids:[...new Set(cards.map(card=>card.id))]}));setError(null);
           if(startedCard!==getV3InvalidationSnapshot().sources.card&&!dirty)scheduleLoad();
           if(timer!==undefined)break;
         }catch(failure){
@@ -93,7 +94,7 @@ export function useCardMembership(folderId?:string,createdIds:readonly string[]=
   useEffect(()=>{
     if(!createdKey)return;
     const ids=createdKey.split("\0");
-    setMembership(current=>current&&current.scope===folderId?{...current,ids:[...new Set([...current.ids,...ids])]}:current);
+    setMembership(current=>current&&current.scope===folderId?retainEqualValue(current,{...current,ids:[...new Set([...current.ids,...ids])]}):current);
     refresh.current();
   },[createdKey,folderId]);
   const ids=membership&&membership.scope===folderId?membership.ids:null;

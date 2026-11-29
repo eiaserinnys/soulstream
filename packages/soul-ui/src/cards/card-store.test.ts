@@ -17,6 +17,6 @@ it("copies each map at most once per batch while retaining version and detail se
   useCardStore.getState().putCards([updatedA,updatedB,row("old",4)]);
   expect(rowCopies).toBe(1);expect(detailCopies).toBe(1);
   expect(useCardStore.getState().byId).toMatchObject({a:updatedA,b:updatedB,old});
-  expect(useCardStore.getState().details.a.card).toBe(updatedA);
-  expect(useCardStore.getState().details.b.card).toBe(updatedB);
+  expect(useCardStore.getState().details.a.card).toBe(useCardStore.getState().byId.a);
+  expect(useCardStore.getState().details.b.card).toBe(useCardStore.getState().byId.b);
 });

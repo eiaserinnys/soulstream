@@ -274,3 +274,86 @@ test('main phone card session returns to the same detail', async ({ page }) => {
   await expect(detail).toBeVisible();
   await expect(chat).not.toBeVisible();
 });
+
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+  test(`card stability ${width}px`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const { reviewCardItems, reviewNow } = await import('../client/v3/components-review-fixtures');
+    let card = { ...assigned, number: 1976, items: Array.from({ length: 14 }, (_, index) => ({ ...reviewCardItems[index % 5], id: index + 1, result: `항목 ${index + 1}의 결과입니다. 긴 결과가 좁은 화면에서 여러 줄로 이어집니다. `.repeat(3) })), now: reviewNow };
+    let other = { ...unassigned, number: 1977 };
+    const report = [{ key: `card_${card.id}`, kind: 'see', title: card.title, card_numbers: [1976], card_id: card.id, card_status: 'running', context: '', action: '', options: [], state: 'open', answer: '', updated_at: '2026-10-07T10:00:00Z' }];
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      localStorage.setItem('soul-dashboard-theme', 'dark'); localStorage.setItem('ls.webglGlass', '0');
+      Object.defineProperty(navigator.serviceWorker, 'register', { configurable: true, value: async () => ({ update: async () => undefined, active: null, addEventListener: () => undefined }) });
+      const Native = EventSource, sources: EventSource[] = []; let sequence = 0;
+      window.EventSource = class extends Native { constructor(url: string | URL, options?: EventSourceInit) { super(url, options); sources.push(this); } };
+      Object.assign(window, { emitStability: (type: string, data: object) => sources.filter(source => source.url.includes('/api/sessions/stream')).forEach(source => source.dispatchEvent(new MessageEvent(type, { data: JSON.stringify(data), lastEventId: `stability-${++sequence}` }))) });
+    });
+    await installV3VisualQaRoutes(page, { unifiedFolderView: true, timelineEventCount: 1, liveEventText: '배경 PAS 대화 메시지' });
+    await page.route(url => url.pathname === '/api/auth/config', route => route.fulfill({ json: { authEnabled: true, devModeEnabled: false } }));
+    await page.route(url => url.pathname === '/api/auth/status', route => route.fulfill({ json: { authenticated: true, user: { email: 'qa@example.test', name: 'QA', isAdmin: true } } }));
+    await page.route(url => url.pathname === '/api/persistent-sessions', route => route.fulfill({ json: { sessions: [persistentSession], total: 1, create_defaults: { node_id: 'eiaserinnys', preferred_agent_id: 'roselin_codex', settings, initial_instruction: '', unavailable_reason: null } } }));
+    await page.route(url => url.pathname === '/api/persistent-sessions/pas-main', route => route.fulfill({ json: { session: persistentSession } }));
+    await page.route(url => url.pathname === '/api/sessions/stream', route => route.fulfill({ contentType: 'text/event-stream', body: `event: session_list\ndata: ${JSON.stringify({ type: 'session_list', sessions: [session], total: 1 })}\n\n` }));
+    await page.route(url => url.pathname === '/api/sessions', route => route.fulfill({ json: { sessions: [session], total: 1 } }));
+    await page.route(url => url.pathname === '/api/cards', route => route.fulfill({ json: { cards: [card, other] } }));
+    await page.route(url => url.pathname === `/api/cards/${assigned.id}`, route => route.fulfill({ json: { ...reviewDetail, card, sessions: [] } }));
+    await page.route(url => url.pathname === `/api/cards/${unassigned.id}`, route => route.fulfill({ json: { ...reviewDetail, card: other, sessions: [] } }));
+    await page.goto('/persistent/pas-main');
+    await page.getByRole('button', { name: '작업 목록', exact: true }).click();
+    await page.locator(`[data-testid="persistent-session-task-list"] [data-card-id="${card.id}"]`).click();
+    const pane = page.getByTestId('card-detail');
+    await expect(pane.getByTestId('card-check-items')).toBeVisible();
+    await expect(pane.locator('[data-item-id]')).toHaveCount(14);
+    await page.waitForTimeout(8000);
+    const shots = '/home/eias/haniel-root/workspace/.local/tmp/card1996/card1996-web-cards/shots';
+    mkdirSync(shots, { recursive: true });
+    await page.screenshot({ path: path.join(shots, `card-${width}-${process.env.CARD_STABILITY_PHASE ?? 'after'}.png`), animations: 'disabled' });
+    await pane.locator('.v3-card-panel-scroll').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await page.waitForTimeout(300);
+    await pane.evaluate(root => {
+      const scroll = root.querySelector<HTMLElement>('.v3-card-panel-scroll')!, dock = root.querySelector<HTMLElement>('.v3-card-comment-dock')!;
+      const rows = [...root.querySelectorAll<HTMLElement>('[data-item-id]')];
+      const initial = rows.map(row => row.getBoundingClientRect().y), top = scroll.scrollTop, height = dock.getBoundingClientRect().height;
+      const result = { mutations: 0, maxDelta: 0, maxScrollDelta: 0, maxDockDelta: 0, frames: 0, active: true, examples: [] as string[] };
+      const observer = new MutationObserver(records => { result.mutations += records.length; for (const record of records) if (result.examples.length < 20) { const el = record.target instanceof Element ? record.target : record.target.parentElement; result.examples.push(`${record.type}:${el?.outerHTML.slice(0, 160)}:${record.attributeName}`); } });
+      observer.observe(root, { subtree: true, childList: true, attributes: true, characterData: true });
+      const frame = () => { if (!result.active) return; result.frames++; rows.forEach((row, index) => { result.maxDelta = Math.max(result.maxDelta, Math.abs(row.getBoundingClientRect().y - initial[index])); }); result.maxScrollDelta = Math.max(result.maxScrollDelta, Math.abs(scroll.scrollTop - top)); result.maxDockDelta = Math.max(result.maxDockDelta, Math.abs(dock.getBoundingClientRect().height - height)); requestAnimationFrame(frame); };
+      requestAnimationFrame(frame); Object.assign(window, { stabilityResult: result, stabilityObserver: observer });
+    });
+    for (let i = 0; i < 5; i++) {
+      if (i === 1 || i === 3) card = { ...card, version: card.version + 1, updatedAt: `2026-10-07T10:00:0${i}.000Z` };
+      if (i === 2) other = { ...other, version: other.version + 1 };
+      await page.evaluate(({ id, report }) => {
+        const emit = (window as any).emitStability;
+        emit('card_updated', { type: 'card_updated', cardId: id, folderId: 'folder-amber' });
+        emit('session_updated', { type: 'session_updated', agent_session_id: 'pas-main', persistent_report: report });
+      }, { id: i === 2 ? other.id : card.id, report });
+      await page.waitForTimeout(4000);
+    }
+    const stable = await pane.evaluate(root => {
+      const result = (window as any).stabilityResult;
+      const observer = (window as any).stabilityObserver as MutationObserver;
+      result.mutations += observer.takeRecords().length; observer.disconnect(); result.active = false;
+      const changed = { inside: 0, outside: 0, examples: [] as string[] };
+      const next = new MutationObserver(records => { for (const record of records) {
+        const target = record.target instanceof Element ? record.target : record.target.parentElement;
+        if (target?.closest('[data-item-id="2"]')) changed.inside++; else { changed.outside++; if (changed.examples.length < 10) changed.examples.push(`${record.type}:${target?.outerHTML.slice(0, 160)}:${record.attributeName}`); }
+      } });
+      next.observe(root, { subtree: true, childList: true, attributes: true, characterData: true });
+      Object.assign(window, { changedResult: changed, changedObserver: next });
+      return { mutations: result.mutations, maxDelta: result.maxDelta, maxScrollDelta: result.maxScrollDelta, maxDockDelta: result.maxDockDelta, frames: result.frames, examples: result.examples };
+    });
+    card = { ...card, version: card.version + 1, items: card.items.map(item => item.id === 2 ? { ...item, result: '변경된 결과' } : item) };
+    await page.evaluate(id => (window as any).emitStability('card_updated', { type: 'card_updated', cardId: id, folderId: 'folder-amber' }), card.id);
+    await expect(pane.locator('[data-item-id="2"]')).toContainText('변경된 결과');
+    await page.waitForTimeout(600);
+    const changed = await page.evaluate(() => { const observer = (window as any).changedObserver as MutationObserver; observer.disconnect(); return { ...(window as any).changedResult }; });
+    console.log(`stability ${width}: ${JSON.stringify({ stable, changed })}`);
+    writeFileSync(path.join(shots, `card-${width}-${process.env.CARD_STABILITY_PHASE ?? 'after'}.json`), JSON.stringify({ stable, changed }, null, 2));
+    expect(stable.mutations).toBe(0); expect(stable.maxDelta).toBe(0); expect(stable.maxScrollDelta).toBe(0); expect(stable.maxDockDelta).toBe(0);
+    expect(changed.inside).toBeGreaterThan(0); expect(changed.outside).toBe(0);
+  });
+}

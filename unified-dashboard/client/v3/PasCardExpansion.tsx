@@ -23,12 +23,11 @@ const EMPTY_PENDING_CONFIRMATIONS: Readonly<Record<number, boolean>> = {};
 
 export function PasCardExpansion({ entry, lookupCards, samplePortraitUrl }: Props) {
   const { t } = useTranslation();
-  const byId = useCardStore(state => state.byId);
   const catalog = useDashboardStore(state => state.catalog);
   const { user } = useAuth();
   const internalLinkClick = useInternalLinkClick();
   const cardNumber = entry.card_numbers.length === 1 ? entry.card_numbers[0] : null;
-  const cardId = entry.card_id ?? Object.values(byId).find(card => card.number === cardNumber)?.id;
+  const cardId = useCardStore(state => entry.card_id ?? Object.values(state.byId).find(card => card.number === cardNumber)?.id);
   const storedCard = useCardStore(state => cardId ? state.byId[cardId] : undefined);
   const storedDetail = useCardStore(state => cardId ? state.details[cardId] : undefined);
   const error = useCardStore(state => cardId ? state.errors[cardId] : undefined);

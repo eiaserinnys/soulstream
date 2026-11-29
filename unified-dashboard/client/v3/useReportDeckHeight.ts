@@ -13,10 +13,13 @@ export function useReportDeckHeight(root: RefObject<HTMLElement | null>, revisio
   const readingPositions = useRef(new WeakMap<HTMLElement, { top: number; atBottom: boolean }>());
   const measureCurrent = useRef<() => void>(() => {});
   const previousLayout = useRef(layoutKey);
+  const publishMeasurement = useCallback((next: { revision: unknown; layoutKey: string; height: number }) => {
+    setMeasurement(current => current && current.revision === next.revision && current.layoutKey === next.layoutKey && current.height === next.height ? current : next);
+  }, []);
   const releaseIfSettled = useCallback(() => {
     holding.current = pressing.current || scrolling.current;
-    if (!holding.current && pending.current) setMeasurement(pending.current);
-  }, []);
+    if (!holding.current && pending.current) publishMeasurement(pending.current);
+  }, [publishMeasurement]);
   const reset = useCallback(() => {
     pressing.current = false; scrolling.current = false; handling.current = false; handled.current = 0;
     releaseIfSettled();
@@ -77,9 +80,10 @@ export function useReportDeckHeight(root: RefObject<HTMLElement | null>, revisio
       const height = handling.current ? Math.max(measured, handled.current) : measured;
       if (handling.current) handled.current = height;
       pending.current = { revision, layoutKey, height };
-      if (!holding.current) setMeasurement(pending.current);
+      if (!holding.current) publishMeasurement(pending.current);
       node.querySelectorAll<HTMLElement>('.pas-report-reading').forEach(reading => {
-        reading.dataset.more = String(reading.scrollHeight - reading.scrollTop - reading.clientHeight > 1);
+        const more = String(reading.scrollHeight - reading.scrollTop - reading.clientHeight > 1);
+        if (reading.dataset.more !== more) reading.dataset.more = more;
       });
     };
     measureCurrent.current = measure;
@@ -108,7 +112,7 @@ export function useReportDeckHeight(root: RefObject<HTMLElement | null>, revisio
     observer.observe(node);
     node.querySelectorAll('.pas-report-content, .pas-report-footer, .pas-report-reading').forEach(child => observer.observe(child));
     return () => { observer.disconnect(); node.removeEventListener('scroll', rememberScroll, true); measureCurrent.current = () => {}; };
-  }, [root, revision, sessionId, layoutKey, reset]);
+  }, [root, revision, sessionId, layoutKey, reset, publishMeasurement]);
   useEffect(() => {
     mounted.current = true;
     let active = true;

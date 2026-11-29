@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cardMutationKey, cardQuestionChoiceAnswer, cardQuestionTextAnswer } from "@seosoyoung/soul-ui/cards/card-api";
+import { useShallow } from "zustand/react/shallow";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardDetail, CardQuestion, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { CARD_COMPLETION_UNDO_MS } from "../../../../packages/wire-schema/src/persistent_report";
@@ -38,7 +39,7 @@ function useNow(next: number | null) {
 
 export function usePasReportThread({ entries, completion, dismissReport, startCardId, cardSource }: PasReportThreadInput) {
   const { t } = useTranslation();
-  const byId = useCardStore(state => state.byId);
+  const entryCards = useCardStore(useShallow(state => entries.map(entry => entry.card_id ? state.byId[entry.card_id] : undefined)));
   const live = useCardMembership(undefined, [], cardSource === undefined);
   const cards = cardSource ?? live.cards;
   const { loading: cardsLoading, error: cardsError, retry: retryCards } = live;
@@ -46,11 +47,11 @@ export function usePasReportThread({ entries, completion, dismissReport, startCa
   // 처분한 안건은 판이 따라잡기 전에도 결재 대기에 남지 않는다. 판의 장이 바뀌면(다시 열림) 돌아온다.
   const boardAgendas = useMemo(() => {
     const settled = new Map(processed.map(item => [item.agenda.cardId, item.agenda.updatedAt]));
-    return entries.flatMap(entry => {
-      const agenda = entry.card_id ? entryAgenda(entry, byId[entry.card_id]) : null;
+    return entries.flatMap((entry, index) => {
+      const agenda = entry.card_id ? entryAgenda(entry, entryCards[index]) : null;
       return agenda && settled.get(agenda.cardId) !== agenda.updatedAt ? [agenda] : [];
     });
-  }, [entries, byId, processed]);
+  }, [entries, entryCards, processed]);
   const [deadline, setDeadline] = useState<number | null>(null);
   const now = useNow(deadline);
   useEffect(() => { setDeadline(nextSnoozeReturn(boardAgendas, now)); }, [boardAgendas, now]);

@@ -1,3 +1,4 @@
+import { retainEqualValue } from '../../lib/structural-sharing';
 import type { StateCreator } from 'zustand';
 import type { DashboardActions, DashboardState } from '../dashboard-store-types';
 
@@ -7,7 +8,9 @@ export const createPersistentReportSlice: StateCreator<DashboardState & Dashboar
   persistentReports: {},
   setPersistentReport: (sessionId, entries, expected) => set(state => {
     const current = state.persistentReports[sessionId];
-    if ((expected && current !== expected.current) || current === entries) return state;
-    return { persistentReports: { ...state.persistentReports, [sessionId]: entries } };
+    if (expected && current !== expected.current) return state;
+    const retained = retainEqualValue(current, entries);
+    if (current === retained) return state;
+    return { persistentReports: { ...state.persistentReports, [sessionId]: retained } };
   }),
 });
