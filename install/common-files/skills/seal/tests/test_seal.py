@@ -48,6 +48,27 @@ def repo(tmp_path):
     return root, spec, data
 
 
+@pytest.fixture
+def local_repo(tmp_path):
+    root = tmp_path / 'work'
+    root.mkdir()
+    git(root, 'init', '-b', 'main')
+    git(root, 'config', 'user.email', 'test@example.com')
+    git(root, 'config', 'user.name', 'Test')
+    (root / 'base.txt').write_text('base\n')
+    git(root, 'add', 'base.txt')
+    git(root, 'commit', '-m', 'base')
+    git(root, 'checkout', '-b', 'feature')
+    (root / 'feature.txt').write_text('feature\n')
+    git(root, 'add', 'feature.txt')
+    git(root, 'commit', '-m', 'feature')
+    spec = tmp_path / 'spec.yaml'
+    data = dict(unit='test', card='#1', goal='test', repo='local', base='main',
+                scope=['feature.txt'], verify=[dict(name='check', run='test -f feature.txt')],
+                ci=dict(mode='none'))
+    return root, spec, data
+
+
 def invoke(repo, **changes):
     root, spec, data = repo
     data.update(changes)
@@ -80,6 +101,34 @@ def test_review_verdicts(repo, case, expected):
     assert result == expected
     packet = (spec.parent / 'review-packet.md').read_text()
     assert ['기계 통과', '미통과', '확인 미완료'][expected] in packet.splitlines()[0]
+
+
+def test_review_without_origin_compares_local_base(local_repo):
+    _, spec, _ = local_repo
+    result = invoke(local_repo)
+    packet = (spec.parent / 'review-packet.md').read_text()
+    assert result == 0, packet
+    assert '푸시 여부: 원격 없음' in packet
+    listing = packet.split('\n## 변경 목차\n', 1)[1].split('\n## ', 1)[0]
+    assert 'A\tfeature.txt' in listing
+    assert 'base.txt' not in listing
+
+
+def test_review_without_origin_reports_github_ci_incomplete(local_repo):
+    _, spec, _ = local_repo
+    assert invoke(local_repo, ci=dict(mode='github', timeout_min=1)) == 2
+    packet = (spec.parent / 'review-packet.md').read_text()
+    assert '원격 없음: ci.mode는 none이어야 함' in packet
+    assert 'A\tfeature.txt' in packet
+
+
+def test_deploy_without_origin_checks_local_checkout(local_repo):
+    root, spec, data = local_repo
+    data['deploy'] = dict(post_check=[dict(name='local file', run='test -f feature.txt')])
+    spec.write_text(yaml.safe_dump(data))
+    assert seal.main(['deploy', '--spec', str(spec), '--spec-sha256',
+                      hashlib.sha256(spec.read_bytes()).hexdigest(), '--merged-commit',
+                      git(root, 'rev-parse', 'HEAD'), '--checkout', str(root)]) == 0
 
 
 def test_marks_and_history(repo):

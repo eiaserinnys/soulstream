@@ -1782,7 +1782,7 @@
       "card_type": "knowledge",
       "parent": "builder.rules",
       "entry_kind": "card",
-      "content": "1. 받은 기준본을 읽고 SHA-256을 대조한다. 구현 전에 지정된 시험을 실행해 예상한 실패를 확인한다. 받은 워크트리에서 `scope` 안의 파일만 고친다.\n2. `verify`를 직접 실행한 뒤 커밋하고 민다. `ci.mode`가 `github`면 검수 봉인 전에 PR을 연다. CI는 PR에서 돈다.\n3. 검수 봉인을 실행한다.\n\n   ```sh\n   python3 $AGENT_COMMON_FILES_DIR/skills/seal/scripts/seal.py review --spec <spec-path> --spec-sha256 <hash> --worktree <worktree-path>\n   ```\n\n   종료 코드 `3`이면 출력된 `wait` 명령으로 판정이 날 때까지 기다린다. `1`이나 `2`이면 원인을 확인하고 범위 안에서 해결할 수 있는 문제를 고친 뒤 다시 봉인한다. 원인이 기준본에 있거나 확인 수단이 없으면 현재 판정과 이유를 보고한다. `0`은 기계 통과이며 승인은 카드 담당이 결정한다.\n\n머지는 배달원이 한다. 배달원이 없어 카드 담당이 머지를 맡겼을 때만 `{{node_id:delivery.rules.role}}`의 머지와 배포 봉인 절차를 따른다."
+      "content": "1. 받은 기준본을 읽고 SHA-256을 대조한다. 구현 전에 지정된 시험을 실행해 예상한 실패를 확인한다. 받은 워크트리에서 `scope` 안의 파일만 고친다.\n2. `verify`를 직접 실행한 뒤 커밋하고, 원격이 있으면 민다. `ci.mode`가 `github`면 검수 봉인 전에 PR을 연다. CI는 PR에서 돈다.\n3. 검수 봉인을 실행한다.\n\n   ```sh\n   python3 $AGENT_COMMON_FILES_DIR/skills/seal/scripts/seal.py review --spec <spec-path> --spec-sha256 <hash> --worktree <worktree-path>\n   ```\n\n   종료 코드 `3`이면 출력된 `wait` 명령으로 판정이 날 때까지 기다린다. `1`이나 `2`이면 원인을 확인하고 범위 안에서 해결할 수 있는 문제를 고친 뒤 다시 봉인한다. 원인이 기준본에 있거나 확인 수단이 없으면 현재 판정과 이유를 보고한다. `0`은 기계 통과이며 승인은 카드 담당이 결정한다.\n\n머지는 배달원이 한다. 배달원이 없어 카드 담당이 머지를 맡겼을 때만 `{{node_id:delivery.rules.role}}`의 머지와 배포 봉인 절차를 따른다."
     },
     {
       "key": "delivery.root",
