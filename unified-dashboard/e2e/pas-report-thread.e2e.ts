@@ -22,6 +22,7 @@ interface Harness {
   holdDetail(cardId: string): () => void;
   /** 이 카드의 상세 응답을 실패시킨다. false로 풀면 다시 정상이다. */
   failDetail(cardId: string, fail: boolean): void;
+  failProgress(cardId: string, fail: boolean): void;
   /** 판의 장을 바꿔 세션 스트림으로 내보낸다. */
   publishEntries(): Promise<void>;
   /** 카드 상세를 바꾸고 card_updated를 내보낸다. */
@@ -37,6 +38,7 @@ async function installThreadScreen(page: Page, options: { fixture?: PasThreadFix
   const calls: Call[] = [];
   const held = new Map<string, Promise<void>>();
   const failing = new Set<string>();
+  const failingProgress = new Set<string>();
   const queue: string[] = [];
   const waiters: (() => void)[] = [];
   let eventId = 100;
@@ -116,7 +118,10 @@ async function installThreadScreen(page: Page, options: { fixture?: PasThreadFix
       if (failing.has(id)) return json(route, { detail: { error: { code: "SERVER", message: "카드를 불러오지 못했습니다" } } }, 503);
       return json(route, detail);
     }
-    if (method === "GET" && suffix === "/progress") return json(route, detail.progress ?? { cardId: id, sessionIds: [], bundles: [] });
+    if (method === "GET" && suffix === "/progress") {
+      if (failingProgress.has(id)) return json(route, { error: "progress unavailable" }, 503);
+      return json(route, detail.progress ?? { cardId: id, sessionIds: [], bundles: [] });
+    }
     calls.push({ method, path: url.pathname, body });
     if (method === "PATCH" && rest.length === 0) {
       const next = body as { snoozedUntil?: string | null; expectedVersion?: number };
@@ -159,6 +164,7 @@ async function installThreadScreen(page: Page, options: { fixture?: PasThreadFix
       return release;
     },
     failDetail(cardId, fail) { if (fail) failing.add(cardId); else failing.delete(cardId); },
+    failProgress(cardId, fail) { if (fail) failingProgress.add(cardId); else failingProgress.delete(cardId); },
     async publishEntries() { emit("session_updated", { agent_session_id: chatUiSession, persistent_report: fixture.entries as PersistentReportEntry[] }); },
     async touchCard(cardId, change) { change(fixture.details[cardId]); touch(fixture.details[cardId].card); emit("card_updated", { cardId, folderId: fixture.details[cardId].card.folderId }); },
     callsOf: (method, pattern) => calls.filter(call => call.method === method && pattern.test(call.path)),
@@ -664,6 +670,24 @@ test("로딩과 실패: 스레드 자리에 로딩 표시, 실패하면 그 자�
   await expect(dialogOf(page).getByTestId("pas-rt-timeline")).toContainText("인증 코드가 만료됐습니다");
   gate("13 로딩 상태", "통과", "상세를 붙들어 로딩 캡처(w1440-light-thread-loading), 틀과 결재 상자는 먼저 서 있다");
   gate("17 오류 상태", "통과", "상세 응답 실패 캡처(w1440-light-thread-error), 다시 시도로 정상 복구");
+});
+
+test("경과 갱신 실패는 기존 묶음을 남기고 다시 시도한다", async ({ page }) => {
+  const harness = await openScreen(page, 1440, "light");
+  await openWindow(page);
+  const timeline = dialogOf(page).getByTestId("pas-rt-timeline");
+  await expect(timeline.locator('[data-card-progress-toggle]')).toHaveCount(2);
+  harness.failProgress(ID.review, true);
+  await harness.touchCard(ID.review, () => {});
+  const failure = timeline.getByRole("alert");
+  await expect(failure).toContainText("경과를 불러오지 못했습니다.");
+  await expect(timeline.locator('[data-card-progress-toggle]')).toHaveCount(2);
+  await shot(page, "w1440-light-progress-error");
+  harness.failProgress(ID.review, false);
+  await failure.getByRole("button", { name: "다시 시도" }).click();
+  await expect(failure).toHaveCount(0);
+  await expect(timeline.locator('[data-card-progress-toggle]')).toHaveCount(2);
+  gate("17 오류 상태", "통과", "경과 갱신 실패 때 기존 묶음을 유지하고 다시 시도로 복구한다");
 });
 
 test("카드 패널 열기: 보고 창 위에 겹치고, Esc로 닫으면 같은 안건과 스크롤과 연 단추로 돌아온다", async ({ page }) => {
