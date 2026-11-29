@@ -202,6 +202,8 @@ describe("POST /api/persistent-sessions/bootstrap", () => {
         code: "bootstrap_unavailable",
         message: `노드 ${NODE}에 연결할 수 없어 프로필을 확인하지 못했습니다.`,
       },
+      reason: "profiles_unreachable",
+      values: { node: NODE },
     });
     expect(createBodies).toEqual([]);
     await app.close();
@@ -209,6 +211,8 @@ describe("POST /api/persistent-sessions/bootstrap", () => {
 
   it("answers 409 bootstrap_unavailable when the node advertises none of the catalog models", async () => {
     const { app, createBodies } = buildApp({ enabled: true, advertisedPresets: ["gemini-4-carbon"] });
+    const defaults = catalog.snapshot().persistent_defaults;
+    const missingModels = [defaults.model_preset, ...defaults.fallback_models.map(model => model.model_preset)];
     const response = await post(app);
     expect(response.statusCode).toBe(409);
     expect(response.json()).toEqual({
@@ -216,6 +220,9 @@ describe("POST /api/persistent-sessions/bootstrap", () => {
         code: "bootstrap_unavailable",
         message: expect.stringContaining(`이(가) 노드 ${NODE}에 없습니다.`),
       },
+      reason: "model_missing",
+      values: { model: defaults.model_preset, node: NODE },
+      reasons: missingModels.map(model => ({ code: "model_missing", values: { model, node: NODE } })),
     });
     expect(createBodies).toEqual([]);
     await app.close();

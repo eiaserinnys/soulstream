@@ -1,8 +1,11 @@
 import { isExternalInput, isInternalInput, isKeepalive, isHiddenConversationInput, isShortAcknowledgement, isSilent, isVisibleConversationInput } from "../../../packages/wire-schema/src/conversation_visibility.js";
 import { MIME_BY_EXTENSION } from "../../../packages/wire-schema/src/attachments.js";
 
+import { asRecord } from "@soulstream/wire-schema/json-record";
+import type { ConversationDisplay } from "./conversation_types.js";
+
 export type ItemSender = { kind: "external"; label: string };
-export type Item = { id: string; kind: "user" | "assistant" | "error" | "notice"; text: string; at: string; attachments: Array<{ id: string; name: string; mime: string }>; sender?: ItemSender };
+export type Item = { id: string; kind: "user" | "assistant" | "error" | "notice"; text: string; at: string; attachments: Array<{ id: string; name: string; mime: string }>; sender?: ItemSender; display?: ConversationDisplay };
 export type SourceEvent = { id: number; type: string; at: string; payload: Record<string, unknown> };
 export type ProjectionState = {
   firstUserMessageSeen: boolean; keepalive: boolean; suppressed: boolean;
@@ -59,7 +62,18 @@ export class ConversationProjection {
     if (visible && !hiddenInput) this.errorInTurn = false;
     const anchor = string(payload.input_id ?? payload.inputId ?? payload.prepared_input_id ?? payload.preparedInputId);
     const makeItem = (kind: Item["kind"], text: string, attachments: Item["attachments"] = []): Item => ({ id: String(id), kind, text, at, attachments });
-    if (type === "notification" && typeof payload._conversation_notice === "string") return { item: makeItem("notice", payload._conversation_notice) };
+    if (type === "notification" && typeof payload._conversation_notice === "string") {
+      const item = makeItem("notice", payload._conversation_notice);
+      const display = asRecord(payload._conversation_display);
+      const values = asRecord(display?.values);
+      if (typeof display?.code === "string") {
+        item.display = { code: display.code };
+        if (values) item.display.values = Object.fromEntries(Object.entries(values).filter(
+          (entry): entry is [string, string] => typeof entry[1] === "string",
+        ));
+      }
+      return { item };
+    }
     if (input || type === "notification") {
       if (input) {
         if (hiddenInput) {
@@ -93,7 +107,10 @@ export class ConversationProjection {
       this.errorInTurn = true;
       this.visibleInputInTurn = false; this.turnHiddenInputs.clear();
       this.keepalive = false; this.busy = false; this.tool = null; this.streamId = null; this.streamText = "";
-      return { item: makeItem("error", string(payload.message) ?? string(payload.error) ?? "턴이 실패했습니다."), activity: this.activity() };
+      const text = string(payload.message) ?? string(payload.error);
+      const item = makeItem("error", text ?? "턴이 실패했습니다.");
+      if (text === undefined) item.display = { code: "turn_failed" };
+      return { item, activity: this.activity() };
     }
     if (type === "complete") {
       this.errorInTurn = false;

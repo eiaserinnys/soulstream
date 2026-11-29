@@ -28,6 +28,7 @@ export type CardSessionMessage = {
   at: string;
   attachments?: Item["attachments"];
   sender?: Item["sender"];
+  display?: Item["display"];
 };
 
 export type CardSessionMessages = {
@@ -62,6 +63,7 @@ export async function readSessionConversation(
       at: result.item.at,
       ...(attachments.length ? { attachments } : {}),
       ...(result.item.sender ? { sender: result.item.sender } : {}),
+      ...(result.item.display ? { display: result.item.display } : {}),
     });
   }
   const activity = projection.activity();

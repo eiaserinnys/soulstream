@@ -145,6 +145,12 @@
     "answerError": "답을 보내지 못했습니다"
   },
   "empty": {
+    "bootstrapModelMissing": "기본 모델 {{model}}이(가) 노드 {{node}}에 없습니다.",
+    "bootstrapModelUnavailable": "기본 모델 {{model}}을(를) 지금 쓸 수 없습니다.",
+    "bootstrapProfilesUnreachable": "노드 {{node}}에 연결할 수 없어 프로필을 확인하지 못했습니다.",
+    "bootstrapProfileMissing": "프로필 {{profile}}이(가) 노드 {{node}}에 없습니다.",
+    "bootstrapDisabled": "기본 영구 세션 만들기가 꺼져 있습니다.",
+    "createNoConnectedNode": "연결된 노드가 없습니다. 노드를 연결한 뒤 다시 만드세요.",
     "bootstrapNoModel": "쓸 수 있는 모델이 없습니다. 코딩 에이전트를 먼저 연결해 주십시오.",
     "bootstrapNoAgent": "기본 영구 세션에 쓸 에이전트가 정해져 있지 않습니다.",
     "createFailed": "기본 영구 세션을 만들지 못했습니다. {{detail}}",

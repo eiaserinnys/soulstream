@@ -145,6 +145,12 @@
     "answerError": "Could not send the answer"
   },
   "empty": {
+    "bootstrapModelMissing": "Default model {{model}} is unavailable on {{node}}.",
+    "bootstrapModelUnavailable": "Default model {{model}} cannot be used right now.",
+    "bootstrapProfilesUnreachable": "Could not connect to {{node}} to check its profiles.",
+    "bootstrapProfileMissing": "Profile {{profile}} is not available on {{node}}.",
+    "bootstrapDisabled": "Default persistent session creation is disabled.",
+    "createNoConnectedNode": "No nodes are connected. Connect a node and try again.",
     "bootstrapNoModel": "No models are available. Connect a coding agent first.",
     "bootstrapNoAgent": "No agent is configured for the default persistent session.",
     "createFailed": "Could not create the default persistent session. {{detail}}",

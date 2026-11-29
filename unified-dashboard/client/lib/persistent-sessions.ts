@@ -1,3 +1,4 @@
+import { asRecord } from "../../../packages/wire-schema/src/json_record";
 import { adminTranslation, type AdminTranslate } from "../components/config/admin-translation";
 import type { PersistentTurnUsageMode } from "../../../packages/wire-schema/src/persistent_session_settings";
 import type { PersistentReportEntry } from "../../../packages/wire-schema/src/persistent_report";
@@ -44,6 +45,7 @@ export type PersistentCreateDefaults = {
   settings: PersistentSettings;
   initial_instruction: string;
   unavailable_reason: string | null;
+  unavailable_reasons?: Array<{ code: string; values: Record<string, string> }>;
   /** 설치기가 켠 서버만 true다. 없으면 false로 본다. */
   bootstrap_enabled?: boolean;
 };
@@ -107,6 +109,37 @@ export class PersistentSessionError extends HttpResponseError {
 
 type Translate = AdminTranslate;
 
+function createReason(t: Translate, code: unknown, values: unknown): string | undefined {
+  const { model, node, profile } = asRecord(values) ?? {};
+  switch (code) {
+    case "model_missing":
+      if (typeof model === "string" && typeof node === "string") return t("persistent.empty.bootstrapModelMissing", { model, node });
+      break;
+    case "model_unavailable":
+      if (typeof model === "string") return t("persistent.empty.bootstrapModelUnavailable", { model });
+      break;
+    case "profiles_unreachable":
+      if (typeof node === "string") return t("persistent.empty.bootstrapProfilesUnreachable", { node });
+      break;
+    case "profile_missing":
+      if (typeof profile === "string" && typeof node === "string") return t("persistent.empty.bootstrapProfileMissing", { profile, node });
+      break;
+  }
+}
+
+function createReasons(t: Translate, reasons: unknown): string | undefined {
+  if (!Array.isArray(reasons) || !reasons.length) return undefined;
+  const messages = reasons.map(reason => {
+    const detail = asRecord(reason);
+    return createReason(t, detail?.code, detail?.values);
+  });
+  return messages.every(message => message !== undefined) ? messages.join(" ") : undefined;
+}
+
+export function persistentCreateUnavailableReason(defaults: PersistentCreateDefaults, t: Translate): string | null {
+  return createReasons(t, defaults.unavailable_reasons) ?? defaults.unavailable_reason;
+}
+
 export function createPersistentSessionsApi(request: typeof fetch = fetch, translate?: Translate) {
   const root = "/api/persistent-sessions";
   async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
@@ -156,6 +189,8 @@ async function failure(response: Response, t: Translate): Promise<PersistentSess
     const payload = await response.json() as {
       error?: { code?: unknown; message?: unknown } | string;
       reason?: unknown;
+      values?: unknown;
+      reasons?: unknown;
       created_session?: { session_id?: unknown; display_name?: unknown };
     };
     if (typeof payload.error === "string") code = payload.error;
@@ -165,7 +200,17 @@ async function failure(response: Response, t: Translate): Promise<PersistentSess
     }
     if (code === "bootstrap_unavailable") {
       if (payload.reason === "no_model") message = t("persistent.empty.bootstrapNoModel");
-      if (payload.reason === "no_agent") message = t("persistent.empty.bootstrapNoAgent");
+      else if (payload.reason === "no_agent") message = t("persistent.empty.bootstrapNoAgent");
+      else {
+        const localized = payload.reasons === undefined
+          ? createReason(t, payload.reason, payload.values)
+          : createReasons(t, payload.reasons);
+        message = localized ?? message;
+      }
+    } else if (code === "bootstrap_disabled") {
+      message = t("persistent.empty.bootstrapDisabled");
+    } else if (code === "INVALID_MODEL_PRESET" && payload.reason === "no_connected_node") {
+      message = t("persistent.empty.createNoConnectedNode");
     }
     if (typeof payload.created_session?.session_id === "string") {
       createdSession = {

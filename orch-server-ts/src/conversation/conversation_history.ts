@@ -1,5 +1,5 @@
 import type { SqlClient } from "../control_plane/control_plane_types.js";
-import { ConversationError } from "./conversation_types.js";
+import { ConversationError, type ConversationNotice } from "./conversation_types.js";
 import { ConversationProjection, type Item } from "./conversation_projection.js";
 import { formatPosition } from "./conversation_position.js";
 import { enrichPayloads, HISTORY_PAYLOAD, sourceEvent, TYPES, type Row } from "./conversation_history_source.js";
@@ -15,7 +15,7 @@ export type ConversationHistorySource = {
   session_id: string;
   first_input_is_initial_instruction: boolean;
   creation_request?: { initial_instruction?: string | null } | null;
-  notices?: ReadonlyArray<{ id: string; text: string; at: string }>;
+  notices?: ReadonlyArray<ConversationNotice>;
 };
 
 type Execution = { session_id: string; ordinal: number; first_input_is_initial_instruction: boolean };
@@ -41,7 +41,7 @@ export class ConversationHistory {
     const loaded: Array<{ execution: Execution; entry: CachedExecution }> = [];
     for (const execution of executions) loaded.push({ execution, entry: await this.loadExecution(execution) });
     const items: Array<{ position: string; item: Item; session: string }> = (binding.notices ?? []).map(n => ({
-      position: "0", session: binding.session_id, item: { id:n.id, kind:"notice", text:n.text, at:n.at, attachments:[] },
+      position: "0", session: binding.session_id, item: { ...n, kind:"notice", attachments:[] },
     }));
     for (const { execution, entry } of loaded) {
       for (const cached of entry.items) {

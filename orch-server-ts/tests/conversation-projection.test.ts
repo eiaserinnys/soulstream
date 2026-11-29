@@ -135,3 +135,16 @@ describe("conversation projection", () => {
     expect(p.activity()).toEqual({ busy: false, tool: null });
   });
 });
+
+it("adds display metadata to new notices and generic errors while preserving server text", () => {
+  const projection = new ConversationProjection(false);
+  const display = { code: "profile_changed", values: { profile: "Agent A" } };
+  expect(projection.apply(event(1, "notification", { _conversation_notice: "이전 안내" })).item)
+    .toEqual({ id: "1", kind: "notice", text: "이전 안내", at, attachments: [] });
+  expect(projection.apply(event(2, "notification", { _conversation_notice: "프로필 변경", _conversation_display: display })).item)
+    .toMatchObject({ kind: "notice", text: "프로필 변경", display });
+  expect(projection.apply(event(3, "error")).item)
+    .toMatchObject({ kind: "error", text: "턴이 실패했습니다.", display: { code: "turn_failed" } });
+  expect(projection.apply(event(4, "error", { message: "원래 오류" })).item)
+    .toEqual({ id: "4", kind: "error", text: "원래 오류", at, attachments: [] });
+});

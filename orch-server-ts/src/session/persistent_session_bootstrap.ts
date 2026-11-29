@@ -54,7 +54,12 @@ export function bootstrapDisplayName(profileName: unknown): string {
  */
 export function bootstrapRefusal(defaults: PersistentCreateDefaults): PersistentSessionApiError | null {
   if (defaults.unavailable_reason !== null) {
-    return new PersistentSessionApiError(409, "bootstrap_unavailable", defaults.unavailable_reason);
+    const [first] = defaults.unavailable_reasons;
+    return new PersistentSessionApiError(409, "bootstrap_unavailable", defaults.unavailable_reason, {
+      reason: first?.code,
+      values: first?.values,
+      ...(defaults.unavailable_reasons.length > 1 ? { reasons: defaults.unavailable_reasons } : {}),
+    });
   }
   if (defaults.settings.default_model.model_preset === null) {
     return new PersistentSessionApiError(409, "bootstrap_unavailable",

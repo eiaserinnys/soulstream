@@ -145,9 +145,15 @@
     "answerError": "回答を送信できませんでした。"
   },
   "empty": {
+    "bootstrapModelMissing": "ノード {{node}} に既定のモデル {{model}} がありません。",
+    "bootstrapModelUnavailable": "既定のモデル {{model}} は現在使用できません。",
+    "bootstrapProfilesUnreachable": "ノード {{node}} に接続できなかったため、プロファイルを確認できませんでした。",
+    "bootstrapProfileMissing": "ノード {{node}} にプロファイル {{profile}} がありません。",
+    "bootstrapDisabled": "既定の常駐セッションの作成は無効です。",
+    "createNoConnectedNode": "接続されているノードがありません。ノードを接続してからもう一度作成してください。",
     "bootstrapNoModel": "利用できるモデルがありません。先にコーディングエージェントを接続してください。",
     "bootstrapNoAgent": "既定の常駐セッション用のエージェントが設定されていません。",
-    "createFailed": "既定の常駐セッションを作成できませんでした（{{detail}}）。",
+    "createFailed": "既定の常駐セッションを作成できませんでした。{{detail}}",
     "signIn": "既定の常駐セッションを作成するには、<br />コーディングエージェントにログインしてください。",
     "adminSignIn": "既定の常駐セッションを作成するには、<br />管理者がコーディングエージェントにログインする必要があります。",
     "retrying": "既定の常駐セッションの作成をやり直しています。",

@@ -51,12 +51,21 @@ import {
 
 const NO_CONNECTED_NODE_MESSAGE = "연결된 노드가 없습니다. 노드를 연결한 뒤 다시 만드세요.";
 
+type PersistentCreateReason =
+  | { code: "model_missing"; values: { model: string; node: string } }
+  | { code: "model_unavailable"; values: { model: string } }
+  | { code: "profiles_unreachable"; values: { node: string } }
+  | { code: "profile_missing"; values: { profile: string; node: string } };
+
+type PersistentCreateIssue = PersistentCreateReason & { message: string };
+
 export type PersistentCreateDefaults = {
   node_id: string;
   preferred_agent_id: string | null;
   settings: PersistentSettingsView;
   initial_instruction: string;
   unavailable_reason: string | null;
+  unavailable_reasons: PersistentCreateReason[];
   /** True when the dashboard may ask for the default session instead of showing an empty list. */
   bootstrap_enabled: boolean;
 };
@@ -269,7 +278,7 @@ export class PersistentSessionSettingsService {
     const nodeId = this.createDefaultsNodeId();
     if (nodeId === "") {
       parseCreateBody(input);
-      throw new PersistentSessionApiError(422, "INVALID_MODEL_PRESET", NO_CONNECTED_NODE_MESSAGE);
+      throw new PersistentSessionApiError(422, "INVALID_MODEL_PRESET", NO_CONNECTED_NODE_MESSAGE, { reason: "no_connected_node" });
     }
     return this.createOnNode(nodeId, request, input, logger);
   }
@@ -554,17 +563,20 @@ export class PersistentSessionSettingsService {
   /** Catalog models the execution node advertises, in catalog order. */
   private advertisedCatalogModels(nodeId: string, candidates: readonly PersistentModelSelection[]): {
     advertised: PersistentModelSelection[];
-    unavailableReasons: string[];
+    unavailableReasons: PersistentCreateIssue[];
   } {
     const advertised: PersistentModelSelection[] = [];
-    const unavailableReasons: string[] = [];
+    const unavailableReasons: PersistentCreateIssue[] = [];
     for (const candidate of candidates) {
       try {
         this.deps.presets.resolveStaticForNode(nodeId, candidate.model_preset);
         advertised.push(candidate);
       } catch (error) {
         if (!(error instanceof ModelPresetAvailabilityError)) throw error;
-        unavailableReasons.push(`기본 모델 ${candidate.model_preset}이(가) 노드 ${nodeId}에 없습니다.`);
+        unavailableReasons.push({
+          code: "model_missing", values: { model: candidate.model_preset, node: nodeId },
+          message: `기본 모델 ${candidate.model_preset}이(가) 노드 ${nodeId}에 없습니다.`,
+        });
       }
     }
     return { advertised, unavailableReasons };
@@ -588,7 +600,7 @@ export class PersistentSessionSettingsService {
    * backend only, this yields that backend as the default instead of a preset
    * the node would reject on first use.
    */
-  private resolveCatalogModels(nodeId: string, reasons: string[]): {
+  private resolveCatalogModels(nodeId: string, reasons: PersistentCreateIssue[]): {
     default_model: PersistentModelSelection | null;
     fallback_models: PersistentModelSelection[];
   } {
@@ -599,7 +611,10 @@ export class PersistentSessionSettingsService {
         this.deps.presets.requireAvailable(nodeId, candidate.model_preset);
       } catch (error) {
         if (!(error instanceof ModelPresetAvailabilityError)) throw error;
-        unavailableReasons.push(`기본 모델 ${candidate.model_preset}을(를) 지금 쓸 수 없습니다.`);
+        unavailableReasons.push({
+          code: "model_unavailable", values: { model: candidate.model_preset },
+          message: `기본 모델 ${candidate.model_preset}을(를) 지금 쓸 수 없습니다.`,
+        });
         continue;
       }
       const preset = this.deps.presets.resolveStaticForNode(nodeId, candidate.model_preset);
@@ -635,18 +650,24 @@ export class PersistentSessionSettingsService {
   }
 
   async createDefaults(nodeId: string = this.createDefaultsNodeId()): Promise<PersistentCreateDefaults> {
-    const reasons: string[] = [];
+    const reasons: PersistentCreateIssue[] = [];
     const persistedDefaults = this.deps.modelCatalog.snapshot().persistent_defaults;
     const agentId = this.deps.defaultPasAgentId ?? persistedDefaults.agent_id;
     let preferredAgentId: string | null = null;
     if (agentId !== undefined && nodeId !== "") {
       const profiles = await this.deps.profiles.listAgentProfiles(nodeId);
       if (profiles === undefined) {
-        reasons.push(`노드 ${nodeId}에 연결할 수 없어 프로필을 확인하지 못했습니다.`);
+        reasons.push({
+          code: "profiles_unreachable", values: { node: nodeId },
+          message: `노드 ${nodeId}에 연결할 수 없어 프로필을 확인하지 못했습니다.`,
+        });
       } else if (agentId in profiles) {
         preferredAgentId = agentId;
       } else {
-        reasons.push(`프로필 ${agentId}이(가) 노드 ${nodeId}에 없습니다.`);
+        reasons.push({
+          code: "profile_missing", values: { profile: agentId, node: nodeId },
+          message: `프로필 ${agentId}이(가) 노드 ${nodeId}에 없습니다.`,
+        });
       }
     }
     const catalogModels = nodeId === ""
@@ -671,7 +692,8 @@ export class PersistentSessionSettingsService {
         show_work_details: PERSISTENT_SETTINGS_DEFAULTS.show_work_details,
       },
       initial_instruction: PERSISTENT_INITIAL_INSTRUCTION,
-      unavailable_reason: reasons.length === 0 ? null : reasons.join(" "),
+      unavailable_reason: reasons.map(reason => reason.message).join(" ") || null,
+      unavailable_reasons: reasons.map(({ message, ...reason }) => reason),
       bootstrap_enabled: this.deps.bootstrapEnabled === true,
     };
   }

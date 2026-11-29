@@ -1,5 +1,5 @@
 import type { SqlClient } from "../control_plane/control_plane_types.js";
-import type { Binding, ConversationNotice, EnsureRequest, Execution } from "./conversation_types.js";
+import type { Binding, ConversationNotice, ConversationNoticeContent, EnsureRequest, Execution } from "./conversation_types.js";
 
 export class ConversationRepository {
   constructor(private readonly sql: SqlClient) {}
@@ -14,8 +14,8 @@ export class ConversationRepository {
   async list(account: string, namespace: string): Promise<Binding[]> {
     return await this.sql<Binding[]>`SELECT * FROM conversation_bindings WHERE account_id=${account} AND namespace=${namespace} ORDER BY external_key`;
   }
-  async reserve(account: string, namespace: string, key: string, id: string, model: string, request: EnsureRequest | null, phase: string, notices: string[], firstInputIsInitial = false): Promise<boolean> {
-    const entries: ConversationNotice[] = notices.map((text, index) => ({ id: `notice:${index}`, text, at: new Date().toISOString() }));
+  async reserve(account: string, namespace: string, key: string, id: string, model: string, request: EnsureRequest | null, phase: string, notices: ConversationNoticeContent[], firstInputIsInitial = false): Promise<boolean> {
+    const entries: ConversationNotice[] = notices.map((notice, index) => ({ ...notice, id: `notice:${index}`, at: new Date().toISOString() }));
     const rows = await this.sql<Execution[]>`WITH binding AS (INSERT INTO conversation_bindings
       (account_id, namespace, external_key, session_id, active_session_id, selected_model, creation_request, phase, notices, first_input_is_initial_instruction)
       VALUES (${account}, ${namespace}, ${key}, ${id}, ${id}, ${model}, ${request === null ? null : this.sql.json(request as never)}, ${phase}, ${this.sql.json(entries)}, ${firstInputIsInitial})

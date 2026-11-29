@@ -75,3 +75,20 @@ describe("persistent instruction API", () => {
     } satisfies Partial<PersistentSessionError>);
   });
 });
+
+it.each([
+  ["en", "bootstrap_unavailable", "model_missing", { model: "Model A", node: "Node B" }, "Default model Model A is unavailable on Node B."],
+  ["ja", "bootstrap_unavailable", "profile_missing", { profile: "Agent A", node: "Node B" }, "ノード Node B にプロファイル Agent A がありません。"],
+  ["en", "bootstrap_disabled", undefined, undefined, "Default persistent session creation is disabled."],
+  ["en", "INVALID_MODEL_PRESET", "no_connected_node", undefined, "No nodes are connected. Connect a node and try again."],
+  ["en", "bootstrap_unavailable", "future_reason", {}, "서버 원문"],
+] as const)("displays the %s %s %s response", async (language, code, reason, values, message) => {
+  const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+    error: { code, message: "서버 원문" }, reason, values,
+  }, { status: code === "INVALID_MODEL_PRESET" ? 422 : 409 }));
+  const api = createPersistentSessionsApi(request, createI18n(language).t);
+  const result = code === "INVALID_MODEL_PRESET"
+    ? api.create({ display_name: "PAS", agent_id: "agent", initial_instruction: "", settings: { default_model: { model_preset: "model-a", reasoning_effort: null } } })
+    : api.bootstrap();
+  await expect(result).rejects.toMatchObject({ code, message });
+});

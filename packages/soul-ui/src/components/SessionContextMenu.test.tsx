@@ -4,6 +4,8 @@
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { createI18n, type Language } from "@soulstream/i18n";
+import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SessionContextMenu } from "./SessionContextMenu";
@@ -11,22 +13,21 @@ import { SessionContextMenu } from "./SessionContextMenu";
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean })
   .IS_REACT_ACT_ENVIRONMENT = true;
 
-async function renderMenu(props: Partial<React.ComponentProps<typeof SessionContextMenu>> = {}) {
+async function renderMenu(props: Partial<React.ComponentProps<typeof SessionContextMenu>> = {}, language?: Language) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   const onClose = vi.fn();
 
   await act(async () => {
-    root.render(
-      createElement(SessionContextMenu, {
-        contextMenu: { x: 10, y: 20, sessionId: "session-a" },
-        onClose,
-        getSessionName: () => "Session A",
-        resolveSessionIds: (sessionId: string) => [sessionId],
-        ...props,
-      }),
-    );
+    const menu = createElement(SessionContextMenu, {
+      contextMenu: { x: 10, y: 20, sessionId: "session-a" },
+      onClose,
+      getSessionName: () => "Session A",
+      resolveSessionIds: (sessionId: string) => [sessionId],
+      ...props,
+    });
+    root.render(language ? createElement(I18nextProvider, { i18n: createI18n(language), children: menu }) : menu);
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
@@ -163,6 +164,17 @@ describe("SessionContextMenu", () => {
     expect(item.getAttribute("aria-disabled") ?? item.getAttribute("data-disabled")).toBeTruthy();
     expect(findMenuItem("리밋이 풀릴 때 재개").querySelector("[role='status']")?.textContent)
       .toContain("현재 세션이 사용량 제한으로 중단된 상태가 아닙니다.");
+  });
+
+  it.each([
+    ["reset_time_missing", "使用量制限の解除時刻を確認できません。"],
+    ["future_reason", "서버 원문"],
+  ])("shows the Japanese menu description for %s with a server-text fallback", async (reasonCode, message) => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({
+      eligible: false, reason_code: reasonCode, reason: "서버 원문", resets_at: null, schedule: null,
+    }) as Response);
+    ({ container, root } = await renderMenu({}, "ja"));
+    expect(document.querySelector('[role="menu"]')?.textContent).toContain(message);
   });
 
   it("shows the local reservation time only after the schedule API succeeds", async () => {

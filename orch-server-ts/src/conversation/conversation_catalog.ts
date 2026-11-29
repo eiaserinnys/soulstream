@@ -9,6 +9,7 @@ export type ConversationModel = {
   reason?: string;
   group?: ConversationModelGroup;
   reason_code?: string;
+  default_model_label?: string;
   resets_at?: string;
 };
 export type ConversationModelReply = { models: ConversationModel[] };
@@ -80,6 +81,7 @@ export class ConversationCatalog {
       const first = defaults[0]!;
       models.unshift({ id: "default", label: firstAvailable ? `기본 모델 (${firstAvailable.label})` : "기본 모델",
         available: Boolean(firstAvailable),
+        ...(firstAvailable ? { default_model_label: firstAvailable.label } : {}),
         ...(!firstAvailable && first.reason ? { reason: first.reason } : {}),
         ...(!firstAvailable && first.reason_code ? { reason_code: first.reason_code } : {}),
         ...(!firstAvailable && first.resets_at ? { resets_at: first.resets_at } : {}),
