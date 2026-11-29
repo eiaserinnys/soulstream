@@ -96,7 +96,7 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
   const [modelFilter, setModelFilter] = useState<UsageStatsModelOption>(ALL_MODEL_FILTER);
   const [projectFilter, setProjectFilter] = useState<ProjectFilter>(ALL_PROJECT_FILTER);
   const [measure, setMeasure] = useState<Measure>('tokens');
-  const [includeCacheRead, setIncludeCacheRead] = useState(false);
+  const [includeCacheRead, setIncludeCacheRead] = useState(true);
   const [view, setView] = useState<'model' | 'project'>('model');
 
   const query = useMemo<UsageStatsQuery>(() => ({
@@ -139,14 +139,14 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
   const activeAggregate = selectedDate
     ? selectedDetail?.totals ?? null
     : overview?.totals ?? null;
-  const cacheSplit = formatUsageStatsCacheSplit(activeAggregate?.metrics, activeAggregate?.coverage);
+  const cacheSplit = formatUsageStatsCacheSplit(activeAggregate?.metrics, activeAggregate?.coverage, includeCacheRead);
   const detailLoading = selectedDate !== null && !selectedDetail && state === 'loading';
   const tokenValue = detailLoading
     ? '불러오는 중…'
-    : activeAggregate ? formatUsageStatsValue(activeAggregate.metrics, activeAggregate.coverage, 'tokens') : '미기록';
+    : activeAggregate ? formatUsageStatsValue(activeAggregate.metrics, activeAggregate.coverage, 'tokens', false, includeCacheRead) : '미기록';
   const costValue = detailLoading
     ? '불러오는 중…'
-    : activeAggregate ? formatUsageStatsValue(activeAggregate.metrics, activeAggregate.coverage, 'cost', false, true) : '미확인';
+    : activeAggregate ? formatUsageStatsValue(activeAggregate.metrics, activeAggregate.coverage, 'cost', false, includeCacheRead) : '미확인';
   const coverageLabel = activeAggregate
     ? formatUsageStatsCoverage(
       activeAggregate.coverage.priced_total_tokens,

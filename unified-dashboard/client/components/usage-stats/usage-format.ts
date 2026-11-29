@@ -46,10 +46,12 @@ export function usageValue(
     : `${usageNumber(value, metric, locale)}${partial ? "+" : ""}`;
 }
 
-export function usageCacheSplit(metrics: Metrics | null | undefined, coverage: Coverage | null | undefined, t: AdminTranslate, locale: string | undefined) {
+export function usageCacheSplit(metrics: Metrics | null | undefined, coverage: Coverage | null | undefined, includeCacheRead: boolean, t: AdminTranslate, locale: string | undefined) {
+  const rule = includeCacheRead ? "admin.stats.cacheReadIncludedRule" : "admin.stats.cacheReadExcludedRule";
+  const valueLabel = includeCacheRead ? "admin.stats.cacheReadValueIncluded" : "admin.stats.cacheReadValueExcluded";
   if (!metrics || !coverage) return {
-    cacheReadLine: t("admin.stats.cacheReadExcludedRule"),
-    cacheReadCostLine: t("admin.stats.cacheReadIncludedRule"),
+    cacheReadLine: t(rule),
+    cacheReadCostLine: t(rule),
   };
   const tokens = metrics.cache_read;
   const partial = coverage.token_partials.cache_read;
@@ -57,10 +59,10 @@ export function usageCacheSplit(metrics: Metrics | null | undefined, coverage: C
   return {
     cacheReadLine: tokens === null || (tokens === 0 && partial)
       ? t("admin.stats.cacheReadMissing")
-      : t("admin.stats.cacheReadTokens", { value: `${usageNumber(tokens, "tokens", locale)}${partial ? "+" : ""}` }),
+      : t(valueLabel, { value: `${usageNumber(tokens, "tokens", locale)}${partial ? "+" : ""}` }),
     cacheReadCostLine: cost.known_cost_usd === null || (cost.known_cost_usd === 0 && cost.is_partial)
       ? t("admin.stats.cacheReadUnknownCost")
-      : t("admin.stats.cacheReadCost", { value: `${usageNumber(cost.known_cost_usd, "cost", locale)}${cost.is_partial ? "+" : ""}` }),
+      : t(valueLabel, { value: `${usageNumber(cost.known_cost_usd, "cost", locale)}${cost.is_partial ? "+" : ""}` }),
   };
 }
 

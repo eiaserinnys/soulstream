@@ -115,7 +115,7 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
   const [selectedProject, setSelectedProject] = useState<SelectedProject | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [metric, setMetric] = useState<Metric>("tokens");
-  const [includeCacheRead, setIncludeCacheRead] = useState(false);
+  const [includeCacheRead, setIncludeCacheRead] = useState(true);
   const [view, setView] = useState<"model" | "project">("model");
   const projectId = selectedProject?.value ?? null;
   const requester = request ?? fetch;
@@ -199,7 +199,7 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
   const cacheSplit = usageCacheSplit(
     overviewLoading || detailLoading ? null : displayedAggregate?.metrics,
     overviewLoading || detailLoading ? null : displayedAggregate?.coverage,
-    t, locale,
+    includeCacheRead, t, locale,
   );
   const coverageLabel = displayedAggregate ? usageCoverage(
     displayedAggregate.coverage.priced_total_tokens,
@@ -262,7 +262,7 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
     if (overviewLoading || detailLoading) return "";
     if (beforeCoverage) return metricName === "tokens" ? t("admin.stats.missingUsage") : t("admin.stats.unknownCost");
     return displayedAggregate
-      ? usageValue(displayedAggregate.metrics, displayedAggregate.coverage, metricName, false, metricName === "cost", t, locale)
+      ? usageValue(displayedAggregate.metrics, displayedAggregate.coverage, metricName, false, includeCacheRead, t, locale)
       : t("admin.stats.missingUsage");
   };
   const shownError = state === "forbidden" || state === "error";

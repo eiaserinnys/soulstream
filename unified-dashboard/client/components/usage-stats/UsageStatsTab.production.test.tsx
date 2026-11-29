@@ -40,7 +40,7 @@ it("starts with the current Korea calendar date and makes one overview request",
   const summary = document.querySelector(".usage-stats-summary");
   expect(summary).not.toBeNull();
   const [tokenMetric, costMetric] = summary?.querySelectorAll(".usage-stats-summary-metric") ?? [];
-  expect(tokenMetric?.lastElementChild?.textContent).toBe("캐시 읽기 제외");
+  expect(tokenMetric?.lastElementChild?.textContent).toBe("캐시 읽기 포함");
   expect(costMetric?.lastElementChild?.textContent).toBe("캐시 읽기 포함");
   expect(summary?.querySelector(".usage-stats-share-list")).toBeNull();
   expect(summary?.querySelectorAll("details")).toHaveLength(0);
@@ -182,6 +182,24 @@ function overview(
   };
 }
 
+it("keeps summary values and cache labels in step with the cache control", async () => {
+  request.mockResolvedValue(jsonResponse(overview(100, {}, cacheSplitAggregate())));
+  await act(async () => root.render(<UsageStatsTab request={request} />));
+  const [tokens, cost] = document.querySelectorAll(".usage-stats-summary-metric");
+  expect(tokens.querySelector("strong")?.textContent).toBe("160");
+  expect(tokens.lastElementChild?.textContent).toBe("캐시 읽기 60 포함");
+  expect(cost.querySelector("strong")?.textContent).toBe("$123.45");
+  expect(cost.lastElementChild?.textContent).toBe("캐시 읽기 $45.00 포함");
+  await act(async () => cacheToggle("캐시 제외").click());
+  expect(tokens.querySelector("strong")?.textContent).toBe("100");
+  expect(tokens.lastElementChild?.textContent).toBe("캐시 읽기 60 제외");
+  expect(cost.querySelector("strong")?.textContent).toBe("$78.45");
+  expect(cost.lastElementChild?.textContent).toBe("캐시 읽기 $45.00 제외");
+  await act(async () => cacheToggle("캐시 포함").click());
+  expect(tokens.querySelector("strong")?.textContent).toBe("160");
+  expect(cost.querySelector("strong")?.textContent).toBe("$123.45");
+});
+
 it("shows the cache split and uses provider tokens for the coverage denominator", async () => {
   request.mockResolvedValue(jsonResponse(overview(100, {}, cacheSplitAggregate({}, { missing_usage_turns: 2 }))));
 
@@ -189,7 +207,7 @@ it("shows the cache split and uses provider tokens for the coverage denominator"
 
   const summary = document.querySelector(".usage-stats-summary")!;
   const [tokenMetric, costMetric] = summary.querySelectorAll(".usage-stats-summary-metric");
-  expect(tokenMetric.lastElementChild?.textContent).toBe("캐시 읽기 60 제외");
+  expect(tokenMetric.lastElementChild?.textContent).toBe("캐시 읽기 60 포함");
   expect(costMetric?.lastElementChild?.textContent).toBe("캐시 읽기 $45.00 포함");
   expect(summary.querySelector(".usage-stats-share-list")).toBeNull();
   expect(summary.querySelectorAll("details")).toHaveLength(0);
@@ -201,7 +219,7 @@ it("shows the cache split and uses provider tokens for the coverage denominator"
   expect(Array.from(meta?.children ?? [], child => child.textContent)).toEqual(["미기록 턴 2", "기록 토큰 50% 환산"]);
 });
 
-it("switches only graph and comparison values between cache-excluded and included metrics", async () => {
+it("switches summary, graph and comparison values between cache-excluded and included metrics", async () => {
   const first = chartAggregate(100, 160, 4, 2, 2);
   const second = chartAggregate(100, 240, 8, 3, 5);
   const totals = chartAggregate(200, 400, 12, 5, 7);
@@ -237,6 +255,7 @@ it("switches only graph and comparison values between cache-excluded and include
   const summary = document.querySelector(".usage-stats-summary")!;
   const summaryBefore = summary.textContent;
   expect(summary.querySelectorAll(".usage-stats-summary-metric")[1]?.textContent).toContain("$12.00");
+  await act(async () => cacheToggle("캐시 제외").click());
   const comparisonList = () => [...document.querySelectorAll(".usage-stats-share-list")]
     .find(list => list.textContent?.includes("Claude"))!;
   const comparisonValues = () => [...comparisonList().querySelectorAll(".usage-stats-share-row")]
@@ -309,7 +328,7 @@ it("marks partial cache split values and coverage", async () => {
   await act(async () => root.render(<UsageStatsTab request={request} />));
 
   const summary = document.querySelector(".usage-stats-summary")!;
-  expect(summary.querySelectorAll(".usage-stats-summary-metric")[0]?.lastElementChild?.textContent).toBe("캐시 읽기 60+ 제외");
+  expect(summary.querySelectorAll(".usage-stats-summary-metric")[0]?.lastElementChild?.textContent).toBe("캐시 읽기 60+ 포함");
   expect(summary.querySelectorAll(".usage-stats-summary-metric")[1]?.lastElementChild?.textContent).toBe("캐시 읽기 $45.00+ 포함");
   expect(summary.querySelector(".usage-stats-share-list")).toBeNull();
   expect(summary.textContent).toContain("일부만 환산");
@@ -721,7 +740,7 @@ it("distinguishes an unknown empty range from explicit zero without input guidan
   expect(responseQuery(1).get("period")).toBe("month");
   expect(document.querySelector(".usage-stats-chart-message")?.textContent).toBe("이 기간에 기록이 없습니다");
   const zeroSummary = document.querySelector(".usage-stats-summary")!;
-  expect(zeroSummary.querySelector(".usage-stats-summary-metric")?.lastElementChild?.textContent).toBe("캐시 읽기 0 제외");
+  expect(zeroSummary.querySelector(".usage-stats-summary-metric")?.lastElementChild?.textContent).toBe("캐시 읽기 0 포함");
   expect(zeroSummary.querySelectorAll(".usage-stats-summary-metric")[1]?.lastElementChild?.textContent).toBe("캐시 읽기 $0.00 포함");
   expect(zeroSummary.querySelector(".usage-stats-share-list")).toBeNull();
   expect(document.querySelector(".usage-stats-input-material")).toBeNull();

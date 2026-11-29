@@ -72,10 +72,14 @@ test("485 E1 production ConfigModal flow with controlled statistics transport", 
   const stats = dialog.locator(".usage-stats-tab");
   await expect(stats.locator("[data-bucket-index]")).toHaveCount(7);
   await expect(stats.locator(".usage-stats-share-list").filter({ hasText: "모델 미상" })).toContainText("모델 미상");
-  await expectCacheReadToggle(stats, "캐시 제외");
+  await expectCacheReadToggle(stats, "캐시 포함");
   await expectCacheSplitSummary(stats);
-  await expect(stats.locator(".usage-stats-axis-label")).toHaveText("100");
+  await expect(stats.locator(".usage-stats-axis-label")).toHaveText("140");
   const initialModelRow = stats.locator(".usage-stats-share-list").filter({ hasText: "모델 미상" }).locator(".usage-stats-share-row");
+  await expect(initialModelRow.locator(".usage-stats-share-value")).toHaveText("140");
+  await stats.getByRole("group", { name: "캐시 읽기" }).getByRole("button", { name: "캐시 제외" }).click();
+  await expectCacheReadToggle(stats, "캐시 제외");
+  await expect(stats.locator(".usage-stats-axis-label")).toHaveText("100");
   await expect(initialModelRow.locator(".usage-stats-share-value")).toHaveText("100");
   await stats.getByRole("group", { name: "캐시 읽기" }).getByRole("button", { name: "캐시 포함" }).click();
   await expectCacheReadToggle(stats, "캐시 포함");
@@ -96,7 +100,7 @@ test("485 E1 production ConfigModal flow with controlled statistics transport", 
     expect(requests).toHaveLength(2);
     await expect(stats.getByRole("combobox", { name: "모델" })).toContainText("원문 모델");
     await expect(stats.locator(".usage-stats-summary > .usage-stats-share-list")).toHaveCount(0);
-    await expect(stats.locator(".usage-stats-summary-metric").first()).toContainText("캐시 읽기 제외");
+    await expect(stats.locator(".usage-stats-summary-metric").first()).toContainText("캐시 읽기 포함");
     await expect(stats.locator(".usage-stats-summary-metric").nth(1)).toContainText("캐시 읽기 포함");
     await stats.getByRole("combobox", { name: "모델" }).click();
     await expect(page.getByRole("option", { name: "공급자 미확인 · 원문 모델", exact: true })).toBeVisible();
@@ -365,8 +369,8 @@ async function chooseStatsOption(dialog: Locator, page: Page, field: string, opt
 
 async function expectCacheSplitSummary(stats: Locator) {
   const summary = stats.locator(".usage-stats-summary");
-  await expect(summary.locator(".usage-stats-summary-metric").first()).toContainText("4200만");
-  await expect(summary.locator(".usage-stats-summary-metric").first()).toContainText("캐시 읽기 12.3억+ 제외");
+  await expect(summary.locator(".usage-stats-summary-metric").first()).toContainText("12.7억");
+  await expect(summary.locator(".usage-stats-summary-metric").first()).toContainText("캐시 읽기 12.3억+ 포함");
   await expect(summary.locator(".usage-stats-summary-metric").nth(1)).toContainText("캐시 읽기 $1,234.56+ 포함");
   await expect(summary.locator(".usage-stats-share-list")).toHaveCount(0);
   await expect(summary.locator(".usage-stats-summary-meta")).toContainText("기록 토큰 50% 환산");

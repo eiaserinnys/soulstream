@@ -143,13 +143,17 @@ describe("usage statistics formatting", () => {
       cacheReadExclude: "캐시 제외",
       cacheReadInclude: "캐시 포함",
     });
-    expect(formatUsageStatsCacheSplit(null, null)).toEqual({
-      cacheReadLine: "캐시 읽기 제외",
+    expect(formatUsageStatsCacheSplit(null, null, true)).toEqual({
+      cacheReadLine: "캐시 읽기 포함",
       cacheReadCostLine: "캐시 읽기 포함",
     });
-    expect(formatUsageStatsCacheSplit(splitMetrics(), coverageWith())).toEqual({
-      cacheReadLine: "캐시 읽기 60 제외",
+    expect(formatUsageStatsCacheSplit(splitMetrics(), coverageWith(), true)).toEqual({
+      cacheReadLine: "캐시 읽기 60 포함",
       cacheReadCostLine: "캐시 읽기 $45.00 포함",
+    });
+    expect(formatUsageStatsCacheSplit(splitMetrics(), coverageWith(), false)).toEqual({
+      cacheReadLine: "캐시 읽기 60 제외",
+      cacheReadCostLine: "캐시 읽기 $45.00 제외",
     });
     const partialCosts = splitMetrics();
     partialCosts.reference_cost_breakdown = {
@@ -158,9 +162,9 @@ describe("usage statistics formatting", () => {
     };
     expect(formatUsageStatsCacheSplit(
       partialCosts,
-      coverageWith({ cache_read: true, ordinary_input: true, provider_total_tokens: true }),
+      coverageWith({ cache_read: true, ordinary_input: true, provider_total_tokens: true }), true,
     )).toEqual({
-      cacheReadLine: "캐시 읽기 60+ 제외",
+      cacheReadLine: "캐시 읽기 60+ 포함",
       cacheReadCostLine: "캐시 읽기 $45.00+ 포함",
     });
   });
@@ -173,7 +177,7 @@ describe("usage statistics formatting", () => {
       cache_read: { known_cost_usd: null, is_partial: true },
       non_cache: { known_cost_usd: null, is_partial: true },
     };
-    expect(formatUsageStatsCacheSplit(missing, coverageWith({ cache_read: true, ordinary_input: true }))).toEqual({
+    expect(formatUsageStatsCacheSplit(missing, coverageWith({ cache_read: true, ordinary_input: true }), true)).toEqual({
       cacheReadLine: "캐시 읽기 미기록",
       cacheReadCostLine: "캐시 읽기 미확인",
     });
@@ -185,7 +189,7 @@ describe("usage statistics formatting", () => {
       cache_read: { known_cost_usd: 0, is_partial: true },
       non_cache: { known_cost_usd: 0, is_partial: true },
     };
-    expect(formatUsageStatsCacheSplit(partialZero, coverageWith({ cache_read: true, ordinary_input: true }))).toEqual({
+    expect(formatUsageStatsCacheSplit(partialZero, coverageWith({ cache_read: true, ordinary_input: true }), true)).toEqual({
       cacheReadLine: "캐시 읽기 미기록",
       cacheReadCostLine: "캐시 읽기 미확인",
     });
@@ -197,8 +201,8 @@ describe("usage statistics formatting", () => {
       cache_read: { known_cost_usd: 0, is_partial: false },
       non_cache: { known_cost_usd: 0, is_partial: false },
     };
-    expect(formatUsageStatsCacheSplit(measuredZero, coverageWith())).toEqual({
-      cacheReadLine: "캐시 읽기 0 제외",
+    expect(formatUsageStatsCacheSplit(measuredZero, coverageWith(), true)).toEqual({
+      cacheReadLine: "캐시 읽기 0 포함",
       cacheReadCostLine: "캐시 읽기 $0.00 포함",
     });
   });
@@ -206,9 +210,9 @@ describe("usage statistics formatting", () => {
   it("does not spread partial marks across independent cache lines", () => {
     const result = formatUsageStatsCacheSplit(
       splitMetrics(),
-      coverageWith({ ordinary_input: true }),
+      coverageWith({ ordinary_input: true }), true,
     );
-    expect(result.cacheReadLine).toBe("캐시 읽기 60 제외");
+    expect(result.cacheReadLine).toBe("캐시 읽기 60 포함");
     expect(result.cacheReadCostLine).toBe("캐시 읽기 $45.00 포함");
 
     const components = splitMetrics();
@@ -216,7 +220,7 @@ describe("usage statistics formatting", () => {
       cache_read: { known_cost_usd: 45, is_partial: true },
       non_cache: { known_cost_usd: 78.45, is_partial: false },
     };
-    expect(formatUsageStatsCacheSplit(components, coverageWith()).cacheReadCostLine).toBe("캐시 읽기 $45.00+ 포함");
+    expect(formatUsageStatsCacheSplit(components, coverageWith(), true).cacheReadCostLine).toBe("캐시 읽기 $45.00+ 포함");
   });
 
   it("guards the cost row with provider_total_tokens instead of total_tokens", () => {
