@@ -1,3 +1,4 @@
+import { useLiveSignalStore } from '../store/liveSignalStore';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { createApiClient } from '../api/client';
 import { applySessionUpdated, toSession } from '../api/mappers';
@@ -292,6 +293,9 @@ export function useSessionsStream() {
 
   const applyCatalogEvent = useCallback((type: string, data: any) => {
     if (!isCurrentScope()) return;
+    const changedSession = type === 'session_created' ? data?.session?.agent_session_id ?? data?.session?.agentSessionId
+      : type === 'session_deleted' || (type === 'session_updated' && data?.status !== undefined) ? data?.agentSessionId ?? data?.agent_session_id : undefined;
+    if (typeof changedSession === 'string') useLiveSignalStore.getState().sessionChanged(changedSession);
     switch (type) {
       case 'session_created': {
         const raw = data?.session as Record<string, unknown> | undefined;
@@ -359,6 +363,7 @@ export function useSessionsStream() {
         break;
       }
       case 'card_updated':
+        if (typeof data?.cardId === 'string') useLiveSignalStore.getState().cardUpdated(typeof data.folderId === 'string' ? data.folderId : null, data.cardId);
         if (api && typeof data?.cardId === 'string') {
           // 화면이 이미 아는 카드만 상세를 다시 읽는다. 새 카드는 목록 무효화가 목록 조회로 데려온다.
           const cards = useCardStore.getState();
@@ -406,8 +411,12 @@ export function useSessionsStream() {
       if (meta) instanceIdRef.current = meta.instanceId;
       if (type !== 'session_list' && eventId) lastEventIdRef.current = eventId;
     },
+    onOpen: () => {
+      if (isCurrentScope()) useLiveSignalStore.getState().connected();
+    },
     onError: (error) => {
       if (!isCurrentScope()) return;
+      useLiveSignalStore.getState().disconnected();
       if (!useSessionStore.getState().catalogReady) {
         useSessionStore.getState().markCatalogLoadFailed();
       }

@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { removeRepresentedAttachmentPathNotes } from "../../lib/attachment-path-notes";
 import { stripEventTruncationSuffix } from "../../lib/event-truncation-display";
-import { memo, useState, type ReactNode } from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 import type { ChatMessage } from "../../lib/flatten-tree";
 import type { ChatAttachmentItem } from "../../lib/chat-attachment-model";
 import { useChatAttachments } from "../../hooks/useChatAttachments";
@@ -69,6 +69,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({ msg, llmContext, 
   onRestoreDelivery?: (text: string) => void;
 }) {
   const { t } = useTranslation();
+  const readContext = useMemo(() => sessionId ? { type: "session" as const, id: sessionId } : undefined, [sessionId]);
   const hasAttachmentSignal = msg.role === "user" || msg.role === "intervention" || msg.role === "assistant"
     ? Boolean(msg.attachmentIds?.length || msg.attachmentPaths?.length || msg.attachmentCount || msg.attachmentDisplayIds?.length)
     : false;
@@ -139,7 +140,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({ msg, llmContext, 
         presentation={presentation}
         attachments={attachmentSlot}
         representedAttachments={attachmentItems}
-        readContext={sessionId ? { type: "session", id: sessionId } : undefined}
+        readContext={readContext}
         {...(deliveryFailure ? { deliveryFailure } : {})}
       />;
       break;
@@ -160,7 +161,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({ msg, llmContext, 
             contentLayout={isSupportedChatUiPublication(msg.ui) ? "structured" : "text"}
             attachments={attachmentSlot}
             representedAttachments={attachmentItems}
-            readContext={sessionId ? { type: "session", id: sessionId } : undefined}
+            readContext={readContext}
           >
             <ChatUiMessage ui={msg.ui} content={msg.content} presentation={presentation} sessionId={sessionId} />
           </AssistantMessage>
@@ -172,7 +173,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({ msg, llmContext, 
             narration={narration}
             attachments={attachmentSlot}
             representedAttachments={attachmentItems}
-            readContext={sessionId ? { type: "session", id: sessionId } : undefined}
+            readContext={readContext}
           />;
       break;
     case "tool":

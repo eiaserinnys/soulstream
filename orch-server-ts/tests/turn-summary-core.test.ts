@@ -649,6 +649,21 @@ describe("turn summary model chain", () => {
     expect(codex.generate).not.toHaveBeenCalled();
   });
 
+  it("omits effort for a catalog preset without supported efforts and retains it for one that supports them", async () => {
+    const settings = summarySettingsReader({
+      turn: { enabled: true, model_presets: ["claude-haiku"] },
+      session: { enabled: false, model_presets: [] },
+    });
+    const path = fileURLToPath(new URL("../config/turn-summary.yaml", import.meta.url));
+    const service = new TurnSummaryConfigService(path, { warn: vi.fn() }, repositoryModelCatalog(), settings);
+    const { chain, claude } = build();
+    await chain.summarize(input, service.read());
+    expect(claude.generate.mock.calls[0]![0]).not.toHaveProperty("reasoningEffort");
+    settings.set({ turn: { enabled: true, model_presets: ["claude-sonnet"] }, session: { enabled: false, model_presets: [] } });
+    await chain.summarize(input, service.read());
+    expect(claude.generate.mock.calls[1]![0]).toHaveProperty("reasoningEffort");
+  });
+
   it.each(["CLAUDE_USAGE_LIMIT", "CLAUDE_UNAVAILABLE"])(
     "moves on to gemini-4-hydrogen on %s with the fallback time limit and a single attempt",
     async (code) => {
@@ -680,6 +695,19 @@ describe("turn summary model chain", () => {
     expect(codex.generate).toHaveBeenCalledTimes(1);
     expect(codex.generate.mock.calls[0]![1]).toMatchObject({ model: "gpt-5.6-luna", timeoutMs: 75_000 });
     expect(codex.generate.mock.calls[0]![2]).toMatchObject({ maxAttempts: 1 });
+  });
+
+  it("moves on after a timeout when the handoff flag is set", async () => {
+    const { chain, antigravity } = build({ claude: () => { throw coded("CLAUDE_TIMEOUT"); } });
+    const result = await chain.summarize(input, { ...chainConfig, fallbackOnAnyError: ["turn"] });
+    expect(result.model).toBe("gemini-4-hydrogen");
+    expect(antigravity.generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the enabled session chain's timeout behavior when only turn fallback is enabled", async () => {
+    const { chain, codex } = build({ purpose: "session", claude: () => { throw coded("CLAUDE_TIMEOUT"); } });
+    await expect(chain.summarize(input, { ...chainConfig, fallbackOnAnyError: ["turn"] })).rejects.toMatchObject({ cause: { code: "CLAUDE_TIMEOUT" } });
+    expect(codex.generate).not.toHaveBeenCalled();
   });
 
   it("does not move on when claude times out", async () => {

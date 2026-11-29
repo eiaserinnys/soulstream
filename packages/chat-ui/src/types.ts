@@ -1,3 +1,5 @@
+import type { CardStatus } from "../../wire-schema/generated/typescript/index.js";
+
 export const CHAT_UI_LIMITS = {
   maxDocumentBytes: 131072, // 입력을 JSON으로 직렬화한 UTF-8 길이
   maxNodes: 200,
@@ -77,6 +79,17 @@ export type BadgeValue = { label: string; tone: Tone };
 export type LinkValue = { label: string; url: string };
 export type Cell = DisplayValue | BadgeValue | LinkValue | null;
 
+export type LiveCardStatus = CardStatus;
+/** Where a bound list reads its current rows. Values are fetched with the viewer's login and never stored in the document. */
+export type LiveListBinding =
+  | { source: "card"; card_ids: string[] }
+  | { source: "card_list"; folder_id?: string; statuses?: LiveCardStatus[]; include_completed?: boolean; limit?: number }
+  | { source: "session"; session_ids: string[] }
+  | { source: "node"; node_ids?: string[] };
+export type LiveStatsBinding = { source: "node"; node_id: string };
+export type StatsTile = { label: string; value: DisplayValue; unit?: Key; note?: string; tone?: Tone };
+export type ListItem = { id: Key; title: string; note?: string; badge?: BadgeValue; value?: DisplayValue; url?: string };
+
 type NodeBase = { id: Key; visibleWhen?: Expr };
 export type Node = NodeBase & (
   | { kind: "heading"; level: 1 | 2 | 3; parts: TextPart[] }
@@ -89,10 +102,12 @@ export type Node = NodeBase & (
   | { kind: "button"; label: string; action: Action }
   | { kind: "entity"; label: string; details: TextPart[]; source?: Key }
   | { kind: "citation"; source: Key }
-  | { kind: "stats"; label?: string; tiles: Array<{ label: string; value: DisplayValue; unit?: Key; note?: string; tone?: Tone }> }
+  | { kind: "stats"; label?: string; tiles: StatsTile[]; live?: undefined }
+  | { kind: "stats"; label?: string; live: LiveStatsBinding; tiles?: undefined }
   | { kind: "badge"; label: string; tone: Tone }
   | { kind: "table"; label?: string; columns: Array<{ key: Key; label: string; type?: "text" | "number" | "badge" | "link"; wrap?: boolean; unit?: Key }>; rows: Array<Record<Key, Cell>> }
-  | { kind: "list"; label?: string; numbered?: boolean; items: Array<{ id: Key; title: string; note?: string; badge?: BadgeValue; value?: DisplayValue; url?: string }> }
+  | { kind: "list"; label?: string; numbered?: boolean; items: ListItem[]; live?: undefined }
+  | { kind: "list"; label?: string; numbered?: boolean; live: LiveListBinding; items?: undefined }
   | { kind: "bars"; label?: string; unit?: Key; max?: number; series?: Array<{ key: Key; label: string }>; items: Array<{ label: string; value: number | number[]; tone?: Tone; excluded?: boolean }> }
   | { kind: "line"; label?: string; unit?: Key; series: Array<{ label: string; points: Array<{ x: string; y: number }> }>; baseline?: { value: number; label: string } }
   | { kind: "steps"; items: Array<{ title: string; state: "done" | "current" | "pending" | "failed"; note?: string; time?: string }> }

@@ -74,7 +74,7 @@ export function useInitialCatalogLoad(enabled: boolean): CatalogLoadState {
           return;
         }
         const store = useDashboardStore.getState();
-        const catalog = { folders: data.folders, sessions: data.sessions ?? {} };
+        const catalog = { ...store.catalog, folders: data.folders, sessions: data.sessions ?? {} };
         store.setCatalog(catalog);
         setLoadState({ status: "ready", message: null });
 

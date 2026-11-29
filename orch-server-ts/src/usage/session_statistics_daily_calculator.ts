@@ -3,6 +3,8 @@ import { createSessionStatisticsDailyState, SESSION_STATISTICS_DAILY_AGGREGATION
 import { sessionStatisticsDate } from "./session_statistics_scope.js";
 import type { SessionStatisticsReadRequest, SessionStatisticsRepositoryPort } from "./session_statistics_types.js";
 
+const DAILY_SLICE_STATEMENT_TIMEOUT_MS = 180_000;
+
 export function statisticsShiftDay(day: string, count: number): string {
   const date = new Date(`${day}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + count);
@@ -76,7 +78,7 @@ export async function calculateSessionStatisticsDay(repository: SessionStatistic
     }
     const maximum = selected >= recentSince && maxima !== undefined ? maxima.get(selected) ?? "0"
       : (await daily.sourceMax(selected, statisticsShiftDay(selected, 1))).get(selected) ?? "0";
-    const read = await readSlice(globalInput, selected);
+    const read = await readSlice(globalInput, selected, { statementTimeoutMs: DAILY_SLICE_STATEMENT_TIMEOUT_MS });
     await daily.save(createSessionStatisticsDailyState(read, selected, catalog), maximum);
     computed = true;
   });

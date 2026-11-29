@@ -1,3 +1,4 @@
+import { retainEqualValue } from "../lib/structural-sharing";
 import type { PendingAttention, SessionNotice } from "@soulstream/wire-schema/session-feed-contract";
 import type { SessionSummary } from "../shared/types";
 import type { SessionUpdatedStreamEvent } from "../shared/stream-events";
@@ -77,9 +78,9 @@ export function applySessionFeedDelta(
       }
     }
 
-    patch.pendingAttentions = [...byId.values()].sort(
+    patch.pendingAttentions = retainEqualValue(current.pendingAttentions, [...byId.values()].sort(
       (a, b) => b.sourceEventId - a.sourceEventId || a.id.localeCompare(b.id),
-    );
+    ));
     patch.attentionRevision = incomingGlobalRevision;
   }
 
@@ -97,9 +98,9 @@ export function applySessionFeedDelta(
         .map((notice) => [notice.id, notice]),
     );
     for (const notice of notices) journal.set(notice.id, notice);
-    patch.recentNotices = [...journal.values()]
+    patch.recentNotices = retainEqualValue(current.recentNotices, [...journal.values()]
       .sort((a, b) => b.sourceEventId - a.sourceEventId || a.id.localeCompare(b.id))
-      .slice(0, MAX_LOCAL_NOTICES);
+      .slice(0, MAX_LOCAL_NOTICES));
     patch.notificationWatermark = Math.max(
       finiteNonNegative(current.notificationWatermark),
       incomingNoticeWatermark,

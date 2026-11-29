@@ -38,6 +38,7 @@ export interface TurnSummaryTurn {
   readonly sessionId: string;
   readonly folderId: string | null;
   readonly metadata: unknown;
+  readonly modelPreset?: string | null;
   readonly turnStartEventId: number;
   readonly inputId?: string;
   readonly inputPurpose?: string;
@@ -114,7 +115,7 @@ export class TurnSummaryRepository implements TurnSummaryRepositoryPort {
   ): Promise<TurnSummaryTurn | null> {
     const sql = await this.sqlResolver.resolveSql();
     const sessionRows = await sql`
-      SELECT folder_id, metadata
+      SELECT folder_id, metadata, model_preset
       FROM sessions
       WHERE session_id = ${sessionId}
       LIMIT 1
@@ -148,6 +149,7 @@ export class TurnSummaryRepository implements TurnSummaryRepositoryPort {
       sessionId,
       folderId: nullableString(session.folder_id),
       metadata: parseJsonValue(session.metadata),
+      modelPreset: nullableString(session.model_preset),
       ...reconstructed,
       startEvidence,
       ...(speaker === undefined ? {} : { speaker }),

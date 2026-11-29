@@ -165,6 +165,7 @@ export function createLiveTurnSummaryPipeline(options: {
   });
   const pipeline = new TurnSummaryPipeline({
     repository: turnSummaryRepository,
+    modelCatalog: options.modelCatalog,
     configService,
     summarizer,
     persistentInstructionExtractor,

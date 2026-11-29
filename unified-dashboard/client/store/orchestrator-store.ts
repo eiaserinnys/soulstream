@@ -7,6 +7,7 @@
  */
 
 import { create } from "zustand";
+import { retainEqualValue } from "@seosoyoung/soul-ui/lib/structural-sharing";
 
 /** Orchestrator 노드 정보 */
 export interface OrchestratorNode {
@@ -45,24 +46,30 @@ export const useOrchestratorStore = create<
 
   setNode: (node) =>
     set((state) => {
+      const previous = state.nodes.get(node.nodeId);
+      const retained = retainEqualValue(previous, node);
+      if (retained === previous) return state;
       const next = new Map(state.nodes);
-      next.set(node.nodeId, node);
+      next.set(node.nodeId, retained);
       return { nodes: next };
     }),
 
   removeNode: (nodeId) =>
     set((state) => {
+      if (!state.nodes.has(nodeId)) return state;
       const nextNodes = new Map(state.nodes);
       nextNodes.delete(nodeId);
       return { nodes: nextNodes };
     }),
 
   setNodes: (nodes) =>
-    set(() => {
+    set((state) => {
       const map = new Map<string, OrchestratorNode>();
-      for (const n of nodes) map.set(n.nodeId, n);
+      for (const n of nodes) map.set(n.nodeId, retainEqualValue(state.nodes.get(n.nodeId), n));
+      const previous = [...state.nodes];
+      if (map.size === previous.length && [...map].every(([id, node], index) => previous[index]?.[0] === id && previous[index]?.[1] === node)) return state;
       return { nodes: map };
     }),
 
-  setConnectionStatus: (connectionStatus) => set({ connectionStatus }),
+  setConnectionStatus: (connectionStatus) => set((state) => state.connectionStatus === connectionStatus ? state : { connectionStatus }),
 }));

@@ -4,6 +4,7 @@ import { chatUiFixtureEvent, chatUiCoverageDocument, type ChatUiExample } from '
 import sonnet from './chat-ui-published/sonnet.json';
 import sol from './chat-ui-published/sol.json';
 import { displayDocuments, displayMediaDocument, displayWorstDocuments } from '../../../packages/chat-ui/fixtures/display-documents';
+import { liveDocuments, type LiveDocumentKey } from '../../../packages/chat-ui/fixtures/live-documents';
 
 export const chatUiReviewSessionId = 'public-chat-ui-flow';
 export function chatUiReviewSession(id = chatUiReviewSessionId): Session {
@@ -23,6 +24,7 @@ export function chatUiReviewHistory(search: string): HistoricalMessage[] {
   }
   if (sample === 'selmod') return chatUiAttachmentWidthHistory();
   if (sample === 'display') return chatUiDisplayHistory(params.get('doc'));
+  if (sample === 'live') return chatUiLiveHistory(params.get('doc'));
   if (sample === 'attachments' || sample === 'attachments-missing') {
     return chatUiAttachmentReviewHistory();
   }
@@ -111,6 +113,18 @@ function chatUiDisplayHistory(only: string | null): HistoricalMessage[] {
     return [
       { id: 200 + index * 2, parent_event_id: null, event_type: 'user_message', payload: { text: `${key} 보여 줘.` }, created_at: '2026-11-28T05:00:00Z' },
       { id: 201 + index * 2, parent_event_id: 200 + index * 2, event_type: 'assistant_message', payload: base.data, created_at: '2026-11-28T05:00:01Z' },
+    ];
+  }).reverse();
+}
+
+/** Live-bound documents; the review API answers their reads from the shared live fixture. */
+function chatUiLiveHistory(only: string | null): HistoricalMessage[] {
+  const keys = (Object.keys(liveDocuments) as LiveDocumentKey[]).filter(key => !only || key === only);
+  return keys.flatMap((key, index) => {
+    const base = chatUiFixtureEvent('normal', { document: liveDocuments[key], ui_id: `live_${key}`, hash: (index + 100).toString(16).padStart(64, '0') });
+    return [
+      { id: 400 + index * 2, parent_event_id: null, event_type: 'user_message', payload: { text: `${key} 실시간으로 보여 줘.` }, created_at: '2026-11-29T00:00:00Z' },
+      { id: 401 + index * 2, parent_event_id: 400 + index * 2, event_type: 'assistant_message', payload: base.data, created_at: '2026-11-29T00:00:01Z' },
     ];
   }).reverse();
 }

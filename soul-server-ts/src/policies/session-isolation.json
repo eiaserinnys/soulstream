@@ -206,9 +206,6 @@
     "list_folders": {
       "category": "allow"
     },
-    "list_live_cards": {
-      "category": "allow"
-    },
     "list_local_agents": {
       "category": "allow"
     },
@@ -427,9 +424,6 @@
     },
     "set_session_persistent": {
       "category": "deny"
-    },
-    "show_live_card_view": {
-      "category": "allow"
     },
     "start_card_work": {
       "category": "allow"

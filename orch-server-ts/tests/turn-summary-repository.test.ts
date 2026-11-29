@@ -14,6 +14,7 @@ describe("TurnSummaryRepository", () => {
     const { repository, calls } = repositoryWithResponses([
       [{
         folder_id: "folder-a",
+        model_preset: "claude-opus",
         metadata: [{ type: "caller_info", value: { source: "browser" } }],
       }],
       [
@@ -26,6 +27,7 @@ describe("TurnSummaryRepository", () => {
     await expect(repository.loadTurn("session-a", 20)).resolves.toEqual({
       sessionId: "session-a",
       folderId: "folder-a",
+      modelPreset: "claude-opus",
       metadata: [{ type: "caller_info", value: { source: "browser" } }],
       turnStartEventId: 10,
       finalResponseEventId: 19,

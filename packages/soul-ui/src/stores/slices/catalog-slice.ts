@@ -5,6 +5,7 @@
  * selectFolder/clearSelectedFolder는 viewMode와 데스크톱 좌측 네비 상태를 함께 변경하므로 full store 타입 필요.
  */
 
+import { retainEqualValue } from "../../lib/structural-sharing";
 import type { StateCreator } from "zustand";
 import type { DashboardState, DashboardActions } from "../dashboard-store-types";
 import {
@@ -59,7 +60,10 @@ export const createCatalogSlice: StateCreator<
   folderSortMode: "custom",
 
   setCatalog: (catalog) => {
-    set((state) => ({ catalog, catalogVersion: state.catalogVersion + 1 }));
+    set((state) => {
+      const next = retainEqualValue(state.catalog, catalog);
+      return next === state.catalog ? state : { catalog: next, catalogVersion: state.catalogVersion + 1 };
+    });
   },
 
   moveSessionsToFolder: (sessionIds, folderId) => {

@@ -26,11 +26,6 @@ export type SummarySection = z.infer<typeof SummarySectionSchema>;
 export type SummarySettingsValue = z.infer<typeof SummarySettingsSchema>;
 export type SummarySettingsReader = { current(): SummarySettingsValue };
 
-export const SUMMARY_SETTINGS_OFF: SummarySettingsValue = {
-  turn: { enabled: false, model_presets: [] },
-  session: { enabled: false, model_presets: [] },
-};
-
 export type SummarySettingsResult = {
   value: SummarySettingsValue;
   version: number;
@@ -112,7 +107,7 @@ export async function seedSummarySettings(
 /** Process-local cache of the turn and session summary switches and model orders; a missing row means both off. */
 export class SummarySettings implements SummarySettingsReader {
   private cached: Row | null = null;
-  private parsed?: { row: Row; value: SummarySettingsValue };
+  private parsed?: { row: Row; value: SummarySettingsValue | undefined };
   private revision = 0;
   private timer?: ReturnType<typeof setInterval>;
 
@@ -142,19 +137,27 @@ export class SummarySettings implements SummarySettingsReader {
 
   current(): SummarySettingsValue {
     const row = this.cached;
-    if (!row) return SUMMARY_SETTINGS_OFF;
-    if (this.parsed?.row === row) return this.parsed.value;
+    if (!row) return this.disabledDefaults();
+    if (this.parsed?.row === row) return this.parsed.value ?? this.disabledDefaults();
     const result = SummarySettingsSchema.safeParse(row.value);
     if (!result.success) this.warn("Stored summary settings are invalid; summaries stay off");
-    const value = result.success ? result.data : SUMMARY_SETTINGS_OFF;
+    const value = result.success ? result.data : undefined;
     this.parsed = { row, value };
-    return value;
+    return value ?? this.disabledDefaults();
+  }
+
+  private disabledDefaults(): SummarySettingsValue {
+    const defaults = this.catalog.snapshot().summary_defaults;
+    return {
+      turn: { enabled: false, model_presets: [...(defaults?.turn.model_presets ?? [])] },
+      session: { enabled: false, model_presets: [...(defaults?.session.model_presets ?? [])] },
+    };
   }
 
   async get(): Promise<SummarySettingsResult> {
     const selectable_preset_ids = this.catalog.snapshot().presets.filter(isSelectableSummaryPreset).map(preset => preset.id);
     if (!this.cached) {
-      return { value: SUMMARY_SETTINGS_OFF, version: 0, source: "default", updated_at: null, updated_by: null, selectable_preset_ids };
+      return { value: this.current(), version: 0, source: "default", updated_at: null, updated_by: null, selectable_preset_ids };
     }
     return {
       value: this.current(),
