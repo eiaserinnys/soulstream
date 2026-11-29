@@ -1,26 +1,38 @@
+import { createI18n, resolveLanguage } from "@soulstream/i18n";
+import { getI18n } from "react-i18next";
+import { readServerError, ServerHttpError } from "../lib/server-http-error";
 import {orchestratorFetch} from "../lib/orchestrator-connection";
 import type { CardAssignment, CardRow } from "./card-types";
 import { sortByStatusChange, sortCardsInStatus } from "./card-order";
 export type CardTranslate = (key: string, options?: { defaultValue?: string; [key: string]: unknown }) => string;
 
 export class CardApiError extends Error {
-  constructor(message: string, readonly status: number, readonly code?:string, readonly serverDetail?:string, readonly hasServerMessage = true) {
+  constructor(message: string, readonly status: number, readonly code?:string, readonly serverDetail?:string, readonly hasServerMessage = true, readonly issues?: unknown[]) {
     super(message);
   }
 }
 
-function localizeCardRequestError(error: unknown, t: CardTranslate): never {
-  if (!(error instanceof CardApiError) || error.hasServerMessage) throw error;
-  throw new CardApiError(t("cards.requestError", { status: error.status }), error.status, error.code, error.serverDetail, false);
+export function cardErrorTranslationKey(code: string | undefined, reason?: string): string | undefined {
+  switch (code) {
+    case "CARD_QUESTION_OPTION_INVALID": return "cards.requestReason.questionOption";
+    case "CARD_QUESTION_CLOSED": return "cards.requestReason.questionClosed";
+    case "CARD_QUESTION_REPLY_FAILED": return "cards.requestReason.questionReplyFailed";
+    case "INVALID_CARD_REQUEST":
+      switch (reason) {
+        case "comment_empty": return "cards.requestReason.commentEmpty";
+        case "comment_upload_unavailable": return "cards.requestReason.commentUploadUnavailable";
+        case "message_empty": return "cards.requestReason.messageEmpty";
+        case "message_session_missing": return "cards.requestReason.messageSessionMissing";
+        case "message_delivery_unavailable": return "cards.requestReason.messageDeliveryUnavailable";
+      }
+  }
+  return undefined;
 }
 async function sendCardRequest<T>(path: string, method: string, body?: object, signal?: AbortSignal): Promise<T> {
   const response = await orchestratorFetch(fetch,path, { method, credentials: "same-origin", headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), ...(signal ? { signal } : {}) });
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
-    const serverDetail = payload?.detail?.error?.message;
-    const serverMessage = serverDetail ?? payload?.message;
-    const message = serverMessage ?? `카드 요청 실패 (${response.status})`; // i18n-ignore: 번역 함수를 받지 않는 공용 카드 API의 한국어 기본값.
-    throw new CardApiError(message, response.status, payload?.detail?.error?.code, serverDetail, serverMessage != null);
+    throw new ServerHttpError(response.status, readServerError(payload));
   }
   return response.json() as Promise<T>;
 }
@@ -64,7 +76,17 @@ function coalescedListRead<T>(path: string, signal?: AbortSignal): Promise<T> {
 
 export function cardRequest<T>(path: string, method = "GET", body?: object, signal?: AbortSignal, t?: CardTranslate): Promise<T> {
   const request = isCardListRead(path, method, body) ? coalescedListRead<T>(path, signal) : sendCardRequest<T>(path, method, body, signal);
-  return t ? request.catch(error => localizeCardRequestError(error, t)) : request;
+  return request.catch(error => {
+    if (!(error instanceof ServerHttpError)) throw error;
+    const documentLanguage = typeof document === "undefined" ? "" : document.documentElement.lang;
+    const translate = t ?? (documentLanguage
+      ? createI18n(resolveLanguage(documentLanguage, [documentLanguage])).t
+      : getI18n()?.t ?? createI18n("en").t);
+    const { status, failure: body } = error;
+    const key = cardErrorTranslationKey(body.code, body.reason);
+    const message = key ? translate(key) : body.message ?? translate("cards.requestError", { status });
+    throw new CardApiError(message, status, body.code, body.nestedMessage, body.message !== undefined, body.issues);
+  });
 }
 export function createCardInput(request: string, selection: CardAssignment, idempotencyKey: string) {
   return { folderId: selection.folderId, title: request.trim().split(/\r?\n/)[0].slice(0, 60), request,

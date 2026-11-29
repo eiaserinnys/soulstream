@@ -56,11 +56,12 @@ it('treats unknown delivery as failure', async () => {
   transport.mockResolvedValueOnce({ ok: true, delivered: null }); await act(async () => send.reply(entry, '응'));
   expect(useDashboardStore.getState().pendingChatSends.a.status).toBe('failed'); expect(send.canCancel(entry)).toBe(false);
 });
-it('localizes HTTP failures without server detail and preserves server detail in English', async () => {
+it('localizes card question failures and preserves unknown server detail in English', async () => {
   const fetch = vi.fn()
     .mockResolvedValueOnce(new Response('Service unavailable', { status: 503 }))
     .mockResolvedValueOnce(new Response('{}', { status: 503 }))
-    .mockResolvedValueOnce(new Response(JSON.stringify({ detail: '세션이 일시 중지됐습니다.' }), { status: 503 }));
+    .mockResolvedValueOnce(Response.json({ detail: { error: { code: 'CARD_QUESTION_OPTION_INVALID', message: '선택지에 없는 답입니다' } } }, { status: 422 }))
+    .mockResolvedValueOnce(Response.json({ detail: { error: { code: 'FUTURE_CODE', message: '세션이 일시 중지됐습니다.' } } }, { status: 503 }));
   vi.stubGlobal('fetch', fetch);
   try {
     transport.mockImplementation(submitIntervention);
@@ -69,7 +70,8 @@ it('localizes HTTP failures without server detail and preserves server detail in
         <PersistentReportProvider sessionId="a" entries={[entry]}><Harness/></PersistentReportProvider>
       </I18nextProvider>,
     ));
-    for (const reason of ['Could not send the message.', 'Could not send the message.', 'Could not send. 세션이 일시 중지됐습니다.']) {
+    for (const reason of ['Could not send the message.', 'Could not send the message.',
+      "Could not send. That answer isn't one of the choices.", 'Could not send. 세션이 일시 중지됐습니다.']) {
       await act(async () => send.reply(entry, '응'));
       expect(useDashboardStore.getState().pendingChatSends.a).toMatchObject({ status: 'failed', reason });
     }

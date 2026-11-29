@@ -75,7 +75,7 @@ export function registerClaudeAccountPoolRoutes(
       const accountId = accountIdOrError(reply, request.params.id);
       if (accountId === undefined) return reply;
       const patch = parseAccountPatch(request.body);
-      if (patch === null) return sendPoolError(reply, 400, "invalid_request", "올바르지 않은 Claude 계정 수정 요청입니다.");
+      if (patch === null) return sendPoolError(reply, 400, "invalid_request", "올바르지 않은 Claude 계정 수정 요청입니다.", "account_patch");
       return sendPoolCommand(
         reply,
         options,
@@ -105,7 +105,7 @@ export function registerClaudeAccountPoolRoutes(
     "/api/nodes/:node_id/claude-auth/logins",
     async (request, reply) => {
       const accountId = parseLoginStartBody(request.body);
-      if (accountId === undefined) return sendPoolError(reply, 400, "invalid_request", "올바르지 않은 Claude 로그인 요청입니다.");
+      if (accountId === undefined) return sendPoolError(reply, 400, "invalid_request", "올바르지 않은 Claude 로그인 요청입니다.", "login_request");
       return sendPoolCommand(
         reply,
         options,
@@ -134,7 +134,7 @@ export function registerClaudeAccountPoolRoutes(
     "/api/nodes/:node_id/claude-auth/logins/:login_id/code",
     async (request, reply) => {
       const code = parseLoginCode(request.body);
-      if (code === null) return sendPoolError(reply, 400, "invalid_request", "올바르지 않은 Claude 인증 코드입니다.");
+      if (code === null) return sendPoolError(reply, 400, "invalid_request", "올바르지 않은 Claude 인증 코드입니다.", "login_code");
       return sendPoolCommand(
         reply,
         options,
@@ -234,8 +234,9 @@ function sendPoolError(
   status: number,
   code: string,
   message: string,
+  reason?: "account_id" | "account_patch" | "login_request" | "login_code",
 ): FastifyReply {
-  return reply.code(status).send({ code, message });
+  return reply.code(status).send({ code, message, ...(reason === undefined ? {} : { reason }) });
 }
 
 function errorMessage(code: string): string {
@@ -262,7 +263,7 @@ function safeErrorCode(value: unknown): string {
 
 function accountIdOrError(reply: FastifyReply, value: string): string | undefined {
   if (isAccountId(value)) return value;
-  sendPoolError(reply, 400, "invalid_request", "올바르지 않은 Claude 계정 ID입니다.");
+  sendPoolError(reply, 400, "invalid_request", "올바르지 않은 Claude 계정 ID입니다.", "account_id");
   return undefined;
 }
 

@@ -167,7 +167,13 @@
     "removeModel": "{{title}}の{{number}}番目のモデルを削除",
     "addPartModel": "{{title}}のモデル追加",
     "addModel": "モデル追加",
-    "save": "要約設定を保存"
+    "save": "要約設定を保存",
+    "issue": {
+      "modelLimit": "{{title}}のモデルは {{limit}} 件まで選べます。",
+      "modelMissing": "{{title}}：{{model}} はカタログにありません。",
+      "modelUnsupported": "{{title}}に {{model}} は使えません。",
+      "modelDuplicate": "{{title}}に {{model}} を重複して追加できません。"
+    }
   },
   "defaults": {
     "missingDefaultNode": "既定の実行ノードを読み込めませんでした。",

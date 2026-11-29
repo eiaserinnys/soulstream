@@ -49,8 +49,15 @@ type Row = {
   updated_by: string | null;
 };
 
+type SummaryIssue = {
+  code: "model_limit" | "model_missing" | "model_unsupported" | "model_duplicate" | "empty_enabled";
+  params: { section: "turn" | "session"; model?: string; limit?: number };
+};
+
 export class SummarySettingsError extends Error {
-  constructor(readonly statusCode: number, readonly code: string, message: string) { super(message); }
+  constructor(readonly statusCode: number, readonly code: string, message: string, readonly issues?: readonly SummaryIssue[]) {
+    super(message);
+  }
 }
 
 /**
@@ -64,22 +71,25 @@ export function isSelectableSummaryPreset(preset: ModelPreset): boolean {
   return !Object.keys(preset.env ?? {}).some(key => key.startsWith("ANTHROPIC_"));
 }
 
-export function summarySettingsIssues(value: SummarySettingsValue, presets: readonly ModelPreset[]): string[] {
-  const messages: string[] = [];
+function summarySettingsIssues(value: SummarySettingsValue, presets: readonly ModelPreset[]): (SummaryIssue & { message: string })[] {
+  const issues: (SummaryIssue & { message: string })[] = [];
   for (const section of ["turn", "session"] as const) {
     const label = SECTION_LABELS[section];
     const { enabled, model_presets } = value[section];
     const seen = new Set<string>();
     for (const id of model_presets) {
       const preset = presets.find(entry => entry.id === id);
-      if (!preset) messages.push(`${label}: 모델 "${id}"은(는) 카탈로그에 없습니다.`);
-      else if (!isSelectableSummaryPreset(preset)) messages.push(`${label}: ${preset.label}은(는) 요약에 쓸 수 없습니다.`);
-      if (seen.has(id)) messages.push(`${label}: 같은 모델을 두 번 넣을 수 없습니다 (${id}).`);
+      const params = { section, model: id };
+      if (!preset) issues.push({ code: "model_missing", params, message: `${label}: 모델 "${id}"은(는) 카탈로그에 없습니다.` });
+      else if (!isSelectableSummaryPreset(preset)) issues.push({ code: "model_unsupported", params, message: `${label}: ${preset.label}은(는) 요약에 쓸 수 없습니다.` });
+      if (seen.has(id)) issues.push({ code: "model_duplicate", params, message: `${label}: 같은 모델을 두 번 넣을 수 없습니다 (${id}).` });
       seen.add(id);
     }
-    if (enabled && model_presets.length === 0) messages.push(`${label}: 켜려면 모델을 하나 이상 골라 주세요.`);
+    if (enabled && model_presets.length === 0) issues.push({
+      code: "empty_enabled", params: { section }, message: `${label}: 켜려면 모델을 하나 이상 골라 주세요.`,
+    });
   }
-  return messages;
+  return issues;
 }
 
 /** Inserts the first-run value computed from the config file; an existing row is never touched. */
@@ -90,7 +100,7 @@ export async function seedSummarySettings(
   info: (value: SummarySettingsValue) => void,
 ): Promise<void> {
   const issues = summarySettingsIssues(value, catalog.snapshot().presets);
-  if (issues.length) throw new Error(`Seeded summary settings are invalid: ${issues.join(" ")}`);
+  if (issues.length) throw new Error(`Seeded summary settings are invalid: ${issues.map(issue => issue.message).join(" ")}`);
   const rows = await sql<Array<{ value: SummarySettingsValue }>>`
     INSERT INTO system_settings (setting_key, value, version, updated_at, updated_by)
     VALUES (${SETTING_KEY}, ${sql.json(value)}, 1, NOW(), ${SEED_ACTOR})
@@ -158,9 +168,15 @@ export class SummarySettings implements SummarySettingsReader {
 
   async put(input: SummarySettingsUpdate): Promise<SummarySettingsResult> {
     const parsed = SummarySettingsSchema.safeParse(input.value);
-    const messages = parsed.success
-      ? summarySettingsIssues(parsed.data, this.catalog.snapshot().presets)
-      : parsed.error.issues.map(issue => `${issue.path.map(String).join(".") || "value"}: ${issue.message}`);
+    const domainIssues = parsed.success ? summarySettingsIssues(parsed.data, this.catalog.snapshot().presets) : [];
+    const issues: SummaryIssue[] = domainIssues.map(({ code, params }) => ({ code, params }));
+    const messages = parsed.success ? domainIssues.map(issue => issue.message) : parsed.error.issues.map(issue => {
+      const [section, field] = issue.path;
+      if (issue.code === "too_big" && issue.origin === "array" && field === "model_presets" && (section === "turn" || section === "session")) {
+        issues.push({ code: "model_limit", params: { section, limit: Number(issue.maximum) } });
+      }
+      return `${issue.path.map(String).join(".") || "value"}: ${issue.message}`;
+    });
     if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) {
       messages.push("expectedVersion: must be a non-negative safe integer");
     }
@@ -168,7 +184,8 @@ export class SummarySettings implements SummarySettingsReader {
       messages.push("updatedBy: must be a non-empty string");
     }
     if (!parsed.success || messages.length) {
-      throw new SummarySettingsError(400, "SUMMARY_SETTINGS_INVALID", messages.join(" "));
+      throw new SummarySettingsError(400, "SUMMARY_SETTINGS_INVALID", messages.join(" "),
+        issues.length > 0 && issues.length === messages.length ? issues : undefined);
     }
     const sql = await this.sql();
     const json = sql.json(parsed.data);

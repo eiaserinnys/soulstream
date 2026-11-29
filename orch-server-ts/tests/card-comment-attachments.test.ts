@@ -183,6 +183,9 @@ describe("POST /api/cards/:id/comments attachments", () => {
     }, service);
 
     expect(response.statusCode).toBe(422);
+    expect(response.json()).toEqual({ detail: { error: {
+      code: "INVALID_CARD_REQUEST", message: "커멘트 내용을 입력하십시오.", reason: "comment_empty",
+    } } });
     expect(addComment).not.toHaveBeenCalled();
     expect(calls).toHaveLength(0);
   });
@@ -210,6 +213,9 @@ describe("POST /api/cards/:id/comments attachments", () => {
     }, service);
 
     expect(response.statusCode).toBe(503);
+    expect(response.json()).toEqual({ detail: { error: {
+      code: "INVALID_CARD_REQUEST", message: "카드 커멘트 첨부 업로드가 구성되지 않았습니다.", reason: "comment_upload_unavailable",
+    } } });
     expect(addComment).not.toHaveBeenCalled();
   });
 

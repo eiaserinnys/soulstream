@@ -66,7 +66,9 @@
     "adminOnly": "コーディングエージェントを接続できるのは管理者だけです。",
     "workerFailed": "ノードのワーカーがリクエストを処理できませんでした。しばらくしてからもう一度お試しください。",
     "httpError": "リクエストに失敗しました(HTTP {{value}})。",
-    "networkError": "リクエストを送信できませんでした。接続を確認してから、もう一度お試しください。"
+    "networkError": "リクエストを送信できませんでした。接続を確認してから、もう一度お試しください。",
+    "invalidRequest": "ログインリクエストが無効です。",
+    "antigravityDisabled": "設定で Antigravity が無効になっています。"
   },
   "claude": {
     "needsRelogin": "再ログインが必要",
@@ -110,7 +112,20 @@
     "accountCount": "アカウント{{number}}件",
     "observed": "{{time}}確認",
     "updated": "{{time}}更新",
-    "centralPool": "中央プール"
+    "centralPool": "中央プール",
+    "invalidPatch": "Claude アカウントの更新リクエストが無効です。",
+    "invalidLogin": "Claude のログインリクエストが無効です。",
+    "invalidCode": "Claude の認証コードが正しくありません。",
+    "invalidAccountId": "Claude アカウント ID が無効です。",
+    "nodeOffline": "ノードに接続されていません。",
+    "poolUnsupported": "このノードは Claude アカウントプールに対応していません。",
+    "accountNotFound": "Claude アカウントが見つかりません。",
+    "loginNotFound": "Claude のログインセッションが見つかりません。",
+    "loginRequired": "Claude アカウントのログイン手順を使ってください。",
+    "loginInProgress": "Claude のログインがすでに進行中です。",
+    "loginNotReady": "認証コードはまだ入力できません。",
+    "nodeRequestFailed": "ノードで Claude アカウントのリクエストを処理できませんでした。",
+    "requestRejected": "Claude アカウントのリクエストが拒否されました。"
   },
   "quota": {
     "unknownReset": "時刻未定",

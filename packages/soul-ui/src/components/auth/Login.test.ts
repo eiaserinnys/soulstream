@@ -5,6 +5,8 @@
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { createI18n } from "@soulstream/i18n";
+import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AuthProvider } from "../../providers/AuthProvider";
@@ -61,14 +63,14 @@ describe("Login password mode", () => {
     vi.restoreAllMocks();
   });
 
-  function renderGate(fetchStub: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
+  function renderGate(fetchStub: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>, language: "ko" | "ja" = "ko") {
     vi.stubGlobal("fetch", vi.fn(fetchStub));
     flushSync(() => {
-      root.render(createElement(AuthProvider, null,
-        createElement(AuthGate, {
+      root.render(createElement(I18nextProvider, { i18n: createI18n(language) },
+        createElement(AuthProvider, null, createElement(AuthGate, {
           loginTitle: "Soul Dashboard",
           children: createElement("div", { "data-testid": "dashboard" }, "dashboard"),
-        })));
+        }))));
     });
   }
 
@@ -149,7 +151,10 @@ describe("Login password mode", () => {
     );
   });
 
-  it("shows an invalid password in the alert area", async () => {
+  it.each([
+    ["ja", "invalid_password", "パスワードが正しくありません。"],
+    ["ja", "future_code", "비밀번호가 맞지 않습니다"],
+  ] as const)("shows the %s password error for %s in the alert area", async (language, code, expected) => {
     renderGate(async (input) => {
       const url = String(input);
       if (url === "/api/auth/config") return configResponse(true);
@@ -157,10 +162,10 @@ describe("Login password mode", () => {
         return Response.json({ authenticated: false, user: null });
       }
       if (url === "/api/auth/password-login") {
-        return Response.json({ detail: "비밀번호가 맞지 않습니다" }, { status: 401 });
+        return Response.json({ detail: "비밀번호가 맞지 않습니다", code }, { status: 401 });
       }
       throw new Error(`Unexpected request: ${url}`);
-    });
+    }, language);
 
     await vi.waitFor(() => {
       expect(container.querySelector("[data-testid=password-login-input]")).not.toBeNull();
@@ -169,7 +174,7 @@ describe("Login password mode", () => {
     submitPassword();
 
     await vi.waitFor(() => {
-      expect(container.querySelector("[role=alert]")?.textContent).toBe("비밀번호가 맞지 않습니다");
+      expect(container.querySelector("[role=alert]")?.textContent).toBe(expected);
     });
     expect(container.querySelector("[data-testid=dashboard]")).toBeNull();
   });

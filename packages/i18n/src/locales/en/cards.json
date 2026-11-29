@@ -286,5 +286,15 @@
   "noModelShort": "No model",
   "checkItemsTab": "Items",
   "commentTab": "Feed",
-  "sessionTab": "Runs"
+  "sessionTab": "Runs",
+  "requestReason": {
+    "questionOption": "That answer isn't one of the choices.",
+    "questionClosed": "This question is already closed.",
+    "questionReplyFailed": "Could not save your answer to the card question.",
+    "commentEmpty": "Enter a comment.",
+    "commentUploadUnavailable": "Uploads for card comments aren't configured.",
+    "messageEmpty": "Enter a message.",
+    "messageSessionMissing": "This card has no linked session to receive the message.",
+    "messageDeliveryUnavailable": "Sending messages to card sessions isn't configured."
+  }
 }

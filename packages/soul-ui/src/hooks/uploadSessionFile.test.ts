@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { uploadSessionFile } from "./uploadSessionFile";
+import { createI18n } from "@soulstream/i18n";
+import { uploadErrorMessage, uploadSessionFile } from "./uploadSessionFile";
 afterEach(() => vi.unstubAllGlobals());
 it("slices a large file into 16MiB parts, uses two PUTs, and sends only a ticket at completion", async () => {
   const slice = vi.fn((_start: number, _end: number) => new Blob(["bounded fixture"]));
@@ -42,7 +43,21 @@ it("aborts the multipart on PUT failure and preserves the original error", async
     return new Response(null, { status: 403 });
   }));
   await expect(uploadSessionFile({ file: { size: 64 * 1024 ** 2, name: "file.zip", slice: () => new Blob(["fixture"]) } as File,
-    uploadUrl: "/api/attachments/sessions?nodeId=worker", sessionId: "session", signal: new AbortController().signal })).rejects.toThrow("part 업로드 실패 (403)");
+    uploadUrl: "/api/attachments/sessions?nodeId=worker", sessionId: "session", signal: new AbortController().signal })).rejects.toMatchObject({ status: 403, failure: { code: "part_upload_failed" } });
   expect(requests.at(-1)).toBe("/api/attachments/sessions/multipart/abort?nodeId=worker");
   expect(requests.some(url => url.includes("/complete"))).toBe(false);
+});
+
+it("translates a rejected upload in Japanese and preserves the detail of an unknown error code", async () => {
+  const detail = "파일이 너무 큽니다";
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json({ detail, code: "file_too_large", params: { limit: 100 } }, { status: 400 }))
+    .mockResolvedValueOnce(Response.json({ detail, code: "future_error" }, { status: 400 }));
+  vi.stubGlobal("fetch", request);
+  const input = { file: new File(["data"], "tiny.txt"), uploadUrl: "/api/attachments/sessions",
+    sessionId: "session", signal: new AbortController().signal };
+  const t = createI18n("ja").t;
+  const send = () => uploadSessionFile(input).catch(error => uploadErrorMessage(error, t));
+  expect(await send()).toBe("ファイルが添付上限の 100 MB を超えています。");
+  expect(await send()).toBe(detail);
 });

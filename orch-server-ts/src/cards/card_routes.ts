@@ -105,7 +105,7 @@ export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOpt
       const body = sendCardMessageSchema.parse(request.body ?? {});
       const text = body.text.trim();
       const attachments = body.attachments ?? [];
-      if (!text && attachments.length === 0) throw new CardOperationError("메시지 내용을 입력하십시오.", 422);
+      if (!text && attachments.length === 0) throw new CardOperationError("메시지 내용을 입력하십시오.", 422, "message_empty");
       const service = await options.cardServiceProvider!();
       const detail = await service.getCard(request.params.id);
       if (!detail) throw new CardNotFoundError();
@@ -117,8 +117,8 @@ export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOpt
       const targetSessionId = requested || detail.card.assignee_session_id || firstSessionId || null;
       const linked = Boolean(targetSessionId && (detail.card.assignee_session_id === targetSessionId
         || detail.sessions.some(session => session.session_id === targetSessionId)));
-      if (!targetSessionId || !linked) throw new CardOperationError("메시지를 보낼 카드 연결 세션이 없습니다.", 422);
-      if (!options.sendCardSessionMessage) throw new CardOperationError("카드 세션 메시지 전송이 구성되지 않았습니다.", 503);
+      if (!targetSessionId || !linked) throw new CardOperationError("메시지를 보낼 카드 연결 세션이 없습니다.", 422, "message_session_missing");
+      if (!options.sendCardSessionMessage) throw new CardOperationError("카드 세션 메시지 전송이 구성되지 않았습니다.", 503, "message_delivery_unavailable");
       const result = await options.sendCardSessionMessage(request, targetSessionId,
         { text, ...(body.idempotencyKey ? { delivery_id: body.idempotencyKey } : {}),
           ...(attachments.length ? { attachments } : {}) });

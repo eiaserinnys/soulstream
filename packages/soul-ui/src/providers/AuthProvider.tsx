@@ -21,6 +21,7 @@ import {
   type ReactNode,
 } from "react";
 import { resetCardExecutions } from "../cards/card-execution";
+import { readServerError, ServerHttpError } from "../lib/server-http-error";
 import { clearAllDetailCursorStores } from "./detail-cursor-store";
 
 export interface DashboardAccess {
@@ -189,8 +190,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
         credentials: "same-origin",
       });
       if (!res.ok) {
-        const data = await res.json().catch(() => ({ detail: "Unknown error" }));
-        throw new Error(data.detail ?? `Password login failed: ${res.status}`);
+        const data = await res.json().catch(() => null);
+        throw new ServerHttpError(res.status, readServerError(data));
       }
       await refreshAuthStatus();
     },

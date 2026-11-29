@@ -285,6 +285,8 @@ describe("AgentLoginSheet", () => {
     [409, "agent_login_unsupported", "이 노드에 Codex CLI가 없습니다."],
     [404, "node_not_connected", "노드가 연결되어 있지 않습니다."],
     [403, "forbidden", "관리자만 코딩 에이전트를 연결할 수 있습니다."],
+    [422, "invalid_request", "올바르지 않은 로그인 요청입니다."],
+    [409, "ANTIGRAVITY_DISABLED", "Antigravity가 설정에서 꺼져 있습니다."],
     [502, "worker_error", "노드의 워커가 요청을 처리하지 못했습니다."],
   ])("explains a start failure %i %s by status and code only", async (status, code, expected) => {
     const server = fakeServer({ post: [errorResponse(status, code)] });

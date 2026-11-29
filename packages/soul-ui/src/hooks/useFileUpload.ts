@@ -10,7 +10,8 @@
  */
 
 import { useState, useCallback, useRef, useEffect } from "react";
-import { uploadSessionFile } from "./uploadSessionFile";
+import { useTranslation } from "react-i18next";
+import { uploadErrorMessage, uploadSessionFile } from "./uploadSessionFile";
 import {createPendingMutationHandle,type PendingMutationHandle} from "../pending-mutation-registry";
 
 export interface UploadDestination {
@@ -57,6 +58,7 @@ export function useFileUpload({
   sessionId,
   folderId,
 }: UseFileUploadOptions): UseFileUploadReturn {
+  const { t } = useTranslation();
   const [entries, setEntries] = useState<UploadedFile[]>([]);
   const entriesRef = useRef(entries);
   const pendingMutationRef=useRef<PendingMutationHandle|null>(null);
@@ -92,12 +94,12 @@ export function useFileUpload({
       })
       .catch(error => {
         if (!currentRequest()) return;
-        updateFiles(files => files.map(file => file.id === entry.id ? { ...file, path: null, status: "error", errorMessage: error instanceof Error ? error.message : "첨부 업로드 실패" } : file));
+        updateFiles(files => files.map(file => file.id === entry.id ? { ...file, path: null, status: "error", errorMessage: uploadErrorMessage(error, t) } : file));
       })
       .finally(() => {
         if (abortControllersRef.current.get(entry.id) === controller) abortControllersRef.current.delete(entry.id);
       });
-  }, [folderId, updateFiles]);
+  }, [folderId, t, updateFiles]);
 
   useEffect(() => () => {
     for (const controller of abortControllersRef.current.values()) controller.abort();

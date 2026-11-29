@@ -68,6 +68,18 @@ function createHarness(overrides: { requireRegistration?: AttachmentUploadOption
 const decode = (ticket: string) => verifyAttachmentTicket(ticket, SECRET)!;
 
 describe("owned multipart init", () => {
+  it("preserves the multipart size error code and supplies the size limit", async () => {
+    const h = createHarness();
+    try {
+      const response = await h.init({ size: 5 * 1024 ** 3 + 1 });
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toEqual({
+        detail: "파일 크기는 0보다 크고 5GiB 이하여야 합니다",
+        code: "invalid_upload", reason: "size_out_of_range", params: { limit: 5 },
+      });
+    } finally { await h.app.close(); }
+  });
+
   it("runs the legacy owned init without attachment_id or a contract header", async () => {
     const h = createHarness();
     try {

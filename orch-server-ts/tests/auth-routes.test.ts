@@ -645,7 +645,7 @@ describe("Auth route harness", () => {
       payload: { password: "wrong" },
     });
     expect(wrong.statusCode).toBe(401);
-    expect(wrong.json()).toEqual({ detail: "비밀번호가 맞지 않습니다" });
+    expect(wrong.json()).toEqual({ detail: "비밀번호가 맞지 않습니다", code: "invalid_password" });
     expect(ensureLocalOwner).not.toHaveBeenCalled();
 
     const malformed = await app.inject({

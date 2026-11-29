@@ -113,7 +113,7 @@ export function useV3PlannerActions({
 
   const deleteSessions = useCallback(async (sessionIds: string[]) => {
     try {
-      await deleteSessionRecords(sessionIds);
+      await deleteSessionRecords(sessionIds, t);
       removeSessionsFromPlanner(sessionIds);
       notify(t("folders.planner.sessionDeleted"));
     } catch (error) {

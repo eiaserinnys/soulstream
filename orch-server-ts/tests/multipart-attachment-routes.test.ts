@@ -53,7 +53,9 @@ describe("multipart session attachment HTTP contract", () => {
     const h = harness();
     try {
       const init = await h.init();
-      expect((await h.complete(init.ticket, { "x-user": "other@example.com" })).statusCode).toBe(403);
+      const response = await h.complete(init.ticket, { "x-user": "other@example.com" });
+      expect(response.statusCode).toBe(403);
+      expect(response.json()).toEqual({ detail: "첨부 업로드 ticket의 사용자 또는 노드가 다릅니다", code: "invalid_upload_ticket" });
       expect(h.storage.completeMultipartUpload).not.toHaveBeenCalled();
     } finally { await h.app.close(); }
   });
@@ -62,7 +64,9 @@ describe("multipart session attachment HTTP contract", () => {
     try {
       const init = await h.init();
       h.storage.headObject.mockResolvedValue({ byteSize: 1 });
-      expect((await h.complete(init.ticket)).statusCode).toBe(400);
+      const response = await h.complete(init.ticket);
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toEqual({ detail: "R2 첨부 크기가 업로드 요청과 다릅니다", code: "object_mismatch" });
       expect(h.importAttachment).not.toHaveBeenCalled();
     } finally { await h.app.close(); }
   });

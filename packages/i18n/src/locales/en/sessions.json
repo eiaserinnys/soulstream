@@ -204,5 +204,10 @@
   "documentCount": "{{count, number}} documents",
   "contextGuidance": "Instructions",
   "contextDefaults": "Default environment",
-  "materialsNone": "None"
+  "materialsNone": "None",
+  "deleteErrorNotFound": "The session was not found.",
+  "deleteErrorRejected": "The node rejected the request to delete the session.",
+  "deleteErrorRequiresStop": "Stop the session before deleting it.",
+  "deleteErrorNodeConnecting": "Try again once the node connects.",
+  "deleteErrorHttp": "Could not delete the session ({{status}})."
 }

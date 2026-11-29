@@ -204,5 +204,10 @@
   "documentCount": "文書{{count, number}}件",
   "contextGuidance": "指示",
   "contextDefaults": "既定の実行環境",
-  "materialsNone": "なし"
+  "materialsNone": "なし",
+  "deleteErrorNotFound": "セッションが見つかりません。",
+  "deleteErrorRejected": "ノードがセッションの削除を拒否しました。",
+  "deleteErrorRequiresStop": "セッションを停止してから削除してください。",
+  "deleteErrorNodeConnecting": "ノードの接続後にもう一度お試しください。",
+  "deleteErrorHttp": "セッションを削除できませんでした（{{status}}）。"
 }

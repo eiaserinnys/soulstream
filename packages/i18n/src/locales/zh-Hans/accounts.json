@@ -66,7 +66,9 @@
     "adminOnly": "只有管理员可以连接编程智能体。",
     "workerFailed": "节点的工作进程未能处理请求。请稍后重试。",
     "httpError": "请求失败 (HTTP {{value}})。",
-    "networkError": "无法发送请求。请检查连接后重试。"
+    "networkError": "无法发送请求。请检查连接后重试。",
+    "invalidRequest": "登录请求无效。",
+    "antigravityDisabled": "设置中已停用 Antigravity。"
   },
   "claude": {
     "needsRelogin": "需重新登录",
@@ -110,7 +112,20 @@
     "accountCount": "账号 {{number}}",
     "observed": "检查于 {{time}}",
     "updated": "更新于 {{time}}",
-    "centralPool": "中央账号池"
+    "centralPool": "中央账号池",
+    "invalidPatch": "Claude 账号更新请求无效。",
+    "invalidLogin": "Claude 登录请求无效。",
+    "invalidCode": "Claude 验证码无效。",
+    "invalidAccountId": "Claude 账号 ID 无效。",
+    "nodeOffline": "节点未连接。",
+    "poolUnsupported": "此节点不支持 Claude 账号池。",
+    "accountNotFound": "找不到 Claude 账号。",
+    "loginNotFound": "找不到 Claude 登录会话。",
+    "loginRequired": "请使用 Claude 账号登录流程。",
+    "loginInProgress": "已有 Claude 登录正在进行。",
+    "loginNotReady": "暂时无法输入验证码。",
+    "nodeRequestFailed": "节点无法处理 Claude 账号请求。",
+    "requestRejected": "Claude 账号请求被拒绝。"
   },
   "quota": {
     "unknownReset": "配额恢复时间未定",

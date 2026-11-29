@@ -81,7 +81,20 @@
     "stopSession": "セッションを停止",
     "message": "メッセージ",
     "promptTokens": "プロンプト約{{total}}トークン",
-    "systemTokens": "システム約{{total}}トークン"
+    "systemTokens": "システム約{{total}}トークン",
+    "uploadError": {
+      "http": "添付ファイルをアップロードできませんでした（{{status}}）。",
+      "size": "ファイルが添付上限の {{limit}} {{unit}} を超えています。",
+      "signIn": "添付するにはログインしてください。",
+      "restart": "添付ファイルのアップロードをやり直してください。",
+      "storage": "添付ファイルのストレージを利用できません。",
+      "workerUpdate": "大きいファイルを添付するにはワーカーを更新してください。",
+      "folderMissing": "添付先のフォルダーが見つかりません。",
+      "sizeRange": "ファイルサイズは 0 バイトより大きく、{{limit}} GiB 以下にしてください。",
+      "nodeOffline": "添付先のノードに接続できませんでした。",
+      "cacheUnsupported": "このノードは添付ファイルのキャッシュに対応していません。",
+      "legacySize": "このノードの添付上限は 8 MB です。"
+    }
   },
   "attachment": {
     "openNamed": "添付ファイル「{{filename}}」を開く",

@@ -48,6 +48,7 @@ export class AttachmentUploadHttpError extends Error {
     readonly statusCode: number,
     readonly code: string,
     readonly detail: string,
+    readonly fields?: { reason?: string; params?: { limit: number } },
   ) {
     super(detail);
     this.name = "AttachmentUploadHttpError";
@@ -85,7 +86,7 @@ export function readUploadChecksum(value: unknown): string | undefined {
 
 export function sendUploadFailure(reply: FastifyReply, error: unknown, attachmentId?: string): FastifyReply {
   if (error instanceof AttachmentUploadHttpError) {
-    return sendUploadError(reply, error.statusCode, error.code, error.detail, attachmentId);
+    return sendUploadError(reply, error.statusCode, error.code, error.detail, attachmentId, error.fields);
   }
   if (isSafeRouteError(error)) {
     return sendUploadError(reply, error.statusCode, error.code, safeDetail(error), attachmentId ?? error.attachmentId);
@@ -99,10 +100,11 @@ function sendUploadError(
   code: string,
   detail: string,
   attachmentId?: string,
+  fields?: AttachmentUploadHttpError["fields"],
 ): FastifyReply {
-  const body: { detail: string; code: string; attachment_id?: string } = { detail, code };
-  if (attachmentId !== undefined && attachmentId !== "") body.attachment_id = attachmentId;
-  return reply.code(statusCode).send(body);
+  return reply.code(statusCode).send({ detail, code, ...fields,
+    ...(attachmentId ? { attachment_id: attachmentId } : {}),
+  });
 }
 
 // A route error is safe only when it carries both a numeric status and a string

@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { usePersistentReport } from '@seosoyoung/soul-ui/components/persistent-report/PersistentReportProvider';
 import type { PersistentReportEntry } from '../../../packages/wire-schema/src/persistent_report';
 import { useDashboardStore } from '@seosoyoung/soul-ui';
+import { cardErrorTranslationKey } from "@seosoyoung/soul-ui/cards/card-api";
 import type { PendingChatSend } from '@seosoyoung/soul-ui/stores/dashboard-store-types';
 import { submitIntervention, SubmitInterventionHttpError } from '@seosoyoung/soul-ui/components/chat/submitIntervention';
 
@@ -56,10 +57,10 @@ export function usePersistentReportSend(sessionId: string, notify: (text: string
       if (current?.id === next.id) {
         let reason = t("persistent.report.unknownDelivery");
         if (error instanceof SubmitInterventionHttpError) {
-          const { message, status } = error;
-          const hasDetail = Boolean(message) && message !== "알 수 없는 오류" && message !== `HTTP ${status}`; // i18n-ignore: 공유 전송 함수가 상세 없이 만든 기본 오류값과 비교한다.
-          reason = hasDetail
-            ? t("persistent.report.sendFailed", { detail: message })
+          const key = cardErrorTranslationKey(error.code);
+          const detail = key ? t(key) : error.detail;
+          reason = detail
+            ? t("persistent.report.sendFailed", { detail })
             : t("persistent.report.sendFailedWithoutDetail");
         }
         state.setPendingChatSend(sessionId, { ...current, status: 'failed', reason });

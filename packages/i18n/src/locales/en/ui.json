@@ -81,7 +81,20 @@
     "stopSession": "Stop session",
     "message": "Message",
     "promptTokens": "Prompt tokens ~{{total}}",
-    "systemTokens": "System tokens ~{{total}}"
+    "systemTokens": "System tokens ~{{total}}",
+    "uploadError": {
+      "http": "Could not upload the attachment ({{status}}).",
+      "size": "The file exceeds the {{limit}} {{unit}} upload limit.",
+      "signIn": "Sign in to upload an attachment.",
+      "restart": "Start the attachment upload again.",
+      "storage": "Attachment storage is unavailable.",
+      "workerUpdate": "Update the worker to upload large attachments.",
+      "folderMissing": "The attachment folder was not found.",
+      "sizeRange": "The file must be larger than 0 bytes and no larger than {{limit}} GiB.",
+      "nodeOffline": "Could not connect to the attachment node.",
+      "cacheUnsupported": "This node doesn't support attachment caching.",
+      "legacySize": "This node limits attachments to 8 MB."
+    }
   },
   "attachment": {
     "openNamed": "Open attachment: {{filename}}",

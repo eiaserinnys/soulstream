@@ -151,7 +151,13 @@
     "reload": "Reload",
     "checkHint": "The connection test uses the saved settings.",
     "keyStatus": "Secret key: {{status}}",
-    "endpointHint": "Cloudflare R2 S3 API endpoint"
+    "endpointHint": "Cloudflare R2 S3 API endpoint",
+    "checkNotConfigured": "Some connection settings are missing.",
+    "checkOk": "The bucket is accessible.",
+    "checkAccessFailed": "Could not access the bucket. Check the permissions and connection settings.",
+    "invalidSettings": "The file storage settings are invalid.",
+    "unavailable": "File storage settings are unavailable.",
+    "requestFailed": "The file storage request failed ({{status}})."
   },
   "search": {
     "sessionId": "Session ID",

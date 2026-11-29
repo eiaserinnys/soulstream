@@ -2,6 +2,8 @@
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { createI18n } from "@soulstream/i18n";
+import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, it, vi } from "vitest";
 import { SummarySettingsForm } from "./SummarySettingsForm";
 
@@ -25,10 +27,10 @@ const payloadOf = (value: unknown, version = 0) => ({ value, version, source: ve
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 let root: Root;
 const settle = async () => { for (let i = 0; i < 8; i++) await new Promise((resolve) => setTimeout(resolve, 0)); };
-async function mount(fetcher: typeof fetch) {
+async function mount(fetcher: typeof fetch, language: "ko" | "en" = "ko") {
   vi.stubGlobal("fetch", fetcher); vi.stubGlobal("PointerEvent", MouseEvent);
   const host = document.createElement("div"); document.body.append(host); root = createRoot(host);
-  flushSync(() => root.render(createElement(SummarySettingsForm))); await settle();
+  flushSync(() => root.render(createElement(I18nextProvider, { i18n: createI18n(language) }, createElement(SummarySettingsForm)))); await settle();
 }
 const button = (text: string) => { const result = [...document.querySelectorAll("button")].find((b) => b.textContent === text); expect(result).toBeDefined(); return result!; };
 const click = (text: string) => flushSync(() => button(text).click());
@@ -144,4 +146,21 @@ it("첫 로딩 중에는 버튼 줄을 그리지 않는다", async () => {
   await mount(vi.fn(() => new Promise<Response>(() => {})) as typeof fetch);
   expect(document.body.textContent).toContain("불러오는 중");
   expect([...document.querySelectorAll("button")].some(item => item.textContent === "다시 불러오기")).toBe(false);
+});
+
+it("shows multiple structured summary issues in English", async () => {
+  const fetcher = mockFetch({ version: 2, start: operating });
+  await mount(async (url, init) => init?.method === "PUT" ? response({ detail: { error: {
+    code: "SUMMARY_SETTINGS_INVALID", message: "같은 모델을 두 번 넣을 수 없습니다.",
+    issues: [
+      { code: "model_duplicate", params: { section: "turn", model: "duplicate" } },
+      { code: "model_limit", params: { section: "session", limit: 5 } },
+    ],
+  } } }, 400) : fetcher(url, init), "en");
+  const t = createI18n("en").t;
+  clickLabel(t("jobs.summary.removeModel", { title: t("jobs.summary.turn"), number: 3 }));
+  click(t("jobs.summary.save")); await settle();
+  expect(Array.from(document.querySelectorAll('[role="alert"] li'), item => item.textContent)).toEqual([
+    "Turn summaries already include duplicate.", "Session summaries can use up to 5 models.",
+  ]);
 });

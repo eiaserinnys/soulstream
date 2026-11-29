@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Button } from "@seosoyoung/soul-ui";
+import { readServerError } from "@seosoyoung/soul-ui/lib/server-http-error";
 import { SettingFieldWidget } from "./config/SettingFieldWidget";
 
 type Metadata = { endpoint: string; bucket: string; accessKeyId: string; secretAccessKeyConfigured: boolean; version: number };
@@ -10,6 +11,22 @@ const FIELDS = [
   ["accessKeyId", "Access Key ID", "admin.storage.accessKeyIdHint"],
   ["secretAccessKey", "Secret Access Key", "admin.storage.secretAccessKeyHint"],
 ] as const;
+
+const storageErrorKeys = new Map([
+  ["R2_SETTINGS_INVALID", "admin.storage.invalidSettings"],
+  ["R2_SETTINGS_UNAVAILABLE", "admin.storage.unavailable"],
+]);
+const storageCheckKeys = new Map([
+  ["not_configured", "admin.storage.checkNotConfigured"],
+  ["ok", "admin.storage.checkOk"],
+  ["access_failed", "admin.storage.checkAccessFailed"],
+]);
+
+async function storageResponseError(response: Response, t: ReturnType<typeof useTranslation>["t"]) {
+  const { code, message } = readServerError(await response.json().catch(() => null));
+  const key = code === undefined ? undefined : storageErrorKeys.get(code);
+  return key ? t(key) : message ?? t("admin.storage.requestFailed", { status: response.status });
+}
 
 export function FileStorageTab({ request = fetch }: { request?: typeof fetch } = {}) {
   const { t } = useTranslation();
@@ -46,14 +63,20 @@ function StorageSection({ purpose, title, request }: { request: typeof fetch; pu
         body: JSON.stringify({ endpoint: draft.endpoint, bucket: draft.bucket, accessKeyId: draft.accessKeyId, expectedVersion: metadata.version,
           ...(deleteSecret ? { secretAccessKey: "" } : draft.secretAccessKey ? { secretAccessKey: draft.secretAccessKey } : {}) }) });
       if (response.status === 409) { await load(); setMessage(t("admin.storage.conflict")); return; }
-      if (!response.ok) { const body = await response.json(); throw new Error(body?.detail?.error?.message || t("admin.storage.saveError")); }
+      if (!response.ok) { setError(await storageResponseError(response, t)); return; }
       accept(await response.json() as Metadata); setMessage(t("admin.storage.saved"));
     } catch (cause) { setError(cause instanceof Error ? cause.message : t("admin.storage.saveError")); }
     finally { setBusy(false); }
   }
   async function check() {
     setBusy(true); setError(null); setMessage(null);
-    try { const response = await request(`${endpoint}/check`, { method: "POST", credentials: "same-origin" }); if (!response.ok) throw new Error(); const body = await response.json(); setMessage(body.message); }
+    try {
+      const response = await request(`${endpoint}/check`, { method: "POST", credentials: "same-origin" });
+      if (!response.ok) throw new Error();
+      const body = await response.json();
+      const key = storageCheckKeys.get(body?.status);
+      setMessage(key ? t(key) : readServerError(body).message ?? t("admin.storage.requestFailed", { status: response.status }));
+    }
     catch { setError(t("admin.storage.checkError")); }
     finally { setBusy(false); }
   }

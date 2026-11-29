@@ -22,7 +22,9 @@ export function registerSummarySettingsRoutes(app: FastifyInstance, options: Sum
         return await options.service.put({ value: body.value, expectedVersion: body.expectedVersion as number, updatedBy: email });
       } catch (error) {
         if (!(error instanceof SummarySettingsError)) throw error;
-        return reply.code(error.statusCode).send({ detail: { error: { code: error.code, message: error.message } } });
+        return reply.code(error.statusCode).send({ detail: { error: {
+          code: error.code, message: error.message, ...(error.issues === undefined ? {} : { issues: error.issues }),
+        } } });
       }
     } });
   }

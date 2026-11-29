@@ -1,3 +1,5 @@
+import type { useTranslation } from "react-i18next";
+import { readServerError, ServerHttpError } from "../lib/server-http-error";
 import {orchestratorFetch} from "../lib/orchestrator-connection";
 const LARGE_FILE_THRESHOLD = 64 * 1024 ** 2;
 const MAX_FILE_SIZE = 5 * 1024 ** 3;
@@ -15,7 +17,7 @@ function multipartUrl(uploadUrl: string, action: string) {
 }
 async function jsonResponse(response: Response) {
   const data = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(data?.detail ?? `첨부 업로드 실패 (${response.status})`);
+  if (!response.ok) throw new ServerHttpError(response.status, readServerError(data));
   if (!data) throw new Error("첨부 서버 응답이 올바르지 않습니다");
   return data;
 }
@@ -26,7 +28,9 @@ function attachmentPath(data: { path?: unknown; file_path?: unknown }): string {
 }
 export async function uploadSessionFile(input: UploadInput): Promise<string> {
   const { file, uploadUrl, sessionId, signal, folderId } = input;
-  if (file.size > MAX_FILE_SIZE) throw new Error("파일당 최대 5GiB까지 첨부할 수 있습니다");
+  if (file.size > MAX_FILE_SIZE) {
+    throw new ServerHttpError(400, { code: "file_too_large", params: { limit: MAX_FILE_SIZE / 1024 ** 3, unit: "GiB" } });
+  }
   if (file.size < LARGE_FILE_THRESHOLD) {
     const form = new FormData();
     form.append("file", file);
@@ -57,7 +61,7 @@ export async function uploadSessionFile(input: UploadInput): Promise<string> {
         const start = index * PART_SIZE;
         const response = await orchestratorFetch(fetch,part.uploadUrl, { method: "PUT",
           body: file.slice(start, Math.min(start + PART_SIZE, file.size)), signal: partSignal });
-        if (!response.ok) throw new Error(`첨부 part 업로드 실패 (${response.status})`);
+        if (!response.ok) throw new ServerHttpError(response.status, { code: "part_upload_failed" });
         const etag = response.headers.get("ETag");
         if (!etag) throw new Error("첨부 업로드 ETag를 읽을 수 없습니다. R2 CORS 설정을 확인해 주세요");
         completed[index] = { partNumber: part.partNumber, etag };
@@ -70,4 +74,34 @@ export async function uploadSessionFile(input: UploadInput): Promise<string> {
     if (init?.ticket) await post("abort", { ticket: init.ticket }, AbortSignal.timeout(5000)).catch(() => undefined);
     throw error;
   }
+}
+
+const uploadErrorKeys = new Map([
+  ["unauthenticated", "ui.chat.uploadError.signIn"],
+  ["invalid_upload_ticket", "ui.chat.uploadError.restart"],
+  ["upload_restart_required", "ui.chat.uploadError.restart"],
+  ["storage_unavailable", "ui.chat.uploadError.storage"],
+  ["cache_unavailable", "ui.chat.uploadError.nodeOffline"],
+  ["NODE_NOT_FOUND", "ui.chat.uploadError.nodeOffline"],
+  ["cache_unsupported", "ui.chat.uploadError.cacheUnsupported"],
+  ["folder_not_found", "ui.chat.uploadError.folderMissing"],
+  ["LEGACY_UPLOAD_TOO_LARGE", "ui.chat.uploadError.legacySize"],
+  ...["part_upload_failed", "invalid_upload", "invalid_upload_contract", "upload_contract_conflict", "upload_conflict",
+    "already_committed", "checksum_mismatch", "object_mismatch", "storage_failed", "cache_failed", "cache_timeout",
+    "alias_conflict", "ATTACHMENT_ROUTE_ERROR", "INVALID_ATTACHMENT_REQUEST", "MALFORMED_UPLOAD_RESPONSE"]
+    .map(code => [code, "ui.chat.uploadError.http"] as const),
+]);
+
+export function uploadErrorMessage(error: unknown, t: ReturnType<typeof useTranslation>["t"]): string {
+  if (!(error instanceof ServerHttpError)) return error instanceof Error ? error.message : t("ui.chat.uploadFailed");
+  const { code, reason, message, params } = error.failure;
+  if (code === "file_too_large" && typeof params?.limit === "number") {
+    return t("ui.chat.uploadError.size", { limit: params.limit, unit: params.unit === "GiB" ? "GiB" : "MB" });
+  }
+  if (code === "invalid_upload" && reason === "size_out_of_range" && typeof params?.limit === "number") {
+    return t("ui.chat.uploadError.sizeRange", { limit: params.limit });
+  }
+  if (code === "cache_unsupported" && reason === "large_upload_unsupported") return t("ui.chat.uploadError.workerUpdate");
+  const key = code === undefined ? undefined : uploadErrorKeys.get(code);
+  return key ? t(key, { status: error.status }) : message ?? t("ui.chat.uploadError.http", { status: error.status });
 }
