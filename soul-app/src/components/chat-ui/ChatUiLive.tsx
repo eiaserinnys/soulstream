@@ -84,10 +84,11 @@ function Notice({ children, presentation, empty }: { children: ReactNode; presen
     flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'center', columnGap: t.uiSpacing.md, rowGap: t.uiSpacing.sm }]}>{children}</View>;
 }
 
-function Bone({ width, height, opacity }: { width: number | `${number}%`; height?: number; opacity: Animated.Value }) {
+function Bone({ width, height, opacity, presentation }: { width: number | `${number}%`; height?: number; opacity: Animated.Value; presentation: ChatUiPresentation }) {
   const t = useTokens();
   const text = useChatUiText('default');
-  return <Animated.View testID="chat-ui-live-bone" style={{ width, height: height ?? (text.meta.fontSize ?? 14) * 0.75, borderRadius: t.radius.capsule, backgroundColor: t.colors.border, opacity }} />;
+  const { line } = useDisplayFrame(presentation);
+  return <Animated.View testID="chat-ui-live-bone" style={{ width, height: height ?? (text.meta.fontSize ?? 14) * 0.75, borderRadius: t.radius.capsule, backgroundColor: line, opacity }} />;
 }
 
 /** Name and live indicator share one header line; the indicator appears only once values have arrived. */
@@ -142,8 +143,8 @@ function RowSkeleton({ presentation }: { presentation: ChatUiPresentation }) {
   const opacity = usePulse();
   return <View style={frame}>{[0, 1, 2].map(i => <View key={i} style={{ flexDirection: 'row', gap: t.uiSpacing.md, paddingVertical: t.uiSpacing.md, paddingHorizontal: t.uiSpacing.lg,
     ...(i ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: line } : {}) }}>
-    <View style={{ flex: 1, gap: t.uiSpacing.md, paddingVertical: t.uiSpacing.xs }}><Bone width="60%" opacity={opacity} /><Bone width="40%" opacity={opacity} /></View>
-    <Bone width={t.uiSpacing.xxl * 2} height={t.uiSpacing.lg} opacity={opacity} />
+    <View style={{ flex: 1, gap: t.uiSpacing.md, paddingVertical: t.uiSpacing.xs }}><Bone width="60%" opacity={opacity} presentation={presentation} /><Bone width="40%" opacity={opacity} presentation={presentation} /></View>
+    <Bone width={t.uiSpacing.xxl * 2} height={t.uiSpacing.lg} opacity={opacity} presentation={presentation} />
   </View>)}</View>;
 }
 
@@ -151,7 +152,7 @@ function TileSkeleton({ presentation }: { presentation: ChatUiPresentation }) {
   const text = useChatUiText(presentation);
   const opacity = usePulse();
   const line = (height: number | undefined, width: `${number}%`, bone?: number) =>
-    <View style={{ height, justifyContent: 'center' }}><Bone width={width} height={bone} opacity={opacity} /></View>;
+    <View style={{ height, justifyContent: 'center' }}><Bone width={width} height={bone} opacity={opacity} presentation={presentation} /></View>;
   return <ChatUiStatsGrid presentation={presentation} tiles={[0, 1, 2].map(() => ({ label: '', text: '' }))} placeholder={<>
     {line(text.meta.lineHeight, '50%')}
     {line(text.value.lineHeight, '60%', (text.value.fontSize ?? 20) * 0.75)}

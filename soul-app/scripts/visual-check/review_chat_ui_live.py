@@ -34,6 +34,8 @@ Assertions:
   - notices (locked, empty, failed) center their content: gap above and below differ by 1px at most
   - node tiles while loading (captured 600ms in) carry three bones each and match the loaded tile height ±1px
   - in dark phone, tablet and PAS the retry button border keeps 1.34:1 against the notice background
+  Re-review round: PAS light and dark open the loading scenes under reduced motion (bones at opacity 1);
+  each bone's center pixel keeps 1.3:1 against the pixel 4px left of its box (tile and list loading)
   - extra captures on iPad portrait 834 and landscape 1210
 
 Any failed check exits non-zero and writes checks.json next to the captures.
@@ -67,6 +69,8 @@ TIME_PIECE = re.compile(r"^(\d+(분|시간|일) 전|방금 전)$")
 SESSION_PIECE = re.compile(r"^세션 \d+$")
 PIECE_GAP = 8
 RETRY_BORDER_MIN = 1.34
+BONE_MIN = 1.3
+BONE = '[data-testid="chat-ui-live-bone"]'
 EXTRA_SURFACES = [
     ({"name": "ipad", "width": 834, "height": 1194, "manuscript": False, "narrow": False}, "light"),
     ({"name": "ipad", "width": 1210, "height": 834, "manuscript": False, "narrow": False}, "dark"),
@@ -171,6 +175,17 @@ def check_retry_border(page: Page, scene: str, result: dict) -> None:
     display.record(result, "다시 불러오기 테두리 대비 1.34:1 이상", f"{scene}/flaky", ratio >= RETRY_BORDER_MIN, {"edge": edge, "inner": inner, "ratio": ratio})
 
 
+def check_bone_contrast(page: Page, scene: str, result: dict) -> None:
+    measured = []
+    for box in [bone.bounding_box() for bone in page.locator(RICH).last.locator(BONE).all()]:
+        left, mid, center = round(box["x"]) - 4, round(box["y"] + box["height"] / 2), round(box["x"] + box["width"] / 2)
+        shot = Image.open(io.BytesIO(page.screenshot(clip={"x": left, "y": mid, "width": center - left + 1, "height": 1}, animations="disabled"))).convert("RGB")
+        outside, inside = shot.getpixel((0, 0)), shot.getpixel((shot.width - 1, 0))
+        measured.append({"bone": inside, "panel": outside, "ratio": contrast(inside, outside)})
+    display.record(result, "뼈대 가운데와 왼쪽 4px 밖 판 대비 1.3:1 이상(움직임 줄이기)", scene,
+                   bool(measured) and all(m["ratio"] >= BONE_MIN for m in measured), {"min": min((m["ratio"] for m in measured), default=None), "bones": measured[:3]})
+
+
 def check_doc(page: Page, base: str, surface: dict, theme: str, doc: str, scene: str, out: Path, result: dict) -> None:
     root = page.locator(RICH).last
     common_checks(page, f"{scene}/{doc}", result)
@@ -219,6 +234,8 @@ def check_tile_loading(page: Page, base: str, surface: dict, theme: str, scene: 
         return
     loading = page.evaluate(TILES_JS, RICH)
     result["captures"].append(display.capture(page, out, f"{scene}-nodeStats-loading"))
+    if surface["manuscript"]:
+        check_bone_contrast(page, f"{scene}/nodeStats-loading", result)
     if not open_doc(page, page_url(base, surface, theme, "nodeStats")):
         return
     loaded = page.evaluate(TILES_JS, RICH)
@@ -229,6 +246,15 @@ def check_tile_loading(page: Page, base: str, surface: dict, theme: str, scene: 
 
 
 def check_states(page: Page, base: str, surface: dict, theme: str, scene: str, out: Path, result: dict) -> None:
+    page.emulate_media(reduced_motion="reduce" if surface["manuscript"] else "no-preference")
+    try:
+        check_loading_states(page, base, surface, theme, scene, out, result)
+    finally:
+        page.emulate_media(reduced_motion="no-preference")
+    check_offline(page, base, surface, theme, scene, out, result)
+
+
+def check_loading_states(page: Page, base: str, surface: dict, theme: str, scene: str, out: Path, result: dict) -> None:
     check_tile_loading(page, base, surface, theme, scene, out, result)
     if open_doc(page, page_url(base, surface, theme, "cardList", "loading"), settle=0):
         early = page.locator(RICH).last.locator('[data-testid="chat-ui-live-loading"]').evaluate(
@@ -239,6 +265,11 @@ def check_states(page: Page, base: str, surface: dict, theme: str, scene: str, o
         display.record(result, "불러오는 중: 머리 이름 먼저, 150ms 뒤 뼈대, 실시간 표시 없음", f"{scene}/loading",
                        "지금 카드 현황" in early["label"] and late == "1" and indicators == 0, {"early": early, "late": late, "indicators": indicators})
         result["captures"].append(display.capture(page, out, f"{scene}-loading"))
+        if surface["manuscript"]:
+            check_bone_contrast(page, f"{scene}/loading", result)
+
+
+def check_offline(page: Page, base: str, surface: dict, theme: str, scene: str, out: Path, result: dict) -> None:
     if open_doc(page, page_url(base, surface, theme, "nodeStats", "offline")):
         page.wait_for_timeout(11_500)
         text = rich_text(page)

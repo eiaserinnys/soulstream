@@ -20,7 +20,7 @@
 .chat-ui-live-notice > svg { flex: none; width: var(--v3-space-4); height: var(--v3-space-4); color: var(--v3-text-tertiary); }
 .chat-ui-live-notice > svg[data-tone="bad"] { color: var(--v3-error); }
 .chat-ui-live-skeleton[data-visible="false"] { visibility: hidden; }
-.chat-ui-live-bone { display: inline-block; vertical-align: middle; height: .75em; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--foreground) 8%, transparent); animation: chat-ui-live-bone 1.6s ease-in-out infinite; }
+.chat-ui-live-bone { display: inline-block; vertical-align: middle; height: .75em; border-radius: var(--radius-pill); background: var(--persistent-session-line, var(--border)); animation: chat-ui-live-bone 1.6s ease-in-out infinite; }
 .chat-ui-live-bone[data-size="title"] { width: 60%; }
 .chat-ui-live-bone[data-size="meta"] { width: 40%; }
 .chat-ui-live-bone[data-size="badge"] { width: calc(var(--v3-space-8) * 2); height: 1.25em; }

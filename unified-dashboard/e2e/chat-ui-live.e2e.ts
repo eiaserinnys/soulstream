@@ -140,13 +140,46 @@ for (const [width, presentation, theme] of surfaces) {
   });
 }
 
-test('live parts show the frame and name first, then the skeleton, without the live indicator', async ({ page }) => {
-  test.setTimeout(60_000);
-  const { review } = await openReview(page, 1440, 'light', 'manuscript', { hold: true });
-  const cards = part(review, 'cards');
-  await expect(cards).toContainText('지금 카드 현황');
-  await expect(cards.locator('.chat-ui-live-skeleton')).toHaveAttribute('data-visible', 'true');
-  await expect(cards.locator('.chat-ui-live-skeleton .chat-ui-list-row')).toHaveCount(3);
-  await expect(cards.locator('.chat-ui-live-indicator')).toHaveCount(0);
-  await capture(page, cards, 'pas-1440-light-loading');
-});
+/** Each bone's center pixel against the panel pixel 4px left of its box, read back from a page screenshot. */
+async function boneContrast(page: Page, target: Locator) {
+  const boxes = (await target.locator('.chat-ui-live-bone').evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON()))) as DOMRect[];
+  const shot = (await page.screenshot({ animations: 'disabled' })).toString('base64');
+  return page.evaluate(async ({ shot, boxes }) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${shot}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const pixel = (x: number, y: number) => [...context.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3)];
+    const channel = (value: number) => { const v = value / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    const luminance = ([r, g, b]: number[]) => 0.2126 * channel(r!) + 0.7152 * channel(g!) + 0.0722 * channel(b!);
+    return boxes.map(box => {
+      const y = box.y + box.height / 2;
+      const bone = pixel(box.x + box.width / 2, y);
+      const panel = pixel(box.x - 4, y);
+      const [high, low] = [luminance(bone), luminance(panel)].sort((a, b) => b - a);
+      return { bone, panel, ratio: Math.round((high! + 0.05) / (low! + 0.05) * 100) / 100 };
+    });
+  }, { shot, boxes });
+}
+
+for (const [width, theme] of [[1440, 'light'], [390, 'dark']] as const) {
+  test(`live parts show the frame and name first, then the skeleton, without the live indicator (pas ${width} ${theme})`, async ({ page }) => {
+    test.setTimeout(60_000);
+    const { review } = await openReview(page, width, theme, 'manuscript', { hold: true });
+    const cards = part(review, 'cards');
+    await expect(cards).toContainText('지금 카드 현황');
+    await expect(cards.locator('.chat-ui-live-skeleton')).toHaveAttribute('data-visible', 'true');
+    await expect(cards.locator('.chat-ui-live-skeleton .chat-ui-list-row')).toHaveCount(3);
+    await expect(cards.locator('.chat-ui-live-indicator')).toHaveCount(0);
+    const name = `pas-${width}-${theme}-loading`;
+    await capture(page, cards, name);
+    const bones = await boneContrast(page, cards);
+    writeFileSync(path.join(output, `${name}-bones.json`), JSON.stringify(bones, null, 2));
+    expect(bones.length).toBeGreaterThan(0);
+    for (const bone of bones) expect(bone.ratio, JSON.stringify(bone)).toBeGreaterThanOrEqual(1.3);
+  });
+}
