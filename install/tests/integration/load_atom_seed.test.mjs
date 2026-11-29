@@ -322,9 +322,9 @@ test('case 3a: user edit before replacement is preserved as a conflict', async (
       assert.equal(card.content.includes('{{node_id:'), false);
       replaced += 1;
     }
-    assert.equal(replaced, 41);
+    assert.equal(replaced, 51);
     const conflictReferences = placeholderKeys(REPLACEMENTS.find((entry) => entry.key === key).content ?? '').length;
-    assert.equal(71 - conflictReferences, REPLACEMENTS.reduce((sum, entry) => sum + (entry.key === key ? 0 : placeholderKeys(entry.content ?? '').length), 0));
+    assert.equal(85 - conflictReferences, REPLACEMENTS.reduce((sum, entry) => sum + (entry.key === key ? 0 : placeholderKeys(entry.content ?? '').length), 0));
   });
 });
 
