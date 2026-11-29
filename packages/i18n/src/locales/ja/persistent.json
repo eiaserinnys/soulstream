@@ -19,7 +19,7 @@
       "review": "レビュー待ち",
       "on_hold": "保留",
       "done": "完了",
-      "cancelled": "キャンセル"
+      "cancelled": "キャンセル済み"
     },
     "timeline": "案件の履歴",
     "agendaTimeline": "案件{{number}}番の履歴",
@@ -101,7 +101,7 @@
     "item": "項目",
     "appendTo": "追記先（{{answer}}）",
     "revisedAt": "{{time}}に修正",
-    "cardStatus": "カードの状態（{{status}}）",
+    "cardStatus": "{{status}}",
     "loading": "カードを読み込み中…",
     "openCard": "カードを開く",
     "clearCommentTarget": "コメント対象を解除",

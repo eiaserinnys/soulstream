@@ -33,6 +33,7 @@ import { CardOrchestrationSettingsSample } from "./CardOrchestrationSettingsSamp
 import { PersistentDefaultsSettingsReviewSample } from "./PersistentDefaultsSettingsReviewSample";
 import { SummarySettingsReviewSample } from "./SummarySettingsReviewSample";
 import { CardBoardSamples } from "./CardBoardSamples";
+import { MobilePlannerTabsReviewSample } from "./MobilePlannerTabsReviewSample";
 import { CardCheckItemsSamples } from "./CardCheckItemsSamples";
 import { V3_SESSION_PANEL_DEFAULT_WIDTH_PX } from "./v3-layout-metrics";
 import { PersistentChatDisplayReviewSample } from "./PersistentChatDisplayReviewSample";
@@ -233,6 +234,7 @@ export function ComponentsReviewPage() {
           <Button variant="link" render={<a href="/dialogues"/>}>다이얼로그 비교</Button>
           <p role="status" className="v3-components-label">{notice}</p>
           <section id="components-board" className="v3-detail-section">
+            <Sample name="MobilePlannerTabs" state="360px"><MobilePlannerTabsReviewSample/></Sample>
             <p className="v3-components-label">CardWorkspace / CardDetailPane · 확인 항목·커멘트·세션·노트 탭 · 짧은·긴 대화 · 하단 입력창</p>
             <CardBoardSamples/>
             <Sample name="CardNowPanel / CardCheckItems / CardNotes" state="실제 항목 상태 · 확인함 묶음 · 상황판 이력 · 노트 접기">

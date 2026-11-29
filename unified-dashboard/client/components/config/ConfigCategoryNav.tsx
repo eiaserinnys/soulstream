@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@seosoyoung/soul-ui";
 import { ChevronRight, SlidersHorizontal } from "lucide-react";
+import { accessibleShortLabel } from "../../lib/accessible-short-label";
 import { CONFIG_TAB_GROUPS, type ConfigTabDefinition } from "./configTabs";
 
 export interface ConfigCategoryNavItem { name: string; label: string }
@@ -34,17 +35,23 @@ export function ConfigCategoryNav({ categories, tabs, activeCategory, onSelect, 
   const groups = CONFIG_TAB_GROUPS.map(group => ({
     label: t(group.label),
     items: [
-      ...tabs.filter(tab => tab.group === group.id).map(tab => ({ name: tab.id, label: tab.label, Icon: tab.icon })),
-      ...(group.id === lastGroup ? categories.map(category => ({ name: category.name, label: category.label, Icon: SlidersHorizontal })) : []),
+      ...tabs.filter(tab => tab.group === group.id).map(tab => ({
+        name: tab.id, label: tab.label, Icon: tab.icon,
+        navLabel: tab.shortLabel ?? tab.label,
+      })),
+      ...(group.id === lastGroup ? categories.map(category => ({
+        name: category.name, label: category.label, Icon: SlidersHorizontal, navLabel: category.label,
+      })) : []),
     ],
   }));
   return <nav ref={navRef} aria-label={t("settings.category")} data-testid="config-category-nav" className="config-category-nav">
     {groups.filter(group => group.items.length).map(group => <section key={group.label}>
       {showGroupLabels ? <h3>{group.label}</h3> : null}
-      {group.items.map(({ name, label, Icon }) => <button key={name} type="button"
+      {group.items.map(({ name, label, Icon, navLabel }) => <button key={name} type="button"
+        aria-label={accessibleShortLabel(t, navLabel, label)}
         aria-current={activeCategory === name ? "page" : undefined}
         onClick={() => { clickedRef.current = name; onSelect(name); }} className={cn("config-category-item", activeCategory === name && "is-active")}>
-        <Icon className="size-4" aria-hidden="true"/><span>{label}</span><ChevronRight className="config-category-chevron size-4" aria-hidden="true"/>
+        <Icon className="size-4" aria-hidden="true"/><span>{navLabel}</span><ChevronRight className="config-category-chevron size-4" aria-hidden="true"/>
       </button>)}
     </section>)}
   </nav>;

@@ -138,6 +138,8 @@
   },
   "mobile": {
     "allFolders": "すべてのフォルダー",
+    "allFoldersShort": "全フォルダー",
+    "folderShort": "フォルダー",
     "chat": "チャット",
     "tabs": "モバイル画面のタブ",
     "empty": "フォルダーがありません。"

@@ -20,10 +20,12 @@
     },
     "persistent": {
       "label": "Persistent sessions",
+      "shortLabel": "Persistent sessions",
       "description": "Manage instructions, display, and history for persistent sessions."
     },
     "persistent_defaults": {
       "label": "Default session model",
+      "shortLabel": "Default session model",
       "description": "Set the default model and fallback order for new persistent sessions. Existing sessions are unchanged."
     },
     "summaries": {
@@ -40,6 +42,7 @@
     },
     "agents": {
       "label": "Agent profiles",
+      "shortLabel": "Agent profiles",
       "description": "Manage agent profiles and default environments."
     },
     "mcp": {
@@ -52,6 +55,7 @@
     },
     "coding_agents": {
       "label": "Coding agent logins",
+      "shortLabel": "Coding agent logins",
       "description": "Connect coding agent logins on each node."
     },
     "git_repos": {

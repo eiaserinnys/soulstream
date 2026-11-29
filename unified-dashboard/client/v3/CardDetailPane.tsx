@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type {CardExecutionState} from "@seosoyoung/soul-ui/cards/card-execution-state";
+import { accessibleShortLabel } from "../lib/accessible-short-label";
 import {dialoguesAssignment} from "./dialogues-api";
 import {CardExecutionSettings} from "./CardExecutionSettings";
 import {useLocalDialogueUpload} from "./use-local-dialogue-upload";
@@ -180,8 +181,10 @@ export function CardDetailPane(props:CardDetailPaneProps) {
   changeColor:async(latest,color:CardColor)=>{if(sampleDetail)updateSample(current=>({...current,card:{...current.card,color,version:latest.version+1}}));else await useCardStore.getState().mutate(cardId,"",{color,expectedVersion:latest.version},"PATCH",t);},
  };
  const dockStyle={"--v3-card-dock-height":`${dockHeight}px`} as CSSProperties;
- const tabLabel=(short:string, full:string)=>short===full?full:
-  <><span aria-hidden="true">{short}</span><span className="sr-only">{full}</span></>;
+ const tabLabel=(short:string, full:string)=>{
+  const accessibleLabel=accessibleShortLabel(t,short,full);
+  return accessibleLabel?<><span aria-hidden="true">{short}</span><span className="sr-only">{accessibleLabel}</span></>:short;
+ };
  const tabs=[
   ["items",<span className="v3-card-tab-label">{tabLabel(t("cards.checkItemsTab"),t("cards.checkItems"))}{itemSummary.toReviewCount>0?<span className="v3-card-tab-count">{itemSummary.toReviewCount}</span>:null}</span>],
   ["comments",<span className="v3-card-tab-label">{tabLabel(t("cards.commentTab"),t("cards.comment"))}{unreadComments?<span className="v3-card-tab-dot" aria-label={t("cards.newComment")}/>:null}</span>],

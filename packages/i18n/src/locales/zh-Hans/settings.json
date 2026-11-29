@@ -20,10 +20,12 @@
     },
     "persistent": {
       "label": "常驻会话",
+      "shortLabel": "常驻会话",
       "description": "管理常驻会话的指令、显示和记录。"
     },
     "persistent_defaults": {
       "label": "常驻会话默认模型",
+      "shortLabel": "常驻会话默认模型",
       "description": "设置新常驻会话使用的默认模型和备用顺序。现有会话保持原设置。"
     },
     "summaries": {
@@ -40,6 +42,7 @@
     },
     "agents": {
       "label": "智能体配置",
+      "shortLabel": "智能体配置",
       "description": "管理智能体配置和默认执行环境。"
     },
     "mcp": {
@@ -52,6 +55,7 @@
     },
     "coding_agents": {
       "label": "连接编程智能体",
+      "shortLabel": "连接编程智能体",
       "description": "管理各节点的编程智能体登录。"
     },
     "git_repos": {
