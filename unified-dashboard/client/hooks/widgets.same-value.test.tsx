@@ -28,14 +28,30 @@ it("usage retains its result and avoids loading during same-scope refresh", asyn
   let state!: ReturnType<typeof useUsageSummary>;
   await mount(() => { state = useUsageSummary({ enabled: true, nodeId: null, scopeKey: "a", request }); return null; });
   const first = state.summary;
+  const evaluatedAt = state.evaluatedAtMs;
   await act(async () => { await vi.advanceTimersByTimeAsync(15 * 60 * 1000); });
   expect(state.loading).toBe(false);
-  const before = commits;
   await act(async () => resolve(Response.json(body)));
   expect(state.summary).toBe(first);
-  expect(commits).toBe(before);
+  expect(state.evaluatedAtMs).toBeGreaterThan(evaluatedAt);
   await act(async () => state.retry());
   expect(state.summary?.generatedAt).toBe("later");
+});
+
+it("usage advances evaluation time on repeated errors while retaining the last data", async () => {
+  vi.useFakeTimers();
+  const body = { generatedAt: "now", collectedAt: null, nodes: [] };
+  const request = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(body)).mockRejectedValue(new Error("offline"));
+  let state!: ReturnType<typeof useUsageSummary>;
+  await mount(() => { state = useUsageSummary({ enabled: true, nodeId: null, scopeKey: "a", request }); return null; });
+  const first = state.summary;
+  await act(async () => { await vi.advanceTimersByTimeAsync(15 * 60 * 1000); });
+  expect(state.loadState).toBe("connectionError");
+  const evaluatedAt = state.evaluatedAtMs;
+  await act(async () => { await vi.advanceTimersByTimeAsync(15 * 60 * 1000); });
+  expect(state.loadState).toBe("connectionError");
+  expect(state.summary).toBe(first);
+  expect(state.evaluatedAtMs).toBeGreaterThan(evaluatedAt);
 });
 
 it("skill guides retain equal refreshed data and apply changes", async () => {
