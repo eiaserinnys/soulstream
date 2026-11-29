@@ -201,7 +201,7 @@ def verify_shell(page, base, output, results):
         page.get_by_test_id("phone-tab-FolderTab").click(timeout=20000)
         no_hangul(page.get_by_text(empty[lang], exact=True))
         page.screenshot(path=output / f"r5-{lang}-phone-folders.png")
-        search_checks["verify_phone_search_filter"](page, SEARCH_PLACEHOLDER[lang], no_hangul)
+        search_checks["verify_phone_search_filter"](page, SEARCH_PLACEHOLDER[lang], search[lang], no_hangul)
         open_settings(page, base, lang).get_by_test_id("settings-category-diagnostics").click()
         no_hangul(page.get_by_test_id("settings-widget-bridge-title"))
         widget = page.get_by_test_id("settings-widget-bridge")
@@ -237,14 +237,14 @@ def verify_shell(page, base, output, results):
                 search_button.click()
             expect(field).to_be_visible()
             expect(field).to_have_attribute("aria-label", search[lang])
-            expect(field).to_have_attribute("placeholder", search[lang] if width == 834 else SEARCH_PLACEHOLDER[lang])
+            expect(field).to_have_attribute("placeholder", SEARCH_PLACEHOLDER[lang])
             if width == 1210:
                 expect(search_button).to_have_count(0)
                 field.click()
             close = feed_header.get_by_role("button", name=close_search[lang], exact=True)
             no_hangul(feed_header)
             if lang == "en" and width == 834:
-                feed_header.screenshot(path=output / "r7-10b-en-ipad-834-feed-search-header.png")
+                search_checks["capture_feed_search"](page, feed_header, field, output / "r7-10b-en-ipad-834-feed-search-header.png")
             results[label] = {"title": card[lang], "newFolder": create, "search": search[lang], "close": close_search[lang]}
             if width == 834:
                 field.screenshot(path=output / f"{label}-search.png")

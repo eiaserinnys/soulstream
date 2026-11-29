@@ -549,6 +549,7 @@ export function SearchScreen({
                 value={query}
                 autoFocus={autoFocus}
                 filterActive={hasFilter}
+                placeholder={tablet ? translate('sessions:sessionSearch') : undefined}
                 onChangeText={useSearchStore.getState().setQuery}
                 onSubmitEditing={() =>
                   useSearchStore.getState().rememberQuery(query)
