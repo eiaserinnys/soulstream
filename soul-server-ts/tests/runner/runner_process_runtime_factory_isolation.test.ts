@@ -236,7 +236,10 @@ describe("runner process factory restricted wiring", () => {
     expect(childProcessEnv.SSH_AUTH_SOCK).toBeUndefined();
     expect(childProcessEnv.SCCACHE_DIR).toBeUndefined();
     expect(input.claudeAccountPool).toBeUndefined();
-    expect(input.resolvedMcpServers).toEqual(prepared.plan.sanitizedServers);
+    expect(input.resolvedMcpServers).toEqual([...prepared.plan.sanitizedServers, {
+      type: "stdio", name: "readkit", command: process.execPath,
+      args: ["/release/sha-isolation/soul-server-ts/runner_entry.js", "--readkit-mcp"],
+    }]);
     const isolation = input.isolation!;
     // helper는 이 러너가 실제로 스폰될 릴리스 스냅샷 안에 있다.
     expect(input.snapshotPath).toBe("/release/sha-isolation/soul-server-ts");
@@ -768,5 +771,21 @@ describe("session isolation host preparation", () => {
     expect(captured.ownedWorktrees).toEqual([]);
     expect(captured.attachedWorktrees).toEqual([]);
     expect(prepared.attachedWorktreeIds).toEqual([]);
+  });
+});
+
+describe("readkit isolation", () => {
+  it("retains readkit and reopens only its release directory under a mask", async () => {
+    const { applyRestrictedRunnerIsolation } = await import("../../src/runner/runner_process_isolation.js");
+    const prepared = makePrepared();
+    prepared.plan.spec.masks = [{ path: "/migration", kind: "directory" }];
+    const readkit = { type: "stdio" as const, name: "readkit", command: process.execPath, args: ["/migration/releases/sha/runner_entry.js", "--readkit-mcp"] };
+    const base = { backend: "claude", snapshotPath: "/migration/releases/sha", resolvedMcpServers: [{ ...readkit, env: { TOKEN: "secret" } }], childProcessEnv: {} } as unknown as SpawnRunnerProcessInput;
+    const result = await applyRestrictedRunnerIsolation(base, {
+      task: makeTask(), agent, isolationHost: { prepare: async () => prepared },
+    });
+    expect(result.resolvedMcpServers).toContainEqual(readkit);
+    expect(result.isolation?.spec.bindings).toContainEqual({ source: "/migration/releases/sha", destination: "/migration/releases/sha", writable: false });
+    expect(result.isolation?.spec.bindings).not.toContainEqual({ source: "/migration/releases/other", destination: "/migration/releases/other", writable: false });
   });
 });

@@ -97,7 +97,7 @@ function soulstreamUpstream(input: SanitizeRestrictedMcpInput): ResolvedMcpServe
   };
 }
 
-function sanitizeStdioServer(
+export function sanitizeStdioServer(
   server: Extract<ResolvedMcpServer, { type: "stdio" }>,
 ): ResolvedMcpServer {
   const { env: _env, headers: _headers, ...rest } = server;

@@ -11,8 +11,11 @@ import { RunnerChildRuntime } from "./runner_child_runtime.js";
 import { parseRunnerChildConfig } from "./runner_process_spawn.js";
 import { startRunnerLogRotation } from "./runner_log_rotation.js";
 import { readProcessStartIdentity } from "./runner_process_lock.js";
+import { READKIT_MCP_FLAG } from "../readkit/launch.js";
+import { runReadkitMcp } from "../readkit/server.js";
 
-if (process.argv[2] === ANTIGRAVITY_MCP_PROXY_FLAG) await runAntigravityMcpProxyMode();
+if (process.argv[2] === READKIT_MCP_FLAG) await runReadkitMcp();
+else if (process.argv[2] === ANTIGRAVITY_MCP_PROXY_FLAG) await runAntigravityMcpProxyMode();
 else if (process.argv[2] === ANTIGRAVITY_MCP_GATEWAY_FLAG) await runAntigravityMcpGatewayMode();
 else await runSessionRunner();
 

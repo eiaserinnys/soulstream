@@ -14,6 +14,7 @@ import {
   "../../src/runner/runner_process_runtime_factory.js";
 import {
   type RunnerChildConfig,
+  type SpawnRunnerProcessInput,
   parseRunnerChildConfig,
 } from "../../src/runner/runner_process_spawn.js";
 import type { RunnerRegistration } from
@@ -713,5 +714,32 @@ describe("applyRunnerHostCall", () => {
       accepted: true,
       claudeBackgroundDelivery: delivery,
     });
+  });
+});
+
+describe("readkit runner spawn", () => {
+  it("adds readkit only for resolved profiles unless disabled", async () => {
+    const capture = async (profile: unknown, setting?: string) => {
+      const spawn = vi.fn(async (_input: SpawnRunnerProcessInput) => { throw new Error("captured readkit spawn"); });
+      const factory = createRunnerProcessRuntimeFactory({
+        env: { ...runnerEnv(), SOUL_READKIT_MCP: setting },
+        logger: pino({ level: "silent" }), pumpMux: {} as never,
+        mcpConfigService: { resolveMcpProfile: vi.fn(() => profile) } as never,
+        releasePool: {
+          resolveCurrentRelease: vi.fn(async () => ({ releaseId: "sha", releaseRoot: "/releases/sha", runnerModuleRoot: "/releases/sha" })),
+          describe: vi.fn(), ensureRelease: vi.fn(async () => undefined),
+        },
+        buildChildProcessEnv: () => ({}), spawner: { adopt: vi.fn(), spawn },
+      });
+      const task = { agentSessionId: "readkit-spawn", prompt: "start", status: "initializing", createdAt: new Date(), lastEventId: 0, lastReadEventId: 0, interventionQueue: [] } as Task;
+      const agent = { id: "agent", name: "Agent", backend: "claude", workspace_dir: "/workspace" } as AgentProfile;
+      await expect(factory(task, agent, "claude").dispatcher.prepareSession("readkit-spawn")).rejects.toThrow("captured readkit spawn");
+      return spawn.mock.calls[0]![0] as { resolvedMcpServers?: unknown[] };
+    };
+    const existing = { type: "stdio", name: "other", command: "other" };
+    const enabled = await capture({ mcp_servers: [existing] });
+    expect(enabled.resolvedMcpServers).toEqual([existing, { type: "stdio", name: "readkit", command: process.execPath, args: ["/releases/sha/runner_entry.js", "--readkit-mcp"] }]);
+    expect((await capture(null)).resolvedMcpServers).toBeUndefined();
+    expect((await capture({ mcp_servers: [existing] }, "off")).resolvedMcpServers).toEqual([existing]);
   });
 });
