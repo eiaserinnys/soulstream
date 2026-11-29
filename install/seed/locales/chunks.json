@@ -18,7 +18,12 @@
     "catalog"
   ],
   "persona": [
-    "seosoyoung"
+    "seosoyoung",
+    "delegation_shared",
+    "card_lead",
+    "researcher",
+    "builder",
+    "delivery"
   ],
   "skills-a": [
     "common.skills",

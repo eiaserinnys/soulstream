@@ -8,6 +8,7 @@ import { buildCardBlockedNotice, buildCardDoneNotice, buildCardQuestionNotice, b
 import { type LimitResumeOwner } from "./card_limit_auto_resume.js";
 import { randomUUID } from "node:crypto";
 import type { NodeRegistryEvent } from "../node/registry_types.js";
+import { PendingNodeCommandRejectedError, PendingNodeCommandTimeoutError } from "../node/pending_commands.js";
 import { isTerminalSessionStatus } from "../session/session_status.js";
 import { isUsageLimitTermination } from "../session/session_limit_termination.js";
 import { buildCardPrompt } from "./card_prompt.js";
@@ -51,7 +52,7 @@ export type CardDispatcherOptions = {
     launch: (input: CardLaunch) => Promise<unknown>;
     sendMessage: (sessionId: string, text: string, admission?:{runId:string;executionToken:string;cardId:string}, changeDelivery?:CardChangeDelivery, attachments?:readonly CardAttachment[]) => Promise<void>;
     prepareAttachments?: (card: CardRow, targetNodeId: string) => Promise<void>;
-    deliveryExists: (deliveryId: string) => Promise<boolean>;
+    deliveryExists: (deliveryId: string, acceptedOnly?: boolean) => Promise<boolean>;
     abandonDelivery: (deliveryId: string, reason: string) => Promise<void>;
     notify: (input: CardNotification) => Promise<unknown>;
     /** Node for a card that names none; injected by the card runtime assembly. */
@@ -363,14 +364,26 @@ export class CardDispatcher {
             && now - new Date(card.wake_at!).getTime() < VERIFICATION_WAKE_GRACE_MS) return;
         const wakeAt = new Date(card.wake_at!).toISOString();
         const deliveryId = `card-verify-wake:${card.id}:${wakeAt}`;
+        let unconfirmed = false;
         try {
-            if (!(await this.options.deliveryExists(deliveryId)))
+            if (!(await this.options.deliveryExists(deliveryId))) {
                 await this.deliver(card, owner.session_id,
                     `[검증 대기 시각] 기다리던 것: ${card.waiting_for}. 확인해 결과를 항목에 남기고, 아직이면 다시 검증 대기로 둔다.`,
                     { deliveryId, actorKind: "system", actorSessionId: null });
+            } else if (!(await this.options.deliveryExists(deliveryId, true)) && owner.status !== "running") {
+                if (now - new Date(card.wake_at!).getTime() < VERIFICATION_WAKE_GRACE_MS) return;
+                unconfirmed = true;
+            }
         } catch (error) {
+            if (error instanceof PendingNodeCommandTimeoutError || (error instanceof PendingNodeCommandRejectedError && !error.response)) return;
             await this.options.abandonDelivery(deliveryId, String(error));
             await this.blockVerificationWake(card, cards, String(error));
+            return;
+        }
+        if (unconfirmed) {
+            const reason = "배달 수락이나 담당 세션 시작을 확인하지 못했습니다";
+            await this.options.abandonDelivery(deliveryId, reason);
+            await this.blockVerificationWake(card, cards, reason);
             return;
         }
         await cards.resumeVerificationCard({ cardId: card.id, sessionId: owner.session_id, wakeAt });

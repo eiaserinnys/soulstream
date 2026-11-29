@@ -1,0 +1,149 @@
+{
+  "persistentSessionContext": {
+    "connectToAServer": "서버에 연결해 주세요.",
+    "couldntLoadPersistentSessions": "영구 세션을 불러오지 못했습니다.",
+    "tryAgainFromTheSessionPicker": "입구에서 다시 시도해 주세요.",
+    "closePersistentSessionPicker": "영구 세션 선택 닫기",
+    "reloadPersistentSessions": "영구 세션 다시 조회"
+  },
+  "rootNavigation": {
+    "cantOpenSessionLink": "세션 링크를 열 수 없습니다",
+    "theEventNumberIsInvalid": "이벤트 번호가 잘못되었습니다.",
+    "theSessionNumberIsMissing": "세션 번호가 비어 있습니다.",
+    "couldntVerifyTheLinkedFolder": "폴더 연결을 확인하지 못했습니다",
+    "couldntOpenTheSessionTryAgainShortly": "세션을 열지 못했습니다. 잠시 후 다시 시도할 수 있습니다."
+  },
+  "tabNavigation": {
+    "chooseAPersistentSession": "영구 세션 선택",
+    "backToPersistentSessionChat": "PAS 대화로 돌아가기",
+    "viewCardList": "카드 목록 보기",
+    "back": "뒤로",
+    "persistentSessionMenu": "PAS 메뉴",
+    "noCurrentReport": "지금의 보고 없음",
+    "newProject": "새 프로젝트",
+    "searchSessionsAndConversations": "세션 및 대화 검색",
+    "search": "검색"
+  },
+  "tabletNavigator": {
+    "closeCardDetails": "카드 상세 닫기"
+  },
+  "phoneSessionNavigation": {
+    "couldntVerifyTheLinkedFolder": "폴더 연결을 확인하지 못했습니다",
+    "theSessionDidntOpenTryAgainShortly": "세션을 열지 않았습니다. 잠시 후 다시 시도해 주세요."
+  },
+  "rootSectionConfig": {
+    "projects": "프로젝트",
+    "feed": "피드",
+    "chat": "챗"
+  },
+  "login": {
+    "theResponseIsMissingAnIdToken": "id_token이 응답에 없습니다.",
+    "googleSignInFailed": "Google 로그인에 실패했습니다:",
+    "anotherSignInIsInProgressTry": "다른 로그인 요청이 진행 중입니다. 잠시 후 다시 시도해주세요.",
+    "serverErrorValue1": "서버 오류 ({{value1}})",
+    "couldntOpenTheSignInScreen": "로그인 화면을 열지 못했습니다.",
+    "missingConfiguration": "설정 누락",
+    "setExtraIosoauthclientidInAppJson": "app.json의 extra.iosOauthClientId가 설정되지 않았습니다.",
+    "signInToSoulstream": "소울스트림에 로그인",
+    "signInWithGoogle": "Google로 로그인"
+  },
+  "persistentSessionScreen": {
+    "couldntLoadCardValue1": "#{{value1}} 카드를 불러오지 못했어.",
+    "couldntFindCardValue1": "#{{value1}} 카드를 찾지 못했어.",
+    "hideWeeklyUsage": "주간 사용량 숨기기",
+    "showWeeklyUsage": "주간 사용량 보기",
+    "backToPersistentSessionChat": "PAS 대화로 돌아가기",
+    "viewCardList": "카드 목록 보기",
+    "noCurrentReport": "지금의 보고 없음",
+    "persistentSessionMenu": "PAS 메뉴",
+    "backToHome": "홈으로 돌아가기",
+    "couldntSaveCharacterVisibility": "캐릭터 표시를 저장하지 못했습니다",
+    "tryAgain": "다시 시도해 주세요.",
+    "chooseAPersistentSession": "영구 세션 선택",
+    "switchAppearance": "밝기 전환",
+    "persistentSessionSettings": "영구 세션 설정"
+  },
+  "projectListScreen": {
+    "newProject": "새 프로젝트",
+    "noProjects": "프로젝트가 없습니다."
+  },
+  "searchScreen": {
+    "clearSearchQuery": "검색어 지우기",
+    "conversation": "대화 내용",
+    "sessionResults": "세션 결과",
+    "folder": "폴더 ·",
+    "sessionResultValue1": "세션 결과, {{value1}}",
+    "folderResultValue1": "폴더 결과, {{value1}}",
+    "resultsForValue1": "\"{{value1}}\" 검색 결과",
+    "searchFiltersApplied": "검색 필터, 적용됨",
+    "searchFilters": "검색 필터",
+    "semanticSearchIsUnavailableShowingAvailableResults": "의미 검색을 사용할 수 없어 현재 가능한 검색 결과만 표시합니다.",
+    "couldntLoadSomeSearchSources": "일부 검색 경로를 불러오지 못했습니다:",
+    "searchingByMeaning": "의미 검색 중…",
+    "searchFailed": "검색하지 못했습니다",
+    "couldntFinishTheSearch": "검색을 완료하지 못했습니다",
+    "someSearchesDidntFinishSearchAgain": "일부 검색을 끝내지 못했습니다. 다시 검색해 주세요.",
+    "tryDifferentSearchTermsOrFilters": "다른 검색어나 필터를 사용해보세요.",
+    "loadMoreSearchResults": "검색 결과 더 불러오기",
+    "moreResults": "결과 더 보기"
+  },
+  "searchScreenSupport": {
+    "recentSearches": "최근 검색",
+    "noSearchHistoryYet": "아직 검색 기록이 없습니다.",
+    "recentSearchValue1": "최근 검색, {{value1}}",
+    "recentlyViewedSessions": "최근 본 세션",
+    "searchInFolder": "폴더에서 찾기",
+    "searchOnlyInValue1": "{{value1}} 폴더로 검색 범위 제한",
+    "loadMoreSearchResults": "검색 결과 더 불러오기",
+    "searchMoreBroadly": "더 넓게 검색"
+  },
+  "sessionFeedScreen": {
+    "needsAReply": "응답 필요",
+    "noMatchingSessions": "해당 세션이 없습니다.",
+    "loadingSessions": "세션을 불러오는 중입니다.",
+    "couldntLoadSessions": "세션 목록을 불러오지 못했습니다.",
+    "retryLoadingSessions": "세션 목록 다시 시도",
+    "couldntLoadMoreSessions": "세션을 더 불러오지 못했습니다.",
+    "retryLoadingMoreSessions": "세션 더 불러오기 다시 시도"
+  },
+  "sessionFilesScreen": {
+    "back": "뒤로",
+    "thisNodeDoesntSupportViewingFiles": "이 노드는 파일 보기를 지원하지 않습니다",
+    "noWorkingDirectory": "작업 폴더가 없습니다",
+    "asOfValue1": ", {{value1}} 기준",
+    "value1LinesAddedValue2DeletedInThe": "세션 기록 기준 추가 {{value1}}줄, 삭제 {{value2}}줄"
+  },
+  "starredFoldersScreen": {
+    "couldntCompleteTheAction": "작업을 완료하지 못했습니다."
+  },
+  "appContextMenu": {
+    "menu": "메뉴",
+    "thisActionIsUnavailable": "현재 실행할 수 없습니다."
+  },
+  "phoneCardHome": {
+    "addDraftCard": "드래프트 카드 추가",
+    "hideCompletedCards": "완료 카드 숨기기",
+    "showCompletedCards": "완료 카드 보이기"
+  },
+  "chatScreen": {
+    "back": "뒤로",
+    "previousStory": "지난 줄거리",
+    "sessionMenu": "세션 메뉴",
+    "chat": "챗",
+    "backToPreviousPanel": "이전 패널로 돌아가기",
+    "returnsToTheScreenYouWereViewing": "채팅을 열기 전에 보던 화면으로 돌아갑니다",
+    "chooseASessionFromTheFeed": "피드에서 세션을 선택하세요",
+    "goToFeed": "피드로 이동"
+  },
+  "tabletSearch": {
+    "close": "검색 닫기"
+  },
+  "tabletCardView": {
+    "existing": "기존 보기",
+    "board": "카드 보드",
+    "closeBoardMenu": "보드 메뉴 닫기"
+  },
+  "starredFolders": {
+    "empty": "별표 카드가 없습니다."
+  }
+}

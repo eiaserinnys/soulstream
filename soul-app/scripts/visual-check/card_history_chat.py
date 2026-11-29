@@ -164,6 +164,12 @@ with sync_playwright() as pw, BundleServer(bundle) as server:
                     edge = min((screenshot.getpixel((x, center_y)) for x in range(max(0, round(box['x']) - 4), min(screenshot.width, round(box['x']) + 5))), key=luminance)
                     selected_colors[frame_id] = surface
                     run.check(f"{frame_id}: selected background and border contrast", contrast(surface, header) >= 1.2 and sum(abs(a-b) for a,b in zip(edge, surface)) > 30, {'surface': surface, 'header': header, 'border': edge, 'contrast': contrast(surface, header)})
+                page.get_by_label("세션 메뉴", exact=True).filter(visible=True).first.click()
+                menu = page.get_by_test_id("entry-shell-os-alert-harness")
+                menu.wait_for(state="visible")
+                menu_text = menu.inner_text()
+                run.check(f"{frame_id}: card chat header opens its session menu", "세션 ID 복사" in menu_text, menu_text)
+                run.shot(page, "card-chat-menu", frame_id)
         except Exception as error:  # noqa: BLE001
             run.check(f"{frame_id}: card chat", False, str(error).splitlines()[0])
             try:

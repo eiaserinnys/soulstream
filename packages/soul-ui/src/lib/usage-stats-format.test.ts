@@ -16,6 +16,7 @@ import {
   usageStatsKstDate,
   usageStatsMonthAnchor,
   usageStatsModelColorIndex,
+  usageStatsModelColor,
   formatUsageStatsValue,
   USAGE_STATS_LABELS,
   usageStatsMetricValue,
@@ -63,7 +64,44 @@ function splitMetrics(): UsageStatsMetrics {
   };
 }
 
+function modelColorLab(color: string): number[] {
+  const rgb = color.startsWith("#")
+    ? [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16) / 255)
+    : (() => {
+        const [h, s, l] = color.match(/[\d.]+/g)!.map(Number);
+        const saturation = s! / 100, lightness = l! / 100;
+        const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+        const hue = h! / 60, x = chroma * (1 - Math.abs(hue % 2 - 1));
+        const components = hue < 1 ? [chroma, x, 0] : hue < 2 ? [x, chroma, 0] : hue < 3 ? [0, chroma, x]
+          : hue < 4 ? [0, x, chroma] : hue < 5 ? [x, 0, chroma] : [chroma, 0, x];
+        return components.map(value => value + lightness - chroma / 2);
+      })();
+  const [r, g, b] = rgb.map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+  const xyz = [
+    (r! * 0.4124564 + g! * 0.3575761 + b! * 0.1804375) / 0.95047,
+    r! * 0.2126729 + g! * 0.7151522 + b! * 0.072175,
+    (r! * 0.0193339 + g! * 0.119192 + b! * 0.9503041) / 1.08883,
+  ].map(value => value > (6 / 29) ** 3 ? Math.cbrt(value) : value / (3 * (6 / 29) ** 2) + 4 / 29);
+  return [116 * xyz[1]! - 16, 500 * (xyz[0]! - xyz[1]!), 200 * (xyz[1]! - xyz[2]!)];
+}
+
 describe("usage statistics formatting", () => {
+  it.each([["light", 36], ["dark", 25]] as const)("keeps %s model colors perceptually separated", (theme, minimum) => {
+    const colors = Array.from({ length: 12 }, (_, index) => modelColorLab(usageStatsModelColor(index, theme)));
+    const distances = colors.flatMap((color, index) => colors.slice(index + 1).map(other =>
+      Math.hypot(...color.map((value, component) => value - other[component]!))));
+    expect(Math.min(...distances)).toBeGreaterThanOrEqual(minimum);
+  });
+  it("assigns every roster model a distinct themed color", () => {
+    const roster = Array.from({ length: 11 }, (_, index) => `model-${index}`);
+    expect(usageStatsModelColorIndex(roster[6], roster)).toBe(6);
+    expect(usageStatsModelColorIndex(roster[9], roster)).toBe(9);
+    expect(usageStatsModelColorIndex(null, roster)).toBe(-1);
+    expect(usageStatsModelColorIndex("outside", roster)).toBe(-1);
+    for (const theme of ["light", "dark"] as const) {
+      expect(new Set(Array.from({ length: 24 }, (_, index) => usageStatsModelColor(index, theme))).size).toBe(24);
+    }
+  });
   it("shares month drilldown anchors, stable model ranks, and estimated input token units", () => {
     expect(usageStatsMonthAnchor("2026-10-01", "2026-10-19T00:00:00+09:00")).toBe("2026-10-19");
     expect(usageStatsMonthAnchor("2026-09-01", "2026-10-19T00:00:00+09:00")).toBe("2026-09-30");

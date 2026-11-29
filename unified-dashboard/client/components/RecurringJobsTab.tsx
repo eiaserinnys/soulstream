@@ -1,3 +1,4 @@
+import { dateTimeWithSecondsOptions } from "@soulstream/i18n";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { adminTranslation } from "./config/admin-translation";
@@ -412,7 +413,7 @@ function writeFromEditor(t: Translate, editor: Editor, scheduleKind?: RecurringJ
 }
 
 function displayTime(value: string | null, locale: string | undefined, t: Translate): string {
-  return value ? new Date(value).toLocaleString(locale) : t("jobs.common.none");
+  return value ? new Date(value).toLocaleString(locale, dateTimeWithSecondsOptions()) : t("jobs.common.none");
 }
 function toLocalDateTime(value: string): string {
   const date = new Date(value);

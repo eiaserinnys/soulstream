@@ -37,7 +37,9 @@ test("small D: past hint and all tabs fit the dragged card pane", async ({ page 
   mkdirSync(smallOutput, { recursive: true });
   const { board, errors, writes } = await prepare(page, 1440, false);
   await board.getByTestId("postit-size-comparison").locator(".v3-postit-open").first().click();
-  const detail = page.getByTestId("card-detail"), workspace = page.getByTestId("v3-card-workspace");
+  const workspace = page.getByTestId("v3-card-workspace"), detail = workspace.getByTestId("card-detail");
+  await expect(workspace).toHaveAttribute("data-card-width-px", "480");
+  await workspace.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
   const records = [];
   for (const width of [466, 316, 268]) {
     const handle = page.getByTestId("v3-card-workspace-divider").locator(".cursor-col-resize");
@@ -100,7 +102,9 @@ test("small E: title block encloses the visible focused title", async ({ page, b
   mkdirSync(smallOutput, { recursive: true });
   const { board } = await prepare(page, 1440, false);
   await board.getByTestId("postit-size-comparison").locator(".v3-postit-open").first().click();
-  const detail = page.getByTestId("card-detail"), title = detail.locator(".v3-card-title-button");
+  const workspace = page.getByTestId("v3-card-workspace"), detail = workspace.getByTestId("card-detail"), title = detail.locator(".v3-card-title-button");
+  await expect(workspace).toHaveAttribute("data-card-width-px", "480");
+  await workspace.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
   const focusTitle = async () => {
     await detail.getByRole("button", { name: "카드 닫기", exact: true }).focus();
     for (let i = 0; i < 12 && !(await title.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press("Tab");
@@ -108,7 +112,6 @@ test("small E: title block encloses the visible focused title", async ({ page, b
   };
   const records = [];
   for (const width of [466, 316, 268]) {
-    const workspace = page.getByTestId("v3-card-workspace");
     const handle = page.getByTestId("v3-card-workspace-divider").locator(".cursor-col-resize");
     const box = (await handle.boundingBox())!, current = Number(await workspace.getAttribute("data-card-width-px"));
     await page.mouse.move(box.x + box.width / 2, box.y + 80); await page.mouse.down();
@@ -118,10 +121,13 @@ test("small E: title block encloses the visible focused title", async ({ page, b
     const info = await title.evaluate(el => {
       const h1 = el.closest("h1")!, s = getComputedStyle(el), h = getComputedStyle(h1), block = h1.getBoundingClientRect();
       const range = document.createRange(); range.selectNodeContents(el);
-      // A clipped fourth line can overlap the block by a few pixels. Count
-      // glyph rows whose centers are inside the visible title block.
-      const visibleLines = [...range.getClientRects()].filter(r => (r.top + r.bottom) / 2 >= block.top && (r.top + r.bottom) / 2 <= block.bottom)
-        .map(r => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }));
+      const visibleLines: { left: number; right: number; top: number; bottom: number }[] = [];
+      for (const rect of range.getClientRects()) {
+        if ((rect.top + rect.bottom) / 2 < block.top || (rect.top + rect.bottom) / 2 > block.bottom) continue;
+        const line = visibleLines.find(item => Math.round(item.top) === Math.round(rect.top) && Math.round(item.bottom) === Math.round(rect.bottom));
+        if (line) { line.left = Math.min(line.left, rect.left); line.right = Math.max(line.right, rect.right); }
+        else visibleLines.push({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom });
+      }
       const offset = parseFloat(h.outlineOffset), thickness = parseFloat(h.outlineWidth);
       const header = h1.closest(".v3-folder-header")!;
       return { display: s.display, outline: s.outlineStyle, shadow: s.boxShadow,
@@ -148,9 +154,10 @@ test("small E: title block encloses the visible focused title", async ({ page, b
     expect.soft(info.ring.right).toBeLessThan(info.nextLeft);
     records.push({ width, ...info });
   }
-  // Text-only stress fixture: retain the real inline button and its parent flow.
+  const originalTitle = await title.textContent();
   await title.evaluate(el => { el.textContent = "짧은 제목"; });
   await page.screenshot({ path: path.join(smallOutput, `E-title-one-line-${browserName}.png`), animations: "disabled" });
+  await title.evaluate((el, text) => { el.textContent = text; }, originalTitle);
   writeFileSync(path.join(smallOutput, `E-${browserName}-metrics.json`), JSON.stringify(records, null, 2));
 });
 
@@ -238,7 +245,7 @@ for (const width of [1440, 1920]) for (const webgl of [false, true]) {
     const prefix = `followup-${width}-${webgl ? "webgl" : "css"}`;
     await postits.screenshot({ path: path.join(output, `${prefix}-B-postits.png`) });
     await postits.locator(".v3-postit-open").first().click();
-    const detail = page.getByTestId("card-detail");
+    const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
     await expect(detail).toBeVisible();
     if (webgl) await page.evaluate(() => {
       localStorage.setItem("ls.webglGlass", "1");

@@ -1,3 +1,4 @@
+import { translate } from '../i18n/appI18n';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 export type RootSectionKey =
@@ -16,12 +17,12 @@ export interface RootSectionDefinition {
 }
 
 export const ROOT_SECTION_CONFIG: Record<RootSectionKey, RootSectionDefinition> = {
-  FolderTab: { title: '폴더', icon: 'folder-outline' },
-  DailyTab: { title: '카드', icon: 'grid-outline' },
-  StarredTab: { title: '중요 작업', icon: 'star-outline' },
-  ProjectTab: { title: '프로젝트', icon: 'folder-outline' },
-  FeedTab: { title: '피드', icon: 'reader-outline' },
-  PersistentTab: { title: '영구 세션', icon: 'list-outline' },
-  ChatTab: { title: '챗', icon: 'chatbubble-ellipses-outline' },
-  SettingsTab: { title: '설정', icon: 'settings-outline' },
+  FolderTab: { get title() { return translate('ui:folder.label'); }, icon: 'folder-outline' },
+  DailyTab: { get title() { return translate('folders:sections.cards'); }, icon: 'grid-outline' },
+  StarredTab: { get title() { return translate('sessions:importantWork'); }, icon: 'star-outline' },
+  ProjectTab: { get title() { return translate('app-shell:rootSectionConfig.projects'); }, icon: 'folder-outline' },
+  FeedTab: { get title() { return translate('app-shell:rootSectionConfig.feed'); }, icon: 'reader-outline' },
+  PersistentTab: { get title() { return translate('persistent:session.title'); }, icon: 'list-outline' },
+  ChatTab: { get title() { return translate('app-shell:rootSectionConfig.chat'); }, icon: 'chatbubble-ellipses-outline' },
+  SettingsTab: { get title() { return translate('settings:title'); }, icon: 'settings-outline' },
 };

@@ -31,7 +31,7 @@ test.each(['loading', 'error', 'forbidden'] as const)('%s 응답 상태에서도
   if (state === 'error') expect(screen.getByText('다시 불러오기')).toBeTruthy();
   if (state === 'forbidden') expect(screen.getByText('이 통계를 볼 권한이 없습니다.')).toBeTruthy();
   expect(screen.getByTestId('usage-stats-controls')).toBeTruthy();
-  expect(screen.queryByTestId('settings-section-usage-stats-summary')).toBeNull();
+  expect(screen.getByTestId('settings-section-usage-stats-summary')).toBeTruthy();
   expect(screen.getByLabelText('모델: 모든 모델')).toBeTruthy();
   expect(screen.getByLabelText('프로젝트: 모든 프로젝트')).toBeTruthy();
 });
@@ -83,9 +83,69 @@ function requestUrl(input: unknown): URL {
 }
 
 async function chooseView(screen: ReturnType<typeof render>, name: '모델별' | '프로젝트별') {
-  fireEvent.press(screen.getByLabelText(/^보기:/));
   fireEvent.press(screen.getByLabelText(name));
 }
+
+test('보기 단추 아래에 두 필터가 있고 빈 화면에서도 보인다', async () => {
+  const screen = render(<UsageStatsTestHarness initialState="loading"><UsageStatsSettingsSection /></UsageStatsTestHarness>);
+  expect(screen.getByTestId('settings-segment-usage-stats-view-model').props.accessibilityState.selected).toBe(true);
+  fireEvent.press(screen.getByTestId('settings-segment-usage-stats-view-project'));
+  expect(screen.getByTestId('settings-segment-usage-stats-view-project').props.accessibilityState.selected).toBe(true);
+  expect(within(screen.getByTestId('usage-stats-models')).getByLabelText('모델: 모든 모델')).toBeTruthy();
+  expect(within(screen.getByTestId('usage-stats-models')).getByLabelText('프로젝트: 모든 프로젝트')).toBeTruthy();
+});
+
+test('조작 영역은 폭 측정 상태 없이 내용 폭으로 줄을 나눈다', async () => {
+  const screen = render(<UsageStatsTestHarness><UsageStatsSettingsSection /></UsageStatsTestHarness>);
+  await ready(screen);
+  expect(screen.getByTestId('usage-stats-models').props.onLayout).toBeUndefined();
+  expect(screen.getByTestId('usage-stats-view-measure-bundle').props.style).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap' });
+  expect(screen.getByTestId('usage-stats-filters').props.style).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap' });
+});
+
+test('조작 영역은 로딩, 오류, 정상 전환에서도 같은 인스턴스를 유지한다', async () => {
+  const resolveRequests: Array<(response: Response) => void> = [];
+  global.fetch = jest.fn(() => new Promise<Response>(resolve => { resolveRequests.push(resolve); }));
+  const screen = render(<UsageStatsSettingsSection />);
+  const controls = screen.getByTestId('usage-stats-models');
+  const overview = (period: 'week' | 'month') => new Response(JSON.stringify(buildUsageStatsOverview({
+    period, anchor: USAGE_STATS_FIXTURE_ANCHOR, provider: null, model: null, project_ids: [],
+  })), { status: 200, headers: { 'Content-Type': 'application/json' } });
+
+  await act(async () => { resolveRequests.shift()!(overview('week')); });
+  expect(screen.getByTestId('usage-stats-models')).toBe(controls);
+  fireEvent.press(screen.getByTestId('settings-segment-usage-stats-period-month'));
+  expect(screen.getByTestId('usage-stats-models')).toBe(controls);
+  await act(async () => { resolveRequests.shift()!(new Response('{}', { status: 503 })); });
+  expect(screen.getByText('다시 불러오기')).toBeTruthy();
+  expect(screen.getByTestId('usage-stats-models')).toBe(controls);
+  fireEvent.press(screen.getByText('다시 불러오기'));
+  expect(screen.getByTestId('usage-stats-models')).toBe(controls);
+  await act(async () => { resolveRequests.shift()!(overview('month')); });
+  expect(screen.getByTestId('usage-stats-models')).toBe(controls);
+});
+
+test('모델 roster의 열한 색을 차트와 비중 행에 같이 쓴다', async () => {
+  const data = buildUsageStatsOverview({ period: 'week', anchor: USAGE_STATS_FIXTURE_ANCHOR, provider: 'claude' });
+  const models = Array.from({ length: 11 }, (_, index) => `fixture-model-${index}`);
+  const modelRow = data.by_model[0];
+  const point = data.series.find(item => item.provider !== undefined)!;
+  data.options.providers = [{ provider: 'claude', label: 'Claude' }];
+  data.options.models = models.map(model => ({ provider: 'claude', model, backend: 'claude', label: model }));
+  data.options.model_rosters = [{ provider: 'claude', models }];
+  data.by_model = models.map(model => ({ ...modelRow, provider: 'claude', model, attribution: 'model' }));
+  data.series = models.map(model => ({ ...point, provider: 'claude', model, label: model }));
+  global.fetch = jest.fn(() => immediateResponse(new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+  const screen = render(<UsageStatsSettingsSection />);
+  await ready(screen);
+  fireEvent.press(screen.getByLabelText('모델: 모든 모델'));
+  fireEvent.press(screen.getByLabelText('Claude'));
+  await ready(screen);
+  const colors = models.map(model => screen.UNSAFE_getByType(UsageStatsSettingsSection).findAllByType(UsageShareRow)
+    .find(row => row.props.testID === `usage-stats-model-row-claude-${model}`)!.props.color);
+  expect(new Set(colors).size).toBe(11);
+  expect(colors).not.toContain('#53575d');
+});
 
 test('요약 토큰과 정가는 캐시 포함으로 열리고 단추에 함께 반응한다', async () => {
   const overview = buildUsageStatsOverview({ period: 'week', anchor: USAGE_STATS_FIXTURE_ANCHOR, provider: null, model: null, project_ids: [] });
@@ -428,17 +488,13 @@ test('캐시 include 세그먼트는 보이는 글자 「포함」과 접근성 
   expect(screen.getByLabelText('캐시 포함').props.testID).toBe('settings-segment-usage-stats-cache-read-include');
 });
 
-test('보기 피커는 내용 폭이고 측정·캐시 세그먼트는 한 묶음으로 줄을 넘긴다', async () => {
+test('보기와 측정·캐시는 각각 버튼 묶음으로 놓인다', async () => {
   const screen = render(<UsageStatsTestHarness><UsageStatsSettingsSection /></UsageStatsTestHarness>);
   await ready(screen);
 
-  // 피커를 감싸는 View가 남은 폭을 차지하지 않는다. 줄은 넘칠 때만 묶음을 통째로 다음 줄로 보낸다.
   const viewMeasureRow = screen.getByTestId('usage-stats-view-measure-row');
-  expect(viewMeasureRow.props.style).toMatchObject({
-    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center',
-  });
-  expect(within(viewMeasureRow).getByLabelText(/^보기:/)).toBeTruthy();
-  expect(screen.getByTestId('usage-stats-view-picker').props.style).toBeUndefined();
+  expect(within(viewMeasureRow).getByTestId('settings-segment-usage-stats-view-model')).toBeTruthy();
+  expect(within(viewMeasureRow).getByTestId('settings-segment-usage-stats-view-project')).toBeTruthy();
 
   const bundle = screen.getByTestId('usage-stats-view-measure-bundle');
   expect(within(bundle).getByTestId('settings-segment-usage-stats-measure-tokens')).toBeTruthy();
@@ -562,7 +618,7 @@ test('기록 없음은 0 요약과 빈 차트를 보이고 프로젝트와 입�
   expect(screen.getByTestId('usage-stats-cache-read-cost-included').props.children).toBe('캐시 읽기 $0.00 포함');
   expect(screen.queryByTestId('usage-stats-cost-split')).toBeNull();
   expect(screen.getByText('이 기간에 기록이 없습니다')).toBeTruthy();
-  expect(screen.queryByText('프로젝트별')).toBeNull();
+  expect(screen.getByTestId('settings-segment-usage-stats-view-project')).toBeTruthy();
   expect(screen.queryByText('입력 자료 구성')).toBeNull();
 });
 

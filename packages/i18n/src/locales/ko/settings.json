@@ -76,7 +76,7 @@
     },
     "session_review": {
       "label": "요청 검수",
-      "description": "실행 전 검수가 필요한 요청을 정합니다."
+      "description": "실행이 끝난 뒤 검수 목록에 표시할 요청을 정합니다."
     },
     "users": {
       "label": "사용자",

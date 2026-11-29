@@ -33,17 +33,17 @@ describe("RichSessionRow status", () => {
   const statusLabel = (overrides: Partial<SessionSummary>) => {
     const container = document.createElement("div");
     container.innerHTML = renderToStaticMarkup(<RichSessionRow session={session(overrides)} onOpen={vi.fn()} />);
-    return container.querySelector(".v3-run-row")?.textContent ?? "";
+    return container.querySelector(".v3-status-label")?.textContent ?? "";
   };
 
-  it("says 세션 턴 종료 for a completed agent session", () => {
-    expect(statusLabel({ status: "completed", sessionType: "claude" })).toContain("세션 턴 종료");
-    expect(statusLabel({ status: "completed" })).toContain("세션 턴 종료");
+  it("shows 턴 종료 for a completed agent session", () => {
+    expect(statusLabel({ status: "completed", sessionType: "claude" })).toBe("턴 종료");
+    expect(statusLabel({ status: "completed" })).toBe("턴 종료");
   });
 
-  it("keeps 세션 완료 for a completed llm session and 세션 실행 중 while running", () => {
-    expect(statusLabel({ status: "completed", sessionType: "llm" })).toContain("세션 완료");
-    expect(statusLabel({ status: "running", sessionType: "claude" })).toContain("세션 실행 중");
+  it("shows 완료 for a completed llm session and 실행 중 while running", () => {
+    expect(statusLabel({ status: "completed", sessionType: "llm" })).toBe("완료");
+    expect(statusLabel({ status: "running", sessionType: "claude" })).toBe("실행 중");
   });
 });
 

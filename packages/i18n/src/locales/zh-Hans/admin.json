@@ -240,6 +240,7 @@
     "button": "设置"
   },
   "pwa": {
+    "newVersion": "有新版本可用",
     "reviewDraft": "请检查草稿后再刷新。",
     "apply": "应用新版本",
     "saving": "正在保存编辑内容…",

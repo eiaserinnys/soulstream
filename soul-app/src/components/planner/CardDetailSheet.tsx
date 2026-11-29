@@ -2,6 +2,7 @@ import { useOptionalLayoutContinuity } from '../../navigation/LayoutContinuityCo
 import { useContinuityScroll } from '../../hooks/useContinuityScroll';
 import {CardTransitionSettings} from './CardTransitionSettings';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -85,6 +86,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
   const { api, cardId, onClose: close, onOpenSession, inline = false, visible = true } = props;
   const duo = useDuoSideBand();
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = useMemo(() => cardDetailStyles(t), [t]);
   const folderStyles = useMemo(() => makeFolderWorkspaceStyles(t), [t]);
   const { detail, error, refresh } = useCardDetail(api, cardId);
@@ -283,13 +285,13 @@ export function CardDetailContent(props: CardDetailContentProps) {
   })), [detail?.sessions]);
   const sessionIds = [...new Set([...(card?.assigneeSessionId ? [card.assigneeSessionId] : []), ...(detail?.sessions ?? []).map((session) => session.agentSessionId)])];
   const tabOptions = [
-    { value: 'comments' as const, label: '작업 이력', dot: commentUnread },
+    { value: 'comments' as const, label: translate('cards:commentTab'), dot: commentUnread },
     { value: 'items' as const, label: '확인 항목', count: needsReview || undefined, countBadge: true },
     { value: 'sessions' as const, label: '세션', count: tabletLandscape && detail ? sessionIds.length : undefined },
     { value: 'notes' as const, label: '노트', count: tabletLandscape && detail ? (detail.notes?.length ?? 0) : undefined },
   ];
   const sectionActions: PhoneRailAction[] = [
-    ...(tab !== 'comments' ? [{ id: 'tab-comments', kind: 'view' as const, label: '작업 이력', icon: 'chatbubble-outline' as const,
+    ...(tab !== 'comments' ? [{ id: 'tab-comments', kind: 'view' as const, label: translate('cards:commentTab'), icon: 'chatbubble-outline' as const,
       dot: commentUnread, onPress: () => setTab('comments') }] : []),
     ...(tab !== 'items' ? [{ id: 'tab-items', kind: 'view' as const, label: '확인 항목', icon: 'checkbox-outline' as const,
       badgeCount: needsReview, onPress: () => setTab('items') }] : []),
@@ -395,11 +397,11 @@ export function CardDetailContent(props: CardDetailContentProps) {
         }}>
           {tab === 'comments' && detail?.progressError ? <CardProgressError onRetry={() => void refresh().catch(() => undefined)} /> : null}
           {sendNotice ? <CompactTouchTarget testID="card-comment-send-notice" surfaceTestID="card-comment-send-notice-surface"
-            accessibilityRole="button" accessibilityLabel="작업 이력에서 보기" frameStyle={styles.sendNotice}
+            accessibilityRole="button" accessibilityLabel={translate('cards:viewInComments')} frameStyle={styles.sendNotice}
             surfaceStyle={[styles.sendNoticeSurface, { backgroundColor: t.colors.warningBg, borderColor: t.colors.warning }]}
             onPress={() => setTab('comments')}>
             <Text style={styles.sendNoticeText}>보냈습니다.</Text>
-            <Text style={styles.link}>작업 이력에서 보기</Text>
+            <Text style={styles.link}>{translate('cards:viewInComments')}</Text>
           </CompactTouchTarget> : null}
           <CardCommentComposer key={cardId} ref={composer} api={api} cardId={cardId} sessionId={card?.assigneeSessionId} nodeId={nodeId}
             question={question} cardLoaded={!!card} locked={locked} sending={comments.pending || pending} onBusyChange={setComposerBusy}

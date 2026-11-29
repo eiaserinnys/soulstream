@@ -1,9 +1,11 @@
 /** @vitest-environment jsdom */
-import { act, type ReactNode } from "react";
+import { act, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { FolderDialog } from "@seosoyoung/soul-ui/components/FolderDialog";
 import { SessionContinueErrorDialog } from "@seosoyoung/soul-ui/components/SessionDialogViews";
+import { I18nextProvider } from "react-i18next";
+import { createI18n } from "@soulstream/i18n";
 import { UserManagementTab } from "./UserManagementTab";
 
 let root: Root;
@@ -65,7 +67,7 @@ it("keeps a small folder draft after failure and guards pending submit/close", a
   expect(close).not.toHaveBeenCalled();
 });
 
-it.each(["", "   ", "폴더를 만들지 못했습니다. 이름과 연결 상태를 확인한 뒤 다시 시도하세요."])("keeps the folder summary without empty or duplicate details: %j", async (error) => {
+it.each(["", "   "])("keeps the folder summary without empty or duplicate details: %j", async (error) => {
   await render(<FolderDialog mode="create" open onOpenChange={vi.fn()} onConfirm={vi.fn().mockRejectedValue(new Error(error))} />);
   const name = document.querySelector<HTMLInputElement>('input[placeholder="폴더 이름"]')!;
   await input(name, "폴더");
@@ -119,8 +121,52 @@ it("shows the original session error in initially closed details", async () => {
   expect(onClose).not.toHaveBeenCalled();
 });
 
-it.each(["", "   ", "세션을 이어서 시작하지 못했습니다."])("omits duplicate or empty session details: %j", async (error) => {
-  await render(<SessionContinueErrorDialog error={error} onClose={vi.fn()} />);
+it.each(["", "   ", null])("omits duplicate or empty session details: %j", async (error) => {
+  await render(<I18nextProvider i18n={createI18n("ja")}><SessionContinueErrorDialog error={{ detail: error }} onClose={vi.fn()} /></I18nextProvider>);
   expect(document.querySelector('[role="alert"]')).not.toBeNull();
   expect(document.querySelector('[role="alert"] details')).toBeNull();
+});
+
+it("restores focus to a standalone folder dialog opener after Escape", async () => {
+  function Scene() {
+    const [open, setOpen] = useState(false);
+    return <>
+      <button onClick={() => setOpen(true)}>Open folder dialog</button>
+      <FolderDialog mode="create" open={open} onOpenChange={setOpen} onConfirm={vi.fn()} />
+    </>;
+  }
+  await render(<Scene />);
+  const opener = button("Open folder dialog");
+  opener.focus();
+  await click("Open folder dialog");
+  expect(document.activeElement).toBe(document.querySelector('[role="dialog"] input'));
+  await act(async () => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+  await vi.waitFor(() => expect(document.activeElement).toBe(opener));
+  expect(document.activeElement).not.toBe(document.body);
+});
+
+it("renders the Japanese folder summary with details only when supplied", async () => {
+  const i18n = createI18n("ja");
+  const confirm = vi.fn().mockRejectedValueOnce(new Error("")).mockRejectedValueOnce(new Error("HTTP 503"));
+  await render(<I18nextProvider i18n={i18n}><FolderDialog mode="create" open onOpenChange={vi.fn()} onConfirm={confirm} /></I18nextProvider>);
+  const name = document.querySelector<HTMLInputElement>("input")!;
+  await input(name, "Release");
+  await click(i18n.t("ui.folder.create"));
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(i18n.t("ui.folder.createFailed"));
+  expect(document.querySelector('[role="alert"] details')).toBeNull();
+  await click(i18n.t("ui.folder.create"));
+  expect(document.querySelector('[role="alert"] pre')?.textContent).toBe("HTTP 503");
+});
+
+it("returns focus to Add user after Escape", async () => {
+  await render(<UserManagementTab request={vi.fn(async () => Response.json({ users: [], folders: [] }))} />);
+  const add = button("추가");
+  add.focus();
+  await click("추가");
+  await act(async () => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+  await vi.waitFor(() => expect(document.activeElement).toBe(add));
 });

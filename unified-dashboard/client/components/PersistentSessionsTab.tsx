@@ -1,3 +1,4 @@
+import { useRetryFocus } from "./useRetryFocus";
 import { adminTranslation } from "./config/admin-translation";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -87,6 +88,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
   // 같은 문구가 다시 나와도 새 오류 상자로 그려 화면 안으로 스크롤되게 한다.
   const fail = useCallback((text: string) => { errorKey.current += 1; setError({ message: text, key: errorKey.current }); }, []);
 
+  const retryFocus = useRetryFocus(loaded && loadError === null);
   const initialSelection = useRef(initialPersistentSessionId ?? null);
   const refresh = useCallback(async ({ select = null, keepEditor = false }: { select?: string | null; keepEditor?: boolean } = {}) => {
     let result;
@@ -94,7 +96,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
       result = await api.list();
     } catch (caught) {
       setLoadError(message(caught));
-      return;
+      return false;
     }
     const next = select ? result.sessions.find((session) => session.session_id === select) ?? null : null;
     setLoadError(null);
@@ -103,6 +105,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
     setDefaults(result.create_defaults);
     setSelected(next);
     if (!keepEditor || (select && !next)) setEditor(editorFromDefaults(result.create_defaults));
+    return true;
   }, [api]);
 
   useEffect(() => {
@@ -242,7 +245,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
   />;
 
   return (
-    <SettingsListDetailFrame testId="persistent-sessions-tab" list={<>
+    <SettingsListDetailFrame testId="persistent-sessions-tab" list={<div ref={retryFocus.target} tabIndex={-1} className="outline-hidden">
       <SettingsListHeader
         title={t("jobs.persistent.title")}
         description={t("jobs.persistent.list")}
@@ -251,9 +254,12 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
           <Button type="button" size="sm" variant="outline" onClick={startCreate}>{t("jobs.persistent.newSession")}</Button>
         </>}
       />
-      {loadError ? <div className="mb-4 space-y-2">
+      {loadError ? <div className="mb-4 space-y-2" data-retry-error>
         <SettingsAlert><span data-v3-selectable-content="true">{loadError}</span></SettingsAlert>
-        <Button type="button" size="sm" variant="outline" onClick={() => void refresh({ select: selected?.session_id ?? null, keepEditor: true })}>{t("jobs.common.retry")}</Button>
+        <Button type="button" size="sm" variant="outline" aria-disabled={retryFocus.pending || undefined} onClick={(event) => {
+          const button = event.currentTarget;
+          void retryFocus.run(button, () => refresh({ select: selected?.session_id ?? null, keepEditor: true }), button.closest("[data-retry-error]"));
+        }}>{t("jobs.common.retry")}</Button>
       </div> : null}
       {loaded ? <SettingsListSection isEmpty={sessions.length === 0} emptyText={t("jobs.persistent.empty")}>
         {sessions.map((session) => <SettingsListRow
@@ -264,7 +270,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
           onSelect={() => choose(session)}
         />)}
       </SettingsListSection> : loadError ? null : <FrameLoading inline label={t("jobs.common.loading")} />}
-    </>}>
+    </div>}>
       {selected || defaults ? <SettingsDetailHeader selectableTitle={Boolean(selected)}
         title={selected ? selected.display_name ?? t("jobs.persistent.unnamed") : t("jobs.persistent.newPersistentSession")}
         actions={selected ? <Button type="button" size="sm" variant="outline" disabled={busy || details.pending || nodeUnknown} onClick={() => void release()}>{t("jobs.persistent.release")}</Button> : null}

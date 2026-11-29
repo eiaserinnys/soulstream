@@ -534,6 +534,11 @@ describe("ClaudePoolRow", () => {
     await act(async () => button("계정 삭제", second).click());
     expect(host.querySelector('[data-testid="delete-confirm-second"]')?.textContent)
       .toContain("이 계정을 노드에서 삭제할까요?");
+    const cancel = button("취소", host.querySelector('[data-testid="delete-confirm-second"]')!);
+    cancel.focus();
+    await act(async () => cancel.click());
+    expect(document.activeElement).toBe(button("계정 삭제", second));
+    await act(async () => button("계정 삭제", second).click());
     await act(async () => button("삭제", host.querySelector('[data-testid="delete-confirm-second"]')!).click());
     await settle();
     expect(host.textContent).toContain("삭제 예약됨 · 활성 세션 종료 후 제거");

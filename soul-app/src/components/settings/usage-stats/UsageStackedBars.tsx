@@ -1,8 +1,9 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, StyleSheet, Text, View } from 'react-native';
 import { CompactTouchTarget } from '../../CompactTouchTarget';
 import { useTokens } from '../../../theme';
-import { formatUsageStatsTokenCount, formatUsageStatsUsd, USAGE_STATS_LABELS } from '../../../../../packages/soul-ui/src/lib/usage-stats-format';
+import { formatUsageNumber } from './usage-stat-format';
 
 export interface UsageStackSegment {
   id: string;
@@ -30,7 +31,7 @@ export function UsageStackedBars({
   onDragBucket,
   measure,
   testID,
-  emptyMessage = USAGE_STATS_LABELS.emptyRange,
+  emptyMessage,
 }: {
   buckets: UsageStackBucket[];
   selectedBucket?: string | null;
@@ -40,6 +41,7 @@ export function UsageStackedBars({
   testID: string;
   emptyMessage?: string;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const chartRef = useRef<View>(null);
   const chartLeft = useRef(0);
@@ -51,16 +53,16 @@ export function UsageStackedBars({
     return known.length === 0 ? null : known.reduce((sum, value) => sum + value, 0);
   }), [buckets]);
   const maximum = Math.max(0, ...totals.flatMap(total => total === null ? [] : [total]));
-  const missingLabel = measure === 'tokens' ? USAGE_STATS_LABELS.missingUsage : USAGE_STATS_LABELS.unknownPrice;
+  const missingLabel = measure === 'tokens' ? translate('admin:stats.missingUsage') : translate('admin:stats.unknownPrice');
   const chartStatus = buckets.length > 0 && buckets.every(bucket => bucket.availability === 'before-coverage')
-    ? USAGE_STATS_LABELS.beforeCoverage
+    ? translate('admin:stats.beforeCoverage')
     : buckets.length > 0 && buckets.every(bucket => bucket.segments.length === 0)
       ? emptyMessage
     : buckets.some(bucket => bucket.segments.length > 0) && totals.every(total => total === null)
       ? missingLabel
       : null;
   const hasKnownValue = totals.some(total => total !== null);
-  const axisLabel = hasKnownValue ? formatValue(maximum, measure) : null;
+  const axisLabel = hasKnownValue ? formatUsageNumber(maximum, measure) : null;
   const chartHeight = t.hitTarget.min * 4;
 
   const selectDragPosition = useCallback((pageX: number) => {
@@ -127,11 +129,11 @@ export function UsageStackedBars({
           const total = totals[index] ?? null;
           const hasUnknown = bucket.segments.length === 0 || bucket.segments.some(segment => segment.value === null || segment.partial);
           const availabilityLabel = bucket.availability === 'before-coverage'
-            ? '기록 전'
-            : bucket.availability === 'future' ? '아직 기록되지 않음' : null;
+            ? translate('admin:stats.beforeTracking')
+            : bucket.availability === 'future' ? translate('admin:stats.notYetRecorded') : null;
           const valueLabel = availabilityLabel ?? (total === null || (total === 0 && hasUnknown)
             ? missingLabel
-            : `${formatValue(total, measure)}${hasUnknown ? '+' : ''}`);
+            : `${formatUsageNumber(total, measure)}${hasUnknown ? '+' : ''}`);
           const hasBar = total !== null && total > 0 && maximum > 0;
           const selected = selectedBucket === bucket.id;
           const label = (
@@ -179,8 +181,4 @@ export function UsageStackedBars({
       {hasKnownValue ? <Text accessibilityElementsHidden importantForAccessibility="no" style={{ ...t.foundation.typography.meta, color: t.colors.textTertiary }}>0</Text> : null}
     </View>
   );
-}
-
-function formatValue(value: number, measure: Measure): string {
-  return measure === 'tokens' ? formatUsageStatsTokenCount(value) : formatUsageStatsUsd(value);
 }

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Animated,
   Easing,
@@ -60,6 +61,7 @@ const ANIM_MS = 240;
  * 상단/우측 띠의 단추로 여닫는 슬라이드 오버레이가 된다.
  */
 export function TwoPaneWithDrawer() {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
@@ -209,7 +211,7 @@ export function TwoPaneWithDrawer() {
         selected: !cardDisplay.includeCompleted, onPress: () => cardDisplay.onChange(!cardDisplay.includeCompleted) },
       { id: 'expand', label: '보드 확대', icon: 'expand-outline' as const, onPress: () => mainRef.current?.openExpanded() },
     ] : []),
-    { id: 'search', label: searchActive ? '검색 닫기' : '세션 검색', icon: 'search-outline', selected: searchActive,
+    { id: 'search', label: translate(searchActive ? 'app-shell:tabletSearch.close' : 'sessions:sessionSearch'), icon: 'search-outline', selected: searchActive,
       onPress: () => {
         if (searchActive) {
           useSearchStore.getState().closeTabletSearch();

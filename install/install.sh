@@ -14,7 +14,7 @@ ATOM_SEED_WARNINGS=
 INSTALL_LANG=ko
 INSTALL_SOURCE=
 # Exported seed names that configuration reads from config/.atom-seed-map.json.
-ATOM_SEED_NAMES='skill_catalog domain_catalog common_rules common_rules_extra codex_rules claude_common_rules coding_common_rules coding_common_rules_extra seosoyoung_rules seosoyoung_general seosoyoung_skills seosoyoung_rules_pas seosoyoung_skills_pas seosoyoung_rules_extra_pas card_orchestrator_root delegation_shared_rules card_lead_root researcher_root builder_root'
+ATOM_SEED_NAMES='skill_catalog domain_catalog common_rules common_rules_extra codex_rules claude_common_rules coding_common_rules coding_common_rules_extra seosoyoung_rules seosoyoung_general seosoyoung_skills seosoyoung_rules_pas seosoyoung_skills_pas seosoyoung_rules_extra_pas card_orchestrator_root delegation_shared_rules card_lead_root researcher_root builder_root delivery_root'
 # Tests reassign these three after sourcing.
 SOULSTREAM_REPO_URL=https://github.com/eiaserinnys/soulstream.git
 ATOM_REPO_URL=https://github.com/eiaserinnys/atom.git
@@ -560,6 +560,7 @@ card_lead_allowed_tools_yaml() {
     printf '      - mcp__soulstream__%s\n' "$tool"
   done
   printf '      - mcp__atom__compile_subtree\n'
+  printf '      - mcp__readkit__%s\n' batch_search quick_outline read_slices
 }
 
 card_lead_disallowed_tools_yaml() {
@@ -694,9 +695,9 @@ installer_text_path() {
   printf '%s/seed/locales/%s/installer.json' "$install_dir" "$INSTALL_LANG"
 }
 
-# The researcher and builder the card lead delegates to run on the first backend in the shared workspace.
+# The researcher, builder, and delivery agent run on the first backend in the shared workspace.
 delegation_helper_yaml() {
-  local id=$1 name=$2 home=$3 backend=$4
+  local id=$1 name=$2 home=$3 root=$4 backend=$5
   cat <<YAML
   - id: ${id}
     name: ${name}
@@ -709,6 +710,7 @@ YAML
   cat <<YAML
     claude_auto_memory_enabled: false
     mcp_profile: default
+    portrait_path: ${root}/install/assets/portraits/${id}.png
 YAML
 }
 
@@ -716,7 +718,7 @@ render_agents() {
   local home=$1 root=$2 first=${BACKENDS%%,*} backend name rules
   local profile_names
   profile_names=$(jq -er --arg lang "$INSTALL_LANG" '
-    .profiles | [.seosoyoung, ."seosoyoung-pas", ."card-orchestrator", ."card-lead", .researcher, .builder] |
+    .profiles | [.seosoyoung, ."seosoyoung-pas", ."card-orchestrator", ."card-lead", .researcher, .builder, .delivery] |
     .[] | if $lang == "ko" then . else tojson end
   ' "$(installer_text_path)") || return 1
   local -a localized_names
@@ -782,16 +784,21 @@ YAML
     context_scope: minimal
     claude_auto_memory_enabled: false
     mcp_profile: default
+    portrait_path: ${root}/install/assets/portraits/card-lead.png
 YAML
     atom_contexts_yaml common_rules:5 delegation_shared_rules:5 card_lead_root:5
   fi
   if has_seed_nodes delegation_shared_rules researcher_root; then
-    delegation_helper_yaml researcher "${localized_names[4]}" "$home" "$first"
+    delegation_helper_yaml researcher "${localized_names[4]}" "$home" "$root" "$first"
     atom_contexts_yaml common_rules:5 common_rules_extra:index $rules delegation_shared_rules:5 researcher_root:5
   fi
   if has_seed_nodes delegation_shared_rules builder_root; then
-    delegation_helper_yaml builder "${localized_names[5]}" "$home" "$first"
+    delegation_helper_yaml builder "${localized_names[5]}" "$home" "$root" "$first"
     atom_contexts_yaml common_rules:5 common_rules_extra:index coding_common_rules:5 coding_common_rules_extra:0 $rules delegation_shared_rules:5 builder_root:5
+  fi
+  if has_seed_nodes delegation_shared_rules delivery_root; then
+    delegation_helper_yaml delivery "${localized_names[6]}" "$home" "$root" "$first"
+    atom_contexts_yaml common_rules:5 common_rules_extra:index coding_common_rules:5 coding_common_rules_extra:0 $rules delegation_shared_rules:5 delivery_root:5
   fi
   for backend in ${BACKENDS//,/ }; do
     case "$backend" in
@@ -1148,7 +1155,7 @@ install_packages() {
   export DEBIAN_FRONTEND=noninteractive
   if command -v cloud-init >/dev/null; then timeout 300 cloud-init status --wait >/dev/null 2>&1 || true; fi
   apt-get update
-  apt-get -o DPkg::Lock::Timeout=300 install -y sudo tmux curl ca-certificates git jq openssl build-essential python3 python3-yaml gh postgresql-17
+  apt-get -o DPkg::Lock::Timeout=300 install -y sudo tmux curl ca-certificates git jq openssl build-essential python3 python3-yaml gh postgresql-17 ripgrep
 }
 setup_account() {
   id soulstream >/dev/null 2>&1 || useradd -m -d /home/soulstream -s /bin/bash soulstream

@@ -124,7 +124,7 @@ export function useV3PlannerActions({
 
   const moveSession = useCallback(async (sessionId: string, targetFolder: FolderMoveTarget) => {
     try {
-      const sessionIds = await moveSessionTree(sessionId,targetFolder.folderId);
+      const sessionIds = await moveSessionTree(sessionId,targetFolder.folderId,t);
       useDashboardStore.getState().moveSessionsToFolder(sessionIds,targetFolder.folderId);
       for (const id of sessionIds) moveSessionInPlanner(id, targetFolder.page.id);
       notify(t("folders.planner.sessionMoved", { name: targetFolder.page.title }));

@@ -1,5 +1,8 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, vi } from "vitest";
+import { dashboardI18n } from "../components/config/admin-translation";
+import { refreshUsageSummary } from "../lib/usage-summary";
+import { resolveContinueSessionTarget } from "../lib/continue-session";
 import { createDashboardReloadCoordinator, registerDashboardReader } from "./dashboard-reload";
 describe("one reload decision", () => {
   it("explains that an open reader delays the automatic update", async () => {
@@ -148,4 +151,29 @@ describe("one reload decision", () => {
     await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
     document.body.replaceChildren();
   });
+});
+
+it("uses the current language for admin actions after a live language change", async () => {
+  const original = dashboardI18n.language;
+  const request = vi.fn(async () => new Response(null, { status: 503 }));
+  const unregister = registerDashboardReader();
+  try {
+    await dashboardI18n.changeLanguage("ko");
+    const before = resolveContinueSessionTarget({ session: null, catalog: null }).disabledReason;
+    await dashboardI18n.changeLanguage("ja");
+    expect(resolveContinueSessionTarget({ session: null, catalog: null }).disabledReason)
+      .toBe(dashboardI18n.t("admin.session.notFound"));
+    expect(before).not.toBe(dashboardI18n.t("admin.session.notFound"));
+    await expect(refreshUsageSummary(request)).rejects.toThrow(dashboardI18n.t("admin.stats.summaryRefreshError", { status: 503 }));
+    const owner = createDashboardReloadCoordinator({
+      document, reload: vi.fn(), hasPendingEdits: () => false, flushPendingEdits: async () => true,
+    });
+    expect(await owner.request()).toBe(false);
+    expect(document.querySelector("[data-sw-update-banner]")?.textContent)
+      .toContain(dashboardI18n.t("admin.pwa.newVersion"));
+  } finally {
+    unregister();
+    document.body.replaceChildren();
+    await dashboardI18n.changeLanguage(original);
+  }
 });

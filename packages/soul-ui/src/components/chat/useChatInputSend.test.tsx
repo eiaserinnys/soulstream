@@ -3,6 +3,8 @@
  */
 
 import { act, useState } from "react";
+import { createI18n } from "@soulstream/i18n";
+import { I18nextProvider } from "react-i18next";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -297,6 +299,19 @@ describe("useChatInputSend pending message", () => {
       reason: "전송하지 못했습니다: 세션을 찾을 수 없습니다",
     });
     expect(textareaValue).toBe("");
+  });
+
+  it.each([null, "HTTP 503"])("uses the HTTP detail field in Japanese: %s", async (detail) => {
+    const i18n = createI18n("ja");
+    vi.mocked(submitIntervention).mockRejectedValue(new SubmitInterventionHttpError(detail, 503, "ja"));
+    await act(async () => root?.render(
+      <I18nextProvider i18n={i18n}><Harness args={args} actions={actions} onSendFailure={onSendFailure} /></I18nextProvider>,
+    ));
+    await act(async () => { await latest!.send("draft to send"); });
+    expect(useDashboardStore.getState().pendingChatSends["session-1"]).toMatchObject({
+      status: "failed",
+      reason: i18n.t("ui.chat.sendFailed", { detail: detail ?? i18n.t("ui.chat.unknownError") }),
+    });
   });
 
   it("ignores an HTTP failure after the server event already cleared the slot", async () => {

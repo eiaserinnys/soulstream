@@ -161,7 +161,7 @@
 .v3-card-composer-slot > .pas-rt-progress-error { padding-inline: var(--v3-detail-inline-inset); }
 .v3-card-detail .v3-card-composer-slot::before { content: ""; position: absolute; inset-inline: 0; bottom: -2px; height: calc(100% + var(--v3-space-6) + 2px); background: linear-gradient(to bottom, transparent, var(--background) var(--v3-space-6)); pointer-events: none; }
 .v3-card-detail .v3-card-composer-slot > * { position: relative; }
-.v3-card-detail .v3-card-comment-dock { flex: none; padding: 0; }
+.v3-card-detail .v3-card-composer-slot > .v3-card-comment-dock { flex: none; padding: 0; }
 .v3-card-check-item-heading [data-slot="checkbox"][data-variant="card-item"] { background: transparent; }
 .v3-card-check-item-heading [data-slot="checkbox"][data-variant="card-item"]::before { background: transparent; border-color: var(--v3-text-tertiary); }
 .v3-card-check-item-heading [data-slot="checkbox-indicator"][data-checked] { background: var(--v3-complete); }
@@ -205,6 +205,7 @@
 .v3-shell .v3-postit-card[data-card-enhanced] .v3-card-progress { width: 100%; justify-content: space-between; color: var(--postit-muted); font: var(--postit-meta-font) var(--v3-font-family); }
 .v3-postit-card[data-card-enhanced] .v3-card-progress-dot--todo { background: var(--postit-ink); }
 .v3-shell .v3-postit-card[data-card-enhanced] .v3-postit-turn { padding: var(--postit-gap-2); border-radius: calc(var(--radius-floor) * var(--postit-scale)); background: color-mix(in srgb,var(--v3-favorite) 12%,transparent); color: var(--postit-ink); }
+.v3-postit-size-comparison .v3-postit-grid { width: var(--postit-width); max-width: 100%; }
 .v3-postit-card[data-card-enhanced] .v3-postit-turn strong { margin-right: var(--v3-space-1); font-weight: 700; }
 .v3-shell .v3-postit-card[data-card-enhanced] .v3-postit-turn[data-dependency-tone="neutral"] { background: color-mix(in srgb,var(--postit-ink) 8%,transparent); }
 .v3-shell .v3-postit-card[data-card-enhanced] .v3-postit-turn[data-dependency-tone="error"] { background: color-mix(in srgb,var(--v3-error) 16%,transparent); color: color-mix(in srgb,var(--v3-error) 45%,var(--postit-ink)); }

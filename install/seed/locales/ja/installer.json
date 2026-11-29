@@ -3,9 +3,10 @@
     "seosoyoung": "ソ・ソヨン",
     "seosoyoung-pas": "ソ・ソヨン(PAS)",
     "card-orchestrator": "カードオーケストレーター",
-    "card-lead": "カード担当",
-    "researcher": "調査員",
-    "builder": "実装員"
+    "card-lead": "ソ・ハンソル(カード担当)",
+    "researcher": "ユリ(調査員)",
+    "builder": "フギョ(実装員)",
+    "delivery": "チンジュ(配送員)"
   },
   "dailyReview": {
     "name": "日次まとめ",

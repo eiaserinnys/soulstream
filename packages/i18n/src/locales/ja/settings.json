@@ -19,7 +19,7 @@
       "description": "自分のセッションと外部サービスが送受信するWebhookを管理します。"
     },
     "persistent": {
-      "label": "常駐エージェントセッション",
+      "label": "常駐セッション",
       "shortLabel": "常駐セッション",
       "description": "常駐セッションの指示、表示、記録を管理します。"
     },
@@ -76,7 +76,7 @@
     },
     "session_review": {
       "label": "リクエストレビュー",
-      "description": "実行前にレビューが必要なリクエストを設定します。"
+      "description": "実行後にレビュー一覧に表示するリクエストを設定します。"
     },
     "users": {
       "label": "ユーザー",

@@ -240,6 +240,7 @@
     "button": "Settings"
   },
   "pwa": {
+    "newVersion": "A new version is available",
     "reviewDraft": "Review your draft before reloading",
     "apply": "Update",
     "saving": "Saving edits…",

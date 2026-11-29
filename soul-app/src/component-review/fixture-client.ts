@@ -39,9 +39,18 @@ import { createPersistentReportReviewApi } from './persistent-report-fixtures';
 import { createUsageStatsReviewApi } from './usage-stats-review-api';
 import { createReviewCardApi } from './ReviewPasCardExpand';
 import { reviewWorkspace } from './session-files-fixtures';
+import { DEFAULT_USER_PREFERENCES } from '../api/preferencesEndpoints';
+import type { Language } from '../../../packages/i18n/src/app';
 
 const ownedAgentsReviewApi = createOwnedAgentsReviewApi('normal');
-const nativeSettingsApi = { ...nativeSettingsReviewApi, ...ownedAgentsReviewApi };
+const nativeSettingsApi = {
+  ...nativeSettingsReviewApi,
+  ...ownedAgentsReviewApi,
+  putUserLanguage: async (language: Language) => {
+    if (new URLSearchParams(window.location.search).get('state') === 'language-error') throw new Error('Public fixture: could not save language');
+    return { preferences: { ...DEFAULT_USER_PREFERENCES, language }, email: 'review@example.invalid', hasBackground: false, backgroundUrl: null, updatedAt: null };
+  },
+};
 const entryShellMutationLog: ReviewCardMutation[] = [];
 const entryShellFeedRequests: FeedFixtureRequest[] = [];
 const pendingFeedPageReleases: Array<() => void> = [];
@@ -88,6 +97,7 @@ const entryShellApi = {
     if (params?.get('progressError') === '1' && !recovered) throw new Error('공개 예시: 경과 조회 실패');
     return entryShellReviewApi.getCardProgress(cardId);
   },
+  putUserLanguage: nativeSettingsApi.putUserLanguage,
   // Ordinary fixture ids yield the existing handled 404/null display projection.
   getPersistentSession: nativeSettingsReviewApi.getPersistentSession,
   getCard: async (cardId: string) => {

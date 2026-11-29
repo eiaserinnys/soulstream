@@ -12,6 +12,7 @@
 | 에이전트 | Agent | エージェント |
 | 검수 | Review | レビュー |
 | 대기열 | Queue | キュー |
+| 배포 | Deploy | デプロイ |
 | 개입 | Intervention | 介入 |
 | 지침 | Instructions | 指示 |
 

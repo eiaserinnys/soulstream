@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
 import {
@@ -22,6 +23,7 @@ export function SessionDiagnosticsSection({
 }: {
   flattened?: boolean;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const revision = useRef(0);
@@ -33,8 +35,8 @@ export function SessionDiagnosticsSection({
   const [readError, setReadError] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copying' | 'copied' | 'error'>('idle');
 
-  const copyMessage = copyStatus === 'copied' ? '전체 JSON을 클립보드에 복사했습니다.'
-    : copyStatus === 'error' ? '클립보드에 복사하지 못했습니다. 다시 시도해 주세요.' : null;
+  const copyMessage = copyStatus === 'copied' ? translate('app-settings:sessionDiagnosticsSection.copiedTheFullJsonToTheClipboard')
+    : copyStatus === 'error' ? translate('app-settings:sessionDiagnosticsSection.couldntCopyToTheClipboardTryAgain') : null;
   useEffect(() => { if (copyMessage) AccessibilityInfo.announceForAccessibility(copyMessage); }, [copyMessage]);
 
   const reload = useCallback(async () => {
@@ -46,7 +48,7 @@ export function SessionDiagnosticsSection({
       const next = (await readAppDiagnosticFailures()).slice().reverse();
       if (alive.current && request === revision.current) { setRecords(next); setExpanded(new Set()); }
     } catch (error) {
-      if (alive.current && request === revision.current) setReadError('다시 시도해 주세요.');
+      if (alive.current && request === revision.current) setReadError(translate('app-settings:sessionDiagnosticsSection.tryAgain'));
     } finally {
       if (alive.current && request === revision.current) setLoading(false);
     }
@@ -71,12 +73,12 @@ export function SessionDiagnosticsSection({
   return (
     <View style={styles.section}>
       <View style={styles.headingRow}>
-        <Text style={styles.label}>앱 진단 기록</Text>
+        <Text style={styles.label}>{translate('app-settings:sessionDiagnosticsSection.appDiagnostics')}</Text>
         <View style={styles.headingActions}>
           <TouchableOpacity
             testID="session-diagnostics-copy-all"
             accessibilityRole="button"
-            accessibilityLabel="앱 진단 기록 전체 복사"
+            accessibilityLabel={translate('app-settings:sessionDiagnosticsSection.copyAllAppDiagnostics')}
             accessibilityState={{
               disabled: loading || Boolean(readError) || records.length === 0,
             }}
@@ -86,12 +88,12 @@ export function SessionDiagnosticsSection({
           >
             <Text style={styles.headingActionText}>
               {copyStatus === 'copying'
-                ? '복사 중'
+                ? translate('app-settings:sessionDiagnosticsSection.copying')
                 : copyStatus === 'copied'
-                  ? '복사됨'
+                  ? translate('accounts:common.copied')
                   : copyStatus === 'error'
-                    ? '다시 복사'
-                    : '전체 복사'}
+                    ? translate('app-settings:sessionDiagnosticsSection.copyAgain')
+                    : translate('agents:assembly.copyAll')}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -100,21 +102,21 @@ export function SessionDiagnosticsSection({
             style={styles.headingAction}
             onPress={() => void reload()}
           >
-            <Text style={styles.headingActionText}>새로고침</Text>
+            <Text style={styles.headingActionText}>{translate('ui:common.refresh')}</Text>
           </TouchableOpacity>
         </View>
       </View>
-      <Text style={styles.empty}>앱과 기기 정보 및 관련 폴더, 프로젝트, 세션 식별자를 포함한 전체 JSON을 클립보드에 복사합니다.</Text>
+      <Text style={styles.empty}>{translate('app-settings:sessionDiagnosticsSection.copyTheFullJsonToTheClipboard')}</Text>
       {copyMessage ? <Text accessibilityLiveRegion="polite" accessibilityRole={copyStatus === 'error' ? 'alert' : 'text'} style={copyStatus === 'error' ? styles.error : styles.success}>{copyMessage}</Text> : null}
       <SettingsSurface flattened={flattened} role="glassSoft" style={styles.surface}>
         {loading ? <FrameLoading testID="session-diagnostics-loading" inline /> : null}
         {!loading && readError ? (
           <Text accessibilityRole="alert" style={styles.error}>
-            진단 기록을 읽지 못했습니다. {readError}
+            {translate('app-settings:sessionDiagnosticsSection.couldntReadDiagnostics')} {readError}
           </Text>
         ) : null}
         {!loading && !readError && records.length === 0 ? (
-          <Text style={styles.empty}>저장된 오류가 없습니다.</Text>
+          <Text style={styles.empty}>{translate('app-settings:sessionDiagnosticsSection.noSavedErrors')}</Text>
         ) : null}
         {!loading && !readError ? records.slice(0, 10).map((record, index) => (
           <View key={record.diagnosticId} style={styles.record}>
@@ -122,7 +124,7 @@ export function SessionDiagnosticsSection({
               {record.occurredAt} · {record.phase}
             </Text>
             <Text selectable style={styles.message}>{settingsDiagnosticText(record.error.message)}</Text>
-            {record.error.stack || record.error.componentStack ? <TouchableOpacity testID={`session-diagnostic-expand-${index}`} accessibilityRole="button" accessibilityState={{ expanded: expanded.has(record.diagnosticId) }} style={styles.headingAction} onPress={() => setExpanded(current => { const next = new Set(current); if (next.has(record.diagnosticId)) next.delete(record.diagnosticId); else next.add(record.diagnosticId); return next; })}><Text style={styles.headingActionText}>{expanded.has(record.diagnosticId) ? '스택 접기' : '스택 펼쳐 보기'}</Text></TouchableOpacity> : null}
+            {record.error.stack || record.error.componentStack ? <TouchableOpacity testID={`session-diagnostic-expand-${index}`} accessibilityRole="button" accessibilityState={{ expanded: expanded.has(record.diagnosticId) }} style={styles.headingAction} onPress={() => setExpanded(current => { const next = new Set(current); if (next.has(record.diagnosticId)) next.delete(record.diagnosticId); else next.add(record.diagnosticId); return next; })}><Text style={styles.headingActionText}>{expanded.has(record.diagnosticId) ? translate('app-settings:sessionDiagnosticsSection.hideStackTrace') : translate('app-settings:sessionDiagnosticsSection.showStackTrace')}</Text></TouchableOpacity> : null}
             {expanded.has(record.diagnosticId) ? (
               <Text
                 testID={index === 0 ? 'session-diagnostic-stack' : undefined}

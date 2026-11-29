@@ -135,7 +135,7 @@ const TimelineMessage = React.memo(function TimelineMessage({ id, type, source, 
     {newQuestion?.revisedAt ? <Text style={styles.meta}>{`고침 ${formatCardTime(newQuestion.revisedAt)}`}</Text> : <Text style={styles.meta}>{formatCardTime(entry.at)}</Text>}</View>;
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
-  const measureText = entry.kind === '지시' || (collapseComment && entry.kind === '커멘트');
+  const measureText = type === 'request' || (collapseComment && type === 'comment');
   const fold = !!entry.report || (measureText && overflowing);
   const label = expanded ? '접기' : entry.report ? '자세히' : '더 보기';
   const body = newQuestion && questionHandlers ? <View style={{ gap: t.uiSpacing.md }}>
@@ -145,14 +145,14 @@ const TimelineMessage = React.memo(function TimelineMessage({ id, type, source, 
     {entry.question?.withdrawnAt && entry.question.withdrawalReason
       ? <Text testID={`card-question-withdrawal-${entry.id}`} style={styles.withdrawalReason}>{entry.question.withdrawalReason}</Text> : null}
     <CardQuestionActions view={newQuestion} composerVisible onAnswerFreely={() => {}} onAskBack={() => questionHandlers.onAskBack(newQuestion.id)} onDone={() => questionHandlers.onDone(newQuestion.id)} />
-  </View> : <TimelineBody cardId={cardId} target={target} entry={entry} expanded={expanded} onChooseAnswer={onChooseAnswer} collapseComment={collapseComment} fold={fold} onOverflow={setOverflowing} />;
+  </View> : <TimelineBody cardId={cardId} target={target} entry={entry} expanded={expanded} onChooseAnswer={onChooseAnswer} measureText={measureText} fold={fold} onOverflow={setOverflowing} />;
   const message = entry.user ? <UserMessage event={event} session={session} messageKind={kind}>{body}</UserMessage>
     : <AssistantMessage rowInset="none" event={event} session={session} messageKind={kind} bubbleWidth={entry.report || newQuestion ? 'fill' : 'content'}>{body}</AssistantMessage>;
   return fold ? <TouchableWithoutFeedback testID={`card-fold-${entry.id}`} accessibilityRole="button" accessibilityLabel={`${entry.id} ${label}`}
     onPress={() => setExpanded((old) => !old)}><View>{message}</View></TouchableWithoutFeedback> : message;
 });
 
-function TimelineBody({ cardId, entry, target, expanded, onChooseAnswer, collapseComment, fold, onOverflow }: { cardId: string; entry: Entry; target?: string; expanded: boolean; onChooseAnswer(answer: string): void; collapseComment: boolean; fold: boolean; onOverflow(value: boolean): void }) {
+function TimelineBody({ cardId, entry, target, expanded, onChooseAnswer, measureText, fold, onOverflow }: { cardId: string; entry: Entry; target?: string; expanded: boolean; onChooseAnswer(answer: string): void; measureText: boolean; fold: boolean; onOverflow(value: boolean): void }) {
   const t = useTokens();
   const styles = useMemo(() => cardDetailStyles(t), [t]);
   const report = entry.report;
@@ -167,10 +167,10 @@ function TimelineBody({ cardId, entry, target, expanded, onChooseAnswer, collaps
   const expandedMarkdown = expanded && report?.format === 'markdown';
   return <AttachmentReadContextProvider context={{ type: 'card', id: cardId }}><View style={styles.bodyStack}>
     {target ? <Text testID={`card-comment-item-target-${entry.id}`} numberOfLines={1} style={styles.commentTarget}>{target}</Text> : null}
-    {entry.kind === '지시' || (collapseComment && entry.kind === '커멘트') ? <CardTextMeasure text={entry.body} onOverflow={onOverflow} paused={expanded} /> : null}
-    {entry.kind === '지시' || (entry.kind === '커멘트' && collapseComment)
+    {measureText ? <CardTextMeasure text={entry.body} onOverflow={onOverflow} paused={expanded} /> : null}
+    {measureText
       ? <CardRequestView request={entry.body} attachments={entry.attachments} numberOfLines={expanded ? undefined : 3} />
-      : !fold || (expanded && entry.kind === '지시') ? <CardRequestView request={entry.body} attachments={entry.attachments} />
+      : !fold ? <CardRequestView request={entry.body} attachments={entry.attachments} />
       : !expandedMarkdown ? <Text style={styles.body} numberOfLines={fold && !expanded ? 3 : undefined}>{preview}</Text> : null}
     {entry.question?.withdrawnAt && entry.question.withdrawalReason ? <Text testID={`card-question-withdrawal-${entry.id}`} style={styles.withdrawalReason}>{entry.question.withdrawalReason}</Text> : null}
     {images.length && !expandedMarkdown ? <View style={styles.thumbnails}>{images.map((source, index) => <AttachmentImage key={source.uri}

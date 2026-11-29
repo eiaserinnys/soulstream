@@ -1,4 +1,4 @@
-import { intlLocale, resolveLanguage, type Language } from "@soulstream/i18n";
+import { clockOptions, intlLocale, resolveLanguage, type Language } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
 import {SessionContinueErrorDialog,SessionDeleteDialog} from "./SessionDialogViews";
 import { useState, useCallback, useEffect, useMemo } from "react";
@@ -122,7 +122,7 @@ export function SessionContextMenu({
     open: boolean;
     sessionIds: string[];
   }>({ open: false, sessionIds: [] });
-  const [continueError, setContinueError] = useState<string | null>(null);
+  const [continueError, setContinueError] = useState<{ detail: string | null } | null>(null);
   const contextSessionId = contextMenu?.sessionId ?? null;
   const [resumeAfterLimit, setResumeAfterLimit] = useState<ResumeAfterLimitActionState | null>(null);
 
@@ -324,7 +324,7 @@ export function SessionContextMenu({
       setContinueError(null);
       await onContinueSession(sessionId);
     } catch (err) {
-      setContinueError(err instanceof Error ? err.message : String(err));
+      setContinueError({ detail: err instanceof Error ? err.message : typeof err === "string" ? err : null });
     }
   }, [contextMenu, getContinueSessionDisabledReason, onClose, onContinueSession]);
 
@@ -430,8 +430,6 @@ function resumeScheduleTime(value: string, language: Language): string | undefin
   if (!Number.isFinite(date.getTime())) return undefined;
   const locale = intlLocale(language);
   const day = date.toLocaleDateString(locale, { month: "short", day: "numeric" });
-  const time = date.toLocaleTimeString(locale, language !== "en"
-    ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }
-    : { hour: "numeric", minute: "2-digit" });
+  const time = date.toLocaleTimeString(locale, clockOptions());
   return `${day} ${time}`;
 }

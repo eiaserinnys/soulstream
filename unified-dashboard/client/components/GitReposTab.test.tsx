@@ -65,6 +65,7 @@ const render = async (sample: Map<string, OrchestratorNode>) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () => root.render(<QueryClientProvider client={client}><GitReposTab sampleNodes={sample} request={request} /></QueryClientProvider>));
   await settle();
+  return client;
 };
 const button = (name: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent?.trim() === name)!;
 const input = (label: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
@@ -107,10 +108,34 @@ describe("GitReposTab", () => {
     await settle();
     expect(text()).toContain("Git 설정을 불러오지 못했습니다.");
     expect(host.querySelector('[data-slot="frame-loading"]')).toBeNull();
+    responder = () => json({ code: "node_command_timeout", message: "x" }, 502);
+    const retry = button("다시 불러오기");
+    retry.focus();
+    await press("다시 불러오기");
+    expect(document.activeElement).toBe(retry);
+    expect(document.activeElement).not.toBe(document.body);
     responder = () => json(snapshot());
     await press("다시 불러오기");
-    expect(reads("/api/nodes/n1/git")).toBe(2);
+    expect(document.activeElement).toBe(input("이름").closest('[tabindex="-1"]'));
+    expect(document.activeElement).not.toBe(document.body);
+    expect(reads("/api/nodes/n1/git")).toBe(3);
     expect(text()).toContain("Git 사용자");
+  });
+
+  it("does not restore retry focus after a later Git settings refetch", async () => {
+    responder = () => json({ code: "node_command_timeout" }, 502);
+    const client = await render(nodes(node("n1")));
+    const retry = button("다시 불러오기");
+    retry.focus();
+    await press("다시 불러오기");
+    expect(document.activeElement).toBe(retry);
+    const outside = host.querySelector<HTMLButtonElement>("aside button")!;
+    outside.focus();
+    responder = () => json(snapshot());
+    await act(async () => { await client.refetchQueries({ queryKey: ["node-git", "n1"] }); });
+    await settle();
+    expect(text()).toContain("Git 사용자");
+    expect(document.activeElement).toBe(outside);
   });
 
   it("lists repositories with origin, branch and the changed marker", async () => {
@@ -208,7 +233,7 @@ describe("GitReposTab", () => {
 
   it("shows an error with a retry when the clone status read fails, and finishes after the retry succeeds", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    await render(nodes(node("n1")));
+    const client = await render(nodes(node("n1")));
     let statusFails = true;
     responder = (call) => {
       if (call.method === "POST") return json(cloneJob(), 202);
@@ -222,12 +247,30 @@ describe("GitReposTab", () => {
     expect(notice?.textContent).toContain("가져오기 진행 상태를 확인하지 못했습니다.");
     expect(host.querySelector('[data-slot="frame-loading"]')).toBeNull();
     expect(notice?.querySelector("button")?.textContent).toBe("다시 확인");
+    const retry = button("다시 확인");
+    retry.focus();
+    await press("다시 확인");
+    expect(document.activeElement).toBe(retry);
     statusFails = false;
     await press("다시 확인");
     await settle(50);
     expect(host.querySelector(".v3-error-notice")).toBeNull();
-    expect(text()).toContain("가져왔습니다: newrepo");
+    expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
+    expect(document.activeElement?.textContent).toContain("가져왔습니다: newrepo");
     expect([...host.querySelectorAll("li")].map((row) => row.textContent)).toEqual(["newrepomain"]);
+
+    statusFails = true;
+    await act(async () => { await client.refetchQueries({ queryKey: ["node-git-clone"] }); });
+    await settle(50);
+    button("다시 확인").focus();
+    await press("다시 확인");
+    const outside = host.querySelector<HTMLButtonElement>("aside button")!;
+    outside.focus();
+    statusFails = false;
+    await act(async () => { await client.refetchQueries({ queryKey: ["node-git-clone"] }); });
+    await settle(50);
+    expect(host.querySelector(".v3-error-notice")).toBeNull();
+    expect(document.activeElement).toBe(outside);
   });
 
   it("keeps the clone in progress when the user looks at another node and comes back", async () => {

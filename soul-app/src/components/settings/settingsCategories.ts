@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/appI18n';
 import type Ionicons from '@expo/vector-icons/Ionicons';
 import type React from 'react';
 
@@ -21,13 +22,13 @@ export interface SettingsCategoryDefinition {
 }
 
 export const SETTINGS_CATEGORIES: readonly SettingsCategoryDefinition[] = [
-  { id: 'display', label: '화면과 배경', group: '개인 환경', description: '외양, 배경', icon: 'color-palette-outline' },
-  { id: 'owned-agents', label: '외부 에이전트', group: '개인 환경', description: '이름과 연결 키 관리', icon: 'people-outline' },
-  { id: 'connection', label: '서버 연결', group: '개인 환경', description: '서버 주소와 연결 확인', icon: 'server-outline' },
-  { id: 'persistent', label: '영구 에이전트 세션', group: '세션과 작업', description: 'Persistent Agent Session', icon: 'infinite-outline' },
-  { id: 'recurring-jobs', label: '반복 작업', group: '세션과 작업', description: '일정과 다음 실행', icon: 'repeat-outline' },
-  { id: 'backends', label: 'AI 연결과 사용량', group: '에이전트와 노드', description: 'AI 백엔드와 인증 상태', icon: 'terminal-outline' },
-  { id: 'usage-stats', label: '세션 통계', group: '기록과 관리', description: '기간별 토큰과 정가', icon: 'stats-chart-outline' },
-  { id: 'review-policy', label: '요청 검수', group: '기록과 관리', description: '새 세션 실행 후 결과 검수', icon: 'checkmark-done-outline' },
-  { id: 'diagnostics', label: '진단과 로그', group: '기록과 관리', description: '문제 해결과 진단 정보', icon: 'pulse-outline' },
+  { id: 'display', get label() { return translate('app-settings:settingsCategories.displayAndBackground'); }, get group() { return translate('settings:groups.personal'); }, get description() { return translate('app-settings:settingsCategories.appearanceAndBackground'); }, icon: 'color-palette-outline' },
+  { id: 'owned-agents', get label() { return translate('settings:tabs.owned_agents.label'); }, get group() { return translate('settings:groups.personal'); }, get description() { return translate('app-settings:settingsCategories.namesAndConnectionKeys'); }, icon: 'people-outline' },
+  { id: 'connection', get label() { return translate('app-settings:settingsCategories.serverConnection'); }, get group() { return translate('settings:groups.personal'); }, get description() { return translate('app-settings:settingsCategories.serverAddressAndConnectionTest'); }, icon: 'server-outline' },
+  { id: 'persistent', get label() { return translate('settings:tabs.persistent.label'); }, get group() { return translate('settings:groups.sessions'); }, get description() { return translate('app-settings:persistentSessionViews.manageOngoingSessions'); }, icon: 'infinite-outline' },
+  { id: 'recurring-jobs', get label() { return translate('settings:tabs.recurring_jobs.label'); }, get group() { return translate('settings:groups.sessions'); }, get description() { return translate('app-settings:settingsCategories.schedulesAndUpcomingRuns'); }, icon: 'repeat-outline' },
+  { id: 'backends', get label() { return translate('app-settings:settingsCategories.aiConnectionsAndUsage'); }, get group() { return translate('settings:groups.agents'); }, get description() { return translate('app-settings:settingsCategories.aiBackendsAndSignInStatus'); }, icon: 'terminal-outline' },
+  { id: 'usage-stats', get label() { return translate('settings:tabs.usage_stats.label'); }, get group() { return translate('settings:groups.records'); }, get description() { return translate('app-settings:settingsCategories.tokensAndListPriceByPeriod'); }, icon: 'stats-chart-outline' },
+  { id: 'review-policy', get label() { return translate('settings:tabs.session_review.label'); }, get group() { return translate('settings:groups.records'); }, get description() { return translate('app-settings:settingsCategories.reviewResultsFromNewSessions'); }, icon: 'checkmark-done-outline' },
+  { id: 'diagnostics', get label() { return translate('app-settings:settingsCategories.diagnosticsAndLogs'); }, get group() { return translate('settings:groups.records'); }, get description() { return translate('app-settings:settingsCategories.troubleshootingAndDiagnostics'); }, icon: 'pulse-outline' },
 ];

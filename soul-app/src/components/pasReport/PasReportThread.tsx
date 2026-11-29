@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { CardComment, CardDetail, CardQuestion, CardReport } from '../../api/cardTypes';
 import { cardItemTargetText, formatCardTime } from '../../lib/card-check-item-summary';
@@ -100,6 +101,7 @@ const ThreadRow = React.memo(function ThreadRow({ item, detail, portraitUri, sty
 });
 
 function RequestRow({ detail, styles }: { detail: CardDetail; styles: Styles }) {
+  const { t: translate } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
   const card = detail.card;
@@ -107,14 +109,15 @@ function RequestRow({ detail, styles }: { detail: CardDetail; styles: Styles }) 
     <View style={styles.labelRow}><Text style={styles.label}>원 요청</Text><Text style={styles.time}>{formatCardTime(card.createdAt)}</Text></View>
     <View><CardTextMeasure text={card.request} onOverflow={setOverflowing} paused={expanded} />
       <CardRequestView request={card.request} attachments={card.attachments} numberOfLines={expanded ? undefined : 3} /></View>
-    {overflowing ? <CompactTouchTarget accessibilityRole="button" accessibilityLabel={expanded ? '원 요청 접기' : '원 요청 더 보기'}
+    {overflowing ? <CompactTouchTarget accessibilityRole="button" accessibilityLabel={translate(expanded ? 'cards:requestCollapse' : 'cards:requestShowMore')}
       frameStyle={styles.foldFrame} onPress={() => setExpanded(value => !value)}>
-      <Text style={styles.link}>{expanded ? '접기' : '더 보기'}</Text>
+      <Text style={styles.link}>{translate(expanded ? 'cards:collapse' : 'cards:showMore')}</Text>
     </CompactTouchTarget> : null}
   </View>;
 }
 
 function CommentRow({ comment, detail, styles }: { comment: CardComment; detail: CardDetail; styles: Styles }) {
+  const { t: translate } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
   const target = comment.itemId != null ? cardItemTargetText(comment.itemId, detail.card.items?.find(row => row.id === comment.itemId)?.title) : null;
@@ -124,8 +127,8 @@ function CommentRow({ comment, detail, styles }: { comment: CardComment; detail:
     {target ? <Text numberOfLines={1} style={styles.time}>{target}</Text> : null}
     <View><CardTextMeasure text={comment.body} onOverflow={setOverflowing} paused={expanded} />
       <CardRequestView request={comment.body} numberOfLines={expanded ? undefined : 3} /></View>
-    {overflowing ? <CompactTouchTarget accessibilityRole="button" accessibilityLabel={expanded ? '글 접기' : '글 더 보기'} frameStyle={styles.foldFrame} onPress={() => setExpanded(value => !value)}>
-      <Text style={styles.link}>{expanded ? '접기' : '더 보기'}</Text>
+    {overflowing ? <CompactTouchTarget accessibilityRole="button" accessibilityLabel={translate(expanded ? 'cards:commentCollapse' : 'cards:commentShowMore')} frameStyle={styles.foldFrame} onPress={() => setExpanded(value => !value)}>
+      <Text style={styles.link}>{translate(expanded ? 'cards:collapse' : 'cards:showMore')}</Text>
     </CompactTouchTarget> : null}
   </View>;
 }

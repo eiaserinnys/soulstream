@@ -201,7 +201,7 @@ it("requests the latest persistent decision separately and renders it below the 
   const generationIndex = rows.findIndex((row) => rowLabel(row) === "현재 세대");
   const decisionIndex = rows.findIndex((row) => rowLabel(row) === "마지막 판단");
   expect(decisionIndex).toBe(generationIndex + 1);
-  expect(rows[decisionIndex]?.textContent).toContain(new Date("2026-10-06T03:00:00.000Z").toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }));
+  expect(rows[decisionIndex]?.textContent).toContain(new Date("2026-10-06T03:00:00.000Z").toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }));
   expect(rows[decisionIndex]?.textContent).toContain("wait_until");
   expect(rows[decisionIndex]?.textContent).toContain("다음 확인 시각까지 기다립니다.");
   expect(rows[decisionIndex]?.textContent).not.toContain("사용 여유를 확인합니다.");

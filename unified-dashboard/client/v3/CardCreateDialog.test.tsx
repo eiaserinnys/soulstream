@@ -20,7 +20,9 @@ it("opens the complete card dialog from the general list",async()=>{
  const initialBoard=false;
  await act(()=>root.render(<QueryClientProvider client={new QueryClient()}><CardInbox folders={[{id:"f",name:"폴더"} as any]} initialBoard={initialBoard}/></QueryClientProvider>));
  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,25));});
- await act(()=>{(container.querySelector(`[aria-label="${initialBoard?'새 카드':'카드 추가'}"]`) as HTMLButtonElement).click();});
+ const opener=container.querySelector<HTMLButtonElement>('[aria-label="카드 추가"]')!;
+ opener.focus();
+ await act(()=>opener.click());
  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,25));});
  const dialog=document.querySelector('[role="dialog"]')!;
  expect(dialog).not.toBeNull();
@@ -36,6 +38,8 @@ it("opens the complete card dialog from the general list",async()=>{
  const request=dialog.querySelector('[aria-label="요청 원문"]')!, execution=dialog.querySelector('details')!;
  expect(request.compareDocumentPosition(execution) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
  expect(dialog.querySelector('input[type="file"]')!.compareDocumentPosition(execution) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ await act(()=>dialog.querySelector<HTMLButtonElement>('[aria-label="새 카드 닫기"]')!.click());
+ await vi.waitFor(()=>expect(document.activeElement).toBe(opener));
 });
 
 it("locks an uncertain submission and replays the same snapshot after a lost response or 409", async () => {

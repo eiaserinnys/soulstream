@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useCallback, useMemo, useRef } from 'react';
 import { View, Text, SafeAreaView, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -44,6 +45,7 @@ type Props = NativeStackScreenProps<FeedStackParamList, 'Chat'>;
  * 태블릿 split 레이아웃에서는 ChatPane이 같은 ChatBody를 다른 인라인 헤더로 감싸 쓴다.
  */
 export function ChatScreen({ route, navigation }: Props) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -86,13 +88,13 @@ export function ChatScreen({ route, navigation }: Props) {
     sessionId ? s.sessions[sessionId] : undefined
   );
   useRegisterDuoRailOverride('chat', duo && isFocused, [
-    { id: 'back', label: '뒤로', icon: 'chevron-back', onPress: () => openPreviousPhonePanel(navigation, route.params?.returnTab ?? panelHistory.getReturnTab()) },
+    { id: 'back', label: translate('app-shell:chatScreen.back'), icon: 'chevron-back', onPress: () => openPreviousPhonePanel(navigation, route.params?.returnTab ?? panelHistory.getReturnTab()) },
     ...(sessionId ? [
-      ...(cardChat ? [{ id: 'work-details', label: '작업 세부', icon: 'list-outline' as const, selected: showDetails, onPress: () => setDetails({ sessionId, visible: !showDetails }) }] : []),
-      { id: 'story', label: '지난 줄거리', icon: 'book-outline' as const,
+      ...(cardChat ? [{ id: 'work-details', label: translate('sessions:workDetails'), icon: 'list-outline' as const, selected: showDetails, onPress: () => setDetails({ sessionId, visible: !showDetails }) }] : []),
+      { id: 'story', label: translate('app-shell:chatScreen.previousStory'), icon: 'book-outline' as const,
         selected: storyExpanded && storyAvailable, disabled: !storyAvailable, onPress: handleToggleStory },
-      { id: 'files', label: '세션 파일', icon: 'folder-open-outline' as const, onPress: () => navigation.navigate('SessionFiles', { sessionId }) },
-      { id: 'menu', kind: 'menu' as const, label: '세션 메뉴', icon: 'ellipsis-horizontal' as const, onPress: () => menus.openSessionMenu({ sessionId }) },
+      { id: 'files', label: translate('sessions:sessionFiles'), icon: 'folder-open-outline' as const, onPress: () => navigation.navigate('SessionFiles', { sessionId }) },
+      { id: 'menu', kind: 'menu' as const, label: translate('app-shell:chatScreen.sessionMenu'), icon: 'ellipsis-horizontal' as const, onPress: () => menus.openSessionMenu({ sessionId }) },
     ] : []),
   ]);
 
@@ -100,7 +102,7 @@ export function ChatScreen({ route, navigation }: Props) {
   React.useLayoutEffect(() => {
     if (!sessionId) {
       navigation.setOptions({
-        title: '챗',
+        title: translate('app-shell:chatScreen.chat'),
         headerTitle: () => <RootSectionHeaderTitle section="ChatTab" />,
         headerLeft: undefined,
         headerRight: undefined,
@@ -117,8 +119,8 @@ export function ChatScreen({ route, navigation }: Props) {
           <LiquidGlassButton
             iconOnly
             testID="chat-back-button"
-            accessibilityLabel="이전 패널로 돌아가기"
-            accessibilityHint="채팅을 열기 전에 보던 화면으로 돌아갑니다"
+            accessibilityLabel={translate('app-shell:chatScreen.backToPreviousPanel')}
+            accessibilityHint={translate('app-shell:chatScreen.returnsToTheScreenYouWereViewing')}
             contentStyle={styles.headerBackAction}
             onPress={() =>
               openPreviousPhonePanel(navigation, route.params?.returnTab ?? panelHistory.getReturnTab())
@@ -135,16 +137,16 @@ export function ChatScreen({ route, navigation }: Props) {
       ),
       headerRight: () => (
         <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: cardChat ? t.spacing.sm : 0 }}>
-        {cardChat ? <LiquidGlassButton iconOnly variant={showDetails ? 'paper' : 'plain'} accessibilityLabel="작업 세부" accessibilityState={{ selected: showDetails }} style={showDetails ? { backgroundColor: t.colors.secondaryAction, borderColor: t.colors.textMuted } : undefined} contentStyle={showDetails ? { backgroundColor: t.colors.secondaryAction } : undefined}
+        {cardChat ? <LiquidGlassButton iconOnly variant={showDetails ? 'paper' : 'plain'} accessibilityLabel={translate('sessions:workDetails')} accessibilityState={{ selected: showDetails }} style={showDetails ? { backgroundColor: t.colors.secondaryAction, borderColor: t.colors.textMuted } : undefined} contentStyle={showDetails ? { backgroundColor: t.colors.secondaryAction } : undefined}
           onPress={() => setDetails({ sessionId, visible: !showDetails })}><Ionicons name="list-outline" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton> : null}
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="세션 파일"
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={translate('sessions:sessionFiles')}
           style={styles.headerMenu} onPress={() => navigation.navigate('SessionFiles', { sessionId })}>
           <Ionicons name="folder-open-outline" color={t.colors.accent} size={t.iconSize.navigation} />
         </TouchableOpacity>
         <TouchableOpacity
           onPress={() => menus.openSessionMenu({ sessionId })}
           accessibilityRole="button"
-          accessibilityLabel="세션 메뉴"
+          accessibilityLabel={translate('app-shell:chatScreen.sessionMenu')}
           style={styles.headerMenu}
         >
           <Text style={styles.headerMenuText}>•••</Text>
@@ -152,29 +154,29 @@ export function ChatScreen({ route, navigation }: Props) {
         </View>
       ),
     });
-  }, [cardChat, cardTitleWidth, showDetails, menus.openSessionMenu, navigation, panelHistory, route.params?.returnTab, session, sessionId, styles, t]);
+  }, [cardChat, cardTitleWidth, showDetails, menus.openSessionMenu, navigation, panelHistory, route.params?.returnTab, session, sessionId, styles, t, translate]);
 
   if (!sessionId) {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.emptyState}>
           <Text style={styles.emptyIcon}>💬</Text>
-          <Text style={styles.emptyTitle}>피드에서 세션을 선택하세요</Text>
+          <Text style={styles.emptyTitle}>{translate('app-shell:chatScreen.chooseASessionFromTheFeed')}</Text>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="피드로 이동"
+            accessibilityLabel={translate('app-shell:chatScreen.goToFeed')}
             style={styles.emptyAction}
             onPress={() => openPhoneFeed(navigation)}
           >
-            <Text style={styles.emptyActionText}>피드로 이동</Text>
+            <Text style={styles.emptyActionText}>{translate('app-shell:chatScreen.goToFeed')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="세션 검색"
+            accessibilityLabel={translate('sessions:sessionSearch')}
             style={[styles.emptyAction, styles.emptySecondaryAction]}
             onPress={() => openPhoneSearch(navigation)}
           >
-            <Text style={styles.emptySecondaryActionText}>세션 검색</Text>
+            <Text style={styles.emptySecondaryActionText}>{translate('sessions:sessionSearch')}</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>

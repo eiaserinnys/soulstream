@@ -49,7 +49,7 @@ Soulstream 仪表盘和 atom 共用管理员密码。
 - atom 中的初始指令和技能。
 - 默认智能体配置 `seosoyoung` 和 `seosoyoung-pas`。
 - 为每个所选后端创建默认配置 (`claude-default`、`codex-default`、`antigravity-default`)。选用 `claude` 时还会创建 `card-orchestrator`。
-- 使用第一个后端的委派配置 `researcher`（调研员）和 `builder`（实现员）。选用 `claude` 时还会创建卡片负责人 `card-lead`，它在 Soulstream 检出目录下的专用文件夹 `.local/agent-workspaces/card-lead` 中工作。
+- 使用第一个后端的委派配置 `researcher`（调研员 Yuri）、`builder`（实现员 Heugyo）和 `delivery`（交付员 Jinju）。选用 `claude` 时还会创建卡片负责人 `card-lead`（Seo Hanseol），它在 Soulstream 检出目录下的专用文件夹 `.local/agent-workspaces/card-lead` 中工作。
 - 启用并启动三个 systemd 服务 `soulstream-atom.service`、`soulstream-orch.service` 和 `soulstream-worker.service`。
 
 安装程序会安装所需软件包、创建 `soulstream` 用户，配置 Node.js、所选的 CLI 和 PostgreSQL，并克隆 Soulstream 和 atom 仓库。它会构建并启动 atom，签发 API 密钥并加载初始指令。随后配置和构建 Soulstream，初始化数据库架构，并用 systemd 启动服务。最后创建本地工作区文件夹，检查服务连接和认证。安装日志位于 `/var/log/soulstream-install.log`。

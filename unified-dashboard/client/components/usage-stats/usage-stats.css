@@ -50,6 +50,7 @@
   min-width: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--v3-space-3);
+  margin-top: var(--v3-space-3);
 }
 
 .config-dialog .usage-stats-filters > div,
@@ -134,8 +135,8 @@
 .config-dialog .usage-stats-chart-heading {
   display: grid;
   min-width: 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: end;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr);
+  align-items: stretch;
   gap: var(--v3-space-3);
   margin-top: var(--v3-space-4);
 }
@@ -144,12 +145,30 @@
   display: flex;
   min-width: 0;
   flex-wrap: nowrap;
-  justify-self: end;
-  gap: var(--v3-space-4);
+  gap: var(--v3-space-3);
 }
 
-.config-dialog .usage-stats-chart-heading-controls > .v3-completed-periods {
+.config-dialog .usage-stats-chart-heading .v3-completed-periods {
+  min-width: 0;
+  flex: 1;
   flex-wrap: nowrap;
+  border-radius: var(--radius-pill);
+  outline: 1px solid var(--border);
+  background: var(--control-surface);
+}
+
+.config-dialog .usage-stats-chart-heading .v3-completed-periods > button {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+}
+
+.config-dialog .usage-stats-chart-heading-controls > .v3-completed-periods:first-child {
+  flex: 0.39;
+}
+
+.config-dialog .usage-stats-chart-heading-controls > .v3-completed-periods:last-child {
+  flex: 0.61;
 }
 
 .config-dialog .usage-stats-chart {
@@ -387,7 +406,4 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .config-dialog .usage-stats-chart-heading-controls {
-    justify-self: start;
-  }
 }

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import {
@@ -82,6 +83,7 @@ export function PhoneRailTabCluster({ active, onSelect, duoSideBand = false, com
   compact?: boolean;
   onBack?: () => void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const [keyboardOverlap, setKeyboardOverlap] = useState(0);
   const scene = usePersistentSessionScene(state => state.scene);
@@ -102,8 +104,8 @@ export function PhoneRailTabCluster({ active, onSelect, duoSideBand = false, com
     {color => <Ionicons name={action.icon} color={color} size={t.iconSize.standard} />}
   </RailCapsuleItem>;
   const persistentLabel = active !== 'PersistentTab'
-    ? '영구 세션 열기'
-    : (duoSideBand || hasMultiplePas) ? '영구 세션 선택' : scene !== 'conversation' ? 'PAS 대화로 돌아가기' : '카드 목록 보기';
+    ? translate('persistent:session.open')
+    : (duoSideBand || hasMultiplePas) ? translate('app-shell:tabNavigation.chooseAPersistentSession') : scene !== 'conversation' ? translate('app-shell:tabNavigation.backToPersistentSessionChat') : translate('app-shell:tabNavigation.viewCardList');
   const renderTab = (name: keyof RootTabParamList) => {
     const config = ROOT_SECTION_CONFIG[name];
     const selected = name === active;
@@ -122,15 +124,15 @@ export function PhoneRailTabCluster({ active, onSelect, duoSideBand = false, com
   }
 
   const defaultBackAction: PhoneRailAction | null = active === 'PersistentTab' && selectedCardId
-    ? { id: 'back', label: '카드 닫기', icon: 'chevron-back', onPress: () => host.store.getState().selectCard(null) }
+    ? { id: 'back', label: translate('cards:closeCard'), icon: 'chevron-back', onPress: () => host.store.getState().selectCard(null) }
     : active === 'PersistentTab' && scene === 'cards'
-      ? { id: 'back', label: 'PAS 대화로 돌아가기', icon: 'chevron-back', onPress: () => host.store.getState().swipe('right') }
-      : onBack ? { id: 'back', label: '뒤로', icon: 'chevron-back', onPress: onBack } : null;
+      ? { id: 'back', label: translate('app-shell:tabNavigation.backToPersistentSessionChat'), icon: 'chevron-back', onPress: () => host.store.getState().swipe('right') }
+      : onBack ? { id: 'back', label: translate('app-shell:tabNavigation.back'), icon: 'chevron-back', onPress: onBack } : null;
   const contextActions: PhoneRailAction[] = override?.length ? mainActions
     : active === 'PersistentTab' ? [
-      { id: 'pas-menu', kind: 'menu', label: 'PAS 메뉴', icon: 'ellipsis-horizontal', onPress: pasMenu.show,
+      { id: 'pas-menu', kind: 'menu', label: translate('app-shell:tabNavigation.persistentSessionMenu'), icon: 'ellipsis-horizontal', onPress: pasMenu.show,
         menuItems: pasMenu.items, menuTitle: pasMenu.title },
-      { id: 'pas-reports', kind: 'view', label: !hasReports ? '지금의 보고 없음' : scene === 'reports' ? 'PAS 대화로 돌아가기' : '지금의 보고',
+      { id: 'pas-reports', kind: 'view', label: !hasReports ? translate('app-shell:tabNavigation.noCurrentReport') : scene === 'reports' ? translate('app-shell:tabNavigation.backToPersistentSessionChat') : translate('persistent:report.current'),
         icon: 'chatbubble-ellipses-outline', selected: scene === 'reports', badgeCount: reportCount, disabled: !hasReports,
         onPress: () => host.store.getState().toggleReports() },
     ] : active === 'DailyTab' || active === 'FolderTab' || active === 'FeedTab' ? actions[active] ?? [] : [];
@@ -348,6 +350,7 @@ function PhoneDailyFolderWorkspace({ route, navigation }: NativeStackScreenProps
 }
 
 function DailyNavigator() {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const duo = useDuoSideBand();
   return (
@@ -361,21 +364,22 @@ function DailyNavigator() {
         component={PhoneDailyFolderWorkspace}
         options={({ route }) => ({ title: route.params.folderTitle, headerShown: !duo })}
       />
-      <DailyStack.Screen name="CardDetail" component={PhoneCardDetail} options={{ title: '카드', headerShown: false }} />
+      <DailyStack.Screen name="CardDetail" component={PhoneCardDetail} options={{ title: translate('folders:sections.cards'), headerShown: false }} />
       <DailyStack.Screen name="MarkdownDocument" component={PhoneMarkdownDocument} options={{ headerShown: false }} />
     </DailyStack.Navigator>
   );
 }
 
 function PhoneFolderListScreen({ navigation }: NativeStackScreenProps<FolderStackParamList, 'FolderList'>) {
+  const { t: translate } = useTranslation();
   const duo = useDuoSideBand();
   const [tab, setTab] = useState<FolderListTab>('starred');
   const createProject = useCreateProject();
   const railActions = useMemo<PhoneRailAction[]>(() => [
-    { id: 'starred', kind: 'view', label: '중요 작업', icon: 'star-outline', selected: tab === 'starred', onPress: () => setTab('starred') },
-    { id: 'all-folders', kind: 'view', label: '전체 폴더', icon: 'folder-outline', selected: tab === 'all', onPress: () => setTab('all') },
-    ...(tab === 'all' ? [{ id: 'project-create', label: '새 프로젝트', icon: 'add' as const, onPress: createProject }] : []),
-  ], [tab, createProject]);
+    { id: 'starred', kind: 'view', label: translate('sessions:importantWork'), icon: 'star-outline', selected: tab === 'starred', onPress: () => setTab('starred') },
+    { id: 'all-folders', kind: 'view', label: translate('folders:mobile.allFolders'), icon: 'folder-outline', selected: tab === 'all', onPress: () => setTab('all') },
+    ...(tab === 'all' ? [{ id: 'project-create', label: translate('app-shell:tabNavigation.newProject'), icon: 'add' as const, onPress: createProject }] : []),
+  ], [tab, createProject, translate]);
   useRegisterPhoneRailActions('FolderTab', duo, railActions);
   const onTabChange = useCallback((tab: FolderListTab) => {
     setTab(tab);
@@ -418,6 +422,7 @@ export function PhoneFolderWorkspace({ folderPageId, folderId, navigation }: { f
 }
 
 function FolderNavigator() {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const duo = useDuoSideBand();
   return (
@@ -432,7 +437,7 @@ function FolderNavigator() {
         component={PhoneFolderListWorkspace}
         options={({ route }) => ({ title: route.params.folderTitle, headerShown: !duo })}
       />
-      <FolderStack.Screen name="CardDetail" component={PhoneCardDetail} options={{ title: '카드', headerShown: false }} />
+      <FolderStack.Screen name="CardDetail" component={PhoneCardDetail} options={{ title: translate('folders:sections.cards'), headerShown: false }} />
       <FolderStack.Screen name="MarkdownDocument" component={PhoneMarkdownDocument} options={{ headerShown: false }} />
     </FolderStack.Navigator>
   );
@@ -444,17 +449,18 @@ type PhoneFeedProps = CompositeScreenProps<
 >;
 
 export function PhoneSessionFeedScreen({ navigation }: PhoneFeedProps) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const duo = useDuoSideBand();
   const railActions = useMemo<PhoneRailAction[]>(() => [
-    { id: 'search', label: '세션 검색', icon: 'search-outline', onPress: () => navigation.navigate('Search') },
-  ], [navigation]);
+    { id: 'search', label: translate('sessions:sessionSearch'), icon: 'search-outline', onPress: () => navigation.navigate('Search') },
+  ], [navigation, translate]);
   useRegisterPhoneRailActions('FeedTab', duo, railActions);
   useLayoutEffect(() => {
     const openSearch = () => navigation.navigate('Search');
     navigation.setOptions?.({
       headerSearchBarOptions: {
-        placeholder: '세션 및 대화 검색',
+        placeholder: translate('app-shell:tabNavigation.searchSessionsAndConversations'),
         hideWhenScrolling: true,
         placement: 'stacked',
         allowToolbarIntegration: false,
@@ -463,7 +469,7 @@ export function PhoneSessionFeedScreen({ navigation }: PhoneFeedProps) {
       headerRight: () => (
         <LiquidGlassButton
           iconOnly
-          accessibilityLabel="세션 검색"
+          accessibilityLabel={translate('sessions:sessionSearch')}
           onPress={openSearch}
         >
           <Ionicons
@@ -474,7 +480,7 @@ export function PhoneSessionFeedScreen({ navigation }: PhoneFeedProps) {
         </LiquidGlassButton>
       ),
     });
-  }, [navigation, t]);
+  }, [navigation, t, translate]);
   return (
     <DuoSafeTop><SessionFeedScreen
       active={useIsFocused()}
@@ -488,10 +494,11 @@ function PhoneSearchScreen({
   route,
   navigation,
 }: NativeStackScreenProps<FeedStackParamList, 'Search'>) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const duo = useDuoSideBand();
   const focused = useIsFocused();
-  useRegisterDuoRailOverride('search', duo && focused, [{ id: 'back', label: '뒤로', icon: 'chevron-back', onPress: () => navigation.goBack() }]);
+  useRegisterDuoRailOverride('search', duo && focused, [{ id: 'back', label: translate('app-shell:tabNavigation.back'), icon: 'chevron-back', onPress: () => navigation.goBack() }]);
   const tabs = navigation.getParent<BottomTabNavigationProp<RootTabParamList>>();
   useLayoutEffect(() => {
     useSearchStore.getState().setQuery(route.params?.initialQuery ?? '');
@@ -536,6 +543,7 @@ function PhoneSearchScreen({
 }
 
 function FeedNavigator() {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const duo = useDuoSideBand();
   return (
@@ -544,9 +552,9 @@ function FeedNavigator() {
       <FeedStack.Screen
         name="Search"
         component={PhoneSearchScreen}
-        options={{ title: '검색', headerLargeTitleEnabled: false, headerShown: !duo }}
+        options={{ title: translate('app-shell:tabNavigation.search'), headerLargeTitleEnabled: false, headerShown: !duo }}
       />
-      <FeedStack.Screen name="CardDetail" component={PhoneCardDetail} options={{ title: '카드', headerShown: false }} />
+      <FeedStack.Screen name="CardDetail" component={PhoneCardDetail} options={{ title: translate('folders:sections.cards'), headerShown: false }} />
       <FeedStack.Screen name="MarkdownDocument" component={PhoneMarkdownDocument} options={{ headerShown: false }} />
       <FeedStack.Screen name="Chat" component={ChatScreen} options={{ ...rootScreenOptions('ChatTab'), gestureEnabled: false, headerShown: !duo }} />
       <FeedStack.Screen name="SessionFiles" component={SessionFilesScreen} options={{ headerShown: !duo }} />
@@ -602,6 +610,7 @@ export function TabNavigator({ initialTab }: { initialTab?: string } = {}) {
 }
 
 function PhoneTabNavigator({ initialTab }: { initialTab?: string }) {
+  const { t: translate } = useTranslation();
   useSessionsStream();
   useNodeConnectivityStream();
   const panelHistory = usePhonePanelHistory();
@@ -667,10 +676,11 @@ function PhoneTabNavigator({ initialTab }: { initialTab?: string }) {
               } } : {}),
             })}
             options={{
+              title: config.title,
               tabBarButtonTestID: `phone-tab-${name}`,
-              ...(name === 'PersistentTab' ? { tabBarAccessibilityLabel: focusedTab === 'PersistentTab'
-                ? (duoSideBand || hasMultiplePas) ? '영구 세션 선택' : scene !== 'conversation' ? 'PAS 대화로 돌아가기' : '카드 목록 보기'
-                : '영구 세션 열기' } : {}),
+              tabBarAccessibilityLabel: name === 'PersistentTab' ? focusedTab === 'PersistentTab'
+                ? (duoSideBand || hasMultiplePas) ? translate('app-shell:tabNavigation.chooseAPersistentSession') : scene !== 'conversation' ? translate('app-shell:tabNavigation.backToPersistentSessionChat') : translate('app-shell:tabNavigation.viewCardList')
+                : translate('persistent:session.open') : config.title,
               tabBarIcon: ({ color, size }) => name === 'PersistentTab'
                 ? <PersistentPhoneTabIcon color={color} size={size} active={focusedTab === name} />
                 : <Ionicons name={config.icon} color={color} size={size} />,

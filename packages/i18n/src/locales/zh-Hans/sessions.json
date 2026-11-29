@@ -164,7 +164,7 @@
   "sessionMissingRefresh": "找不到会话。请刷新列表。",
   "sessionNumber": "会话 #{{number}}",
   "sessionSearch": "会话搜索",
-  "sessionStatus": "会话状态：{{status}}",
+  "sessionStatus": "{{status}}",
   "sharedMaterials": "一并发送的资料",
   "shellChanges": "通过 shell 修改的文件会显示在这里。",
   "snapshotTime": " · 截至 {{time}}",

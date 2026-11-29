@@ -158,7 +158,7 @@ describe('webhook text mapping', () => {
     expect(formatStamp(sameYear, 'ko', true, now)).not.toContain('2026');
     expect(formatStamp(new Date(2027, 0, 2, 14, 10, 0).toISOString(), 'ko', false, now)).toContain('2027');
     const afternoon = new Date(2026, 10, 18, 15, 14, 0).toISOString();
-    expect(formatClock(afternoon, 'ko', now)).toContain('오후');
+    expect(formatClock(afternoon, 'ko', now)).toContain('15:14');
     expect(formatClock(afternoon, 'ko', now)).not.toContain('11월');
     expect(formatClock(new Date(2026, 10, 17, 21, 30, 0).toISOString(), 'ko', now)).toContain('11월 17일');
   });
