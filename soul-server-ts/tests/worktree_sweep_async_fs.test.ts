@@ -16,7 +16,7 @@ const ASYNC_ONLY: Record<string, string[]> = {
   "worktree_git.ts": ["registrationAdmin", "lastWorktreeActivityMs", "pruneMissingWorktree"],
   "worktree_sweep.ts": ["inspectSweepCandidate"],
   "unit_folder_sweep.ts": ["sweepUnitFolders"],
-  "isolated_cache_sweep.ts": ["sweepIsolatedCache"],
+  "isolated_cache_sweep.ts": ["sweepIsolatedCache", "hasRecentActivity"],
 };
 
 describe("worktree sweep filesystem calls", () => {

@@ -20,11 +20,11 @@ export async function sweepIsolatedCache(input: {
     throw err;
   }
   const removed: string[] = [];
+  const cutoff = (input.now ?? Date.now()) - CACHE_RETENTION_MS;
   for (const entry of entries) {
     const path = join(root, entry);
     try {
-      const stat = await lstat(path);
-      if ((input.now ?? Date.now()) - stat.mtimeMs <= CACHE_RETENTION_MS) continue;
+      if (await hasRecentActivity(path, cutoff)) continue;
       await rm(path, { recursive: true, force: true });
       removed.push(path);
     } catch (err) {
@@ -32,4 +32,14 @@ export async function sweepIsolatedCache(input: {
     }
   }
   input.logger.info({ count: removed.length, paths: removed }, "Isolated cache sweep removed entries");
+}
+
+async function hasRecentActivity(path: string, cutoff: number): Promise<boolean> {
+  const stat = await lstat(path);
+  if (stat.mtimeMs >= cutoff) return true;
+  if (!stat.isDirectory()) return false;
+  for (const entry of await readdir(path)) {
+    if (await hasRecentActivity(join(path, entry), cutoff)) return true;
+  }
+  return false;
 }
