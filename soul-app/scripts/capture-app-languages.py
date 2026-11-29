@@ -260,7 +260,7 @@ def verify_shell(page, base, output, results):
                 expect(daily.get_by_text(card["zh-Hans"], exact=True)).to_have_count(1)
                 expect(sidebar.get_by_text(empty["zh-Hans"], exact=True)).to_have_count(1)
                 if width == 834:
-                    page.keyboard.press("Escape")
+                    page.get_by_test_id("settings-modal-close").click()
                     feed_header.get_by_role("button", name=SEARCH_PLACEHOLDER["zh-Hans"], exact=True).click()
                 expect(field).to_have_attribute("aria-label", search["zh-Hans"])
                 results[f"r5-ipad-live-{width}"] = True
