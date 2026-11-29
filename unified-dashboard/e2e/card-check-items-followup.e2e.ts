@@ -121,10 +121,13 @@ test("small E: title block encloses the visible focused title", async ({ page, b
     const info = await title.evaluate(el => {
       const h1 = el.closest("h1")!, s = getComputedStyle(el), h = getComputedStyle(h1), block = h1.getBoundingClientRect();
       const range = document.createRange(); range.selectNodeContents(el);
-      // A clipped fourth line can overlap the block by a few pixels. Count
-      // glyph rows whose centers are inside the visible title block.
-      const visibleLines = [...range.getClientRects()].filter(r => (r.top + r.bottom) / 2 >= block.top && (r.top + r.bottom) / 2 <= block.bottom)
-        .map(r => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }));
+      const visibleLines: { left: number; right: number; top: number; bottom: number }[] = [];
+      for (const rect of range.getClientRects()) {
+        if ((rect.top + rect.bottom) / 2 < block.top || (rect.top + rect.bottom) / 2 > block.bottom) continue;
+        const line = visibleLines.find(item => Math.round(item.top) === Math.round(rect.top) && Math.round(item.bottom) === Math.round(rect.bottom));
+        if (line) { line.left = Math.min(line.left, rect.left); line.right = Math.max(line.right, rect.right); }
+        else visibleLines.push({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom });
+      }
       const offset = parseFloat(h.outlineOffset), thickness = parseFloat(h.outlineWidth);
       const header = h1.closest(".v3-folder-header")!;
       return { display: s.display, outline: s.outlineStyle, shadow: s.boxShadow,
@@ -151,9 +154,10 @@ test("small E: title block encloses the visible focused title", async ({ page, b
     expect.soft(info.ring.right).toBeLessThan(info.nextLeft);
     records.push({ width, ...info });
   }
-  // Text-only stress fixture: retain the real inline button and its parent flow.
+  const originalTitle = await title.textContent();
   await title.evaluate(el => { el.textContent = "짧은 제목"; });
   await page.screenshot({ path: path.join(smallOutput, `E-title-one-line-${browserName}.png`), animations: "disabled" });
+  await title.evaluate((el, text) => { el.textContent = text; }, originalTitle);
   writeFileSync(path.join(smallOutput, `E-${browserName}-metrics.json`), JSON.stringify(records, null, 2));
 });
 
