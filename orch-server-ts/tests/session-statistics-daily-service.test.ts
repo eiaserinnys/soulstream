@@ -92,6 +92,19 @@ describe("daily statistics scheduling and live cache", () => {
     expect(f.daily.withLock).toHaveBeenCalledTimes(1);
     expect(f.daily.save).toHaveBeenCalledTimes(1);
     expect(f.daily.save.mock.calls[0]?.[1]).toBe("21");
+    expect(f.repository.readSlice).toHaveBeenCalledWith(expect.anything(), "2026-10-19", { statementTimeoutMs: 180_000 });
+  });
+
+  it("reads live screen days without overriding the statement timeout", async () => {
+    const f = fixture();
+    const service = new SessionStatisticsDailyService(async () => f.repository, catalog, () => new Date(f.metadata.asOf));
+    service.close();
+
+    await service.getOverview(f.input);
+    await service.getDay({ ...f.input, day: statisticsLiveDays(f.input.asOf).at(-1)! });
+
+    expect(f.repository.readSlice).toHaveBeenCalled();
+    for (const call of f.repository.readSlice.mock.calls) expect(call).toHaveLength(2);
   });
 
   it("skips the recent-days max scan on an idle tick and runs it again once a late fact arrives", async () => {

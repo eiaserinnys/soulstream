@@ -97,6 +97,22 @@ describePostgres("session statistics subagent usage", () => {
 
   afterAll(async () => { await service?.stopBackground(); await h?.cleanup(); });
 
+  it("extends the statement timeout only for an explicitly configured slice", async () => {
+    const sql = h.sql;
+    const [setting] = await sql<{ statement_timeout: string }[]>`SHOW statement_timeout`;
+    try {
+      await sql`SELECT set_config('statement_timeout', '1ms', false)`;
+      await expect(repository.readSlice(input, firstDay)).rejects.toMatchObject({ code: "57014" });
+      const result = await repository.readSlice(input, firstDay, { statementTimeoutMs: 180_000 });
+      expect(result.rows.length).toBeGreaterThan(0);
+      expect(result.subagentUsage?.get(sessionId)).toBeDefined();
+      const [after] = await sql<{ statement_timeout: string }[]>`SHOW statement_timeout`;
+      expect(after?.statement_timeout).toBe("1ms");
+    } finally {
+      await sql`SELECT set_config('statement_timeout', ${setting!.statement_timeout}, false)`;
+    }
+  });
+
   it("adds each subagent once in the period, daily series, detail and saved session cell, matching MCP", async () => {
     const summary = await eventRepository.summarizeTurnUsage({ since: new Date("2026-10-18T15:00:00Z"), until: new Date(input.asOf) });
     const row = summary.find(item => item.session_id === sessionId)!;
