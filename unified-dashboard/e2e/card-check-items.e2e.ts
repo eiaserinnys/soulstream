@@ -267,7 +267,7 @@ for (const width of [1920, 1440]) {
     await reducedDetail.getByRole("tab", { name: "확인 항목" }).click();
     const doingRow = reducedDetail.locator('[data-item-display="doing"]').first();
     await expect(doingRow).toBeVisible();
-    const reducedAnimation = await doingRow.evaluate(element => getComputedStyle(element, "::before").animationName);
+    const reducedAnimation = await doingRow.locator("..").evaluate(element => getComputedStyle(element, "::before").animationName);
     expect(reducedAnimation).toBe("none");
     await page.keyboard.press("Escape");
     await expect(reducedDetail).toHaveCount(0);

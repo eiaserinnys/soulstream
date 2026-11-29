@@ -517,9 +517,9 @@ pre[data-markdown-code-layout="document"] {
 }
 
 @keyframes card-running-shimmer {
-  0%   { transform: translateX(-100%); }
-  60%  { transform: translateX(100%); }
-  100% { transform: translateX(100%); }
+  0%   { background-position: 100% 0; }
+  60%  { background-position: 0 0; }
+  100% { background-position: 0 0; }
 }
 
 /* Component-level shimmer classes */
@@ -540,7 +540,6 @@ pre[data-markdown-code-layout="document"] {
     animation: node-shimmer 1.5s infinite linear;
   }
 
-  /* Feed card: running state CSS classes */
   .card-running-base::before {
     content: '';
     position: absolute;
@@ -548,11 +547,13 @@ pre[data-markdown-code-layout="document"] {
     z-index: 1;
     background: linear-gradient(
       105deg,
-      transparent 30%,
+      transparent 43.333%,
       color-mix(in srgb, var(--color-success) 10%, transparent) 50%,
-      transparent 70%
+      transparent 56.667%
     );
-    transform: translateX(-100%);
+    background-size: 300% 100%;
+    background-position: 100% 0;
+    background-repeat: no-repeat;
     animation: card-running-shimmer 2.8s ease-in-out infinite;
     pointer-events: none;
   }
