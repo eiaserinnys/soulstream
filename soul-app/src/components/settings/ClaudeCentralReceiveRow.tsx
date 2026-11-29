@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Text, View, type TextStyle } from 'react-native';
 import type { ClaudeCentralSettings } from '../../../../packages/soul-ui/src/lib/usage-summary';
@@ -26,6 +27,7 @@ type Props = {
  * 없을 때만 「중앙 풀 받기」 이름은 남긴 채 스위치 자리가 「다시 시도」로 바뀐다.
  */
 export function ClaudeCentralReceiveRow({ nodeId, api, onSaved }: Props) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeClaudePoolStyles(t), [t]);
   const formStyles = useSettingsFormStyles();
@@ -82,21 +84,21 @@ export function ClaudeCentralReceiveRow({ nodeId, api, onSaved }: Props) {
     return <View testID="claude-central-receive" style={styles.centralReceiveRow}>
       <View style={formStyles.listRow}>
         <View style={formStyles.grow}>
-          <Text style={formStyles.body}>중앙 풀 받기</Text>
+          <Text style={formStyles.body}>{translate('accounts:claude.receivePool')}</Text>
           <Text accessibilityRole="alert" lineBreakStrategyIOS="hangul-word"
-            style={[styles.errorText, Platform.OS === 'web' ? ({ wordBreak: 'keep-all' } as TextStyle) : undefined]}>받기 설정을 불러오지 못했습니다.</Text>
+            style={[styles.errorText, Platform.OS === 'web' ? ({ wordBreak: 'keep-all' } as TextStyle) : undefined]}>{translate('app-settings:claudeCentralReceiveRow.couldntLoadCentralPoolSettings')}</Text>
         </View>
-        <SettingsAction label="다시 시도" testID="claude-central-receive-retry" disabled={loading} onPress={() => void load()} />
+        <SettingsAction label={translate('ui:common.retry')} testID="claude-central-receive-retry" disabled={loading} onPress={() => void load()} />
       </View>
     </View>;
   }
 
   return <View testID="claude-central-receive" style={styles.centralReceiveRow}>
     <SettingsToggleRow
-      label="중앙 풀 받기"
+      label={translate('accounts:claude.receivePool')}
       value={current}
       disabled={busy}
-      error={saveFailed ? '계정 설정을 저장하지 못했습니다. 다시 시도해 주세요.' : undefined}
+      error={saveFailed ? translate('app-settings:claudeCentralReceiveRow.couldntSaveAccountSettingsTryAgain') : undefined}
       testID="claude-central-receive-switch"
       onValueChange={value => { if (!busy) void save(value); }}
     />

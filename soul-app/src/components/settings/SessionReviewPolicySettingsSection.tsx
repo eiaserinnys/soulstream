@@ -1,3 +1,6 @@
+import { formatAppDateTime } from '../../i18n/appI18n';
+import { useTranslation } from 'react-i18next';
+import { translate } from '../../i18n/appI18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -26,39 +29,39 @@ const UNSAFE_SOURCE_COPY = /\b(?:user_id|email|display_name|ingress|mcp|parent)\
 const SOURCE_PRESENTATION = new Map<string, { label: string; description: string }>([
   ['slack', {
     label: 'Slack',
-    description: 'Slack에서 새로 만든 세션',
+    get description() { return translate('app-settings:sessionReviewPolicySettingsSection.newSessionsFromSlack'); },
   }],
   ['soul-app', {
-    label: 'Soul 앱',
-    description: 'Soul 앱에서 새로 만든 세션',
+    get label() { return translate('app-settings:sessionReviewPolicySettingsSection.soulApp'); },
+    get description() { return translate('app-settings:sessionReviewPolicySettingsSection.newSessionsFromTheSoulApp'); },
   }],
   ['external-llm', {
-    label: '외부 LLM',
-    description: '외부 LLM에서 새로 만든 세션',
+    get label() { return translate('app-settings:sessionReviewPolicySettingsSection.externalLlm'); },
+    get description() { return translate('app-settings:sessionReviewPolicySettingsSection.newSessionsFromAnExternalLlm'); },
   }],
   ['clipper', {
     label: 'Clipper',
-    description: 'Clipper에서 새로 만든 세션',
+    get description() { return translate('app-settings:sessionReviewPolicySettingsSection.newSessionsFromClipper'); },
   }],
   ['llm', {
-    label: '공용 자동 요청',
-    description: '공용 자동 요청에서 새로 만든 세션',
+    get label() { return translate('app-settings:sessionReviewPolicySettingsSection.sharedAutomatedRequest'); },
+    get description() { return translate('app-settings:sessionReviewPolicySettingsSection.newSessionsFromSharedAutomatedRequests'); },
   }],
   ['agent', {
-    label: '에이전트 자동 요청',
-    description: '에이전트가 자동으로 만든 세션',
+    get label() { return translate('app-settings:sessionReviewPolicySettingsSection.automatedAgentRequest'); },
+    get description() { return translate('app-settings:sessionReviewPolicySettingsSection.newSessionsCreatedAutomaticallyByAgents'); },
   }],
   ['system', {
-    label: '시스템 자동 요청',
-    description: '시스템이 자동으로 만든 세션',
+    get label() { return translate('app-settings:sessionReviewPolicySettingsSection.automatedSystemRequest'); },
+    get description() { return translate('app-settings:sessionReviewPolicySettingsSection.newSessionsCreatedAutomaticallyByTheSystem'); },
   }],
   ['cron', {
-    label: '예약 작업',
-    description: '예약 작업으로 만든 세션',
+    get label() { return translate('app-settings:sessionReviewPolicySettingsSection.scheduledJob'); },
+    get description() { return translate('app-settings:sessionReviewPolicySettingsSection.newSessionsFromScheduledJobs'); },
   }],
   ['channel_observer', {
-    label: '채널 관찰',
-    description: '채널 관찰이 자동으로 만든 세션',
+    get label() { return translate('app-settings:sessionReviewPolicySettingsSection.channelMonitoring'); },
+    get description() { return translate('app-settings:sessionReviewPolicySettingsSection.newSessionsCreatedAutomaticallyByChannelMonitoring'); },
   }],
 ]);
 
@@ -74,6 +77,7 @@ export function SessionReviewPolicySettingsSection({
   flattened: boolean;
   serverUrl: string;
 }) {
+  const { t: translate } = useTranslation();
   const jwt = useAuthStore(state => state.jwt);
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
@@ -99,7 +103,7 @@ export function SessionReviewPolicySettingsSection({
   const load = useCallback(async (conflict?: PolicyConflictDraft) => {
     if (!serverUrl) {
       setLoading(false);
-      setError('서버 연결을 먼저 설정해 주세요.');
+      setError(translate('app-settings:sessionReviewPolicySettingsSection.setUpAServerConnectionFirst'));
       return;
     }
     const request = ++revision.current;
@@ -119,13 +123,13 @@ export function SessionReviewPolicySettingsSection({
       setConflictAttention(Boolean(conflict));
       setMessage(
         conflict
-          ? `다른 관리자가 먼저 저장했습니다. 최신 버전에 내 변경만 다시 적용했습니다. 확인 후 저장해 주세요. 추가: ${conflict.draftSources.filter(source => !conflict.baseSources.includes(source)).join(', ') || '없음'} / 제거: ${conflict.baseSources.filter(source => !conflict.draftSources.includes(source)).join(', ') || '없음'}`
+          ? translate('app-settings:sessionReviewPolicySettingsSection.anotherAdminSavedFirstYourEditsWere', { value1: conflict.draftSources.filter(source => !conflict.baseSources.includes(source)).join(', ') || translate('jobs:common.none'), value2: conflict.baseSources.filter(source => !conflict.draftSources.includes(source)).join(', ') || translate('jobs:common.none') })
           : null,
       );
     } catch (cause) {
       if (request !== revision.current) return;
       if (cause instanceof ApiHttpError && cause.status === 403) { setForbidden(true); workspace?.select('display'); }
-      setError(errorMessage(cause, '검수 정책을 불러오지 못했습니다.'));
+      setError(errorMessage(cause, translate('jobs:review.loadError')));
     } finally {
       if (request === revision.current) setLoading(false);
     }
@@ -140,15 +144,15 @@ export function SessionReviewPolicySettingsSection({
     const source = draft.trim().toLowerCase();
     if (!source) return;
     if (source === 'browser') {
-      setError('로그인한 브라우저 요청은 항상 검수되므로 이 목록에 추가할 수 없습니다.');
+      setError(translate('app-settings:sessionReviewPolicySettingsSection.requestsFromSignedInBrowsersAreAlways'));
       return;
     }
     if (!SOURCE_PATTERN.test(source)) {
-      setError('출처 ID는 영문 소문자, 숫자, 하이픈, 밑줄을 사용해 1~64자로 입력해 주세요.');
+      setError(translate('app-settings:sessionReviewPolicySettingsSection.use164LowercaseLettersDigitsHyphens'));
       return;
     }
     if (sources.length >= 64 && !sources.includes(source)) {
-      setError('검수 출처는 최대 64개까지 등록할 수 있습니다.');
+      setError(translate('app-settings:sessionReviewPolicySettingsSection.youCanAddUpTo64Review'));
       return;
     }
     setSources((current) => current.includes(source)
@@ -174,7 +178,7 @@ export function SessionReviewPolicySettingsSection({
       setPayload(next);
       setSources(next.policy.sourceAllowlist);
       setConflictAttention(false);
-      setMessage(`정책 v${next.policy.version}을 저장했습니다. 다음 신규 세션부터 모든 노드에 적용됩니다.`);
+      setMessage(translate('app-settings:sessionReviewPolicySettingsSection.savedPolicyVValue1ItAppliesTo', { value1: next.policy.version }));
     } catch (cause) {
       if (request !== revision.current) return;
       if (cause instanceof ApiHttpError && cause.status === 403) { setForbidden(true); workspace?.select('display'); }
@@ -184,7 +188,7 @@ export function SessionReviewPolicySettingsSection({
           draftSources: sources,
         });
       } else {
-        setError(errorMessage(cause, '검수 정책을 저장하지 못했습니다.'));
+        setError(errorMessage(cause, translate('jobs:review.saveError')));
       }
     } finally {
       setSaving(false);
@@ -192,38 +196,36 @@ export function SessionReviewPolicySettingsSection({
   }
 
   const discard = () => { setSources(payload?.policy.sourceAllowlist ?? []); setDraft(''); setMessage(null); };
-  const workspace = useSettingsSaveScope('review-policy', { dirty: changed || Boolean(draft.trim()), busy: loading || saving, canSave: changed && !forbidden, saveLabel: '정책 저장', saveTestID: 'review-policy-save', save, discard });
+  const workspace = useSettingsSaveScope('review-policy', { dirty: changed || Boolean(draft.trim()), busy: loading || saving, canSave: changed && !forbidden, saveLabel: translate('jobs:review.save'), saveTestID: 'review-policy-save', save, discard });
   const reload = () => {
     if (changed || draft.trim()) confirmSettingsDiscard(() => { discard(); void load(); }, workspace ? () => workspace.select('review-policy') : undefined);
     else void load();
   };
   const toggleSource = (source: string, selected: boolean) => {
-    if (selected && sources.length >= 64) { setError('검수 출처는 최대 64개까지 등록할 수 있습니다.'); return; }
+    if (selected && sources.length >= 64) { setError(translate('app-settings:sessionReviewPolicySettingsSection.youCanAddUpTo64Review')); return; }
     setSources(current => selected ? [...current, source] : current.filter(item => item !== source)); setMessage(null);
   };
-  const catalogSwitch = (source: string) => <Switch testID={`review-policy-switch-${source}`} accessibilityLabel={`${sourcePresentation(source, catalog.get(source)).label} 결과 검수`} value={sources.includes(source)} disabled={loading || saving || forbidden} onValueChange={selected => toggleSource(source, selected)}/>;
+  const catalogSwitch = (source: string) => <Switch testID={`review-policy-switch-${source}`} accessibilityLabel={translate('app-settings:sessionReviewPolicySettingsSection.reviewValue1Results', { value1: sourcePresentation(source, catalog.get(source)).label })} value={sources.includes(source)} disabled={loading || saving || forbidden} onValueChange={selected => toggleSource(source, selected)}/>;
   return (
-    <SettingsSection id="review-policy" title="세션 검수" flattened={flattened}>
+    <SettingsSection id="review-policy" title={translate('app-settings:sessionReviewPolicySettingsSection.sessionReview')} flattened={flattened}>
       <View style={styles.block}>
-        <Text style={styles.heading}>브라우저 로그인 요청</Text>
+        <Text style={styles.heading}>{translate('app-settings:sessionReviewPolicySettingsSection.signedInBrowserRequests')}</Text>
         <Text style={styles.help}>
-          로그인한 브라우저 요청은 이 목록과 관계없이 항상 검수됩니다. 새 세션의 실행 결과를 검수하며 실행 권한은 바꾸지 않습니다.
+          {translate('app-settings:sessionReviewPolicySettingsSection.requestsFromSignedInBrowsersAreAlways523')}
         </Text>
       </View>
 
       <View style={[styles.block, styles.divided]}>
-        <Text style={styles.heading}>검수할 출처</Text>
+        <Text style={styles.heading}>{translate('jobs:review.sources')}</Text>
         <Text style={styles.help}>
-          이 목록에 추가한 출처에서 시작된 신규 세션은 검수 대기열에 포함됩니다.
-          저장한 정책은 다음 신규 세션부터 모든 노드에 적용됩니다. 기존 세션은
-          바뀌지 않습니다. 공용 자동 요청 출처(llm)는 기본 검수 대상에서 제외됩니다.
+          {translate('app-settings:sessionReviewPolicySettingsSection.newSessionsFromSourcesOnThisList')}
         </Text>
 
         {loading && !payload ? (
           <FrameLoading testID="review-policy-loading" inline />
         ) : null}
 
-        {[...catalog.values()].filter(entry => entry.source !== 'browser').map(entry => <View key={entry.source} testID={`review-policy-source-${entry.source}`} style={styles.sourceRow}><View style={styles.sourceText}><Text style={styles.sourceTitle}>{sourcePresentation(entry.source, entry).label}</Text><Text style={styles.help}>{sourcePresentation(entry.source, entry).description}{entry.automatic && sources.includes(entry.source) ? ' 자동 요청 출처일 수 있으므로 포함 전 확인이 필요합니다.' : ''}</Text></View>{catalogSwitch(entry.source)}</View>)}
+        {[...catalog.values()].filter(entry => entry.source !== 'browser').map(entry => <View key={entry.source} testID={`review-policy-source-${entry.source}`} style={styles.sourceRow}><View style={styles.sourceText}><Text style={styles.sourceTitle}>{sourcePresentation(entry.source, entry).label}</Text><Text style={styles.help}>{sourcePresentation(entry.source, entry).description}{entry.automatic && sources.includes(entry.source) ? " " + translate('app-settings:sessionReviewPolicySettingsSection.thisMayBeAnAutomatedRequestSource') : ''}</Text></View>{catalogSwitch(entry.source)}</View>)}
         {sources.filter(source => !catalog.has(source)).map((source) => {
           const entry = catalog.get(source);
           const presentation = sourcePresentation(source, entry);
@@ -234,20 +236,20 @@ export function SessionReviewPolicySettingsSection({
                 <Text style={styles.sourceId}>{source}</Text>
                 <Text style={styles.help}>
                   {presentation.description}
-                  {entry?.automatic ? ' 자동 요청 출처일 수 있으므로 포함 전 확인이 필요합니다.' : ''}
+                  {entry?.automatic ? " " + translate('app-settings:sessionReviewPolicySettingsSection.thisMayBeAnAutomatedRequestSource') : ''}
                 </Text>
               </View>
               <TouchableOpacity
                 testID={`review-policy-remove-${source}`}
                 accessibilityRole="button"
-                accessibilityLabel={`${presentation.label} 제거`}
+                accessibilityLabel={translate('app-settings:sessionReviewPolicySettingsSection.removeValue1', { value1: presentation.label })}
                 accessibilityState={{ disabled: loading || saving }}
                 style={styles.removeButton}
                 disabled={loading || saving || forbidden}
                 onPress={() => setSources((current) =>
                   current.filter((item) => item !== source))}
               >
-                <Text style={styles.removeText}>제거</Text>
+                <Text style={styles.removeText}>{translate('ui:runtime.remove')}</Text>
               </TouchableOpacity>
             </View>
           );
@@ -256,10 +258,10 @@ export function SessionReviewPolicySettingsSection({
         <View style={styles.addRow}>
           <TextInput
             testID="review-policy-source-input"
-            accessibilityLabel="추가할 출처 ID"
+            accessibilityLabel={translate('jobs:review.sourceId')}
             style={styles.input}
             value={draft}
-            placeholder="예: external-llm"
+            placeholder={translate('jobs:review.sourceExample')}
             placeholderTextColor={t.colors.textPlaceholder}
             autoCapitalize="none"
             autoCorrect={false}
@@ -269,21 +271,21 @@ export function SessionReviewPolicySettingsSection({
           />
           <GlassButton
             testID="review-policy-add"
-            accessibilityLabel="출처 추가"
+            accessibilityLabel={translate('app-settings:sessionReviewPolicySettingsSection.addSource')}
             tone="link"
             style={styles.smallButton}
             onPress={addSource}
             disabled={!draft.trim()} busy={loading || saving}
           >
             {({ contentColor }) => (
-              <Text style={[styles.secondaryText, { color: contentColor }]}>추가</Text>
+              <Text style={[styles.secondaryText, { color: contentColor }]}>{translate('jobs:common.add')}</Text>
             )}
           </GlassButton>
         </View>
 
         {payload ? (
           <Text style={styles.metadata}>
-            현재 v{payload.policy.version} / {payload.policy.updatedBy} /{' '}
+            {translate('app-settings:sessionReviewPolicySettingsSection.currentV')}{payload.policy.version} / {payload.policy.updatedBy} /{' '}
             {formatTimestamp(payload.policy.updatedAt)}
           </Text>
         ) : null}
@@ -295,20 +297,20 @@ export function SessionReviewPolicySettingsSection({
         <View style={styles.actions}>
           <GlassButton
             testID="review-policy-reload"
-            accessibilityLabel="검수 정책 다시 불러오기"
+            accessibilityLabel={translate('app-settings:sessionReviewPolicySettingsSection.reloadReviewPolicy')}
             tone="link"
             style={styles.action}
             onPress={reload}
             disabled={forbidden} busy={loading || saving}
           >
             {({ contentColor }) => (
-              <Text style={[styles.secondaryText, { color: contentColor }]}>다시 불러오기</Text>
+              <Text style={[styles.secondaryText, { color: contentColor }]}>{translate('accounts:git.reload')}</Text>
             )}
           </GlassButton>
           {!workspace ? <GlassButton
             variant="primary"
             testID="review-policy-save"
-            accessibilityLabel="검수 정책 저장"
+            accessibilityLabel={translate('app-settings:sessionReviewPolicySettingsSection.saveReviewPolicy')}
             style={styles.action}
             onPress={() => void save()}
             disabled={!changed || forbidden} busy={loading || saving}
@@ -316,7 +318,7 @@ export function SessionReviewPolicySettingsSection({
             {({ contentColor }) => (saving ? (
               <ActivityIndicator size="small" color={contentColor} />
             ) : (
-              <Text style={[styles.primaryText, { color: contentColor }]}>정책 저장</Text>
+              <Text style={[styles.primaryText, { color: contentColor }]}>{translate('jobs:review.save')}</Text>
             ))}
           </GlassButton> : null}
         </View>
@@ -329,13 +331,11 @@ function sourcePresentation(
   source: string,
   entry: SessionReviewSourceCatalogEntry | undefined,
 ): { label: string; description: string } {
-  const fallback = SOURCE_PRESENTATION.get(source) ?? {
-    label: source,
-    description: '이 출처에서 새로 만든 세션',
-  };
+  const knownSource = SOURCE_PRESENTATION.get(source);
+  if (knownSource) return knownSource;
   return {
-    label: userFacingCopy(entry?.label) ?? fallback.label,
-    description: userFacingCopy(entry?.description) ?? fallback.description,
+    label: userFacingCopy(entry?.label) ?? source,
+    description: userFacingCopy(entry?.description) ?? translate('app-settings:sessionReviewPolicySettingsSection.newSessionsFromThisSource'),
   };
 }
 
@@ -381,7 +381,7 @@ function errorMessage(cause: unknown, fallback: string): string {
 
 function formatTimestamp(value: string): string {
   const timestamp = new Date(value);
-  return Number.isFinite(timestamp.getTime()) ? timestamp.toLocaleString() : value;
+  return Number.isFinite(timestamp.getTime()) ? formatAppDateTime(timestamp) : value;
 }
 
 function makeStyles(t: DesignTokens) {

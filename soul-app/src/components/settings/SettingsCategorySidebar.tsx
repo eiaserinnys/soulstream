@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -7,6 +8,7 @@ import { SETTINGS_CATEGORIES, type SettingsCategory } from './settingsCategories
 export function SettingsCategorySidebar({ selected, onSelect, showAdmin = false, compact = false, dirty = [] }: {
   selected: SettingsCategory | null; onSelect(value: SettingsCategory): void; showAdmin?: boolean; compact?: boolean; dirty?: readonly SettingsCategory[];
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   return <View testID="settings-category-sidebar" style={[styles.sidebar, compact && styles.compact]}>
@@ -21,7 +23,7 @@ export function SettingsCategorySidebar({ selected, onSelect, showAdmin = false,
           <View style={compact && styles.iconCap}><Ionicons name={category.icon} size={t.iconSize.standard} color={active ? t.colors.accent : t.colors.textSecondary}/></View>
           <View style={styles.labels}><Text style={[styles.label, active && styles.activeLabel]}>{category.label}</Text>
             {compact ? <Text style={styles.description}>{category.description}</Text> : null}
-            {dirty.includes(category.id) ? <Text style={styles.description}>미저장</Text> : null}
+            {dirty.includes(category.id) ? <Text style={styles.description}>{translate('app-settings:settingsCategorySidebar.unsaved')}</Text> : null}
           </View>
           {compact || active ? <Ionicons name="chevron-forward" size={t.iconSize.compact} color={t.colors.textSecondary}/> : null}
         </TouchableOpacity>;

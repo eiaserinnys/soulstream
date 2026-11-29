@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClaudeAccountList } from '../../../../packages/wire-schema/generated/typescript/index';
@@ -37,6 +38,7 @@ export function AIBackendSettingsSection({
   apiClient?: NodeProviderSectionsApi;
   error?: string | null; onRetry?: () => void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const visibleNodes =
@@ -63,11 +65,11 @@ export function AIBackendSettingsSection({
     {mode === 'orchestrator' && centralApi
       ? <CentralPoolZone flattened={flattened} api={centralApi} onCentralChange={handleCentralChange} />
       : null}
-    <SettingsSection id="backend-scope" title="AI 연결과 사용량" flattened={flattened}>
-      {error ? <View style={styles.state}><Text accessibilityRole="alert" style={styles.notice}>{error}</Text><GlassButton onPress={() => onRetry?.()}><Text style={styles.notice}>다시 시도</Text></GlassButton></View> : !serverUrl || mode === null ? (
+    <SettingsSection id="backend-scope" title={translate('app-settings:aIBackendSettingsSection.aiConnectionsAndUsage')} flattened={flattened}>
+      {error ? <View style={styles.state}><Text accessibilityRole="alert" style={styles.notice}>{error}</Text><GlassButton onPress={() => onRetry?.()}><Text style={styles.notice}>{translate('ui:common.retry')}</Text></GlassButton></View> : !serverUrl || mode === null ? (
         <View style={styles.state}>
           {!serverUrl ? (
-            <Text style={styles.notice}>연결 설정을 저장하면 노드를 표시합니다.</Text>
+            <Text style={styles.notice}>{translate('app-settings:aIBackendSettingsSection.saveYourConnectionToSeeNodes')}</Text>
           ) : (
             <FrameLoading testID="ai-backend-mode-loading" inline />
           )}
@@ -78,11 +80,11 @@ export function AIBackendSettingsSection({
         </View>
       ) : visibleNodes.length === 0 ? (
         <View style={styles.state}>
-          <Text style={styles.notice}>연결된 노드가 없습니다.</Text>
+          <Text style={styles.notice}>{translate('admin:config.noNodes')}</Text>
         </View>
       ) : (
         <View style={{ padding: t.cardLayout.padding, gap: t.spacing.md }}>
-          <SettingsOptionRow label="조회 노드" selected={selected?.nodeId ?? ''} options={visibleNodes.map(node => ({ id: node.nodeId, label: node.nodeId }))} onSelect={setSelectedNode} emptyLabel="연결된 노드 없음"/>
+          <SettingsOptionRow label={translate('app-settings:aIBackendSettingsSection.nodeToInspect')} selected={selected?.nodeId ?? ''} options={visibleNodes.map(node => ({ id: node.nodeId, label: node.nodeId }))} onSelect={setSelectedNode} emptyLabel={translate('agents:assignment.noNodesOption')}/>
         </View>
       )}
     </SettingsSection>
@@ -98,6 +100,7 @@ export function AIBackendSettingsSection({
  * 대상만 중앙으로 바꿔 그린다. 목록 로딩과 실패는 이 화면 다른 구역과 같은 꼴이다.
  */
 function CentralPoolZone({ flattened, api, onCentralChange }: { flattened: boolean; api: CentralCapableApi; onCentralChange(): void }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const poolStyles = useMemo(() => makeClaudePoolStyles(t), [t]);
@@ -122,24 +125,24 @@ function CentralPoolZone({ flattened, api, onCentralChange }: { flattened: boole
     return () => { mountedRef.current = false; };
   }, [load, reloadKey]);
 
-  return <SettingsSection id="central-pool" title="중앙 풀" flattened={flattened}>
+  return <SettingsSection id="central-pool" title={translate('accounts:claude.centralPool')} flattened={flattened}>
     {list
-      ? <ClaudeAccountPoolSection central api={api} title="중앙 풀" initialList={list}
+      ? <ClaudeAccountPoolSection central api={api} title={translate('accounts:claude.centralPool')} initialList={list}
         onListChange={setList} onCentralChange={onCentralChange} />
       : <>
         {/* 실제 설정 화면은 SettingsWorkspaceContext를 넘겨 SettingsSection 제목을 숨긴다.
             그래서 목록이 오기 전에도 풀 머리와 같은 꼴로 「중앙 풀」을 직접 그린다. */}
         <View style={poolStyles.poolTopBar} testID="central-pool-title">
           <View style={poolStyles.poolTitleRow}>
-            <Text style={poolStyles.poolTitle}>중앙 풀</Text>
+            <Text style={poolStyles.poolTitle}>{translate('accounts:claude.centralPool')}</Text>
           </View>
         </View>
         <SettingsDivider />
         {failed
           ? <View style={styles.state}>
-            <Text accessibilityRole="alert" style={styles.notice}>계정 목록을 갱신하지 못했습니다.</Text>
-            <GlassButton accessibilityLabel="다시 시도" onPress={() => { setList(null); setReloadKey(value => value + 1); }}>
-              <Text style={styles.notice}>다시 시도</Text>
+            <Text accessibilityRole="alert" style={styles.notice}>{translate('app-settings:aIBackendSettingsSection.couldntRefreshTheAccountList')}</Text>
+            <GlassButton accessibilityLabel={translate('ui:common.retry')} onPress={() => { setList(null); setReloadKey(value => value + 1); }}>
+              <Text style={styles.notice}>{translate('ui:common.retry')}</Text>
             </GlassButton>
           </View>
           : <FrameLoading testID="central-pool-loading" inline />}

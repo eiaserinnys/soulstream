@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import type { PersistentSessionInstruction } from '../../api/persistentSessionEndpoints';
 import { ApiHttpError } from '../../api/clientCore';
@@ -32,6 +33,7 @@ export function PersistentSessionInstructions({
   onEditingChange?(editing: boolean): void;
   onPendingTextChange?(pending: boolean): void;
 }) {
+  const { t: translate } = useTranslation();
   const createApi = usePersistentSessionApiFactory();
   const [instructions, setInstructions] = useState<PersistentSessionInstruction[]>([]);
   const [loading, setLoading] = useState(true);
@@ -77,7 +79,7 @@ export function PersistentSessionInstructions({
     if (cause instanceof ApiHttpError && cause.status === 409) {
       try {
         if ((JSON.parse(cause.body) as { error?: unknown }).error === 'cap_reached') {
-          setMutationError('지속 지시 상한에 도달했습니다.');
+          setMutationError(translate('jobs:instructions.limit'));
           return;
         }
       } catch { /* Show the standard settings error below. */ }

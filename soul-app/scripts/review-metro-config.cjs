@@ -20,6 +20,9 @@ function createReviewMetroConfig(projectRoot) {
     };
     if (moduleName === '@react-native-async-storage/async-storage') return { type: 'sourceFile', filePath: path.resolve(projectRoot, '../src/component-review/fixture-async-storage.ts') };
     if (moduleName === 'expo-secure-store') return { type: 'sourceFile', filePath: path.resolve(projectRoot, '../src/component-review/fixture-secure-store.ts') };
+    if (platform === 'web' && moduleName === 'expo-auth-session/providers/google') return {
+      type: 'sourceFile', filePath: path.resolve(projectRoot, '../src/component-review/fixture-google-auth.ts'),
+    };
     // react-native-webview has no web renderer; the review window shows the same
     // HTML in a sandboxed iframe. Native keeps the real WKWebView.
     if (platform === 'web' && moduleName === 'react-native-webview') return {

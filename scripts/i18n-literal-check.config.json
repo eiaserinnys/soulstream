@@ -1,4 +1,5 @@
 {
-  "roots": ["packages/soul-ui/src/components", "unified-dashboard/client"],
+  "roots": ["packages/soul-ui/src/components", "unified-dashboard/client", "soul-app/src"],
+  "exclude": ["soul-app/src/component-review/**", "soul-app/src/test-support/**"],
   "baseline": "scripts/i18n-literal-baseline.json"
 }

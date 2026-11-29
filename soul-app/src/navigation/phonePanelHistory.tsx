@@ -52,7 +52,7 @@ export function PhonePanelHistoryProvider({ children }: { children: React.ReactN
 export function usePhonePanelHistory(): PhonePanelHistory {
   const history = React.useContext(PhonePanelHistoryContext);
   if (!history) {
-    throw new Error('PhonePanelHistoryProvider가 필요합니다.');
+    throw new Error('PhonePanelHistoryProvider가 필요합니다.'); // i18n-ignore: Internal provider invariant.
   }
   return history;
 }

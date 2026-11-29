@@ -1,4 +1,7 @@
 import { useMemo, useState } from 'react';
+import { isLanguage } from '../../../packages/i18n/src/app';
+import { AppLanguageProvider } from '../i18n/AppLanguageProvider';
+import { LoginScreen } from '../screens/LoginScreen';
 import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import {
@@ -68,6 +71,7 @@ import { ReviewSessionFiles } from './ReviewSessionFiles';
 import { ReviewCardDependencies } from './ReviewCardDependencies';
 
 const sections = [
+  { value: 'login', label: 'Login' },
   { value: 'sessionFiles', label: '세션 파일' },
   { value: 'rows', label: '행' }, { value: 'chat', label: '대화' },
   { value: 'chatUiComposer', label: '채팅 입력창' },
@@ -218,6 +222,7 @@ function Gallery() {
     padding: t.cardLayout.padding, gap: t.uiSpacing.xl,
     backgroundColor: t.colors.background,
   }), [t]);
+  if (section === 'login') return <View style={{ flex: 1, backgroundColor: t.colors.background }}><LoginScreen /></View>;
   if (section === 'pasCardExpand') return <ReviewPasCardExpand />;
   if (section === 'sessionFiles') return <ReviewSessionFiles />;
   if (section === 'cardQuestion') return <ReviewCardQuestion />;
@@ -314,10 +319,13 @@ export function ComponentReview() {
     height,
   );
   const content = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('sample') === 'pas-activity' ? <ReviewManuscriptActivity /> : sample ? <ReviewDialoguePreview sample={sample} /> : <Gallery />;
+  const requestedLanguage = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('lang');
   return <GestureHandlerRootView style={{ flex: 1 }}><SafeAreaProvider>
+    <AppLanguageProvider previewLanguage={isLanguage(requestedLanguage) ? requestedLanguage : 'ko'}>
     {safeAreaFixture ? <SafeAreaFrameContext.Provider value={safeAreaFixture.frame}>
       <SafeAreaInsetsContext.Provider value={safeAreaFixture.insets}>{content}</SafeAreaInsetsContext.Provider>
     </SafeAreaFrameContext.Provider> : content}
+    </AppLanguageProvider>
   </SafeAreaProvider></GestureHandlerRootView>;
 }
 

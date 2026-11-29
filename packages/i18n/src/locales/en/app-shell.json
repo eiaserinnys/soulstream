@@ -1,0 +1,137 @@
+{
+  "persistentSessionContext": {
+    "connectToAServer": "Connect to a server.",
+    "couldntLoadPersistentSessions": "Couldn’t load persistent sessions.",
+    "tryAgainFromTheSessionPicker": "Try again from the session picker.",
+    "closePersistentSessionPicker": "Close persistent session picker",
+    "reloadPersistentSessions": "Reload persistent sessions"
+  },
+  "rootNavigation": {
+    "cantOpenSessionLink": "Can’t open session link",
+    "theEventNumberIsInvalid": "The event number is invalid.",
+    "theSessionNumberIsMissing": "The session number is missing.",
+    "couldntVerifyTheLinkedFolder": "Couldn’t verify the linked folder",
+    "couldntOpenTheSessionTryAgainShortly": "Couldn’t open the session. Try again shortly."
+  },
+  "tabNavigation": {
+    "chooseAPersistentSession": "Choose a persistent session",
+    "backToPersistentSessionChat": "Back to persistent session chat",
+    "viewCardList": "View card list",
+    "back": "Back",
+    "persistentSessionMenu": "Persistent session menu",
+    "noCurrentReport": "No current report",
+    "newProject": "New project",
+    "searchSessionsAndConversations": "Search sessions and conversations",
+    "search": "Search"
+  },
+  "tabletNavigator": {
+    "closeCardDetails": "Close card details"
+  },
+  "phoneSessionNavigation": {
+    "couldntVerifyTheLinkedFolder": "Couldn’t verify the linked folder",
+    "theSessionDidntOpenTryAgainShortly": "Couldn’t open the session. Try again shortly."
+  },
+  "rootSectionConfig": {
+    "projects": "Projects",
+    "feed": "Feed",
+    "chat": "Chat"
+  },
+  "login": {
+    "theResponseIsMissingAnIdToken": "The sign-in response is missing an ID token.",
+    "googleSignInFailed": "Google sign-in failed:",
+    "anotherSignInIsInProgressTry": "Another sign-in is in progress. Try again shortly.",
+    "serverErrorValue1": "Server error ({{value1}})",
+    "couldntOpenTheSignInScreen": "Couldn’t open the sign-in screen.",
+    "missingConfiguration": "Missing configuration",
+    "setExtraIosoauthclientidInAppJson": "Set extra.iosOauthClientId in app.json.",
+    "signInToSoulstream": "Sign in to Soulstream",
+    "signInWithGoogle": "Sign in with Google"
+  },
+  "persistentSessionScreen": {
+    "couldntLoadCardValue1": "Couldn’t load card #{{value1}}.",
+    "couldntFindCardValue1": "Couldn’t find card #{{value1}}.",
+    "hideWeeklyUsage": "Hide weekly usage",
+    "showWeeklyUsage": "Show weekly usage",
+    "backToPersistentSessionChat": "Back to persistent session chat",
+    "viewCardList": "View card list",
+    "noCurrentReport": "No current report",
+    "persistentSessionMenu": "Persistent session menu",
+    "backToHome": "Back to home",
+    "couldntSaveCharacterVisibility": "Couldn’t save character visibility",
+    "tryAgain": "Try again.",
+    "chooseAPersistentSession": "Choose a persistent session",
+    "switchAppearance": "Switch appearance",
+    "persistentSessionSettings": "Persistent session settings"
+  },
+  "projectListScreen": {
+    "newProject": "New project",
+    "noProjects": "No projects."
+  },
+  "searchScreen": {
+    "conversation": "Conversation",
+    "sessionResults": "Session results",
+    "folder": "Folder ·",
+    "sessionResultValue1": "Session result, {{value1}}",
+    "folderResultValue1": "Folder result, {{value1}}",
+    "resultsForValue1": "Results for “{{value1}}”",
+    "searchFiltersApplied": "Search filters, applied",
+    "searchFilters": "Search filters",
+    "semanticSearchIsUnavailableShowingAvailableResults": "Semantic search is unavailable. Showing available results.",
+    "couldntLoadSomeSearchSources": "Couldn’t load some search sources:",
+    "searchingByMeaning": "Searching by meaning…",
+    "searchFailed": "Search failed",
+    "couldntFinishTheSearch": "Couldn’t finish the search",
+    "someSearchesDidntFinishSearchAgain": "Some searches didn’t finish. Search again.",
+    "tryDifferentSearchTermsOrFilters": "Try different search terms or filters.",
+    "loadMoreSearchResults": "Load more search results",
+    "moreResults": "More results"
+  },
+  "searchScreenSupport": {
+    "recentSearches": "Recent searches",
+    "noSearchHistoryYet": "No search history yet.",
+    "recentSearchValue1": "Recent search, {{value1}}",
+    "recentlyViewedSessions": "Recently viewed sessions",
+    "searchInFolder": "Search in folder",
+    "searchOnlyInValue1": "Search only in {{value1}}",
+    "loadMoreSearchResults": "Load more search results",
+    "searchMoreBroadly": "Search more broadly"
+  },
+  "sessionFeedScreen": {
+    "needsAReply": "Needs a reply",
+    "noMatchingSessions": "No matching sessions.",
+    "loadingSessions": "Loading sessions…",
+    "couldntLoadSessions": "Couldn’t load sessions.",
+    "retryLoadingSessions": "Retry loading sessions",
+    "couldntLoadMoreSessions": "Couldn’t load more sessions.",
+    "retryLoadingMoreSessions": "Retry loading more sessions"
+  },
+  "sessionFilesScreen": {
+    "back": "Back",
+    "thisNodeDoesntSupportViewingFiles": "This node doesn’t support viewing files",
+    "noWorkingDirectory": "No working directory",
+    "asOfValue1": ", as of {{value1}}",
+    "value1LinesAddedValue2DeletedInThe": "{{value1}} lines added, {{value2}} deleted in the session history"
+  },
+  "starredFoldersScreen": {
+    "couldntCompleteTheAction": "Couldn’t complete the action."
+  },
+  "appContextMenu": {
+    "menu": "Menu",
+    "thisActionIsUnavailable": "This action is unavailable."
+  },
+  "phoneCardHome": {
+    "addDraftCard": "Add draft card",
+    "hideCompletedCards": "Hide completed cards",
+    "showCompletedCards": "Show completed cards"
+  },
+  "chatScreen": {
+    "back": "Back",
+    "previousStory": "Previous story",
+    "sessionMenu": "Session menu",
+    "chat": "Chat",
+    "backToPreviousPanel": "Back to previous panel",
+    "returnsToTheScreenYouWereViewing": "Returns to the screen you were viewing before opening chat",
+    "chooseASessionFromTheFeed": "Choose a session from the feed",
+    "goToFeed": "Go to feed"
+  }
+}

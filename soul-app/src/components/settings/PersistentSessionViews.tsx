@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { translate } from '../../i18n/appI18n';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
 
@@ -43,9 +45,6 @@ import {
 import { PersistentSessionMonitoring, persistentSessionQuotaRows } from './PersistentSessionMonitoring';
 import { usePersistentSessionApiFactory } from './persistentSessionApi';
 
-const NO_MODEL = '모델 정보 없음';
-const NO_PROFILE = '프로필 정보 없음';
-
 export function PersistentSessionsList({
   serverUrl,
   onCreate,
@@ -58,6 +57,7 @@ export function PersistentSessionsList({
   /** Incremented after returning from the editor so the list is read again. */
   refreshKey?: number;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useSettingsFormStyles();
   const createApi = usePersistentSessionApiFactory();
@@ -82,21 +82,21 @@ export function PersistentSessionsList({
   }, [serverUrl, createApi]);
   useEffect(() => { void load(); }, [load, refreshKey]);
 
-  if (!serverUrl) return <Notice text="연결 설정을 저장하면 영구 에이전트 세션을 관리할 수 있습니다." />;
+  if (!serverUrl) return <Notice text={translate('app-settings:persistentSessionViews.saveYourConnectionToManagePersistentAgent')} />;
   return (
     <View testID="persistent-sessions-list" style={styles.block}>
-      <SettingsListHeader title="등록된 세션" help="상시 이어지는 세션을 관리합니다.">
-        <Action label="새로고침" onPress={() => void load()} testID="persistent-sessions-refresh" />
-        <Action label="새 세션" onPress={onCreate} testID="persistent-session-create" />
+      <SettingsListHeader title={translate('app-settings:persistentSessionViews.registeredSessions')} help={translate('app-settings:persistentSessionViews.manageOngoingSessions')}>
+        <Action label={translate('ui:common.refresh')} onPress={() => void load()} testID="persistent-sessions-refresh" />
+        <Action label={translate('jobs:persistent.newSession')} onPress={onCreate} testID="persistent-session-create" />
       </SettingsListHeader>
       {loading ? <ActivityIndicator color={t.colors.accent} /> : null}
-      {error ? <View style={styles.block}><Text accessibilityRole="alert" style={styles.error}>{error}</Text><Action label="다시 시도" onPress={() => void load()} testID="persistent-sessions-retry" /></View> : null}
-      {!loading && !error && sessions.length === 0 ? <Notice text="등록된 영구 에이전트 세션이 없습니다." /> : null}
+      {error ? <View style={styles.block}><Text accessibilityRole="alert" style={styles.error}>{error}</Text><Action label={translate('ui:common.retry')} onPress={() => void load()} testID="persistent-sessions-retry" /></View> : null}
+      {!loading && !error && sessions.length === 0 ? <Notice text={translate('jobs:persistent.empty')} /> : null}
       {sessions.map((session) => <SettingsListRow
         key={session.session_id}
         testID={`persistent-session-${session.session_id}`}
-        title={session.display_name ?? '이름 없음'}
-        detail={`${session.agent_name ?? session.agent_id ?? NO_PROFILE} · ${session.runtime.current_model.model ?? session.runtime.current_model.model_preset ?? NO_MODEL}`}
+        title={session.display_name ?? translate('jobs:persistent.unnamed')}
+        detail={`${session.agent_name ?? session.agent_id ?? translate('app-settings:persistentSessionViews.noProfileInformation')} · ${session.runtime.current_model.model ?? session.runtime.current_model.model_preset ?? translate('jobs:persistent.unknownModel')}`}
         onPress={() => onEdit(session)}
       />)}
     </View>
@@ -134,6 +134,7 @@ export function PersistentSessionEditor({
   /** Called when a failure is shown at the top, so the host can scroll it into view. */
   onRevealError?(): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useSettingsFormStyles();
   const createApi = usePersistentSessionApiFactory();
@@ -215,7 +216,7 @@ export function PersistentSessionEditor({
       })
       .catch(() => {
         if (!active) return;
-        setTargetsError('에이전트와 모델을 불러오지 못했습니다.');
+        setTargetsError(translate('app-settings:persistentSessionViews.couldntLoadAgentsAndModels'));
       })
       .finally(() => { if (active) setLoadingTargets(false); });
     return () => { active = false; };
@@ -226,7 +227,7 @@ export function PersistentSessionEditor({
     if (id === draft.modelPreset) return;
     const preset = presets.find((item) => item.id === id);
     if (preset && !preset.available) {
-      setModelError(`${preset.label}은(는) 지금 선택할 수 없습니다${preset.reason_label ? `: ${preset.reason_label}` : '.'}`);
+      setModelError(translate('app-settings:persistentSessionViews.value1IsUnavailableValue2', { value1: preset.label, value2: preset.reason_label ? `: ${preset.reason_label}` : '.' }));
       return;
     }
     setModelError(null);
@@ -294,16 +295,16 @@ export function PersistentSessionEditor({
     } finally { if (mounted.current) setSaving(false); }
   };
   const confirmRelease = () => Alert.alert(
-    '영구 세션 해제',
-    '영구 세션을 해제할까요? 세션과 대화 기록은 남습니다.',
+    translate('jobs:persistent.release'),
+    translate('app-settings:persistentSessionViews.removePersistentStatusTheSessionAndChat'),
     [
-      { text: '취소', style: 'cancel' },
-      { text: '해제', style: 'destructive', onPress: () => void release() },
+      { text: translate('ui:common.cancel'), style: 'cancel' },
+      { text: translate('persistent:expansion.clear'), style: 'destructive', onPress: () => void release() },
     ],
   );
   useSettingsSaveScope('persistent', {
     dirty, busy: saving || loading, canSave,
-    saveLabel: sessionId ? '저장' : registration ? '등록 다시 시도' : '세션 추가',
+    saveLabel: sessionId ? translate('accounts:common.save') : registration ? translate('jobs:persistent.retryRegistration') : translate('jobs:persistent.addSession'),
     save,
     discard: () => {
       setDraft(baseline); setError(null); setModelError(null);
@@ -311,14 +312,14 @@ export function PersistentSessionEditor({
     },
   });
 
-  if (!serverUrl) return <Notice text="연결 설정을 저장하면 영구 에이전트 세션을 편집할 수 있습니다." />;
+  if (!serverUrl) return <Notice text={translate('app-settings:persistentSessionViews.saveYourConnectionToEditPersistentAgent')} />;
   const current = session?.runtime.current_model;
   const pending = session?.runtime.pending ?? null;
   const recorded = session?.settings.default_model;
   const needsResave = Boolean(session && recorded?.model_preset && current && !sameModel(recorded, current)
     && !(pending && sameModel(recorded, { model_preset: pending.target_model_preset, reasoning_effort: pending.target_reasoning_effort })));
   const defaultsNotice = !session && defaults
-    ? defaults.unavailable_reason ?? (targetsLoaded && (!baseline.agentId || !baseline.modelPreset) ? '기본 프로필이나 기본 모델을 지금 쓸 수 없습니다. 목록에서 골라 주세요.' : null)
+    ? defaults.unavailable_reason ?? (targetsLoaded && (!baseline.agentId || !baseline.modelPreset) ? translate('app-settings:persistentSessionViews.theDefaultProfileOrModelIsUnavailable') : null)
     : null;
   const quotaRows = session ? persistentSessionQuotaRows(session, presets) : [];
   const targetsPending = loadingTargets || (Boolean(nodeId) && !targetsLoaded && !targetsError);
@@ -353,16 +354,16 @@ export function PersistentSessionEditor({
   } : null;
   return <View testID="persistent-session-editor" style={styles.editor}>
     {loading ? <ActivityIndicator color={t.colors.accent} /> : null}
-    {loadError ? <View style={styles.block}><Text accessibilityRole="alert" style={styles.error}>{loadError}</Text><Action label="다시 불러오기" onPress={() => setReload((value) => value + 1)} testID="persistent-session-reload" /></View> : null}
-    {loaded ? <DisplayText accessibilityRole={session ? 'header' : undefined} style={session ? { ...t.foundation.typography.navigation, color: t.colors.textPrimary } : styles.heading}>{session ? session.display_name ?? '이름 없음' : '새 영구 에이전트 세션'}</DisplayText> : null}
+    {loadError ? <View style={styles.block}><Text accessibilityRole="alert" style={styles.error}>{loadError}</Text><Action label={translate('accounts:git.reload')} onPress={() => setReload((value) => value + 1)} testID="persistent-session-reload" /></View> : null}
+    {loaded ? <DisplayText accessibilityRole={session ? 'header' : undefined} style={session ? { ...t.foundation.typography.navigation, color: t.colors.textPrimary } : styles.heading}>{session ? session.display_name ?? translate('jobs:persistent.unnamed') : translate('jobs:persistent.newPersistentSession')}</DisplayText> : null}
     {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     {registration ? <View style={styles.block}>
-      <Text accessibilityRole="alert" style={styles.error}>세션은 만들어졌으나 등록하지 못했습니다. ({registration.name})</Text>
-      <Action label="등록 다시 시도" disabled={saving || !canSave} onPress={() => void save()} testID="persistent-registration-retry" />
+      <Text accessibilityRole="alert" style={styles.error}>{translate('app-settings:persistentSessionViews.theSessionWasCreatedButCouldntBe')}{registration.name})</Text>
+      <Action label={translate('jobs:persistent.retryRegistration')} disabled={saving || !canSave} onPress={() => void save()} testID="persistent-registration-retry" />
     </View> : null}
     {responseLost ? <View style={styles.block}>
-      <Text style={styles.help}>응답을 받지 못했습니다. 세션이 일반 세션으로 만들어졌을 수 있으니 기존 세션 목록에서 확인해 주세요.</Text>
-      <Action label="목록 다시 읽기" onPress={onDone} testID="persistent-session-reread" />
+      <Text style={styles.help}>{translate('app-settings:persistentSessionViews.theServerDidntRespondCheckTheSession')}</Text>
+      <Action label={translate('jobs:persistent.reloadList')} onPress={onDone} testID="persistent-session-reread" />
     </View> : null}
     {session && fieldProps ? <>
       <PersistentSessionEditorArea name="instructions" title={PERSISTENT_EDITOR_AREAS.instructions}>
@@ -372,14 +373,14 @@ export function PersistentSessionEditor({
         </SettingsSection>
       </PersistentSessionEditorArea>
       <PersistentSessionEditorArea name="account" title={PERSISTENT_EDITOR_AREAS.account}>
-        <PersistentSessionSettingsFields section="account-model" {...fieldProps} quota={<Group title="계정 여유">
-          {targetsPending ? <ActivityIndicator accessibilityLabel="계정 여유 불러오는 중" color={t.colors.accent} />
-            : targetsError ? <ReadOnlyField label="7일 여유" value="조회 실패" />
+        <PersistentSessionSettingsFields section="account-model" {...fieldProps} quota={<Group title={translate('jobs:monitoring.headroom')}>
+          {targetsPending ? <ActivityIndicator accessibilityLabel={translate('app-settings:persistentSessionViews.loadingAvailableQuota')} color={t.colors.accent} />
+            : targetsError ? <ReadOnlyField label={translate('app-settings:persistentSessionViews.7DayQuotaLeft')} value={translate('persistent:usage.error')} />
               : quotaRows.length ? quotaRows.map((row) => <View key={row.key} style={{ gap: t.spacing.xs }}>
-                <ReadOnlyField label={row.label} value={row.headroomLabel ?? '기록 없음'} />
+                <ReadOnlyField label={row.label} value={row.headroomLabel ?? translate('jobs:monitoring.noHistory')} />
                 {row.metadata ? <Text style={{ ...t.foundation.typography.meta, color: t.colors.textMuted }}>{row.metadata}</Text> : null}
               </View>)
-                : <ReadOnlyField label="7일 여유" value="기록 없음" />}
+                : <ReadOnlyField label={translate('app-settings:persistentSessionViews.7DayQuotaLeft')} value={translate('jobs:monitoring.noHistory')} />}
         </Group>} />
       </PersistentSessionEditorArea>
       {session.persistent ? <PersistentSessionEditorArea name="display" title={PERSISTENT_EDITOR_AREAS.display}>
@@ -395,40 +396,40 @@ export function PersistentSessionEditor({
       </PersistentSessionEditorArea>
     </> : null}
     {!session && defaults && loaded ? <SettingsSection id="persistent-editor-groups" title="" flattened>
-      <Group title="세션 설정">
-        <Input label="세션 이름" value={draft.name} onChangeText={(name) => update({ name })} />
-        {defaults ? <ReadOnlyField label="실행 노드" value={defaults.node_id} /> : null}
+      <Group title={translate('app-settings:persistentSessionViews.sessionSettings')}>
+        <Input label={translate('jobs:persistent.name')} value={draft.name} onChangeText={(name) => update({ name })} />
+        {defaults ? <ReadOnlyField label={translate('jobs:dispatch.executionNode')} value={defaults.node_id} /> : null}
         {loadingTargets ? <ActivityIndicator color={t.colors.accent} /> : null}
-        {nodeMissing ? <Text accessibilityRole="alert" style={styles.error}>이 세션의 노드를 알 수 없어 편집할 수 없습니다.</Text> : null}
-        {targetsError ? <View style={styles.block}><Text accessibilityRole="alert" style={styles.error}>{targetsError}</Text><Action label="다시 시도" onPress={() => setTargetsReload((value) => value + 1)} testID="persistent-targets-retry" /></View> : null}
+        {nodeMissing ? <Text accessibilityRole="alert" style={styles.error}>{translate('jobs:persistent.unknownNode')}</Text> : null}
+        {targetsError ? <View style={styles.block}><Text accessibilityRole="alert" style={styles.error}>{targetsError}</Text><Action label={translate('ui:common.retry')} onPress={() => setTargetsReload((value) => value + 1)} testID="persistent-targets-retry" /></View> : null}
         {defaultsNotice ? <Notice text={defaultsNotice} /> : null}
-        <Text style={styles.label}>프로필</Text>
-        <OptionRow label="프로필" selected={draft.agentId} options={agents.map((agent) => ({ id: agent.id, label: agent.name ?? agent.id }))} onSelect={(agentId) => update({ agentId })} emptyLabel="선택 가능한 프로필이 없습니다." />
-        <Text style={styles.label}>기본 모델</Text>
-        <OptionRow label="기본 모델" selected={draft.modelPreset} options={presets.map((preset) => ({ id: preset.id, label: preset.label, available: preset.available, reason: formatModelPresetUnavailableReason(preset) }))} onSelect={chooseModel} emptyLabel="선택 가능한 모델이 없습니다." />
+        <Text style={styles.label}>{translate('agents:profile.label')}</Text>
+        <OptionRow label={translate('agents:profile.label')} selected={draft.agentId} options={agents.map((agent) => ({ id: agent.id, label: agent.name ?? agent.id }))} onSelect={(agentId) => update({ agentId })} emptyLabel={translate('app-settings:persistentSessionViews.noProfilesAreAvailable')} />
+        <Text style={styles.label}>{translate('jobs:common.defaultModel')}</Text>
+        <OptionRow label={translate('jobs:common.defaultModel')} selected={draft.modelPreset} options={presets.map((preset) => ({ id: preset.id, label: preset.label, available: preset.available, reason: formatModelPresetUnavailableReason(preset) }))} onSelect={chooseModel} emptyLabel={translate('app-settings:persistentSessionViews.noModelsAreAvailable')} />
         {modelError ? <Text accessibilityRole="alert" style={styles.error}>{modelError}</Text> : null}
-        {!draft.modelPreset && !loadingTargets ? <Notice text="기본 모델을 선택해야 저장할 수 있습니다." /> : null}
+        {!draft.modelPreset && !loadingTargets ? <Notice text={translate('app-settings:persistentSessionViews.chooseADefaultModelToSave')} /> : null}
       </Group>
-      {defaults ? <Group title="시작">
-        <Text style={styles.label}>결과 폴더</Text>
-        <OptionRow label="폴더" selected={draft.folderId} options={folders.map((folder) => ({ id: folder.id, label: folder.name }))} onSelect={(folderId) => update({ folderId })} emptyLabel="선택 가능한 폴더가 없습니다." />
-        <Input label="첫 메시지 (선택)" value={draft.firstMessage} multiline onChangeText={(firstMessage) => update({ firstMessage })} />
-        <Text style={styles.help}>비워 두면 서버가 정한 문장으로 시작합니다: {defaults.initial_instruction}</Text>
+      {defaults ? <Group title={translate('app-settings:persistentSessionViews.start')}>
+        <Text style={styles.label}>{translate('jobs:recurring.resultFolder')}</Text>
+        <OptionRow label={translate('ui:folder.label')} selected={draft.folderId} options={folders.map((folder) => ({ id: folder.id, label: folder.name }))} onSelect={(folderId) => update({ folderId })} emptyLabel={translate('app-settings:persistentSessionViews.noFoldersAreAvailable')} />
+        <Input label={translate('jobs:persistent.firstMessage')} value={draft.firstMessage} multiline onChangeText={(firstMessage) => update({ firstMessage })} />
+        <Text style={styles.help}>{translate('app-settings:persistentSessionViews.leaveBlankToStartWithTheServers')} {defaults.initial_instruction}</Text>
       </Group> : null}
     </SettingsSection> : null}
     {session ? <View style={styles.block}>
-      <View style={styles.actions}><Action label="영구 세션 해제" disabled={saving || loading || nodeMissing} onPress={confirmRelease} testID="persistent-session-release" /></View>
-      <Text style={styles.help}>해제해도 세션과 대화 기록은 남습니다.</Text>
+      <View style={styles.actions}><Action label={translate('jobs:persistent.release')} disabled={saving || loading || nodeMissing} onPress={confirmRelease} testID="persistent-session-release" /></View>
+      <Text style={styles.help}>{translate('app-settings:persistentSessionViews.theSessionAndChatHistoryWillBe')}</Text>
     </View> : null}
   </View>;
 }
 
 export const PERSISTENT_EDITOR_AREAS = {
-  instructions: '지속 지시',
-  account: '계정과 모델',
-  display: '표시와 모션',
-  record: '기록',
-  story: '세션 스토리',
+  get instructions() { return translate('jobs:instructions.title'); },
+  get account() { return translate('jobs:persistent.accountAndModel'); },
+  get display() { return translate('jobs:persistent.displayAndMotion'); },
+  get record() { return translate('jobs:persistent.record'); },
+  get story() { return translate('ui:session.sessionStory'); },
 } as const;
 
 function PersistentSessionEditorArea({ name, title, children }: {

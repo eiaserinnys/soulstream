@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -177,6 +178,7 @@ function PoolClaudeRow({
   poolRef: React.RefObject<ClaudeAccountPoolSectionHandle | null>;
   centralSettingsApi?: ClaudeCentralSettingsApi;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeClaudePoolStyles(t), [t]);
   const cells = providerQuotaCells(summaryProvider);
@@ -199,21 +201,21 @@ function PoolClaudeRow({
           <View style={[styles.statusDot, { backgroundColor: dotColor }]} />
           <Text style={styles.providerName}>Claude</Text>
           {summary ? <Text style={styles.metaText}>{summary}</Text> : null}
-          {blocked ? <Text style={styles.blockedBadge}>{localClock(earliest ?? null) ?? ''} 해제</Text> : null}
-          {sessionCount > 0 ? <Text style={styles.sessionText}>세션 {sessionCount}</Text> : null}
+          {blocked ? <Text style={styles.blockedBadge}>{localClock(earliest ?? null) ?? ''} {translate('persistent:expansion.clear')}</Text> : null}
+          {sessionCount > 0 ? <Text style={styles.sessionText}>{translate('folders:common.session')} {sessionCount}</Text> : null}
         </View>
         <View style={styles.headerControls}>
-          {!expanded ? <Text style={styles.metaText}>계정 {list.accounts.length}</Text> : null}
+          {!expanded ? <Text style={styles.metaText}>{translate('app-settings:claudeProviderSection.account')} {list.accounts.length}</Text> : null}
           {expanded ? <GlassButton testID="claude-account-add" size="compact"
-            accessibilityLabel="Claude 계정 추가" onPress={() => poolRef.current?.startLogin()} busy={loginStarting}>
+            accessibilityLabel={translate('app-settings:claudeProviderSection.addClaudeAccount')} onPress={() => poolRef.current?.startLogin()} busy={loginStarting}>
             {loginStarting ? <ActivityIndicator size="small" color={t.colors.accent} />
               : <>
                 <Ionicons name="add" size={t.iconSize.compact} color={t.colors.accent} />
-                <Text style={styles.accentButtonText}>계정 추가</Text>
+                <Text style={styles.accentButtonText}>{translate('accounts:claude.addAccount')}</Text>
               </>}
           </GlassButton> : null}
           <GlassButton testID="claude-provider-toggle" iconOnly size="compact" borderRadius={t.foundation.radius.capsule}
-            accessibilityLabel={expanded ? '계정 접기' : '계정 펼치기'} onPress={onToggle}>
+            accessibilityLabel={expanded ? translate('accounts:claude.collapseAccounts') : translate('accounts:claude.expandAccounts')} onPress={onToggle}>
             <DisclosureIcon expanded={expanded} />
           </GlassButton>
         </View>
@@ -251,6 +253,7 @@ function LegacyClaudeRow({
   loadingSummary: boolean;
   onTokenDeleted(): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const poolStyles = useMemo(() => makeClaudePoolStyles(t), [t]);
@@ -281,7 +284,7 @@ function LegacyClaudeRow({
           const next = await api.getClaudeProfile(nodeId);
           if (request === revision.current) setProfile(next);
         }
-      } catch { if (request === revision.current) setClaudeError('계정 정보를 불러오지 못했습니다. 다시 시도해 주세요.'); }
+      } catch { if (request === revision.current) setClaudeError(translate('app-settings:claudeProviderSection.couldntLoadAccountDetailsTryAgain')); }
       finally { if (request === revision.current) setLoadingAuth(false); }
     })();
     return () => { ++revision.current; };
@@ -296,7 +299,7 @@ function LegacyClaudeRow({
       if (request !== revision.current) return;
       await WebBrowser.openBrowserAsync(authUrl);
       if (request === revision.current) setShowCodeInput(true);
-    } catch { if (request === revision.current) setClaudeError('인증 브라우저를 열지 못했습니다. 다시 시도해 주세요.'); }
+    } catch { if (request === revision.current) setClaudeError(translate('app-settings:claudeProviderSection.couldntOpenTheBrowserForSignIn')); }
     finally { if (request === revision.current) setLoginLoading(false); }
   }
 
@@ -310,14 +313,14 @@ function LegacyClaudeRow({
       const response = await api.submitClaudeCode(nodeId, code);
       if (request !== revision.current) return;
       if (!response.ok) {
-        setClaudeError('코드를 확인하고 다시 제출해 주세요.');
+        setClaudeError(translate('app-settings:claudeProviderSection.checkTheCodeAndSubmitItAgain'));
         return;
       }
       setShowCodeInput(false);
       setCodeValue('');
       setAuthReload(value => value + 1);
     } catch {
-      if (request === revision.current) setClaudeError('인증에 실패했습니다. 다시 시도해 주세요.');
+      if (request === revision.current) setClaudeError(translate('app-settings:claudeProviderSection.signInFailedTryAgain'));
     } finally {
       if (request === revision.current) setSubmitting(false);
     }
@@ -330,25 +333,25 @@ function LegacyClaudeRow({
       const response = await api.deleteClaudeToken(nodeId);
       if (request !== revision.current) return;
       if (!response.ok) {
-        setClaudeError(`토큰 삭제 실패 (HTTP ${response.status})`);
+        setClaudeError(translate('app-settings:claudeProviderSection.couldntDeleteTheTokenHttpValue1', { value1: response.status }));
         return;
       }
       setAuthStatus({ has_token: false });
       setProfile(null);
       onTokenDeleted();
     } catch {
-      if (request === revision.current) setClaudeError('토큰 삭제 중 오류가 발생했습니다.');
+      if (request === revision.current) setClaudeError(translate('app-settings:claudeProviderSection.anErrorOccurredWhileDeletingTheToken'));
     }
   }
 
   function confirmDeleteToken() {
     const request = revision.current;
     Alert.alert(
-      '토큰 삭제',
-      `${nodeId}의 Claude 인증 토큰을 삭제합니다. 계속하시겠습니까?`,
+      translate('accounts:providers.deleteToken'),
+      translate('app-settings:claudeProviderSection.deleteTheClaudeAuthenticationTokenForValue1', { value1: nodeId }),
       [
-        { text: '취소', style: 'cancel' },
-        { text: '삭제', style: 'destructive', onPress: () => { if (request === revision.current) void handleDeleteToken(); } },
+        { text: translate('ui:common.cancel'), style: 'cancel' },
+        { text: translate('ui:common.delete'), style: 'destructive', onPress: () => { if (request === revision.current) void handleDeleteToken(); } },
       ],
     );
   }
@@ -364,7 +367,7 @@ function LegacyClaudeRow({
         <Text style={poolStyles.providerName}>Claude</Text>
         {profile ? <Text numberOfLines={1} style={styles.email}>{profile.email}</Text> : null}
         {profile?.has_claude_max ? <Text style={styles.badge}>Claude Max</Text> : null}
-        {authStatus !== null ? <Text style={poolStyles.metaText}>{authStatus.has_token ? '인증됨' : '미인증'}</Text> : null}
+        {authStatus !== null ? <Text style={poolStyles.metaText}>{authStatus.has_token ? translate('app-settings:claudeProviderSection.authenticated') : translate('accounts:providers.unauthenticated')}</Text> : null}
       </View>
       <View style={styles.headingControls}>
         {loadingAuth ? <ActivityIndicator size="small" color={t.colors.accent} /> : null}
@@ -373,7 +376,7 @@ function LegacyClaudeRow({
           iconOnly
           size="compact"
           borderRadius={t.foundation.radius.capsule}
-          accessibilityLabel={authStatus?.has_token ? '재로그인' : '로그인'}
+          accessibilityLabel={authStatus?.has_token ? translate('accounts:common.relogin') : translate('auth:signIn')}
           onPress={handleRelogin}
           busy={loginLoading}
         >
@@ -385,7 +388,7 @@ function LegacyClaudeRow({
           iconOnly
           size="compact"
           borderRadius={t.foundation.radius.capsule}
-          accessibilityLabel="토큰 삭제"
+          accessibilityLabel={translate('accounts:providers.deleteToken')}
           onPress={confirmDeleteToken}
         >
           <Ionicons name="trash-outline" size={t.iconSize.compact} color={t.colors.textSecondary} />
@@ -393,12 +396,12 @@ function LegacyClaudeRow({
       </View>
     </View>
 
-    {claudeError ? <GlassButton accessibilityLabel="계정 다시 조회" tone="link" onPress={() => setAuthReload(value => value + 1)}>{({ contentColor }) => (<Text style={[styles.actionText, { color: contentColor }]}>계정 다시 조회</Text>)}</GlassButton> : null}
+    {claudeError ? <GlassButton accessibilityLabel={translate('app-settings:claudeProviderSection.reloadAccounts')} tone="link" onPress={() => setAuthReload(value => value + 1)}>{({ contentColor }) => (<Text style={[styles.actionText, { color: contentColor }]}>{translate('app-settings:claudeProviderSection.reloadAccounts')}</Text>)}</GlassButton> : null}
     {showCodeInput ? <View style={styles.codeArea}>
-      <Text style={styles.codeHint}>Anthropic 페이지에 표시된 코드를 붙여넣으세요.</Text>
+      <Text style={styles.codeHint}>{translate('accounts:providers.pasteAnthropicCode')}</Text>
       <TextInput
         testID="claude-code-input"
-        accessibilityLabel="인증 코드"
+        accessibilityLabel={translate('app-settings:claudeProviderSection.verificationCode')}
         onFocus={() => setCodeFocused(true)} onBlur={() => setCodeFocused(false)}
         style={[styles.codeInput, codeFocused && { borderColor: t.colors.accent, backgroundColor: t.colors.accentTint }]}
         value={codeValue}
@@ -411,7 +414,7 @@ function LegacyClaudeRow({
       />
       <View style={styles.actionRow}>
         <GlassButton testID="claude-code-confirm" tone="link" style={styles.action} contentStyle={styles.buttonContent} onPress={handleSubmitCode} busy={submitting}>
-          {({ contentColor }) => (submitting ? <ActivityIndicator size="small" color={contentColor} /> : <Text style={[styles.actionText, { color: contentColor }]}>확인</Text>)}
+          {({ contentColor }) => (submitting ? <ActivityIndicator size="small" color={contentColor} /> : <Text style={[styles.actionText, { color: contentColor }]}>{translate('ui:common.confirm')}</Text>)}
         </GlassButton>
         <GlassButton testID="claude-code-cancel" tone="link" style={styles.action} contentStyle={styles.buttonContent} onPress={() => {
           ++revision.current; setSubmitting(false); setLoginLoading(false);
@@ -419,7 +422,7 @@ function LegacyClaudeRow({
           setCodeValue('');
           setClaudeError(null);
         }}>
-          {({ contentColor }) => (<Text style={[styles.actionText, { color: contentColor }]}>취소</Text>)}
+          {({ contentColor }) => (<Text style={[styles.actionText, { color: contentColor }]}>{translate('ui:common.cancel')}</Text>)}
         </GlassButton>
       </View>
     </View> : null}

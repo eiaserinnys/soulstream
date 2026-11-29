@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+import { appDictionaries } from "./app";
 import { createI18n, dictionaries, resolveLanguage } from "./index";
 
 describe("language selection", () => {
@@ -33,16 +36,19 @@ function placeholders(value: string): string[] {
     .sort();
 }
 
-describe("dictionaries", () => {
-  const korean = flatten(dictionaries.ko);
+describe.each([
+  ["web dictionaries", dictionaries],
+  ["app dictionaries", appDictionaries],
+] as const)("%s", (_name, resources) => {
+  const korean = flatten(resources.ko);
   const translatedLanguages = ["en", "ja", "zh-Hans"] as const;
 
   it.each(translatedLanguages)("has the same keys in Korean and %s", language => {
-    expect(flatten(dictionaries[language]).map(([key]) => key).sort()).toEqual(korean.map(([key]) => key).sort());
+    expect(flatten(resources[language]).map(([key]) => key).sort()).toEqual(korean.map(([key]) => key).sort());
   });
 
   it.each(translatedLanguages)("preserves Korean placeholders in %s", language => {
-    const translated = new Map(flatten(dictionaries[language]));
+    const translated = new Map(flatten(resources[language]));
     const differences = korean.flatMap(([key, source]) => {
       const value = translated.get(key);
       return value !== undefined && JSON.stringify(placeholders(source)) !== JSON.stringify(placeholders(value))
@@ -51,7 +57,26 @@ describe("dictionaries", () => {
     });
     expect(differences).toEqual([]);
   });
+});
 
+it.each(["app.ts", "languages.ts"])("%s only references local language helpers and JSON", (file) => {
+  const source = ts.createSourceFile(file, readFileSync(new URL(file, import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
+  const imports: string[] = [];
+  function visit(node: ts.Node) {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
+      imports.push((node.moduleSpecifier as ts.StringLiteral).text);
+    }
+    if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText(source) === "require")) {
+      imports.push((node.arguments[0] as ts.StringLiteral | undefined)?.text ?? "");
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  expect(imports.filter(specifier => specifier !== "./languages" && !/^\.\/locales\/[^/]+\/[^/]+\.json$/.test(specifier))).toEqual([]);
+  expect(imports.includes("./languages")).toBe(file === "app.ts");
+});
+
+describe("web fallback", () => {
   it.each([["en", "ko"], ["ko", "en"], ["ja", "en"], ["zh-Hans", "en"]] as const)(
     "falls back from %s to %s when a key is missing",
     (language, fallback) => {

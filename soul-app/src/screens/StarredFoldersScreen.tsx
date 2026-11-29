@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { AutomaticRefreshIndicator } from '../components/AutomaticRefreshIndicator';
@@ -29,6 +30,7 @@ export function StarredFoldersScreen({
 export function StarredFoldersWorkspace({ api, active = true, embedded = false, onOpenFolder }: {
   api: ApiClient | null; active?: boolean; embedded?: boolean; onOpenFolder?: (folder: PlannerFolder) => void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t, embedded), [t, embedded]);
   const starred = usePlannerStarred(api, active);
@@ -47,7 +49,7 @@ export function StarredFoldersWorkspace({ api, active = true, embedded = false, 
       await starred.moveFolderOrder(sourcePageId, beforePageId);
     } catch (cause) {
       Alert.alert(
-        '작업을 완료하지 못했습니다.',
+        translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'),
         cause instanceof Error ? cause.message : String(cause),
       );
     }

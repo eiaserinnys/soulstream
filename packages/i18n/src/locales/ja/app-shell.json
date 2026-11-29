@@ -1,0 +1,137 @@
+{
+  "persistentSessionContext": {
+    "connectToAServer": "サーバーに接続してください。",
+    "couldntLoadPersistentSessions": "常駐セッションを読み込めませんでした。",
+    "tryAgainFromTheSessionPicker": "セッション選択画面からもう一度お試しください。",
+    "closePersistentSessionPicker": "常駐セッションの選択を閉じる",
+    "reloadPersistentSessions": "常駐セッションを再読み込み"
+  },
+  "rootNavigation": {
+    "cantOpenSessionLink": "セッションリンクを開けません",
+    "theEventNumberIsInvalid": "イベント番号が無効です。",
+    "theSessionNumberIsMissing": "セッション番号がありません。",
+    "couldntVerifyTheLinkedFolder": "関連フォルダーを確認できませんでした",
+    "couldntOpenTheSessionTryAgainShortly": "セッションを開けませんでした。少し待ってからお試しください。"
+  },
+  "tabNavigation": {
+    "chooseAPersistentSession": "常駐セッションを選択",
+    "backToPersistentSessionChat": "常駐セッションのチャットに戻る",
+    "viewCardList": "カード一覧を表示",
+    "back": "戻る",
+    "persistentSessionMenu": "常駐セッションメニュー",
+    "noCurrentReport": "現在のレポートはありません",
+    "newProject": "新規プロジェクト",
+    "searchSessionsAndConversations": "セッションと会話を検索",
+    "search": "検索"
+  },
+  "tabletNavigator": {
+    "closeCardDetails": "カードの詳細を閉じる"
+  },
+  "phoneSessionNavigation": {
+    "couldntVerifyTheLinkedFolder": "関連フォルダーを確認できませんでした",
+    "theSessionDidntOpenTryAgainShortly": "セッションを開けませんでした。少し待ってからお試しください。"
+  },
+  "rootSectionConfig": {
+    "projects": "プロジェクト",
+    "feed": "フィード",
+    "chat": "チャット"
+  },
+  "login": {
+    "theResponseIsMissingAnIdToken": "レスポンスに ID トークンがありません。",
+    "googleSignInFailed": "Google ログインに失敗しました：",
+    "anotherSignInIsInProgressTry": "別のログインを処理中です。少し待ってからお試しください。",
+    "serverErrorValue1": "サーバーエラー（{{value1}}）",
+    "couldntOpenTheSignInScreen": "ログイン画面を開けませんでした。",
+    "missingConfiguration": "設定が不足しています",
+    "setExtraIosoauthclientidInAppJson": "app.json で extra.iosOauthClientId を設定してください。",
+    "signInToSoulstream": "Soulstream にログイン",
+    "signInWithGoogle": "Google でログイン"
+  },
+  "persistentSessionScreen": {
+    "couldntLoadCardValue1": "カード #{{value1}} を読み込めませんでした。",
+    "couldntFindCardValue1": "カード #{{value1}} が見つかりませんでした。",
+    "hideWeeklyUsage": "週間使用量を非表示",
+    "showWeeklyUsage": "週間使用量を表示",
+    "backToPersistentSessionChat": "常駐セッションのチャットに戻る",
+    "viewCardList": "カード一覧を表示",
+    "noCurrentReport": "現在のレポートはありません",
+    "persistentSessionMenu": "常駐セッションメニュー",
+    "backToHome": "ホームに戻る",
+    "couldntSaveCharacterVisibility": "キャラクターの表示設定を保存できませんでした",
+    "tryAgain": "もう一度お試しください。",
+    "chooseAPersistentSession": "常駐セッションを選択",
+    "switchAppearance": "外観を切り替え",
+    "persistentSessionSettings": "常駐セッションの設定"
+  },
+  "projectListScreen": {
+    "newProject": "新規プロジェクト",
+    "noProjects": "プロジェクトがありません。"
+  },
+  "searchScreen": {
+    "conversation": "会話の内容",
+    "sessionResults": "セッションの検索結果",
+    "folder": "フォルダー ·",
+    "sessionResultValue1": "セッションの検索結果、{{value1}}",
+    "folderResultValue1": "フォルダーの検索結果、{{value1}}",
+    "resultsForValue1": "「{{value1}}」の検索結果",
+    "searchFiltersApplied": "検索フィルター適用済み",
+    "searchFilters": "検索フィルター",
+    "semanticSearchIsUnavailableShowingAvailableResults": "意味検索を使用できないため、取得できた結果を表示しています。",
+    "couldntLoadSomeSearchSources": "一部の検索先を読み込めませんでした：",
+    "searchingByMeaning": "意味検索中…",
+    "searchFailed": "検索できませんでした",
+    "couldntFinishTheSearch": "検索を完了できませんでした",
+    "someSearchesDidntFinishSearchAgain": "一部の検索が完了しませんでした。もう一度検索してください。",
+    "tryDifferentSearchTermsOrFilters": "別のキーワードやフィルターをお試しください。",
+    "loadMoreSearchResults": "検索結果をさらに読み込む",
+    "moreResults": "結果をさらに表示"
+  },
+  "searchScreenSupport": {
+    "recentSearches": "最近の検索",
+    "noSearchHistoryYet": "検索履歴はまだありません。",
+    "recentSearchValue1": "最近の検索、{{value1}}",
+    "recentlyViewedSessions": "最近見たセッション",
+    "searchInFolder": "フォルダー内を検索",
+    "searchOnlyInValue1": "{{value1}} フォルダー内だけを検索",
+    "loadMoreSearchResults": "検索結果をさらに読み込む",
+    "searchMoreBroadly": "検索範囲を広げる"
+  },
+  "sessionFeedScreen": {
+    "needsAReply": "返信が必要",
+    "noMatchingSessions": "該当するセッションがありません。",
+    "loadingSessions": "セッションを読み込み中…",
+    "couldntLoadSessions": "セッション一覧を読み込めませんでした。",
+    "retryLoadingSessions": "セッション一覧を再読み込み",
+    "couldntLoadMoreSessions": "追加のセッションを読み込めませんでした。",
+    "retryLoadingMoreSessions": "追加のセッションの読み込みを再試行"
+  },
+  "sessionFilesScreen": {
+    "back": "戻る",
+    "thisNodeDoesntSupportViewingFiles": "このノードではファイルを表示できません",
+    "noWorkingDirectory": "作業フォルダーがありません",
+    "asOfValue1": "、{{value1}} 時点",
+    "value1LinesAddedValue2DeletedInThe": "セッション履歴で {{value1}} 行追加、{{value2}} 行削除"
+  },
+  "starredFoldersScreen": {
+    "couldntCompleteTheAction": "処理を完了できませんでした。"
+  },
+  "appContextMenu": {
+    "menu": "メニュー",
+    "thisActionIsUnavailable": "現在実行できません。"
+  },
+  "phoneCardHome": {
+    "addDraftCard": "下書きカードを追加",
+    "hideCompletedCards": "完了したカードを非表示",
+    "showCompletedCards": "完了したカードを表示"
+  },
+  "chatScreen": {
+    "back": "戻る",
+    "previousStory": "前回のあらすじ",
+    "sessionMenu": "セッションメニュー",
+    "chat": "チャット",
+    "backToPreviousPanel": "前のパネルに戻る",
+    "returnsToTheScreenYouWereViewing": "チャットを開く前に表示していた画面に戻ります",
+    "chooseASessionFromTheFeed": "フィードからセッションを選択してください",
+    "goToFeed": "フィードに移動"
+  }
+}

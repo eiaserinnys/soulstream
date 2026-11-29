@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState, useMemo } from 'react';
 import { Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -28,6 +29,7 @@ const IOS_CLIENT_ID = (
  * 안내 화면을 노출한다 (명시적 실패 — 환경 누락은 조용히 넘어가지 않는다).
  */
 export function LoginScreen() {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const serverUrl = useSettingsStore((s) => s.serverUrl);
@@ -47,18 +49,18 @@ export function LoginScreen() {
       if (idToken) {
         handleIdToken(idToken);
       } else {
-        setError('id_token이 응답에 없습니다.');
+        setError(translate('app-shell:login.theResponseIsMissingAnIdToken'));
         setLoading(false);
       }
     } else if (response.type === 'error') {
       setError(
-        'Google 로그인에 실패했습니다: ' + (response.error?.message ?? '')
+        translate('app-shell:login.googleSignInFailed') + " " + (response.error?.message ?? '')
       );
       setLoading(false);
     } else if (response.type === 'dismiss' || response.type === 'cancel') {
       setLoading(false);
     } else if (response.type === 'locked') {
-      setError('다른 로그인 요청이 진행 중입니다. 잠시 후 다시 시도해주세요.');
+      setError(translate('app-shell:login.anotherSignInIsInProgressTry'));
       setLoading(false);
     }
   }, [response]);
@@ -72,13 +74,13 @@ export function LoginScreen() {
       });
       if (!res.ok) {
         const detail = await res.json().catch(() => null);
-        throw new Error(detail?.detail || `서버 오류 (${res.status})`);
+        throw new Error(detail?.detail || translate('app-shell:login.serverErrorValue1', { value1: res.status }));
       }
       const { token } = await res.json();
       useAuthStore.getState().setJwt(token);
       // → authDone === true → RootNavigator가 TabNavigator로 자동 전환
     } catch (e: any) {
-      setError(e.message || '인증에 실패했습니다.');
+      setError(e.message || translate('auth:authFailed'));
     } finally {
       setLoading(false);
     }
@@ -90,7 +92,7 @@ export function LoginScreen() {
     try {
       await promptAsync();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '로그인 화면을 열지 못했습니다.');
+      setError(cause instanceof Error ? cause.message : translate('app-shell:login.couldntOpenTheSignInScreen'));
       setLoading(false);
     }
   }
@@ -98,9 +100,9 @@ export function LoginScreen() {
   if (!IOS_CLIENT_ID) {
     return (
       <SafeAreaView testID="login-safe-area" style={styles.container}>
-        <Text style={styles.title}>설정 누락</Text>
+        <Text style={styles.title}>{translate('app-shell:login.missingConfiguration')}</Text>
         <Text style={styles.error} accessibilityRole="alert">
-          app.json의 extra.iosOauthClientId가 설정되지 않았습니다.
+          {translate('app-shell:login.setExtraIosoauthclientidInAppJson')}
         </Text>
       </SafeAreaView>
     );
@@ -109,7 +111,7 @@ export function LoginScreen() {
   return (
     <SafeAreaView testID="login-safe-area" style={styles.container}>
       <Text style={styles.title}>Soulstream</Text>
-      <Text style={styles.subtitle}>소울스트림에 로그인</Text>
+      <Text style={styles.subtitle}>{translate('app-shell:login.signInToSoulstream')}</Text>
 
       <GlassButton
         variant="primary"
@@ -124,7 +126,7 @@ export function LoginScreen() {
         {({ contentColor }) => (loading ? (
           <ActivityIndicator color={contentColor} />
         ) : (
-          <Text style={[styles.btnText, { color: contentColor }]}>Google로 로그인</Text>
+          <Text style={[styles.btnText, { color: contentColor }]}>{translate('app-shell:login.signInWithGoogle')}</Text>
         ))}
       </GlassButton>
 

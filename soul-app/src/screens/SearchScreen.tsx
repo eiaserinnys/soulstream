@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -65,6 +66,7 @@ export function SearchScreen({
   ): void;
   onOpenFolder?(result: SearchNavigationResult): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeSearchScreenStyles(t), [t]);
   const serverUrl = useSettingsStore((state) => state.serverUrl);
@@ -199,7 +201,7 @@ export function SearchScreen({
           {
             kind: 'heading' as const,
             key: 'heading:sessions',
-            title: '세션',
+            title: translate('folders:common.session'),
             count: resultEntries.filter((entry) => entry.kind === 'session' || entry.kind === 'projection').length,
           },
           ...resultEntries.filter((entry) => entry.kind === 'session' || entry.kind === 'projection'),
@@ -210,7 +212,7 @@ export function SearchScreen({
           {
             kind: 'heading' as const,
             key: 'heading:messages',
-            title: '대화 내용',
+            title: translate('app-shell:searchScreen.conversation'),
             count: messageResults.length,
           },
           ...resultEntries.filter((entry) => entry.kind === 'message'),
@@ -221,7 +223,7 @@ export function SearchScreen({
           {
             kind: 'heading' as const,
             key: 'heading:navigation',
-            title: '폴더',
+            title: translate('ui:folder.label'),
             count: navigationResults.length,
           },
           ...resultEntries.filter((entry) => entry.kind === 'navigation'),
@@ -431,7 +433,7 @@ export function SearchScreen({
         >
           <SessionCardById
             sessionId={item.session.agentSessionId}
-            accessibilityLabelPrefix="세션 결과"
+            accessibilityLabelPrefix={translate('app-shell:searchScreen.sessionResults')}
             onPress={() => openEntry(item)}
           />
           {item.searchMatch && (
@@ -443,7 +445,7 @@ export function SearchScreen({
               ) : null}
               {item.searchMatch.folderTitle ? (
                 <Text style={styles.sessionResultFolder} numberOfLines={1}>
-                  폴더 · {item.searchMatch.folderTitle}
+                  {translate('app-shell:searchScreen.folder')} {item.searchMatch.folderTitle}
                 </Text>
               ) : null}
             </View>
@@ -456,11 +458,11 @@ export function SearchScreen({
         <View style={tablet && index === selectedResultIndex ? styles.selected : undefined}>
           <AppGlassPressable
             testID="search-session-projection-result"
-            accessibilityLabel={`세션 결과, ${item.match.title}`}
+            accessibilityLabel={translate('app-shell:searchScreen.sessionResultValue1', { value1: item.match.title })}
             contentStyle={styles.navigationRow}
             onPress={() => openEntry(item)}
           >
-            <Text style={styles.navigationKind}>세션</Text>
+            <Text style={styles.navigationKind}>{translate('folders:common.session')}</Text>
             <Text style={styles.navigationTitle}>{item.match.title}</Text>
             {item.match.excerpt ? (
               <Text style={styles.sessionResultExcerpt} numberOfLines={2}>
@@ -475,12 +477,12 @@ export function SearchScreen({
       return (
         <AppGlassPressable
           testID="search-navigation-result"
-          accessibilityLabel={`폴더 결과, ${item.result.title}`}
+          accessibilityLabel={translate('app-shell:searchScreen.folderResultValue1', { value1: item.result.title })}
           contentStyle={styles.navigationRow}
           onPress={() => openEntry(item)}
         >
           <Text style={styles.navigationKind}>
-            폴더
+            {translate('ui:folder.label')}
           </Text>
           <Text style={styles.navigationTitle}>{item.result.title}</Text>
         </AppGlassPressable>
@@ -556,10 +558,10 @@ export function SearchScreen({
             ) : (
               <View style={styles.tabletSearchActions}>
                 <Text style={styles.tabletSearchLabel}>
-                  {query.trim() ? `"${query.trim()}" 검색 결과` : '세션 검색'}
+                  {query.trim() ? translate('app-shell:searchScreen.resultsForValue1', { value1: query.trim() }) : translate('sessions:sessionSearch')}
                 </Text>
                 <GlassButton
-                  accessibilityLabel={hasFilter ? '검색 필터, 적용됨' : '검색 필터'}
+                  accessibilityLabel={hasFilter ? translate('app-shell:searchScreen.searchFiltersApplied') : translate('app-shell:searchScreen.searchFilters')}
                   onPress={() => setFilterVisible(true)}
                   style={[styles.filterAction, hasFilter && styles.filterActionActive]}
                 >
@@ -588,22 +590,22 @@ export function SearchScreen({
             />
             {expansionFailed ? (
               <Text accessibilityRole="alert" style={styles.searchPartialStatus}>
-                추가 검색을 마치지 못했습니다. 현재 결과를 유지합니다.
+                {translate('admin:search.expansionError')}
               </Text>
             ) : searchStatus?.search?.status === 'partial' ? (
               <Text accessibilityRole="alert" style={styles.searchPartialStatus}>
                 {searchStatus.search.stage === 'lexical'
-                  ? '검색이 시간 제한에 걸려 완료되지 않았습니다. 받은 결과만 표시합니다.'
-                  : '검색이 시간 제한에 걸려 일부 결과만 표시합니다.'}
+                  ? translate('admin:search.lexicalTimeout')
+                  : translate('admin:search.timeout')}
               </Text>
             ) : searchStatus?.queryExpansion.status === 'partial' ? (
               <Text accessibilityRole="alert" style={styles.searchPartialStatus}>
-                의미 검색을 사용할 수 없어 현재 가능한 검색 결과만 표시합니다.
+                {translate('app-shell:searchScreen.semanticSearchIsUnavailableShowingAvailableResults')}
               </Text>
             ) : null}
             {error && !loading && rows.length > 0 ? (
               <Text accessibilityRole="alert" style={styles.searchPartialStatus}>
-                일부 검색 경로를 불러오지 못했습니다: {error}
+                {translate('app-shell:searchScreen.couldntLoadSomeSearchSources')} {error}
               </Text>
             ) : null}
           </View>
@@ -618,19 +620,19 @@ export function SearchScreen({
               />
             ) : expansionPending ? (
               <Text accessibilityLiveRegion="polite" style={styles.searchPartialStatus}>
-                의미 검색 중…
+                {translate('app-shell:searchScreen.searchingByMeaning')}
               </Text>
             ) : (
               <SearchEmpty
                 icon={error ? 'alert-circle-outline' : 'search-outline'}
                 title={error
-                  ? '검색하지 못했습니다'
+                  ? translate('app-shell:searchScreen.searchFailed')
                   : searchIncomplete
-                    ? '검색을 완료하지 못했습니다'
-                    : '검색 결과가 없습니다'}
+                    ? translate('app-shell:searchScreen.couldntFinishTheSearch')
+                    : translate('admin:search.empty')}
                 detail={error ?? (searchIncomplete
-                  ? '일부 검색을 끝내지 못했습니다. 다시 검색해 주세요.'
-                  : '다른 검색어나 필터를 사용해보세요.')}
+                  ? translate('app-shell:searchScreen.someSearchesDidntFinishSearchAgain')
+                  : translate('app-shell:searchScreen.tryDifferentSearchTermsOrFilters'))}
                 onLoadMore={!error && hasMore ? loadMore : undefined}
                 styles={styles}
                 t={t}
@@ -657,17 +659,17 @@ export function SearchScreen({
         ListFooterComponent={
           rows.length > 0 && expansionPending ? (
             <Text accessibilityLiveRegion="polite" style={styles.searchPartialStatus}>
-              의미 검색 중…
+              {translate('app-shell:searchScreen.searchingByMeaning')}
             </Text>
           ) : rows.length > 0 && loading ? (
             <ActivityIndicator color={t.colors.accent} style={styles.loading} />
           ) : rows.length > 0 && hasMore ? (
             <GlassButton
-              accessibilityLabel="검색 결과 더 불러오기"
+              accessibilityLabel={translate('app-shell:searchScreen.loadMoreSearchResults')}
               onPress={loadMore}
               style={styles.more}
             >
-              <Text style={styles.moreText}>결과 더 보기</Text>
+              <Text style={styles.moreText}>{translate('app-shell:searchScreen.moreResults')}</Text>
             </GlassButton>
           ) : null
         }
