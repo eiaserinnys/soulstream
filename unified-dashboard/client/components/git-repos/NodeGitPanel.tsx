@@ -36,7 +36,7 @@ function LoadedNodeGit({ nodeId, request }: { nodeId: string; request: typeof fe
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: nodeGitKey(nodeId), queryFn: () => getNodeGit(request, nodeId), retry: false });
-  const retryFocus = useRetryFocus();
+  const retryFocus = useRetryFocus(query.isSuccess);
   if (query.data === undefined) {
     return query.isError || retryFocus.pending
       ? <V3ErrorNotice message={t("accounts.git.loadError")} detail={nodeGitRequestDetail(query.error, t)} retryLabel={t("accounts.git.reload")} onRetry={(event) => void retryFocus.run(event.currentTarget, async () => (await query.refetch()).isSuccess)} />

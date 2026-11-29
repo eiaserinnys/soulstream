@@ -88,7 +88,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
   // 같은 문구가 다시 나와도 새 오류 상자로 그려 화면 안으로 스크롤되게 한다.
   const fail = useCallback((text: string) => { errorKey.current += 1; setError({ message: text, key: errorKey.current }); }, []);
 
-  const retryFocus = useRetryFocus();
+  const retryFocus = useRetryFocus(loaded && loadError === null);
   const initialSelection = useRef(initialPersistentSessionId ?? null);
   const refresh = useCallback(async ({ select = null, keepEditor = false }: { select?: string | null; keepEditor?: boolean } = {}) => {
     let result;

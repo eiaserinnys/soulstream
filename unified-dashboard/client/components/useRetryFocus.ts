@@ -10,7 +10,7 @@ export function captureRetryFocus(button: HTMLButtonElement, errorRegion = butto
   };
 }
 
-export function useRetryFocus() {
+export function useRetryFocus(ready: boolean) {
   const target = useRef<HTMLDivElement>(null);
   const [attempt, setAttempt] = useState<{
     restore: ReturnType<typeof captureRetryFocus>;
@@ -18,7 +18,7 @@ export function useRetryFocus() {
   } | null>(null);
 
   useLayoutEffect(() => {
-    if (!attempt?.succeeded || !target.current) return;
+    if (!ready || !attempt?.succeeded || !target.current) return;
     attempt.restore(target.current);
     setAttempt(null);
   });

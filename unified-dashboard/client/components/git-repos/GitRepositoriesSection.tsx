@@ -68,7 +68,7 @@ function ReadyProjects({ nodeId, request, snapshot, onSnapshot, onReload, root, 
     retry: false,
   });
   const job = poll.data ?? null;
-  const retryFocus = useRetryFocus();
+  const retryFocus = useRetryFocus(poll.isSuccess);
   const pollFailed = poll.isError || retryFocus.pending;
   const running = starting || (cloneId !== null && (!pollFailed || poll.isFetching) && (job === null || job.state === "running"));
 
