@@ -139,7 +139,7 @@ for (const width of [1440, 820, 390]) {
     await expect(workspace.getByTestId("card-detail")).toBeVisible();
     if (width === 390) {
       await expect(workspace).toHaveAttribute("data-mobile-view", "today");
-      await expect(workspace.locator(".v3-card-workspace-pair")).toHaveCount(0);
+      await expect(workspace.locator(".v3-card-workspace-pair")).toHaveCSS("display", "contents");
       await page.screenshot({ path: path.join(output, `${width}-assigned-open.png`), animations: "disabled" });
       await expect(page.getByRole("tablist", { name: "모바일 화면 탭" })).toHaveCount(0);
       await expect(workspace.getByTestId("v3-card-session-chat")).not.toBeVisible();
@@ -226,6 +226,7 @@ test('main phone card session returns to the same detail', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('ls.webglGlass', '0');
     localStorage.setItem('soul-dashboard-theme', 'dark');
+    localStorage.setItem('soulstream-pas-device:qa@example.test', JSON.stringify({ openOnStart: false }));
     Object.defineProperty(navigator.serviceWorker, 'register', { configurable: true, value: async () => ({ update: async () => undefined, active: null, addEventListener: () => undefined }) });
   });
   const card = { ...reviewCard, id: 'w6-phone-main', folderId: 'rb-alpha', title: '폰 카드 흐름 실측', assigneeKind: 'session' as const, assigneeSessionId: 'run-alpha-2' };
