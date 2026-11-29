@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type HTMLAttributes } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
@@ -28,6 +28,35 @@ import {
   type ChatImageRole,
 } from "../lib/chat-markdown-images";
 
+interface MarkdownRenderContext {
+  readContext?: AttachmentReadContext;
+  onImageClick?: (src: string, alt: string) => void;
+  imageModel: ReturnType<typeof createChatMarkdownImageModel> | null;
+  metadataByImage: Record<string, ChatImageMetadata>;
+  onImageMetadata: (key: string, metadata: ChatImageMetadata) => void;
+  openViewer: (index: number, trigger: HTMLElement) => void;
+}
+const MarkdownRenderContext = createContext<MarkdownRenderContext | null>(null);
+
+function ContextualImage({ src, alt }: { src?: string; alt?: string }) {
+  const context = useContext(MarkdownRenderContext)!;
+  const imageSrc = src ? contextualizeChatMarkdownImageSrc(src, context.readContext) : src;
+  return <MarkdownImage src={imageSrc} alt={alt ?? ""} onOpen={context.onImageClick
+    ? (openedSrc, openedAlt) => context.onImageClick!(src ?? openedSrc, openedAlt) : undefined} />;
+}
+
+function ChatImageRun({ children, node, ...props }: HTMLAttributes<HTMLDivElement> & { node?: unknown }) {
+  void node;
+  const context = useContext(MarkdownRenderContext)!;
+  const runIdValue = (props as Record<string, unknown>)["data-chat-image-run"];
+  const runId = typeof runIdValue === "string" ? runIdValue : undefined;
+  const run = runId ? context.imageModel?.runs.get(runId) : undefined;
+  if (run && context.imageModel) return <ChatImageAttachments
+    gallery={context.imageModel.gallery} galleryIndexes={run.galleryIndexes} role={context.imageModel.role}
+    runId={run.id} metadataByImage={context.metadataByImage} onMetadata={context.onImageMetadata} onOpen={context.openViewer} />;
+  return <div {...props} {...markdownBlock}>{children}</div>;
+}
+
 interface MarkdownContentProps {
   onImageClick?(src:string,alt:string):void;
   content: string;
@@ -56,6 +85,9 @@ export function MarkdownContent({
   codeBlockLayout = "bounded",
   chatImages,
 }: MarkdownContentProps) {
+  const inputReadContext = chatImages?.readContext;
+  const readContextId = inputReadContext && "id" in inputReadContext ? inputReadContext.id : undefined;
+  const readContext = useMemo(() => inputReadContext, [inputReadContext?.type, readContextId]);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [metadataByImage, setMetadataByImage] = useState<Record<string, ChatImageMetadata>>({});
   const viewerTriggerRef = useRef<HTMLElement | null>(null);
@@ -64,10 +96,10 @@ export function MarkdownContent({
     () => buildStructuredChatImageItems(
       chatImages?.attachmentPaths,
       chatImages?.nodeId,
-      chatImages?.readContext,
+      readContext,
       chatImages?.representedAttachments,
     ),
-    [chatImages?.attachmentPaths, chatImages?.nodeId, chatImages?.readContext, chatImages?.representedAttachments],
+    [chatImages?.attachmentPaths, chatImages?.nodeId, readContext, chatImages?.representedAttachments],
   );
   const imageModel = useMemo(
     () => chatImages && !onImageClick
@@ -75,10 +107,10 @@ export function MarkdownContent({
         chatImages.role,
         attachments,
         chatImages.representedAttachments,
-        chatImages.readContext,
+        readContext,
       )
       : null,
-    [attachments, chatImages?.readContext, chatImages?.representedAttachments, chatImages?.role, onImageClick],
+    [attachments, readContext, chatImages?.representedAttachments, chatImages?.role, onImageClick],
   );
   const openViewer = useCallback((index: number, trigger: HTMLElement) => {
     viewerTriggerRef.current = trigger;
@@ -106,62 +138,24 @@ export function MarkdownContent({
       : [remarkGfm, remarkBreaks],
     [imageModel, chatImages?.layout],
   );
+  const codeComponent = useMemo(() => createCopyableCodeBlock(compact, codeBlockLayout), [compact, codeBlockLayout]);
+  const quoteComponent = useMemo(() => createCopyableBlockquote(compact), [compact]);
+  const anchorComponent = useMemo(() => readContext
+    ? createAnchorComponent(linkTone === "onUserBubble" ? userBubbleAnchorClass : defaultAnchorClass, readContext)
+    : undefined, [linkTone, readContext]);
   const selectedComponents = useMemo(() => {
     const baseComponents = linkTone === "onUserBubble"
-      ? compact
-        ? compactUserBubbleComponents
-        : userBubbleComponents
-      : compact
-        ? compactComponents
-        : components;
-    const layoutComponents = { ...baseComponents, pre: createCopyableCodeBlock(compact, codeBlockLayout) };
-    const imageComponents = onImageClick || chatImages?.readContext
-      ? {
-        ...layoutComponents,
-        img: ({ src, alt }: { src?: string; alt?: string }) => {
-          const imageSrc = src ? contextualizeChatMarkdownImageSrc(src, chatImages?.readContext) : src;
-          return (
-            <MarkdownImage
-              src={imageSrc}
-              alt={alt ?? ""}
-              onOpen={onImageClick ? (_openedSrc, openedAlt) => onImageClick(src ?? _openedSrc, openedAlt) : undefined}
-            />
-          );
-        },
-      }
-      : layoutComponents;
-    const chatComponents = imageModel ? {
-      ...imageComponents,
-      div: ({ children, node, ...props }: HTMLAttributes<HTMLDivElement> & { node?: unknown }) => {
-        void node;
-        const runIdValue = (props as Record<string, unknown>)["data-chat-image-run"];
-        const runId = typeof runIdValue === "string" ? runIdValue : undefined;
-        const run = runId ? imageModel.runs.get(runId) : undefined;
-        if (run) {
-          return (
-            <ChatImageAttachments
-              gallery={imageModel.gallery}
-              galleryIndexes={run.galleryIndexes}
-              role={imageModel.role}
-              runId={run.id}
-              metadataByImage={metadataByImage}
-              onMetadata={onImageMetadata}
-              onOpen={openViewer}
-            />
-          );
-        }
-        return <div {...props} {...markdownBlock}>{children}</div>;
-      },
-    } : imageComponents;
-    const blockquoteComponents = enableBlockquoteCopy
-      ? { ...chatComponents, blockquote: createCopyableBlockquote(compact) }
-      : chatComponents;
-    return sourceLinkComponent
-      ? { ...blockquoteComponents, a: sourceLinkComponent }
-      : chatImages?.readContext
-        ? { ...blockquoteComponents, a: createAnchorComponent(linkTone === "onUserBubble" ? userBubbleAnchorClass : defaultAnchorClass, chatImages.readContext) }
-        : blockquoteComponents;
-  }, [chatImages?.readContext, codeBlockLayout, compact, enableBlockquoteCopy, imageModel, linkTone, metadataByImage, onImageClick, onImageMetadata, openViewer, sourceLinkComponent]);
+      ? compact ? compactUserBubbleComponents : userBubbleComponents
+      : compact ? compactComponents : components;
+    return {
+      ...baseComponents,
+      pre: codeComponent,
+      ...(onImageClick || readContext ? { img: ContextualImage } : {}),
+      ...(imageModel ? { div: ChatImageRun } : {}),
+      ...(enableBlockquoteCopy ? { blockquote: quoteComponent } : {}),
+      ...(sourceLinkComponent || anchorComponent ? { a: sourceLinkComponent ?? anchorComponent } : {}),
+    };
+  }, [anchorComponent, codeComponent, compact, enableBlockquoteCopy, Boolean(imageModel), linkTone, Boolean(onImageClick), quoteComponent, Boolean(readContext), sourceLinkComponent]);
 
   const viewerCanOpen = imageModel !== null && viewerIndex !== null && imageModel.gallery[viewerIndex] !== undefined;
 
@@ -169,6 +163,7 @@ export function MarkdownContent({
   // (markdownBlock) 마크다운 앞뒤에 형제가 있어도 first:/last: 판정이 main과 같다.
   return (
     <>
+      <MarkdownRenderContext.Provider value={{ readContext, onImageClick, imageModel, metadataByImage, onImageMetadata, openViewer }}>
       <ReactMarkdown
         remarkPlugins={remarkPlugins}
         rehypePlugins={[rehypeHighlight]}
@@ -176,6 +171,7 @@ export function MarkdownContent({
       >
         {content}
       </ReactMarkdown>
+      </MarkdownRenderContext.Provider>
       {imageModel && viewerCanOpen && (
         <ChatImageViewer
           gallery={imageModel.gallery}

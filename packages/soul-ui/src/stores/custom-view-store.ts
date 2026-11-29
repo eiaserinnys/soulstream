@@ -1,3 +1,4 @@
+import { retainEqualValue } from "../lib/structural-sharing";
 import { create } from "zustand";
 
 import type { CustomViewDocument } from "../shared/types";
@@ -73,35 +74,22 @@ export const useCustomViewStore = create<CustomViewStoreState>((set, get) => ({
     const existing = inflight.get(customViewId);
     if (existing && !options.force) return existing;
 
-    set((state) => {
-      const previous = projectionFor(state, customViewId);
-      return {
-        byId: {
-          ...state.byId,
-          [customViewId]: {
-            ...previous,
-            status: previous.document ? "ready" : "loading",
-            error: null,
-            isRefreshing: Boolean(previous.document),
-          },
-        },
-      };
-    });
+    if (!current.document || current.status !== "ready") {
+      set((state) => ({ byId: { ...state.byId, [customViewId]: {
+        ...projectionFor(state, customViewId),
+        status: current.document ? "ready" : "loading", error: null, isRefreshing: false,
+      } } }));
+    }
 
     const promise = fetchCustomView(customViewId, options.signal)
       .then((document) => {
-        set((state) => ({
-          byId: {
-            ...state.byId,
-            [customViewId]: {
-              document,
-              status: "ready",
-              error: null,
-              isRefreshing: false,
-            },
-          },
-        }));
-        return document;
+        const retained = retainEqualValue(projectionFor(get(), customViewId).document, document);
+        set((state) => {
+          const previous = projectionFor(state, customViewId);
+          const next = retainEqualValue(previous, { document: retained, status: "ready" as const, error: null, isRefreshing: false });
+          return next === previous ? state : { byId: { ...state.byId, [customViewId]: next } };
+        });
+        return retained;
       })
       .catch((error: unknown) => {
         if (isAbortError(error)) return projectionFor(get(), customViewId).document;

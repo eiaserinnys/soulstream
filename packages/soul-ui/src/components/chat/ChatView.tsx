@@ -19,6 +19,8 @@ import { intlLocale, resolveLanguage } from "@soulstream/i18n";
  */
 
 import { useTranslation } from "react-i18next";
+import { retainEqualValue } from "../../lib/structural-sharing";
+import type { ChatMessage } from "../../lib/flatten-tree";
 import { useMemo, useRef, useEffect, useState, useCallback, useLayoutEffect, type ReactNode, type RefObject } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { ArrowDown, ArrowDownToLine } from "lucide-react";
@@ -264,6 +266,7 @@ function ChatViewContent({
     },
     [isManuscript, hiddenInputProjection, locale, showWorkDetails, turnUsageMode],
   );
+  const previousVisibleMessages = useRef<ChatMessage[] | undefined>(undefined);
   const visibleMessages = useMemo(
     () => {
       const visible = projectPersistentChatDisplayMessages(
@@ -276,7 +279,7 @@ function ChatViewContent({
           : null,
       );
       const projected = isManuscript ? projectManuscriptMessages(visible) : visible;
-      return collapseReportTimeline(projected, {
+      const collapsed = collapseReportTimeline(projected, {
         lineOf: (message) => message.reportTimeline ?? null,
         closuresOf: (message) => message.reportTimelineClosures ?? null,
         isConversation: (message) => message.role === "user"
@@ -285,6 +288,9 @@ function ChatViewContent({
         withStatus: (message, status) => ({ ...message, reportTimeline: { ...message.reportTimeline!, status } }),
         withLine: (message, reportTimeline) => ({ ...message, reportTimeline }),
       });
+      const retained = retainEqualValue(previousVisibleMessages.current, collapsed);
+      previousVisibleMessages.current = retained;
+      return retained;
     },
     [isManuscript, transcriptMessages, persistentSessionDisplaySettings, activeSessionKey],
   );
