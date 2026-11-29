@@ -134,6 +134,9 @@
     "chooseASessionFromTheFeed": "피드에서 세션을 선택하세요",
     "goToFeed": "피드로 이동"
   },
+  "tabletSearch": {
+    "close": "검색 닫기"
+  },
   "tabletCardView": {
     "existing": "기존 보기",
     "board": "카드 보드",

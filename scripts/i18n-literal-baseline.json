@@ -148,7 +148,7 @@
   "soul-app/src/components/split/ChatPane.tsx": 7,
   "soul-app/src/components/split/MainListPane.tsx": 6,
   "soul-app/src/components/split/SidebarPane.tsx": 1,
-  "soul-app/src/components/split/TabletSessionFeedPane.tsx": 3,
+  "soul-app/src/components/split/TabletSessionFeedPane.tsx": 1,
   "soul-app/src/components/split/TwoPaneWithDrawer.tsx": 17,
   "soul-app/src/components/useSessionReviewAcknowledge.ts": 8,
   "soul-app/src/hooks/plannerActionModels.ts": 1,

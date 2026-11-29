@@ -7,6 +7,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import re
+from runpy import run_path
 from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
@@ -15,6 +16,9 @@ PREFIX = "/assets/ios-components/"
 SETTINGS = {"ko": "화면과 배경", "en": "Display and background", "ja": "画面と背景", "zh-Hans": "显示与背景"}
 LANGUAGE = {"ko": "언어", "en": "Language", "ja": "言語", "zh-Hans": "语言"}
 LOGIN = {"en": "Sign in with Google", "ja": "Google でログイン"}
+TABLET_MENU = {"ko": "메뉴", "en": "Menu", "ja": "メニュー", "zh-Hans": "菜单"}
+SEARCH_PLACEHOLDER = {"ko": "세션 검색", "en": "Session search", "ja": "セッション検索", "zh-Hans": "会话搜索"}
+measure_tablet_search = run_path(str(Path(__file__).with_name("app_language_tablet_search.py")))["verify_tablet_search"]
 MEASURE = """element => {
   const clipping = [];
   const overlaps = [];
@@ -175,15 +179,21 @@ def verify_quota(page, base, output, results):
 
 def no_hangul(locator):
     expect(locator).to_be_visible(timeout=20000)
-    assert not re.search("[가-힣]", locator.inner_text()), locator.inner_text()
+    copy = [locator.inner_text(), locator.get_attribute("aria-label") or ""]
+    assert not any(re.search("[가-힣]", value) for value in copy), copy
+
+
+def verify_tablet_search(page, base, output, results):
+    url = f"{base}{PREFIX}index.html?section=entryShell&safeArea=fixture&theme=dark"
+    measure_tablet_search(page, url, output, results, TABLET_MENU, SEARCH_PLACEHOLDER)
 
 
 def verify_shell(page, base, output, results):
     empty = {"en": "No starred cards.", "ja": "スター付きのカードはありません。", "zh-Hans": "没有加星的卡片。"}
     card = {"en": "Cards", "ja": "カード", "zh-Hans": "卡片"}
     settings = {"en": "Settings", "ja": "設定", "zh-Hans": "设置"}
-    menus = {"en": "Menu", "ja": "メニュー", "zh-Hans": "菜单"}
     search = {"en": "Search sessions and conversations", "ja": "セッションと会話を検索", "zh-Hans": "搜索会话和对话"}
+    close_search = {"en": "Close search", "ja": "検索を閉じる", "zh-Hans": "关闭搜索"}
     for lang in empty:
         page.set_viewport_size({"width": 375, "height": 812})
         page.goto(f"{base}{PREFIX}index.html?section=entryShell&theme=dark&lang={lang}")
@@ -203,9 +213,9 @@ def verify_shell(page, base, output, results):
             expect(title.get_by_role("heading", name=card[lang], exact=True)).to_be_visible(timeout=20000)
             label = f"r5-{lang}-ipad-{width}"
             sidebar = page.get_by_test_id("sidebar-main-list")
-            menu = page.get_by_test_id("tablet-main-header").get_by_role("button", name=menus[lang], exact=True)
+            menu = page.get_by_test_id("tablet-main-header").get_by_role("button", name=TABLET_MENU[lang], exact=True)
             feed_header = page.get_by_test_id("tablet-feed-header")
-            search_button = feed_header.get_by_role("button", name="세션 검색", exact=True)
+            search_button = feed_header.get_by_role("button", name=SEARCH_PLACEHOLDER[lang], exact=True)
             if width == 834:
                 page.screenshot(path=output / f"{label}-main.png")
                 menu.click()
@@ -221,16 +231,22 @@ def verify_shell(page, base, output, results):
             field = page.get_by_test_id("session-search-input")
             if width == 834:
                 daily.click()
+                no_hangul(search_button)
                 search_button.click()
             expect(field).to_be_visible()
-            for attribute in ("aria-label", "placeholder"):
-                expect(field).to_have_attribute(attribute, search[lang])
-            results[label] = {"title": card[lang], "newFolder": create, "search": search[lang]}
+            expect(field).to_have_attribute("aria-label", search[lang])
+            expect(field).to_have_attribute("placeholder", search[lang] if width == 834 else SEARCH_PLACEHOLDER[lang])
+            if width == 1210:
+                expect(search_button).to_have_count(0)
+                field.click()
+            close = feed_header.get_by_role("button", name=close_search[lang], exact=True)
+            no_hangul(close)
+            results[label] = {"title": card[lang], "newFolder": create, "search": search[lang], "close": close_search[lang]}
             if width == 834:
                 field.screenshot(path=output / f"{label}-search.png")
+            close.click()
             if lang == "en":
                 if width == 834:
-                    feed_header.get_by_role("button", name="검색 닫기", exact=True).click()
                     menu.click()
                 page.get_by_test_id("sidebar-settings-footer").get_by_text(settings[lang], exact=True).click()
                 page.get_by_test_id("settings-category-display").click()
@@ -241,7 +257,7 @@ def verify_shell(page, base, output, results):
                 expect(sidebar.get_by_text(empty["zh-Hans"], exact=True)).to_have_count(1)
                 if width == 834:
                     page.keyboard.press("Escape")
-                    search_button.click()
+                    feed_header.get_by_role("button", name=SEARCH_PLACEHOLDER["zh-Hans"], exact=True).click()
                 expect(field).to_have_attribute("aria-label", search["zh-Hans"])
                 results[f"r5-ipad-live-{width}"] = True
 
@@ -349,6 +365,7 @@ def capture_round_two(browser, base, output, planner_baseline):
     results = {}
     verify_language_rows(page, base, output, results)
     verify_quota(page, base, output, results)
+    verify_tablet_search(page, base, output, results)
     verify_shell(page, base, output, results)
     verify_policy_and_persistent(page, base, output, results)
     verify_tablet_card_view(page, base, output, results)
@@ -443,6 +460,7 @@ def main():
     parser.add_argument("--bundle", type=Path, required=True, help="Directory containing the component-review index.html")
     parser.add_argument("--output", type=Path, required=True, help="Directory for PNG captures and measurements")
     parser.add_argument("--planner-only", action="store_true", help="Measure the other evenRows callers on the baseline bundle")
+    parser.add_argument("--tablet-search-only", action="store_true", help="Check tablet search placeholders")
     parser.add_argument("--planner-baseline", type=Path, help="Run round-two checks and compare planner columns to this JSON")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
@@ -457,6 +475,9 @@ def main():
                     page = browser.new_page()
                     page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
                     results = planner_columns(page, base)
+                elif args.tablet_search_only:
+                    results = {}
+                    verify_tablet_search(browser.new_page(), base, args.output, results)
                 elif args.planner_baseline:
                     results = capture_round_two(browser, base, args.output, args.planner_baseline)
                 else:

@@ -134,6 +134,9 @@
     "chooseASessionFromTheFeed": "请在动态中选择会话",
     "goToFeed": "前往动态"
   },
+  "tabletSearch": {
+    "close": "关闭搜索"
+  },
   "tabletCardView": {
     "existing": "原有视图",
     "board": "卡片看板",

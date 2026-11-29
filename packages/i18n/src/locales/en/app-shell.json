@@ -134,6 +134,9 @@
     "chooseASessionFromTheFeed": "Choose a session from the feed",
     "goToFeed": "Go to feed"
   },
+  "tabletSearch": {
+    "close": "Close search"
+  },
   "tabletCardView": {
     "existing": "Classic view",
     "board": "Card board",

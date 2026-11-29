@@ -134,6 +134,9 @@
     "chooseASessionFromTheFeed": "フィードからセッションを選択してください",
     "goToFeed": "フィードに移動"
   },
+  "tabletSearch": {
+    "close": "検索を閉じる"
+  },
   "tabletCardView": {
     "existing": "従来の表示",
     "board": "カードボード",
