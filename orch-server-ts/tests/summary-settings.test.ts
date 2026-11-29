@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Fastify from "fastify";
+import { fileURLToPath } from "node:url";
+import { TurnSummaryConfigService } from "../src/turn-summary/turn_summary_config.js";
 import { repositoryModelCatalog } from "./helpers/model_catalog.js";
 import {
-  SUMMARY_SETTINGS_OFF,
   SummarySettings,
   isSelectableSummaryPreset,
   seedSummarySettings,
@@ -15,6 +16,10 @@ type Row = { value: unknown; version: number | string; updated_at: Date; updated
 
 const catalog = repositoryModelCatalog();
 const presets = catalog.snapshot().presets;
+const defaultValue = {
+  turn: { enabled: false, model_presets: ["codex-6-luna", "gemini-4-hydrogen", "claude-haiku"] },
+  session: { enabled: false, model_presets: ["claude-sonnet", "codex-6.1-terra"] },
+};
 
 /** In-memory stand-in for the system_settings row of summary_settings. */
 function harness() {
@@ -54,15 +59,21 @@ const put = (h: ReturnType<typeof harness>, value: unknown, expectedVersion = 0)
 afterEach(() => vi.useRealTimers());
 
 describe("summary settings store", () => {
-  it("reads as both off with empty lists when no row exists", async () => {
+  it("reads as both off with the catalog default order when no row exists", async () => {
     const h = harness();
     await h.settings.start();
-    expect(h.settings.current()).toEqual(SUMMARY_SETTINGS_OFF);
+    expect(h.settings.current()).toEqual(defaultValue);
     expect(await h.settings.get()).toMatchObject({
-      value: { turn: { enabled: false, model_presets: [] }, session: { enabled: false, model_presets: [] } },
+      value: defaultValue,
       version: 0, source: "default", updated_at: null, updated_by: null,
     });
     h.settings.close();
+
+    const { summary_defaults: _defaults, ...withoutDefaults } = catalog.snapshot();
+    const legacy = new SummarySettings(async () => h.sql, { snapshot: () => withoutDefaults }, vi.fn());
+    await legacy.start();
+    expect(legacy.current()).toEqual({ turn: { enabled: false, model_presets: [] }, session: { enabled: false, model_presets: [] } });
+    legacy.close();
   });
 
   it("saves with a version check, answers 409 when stale, and applies a save at once", async () => {
@@ -99,7 +110,7 @@ describe("summary settings store", () => {
     const h = harness();
     h.setRow({ value: { turn: { enabled: "yes" } }, version: 1, updated_at: new Date(), updated_by: "x" });
     await h.settings.start();
-    expect(h.settings.current()).toEqual(SUMMARY_SETTINGS_OFF);
+    expect(h.settings.current()).toEqual(defaultValue);
     expect(h.warn).toHaveBeenCalledTimes(1);
     h.settings.current();
     expect(h.warn).toHaveBeenCalledTimes(1);
@@ -168,17 +179,17 @@ describe("summary settings first-run seed", () => {
     expect(h.row()).toMatchObject({ value: OPERATING_SUMMARY_SETTINGS, version: 1, updated_by: "system:summary-settings-seed" });
 
     const other = harness();
-    other.setRow({ value: SUMMARY_SETTINGS_OFF, version: 4, updated_at: new Date(), updated_by: "admin" });
+    other.setRow({ value: defaultValue, version: 4, updated_at: new Date(), updated_by: "admin" });
     const quiet = vi.fn();
     await seedSummarySettings(other.sql, catalog, OPERATING_SUMMARY_SETTINGS, quiet);
-    expect(other.row()).toMatchObject({ value: SUMMARY_SETTINGS_OFF, version: 4 });
+    expect(other.row()).toMatchObject({ value: defaultValue, version: 4 });
     expect(quiet).not.toHaveBeenCalled();
   });
 
   it("refuses to store a seed the catalogue would reject", async () => {
     const h = harness();
     await expect(seedSummarySettings(h.sql, catalog, {
-      turn: { enabled: true, model_presets: ["missing"] }, session: SUMMARY_SETTINGS_OFF.session,
+      turn: { enabled: true, model_presets: ["missing"] }, session: defaultValue.session,
     }, vi.fn())).rejects.toThrow(/missing/);
     expect(h.row()).toBeUndefined();
   });
@@ -196,11 +207,41 @@ describe("summary settings admin API", () => {
     return { server, h };
   }
 
+  it("returns disabled catalog defaults and selectable presets when no row exists", async () => {
+    const { server, h } = await app();
+    const response = await server.inject({ method: "GET", url });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ source: "default", version: 0, value: defaultValue });
+    expect(response.json().selectable_preset_ids).toEqual(expect.arrayContaining([
+      ...defaultValue.turn.model_presets, ...defaultValue.session.model_presets,
+    ]));
+    expect(h.settings.current().turn.enabled).toBe(false);
+    expect(h.settings.current().session.enabled).toBe(false);
+    h.settings.close();
+    await server.close();
+  });
+
+  it("saves the enabled default turn order and resolves its stages", async () => {
+    const { server, h } = await app();
+    const first = (await server.inject({ method: "GET", url })).json();
+    const value = { ...first.value, turn: { ...first.value.turn, enabled: true } };
+    const saved = await server.inject({ method: "PUT", url, payload: { value, expectedVersion: 0 } });
+    expect(saved.statusCode).toBe(200);
+    const service = new TurnSummaryConfigService(
+      fileURLToPath(new URL("../config/turn-summary.yaml", import.meta.url)),
+      { warn: vi.fn() }, catalog, h.settings,
+    );
+    const expectedModels = defaultValue.turn.model_presets.map(id => presets.find(preset => preset.id === id)!.model);
+    expect(service.read().turnStages.map(stage => stage.model)).toEqual(expectedModels);
+    h.settings.close();
+    await server.close();
+  });
+
   it("serves the default, saves, and returns the new value with its version", async () => {
     const { server, h } = await app();
     const first = await server.inject({ method: "GET", url });
     expect(first.statusCode).toBe(200);
-    expect(first.json()).toMatchObject({ source: "default", version: 0, value: SUMMARY_SETTINGS_OFF, updated_at: null, updated_by: null });
+    expect(first.json()).toMatchObject({ source: "default", version: 0, value: defaultValue, updated_at: null, updated_by: null });
 
     const saved = await server.inject({ method: "PUT", url, payload: { value: OPERATING_SUMMARY_SETTINGS, expectedVersion: 0 } });
     expect(saved.statusCode).toBe(200);

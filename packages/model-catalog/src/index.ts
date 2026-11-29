@@ -214,6 +214,10 @@ export const ModelCatalogSchema = z.object({
   price_snapshot: PriceSnapshotMetadataSchema,
   persistent_defaults: PersistentCatalogDefaultsSchema,
   install_defaults: InstallDefaultsSchema.optional(),
+  summary_defaults: z.object({
+    turn: z.object({ model_presets: z.array(z.string().trim().min(1)) }),
+    session: z.object({ model_presets: z.array(z.string().trim().min(1)) }),
+  }).optional(),
 
   task_defaults: z.object({
     turn_summary: z.object({ model_preset: z.string().trim().min(1) }),
@@ -268,6 +272,16 @@ export const ModelCatalogSchema = z.object({
   }
 
   const presetIds = new Set(catalog.presets.map((preset) => preset.id));
+  for (const section of ["turn", "session"] as const) {
+    for (const [index, presetId] of (catalog.summary_defaults?.[section].model_presets ?? []).entries()) {
+      if (presetIds.has(presetId)) continue;
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["summary_defaults", section, "model_presets", index],
+        message: `summary_defaults.${section}.model_presets "${presetId}" is not a known model preset`,
+      });
+    }
+  }
   if (catalog.install_defaults) {
     const installDefaults = [
       ...Object.entries(catalog.install_defaults.backends).map(([backend, id]) => ({ path: ["backends", backend], backend, id })),
@@ -303,6 +317,7 @@ export const ModelCatalogSchema = z.object({
 });
 
 export type ModelCatalogConfig = z.infer<typeof ModelCatalogSchema>;
+export type SummaryDefaults = NonNullable<ModelCatalogConfig["summary_defaults"]>;
 
 export class UnknownModelPresetError extends Error {
   constructor(readonly presetId: string) {

@@ -149,6 +149,7 @@ const TurnSummaryFileConfigSchema = TurnSummaryConfigFileSchema
 export type TurnSummaryStage = {
   readonly backend: "claude" | "antigravity" | "codex";
   readonly model: string;
+  readonly omitReasoningEffort?: true;
 };
 
 type TurnSummaryFileConfig = z.output<typeof TurnSummaryFileConfigSchema>;
@@ -257,7 +258,10 @@ export class TurnSummaryConfigService {
         }
         continue;
       }
-      stages.push({ backend: preset.backend as TurnSummaryStage["backend"], model: preset.model });
+      stages.push({
+        backend: preset.backend as TurnSummaryStage["backend"], model: preset.model,
+        ...(preset.backend === "claude" && preset.supported_efforts === undefined ? { omitReasoningEffort: true } : {}),
+      });
     }
     return stages;
   }

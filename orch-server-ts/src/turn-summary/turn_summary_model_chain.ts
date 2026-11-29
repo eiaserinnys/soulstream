@@ -123,7 +123,7 @@ export class ModelChainTurnSummarizer implements TurnSummarizer {
     };
     if (stage.backend === "claude") {
       return await this.deps.claude!.generate({
-        ...request, reasoningEffort: CLAUDE_EFFORT[config.reasoningEffort],
+        ...request, ...(stage.omitReasoningEffort ? {} : { reasoningEffort: CLAUDE_EFFORT[config.reasoningEffort] }),
       });
     }
     if (stage.backend === "antigravity") {
