@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject, useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { compareStatusChange } from '../../../packages/soul-ui/src/cards/card-order';
 import type { ApiClient } from '../api/client';
 import type { FolderSnapshot } from '../api/cardTypes';
@@ -91,12 +92,13 @@ export function usePlannerFolder(
     });
   }, [cardRevision, enabled, api, folderId, refresh]);
 
-  const rows = useCardStore((state) => state.rows);
-  const rowSeq = useCardStore((state) => state.rowSeq);
+  const cards = useCardStore(useShallow((state) => current.data
+    ? mergeCardRows(current.data.cards, state.rows, { seq: current.snapshotSeq, rowSeq: state.rowSeq })
+      .filter((card) => card.folderId === folderId && (includeCompleted || card.status !== 'done'))
+    : []));
   const data = useMemo(() => current.data ? { ...current.data,
-    cards: mergeCardRows(current.data.cards, rows, { seq: current.snapshotSeq, rowSeq }).filter((card) => card.folderId === folderId && (includeCompleted||card.status!=='done'))
-      .sort(compareStatusChange),
-  } : undefined, [current.data, current.snapshotSeq, rows, rowSeq, folderId,includeCompleted]);
+    cards: [...cards].sort(compareStatusChange),
+  } : undefined, [current.data, cards]);
   return {
     data,
     loading: current.loading,

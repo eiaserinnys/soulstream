@@ -8,6 +8,7 @@ import type { Session } from '../../api/types';
 import { useCardStore } from '../../store/cardStore';
 import { useLiveSignalStore } from '../../store/liveSignalStore';
 import { useSettingsStore } from '../../store/settingsStore';
+import { replaceEqualDeep } from '../../lib/structural-sharing';
 
 
 function useApi(): ApiClient | null {
@@ -25,7 +26,11 @@ function useLiveRead<T>(key: string, api: ApiClient | null, read: (api: ApiClien
     if (!api) return;
     const current = ++generation.current;
     readRef.current(api).then(
-      data => { if (generation.current === current) setState({ phase: 'ready', data, receivedAt: Date.now(), refreshFailed: false }); },
+      data => { if (generation.current === current) setState(previous => {
+        const shared = previous.phase === 'ready' ? replaceEqualDeep(previous.data, data) : data;
+        if (previous.phase === 'ready' && shared === previous.data && !previous.refreshFailed) return previous;
+        return { phase: 'ready', data: shared, receivedAt: Date.now(), refreshFailed: false };
+      }); },
       error => {
         if (generation.current !== current) return;
         const failure = liveFailure(error instanceof ApiHttpError ? error.status : undefined);
@@ -89,9 +94,13 @@ export function useLiveCards(ids: readonly string[]): LiveSource<LiveCardEntry[]
     }))));
   const online = useStreamReload(reload, event => event.cardId !== null && ids.includes(event.cardId));
   const rows = useCardStore(store => store.rows);
-  const read: LiveRead<LiveCardEntry[]> = state.phase === 'ready'
-    ? { ...state, data: state.data.map(entry => entry.deleted ? entry : { ...entry, card: rows[entry.id] ?? entry.card }) }
-    : state;
+  const previousRead = useRef<LiveRead<LiveCardEntry[]> | undefined>(undefined);
+  const read = useMemo(() => {
+    const next: LiveRead<LiveCardEntry[]> = state.phase === 'ready'
+      ? { ...state, data: state.data.map(entry => entry.deleted ? entry : { ...entry, card: rows[entry.id] ?? entry.card }) }
+      : state;
+    return previousRead.current = replaceEqualDeep(previousRead.current, next)!;
+  }, [state, rows]);
   return { read, online, retry };
 }
 

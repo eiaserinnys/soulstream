@@ -19,6 +19,7 @@ import {
   type PendingAttentionVersionState,
 } from '../lib/session-attention';
 import { captureAuthScope, subscribeAuthScope } from '../lib/auth-scope';
+import { replaceEqualDeep } from '../lib/structural-sharing';
 
 type FeedPageState = {
   hasMore: boolean;
@@ -207,7 +208,13 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   applyPersistentReport: (sessionId, entries, baseline) => set(state => {
     if (baseline && (state.scopeGeneration !== baseline.generation
       || state.persistentReportsBySession[sessionId] !== baseline.snapshot)) return state;
-    return { persistentReportsBySession: { ...state.persistentReportsBySession, [sessionId]: { entries } } };
+    const previous = state.persistentReportsBySession[sessionId];
+    let report = replaceEqualDeep(previous, { entries });
+    if (report === previous) {
+      if (baseline) return state;
+      report = { entries: previous.entries };
+    }
+    return { persistentReportsBySession: { ...state.persistentReportsBySession, [sessionId]: report } };
   }),
   setSessions: (list) =>
     set((state) => {

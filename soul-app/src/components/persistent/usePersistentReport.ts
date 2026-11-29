@@ -24,8 +24,8 @@ const isCardBoardEntry = (entry: PersistentReportEntry) =>
 export function usePersistentReport(sessionId: string | undefined, enabled: boolean, api: ApiClient | null,
   snapshot: PersistentReportEntry[] | undefined, pending: PendingOptimisticEvent | undefined,
   projectEntries?: (entries: PersistentReportEntry[]) => PersistentReportEntry[]) {
-  const live = useSessionStore(state => enabled && sessionId ? state.persistentReportsBySession[sessionId] : undefined);
-  const server = enabled ? live?.entries ?? snapshot ?? EMPTY_REPORT : EMPTY_REPORT;
+  const live = useSessionStore(state => enabled && sessionId ? state.persistentReportsBySession[sessionId]?.entries : undefined);
+  const server = enabled ? live ?? snapshot ?? EMPTY_REPORT : EMPTY_REPORT;
   const continuity = useOptionalLayoutContinuity();
   const memoryKey = JSON.stringify(['pas', sessionId]);
   const saved = continuity?.getViewState<{ reportKey?: string; reportIndex?: number }>(memoryKey);
