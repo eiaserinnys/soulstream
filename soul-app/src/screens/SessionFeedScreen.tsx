@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useContinuityScroll } from '../hooks/useContinuityScroll';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -50,6 +51,7 @@ export function SessionFeedScreen({
   reserveBottomSearchBarSpace?: boolean;
   reserveHomeComposerSpace?: boolean;
 }) {
+  const { t: translate } = useTranslation();
   const renderStartedAtMs = monotonicRenderTime();
   const t = useTokens();
   const device = useDeviceType();
@@ -96,9 +98,9 @@ export function SessionFeedScreen({
   const rows = useMemo(() => {
     if (catalogLoadState !== 'ready') return [];
     return [
-      ...groupRows('attention', '응답 필요', groups.attention),
-      ...groupRows('running', '실행 중', groups.running),
-      ...groupRows('review', '검수 대기', groups.review, feedPage.hasMore),
+      ...groupRows('attention', translate('app-shell:sessionFeedScreen.needsAReply'), groups.attention),
+      ...groupRows('running', translate('ui:chat.running'), groups.running),
+      ...groupRows('review', translate('cards:status.review'), groups.review, feedPage.hasMore),
     ];
   }, [catalogLoadState, feedPage.hasMore, groups]);
   const handleOpenSession = useCallback((sessionId: string) => {
@@ -122,7 +124,7 @@ export function SessionFeedScreen({
       return <Text style={styles.heading}>{item.title} · {item.count}{item.hasMore ? '+' : ''}</Text>;
     }
     if (item.kind === 'empty') {
-      return <Text style={styles.empty}>해당 세션이 없습니다.</Text>;
+      return <Text style={styles.empty}>{translate('app-shell:sessionFeedScreen.noMatchingSessions')}</Text>;
     }
     return (
       <SessionCardById
@@ -136,22 +138,22 @@ export function SessionFeedScreen({
   }, [active, visibleSessionIds, handleLongPress, handleOpenSession, narrowFeed, styles.empty, styles.heading]);
   const renderEmpty = useCallback(() => {
     if (catalogLoadState === 'loading') {
-      return <FrameLoading testID="session-feed-loading" text="세션을 불러오는 중입니다." />;
+      return <FrameLoading testID="session-feed-loading" text={translate('app-shell:sessionFeedScreen.loadingSessions')} />;
     }
     if (catalogLoadState === 'error') {
       return (
         <View style={styles.loadState}>
           <Text accessibilityRole="alert" style={styles.errorText}>
-            세션 목록을 불러오지 못했습니다.
+            {translate('app-shell:sessionFeedScreen.couldntLoadSessions')}
           </Text>
           <TouchableOpacity
             testID="session-feed-retry"
             accessibilityRole="button"
-            accessibilityLabel="세션 목록 다시 시도"
+            accessibilityLabel={translate('app-shell:sessionFeedScreen.retryLoadingSessions')}
             style={styles.retryButton}
             onPress={retryCatalog}
           >
-            <Text style={styles.retryButtonText}>다시 시도</Text>
+            <Text style={styles.retryButtonText}>{translate('ui:common.retry')}</Text>
           </TouchableOpacity>
         </View>
       );
@@ -167,16 +169,16 @@ export function SessionFeedScreen({
       ) : feedPage.status === 'error' ? (
         <View style={styles.loadState}>
           <Text accessibilityRole="alert" style={styles.errorText}>
-            세션을 더 불러오지 못했습니다.
+            {translate('app-shell:sessionFeedScreen.couldntLoadMoreSessions')}
           </Text>
           <TouchableOpacity
             testID="session-feed-page-retry"
             accessibilityRole="button"
-            accessibilityLabel="세션 더 불러오기 다시 시도"
+            accessibilityLabel={translate('app-shell:sessionFeedScreen.retryLoadingMoreSessions')}
             style={styles.retryButton}
             onPress={() => { void retryFeedPage(); }}
           >
-            <Text style={styles.retryButtonText}>다시 시도</Text>
+            <Text style={styles.retryButtonText}>{translate('ui:common.retry')}</Text>
           </TouchableOpacity>
         </View>
       ) : null}

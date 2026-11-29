@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/appI18n';
 import { createContext, useContext, useEffect, useRef } from 'react';
 import { Alert } from 'react-native';
 import type { SettingsCategory } from './settingsCategories';
@@ -44,9 +45,9 @@ export function useSettingsSaveScope(id: SettingsCategory, scope: SettingsSaveSc
 }
 
 export function confirmSettingsDiscard(action: () => void, onSaveScreen?: () => void) {
-  Alert.alert('저장하지 않은 변경', '입력을 버리거나 저장할 화면으로 돌아갈 수 있습니다.', [
-    { text: '계속 편집', style: 'cancel' },
-    ...(onSaveScreen ? [{ text: '저장할 화면으로', onPress: onSaveScreen }] : []),
-    { text: '버리기', style: 'destructive', onPress: action },
+  Alert.alert(translate('app-settings:settingsWorkspaceContext.unsavedChanges'), translate('app-settings:settingsWorkspaceContext.discardYourChangesOrGoBackTo'), [
+    { text: translate('settings:continueEditing'), style: 'cancel' },
+    ...(onSaveScreen ? [{ text: translate('app-settings:settingsWorkspaceContext.backToSave'), onPress: onSaveScreen }] : []),
+    { text: translate('app-settings:settingsWorkspaceContext.discard'), style: 'destructive', onPress: action },
   ]);
 }

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Text, View } from 'react-native';
 import { SessionCardById } from '../components/SessionCardById';
@@ -24,17 +25,18 @@ export function SearchRecents({
   onFolder(folderId: string): void;
   onOpenSession(sessionId: string): void;
 }) {
+  const { t: translate } = useTranslation();
   return (
     <View style={styles.recents}>
-      <Text style={styles.heading}>최근 검색</Text>
+      <Text style={styles.heading}>{translate('app-shell:searchScreenSupport.recentSearches')}</Text>
       <View style={styles.wrap}>
         {recentQueries.length === 0 ? (
-          <Text style={styles.muted}>아직 검색 기록이 없습니다.</Text>
+          <Text style={styles.muted}>{translate('app-shell:searchScreenSupport.noSearchHistoryYet')}</Text>
         ) : recentQueries.map((query) => (
           <AppGlassPressable
             key={query}
             contentStyle={styles.recentChip}
-            accessibilityLabel={`최근 검색, ${query}`}
+            accessibilityLabel={translate('app-shell:searchScreenSupport.recentSearchValue1', { value1: query })}
             onPress={() => onQuery(query)}
           >
             <Text style={styles.recentText}>{query}</Text>
@@ -43,12 +45,12 @@ export function SearchRecents({
       </View>
       {recentSessionIds.length > 0 ? (
         <>
-          <Text style={styles.heading}>최근 본 세션</Text>
+          <Text style={styles.heading}>{translate('app-shell:searchScreenSupport.recentlyViewedSessions')}</Text>
           {recentSessionIds.map((sessionId) => (
             <SessionCardById
               key={sessionId}
               sessionId={sessionId}
-              accessibilityLabelPrefix="최근 본 세션"
+              accessibilityLabelPrefix={translate('app-shell:searchScreenSupport.recentlyViewedSessions')}
               onPress={onOpenSession}
             />
           ))}
@@ -56,13 +58,13 @@ export function SearchRecents({
       ) : null}
       {folders.length > 0 ? (
         <>
-          <Text style={styles.heading}>폴더에서 찾기</Text>
+          <Text style={styles.heading}>{translate('app-shell:searchScreenSupport.searchInFolder')}</Text>
           <View style={styles.wrap}>
             {folders.map((folder) => (
               <AppGlassPressable
                 key={folder.id}
                 contentStyle={styles.recentChip}
-                accessibilityLabel={`${folder.name} 폴더로 검색 범위 제한`}
+                accessibilityLabel={translate('app-shell:searchScreenSupport.searchOnlyInValue1', { value1: folder.name })}
                 onPress={() => onFolder(folder.id)}
               >
                 <Text style={styles.recentText}>{folder.name}</Text>
@@ -90,6 +92,7 @@ export function SearchEmpty({
   styles: ReturnType<typeof makeSearchScreenStyles>;
   t: DesignTokens;
 }) {
+  const { t: translate } = useTranslation();
   return (
     <View style={styles.empty}>
       <Ionicons name={icon} size={t.iconSize.hero} color={t.colors.textMuted} />
@@ -97,11 +100,11 @@ export function SearchEmpty({
       <Text style={styles.emptyDetail}>{detail}</Text>
       {onLoadMore ? (
         <GlassButton
-          accessibilityLabel="검색 결과 더 불러오기"
+          accessibilityLabel={translate('app-shell:searchScreenSupport.loadMoreSearchResults')}
           onPress={onLoadMore}
           style={styles.more}
         >
-          <Text style={styles.moreText}>더 넓게 검색</Text>
+          <Text style={styles.moreText}>{translate('app-shell:searchScreenSupport.searchMoreBroadly')}</Text>
         </GlassButton>
       ) : null}
     </View>

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { createContext, useContext, useMemo, useRef, useState } from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useStore, type StoreApi } from 'zustand';
@@ -38,6 +39,7 @@ export function PersistentSessionProvider({ children, sessionIntent = false, onL
   children: React.ReactNode; sessionIntent?: boolean; onLeaveReady?: (leave: (() => void) | null) => void;
   onReportOpenReady?: (open: ((sessionId: string, entryKey: string, onOpen: () => void) => void) | null) => void;
 }) {
+  const { t: translate } = useTranslation();
   const [store] = useState(createPersistentSessionScene);
   const t = useTokens();
   const duo = useDuoSideBand();
@@ -83,7 +85,7 @@ export function PersistentSessionProvider({ children, sessionIntent = false, onL
       setLoading(true);
     }
     try {
-      if (!api) throw new Error('서버에 연결해 주세요.');
+      if (!api) throw new Error(translate('app-shell:persistentSessionContext.connectToAServer'));
       const reportState = useSessionStore.getState();
       const result = await api.listPersistentSessions();
       for (const session of result.sessions) {
@@ -107,8 +109,8 @@ export function PersistentSessionProvider({ children, sessionIntent = false, onL
     } catch {
       if (mode === 'startup') {
         setSheet(null);
-        if (!intent.current) useAppNoticeStore.getState().showNotice({ tone: 'error', title: '영구 세션을 불러오지 못했습니다.', message: '입구에서 다시 시도해 주세요.' });
-      } else if (mode !== 'portrait') { setError('영구 세션을 불러오지 못했습니다.'); setSheet('error'); }
+        if (!intent.current) useAppNoticeStore.getState().showNotice({ tone: 'error', title: translate('app-shell:persistentSessionContext.couldntLoadPersistentSessions'), message: translate('app-shell:persistentSessionContext.tryAgainFromTheSessionPicker') });
+      } else if (mode !== 'portrait') { setError(translate('app-shell:persistentSessionContext.couldntLoadPersistentSessions')); setSheet('error'); }
     } finally { if (mode !== 'portrait') { pending.current = null; setLoading(false); } }
   }
   React.useLayoutEffect(() => {
@@ -134,16 +136,16 @@ export function PersistentSessionProvider({ children, sessionIntent = false, onL
         onClose={() => setSheet(null)} registerCloseRequest={close => { closeAdd.current = close; }} />
         : <View testID="persistent-entry-dialog" style={{ flex: 1, justifyContent: 'center', padding: t.foundation.pageInset, gap: t.uiSpacing.lg }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm }}>
-            <Text style={{ flex: 1, ...t.foundation.typography.section, color: t.colors.textPrimary }}>영구 세션</Text>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="영구 세션 선택 닫기" onPress={() => setSheet(null)}
+            <Text style={{ flex: 1, ...t.foundation.typography.section, color: t.colors.textPrimary }}>{translate('persistent:session.title')}</Text>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={translate('app-shell:persistentSessionContext.closePersistentSessionPicker')} onPress={() => setSheet(null)}
               style={{ minHeight: t.hitTarget.min, minWidth: t.hitTarget.min, justifyContent: 'center', alignItems: 'flex-end' }}>
-              <Text style={{ ...t.foundation.typography.body, color: t.colors.accent }}>닫기</Text>
+              <Text style={{ ...t.foundation.typography.body, color: t.colors.accent }}>{translate('ui:common.close')}</Text>
             </TouchableOpacity>
           </View>
           {sheet === 'error' ? <>
             <Text testID="persistent-entry-error" style={{ ...t.foundation.typography.body, color: t.colors.errorText }}>{error}</Text>
-            <LiquidGlassButton accessibilityLabel="영구 세션 다시 조회" onPress={() => void requestEntry(destination.current, false, lastMode.current === 'choose')}>
-              <Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>다시 시도</Text>
+            <LiquidGlassButton accessibilityLabel={translate('app-shell:persistentSessionContext.reloadPersistentSessions')} onPress={() => void requestEntry(destination.current, false, lastMode.current === 'choose')}>
+              <Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{translate('ui:common.retry')}</Text>
             </LiquidGlassButton>
           </> : null}
           {sheet === 'choose' ? <ScrollView testID="persistent-entry-choose-scroll" style={{ flexGrow: 0, flexShrink: 1 }} showsVerticalScrollIndicator={false}>
@@ -162,7 +164,7 @@ export function PersistentSessionProvider({ children, sessionIntent = false, onL
 
 export function usePersistentSessionHost() {
   const host = useContext(Context);
-  if (!host) throw new Error('PersistentSessionProvider가 필요합니다.');
+  if (!host) throw new Error('PersistentSessionProvider가 필요합니다.'); // i18n-ignore: Internal provider invariant.
   return host;
 }
 export function useOptionalPersistentSessionHost() {

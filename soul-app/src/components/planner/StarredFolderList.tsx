@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useMemo, useState } from 'react';
 import {
   StyleSheet,
@@ -50,6 +51,7 @@ export function StarredFolderList({
   reordering?: boolean;
   rowVariant?: PlannerFolderRowVariant;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const pageIds = folders.map((folder) => folder.page.id);
@@ -130,7 +132,7 @@ export function StarredFolderList({
         )
       ))}
       {folders.length === 0 && !loading ? (
-        <View style={styles.stateRow}><Text style={styles.empty}>{error ?? '별표 카드가 없습니다.'}</Text></View>
+        <View style={styles.stateRow}><Text style={styles.empty}>{error ?? translate('app-shell:starredFolders.empty')}</Text></View>
       ) : null}
       {!loading && refreshRequired && error && folders.length > 0 ? (
         <View testID="starred-refresh-error" style={styles.stateRow}>

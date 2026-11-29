@@ -1,3 +1,6 @@
+import { clock24Options } from '../../../../packages/i18n/src/app';
+import { getAppLocale, translate } from '../../i18n/appI18n';
+import { useTranslation } from 'react-i18next';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -51,14 +54,14 @@ const providerLabels: Record<(typeof providerOrder)[number], string> = {
 };
 
 function nodeUpdatedLabel(node: AppUsageSummaryNode | null, loading: boolean): string | null {
-  if (loading) return '갱신 대기 중';
+  if (loading) return translate('persistent:usage.waitingUpdate');
   if (!node) return null;
   const source = node.stale ? node.staleSince ?? node.fetchedAt : node.fetchedAt;
   if (!source) return null;
   const date = new Date(source);
   if (!Number.isFinite(date.getTime())) return null;
-  const clock = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
-  return node.stale ? `수집 지연 · ${clock}` : `${clock} 갱신`;
+  const clock = date.toLocaleTimeString(getAppLocale(), clock24Options);
+  return node.stale ? translate('app-settings:nodeProviderSections.collectionDelayedValue1', { value1: clock }) : translate('app-settings:nodeProviderSections.value1Refreshed', { value1: clock });
 }
 
 function ProviderStatusRow({
@@ -68,6 +71,7 @@ function ProviderStatusRow({
   provider: (typeof providerOrder)[number];
   value: AppUsageSummaryProvider;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeClaudePoolStyles(t), [t]);
   const cells = providerQuotaCells(value);
@@ -79,8 +83,8 @@ function ProviderStatusRow({
       <View style={styles.accountIdentity}>
         <View style={[styles.statusDot, { backgroundColor: dotColor }]} />
         <Text style={styles.providerName}>{providerLabels[provider]}</Text>
-        {value.status === 'not_configured' ? <Text style={styles.rowMeta}>미설정</Text> : null}
-        {value.status === 'error' ? <Text style={[styles.statusBadge, styles.dangerBadge, { marginLeft: 'auto' }]}>조회 오류</Text> : null}
+        {value.status === 'not_configured' ? <Text style={styles.rowMeta}>{translate('accounts:common.unconfigured')}</Text> : null}
+        {value.status === 'error' ? <Text style={[styles.statusBadge, styles.dangerBadge, { marginLeft: 'auto' }]}>{translate('accounts:providers.loadError')}</Text> : null}
       </View>
     </View>
     {value.status === 'auto' && cells.some(Boolean)
@@ -101,6 +105,7 @@ export function NodeProviderSections({
   /** 중앙 계정이 바뀔 때마다 늘어난다. 늘어나면 이 노드의 목록과 사용량을 다시 읽는다. */
   centralRevision?: number;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const workspace = useSettingsWorkspace();
   const styles = useMemo(() => makeClaudePoolStyles(t), [t]);
@@ -191,13 +196,13 @@ export function NodeProviderSections({
   const content = <View testID="provider-panel" style={styles.accountList}>
     <View style={styles.listHeaderRow}>
       {updated ? <Text testID="provider-panel-updated" style={node?.stale ? styles.blockedBadge : styles.metaText}>{updated}</Text> : null}
-      {refreshFailed ? <Text testID="provider-panel-refresh-error" style={styles.refreshFailureText}>새로고침 실패</Text> : null}
+      {refreshFailed ? <Text testID="provider-panel-refresh-error" style={styles.refreshFailureText}>{translate('app-settings:nodeProviderSections.couldntRefresh')}</Text> : null}
       <GlassButton
         testID="provider-panel-refresh"
         iconOnly
         size="compact"
         borderRadius={t.foundation.radius.capsule}
-        accessibilityLabel="사용량 새로고침"
+        accessibilityLabel={translate('app-settings:nodeProviderSections.refreshUsage')}
         onPress={() => void refreshSummary()}
         busy={refreshing}
       >
@@ -210,6 +215,6 @@ export function NodeProviderSections({
   </View>;
 
   return workspace
-    ? <SettingsSection id="provider-groups" title="AI 연결과 사용량" flattened>{content}</SettingsSection>
+    ? <SettingsSection id="provider-groups" title={translate('app-settings:nodeProviderSections.aiConnectionsAndUsage')} flattened>{content}</SettingsSection>
     : content;
 }

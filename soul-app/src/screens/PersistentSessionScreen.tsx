@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useOptionalLayoutContinuity } from '../navigation/LayoutContinuityContext';
 import React, { useMemo, useState } from 'react';
 import { Alert, BackHandler, PanResponder, Platform, StyleSheet, Text, View, useWindowDimensions, type LayoutRectangle } from 'react-native';
@@ -67,6 +68,7 @@ export function PersistentSessionScreen(props: PersistentSessionScreenProps) {
   </ChatUiControllerProvider>;
 }
 function PersistentSessionContents({ active = true, chatActive = active, onOpenPhoneCard, onOpenPhoneReportWindow, onHome, inputComposerRef }: PersistentSessionScreenProps & { inputComposerRef: React.RefObject<ChatInputComposerHandle | null> }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const device = useDeviceType();
   const phone = device === 'phone';
@@ -182,11 +184,11 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
         const { cards } = await api.listCards(undefined, { includeCompleted: true });
         cardId = cards.find(card => card.number === cardNumber)?.id ?? null;
       } catch {
-        setNotice(`#${cardNumber} 카드를 불러오지 못했어.`);
+        setNotice(translate('app-shell:persistentSessionScreen.couldntLoadCardValue1', { value1: cardNumber }));
         return;
       }
       if (!cardId) {
-        setNotice(`#${cardNumber} 카드를 찾지 못했어.`);
+        setNotice(translate('app-shell:persistentSessionScreen.couldntFindCardValue1', { value1: cardNumber }));
         return;
       }
     }
@@ -214,20 +216,20 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   const rightControlsHeight = duoSideBand ? 0 : duoTopBand ? RAIL_CAPSULE_WIDTH + t.uiSpacing.sm : t.hitTarget.min;
   const railTokens = { spacingXs: t.spacing.xs, uiSpacingXs: t.uiSpacing.xs, uiSpacingSm: t.uiSpacing.sm, hitTargetMin: t.hitTarget.min };
   const pasActions: PhoneRailAction[] = [
-    ...(session?.node_id ? [{ id: 'usage', kind: 'status' as const, label: '주간 사용량',
-      menuLabel: showWeeklyUsage ? '주간 사용량 숨기기' : '주간 사용량 보기', icon: 'speedometer-outline' as const, selected: showWeeklyUsage,
+    ...(session?.node_id ? [{ id: 'usage', kind: 'status' as const, label: translate('persistent:usage.title'),
+      menuLabel: showWeeklyUsage ? translate('app-shell:persistentSessionScreen.hideWeeklyUsage') : translate('app-shell:persistentSessionScreen.showWeeklyUsage'), icon: 'speedometer-outline' as const, selected: showWeeklyUsage,
       onPress: () => useSettingsStore.getState().setPersistentSessionShowWeeklyUsage(serverUrl, email, !showWeeklyUsage) }] : []),
-    { id: 'tasks', kind: 'view', selected: scene === 'cards', label: scene === 'cards' ? 'PAS 대화로 돌아가기' : '카드 목록 보기', icon: 'list-outline',
+    { id: 'tasks', kind: 'view', selected: scene === 'cards', label: scene === 'cards' ? translate('app-shell:persistentSessionScreen.backToPersistentSessionChat') : translate('app-shell:persistentSessionScreen.viewCardList'), icon: 'list-outline',
       onPress: () => host.store.getState().toggleCards() },
-    { id: 'reports', kind: 'view', label: !hasReports ? '지금의 보고 없음' : reportsScene ? 'PAS 대화로 돌아가기' : '지금의 보고',
+    { id: 'reports', kind: 'view', label: !hasReports ? translate('app-shell:persistentSessionScreen.noCurrentReport') : reportsScene ? translate('app-shell:persistentSessionScreen.backToPersistentSessionChat') : translate('persistent:report.current'),
       icon: 'chatbubble-ellipses-outline', selected: reportsScene, badgeCount: reportCount, disabled: !hasReports,
       onPress: () => host.store.getState().toggleReports() },
   ];
   const railMenu: PhoneRailAction | null = railOverride?.length
     ? railMain.find(item => item.kind === 'menu') ?? null
-    : { id: 'menu', kind: 'menu', label: 'PAS 메뉴', icon: 'ellipsis-horizontal', onPress: pasMenu.show,
+    : { id: 'menu', kind: 'menu', label: translate('app-shell:persistentSessionScreen.persistentSessionMenu'), icon: 'ellipsis-horizontal', onPress: pasMenu.show,
       menuItems: pasMenu.items, menuTitle: pasMenu.title };
-  const railLayout = duoRailLayout({ exit: railBack?.disabled ? null : railBack ?? { id: 'home', kind: 'exit', label: '홈으로 돌아가기', icon: 'home-outline', onPress: onHome },
+  const railLayout = duoRailLayout({ exit: railBack?.disabled ? null : railBack ?? { id: 'home', kind: 'exit', label: translate('app-shell:persistentSessionScreen.backToHome'), icon: 'home-outline', onPress: onHome },
     screen: railOverride?.length ? railMain.filter(item => item.kind !== 'menu' && item.kind !== 'rare') : pasActions,
     nav: [], rare: railOverride?.length ? railMain.filter(item => item.kind === 'rare') : [], menu: railMenu,
     length: windowHeight, statusReserve: duoTopBand ? DUO_TOP_BAND_RAIL_TOP : getDuoRailTopOffset(windowWidth, windowHeight),
@@ -349,7 +351,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
     try {
       const saved = await savePersistentSessionSettings(api, session.session_id, { show_character: !display?.show_character });
       useChatStore.getState().applyPersistentDisplaySettings(session.session_id, persistentChatDisplaySettings(saved));
-    } catch { Alert.alert('캐릭터 표시를 저장하지 못했습니다', '다시 시도해 주세요.'); }
+    } catch { Alert.alert(translate('app-shell:persistentSessionScreen.couldntSaveCharacterVisibility'), translate('app-shell:persistentSessionScreen.tryAgain')); }
     finally { setSavingCharacter(false); }
   }
   const action = (icon: React.ComponentProps<typeof Ionicons>['name'], label: string, onPress: () => void, testID: string, selected?: boolean) =>
@@ -395,18 +397,18 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
         {phone
           ? <Text numberOfLines={1} style={{ flex: 1, ...t.foundation.typography.navigation, color: t.colors.textPrimary }}>{session?.agent_name ?? ''}</Text>
           : <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: t.spacing.lg }}>
-            <Text style={{ ...t.foundation.typography.navigation, color: t.colors.textPrimary }}>소울스트림</Text>
+            <Text style={{ ...t.foundation.typography.navigation, color: t.colors.textPrimary }}>{translate('sessions:productName')}</Text>
             <Text numberOfLines={1} style={{ flex: 1, ...t.foundation.typography.body, color: t.colors.textMuted }}>{session?.agent_name ?? ''}</Text>
           </View>}
         {!duoSideBand && !duoTopBand ? <>
-          {!phone ? action('home-outline', '홈으로 돌아가기', onHome, 'persistent-session-home') : null}
-          {!phone && hasMultiplePas ? action('swap-horizontal-outline', '영구 세션 선택', () => void host.requestEntry(() => {}, false, true), 'persistent-session-switch') : null}
-          {action(t.mode === 'light' ? 'moon-outline' : 'sunny-outline', '밝기 전환', () => void handleAppearanceChange(t.mode === 'light' ? 'dark' : 'light'), 'persistent-session-appearance')}
-          {!phone && session?.node_id ? action('speedometer-outline', '주간 사용량', () => {
+          {!phone ? action('home-outline', translate('app-shell:persistentSessionScreen.backToHome'), onHome, 'persistent-session-home') : null}
+          {!phone && hasMultiplePas ? action('swap-horizontal-outline', translate('app-shell:persistentSessionScreen.chooseAPersistentSession'), () => void host.requestEntry(() => {}, false, true), 'persistent-session-switch') : null}
+          {action(t.mode === 'light' ? 'moon-outline' : 'sunny-outline', translate('app-shell:persistentSessionScreen.switchAppearance'), () => void handleAppearanceChange(t.mode === 'light' ? 'dark' : 'light'), 'persistent-session-appearance')}
+          {!phone && session?.node_id ? action('speedometer-outline', translate('persistent:usage.title'), () => {
             useSettingsStore.getState().setPersistentSessionShowWeeklyUsage(serverUrl, email, !showWeeklyUsage);
           }, 'persistent-session-weekly-usage-toggle', showWeeklyUsage) : null}
-          {action('options-outline', '영구 세션 설정', () => setSettingsOpen(true), 'persistent-session-settings')}
-          {phone ? action('list-outline', scene === 'cards' ? 'PAS 대화로 돌아가기' : '카드 목록 보기', () => host.store.getState().toggleScene(), 'persistent-session-tasks') : null}
+          {action('options-outline', translate('app-shell:persistentSessionScreen.persistentSessionSettings'), () => setSettingsOpen(true), 'persistent-session-settings')}
+          {phone ? action('list-outline', scene === 'cards' ? translate('app-shell:persistentSessionScreen.backToPersistentSessionChat') : translate('app-shell:persistentSessionScreen.viewCardList'), () => host.store.getState().toggleScene(), 'persistent-session-tasks') : null}
         </> : null}
       </View>
       {!phone && hasWeeklyUsage && !usageInColumn && app && geometry ? <View testID="persistent-session-weekly-usage-seat" onLayout={event => {
@@ -464,7 +466,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
         left: geometry.toggle.left + (geometry.toggle.width - t.hitTarget.min) / 2,
         top: geometry.toggle.top + (geometry.toggle.height - t.hitTarget.min) / 2 }}>
         <LiquidGlassButton iconOnly size="compact" variant="plain" disabled={savingCharacter} testID="persistent-session-character-toggle"
-          accessibilityLabel={display?.show_character ? '캐릭터 숨기기' : '캐릭터 표시'}
+          accessibilityLabel={display?.show_character ? translate('persistent:session.hideCharacter') : translate('persistent:session.showCharacter')}
           onPress={() => void toggleCharacter()}>
           <MaterialCommunityIcons
             testID="persistent-session-character-toggle-icon"
@@ -473,7 +475,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
         </LiquidGlassButton>
       </View> : null}
       {!phone && !duoSideBand && !duoTopBand ? <View style={{ position: 'absolute', top: headerHeight, right: t.foundation.pageInset - (t.hitTarget.min - t.foundation.iconFrame.compact) / 2 }}>
-        {action('list-outline', scene === 'cards' ? 'PAS 대화로 돌아가기' : '카드 목록 보기', () => host.store.getState().toggleScene(), 'persistent-session-tasks')}
+        {action('list-outline', scene === 'cards' ? translate('app-shell:persistentSessionScreen.backToPersistentSessionChat') : translate('app-shell:persistentSessionScreen.viewCardList'), () => host.store.getState().toggleScene(), 'persistent-session-tasks')}
       </View> : null}
       {usageInColumn ? <View testID="persistent-session-usage-column" style={{ position: 'absolute',
         top: headerHeight + rightControlsHeight,
