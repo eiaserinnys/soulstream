@@ -76,7 +76,7 @@ export function CardDetailPane({ api, cardId, detailWidth, hideRightBorder = fal
   </View>;
 }
 
-export function CardConversationPane({ active, sessionId, onClose, hideChat = false, ownsSessionConnection = true, chatHeaderLeading, back, cardChat = false }: {
+export function CardConversationPane({ active, sessionId, onClose, hideChat = false, ownsSessionConnection = true, chatHeaderLeading, back, cardChat = false, cardId }: {
   active: boolean;
   sessionId?: string | null;
   onClose?: () => void;
@@ -85,12 +85,15 @@ export function CardConversationPane({ active, sessionId, onClose, hideChat = fa
   chatHeaderLeading?: React.ReactNode;
   back?: React.ReactNode;
   cardChat?: boolean;
+  cardId?: string | null;
 }) {
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
+  const detail = useCardStore(state => cardId ? state.details[cardId] : undefined);
+  const cardSessionCount = detail ? new Set([detail.card.assigneeSessionId, ...detail.sessions.map(session => session.agentSessionId)].filter(Boolean)).size : undefined;
   return <View testID="task-workspace-chat-pane" style={styles.chatPane}>
     {hideChat ? null : <ChatPane active={active} sessionId={sessionId} onClose={onClose}
-      ownsSessionConnection={ownsSessionConnection} headerLeading={back ?? chatHeaderLeading} presentation={cardChat ? 'manuscript' : 'default'} />}
+      ownsSessionConnection={ownsSessionConnection} headerLeading={back ?? chatHeaderLeading} presentation={cardChat ? 'manuscript' : 'default'} cardSessionCount={cardSessionCount} />}
   </View>;
 }
 
@@ -294,6 +297,7 @@ export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, act
       {step === 'chat' ? <CardConversationPane
         active={active}
         cardChat={!!cardId}
+        cardId={cardId}
         sessionId={selectedSessionId}
         onClose={onClose}
         ownsSessionConnection={ownsSessionConnection}
@@ -317,7 +321,7 @@ export function CardDetailChatPanes({ api, cardId, active, detailWidth, onClose,
 }) {
   return <>
     <CardDetailPane api={api} cardId={cardId} detailWidth={detailWidth} active={active} onClose={onClose} onOpenSession={onOpenSession} />
-    <CardConversationPane active={active} cardChat sessionId={sessionId} onClose={onCloseChat} hideChat={hideChat} ownsSessionConnection={ownsSessionConnection} />
+    <CardConversationPane active={active} cardChat cardId={cardId} sessionId={sessionId} onClose={onCloseChat} hideChat={hideChat} ownsSessionConnection={ownsSessionConnection} />
   </>;
 }
 
@@ -463,7 +467,7 @@ function FolderWorkspaceOverlayContent({ host, parentWidth }: { host: 'root' | '
             onOpenSession={setActiveSessionId}
             onOpenFolder={openFolder}
           />
-          <CardConversationPane active={visible} cardChat={!!cardId} />
+          <CardConversationPane active={visible} cardChat={!!cardId} cardId={cardId} />
         </>
       )}</DuoTopBandRailScope>
     </CardPanelOverlayFrame>

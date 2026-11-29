@@ -28,11 +28,12 @@ export const ChatPaneMinimumBottomPaddingContext = createContext<number | undefi
 /**
  * 우측 채팅 패널 — 상단 인라인 헤더(상태 도트 + 세션 이름) + ChatBody.
  */
-export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose, ownsSessionConnection = true, headerLeading, presentation = 'default' }: {
+export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose, ownsSessionConnection = true, headerLeading, presentation = 'default', cardSessionCount }: {
   active?: boolean; sessionId?: string | null; onClose?: () => void; ownsSessionConnection?: boolean;
   /** 헤더 왼쪽에 붙는 슬롯. 좁은 단일 열에서 상세로 돌아가는 버튼이 들어온다. */
   headerLeading?: React.ReactNode;
   presentation?: 'default' | 'manuscript';
+  cardSessionCount?: number;
 }) {
   const t = useTokens();
   const duo = useDuoSideBand();
@@ -94,7 +95,7 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
               {getSessionDisplayName(session, sessionId)}
             </Text>
             <View style={styles.spacer} />
-            {presentation === 'manuscript' ? <LiquidGlassButton iconOnly variant={showDetails ? 'paper' : 'plain'} accessibilityLabel="작업 세부" accessibilityState={{ selected: showDetails }} onPress={() => setDetails({ sessionId, visible: !showDetails })}><Ionicons name="list-outline" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton> : null}
+            {presentation === 'manuscript' ? <LiquidGlassButton iconOnly variant={showDetails ? 'paper' : 'plain'} accessibilityLabel="작업 세부" accessibilityState={{ selected: showDetails }} style={showDetails ? { backgroundColor: t.colors.secondaryAction, borderColor: t.colors.textMuted } : undefined} contentStyle={showDetails ? { backgroundColor: t.colors.secondaryAction } : undefined} onPress={() => setDetails({ sessionId, visible: !showDetails })}><Ionicons name="list-outline" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton> : null}
             <LiquidGlassButton iconOnly variant="plain" accessibilityLabel="세션 파일" onPress={() => setFilesOpen(true)}><Ionicons name="folder-open-outline" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton>
             <View ref={sessionMenuAnchor} collapsable={false}>
               <LiquidGlassButton iconOnly variant="plain" accessibilityLabel="세션 메뉴" onPress={() => menus.openSessionMenu({
@@ -129,7 +130,7 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
         </>}
       </TabletPaneHeader>
 
-      {filesOpen && sessionId ? <SessionFilesContent sessionId={sessionId} active={active} onHeader={setFilesHeader} /> : presentation === 'manuscript' && !sessionId ? <View style={styles.empty}><Text style={styles.titleEmpty}>세션을 선택하세요.</Text></View> : <View style={{ flex: 1 }}>
+      {filesOpen && sessionId ? <SessionFilesContent sessionId={sessionId} active={active} onHeader={setFilesHeader} /> : presentation === 'manuscript' && !sessionId ? <View style={styles.empty}><Text style={styles.titleEmpty}>{cardSessionCount === 0 ? '아직 시작된 세션이 없습니다.' : '세션을 선택하세요.'}</Text></View> : <View style={{ flex: 1 }}>
         {presentation === 'manuscript' ? <CardManuscriptFrame>{chat}</CardManuscriptFrame> : chat}
       </View>}
       <SessionSuccessionHost

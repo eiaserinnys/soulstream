@@ -135,8 +135,8 @@ export function ChatScreen({ route, navigation }: Props) {
       ),
       headerRight: () => (
         <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: cardChat ? t.spacing.sm : 0 }}>
-        {cardChat ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="작업 세부" accessibilityState={{ selected: showDetails }} style={[styles.headerMenu, showDetails && { backgroundColor: t.colors.surfaceCode, borderRadius: t.foundation.radius.capsule }]}
-          onPress={() => setDetails({ sessionId, visible: !showDetails })}><Ionicons name="list-outline" color={t.colors.accent} size={t.iconSize.navigation} /></TouchableOpacity> : null}
+        {cardChat ? <LiquidGlassButton iconOnly variant={showDetails ? 'paper' : 'plain'} accessibilityLabel="작업 세부" accessibilityState={{ selected: showDetails }} style={showDetails ? { backgroundColor: t.colors.secondaryAction, borderColor: t.colors.textMuted } : undefined} contentStyle={showDetails ? { backgroundColor: t.colors.secondaryAction } : undefined}
+          onPress={() => setDetails({ sessionId, visible: !showDetails })}><Ionicons name="list-outline" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton> : null}
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="세션 파일"
           style={styles.headerMenu} onPress={() => navigation.navigate('SessionFiles', { sessionId })}>
           <Ionicons name="folder-open-outline" color={t.colors.accent} size={t.iconSize.navigation} />

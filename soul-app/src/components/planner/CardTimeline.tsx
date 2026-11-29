@@ -84,7 +84,7 @@ export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseA
   const thread = buildThread(detail);
   return <View testID="card-timeline" style={styles.timeline}>{thread.flatMap((item, index) => {
     if (item.kind === 'milestone') return [<CardMilestone key={item.id} item={item} />];
-    if (item.kind === 'progress') return [<View key={item.id} style={index > 0 && thread[index - 1].kind === 'milestone' ? { marginTop: -t.uiSpacing.xs } : undefined}><CardProgress entries={item.entries} latest={item.latest} /></View>];
+    if (item.kind === 'progress') return [<View key={item.id} style={index > 0 && thread[index - 1].kind === 'milestone' ? { marginTop: -t.uiSpacing.lg } : undefined}><CardProgress entries={item.entries} latest={item.latest} /></View>];
     const ids = item.kind === 'request' ? ['request'] : item.kind === 'comments' ? item.comments.map(comment => `comment-${comment.id}`)
       : item.kind === 'report' ? [`report-${item.report.id}`] : [`question-${item.question.id}`, `answer-${item.question.id}`];
     return ids.flatMap(id => { const entry = byId.get(id); return entry ? [renderItem(entry)] : []; });

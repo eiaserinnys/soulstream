@@ -68,7 +68,7 @@ export function WorkspaceSessionColumn({
       {activeSession ? <V3SessionReviewBanner session={activeSession} onAcknowledged={onAcknowledgedReview}/> : null}
       <div className="v3-chat-content">
         {activeSession ? <PersistentSessionChatView sessionId={activeSession.agentSessionId} storeScope={storeScope} onSessionChange={onSessionChange} loadDisplaySettings={loadDisplaySettings} chatInputDisabled={chatInputDisabled} fileUploadUrl={fileUploadUrl} historyEnabled={historyEnabled} presentation={isCardChat?"manuscript":undefined} transcriptFallbackLayout={isCardChat?"fill":undefined} showWorkDetails={isCardChat?showDetails:undefined}/> :
-          <div className="v3-chat-empty"><span className="v3-emoji" aria-hidden="true">💬</span><strong>{isCardChat?t("sessions.chooseSession"):t("sessions.chooseDelegatedSession")}</strong>{!isCardChat?<p>{t("sessions.chatPersistent")}</p>:null}</div>}
+          <div className="v3-chat-empty"><span className="v3-emoji" aria-hidden="true">💬</span><strong>{isCardChat?t(cardSessionCount===0?"sessions.noStartedSessions":"sessions.chooseSession"):t("sessions.chooseDelegatedSession")}</strong>{!isCardChat?<p>{t("sessions.chatPersistent")}</p>:null}</div>}
       </div>
     </section>
   </>;

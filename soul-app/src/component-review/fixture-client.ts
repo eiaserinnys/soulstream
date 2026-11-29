@@ -92,6 +92,11 @@ const entryShellApi = {
   getPersistentSession: nativeSettingsReviewApi.getPersistentSession,
   getCard: async (cardId: string) => {
     const detail = await entryShellReviewApi.getCard(cardId);
+    const cardSessions = typeof window === 'undefined' ? null : new URLSearchParams(window.location?.search ?? '').get('cardSessions');
+    if (cardId === 'public-review-1' && (cardSessions === '0' || cardSessions === '2')) {
+      const selected = cardSessions === '0' ? [] : entryShellSessions.slice(0, 2);
+      return { ...detail, card: { ...detail.card, assigneeSessionId: selected[0]?.agentSessionId ?? null }, sessions: selected };
+    }
     if (cardId !== 'public-shell-card-owner') return detail;
     return {
       ...detail,

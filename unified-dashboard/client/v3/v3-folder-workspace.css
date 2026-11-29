@@ -541,6 +541,7 @@
 }
 
 .v3-chat-content > * { height: 100%; }
+[data-testid="v3-card-session-chat"] .v3-chat-content { padding-inline: var(--v3-space-4); }
 
 .v3-chat-empty {
   display: grid;

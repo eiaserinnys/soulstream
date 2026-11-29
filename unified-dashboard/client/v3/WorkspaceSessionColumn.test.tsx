@@ -94,8 +94,8 @@ function renderEmpty(extra:Record<string,unknown>){
  return text;
 }
 
-it("prompts for a session in card views without a status chip",()=>{
- expect(renderEmpty({cardSessionCount:0})).toBe("세션을 선택하세요.");
+it("shows whether the card has sessions before asking for a selection",()=>{
+ expect(renderEmpty({cardSessionCount:0})).toBe("아직 시작된 세션이 없습니다.");
  expect(renderEmpty({cardSessionCount:2})).toBe("세션을 선택하세요.");
 });
 

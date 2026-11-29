@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -16,6 +17,38 @@ from PIL import Image, ImageChops  # noqa: E402
 from parity_harness import FRAMES, BundleServer, Run, visible  # noqa: E402
 
 out.mkdir(parents=True, exist_ok=True)
+
+def glyph_rows(image, rect):
+    x0, x1 = max(0, math.floor(rect['left'])), min(image.width, math.ceil(rect['right']))
+    y0, y1 = max(0, math.floor(rect['top'])), min(image.height, math.ceil(rect['bottom']))
+    background = image.getpixel((x0, y0))
+    rows = [y for y in range(y0, y1) if any(
+        sum(abs(a - b) for a, b in zip(image.getpixel((x, y)), background)) > 60
+        for x in range(x0, x1))]
+    return (rows[0], rows[-1]) if rows else None
+
+def pixel_gaps(image, rects):
+    first, toggle, following = (glyph_rows(image, rects[key]) for key in ('first', 'toggle', 'following'))
+    if not all((first, toggle, following)):
+        return None
+    return {'inner': toggle[0] - first[1] - 1, 'outer': following[0] - toggle[1] - 1}
+
+def luminance(rgb):
+    def channel(value):
+        value /= 255
+        return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+    return sum(channel(value) * weight for value, weight in zip(rgb, (0.2126, 0.7152, 0.0722)))
+
+def contrast(a, b):
+    low, high = sorted((luminance(a), luminance(b)))
+    return (high + 0.05) / (low + 0.05)
+
+GLYPH_RECTS = """() => {
+  const milestones = [...document.querySelectorAll('[data-testid="pas-report-milestone-now"]')];
+  const buttons = [...document.querySelectorAll('[aria-label="경과 1건"], [aria-label="경과 2건"]')];
+  const box = el => { const r = el.getBoundingClientRect(); return {left:r.left, right:r.right, top:r.top, bottom:r.bottom}; };
+  return {first:box(milestones[0].children[1]), toggle:box(buttons[0].lastElementChild), following:box(milestones[1].children[1]), hitHeight:buttons[0].getBoundingClientRect().height};
+}"""
 
 BUTTON_JS = """(label) => [...document.querySelectorAll(`[aria-label="${label}"]`)].filter(el => el.getBoundingClientRect().width > 0).map(el => {
   const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
@@ -30,6 +63,7 @@ MORE_JS = """() => [...document.querySelectorAll('[aria-label="경과 더 보기
 with sync_playwright() as pw, BundleServer(bundle) as server:
     browser = pw.chromium.launch()
     run = Run(browser, server.base, out, "sel")
+    selected_colors = {}
     for frame in FRAMES:
         frame_id, width, _ = frame
         page = run.open(frame)
@@ -38,6 +72,9 @@ with sync_playwright() as pw, BundleServer(bundle) as server:
             page.get_by_test_id("settings-segment-card-detail-comments").wait_for(state="visible")
             page.wait_for_timeout(1500)
             run.shot(page, "history", frame_id)
+            rects = page.evaluate(GLYPH_RECTS)
+            pixels = pixel_gaps(Image.open(out / f"sel-history-{frame_id}.png").convert("RGB"), rects)
+            run.check(f"{frame_id}: glyph gap groups milestone and progress", pixels is not None and pixels['outer'] - pixels['inner'] >= 8 and rects['hitHeight'] >= 44, {'gaps': pixels, 'hitHeight': rects['hitHeight']})
             run.operations.setdefault("more", {})[frame_id] = page.evaluate(MORE_JS)
             measures = page.evaluate("""() => [...document.querySelectorAll('[data-testid="card-text-measure"]')].map(el => {
               const r = el.getBoundingClientRect(), p = el.parentElement.getBoundingClientRect(), cs = getComputedStyle(el);
@@ -112,12 +149,21 @@ with sync_playwright() as pw, BundleServer(bundle) as server:
                 page.evaluate("() => document.activeElement && document.activeElement.blur()")
                 page.wait_for_timeout(1200)
                 run.operations.setdefault("details_button_on_away", {})[frame_id] = page.evaluate(BUTTON_JS, "작업 세부")
+                run.shot(page, "card-chat-on-away", frame_id)
                 if box:
                     page.screenshot(path=str(out / f"sel-details-button-on-away-{frame_id}.png"), clip=clip)
                     before_image = Image.open(out / f"sel-details-button-off-{frame_id}.png").convert("RGB")
                     after_image = Image.open(out / f"sel-details-button-on-away-{frame_id}.png").convert("RGB")
                     changed = ImageChops.difference(before_image, after_image).getbbox() is not None
                     run.check(f"{frame_id}: details on remains visibly distinct after pointer leaves", changed, {"off": before, "on": run.operations["details_button_on_away"][frame_id]})
+                    screenshot = Image.open(out / f"sel-card-chat-on-away-{frame_id}.png").convert("RGB")
+                    center_x = round(box['x'] + box['width'] / 2)
+                    center_y = round(box['y'] + box['height'] / 2)
+                    surface = screenshot.getpixel((center_x, center_y - 14))
+                    header = screenshot.getpixel((center_x, max(0, round(box['y']) - 6)))
+                    edge = min((screenshot.getpixel((x, center_y)) for x in range(max(0, round(box['x']) - 4), min(screenshot.width, round(box['x']) + 5))), key=luminance)
+                    selected_colors[frame_id] = surface
+                    run.check(f"{frame_id}: selected background and border contrast", contrast(surface, header) >= 1.2 and sum(abs(a-b) for a,b in zip(edge, surface)) > 30, {'surface': surface, 'header': header, 'border': edge, 'contrast': contrast(surface, header)})
         except Exception as error:  # noqa: BLE001
             run.check(f"{frame_id}: card chat", False, str(error).splitlines()[0])
             try:
@@ -126,6 +172,32 @@ with sync_playwright() as pw, BundleServer(bundle) as server:
                 pass
         finally:
             page.context.close()
+    run.check("phone and iPad share selected background", len(selected_colors) == 3 and len(set(selected_colors.values())) == 1, selected_colors)
+    for count in (0, 2):
+        page = run.open(FRAMES[2], query=f"&cardSessions={count}")
+        try:
+            page.get_by_test_id("postit-open-public-review-1").first.click()
+            pane = page.get_by_test_id("task-workspace-chat-pane")
+            message = "아직 시작된 세션이 없습니다." if count == 0 else "세션을 선택하세요."
+            pane.get_by_text(message, exact=True).wait_for(state="visible")
+            run.shot(page, f"sessions-{count}", "ipad-landscape")
+            run.check(f"card with {count} sessions shows correct empty state", True, message)
+        except Exception as error:  # noqa: BLE001
+            run.check(f"card with {count} sessions shows correct empty state", False, str(error).splitlines()[0])
+        finally:
+            page.context.close()
+    page = run.open(FRAMES[0], section="section=pasReport&state=review&theme=light&safeArea=fixture")
+    try:
+        page.get_by_label("경과 1건").first.scroll_into_view_if_needed()
+        page.wait_for_timeout(500)
+        run.shot(page, "report-history", "phone")
+        report_rects = page.evaluate(GLYPH_RECTS)
+        report_gaps = pixel_gaps(Image.open(out / "sel-report-history-phone.png").convert("RGB"), report_rects)
+        run.check("report progress grouping remains at least as distinct", report_gaps is not None and report_gaps['outer'] - report_gaps['inner'] >= 7, report_gaps)
+    except Exception as error:  # noqa: BLE001
+        run.check("report progress grouping remains at least as distinct", False, str(error).splitlines()[0])
+    finally:
+        page.context.close()
     browser.close()
     (out / "sel-result.json").write_text(json.dumps({"checks": run.checks, "notes": run.notes, "shots": run.shots, "operations": run.operations}, ensure_ascii=False, indent=2))
     print(json.dumps({"checks": run.checks, "notes": run.notes, "operations": run.operations}, ensure_ascii=False, indent=2)[:6000])

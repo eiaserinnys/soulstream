@@ -746,6 +746,103 @@ for (const width of [1440, 390]) {
 }
 
 for (const width of [1440, 390] as const) {
+  test(`재검수 경과 실패 줄의 정렬 · ${width}`, async ({ page }) => {
+    const harness = await openScreen(page, width, "light", { height: 844 });
+    await openWindow(page);
+    harness.failProgress(ID.review, true);
+    await harness.touchCard(ID.review, () => {});
+    const reportError = dialogOf(page).getByRole("alert").filter({ hasText: "경과를 불러오지 못했습니다." });
+    await expect(reportError).toBeVisible();
+    if (width === 1440) {
+      const edges = await reportError.evaluate(element => {
+        const range = document.createRange(); range.selectNodeContents(element.querySelector("span")!.firstChild!);
+        const decide = element.parentElement!.querySelector(".pas-rt-decide")!;
+        const buttons = [...decide.querySelectorAll<HTMLElement>('[data-slot="button"]')].filter(node => node.offsetParent);
+        return { text: range.getBoundingClientRect().left, button: element.querySelector('[data-slot="button"]')!.getBoundingClientRect().right,
+          first: buttons[0].getBoundingClientRect().left, last: buttons.at(-1)!.getBoundingClientRect().right };
+      });
+      expect(Math.abs(edges.text - edges.first)).toBeLessThanOrEqual(1);
+      expect(Math.abs(edges.button - edges.last)).toBeLessThanOrEqual(1);
+    }
+    await shot(page, `sel2-report-progress-error-${width}`);
+    await dialogOf(page).getByTestId("pas-rt-open-card-panel").click();
+    const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
+    const error = detail.getByRole("alert").filter({ hasText: "경과를 불러오지 못했습니다." });
+    await expect(error).toBeVisible();
+    const edges = await detail.evaluate(root => {
+      const error = root.querySelector('.pas-rt-progress-error')!;
+      const range = document.createRange(); range.selectNodeContents(error.querySelector('span')!.firstChild!);
+      let pill: Element | null = root.querySelector('.v3-card-composer-slot textarea');
+      while (pill && pill.parentElement && !pill.parentElement.classList.contains('v3-card-comment-dock')) pill = pill.parentElement;
+      return { text: range.getBoundingClientRect().left, button: error.querySelector('[data-slot="button"]')!.getBoundingClientRect().right,
+        left: pill!.getBoundingClientRect().left, right: pill!.getBoundingClientRect().right };
+    });
+    expect(Math.abs(edges.text - edges.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(edges.button - edges.right)).toBeLessThanOrEqual(1);
+    await shot(page, `sel2-card-progress-error-${width}`);
+  });
+  test(`재검수 카드 채팅 질문과 입력 줄 여백 · ${width}`, async ({ page }) => {
+    await openScreen(page, width, "light", { height: 844 });
+    await openWindow(page);
+    await dialogOf(page).getByTestId("pas-rt-open-card-panel").click();
+    const workspace = page.getByTestId("v3-card-workspace");
+    await workspace.getByRole("tab", { name: /^세션/ }).click();
+    await workspace.getByTestId("card-session-virtual").getByText("세라피엘").first().click();
+    const chat = workspace.getByTestId("v3-card-session-chat");
+    await expect(chat).toContainText("검수할 장면을 확인했나요?");
+    const edges = await chat.evaluate(column => {
+      const question = [...column.querySelectorAll('div')].find(node => node.className.includes('rounded-floor') && node.textContent?.startsWith('질문') && node.textContent.includes('검수할 장면을 확인했나요?'))!;
+      const questionText = [...question.querySelectorAll('*')].find(node => node.children.length === 0 && node.textContent?.trim() === '검수할 장면을 확인했나요?')!;
+      const message = [...column.querySelectorAll('[data-slot="chat-body"]')].find(node => node.textContent?.includes('화면 검수를 마쳤습니다.'))!;
+      const input = column.querySelector('[data-testid="chat-input"]')!;
+      const textLeft = (node: Element) => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect().left; };
+      const pane = column.getBoundingClientRect(), q = question.getBoundingClientRect(), i = input.getBoundingClientRect();
+      return { left: pane.left, right: pane.right, qLeft: q.left, qRight: q.right, iLeft: i.left, iRight: i.right,
+        questionText: textLeft(questionText), messageText: textLeft(message) };
+    });
+    expect(edges.qLeft - edges.left).toBeGreaterThanOrEqual(16);
+    expect(edges.right - edges.qRight).toBeGreaterThanOrEqual(16);
+    expect(edges.iLeft - edges.left).toBeGreaterThanOrEqual(16);
+    expect(edges.right - edges.iRight).toBeGreaterThanOrEqual(16);
+    expect(Math.abs(edges.questionText - edges.messageText)).toBeLessThanOrEqual(1);
+    await shot(page, `sel2-card-chat-question-${width}`);
+  });
+}
+
+for (const count of [0, 2] as const) {
+  test(`재검수 카드 세션 ${count}개 빈 상태`, async ({ page }) => {
+    const fixture = buildPasThreadFixture();
+    const detail = fixture.details[ID.review];
+    detail.sessions = detail.sessions.slice(0, count);
+    detail.card.assigneeSessionId = count ? detail.sessions[0].sessionId : null;
+    await openScreen(page, 1440, "light", { fixture });
+    await openWindow(page);
+    await dialogOf(page).getByTestId("pas-rt-open-card-panel").click();
+    const chat = page.getByTestId("v3-card-session-chat");
+    await expect(chat).toContainText(count ? "세션을 선택하세요." : "아직 시작된 세션이 없습니다.");
+    await shot(page, `sel2-card-sessions-${count}`);
+  });
+}
+
+for (const width of [1440, 390] as const) {
+  test(`재검수 PAS 채팅 로딩과 빈 대화 · ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await installChatUiRoutes(page, { ui: false, count: 0, theme: "light" });
+    await page.route("**/api/sessions/*/timeline?*", async route => { await held; await route.fulfill({ json: { messages: [], next_cursor: null } }); });
+    await page.goto(`/persistent/${chatUiSession}`);
+    try {
+      await page.getByTestId("chat-input").first().waitFor();
+      await shot(page, `sel2-pas-chat-loading-${width}`);
+      release();
+      await page.waitForTimeout(1000);
+      await shot(page, `sel2-pas-chat-empty-${width}`);
+    } finally { release(); }
+  });
+}
+
+for (const width of [1440, 390] as const) {
   test(`카드 요청의 짧은 글과 긴 글 · ${width}`, async ({ page }) => {
     const fixture = buildPasThreadFixture();
     fixture.details[ID.review].card.request = "짧은 원 요청입니다.";
