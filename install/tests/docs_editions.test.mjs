@@ -132,6 +132,15 @@ for (const base of ['README', 'docs/guide/installation']) {
       });
     }
 
+    if (language === 'zh-Hans') {
+      test(`${path} uses Simplified Chinese quotation marks`, () => {
+        const text = read(file);
+        const prose = text.replace(blocks, '').replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, '');
+        const readerText = [prose, ...mermaidLabels(text), isReadme ? firstRequest(text) : ''];
+        assert.doesNotMatch(readerText.join('\n'), /[「」『』]/);
+      });
+    }
+
     if (language !== 'ko') {
       test(`${path} keeps Hangul in the language switcher only`, () => {
         const body = read(file).split(/\r?\n/).filter((line) => line !== switcher).join('\n');
