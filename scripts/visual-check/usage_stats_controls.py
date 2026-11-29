@@ -42,7 +42,7 @@ from playwright.sync_api import Page, sync_playwright
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DIST_ROOT = REPO_ROOT / "unified-dashboard" / "dist"
-VIEWPORTS = ((320, 700), (360, 800), (376, 812), (390, 844), (430, 932), (431, 900), (703, 900), (820, 1180), (1180, 820))
+VIEWPORTS = ((320, 700), (360, 800), (376, 812), (390, 844), (430, 932), (431, 900), (703, 900), (711, 900), (820, 1180), (1180, 820))
 THEMES = ("light", "dark")
 PICKERS = (("model", "모델별"), ("project", "프로젝트별"))
 TOLERANCE = 1.0
@@ -121,6 +121,20 @@ MEASURE_SCRIPT = """
     };
   };
   const q = id => document.querySelector(`[data-testid="${id}"]`);
+  const track = (el, first, last) => {
+    const style = getComputedStyle(el);
+    let ancestor = el.parentElement;
+    while (ancestor && getComputedStyle(ancestor).backgroundColor === 'rgba(0, 0, 0, 0)') ancestor = ancestor.parentElement;
+    return {
+      frame: box(el), wrapper: box(el.parentElement),
+      first: box(q(`settings-segment-usage-stats-${first}-visual`)),
+      last: box(q(`settings-segment-usage-stats-${last}-visual`)),
+      background: style.backgroundColor,
+      parentBackground: ancestor ? getComputedStyle(ancestor).backgroundColor : null,
+      borderWidth: px(style.borderLeftWidth), borderColor: style.borderLeftColor,
+      padding: px(style.paddingLeft),
+    };
+  };
   // 9) 세그먼트 칩의 보이는 글자와 접근성 이름(aria-label)을 함께 잰다.
   const segment = id => {
     const button = q(`settings-segment-usage-stats-${id}`);
@@ -162,6 +176,11 @@ MEASURE_SCRIPT = """
   const doc = document.documentElement;
   return {
     row: box(row), card: box(card), picker: box(button), button: box(button),
+    tracks: {
+      view: track(button, 'view-model', 'view-project'),
+      measure: track(measure, 'measure-tokens', 'measure-cost'),
+      cache: track(cache, 'cache-read-exclude', 'cache-read-include'),
+    },
     bundle: bundle ? box(bundle) : null,
     filters: box(filters), filterButtons: Array.from(filters.querySelectorAll('[role="button"]')).map(el => {
       const ancestors = []; let node = el;
@@ -214,6 +233,15 @@ def judge(measurement: dict) -> tuple[list[str], dict]:
     failures = []
     row, view, measure, cache, filters = (measurement[k] for k in ("row", "picker", "measure", "cache", "filters"))
     groups = (view, measure, cache)
+    for name, track in measurement['tracks'].items():
+        frame, wrapper, first, last = (track[key] for key in ('frame', 'wrapper', 'first', 'last'))
+        if abs(frame['left'] - wrapper['left']) > 1 or abs(frame['right'] - wrapper['right']) > 1:
+            failures.append(f"보이는 트랙이 틀 폭을 채우지 못했다: {name}")
+        inset = track['padding'] + track['borderWidth']
+        if abs(first['left'] - frame['left'] - inset) > 1 or abs(frame['right'] - last['right'] - inset) > 1:
+            failures.append(f"보이는 버튼이 트랙 폭을 채우지 못했다: {name}")
+        if track['background'] == track['parentBackground'] and (track['borderWidth'] == 0 or track['borderColor'] == track['parentBackground']):
+            failures.append(f"트랙 경계가 배경과 구분되지 않는다: {name}")
     rows = []
     for group in groups:
         if rows and same_line(rows[-1][-1], group):

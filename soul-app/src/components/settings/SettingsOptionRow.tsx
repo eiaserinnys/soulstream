@@ -30,7 +30,7 @@ export function SettingsOptionRow({ selected, options, onSelect, emptyLabel, lab
   const selectedOption = items.find(option => option.id === selected);
   const description = (option: SettingsOption) => option.reason ?? (option.available === false ? '현재 사용 불가' : null);
   const choose = (id: string) => { onSelect(id); setOpen(false); setQuery(''); };
-  const selectedText = <Text numberOfLines={truncateSelected ? 1 : undefined} style={[styles.body, truncateSelected && { flexShrink: 1 }, minimumLabel && { position: 'absolute', left: 0, right: 0 }]}>{selectedOption?.label ?? '선택하세요'}{selectedOption && description(selectedOption) ? ' · ' : ''}{selectedOption && description(selectedOption) ? <Text style={styles.meta}>{description(selectedOption)}</Text> : null}</Text>;
+  const selectedText = <Text numberOfLines={truncateSelected ? 1 : undefined} style={truncateSelected ? [styles.body, { flexShrink: 1 }, minimumLabel && { position: 'absolute', left: 0, right: 0 }] : styles.body}>{selectedOption?.label ?? '선택하세요'}{selectedOption && description(selectedOption) ? ' · ' : ''}{selectedOption && description(selectedOption) ? <Text style={styles.meta}>{description(selectedOption)}</Text> : null}</Text>;
   const large = pickerMode === 'picker' || items.length > 5 || items.some(option => option.label.length > 24);
   if (loading) return <View>
     <GlassButton borderRadius={t.radius.floor} busy accessibilityLabel={`${label} 불러오는 중`} onPress={() => undefined}>

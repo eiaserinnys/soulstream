@@ -304,6 +304,13 @@ mountMockup(React.createElement(I18nextProvider, { i18n: createI18n("ko") },
       await expect(rows).toHaveCount(11);
       const result = await stats.evaluate(element => {
         const groups = ["보기", "표시 값", "캐시 읽기"].map(name => element.querySelector(`[role="group"][aria-label="${name}"]`));
+        const surfaces = groups.map(group => {
+          const style = getComputedStyle(group!);
+          let parent = group!.parentElement;
+          while (parent && getComputedStyle(parent).backgroundColor === "rgba(0, 0, 0, 0)") parent = parent.parentElement;
+          return { background: style.backgroundColor, parent: parent ? getComputedStyle(parent).backgroundColor : null,
+            outline: parseFloat(style.outlineWidth), outlineColor: style.outlineColor };
+        });
         const filters = element.querySelector(".usage-stats-filters");
         const ordered = [...groups, filters].every((item, index, items) => index === 0 || Boolean((items[index - 1]?.compareDocumentPosition(item!) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING));
         const labels = groups.flatMap(group => Array.from(group?.querySelectorAll("button") ?? []).map(button => {
@@ -314,12 +321,14 @@ mountMockup(React.createElement(I18nextProvider, { i18n: createI18n("ko") },
         const colors = Array.from(element.querySelectorAll(".usage-stats-share-row"))
           .filter(row => row.textContent?.includes("fixture-model-"))
           .map(row => getComputedStyle(row.querySelector(".usage-stats-share-fill")!).backgroundColor);
-        return { ordered, labels, colors };
+        return { ordered, labels, colors, surfaces };
       });
       expect(result.ordered).toBe(true);
       expect(result.labels).toHaveLength(6);
       expect(result.labels.every(label => label.lines === 1 && !label.overflow)).toBe(true);
       expect(new Set(result.colors).size).toBe(11);
+      expect(result.surfaces.every(surface => surface.outline > 0 && surface.outlineColor !== surface.parent
+        || surface.background !== "rgba(0, 0, 0, 0)" && surface.background !== surface.parent)).toBe(true);
     } catch (error) {
       failures.push(`${width}px: ${String(error)}`);
     } finally {

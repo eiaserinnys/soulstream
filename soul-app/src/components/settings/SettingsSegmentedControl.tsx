@@ -63,7 +63,7 @@ export function SettingsSegmentedControl<T extends string>({
   return (
     <View testID={`settings-segment-${id}-track`}
       onLayout={evenRows ? event => setTrackWidth(event.nativeEvent.layout.width) : undefined}
-      style={[variant === 'detail' ? styles.detailTrack : styles.track, (wrap || evenRows) && styles.wrapTrack]}>
+      style={[variant === 'detail' ? styles.detailTrack : styles.track, intrinsicOptions && variant === 'settings' && styles.intrinsicTrack, (wrap || evenRows) && styles.wrapTrack]}>
       {options.map((option) => {
         const selected = option.value === value;
         return (
@@ -135,6 +135,12 @@ function makeStyles(t: DesignTokens) {
       backgroundColor: t.colors.surfaceMuted,
     },
     detailTrack: { flexDirection: 'row', alignItems: 'stretch', gap: t.uiSpacing.xs },
+    intrinsicTrack: {
+      backgroundColor: t.colors.surface,
+      borderColor: t.colors.border,
+      borderWidth: StyleSheet.hairlineWidth,
+      padding: t.spacing.xxs - StyleSheet.hairlineWidth,
+    },
     hitTarget: {
       flex: 1,
       minHeight: t.hitTarget.min,
