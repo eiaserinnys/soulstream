@@ -37,7 +37,7 @@ it("shows the Simplified Chinese result of a completed storage check", async () 
   document.body.append(container);
   root = createRoot(container);
   const i18n = createI18n("zh-Hans");
-  flushSync(() => root.render(createElement(I18nextProvider, { i18n }, createElement(FileStorageTab, { request }))));
+  flushSync(() => root.render(createElement(I18nextProvider, { i18n }, createElement<{ request?: typeof fetch }>(FileStorageTab, { request }))));
   await settle();
   click(container.querySelector("section")!, i18n.t("admin.storage.check"));
   await settle();

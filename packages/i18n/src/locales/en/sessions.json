@@ -205,11 +205,9 @@
   "contextGuidance": "Instructions",
   "contextDefaults": "Default environment",
   "materialsNone": "None",
-  "deleteError": {
-    "notFound": "The session was not found.",
-    "rejected": "The node rejected the request to delete the session.",
-    "requiresStop": "Stop the session before deleting it.",
-    "nodeConnecting": "Try again once the node connects.",
-    "http": "Could not delete the session ({{status}})."
-  }
+  "deleteErrorNotFound": "The session was not found.",
+  "deleteErrorRejected": "The node rejected the request to delete the session.",
+  "deleteErrorRequiresStop": "Stop the session before deleting it.",
+  "deleteErrorNodeConnecting": "Try again once the node connects.",
+  "deleteErrorHttp": "Could not delete the session ({{status}})."
 }

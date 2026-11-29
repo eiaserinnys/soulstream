@@ -3,10 +3,10 @@ import { readServerError } from "@seosoyoung/soul-ui/lib/server-http-error";
 import { HttpResponseError } from "./http-response-error";
 
 const deleteErrorKeys = new Map([
-  ["SESSION_NOT_FOUND", "sessions.deleteError.notFound"],
-  ["SESSION_DELETE_REJECTED", "sessions.deleteError.rejected"],
-  ["SESSION_DELETE_REQUIRES_STOP", "sessions.deleteError.requiresStop"],
-  ["SESSION_DELETE_NODE_CONNECTING", "sessions.deleteError.nodeConnecting"],
+  ["SESSION_NOT_FOUND", "sessions.deleteErrorNotFound"],
+  ["SESSION_DELETE_REJECTED", "sessions.deleteErrorRejected"],
+  ["SESSION_DELETE_REQUIRES_STOP", "sessions.deleteErrorRequiresStop"],
+  ["SESSION_DELETE_NODE_CONNECTING", "sessions.deleteErrorNodeConnecting"],
 ]);
 
 export async function deleteSessions(sessionIds: string[], t: ReturnType<typeof useTranslation>["t"]): Promise<void> {
@@ -21,6 +21,6 @@ export async function deleteSessions(sessionIds: string[], t: ReturnType<typeof 
   if (failed) {
     const { code, message } = readServerError(await failed.json().catch(() => null));
     const key = code === undefined ? undefined : deleteErrorKeys.get(code);
-    throw new HttpResponseError(key ? t(key) : message ?? t("sessions.deleteError.http", { status: failed.status }), failed.status);
+    throw new HttpResponseError(key ? t(key) : message ?? t("sessions.deleteErrorHttp", { status: failed.status }), failed.status);
   }
 }

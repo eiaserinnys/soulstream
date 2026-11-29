@@ -1,6 +1,15 @@
 import { isRecord } from "@soulstream/wire-schema/json-record";
 
-export function readServerError(payload: unknown) {
+type ServerErrorFields = {
+  code?: string;
+  reason?: string;
+  message?: string;
+  nestedMessage?: string;
+  params?: Record<string, unknown>;
+  issues?: unknown[];
+};
+
+export function readServerError(payload: unknown): ServerErrorFields {
   if (!isRecord(payload)) return {};
   const detail = payload.detail;
   const nested = isRecord(detail) && isRecord(detail.error) ? detail.error : undefined;
@@ -18,7 +27,7 @@ export function readServerError(payload: unknown) {
 }
 
 export class ServerHttpError extends Error {
-  constructor(readonly status: number, readonly failure: ReturnType<typeof readServerError>) {
+  constructor(readonly status: number, readonly failure: ServerErrorFields) {
     super(failure.message ?? `HTTP ${status}`);
   }
 }

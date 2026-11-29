@@ -205,11 +205,9 @@
   "contextGuidance": "指令",
   "contextDefaults": "默认执行环境",
   "materialsNone": "无",
-  "deleteError": {
-    "notFound": "找不到会话。",
-    "rejected": "节点拒绝了删除会话的请求。",
-    "requiresStop": "请先停止会话，再删除。",
-    "nodeConnecting": "请在节点连接后重试。",
-    "http": "无法删除会话（{{status}}）。"
-  }
+  "deleteErrorNotFound": "找不到会话。",
+  "deleteErrorRejected": "节点拒绝了删除会话的请求。",
+  "deleteErrorRequiresStop": "请先停止会话，再删除。",
+  "deleteErrorNodeConnecting": "请在节点连接后重试。",
+  "deleteErrorHttp": "无法删除会话（{{status}}）。"
 }
