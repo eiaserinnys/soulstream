@@ -69,7 +69,7 @@ function collectPackageClosure(includeTypeOnly: boolean): PackageClosure {
       const importedFile = resolveRelativePackageImport(importer, specifier);
       if (!importedFile) continue;
       packageFiles.add(relativePosix(repoRoot, importedFile));
-      if (!scanned.has(importedFile)) pending.push(importedFile);
+      if (!importedFile.endsWith('.json') && !scanned.has(importedFile)) pending.push(importedFile);
     }
   }
 
@@ -173,6 +173,29 @@ test('skips type-only imports and re-exports', () => {
   expect(moduleSpecifiers(importer, sourceText)).toEqual([]);
 });
 
+test('TestFlight detects changes to all shared app sources', () => {
+  const workflow = fs.readFileSync(path.join(repoRoot, '.github/workflows/soul-app-testflight.yml'), 'utf8');
+  const pathspecs = workflow.match(/input_paths=\(\s*([\s\S]*?)\n\s*\)/)?.[1] ?? '';
+  const packagePaths = [...pathspecs.matchAll(/^\s*'(packages\/[^']+)'\s*$/gm)]
+    .map((match) => match[1]);
+  const uncovered = [...packageClosure(true).packageFiles]
+    .filter((file) => !packagePaths.some((folder) => file === folder || file.startsWith(`${folder}/`)))
+    .sort();
+
+  expect(uncovered).toEqual([]);
+});
+
+test('JSON imports require their own EAS allowlist entries', () => {
+  const importer = path.join(packagesRoot, 'i18n', 'src', 'app.ts');
+  const files = moduleSpecifiers(importer, "import strings from './locales/ko/auth.json';")
+    .map((specifier) => resolveRelativePackageImport(importer, specifier))
+    .filter((file): file is string => file !== null)
+    .map((file) => relativePosix(repoRoot, file));
+
+  expect(files).toEqual(['packages/i18n/src/locales/ko/auth.json']);
+  expect(() => assertPackageFilesAllowed(files, new Set())).toThrow('Missing packages/i18n/src/locales/ko/auth.json');
+});
+
 test('value imports still fail when their package source has no allowlist entry', () => {
   const importer = path.join(appSourceRoot, 'lib', '__tests__', 'fixture.ts');
   const packageSource = path.join(packagesRoot, 'wire-schema', 'src', 'persistent_jev_candidates.ts');
@@ -270,7 +293,11 @@ function isTypeOnlyExport(node: ts.ExportDeclaration): boolean {
 }
 
 function assertPackageFilesAllowed(packageFiles: Iterable<string>, allowedLines: ReadonlySet<string>): void {
-  const missing = [...packageFiles]
+  const requiredPaths = new Set<string>();
+  for (const file of packageFiles) {
+    for (let entry = file; entry !== '.'; entry = path.posix.dirname(entry)) requiredPaths.add(entry);
+  }
+  const missing = [...requiredPaths]
     .filter((file) => !allowedLines.has(`!/${file}`))
     .sort();
   if (missing.length > 0) {

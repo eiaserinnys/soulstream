@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useOptionalLayoutContinuity } from '../navigation/LayoutContinuityContext';
 import { SETTINGS_WORKSPACE_CONTINUITY_KEY, type SettingsWorkspaceContinuityState } from '../navigation/settingsWorkspaceContinuity';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -38,6 +39,7 @@ interface Props {
 
 /** All three entry points share this stable host and the production form controllers. */
 export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = 'screen', topSafeAreaOwner = 'parent', flattened = false, category: initialCategory, showAdmin, onClose, connectionOnly = false, registerCloseRequest, initialPersistentDestination, active: screenActive = true, singleColumn = false }: Props = {}) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const insets = useSafeAreaInsets();
   const columnBottomInset = bottomSafeAreaOwner === 'columns' ? insets.bottom : 0;
@@ -90,7 +92,7 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
     });
     return () => subscription.remove();
   }, [category, jobs.kind, persistent.kind, connectionOnly, back]);
-  const title = connectionOnly ? '서버에 연결' : active ? SETTINGS_CATEGORIES.find(item => item.id === active)?.label : '설정';
+  const title = connectionOnly ? translate('app-settings:settingsScreen.connectToAServer') : active ? SETTINGS_CATEGORIES.find(item => item.id === active)?.label : translate('settings:title');
   const scope = active && (active !== 'recurring-jobs' || jobs.kind === 'editor') && (active !== 'persistent' || persistent.kind === 'editor') ? scopes[active] : null;
   const changeConnection = useCallback((action: () => void) => {
     const dirty = SETTINGS_CATEGORIES.find(item => item.id !== 'connection' && scopes[item.id]?.dirty);
@@ -101,18 +103,18 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
   const nestedSettings = (active === 'recurring-jobs' && jobs.kind !== 'list') || (active === 'persistent' && persistent.kind !== 'list');
   const railBack = nestedSettings || (!!active && !wide);
   const railActions: PhoneRailAction[] = [
-    { id: 'back', label: railBack ? '뒤로' : '설정 닫기', icon: railBack ? 'chevron-back' : 'close', onPress: railBack ? back : close },
-    ...(active === 'recurring-jobs' && jobs.kind === 'list' ? [{ id: 'job-add', label: '새 정기 작업', icon: 'add' as const, onPress: () => setJobs({ kind: 'editor' }) }] : []),
+    { id: 'back', label: railBack ? translate('app-settings:settingsScreen.back') : translate('app-settings:settingsScreen.closeSettings'), icon: railBack ? 'chevron-back' : 'close', onPress: railBack ? back : close },
+    ...(active === 'recurring-jobs' && jobs.kind === 'list' ? [{ id: 'job-add', label: translate('app-settings:settingsScreen.newScheduledJob'), icon: 'add' as const, onPress: () => setJobs({ kind: 'editor' }) }] : []),
   ];
   useRegisterDuoRailOverride('settings', duo && screenActive && !connectionOnly && (!!active || !!onClose), railActions);
   const ownsTop = topSafeAreaOwner === 'columns';
   const columnEdges = ownsTop && wide ? ['top' as const] : [];
   const header = !(duo && !wide && !active && !onClose) ? <View testID="settings-modal-header" style={[styles.header, wide && styles.detailHeader]}>
-    {!duo && !connectionOnly && !wide && active && !nestedSettings ? <GlassButton testID="settings-modal-back" accessibilityLabel="모든 설정으로 돌아가기" iconOnly size="compact" borderRadius={t.foundation.radius.capsule} frameStyle={styles.headerBack} onPress={() => setCategory(null)}><Ionicons name="chevron-back" size={t.iconSize.standard} color={t.colors.textPrimary}/></GlassButton> : null}
-    {!duo && active === 'recurring-jobs' && jobs.kind !== 'list' ? <GlassButton testID="settings-modal-back" accessibilityLabel="반복 작업 이전 화면으로 돌아가기" iconOnly size="compact" borderRadius={t.foundation.radius.capsule} frameStyle={styles.headerBack} onPress={back}><Ionicons name="chevron-back" size={t.iconSize.standard} color={t.colors.textPrimary}/></GlassButton> : null}
-    {!duo && active === 'persistent' && persistent.kind !== 'list' ? <GlassButton testID="settings-modal-back" accessibilityLabel="영구 에이전트 세션 이전 화면으로 돌아가기" iconOnly size="compact" borderRadius={t.foundation.radius.capsule} frameStyle={styles.headerBack} onPress={back}><Ionicons name="chevron-back" size={t.iconSize.standard} color={t.colors.textPrimary}/></GlassButton> : null}
+    {!duo && !connectionOnly && !wide && active && !nestedSettings ? <GlassButton testID="settings-modal-back" accessibilityLabel={translate('app-settings:settingsScreen.backToAllSettings')} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} frameStyle={styles.headerBack} onPress={() => setCategory(null)}><Ionicons name="chevron-back" size={t.iconSize.standard} color={t.colors.textPrimary}/></GlassButton> : null}
+    {!duo && active === 'recurring-jobs' && jobs.kind !== 'list' ? <GlassButton testID="settings-modal-back" accessibilityLabel={translate('app-settings:settingsScreen.backToScheduledJobs')} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} frameStyle={styles.headerBack} onPress={back}><Ionicons name="chevron-back" size={t.iconSize.standard} color={t.colors.textPrimary}/></GlassButton> : null}
+    {!duo && active === 'persistent' && persistent.kind !== 'list' ? <GlassButton testID="settings-modal-back" accessibilityLabel={translate('app-settings:settingsScreen.backToPersistentAgentSessions')} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} frameStyle={styles.headerBack} onPress={back}><Ionicons name="chevron-back" size={t.iconSize.standard} color={t.colors.textPrimary}/></GlassButton> : null}
     <Text style={[styles.title, wide && styles.singleLineTitle]} numberOfLines={wide ? 1 : undefined}>{title}</Text>
-    {!duo && onClose ? <GlassButton testID="settings-modal-close" accessibilityLabel="설정 닫기" iconOnly size="compact" borderRadius={t.foundation.radius.capsule} frameStyle={styles.headerClose} onPress={close}><Ionicons name="close" size={t.iconSize.standard} color={t.colors.textPrimary}/></GlassButton> : null}
+    {!duo && onClose ? <GlassButton testID="settings-modal-close" accessibilityLabel={translate('app-settings:settingsScreen.closeSettings')} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} frameStyle={styles.headerClose} onPress={close}><Ionicons name="close" size={t.iconSize.standard} color={t.colors.textPrimary}/></GlassButton> : null}
   </View> : null;
   return <SettingsWorkspaceContext.Provider value={context}>
     <SafeAreaView testID="settings-safe-area" style={styles.root} edges={flattened ? (ownsTop && !wide ? ['top'] : []) : {
@@ -124,20 +126,20 @@ export function SettingsScreen({ extraBottomPadding = 0, bottomSafeAreaOwner = '
       <AppKeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {wide ? <View testID="settings-header-row" style={styles.wide}>
           <SafeAreaView testID="settings-header-sidebar-cell" edges={columnEdges} style={styles.sidebar}>
-            <View testID="settings-sidebar-header" accessibilityRole="header" style={[styles.header, styles.sidebarHeader]}><Text style={[styles.title, styles.singleLineTitle]} numberOfLines={1}>설정</Text></View>
+            <View testID="settings-sidebar-header" accessibilityRole="header" style={[styles.header, styles.sidebarHeader]}><Text style={[styles.title, styles.singleLineTitle]} numberOfLines={1}>{translate('settings:title')}</Text></View>
           </SafeAreaView>
           <SafeAreaView testID="settings-header-detail-cell" edges={columnEdges} style={styles.root}>{header}</SafeAreaView>
         </View> : header}
         <View testID={wide ? 'settings-wide-layout' : 'settings-compact-layout'} style={[styles.body, wide && styles.wide]}>
           <ScrollView testID={wide ? 'settings-sidebar-scroll' : 'settings-phone-index'} style={[wide ? styles.sidebar : styles.root, (connectionOnly || (!wide && active)) && styles.hidden]} accessibilityElementsHidden={connectionOnly || (!wide && active !== null)} importantForAccessibility={connectionOnly || (!wide && active !== null) ? 'no-hide-descendants' : 'auto'} contentContainerStyle={[styles.index, { paddingBottom: t.spacing.xl + columnBottomInset }]}>
-            {!wide ? <View style={styles.introduction}><Text style={styles.introTitle}>내 작업 환경</Text><Text style={styles.help}>변경할 항목을 선택하세요.</Text></View> : null}
+            {!wide ? <View style={styles.introduction}><Text style={styles.introTitle}>{translate('app-settings:settingsScreen.myWorkspace')}</Text><Text style={styles.help}>{translate('app-settings:settingsScreen.chooseASettingToChange')}</Text></View> : null}
             <SettingsCategorySidebar compact={!wide} selected={active} onSelect={setCategory} showAdmin={isAdmin} dirty={Object.keys(scopes).filter(id => scopes[id as SettingsCategory]?.dirty) as SettingsCategory[]}/>
           </ScrollView>
           <View style={[styles.root, !active && styles.hidden, { paddingBottom: columnBottomInset }]} accessibilityElementsHidden={!active} importantForAccessibility={!active ? 'no-hide-descendants' : 'auto'}>
             <SettingsContent flattened category={active ?? 'display'} showAdmin={isAdmin} connectionOnly={connectionOnly}/>
             {scope ? <View testID="settings-active-footer" style={[styles.footer, { paddingBottom: t.spacing.md + extraBottomPadding }]}>
-              {scope.dirty ? <GlassButton accessibilityLabel="변경 버리기" tone="link" onPress={() => active && guard(active, () => undefined)} style={styles.footerAction}>{({ contentColor }) => (<Text style={[styles.actionText, { color: contentColor }]}>변경 버리기</Text>)}</GlassButton> : null}
-              <GlassButton variant="primary" testID={scope.saveTestID ?? 'settings-scope-save'} accessibilityLabel={scope.saveLabel ?? '저장'} busy={scope.busy} disabled={scope.canSave === false} onPress={() => void scope.save()} style={styles.footerAction}>{({ contentColor }) => (<Text style={[styles.primaryText, { color: contentColor }]}>{scope.busy ? '처리 중…' : scope.saveLabel ?? '저장'}</Text>)}</GlassButton>
+              {scope.dirty ? <GlassButton accessibilityLabel={translate('settings:discard')} tone="link" onPress={() => active && guard(active, () => undefined)} style={styles.footerAction}>{({ contentColor }) => (<Text style={[styles.actionText, { color: contentColor }]}>{translate('settings:discard')}</Text>)}</GlassButton> : null}
+              <GlassButton variant="primary" testID={scope.saveTestID ?? 'settings-scope-save'} accessibilityLabel={scope.saveLabel ?? translate('accounts:common.save')} busy={scope.busy} disabled={scope.canSave === false} onPress={() => void scope.save()} style={styles.footerAction}>{({ contentColor }) => (<Text style={[styles.primaryText, { color: contentColor }]}>{scope.busy ? translate('app-settings:settingsScreen.working') : scope.saveLabel ?? translate('accounts:common.save')}</Text>)}</GlassButton>
             </View> : null}
           </View>
         </View>

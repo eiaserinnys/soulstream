@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/appI18n';
 import { ApiHttpError } from '../../api/clientCore';
 
 export interface PersistentSessionFailure {
@@ -14,16 +15,15 @@ type ErrorBody = {
   created_session?: { session_id?: unknown; display_name?: unknown };
 };
 
-// The server's free-text message is never shown (error-display boundary); its fixed code picks the sentence.
 const CODE_TEXT: Record<string, string> = {
-  INVALID_REQUEST: '입력한 값을 저장할 수 없습니다. 이름과 기본 모델을 확인해 주세요.',
-  INVALID_MODEL_PRESET: '선택한 모델을 지금 쓸 수 없습니다. 다른 모델을 골라 주세요.',
-  UNSUPPORTED_REASONING_EFFORT: '선택한 모델이 지원하지 않는 설정입니다. 다른 모델을 골라 주세요.',
-  SESSION_NOT_FOUND: '영구 에이전트 세션을 찾을 수 없습니다. 목록을 다시 읽어 주세요.',
-  NOT_PERSISTENT: '이미 영구 세션이 아닙니다. 목록을 다시 읽어 주세요.',
-  NODE_UNAVAILABLE: '세션이 있는 노드에 연결할 수 없습니다.',
-  NODE_COMMAND_TIMEOUT: '노드가 제때 응답하지 않았습니다.',
-  PERSISTENT_REGISTRATION_FAILED: '영구 세션으로 등록하지 못했습니다.',
+  get INVALID_REQUEST() { return translate('app-settings:persistentSessionFailure.couldntSaveCheckTheNameAndDefault'); },
+  get INVALID_MODEL_PRESET() { return translate('app-settings:persistentSessionFailure.thisModelIsUnavailableChooseAnotherModel'); },
+  get UNSUPPORTED_REASONING_EFFORT() { return translate('app-settings:persistentSessionFailure.thisModelDoesntSupportTheseSettingsChoose'); },
+  get SESSION_NOT_FOUND() { return translate('app-settings:persistentSessionFailure.persistentAgentSessionNotFoundReloadThe'); },
+  get NOT_PERSISTENT() { return translate('app-settings:persistentSessionFailure.theSessionIsAlreadyNonPersistentReload'); },
+  get NODE_UNAVAILABLE() { return translate('app-settings:persistentSessionFailure.couldntConnectToTheSessionsNode'); },
+  get NODE_COMMAND_TIMEOUT() { return translate('accounts:git.commandTimeout'); },
+  get PERSISTENT_REGISTRATION_FAILED() { return translate('app-settings:persistentSessionFailure.couldntRegisterThePersistentSession'); },
 };
 
 function parseBody(text: string): ErrorBody | null {
@@ -39,11 +39,13 @@ export function describePersistentFailure(cause: unknown, op: 'load' | 'save' | 
   const createdSession = code === 'PERSISTENT_REGISTRATION_FAILED' && typeof created?.session_id === 'string'
     ? { session_id: created.session_id, display_name: typeof created.display_name === 'string' ? created.display_name : null }
     : null;
-  const message = cause instanceof Error ? cause.message : String(cause);
+  const message = typeof body?.error?.message === 'string'
+    ? body.error.message
+    : cause instanceof Error ? cause.message : String(cause);
   let text = code === 'INVALID_REQUEST' && op === 'instruction'
-    ? '지속 지시 내용을 확인해 주세요.'
-    : (code && CODE_TEXT[code]) || (message.trim() ? message : '알 수 없는 오류');
+    ? translate('app-settings:persistentSessionFailure.checkTheStandingInstructions')
+    : (code && CODE_TEXT[code]) || (message.trim() ? message : translate('ui:chat.unknownError'));
   // Rename, settings and the model switch are saved one after another, so a server-side failure can leave part of them saved.
-  if (op === 'save' && http && http.status >= 500) text += ' 일부 변경이 저장됐을 수 있습니다. 다시 읽거나 저장해 주세요.';
+  if (op === 'save' && http && http.status >= 500) text += " " + translate('jobs:persistent.partialSave');
   return { text, createdSession, responseLost: op === 'create' && !http };
 }

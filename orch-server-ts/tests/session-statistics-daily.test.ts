@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildDay, buildOverview } from "../src/usage/session_statistics_service.js";
-import { createSessionStatisticsDailyState } from "../src/usage/session_statistics_daily_state.js";
+import { createSessionStatisticsDailyState, SESSION_STATISTICS_DAILY_AGGREGATION_VERSION } from "../src/usage/session_statistics_daily_state.js";
 import { buildDailyDay, buildDailyOverview } from "../src/usage/session_statistics_daily_merge.js";
 import { resolveSessionStatisticsDateSlice } from "../src/usage/session_statistics_period.js";
 import type { SessionStatisticsReadResult } from "../src/usage/session_statistics_types.js";
@@ -29,7 +29,87 @@ function states(source: SessionStatisticsReadResult) {
   return ["2026-10-19", "2026-10-20"].map(day => createSessionStatisticsDailyState(source, day, CATALOG));
 }
 
+function datedModels(): SessionStatisticsReadResult {
+  const base = "claude-haiku-4-5";
+  return read([
+    usageRow({ fact: fact({ part_key: "model:a", model: base }) }),
+    usageRow({ fact: fact({ part_key: "model:b", model: `${base}-20251001`, known_cost_usd: 0.2 }) }),
+    usageRow({ fact: fact({ part_key: "model:a", model: `${base}-20251001` }) }),
+  ], {}, new Map([
+    [sessionStatisticsSourceKey("session-1", 20, "model:a"), "0.1"],
+    [sessionStatisticsSourceKey("session-1", 20, "model:b"), "0.2"],
+  ]));
+}
+
 describe("session statistics daily rollups", () => {
+  it("aggregates dated model spellings once per source and event", () => {
+    const source = datedModels();
+    const result = buildOverview({ ...source, query: { ...source.query, provider: "claude" } }, CATALOG);
+    expect(result.by_model).toHaveLength(1);
+    expect(result.by_model[0]).toMatchObject({ model: "claude-haiku-4-5", metrics: {
+      total_tokens: 240, reference_cost_usd: 0.3,
+    }, coverage: { usage_complete_events: 1, priced_events: 1 } });
+    expect(result.totals.coverage).toMatchObject({ usage_complete_events: 1, priced_events: 1 });
+    expect(result.options.model_rosters.find(item => item.provider === "claude")?.models).toEqual(["claude-haiku-4-5"]);
+    expect(result.options.models.map(item => item.model)).toEqual(["claude-haiku-4-5"]);
+    expect(new Set(result.series.filter(item => item.provider === "claude").map(item => item.model)))
+      .toEqual(new Set(["claude-haiku-4-5"]));
+    expect(source.rows.map(row => row.fact?.model)).toEqual([
+      "claude-haiku-4-5", "claude-haiku-4-5-20251001", "claude-haiku-4-5-20251001",
+    ]);
+  });
+
+  it("matches daily and direct responses for dated model spellings", () => {
+    const source = datedModels();
+    for (const query of [{}, { provider: "claude" }, { model: "claude-haiku-4-5" },
+      { model: "claude-haiku-4-5-20251001" }, { provider: "claude", model: "claude-haiku-4-5-20251001" }]) {
+      const filtered = { ...source, query: { ...source.query, ...query } } as SessionStatisticsReadResult;
+      expect(buildDailyOverview(filtered, states(source), CATALOG)).toEqual(buildOverview(filtered, CATALOG));
+      expect(buildDailyDay(filtered, states(source), "2026-10-19", CATALOG)).toEqual(buildDay(filtered, "2026-10-19", CATALOG));
+      expect(buildDailyOverview(filtered, states(source), CATALOG).options.model_rosters
+        .find(item => item.provider === "claude")?.models).toEqual(["claude-haiku-4-5"]);
+    }
+  });
+
+  it("accepts either model spelling with and without a provider filter", () => {
+    const source = datedModels();
+    const results = ["claude-haiku-4-5", "claude-haiku-4-5-20251001"].flatMap(model =>
+      [undefined, "claude"].map(provider => buildOverview({ ...source,
+        query: { ...source.query, model, provider } } as SessionStatisticsReadResult, CATALOG)));
+    for (const result of results) {
+      expect(result.by_model).toEqual(results[0]!.by_model);
+      expect(result.totals).toEqual(results[0]!.totals);
+      expect(result.options).toEqual(results[0]!.options);
+      expect(result.by_model[0]?.metrics.total_tokens).toBe(240);
+    }
+  });
+
+  it("keeps providerless dated model filters within each provider's catalog", () => {
+    const source = datedModels();
+    const other = usageRow({ session_id: "s2", fact: fact({ session_id: "s2", provider: "codex",
+      backend: "codex", model: "claude-haiku-4-5-20251001" }) });
+    const input: SessionStatisticsReadResult = read([...source.rows, other], {}, new Map([...source.costDecimals,
+      [sessionStatisticsSourceKey("s2", 20, "usage:aggregate"), "0.1"]]), [
+      ...source.sessions, { sessionId: "s2", folderId: "folder-2", cardFolderId: null, projectId: "project-2", projectLabel: "Other" },
+    ]);
+    const filtered = { ...input, query: { ...input.query, model: "claude-haiku-4-5" } } as SessionStatisticsReadResult;
+    const direct = buildOverview(filtered, CATALOG);
+    expect(direct.by_model.map(row => row.provider)).toEqual(["claude"]);
+    expect(direct.totals.metrics.total_tokens).toBe(240);
+    expect(buildDailyOverview(filtered, states(input), CATALOG)).toEqual(direct);
+    const dated = { ...input, query: { ...input.query, model: "claude-haiku-4-5-20251001" } } as SessionStatisticsReadResult;
+    const datedDirect = buildOverview(dated, CATALOG);
+    expect(datedDirect.by_model.map(row => [row.provider, row.model])).toEqual([
+      ["claude", "claude-haiku-4-5"], ["codex", "claude-haiku-4-5-20251001"],
+    ]);
+    expect(datedDirect.totals.metrics.total_tokens).toBe(360);
+    expect(buildDailyOverview(dated, states(input), CATALOG)).toEqual(datedDirect);
+    expect(buildDailyDay(dated, states(input), "2026-10-19", CATALOG)).toEqual(buildDay(dated, "2026-10-19", CATALOG));
+  });
+
+  it("uses daily aggregation version 4", () => {
+    expect(SESSION_STATISTICS_DAILY_AGGREGATION_VERSION).toBe(4);
+  });
   it("records the known cross-midnight difference in missing counts and series field partials", () => {
     const firstDate = "2026-10-19T12:00:00Z";
     const secondDate = "2026-10-20T01:00:00Z";

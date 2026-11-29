@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -21,13 +22,14 @@ export function useCreateProject() {
 }
 
 export function ProjectHeaderAddButton() {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const createProject = useCreateProject();
   return (
     <TouchableOpacity
       testID="project-header-add"
-      accessibilityLabel="새 프로젝트"
+      accessibilityLabel={translate('app-shell:projectListScreen.newProject')}
       style={styles.headerAction}
       onPress={createProject}
     >
@@ -43,6 +45,7 @@ export function ProjectListScreen({
   embedded?: boolean;
   onOpenProject?: (folder: Folder, projectPageId: string) => void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t, embedded), [t, embedded]);
   const folders = useSessionStore((state) => state.catalog.folders);
@@ -115,7 +118,7 @@ export function ProjectListScreen({
           })}
           onManage={(folder) => showProjectManagement(folder, actions)}
         />
-        {rows.length === 0 ? <Text style={styles.empty}>프로젝트가 없습니다.</Text> : null}
+        {rows.length === 0 ? <Text style={styles.empty}>{translate('app-shell:projectListScreen.noProjects')}</Text> : null}
       </ScrollView>
       <FolderCreateSheetHost />
     </View>

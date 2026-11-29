@@ -18,6 +18,7 @@
         ]
       },
       "infoPlist": {
+        "CFBundleLocalizations": ["ko", "en", "ja", "zh-Hans"],
         "ITSAppUsesNonExemptEncryption": false,
         "NSMicrophoneUsageDescription": "Soulstream uses the microphone for realtime voice sessions.",
         "UISupportedInterfaceOrientations": [

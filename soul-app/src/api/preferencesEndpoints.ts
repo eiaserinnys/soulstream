@@ -1,4 +1,5 @@
 import type { ApiRequestContext } from './clientCore';
+import { isLanguage, type Language } from '../../../packages/i18n/src/app';
 import { appendNativeUploadFile, type NativeUploadFile } from './nativeUpload';
 import type { WallpaperMode, WallpaperSettings } from '../../../packages/soul-ui/src/lib/wallpaper-settings';
 import {
@@ -11,6 +12,7 @@ import {
 export interface UserPreferencesSnapshot {
   appearance: Appearance;
   wallpaper: WallpaperSettings;
+  language?: Language;
 }
 
 const WALLPAPER_MODES = new Set<WallpaperMode>([
@@ -30,6 +32,15 @@ export function createPreferencesEndpoints({
   authFetch,
   readJson,
 }: ApiRequestContext) {
+  const putPreferences = (patch: object) =>
+    authFetch(`${base}/api/user/preferences`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    })
+      .then((r) => readJson<unknown>(r, 'putUserPreferences'))
+      .then((value) => normalizeUserPreferencesResponse(value, normalizeUserPreferences));
+
   return {
     getUserPreferences: (): Promise<UserPreferencesResponse<UserPreferencesSnapshot>> =>
       authFetch(`${base}/api/user/preferences`)
@@ -39,17 +50,12 @@ export function createPreferencesEndpoints({
     putUserPreferences: (
       preferences: UserPreferencesSnapshot,
       options: { clearBackground?: boolean } = {},
-    ): Promise<UserPreferencesResponse<UserPreferencesSnapshot>> =>
-      authFetch(`${base}/api/user/preferences`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...normalizeUserPreferences(preferences),
-          clearBackground: Boolean(options.clearBackground),
-        }),
-      })
-        .then((r) => readJson<unknown>(r, 'putUserPreferences'))
-        .then((value) => normalizeUserPreferencesResponse(value, normalizeUserPreferences)),
+    ): Promise<UserPreferencesResponse<UserPreferencesSnapshot>> => {
+      const { appearance, wallpaper } = normalizeUserPreferences(preferences);
+      return putPreferences({ appearance, wallpaper, clearBackground: Boolean(options.clearBackground) });
+    },
+
+    putUserLanguage: (language: Language) => putPreferences({ language }),
 
     uploadUserBackground: (file: NativeUploadFile): Promise<UserPreferencesResponse<UserPreferencesSnapshot>> => {
       const formData = new FormData();
@@ -75,6 +81,7 @@ export function normalizeUserPreferences(value: unknown): UserPreferencesSnapsho
   return {
     appearance: normalizeAppearance(source.appearance),
     wallpaper: normalizeAppWallpaperSettings(source.wallpaper),
+    ...(isLanguage(source.language) ? { language: source.language } : {}),
   };
 }
 

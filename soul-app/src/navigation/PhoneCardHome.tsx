@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import { View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -18,6 +19,7 @@ import { DuoSafeTop } from './DuoSafeTop';
 
 /** Home actions use the existing native root header slots. */
 export function PhoneCardHome({ navigation }: NativeStackScreenProps<DailyStackParamList, 'Daily'>) {
+  const { t: translate } = useTranslation();
   usePhoneConversationKeyboard(navigation);
   const t = useTokens();
   const boardRef = useRef<CardBoardWorkspaceHandle>(null);
@@ -25,8 +27,8 @@ export function PhoneCardHome({ navigation }: NativeStackScreenProps<DailyStackP
   const duo = useDuoSideBand();
   const railOverlayWidth = React.useContext(DuoRailOverlayContext);
   const railActions = useMemo<PhoneRailAction[]>(() => [
-    { id: 'create', label: '드래프트 카드 추가', icon: 'add-outline', onPress: () => boardRef.current?.openCreate() },
-    { id: 'completed', label: '완료·취소 숨김', menuLabel: cardDisplay.includeCompleted ? '완료 카드 숨기기' : '완료 카드 보이기', icon: cardDisplay.includeCompleted ? 'eye-outline' : 'eye-off-outline',
+    { id: 'create', label: translate('app-shell:phoneCardHome.addDraftCard'), icon: 'add-outline', onPress: () => boardRef.current?.openCreate() },
+    { id: 'completed', label: translate('cards:hideCompletedAndCancelled'), menuLabel: cardDisplay.includeCompleted ? translate('app-shell:phoneCardHome.hideCompletedCards') : translate('app-shell:phoneCardHome.showCompletedCards'), icon: cardDisplay.includeCompleted ? 'eye-outline' : 'eye-off-outline',
       selected: !cardDisplay.includeCompleted, onPress: () => cardDisplay.onChange(!cardDisplay.includeCompleted) },
   ], [cardDisplay.includeCompleted, cardDisplay.onChange]);
   useRegisterPhoneRailActions('DailyTab', duo, railActions);
@@ -35,7 +37,7 @@ export function PhoneCardHome({ navigation }: NativeStackScreenProps<DailyStackP
     headerLeft: () => null,
     headerRight: () => <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm }}>
       <LiquidGlassButton iconOnly borderRadius={t.foundation.radius.capsule}
-        accessibilityLabel="드래프트 카드 추가" onPress={() => boardRef.current?.openCreate()}>
+        accessibilityLabel={translate('app-shell:phoneCardHome.addDraftCard')} onPress={() => boardRef.current?.openCreate()}>
         <Ionicons name="add-outline" size={t.iconSize.standard} color={t.colors.textPrimary} />
       </LiquidGlassButton>
       <CompletedCardsToggle {...cardDisplay} />

@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { openPlannerSessionWorkspace } from '../../lib/planner-folder-workspace';
 import { openFeedSessionCardWorkspace } from '../../lib/session-feed-card-workspace';
@@ -23,6 +24,7 @@ export function TabletSessionFeedPane({ width, onOpenSession, searchEntry = fals
   onOpenSession?: (sessionId: string) => void;
   searchEntry?: boolean;
 } = {}) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const searchActive = useSearchStore((state) => state.tabletActive);
@@ -35,13 +37,13 @@ export function TabletSessionFeedPane({ width, onOpenSession, searchEntry = fals
         <View testID="tablet-feed-title" style={styles.title}>
           <RootSectionHeaderTitle
             section="FeedTab"
-            title={searchActive ? '검색' : undefined}
+            title={searchActive ? translate('app-shell:tabNavigation.search') : undefined}
           />
         </View>
         {searchActive ? (
           <LiquidGlassButton
             iconOnly
-            accessibilityLabel="검색 닫기"
+            accessibilityLabel={translate('app-shell:tabletSearch.close')}
             onPress={useSearchStore.getState().closeTabletSearch}
             contentStyle={styles.closeAction}
           >
@@ -54,7 +56,7 @@ export function TabletSessionFeedPane({ width, onOpenSession, searchEntry = fals
         ) : searchEntry ? (
           <LiquidGlassButton
             iconOnly
-            accessibilityLabel="세션 검색"
+            accessibilityLabel={translate('sessions:sessionSearch')}
             onPress={useSearchStore.getState().openTabletSearch}
           >
             <Ionicons

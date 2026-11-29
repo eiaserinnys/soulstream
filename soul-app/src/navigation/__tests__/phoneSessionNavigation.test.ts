@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
+import { appDictionaries } from '../../../../packages/i18n/src/app';
 import {
   openPhoneChat,
   openPhoneFeed,
@@ -90,7 +91,8 @@ describe('phone session navigation', () => {
 
   test('폰 채팅 빈 상태는 왼쪽 패널을 언급하지 않고 피드 복귀 동작을 제공한다', () => {
     const source = read('../../screens/ChatScreen.tsx');
-    expect(source).toContain('피드에서 세션을 선택하세요');
+    expect(source).toContain("translate('app-shell:chatScreen.chooseASessionFromTheFeed')");
+    expect(appDictionaries.ko['app-shell'].chatScreen.chooseASessionFromTheFeed).toBe('피드에서 세션을 선택하세요');
     expect(source).toContain('openPhoneFeed(navigation)');
     expect(source).toContain('headerLeft: undefined');
     expect(source).toContain('headerRight: undefined');

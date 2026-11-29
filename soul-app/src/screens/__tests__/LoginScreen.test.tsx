@@ -19,6 +19,20 @@ jest.mock('expo-constants', () => ({
 
 import { LoginScreen } from '../LoginScreen';
 import { useSettingsStore } from '../../store/settingsStore';
+import { appI18n } from '../../i18n/appI18n';
+
+afterEach(async () => { await appI18n.changeLanguage('ko'); });
+
+test.each([
+  ['en', 'Sign in with Google'],
+  ['ja', 'Google でログイン'],
+  ['zh-Hans', '使用 Google 登录'],
+] as const)('%s translates the login screen', async (language, label) => {
+  await appI18n.changeLanguage(language);
+  const screen = render(<LoginScreen />);
+  expect(screen.getByText(label)).toBeTruthy();
+  expect(JSON.stringify(screen.toJSON())).not.toMatch(/[가-힣]/);
+});
 
 let response: any = null;
 let promptAsync: jest.Mock;

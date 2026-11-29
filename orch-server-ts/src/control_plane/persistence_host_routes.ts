@@ -147,6 +147,7 @@ export const sessionDataOperations = {
 
 const worktreeOperations = {
   sweep_candidates: ["worktrees", null, "sweepCandidates"],
+  card_statuses_by_number: ["worktrees", null, "cardStatusesByNumber"],
   list: ["worktrees", null, "list"],
   register: ["worktrees", null, "register"],
   update_setup: ["worktrees", null, "updateSetup"],

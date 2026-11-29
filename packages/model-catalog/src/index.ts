@@ -429,6 +429,17 @@ export function findModelRow(
   return normalized === model ? undefined : match(normalized);
 }
 
+export function statisticsModelKey(
+  catalog: ModelCatalogConfig,
+  provider: string,
+  model: string | null,
+): string | null {
+  if (model === null) return null;
+  const base = model.replace(/-\d{8}$/, "");
+  return base !== model && catalog.models.some(row => row.provider === provider
+    && (row.model === base || row.aliases.includes(base))) ? base : model;
+}
+
 /** Display name from the model row, or `null` when the row has none. */
 export function modelDisplayName(
   catalog: ModelCatalogConfig,

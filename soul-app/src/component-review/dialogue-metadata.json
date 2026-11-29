@@ -196,6 +196,7 @@
     "components/planner/plannerNativeUI.ts",
     "components/planner/projectManagement.ts",
     "components/settings/ClaudeProviderSection.tsx",
+    "components/settings/DisplaySettingsSection.tsx",
     "components/settings/PersistentSessionViews.tsx",
     "components/settings/RecurringJobViews.tsx",
     "components/settings/SettingsWorkspaceContext.tsx",

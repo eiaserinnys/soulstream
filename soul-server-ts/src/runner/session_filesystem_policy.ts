@@ -12,10 +12,12 @@ const KNOWN_BACKENDS: ReadonlySet<string> = new Set([
 
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 
+export const ISOLATED_CACHE_RELATIVE_ROOT = ".local/share/soulstream/isolated-cache";
+
 const EXPECTED_POLICY_LITERALS = {
   sessionWorktreeRelativeRoot: ".projects/.isolated",
   credentialRelativeDirectory: ".local/share/soulstream/credentials/codex",
-  isolatedCacheRelativeRoot: ".local/share/soulstream/isolated-cache",
+  isolatedCacheRelativeRoot: ISOLATED_CACHE_RELATIVE_ROOT,
 } as const;
 
 /** 정책·입력 계약을 spec 작성 전에 확인한다. 값이 바뀌면 준비를 시작하지 않는다. */

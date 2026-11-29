@@ -54,9 +54,8 @@ export function SettingsSegmentedControl<T extends string>({
   const measureLabel = useCallback((key: T, width: number) => {
     setLabelWidths(previous => previous[key] === width ? previous : { ...previous, [key]: width });
   }, []);
-  // 칩 하나가 글자 밖에 쓰는 가로 폭은 visual의 좌우 안쪽 여백과 고른 칩의 테두리다.
   const columns = evenRows ? evenRowColumns(options.length, trackWidth - 2 * t.spacing.xxs,
-    options.map(option => labelWidths[option.value]), 2 * (t.spacing.xs + StyleSheet.hairlineWidth)) : 0;
+    options.map(option => labelWidths[option.value]), t.foundation.minHeight.segment) : 0;
   const evenHitTarget = evenRows ? { flex: 0, flexGrow: 0, flexShrink: 0, flexBasis: `${100 / columns}%` as const } : null;
   const flowWrap = wrap && !evenRows;
 

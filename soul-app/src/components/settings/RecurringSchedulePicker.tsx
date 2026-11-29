@@ -1,16 +1,18 @@
+import { useTranslation } from 'react-i18next';
+import { translate } from '../../i18n/appI18n';
 import { useMemo } from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useTokens, type DesignTokens } from '../../theme';
 import type { RecurringScheduleDraft, RecurringScheduleMode } from '../../../../packages/soul-ui/src/lib/recurring-schedule';
 
 const MODES: Array<{ id: RecurringScheduleMode; label: string }> = [
-  { id: 'daily', label: '매일' },
-  { id: 'weekdays', label: '평일' },
-  { id: 'weekly', label: '매주 요일' },
-  { id: 'monthly', label: '매월 날짜' },
-  { id: 'advanced', label: '고급 cron' },
+  { id: 'daily', get label() { return translate('jobs:schedule.daily'); } },
+  { id: 'weekdays', get label() { return translate('jobs:schedule.weekdays'); } },
+  { id: 'weekly', get label() { return translate('jobs:schedule.weekly'); } },
+  { id: 'monthly', get label() { return translate('jobs:schedule.monthly'); } },
+  { id: 'advanced', get label() { return translate('jobs:schedule.advanced'); } },
 ];
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+const WEEKDAYS = () => [translate('app-settings:recurringSchedulePicker.sun'), translate('app-settings:recurringSchedulePicker.mon'), translate('app-settings:recurringSchedulePicker.tue'), translate('app-settings:recurringSchedulePicker.wed'), translate('app-settings:recurringSchedulePicker.thu'), translate('app-settings:recurringSchedulePicker.fri'), translate('app-settings:recurringSchedulePicker.sat')];
 
 export function RecurringSchedulePicker({
   value,
@@ -19,6 +21,7 @@ export function RecurringSchedulePicker({
   value: RecurringScheduleDraft;
   onChange(value: RecurringScheduleDraft): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const patch = (next: Partial<RecurringScheduleDraft>) => onChange({ ...value, ...next });
@@ -26,7 +29,7 @@ export function RecurringSchedulePicker({
     times: value.times.map((current, currentIndex) => currentIndex === index ? time : current),
   });
   return <View testID="recurring-schedule-picker" style={styles.block}>
-    <Text style={styles.label}>반복</Text>
+    <Text style={styles.label}>{translate('jobs:schedule.repeat')}</Text>
     <ChoiceRow
       selected={value.mode}
       options={MODES}
@@ -34,10 +37,10 @@ export function RecurringSchedulePicker({
       testIDPrefix="recurring-schedule-mode"
     />
     {value.mode === 'advanced' ? <View style={styles.block}>
-      <Text style={styles.label}>고급 cron 직접 편집</Text>
+      <Text style={styles.label}>{translate('jobs:schedule.editCron')}</Text>
       <TextInput
         testID="recurring-schedule-advanced-cron"
-        accessibilityLabel="고급 cron"
+        accessibilityLabel={translate('jobs:schedule.advanced')}
         style={[styles.input, styles.multiline]}
         value={value.advancedExpressions}
         multiline
@@ -45,33 +48,33 @@ export function RecurringSchedulePicker({
         placeholder="0 9 * * 1-5"
         placeholderTextColor={t.colors.textPlaceholder}
       />
-      <Text style={styles.help}>한 줄에 5필드 cron 하나를 입력합니다.</Text>
+      <Text style={styles.help}>{translate('jobs:schedule.cronHelp')}</Text>
     </View> : <>
-      <Text style={styles.label}>실행 시각</Text>
+      <Text style={styles.label}>{translate('jobs:schedule.runTime')}</Text>
       {value.times.map((time, index) => <View key={`time-${index}`} style={styles.timeRow}>
         <TextInput
           testID={`recurring-schedule-time-${index}`}
-          accessibilityLabel={`실행 시각 ${index + 1}`}
+          accessibilityLabel={translate('app-settings:recurringSchedulePicker.runTimeValue1', { value1: index + 1 })}
           style={[styles.input, styles.timeInput]}
           value={time}
           onChangeText={(next) => updateTime(index, next)}
           placeholder="09:00"
           placeholderTextColor={t.colors.textPlaceholder}
         />
-        {value.times.length > 1 ? <ChoiceButton label="삭제" onPress={() => patch({
+        {value.times.length > 1 ? <ChoiceButton label={translate('ui:common.delete')} onPress={() => patch({
           times: value.times.filter((_, currentIndex) => currentIndex !== index),
         })} /> : null}
       </View>)}
       <ChoiceButton
-        label="시각 추가"
+        label={translate('jobs:schedule.addTime')}
         onPress={() => patch({ times: [...value.times, '12:00'] })}
         testID="recurring-schedule-add-time"
       />
       {value.mode === 'weekly' ? <View style={styles.block}>
-        <Text style={styles.label}>요일</Text>
+        <Text style={styles.label}>{translate('jobs:schedule.daysOfWeek')}</Text>
         <ChoiceRow
           selected={null}
-          options={WEEKDAYS.map((label, day) => ({ id: String(day), label }))}
+          options={WEEKDAYS().map((label, day) => ({ id: String(day), label }))}
           onSelect={(selectedDay) => {
             const day = Number(selectedDay);
             patch({ weekdays: value.weekdays.includes(day)
@@ -83,7 +86,7 @@ export function RecurringSchedulePicker({
         />
       </View> : null}
       {value.mode === 'monthly' ? <View style={styles.block}>
-        <Text style={styles.label}>매월 날짜</Text>
+        <Text style={styles.label}>{translate('jobs:schedule.monthly')}</Text>
         <ChoiceRow
           selected={null}
           options={Array.from({ length: 31 }, (_, index) => ({ id: String(index + 1), label: String(index + 1) }))}
