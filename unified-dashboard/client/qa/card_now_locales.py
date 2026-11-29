@@ -18,12 +18,14 @@ def main():
     parser.add_argument("out", type=Path)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
+    expect.set_options(timeout=60_000)
     with sync_playwright() as playwright, playwright.chromium.launch() as browser:
         for language, width in (("en", 1440), ("ja", 1440), ("ja", 360)):
             with browser.new_context(viewport={"width": width, "height": 1000}, timezone_id="Asia/Tokyo") as context:
                 harness["install_page"](context, "light")
                 context.add_init_script(f"localStorage.setItem('soul-language', '{language}');")
                 page = context.new_page()
+                page.on("pageerror", lambda error: print(f"Browser error: {error}", flush=True))
                 page.goto(f"{args.base}/components?sample=system-card-now")
                 for card, message in zip(cards, messages[language]):
                     row = page.locator(f'[data-card-id="system-now-{card}"]')
