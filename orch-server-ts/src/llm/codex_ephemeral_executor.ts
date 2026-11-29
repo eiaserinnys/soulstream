@@ -27,7 +27,7 @@ export type CodexEphemeralErrorCode =
   | "CODEX_EXEC_FAILED";
 
 const CODEX_USAGE_LIMIT_PATTERN = /usage limit/i;
-const CODEX_AUTH_FAILURE_PATTERN = /401 Unauthorized: Missing bearer or basic authentication in header/i;
+const CODEX_AUTH_FAILURE_PATTERN = /\b401 Unauthorized\b/i;
 const CODEX_FAILURE_MESSAGE_MAX_CHARS = 500;
 
 export interface CodexEphemeralUsage {

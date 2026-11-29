@@ -182,6 +182,20 @@ describe("Codex ephemeral query-only execution", () => {
     });
   });
 
+  it("classifies an expired token as unavailable without retrying", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "codex-expired-token-"));
+    temporaryDirectories.push(directory);
+    const script = join(directory, "fake-codex.sh");
+    const message = "unexpected status 401 Unauthorized: token expired";
+    const output = JSON.stringify({ type: "turn.failed", error: { message } });
+    await writeFile(script, ["#!/bin/sh", `printf '%s\\n' '${output}'`, "exit 1"].join("\n"), { mode: 0o755 });
+    const executor = new CodexEphemeralExecutor({ codexPath: script });
+    await expect(executor.generate({ prompt: "hi", model: "test-model", reasoningEffort: "low",
+      timeoutMs: 1_000, maxAttempts: 3, concurrencyLimit: 1 })).rejects.toMatchObject({
+      code: "CODEX_UNAVAILABLE", message: expect.stringContaining("token expired"), metrics: { attempts: 1 },
+    });
+  });
+
   it("kills and reaps an active child when its signal aborts", async () => {
     const directory = await mkdtemp(join(tmpdir(), "codex-abort-test-"));
     temporaryDirectories.push(directory);
