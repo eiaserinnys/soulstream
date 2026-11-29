@@ -20,6 +20,7 @@ import {
 import { resolveCodexCliPath } from "@soulstream/executable-path";
 import { ModelChainTurnSummarizer } from
   "../src/turn-summary/turn_summary_model_chain.js";
+import { AntigravityEphemeralExecutor } from "../src/llm/antigravity_ephemeral_executor.js";
 import { isTurnSummaryUsageLimitError } from "../src/turn-summary/error_chain.js";
 import {
   OpenAiApiTurnSummarizer,
@@ -695,6 +696,39 @@ describe("turn summary model chain", () => {
     expect(codex.generate).toHaveBeenCalledTimes(1);
     expect(codex.generate.mock.calls[0]![1]).toMatchObject({ model: "gpt-5.6-luna", timeoutMs: 75_000 });
     expect(codex.generate.mock.calls[0]![2]).toMatchObject({ maxAttempts: 1 });
+  });
+
+  it.each(["codex", "antigravity"] as const)("continues past a real unavailable %s executor", async (backend) => {
+    for (const failure of ["authentication", "missing executable"]) {
+      const dir = trackTempDir(join(tmpdir(), "summary-unavailable-"));
+      const command = join(dir, "cli");
+      if (failure === "authentication") {
+        const output = backend === "codex"
+          ? { type: "turn.failed", error: { message: "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header" } }
+          : { event: "result", result: { status: "ERROR", error: "authentication failed or timed out" } };
+        writeFileSync(command, `#!/bin/sh\nprintf '%s\\n' '${JSON.stringify(output)}'\nexit 1\n`, { mode: 0o755 });
+      }
+      const next = { generate: vi.fn(async () => ok("next")) };
+      const chain = new ModelChainTurnSummarizer({ purpose: "turn", claude: next as never,
+        codex: new CodexExecTurnSummarizer({ codexPath: command }),
+        antigravity: new AntigravityEphemeralExecutor({ agyPath: command }) });
+      await expect(chain.generate("prompt", { ...chainConfig, turnStages: [
+        { backend, model: "first" }, { backend: "claude", model: "next" },
+      ] })).resolves.toMatchObject({ model: "next" });
+      expect(next.generate).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it.each([
+    ["codex", "CODEX_TIMEOUT"], ["codex", "CODEX_EXEC_FAILED"],
+    ["antigravity", "ANTIGRAVITY_TIMEOUT"], ["antigravity", "ANTIGRAVITY_EXEC_FAILED"],
+  ] as const)("ends the chain on %s %s", async (backend, code) => {
+    const { chain, claude } = build({ [backend]: () => { throw coded(code); } });
+    const config = { ...chainConfig, turnStages: [
+      { backend, model: "first" }, { backend: "claude" as const, model: "next" },
+    ] };
+    await expect(chain.generate("prompt", config)).rejects.toMatchObject({ cause: { code } });
+    expect(claude.generate).not.toHaveBeenCalled();
   });
 
   it("moves on after a timeout when the handoff flag is set", async () => {

@@ -58,9 +58,9 @@ afterEach(() => { if (root) flushSync(() => root.unmount()); document.body.inner
 it("행이 없는 기본 상태는 꺼진 채 기본 순서를 보이고 켜서 저장할 수 있다", async () => {
   const defaults = {
     turn: { enabled: false, model_presets: ["codex-6-luna", "gemini-4-hydrogen", "claude-haiku"] },
-    session: { enabled: false, model_presets: ["claude-sonnet", "codex-6.1-terra"] },
+    session: { enabled: false, model_presets: ["claude-sonnet", "gemini-4-neon", "codex-6.1-terra"] },
   };
-  const allPresets = [...presets, preset("codex-6-luna", "codex"), preset("claude-haiku", "claude"), preset("codex-6.1-terra", "codex")];
+  const allPresets = [...presets, preset("codex-6-luna", "codex"), preset("claude-haiku", "claude"), preset("gemini-4-neon", "antigravity"), preset("codex-6.1-terra", "codex")];
   const fetcher = mockFetch({ start: defaults });
   const fetchWithDefaults = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     if (String(url) === "/api/nodes/default-node/model-presets") return response({ model_presets: allPresets });

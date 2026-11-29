@@ -82,6 +82,22 @@ describe("Antigravity ephemeral executor", () => {
     await expect(executor.generate({ ...request, outputSchema: { type: "object" } })).rejects.toMatchObject({ code: "ANTIGRAVITY_INVALID_OUTPUT" });
   });
 
+  it("classifies the unauthenticated CLI result without retrying", async () => {
+    const execute = vi.fn(async () => ({
+      stdout: JSON.stringify({ event: "result", result: { conversation_id: "", status: "ERROR", response: "",
+        error: "authentication failed or timed out", duration_seconds: 0, num_turns: 0,
+        usage: { input_tokens: 0, output_tokens: 0, thinking_tokens: 0, cache_read_tokens: 0, total_tokens: 0 },
+        finished_reason: "error" } }),
+      stderr: "Error: authentication required. Run 'agy' to log in, then retry.\nerror: authentication failed or timed out\n",
+      exitCode: 1,
+    }));
+    const executor = new AntigravityEphemeralExecutor({ agyPath: "agy", processPort: { execute } });
+    await expect(executor.generate({ ...request, maxAttempts: 3 })).rejects.toMatchObject({
+      code: "ANTIGRAVITY_UNAVAILABLE", message: expect.stringContaining("authentication"), metrics: { attempts: 1 },
+    });
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
   it("retries ordinary failures up to maxAttempts and requires SUCCESS plus exit zero", async () => {
     const execute = vi.fn().mockResolvedValueOnce({ stdout: success({ response: "wrong exit" }), stderr: "failed", exitCode: 1 })
       .mockResolvedValueOnce({ stdout: success({ response: "ok" }), stderr: "", exitCode: 0 });

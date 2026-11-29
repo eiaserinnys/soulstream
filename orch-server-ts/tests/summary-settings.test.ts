@@ -18,7 +18,7 @@ const catalog = repositoryModelCatalog();
 const presets = catalog.snapshot().presets;
 const defaultValue = {
   turn: { enabled: false, model_presets: ["codex-6-luna", "gemini-4-hydrogen", "claude-haiku"] },
-  session: { enabled: false, model_presets: ["claude-sonnet", "codex-6.1-terra"] },
+  session: { enabled: false, model_presets: ["claude-sonnet", "gemini-4-neon", "codex-6.1-terra"] },
 };
 
 /** In-memory stand-in for the system_settings row of summary_settings. */

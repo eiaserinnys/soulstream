@@ -5,7 +5,9 @@ export const STAGE_HANDOFF_ERROR_CODES: ReadonlySet<string> = new Set([
   "CLAUDE_USAGE_LIMIT",
   "CLAUDE_UNAVAILABLE",
   "ANTIGRAVITY_RATE_LIMITED",
+  "ANTIGRAVITY_UNAVAILABLE",
   "CODEX_USAGE_LIMIT",
+  "CODEX_UNAVAILABLE",
 ]);
 
 export function findUsageLimitError(error: unknown): Record<string, unknown> | undefined {
