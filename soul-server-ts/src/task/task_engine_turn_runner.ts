@@ -294,8 +294,18 @@ export class TaskEngineTurnRunner {
     params: TaskEngineTurnRunnerParams,
     nodeId: string,
   ): AsyncIterable<SSEEventPayload> {
-    const atomDenials = await this.loadAtomDenials(nodeId, params.runner.engine.backendId);
-    if (!canDispatchTaskTurn(params.task, params.runner)) return;
+    const { task, runner } = params;
+    let atomDenials: string[];
+    task.atomToolPolicyReadRunner = runner;
+    try {
+      atomDenials = await this.loadAtomDenials(nodeId, runner.engine.backendId);
+    } catch (error) {
+      if (!canDispatchTaskTurn(task, runner)) return;
+      throw error;
+    } finally {
+      if (task.atomToolPolicyReadRunner === runner) task.atomToolPolicyReadRunner = undefined;
+    }
+    if (!canDispatchTaskTurn(task, runner)) return;
     yield* this.executeWithPolicy(params, atomDenials);
   }
 

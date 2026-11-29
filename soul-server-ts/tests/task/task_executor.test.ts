@@ -35,6 +35,7 @@ import {
   isTerminalStatus,
   type RunnerProcessRuntimeFactory,
 } from "../../src/task/task_executor.js";
+import { TaskLifecycleTransition } from "../../src/task/task_lifecycle_transition.js";
 import { TaskEngineTurnRunner } from "../../src/task/task_engine_turn_runner.js";
 import { hydrateEvictedTaskFromSessionRow } from "../../src/task/task_evicted_hydration.js";
 import { TaskDeliveryTurnReceipt } from
@@ -2419,6 +2420,65 @@ describe("TaskExecutor.startNewExecution", () => {
       }),
       expect.stringMatching(/^in-process:/),
     );
+  });
+
+  it.each([
+    { phase: "turn", readFails: false },
+    { phase: "turn", readFails: true },
+    { phase: "compact", readFails: false },
+  ])("stopping during an Atom read leaves a replacement runner alone ($phase, readFails=$readFails)", async ({ phase, readFails }) => {
+    const mocks = makeMocks();
+    const policy = deferred<string[]>();
+    const readPolicy = vi.fn(() => policy.promise);
+    const execute = vi.fn(makeFakeEngine([]).execute);
+    const compact = vi.fn(async () => undefined);
+    const engine = {
+      ...makeFakeEngine([]),
+      backendId: "claude" as const,
+      execute,
+      compact,
+      interrupt: vi.fn(async () => false),
+    };
+    const args: ConstructorParameters<typeof TaskExecutor> = [
+      () => engine, mocks.db, mocks.persistence, mocks.broadcaster, silentLogger,
+    ];
+    args[24] = readPolicy;
+    const executor = new TaskExecutor(...args);
+    const lifecycle = new TaskLifecycleTransition({ logger: silentLogger, persistence: mocks.persistence });
+    const task = makeTask();
+    if (phase === "compact") {
+      task.codexThreadId = "claude-thread";
+      task.claudeContextUsage = { usedTokens: 170_000, maxTokens: 200_000 };
+    }
+    const buildCompactParams = vi.spyOn(TaskEngineTurnRunner.prototype, "buildCompactExecuteParams");
+    const execution = executor.startNewExecution(task, {
+      ...agent, backend: "claude", tool_policy_atom_node_id: "11111111-2222-3333-4444-555555555555",
+    });
+    await vi.waitFor(() => expect(readPolicy).toHaveBeenCalledOnce());
+    const compactRequests = buildCompactParams.mock.calls.length;
+    buildCompactParams.mockRestore();
+    expect(compactRequests).toBe(phase === "compact" ? 1 : 0);
+    await expect(lifecycle.cancelRunningTask(task)).resolves.toBe(true);
+    expect(task.terminationDetail).toBe("user_stop");
+    expect(engine.interrupt).not.toHaveBeenCalled();
+
+    const close = vi.fn(async () => {});
+    const replacement = createInProcessTaskRunnerRuntime({ ...makeFakeEngine([]), close });
+    task.runner = replacement;
+    task.status = "running";
+    task.completedAt = undefined;
+    task.terminationEventRecorded = false;
+
+    if (readFails) policy.reject(new Error("Atom unavailable"));
+    else policy.resolve(["Write"]);
+    await execution;
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(compact).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+    expect(task.runner).toBe(replacement);
+    expect(task.status).toBe("running");
+    expect(task.completedAt).toBeUndefined();
   });
 
   it("live intervention stays inside the same execution until its result completes", async () => {

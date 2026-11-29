@@ -24,6 +24,7 @@ import type { ModelCatalog } from "../model_catalog.js";
 import type { ProviderUsageCommandHandler } from "../auth/provider_usage.js";
 import type {
   BackendId,
+  EngineExecuteParams,
   EnginePort,
   ReasoningEffort,
   ScheduleToolUseHandler,
@@ -2174,11 +2175,13 @@ export class TaskExecutor {
       await task.interruptRequest?.catch(() => false);
       throw error;
     } finally {
-      if (task.terminationEventRecorded !== true) task.completedAt = new Date();
-      await this._finalize(
-        task,
-        () => this.settleEndedTurnReceipts(task, endedTurnReceipts),
-      );
+      if (!agent.tool_policy_atom_node_id || task.runner === runner) {
+        if (task.terminationEventRecorded !== true) task.completedAt = new Date();
+        await this._finalize(
+          task,
+          () => this.settleEndedTurnReceipts(task, endedTurnReceipts),
+        );
+      }
     }
   }
 
@@ -2707,9 +2710,15 @@ export class TaskExecutor {
     }
     const atomPolicyEnabled = agent.tool_policy_atom_node_id !== undefined;
     try {
-      const compactParams = incoming === undefined
-        ? undefined
-        : await this.engineTurnRunner.buildCompactExecuteParams(task, agent, incoming);
+      let compactParams: EngineExecuteParams | undefined;
+      if (incoming !== undefined) {
+        if (atomPolicyEnabled) task.atomToolPolicyReadRunner = runner;
+        try {
+          compactParams = await this.engineTurnRunner.buildCompactExecuteParams(task, agent, incoming);
+        } finally {
+          if (task.atomToolPolicyReadRunner === runner) task.atomToolPolicyReadRunner = undefined;
+        }
+      }
       if (atomPolicyEnabled && !canDispatchTaskTurn(task, runner)) return false;
       const compactedContextUsage = compactParams === undefined
         ? await (runner.engine as EnginePort & SupportsCompact).compact(task.codexThreadId)
@@ -2734,6 +2743,7 @@ export class TaskExecutor {
       if (compactEventId !== null) task.lastEventId = compactEventId;
       return true;
     } catch (error) {
+      if (atomPolicyEnabled && !canDispatchTaskTurn(task, runner)) return false;
       this.logger.warn(
         { err: error, sessionId: task.agentSessionId },
         "Claude preemptive compact failed; prompt-too-long rollover remains available",

@@ -353,14 +353,16 @@ export class TaskLifecycleTransition {
     const runner = task.runner;
     const executionPromise = task.executionPromise;
     const request = (async (): Promise<boolean> => {
-      let interrupted = false;
-      try {
-        interrupted = await runner.dispatcher.interrupt();
-      } catch (err) {
-        this.deps.logger.warn(
-          { err, sessionId: task.agentSessionId },
-          "Runner interrupt delivery failed; fencing task as stop_failed",
-        );
+      let interrupted = task.atomToolPolicyReadRunner === runner;
+      if (!interrupted) {
+        try {
+          interrupted = await runner.dispatcher.interrupt();
+        } catch (err) {
+          this.deps.logger.warn(
+            { err, sessionId: task.agentSessionId },
+            "Runner interrupt delivery failed; fencing task as stop_failed",
+          );
+        }
       }
       return await this.finalizeUserStop(
         task,

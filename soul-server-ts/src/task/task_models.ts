@@ -696,6 +696,9 @@ export interface Task {
   /** Runtime-only explicit cancel request serialized against turn finalization. */
   interruptRequest?: Promise<boolean>;
 
+  /** Runner waiting for Atom policy before it can submit a prompt. */
+  atomToolPolicyReadRunner?: TaskRunnerRuntime;
+
   /**
    * Runtime-only: which barrier `interruptRequest` currently is. A stop that
    * meets an intervention handoff waits for it and then takes the ordinary
