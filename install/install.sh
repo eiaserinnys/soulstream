@@ -560,6 +560,7 @@ card_lead_allowed_tools_yaml() {
     printf '      - mcp__soulstream__%s\n' "$tool"
   done
   printf '      - mcp__atom__compile_subtree\n'
+  printf '      - mcp__readkit__%s\n' batch_search quick_outline read_slices
 }
 
 card_lead_disallowed_tools_yaml() {
@@ -1152,7 +1153,7 @@ install_packages() {
   export DEBIAN_FRONTEND=noninteractive
   if command -v cloud-init >/dev/null; then timeout 300 cloud-init status --wait >/dev/null 2>&1 || true; fi
   apt-get update
-  apt-get -o DPkg::Lock::Timeout=300 install -y sudo tmux curl ca-certificates git jq openssl build-essential python3 python3-yaml gh postgresql-17
+  apt-get -o DPkg::Lock::Timeout=300 install -y sudo tmux curl ca-certificates git jq openssl build-essential python3 python3-yaml gh postgresql-17 ripgrep
 }
 setup_account() {
   id soulstream >/dev/null 2>&1 || useradd -m -d /home/soulstream -s /bin/bash soulstream
