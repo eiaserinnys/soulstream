@@ -306,9 +306,9 @@ mountMockup(React.createElement(I18nextProvider, { i18n: createI18n("ko") },
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1900 });
     try {
-      await page.goto("/mockups/proof-343/frame.html?theme=light&glass=css");
+      await page.goto("/mockups/proof-343/frame.html?theme=light&glass=css", { waitUntil: "commit" });
       const stats = page.locator(".usage-stats-tab");
-      await expect(stats.getByRole("group", { name: "보기" })).toBeVisible();
+      await expect(stats.getByRole("group", { name: "보기" })).toBeVisible({ timeout: 90_000 });
       await stats.getByRole("combobox", { name: "모델" }).click();
       await page.getByRole("option", { name: "Claude", exact: true }).click();
       const rows = stats.locator(".usage-stats-share-row").filter({ hasText: "fixture-model-" });

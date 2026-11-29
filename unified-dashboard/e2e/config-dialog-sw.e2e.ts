@@ -47,8 +47,8 @@ for (const width of [390, 1440]) {
     await expect(dialog.getByRole('group', { name: '통계 기간' }).getByRole('button', { name: '월간' })).toHaveAttribute('aria-pressed', 'true');
     await expect(stats.getByRole('combobox', { name: '모델' })).toContainText('원문 모델');
     await expect(stats.getByRole('combobox', { name: '폴더' })).toContainText('소울스트림');
-    const bannerBox = (await banner.boundingBox())!;
     const assertNoOverlap = async (control: import('@playwright/test').Locator) => {
+      const bannerBox = (await banner.boundingBox())!;
       const box = await control.boundingBox();
       expect(box).not.toBeNull();
       expect(box!.x + box!.width <= bannerBox.x || bannerBox.x + bannerBox.width <= box!.x || box!.y + box!.height <= bannerBox.y || bannerBox.y + bannerBox.height <= box!.y).toBe(true);
@@ -64,6 +64,23 @@ for (const width of [390, 1440]) {
     const shots = path.resolve('../.local/shots');
     mkdirSync(shots, { recursive: true });
     await page.screenshot({ path: path.join(shots, `web-config-banner-${width}.png`) });
+    const otherWidth = width === 390 ? 1440 : 390;
+    await page.setViewportSize({ width: otherWidth, height: otherWidth === 390 ? 844 : 1000 });
+    for (const control of [dialog.getByRole('button', { name: '완료' }), dialog.getByRole('button', { name: '닫기' }), dialog.locator('.usage-stats-controls')]) {
+      await assertNoOverlap(control);
+    }
+    await page.screenshot({ path: path.join(shots, `web-config-banner-${width}-resized-${otherWidth}.png`) });
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+    await dialog.getByRole('button', { name: '닫기' }).focus();
+    for (let index = 0; index < 15; index++) {
+      await page.keyboard.press('Tab');
+      expect(await dialog.evaluate(element => element.contains(document.activeElement))).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    expect(documents).toBe(initialDocuments);
+    await page.getByTestId('v3-global-toolbar').getByRole('button', { name: '설정', exact: true }).click();
+    await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: '완료' }).click();
     await expect(dialog).toBeHidden();
     expect(documents).toBe(initialDocuments);
