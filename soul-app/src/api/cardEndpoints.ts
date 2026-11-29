@@ -16,7 +16,7 @@ export function createCardEndpoints({ base, authFetch, readJson }: ApiRequestCon
     method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   }).then((response) => readJson<CardMutationResult>(response, 'cardMutation'));
   return {
-    listCards: (folderId?: string, options?:{includeCompleted?:boolean}) => authFetch(`${base}/api/cards?${new URLSearchParams({...folderId?{folderId}:{},...options?.includeCompleted!==undefined?{includeCompleted:String(options.includeCompleted)}:{}})}`.replace(/\?$/,''))
+    listCards: (folderId?: string, options?:{includeCompleted?:boolean;status?:string;limit?:number}) => authFetch(`${base}/api/cards?${new URLSearchParams({...folderId?{folderId}:{},...options?.includeCompleted!==undefined?{includeCompleted:String(options.includeCompleted)}:{},...options?.status?{status:options.status}:{},...options?.limit!==undefined?{limit:String(options.limit)}:{}})}`.replace(/\?$/,''))
       .then((response) => readJson<{ cards: CardDto[] }>(response, 'listCards')),
     listCompletedCards: (params:CompletedCardParams) => authFetch(`${base}/api/cards?${new URLSearchParams({status:'done',...Object.fromEntries(Object.entries(params).filter(([,value])=>value!==undefined).map(([key,value])=>[key,String(value)]))})}`)
       .then(response=>readJson<{cards:CardDto[];nextCursor:string|null}>(response,'listCompletedCards')),

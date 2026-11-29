@@ -6,7 +6,8 @@ import type { CardStatus } from "../../../packages/wire-schema/generated/typescr
 import { cardActivityPreview } from "@seosoyoung/soul-ui/cards/card-activity-preview";
 import type { CardActivity, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import type { CardQueueStatusActivator } from "@seosoyoung/soul-ui/cards/CardQueue";
-import { cardDependencyNotice, cardStatusLabel } from "./CardActions";
+import { cardStatusLabel } from "@seosoyoung/soul-ui/cards/card-display";
+import { cardDependencyNotice } from "./CardActions";
 import { useCardNavigation } from "./card-navigation";
 import { CardStatusPicker, type CardStatusControl, type CardStatusHandle } from "./CardStatusPicker";
 import { usePostItStatus } from "./use-postit-status";

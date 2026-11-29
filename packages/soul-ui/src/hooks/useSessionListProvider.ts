@@ -12,6 +12,7 @@
  * - SSE delta 이벤트 → 캐시/store 동기화는 useSessionStreamCacheSync 훅이 전담한다.
  */
 
+import { liveSignals } from "../components/chat-ui/live/live-signals";
 import { useCallback, useRef, useState, useMemo } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { retainEqualValue } from "../lib/structural-sharing";
@@ -260,8 +261,12 @@ export function useSessionListProvider(
     onSessionDeleted: (event) => {
       getSessionProvider().detailCursorStore?.deleteSession(event.agent_session_id);
     },
-    onConnectionError,
+    onConnectionError: () => {
+      liveSignals.getState().disconnected();
+      onConnectionError?.();
+    },
     onStreamMeta: (e) => {
+      liveSignals.getState().connected();
       const update = reconcileStreamMeta(e, {
         instanceId: instanceIdRef.current,
         lastEventId: lastEventIdRef.current,
@@ -270,6 +275,7 @@ export function useSessionListProvider(
       instanceIdRef.current = update.nextInstanceId;
       lastEventIdRef.current = update.nextLastEventId;
       if (update.shouldRefetch) {
+        liveSignals.getState().replayed();
         onStreamReset?.();
         return true;
       }
@@ -279,15 +285,23 @@ export function useSessionListProvider(
       const update = reconcileReplayGap(e);
       lastEventIdRef.current = update.nextLastEventId;
       if (update.shouldRefetch) {
+        liveSignals.getState().replayed();
         onStreamReset?.();
         return true;
       }
       return false;
     },
-    onCardUpdated: (event) => { void useCardStore.getState().handleCardUpdated(event).catch(() => undefined); },
+    onCardUpdated: (event) => {
+      liveSignals.getState().cardUpdated(event.folderId, event.cardId);
+      void useCardStore.getState().handleCardUpdated(event).catch(() => undefined);
+    },
     onFolderUpdated: handleFolderUpdated,
     onCustomViewUpdated: handleCustomViewUpdated,
-    onStreamEvent,
+    onStreamEvent: (event) => {
+      if (event.type === "session_created") liveSignals.getState().sessionChanged(event.session.agentSessionId);
+      if (event.type === "session_updated" || event.type === "session_deleted") liveSignals.getState().sessionChanged(event.agent_session_id);
+      onStreamEvent?.(event);
+    },
     transformCatalogUpdate,
   });
   hydrateSessionSnapshotsRef.current = hydrateSessionSnapshots ?? (() => undefined);

@@ -11,7 +11,8 @@ import type { CardStatus } from "../../../packages/wire-schema/generated/typescr
 import { type CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { Button, DashboardIconCap, FrameLoading, StatusChip, useDashboardStore, Popover, PopoverPopup, PopoverTrigger, AlertDialog, AlertDialogPopup, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter } from "@seosoyoung/soul-ui";
 import type { CardQueueStatusActivator } from "@seosoyoung/soul-ui/cards/CardQueue";
-import { cardDependencyStatus, cardStatusLabel } from "./CardActions";
+import { cardStatusLabel } from "@seosoyoung/soul-ui/cards/card-display";
+import { cardDependencyStatus } from "./CardActions";
 import "./v3-card-status-picker.css";
 
 export type { CardStatusControl } from "./card-status-coordinator";

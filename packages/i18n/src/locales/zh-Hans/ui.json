@@ -136,7 +136,44 @@
     "defaultTextOnError": "无法显示界面，现以默认文本显示。",
     "savedTextOnError": "无法显示界面，现以已保存的文本显示。",
     "defaultTextOnVersion": "此版本会显示默认文本。",
-    "assumptions": "假设："
+    "assumptions": "假设：",
+    "live": {
+      "indicator": "实时",
+      "asOf": "截至 {{time}}",
+      "retry": "重新加载",
+      "deleted": "已删除",
+      "connected": "已连接",
+      "disconnected": "已断开",
+      "sessionCount_one": "会话 {{count, number}}",
+      "sessionCount_other": "会话 {{count, number}}",
+      "cpu": "CPU",
+      "cpuValue": "CPU {{value}}%",
+      "cores_one": "{{count, number}} 核",
+      "cores_other": "{{count, number}} 核",
+      "memory": "内存",
+      "memoryOf": "共 {{total}} GiB",
+      "diskFree": "磁盘可用",
+      "diskThreshold": "基准 {{value}} GiB",
+      "forbidden": {
+        "card_list": "你没有查看此文件夹的权限",
+        "card": "你没有查看此卡片的权限",
+        "session": "你没有查看此会话的权限",
+        "node": "你没有查看节点的权限"
+      },
+      "failed": {
+        "card_list": "无法加载卡片列表",
+        "card": "无法加载卡片",
+        "session": "无法加载会话",
+        "node": "无法加载节点信息"
+      },
+      "empty": {
+        "card_list": "没有未完成的卡片",
+        "cards": "没有卡片",
+        "session": "没有会话",
+        "node": "没有节点",
+        "resources": "没有资源信息"
+      }
+    }
   },
   "folder": {
     "new": "新建文件夹",

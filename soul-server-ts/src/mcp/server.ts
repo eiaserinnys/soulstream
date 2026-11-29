@@ -18,7 +18,6 @@ import { registerPageTools } from "./tools/page.js";
 import { registerCardOrchestrationTools } from "./tools/card_orchestration.js";
 import { registerRecurringJobTools } from "./tools/recurring_jobs.js";
 import { registerReflectTools } from "./tools/reflect.js";
-import { registerLiveCardView } from "./tools/live_card_view.js";
 import { registerFolderTools } from "./tools/folder.js";
 import { registerSessionMgmtTools } from "./tools/session_mgmt.js";
 import { registerPersistentSessionTools } from "./tools/persistent_session.js";
@@ -52,7 +51,6 @@ export function buildMcpServer(runtime: McpRuntime, access?: McpToolAccess): Mcp
   registerAgentConfigTools(inventoryServer, runtime);
   registerMultiNodeTools(inventoryServer, runtime);
   registerFolderTools(inventoryServer, runtime);
-  registerLiveCardView(inventoryServer, runtime);
   registerCustomViewTools(inventoryServer, runtime);
   registerPageTools(inventoryServer, runtime);
   registerWorktreeTools(inventoryServer, runtime);

@@ -3,7 +3,8 @@ import { memo, type ReactElement, type ReactNode, type RefObject, useRef } from 
 import { ProfileAvatar, useAgentPortraitUrlResolver, useDashboardStore, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardRow as Card, CardDetail } from "@seosoyoung/soul-ui/cards/card-types";
-import { useCardCompletion, cardDependencyNotice, cardStatusLabel } from "./CardActions";
+import { cardElapsed, cardStatusLabel, cardStatusTone } from "@seosoyoung/soul-ui/cards/card-display";
+import { useCardCompletion, cardDependencyNotice } from "./CardActions";
 import { RunRowFrame } from "./RunRowFrame";
 import { useCardNavigation } from "./card-navigation";
 import { TASK_TITLE_PREVIEW_LENGTH, singleLinePreview } from "./session-preview";
@@ -66,7 +67,7 @@ export function CardRowView({card,folderLabel,handle,assignee,detail,onOpen,comp
   title={<strong title={card.title}>{card.title}</strong>}
   agentLine={<>{folderLabel?<span>{folderLabel}</span>:null}<span>{name}</span><span>{nodeId??t("cards.unknownNode")}</span><span>{assignee?.modelLabel??card.modelPreset??t("cards.noModel")}</span></>}
   preview={preview??""}
-  status={{label:t("cards.cardStatus",{status:cardStatusLabel(card,t)}),tone:card.status==="blocked"&&card.blockedKind==="question"?"question":card.status}}
+  status={{label:t("cards.cardStatus",{status:cardStatusLabel(card,t)}),tone:cardStatusTone(card)}}
   timestamp={{display:cardElapsed(card.updatedAt,t),raw:card.updatedAt}}
   cardSummary={hasItems?<CardProgressSummary summary={itemSummary}/>:undefined} cardTurn={dependency?<span className={dependency.tone==="error"?"v3-card-error":undefined}>{dependency.text}</span>:cardTurn}
   actions={card.status==="review" ? completion?[{kind:"complete",label:t("cards.complete"),pending:completion.pending,onAction:completion.onComplete}]:undefined : [{kind:"open",label:t("cards.openCard"),onAction:onOpen}]}
@@ -74,8 +75,4 @@ export function CardRowView({card,folderLabel,handle,assignee,detail,onOpen,comp
 }
 export function resolveCardAssigneeName(card:Pick<Card,"assigneeAgentId"|"assigneeUserId">,assignee?:{agentName?:string|null;agentId?:string|null}|null):string|undefined {
  return assignee?.agentName??assignee?.agentId??card.assigneeAgentId??card.assigneeUserId??undefined;
-}
-function cardElapsed(timestamp:string,t:ReturnType<typeof useTranslation>["t"]) {
- const minutes=Math.max(0,Math.floor((Date.now()-Date.parse(timestamp))/60000));
- return minutes<1?t("cards.justNow"):minutes<60?t("cards.minutesAgo",{count:minutes}):minutes<1440?t("cards.hoursAgo",{count:Math.floor(minutes/60)}):t("cards.daysAgo",{count:Math.floor(minutes/1440)});
 }

@@ -136,7 +136,44 @@
     "defaultTextOnError": "画面を表示できませんでした。既定のテキストを表示します。",
     "savedTextOnError": "画面を表示できませんでした。保存済みのテキストを表示します。",
     "defaultTextOnVersion": "このバージョンでは既定のテキストを表示します。",
-    "assumptions": "前提："
+    "assumptions": "前提：",
+    "live": {
+      "indicator": "リアルタイム",
+      "asOf": "{{time}} 時点",
+      "retry": "再読み込み",
+      "deleted": "削除済み",
+      "connected": "接続中",
+      "disconnected": "切断",
+      "sessionCount_one": "セッション {{count, number}}",
+      "sessionCount_other": "セッション {{count, number}}",
+      "cpu": "CPU",
+      "cpuValue": "CPU {{value}}%",
+      "cores_one": "{{count, number}} コア",
+      "cores_other": "{{count, number}} コア",
+      "memory": "メモリ",
+      "memoryOf": "{{total}} GiB 中",
+      "diskFree": "ディスク空き",
+      "diskThreshold": "基準 {{value}} GiB",
+      "forbidden": {
+        "card_list": "このフォルダーを表示する権限がありません",
+        "card": "このカードを表示する権限がありません",
+        "session": "このセッションを表示する権限がありません",
+        "node": "ノードを表示する権限がありません"
+      },
+      "failed": {
+        "card_list": "カード一覧を読み込めませんでした",
+        "card": "カードを読み込めませんでした",
+        "session": "セッションを読み込めませんでした",
+        "node": "ノード情報を読み込めませんでした"
+      },
+      "empty": {
+        "card_list": "開いているカードはありません",
+        "cards": "カードはありません",
+        "session": "セッションはありません",
+        "node": "ノードはありません",
+        "resources": "リソース情報はありません"
+      }
+    }
   },
   "folder": {
     "new": "新規フォルダー",

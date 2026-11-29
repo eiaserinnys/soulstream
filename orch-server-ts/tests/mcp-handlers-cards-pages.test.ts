@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { liveCardOutputSchema, type CallToolResult, type McpToolName } from "@soulstream/mcp-contract";
+import { cardRouteErrorResponse, listCardRouteBody } from "../src/cards/card_route_body.js";
 import { executeMcpTool } from "../src/mcp/tool_executor.js";
 import type { McpCallContext, McpHostOptions } from "../src/mcp/types.js";
 import { createLiveAtomHttpClient } from "../src/runtime/live_atom_route_provider.js";
@@ -581,6 +582,30 @@ describe("card MCP execution", () => {
   });
 });
 
+describe("card list route access", () => {
+  const restricted = { restricted: true, allowedFolderIds: ["folder-1"] };
+  const folders = [{ id: "folder-1" }, { id: "child-1", parentFolderId: "folder-1" }, { id: "folder-2" }];
+  it("answers 403 FOLDER_ACCESS_DENIED for a folder the viewer cannot see, like a single card read", async () => {
+    const h = cardHarness(folders, restricted);
+    const options = (h.options as unknown as { cards: Parameters<typeof listCardRouteBody>[0] }).cards;
+    const failure = await listCardRouteBody(options, { folderId: "folder-2" }, () => restricted).then(() => null, error => cardRouteErrorResponse(error));
+    expect(failure).toMatchObject({ status: 403, body: { detail: { error: { code: "FOLDER_ACCESS_DENIED" } } } });
+    expect(h.service.listCards).not.toHaveBeenCalled();
+  });
+  it("keeps allowed folders, descendants and unscoped reads at 200", async () => {
+    const h = cardHarness(folders, restricted);
+    const options = (h.options as unknown as { cards: Parameters<typeof listCardRouteBody>[0] }).cards;
+    for (const query of [{ folderId: "folder-1" }, { folderId: "child-1" }, {}]) {
+      await expect(listCardRouteBody(options, query, () => restricted)).resolves.toMatchObject({ cards: [expect.objectContaining({ id: "card-1" })] });
+    }
+    await expect(listCardRouteBody(options, { folderId: "folder-2" }, () => ({ restricted: false, allowedFolderIds: [] }))).resolves.toMatchObject({ cards: [expect.any(Object)] });
+  });
+  it("reports the denial to the external live card tools as an authorization sync error", async () => {
+    const h = cardHarness(folders, restricted);
+    const result = await call(h.options, "list_live_cards", { folder_id: "folder-2" });
+    expect(result.structuredContent).toEqual({ syncError: { authorization: true } });
+  });
+});
 describe("live card MCP execution", () => {
   it("fetches on open and each refresh, scopes folder and projects fields", async () => {
     const h = cardHarness();

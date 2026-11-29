@@ -96,6 +96,7 @@ describe("orchestrator dedicated external MCP ingress", () => {
     const { url } = await web(); const client = await connect(era, url);
     const { tools } = await client.listTools(); assertInventory(tools, era);
     expect(tools.some(t => t.name === "send_to_external_llm")).toBe(false);
+    for (const name of ["show_live_card_view", "list_live_cards"]) expect(tools.some(t => t.name === name)).toBe(true);
     expect((await client.listResources()).resources).toEqual(expect.arrayContaining([expect.objectContaining({ uri: LIVE_CARD_RESOURCE })]));
     expect(await client.readResource({ uri: LIVE_CARD_RESOURCE })).toMatchObject({ contents: [{ uri: LIVE_CARD_RESOURCE,
       mimeType: "text/html;profile=mcp-app", text: widgetHtml,

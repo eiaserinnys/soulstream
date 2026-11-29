@@ -52,6 +52,13 @@ const STATUS_LABELS: Record<string, string> = {
   error: '오류',
 };
 
+/** Session status chip label and color, shared with the live session rows in chat answers. */
+export function sessionStatusChip(status: string, t: ReturnType<typeof useTokens>): { label: string; color: string } {
+  const color = status === 'running' ? t.colors.statusRunning : status === 'completed' ? t.colors.statusCompleted
+    : status === 'error' ? t.colors.statusError : t.colors.statusIdle;
+  return { label: STATUS_LABELS[status] ?? status, color };
+}
+
 export function SessionCardView({
   session,
   animationActive = true,
@@ -78,19 +85,7 @@ export function SessionCardView({
 
   // 표시명 폴백 정본은 lib/session-display-name.ts (카드·채팅 헤더 공용).
   const displayName = getSessionDisplayName(session, session.agentSessionId);
-  const statusColor = (() => {
-    switch (session.status) {
-      case 'running':
-        return t.colors.statusRunning;
-      case 'completed':
-        return t.colors.statusCompleted;
-      case 'error':
-        return t.colors.statusError;
-      default:
-        return t.colors.statusIdle;
-    }
-  })();
-  const statusLabel = STATUS_LABELS[session.status] ?? session.status;
+  const { label: statusLabel, color: statusColor } = sessionStatusChip(session.status, t);
   const agentLabel = resolveSessionAgentLabel(session);
 
   const portraits = useAgentPortraitResolver();
