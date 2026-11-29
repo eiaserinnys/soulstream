@@ -150,7 +150,7 @@ export const fixtureOptions = [
   { value: 'error', label: '조회 실패' }, { value: 'loading', label: '로딩' },
 ] as const;
 
-export function createReviewApi(state: FixtureState = 'normal', options: { assignment?:AssignmentScenario; pendingExecution?:boolean; home?: boolean; entryShell?: boolean; emptyReview?: boolean; emptyCards?: boolean; failWrites?: boolean; completed?: 'none' | 'only'; manyCompleted?:boolean;
+export function createReviewApi(state: FixtureState = 'normal', options: { assignment?:AssignmentScenario; pendingExecution?:boolean; home?: boolean; entryShell?: boolean; emptyReview?: boolean; emptyCards?: boolean; failWrites?: boolean; completed?: 'none' | 'only'; manyCompleted?:boolean; progressCases?: boolean;
   /** 완료 조회 실패 재현. initial은 첫 조회가, refresh는 불러온 뒤 첫 갱신이 한 번 실패하고 그 뒤는 성공한다. */
   completedError?: 'initial' | 'refresh';
   directCardTouch?: boolean;
@@ -275,7 +275,16 @@ export function createReviewApi(state: FixtureState = 'normal', options: { assig
         ] },
         { milestone: { id: 'sample-now-2', at: '2026-10-01T01:10:00Z', text: '화면을 확인하고 있습니다.', ask: null, turn: 'agent' }, entries: [
           { sessionId: 'public-session', eventId: 2, startedAt: '2026-10-01T01:11:00Z', at: '2026-10-01T01:12:00Z', text: '폰과 아이패드 화면을 확인했습니다.', truncated: false },
+          { sessionId: 'public-session', eventId: 3, startedAt: '2026-10-01T01:11:00Z', at: '2026-10-01T01:13:00Z', text: '긴 경과 첫 줄\n둘째 줄\n셋째 줄\n넷째 줄\n다섯째 줄', truncated: false },
         ] },
+        ...(options.progressCases ? [
+          { milestone: { id: 'sample-ask', at: '2026-10-01T01:20:00Z', text: '', ask: '이정표 질문으로 보여 주세요.', turn: 'agent' }, entries: [
+            { sessionId: 'public-session', eventId: 4, startedAt: '2026-10-01T01:20:00Z', at: '2026-10-01T01:21:00Z', text: '질문 이정표의 경과', truncated: false },
+          ] },
+          { milestone: { id: 'sample-blank', at: '2026-10-01T01:30:00Z', text: '', ask: '', turn: 'agent' }, entries: [
+            { sessionId: 'public-session', eventId: 5, startedAt: '2026-10-01T01:30:00Z', at: '2026-10-01T01:31:00Z', text: '빈 이정표의 경과', truncated: false },
+          ] },
+        ] : []),
       ],
     } : { cardId: id, sessionIds: [], bundles: [] }),
     getCard: async (id) => {

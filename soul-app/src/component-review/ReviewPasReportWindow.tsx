@@ -62,6 +62,7 @@ function build() {
     { id: 'c1', cardId: reviewCard.id, authorKind: 'user', authorId: 'director', sessionId: null, kind: 'comment', body: '아이패드 가로에서도 같은 순서로 나오는지 봐 줘.', createdAt: minutesAgo(90) },
     { id: 'c2', cardId: reviewCard.id, authorKind: 'agent', authorId: 'utonium', sessionId: AGENT_SESSION, kind: 'comment', body: '네, 820과 1180에서 레일 폭과 단추 순서를 맞춰 보았습니다.', createdAt: minutesAgo(80) },
     { id: 'c3', cardId: reviewCard.id, authorKind: 'user', authorId: 'director', sessionId: null, kind: 'spoken', body: '결재 상자 입력창은 카드 상세 커멘트 입력과 같은 부품이어야 해.', createdAt: minutesAgo(70) },
+    { id: 'c4', cardId: reviewCard.id, authorKind: 'agent', authorId: 'utonium', sessionId: AGENT_SESSION, kind: 'comment', body: '긴 보고 글 첫째 줄\n둘째 줄\n셋째 줄\n넷째 줄\n다섯째 줄', createdAt: minutesAgo(69) },
     { id: 'n1', cardId: reviewCard.id, authorKind: 'agent', authorId: 'utonium', sessionId: AGENT_SESSION, kind: 'note', body: '워크트리 soulstream--card1871-pas-report-app-7dd78af8, 브랜치 card1871-pas-report-app, 기준 df05c867.', createdAt: minutesAgo(60) },
     { id: 'n2', cardId: reviewCard.id, authorKind: 'agent', authorId: 'utonium', sessionId: AGENT_SESSION, kind: 'note', body: '앱 단위 시험 pas-report-thread-model 22개, PasReportWindow 29개 통과(커밋 a1b2c3d 기준).', createdAt: minutesAgo(59) },
     { id: 'n3', cardId: reviewCard.id, authorKind: 'agent', authorId: 'utonium', sessionId: AGENT_SESSION, kind: 'note', body: '세션 7f03b426-307f-43a5-b06d-bd8d0905f7e1에서 캡처 스크립트를 돌렸고 로그는 logs/ 아래에 있습니다.', createdAt: minutesAgo(58) },
@@ -79,6 +80,7 @@ function build() {
       ] },
       { milestone: { id: 'now-3', text: '앱 화면을 모두 만들었고 캡처로 폭별 모양을 확인하는 중입니다.', turn: 'agent', ask: null, at: minutesAgo(12) }, entries: [
         { sessionId: AGENT_SESSION, eventId: 2, startedAt: minutesAgo(10), at: minutesAgo(8), text: '폰과 아이패드 화면에서 경과를 살펴보고 있습니다.', truncated: false },
+        { sessionId: AGENT_SESSION, eventId: 3, startedAt: minutesAgo(10), at: minutesAgo(7), text: '긴 경과 첫째 줄\n둘째 줄\n셋째 줄\n넷째 줄\n다섯째 줄', truncated: false },
       ] },
     ] },
     statusHistory: [
@@ -141,6 +143,7 @@ export function ReviewPasReportWindow() {
     if (state === 'loading') server.hang('getCard');
     if (state === 'error') server.failNext('getCard', '공개 예시: 카드를 불러오지 못했습니다.');
     if (state === 'cardsError') server.failNext('listCards', '공개 예시: 카드 목록을 불러오지 못했습니다.');
+    if (params.get('progressError') === '1') server.failNext('getCardProgress', '공개 예시: 경과 조회 실패');
     useSessionStore.setState(current => ({ ...current, sessions: { ...current.sessions,
       [AGENT_SESSION]: session(AGENT_SESSION, 'utonium', '서소영', 280) } }));
     return { ...data, cards, server };

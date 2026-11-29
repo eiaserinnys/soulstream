@@ -26,6 +26,8 @@ import { CardQuestionActions, CardQuestionBody } from './CardQuestionBlock';
 import { cardQuestionViewFromDetail, type CardQuestionView } from './card-question-viewmodel';
 import { buildThread } from '../../lib/pas-report-thread-model';
 import { CardProgress } from './CardProgress';
+import { CardMilestone } from './CardMilestone';
+import { CardTextMeasure } from './CardTextMeasure';
 
 type Entry = { id: string; kind: string; user: boolean; body: string; at: string; sessionId?: string | null;
   itemId?: number | null; spoken?: boolean; withdrawn?: boolean; report?: CardReport; question?: CardQuestion; attachments?: CardAttachment[] };
@@ -79,9 +81,10 @@ export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseA
   };
   if (commentsOnly) return <View testID="card-timeline" style={styles.timeline}>{items.filter(item => item.type === 'comment').map(renderItem)}</View>;
   const byId = new Map(items.map(item => [item.id, item]));
-  return <View testID="card-timeline" style={styles.timeline}>{buildThread(detail).flatMap(item => {
-    if (item.kind === 'milestone') return [<Text key={item.id} selectable style={styles.meta}>{item.text}</Text>];
-    if (item.kind === 'progress') return [<CardProgress key={item.id} entries={item.entries} latest={item.latest} />];
+  const thread = buildThread(detail);
+  return <View testID="card-timeline" style={styles.timeline}>{thread.flatMap((item, index) => {
+    if (item.kind === 'milestone') return [<CardMilestone key={item.id} item={item} />];
+    if (item.kind === 'progress') return [<View key={item.id} style={index > 0 && thread[index - 1].kind === 'milestone' ? { marginTop: -t.uiSpacing.xs } : undefined}><CardProgress entries={item.entries} latest={item.latest} /></View>];
     const ids = item.kind === 'request' ? ['request'] : item.kind === 'comments' ? item.comments.map(comment => `comment-${comment.id}`)
       : item.kind === 'report' ? [`report-${item.report.id}`] : [`question-${item.question.id}`, `answer-${item.question.id}`];
     return ids.flatMap(id => { const entry = byId.get(id); return entry ? [renderItem(entry)] : []; });
@@ -131,7 +134,9 @@ const TimelineMessage = React.memo(function TimelineMessage({ id, type, source, 
     {entry.spoken ? <Text style={styles.meta}>대화에서</Text> : null}{entry.withdrawn ? <Text style={styles.meta}>철회됨</Text> : null}
     {newQuestion?.revisedAt ? <Text style={styles.meta}>{`고침 ${formatCardTime(newQuestion.revisedAt)}`}</Text> : <Text style={styles.meta}>{formatCardTime(entry.at)}</Text>}</View>;
   const [expanded, setExpanded] = useState(false);
-  const fold = !!entry.report || entry.kind === '지시' || (collapseComment && entry.kind === '커멘트');
+  const [overflowing, setOverflowing] = useState(false);
+  const measureText = entry.kind === '지시' || (collapseComment && entry.kind === '커멘트');
+  const fold = !!entry.report || (measureText && overflowing);
   const label = expanded ? '접기' : entry.report ? '자세히' : '더 보기';
   const body = newQuestion && questionHandlers ? <View style={{ gap: t.uiSpacing.md }}>
     {newQuestion.title ? <Text style={{ ...t.foundation.typography.cardTitle, color: t.colors.textPrimary }}>{newQuestion.title}</Text> : null}
@@ -140,21 +145,20 @@ const TimelineMessage = React.memo(function TimelineMessage({ id, type, source, 
     {entry.question?.withdrawnAt && entry.question.withdrawalReason
       ? <Text testID={`card-question-withdrawal-${entry.id}`} style={styles.withdrawalReason}>{entry.question.withdrawalReason}</Text> : null}
     <CardQuestionActions view={newQuestion} composerVisible onAnswerFreely={() => {}} onAskBack={() => questionHandlers.onAskBack(newQuestion.id)} onDone={() => questionHandlers.onDone(newQuestion.id)} />
-  </View> : <TimelineBody cardId={cardId} target={target} entry={entry} expanded={expanded} onChooseAnswer={onChooseAnswer} collapseComment={collapseComment} />;
+  </View> : <TimelineBody cardId={cardId} target={target} entry={entry} expanded={expanded} onChooseAnswer={onChooseAnswer} collapseComment={collapseComment} fold={fold} onOverflow={setOverflowing} />;
   const message = entry.user ? <UserMessage event={event} session={session} messageKind={kind}>{body}</UserMessage>
     : <AssistantMessage rowInset="none" event={event} session={session} messageKind={kind} bubbleWidth={entry.report || newQuestion ? 'fill' : 'content'}>{body}</AssistantMessage>;
   return fold ? <TouchableWithoutFeedback testID={`card-fold-${entry.id}`} accessibilityRole="button" accessibilityLabel={`${entry.id} ${label}`}
     onPress={() => setExpanded((old) => !old)}><View>{message}</View></TouchableWithoutFeedback> : message;
 });
 
-function TimelineBody({ cardId, entry, target, expanded, onChooseAnswer, collapseComment }: { cardId: string; entry: Entry; target?: string; expanded: boolean; onChooseAnswer(answer: string): void; collapseComment: boolean }) {
+function TimelineBody({ cardId, entry, target, expanded, onChooseAnswer, collapseComment, fold, onOverflow }: { cardId: string; entry: Entry; target?: string; expanded: boolean; onChooseAnswer(answer: string): void; collapseComment: boolean; fold: boolean; onOverflow(value: boolean): void }) {
   const t = useTokens();
   const styles = useMemo(() => cardDetailStyles(t), [t]);
   const report = entry.report;
   const jwt = useAuthStore((state) => state.jwt);
   const serverUrl = useSettingsStore((state) => state.serverUrl);
   const preview = report ? reportSummary(report) : entry.body;
-  const fold = report || entry.kind === '지시' || (collapseComment && entry.kind === '커멘트');
   const links = report ? extractCardBodyLinks(report.body) : [];
   const openContentLink = useOpenContentLink({ type: 'card', id: cardId }, links);
   const imageUrls = report ? reportImages(report) : [];
@@ -163,7 +167,8 @@ function TimelineBody({ cardId, entry, target, expanded, onChooseAnswer, collaps
   const expandedMarkdown = expanded && report?.format === 'markdown';
   return <AttachmentReadContextProvider context={{ type: 'card', id: cardId }}><View style={styles.bodyStack}>
     {target ? <Text testID={`card-comment-item-target-${entry.id}`} numberOfLines={1} style={styles.commentTarget}>{target}</Text> : null}
-    {entry.kind === '커멘트' && collapseComment
+    {entry.kind === '지시' || (collapseComment && entry.kind === '커멘트') ? <CardTextMeasure text={entry.body} onOverflow={onOverflow} paused={expanded} /> : null}
+    {entry.kind === '지시' || (entry.kind === '커멘트' && collapseComment)
       ? <CardRequestView request={entry.body} attachments={entry.attachments} numberOfLines={expanded ? undefined : 3} />
       : !fold || (expanded && entry.kind === '지시') ? <CardRequestView request={entry.body} attachments={entry.attachments} />
       : !expandedMarkdown ? <Text style={styles.body} numberOfLines={fold && !expanded ? 3 : undefined}>{preview}</Text> : null}

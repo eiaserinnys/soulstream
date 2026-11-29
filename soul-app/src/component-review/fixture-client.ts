@@ -77,10 +77,17 @@ const api = {
   catalogStreamUrl: () => '', nodeStreamUrl: () => '',
 };
 const entryShellReviewApi = createReviewApi('normal', { home: true, entryShell: true,
+    progressCases: typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('progressCases') === '1',
     directCardTouch: typeof window !== 'undefined' && new URLSearchParams(window.location?.search ?? '').get('cardTouch') === 'direct',
     onCardMutation: (mutation) => entryShellMutationLog.push(mutation) });
 const entryShellApi = {
   ...entryShellReviewApi,
+  getCardProgress: async (cardId: string) => {
+    const params = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search);
+    const recovered = typeof window !== 'undefined' && (window as Window & { __cardProgressRecovered?: boolean }).__cardProgressRecovered;
+    if (params?.get('progressError') === '1' && !recovered) throw new Error('공개 예시: 경과 조회 실패');
+    return entryShellReviewApi.getCardProgress(cardId);
+  },
   // Ordinary fixture ids yield the existing handled 404/null display projection.
   getPersistentSession: nativeSettingsReviewApi.getPersistentSession,
   getCard: async (cardId: string) => {

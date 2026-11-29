@@ -23,10 +23,10 @@ export function FolderPanelHeader({ title, onRename, backLabel, onBack, inline, 
   </header>;
 }
 
-export function SessionPanelHeader({ session, emptyTitle, streamActive, connectionStatus, reconnect, onClose, filesOpen, onToggleFiles, workDetails }: {
+export function SessionPanelHeader({ session, emptyTitle, streamActive, connectionStatus, reconnect, onClose, filesOpen, onToggleFiles, workDetails, hideEmptyStatus }: {
   session: SessionSummary | undefined; emptyTitle?: string;
   streamActive: boolean; connectionStatus: SessionProviderConnectionStatus;
-  reconnect(): void; onClose?(): void; filesOpen?: boolean; onToggleFiles?(): void; workDetails?: ReactNode;
+  reconnect(): void; onClose?(): void; filesOpen?: boolean; onToggleFiles?(): void; workDetails?: ReactNode; hideEmptyStatus?: boolean;
 }) {
   const { t } = useTranslation();
   const openMenu = useSessionMenu();
@@ -37,9 +37,9 @@ export function SessionPanelHeader({ session, emptyTitle, streamActive, connecti
       {onClose ? <DashboardIconCap label={t("sessions.closeChat")} onClick={onClose}><X className="h-4 w-4" aria-hidden="true"/></DashboardIconCap> : null}
     </div>
     <SessionModelPresetBadge session={session}/>
-    <span className={`v3-chat-status v3-chat-status--${session?.status ?? "unknown"}`}>
+    {session || !hideEmptyStatus ? <span className={`v3-chat-status v3-chat-status--${session?.status ?? "unknown"}`}>
       {getSessionStatusLabel(session?.status ?? "unknown", session?.sessionType, t)}
-    </span>
+    </span> : null}
     {session ? <SessionStreamStatus active={streamActive} status={connectionStatus} reconnect={reconnect}/> : null}
     {session ? <SessionStoryDisclosure sessionId={session.agentSessionId}/> : null}
     {session ? workDetails : null}

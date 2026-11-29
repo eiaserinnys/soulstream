@@ -206,12 +206,12 @@ for (const width of [1920, 1440]) {
     await expect(detail.getByRole("tab", { name: "확인 항목" })).toHaveAttribute("aria-selected", "true");
     await detail.locator('[data-item-id="5"]').evaluate(element => element.scrollIntoView({ block: "start" }));
     await page.screenshot({ path: path.join(output, `${width}-after-fix.png`), animations: "disabled" });
-    await detail.getByRole("button", { name: "커멘트에서 보기", exact: false }).click();
-    await expect(detail.getByRole("tab", { name: "커멘트" })).toHaveAttribute("aria-selected", "true");
+    await detail.getByRole("button", { name: "작업 이력에서 보기", exact: false }).click();
+    await expect(detail.getByRole("tab", { name: "작업 이력" })).toHaveAttribute("aria-selected", "true");
     const savedComment = detail.locator('[data-card-entry="커멘트"]').filter({ hasText: "좁은 화면에서 상태 글이 제목 아래로 내려옵니다." });
     await expect(savedComment).toHaveCount(1);
     await expect(savedComment.locator(".v3-card-comment-target")).toContainText("5번");
-    await expect(detail.getByRole("tab", { name: /커멘트/ })).toContainText("커멘트");
+    await expect(detail.getByRole("tab", { name: /작업 이력/ })).toContainText("작업 이력");
     await page.screenshot({ path: path.join(output, `${width}-target-comment.png`), animations: "disabled" });
     const reportImage = detail.getByRole("button", { name: "검수 이미지", exact: true });
     await reportImage.click();

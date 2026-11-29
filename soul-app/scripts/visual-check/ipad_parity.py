@@ -363,15 +363,18 @@ def capture_card_history(run: Run) -> None:
             page.get_by_test_id("postit-open-public-review-1").first.click()
             tab = page.get_by_test_id("settings-segment-card-detail-comments")
             tab.wait_for(state="visible")
-            groups = page.get_by_label("경과 1건", exact=True)
-            groups.nth(1).wait_for(state="visible")
+            earlier_group = page.get_by_label("경과 1건", exact=True)
+            latest_group = page.get_by_label("경과 2건", exact=True)
+            latest_group.wait_for(state="visible")
             earlier = page.get_by_text("작업 대상을 살펴보았습니다.", exact=True)
             latest = page.get_by_text("폰과 아이패드 화면을 확인했습니다.", exact=True)
             initial = {"earlier_visible": visible(page, earlier), "latest_visible": visible(page, latest)}
             run.check(f"{frame_id}: work history opens with the latest progress expanded", initial == {"earlier_visible": False, "latest_visible": True}, initial)
             run.check(f"{frame_id}: work history is the selected tab", tab.get_attribute("aria-pressed") == "true", tab.get_attribute("aria-pressed"))
+            more = page.get_by_label("경과 더 보기", exact=True)
+            run.check(f"{frame_id}: only long progress offers expansion", more.count() == 1, more.count())
             run.shot(page, "card-history", frame_id)
-            groups.nth(0).click()
+            earlier_group.click()
             expanded = visible(page, earlier)
             run.check(f"{frame_id}: earlier progress opens", expanded, expanded)
             run.operations.setdefault("card_history", {})[frame_id] = {"initial": initial, "after_open": expanded, "focus": page.evaluate(ACTIVE_JS)}
@@ -386,6 +389,31 @@ def capture_card_history(run: Run) -> None:
                 run.check("card detail keeps the selected tab after rotation", selected == "true", selected)
         except Exception as error:  # noqa: BLE001
             run.check(f"{frame_id}: card history interaction", False, str(error).splitlines()[0])
+        finally:
+            page.context.close()
+        page = run.open(frame, "&progressError=1")
+        try:
+            page.get_by_test_id("postit-open-public-review-1").first.click()
+            retry = page.get_by_label("경과 다시 시도", exact=True)
+            retry.wait_for(state="visible")
+            run.shot(page, "card-progress-error", frame_id)
+            page.evaluate("() => { window.__cardProgressRecovered = true; }")
+            retry.click()
+            retry.wait_for(state="detached")
+            run.check(f"{frame_id}: progress retry succeeds", True, "오류 안내가 사라짐")
+            run.shot(page, "card-progress-retry", frame_id)
+        except Exception as error:  # noqa: BLE001
+            run.check(f"{frame_id}: progress retry succeeds", False, str(error).splitlines()[0])
+        finally:
+            page.context.close()
+        page = run.open(frame, "&progressCases=1")
+        try:
+            page.get_by_test_id("postit-open-public-review-1").first.click()
+            page.get_by_text("이정표 질문으로 보여 주세요.", exact=False).wait_for(state="visible")
+            run.shot(page, "milestone-ask-and-blank", frame_id)
+            run.check(f"{frame_id}: ask-only milestone and blank milestone progress", page.get_by_text("빈 이정표의 경과", exact=False).count() > 0, "질문과 빈 이정표의 경과 견본")
+        except Exception as error:  # noqa: BLE001
+            run.check(f"{frame_id}: ask-only milestone and blank milestone progress", False, str(error).splitlines()[0])
         finally:
             page.context.close()
 

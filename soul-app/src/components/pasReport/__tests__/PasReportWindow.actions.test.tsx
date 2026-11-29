@@ -153,6 +153,7 @@ describe('스레드', () => {
     const long = '첫 줄\n둘째 줄\n셋째 줄\n넷째 줄';
     const { screen } = mount({ cards: [reviewCard('a', 1)], details: { a: { ...detail, comments: [comment({ id: 'long', cardId: 'a', body: long, createdAt: at(12) })] } }, entries: [reviewEntry('a', 1)], startCardId: 'a' });
     await waitFor(() => expect(screen.getByTestId('pas-report-comment')).toBeTruthy());
+    fireEvent(screen.getAllByTestId('card-text-measure', { includeHiddenElements: true }).find(node => node.props.children === long)!, 'textLayout', { nativeEvent: { lines: [{}, {}, {}, {}] } });
     expect(screen.getByText(long).props.numberOfLines).toBe(3);
     fireEvent.press(screen.getByLabelText('글 더 보기'));
     expect(screen.getByLabelText('글 접기')).toBeTruthy();

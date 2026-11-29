@@ -55,7 +55,6 @@ function PasThreadTimeline({ controller, agenda, detail }: { controller: PasRepo
       {item.kind === "question" ? <QuestionBlock detail={detail} question={item.question}
         portraitUrl={portraitUrl} userPortraitUrl={userPortraitUrl} /> : null}
     </section>)}
-    {detail.progressError?<p role="alert">{t("cards.progressError")} <button type="button" onClick={()=>void useCardStore.getState().loadCard(card.id).catch(()=>undefined)}>{t("cards.retry")}</button></p>:null}
     {cardItems.length ? <section className="pas-rt-event pas-rt-items" data-kind="items" role="listitem" aria-label={t("persistent.thread.checkItems")}>
       <CardCheckItems items={cardItems} pendingConfirmations={pendingConfirmations}
         onConfirmChange={(itemId, confirmed) => useCardStore.getState().confirmItem(card.id, itemId, confirmed).then(() => undefined)}

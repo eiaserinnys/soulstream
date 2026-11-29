@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useRef, useState, type KeyboardEventHandler, type AriaAttributes } from "react";
 import {
-  DragHandle, DashboardIconCap,
+  DragHandle, SessionHeaderPill,
   useGlassSurface,
   type SessionProviderConnectionStatus, type SessionReviewAcknowledgeResult,
   type SessionSummary, type ChatSessionStoreScope,
@@ -44,7 +44,7 @@ export function WorkspaceSessionColumn({
   const isCardChat=cardChat??cardSessionCount!==undefined;
   const [details,setDetails]=useState<{sessionId:string;visible:boolean}|null>(null);
   const showDetails=details!==null&&details.sessionId===activeSession?.agentSessionId&&details.visible;
-  const workDetails=isCardChat&&activeSession?<DashboardIconCap label={t("sessions.workDetails")} aria-pressed={showDetails} onClick={()=>setDetails({sessionId:activeSession.agentSessionId,visible:!showDetails})}><List className="h-4 w-4" aria-hidden="true"/></DashboardIconCap>:undefined;
+  const workDetails=isCardChat&&activeSession?<span className="relative inline-flex shrink-0"><SessionHeaderPill aria-label={t("sessions.workDetails")} aria-pressed={showDetails} onClick={()=>setDetails({sessionId:activeSession.agentSessionId,visible:!showDetails})}><List className="size-3.5" aria-hidden="true"/>{t("sessions.workDetails")}</SessionHeaderPill></span>:undefined;
   const chatSurfaceRef = useRef<HTMLElement>(null);
   const chatWebglActive = useGlassSurface(chatSurfaceRef, { enabled: true });
   const resizeKey: KeyboardEventHandler<HTMLDivElement> = onResizeKeyDown ?? (event => {
@@ -64,11 +64,11 @@ export function WorkspaceSessionColumn({
       data-testid={chatTestId} aria-label={t("sessions.sessionChat")}>
       <SessionPanelHeader session={activeSession} streamActive={sessionStreamActive}
         connectionStatus={sessionConnectionStatus} reconnect={reconnectSession} onClose={onClose} filesOpen={filesOpen} onToggleFiles={onToggleFiles}
-        workDetails={workDetails}/>
+        workDetails={workDetails} hideEmptyStatus={isCardChat}/>
       {activeSession ? <V3SessionReviewBanner session={activeSession} onAcknowledged={onAcknowledgedReview}/> : null}
       <div className="v3-chat-content">
-        {activeSession ? <PersistentSessionChatView sessionId={activeSession.agentSessionId} storeScope={storeScope} onSessionChange={onSessionChange} loadDisplaySettings={loadDisplaySettings} chatInputDisabled={chatInputDisabled} fileUploadUrl={fileUploadUrl} historyEnabled={historyEnabled} presentation={isCardChat?"manuscript":undefined} showWorkDetails={isCardChat?showDetails:undefined}/> :
-          <div className="v3-chat-empty"><span className="v3-emoji" aria-hidden="true">💬</span><strong>{cardSessionCount===0?t("sessions.noStartedSessions"):t("sessions.chooseDelegatedSession")}</strong><p>{t("sessions.chatPersistent")}</p></div>}
+        {activeSession ? <PersistentSessionChatView sessionId={activeSession.agentSessionId} storeScope={storeScope} onSessionChange={onSessionChange} loadDisplaySettings={loadDisplaySettings} chatInputDisabled={chatInputDisabled} fileUploadUrl={fileUploadUrl} historyEnabled={historyEnabled} presentation={isCardChat?"manuscript":undefined} transcriptFallbackLayout={isCardChat?"fill":undefined} showWorkDetails={isCardChat?showDetails:undefined}/> :
+          <div className="v3-chat-empty"><span className="v3-emoji" aria-hidden="true">💬</span><strong>{isCardChat?t("sessions.chooseSession"):t("sessions.chooseDelegatedSession")}</strong>{!isCardChat?<p>{t("sessions.chatPersistent")}</p>:null}</div>}
       </div>
     </section>
   </>;

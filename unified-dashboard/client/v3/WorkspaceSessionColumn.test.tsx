@@ -9,7 +9,7 @@ vi.mock("@seosoyoung/soul-ui",()=>({
  ChatView:()=>createElement("div",{"data-testid":"chat-content"},"선택한 세션 대화"),
  DashboardIconCap:({label,...props}:HTMLAttributes<HTMLButtonElement>&{label:string})=>createElement("button",{...props,"aria-label":label}),
  DragHandle:()=>null,SessionModelPresetBadge:()=>null,SessionStoryDisclosure:()=>null,
- SessionHeaderPill:({children,...props}:any)=>createElement("button",props,children),
+ SessionHeaderPill:({children,...props}:any)=>createElement("button",{...props,"data-header-pill":true},children),
  STATUS_CONFIG:{completed:{label:"완료"},unknown:{label:"알 수 없음"}},
  getSessionStatusLabel:(status:string,sessionType?:string)=>status==="completed"?(sessionType==="llm"?"완료":"턴 종료"):"알 수 없음",useGlassSurface:()=>false,useSessionMenu:()=>vi.fn(),
 }));
@@ -26,7 +26,8 @@ it("카드 채팅은 원고형이며 작업 세부 단추로 전환한다",()=>{
   chatClassName:"",chatTestId:"chat",resizeClassName:"",resizeTestId:"resize",onResize:()=>{},
   chatInputDisabled:false,historyEnabled:true,sessionStreamActive:true,sessionConnectionStatus:"connected" as any,reconnectSession:()=>{},onAcknowledgedReview:()=>{},
  })));
- expect(chatProps.mock.lastCall?.[0]).toMatchObject({presentation:"manuscript",showWorkDetails:false});
+ expect(chatProps.mock.lastCall?.[0]).toMatchObject({presentation:"manuscript",showWorkDetails:false,transcriptFallbackLayout:"fill"});
+ expect(container.querySelector('button[aria-label="작업 세부"]')?.hasAttribute("data-header-pill")).toBe(true);
  flushSync(()=>container.querySelector<HTMLButtonElement>('button[aria-label="작업 세부"]')!.click());
  expect(chatProps.mock.lastCall?.[0]).toMatchObject({showWorkDetails:true});
  flushSync(()=>root.unmount());
@@ -93,11 +94,11 @@ function renderEmpty(extra:Record<string,unknown>){
  return text;
 }
 
-it("says no session has started when the card has none",()=>{
- expect(renderEmpty({cardSessionCount:0})).toBe("아직 시작된 세션이 없습니다.");
+it("prompts for a session in card views without a status chip",()=>{
+ expect(renderEmpty({cardSessionCount:0})).toBe("세션을 선택하세요.");
+ expect(renderEmpty({cardSessionCount:2})).toBe("세션을 선택하세요.");
 });
 
 it("keeps the selection prompt when the card has sessions or the screen is not a card",()=>{
- expect(renderEmpty({cardSessionCount:2})).toBe("위임 관계에서 세션을 선택하세요.");
  expect(renderEmpty({})).toBe("위임 관계에서 세션을 선택하세요.");
 });

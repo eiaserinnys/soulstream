@@ -104,6 +104,10 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
   const selectedCard=selected===comparison.id?comparison:cards.find(card=>card.id===selected);
   const selectedCardDetail=selectedCard?sampleDetails[selectedCard.id]??{
     ...(selectedCard.items?{...reviewDetail,notes:reviewNotes,nowHistory:reviewNowHistory}:legacyReviewDetail),
+    progress: {cardId:selectedCard.id,sessionIds:[reviewSession.agentSessionId],bundles:[{milestone:{...reviewNowHistory[0],text:reviewNowHistory[0].text??null},entries:[
+      {sessionId:reviewSession.agentSessionId,eventId:1,startedAt:reviewNowHistory[0].at,at:reviewNowHistory[0].at,text:"짧은 경과입니다.",truncated:false}, // i18n-ignore: 견본 데이터
+      {sessionId:reviewSession.agentSessionId,eventId:2,startedAt:reviewNowHistory[0].at,at:reviewNowHistory[0].at,text:"긴 경과 첫째 줄\n둘째 줄\n셋째 줄\n넷째 줄\n다섯째 줄",truncated:false}, // i18n-ignore: 견본 데이터
+    ]}]},
     card:{...selectedCard,...(startExample==='todo'||startExample==='queued'?{status:startExample}:startExample==='pending'?{status:'running' as const}:{}),brief:conversation==="short"?"내부 요약을 접지 않고 표시합니다.":"내부 요약을 접지 않고 표시합니다.\n\n".repeat(30)},
     sessions:checkScenario==="many-sessions"?Array.from({length:75},(_,i)=>({sessionId:i===0?reviewSession.agentSessionId:`trim-session-${String(i).padStart(3,"0")}`,cardId:selectedCard.id,displayName:`검수 세션 ${i+1}`,nodeId:reviewCard.nodeId!,agentId:reviewCard.assigneeAgentId!,status:"completed",createdAt:new Date(Date.parse(reviewCard.createdAt)+i*60000).toISOString(),updatedAt:reviewCard.updatedAt,callerSessionId:null})):
      [{sessionId:reviewSession.agentSessionId,cardId:selectedCard.id,displayName:reviewSession.displayName??null,nodeId:reviewCard.nodeId!,agentId:reviewCard.assigneeAgentId!,status:assignmentSession.status,createdAt:reviewCard.createdAt,updatedAt:reviewCard.updatedAt,callerSessionId:null}],

@@ -973,7 +973,7 @@ function ChatViewContent({
           <FrameLoading label={t("ui.chat.loading")} />
         </div>
       ) : (
-        <>
+        <div className={transcriptFallbackLayout === "fill" ? "flex min-h-0 flex-1 flex-col" : "contents"}>
           <ChatHistoryStatus
             loading={false}
             blockedReason={history.blockedReason}
@@ -984,7 +984,7 @@ function ChatViewContent({
               {chatStatus === "error" ? t("ui.chat.emptyAfterError") : t("ui.chat.waiting")}
             </div>
           )}
-        </>
+        </div>
       ))}
       {timelineItems.length > 0 && (
         <Virtuoso

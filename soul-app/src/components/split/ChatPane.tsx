@@ -6,6 +6,7 @@ import { useUIStore } from '../../store/uiStore';
 import { useSessionStore } from '../../store/sessionStore';
 import { StatusDot } from '../chat/StatusDot';
 import { ChatBody } from '../chat/ChatBody';
+import { CardManuscriptFrame } from '../chat/CardManuscriptFrame';
 import { getSessionDisplayName } from '../../lib/session-display-name';
 import { useTokens, type DesignTokens } from '../../theme';
 import { createSurfaceRoles } from '../../theme/surfaceRoles';
@@ -69,6 +70,11 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
   const session = useSessionStore((s) =>
     sessionId ? s.sessions[sessionId] : undefined
   );
+  const chat = <ChatBody sessionId={sessionId ?? undefined} presentation={presentation}
+    showWorkDetails={presentation === 'manuscript' ? showDetails : undefined} active={active}
+    ownsSessionConnection={ownsSessionConnection} minimumBottomPadding={minimumBottomPadding}
+    focusEventId={independentSession ? undefined : focusEventId} storyOpenRequestId={independentSession ? undefined : storyOpenRequestId}
+    onFocusEventHandled={clearFocusEventId} onStoryOpenRequestHandled={clearStoryOpenRequestId} />;
 
   return (
     <View style={styles.container}>
@@ -88,7 +94,7 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
               {getSessionDisplayName(session, sessionId)}
             </Text>
             <View style={styles.spacer} />
-            {presentation === 'manuscript' ? <LiquidGlassButton iconOnly variant="plain" accessibilityLabel="작업 세부" accessibilityState={{ selected: showDetails }} onPress={() => setDetails({ sessionId, visible: !showDetails })}><Ionicons name="list-outline" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton> : null}
+            {presentation === 'manuscript' ? <LiquidGlassButton iconOnly variant={showDetails ? 'paper' : 'plain'} accessibilityLabel="작업 세부" accessibilityState={{ selected: showDetails }} onPress={() => setDetails({ sessionId, visible: !showDetails })}><Ionicons name="list-outline" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton> : null}
             <LiquidGlassButton iconOnly variant="plain" accessibilityLabel="세션 파일" onPress={() => setFilesOpen(true)}><Ionicons name="folder-open-outline" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton>
             <View ref={sessionMenuAnchor} collapsable={false}>
               <LiquidGlassButton iconOnly variant="plain" accessibilityLabel="세션 메뉴" onPress={() => menus.openSessionMenu({
@@ -124,18 +130,7 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
       </TabletPaneHeader>
 
       {filesOpen && sessionId ? <SessionFilesContent sessionId={sessionId} active={active} onHeader={setFilesHeader} /> : presentation === 'manuscript' && !sessionId ? <View style={styles.empty}><Text style={styles.titleEmpty}>세션을 선택하세요.</Text></View> : <View style={{ flex: 1 }}>
-        <ChatBody
-          sessionId={sessionId ?? undefined}
-          presentation={presentation}
-          showWorkDetails={presentation === 'manuscript' ? showDetails : undefined}
-          active={active}
-          ownsSessionConnection={ownsSessionConnection}
-          minimumBottomPadding={minimumBottomPadding}
-          focusEventId={independentSession ? undefined : focusEventId}
-          storyOpenRequestId={independentSession ? undefined : storyOpenRequestId}
-          onFocusEventHandled={clearFocusEventId}
-          onStoryOpenRequestHandled={clearStoryOpenRequestId}
-        />
+        {presentation === 'manuscript' ? <CardManuscriptFrame>{chat}</CardManuscriptFrame> : chat}
       </View>}
       <SessionSuccessionHost
         api={api}

@@ -34,6 +34,7 @@ import { ChatPane, ChatPaneMinimumBottomPaddingContext } from '../ChatPane';
 
 test('카드 대화는 원고형이고 작업 세부 단추로 전환한다', () => {
   const screen = render(<ChatPane sessionId="assigned-1" presentation="manuscript" />);
+  expect(StyleSheet.flatten(screen.getByTestId('card-manuscript-frame').props.style).paddingHorizontal).toBeGreaterThan(0);
   expect(screen.getByTestId('chat-body').props).toMatchObject({ presentation: 'manuscript', showWorkDetails: false });
   fireEvent.press(screen.getByLabelText('작업 세부'));
   expect(screen.getByTestId('chat-body').props.showWorkDetails).toBe(true);

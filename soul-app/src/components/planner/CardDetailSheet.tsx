@@ -33,6 +33,7 @@ import { CardAssignmentSheet } from './CardAssignmentSheet';
 import { CardStatusChip } from './CardRow';
 import { CardStatusMenu } from './CardStatusMenu';
 import { CardTimeline, type CardQuestionHandlers } from './CardTimeline';
+import { CardProgressError } from './CardProgressError';
 import { answerCardQuestionChoice, cardQuestionPlaceholder, setCardQuestionTarget, useCardQuestionTarget,
   useCardQuestionTargetLifetime } from './CardQuestionBlock';
 import { cardDetailStyles } from './CardDetail.styles';
@@ -382,7 +383,6 @@ export function CardDetailContent(props: CardDetailContentProps) {
             onRecentConfirmation={setRecentConfirmation}
             onSetTarget={setItemTarget} paneWidth={frameWidth} /> : null}
           {detail && tab === 'comments' ? <>
-            {detail.progressError ? <CompactTouchTarget accessibilityRole="button" accessibilityLabel="경과 다시 시도" onPress={() => void refresh().catch(() => undefined)}><Text style={styles.error}>경과를 불러오지 못했습니다. 다시 시도</Text></CompactTouchTarget> : null}
             <CardTimeline detail={detail} onChooseAnswer={chooseAnswer} questionHandlers={questionHandlers} />
           </> : null}
           {detail && tab === 'notes' ? <CardNotes brief={detail.card.brief} notes={detail.notes ?? []} sessions={detail.sessions} assigneeSessionId={detail.card.assigneeSessionId} /> : null}
@@ -393,6 +393,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
           const next = event.nativeEvent.layout.height;
           setDockHeight((current) => current === next ? current : next);
         }}>
+          {tab === 'comments' && detail?.progressError ? <CardProgressError onRetry={() => void refresh().catch(() => undefined)} /> : null}
           {sendNotice ? <CompactTouchTarget testID="card-comment-send-notice" surfaceTestID="card-comment-send-notice-surface"
             accessibilityRole="button" accessibilityLabel="작업 이력에서 보기" frameStyle={styles.sendNotice}
             surfaceStyle={[styles.sendNoticeSurface, { backgroundColor: t.colors.warningBg, borderColor: t.colors.warning }]}

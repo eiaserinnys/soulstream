@@ -15,6 +15,7 @@ import { FolderTitleEditor } from "./FolderTitleEditor";
 import { CardSessionHistory, type CardSessionSelection } from "./CardSessionHistory";
 import { DetailTabs } from "./DetailTabs";
 import { CardTimeline } from "./CardTimeline";
+import { CardProgressError } from "./CardProgressError";
 import { CardQuestionNotice, isOpenCardQuestion } from "./CardQuestionBlock";
 import { cardDetailTargetScope, cardQuestionTargetGeneration, clearCardQuestionTarget, setCardQuestionTarget, useCardQuestionTarget } from "./card-question-target";
 import { CardCommentInput } from "./CardCommentInput";
@@ -220,7 +221,6 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
      <CardCheckItems key={cardId} items={card.items} pendingConfirmations={pendingConfirmations} onConfirmChange={confirmItem} onTargetItem={chooseTargetItem}/>
     </section>
     <section className="v3-detail-section" data-card-tab-panel="comments" hidden={tab!=="comments"}>
-     {detail?.progressError?<p role="alert">{t("cards.progressError")} <button type="button" onClick={()=>void useCardStore.getState().loadCard(cardId,t).catch(()=>undefined)}>{t("cards.retry")}</button></p>:null}
      <CardTimeline key={cardId} card={card} detail={detail} portraitUrl={portrait} userPortraitUrl={user?.picture??""} pending={pending} onAnswer={(id,text)=>answer(id,text)} questionHandlers={questionHandlers}/>
     </section>
     <section className="v3-detail-section v3-card-session-history" data-card-section="sessions" data-card-tab-panel="sessions" hidden={tab!=="sessions"}>
@@ -232,6 +232,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
    </div>
   </div>
   <div className="v3-card-composer-slot" ref={dock}>
+   {tab==="comments"&&detail?.progressError?<CardProgressError onRetry={()=>void useCardStore.getState().loadCard(cardId,t).catch(()=>undefined)}/>:null}
    {targetItemId!==null?<div className="v3-card-target-notice" role="status"><span>{t("cards.itemTarget", {number:targetItemId,title:targetItem?.title??t("cards.item")})}</span><button type="button" aria-label={t("cards.clearCommentTarget")} onClick={()=>{setTargetItemId(null);requestFocus();}}>{t("cards.clear")}</button></div>:null}
    {targetItemId===null&&validTarget?<CardQuestionNotice label={validTarget.kind==="ask"?t("cards.askBack"):t("cards.appendTo", {answer:validTarget.label})} onClear={clearQuestionTarget}/>:null}
    {sentNotice?<div className="v3-card-sent-notice" role="status">{t("cards.sent")} <button type="button" onClick={()=>changeTab("comments")}>{t("cards.viewInComments")}</button></div>:null}

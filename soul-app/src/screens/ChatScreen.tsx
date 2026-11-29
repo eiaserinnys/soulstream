@@ -1,14 +1,16 @@
 import React, { useCallback, useMemo, useRef } from 'react';
-import { View, Text, SafeAreaView, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, SafeAreaView, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useIsFocused } from '@react-navigation/native';
 import type { FeedStackParamList } from '../navigation/TabNavigator';
 import { usePhoneConversationKeyboard } from '../navigation/usePhoneConversationKeyboard';
 import { useSessionStore } from '../store/sessionStore';
-import { StatusDot } from '../components/chat/StatusDot';
+import { STATUS_DOT_SIZE, StatusDot } from '../components/chat/StatusDot';
 import { RootSectionHeaderTitle } from '../components/navigation/RootSectionHeaderTitle';
 import { ChatBody } from '../components/chat/ChatBody';
+import { CardManuscriptFrame } from '../components/chat/CardManuscriptFrame';
 import { getSessionDisplayName } from '../lib/session-display-name';
 import { useTokens, type DesignTokens } from '../theme';
 import { useSettingsStore } from '../store/settingsStore';
@@ -43,6 +45,9 @@ type Props = NativeStackScreenProps<FeedStackParamList, 'Chat'>;
  */
 export function ChatScreen({ route, navigation }: Props) {
   const t = useTokens();
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const cardTitleWidth = Math.max(0, width - insets.left - insets.right - t.hitTarget.min * 4 - STATUS_DOT_SIZE - t.spacing.sm * 2 - t.spacing.xs);
   const styles = useMemo(() => makeStyles(t), [t]);
   const panelHistory = usePhonePanelHistory();
   const serverUrl = useSettingsStore((state) => state.serverUrl);
@@ -105,7 +110,8 @@ export function ChatScreen({ route, navigation }: Props) {
     const name = getSessionDisplayName(session, sessionId);
     navigation.setOptions({
       title: name,
-      headerTitle: undefined,
+      headerTitle: cardChat ? () => <Text numberOfLines={1} ellipsizeMode="tail"
+        style={{ ...t.foundation.typography.navigation, color: t.colors.textPrimary, maxWidth: cardTitleWidth, marginRight: t.uiSpacing.sm }}>{name}</Text> : undefined,
       headerLeft: () => (
         <View style={styles.headerLeft}>
           <LiquidGlassButton
@@ -128,8 +134,8 @@ export function ChatScreen({ route, navigation }: Props) {
         </View>
       ),
       headerRight: () => (
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        {cardChat ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="작업 세부" accessibilityState={{ selected: showDetails }} style={styles.headerMenu}
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: cardChat ? t.spacing.sm : 0 }}>
+        {cardChat ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="작업 세부" accessibilityState={{ selected: showDetails }} style={[styles.headerMenu, showDetails && { backgroundColor: t.colors.surfaceCode, borderRadius: t.foundation.radius.capsule }]}
           onPress={() => setDetails({ sessionId, visible: !showDetails })}><Ionicons name="list-outline" color={t.colors.accent} size={t.iconSize.navigation} /></TouchableOpacity> : null}
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="세션 파일"
           style={styles.headerMenu} onPress={() => navigation.navigate('SessionFiles', { sessionId })}>
@@ -146,7 +152,7 @@ export function ChatScreen({ route, navigation }: Props) {
         </View>
       ),
     });
-  }, [cardChat, showDetails, menus.openSessionMenu, navigation, panelHistory, route.params?.returnTab, session, sessionId, styles, t]);
+  }, [cardChat, cardTitleWidth, showDetails, menus.openSessionMenu, navigation, panelHistory, route.params?.returnTab, session, sessionId, styles, t]);
 
   if (!sessionId) {
     return (
@@ -175,26 +181,17 @@ export function ChatScreen({ route, navigation }: Props) {
     );
   }
 
+  const chat = <ChatBody sessionId={sessionId} presentation={cardChat ? 'manuscript' : 'default'}
+    showWorkDetails={cardChat ? showDetails : undefined} active={isFocused} focusEventId={focusEventId}
+    storyOpenRequestId={storyOpenRequestId} storyExpanded={storyExpanded} onStoryExpandedChange={setStoryExpanded}
+    onStoryAvailableChange={setStoryAvailable} onFocusEventHandled={handleFocusEventHandled}
+    onStoryOpenRequestHandled={() => navigation.setParams({ storyOpenRequestId: undefined })} />;
   return (
     <DuoSafeTop>
       {duo ? <View testID="duo-chat-title" style={[styles.headerLeft, { paddingHorizontal: t.foundation.pageInset, minHeight: t.hitTarget.min }]}>
         <StatusDot status={session?.status} /><Text numberOfLines={1} style={{ ...t.foundation.typography.navigation, color: t.colors.textPrimary, flexShrink: 1 }}>{getSessionDisplayName(session, sessionId)}</Text>
       </View> : null}
-      <ChatBody
-        sessionId={sessionId}
-        presentation={cardChat ? 'manuscript' : 'default'}
-        showWorkDetails={cardChat ? showDetails : undefined}
-        active={isFocused}
-        focusEventId={focusEventId}
-        storyOpenRequestId={storyOpenRequestId}
-        storyExpanded={storyExpanded}
-        onStoryExpandedChange={setStoryExpanded}
-        onStoryAvailableChange={setStoryAvailable}
-        onFocusEventHandled={handleFocusEventHandled}
-        onStoryOpenRequestHandled={() =>
-          navigation.setParams({ storyOpenRequestId: undefined })
-        }
-      />
+      {cardChat ? <CardManuscriptFrame>{chat}</CardManuscriptFrame> : chat}
       <SessionSuccessionHost
         api={api}
         request={menus.sessionSuccession}

@@ -21,6 +21,7 @@
   "checkingContext": "コンテキストを確認中…",
   "checkSelection": "選択内容を確認してください。",
   "chooseDelegatedSession": "委任関係からセッションを選択してください。",
+  "chooseSession": "セッションを選択してください。",
   "choosePrevious": "引き継ぎ元のセッション",
   "close": "閉じる",
   "closeChat": "チャットを閉じる",

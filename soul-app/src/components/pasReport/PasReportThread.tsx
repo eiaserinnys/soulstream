@@ -15,6 +15,9 @@ import { CardCheckItems } from '../planner/CardCheckItems';
 import { CardQuestionBody } from '../planner/CardQuestionBlock';
 import { CardRequestView } from '../planner/CardRequestView';
 import { CardProgress } from '../planner/CardProgress';
+import { CardProgressError } from '../planner/CardProgressError';
+import { CardMilestone } from '../planner/CardMilestone';
+import { CardTextMeasure } from '../planner/CardTextMeasure';
 import { CardTimeline } from '../planner/CardTimeline';
 import { cardQuestionViewFromDetail, type CardQuestionView } from '../planner/card-question-viewmodel';
 import type { useScrollFollow } from './useScrollFollow';
@@ -62,10 +65,7 @@ function ThreadBody({ controller, follow, paneWidth, detail }: {
     <ScrollView testID="pas-report-thread-scroll" ref={follow.scrollRef} {...follow.scrollProps} style={styles.scroll}
       contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <View testID="pas-report-timeline" style={styles.timeline}>
-        {thread.map(item => <ThreadRow key={item.id} item={item} detail={detail} portraitUri={portraitUri} styles={styles} />)}
-        {detail.progressError ? <GlassButton size="compact" variant="paper" accessibilityLabel="경과 다시 시도" onPress={controller.retry}>
-          <Text style={styles.stateText}>경과를 불러오지 못했습니다. 다시 시도</Text>
-        </GlassButton> : null}
+        {thread.map((item, index) => <View key={item.id} style={item.kind === 'progress' && index > 0 && thread[index - 1].kind === 'milestone' ? { marginTop: t.uiSpacing.sm - t.uiSpacing.lg } : undefined}><ThreadRow item={item} detail={detail} portraitUri={portraitUri} styles={styles} /></View>)}
       </View>
       {items.length ? <View testID="pas-report-items" style={styles.items}>
         <CardCheckItems key={detail.card.id} cardId={detail.card.id} items={items} pendingConfirmations={controller.itemActions.pendingConfirmations}
@@ -73,6 +73,7 @@ function ThreadBody({ controller, follow, paneWidth, detail }: {
           onSetTarget={(item, trigger) => controller.setTargetItem(item.id, trigger)} onRecentConfirmation={setRecent} paneWidth={paneWidth} />
       </View> : null}
     </ScrollView>
+    {detail.progressError ? <View style={{ paddingHorizontal: t.uiSpacing.lg }}><CardProgressError onRetry={controller.retry} /></View> : null}
     {follow.following ? null : <View pointerEvents="box-none" style={styles.pillSeat}>
       <LiquidGlassButton testID="pas-report-latest-pill" borderRadius={t.foundation.radius.capsule} size="compact" variant="paper"
         accessibilityLabel="최신 경과로 ↓" onPress={follow.jumpToLatest}>
@@ -89,7 +90,7 @@ const ThreadRow = React.memo(function ThreadRow({ item, detail, portraitUri, sty
 }) {
   switch (item.kind) {
     case 'request': return <RequestRow detail={detail} styles={styles} />;
-    case 'milestone': return <MilestoneRow item={item} styles={styles} />;
+    case 'milestone': return <CardMilestone item={item} />;
     case 'progress': return <CardProgress entries={item.entries} latest={item.latest} />;
     case 'comments': return <View style={styles.comments}>{item.comments.map(comment =>
       <CommentRow key={comment.id} comment={comment} detail={detail} styles={styles} />)}</View>;
@@ -112,25 +113,19 @@ function RequestRow({ detail, styles }: { detail: CardDetail; styles: Styles }) 
   </View>;
 }
 
-function MilestoneRow({ item, styles }: { item: Extract<ThreadItem<CardComment, CardQuestion>, { kind: 'milestone' }>; styles: Styles }) {
-  const time = formatCardTime(new Date(item.at).toISOString());
-  return <View testID={`pas-report-milestone-${item.tone}`} style={styles.milestone}>
-    <View style={[styles.dot, item.tone === 'delegate' && styles.dotDelegate]} />
-    <Text selectable style={styles.milestoneText}>{time ? <Text style={styles.time}>{time}  </Text> : null}{item.text}</Text>
-  </View>;
-}
-
 function CommentRow({ comment, detail, styles }: { comment: CardComment; detail: CardDetail; styles: Styles }) {
   const [expanded, setExpanded] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
   const target = comment.itemId != null ? cardItemTargetText(comment.itemId, detail.card.items?.find(row => row.id === comment.itemId)?.title) : null;
   const label = comment.kind === 'spoken' ? '발언 기록' : comment.authorKind === 'user' ? '사용자' : '담당';
   return <View testID="pas-report-comment" style={[styles.bubble, comment.authorKind === 'user' && styles.bubbleUser]}>
     <View style={styles.labelRow}><Text style={styles.label}>{label}</Text><Text style={styles.time}>{formatCardTime(comment.createdAt)}</Text></View>
     {target ? <Text numberOfLines={1} style={styles.time}>{target}</Text> : null}
-    <CardRequestView request={comment.body} numberOfLines={expanded ? undefined : 3} />
-    <CompactTouchTarget accessibilityRole="button" accessibilityLabel={expanded ? '글 접기' : '글 더 보기'} frameStyle={styles.foldFrame} onPress={() => setExpanded(value => !value)}>
+    <View><CardTextMeasure text={comment.body} onOverflow={setOverflowing} paused={expanded} />
+      <CardRequestView request={comment.body} numberOfLines={expanded ? undefined : 3} /></View>
+    {overflowing ? <CompactTouchTarget accessibilityRole="button" accessibilityLabel={expanded ? '글 접기' : '글 더 보기'} frameStyle={styles.foldFrame} onPress={() => setExpanded(value => !value)}>
       <Text style={styles.link}>{expanded ? '접기' : '더 보기'}</Text>
-    </CompactTouchTarget>
+    </CompactTouchTarget> : null}
   </View>;
 }
 
@@ -163,9 +158,6 @@ function QuestionRow({ question, detail, portraitUri, styles }: {
 
 function makeStyles(t: DesignTokens) {
   const type = t.foundation.typography;
-  const dot = t.uiSpacing.sm;
-  // 점, 접기 화살표, 이정표 글이 한 시작선에서 시작하게 점 자리를 하나로 둔다.
-  const slot = t.uiSpacing.lg;
   return StyleSheet.create({
     state: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.uiSpacing.md, padding: t.uiSpacing.xl },
     stateText: { ...type.body, color: t.colors.textSecondary, textAlign: 'center' },
@@ -184,22 +176,12 @@ function makeStyles(t: DesignTokens) {
     time: { ...type.meta, color: t.colors.textSecondary, fontVariant: ['tabular-nums'] },
     link: { ...type.meta, color: t.colors.link },
     foldFrame: { alignSelf: 'flex-start', marginVertical: -t.uiSpacing.sm },
-    milestone: { flexDirection: 'row', alignItems: 'flex-start', gap: slot - dot },
-    // 점은 글의 첫 줄 가운데에 선다. 여러 줄로 감겨도 첫 줄에 맞는다.
-    dot: { width: dot, height: dot, borderRadius: dot / 2, marginTop: (type.meta.lineHeight - dot) / 2, backgroundColor: t.colors.textMuted },
-    dotDelegate: { backgroundColor: t.colors.link },
-    milestoneText: { ...type.meta, flex: 1, minWidth: 0, color: t.colors.textSecondary },
     optionNotes: { gap: t.uiSpacing.sm },
     optionNote: { gap: t.uiSpacing.xxs, borderLeftWidth: t.uiSpacing.xs, borderLeftColor: withAlpha(t.colors.textSecondary, 0.55), paddingLeft: t.uiSpacing.md },
     recommended: { ...type.label, color: t.colors.accent },
     optionLabel: { ...type.body, fontWeight: '600', color: t.colors.textPrimary },
     optionDescription: { ...type.body, color: t.colors.textSecondary },
     answer: { ...type.body, color: t.colors.textPrimary },
-    notes: { gap: t.uiSpacing.sm },
-    notesToggle: { flexDirection: 'row', alignItems: 'center', gap: slot - type.meta.fontSize, minHeight: t.hitTarget.min, alignSelf: 'flex-start' },
-    notesLabel: { ...type.meta, color: t.colors.textSecondary },
-    notesList: { gap: t.uiSpacing.sm, paddingLeft: slot },
-    noteLine: { ...type.meta, color: t.colors.textSecondary },
     pillSeat: { position: 'absolute', right: t.uiSpacing.lg, bottom: t.uiSpacing.md },
     pillText: { ...type.body, color: t.colors.textPrimary },
   });

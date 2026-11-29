@@ -76,6 +76,34 @@ async function open(browser, base, vp, theme, state, extra = '') {
   await page.waitForTimeout(700);
   return { context, page, label };
 }
+async function captureProgressFailure(browser, base) {
+  for (const vp of [VIEWPORTS[0], { name: 'tablet-834', width: 834, height: 1210, mobile: false }, { name: 'tablet-1210', width: 1210, height: 834, mobile: false }]) {
+    const { context, page } = await open(browser, base, vp, 'light', 'review', '&progressError=1');
+    const retry = page.getByLabel('경과 다시 시도');
+    await retry.waitFor({ state: 'visible' });
+    await shot(page, `${vp.name}-progress-error`);
+    await retry.click();
+    await retry.waitFor({ state: 'detached' });
+    await shot(page, `${vp.name}-progress-retry`);
+    record(`${vp.name}: 경과 실패와 재시도`, '보고 창 하단의 안내와 단추가 보이고 재시도 뒤 사라짐');
+    await context.close();
+  }
+}
+async function captureCommentFolding(browser, base) {
+  const { context, page } = await open(browser, base, VIEWPORTS[0], 'light', 'review');
+  const short = page.getByTestId('pas-report-comment').filter({ hasText: '아이패드 가로에서도 같은 순서' });
+  const long = page.getByTestId('pas-report-comment').filter({ hasText: '긴 보고 글 첫째 줄' });
+  await short.waitFor(); await long.waitFor();
+  assert.equal(await short.getByLabel('글 더 보기').count(), 0);
+  await long.getByLabel('글 더 보기').waitFor();
+  await long.scrollIntoViewIfNeeded();
+  await shot(page, 'phone-390-comment-folded');
+  await long.getByLabel('글 더 보기').click();
+  await long.getByLabel('글 접기').waitFor();
+  await shot(page, 'phone-390-comment-expanded');
+  record('짧은 글과 긴 글 접기', '짧은 글에는 단추가 없고 긴 글만 펼칠 수 있음');
+  await context.close();
+}
 const shot = async (page, name) => { await page.screenshot({ path: path.join(output, `${name}.png`) }); result.shots.push(`${name}.png`); };
 const rect = (page, testId, nth = 0) => page.getByTestId(testId).nth(nth).evaluate(el => {
   const b = el.getBoundingClientRect(); return { x: b.x, y: b.y, left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height };
@@ -744,14 +772,18 @@ function writeOperations(failure) {
   const browser = await chromium.launch();
   let failure = null;
   try {
-    await runMatrix(browser, base);
-    await runStates(browser, base);
-    await runInteractions(browser, base);
-    await runAlignments(browser, base);
-    await runMilestones(browser, base);
-    await runStamps(browser, base);
-    await runResize(browser, base);
-    await runReviewDefects(browser, base);
+    if (process.argv[3] !== '--card-progress-only') {
+      await runMatrix(browser, base);
+      await runStates(browser, base);
+      await runInteractions(browser, base);
+      await runAlignments(browser, base);
+      await runMilestones(browser, base);
+      await runStamps(browser, base);
+      await runResize(browser, base);
+      await runReviewDefects(browser, base);
+    }
+    await captureProgressFailure(browser, base);
+    await captureCommentFolding(browser, base);
     assert.deepEqual(result.errors, [], '페이지 오류 또는 외부 요청');
   } catch (error) {
     failure = error instanceof Error ? error.message : String(error);
