@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 import { AgentProfilePatchSchema } from "@soulstream/agent-profile-contract";
 
-import { AgentRegistry, readAgentsConfig } from "../src/agent_registry.js";
+import { AgentRegistry, loadAgentRegistry, readAgentsConfig } from "../src/agent_registry.js";
 import { AgentConfigService } from "../src/agent_config_service.js";
 import { McpConfigService } from "../src/mcp_config_service.js";
 
@@ -480,6 +480,49 @@ describe("AgentConfigService", () => {
     expect(registry.get("codex-default")).toMatchObject({
       max_turns: 5, tool_policy_atom_node_id: nodeId,
     });
+  });
+
+  it("loads separate agent.yaml files and limits edits and rollbacks to the selected profile", async () => {
+    const directory = path.join(tempDir, "agents");
+    const claude = {
+      id: "claude-default", name: "Claude", backend: "claude", workspace_dir: "/tmp/claude",
+      tool_policy_atom_node_id: "11111111-2222-3333-4444-555555555555",
+    };
+    const codex = { id: "codex-default", name: "Codex", backend: "codex", workspace_dir: "/tmp/codex" };
+    const files = [claude, codex].map((profile) => {
+      const directoryForAgent = path.join(directory, profile.id);
+      fs.mkdirSync(directoryForAgent, { recursive: true });
+      const file = path.join(directoryForAgent, "agent.yaml");
+      fs.writeFileSync(file, stringifyYaml(profile));
+      return file;
+    });
+    const splitRegistry = loadAgentRegistry(directory);
+    const split = new AgentConfigService({ configPath: directory, snapshotRoot, agentRegistry: splitRegistry });
+    expect(split.readRaw().parsed.agents).toEqual([claude, codex]);
+
+    const patch = { id: claude.id, max_turns: 10 };
+    const plan = await split.planProfileUpdate(patch);
+    expect(plan.configPath).toBe(files[0]);
+    const applied = await split.replaceProfile(patch, false, { expectedConfigChecksum: plan.baseConfigChecksum });
+    expect(splitRegistry.get(claude.id)).toMatchObject({ ...claude, max_turns: 10 });
+    expect(fs.readFileSync(files[1]!, "utf-8")).toBe(stringifyYaml(codex));
+    expect(split.listSnapshots()).toHaveLength(1);
+    await split.rollback(path.basename(applied.snapshotPath!));
+    expect(splitRegistry.get(claude.id)).toEqual(claude);
+    expect(splitRegistry.get(codex.id)).toEqual(codex);
+
+    const snap = split.listSnapshots()[0]!;
+    fs.writeFileSync(files[0]!, stringifyYaml({ ...claude, tool_policy_atom_node_id: undefined }));
+    await expect(split.rollback(snap.snapshotPath)).rejects.toThrow("Atom tool policy links");
+    await expect(split.replaceProfile({ id: "../missing" }, true)).rejects.toThrow("Create its agent.yaml");
+
+    const aliases = [{ id: "shared-alias" }];
+    const results = await Promise.allSettled([
+      split.replaceProfile({ id: claude.id, aliases }),
+      split.replaceProfile({ id: codex.id, aliases }),
+    ]);
+    expect(results.map(({ status }) => status)).toEqual(["fulfilled", "rejected"]);
+    expect(split.readRaw().parsed.agents[1]?.aliases).toBeUndefined();
   });
 
   it("rolls back by managed snapshot id", async () => {

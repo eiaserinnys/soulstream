@@ -1,7 +1,10 @@
+import path from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import {
+  agentConfigFiles,
   AgentsConfigSchema,
+  isAgentConfigDirectory,
   type AgentsConfig,
   readAgentsConfig,
   type AgentRegistry,
@@ -13,6 +16,7 @@ import {
   type AgentProfilePatch,
 } from "@soulstream/agent-profile-contract";
 import type { NewSessionAgentProfileSource } from "./agent_profile_source.js";
+import { AsyncMutex } from "./engine/async_mutex.js";
 import {
   ConfigStore,
   type ConfigApplyResult,
@@ -103,38 +107,65 @@ export function toAgentConfigSemanticChangeWire(
 
 export class AgentConfigService {
   private readonly store: ConfigStore<AgentsConfig>;
-  private readonly profileResolver?: (profiles: AgentProfile[]) => AgentProfile[];
+  private readonly mutations = new AsyncMutex();
 
-  constructor(options: AgentConfigServiceOptions) {
-    this.profileResolver = options.profileResolver;
-    const rebuildProfileRegistry = options.profileSource?.rebuild
-      ? options.profileSource.rebuild.bind(options.profileSource)
-      : () => options.agentRegistry.replace(
-          this.resolveProfiles(readAgentsConfig(options.configPath).agents),
-        );
-    this.store = new ConfigStore({
-      configPath: options.configPath,
+  constructor(private readonly options: AgentConfigServiceOptions) {
+    this.store = this.configStore(options.configPath);
+  }
+
+  private configStore(configPath: string, agentId?: string): ConfigStore<AgentsConfig> {
+    const { options } = this;
+    return new ConfigStore({
+      configPath,
       snapshotRoot: options.snapshotRoot,
-      parse: parseAgentsConfigRaw,
-      stringify: stringifyAgentsConfig,
+      parse: agentId === undefined
+        ? parseAgentsConfigRaw
+        : (raw) => readAgentsConfig(options.configPath, { id: agentId, raw }),
+      stringify: agentId === undefined
+        ? stringifyAgentsConfig
+        : (config) => stringifyYaml(config.agents.find((agent) => agent.id === agentId)),
       assertChange: (current, next) => {
         assertAtomPolicyLinksUnchanged(current, next);
         this.assertDbIdentityFieldsUnchanged(current, next, options.isDbIdentityOwnedProfile);
       },
       onAfterApply: async () => {
-        await rebuildProfileRegistry();
+        if (options.profileSource?.rebuild) {
+          await options.profileSource.rebuild();
+        } else {
+          options.agentRegistry.replace(this.resolveProfiles(readAgentsConfig(options.configPath).agents));
+        }
         await options.onAfterRegistryReplace?.();
       },
     });
   }
 
   readRaw(): { raw: string; parsed: AgentsConfig } {
+    if (isAgentConfigDirectory(this.options.configPath)) {
+      const parsed = readAgentsConfig(this.options.configPath);
+      return { raw: stringifyAgentsConfig(parsed), parsed };
+    }
     const { raw, config } = this.store.read();
     return { raw, parsed: config };
   }
 
   listSnapshots(): AgentConfigSnapshotInfo[] {
-    return this.store.listSnapshots();
+    return this.configStores().flatMap((store) => store.listSnapshots())
+      .sort((a, b) => Date.parse(b.mtime) - Date.parse(a.mtime) || b.snapshotPath.localeCompare(a.snapshotPath));
+  }
+
+  private configStores(): ConfigStore<AgentsConfig>[] {
+    return isAgentConfigDirectory(this.options.configPath)
+      ? agentConfigFiles(this.options.configPath).map(({ id, file }) => this.configStore(file, id))
+      : [this.store];
+  }
+
+  private storeForAgent(agentId: string): ConfigStore<AgentsConfig> {
+    if (!isAgentConfigDirectory(this.options.configPath)) return this.store;
+    const entry = agentConfigFiles(this.options.configPath).find(({ id }) => id === agentId);
+    if (!entry) {
+      throw new Error(`Agent not found: ${agentId}. Create its agent.yaml on the node first.`);
+    }
+    return this.configStore(entry.file, entry.id);
   }
 
   planProfileUpdate(
@@ -143,6 +174,7 @@ export class AgentConfigService {
     options: AgentConfigPlanOptions = {},
   ): Promise<AgentConfigPlan> {
     return this.planWithSemanticChanges(
+      profile.id,
       (current) => profileUpdateSemanticChanges(current, profile, createIfMissing),
       (current) => replaceAgentProfile(current, profile, createIfMissing),
       options,
@@ -154,22 +186,12 @@ export class AgentConfigService {
     createIfMissing = false,
     options: AgentConfigApplyOptions = {},
   ): Promise<AgentConfigApplyResult> {
-    const includeTextDiff = options.includeTextDiff ?? true;
-    let semanticChanges: AgentConfigSemanticChange[] = [];
-    return this.store.apply((current) => {
-      semanticChanges = profileUpdateSemanticChanges(current, profile, createIfMissing);
-      if (isNoChangeOnly(semanticChanges)) return current;
-      return this.prepareConfig(replaceAgentProfile(current, profile, createIfMissing));
-    }, {
-      includeTextDiff,
-      expectedConfigChecksum: options.expectedConfigChecksum,
-    }).then((result) => ({
-      ...result,
-      changed: !isNoChangeOnly(semanticChanges),
-      semanticChanges,
-      textDiffIncluded: includeTextDiff,
-      reloadOk: true,
-    }));
+    return this.applyWithSemanticChanges(
+      profile.id,
+      (current) => profileUpdateSemanticChanges(current, profile, createIfMissing),
+      (current) => replaceAgentProfile(current, profile, createIfMissing),
+      options,
+    );
   }
 
   planSetAgentAtomContexts(
@@ -178,6 +200,7 @@ export class AgentConfigService {
     options: AgentConfigPlanOptions = {},
   ): Promise<AgentConfigPlan> {
     return this.planWithSemanticChanges(
+      agentId,
       (current) => atomContextsSemanticChanges(current, agentId, atomContexts),
       (current) => setAgentAtomContexts(current, agentId, atomContexts),
       options,
@@ -188,18 +211,11 @@ export class AgentConfigService {
     agentId: string,
     atomContexts: AgentAtomContext[],
   ): Promise<AgentConfigApplyResult> {
-    let semanticChanges: AgentConfigSemanticChange[] = [];
-    return this.store.apply((current) => {
-      semanticChanges = atomContextsSemanticChanges(current, agentId, atomContexts);
-      if (isNoChangeOnly(semanticChanges)) return current;
-      return this.prepareConfig(setAgentAtomContexts(current, agentId, atomContexts));
-    }).then((result) => ({
-      ...result,
-      changed: !isNoChangeOnly(semanticChanges),
-      semanticChanges,
-      textDiffIncluded: true,
-      reloadOk: true,
-    }));
+    return this.applyWithSemanticChanges(
+      agentId,
+      (current) => atomContextsSemanticChanges(current, agentId, atomContexts),
+      (current) => setAgentAtomContexts(current, agentId, atomContexts),
+    );
   }
 
   planSetAgentMcpProfile(
@@ -208,6 +224,7 @@ export class AgentConfigService {
     options: AgentConfigPlanOptions = {},
   ): Promise<AgentConfigPlan> {
     return this.planWithSemanticChanges(
+      agentId,
       (current) => mcpProfileSemanticChanges(current, agentId, mcpProfile),
       (current) => setAgentMcpProfile(current, agentId, mcpProfile),
       options,
@@ -219,44 +236,71 @@ export class AgentConfigService {
     mcpProfile: string | null | undefined,
     options: AgentConfigApplyOptions = {},
   ): Promise<AgentConfigApplyResult> {
-    const includeTextDiff = options.includeTextDiff ?? true;
-    let semanticChanges: AgentConfigSemanticChange[] = [];
-    return this.store.apply((current) => {
-      semanticChanges = mcpProfileSemanticChanges(current, agentId, mcpProfile);
-      if (isNoChangeOnly(semanticChanges)) return current;
-      return this.prepareConfig(setAgentMcpProfile(current, agentId, mcpProfile));
-    }, {
-      includeTextDiff,
-      expectedConfigChecksum: options.expectedConfigChecksum,
-    }).then((result) => ({
-      ...result,
-      changed: !isNoChangeOnly(semanticChanges),
-      semanticChanges,
-      textDiffIncluded: includeTextDiff,
-      reloadOk: true,
-    }));
+    return this.applyWithSemanticChanges(
+      agentId,
+      (current) => mcpProfileSemanticChanges(current, agentId, mcpProfile),
+      (current) => setAgentMcpProfile(current, agentId, mcpProfile),
+      options,
+    );
   }
 
   rollback(
     snapshotPathOrId: string,
     options: AgentConfigPlanOptions = {},
   ): Promise<AgentConfigApplyResult> {
-    const includeTextDiff = options.includeTextDiff ?? true;
-    return this.store.rollback(snapshotPathOrId, { includeTextDiff }).then((result) => ({
-      ...result,
-      textDiffIncluded: includeTextDiff,
-      reloadOk: true,
-    }));
+    return this.mutateConfig(async () => {
+      const includeTextDiff = options.includeTextDiff ?? true;
+      const store = isAgentConfigDirectory(this.options.configPath)
+        ? this.configStores().find((candidate) => candidate.listSnapshots().some((snapshot) =>
+            snapshot.snapshotId === snapshotPathOrId || snapshot.snapshotPath === path.resolve(snapshotPathOrId),
+          ))
+        : this.store;
+      if (!store) throw new Error(`No managed agent configuration snapshot: ${snapshotPathOrId}`);
+      const result = await store.rollback(snapshotPathOrId, { includeTextDiff });
+      return { ...result, textDiffIncluded: includeTextDiff, reloadOk: true };
+    });
+  }
+
+  private applyWithSemanticChanges(
+    agentId: string,
+    computeSemanticChanges: (current: AgentsConfig) => AgentConfigSemanticChange[],
+    mutate: (current: AgentsConfig) => AgentsConfig,
+    options: AgentConfigApplyOptions = {},
+  ): Promise<AgentConfigApplyResult> {
+    return this.mutateConfig(async () => {
+      const includeTextDiff = options.includeTextDiff ?? true;
+      let semanticChanges: AgentConfigSemanticChange[] = [];
+      const result = await this.storeForAgent(agentId).apply((current) => {
+        semanticChanges = computeSemanticChanges(current);
+        return isNoChangeOnly(semanticChanges) ? current : this.prepareConfig(mutate(current));
+      }, { includeTextDiff, expectedConfigChecksum: options.expectedConfigChecksum });
+      return {
+        ...result, changed: !isNoChangeOnly(semanticChanges), semanticChanges,
+        textDiffIncluded: includeTextDiff, reloadOk: true,
+      };
+    });
+  }
+
+  private async mutateConfig<T>(mutate: () => Promise<T>): Promise<T> {
+    if (!isAgentConfigDirectory(this.options.configPath)) return mutate();
+    // Alias and ID validation spans every agent.yaml.
+    const release = await this.mutations.acquire();
+    try {
+      return await mutate();
+    } finally {
+      release();
+    }
   }
 
   private async planWithSemanticChanges(
+    agentId: string,
     computeSemanticChanges: (current: AgentsConfig) => AgentConfigSemanticChange[],
     mutate: (current: AgentsConfig) => AgentsConfig,
     options: AgentConfigPlanOptions,
   ): Promise<AgentConfigPlan> {
     const includeTextDiff = options.includeTextDiff ?? false;
     let semanticChanges: AgentConfigSemanticChange[] = [];
-    const plan = await this.store.plan((current) => {
+    const plan = await this.storeForAgent(agentId).plan((current) => {
       semanticChanges = computeSemanticChanges(current);
       if (isNoChangeOnly(semanticChanges)) return this.prepareConfig(current);
       return this.prepareConfig(mutate(current));
@@ -275,7 +319,7 @@ export class AgentConfigService {
   }
 
   private resolveProfiles(profiles: AgentProfile[]): AgentProfile[] {
-    return this.profileResolver ? this.profileResolver(profiles) : profiles;
+    return this.options.profileResolver ? this.options.profileResolver(profiles) : profiles;
   }
 
   private assertDbIdentityFieldsUnchanged(
@@ -318,7 +362,7 @@ function assertAtomPolicyLinksUnchanged(current: AgentsConfig, next: AgentsConfi
   const before = links(current);
   const after = links(next);
   if (before.size !== after.size || [...before].some(([id, nodeId]) => after.get(id) !== nodeId)) {
-    throw new Error("Atom tool policy links can only be changed by editing agents.yaml on the node");
+    throw new Error("Atom tool policy links can only be changed by editing the agent profile YAML on the node");
   }
 }
 

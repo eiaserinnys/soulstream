@@ -19,14 +19,23 @@ export function createAtomToolPolicyReader(
       titlesOnly: false,
       includeIds: false,
     }, logger, 5_000);
-    const body = result.markdown?.match(/^# [^\n]+\n\s*```json[ \t]*\r?\n([\s\S]*?)\r?\n```\s*$/)?.[1];
-    if (result.status !== "ok" || body === undefined) {
-      throw new Error(`Atom tool policy ${nodeId} is unavailable or has no JSON code block`);
+    if (result.status === "error") {
+      throw new Error(`Atom tool policy ${nodeId} is unavailable`);
     }
+    const body = result.markdown?.match(/^# [^\n]+\n\s*```json[ \t]*\r?\n([\s\S]*?)\r?\n```\s*$/i)?.[1];
+    if (body === undefined) {
+      throw new Error(`Atom tool policy ${nodeId} must contain one fenced JSON block`);
+    }
+    let parsed: unknown;
     try {
-      return AtomToolPolicySchema.parse(JSON.parse(body)).disallowed_tools;
+      parsed = JSON.parse(body);
     } catch {
+      throw new Error(`Atom tool policy ${nodeId} contains invalid JSON`);
+    }
+    const valid = AtomToolPolicySchema.safeParse(parsed);
+    if (!valid.success) {
       throw new Error(`Atom tool policy ${nodeId} must contain disallowed_tools with exact tool names`);
     }
+    return valid.data.disallowed_tools;
   };
 }

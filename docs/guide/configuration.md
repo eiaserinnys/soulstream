@@ -107,7 +107,7 @@ The worker build hashes `.env.soul-server-ts`, so the installer finalizes these 
 
 ### Agent registry, model catalog, and runtime
 
-- `AGENTS_CONFIG_PATH`: path to the node's `agents.yaml` file.
+- `AGENTS_CONFIG_PATH`: path to the node's shared `agents.yaml` or to a directory with one `agent.yaml` per profile.
 - `AGENT_PROFILE_CACHE_PATH`: local cache file path for agent profiles.
 - `MODEL_CATALOG_GROUPS`: comma-separated opt-in groups for node-local model presets (empty by default; set `china` only on nodes that should offer China-group models).
 - `CLAUDE_ACCOUNT_POOL_ENABLED`: turns on the Claude account pool (`false` when unset). The Linux installer writes `true`, and a rerun switches an existing install over. With the pool on, Claude accounts are connected from the dashboard (Settings → Connect coding agents) and the node advertises `claude_account_pool_v1`. A pool with no accounts is valid.
@@ -128,7 +128,18 @@ The worker build hashes `.env.soul-server-ts`, so the installer finalizes these 
 
 ## Agent registry (`agents.yaml`)
 
-Selected by `AGENTS_CONFIG_PATH` (see [`soul-server-ts/config/agents.yaml.example`](../../soul-server-ts/config/agents.yaml.example)). Each entry in `agents` defines an agent profile on the node:
+To use separate files, set `AGENTS_CONFIG_PATH=config/agents`. Put a single profile in each visible subdirectory at `config/agents/<agent-id>/agent.yaml` and match its `id` to its directory name. The worker loads these profiles by agent ID. The Linux and Windows installers preserve the configured path on reinstall.
+
+```yaml
+id: claude-default
+name: Claude Default
+backend: claude
+workspace_dir: /tmp/claude-default
+```
+
+Create each profile file on the node. Soulstream's profile tools can inspect the combined registry and plan, update or roll back existing profiles. Snapshots in this layout belong to one agent file. Keep the directory next to `mcp-registry.yaml` and `mcp-profiles.yaml` to use the default paths for those files.
+
+The default `AGENTS_CONFIG_PATH=config/agents.yaml` loads the shared file. Each entry in `agents` defines a profile (see [`soul-server-ts/config/agents.yaml.example`](../../soul-server-ts/config/agents.yaml.example)):
 
 ```yaml
 agents:
@@ -155,9 +166,9 @@ Create an Atom card for the agent and put a single JSON code block in its body.
 }
 ```
 
-On each node that runs the agent, an operator sets `tool_policy_atom_node_id` in that agent's `agents.yaml` entry to the Atom card's **tree node ID**. Atom must be enabled on that node. Reserve write access to `agents.yaml` and the Atom policy card for trusted operators. Give governed agents read-scoped Atom credentials if they need Atom access.
+On each node that runs the agent, an operator sets `tool_policy_atom_node_id` in that agent's `agent.yaml` or shared registry entry to the Atom card's **tree node ID**. Atom must be enabled on that node. Reserve write access to the profile YAML and the Atom policy card for trusted operators. Give governed agents read-scoped Atom credentials if they need Atom access.
 
-Once the node has loaded the updated profile, start a new session with a Claude model preset to pick up the link. Then edit and save the card in Atom to change the policy. Use exact tool names, including the full `mcp__server__tool` name for MCP tools, or an empty array to clear the card's restrictions. Already-linked sessions apply edits on the next turn, including after a resume. Their existing local and request-specific denials still apply. Soulstream also checks its own MCP calls against the card. If the card cannot be loaded or parsed, the configured session cannot start its turn.
+Once the node has loaded the updated profile, start a new session with a Claude model preset to pick up the link. Then edit and save the card in Atom to change the policy. Use exact tool names, including the full `mcp__server__tool` name for MCP tools, or an empty array to clear the card's restrictions. Already-linked sessions apply edits on the next turn, including after a resume. Their existing local and request-specific denials still apply. If the card cannot be read or parsed, turns and Soulstream's internal MCP calls for that profile are blocked until the card can be read again.
 
 ### Profiles created by the Linux installer
 

@@ -72,14 +72,21 @@ test('a second render keeps what you edited and the secrets', () => {
     writeFileSync(join(root, '.atom-api-key'), 'test-atom-api-key\n');
     const options = { platform: 'linux', home, root, backends: ['claude', 'codex'], ports: PORTS, secrets: { bearer: 'b', jwt: 'j', dbPassword: 'd', adminPassword: 'adminpass1' } };
     renderConfig(options);
+    const workerEnv = join(root, '.env.soul-server-ts');
+    const agentsPath = '"config/agent profiles"';
+    const worker = readFileSync(workerEnv, 'utf8').replace(/^AGENTS_CONFIG_PATH=.*$/m, `AGENTS_CONFIG_PATH=${agentsPath}`);
+    writeFileSync(workerEnv, worker);
     writeFileSync(join(root, '.env.orch'), `${readFileSync(join(root, '.env.orch'), 'utf8')}GOOGLE_CLIENT_ID=x\n`);
     writeFileSync(join(root, 'config', 'mcp-profiles.yaml'), 'profiles: []\n');
     const second = renderConfig(options);
     assert.equal(envValue(join(root, '.env.orch'), 'GOOGLE_CLIENT_ID'), 'x');
+    assert.equal(envValue(workerEnv, 'AGENTS_CONFIG_PATH'), agentsPath);
     assert.equal(readFileSync(join(root, '.env.orch'), 'utf8').split('\n').filter((l) => l.startsWith('PORT=')).length, 1);
     assert.equal(readFileSync(join(root, 'config', 'mcp-profiles.yaml'), 'utf8'), 'profiles: []\n');
     assert.ok(existsSync(join(root, 'config', 'mcp-profiles.yaml.installer-new')));
     assert.equal(second.warnings.length, 1);
+    bashRender(home, root, 'claude,codex', createFakeCommands(dir));
+    assert.equal(envValue(workerEnv, 'AGENTS_CONFIG_PATH'), agentsPath);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

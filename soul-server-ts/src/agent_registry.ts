@@ -9,6 +9,7 @@
  */
 
 import fs from "node:fs";
+import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
@@ -138,7 +139,38 @@ function buildRegistryMaps(profiles: AgentProfile[]): {
   return { profiles: canonical, aliases };
 }
 
-export function readAgentsConfig(configPath: string): AgentsConfig {
+export function isAgentConfigDirectory(configPath: string): boolean {
+  return fs.statSync(configPath, { throwIfNoEntry: false })?.isDirectory() ?? false;
+}
+
+export function agentConfigFiles(configPath: string): { id: string; file: string }[] {
+  return fs.readdirSync(configPath, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+    .map(({ name }) => {
+      const file = path.join(configPath, name, "agent.yaml");
+      if (!fs.lstatSync(file).isFile()) {
+        throw new Error(`Agent profile must be a regular YAML file: ${file}`);
+      }
+      return { id: name, file };
+    })
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+export function readAgentsConfig(
+  configPath: string,
+  replacement?: { id: string; raw: string },
+): AgentsConfig {
+  if (isAgentConfigDirectory(configPath)) {
+    const agents = agentConfigFiles(configPath).map(({ id, file }) => {
+      const raw = replacement?.id === id ? replacement.raw : fs.readFileSync(file, "utf-8");
+      const profile = AgentProfileSchema.parse(parseYaml(raw));
+      if (profile.id !== id) {
+        throw new Error(`Agent profile id "${profile.id}" must match its directory "${id}": ${file}`);
+      }
+      return profile;
+    });
+    return AgentsConfigSchema.parse({ agents });
+  }
   const raw = fs.readFileSync(configPath, "utf-8");
   const parsed: unknown = parseYaml(raw) ?? {};
   return AgentsConfigSchema.parse(parsed);

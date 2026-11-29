@@ -189,7 +189,7 @@ export function renderEnvFiles(o) {
     'MCP_PATH=/mcp',
     'MCP_REQUIRE_AUTH=true',
     'MCP_ALLOWED_HOSTS=localhost,127.0.0.1',
-    `AGENTS_CONFIG_PATH=${path.join(root, 'config', 'agents.yaml')}`,
+    kept.agentsConfigLine ?? `AGENTS_CONFIG_PATH=${path.join(root, 'config', 'agents.yaml')}`,
     `AGENT_COMMON_FILES_DIR=${path.join(root, '.local', 'agent-common')}`,
     `EVENT_OUTBOX_DIR=${path.join(root, '.local', 'event-outbox')}`,
     `INCOMING_FILE_DIR=${path.join(root, '.local', 'incoming')}`,
@@ -332,12 +332,20 @@ export function renderConfig(options) {
   mkdirSync(path.join(workspace, '.local', 'artifacts'), { recursive: true });
   syncCommonFiles(root, path);
   const orchEnv = path.join(root, '.env.orch');
-  const kept = { url: readEnvValue(orchEnv, 'SOULSTREAM_PUBLIC_URL'), cors: readEnvValue(orchEnv, 'CORS_ALLOWED_ORIGINS'), atom: readEnvValue(orchEnv, 'ATOM_PUBLIC_URL') };
+  const workerEnv = path.join(root, '.env.soul-server-ts');
+  const kept = {
+    url: readEnvValue(orchEnv, 'SOULSTREAM_PUBLIC_URL'),
+    cors: readEnvValue(orchEnv, 'CORS_ALLOWED_ORIGINS'),
+    atom: readEnvValue(orchEnv, 'ATOM_PUBLIC_URL'),
+    agentsConfigLine: existsSync(workerEnv)
+      ? readFileSync(workerEnv, 'utf8').split(/\r?\n/).findLast((line) => line.startsWith('AGENTS_CONFIG_PATH='))
+      : undefined,
+  };
   const o = { ...options, platform, path, workspace, nodes, atomApiKey, kept };
   const env = renderEnvFiles(o);
   const win = platform === 'win32';
   mergeEnv(path.join(root, '.env.orch'), env.orch, ORCH_KEYS, win);
-  mergeEnv(path.join(root, '.env.soul-server-ts'), env.worker, win ? [...WORKER_KEYS, ...WIN_AGENT_HOME_KEYS] : WORKER_KEYS, win);
+  mergeEnv(workerEnv, env.worker, win ? [...WORKER_KEYS, ...WIN_AGENT_HOME_KEYS] : WORKER_KEYS, win);
   const agentsMdPath = path.join(workspace, 'AGENTS.md');
   const previousAgentsMd = existsSync(agentsMdPath) ? readFileSync(agentsMdPath) : null;
   const warnings = writeManaged(path.join(root, 'config', '.installer-managed.sha256'), [

@@ -13,12 +13,14 @@ it("reads only the configured Atom card and rejects an invalid or missing policy
     serverUrl: "https://atom.example",
     apiKey: "test",
   }, { warn: vi.fn() });
-  const card = (json: string) => Response.json({
-    markdown: "# Claude tools\n\n```json\n" + json + "\n```",
+  const card = (json: string, language = "json") => Response.json({
+    markdown: "# Claude tools\n\n```" + language + "\n" + json + "\n```",
   });
   fetch.mockResolvedValueOnce(card('{"disallowed_tools":["Bash","mcp__soulstream__list_sessions"]}'));
-  fetch.mockResolvedValueOnce(card('{"disallowed_tools":[]}'));
+  fetch.mockResolvedValueOnce(card('{"disallowed_tools":[]}', "JSON"));
   fetch.mockResolvedValueOnce(card('{"disalowed_tools":["Bash"]}'));
+  fetch.mockResolvedValueOnce(card('{"disallowed_tools":'));
+  fetch.mockResolvedValueOnce(Response.json({ markdown: "# Claude tools\nNo policy" }));
   fetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
 
   await expect(read(nodeId)).resolves.toEqual(["Bash", "mcp__soulstream__list_sessions"]);
@@ -28,5 +30,7 @@ it("reads only the configured Atom card and rejects an invalid or missing policy
   );
   await expect(read(nodeId)).resolves.toEqual([]);
   await expect(read(nodeId)).rejects.toThrow("must contain disallowed_tools");
+  await expect(read(nodeId)).rejects.toThrow("contains invalid JSON");
+  await expect(read(nodeId)).rejects.toThrow("must contain one fenced JSON block");
   await expect(read(nodeId)).rejects.toThrow("unavailable");
 });

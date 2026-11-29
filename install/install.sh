@@ -850,11 +850,15 @@ resolve_public_urls() {
 # Uses the secrets chosen by setup_secrets and the database password from it.
 render_config() {
   local home=$1 root=$2 fresh_orch fresh_worker atom_api_key previous_backends work claude
+  local agents_config_line=
   local -A ATOM_NODES=()
   load_install_defaults "$root/packages/model-catalog/data/model-catalog.yaml" || return 1
   # The backends of the installation being updated, read before the env files are rewritten.
   previous_backends=$(read_env_value "$root/.env.soul-server-ts" SOULSTREAM_BACKENDS)
   [[ -n "$previous_backends" ]] || previous_backends=$BACKENDS
+  if [[ -f "$root/.env.soul-server-ts" ]]; then
+    agents_config_line=$(awk '/^AGENTS_CONFIG_PATH=/ { line=$0 } END { print line }' "$root/.env.soul-server-ts") || return 1
+  fi
   resolve_worker_port "$root" || return 1
   resolve_public_urls "$root" || return 1
   MANAGED_CONFIG_WARNINGS=
@@ -918,7 +922,7 @@ MCP_ENABLED=true
 MCP_PATH=/mcp
 MCP_REQUIRE_AUTH=true
 MCP_ALLOWED_HOSTS=localhost,127.0.0.1
-AGENTS_CONFIG_PATH=${root}/config/agents.yaml
+${agents_config_line:-AGENTS_CONFIG_PATH=${root}/config/agents.yaml}
 AGENT_COMMON_FILES_DIR=${root}/.local/agent-common
 EVENT_OUTBOX_DIR=${root}/.local/event-outbox
 INCOMING_FILE_DIR=${root}/.local/incoming
