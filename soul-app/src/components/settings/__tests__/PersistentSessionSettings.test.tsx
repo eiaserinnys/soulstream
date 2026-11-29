@@ -33,6 +33,7 @@ const api = {
   getConfig: jest.fn(), getAuthStatus: jest.fn(),
   listPersistentSessions: jest.fn(), getPersistentSession: jest.fn(), updatePersistentSession: jest.fn(), createPersistentSession: jest.fn(),
   listNodeAgents: jest.fn(), listModelPresets: jest.fn(),
+  getPersistentSessionInstructions: jest.fn(), getTimeline: jest.fn(), getSessionStory: jest.fn(),
 };
 const failure = (status: number, code: string, message: string, extra: object = {}) => new ApiHttpError('failed', status, JSON.stringify({ error: { code, message }, ...extra }));
 
@@ -52,6 +53,9 @@ beforeEach(() => {
     { id: 'model-b', label: '모델 B', backend: 'codex', available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, default_effort: 'high' },
     { id: 'model-down', label: '모델 C', backend: 'codex', available: false, reason: 'limit_rejected', reason_label: '5시간 한도 거부 중', resets_at: new Date(2030, 0, 2, 12, 4).toISOString(), usage_warning: false },
   ] });
+  api.getPersistentSessionInstructions.mockResolvedValue({ instructions: [] });
+  api.getTimeline.mockResolvedValue({ messages: [], next_cursor: null });
+  api.getSessionStory.mockResolvedValue({ highlight: null, narrative: null, unfolded_turn_summaries: [], narrative_through_event_id: null, fold_count: 0, updated_at: null });
   useAuthStore.setState({ jwt: null });
   useChatStore.getState().clearPersistentDisplaySettings();
   useSettingsStore.setState({ serverUrl: 'https://soul.test' });

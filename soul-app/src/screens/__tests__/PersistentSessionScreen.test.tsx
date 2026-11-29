@@ -69,9 +69,9 @@ jest.mock('../../components/AppModalSurface', () => {
   return { AppModalSurface: ({ visible, modalId, onRequestClose, onDismiss, children, surfaceTestID }: any) =>
     <View testID={surfaceTestID} visible={visible} modalId={modalId} onRequestClose={onRequestClose} onDismiss={onDismiss}>{children}</View> };
 });
-jest.mock('../../components/settings/PersistentSessionPasSettingsModal', () => {
+jest.mock('../../components/settings/SettingsModal', () => {
   const { View } = require('react-native');
-  return { PersistentSessionPasSettingsModal: (props: any) => <View testID="pas-settings-modal" {...props} /> };
+  return { SettingsModal: (props: any) => props.visible ? <View testID="settings-modal-mock" {...props} /> : null };
 });
 jest.mock('../SettingsScreen', () => ({ SettingsScreen: () => null }));
 jest.mock('../../hooks/useUsageSummary', () => ({ useUsageSummary: jest.fn() }));
@@ -99,6 +99,7 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import { usePhoneRailActions } from '../../navigation/phoneRailActions';
 import { usePlannerStore } from '../../store/plannerStore';
+import { usePasContextMenu } from '../../components/persistent/usePasContextMenu';
 
 let store: StoreApi<PersistentSessionScene>;
 function Capture() { store = usePersistentSessionHost().store; return null; }
@@ -896,13 +897,40 @@ test('듀오 태블릿은 에이전트 머리줄과 띠 캡슐을 쓰고 설정 
   expect(view.getByTestId('persistent-session-card-panel')).toBeTruthy();
   act(() => store.getState().setSettingsOpen(true));
   expect(store.getState().settingsOpen).toBe(true);
-  expect(view.getByTestId('pas-settings-modal')).toBeTruthy();
-  act(() => view.getByTestId('pas-settings-modal').props.onClose());
+  expect(view.getByTestId('settings-modal-mock').props.initialPersistentDestination).toEqual({ kind: 'editor', sessionId: 'pas-duo' });
+  act(() => view.getByTestId('settings-modal-mock').props.onClose());
   expect(store.getState().settingsOpen).toBe(false);
   view.unmount();
   measure.mockRestore();
   useSettingsStore.setState({ serverUrl: '', persistentSessionDevicePrefs: {} } as never);
   useAuthStore.setState({ jwt: null });
+});
+
+let pasMenu: ReturnType<typeof usePasContextMenu>;
+function PasMenuProbe() { pasMenu = usePasContextMenu(); return null; }
+test.each(['phone', 'tabletLandscape'])('%s: 영구 세션 설정 단추와 PAS 메뉴가 설정 창을 그 PAS 편집기로 연다', device => {
+  mockDevice = device;
+  const view = render(<NavigationContainer><PersistentSessionProvider><Capture />
+    <PersistentSessionScreen active onHome={jest.fn()} /><PasMenuProbe />
+  </PersistentSessionProvider></NavigationContainer>);
+  act(() => store.getState().open({ session_id: 'pas-settings', node_id: 'node-a', agent_name: '서소영', persistent: true } as any));
+  expect(view.queryByTestId('settings-modal-mock')).toBeNull();
+
+  fireEvent.press(view.getByTestId('persistent-session-settings'));
+  const opened = view.getByTestId('settings-modal-mock');
+  expect(opened.props.category).toBe('persistent');
+  expect(opened.props.initialPersistentDestination).toEqual({ kind: 'editor', sessionId: 'pas-settings' });
+  act(() => opened.props.onClose());
+  expect(view.queryByTestId('settings-modal-mock')).toBeNull();
+  expect(view.getByTestId('persistent-session-screen')).toBeTruthy();
+
+  const settingsItem = pasMenu.items().find(item => item.key === 'settings');
+  expect(settingsItem?.label).toBe('영구 세션 설정');
+  act(() => { settingsItem?.onSelect(); });
+  const fromMenu = view.getByTestId('settings-modal-mock');
+  expect(fromMenu.props.category).toBe('persistent');
+  expect(fromMenu.props.initialPersistentDestination).toEqual({ kind: 'editor', sessionId: 'pas-settings' });
+  view.unmount();
 });
 
 test('듀오 PAS 카드 상세가 열리면 PAS 띠에 카드 레일이 우선한다', () => {

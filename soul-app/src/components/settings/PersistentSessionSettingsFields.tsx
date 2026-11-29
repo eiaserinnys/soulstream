@@ -34,7 +34,7 @@ export type PersistentSessionDisplayValues = Omit<Record<PersistentSessionDispla
   turn_usage_mode: PersistentTurnUsageMode;
 };
 export type PersistentSessionDisplayValue = boolean | PersistentTurnUsageMode;
-export type PersistentSessionEditorSection = 'all' | 'account-model' | 'display';
+export type PersistentSessionEditorSection = 'account-model' | 'display';
 
 export function PersistentSessionInstructionsFields({
   title = '지속 지시',
@@ -175,7 +175,6 @@ export function PersistentSessionSettingsFields({
   presets,
   display,
   displaySaving,
-  displayStatus,
   onDisplayChange,
   loadingTargets,
   targetsError,
@@ -194,7 +193,6 @@ export function PersistentSessionSettingsFields({
   presets: ModelPresetAvailability[];
   display: PersistentSessionDisplayValues;
   displaySaving: boolean;
-  displayStatus: 'saving' | 'error' | null;
   onDisplayChange(field: PersistentSessionDisplayField, value: PersistentSessionDisplayValue): void;
   loadingTargets: boolean;
   targetsError: string | null;
@@ -284,15 +282,7 @@ export function PersistentSessionSettingsFields({
       <PersistentSessionRuntimeFields session={session} presets={presets} needsResave={needsResave} />
     </SettingsSection>;
   }
-  if (section === 'display') {
-    return <SettingsSection id="persistent-editor-groups" title="" flattened>{session.persistent ? <Group>
-      {displayFields}
-      {displayStatus === 'error' ? <Text accessibilityRole="alert" style={styles.error}>저장 실패. 다시 눌러 주세요.</Text> : null}
-    </Group> : null}</SettingsSection>;
-  }
-  return <SettingsSection id="persistent-editor-groups" title="" flattened>
-    <Group title="세션 설정">{accountFields}</Group>
-    {session.persistent ? <Group title="채팅 표시">{displayFields}</Group> : null}
-    <PersistentSessionRuntimeFields session={session} presets={presets} needsResave={needsResave} />
-  </SettingsSection>;
+  return <SettingsSection id="persistent-editor-display" title="" flattened>{session.persistent ? <Group>
+    {displayFields}
+  </Group> : null}</SettingsSection>;
 }

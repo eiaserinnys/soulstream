@@ -1,15 +1,18 @@
-import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
-import { Modal, Platform, Text } from 'react-native';
-import { ApiHttpError } from '../../../api/clientCore';
+import { act, configure, fireEvent, render, waitFor, within } from '@testing-library/react-native';
+import { Alert, Text, type AlertButton } from 'react-native';
 
+configure({ asyncUtilTimeout: 5000 });
+
+const mockDimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: () => mockDimensions }));
 jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../../api/client', () => ({ createApiClient: jest.fn() }));
 
 import { createApiClient } from '../../../api/client';
+import { SettingsScreen } from '../../../screens/SettingsScreen';
 import { useChatStore } from '../../../store/chatStore';
+import { useSessionStore } from '../../../store/sessionStore';
 import { useSettingsStore } from '../../../store/settingsStore';
-import { AppKeyboardAvoidingView } from '../../AppKeyboardAvoidingView';
-import { PersistentSessionPasSettingsModal } from '../PersistentSessionPasSettingsModal';
 import { normalizePersistentHistory, persistentHistoryForTurnPairing, persistentSessionQuotaRows } from '../PersistentSessionMonitoring';
 
 const session = (overrides: Record<string, unknown> = {}) => ({
@@ -32,6 +35,10 @@ const session = (overrides: Record<string, unknown> = {}) => ({
 });
 
 const api = {
+  getConfig: jest.fn(),
+  getAuthStatus: jest.fn(),
+  listPersistentSessions: jest.fn(),
+  listNodeAgents: jest.fn(),
   getPersistentSession: jest.fn(),
   updatePersistentSession: jest.fn(),
   listModelPresets: jest.fn(),
@@ -45,6 +52,12 @@ const api = {
 beforeEach(() => {
   jest.mocked(createApiClient).mockReturnValue(api as never);
   Object.values(api).forEach((fn) => fn.mockReset());
+  api.getConfig.mockResolvedValue({ mode: 'single' });
+  api.getAuthStatus.mockResolvedValue({ authenticated: true, user: { isAdmin: false } });
+  api.listPersistentSessions.mockResolvedValue({ sessions: [session()], total: 1, create_defaults: {
+    node_id: 'node-a', preferred_agent_id: 'agent-a', settings: session().settings, initial_instruction: '서버가 정한 첫 인사 문장', unavailable_reason: null,
+  } });
+  api.listNodeAgents.mockResolvedValue({ agents: [{ id: 'agent-a', name: '에이전트 A' }] });
   api.getPersistentSession.mockResolvedValue({ session: session() });
   api.updatePersistentSession.mockImplementation(async (_id: string, input: { settings?: Record<string, unknown> }) => ({
     session: session({ settings: { ...session().settings, ...input.settings } }), model_change: 'none',
@@ -66,10 +79,25 @@ beforeEach(() => {
     updated_at: null,
   });
   useSettingsStore.setState({ serverUrl: 'https://soul.test' });
+  useSessionStore.setState({ catalog: { folders: [{ id: 'folder-a', name: '폴더 A' }], sessions: {} } as never });
   useChatStore.setState({ persistentDisplaySettingsBySession: {}, persistentDisplaySettingsRequestId: 0 });
 });
+afterEach(() => jest.restoreAllMocks());
 
-const renderModal = () => render(<PersistentSessionPasSettingsModal sessionId="pas-1" nodeId="node-a" onClose={jest.fn()} />);
+/** The way the PAS screen opens it: the settings window on the persistent category, editing that session. */
+const renderEditor = (onClose = jest.fn(), destination: { kind: 'editor'; sessionId?: string } = { kind: 'editor', sessionId: 'pas-1' }) =>
+  render(<SettingsScreen showAdmin={false} category="persistent" initialPersistentDestination={destination} onClose={onClose} />);
+const open = async () => {
+  const screen = renderEditor();
+  await screen.findByTestId('settings-section-persistent-session-monitoring');
+  return screen;
+};
+const AREAS = ['instructions', 'account', 'display', 'record', 'story'];
+const AREA_TITLES = ['지속 지시', '계정과 모델', '표시와 모션', '기록', '세션 스토리'];
+const pressAlertButton = (spy: jest.SpyInstance, text: string) => {
+  const buttons = spy.mock.calls.at(-1)?.[2] as AlertButton[];
+  act(() => { buttons.find((button) => button.text === text)?.onPress?.(); });
+};
 const quotaPresets: Parameters<typeof persistentSessionQuotaRows>[1] = [
   { id: 'model-a', label: 'Model A', backend: 'claude', available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
     weekly_headroom: { status: 'ok', headroom: 12.5, remaining_percent: 72.5, window_remaining_percent: 60, resets_at: '2026-10-06T14:00:00Z', observed_at: '2026-10-06T01:00:00Z', quota_label: '7일' } },
@@ -81,15 +109,9 @@ const quotaPresets: Parameters<typeof persistentSessionQuotaRows>[1] = [
 const quotaRowsFor = (fallbackModels: { model_preset: string; reasoning_effort: string | null }[]) =>
   persistentSessionQuotaRows(session({ settings: { ...session().settings, fallback_models: fallbackModels } }) as never, quotaPresets);
 
-const open = (section = 'account-model') => {
-  const screen = renderModal();
-  if (section !== 'instructions') fireEvent.press(screen.getByTestId(`settings-segment-pas-settings-${section}`));
-  return screen;
-};
 
-test('shows the same account and model fields as the ordinary editor, including current, pending, and default', async () => {
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
+test('shows the account and model fields, including current, pending, and default', async () => {
+  const screen = await open();
 
   expect(await screen.findByLabelText('세션 이름')).toBeTruthy();
   expect(screen.getAllByText('계정과 모델')).toHaveLength(1);
@@ -99,264 +121,98 @@ test('shows the same account and model fields as the ordinary editor, including 
   expect(screen.getByText('기본 모델')).toBeTruthy();
 });
 
-test('opens on persistent instructions as the first section and keeps them across section changes', async () => {
+test('shows the five areas of the web PAS settings in order, each with its title', async () => {
+  const screen = await open();
+  expect(screen.queryByTestId('persistent-sessions-list')).toBeNull();
+  const order = screen.UNSAFE_root.findAll((node) => typeof node.props.testID === 'string'
+    && node.props.testID.startsWith('persistent-editor-area-') && typeof node.type === 'string')
+    .map((node) => node.props.testID.replace('persistent-editor-area-', ''));
+  expect(order).toEqual(AREAS);
+  const headers = screen.getAllByRole('header').map((node) => node.props.children).filter((text) => AREA_TITLES.includes(text));
+  expect(headers).toEqual(AREA_TITLES);
+});
+
+test('a new session shows the add form, without record and story areas', async () => {
+  const screen = renderEditor(jest.fn(), { kind: 'editor' });
+  expect(await screen.findByText('새 영구 에이전트 세션')).toBeTruthy();
+  for (const area of ['instructions', 'record', 'story']) expect(screen.queryByTestId(`persistent-editor-area-${area}`)).toBeNull();
+  expect(api.getTimeline).not.toHaveBeenCalled();
+  expect(api.getSessionStory).not.toHaveBeenCalled();
+});
+
+test('shows persistent instructions first and the session story in the same editor', async () => {
   api.getPersistentSessionInstructions.mockResolvedValueOnce({ instructions: [{
     id: 'instruction-1', text: '요청한 범위부터 확인합니다.', source_turns: ['T195', 'T210'],
     created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-06T00:00:00Z', origin: 'user',
   }] });
-  const screen = renderModal();
+  const screen = renderEditor();
 
-  await screen.findByText('요청한 범위부터 확인합니다.');
   expect(await screen.findByText('요청한 범위부터 확인합니다.')).toBeTruthy();
   expect(screen.getByText(/T195, T210/)).toBeTruthy();
   expect(api.getPersistentSessionInstructions).toHaveBeenCalledWith('pas-1');
   expect(screen.getAllByText('지속 지시')).toHaveLength(1);
-  expect(screen.getByTestId('settings-segment-pas-settings-instructions').props.accessibilityState.selected).toBe(true);
-  expect(screen.getByTestId('settings-segment-pas-settings-account-model')).toBeTruthy();
-  expect(screen.getByTestId('settings-segment-pas-settings-display')).toBeTruthy();
-  expect(screen.getByTestId('settings-segment-pas-settings-history')).toBeTruthy();
-
-  fireEvent.changeText(screen.getByTestId('persistent-instruction-add-input'), '탭 이동 뒤에도 남을 초안');
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-story'));
   expect(await screen.findByText('설정 탭에서 읽는 스토리입니다.')).toBeTruthy();
   expect(api.getSessionStory).toHaveBeenCalledWith('pas-1');
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-instructions'));
-  expect(screen.getByTestId('persistent-instruction-add-input').props.value).toBe('탭 이동 뒤에도 남을 초안');
-
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-history'));
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-instructions'));
-  expect(screen.getByText('요청한 범위부터 확인합니다.')).toBeTruthy();
   const order = screen.UNSAFE_getAllByType(Text)
     .map((text) => text.props.children)
     .filter((value) => value === '최근 기록' || value === '지속 지시');
   expect(order.indexOf('지속 지시')).toBeLessThan(order.indexOf('최근 기록'));
 });
 
-test('hides the mounted account editor behind story settings and retains its draft', async () => {
-  const screen = open();
-  const name = await screen.findByLabelText('세션 이름');
-  fireEvent.changeText(name, '계정 탭에 남긴 초안');
+test('closing with an edited value asks first; keep editing stays, discard closes', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const onClose = jest.fn();
+  const screen = renderEditor(onClose);
+  fireEvent.changeText(await screen.findByLabelText('세션 이름'), '고친 이름');
+  fireEvent.press(screen.getByTestId('settings-modal-close'));
+  expect(alert).toHaveBeenCalledWith('저장하지 않은 변경', expect.any(String), expect.any(Array));
+  pressAlertButton(alert, '계속 편집');
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('세션 이름').props.value).toBe('고친 이름');
 
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-story'));
-  expect(await screen.findByText('설정 탭에서 읽는 스토리입니다.')).toBeTruthy();
-  expect(screen.queryByLabelText('세션 이름')).toBeNull();
-
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-account-model'));
-  expect(screen.getByLabelText('세션 이름').props.value).toBe('계정 탭에 남긴 초안');
+  fireEvent.press(screen.getByTestId('settings-modal-close'));
+  pressAlertButton(alert, '버리기');
+  expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-test('saves a PAS display toggle as one immediate field and adopts the server response', async () => {
-  const response = session({ settings: { ...session().settings, show_character: false } });
-  api.updatePersistentSession.mockResolvedValueOnce({ session: response, model_change: 'none' });
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-display'));
-  await screen.findByTestId('persistent-show-character');
+test('an open instruction edit counts as unsaved: closing asks, and discarding cancels the edit', async () => {
+  api.getPersistentSessionInstructions.mockResolvedValueOnce({ instructions: [{
+    id: 'instruction-1', text: '요청한 범위부터 확인합니다.', source_turns: [],
+    created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-06T00:00:00Z', origin: 'user',
+  }] });
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const onClose = jest.fn();
+  const screen = renderEditor(onClose);
+  await screen.findByLabelText('세션 이름');
+  fireEvent.press(await screen.findByTestId('persistent-instruction-open-instruction-1'));
+  expect(screen.getByTestId('persistent-instruction-edit-instruction-1')).toBeTruthy();
+  expect(screen.getByTestId('settings-scope-save').props.accessibilityState.disabled).toBe(true);
 
-  await waitFor(() => expect(screen.getByTestId('persistent-show-character').props.value).toBe(true));
-  fireEvent(screen.getByTestId('persistent-show-character'), 'valueChange', false);
-  await waitFor(() => expect(api.updatePersistentSession).toHaveBeenCalledWith('pas-1', { settings: { show_character: false } }));
-  await waitFor(() => expect(screen.getByTestId('persistent-show-character').props.value).toBe(false));
-  expect(screen.queryByText('실행 노드')).toBeNull();
+  fireEvent.press(screen.getByTestId('settings-modal-close'));
+  expect(alert).toHaveBeenCalledWith('저장하지 않은 변경', expect.any(String), expect.any(Array));
+  pressAlertButton(alert, '계속 편집');
+  expect(screen.getByTestId('persistent-instruction-edit-instruction-1')).toBeTruthy();
+  expect(onClose).not.toHaveBeenCalled();
+
+  fireEvent.press(screen.getByText('변경 버리기'));
+  pressAlertButton(alert, '버리기');
+  await waitFor(() => expect(screen.queryByTestId('persistent-instruction-edit-instruction-1')).toBeNull());
+  expect(onClose).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.getByTestId('settings-scope-save').props.accessibilityState?.disabled).toBeFalsy());
+  fireEvent.press(screen.getByTestId('settings-modal-close'));
+  expect(onClose).toHaveBeenCalledTimes(1);
 });
-
-test('persists the canonical usage mode and updates the selected value only after ACK', async () => {
-  const requestId = useChatStore.getState().beginPersistentDisplaySettingsLoad('pas-1');
-  useChatStore.getState().finishPersistentDisplaySettingsLoad('pas-1', requestId, {
-    show_generation_separator: true, show_jev_candidates: false,
-    show_character: true, animate_character: false, turn_usage_mode: 'collapsed',
-  });
-  let resolveUpdate!: (result: { session: ReturnType<typeof session>; model_change: 'none' }) => void;
-  api.updatePersistentSession.mockReturnValueOnce(new Promise((resolve) => { resolveUpdate = resolve; }));
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-display'));
-
-  const collapsed = await screen.findByTestId('settings-segment-persistent-turn-usage-collapsed');
-  const expanded = screen.getByTestId('settings-segment-persistent-turn-usage-expanded');
-  expect(collapsed.props.accessibilityState.selected).toBe(true);
-  fireEvent.press(expanded);
-
-  await waitFor(() => expect(api.updatePersistentSession).toHaveBeenCalledWith('pas-1', {
-    settings: { turn_usage_mode: 'expanded' },
-  }));
-  expect(expanded.props.accessibilityState.disabled).toBe(true);
-  expect(collapsed.props.accessibilityState.selected).toBe(true);
-  expect(useChatStore.getState().persistentDisplaySettingsBySession['pas-1']?.settings?.turn_usage_mode).toBe('collapsed');
-
-  await act(async () => {
-    resolveUpdate({ session: session({ settings: { ...session().settings, turn_usage_mode: 'expanded' } }), model_change: 'none' });
-  });
-
-  await waitFor(() => expect(screen.getByTestId('settings-segment-persistent-turn-usage-expanded').props.accessibilityState.selected).toBe(true));
-  expect(useChatStore.getState().persistentDisplaySettingsBySession['pas-1']?.settings?.turn_usage_mode).toBe('expanded');
-});
-
-test('keeps unsaved account edits when an immediate display update succeeds', async () => {
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
-  fireEvent.changeText(screen.getByLabelText('세션 이름'), '수정한 이름');
-  fireEvent.press(await screen.findByText('모델 B', { exact: true }));
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-display'));
-  fireEvent(screen.getByTestId('persistent-show-character'), 'valueChange', false);
-
-  await waitFor(() => expect(api.updatePersistentSession).toHaveBeenCalledWith('pas-1', { settings: { show_character: false } }));
-  await waitFor(() => expect(screen.getByTestId('persistent-show-character').props.value).toBe(false));
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-account-model'));
-  expect(screen.getByLabelText('세션 이름').props.value).toBe('수정한 이름');
-  expect(screen.getByRole('button', { name: '모델 B' }).props.accessibilityState.selected).toBe(true);
-  expect(screen.getByTestId('persistent-pas-settings-save').props.disabled).toBeFalsy();
-});
-
-test('keeps an immediately saved display value when saving unsaved account edits', async () => {
-  let serverSession = session();
-  api.updatePersistentSession.mockImplementation(async (_id: string, input: {
-    display_name?: string;
-    settings?: Record<string, unknown>;
-  }) => {
-    serverSession = session({
-      ...serverSession,
-      display_name: input.display_name ?? serverSession.display_name,
-      settings: { ...serverSession.settings, ...input.settings },
-    });
-    return { session: serverSession, model_change: 'none' };
-  });
-
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
-  useChatStore.getState().beginPersistentDisplaySettingsLoad('pas-1');
-  fireEvent.changeText(screen.getByLabelText('세션 이름'), '수정한 이름');
-  fireEvent.press(await screen.findByText('모델 B', { exact: true }));
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-display'));
-  fireEvent(screen.getByTestId('persistent-show-character'), 'valueChange', false);
-
-  await waitFor(() => expect(api.updatePersistentSession).toHaveBeenCalledTimes(1));
-  expect(api.updatePersistentSession.mock.calls[0]).toEqual(['pas-1', { settings: { show_character: false } }]);
-  await waitFor(() => expect(screen.getByTestId('persistent-show-character').props.value).toBe(false));
-
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-account-model'));
-  await waitFor(() => expect(screen.getByTestId('persistent-pas-settings-save').props.disabled).toBeFalsy());
-  fireEvent.press(screen.getByTestId('persistent-pas-settings-save'));
-
-  await waitFor(() => expect(api.updatePersistentSession).toHaveBeenCalledTimes(2));
-  expect(api.updatePersistentSession.mock.calls[1]).toEqual(['pas-1', {
-    display_name: '수정한 이름',
-    settings: { default_model: { model_preset: 'model-b', reasoning_effort: 'high' } },
-  }]);
-  expect(api.updatePersistentSession.mock.calls[1][1].settings).not.toHaveProperty('show_character');
-  expect(api.updatePersistentSession.mock.calls[1][1].settings).not.toHaveProperty('animate_character');
-  expect(api.updatePersistentSession.mock.calls[1][1].settings).not.toHaveProperty('show_generation_separator');
-  expect(api.updatePersistentSession.mock.calls[1][1].settings).not.toHaveProperty('show_jev_candidates');
-  expect(api.updatePersistentSession.mock.calls[1][1].settings).not.toHaveProperty('show_turn_usage');
-
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-display'));
-  await waitFor(() => expect(screen.getByTestId('persistent-show-character').props.value).toBe(false));
-  expect(useChatStore.getState().persistentDisplaySettingsBySession['pas-1']?.settings?.show_character).toBe(false);
-});
-
-test('applies a successful display update to the open chat after the settings modal unmounts', async () => {
-  let resolveUpdate!: (result: { session: ReturnType<typeof session>; model_change: 'none' }) => void;
-  api.updatePersistentSession.mockReturnValueOnce(new Promise((resolve) => { resolveUpdate = resolve; }));
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-display'));
-  await screen.findByTestId('persistent-show-character');
-
-  await act(async () => {
-    const requestId = useChatStore.getState().beginPersistentDisplaySettingsLoad('pas-1');
-    useChatStore.getState().finishPersistentDisplaySettingsLoad('pas-1', requestId, {
-      show_generation_separator: true,
-      show_jev_candidates: false,
-      show_character: true,
-      animate_character: false,
-      turn_usage_mode: 'collapsed',
-    });
-  });
-  fireEvent(screen.getByTestId('persistent-show-character'), 'valueChange', false);
-  await waitFor(() => expect(api.updatePersistentSession).toHaveBeenCalledWith('pas-1', { settings: { show_character: false } }));
-  for (const testID of [
-    'persistent-show-character',
-    'persistent-animate-character',
-    'persistent-show-generation-separator',
-    'persistent-show-jev-candidates',
-  ]) expect(screen.getByTestId(testID).props.disabled).toBe(true);
-  for (const mode of ['collapsed', 'expanded', 'hidden']) {
-    expect(screen.getByTestId(`settings-segment-persistent-turn-usage-${mode}`).props.accessibilityState.disabled).toBe(true);
-  }
-
-  screen.unmount();
-  await act(async () => {
-    resolveUpdate({ session: session({ settings: { ...session().settings, show_character: false } }), model_change: 'none' });
-  });
-
-  expect(useChatStore.getState().persistentDisplaySettingsBySession['pas-1']).toEqual({
-    sessionId: 'pas-1',
-    requestId: 2,
-    settings: {
-      show_generation_separator: true,
-      show_jev_candidates: false,
-      show_work_details: false,
-      show_character: false,
-      animate_character: false,
-      turn_usage_mode: 'collapsed',
-    },
-  });
-});
-
-test('shows pending feedback on the account save action', async () => {
+test('shows pending feedback on the settings footer save action', async () => {
   api.updatePersistentSession.mockImplementation(() => new Promise(() => {}));
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
-  fireEvent.changeText(screen.getByLabelText('세션 이름'), '저장 대기');
-  fireEvent.press(screen.getByTestId('persistent-pas-settings-save'));
+  const screen = await open();
+  fireEvent.changeText(await screen.findByLabelText('세션 이름'), '저장 대기');
+  fireEvent.press(screen.getByTestId('settings-scope-save'));
 
-  expect(await screen.findByText('저장 중…')).toBeTruthy();
-});
-
-test('keeps the account save action in the modal footer', async () => {
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
-
-  expect(screen.getByTestId('persistent-session-pas-settings-footer')).toBeTruthy();
-  expect(screen.getByTestId('persistent-pas-settings-save')).toBeTruthy();
-});
-
-test('uses the standard keyboard avoiding wrapper around the fixed save action', async () => {
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
-
-  const keyboardAvoider = screen.UNSAFE_getByType(AppKeyboardAvoidingView);
-  expect(keyboardAvoider.props.behavior).toBe(Platform.OS === 'ios' ? 'padding' : undefined);
-  expect(keyboardAvoider.props.testID).toBe('persistent-session-pas-settings-modal');
-});
-
-test('indicates a display save in progress by disabling switches without adding a status row', async () => {
-  api.updatePersistentSession.mockImplementation(() => new Promise(() => {}));
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-display'));
-  await screen.findByTestId('persistent-show-character');
-
-  fireEvent(screen.getByTestId('persistent-show-character'), 'valueChange', false);
-
-  await waitFor(() => expect(screen.getByTestId('persistent-show-character').props.disabled).toBe(true));
-  expect(screen.queryByLabelText('저장 중')).toBeNull();
-});
-
-test('keeps the saved switch value when the immediate update fails', async () => {
-  api.updatePersistentSession.mockRejectedValueOnce(new ApiHttpError('failed', 503, JSON.stringify({ error: { code: 'NODE_UNAVAILABLE', message: 'unavailable' } })));
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-display'));
-
-  fireEvent(screen.getByTestId('persistent-show-character'), 'valueChange', false);
-  await waitFor(() => expect(screen.getByTestId('persistent-show-character').props.value).toBe(true));
-  expect(await screen.findByText('저장 실패. 다시 눌러 주세요.')).toBeTruthy();
+  expect(await screen.findByText('처리 중…')).toBeTruthy();
 });
 
 test('loads real monitoring data and distinguishes an empty timeline from a failed read', async () => {
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
+  const screen = await open();
   expect(api.getTimeline).toHaveBeenCalledWith('pas-1', { eventTypes: ['generation_started'], limit: 1 });
   expect(api.getTimeline).toHaveBeenCalledWith('pas-1', {
     eventTypes: ['generation_started', 'complete', 'context_usage', 'error', 'user_message', 'intervention_sent'],
@@ -365,7 +221,6 @@ test('loads real monitoring data and distinguishes an empty timeline from a fail
   expect(api.getTimeline).toHaveBeenCalledWith('pas-1', {
     eventTypes: ['debug'], debugKinds: ['persistent_decision'], limit: 1,
   });
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-history'));
   expect(screen.getAllByText('기록')).toHaveLength(1);
   expect(await screen.findByText('기록 없음')).toBeTruthy();
   expect(screen.queryByText('세대 기록 없음')).toBeNull();
@@ -374,9 +229,7 @@ test('loads real monitoring data and distinguishes an empty timeline from a fail
 
   screen.unmount();
   api.getTimeline.mockRejectedValue(new Error('offline'));
-  const failed = open();
-  await failed.findByTestId('persistent-session-pas-editor');
-  fireEvent.press(failed.getByTestId('settings-segment-pas-settings-history'));
+  const failed = await open();
   expect(await failed.findByText('조회 실패')).toBeTruthy();
   expect(failed.getAllByText('다시 시도')).toHaveLength(1);
 });
@@ -389,9 +242,7 @@ test('retries a failed timeline read in the open monitoring section', async () =
     if (query?.eventTypes?.length === 1) return { messages: [], next_cursor: null };
     return { messages: [], next_cursor: null };
   });
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-history'));
+  const screen = await open();
   fireEvent.press(await screen.findByTestId('persistent-session-monitoring-retry'));
 
   expect(await screen.findByTestId('persistent-session-monitoring-empty')).toBeTruthy();
@@ -409,9 +260,7 @@ test('shows current monitoring values and pairs usage with the terminal event', 
       { id: 7, parent_event_id: null, event_type: 'generation_started', payload: { generation: 4 }, created_at: '2026-10-05T10:00:00Z' },
     ], next_cursor: null };
   });
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-history'));
+  const screen = await open();
 
   const monitoring = within(screen.getByTestId('settings-section-persistent-session-monitoring'));
   expect(await monitoring.findByText('현재 세대')).toBeTruthy();
@@ -423,11 +272,9 @@ test('shows current monitoring values and pairs usage with the terminal event', 
   expect(monitoring.queryByText('턴 완료', { exact: true })).toBeNull();
   expect(monitoring.queryByText('현재 실행 모델')).toBeNull();
   expect(monitoring.queryByText('대기 중인 변경')).toBeNull();
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-account-model'));
   expect(screen.getAllByText('현재 정보')).toHaveLength(1);
   expect(screen.getByText('모델 A · model-a-live')).toBeTruthy();
   expect(screen.getByText('다음 실행부터 모델 B')).toBeTruthy();
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-history'));
   expect(monitoring.getByText(/컨텍스트 25\.0% · 정가 \$0\.13/)).toBeTruthy();
 });
 
@@ -441,9 +288,7 @@ test('requests only persistent decisions and shows the newest one returned', asy
     if (query?.eventTypes?.length === 1) return { messages: [], next_cursor: null };
     return { messages: [], next_cursor: null };
   });
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-history'));
+  const screen = await open();
 
   const monitoring = within(screen.getByTestId('settings-section-persistent-session-monitoring'));
   expect(await monitoring.findByText('마지막 판단')).toBeTruthy();
@@ -460,9 +305,7 @@ test('does not render a last-decision row when the timeline has no persistent de
       { id: 30, parent_event_id: null, event_type: 'debug', payload: { kind: 'other_debug', action: 'ignored' }, created_at: '2026-10-06T12:00:00Z' },
     ] : [], next_cursor: null,
   }));
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-history'));
+  const screen = await open();
 
   const monitoring = within(screen.getByTestId('settings-section-persistent-session-monitoring'));
   await monitoring.findByTestId('persistent-session-monitoring-empty');
@@ -482,9 +325,7 @@ test('keeps normal monitoring rows when only the decision request fails', async 
     ], next_cursor: null };
     return { messages: [], next_cursor: null };
   });
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-history'));
+  const screen = await open();
 
   const monitoring = within(screen.getByTestId('settings-section-persistent-session-monitoring'));
   expect(await monitoring.findByText('현재 세대')).toBeTruthy();
@@ -501,38 +342,6 @@ test('keeps normal monitoring rows when only the decision request fails', async 
   expect(monitoring.getByText('8')).toBeTruthy();
 });
 
-test('native back cancels instruction editing before closing PAS settings', async () => {
-  api.getPersistentSessionInstructions.mockResolvedValueOnce({ instructions: [{
-    id: 'instruction-1', text: '요청한 범위부터 확인합니다.', source_turns: [],
-    created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-06T00:00:00Z', origin: 'user',
-  }] });
-  const onClose = jest.fn();
-  const screen = render(<PersistentSessionPasSettingsModal sessionId="pas-1" nodeId="node-a" onClose={onClose} />);
-  fireEvent.press(await screen.findByTestId('persistent-instruction-open-instruction-1'));
-  expect(screen.getByTestId('persistent-instruction-edit-instruction-1')).toBeTruthy();
-  fireEvent.press(screen.getByTestId('persistent-instruction-cancel-instruction-1'));
-  expect(screen.queryByTestId('persistent-instruction-edit-instruction-1')).toBeNull();
-  expect(screen.getByTestId('persistent-session-pas-settings-surface')).toBeTruthy();
-  expect(onClose).not.toHaveBeenCalled();
-
-  fireEvent.press(screen.getByTestId('persistent-instruction-open-instruction-1'));
-  fireEvent.press(screen.getByTestId('persistent-session-pas-close'));
-  expect(screen.queryByTestId('persistent-instruction-edit-instruction-1')).toBeNull();
-  expect(screen.getByTestId('persistent-session-pas-settings-surface')).toBeTruthy();
-  expect(onClose).not.toHaveBeenCalled();
-
-  fireEvent.press(screen.getByTestId('persistent-instruction-open-instruction-1'));
-
-  const requestClose = screen.UNSAFE_getByType(Modal).props.onRequestClose as () => void;
-  act(() => { requestClose(); });
-
-  await waitFor(() => expect(screen.queryByTestId('persistent-instruction-edit-instruction-1')).toBeNull());
-  expect(screen.getByTestId('persistent-session-pas-settings-surface')).toBeTruthy();
-  expect(onClose).not.toHaveBeenCalled();
-  act(() => { requestClose(); });
-  expect(onClose).toHaveBeenCalledTimes(1);
-});
-
 test('does not pair context usage from a failed turn with a later completion', async () => {
   api.getTimeline.mockImplementation(async (_id: string, query?: { eventTypes?: string[] }) => {
     if (query?.eventTypes?.length === 1) {
@@ -545,9 +354,7 @@ test('does not pair context usage from a failed turn with a later completion', a
       { id: 1, parent_event_id: null, event_type: 'context_usage', payload: { percent: 51, estimated: false }, created_at: '2026-10-05T10:01:00Z' },
     ], next_cursor: null };
   });
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
-  fireEvent.press(screen.getByTestId('settings-segment-pas-settings-history'));
+  const screen = await open();
 
   const monitoring = screen.getByTestId('settings-section-persistent-session-monitoring');
   expect(await within(monitoring).findByText('기록 없음')).toBeTruthy();
@@ -581,8 +388,7 @@ test('shows actual quota snapshots for current/default and fallback model provid
     ] },
   }) });
   api.listModelPresets.mockResolvedValueOnce({ model_presets: quotaPresets });
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
+  const screen = await open();
 
   expect(await screen.findByText('Claude · 현재·기본')).toBeTruthy();
   expect(screen.getByText('7일 여유 12.5%')).toBeTruthy();
@@ -619,8 +425,7 @@ test('shows negative weekly headroom exactly as received', async () => {
     { id: 'model-b', label: '모델 B', backend: 'codex', available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
       weekly_headroom: { status: 'unavailable', headroom: null, remaining_percent: null, window_remaining_percent: null, resets_at: null, observed_at: null, quota_label: null } },
   ] });
-  const screen = open();
-  await screen.findByTestId('persistent-session-pas-editor');
+  const screen = await open();
 
   expect(await screen.findByText('7일 여유 -56.6%')).toBeTruthy();
   expect(screen.queryByText(/21%/)).toBeNull();
@@ -628,14 +433,12 @@ test('shows negative weekly headroom exactly as received', async () => {
 
 test('distinguishes model preset quota loading from a failed read', async () => {
   api.listModelPresets.mockImplementation(() => new Promise(() => {}));
-  const loading = open();
-  await loading.findByTestId('persistent-session-pas-editor');
+  const loading = await open();
   expect(await loading.findByLabelText('계정 여유 불러오는 중')).toBeTruthy();
 
   loading.unmount();
   api.listModelPresets.mockRejectedValueOnce(new Error('offline'));
-  const failed = open();
-  await failed.findByTestId('persistent-session-pas-editor');
-  expect(failed.getByTestId('settings-segment-pas-settings-account-model')).toBeTruthy();
+  const failed = await open();
+  expect(failed.getByTestId('persistent-editor-area-account')).toBeTruthy();
   expect(await failed.findByText('조회 실패')).toBeTruthy();
 });

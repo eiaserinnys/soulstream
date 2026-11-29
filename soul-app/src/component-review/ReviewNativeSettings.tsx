@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { SettingsModal } from '../components/settings/SettingsModal';
-import { PersistentSessionPasSettingsModal } from '../components/settings/PersistentSessionPasSettingsModal';
 import { PersistentSessionApiProvider } from '../components/settings/persistentSessionApi';
 import { FirstConnectionSettingsScreen } from '../screens/SettingsScreen';
 import { nativeSettingsReviewApi } from './native-settings-fixtures';
@@ -21,7 +20,7 @@ export function ReviewNativeSettings({ entry: requestedEntry, onClose }: { entry
   return <View testID="native-settings-review" style={{ flex: 1, minHeight: 0, backgroundColor: t.colors.background }}>
     <PersistentSessionApiProvider createApi={createReviewApi}>
       {entry === 'first' ? <FirstConnectionSettingsScreen/> : entry === 'tab' ? <ReviewEntryShell/> : entry === 'pas'
-        ? visible ? <PersistentSessionPasSettingsModal sessionId="review-pas-2" nodeId="public-node" onClose={close} /> : null
+        ? <SettingsModal visible={visible} onClose={close} category="persistent" initialPersistentDestination={{ kind: 'editor', sessionId: 'review-pas-2' }}/>
         : <SettingsModal visible={visible} onClose={close}/>}
     </PersistentSessionApiProvider>
   </View>;

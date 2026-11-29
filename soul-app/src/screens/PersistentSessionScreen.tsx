@@ -22,7 +22,7 @@ import { PersistentReportCardExpansion } from '../components/persistent/Persiste
 import { PersistentSessionTaskList } from '../components/persistent/PersistentSessionTaskList';
 import { SwayCharacter } from '../components/persistent/SwayCharacter';
 import { PERSISTENT_SESSION_FRAME as FRAME } from '../components/persistent/persistentSessionFrame';
-import { PersistentSessionPasSettingsModal } from '../components/settings/PersistentSessionPasSettingsModal';
+import { SettingsModal } from '../components/settings/SettingsModal';
 import { persistentChatDisplaySettings, savePersistentSessionSettings } from '../components/settings/persistentSessionSettingsActions';
 import { useDisplayPreferenceActions } from '../components/settings/useDisplayPreferenceActions';
 import { CardStatusChip } from '../components/planner/CardRow';
@@ -505,7 +505,8 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
       <PersistentSessionCardOverlay api={api} cardId={selectedCardId}
         sessionId={session?.session_id} bottomSafeAreaInset={bottomSafeAreaInset}
         sheetTop={duoTopBand ? headerHeight : 0} railBand={duoTopBand} onClose={() => host.store.getState().closeCard()} />
-      {settingsOpen && session ? <PersistentSessionPasSettingsModal sessionId={session.session_id} nodeId={session.node_id ?? ''}
+      {settingsOpen && session ? <SettingsModal visible category="persistent"
+        initialPersistentDestination={{ kind: 'editor', sessionId: session.session_id }}
         onClose={() => setSettingsOpen(false)} /> : null}
     </View>
     {active && !phone && (duoSideBand || duoTopBand) && railLayout.exit ? <View style={{ position: 'absolute',
