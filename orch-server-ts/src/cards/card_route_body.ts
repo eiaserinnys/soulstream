@@ -108,10 +108,10 @@ async function commentOperationBody(
   const attachments = rawAttachments === undefined ? [] : z.array(inlineAttachmentSchema).max(10).parse(rawAttachments);
   const text = typeof rest.body === "string" ? rest.body.trim() : "";
   if (attachments.length === 0) {
-    if (text === "") throw new CardOperationError("커멘트 내용을 입력하십시오.", 422);
+    if (text === "") throw new CardOperationError("커멘트 내용을 입력하십시오.", 422, "comment_empty");
     return rest;
   }
-  if (upload === undefined) throw new CardOperationError("카드 커멘트 첨부 업로드가 구성되지 않았습니다.", 503);
+  if (upload === undefined) throw new CardOperationError("카드 커멘트 첨부 업로드가 구성되지 않았습니다.", 503, "comment_upload_unavailable");
   const firstSession = detail.sessions[0];
   const sessionId = detail.card.assignee_session_id
     ?? (typeof firstSession?.session_id === "string" ? firstSession.session_id : null);
@@ -134,7 +134,10 @@ async function commentOperationBody(
 export function cardRouteErrorResponse(error: unknown) {
   if (error instanceof CardNotFoundError) return { status: error.statusCode, body: error.body };
   const failure = describeFolderOperationError(error);
-  return { status: failure.status, body: { detail: { error: { code: failure.code, message: failure.message } } } };
+  const reason = error instanceof CardOperationError ? error.reason : undefined;
+  return { status: failure.status, body: { detail: { error: {
+    code: failure.code, message: failure.message, ...(reason === undefined ? {} : { reason }),
+  } } } };
 }
 
 export async function cardAllowedFolderIds(options: CardRouteBodyOptions, resolveAccess: ResolveAccess): Promise<readonly string[] | null> {

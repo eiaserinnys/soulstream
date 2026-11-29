@@ -306,11 +306,11 @@ describe("attachment route harness", () => {
   });
 
   it.each([
-    [new AttachmentTransportConnectionError("closed"), 503, "Node temporarily unavailable: closed"],
-    [new AttachmentTransportTimeoutError("slow"), 504, "Node attachment upload timed out: slow"],
-    [new AttachmentRouteError("INVALID_ATTACHMENT_REQUEST", "bad file", 400), 400, "bad file"],
-    [new Error("disk exploded"), 502, "Node attachment upload failed: disk exploded"],
-  ])("maps upload transport error %#", async (error, statusCode, detail) => {
+    [new AttachmentTransportConnectionError("closed"), 503, "Node temporarily unavailable: closed", "cache_unavailable"],
+    [new AttachmentTransportTimeoutError("slow"), 504, "Node attachment upload timed out: slow", "cache_timeout"],
+    [new AttachmentRouteError("INVALID_ATTACHMENT_REQUEST", "bad file", 400), 400, "bad file", "INVALID_ATTACHMENT_REQUEST"],
+    [new Error("disk exploded"), 502, "Node attachment upload failed: disk exploded", "cache_failed"],
+  ])("maps upload transport error %#", async (error, statusCode, detail, code) => {
     const { app } = createHarness({
       uploadAttachment: vi.fn(async () => {
         throw error;
@@ -324,9 +324,24 @@ describe("attachment route harness", () => {
     });
 
     expect(response.statusCode).toBe(statusCode);
-    expect(response.json()).toEqual({ detail });
+    expect(response.json()).toEqual({ detail, code });
 
     await app.close();
+  });
+
+  it("returns the size limit with the original oversized-file detail", async () => {
+    const { app, calls } = createHarness();
+    try {
+      const response = await app.inject({
+        method: "POST", url: "/api/attachments/sessions?nodeId=node-1",
+        ...createUploadBody({ sessionId: "session-abc", content: Buffer.alloc(100 * 1024 ** 2 + 1) }),
+      });
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toEqual({
+        detail: "파일이 너무 큽니다 (100MB > 100MB)", code: "file_too_large", params: { limit: 100 },
+      });
+      expect(calls).toEqual([]);
+    } finally { await app.close(); }
   });
 
   it("returns 404 for unknown upload, delete, and download target nodes", async () => {
@@ -516,7 +531,7 @@ describe("attachment route harness", () => {
     });
 
     expect(upload.statusCode).toBe(502);
-    expect(upload.json()).toEqual({ detail: "Node returned malformed upload response" });
+    expect(upload.json()).toEqual({ detail: "Node returned malformed upload response", code: "MALFORMED_UPLOAD_RESPONSE" });
     expect(deleted.statusCode).toBe(502);
     expect(deleted.json()).toEqual({ detail: "Node returned malformed delete response" });
     expect(download.statusCode).toBe(502);

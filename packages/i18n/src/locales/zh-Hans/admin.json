@@ -151,7 +151,13 @@
     "reload": "重新加载",
     "checkHint": "使用已保存的设置检查存储桶的访问权限。",
     "keyStatus": "访问密钥：{{status}}",
-    "endpointHint": "Cloudflare R2 S3 API endpoint"
+    "endpointHint": "Cloudflare R2 S3 API endpoint",
+    "checkNotConfigured": "连接信息未填写完整。",
+    "checkOk": "可以访问存储桶。",
+    "checkAccessFailed": "无法访问存储桶。请检查权限和连接信息。",
+    "invalidSettings": "文件存储设置无效。",
+    "unavailable": "文件存储设置不可用。",
+    "requestFailed": "文件存储请求失败（{{status}}）。"
   },
   "search": {
     "sessionId": "会话 ID",

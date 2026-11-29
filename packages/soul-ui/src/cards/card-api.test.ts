@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { createI18n } from "@soulstream/i18n";
 import { CardApiError, cardRequest } from "./card-api";
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -53,4 +54,25 @@ it("카드 목록 읽기는 호출 뒤에 시작한 요청 하나로 합쳐지�
   pending[4].respond(json(["w1"]));
   pending[5].respond(json(["w2"]));
   await Promise.all(writes);
+});
+
+it("uses the card failure reason in English and retains the server text for future reasons", async () => {
+  const t = createI18n("en").t;
+  const original = "메시지 내용을 입력하십시오.";
+  for (const [reason, expected] of [["message_empty", "Enter a message."], ["future_reason", original]]) {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      detail: { error: { code: "INVALID_CARD_REQUEST", message: original, reason } },
+    }, { status: 422 })));
+    await expect(cardRequest("/api/cards/card/messages", "POST", {}, undefined, t)).rejects.toMatchObject({
+      status: 422, code: "INVALID_CARD_REQUEST", serverDetail: original, message: expected,
+    });
+  }
+});
+
+it("uses the selected dashboard language and HTTP status when the response has no message", async () => {
+  vi.stubGlobal("document", { documentElement: { lang: "ja" } });
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 503 })));
+  await expect(cardRequest("/api/cards/card/messages", "POST", {})).rejects.toMatchObject({
+    status: 503, hasServerMessage: false, message: createI18n("ja").t("cards.requestError", { status: 503 }),
+  });
 });

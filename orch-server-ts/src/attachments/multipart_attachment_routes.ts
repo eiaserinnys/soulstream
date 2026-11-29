@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { AttachmentR2Storage } from "../runtime/live_board_asset_storage.js";
-import type { AttachmentUploadOptions } from "./attachment_upload_http.js";
+import { AttachmentUploadHttpError as UploadError, type AttachmentUploadOptions } from "./attachment_upload_http.js";
 import { ownedMultipartInit } from "./owned_multipart_init.js";
 import { ownedMultipartAbort, ownedMultipartComplete } from "./owned_multipart_finish.js";
 import { ATTACHMENT_TICKET_SECONDS, LARGE_ATTACHMENT_MAX_SIZE, LARGE_ATTACHMENT_PART_SIZE, issueAttachmentTicket, verifyAttachmentTicket } from "./attachment_upload_ticket.js";
@@ -20,9 +20,6 @@ export interface MultipartAttachmentOptions {
   abortImport(nodeId: string, uploadId: string): Promise<unknown>;
   uploads?: AttachmentUploadOptions;
 }
-class UploadError extends Error {
-  constructor(message: string, readonly statusCode = 400) { super(message); }
-}
 const prefix = "/api/attachments/sessions/multipart";
 export const multipartAttachmentRouteAuthRequirements = {
   [`POST ${prefix}/init`]: true,
@@ -40,7 +37,9 @@ export function registerMultipartAttachmentRoutes(app: FastifyInstance, options:
       const filename = text(body.filename, "filename");
       const size = body.size;
       if (!Number.isSafeInteger(size) || (size as number) <= 0 || (size as number) > LARGE_ATTACHMENT_MAX_SIZE) {
-        throw new UploadError("파일 크기는 0보다 크고 5GiB 이하여야 합니다");
+        throw new UploadError(400, "invalid_upload", "파일 크기는 0보다 크고 5GiB 이하여야 합니다", {
+          reason: "size_out_of_range", params: { limit: LARGE_ATTACHMENT_MAX_SIZE / 1024 ** 3 },
+        });
       }
       const contentType = text(body.content_type, "content_type");
       const folderId = body.folder_id == null ? null : text(body.folder_id, "folder_id");
@@ -71,7 +70,7 @@ export function registerMultipartAttachmentRoutes(app: FastifyInstance, options:
       controller.signal.throwIfAborted();
       await storage.completeMultipartUpload({ storageKey: ticket.storageKey, uploadId: ticket.uploadId, parts });
       if ((await storage.headObject({ storageKey: ticket.storageKey })).byteSize !== ticket.size) {
-        throw new UploadError("R2 첨부 크기가 업로드 요청과 다릅니다");
+        throw new UploadError(400, "object_mismatch", "R2 첨부 크기가 업로드 요청과 다릅니다");
       }
       const downloadUrl = await storage.createPresignedGetUrl({ storageKey: ticket.storageKey, expiresSeconds: ATTACHMENT_TICKET_SECONDS });
       const result = await options.importAttachment(ticket.nodeId, {
@@ -96,54 +95,59 @@ export function registerMultipartAttachmentRoutes(app: FastifyInstance, options:
   });
   async function authenticatedEmail(request: FastifyRequest) {
     const email = await options.resolveEmail(request);
-    if (!email) throw new UploadError("로그인이 필요합니다", 401);
+    if (!email) throw new UploadError(401, "unauthenticated", "로그인이 필요합니다");
     return email;
   }
   async function requireStorage() {
     const binding = await options.resolveStorage();
-    if (!binding) throw new UploadError("대용량 첨부용 R2 설정이 필요합니다", 503);
+    if (!binding) throw new UploadError(503, "storage_unavailable", "대용량 첨부용 R2 설정이 필요합니다");
     return binding;
   }
   async function requireWorker(nodeId: string) {
     const node = await options.getNode(nodeId);
-    if (!node) throw new UploadError("첨부 대상 노드가 연결되지 않았습니다", 503);
-    if (node.capabilities?.attachment_import_v1 !== true) throw new UploadError("첨부 대상 워커가 대용량 첨부를 지원하지 않습니다. 워커 업데이트가 필요합니다", 409);
+    if (!node) throw new UploadError(503, "cache_unavailable", "첨부 대상 노드가 연결되지 않았습니다");
+    if (node.capabilities?.attachment_import_v1 !== true) throw new UploadError(409, "cache_unsupported", "첨부 대상 워커가 대용량 첨부를 지원하지 않습니다. 워커 업데이트가 필요합니다", { reason: "large_upload_unsupported" });
   }
   async function verifyRequest(request: FastifyRequest, body: Record<string, unknown>) {
     const nodeId = requestNodeId(request);
     const email = await authenticatedEmail(request);
     const ticket = verifyAttachmentTicket(text(body.ticket, "ticket"), await options.resolveSecret());
-    if (!ticket) throw new UploadError("첨부 업로드 ticket이 만료되었거나 올바르지 않습니다", 403);
+    if (!ticket) throw new UploadError(403, "invalid_upload_ticket", "첨부 업로드 ticket이 만료되었거나 올바르지 않습니다");
     if (ticket.responseContract !== undefined || typeof ticket.nodeId !== "string") {
-      throw new UploadError("이 경로에서는 id-v1 첨부 ticket을 사용할 수 없습니다", 409);
+      throw new UploadError(409, "upload_contract_conflict", "이 경로에서는 id-v1 첨부 ticket을 사용할 수 없습니다");
     }
-    if (ticket.sub !== email || ticket.nodeId !== nodeId) throw new UploadError("첨부 업로드 ticket의 사용자 또는 노드가 다릅니다", 403);
+    if (ticket.sub !== email || ticket.nodeId !== nodeId) throw new UploadError(403, "invalid_upload_ticket", "첨부 업로드 ticket의 사용자 또는 노드가 다릅니다");
     await options.requireAccess(request, ticket.sessionId, ticket.folderId);
     const binding = await requireStorage();
-    if (binding.identity !== ticket.settingsIdentity) throw new UploadError("첨부 저장소 설정이 변경되었습니다. 다시 업로드해 주세요", 409);
+    if (binding.identity !== ticket.settingsIdentity) throw new UploadError(409, "upload_restart_required", "첨부 저장소 설정이 변경되었습니다. 다시 업로드해 주세요");
     return { ticket: { ...ticket, nodeId: ticket.nodeId }, storage: binding.storage };
   }
 }
 function object(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new UploadError("JSON 객체가 필요합니다");
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new UploadError(400, "invalid_upload", "JSON 객체가 필요합니다");
   return value as Record<string, unknown>;
 }
 function text(value: unknown, name: string): string {
-  if (typeof value !== "string" || !value.trim()) throw new UploadError(`${name}이 필요합니다`);
+  if (typeof value !== "string" || !value.trim()) throw new UploadError(400, "invalid_upload", `${name}이 필요합니다`);
   return value;
 }
 function requestNodeId(request: FastifyRequest): string { return text(object(request.query).nodeId, "nodeId"); }
 function completedParts(value: unknown, count: number) {
-  if (!Array.isArray(value) || value.length !== count) throw new UploadError("업로드 part 개수가 올바르지 않습니다");
+  if (!Array.isArray(value) || value.length !== count) throw new UploadError(400, "invalid_upload", "업로드 part 개수가 올바르지 않습니다");
   return value.map((raw, index) => {
     const part = object(raw);
     if (part.partNumber !== index + 1 || typeof part.etag !== "string" || !/^"?[a-zA-Z0-9-]+"?$/.test(part.etag)) {
-      throw new UploadError("업로드 part 번호 또는 ETag가 올바르지 않습니다");
+      throw new UploadError(400, "invalid_upload", "업로드 part 번호 또는 ETag가 올바르지 않습니다");
     }
     return { partNumber: index + 1, etag: part.etag };
   });
 }
 function fail(reply: import("fastify").FastifyReply, error: unknown) {
   const status = error && typeof error === "object" && "statusCode" in error && typeof error.statusCode === "number" ? error.statusCode : 502;
-  return reply.code(status).send({ detail: error instanceof Error ? error.message : "첨부 업로드 실패" });
+  if (error instanceof UploadError) {
+    return reply.code(status).send({ detail: error.detail, code: error.code, ...error.fields });
+  }
+  const code = error && typeof error === "object" && "code" in error && typeof error.code === "string"
+    ? error.code : "storage_failed";
+  return reply.code(status).send({ detail: error instanceof Error ? error.message : "첨부 업로드 실패", code });
 }

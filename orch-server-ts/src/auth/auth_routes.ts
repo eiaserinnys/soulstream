@@ -355,7 +355,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
       return routeError(reply, 400, "Password is required");
     }
     if (!passwordMatches(password, authConfig.dashboardAdminPasswordSha256)) {
-      return routeError(reply, 401, "비밀번호가 맞지 않습니다");
+      return reply.code(401).send({ detail: "비밀번호가 맞지 않습니다", code: "invalid_password" });
     }
 
     const user = { email: LOCAL_OWNER_EMAIL, name: LOCAL_OWNER_NAME, picture: "" };

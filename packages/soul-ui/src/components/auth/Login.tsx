@@ -12,6 +12,8 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "../../providers/AuthProvider";
 import { AuthSurface } from "./AuthSurface";
 
+import { ServerHttpError } from "../../lib/server-http-error";
+
 interface LoginProps {
   title?: string;
 }
@@ -61,7 +63,13 @@ export function Login({ title = "Dashboard" }: LoginProps) {
       await passwordLogin(password);
       // 성공 시 AuthProvider가 isAuthenticated: true로 전환 → AuthGate에서 App 렌더링
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("auth.loginFailed"));
+      if (err instanceof ServerHttpError) {
+        setError(err.failure.code === "invalid_password"
+          ? t("auth.invalidPassword")
+          : err.failure.message ?? t("auth.passwordRequestFailed", { status: err.status }));
+      } else {
+        setError(err instanceof Error ? err.message : t("auth.loginFailed"));
+      }
       // 제출 단추가 비활성으로 바뀌며 초점을 잃으므로, 다시 입력할 비밀번호 칸으로 돌린다.
       passwordInputRef.current?.focus();
     } finally {

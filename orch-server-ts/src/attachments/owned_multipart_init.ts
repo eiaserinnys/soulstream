@@ -45,7 +45,9 @@ export async function ownedMultipartInit(
       throw new AttachmentUploadHttpError(400, "invalid_upload", "0바이트 파일은 작은 업로드(POST /api/attachments/sessions)를 사용해 주세요");
     }
     if (!Number.isSafeInteger(size) || (size as number) < 0 || (size as number) > LARGE_ATTACHMENT_MAX_SIZE) {
-      throw new AttachmentUploadHttpError(400, "invalid_upload", "파일 크기는 0보다 크고 5GiB 이하여야 합니다");
+      throw new AttachmentUploadHttpError(400, "invalid_upload", "파일 크기는 0보다 크고 5GiB 이하여야 합니다", {
+        reason: "size_out_of_range", params: { limit: LARGE_ATTACHMENT_MAX_SIZE / 1024 ** 3 },
+      });
     }
     const folderId = body.folder_id == null ? null : text(body.folder_id, "folder_id");
     const attachmentId = readUploadId(body.upload_id);

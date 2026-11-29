@@ -673,7 +673,7 @@ describe("Claude account-pool REST routes", () => {
     expect(invalidResponse.statusCode).toBe(400);
     expect(invalidResponse.json()).toEqual({
       code: "invalid_request",
-      message: "올바르지 않은 Claude 계정 ID입니다.",
+      message: "올바르지 않은 Claude 계정 ID입니다.", reason: "account_id",
     });
     const invalidInputs = await Promise.all([
       invalid.app.inject({ method: "PATCH", url: "/api/nodes/fake-node/claude-auth/accounts/11111111-1111-4111-8111-111111111111", payload: { enabled: "invalid" } }),
@@ -681,9 +681,9 @@ describe("Claude account-pool REST routes", () => {
       invalid.app.inject({ method: "POST", url: "/api/nodes/fake-node/claude-auth/logins/login-a/code", payload: { code: "" } }),
     ]);
     expect(invalidInputs.map((response) => [response.statusCode, response.json()])).toEqual([
-      [400, { code: "invalid_request", message: "올바르지 않은 Claude 계정 수정 요청입니다." }],
-      [400, { code: "invalid_request", message: "올바르지 않은 Claude 로그인 요청입니다." }],
-      [400, { code: "invalid_request", message: "올바르지 않은 Claude 인증 코드입니다." }],
+      [400, { code: "invalid_request", message: "올바르지 않은 Claude 계정 수정 요청입니다.", reason: "account_patch" }],
+      [400, { code: "invalid_request", message: "올바르지 않은 Claude 로그인 요청입니다.", reason: "login_request" }],
+      [400, { code: "invalid_request", message: "올바르지 않은 Claude 인증 코드입니다.", reason: "login_code" }],
     ]);
     await invalid.app.close();
 

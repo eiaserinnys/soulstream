@@ -146,7 +146,9 @@ describe("owned multipart complete", () => {
     try {
       const res = await h.post("complete", { ticket: issue({ responseContract: "legacy" }), parts: PARTS }, {}, "?nodeId=worker");
       expect(res.statusCode).toBe(status);
-      expect(res.json()).toMatchObject({ code, attachment_id: IMPORT_ID });
+      expect(res.json()).toMatchObject({ code, attachment_id: IMPORT_ID,
+        ...(code === "cache_unsupported" ? { reason: "large_upload_unsupported" } : {}),
+      });
       expect(res.body).not.toContain("secret");
       expect(h.binding.storage.deleteObject).not.toHaveBeenCalled();
       expect(h.repository.insertLegacyAlias).not.toHaveBeenCalled();

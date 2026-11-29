@@ -88,6 +88,8 @@ export function agentLoginRequestErrorMessage(provider: AgentLoginProvider, erro
     if (code === "login_not_found") return t("accounts.login.notFound");
     if (code === "login_not_ready") return t("accounts.login.notReady");
     if (code === "code_not_expected") return t("accounts.login.approveInBrowser");
+    if (code === "invalid_request") return t("accounts.login.invalidRequest");
+    if (code === "ANTIGRAVITY_DISABLED") return t("accounts.login.antigravityDisabled");
     if (error.status === 403) return t("accounts.login.adminOnly");
     if (error.status === 502) return t("accounts.login.workerFailed");
     return t("accounts.login.httpError", { value: error.status });

@@ -66,7 +66,9 @@
     "adminOnly": "Only admins can connect coding agents.",
     "workerFailed": "The node worker could not handle the request. Try again in a moment.",
     "httpError": "Request failed (HTTP {{value}}).",
-    "networkError": "Could not send the request. Check your connection and try again."
+    "networkError": "Could not send the request. Check your connection and try again.",
+    "invalidRequest": "The sign-in request is invalid.",
+    "antigravityDisabled": "Antigravity is disabled in settings."
   },
   "claude": {
     "needsRelogin": "Sign in again",
@@ -110,7 +112,20 @@
     "accountCount": "Accounts: {{number}}",
     "observed": "Checked {{time}}",
     "updated": "Updated {{time}}",
-    "centralPool": "Central pool"
+    "centralPool": "Central pool",
+    "invalidPatch": "The Claude account update request is invalid.",
+    "invalidLogin": "The Claude sign-in request is invalid.",
+    "invalidCode": "The Claude verification code is invalid.",
+    "invalidAccountId": "The Claude account ID is invalid.",
+    "nodeOffline": "The node is offline.",
+    "poolUnsupported": "This node doesn't support the Claude account pool.",
+    "accountNotFound": "The Claude account was not found.",
+    "loginNotFound": "The Claude sign-in session was not found.",
+    "loginRequired": "Use the Claude account sign-in flow.",
+    "loginInProgress": "A Claude sign-in is already in progress.",
+    "loginNotReady": "You can't enter the verification code yet.",
+    "nodeRequestFailed": "The node couldn't process the Claude account request.",
+    "requestRejected": "The Claude account request was rejected."
   },
   "quota": {
     "unknownReset": "at an unknown time",

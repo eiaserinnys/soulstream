@@ -67,7 +67,8 @@ function mapCacheError(error: unknown): AttachmentUploadHttpError {
     return new AttachmentUploadHttpError(504, "cache_timeout", "첨부 캐시 응답이 지연되었습니다");
   }
   if (isStatusError(error, 409)) {
-    return new AttachmentUploadHttpError(409, "cache_unsupported", "노드가 첨부 캐시를 지원하지 않습니다");
+    const fields = error instanceof AttachmentUploadHttpError ? error.fields : undefined;
+    return new AttachmentUploadHttpError(409, "cache_unsupported", "노드가 첨부 캐시를 지원하지 않습니다", fields);
   }
   return new AttachmentUploadHttpError(502, "cache_failed", "첨부 캐시에 실패했습니다");
 }

@@ -286,5 +286,15 @@
   "noModelShort": "モデル未指定",
   "checkItemsTab": "項目",
   "commentTab": "コメント",
-  "sessionTab": "実行"
+  "sessionTab": "実行",
+  "requestReason": {
+    "questionOption": "選択肢にない回答です。",
+    "questionClosed": "この質問はすでに締め切られています。",
+    "questionReplyFailed": "カードの質問への回答を保存できませんでした。",
+    "commentEmpty": "コメントを入力してください。",
+    "commentUploadUnavailable": "カードのコメントへの添付が設定されていません。",
+    "messageEmpty": "メッセージを入力してください。",
+    "messageSessionMissing": "このカードにはメッセージを送れる関連セッションがありません。",
+    "messageDeliveryUnavailable": "カードのセッションへのメッセージ送信が設定されていません。"
+  }
 }

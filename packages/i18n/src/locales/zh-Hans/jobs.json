@@ -167,7 +167,13 @@
     "removeModel": "移除 {{title}} 的第 {{number}} 个模型",
     "addPartModel": "为 {{title}} 添加模型",
     "addModel": "添加模型",
-    "save": "保存摘要设置"
+    "save": "保存摘要设置",
+    "issue": {
+      "modelLimit": "{{title}}最多可选择 {{limit}} 个模型。",
+      "modelMissing": "{{title}}：目录中没有 {{model}}。",
+      "modelUnsupported": "{{title}}无法使用 {{model}}。",
+      "modelDuplicate": "{{title}}中不能重复添加 {{model}}。"
+    }
   },
   "defaults": {
     "missingDefaultNode": "无法加载默认执行节点。",

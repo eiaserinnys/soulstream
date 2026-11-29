@@ -216,7 +216,10 @@ describe("summary settings admin API", () => {
       value: { turn: { enabled: true, model_presets: [] }, session: { enabled: false, model_presets: [] } }, expectedVersion: 0,
     } });
     expect(bad.statusCode).toBe(400);
-    expect(bad.json().detail.error).toMatchObject({ code: "SUMMARY_SETTINGS_INVALID", message: expect.stringContaining("턴 요약") });
+    expect(bad.json().detail.error).toMatchObject({
+      code: "SUMMARY_SETTINGS_INVALID", message: expect.stringContaining("턴 요약"),
+      issues: [{ code: "empty_enabled", params: { section: "turn" } }],
+    });
     expect((await server.inject({ method: "PUT", url, payload: "nope", headers: { "content-type": "application/json" } })).statusCode).toBe(400);
 
     const ok = { value: OPERATING_SUMMARY_SETTINGS };

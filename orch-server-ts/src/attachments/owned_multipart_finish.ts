@@ -73,7 +73,7 @@ export async function ownedMultipartComplete(
         const node = await options.getNode(nodeId);
         if (!node) throw new AttachmentTransportConnectionError("첨부 대상 노드가 연결되지 않았습니다");
         if (node.capabilities?.attachment_import_v1 !== true) {
-          throw new AttachmentUploadHttpError(409, "cache_unsupported", "첨부 대상 워커가 대용량 첨부를 지원하지 않습니다. 워커 업데이트가 필요합니다");
+          throw new AttachmentUploadHttpError(409, "cache_unsupported", "첨부 대상 워커가 대용량 첨부를 지원하지 않습니다. 워커 업데이트가 필요합니다", { reason: "large_upload_unsupported" });
         }
         const downloadUrl = await binding.storage.createPresignedGetUrl({ storageKey: committed.storageKey, expiresSeconds: ATTACHMENT_TICKET_SECONDS });
         return options.importAttachment(nodeId, {

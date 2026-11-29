@@ -275,7 +275,7 @@ it("rejects a message to a session that is not linked to the card", async () => 
   const { app, send } = setup("owner@example.test");
   const response = await app.inject({ method: "POST", url: "/api/cards/card/messages", payload: { sessionId: "other-session", text: "안녕하세요" } });
   expect(response.statusCode).toBe(422);
-  expect(response.json()).toMatchObject({ detail: { error: { code: "INVALID_CARD_REQUEST", message: "메시지를 보낼 카드 연결 세션이 없습니다." } } });
+  expect(response.json()).toMatchObject({ detail: { error: { code: "INVALID_CARD_REQUEST", message: "메시지를 보낼 카드 연결 세션이 없습니다.", reason: "message_session_missing" } } });
   expect(send).not.toHaveBeenCalled();
 });
 
@@ -283,7 +283,7 @@ it("rejects an empty message body after trimming", async () => {
   const { app, send } = setup("owner@example.test");
   const response = await app.inject({ method: "POST", url: "/api/cards/card/messages", payload: { text: "   " } });
   expect(response.statusCode).toBe(422);
-  expect(response.json()).toMatchObject({ detail: { error: { message: "메시지 내용을 입력하십시오." } } });
+  expect(response.json()).toMatchObject({ detail: { error: { code: "INVALID_CARD_REQUEST", message: "메시지 내용을 입력하십시오.", reason: "message_empty" } } });
   expect(send).not.toHaveBeenCalled();
 });
 
@@ -332,4 +332,15 @@ it("reports a missing delivery wiring and refuses agent actors", async () => {
 it("declares auth for the message routes", () => {
   expect(cardRouteAuthRequirements["GET /api/cards/:id/messages"]).toBe(true);
   expect(cardRouteAuthRequirements["POST /api/cards/:id/messages"]).toBe(true);
+});
+
+it("includes the card delivery reason when no message sender is configured", async () => {
+  const { app } = setup("owner@example.test", ["source"], { sendCardSessionMessage: undefined });
+  try {
+    const response = await app.inject({ method: "POST", url: "/api/cards/card/messages", payload: { text: "안녕하세요" } });
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toEqual({ detail: { error: {
+      code: "INVALID_CARD_REQUEST", message: "카드 세션 메시지 전송이 구성되지 않았습니다.", reason: "message_delivery_unavailable",
+    } } });
+  } finally { await app.close(); }
 });

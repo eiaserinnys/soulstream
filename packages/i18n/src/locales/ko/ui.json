@@ -81,7 +81,20 @@
     "stopSession": "세션 중단",
     "message": "메시지",
     "promptTokens": "프롬프트 토큰 ~{{total}}",
-    "systemTokens": "시스템 토큰 ~{{total}}"
+    "systemTokens": "시스템 토큰 ~{{total}}",
+    "uploadError": {
+      "http": "첨부 업로드에 실패했습니다 ({{status}}).",
+      "size": "파일 크기가 첨부 한도인 {{limit}} {{unit}}를 넘습니다.",
+      "signIn": "첨부하려면 로그인해 주세요.",
+      "restart": "첨부 업로드를 다시 시작해 주세요.",
+      "storage": "첨부 저장소를 사용할 수 없습니다.",
+      "workerUpdate": "대용량 첨부를 사용하려면 워커를 업데이트해 주세요.",
+      "folderMissing": "첨부 대상 폴더를 찾을 수 없습니다.",
+      "sizeRange": "파일 크기는 0보다 크고 {{limit}} GiB 이하여야 합니다.",
+      "nodeOffline": "첨부 대상 노드에 연결할 수 없습니다.",
+      "cacheUnsupported": "이 노드는 첨부 캐시를 지원하지 않습니다.",
+      "legacySize": "이 노드의 첨부 한도는 8 MB입니다."
+    }
   },
   "attachment": {
     "openNamed": "첨부 열기: {{filename}}",

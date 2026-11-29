@@ -151,7 +151,13 @@
     "reload": "再読み込み",
     "checkHint": "保存されている設定でバケットにアクセスできるか確認します。",
     "keyStatus": "シークレットキー（{{status}}）",
-    "endpointHint": "Cloudflare R2 S3 API Endpoint"
+    "endpointHint": "Cloudflare R2 S3 API Endpoint",
+    "checkNotConfigured": "未設定の接続情報があります。",
+    "checkOk": "バケットにアクセスできます。",
+    "checkAccessFailed": "バケットにアクセスできませんでした。権限と接続情報を確認してください。",
+    "invalidSettings": "ファイルストレージの設定が正しくありません。",
+    "unavailable": "ファイルストレージの設定を利用できません。",
+    "requestFailed": "ファイルストレージのリクエストに失敗しました（{{status}}）。"
   },
   "search": {
     "sessionId": "セッションID",

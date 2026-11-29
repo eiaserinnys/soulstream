@@ -155,7 +155,7 @@ export async function executeCardOperation(service:CardControlPlaneService,opera
 export type CardDetail = NonNullable<Awaited<ReturnType<CardControlPlaneService["getCard"]>>>;
 export class CardOperationError extends Error {
   readonly code = "INVALID_CARD_REQUEST";
-  constructor(message: string, readonly statusCode: number) {
+  constructor(message: string, readonly statusCode: number, readonly reason?: string) {
     super(message);
     this.name = "CardOperationError";
   }

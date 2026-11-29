@@ -286,5 +286,15 @@
   "noModelShort": "未指定模型",
   "checkItemsTab": "检查项",
   "commentTab": "评论",
-  "sessionTab": "会话"
+  "sessionTab": "会话",
+  "requestReason": {
+    "questionOption": "此回答不在选项中。",
+    "questionClosed": "此问题已关闭。",
+    "questionReplyFailed": "无法保存对此卡片问题的回答。",
+    "commentEmpty": "请输入评论。",
+    "commentUploadUnavailable": "卡片评论的附件上传尚未配置。",
+    "messageEmpty": "请输入消息。",
+    "messageSessionMissing": "此卡片没有可接收消息的关联会话。",
+    "messageDeliveryUnavailable": "向卡片会话发送消息的功能尚未配置。"
+  }
 }

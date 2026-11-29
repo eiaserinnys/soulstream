@@ -1,3 +1,4 @@
+import { cardErrorTranslationKey } from "../../cards/card-api";
 /**
  * useChatInputSend — ChatInput 의 submit 디스패처 훅.
  *
@@ -50,7 +51,8 @@ export interface UseChatInputSendResult {
 
 function getFailureReason(error: unknown, t: ReturnType<typeof useTranslation>["t"]): string {
   if (error instanceof SubmitInterventionHttpError) {
-    return t("ui.chat.sendFailed", { detail: error.detail ?? t("ui.chat.unknownError") });
+    const key = cardErrorTranslationKey(error.code);
+    return t("ui.chat.sendFailed", { detail: key ? t(key) : error.detail ?? t("ui.chat.unknownError") });
   }
   return t("ui.chat.deliveryUnconfirmed");
 }
