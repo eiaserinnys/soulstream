@@ -245,6 +245,14 @@ jobs:
       - name: Run installer tests
         run: node --test install/tests/*.test.mjs
 
+      - name: Run seal script tests
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/seal-venv"
+          . "$RUNNER_TEMP/seal-venv/bin/activate"
+          python3 -m pip install --quiet PyYAML pytest
+          python3 -m pytest install/common-files/skills/seal/tests -q
+
       - name: Run the installer schema step against PostgreSQL
         run: node --test install/tests/integration/install_schema_upgrade.postgres.test.mjs
 
