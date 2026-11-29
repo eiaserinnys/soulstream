@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { LIVE_TIMING, liveCardListQuery, liveFailure, type LiveCardEvent, type LiveListBinding, type LiveNode, type LiveRead, type LiveSource } from "@soulstream/chat-ui";
+import { retainEqualValue } from "../../../lib/structural-sharing";
 import { CardApiError, cardRequest } from "../../../cards/card-api";
 import { useCardStore } from "../../../cards/card-store";
 import type { CardRow } from "../../../cards/card-types";
@@ -24,6 +26,8 @@ async function readJson<T>(path: string, signal: AbortSignal): Promise<T> {
 /** One read at a time; a failed refresh keeps the last values and only marks them stale. */
 function useLiveRead<T>(key: string, read: (signal: AbortSignal) => Promise<T>) {
   const [state, setState] = useState<LiveRead<T>>({ phase: "loading" });
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const readRef = useRef(read);
   readRef.current = read;
   const controller = useRef<AbortController | null>(null);
@@ -32,18 +36,30 @@ function useLiveRead<T>(key: string, read: (signal: AbortSignal) => Promise<T>) 
     const current = new AbortController();
     controller.current = current;
     readRef.current(current.signal).then(
-      data => { if (!current.signal.aborted) setState({ phase: "ready", data, receivedAt: Date.now(), refreshFailed: false }); },
+      data => {
+        if (current.signal.aborted) return;
+        const previous = stateRef.current;
+        const retained = retainEqualValue(previous.phase === "ready" ? previous.data : undefined, data);
+        if (previous.phase === "ready" && retained === previous.data && !previous.refreshFailed) return;
+        const next: LiveRead<T> = { phase: "ready", data: retained, receivedAt: previous.phase === "ready" && retained === previous.data ? previous.receivedAt : Date.now(), refreshFailed: false };
+        stateRef.current = next;
+        setState(next);
+      },
       error => {
         if (current.signal.aborted) return;
         const failure = liveFailure(statusOf(error));
-        setState(previous => previous.phase === "ready" && failure === "failed"
+        const previous = stateRef.current;
+        const next: LiveRead<T> = previous.phase === "ready" && failure === "failed"
           ? { ...previous, refreshFailed: true }
-          : { phase: failure === "forbidden" ? "forbidden" : "failed" });
+          : { phase: failure === "forbidden" ? "forbidden" : "failed" };
+        const retained = retainEqualValue(previous, next);
+        if (retained !== previous) { stateRef.current = retained; setState(retained); }
       });
   }, []);
-  const retry = useCallback(() => { setState({ phase: "loading" }); reload(); }, [reload]);
+  const retry = useCallback(() => { stateRef.current = { phase: "loading" }; setState(stateRef.current); reload(); }, [reload]);
   useEffect(() => {
-    setState({ phase: "loading" });
+    stateRef.current = { phase: "loading" };
+    setState(stateRef.current);
     reload();
     return () => controller.current?.abort();
   }, [key, reload]);
@@ -93,10 +109,11 @@ export function useLiveCards(ids: readonly string[]): LiveSource<LiveCardEntry[]
       return { id, card: useCardStore.getState().byId[id], deleted: true };
     }))));
   const online = useStreamReload(reload, event => event.cardId !== null && ids.includes(event.cardId));
-  const byId = useCardStore(store => store.byId);
-  const read: LiveRead<LiveCardEntry[]> = state.phase === "ready"
-    ? { ...state, data: state.data.map(entry => entry.deleted ? entry : { ...entry, card: byId[entry.id] ?? entry.card }) }
-    : state;
+  const cards = useCardStore(useShallow(store => ids.map(id => store.byId[id])));
+  const cardsById = useMemo(() => new Map(ids.map((id, index) => [id, cards[index]])), [key, cards]);
+  const read = useMemo<LiveRead<LiveCardEntry[]>>(() => state.phase === "ready"
+    ? { ...state, data: state.data.map(entry => entry.deleted ? entry : { ...entry, card: cardsById.get(entry.id) ?? entry.card }) }
+    : state, [state, cardsById]);
   return { read, online, retry };
 }
 

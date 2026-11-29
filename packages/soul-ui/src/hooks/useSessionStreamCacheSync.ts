@@ -14,6 +14,7 @@ import {
   type InfiniteData,
   type QueryKey,
 } from "@tanstack/react-query";
+import { retainEqualValue } from "../lib/structural-sharing";
 import { useDashboardStore } from "../stores/dashboard-store";
 import { toSessionSummary } from "../shared/mappers";
 import type { PersistentReportEntry } from "@soulstream/wire-schema/persistent-report";
@@ -374,9 +375,11 @@ export function useSessionStreamCacheSync(
             : undefined
         );
       if (!incoming) return;
-      const catalog = transformCatalogUpdate?.(incoming, store.catalog)
-        ?? preserveCatalogSessionList(incoming, store.catalog);
+      const catalog = retainEqualValue(store.catalog ?? undefined, transformCatalogUpdate?.(incoming, store.catalog)
+        ?? preserveCatalogSessionList(incoming, store.catalog));
+      if (catalog === store.catalog) return;
       store.setCatalog(catalog);
+      if (catalog.folders === store.catalog?.folders && catalog.sessions === store.catalog?.sessions) return;
       for (const [cacheQueryKey, data] of queryClient.getQueriesData<
         InfiniteData<SessionPage>
       >({ queryKey: ["sessions"], exact: false })) {

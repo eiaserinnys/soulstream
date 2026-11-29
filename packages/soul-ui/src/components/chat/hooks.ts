@@ -21,14 +21,17 @@ export interface LlmContext {
 
 export function useLlmContext(): LlmContext {
   const activeSessionSummary = useChatStore((s) => s.activeSessionSummary);
+  const sessionType = activeSessionSummary?.sessionType;
+  const llmModel = activeSessionSummary?.llmModel;
+  const llmProvider = activeSessionSummary?.llmProvider;
   return useMemo(() => {
-    if (!activeSessionSummary || activeSessionSummary.sessionType !== "llm") return { isLlm: false };
+    if (sessionType !== "llm") return { isLlm: false };
     return {
       isLlm: true,
-      llmModel: activeSessionSummary.llmModel,
-      llmProvider: activeSessionSummary.llmProvider,
+      llmModel,
+      llmProvider,
     };
-  }, [activeSessionSummary]);
+  }, [sessionType, llmModel, llmProvider]);
 }
 
 // === Truncation Lazy Load ===

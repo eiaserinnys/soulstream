@@ -41,9 +41,9 @@ export function mergeCatalogSessionsDelta(
     boardItemsDelta,
   );
 
-  return current
-    ? { ...current, folders, sessions, boardItems }
-    : { folders, sessions, boardItems };
+  return retainEqualValue(current ?? undefined, current
+    ? { ...current, folders, sessions, ...(current.boardItems || Object.keys(boardItemsDelta).length ? { boardItems } : {}) }
+    : { folders, sessions, boardItems });
 }
 
 export function mergeCatalogBoardItemsDelta(
@@ -114,7 +114,7 @@ export function mergeSessionCreatedSummary(
   const definedIncoming = Object.fromEntries(
     Object.entries(incoming).filter(([, value]) => value !== undefined),
   ) as Partial<SessionSummary>;
-  return { ...current, ...definedIncoming };
+  return retainEqualValue(current, { ...current, ...definedIncoming });
 }
 
 export function mergeSessionAssignmentsFromSummaries(
@@ -216,14 +216,12 @@ export function updateSessionInCatalogSessionList(
     (session) => session.agentSessionId === agentSessionId,
   );
   if (!target) return catalog;
-  const changed = (Object.keys(updates) as (keyof SessionSummary)[]).some(
-    (key) => !Object.is(target[key], updates[key]),
-  );
-  if (!changed) return catalog;
+  const updated = retainEqualValue(target, { ...target, ...updates });
+  if (updated === target) return catalog;
   return {
     ...catalog,
     sessionList: catalog.sessionList.map((session) =>
-      session.agentSessionId === agentSessionId ? { ...session, ...updates } : session,
+      session.agentSessionId === agentSessionId ? updated : session,
     ),
   };
 }

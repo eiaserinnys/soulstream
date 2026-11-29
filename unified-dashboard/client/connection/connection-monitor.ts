@@ -34,8 +34,11 @@ export function createConnectionMonitor(options: {
     unsubscribe: (() => void) | undefined;
   const listeners = new Set<() => void>();
   const publish = (phase: ConnectionPhase) => {
-    state = { phase, fresh: !connectedOnce };
-    for (const listener of listeners) listener();
+    const fresh = !connectedOnce;
+    if (state.phase !== phase || state.fresh !== fresh) {
+      state = { phase, fresh };
+      for (const listener of listeners) listener();
+    }
     if (phase === "connected") {
       if (interval) clearInterval(interval);
       interval = undefined;
