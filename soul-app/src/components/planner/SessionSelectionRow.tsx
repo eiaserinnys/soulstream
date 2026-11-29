@@ -7,7 +7,7 @@ export function SessionSelectionRow({ testID, label, value, onPress, styles, dis
   testID?: string; label: string; value: React.ReactNode; onPress(): void;
   styles: ReturnType<typeof makeStyles>; disabled?: boolean; accessibilityLabel?: string; valueLines?: number;
 }) {
-  return <TouchableOpacity testID={testID} style={styles.selectionRow} onPress={onPress}
+  return <TouchableOpacity testID={testID} style={[styles.selectionRow, disabled && styles.selectionRowDisabled]} onPress={onPress}
     disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel}>
     <Text style={styles.fieldLabel}>{label}</Text>
     <Text style={styles.selectionValue} numberOfLines={valueLines}>{value}</Text>
