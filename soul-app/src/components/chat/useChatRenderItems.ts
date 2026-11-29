@@ -32,6 +32,7 @@ interface Args {
   sessionStatus: string | undefined;
   persistentDisplaySettings?: PersistentDisplayProjectionSettings;
   presentation?: 'default' | 'manuscript';
+  showWorkDetails?: boolean;
   turnUsageMode?: PersistentTurnUsageMode;
 }
 
@@ -42,6 +43,7 @@ export function useChatRenderItems({
   sessionStatus,
   persistentDisplaySettings,
   presentation = 'default',
+  showWorkDetails,
   turnUsageMode = 'collapsed',
 }: Args): {
   reversedItems: ChatRenderItem[];
@@ -143,8 +145,7 @@ export function useChatRenderItems({
     [collapsedBaseRenderItems, bottomRenderItems],
   );
   const hideWorkDetails = presentation === 'manuscript'
-    && persistentDisplaySettings !== undefined
-    && persistentDisplaySettings.showWorkDetails !== true;
+    && (showWorkDetails ?? persistentDisplaySettings?.showWorkDetails ?? true) !== true;
   const presentedItems = useMemo(
     () => {
       const presented = projectManuscriptActivity(chronologicalItems, presentation === 'manuscript');

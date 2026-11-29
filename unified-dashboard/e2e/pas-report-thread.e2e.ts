@@ -5,6 +5,7 @@ import type { CardComment, CardDetail, CardRow } from "@seosoyoung/soul-ui/cards
 import type { PersistentReportEntry } from "../../packages/wire-schema/src/persistent_report";
 import { buildPasThreadFixture, PAS_THREAD_IDS as ID, type PasThreadFixture } from "../client/v3/pas-report-thread/pas-report-thread-fixtures";
 import { chatUiSession, installChatUiRoutes } from "./chat-ui-fixtures";
+import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
 
 /**
  * 결재형 보고 창(#1871) 화면 시험. 시안 QA(pas-report-1707-thread.qa.mjs) 가운데 실제 화면에 해당하는 검사를
@@ -22,6 +23,7 @@ interface Harness {
   holdDetail(cardId: string): () => void;
   /** 이 카드의 상세 응답을 실패시킨다. false로 풀면 다시 정상이다. */
   failDetail(cardId: string, fail: boolean): void;
+  failProgress(cardId: string, fail: boolean): void;
   /** 판의 장을 바꿔 세션 스트림으로 내보낸다. */
   publishEntries(): Promise<void>;
   /** 카드 상세를 바꾸고 card_updated를 내보낸다. */
@@ -37,6 +39,7 @@ async function installThreadScreen(page: Page, options: { fixture?: PasThreadFix
   const calls: Call[] = [];
   const held = new Map<string, Promise<void>>();
   const failing = new Set<string>();
+  const failingProgress = new Set<string>();
   const queue: string[] = [];
   const waiters: (() => void)[] = [];
   let eventId = 100;
@@ -65,10 +68,25 @@ async function installThreadScreen(page: Page, options: { fixture?: PasThreadFix
     while (!queue.length) await new Promise<void>(resolve => waiters.push(resolve));
     return route.fulfill({ contentType: "text/event-stream", body: "retry: 100\n\n" + queue.splice(0).join("") });
   });
-  let events = 0;
+  const events = new Set<string>();
   await page.route("**/api/sessions/*/events*", async route => {
-    if (events++ === 0) return route.fulfill({ contentType: "text/event-stream", body: "retry: 100\n\n" + sse("history_sync", { last_event_id: 3, is_live: true, status: "running" }, 3) });
+    const sessionId = new URL(route.request().url()).pathname.split("/")[3];
+    if (!events.has(sessionId)) {
+      events.add(sessionId);
+      return route.fulfill({ contentType: "text/event-stream", body: "retry: 100\n\n" + sse("history_sync", { last_event_id: 4, is_live: true, status: "running" }, 4) });
+    }
     await new Promise<void>(() => undefined);
+  });
+  await page.route("**/api/sessions/*/timeline?*", route => {
+    if (!new URL(route.request().url()).pathname.endsWith(`${ID.review}-review/timeline`)) return route.fallback();
+    const created_at = new Date().toISOString();
+    return route.fulfill({ json: { messages: [
+      { id: 5, parent_event_id: null, event_type: "input_request", payload: { request_id: "qa-card-question", tool_use_id: "qa-card-question", started_at: Date.now() / 1000, timeout_sec: 3600, timestamp: 5, questions: [{ question: "검수할 장면을 확인했나요?", options: [{ label: "확인", description: "화면을 확인했습니다" }] }] }, created_at },
+      { id: 4, parent_event_id: "1", event_type: "assistant_message", payload: { content: "화면 검수를 마쳤습니다.", timestamp: 4, tool_use_id: "review-result", _final_for_live_stream: true }, created_at },
+      { id: 3, parent_event_id: "review-tool", event_type: "tool_result", payload: { result: "작업 이력을 확인했습니다.", tool_use_id: "review-tool", timestamp: 3 }, created_at },
+      { id: 2, parent_event_id: "1", event_type: "tool_start", payload: { tool_name: "Read", tool_input: { file_path: "CardTimeline.tsx" }, tool_use_id: "review-tool", timestamp: 2 }, created_at },
+      { id: 1, parent_event_id: null, event_type: "user_message", payload: { text: "카드 화면을 검수해 주세요.", timestamp: 1 }, created_at },
+    ], next_cursor: null } });
   });
   const emit = (type: string, payload: object) => { queue.push(sse(type, payload, ++eventId)); for (const wake of waiters.splice(0)) wake(); };
 
@@ -101,6 +119,10 @@ async function installThreadScreen(page: Page, options: { fixture?: PasThreadFix
       await held.get(id);
       if (failing.has(id)) return json(route, { detail: { error: { code: "SERVER", message: "카드를 불러오지 못했습니다" } } }, 503);
       return json(route, detail);
+    }
+    if (method === "GET" && suffix === "/progress") {
+      if (failingProgress.has(id)) return json(route, { error: "progress unavailable" }, 503);
+      return json(route, detail.progress ?? { cardId: id, sessionIds: [], bundles: [] });
     }
     calls.push({ method, path: url.pathname, body });
     if (method === "PATCH" && rest.length === 0) {
@@ -144,6 +166,7 @@ async function installThreadScreen(page: Page, options: { fixture?: PasThreadFix
       return release;
     },
     failDetail(cardId, fail) { if (fail) failing.add(cardId); else failing.delete(cardId); },
+    failProgress(cardId, fail) { if (fail) failingProgress.add(cardId); else failingProgress.delete(cardId); },
     async publishEntries() { emit("session_updated", { agent_session_id: chatUiSession, persistent_report: fixture.entries as PersistentReportEntry[] }); },
     async touchCard(cardId, change) { change(fixture.details[cardId]); touch(fixture.details[cardId].card); emit("card_updated", { cardId, folderId: fixture.details[cardId].card.folderId }); },
     callsOf: (method, pattern) => calls.filter(call => call.method === method && pattern.test(call.path)),
@@ -188,7 +211,7 @@ const primaryFirst = (scope: Locator, primary: string, others: string[]) => scop
   return args.others.every(name => { const box = find(name); return first.top < box.top - 1 || (Math.abs(first.top - box.top) <= 1 && first.left < box.left); });
 }, { primary, others });
 const atBottom = (scroll: Locator) => scroll.evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight <= 24);
-const shot = (page: Page, name: string) => page.screenshot({ path: path.join(shots, `${name}.png`) });
+const shot = (page: Page, name: string) => page.screenshot({ path: path.join(shots, `${name}.png`), animations: "disabled" });
 const focusedInside = (page: Page) => page.evaluate(() => {
   const active = document.activeElement;
   return Boolean(active && active !== document.body && active.closest('[data-testid="pas-report-thread-dialog"]'));
@@ -199,7 +222,7 @@ async function openScreen(page: Page, width: number, theme: Theme, options: { he
   const harness = await installThreadScreen(page, { theme, fixture: options.fixture });
   await options.beforeGoto?.(page);
   await page.goto(`/persistent/${chatUiSession}`);
-  await expect(page.getByTestId("report-deck")).toBeVisible();
+  await expect(page.getByTestId("report-deck")).toBeVisible({timeout: 30000});
   await page.evaluate(() => document.fonts.ready);
   return harness;
 }
@@ -365,22 +388,24 @@ test("자동 스크롤: 위로 올리면 꺼지고 알약이 겹쳐 뜨며, 알�
   gate("14 누른 뒤 초점", "통과", "복귀 알약을 누르면 스레드 스크롤 칸으로 초점이 간다");
 });
 
-test("스레드 내용: 원 요청, 이정표, 커멘트, 기술 기록 한 줄 접기, 확인 항목은 맨 아래", async ({ page }) => {
+test("스레드 내용: 원 요청, 이정표, 경과와 글, 확인 항목은 맨 아래", async ({ page }) => {
   await openScreen(page, 1440, "light");
   await openWindow(page);
   const timeline = dialogOf(page).getByTestId("pas-rt-timeline");
   await expect(timeline.locator('[data-kind="request"]')).toHaveCount(1);
   await expect(timeline.locator('[data-kind="milestone"]').filter({ hasText: "위임: 세라피엘" })).toHaveCount(1);
+  await expect(timeline.getByText("위임: 세라피엘", { exact: true })).toHaveCount(1);
   await expect(timeline.locator('[data-kind="milestone"]').filter({ hasText: "상태: 검수 대기" })).toHaveCount(1);
   await expect(timeline.locator('[data-kind="milestone"]').filter({ hasText: "레일과 결재 상자를 연결했습니다." })).toHaveCount(1);
   await expect(timeline.locator('[data-kind="comments"]').first()).toContainText("시안 r11 그대로 가고");
-  // 이어진 노트는 「기술 기록 N건」 한 줄이고, 눌러 펼친다.
-  const notes = timeline.getByRole("button", { name: /기술 기록 2건/ });
-  await expect(notes).toHaveAttribute("aria-expanded", "false");
+  await expect(timeline.getByRole("button", { name: /기술 기록/ })).toHaveCount(0);
   await expect(timeline).not.toContainText("baseline 확인");
-  await notes.click();
-  await expect(notes).toHaveAttribute("aria-expanded", "true");
-  await expect(timeline).toContainText("baseline 확인");
+  const progress = timeline.locator('[data-card-progress-toggle]');
+  await expect(progress).toHaveCount(2);
+  await expect(progress.nth(0)).toHaveAttribute("aria-expanded", "false");
+  await expect(progress.nth(1)).toHaveAttribute("aria-expanded", "true");
+  await progress.nth(0).click();
+  await expect(progress.nth(0)).toHaveAttribute("aria-expanded", "true");
   // 확인 항목은 스레드 맨 아래, 결재 상자 바로 위다.
   await scrollOf(page).evaluate(node => { node.scrollTop = node.scrollHeight; });
   const order = await page.evaluate(() => {
@@ -649,6 +674,24 @@ test("로딩과 실패: 스레드 자리에 로딩 표시, 실패하면 그 자�
   gate("17 오류 상태", "통과", "상세 응답 실패 캡처(w1440-light-thread-error), 다시 시도로 정상 복구");
 });
 
+test("경과 갱신 실패는 기존 묶음을 남기고 다시 시도한다", async ({ page }) => {
+  const harness = await openScreen(page, 1440, "light");
+  await openWindow(page);
+  const timeline = dialogOf(page).getByTestId("pas-rt-timeline");
+  await expect(timeline.locator('[data-card-progress-toggle]')).toHaveCount(2);
+  harness.failProgress(ID.review, true);
+  await harness.touchCard(ID.review, () => {});
+  const failure = dialogOf(page).getByRole("alert").filter({ hasText: "경과를 불러오지 못했습니다." });
+  await expect(failure).toContainText("경과를 불러오지 못했습니다.");
+  await expect(timeline.locator('[data-card-progress-toggle]')).toHaveCount(2);
+  await shot(page, "w1440-light-progress-error");
+  harness.failProgress(ID.review, false);
+  await failure.getByRole("button", { name: "다시 시도" }).click();
+  await expect(failure).toHaveCount(0);
+  await expect(timeline.locator('[data-card-progress-toggle]')).toHaveCount(2);
+  gate("17 오류 상태", "통과", "경과 갱신 실패 때 기존 묶음을 유지하고 다시 시도로 복구한다");
+});
+
 test("카드 패널 열기: 보고 창 위에 겹치고, Esc로 닫으면 같은 안건과 스크롤과 연 단추로 돌아온다", async ({ page }) => {
   await openScreen(page, 1440, "light");
   await openWindow(page);
@@ -681,6 +724,274 @@ test("카드 패널 열기: 보고 창 위에 겹치고, Esc로 닫으면 같은
   gate("14 누른 뒤 초점", "통과", "보고 창은 지금 안건 행으로 열리고 닫으면 말풍선의 연 단추로, 카드 패널은 닫으면 연 단추로 돌아간다");
   gate("15 Tab과 Esc", "통과", "카드 패널, 보고 창 순서로 Esc가 하나씩 닫는다. 바깥 화면은 그대로다");
 });
+
+for (const width of [1440, 390]) {
+  test(`카드 작업 이력 경과 · ${width}`, async ({ page }) => {
+    await openScreen(page, width, "light");
+    await openWindow(page);
+    await dialogOf(page).getByTestId("pas-rt-open-card-panel").click();
+    const detail = page.getByTestId("card-detail");
+    await expect(detail.getByRole("tab", { name: "작업 이력" })).toHaveAttribute("aria-selected", "true");
+    const progress = detail.locator('[data-card-progress-toggle]');
+    await expect(progress).toHaveCount(2);
+    await expect(progress.nth(0)).toHaveAttribute("aria-expanded", "false");
+    await expect(progress.nth(1)).toHaveAttribute("aria-expanded", "true");
+    await progress.nth(0).scrollIntoViewIfNeeded();
+    await shot(page, `w${width}-light-card-history`);
+    await progress.nth(0).click();
+    await expect(progress.nth(0)).toHaveAttribute("aria-expanded", "true");
+    await expect(detail).toContainText("웹과 앱의 화면 구조를 살폈습니다.");
+    await shot(page, `w${width}-light-card-history-expanded`);
+  });
+}
+
+for (const width of [1440, 390] as const) {
+  test(`재검수 경과 실패 줄의 정렬 · ${width}`, async ({ page }) => {
+    const harness = await openScreen(page, width, "light", { height: 844 });
+    await openWindow(page);
+    harness.failProgress(ID.review, true);
+    await harness.touchCard(ID.review, () => {});
+    const reportError = dialogOf(page).getByRole("alert").filter({ hasText: "경과를 불러오지 못했습니다." });
+    await expect(reportError).toBeVisible();
+    if (width === 1440) {
+      const edges = await reportError.evaluate(element => {
+        const range = document.createRange(); range.selectNodeContents(element.querySelector("span")!.firstChild!);
+        const decide = element.parentElement!.querySelector(".pas-rt-decide")!;
+        const buttons = [...decide.querySelectorAll<HTMLElement>('[data-slot="button"]')].filter(node => node.offsetParent);
+        return { text: range.getBoundingClientRect().left, button: element.querySelector('[data-slot="button"]')!.getBoundingClientRect().right,
+          first: buttons[0].getBoundingClientRect().left, last: buttons.at(-1)!.getBoundingClientRect().right };
+      });
+      expect(Math.abs(edges.text - edges.first)).toBeLessThanOrEqual(1);
+      expect(Math.abs(edges.button - edges.last)).toBeLessThanOrEqual(1);
+    }
+    await shot(page, `sel2-report-progress-error-${width}`);
+    await dialogOf(page).getByTestId("pas-rt-open-card-panel").click();
+    const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
+    const error = detail.getByRole("alert").filter({ hasText: "경과를 불러오지 못했습니다." });
+    await expect(error).toBeVisible();
+    const edges = await detail.evaluate(root => {
+      const error = root.querySelector('.pas-rt-progress-error')!;
+      const range = document.createRange(); range.selectNodeContents(error.querySelector('span')!.firstChild!);
+      let pill: Element | null = root.querySelector('.v3-card-composer-slot textarea');
+      while (pill && pill.parentElement && !pill.parentElement.classList.contains('v3-card-comment-dock')) pill = pill.parentElement;
+      return { text: range.getBoundingClientRect().left, button: error.querySelector('[data-slot="button"]')!.getBoundingClientRect().right,
+        left: pill!.getBoundingClientRect().left, right: pill!.getBoundingClientRect().right };
+    });
+    expect(Math.abs(edges.text - edges.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(edges.button - edges.right)).toBeLessThanOrEqual(1);
+    await shot(page, `sel2-card-progress-error-${width}`);
+  });
+  test(`재검수 카드 채팅 질문과 입력 줄 여백 · ${width}`, async ({ page }) => {
+    await openScreen(page, width, "light", { height: 844 });
+    await openWindow(page);
+    await dialogOf(page).getByTestId("pas-rt-open-card-panel").click();
+    const workspace = page.getByTestId("v3-card-workspace");
+    await workspace.getByRole("tab", { name: /^세션/ }).click();
+    await workspace.getByTestId("card-session-virtual").getByText("세라피엘").first().click();
+    const chat = workspace.getByTestId("v3-card-session-chat");
+    await expect(chat).toContainText("검수할 장면을 확인했나요?");
+    const edges = await chat.evaluate(column => {
+      const question = [...column.querySelectorAll('div')].find(node => node.className.includes('rounded-floor') && node.textContent?.startsWith('질문') && node.textContent.includes('검수할 장면을 확인했나요?'))!;
+      const questionText = [...question.querySelectorAll('*')].find(node => node.children.length === 0 && node.textContent?.trim() === '검수할 장면을 확인했나요?')!;
+      const message = [...column.querySelectorAll('[data-slot="chat-body"]')].find(node => node.textContent?.includes('화면 검수를 마쳤습니다.'))!;
+      const input = column.querySelector('[data-testid="chat-input"]')!;
+      const textLeft = (node: Element) => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect().left; };
+      const pane = column.getBoundingClientRect(), q = question.getBoundingClientRect(), i = input.getBoundingClientRect();
+      return { left: pane.left, right: pane.right, qLeft: q.left, qRight: q.right, iLeft: i.left, iRight: i.right,
+        questionText: textLeft(questionText), messageText: textLeft(message) };
+    });
+    expect(edges.qLeft - edges.left).toBeGreaterThanOrEqual(16);
+    expect(edges.right - edges.qRight).toBeGreaterThanOrEqual(16);
+    expect(edges.iLeft - edges.left).toBeGreaterThanOrEqual(16);
+    expect(edges.right - edges.iRight).toBeGreaterThanOrEqual(16);
+    expect(Math.abs(edges.questionText - edges.messageText)).toBeLessThanOrEqual(1);
+    await shot(page, `sel2-card-chat-question-${width}`);
+  });
+}
+
+for (const count of [0, 2] as const) {
+  test(`재검수 카드 세션 ${count}개 빈 상태`, async ({ page }) => {
+    const fixture = buildPasThreadFixture();
+    const detail = fixture.details[ID.review];
+    detail.sessions = detail.sessions.slice(0, count);
+    detail.card.assigneeSessionId = count ? detail.sessions[0].sessionId : null;
+    await openScreen(page, 1440, "light", { fixture });
+    await openWindow(page);
+    await dialogOf(page).getByTestId("pas-rt-open-card-panel").click();
+    const chat = page.getByTestId("v3-card-session-chat");
+    await expect(chat).toContainText(count ? "세션을 선택하세요." : "아직 시작된 세션이 없습니다.");
+    await shot(page, `sel2-card-sessions-${count}`);
+  });
+}
+
+for (const width of [1440, 390] as const) {
+  test(`재검수 PAS 채팅 로딩과 빈 대화 · ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await installChatUiRoutes(page, { ui: false, count: 0, theme: "light" });
+    await page.route("**/api/sessions/*/timeline?*", async route => { await held; await route.fulfill({ json: { messages: [], next_cursor: null } }); });
+    await page.goto(`/persistent/${chatUiSession}`);
+    try {
+      await page.getByTestId("chat-input").first().waitFor();
+      await shot(page, `sel2-pas-chat-loading-${width}`);
+      release();
+      await page.waitForTimeout(1000);
+      await shot(page, `sel2-pas-chat-empty-${width}`);
+    } finally { release(); }
+  });
+}
+
+for (const width of [1440, 390] as const) {
+  test(`카드 요청의 짧은 글과 긴 글 · ${width}`, async ({ page }) => {
+    const fixture = buildPasThreadFixture();
+    fixture.details[ID.review].card.request = "짧은 원 요청입니다.";
+    const harness = await openScreen(page, width, "light", { height: width === 390 ? 844 : 900, fixture });
+    await openWindow(page);
+    const reportRequest = dialogOf(page).locator('[data-kind="request"] [data-card-entry="지시"]');
+    await expect(reportRequest.locator('.v3-card-collapse-hint')).toHaveCount(0);
+    await dialogOf(page).getByTestId("pas-rt-open-card-panel").click();
+    const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
+    const request = detail.locator('[data-card-entry="지시"]');
+    await request.scrollIntoViewIfNeeded();
+    const bubble = request.locator('[data-slot="chat-message-bubble"]');
+    await expect(request.locator('.v3-card-collapse-hint')).toHaveCount(0);
+    await expect(bubble).not.toHaveAttribute("role", "button");
+    await expect(bubble).not.toHaveAttribute("aria-expanded", /.+/);
+    await shot(page, `short-request-${width}`);
+    const long = Array.from({ length: 8 }, (_, index) => `긴 원 요청 ${index + 1}번째 문장입니다. 화면과 동작을 확인해 주세요.`).join("\n\n");
+    await harness.touchCard(ID.review, item => { item.card.request = long; });
+    await expect(request).toContainText("긴 원 요청 1번째 문장입니다.");
+    await request.scrollIntoViewIfNeeded();
+    await expect(bubble).toHaveAttribute("role", "button");
+    await expect(bubble).toHaveAttribute("aria-expanded", "false");
+    await expect(request.locator('.v3-card-collapse-hint')).toHaveText("더 보기");
+    await shot(page, `long-request-${width}`);
+    await bubble.click();
+    await expect(bubble).toHaveAttribute("aria-expanded", "true");
+    await expect(request.locator('.v3-card-collapse-hint')).toHaveText("접기");
+    await shot(page, `expanded-request-${width}`);
+  });
+}
+
+for (const width of [1440, 390] as const) {
+  test(`일반 카드의 이정표와 짧고 긴 경과 · ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    await page.addInitScript(() => { localStorage.setItem("soul-dashboard-theme", "light"); localStorage.setItem("ls.webglGlass", "0"); });
+    await installV3VisualQaRoutes(page, { unifiedFolderView: true, timelineEventCount: 1 });
+    await page.route("**/api/auth/config", route => route.fulfill({ json: { authEnabled: true, devModeEnabled: false } }));
+    await page.route("**/api/auth/status", route => route.fulfill({ json: { authenticated: true, user: { email: "qa@example.test", name: "QA", isAdmin: true } } }));
+    await page.goto("/components");
+    const board = page.getByTestId("card-board-sample");
+    await board.scrollIntoViewIfNeeded();
+    await board.getByTestId("postit-size-comparison").locator(".v3-postit-open").first().click();
+    const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
+    const milestone = detail.locator(".pas-rt-milestone").filter({ hasText: "초기 확인 항목" }).first();
+    await milestone.scrollIntoViewIfNeeded();
+    expect(await milestone.locator(".pas-rt-milestone-text").evaluate(node => getComputedStyle(node).wordBreak)).toBe("keep-all");
+    const dot = milestone.locator(".pas-rt-milestone-dot");
+    const pixels = await dot.screenshot();
+    const contrast = await page.evaluate(async base64 => {
+      const image = new Image(); image.src = `data:image/png;base64,${base64}`; await image.decode();
+      const canvas = document.createElement("canvas"); canvas.width = image.width; canvas.height = image.height;
+      const context = canvas.getContext("2d")!; context.drawImage(image, 0, 0);
+      const at = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data].slice(0, 3);
+      const a = at(0, 0), b = at(Math.floor(image.width / 2), Math.floor(image.height / 2));
+      const luminance = (rgb: number[]) => rgb.map(value => value / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+        .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+      const values = [luminance(a), luminance(b)].sort((left, right) => left - right);
+      return (values[1] + 0.05) / (values[0] + 0.05);
+    }, pixels.toString("base64"));
+    expect(contrast).toBeGreaterThan(2);
+    const group = detail.locator(".pas-rt-notes").first();
+    await expect(group.locator(".pas-rt-progress-entry")).toHaveCount(2);
+    const alignment = await group.evaluate(node => {
+      const milestoneText = node.parentElement?.previousElementSibling?.querySelector(".pas-rt-milestone-text");
+      const toggle = node.querySelector("button")!; const range = document.createRange();
+      range.selectNodeContents(toggle.firstChild!);
+      return { milestone: milestoneText?.getBoundingClientRect().left, toggle: range.getBoundingClientRect().left,
+        entry: node.querySelector(".pas-rt-progress-entry > div")?.getBoundingClientRect().left };
+    });
+    expect(Math.abs(alignment.milestone! - alignment.toggle)).toBeLessThanOrEqual(1);
+    expect(Math.abs(alignment.milestone! - alignment.entry!)).toBeLessThanOrEqual(1);
+    await expect(group.locator(".pas-rt-progress-entry").first().locator("button")).toHaveCount(0);
+    await expect(group.locator(".pas-rt-progress-entry").last().getByRole("button", { name: "더 보기" })).toBeVisible();
+    await shot(page, `regular-card-history-${width}`);
+    await group.locator(".pas-rt-progress-entry").last().getByRole("button", { name: "더 보기" }).click();
+    await expect(group.locator(".pas-rt-progress-entry").last().getByRole("button", { name: "접기" })).toBeVisible();
+    await shot(page, `regular-card-history-expanded-${width}`);
+  });
+}
+
+for (const width of [1440, 390] as const) {
+  test(`카드 경과 오류, 빈 이정표와 전송 배너 · ${width}`, async ({ page }) => {
+    const fixture = buildPasThreadFixture();
+    const progress = fixture.details[ID.review].progress!;
+    const at = new Date().toISOString();
+    const entry = (eventId: number, text: string) => ({ sessionId: `${ID.review}-session`, eventId, startedAt: at, at, text, truncated: false });
+    progress.bundles.push({ milestone: { id: "ask-only", at, text: "", ask: "이정표 질문으로 보여 주세요.", turn: "agent" }, entries: [entry(91, "질문 이정표의 경과")] },
+      { milestone: { id: "blank-both", at, text: "", ask: "", turn: "agent" }, entries: [entry(92, "빈 이정표의 경과")] });
+    const harness = await openScreen(page, width, "light", { height: 844, fixture });
+    await openWindow(page);
+    await dialogOf(page).getByTestId("pas-rt-open-card-panel").click();
+    const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
+    await expect(detail).toContainText("이정표 질문으로 보여 주세요.");
+    await detail.getByText("이정표 질문으로 보여 주세요.").scrollIntoViewIfNeeded();
+    await shot(page, `card-milestone-ask-and-blank-${width}`);
+    harness.failProgress(ID.review, true);
+    await harness.touchCard(ID.review, () => {});
+    const failure = detail.getByRole("alert").filter({ hasText: "경과를 불러오지 못했습니다." });
+    await expect(failure).toBeVisible();
+    await expect(failure.getByRole("button", { name: "다시 시도" })).toBeVisible();
+    await shot(page, `card-progress-error-${width}`);
+    harness.failProgress(ID.review, false);
+    await failure.getByRole("button", { name: "다시 시도" }).click();
+    await expect(failure).toHaveCount(0);
+    await shot(page, `card-progress-retry-${width}`);
+    await detail.getByRole("tab", { name: /확인 항목/ }).click();
+    await detail.getByPlaceholder("커멘트", { exact: true }).fill("보낸 뒤 작업 이력으로 이동합니다.");
+    await detail.getByRole("button", { name: "커멘트 전송", exact: true }).click();
+    const banner = detail.getByRole("button", { name: "작업 이력에서 보기" });
+    await expect(banner).toBeVisible();
+    await shot(page, `card-sent-banner-${width}`);
+    await banner.click();
+    await expect(detail.getByRole("tab", { name: "작업 이력" })).toHaveAttribute("aria-selected", "true");
+    await shot(page, `card-sent-history-${width}`);
+  });
+}
+
+for (const width of [1440, 390] as const) {
+  test(`카드 채팅 로딩 중 입력창은 아래에 고정 · ${width}`, async ({ page }) => {
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await openScreen(page, width, "light", { height: 844, beforeGoto: async target => {
+      await target.route(url => url.pathname.endsWith(`${ID.review}-review/timeline`), async route => { await held; await route.fulfill({ json: { messages: [], next_cursor: null } }); });
+    } });
+    try {
+      await openWindow(page);
+      await dialogOf(page).getByTestId("pas-rt-open-card-panel").click();
+      const workspace = page.getByTestId("v3-card-workspace");
+      await workspace.getByRole("tab", { name: /^세션/ }).click();
+      await workspace.getByTestId("card-session-virtual").getByText("세라피엘").first().click();
+      const chat = workspace.getByTestId("v3-card-session-chat");
+      const input = chat.locator("textarea").first();
+      await expect(input).toBeVisible();
+      const bounds = await chat.evaluate(node => {
+        const pane = node.getBoundingClientRect();
+        const composer = node.querySelector("textarea")!.getBoundingClientRect();
+        return { bottom: pane.bottom, inputBottom: composer.bottom };
+      });
+      expect(bounds.bottom - bounds.inputBottom).toBeLessThan(150);
+      await shot(page, `card-chat-loading-${width}`);
+      release();
+      await page.waitForTimeout(1000);
+      const after = await input.boundingBox();
+      expect(Math.abs((after!.y + after!.height) - bounds.inputBottom)).toBeLessThanOrEqual(3);
+      await shot(page, `card-chat-empty-${width}`);
+    } finally { release(); }
+  });
+}
 
 test("Tab은 보고 창 안에서만 돌고 보이지 않는 요소에 서지 않는다", async ({ page }) => {
   await openScreen(page, 1440, "light");
@@ -931,7 +1242,7 @@ test("결함 8: 이정표 글은 끌어서와 더블클릭으로 선택되고, �
   await page.mouse.up();
   expect(await page.evaluate(() => window.getSelection()?.toString().trim() ?? "")).toContain("결재 상자를 연결했습니다.");
   // 누르는 요소(레일 행, 결재 단추, 기술 기록 토글)는 지금처럼 글자를 선택하지 않는다.
-  for (const target of [railRow(page, ID.review), button(decideOf(page), "완료"), dialogOf(page).getByRole("button", { name: /기술 기록/ })]) {
+  for (const target of [railRow(page, ID.review), button(decideOf(page), "완료"), dialogOf(page).locator('[data-card-progress-toggle]').first()]) {
     expect(await target.evaluate(node => getComputedStyle(node).userSelect), "누르는 요소").toBe("none");
   }
 });
@@ -1034,25 +1345,43 @@ test("결함 3: 카드 패널에서 세션을 누르면 새 탭이 아니라 오
   const workspace = page.getByTestId("v3-card-workspace");
   const chat = workspace.getByTestId("v3-card-session-chat");
   await expect(workspace).toBeVisible();
-  // 담당 세션은 PAS 화면 카드 패널처럼 자동으로 오른쪽 칸에 열린다. 안내 문구가 남지 않는다.
   await expect(chat).toBeVisible();
-  await expect(chat).not.toContainText("위임 관계에서 세션을 선택하세요");
-  // 세션 행을 눌러도 같다.
+  await expect(chat).toContainText("세션을 선택하세요.");
+  await expect(chat.locator(".v3-chat-status")).toHaveCount(0);
+  await shot(page, "w1440-light-card-panel-empty-session");
   await workspace.getByRole("tab", { name: /^세션/ }).click();
   const reviewer = workspace.getByTestId("card-session-virtual").getByText("세라피엘").first();
   await reviewer.click();
-  await expect(chat).not.toContainText("위임 관계에서 세션을 선택하세요");
+  await expect(chat).not.toContainText("세션을 선택하세요.");
+  await expect(chat).toContainText("화면 검수를 마쳤습니다.");
+  const details = chat.getByRole("button", { name: "작업 세부" });
+  await expect(details).toHaveAttribute("aria-pressed", "false");
+  const filePill = chat.getByRole("button", { name: "파일", exact: true });
+  expect(Math.abs((await details.boundingBox())!.height - (await filePill.boundingBox())!.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs((await details.boundingBox())!.y - (await filePill.boundingBox())!.y)).toBeLessThanOrEqual(1);
+  await expect(chat).toContainText("검수할 장면을 확인했나요?");
+  await shot(page, "card-session-pending-input-details-off");
+  const offStyle = await details.evaluate(node => ({ background: getComputedStyle(node).backgroundColor, color: getComputedStyle(node).color }));
+  await expect(chat).not.toContainText("CardTimeline.tsx");
   expect(popups, "새 탭이 열리지 않는다").toEqual([]);
   await shot(page, "w1440-light-card-panel-session");
+  await details.click();
+  await expect(details).toHaveAttribute("aria-pressed", "true");
+  await page.mouse.move(1, 1);
+  await details.blur();
+  await page.waitForTimeout(300);
+  const onStyle = await details.evaluate(node => ({ background: getComputedStyle(node).backgroundColor, color: getComputedStyle(node).color }));
+  expect(onStyle).not.toEqual(offStyle);
+  await expect(chat).toContainText("도구 1회");
+  await shot(page, "w1440-light-card-panel-session-details");
   await page.keyboard.press("Escape");
   await expect(workspace).toHaveCount(0);
   await expect(dialogOf(page)).toBeVisible();
   await expect(railRow(page, ID.review)).toHaveAttribute("aria-current", "true");
   expect(Math.abs((await scroll.evaluate(node => node.scrollTop)) - top)).toBeLessThanOrEqual(2);
   await expect(opener).toBeFocused();
-  // 다시 열면 이전 선택이 남지 않고 담당 세션에서 시작한다.
   await opener.click();
-  await expect(workspace.getByTestId("v3-card-session-chat")).not.toContainText("위임 관계에서 세션을 선택하세요");
+  await expect(workspace.getByTestId("v3-card-session-chat")).toContainText("세션을 선택하세요.");
   gate("15 Tab과 Esc", "통과", "카드 패널의 세션 열기는 오른쪽 칸에 열리고(새 탭 없음) Esc로 닫으면 같은 안건, 스크롤, 연 단추로 돌아온다");
 });
 
@@ -1062,6 +1391,7 @@ test("카드 패널 안 팝업의 Esc는 팝업만 닫고 패널과 보고 창�
   await dialogOf(page).getByTestId("pas-rt-open-card-panel").click();
   const workspace = page.getByTestId("v3-card-workspace");
   await expect(workspace).toBeVisible();
+  await workspace.getByRole("tab", { name: /^확인 항목/ }).click();
   const evidence = workspace.locator(".v3-card-check-item-evidence img").first();
   await evidence.scrollIntoViewIfNeeded();
   await evidence.click();
@@ -1356,6 +1686,7 @@ test("결함 12: 카드 패널 안 증거 확대를 더한 순서(Esc 셋)도 6�
     await button(decideOf(page), "지시 적기").click();
     await dialogOf(page).getByTestId("pas-rt-open-card-panel").click();
     await expect(workspace).toBeVisible();
+    await workspace.getByRole("tab", { name: /^확인 항목/ }).click();
     const evidence = workspace.locator(".v3-card-check-item-evidence img").first();
     await evidence.scrollIntoViewIfNeeded();
     await evidence.click();

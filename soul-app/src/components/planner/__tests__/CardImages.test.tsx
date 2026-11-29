@@ -135,8 +135,9 @@ test('HTML 썸네일도 같은 인증 source를 쓰며 기존 채팅 첨부 계�
 });
 
 test('D13 Timeline, report, board row, draft preview는 실제 카드 또는 owner 문맥을 전달한다', () => {
-  const timelineDetail: CardDetail = { ...detail, card: cardFixture({ id: 'timeline-card', request: '요청 본문' }), reports: [] };
+  const timelineDetail: CardDetail = { ...detail, card: cardFixture({ id: 'timeline-card', request: '첫째 줄\n둘째 줄\n셋째 줄\n넷째 줄' }), reports: [] };
   const timeline = render(<CardTimeline detail={timelineDetail} onChooseAnswer={() => {}} />);
+  fireEvent(timeline.getByTestId('card-text-measure', { includeHiddenElements: true }), 'textLayout', { nativeEvent: { lines: [{}, {}, {}, {}] } });
   fireEvent.press(timeline.getByTestId('card-fold-request'));
   expect(observedReadContexts).toContainEqual({ type: 'card', id: 'timeline-card' });
   timeline.unmount();

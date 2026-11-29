@@ -1,0 +1,27 @@
+import { useEffect, useRef } from 'react';
+import { Platform, Text, type NativeSyntheticEvent, type TextLayoutEventData } from 'react-native';
+import { useTokens } from '../../theme';
+import { parseCardRequest } from '../../lib/card-attachments';
+import { useSettingsStore } from '../../store/settingsStore';
+
+export function CardTextMeasure({ text, onOverflow, paused = false }: { text: string; onOverflow(value: boolean): void; paused?: boolean }) {
+  const t = useTokens();
+  const serverUrl = useSettingsStore(state => state.serverUrl);
+  const body = parseCardRequest(text, serverUrl).text;
+  const ref = useRef<Text>(null);
+  const lineHeight = t.chatFontSize.body * t.lineHeightRatio;
+  useEffect(() => {
+    if (Platform.OS !== 'web' || paused) return;
+    const element = ref.current as unknown as HTMLElement | null;
+    if (!element) return;
+    const measure = () => onOverflow(element.getBoundingClientRect().height > lineHeight * 3 + 1);
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(element);
+    return () => observer?.disconnect();
+  }, [body, lineHeight, onOverflow, paused]);
+  const onTextLayout = (event: NativeSyntheticEvent<TextLayoutEventData>) => { if (!paused) onOverflow(event.nativeEvent.lines.length > 3); };
+  return <Text ref={ref} testID="card-text-measure" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+    pointerEvents="none" onTextLayout={onTextLayout} style={{ position: 'absolute', left: 0, right: 0, opacity: 0,
+      fontSize: t.chatFontSize.body, lineHeight }}>{body}</Text>;
+}

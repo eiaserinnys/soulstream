@@ -17,6 +17,8 @@ import { CardQuestionActions, CardQuestionBody, cardQuestionDetailView } from ".
 import { CardImageViewer, type CardAttachmentStatus } from "./CardImageViewer";
 import { type AttachmentReadContext, attachmentUrlHasContext, cardAttachmentSelectionFromUrl, cardLegacyAttachmentSelectionFromUrl } from "./card-attachment-selection";
 import { failedReference, loadAttachmentAsset, unavailableItem, type AttachmentLoadResult, type AttachmentPlaceholderReference } from "./attachment-asset-loader";
+import { buildThread } from "./pas-report-thread/pas-report-thread-model";
+import { CardProgress } from "./CardProgress";
 
 const timelineLabels = {
  request:"instructions",
@@ -38,12 +40,12 @@ type TimelineEntry = {
  collapsible?:boolean;
  body:ReactNode;
 };
+type SpecialEntry = { id:string; kind:"special"; body:ReactNode };
 type MarkdownSourceLink = NonNullable<ComponentProps<typeof MarkdownContent>["sourceLinkComponent"]>;
 
 export type CardQuestionHandlers={onAskBack(question:CardQuestion):void;onAnswerFreely(question:CardQuestion):void};
 type CardTimelineProps = {
  commentsOnly?:boolean;
- /** 카드 #1197: 새 질문 장을 쓴다. 열린 질문은 커멘트 탭 맨 아래, 입력창 바로 위에 선다. */
  questionHandlers?:CardQuestionHandlers;
  initialImage?:{src:string;alt:string};
  card:CardRow;detail?:CardDetail;portraitUrl:string|null;userPortraitUrl?:string|null;
@@ -64,16 +66,16 @@ export function CardTimeline(props:CardTimelineProps) {
 const MemoTimeline=memo(CardTimelineBody,(a,b)=>{
  const x=a.card,y=b.card;
  const itemTitles=(items:CardRow["items"])=>JSON.stringify(items?.map(item=>[item.id,item.title]));
- const sameCard=x.id===y.id&&x.title===y.title&&x.request===y.request&&x.createdAt===y.createdAt&&x.attachments===y.attachments&&itemTitles(x.items)===itemTitles(y.items);
+ const sameCard=x.id===y.id&&x.title===y.title&&x.request===y.request&&x.createdAt===y.createdAt&&x.attachments===y.attachments&&x.now===y.now&&itemTitles(x.items)===itemTitles(y.items);
  const d=a.detail,e=b.detail;
- const sameDetail=d===e||Boolean(d&&e&&itemTitles(d.card.items)===itemTitles(e.card.items)&&d.reports===e.reports&&d.questions===e.questions&&d.sessions===e.sessions&&d.comments===e.comments&&d.notes===e.notes&&d.nowHistory===e.nowHistory&&d.statusHistory===e.statusHistory);
+ const sameDetail=d===e||Boolean(d&&e&&itemTitles(d.card.items)===itemTitles(e.card.items)&&d.reports===e.reports&&d.questions===e.questions&&d.sessions===e.sessions&&d.comments===e.comments&&d.notes===e.notes&&d.nowHistory===e.nowHistory&&d.statusHistory===e.statusHistory&&d.progress===e.progress);
  return sameCard&&sameDetail&&a.portraitUrl===b.portraitUrl&&a.userPortraitUrl===b.userPortraitUrl&&a.pending===b.pending&&a.commentsOnly===b.commentsOnly&&a.initialImage===b.initialImage&&Boolean(a.questionHandlers)===Boolean(b.questionHandlers);
 });
 function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pending,initialImage,commentsOnly=false,questionHandlers,internalLinkClick}:CardTimelineProps & {internalLinkClick:React.MouseEventHandler<HTMLAnchorElement>}) {
  const {t,i18n}=useTranslation();
  const {chatTypographyStyle}=useChatTypography();
  const timeline=useRef<HTMLDivElement>(null);
- const [overflowingComments,setOverflowingComments]=useState<ReadonlySet<string>>(()=>new Set());
+ const [overflowingPreviews,setOverflowingPreviews]=useState<ReadonlySet<string>>(()=>new Set());
  const [expanded,setExpanded]=useState<ReadonlySet<string>>(()=>new Set());
  const [image,setImage]=useState<{src:string;alt:string;attachment?:ChatAttachmentItem}|null>(initialImage??null);
  const [imageAttachments,setImageAttachments]=useState<readonly ChatAttachmentItem[]>([]);
@@ -137,24 +139,23 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  };
  useEffect(()=>()=>attachmentRequest.current?.abort(),[]);
 
- // Measure the clamped body so short comments never advertise an expand action.
  useLayoutEffect(()=>{
-  if(!commentsOnly)return;
-  const bodies=[...timeline.current!.querySelectorAll<HTMLElement>('[data-comment-preview]')];
-  const measure=()=>setOverflowingComments(current=>{
+  const bodies=[...timeline.current!.querySelectorAll<HTMLElement>('[data-fold-preview]')];
+  const measure=()=>setOverflowingPreviews(current=>{
    const next=new Set(current);
    for(const body of bodies){
-    const id=body.dataset.commentPreview!;
+    const id=body.dataset.foldPreview!;
     if(expanded.has(id))continue;
     if(body.scrollHeight>body.clientHeight+1)next.add(id);else next.delete(id);
    }
    return next.size===current.size&&[...next].every(id=>current.has(id))?current:next;
   });
   measure();
+  if(typeof ResizeObserver==="undefined")return;
   const observer=new ResizeObserver(measure);
   bodies.forEach(body=>observer.observe(body));
   return ()=>observer.disconnect();
- },[commentsOnly,detail,expanded]);
+ },[card.id,card.request,commentsOnly,detail,expanded]);
 
  // Opening the viewer must keep the original Markdown nodes mounted for focus restoration.
  const entries=useMemo(()=>{
@@ -169,7 +170,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  const requestReferences=[...markdownAttachmentReferences(renderedRequestMarkdown,card.id,origin,t),...requestAttachmentReferences];
  const requestLink=sourceLinkComponent(card.id,origin,requestReferences,openReference,internalLinkClick,t,true);
  const entries:TimelineEntry[]=[
-  {id:"request",at:card.createdAt,kind:"request",role:"user",collapsible:true,body:<RequestPreview markdown={renderedRequestMarkdown} attachments={requestAttachmentReferences} expanded={expanded.has("request")} linkComponent={requestLink} onImageClick={(src:string,alt:string,trigger?:HTMLElement)=>openMarkdownImage(src,alt,requestReferences,trigger)} onOpenAttachment={(reference,trigger)=>void openReference(reference,requestReferences,trigger)}/>},
+  {id:"request",at:card.createdAt,kind:"request",role:"user",collapsible:overflowingPreviews.has("request"),body:<RequestPreview markdown={renderedRequestMarkdown} attachments={requestAttachmentReferences} expanded={expanded.has("request")} overflowing={overflowingPreviews.has("request")} linkComponent={requestLink} onImageClick={(src:string,alt:string,trigger?:HTMLElement)=>openMarkdownImage(src,alt,requestReferences,trigger)} onOpenAttachment={(reference,trigger)=>void openReference(reference,requestReferences,trigger)}/>},
   ...(detail?.questions??[]).flatMap<TimelineEntry>(q=>{
    const questionMarkdown=contextualizeMarkdownAttachmentUrls(q.text,card.id,origin);
    const questionReferences=markdownAttachmentReferences(questionMarkdown,card.id,origin,t);
@@ -206,18 +207,27 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
    const commentMarkdown=contextualizeMarkdownAttachmentUrls(comment.body,card.id,origin);
    const references=markdownAttachmentReferences(commentMarkdown,card.id,origin,t);
    const linkComponent=sourceLinkComponent(card.id,origin,references,openReference,internalLinkClick,t,comment.authorKind!=="agent");
-   return {id:comment.id,at:comment.createdAt,kind:"comment" as const,spoken:comment.kind==="spoken",collapsible:commentsOnly&&overflowingComments.has(comment.id),role:comment.authorKind==="agent"?"assistant" as const:"user" as const,
-    body:<>{comment.itemId!==undefined&&comment.itemId!==null?<p className="v3-card-comment-target">{t("cards.itemTarget", {number:comment.itemId,title:target?.title??t("cards.item")})}</p>:null}<div data-comment-preview={commentsOnly?comment.id:undefined} className={commentsOnly&&!expanded.has(comment.id)?"v3-card-three-lines":undefined}><MarkdownContent content={commentMarkdown} onImageClick={(src:string,alt:string,trigger?:HTMLElement)=>openMarkdownImage(src,alt,references,trigger)} sourceLinkComponent={linkComponent}/></div>{commentsOnly&&overflowingComments.has(comment.id)?<span className="v3-card-collapse-hint">{expanded.has(comment.id)?t("cards.collapse"):t("cards.showMore")}</span>:null}</>};
+   return {id:comment.id,at:comment.createdAt,kind:"comment" as const,spoken:comment.kind==="spoken",collapsible:overflowingPreviews.has(comment.id),role:comment.authorKind==="agent"?"assistant" as const:"user" as const,
+    body:<>{comment.itemId!==undefined&&comment.itemId!==null?<p className="v3-card-comment-target">{t("cards.itemTarget", {number:comment.itemId,title:target?.title??t("cards.item")})}</p>:null}<div data-fold-preview={comment.id} className={!expanded.has(comment.id)?"v3-card-three-lines":undefined}><MarkdownContent content={commentMarkdown} onImageClick={(src:string,alt:string,trigger?:HTMLElement)=>openMarkdownImage(src,alt,references,trigger)} sourceLinkComponent={linkComponent}/></div>{overflowingPreviews.has(comment.id)?<span className="v3-card-collapse-hint">{expanded.has(comment.id)?t("cards.collapse"):t("cards.showMore")}</span>:null}</>};
   }),
  ];
- return entries.filter(entry=>!commentsOnly||entry.kind==="comment").sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
- },[card,detail,commentsOnly,expanded,overflowingComments,pending,onAnswer,openImage,openReference,origin,internalLinkClick,questionHandlers,t]);
+ if(commentsOnly)return entries.filter(entry=>entry.kind==="comment").sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
+ const byId=new Map(entries.map(entry=>[entry.id,entry]));
+ const model=buildThread(detail?{...detail,card}:{card,reports:[],questions:[],sessions:[]},t);
+ return model.flatMap<TimelineEntry|SpecialEntry>(item=>{
+  if(item.kind==="milestone")return [{id:item.id,kind:"special" as const,body:<p className="pas-rt-milestone" data-tone={item.tone}><span className="pas-rt-milestone-dot"/><span className="pas-rt-milestone-text">{item.text}</span></p>}];
+  if(item.kind==="progress")return [{id:item.id,kind:"special" as const,body:<CardProgress entries={item.entries} latest={item.latest}/>}];
+  const ids=item.kind==="request"?["request"]:item.kind==="comments"?item.comments.map(comment=>comment.id):item.kind==="report"?[item.report.id]:[`q-${item.question.id}`,`a-${item.question.id}`];
+  return ids.flatMap(id=>byId.get(id)??[]);
+ });
+ },[card,detail,commentsOnly,expanded,overflowingPreviews,pending,onAnswer,openImage,openReference,origin,internalLinkClick,questionHandlers,t]);
  const toggle=(id:string)=>setExpanded(current=>{const next=new Set(current);if(next.has(id))next.delete(id);else next.add(id);return next;});
  const viewerStatuses:Record<string,CardAttachmentStatus>={};
  for(const [key,status] of Object.entries(attachmentStates)){
   if(status)viewerStatuses[key]={message:status.message,...(status.retryable?{onRetry:()=>void retryReference(key)}:{})};
  }
  return <><div ref={timeline} className="v3-card-timeline v3-chat-surface" style={chatTypographyStyle}>{entries.map(entry=>{
+  if(entry.kind==="special")return <div key={entry.id}>{entry.body}</div>;
   const msg:ChatMessage={id:entry.id,treeNodeId:entry.id,treeNodeType:"card",role:entry.role,content:""};
   const labelKey=timelineLabels[entry.kind];
   const header=<div className="v3-card-bubble-kind"><strong>{t(`cards.${labelKey}`,{defaultValue:dictionaries.ko.cards[labelKey]})}</strong>{entry.spoken?<span>{t("cards.fromChat")}</span>:null}{entry.withdrawn?<span>{t("cards.withdrawn")}</span>:null}{entry.revised?<span>{t("cards.revised")}</span>:null}<time dateTime={entry.shownAt??entry.at}>{formatTime(entry.shownAt??entry.at,i18n.language)}</time></div>;
@@ -232,14 +242,14 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  })}</div><CardImageViewer image={image} attachments={imageAttachments} attachmentStatus={viewerStatuses} returnFocus={imageTrigger.current} onClose={closeImage}/></>;
 }
 
-function RequestPreview({markdown,attachments,expanded,linkComponent,onImageClick,onOpenAttachment}:{markdown:string;attachments:readonly CardAttachmentReference[];expanded:boolean;linkComponent:MarkdownSourceLink;onImageClick(src:string,alt:string,trigger?:HTMLElement):void;onOpenAttachment(reference:CardAttachmentReference,trigger:HTMLElement):void}) {
+function RequestPreview({markdown,attachments,expanded,overflowing,linkComponent,onImageClick,onOpenAttachment}:{markdown:string;attachments:readonly CardAttachmentReference[];expanded:boolean;overflowing:boolean;linkComponent:MarkdownSourceLink;onImageClick(src:string,alt:string,trigger?:HTMLElement):void;onOpenAttachment(reference:CardAttachmentReference,trigger:HTMLElement):void}) {
  const {t}=useTranslation();
- return <><div className={expanded?undefined:"v3-card-three-lines"}><MarkdownContent content={markdown} onImageClick={onImageClick} sourceLinkComponent={linkComponent}/></div>{attachments.length?<div className="v3-card-report-thumbnails">{attachments.map(reference=>{
+ return <><div data-fold-preview="request" className={expanded?undefined:"v3-card-three-lines"}><MarkdownContent content={markdown} onImageClick={onImageClick} sourceLinkComponent={linkComponent}/></div>{attachments.length?<div className="v3-card-report-thumbnails">{attachments.map(reference=>{
   const item=reference.item!;
   const src=item.previewUrl??item.originalUrl;
   if(!src)return null;
   return item.previewKind==="image"?<MarkdownImage key={item.key} src={src} alt={reference.label} onOpen={(_src,_alt,trigger)=>onOpenAttachment(reference,trigger)}/>:<a key={item.key} href={item.originalUrl??src} target="_blank" rel="noreferrer" title={reference.label} onClick={event=>{event.preventDefault();onOpenAttachment(reference,event.currentTarget);}}>{reference.label}</a>;
- })}</div>:null}<span className="v3-card-collapse-hint">{expanded?t("cards.collapse"):t("cards.showMore")}</span></>;
+ })}</div>:null}{overflowing?<span className="v3-card-collapse-hint">{expanded?t("cards.collapse"):t("cards.showMore")}</span>:null}</>;
 }
 
 function ReportPreview({report,markdownBody,expanded,references,linkComponent,onImageClick}:{report:CardReport;markdownBody:string;expanded:boolean;references:readonly CardAttachmentReference[];linkComponent:MarkdownSourceLink;onImageClick(src:string,alt:string,trigger?:HTMLElement):void}) {

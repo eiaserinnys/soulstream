@@ -57,6 +57,7 @@ export interface CardNow {
   sessionId: string;
 }
 export interface CardNowHistoryEntry {
+  id: string;
   text: string;
   turn: CardNow['turn'];
   ask: string | null;
@@ -161,6 +162,8 @@ export interface CardStatusHistoryEntry {
   sessionId: string | null;
 }
 export interface CardDetail {
+  progress?: import('../../../packages/soul-ui/src/lib/pas-report-thread-core').CardProgress;
+  progressError?: boolean;
   card: CardDto;
   reports: CardReport[];
   comments?: CardComment[];

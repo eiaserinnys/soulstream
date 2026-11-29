@@ -205,16 +205,23 @@ describe('감수: 항목 지시를 보낸 뒤', () => {
 describe('사소: 카드를 오가도 스레드의 지역 상태가 따라가지 않는다', () => {
   it('한 카드에서 펼친 「원 요청」은 요청 항목 id가 같은 다른 카드에서 접힌 채 선다', async () => {
     const long = Array.from({ length: 9 }, (_, index) => `요청 ${index + 1}줄`).join('\n');
-    const { screen, server } = mount({ cards: [reviewCard('a', 1, { request: long }), reviewCard('b', 2, { request: long })],
-      entries: [reviewEntry('a', 1), reviewEntry('b', 2)], startCardId: 'a', width: 820 });
+    const { screen, server } = mount({ cards: [reviewCard('a', 1, { request: long }), reviewCard('b', 2, { request: long }), reviewCard('c', 3, { request: '짧은 요청' })],
+      entries: [reviewEntry('a', 1), reviewEntry('b', 2), reviewEntry('c', 3)], startCardId: 'a', width: 820 });
     // 두 번째 카드의 상세를 미리 읽어 두어, 오가는 동안 로딩 화면이 끼어 상태를 비워 주지 않게 한다.
     await act(async () => { await refreshCard(server.api, 'b'); });
-    fireEvent.press(await screen.findByLabelText('원 요청 더 보기'));
+    await screen.findByTestId('pas-report-request');
+    fireEvent(within(screen.getByTestId('pas-report-request')).getByTestId('card-text-measure', { includeHiddenElements: true }), 'textLayout', { nativeEvent: { lines: [{}, {}, {}, {}] } });
+    fireEvent.press(screen.getByLabelText('원 요청 더 보기'));
     expect(screen.getByLabelText('원 요청 접기')).toBeTruthy();
     fireEvent.press(screen.getByTestId('pas-report-row-b'));
     await waitFor(() => expect(screen.getByTestId('pas-report-title').props.children).toBe('2번 카드'));
+    fireEvent(within(screen.getByTestId('pas-report-request')).getByTestId('card-text-measure', { includeHiddenElements: true }), 'textLayout', { nativeEvent: { lines: [{}, {}, {}, {}] } });
     expect(screen.getByLabelText('원 요청 더 보기')).toBeTruthy();
     expect(screen.queryByLabelText('원 요청 접기')).toBeNull();
+    fireEvent.press(screen.getByTestId('pas-report-row-c'));
+    await waitFor(() => expect(screen.getByTestId('pas-report-title').props.children).toBe('3번 카드'));
+    fireEvent(within(screen.getByTestId('pas-report-request')).getByTestId('card-text-measure', { includeHiddenElements: true }), 'textLayout', { nativeEvent: { lines: [{}, {}] } });
+    expect(screen.queryByLabelText('원 요청 더 보기')).toBeNull();
   });
 });
 

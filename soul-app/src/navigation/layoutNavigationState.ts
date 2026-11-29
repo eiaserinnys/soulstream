@@ -26,6 +26,7 @@ export type NormalizedNavigationLocation =
     focusEventId?: number;
     storyOpenRequestId?: number;
     usageEntry?: 'notification';
+    cardChat?: boolean;
     returnTab?: PhoneReturnTab;
     folder?: FolderWorkspaceContext;
     cardId?: string;
@@ -217,6 +218,7 @@ export function readPhoneLocation(
         focusEventId: numberParam(top.params, 'focusEventId'),
         storyOpenRequestId: numberParam(top.params, 'storyOpenRequestId'),
         usageEntry,
+        ...(top.params?.cardChat === true ? { cardChat: true } : {}),
         returnTab,
         folder: folder ?? lastFolder(contextRoutes, context.folderById) ?? folderOfLocation(context.previousLocation),
         cardId: cardId ?? lastCardId(contextRoutes) ?? sameChat?.cardId,
@@ -338,7 +340,7 @@ function tabletMainLocation(context: TabletLocationContext): NormalizedNavigatio
     if (cardId) {
       const returnTab = previousTab ?? (folder ? 'FolderTab' : 'DailyTab');
       return sessionId
-        ? { originTab: 'FeedTab', kind: 'chat', sessionId, cardId, folder, returnTab }
+        ? { originTab: 'FeedTab', kind: 'chat', sessionId, cardId, cardChat: true, folder, returnTab }
         : {
           originTab: returnTab,
           kind: 'cardDetail',
@@ -530,6 +532,7 @@ function chatParams(
     ...(location.focusEventId === undefined ? {} : { focusEventId: location.focusEventId }),
     ...(location.storyOpenRequestId === undefined ? {} : { storyOpenRequestId: location.storyOpenRequestId }),
     ...(location.usageEntry === undefined ? {} : { usageEntry: location.usageEntry }),
+    ...(location.cardChat ? { cardChat: true } : {}),
     returnTab,
   };
 }

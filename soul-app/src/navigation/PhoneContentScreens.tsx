@@ -44,7 +44,7 @@ export function PhoneCardDetail({ route, navigation }: {
   const visible = useIsFocused();
   return <PhoneDetailScreenFrame navigation={navigation}>
     <CardDetailContent visible={visible} api={api} cardId={route.params.cardId} onClose={() => navigation.goBack()}
-      onOpenSession={(id) => openPhoneChat(navigation, id)} />
+      onOpenSession={(id) => openPhoneChat(navigation, id, undefined, undefined, undefined, true)} />
   </PhoneDetailScreenFrame>;
 }
 

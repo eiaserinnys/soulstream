@@ -56,6 +56,34 @@ it("opens card markdown attachments with fetched metadata and keeps external lin
  expect(requestEntry.querySelector<HTMLAnchorElement>('a[href="https://example.test/guide"]')?.target).toBe("_blank");
 });
 
+it("keeps a short request readable without an expand action",async()=>{
+ vi.stubGlobal("ResizeObserver",class {observe(){} disconnect(){}});
+ await act(()=>root.render(<CardTimeline card={{...card,request:"짧은 요청"}} detail={detail} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ const request=container.querySelector('[data-card-entry="지시"]')!;
+ const bubble=request.querySelector<HTMLElement>('[data-slot="chat-message-bubble"]')!;
+ expect(request.querySelector('.v3-card-collapse-hint')).toBeNull();
+ expect(bubble.getAttribute("role")).not.toBe("button");
+ expect(bubble.hasAttribute("aria-expanded")).toBe(false);
+});
+
+it("folds a long request until it is expanded",async()=>{
+ vi.stubGlobal("ResizeObserver",class {observe(){} disconnect(){}});
+ vi.spyOn(HTMLElement.prototype,"scrollHeight","get").mockReturnValue(240);
+ vi.spyOn(HTMLElement.prototype,"clientHeight","get").mockReturnValue(60);
+ const text=Array.from({length:8},(_,index)=>`긴 요청 문장 ${index+1}`).join("\n\n");
+ await act(()=>root.render(<CardTimeline card={{...card,request:text}} detail={detail} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
+ const request=container.querySelector('[data-card-entry="지시"]')!;
+ const bubble=request.querySelector<HTMLElement>('[data-slot="chat-message-bubble"]')!;
+ expect(bubble.getAttribute("role")).toBe("button");
+ expect(bubble.getAttribute("aria-expanded")).toBe("false");
+ expect(request.querySelector('.v3-card-three-lines')).not.toBeNull();
+ expect(request.querySelector('.v3-card-collapse-hint')?.textContent).toBe("더 보기");
+ await act(()=>bubble.click());
+ expect(bubble.getAttribute("aria-expanded")).toBe("true");
+ expect(request.querySelector('.v3-card-three-lines')).toBeNull();
+ expect(request.querySelector('.v3-card-collapse-hint')?.textContent).toBe("접기");
+});
+
 it.each([false,true])("keeps short comments fully readable without an expand action (commentsOnly=%s)",async(commentsOnly)=>{
  vi.stubGlobal("ResizeObserver",class {observe(){} disconnect(){}});
  await act(()=>root.render(<CardTimeline card={card} detail={detail} commentsOnly={commentsOnly} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
@@ -64,7 +92,7 @@ it.each([false,true])("keeps short comments fully readable without an expand act
  expect(comment.querySelector('.v3-card-collapse-hint')).toBeNull();
  expect(bubble.getAttribute("role")).not.toBe("button");
  expect(bubble.hasAttribute("aria-expanded")).toBe(false);
- if(!commentsOnly)expect(comment.querySelector('.v3-card-three-lines')).toBeNull();
+ expect(comment.querySelector('.v3-card-three-lines')).not.toBeNull();
 });
 
 it.each([false,true])("only folds overflowing PAS comments (commentsOnly=%s)",async(commentsOnly)=>{
@@ -75,12 +103,6 @@ it.each([false,true])("only folds overflowing PAS comments (commentsOnly=%s)",as
  await act(()=>root.render(<CardTimeline card={card} detail={{...detail,comments:[longComment]}} commentsOnly={commentsOnly} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
  const comment=container.querySelector('[data-card-entry="커멘트"]')!;
  const bubble=comment.querySelector<HTMLElement>('[data-slot="chat-message-bubble"]')!;
- if(!commentsOnly){
-  expect(comment.querySelector('.v3-card-three-lines')).toBeNull();
-  expect(comment.querySelector('.v3-card-collapse-hint')).toBeNull();
-  expect(bubble.getAttribute("role")).not.toBe("button");
-  return;
- }
  expect(bubble.getAttribute("aria-expanded")).toBe("false");
  expect(comment.querySelector('.v3-card-three-lines')?.textContent).toContain("긴 후속 지시 문장 1");
  expect(comment.querySelector('.v3-card-collapse-hint')?.textContent).toBe("더 보기");

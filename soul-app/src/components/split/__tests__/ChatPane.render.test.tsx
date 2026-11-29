@@ -33,6 +33,22 @@ import { TABLET_SHELL_LAYOUT } from '../../../theme';
 import { ChatPane, ChatPaneMinimumBottomPaddingContext } from '../ChatPane';
 
 test.each([
+  [0, '아직 시작된 세션이 없습니다.'],
+  [2, '세션을 선택하세요.'],
+])('카드 세션 %i개일 때 알맞은 빈 상태를 표시한다', (cardSessionCount, message) => {
+  const screen = render(<ChatPane sessionId={null} presentation="manuscript" cardSessionCount={cardSessionCount} />);
+  expect(screen.getByText(message)).toBeTruthy();
+});
+
+test('카드 대화는 원고형이고 작업 세부 단추로 전환한다', () => {
+  const screen = render(<ChatPane sessionId="assigned-1" presentation="manuscript" />);
+  expect(StyleSheet.flatten(screen.getByTestId('card-manuscript-frame').props.style).paddingHorizontal).toBeGreaterThan(0);
+  expect(screen.getByTestId('chat-body').props).toMatchObject({ presentation: 'manuscript', showWorkDetails: false });
+  fireEvent.press(screen.getByLabelText('작업 세부'));
+  expect(screen.getByTestId('chat-body').props.showWorkDetails).toBe(true);
+});
+
+test.each([
   [1, 0],
   [2, 34],
 ])('iPad fontScale %s·bottom inset %s 채팅 chrome은 화면 좌표 회피와 내부 홈 인디케이터 보호를 쓴다', (

@@ -167,6 +167,12 @@ test('긴 지시를 펼치면 기존 첨부 이미지와 파일 링크를 표시
   const request = '한 문단 지시 '.repeat(60) + '\n\n첨부: 이미지(https://test/capture.png)\n첨부: 파일(https://test/file.pdf)';
   const api = { getCard: jest.fn().mockResolvedValue({ ...detail, card: { ...card, request } }) };
   const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />);
+  const measure = await waitFor(() => {
+    const entry = screen.getAllByTestId('card-text-measure', { includeHiddenElements: true }).find(element => String(element.props.children).includes('한 문단 지시'));
+    expect(entry).toBeTruthy();
+    return entry!;
+  });
+  fireEvent(measure, 'textLayout', { nativeEvent: { lines: [{}, {}, {}, {}] } });
   await waitFor(() => expect(screen.getByLabelText('request 더 보기')).toBeTruthy());
   fireEvent.press(screen.getByLabelText('request 더 보기'));
   expect(screen.getByTestId('card-request-image-0')).toBeTruthy();

@@ -132,11 +132,11 @@ describe('스레드', () => {
     comments: [comment({ id: 'c1', cardId: 'a', body: '사용자 글', createdAt: at(12) }),
       comment({ id: 'n1', cardId: 'a', body: '노트 하나 abc123', kind: 'note', authorKind: 'agent', createdAt: at(14) }),
       comment({ id: 'n2', cardId: 'a', body: '노트 둘', kind: 'note', authorKind: 'agent', createdAt: at(15) })],
-    nowHistory: [{ text: '조사 중', turn: 'agent' as const, ask: null, at: at(8) }],
+    nowHistory: [{ id: 'now', text: '조사 중', turn: 'agent' as const, ask: null, at: at(8) }],
     statusHistory: [{ status: 'review' as const, at: at(9), actorKind: 'agent', sessionId: 's-main' }],
   };
 
-  it('원 요청, 이정표, 커멘트를 시간순으로 보이고 이정표 글은 선택할 수 있다. 노트는 한 줄로 접는다', async () => {
+  it('원 요청, 이정표, 커멘트를 시간순으로 보이고 노트는 보이지 않는다', async () => {
     const { screen } = mount({ cards: [reviewCard('a', 1)], details: { a: detail }, entries: [reviewEntry('a', 1)], startCardId: 'a' });
     await waitFor(() => expect(screen.getByTestId('pas-report-timeline')).toBeTruthy());
     expect(screen.getByTestId('pas-report-request')).toBeTruthy();
@@ -144,10 +144,19 @@ describe('스레드', () => {
     expect(milestone.props.selectable).toBe(true);
     expect(screen.getByText('상태: 검수 대기', { exact: false }).props.selectable).toBe(true);
     expect(screen.getByText('사용자 글')).toBeTruthy();
-    expect(screen.getByLabelText('기술 기록 2건')).toBeTruthy();
+    expect(screen.queryByLabelText('기술 기록 2건')).toBeNull();
     expect(screen.queryByText('노트 하나 abc123', { exact: false })).toBeNull();
-    fireEvent.press(screen.getByLabelText('기술 기록 2건'));
-    expect(screen.getByText('노트 하나 abc123', { exact: false })).toBeTruthy();
+    expect(screen.queryByText('노트 둘', { exact: false })).toBeNull();
+  });
+
+  it('보고 창의 긴 글은 세 줄로 접히고 더 보기로 펼친다', async () => {
+    const long = '첫 줄\n둘째 줄\n셋째 줄\n넷째 줄';
+    const { screen } = mount({ cards: [reviewCard('a', 1)], details: { a: { ...detail, comments: [comment({ id: 'long', cardId: 'a', body: long, createdAt: at(12) })] } }, entries: [reviewEntry('a', 1)], startCardId: 'a' });
+    await waitFor(() => expect(screen.getByTestId('pas-report-comment')).toBeTruthy());
+    fireEvent(screen.getAllByTestId('card-text-measure', { includeHiddenElements: true }).find(node => node.props.children === long)!, 'textLayout', { nativeEvent: { lines: [{}, {}, {}, {}] } });
+    expect(screen.getByText(long).props.numberOfLines).toBe(3);
+    fireEvent.press(screen.getByLabelText('글 더 보기'));
+    expect(screen.getByLabelText('글 접기')).toBeTruthy();
   });
 
   it('로딩 중에는 스레드 자리에 로딩 표시, 실패하면 그 자리에 실패 안내와 다시 시도', async () => {

@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
-import { useRef, type KeyboardEventHandler, type AriaAttributes } from "react";
+import { useRef, useState, type KeyboardEventHandler, type AriaAttributes } from "react";
 import {
-  DragHandle,
+  DragHandle, SessionHeaderPill,
   useGlassSurface,
   type SessionProviderConnectionStatus, type SessionReviewAcknowledgeResult,
   type SessionSummary, type ChatSessionStoreScope,
@@ -10,6 +10,7 @@ import { V3_PANEL_GAP_PX } from "./v3-layout-metrics";
 import { SessionPanelHeader } from "./WorkspacePanelHeaders";
 import { V3SessionReviewBanner } from "./V3SessionReviewBanner";
 import { PersistentSessionChatView } from "./PersistentSessionChatView";
+import { List } from "lucide-react";
 
 /** The folder board's resize handle and session column, shared with card overlays. */
 export function WorkspaceSessionColumn({
@@ -17,7 +18,7 @@ export function WorkspaceSessionColumn({
   onResize, onResizeKeyDown, onClose, chatInputDisabled, fileUploadUrl,
   historyEnabled, sessionStreamActive, sessionConnectionStatus, reconnectSession,
   onAcknowledgedReview,separatorAria,
-  storeScope,onSessionChange,loadDisplaySettings,filesOpen,onToggleFiles,cardSessionCount,
+  storeScope,onSessionChange,loadDisplaySettings,filesOpen,onToggleFiles,cardSessionCount,cardChat,
 }: {
   activeSession: SessionSummary | undefined;
   chatClassName: string; chatTestId: string;
@@ -36,9 +37,14 @@ export function WorkspaceSessionColumn({
   filesOpen?: boolean; onToggleFiles?(): void;
   /** 카드 화면에서만 넘긴다. 0이면 세션이 아직 하나도 없는 카드다. */
   cardSessionCount?: number;
+  cardChat?: boolean;
   separatorAria?:Pick<AriaAttributes,"aria-valuenow"|"aria-valuemin"|"aria-valuemax"|"aria-valuetext">;
 }) {
   const { t } = useTranslation();
+  const isCardChat=cardChat??cardSessionCount!==undefined;
+  const [details,setDetails]=useState<{sessionId:string;visible:boolean}|null>(null);
+  const showDetails=details!==null&&details.sessionId===activeSession?.agentSessionId&&details.visible;
+  const workDetails=isCardChat&&activeSession?<span className="relative inline-flex shrink-0"><SessionHeaderPill aria-label={t("sessions.workDetails")} aria-pressed={showDetails} onClick={()=>setDetails({sessionId:activeSession.agentSessionId,visible:!showDetails})}><List className="size-3.5" aria-hidden="true"/>{t("sessions.workDetails")}</SessionHeaderPill></span>:undefined;
   const chatSurfaceRef = useRef<HTMLElement>(null);
   const chatWebglActive = useGlassSurface(chatSurfaceRef, { enabled: true });
   const resizeKey: KeyboardEventHandler<HTMLDivElement> = onResizeKeyDown ?? (event => {
@@ -57,11 +63,12 @@ export function WorkspaceSessionColumn({
       data-liquid-glass-webgl={chatWebglActive ? "true" : undefined}
       data-testid={chatTestId} aria-label={t("sessions.sessionChat")}>
       <SessionPanelHeader session={activeSession} streamActive={sessionStreamActive}
-        connectionStatus={sessionConnectionStatus} reconnect={reconnectSession} onClose={onClose} filesOpen={filesOpen} onToggleFiles={onToggleFiles}/>
+        connectionStatus={sessionConnectionStatus} reconnect={reconnectSession} onClose={onClose} filesOpen={filesOpen} onToggleFiles={onToggleFiles}
+        workDetails={workDetails} hideEmptyStatus={isCardChat}/>
       {activeSession ? <V3SessionReviewBanner session={activeSession} onAcknowledged={onAcknowledgedReview}/> : null}
       <div className="v3-chat-content">
-        {activeSession ? <PersistentSessionChatView sessionId={activeSession.agentSessionId} storeScope={storeScope} onSessionChange={onSessionChange} loadDisplaySettings={loadDisplaySettings} chatInputDisabled={chatInputDisabled} fileUploadUrl={fileUploadUrl} historyEnabled={historyEnabled}/> :
-          <div className="v3-chat-empty"><span className="v3-emoji" aria-hidden="true">💬</span><strong>{cardSessionCount===0?t("sessions.noStartedSessions"):t("sessions.chooseDelegatedSession")}</strong><p>{t("sessions.chatPersistent")}</p></div>}
+        {activeSession ? <PersistentSessionChatView sessionId={activeSession.agentSessionId} storeScope={storeScope} onSessionChange={onSessionChange} loadDisplaySettings={loadDisplaySettings} chatInputDisabled={chatInputDisabled} fileUploadUrl={fileUploadUrl} historyEnabled={historyEnabled} presentation={isCardChat?"manuscript":undefined} transcriptFallbackLayout={isCardChat?"fill":undefined} showWorkDetails={isCardChat?showDetails:undefined}/> :
+          <div className="v3-chat-empty"><span className="v3-emoji" aria-hidden="true">💬</span><strong>{isCardChat?t(cardSessionCount===0?"sessions.noStartedSessions":"sessions.chooseSession"):t("sessions.chooseDelegatedSession")}</strong>{!isCardChat?<p>{t("sessions.chatPersistent")}</p>:null}</div>}
       </div>
     </section>
   </>;

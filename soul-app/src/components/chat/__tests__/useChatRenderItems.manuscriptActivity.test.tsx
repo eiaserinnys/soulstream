@@ -9,6 +9,14 @@ const ev = (id: string, type: SessionEvent['type'], data: Record<string, unknown
 });
 
 describe('useChatRenderItems manuscript activity', () => {
+  it('작업 세부를 꺼도 대기 중 입력 요청은 남기고 도구 활동은 숨긴다', () => {
+    const tool = ev('1', 'tool_start', { tool_use_id: 'tool-1', tool_name: 'Read' });
+    const request = ev('2', 'input_request', { request_id: 'request', questions: [{ question: '확인해 주세요' }] });
+    const { result } = renderHook(() => useChatRenderItems({ events: [tool, request], pendingOptimistic: undefined,
+      streamingSlots: undefined, sessionStatus: 'running', presentation: 'manuscript', showWorkDetails: false }));
+    expect(result.current.reversedItems.some(item => item.kind === 'event' && item.event.type === 'input_request')).toBe(true);
+    expect(result.current.reversedItems.some(item => item.kind === 'activity')).toBe(false);
+  });
   it('원고형에서 저장 도구 호출과 스트리밍 생각 행을 함께 접고 마지막 구성 항목을 추적한다', () => {
     const toolStart = ev('1', 'tool_start', { tool_use_id: 'tool-1', tool_name: 'Read' });
     const toolResult = ev('2', 'tool_result', { tool_use_id: 'tool-1', result: 'done' });

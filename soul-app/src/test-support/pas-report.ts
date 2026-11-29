@@ -60,6 +60,10 @@ export function fakeServer(cards: CardDto[], details: Record<string, Partial<Car
       if (!detail) throw new Error('없는 카드');
       return { ...detail, card: { ...cardMap.get(id)!, items: detail.card.items ?? [] }, comments: [...(detail.comments ?? [])] };
     },
+    getCardProgress: async (id: string) => {
+      await guard('getCardProgress', [id]);
+      return detailMap.get(id)?.progress ?? { cardId: id, sessionIds: [], bundles: [] };
+    },
     updateCard: async (id: string, patch: { snoozedUntil?: string | null }, expectedVersion: number, key: string) => {
       await guard('updateCard', [id, patch, expectedVersion, key]);
       const card = cardMap.get(id)!;

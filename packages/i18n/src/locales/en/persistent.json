@@ -23,7 +23,6 @@
     },
     "timeline": "Agenda timeline",
     "agendaTimeline": "Agenda #{{number}} timeline",
-    "notes": "Technical notes ({{count}})",
     "cardError": "Could not load the card.",
     "cardLoading": "Loading card…",
     "checkItems": "Checklist",

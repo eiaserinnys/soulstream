@@ -7,6 +7,8 @@ import { PasCardPanelBoundary } from "./PasCardPanelBoundary";
 import { PasThreadDecideBox } from "./PasThreadDecideBox";
 import { PasThreadRail } from "./PasThreadRail";
 import { PasThreadBody } from "./PasThreadTimeline";
+import { CardProgressError } from "../CardProgressError";
+import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { ReportEntry } from "./pas-report-thread-model";
 import { usePasReportThread, type PasReportThreadInput } from "./use-pas-report-thread";
 import "./v3-pas-report-thread.css";
@@ -199,6 +201,7 @@ function PasReportThreadBody({ drawerMode, onClose, ownSessionId, liveSessions, 
           {!autoScroll ? <Button className="pas-rt-jump" data-testid="pas-rt-jump-latest" data-new={hasNew || undefined}
             onClick={() => { jump(); threadRef.current?.focus({ preventScroll: true }); }}>{t("persistent.thread.latest")}</Button> : null}
         </div>
+        {controller.detail?.progressError && active ? <CardProgressError onRetry={()=>void useCardStore.getState().loadCard(active.cardId).catch(()=>undefined)}/> : null}
         <PasThreadDecideBox controller={controller} agenda={active} undoButtonRef={undoButtonRef} onLayoutChange={keepLatest} />
       </div>
     </div>

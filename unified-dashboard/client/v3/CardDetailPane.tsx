@@ -15,6 +15,7 @@ import { FolderTitleEditor } from "./FolderTitleEditor";
 import { CardSessionHistory, type CardSessionSelection } from "./CardSessionHistory";
 import { DetailTabs } from "./DetailTabs";
 import { CardTimeline } from "./CardTimeline";
+import { CardProgressError } from "./CardProgressError";
 import { CardQuestionNotice, isOpenCardQuestion } from "./CardQuestionBlock";
 import { cardDetailTargetScope, cardQuestionTargetGeneration, clearCardQuestionTarget, setCardQuestionTarget, useCardQuestionTarget } from "./card-question-target";
 import { CardCommentInput } from "./CardCommentInput";
@@ -54,7 +55,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
  const surface=useRef<HTMLElement>(null);
  const webglActive=useGlassSurface(surface,{enabled:true});
  const tabId=useId();
- const [tab,setTab]=useState<"items"|"comments"|"sessions"|"notes">(()=>card?.items?.length?"items":"comments");
+ const [tab,setTab]=useState<"items"|"comments"|"sessions"|"notes">("comments");
  const initializedTabForCard=useRef<string|null>(null);
  const [targetItemId,setTargetItemId]=useState<number|null>(null);
  const [sentNotice,setSentNotice]=useState(false);
@@ -89,7 +90,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
  useEffect(()=>{
   if(!card||initializedTabForCard.current===cardId)return;
   initializedTabForCard.current=cardId;
-  setTab(card.items?.length?"items":"comments");setTargetItemId(null);setSentNotice(false);setUnreadComments(false);
+  setTab("comments");setTargetItemId(null);setSentNotice(false);setUnreadComments(false);
  },[cardId,card]);
  const cardAvailable=Boolean(card),questionCount=detail?.questions.length??0,reportCount=detail?.reports.length??0,commentCount=detail?.comments?.filter(comment=>comment.kind!=="note").length??0;
  useEffect(()=>{
@@ -188,8 +189,8 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
   return accessibleLabel?<><span aria-hidden="true">{short}</span><span className="sr-only">{accessibleLabel}</span></>:short;
  };
  const tabs=[
+  ["comments",<span className="v3-card-tab-label">{t("cards.commentTab")}{unreadComments?<span className="v3-card-tab-dot" aria-label={t("cards.newComment")}/>:null}</span>],
   ["items",<span className="v3-card-tab-label">{tabLabel(t("cards.checkItemsTab"),t("cards.checkItems"))}{itemSummary.toReviewCount>0?<span className="v3-card-tab-count">{itemSummary.toReviewCount}</span>:null}</span>],
-  ["comments",<span className="v3-card-tab-label">{tabLabel(t("cards.commentTab"),t("cards.comment"))}{unreadComments?<span className="v3-card-tab-dot" aria-label={t("cards.newComment")}/>:null}</span>],
   ["sessions",<span className="v3-card-tab-label">{tabLabel(t("cards.sessionTab"),t("cards.session"))}{detail?.sessions.length?<span className="v3-card-tab-total">{detail.sessions.length}</span>:null}</span>],
   ["notes",<span className="v3-card-tab-label">{t("cards.notes")}{detail?.notes?.length?<span className="v3-card-tab-total">{detail.notes.length}</span>:null}</span>],
  ] as const;
@@ -231,6 +232,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
    </div>
   </div>
   <div className="v3-card-composer-slot" ref={dock}>
+   {tab==="comments"&&detail?.progressError?<CardProgressError onRetry={()=>void useCardStore.getState().loadCard(cardId,t).catch(()=>undefined)}/>:null}
    {targetItemId!==null?<div className="v3-card-target-notice" role="status"><span>{t("cards.itemTarget", {number:targetItemId,title:targetItem?.title??t("cards.item")})}</span><button type="button" aria-label={t("cards.clearCommentTarget")} onClick={()=>{setTargetItemId(null);requestFocus();}}>{t("cards.clear")}</button></div>:null}
    {targetItemId===null&&validTarget?<CardQuestionNotice label={validTarget.kind==="ask"?t("cards.askBack"):t("cards.appendTo", {answer:validTarget.label})} onClear={clearQuestionTarget}/>:null}
    {sentNotice?<div className="v3-card-sent-notice" role="status">{t("cards.sent")} <button type="button" onClick={()=>changeTab("comments")}>{t("cards.viewInComments")}</button></div>:null}

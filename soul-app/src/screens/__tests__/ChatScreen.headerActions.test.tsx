@@ -25,6 +25,7 @@ jest.mock('../../components/chat/StatusDot', () => {
   const ReactModule = require('react');
   const { View } = require('react-native');
   return {
+    STATUS_DOT_SIZE: 8,
     StatusDot: () => ReactModule.createElement(View, { testID: 'mock-chat-status-dot' }),
   };
 });
@@ -104,6 +105,18 @@ test('session이 있는 phone Chat header menu는 44×44 touch target과 기존 
 
   fireEvent.press(menu);
   expect(mockOpenSessionMenu).toHaveBeenCalledWith({ sessionId: 'session-1' });
+});
+
+test('카드 채팅의 긴 제목은 머리 단추를 위한 공간을 남기고 말줄임한다', () => {
+  useSessionStore.setState({ sessions: { 'session-long': { agentSessionId: 'session-long', displayName: '아주 긴 카드 세션 이름 '.repeat(8), status: 'running', createdAt: '', updatedAt: '' } as Session } });
+  const navigation = { getParent: jest.fn(), navigate: jest.fn(), setOptions: jest.fn(), setParams: jest.fn() };
+  render(<PhonePanelHistoryProvider><ChatScreen route={{ key: 'chat-long', name: 'Chat', params: { sessionId: 'session-long', cardChat: true } } as any} navigation={navigation as any} /></PhonePanelHistoryProvider>);
+  const options = navigation.setOptions.mock.calls.at(-1)?.[0];
+  const header = render(React.createElement(options.headerTitle));
+  const title = header.getByText('아주 긴 카드 세션 이름 '.repeat(8));
+  expect(title.props.numberOfLines).toBe(1);
+  expect(title.props.ellipsizeMode).toBe('tail');
+  expect(StyleSheet.flatten(title.props.style).maxWidth).toBeGreaterThan(0);
 });
 
 test('header 선렌더 뒤 focus history가 바뀌어도 press 순간 최신 FolderTab으로 돌아간다', () => {

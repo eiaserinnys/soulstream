@@ -81,6 +81,16 @@ test('요청 legacy 이미지는 원문 URL을 그대로 쓰고 명시 URL 문�
   expect(screen.getByTestId('card-request-image-0').props.source.uri).toContain('context_id=explicit');
 });
 
+test('접힌 작업 이력 글에서도 첨부 이미지를 열 수 있다', async () => {
+  const detail = { card: cardFixture(), sessions: [], questions: [], reports: [], comments: [{
+    id: 'attached-comment', cardId: 'card-1', authorKind: 'user' as const, authorId: 'user', sessionId: null,
+    kind: 'comment' as const, body: `확인해 주세요.\n\n![사진](${url('image')})`, createdAt: '2026-10-01T00:00:01Z',
+  }] };
+  const screen = render(<ContentLinkProvider><CardTimeline detail={detail} onChooseAnswer={() => {}} /></ContentLinkProvider>);
+  fireEvent.press(screen.getByTestId('card-request-image-0'));
+  await waitFor(() => expect(metadata).toHaveBeenCalledWith('image', context));
+});
+
 test('채팅 보기 창은 이미지 다음 파일 행의 실제 표시 순서로 넘긴다', () => {
   const image = { key: 'image', name: '사진', previewKind: 'image', readContext: context, mimeType: null, byteSize: null,
     source: { kind: 'ready', attachmentId: 'image', previewUrl: url('image'), originalUrl: url('image') } };

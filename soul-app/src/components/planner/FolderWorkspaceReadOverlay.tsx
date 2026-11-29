@@ -76,7 +76,7 @@ export function CardDetailPane({ api, cardId, detailWidth, hideRightBorder = fal
   </View>;
 }
 
-export function CardConversationPane({ active, sessionId, onClose, hideChat = false, ownsSessionConnection = true, chatHeaderLeading, back }: {
+export function CardConversationPane({ active, sessionId, onClose, hideChat = false, ownsSessionConnection = true, chatHeaderLeading, back, cardChat = false, cardId }: {
   active: boolean;
   sessionId?: string | null;
   onClose?: () => void;
@@ -84,12 +84,16 @@ export function CardConversationPane({ active, sessionId, onClose, hideChat = fa
   ownsSessionConnection?: boolean;
   chatHeaderLeading?: React.ReactNode;
   back?: React.ReactNode;
+  cardChat?: boolean;
+  cardId?: string | null;
 }) {
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
+  const detail = useCardStore(state => cardId ? state.details[cardId] : undefined);
+  const cardSessionCount = detail ? new Set([detail.card.assigneeSessionId, ...detail.sessions.map(session => session.agentSessionId)].filter(Boolean)).size : undefined;
   return <View testID="task-workspace-chat-pane" style={styles.chatPane}>
     {hideChat ? null : <ChatPane active={active} sessionId={sessionId} onClose={onClose}
-      ownsSessionConnection={ownsSessionConnection} headerLeading={back ?? chatHeaderLeading} />}
+      ownsSessionConnection={ownsSessionConnection} headerLeading={back ?? chatHeaderLeading} presentation={cardChat ? 'manuscript' : 'default'} cardSessionCount={cardSessionCount} />}
   </View>;
 }
 
@@ -292,6 +296,8 @@ export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, act
       /> : null}
       {step === 'chat' ? <CardConversationPane
         active={active}
+        cardChat={!!cardId}
+        cardId={cardId}
         sessionId={selectedSessionId}
         onClose={onClose}
         ownsSessionConnection={ownsSessionConnection}
@@ -315,7 +321,7 @@ export function CardDetailChatPanes({ api, cardId, active, detailWidth, onClose,
 }) {
   return <>
     <CardDetailPane api={api} cardId={cardId} detailWidth={detailWidth} active={active} onClose={onClose} onOpenSession={onOpenSession} />
-    <CardConversationPane active={active} sessionId={sessionId} onClose={onCloseChat} hideChat={hideChat} ownsSessionConnection={ownsSessionConnection} />
+    <CardConversationPane active={active} cardChat cardId={cardId} sessionId={sessionId} onClose={onCloseChat} hideChat={hideChat} ownsSessionConnection={ownsSessionConnection} />
   </>;
 }
 
@@ -415,13 +421,9 @@ function FolderWorkspaceOverlayContent({ host, parentWidth }: { host: 'root' | '
     useUIStore.getState().openFolderOverlay(projectPageId);
   };
 
-  // Feed-selected sessions win once; normal card opens keep assignee-first behavior.
   useEffect(() => {
     if (!visible || !cardId || !detail || cardSessionSelectionHandled) return;
-    const assigneeSessionId = detail.card.assigneeKind === 'session'
-      ? detail.card.assigneeSessionId
-      : null;
-    initializeCardSessionSelection(cardId, initialCardSessionId || assigneeSessionId || null);
+    initializeCardSessionSelection(cardId, initialCardSessionId || null);
   }, [
     visible,
     cardId,
@@ -465,7 +467,7 @@ function FolderWorkspaceOverlayContent({ host, parentWidth }: { host: 'root' | '
             onOpenSession={setActiveSessionId}
             onOpenFolder={openFolder}
           />
-          <CardConversationPane active={visible} />
+          <CardConversationPane active={visible} cardChat={!!cardId} cardId={cardId} />
         </>
       )}</DuoTopBandRailScope>
     </CardPanelOverlayFrame>
