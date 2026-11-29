@@ -37,6 +37,19 @@ describe("context compiler golden parity", () => {
     globalThis.fetch = originalFetch;
   });
 
+  it("records 27,323 Korean UTF-16 units without deriving tokens for the source or total", async () => {
+    const markdown = "규".repeat(27_323);
+    globalThis.fetch = vi.fn(async () => Response.json({ markdown }));
+    const compiled = await compileContexts(config, [{ nodeId: "rules", depth: 5, titlesOnly: false }], silentLogger);
+
+    expect(compiled.assembled).toBe(formatAtomContext(markdown));
+    expect(compiled.manifest).toMatchObject({
+      total_chars: compiled.assembled?.length,
+      total_token_estimate: null,
+      sources: [expect.objectContaining({ chars: 27_323, token_estimate: null })],
+    });
+  });
+
   const cases: Array<{ name: string; spec: AtomContextSpec; expectedQuery: string; expectedMarkdown: string }> = [
     {
       name: "depth full",
@@ -76,8 +89,8 @@ describe("context compiler golden parity", () => {
       expect(compiled.materialParts).toContainEqual(expect.objectContaining({
         category: "soulstream_injection",
         source_key: `source/atom/${golden.spec.nodeId}/0`,
-        approximate_tokens: compiled.manifest.sources[0]?.token_estimate,
-        estimate_source: "manifest",
+        approximate_tokens: null,
+        estimate_source: null,
       }));
       expect(compiled.sections).toHaveLength(1);
       expect(compiled.sections[0]?.source).toMatchObject({
@@ -191,7 +204,7 @@ describe("context compiler golden parity", () => {
       compiler_version: CONTEXT_COMPILER_VERSION,
       source_count: 3,
       total_chars: compiled.assembled?.length,
-      total_token_estimate: Math.ceil((compiled.assembled?.length ?? 0) / 4),
+      total_token_estimate: null,
       sources: [
         {
           id: "node-ok",
@@ -206,7 +219,7 @@ describe("context compiler golden parity", () => {
           priority: 0,
           never_truncate: false,
           chars: 4,
-          token_estimate: 1,
+          token_estimate: null,
           status: "ok",
           truncated: false,
           anchor_count: 0,
@@ -266,6 +279,7 @@ describe("context compiler golden parity", () => {
     expect(merged).toMatchObject({
       compiler_version: CONTEXT_COMPILER_VERSION,
       source_count: 2,
+      total_token_estimate: null,
       sources: [
         expect.objectContaining({ node_id: "agent" }),
         expect.objectContaining({ node_id: "folder" }),
@@ -340,13 +354,13 @@ describe("context compiler applies_when filter", () => {
     expect(compiled.manifest).toMatchObject({
       source_count: 1,
       total_chars: 0,
-      total_token_estimate: 0,
+      total_token_estimate: null,
       sources: [{
         node_id: "node-filtered",
         applies_when: appliesWhen,
         status: "filtered",
         chars: 0,
-        token_estimate: 0,
+        token_estimate: null,
         truncated: false,
         anchor_count: 0,
       }],

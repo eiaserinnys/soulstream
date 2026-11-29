@@ -168,7 +168,7 @@ export interface OverviewSource {
   mode: string;
   depth: number;
   chars: number;
-  token_estimate: number;
+  token_estimate: number | null;
   status: string;
   documents: OverviewDocument[];
 }

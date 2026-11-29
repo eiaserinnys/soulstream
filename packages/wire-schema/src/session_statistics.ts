@@ -150,9 +150,11 @@ export interface UsageStatsOverview {
 export interface UsageStatsInputPart {
   category: string;
   source_key: string | null;
+  /** Observed text length in UTF-16 code units. Omitted by older servers. */
+  raw_chars_utf16?: number | null;
   /** Estimate for this known source; hidden harness material is unobserved with this and share null. */
   approximate_tokens: number | null;
-  /** Share uses the sum of known parts in this scope as its denominator, separate from provider input. */
+  /** Legacy token-estimate share. Character shares use raw_chars_utf16 and observed_chars_utf16. */
   share: number | null;
   measurement: "reported" | "calibrated_estimate" | "estimate" | "unobserved";
 }
@@ -162,6 +164,8 @@ export interface UsageStatsInputMaterial {
   unit: "approximate_tokens";
   estimate_method: "utf16_chars_div4_ceil_v1";
   method: "combined_visible";
+  /** Sum of observed text lengths. Omitted by older servers. */
+  observed_chars_utf16?: number | null;
   /** Sum of known material parts only; it is not provider-reported input usage. */
   observed_approximate_tokens: number | null;
   parts: UsageStatsInputPart[];

@@ -244,9 +244,11 @@ for (const [width, height] of [[1440, 900], [1920, 1080], [1024, 768], [768, 102
 for (const width of [360, 768, 1440]) {
   test(`s7 source metadata ${width}`, async ({ page }) => {
     await open(page, width, width === 360 ? 780 : 900);
+    await expect(page.getByTestId("agent-context-assembly").getByRole("button", { name: /^전체\s*[\d,]+자$/ })).toBeVisible();
     await openBody(page, "공통 지침과 아주 긴 제목");
     const metadata = page.getByTestId("agent-context-assembly-detail").locator("p").first();
-    await expect(metadata).toContainText("토큰");
+    await expect(metadata).toContainText(/\d자/);
+    await expect(metadata).not.toContainText("토큰");
     const sizes = await metadata.evaluate(element => ({ width: element.clientWidth, scroll: element.scrollWidth, text: element.textContent }));
     console.log(`metadata ${width}: ${JSON.stringify(sizes)}`);
     expect(sizes.scroll).toBeLessThanOrEqual(sizes.width + 1);

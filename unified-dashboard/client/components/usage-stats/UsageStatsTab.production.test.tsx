@@ -360,6 +360,30 @@ function dayDetail(totalTokens: number): UsageStatsDayDetail {
   };
 }
 
+it("shows the recorded character counts for new and legacy input parts", async () => {
+  const detail = dayDetail(50_053);
+  detail.input_material.observed_chars_utf16 = 27_331;
+  detail.input_material.observed_approximate_tokens = 6_831;
+  detail.input_material.parts = [
+    { category: "soulstream_injection", source_key: "atom", raw_chars_utf16: 27_323, approximate_tokens: 6_831, share: 1, measurement: "estimate" },
+    { category: "user_prompt", source_key: "user", raw_chars_utf16: 8, approximate_tokens: null, share: null, measurement: "unobserved" },
+    { category: "harness_internal", source_key: null, raw_chars_utf16: null, approximate_tokens: null, share: null, measurement: "unobserved" },
+  ];
+  request.mockImplementation(input => Promise.resolve(String(input).includes("/days/")
+    ? jsonResponse(detail)
+    : jsonResponse(overview(50_053))));
+
+  await act(async () => root.render(<UsageStatsTab request={request} />));
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-bucket-index="1"]')!.click());
+
+  const material = document.querySelector(".usage-stats-input-material")!;
+  expect(material.querySelector(".usage-stats-input-total")?.textContent).toBe("27,331자");
+  expect(material.textContent).toContain("27,323자");
+  expect(material.textContent).toContain("8자");
+  expect(material.textContent).toContain("관측 안 됨");
+  expect(material.textContent).not.toContain("6,831");
+});
+
 it("shows an untranslated input category as its raw name", async () => {
   const category = "provider_extension";
   vi.spyOn(soulUi, "groupUsageStatsInputMaterial").mockReturnValue([{

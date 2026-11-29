@@ -52,6 +52,7 @@
     "unobserved": "未观测",
     "estimated": "估算约 {{value}} 个令牌",
     "approximate": "约 {{value}} 个令牌",
+    "characters": "{{value}} 个字符",
     "unknownProvider": "提供方未知",
     "unknownModel": "模型未知",
     "otherFolders": "其他",

@@ -124,6 +124,7 @@ export function buildSessionStatisticsMaterial(
     category: string;
     sourceKey: string | null;
     measurement: UsageStatsInputPart["measurement"];
+    chars: number | null;
     tokens: number;
     hasTokens: boolean;
   }>();
@@ -136,12 +137,16 @@ export function buildSessionStatisticsMaterial(
       category,
       sourceKey: fact.source_key,
       measurement,
+      chars: null,
       tokens: 0,
       hasTokens: false,
     };
     if (fact.approximate_tokens !== null) {
       group.tokens += fact.approximate_tokens;
       group.hasTokens = true;
+    }
+    if (fact.raw_chars_utf16 !== null) {
+      group.chars = (group.chars ?? 0) + fact.raw_chars_utf16;
     }
     grouped.set(key, group);
   }
@@ -155,6 +160,7 @@ export function buildSessionStatisticsMaterial(
     .map((group) => ({
       category: group.category,
       source_key: group.sourceKey,
+      raw_chars_utf16: group.chars,
       approximate_tokens: group.hasTokens ? group.tokens : null,
       share: hasKnownTotal && knownTotal > 0 && group.hasTokens ? group.tokens / knownTotal : null,
       measurement: group.measurement,
@@ -162,6 +168,7 @@ export function buildSessionStatisticsMaterial(
   parts.push({
     category: "harness_internal",
     source_key: null,
+    raw_chars_utf16: null,
     approximate_tokens: null,
     share: null,
     measurement: "unobserved",
@@ -181,6 +188,8 @@ export function buildSessionStatisticsMaterial(
       unit: "approximate_tokens",
       estimate_method: "utf16_chars_div4_ceil_v1",
       method: "combined_visible",
+      observed_chars_utf16: parts.reduce<number | null>((sum, part) =>
+        part.raw_chars_utf16 == null ? sum : (sum ?? 0) + part.raw_chars_utf16, null),
       observed_approximate_tokens: hasKnownTotal ? knownTotal : null,
       parts,
       calibration: {

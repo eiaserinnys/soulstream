@@ -6,7 +6,8 @@
     "research": "調査要約",
     "largeTable": "長い表",
     "flow": "流れ",
-    "media": "画像とHTML"
+    "media": "画像とHTML",
+    "live": "リアルタイム連携"
   },
   "shortLabelWithFull": "{{short}}（{{full}}）",
   "chat": {

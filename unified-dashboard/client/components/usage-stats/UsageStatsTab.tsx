@@ -26,7 +26,7 @@ import { SettingsAlert, SettingsGroupBox } from "../config/SettingsListDetail";
 import { UsageShareRow } from "./UsageShareRow";
 import { UsageStackedBars, type UsageChartSeries } from "./UsageStackedBars";
 import { ALL_USAGE_STATS_FILTER, useUsageStats, type UsageStatsFilter } from "./useUsageStats";
-import { approximateTokens, usageCacheSplit, usageCoverage, usageDate, usagePeriod, usageValue } from "./usage-format";
+import { inputSize, usageCacheSplit, usageCoverage, usageDate, usagePeriod, usageValue } from "./usage-format";
 import "./usage-stats.css";
 
 type Metric = "tokens" | "cost";
@@ -404,12 +404,12 @@ function InputMaterial({ detail }: { detail: UsageStatsDayDetail }) {
   const material = detail.input_material;
   const rows = groupUsageStatsInputMaterial(material);
   return <div className="usage-stats-input-material">
-    <p className="usage-stats-input-total" data-v3-selectable-content="true">{approximateTokens(material.observed_approximate_tokens, true, false, t, locale)}</p>
+    <p className="usage-stats-input-total" data-v3-selectable-content="true">{inputSize(material.observed_approximate_tokens, material.observed_chars_utf16, true, false, t, locale)}</p>
     <div className="usage-stats-share-list">
       {rows.map(row => <UsageShareRow
         key={row.category}
         name={t(`admin.stats.${row.category}`, { defaultValue: row.category })}
-        value={approximateTokens(row.approximate_tokens, row.category === "harness_internal", row.partial, t, locale)}
+        value={inputSize(row.approximate_tokens, row.raw_chars_utf16, row.category === "harness_internal", row.partial, t, locale)}
         share={row.share}
         color={row.category === "harness_internal" ? undefined : "var(--v3-accent)"}
       />)}

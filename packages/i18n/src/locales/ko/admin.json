@@ -52,6 +52,7 @@
     "unobserved": "관측 안 됨",
     "estimated": "추정 약 {{value}} 토큰",
     "approximate": "약 {{value}} 토큰",
+    "characters": "{{value}}자",
     "unknownProvider": "공급자 미확인",
     "unknownModel": "모델 미상",
     "otherFolders": "기타",

@@ -90,8 +90,8 @@ describe("formatContextItemsWithMaterial", () => {
       category: "soulstream_injection",
       source_key: "context/0/content",
       raw_chars_utf16: "hello 😀".length,
-      approximate_tokens: 2,
-      estimate_source: "derived_chars",
+      approximate_tokens: null,
+      estimate_source: null,
     }));
   });
 
@@ -121,7 +121,7 @@ describe("formatContextItemsWithMaterial", () => {
       .toBe(result.text.length);
   });
 
-  it("prefers stored token estimates, including nonzero values, and derives only when absent", () => {
+  it("preserves stored token estimates and leaves an unmeasured input unset", () => {
     expect(createInputMaterialPart("user_prompt", "stored-zero", "12345", 0)).toMatchObject({
       raw_chars_utf16: 5,
       approximate_tokens: 0,
@@ -132,10 +132,15 @@ describe("formatContextItemsWithMaterial", () => {
       approximate_tokens: 17,
       estimate_source: "manifest",
     });
-    expect(createInputMaterialPart("user_prompt", "derived", "12345")).toMatchObject({
+    expect(createInputMaterialPart("user_prompt", "english", "hello")).toMatchObject({
       raw_chars_utf16: 5,
-      approximate_tokens: 2,
-      estimate_source: "derived_chars",
+      approximate_tokens: null,
+      estimate_source: null,
+    });
+    expect(createInputMaterialPart("soulstream_injection", "korean", "규".repeat(27_323))).toMatchObject({
+      raw_chars_utf16: 27_323,
+      approximate_tokens: null,
+      estimate_source: null,
     });
   });
 });

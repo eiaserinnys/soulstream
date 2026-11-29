@@ -572,9 +572,11 @@ describe("session statistics coverage aggregation", () => {
     );
 
     expect(result.input_material.observed_approximate_tokens).toBe(2);
+    expect(result.input_material.observed_chars_utf16).toBe(32);
     expect(result.input_material.parts).toContainEqual({
       category: "user_prompt",
       source_key: "input/user",
+      raw_chars_utf16: 16,
       approximate_tokens: 2,
       share: 1,
       measurement: "estimate",
@@ -582,6 +584,7 @@ describe("session statistics coverage aggregation", () => {
     expect(result.input_material.parts).toContainEqual({
       category: "user_prompt",
       source_key: "input/hidden",
+      raw_chars_utf16: 8,
       approximate_tokens: null,
       share: null,
       measurement: "unobserved",
@@ -589,6 +592,7 @@ describe("session statistics coverage aggregation", () => {
     expect(result.input_material.parts).toContainEqual({
       category: "user_prompt",
       source_key: "input/observed-zero",
+      raw_chars_utf16: 8,
       approximate_tokens: 0,
       share: 0,
       measurement: "estimate",

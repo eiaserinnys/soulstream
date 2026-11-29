@@ -84,7 +84,12 @@ function mergeMaterial(read: SessionStatisticsReadResult, date: string, values: 
       if (part.category === "harness_internal") continue;
       const key = JSON.stringify([part.category, part.source_key, part.measurement]);
       const prior = parts.get(key);
-      parts.set(key, { ...part, approximate_tokens: knownSum(prior?.approximate_tokens ?? null, part.approximate_tokens), share: null });
+      parts.set(key, {
+        ...part,
+        raw_chars_utf16: knownSum(prior?.raw_chars_utf16 ?? null, part.raw_chars_utf16 ?? null),
+        approximate_tokens: knownSum(prior?.approximate_tokens ?? null, part.approximate_tokens),
+        share: null,
+      });
     }
   }
   const total = [...parts.values()].reduce<number | null>((sum, part) => knownSum(sum, part.approximate_tokens), null);
@@ -95,6 +100,7 @@ function mergeMaterial(read: SessionStatisticsReadResult, date: string, values: 
     return 0;
   }).map(part => ({ ...part, share: total !== null && total > 0 && part.approximate_tokens !== null ? part.approximate_tokens / total : null }));
   return { tool_calls: toolCalls, input_material: { ...empty.input_material,
+    observed_chars_utf16: values.reduce<number | null>((sum, value) => knownSum(sum, value.input_material.observed_chars_utf16 ?? null), null),
     observed_approximate_tokens: total,
     parts: [...sorted, ...empty.input_material.parts], coverage,
     calibration: { ...empty.input_material.calibration, reasons: [...new Set([...empty.input_material.calibration.reasons, ...reasons])].sort() },

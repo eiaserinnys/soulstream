@@ -52,6 +52,7 @@
     "unobserved": "未観測",
     "estimated": "推定{{value}}トークン",
     "approximate": "約{{value}}トークン",
+    "characters": "{{value}}文字",
     "unknownProvider": "プロバイダー未確認",
     "unknownModel": "モデル不明",
     "otherFolders": "その他",

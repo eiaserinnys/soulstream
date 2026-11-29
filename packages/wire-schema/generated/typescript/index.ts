@@ -1467,7 +1467,7 @@ export interface SSEEventContextUsage {
   [k: string]: unknown;
 }
 /**
- * SSE: 신규 세션의 컨텍스트 컴파일 명세와 관측 실적. token_estimate는 자수 기반 근사값이다.
+ * SSE: 신규 세션의 컨텍스트 컴파일 명세와 UTF-16 길이. 이전 이벤트의 토큰 추정 필드는 자수 기반 근사값이다.
  */
 export interface SSEEventContextManifest {
   type: "context_manifest";
@@ -1476,9 +1476,9 @@ export interface SSEEventContextManifest {
   source_count: number;
   total_chars: number;
   /**
-   * 주입된 총 자수를 4로 나눈 올림 근사값.
+   * 이전 이벤트의 총 자수 기반 추정값. 새 이벤트는 null.
    */
-  total_token_estimate: number;
+  total_token_estimate: number | null;
   sources: {
     id: string;
     label: string;
@@ -1499,9 +1499,9 @@ export interface SSEEventContextManifest {
     };
     chars: number;
     /**
-     * 소스 렌더 자수를 4로 나눈 올림 근사값.
+     * 이전 이벤트의 소스 자수 기반 추정값. 새 이벤트는 null.
      */
-    token_estimate: number;
+    token_estimate: number | null;
     status: "ok" | "empty" | "error" | "filtered";
     truncated: boolean;
     anchor_count: number;

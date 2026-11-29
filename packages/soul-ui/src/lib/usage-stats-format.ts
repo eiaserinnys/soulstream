@@ -49,6 +49,12 @@ export function formatUsageStatsApproximateTokens(value: number | null, observed
   return `${observed ? "추정 " : ""}약 ${value.toLocaleString("ko-KR")}${partial ? "+" : ""} 토큰`;
 }
 
+export function formatUsageStatsInputSize(tokens: number | null, chars: number | null | undefined, observed = false, partial = false): string {
+  if (chars === undefined) return formatUsageStatsApproximateTokens(tokens, observed, partial);
+  if (chars === null || (partial && chars === 0)) return observed ? "관측 안 됨" : "미기록";
+  return `${chars.toLocaleString("ko-KR")}${partial ? "+" : ""}자`;
+}
+
 export function formatUsageStatsValue(
   metrics: {
     total_tokens: number | null;

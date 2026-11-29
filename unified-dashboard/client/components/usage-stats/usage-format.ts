@@ -72,8 +72,10 @@ export function usageCoverage(priced: number | null, observed: number | null, pa
   return t("admin.stats.pricedCoverage", { percent: new Intl.NumberFormat(locale, { style: "percent" }).format(priced / observed) });
 }
 
-export function approximateTokens(value: number | null, observed: boolean, partial: boolean, t: AdminTranslate, locale: string | undefined): string {
+export function inputSize(tokens: number | null, chars: number | null | undefined, observed: boolean, partial: boolean, t: AdminTranslate, locale: string | undefined): string {
+  const value = chars === undefined ? tokens : chars;
   if (value === null) return t(observed ? "admin.stats.unobserved" : "admin.stats.missingUsage");
   if (partial && value === 0) return t("admin.stats.missingUsage");
-  return t(observed ? "admin.stats.estimated" : "admin.stats.approximate", { value: `${value.toLocaleString(locale)}${partial ? "+" : ""}` });
+  const key = chars !== undefined ? "admin.stats.characters" : observed ? "admin.stats.estimated" : "admin.stats.approximate";
+  return t(key, { value: `${value.toLocaleString(locale)}${partial ? "+" : ""}` });
 }
