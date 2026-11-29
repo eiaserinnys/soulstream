@@ -9,7 +9,7 @@ install_defaults: {"backends":{"claude":"claude-opus","codex":"codex-6.2-sol","a
 
 summary_defaults:
   turn: {model_presets: [codex-6-luna, gemini-4-hydrogen, claude-haiku]}
-  session: {model_presets: [claude-sonnet, codex-6.1-terra]}
+  session: {model_presets: [claude-sonnet, gemini-4-neon, codex-6.1-terra]}
 
 task_defaults:
   turn_summary: {model_preset: codex-5.6-terra}

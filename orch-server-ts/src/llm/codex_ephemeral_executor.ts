@@ -27,6 +27,7 @@ export type CodexEphemeralErrorCode =
   | "CODEX_EXEC_FAILED";
 
 const CODEX_USAGE_LIMIT_PATTERN = /usage limit/i;
+const CODEX_AUTH_FAILURE_PATTERN = /401 Unauthorized: Missing bearer or basic authentication in header/i;
 const CODEX_FAILURE_MESSAGE_MAX_CHARS = 500;
 
 export interface CodexEphemeralUsage {
@@ -256,9 +257,11 @@ function codexExecFailure(
     .filter((part) => part.length > 0)
     .join("\n");
   return new CodexAttemptError(
-    failureMessage !== null && CODEX_USAGE_LIMIT_PATTERN.test(failureMessage)
-      ? "CODEX_USAGE_LIMIT"
-      : "CODEX_EXEC_FAILED",
+    CODEX_AUTH_FAILURE_PATTERN.test(`${failureMessage ?? ""}\n${stderr}`)
+      ? "CODEX_UNAVAILABLE"
+      : failureMessage !== null && CODEX_USAGE_LIMIT_PATTERN.test(failureMessage)
+        ? "CODEX_USAGE_LIMIT"
+        : "CODEX_EXEC_FAILED",
     `codex exec exited ${code}: ${body}`,
   );
 }
@@ -504,7 +507,7 @@ export class CodexEphemeralExecutor {
             ...(parsed.usage === undefined ? {} : { usage: parsed.usage }),
           };
         }
-        if (isCodexUsageLimitError(lastError)) break;
+        if (isCodexUsageLimitError(lastError) || classifyAttemptError(lastError).code === "CODEX_UNAVAILABLE") break;
       } catch (error) {
         lastError = error;
       } finally {

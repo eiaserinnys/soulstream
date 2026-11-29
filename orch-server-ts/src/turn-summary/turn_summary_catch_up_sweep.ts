@@ -136,7 +136,7 @@ export class TurnSummaryCatchUpSweep {
               limitMessage: usageLimit.message,
               err: outcome.error,
             },
-            "Turn summary catch-up stopped: usage limit",
+            `Turn summary catch-up stopped: ${String(usageLimit.code)}`,
           );
           break;
         }

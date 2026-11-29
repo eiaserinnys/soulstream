@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { AntigravityEphemeralExecutionError } from "../src/llm/antigravity_ephemeral_executor.js";
+import { AntigravityEphemeralExecutionError, AntigravityEphemeralExecutor } from "../src/llm/antigravity_ephemeral_executor.js";
+import { CodexEphemeralExecutor, NodeCodexExecProcess } from "../src/llm/codex_ephemeral_executor.js";
 
 import {
   CodexEphemeralExecutionError,
@@ -15,6 +16,26 @@ const config = parseOrchServerConfig({
 });
 
 describe("ephemeral LLM routes", () => {
+  it.each(["codex", "antigravity"] as const)("returns 503 for %s authentication failure", async (backend) => {
+    const codexProcess = new NodeCodexExecProcess();
+    const generator = new CodexEphemeralExecutor({ codexPath: process.execPath, processPort: {
+      execute: (invocation, prompt, timeout, signal) => codexProcess.execute({ ...invocation,
+        args: ["-e", `console.log(JSON.stringify({type:"turn.failed",error:{message:"unexpected status 401 Unauthorized: Missing bearer or basic authentication in header"}})); process.exit(1)`],
+      }, prompt, timeout, signal),
+    } });
+    const antigravityGenerator = new AntigravityEphemeralExecutor({ agyPath: "agy", processPort: {
+      execute: async () => ({ stdout: JSON.stringify({ event: "result", result: {
+        status: "ERROR", error: "authentication failed or timed out" } }),
+        stderr: "Error: authentication required. Run 'agy' to log in, then retry.", exitCode: 1 }),
+    } });
+    const app = createApp({ config, ephemeralLlmRoutes: { authBearerToken: "service-token", nodeCredentials: null,
+      generator, antigravityGenerator } });
+    const response = await app.inject({ method: "POST", url: "/api/llm/ephemeral",
+      headers: { authorization: "Bearer service-token" }, payload: { prompt: "hello", model: "test-model", backend } });
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toMatchObject({ detail: { error: { code: `${backend.toUpperCase()}_UNAVAILABLE` } } });
+    await app.close();
+  });
   it.each([undefined, "codex", "antigravity"] as const)("selects backend %s with the existing response contract", async (backend) => {
     const result = { content: '{"reply":"hello"}', model: "chosen", latencyMs: 12, attempts: 1,
       spawnDurationMs: 10, peakConcurrentSpawns: 1, usage: { input_tokens: 3, output_tokens: 2 } };

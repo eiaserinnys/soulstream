@@ -166,6 +166,22 @@ describe("Codex ephemeral query-only execution", () => {
     expect((await readFile(counter, "utf8")).trim().split("\n")).toHaveLength(1);
   });
 
+  it.each(["stdout", "stderr"])("classifies unauthenticated CLI output on %s without retrying", async (channel) => {
+    const directory = await mkdtemp(join(tmpdir(), "codex-auth-"));
+    temporaryDirectories.push(directory);
+    const script = join(directory, "fake-codex.sh");
+    const message = "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header";
+    const line = channel === "stdout"
+      ? `printf '%s\\n' '${JSON.stringify({ type: "turn.failed", error: { message } })}'`
+      : `printf '%s\\n' '${message}' >&2`;
+    await writeFile(script, ["#!/bin/sh", line, "exit 1"].join("\n"), { mode: 0o755 });
+    const executor = new CodexEphemeralExecutor({ codexPath: script });
+    await expect(executor.generate({ prompt: "hi", model: "test-model", reasoningEffort: "low",
+      timeoutMs: 1_000, maxAttempts: 3, concurrencyLimit: 1 })).rejects.toMatchObject({
+      code: "CODEX_UNAVAILABLE", message: expect.stringContaining("401 Unauthorized"), metrics: { attempts: 1 },
+    });
+  });
+
   it("kills and reaps an active child when its signal aborts", async () => {
     const directory = await mkdtemp(join(tmpdir(), "codex-abort-test-"));
     temporaryDirectories.push(directory);

@@ -44,6 +44,7 @@ class AntigravityAttemptError extends Error {
   }
 }
 const rateLimitPattern = /\b429\b|RESOURCE_EXHAUSTED|quota|rate[ _-]?limit/i;
+const authFailurePattern = /authentication (?:failed or timed out|required)/i;
 
 function parseOutput(stdout: string, stderr: string, exitCode: number | null,
   model: string, structured: boolean): Pick<CodexExecGenerateResult, "content" | "model" | "usage"> {
@@ -62,11 +63,15 @@ function parseOutput(stdout: string, stderr: string, exitCode: number | null,
     }
   } catch (error) {
     if (rateLimitPattern.test(stderr)) throw new AntigravityAttemptError("ANTIGRAVITY_RATE_LIMITED", stderr.slice(-1000));
+    if (authFailurePattern.test(stderr)) throw new AntigravityAttemptError("ANTIGRAVITY_UNAVAILABLE", stderr.slice(-1000));
     throw new AntigravityAttemptError("ANTIGRAVITY_INVALID_OUTPUT", "agy produced invalid NDJSON", error);
   }
   const failureText = [result?.status === "SUCCESS" ? result.error : JSON.stringify(result), ...errors, stderr].filter(Boolean).join("\n");
   if (rateLimitPattern.test(failureText)) {
     throw new AntigravityAttemptError("ANTIGRAVITY_RATE_LIMITED", failureText.slice(-1000));
+  }
+  if (authFailurePattern.test(failureText)) {
+    throw new AntigravityAttemptError("ANTIGRAVITY_UNAVAILABLE", failureText.slice(-1000));
   }
   if (exitCode !== 0 || result?.status !== "SUCCESS" || errors.length > 0) {
     throw new AntigravityAttemptError("ANTIGRAVITY_EXEC_FAILED", `agy exited ${exitCode}, status ${String(result?.status)}: ${failureText.slice(-1000)}`);
@@ -226,7 +231,8 @@ export class AntigravityEphemeralExecutor {
         }
       } catch (error) {
         lastError = error;
-        if (request.signal?.aborted || error instanceof AntigravityAttemptError && error.code === "ANTIGRAVITY_RATE_LIMITED") break;
+        if (request.signal?.aborted || error instanceof AntigravityAttemptError &&
+          (error.code === "ANTIGRAVITY_RATE_LIMITED" || error.code === "ANTIGRAVITY_UNAVAILABLE")) break;
       } finally {
         if (workspaceDir) await rm(workspaceDir, { recursive: true, force: true });
       }
