@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
+import { useState, type MouseEventHandler } from "react";
 import { Checkbox } from "@seosoyoung/soul-ui";
-import type { MouseEventHandler } from "react";
 import { isPlainLeftClick } from "@seosoyoung/soul-ui/components/InternalLinkProvider";
 import type { CardCheckItem } from "@seosoyoung/soul-ui/cards/card-types";
 import type { ChatAttachmentItem } from "@seosoyoung/soul-ui/lib/chat-attachment-model";

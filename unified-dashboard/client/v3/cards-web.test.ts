@@ -107,11 +107,13 @@ describe("card web contracts", () => {
     unregister();
   });
   it("accepts same-version activity and attachment changes while retaining newer rows",()=>{
-    const old=card("a","running",{attachments:[],latestActivity:null}), newer=card("b","running",{version:5});
+    const items=[{id:1,title:"확인"}];
+    const old=card("a","running",{attachments:[],latestActivity:null,items}), newer=card("b","running",{version:5});
     useCardStore.getState().putCards([old as never,newer as never]);
-    const updated=card("a","running",{attachments:[{id:"attachment"}],latestActivity:{body:"new"}});
+    const updated=card("a","running",{attachments:[{id:"attachment"}],latestActivity:{body:"new"},items:items.map(item=>({...item}))});
     useCardStore.getState().putCards([updated as never,card("b","todo",{version:4}) as never]);
-    expect(useCardStore.getState().byId.a).toBe(updated);
+    expect(useCardStore.getState().byId.a).toStrictEqual(updated);
+    expect(useCardStore.getState().byId.a.items).toBe(items);
     expect(useCardStore.getState().byId.b).toBe(newer);
   });
   it("confirms one item with the authoritative card response and no separate GET", async () => {

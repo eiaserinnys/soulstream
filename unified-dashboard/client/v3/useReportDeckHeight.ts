@@ -68,13 +68,11 @@ export function useReportDeckHeight(root: RefObject<HTMLElement | null>, revisio
       for (const key of beforeAnswer.current.keys()) if (!keys.has(key)) beforeAnswer.current.delete(key);
       node.style.height = oldHeight; node.style.maxHeight = oldMaximum;
       readings.forEach((reading, index) => {
-        const desiredTop = positions[index].atBottom ? reading.scrollHeight - reading.clientHeight : positions[index].top;
-        if (reading.scrollTop !== desiredTop) reading.scrollTop = desiredTop;
+        reading.scrollTop = positions[index].atBottom ? reading.scrollHeight : positions[index].top;
         const composer = reading.querySelector<HTMLElement>('.pas-report-card-preview .v3-card-comment-dock');
         if (composer?.contains(document.activeElement)) {
           // Caret scrolling may have moved the viewport before this resize.
-          const adjustment = Math.max(0, composer.getBoundingClientRect().bottom - reading.getBoundingClientRect().bottom);
-          if (adjustment) reading.scrollTop += adjustment;
+          reading.scrollTop += Math.max(0, composer.getBoundingClientRect().bottom - reading.getBoundingClientRect().bottom);
         }
         readingPositions.current.set(reading, position(reading));
       });

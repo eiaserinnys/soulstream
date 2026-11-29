@@ -1,8 +1,7 @@
 import { useTranslation } from "react-i18next";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type MouseEventHandler } from "react";
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
 import { useInternalLinkClick } from "@seosoyoung/soul-ui";
-import type { MouseEventHandler } from "react";
 import type { CardCheckItem } from "@seosoyoung/soul-ui/cards/card-types";
 import type { ChatAttachmentItem } from "@seosoyoung/soul-ui/lib/chat-attachment-model";
 import { CardImageViewer, type CardImageSelection } from "./CardImageViewer";
