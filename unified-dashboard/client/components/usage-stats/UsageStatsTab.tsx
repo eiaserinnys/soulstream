@@ -267,19 +267,21 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
   };
   const [retryPending, setRetryPending] = useState(false);
   const summaryRegion = useRef<HTMLDivElement>(null);
-  const previousLoadState = useRef(state);
+  const retryState = detailLoading ? "loading" : state;
+  const previousLoadState = useRef(retryState);
+  const retryInFlight = retryPending && retryState === "loading";
   useLayoutEffect(() => {
-    const retrySettled = previousLoadState.current === "loading" && state !== "loading";
-    previousLoadState.current = state;
+    const retrySettled = previousLoadState.current === "loading" && retryState !== "loading";
+    previousLoadState.current = retryState;
     if (!retryPending) return;
-    if (state === "ready") {
+    if (retryState === "ready") {
       summaryRegion.current?.focus();
       setRetryPending(false);
     } else if (retrySettled) {
       setRetryPending(false);
     }
-  }, [retryPending, state]);
-  const shownError = state === "forbidden" || state === "error" || (retryPending && state === "loading");
+  }, [retryPending, retryState]);
+  const shownError = state === "forbidden" || state === "error" || retryInFlight;
 
   return <div className="usage-stats-tab">
     <div className="usage-stats-controls">
@@ -316,7 +318,11 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
     {shownError ? <SettingsAlert>
       <div className="usage-stats-error-content">
         <span data-v3-selectable-content="true">{state === "forbidden" ? t("admin.stats.forbidden") : t("admin.stats.loadError")}</span>
-        {state !== "forbidden" ? <Button size="sm" variant="ghost" onClick={() => { setRetryPending(true); retry(); }}>{t("admin.stats.retry")}</Button> : null}
+        {state !== "forbidden" ? <Button size="sm" variant="ghost" aria-disabled={retryInFlight || undefined} onClick={() => {
+          if (retryInFlight) return;
+          setRetryPending(true);
+          retry();
+        }}>{t("admin.stats.retry")}</Button> : null}
       </div>
     </SettingsAlert> : (
       <>

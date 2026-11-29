@@ -787,3 +787,28 @@ it("keeps retry focused on failure and focuses the usage summary on recovery", a
   expect(document.activeElement).toBe(document.querySelector(".usage-stats-summary"));
   expect(document.activeElement).not.toBe(document.body);
 });
+
+it("keeps a day retry focused while the overview has already recovered", async () => {
+  let finishDayRetry!: (response: Response) => void;
+  const dayRetry = new Promise<Response>((resolve) => { finishDayRetry = resolve; });
+  let dayRequests = 0;
+  request.mockImplementation(async (input) => {
+    if (!String(input).includes("/days/")) return jsonResponse(overview(100));
+    dayRequests++;
+    if (dayRequests === 1) return new Response(null, { status: 503 });
+    if (dayRequests === 2) return dayRetry;
+    return jsonResponse(dayDetail(100));
+  });
+  await act(async () => root.render(<UsageStatsTab request={request} />));
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-bucket-index="1"]')!.click());
+  const retry = [...document.querySelectorAll("button")].find((button) => button.textContent === "다시 불러오기")!;
+  expect(retry).toBeTruthy();
+  retry.focus();
+  await act(async () => retry.click());
+  expect(dayRequests).toBe(2);
+  expect(document.activeElement).toBe(retry);
+  await act(async () => finishDayRetry(new Response(null, { status: 503 })));
+  expect(document.activeElement).toBe(retry);
+  await act(async () => retry.click());
+  expect(document.activeElement).toBe(document.querySelector(".usage-stats-summary"));
+});

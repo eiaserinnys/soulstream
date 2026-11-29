@@ -190,7 +190,7 @@ it.each(supportedLanguages)("formats 19:54 in $code", ({ code }) => {
   vi.setSystemTime(new Date(2026, 10, 24, 7));
   const reset = new Date(2026, 10, 24, 19, 54).getTime() / 1000;
   const { t } = createI18n(code);
-  expect(quotaResetLabel(reset, 100, "five_hour", t, code)).toContain("19:54");
+  expect(quotaResetLabel(reset, 100, "short", t, code)).toContain("19:54");
   expect(quotaResetLabel(reset, 75, "weekly", t, code)).toContain("19:54");
   vi.useRealTimers();
 });

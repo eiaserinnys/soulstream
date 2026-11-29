@@ -1,9 +1,10 @@
-import { clockOptions } from "@soulstream/i18n";
 const kstOptions = {
   timeZone: "Asia/Seoul",
   month: "numeric",
   day: "numeric",
-  ...clockOptions(),
+  hour: "numeric",
+  minute: "2-digit",
+  hourCycle: "h23",
 } satisfies Intl.DateTimeFormatOptions;
 
 export function formatRateLimitNotice(
