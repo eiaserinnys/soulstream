@@ -8,8 +8,9 @@ import { copyCatalog, copyCommonFiles } from './support/catalog.mjs';
 
 const script = resolve('install/install.sh');
 const NAMES = ['common_rules', 'common_rules_extra', 'codex_rules', 'claude_common_rules', 'coding_common_rules', 'coding_common_rules_extra',
-  'seosoyoung_rules', 'seosoyoung_skills', 'card_orchestrator_root', 'delegation_shared_rules', 'card_lead_root', 'researcher_root', 'builder_root'];
+  'seosoyoung_rules', 'seosoyoung_skills', 'card_orchestrator_root', 'delegation_shared_rules', 'card_lead_root', 'researcher_root', 'builder_root', 'delivery_root'];
 const U = Object.fromEntries(NAMES.map((name, i) => [name, `0000000${i % 10}-cccc-4ddd-8eee-${String(i + 1).padStart(12, '0')}`]));
+const PROFILE_ROOTS = { 'card-lead': 'card_lead_root', researcher: 'researcher_root', builder: 'builder_root', delivery: 'delivery_root' };
 const SUBAGENT_DENIALS = ['Agent(general-purpose)', 'Agent(Explore)', 'Agent(Plan)', 'Agent(claude)', 'Agent(statusline-setup)'];
 const SEAL_RULE = 'Bash(python3 common-files/skills/seal/scripts/seal.py spec:*)';
 
@@ -50,12 +51,16 @@ const listed = (text, key) => {
   return block ? block[1].split('\n').filter(Boolean).map((line) => line.replace(/^ {6}- /, '')) : [];
 };
 
-test('a claude render with the new seed names adds the card lead, researcher and builder', async () => {
+test('a claude render adds the card lead and all delegation helpers with localized names', async () => {
   const t = setup();
   try {
     await t.render('claude,codex');
     const entries = t.entries();
-    for (const id of ['card-lead', 'researcher', 'builder']) assert.ok(entries[id], id);
+    const { profiles } = JSON.parse(readFileSync(resolve('install/seed/locales/ko/installer.json'), 'utf8'));
+    for (const id of Object.keys(PROFILE_ROOTS)) assert.ok(entries[id], id);
+    for (const id of Object.keys(PROFILE_ROOTS)) {
+      assert.equal(entries[id].match(/^ {4}name: (.+)$/m)?.[1], profiles[id], id);
+    }
     const lead = entries['card-lead'];
     assert.match(lead, /^ {4}backend: claude$/m);
     assert.match(lead, /^ {4}claude_permission_mode: dontAsk$/m);
@@ -69,7 +74,8 @@ test('a claude render with the new seed names adds the card lead, researcher and
     assert.ok(lead.includes(`node_id: ${U.card_lead_root}`));
     assert.ok(entries.builder.includes(`node_id: ${U.builder_root}`));
     assert.ok(entries.researcher.includes(`node_id: ${U.researcher_root}`));
-    for (const id of ['builder', 'researcher']) assert.ok(entries[id].includes(`node_id: ${U.claude_common_rules}`), id);
+    assert.ok(entries.delivery.includes(`node_id: ${U.delivery_root}`));
+    for (const id of ['builder', 'researcher', 'delivery']) assert.ok(entries[id].includes(`node_id: ${U.claude_common_rules}`), id);
     const settings = JSON.parse(readFileSync(join(t.lead, '.claude', 'settings.json'), 'utf8'));
     assert.deepEqual(settings.permissions.additionalDirectories, [`${t.home}/workspace`, `${t.root}/.local/agent-common`]);
     assert.equal(settings.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, '1');
@@ -78,25 +84,25 @@ test('a claude render with the new seed names adds the card lead, researcher and
   } finally { t.cleanup(); }
 });
 
-test('a codex-only render has no card lead but has the researcher and builder', async () => {
+test('a codex-only render has no card lead but has all delegation helpers', async () => {
   const t = setup();
   try {
     await t.render('codex');
     const ids = Object.keys(t.entries());
     assert.ok(!ids.includes('card-lead'));
-    assert.ok(ids.includes('researcher') && ids.includes('builder'), ids.join(','));
+    for (const id of ['researcher', 'builder', 'delivery']) assert.ok(ids.includes(id), ids.join(','));
     assert.ok(!existsSync(t.lead));
   } finally { t.cleanup(); }
 });
 
 test('a profile whose own seed root is missing is not rendered', async () => {
-  for (const [missing, absent] of [['card_lead_root', 'card-lead'], ['researcher_root', 'researcher'], ['builder_root', 'builder']]) {
+  for (const [absent, missing] of Object.entries(PROFILE_ROOTS)) {
     const t = setup(Object.fromEntries(Object.entries(U).filter(([name]) => name !== missing)));
     try {
       await t.render('claude,codex');
       const ids = Object.keys(t.entries());
       assert.ok(!ids.includes(absent), `${missing}: ${ids.join(',')}`);
-      for (const id of ['card-lead', 'researcher', 'builder'].filter((id) => id !== absent)) assert.ok(ids.includes(id), `${missing}: ${id}`);
+      for (const id of Object.keys(PROFILE_ROOTS).filter((id) => id !== absent)) assert.ok(ids.includes(id), `${missing}: ${id}`);
       assert.equal(existsSync(t.lead), absent !== 'card-lead', missing);
     } finally { t.cleanup(); }
   }

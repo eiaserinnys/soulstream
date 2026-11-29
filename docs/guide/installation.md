@@ -47,7 +47,7 @@ On one server, the installer sets up:
 - Starter instructions and skills in atom.
 - Default agent profiles `seosoyoung` and `seosoyoung-pas`.
 - One default profile per selected backend (`claude-default`, `codex-default`, `antigravity-default`), plus `card-orchestrator` when you select `claude`.
-- Delegation profiles `researcher` and `builder` on the first backend, plus the card lead `card-lead` when you select `claude`. The card lead works in its own folder, `.local/agent-workspaces/card-lead` under the Soulstream checkout.
+- Delegation profiles `researcher` (Yuri, Researcher), `builder` (Heugyo, Builder), and `delivery` (Jinju, Delivery agent) on the first backend, plus the card lead `card-lead` (Seo Hanseol) when you select `claude`. The card lead works in its own folder, `.local/agent-workspaces/card-lead` under the Soulstream checkout.
 - Three systemd services, enabled and started: `soulstream-atom.service`, `soulstream-orch.service`, and `soulstream-worker.service`.
 
 The installer installs required packages, creates the `soulstream` user, sets up Node.js, the selected CLIs, and PostgreSQL, and clones Soulstream and atom. It builds and starts atom, issues an API key, loads starter instructions, then configures Soulstream, builds it, initializes the schema, and starts it under systemd. It creates the local workspace folder and checks service connectivity and authentication. The log is `/var/log/soulstream-install.log`.

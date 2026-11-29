@@ -27,4 +27,6 @@
 | 구현원 | `builder` | 흑요 | Heugyo | フギョ | Heugyo |
 | 배달원 | `delivery` | 진주 | Jinju | チンジュ | Jinju |
 
+`card-lead`, `researcher`, `builder`, `delivery`의 `installer.json` 표시 이름은 인물 이름 뒤에 역할을 괄호로 붙인다(ja는 괄호 앞을 띄우지 않는다).
+
 카드 실행 판단 프로필을 옮길 때는 atom 카드의 제목과 `installer.json`의 표시 이름을 맞춘다. 프로필 ID와 `PAS`는 그대로 둔다.
