@@ -330,6 +330,27 @@ describe("WorktreeRepository session binding ownership", () => {
 });
 
 describe("WorktreeRepository sweeper", () => {
+  it("looks up the status and status change time of numbered cards including archived cards", async () => {
+    const rows = [
+      { number: 100, status: "done", status_changed_at: new Date("2026-11-01T00:00:00Z"), archived: false },
+      { number: 106, status: "cancelled", status_changed_at: new Date("2026-11-02T00:00:00Z"), archived: true },
+    ];
+    const calls: Array<{ query: string; values: unknown[] }> = [];
+    const sql = Object.assign(async (parts: TemplateStringsArray, ...values: unknown[]) => {
+      calls.push({ query: parts.join("?"), values });
+      return rows.filter(row => (values[0] as number[]).includes(row.number));
+    }, { array: (values: number[]) => values }) as unknown as SqlClient;
+    const repository = new WorktreeRepository(sql);
+
+    expect(await repository.cardStatusesByNumber([100, 106, 999])).toEqual([
+      { number: 100, status: "done", status_changed_at: "2026-11-01T00:00:00.000Z" },
+      { number: 106, status: "cancelled", status_changed_at: "2026-11-02T00:00:00.000Z" },
+    ]);
+    expect(calls[0]!.query).toMatch(/SELECT\s+number,\s*status,\s*status_changed_at\s+FROM cards\s+WHERE number = ANY\(/i);
+    expect(calls[0]!.query).not.toMatch(/archived/i);
+    expect(calls[0]!.values[0]).toEqual([100, 106, 999]);
+  });
+
   it("queries ready node-local candidates, active bindings, linked activity and closed cards in SQL", async () => {
     const { repository, calls } = fixture();
     const result = await repository.sweepCandidates({ nodeId: "node-a" });

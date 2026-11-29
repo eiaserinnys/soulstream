@@ -120,6 +120,14 @@ export class WorktreeRepository {
     }));
   }
 
+  async cardStatusesByNumber(numbers: number[]): Promise<Array<{ number: number; status: string; status_changed_at: string }>> {
+    if (!numbers.length) return [];
+    const rows = await this.sql<Array<{ number: number; status: string; status_changed_at: Date }>>`
+      SELECT number, status, status_changed_at FROM cards WHERE number = ANY(${this.sql.array(numbers)}::int[])
+    `;
+    return rows.map(row => ({ number: row.number, status: row.status, status_changed_at: row.status_changed_at.toISOString() }));
+  }
+
   async register(input: {
     actorSessionId: string;
     id: string;
