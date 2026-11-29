@@ -60,6 +60,9 @@ test('a claude render adds the card lead and all delegation helpers with localiz
     for (const id of Object.keys(PROFILE_ROOTS)) assert.ok(entries[id], id);
     for (const id of Object.keys(PROFILE_ROOTS)) {
       assert.equal(entries[id].match(/^ {4}name: (.+)$/m)?.[1], profiles[id], id);
+      const portrait = `install/assets/portraits/${id}.png`;
+      assert.equal(entries[id].match(/^ {4}portrait_path: (.+)$/m)?.[1], join(t.root, portrait), id);
+      assert.ok(existsSync(resolve(portrait)), portrait);
     }
     const lead = entries['card-lead'];
     assert.match(lead, /^ {4}backend: claude$/m);
