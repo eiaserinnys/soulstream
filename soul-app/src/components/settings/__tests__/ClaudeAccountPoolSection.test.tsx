@@ -198,11 +198,11 @@ test('DELETE reloads the complete account list and uses its latest pool summarie
 });
 
 test.each([
-  ['account_exists', '이미 등록된 계정입니다.', 409],
-  ['account_identity_mismatch', '인증한 계정이 기존 계정과 다릅니다. 기존 계정을 유지했습니다.', 409],
-  ['invalid_login_code', '올바르지 않은 Claude 인증 코드입니다.', 400],
-  ['future_error', 'server raw message', 400],
-] as const)('login opens the returned auth link, prevents duplicate submission, and maps %s', async (code, message, status) => {
+  ['account_exists', '이미 등록된 계정입니다.', 409, true],
+  ['account_identity_mismatch', '인증한 계정이 기존 계정과 다릅니다. 기존 계정을 유지했습니다.', 409, true],
+  ['invalid_login_code', '올바르지 않은 Claude 인증 코드입니다.', 400, true],
+  ['future_error', 'server raw message', 400, false],
+] as const)('login opens the returned auth link, prevents duplicate submission, and maps %s', async (code, message, status, hidesRaw) => {
   const api = createApi();
   api.submitClaudeAuthLoginCode.mockRejectedValueOnce(Object.assign(new Error('request failed'), {
     status,
@@ -222,6 +222,19 @@ test.each([
   });
   await waitFor(() => expect(api.submitClaudeAuthLoginCode).toHaveBeenCalledTimes(1));
   expect(await view.findByText(message)).toBeTruthy();
+  if (hidesRaw) expect(view.queryByText('server raw message')).toBeNull();
+  else expect(view.getByText('server raw message')).toBeTruthy();
+});
+
+test('login shows its fallback when a proxy returns an HTML error page', async () => {
+  const api = createApi();
+  const body = '  <!doctype html><h1>Bad Gateway</h1>';
+  api.startClaudeAuthLogin.mockRejectedValueOnce(Object.assign(new Error('request failed'), { status: 502, body }));
+  const { view } = renderPool(api);
+
+  fireEvent.press(view.getByLabelText('Claude 계정 추가'));
+  expect(await view.findByText('인증에 실패했습니다. 다시 시도해 주세요.')).toBeTruthy();
+  expect(view.queryByText(/Bad Gateway/)).toBeNull();
 });
 
 test('requested login can be cancelled and the cancelled state closes the panel', async () => {

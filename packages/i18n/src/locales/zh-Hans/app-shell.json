@@ -134,6 +134,11 @@
     "chooseASessionFromTheFeed": "请在动态中选择会话",
     "goToFeed": "前往动态"
   },
+  "tabletCardView": {
+    "existing": "原有视图",
+    "board": "卡片看板",
+    "closeBoardMenu": "关闭看板菜单"
+  },
   "starredFolders": {
     "empty": "没有加星的卡片。"
   }

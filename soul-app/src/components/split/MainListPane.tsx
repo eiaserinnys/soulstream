@@ -159,7 +159,10 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
       </TabletPaneHeader> : null}
       {!duo && activeSection.kind === 'project' ? <View style={{ paddingHorizontal: t.tabletShell.header.paddingHorizontal, paddingBottom: t.uiSpacing.sm }}>
         <SettingsSegmentedControl<'existing' | 'board'> id="tablet-card-view" value={view} onChange={setView}
-          options={[{ value: 'existing', label: '기존 보기' }, { value: 'board', label: '카드 보드' }]} />
+          options={[
+            { value: 'existing', label: translate('app-shell:tabletCardView.existing') },
+            { value: 'board', label: translate('app-shell:tabletCardView.board') },
+          ]} />
       </View> : null}
       <View style={styles.body}>
         {visited[viewKey] ? <View style={{ flex: 1, display: view === 'board' ? 'flex' : 'none' }}>
@@ -186,7 +189,7 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
           <Pressable
             testID="board-header-overflow-backdrop"
             accessibilityRole="button"
-            accessibilityLabel="보드 메뉴 닫기"
+            accessibilityLabel={translate('app-shell:tabletCardView.closeBoardMenu')}
             onPress={() => setOverflowOpen(false)}
             style={[
               StyleSheet.absoluteFill,

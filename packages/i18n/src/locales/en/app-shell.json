@@ -134,6 +134,11 @@
     "chooseASessionFromTheFeed": "Choose a session from the feed",
     "goToFeed": "Go to feed"
   },
+  "tabletCardView": {
+    "existing": "Classic view",
+    "board": "Card board",
+    "closeBoardMenu": "Close board menu"
+  },
   "starredFolders": {
     "empty": "No starred cards."
   }

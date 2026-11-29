@@ -134,6 +134,11 @@
     "chooseASessionFromTheFeed": "フィードからセッションを選択してください",
     "goToFeed": "フィードに移動"
   },
+  "tabletCardView": {
+    "existing": "従来の表示",
+    "board": "カードボード",
+    "closeBoardMenu": "ボードメニューを閉じる"
+  },
   "starredFolders": {
     "empty": "スター付きのカードはありません。"
   }

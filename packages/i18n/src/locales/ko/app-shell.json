@@ -134,6 +134,11 @@
     "chooseASessionFromTheFeed": "피드에서 세션을 선택하세요",
     "goToFeed": "피드로 이동"
   },
+  "tabletCardView": {
+    "existing": "기존 보기",
+    "board": "카드 보드",
+    "closeBoardMenu": "보드 메뉴 닫기"
+  },
   "starredFolders": {
     "empty": "별표 카드가 없습니다."
   }

@@ -45,6 +45,6 @@ export function claudeAccountRequestError(cause: unknown): string | undefined {
   try {
     return claudeAccountErrorMessage(JSON.parse(body));
   } catch {
-    return body;
+    return body.trimStart().startsWith('<') ? undefined : body;
   }
 }

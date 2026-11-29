@@ -255,6 +255,43 @@ def one_line(locator):
     }""") == 1
 
 
+def verify_tablet_card_view(page, base, output, results):
+    copy = {
+        "ko": ("메뉴", "기존 보기", "카드 보드", "보드 메뉴 닫기"),
+        "en": ("Menu", "Classic view", "Card board", "Close board menu"),
+        "ja": ("メニュー", "従来の表示", "カードボード", "ボードメニューを閉じる"),
+        "zh-Hans": ("菜单", "原有视图", "卡片看板", "关闭看板菜单"),
+    }
+    for lang, (menu, existing, board, close) in copy.items():
+        for width, height in ((680, 920), (834, 1210)):
+            page.set_viewport_size({"width": width, "height": height})
+            page.goto(f"{base}{PREFIX}index.html?section=entryShell&safeArea=fixture&theme=dark&lang={lang}")
+            header = page.get_by_test_id("tablet-main-header")
+            header.get_by_role("button", name=menu, exact=True).click(timeout=20000)
+            sidebar = page.get_by_test_id("sidebar-main-list")
+            expect(sidebar).to_be_in_viewport(ratio=0.97)
+            sidebar.get_by_text("공개 예시 폴더 01", exact=True).click(timeout=20000)
+            track = page.get_by_test_id("settings-segment-tablet-card-view-track")
+            existing_button = track.get_by_role("button", name=existing, exact=True)
+            board_button = track.get_by_role("button", name=board, exact=True)
+            label = f"{lang}-tablet-card-view-{width}"
+            results[label] = {}
+            for selected, button in (("existing", existing_button), ("board", board_button)):
+                button.click()
+                expect(button).to_have_attribute("aria-pressed", "true")
+                for option in ("existing", "board"):
+                    assert one_line(track.get_by_test_id(f"settings-segment-tablet-card-view-{option}-label"))
+                chips = chip_spacing(track)
+                assert len(chips) == 2 and all(chip["left"] > 0 and chip["right"] > 0 for chip in chips), chips
+                results[label][selected] = {**audit(track, label), "chips": chips}
+                page.screenshot(path=output / f"{label}-{selected}.png")
+            if width == 680:
+                header.get_by_role("button", name=menu, exact=True).click()
+                sidebar.get_by_test_id("sidebar-daily-row").click()
+                header.get_by_test_id("board-header-overflow-button").click()
+                expect(page.get_by_role("button", name=close, exact=True)).to_be_visible()
+
+
 def verify_policy_and_persistent(page, base, output, results):
     page.set_viewport_size({"width": 375, "height": 812})
     open_settings(page, base, "ko").get_by_test_id("settings-category-review-policy").click()
@@ -314,6 +351,7 @@ def capture_round_two(browser, base, output, planner_baseline):
     verify_quota(page, base, output, results)
     verify_shell(page, base, output, results)
     verify_policy_and_persistent(page, base, output, results)
+    verify_tablet_card_view(page, base, output, results)
     results["planner"] = planner_columns(page, base)
     assert results["planner"] == json.loads(planner_baseline.read_text()), results["planner"]
     context.close()
