@@ -8,13 +8,15 @@ export const LIVE_TIMING = { cardListCoalesceMs: 500, nodePollMs: 10_000, skelet
 export const LIVE_NODE_WARN = { cpuPercent: 85, memoryPercent: 85, diskFreeGiB: 30 } as const;
 
 type Issue = (path: string, reason?: string) => void;
+export const LIVE_BINDING_KEYS = {
+  list: { card: [["card_ids"], ["card_ids"]], card_list: [["folder_id", "statuses", "include_completed", "limit"], []],
+    session: [["session_ids"], ["session_ids"]], node: [["node_ids"], []] },
+  stats: { node: [["node_id"], ["node_id"]] },
+} as const;
 
 export function checkLiveBinding(kind: "list" | "stats", value: unknown, path: string, issue: Issue): void {
   if (!isPlainObject(value)) { issue(path, "객체가 필요합니다."); return; }
-  const sources: Record<string, [string[], string[]]> = kind === "stats"
-    ? { node: [["node_id"], ["node_id"]] }
-    : { card: [["card_ids"], ["card_ids"]], card_list: [["folder_id", "statuses", "include_completed", "limit"], []],
-      session: [["session_ids"], ["session_ids"]], node: [["node_ids"], []] };
+  const sources: Record<string, readonly [readonly string[], readonly string[]]> = LIVE_BINDING_KEYS[kind];
   const source = value.source;
   if (typeof source !== "string" || !hasOwn(sources, source)) { issue(`${path}.source`, "지원하지 않는 source입니다."); return; }
   const [allowed, required] = sources[source]!;
