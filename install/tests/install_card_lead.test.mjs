@@ -69,6 +69,9 @@ test('a claude render adds the card lead and all delegation helpers with localiz
     assert.equal(allowed.filter((tool) => tool.startsWith('Bash(')).length, 1);
     assert.ok(allowed.includes(SEAL_RULE));
     assert.ok(allowed.includes(`Write(/${t.home}/workspace/.local/tmp/**)`));
+    for (const tool of ['batch_search', 'quick_outline', 'read_slices']) {
+      assert.ok(allowed.includes(`mcp__readkit__${tool}`), tool);
+    }
     const disallowed = listed(lead, 'disallowed_tools');
     for (const denial of SUBAGENT_DENIALS) assert.ok(disallowed.includes(denial), denial);
     assert.ok(lead.includes(`node_id: ${U.card_lead_root}`));
