@@ -480,7 +480,7 @@ class SweepFolder(DashboardFixture, LocaleFake):
         return super().handle(route)
 
 
-FOLDER_HEADER_BOUNDARIES = {383: 319, 384: 320, 447: 383, 448: 384, 463: 399, 464: 400}
+FOLDER_HEADER_BOUNDARIES = {383: 319, 384: 320, 447: 383, 448: 384, 463: 399, 464: 400, 1367: 399, 1368: 400}
 FOLDER_HEADER_WIDTHS = sorted({360, 375, 390, 402, 414, 430, 440, 834, 1024, 1180, 1280, 1364, 1366, 1440,
                                *FOLDER_HEADER_BOUNDARIES})
 FOLDER_HEADER_STATES = {"open": "statusOpen", "completed": "completed", "in_progress": "inProgress", "review": "review"}
@@ -556,6 +556,13 @@ def sweep_folder_header(page, header, out, notes, operations, language, *, sampl
     for width in (360, 390) if sample else FOLDER_HEADER_WIDTHS:
         page.set_viewport_size({"width": width, "height": 900 if width > 760 else 800})
         page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+        if not sample and width in FOLDER_HEADER_BOUNDARIES:
+            header.evaluate("""async (header, target) => {
+              for (let frame = 0; frame < 60; frame++) {
+                if (Math.round(parseFloat(getComputedStyle(header).width)) === target) return;
+                await new Promise(requestAnimationFrame);
+              }
+            }""", FOLDER_HEADER_BOUNDARIES[width])
         header.scroll_into_view_if_needed()
         head = check_folder_header(header, sample=sample, status=status, expected_label=label)
         if not sample and width in FOLDER_HEADER_BOUNDARIES:

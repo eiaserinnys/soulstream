@@ -621,18 +621,18 @@
 }
 
 .v3-folder-panel-header > .v3-status-chip {
-  flex: 0 1000 auto;
-  min-inline-size: calc(2 * var(--v3-space-2) + 1em);
-  flex-wrap: wrap;
-  justify-content: center;
-  align-content: flex-start;
-  block-size: calc(1lh + var(--v3-space-1));
-  overflow: hidden;
+  flex: none;
 }
 
-.v3-folder-panel-header > .v3-status-chip > span {
-  flex: none;
-  white-space: nowrap;
+@container v3-folder-head (width < 400px) {
+  .v3-folder-panel-header > .v3-status-chip > span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 @container v3-folder-head (max-width: 319px) {
