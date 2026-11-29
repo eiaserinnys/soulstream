@@ -1,4 +1,4 @@
-import type { Translate } from "@soulstream/i18n";
+import type { Translate } from "../../../i18n/src/languages";
 import type { ClaudeAccount, ClaudeAccountPool } from "../../../wire-schema/generated/typescript/index";
 
 export const USAGE_SUMMARY_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
@@ -205,9 +205,10 @@ export function weeklyUsageGauges(node: UsageSummaryNode | null): UsageSummaryGa
 
 export type ProviderQuotaSlotKind = "short" | "weekly" | "monthly" | "fable";
 
+export const FABLE_QUOTA_LABEL = "Fable";
+
 export type ProviderQuotaSlot = {
   readonly kind: ProviderQuotaSlotKind;
-  readonly label: string;
   readonly usedPercent: number;
   readonly resetAt: number | null;
   /** 7일 창이면 바를 7칸으로 나누고 지난 자리 커서를 그린다. 5시간과 월간은 아니다(카드 #1510). */
@@ -232,14 +233,14 @@ export function providerQuotaSlots(provider: UsageSummaryProvider | null): Provi
   const fable = monthly === null ? findFableWeeklyQuota(quotas) : null;
   const fableRemaining = fable?.remainingPercent ?? null;
   const thirdSlot = monthly !== null
-    ? quotaSlot("monthly", "월간", monthly)
+    ? quotaSlot("monthly", monthly)
     : fable === null || fableRemaining === null
       ? null
-      : quotaSlot("fable", "Fable", { remainingPercent: fableRemaining, resetAt: fable.resetAt });
+      : quotaSlot("fable", { remainingPercent: fableRemaining, resetAt: fable.resetAt });
 
   return [
-    short === null ? null : quotaSlot("short", "5시간", short),
-    weekly === null ? null : quotaSlot("weekly", "7일", weekly),
+    short === null ? null : quotaSlot("short", short),
+    weekly === null ? null : quotaSlot("weekly", weekly),
     thirdSlot,
   ];
 }
@@ -257,12 +258,10 @@ function quotaWindow(quota: UsageSummaryQuota): string | null {
 
 function quotaSlot(
   kind: ProviderQuotaSlotKind,
-  label: string,
   quota: { readonly remainingPercent: number; readonly resetAt: number | null },
 ): ProviderQuotaSlot {
   return {
     kind,
-    label,
     usedPercent: Math.min(100, Math.max(0, 100 - quota.remainingPercent)),
     resetAt: quota.resetAt,
     // 7일 창을 weekly 칸이 받고(7d·168h), Fable 스코프 창도 7일이다.
@@ -319,16 +318,14 @@ export function formatUsageResetCountdown(
   return t("shared.duration.minute", { count: Math.floor(secondsRemaining / 60) });
 }
 
-export function formatUsageUpdatedLabel(fetchedAt: string | null, stale: boolean): string {
-  if (!fetchedAt) return "갱신 대기 중";
-  const timestamp = Date.parse(fetchedAt);
-  if (!Number.isFinite(timestamp)) return "갱신 대기 중";
+export function formatUsageUpdatedLabel(fetchedAt: string | null, stale: boolean, t: Translate): string {
+  const timestamp = Date.parse(fetchedAt ?? "");
+  if (!Number.isFinite(timestamp)) return t("shared.usage.waitingForUpdate");
 
   const date = new Date(timestamp);
   const month = date.getMonth() + 1;
   const day = date.getDate();
   const hour = String(date.getHours()).padStart(2, "0");
   const minute = String(date.getMinutes()).padStart(2, "0");
-  const updated = `${month}/${day} ${hour}:${minute} 갱신`;
-  return stale ? `마지막 ${updated}` : updated;
+  return t(stale ? "shared.usage.updatedStale" : "shared.usage.updated", { time: `${month}/${day} ${hour}:${minute}` });
 }

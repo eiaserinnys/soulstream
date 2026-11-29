@@ -40,5 +40,97 @@
     "hour_other": "{{count}}時間",
     "minute_one": "{{count}}分",
     "minute_other": "{{count}}分"
-  }
+  },
+  "rateLimit": {
+    "fiveHour": "5時間の上限",
+    "weekly": "週間上限",
+    "resetAt": "解除時刻 {{time}}",
+    "alreadyReset": "解除済み",
+    "remaining": "残り{{duration}}"
+  },
+  "turnUsage": {
+    "input": "入力 {{tokens}}",
+    "inputWithCache": "入力 {{tokens}}（キャッシュ {{cache}}）",
+    "output": "出力 {{tokens}}",
+    "listPrice": "定価 {{price}}",
+    "listPriceWithSession": "定価 {{price}}（セッション {{session}}）",
+    "context": "コンテキスト {{used}} / {{max}}",
+    "contextEstimated": "コンテキスト 約{{used}} / {{max}}",
+    "contextPercent": "コンテキスト {{percent}}%",
+    "contextPercentEstimated": "コンテキスト 約{{percent}}%"
+  },
+  "usage": {
+    "waitingForUpdate": "更新待ち",
+    "updated": "{{time}} 更新",
+    "updatedStale": "最終更新 {{time}}"
+  },
+  "chat": {
+    "inputRequest": "入力リクエスト",
+    "compacted": "コンテキストを圧縮しました",
+    "reconnected": "応答の接続が切れたため、同じ作業に自動で再接続しました。",
+    "reconnectedNotice": "⚠️ 自動で再接続しました",
+    "inputSendFailed": "応答を送信できませんでした。もう一度お試しください。"
+  },
+  "persistent": {
+    "noJevCandidates": "2点以上の候補はありません。",
+    "instructionRecorded": "📌 継続指示として記録しました",
+    "instructionCapReached": "📌 継続指示の上限に達しました",
+    "instructionCapLine": "上限（{{limit}}）に達したため、これ以上記録できませんでした"
+  },
+  "assignedCards": {
+    "none": "担当カードなし",
+    "commentAfterReport": "最新のコメント以降に報告なし",
+    "reportTimeUnknown": "最終報告時刻を確認できません",
+    "noReport": "報告なし",
+    "lastReport": "最終報告 {{time}}"
+  },
+  "cardDependency": {
+    "cancelled": "先行カードがキャンセル済み {{card}}",
+    "archived": "先行カードがアーカイブ済み {{card}}",
+    "waiting": "先行カード待ち {{cards}}",
+    "andMore_one": "{{card}} ほか{{count}}件",
+    "andMore_other": "{{card}} ほか{{count}}件"
+  },
+  "reportTimeline": {
+    "withdrawn": "取り下げ"
+  },
+  "attachments": {
+    "loadFailed": "添付ファイルの情報を読み込めませんでした。もう一度お試しください。",
+    "invalid": "添付ファイルの情報を確認できません。",
+    "signInRequired": "ログインすると添付ファイルを確認できます。",
+    "forbidden": "この添付ファイルを読む権限がありません。",
+    "notFound": "添付ファイルが見つからないか、読み込めません。",
+    "invalidResponse": "添付ファイルサーバーの応答が正しくありません",
+    "missingPath": "添付ファイルサーバーの応答にファイルパスがありません",
+    "invalidMultipart": "添付ファイルサーバーの分割アップロードの応答が正しくありません",
+    "missingEtag": "添付ファイルのアップロードで ETag を読み取れません。R2 の CORS 設定を確認してください"
+  },
+  "markdown": {
+    "loadFailed": "Markdownドキュメントを読み込めませんでした（{{status}}）",
+    "deleteFailed": "Markdownドキュメントを削除できませんでした（{{status}}）",
+    "saveFailed": "Markdownドキュメントを保存できませんでした（{{status}}）",
+    "conflict": "ドキュメントが別の場所で変更されました。再読み込みしてからやり直してください。",
+    "saveUnconfirmed": "サーバーから再取得しても、Markdownドキュメントの保存を確認できませんでした。"
+  },
+  "modelPresets": {
+    "loadFailed": "モデル一覧を読み込めませんでした（{{status}}）"
+  },
+  "recurringSchedule": {
+    "timeRequired": "実行時刻を 1 つ以上選択してください。",
+    "monthDaysRequired": "毎月の日付を 1 つ以上選択してください。",
+    "weekdaysRequired": "曜日を 1 つ以上選択してください。",
+    "timeFormat": "実行時刻は HH:MM 形式で入力してください。",
+    "timeInvalid": "正しい実行時刻を入力してください。",
+    "cronRequired": "高度な cron 式を 1 つ以上入力してください。"
+  },
+  "folderCompletion": {
+    "completed": "完了済み",
+    "open": "進行中",
+    "reopen": "再び開く",
+    "confirmComplete": "フォルダーを完了にしますか？",
+    "confirmReopen": "フォルダーを再び開きますか？",
+    "completeDescription": "{{title}}の残りの作業を完了にします。",
+    "reopenDescription": "{{title}}を進行中に戻します。"
+  },
+  "dateRange": "{{start}}～{{end}}"
 }

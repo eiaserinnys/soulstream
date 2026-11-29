@@ -3,9 +3,10 @@ import {
   formatContextUsageText,
   formatTurnCompleteStats,
   formatTurnUsageCaptionTitle,
-  TURN_COMPLETE_LABEL,
+  turnCompleteLabel,
   TURN_USAGE_SEPARATOR,
 } from '../../../../packages/soul-ui/src/lib/turn-usage-format';
+import { getAppLocale, translateShared } from '../../i18n/appI18n';
 import type { SessionEvent } from '../../api/types';
 import type { PersistentTurnUsageMode } from '../../../../packages/wire-schema/src/persistent_session_settings';
 import type {
@@ -245,7 +246,7 @@ function makeTurnUsageCaption(
       maxTokens: context.max_tokens,
       percent: context.percent,
       estimated: context.estimated,
-    })
+    }, getAppLocale(), translateShared)
     : undefined;
   const stats = complete
     ? formatTurnCompleteStats({
@@ -253,21 +254,21 @@ function makeTurnUsageCaption(
       turnCostUsd: complete.turn_cost_usd,
       sessionCostUsd: complete.session_cost_usd,
       sessionCostPartial: complete.session_cost_partial,
-    })
+    }, getAppLocale(), translateShared)
     : undefined;
   const title = formatTurnUsageCaptionTitle({
     percent: context?.percent,
     estimated: context?.estimated,
     usage: complete?.usage,
     turnCostUsd: complete?.turn_cost_usd,
-  });
+  }, getAppLocale(), translateShared);
   const completeText = stats
-    ? `${TURN_COMPLETE_LABEL}${TURN_USAGE_SEPARATOR}${stats}`
+    ? `${turnCompleteLabel(translateShared)}${TURN_USAGE_SEPARATOR}${stats}`
     : undefined;
   if (!contextText && !title && !stats) return null;
 
   return {
-    title: title ?? TURN_COMPLETE_LABEL,
+    title: title ?? turnCompleteLabel(translateShared),
     ...(contextText || completeText
       ? { expandedTitle: contextText ?? completeText }
       : {}),

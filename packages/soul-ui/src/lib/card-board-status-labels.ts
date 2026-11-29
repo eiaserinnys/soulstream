@@ -1,3 +1,6 @@
-import { CARD_STATUS_LABELS } from "../../../wire-schema/src/card_status_labels";
+import type { Translate } from "../../../i18n/src/languages";
+import type { CardStatus } from "../../../wire-schema/generated/typescript/index";
 
-export const CARD_BOARD_STATUS_LABELS = { ...CARD_STATUS_LABELS, todo: "드래프트" };
+export function cardBoardStatusLabel(status: CardStatus, t: Translate): string {
+  return status === "todo" ? t("cards.draft") : t(`cards.status.${status}`);
+}

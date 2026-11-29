@@ -124,7 +124,7 @@ export type Value =
   | { type: "string"; value: string }
   | { type: "boolean"; value: boolean }
   | { type: "list"; value: string[] }
-  | { type: "error"; code: "DIV_BY_ZERO" | "OUT_OF_RANGE"; message: string };
+  | { type: "error"; code: "DIV_BY_ZERO" | "OUT_OF_RANGE" };
 
 export type ValidationIssue = { path: string; reason: string };
 export type ValidationResult =

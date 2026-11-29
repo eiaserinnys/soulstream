@@ -244,13 +244,7 @@
     "withValue1Value2": "{{value1}} がある場合 · {{value2}}",
     "onceValue1": "1 回 · {{value1}}",
     "nextRunValue1": "次回の実行 {{value1}}",
-    "couldntLoadScheduledJobs": "定期ジョブを読み込めませんでした。",
-    "runTimeRequired": "実行時刻を 1 つ以上選択してください。",
-    "runTimeFormat": "実行時刻は HH:MM 形式で入力してください。",
-    "runTimeInvalid": "正しい実行時刻を入力してください。",
-    "weekdayRequired": "曜日を 1 つ以上選択してください。",
-    "monthDayRequired": "毎月の日付を 1 つ以上選択してください。",
-    "cronRequired": "高度な cron 式を 1 つ以上入力してください。"
+    "couldntLoadScheduledJobs": "定期ジョブを読み込めませんでした。"
   },
   "recurringSchedulePicker": {
     "sun": "日",

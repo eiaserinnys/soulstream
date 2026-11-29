@@ -1,4 +1,4 @@
-import type { Translate } from "@soulstream/i18n";
+import type { Translate } from "../../../i18n/src/languages";
 
 /**
  * action-failure - 사용자가 누른 동작(멈춤, 도구 승인·거절)이 실패했을 때 보여줄 일상어 문구.

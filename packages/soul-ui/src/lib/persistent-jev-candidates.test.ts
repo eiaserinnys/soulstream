@@ -5,6 +5,9 @@ import {
   placePersistentJevCandidatesAtInputAnchors,
   projectPersistentChatDisplayMessages,
 } from "./persistent-jev-candidates";
+import { createI18n } from "@soulstream/i18n";
+
+const ko = createI18n("ko").t;
 
 const event = (input_id: string, eventId: number, selected: unknown[] = []) => ({
   type: "debug",
@@ -27,9 +30,9 @@ describe("persistent Jev candidate projection", () => {
     ]);
     expect(isPersistentJevCandidatesDebugEvent(raw)).toBe(true);
     if (isPersistentJevCandidatesDebugEvent(raw)) {
-      expect(formatPersistentJevCandidates(raw.observation)).toEqual(["T38 · 짧은 요약 · 3/3"]);
+      expect(formatPersistentJevCandidates(raw.observation, ko)).toEqual(["T38 · 짧은 요약 · 3/3"]);
     }
-    expect(formatPersistentJevCandidates({ selected: [] })).toEqual(["2점 이상인 후보가 없습니다."]);
+    expect(formatPersistentJevCandidates({ selected: [] }, ko)).toEqual(["2점 이상인 후보가 없습니다."]);
     expect(isPersistentJevCandidatesDebugEvent({ ...raw, observation: { ...raw.observation, selected: [{ kind: "card" }] } })).toBe(false);
     const card = { kind: "card", card_id: "card-1", label: "#412", line: "카드 한 줄", score: 0, raw_score: 2.3 };
     expect(isPersistentJevCandidatesDebugEvent(event("input-a", 13, [card]))).toBe(false);
@@ -58,7 +61,7 @@ describe("persistent Jev candidate projection", () => {
       const candidateEvent = { ...raw, observation };
       expect(isPersistentJevCandidatesDebugEvent(candidateEvent)).toBe(true);
       if (isPersistentJevCandidatesDebugEvent(candidateEvent)) {
-        expect(formatPersistentJevCandidates(candidateEvent.observation)).toEqual(["#9 · Prior work · 3/3"]);
+        expect(formatPersistentJevCandidates(candidateEvent.observation, ko)).toEqual(["#9 · Prior work · 3/3"]);
         expect(candidateEvent.observation.selected).toHaveLength(1);
       }
     }

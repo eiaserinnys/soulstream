@@ -16,21 +16,21 @@ export const LIVE_BINDING_KEYS = {
 } as const;
 
 export function checkLiveBinding(kind: "list" | "stats", value: unknown, path: string, issue: Issue): void {
-  if (!isPlainObject(value)) { issue(path, "객체가 필요합니다."); return; }
+  if (!isPlainObject(value)) { issue(path, "객체가 필요합니다."); return; } // i18n-ignore: 에이전트에게만 가는 검증 문구
   const sources: Record<string, readonly [readonly string[], readonly string[]]> = LIVE_BINDING_KEYS[kind];
   const source = value.source;
-  if (typeof source !== "string" || !hasOwn(sources, source)) { issue(`${path}.source`, "지원하지 않는 source입니다."); return; }
+  if (typeof source !== "string" || !hasOwn(sources, source)) { issue(`${path}.source`, "지원하지 않는 source입니다."); return; } // i18n-ignore: 에이전트에게만 가는 검증 문구
   const [allowed, required] = sources[source]!;
-  for (const key of Object.keys(value)) if (key !== "source" && !allowed.includes(key)) issue(`${path}.${key}`, "알 수 없는 키입니다.");
-  for (const key of required) if (!hasOwn(value, key)) issue(`${path}.${key}`, "필수 값입니다.");
+  for (const key of Object.keys(value)) if (key !== "source" && !allowed.includes(key)) issue(`${path}.${key}`, "알 수 없는 키입니다."); // i18n-ignore: 에이전트에게만 가는 검증 문구
+  for (const key of required) if (!hasOwn(value, key)) issue(`${path}.${key}`, "필수 값입니다."); // i18n-ignore: 에이전트에게만 가는 검증 문구
   const id = (v: unknown, p: string) => {
-    if (typeof v !== "string" || v.length < 1 || [...v].length > LIVE_LIMITS.idLength) issue(p, `1자에서 ${LIVE_LIMITS.idLength}자까지의 id가 필요합니다.`);
+    if (typeof v !== "string" || v.length < 1 || [...v].length > LIVE_LIMITS.idLength) issue(p, `1자에서 ${LIVE_LIMITS.idLength}자까지의 id가 필요합니다.`); // i18n-ignore: 에이전트에게만 가는 검증 문구
   };
   const ids = (record: UnknownRecord, key: string, max: number, check: (v: unknown, p: string) => void) => {
     if (!hasOwn(record, key)) return;
     const list = record[key];
-    if (!Array.isArray(list)) { issue(`${path}.${key}`, "배열이 필요합니다."); return; }
-    if (list.length < 1 || list.length > max) issue(`${path}.${key}`, `1개에서 ${max}개까지 필요합니다.`);
+    if (!Array.isArray(list)) { issue(`${path}.${key}`, "배열이 필요합니다."); return; } // i18n-ignore: 에이전트에게만 가는 검증 문구
+    if (list.length < 1 || list.length > max) issue(`${path}.${key}`, `1개에서 ${max}개까지 필요합니다.`); // i18n-ignore: 에이전트에게만 가는 검증 문구
     list.forEach((v, i) => check(v, `${path}.${key}[${i}]`));
   };
   ids(value, "card_ids", LIVE_LIMITS.ids, id);
@@ -39,11 +39,11 @@ export function checkLiveBinding(kind: "list" | "stats", value: unknown, path: s
   if (hasOwn(value, "node_id")) id(value.node_id, `${path}.node_id`);
   if (hasOwn(value, "folder_id")) id(value.folder_id, `${path}.folder_id`);
   ids(value, "statuses", LIVE_LIMITS.statuses, (v, p) => {
-    if (typeof v !== "string" || !hasOwn(CARD_STATUS_LABELS, v)) issue(p, "카드 상태 값이 필요합니다.");
+    if (typeof v !== "string" || !hasOwn(CARD_STATUS_LABELS, v)) issue(p, "카드 상태 값이 필요합니다."); // i18n-ignore: 에이전트에게만 가는 검증 문구
   });
-  if (hasOwn(value, "include_completed") && typeof value.include_completed !== "boolean") issue(`${path}.include_completed`, "불리언 값이 필요합니다.");
+  if (hasOwn(value, "include_completed") && typeof value.include_completed !== "boolean") issue(`${path}.include_completed`, "불리언 값이 필요합니다."); // i18n-ignore: 에이전트에게만 가는 검증 문구
   if (hasOwn(value, "limit") && (!Number.isInteger(value.limit) || (value.limit as number) < 1 || (value.limit as number) > LIVE_LIMITS.listLimit)) {
-    issue(`${path}.limit`, `1에서 ${LIVE_LIMITS.listLimit}까지의 정수가 필요합니다.`);
+    issue(`${path}.limit`, `1에서 ${LIVE_LIMITS.listLimit}까지의 정수가 필요합니다.`); // i18n-ignore: 에이전트에게만 가는 검증 문구
   }
 }
 

@@ -4,7 +4,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InternalLinkProvider } from "@seosoyoung/soul-ui/components/InternalLinkProvider";
-import { REPORT_TIMELINE_STATUS_LABEL, type ReportTimelineRowLine } from "../../../packages/wire-schema/src/persistent_report";
+import { createI18n } from "@soulstream/i18n";
+import { reportTimelineStatusLabel, type ReportTimelineRowLine } from "../../../packages/wire-schema/src/persistent_report";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { ReportTimelineRow } from "./ReportTimelineRow";
@@ -47,9 +48,10 @@ describe("ReportTimelineRow", () => {
     host = undefined;
   });
 
-  it.each(Object.entries(REPORT_TIMELINE_STATUS_LABEL))("shows the %s status label", (status, label) => {
-    act(() => root?.render(<ReportTimelineRow line={line({ status: status as ReportTimelineRowLine["status"] })} alignmentInset="content" />));
-    expect(host?.querySelector('[data-slot="status-chip"]')?.getAttribute("aria-label")).toBe(label);
+  const statuses: ReportTimelineRowLine["status"][] = ["todo", "queued", "blocked", "running", "awaiting_verification", "review", "on_hold", "done", "cancelled", "question", "report", "answered", "withdrawn"];
+  it.each(statuses)("shows the %s status label", (status) => {
+    act(() => root?.render(<ReportTimelineRow line={line({ status })} alignmentInset="content" />));
+    expect(host?.querySelector('[data-slot="status-chip"]')?.getAttribute("aria-label")).toBe(reportTimelineStatusLabel(status, createI18n("ko").t));
   });
 
   it("keeps the report badge untoned, uses the card link, and opens it internally", () => {

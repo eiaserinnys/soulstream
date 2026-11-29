@@ -3,6 +3,7 @@ import { useCardStore } from "../cards/card-store";
 import { create } from "zustand";
 import { cardRequest } from "../cards/card-api";
 import type { CardRow } from "../cards/card-types";
+import { ServerHttpError } from "../lib/server-http-error";
 export type FolderStatus = "open" | "completed";
 export type FolderCompletionKind = "agent" | "user" | "llm";
 
@@ -39,7 +40,7 @@ interface SetFolderStatusInput { folderId: string; status: FolderStatus; expecte
 export async function fetchFolderSnapshot(folderId: string, signal?: AbortSignal): Promise<FolderSnapshot | null> {
   const response=await fetch(`/api/folders/${encodeURIComponent(folderId)}`, {credentials:"same-origin",signal,headers:{Accept:"application/json"}});
   if(response.status===404)return null;
-  if(!response.ok)throw new Error(`폴더 요청 실패 (${response.status})`);
+  if(!response.ok)throw new ServerHttpError(response.status,{});
   return response.json();
 }
 interface FolderState { byId: Record<string, Projection>; loadFolder(id:string, options?:{force?:boolean;signal?:AbortSignal}): Promise<FolderSnapshot|null>; setFolderStatus(input:SetFolderStatusInput):Promise<FolderSnapshot|null>; handleFolderUpdated(event:{folderId:string}):Promise<unknown>|undefined; reset():void }

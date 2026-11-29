@@ -32,11 +32,9 @@ import type {
   TurnSummaryEvent,
   TextNode,
 } from "@shared/types";
-import { formatRetryingErrorHistory } from "@shared/sse-events";
 import { isAssignedCardContextSnapshotEvent } from "@soulstream/wire-schema/assigned-card-context-snapshot";
 import { isCardNoticeInput, isPersistentInitialInstructionInput } from "@soulstream/wire-schema/conversation-visibility";
 import { mapAttachmentEventSignals } from "../lib/attachment-event-signals";
-import { formatAssignedCardContextSnapshot } from "../lib/assigned-card-context-content";
 import { isCacheKeepaliveInput } from "../lib/persistent-cache-keepalive";
 import { isPersistentJevCandidatesDebugEvent } from "../lib/persistent-jev-candidates";
 import { isPersistentInstructionRecordedDebugEvent } from "../lib/persistent-instruction-recorded";
@@ -179,7 +177,7 @@ export function createNodeFromEvent(
     }
 
     case "generation_started": {
-      return makeNode(`generation-started-${eventId}`, "generation_started", "새 세대", {
+      return makeNode(`generation-started-${eventId}`, "generation_started", "", {
         completed: true,
         timestamp: event.timestamp,
         contextReset: event.context_reset,
@@ -288,7 +286,7 @@ export function createNodeFromEvent(
       return makeNode(
         `complete-${eventId}`,
         "complete",
-        e.result ?? "세션이 끝났습니다",
+        e.result ?? "",
         {
           completed: true,
           usage: e.usage,
@@ -317,10 +315,7 @@ export function createNodeFromEvent(
     case "error": {
       const e = event as ErrorEvent;
       const isRetrying = e.will_retry === true;
-      const content = isRetrying
-        ? formatRetryingErrorHistory(e.message)
-        : e.message;
-      return makeNode(`error-${eventId}`, "error", content, {
+      return makeNode(`error-${eventId}`, "error", e.message, {
         completed: true,
         isError: !isRetrying,
         errorCode: e.error_code,
@@ -335,7 +330,7 @@ export function createNodeFromEvent(
       return makeNode(
         `result-${eventId}`,
         "result",
-        e.output ?? "세션이 끝났습니다",
+        e.output ?? "",
         {
           completed: true,
           timestamp: e.timestamp,
@@ -354,14 +349,14 @@ export function createNodeFromEvent(
       return makeNode(
         `compact-${eventId}`,
         "compact",
-        e.message ?? "맥락을 압축했습니다",
+        e.message ?? "",
         { completed: true },
       );
     }
 
     case "input_request": {
       const e = event as InputRequestEvent;
-      const firstQuestion = e.questions[0]?.question ?? "입력 요청";
+      const firstQuestion = e.questions[0]?.question ?? "";
       return makeNode(`input-request-${eventId}`, "input_request", firstQuestion, {
         requestId: e.request_id,
         toolUseId: e.tool_use_id,
@@ -420,7 +415,7 @@ export function createNodeFromEvent(
         return makeNode(
           `assigned-card-context-${eventId}`,
           "assigned_card_context",
-          formatAssignedCardContextSnapshot(capture.snapshot),
+          "",
           {
             completed: true,
             preparedInputId: capture.inputId,

@@ -205,7 +205,7 @@ export function FolderInlineBoard({
         documentId: item.itemId,
         title,
         expectedVersion: version,
-      });
+      }, t);
       discardFolderBoardItems(folderId);
       setItems((current) => patchBoardMarkdownTitle(current, item.itemId, updated.title, updated.version));
       setRenameState(null);
@@ -236,7 +236,7 @@ export function FolderInlineBoard({
   };
 
   const deleteMarkdown = async (item: CatalogBoardItem) => {
-    await deleteMarkdownDocument(item.itemId);
+    await deleteMarkdownDocument(item.itemId, t);
     discardFolderBoardItems(folderId);
     departedItemIdsRef.current.add(item.id);
     setItems((current) => current.filter((candidate) => candidate.id !== item.id));
@@ -388,7 +388,7 @@ function InlineMarkdown({ documentId, invalidationKey }: { documentId: string; i
   useEffect(() => {
     const controller = new AbortController();
     setError(false);
-    void fetchInlineMarkdown(documentId, (input, init) => globalThis.fetch(input, { ...init, signal: controller.signal }))
+    void fetchInlineMarkdown(documentId, t, (input, init) => globalThis.fetch(input, { ...init, signal: controller.signal }))
       .then((next) => setDocument((current) => retainEqualValue(current ?? undefined, next)))
       .catch((cause: unknown) => {
         if (!(cause instanceof DOMException && cause.name === "AbortError")) setError(true);
@@ -410,7 +410,7 @@ function InlineMarkdown({ documentId, invalidationKey }: { documentId: string; i
             title: document.title,
             body,
             expectedVersion: document.version,
-          });
+          }, t);
           setDocument(updated);
         }}
       />

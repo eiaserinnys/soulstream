@@ -39,7 +39,7 @@ export function PersistentSessionWeeklyUsage({
   const t = useTokens();
   const message = emptyMessage({ loading, loadState, node, gauges });
   const stale = loadState === 'connectionError' && gauges.length > 0;
-  const updatedLabel = stale && node ? formatUsageUpdatedLabel(node.fetchedAt, true) : null;
+  const updatedLabel = stale && node ? formatUsageUpdatedLabel(node.fetchedAt, true, translateShared) : null;
   const accessibilityLabel = stale && updatedLabel
     ? `주간 사용량, 갱신 지연, ${updatedLabel}`
     : '주간 사용량';

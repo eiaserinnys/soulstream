@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createI18n } from "@soulstream/i18n";
 
 import {
   fetchInlineCustomView,
@@ -104,7 +105,7 @@ describe("task inline board API", () => {
       .mockResolvedValueOnce(json({ id: "doc-1", title: "결정", body: "# 본문", version: 2 }))
       .mockResolvedValueOnce(json({ id: "view-1", title: "진행률", html: "<b>42%</b>", revision: 3 }));
 
-    await expect(fetchInlineMarkdown("doc-1", fetchMock as typeof globalThis.fetch))
+    await expect(fetchInlineMarkdown("doc-1", (key) => key, fetchMock as typeof globalThis.fetch))
       .resolves.toMatchObject({ body: "# 본문" });
     await expect(fetchInlineCustomView("view-1", fetchMock as typeof globalThis.fetch))
       .resolves.toMatchObject({ html: "<b>42%</b>" });
@@ -128,7 +129,7 @@ describe("task inline board API", () => {
       title: "결정",
       body: "# 수정 본문",
       expectedVersion: 2,
-    }, fetchMock as typeof globalThis.fetch)).resolves.toMatchObject({ version: 3 });
+    }, createI18n("ko").t, fetchMock as typeof globalThis.fetch)).resolves.toMatchObject({ version: 3 });
 
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/markdown-documents/doc-1",
@@ -148,7 +149,7 @@ describe("task inline board API", () => {
       title: "결정",
       body: "# 수정 본문",
       expectedVersion: 2,
-    }, fetchMock as typeof globalThis.fetch)).rejects.toThrow("다른 곳에서 변경");
+    }, createI18n("ko").t, fetchMock as typeof globalThis.fetch)).rejects.toThrow("다른 곳에서 변경");
   });
 });
 

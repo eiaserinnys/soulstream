@@ -1,7 +1,8 @@
 import {dialoguesAssignment} from "./dialogues-api";
 import {createPortal} from "react-dom";
 import { useCallback,useMemo,useState } from "react";
-import { dictionaries } from "@soulstream/i18n";
+import { createI18n, dictionaries } from "@soulstream/i18n";
+import { cardBoardStatusLabel } from "@seosoyoung/soul-ui/lib/card-board-status-labels";
 import { Button, DashboardIconCap, FrameLoading, useDashboardStore, type SessionSummary } from "@seosoyoung/soul-ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { List, Plus } from "lucide-react";
@@ -71,7 +72,7 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
     if(scenario==="empty")return [];
     const seeds=boardColumns.flatMap(({status},index)=>Array.from({length:index===0?4:status==='done'?1000:1},(_,copy)=>({
       ...reviewCard,...assignmentCard,...settings[`board-${index}-${copy}`],id:`board-${index}-${copy}`,status:assignmentScenario==='live'?'running':scenario==="done"?"done":status,
-      title:index===0?reviewTitle:`${boardColumns[index].label} 카드`,blockedKind:status==="blocked"?"question" as const:null,
+      title:index===0?reviewTitle:`${cardBoardStatusLabel(status,createI18n("ko").t)} 카드`,blockedKind:status==="blocked"?"question" as const:null,
       completedAt:new Date(Date.now()-copy*10*60*1000).toISOString(),
       latestActivity:{kind:index===0?"instruction" as const:"report" as const,format:"markdown" as const,
         body:"긴 본문이 있어도 카드와 열의 폭을 줄이지 않습니다. 최신 원문은 네 줄까지 읽고 상세에서 이어 봅니다. ".repeat(5),createdAt:reviewCard.createdAt},

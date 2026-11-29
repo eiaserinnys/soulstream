@@ -10,7 +10,6 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useState } from 'react';
 import { useDashboardStore, type DashboardState, type DashboardActions } from '../stores/dashboard-store';
 import {
-  INPUT_RESPONSE_ERROR_MESSAGE,
   submitInputResponse,
   submitToolApproval,
 } from '../lib/input-request-actions';
@@ -292,7 +291,7 @@ function InputRequestBanner({ node, sessionId }: { node: InputRequestNodeDef; se
           />
           {submissionFailed && (
             <div role="alert" className="text-xs text-destructive">
-              {INPUT_RESPONSE_ERROR_MESSAGE}
+              {t("shared.chat.inputSendFailed")}
             </div>
           )}
           {!isEffectivelyExpired && (

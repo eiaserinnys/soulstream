@@ -1,7 +1,7 @@
-import { translate } from '../i18n/appI18n';
+import { translateShared } from '../i18n/appI18n';
+import { cardBoardStatusLabel } from '../../../packages/soul-ui/src/lib/card-board-status-labels';
 import type { CardDto } from '../api/cardTypes';
 import { sortCardsInStatus } from '../../../packages/soul-ui/src/cards/card-order';
-import { BOARD_COLUMNS } from './card-board-layout';
 
 export const PERSISTENT_SESSION_TASK_STATUSES = ['running', 'blocked', 'awaiting_verification', 'review', 'queued', 'todo'] as const;
 export type PersistentSessionTaskStatus = typeof PERSISTENT_SESSION_TASK_STATUSES[number];
@@ -16,9 +16,7 @@ export function groupPersistentSessionTasks(cards: readonly CardDto[]): Persiste
   return PERSISTENT_SESSION_TASK_STATUSES.flatMap((status) => {
     const matching = sortCardsInStatus(cards.filter((card) => card.status === status));
     if (matching.length === 0) return [];
-    const label = status === 'todo'
-      ? BOARD_COLUMNS.find(([columnStatus]) => columnStatus === 'todo')![1]
-      : translate(`cards:status.${status}`);
+    const label = cardBoardStatusLabel(status, translateShared);
     return [{ status, label, cards: matching }];
   });
 }

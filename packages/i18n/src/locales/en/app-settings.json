@@ -244,13 +244,7 @@
     "withValue1Value2": "With {{value1}} · {{value2}}",
     "onceValue1": "Once · {{value1}}",
     "nextRunValue1": "Next run {{value1}}",
-    "couldntLoadScheduledJobs": "Couldn’t load scheduled jobs.",
-    "runTimeRequired": "Choose at least one run time.",
-    "runTimeFormat": "Enter the run time in HH:MM format.",
-    "runTimeInvalid": "Enter a valid run time.",
-    "weekdayRequired": "Choose at least one day of the week.",
-    "monthDayRequired": "Choose at least one day of the month.",
-    "cronRequired": "Enter at least one advanced cron expression."
+    "couldntLoadScheduledJobs": "Couldn’t load scheduled jobs."
   },
   "recurringSchedulePicker": {
     "sun": "Sun",

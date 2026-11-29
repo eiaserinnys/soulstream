@@ -1,3 +1,4 @@
+import { createI18n } from "@soulstream/i18n";
 import { SessionFilesFolderReviewSample } from "./SessionFilesFolderReviewSample";
 import { SessionFilesPanel } from "./SessionFilesPanel";
 import { SessionFilesDiffReviewSample } from "./SessionFilesDiffReviewSample";
@@ -94,7 +95,7 @@ const assignedCardPreview = formatAssignedCardContextSnapshot({
     latestCommentAt: "2026-10-02T00:55:00.000Z",
     latestReportAt: "2026-10-02T00:40:00.000Z",
   }],
-});
+}, createI18n("ko").t, "ko");
 
 function Sample({ name, state, children }: { name: string; state: string; children: ReactNode }) {
   return <div className="v3-components-sample" data-component={name}>

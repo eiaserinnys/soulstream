@@ -24,7 +24,7 @@ export function SessionModelPresetBadge({
 
     let active = true;
     const controller = new AbortController();
-    void fetchNodeModelPresets(nodeId, globalThis.fetch, controller.signal)
+    void fetchNodeModelPresets(nodeId, t, globalThis.fetch, controller.signal)
       .then((presets) => {
         if (!active) return;
         const nextLabel = presets
@@ -40,7 +40,7 @@ export function SessionModelPresetBadge({
       active = false;
       controller.abort();
     };
-  }, [nodeId, presetId]);
+  }, [nodeId, presetId, t]);
 
   if (!label) return null;
 

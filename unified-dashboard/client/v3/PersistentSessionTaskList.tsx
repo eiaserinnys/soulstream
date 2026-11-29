@@ -21,7 +21,7 @@ export interface PersistentTaskTooltipContent { title?: string; now?: string; as
 
 export function persistentTaskTooltipContent(card: CardRow, titleTruncated: boolean, t: ReturnType<typeof useTranslation>["t"], question?: CardQuestion | null): PersistentTaskTooltipContent | null {
   const content: PersistentTaskTooltipContent = {};
-  const dependency=cardDependencyDisplay(card.status,card.dependsOn);
+  const dependency=cardDependencyDisplay(card.status,card.dependsOn,t);
   if(dependency) content.dependency=dependency.text;
   if (titleTruncated) content.title = card.title;
   const nowText = card.now && cardNowText(card.now, t);

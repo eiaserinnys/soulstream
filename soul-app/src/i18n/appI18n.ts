@@ -37,7 +37,7 @@ export function translate(key: string, values?: Record<string, unknown>): string
 }
 
 export function translateShared(key: string, values?: Record<string, unknown>): string {
-  return appI18n.t(key.replace(/^shared\./, "shared:"), values);
+  return appI18n.t(key.replace(/^([^.:]+)\./, "$1:"), values);
 }
 
 export function applyLanguage(language: Language): void {

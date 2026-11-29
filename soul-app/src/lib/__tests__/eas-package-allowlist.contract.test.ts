@@ -15,6 +15,7 @@ const chatUiSourceFiles = [
   'index.ts',
   'live.ts',
   'text.ts',
+  'translation.ts',
   'types.ts',
   'validate.ts',
   'validate_structure.ts',

@@ -10,6 +10,9 @@ import {
   usageStatsFilterKey,
   usageStatsSeriesKey,
 } from "./usage-stats-presentation";
+import { createI18n } from "@soulstream/i18n";
+
+const ko = createI18n("ko").t;
 
 function inputMaterial(
   parts: UsageStatsInputMaterial["parts"],
@@ -64,7 +67,7 @@ describe("usage statistics presentation helpers", () => {
       project_roster: [],
       model_rosters: [],
     };
-    const modelOptions = buildUsageStatsModelOptions(options);
+    const modelOptions = buildUsageStatsModelOptions(options, ko);
     expect(modelOptions.map(option => option.label)).toEqual([
       "전체", "Codex", "공급자 미확인", "Codex · null", "공급자 미확인 · 첫 모델",
     ]);
@@ -96,7 +99,7 @@ describe("usage statistics presentation helpers", () => {
     ], 20);
 
     const sourceKeysBeforeGrouping = material.parts.map(part => part.source_key);
-    const rows = groupUsageStatsInputMaterial(material);
+    const rows = groupUsageStatsInputMaterial(material, ko);
     expect(rows.map(row => row.category)).toEqual([
       "system_prompt", "soulstream_injection", "tool_result", "framing", "unknown", "harness_internal",
     ]);
@@ -106,15 +109,9 @@ describe("usage statistics presentation helpers", () => {
     expect(rows.find(row => row.category === "soulstream_injection")).toMatchObject({
       label: "소울스트림 주입", approximate_tokens: 0, share: null, partial: true,
     });
-    expect(formatUsageStatsApproximateTokens(
-      rows.find(row => row.category === "system_prompt")?.approximate_tokens ?? null,
-      false,
-      rows.find(row => row.category === "system_prompt")?.partial ?? false,
+    expect(formatUsageStatsApproximateTokens(rows.find(row => row.category === "system_prompt")?.approximate_tokens ?? null, "ko-KR", ko, false, rows.find(row => row.category === "system_prompt")?.partial ?? false
     )).toBe("약 8+ 토큰");
-    expect(formatUsageStatsApproximateTokens(
-      rows.find(row => row.category === "soulstream_injection")?.approximate_tokens ?? null,
-      false,
-      rows.find(row => row.category === "soulstream_injection")?.partial ?? false,
+    expect(formatUsageStatsApproximateTokens(rows.find(row => row.category === "soulstream_injection")?.approximate_tokens ?? null, "ko-KR", ko, false, rows.find(row => row.category === "soulstream_injection")?.partial ?? false
     )).toBe("미기록");
     expect(rows.find(row => row.category === "tool_result")).toMatchObject({
       approximate_tokens: 10, share: 0.5, measurement: "calibrated_estimate", partial: false,
@@ -152,7 +149,7 @@ describe("usage statistics presentation helpers", () => {
     }
     parts.push({ category: "harness_internal", source_key: null, approximate_tokens: null, share: null, measurement: "unobserved" });
     const material = inputMaterial(parts, 49);
-    const rows = groupUsageStatsInputMaterial(material);
+    const rows = groupUsageStatsInputMaterial(material, ko);
     expect(rows.map(row => row.category)).toEqual([
       "system_prompt", "soulstream_injection", "user_prompt", "tool_result", "history_replay",
       "tool_definition", "framing", "combined_visible", "unknown", "harness_internal",
@@ -166,7 +163,7 @@ describe("usage statistics presentation helpers", () => {
     expect([
       "system_prompt", "soulstream_injection", "user_prompt", "tool_result", "history_replay",
       "tool_definition", "framing", "combined_visible", "unknown", "harness_internal",
-    ].map(formatUsageStatsInputCategoryLabel)).toEqual([
+    ].map(category => formatUsageStatsInputCategoryLabel(category, ko))).toEqual([
       "시스템 프롬프트", "소울스트림 주입", "사용자 프롬프트", "툴 결과", "이전 대화 재전달",
       "툴 정의", "구분자·형식", "합쳐진 입력 자료", "분류 미확인", "하네스 내부 입력",
     ]);
