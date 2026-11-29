@@ -68,6 +68,7 @@
     "noProjects": "No projects."
   },
   "searchScreen": {
+    "clearSearchQuery": "Clear search query",
     "conversation": "Conversation",
     "sessionResults": "Session results",
     "folder": "Folder ·",

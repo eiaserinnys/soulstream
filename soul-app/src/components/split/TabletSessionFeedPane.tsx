@@ -37,7 +37,7 @@ export function TabletSessionFeedPane({ width, onOpenSession, searchEntry = fals
         <View testID="tablet-feed-title" style={styles.title}>
           <RootSectionHeaderTitle
             section="FeedTab"
-            title={searchActive ? '검색' : undefined}
+            title={searchActive ? translate('app-shell:tabNavigation.search') : undefined}
           />
         </View>
         {searchActive ? (

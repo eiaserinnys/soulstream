@@ -65,7 +65,7 @@ export const SessionSearchField = forwardRef<TextInput, {
         />
         {value && !onFilterPress ? (
           <GlassButton
-            accessibilityLabel="검색어 지우기"
+            accessibilityLabel={translate('app-shell:searchScreen.clearSearchQuery')}
             onPress={() => onChangeText('')}
             style={styles.iconButton}
           >
@@ -78,7 +78,7 @@ export const SessionSearchField = forwardRef<TextInput, {
         ) : null}
         {onFilterPress ? (
           <GlassButton
-            accessibilityLabel={filterActive ? '검색 필터, 적용됨' : '검색 필터'}
+            accessibilityLabel={translate(filterActive ? 'app-shell:searchScreen.searchFiltersApplied' : 'app-shell:searchScreen.searchFilters')}
             onPress={onFilterPress}
             style={[styles.iconButton, filterActive && styles.activeFilter]}
           >

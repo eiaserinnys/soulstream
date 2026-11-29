@@ -68,6 +68,7 @@
     "noProjects": "プロジェクトがありません。"
   },
   "searchScreen": {
+    "clearSearchQuery": "検索語を消去",
     "conversation": "会話の内容",
     "sessionResults": "セッションの検索結果",
     "folder": "フォルダー ·",
