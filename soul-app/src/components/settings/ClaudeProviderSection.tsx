@@ -201,7 +201,7 @@ function PoolClaudeRow({
           <View style={[styles.statusDot, { backgroundColor: dotColor }]} />
           <Text style={styles.providerName}>Claude</Text>
           {summary ? <Text style={styles.metaText}>{summary}</Text> : null}
-          {blocked ? <Text style={styles.blockedBadge}>{localClock(earliest ?? null) ?? ''} {translate('persistent:expansion.clear')}</Text> : null}
+          {blocked ? <Text style={styles.blockedBadge}>{translate('app-settings:providerQuotaGrid.resetsValue1', { value1: localClock(earliest ?? null) ?? '' })}</Text> : null}
           {sessionCount > 0 ? <Text style={styles.sessionText}>{translate('folders:common.session')} {sessionCount}</Text> : null}
         </View>
         <View style={styles.headerControls}>

@@ -133,5 +133,8 @@
     "returnsToTheScreenYouWereViewing": "チャットを開く前に表示していた画面に戻ります",
     "chooseASessionFromTheFeed": "フィードからセッションを選択してください",
     "goToFeed": "フィードに移動"
+  },
+  "starredFolders": {
+    "empty": "スター付きのカードはありません。"
   }
 }

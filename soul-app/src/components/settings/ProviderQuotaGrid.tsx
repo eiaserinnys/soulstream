@@ -101,6 +101,7 @@ export function ProviderQuotaSkeleton({ testID = 'claude-gauge-loading' }: { tes
             <>
               <View style={[styles.quotaSkeletonLine, { width: '45%' }]} />
               <View style={[styles.quotaSkeletonLine, { width: '70%' }]} />
+              <View style={[styles.quotaSkeletonLine, { width: '55%' }]} />
             </>
           ) : (
             <View style={styles.quotaLabelRow}>
@@ -150,9 +151,9 @@ export function ProviderQuotaGrid({
             {compact ? (
               <>
                 <Text numberOfLines={1} style={styles.quotaName}>{cell.label}</Text>
-                <View style={styles.quotaValueGroup}>
+                <View style={styles.quotaCompactValues}>
                   <Text style={styles.quotaPercent}>{`${Math.round(cell.usedPercent)}%`}</Text>
-                  <Text numberOfLines={1} style={styles.quotaReset}>
+                  <Text testID={`${prefix}-reset-${index}`} style={styles.quotaReset}>
                     {quotaResetLabel(cell.resetAt, cell.usedPercent, cell.short, cell.kind)}
                   </Text>
                 </View>

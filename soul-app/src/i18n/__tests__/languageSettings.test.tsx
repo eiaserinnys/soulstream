@@ -6,6 +6,7 @@ import { createPreferencesEndpoints, DEFAULT_USER_PREFERENCES } from '../../api/
 import { DisplaySettingsSection } from '../../components/settings/DisplaySettingsSection';
 import { SettingsCategorySidebar } from '../../components/settings/SettingsCategorySidebar';
 import { useSettingsStore } from '../../store/settingsStore';
+import { useAuthStore } from '../../store/authStore';
 import { appI18n, applyAccountLanguage, getAppLanguage, restoreAccountLanguage } from '../appI18n';
 
 const mockAuthFetch = jest.fn();
@@ -32,9 +33,24 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  useAuthStore.getState().clear();
   await AsyncStorage.clear();
   await appI18n.changeLanguage('ko');
   jest.restoreAllMocks();
+});
+
+test.each(['logout', 'switch accounts'] as const)('%s clears the stored account language', async (action) => {
+  const token = (email: string) => `header.${Buffer.from(JSON.stringify({ email })).toString('base64url')}.signature`;
+  useAuthStore.getState().setJwt(token('first@example.test'));
+  applyAccountLanguage('ja');
+  expect(await AsyncStorage.getItem('last-account-language')).toBe('ja');
+  if (action === 'logout') useAuthStore.getState().clear();
+  else useAuthStore.getState().setJwt(token('second@example.test'));
+
+  expect(await AsyncStorage.getItem('last-account-language')).toBeNull();
+  expect(getAppLanguage()).toBe('ko');
+  await restoreAccountLanguage();
+  expect(getAppLanguage()).toBe('ko');
 });
 
 test.each([

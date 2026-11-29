@@ -468,7 +468,7 @@
   "soul-app/src/components/planner/SessionSuccessionErrorBoundary.tsx": 6,
   "soul-app/src/components/planner/SessionSuccessionSheet.tsx": 32,
   "soul-app/src/components/planner/SheetErrorNotice.tsx": 2,
-  "soul-app/src/components/planner/StarredFolderList.tsx": 3,
+  "soul-app/src/components/planner/StarredFolderList.tsx": 2,
   "soul-app/src/components/planner/SuccessionContextRows.tsx": 5,
   "soul-app/src/components/planner/TabletMarkdownEditor.tsx": 5,
   "soul-app/src/components/planner/TodayCardComposer.tsx": 9,
@@ -478,7 +478,7 @@
   "soul-app/src/components/search/SearchFilterModal.tsx": 25,
   "soul-app/src/components/search/SearchResultMessageRow.tsx": 17,
   "soul-app/src/components/search/SearchScopeSegment.tsx": 5,
-  "soul-app/src/components/search/SessionSearchField.tsx": 5,
+  "soul-app/src/components/search/SessionSearchField.tsx": 3,
   "soul-app/src/components/sessionCardDisplay.ts": 4,
   "soul-app/src/components/SessionCardView.tsx": 10,
   "soul-app/src/components/sheets/newSessionSelection.ts": 29,
@@ -486,8 +486,8 @@
   "soul-app/src/components/sheets/reasoningEffort.ts": 3,
   "soul-app/src/components/sheets/SelectedModelPresetName.tsx": 1,
   "soul-app/src/components/split/ChatPane.tsx": 7,
-  "soul-app/src/components/split/MainListPane.tsx": 12,
-  "soul-app/src/components/split/SidebarPane.tsx": 3,
+  "soul-app/src/components/split/MainListPane.tsx": 9,
+  "soul-app/src/components/split/SidebarPane.tsx": 1,
   "soul-app/src/components/split/TabletSessionFeedPane.tsx": 3,
   "soul-app/src/components/split/TwoPaneWithDrawer.tsx": 17,
   "soul-app/src/components/useSessionReviewAcknowledge.ts": 8,
@@ -530,6 +530,5 @@
   "soul-app/src/lib/ui-usage-events.ts": 1,
   "soul-app/src/lib/usage-summary-pool.ts": 3,
   "soul-app/src/services/realtimeVoice.ts": 10,
-  "soul-app/src/widgets/usageWidgetBridge.tsx": 3,
-  "soul-app/src/widgets/UsageWidgetBridgeDiagnosticsRow.tsx": 13
+  "soul-app/src/widgets/usageWidgetBridge.tsx": 3
 }

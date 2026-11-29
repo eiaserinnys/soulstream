@@ -133,5 +133,8 @@
     "returnsToTheScreenYouWereViewing": "Returns to the screen you were viewing before opening chat",
     "chooseASessionFromTheFeed": "Choose a session from the feed",
     "goToFeed": "Go to feed"
+  },
+  "starredFolders": {
+    "empty": "No starred cards."
   }
 }

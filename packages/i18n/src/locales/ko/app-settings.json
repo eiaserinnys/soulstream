@@ -47,9 +47,6 @@
     "checkedAtValue1": "{{value1}} 확인",
     "checkedYesterday": "어제 확인",
     "checkedValue1Value2": "{{value1}}/{{value2}} 확인",
-    "youSignedInWithADifferentAccount": "기존 계정과 인증 계정이 일치하지 않습니다.",
-    "theVerificationCodeExpiredOrHasAlready": "인증 코드가 만료되었거나 이미 사용되었습니다.",
-    "aSignInIsAlreadyInProgress": "이미 진행 중인 인증이 있습니다.",
     "signInFailedTryAgain": "인증에 실패했습니다. 다시 시도해 주세요.",
     "claudeAccounts": "Claude 계정",
     "couldntRefreshTheAccountList": "계정 목록을 갱신하지 못했습니다.",
@@ -203,7 +200,8 @@
     "start": "시작",
     "noFoldersAreAvailable": "선택 가능한 폴더가 없습니다.",
     "leaveBlankToStartWithTheServers": "비워 두면 서버가 정한 문장으로 시작합니다:",
-    "theSessionAndChatHistoryWillBe": "해제해도 세션과 대화 기록은 남습니다."
+    "theSessionAndChatHistoryWillBe": "해제해도 세션과 대화 기록은 남습니다.",
+    "confirmReleaseAction": "해제"
   },
   "providerQuotaGrid": {
     "sun": "일",
@@ -305,7 +303,7 @@
     "sessionReview": "세션 검수",
     "signedInBrowserRequests": "브라우저 로그인 요청",
     "requestsFromSignedInBrowsersAreAlways523": "로그인한 브라우저 요청은 이 목록과 관계없이 항상 검수됩니다. 새 세션의 실행 결과를 검수하며 실행 권한은 바꾸지 않습니다.",
-    "newSessionsFromSourcesOnThisList": "이 목록에 추가한 출처에서 시작된 신규 세션은 검수 대기열에 포함됩니다.\n          저장한 정책은 다음 신규 세션부터 모든 노드에 적용됩니다. 기존 세션은\n          바뀌지 않습니다. 공용 자동 요청 출처(llm)는 기본 검수 대상에서 제외됩니다.",
+    "newSessionsFromSourcesOnThisList": "이 목록에 추가한 출처에서 시작된 신규 세션은 검수 대기열에 포함됩니다. 저장한 정책은 다음 신규 세션부터 모든 노드에 적용됩니다. 기존 세션은 바뀌지 않습니다. 공용 자동 요청 출처(llm)는 기본 검수 대상에서 제외됩니다.",
     "thisMayBeAnAutomatedRequestSource": "자동 요청 출처일 수 있으므로 포함 전 확인이 필요합니다.",
     "removeValue1": "{{value1}} 제거",
     "addSource": "출처 추가",
@@ -391,5 +389,17 @@
     "appliedOnThisDevice": "이 기기에 적용했습니다.",
     "appliedOnThisDeviceAndTheServer": "이 기기와 서버에 적용했습니다.",
     "appliedOnThisDeviceCouldntSyncTo": "이 기기에 적용했습니다. 서버 동기화에 실패했습니다."
+  },
+  "widgetBridge": {
+    "title": "위젯 데이터 브리지",
+    "nativeModule": "네이티브 모듈: {{status}}",
+    "serverUrl": "서버 URL: {{status}}",
+    "authToken": "인증 토큰: {{status}}",
+    "lastSync": "마지막 동기화: {{time}}",
+    "available": "사용 가능",
+    "unavailable": "사용 불가",
+    "checking": "확인 중",
+    "recorded": "기록됨",
+    "none": "없음"
   }
 }

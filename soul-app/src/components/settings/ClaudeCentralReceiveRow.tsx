@@ -6,6 +6,7 @@ import type { ApiClient } from '../../api/client';
 import { useTokens } from '../../theme';
 import { SettingsAction, SettingsToggleRow, useSettingsFormStyles } from './SettingsFormParts';
 import { makeClaudePoolStyles } from './claudeAccountPoolStyles';
+import { claudeAccountRequestError } from './claudeAccountErrors';
 
 export type ClaudeCentralSettingsApi = Pick<
   ApiClient,
@@ -34,9 +35,9 @@ export function ClaudeCentralReceiveRow({ nodeId, api, onSaved }: Props) {
   const mountedRef = useRef(true);
   const [settings, setSettings] = useState<ClaudeCentralSettings | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadFailure, setLoadFailure] = useState<{ message?: string } | null>(null);
   const [saving, setSaving] = useState<boolean | null>(null);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -44,10 +45,10 @@ export function ClaudeCentralReceiveRow({ nodeId, api, onSaved }: Props) {
       const next = await api.getClaudeCentralSettings();
       if (mountedRef.current) {
         setSettings(next);
-        setLoadFailed(false);
+        setLoadFailure(null);
       }
-    } catch {
-      if (mountedRef.current) setLoadFailed(true);
+    } catch (cause) {
+      if (mountedRef.current) setLoadFailure({ message: claudeAccountRequestError(cause) });
     } finally {
       if (mountedRef.current) setLoading(false);
     }
@@ -61,32 +62,32 @@ export function ClaudeCentralReceiveRow({ nodeId, api, onSaved }: Props) {
 
   const effective = settings?.effective.find(entry => entry.node_id === nodeId)?.receive;
   const current = saving ?? effective ?? settings?.default_receive ?? false;
-  const busy = loading || saving !== null || loadFailed;
+  const busy = loading || saving !== null || loadFailure !== null;
 
   async function save(value: boolean) {
     if (busy) return;
     setSaving(value);
-    setSaveFailed(false);
+    setSaveError(null);
     try {
       const next = await api.putClaudeCentralReceive(nodeId, value);
       if (!mountedRef.current) return;
       setSettings(next);
       onSaved?.();
-    } catch {
-      if (mountedRef.current) setSaveFailed(true);
+    } catch (cause) {
+      if (mountedRef.current) setSaveError(claudeAccountRequestError(cause) ?? translate('app-settings:claudeCentralReceiveRow.couldntSaveAccountSettingsTryAgain'));
     } finally {
       if (mountedRef.current) setSaving(null);
     }
   }
 
   // 값을 모르는 설정 읽기 실패에만 스위치 자리를 「다시 시도」로 바꾼다. 이름은 그대로 남는다.
-  if (loadFailed) {
+  if (loadFailure) {
     return <View testID="claude-central-receive" style={styles.centralReceiveRow}>
       <View style={formStyles.listRow}>
         <View style={formStyles.grow}>
           <Text style={formStyles.body}>{translate('accounts:claude.receivePool')}</Text>
           <Text accessibilityRole="alert" lineBreakStrategyIOS="hangul-word"
-            style={[styles.errorText, Platform.OS === 'web' ? ({ wordBreak: 'keep-all' } as TextStyle) : undefined]}>{translate('app-settings:claudeCentralReceiveRow.couldntLoadCentralPoolSettings')}</Text>
+            style={[styles.errorText, Platform.OS === 'web' ? ({ wordBreak: 'keep-all' } as TextStyle) : undefined]}>{loadFailure.message ?? translate('app-settings:claudeCentralReceiveRow.couldntLoadCentralPoolSettings')}</Text>
         </View>
         <SettingsAction label={translate('ui:common.retry')} testID="claude-central-receive-retry" disabled={loading} onPress={() => void load()} />
       </View>
@@ -98,7 +99,7 @@ export function ClaudeCentralReceiveRow({ nodeId, api, onSaved }: Props) {
       label={translate('accounts:claude.receivePool')}
       value={current}
       disabled={busy}
-      error={saveFailed ? translate('app-settings:claudeCentralReceiveRow.couldntSaveAccountSettingsTryAgain') : undefined}
+      error={saveError ?? undefined}
       testID="claude-central-receive-switch"
       onValueChange={value => { if (!busy) void save(value); }}
     />

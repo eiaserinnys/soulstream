@@ -59,6 +59,11 @@ describe.each([
   });
 });
 
+it.each(Object.entries(appDictionaries))("%s app copy has no indentation after line breaks", (_language, dictionary) => {
+  const appCopy = { shell: dictionary["app-shell"], settings: dictionary["app-settings"] };
+  expect(flatten(appCopy).filter(([, value]) => /\n[^\S\n]/.test(value)).map(([key]) => key)).toEqual([]);
+});
+
 it.each(["app.ts", "languages.ts"])("%s only references local language helpers and JSON", (file) => {
   const source = ts.createSourceFile(file, readFileSync(new URL(file, import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
   const imports: string[] = [];

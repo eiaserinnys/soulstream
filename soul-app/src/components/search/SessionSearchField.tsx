@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { forwardRef, useMemo } from 'react';
 import {
   StyleSheet,
@@ -29,11 +30,13 @@ export const SessionSearchField = forwardRef<TextInput, {
   autoFocus = false,
   onSubmitEditing,
   onFocus,
-  placeholder = '세션 및 대화 검색',
+  placeholder,
   testID = 'session-search-input',
-  accessibilityLabel = '세션 및 대화 검색',
+  accessibilityLabel,
   compact = false,
 }, ref) {
+  const { t: translate } = useTranslation();
+  const searchLabel = translate('app-shell:tabNavigation.searchSessionsAndConversations');
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   return (
@@ -47,13 +50,13 @@ export const SessionSearchField = forwardRef<TextInput, {
         <TextInput
           ref={ref}
           testID={testID}
-          accessibilityLabel={accessibilityLabel}
+          accessibilityLabel={accessibilityLabel ?? searchLabel}
           value={value}
           autoFocus={autoFocus}
           autoCorrect={false}
           returnKeyType="search"
           clearButtonMode="while-editing"
-          placeholder={placeholder}
+          placeholder={placeholder ?? searchLabel}
           placeholderTextColor={t.colors.textPlaceholder}
           style={[styles.input, compact && styles.compactHeight]}
           onChangeText={onChangeText}

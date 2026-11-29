@@ -299,7 +299,7 @@ export function PersistentSessionEditor({
     translate('app-settings:persistentSessionViews.removePersistentStatusTheSessionAndChat'),
     [
       { text: translate('ui:common.cancel'), style: 'cancel' },
-      { text: translate('persistent:expansion.clear'), style: 'destructive', onPress: () => void release() },
+      { text: translate('app-settings:persistentSessionViews.confirmReleaseAction'), style: 'destructive', onPress: () => void release() },
     ],
   );
   useSettingsSaveScope('persistent', {

@@ -133,5 +133,8 @@
     "returnsToTheScreenYouWereViewing": "返回打开聊天前所在的页面",
     "chooseASessionFromTheFeed": "请在动态中选择会话",
     "goToFeed": "前往动态"
+  },
+  "starredFolders": {
+    "empty": "没有加星的卡片。"
   }
 }

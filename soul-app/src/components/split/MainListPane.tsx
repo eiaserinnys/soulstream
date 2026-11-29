@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -47,6 +48,7 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
   paneWidth,
   ownsFolderHeader = false,
 }, ref) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const c = t.colors;
   const styles = useMemo(() => makeStyles(t), [t]);
@@ -87,8 +89,8 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
   const searchFocusRequestId = useSearchStore((state) => state.focusRequestId);
   const searchInputRef = useRef<TextInput>(null);
   const title = activeSection.kind === 'daily'
-    ? '카드'
-    : folders.find((folder) => folder.id === activeSection.folderId)?.name ?? '프로젝트';
+    ? translate('folders:sections.cards')
+    : folders.find((folder) => folder.id === activeSection.folderId)?.name ?? translate('app-shell:rootSectionConfig.projects');
   useEffect(() => {
     if (effectiveShowSearch && searchFocusRequestId > 0) {
       requestAnimationFrame(() => searchInputRef.current?.focus());
@@ -108,7 +110,7 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
             iconOnly
             borderRadius={t.foundation.radius.capsule}
             onPress={onMenuPress}
-            accessibilityLabel="메뉴"
+            accessibilityLabel={translate('app-shell:appContextMenu.menu')}
             contentStyle={styles.headerAction}
           >
             <Ionicons name="menu" color={t.colors.textPrimary} size={t.iconSize.navigation} />

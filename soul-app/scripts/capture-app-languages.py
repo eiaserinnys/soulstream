@@ -77,6 +77,249 @@ def audit(locator, label):
     return layout
 
 
+def chip_spacing(row):
+    return row.evaluate("""row => [...row.querySelectorAll('[data-testid$="-visual"]')].map(chip => {
+      const label = chip.querySelector('[data-testid$="-label"]');
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const text = range.getBoundingClientRect();
+      const box = chip.getBoundingClientRect();
+      return { label: label.textContent, left: text.left - box.left, right: box.right - text.right, y: box.top,
+        start: box.left, end: box.right, background: getComputedStyle(chip).backgroundColor,
+        pressed: chip.parentElement.getAttribute('aria-pressed') === 'true' };
+    })""")
+
+
+def assert_chip_spacing(chips):
+    assert len(chips) == 4 and all(chip["left"] >= 20 and chip["right"] >= 20 for chip in chips), chips
+
+
+def open_settings(page, base, lang, theme="dark"):
+    page.goto(f"{base}{PREFIX}index.html?section=nativeSettings&entry=modal&theme={theme}&lang={lang}")
+    sidebar = page.get_by_test_id("settings-category-sidebar")
+    expect(sidebar.get_by_text(SETTINGS[lang], exact=True)).to_be_visible(timeout=20000)
+    return sidebar
+
+
+def verify_language_rows(page, base, output, results):
+    for lang in SETTINGS:
+        for width, height in ((320, 812), (375, 812), (390, 812), (430, 812), (834, 1210), (1210, 834)):
+            page.set_viewport_size({"width": width, "height": height})
+            for theme in ("dark", "light") if width == 375 else ("dark",):
+                sidebar = open_settings(page, base, lang, theme)
+                sidebar.get_by_test_id("settings-category-display").click()
+                row = page.get_by_test_id("settings-language-row")
+                selected = row.get_by_test_id(f"settings-segment-language-{lang}")
+                expect(selected).to_have_css("flex-basis", "50%" if width < 500 else "25%")
+                chips = chip_spacing(row)
+                assert_chip_spacing(chips)
+                assert len({chip["y"] for chip in chips}) == (2 if width < 500 else 1), chips
+                if width < 500:
+                    appearance = page.get_by_test_id("settings-segment-appearance-track").evaluate("""track => {
+                      const boxes = [...track.querySelectorAll('[data-testid$="-visual"]')].map(chip => chip.getBoundingClientRect());
+                      return { left: boxes[0].left, right: boxes.at(-1).right };
+                    }""")
+                    for y in {chip["y"] for chip in chips}:
+                        line = [chip for chip in chips if chip["y"] == y]
+                        assert len(line) == 2 and abs(line[0]["start"] - appearance["left"]) <= 1, (line, appearance)
+                        assert abs(line[-1]["end"] - appearance["right"]) <= 1, (line, appearance)
+                active = [chip for chip in chips if chip["pressed"]]
+                assert len(active) == 1 and all(active[0]["background"] != chip["background"] for chip in chips if not chip["pressed"]), chips
+                label = f"r1-{lang}-{width}-{theme}"
+                results[label] = chips
+                if width in (375, 834, 1210):
+                    page.screenshot(path=output / f"{label}.png")
+
+
+def verify_quota(page, base, output, results):
+    for lang in SETTINGS:
+        for width in (320, 375, 1210):
+            page.set_viewport_size({"width": width, "height": 834 if width == 1210 else 812})
+            for scene in ("claudePool", "settings"):
+                if scene == "settings":
+                    open_settings(page, base, lang).get_by_test_id("settings-category-backends").click()
+                    area = page.get_by_test_id("settings-detail-backends")
+                else:
+                    page.goto(f"{base}{PREFIX}index.html?section=claudePool&theme=dark&lang={lang}")
+                    area = page.get_by_test_id("claude-pool-review-safe-area")
+                expect(area.get_by_test_id("provider-row-claude").first).to_be_visible(timeout=20000)
+                selector = '[data-testid*="-reset-"]' if width < 500 else '[data-testid*="-label-row-"]'
+                expect(area.locator(selector).first).to_be_visible(timeout=20000)
+                measurements = area.evaluate("""area => [...area.querySelectorAll('[data-testid$="-grid"]')].flatMap(grid => {
+                  const resets = [...grid.querySelectorAll('[data-testid*="-reset-"]')];
+                  const columns = [...grid.children].map(column => column.getBoundingClientRect());
+                  const y = [...grid.querySelectorAll('[data-testid*="-bar-"]')].map(bar => bar.getBoundingClientRect().top);
+                  return y.length ? [{ resets: resets.map(el => ({ text: el.innerText, scroll: el.scrollWidth, width: el.clientWidth,
+                    truncated: getComputedStyle(el).textOverflow === 'ellipsis' || getComputedStyle(el).webkitLineClamp !== 'none' })),
+                    barSpread: Math.max(...y) - Math.min(...y),
+                    overlap: columns.slice(1).some((column, index) => columns[index].right > column.left + 1) }] : [];
+                })""")
+                assert measurements and all(not row["overlap"] and row["barSpread"] <= 1 for row in measurements), measurements
+                if width < 500:
+                    resets = [reset for row in measurements for reset in row["resets"]]
+                    assert resets and all(not reset["truncated"] and reset["scroll"] <= reset["width"] for reset in resets), resets
+                copy = area.inner_text()
+                assert "Clear" not in copy and "清除" not in copy, copy
+                if scene == "claudePool" and width == 375:
+                    if lang == "en":
+                        assert re.search(r"Refreshed \d{2}:\d{2}", copy) and re.search(r"Resets \d{2}:\d{2}", copy), copy
+                    if lang == "ja":
+                        assert re.search(r"\d{2}:\d{2} に更新", copy), copy
+                    if lang == "zh-Hans":
+                        assert re.search(r"周[日一二三四五六] \d{2}:\d{2}", copy), copy
+                label = f"r2-{lang}-{width}-{scene}"
+                results[label] = measurements
+                if width == 375 or (width == 1210 and lang == "en"):
+                    page.screenshot(path=output / f"{label}.png")
+
+
+def no_hangul(locator):
+    expect(locator).to_be_visible(timeout=20000)
+    assert not re.search("[가-힣]", locator.inner_text()), locator.inner_text()
+
+
+def verify_shell(page, base, output, results):
+    empty = {"en": "No starred cards.", "ja": "スター付きのカードはありません。", "zh-Hans": "没有加星的卡片。"}
+    card = {"en": "Cards", "ja": "カード", "zh-Hans": "卡片"}
+    settings = {"en": "Settings", "ja": "設定", "zh-Hans": "设置"}
+    menus = {"en": "Menu", "ja": "メニュー", "zh-Hans": "菜单"}
+    search = {"en": "Search sessions and conversations", "ja": "セッションと会話を検索", "zh-Hans": "搜索会话和对话"}
+    for lang in empty:
+        page.set_viewport_size({"width": 375, "height": 812})
+        page.goto(f"{base}{PREFIX}index.html?section=entryShell&theme=dark&lang={lang}")
+        page.get_by_test_id("phone-tab-FolderTab").click(timeout=20000)
+        no_hangul(page.get_by_text(empty[lang], exact=True))
+        page.screenshot(path=output / f"r5-{lang}-phone-folders.png")
+        open_settings(page, base, lang).get_by_test_id("settings-category-diagnostics").click()
+        no_hangul(page.get_by_test_id("settings-widget-bridge-title"))
+        widget = page.get_by_test_id("settings-widget-bridge")
+        no_hangul(widget)
+        widget.scroll_into_view_if_needed()
+        page.screenshot(path=output / f"r5-{lang}-phone-diagnostics.png")
+        for width, height in ((834, 1210), (1210, 834)):
+            page.set_viewport_size({"width": width, "height": height})
+            page.goto(f"{base}{PREFIX}index.html?section=entryShell&safeArea=fixture&theme=dark&lang={lang}")
+            title = page.get_by_test_id("tablet-main-title")
+            expect(title.get_by_role("heading", name=card[lang], exact=True)).to_be_visible(timeout=20000)
+            label = f"r5-{lang}-ipad-{width}"
+            sidebar = page.get_by_test_id("sidebar-main-list")
+            menu = page.get_by_test_id("tablet-main-header").get_by_role("button", name=menus[lang], exact=True)
+            feed_header = page.get_by_test_id("tablet-feed-header")
+            search_button = feed_header.get_by_role("button", name="세션 검색", exact=True)
+            if width == 834:
+                page.screenshot(path=output / f"{label}-main.png")
+                menu.click()
+            expect(sidebar).to_be_in_viewport(ratio=0.97)
+            daily = page.get_by_test_id("sidebar-daily-row")
+            no_hangul(daily)
+            no_hangul(page.get_by_test_id("sidebar-section-project"))
+            no_hangul(page.get_by_test_id("sidebar-section-starred"))
+            no_hangul(sidebar.get_by_text(empty[lang], exact=True))
+            create = page.get_by_test_id("sidebar-new-root-folder").get_attribute("aria-label")
+            assert create and not re.search("[가-힣]", create), create
+            page.screenshot(path=output / f"{label}.png")
+            field = page.get_by_test_id("session-search-input")
+            if width == 834:
+                daily.click()
+                search_button.click()
+            expect(field).to_be_visible()
+            for attribute in ("aria-label", "placeholder"):
+                expect(field).to_have_attribute(attribute, search[lang])
+            results[label] = {"title": card[lang], "newFolder": create, "search": search[lang]}
+            if width == 834:
+                field.screenshot(path=output / f"{label}-search.png")
+            if lang == "en":
+                if width == 834:
+                    feed_header.get_by_role("button", name="검색 닫기", exact=True).click()
+                    menu.click()
+                page.get_by_test_id("sidebar-settings-footer").get_by_text(settings[lang], exact=True).click()
+                page.get_by_test_id("settings-category-display").click()
+                page.get_by_test_id("settings-segment-language-zh-Hans").click()
+                expect(page.get_by_test_id("settings-language-row").get_by_text("语言", exact=True)).to_be_visible()
+                expect(title.get_by_text(card["zh-Hans"], exact=True)).to_have_count(1)
+                expect(daily.get_by_text(card["zh-Hans"], exact=True)).to_have_count(1)
+                expect(sidebar.get_by_text(empty["zh-Hans"], exact=True)).to_have_count(1)
+                if width == 834:
+                    page.keyboard.press("Escape")
+                    search_button.click()
+                expect(field).to_have_attribute("aria-label", search["zh-Hans"])
+                results[f"r5-ipad-live-{width}"] = True
+
+
+def one_line(locator):
+    expect(locator).to_be_visible(timeout=20000)
+    return locator.evaluate("""element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getClientRects().length;
+    }""") == 1
+
+
+def verify_policy_and_persistent(page, base, output, results):
+    page.set_viewport_size({"width": 375, "height": 812})
+    open_settings(page, base, "ko").get_by_test_id("settings-category-review-policy").click()
+    paragraph = page.get_by_text("이 목록에 추가한 출처에서 시작된 신규 세션은", exact=False)
+    expect(paragraph).to_be_visible(timeout=20000)
+    assert "\n" not in paragraph.text_content(), paragraph.text_content()
+    paragraph.scroll_into_view_if_needed()
+    page.screenshot(path=output / "r4-ko-review-policy-375.png")
+    for width, height in ((375, 812), (390, 812), (834, 1210), (1210, 834)):
+        page.set_viewport_size({"width": width, "height": height})
+        row = open_settings(page, base, "ja").get_by_test_id("settings-category-persistent")
+        assert one_line(row.get_by_text("常駐セッション", exact=True))
+        row.click()
+        heading = page.get_by_test_id("settings-modal-header").get_by_text("常駐セッション", exact=True)
+        registered = page.get_by_test_id("persistent-sessions-list").get_by_text("登録済み", exact=True)
+        assert one_line(heading) and one_line(registered)
+        label = f"r6-ja-persistent-{width}"
+        results[label] = True
+        page.screenshot(path=output / f"{label}.png")
+
+
+def planner_columns(page, base):
+    results = {}
+    for width in (320, 375):
+        page.set_viewport_size({"width": width, "height": 812})
+        page.goto(f"{base}{PREFIX}index.html?section=autoRefresh&manyCompleted=1")
+        done = page.get_by_test_id("card-board-column-done").first
+        expect(done).to_be_visible(timeout=20000)
+        done.scroll_into_view_if_needed()
+        roots = [done.get_by_test_id("settings-segment-completed-period-track")]
+        for track in roots:
+            expect(track.locator('[aria-pressed]').first).to_be_visible()
+            track_id = track.get_attribute("data-testid")
+            results[f"{width}-{track_id}"] = track.evaluate("""track => {
+              const boxes = [...track.querySelectorAll('[aria-pressed]')].map(item => item.getBoundingClientRect());
+              return Math.max(...boxes.map(box => boxes.filter(other => Math.abs(box.top - other.top) < 1).length));
+            }""")
+        page.goto(f"{base}{PREFIX}index.html?section=dialogues&folderSheet=settings")
+        page.get_by_test_id("settings-segment-review-dialogue-folder-create").click(timeout=20000)
+        page.get_by_label("선택한 다이얼로그 열기", exact=True).click()
+        for field in ("folder-guidance", "folder-defaults"):
+            track = page.get_by_test_id(f"settings-segment-{field}-track")
+            expect(track.locator('[aria-pressed]').first).to_be_visible()
+            results[f"{width}-{field}"] = track.evaluate("""track => {
+              const boxes = [...track.querySelectorAll('[aria-pressed]')].map(item => item.getBoundingClientRect());
+              return boxes.filter(box => Math.abs(box.top - boxes[0].top) < 1).length;
+            }""")
+    return results
+
+
+def capture_round_two(browser, base, output, planner_baseline):
+    context = browser.new_context(timezone_id="Asia/Seoul")
+    context.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
+    page = context.new_page()
+    results = {}
+    verify_language_rows(page, base, output, results)
+    verify_quota(page, base, output, results)
+    verify_shell(page, base, output, results)
+    verify_policy_and_persistent(page, base, output, results)
+    results["planner"] = planner_columns(page, base)
+    assert results["planner"] == json.loads(planner_baseline.read_text()), results["planner"]
+    context.close()
+    return results
+
+
 def capture(browser, base, output):
     results = {}
     for lang in SETTINGS:
@@ -100,6 +343,7 @@ def capture(browser, base, output):
             expect(language_row.get_by_test_id(f"settings-segment-language-{lang}")).to_have_attribute("aria-pressed", "true")
             name = f"{lang}-language-{width}"
             results[name] = audit(page.get_by_test_id("settings-detail-display"), name)
+            assert_chip_spacing(chip_spacing(language_row))
             page.screenshot(path=output / f"{name}.png")
 
             if lang == "en" and width == 375:
@@ -160,6 +404,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", type=Path, required=True, help="Directory containing the component-review index.html")
     parser.add_argument("--output", type=Path, required=True, help="Directory for PNG captures and measurements")
+    parser.add_argument("--planner-only", action="store_true", help="Measure the other evenRows callers on the baseline bundle")
+    parser.add_argument("--planner-baseline", type=Path, help="Run round-two checks and compare planner columns to this JSON")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(ReviewHandler, directory=args.bundle.resolve())) as server:
@@ -168,12 +414,21 @@ def main():
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
-                results = capture(browser, f"http://127.0.0.1:{server.server_port}", args.output)
+                base = f"http://127.0.0.1:{server.server_port}"
+                if args.planner_only:
+                    page = browser.new_page()
+                    page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
+                    results = planner_columns(page, base)
+                elif args.planner_baseline:
+                    results = capture_round_two(browser, base, args.output, args.planner_baseline)
+                else:
+                    results = capture(browser, base, args.output)
                 browser.close()
         finally:
             server.shutdown()
             worker.join()
-    (args.output / "app-languages.json").write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n")
+    report = "planner-before.json" if args.planner_only else "app-languages-r2.json" if args.planner_baseline else "app-languages.json"
+    (args.output / report).write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n")
     print(f"Captured {len(results)} app language checks.")
 
 

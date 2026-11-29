@@ -47,9 +47,6 @@
     "checkedAtValue1": "{{value1}} に確認",
     "checkedYesterday": "昨日確認",
     "checkedValue1Value2": "{{value1}}/{{value2}} に確認",
-    "youSignedInWithADifferentAccount": "登録済みのアカウントと認証したアカウントが一致しません。",
-    "theVerificationCodeExpiredOrHasAlready": "認証コードが期限切れか、すでに使用されています。",
-    "aSignInIsAlreadyInProgress": "別の認証を処理中です。",
     "signInFailedTryAgain": "認証に失敗しました。もう一度お試しください。",
     "claudeAccounts": "Claude アカウント",
     "couldntRefreshTheAccountList": "アカウント一覧を更新できませんでした。",
@@ -123,7 +120,7 @@
   },
   "nodeProviderSections": {
     "collectionDelayedValue1": "収集の遅れ · {{value1}}",
-    "value1Refreshed": "{{value1}} を更新しました",
+    "value1Refreshed": "{{value1}} に更新",
     "couldntRefresh": "更新できませんでした",
     "refreshUsage": "使用量を更新",
     "aiConnectionsAndUsage": "AI 接続と使用量"
@@ -185,7 +182,7 @@
   "persistentSessionViews": {
     "noProfileInformation": "プロフィール情報なし",
     "saveYourConnectionToManagePersistentAgent": "接続設定を保存すると常駐エージェントセッションを管理できます。",
-    "registeredSessions": "登録済みのセッション",
+    "registeredSessions": "登録済み",
     "manageOngoingSessions": "常駐セッションを管理します。",
     "couldntLoadAgentsAndModels": "エージェントとモデルを読み込めませんでした。",
     "value1IsUnavailableValue2": "{{value1}} は現在選択できません{{value2}}",
@@ -203,7 +200,8 @@
     "start": "開始",
     "noFoldersAreAvailable": "選択できるフォルダーがありません。",
     "leaveBlankToStartWithTheServers": "空欄にするとサーバー既定の文で開始します：",
-    "theSessionAndChatHistoryWillBe": "常駐を解除してもセッションと会話履歴は残ります。"
+    "theSessionAndChatHistoryWillBe": "常駐を解除してもセッションと会話履歴は残ります。",
+    "confirmReleaseAction": "解除"
   },
   "providerQuotaGrid": {
     "sun": "日",
@@ -391,5 +389,17 @@
     "appliedOnThisDevice": "このデバイスに適用しました。",
     "appliedOnThisDeviceAndTheServer": "このデバイスとサーバーに適用しました。",
     "appliedOnThisDeviceCouldntSyncTo": "このデバイスに適用しました。サーバーには同期できませんでした。"
+  },
+  "widgetBridge": {
+    "title": "ウィジェットデータ連携",
+    "nativeModule": "ネイティブモジュール: {{status}}",
+    "serverUrl": "サーバーURL: {{status}}",
+    "authToken": "認証トークン: {{status}}",
+    "lastSync": "最終同期: {{time}}",
+    "available": "利用可",
+    "unavailable": "利用不可",
+    "checking": "確認中",
+    "recorded": "記録済み",
+    "none": "なし"
   }
 }

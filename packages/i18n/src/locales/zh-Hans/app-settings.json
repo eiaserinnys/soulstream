@@ -47,9 +47,6 @@
     "checkedAtValue1": "{{value1}} 已检查",
     "checkedYesterday": "昨天已检查",
     "checkedValue1Value2": "{{value1}} 月 {{value2}} 日已检查",
-    "youSignedInWithADifferentAccount": "登录账号与已注册账号不一致。",
-    "theVerificationCodeExpiredOrHasAlready": "验证码已过期或已使用。",
-    "aSignInIsAlreadyInProgress": "已有认证正在进行。",
     "signInFailedTryAgain": "认证失败，请重试。",
     "claudeAccounts": "Claude 账号",
     "couldntRefreshTheAccountList": "无法刷新账号列表。",
@@ -203,16 +200,17 @@
     "start": "开始",
     "noFoldersAreAvailable": "没有可选文件夹。",
     "leaveBlankToStartWithTheServers": "留空时使用服务器默认消息开始：",
-    "theSessionAndChatHistoryWillBe": "取消常驻状态后仍会保留会话和聊天记录。"
+    "theSessionAndChatHistoryWillBe": "取消常驻状态后仍会保留会话和聊天记录。",
+    "confirmReleaseAction": "解除"
   },
   "providerQuotaGrid": {
-    "sun": "日",
-    "mon": "一",
-    "tue": "二",
-    "wed": "三",
-    "thu": "四",
-    "fri": "五",
-    "sat": "六",
+    "sun": "周日",
+    "mon": "周一",
+    "tue": "周二",
+    "wed": "周三",
+    "thu": "周四",
+    "fri": "周五",
+    "sat": "周六",
     "resetsValue1": "{{value1}} 恢复",
     "inValue1Min": "{{value1}} 分钟后",
     "inValue1Hr": "{{value1}} 小时后"
@@ -391,5 +389,17 @@
     "appliedOnThisDevice": "已应用到此设备。",
     "appliedOnThisDeviceAndTheServer": "已应用到此设备和服务器。",
     "appliedOnThisDeviceCouldntSyncTo": "已应用到此设备，但无法同步到服务器。"
+  },
+  "widgetBridge": {
+    "title": "小组件数据桥接",
+    "nativeModule": "原生模块：{{status}}",
+    "serverUrl": "服务器地址：{{status}}",
+    "authToken": "认证令牌：{{status}}",
+    "lastSync": "上次同步：{{time}}",
+    "available": "可用",
+    "unavailable": "不可用",
+    "checking": "检查中",
+    "recorded": "已记录",
+    "none": "无"
   }
 }

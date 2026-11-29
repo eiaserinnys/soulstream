@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createInstance } from 'i18next';
 import { initReactI18next } from 'react-i18next';
+import { decodeAuthJwt } from '../auth/jwt-payload';
+import { useAuthStore } from '../store/authStore';
 import { appDictionaries, clock24Options, intlLocale, isLanguage, resolveLanguage, type Language } from '../../../packages/i18n/src/app';
 
 const accountLanguageKey = 'last-account-language';
@@ -41,8 +43,9 @@ export function applyLanguage(language: Language): void {
 }
 
 export async function restoreAccountLanguage(): Promise<void> {
+  const revision = languageRevision;
   const stored = await AsyncStorage.getItem(accountLanguageKey).catch(() => null);
-  applyLanguage(resolveLanguage(stored, [deviceLocale]));
+  if (revision === languageRevision) applyLanguage(resolveLanguage(stored, [deviceLocale]));
 }
 
 export function applyAccountLanguage(language: unknown): void {
@@ -53,6 +56,13 @@ export function applyAccountLanguage(language: unknown): void {
     : AsyncStorage.removeItem(accountLanguageKey);
   void write.catch(() => undefined);
 }
+
+useAuthStore.subscribe(({ jwt }, previous) => {
+  if (!previous.jwt || previous.jwt === jwt) return;
+  const previousEmail = decodeAuthJwt(previous.jwt)?.email;
+  if (jwt && previousEmail && previousEmail === decodeAuthJwt(jwt)?.email) return;
+  applyAccountLanguage(undefined);
+});
 
 export function getLanguageRevision(): number {
   return languageRevision;

@@ -47,9 +47,6 @@
     "checkedAtValue1": "Checked at {{value1}}",
     "checkedYesterday": "Checked yesterday",
     "checkedValue1Value2": "Checked {{value1}}/{{value2}}",
-    "youSignedInWithADifferentAccount": "You signed in with a different account.",
-    "theVerificationCodeExpiredOrHasAlready": "The verification code expired or has already been used.",
-    "aSignInIsAlreadyInProgress": "A sign-in is already in progress.",
     "signInFailedTryAgain": "Sign-in failed. Try again.",
     "claudeAccounts": "Claude accounts",
     "couldntRefreshTheAccountList": "Couldn’t refresh the account list.",
@@ -123,7 +120,7 @@
   },
   "nodeProviderSections": {
     "collectionDelayedValue1": "Usage check delayed · {{value1}}",
-    "value1Refreshed": "{{value1}} refreshed",
+    "value1Refreshed": "Refreshed {{value1}}",
     "couldntRefresh": "Couldn’t refresh",
     "refreshUsage": "Refresh usage",
     "aiConnectionsAndUsage": "AI connections and usage"
@@ -203,7 +200,8 @@
     "start": "Start",
     "noFoldersAreAvailable": "No folders are available.",
     "leaveBlankToStartWithTheServers": "Leave blank to start with the server’s default message:",
-    "theSessionAndChatHistoryWillBe": "The session and chat history will be kept."
+    "theSessionAndChatHistoryWillBe": "The session and chat history will be kept.",
+    "confirmReleaseAction": "Remove"
   },
   "providerQuotaGrid": {
     "sun": "Sun",
@@ -391,5 +389,17 @@
     "appliedOnThisDevice": "Applied on this device.",
     "appliedOnThisDeviceAndTheServer": "Applied on this device and the server.",
     "appliedOnThisDeviceCouldntSyncTo": "Applied on this device. Couldn’t sync to the server."
+  },
+  "widgetBridge": {
+    "title": "Widget data bridge",
+    "nativeModule": "Native module: {{status}}",
+    "serverUrl": "Server URL: {{status}}",
+    "authToken": "Auth token: {{status}}",
+    "lastSync": "Last sync: {{time}}",
+    "available": "Available",
+    "unavailable": "Unavailable",
+    "checking": "Checking",
+    "recorded": "Recorded",
+    "none": "None"
   }
 }

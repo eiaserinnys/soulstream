@@ -90,6 +90,7 @@ const entryShellReviewApi = createReviewApi('normal', { home: true, entryShell: 
     onCardMutation: (mutation) => entryShellMutationLog.push(mutation) });
 const entryShellApi = {
   ...entryShellReviewApi,
+  putUserLanguage: nativeSettingsApi.putUserLanguage,
   // Ordinary fixture ids yield the existing handled 404/null display projection.
   getPersistentSession: nativeSettingsReviewApi.getPersistentSession,
   getCard: async (cardId: string) => {

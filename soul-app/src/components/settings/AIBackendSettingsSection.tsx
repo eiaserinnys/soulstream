@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { claudeAccountRequestError } from './claudeAccountErrors';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClaudeAccountList } from '../../../../packages/wire-schema/generated/typescript/index';
@@ -106,16 +107,16 @@ function CentralPoolZone({ flattened, api, onCentralChange }: { flattened: boole
   const poolStyles = useMemo(() => makeClaudePoolStyles(t), [t]);
   const mountedRef = useRef(true);
   const [list, setList] = useState<ClaudeAccountList | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<{ message?: string } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   const load = useCallback(async () => {
-    setFailed(false);
+    setFailure(null);
     try {
       const next = await api.getCentralClaudeAuthAccounts();
       if (mountedRef.current) setList(next);
-    } catch {
-      if (mountedRef.current) setFailed(true);
+    } catch (cause) {
+      if (mountedRef.current) setFailure({ message: claudeAccountRequestError(cause) });
     }
   }, [api]);
 
@@ -138,9 +139,9 @@ function CentralPoolZone({ flattened, api, onCentralChange }: { flattened: boole
           </View>
         </View>
         <SettingsDivider />
-        {failed
+        {failure
           ? <View style={styles.state}>
-            <Text accessibilityRole="alert" style={styles.notice}>{translate('app-settings:aIBackendSettingsSection.couldntRefreshTheAccountList')}</Text>
+            <Text accessibilityRole="alert" style={styles.notice}>{failure.message ?? translate('app-settings:aIBackendSettingsSection.couldntRefreshTheAccountList')}</Text>
             <GlassButton accessibilityLabel={translate('ui:common.retry')} onPress={() => { setList(null); setReloadKey(value => value + 1); }}>
               <Text style={styles.notice}>{translate('ui:common.retry')}</Text>
             </GlassButton>

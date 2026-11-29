@@ -1,3 +1,4 @@
+import { claudeAccountErrorMessage, claudeAccountRequestError } from './claudeAccountErrors';
 import { clock24Options } from '../../../../packages/i18n/src/app';
 import { getAppLocale, translate } from '../../i18n/appI18n';
 import { useTranslation } from 'react-i18next';
@@ -139,36 +140,9 @@ function observedAtLabel(value: string | null): string {
   return translate('app-settings:claudeAccountPoolSection.checkedValue1Value2', { value1: observed.getMonth() + 1, value2: observed.getDate() });
 }
 
-function loginErrorMessage(caught: unknown): string {
-  let code: string | undefined;
-  let message: string | undefined;
-  let status: number | undefined;
-  if (caught && typeof caught === 'object') {
-    const error = caught as { status?: number; body?: string };
-    status = error.status;
-    if (error.body) {
-      try {
-        const parsed = JSON.parse(error.body) as { code?: string; message?: string } | null;
-        code = parsed?.code;
-        message = parsed?.message;
-      } catch {
-        message = error.body;
-      }
-    }
-  }
-  if (code === 'account_exists') return translate('accounts:claude.accountExists');
-  if (code === 'account_identity_mismatch') return translate('app-settings:claudeAccountPoolSection.youSignedInWithADifferentAccount');
-  if (code === 'invalid_code' || code === 'invalid_login_code' || code === 'code_expired') return translate('app-settings:claudeAccountPoolSection.theVerificationCodeExpiredOrHasAlready');
-  if (message) return message;
-  if (status === 409) return translate('app-settings:claudeAccountPoolSection.aSignInIsAlreadyInProgress');
-  return translate('app-settings:claudeAccountPoolSection.signInFailedTryAgain');
-}
-
 function loginFlowError(flow: ClaudeAuthLoginFlow): string | null {
   if (flow.state !== 'failed') return null;
-  return flow.error
-    ? loginErrorMessage({ body: JSON.stringify(flow.error) })
-    : translate('app-settings:claudeAccountPoolSection.signInFailedTryAgain');
+  return claudeAccountErrorMessage(flow.error) ?? translate('app-settings:claudeAccountPoolSection.signInFailedTryAgain');
 }
 
 function authStateLabel(account: ClaudeAccount): string | null {
@@ -255,7 +229,7 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
         ? await centralApi.getCentralClaudeAuthAccounts()
         : await api.getClaudeAuthAccounts(nodeId);
       if (result.mode === 'pool') applyList(result);
-    } catch { setNotice(translate('app-settings:claudeAccountPoolSection.couldntRefreshTheAccountList')); }
+    } catch (cause) { setNotice(claudeAccountRequestError(cause) ?? translate('app-settings:claudeAccountPoolSection.couldntRefreshTheAccountList')); }
   }
 
   useLayoutEffect(() => {
@@ -304,8 +278,8 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
         updateLoginFlow(latest, flowScope);
         setLoginError(loginFlowError(latest));
         shouldContinue = !terminalStates.has(latest.state);
-      } catch {
-        if (active && closedLoginIdRef.current !== flow.login_id) setLoginError(translate('app-settings:claudeAccountPoolSection.couldntCheckSignInStatusTryAgain'));
+      } catch (cause) {
+        if (active && closedLoginIdRef.current !== flow.login_id) setLoginError(claudeAccountRequestError(cause) ?? translate('app-settings:claudeAccountPoolSection.couldntCheckSignInStatusTryAgain'));
       }
       if (active && shouldContinue) timer = setTimeout(() => { void poll(); }, 1_000);
     };
@@ -365,9 +339,9 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
       } else {
         applyList(await api.patchClaudeAuthAccount(nodeId, account.id, patch));
       }
-    } catch {
+    } catch (cause) {
       setAccountList(previousList);
-      setNotice(translate('app-settings:claudeAccountPoolSection.couldntSaveAccountSettingsTryAgain'));
+      setNotice(claudeAccountRequestError(cause) ?? translate('app-settings:claudeAccountPoolSection.couldntSaveAccountSettingsTryAgain'));
     } finally { setBusyAccountId(null); }
   }
 
@@ -390,7 +364,7 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
         applyList(latest);
         if (centralApi) onCentralChange?.();
       }
-    } catch {
+    } catch (cause) {
       let reconciled = false;
       try {
         const latest = centralApi
@@ -404,7 +378,7 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
       if (!reconciled) {
         setAccountList(previousList);
       }
-      setNotice(translate('app-settings:claudeAccountPoolSection.couldntSavePriorityTryAgain'));
+      setNotice(claudeAccountRequestError(cause) ?? translate('app-settings:claudeAccountPoolSection.couldntSavePriorityTryAgain'));
     } finally { setBusyAccountId(null); }
   }
 
@@ -442,7 +416,7 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
         setNotice(result.deferred ? translate('app-settings:claudeAccountPoolSection.theAccountWillBeDeletedAfterThe') : translate('app-settings:claudeAccountPoolSection.claudeAccountDeleted'));
         await refreshAccounts();
       }
-    } catch { setNotice(translate('app-settings:claudeAccountPoolSection.couldntDeleteTheClaudeAccountTryAgain')); }
+    } catch (cause) { setNotice(claudeAccountRequestError(cause) ?? translate('app-settings:claudeAccountPoolSection.couldntDeleteTheClaudeAccountTryAgain')); }
     finally { setBusyAccountId(null); }
   }
 
@@ -469,7 +443,7 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
       setLoginError(loginFlowError(flow));
     }
     catch (caught) {
-      if (mountedRef.current && currentScopeRef.current === requestedScope) setLoginError(loginErrorMessage(caught));
+      if (mountedRef.current && currentScopeRef.current === requestedScope) setLoginError(claudeAccountRequestError(caught) ?? translate('app-settings:claudeAccountPoolSection.signInFailedTryAgain'));
     }
     finally {
       if (mountedRef.current && currentScopeRef.current === requestedScope) setLoginStarting(false);
@@ -503,7 +477,7 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
       if (mountedRef.current && currentScopeRef.current === requestScope
         && closedLoginIdRef.current !== flow.login_id) {
         setCode('');
-        setLoginError(loginErrorMessage(caught));
+        setLoginError(claudeAccountRequestError(caught) ?? translate('app-settings:claudeAccountPoolSection.signInFailedTryAgain'));
       }
     }
     finally {
@@ -520,20 +494,20 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
     cancelRequestRef.current = request;
     setCancellingLogin(true);
     let result: ClaudeAuthLoginFlow | null = null;
-    let requestFailed = false;
+    let requestError: string | undefined;
     try {
       result = centralApi
         ? await centralApi.cancelCentralClaudeAuthLogin(flow.login_id)
         : await api.cancelClaudeAuthLogin(requestScope, flow.login_id);
     }
-    catch { requestFailed = true; }
+    catch (cause) { requestError = claudeAccountRequestError(cause) ?? translate('app-settings:claudeAccountPoolSection.couldntCancelSignInTryAgain'); }
     finally {
       const currentFlow = currentLoginFlowRef.current;
       const stillOwnsFlow = currentFlow?.login_id === flow.login_id;
       const currentFlowIsTerminal = terminalStates.has(currentFlow?.state ?? flow.state);
       if (mountedRef.current && currentScopeRef.current === requestScope && stillOwnsFlow) {
-        if (requestFailed && !currentFlowIsTerminal) {
-          setLoginError(translate('app-settings:claudeAccountPoolSection.couldntCancelSignInTryAgain'));
+        if (requestError && !currentFlowIsTerminal) {
+          setLoginError(requestError);
         } else {
           closedLoginIdRef.current = flow.login_id;
           trackedLoginRef.current = null;
