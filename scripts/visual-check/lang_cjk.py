@@ -467,21 +467,82 @@ class SweepFolder(DashboardFixture, LocaleFake):
     pass
 
 
-def check_folder_header(header):
+FOLDER_HEADER_WIDTHS = (360, 375, 390, 414, 430, 834, 1024, 1180, 1280, 1440)
+FOLDER_HEADER_SHOTS = {("ja", 360), ("ko", 390), ("en", 1024), ("en", 1280), ("zh-Hans", 1440)}
+
+
+def check_folder_header(header, *, sample=False):
     metrics = header.evaluate("""header => {
-      const [back, status, editor, actions] = header.children;
-      const title = editor.querySelector('.v3-task-title-button');
-      const [star, menu] = actions.querySelectorAll('button');
-      const boxes = [back, status, editor, star, menu].map(el => el.getBoundingClientRect());
+      const chip = header.querySelector(':scope > .v3-status-chip');
+      const label = chip.querySelector(':scope > span');
+      const icon = document.createRange();
+      icon.selectNode(chip.firstChild);
+      const [chipBox, labelBox, iconBox] = [chip, label, icon].map(element => element.getBoundingClientRect());
+      const title = header.querySelector('.v3-task-title-button');
+      const controls = [...header.querySelectorAll('.v3-folder-header-actions button')];
+      const controlBoxes = controls.map(button => button.getBoundingClientRect());
+      const headerBox = header.getBoundingClientRect();
+      const headerStyle = getComputedStyle(header);
+      const chipStyle = getComputedStyle(chip);
+      const hidden = chipStyle.clipPath !== 'none';
+      const inside = (outer, inner) => inner.left >= outer.left - .5 && inner.right <= outer.right + .5
+        && inner.top >= outer.top - .5 && inner.bottom <= outer.bottom + .5;
+      const full = inside(chipBox, labelBox) && label.scrollWidth <= label.clientWidth;
+      const iconOnly = ['hidden', 'clip'].includes(chipStyle.overflowY) && labelBox.top >= chipBox.bottom - .5;
+      const contentRight = headerBox.right - parseFloat(headerStyle.paddingRight) - parseFloat(headerStyle.borderRightWidth);
       return {title: title.clientWidth, titleText: title.scrollWidth,
-        statusTitle: status.title, statusText: status.lastElementChild.textContent,
-        controls: [boxes[3].width, boxes[4].width],
-        clear: boxes.every((box, index) => !index || boxes[index - 1].right <= box.left + .5)};
+        statusTitle: chip.title, statusText: label.textContent,
+        chip: hidden ? 'hidden' : full ? 'full' : iconOnly ? 'icon' : 'fragment',
+        chipWidth: Math.round(chipBox.width), labelWidth: label.clientWidth, labelTextWidth: label.scrollWidth,
+        iconInside: inside(chipBox, iconBox), padding: [chipStyle.paddingLeft, chipStyle.paddingRight], gap: chipStyle.columnGap,
+        headerWidth: header.clientWidth, headerScrollWidth: header.scrollWidth,
+        controls: controlBoxes.map(box => box.width), menuRight: Math.round(controlBoxes.at(-1).right),
+        contentRight: Math.round(contentRight), menuInside: controlBoxes.at(-1).right <= contentRight + .5};
     }""")
-    assert metrics["title"] >= min(120, metrics["titleText"]), metrics
-    assert metrics["clear"] and all(metrics["controls"]), metrics
+    failures = []
+    if metrics["chip"] == "fragment":
+        failures.append("fragment")
+    if metrics["chip"] != "hidden" and (not metrics["iconInside"] or metrics["padding"] != ["8px", "8px"] or metrics["gap"] != "5px"):
+        failures.append("icon or chip spacing")
+    if metrics["headerScrollWidth"] > metrics["headerWidth"] or not metrics["menuInside"]:
+        failures.append("header or menu overflow")
+    assert not failures, (failures, metrics)
+    assert sample or metrics["title"] >= min(120, metrics["titleText"]), metrics
+    assert len(metrics["controls"]) == (3 if sample else 2) and all(metrics["controls"]), metrics
     assert metrics["statusTitle"] == metrics["statusText"], metrics
+    assert metrics["statusText"] in header.locator(":scope > .v3-status-chip").aria_snapshot(), metrics
     return metrics
+
+
+def sweep_folder_header(page, header, out, notes, operations, language, *, sample=False):
+    header.wait_for()
+    page.evaluate("() => document.fonts.ready")
+    for width in (360, 390) if sample else FOLDER_HEADER_WIDTHS:
+        page.set_viewport_size({"width": width, "height": 900 if width > 760 else 800})
+        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+        header.scroll_into_view_if_needed()
+        head = check_folder_header(header, sample=sample)
+        screen = "components-folder-head" if sample else "folder-head"
+        operations.append(f"- {language} {screen} {width}px · {head}.")
+        if (sample and width == 360) or (language, width) in FOLDER_HEADER_SHOTS:
+            record(page, out, notes, language, screen, width, header)
+
+
+def folder_header_review(browser, base, out, notes, operations, language, *, sample=False):
+    fake = SweepFolder()
+    fake.preferences["language"] = language
+    context, page, _ = page_for(browser, base, 360, language, fake)
+    try:
+        if sample:
+            page.goto(base + "/components", wait_until="domcontentloaded")
+            panel = page.get_by_test_id("components-panel-headers")
+        else:
+            page.get_by_test_id("v3-mobile-tab-projects").click()
+            page.get_by_role("button", name=FOLDER["name"], exact=False).first.click()
+            panel = page.locator(".v3-main")
+        sweep_folder_header(page, panel.locator(".v3-folder-panel-header"), out, notes, operations, language, sample=sample)
+    finally:
+        context.close()
 
 
 def sweep(browser, base, out, notes, operations, language):
@@ -549,7 +610,6 @@ def sweep(browser, base, out, notes, operations, language):
         history = page.locator(".v3-runs")
         row = history.locator(f'[data-session-id="{RUN["agentSessionId"]}"]')
         expect(row).to_be_visible()
-        header = page.locator(".v3-main .v3-folder-panel-header")
         for width in (360, 375, 390, 430, 481, 760, 761, 768, 834, 900, 901, 940, 945, 1023, 1024, 1280, 1440):
             page.set_viewport_size({"width": width, "height": 900 if width > 760 else 800})
             row.scroll_into_view_if_needed()
@@ -565,12 +625,6 @@ def sweep(browser, base, out, notes, operations, language):
                 record(page, out, notes, language, "run-history", width, history)
             if language == "en" and width == 940:
                 record(page, out, notes, language, "folder", width, page.locator(".v3-main"))
-            if width in (360, 834, 1024, 1280):
-                head = check_folder_header(header)
-                operations.append(f"- {language} 폴더 머리 {width}px · {head}.")
-                if (language, width) in (("ja", 360), ("en", 1024), ("en", 1280)):
-                    header.scroll_into_view_if_needed()
-                    record(page, out, notes, language, "folder-head", width, header)
         minimum = None
         for width in range(761, 1024):
             page.set_viewport_size({"width": width, "height": 900})
@@ -578,6 +632,7 @@ def sweep(browser, base, out, notes, operations, language):
             assert band["title"] >= 96 and not band["overlap"] and band["statusFits"], (width, band)
             minimum = min(minimum, band["title"]) if minimum is not None else band["title"]
         operations.append(f"- {language} 폴더 761~1023px 전 폭 · 최소 제목 {minimum}px, 칩 잘림 및 겹침 없음.")
+        sweep_folder_header(page, page.locator(".v3-main .v3-folder-panel-header"), out, notes, operations, language)
         if language == "en":
             page.set_viewport_size({"width": 1440, "height": 900})
             folder_menu = page.get_by_role("button", name="Folder menu", exact=True).first
@@ -755,11 +810,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path, help="Directory for screenshots and operations.md")
     parser.add_argument("--language", choices=tuple(SAMPLES), help="Run one language and write a separate operations file")
-    parser.add_argument("--layout-only", action="store_true", help="Measure the CJK layout and accessible-name contracts")
-    parser.add_argument("--sweep", action="store_true", help="Capture card #1961 web cleanup screens")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--layout-only", action="store_true", help="Measure the CJK layout and accessible-name contracts")
+    mode.add_argument("--sweep", action="store_true", help="Capture card #1961 web cleanup screens")
+    mode.add_argument("--folder-head", action="store_true", help="Check only the folder headers from card #1961")
     args = parser.parse_args()
-    if args.language == "en" and not (args.layout_only or args.sweep):
-        parser.error("--language en requires --layout-only or --sweep")
+    if args.language == "en" and not (args.layout_only or args.sweep or args.folder_head):
+        parser.error("--language en requires --layout-only, --sweep, or --folder-head")
     args.output.mkdir(parents=True, exist_ok=True)
     notes, operations, layout_failures = [], [], []
     proc, base = start_vite()
@@ -771,6 +828,9 @@ def main():
             if args.sweep:
                 for language in languages:
                     sweep(browser, base, args.output, notes, operations, language)
+            elif args.folder_head:
+                for language in languages:
+                    folder_header_review(browser, base, args.output, notes, operations, language)
             elif args.layout_only:
                 for language in languages:
                     failures, detail_font = layout_review(browser, base, args.output, language)
@@ -779,6 +839,8 @@ def main():
                         mobile_tabs_sample(browser, base, args.output, detail_font)
             else:
                 capture_dashboard(browser, base, args.output, notes, operations, [lang for lang in languages if lang != "en"])
+            if (args.sweep or args.folder_head) and "en" in languages:
+                folder_header_review(browser, base, args.output, notes, operations, "en", sample=True)
 
     finally:
         if proc.poll() is None:
@@ -789,10 +851,13 @@ def main():
             raise SystemExit("\n".join(layout_failures))
         print("CJK layout and accessible names passed", flush=True)
         return
-    report = f"operations-{args.language}.md" if args.language else "operations.md"
+    report_key = "-folder-head" if args.folder_head else ""
+    report = f"operations{report_key}{'-' + args.language if args.language else ''}.md"
     command = f"python3 -P scripts/visual-check/lang_cjk.py --output {args.output}"
     if args.sweep:
         command += " --sweep"
+    if args.folder_head:
+        command += " --folder-head"
     if args.language:
         command += f" --language {args.language}"
     (args.output / report).write_text("\n".join([

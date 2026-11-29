@@ -611,24 +611,41 @@
 }
 .v3-panel-header + .v3-detail-scroll { padding-top: 0; }
 .v3-panel-header.v3-folder-panel-header {
+  container: v3-folder-head / inline-size;
   flex-wrap: nowrap;
 }
 
 .v3-folder-panel-header .v3-task-title-editor {
-  min-inline-size: 120px;
+  flex: 1 1 120px;
+  min-inline-size: 0;
 }
 
 .v3-folder-panel-header > .v3-status-chip {
-  min-inline-size: 0;
-  flex: 0 1 auto;
-  gap: var(--v3-space-1);
-  padding-inline: var(--v3-space-1);
+  flex: 0 1000 auto;
+  min-inline-size: calc(2 * var(--v3-space-2) + 1em);
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: flex-start;
+  block-size: calc(1lh + var(--v3-space-1));
+  overflow: hidden;
 }
 
 .v3-folder-panel-header > .v3-status-chip > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: none;
   white-space: nowrap;
+}
+
+@container v3-folder-head (max-width: 319px) {
+  .v3-folder-panel-header > .v3-status-chip {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    min-inline-size: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .v3-panel-header ~ .v3-chat-content [data-slot="chat-root"],
