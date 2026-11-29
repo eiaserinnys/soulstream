@@ -57,10 +57,12 @@ export function bootstrapRefusal(defaults: PersistentCreateDefaults): Persistent
     return new PersistentSessionApiError(409, "bootstrap_unavailable", defaults.unavailable_reason);
   }
   if (defaults.settings.default_model.model_preset === null) {
-    return new PersistentSessionApiError(409, "bootstrap_unavailable", BOOTSTRAP_NO_MODEL_MESSAGE);
+    return new PersistentSessionApiError(409, "bootstrap_unavailable",
+      BOOTSTRAP_NO_MODEL_MESSAGE, { reason: "no_model" });
   }
   if (defaults.preferred_agent_id === null) {
-    return new PersistentSessionApiError(409, "bootstrap_unavailable", BOOTSTRAP_NO_AGENT_MESSAGE);
+    return new PersistentSessionApiError(409, "bootstrap_unavailable",
+      BOOTSTRAP_NO_AGENT_MESSAGE, { reason: "no_agent" });
   }
   return null;
 }

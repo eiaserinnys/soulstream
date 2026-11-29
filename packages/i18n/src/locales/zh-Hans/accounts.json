@@ -131,6 +131,7 @@
     "offline": "节点未连接，无法登录。"
   },
   "antigravity": {
+    "phrase": "我已知悉",
     "status": "状态码 {{value}}",
     "use": "使用 Antigravity (agy)",
     "loadError": "无法加载设置。",

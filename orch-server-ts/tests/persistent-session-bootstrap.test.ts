@@ -211,7 +211,12 @@ describe("POST /api/persistent-sessions/bootstrap", () => {
     const { app, createBodies } = buildApp({ enabled: true, advertisedPresets: ["gemini-4-carbon"] });
     const response = await post(app);
     expect(response.statusCode).toBe(409);
-    expect(response.json()).toMatchObject({ error: { code: "bootstrap_unavailable" } });
+    expect(response.json()).toEqual({
+      error: {
+        code: "bootstrap_unavailable",
+        message: expect.stringContaining(`이(가) 노드 ${NODE}에 없습니다.`),
+      },
+    });
     expect(createBodies).toEqual([]);
     await app.close();
   });
@@ -231,6 +236,7 @@ describe("POST /api/persistent-sessions/bootstrap", () => {
         code: "bootstrap_unavailable",
         message: "쓸 수 있는 모델이 없습니다. 코딩 에이전트를 먼저 연결해 주십시오.",
       },
+      reason: "no_model",
     });
     expect(createBodies).toEqual([]);
     await app.close();

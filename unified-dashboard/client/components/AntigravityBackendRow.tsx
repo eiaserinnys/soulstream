@@ -7,6 +7,7 @@ import {
   getAntigravityBackend,
   putAntigravityBackend,
   type AntigravityBackendPayload,
+  type AntigravityBackendWrite,
 } from "../lib/antigravity-backend-api";
 import { V3ErrorNotice } from "../v3/V3ErrorNotice";
 import { AntigravityConsentDialog } from "./AntigravityConsentDialog";
@@ -38,14 +39,14 @@ export function AntigravityBackendRow({ request, onSaved }: { request: typeof fe
   }, [request]);
   useEffect(() => { void load(); }, [load]);
 
-  async function save(enabled: boolean) {
+  async function save(value: AntigravityBackendWrite) {
     if (!payload) return;
     setSaving(true);
     setSaveError(null);
     try {
-      setPayload(await putAntigravityBackend(request, { enabled, expectedVersion: payload.version }));
+      setPayload(await putAntigravityBackend(request, value, payload.version));
       setDialogOpen(false);
-      onSaved?.(enabled);
+      onSaved?.(value.enabled);
     } catch (error) {
       setSaveError({ cause: error });
       if (error instanceof AntigravityBackendRequestError && error.status === 409) {
@@ -77,7 +78,7 @@ export function AntigravityBackendRow({ request, onSaved }: { request: typeof fe
               data-testid="antigravity-backend-switch"
               onCheckedChange={(checked) => {
                 if (saving) return;
-                if (checked) { setSaveError(null); setDialogOpen(true); } else void save(false);
+                if (checked) { setSaveError(null); setDialogOpen(true); } else void save({ enabled: false });
               }}
             />
           </span>
@@ -88,6 +89,6 @@ export function AntigravityBackendRow({ request, onSaved }: { request: typeof fe
     </div>
     {loadError !== null && !payload ? <V3ErrorNotice message={t("accounts.antigravity.loadError")} detail={loadDetail} onRetry={() => void load()} retryLabel={t("accounts.common.retry")} /> : null}
     {!dialogOpen && saveMessage ? <p className="c724-pool-error" role="alert" data-v3-selectable-content="true">{saveMessage}</p> : null}
-    <AntigravityConsentDialog open={dialogOpen} pending={saving} error={saveMessage} onOpenChange={setDialogOpen} onConfirm={() => void save(true)} />
+    <AntigravityConsentDialog open={dialogOpen} pending={saving} error={saveMessage} onOpenChange={setDialogOpen} onConfirm={(acknowledgement) => void save({ enabled: true, acknowledgement })} />
   </div>;
 }

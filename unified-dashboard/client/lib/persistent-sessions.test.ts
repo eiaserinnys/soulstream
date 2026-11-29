@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createI18n } from "@soulstream/i18n";
 
 import { createPersistentSessionsApi, PersistentSessionError, type PersistentInstruction } from "./persistent-sessions";
 
@@ -10,6 +11,18 @@ const instruction: PersistentInstruction = {
   updated_at: "2026-10-06T11:00:00.000Z",
   origin: "user",
 };
+
+it.each([
+  ["no_model", "No models are available. Connect a coding agent first."],
+  ["no_agent", "No agent is configured for the default persistent session."],
+])("localizes a %s bootstrap failure from its code and reason", async (reason, message) => {
+  const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+    error: { code: "bootstrap_unavailable", message: "서버가 거절했습니다" },
+    reason,
+  }, { status: 409 }));
+  const api = createPersistentSessionsApi(request, createI18n("en").t);
+  await expect(api.bootstrap()).rejects.toMatchObject({ status: 409, code: "bootstrap_unavailable", message });
+});
 
 describe("persistent instruction API", () => {
   it('dismisses a report through the authenticated session/key route and returns the full board', async () => {

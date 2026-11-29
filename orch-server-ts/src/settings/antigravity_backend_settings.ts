@@ -1,6 +1,12 @@
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 
-export const ANTIGRAVITY_ACKNOWLEDGEMENT = "인지했습니다";
+export const ANTIGRAVITY_ACKNOWLEDGEMENTS = {
+  ko: "인지했습니다",
+  en: "I acknowledge",
+  ja: "了承しました",
+  "zh-Hans": "我已知悉",
+} as const;
+const ACKNOWLEDGEMENT_PHRASES = new Set<string>(Object.values(ANTIGRAVITY_ACKNOWLEDGEMENTS));
 const SETTING_KEY = "antigravity_backend";
 const SEED_ACTOR = "system:antigravity-seed";
 
@@ -91,9 +97,9 @@ export class AntigravityBackendSettings {
       messages.push("updatedBy: must be a non-empty string");
     }
     if (messages.length) throw new AntigravityBackendError(422, "ANTIGRAVITY_BACKEND_INVALID", messages.join("; "));
-    if (enabled === true && raw?.acknowledgement !== ANTIGRAVITY_ACKNOWLEDGEMENT) {
+    if (enabled === true && (typeof raw?.acknowledgement !== "string" || !ACKNOWLEDGEMENT_PHRASES.has(raw.acknowledgement))) {
       throw new AntigravityBackendError(422, "ANTIGRAVITY_ACKNOWLEDGEMENT_REQUIRED",
-        `value.acknowledgement: must be exactly '${ANTIGRAVITY_ACKNOWLEDGEMENT}' to enable`);
+        "value.acknowledgement: must exactly match a supported acknowledgement phrase to enable");
     }
     const stored: AntigravityBackendValue = enabled === true
       ? { enabled: true, acknowledged_at: new Date().toISOString() }

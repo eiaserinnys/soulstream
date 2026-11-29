@@ -131,6 +131,7 @@
     "offline": "ノードに接続されていないため、ログインできません。"
   },
   "antigravity": {
+    "phrase": "了承しました",
     "status": "ステータスコード{{value}}",
     "use": "Antigravity(agy)を使用",
     "loadError": "設定を読み込めませんでした。",

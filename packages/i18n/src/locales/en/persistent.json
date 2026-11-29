@@ -145,6 +145,8 @@
     "answerError": "Could not send the answer"
   },
   "empty": {
+    "bootstrapNoModel": "No models are available. Connect a coding agent first.",
+    "bootstrapNoAgent": "No agent is configured for the default persistent session.",
     "createFailed": "Could not create the default persistent session. {{detail}}",
     "signIn": "Sign in to a coding agent<br />to create the default persistent session.",
     "adminSignIn": "An admin must sign in to a coding agent<br />to create the default persistent session.",

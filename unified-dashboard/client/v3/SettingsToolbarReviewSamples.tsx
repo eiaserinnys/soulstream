@@ -217,7 +217,7 @@ export function AntigravityBackendReviewSamples() {
   return <div className="space-y-3" data-testid="antigravity-backend-review">
     {frame(<AntigravityBackendRow request={off} />, "antigravity-row-off")}
     {frame(<AntigravityBackendRow request={on} />, "antigravity-row-on")}
-    <p className="v3-components-label">저장이 실패하는 줄: 스위치를 켜고 &lsquo;인지했습니다&rsquo;를 입력한 뒤 켜기를 누르면 대화상자 안에 오류가 뜹니다.</p>
+    <p className="v3-components-label">저장이 실패하는 줄: 스위치를 켜고 대화상자의 안내를 따라 입력한 뒤 켜기를 누르면 오류가 뜹니다.</p>
     {frame(<AntigravityBackendRow request={failingSaveRequest} />, "antigravity-row-save-fails")}
     <div className="flex gap-2">
       <Button variant="outline" size="sm" onClick={() => setDialogOpen(true)}>확인 대화상자 열기</Button>
