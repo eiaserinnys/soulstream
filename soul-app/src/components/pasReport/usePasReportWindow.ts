@@ -13,6 +13,7 @@ import {
   type ProcessedAgenda, type RailGroups, type SnoozeOption, type SnoozeUndo, type ThreadLoad,
 } from '../../../../packages/soul-ui/src/lib/pas-report-thread-core';
 import { entryAgenda, groupAgendas, openQuestionOf, type Agenda } from '../../lib/pas-report-thread-model';
+import { replaceEqualDeep } from '../../lib/structural-sharing';
 import { refreshCard, useCardStore } from '../../store/cardStore';
 import { usePlannerStore } from '../../store/plannerStore';
 import type { CardCompletion } from '../persistent/usePersistentCardCompletion';
@@ -46,17 +47,20 @@ export function usePasReportWindow({ api, entries, completion, dismissReport, st
   const cards: readonly CardDto[] = list.cards;
   const [processed, setProcessed] = useState<ProcessedAgenda<Agenda>[]>(initialProcessed ?? []);
   // 처분한 안건은 판이 따라잡기 전에도 결재 대기에 남지 않는다. 판의 장이 바뀌면(다시 열림) 돌아온다.
+  const previousBoardAgendas = useRef<Agenda[]>([]);
   const boardAgendas = useMemo(() => {
     const settled = new Map(processed.map(item => [item.agenda.cardId, item.agenda.updatedAt]));
-    return entries.flatMap(entry => {
+    const next = entries.flatMap(entry => {
       const agenda = entry.card_id ? entryAgenda(entry, rows[entry.card_id]) : null;
       return agenda && settled.get(agenda.cardId) !== agenda.updatedAt ? [agenda] : [];
     });
+    return previousBoardAgendas.current = replaceEqualDeep(previousBoardAgendas.current, next);
   }, [entries, rows, processed]);
   const [deadline, setDeadline] = useState<number | null>(null);
   const now = useNow(deadline);
   useEffect(() => { setDeadline(nextSnoozeReturn(boardAgendas, now)); }, [boardAgendas, now]);
-  const groups: RailGroups<Agenda> = useMemo(() => groupAgendas(boardAgendas, cards, now), [boardAgendas, cards, now]);
+  const previousGroups = useRef<RailGroups<Agenda> | undefined>(undefined);
+  const groups = useMemo(() => previousGroups.current = replaceEqualDeep(previousGroups.current, groupAgendas(boardAgendas, cards, now))!, [boardAgendas, cards, now]);
 
   const [activeId, setActiveId] = useState<string | null>(startCardId);
   const [snoozeUndo, setSnoozeUndo] = useState<SnoozeUndo | null>(null);

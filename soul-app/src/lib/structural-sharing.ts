@@ -13,14 +13,16 @@ export function replaceEqualDeep<T>(previous: T, incoming: T): T {
     const previousKeys = Object.keys(previous);
     const incomingKeys = Object.keys(incoming);
     let equal = previousKeys.length === incomingKeys.length;
+    let sharedChild = false;
     const shared: Record<string, unknown> = {};
     for (const key of incomingKeys) {
       const next = replaceEqualDeep(previous[key], incoming[key]);
       shared[key] = next;
+      if (!Object.is(next, incoming[key])) sharedChild = true;
       if (!Object.prototype.hasOwnProperty.call(previous, key)
         || !Object.is(next, previous[key])) equal = false;
     }
-    return (equal ? previous : shared) as T;
+    return (equal ? previous : sharedChild ? shared : incoming) as T;
   }
   return incoming;
 }

@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import type { ApiClient } from '../api/client';
 import type { CardDto } from '../api/cardTypes';
 import { captureAuthScope, useAuthScopeGeneration } from '../lib/auth-scope';
+import { replaceEqualDeep } from '../lib/structural-sharing';
 import {
   cancelCardRefresh,
   createCardRefreshWindow,
@@ -49,7 +50,7 @@ export function useCardList(api: ApiClient | null, folderId?: string, enabled = 
         if (generationRef.current !== generation || captureAuthScope().generation !== scope) return;
         // 목록 응답도 전역 행을 최신 버전으로 맞춘 뒤 그 행을 기준으로 첫 스냅숏을 연다.
         useCardStore.getState().putCards(result.cards, snapshotSeq, ticket);
-        setState({ owner, cards: result.cards, snapshotSeq, hasSnapshot: true, loading: false, error: null });
+        setState((previous) => ({ owner, cards: replaceEqualDeep(previous.owner === owner ? previous.cards : [], result.cards), snapshotSeq, hasSnapshot: true, loading: false, error: null }));
       } catch (cause) {
         if (generationRef.current !== generation || captureAuthScope().generation !== scope) return;
         setState((previous) => ({ ...previous, loading: false, error: cause instanceof Error ? cause.message : String(cause) }));
@@ -109,13 +110,15 @@ export function useCardList(api: ApiClient | null, folderId?: string, enabled = 
     });
     return () => { generationRef.current += 1; inFlightRef.current = null; queuedRef.current = false; subscription.remove(); cancelCardRefresh(refreshWindowRef.current); };
   }, [load]);
+  const previousCards = useRef<CardDto[]>([]);
   const cards = useMemo(() => {
     if (state.owner !== owner || !state.hasSnapshot) return [];
     const inventory = new Map(state.cards.map((card) => [card.id, card]));
-    return mergeCardRows(state.cards, updates, { seq: state.snapshotSeq, rowSeq }).filter((card) => card.status!=='done' && (!folderId || card.folderId === folderId))
-      .map((card) => card.latestActivity === undefined
+    const next = mergeCardRows(state.cards, updates, { seq: state.snapshotSeq, rowSeq }).filter((card) => card.status!=='done' && (!folderId || card.folderId === folderId))
+      .map((card) => card.latestActivity === undefined && inventory.get(card.id)?.latestActivity !== undefined
         ? { ...card, latestActivity: inventory.get(card.id)?.latestActivity } : card);
-  }, [state, owner, updates, rowSeq, folderId]);
+    return previousCards.current = replaceEqualDeep(previousCards.current, next);
+  }, [state.owner, state.hasSnapshot, state.cards, state.snapshotSeq, owner, updates, rowSeq, folderId]);
   return { cards, loading: state.owner !== owner || state.loading, error: state.owner === owner ? state.error : null,
     refresh: () => setRetry((value) => value + 1) };
 }

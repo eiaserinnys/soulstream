@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { CardDetail, CardDto } from '../api/cardTypes';
 import { captureAuthScope, subscribeAuthScope } from '../lib/auth-scope';
+import { replaceEqualDeep } from '../lib/structural-sharing';
 
 interface CardState {
   rows: Record<string, CardDto>;
@@ -45,17 +46,23 @@ export const useCardStore = create<CardState>((set, get) => ({
       const previousTicket = state.listTicket?.[card.id];
       if (currentVersion === card.version && (state.rowSeq[card.id] ?? 0) > snapshotSeq
         && (previousTicket === undefined || previousTicket > ticket)) continue;
+      const sharedCard = replaceEqualDeep(rows[card.id], card);
+      const detail = details[card.id];
+      const sharedDetail = detail && replaceEqualDeep(detail, { ...detail, card: sharedCard });
+      if (sharedCard === rows[card.id] && sharedDetail === detail) continue;
       seq += 1;
-      rows[card.id] = card;
+      rows[card.id] = sharedCard;
       rowSeq[card.id] = seq;
       listTicket[card.id] = ticket;
-      const detail = details[card.id];
-      if (detail) details[card.id] = { ...detail, card };
+      if (sharedDetail) details[card.id] = sharedDetail.card === sharedCard ? sharedDetail : { ...sharedDetail, card: sharedCard };
     }
     return seq === state.seq ? state : { seq, rows, rowSeq, listTicket, details };
   }),
   putDetail: (detail) => set((state) => {
     if (state.rows[detail.card.id]?.version > detail.card.version) return state;
+    const card = replaceEqualDeep(state.rows[detail.card.id], detail.card);
+    const sharedDetail = replaceEqualDeep(state.details[card.id], { ...detail, card });
+    if (card === state.rows[card.id] && sharedDetail === state.details[card.id]) return state;
     const seq = state.seq + 1;
     const listTicket = { ...state.listTicket };
     delete listTicket[detail.card.id];
@@ -63,8 +70,8 @@ export const useCardStore = create<CardState>((set, get) => ({
       seq,
       listTicket,
       rowSeq: { ...state.rowSeq, [detail.card.id]: seq },
-      rows: { ...state.rows, [detail.card.id]: detail.card },
-      details: { ...state.details, [detail.card.id]: detail },
+      rows: { ...state.rows, [detail.card.id]: card },
+      details: { ...state.details, [detail.card.id]: sharedDetail.card === card ? sharedDetail : { ...sharedDetail, card } },
     };
   }),
   putMutationCard: (card) => set((state) => {
