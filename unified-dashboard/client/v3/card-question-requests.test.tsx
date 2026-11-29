@@ -256,7 +256,7 @@ describe('PAS deck question actions', () => {
     await render();
     await act(async () => { choice('파일로 옮기기').click(); await Promise.resolve(); await Promise.resolve(); });
     expect(transport).toHaveBeenCalledWith({
-      sessionKey: 'a', text: '에이전트 접속 비밀값을 숨길까요?: 파일로 옮기기',
+      sessionKey: 'a', language: 'ko', text: '에이전트 접속 비밀값을 숨길까요?: 파일로 옮기기',
       contextItems: [{ key: 'persistent_report_reply', content: { key: 'cq_q-1', option: '파일로 옮기기' } }],
     });
     expect(mutate).not.toHaveBeenCalled();

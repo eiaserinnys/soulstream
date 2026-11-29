@@ -49,11 +49,11 @@ export function CodingAgentsTab({ request, sampleNodes }: {
   const onAgySaved = useCallback(async (enabled: boolean) => {
     if (!enabled) { retry(); return; }
     setAgySync("refreshing");
-    try { await refreshUsageSummary(send); } catch { /* 새로 모으지 못하면 다시 읽기만 한다 */ }
+    try { await refreshUsageSummary(send, t); } catch { /* 새로 모으지 못하면 다시 읽기만 한다 */ }
     evaluatedBeforeRetry.current = latestEvaluatedAtMs.current;
     setAgySync("retrying");
     retry();
-  }, [retry, send]);
+  }, [retry, send, t]);
   const foundNode = findUsageSummaryNode(usage.summary, selectedId);
   const summaryNode = useMemo(() => agySync === "idle" || foundNode === null
     ? foundNode

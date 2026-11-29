@@ -240,6 +240,7 @@
     "button": "설정"
   },
   "pwa": {
+    "newVersion": "새 버전이 나왔습니다",
     "reviewDraft": "작성 중인 내용을 확인한 뒤 새로고침합니다",
     "apply": "새 버전 적용",
     "saving": "편집 저장 중…",

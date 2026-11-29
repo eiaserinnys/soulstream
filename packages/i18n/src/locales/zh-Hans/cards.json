@@ -92,6 +92,7 @@
   "followUpPlaceholder": "输入要问的问题",
   "appendPlaceholder": "输入补充内容",
   "answerFreely": "另行回复",
+  "answerPlaceholder": "自由作答",
   "agent": "智能体",
   "node": "节点",
   "noConnectedNodes": "没有已连接的节点。",

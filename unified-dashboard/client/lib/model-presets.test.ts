@@ -36,8 +36,8 @@ describe("model preset presentation", () => {
     vi.setSystemTime(new Date(2026, 10, 26, 9, 0));
     const exhausted = { ...availablePreset, reason: "quota_exhausted", reason_label: "7일 사용량 제한",
       resets_at: new Date(2026, 10, 28, 3, 20).toISOString() };
-    expect(modelPresetOptionLabel(exhausted)).toBe("프리셋 A (7일 사용량 제한, 11/28 03:20 해제)");
-    expect(modelPresetReasonText(exhausted)).toBe("7일 사용량 제한 · 11/28 03:20 해제");
+    expect(modelPresetOptionLabel(exhausted)).toBe("프리셋 A (7일 사용량 제한, 11. 28. 03:20 해제)");
+    expect(modelPresetReasonText(exhausted)).toBe("7일 사용량 제한 · 11. 28. 03:20 해제");
   });
 
   it("gives a reason column only to blocked or exhausted presets", () => {
@@ -102,7 +102,7 @@ describe("model preset presentation", () => {
       resets_at: new Date(2026, 9, 15, 13, 19).toISOString(),
     };
 
-    expect(modelPresetReasonText(rejected)).toBe("7일 한도 거부 중 · 10/15 13:19 해제");
+    expect(modelPresetReasonText(rejected)).toBe("7일 한도 거부 중 · 10. 15. 13:19 해제");
     expect(modelPresetReasonText({ ...rejected, resets_at: null }))
       .toBe("7일 한도 거부 중");
     expect(modelPresetReasonText(availablePreset)).toBeNull();
@@ -129,9 +129,9 @@ describe("model preset presentation", () => {
     expect(resetLabel(new Date(2026, 9, 12, 13, 19)))
       .toBe("프리셋 A (7일 한도 거부 중) · 13:19 해제");
     expect(resetLabel(new Date(2026, 9, 13, 1, 30)))
-      .toBe("프리셋 A (7일 한도 거부 중) · 10/13 01:30 해제");
+      .toBe("프리셋 A (7일 한도 거부 중) · 10. 13. 01:30 해제");
     expect(resetLabel(new Date(2026, 9, 15, 13, 19)))
-      .toBe("프리셋 A (7일 한도 거부 중) · 10/15 13:19 해제");
+      .toBe("프리셋 A (7일 한도 거부 중) · 10. 15. 13:19 해제");
   });
 
   it("renders only server labels plus a locally formatted reset time", () => {

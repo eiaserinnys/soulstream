@@ -97,6 +97,14 @@ export function intlLocale(language: Language): string {
 
 export const clock24Options = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const satisfies Intl.DateTimeFormatOptions;
 
+export function clockOptions() {
+  return { ...clock24Options };
+}
+
+export function dateTimeWithSecondsOptions(): Intl.DateTimeFormatOptions {
+  return { year: "numeric", month: "numeric", day: "numeric", ...clockOptions(), second: "2-digit" };
+}
+
 export function createI18n(language: Language): i18n {
   const instance = createInstance();
   void instance.init({

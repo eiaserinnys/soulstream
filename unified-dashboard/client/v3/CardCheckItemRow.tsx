@@ -1,3 +1,4 @@
+import { clockOptions } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
 import { useState, type MouseEventHandler } from "react";
 import { Checkbox } from "@seosoyoung/soul-ui";
@@ -86,5 +87,5 @@ export function CardCheckItemRow({item,checked,pending,expanded,onConfirmChange,
 
 export function formatTime(value:string,locale:string) {
  const date=new Date(value);
- return Number.isNaN(date.getTime())?"":date.toLocaleTimeString(locale,{hour:"2-digit",minute:"2-digit",...(locale==="ko"?{hourCycle:"h23"}:{})});
+ return Number.isNaN(date.getTime())?"":date.toLocaleTimeString(locale,clockOptions());
 }

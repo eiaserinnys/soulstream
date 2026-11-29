@@ -2,9 +2,9 @@ import { useTranslation } from "react-i18next";
 import { Trash2 } from "lucide-react";
 import { Dialog, DialogPopup, DialogHeader, DialogTitle, DialogPanel, DialogFooter } from "./ui/dialog";
 import { Button } from "./ui/button";
-export function SessionContinueErrorDialog({ error, onClose }: { error: string | null; onClose(): void }) {
+export function SessionContinueErrorDialog({ error, onClose }: { error: { detail: string | null } | string | null; onClose(): void }) {
   const { t } = useTranslation();
-  const showDetails = Boolean(error?.trim() && error !== "세션을 이어서 시작하지 못했습니다."); // i18n-ignore: 서버 오류 원문과 비교해 중복 상세 표시를 막음
+  const detail = typeof error === "string" ? error : error?.detail;
   return (
     <Dialog
       open={error !== null}
@@ -20,7 +20,7 @@ export function SessionContinueErrorDialog({ error, onClose }: { error: string |
           <div className="dialog-error-notice" role="alert">
             <p data-slot="dialog-error-message">{t("ui.session.continueError")}</p>
             <p>{t("ui.session.continueErrorHelp")}</p>
-            {showDetails ? <details><summary>{t("ui.common.technicalDetails")}</summary><pre data-slot="dialog-error-detail">{error}</pre></details> : null}
+            {detail?.trim() ? <details><summary>{t("ui.common.technicalDetails")}</summary><pre data-slot="dialog-error-detail">{detail}</pre></details> : null}
           </div>
         </DialogPanel>
         <DialogFooter variant="bare">

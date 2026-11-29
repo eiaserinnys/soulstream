@@ -89,7 +89,7 @@ it.each([two, emptyAsk])('acknowledges and closes a %s report with closed-only c
   entries = [entry]; await render();
   expect(button('확인했어')).toBeTruthy();
   await act(async () => button('확인했어').click());
-  expect(transport).toHaveBeenCalledWith({ sessionKey: 'a', text: `${entry.title}: 확인했어`, contextItems: [
+  expect(transport).toHaveBeenCalledWith({ sessionKey: 'a', language: 'ko', text: `${entry.title}: 확인했어`, contextItems: [
     { key: 'persistent_report_closed', content: { key: entry.key, title: entry.title } },
   ] });
   expect(dismiss).toHaveBeenCalledWith(entry.key);
