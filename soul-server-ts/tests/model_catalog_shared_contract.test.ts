@@ -50,6 +50,17 @@ function parsePresets(presets: unknown[]): ReturnType<typeof ModelCatalogSchema.
 }
 
 describe("shared model catalog contract", () => {
+  it("rejects unknown summary default preset ids", () => {
+    const base = catalogWithPresets([{ id: "p1", label: "P1", backend: "claude", model: "m1" }]) as Record<string, unknown>;
+    for (const section of ["turn", "session"] as const) {
+      const defaults = { turn: { model_presets: ["p1"] }, session: { model_presets: ["p1"] } };
+      defaults[section].model_presets = ["missing"];
+      const result = ModelCatalogSchema.safeParse({ ...base, summary_defaults: defaults });
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.error.issues[0]?.path).toEqual(["summary_defaults", section, "model_presets", 0]);
+    }
+  });
+
   it("includes and prices the DeepSeek Go model in the fixed snapshot", () => {
     expect(REPOSITORY_CATALOG.price_snapshot.refreshed_model_rows.deepseek).toContain("deepseek-v4.1-flash");
     const usage = {

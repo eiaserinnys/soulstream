@@ -55,14 +55,28 @@ const writeBody = (fetcher: ReturnType<typeof mockFetch>) =>
   JSON.parse(String(fetcher.mock.calls.find(([url, init]) => url === "/api/admin/settings/summaries" && init?.method === "PUT")![1]!.body));
 afterEach(() => { if (root) flushSync(() => root.unmount()); document.body.innerHTML = ""; vi.unstubAllGlobals(); });
 
-it("행이 없는 기본 상태는 둘 다 꺼진 빈 목록이고, 안내 문구가 보인다", async () => {
-  await mount(mockFetch() as typeof fetch);
+it("행이 없는 기본 상태는 꺼진 채 기본 순서를 보이고 켜서 저장할 수 있다", async () => {
+  const defaults = {
+    turn: { enabled: false, model_presets: ["codex-6-luna", "gemini-4-hydrogen", "claude-haiku"] },
+    session: { enabled: false, model_presets: ["claude-sonnet", "codex-6.1-terra"] },
+  };
+  const allPresets = [...presets, preset("codex-6-luna", "codex"), preset("claude-haiku", "claude"), preset("codex-6.1-terra", "codex")];
+  const fetcher = mockFetch({ start: defaults });
+  const fetchWithDefaults = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    if (String(url) === "/api/nodes/default-node/model-presets") return response({ model_presets: allPresets });
+    if (String(url) === "/api/admin/settings/summaries" && !init?.method) return response({ ...payloadOf(defaults), selectable_preset_ids: allPresets.map(p => p.id) });
+    return fetcher(url, init);
+  });
+  await mount(fetchWithDefaults as typeof fetch);
   expect(document.querySelector('[aria-label="턴 요약 사용"]')?.getAttribute("aria-checked")).toBe("false");
   expect(document.querySelector('[aria-label="세션 요약 사용"]')?.getAttribute("aria-checked")).toBe("false");
-  expect(document.querySelectorAll("select")).toHaveLength(0);
+  expect([...document.querySelectorAll<HTMLSelectElement>('select[aria-label^="턴 요약 "]')].map(select => select.value)).toEqual(defaults.turn.model_presets);
+  expect([...document.querySelectorAll<HTMLSelectElement>('select[aria-label^="세션 요약 "]')].map(select => select.value)).toEqual(defaults.session.model_presets);
   expect(document.body.textContent).toContain("위에서부터 차례로 쓰고, 사용량 한도에 걸리거나 쓸 수 없을 때만 다음 모델로 넘어갑니다.");
   expect(document.body.textContent).toContain("턴 요약을 모아 세션 줄거리를 만듭니다. 턴 요약이 꺼져 있으면 새 재료가 쌓이지 않습니다.");
   expect(button("요약 설정 저장").disabled).toBe(true);
+  toggle("턴 요약 사용"); click("요약 설정 저장"); await settle();
+  expect(writeBody(fetcher).value).toEqual({ ...defaults, turn: { ...defaults.turn, enabled: true } });
 });
 
 it("서버가 받는 모델만 고르게 하고, 켠 뒤 순서를 바꿔 버전과 함께 저장한다", async () => {

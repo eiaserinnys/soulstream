@@ -19,7 +19,7 @@ export type ClaudeEphemeralErrorCode =
 export interface ClaudeExecGenerateRequest {
   readonly prompt: string;
   readonly model: string;
-  readonly reasoningEffort: ClaudeReasoningEffort;
+  readonly reasoningEffort?: ClaudeReasoningEffort;
   readonly outputSchema?: Readonly<Record<string, unknown>>;
   readonly timeoutMs: number;
   readonly maxAttempts: number;
@@ -143,7 +143,7 @@ export class ClaudeEphemeralExecutor {
         args: [
           "-p",
           "--model", request.model,
-          "--effort", request.reasoningEffort,
+          ...(request.reasoningEffort === undefined ? [] : ["--effort", request.reasoningEffort]),
           "--output-format", "json",
           "--no-session-persistence",
           "--tools", "",

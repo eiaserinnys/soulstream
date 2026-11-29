@@ -649,6 +649,21 @@ describe("turn summary model chain", () => {
     expect(codex.generate).not.toHaveBeenCalled();
   });
 
+  it("omits effort for a catalog preset without supported efforts and retains it for one that supports them", async () => {
+    const settings = summarySettingsReader({
+      turn: { enabled: true, model_presets: ["claude-haiku"] },
+      session: { enabled: false, model_presets: [] },
+    });
+    const path = fileURLToPath(new URL("../config/turn-summary.yaml", import.meta.url));
+    const service = new TurnSummaryConfigService(path, { warn: vi.fn() }, repositoryModelCatalog(), settings);
+    const { chain, claude } = build();
+    await chain.summarize(input, service.read());
+    expect(claude.generate.mock.calls[0]![0]).not.toHaveProperty("reasoningEffort");
+    settings.set({ turn: { enabled: true, model_presets: ["claude-sonnet"] }, session: { enabled: false, model_presets: [] } });
+    await chain.summarize(input, service.read());
+    expect(claude.generate.mock.calls[1]![0]).toHaveProperty("reasoningEffort");
+  });
+
   it.each(["CLAUDE_USAGE_LIMIT", "CLAUDE_UNAVAILABLE"])(
     "moves on to gemini-4-hydrogen on %s with the fallback time limit and a single attempt",
     async (code) => {
