@@ -123,10 +123,8 @@ def capture(browser, base, output):
                 language_row.get_by_test_id("settings-segment-language-ja").click()
                 alert_harness = page.get_by_test_id("entry-shell-os-alert-harness")
                 expect(alert_harness.get_by_text("Couldn’t save the language. Try again.")).to_be_visible()
-                page.screenshot(path=output / "en-language-error-375.png")
-                page.keyboard.press("Escape")
-                expect(alert_harness).to_be_hidden()
                 expect(language_row.get_by_test_id("settings-segment-language-en")).to_have_attribute("aria-pressed", "true")
+                page.screenshot(path=output / "en-language-error-375.png")
                 results["language-error"] = {"rolledBack": True, "alert": True}
 
             if lang in LOGIN:

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { clock24Options } from '../../../../packages/i18n/src/app';
-import { getAppLocale, translate } from '../../i18n/appI18n';
+import { getAppLanguage, getAppLocale, translate } from '../../i18n/appI18n';
 import { useMemo, useState } from 'react';
 import { Text, View, type LayoutChangeEvent } from 'react-native';
 import {
@@ -53,7 +53,9 @@ export function quotaResetLabel(
 ): string {
   const date = resetDate(resetAt);
   if (!date) return '—';
-  const monthDay = date.toLocaleDateString(getAppLocale(), { month: 'numeric', day: 'numeric' });
+  const monthDay = getAppLanguage() === 'ko'
+    ? `${date.getMonth() + 1}/${date.getDate()}`
+    : date.toLocaleDateString(getAppLocale(), { month: 'numeric', day: 'numeric' });
   const longWindow = kind === 'monthly' || date.getTime() - Date.now() > 7 * DAY_MS;
   if (usedPercent >= 100) {
     return longWindow && !short ? translate('app-settings:providerQuotaGrid.resetsValue1', { value1: monthDay }) : translate('app-settings:providerQuotaGrid.resetsValue1', { value1: formatLocalClock(date) });

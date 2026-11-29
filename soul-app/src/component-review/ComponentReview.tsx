@@ -222,7 +222,7 @@ function Gallery() {
     padding: t.cardLayout.padding, gap: t.uiSpacing.xl,
     backgroundColor: t.colors.background,
   }), [t]);
-  if (section === 'login') return <View style={{ flex: 1, backgroundColor: t.colors.background }}><LoginScreen /></View>;
+  if (section === 'login') return <View style={{ flex: 1, backgroundColor: t.colors.background }}><LoginScreen clientId="component-review" /></View>;
   if (section === 'pasCardExpand') return <ReviewPasCardExpand />;
   if (section === 'sessionFiles') return <ReviewSessionFiles />;
   if (section === 'cardQuestion') return <ReviewCardQuestion />;

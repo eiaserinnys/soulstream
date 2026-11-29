@@ -28,7 +28,7 @@ const IOS_CLIENT_ID = (
  * iOS 클라이언트 ID는 `app.json`의 `extra.iosOauthClientId`에서 읽어 쓰며, 누락 시
  * 안내 화면을 노출한다 (명시적 실패 — 환경 누락은 조용히 넘어가지 않는다).
  */
-export function LoginScreen() {
+export function LoginScreen({ clientId = IOS_CLIENT_ID }: { clientId?: string } = {}) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
@@ -37,7 +37,7 @@ export function LoginScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
-    iosClientId: IOS_CLIENT_ID,
+    iosClientId: clientId,
   });
 
   useEffect(() => {
@@ -97,7 +97,7 @@ export function LoginScreen() {
     }
   }
 
-  if (!IOS_CLIENT_ID) {
+  if (!clientId) {
     return (
       <SafeAreaView testID="login-safe-area" style={styles.container}>
         <Text style={styles.title}>{translate('app-shell:login.missingConfiguration')}</Text>

@@ -2,7 +2,6 @@
   "expo": {
     "name": "Soulstream 앱 컴포넌트",
     "slug": "soul-app-component-review",
-    "extra": { "iosOauthClientId": "component-review" },
     "web": { "bundler": "metro", "output": "single" },
     "experiments": { "baseUrl": "/assets/ios-components" }
   }
