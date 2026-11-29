@@ -13,7 +13,7 @@ fi
 run_step '운영 빌드' corepack pnpm -C "$root/unified-dashboard" run build
 run_step '운영 설정 통계 3회' env COMPONENTS_REVIEW_BUILD=1 corepack pnpm -C "$root/unified-dashboard" exec playwright test --config playwright.components-feedback.config.ts usage-stats-485.production.e2e.ts --grep '485 E1 production' --repeat-each=3 --output "$root/.local/artifacts/config-dialog-production"
 run_step '설정 창 활성화 회귀' corepack pnpm -C "$root/unified-dashboard" exec playwright test --config playwright.config-dialog-sw.config.ts --output "$root/.local/artifacts/config-dialog-regression"
-run_step '서비스 워커 활성화' corepack pnpm -C "$root/unified-dashboard" exec playwright test --config playwright.sw-activation.config.ts --output "$root/.local/artifacts/config-dialog-sw-activation"
+run_step '서비스 워커 활성화' corepack pnpm -C "$root/unified-dashboard" exec playwright test --config playwright.sw-activation.config.ts --repeat-each=3 --output "$root/.local/artifacts/config-dialog-sw-activation"
 run_step '개발 설정 통계' corepack pnpm -C "$root/unified-dashboard" exec playwright test --config playwright.components-feedback.config.ts usage-stats-485.production.e2e.ts --grep '485 E1 production' --output "$root/.local/artifacts/config-dialog-development"
 printf '\n[config-dialog] 실패 trace: '
 rg --files --hidden --no-ignore "$root/.local/artifacts" -g trace.zip 2>/dev/null || true

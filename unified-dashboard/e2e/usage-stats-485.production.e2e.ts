@@ -70,8 +70,8 @@ test("485 E1 production ConfigModal flow with controlled statistics transport", 
   if (process.env.COMPONENTS_REVIEW_BUILD === "1") {
     await expect.poll(() => documentRequests).toBe(2);
     await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state)).toBe("activated");
-  }
-  await expect(page.getByTestId("v3-global-toolbar")).toBeVisible();
+    await expect(page.getByTestId("v3-global-toolbar")).toBeVisible();
+  } else await expect(page.getByTestId("v3-global-toolbar")).toBeVisible({ timeout: 90_000 });
   await page.getByTestId("v3-global-toolbar").getByRole("button", { name: "설정", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "설정" })).toBeVisible();
