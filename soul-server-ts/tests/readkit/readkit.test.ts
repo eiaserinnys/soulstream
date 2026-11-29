@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -12,12 +13,12 @@ const require = createRequire(resolve(root, "package.json"));
 const runner = resolve(root, "src/runner/runner_entry.ts");
 const tsx = pathToFileURL(require.resolve("tsx/esm")).href;
 
-async function withClient(run: (client: Client, dir: string) => Promise<void>, path?: string): Promise<void> {
+async function withClient(run: (client: Client, dir: string) => Promise<void>, path?: string, rg?: string): Promise<void> {
   const dir = await mkdtemp(join(tmpdir(), "readkit-"));
   await writeFile(join(dir, "first.ts"), "export class Example {\n  method() {}\n}\nexport function hello() {\n  return 1;\n}\n");
   await writeFile(join(dir, "second.md"), "# Heading\ntext\n## Child\nmore\n# Next\nend\n");
   const client = new Client({ name: "readkit-test", version: "1" });
-  const transport = new StdioClientTransport({ command: process.execPath, args: ["--import", tsx, runner, "--readkit-mcp"], cwd: dir, stderr: "pipe",
+  const transport = new StdioClientTransport({ command: process.execPath, args: ["--import", tsx, runner, "--readkit-mcp", ...(rg ? ["--rg", rg] : [])], cwd: dir, stderr: "pipe",
     ...(path === undefined ? {} : { env: { PATH: path } }) });
   try {
     await client.connect(transport);
@@ -51,6 +52,15 @@ describe("readkit MCP tools", () => {
       const result = await call(client, "batch_search", { searches: [{ pattern: "hello" }] });
       expect(result).toMatch(/error.*rg.*ENOENT/i);
     }, "");
+  }, 60_000);
+
+  it("uses the explicit rg path when PATH is empty", async () => {
+    const { resolveReadkitRg } = await import("../../src/readkit/rg_path.js");
+    const rg = resolveReadkitRg(process.env, process.platform, process.arch, () => realpathSync(resolve(root, "node_modules/@openai/codex-sdk/dist/index.js")));
+    expect(rg).toBeDefined();
+    await withClient(async client => {
+      expect(await call(client, "batch_search", { searches: [{ pattern: "class Example", path: "first.ts" }] })).toContain("first.ts:1:export class Example {");
+    }, "", rg);
   }, 60_000);
 
   it("read_slices returns numbered ranges and a continuation when truncated", async () => {

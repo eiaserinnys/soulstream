@@ -56,7 +56,8 @@ import {
 } from "./full_session_credential.js";
 import { applyRestrictedRunnerIsolation, withRecoveredRunnerIsolation, type RunnerIsolationHost } from "./runner_process_isolation.js";
 import type { RunnerIsolationChildConfig } from "./runner_isolation_config.js";
-import { READKIT_MCP_FLAG } from "../readkit/launch.js";
+import { READKIT_MCP_FLAG, READKIT_RG_FLAG } from "../readkit/launch.js";
+import { hostReadkitRg } from "../readkit/rg_path.js";
 import {
   withRunnerRecoveryStorage,
   type RunnerRecoveryStorage,
@@ -409,9 +410,10 @@ function resolveRuntimeMcpConfig(
 ): RunnerRuntimeMcpConfig {
   const profileServers = options.mcpConfigService
     .resolveMcpProfile(agent)?.mcp_servers;
+  const rg = profileServers && options.env.SOUL_READKIT_MCP !== "off" ? hostReadkitRg() : undefined;
   const resolvedMcpServers = profileServers && options.env.SOUL_READKIT_MCP !== "off"
     ? [...profileServers, { type: "stdio" as const, name: "readkit", command: process.execPath,
-      args: [join(runnerModuleRoot, "runner_entry.js"), READKIT_MCP_FLAG] }]
+      args: [join(runnerModuleRoot, "runner_entry.js"), READKIT_MCP_FLAG, ...(rg ? [READKIT_RG_FLAG, rg] : [])] }]
     : profileServers;
   return {
     internalMcpUrl: localInternalMcpUrl(

@@ -11,7 +11,7 @@ export interface SearchRequest {
   limit?: number;
 }
 
-export async function batchSearch(request: SearchRequest): Promise<OutputSection> {
+export async function batchSearch(request: SearchRequest, rg = "rg"): Promise<OutputSection> {
   const path = request.path ?? ".";
   const limit = request.limit ?? 50;
   const resume = `search ${JSON.stringify(request.pattern)} in ${path}`;
@@ -21,7 +21,7 @@ export async function batchSearch(request: SearchRequest): Promise<OutputSection
   if (request.ignore_case) args.push("--ignore-case");
   args.push("--", request.pattern, path);
   return await new Promise(resolve => {
-    const child = spawn("rg", args, { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(rg, args, { stdio: ["ignore", "pipe", "pipe"] });
     const lines: string[] = [];
     let stderr = "";
     let failure: string | undefined;
