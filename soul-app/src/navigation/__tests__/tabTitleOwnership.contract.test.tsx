@@ -195,7 +195,7 @@ test('긴 한국어 동적 project/task/chat title은 native options.title에 �
   const chatSource = read('../../screens/ChatScreen.tsx');
   expect(chatSource).toContain('title: name');
   expect(chatSource).toContain('headerTitle: () => <RootSectionHeaderTitle section="ChatTab" />');
-  expect(chatSource).toContain('headerTitle: undefined');
+  expect(chatSource).toMatch(/headerTitle: cardChat \?[\s\S]*?: undefined/);
 });
 
 test('phone 업무 저장은 body 제목을 복제하지 않고 native route title을 갱신한다', () => {

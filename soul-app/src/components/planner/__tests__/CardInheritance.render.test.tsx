@@ -145,7 +145,9 @@ test('오늘 입력은 ChatComposer의 한 줄 시작·폰트·버튼을 상속�
   expect(screen.getAllByTestId('chat-composer-send-button')).toHaveLength(1);
 });
 test('말풍선 전체 탭으로 접고 펼치며 별도 더 보기 터치 프레임이 없다', async () => {
-  const screen = await content();
+  const request = '첫째 줄\n둘째 줄\n셋째 줄\n넷째 줄';
+  const screen = await content({ getCard: jest.fn().mockResolvedValue({ ...detail, card: { ...card, request } }) });
+  fireEvent(screen.getByTestId('card-text-measure', { includeHiddenElements: true }), 'textLayout', { nativeEvent: { lines: [{}, {}, {}, {}] } });
   expect(flat(screen.getByTestId('card-fold-request').props.style)?.minHeight).toBeUndefined();
   const fold = screen.getByLabelText('report-r 자세히');
   fireEvent.press(fold);
