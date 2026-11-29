@@ -697,7 +697,7 @@ installer_text_path() {
 
 # The researcher, builder, and delivery agent run on the first backend in the shared workspace.
 delegation_helper_yaml() {
-  local id=$1 name=$2 home=$3 backend=$4
+  local id=$1 name=$2 home=$3 root=$4 backend=$5
   cat <<YAML
   - id: ${id}
     name: ${name}
@@ -710,6 +710,7 @@ YAML
   cat <<YAML
     claude_auto_memory_enabled: false
     mcp_profile: default
+    portrait_path: ${root}/install/assets/portraits/${id}.png
 YAML
 }
 
@@ -783,19 +784,20 @@ YAML
     context_scope: minimal
     claude_auto_memory_enabled: false
     mcp_profile: default
+    portrait_path: ${root}/install/assets/portraits/card-lead.png
 YAML
     atom_contexts_yaml common_rules:5 delegation_shared_rules:5 card_lead_root:5
   fi
   if has_seed_nodes delegation_shared_rules researcher_root; then
-    delegation_helper_yaml researcher "${localized_names[4]}" "$home" "$first"
+    delegation_helper_yaml researcher "${localized_names[4]}" "$home" "$root" "$first"
     atom_contexts_yaml common_rules:5 common_rules_extra:index $rules delegation_shared_rules:5 researcher_root:5
   fi
   if has_seed_nodes delegation_shared_rules builder_root; then
-    delegation_helper_yaml builder "${localized_names[5]}" "$home" "$first"
+    delegation_helper_yaml builder "${localized_names[5]}" "$home" "$root" "$first"
     atom_contexts_yaml common_rules:5 common_rules_extra:index coding_common_rules:5 coding_common_rules_extra:0 $rules delegation_shared_rules:5 builder_root:5
   fi
   if has_seed_nodes delegation_shared_rules delivery_root; then
-    delegation_helper_yaml delivery "${localized_names[6]}" "$home" "$first"
+    delegation_helper_yaml delivery "${localized_names[6]}" "$home" "$root" "$first"
     atom_contexts_yaml common_rules:5 common_rules_extra:index coding_common_rules:5 coding_common_rules_extra:0 $rules delegation_shared_rules:5 delivery_root:5
   fi
   for backend in ${BACKENDS//,/ }; do

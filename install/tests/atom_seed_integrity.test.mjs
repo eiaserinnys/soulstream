@@ -1,6 +1,6 @@
 // Integrity checks for the public atom seed.
 //
-// The seed and the two portraits are published byte-for-byte as reviewed; the
+// The seed and the portraits are published byte-for-byte as reviewed; the
 // sha256 comparison in the unit's verify step owns the byte-identity check.
 // This file checks the seed's internal contract:
 // shape, ordering, placeholders, link blocks, forbidden patterns, profile
@@ -28,6 +28,10 @@ const SEED_PATH = fileURLToPath(new URL('../seed/atom-seed.json', import.meta.ur
 const PORTRAIT_PATHS = {
   seosoyoung: fileURLToPath(new URL('../assets/portraits/seosoyoung.png', import.meta.url)),
   'seosoyoung-pas': fileURLToPath(new URL('../assets/portraits/seosoyoung-pas.png', import.meta.url)),
+  'card-lead': fileURLToPath(new URL('../assets/portraits/card-lead.png', import.meta.url)),
+  researcher: fileURLToPath(new URL('../assets/portraits/researcher.png', import.meta.url)),
+  builder: fileURLToPath(new URL('../assets/portraits/builder.png', import.meta.url)),
+  delivery: fileURLToPath(new URL('../assets/portraits/delivery.png', import.meta.url)),
 };
 
 const SEED = JSON.parse(fs.readFileSync(SEED_PATH, 'utf8'));
