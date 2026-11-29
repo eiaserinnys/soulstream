@@ -1,3 +1,4 @@
+import { checkLiveBinding } from "./live.js";
 import type { Node, ValidationIssue } from "./types.js";
 
 export type UnknownRecord = Record<string, unknown>;
@@ -120,8 +121,8 @@ export function utf8ByteLength(value: string): number {
 }
 
 const specs: Record<string, [string[], string[]]> = {
-  stats: [['label', 'tiles'], ['tiles']], badge: [['label', 'tone'], ['label', 'tone']],
-  table: [['label', 'columns', 'rows'], ['columns', 'rows']], list: [['label', 'numbered', 'items'], ['items']],
+  stats: [['label', 'tiles', 'live'], []], badge: [['label', 'tone'], ['label', 'tone']],
+  table: [['label', 'columns', 'rows'], ['columns', 'rows']], list: [['label', 'numbered', 'items', 'live'], []],
   bars: [['label', 'unit', 'max', 'series', 'items'], ['items']], line: [['label', 'unit', 'series', 'baseline'], ['series']],
   steps: [['items'], ['items']], compare: [['columns'], ['columns']], flow: [['nodes', 'edges'], ['nodes', 'edges']],
   image: [['attachment_id', 'alt', 'caption'], ['attachment_id', 'alt']], html: [['html', 'height', 'alt'], ['html', 'height', 'alt']],
@@ -156,6 +157,16 @@ export function checkDisplayStructure(node: UnknownRecord, path: string, issues:
   const link = (v: unknown, p: string) => { const o = object(v, p, ['label', 'url'], ['label', 'url']); if (o) { str(o.label, `${p}.label`); url(o.url, `${p}.url`); } };
   optional(node, 'label', path, str);
   optional(node, 'unit', path, key);
+  if (node.kind === 'stats' || node.kind === 'list') {
+    const values = node.kind === 'stats' ? 'tiles' : 'items';
+    if (hasOwn(node, 'live')) {
+      if (hasOwn(node, values)) issue(`${path}.${values}`, 'live와 함께 쓸 수 없습니다.');
+      checkLiveBinding(node.kind, node.live, `${path}.live`, issue);
+      if (node.kind === 'list') optional(node, 'numbered', path, bool);
+      return;
+    }
+    if (!hasOwn(node, values)) { issue(`${path}.${values}`, '필수 값입니다.'); return; }
+  }
   switch (node.kind) {
     case 'stats':
       arr(node.tiles, `${path}.tiles`, 2, 4).forEach((v, i) => { const p = `${path}.tiles[${i}]`; const o = object(v, p, ['label', 'value', 'unit', 'note', 'tone'], ['label', 'value']); if (!o) return; str(o.label, `${p}.label`); display(o.value, `${p}.value`); optional(o, 'unit', p, key); optional(o, 'note', p, str); optional(o, 'tone', p, tone); });
@@ -196,8 +207,8 @@ export function checkDisplayStructure(node: UnknownRecord, path: string, issues:
 }
 
 export function visitDisplayValues(node: Node, path: string, check: (value: unknown, path: string, unit?: string, numeric?: boolean) => void): void {
-  if (node.kind === 'stats') node.tiles.forEach((tile, i) => check(tile.value, `${path}.tiles[${i}].value`, tile.unit));
+  if (node.kind === 'stats' && node.tiles) node.tiles.forEach((tile, i) => check(tile.value, `${path}.tiles[${i}].value`, tile.unit));
   if (node.kind === 'table') node.rows.forEach((row, i) => node.columns.forEach(column => { const cell = row[column.key]; if (cell !== undefined && cell !== null && (column.type === undefined || column.type === 'text' || column.type === 'number')) check(cell, `${path}.rows[${i}].${column.key}`, column.unit, column.type === 'number'); }));
-  if (node.kind === 'list') node.items.forEach((item, i) => { if (item.value !== undefined) check(item.value, `${path}.items[${i}].value`); });
+  if (node.kind === 'list' && node.items) node.items.forEach((item, i) => { if (item.value !== undefined) check(item.value, `${path}.items[${i}].value`); });
   if (node.kind === 'compare') node.columns.forEach((column, i) => column.items.forEach((item, j) => check(item.text, `${path}.columns[${i}].items[${j}].text`)));
 }

@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { barRatio, barsMax, renderDisplayValue, renderDisplayValueParts, type ChatUiState, type Node, type NormalizedChatUiDocumentV1, type Tone } from '@soulstream/chat-ui';
+import { barRatio, barsMax, renderDisplayValue, renderDisplayValueParts, type ChatUiState, type ListItem, type Node, type NormalizedChatUiDocumentV1, type StatsTile, type Tone } from '@soulstream/chat-ui';
 import { useInternalLinkClick } from '../InternalLinkProvider';
 import { StatusChip } from '../ui/status-chip';
 import { ChatUiLine, ChartHeading } from './ChatUiDiagrams';
 import { ChatUiFlow } from './ChatUiFlow';
+import { ChatUiLiveList, ChatUiLiveStats } from './ChatUiLive';
+import { ChatUiStat } from './ChatUiStat';
 import { ChatUiImage, ChatUiHtml } from './ChatUiMedia';
 import { SourceLink } from '../SourceLink';
 import './chat-ui-display.css';
@@ -17,23 +19,19 @@ function ChatUiBadge({ label, tone }: { label: string; tone: Tone }) {
 
 type DisplayContext = { doc: NormalizedChatUiDocumentV1; state: ChatUiState };
 
-function Stats({ node, doc, state }: DisplayContext & { node: Extract<DisplayNode, { kind: 'stats' }> }) {
+function Stats({ node, doc, state }: DisplayContext & { node: Extract<DisplayNode, { kind: 'stats' }> & { tiles: StatsTile[] } }) {
   return <section className="chat-ui-display-container">
     {node.label && <div className="chat-ui-display-label">{node.label}</div>}
     <div className={`chat-ui-stats chat-ui-stats-${node.tiles.length}`}>
       {node.tiles.map((tile, i) => {
         const { text, symbol } = renderDisplayValueParts(doc, state, tile.value, tile.unit);
-        return <div className="chat-ui-stat" data-tone={tile.tone} key={i}>
-          <div className="chat-ui-stat-label"><span className="chat-ui-tone-dot" />{tile.label}</div>
-          <div className="chat-ui-stat-value"><span>{text}</span>{symbol && <span className="chat-ui-stat-unit chat-ui-display-meta">{symbol}</span>}</div>
-          {tile.note && <div className="chat-ui-display-meta">{tile.note}</div>}
-        </div>;
+        return <ChatUiStat key={i} label={tile.label} text={text} symbol={symbol} note={tile.note} tone={tile.tone} />;
       })}
     </div>
   </section>;
 }
 
-function List({ node, doc, state }: DisplayContext & { node: Extract<DisplayNode, { kind: 'list' }> }) {
+function List({ node, doc, state }: DisplayContext & { node: Extract<DisplayNode, { kind: 'list' }> & { items: ListItem[] } }) {
   const handleLink = useInternalLinkClick();
   return <section>
     {node.label && <div className="chat-ui-display-label">{node.label}</div>}
@@ -71,10 +69,10 @@ function Bars({ node, doc }: { node: Extract<DisplayNode, { kind: 'bars' }>; doc
 
 export function ChatUiDisplay({ node, doc, state, sessionId, imageUrl }: DisplayContext & { node: DisplayNode; sessionId?: string; imageUrl?: (attachmentId: string) => string }) {
   switch (node.kind) {
-    case 'stats': return <Stats node={node} doc={doc} state={state} />;
+    case 'stats': return node.live ? <ChatUiLiveStats node={node} /> : <Stats node={node} doc={doc} state={state} />;
     case 'badge': return <ChatUiBadge label={node.label} tone={node.tone} />;
     case 'table': return <ChatUiTable node={node} doc={doc} state={state} />;
-    case 'list': return <List node={node} doc={doc} state={state} />;
+    case 'list': return node.live ? <ChatUiLiveList node={node} /> : <List node={node} doc={doc} state={state} />;
     case 'bars': return <Bars node={node} doc={doc} />;
     case 'line': return <ChatUiLine node={node} doc={doc} />;
     case 'steps': return <div className="chat-ui-steps">{node.items.map((item, i) => <div className="chat-ui-step" data-state={item.state} key={i}><span className="chat-ui-step-dot" /><div><div className="chat-ui-step-title">{item.title}</div>{item.note && <div className="chat-ui-display-meta">{item.note}</div>}</div>{item.time && <span className="chat-ui-display-meta">{item.time}</span>}</div>)}</div>;

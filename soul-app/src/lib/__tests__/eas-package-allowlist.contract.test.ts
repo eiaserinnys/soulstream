@@ -13,6 +13,7 @@ const chatUiSourceFiles = [
   'display_layout.ts',
   'evaluate.ts',
   'index.ts',
+  'live.ts',
   'text.ts',
   'types.ts',
   'validate.ts',
@@ -90,6 +91,7 @@ test('every shared package source imported by soul-app is allowed by .easignore'
     .sort()).toEqual([
     'packages/chat-ui/package.json',
     'packages/chat-ui/fixtures/display-documents.ts',
+    'packages/chat-ui/fixtures/live-documents.ts',
     ...chatUiSourceFiles.map((file) => `packages/chat-ui/src/${file}`),
   ].sort());
   for (const parent of ['packages', 'packages/chat-ui', 'packages/chat-ui/src', 'packages/chat-ui/fixtures']) {

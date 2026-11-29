@@ -13,7 +13,8 @@ export function useCardApiSample(detailRef: MutableRefObject<CardDetail>, onAnsw
       const detail = detailRef.current;
       const cardId = detail.card.id;
       const ownCard = `/api/cards/${encodeURIComponent(cardId)}`;
-      if (url.pathname !== '/api/cards' && url.pathname !== ownCard && !url.pathname.startsWith(`${ownCard}/`)) return original(input, init);
+      const otherFolder = url.pathname === '/api/cards' && url.searchParams.has('folderId') && url.searchParams.get('folderId') !== detail.card.folderId;
+      if (otherFolder || (url.pathname !== '/api/cards' && url.pathname !== ownCard && !url.pathname.startsWith(`${ownCard}/`))) return original(input, init);
       const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
       const answerMatch = url.pathname.match(/^\/api\/cards\/([^/]+)\/questions\/([^/]+)\/answer$/);
       if (method === 'GET' && url.pathname === ownCard) return respond(detail);

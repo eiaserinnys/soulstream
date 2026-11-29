@@ -16,7 +16,6 @@ import { skillTools as skillDefinitions } from "@soulstream/mcp-contract";
 import * as hostTransport from "../../src/control_plane/persistence_host_transport.js";
 import type { McpRuntime } from "../../src/mcp/runtime.js";
 import * as pageTools from "../../src/mcp/tools/page.js";
-import * as liveTools from "../../src/mcp/tools/live_card_view.js";
 import * as skillTools from "../../src/mcp/tools/skills.js";
 
 const internal: McpRequestContext = { callerSessionId: "agent-session" };
@@ -53,10 +52,6 @@ const cases: Case[] = [
   ["upsert conflict", "upsert_page_markdown", { page_id: "seed", markdown: "", expected_version: 999, idempotency_key: "invalid" }, internal, true],
   ["missing actor", "create_page", create, {}, true],
   ["explicit actor", "create_page", { ...create, caller_session_id: " argument-session " }],
-  ["live open all", "show_live_card_view", {}],
-  ["live refresh folder", "list_live_cards", { folder_id: "folder-a", limit: 2 }],
-  ["live bounded 100", "show_live_card_view", { limit: 100 }],
-  ["live failed", "list_live_cards", { folder_id: "failure" }, internal, true],
   ["skill exact", "search_skills", { query: " Skill-1 " }, internal, false, 2],
   ["skill ranked", "search_skills", { query: "rank", limit: 2 }],
   ["skill default five", "search_skills", { query: "rank" }],
@@ -130,7 +125,6 @@ describe("pages/live/skills MCP host roundtrip", () => {
     withMcpRequestContext(ctx, () => {
       pageTools.registerPageTools(guarded, runtime);
       skillTools.registerSkillsTools(guarded, runtime);
-      liveTools.registerLiveCardView(guarded, runtime);
     });
     const client = new Client({ name: "parity-client", version: "1" });
     const [ct, st] = InMemoryTransport.createLinkedPair();

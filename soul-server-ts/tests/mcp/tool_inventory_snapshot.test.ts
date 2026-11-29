@@ -103,6 +103,8 @@ describe("advertised MCP tool inventory", () => {
       expect(internal.find(tool=>tool.name===name)).toBeDefined();
     for (const name of ["put_report_entry", "remove_report_entry"])
       expect(internal.find(tool => tool.name === name)).toBeDefined();
+    for (const name of ["show_live_card_view", "list_live_cards"])
+      expect(internal.find(tool => tool.name === name)).toBeUndefined();
     const registerAttachment = internal.find(tool => tool.name === "register_attachment");
     expect(registerAttachment).toBeDefined();
     expect(registerAttachment!.description ?? "").toContain("attach_session_output");
@@ -163,7 +165,7 @@ describe("advertised MCP tool inventory", () => {
     expect(Object.keys(required(observation!.inputSchema.properties)).sort()).toEqual([
       "include_logs", "include_pending", "lines", "service",
     ]);
-    expect(internal).toHaveLength(159);
+    expect(internal).toHaveLength(157);
     await expect(serializeInventory(internal)).toMatchFileSnapshot("./fixtures/tool_inventory.internal.json");
   });
 });

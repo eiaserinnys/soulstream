@@ -60,7 +60,9 @@ it('combines an exclusive period, literal case-insensitive title/request search 
   const page = (await app.inject(`/api/cards?${q}`)).json();
   expect(page.cards.length).toBeGreaterThan(0);
   expect(page.cards.every((c:{request:string;completedAt:string})=>c.request.includes('Needle') && c.completedAt >= '2026-09-28' && c.completedAt < '2026-10-01')).toBe(true);
-  expect((await app.inject('/api/cards?status=done&folderId=private')).json().cards).toEqual([]);
+  const hidden = await app.inject('/api/cards?status=done&folderId=private');
+  expect(hidden.statusCode).toBe(403);
+  expect(hidden.json()).toMatchObject({ detail: { error: { code: 'FOLDER_ACCESS_DENIED' } } });
   expect((await app.inject('/api/cards?status=done&q=%25')).json().cards).toEqual([]);
 });
 it('rejects malformed page boundaries', async () => {

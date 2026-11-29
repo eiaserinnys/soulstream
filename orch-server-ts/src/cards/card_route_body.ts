@@ -48,6 +48,7 @@ export async function listCardRouteBody(options: CardRouteBodyOptions, input: un
   const [access, folders] = await Promise.all([resolveAccess(), options.provider.listFolders()]);
   const normalized = normalizeBoardAccess(access);
   const allowedFolderIds = normalized.restricted ? filterFolders(normalized, folders).map(folder => folder.id) : null;
+  if (query.folderId !== undefined && !isBoardFolderAllowed(normalized, folders, query.folderId)) throw folderAccessDeniedError();
   if (query.status === "done") {
     const page = await service.listCompletedCards({ ...query, allowedFolderIds });
     return { cards: page.cards.map(serializeCardRow), nextCursor: page.nextCursor };
@@ -145,10 +146,10 @@ export async function cardAllowedFolderIds(options: CardRouteBodyOptions, resolv
   const normalized = normalizeBoardAccess(access);
   return normalized.restricted ? filterFolders(normalized,folders).map(folder => folder.id) : null;
 }
+const folderAccessDeniedError = () => Object.assign(new Error("Folder access denied"), { statusCode: 403, code: "FOLDER_ACCESS_DENIED" });
 export async function allowed(options: CardRouteBodyOptions, resolveAccess: ResolveAccess, folderId: string) {
   const [access, folders] = await Promise.all([resolveAccess(), options.provider.listFolders()]);
-  if (!isBoardFolderAllowed(normalizeBoardAccess(access), folders, folderId))
-    throw Object.assign(new Error("Folder access denied"), { statusCode: 403, code: "FOLDER_ACCESS_DENIED" });
+  if (!isBoardFolderAllowed(normalizeBoardAccess(access), folders, folderId)) throw folderAccessDeniedError();
   if (folderId === "claude" || folderId === "llm")
     throw Object.assign(new Error("System folders cannot own cards"), { statusCode: 403 });
 }
