@@ -118,23 +118,25 @@ export function formatUsageStatsCacheSplit(
       cache_read: boolean;
     };
   } | null | undefined,
+  includeCacheRead: boolean,
 ): { cacheReadLine: string; cacheReadCostLine: string } {
+  const rule = includeCacheRead ? USAGE_STATS_LABELS.cacheReadIncludedRule : USAGE_STATS_LABELS.cacheReadExcludedRule;
   if (!metrics || !coverage) {
     return {
-      cacheReadLine: USAGE_STATS_LABELS.cacheReadExcludedRule,
-      cacheReadCostLine: USAGE_STATS_LABELS.cacheReadIncludedRule,
+      cacheReadLine: rule,
+      cacheReadCostLine: rule,
     };
   }
   const tokenPartials = coverage.token_partials;
   const cacheReadPartial = tokenPartials.cache_read;
   let cacheReadLine = `${USAGE_STATS_LABELS.cacheReadCost} ${USAGE_STATS_LABELS.missingUsage}`;
   if (metrics.cache_read !== null && !(metrics.cache_read === 0 && cacheReadPartial)) {
-    cacheReadLine = `${USAGE_STATS_LABELS.cacheReadCost} ${formatUsageStatsTokenCount(metrics.cache_read)}${cacheReadPartial ? "+" : ""} 제외`;
+    cacheReadLine = `${USAGE_STATS_LABELS.cacheReadCost} ${formatUsageStatsTokenCount(metrics.cache_read)}${cacheReadPartial ? "+" : ""} ${includeCacheRead ? "포함" : "제외"}`;
   }
   const cacheReadCost = metrics.reference_cost_breakdown.cache_read;
   const cacheReadCostLine = cacheReadCost.known_cost_usd === null || (cacheReadCost.known_cost_usd === 0 && cacheReadCost.is_partial)
     ? `${USAGE_STATS_LABELS.cacheReadCost} ${USAGE_STATS_LABELS.unknownCost}`
-    : `${USAGE_STATS_LABELS.cacheReadCost} ${formatUsageStatsSplitCost(cacheReadCost)} 포함`;
+    : `${USAGE_STATS_LABELS.cacheReadCost} ${formatUsageStatsSplitCost(cacheReadCost)} ${includeCacheRead ? "포함" : "제외"}`;
   return {
     cacheReadLine,
     cacheReadCostLine,
