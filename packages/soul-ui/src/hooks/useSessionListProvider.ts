@@ -248,6 +248,18 @@ export function useSessionListProvider(
   const instanceIdRef = useRef<string | undefined>(undefined);
 
   // --- SSE 구독: 연결 + 캐시/store 동기화 ---
+  // Live chat parts listen to the same stream; stable callbacks keep the cache sync's recovery handlers stable.
+  const streamCallbacks = useRef({ onConnectionError, onStreamEvent });
+  streamCallbacks.current = { onConnectionError, onStreamEvent };
+  const noteConnectionError = useCallback(() => {
+    liveSignals.getState().disconnected();
+    streamCallbacks.current.onConnectionError?.();
+  }, []);
+  const observeStreamEvent = useCallback((event: SessionStreamEvent) => {
+    if (event.type === "session_created") liveSignals.getState().sessionChanged(event.session.agentSessionId);
+    if (event.type === "session_deleted" || (event.type === "session_updated" && event.status !== undefined)) liveSignals.getState().sessionChanged(event.agent_session_id);
+    streamCallbacks.current.onStreamEvent?.(event);
+  }, []);
   const hydrateSessionSnapshots = useSessionStreamCacheSync({
     enabled: enabled && streamEnabled && !externalProvider,
     urlBuilder: () =>
@@ -261,10 +273,7 @@ export function useSessionListProvider(
     onSessionDeleted: (event) => {
       getSessionProvider().detailCursorStore?.deleteSession(event.agent_session_id);
     },
-    onConnectionError: () => {
-      liveSignals.getState().disconnected();
-      onConnectionError?.();
-    },
+    onConnectionError: noteConnectionError,
     onStreamMeta: (e) => {
       liveSignals.getState().connected();
       const update = reconcileStreamMeta(e, {
@@ -297,11 +306,7 @@ export function useSessionListProvider(
     },
     onFolderUpdated: handleFolderUpdated,
     onCustomViewUpdated: handleCustomViewUpdated,
-    onStreamEvent: (event) => {
-      if (event.type === "session_created") liveSignals.getState().sessionChanged(event.session.agentSessionId);
-      if (event.type === "session_deleted" || (event.type === "session_updated" && event.status !== undefined)) liveSignals.getState().sessionChanged(event.agent_session_id);
-      onStreamEvent?.(event);
-    },
+    onStreamEvent: observeStreamEvent,
     transformCatalogUpdate,
   });
   hydrateSessionSnapshotsRef.current = hydrateSessionSnapshots ?? (() => undefined);

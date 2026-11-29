@@ -44,20 +44,20 @@ function namesByCategory(policy: { tools: Record<string, { category: string }> }
 }
 
 describe("session isolation policy canonical file", () => {
-  it("classifies all 159 inventory tools exactly once (108 allow / 44 deny / 6 guarded / 1 inherit)", () => {
+  it("classifies all 157 inventory tools exactly once (106 allow / 44 deny / 6 guarded / 1 inherit)", () => {
     const policy = parseIsolationPolicy(rawPolicy);
     const names = Object.keys(policy.tools).sort();
 
-    expect(names).toHaveLength(159);
+    expect(names).toHaveLength(157);
     expect(names).toEqual([...fixtureNames].sort());
-    expect(namesByCategory(policy, "allow")).toHaveLength(108);
+    expect(namesByCategory(policy, "allow")).toHaveLength(106);
     expect(namesByCategory(policy, "deny")).toHaveLength(44);
     expect(namesByCategory(policy, "guarded")).toHaveLength(6);
     expect(namesByCategory(policy, "inherit")).toHaveLength(1);
 
     const categories = ["allow", "deny", "guarded", "inherit"] as const;
     const buckets = categories.map((category) => new Set(namesByCategory(policy, category)));
-    expect(buckets.reduce((sum, bucket) => sum + bucket.size, 0)).toBe(159);
+    expect(buckets.reduce((sum, bucket) => sum + bucket.size, 0)).toBe(157);
     for (let left = 0; left < buckets.length; left += 1) {
       for (let right = left + 1; right < buckets.length; right += 1) {
         const intersection = [...required(buckets[left])].filter((name) => required(buckets[right]).has(name));
