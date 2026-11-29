@@ -77,7 +77,7 @@ function List({ node, doc, state, presentation }: DisplayProps<'list'>) {
         ...(i ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: line } : {}) };
       return item.url
         ? <Pressable key={item.id} accessibilityRole="link" accessibilityLabel={item.title} onPress={() => { void openLink(item.url!); }}
-          style={({ pressed }) => [rowStyle, pressed && { backgroundColor: t.colors.accentTint }]}>{content}</Pressable>
+          style={({ pressed }) => [rowStyle, { minHeight: t.hitTarget.min, alignSelf: 'stretch' }, pressed && { backgroundColor: t.colors.accentTint }]}>{content}</Pressable>
         : <View key={item.id} style={rowStyle}>{content}</View>;
     })}</View>
   </View>;
