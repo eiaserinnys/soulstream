@@ -734,10 +734,11 @@ describe("TaskEngineTurnRunner", () => {
       .mockRejectedValueOnce(new Error("Atom unavailable"));
     const runner = new TaskEngineTurnRunner({ readAtomToolPolicy });
     const capture = vi.fn<(options: EngineExecuteParams) => void>();
+    const runtime = createInProcessTaskRunnerRuntime(makeEngine(capture));
     const params = {
-      task: { ...makeTask(), disallowedTools: ["Bash"], allowedTools: ["Edit"] },
+      task: makeTask({ runner: runtime, disallowedTools: ["Bash"], allowedTools: ["Edit"] }),
       agent: { ...agent, tool_policy_atom_node_id: "e64048b0-98c9-4f4f-9608-bc8e12fdc746" },
-      runner: createInProcessTaskRunnerRuntime(makeEngine(capture)),
+      runner: runtime,
       input: { prompt: "turn" },
     };
 
@@ -750,6 +751,29 @@ describe("TaskEngineTurnRunner", () => {
       ["WebFetch", "Bash", "Edit"],
       ["WebFetch", "Bash", "Write"],
     ]);
+  });
+
+  it("does not dispatch a turn if the session is stopped while Atom is loading", async () => {
+    let finishPolicyRead!: (denials: string[]) => void;
+    const pending = new Promise<string[]>((resolve) => { finishPolicyRead = resolve; });
+    const readAtomToolPolicy = vi.fn(() => pending);
+    const engineTurnRunner = new TaskEngineTurnRunner({ readAtomToolPolicy });
+    const execute = vi.fn();
+    const runner = createInProcessTaskRunnerRuntime(makeEngine(execute));
+    const task = makeTask({ runner });
+    const turn = drain(engineTurnRunner.executeTurn({
+      task,
+      agent: { ...agent, tool_policy_atom_node_id: "e64048b0-98c9-4f4f-9608-bc8e12fdc746" },
+      runner,
+      input: { prompt: "turn" },
+    }));
+
+    expect(readAtomToolPolicy).toHaveBeenCalledOnce();
+    task.interruptBarrierKind = "stop";
+    finishPolicyRead(["Write"]);
+
+    await expect(turn).resolves.toEqual([]);
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it("forwards the profile's claude_auto_memory_enabled=false to the engine", async () => {

@@ -64,6 +64,12 @@ export function isActiveTaskStatus(status: TaskStatus): boolean {
   return status === "initializing" || status === "running";
 }
 
+export function canDispatchTaskTurn(task: Task, runner: TaskRunnerRuntime): boolean {
+  return task.runner === runner
+    && isActiveTaskStatus(task.status)
+    && task.interruptBarrierKind !== "stop";
+}
+
 export interface PersistentGenerationFirstCall {
   generation: number;
   inputTokens: number;

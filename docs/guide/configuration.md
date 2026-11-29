@@ -149,13 +149,13 @@ agents:
 
 Create an Atom card for the agent and put a single JSON code block in its body.
 
-````json
+```json
 {
   "disallowed_tools": ["Bash", "mcp__soulstream__create_agent_session"]
 }
 ```
 
-On each node that runs the agent, set `tool_policy_atom_node_id` on its entry in `agents.yaml` to the Atom card's **tree node ID**. Atom must be enabled on that node. Keep write access to policy cards with trusted operators. Give agents governed by these cards read-scoped Atom credentials if they need Atom access.
+On each node that runs the agent, an operator sets `tool_policy_atom_node_id` in that agent's `agents.yaml` entry to the Atom card's **tree node ID**. Atom must be enabled on that node. Reserve write access to `agents.yaml` and the Atom policy card for trusted operators. Give governed agents read-scoped Atom credentials if they need Atom access.
 
 Edit and save the card in Atom to change the policy. Use exact tool names, including the full `mcp__server__tool` name for MCP tools, or an empty array to clear the card's restrictions. Claude applies edits on the next turn, including for resumed sessions. Its existing local and request-specific denials still apply. Soulstream also checks its own MCP calls against the card. If the card cannot be loaded or parsed, the configured session cannot start its turn. Use a Claude model preset for linked profiles.
 

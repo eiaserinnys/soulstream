@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
+import { AgentProfilePatchSchema } from "@soulstream/agent-profile-contract";
 
 import { AgentRegistry, readAgentsConfig } from "../src/agent_registry.js";
 import { AgentConfigService } from "../src/agent_config_service.js";
@@ -455,6 +456,29 @@ describe("AgentConfigService", () => {
       configPath,
       configName: "agents.yaml",
       sizeBytes: expect.any(Number),
+    });
+  });
+
+  it("preserves the operator's Atom policy link across profile updates and rollbacks", async () => {
+    const nodeId = "11111111-2222-3333-4444-555555555555";
+    const original = await service.replaceProfile({ id: "codex-default", max_turns: 5 });
+    const { parsed } = service.readRaw();
+    parsed.agents[0]!.tool_policy_atom_node_id = nodeId;
+    fs.writeFileSync(configPath, stringifyYaml(parsed), "utf-8");
+
+    const safeUpdate = await service.replaceProfile({ id: "codex-default", max_turns: 10 });
+    expect(registry.get("codex-default")?.tool_policy_atom_node_id).toBe(nodeId);
+    expect(AgentProfilePatchSchema.safeParse({
+      id: "codex-default", tool_policy_atom_node_id: null,
+    }).success).toBe(false);
+    expect(AgentProfilePatchSchema.safeParse({
+      id: "codex-default", tool_policy_atom_node_id: nodeId,
+    }).success).toBe(false);
+
+    await expect(service.rollback(original.snapshotPath!)).rejects.toThrow("Atom tool policy links");
+    await service.rollback(safeUpdate.snapshotPath!);
+    expect(registry.get("codex-default")).toMatchObject({
+      max_turns: 5, tool_policy_atom_node_id: nodeId,
     });
   });
 

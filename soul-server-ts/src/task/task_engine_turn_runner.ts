@@ -28,7 +28,7 @@ import {
 } from "@soulstream/model-catalog";
 
 import type { ModelCatalog } from "../model_catalog.js";
-import type { Task } from "./task_models.js";
+import { canDispatchTaskTurn, type Task } from "./task_models.js";
 import {
   effectiveTaskBackend,
   resolveOpenCodeMcpToolAllowlist,
@@ -130,11 +130,6 @@ interface ResolvedTurnPolicy {
 export class TaskEngineTurnRunner {
   constructor(private readonly deps: TaskEngineTurnRunnerDeps) {}
 
-  /**
-   * Task/agent runtime policy consumed by one Claude run. Shared by normal
-   * turns and by compact fallback params so a compact that has to spawn a new
-   * client resolves the same env, account pool, model and effort.
-   */
   private async loadAtomDenials(
     nodeId: string,
     backend: AgentProfile["backend"],
@@ -144,6 +139,11 @@ export class TaskEngineTurnRunner {
     return this.deps.readAtomToolPolicy(nodeId);
   }
 
+  /**
+   * Task/agent runtime policy consumed by one Claude run. Shared by normal
+   * turns and by compact fallback params so a compact that has to spawn a new
+   * client resolves the same env, account pool, model and effort.
+   */
   private resolveTurnPolicy(
     task: Task,
     agent: AgentProfile,
@@ -295,6 +295,7 @@ export class TaskEngineTurnRunner {
     nodeId: string,
   ): AsyncIterable<SSEEventPayload> {
     const atomDenials = await this.loadAtomDenials(nodeId, params.runner.engine.backendId);
+    if (!canDispatchTaskTurn(params.task, params.runner)) return;
     yield* this.executeWithPolicy(params, atomDenials);
   }
 

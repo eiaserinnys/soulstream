@@ -117,8 +117,10 @@ export class AgentConfigService {
       snapshotRoot: options.snapshotRoot,
       parse: parseAgentsConfigRaw,
       stringify: stringifyAgentsConfig,
-      assertChange: (current, next) =>
-        this.assertDbIdentityFieldsUnchanged(current, next, options.isDbIdentityOwnedProfile),
+      assertChange: (current, next) => {
+        assertAtomPolicyLinksUnchanged(current, next);
+        this.assertDbIdentityFieldsUnchanged(current, next, options.isDbIdentityOwnedProfile);
+      },
       onAfterApply: async () => {
         await rebuildProfileRegistry();
         await options.onAfterRegistryReplace?.();
@@ -304,6 +306,19 @@ export class AgentConfigService {
         );
       }
     }
+  }
+}
+
+function assertAtomPolicyLinksUnchanged(current: AgentsConfig, next: AgentsConfig): void {
+  const links = (config: AgentsConfig) => new Map(
+    config.agents
+      .filter(profile => profile.tool_policy_atom_node_id !== undefined)
+      .map(profile => [profile.id, profile.tool_policy_atom_node_id]),
+  );
+  const before = links(current);
+  const after = links(next);
+  if (before.size !== after.size || [...before].some(([id, nodeId]) => after.get(id) !== nodeId)) {
+    throw new Error("Atom tool policy links can only be changed by editing agents.yaml on the node");
   }
 }
 

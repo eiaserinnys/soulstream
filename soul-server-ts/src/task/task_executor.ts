@@ -108,6 +108,7 @@ import {
   type RunnerAdoptionApplication,
 } from "./runner_adoption_rejected_error.js";
 import {
+  canDispatchTaskTurn,
   createExecutionActivation,
   isActiveTaskStatus,
   isTerminalTaskStatus,
@@ -2215,6 +2216,10 @@ export class TaskExecutor {
         runner,
         turnInput,
       );
+      if (agent.tool_policy_atom_node_id && !canDispatchTaskTurn(task, runner)) {
+        await task.interruptRequest?.catch(() => false);
+        return;
+      }
       if (compactedBeforeTurn && currentTurnInterventions.length > 0) {
         await task.interruptRequest;
         turnInput = await this.turnInputBuilder.prepareFollowupTurnInput(
@@ -2348,6 +2353,11 @@ export class TaskExecutor {
             await completeGenerationRollover(task, this.persistence);
           }
           break;
+        }
+        if (terminalEvent === undefined && agent.tool_policy_atom_node_id
+          && !canDispatchTaskTurn(task, runner)) {
+          await task.interruptRequest?.catch(() => false);
+          return;
         }
         const acknowledgedId = runner.eventPersistence === "runner"
         ? await runner.dispatcher.waitForSessionAck()
@@ -2695,10 +2705,12 @@ export class TaskExecutor {
     ) {
       return false;
     }
-    const compactParams = incoming === undefined
-      ? undefined
-      : await this.engineTurnRunner.buildCompactExecuteParams(task, agent, incoming);
+    const atomPolicyEnabled = agent.tool_policy_atom_node_id !== undefined;
     try {
+      const compactParams = incoming === undefined
+        ? undefined
+        : await this.engineTurnRunner.buildCompactExecuteParams(task, agent, incoming);
+      if (atomPolicyEnabled && !canDispatchTaskTurn(task, runner)) return false;
       const compactedContextUsage = compactParams === undefined
         ? await (runner.engine as EnginePort & SupportsCompact).compact(task.codexThreadId)
         : await (runner.engine as EnginePort & SupportsCompact)
@@ -2728,7 +2740,9 @@ export class TaskExecutor {
       );
       return false;
     } finally {
-      await this.setClaudeContextUsage(task, undefined);
+      if (!atomPolicyEnabled || canDispatchTaskTurn(task, runner)) {
+        await this.setClaudeContextUsage(task, undefined);
+      }
     }
   }
 

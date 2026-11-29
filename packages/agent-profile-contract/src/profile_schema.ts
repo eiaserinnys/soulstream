@@ -268,13 +268,16 @@ export const AgentProfileSchema = z.object({
 
 export type AgentProfile = z.infer<typeof AgentProfileSchema>;
 
+const editableProfileShape = AgentProfileSchema.omit({
+  id: true,
+  tool_policy_atom_node_id: true,
+}).shape;
 const patchFields = Object.fromEntries(
-  Object.entries(AgentProfileSchema.shape)
-    .filter(([key]) => key !== "id")
+  Object.entries(editableProfileShape)
     .map(([key, schema]) => [key, schema.nullable().optional()]),
 ) as {
-  [K in Exclude<keyof typeof AgentProfileSchema.shape, "id">]:
-    z.ZodOptional<z.ZodNullable<(typeof AgentProfileSchema.shape)[K]>>;
+  [K in keyof typeof editableProfileShape]:
+    z.ZodOptional<z.ZodNullable<(typeof editableProfileShape)[K]>>;
 };
 
 export const AgentProfilePatchSchema = z.object({
