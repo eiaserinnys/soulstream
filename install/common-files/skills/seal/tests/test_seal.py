@@ -198,15 +198,24 @@ def test_example_spec_is_valid(capsys):
     assert capsys.readouterr().out.startswith('sha256 ')
 
 
-@pytest.mark.parametrize('heavy,run,expected', [(True, 'echo heavy-ran', 0), (True, 'exit 7', 1), ('yes', 'true', 1)])
-def test_heavy_command_runs_as_is(repo, heavy, run, expected):
+@pytest.mark.parametrize('heavy,run,timeout,expected', [
+    (True, 'echo heavy-ran', None, 0), (True, 'exit 7', None, 1), (True, 'sleep 5', 1, 1), ('yes', 'true', None, 1),
+])
+def test_heavy_command_runs_as_is(repo, heavy, run, timeout, expected):
     root, spec, data = repo
     data['verify'] = [dict(name='heavy check', run=run, heavy=heavy)]
+    if timeout is not None:
+        data['verify'][0]['timeout_sec'] = timeout
     assert invoke(repo) == expected
     if heavy is not True:
         assert not (spec.parent / 'review-packet.md').exists()
         return
-    assert f'명령: {run}' in (spec.parent / 'review-packet.md').read_text(encoding='utf-8')
+    text = (spec.parent / 'review-packet.md').read_text(encoding='utf-8')
+    assert f'명령: {run}' in text
+    if timeout is not None:
+        # A heavy step that runs past timeout_sec is not passed, like any other verify step.
+        assert text.splitlines()[0] == '미통과'
+        assert 'heavy check: 종료 코드 124' in text
     if expected == 0:
         assert 'heavy-ran' in (spec.parent / 'logs' / 'verify-1.log').read_text(encoding='utf-8')
 
@@ -579,6 +588,22 @@ def test_deploy_checkout_head_unrelated(repo):
                       '--checkout', str(root)]) == 2
     text = (spec.parent / 'deploy-packet.md').read_text()
     assert '체크아웃 대상이 다름' in text
+
+
+def test_deploy_missing_checkout_reason(repo, tmp_path):
+    root, spec, data = repo
+    sha = git(root, 'rev-parse', 'HEAD')
+    nested = tmp_path / 'a' / 'b' / 'c' / 'd'
+    nested.mkdir(parents=True)
+    spec2 = nested / 'spec.yaml'
+    data.pop('deploy', None)
+    spec2.write_text(yaml.safe_dump(data))
+    assert seal.main(['deploy', '--spec', str(spec2), '--spec-sha256',
+                      hashlib.sha256(spec2.read_bytes()).hexdigest(), '--merged-commit', sha]) == 2
+    text = (nested / 'deploy-packet.md').read_text()
+    missing = tmp_path / '.projects' / 'local'
+    assert f'- 체크아웃 경로: {missing}' in text
+    assert f'배포 확인 수단 없음: 기본 체크아웃 {missing} 없음' in text
 
 
 def test_uppercase_svg_suffix_is_converted(repo):
