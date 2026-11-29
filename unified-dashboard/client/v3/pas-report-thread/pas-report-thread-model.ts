@@ -1,4 +1,5 @@
 import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
+import { clockOptions } from "@soulstream/i18n";
 import type { useTranslation } from "react-i18next";
 import type { CardComment, CardDetail, CardQuestion, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { CARD_QUESTION_KEY_PREFIX, type PersistentReportEntry } from "../../../../packages/wire-schema/src/persistent_report";
@@ -84,7 +85,7 @@ export function groupAgendas(boardAgendas: readonly Agenda[], cards: readonly Ca
 type Translate = ReturnType<typeof useTranslation>["t"];
 
 export function formatThreadTime(at: number, withDate: boolean, locale: string): string {
-  const options: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+  const options: Intl.DateTimeFormatOptions = clockOptions();
   if (withDate) Object.assign(options, { month: "numeric", day: "numeric" });
   return new Date(at).toLocaleString(locale, options);
 }

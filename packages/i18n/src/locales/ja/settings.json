@@ -76,7 +76,7 @@
     },
     "session_review": {
       "label": "リクエストレビュー",
-      "description": "実行前にレビューが必要なリクエストを設定します。"
+      "description": "実行後にレビュー一覧に表示するリクエストを設定します。"
     },
     "users": {
       "label": "ユーザー",

@@ -1,11 +1,11 @@
 {
   "chatUiReview": {
     "cards": "カード状況",
-    "resources": "ノード資源",
-    "deploy": "配備",
+    "resources": "ノードリソース",
+    "deploy": "デプロイ",
     "research": "調査要約",
     "largeTable": "長い表",
-    "flow": "流れ",
+    "flow": "フロー",
     "media": "画像とHTML",
     "live": "リアルタイム連携"
   },

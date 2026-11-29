@@ -126,7 +126,7 @@ it('starts a close acknowledgement with only the closed context and retries the 
   let started = false;
   await act(async () => { started = send.close(entry); });
   expect(started).toBe(true);
-  expect(transport).toHaveBeenCalledWith({ sessionKey: 'a', text: '확인: 확인했어', contextItems: [
+  expect(transport).toHaveBeenCalledWith({ sessionKey: 'a', language: 'ko', text: '확인: 확인했어', contextItems: [
     { key: 'persistent_report_closed', content: { key: 'one', title: '확인' } },
   ] });
   const failed = useDashboardStore.getState().pendingChatSends.a;

@@ -1,4 +1,4 @@
-import { intlLocale, resolveLanguage } from "@soulstream/i18n";
+import { clockOptions, intlLocale, resolveLanguage } from "@soulstream/i18n";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { sevenDayElapsedFraction, type ProviderQuotaSlot } from "@seosoyoung/soul-ui";
@@ -8,11 +8,7 @@ const SEVEN_DAYS_MS = 7 * 86_400_000;
 
 function clockText(date: Date, locale: string | undefined): string {
   const language = resolveLanguage(locale, []);
-  return new Intl.DateTimeFormat(intlLocale(language), {
-    hour: language === "en" ? "numeric" : "2-digit",
-    minute: "2-digit",
-    ...(language === "en" ? {} : { hour12: false }),
-  }).format(date);
+  return new Intl.DateTimeFormat(intlLocale(language), clockOptions()).format(date);
 }
 
 export function accountClockLabel(value: string | null, locale: string | undefined): string | null {
@@ -44,7 +40,7 @@ export function formatQuotaResetLabel(
   if (minutes < 12 * 60) return t("accounts.quota.inHours", { number: number.format(Math.ceil(minutes / 60)) });
   if (isMonthlyOrLong) return dateLabel;
   const weekday = new Intl.DateTimeFormat(intlLocale(resolveLanguage(locale, [])), { weekday: "short" }).format(reset);
-  const time = new Intl.DateTimeFormat(intlLocale(resolveLanguage(locale, [])), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(reset);
+  const time = new Intl.DateTimeFormat(intlLocale(resolveLanguage(locale, [])), clockOptions()).format(reset);
   return t("accounts.quota.weekdayTime", { weekday, time });
 }
 

@@ -1,4 +1,4 @@
-import { intlLocale, resolveLanguage } from "@soulstream/i18n";
+import { clockOptions, intlLocale, resolveLanguage } from "@soulstream/i18n";
 import { adminTranslation, dashboardLanguage } from "./config/admin-translation";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -388,7 +388,7 @@ function readField(key: string, label: string, value: string, description = ""):
 function displayTime(value: string, locale: string | undefined): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return value;
-  return date.toLocaleString(locale, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return date.toLocaleString(locale, { month: "numeric", day: "numeric", ...clockOptions() });
 }
 
 function asString(value: unknown): string | null {

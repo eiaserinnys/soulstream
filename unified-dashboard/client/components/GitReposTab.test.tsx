@@ -107,9 +107,17 @@ describe("GitReposTab", () => {
     await settle();
     expect(text()).toContain("Git 설정을 불러오지 못했습니다.");
     expect(host.querySelector('[data-slot="frame-loading"]')).toBeNull();
+    responder = () => json({ code: "node_command_timeout", message: "x" }, 502);
+    const retry = button("다시 불러오기");
+    retry.focus();
+    await press("다시 불러오기");
+    expect(document.activeElement).toBe(retry);
+    expect(document.activeElement).not.toBe(document.body);
     responder = () => json(snapshot());
     await press("다시 불러오기");
-    expect(reads("/api/nodes/n1/git")).toBe(2);
+    expect(document.activeElement).toBe(input("이름").closest('[tabindex="-1"]'));
+    expect(document.activeElement).not.toBe(document.body);
+    expect(reads("/api/nodes/n1/git")).toBe(3);
     expect(text()).toContain("Git 사용자");
   });
 
@@ -222,11 +230,16 @@ describe("GitReposTab", () => {
     expect(notice?.textContent).toContain("가져오기 진행 상태를 확인하지 못했습니다.");
     expect(host.querySelector('[data-slot="frame-loading"]')).toBeNull();
     expect(notice?.querySelector("button")?.textContent).toBe("다시 확인");
+    const retry = button("다시 확인");
+    retry.focus();
+    await press("다시 확인");
+    expect(document.activeElement).toBe(retry);
     statusFails = false;
     await press("다시 확인");
     await settle(50);
     expect(host.querySelector(".v3-error-notice")).toBeNull();
-    expect(text()).toContain("가져왔습니다: newrepo");
+    expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
+    expect(document.activeElement?.textContent).toContain("가져왔습니다: newrepo");
     expect([...host.querySelectorAll("li")].map((row) => row.textContent)).toEqual(["newrepomain"]);
   });
 

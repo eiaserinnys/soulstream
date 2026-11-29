@@ -68,14 +68,21 @@ describe("PersistentSessionsTab", () => {
 
   it("shows a load failure with a retry instead of an empty list", async () => {
     let attempts = 0;
-    const { request } = server({ onList: () => (attempts += 1) === 1 ? failure(503, "NODE_UNAVAILABLE", "목록을 읽지 못했습니다.") : undefined });
+    const { request } = server({ onList: () => (attempts += 1) <= 2 ? failure(503, "NODE_UNAVAILABLE", "목록을 읽지 못했습니다.") : undefined });
     await renderTab(request);
     await waitFor(() => expect(document.body.textContent).toContain("목록을 읽지 못했습니다."));
     expect(document.body.textContent).not.toContain("등록된 영구 에이전트 세션이 없습니다.");
     expect(button("세션 추가")).toBeUndefined();
     expect(document.body.textContent).not.toContain("새 영구 에이전트 세션");
+    const retry = button("다시 시도")!;
+    retry.focus();
+    clickButton("다시 시도");
+    await waitFor(() => expect(attempts).toBe(2));
+    expect(document.activeElement).toBe(retry);
     clickButton("다시 시도");
     await waitFor(() => expect(document.body.textContent).toContain("서소영 관제"));
+    expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
+    expect(document.activeElement?.textContent).toContain("서소영 관제");
     expect(document.body.textContent).not.toContain("목록을 읽지 못했습니다.");
   });
 

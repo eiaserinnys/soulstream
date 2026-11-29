@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, DashboardIconCap, Switch } from "@seosoyoung/soul-ui";
 import { ArrowDown, ArrowUp, RotateCcw, Trash2 } from "lucide-react";
@@ -77,6 +78,7 @@ export function ClaudeAccountRow({
   onDelete,
 }: Props) {
   const { t, i18n } = useTranslation();
+  const deleteButton = useRef<HTMLButtonElement>(null);
   const locale = i18n.resolvedLanguage;
   const status = accountStatus(account, nowMs, t, locale);
   const rowState = account.auth_state === "needs_relogin" ? "needs_relogin" : account.blocked ? "blocked" : "normal";
@@ -121,7 +123,7 @@ export function ClaudeAccountRow({
         <DashboardIconCap size="small" label={account.auth_state === "logging_in" ? t("accounts.claude.restartLogin") : t("accounts.common.relogin")} disabled={busy} onClick={onRelogin}>
           <RotateCcw className="size-4" aria-hidden="true" />
         </DashboardIconCap>
-        <DashboardIconCap size="small" label={t("accounts.claude.deleteAccount")} disabled={busy} onClick={onRequestDelete}>
+        <DashboardIconCap ref={deleteButton} size="small" label={t("accounts.claude.deleteAccount")} disabled={busy} onClick={onRequestDelete}>
           <Trash2 className="size-4" aria-hidden="true" />
         </DashboardIconCap>
       </div>
@@ -135,7 +137,7 @@ export function ClaudeAccountRow({
     {confirmingDelete ? <div className="c724-confirm-bar" data-testid={`delete-confirm-${account.id}`}>
       <span className="c724-confirm-text">{central ? t("accounts.claude.deleteCentralConfirm") : t("accounts.claude.deleteNodeConfirm")}</span>
       <div className="c724-confirm-actions">
-        <Button variant="outline" size="sm" disabled={busy} onClick={onCancelDelete}>{t("accounts.common.cancel")}</Button>
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => { onCancelDelete(); deleteButton.current?.focus(); }}>{t("accounts.common.cancel")}</Button>
         <Button variant="destructive" size="sm" disabled={busy} onClick={onDelete}>{busy ? t("accounts.common.deleting") : t("accounts.common.delete")}</Button>
       </div>
     </div> : null}

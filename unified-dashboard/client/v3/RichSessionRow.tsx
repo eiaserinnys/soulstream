@@ -1,3 +1,4 @@
+import { accessibleShortLabel } from "../lib/accessible-short-label";
 import { useTranslation } from "react-i18next";
 import type { MouseEvent } from "react";
 import {
@@ -44,6 +45,8 @@ export function RichSessionRow({
   const language = i18n.resolvedLanguage ?? i18n.language;
   const formatNumber = new Intl.NumberFormat(language).format;
   const title = failed ? runNumberLabel(runNumber, t, formatNumber) : sessionPanelTitle(session, t);
+  const fullRunNumber = !failed && runNumber !== null ? runNumberLabel(runNumber, t, formatNumber) : null;
+  const shortRunNumber = runNumber === null ? "" : `#${formatNumber(runNumber)}`;
   const status = failed
     ? t("sessions.lookupFailed")
     : nodeOffline
@@ -67,7 +70,13 @@ export function RichSessionRow({
     onContextMenu={failed || !onContextMenu ? undefined : event=>onContextMenu(session,event)}
     disabled={failed} onOpen={()=>onOpen(session)}
     avatar={<ProfileAvatar role="assistant" hasPortrait={Boolean(portraitUrl)} portraitUrl={portraitUrl} fallbackEmoji="🤖"/>}
-    title={<><strong>{title}</strong>{!failed && runNumber!==null ? <span className="v3-run-number">{runNumberLabel(runNumber, t, formatNumber)}</span>:null}</>}
+    title={<><strong>{title}</strong>{fullRunNumber === null ? null : <span className="v3-run-number">
+      <span className="v3-run-number-full">{fullRunNumber}</span>
+      <span className="v3-run-number-short">
+        <span aria-hidden="true">{shortRunNumber}</span>
+        <span className="sr-only">{accessibleShortLabel(t, shortRunNumber, fullRunNumber) ?? fullRunNumber}</span>
+      </span>
+    </span>}</>}
     agentLine={<><span>{failed ? t("sessions.noSessionDetails"):session.agentName??session.agentId??t("sessions.unknownAgent")}</span>{size==="small"&&!failed?<span>{session.nodeId??t("sessions.unknownNode")}</span>:null}{modelLabel?<span title={modelLabel}>{modelLabel}</span>:null}{size!=="small"&&!failed?<span>{session.nodeId??t("sessions.unknownNode")}</span>:null}</>}
     affiliation={affiliation?<span className="v3-run-affiliation" title={affiliation}>{affiliation}</span>:null}
     preview={visiblePreview}

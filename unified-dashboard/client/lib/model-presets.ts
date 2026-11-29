@@ -1,4 +1,4 @@
-import { intlLocale, resolveLanguage } from "@soulstream/i18n";
+import { clockOptions, intlLocale, resolveLanguage } from "@soulstream/i18n";
 import { adminTranslation, dashboardLanguage } from "../components/config/admin-translation";
 import type { useTranslation } from "react-i18next";
 import type { ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
@@ -111,11 +111,7 @@ function localResetTime(value: string, locale?: string): string | null {
     && date.getDate() === now.getDate();
   const language = locale ? resolveLanguage(locale, []) : dashboardLanguage();
   const formatLocale = intlLocale(language ?? "en");
-  const time = new Intl.DateTimeFormat(formatLocale, {
-    hour: "2-digit",
-    minute: "2-digit",
-    ...(language === "en" ? {} : { hourCycle: "h23" }),
-  }).format(date);
+  const time = new Intl.DateTimeFormat(formatLocale, clockOptions()).format(date);
   if (isToday) return time;
   const day = new Intl.DateTimeFormat(formatLocale, { month: "numeric", day: "numeric" }).format(date);
   return `${day} ${time}`;

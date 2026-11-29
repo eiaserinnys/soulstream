@@ -3,7 +3,7 @@
 import { useTranslation } from "react-i18next";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { XIcon } from "lucide-react";
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { cn } from "../../lib/cn";
 import {
   LiquidGlassLayer,
@@ -61,6 +61,16 @@ function DialogViewport({
   );
 }
 
+function FocusRestoringPopup({ finalFocus, ...props }: DialogPrimitive.Popup.Props) {
+  const [opener] = useState(() => typeof document === "undefined" ? null : document.activeElement);
+  return <DialogPrimitive.Popup {...props} finalFocus={finalFocus ?? (() => {
+    if (!(opener instanceof HTMLElement) || opener === opener.ownerDocument.body) return true;
+    return opener.isConnected && !opener.matches(":disabled") && !opener.closest("[hidden]") && (opener.checkVisibility?.({ visibilityProperty: true }) ?? true)
+      ? opener
+      : false;
+  })} />;
+}
+
 function DialogPopup({
   className,
   children,
@@ -89,7 +99,7 @@ function DialogPopup({
         )}
         data-modal-placement={bottomStickOnMobile ? "mobile-bottom-sheet" : "center"}
       >
-        <DialogPrimitive.Popup
+        <FocusRestoringPopup
           className={cn(
             "liquid-glass-card -translate-y-[calc(1.25rem*var(--nested-dialogs))] relative flex max-h-[calc(100dvh-2rem)] min-h-0 w-full min-w-0 max-w-lg scale-[calc(1-0.1*var(--nested-dialogs))] flex-col overflow-hidden rounded-root border border-glass-border glass-shadow-lg text-popover-foreground opacity-[calc(1-0.1*var(--nested-dialogs))] transition-[scale,opacity,translate] duration-200 ease-in-out will-change-transform data-nested:data-ending-style:translate-y-8 data-nested:data-starting-style:translate-y-8 data-nested-dialog-open:origin-top data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0",
             bottomStickOnMobile &&
@@ -133,7 +143,7 @@ function DialogPopup({
               <XIcon />
             </DialogPrimitive.Close>
           )}
-        </DialogPrimitive.Popup>
+        </FocusRestoringPopup>
       </DialogViewport>
     </DialogPortal>
   );

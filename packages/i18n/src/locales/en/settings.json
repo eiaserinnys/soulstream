@@ -76,7 +76,7 @@
     },
     "session_review": {
       "label": "Request review",
-      "description": "Choose requests that need review before execution."
+      "description": "Choose which requests appear in the review list after they finish."
     },
     "users": {
       "label": "Users",

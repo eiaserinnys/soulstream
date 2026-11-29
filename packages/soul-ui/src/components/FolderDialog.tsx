@@ -77,7 +77,7 @@ function CreateFolderDialog({
   const { t } = useTranslation();
   const inFlight = useRef(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ detail: string | null } | null>(null);
   const {
     register,
     handleSubmit,
@@ -101,13 +101,13 @@ function CreateFolderDialog({
     try {
       await onConfirm(data.name);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const detail = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+      setError({ detail: detail.trim() ? detail : null });
     } finally {
       inFlight.current = false;
       setPending(false);
     }
   };
-  const showDetails = Boolean(error?.trim() && error !== "폴더를 만들지 못했습니다. 이름과 연결 상태를 확인한 뒤 다시 시도하세요."); // i18n-ignore: 서버 오류 원문과 비교해 중복 상세 표시를 막음
   const changeOpen = (next: boolean) => { if (!inFlight.current) onOpenChange(next); };
 
   return (
@@ -127,7 +127,7 @@ function CreateFolderDialog({
             />
             {error !== null && <div className="dialog-error-notice" role="alert">
               <p data-slot="dialog-error-message">{t("ui.folder.createFailed")}</p>
-              {showDetails ? <details><summary>{t("ui.common.technicalDetails")}</summary><pre data-slot="dialog-error-detail">{error}</pre></details> : null}
+              {error.detail !== null ? <details><summary>{t("ui.common.technicalDetails")}</summary><pre data-slot="dialog-error-detail">{error.detail}</pre></details> : null}
             </div>}
           </DialogPanel>
           <DialogFooter variant="bare">

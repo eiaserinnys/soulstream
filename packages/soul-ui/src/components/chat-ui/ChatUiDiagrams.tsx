@@ -1,3 +1,4 @@
+import { clockOptions } from "@soulstream/i18n";
 import { formatTickValue, GRID_POSITIONS, lineLayout, tickPosition, type Node, type NormalizedChatUiDocumentV1, type TimeLabel } from '@soulstream/chat-ui';
 
 type Line = Extract<Node, { kind: 'line' }>;
@@ -12,7 +13,7 @@ export function ChartHeading({ label, series }: { label?: string; series?: { lab
 }
 
 const localTime: TimeLabel = (time, sameDay) => new Intl.DateTimeFormat(undefined, {
-  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  ...clockOptions(),
   ...(sameDay ? {} : { month: '2-digit', day: '2-digit' }),
 }).format(time);
 

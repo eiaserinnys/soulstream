@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { createI18n } from "@soulstream/i18n";
+import { createI18n, supportedLanguages } from "@soulstream/i18n";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -183,4 +183,14 @@ describe("formatQuotaResetLabel", () => {
     expect(formatQuotaResetLabel(resetAt, 100, "monthly")).toBe(`${dateLabel(resetAt)} 해제`);
     expect(formatQuotaResetLabel(resetAt, 100)).toBe(`${releaseTime(resetAt)} 해제`);
   });
+});
+
+it.each(supportedLanguages)("formats 19:54 in $code", ({ code }) => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 10, 24, 7));
+  const reset = new Date(2026, 10, 24, 19, 54).getTime() / 1000;
+  const { t } = createI18n(code);
+  expect(quotaResetLabel(reset, 100, "five_hour", t, code)).toContain("19:54");
+  expect(quotaResetLabel(reset, 75, "weekly", t, code)).toContain("19:54");
+  vi.useRealTimers();
 });

@@ -133,6 +133,13 @@
   font-weight: 750;
 }
 
+.v3-run-number-short { display: none; }
+
+@media (max-width: 480px) {
+  .v3-run-number-full { display: none; }
+  .v3-run-number-short { display: inline; }
+}
+
 .v3-run-agent-line {
   color: var(--muted-foreground);
   font-size: var(--font-size-xs);

@@ -2,19 +2,12 @@ import { createI18n, resolveLanguage, type Language } from "@soulstream/i18n";
 
 export type AdminTranslate = ReturnType<typeof createI18n>["t"];
 
-const translators = new Map<Language, AdminTranslate>();
+export const dashboardI18n = createI18n("ko");
 
-export function dashboardLanguage(): Language | undefined {
-  const documentLanguage = typeof document === "undefined" ? "" : document.documentElement.lang;
-  return documentLanguage ? resolveLanguage(documentLanguage, [documentLanguage]) : undefined;
+export function dashboardLanguage(): Language {
+  return resolveLanguage(dashboardI18n.resolvedLanguage, [dashboardI18n.language]);
 }
 
 export function adminTranslation(): AdminTranslate {
-  const language = dashboardLanguage() ?? "ko";
-  let t = translators.get(language);
-  if (!t) {
-    t = createI18n(language).t;
-    translators.set(language, t);
-  }
-  return t;
+  return dashboardI18n.t;
 }

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from copy import deepcopy
+from datetime import datetime, timezone
 from pathlib import Path
 import re
 import sys
@@ -13,8 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from playwright.sync_api import expect, sync_playwright
 from cards_i18n import CardsFake, DETAIL, DETAIL_ID, select_tab
 from persistent_i18n import FIXTURE_MODULE, PersistentFake
-from sessions_i18n import copy_for
-from settings_i18n import capture, page_for, start_vite
+from sessions_i18n import DashboardFixture, FOLDER, RUN, copy_for
+from settings_i18n import LocaleFake, capture, page_for, start_vite
 from settings_toolbar_fakes import SESSION_ID, open_settings
 
 NAMES = ("한국어", "English", "日本語", "简体中文")
@@ -315,7 +316,10 @@ def layout_review(browser, base, out, language):
         if language == "ja":
             for width in (1280, 1440, 1920):
                 page.set_viewport_size({"width": width, "height": 900})
-                status = panel.locator(".v3-run-row:has(.v3-status-label)")
+                rows = panel.locator(".v3-run-row")
+                expect(rows.first).to_be_visible()
+                expected_boxes = rows.count() * 3 + rows.locator("[data-session-id] .v3-run-copy small").count()
+                status = rows.filter(has=page.locator(".v3-status-label"))
                 boxes = status.evaluate_all("""rows => rows.flatMap(row => {
                   const chip = row.querySelector('.v3-status-label');
                   const preview = row.matches('[data-session-id]') ? row.querySelector('.v3-run-copy small') : null;
@@ -331,7 +335,7 @@ def layout_review(browser, base, out, language):
                   return [label, ...(emptyPreview ? [emptyPreview] : []), ...longest];
                 })""")
                 results[f"session-panel-{width}"] = boxes
-                if len(boxes) != 7 or any(box["scroll"] > box["client"] for box in boxes):
+                if len(boxes) != expected_boxes or any(box["scroll"] > box["client"] for box in boxes):
                     failures.append(f"session-panel-{width}: {boxes}")
                 capture(page, out, f"{language}-sessions-{width}.png")
 
@@ -341,7 +345,12 @@ def layout_review(browser, base, out, language):
               const rect = el => el.getBoundingClientRect();
               const controls = [...head.querySelectorAll('.v3-card-actions button')].map(rect);
               const toggle = rect(head.querySelector('[role="switch"]'));
+              const board = head.parentElement.querySelector('.v3-card-board');
+              const pixels = (value) => parseFloat(value) || 0;
               return {
+                expectedColumnTop: rect(head).bottom + pixels(getComputedStyle(head).marginBottom)
+                  + pixels(getComputedStyle(head.parentElement).rowGap) + pixels(getComputedStyle(board).marginTop)
+                  + pixels(getComputedStyle(board).paddingTop) + board.clientTop,
                 actionTops: controls.map(box => Math.round(box.top)),
                 oneRow: controls.every(box => box.top < toggle.bottom && toggle.top < box.bottom),
                 toggleTop: Math.round(toggle.top),
@@ -351,7 +360,7 @@ def layout_review(browser, base, out, language):
             results["board-header-1440"] = positions
             if (len(positions["actionTops"]) != 3 or len(set(positions["actionTops"])) != 1
                     or not positions["oneRow"]
-                    or abs(positions["columnTop"] - 141) > 1):
+                    or abs(positions["columnTop"] - positions["expectedColumnTop"]) > 1):
                 failures.append(f"board-header-1440: {positions}")
             capture(page, out, f"{language}-board-1440.png")
 
@@ -451,6 +460,77 @@ def mobile_tabs_sample(browser, base, out, detail_font):
         context.close()
 
 
+class SweepFolder(DashboardFixture, LocaleFake):
+    pass
+
+
+def sweep(browser, base, out, notes, operations, language):
+    fake = CjkCards(language)
+    fake.preferences["language"] = language
+    context, page, _ = page_for(browser, base, 360, language, fake)
+    try:
+        page.locator(f'[data-card-id="{DETAIL_ID}"] .v3-postit-open').click()
+        detail = page.get_by_test_id("card-detail")
+        label = copy_for(language, "cards")["answerFreely"]
+        composer = detail.get_by_role("textbox", name=label, exact=True)
+        expect(composer).to_be_visible()
+        for width in (360, 375):
+            page.set_viewport_size({"width": width, "height": 800})
+            expect(composer).to_have_accessible_name(label)
+            metrics = composer.evaluate("""el => {
+              const style = getComputedStyle(el, '::placeholder');
+              const canvas = document.createElement('canvas').getContext('2d');
+              canvas.font = style.font;
+              return {placeholder: el.placeholder, textWidth: canvas.measureText(el.placeholder).width,
+                width: el.clientWidth, overflow: style.textOverflow};
+            }""")
+            assert metrics["textWidth"] <= metrics["width"], metrics
+            operations.append(f"- {language} {width}px 카드 입력 {metrics}, 접근성 이름 `{label}`.")
+            if width == 360:
+                record(page, out, notes, language, "card-input", width, detail)
+        if language == "ja":
+            page.keyboard.press("Escape")
+            page.set_viewport_size({"width": 1440, "height": 900})
+            open_settings(page)
+            review = copy_for(language, "settings")["tabs"]["session_review"]
+            page.get_by_role("button", name=review["label"], exact=True).click()
+            heading = page.locator(".config-detail-heading")
+            expect(heading).to_contain_text(review["description"])
+            record(page, out, notes, language, "session-review", 1440, page.get_by_role("dialog"))
+            operations.append(f'- ja 1440px 요청 검수 설명 `{review["description"]}` 표시.')
+        if language == "en":
+            page.set_viewport_size({"width": 1440, "height": 900})
+            page.clock.set_fixed_time(datetime(2026, 11, 24, 7, 54, tzinfo=timezone.utc))
+            page.goto(base + "/components?sample=claude-accounts&state=pool")
+            page.get_by_test_id("node-card-list").get_by_role("button", name=copy_for("en", "accounts")["nodes"]["expand"]).click()
+            pool = page.get_by_test_id("claude-pool-row-header")
+            if pool.get_attribute("aria-expanded") == "false":
+                pool.click()
+            quota = page.get_by_test_id("claude-accounts-review")
+            expect(quota.get_by_text(re.compile(r"19:54")).first).to_be_visible()
+            record(page, out, notes, language, "quota", 1440, quota)
+            operations.append("- en 1440px 계정 풀의 소진된 5시간 한도 해제 시각 19:54 표시.")
+    finally:
+        context.close()
+
+    fake = SweepFolder()
+    fake.preferences["language"] = language
+    context, page, _ = page_for(browser, base, 360, language, fake)
+    try:
+        page.get_by_test_id("v3-mobile-tab-projects").click()
+        page.get_by_role("button", name=FOLDER["name"], exact=False).first.click()
+        history = page.locator(".v3-runs")
+        row = history.locator(f'[data-session-id="{RUN["agentSessionId"]}"]')
+        badge = row.locator(".v3-run-number-short")
+        expect(badge).to_be_visible()
+        expect(row.get_by_role("button").first).to_have_accessible_name(re.compile(r"#1"))
+        row.scroll_into_view_if_needed()
+        record(page, out, notes, language, "run-history", 360, history)
+        operations.append(f"- {language} 360px 폴더 기록의 번호 `#1`이 주 행 버튼의 접근성 이름에 포함됨.")
+    finally:
+        context.close()
+
+
 def capture_dashboard(browser, base, out, notes, operations, languages):
     for language in languages:
         widths = (1440,) if language == "ko" else (1440, 360)
@@ -467,9 +547,10 @@ def main():
     parser.add_argument("--output", required=True, type=Path, help="Directory for screenshots and operations.md")
     parser.add_argument("--language", choices=tuple(SAMPLES), help="Run one language and write a separate operations file")
     parser.add_argument("--layout-only", action="store_true", help="Measure the CJK layout and accessible-name contracts")
+    parser.add_argument("--sweep", action="store_true", help="Capture card #1961 web cleanup screens")
     args = parser.parse_args()
-    if args.language == "en" and not args.layout_only:
-        parser.error("--language en requires --layout-only")
+    if args.language == "en" and not (args.layout_only or args.sweep):
+        parser.error("--language en requires --layout-only or --sweep")
     args.output.mkdir(parents=True, exist_ok=True)
     notes, operations, layout_failures = [], [], []
     proc, base = start_vite()
@@ -478,7 +559,10 @@ def main():
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             languages = (args.language,) if args.language else tuple(SAMPLES)
-            if args.layout_only:
+            if args.sweep:
+                for language in languages:
+                    sweep(browser, base, args.output, notes, operations, language)
+            elif args.layout_only:
                 for language in languages:
                     failures, detail_font = layout_review(browser, base, args.output, language)
                     layout_failures.extend(failures)
@@ -498,6 +582,8 @@ def main():
         return
     report = f"operations-{args.language}.md" if args.language else "operations.md"
     command = f"python3 -P scripts/visual-check/lang_cjk.py --output {args.output}"
+    if args.sweep:
+        command += " --sweep"
     if args.language:
         command += f" --language {args.language}"
     (args.output / report).write_text("\n".join([

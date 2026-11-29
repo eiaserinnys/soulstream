@@ -771,3 +771,19 @@ it("distinguishes an unknown empty range from explicit zero without input guidan
   expect(document.body.textContent).not.toContain("입력 자료 구성");
   expect(document.body.textContent).not.toContain("막대에서 날짜를 고르세요");
 });
+
+it("keeps retry focused on failure and focuses the usage summary on recovery", async () => {
+  request
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json(overview(100)));
+  await act(async () => root.render(<UsageStatsTab request={request} />));
+  const retry = [...document.querySelectorAll("button")].find((button) => button.textContent === "다시 불러오기")!;
+  expect(retry).toBeTruthy();
+  retry.focus();
+  await act(async () => retry.click());
+  expect(document.activeElement).toBe(retry);
+  await act(async () => retry.click());
+  expect(document.activeElement).toBe(document.querySelector(".usage-stats-summary"));
+  expect(document.activeElement).not.toBe(document.body);
+});
