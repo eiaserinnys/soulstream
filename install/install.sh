@@ -787,11 +787,11 @@ YAML
   fi
   if has_seed_nodes delegation_shared_rules researcher_root; then
     delegation_helper_yaml researcher "${localized_names[4]}" "$home" "$first"
-    atom_contexts_yaml common_rules:5 delegation_shared_rules:5 researcher_root:5
+    atom_contexts_yaml common_rules:5 common_rules_extra:index $rules delegation_shared_rules:5 researcher_root:5
   fi
   if has_seed_nodes delegation_shared_rules builder_root; then
     delegation_helper_yaml builder "${localized_names[5]}" "$home" "$first"
-    atom_contexts_yaml common_rules:5 coding_common_rules:5 coding_common_rules_extra:0 delegation_shared_rules:5 builder_root:5
+    atom_contexts_yaml common_rules:5 common_rules_extra:index coding_common_rules:5 coding_common_rules_extra:0 $rules delegation_shared_rules:5 builder_root:5
   fi
   for backend in ${BACKENDS//,/ }; do
     case "$backend" in

@@ -69,6 +69,7 @@ test('a claude render with the new seed names adds the card lead, researcher and
     assert.ok(lead.includes(`node_id: ${U.card_lead_root}`));
     assert.ok(entries.builder.includes(`node_id: ${U.builder_root}`));
     assert.ok(entries.researcher.includes(`node_id: ${U.researcher_root}`));
+    for (const id of ['builder', 'researcher']) assert.ok(entries[id].includes(`node_id: ${U.claude_common_rules}`), id);
     const settings = JSON.parse(readFileSync(join(t.lead, '.claude', 'settings.json'), 'utf8'));
     assert.deepEqual(settings.permissions.additionalDirectories, [`${t.home}/workspace`, `${t.root}/.local/agent-common`]);
     assert.equal(settings.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, '1');
