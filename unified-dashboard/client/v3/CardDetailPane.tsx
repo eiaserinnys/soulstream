@@ -4,7 +4,7 @@ import { accessibleShortLabel } from "../lib/accessible-short-label";
 import {dialoguesAssignment} from "./dialogues-api";
 import {CardExecutionSettings} from "./CardExecutionSettings";
 import {useLocalDialogueUpload} from "./use-local-dialogue-upload";
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { Button, DashboardIconCap, FrameLoading, StatusChip, useAuth, useAgentPortraitUrlResolver, useDashboardStore, useGlassSurface, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
 import { ArrowLeft, Check, Play, LoaderCircle, RotateCw, ChevronRight } from "lucide-react";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
@@ -123,7 +123,9 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
   onAskBack:(question:{id:string})=>{setTargetItemId(null);setCardQuestionTarget(questionScope,{kind:"ask",questionId:question.id},true);},
   onAnswerFreely:()=>{setTargetItemId(null);setCardQuestionTarget(questionScope,null,true);},
  };
- const submit=async(comment:string)=>{
+ const submitRef=useRef<(comment:string)=>Promise<boolean>>(async()=>false);
+ const submit=useCallback((comment:string)=>submitRef.current(comment),[]);
+ submitRef.current=async(comment:string)=>{
   if(!comment.trim()||pending)return false;
   const itemId=targetItemId;
   const qTarget=validTarget;

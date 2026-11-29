@@ -50,14 +50,16 @@ type CardTimelineProps = {
  onAnswer(questionId:string,answer:string):boolean|void|Promise<boolean|void>;pending:boolean;
 };
 export function CardTimeline(props:CardTimelineProps) {
- const callbacks=useRef({onAnswer:props.onAnswer,questionHandlers:props.questionHandlers});
- callbacks.current={onAnswer:props.onAnswer,questionHandlers:props.questionHandlers};
+ const linkClick=useInternalLinkClick();
+ const callbacks=useRef({onAnswer:props.onAnswer,questionHandlers:props.questionHandlers,linkClick});
+ callbacks.current={onAnswer:props.onAnswer,questionHandlers:props.questionHandlers,linkClick};
+ const internalLinkClick=useCallback<React.MouseEventHandler<HTMLAnchorElement>>(event=>callbacks.current.linkClick(event),[]);
  const onAnswer=useCallback<CardTimelineProps["onAnswer"]>((id,answer)=>callbacks.current.onAnswer(id,answer),[]);
  const questionHandlers=useMemo(()=>({
   onAskBack:(question:CardQuestion)=>callbacks.current.questionHandlers?.onAskBack(question),
   onAnswerFreely:(question:CardQuestion)=>callbacks.current.questionHandlers?.onAnswerFreely(question),
  }),[]);
- return <MemoTimeline {...props} onAnswer={onAnswer} questionHandlers={props.questionHandlers?questionHandlers:undefined}/>;
+ return <MemoTimeline {...props} onAnswer={onAnswer} questionHandlers={props.questionHandlers?questionHandlers:undefined} internalLinkClick={internalLinkClick}/>;
 }
 const MemoTimeline=memo(CardTimelineBody,(a,b)=>{
  const x=a.card,y=b.card;
@@ -67,10 +69,9 @@ const MemoTimeline=memo(CardTimelineBody,(a,b)=>{
  const sameDetail=d===e||Boolean(d&&e&&d.reports===e.reports&&d.questions===e.questions&&d.sessions===e.sessions&&d.comments===e.comments&&d.notes===e.notes&&d.nowHistory===e.nowHistory&&d.statusHistory===e.statusHistory);
  return sameCard&&sameDetail&&a.portraitUrl===b.portraitUrl&&a.userPortraitUrl===b.userPortraitUrl&&a.pending===b.pending&&a.commentsOnly===b.commentsOnly&&a.initialImage===b.initialImage&&Boolean(a.questionHandlers)===Boolean(b.questionHandlers);
 });
-function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pending,initialImage,commentsOnly=false,questionHandlers}:CardTimelineProps) {
+function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pending,initialImage,commentsOnly=false,questionHandlers,internalLinkClick}:CardTimelineProps & {internalLinkClick:React.MouseEventHandler<HTMLAnchorElement>}) {
  const {t,i18n}=useTranslation();
  const {chatTypographyStyle}=useChatTypography();
- const internalLinkClick=useInternalLinkClick();
  const timeline=useRef<HTMLDivElement>(null);
  const [overflowingComments,setOverflowingComments]=useState<ReadonlySet<string>>(()=>new Set());
  const [expanded,setExpanded]=useState<ReadonlySet<string>>(()=>new Set());

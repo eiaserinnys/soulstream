@@ -310,17 +310,17 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await page.waitForTimeout(8000);
     const shots = '/home/eias/haniel-root/workspace/.local/tmp/card1996/card1996-web-cards/shots';
     mkdirSync(shots, { recursive: true });
-    await page.screenshot({ path: path.join(shots, `${width}-${process.env.CARD_STABILITY_PHASE ?? 'before'}.png`), animations: 'disabled' });
+    await page.screenshot({ path: path.join(shots, `card-${width}-${process.env.CARD_STABILITY_PHASE ?? 'after'}.png`), animations: 'disabled' });
     await pane.locator('.v3-card-panel-scroll').evaluate(el => { el.scrollTop = el.scrollHeight; });
     await page.waitForTimeout(300);
     await pane.evaluate(root => {
       const scroll = root.querySelector<HTMLElement>('.v3-card-panel-scroll')!, dock = root.querySelector<HTMLElement>('.v3-card-comment-dock')!;
       const rows = [...root.querySelectorAll<HTMLElement>('[data-item-id]')];
       const initial = rows.map(row => row.getBoundingClientRect().y), top = scroll.scrollTop, height = dock.getBoundingClientRect().height;
-      const result = { mutations: 0, maxDelta: 0, maxScrollDelta: 0, maxDockDelta: 0, frames: 0, changedOutside: 0, changedInside: 0, examples: [] as string[], phase: 'stable' };
-      const observer = new MutationObserver(records => { for (const record of records) { if (result.phase === 'stable') { result.mutations++; if (result.examples.length < 12) result.examples.push(`${record.type}:${(record.target as Element).nodeName}:${(record.target as Element).parentElement?.className}:${record.attributeName}`); } else if ((record.target as Element).closest?.('[data-item-id="2"]') || (record.target.parentElement?.closest('[data-item-id="2"]'))) result.changedInside++; else result.changedOutside++; } });
+      const result = { mutations: 0, maxDelta: 0, maxScrollDelta: 0, maxDockDelta: 0, frames: 0, active: true, examples: [] as string[] };
+      const observer = new MutationObserver(records => { result.mutations += records.length; for (const record of records) if (result.examples.length < 20) { const el = record.target instanceof Element ? record.target : record.target.parentElement; result.examples.push(`${record.type}:${el?.outerHTML.slice(0, 160)}:${record.attributeName}`); } });
       observer.observe(root, { subtree: true, childList: true, attributes: true, characterData: true });
-      const frame = () => { if (result.phase !== 'stable') return; result.frames++; rows.forEach((row, index) => { result.maxDelta = Math.max(result.maxDelta, Math.abs(row.getBoundingClientRect().y - initial[index])); }); result.maxScrollDelta = Math.max(result.maxScrollDelta, Math.abs(scroll.scrollTop - top)); result.maxDockDelta = Math.max(result.maxDockDelta, Math.abs(dock.getBoundingClientRect().height - height)); requestAnimationFrame(frame); };
+      const frame = () => { if (!result.active) return; result.frames++; rows.forEach((row, index) => { result.maxDelta = Math.max(result.maxDelta, Math.abs(row.getBoundingClientRect().y - initial[index])); }); result.maxScrollDelta = Math.max(result.maxScrollDelta, Math.abs(scroll.scrollTop - top)); result.maxDockDelta = Math.max(result.maxDockDelta, Math.abs(dock.getBoundingClientRect().height - height)); requestAnimationFrame(frame); };
       requestAnimationFrame(frame); Object.assign(window, { stabilityResult: result, stabilityObserver: observer });
     });
     for (let i = 0; i < 5; i++) {
@@ -333,15 +333,27 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       }, { id: i === 2 ? other.id : card.id, report });
       await page.waitForTimeout(4000);
     }
-    const stable = await page.evaluate(() => { const result = (window as any).stabilityResult; result.phase = 'changed'; return { ...result }; });
+    const stable = await pane.evaluate(root => {
+      const result = (window as any).stabilityResult;
+      const observer = (window as any).stabilityObserver as MutationObserver;
+      result.mutations += observer.takeRecords().length; observer.disconnect(); result.active = false;
+      const changed = { inside: 0, outside: 0, examples: [] as string[] };
+      const next = new MutationObserver(records => { for (const record of records) {
+        const target = record.target instanceof Element ? record.target : record.target.parentElement;
+        if (target?.closest('[data-item-id="2"]')) changed.inside++; else { changed.outside++; if (changed.examples.length < 10) changed.examples.push(`${record.type}:${target?.outerHTML.slice(0, 160)}:${record.attributeName}`); }
+      } });
+      next.observe(root, { subtree: true, childList: true, attributes: true, characterData: true });
+      Object.assign(window, { changedResult: changed, changedObserver: next });
+      return { mutations: result.mutations, maxDelta: result.maxDelta, maxScrollDelta: result.maxScrollDelta, maxDockDelta: result.maxDockDelta, frames: result.frames, examples: result.examples };
+    });
     card = { ...card, version: card.version + 1, items: card.items.map(item => item.id === 2 ? { ...item, result: '변경된 결과' } : item) };
     await page.evaluate(id => (window as any).emitStability('card_updated', { type: 'card_updated', cardId: id, folderId: 'folder-amber' }), card.id);
     await expect(pane.locator('[data-item-id="2"]')).toContainText('변경된 결과');
     await page.waitForTimeout(600);
-    const changed = await page.evaluate(() => { const result = (window as any).stabilityResult; (window as any).stabilityObserver.disconnect(); return { ...result }; });
+    const changed = await page.evaluate(() => { const observer = (window as any).changedObserver as MutationObserver; observer.disconnect(); return { ...(window as any).changedResult }; });
     console.log(`stability ${width}: ${JSON.stringify({ stable, changed })}`);
-    writeFileSync(path.join(shots, `${width}-${process.env.CARD_STABILITY_PHASE ?? 'before'}.json`), JSON.stringify({ stable, changed }, null, 2));
+    writeFileSync(path.join(shots, `card-${width}-${process.env.CARD_STABILITY_PHASE ?? 'after'}.json`), JSON.stringify({ stable, changed }, null, 2));
     expect(stable.mutations).toBe(0); expect(stable.maxDelta).toBe(0); expect(stable.maxScrollDelta).toBe(0); expect(stable.maxDockDelta).toBe(0);
-    expect(changed.changedInside).toBeGreaterThan(0); expect(changed.changedOutside).toBe(0);
+    expect(changed.inside).toBeGreaterThan(0); expect(changed.outside).toBe(0);
   });
 }

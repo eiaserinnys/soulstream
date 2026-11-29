@@ -49,3 +49,18 @@ for (const surface of ['detail', 'expansion'] as const) it(`${surface}: equal an
   expect(host.querySelector('[data-item-id="2"]')?.textContent).toContain('바뀐 결과');
   expect(counts.rows[2]).toBe(1); expect(counts.rows[1] ?? 0).toBe(0); expect(counts.rows[3] ?? 0).toBe(0);
 });
+
+it('keeps item rows mounted when the internal-link provider refreshes', async () => {
+  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} });
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  cleanup = async () => { await act(() => root.unmount()); host.remove(); };
+  useCardStore.getState().putCards([card]);
+  useCardStore.setState({ details: { a: detail }, loadCard: vi.fn().mockResolvedValue(detail) });
+  const child = <CardDetailPane cardId="a" folders={[]} onClose={vi.fn()} onOpenSession={vi.fn()}/>;
+  const draw = () => root.render(<InternalLinkProvider internalOrigins={['http://localhost']} openTarget={vi.fn()}>{child}</InternalLinkProvider>);
+  await act(async () => draw());
+  counts.rows = {};
+  await act(async () => draw());
+  expect(counts.rows).toEqual({});
+});

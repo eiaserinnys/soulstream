@@ -1,10 +1,10 @@
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { useDashboardStore } from "@seosoyoung/soul-ui";
 import { useFileUpload } from "@seosoyoung/soul-ui/hooks/useFileUpload";
 import { CardComposer } from "./CardComposer";
 
-export function CardCommentInput({cardId,nodeId,sessionId,pending,onSend,uploadController,focusRequest=0,kind,placeholder}:{uploadController?:import("@seosoyoung/soul-ui/hooks/useFileUpload").UseFileUploadReturn;cardId:string;nodeId?:string|null;sessionId?:string|null;pending:boolean;onSend(body:string):Promise<boolean>;focusRequest?:number;kind:"comment"|"answer";placeholder?:string}) {
+export const CardCommentInput = memo(function CardCommentInput({cardId,nodeId,sessionId,pending,onSend,uploadController,focusRequest=0,kind,placeholder}:{uploadController?:import("@seosoyoung/soul-ui/hooks/useFileUpload").UseFileUploadReturn;cardId:string;nodeId?:string|null;sessionId?:string|null;pending:boolean;onSend(body:string):Promise<boolean>;focusRequest?:number;kind:"comment"|"answer";placeholder?:string}) {
  const {t}=useTranslation();
  const draftKey=`composer:card-comment:${cardId}`;
  const text=useDashboardStore(s=>s.drafts[draftKey]??"");
@@ -34,4 +34,4 @@ export function CardCommentInput({cardId,nodeId,sessionId,pending,onSend,uploadC
    files={upload.files} onAddFiles={uploadUrl||uploadController?upload.addFiles:undefined} onRemoveFile={upload.removeFile} onAttachUnavailable={()=>setNotice(t("cards.attachmentNeedsSession"))}/>
   {(notice||upload.files.find(file=>file.status==="error")?.errorMessage)?<p role="status" className="v3-card-error">{notice||upload.files.find(file=>file.status==="error")?.errorMessage}</p>:null}
  </div>;
-}
+});

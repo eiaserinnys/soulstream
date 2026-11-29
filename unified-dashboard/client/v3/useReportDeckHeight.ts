@@ -29,8 +29,6 @@ export function useReportDeckHeight(root: RefObject<HTMLElement | null>, revisio
     const node = root.current;
     if (!node?.isConnected) { reset(); return; }
     let width = node.clientWidth;
-    let lastSize = '';
-    const sizeKey = () => JSON.stringify([node.clientWidth,node.clientHeight,...[...node.querySelectorAll<HTMLElement>('.pas-report-content, .pas-report-footer, .pas-report-reading, .pas-report-undo')].map(element=>[element.clientWidth,element.clientHeight,element.scrollHeight])]);
     const position = (reading: HTMLElement) => ({ top: reading.scrollTop,
       atBottom: reading.scrollHeight > reading.clientHeight + 1 && Math.abs(reading.scrollHeight - reading.scrollTop - reading.clientHeight) <= 1 });
     const rememberScroll = (event: Event) => {
@@ -40,8 +38,6 @@ export function useReportDeckHeight(root: RefObject<HTMLElement | null>, revisio
     node.addEventListener('scroll', rememberScroll, true);
     const measure = () => {
       if (!node.isConnected) return;
-      const size = sizeKey();
-      if (size === lastSize) return;
       if (width !== node.clientWidth) { width = node.clientWidth; beforeAnswer.current.clear(); reset(); }
       // Never measure through an old height or the scrollbar it temporarily creates.
       const oldHeight = node.style.height, oldMaximum = node.style.maxHeight;
@@ -91,7 +87,6 @@ export function useReportDeckHeight(root: RefObject<HTMLElement | null>, revisio
         const more = String(reading.scrollHeight - reading.scrollTop - reading.clientHeight > 1);
         if (reading.dataset.more !== more) reading.dataset.more = more;
       });
-      lastSize = sizeKey();
     };
     measureCurrent.current = measure;
     // Gate only the first connected node, before paint. Later revisions and
