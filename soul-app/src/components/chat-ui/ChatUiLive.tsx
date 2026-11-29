@@ -77,6 +77,7 @@ function LiveFrame<T>({ label, source, sourceKey, presentation, staleAt, skeleto
 }) {
   const t = useTokens();
   const text = useChatUiText(presentation);
+  const { line } = useDisplayFrame(presentation);
   const { read } = source;
   const [skeletonVisible, setSkeletonVisible] = useState(false);
   useEffect(() => {
@@ -101,7 +102,7 @@ function LiveFrame<T>({ label, source, sourceKey, presentation, staleAt, skeleto
         <Ionicons name="alert-circle-outline" size={t.uiSpacing.lg} color={t.colors.error} />
         <DisplayText style={[text.body, { color: t.colors.textSecondary }]}>{FAILED[sourceKey]}</DisplayText>
         <Pressable accessibilityRole="button" onPress={source.retry} style={({ pressed }) => ({ minHeight: t.hitTarget.min, flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xs,
-          paddingHorizontal: t.uiSpacing.md, borderRadius: t.radius.capsule, borderWidth: StyleSheet.hairlineWidth, borderColor: t.colors.border,
+          paddingHorizontal: t.uiSpacing.md, borderRadius: t.radius.capsule, borderWidth: StyleSheet.hairlineWidth, borderColor: line,
           backgroundColor: pressed ? t.colors.accentTint : 'transparent' })}>
           <Ionicons name="refresh" size={t.uiSpacing.lg} color={t.colors.textPrimary} />
           <DisplayText selectable={false} style={[text.body, { fontWeight: '600' }]}>다시 불러오기</DisplayText>

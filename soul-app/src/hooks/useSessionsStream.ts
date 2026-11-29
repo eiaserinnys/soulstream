@@ -294,7 +294,7 @@ export function useSessionsStream() {
   const applyCatalogEvent = useCallback((type: string, data: any) => {
     if (!isCurrentScope()) return;
     const changedSession = type === 'session_created' ? data?.session?.agent_session_id ?? data?.session?.agentSessionId
-      : type === 'session_updated' || type === 'session_deleted' ? data?.agentSessionId ?? data?.agent_session_id : undefined;
+      : type === 'session_deleted' || (type === 'session_updated' && data?.status !== undefined) ? data?.agentSessionId ?? data?.agent_session_id : undefined;
     if (typeof changedSession === 'string') useLiveSignalStore.getState().sessionChanged(changedSession);
     switch (type) {
       case 'session_created': {

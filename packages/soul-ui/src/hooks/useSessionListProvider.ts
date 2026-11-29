@@ -299,7 +299,7 @@ export function useSessionListProvider(
     onCustomViewUpdated: handleCustomViewUpdated,
     onStreamEvent: (event) => {
       if (event.type === "session_created") liveSignals.getState().sessionChanged(event.session.agentSessionId);
-      if (event.type === "session_updated" || event.type === "session_deleted") liveSignals.getState().sessionChanged(event.agent_session_id);
+      if (event.type === "session_deleted" || (event.type === "session_updated" && event.status !== undefined)) liveSignals.getState().sessionChanged(event.agent_session_id);
       onStreamEvent?.(event);
     },
     transformCatalogUpdate,
