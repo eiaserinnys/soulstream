@@ -2,7 +2,7 @@ import { captureRetryFocus } from "../useRetryFocus";
 import { intlLocale, resolveLanguage } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
 import type { AdminTranslate } from "../config/admin-translation";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   Button,
   DashboardIconCap,
@@ -17,7 +17,9 @@ import {
   usageStatsMetricValue,
   usageStatsMonthAnchor,
   usageStatsModelColorIndex,
+  usageStatsModelColor,
   usageStatsSeriesKey,
+  useTheme,
   shiftUsageStatsAnchor,
 } from "@seosoyoung/soul-ui";
 import type { UsageStatsAggregate, UsageStatsDayDetail, UsageStatsOptions, UsageStatsPeriod, UsageStatsProjectRow, UsageStatsProvider, UsageStatsProviderRow } from "../../../../packages/wire-schema/src/session_statistics";
@@ -53,19 +55,23 @@ function projectColor(index: number): string {
   return index >= 0 ? `var(--usage-stats-project-${(index % 5) + 1})` : "var(--v3-text-tertiary)";
 }
 
-function providerSeries(rows: readonly UsageStatsProviderRow[], modelMode: boolean, options: UsageStatsOptions | undefined, t: AdminTranslate): UsageChartSeries[] {
+function modelColor(index: number, theme: "light" | "dark"): string {
+  if (index < 0) return "var(--v3-text-tertiary)";
+  if (index < 5) return projectColor(index);
+  if (index < 12) return `var(--usage-stats-model-${index + 1})`;
+  return usageStatsModelColor(index, theme);
+}
+
+function providerSeries(rows: readonly UsageStatsProviderRow[], modelMode: boolean, options: UsageStatsOptions | undefined, t: AdminTranslate, theme: "light" | "dark"): UsageChartSeries[] {
   return rows.map(row => ({
     key: usageStatsSeriesKey(row.provider, row.model, modelMode),
     label: row.attribution === "provider"
       ? (row.provider === "unknown" ? t("admin.stats.unknownProvider") : formatUsageStatsProviderLabel(row.provider))
       : (row.model || row.model_label ? formatUsageStatsModelLabel(row.model, row.model_label) : t("admin.stats.unknownModel")),
-    color: row.provider === "unknown" || (modelMode && row.model === null)
-      ? "var(--v3-text-tertiary)"
-      : modelMode ? projectColor(usageStatsModelColorIndex(
-        row.model,
-        options?.model_rosters.find(roster => roster.provider === row.provider)?.models ?? [],
-      ))
-      : providerColor(row.provider),
+    color: modelMode ? modelColor(usageStatsModelColorIndex(
+      row.model,
+      options?.model_rosters.find(roster => roster.provider === row.provider)?.models ?? [],
+    ), theme) : providerColor(row.provider),
   }));
 }
 
@@ -108,6 +114,7 @@ function PeriodButtons({ value, onChange, label }: { value: string; onChange(val
 
 export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = {}) {
   const { t, i18n } = useTranslation();
+  const [theme] = useTheme();
   const locale = intlLocale(resolveLanguage(i18n.resolvedLanguage, []));
   const [today] = useState(() => usageStatsKstDate(Date.now()));
   const [period, setPeriod] = useState<UsageStatsPeriod>("week");
@@ -181,7 +188,7 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
   const providerRowsForSeries = overviewReady ? overview?.by_model ?? [] : [];
   const projectRowsForSeries = overviewReady ? overview?.by_project ?? [] : [];
   const modelMode = filter.kind !== "all";
-  const providerChartSeries = providerSeries(providerRowsForSeries, modelMode, overview?.options, t);
+  const providerChartSeries = providerSeries(providerRowsForSeries, modelMode, overview?.options, t, theme);
   const projectChartSeries = projectSeries(projectRowsForSeries, overview?.options, t);
   const projectColors = new Map(projectChartSeries.map(item => [item.key, item.color] as const));
   const chartPoints = useMemo(() => (overview?.series ?? []).map(point => ({
@@ -276,14 +283,23 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
   }, [restoreRetryFocus, retryInFlight, state]);
   const shownError = state === "forbidden" || state === "error" || retryInFlight;
 
-  return <div className="usage-stats-tab">
-    <div className="usage-stats-controls">
-      <PeriodButtons value={period} onChange={changePeriod} label={t("admin.stats.period")} />
-      <div className="usage-stats-range-controls">
-        {period !== "all" ? <DashboardIconCap size="small" label={t("admin.stats.previous")} disabled={previousDisabled} onClick={() => shiftPeriod(-1)}><ChevronLeft className="size-4" aria-hidden="true" /></DashboardIconCap> : null}
-        <p className="usage-stats-period-label" aria-live="polite" data-v3-selectable-content="true">{periodLabel}</p>
-        {period !== "all" ? <DashboardIconCap size="small" label={t("admin.stats.next")} disabled={nextDisabled} onClick={() => shiftPeriod(1)}><ChevronRight className="size-4" aria-hidden="true" /></DashboardIconCap> : null}
-      </div>
+  const chartControls = <>
+          <div className="usage-stats-chart-heading">
+            <div className="v3-completed-periods" role="group" aria-label={t("admin.stats.view")}>
+              <Button size="sm" variant="ghost" aria-pressed={view === "model"} onClick={() => setView("model")}>{t("admin.stats.byModel")}</Button>
+              <Button size="sm" variant="ghost" aria-pressed={view === "project"} onClick={() => setView("project")}>{t("admin.stats.byFolder")}</Button>
+            </div>
+            <div className="usage-stats-chart-heading-controls">
+              <div className="v3-completed-periods" role="group" aria-label={t("admin.stats.metric")}>
+                <Button size="sm" variant="ghost" aria-pressed={metric === "tokens"} onClick={() => setMetric("tokens")}>{t("admin.stats.tokens")}</Button>
+                <Button size="sm" variant="ghost" aria-pressed={metric === "cost"} onClick={() => setMetric("cost")}>{t("admin.stats.chartPrice")}</Button>
+              </div>
+              <div className="v3-completed-periods" role="group" aria-label={t("admin.stats.cacheRead")}>
+                <Button size="sm" variant="ghost" aria-label={t("admin.stats.cacheReadExclude")} aria-pressed={!includeCacheRead} onClick={() => setIncludeCacheRead(false)}>{t("admin.stats.cacheOff")}</Button>
+                <Button size="sm" variant="ghost" aria-label={t("admin.stats.cacheReadInclude")} aria-pressed={includeCacheRead} onClick={() => setIncludeCacheRead(true)}>{t("admin.stats.cacheOn")}</Button>
+              </div>
+            </div>
+          </div>
       <div className="usage-stats-filters">
         <CatalogSelectionField
           key={forbidden ? "model:forbidden" : "model:active"}
@@ -306,9 +322,23 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
           onValueChange={changeProject}
         />
       </div>
+  </>;
+
+  const modelColors = Object.fromEntries(Array.from({ length: 7 }, (_, index) => [
+    `--usage-stats-model-${index + 6}`, usageStatsModelColor(index + 5, theme),
+  ])) as CSSProperties;
+  return <div className="usage-stats-tab" style={modelColors}>
+    <div className="usage-stats-controls">
+      <PeriodButtons value={period} onChange={changePeriod} label={t("admin.stats.period")} />
+      <div className="usage-stats-range-controls">
+        {period !== "all" ? <DashboardIconCap size="small" label={t("admin.stats.previous")} disabled={previousDisabled} onClick={() => shiftPeriod(-1)}><ChevronLeft className="size-4" aria-hidden="true" /></DashboardIconCap> : null}
+        <p className="usage-stats-period-label" aria-live="polite" data-v3-selectable-content="true">{periodLabel}</p>
+        {period !== "all" ? <DashboardIconCap size="small" label={t("admin.stats.next")} disabled={nextDisabled} onClick={() => shiftPeriod(1)}><ChevronRight className="size-4" aria-hidden="true" /></DashboardIconCap> : null}
+      </div>
+
     </div>
 
-    {shownError ? <SettingsAlert>
+    {shownError ? <><SettingsAlert>
       <div className="usage-stats-error-content">
         <span data-v3-selectable-content="true">{state === "forbidden" ? t("admin.stats.forbidden") : t("admin.stats.loadError")}</span>
         {state !== "forbidden" ? <Button size="sm" variant="ghost" aria-disabled={retryInFlight || undefined} onClick={(event) => {
@@ -318,7 +348,7 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
           retry();
         }}>{t("admin.stats.retry")}</Button> : null}
       </div>
-    </SettingsAlert> : (
+    </SettingsAlert><SettingsGroupBox>{chartControls}</SettingsGroupBox></> : (
       <>
         <SettingsGroupBox>
           <div className="usage-stats-summary outline-hidden" ref={summaryRegion} tabIndex={-1}>
@@ -336,26 +366,7 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
             </div>
           </div>
 
-          <div className="usage-stats-chart-heading">
-            <CatalogSelectionField
-              label={t("admin.stats.view")}
-              ariaLabel={t("admin.stats.chartView")}
-              value={view}
-              options={[{ value: "model", label: t("admin.stats.byModel") }, { value: "project", label: t("admin.stats.byFolder") }]}
-              selectedLabel={view === "model" ? t("admin.stats.byModel") : t("admin.stats.byFolder")}
-              onValueChange={value => setView(value as "model" | "project")}
-            />
-            <div className="usage-stats-chart-heading-controls">
-              <div className="v3-completed-periods" role="group" aria-label={t("admin.stats.metric")}>
-                <Button size="sm" variant="ghost" aria-pressed={metric === "tokens"} onClick={() => setMetric("tokens")}>{t("admin.stats.tokens")}</Button>
-                <Button size="sm" variant="ghost" aria-pressed={metric === "cost"} onClick={() => setMetric("cost")}>{t("admin.stats.chartPrice")}</Button>
-              </div>
-              <div className="v3-completed-periods" role="group" aria-label={t("admin.stats.cacheRead")}>
-                <Button size="sm" variant="ghost" aria-label={t("admin.stats.cacheReadExclude")} aria-pressed={!includeCacheRead} onClick={() => setIncludeCacheRead(false)}>{t("admin.stats.cacheOff")}</Button>
-                <Button size="sm" variant="ghost" aria-label={t("admin.stats.cacheReadInclude")} aria-pressed={includeCacheRead} onClick={() => setIncludeCacheRead(true)}>{t("admin.stats.cacheOn")}</Button>
-              </div>
-            </div>
-          </div>
+          {chartControls}
           <UsageStackedBars
             label={view === "model" ? t("admin.stats.usageByModel") : t("admin.stats.usageByFolder")}
             kind={view === "model" ? "provider" : "project"}

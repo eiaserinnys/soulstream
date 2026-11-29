@@ -153,3 +153,15 @@ test('선택지 폭 고정 prop을 켜면 숨긴 라벨이 폭만 차지하고 �
   expect(StyleSheet.flatten(wrapper.props.style)).toMatchObject({ height: 0, overflow: 'hidden' });
   expect(screen.getAllByText('모델별', hidden)).toHaveLength(2);
 });
+
+test('선택값 말줄임은 해당 옵션을 켠 피커에만 적용된다', () => {
+  const options = [{ id: 'long', label: '아주 긴 프로젝트 이름을 가진 선택지' }];
+  const row = (truncateSelected?: boolean) => <SettingsOptionRow label="프로젝트" pickerMode="picker" selected="long"
+    options={options} emptyLabel="없음" onSelect={jest.fn()} truncateSelected={truncateSelected} />;
+  const screen = render(row());
+  expect(screen.getByText(options[0].label).props.numberOfLines).toBeUndefined();
+  expect(Array.isArray(screen.getByText(options[0].label).props.style)).toBe(false);
+  screen.rerender(row(true));
+  expect(screen.getByText(options[0].label).props.numberOfLines).toBe(1);
+  expect(screen.getByLabelText(`프로젝트: ${options[0].label}`)).toBeTruthy();
+});

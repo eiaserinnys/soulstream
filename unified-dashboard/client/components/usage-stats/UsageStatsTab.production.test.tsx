@@ -49,6 +49,43 @@ it("starts with the current Korea calendar date and makes one overview request",
   expect(summary?.textContent).not.toContain("집계 기준");
 });
 
+it("keeps view buttons above both filters even without data", async () => {
+  request.mockResolvedValue(jsonResponse(overview(0)));
+  await act(async () => root.render(<UsageStatsTab request={request} />));
+  const group = document.querySelector<HTMLElement>('[role="group"][aria-label="보기"]')!;
+  expect(group).not.toBeNull();
+  const buttons = group.querySelectorAll<HTMLButtonElement>("button");
+  expect(buttons).toHaveLength(2);
+  expect(buttons[0].getAttribute("aria-pressed")).toBe("true");
+  await act(async () => buttons[1].click());
+  expect(buttons[1].getAttribute("aria-pressed")).toBe("true");
+  const filters = document.querySelector(".usage-stats-filters")!;
+  expect(group.compareDocumentPosition(filters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(filters.querySelectorAll('[role="combobox"]')).toHaveLength(2);
+});
+
+it("uses distinct matching colors for the eleven roster models in bars and shares", async () => {
+  const models = Array.from({ length: 11 }, (_, index) => `fixture-model-${index}`);
+  const data = overview(110, {
+    providers: [{ provider: "claude", label: "Claude" }],
+    models: models.map(model => ({ provider: "claude", model, backend: "claude", label: model })),
+    model_rosters: [{ provider: "claude", models }],
+  });
+  data.by_model = models.map(model => ({ provider: "claude", backend: "claude", model, attribution: "model", ...aggregate(10) }));
+  data.series = models.map(model => ({ bucket_start: "2026-10-19", provider: "claude", model, label: model, metrics: aggregate(10).metrics }));
+  request.mockImplementation(input => Promise.resolve(jsonResponse(
+    new URL(String(input), "https://soulstream.test").searchParams.has("provider")
+      ? data : { ...data, by_model: [{ ...data.by_model[0], model: null, attribution: "provider" }] },
+  )));
+  await act(async () => root.render(<UsageStatsTab request={request} />));
+  await chooseTabOption("모델", "Claude");
+  const bars = [...document.querySelectorAll<HTMLElement>('.usage-stats-stack-segment')].map(item => item.style.backgroundColor);
+  const shares = [...document.querySelectorAll<HTMLElement>('.usage-stats-share-row')].map(item => item.style.getPropertyValue('--usage-stats-row-color'));
+  expect(new Set(bars).size).toBe(11);
+  expect(shares).toEqual(bars);
+  expect(shares).not.toContain('var(--v3-text-tertiary)');
+});
+
 function aggregate(totalTokens: number | null): UsageStatsAggregate {
   const metrics: UsageStatsMetrics = {
     input_total: null,
@@ -442,6 +479,12 @@ function activeSelectOptionLabels(field: string): string[] {
 }
 
 async function chooseTabOption(field: string, label: string): Promise<void> {
+  if (field === "그래프 보기") {
+    const group = document.querySelector<HTMLElement>('[role="group"][aria-label="보기"]')!;
+    const button = [...group.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent?.trim() === label)!;
+    await act(async () => button.click());
+    return;
+  }
   await act(async () => selectTrigger(field).click());
   const option = activeSelectItems(field).find(candidate => candidate.textContent?.trim() === label);
   if (!option) throw new Error(`Could not find the ${label} option in the ${field} field.`);
@@ -655,7 +698,7 @@ it("keeps real model and project selections through pending requests and replace
     .find(list => list.textContent?.includes("server-month-model"));
   expect(modelShareList?.textContent).toContain("server-month-model");
   const modelSegment = modelChart?.querySelector<HTMLElement>(".usage-stats-stack-segment");
-  expect(modelSegment?.style.backgroundColor).toBe("var(--v3-text-tertiary)");
+  expect(modelSegment?.style.backgroundColor).toBe("var(--usage-stats-project-1)");
   await act(async () => document.querySelector<HTMLButtonElement>('[data-bucket-index="19"]')!.click());
   expect(request).toHaveBeenCalledTimes(5);
   expect(cacheToggle("캐시 포함").getAttribute("aria-pressed")).toBe("true");

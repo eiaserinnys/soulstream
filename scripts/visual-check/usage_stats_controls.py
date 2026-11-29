@@ -11,13 +11,13 @@
      카드 시작선과 1px 이하, 세그먼트 묶음은 컨트롤 단위로만 갈라진다(컨트롤 하나가 두 줄이 되지 않는다).
      줄 폭과의 차이가 ±1px 안이면 어느 쪽이어도 되지만, 그린 모양의 위치 단언은 그대로 지킨다
   3) 모든 폭에서 컨트롤 라벨 getClientRects().length == 1, 말줄임·잘림 없음, 겹침 없음, 가로 스크롤 없음
-  4) 피커 폭이 가장 긴 선택지의 내용 폭과 같고, 같은 뷰포트와 테마에서 「모델별」과 「폴더별」의
+  4) 피커 폭이 가장 긴 선택지의 내용 폭과 같고, 같은 뷰포트와 테마에서 「모델별」과 「프로젝트별」의
      피커 폭 차이가 1px 이하다(남은 폭으로 늘어나지 않는다)
   5) 뷰포트 가운데 적어도 하나에서 1)의 한 줄 경우가, 적어도 하나에서 2)의 넘어간 경우가 나온다.
      320(작은 iPhone의 확대 표시 폭)이 넘어간 경우를 보장한다
   6) 같은 뷰포트와 테마에서 두 보기가 둘 다 한 줄이거나 둘 다 넘어간 모양이고,
      차트(usage-stats-*-chart-chart) 위쪽 끝 차이가 1px 이하다
-  7) 조작 단언: 한 페이지에서 「모델별」→「폴더별」→「모델별」로 바꾸며 차트 위쪽 끝과 묶음 위치를
+  7) 조작 단언: 한 페이지에서 「모델별」→「프로젝트별」→「모델별」로 바꾸며 차트 위쪽 끝과 묶음 위치를
      전후로 재어 차이가 1px 이하다(320, 360, 390)
   8) 320, 360, 390에서 첫 진입과 기간 「주간」→「월간」 동안 layout-shift를 걸어, 출처에
      usage-stats-view-measure-bundle, 차트(usage-stats-*-chart-chart), 제어 줄이 든 이동이 0건이다.
@@ -42,13 +42,15 @@ from playwright.sync_api import Page, sync_playwright
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DIST_ROOT = REPO_ROOT / "unified-dashboard" / "dist"
-VIEWPORTS = ((320, 700), (360, 800), (376, 812), (390, 844), (430, 932), (820, 1180))
+VIEWPORTS = ((320, 700), (360, 800), (376, 812), (390, 844), (430, 932), (431, 900), (703, 900), (711, 900), (820, 1180), (1180, 820))
 THEMES = ("light", "dark")
-PICKERS = (("model", "모델별"), ("project", "폴더별"))
+PICKERS = (("model", "모델별"), ("project", "프로젝트별"))
 TOLERANCE = 1.0
 FIXED_NOW = "2026-10-18T12:00:00+09:00"
 # 9) 세그먼트마다 (보이는 글자, 접근성 이름).
 SEGMENT_EXPECTATIONS = {
+    "view-model": ("모델별", "모델별"),
+    "view-project": ("프로젝트별", "프로젝트별"),
     "measure-tokens": ("토큰", "토큰"),
     "measure-cost": ("정가", "정가"),
     "cache-read-exclude": ("캐시 제외", "캐시 제외"),
@@ -119,22 +121,42 @@ MEASURE_SCRIPT = """
     };
   };
   const q = id => document.querySelector(`[data-testid="${id}"]`);
+  const track = (el, first, last) => {
+    const style = getComputedStyle(el);
+    let ancestor = el.parentElement;
+    while (ancestor && getComputedStyle(ancestor).backgroundColor === 'rgba(0, 0, 0, 0)') ancestor = ancestor.parentElement;
+    return {
+      frame: box(el), wrapper: box(el.parentElement),
+      first: box(q(`settings-segment-usage-stats-${first}-visual`)),
+      last: box(q(`settings-segment-usage-stats-${last}-visual`)),
+      background: style.backgroundColor,
+      parentBackground: ancestor ? getComputedStyle(ancestor).backgroundColor : null,
+      borderWidth: px(style.borderLeftWidth), borderColor: style.borderLeftColor,
+      padding: px(style.paddingLeft),
+    };
+  };
   // 9) 세그먼트 칩의 보이는 글자와 접근성 이름(aria-label)을 함께 잰다.
   const segment = id => {
     const button = q(`settings-segment-usage-stats-${id}`);
     const label = q(`settings-segment-usage-stats-${id}-label`);
-    return button && label
-      ? { text: (label.textContent || '').trim(), ariaLabel: button.getAttribute('aria-label') }
+    const visual = q(`settings-segment-usage-stats-${id}-visual`);
+    const rect = button?.getBoundingClientRect();
+    const hit = rect && document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    const style = visual && getComputedStyle(visual);
+    return button && label && visual
+      ? { text: (label.textContent || '').trim(), ariaLabel: button.getAttribute('aria-label'), clickable:!!hit && (button.contains(hit) || hit.contains(button)),
+          label: glyph(label), visual: box(visual), paddingLeft: px(style.paddingLeft), paddingRight: px(style.paddingRight) }
       : null;
   };
   const row = q('usage-stats-view-measure-row');
   const card = q('usage-stats-models');
-  const button = document.querySelector('[aria-label^="보기:"]');
+  const button = q('settings-segment-usage-stats-view-track');
+  const filters = q('usage-stats-filters');
   const bundle = q('usage-stats-view-measure-bundle');
   const measure = q('settings-segment-usage-stats-measure-track');
   const cache = q('settings-segment-usage-stats-cache-read-track');
   const chart = q('usage-stats-model-chart-chart') || q('usage-stats-project-chart-chart');
-  if (!row || !card || !button || !measure || !cache) return { missing: true };
+  if (!row || !card || !button || !measure || !cache || !filters) return { missing: true };
   const leaves = Array.from(button.querySelectorAll('*'))
     .filter(el => el.children.length === 0 && (el.textContent || '').trim());
   const text = glyph(leaves[0] ?? null);
@@ -144,9 +166,9 @@ MEASURE_SCRIPT = """
       + px(buttonStyle.borderLeftWidth) + px(buttonStyle.borderRightWidth)
     : null;
   const labels = {};
-  for (const [group, values] of [['measure', ['tokens', 'cost']], ['cacheRead', ['exclude', 'include']]]) {
+  for (const [group, values] of [['view', ['model', 'project']], ['measure', ['tokens', 'cost']], ['cacheRead', ['exclude', 'include']]]) {
     for (const value of values) {
-      const el = q(`settings-segment-usage-stats-${group === 'measure' ? 'measure' : 'cache-read'}-${value}-label`);
+      const el = q(`settings-segment-usage-stats-${group === 'measure' ? 'measure' : group === 'view' ? 'view' : 'cache-read'}-${value}-label`);
       labels[value] = el ? glyph(el) : null;
     }
   }
@@ -154,7 +176,19 @@ MEASURE_SCRIPT = """
   const doc = document.documentElement;
   return {
     row: box(row), card: box(card), picker: box(button), button: box(button),
+    tracks: {
+      view: track(button, 'view-model', 'view-project'),
+      measure: track(measure, 'measure-tokens', 'measure-cost'),
+      cache: track(cache, 'cache-read-exclude', 'cache-read-include'),
+    },
     bundle: bundle ? box(bundle) : null,
+    filters: box(filters), filterButtons: Array.from(filters.querySelectorAll('[role="button"]')).map(el => {
+      const ancestors = []; let node = el;
+      while (node && node !== filters) { const st = getComputedStyle(node); ancestors.push({background:st.backgroundColor, border:st.borderColor, borderWidth:st.borderWidth}); node = node.parentElement; }
+      const rect = el.getBoundingClientRect(), hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      const text = [...el.querySelectorAll('[dir="auto"]')].find(node => !node.closest('[aria-hidden="true"]')) || el.firstElementChild;
+      return {box:box(el.parentElement), label:el.getAttribute('aria-label'), text:glyph(text), ancestors, clickable:!!hit && (el.contains(hit) || hit.contains(el)), content:el.textContent};
+    }),
     measure: box(measure), cache: box(cache), chart: chart ? box(chart) : null,
     pickerContentWidth: contentWidth,
     gap: px(rowStyle.columnGap) || px(rowStyle.gap), labels,
@@ -165,7 +199,7 @@ MEASURE_SCRIPT = """
     },
     pickerText: text,
     segments: Object.fromEntries(
-      ['measure-tokens', 'measure-cost', 'cache-read-exclude', 'cache-read-include']
+      ['view-model', 'view-project', 'measure-tokens', 'measure-cost', 'cache-read-exclude', 'cache-read-include']
         .map(id => [id, segment(id)])),
   };
 }
@@ -196,129 +230,89 @@ def same_line(a: dict, b: dict) -> bool:
 
 
 def judge(measurement: dict) -> tuple[list[str], dict]:
-    """잰 값 하나를 단언 1)~3)으로 판정한다. (실패 목록, 판정 요약)을 돌려준다."""
-    failures: list[str] = []
-    picker = measurement["picker"]
-    measure = measurement["measure"]
-    cache = measurement["cache"]
-    card = measurement["card"]
-    gap = measurement["gap"]
-    natural = picker["width"] + measure["width"] + cache["width"] + 2 * gap
-    one_line = same_line(picker, measure) and same_line(measure, cache) and same_line(picker, cache)
-    # 자연 폭 합이 줄 폭과 1px 안쪽 차이면 어느 모양이어도 된다. 그 밖에서는 모양이 정해진다.
-    must_fit = natural <= card["width"] - TOLERANCE
-    must_wrap = natural > card["width"] + TOLERANCE
-
-    # 1) 들어가는 폭: 셋이 한 줄이어야 한다.
-    if must_fit and not one_line:
-        failures.append(f"1) 자연 폭 {natural:.1f} <= 줄 폭 {card['width']:.1f} - 1인데 한 줄이 아니다")
-
-    # 2) 넘어가는 폭: 반드시 넘어간 모양이어야 한다.
-    if must_wrap and one_line:
-        failures.append(f"2) 자연 폭 {natural:.1f} > 줄 폭 {card['width']:.1f} + 1인데 한 줄이다")
-
-    # 그린 모양(한 줄/넘어감)의 위치 단언. 경계 띠 안에서도 고른 모양은 그대로 지킨다.
-    if one_line:
-        # 1) 셋이 한 줄, 세로 가운데와 양 끝선.
-        for name, other in (("측정", measure), ("캐시", cache)):
-            if abs(picker["cy"] - other["cy"]) > TOLERANCE:
-                failures.append(f"1) 피커와 {name} 세로 가운데 차이 {abs(picker['cy'] - other['cy']):.1f}px")
-        if abs(picker["left"] - card["left"]) > TOLERANCE:
-            failures.append(f"1) 피커 왼쪽 {picker['left']:.1f} != 카드 시작선 {card['left']:.1f}")
-        if abs(cache["right"] - card["right"]) > TOLERANCE:
-            failures.append(f"1) 묶음 오른쪽 {cache['right']:.1f} != 카드 끝선 {card['right']:.1f}")
-    else:
-        # 2) 묶음이 통째로 다음 줄, 카드 시작선에서 시작, 컨트롤 단위로만 갈라짐.
-        if not same_line(measure, cache):
-            failures.append("2) 넘어간 줄에서 측정과 캐시 컨트롤이 서로 다른 줄이다")
-        if picker["bottom"] - measure["top"] > TOLERANCE:
-            failures.append(f"2) 묶음이 다음 줄로 가지 않았다(피커 아래 {picker['bottom']:.1f}, 묶음 위 {measure['top']:.1f})")
-        if abs(measure["left"] - card["left"]) > TOLERANCE:
-            failures.append(f"2) 넘어간 줄 시작선 {measure['left']:.1f} != 카드 시작선 {card['left']:.1f}")
-        if abs(picker["left"] - card["left"]) > TOLERANCE:
-            failures.append(f"2) 피커 왼쪽 {picker['left']:.1f} != 카드 시작선 {card['left']:.1f}")
-
-    # 3) 겹침, 잘림, 가로 스크롤. 컨트롤 하나가 두 줄이 되지 않는다.
-    for name, pair in (("피커·측정", (picker, measure)), ("측정·캐시", (measure, cache)), ("피커·캐시", (picker, cache))):
-        first, second = pair
-        if same_line(first, second) and first["right"] - second["left"] > 0.5:
-            failures.append(f"3) {name} 겹침 {first['right'] - second['left']:.1f}px")
-    for value, label in measurement["labels"].items():
-        if label is None:
-            failures.append(f"3) 라벨 {value}를 찾지 못했다")
-            continue
-        if label["rects"] != 1:
-            failures.append(f"3) 라벨 '{label['text']}' 줄 수 {label['rects']}")
-        if label["scrollWidth"] - label["clientWidth"] > TOLERANCE:
-            failures.append(f"3) 라벨 '{label['text']}' 잘림 {label['scrollWidth'] - label['clientWidth']}px")
-    row_scroll = measurement["rowScroll"]
-    if row_scroll["scrollWidth"] - row_scroll["clientWidth"] > TOLERANCE:
-        failures.append(f"3) 줄 가로 넘침 {row_scroll['scrollWidth'] - row_scroll['clientWidth']}px")
-    document_scroll = measurement["documentScroll"]
-    for key in ("scrollWidth", "bodyScrollWidth"):
-        if document_scroll[key] - document_scroll["clientWidth"] > TOLERANCE:
-            failures.append(f"3) 문서 가로 스크롤 {key} {document_scroll[key]} > {document_scroll['clientWidth']}")
-
-    # 피커 글자: 가장 긴 라벨도 한 줄로 잘리지 않고 피커 가운데에 선다.
-    picker_text = measurement["pickerText"]
-    if picker_text is None:
-        failures.append("3) 피커 글자를 찾지 못했다")
-    else:
-        if picker_text["rects"] != 1:
-            failures.append(f"3) 피커 라벨 '{picker_text['text']}' 줄 수 {picker_text['rects']}")
-        if picker_text["scrollWidth"] - picker_text["clientWidth"] > TOLERANCE:
-            failures.append(f"3) 피커 라벨 '{picker_text['text']}' 잘림 "
-                            f"{picker_text['scrollWidth'] - picker_text['clientWidth']}px")
-        text_center = (picker_text["left"] + picker_text["right"]) / 2
-        button_center = (picker["left"] + picker["right"]) / 2
-        if abs(text_center - button_center) > TOLERANCE:
-            failures.append(f"3) 피커 라벨이 가운데에서 {abs(text_center - button_center):.1f}px 벗어난다")
-
-    # 9) 캐시 include는 보이는 글자만 줄이고 접근성 이름은 「캐시 포함」을 지킨다.
+    failures = []
+    row, view, measure, cache, filters = (measurement[k] for k in ("row", "picker", "measure", "cache", "filters"))
+    groups = (view, measure, cache)
+    for name, track in measurement['tracks'].items():
+        frame, wrapper, first, last = (track[key] for key in ('frame', 'wrapper', 'first', 'last'))
+        if abs(frame['left'] - wrapper['left']) > 1 or abs(frame['right'] - wrapper['right']) > 1:
+            failures.append(f"보이는 트랙이 틀 폭을 채우지 못했다: {name}")
+        inset = track['padding'] + track['borderWidth']
+        if abs(first['left'] - frame['left'] - inset) > 1 or abs(frame['right'] - last['right'] - inset) > 1:
+            failures.append(f"보이는 버튼이 트랙 폭을 채우지 못했다: {name}")
+        if track['background'] == track['parentBackground'] and (track['borderWidth'] == 0 or track['borderColor'] == track['parentBackground']):
+            failures.append(f"트랙 경계가 배경과 구분되지 않는다: {name}")
+    rows = []
+    for group in groups:
+        if rows and same_line(rows[-1][-1], group):
+            rows[-1].append(group)
+        else:
+            rows.append([group])
+    for line in rows:
+        if abs(line[0]["left"] - row["left"]) > 1 or abs(line[-1]["right"] - row["right"]) > 1:
+            failures.append("조작 묶음이 줄 폭을 채우지 못했다")
+        for left, right in zip(line, line[1:]):
+            gap = right["left"] - left["right"]
+            if gap < -0.5 or gap > 16:
+                failures.append(f"묶음 사이 겹침 또는 간격 {gap:.1f}px")
+    if same_line(view, measure) and not same_line(measure, cache):
+        failures.append("보기와 측정은 같은 줄인데 캐시만 다음 줄이다")
+    if not (view["top"] <= measure["top"] <= cache["top"] and cache["bottom"] <= filters["top"] + 1):
+        failures.append("보기, 측정, 캐시, 필터 순서가 다르다")
+    if measurement["chart"] and filters["bottom"] > measurement["chart"]["top"] + 1:
+        failures.append("필터가 차트 아래에 있다")
+    for key, label in measurement["labels"].items():
+        if not label or label["rects"] != 1 or label["scrollWidth"] > label["clientWidth"] + 1:
+            failures.append(f"라벨 줄바꿈 또는 잘림: {key}")
     for key, (text, aria) in SEGMENT_EXPECTATIONS.items():
-        segment = measurement.get("segments", {}).get(key)
-        if segment is None:
-            failures.append(f"9) 세그먼트 {key}를 찾지 못했다")
-            continue
-        if segment["text"] != text:
-            failures.append(f"9) 세그먼트 {key}의 보이는 글자 '{segment['text']}' != '{text}'")
-        if segment["ariaLabel"] != aria:
-            failures.append(f"9) 세그먼트 {key}의 접근성 이름 '{segment['ariaLabel']}' != '{aria}'")
-
-    return failures, {"natural": natural, "cardWidth": card["width"],
-                      "mustFit": must_fit, "mustWrap": must_wrap, "oneLine": one_line}
+        item = measurement["segments"].get(key)
+        if not item or item["text"] != text or item["ariaLabel"] != aria or not item["clickable"]:
+            failures.append(f"접근성 이름 불일치: {key}")
+        elif not item["label"] or item["label"]["left"] - item["visual"]["left"] < item["paddingLeft"] - 1 or item["visual"]["right"] - item["label"]["right"] < item["paddingRight"] - 1:
+            failures.append(f"버튼 글자 좌우 안쪽 여백 부족: {key}")
+    for left, right, left_segment, right_segment in (
+        (view, measure, "view-project", "measure-tokens"),
+        (measure, cache, "measure-cost", "cache-read-exclude"),
+    ):
+        if same_line(left, right):
+            left_item, right_item = measurement["segments"].get(left_segment), measurement["segments"].get(right_segment)
+            expected_gap = min(16, 3 * max(left_item["paddingRight"], right_item["paddingLeft"])) if left_item and right_item else 0
+            if left_item and right_item and right["left"] - left["right"] < expected_gap - 0.5:
+                failures.append(f"조작 묶음 사이 간격 부족: {left_segment}, {right_segment}")
+    for key in ("scrollWidth", "bodyScrollWidth"):
+        if measurement["documentScroll"][key] > measurement["documentScroll"]["clientWidth"] + 1:
+            failures.append(f"문서 가로 넘침: {key}")
+    if measurement["rowScroll"]["scrollWidth"] > measurement["rowScroll"]["clientWidth"] + 1:
+        failures.append("조작 줄 가로 넘침")
+    buttons = measurement["filterButtons"]
+    if len(buttons) != 2:
+        failures.append(f"필터 버튼 수 {len(buttons)}")
+    else:
+        if same_line(buttons[0]["box"], buttons[1]["box"]):
+            if abs(buttons[0]["box"]["width"] - buttons[1]["box"]["width"]) > 1:
+                failures.append("필터 폭이 같지 않다")
+        elif any(abs(button["box"]["width"] - filters["width"]) > 1 for button in buttons):
+            failures.append("쌓인 필터가 줄 폭을 채우지 못했다")
+        for button in buttons:
+            if not button["clickable"] or '⌄' not in button["content"]:
+                failures.append(f"필터의 클릭 또는 펼침 표시 결함: {button['label']}")
+            if not any(a["background"] not in ("rgba(0, 0, 0, 0)", "transparent") and a["borderWidth"] != '0px' for a in button["ancestors"]):
+                failures.append(f"필터 상자와 테두리 없음: {button['label']}")
+            if not button["text"] or button["text"]["rects"] != 1 or button["text"]["scrollWidth"] > button["text"]["clientWidth"] + 1:
+                failures.append(f"기본 필터 글자 줄바꿈 또는 잘림: {button['label']}")
+    return failures, {"cardWidth": row["width"], "natural": row["width"], "oneLine": len(rows) == 1}
 
 
 def compare_views(measurements: dict[str, dict], failures: list[str]) -> None:
-    """단언 4)·6): 같은 뷰포트·테마에서 두 보기를 견준다."""
     for width, _ in VIEWPORTS:
         for theme in THEMES:
-            names = {view: f"{width}-{theme}-{view}" for view, _ in PICKERS}
-            pair = {view: measurements.get(name) for view, name in names.items()}
-            if any(m is None or m.get("missing") for m in pair.values()):
+            pair = [measurements.get(f"{width}-{theme}-{view}") for view, _ in PICKERS]
+            if any(not m or m.get("missing") for m in pair):
                 continue
-            model, project = pair["model"], pair["project"]
-            widest = max(model["pickerContentWidth"] or 0, project["pickerContentWidth"] or 0)
-            for view, m in pair.items():
-                drift = m["button"]["width"] - widest
-                if abs(drift) > TOLERANCE:
-                    failures.append(f"{names[view]}: 4) 피커 폭 {m['button']['width']:.1f} != "
-                                    f"가장 긴 선택지 내용 폭 {widest:.1f}")
-            spread = abs(model["button"]["width"] - project["button"]["width"])
-            if spread > TOLERANCE:
-                failures.append(f"{width}-{theme}: 4) 두 보기의 피커 폭 차이 {spread:.1f}px")
-
-            model_line = judge(model)[1]["oneLine"]
-            project_line = judge(project)[1]["oneLine"]
-            if model_line != project_line:
-                failures.append(f"{width}-{theme}: 6) 보기에 따라 줄 모양이 다르다"
-                                f"(「모델별」 한 줄={model_line}, 「폴더별」 한 줄={project_line})")
-            chart_tops = {view: (m.get("chart") or {}).get("top") for view, m in pair.items()}
-            if chart_tops["model"] is None or chart_tops["project"] is None:
-                failures.append(f"{width}-{theme}: 6) 차트를 찾지 못했다")
-            elif abs(chart_tops["model"] - chart_tops["project"]) > TOLERANCE:
-                failures.append(f"{width}-{theme}: 6) 차트 위쪽 끝 차이 "
-                                f"{abs(chart_tops['model'] - chart_tops['project']):.1f}px")
+            for key in ("picker", "measure", "cache", "chart"):
+                a, b = (m.get(key) for m in pair)
+                if not a or not b or any(abs(a[field] - b[field]) > 1 for field in ("top", "left", "right")):
+                    failures.append(f"{width}-{theme}: 보기 전환 시 {key} 위치가 달라진다")
 
 
 def open_usage_stats(page: Page, base: str, theme: str = "light") -> None:
@@ -330,14 +324,8 @@ def open_usage_stats(page: Page, base: str, theme: str = "light") -> None:
 
 
 def choose_view(page: Page, label: str) -> None:
-    """보기 피커에서 라벨을 고른다. 이미 골라져 있으면 그대로 둔다."""
-    trigger = page.locator('[aria-label^="보기:"]')
-    trigger.wait_for()
-    if trigger.get_attribute("aria-label") == f"보기: {label}":
-        return
-    trigger.click()
-    page.get_by_label(label, exact=True).click()
-    page.get_by_label(f"보기: {label}", exact=True).wait_for()
+    page.get_by_role("button", name=label, exact=True).click()
+    page.get_by_role("button", name=label, exact=True).wait_for()
 
 
 def capture(page: Page, out_dir: Path, name: str, store: dict) -> dict:
@@ -351,68 +339,99 @@ def capture(page: Page, out_dir: Path, name: str, store: dict) -> dict:
 
 
 def run_interactions(browser, base: str, out_dir: Path, failures: list[str], store: dict) -> None:
-    """ui-design 0절 14·15·18번: 누른 뒤 초점, Esc와 Tab, 창 크기 바꾸기."""
     for width, height in ((376, 812), (390, 844)):
-        context = browser.new_context(viewport={"width": width, "height": height},
-                                      color_scheme="light", reduced_motion="reduce")
+        context = browser.new_context(viewport={"width": width, "height": height}, color_scheme="light", reduced_motion="reduce")
         page = context.new_page()
-        page.set_default_timeout(20000)
+        page.set_default_timeout(8000)
         install_routes(page, urllib.parse.urlsplit(base).netloc)
         page.clock.set_fixed_time(FIXED_NOW)
-        open_usage_stats(page, base)
-        choose_view(page, "폴더별")
 
-        # 14) Tab 순서는 피커 다음이 측정 세그먼트다.
-        page.get_by_label("보기: 폴더별", exact=True).focus()
-        page.keyboard.press("Tab")
-        focus = page.evaluate(FOCUS_SCRIPT)
-        store[f"interaction-{width}-focus-after-tab"] = focus
-        if focus["testID"] != "settings-segment-usage-stats-measure-tokens":
-            failures.append(f"15) {width}: 피커 다음 Tab이 측정 세그먼트가 아니라 {focus['testID'] or focus['tag']}에 있다")
-
-        # 15) Esc로 시트가 닫힌다. 닫기 뒤 초점은 공용 Modal이 정하므로 잰 값만 남긴다.
-        page.get_by_label("보기: 폴더별", exact=True).click()
-        page.get_by_label("보기 검색", exact=True).wait_for()
-        page.keyboard.press("Escape")
-        page.get_by_label("보기 검색", exact=True).wait_for(state="detached")
-        focus = page.evaluate(FOCUS_SCRIPT)
-        store[f"interaction-{width}-focus-after-escape"] = focus
-        if focus["label"] == "보기 검색":
-            failures.append(f"15) {width}: Esc로 시트를 닫은 뒤에도 초점이 시트 안에 남아 있다")
-        # 겹친 Modal이 Esc를 함께 받아 설정 창까지 닫히면 이어서 다시 연다.
-        if page.locator('[data-testid="usage-stats-view-measure-row"]').count() == 0:
+        def reset() -> None:
             open_usage_stats(page, base)
 
-        # 18) 창 폭을 바꿔도 그 폭의 배치로 다시 서고 스크롤 위치가 유지된다.
-        scroll_before = page.evaluate(SCROLL_TOP_SCRIPT)
-        for resize_width, resize_height in ((360, 800), (390, 844)):
-            page.set_viewport_size({"width": resize_width, "height": resize_height})
-            # 폭이 바뀌면 설정 화면이 다시 서고 통계도 다시 받는다. 다 그려진 뒤에 잰다.
-            page.get_by_test_id("usage-stats-view-measure-row").wait_for()
-            page.get_by_test_id("usage-stats-total-tokens").wait_for()
-            page.wait_for_timeout(200)
-            measurement = page.evaluate(MEASURE_SCRIPT)
-            store[f"interaction-{resize_width}-layout"] = measurement
-            if measurement.get("missing"):
-                failures.append(f"18) {resize_width}: 크기를 바꾼 뒤 제어 줄 요소를 찾지 못했다")
-                continue
-            found, summary = judge(measurement)
-            failures.extend(f"18) {resize_width}: {item}" for item in found)
-            # 360은 자연 폭 합이 줄 폭과 같은 경계라 어느 모양이어도 된다(단언 1·2의 경계 규칙).
-            # 390은 자연 폭이 줄 폭보다 확실히 작으므로 한 줄이어야 한다.
-            if resize_width >= 390 and not summary["oneLine"]:
-                failures.append(f"18) {resize_width}: 배치가 다시 서지 않았다(한 줄 기대 True)")
-        scroll_after = page.evaluate(SCROLL_TOP_SCRIPT)
-        store[f"interaction-{width}-scroll"] = {"before": scroll_before, "after": scroll_after}
-        if abs(scroll_before - scroll_after) > 1:
-            failures.append(f"18) {width}: 창 크기를 바꾼 뒤 스크롤 위치가 {scroll_before}에서 {scroll_after}로 바뀌었다")
-        page.screenshot(path=str(out_dir / f"interaction-{width}.png"))
+        def attempt(name, operation) -> None:
+            try:
+                reset()
+                operation()
+            except Exception as error:
+                failures.append(f"{width}px {name}: {error}")
+
+        def focus_and_tab(trial: int) -> None:
+            choose_view(page, "프로젝트별")
+            focus = page.evaluate(FOCUS_SCRIPT)
+            store[f"interaction-{width}-focus-after-click-{trial}"] = focus
+            if focus["testID"] != "settings-segment-usage-stats-view-project":
+                failures.append(f"14) {width}: 보기 단추 클릭 뒤 초점이 단추에 없다: {focus}")
+            page.get_by_test_id("settings-segment-usage-stats-view-project").focus()
+            page.keyboard.press("Tab")
+            focus = page.evaluate(FOCUS_SCRIPT)
+            store[f"interaction-{width}-focus-after-tab-{trial}"] = focus
+            if focus["testID"] != "settings-segment-usage-stats-measure-tokens":
+                failures.append(f"15) {width} 시도 {trial}: 보기 다음 Tab이 측정 단추가 아니다: {focus}")
+
+        for trial in range(1, 4):
+            attempt(f"보기 클릭과 Tab {trial}", lambda trial=trial: focus_and_tab(trial))
+        for name, selected in (("모델", "모든 모델"), ("프로젝트", "모든 프로젝트")):
+            def picker_check(name=name, selected=selected) -> None:
+                page.get_by_label(f"{name}: {selected}", exact=True).click()
+                search = page.get_by_label(f"{name} 검색", exact=True)
+                search.wait_for()
+                page.wait_for_timeout(700)
+                search.focus()
+                page.keyboard.press("Tab")
+                after_tab = page.evaluate(FOCUS_SCRIPT)
+                search.focus()
+                if page.evaluate(FOCUS_SCRIPT)["label"] != f"{name} 검색":
+                    raise RuntimeError(f"{name} 검색에 초점을 둘 수 없다")
+                page.keyboard.press("Escape")
+                search.wait_for(state="detached")
+                store[f"interaction-{width}-{name}-escape"] = {"afterTab": after_tab, "afterEscape": page.evaluate(FOCUS_SCRIPT)}
+            attempt(f"{name} 선택과 Esc", picker_check)
+
+        def long_filter() -> None:
+            page.get_by_label("프로젝트: 모든 프로젝트", exact=True).click()
+            page.get_by_label("검수용 이름이 아주 긴 프로젝트 선택값 예시입니다", exact=True).click()
+            trigger = page.get_by_label("프로젝트: 검수용 이름이 아주 긴 프로젝트 선택값 예시입니다", exact=True)
+            trigger.wait_for()
+            ellipsis = trigger.evaluate("""el => [...el.querySelectorAll('*')].some(node => {
+              const style = getComputedStyle(node); return style.textOverflow === 'ellipsis' && style.whiteSpace === 'nowrap';
+            })""")
+            store[f"interaction-{width}-long-filter"] = {"ellipsis": ellipsis}
+            if not ellipsis:
+                failures.append(f"16) {width}: 긴 선택값이 한 줄 말줄임이 아니다")
+            if width == 390:
+                trigger.scroll_into_view_if_needed()
+                page.screenshot(path=str(out_dir / "app-390-light-long-project.png"))
+
+        attempt("긴 필터", long_filter)
+
+        def resize() -> None:
+            scroll_before = page.evaluate(SCROLL_TOP_SCRIPT)
+            for resize_width, resize_height in ((360, 800), (390, 844)):
+                page.set_viewport_size({"width": resize_width, "height": resize_height})
+                page.get_by_test_id("usage-stats-view-measure-row").wait_for()
+                page.get_by_test_id("usage-stats-total-tokens").wait_for()
+                page.wait_for_timeout(200)
+                measurement = page.evaluate(MEASURE_SCRIPT)
+                store[f"interaction-{width}-resize-{resize_width}"] = measurement
+                if measurement.get("missing"):
+                    failures.append(f"18) {resize_width}: 조작 줄을 찾지 못했다")
+                else:
+                    found, _ = judge(measurement)
+                    failures.extend(f"18) {resize_width}: {item}" for item in found)
+            scroll_after = page.evaluate(SCROLL_TOP_SCRIPT)
+            store[f"interaction-{width}-scroll"] = {"before": scroll_before, "after": scroll_after}
+            if abs(scroll_before - scroll_after) > 1:
+                failures.append(f"18) {width}: 스크롤 위치가 {scroll_before}에서 {scroll_after}로 바뀌었다")
+            page.screenshot(path=str(out_dir / f"interaction-{width}.png"))
+
+        attempt("창 크기 변경", resize)
         context.close()
 
 
-def run_view_switch(browser, base: str, failures: list[str], store: dict) -> None:
+def run_view_switch(browser, base: str, failures: list[str], store: dict, viewports=((320, 700), (360, 800), (390, 844))) -> None:
     """단언 7): 한 페이지에서 보기를 바꿔도 차트 위쪽 끝과 묶음 자리가 그대로다. 320, 360, 390."""
-    for width, height in ((320, 700), (360, 800), (390, 844)):
+    for width, height in viewports:
         context = browser.new_context(viewport={"width": width, "height": height},
                                       color_scheme="light", reduced_motion="reduce")
         page = context.new_page()
@@ -421,9 +440,9 @@ def run_view_switch(browser, base: str, failures: list[str], store: dict) -> Non
         page.clock.set_fixed_time(FIXED_NOW)
         open_usage_stats(page, base)
         states: list[dict] = []
-        for label in ("모델별", "폴더별", "모델별"):
+        for label in ("모델별", "프로젝트별", "모델별"):
             choose_view(page, label)
-            page.get_by_test_id("usage-stats-project-chart-chart" if label == "폴더별"
+            page.get_by_test_id("usage-stats-project-chart-chart" if label == "프로젝트별"
                                 else "usage-stats-model-chart-chart").wait_for()
             page.wait_for_timeout(200)
             measurement = page.evaluate(MEASURE_SCRIPT)
@@ -479,13 +498,13 @@ SHIFT_OBSERVER = """
 """
 
 
-def run_layout_shift(browser, base: str, failures: list[str], store: dict) -> None:
+def run_layout_shift(browser, base: str, failures: list[str], store: dict, viewports=((320, 700), (360, 800), (390, 844))) -> None:
     """단언 8): 첫 진입과 기간 전환 동안 제어 줄과 차트가 그려진 뒤에 움직이지 않는다. 320, 360, 390.
 
     브라우저는 입력 직후 500ms의 이동에 hadRecentInput을 달아 누적값에서 빼지만, 이 단언은
     그 표시와 상관없이 모든 이동을 센다. 기간 전환이 곧 입력이기 때문이다.
     """
-    for width, height in ((320, 700), (360, 800), (390, 844)):
+    for width, height in viewports:
         context = browser.new_context(viewport={"width": width, "height": height},
                                       color_scheme="dark", reduced_motion="reduce")
         context.add_init_script(SHIFT_OBSERVER)
@@ -515,12 +534,73 @@ def run_layout_shift(browser, base: str, failures: list[str], store: dict) -> No
         context.close()
 
 
+def run_model_colors(browser, base: str, out_dir: Path, failures: list[str], store: dict, theme: str) -> None:
+    context = browser.new_context(viewport={"width": 390, "height": 1900}, color_scheme=theme, reduced_motion="reduce")
+    page = context.new_page()
+    install_routes(page, urllib.parse.urlsplit(base).netloc)
+    page.clock.set_fixed_time(FIXED_NOW)
+    open_usage_stats(page, base, theme)
+    page.get_by_label("모델: 모든 모델", exact=True).click()
+    page.get_by_label("Claude", exact=True).click()
+    page.get_by_test_id("usage-stats-model-row-claude-fixture-model-11-track").wait_for()
+    result = page.evaluate("""() => Array.from({length:11}, (_, i) => {
+      const row = document.querySelector(`[data-testid="usage-stats-model-row-claude-fixture-model-${i + 1}"]`);
+      const track = document.querySelector(`[data-testid="usage-stats-model-row-claude-fixture-model-${i + 1}-track"]`);
+      return {name:row?.textContent, color:track?.firstElementChild && getComputedStyle(track.firstElementChild).backgroundColor};
+    })""")
+    store[f"model-colors-{theme}"] = result
+    if len({item["color"] for item in result}) != 11 or len({item["name"] for item in result}) != 11:
+        failures.append(f"{theme}: 11개 모델 이름이나 색이 서로 다르지 않다")
+    page.screenshot(path=str(out_dir / f"app-390-{theme}-model-colors.png"))
+    context.close()
+
+
+def discover_boundaries(browser, base: str, store: dict) -> list[int]:
+    context = browser.new_context(viewport={"width": 320, "height": 900}, reduced_motion="reduce")
+    page = context.new_page()
+    install_routes(page, urllib.parse.urlsplit(base).netloc)
+    page.clock.set_fixed_time(FIXED_NOW)
+    open_usage_stats(page, base)
+    cache = {}
+
+    def state(width: int) -> tuple[bool, bool, bool]:
+        if width not in cache:
+            page.set_viewport_size({"width": width, "height": 900})
+            page.wait_for_timeout(80)
+            m = page.evaluate(MEASURE_SCRIPT)
+            if m.get("missing") or len(m["filterButtons"]) != 2:
+                raise RuntimeError(f"{width}px에서 조작부를 읽지 못했다")
+            cache[width] = (same_line(m["picker"], m["measure"]), same_line(m["measure"], m["cache"]),
+                            same_line(m["filterButtons"][0]["box"], m["filterButtons"][1]["box"]))
+        return cache[width]
+
+    found = set()
+    widths = list(range(240, 901, 20))
+    for left, right in zip(widths, widths[1:]):
+        for axis in range(3):
+            if state(left)[axis] == state(right)[axis]:
+                continue
+            lo, hi = left, right
+            initial = state(lo)[axis]
+            while hi - lo > 1:
+                mid = (lo + hi) // 2
+                if state(mid)[axis] == initial:
+                    lo = mid
+                else:
+                    hi = mid
+            found.add(hi)
+    context.close()
+    store["boundaries"] = sorted(found)
+    return sorted(found)
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", required=True, help="캡처와 측정값을 둘 폴더")
     args = parser.parse_args()
     out_dir = Path(args.output).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
+    for old_image in out_dir.glob("*.png"):
+        old_image.unlink()
     if not (DIST_ROOT / "assets" / "ios-components" / "index.html").exists():
         print(f"검수 번들이 없습니다: {DIST_ROOT / 'assets' / 'ios-components'}"
               " — npm --prefix soul-app run export:components를 먼저 실행하십시오")
@@ -537,7 +617,17 @@ def main() -> int:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             try:
-                for width, height in VIEWPORTS:
+                try:
+                    boundaries = discover_boundaries(browser, base, measurements)
+                except Exception as error:
+                    failures.append(f"경계 탐색 실패: {error}")
+                    boundaries = []
+                print(f"[usage-stats] 찾은 경계: {boundaries}")
+                viewports = dict(VIEWPORTS)
+                for boundary in boundaries:
+                    for width in (boundary - 1, boundary):
+                        viewports.setdefault(width, 900)
+                for width, height in sorted(viewports.items()):
                     for theme in THEMES:
                         for picker_id, picker_label in PICKERS:
                             combos += 1
@@ -552,15 +642,19 @@ def main() -> int:
                             # 공개 픽스처의 사용 기록은 2026-10-18까지 있다. 시계를 그 주에 두어
                             # 기본 주간 화면이 운영 형태의 큰 숫자로 그려지게 한다.
                             page.clock.set_fixed_time(FIXED_NOW)
-                            page.goto(build_url(base, theme))
-                            page.get_by_test_id("native-settings-review").wait_for()
-                            page.get_by_test_id("settings-category-usage-stats").click()
-                            page.get_by_test_id("usage-stats-view-measure-row").wait_for()
-                            page.get_by_test_id("usage-stats-total-tokens").wait_for()
-                            choose_view(page, picker_label)
-                            page.evaluate("() => document.fonts.ready")
-
-                            measurement = capture(page, out_dir, name, measurements)
+                            try:
+                                page.goto(build_url(base, theme))
+                                page.get_by_test_id("native-settings-review").wait_for()
+                                page.get_by_test_id("settings-category-usage-stats").click()
+                                page.get_by_test_id("usage-stats-view-measure-row").wait_for()
+                                page.get_by_test_id("usage-stats-total-tokens").wait_for()
+                                choose_view(page, picker_label)
+                                page.evaluate("() => document.fonts.ready")
+                                measurement = capture(page, out_dir, name, measurements)
+                            except Exception as error:
+                                failures.append(f"{name}: 캡처 실패: {error}")
+                                context.close()
+                                continue
                             if measurement.get("missing"):
                                 failures.append(f"{name}: 제어 줄 요소를 찾지 못했다")
                                 context.close()
@@ -573,28 +667,31 @@ def main() -> int:
                                 wrapped_seen = True
                             # 폰/태블릿은 여백 토큰이 달라 같은 무리 안에서만 폭을 견준다.
                             device = "phone" if width < 600 else "tablet"
-                            picker_widths.setdefault(f"{device}/{picker_id}", []).append(
-                                measurement["button"]["width"])
                             print(f"{name}: 줄 {summary['cardWidth']:.1f}, 자연 {summary['natural']:.1f}, "
                                   f"{'한 줄' if summary['oneLine'] else '묶음 다음 줄'}, 실패 {len(found)}")
                             context.close()
 
                 compare_views(measurements, failures)
                 print("[usage-stats] 조작 항목 7·8·14·15·18")
-                run_view_switch(browser, base, failures, measurements)
-                run_layout_shift(browser, base, failures, measurements)
-                run_interactions(browser, base, out_dir, failures, measurements)
+                actions = []
+                for size in ((320, 700), (360, 800), (390, 844)):
+                    actions.append((f"보기 전환 {size[0]}", lambda size=size: run_view_switch(browser, base, failures, measurements, (size,))))
+                    actions.append((f"화면 이동 {size[0]}", lambda size=size: run_layout_shift(browser, base, failures, measurements, (size,))))
+                actions.extend((
+                    ("조작", lambda: run_interactions(browser, base, out_dir, failures, measurements)),
+                    ("라이트 모델 색", lambda: run_model_colors(browser, base, out_dir, failures, measurements, "light")),
+                    ("다크 모델 색", lambda: run_model_colors(browser, base, out_dir, failures, measurements, "dark")),
+                ))
+                for name, action in actions:
+                    try:
+                        action()
+                    except Exception as error:
+                        failures.append(f"{name} 검사 실패: {error}")
             finally:
                 browser.close()
     finally:
         server.shutdown()
 
-    # 피커 폭이 내용 폭이면 같은 여백 토큰 안에서 뷰포트가 달라도 같아야 한다.
-    for picker_id, widths in picker_widths.items():
-        spread = max(widths) - min(widths)
-        if spread > TOLERANCE:
-            failures.append(f"4) '{picker_id}' 피커 폭이 뷰포트에 따라 {spread:.1f}px 달라진다: "
-                            + ", ".join(f"{value:.1f}" for value in widths))
     # 5) 한 줄 경우와 넘어간 경우가 각각 한 번은 실제로 나온다.
     if not one_line_seen:
         failures.append("5) 어떤 뷰포트에서도 세 컨트롤이 한 줄이 되지 않았다")

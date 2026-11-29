@@ -158,8 +158,18 @@ function formatUsageStatsSplitCost(component: { known_cost_usd: number | null; i
 
 export function usageStatsModelColorIndex(model: string | null | undefined, roster: readonly (string | null)[]): number {
   if (!model) return -1;
-  const index = roster.indexOf(model);
-  return index < 5 ? index : -1;
+  return roster.indexOf(model);
+}
+
+const USAGE_STATS_MODEL_COLORS = {
+  light: ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#06b6d4", "#780203", "#fc0ca6", "#ff0005", "#656210", "#10024e", "#aa7997", "#000e08"],
+  dark: ["hsl(217, 70%, 68%)", "hsl(160, 60%, 52%)", "hsl(38, 75%, 58%)", "hsl(258, 65%, 72%)", "hsl(189, 65%, 52%)", "#ff0a02", "#1cfe5a", "#6a3dff", "#eafe00", "#bc3d57", "#fa08c1", "#ffdfd6"],
+} as const;
+
+export function usageStatsModelColor(index: number, theme: "light" | "dark"): string {
+  if (index < 12) return USAGE_STATS_MODEL_COLORS[theme][index]!;
+  const hue = Math.round((index - 12) * 137.508 * 1000) / 1000 % 360;
+  return `hsl(${hue}, 70%, ${theme === "dark" ? 68 : 40}%)`;
 }
 
 export function usageStatsMonthAnchor(bucket: string, asOf: string): string {
