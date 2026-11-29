@@ -13,7 +13,7 @@ import { defaultFolderIdForSessionType } from "../folders/folder_defaults.js";
 import { ConversationRepository } from "./conversation_repository.js";
 import { ConversationCatalog, type ConversationModel } from "./conversation_catalog.js";
 import { ConversationExecutions } from "./conversation_execution.js";
-import { ConversationError, type AdoptableCandidate, type Binding, type EnsureRequest, type Execution, type ExecutionRequest, type PatchRequest, type Thread } from "./conversation_types.js";
+import { ConversationError, type AdoptableCandidate, type Binding, type ConversationNoticeContent, type EnsureRequest, type Execution, type ExecutionRequest, type PatchRequest, type Thread } from "./conversation_types.js";
 
 type Caller = FastifyRequest;
 type Deps = {
@@ -63,10 +63,13 @@ export class ConversationService {
       .filter((model): model is NonNullable<typeof model> => model !== undefined);
   }
   private notice(preferred: { id: string; label: string; group?: { label: string }; reason?: string },
-    selected: { label: string; group?: { label: string } }, reason: string) {
+    selected: { label: string; group?: { label: string } }, reason: string): ConversationNoticeContent {
     const preferredNode = preferred.group?.label ?? this.deps.catalog.defaultNodeId;
     const selectedNode = selected.group?.label ?? this.deps.catalog.defaultNodeId;
-    return `${preferred.label}(${preferredNode})은 ${reason}이라 ${selected.label}(${selectedNode})로 시작했습니다.`;
+    return {
+      text: `${preferred.label}(${preferredNode})은 ${reason}이라 ${selected.label}(${selectedNode})로 시작했습니다.`,
+      display: { code: "model_fallback", values: { preferredModel: preferred.label, preferredNode, selectedModel: selected.label, selectedNode, reason } },
+    };
   }
   async list(request: Caller, account: string, namespace: string, cursor?: string) {
     const bindings = await this.repo.list(account, namespace);
@@ -208,8 +211,8 @@ export class ConversationService {
         selectedNodeId = reference.nodeId;
         if (candidate.id !== binding.selected_model) {
           binding.selected_model = candidate.id;
-          const text = candidate.id === body.selected_model ? undefined : this.notice(firstPreferred, candidate, failureReason ?? firstPreferred.reason ?? "사용할 수 없습니다");
-          binding.notices = text ? [{ id: "notice:0", text, at: binding.notices[0]?.at ?? new Date().toISOString() }] : [];
+          const notice = candidate.id === body.selected_model ? undefined : this.notice(firstPreferred, candidate, failureReason ?? firstPreferred.reason ?? "사용할 수 없습니다");
+          binding.notices = notice ? [{ ...notice, id: "notice:0", at: binding.notices[0]?.at ?? new Date().toISOString() }] : [];
           if (execution) await this.repo.executionSelection(id, candidate.id, binding.notices);
           else await this.repo.selection(id, candidate.id, binding.notices);
         }

@@ -6,7 +6,7 @@ import type { PersistentSessionSettingsService } from "../session/persistent_ses
 import type { SessionResourceAccessProvider } from "../session/session_resource_access.js";
 import { ConversationCatalog, type ConversationModel } from "./conversation_catalog.js";
 import { ConversationRepository } from "./conversation_repository.js";
-import { ConversationError, type Binding, type EnsureRequest, type Execution, type ExecutionRequest } from "./conversation_types.js";
+import { ConversationError, type Binding, type ConversationNoticeContent, type EnsureRequest, type Execution, type ExecutionRequest } from "./conversation_types.js";
 import { defaultFolderIdForSessionType } from "../folders/folder_defaults.js";
 
 type Deps = {
@@ -16,7 +16,7 @@ type Deps = {
   row(id: string): Promise<HostSessionRow>;
   candidates(body: EnsureRequest): Promise<ConversationModel[]>;
   expandRequest(body: EnsureRequest): Promise<EnsureRequest>;
-  notice(preferred: ConversationModel, selected: ConversationModel, reason: string): string;
+  notice(preferred: ConversationModel, selected: ConversationModel, reason: string): ConversationNoticeContent;
   initialize(request: FastifyRequest, binding: Binding, execution: Execution): Promise<void>;
 };
 
@@ -77,7 +77,7 @@ export class ConversationExecutions {
     if (!selected) throw new ConversationError(422, "model_unavailable", "No requested model is available");
     const preferred = candidates.find(x => x.id === body.selected_model) ?? {id:body.selected_model,label:body.selected_model,available:false};
     const notices = selected.id === body.selected_model ? [] : [{id:"notice:0",at:new Date().toISOString(),
-      text:this.deps.notice(preferred,selected,preferred.reason ?? "사용할 수 없습니다")}];
+      ...this.deps.notice(preferred,selected,preferred.reason ?? "사용할 수 없습니다")}];
     const execution = await this.deps.repo.reserveExecution(binding.session_id, active, randomUUID(), executions.length, resolved, selected.id, notices);
     await this.finish(request, binding, execution);
   }
@@ -101,15 +101,17 @@ export class ConversationExecutions {
     const body = updated.request!;
     const model = await this.deps.catalog.model(updated.selected_model!);
     const profile = await this.deps.catalog.profileLabel(String(newRow.node_id), body.profile);
-    const notice = oldRow.agent_id !== body.profile
-      ? `프로필을 ${profile}(으)로 바꿔 새 세션으로 이었습니다.`
-      : `${model?.group?.label ?? newRow.node_id}의 ${model?.label ?? updated.selected_model}로 옮겨 새 세션으로 이었습니다.`;
+    const node = model?.group?.label ?? String(newRow.node_id);
+    const modelLabel = model?.label ?? updated.selected_model!;
+    const notice: ConversationNoticeContent = oldRow.agent_id !== body.profile
+      ? { text: `프로필을 ${profile}(으)로 바꿔 새 세션으로 이었습니다.`, display: { code: "profile_changed", values: { profile } } }
+      : { text: `${node}의 ${modelLabel}로 옮겨 새 세션으로 이었습니다.`, display: { code: "model_changed", values: { node, model: modelLabel } } };
     await this.deps.sql.begin(async tx => {
       for (const [index, fallback] of updated.notices.entries()) {
-        await tx`SELECT event_append(${execution.session_id}, 'notification', ${JSON.stringify({_conversation_notice:fallback.text})}, ${fallback.text}, now(), ${`conversation-fallback:${execution.session_id}:${index}`})`;
+        await tx`SELECT event_append(${execution.session_id}, 'notification', ${JSON.stringify({_conversation_notice:fallback.text, _conversation_display:fallback.display})}, ${fallback.text}, now(), ${`conversation-fallback:${execution.session_id}:${index}`})`;
       }
-      await tx`SELECT event_append(${execution.session_id}, 'notification', ${JSON.stringify({_conversation_notice:notice})}, ${notice}, now(), ${`conversation-execution:${execution.session_id}`})`;
-      await tx`UPDATE conversation_executions SET phase='complete',notice=${notice} WHERE session_id=${execution.session_id}`;
+      await tx`SELECT event_append(${execution.session_id}, 'notification', ${JSON.stringify({_conversation_notice:notice.text, _conversation_display:notice.display})}, ${notice.text}, now(), ${`conversation-execution:${execution.session_id}`})`;
+      await tx`UPDATE conversation_executions SET phase='complete',notice=${notice.text} WHERE session_id=${execution.session_id}`;
       await tx`UPDATE conversation_bindings SET active_session_id=${execution.session_id},selected_model=${updated.selected_model},
         creation_request=${tx.json(body as never)},instruction_id=${updated.instruction_id} WHERE session_id=${binding.session_id}`;
     });

@@ -145,6 +145,12 @@
     "answerError": "无法发送回复。"
   },
   "empty": {
+    "bootstrapModelMissing": "节点 {{node}} 上没有默认模型 {{model}}。",
+    "bootstrapModelUnavailable": "默认模型 {{model}} 目前无法使用。",
+    "bootstrapProfilesUnreachable": "无法连接到节点 {{node}} 来检查配置档案。",
+    "bootstrapProfileMissing": "节点 {{node}} 上没有配置档案 {{profile}}。",
+    "bootstrapDisabled": "默认持久会话创建已关闭。",
+    "createNoConnectedNode": "没有已连接的节点。请连接一个节点后重试。",
     "bootstrapNoModel": "没有可用的模型。请先连接编程智能体。",
     "bootstrapNoAgent": "尚未为默认常驻会话配置智能体。",
     "createFailed": "无法创建默认常驻会话。{{detail}}",

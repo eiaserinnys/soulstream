@@ -169,6 +169,12 @@
     "resumeAlreadyStarted": "すでに再開処理が始まっているため、キャンセルできません。",
     "checkingSchedule": "予約できるか確認中…",
     "limitResetsAt": "{{time}}に上限解除予定",
+    "resumeReasons": {
+      "cardPolicy": "カード割り当てポリシーが利用可能な使用量を確認した後、自動的に再開します。",
+      "notLimitStopped": "このセッションは使用量制限で停止していません。",
+      "terminalRecordMissing": "このセッションが使用量制限で停止した記録を確認できません。",
+      "resetTimeMissing": "使用量制限の解除時刻を確認できません。"
+    },
     "resumeAfterLimit": "上限解除後に再開",
     "cancelResume": "再開予約のキャンセル",
     "noScheduledResume": "キャンセルする再開予約がありません。",

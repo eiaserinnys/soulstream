@@ -18,7 +18,9 @@ describe("conversation catalog", () => {
       ] as never,
       listAgentProfiles: async () => ({ "profile-a": {} }),
     });
-    expect((await catalog.models("profile-a")).models[0]).toEqual({ id: "default", label: "기본 모델 (B)", available: true });
+    expect((await catalog.models("profile-a")).models[0]).toEqual({
+      id: "default", label: "기본 모델 (B)", available: true, default_model_label: "B",
+    });
     expect(await catalog.expand(["default", "n1:unregistered:preset-c", "default"], "profile-a")).toEqual({
       order: ["preset-a", "preset-b", "n1:unregistered:preset-c"], selectedDefault: "preset-b",
     });

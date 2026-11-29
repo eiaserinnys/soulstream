@@ -19,7 +19,7 @@ describe("session resume-after-limit routes", () => {
     const {app,dependencies}=createHarness();
     dependencies.scheduleRepository.isCardOrchestrationManaged.mockResolvedValue(true);
     const get=await app.inject({method:"GET",url:"/api/sessions/sess-1/resume-after-limit"});
-    expect(get.json()).toMatchObject({eligible:false,reason:"카드 배정 정책이 새 사용량을 확인한 뒤 자동으로 재개합니다."});
+    expect(get.json()).toMatchObject({eligible:false,reason_code:"card_policy",reason:"카드 배정 정책이 새 사용량을 확인한 뒤 자동으로 재개합니다."});
     const post=await app.inject({method:"POST",url:"/api/sessions/sess-1/resume-after-limit",payload:{}});
     expect(post.statusCode).toBe(409);expect(dependencies.scheduleRepository.createScheduleIfAbsent).not.toHaveBeenCalled();
     await app.close();
@@ -84,6 +84,7 @@ describe("session resume-after-limit routes", () => {
     expect(response.json()).toMatchObject({
       eligible: false,
       reason: expect.any(String),
+      reason_code: "reset_time_missing",
       resets_at: null,
       schedule: null,
     });

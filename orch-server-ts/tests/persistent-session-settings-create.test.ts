@@ -168,6 +168,7 @@ describe("PAS create defaults from the catalog", () => {
     expect(await service.createDefaults()).toMatchObject({
       preferred_agent_id: null,
       unavailable_reason: `프로필 another-pas이(가) 노드 ${CONFIGURED_DEFAULT_NODE}에 없습니다.`,
+      unavailable_reasons: [{ code: "profile_missing", values: { profile: "another-pas", node: CONFIGURED_DEFAULT_NODE } }],
     });
     await app.close();
   });
@@ -237,6 +238,7 @@ describe("POST /api/persistent-sessions creates on the node the form shows", () 
     const { app, createBodies, profileNodeCalls } = buildApp({ connectedNodes: [] });
     const response = await post(app);
     expect(response.statusCode).toBe(422);
+    expect(response.json()).toMatchObject({ error: { code: "INVALID_MODEL_PRESET" }, reason: "no_connected_node" });
     expect(JSON.stringify(response.json())).toContain("연결된 노드가 없습니다. 노드를 연결한 뒤 다시 만드세요.");
     expect(profileNodeCalls).toEqual([]);
     expect(createBodies).toEqual([]);
@@ -249,6 +251,25 @@ describe("POST /api/persistent-sessions creates on the node the form shows", () 
     expect(response.statusCode).toBe(201);
     expect(createBodies[0]).toMatchObject({ nodeId: CONFIGURED_DEFAULT_NODE });
     expect(profileNodeCalls).not.toContain("a-node");
+    await app.close();
+  });
+
+  it("keeps all unavailable bootstrap reasons and interpolation values alongside the server message", async () => {
+    const { app, service } = buildApp({ bootstrapEnabled: true, profiles: {}, advertisedPresets: [] });
+    const listing = await service.createDefaults();
+    const response = await app.inject({ method: "POST", url: "/api/persistent-sessions/bootstrap", payload: {} });
+    expect(response.statusCode).toBe(409);
+    const defaults = catalog.snapshot().persistent_defaults;
+    const modelIds = [defaults.model_preset, ...defaults.fallback_models.map(model => model.model_preset)];
+    expect(listing.unavailable_reasons).toEqual([
+      { code: "profile_missing", values: { profile: PAS_AGENT, node: CONFIGURED_DEFAULT_NODE } },
+      ...modelIds.map(model => ({ code: "model_missing", values: { model, node: CONFIGURED_DEFAULT_NODE } })),
+    ]);
+    expect(response.json()).toMatchObject({
+      error: { code: "bootstrap_unavailable", message: listing.unavailable_reason },
+      reason: "profile_missing", values: { profile: PAS_AGENT, node: CONFIGURED_DEFAULT_NODE },
+      reasons: listing.unavailable_reasons,
+    });
     await app.close();
   });
 });

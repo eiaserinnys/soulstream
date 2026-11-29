@@ -169,6 +169,12 @@
     "resumeAlreadyStarted": "会话已开始恢复，无法取消。",
     "checkingSchedule": "正在检查能否安排恢复…",
     "limitResetsAt": "预计于 {{time}} 恢复",
+    "resumeReasons": {
+      "cardPolicy": "卡片分配策略会在确认可用额度后自动恢复会话。",
+      "notLimitStopped": "当前会话并未因用量限制而停止。",
+      "terminalRecordMissing": "无法确认当前会话因用量限制而停止的记录。",
+      "resetTimeMissing": "无法确认用量限制的重置时间。"
+    },
     "resumeAfterLimit": "配额恢复后继续执行",
     "cancelResume": "取消恢复计划",
     "noScheduledResume": "没有可取消的恢复计划。",

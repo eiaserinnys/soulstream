@@ -14,6 +14,7 @@ import type { AssignmentData } from "../v3/AgentNodeAssignmentFields";
 import { HttpResponseError } from "../lib/http-response-error";
 import {
   createPersistentSessionsApi,
+  persistentCreateUnavailableReason,
   PersistentSessionError,
   type PersistentCreateDefaults,
   type PersistentSession,
@@ -217,6 +218,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
     });
   };
 
+  const unavailableReason = defaults ? persistentCreateUnavailableReason(defaults, t) : null;
   const agents = agentCatalog?.nodeId === nodeId ? agentCatalog.agents : [];
   const modelPresetCatalog = assignment?.modelPresetCatalog;
   // 소유 노드를 모르는 세션은 서버가 아무것도 저장하지 못한다. 생성 기본 노드로 대신하지 않고 편집을 막는다.
@@ -280,7 +282,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
         busy={busy}
         modelPresetCatalog={modelPresetCatalog}
       /> : defaults ? <>
-        {defaults.unavailable_reason ? <SettingsAlert><span data-v3-selectable-content="true">{defaults.unavailable_reason}</span></SettingsAlert> : null}
+        {unavailableReason ? <SettingsAlert><span data-v3-selectable-content="true">{unavailableReason}</span></SettingsAlert> : null}
         {registration ? <SettingsAlert scrollIntoView><span data-v3-selectable-content="true">{t("jobs.persistent.registrationFailed", { name: registration.name })}</span></SettingsAlert> : null}
         {createUnknown ? <SettingsAlert scrollIntoView><span data-v3-selectable-content="true">{t("jobs.persistent.creationUnknown")}</span></SettingsAlert> : null}
         <div>

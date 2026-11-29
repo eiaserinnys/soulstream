@@ -48,9 +48,19 @@ type ResumeAfterLimitScheduleView = {
   status: SoulstreamScheduleStatus;
 };
 
+const ineligibleReasons = {
+  card_policy: "카드 배정 정책이 새 사용량을 확인한 뒤 자동으로 재개합니다.",
+  not_limit_stopped: "현재 세션이 사용량 제한으로 중단된 상태가 아닙니다.",
+  terminal_record_missing: "현재 세션의 제한 중단 기록을 확인할 수 없습니다.",
+  reset_time_missing: "제한 해제 시각을 확인할 수 없습니다.",
+} as const;
+
+type ResumeAfterLimitReason = keyof typeof ineligibleReasons;
+
 type ResumeAfterLimitEligibility = {
   eligible: boolean;
   reason: string | null;
+  reason_code?: ResumeAfterLimitReason;
   resets_at: string | null;
   schedule: ResumeAfterLimitScheduleView | null;
   terminalEventId: number | null;
@@ -98,7 +108,7 @@ export function registerSessionResumeAfterLimitRoutes(
           reply,
           409,
           "RATE_LIMIT_RESET_UNAVAILABLE",
-          eligibility.value.reason ?? "제한 해제 시각을 확인할 수 없습니다.",
+          eligibility.value.reason ?? ineligibleReasons.reset_time_missing,
         );
       }
 
@@ -155,16 +165,16 @@ async function resolveEligibility(
   }
 
   const policyRepository=await dependencies.scheduleRepositoryProvider();
-  if(await policyRepository.isCardOrchestrationManaged(sessionId))return ineligible("카드 배정 정책이 새 사용량을 확인한 뒤 자동으로 재개합니다.");
+  if(await policyRepository.isCardOrchestrationManaged(sessionId))return ineligible("card_policy");
   const terminalEventId = positiveEventId(session.termination_event_id);
   if (!isUsageLimitTermination(session) || terminalEventId === null) {
-    return ineligible("현재 세션이 사용량 제한으로 중단된 상태가 아닙니다.");
+    return ineligible("not_limit_stopped");
   }
 
   const terminalEvents = await repositories.eventReads.readRecentEvents(sessionId, 2, ["session_ended"]);
   const latestTerminal = terminalEvents.at(-1);
   if (latestTerminal?.id !== terminalEventId || latestTerminal.payload.termination_reason !== "limit_hit") {
-    return ineligible("현재 세션의 제한 중단 기록을 확인할 수 없습니다.");
+    return ineligible("terminal_record_missing");
   }
 
   const previousTerminalId = terminalEvents.length > 1
@@ -178,7 +188,7 @@ async function resolveEligibility(
   );
   const resetsAt = latestValidResetAt(resetEvents);
   if (resetsAt === null) {
-    return ineligible("제한 해제 시각을 확인할 수 없습니다.");
+    return ineligible("reset_time_missing");
   }
 
   const toolUseId = resumeAfterLimitToolUseId(terminalEventId);
@@ -226,6 +236,7 @@ function publicEligibility(eligibility: ResumeAfterLimitEligibility) {
   return {
     eligible: eligibility.eligible,
     reason: eligibility.reason,
+    ...(eligibility.reason_code ? { reason_code: eligibility.reason_code } : {}),
     resets_at: eligibility.resets_at,
     schedule: eligibility.schedule,
   };
@@ -235,12 +246,13 @@ function scheduleResponse(schedule: SoulstreamSchedule, reused: boolean) {
   return { ...scheduleView(schedule), reused };
 }
 
-function ineligible(reason: string): { ok: true; value: ResumeAfterLimitEligibility } {
+function ineligible(reasonCode: ResumeAfterLimitReason): { ok: true; value: ResumeAfterLimitEligibility } {
   return {
     ok: true,
     value: {
       eligible: false,
-      reason,
+      reason: ineligibleReasons[reasonCode],
+      reason_code: reasonCode,
       resets_at: null,
       schedule: null,
       terminalEventId: null,

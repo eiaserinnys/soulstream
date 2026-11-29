@@ -64,6 +64,7 @@ export interface ResumeAfterLimitScheduleView {
 export interface ResumeAfterLimitEligibilityResponse {
   eligible: boolean;
   reason: string | null;
+  reason_code?: string;
   resets_at: string | null;
   schedule: ResumeAfterLimitScheduleView | null;
 }

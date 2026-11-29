@@ -59,6 +59,19 @@ export interface SessionContextMenuExtraAction {
   description?: string;
 }
 
+function resumeIneligibleReason(
+  eligibility: ResumeAfterLimitEligibilityResponse | null,
+  t: ReturnType<typeof useTranslation>["t"],
+): string | null {
+  switch (eligibility?.reason_code) {
+    case "card_policy": return t("ui.session.resumeReasons.cardPolicy");
+    case "not_limit_stopped": return t("ui.session.resumeReasons.notLimitStopped");
+    case "terminal_record_missing": return t("ui.session.resumeReasons.terminalRecordMissing");
+    case "reset_time_missing": return t("ui.session.resumeReasons.resetTimeMissing");
+    default: return eligibility?.reason ?? null;
+  }
+}
+
 type ResumeAfterLimitActionState = {
   sessionId: string;
   loading: boolean;
@@ -240,7 +253,7 @@ export function SessionContextMenu({
         ? resumeScheduleMessage(currentResumeSchedule.run_at, language, t)
         : activeResumeAfterLimit.eligibility?.eligible
           ? resetTime ? t("ui.session.limitResetsAt", { time: resetTime }) : null
-          : activeResumeAfterLimit.eligibility?.reason ?? null);
+          : resumeIneligibleReason(activeResumeAfterLimit.eligibility, t));
   const resumeExtraActions: SessionContextMenuExtraAction[] = [
     {
       label: t("ui.session.resumeAfterLimit"),

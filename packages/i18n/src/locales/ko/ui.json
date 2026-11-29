@@ -169,6 +169,12 @@
     "resumeAlreadyStarted": "이미 재개 처리가 시작되어 취소할 수 없습니다.",
     "checkingSchedule": "예약 가능 여부 확인 중…",
     "limitResetsAt": "{{time}} 해제 예정",
+    "resumeReasons": {
+      "cardPolicy": "카드 배정 정책이 새 사용량을 확인한 뒤 자동으로 재개합니다.",
+      "notLimitStopped": "현재 세션이 사용량 제한으로 중단된 상태가 아닙니다.",
+      "terminalRecordMissing": "현재 세션의 제한 중단 기록을 확인할 수 없습니다.",
+      "resetTimeMissing": "제한 해제 시각을 확인할 수 없습니다."
+    },
     "resumeAfterLimit": "리밋이 풀릴 때 재개",
     "cancelResume": "재개 예약 취소",
     "noScheduledResume": "취소할 재개 예약이 없습니다.",

@@ -204,7 +204,10 @@ describe("conversation thread API", () => {
       "프로필을 로젤린(으)로 바꿔 새 세션으로 이었습니다.",
     ]);
     const history = await app.inject({method:"GET",url:`/api/conversations/v1/threads/${thread.id}/items`});
-    expect(history.json().items.filter((item:{kind:string;id:string}) => item.kind === "notice" && item.id.startsWith("1:"))).toHaveLength(2);
+    expect(history.json().items.filter((item:{kind:string;id:string}) => item.kind === "notice" && item.id.startsWith("1:"))).toEqual([
+      expect.objectContaining({ text: fallback, display: expect.objectContaining({ code: "model_fallback" }) }),
+      expect.objectContaining({ display: { code: "profile_changed", values: { profile: "로젤린" } } }),
+    ]);
   });
   it("stores an empty searchable text when event_append receives null", async () => {
     const thread = (await ensureOk("switch-null-searchable-text")).json().thread;

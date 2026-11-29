@@ -21,7 +21,9 @@ export type Binding = {
   instruction_id: string | null; notices: ConversationNotice[]; archived: boolean;
   first_input_is_initial_instruction: boolean;
 };
-export type ConversationNotice = { id: string; text: string; at: string };
+export type ConversationDisplay = { code: string; values?: Record<string, string> };
+export type ConversationNoticeContent = { text: string; display?: ConversationDisplay };
+export type ConversationNotice = ConversationNoticeContent & { id: string; at: string };
 export type Thread = {
   id: string; external: { namespace: string; key: string }; title: string;
   model: { id: string; label: string; group?: { id: string; label: string } };
