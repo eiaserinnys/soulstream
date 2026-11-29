@@ -3,6 +3,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { createI18n } from "@soulstream/i18n";
+import { I18nextProvider } from "react-i18next";
 import type { CardNow, CardNowHistoryEntry } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardNowPanel } from "./CardNowPanel";
 
@@ -58,4 +60,17 @@ it("hides the whole turn row in the open-question variant while leaving the defa
  expect(html).not.toContain("v3-card-now-turn");
  expect(html).not.toContain("확인해 주세요");
  expect(renderToStaticMarkup(<CardNowPanel embedded now={now} itemsCount={1} activeCount={1}/>)).toContain("v3-card-now-turn");
+});
+
+it("renders the system text in the viewer's language and local 24-hour time", () => {
+ const i18n = createI18n("en");
+ const resumeAt = new Date(2026, 9, 5, 0, 15).toISOString();
+ const panel = (cardNow: CardNow) => renderToStaticMarkup(
+  <I18nextProvider i18n={i18n}><CardNowPanel now={cardNow} itemsCount={0} activeCount={0}/></I18nextProvider>,
+ );
+ expect(panel({...now, system: { code: "limitWait", params: { resumeAt } }}))
+  .toContain("Paused at the usage limit. Resumes automatically at 00:15.");
+ expect(panel({...now, system: { code: "merged", params: { cardLabel: "#42" } }}))
+  .toContain("Closed after merging into card #42.");
+ expect(panel(now)).toContain(now.text);
 });

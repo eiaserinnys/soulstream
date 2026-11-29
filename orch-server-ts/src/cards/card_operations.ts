@@ -109,7 +109,8 @@ export async function executeCardOperation(service:CardControlPlaneService,opera
     body={ ...body,snoozedUntil:parseSnoozedUntil((body as Record<string,unknown>).snoozedUntil) };
   const schema = operation === "request_card_review" && actor.actorKind === "agent"
     ? cardOperationSchemas.request_card_review.extend({ report:cardOperationSchemas.request_card_review.shape.report.unwrap() })
-    : userPatch ? updateCardUserSchema : cardOperationSchemas[operation];
+    : operation === "update_card_now" ? cardOperationSchemas.update_card_now.extend({system:z.unknown().optional()})
+      : userPatch ? updateCardUserSchema : cardOperationSchemas[operation];
   const parsed=operation === "answer_card_question" ? parseCardQuestionAnswer(body) : schema.strict().parse(body);
   if (operation === "add_card_comment") {
     const common={ ...actor,cardId:id.parse(cardId) };

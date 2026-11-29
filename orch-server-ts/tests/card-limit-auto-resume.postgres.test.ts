@@ -132,7 +132,7 @@ describe("short quota windows resume the card assignee automatically", () => {
     const card = (await cards.getCard(id))!.card;
     expect(card).toMatchObject({ status: "blocked", blocked_kind: "limit",
       blocked_detail: "사용량 한도, 17:00 자동 재개" });
-    expect(card.now).toMatchObject({ text: "사용량 한도로 멈춤, 17:00에 저절로 이어집니다", turn: "outside" });
+    expect(card.now).toMatchObject({ text: "사용량 한도로 멈춤, 17:00에 저절로 이어집니다", turn: "outside", system: { code: "limitWait", params: { resumeAt: expect.stringMatching(/T08:00:00.000Z$/) } } });
     expect(card).toMatchObject({limit_resume_session_id:"owner",limit_resume_at:new Date(BASE + 3 * HOUR),version:before.version + 1});
     expect(messages).not.toHaveBeenCalled();
   });
@@ -167,7 +167,7 @@ describe("short quota windows resume the card assignee automatically", () => {
     expect(wakes[0]![1]).toBe("한도가 풀려 재개한다. 첫 행동은 WIP 커밋이다.");
     expect((await cards.getCard(id))!.card).toMatchObject({ status: "running", blocked_kind: null,
       blocked_detail: null, queue_position_key: null });
-    expect((await cards.getCard(id))!.card.now).toMatchObject({ text: "담당이 이어서 진행합니다", turn: "agent" });
+    expect((await cards.getCard(id))!.card.now).toMatchObject({ text: "담당이 이어서 진행합니다", turn: "agent", system: { code: "limitResumed" } });
     const sent = messages.mock.calls.length;
     await dispatcher.checkLimits(); await dispatcher.drain();
     expect(messages.mock.calls.length).toBe(sent);

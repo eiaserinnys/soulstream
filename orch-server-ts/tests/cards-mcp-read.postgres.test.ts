@@ -174,7 +174,7 @@ describe("Card MCP read storage contract", () => {
     await h.sql.unsafe(
       "INSERT INTO folder_operations(id,folder_id,target_kind,target_id,operation_type,payload_json,created_at) VALUES " +
       "('pages-now-old','pas-a','card','read-pages','update_card_now',jsonb_build_object('text','옛 상황','turn','agent','ask',NULL),'2026-10-08 06:00:00.123455+00')," +
-      "('pages-now-new','pas-a','card','read-pages','update_card_now',jsonb_build_object('text','최근 상황','turn','agent','ask',NULL),'2026-10-08 06:00:00.123456+00')",
+      "('pages-now-new','pas-a','card','read-pages','update_card_now',jsonb_build_object('text','최근 상황','turn','agent','ask',NULL,'system',jsonb_build_object('code','ownerSilent')),'2026-10-08 06:00:00.123456+00')",
     );
     await h.sql.unsafe(
       "INSERT INTO sessions(session_id,folder_id,display_name,node_id,agent_id,status,card_id,created_at,updated_at) VALUES " +
@@ -200,7 +200,7 @@ describe("Card MCP read storage contract", () => {
     expect(first.sections.notes.items[0]).toMatchObject({ id: "pages-note-new", body: "노트 최신 본문 전체" });
     expect(first.sections.reports.items[0]).toMatchObject({ id: "pages-report-new", body: "보고 최신 원문 전체" });
     expect(first.sections.questions_history.items[0]).toMatchObject({ id: "pages-q-new" });
-    expect(first.sections.now_history.items[0]).toMatchObject({ id: "pages-now-new", text: "최근 상황" });
+    expect(first.sections.now_history.items[0]).toMatchObject({ id: "pages-now-new", text: "최근 상황", system: { code: "ownerSilent" } });
     expect(first.sections.sessions.items[0]).toMatchObject({ sessionId: "pages-session-new", displayName: "최근 세션" });
     expect(first.sections.attachments.items[0]).toMatchObject({ name: "첫 첨부" });
     expect(first.sections.comments.items[0]).toMatchObject({ id: "pages-comment-new" });
@@ -211,6 +211,7 @@ describe("Card MCP read storage contract", () => {
     expect(second.sections.reports.items[0]).toMatchObject({ id: "pages-report-old", body: "보고 이전 원문 전체" });
     expect(second.sections.questions_history.items[0]).toMatchObject({ id: "pages-q-old", answer: "답변 이전" });
     expect(second.sections.now_history.items[0]).toMatchObject({ id: "pages-now-old" });
+    expect(second.sections.now_history.items[0]).not.toHaveProperty("system");
     expect(second.sections.sessions.items[0]).toMatchObject({ sessionId: "pages-session-old" });
     expect(second.sections.comments.items[0]).toMatchObject({ id: "pages-comment-old" });
     expect(second.sections.attachments.items[0]).toMatchObject({ name: "둘 첨부" });

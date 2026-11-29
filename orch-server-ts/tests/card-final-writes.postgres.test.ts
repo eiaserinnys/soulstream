@@ -1,5 +1,6 @@
 import { beforeAll, afterAll, beforeEach, expect, it } from 'vitest';
 import type { CardControlPlaneService as Service } from '../src/cards/card_control_plane_service.js';
+import { executeCardOperation, serializeCardDetail } from "../src/cards/card_operations.js";
 const {CardControlPlaneService}=await import(process.env.CARD_BASELINE_SERVICE??'../src/cards/card_control_plane_service.js');
 import { createPagePostgresHarness, type PagePostgresHarness } from './page/page_postgres_harness.js';
 import { appendCardEventTx, prepareCardWorkSchema } from './card-work-postgres-fixture.js';
@@ -39,7 +40,7 @@ it.each(['replacement','archive'] as const)('baseline 54476b489 %s clears the li
  await cards.patchCard({...human,cardId,...(action==='replacement'?{assignee:{kind:'session' as const,sessionId:'replacement'}}:{archived:true})});
  const after=await row(cardId);
  expect(after).toMatchObject({status:'blocked',blocked_kind:'limit',limit_resume_session_id:null,limit_resume_at:null,version:before.version+1});
- if(action==='replacement')expect(after.now).toMatchObject({text:'담당이 바뀌어 자동 재개 예약을 해제했습니다',turn:'agent'});
+ if(action==='replacement')expect(after.now).toMatchObject({text:'담당이 바뀌어 자동 재개 예약을 해제했습니다',turn:'agent', system: { code:'assignmentChanged' }});
  else expect(after.now).toEqual(before.now);
 });
 it('baseline 54476b489 unarchive allocates a missing number and preserves an existing number',async()=>{
@@ -74,4 +75,21 @@ for(const method of ['bulk','update','merge','settings'] as const)it(`baseline 5
   await cards.mergeCards({...actor,targetCardId:target,sourceCardIds:[cardId]},async()=>{});
   expect(await row(cardId)).toMatchObject({status:'cancelled'});
  }
+});
+
+it("round-trips coded and legacy now history and clears the code on an assignee overwrite", async () => {
+ const cardId = await create();
+ const owner = { actorKind: "agent" as const, actorSessionId: "owner" };
+ const system = { code: "assigneeError" } as const;
+ await cards.updateCardNow({ ...owner, cardId, now: "기존 상황", turn: "agent" });
+ await cards.updateCardNow({ actorKind: "system", actorSessionId: null, cardId, now: "담당 세션이 오류로 끝나 멈췄습니다", turn: "outside", system });
+ let detail = serializeCardDetail((await cards.getCard(cardId))!);
+ expect(detail.card.now).toMatchObject({ system });
+ expect(detail.nowHistory[0]).not.toHaveProperty("system");
+ expect(detail.nowHistory[1]).toMatchObject({ system });
+ await executeCardOperation(cards, "update_card_now", { now: "직접 적은 상황", turn: "agent", system, idempotencyKey: "now-overwrite" }, cardId, owner);
+ detail = serializeCardDetail((await cards.getCard(cardId))!);
+ expect(detail.card.now).toMatchObject({ text: "직접 적은 상황" });
+ expect(detail.card.now).not.toHaveProperty("system");
+ expect(detail.nowHistory.at(-1)).not.toHaveProperty("system");
 });

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { FolderContentSqlResolver } from "../board/folder_content_sql.js";
-import { makeCardNow } from "../cards/card_item_rules.js";
+import { assignmentChangedCardNow } from "../cards/card_item_rules.js";
 import { patchCardTx } from "../cards/control_plane/card_patch.js";
 import type { CardRow } from "../cards/control_plane/card_types.js";
 import { appendFolderOperation } from "../folders/folder_operation_store.js";
@@ -46,11 +46,7 @@ export class SessionDeletionRepository implements SessionDeletionRepositoryPort 
         SELECT * FROM cards WHERE limit_resume_session_id = ${input.sessionId} FOR UPDATE
       `;
       for (const card of cards) {
-        const now = makeCardNow(
-          { text: "담당이 바뀌어 자동 재개 예약을 해제했습니다", turn: "agent" },
-          new Date().toISOString(),
-          null,
-        );
+        const now = assignmentChangedCardNow(new Date().toISOString(), null);
         await patchCardTx(transaction, card, {
           limit_resume_session_id: null,
           limit_resume_at: null,

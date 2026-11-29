@@ -23589,7 +23589,13 @@
           "text": "#30 카드에 합쳐 닫았습니다",
           "turn": "outside",
           "sessionId": "other",
-          "updatedAt": "2026-11-11T14:16:51.818Z"
+          "updatedAt": "2026-11-11T14:16:51.818Z",
+          "system": {
+            "code": "merged",
+            "params": {
+              "cardLabel": "#30"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -53307,7 +53313,14 @@
           "text": "배포 확인, 11월 12일 00:16에 다시 확인",
           "turn": "outside",
           "sessionId": null,
-          "updatedAt": "2026-11-11T14:16:56.869Z"
+          "updatedAt": "2026-11-11T14:16:56.869Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:16:56.842Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -53385,7 +53398,14 @@
                   "text": "배포 확인, 11월 12일 00:16에 다시 확인",
                   "turn": "outside",
                   "sessionId": null,
-                  "updatedAt": "2026-11-11T14:16:56.869Z"
+                  "updatedAt": "2026-11-11T14:16:56.869Z",
+                  "system": {
+                    "code": "verificationWait",
+                    "params": {
+                      "waitingFor": "배포 확인",
+                      "wakeAt": "2026-11-11T15:16:56.842Z"
+                    }
+                  }
                 },
                 "brief": "",
                 "blocked_kind": null,
@@ -55313,7 +55333,14 @@
           "text": "배포 확인, 11월 12일 00:16에 다시 확인",
           "turn": "outside",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:16:57.220Z"
+          "updatedAt": "2026-11-11T14:16:57.220Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:16:57.152Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -55391,7 +55418,14 @@
                   "text": "배포 확인, 11월 12일 00:16에 다시 확인",
                   "turn": "outside",
                   "sessionId": "owner",
-                  "updatedAt": "2026-11-11T14:16:57.220Z"
+                  "updatedAt": "2026-11-11T14:16:57.220Z",
+                  "system": {
+                    "code": "verificationWait",
+                    "params": {
+                      "waitingFor": "배포 확인",
+                      "wakeAt": "2026-11-11T15:16:57.152Z"
+                    }
+                  }
                 },
                 "brief": "",
                 "blocked_kind": null,
@@ -69220,7 +69254,13 @@
           "text": "사용량 한도로 멈춤, 00:16에 저절로 이어집니다",
           "turn": "outside",
           "sessionId": null,
-          "updatedAt": "2026-11-11T14:16:59.741Z"
+          "updatedAt": "2026-11-11T14:16:59.741Z",
+          "system": {
+            "code": "limitWait",
+            "params": {
+              "resumeAt": "2026-11-11T15:16:59.419Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": "limit",
@@ -69298,7 +69338,13 @@
                   "text": "사용량 한도로 멈춤, 00:16에 저절로 이어집니다",
                   "turn": "outside",
                   "sessionId": null,
-                  "updatedAt": "2026-11-11T14:16:59.741Z"
+                  "updatedAt": "2026-11-11T14:16:59.741Z",
+                  "system": {
+                    "code": "limitWait",
+                    "params": {
+                      "resumeAt": "2026-11-11T15:16:59.419Z"
+                    }
+                  }
                 },
                 "brief": "",
                 "blocked_kind": "limit",
@@ -104276,7 +104322,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": null,
-          "updatedAt": "2026-11-11T14:17:07.572Z"
+          "updatedAt": "2026-11-11T14:17:07.572Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:07.532Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -104354,7 +104407,14 @@
                   "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                   "turn": "outside",
                   "sessionId": null,
-                  "updatedAt": "2026-11-11T14:17:07.572Z"
+                  "updatedAt": "2026-11-11T14:17:07.572Z",
+                  "system": {
+                    "code": "verificationWait",
+                    "params": {
+                      "waitingFor": "배포 확인",
+                      "wakeAt": "2026-11-11T15:17:07.532Z"
+                    }
+                  }
                 },
                 "brief": "",
                 "blocked_kind": null,
@@ -104633,7 +104693,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "outside",
                 "sessionId": null,
-                "updatedAt": "2026-11-11T14:17:07.572Z"
+                "updatedAt": "2026-11-11T14:17:07.572Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:07.532Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": null,
@@ -104847,7 +104914,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": null,
-          "updatedAt": "2026-11-11T14:17:07.572Z"
+          "updatedAt": "2026-11-11T14:17:07.572Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:07.532Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -104896,7 +104970,10 @@
           "text": "담당이 기다리던 것을 확인합니다",
           "turn": "agent",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:07.679Z"
+          "updatedAt": "2026-11-11T14:17:07.679Z",
+          "system": {
+            "code": "verificationResumed"
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -104974,7 +105051,10 @@
                   "text": "담당이 기다리던 것을 확인합니다",
                   "turn": "agent",
                   "sessionId": "owner",
-                  "updatedAt": "2026-11-11T14:17:07.679Z"
+                  "updatedAt": "2026-11-11T14:17:07.679Z",
+                  "system": {
+                    "code": "verificationResumed"
+                  }
                 },
                 "brief": "",
                 "blocked_kind": null,
@@ -106900,7 +106980,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": null,
-          "updatedAt": "2026-11-11T14:17:08.078Z"
+          "updatedAt": "2026-11-11T14:17:08.078Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:08.051Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -106978,7 +107065,14 @@
                   "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                   "turn": "outside",
                   "sessionId": null,
-                  "updatedAt": "2026-11-11T14:17:08.078Z"
+                  "updatedAt": "2026-11-11T14:17:08.078Z",
+                  "system": {
+                    "code": "verificationWait",
+                    "params": {
+                      "waitingFor": "배포 확인",
+                      "wakeAt": "2026-11-11T15:17:08.051Z"
+                    }
+                  }
                 },
                 "brief": "",
                 "blocked_kind": null,
@@ -107261,7 +107355,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "outside",
                 "sessionId": null,
-                "updatedAt": "2026-11-11T14:17:08.078Z"
+                "updatedAt": "2026-11-11T14:17:08.078Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:08.051Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": null,
@@ -107475,7 +107576,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": null,
-          "updatedAt": "2026-11-11T14:17:08.078Z"
+          "updatedAt": "2026-11-11T14:17:08.078Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:08.051Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -107524,7 +107632,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": null,
-          "updatedAt": "2026-11-11T14:17:08.078Z"
+          "updatedAt": "2026-11-11T14:17:08.078Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:08.051Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": "no_report",
@@ -107602,7 +107717,14 @@
                   "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                   "turn": "outside",
                   "sessionId": null,
-                  "updatedAt": "2026-11-11T14:17:08.078Z"
+                  "updatedAt": "2026-11-11T14:17:08.078Z",
+                  "system": {
+                    "code": "verificationWait",
+                    "params": {
+                      "waitingFor": "배포 확인",
+                      "wakeAt": "2026-11-11T15:17:08.051Z"
+                    }
+                  }
                 },
                 "brief": "",
                 "blocked_kind": "no_report",
@@ -114901,7 +115023,13 @@
           "text": "사용량 한도로 멈춤, 00:17에 저절로 이어집니다",
           "turn": "outside",
           "sessionId": null,
-          "updatedAt": "2026-11-11T14:17:09.943Z"
+          "updatedAt": "2026-11-11T14:17:09.943Z",
+          "system": {
+            "code": "limitWait",
+            "params": {
+              "resumeAt": "2026-11-11T15:17:09.390Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": "limit",
@@ -114979,7 +115107,13 @@
                   "text": "사용량 한도로 멈춤, 00:17에 저절로 이어집니다",
                   "turn": "outside",
                   "sessionId": null,
-                  "updatedAt": "2026-11-11T14:17:09.943Z"
+                  "updatedAt": "2026-11-11T14:17:09.943Z",
+                  "system": {
+                    "code": "limitWait",
+                    "params": {
+                      "resumeAt": "2026-11-11T15:17:09.390Z"
+                    }
+                  }
                 },
                 "brief": "",
                 "blocked_kind": "limit",
@@ -115257,7 +115391,13 @@
                 "text": "사용량 한도로 멈춤, 00:17에 저절로 이어집니다",
                 "turn": "outside",
                 "sessionId": null,
-                "updatedAt": "2026-11-11T14:17:09.943Z"
+                "updatedAt": "2026-11-11T14:17:09.943Z",
+                "system": {
+                  "code": "limitWait",
+                  "params": {
+                    "resumeAt": "2026-11-11T15:17:09.390Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": "limit",
@@ -115469,7 +115609,13 @@
           "text": "사용량 한도로 멈춤, 00:17에 저절로 이어집니다",
           "turn": "outside",
           "sessionId": null,
-          "updatedAt": "2026-11-11T14:17:09.943Z"
+          "updatedAt": "2026-11-11T14:17:09.943Z",
+          "system": {
+            "code": "limitWait",
+            "params": {
+              "resumeAt": "2026-11-11T15:17:09.390Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": "limit",
@@ -115518,7 +115664,10 @@
           "text": "담당이 이어서 진행합니다",
           "turn": "agent",
           "sessionId": null,
-          "updatedAt": "2026-11-11T14:17:10.036Z"
+          "updatedAt": "2026-11-11T14:17:10.036Z",
+          "system": {
+            "code": "limitResumed"
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -115596,7 +115745,10 @@
                   "text": "담당이 이어서 진행합니다",
                   "turn": "agent",
                   "sessionId": null,
-                  "updatedAt": "2026-11-11T14:17:10.036Z"
+                  "updatedAt": "2026-11-11T14:17:10.036Z",
+                  "system": {
+                    "code": "limitResumed"
+                  }
                 },
                 "brief": "",
                 "blocked_kind": null,
@@ -146769,7 +146921,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.627Z"
+          "updatedAt": "2026-11-11T14:17:13.627Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -146847,7 +147006,14 @@
                   "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                   "turn": "outside",
                   "sessionId": "owner",
-                  "updatedAt": "2026-11-11T14:17:13.627Z"
+                  "updatedAt": "2026-11-11T14:17:13.627Z",
+                  "system": {
+                    "code": "verificationWait",
+                    "params": {
+                      "waitingFor": "배포 확인",
+                      "wakeAt": "2026-11-11T15:17:13.604Z"
+                    }
+                  }
                 },
                 "brief": "",
                 "blocked_kind": null,
@@ -147126,7 +147292,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "outside",
                 "sessionId": "owner",
-                "updatedAt": "2026-11-11T14:17:13.627Z"
+                "updatedAt": "2026-11-11T14:17:13.627Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:13.604Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": null,
@@ -147440,7 +147613,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.627Z"
+          "updatedAt": "2026-11-11T14:17:13.627Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -147489,7 +147669,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.627Z"
+          "updatedAt": "2026-11-11T14:17:13.627Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -147744,7 +147931,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "outside",
                 "sessionId": "owner",
-                "updatedAt": "2026-11-11T14:17:13.627Z"
+                "updatedAt": "2026-11-11T14:17:13.627Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:13.604Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": null,
@@ -148058,7 +148252,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.627Z"
+          "updatedAt": "2026-11-11T14:17:13.627Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -148107,7 +148308,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.627Z"
+          "updatedAt": "2026-11-11T14:17:13.627Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -148185,7 +148393,14 @@
                   "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                   "turn": "outside",
                   "sessionId": "owner",
-                  "updatedAt": "2026-11-11T14:17:13.627Z"
+                  "updatedAt": "2026-11-11T14:17:13.627Z",
+                  "system": {
+                    "code": "verificationWait",
+                    "params": {
+                      "waitingFor": "배포 확인",
+                      "wakeAt": "2026-11-11T15:17:13.604Z"
+                    }
+                  }
                 },
                 "brief": "",
                 "blocked_kind": null,
@@ -148461,7 +148676,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "outside",
                 "sessionId": "owner",
-                "updatedAt": "2026-11-11T14:17:13.627Z"
+                "updatedAt": "2026-11-11T14:17:13.627Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:13.604Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": null,
@@ -148794,7 +149016,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.627Z"
+          "updatedAt": "2026-11-11T14:17:13.627Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -148843,7 +149072,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.627Z"
+          "updatedAt": "2026-11-11T14:17:13.627Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -148921,7 +149157,14 @@
                   "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                   "turn": "outside",
                   "sessionId": "owner",
-                  "updatedAt": "2026-11-11T14:17:13.627Z"
+                  "updatedAt": "2026-11-11T14:17:13.627Z",
+                  "system": {
+                    "code": "verificationWait",
+                    "params": {
+                      "waitingFor": "배포 확인",
+                      "wakeAt": "2026-11-11T15:17:13.604Z"
+                    }
+                  }
                 },
                 "brief": "",
                 "blocked_kind": null,
@@ -149200,7 +149443,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "outside",
                 "sessionId": "owner",
-                "updatedAt": "2026-11-11T14:17:13.627Z"
+                "updatedAt": "2026-11-11T14:17:13.627Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:13.604Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": null,
@@ -149552,7 +149802,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.627Z"
+          "updatedAt": "2026-11-11T14:17:13.627Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -149601,7 +149858,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.627Z"
+          "updatedAt": "2026-11-11T14:17:13.627Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -149859,7 +150123,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "outside",
                 "sessionId": "owner",
-                "updatedAt": "2026-11-11T14:17:13.627Z"
+                "updatedAt": "2026-11-11T14:17:13.627Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:13.604Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": null,
@@ -150211,7 +150482,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.627Z"
+          "updatedAt": "2026-11-11T14:17:13.627Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -150260,7 +150538,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.627Z"
+          "updatedAt": "2026-11-11T14:17:13.627Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -150519,7 +150804,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "outside",
                 "sessionId": "owner",
-                "updatedAt": "2026-11-11T14:17:13.627Z"
+                "updatedAt": "2026-11-11T14:17:13.627Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:13.604Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": null,
@@ -150871,7 +151163,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.627Z"
+          "updatedAt": "2026-11-11T14:17:13.627Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -150920,7 +151219,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.627Z"
+          "updatedAt": "2026-11-11T14:17:13.627Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -151180,7 +151486,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "outside",
                 "sessionId": "owner",
-                "updatedAt": "2026-11-11T14:17:13.627Z"
+                "updatedAt": "2026-11-11T14:17:13.627Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:13.604Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": null,
@@ -151532,7 +151845,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "outside",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.627Z"
+          "updatedAt": "2026-11-11T14:17:13.627Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -151581,7 +151901,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.817Z"
+          "updatedAt": "2026-11-11T14:17:13.817Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": "question",
@@ -151682,7 +152009,14 @@
                   "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                   "turn": "user",
                   "sessionId": "owner",
-                  "updatedAt": "2026-11-11T14:17:13.817Z"
+                  "updatedAt": "2026-11-11T14:17:13.817Z",
+                  "system": {
+                    "code": "verificationWait",
+                    "params": {
+                      "waitingFor": "배포 확인",
+                      "wakeAt": "2026-11-11T15:17:13.604Z"
+                    }
+                  }
                 },
                 "brief": "",
                 "blocked_kind": "question",
@@ -151965,7 +152299,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "user",
                 "sessionId": "owner",
-                "updatedAt": "2026-11-11T14:17:13.817Z"
+                "updatedAt": "2026-11-11T14:17:13.817Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:13.604Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": "question",
@@ -152339,7 +152680,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.817Z"
+          "updatedAt": "2026-11-11T14:17:13.817Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": "question",
@@ -152388,7 +152736,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.817Z"
+          "updatedAt": "2026-11-11T14:17:13.817Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -152512,7 +152867,14 @@
                   "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                   "turn": "user",
                   "sessionId": "owner",
-                  "updatedAt": "2026-11-11T14:17:13.817Z"
+                  "updatedAt": "2026-11-11T14:17:13.817Z",
+                  "system": {
+                    "code": "verificationWait",
+                    "params": {
+                      "waitingFor": "배포 확인",
+                      "wakeAt": "2026-11-11T15:17:13.604Z"
+                    }
+                  }
                 },
                 "brief": "",
                 "blocked_kind": null,
@@ -152791,7 +153153,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "user",
                 "sessionId": "owner",
-                "updatedAt": "2026-11-11T14:17:13.817Z"
+                "updatedAt": "2026-11-11T14:17:13.817Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:13.604Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": null,
@@ -153183,7 +153552,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.817Z"
+          "updatedAt": "2026-11-11T14:17:13.817Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -153232,7 +153608,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.817Z"
+          "updatedAt": "2026-11-11T14:17:13.817Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -153536,7 +153919,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "user",
                 "sessionId": "owner",
-                "updatedAt": "2026-11-11T14:17:13.817Z"
+                "updatedAt": "2026-11-11T14:17:13.817Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:13.604Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": null,
@@ -153928,7 +154318,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.817Z"
+          "updatedAt": "2026-11-11T14:17:13.817Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -153977,7 +154374,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.817Z"
+          "updatedAt": "2026-11-11T14:17:13.817Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -154283,7 +154687,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "user",
                 "sessionId": "owner",
-                "updatedAt": "2026-11-11T14:17:13.817Z"
+                "updatedAt": "2026-11-11T14:17:13.817Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:13.604Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": null,
@@ -154675,7 +155086,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.817Z"
+          "updatedAt": "2026-11-11T14:17:13.817Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -154724,7 +155142,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.948Z"
+          "updatedAt": "2026-11-11T14:17:13.948Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": "question",
@@ -154870,7 +155295,14 @@
                   "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                   "turn": "user",
                   "sessionId": "owner",
-                  "updatedAt": "2026-11-11T14:17:13.948Z"
+                  "updatedAt": "2026-11-11T14:17:13.948Z",
+                  "system": {
+                    "code": "verificationWait",
+                    "params": {
+                      "waitingFor": "배포 확인",
+                      "wakeAt": "2026-11-11T15:17:13.604Z"
+                    }
+                  }
                 },
                 "brief": "",
                 "blocked_kind": "question",
@@ -155152,7 +155584,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "user",
                 "sessionId": "owner",
-                "updatedAt": "2026-11-11T14:17:13.948Z"
+                "updatedAt": "2026-11-11T14:17:13.948Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:13.604Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": "question",
@@ -155566,7 +156005,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.948Z"
+          "updatedAt": "2026-11-11T14:17:13.948Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": "question",
@@ -155615,7 +156061,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.948Z"
+          "updatedAt": "2026-11-11T14:17:13.948Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -155783,7 +156236,14 @@
                   "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                   "turn": "user",
                   "sessionId": "owner",
-                  "updatedAt": "2026-11-11T14:17:13.948Z"
+                  "updatedAt": "2026-11-11T14:17:13.948Z",
+                  "system": {
+                    "code": "verificationWait",
+                    "params": {
+                      "waitingFor": "배포 확인",
+                      "wakeAt": "2026-11-11T15:17:13.604Z"
+                    }
+                  }
                 },
                 "brief": "",
                 "blocked_kind": null,
@@ -156062,7 +156522,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "user",
                 "sessionId": "owner",
-                "updatedAt": "2026-11-11T14:17:13.948Z"
+                "updatedAt": "2026-11-11T14:17:13.948Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:13.604Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": null,
@@ -156494,7 +156961,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.948Z"
+          "updatedAt": "2026-11-11T14:17:13.948Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -156543,7 +157017,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.948Z"
+          "updatedAt": "2026-11-11T14:17:13.948Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -156891,7 +157372,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "user",
                 "sessionId": "owner",
-                "updatedAt": "2026-11-11T14:17:13.948Z"
+                "updatedAt": "2026-11-11T14:17:13.948Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:13.604Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": null,
@@ -157323,7 +157811,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.948Z"
+          "updatedAt": "2026-11-11T14:17:13.948Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -157372,7 +157867,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.948Z"
+          "updatedAt": "2026-11-11T14:17:13.948Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -157721,7 +158223,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "user",
                 "sessionId": "owner",
-                "updatedAt": "2026-11-11T14:17:13.948Z"
+                "updatedAt": "2026-11-11T14:17:13.948Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:13.604Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": null,
@@ -158153,7 +158662,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.948Z"
+          "updatedAt": "2026-11-11T14:17:13.948Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -158202,7 +158718,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.948Z"
+          "updatedAt": "2026-11-11T14:17:13.948Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -158550,7 +159073,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "user",
                 "sessionId": "owner",
-                "updatedAt": "2026-11-11T14:17:13.948Z"
+                "updatedAt": "2026-11-11T14:17:13.948Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:13.604Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": null,
@@ -158982,7 +159512,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.948Z"
+          "updatedAt": "2026-11-11T14:17:13.948Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -159031,7 +159568,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.948Z"
+          "updatedAt": "2026-11-11T14:17:13.948Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -159382,7 +159926,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "user",
                 "sessionId": "owner",
-                "updatedAt": "2026-11-11T14:17:13.948Z"
+                "updatedAt": "2026-11-11T14:17:13.948Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:13.604Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": null,
@@ -159814,7 +160365,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.948Z"
+          "updatedAt": "2026-11-11T14:17:13.948Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -159863,7 +160421,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.948Z"
+          "updatedAt": "2026-11-11T14:17:13.948Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -160213,7 +160778,14 @@
                 "text": "배포 확인, 11월 12일 00:17에 다시 확인",
                 "turn": "user",
                 "sessionId": "owner",
-                "updatedAt": "2026-11-11T14:17:13.948Z"
+                "updatedAt": "2026-11-11T14:17:13.948Z",
+                "system": {
+                  "code": "verificationWait",
+                  "params": {
+                    "waitingFor": "배포 확인",
+                    "wakeAt": "2026-11-11T15:17:13.604Z"
+                  }
+                }
               },
               "brief": "",
               "blocked_kind": null,
@@ -160645,7 +161217,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.948Z"
+          "updatedAt": "2026-11-11T14:17:13.948Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,
@@ -160694,7 +161273,14 @@
           "text": "배포 확인, 11월 12일 00:17에 다시 확인",
           "turn": "user",
           "sessionId": "owner",
-          "updatedAt": "2026-11-11T14:17:13.948Z"
+          "updatedAt": "2026-11-11T14:17:13.948Z",
+          "system": {
+            "code": "verificationWait",
+            "params": {
+              "waitingFor": "배포 확인",
+              "wakeAt": "2026-11-11T15:17:13.604Z"
+            }
+          }
         },
         "brief": "",
         "blocked_kind": null,

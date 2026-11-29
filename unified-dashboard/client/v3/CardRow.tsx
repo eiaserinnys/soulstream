@@ -1,3 +1,4 @@
+import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
 import { useTranslation } from "react-i18next";
 import { memo, type ReactElement, type ReactNode, type RefObject, useRef } from "react";
 import { ProfileAvatar, useAgentPortraitUrlResolver, useDashboardStore, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
@@ -56,7 +57,7 @@ export function CardRowView({card,folderLabel,handle,assignee,detail,onOpen,comp
  const latestReport=detail?.reports.reduce((latest,report)=>!latest||report.createdAt>latest.createdAt?report:latest,detail.reports[0]);
  const latestComment=detail?.comments?.reduce((latest,comment)=>!latest||comment.createdAt>latest.createdAt?comment:latest,detail.comments[0]);
  const source=card.latestActivity ? cardActivityPreview(card.latestActivity) : card.latestActivity===null ? card.request??"" : latestReport?.title??latestComment?.body??card.request??"";
- const preview=singleLinePreview((card.now?.text??source).split(/\r?\n/)[0],TASK_TITLE_PREVIEW_LENGTH);
+ const preview=singleLinePreview((card.now?cardNowText(card.now,t):source).split(/\r?\n/)[0],TASK_TITLE_PREVIEW_LENGTH);
  const itemSummary=summarizeCardItems(card.items,pendingConfirmations);
  const hasItems=Boolean(card.items?.length);
  const cardTurn=card.now?.turn==="user"?[itemSummary.toReviewCount>0?t("cards.toReviewCount",{count:itemSummary.toReviewCount}):null,card.now.ask].filter(Boolean).join(", ")||undefined:undefined;

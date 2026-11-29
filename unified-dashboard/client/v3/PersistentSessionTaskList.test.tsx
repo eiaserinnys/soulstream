@@ -66,7 +66,7 @@ afterEach(async () => {
 describe("persistent session task list", () => {
   it("선행 대기 문구를 툴팁에 보이고 멈춘 카드 행에 경고를 표시한다", async () => {
     const card: CardRow = {...baseCard("dependency", "queued"), dependsOn:[{id:"ahead",number:12,title:"선행",status:"cancelled",archived:false,met:false}]};
-    expect(persistentTaskTooltipContent(card, false)).toEqual({dependency:"선행 취소됨 #12"});
+    expect(persistentTaskTooltipContent(card, false, t)).toEqual({dependency:"선행 취소됨 #12"});
     await act(() => root.render(<CardRowView card={card} variant="summary" onOpen={()=>{}}/>));
     const alert = container.querySelector('[aria-label="선행 취소됨 #12"]');
     expect(alert).not.toBeNull();
@@ -88,16 +88,16 @@ describe("persistent session task list", () => {
       now: { text: "현재 진행", turn: "user" as const, ask: "확인 요청", updatedAt: "2026-10-14T00:00:00Z", sessionId: "session" },
     };
 
-    expect(persistentTaskTooltipContent(card, true)).toEqual({
+    expect(persistentTaskTooltipContent(card, true, t)).toEqual({
       title: "PAS 카드 목록 호버 툴팁", now: "현재 진행", ask: "확인 요청",
     });
-    expect(persistentTaskTooltipContent(card, false)).toEqual({ now: "현재 진행", ask: "확인 요청" });
-    expect(persistentTaskTooltipContent({ ...card, now: { ...card.now, turn: "agent" } }, false))
+    expect(persistentTaskTooltipContent(card, false, t)).toEqual({ now: "현재 진행", ask: "확인 요청" });
+    expect(persistentTaskTooltipContent({ ...card, now: { ...card.now, turn: "agent" } }, false, t))
       .toEqual({ now: "현재 진행" });
-    expect(persistentTaskTooltipContent({ ...card, now: { ...card.now, text: "", ask: "   " } }, false)).toBeNull();
-    expect(persistentTaskTooltipContent({ ...card, now: { ...card.now, text: "", ask: "다음 확인" } }, false))
+    expect(persistentTaskTooltipContent({ ...card, now: { ...card.now, text: "", ask: "   " } }, false, t)).toBeNull();
+    expect(persistentTaskTooltipContent({ ...card, now: { ...card.now, text: "", ask: "다음 확인" } }, false, t))
       .toEqual({ ask: "다음 확인" });
-    expect(persistentTaskTooltipContent({ ...card, now: null }, false, question("selected", "2026-10-14T10:00:00Z", ["계속"])))
+    expect(persistentTaskTooltipContent({ ...card, now: null }, false, t, question("selected", "2026-10-14T10:00:00Z", ["계속"])))
       .toEqual({ ask: "질문 selected" });
   });
 
@@ -108,7 +108,7 @@ describe("persistent session task list", () => {
       question("latest-open", "2026-10-14T09:00:00Z", ["계속", "보류"]),
     ]);
     expect(latestUnansweredTooltipQuestion(detail)).toEqual(detail.questions[2]);
-    expect(persistentTaskTooltipContent({ ...detail.card, now: { text: "진행", turn: "user", ask: "질문 latest-open", updatedAt: "2026-10-14T10:00:00Z", sessionId: "session" } }, false, detail.questions[2])?.ask)
+    expect(persistentTaskTooltipContent({ ...detail.card, now: { text: "진행", turn: "user", ask: "질문 latest-open", updatedAt: "2026-10-14T10:00:00Z", sessionId: "session" } }, false, t, detail.questions[2])?.ask)
       .toBe("질문 latest-open");
     const twoOpen = cardDetail(detail.card, [
       question("older-open", "2026-10-13T10:00:00Z", ["이전 선택지"]),
@@ -117,7 +117,7 @@ describe("persistent session task list", () => {
     const afterLatestAnswer = cardDetail(detail.card, [twoOpen.questions[0]!, question("latest-open", "2026-10-14T10:00:00Z", ["계속", "보류"], "완료")]);
     const nextQuestion = latestUnansweredTooltipQuestion(afterLatestAnswer)!;
     expect(nextQuestion.id).toBe("older-open");
-    expect(persistentTaskTooltipContent({ ...detail.card, now: { text: "진행", turn: "user", ask: "질문 latest-open", updatedAt: "2026-10-14T10:00:00Z", sessionId: "session" } }, false, nextQuestion)?.ask)
+    expect(persistentTaskTooltipContent({ ...detail.card, now: { text: "진행", turn: "user", ask: "질문 latest-open", updatedAt: "2026-10-14T10:00:00Z", sessionId: "session" } }, false, t, nextQuestion)?.ask)
       .toBe("질문 older-open");
     expect(latestUnansweredTooltipQuestion(cardDetail(detail.card, [question("free", "2026-10-14T10:00:00Z", null)]))?.options).toBeNull();
     expect(latestUnansweredTooltipQuestion(cardDetail(detail.card, [question("done", "2026-10-14T10:00:00Z", ["답"], "완료")]))).toBeNull();

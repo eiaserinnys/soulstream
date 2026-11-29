@@ -35,7 +35,7 @@ it("clears a limit reservation and records the change when deleting its assigned
   expect(card).toMatchObject({
     assignee_session_id: null, limit_resume_session_id: null, limit_resume_at: null,
     status: "blocked", blocked_kind: "limit", version: 5,
-    now: { text: "담당이 바뀌어 자동 재개 예약을 해제했습니다", turn: "agent", ask: null, sessionId: null },
+    now: { text: "담당이 바뀌어 자동 재개 예약을 해제했습니다", turn: "agent", ask: null, sessionId: null, system: { code: "assignmentChanged" } },
   });
   expect(card!.now.updatedAt).toEqual(expect.any(String));
   const operations = await sql`SELECT * FROM folder_operations WHERE target_id='reserved-card'`;

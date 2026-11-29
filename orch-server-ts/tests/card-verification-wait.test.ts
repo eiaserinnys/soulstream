@@ -58,7 +58,7 @@ describe("verification wait display", () => {
 
   it("writes the board now line with turn outside and no ask", () => {
     expect(verificationWaitNow("배포 확인", new Date("2026-11-11T12:30:00+09:00"), now, "session-1")).toEqual({
-      text: "배포 확인, 12:30에 다시 확인", turn: "outside", ask: null, updatedAt: now.toISOString(), sessionId: "session-1",
+      text: "배포 확인, 12:30에 다시 확인", turn: "outside", ask: null, updatedAt: now.toISOString(), sessionId: "session-1", system: { code: "verificationWait", params: { waitingFor: "배포 확인", wakeAt: "2026-11-11T03:30:00.000Z" } },
     });
   });
 });

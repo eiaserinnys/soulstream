@@ -1,3 +1,4 @@
+import type { CardNowSystem } from "@soulstream/wire-schema/card-now";
 import type { CardItemDisplay } from "@soulstream/wire-schema/card-item-display";
 export type CardItemState = "todo" | "doing" | "done" | "dropped";
 export type CardItemEvidence = { type: "image" | "link"; label: string } & (
@@ -27,6 +28,7 @@ export type CardNow = {
   ask: string | null;
   updatedAt: string;
   sessionId: string | null;
+  system?: CardNowSystem;
 };
 
 const IDENTIFIER_MESSAGE = "식별자는 노트에 적으세요(add_card_note). 링크는 증거에 다세요";
@@ -211,12 +213,16 @@ export function openCardItemFix(current: readonly CardItem[], itemId: number): C
 
 export type MakeCardNowInput = { text: string; turn: CardNowTurn; ask?: string };
 
-export function makeCardNow(input: MakeCardNowInput, at: string, sessionId: string | null): CardNow {
+export function makeCardNow(input: MakeCardNowInput, at: string, sessionId: string | null, system?: CardNowSystem): CardNow {
   const text = assertShortCardText("now", input.text, 60);
   if (input.turn === "user" && (input.ask === undefined || input.ask.trim().length === 0))
     invalidCardRequest(ASK_REQUIRED_MESSAGE);
   const ask = input.ask === undefined ? null : assertShortCardText("ask", input.ask, 60);
-  return { text, turn: input.turn, ask, updatedAt: at, sessionId };
+  return { text, turn: input.turn, ask, updatedAt: at, sessionId, ...(system && { system }) };
+}
+
+export function assignmentChangedCardNow(at: string, sessionId: string | null): CardNow {
+  return makeCardNow({ text: "담당이 바뀌어 자동 재개 예약을 해제했습니다", turn: "agent" }, at, sessionId, { code: "assignmentChanged" });
 }
 
 export function reviewCardNow(current: CardNow | null, ask: string | undefined, at: string, sessionId: string | null): CardNow | null {

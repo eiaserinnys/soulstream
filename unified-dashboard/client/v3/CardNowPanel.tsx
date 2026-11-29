@@ -1,3 +1,4 @@
+import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
 import { formatTime } from "./CardCheckItemRow";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -6,7 +7,7 @@ import type { CardNow, CardNowHistoryEntry } from "@seosoyoung/soul-ui/cards/car
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import "./v3-card-check-items.css";
 
-interface NowSlot { key:string; text:string; turn:CardNow["turn"]; ask:string|null; at:string }
+interface NowSlot extends CardNowHistoryEntry { key:string }
 interface NowPanelProps {hideTurn?:boolean;embedded?:boolean;now?:CardNow|null;nowHistory?:readonly CardNowHistoryEntry[]|null;itemsCount:number;activeCount:number;onComplete?():void;pending?:boolean}
 
 export function CardNowPanel(props: NowPanelProps) {
@@ -18,9 +19,8 @@ function CardNowPanelView({now,nowHistory=[],itemsCount,activeCount,onComplete,p
  const [selectedAt,setSelectedAt]=useState<string|null>(null);
  const [height,setHeight]=useState<number|null>(null);
  const stored=nowHistory??[];
- const slots:NowSlot[]=stored.length?[...stored.slice(0,-1).map((entry,index)=>({key:`${entry.at}:${index}`,text:entry.text,turn:entry.turn,ask:entry.ask,at:entry.at})),
-  {key:`now:${now.updatedAt}`,text:now.text,turn:now.turn,ask:now.ask,at:now.updatedAt}]:
-  [{key:`now:${now.updatedAt}`,text:now.text,turn:now.turn,ask:now.ask,at:now.updatedAt}];
+ const current:NowSlot={...now,key:`now:${now.updatedAt}`,at:now.updatedAt};
+ const slots:NowSlot[]=[...stored.slice(0,-1).map((entry,index)=>({...entry,key:`${entry.at}:${index}`})),current];
  const index=selectedAt===null?slots.length-1:Math.max(0,slots.findIndex(slot=>slot.key===selectedAt));
  const latest=index===slots.length-1,entry=latest?slots.at(-1)!:slots[index];
  const hasNavigation=stored.length>1;
@@ -41,7 +41,6 @@ function CardNowPanelView({now,nowHistory=[],itemsCount,activeCount,onComplete,p
   return ()=>resize.disconnect();
  },[selectedAt,now,stored]);
  const style:CSSProperties|undefined=height?{height}:undefined;
- const current:NowSlot={key:`measure:${now.updatedAt}`,text:now.text,turn:now.turn,ask:now.ask,at:now.updatedAt};
  return <div className="v3-card-now-frame"><section ref={panel} className={`v3-card-now-panel${latest?"":" v3-card-now-panel--past"}`} style={style} data-testid="card-now-panel" data-now-view={latest?"current":"past"}>
   <NowPanelContents entry={entry} index={index} total={slots.length} latest={latest} hasNavigation={hasNavigation} allChecked={allChecked}
    onPrevious={()=>move(index-1)} onNext={()=>move(index+1)} onLatest={()=>move(slots.length-1)} onComplete={onComplete} pending={pending} hideTurn={hideTurn}/>
@@ -67,7 +66,7 @@ function NowPanelContents({entry,index,total,latest,hasNavigation,allChecked,onP
     <DashboardIconCap size="small" label={t("cards.nextUpdate")} disabled={latest} onClick={onNext}><ArrowRight className="h-4 w-4"/></DashboardIconCap>
    </div>:null}
   </div>
-  <p className="v3-card-now-text">{entry.text}</p>
+  <p className="v3-card-now-text">{cardNowText(entry,t)}</p>
   {latest?(hideTurn?null:<div className={`v3-card-now-turn v3-card-now-turn--${allChecked?"complete":entry.turn}`} role="group" aria-label={allChecked?t("cards.allConfirmed"):turnLabel(entry.turn,t)}>
    {allChecked?<><strong>{t("cards.allConfirmed")}</strong><span>{t("cards.completePrompt")}</span>
     <Button size="default" variant="ghost" className="v3-card-now-complete" disabled={pending||!onComplete} onClick={onComplete}>{t("cards.complete")}</Button></>

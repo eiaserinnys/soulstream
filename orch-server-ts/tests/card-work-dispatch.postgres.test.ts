@@ -174,7 +174,7 @@ describe("card work dispatch transaction contracts", () => {
     expect((await h.sql`SELECT assignee_session_id,node_id,model_preset,request FROM cards WHERE id=${cardId}`)[0])
       .toEqual({assignee_session_id:request.session_id,node_id:"node-b",model_preset:"model-b",request:"보존할 요청"});
     expect((await h.sql`SELECT status,limit_resume_session_id,limit_resume_at,now FROM cards WHERE id=${cardId}`)[0])
-      .toMatchObject({status:"blocked",limit_resume_session_id:null,limit_resume_at:null,now:{text:"담당이 바뀌어 자동 재개 예약을 해제했습니다"}});
+      .toMatchObject({status:"blocked",limit_resume_session_id:null,limit_resume_at:null,now:{text:"담당이 바뀌어 자동 재개 예약을 해제했습니다", system: { code:"assignmentChanged" }}});
     expect((await h.sql`SELECT caller_session_id FROM sessions WHERE session_id=${childId}`)[0]!.caller_session_id).toBe(request.session_id);
     expect((await h.sql`SELECT caller_session_id FROM sessions WHERE session_id=${otherId}`)[0]!.caller_session_id).toBe(oldId);
     const op=(await h.sql`SELECT actor_session_id,payload_json FROM folder_operations WHERE target_id=${cardId} AND operation_type='update_card'`)[0]!;

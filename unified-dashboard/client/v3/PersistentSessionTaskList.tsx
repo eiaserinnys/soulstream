@@ -1,3 +1,4 @@
+import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
 import { useTranslation } from "react-i18next";
 import type { CardDetail, CardQuestion, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { Button, DisclosureActionIcon, FrameLoading } from "@seosoyoung/soul-ui";
@@ -18,12 +19,13 @@ const TASK_GROUPS_STORAGE_KEY = "soulstream:pas-task-groups:v1";
 export interface PersistentSessionTaskGroup { status: TaskStatus; label: string; cards: CardRow[] }
 export interface PersistentTaskTooltipContent { title?: string; now?: string; ask?: string; dependency?: string }
 
-export function persistentTaskTooltipContent(card: CardRow, titleTruncated: boolean, question?: CardQuestion | null): PersistentTaskTooltipContent | null {
+export function persistentTaskTooltipContent(card: CardRow, titleTruncated: boolean, t: ReturnType<typeof useTranslation>["t"], question?: CardQuestion | null): PersistentTaskTooltipContent | null {
   const content: PersistentTaskTooltipContent = {};
   const dependency=cardDependencyDisplay(card.status,card.dependsOn);
   if(dependency) content.dependency=dependency.text;
   if (titleTruncated) content.title = card.title;
-  if (card.now?.text.trim()) content.now = card.now.text;
+  const nowText = card.now && cardNowText(card.now, t);
+  if (nowText?.trim()) content.now = nowText;
   if (question?.text.trim()) content.ask = question.text;
   else if (!question && card.now?.turn === "user" && card.now.ask?.trim()) content.ask = card.now.ask;
   return Object.keys(content).length ? content : null;
@@ -57,6 +59,7 @@ function usePersistentTaskTooltips() {
 function PersistentTaskTooltip({ card, row, titleRef }: {
   card: CardRow; row: ReactElement; titleRef: RefObject<HTMLSpanElement | null>;
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [titleTruncated, setTitleTruncated] = useState(false);
   const [sending, setSending] = useState(false);
@@ -67,7 +70,7 @@ function PersistentTaskTooltip({ card, row, titleRef }: {
     ? latestUnansweredTooltipQuestion(currentDetail)
     : null;
   const options = question?.options?.length ? question.options : [];
-  const content = persistentTaskTooltipContent(card, titleTruncated, question);
+  const content = persistentTaskTooltipContent(card, titleTruncated, t, question);
 
   const loadQuestionDetail = () => {
     if (!isQuestionTooltipCard(card)) return;
@@ -101,7 +104,7 @@ function PersistentTaskTooltip({ card, row, titleRef }: {
     const title = titleRef.current;
     const nextTitleTruncated = Boolean(title && title.scrollWidth > title.clientWidth);
     const hasQuestionContent = card.status === "blocked" && card.blockedKind === "question";
-    if (!persistentTaskTooltipContent(card, nextTitleTruncated, question) && !hasQuestionContent) {
+    if (!persistentTaskTooltipContent(card, nextTitleTruncated, t, question) && !hasQuestionContent) {
       setOpen(false);
       return;
     }

@@ -72,7 +72,7 @@ describe.each([false, true])("담당 오류 종료 (작업 맡기기: %s)", work
       blockedDetail: `담당 세션이 오류로 끝났습니다(error_aborted): ${detail.slice(0, 200)}`, expectedVersion: 3 });
     expect(updateCardNow).toHaveBeenCalledOnce();
     expect(updateCardNow).toHaveBeenCalledWith({ actorKind: "system", actorSessionId: null,
-      cardId: CARD_ID, now: "담당 세션이 오류로 끝나 멈췄습니다", turn: "outside" });
+      cardId: CARD_ID, now: "담당 세션이 오류로 끝나 멈췄습니다", turn: "outside", system: { code: "assigneeError" } });
     expect(events.slice(0, 2)).toEqual(["block", "now"]);
     expect(sendMessage).not.toHaveBeenCalled();
   });

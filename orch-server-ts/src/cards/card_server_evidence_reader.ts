@@ -3,7 +3,7 @@ import { claimableCardSessions } from './card_assignee.js';
 import { readWorkExecution, readQueuedWork } from './card_work_lifecycle.js';
 import { readPolicyAdmission } from './card_orchestration_repository.js';
 import { readLimitAutoResumeAt, formatLimitResumeClock, type LimitResumeOwner } from './card_limit_auto_resume.js';
-import { makeCardNow } from './card_item_rules.js';
+import { assignmentChangedCardNow, makeCardNow } from './card_item_rules.js';
 import { serverCardEvidence, type ServerFenceEvidence } from './state/card_server_evidence.js';
 import { CARD_SERVER_EVIDENCE_STAGES, type ServerCardCommand, type ServerEvidenceStage } from './state/card_server_command.js';
 import type { CardBindingValues } from './state/card_write_intent.js';
@@ -56,10 +56,10 @@ export function cardServerEvidenceReader(sql:RepositorySql,card:CardRow,command:
  const bindings:Pick<CardBindingValues,'values'|'lazy'>={lazy:{
   'evidence.resumeAt':()=>input.resumeAt,
   'formatted.limitDetail':()=>input.resumeAt?`사용량 한도, ${formatLimitResumeClock(input.resumeAt)} 자동 재개`:'세션 사용량 한도',
-  'formatted.limit':()=>makeCardNow({text:`사용량 한도로 멈춤, ${formatLimitResumeClock(input.resumeAt!)}에 저절로 이어집니다`,turn:'outside'},new Date().toISOString(),null),
-  'formatted.limitResume':()=>makeCardNow({text:'담당이 이어서 진행합니다',turn:'agent'},new Date().toISOString(),null),
-  'formatted.verificationResume':()=>makeCardNow({text:'담당이 기다리던 것을 확인합니다',turn:'agent'},new Date().toISOString(),'sessionId' in command?command.sessionId:null),
-  'formatted.replacement':()=>makeCardNow({text:'담당이 바뀌어 자동 재개 예약을 해제했습니다',turn:'agent'},new Date().toISOString(),actor.actorSessionId),
+  'formatted.limit':()=>makeCardNow({text:`사용량 한도로 멈춤, ${formatLimitResumeClock(input.resumeAt!)}에 저절로 이어집니다`,turn:'outside'},new Date().toISOString(),null,{code:'limitWait',params:{resumeAt:input.resumeAt!.toISOString()}}),
+  'formatted.limitResume':()=>makeCardNow({text:'담당이 이어서 진행합니다',turn:'agent'},new Date().toISOString(),null,{code:'limitResumed'}),
+  'formatted.verificationResume':()=>makeCardNow({text:'담당이 기다리던 것을 확인합니다',turn:'agent'},new Date().toISOString(),'sessionId' in command?command.sessionId:null,{code:'verificationResumed'}),
+  'formatted.replacement':()=>assignmentChangedCardNow(new Date().toISOString(),actor.actorSessionId),
  }};
  return {
   bindings,maxDecisions:CARD_SERVER_EVIDENCE_STAGES[command.type].length+1,

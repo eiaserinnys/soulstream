@@ -24,6 +24,7 @@
     "./card-attachments": "./src/card_attachments.ts",
     "./attachments": "./src/attachments.ts",
     "./attachment-path-notes": "./src/attachment_path_notes.ts",
+    "./card-now": "./src/card_now.ts",
     "./card-colors": "./src/card_colors.ts",
     "./card-item-display": "./src/card_item_display.ts",
     "./card-dependency-display": "./src/card_dependency_display.ts",

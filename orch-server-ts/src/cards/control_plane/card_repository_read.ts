@@ -154,6 +154,7 @@ export class CardRepositoryRead {
       text:payload_json.text,
       turn:payload_json.turn,
       ask:payload_json.ask ?? null,
+      ...(payload_json.system != null && {system:payload_json.system}),
       at:created_at.toISOString(),
     }));
   }

@@ -43,6 +43,33 @@ describe("PushNotifier", () => {
     }
   });
 
+  it.each([
+    { language: "en", review: "Review requested: ", title: "Sign in to the Claude account again",
+      bodies: ["The credentials for account@example.com on node-a could no longer be renewed. Sign in again in Settings.", "The credentials for account@example.com in the central pool could no longer be renewed. Sign in again in Settings."] },
+    { language: "ja", review: "レビュー依頼：", title: "Claude アカウントへの再ログインが必要です",
+      bodies: ["node-a の account@example.com の認証情報を更新できなくなりました。設定から再ログインしてください。", "中央プールの account@example.com の認証情報を更新できなくなりました。設定から再ログインしてください。"] },
+    { language: "zh-Hans", review: "审核请求：", title: "需要重新登录 Claude 账号",
+      bodies: ["node-a 上的 account@example.com 账号凭据无法续期。请在设置中重新登录。", "中央账号池中的 account@example.com 账号凭据无法续期。请在设置中重新登录。"] },
+    ...(["ko", undefined, "lookup failure"] as const).map(language => ({
+      language, review: "검수 요청: ", title: "클로드 계정 다시 로그인 필요",
+      bodies: ["node-a의 account@example.com 계정 자격 갱신이 끊겼습니다. 설정에서 다시 로그인해 주세요.", "중앙 풀의 account@example.com 계정 자격 갱신이 끊겼습니다. 설정에서 다시 로그인해 주세요."],
+    })),
+  ] as const)("localizes review and both relogin pushes for $language", async ({ language, review, title, bodies }) => {
+    const loadRecipientLanguage = vi.fn(async (email: string) => {
+      if (language === "lookup failure") throw new Error("preferences unavailable");
+      return email === "owner@example.com" || email === "central@example.com" ? language : undefined;
+    });
+    const { notifier, provider } = createHarness({ loadRecipientLanguage });
+    const account = { accountId: "account", accountEmail: "account@example.com" };
+    await notifier.notifyCard({ nodeId: "node-a", cardId: "card-a", folderId: "folder-a", title: "Work", kind: "review" });
+    await notifier.notifyClaudeAccountRelogin({ ...account, nodeId: "node-a" });
+    await notifier.notifyCentralClaudeAccountRelogin({ ...account, ownerEmail: " central@example.com " });
+    expect(loadRecipientLanguage.mock.calls).toEqual([["owner@example.com"], ["owner@example.com"], ["central@example.com"]]);
+    expect(provider.send.mock.calls.map(([, title, body]) => [title, body])).toEqual([
+      [review + "Work", review + "Work"], [title, bodies[0]], [title, bodies[1]],
+    ]);
+  });
+
   it("warns and still sends with the Korean prefix when the recipient language lookup fails", async () => {
     const error = new Error("preferences unavailable");
     const loadRecipientLanguage = vi.fn().mockRejectedValue(error);
