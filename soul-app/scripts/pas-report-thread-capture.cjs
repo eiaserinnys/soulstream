@@ -607,9 +607,9 @@ async function runMilestones(browser, base) {
       // 글 선택: 이정표 글은 선택되고, 누르는 요소(레일 행, 결재 단추, 기술 기록 토글)는 선택되지 않는다.
       const selectable = await milestones.first().evaluate(el => getComputedStyle(el.lastElementChild).userSelect);
       assert.equal(selectable, 'text', `${label}: 이정표 글 user-select`);
-      const toggle = await page.getByLabel('기술 기록 3건').evaluate(el => getComputedStyle(el).userSelect);
+      const toggle = await page.getByLabel('경과 1건').first().evaluate(el => getComputedStyle(el).userSelect);
       const button = await page.getByTestId('pas-report-complete').evaluate(el => getComputedStyle(el).userSelect);
-      assert.notEqual(toggle, 'text', `${label}: 기술 기록 토글은 선택되면 안 됨`);
+      assert.notEqual(toggle, 'text', `${label}: 경과 토글은 선택되면 안 됨`);
       assert.notEqual(button, 'text', `${label}: 결재 단추는 선택되면 안 됨`);
       // 확인 항목 위 괘선
       await page.getByTestId('pas-report-items').scrollIntoViewIfNeeded();
@@ -620,7 +620,7 @@ async function runMilestones(browser, base) {
         ruleContrast = Math.max(ruleContrast, await pixelContrast(page, { x: itemsRect.x + itemsRect.width / 2, y: itemsRect.y + offset }, { x: itemsRect.x + itemsRect.width / 2, y: itemsRect.y - 6 }));
       }
       assert.ok(ruleContrast >= 2, `${label}: 확인 항목 위 괘선 대비 ${round(ruleContrast)}:1 < 2:1`);
-      if (vp.name === 'phone-390') rows.push(`${label}: 확인 항목 위 괘선 대비 ${round(ruleContrast)}:1, 이정표 글 user-select ${selectable}, 기술 기록 토글 ${toggle}, 결재 단추 ${button}`);
+      if (vp.name === 'phone-390') rows.push(`${label}: 확인 항목 위 괘선 대비 ${round(ruleContrast)}:1, 이정표 글 user-select ${selectable}, 경과 토글 ${toggle}, 결재 단추 ${button}`);
       await context.close();
     }
   }

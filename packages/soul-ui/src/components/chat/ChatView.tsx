@@ -85,6 +85,7 @@ export interface ChatViewProps {
   transcriptFallbackLayout?: "status" | "content" | "fill";
   showRuntimeStrips?: boolean;
   presentation?: "default" | "manuscript";
+  showWorkDetails?: boolean;
   composerAnchorRef?: RefObject<HTMLDivElement | null>;
   /** Optional in-memory session scope for a second, independent transcript. */
   storeScope?: ChatSessionStoreScope;
@@ -158,6 +159,7 @@ function ChatViewContent({
   transcriptFallbackLayout = "status",
   showRuntimeStrips = true,
   presentation = "default",
+  showWorkDetails: showWorkDetailsOverride,
   composerAnchorRef,
   onSessionChange,
   registerGeneratedTextActions: registerExternalGeneratedActions,
@@ -237,9 +239,9 @@ function ChatViewContent({
   const turnUsageMode = persistentSessionDisplaySettings?.sessionId === activeSessionKey
     ? persistentSessionDisplaySettings.turnUsageMode ?? "collapsed"
     : "collapsed";
-  const showWorkDetails = persistentSessionDisplaySettings?.sessionId === activeSessionKey
+  const showWorkDetails = showWorkDetailsOverride ?? (persistentSessionDisplaySettings?.sessionId === activeSessionKey
     ? persistentSessionDisplaySettings.showWorkDetails
-    : true;
+    : true);
   const flattenedMessages = useMemo(
     () => flattenMessages(tree, { includePersistentTurnUsage: isManuscript, locale }),
     [flattenMessages, isManuscript, locale, tree, treeVersion],

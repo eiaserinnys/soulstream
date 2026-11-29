@@ -355,13 +355,48 @@ def capture_round1(run: Run, long_base: str) -> None:
     capture_narrow_long(run, long_base)
 
 
+def capture_card_history(run: Run) -> None:
+    for frame in FRAMES:
+        frame_id, _, _ = frame
+        page = run.open(frame)
+        try:
+            page.get_by_test_id("postit-open-public-review-1").first.click()
+            tab = page.get_by_test_id("settings-segment-card-detail-comments")
+            tab.wait_for(state="visible")
+            groups = page.get_by_label("경과 1건", exact=True)
+            groups.nth(1).wait_for(state="visible")
+            earlier = page.get_by_text("작업 대상을 살펴보았습니다.", exact=True)
+            latest = page.get_by_text("폰과 아이패드 화면을 확인했습니다.", exact=True)
+            initial = {"earlier_visible": visible(page, earlier), "latest_visible": visible(page, latest)}
+            run.check(f"{frame_id}: work history opens with the latest progress expanded", initial == {"earlier_visible": False, "latest_visible": True}, initial)
+            run.check(f"{frame_id}: work history is the selected tab", tab.get_attribute("aria-pressed") == "true", tab.get_attribute("aria-pressed"))
+            run.shot(page, "card-history", frame_id)
+            groups.nth(0).click()
+            expanded = visible(page, earlier)
+            run.check(f"{frame_id}: earlier progress opens", expanded, expanded)
+            run.operations.setdefault("card_history", {})[frame_id] = {"initial": initial, "after_open": expanded, "focus": page.evaluate(ACTIVE_JS)}
+            run.shot(page, "card-history-expanded", frame_id)
+            if frame_id == "ipad-landscape":
+                items = page.get_by_test_id("settings-segment-card-detail-items")
+                items.click()
+                page.set_viewport_size({"width": 834, "height": 1210})
+                page.wait_for_timeout(1200)
+                selected = page.get_by_test_id("settings-segment-card-detail-items").get_attribute("aria-pressed")
+                run.operations["card_history_rotation"] = {"selected_items": selected}
+                run.check("card detail keeps the selected tab after rotation", selected == "true", selected)
+        except Exception as error:  # noqa: BLE001
+            run.check(f"{frame_id}: card history interaction", False, str(error).splitlines()[0])
+        finally:
+            page.context.close()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--bundle", required=True, help="ios-components 번들 디렉토리")
     parser.add_argument("--out", required=True, help="캡처와 JSON을 저장할 디렉토리")
     parser.add_argument("--phase", required=True, help="파일 이름 앞머리(before, after 등)")
     parser.add_argument("--pair", help="이 phase(쉼표로 여럿)의 같은 영역 비교 그림을 위에 붙여 전후 그림을 만든다")
-    parser.add_argument("--part", choices=("all", "round1", "round2", "round3", "settings", "settings-header"), default="all",
+    parser.add_argument("--part", choices=("all", "round1", "round2", "round3", "settings", "settings-header", "card-history"), default="all",
                         help="한 번에 다 돌면 오래 걸리므로 1, 2, 3회차와 설정 창 묶음 장면을 나눠 돌린다")
     parser.add_argument("--frames", help="--part settings, settings-header에서 찍을 폭 이름(쉼표로 여럿). 한 번 호출 시간을 줄이려 나눠 돌린다")
     args = parser.parse_args()
@@ -381,6 +416,8 @@ def main() -> int:
         try:
             if args.part in ("all", "round1"):
                 capture_round1(run, long_server.base)
+            if args.part in ("all", "round1", "card-history"):
+                capture_card_history(run)
             if args.part in ("all", "round2"):
                 ipad_parity_round2.capture_all(run)
             if args.part in ("all", "round3"):

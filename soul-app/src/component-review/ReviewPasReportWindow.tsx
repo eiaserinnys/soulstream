@@ -69,10 +69,18 @@ function build() {
   const reviewDetail: Partial<CardDetail> = {
     comments, sessions: [session(AGENT_SESSION, 'utonium', '서소영', 280), session(REVIEWER_SESSION, 'selaphiel', '세라피엘', 40)],
     nowHistory: [
-      { text: '웹판 코드를 읽고 앱 부품과 대응을 정리하는 중입니다.', turn: 'agent', ask: null, at: minutesAgo(240) },
-      { text: '순수 로직과 시험을 먼저 옮기고 있습니다.', turn: 'agent', ask: null, at: minutesAgo(150) },
-      { text: '앱 화면을 모두 만들었고 캡처로 폭별 모양을 확인하는 중입니다.', turn: 'agent', ask: null, at: minutesAgo(12) },
+      { id: 'now-1', text: '웹판 코드를 읽고 앱 부품과 대응을 정리하는 중입니다.', turn: 'agent', ask: null, at: minutesAgo(240) },
+      { id: 'now-2', text: '순수 로직과 시험을 먼저 옮기고 있습니다.', turn: 'agent', ask: null, at: minutesAgo(150) },
+      { id: 'now-3', text: '앱 화면을 모두 만들었고 캡처로 폭별 모양을 확인하는 중입니다.', turn: 'agent', ask: null, at: minutesAgo(12) },
     ],
+    progress: { cardId: reviewCard.id, sessionIds: [AGENT_SESSION], bundles: [
+      { milestone: { id: 'now-1', text: '웹판 코드를 읽고 앱 부품과 대응을 정리하는 중입니다.', turn: 'agent', ask: null, at: minutesAgo(240) }, entries: [
+        { sessionId: AGENT_SESSION, eventId: 1, startedAt: minutesAgo(235), at: minutesAgo(230), text: '웹과 앱의 화면 구조를 확인했습니다.', truncated: false },
+      ] },
+      { milestone: { id: 'now-3', text: '앱 화면을 모두 만들었고 캡처로 폭별 모양을 확인하는 중입니다.', turn: 'agent', ask: null, at: minutesAgo(12) }, entries: [
+        { sessionId: AGENT_SESSION, eventId: 2, startedAt: minutesAgo(10), at: minutesAgo(8), text: '폰과 아이패드 화면에서 경과를 살펴보고 있습니다.', truncated: false },
+      ] },
+    ] },
     statusHistory: [
       { status: 'running', at: minutesAgo(290), actorKind: 'agent', sessionId: AGENT_SESSION },
       { status: 'review', at: minutesAgo(11), actorKind: 'agent', sessionId: AGENT_SESSION },

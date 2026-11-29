@@ -15,8 +15,22 @@ vi.mock("@seosoyoung/soul-ui",()=>({
 }));
 vi.mock("./V3SessionReviewBanner",()=>({V3SessionReviewBanner:()=>null}));
 vi.mock("./SessionStreamStatus",()=>({SessionStreamStatus:()=>null}));
-vi.mock("./PersistentSessionChatView",()=>({PersistentSessionChatView:()=>createElement("div",{"data-testid":"chat-content"},"선택한 세션 대화")}));
+const chatProps=vi.hoisted(()=>vi.fn());
+vi.mock("./PersistentSessionChatView",()=>({PersistentSessionChatView:(props:unknown)=>{chatProps(props);return createElement("div",{"data-testid":"chat-content"},"선택한 세션 대화");}}));
 afterEach(()=>document.body.replaceChildren());
+
+it("카드 채팅은 원고형이며 작업 세부 단추로 전환한다",()=>{
+ const container=document.createElement("div");document.body.append(container);const root=createRoot(container);
+ flushSync(()=>root.render(createElement(WorkspaceSessionColumn,{
+  activeSession:{agentSessionId:"s",displayName:"작업",status:"running"} as any,cardSessionCount:1,
+  chatClassName:"",chatTestId:"chat",resizeClassName:"",resizeTestId:"resize",onResize:()=>{},
+  chatInputDisabled:false,historyEnabled:true,sessionStreamActive:true,sessionConnectionStatus:"connected" as any,reconnectSession:()=>{},onAcknowledgedReview:()=>{},
+ })));
+ expect(chatProps.mock.lastCall?.[0]).toMatchObject({presentation:"manuscript",showWorkDetails:false});
+ flushSync(()=>container.querySelector<HTMLButtonElement>('button[aria-label="작업 세부"]')!.click());
+ expect(chatProps.mock.lastCall?.[0]).toMatchObject({showWorkDetails:true});
+ flushSync(()=>root.unmount());
+});
 
 it("shows the selected session in the existing resizable column without an overlay",()=>{
  const container=document.createElement("div");document.body.append(container);const root=createRoot(container);

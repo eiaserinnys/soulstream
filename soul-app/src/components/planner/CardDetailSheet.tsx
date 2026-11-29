@@ -81,12 +81,12 @@ export function CardDetailSheet({ api, cardId, onClose, onOpenSession }: {
 }
 
 export function CardDetailContent(props: CardDetailContentProps) {
-  const { api, cardId, onClose, onOpenSession, inline = false, visible = true } = props;
+  const { api, cardId, onClose: close, onOpenSession, inline = false, visible = true } = props;
   const duo = useDuoSideBand();
   const t = useTokens();
   const styles = useMemo(() => cardDetailStyles(t), [t]);
   const folderStyles = useMemo(() => makeFolderWorkspaceStyles(t), [t]);
-  const { detail, error } = useCardDetail(api, cardId);
+  const { detail, error, refresh } = useCardDetail(api, cardId);
   const { run, pending } = useCardActions(api);
   const itemActions = useCardItems(api, cardId);
   const statusAction = useCardTransition(api, cardId);
@@ -111,7 +111,9 @@ export function CardDetailContent(props: CardDetailContentProps) {
   const [dockHeight, setDockHeight] = useState(0);
   const [keyboardOverlap, setKeyboardOverlap] = useState(0);
   const continuity = useOptionalLayoutContinuity();
-  const viewKey = JSON.stringify(['card-view', cardId]);
+  const visitKey = continuity?.getCardVisitKey(cardId);
+  const viewKey = JSON.stringify(['card-view', cardId, visitKey]);
+  const onClose = () => { continuity?.endCardVisit(cardId); close(); };
   const savedView = continuity?.getViewState<{ tab: CardDetailTab; visit: CardDetailVisitState | null; targetItemId?: number }>(viewKey);
   const [tabChoice, setTabChoice] = useState<{ cardId: string; value: CardDetailTab } | null>(() => savedView ? { cardId, value: savedView.tab } : null);
   const [visitState, setVisitState] = useState<CardDetailVisitState | null>(savedView?.visit ?? null);
@@ -125,7 +127,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
   const cardItems = itemActions.items;
   const firstVisit = detail?.card.id === cardId ? {
     cardId,
-    initialTab: (detail.card.items?.length ?? 0) > 0 ? 'items' as const : 'comments' as const,
+    initialTab: 'comments' as const,
     initiallyConfirmedIds: (detail.card.items ?? []).filter((item) => item.display === 'confirmed').map((item) => item.id),
     newlyConfirmedIds: [],
   } : null;
@@ -280,16 +282,16 @@ export function CardDetailContent(props: CardDetailContentProps) {
   })), [detail?.sessions]);
   const sessionIds = [...new Set([...(card?.assigneeSessionId ? [card.assigneeSessionId] : []), ...(detail?.sessions ?? []).map((session) => session.agentSessionId)])];
   const tabOptions = [
+    { value: 'comments' as const, label: '작업 이력', dot: commentUnread },
     { value: 'items' as const, label: '확인 항목', count: needsReview || undefined, countBadge: true },
-    { value: 'comments' as const, label: '커멘트', dot: commentUnread },
     { value: 'sessions' as const, label: '세션', count: tabletLandscape && detail ? sessionIds.length : undefined },
     { value: 'notes' as const, label: '노트', count: tabletLandscape && detail ? (detail.notes?.length ?? 0) : undefined },
   ];
   const sectionActions: PhoneRailAction[] = [
+    ...(tab !== 'comments' ? [{ id: 'tab-comments', kind: 'view' as const, label: '작업 이력', icon: 'chatbubble-outline' as const,
+      dot: commentUnread, onPress: () => setTab('comments') }] : []),
     ...(tab !== 'items' ? [{ id: 'tab-items', kind: 'view' as const, label: '확인 항목', icon: 'checkbox-outline' as const,
       badgeCount: needsReview, onPress: () => setTab('items') }] : []),
-    ...(tab !== 'comments' ? [{ id: 'tab-comments', kind: 'view' as const, label: '커멘트', icon: 'chatbubble-outline' as const,
-      dot: commentUnread, onPress: () => setTab('comments') }] : []),
     ...(tab !== 'sessions' ? [{ id: 'tab-sessions', kind: 'view' as const, label: '세션', icon: 'terminal-outline' as const,
       onPress: () => setTab('sessions') }] : []),
     ...(tab !== 'notes' ? [{ id: 'tab-notes', kind: 'view' as const, label: '노트', icon: 'document-text-outline' as const,
@@ -379,7 +381,10 @@ export function CardDetailContent(props: CardDetailContentProps) {
             newlyConfirmedIds={currentVisit?.newlyConfirmedIds ?? []}
             onRecentConfirmation={setRecentConfirmation}
             onSetTarget={setItemTarget} paneWidth={frameWidth} /> : null}
-          {detail && tab === 'comments' ? <CardTimeline detail={detail} onChooseAnswer={chooseAnswer} questionHandlers={questionHandlers} /> : null}
+          {detail && tab === 'comments' ? <>
+            {detail.progressError ? <CompactTouchTarget accessibilityRole="button" accessibilityLabel="경과 다시 시도" onPress={() => void refresh().catch(() => undefined)}><Text style={styles.error}>경과를 불러오지 못했습니다. 다시 시도</Text></CompactTouchTarget> : null}
+            <CardTimeline detail={detail} onChooseAnswer={chooseAnswer} questionHandlers={questionHandlers} />
+          </> : null}
           {detail && tab === 'notes' ? <CardNotes brief={detail.card.brief} notes={detail.notes ?? []} sessions={detail.sessions} assigneeSessionId={detail.card.assigneeSessionId} /> : null}
           {detail && tab === 'items' && cardItems.length === 0 ? <Text style={styles.empty}>확인 항목이 없습니다.</Text> : null}
         </ScrollView>}
@@ -389,11 +394,11 @@ export function CardDetailContent(props: CardDetailContentProps) {
           setDockHeight((current) => current === next ? current : next);
         }}>
           {sendNotice ? <CompactTouchTarget testID="card-comment-send-notice" surfaceTestID="card-comment-send-notice-surface"
-            accessibilityRole="button" accessibilityLabel="커멘트에서 보기" frameStyle={styles.sendNotice}
+            accessibilityRole="button" accessibilityLabel="작업 이력에서 보기" frameStyle={styles.sendNotice}
             surfaceStyle={[styles.sendNoticeSurface, { backgroundColor: t.colors.warningBg, borderColor: t.colors.warning }]}
             onPress={() => setTab('comments')}>
             <Text style={styles.sendNoticeText}>보냈습니다.</Text>
-            <Text style={styles.link}>커멘트에서 보기</Text>
+            <Text style={styles.link}>작업 이력에서 보기</Text>
           </CompactTouchTarget> : null}
           <CardCommentComposer key={cardId} ref={composer} api={api} cardId={cardId} sessionId={card?.assigneeSessionId} nodeId={nodeId}
             question={question} cardLoaded={!!card} locked={locked} sending={comments.pending || pending} onBusyChange={setComposerBusy}

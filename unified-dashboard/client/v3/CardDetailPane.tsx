@@ -54,7 +54,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
  const surface=useRef<HTMLElement>(null);
  const webglActive=useGlassSurface(surface,{enabled:true});
  const tabId=useId();
- const [tab,setTab]=useState<"items"|"comments"|"sessions"|"notes">(()=>card?.items?.length?"items":"comments");
+ const [tab,setTab]=useState<"items"|"comments"|"sessions"|"notes">("comments");
  const initializedTabForCard=useRef<string|null>(null);
  const [targetItemId,setTargetItemId]=useState<number|null>(null);
  const [sentNotice,setSentNotice]=useState(false);
@@ -89,7 +89,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
  useEffect(()=>{
   if(!card||initializedTabForCard.current===cardId)return;
   initializedTabForCard.current=cardId;
-  setTab(card.items?.length?"items":"comments");setTargetItemId(null);setSentNotice(false);setUnreadComments(false);
+  setTab("comments");setTargetItemId(null);setSentNotice(false);setUnreadComments(false);
  },[cardId,card]);
  const cardAvailable=Boolean(card),questionCount=detail?.questions.length??0,reportCount=detail?.reports.length??0,commentCount=detail?.comments?.filter(comment=>comment.kind!=="note").length??0;
  useEffect(()=>{
@@ -188,8 +188,8 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
   return accessibleLabel?<><span aria-hidden="true">{short}</span><span className="sr-only">{accessibleLabel}</span></>:short;
  };
  const tabs=[
+  ["comments",<span className="v3-card-tab-label">{t("cards.commentTab")}{unreadComments?<span className="v3-card-tab-dot" aria-label={t("cards.newComment")}/>:null}</span>],
   ["items",<span className="v3-card-tab-label">{tabLabel(t("cards.checkItemsTab"),t("cards.checkItems"))}{itemSummary.toReviewCount>0?<span className="v3-card-tab-count">{itemSummary.toReviewCount}</span>:null}</span>],
-  ["comments",<span className="v3-card-tab-label">{tabLabel(t("cards.commentTab"),t("cards.comment"))}{unreadComments?<span className="v3-card-tab-dot" aria-label={t("cards.newComment")}/>:null}</span>],
   ["sessions",<span className="v3-card-tab-label">{tabLabel(t("cards.sessionTab"),t("cards.session"))}{detail?.sessions.length?<span className="v3-card-tab-total">{detail.sessions.length}</span>:null}</span>],
   ["notes",<span className="v3-card-tab-label">{t("cards.notes")}{detail?.notes?.length?<span className="v3-card-tab-total">{detail.notes.length}</span>:null}</span>],
  ] as const;
@@ -220,6 +220,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
      <CardCheckItems key={cardId} items={card.items} pendingConfirmations={pendingConfirmations} onConfirmChange={confirmItem} onTargetItem={chooseTargetItem}/>
     </section>
     <section className="v3-detail-section" data-card-tab-panel="comments" hidden={tab!=="comments"}>
+     {detail?.progressError?<p role="alert">{t("cards.progressError")} <button type="button" onClick={()=>void useCardStore.getState().loadCard(cardId,t).catch(()=>undefined)}>{t("cards.retry")}</button></p>:null}
      <CardTimeline key={cardId} card={card} detail={detail} portraitUrl={portrait} userPortraitUrl={user?.picture??""} pending={pending} onAnswer={(id,text)=>answer(id,text)} questionHandlers={questionHandlers}/>
     </section>
     <section className="v3-detail-section v3-card-session-history" data-card-section="sessions" data-card-tab-panel="sessions" hidden={tab!=="sessions"}>

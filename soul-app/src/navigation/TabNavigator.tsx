@@ -294,6 +294,7 @@ export type FeedStackParamList = {
     focusEventId?: number;
     storyOpenRequestId?: number;
     usageEntry?: 'notification';
+    cardChat?: boolean;
     returnTab?: PhoneReturnTab;
   } | undefined;
   CardDetail: { cardId: string };

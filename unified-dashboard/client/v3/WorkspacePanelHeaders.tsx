@@ -23,10 +23,10 @@ export function FolderPanelHeader({ title, onRename, backLabel, onBack, inline, 
   </header>;
 }
 
-export function SessionPanelHeader({ session, emptyTitle, streamActive, connectionStatus, reconnect, onClose, filesOpen, onToggleFiles }: {
+export function SessionPanelHeader({ session, emptyTitle, streamActive, connectionStatus, reconnect, onClose, filesOpen, onToggleFiles, workDetails }: {
   session: SessionSummary | undefined; emptyTitle?: string;
   streamActive: boolean; connectionStatus: SessionProviderConnectionStatus;
-  reconnect(): void; onClose?(): void; filesOpen?: boolean; onToggleFiles?(): void;
+  reconnect(): void; onClose?(): void; filesOpen?: boolean; onToggleFiles?(): void; workDetails?: ReactNode;
 }) {
   const { t } = useTranslation();
   const openMenu = useSessionMenu();
@@ -42,6 +42,7 @@ export function SessionPanelHeader({ session, emptyTitle, streamActive, connecti
     </span>
     {session ? <SessionStreamStatus active={streamActive} status={connectionStatus} reconnect={reconnect}/> : null}
     {session ? <SessionStoryDisclosure sessionId={session.agentSessionId}/> : null}
+    {session ? workDetails : null}
     {session && onToggleFiles ? <span className="relative inline-flex shrink-0"><SessionHeaderPill aria-pressed={filesOpen} onClick={onToggleFiles}><FolderOpen className="size-3.5" aria-hidden="true"/>{t("sessions.files")}</SessionHeaderPill></span> : null}
   </header>;
 }

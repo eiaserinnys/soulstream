@@ -1,9 +1,9 @@
 import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
 import type { useTranslation } from "react-i18next";
-import type { CardComment, CardDetail, CardQuestion, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
+import type { CardComment, CardDetail, CardNowHistoryEntry, CardQuestion, CardReport, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { CARD_QUESTION_KEY_PREFIX, type PersistentReportEntry } from "../../../../packages/wire-schema/src/persistent_report";
 import { isOpenCardQuestion } from "../CardQuestionBlock";
-import type { AgendaKind, RailGroups, ThreadItem } from "@seosoyoung/soul-ui/lib/pas-report-thread-core";
+import { addProgressMilestones, insertProgress, type AgendaKind, type RailGroups, type ThreadItem } from "@seosoyoung/soul-ui/lib/pas-report-thread-core";
 
 export type ReportEntry = PersistentReportEntry & { card_id?: string; card_status?: string };
 
@@ -97,26 +97,26 @@ export function formatReturnTime(at: number, now: number, t: Translate, locale: 
   return diffDays === 1 ? t("persistent.thread.tomorrowAt", { time }) : time;
 }
 
-const ORDER: Record<ThreadItem<unknown, unknown>["kind"], number> = { request: 0, milestone: 1, question: 2, comments: 3, notes: 4 };
+const ORDER: Record<ThreadItem<unknown, unknown>["kind"], number> = { request: 0, milestone: 1, question: 2, report: 3, comments: 4, progress: 5 };
 
 /**
  * 카드 상세를 한 줄기 시간순 스레드로 합친다.
  * 이정표는 상황판 문구, 상태 전환, 담당이 아닌 세션의 위임이다. statusHistory가 아직 없는 응답은 그 이정표만 뺀다.
- * 질문 글타래의 커멘트는 질문 블록이 그리므로 따로 두지 않는다. 노트는 이어진 것끼리 한 덩이로 묶는다.
+ * 질문 글타래의 커멘트는 질문 블록이 그리므로 따로 두지 않는다.
  */
-export function buildThread(detail: CardDetail, t: Translate): ThreadItem<CardComment, CardQuestion>[] {
+export function buildThread(detail: CardDetail, t: Translate): ThreadItem<CardComment, CardQuestion, CardReport>[] {
   const card = detail.card;
-  const flat: ThreadItem<CardComment, CardQuestion>[] = [];
-  if (card.request.trim()) flat.push({ id: "request", at: parseTime(card.createdAt) ?? 0, kind: "request" });
+  const flat: ThreadItem<CardComment, CardQuestion, CardReport>[] = [];
+  if (card.request.trim() || card.attachments?.length) flat.push({ id: "request", at: parseTime(card.createdAt) ?? 0, kind: "request" });
   const nowEntries = detail.nowHistory?.length ? detail.nowHistory
-    : card.now ? [{ ...card.now, at: card.now.updatedAt }] : [];
+    : card.now ? [{ ...card.now, id: "now-current", at: card.now.updatedAt }] : [];
   const seenNow = new Set<string>();
-  nowEntries.forEach((entry, index) => {
-    const text = cardNowText(entry, t);
-    const key = `${entry.at}\0${entry.system ? JSON.stringify(entry.system) : entry.text}`;
+  nowEntries.forEach(entry => {
+    const text = cardNowText(entry, t).trim() || entry.ask || "";
+    const key = entry.id;
     if (!text.trim() || seenNow.has(key)) return;
     seenNow.add(key);
-    flat.push({ id: `now:${entry.at}:${index}`, at: parseTime(entry.at) ?? 0, kind: "milestone", tone: "now", text });
+    flat.push({ id: entry.id, at: parseTime(entry.at) ?? 0, kind: "milestone", tone: "now", text });
   });
   (detail.statusHistory ?? []).forEach((entry, index) => {
     flat.push({ id: `status:${entry.at}:${index}`, at: parseTime(entry.at) ?? 0, kind: "milestone", tone: "status",
@@ -129,26 +129,24 @@ export function buildThread(detail: CardDetail, t: Translate): ThreadItem<CardCo
   }
   const questionIds = new Set(detail.questions.map(question => question.id));
   for (const question of detail.questions) flat.push({ id: `question:${question.id}`, at: parseTime(question.askedAt) ?? 0, kind: "question", question });
+  for (const report of detail.reports) flat.push({ id: `report:${report.id}`, at: parseTime(report.createdAt) ?? 0, kind: "report", report });
+  addProgressMilestones(flat, detail.progress, milestone => cardNowText({ ...milestone, text: milestone.text ?? "" } as CardNowHistoryEntry, t).trim() || milestone.ask || "");
   const all = new Map<string, CardComment>();
-  for (const comment of [...(detail.comments ?? []), ...(detail.notes ?? [])]) all.set(comment.id, comment);
+  for (const comment of detail.comments ?? []) if (comment.kind !== "note") all.set(comment.id, comment);
   const lines = [...all.values()].filter(comment => !(comment.questionId && questionIds.has(comment.questionId)));
-  type Entry = { at: number; order: number; id: string; item?: ThreadItem<CardComment, CardQuestion>; comment?: CardComment };
+  type Entry = { at: number; order: number; id: string; item?: ThreadItem<CardComment, CardQuestion, CardReport>; comment?: CardComment };
   const entries: Entry[] = [
     ...flat.map(item => ({ at: item.at, order: ORDER[item.kind], id: item.id, item })),
-    ...lines.map(comment => ({ at: parseTime(comment.createdAt) ?? 0, order: comment.kind === "note" ? ORDER.notes : ORDER.comments, id: comment.id, comment })),
+    ...lines.map(comment => ({ at: parseTime(comment.createdAt) ?? 0, order: ORDER.comments, id: comment.id, comment })),
   ].sort((a, b) => a.at - b.at || a.order - b.order || a.id.localeCompare(b.id));
-  // 커멘트와 노트는 서로 이어진 것끼리 묶고, 사이에 이정표나 질문이 끼면 새 덩이로 시작한다.
-  const thread: ThreadItem<CardComment, CardQuestion>[] = [];
+  const thread: ThreadItem<CardComment, CardQuestion, CardReport>[] = [];
   for (const { item, comment } of entries) {
     if (item) { thread.push(item); continue; }
     const last = thread[thread.length - 1];
-    if (comment!.kind === "note") {
-      if (last?.kind === "notes") last.notes.push(comment!);
-      else thread.push({ id: `notes:${comment!.id}`, at: parseTime(comment!.createdAt) ?? 0, kind: "notes", notes: [comment!] });
-    } else if (last?.kind === "comments") last.comments.push(comment!);
+    if (last?.kind === "comments") last.comments.push(comment!);
     else thread.push({ id: `comments:${comment!.id}`, at: parseTime(comment!.createdAt) ?? 0, kind: "comments", comments: [comment!] });
   }
-  return thread;
+  return insertProgress(thread, detail.progress);
 }
 
 /** 열린 질문(여럿이면 판의 질문 장에 맞는 것, 없으면 가장 앞). */

@@ -36,6 +36,7 @@ export function openPhoneChat(
   focusEventId?: number,
   storyOpenRequestId?: number,
   usageEntry?: 'notification',
+  cardChat?: boolean,
 ): boolean {
   latestSearchOpenRequest += 1;
   const tabs = navigation.getParent();
@@ -53,6 +54,7 @@ export function openPhoneChat(
       sessionId,
       ...(returnTab === undefined ? {} : { returnTab }),
       ...(usageEntry === undefined ? {} : { usageEntry }),
+      ...(cardChat ? { cardChat } : {}),
       ...(focusEventId === undefined ? {} : { focusEventId }),
       ...(storyOpenRequestId === undefined ? {} : { storyOpenRequestId }),
     },

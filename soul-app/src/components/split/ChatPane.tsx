@@ -27,10 +27,11 @@ export const ChatPaneMinimumBottomPaddingContext = createContext<number | undefi
 /**
  * 우측 채팅 패널 — 상단 인라인 헤더(상태 도트 + 세션 이름) + ChatBody.
  */
-export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose, ownsSessionConnection = true, headerLeading }: {
+export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose, ownsSessionConnection = true, headerLeading, presentation = 'default' }: {
   active?: boolean; sessionId?: string | null; onClose?: () => void; ownsSessionConnection?: boolean;
   /** 헤더 왼쪽에 붙는 슬롯. 좁은 단일 열에서 상세로 돌아가는 버튼이 들어온다. */
   headerLeading?: React.ReactNode;
+  presentation?: 'default' | 'manuscript';
 }) {
   const t = useTokens();
   const duo = useDuoSideBand();
@@ -52,6 +53,8 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
   const independentSession = sessionIdOverride !== undefined;
   const activeSessionId = useUIStore((s) => independentSession ? null : s.activeSessionId);
   const sessionId = sessionIdOverride === undefined ? activeSessionId : sessionIdOverride;
+  const [details, setDetails] = useState<{ sessionId: string; visible: boolean } | null>(null);
+  const showDetails = details !== null && details.sessionId === sessionId && details.visible;
   useEffect(() => { setFilesOpen(false); }, [sessionId]);
   useRegisterDuoRailOverride('chat-pane-files', duo && active && filesOpen, [
     { id: 'back', label: '대화로 돌아가기', icon: 'chevron-back', onPress: () => setFilesOpen(false) },
@@ -85,6 +88,7 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
               {getSessionDisplayName(session, sessionId)}
             </Text>
             <View style={styles.spacer} />
+            {presentation === 'manuscript' ? <LiquidGlassButton iconOnly variant="plain" accessibilityLabel="작업 세부" accessibilityState={{ selected: showDetails }} onPress={() => setDetails({ sessionId, visible: !showDetails })}><Ionicons name="list-outline" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton> : null}
             <LiquidGlassButton iconOnly variant="plain" accessibilityLabel="세션 파일" onPress={() => setFilesOpen(true)}><Ionicons name="folder-open-outline" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton>
             <View ref={sessionMenuAnchor} collapsable={false}>
               <LiquidGlassButton iconOnly variant="plain" accessibilityLabel="세션 메뉴" onPress={() => menus.openSessionMenu({
@@ -119,9 +123,11 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
         </>}
       </TabletPaneHeader>
 
-      {filesOpen && sessionId ? <SessionFilesContent sessionId={sessionId} active={active} onHeader={setFilesHeader} /> : <View style={{ flex: 1 }}>
+      {filesOpen && sessionId ? <SessionFilesContent sessionId={sessionId} active={active} onHeader={setFilesHeader} /> : presentation === 'manuscript' && !sessionId ? <View style={styles.empty}><Text style={styles.titleEmpty}>세션을 선택하세요.</Text></View> : <View style={{ flex: 1 }}>
         <ChatBody
           sessionId={sessionId ?? undefined}
+          presentation={presentation}
+          showWorkDetails={presentation === 'manuscript' ? showDetails : undefined}
           active={active}
           ownsSessionConnection={ownsSessionConnection}
           minimumBottomPadding={minimumBottomPadding}
@@ -146,6 +152,7 @@ function makeStyles(t: DesignTokens) {
   const roles = createSurfaceRoles(t);
   return StyleSheet.create({
     container: { flex: 1, ...roles.canvas.tokenStyle },
+    empty: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     headerSurface: {
       ...roles.glassDense.tokenStyle,
       borderWidth: 0,

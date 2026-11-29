@@ -16,6 +16,8 @@ export type LayoutContinuity = {
   setComposerReplyTarget<T>(key: string, value: T | null): void;
   getViewState<T>(key: string): T | undefined;
   setViewState<T>(key: string, value: T): void;
+  getCardVisitKey(cardId: string): string;
+  endCardVisit(cardId: string): void;
   getPhoneStateSnapshot(): InitialState | null;
   setPhoneStateSnapshot(state: InitialState | null): void;
   getTabletStateSnapshot(): InitialState | null;
@@ -38,6 +40,8 @@ export function LayoutContinuityProvider({ children }: { children: React.ReactNo
   const phoneStateRef = useRef<InitialState | null>(null);
   const tabletStateRef = useRef<InitialState | null>(null);
   const lastLocationRef = useRef<NormalizedNavigationLocation | null>(null);
+  const cardVisitRef = useRef<{ cardId: string; key: string } | null>(null);
+  const visitSequenceRef = useRef(0);
 
   const value = useMemo<LayoutContinuity>(() => {
     const getScrollPosition = (key: string) => scrollRef.current.get(key);
@@ -66,6 +70,13 @@ export function LayoutContinuityProvider({ children }: { children: React.ReactNo
       setViewState: <T,>(key: string, state: T) => {
         viewStateRef.current.set(key, state);
       },
+      getCardVisitKey: cardId => {
+        if (cardVisitRef.current?.cardId !== cardId) cardVisitRef.current = { cardId, key: String(++visitSequenceRef.current) };
+        return cardVisitRef.current.key;
+      },
+      endCardVisit: cardId => {
+        if (cardVisitRef.current?.cardId === cardId) cardVisitRef.current = null;
+      },
       getPhoneStateSnapshot: () => phoneStateRef.current,
       setPhoneStateSnapshot: state => {
         phoneStateRef.current = state;
@@ -77,6 +88,8 @@ export function LayoutContinuityProvider({ children }: { children: React.ReactNo
       getLastLocation: () => lastLocationRef.current,
       setLastLocation: location => {
         lastLocationRef.current = location;
+        const cardId = location && 'cardId' in location ? location.cardId : undefined;
+        if (cardVisitRef.current && cardVisitRef.current.cardId !== cardId) cardVisitRef.current = null;
       },
     };
   }, []);

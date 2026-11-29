@@ -6,6 +6,7 @@ import type { CardColor } from "@soulstream/wire-schema/card-colors";
 import type { CardStatus } from "@soulstream/wire-schema";
 import type { CardItemDisplay } from "@soulstream/wire-schema/card-item-display";
 import type { CardDependency } from "@soulstream/wire-schema/card-dependency-display";
+import type { CardProgress } from "../lib/pas-report-thread-core";
 export interface CardActivity { kind: "instruction" | "report"; body: string; createdAt: string; format: "markdown" | "html" }
 export interface CardItemEvidence {
   type: "image" | "link";
@@ -25,7 +26,7 @@ export interface CardCheckItem {
   createdAt: string; reportedAt: string | null; display: CardItemDisplay;
 }
 export interface CardNow { text: string; turn: "agent" | "user" | "outside"; ask: string | null; updatedAt: string; sessionId: string | null; system?: CardNowSystem }
-export interface CardNowHistoryEntry { text: string; turn: CardNow["turn"]; ask: string | null; at: string; system?: CardNowSystem }
+export interface CardNowHistoryEntry { id: string; text: string; turn: CardNow["turn"]; ask: string | null; at: string; system?: CardNowSystem }
 /** 카드 상세가 싣는 상태 전환 이력(최신 20개). 서버 단위가 더하기 전 응답에는 없다. */
 export interface CardStatusHistoryEntry { status: CardStatus; at: string; actorKind: string | null; sessionId: string | null }
 /** 카드 목록·상세 응답이 싣는 담당 에이전트 표시 정보. 담당이 없거나 사람이면 null이다. */
@@ -64,5 +65,5 @@ export interface CardLinkedSession { sessionId: string; cardId: string; displayN
   agentName?: string | null; agentPortraitUrl?: string | null;
   modelPreset?: string | null; modelLabel?: string | null; backend?: string | null }
 export interface CardComment { id: string; cardId: string; authorKind: "user" | "agent"; authorId: string; sessionId: string | null; kind: "comment" | "spoken" | "note"; itemId?: number | null; questionId?: string | null; body: string; createdAt: string }
-export interface CardDetail { card: CardRow; reports: CardReport[]; questions: CardQuestion[]; sessions: CardLinkedSession[]; comments?: CardComment[]; notes?: CardComment[]; nowHistory?: CardNowHistoryEntry[]; statusHistory?: CardStatusHistoryEntry[] }
+export interface CardDetail { card: CardRow; reports: CardReport[]; questions: CardQuestion[]; sessions: CardLinkedSession[]; comments?: CardComment[]; notes?: CardComment[]; nowHistory?: CardNowHistoryEntry[]; statusHistory?: CardStatusHistoryEntry[]; progress?: CardProgress; progressError?: boolean }
 export interface CardAssignment { folderId: string; nodeId: string; agentId: string; modelPreset: string }

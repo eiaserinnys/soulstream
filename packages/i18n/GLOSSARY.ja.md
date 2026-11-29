@@ -114,6 +114,7 @@
 | 취소 | Canceled (status), Cancel (action) | キャンセル済み (状態)、キャンセル (操作) |
 | 확인 항목 | Check items | 確認項目 |
 | 커멘트 | Comment | コメント |
+| 작업 이력 | Work history | 作業履歴 |
 | 선행 카드 | Prerequisite cards | 先行カード |
 | 인계 요약 | Handoff summary | 引き継ぎ要約 |
 | 지금 | Now | 現在 |

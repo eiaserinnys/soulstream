@@ -64,7 +64,7 @@ it.each([false,true])("keeps short comments fully readable without an expand act
  expect(comment.querySelector('.v3-card-collapse-hint')).toBeNull();
  expect(bubble.getAttribute("role")).not.toBe("button");
  expect(bubble.hasAttribute("aria-expanded")).toBe(false);
- if(!commentsOnly)expect(comment.querySelector('.v3-card-three-lines')).toBeNull();
+ expect(comment.querySelector('.v3-card-three-lines')).not.toBeNull();
 });
 
 it.each([false,true])("only folds overflowing PAS comments (commentsOnly=%s)",async(commentsOnly)=>{
@@ -75,12 +75,6 @@ it.each([false,true])("only folds overflowing PAS comments (commentsOnly=%s)",as
  await act(()=>root.render(<CardTimeline card={card} detail={{...detail,comments:[longComment]}} commentsOnly={commentsOnly} portraitUrl={null} pending={false} onAnswer={()=>{}}/>));
  const comment=container.querySelector('[data-card-entry="커멘트"]')!;
  const bubble=comment.querySelector<HTMLElement>('[data-slot="chat-message-bubble"]')!;
- if(!commentsOnly){
-  expect(comment.querySelector('.v3-card-three-lines')).toBeNull();
-  expect(comment.querySelector('.v3-card-collapse-hint')).toBeNull();
-  expect(bubble.getAttribute("role")).not.toBe("button");
-  return;
- }
  expect(bubble.getAttribute("aria-expanded")).toBe("false");
  expect(comment.querySelector('.v3-card-three-lines')?.textContent).toContain("긴 후속 지시 문장 1");
  expect(comment.querySelector('.v3-card-collapse-hint')?.textContent).toBe("더 보기");

@@ -307,9 +307,9 @@ function createCardChecksReviewApi(): ApiClient {
     createdAt: new Date(Date.parse('2026-10-04T10:00:00Z') + index * 60_000).toISOString(),
   }));
   const nowHistory = currentNow ? [
-    { text: '처음 확인을 시작했습니다.', turn: 'agent' as const, ask: null, at: '2026-10-04T20:00:00Z' },
-    { text: '이전 결과를 살펴봐 주세요.', turn: 'user' as const, ask: '결과를 확인해 주세요.', at: '2026-10-04T22:00:00Z' },
-    { text: currentNow.text, turn: currentNow.turn, ask: currentNow.ask, at: currentAt },
+    { id: 'now-1', text: '처음 확인을 시작했습니다.', turn: 'agent' as const, ask: null, at: '2026-10-04T20:00:00Z' },
+    { id: 'now-2', text: '이전 결과를 살펴봐 주세요.', turn: 'user' as const, ask: '결과를 확인해 주세요.', at: '2026-10-04T22:00:00Z' },
+    { id: 'now-3', text: currentNow.text, turn: currentNow.turn, ask: currentNow.ask, at: currentAt },
   ] : [];
   const detail = (): CardDetail => ({
     card: { ...card }, reports: [report], comments: comments.map((comment) => ({ ...comment })),

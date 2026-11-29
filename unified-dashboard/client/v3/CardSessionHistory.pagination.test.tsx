@@ -34,6 +34,15 @@ async function mount(ids:string[],metadata=linked()){
 async function wait(check:()=>void){await vi.waitFor(async()=>{await act(async()=>{await new Promise(resolve=>setTimeout(resolve,0));});check();},{timeout:1000,interval:20});}
 async function more(){await act(()=>container.querySelector<HTMLButtonElement>("button")!.click());await act(async()=>{await new Promise(resolve=>setTimeout(resolve,0));});}
 const rows=()=>[...container.querySelectorAll("[data-session-id]")].map(node=>node.getAttribute("data-session-id"));
+it("담당 세션은 자동으로 열지 않고 명시한 초기 세션만 연다",async()=>{
+ sessions=[summary("owner",0),summary("chosen",1)];
+ const onOpenSession=vi.fn();
+ await act(()=>root.render(<QueryClientProvider client={client}><CardSessionHistory sessionIds={["owner","chosen"]} linkedSessions={linked()} assigneeSessionId="owner" onOpenSession={onOpenSession}/></QueryClientProvider>));
+ await wait(()=>expect(rows()).toHaveLength(2));
+ expect(onOpenSession).not.toHaveBeenCalled();
+ await act(()=>root.render(<QueryClientProvider client={client}><CardSessionHistory sessionIds={["owner","chosen"]} linkedSessions={linked()} assigneeSessionId="owner" initialSessionId="chosen" onOpenSession={onOpenSession}/></QueryClientProvider>));
+ expect(onOpenSession).toHaveBeenCalledWith(expect.objectContaining({agentSessionId:"chosen"}),{source:"automatic"});
+});
 it("continues a 51-ID page containing only children until the last parent arrives",async()=>{
  sessions=[summary("z-parent",0),...Array.from({length:50},(_,i)=>summary(`a-child-${i}`,i+1,"z-parent"))];
  await mount(sessions.map(s=>s.agentSessionId));

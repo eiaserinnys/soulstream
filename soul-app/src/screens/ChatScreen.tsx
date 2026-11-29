@@ -54,6 +54,9 @@ export function ChatScreen({ route, navigation }: Props) {
   usePhoneConversationKeyboard(navigation);
 
   const sessionId = route.params?.sessionId;
+  const cardChat = route.params?.cardChat === true;
+  const [details, setDetails] = React.useState<{ sessionId: string; visible: boolean } | null>(null);
+  const showDetails = details !== null && details.sessionId === sessionId && details.visible;
   React.useEffect(() => { panelHistory.recordChatOpen(route.params?.returnTab); }, [panelHistory, route.params?.returnTab]);
   React.useEffect(() => {
     if (sessionId) useSearchStore.getState().rememberSession(sessionId);
@@ -80,6 +83,7 @@ export function ChatScreen({ route, navigation }: Props) {
   useRegisterDuoRailOverride('chat', duo && isFocused, [
     { id: 'back', label: '뒤로', icon: 'chevron-back', onPress: () => openPreviousPhonePanel(navigation, route.params?.returnTab ?? panelHistory.getReturnTab()) },
     ...(sessionId ? [
+      ...(cardChat ? [{ id: 'work-details', label: '작업 세부', icon: 'list-outline' as const, selected: showDetails, onPress: () => setDetails({ sessionId, visible: !showDetails }) }] : []),
       { id: 'story', label: '지난 줄거리', icon: 'book-outline' as const,
         selected: storyExpanded && storyAvailable, disabled: !storyAvailable, onPress: handleToggleStory },
       { id: 'files', label: '세션 파일', icon: 'folder-open-outline' as const, onPress: () => navigation.navigate('SessionFiles', { sessionId }) },
@@ -125,6 +129,8 @@ export function ChatScreen({ route, navigation }: Props) {
       ),
       headerRight: () => (
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        {cardChat ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="작업 세부" accessibilityState={{ selected: showDetails }} style={styles.headerMenu}
+          onPress={() => setDetails({ sessionId, visible: !showDetails })}><Ionicons name="list-outline" color={t.colors.accent} size={t.iconSize.navigation} /></TouchableOpacity> : null}
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="세션 파일"
           style={styles.headerMenu} onPress={() => navigation.navigate('SessionFiles', { sessionId })}>
           <Ionicons name="folder-open-outline" color={t.colors.accent} size={t.iconSize.navigation} />
@@ -140,7 +146,7 @@ export function ChatScreen({ route, navigation }: Props) {
         </View>
       ),
     });
-  }, [menus.openSessionMenu, navigation, panelHistory, route.params?.returnTab, session, sessionId, styles, t]);
+  }, [cardChat, showDetails, menus.openSessionMenu, navigation, panelHistory, route.params?.returnTab, session, sessionId, styles, t]);
 
   if (!sessionId) {
     return (
@@ -176,6 +182,8 @@ export function ChatScreen({ route, navigation }: Props) {
       </View> : null}
       <ChatBody
         sessionId={sessionId}
+        presentation={cardChat ? 'manuscript' : 'default'}
+        showWorkDetails={cardChat ? showDetails : undefined}
         active={isFocused}
         focusEventId={focusEventId}
         storyOpenRequestId={storyOpenRequestId}

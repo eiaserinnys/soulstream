@@ -28,6 +28,23 @@ afterEach(async()=>{await act(()=>root.unmount());container.remove();useCardStor
 const render=async(onClose=vi.fn())=>{await act(()=>root.render(<CardDetailPane cardId="inherit" folders={[]} onClose={onClose} onOpenSession={()=>{}}/>));return onClose;};
 const tab=async(name:string)=>{await act(()=>[...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(el=>el.textContent?.includes(name))!.click());};
 const item=(id:number,display:"todo"|"doing"|"reported"|"changed"|"fix"|"confirmed"|"dropped")=>({id,title:`확인 항목 ${id}`,state:display==="confirmed"?"done" as const:display==="dropped"?"dropped" as const:display==="doing"||display==="fix"?"doing" as const:display==="reported"||display==="changed"?"done" as const:"todo" as const,result:display==="dropped"?"제외한 까닭":`항목 ${id} 결과`,evidence:[],caveat:null,rev:1,confirmed:display==="confirmed"?{at:card.createdAt,rev:1}:null,fixOpen:display==="fix"?2:0,reopened:display==="changed"?"변경 뒤 다시 확인":null,from:null,createdAt:card.createdAt,reportedAt:card.createdAt,display});
+it("항목이 있는 카드도 작업 이력부터 연다", async()=>{
+ const withItems={...card,items:[item(1,"doing")]};
+ useCardStore.setState({byId:{inherit:withItems},details:{inherit:{...detail,card:withItems}}});
+ await render();
+ expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("작업 이력");
+});
+it("이정표 아래 경과는 최근 묶음만 열고 예전 묶음도 펼칠 수 있다", async()=>{
+ const milestone=(id:string,at:string)=>({id,at,text:id,ask:null,turn:"agent" as const});
+ const a=milestone("이전 이정표","2026-10-01T01:00:00Z"),b=milestone("최근 이정표","2026-10-01T02:00:00Z");
+ const entry=(id:number,at:string)=>({sessionId:"owner",eventId:id,startedAt:at,at,text:`경과 ${id}`,truncated:false});
+ const value={...detail,nowHistory:[a,b],progress:{cardId:card.id,sessionIds:["owner"],bundles:[{milestone:a,entries:[entry(1,a.at)]},{milestone:b,entries:[entry(2,b.at)]}]}};
+ useCardStore.setState({byId:{inherit:card},details:{inherit:value}});
+ await render();
+ const groups=[...container.querySelectorAll<HTMLButtonElement>('[data-card-progress-toggle]')];
+ expect(groups).toHaveLength(2);expect(groups[0].getAttribute('aria-expanded')).toBe('false');expect(groups[1].getAttribute('aria-expanded')).toBe('true');
+ await act(()=>groups[0].click());expect(groups[0].getAttribute('aria-expanded')).toBe('true');
+});
 it("preserves the comments scroll on unrelated card updates and follows a new comment",async()=>{
  await render();
  const scroll=container.querySelector<HTMLDivElement>('.v3-card-panel-scroll')!;
@@ -59,7 +76,7 @@ it("scrolls to the bottom when a card without timeline entries first loads",asyn
 });
 it("keeps the old card on comments and keeps session selection and composer mounted across four tabs",async()=>{
  await render();
- expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("커멘트");
+ expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("작업 이력");
  for(const label of ["지시","보고","커멘트","질문","답"])expect(container.querySelector(`[data-card-entry="${label}"]`)).not.toBeNull();
  const sessions=container.querySelector('[data-card-section="sessions"]')!;
  const textarea=container.querySelector('textarea')!;
@@ -73,19 +90,19 @@ it("keeps the old card on comments and keeps session selection and composer moun
  expect(container.querySelector('[data-card-section="sessions"]')).toBe(sessions);
  expect(sessions.hasAttribute("hidden")).toBe(true);
  expect(container.querySelector('[data-card-tab-panel="notes"]')?.textContent).toContain("인계 요약");
- await tab("커멘트");
+ await tab("작업 이력");
  expect(container.querySelector('textarea')).toBe(textarea);
  expect(textarea.closest('[hidden]')).toBeNull();
  expect(container.querySelector('[data-card-tab-panel="comments"] [data-card-entry="지시"]')).not.toBeNull();
  expect(container.querySelector('textarea')).toBe(textarea);expect(textarea.value).toBe("작성 중");
 });
-it("opens the items tab when items arrive and keeps the four tab order",async()=>{
+it("opens work history when items arrive and keeps the four tab order",async()=>{
  const withItems={...card,items:[item(1,"doing")],now:{text:"현재 상황",turn:"agent" as const,ask:null,updatedAt:card.updatedAt,sessionId:"owner"}};
  const withDetail={...detail,card:withItems,notes:Array.from({length:6},(_,index)=>({id:`note-${index}`,cardId:card.id,authorKind:"agent" as const,authorId:"roselin",sessionId:null,kind:"note" as const,body:`노트 ${index+1}`,createdAt:`2026-10-01T0${index+1}:00:00Z`}))};
  useCardStore.setState({byId:{inherit:withItems},details:{inherit:withDetail}});
  await render();
- expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("확인 항목");
- expect([...container.querySelectorAll('[role="tab"]')].map(button=>button.textContent?.replace(/\d+/g,"").trim())).toEqual(["확인 항목","커멘트","세션","노트"]);
+ expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("작업 이력");
+ expect([...container.querySelectorAll('[role="tab"]')].map(button=>button.textContent?.replace(/\d+/g,"").trim())).toEqual(["작업 이력","확인 항목","세션","노트"]);
  expect(container.querySelector('[data-item-display="doing"]')).not.toBeNull();
  expect(container.querySelector('[data-now-view="current"]')).not.toBeNull();
  await tab("노트");
@@ -97,6 +114,7 @@ it("counts only reported and changed items in the tab and hides a zero count",as
  const withItems={...card,items:[item(1,"doing"),item(2,"reported"),item(3,"changed"),item(4,"fix")]};
  useCardStore.setState({byId:{inherit:withItems},details:{inherit:{...detail,card:withItems}}});
  await render();
+ await tab("확인 항목");
  expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("확인 항목2");
  const confirmed={...withItems,items:withItems.items.map(value=>item(value.id,"confirmed"))};
  await act(()=>useCardStore.setState({byId:{inherit:confirmed},details:{inherit:{...detail,card:confirmed}}}));
@@ -106,6 +124,7 @@ it("sends from the current tab, targets an item comment, then clears its unread 
  const withItems={...card,items:[item(4,"doing")],now:{text:"현재 상황",turn:"user" as const,ask:"결과를 확인해 주세요",updatedAt:card.updatedAt,sessionId:"owner"}};
  useCardStore.setState({byId:{inherit:withItems},details:{inherit:{...detail,card:withItems}},addComment:vi.fn().mockResolvedValue(undefined)});
  await render();
+ await tab("확인 항목");
  const textarea=container.querySelector('textarea')!;
  await act(()=>container.querySelector<HTMLButtonElement>('[data-item-id="4"] .v3-card-check-item-target')!.click());
  expect(container.querySelector('[data-testid="card-detail"]')?.textContent).toContain("대상: 4번 확인 항목 4");
@@ -117,7 +136,7 @@ it("sends from the current tab, targets an item comment, then clears its unread 
  expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("확인 항목");
  expect(container.querySelector('[aria-label="새 커멘트"]')).not.toBeNull();
  expect(container.textContent).toContain("보냈습니다.");
- await tab("커멘트");
+ await tab("작업 이력");
  expect(container.querySelector('[aria-label="새 커멘트"]')).toBeNull();
 });
 it("unchecking targets and focuses the composer without sending",async()=>{
@@ -181,7 +200,7 @@ it("resets the selected tab when a different card opens",async()=>{
  await render();await tab("세션");
  const other={...card,id:"other"};await act(()=>useCardStore.setState({byId:{inherit:card,other},details:{inherit:detail,other:{...detail,card:other}}}));
  await act(()=>root.render(<CardDetailPane cardId="other" folders={[]} onClose={()=>{}} onOpenSession={()=>{}}/>));
- expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("커멘트");
+ expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("작업 이력");
  expect(container.querySelector('[data-card-entry="지시"]')).not.toBeNull();
 });
 it("shows structured request attachments and opens the existing image viewer",async()=>{

@@ -64,6 +64,7 @@ interface Props {
   onStoryOpenRequestHandled?: () => void;
   /** 같은 채팅 부품을 원고형으로 표시한다. 기본 채팅은 기존 모양을 유지한다. */
   presentation?: 'default' | 'manuscript';
+  showWorkDetails?: boolean;
   /** 세션 스토리를 표시한다. 일반 대화의 기본값은 유지한다. */
   showSessionAuxiliary?: boolean;
   /** 입력 줄과 대기 첨부를 감싼 묶음의 ChatBody 기준 배치. */
@@ -110,6 +111,7 @@ export function ChatBody({
   onFocusEventHandled,
   onStoryOpenRequestHandled,
   presentation = 'default',
+  showWorkDetails,
   showSessionAuxiliary = true,
   onComposerLayout, onKeyboardOverlapChange,
   onOpenReportCard,
@@ -399,6 +401,7 @@ export function ChatBody({
     sessionStatus: session?.status,
     persistentDisplaySettings,
     presentation,
+    showWorkDetails,
     turnUsageMode,
   });
   const focusEventIndex = focusEventId == null ? -1 : reversedItems.findIndex((item) => renderItemContainsEventId(item, focusEventId));

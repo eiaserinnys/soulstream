@@ -1,13 +1,12 @@
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
 import { Badge, Button, FrameLoading, useAgentPortraitUrlResolver, useAuth } from "@seosoyoung/soul-ui";
 import { InputRequestOptionContent } from "@seosoyoung/soul-ui/components/InputRequestOptionContent";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardComment, CardDetail, CardQuestion } from "@seosoyoung/soul-ui/cards/card-types";
-import { ChevronDown, ChevronUp } from "lucide-react";
 import { CardCheckItems } from "../CardCheckItems";
 import { CardQuestionAnswered, CardQuestionBody, cardQuestionDetailView } from "../CardQuestionBlock";
 import { CardTimeline } from "../CardTimeline";
+import { CardProgress } from "../CardProgress";
 import type { ThreadItem } from "@seosoyoung/soul-ui/lib/pas-report-thread-core";
 import { buildThread, formatThreadTime, type Agenda } from "./pas-report-thread-model";
 import type { PasReportThreadController } from "./use-pas-report-thread";
@@ -44,17 +43,19 @@ function PasThreadTimeline({ controller, agenda, detail }: { controller: PasRepo
   const items = buildThread(detail, t);
   const cardItems = card.items ?? [];
   const pendingConfirmations = useCardStore(state => state.pendingItemConfirmations[card.id] ?? EMPTY_PENDING);
-  const withoutLines: CardDetail = { ...detail, comments: [], notes: [], questions: [], reports: [] };
+  const withoutLines: CardDetail = { ...detail, comments: [], notes: [], questions: [], reports: [], sessions: [], nowHistory: [], statusHistory: [], progress: undefined, card: { ...card, now: null } };
   return <div className="pas-rt-timeline" role="list" aria-label={agenda.number === null ? t("persistent.thread.timeline") : t("persistent.thread.agendaTimeline", { number: agenda.number })} data-testid="pas-rt-timeline">
     {items.map(item => <section key={item.id} className="pas-rt-event" data-kind={item.kind} role="listitem">
-      {item.kind === "request" ? <CardTimeline card={card} detail={withoutLines} portraitUrl={portraitUrl} userPortraitUrl={userPortraitUrl} pending={false} onAnswer={() => {}} /> : null}
+      {item.kind === "request" ? <CardTimeline card={withoutLines.card} detail={withoutLines} portraitUrl={portraitUrl} userPortraitUrl={userPortraitUrl} pending={false} onAnswer={() => {}} /> : null}
       {item.kind === "milestone" ? <Milestone item={item} now={controller.now} /> : null}
+      {item.kind === "progress" ? <CardProgress entries={item.entries} latest={item.latest} /> : null}
       {item.kind === "comments" ? <CardTimeline card={card} detail={{ ...withoutLines, comments: item.comments }} portraitUrl={portraitUrl} userPortraitUrl={userPortraitUrl}
         commentsOnly pending={false} onAnswer={() => {}} /> : null}
+      {item.kind === "report" ? <CardTimeline card={{...card,request:"",attachments:[],now:null}} detail={{...withoutLines,reports:[item.report]}} portraitUrl={portraitUrl} userPortraitUrl={userPortraitUrl} pending={false} onAnswer={() => {}} /> : null}
       {item.kind === "question" ? <QuestionBlock detail={detail} question={item.question}
         portraitUrl={portraitUrl} userPortraitUrl={userPortraitUrl} /> : null}
-      {item.kind === "notes" ? <Notes notes={item.notes} now={controller.now} /> : null}
     </section>)}
+    {detail.progressError?<p role="alert">{t("cards.progressError")} <button type="button" onClick={()=>void useCardStore.getState().loadCard(card.id).catch(()=>undefined)}>{t("cards.retry")}</button></p>:null}
     {cardItems.length ? <section className="pas-rt-event pas-rt-items" data-kind="items" role="listitem" aria-label={t("persistent.thread.checkItems")}>
       <CardCheckItems items={cardItems} pendingConfirmations={pendingConfirmations}
         onConfirmChange={(itemId, confirmed) => useCardStore.getState().confirmItem(card.id, itemId, confirmed).then(() => undefined)}
@@ -70,20 +71,6 @@ function Milestone({ item, now }: { item: Extract<ThreadItem<CardComment, CardQu
     <span className="pas-rt-milestone-text" data-v3-selectable-content="true">{item.text}</span>
     <time dateTime={new Date(item.at).toISOString()}>{clockText(item.at, now, i18n.language)}</time>
   </p>;
-}
-
-function Notes({ notes, now }: { notes: CardComment[]; now: number }) {
-  const { t, i18n } = useTranslation();
-  const [open, setOpen] = useState(false);
-  return <div className="pas-rt-notes" data-open={open || undefined}>
-    <button type="button" className="pas-rt-notes-toggle" aria-expanded={open} onClick={() => setOpen(value => !value)}>
-      {t("persistent.thread.notes", { count: notes.length })}{open ? <ChevronUp className="size-4" aria-hidden="true" /> : <ChevronDown className="size-4" aria-hidden="true" />}
-    </button>
-    {open ? <ul className="pas-rt-notes-list">
-      {notes.map(note => <li key={note.id}><time dateTime={note.createdAt}>{clockText(Date.parse(note.createdAt), now, i18n.language)}</time>
-        <span data-v3-selectable-content="true">{note.body}</span></li>)}
-    </ul> : null}
-  </div>;
 }
 
 /**

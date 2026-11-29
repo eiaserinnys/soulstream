@@ -26,6 +26,8 @@ export function createCardEndpoints({ base, authFetch, readJson }: ApiRequestCon
         ...session, agentSessionId: session.sessionId, nodeId: session.nodeId ?? undefined,
         updatedAt: session.updatedAt ?? session.createdAt,
       })) })),
+    getCardProgress: (id: string) => authFetch(`${path(id)}/progress`)
+      .then(response => readJson<import('../../../packages/soul-ui/src/lib/pas-report-thread-core').CardProgress>(response, 'getCardProgress')),
     confirmCardItem: (id: string, itemId: number, confirmed: boolean) =>
       write(`${path(id)}/items/${itemId}/confirm`, { confirmed }),
     addCardComment: (id: string, body: CardCommentInput) =>

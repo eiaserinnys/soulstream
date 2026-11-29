@@ -26,6 +26,17 @@ function message(
 }
 
 describe("manuscript activity projection", () => {
+  it("keeps pending questions and approvals when work details are hidden", () => {
+    const projected = groupManuscriptMessages([
+      message("tool", "tool", "tool"),
+      message("question", "input_request", "input_request"),
+      message("approval", "tool_approval", "tool_approval"),
+    ]).filter(item => item.type !== "activity-group");
+    expect(projected).toEqual([
+      { type: "single", msg: expect.objectContaining({ id: "question" }) },
+      { type: "single", msg: expect.objectContaining({ id: "approval" }) },
+    ]);
+  });
   it("folds a contiguous tool and thinking run into one activity row", () => {
     const projected = groupManuscriptMessages([
       message("tool-a", "tool", "tool"),

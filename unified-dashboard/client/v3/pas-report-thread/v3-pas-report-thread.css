@@ -54,6 +54,10 @@
 .pas-rt-notes-list { display: flex; flex-direction: column; gap: var(--v3-space-2); margin: var(--v3-space-2) 0 0; padding: 0 0 0 var(--v3-space-4); list-style: none; color: var(--v3-text-secondary); font: var(--v3-type-meta) var(--v3-font-family); }
 .pas-rt-notes-list li { display: flex; gap: var(--v3-space-2); min-width: 0; }
 .pas-rt-notes-list li > span { min-width: 0; white-space: pre-wrap; }
+.pas-rt-notes-list .pas-rt-progress-entry { flex-direction: column; gap: var(--v3-space-1); font: var(--v3-type-body) var(--v3-font-family); color: var(--v3-text-primary); }
+.pas-rt-progress-entry time { color: var(--v3-text-secondary); font: var(--v3-type-meta) var(--v3-font-family); }
+.pas-rt-progress-entry > div { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pas-rt-progress-entry button { color: var(--v3-accent); font: var(--v3-type-meta) var(--v3-font-family); }
 .pas-rt-question { display: flex; flex-direction: column; gap: var(--v3-space-2); min-width: 0; }
 .pas-rt-question-options { display: flex; flex-direction: column; gap: var(--v3-space-2); margin: 0; padding: 0; list-style: none; }
 .pas-rt-question-options li { display: flex; flex-direction: column; gap: var(--v3-space-1); min-width: 0; border-left: var(--v3-space-1) solid var(--pas-rt-mark); padding: var(--v3-space-1) var(--v3-space-3); }
