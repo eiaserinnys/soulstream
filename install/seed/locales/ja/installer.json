@@ -2,7 +2,10 @@
   "profiles": {
     "seosoyoung": "ソ・ソヨン",
     "seosoyoung-pas": "ソ・ソヨン(PAS)",
-    "card-orchestrator": "カードオーケストレーター"
+    "card-orchestrator": "カードオーケストレーター",
+    "card-lead": "カード担当",
+    "researcher": "調査員",
+    "builder": "実装員"
   },
   "dailyReview": {
     "name": "日次まとめ",

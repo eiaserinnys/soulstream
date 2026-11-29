@@ -49,6 +49,7 @@ Soulstreamダッシュボードとatomは、同じ管理者パスワードを使
 - atomの初期指示とスキル。
 - 既定のエージェントプロファイル`seosoyoung`と`seosoyoung-pas`。
 - 選択したバックエンドごとの既定のプロファイル（`claude-default`、`codex-default`、`antigravity-default`）。`claude`を選ぶと`card-orchestrator`も追加します。
+- 先頭のバックエンドで動く委任プロファイル`researcher`（調査員）と`builder`（実装員）。`claude`を選ぶとカード担当`card-lead`も追加し、カード担当はSoulstreamのチェックアウト配下の専用フォルダー`.local/agent-workspaces/card-lead`で作業します。
 - インストール時に有効化して起動する3つのsystemdサービス（`soulstream-atom.service`、`soulstream-orch.service`、`soulstream-worker.service`）。
 
 インストーラーは必要なパッケージをインストールし、`soulstream`ユーザーを作成します。Node.js、選択したCLI、PostgreSQLを準備し、Soulstreamとatomをクローンします。atomをビルドして起動した後、APIキーを発行して初期指示を読み込みます。次にSoulstreamを設定してビルドし、スキーマを初期化してsystemdで起動します。ローカルのワークスペースフォルダーを作成し、サービスの接続と認証を確認します。ログは`/var/log/soulstream-install.log`にあります。

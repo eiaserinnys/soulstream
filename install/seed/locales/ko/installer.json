@@ -2,7 +2,10 @@
   "profiles": {
     "seosoyoung": "서소영",
     "seosoyoung-pas": "서소영 (PAS)",
-    "card-orchestrator": "카드 오케스트레이터"
+    "card-orchestrator": "카드 오케스트레이터",
+    "card-lead": "카드 담당",
+    "researcher": "조사원",
+    "builder": "구현원"
   },
   "dailyReview": {
     "name": "일간 정리",

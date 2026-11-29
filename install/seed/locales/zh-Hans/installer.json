@@ -2,7 +2,10 @@
   "profiles": {
     "seosoyoung": "Seo Soyoung",
     "seosoyoung-pas": "Seo Soyoung (PAS)",
-    "card-orchestrator": "卡片编排器"
+    "card-orchestrator": "卡片编排器",
+    "card-lead": "卡片负责人",
+    "researcher": "调研员",
+    "builder": "实现员"
   },
   "dailyReview": {
     "name": "每日整理",

@@ -2,7 +2,10 @@
   "profiles": {
     "seosoyoung": "Seo Soyoung",
     "seosoyoung-pas": "Seo Soyoung (PAS)",
-    "card-orchestrator": "Card orchestrator"
+    "card-orchestrator": "Card orchestrator",
+    "card-lead": "Card lead",
+    "researcher": "Researcher",
+    "builder": "Builder"
   },
   "dailyReview": {
     "name": "Daily review",
