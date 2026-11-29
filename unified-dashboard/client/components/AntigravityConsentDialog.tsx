@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import {
   Button, Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle, Input,
 } from "@seosoyoung/soul-ui";
-import { ANTIGRAVITY_ACKNOWLEDGEMENT } from "../lib/antigravity-backend-api";
 import "./claude-accounts/claude-account-pool.css";
 import "./antigravity-backend-row.css";
 
@@ -13,12 +12,13 @@ export function AntigravityConsentDialog({ open, pending, error, onOpenChange, o
   pending: boolean;
   error: string | null;
   onOpenChange(open: boolean): void;
-  onConfirm(): void;
+  onConfirm(acknowledgement: string): void;
 }) {
   const { t } = useTranslation();
   const [typed, setTyped] = useState("");
   useEffect(() => { if (open) setTyped(""); }, [open]);
-  const confirmed = typed.trim() === ANTIGRAVITY_ACKNOWLEDGEMENT;
+  const phrase = t("accounts.antigravity.phrase");
+  const confirmed = typed.trim() === phrase;
   return <Dialog open={open} onOpenChange={(next) => { if (!pending) onOpenChange(next); }}>
     <DialogPopup className="approved-dialog max-w-sm" closeProps={{ disabled: pending }}>
       <DialogHeader>
@@ -27,21 +27,21 @@ export function AntigravityConsentDialog({ open, pending, error, onOpenChange, o
       </DialogHeader>
       <DialogPanel>
         <div className="agy-consent-field">
-          <label htmlFor="agy-consent-input" className="agy-consent-label">{t("accounts.antigravity.acknowledge", { phrase: ANTIGRAVITY_ACKNOWLEDGEMENT })}</label>
+          <label htmlFor="agy-consent-input" className="agy-consent-label">{t("accounts.antigravity.acknowledge", { phrase })}</label>
           <Input
             id="agy-consent-input"
             autoComplete="off"
             value={typed}
             disabled={pending}
             onChange={(event) => setTyped(event.target.value)}
-            onKeyDown={(event) => { if (event.key === "Enter" && confirmed && !pending) onConfirm(); }}
+            onKeyDown={(event) => { if (event.key === "Enter" && confirmed && !pending) onConfirm(phrase); }}
           />
           {error ? <p className="c724-pool-error" role="alert" data-v3-selectable-content="true">{error}</p> : null}
         </div>
       </DialogPanel>
       <DialogFooter variant="bare">
         <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>{t("accounts.common.cancel")}</Button>
-        <Button type="button" disabled={!confirmed || pending} onClick={onConfirm}>{error ? t("accounts.common.retry") : t("accounts.antigravity.enable")}</Button>
+        <Button type="button" disabled={!confirmed || pending} onClick={() => onConfirm(phrase)}>{error ? t("accounts.common.retry") : t("accounts.antigravity.enable")}</Button>
       </DialogFooter>
     </DialogPopup>
   </Dialog>;

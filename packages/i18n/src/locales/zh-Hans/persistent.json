@@ -145,6 +145,8 @@
     "answerError": "无法发送回复。"
   },
   "empty": {
+    "bootstrapNoModel": "没有可用的模型。请先连接编程智能体。",
+    "bootstrapNoAgent": "尚未为默认常驻会话配置智能体。",
     "createFailed": "无法创建默认常驻会话。{{detail}}",
     "signIn": "请登录编程智能体，<br />以创建默认常驻会话。",
     "adminSignIn": "管理员须登录编程智能体，<br />才能创建默认常驻会话。",

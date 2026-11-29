@@ -155,12 +155,17 @@ async function failure(response: Response, t: Translate): Promise<PersistentSess
   try {
     const payload = await response.json() as {
       error?: { code?: unknown; message?: unknown } | string;
+      reason?: unknown;
       created_session?: { session_id?: unknown; display_name?: unknown };
     };
     if (typeof payload.error === "string") code = payload.error;
     else {
       if (typeof payload.error?.message === "string") message = payload.error.message;
       if (typeof payload.error?.code === "string") code = payload.error.code;
+    }
+    if (code === "bootstrap_unavailable") {
+      if (payload.reason === "no_model") message = t("persistent.empty.bootstrapNoModel");
+      if (payload.reason === "no_agent") message = t("persistent.empty.bootstrapNoAgent");
     }
     if (typeof payload.created_session?.session_id === "string") {
       createdSession = {

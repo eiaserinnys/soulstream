@@ -53,14 +53,16 @@ export function bootstrapDisplayName(profileName: unknown): string {
  * defaults are complete. Narrows the defaults so the create body needs no further checks.
  */
 export function bootstrapRefusal(defaults: PersistentCreateDefaults): PersistentSessionApiError | null {
-  if (defaults.unavailable_reason !== null) {
-    return new PersistentSessionApiError(409, "bootstrap_unavailable", defaults.unavailable_reason);
-  }
   if (defaults.settings.default_model.model_preset === null) {
-    return new PersistentSessionApiError(409, "bootstrap_unavailable", BOOTSTRAP_NO_MODEL_MESSAGE);
+    return new PersistentSessionApiError(409, "bootstrap_unavailable",
+      defaults.unavailable_reason ?? BOOTSTRAP_NO_MODEL_MESSAGE, { reason: "no_model" });
   }
   if (defaults.preferred_agent_id === null) {
-    return new PersistentSessionApiError(409, "bootstrap_unavailable", BOOTSTRAP_NO_AGENT_MESSAGE);
+    return new PersistentSessionApiError(409, "bootstrap_unavailable",
+      defaults.unavailable_reason ?? BOOTSTRAP_NO_AGENT_MESSAGE, { reason: "no_agent" });
+  }
+  if (defaults.unavailable_reason !== null) {
+    return new PersistentSessionApiError(409, "bootstrap_unavailable", defaults.unavailable_reason);
   }
   return null;
 }

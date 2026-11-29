@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
 import { StrictMode, act } from 'react';
+import { I18nextProvider } from 'react-i18next';
+import { createI18n } from '@soulstream/i18n';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '@seosoyoung/soul-ui/stores/dashboard-store';
@@ -184,6 +186,20 @@ it('bootstraps the default PAS exactly once under StrictMode and replaces the ro
 it('shows the creating state while bootstrap is pending',async()=>{
  mocks.list.mockResolvedValue(emptyListing({bootstrap_enabled:true}));mocks.bootstrap.mockReturnValue(new Promise(()=>undefined));await mount();
  expect(host.querySelector('[data-testid="persistent-empty-creating"]')?.textContent).toContain('기본 영구 세션을 만드는 중입니다');expect(mocks.navigate).not.toHaveBeenCalled();
+});
+it('shows a localized bootstrap refusal in the empty screen', async () => {
+ const { createPersistentSessionsApi } = await vi.importActual<typeof import('../lib/persistent-sessions')>('../lib/persistent-sessions');
+ const i18n = createI18n('en');
+ const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+  error: { code: 'bootstrap_unavailable', message: '서버가 거절했습니다' },
+  reason: 'no_agent',
+ }, { status: 409 }));
+ mocks.list.mockResolvedValue(emptyListing({ bootstrap_enabled: true }));
+ mocks.bootstrap.mockImplementationOnce(createPersistentSessionsApi(request, i18n.t).bootstrap);
+ await act(async () => root.render(<I18nextProvider i18n={i18n}><DashboardInternalLinks><PersistentSessionScreen/></DashboardInternalLinks></I18nextProvider>));
+ expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+  'Could not create the default persistent session. No agent is configured for the default persistent session.',
+ );
 });
 it('keeps a failed bootstrap on the screen and retries it with the retry button',async()=>{
  mocks.list.mockResolvedValue(emptyListing({bootstrap_enabled:true}));mocks.bootstrap.mockRejectedValueOnce(new Error('서버가 거절했습니다'));await mount();

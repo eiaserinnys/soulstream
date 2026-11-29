@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import Fastify from "fastify";
 import {
-  ANTIGRAVITY_ACKNOWLEDGEMENT,
+  ANTIGRAVITY_ACKNOWLEDGEMENTS,
   AntigravityBackendSettings,
   seedAntigravityBackend,
 } from "../src/settings/antigravity_backend_settings.js";
@@ -94,6 +95,31 @@ describe("Antigravity switch admin API", () => {
   }
   const url = "/api/admin/settings/antigravity-backend";
 
+  it("matches the acknowledgement phrase in each dashboard dictionary exactly", () => {
+    const dashboardPhrases = Object.fromEntries(["ko", "en", "ja", "zh-Hans"].map((language) => {
+      const dictionary = JSON.parse(readFileSync(new URL(`../../packages/i18n/src/locales/${language}/accounts.json`, import.meta.url), "utf8"));
+      return [language, dictionary.antigravity.phrase];
+    }));
+    expect(ANTIGRAVITY_ACKNOWLEDGEMENTS).toEqual(dashboardPhrases);
+  });
+
+  it.each([
+    ["ko", "인지했습니다"],
+    ["en", "I acknowledge"],
+    ["ja", "了承しました"],
+    ["zh-Hans", "我已知悉"],
+  ])("accepts the %s acknowledgement without storing the phrase", async (_language, acknowledgement) => {
+    const { server, settings } = await app();
+    try {
+      const response = await server.inject({ method: "PUT", url, payload: { value: { enabled: true, acknowledgement }, expectedVersion: 0 } });
+      expect(response.statusCode).toBe(200);
+      expect(response.json().value).toEqual({ enabled: true, acknowledged_at: expect.any(String) });
+    } finally {
+      settings.close();
+      await server.close();
+    }
+  });
+
   it("requires the exact acknowledgement to turn on, and nothing to turn off", async () => {
     const { server, settings } = await app();
     const missing = await server.inject({ method: "PUT", url, payload: { value: { enabled: true }, expectedVersion: 0 } });
@@ -103,7 +129,7 @@ describe("Antigravity switch admin API", () => {
     expect(wrong.statusCode).toBe(422);
     expect(settings.enabled()).toBe(false);
 
-    const on = await server.inject({ method: "PUT", url, payload: { value: { enabled: true, acknowledgement: ANTIGRAVITY_ACKNOWLEDGEMENT }, expectedVersion: 0 } });
+    const on = await server.inject({ method: "PUT", url, payload: { value: { enabled: true, acknowledgement: ANTIGRAVITY_ACKNOWLEDGEMENTS.ko }, expectedVersion: 0 } });
     expect(on.statusCode).toBe(200);
     expect(on.json()).toMatchObject({ value: { enabled: true, acknowledged_at: expect.any(String) }, version: 1 });
     expect(settings.enabled()).toBe(true);
@@ -120,7 +146,7 @@ describe("Antigravity switch admin API", () => {
     const { server } = await app();
     const first = await server.inject({ method: "PUT", url, payload: { value: { enabled: false }, expectedVersion: 0 } });
     expect(first.statusCode).toBe(200);
-    const stale = await server.inject({ method: "PUT", url, payload: { value: { enabled: true, acknowledgement: ANTIGRAVITY_ACKNOWLEDGEMENT }, expectedVersion: 0 } });
+    const stale = await server.inject({ method: "PUT", url, payload: { value: { enabled: true, acknowledgement: ANTIGRAVITY_ACKNOWLEDGEMENTS.ko }, expectedVersion: 0 } });
     expect(stale.statusCode).toBe(409);
     await server.close();
     const other = await app("other@example.com");

@@ -101,6 +101,7 @@ import {
   PushNotifier,
   SessionForegroundObserverTracker,
 } from "./push/push_notifier.js";
+import { normalizeUserPreferences } from "./user/user_preferences_routes.js";
 import { createProductionOutboundWebhook } from "./webhooks/production_wiring.js";
 import { ConversationHistory } from "./conversation/conversation_history.js";
 import { ExternalAccessGrantRepository } from "./external_access/external_access_grant_repository.js";
@@ -522,6 +523,10 @@ export async function createLiveProductionApplication(
     catalog: dbCatalogRepository.folderRouteProvider,
     resolveNodeEmail: (nodeId) =>
       stringValue(registry.getUserInfo(nodeId).email) || config.allowed_email || undefined,
+    loadRecipientLanguage: async (email) => {
+      const preferences = await dbCatalogRepository.userPreferencesRepository.get(email.toLowerCase());
+      return normalizeUserPreferences(preferences?.prefs).language;
+    },
     onWarning: (message, error) => context.warn(warningMessage(message, error)),
   });
   const claudeAccountReloginNotifier = new ClaudeAccountReloginNotifier((alert) => {

@@ -131,6 +131,7 @@
     "offline": "노드가 연결되어 있지 않아 로그인할 수 없습니다."
   },
   "antigravity": {
+    "phrase": "인지했습니다",
     "status": "상태 코드 {{value}}",
     "use": "Antigravity(agy) 사용",
     "loadError": "설정을 불러오지 못했습니다.",

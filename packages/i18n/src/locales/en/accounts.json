@@ -131,6 +131,7 @@
     "offline": "Sign-in is unavailable while the node is offline."
   },
   "antigravity": {
+    "phrase": "I acknowledge",
     "status": "Status {{value}}",
     "use": "Use Antigravity (agy)",
     "loadError": "Could not load settings.",

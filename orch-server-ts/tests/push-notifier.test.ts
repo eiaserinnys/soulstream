@@ -14,6 +14,35 @@ import {
 const OK: PushSendResult = { ok: true, invalidToken: false };
 
 describe("PushNotifier", () => {
+  it("uses each recipient's account language for question, request, and report titles", async () => {
+    const recipients = [
+      { email: "en@example.com", language: "en", question: "Question: Title", request: "Request: Title", report: "Current reports: Title" },
+      { email: "ja@example.com", language: "ja", question: "質問：Title", request: "依頼：Title", report: "現在の報告：Title" },
+      { email: "zh@example.com", language: "zh-Hans", question: "问题：Title", request: "请求：Title", report: "当前报告：Title" },
+      { email: "ko@example.com", language: "ko", question: "확인 요청: Title", request: "부탁: Title", report: "지금의 보고: Title" },
+      { email: "default@example.com", language: undefined, question: "확인 요청: Title", request: "부탁: Title", report: "지금의 보고: Title" },
+    ] as const;
+    const repository = createRepository();
+    repository.listTokens.mockImplementation(async (email: string) => [{ deviceId: "device", expoToken: email }]);
+    const { notifier, provider } = createHarness({
+      repository,
+      loadRecipientLanguage: async (email) => recipients.find((recipient) => recipient.email === email)?.language,
+    });
+
+    await Promise.all(recipients.map(async ({ email: ownerEmail }) => {
+      const question = { ownerEmail, cardId: "card-a", questionId: "q", folderId: "folder-a", cardTitle: "Title", question: "Body" };
+      await notifier.notifyCardQuestion(question);
+      await notifier.notifyCardQuestion({ ...question, questionKind: "request", questionTitle: "Title" });
+      await notifier.notifyPersistentReport({ ownerEmail, sessionId: "s", entry: reportEntry({ kind: "ask", title: "Title" }) });
+      await notifier.notifyPersistentReport({ ownerEmail, sessionId: "s", entry: reportEntry({ kind: "see", title: "Title" }) });
+    }));
+
+    for (const recipient of recipients) {
+      const titles = provider.send.mock.calls.filter(([token]) => token === recipient.email).map(([, title]) => title);
+      expect(titles).toEqual([recipient.question, recipient.request, recipient.question, recipient.report]);
+    }
+  });
+
   it("does not send session completion, resume compensation, or input-wait pushes", async () => {
     const loadSessionReviewState = vi.fn(async () => ({
       sessionType: "claude",
@@ -387,6 +416,7 @@ function createHarness(options: {
   catalog?: PushNotificationCatalog;
   onWarning?: PushNotifierOptions["onWarning"];
   loadSessionReviewState?: PushNotifierOptions["loadSessionReviewState"];
+  loadRecipientLanguage?: PushNotifierOptions["loadRecipientLanguage"];
 } = {}) {
   const repository = options.repository ?? createRepository();
   const provider = options.provider ?? createProvider(async () => OK);
@@ -402,6 +432,7 @@ function createHarness(options: {
       catalog: options.catalog ?? createCatalog(),
       sessionLookup: () => undefined,
       loadSessionReviewState,
+      ...options.loadRecipientLanguage && { loadRecipientLanguage: options.loadRecipientLanguage },
       resolveNodeEmail: () => " owner@example.com ",
       foregroundObservers: new SessionForegroundObserverTracker(),
       onWarning: warn,
@@ -412,7 +443,7 @@ function createHarness(options: {
 function createRepository(tokens = [{ deviceId: "device-1", expoToken: "token-1" }]) {
   return {
     upsertToken: vi.fn(async () => undefined),
-    listTokens: vi.fn(async () => tokens),
+    listTokens: vi.fn<PushNotificationRepository["listTokens"]>(async () => tokens),
     deleteToken: vi.fn(async () => undefined),
   } satisfies PushNotificationRepository;
 }

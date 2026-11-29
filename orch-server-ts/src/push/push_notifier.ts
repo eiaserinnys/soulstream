@@ -4,6 +4,7 @@ import type { CardNotification } from "../cards/card_dispatcher.js";
 import type { PersistentReportEntry } from "@soulstream/wire-schema/persistent-report";
 import type { PushNotificationData } from "@soulstream/wire-schema/push-notification";
 import { clip } from "../session/persistent_report_service.js";
+import type { NormalizedUserPreferences } from "../user/user_preferences_routes.js";
 import type { PushRegistrationRepository } from "./push_routes.js";
 import { SessionForegroundObserverTracker } from "./session_foreground_observer_tracker.js";
 
@@ -64,6 +65,7 @@ export type PushNotifierOptions = {
     sessionId: string,
   ) => Promise<PushSessionReviewState | undefined>;
   readonly resolveNodeEmail: (nodeId: string) => string | undefined;
+  readonly loadRecipientLanguage?: (email: string) => Promise<NormalizedUserPreferences["language"]>;
   readonly foregroundObservers?: SessionForegroundObserverTracker;
   readonly onInfo?: (event: PushNotificationLogEvent) => void;
   readonly onWarning: (message: string, error?: unknown) => void;
@@ -90,6 +92,14 @@ export type PushNotificationLogEvent = {
 
 export const PUSH_EVENT_MAX_AGE_MS = 10 * 60_000;
 const PUSH_BODY_MAX = 100;
+const PUSH_TITLE_PREFIXES = {
+  ko: { question: "확인 요청: ", request: "부탁: ", report: "지금의 보고: " },
+  en: { question: "Question: ", request: "Request: ", report: "Current reports: " },
+  ja: { question: "質問：", request: "依頼：", report: "現在の報告：" },
+  "zh-Hans": { question: "问题：", request: "请求：", report: "当前报告：" },
+} satisfies Record<NonNullable<NormalizedUserPreferences["language"]>, Record<"question" | "request" | "report", string>>;
+type PushTitlePrefixes = typeof PUSH_TITLE_PREFIXES.ko;
+
 export type CardQuestionPushInput = {
   ownerEmail: string;
   cardId: string;
@@ -100,10 +110,10 @@ export type CardQuestionPushInput = {
   questionTitle?: string | null;
   questionKind?: "choice" | "request" | null;
 };
-function cardQuestionPushTitle(input: CardQuestionPushInput): string {
+function cardQuestionPushTitle(input: CardQuestionPushInput, prefixes: PushTitlePrefixes): string {
   const title = typeof input.questionTitle === "string" && input.questionTitle.trim() !== "" ? input.questionTitle : null;
-  if (title === null) return `확인 요청: ${clip(input.cardTitle, 24)}`;
-  return input.questionKind === "request" ? `부탁: ${title}` : `확인 요청: ${title}`;
+  if (title === null) return prefixes.question + clip(input.cardTitle, 24);
+  return (input.questionKind === "request" ? prefixes.request : prefixes.question) + title;
 }
 
 export class PushNotifier {
@@ -168,15 +178,15 @@ export class PushNotifier {
       this.warn(`Push folder settings lookup failed for ${input.sessionId}`, error);
     }
 
-    const title = input.entry.kind === "ask"
-      ? `확인 요청: ${input.entry.title}`
-      : `지금의 보고: ${input.entry.title}`;
+    const email = input.ownerEmail.trim();
+    const prefixes = await this.recipientTitlePrefixes(email);
+    const title = (input.entry.kind === "ask" ? prefixes.question : prefixes.report) + input.entry.title;
     const body = truncate(firstMeaningful(
       input.entry.context,
       input.entry.action,
       input.entry.title,
     ), PUSH_BODY_MAX);
-    return this.sendToEmail(input.ownerEmail.trim(), title, body, {
+    return this.sendToEmail(email, title, body, {
       kind: "persistent_report",
       persistentSessionId: input.sessionId,
       entryKey: input.entry.key,
@@ -203,9 +213,10 @@ export class PushNotifier {
     } catch (error) {
       this.warn(`Push folder settings lookup failed for ${input.cardId}`, error);
     }
+    const email = input.ownerEmail.trim();
     return this.sendToEmail(
-      input.ownerEmail.trim(),
-      cardQuestionPushTitle(input),
+      email,
+      cardQuestionPushTitle(input, await this.recipientTitlePrefixes(email)),
       truncate(input.question, PUSH_BODY_MAX),
       {
         kind: "card_question",
@@ -284,6 +295,16 @@ export class PushNotifier {
   } {
     void nowMs;
     return { toolInputs: 0, notificationEvents: 0, total: 0 };
+  }
+
+  private async recipientTitlePrefixes(email: string): Promise<PushTitlePrefixes> {
+    try {
+      const language = await this.options.loadRecipientLanguage?.(email);
+      return PUSH_TITLE_PREFIXES[language ?? "ko"];
+    } catch (error) {
+      this.warn(`Push language lookup failed for ${email}`, error);
+      return PUSH_TITLE_PREFIXES.ko;
+    }
   }
 
   private async folderExcludes(folderId: string): Promise<boolean> {
