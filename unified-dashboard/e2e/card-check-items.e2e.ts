@@ -63,7 +63,7 @@ for (const width of [1920, 1440]) {
     await postit.click();
 
     const workspace = page.getByTestId("v3-card-workspace");
-    const detail = page.getByTestId("card-detail");
+    const detail = workspace.getByTestId("card-detail");
     await expect(workspace).toBeVisible();
     await expect(detail).toBeVisible();
     const expectedWorkspaceWidth = width === 1920 ? 1552 : 1072;
@@ -240,7 +240,7 @@ for (const width of [1920, 1440]) {
     const legacyCard = board.locator('[data-card-id="board-0-1"] .v3-postit-open');
     await legacyCard.scrollIntoViewIfNeeded();
     await legacyCard.click();
-    const legacyDetail = page.getByTestId("card-detail");
+    const legacyDetail = workspace.getByTestId("card-detail");
     await expect(legacyDetail.getByRole("tab", { name: "커멘트", exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(legacyDetail.getByTestId("card-now-panel")).toHaveCount(0);
     await expect(legacyDetail.locator('[data-card-entry="지시"]')).toBeVisible();
@@ -249,7 +249,7 @@ for (const width of [1920, 1440]) {
     await legacyDetail.getByRole("button", { name: "카드 닫기", exact: true }).click();
     await board.getByRole("button", { name: "실행 중", exact: true }).click();
     await board.getByTestId("postit-size-comparison").locator(".v3-postit-open").first().click();
-    const reducedDetail = page.getByTestId("card-detail");
+    const reducedDetail = workspace.getByTestId("card-detail");
     await reducedDetail.getByRole("tab", { name: /^세션/ }).click();
     const runningSession = reducedDetail.locator(".v3-card-session-history .v3-run-row").first();
     await expect(runningSession).toBeVisible();
@@ -286,7 +286,7 @@ test("approved card layout contracts", async ({ page }) => {
   const board = page.getByTestId("card-board-sample");
   await board.scrollIntoViewIfNeeded();
   await board.getByTestId("postit-size-comparison").locator(".v3-postit-open").first().click();
-  const detail = page.getByTestId("card-detail");
+  const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
   await expect(detail).toBeVisible();
   expect.soft(await detail.getByRole("tab", { name: /확인 항목/ }).textContent()).toBe("확인 항목2");
   const layout = await detail.evaluate(element => {
@@ -322,7 +322,7 @@ for (const width of [1920, 1440]) {
     const board = page.getByTestId("card-board-sample");
     await board.scrollIntoViewIfNeeded();
     await board.getByTestId("postit-size-comparison").locator(".v3-postit-open").first().click();
-    const detail = page.getByTestId("card-detail");
+    const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
     const row = detail.locator('[data-item-id="5"]');
     await row.locator(".v3-card-check-item-target").click();
     await page.screenshot({ path: path.join(output, `${width}-target-notice.png`), animations: "disabled" });
@@ -352,7 +352,7 @@ for (const width of [1440, 1920]) {
     const board = page.getByTestId("card-board-sample");
     await board.scrollIntoViewIfNeeded();
     await board.getByTestId("postit-size-comparison").locator(".v3-postit-open").first().click();
-    const detail = page.getByTestId("card-detail");
+    const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
     await detail.locator('[data-item-id="1"] [role="checkbox"]').click();
     const data = await textEvidence(page, detail, output, `${width}-confirmed-title-top`);
     expect(data.find(value => value.item === "1" && value.selector === ".v3-card-check-item-title")?.font).toBe("500 16px/23px");
@@ -372,7 +372,7 @@ for (const width of [1440, 1920]) {
     const board = page.getByTestId("card-board-sample");
     await board.scrollIntoViewIfNeeded();
     await board.getByTestId("postit-size-comparison").locator(".v3-postit-open").first().click();
-    const detail = page.getByTestId("card-detail");
+    const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
     for (const id of [1, 2, 3, 4, 5, 8, 9]) await detail.locator(`[data-item-id="${id}"] [role="checkbox"]`).click();
     const complete = detail.getByTestId("card-now-panel").getByRole("button", { name: "완료", exact: true });
     await expect(complete).toBeEnabled();
