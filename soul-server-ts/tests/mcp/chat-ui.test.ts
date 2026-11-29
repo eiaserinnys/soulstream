@@ -1,6 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import pino from "pino";
+import { CHAT_UI_NODE_KINDS, LIVE_BINDING_KEYS } from "@soulstream/chat-ui";
 import { AgentRegistry } from "../../src/agent_registry.js";
 import { EventAcknowledgementTimeoutError } from "../../src/upstream/event_outbox_pump.js";
 import { buildMcpServer } from "../../src/mcp/server.js";
@@ -82,6 +83,20 @@ describe("publish_chat_ui", () => {
     expect(tool?.description).toEqual(expect.any(String));
     expect(description.length).toBeLessThanOrEqual(2000);
     expect(description).toContain("title은 맨 위에 제목으로 표시되니");
+    expect(description).not.toContain("조작이 나은 경우에만");
+    expect(description).toContain("live");
+  });
+
+  it("documents every node kind and live source the validator accepts in the document argument", async () => {
+    const client = await createClient(makeRuntime());
+    const { tools } = await client.listTools();
+    const schema = tools.find(({ name }) => name === "publish_chat_ui")?.inputSchema;
+    const description = String((schema?.properties?.document as { description?: unknown } | undefined)?.description ?? "");
+    const sources = new Set([...Object.keys(LIVE_BINDING_KEYS.list), ...Object.keys(LIVE_BINDING_KEYS.stats)]);
+
+    expect(CHAT_UI_NODE_KINDS.filter(kind => !description.includes(`${kind}{`))).toEqual([]);
+    expect([...sources].sort()).toEqual(["card", "card_list", "node", "session"]);
+    expect([...sources].filter(source => !description.includes(`source:"${source}"`))).toEqual([]);
   });
 
   it("requires an authenticated caller and an active execution registration", async () => {
