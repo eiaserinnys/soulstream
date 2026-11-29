@@ -152,6 +152,7 @@
       "asOf": "As of {{time}}",
       "retry": "Reload",
       "deleted": "Deleted",
+      "deletedCard": "Deleted card",
       "connected": "Connected",
       "disconnected": "Offline",
       "sessionCount_one": "{{count, number}} session",

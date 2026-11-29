@@ -15,7 +15,9 @@ import { processEventsBatch } from '@seosoyoung/soul-ui/stores/event-processor';
 import { flattenTree, type ChatMessage } from '@seosoyoung/soul-ui/lib/flatten-tree';
 import type { SoulSSEEvent } from '@seosoyoung/soul-ui/shared/types';
 import { DEFAULT_CHAT_REVIEW_COLUMN_CLASS_NAME, MANUSCRIPT_CHAT_REVIEW_COLUMN_CLASS_NAME } from './PersistentManuscriptChatReviewSample';
-import { liveDocuments } from '../../../packages/chat-ui/fixtures/live-documents';
+import { useCardStore } from '@seosoyoung/soul-ui/cards/card-store';
+import type { CardRow } from '@seosoyoung/soul-ui/cards/card-types';
+import { liveDeletedCardRow, liveDocuments } from '../../../packages/chat-ui/fixtures/live-documents';
 import { reviewDocuments, reviewPrompts, publishedSonnetEvent, publishedSolEvent } from './chat-ui-review-documents';
 import './chat-ui-review-sample.css';
 
@@ -36,6 +38,7 @@ function longDocument() {
 }
 
 function liveMessages(sessionId: string) {
+  useCardStore.getState().putCards([liveDeletedCardRow(Date.now()) as CardRow]);
   const events = Object.entries(liveDocuments).flatMap(([key, input], index) => {
     const result = validateChatUiDocument(input);
     if (!result.ok) throw new Error(`invalid live review fixture ${key}`);

@@ -1,6 +1,8 @@
 import type { ApiClient } from '../api/client';
 import { ApiHttpError } from '../api/clientCore';
-import { liveFixtureResponse } from '../../../packages/chat-ui/fixtures/live-documents';
+import type { CardDto } from '../api/cardTypes';
+import { liveDeletedCardId, liveDeletedCardRow, liveFixtureResponse } from '../../../packages/chat-ui/fixtures/live-documents';
+import { useCardStore } from '../store/cardStore';
 import { createPersistentFullscreenReviewApi } from './persistent-fullscreen-fixtures';
 import { chatUiReviewHistory, chatUiReviewSession, chatUiReviewSessionId, chatUiReviewSseUrl } from './chat-ui-flow-fixtures';
 
@@ -18,7 +20,10 @@ function liveReviewApi(params: URLSearchParams): Partial<ApiClient> {
   return {
     listCards: async (folderId, options) => answer(`/api/cards?${new URLSearchParams(Object.entries({ folderId, ...options })
       .filter(([, value]) => value !== undefined).map(([key, value]): [string, string] => [key, String(value)]))}`),
-    getCard: async id => answer(`/api/cards/${encodeURIComponent(id)}`),
+    getCard: async id => {
+      if (id === liveDeletedCardId) useCardStore.getState().putCard(liveDeletedCardRow(Date.now()) as CardDto);
+      return answer(`/api/cards/${encodeURIComponent(id)}`);
+    },
     getSessionsByIds: async ids => (await answer(`/api/sessions?${ids.map(id => `session_id=${encodeURIComponent(id)}`).join('&')}`)).sessions,
     listNodes: async () => answer('/api/nodes'),
   };

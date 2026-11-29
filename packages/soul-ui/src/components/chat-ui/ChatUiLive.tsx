@@ -17,7 +17,7 @@ type LiveList = Extract<Node, { kind: 'list' }> & { live: LiveListBinding };
 type LiveStats = Extract<Node, { kind: 'stats' }> & { live: NonNullable<Extract<Node, { kind: 'stats' }>['live']> };
 type Translate = ReturnType<typeof useTranslation>['t'];
 type SourceKey = 'card_list' | 'card' | 'session' | 'node';
-type Row = { id: string; number?: number | null; title: string; meta: string[]; badge: { label: string; tone: string }; value?: string; items?: boolean; href?: string; deleted?: boolean };
+type Row = { id: string; number?: number | null; title: string; meta: string[]; badge?: { label: string; tone: string }; value?: string; items?: boolean; href?: string; deleted?: boolean; muted?: boolean };
 
 function LiveIndicator({ stale, at }: { stale: boolean; at: string | number | undefined }) {
   const { t } = useTranslation();
@@ -70,9 +70,9 @@ function LiveRows({ rows, empty }: { rows: Row[]; empty: string }) {
   if (!rows.length) return <div className="chat-ui-live-notice" data-empty="true">{empty}</div>;
   return <div className="chat-ui-list">{rows.map(row => {
     const content = <>
-      <div className="chat-ui-list-title" data-deleted={row.deleted}>{row.number != null && <span>#{row.number} </span>}{row.title}</div>
-      {row.meta.length > 0 && <div className="chat-ui-display-meta chat-ui-list-note chat-ui-live-meta">{row.meta.map((part, i) => <span key={i}>{part}</span>)}</div>}
-      <div className="chat-ui-list-badge"><StatusChip label={row.badge.label} tone={row.badge.tone} /></div>
+      <div className="chat-ui-list-title" data-deleted={row.deleted} data-muted={row.muted}>{row.number != null && <span>#{row.number} </span>}{row.title}</div>
+      {row.meta.length > 0 && <div className="chat-ui-display-meta chat-ui-list-note chat-ui-live-meta" data-wide={row.value === undefined}>{row.meta.map((part, i) => <span key={i}>{part}</span>)}</div>}
+      {row.badge && <div className="chat-ui-list-badge"><StatusChip label={row.badge.label} tone={row.badge.tone} /></div>}
       {row.value !== undefined && <div className="chat-ui-display-meta chat-ui-list-value chat-ui-live-value">{row.items && <SquareCheck aria-hidden="true" />}{row.value}</div>}
     </>;
     return row.href
@@ -95,15 +95,17 @@ function cardRow(card: CardRow, t: Translate): Row {
 }
 
 function deletedRow(id: string, card: CardRow | undefined, t: Translate): Row {
-  return { id, number: card?.number, title: card?.title ?? id, deleted: true,
-    meta: present([card?.assigneeAgent?.agentName ?? card?.assigneeAgentId, card?.nodeId]),
+  if (!card) return { id, title: t('ui.chatUi.live.deletedCard'), muted: true, meta: [] };
+  return { id, number: card.number, title: card.title, deleted: true,
+    meta: present([card.assigneeAgent?.agentName ?? card.assigneeAgentId, card.nodeId]),
     badge: { label: t('ui.chatUi.live.deleted'), tone: 'open' } };
 }
 
 function sessionRow(session: SessionSummary, t: Translate): Row {
+  const title = session.displayName || session.agentName || session.agentSessionId;
   return {
-    id: session.agentSessionId, title: session.displayName || session.agentName || session.agentSessionId,
-    meta: present([session.agentName, session.nodeId, session.updatedAt ? cardElapsed(session.updatedAt, t) : undefined]),
+    id: session.agentSessionId, title,
+    meta: present([session.agentName === title ? undefined : session.agentName, session.nodeId, session.updatedAt ? cardElapsed(session.updatedAt, t) : undefined]),
     badge: { label: getSessionStatusLabel(session.status, session.sessionType, t), tone: session.status },
     href: `/?session=${encodeURIComponent(session.agentSessionId)}`,
   };
@@ -113,7 +115,7 @@ function nodeRow(node: LiveNode, t: Translate): Row {
   const cpu = node.resources ? Math.round(node.resources.cpu.usagePercent) : undefined;
   return {
     id: node.nodeId, title: node.nodeId,
-    meta: present([node.host, t('ui.chatUi.live.sessionCount', { count: node.sessionCount ?? 0 })]),
+    meta: [t('ui.chatUi.live.sessionCount', { count: node.sessionCount ?? 0 })],
     badge: node.connected ? { label: t('ui.chatUi.live.connected'), tone: 'running' } : { label: t('ui.chatUi.live.disconnected'), tone: 'open' },
     ...(cpu === undefined ? {} : { value: t('ui.chatUi.live.cpuValue', { value: cpu }) }),
   };

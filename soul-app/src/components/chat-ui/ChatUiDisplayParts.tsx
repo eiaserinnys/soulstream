@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { type BadgeValue, type ChatUiState, type Node, type NormalizedChatUiDocumentV1, type Tone } from '@soulstream/chat-ui';
 import { useTokens } from '../../theme';
@@ -25,7 +26,7 @@ export function DisplayLabel({ children, presentation }: { children: string; pre
 export type StatTile = { label: string; text: string; symbol?: string; note?: string; tone?: Tone };
 
 /** Tiles split by hairlines: four go 2x2 and three stack when the answer is narrow. */
-export function ChatUiStatsGrid({ tiles, presentation }: { tiles: StatTile[]; presentation: ChatUiPresentation }) {
+export function ChatUiStatsGrid({ tiles, presentation, placeholder }: { tiles: StatTile[]; presentation: ChatUiPresentation; placeholder?: ReactNode }) {
   const t = useTokens();
   const text = useChatUiText(presentation);
   const { frame, panel, line } = useDisplayFrame(presentation);
@@ -40,16 +41,18 @@ export function ChatUiStatsGrid({ tiles, presentation }: { tiles: StatTile[]; pr
         const valueColor = tile.tone === 'warn' || tile.tone === 'bad' ? tone.text : t.colors.textPrimary;
         return <View key={i} testID="chat-ui-stat" style={{ flex: 1, minWidth: 0, backgroundColor: panel, paddingVertical: t.uiSpacing.md,
           paddingHorizontal: t.uiSpacing.lg, gap: t.uiSpacing.xs }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm }}>
-            <View style={{ width: t.uiSpacing.sm * 0.75, height: t.uiSpacing.sm * 0.75, borderRadius: t.radius.capsule,
-              backgroundColor: tile.tone ? tone.fill : t.colors.textTertiary }} />
-            <DisplayText style={[text.meta, { flexShrink: 1 }]}>{tile.label}</DisplayText>
-          </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: t.uiSpacing.xs }}>
-            <DisplayText testID="chat-ui-stat-value" style={[text.value, { color: valueColor, flexShrink: 1, minWidth: 0, maxWidth: '100%' }]}>{tile.text}</DisplayText>
-            {tile.symbol ? <DisplayText style={text.meta}>{tile.symbol}</DisplayText> : null}
-          </View>
-          {tile.note ? <DisplayText style={[text.meta, { color: t.colors.textTertiary }]}>{tile.note}</DisplayText> : null}
+          {placeholder ?? <>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm }}>
+              <View style={{ width: t.uiSpacing.sm * 0.75, height: t.uiSpacing.sm * 0.75, borderRadius: t.radius.capsule,
+                backgroundColor: tile.tone ? tone.fill : t.colors.textTertiary }} />
+              <DisplayText style={[text.meta, { flexShrink: 1 }]}>{tile.label}</DisplayText>
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: t.uiSpacing.xs }}>
+              <DisplayText testID="chat-ui-stat-value" style={[text.value, { color: valueColor, flexShrink: 1, minWidth: 0, maxWidth: '100%' }]}>{tile.text}</DisplayText>
+              {tile.symbol ? <DisplayText style={text.meta}>{tile.symbol}</DisplayText> : null}
+            </View>
+            {tile.note ? <DisplayText style={[text.meta, { color: t.colors.textTertiary }]}>{tile.note}</DisplayText> : null}
+          </>}
         </View>;
       })}
     </View>)}

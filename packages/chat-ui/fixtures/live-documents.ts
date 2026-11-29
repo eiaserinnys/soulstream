@@ -1,6 +1,7 @@
 /** Live-bound documents and the API answers that drive their six states. Shared by web e2e and the app review bundle. */
 export const liveFolders = { open: 'folder-live', locked: 'folder-locked', empty: 'folder-empty', flaky: 'folder-flaky' } as const;
 export const liveDeletedCardId = 'card-gone';
+export const liveMissingCardId = '3f9c2a71-5b8e-4d6a-9c1f-0e7b2d4a8c56';
 export const liveNodeId = 'eiaserinnys';
 
 export const liveDocuments = {
@@ -9,7 +10,7 @@ export const liveDocuments = {
     { id: 'cards', kind: 'list', label: '지금 카드 현황', live: { source: 'card_list', folder_id: liveFolders.open } },
   ] },
   cards: { schema_version: 1, body: [
-    { id: 'picked', kind: 'list', label: '살펴볼 카드', live: { source: 'card', card_ids: ['card-1961', liveDeletedCardId] } },
+    { id: 'picked', kind: 'list', label: '살펴볼 카드', live: { source: 'card', card_ids: ['card-1961', liveDeletedCardId, liveMissingCardId] } },
   ] },
   sessions: { schema_version: 1, body: [
     { id: 'sessions', kind: 'list', label: '돌고 있는 세션', live: { source: 'session', session_ids: ['session-live-1', 'session-live-2'] } },
@@ -55,8 +56,13 @@ export function liveCardRows(now: number) {
   return [
     card(now, 'card-1961', 1961, '소울스트림과 atom 영어, 일본어, 중국어 지원', 'blocked', 'question', '로젤린', 'silent-manari-ts', 12, 2, 6),
     card(now, 'card-1963', 1963, '카드 기록 파편화 구조 해결 토론', 'review', null, '서소영', liveNodeId, 40, 4, 4),
+    card(now, 'card-1966', 1966, '채팅 답변 실시간 묶음 화면 검수', 'review', null, '세라피엘', 'eias-linegames-wsl', 12, 3, 4),
     card(now, 'card-1964', 1964, '채팅 답변 동적 UI 조립과 라이브 카드 보기 통합 — 좁은 화면에서 긴 제목과 배지를 함께 확인하는 작업', 'running', null, '로젤린', liveNodeId, 3, 1, 5),
   ];
+}
+
+export function liveDeletedCardRow(now: number) {
+  return card(now, liveDeletedCardId, 1958, '지난주 배포 점검 기록 정리', 'running', null, '서소영', liveNodeId, 90, 1, 3);
 }
 
 export function liveSessionRows(now: number) {

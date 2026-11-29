@@ -142,6 +142,7 @@
       "asOf": "截至 {{time}}",
       "retry": "重新加载",
       "deleted": "已删除",
+      "deletedCard": "已删除的卡片",
       "connected": "已连接",
       "disconnected": "已断开",
       "sessionCount_one": "会话 {{count, number}}",

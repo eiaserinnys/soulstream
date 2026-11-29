@@ -152,6 +152,7 @@
       "asOf": "{{time}} 기준",
       "retry": "다시 불러오기",
       "deleted": "지워짐",
+      "deletedCard": "지워진 카드",
       "connected": "연결됨",
       "disconnected": "끊김",
       "sessionCount_one": "세션 {{count, number}}",

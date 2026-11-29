@@ -1,12 +1,14 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { liveCardRows, liveFixtureResponse } from '../../packages/chat-ui/fixtures/live-documents';
+import { liveCardRows, liveFixtureResponse, liveMissingCardId, liveNodeRows } from '../../packages/chat-ui/fixtures/live-documents';
 import { installV3VisualQaRoutes } from './v3-visual-fixtures';
 
 const output = path.resolve('../.local/artifacts/card1964-live');
 mkdirSync(output, { recursive: true });
 const titles = liveCardRows(Date.now()).map(row => row.title);
+const hosts = liveNodeRows(Date.now()).map(node => node.host);
+const timePiece = /^(\d+(분|시간|일) 전|방금 전)$/;
 
 /** The live fixture answers every read; the catalog stream stays attached and silent. `hold` keeps card reads pending. */
 async function openReview(page: Page, width: number, theme: 'light' | 'dark', presentation: 'manuscript' | 'default', options: { hold?: boolean } = {}) {
@@ -60,6 +62,16 @@ async function overflow(review: Locator) {
   }));
 }
 
+type Piece = { text: string; left: number; right: number; scrollWidth: number; clientWidth: number };
+async function metaPieces(target: Locator): Promise<Piece[][]> {
+  return target.locator('.chat-ui-live-meta').evaluateAll(metas => metas.map(meta => [...meta.children].map(el => {
+    const rect = el.getBoundingClientRect();
+    return { text: el.textContent ?? '', left: rect.left, right: rect.right, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
+  })));
+}
+const gaps = (metas: Piece[][]) => metas.flatMap(pieces => pieces.slice(1).map((piece, i) => Math.round((piece.left - pieces[i]!.right) * 10) / 10));
+const whole = (piece: Piece | undefined) => !!piece && piece.scrollWidth <= piece.clientWidth;
+
 /** Orthogonal surfaces: every width, both themes and both chat presentations appear at least once. */
 const surfaces = [[1440, 'manuscript', 'light'], [1440, 'default', 'dark'], [390, 'manuscript', 'dark'], [360, 'manuscript', 'light']] as const;
 for (const [width, presentation, theme] of surfaces) {
@@ -85,6 +97,22 @@ for (const [width, presentation, theme] of surfaces) {
     expect(await deleted.evaluate(el => getComputedStyle(el).textDecorationLine)).toBe('line-through');
     await expect(part(review, 'picked').locator('[data-deleted="true"].chat-ui-list-row')).not.toHaveAttribute('href');
     await expect(part(review, 'picked')).toContainText('지워짐');
+    await expect(part(review, 'picked')).toContainText('지워진 카드');
+    await expect(part(review, 'picked')).not.toContainText(liveMissingCardId);
+
+    const metas = { cards: await metaPieces(part(review, 'cards')), sessions: await metaPieces(part(review, 'sessions')), nodes: await metaPieces(part(review, 'nodes')) };
+    for (const [id, list] of Object.entries(metas)) for (const gap of gaps(list)) expect(Math.abs(gap - 8), `${id} gap ${gap}`).toBeLessThanOrEqual(1);
+    for (const pieces of [...metas.cards, ...metas.sessions]) {
+      expect(whole(pieces.at(-1)), JSON.stringify(pieces)).toBe(true);
+      expect(pieces.at(-1)!.text).toMatch(timePiece);
+    }
+    expect(metas.nodes).toHaveLength(3);
+    for (const pieces of metas.nodes) {
+      expect(whole(pieces.at(-1)), JSON.stringify(pieces)).toBe(true);
+      expect(pieces.at(-1)!.text).toMatch(/^세션 \d+$/);
+      for (const host of hosts) expect(pieces.map(piece => piece.text).join(' ')).not.toContain(host);
+    }
+    for (const pieces of metas.sessions) expect(pieces.map(piece => piece.text)).not.toContain('서소영');
 
     const tones = await part(review, 'resources').locator('.chat-ui-stat').evaluateAll(els => els.map(el => el.getAttribute('data-tone')));
     expect(tones).toEqual(['warn', 'warn', 'warn']);
@@ -95,6 +123,8 @@ for (const [width, presentation, theme] of surfaces) {
     await part(review, 'flaky').getByRole('button', { name: '다시 불러오기' }).click();
     await expect(part(review, 'flaky')).toContainText(titles[0]!);
 
+    await capture(page, part(review, 'nodes'), `${name}-nodes-connected`);
+    await capture(page, part(review, 'resources'), `${name}-resources-connected`);
     state.nodesOffline = true;
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await expect(part(review, 'resources').locator('.chat-ui-live-indicator')).toHaveAttribute('data-state', 'stale');
@@ -106,7 +136,7 @@ for (const [width, presentation, theme] of surfaces) {
     const page_ = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
     expect(page_.scroll).toBeLessThanOrEqual(page_.client + 1);
     for (const id of ['cards', 'picked', 'sessions', 'nodes', 'resources', 'locked', 'empty', 'flaky']) await capture(page, part(review, id), `${name}-${id}`);
-    writeFileSync(path.join(output, `measure-${name}.json`), JSON.stringify({ tones, problems, page: page_ }, null, 2));
+    writeFileSync(path.join(output, `measure-${name}.json`), JSON.stringify({ tones, problems, page: page_, metaGaps: gaps([...metas.cards, ...metas.sessions, ...metas.nodes]), metas }, null, 2));
   });
 }
 

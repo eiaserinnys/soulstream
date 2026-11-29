@@ -18,14 +18,12 @@ import { useLiveCardList, useLiveCards, useLiveNodes, useLiveSessions } from './
 type LiveList = Extract<Node, { kind: 'list' }> & { live: LiveListBinding };
 type LiveStats = Extract<Node, { kind: 'stats' }> & { live: NonNullable<Extract<Node, { kind: 'stats' }>['live']> };
 type SourceKey = 'card_list' | 'card' | 'session' | 'node';
-type Row = { id: string; number?: number | null; title: string; meta: string[]; badge: ReactNode; value?: string; items?: boolean; href?: string; deleted?: boolean };
+type Row = { id: string; number?: number | null; title: string; meta: string[]; badge?: ReactNode; value?: string; items?: boolean; href?: string; deleted?: boolean; muted?: boolean };
 
 const FORBIDDEN: Record<SourceKey, string> = { card_list: '이 폴더를 볼 권한이 없습니다', card: '이 카드를 볼 권한이 없습니다', session: '이 세션을 볼 권한이 없습니다', node: '노드를 볼 권한이 없습니다' };
 const FAILED: Record<SourceKey, string> = { card_list: '카드 목록을 불러오지 못했습니다', card: '카드를 불러오지 못했습니다', session: '세션을 불러오지 못했습니다', node: '노드 정보를 불러오지 못했습니다' };
 
-function LiveDot({ stale }: { stale: boolean }) {
-  const t = useTokens();
-  const ring = useRef(new Animated.Value(0)).current;
+function useReducedMotion() {
   const [reduced, setReduced] = useState(true);
   useEffect(() => {
     let alive = true;
@@ -33,6 +31,28 @@ function LiveDot({ stale }: { stale: boolean }) {
     const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
     return () => { alive = false; subscription.remove(); };
   }, []);
+  return reduced;
+}
+
+function usePulse() {
+  const reduced = useReducedMotion();
+  const opacity = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (reduced) { opacity.setValue(1); return; }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(opacity, { toValue: 0.45, duration: 800, useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: 1, duration: 800, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [opacity, reduced]);
+  return opacity;
+}
+
+function LiveDot({ stale }: { stale: boolean }) {
+  const t = useTokens();
+  const ring = useRef(new Animated.Value(0)).current;
+  const reduced = useReducedMotion();
   useEffect(() => {
     if (stale || reduced) { ring.setValue(0); return; }
     const loop = Animated.loop(Animated.timing(ring, { toValue: 1, duration: 2000, useNativeDriver: true }));
@@ -60,14 +80,14 @@ function LiveIndicator({ stale, at, presentation }: { stale: boolean; at: string
 function Notice({ children, presentation, empty }: { children: ReactNode; presentation: ChatUiPresentation; empty?: boolean }) {
   const t = useTokens();
   const { frame } = useDisplayFrame(presentation);
-  return <View accessibilityRole={empty ? 'text' : 'alert'} style={[frame, { minHeight: t.uiSpacing.xxl * 2, paddingVertical: t.uiSpacing.md, paddingHorizontal: t.uiSpacing.lg,
-    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: t.uiSpacing.md, rowGap: t.uiSpacing.sm }]}>{children}</View>;
+  return <View testID="chat-ui-live-notice" accessibilityRole={empty ? 'text' : 'alert'} style={[frame, { minHeight: t.uiSpacing.xxl * 2, paddingVertical: t.uiSpacing.md, paddingHorizontal: t.uiSpacing.lg,
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'center', columnGap: t.uiSpacing.md, rowGap: t.uiSpacing.sm }]}>{children}</View>;
 }
 
-function Bone({ width, height }: { width: number | `${number}%`; height?: number }) {
+function Bone({ width, height, opacity }: { width: number | `${number}%`; height?: number; opacity: Animated.Value }) {
   const t = useTokens();
   const text = useChatUiText('default');
-  return <View style={{ width, height: height ?? (text.meta.fontSize ?? 14) * 0.75, borderRadius: t.radius.capsule, backgroundColor: t.colors.border }} />;
+  return <Animated.View testID="chat-ui-live-bone" style={{ width, height: height ?? (text.meta.fontSize ?? 14) * 0.75, borderRadius: t.radius.capsule, backgroundColor: t.colors.border, opacity }} />;
 }
 
 /** Name and live indicator share one header line; the indicator appears only once values have arrived. */
@@ -77,7 +97,6 @@ function LiveFrame<T>({ label, source, sourceKey, presentation, staleAt, skeleto
 }) {
   const t = useTokens();
   const text = useChatUiText(presentation);
-  const { line } = useDisplayFrame(presentation);
   const { read } = source;
   const [skeletonVisible, setSkeletonVisible] = useState(false);
   useEffect(() => {
@@ -101,8 +120,8 @@ function LiveFrame<T>({ label, source, sourceKey, presentation, staleAt, skeleto
       : read.phase === 'failed' ? <Notice presentation={presentation}>
         <Ionicons name="alert-circle-outline" size={t.uiSpacing.lg} color={t.colors.error} />
         <DisplayText style={[text.body, { color: t.colors.textSecondary }]}>{FAILED[sourceKey]}</DisplayText>
-        <Pressable accessibilityRole="button" onPress={source.retry} style={({ pressed }) => ({ minHeight: t.hitTarget.min, flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xs,
-          paddingHorizontal: t.uiSpacing.md, borderRadius: t.radius.capsule, borderWidth: StyleSheet.hairlineWidth, borderColor: line,
+        <Pressable testID="chat-ui-live-retry" accessibilityRole="button" onPress={source.retry} style={({ pressed }) => ({ minHeight: t.hitTarget.min, flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xs,
+          paddingHorizontal: t.uiSpacing.md, borderRadius: t.radius.capsule, borderWidth: StyleSheet.hairlineWidth, borderColor: t.colors.secondaryAction,
           backgroundColor: pressed ? t.colors.accentTint : 'transparent' })}>
           <Ionicons name="refresh" size={t.uiSpacing.lg} color={t.colors.textPrimary} />
           <DisplayText selectable={false} style={[text.body, { fontWeight: '600' }]}>다시 불러오기</DisplayText>
@@ -120,11 +139,24 @@ function DisplayLabelInline({ children, presentation }: { children: string; pres
 function RowSkeleton({ presentation }: { presentation: ChatUiPresentation }) {
   const t = useTokens();
   const { frame, line } = useDisplayFrame(presentation);
+  const opacity = usePulse();
   return <View style={frame}>{[0, 1, 2].map(i => <View key={i} style={{ flexDirection: 'row', gap: t.uiSpacing.md, paddingVertical: t.uiSpacing.md, paddingHorizontal: t.uiSpacing.lg,
     ...(i ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: line } : {}) }}>
-    <View style={{ flex: 1, gap: t.uiSpacing.md, paddingVertical: t.uiSpacing.xs }}><Bone width="60%" /><Bone width="40%" /></View>
-    <Bone width={t.uiSpacing.xxl * 2} height={t.uiSpacing.lg} />
+    <View style={{ flex: 1, gap: t.uiSpacing.md, paddingVertical: t.uiSpacing.xs }}><Bone width="60%" opacity={opacity} /><Bone width="40%" opacity={opacity} /></View>
+    <Bone width={t.uiSpacing.xxl * 2} height={t.uiSpacing.lg} opacity={opacity} />
   </View>)}</View>;
+}
+
+function TileSkeleton({ presentation }: { presentation: ChatUiPresentation }) {
+  const text = useChatUiText(presentation);
+  const opacity = usePulse();
+  const line = (height: number | undefined, width: `${number}%`, bone?: number) =>
+    <View style={{ height, justifyContent: 'center' }}><Bone width={width} height={bone} opacity={opacity} /></View>;
+  return <ChatUiStatsGrid presentation={presentation} tiles={[0, 1, 2].map(() => ({ label: '', text: '' }))} placeholder={<>
+    {line(text.meta.lineHeight, '50%')}
+    {line(text.value.lineHeight, '60%', (text.value.fontSize ?? 20) * 0.75)}
+    {line(text.meta.lineHeight, '40%')}
+  </>} />;
 }
 
 function LiveRows({ rows, empty, presentation }: { rows: Row[]; empty: string; presentation: ChatUiPresentation }) {
@@ -136,26 +168,30 @@ function LiveRows({ rows, empty, presentation }: { rows: Row[]; empty: string; p
   const badgeOffset = Math.max(0, ((text.body.lineHeight ?? 0) - (t.foundation.typography.meta.lineHeight + t.uiSpacing.xxs * 2)) / 2);
   return <View style={frame}>{rows.map((row, i) => {
     const content = <>
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: t.uiSpacing.md }}>
         <DisplayText testID={row.deleted ? 'chat-ui-live-deleted-title' : undefined} numberOfLines={2}
-          style={[text.body, { fontWeight: '600' }, row.deleted ? { color: t.colors.textTertiary, textDecorationLine: 'line-through' } : null]}>
+          style={[text.body, { flex: 1, minWidth: 0, fontWeight: '600' }, row.deleted ? { color: t.colors.textTertiary, textDecorationLine: 'line-through' } : null,
+            row.muted ? { color: t.colors.textTertiary } : null]}>
           {row.number != null && <DisplayText style={{ color: t.colors.textTertiary, fontWeight: '500' }}>#{row.number} </DisplayText>}{row.title}
         </DisplayText>
-        {row.meta.length ? <DisplayText numberOfLines={1} style={text.meta}>{row.meta.join('  ')}</DisplayText> : null}
+        {row.badge ? <View style={{ marginTop: badgeOffset, maxWidth: '40%' }}>{row.badge}</View> : null}
       </View>
-      <View style={{ alignItems: 'flex-end', justifyContent: 'space-between', maxWidth: '40%' }}>
-        <View style={{ marginTop: badgeOffset }}>{row.badge}</View>
+      {row.meta.length || row.value !== undefined ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.md }}>
+        <View testID="chat-ui-live-meta" style={{ flex: 1, minWidth: 0, flexDirection: 'row', gap: t.uiSpacing.sm }}>
+          {row.meta.map((part, index) => <DisplayText key={index} numberOfLines={1}
+            style={[text.meta, { minWidth: 0, flexShrink: index === row.meta.length - 1 ? 0 : 1 }]}>{part}</DisplayText>)}
+        </View>
         {row.value !== undefined ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xs }}>
           {row.items ? <Ionicons name="checkbox-outline" size={t.uiSpacing.md + t.uiSpacing.xxs} color={t.colors.textSecondary} /> : null}
           <DisplayText numberOfLines={1} style={[text.meta, { fontVariant: ['tabular-nums'] }]}>{row.value}</DisplayText>
         </View> : null}
-      </View>
+      </View> : null}
     </>;
-    const rowStyle = { flexDirection: 'row' as const, gap: t.uiSpacing.md, paddingVertical: t.uiSpacing.md, paddingHorizontal: t.uiSpacing.lg,
+    const rowStyle = { paddingVertical: t.uiSpacing.md, paddingHorizontal: t.uiSpacing.lg,
       ...(i ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: line } : {}) };
     return row.href
       ? <Pressable key={row.id} accessibilityRole="link" accessibilityLabel={row.title} onPress={() => { void openLink(row.href!); }}
-        style={({ pressed }) => [rowStyle, { minHeight: t.hitTarget.min, flexDirection: 'row' }, pressed && { backgroundColor: t.colors.accentTint }]}>{content}</Pressable>
+        style={({ pressed }) => [rowStyle, { minHeight: t.hitTarget.min, alignSelf: 'stretch' }, pressed && { backgroundColor: t.colors.accentTint }]}>{content}</Pressable>
       : <View key={row.id} style={rowStyle}>{content}</View>;
   })}</View>;
 }
@@ -174,8 +210,9 @@ function cardRow(card: CardDto): Row {
 }
 
 function deletedRow(id: string, card: CardDto | undefined): Row {
-  return { id, number: card?.number, title: card?.title ?? id, deleted: true,
-    meta: present([card?.assigneeAgent?.agentName ?? card?.assigneeAgentId, card?.nodeId]),
+  if (!card) return { id, title: '지워진 카드', muted: true, meta: [] };
+  return { id, number: card.number, title: card.title, deleted: true,
+    meta: present([card.assigneeAgent?.agentName ?? card.assigneeAgentId, card.nodeId]),
     badge: <ChatUiBadge label="지워짐" tone="neutral" /> };
 }
 
@@ -186,9 +223,10 @@ function SessionBadge({ status }: { status: string }) {
 }
 
 function sessionRow(session: Session): Row {
+  const title = session.displayName || session.agentName || session.agentSessionId;
   return {
-    id: session.agentSessionId, title: session.displayName || session.agentName || session.agentSessionId,
-    meta: present([session.agentName, session.nodeId, session.updatedAt ? formatRelativeTime(session.updatedAt) : undefined]),
+    id: session.agentSessionId, title,
+    meta: present([session.agentName === title ? undefined : session.agentName, session.nodeId, session.updatedAt ? formatRelativeTime(session.updatedAt) : undefined]),
     badge: <SessionBadge status={session.status} />,
     href: `/?session=${encodeURIComponent(session.agentSessionId)}`,
   };
@@ -196,7 +234,7 @@ function sessionRow(session: Session): Row {
 
 function nodeRow(node: LiveNode): Row {
   return {
-    id: node.nodeId, title: node.nodeId, meta: present([node.host, `세션 ${node.sessionCount ?? 0}`]),
+    id: node.nodeId, title: node.nodeId, meta: [`세션 ${node.sessionCount ?? 0}`],
     badge: node.connected ? <ChatUiBadge label="연결됨" tone="good" /> : <ChatUiBadge label="끊김" tone="neutral" />,
     ...(node.resources ? { value: `CPU ${Math.round(node.resources.cpu.usagePercent)}%` } : {}),
   };
@@ -251,8 +289,7 @@ export function ChatUiLiveStats({ node, presentation }: { node: LiveStats; prese
   const text = useChatUiText(presentation);
   const source = useLiveNodes();
   const target = (nodes: LiveNode[]) => nodes.find(item => item.nodeId === node.live.node_id);
-  const skeleton = <ChatUiStatsGrid presentation={presentation} tiles={[0, 1, 2].map(() => ({ label: ' ', text: ' ' }))} />;
-  return <LiveFrame label={node.label} source={source} sourceKey="node" presentation={presentation} skeleton={skeleton}
+  return <LiveFrame label={node.label} source={source} sourceKey="node" presentation={presentation} skeleton={<TileSkeleton presentation={presentation} />}
     staleAt={read => target(read.data)?.resources?.collectedAt ?? read.receivedAt}>
     {nodes => {
       const tiles = liveNodeTiles(target(nodes)?.resources);
