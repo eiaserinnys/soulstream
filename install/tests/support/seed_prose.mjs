@@ -21,9 +21,9 @@ function mask(text, token = ' ') {
   return text.replace(/[^\n]/g, token);
 }
 
-export function maskSeedProse(markdown, inlineToken = codeToken) {
+export function maskSeedFences(markdown) {
   let fence;
-  const withoutFences = markdown.split('\n').map((line) => {
+  return markdown.split('\n').map((line) => {
     const container = line.replace(/^(?: {0,3}> ?)+/, '');
     if (fence) {
       const close = /^\s*(`+|~+)\s*$/.exec(container)?.[1];
@@ -35,10 +35,12 @@ export function maskSeedProse(markdown, inlineToken = codeToken) {
     fence = /^`+|^~+/.exec(open[1])[0];
     return mask(line);
   }).join('\n');
+}
 
-  return withoutFences.replace(
+export function maskSeedProse(markdown) {
+  return maskSeedFences(markdown).replace(
     /(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)|\{\{[^{}\n]+\}\}|<!--[\s\S]*?-->|\]\([^\n]*?\)|<\/?[a-zA-Z][\w-]*(?:\s+[^<>\n]*)?\s*\/?>|https?:\/\/[^\s<>"'()`（）「」“”，。]+/g,
-    (token) => mask(token, token.startsWith('`') ? inlineToken : '\uE001'),
+    (token) => mask(token, token.startsWith('`') ? codeToken : '\uE001'),
   );
 }
 
