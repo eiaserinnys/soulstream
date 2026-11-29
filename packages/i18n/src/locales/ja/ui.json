@@ -7,7 +7,7 @@
     "largeTable": "長い表",
     "flow": "フロー",
     "media": "画像とHTML",
-    "live": "リアルタイム連携"
+    "live": "ライブデータ"
   },
   "shortLabelWithFull": "{{short}}（{{full}}）",
   "chat": {
