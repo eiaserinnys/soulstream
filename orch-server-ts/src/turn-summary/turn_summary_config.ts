@@ -160,6 +160,7 @@ type TurnSummaryFileConfig = z.output<typeof TurnSummaryFileConfigSchema>;
  * `preferred_model_presets` and the catalogue's `turn_summary_preferred` only seed that store once.
  */
 export type TurnSummaryConfig = Omit<TurnSummaryFileConfig, "enabled" | "storyModel"> & {
+  readonly fallbackOnAnyError?: readonly ("turn" | "session")[];
   readonly turnEnabled: boolean;
   readonly sessionEnabled: boolean;
   readonly turnStages: readonly TurnSummaryStage[];
@@ -225,8 +226,8 @@ export class TurnSummaryConfigService {
       ...fileConfig,
       turnEnabled: settings.turn.enabled,
       sessionEnabled: settings.session.enabled,
-      turnStages: this.resolveStages(catalog, settings.turn.model_presets),
-      sessionStages: this.resolveStages(catalog, settings.session.model_presets),
+      turnStages: resolveStages(catalog, settings.turn.model_presets, this.logger, this.warnedPresets),
+      sessionStages: resolveStages(catalog, settings.session.model_presets, this.logger, this.warnedPresets),
     };
   }
 
@@ -245,26 +246,25 @@ export class TurnSummaryConfigService {
       return this.lastSuccessful;
     }
   }
+}
 
-  /** A stored preset the catalogue no longer offers is skipped with one warning instead of failing every read. */
-  private resolveStages(catalog: Catalog, presetIds: readonly string[]): TurnSummaryStage[] {
-    const stages: TurnSummaryStage[] = [];
-    for (const presetId of presetIds) {
-      const preset = catalog.presets.find((entry) => entry.id === presetId);
-      if (preset === undefined || !isSelectableSummaryPreset(preset)) {
-        if (!this.warnedPresets.has(presetId)) {
-          this.warnedPresets.add(presetId);
-          this.logger.warn({ presetId }, "Summary settings name a model preset that cannot be used; skipping it");
-        }
-        continue;
+export function resolveStages(catalog: Catalog, presetIds: readonly string[], logger?: TurnSummaryLogger, warnedPresets = new Set<string>()): TurnSummaryStage[] {
+  const stages: TurnSummaryStage[] = [];
+  for (const presetId of presetIds) {
+    const preset = catalog.presets.find((entry) => entry.id === presetId);
+    if (preset === undefined || !isSelectableSummaryPreset(preset)) {
+      if (!warnedPresets.has(presetId)) {
+        warnedPresets.add(presetId);
+        logger?.warn({ presetId }, "Summary settings name a model preset that cannot be used; skipping it");
       }
-      stages.push({
-        backend: preset.backend as TurnSummaryStage["backend"], model: preset.model,
-        ...(preset.backend === "claude" && preset.supported_efforts === undefined ? { omitReasoningEffort: true } : {}),
-      });
+      continue;
     }
-    return stages;
+    stages.push({
+      backend: preset.backend as TurnSummaryStage["backend"], model: preset.model,
+      ...(preset.backend === "claude" && preset.supported_efforts === undefined ? { omitReasoningEffort: true } : {}),
+    });
   }
+  return stages;
 }
 
 /**

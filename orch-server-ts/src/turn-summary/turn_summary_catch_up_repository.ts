@@ -12,6 +12,7 @@ export interface TurnSummaryCatchUpExcludedTurn {
 }
 
 export interface TurnSummaryCatchUpCandidateQuery {
+  readonly persistentOnly?: boolean;
   readonly since: Date;
   readonly olderThan: Date;
   readonly excludedFolderIds: readonly string[];
@@ -44,6 +45,10 @@ implements TurnSummaryCatchUpRepositoryPort {
       FROM events c
       JOIN sessions s ON s.session_id = c.session_id
       WHERE c.event_type = 'complete'
+        AND (NOT ${input.persistentOnly ?? false} OR CASE WHEN jsonb_typeof(s.metadata) = 'array' THEN
+          EXISTS (SELECT 1 FROM jsonb_array_elements(s.metadata) AS entry
+            WHERE entry->>'type' = 'persistent_session' AND entry->'value'->>'enabled' = 'true')
+          ELSE false END)
         AND c.created_at >= ${input.since}
         AND c.created_at < ${input.olderThan}
         AND NOT EXISTS (

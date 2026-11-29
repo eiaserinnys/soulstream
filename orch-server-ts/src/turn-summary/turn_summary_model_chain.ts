@@ -86,12 +86,12 @@ export class ModelChainTurnSummarizer implements TurnSummarizer {
         return await this.runStage(stage, prompt, config, options, failures.length === 0);
       } catch (error) {
         const next = stages[index + 1];
-        if (next === undefined || !isTurnSummaryUsageLimitError(error)) {
+        if (next === undefined || (!config.fallbackOnAnyError?.includes(this.deps.purpose) && !isTurnSummaryUsageLimitError(error))) {
           throw wrapFinalError(error, failures);
         }
         failures.push(error);
         this.deps.info?.(
-          `Turn summary ${label(stage)} failed with ${String(findUsageLimitError(error)?.code)}; trying ${label(next)}`,
+          `Turn summary ${label(stage)} failed with ${String(findUsageLimitError(error)?.code ?? (error instanceof Error ? error.message : error))}; trying ${label(next)}`,
         );
       }
     }
