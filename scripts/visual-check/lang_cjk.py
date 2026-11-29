@@ -272,6 +272,9 @@ def mobile_layout(tablist):
           centered: Math.abs((icon.left + icon.right) / 2 - center) < 1
             && Math.abs((labelLeft + labelRight) / 2 - center) < 1,
           width: cell.width,
+          font: (({fontWeight, fontSize, lineHeight}) => [fontWeight, fontSize, lineHeight])(
+            getComputedStyle(button.lastElementChild)
+          ),
           inside: icon.top >= cell.top && rects.every(box => box.bottom <= cell.bottom),
         };
       });
@@ -283,17 +286,18 @@ def mobile_layout(tablist):
         centered: groups.every(group => group.centered),
         inside: groups.every(group => group.inside),
         cellWidths: groups.map(group => group.width),
+        fonts: groups.map(group => group.font),
         height: nav.getBoundingClientRect().height,
         document: document.documentElement.scrollWidth,
       };
     }""")
 
 
-def stacked_tabs(geometry):
+def stacked_tabs(geometry, detail_font):
     widths = geometry["cellWidths"]
     return (geometry["lines"] == [1, 1, 1, 1] and all(0 <= gap <= 4 for gap in geometry["stacks"])
             and geometry["centered"] and geometry["inside"] and max(widths) - min(widths) < 1
-            and geometry["height"] == 58)
+            and geometry["height"] == 58 and geometry["fonts"] == [detail_font] * 4)
 
 
 def layout_review(browser, base, out, language):
@@ -371,10 +375,6 @@ def layout_review(browser, base, out, language):
             expect(tabs).to_have_count(4)
             geometry = mobile_layout(tablist)
             results[f"mobile-layout-{width}"] = geometry
-            if (min(geometry["gaps"] + geometry["edges"]) < 8
-                or not stacked_tabs(geometry) or geometry["document"] > width
-            ):
-                failures.append(f"A mobile-layout-{width}: {geometry}")
 
         page.set_viewport_size({"width": 360, "height": 800})
         mobile = accessible_labels(tabs)
@@ -387,11 +387,22 @@ def layout_review(browser, base, out, language):
             failures.append(f"mobile-names: {mobile}")
         capture(page, out, f"{language}-tabs-360.png")
         capture(page, out, f"{language}-board-360.png")
+        board.locator(f'[data-card-id="{DETAIL_ID}"] .v3-postit-open').click()
+        detail = page.get_by_test_id("card-detail")
+        expect(detail.locator(".v3-card-title-button")).to_have_text(SAMPLES[language][0])
+        tabs = detail.locator(".v3-card-detail-tab")
+        detail_font = tabs.first.locator(".v3-card-tab-label").evaluate("""el => {
+          const {fontWeight, fontSize, lineHeight} = getComputedStyle(el);
+          return [fontWeight, fontSize, lineHeight];
+        }""")
+        results["detail-font"] = detail_font
+        assert detail_font == ["600", "14px", "20px"], detail_font
+        for width in PHONE_WIDTHS:
+            geometry = results[f"mobile-layout-{width}"]
+            if (min(geometry["gaps"] + geometry["edges"]) < 8
+                    or not stacked_tabs(geometry, detail_font) or geometry["document"] > width):
+                failures.append(f"mobile-layout-{width} (detail font: {detail_font}): {geometry}")
         if language in ("ja", "en"):
-            board.locator(f'[data-card-id="{DETAIL_ID}"] .v3-postit-open').click()
-            detail = page.get_by_test_id("card-detail")
-            expect(detail.locator(".v3-card-title-button")).to_have_text(SAMPLES[language][0])
-            tabs = detail.locator(".v3-card-detail-tab")
             names = accessible_labels(tabs)
             results["detail-names"] = names
             if len(names) != 4 or any(not row["visible"] or row["visible"] not in row["name"] for row in names):
@@ -409,10 +420,10 @@ def layout_review(browser, base, out, language):
             json.dumps({"measurements": results, "failures": failures}, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
-    return failures
+    return failures, detail_font
 
 
-def mobile_tabs_sample(browser, base, out):
+def mobile_tabs_sample(browser, base, out, detail_font):
     context, page, _ = page_for(browser, base, 1440)
     try:
         page.goto(base + "/components", wait_until="domcontentloaded")
@@ -421,7 +432,9 @@ def mobile_tabs_sample(browser, base, out):
         expect(tablist).to_be_visible(timeout=30000)
         page.evaluate("() => document.fonts.ready")
         expect(tablist).to_have_css("position", "relative")
-        assert tablist.bounding_box()["width"] == 360 and stacked_tabs(mobile_layout(tablist))
+        geometry = mobile_layout(tablist)
+        assert tablist.bounding_box()["width"] == 360 and stacked_tabs(geometry, detail_font), geometry
+        (out / "mobile-tabs-sample.json").write_text(json.dumps(geometry, indent=2) + "\n", encoding="utf-8")
         selected = tablist.get_by_role("tab", selected=True)
         expect(selected).to_have_count(1)
         selected.focus()
@@ -467,9 +480,10 @@ def main():
             languages = (args.language,) if args.language else tuple(SAMPLES)
             if args.layout_only:
                 for language in languages:
-                    layout_failures.extend(layout_review(browser, base, args.output, language))
-                if not args.language and not layout_failures:
-                    mobile_tabs_sample(browser, base, args.output)
+                    failures, detail_font = layout_review(browser, base, args.output, language)
+                    layout_failures.extend(failures)
+                    if language == "ko" and not args.language and not layout_failures:
+                        mobile_tabs_sample(browser, base, args.output, detail_font)
             else:
                 capture_dashboard(browser, base, args.output, notes, operations, [lang for lang in languages if lang != "en"])
 

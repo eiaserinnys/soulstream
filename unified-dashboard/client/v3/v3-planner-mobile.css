@@ -96,9 +96,7 @@
   border: 0;
   color: var(--muted-foreground);
   background: transparent;
-  font-size: var(--font-size-sm);
-  line-height: var(--font-size-sm--line-height);
-  font-weight: 780;
+  font: var(--v3-type-side-title) var(--v3-font-family);
   white-space: nowrap;
   cursor: pointer;
 }
