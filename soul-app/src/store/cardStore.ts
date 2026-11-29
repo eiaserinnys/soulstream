@@ -127,9 +127,9 @@ export async function refreshCard(
   const [raw, progress] = await Promise.all([
     api.getCard(id),
     api.getCardProgress ? api.getCardProgress(id).then(value => ({ value, error: false as const }), () => ({ value: undefined, error: true as const }))
-      : Promise.resolve({ value: undefined, error: true as const }),
+      : Promise.resolve(null),
   ]);
-  const detail = { ...raw, progress: progress.value ?? useCardStore.getState().details[id]?.progress, progressError: progress.error };
+  const detail = progress ? { ...raw, progress: progress.value ?? useCardStore.getState().details[id]?.progress, progressError: progress.error } : raw;
   if (captureAuthScope().generation === scope) useCardStore.getState().putDetail(detail);
   return detail;
 }

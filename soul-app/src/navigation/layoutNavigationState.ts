@@ -218,7 +218,7 @@ export function readPhoneLocation(
         focusEventId: numberParam(top.params, 'focusEventId'),
         storyOpenRequestId: numberParam(top.params, 'storyOpenRequestId'),
         usageEntry,
-        cardChat: top.params?.cardChat === true,
+        ...(top.params?.cardChat === true ? { cardChat: true } : {}),
         returnTab,
         folder: folder ?? lastFolder(contextRoutes, context.folderById) ?? folderOfLocation(context.previousLocation),
         cardId: cardId ?? lastCardId(contextRoutes) ?? sameChat?.cardId,

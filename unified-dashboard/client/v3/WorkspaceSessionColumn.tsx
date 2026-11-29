@@ -44,6 +44,7 @@ export function WorkspaceSessionColumn({
   const isCardChat=cardChat??cardSessionCount!==undefined;
   const [details,setDetails]=useState<{sessionId:string;visible:boolean}|null>(null);
   const showDetails=details!==null&&details.sessionId===activeSession?.agentSessionId&&details.visible;
+  const workDetails=isCardChat&&activeSession?<DashboardIconCap label={t("sessions.workDetails")} aria-pressed={showDetails} onClick={()=>setDetails({sessionId:activeSession.agentSessionId,visible:!showDetails})}><List className="h-4 w-4" aria-hidden="true"/></DashboardIconCap>:undefined;
   const chatSurfaceRef = useRef<HTMLElement>(null);
   const chatWebglActive = useGlassSurface(chatSurfaceRef, { enabled: true });
   const resizeKey: KeyboardEventHandler<HTMLDivElement> = onResizeKeyDown ?? (event => {
@@ -63,7 +64,7 @@ export function WorkspaceSessionColumn({
       data-testid={chatTestId} aria-label={t("sessions.sessionChat")}>
       <SessionPanelHeader session={activeSession} streamActive={sessionStreamActive}
         connectionStatus={sessionConnectionStatus} reconnect={reconnectSession} onClose={onClose} filesOpen={filesOpen} onToggleFiles={onToggleFiles}
-        workDetails={isCardChat&&activeSession?<DashboardIconCap label={t("sessions.workDetails")} aria-pressed={showDetails} onClick={()=>setDetails({sessionId:activeSession.agentSessionId,visible:!showDetails})}><List className="h-4 w-4" aria-hidden="true"/></DashboardIconCap>:undefined}/>
+        workDetails={workDetails}/>
       {activeSession ? <V3SessionReviewBanner session={activeSession} onAcknowledged={onAcknowledgedReview}/> : null}
       <div className="v3-chat-content">
         {activeSession ? <PersistentSessionChatView sessionId={activeSession.agentSessionId} storeScope={storeScope} onSessionChange={onSessionChange} loadDisplaySettings={loadDisplaySettings} chatInputDisabled={chatInputDisabled} fileUploadUrl={fileUploadUrl} historyEnabled={historyEnabled} presentation={isCardChat?"manuscript":undefined} showWorkDetails={isCardChat?showDetails:undefined}/> :

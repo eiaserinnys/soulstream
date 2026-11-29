@@ -212,6 +212,7 @@ describe('buildPhoneState', () => {
     ['chat with folder', { originTab: 'FolderTab', kind: 'chat', sessionId: 'session-1', folder, returnTab: 'FolderTab' }],
     ['chat with daily folder', { originTab: 'DailyTab', kind: 'chat', sessionId: 'session-2', folder, returnTab: 'DailyTab' }],
     ['chat with PAS card', { originTab: 'FeedTab', kind: 'chat', sessionId: 'session-3', cardId: 'card-5', returnTab: 'PersistentTab' }],
+    ['chat opened from a card', { originTab: 'FeedTab', kind: 'chat', sessionId: 'session-4', cardId: 'card-6', cardChat: true, returnTab: 'DailyTab' }],
     ['settings', { originTab: 'SettingsTab', kind: 'settings', category: 'recurring-jobs' }],
   ])('%s 위치는 phone 상태 왕복에서 보존된다', (_label, location) => {
     const expected = location.kind === 'settings'
@@ -268,7 +269,7 @@ describe('buildTabletState', () => {
     ['search', { originTab: 'FeedTab', kind: 'search', initialQuery: '검색어' }],
     ['chat', { originTab: 'FeedTab', kind: 'chat', sessionId: 'session-1' }],
     ['chat with folder', { originTab: 'FolderTab', kind: 'chat', sessionId: 'session-2', folder, returnTab: 'FolderTab' }],
-    ['chat with card', { originTab: 'FeedTab', kind: 'chat', sessionId: 'session-3', cardId: 'card-5' }],
+    ['chat with card', { originTab: 'FeedTab', kind: 'chat', sessionId: 'session-3', cardId: 'card-5', cardChat: true }],
     ['cardDetail from daily', { originTab: 'DailyTab', kind: 'cardDetail', cardId: 'card-3' }],
     ['markdown from feed', { originTab: 'FeedTab', kind: 'markdownDocument', documentId: 'doc-3' }],
     ['persistentSession', { originTab: 'PersistentTab', kind: 'persistentSession' }],
@@ -358,6 +359,7 @@ describe('readTabletLocation', () => {
       sessionId: 'session-folder-card',
       folder,
       cardId: 'card-folder',
+      cardChat: true,
       returnTab: 'FolderTab',
     };
     const folderCardTablet = buildTabletState(folderCardChat);
@@ -376,6 +378,7 @@ describe('readTabletLocation', () => {
       kind: 'chat',
       sessionId: 'session-pas-card',
       cardId: 'card-pas',
+      cardChat: true,
       returnTab: 'PersistentTab',
     };
     const pasTablet = buildTabletState(pasCardChat);
