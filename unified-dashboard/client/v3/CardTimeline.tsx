@@ -66,7 +66,7 @@ const MemoTimeline=memo(CardTimelineBody,(a,b)=>{
  const itemTitles=(items:CardRow["items"])=>JSON.stringify(items?.map(item=>[item.id,item.title]));
  const sameCard=x.id===y.id&&x.title===y.title&&x.request===y.request&&x.createdAt===y.createdAt&&x.attachments===y.attachments&&itemTitles(x.items)===itemTitles(y.items);
  const d=a.detail,e=b.detail;
- const sameDetail=d===e||Boolean(d&&e&&d.reports===e.reports&&d.questions===e.questions&&d.sessions===e.sessions&&d.comments===e.comments&&d.notes===e.notes&&d.nowHistory===e.nowHistory&&d.statusHistory===e.statusHistory);
+ const sameDetail=d===e||Boolean(d&&e&&itemTitles(d.card.items)===itemTitles(e.card.items)&&d.reports===e.reports&&d.questions===e.questions&&d.sessions===e.sessions&&d.comments===e.comments&&d.notes===e.notes&&d.nowHistory===e.nowHistory&&d.statusHistory===e.statusHistory);
  return sameCard&&sameDetail&&a.portraitUrl===b.portraitUrl&&a.userPortraitUrl===b.userPortraitUrl&&a.pending===b.pending&&a.commentsOnly===b.commentsOnly&&a.initialImage===b.initialImage&&Boolean(a.questionHandlers)===Boolean(b.questionHandlers);
 });
 function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pending,initialImage,commentsOnly=false,questionHandlers,internalLinkClick}:CardTimelineProps & {internalLinkClick:React.MouseEventHandler<HTMLAnchorElement>}) {

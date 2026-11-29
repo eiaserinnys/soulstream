@@ -64,3 +64,19 @@ it('keeps item rows mounted when the internal-link provider refreshes', async ()
   await act(async () => draw());
   expect(counts.rows).toEqual({});
 });
+
+it('updates a comment target when only its detail item title changes', async () => {
+  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} });
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  cleanup = async () => { await act(() => root.unmount()); host.remove(); };
+  const { CardTimeline } = await import('./CardTimeline');
+  const comments = [{ id: 'comment', cardId: card.id, authorKind: 'user' as const, authorId: 'user', sessionId: null, kind: 'comment' as const, itemId: 1, body: '확인할 내용', createdAt: card.createdAt }];
+  const initial = { ...detail, comments };
+  const updated = { ...initial, card: { ...initial.card, items: initial.card.items!.map(item => item.id === 1 ? { ...item, title: '새 항목 제목' } : item) } };
+  const draw = (current: typeof initial) => root.render(<CardTimeline card={card} detail={current} portraitUrl={null} pending={false} onAnswer={() => {}} />);
+  await act(async () => draw(initial));
+  expect(host.textContent).toContain(card.items[0].title);
+  await act(async () => draw(updated));
+  expect(host.textContent).toContain('새 항목 제목');
+});
