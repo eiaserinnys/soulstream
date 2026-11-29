@@ -28,6 +28,13 @@ describe("shared display translations", () => {
     expect(formatUsageStatsPeriodLabel("month", "2026-01-01", "2026-02-01", "en-US", en)).toMatch(/January/i);
     expect(formatUsageResetCountdown(now / 1000 + 7200, now, false, ko)).toBe("2시간");
   });
+  it("formats rate limits and usage captions in Japanese without Korean", () => {
+    const now = Date.parse("2026-01-01T00:00:00Z");
+    const notice = formatRateLimitNotice("Stopped", "five_hour", "2026-01-01T02:00:00Z", now, "ja-JP", ja);
+    expect(notice).toContain("残り2時間");
+    expect(notice).not.toMatch(/[가-힣]/);
+    expect(formatTurnUsageCaptionTitle({ percent: 32.6 }, "ja-JP", ja)).toBe("コンテキスト 32.6%");
+  });
   it("uses the existing card and agenda dictionaries", () => {
     expect(cardStatusLabel({ status: "running", blockedKind: null }, en)).toBe("Running");
     expect(agendaKindLabel("question", en)).toBe("Question");

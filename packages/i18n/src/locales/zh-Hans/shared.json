@@ -85,8 +85,8 @@
     "lastReport": "最后报告 {{time}}"
   },
   "cardDependency": {
-    "cancelled": "前置卡片已取消 {{card}}",
-    "archived": "前置卡片已归档 {{card}}",
+    "cancelled": "前置卡片 {{card}} 已取消",
+    "archived": "前置卡片 {{card}} 已归档",
     "waiting": "等待前置卡片 {{cards}}",
     "andMore_one": "{{card}} 及另外 {{count}} 张",
     "andMore_other": "{{card}} 及另外 {{count}} 张"
@@ -103,7 +103,7 @@
     "invalidResponse": "附件服务器的响应无效",
     "missingPath": "附件服务器的响应中没有文件路径",
     "invalidMultipart": "附件服务器的分段上传响应无效",
-    "missingEtag": "无法读取附件上传的 ETag。请检查 R2 CORS 设置"
+    "missingEtag": "无法读取附件上传的 ETag。请检查 R2 CORS 设置。"
   },
   "markdown": {
     "loadFailed": "无法加载 Markdown 文档（{{status}}）",

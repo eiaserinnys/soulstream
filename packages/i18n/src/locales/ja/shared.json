@@ -85,8 +85,8 @@
     "lastReport": "最終報告 {{time}}"
   },
   "cardDependency": {
-    "cancelled": "先行カードがキャンセル済み {{card}}",
-    "archived": "先行カードがアーカイブ済み {{card}}",
+    "cancelled": "先行カード {{card}} はキャンセル済み",
+    "archived": "先行カード {{card}} はアーカイブ済み",
     "waiting": "先行カード待ち {{cards}}",
     "andMore_one": "{{card}} ほか{{count}}件",
     "andMore_other": "{{card}} ほか{{count}}件"
@@ -103,7 +103,7 @@
     "invalidResponse": "添付ファイルサーバーの応答が正しくありません",
     "missingPath": "添付ファイルサーバーの応答にファイルパスがありません",
     "invalidMultipart": "添付ファイルサーバーの分割アップロードの応答が正しくありません",
-    "missingEtag": "添付ファイルのアップロードで ETag を読み取れません。R2 の CORS 設定を確認してください"
+    "missingEtag": "添付ファイルのアップロードで ETag を読み取れません。R2 の CORS 設定を確認してください。"
   },
   "markdown": {
     "loadFailed": "Markdownドキュメントを読み込めませんでした（{{status}}）",

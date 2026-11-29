@@ -323,7 +323,7 @@ export function ChatInput({
     } finally {
       setInterrupting(false);
     }
-  }, [activeSessionKey, interrupting, trackUiEvent]);
+  }, [activeSessionKey, interrupting, t, trackUiEvent]);
 
   const handleChangeText = useCallback(
     (value: string) => {

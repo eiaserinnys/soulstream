@@ -4,6 +4,7 @@
     "soul-app/src/component-review/**",
     "soul-app/src/test-support/**",
     "packages/chat-ui/src/validate*.ts",
+    "packages/wire-schema/src/conversation_visibility.ts",
     "packages/soul-ui/src/lib/usage-stats-fixture*.ts",
     "unified-dashboard/client/v3/*Sample*",
     "unified-dashboard/client/v3/*ComponentsReview*",

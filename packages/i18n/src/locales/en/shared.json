@@ -103,7 +103,7 @@
     "invalidResponse": "The attachment server returned an invalid response",
     "missingPath": "The attachment server response has no file path",
     "invalidMultipart": "The attachment server returned an invalid multipart upload response",
-    "missingEtag": "Couldn’t read the attachment upload ETag. Check the R2 CORS settings"
+    "missingEtag": "Couldn’t read the attachment upload ETag. Check the R2 CORS settings."
   },
   "markdown": {
     "loadFailed": "Couldn’t load the Markdown document ({{status}})",

@@ -5,6 +5,7 @@ import type {
   CardQuestionOption,
   CardQuestionThreadEntry,
 } from "./card_questions.js";
+import { CARD_STATUS_LABELS } from "./card_status_labels.js";
 export const PERSISTENT_REPORT_METADATA_TYPE = "persistent_report";
 export const REPORT_TIMELINE_EVENT_TYPE = "report_timeline";
 /** 카드 질문 줄이 답이나 철회로 닫혔을 때 남기는 이벤트 타입. 줄로 그리지 않는다. */
@@ -41,6 +42,13 @@ export type ReportTimelineLine = {
 /** 화면이 그리는 줄 상태. 접기가 닫힘을 반영한 뒤의 값이다. */
 export type ReportTimelineRowStatus = ReportTimelineStatus | ReportTimelineQuestionClosedStatus;
 export type ReportTimelineRowLine = Omit<ReportTimelineLine, "status"> & { status: ReportTimelineRowStatus };
+export const REPORT_TIMELINE_STATUS_LABEL: Record<ReportTimelineRowStatus, string> = {
+  ...CARD_STATUS_LABELS,
+  question: "질문", // i18n-ignore: orch 계약 시험이 고정한 원문이며 화면은 reportTimelineStatusLabel로 사전 키를 고른다
+  report: "보고", // i18n-ignore: orch 계약 시험이 고정한 원문이며 화면은 reportTimelineStatusLabel로 사전 키를 고른다
+  answered: "답함", // i18n-ignore: orch 계약 시험이 고정한 원문이며 화면은 reportTimelineStatusLabel로 사전 키를 고른다
+  withdrawn: "철회", // i18n-ignore: orch 계약 시험이 고정한 원문이며 화면은 reportTimelineStatusLabel로 사전 키를 고른다
+};
 const REPORT_TIMELINE_ENTRY_STATUS_KEYS: Record<string, string> = {
   question: "cards.question",
   report: "cards.report",
