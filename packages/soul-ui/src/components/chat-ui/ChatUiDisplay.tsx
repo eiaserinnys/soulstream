@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { renderDisplayValue, renderDisplayValueParts, type ChatUiState, type Node, type NormalizedChatUiDocumentV1, type Tone } from '@soulstream/chat-ui';
+import { barRatio, barsMax, renderDisplayValue, renderDisplayValueParts, type ChatUiState, type Node, type NormalizedChatUiDocumentV1, type Tone } from '@soulstream/chat-ui';
 import { useInternalLinkClick } from '../InternalLinkProvider';
 import { StatusChip } from '../ui/status-chip';
 import { ChatUiLine, ChartHeading } from './ChatUiDiagrams';
@@ -52,7 +52,7 @@ function List({ node, doc, state }: DisplayContext & { node: Extract<DisplayNode
 }
 
 function Bars({ node, doc }: { node: Extract<DisplayNode, { kind: 'bars' }>; doc: NormalizedChatUiDocumentV1 }) {
-  const max = node.max ?? Math.max(0, ...node.items.flatMap(item => Array.isArray(item.value) ? item.value : [item.value]));
+  const max = barsMax(node);
   const unit = node.unit ? doc.units[node.unit]?.symbol : undefined;
   return <section className="chat-ui-display-container">
     <ChartHeading label={node.label} series={node.series} />
@@ -61,7 +61,7 @@ function Bars({ node, doc }: { node: Extract<DisplayNode, { kind: 'bars' }>; doc
       return <div key={i} className="chat-ui-bar-row" data-excluded={item.excluded}>
         <span className="chat-ui-bar-label" title={item.label}>{item.label}</span>
         <div>{values.map((value, j) => <div className="chat-ui-bar-track" key={j}>
-          <div className="chat-ui-bar-fill" data-series={j} data-tone={node.series ? undefined : item.tone} style={{ width: `${max > 0 ? value / max * 100 : 0}%` }} />
+          <div className="chat-ui-bar-fill" data-series={j} data-tone={node.series ? undefined : item.tone} style={{ width: `${barRatio(value, max) * 100}%` }} />
         </div>)}</div>
         <span className="chat-ui-display-meta">{values.join(' / ')}{unit}</span>
       </div>;

@@ -25,7 +25,7 @@ import { CardRequestView } from './CardRequestView';
 import { CardReportView } from './CardReportView';
 import { cardAskPreview, cardItemDisplayColor, EMPTY_PENDING_ITEM_CONFIRMATIONS, summarizeCardItems } from '../../lib/card-check-item-summary';
 import { useCardStore } from '../../store/cardStore';
-import { withAlphaColor } from '../StatusPulseDecoration';
+import { StatusChip } from '../StatusChip';
 import { STATUS_DOT_SIZE } from '../chat/StatusDot';
 import { AttachmentReadContextProvider } from '../../navigation/ContentLinkContexts';
 
@@ -39,20 +39,17 @@ export function CardStatusChip({ card, title = false, board = false, detail = fa
     : card.status === 'blocked' ? t.colors.warning : t.colors.textMuted;
   const capsuleColor = tone === 'error' ? t.colors.error : card.status === 'running' ? t.colors.statusRunning : card.status === 'review' ? t.colors.warning : card.status === 'done'
     ? t.colors.statusCompleted : card.status === 'blocked' ? t.colors.warning : t.colors.statusIdle;
+  const text = label ?? (
+    execution?.phase === 'pending' ? '시작 중…'
+      : board && card.status === 'todo' ? '드래프트'
+        : board && card.status === 'review' ? '검수 대기'
+          : card.status === 'blocked' && card.blockedKind === 'question' ? (board ? '막힘, 질문' : '질문')
+            : CARD_STATUS_LABELS[card.status]
+  );
+  if (detail) return <StatusChip testID={testID} label={text} color={color} tint={capsuleColor} flush={flush} />;
   return <Text testID={testID} style={{ ...t.foundation.typography.meta, color,
     ...(title ? { ...t.foundation.typography.cardTitle, marginRight: t.uiSpacing.sm } : {}),
-    ...(detail ? { backgroundColor: withAlphaColor(capsuleColor, 0.12), borderRadius: t.foundation.radius.capsule,
-      paddingHorizontal: t.uiSpacing.xs, paddingVertical: t.uiSpacing.xxs, marginRight: flush ? 0 : t.uiSpacing.xs } : {}),
-    fontWeight: '700' }} numberOfLines={1}>
-    {detail ? <Ionicons name="ellipse" size={STATUS_DOT_SIZE} color={color} /> : null}{detail ? ' ' : null}
-    {label ?? (
-      execution?.phase === 'pending' ? '시작 중…'
-        : board && card.status === 'todo' ? '드래프트'
-          : board && card.status === 'review' ? '검수 대기'
-            : card.status === 'blocked' && card.blockedKind === 'question' ? (board ? '막힘, 질문' : '질문')
-              : CARD_STATUS_LABELS[card.status]
-    )}
-  </Text>;
+    fontWeight: '700' }} numberOfLines={1}>{text}</Text>;
 }
 
 type CardRowSharedProps = {
