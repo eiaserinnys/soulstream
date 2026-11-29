@@ -4,6 +4,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { registerDashboardReader } from "./dashboard-reload";
 import { registerDashboardServiceWorker } from "./register-dashboard-service-worker";
 
 afterEach(() => {
@@ -222,3 +223,15 @@ async function updateHarness(pending: boolean, flushResult: boolean) {
     activate: () => { source.state = "activated"; source.dispatchEvent(new Event("statechange")); },
   };
 }
+
+it("defers activation while a reader is open until the user applies it", async () => {
+  const unregister = registerDashboardReader();
+  const harness = await updateHarness(false, true);
+  try {
+    harness.message();
+    harness.activate();
+    expect(harness.source.postMessage).not.toHaveBeenCalledWith({ type: "SOULSTREAM_SW_APPROVE_RELOAD", token: "ready" });
+    document.querySelector<HTMLButtonElement>("[data-sw-update-action]")!.click();
+    await vi.waitFor(() => expect(harness.source.postMessage).toHaveBeenLastCalledWith({ type: "SOULSTREAM_SW_APPROVE_RELOAD", token: "ready" }));
+  } finally { unregister(); harness.cleanup(); }
+});

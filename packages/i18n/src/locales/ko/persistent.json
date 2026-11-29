@@ -23,7 +23,6 @@
     },
     "timeline": "안건의 시간순 기록",
     "agendaTimeline": "{{number}}번 안건의 시간순 기록",
-    "notes": "기술 기록 {{count}}건",
     "cardError": "카드를 불러오지 못했습니다.",
     "cardLoading": "카드를 불러오는 중",
     "checkItems": "확인 항목",

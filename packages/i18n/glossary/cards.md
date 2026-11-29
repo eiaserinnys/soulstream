@@ -18,6 +18,7 @@
 | 했어 | I did it |
 | 확인 항목 | Check items |
 | 커멘트 | Comment |
+| 작업 이력 | Work history |
 | 선행 카드 | Prerequisite cards |
 | 인계 요약 | Handoff summary |
 | 지금 | Now |

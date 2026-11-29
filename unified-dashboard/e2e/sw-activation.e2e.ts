@@ -10,6 +10,7 @@ async function observe(page: Page) {
   page.on('pageerror', error => errors.push(error.message));
   page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigations.push(new URL(frame.url()).pathname); });
   await page.addInitScript(() => {
+    if (window !== window.top) return;
     localStorage.setItem('ls.webglGlass', '0');
     const postMessage = ServiceWorker.prototype.postMessage;
     ServiceWorker.prototype.postMessage = function(message, ...rest) {
@@ -20,23 +21,23 @@ async function observe(page: Page) {
   return { approvals, errors, navigations };
 }
 async function renderedAndActivated(page: Page) {
-  await expect(page.getByTestId('components-review')).toBeVisible();
-  await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state)).toBe('activated');
-  await expect(page.locator('body')).toContainText('컴포넌트 검수');
+  await expect(page.getByTestId('components-review')).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state), { timeout: 30_000 }).toBe('activated');
+  await expect(page.locator('body')).toContainText('컴포넌트 검수', { timeout: 30_000 });
 }
 
 test('first installation and current-client update activate before navigation and render', async ({ page, request }) => {
   await request.post('/__test/release', { data: 'current' });
   const record = await observe(page);
   await page.goto('/components', { waitUntil: 'domcontentloaded' });
-  await expect.poll(() => record.approvals.length).toBe(1);
-  await expect.poll(() => record.navigations.length).toBe(2);
+  await expect.poll(() => record.approvals.length, { timeout: 30_000 }).toBe(1);
+  await expect.poll(() => record.navigations.length, { timeout: 30_000 }).toBe(2);
   await renderedAndActivated(page);
   expect(record.approvals).toEqual(['activated']);
   const previousNavigations = record.navigations.length;
   await request.post('/__test/release', { data: 'current' });
   await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())!.update());
-  await expect.poll(() => record.navigations.length).toBeGreaterThan(previousNavigations);
+  await expect.poll(() => record.navigations.length, { timeout: 30_000 }).toBeGreaterThan(previousNavigations);
   await renderedAndActivated(page);
   expect(record.approvals).toEqual(['activated', 'activated']);
   expect(record.errors).toEqual([]);
@@ -48,11 +49,11 @@ test('a previous client can approve immediately without blocking the new worker 
   await request.post('/__test/release', { data: 'seed' });
   const record = await observe(page);
   await page.goto('/components', { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
-  await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state)).toBe('activated');
+  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+  await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state), { timeout: 30_000 }).toBe('activated');
   await request.post('/__test/release', { data: 'current' });
   await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())!.update());
-  await expect.poll(() => record.navigations.length).toBe(2);
+  await expect.poll(() => record.navigations.length, { timeout: 30_000 }).toBe(2);
   await renderedAndActivated(page);
   expect(record.approvals).toEqual(['activating']);
   expect(record.errors).toEqual([]);

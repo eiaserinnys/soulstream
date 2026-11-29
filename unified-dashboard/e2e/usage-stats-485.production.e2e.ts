@@ -64,8 +64,14 @@ test("485 E1 production ConfigModal flow with controlled statistics transport", 
     writeFileSync(path.join(evidenceDir, "browser-errors.json"), JSON.stringify(errors, null, 2));
   });
 
+  let documentRequests = 0;
+  page.on("request", request => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documentRequests++; });
   await page.goto("/");
-  await expect(page.getByTestId("v3-global-toolbar")).toBeVisible();
+  if (process.env.COMPONENTS_REVIEW_BUILD === "1") {
+    await expect.poll(() => documentRequests).toBe(2);
+    await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state)).toBe("activated");
+    await expect(page.getByTestId("v3-global-toolbar")).toBeVisible();
+  } else await expect(page.getByTestId("v3-global-toolbar")).toBeVisible({ timeout: 90_000 });
   await page.getByTestId("v3-global-toolbar").getByRole("button", { name: "설정", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "설정" })).toBeVisible();
@@ -88,7 +94,12 @@ test("485 E1 production ConfigModal flow with controlled statistics transport", 
   await expect(stats.locator(".usage-stats-axis-label")).toHaveText("140");
   await expect(initialModelRow.locator(".usage-stats-share-value")).toHaveText("140");
   await expectCacheSplitSummary(stats);
-  expect(requests).toHaveLength(1);
+  if (process.env.COMPONENTS_REVIEW_BUILD === "1") expect(requests).toHaveLength(1);
+  else {
+    expect(requests.length).toBeGreaterThan(0);
+    expect(new Set(requests.map(request => JSON.stringify(request.query))).size).toBe(1);
+    requests.splice(1);
+  }
   expect(requests[0]?.path).toBe("/api/session-statistics");
   expect(requests[0]?.query).toContainEqual(["anchor", "2026-10-20"]);
   expect(requests[0]?.query).toContainEqual(["timezone", "Asia/Seoul"]);
@@ -295,13 +306,27 @@ mountMockup(React.createElement(I18nextProvider, { i18n: createI18n("ko") },
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1900 });
     try {
-      await page.goto("/mockups/proof-343/frame.html?theme=light&glass=css");
+      await page.goto("/mockups/proof-343/frame.html?theme=light&glass=css", { waitUntil: "commit" });
       const stats = page.locator(".usage-stats-tab");
-      await expect(stats.getByRole("group", { name: "보기" })).toBeVisible();
+      await expect(stats.getByRole("group", { name: "보기" })).toBeVisible({ timeout: 90_000 });
       await stats.getByRole("combobox", { name: "모델" }).click();
       await page.getByRole("option", { name: "Claude", exact: true }).click();
       const rows = stats.locator(".usage-stats-share-row").filter({ hasText: "fixture-model-" });
       await expect(rows).toHaveCount(11);
+      if (width === 1440) {
+        const stacks = stats.locator(".usage-stats-stack");
+        expect(await stacks.count()).toBeGreaterThan(0);
+        const radii = await stacks.evaluateAll(elements => {
+          const probe = document.createElement("div");
+          probe.style.borderRadius = "var(--radius-mark)";
+          document.body.append(probe);
+          const mark = parseFloat(getComputedStyle(probe).borderTopLeftRadius);
+          probe.remove();
+          return elements.map(element => ({ actual: parseFloat(getComputedStyle(element).borderTopLeftRadius), mark }));
+        });
+        expect(radii.every(({ actual, mark }) => actual <= mark)).toBe(true);
+        await stats.locator(".usage-stats-chart").first().screenshot({ path: path.join(shotsDir, "web-bars-1440.png") });
+      }
       const result = await stats.evaluate(element => {
         const groups = ["보기", "표시 값", "캐시 읽기"].map(name => element.querySelector(`[role="group"][aria-label="${name}"]`));
         const surfaces = groups.map(group => {

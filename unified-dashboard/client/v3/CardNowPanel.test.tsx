@@ -10,8 +10,8 @@ import { CardNowPanel } from "./CardNowPanel";
 
 const now:CardNow={text:"현재 상황",turn:"user",ask:"확인해 주세요",updatedAt:"2026-10-05T08:00:00Z",sessionId:"session"};
 const history:CardNowHistoryEntry[]=[
- {text:"이전 상황",turn:"agent",ask:"진행 중",at:"2026-10-05T07:00:00Z"},
- {text:"응답 시점의 과거 값",turn:"outside",ask:null,at:"2026-10-05T07:30:00Z"},
+ {id:"now-1",text:"이전 상황",turn:"agent",ask:"진행 중",at:"2026-10-05T07:00:00Z"},
+ {id:"now-2",text:"응답 시점의 과거 값",turn:"outside",ask:null,at:"2026-10-05T07:30:00Z"},
 ];
 
 describe("card now panel",()=>{

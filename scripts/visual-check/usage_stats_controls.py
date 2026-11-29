@@ -651,6 +651,18 @@ def main() -> int:
                                 choose_view(page, picker_label)
                                 page.evaluate("() => document.fonts.ready")
                                 measurement = capture(page, out_dir, name, measurements)
+                                if width in (320, 390, 820, 1180):
+                                    tracks = page.locator('[data-testid^="usage-stats-"][data-testid$="-bar-track"]')
+                                    if tracks.count() == 0:
+                                        failures.append(f"{name}: 막대 트랙 없음")
+                                    else:
+                                        radii = tracks.evaluate_all("els => els.map(el => parseFloat(getComputedStyle(el).borderTopLeftRadius))")
+                                        if any(radius > 4 for radius in radii):
+                                            failures.append(f"{name}: 막대 반경이 mark보다 큼: {radii}")
+                                    if picker_id == "model" and (width == 1180 or (width == 390 and theme == "light")):
+                                        chart = page.get_by_test_id("usage-stats-model-chart-chart")
+                                        chart.scroll_into_view_if_needed()
+                                        chart.screenshot(path=str(out_dir / f"app-bars-{width}-{theme}.png"))
                             except Exception as error:
                                 failures.append(f"{name}: 캡처 실패: {error}")
                                 context.close()

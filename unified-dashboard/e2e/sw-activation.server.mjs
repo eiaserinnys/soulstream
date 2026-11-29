@@ -21,10 +21,26 @@ createServer(async (request, response) => {
     release = body; revision++; response.end('ready'); return;
   }
   if (path.startsWith('/api/')) {
+    if (path === '/api/nodes/stream') {
+      response.setHeader('Content-Type', 'text/event-stream');
+      response.end('event: snapshot\ndata: []\n\n'); return;
+    }
     response.setHeader('Content-Type', 'application/json');
-    const data = path === '/api/auth/config' ? { authEnabled: true, devModeEnabled: false }
+    const data = path === '/api/config/settings' ? { categories: [] }
+      : path === '/api/auth/config' ? { authEnabled: true, devModeEnabled: false }
       : path === '/api/auth/status' ? { authenticated: true, user: { email: 'sw-fixture@example.test', name: 'SW fixture', isAdmin: true } }
       : path === '/api/user/preferences' ? { preferences: { chatFontSize: 17, glass: { enabled: false } }, hasBackground: false }
+      : path === '/api/persistent-sessions' ? { sessions: [], total: 0, create_defaults: {
+        node_id: 'eiaserinnys', preferred_agent_id: null, initial_instruction: '', unavailable_reason: null,
+        settings: { default_model: { model_preset: null, reasoning_effort: null }, fallback_models: [], show_generation_separator: true, show_character: true, animate_character: true, show_jev_candidates: true, show_turn_usage: true, turn_usage_mode: 'collapsed' },
+      } }
+      : path === '/api/folders' ? { folders: [], sessions: {} }
+      : path === '/api/sessions' ? { sessions: [], total: 0 }
+      : /^\/api\/sessions\/[^/]+\/schedules$/.test(path) ? { sessionId: decodeURIComponent(path.split('/')[3]), nextRunAt: null, schedules: [] }
+      : /^\/api\/nodes\/[^/]+\/model-presets$/.test(path) ? { model_presets: [] }
+      : path === '/api/health' ? { healthy: true, ready: true, draining: false, build_id: 'dev' }
+      : path === '/api/status' ? { atom_public_url: null }
+      : path === '/api/ui-events/config' ? { enabled: false, flushIntervalMs: 10000, maxBatchSize: 20, maxQueueSize: 500, schemaVersion: 'soulstream.ui_event.v1' }
       : {};
     response.end(JSON.stringify(data)); return;
   }

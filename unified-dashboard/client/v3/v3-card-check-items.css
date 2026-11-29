@@ -158,6 +158,7 @@
 .v3-card-detail > .v3-card-panel-scroll { flex: 1; min-height: 0; padding-block-start: 0; padding-block-end: calc(var(--v3-card-dock-height,0px) + var(--v3-space-4)); }
 .v3-card-detail .v3-card-composer-slot { position: absolute; inset-inline: 0; bottom: 0; z-index: 4; display: flex; min-width: 0; flex-direction: column; gap: var(--v3-space-2); padding-inline: var(--v3-detail-inline-inset); padding-bottom: var(--v3-space-4); pointer-events: none; }
 .v3-card-detail .v3-card-composer-slot > * { min-width: 0; pointer-events: auto; }
+.v3-card-composer-slot > .pas-rt-progress-error { padding-inline: 0; }
 .v3-card-detail .v3-card-composer-slot::before { content: ""; position: absolute; inset-inline: 0; bottom: -2px; height: calc(100% + var(--v3-space-6) + 2px); background: linear-gradient(to bottom, transparent, var(--background) var(--v3-space-6)); pointer-events: none; }
 .v3-card-detail .v3-card-composer-slot > * { position: relative; }
 .v3-card-detail .v3-card-composer-slot > .v3-card-comment-dock { flex: none; padding: 0; }

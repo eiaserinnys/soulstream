@@ -38,13 +38,13 @@ export function CardSessionHistory({ sessionIds, linkedSessions=[], onOpenSessio
   },[rows.length,targeted.loading,targeted.hasMore,targeted.error,targeted.loadMore]);
   useEffect(() => {
     if (sessionChosen.current) return;
-    const preferredSessionId = initialSessionId ?? assigneeSessionId;
+    const preferredSessionId = initialSessionId;
     if (!preferredSessionId) return;
     const preferred = resolved.sessions.find(session => session.agentSessionId === preferredSessionId);
     if (!preferred) return;
     sessionChosen.current = true;
     onOpenSession(preferred,{source:'automatic'});
-  }, [assigneeSessionId, initialSessionId, resolved.sessions, onOpenSession]);
+  }, [initialSessionId, resolved.sessions, onOpenSession]);
   const openSession = (session: SessionSummary) => {
     sessionChosen.current = true;
     onOpenSession(session,{source:'user'});

@@ -150,7 +150,7 @@ export const fixtureOptions = [
   { value: 'error', label: '조회 실패' }, { value: 'loading', label: '로딩' },
 ] as const;
 
-export function createReviewApi(state: FixtureState = 'normal', options: { assignment?:AssignmentScenario; pendingExecution?:boolean; home?: boolean; entryShell?: boolean; emptyReview?: boolean; emptyCards?: boolean; failWrites?: boolean; completed?: 'none' | 'only'; manyCompleted?:boolean;
+export function createReviewApi(state: FixtureState = 'normal', options: { assignment?:AssignmentScenario; pendingExecution?:boolean; home?: boolean; entryShell?: boolean; emptyReview?: boolean; emptyCards?: boolean; failWrites?: boolean; completed?: 'none' | 'only'; manyCompleted?:boolean; progressCases?: boolean;
   /** 완료 조회 실패 재현. initial은 첫 조회가, refresh는 불러온 뒤 첫 갱신이 한 번 실패하고 그 뒤는 성공한다. */
   completedError?: 'initial' | 'refresh';
   directCardTouch?: boolean;
@@ -206,6 +206,10 @@ export function createReviewApi(state: FixtureState = 'normal', options: { assig
     : undefined;
   if(options.manyCompleted)for(let index=0;index<1000;index++)cards.set(`completed-${index}`,{...makeCard('done'),id:`completed-${index}`,title:index%10===0?'검색할 긴 완료 카드 제목입니다. 같은 폭과 본문을 유지합니다.':'완료 카드 '+index,completedAt:new Date(Date.now()-index*10*60*1000).toISOString()});
   if (options.home) for (let index = 1; index <= 4; index++) cards.set(`public-review-${index}`, { ...makeCard('review'), id: `public-review-${index}`, title: `검수할 공개 예시 ${index}`, latestActivity: { kind: 'report', body: '같은 제목과 본문으로 카드 크기와 읽기 흐름을 확인합니다.', format: 'markdown', createdAt: time } });
+  if (options.home) {
+    const card = cards.get('public-review-1')!;
+    cards.set(card.id, { ...card, assigneeKind: 'session', assigneeSessionId: 'public-running', items: [boardFixtureItem(1, '작업 이력과 세션 확인', 'doing')] });
+  }
   if(options.assignment)for(const [id,card] of cards){
     const assigned=options.assignment==='assigned'||options.assignment==='live';
     cards.set(id,{...card,status:options.assignment==='live'?'running':card.status,
@@ -225,7 +229,7 @@ export function createReviewApi(state: FixtureState = 'normal', options: { assig
     if (state === 'loading') return new Promise(() => {});
     return value;
   };
-  const api: Pick<ApiClient, 'sessionEventsUrl' | 'getTimeline' | 'uploadAttachment' | 'getPage' | 'getPlannerFolder' | 'getFolderSnapshot' | 'getPlannerFolderSessions' | 'getPlannerFolderSubfolders' | 'getFolderBoardItems' | 'listCards' | 'listCompletedCards' | 'getCard' | 'createCard' | 'executeCard' | 'updateCard' | 'getCardExecution' | 'saveCardExecutionSettings' | 'getSessionsByIds' | 'setCardStatus' | 'getStarredFolders' | 'listNodes' | 'listNodeAgents' | 'listModelPresets'> = {
+  const api: Pick<ApiClient, 'sessionEventsUrl' | 'getTimeline' | 'uploadAttachment' | 'getPage' | 'getPlannerFolder' | 'getFolderSnapshot' | 'getPlannerFolderSessions' | 'getPlannerFolderSubfolders' | 'getFolderBoardItems' | 'listCards' | 'listCompletedCards' | 'getCard' | 'getCardProgress' | 'createCard' | 'executeCard' | 'updateCard' | 'getCardExecution' | 'saveCardExecutionSettings' | 'getSessionsByIds' | 'setCardStatus' | 'getStarredFolders' | 'listNodes' | 'listNodeAgents' | 'listModelPresets'> = {
     sessionEventsUrl: reviewSessionEventsUrl,
     // Entry-shell chat receives its public messages through actual SSE parsing.
     getTimeline: async () => read({ messages: [], next_cursor: null }),
@@ -264,6 +268,25 @@ export function createReviewApi(state: FixtureState = 'normal', options: { assig
       const offset=Number(params.cursor??0),limit=params.limit??60;
       return read({cards:filtered.slice(offset,offset+limit),nextCursor:offset+limit<filtered.length?String(offset+limit):null});
     },
+    getCardProgress: async (id) => read(id === 'public-review-1' ? {
+      cardId: id, sessionIds: ['public-session'], bundles: [
+        { milestone: { id: 'sample-now-1', at: '2026-10-01T01:00:00Z', text: '요청을 확인하고 있습니다.', ask: null, turn: 'agent' }, entries: [
+          { sessionId: 'public-session', eventId: 1, startedAt: '2026-10-01T01:01:00Z', at: '2026-10-01T01:02:00Z', text: '작업 대상을 살펴보았습니다.', truncated: false },
+        ] },
+        { milestone: { id: 'sample-now-2', at: '2026-10-01T01:10:00Z', text: '화면을 확인하고 있습니다.', ask: null, turn: 'agent' }, entries: [
+          { sessionId: 'public-session', eventId: 2, startedAt: '2026-10-01T01:11:00Z', at: '2026-10-01T01:12:00Z', text: '폰과 아이패드 화면을 확인했습니다.', truncated: false },
+          { sessionId: 'public-session', eventId: 3, startedAt: '2026-10-01T01:11:00Z', at: '2026-10-01T01:13:00Z', text: '긴 경과 첫 줄\n둘째 줄\n셋째 줄\n넷째 줄\n다섯째 줄', truncated: false },
+        ] },
+        ...(options.progressCases ? [
+          { milestone: { id: 'sample-ask', at: '2026-10-01T01:20:00Z', text: '', ask: '이정표 질문으로 보여 주세요.', turn: 'agent' }, entries: [
+            { sessionId: 'public-session', eventId: 4, startedAt: '2026-10-01T01:20:00Z', at: '2026-10-01T01:21:00Z', text: '질문 이정표의 경과', truncated: false },
+          ] },
+          { milestone: { id: 'sample-blank', at: '2026-10-01T01:30:00Z', text: '', ask: '', turn: 'agent' }, entries: [
+            { sessionId: 'public-session', eventId: 5, startedAt: '2026-10-01T01:30:00Z', at: '2026-10-01T01:31:00Z', text: '빈 이정표의 경과', truncated: false },
+          ] },
+        ] : []),
+      ],
+    } : { cardId: id, sessionIds: [], bundles: [] }),
     getCard: async (id) => {
       if (options.directCardTouch && id.startsWith('public-direct-error-') && !failedDirectReads.has(id)) {
         failedDirectReads.add(id);

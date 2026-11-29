@@ -44,13 +44,45 @@ export function snoozeOptions(now: Date): SnoozeOption[] {
 }
 
 export type MilestoneTone = "now" | "status" | "delegate";
+export interface CardProgressEntry { sessionId: string; eventId: number; startedAt: string; at: string; text: string; truncated: boolean }
+export interface CardProgressMilestone { id: string; at: string; text: string | null; ask: string | null; turn: string | null; system?: unknown }
+export interface CardProgressBundle { milestone: CardProgressMilestone | null; entries: CardProgressEntry[] }
+export interface CardProgress { cardId: string; sessionIds: string[]; bundles: CardProgressBundle[] }
 /** 스레드의 한 덩이. 커멘트와 질문의 타입은 쓰는 쪽(웹, 앱)의 카드 타입을 받는다. */
-export type ThreadItem<Comment, Question> =
+export type ThreadItem<Comment, Question, Report = unknown> =
   | { id: string; at: number; kind: "request" }
   | { id: string; at: number; kind: "milestone"; tone: MilestoneTone; text: string }
   | { id: string; at: number; kind: "comments"; comments: Comment[] }
   | { id: string; at: number; kind: "question"; question: Question }
-  | { id: string; at: number; kind: "notes"; notes: Comment[] };
+  | { id: string; at: number; kind: "report"; report: Report }
+  | { id: string; at: number; kind: "progress"; entries: CardProgressEntry[]; latest: boolean };
+
+export function addProgressMilestones<C, Q, R>(items: ThreadItem<C, Q, R>[], progress: CardProgress | undefined,
+  milestoneText: (milestone: CardProgressMilestone) => string): void {
+  for (const { milestone, entries } of progress?.bundles ?? []) {
+    if (!milestone || !entries.length || items.some(item => item.kind === "milestone" && item.id === milestone.id)) continue;
+    const text = milestoneText(milestone).trim();
+    if (text) items.push({ id: milestone.id, at: Date.parse(milestone.at) || 0, kind: "milestone", tone: "now", text });
+  }
+}
+
+export function insertProgress<C, Q, R>(thread: ThreadItem<C, Q, R>[], progress: CardProgress | undefined): ThreadItem<C, Q, R>[] {
+  const bundles = progress?.bundles ?? [];
+  for (const [index, bundle] of bundles.entries()) {
+    if (!bundle.entries.length) continue;
+    const milestone = bundle.milestone;
+    let position = milestone ? thread.findIndex(item => item.kind === "milestone" && item.id === milestone.id) : thread.findIndex(item => item.kind === "request");
+    if (milestone && position < 0) {
+      const at = Date.parse(milestone.at) || 0;
+      position = thread.findIndex(item => item.at > at);
+      if (position < 0) position = thread.length;
+      position -= 1;
+    }
+    thread.splice(position + 1, 0, { id: `progress:${milestone?.id ?? "request"}`, at: Date.parse(bundle.entries[0].at) || 0,
+      kind: "progress", entries: bundle.entries, latest: index === bundles.length - 1 });
+  }
+  return thread;
+}
 
 /** 항목 지시 글 머리. 서버가 질문 글타래와 항목을 함께 받지 않으므로 질문이 열려 있으면 글에 번호를 적는다. */
 export function itemInstructionBody(itemId: number, text: string): string {

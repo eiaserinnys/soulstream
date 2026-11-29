@@ -27,6 +27,19 @@ it('retains state and suppresses notifications for an equal detail', async () =>
   expect(useCardStore.getState().details.a).toBe(before.details.a);
   expect(listener).not.toHaveBeenCalled(); unsubscribe();
 });
+it('keeps the last progress when refresh fails and clears the error after retry', async () => {
+  const value = detail(card('a'));
+  const progress = { cardId: 'a', sessionIds: [], bundles: [] };
+  let fails = false;
+  request.mockImplementation(async (path: string) => path.endsWith('/progress') ? (fails ? Promise.reject(new Error('offline')) : clone(progress)) : clone(value));
+  await useCardStore.getState().loadCard('a');
+  fails = true;
+  await useCardStore.getState().loadCard('a');
+  expect(useCardStore.getState().details.a).toMatchObject({ progress, progressError: true });
+  fails = false;
+  await useCardStore.getState().loadCard('a');
+  expect(useCardStore.getState().details.a).toMatchObject({ progress, progressError: false });
+});
 it('retains unaffected cards and items including version-only updates', () => {
   const a = card('a'), b = card('b'); useCardStore.getState().putCards([a,b]);
   const before = useCardStore.getState().byId;

@@ -7,8 +7,8 @@ import { CardNowPanel } from '../CardNowPanel';
 
 const now: CardNow = { text: '지금 확인 중입니다.', turn: 'agent', ask: null, updatedAt: '2026-10-05T01:00:00Z', sessionId: 's1' };
 const history: CardNowHistoryEntry[] = [
-  { text: '지난 확인입니다.', turn: 'user', ask: '이 내용을 봐 주세요.', at: '2026-10-05T00:00:00Z' },
-  { text: now.text, turn: now.turn, ask: now.ask, at: now.updatedAt },
+  { id: 'now-1', text: '지난 확인입니다.', turn: 'user', ask: '이 내용을 봐 주세요.', at: '2026-10-05T00:00:00Z' },
+  { id: 'now-2', text: now.text, turn: now.turn, ask: now.ask, at: now.updatedAt },
 ];
 
 test('이전·다음은 상황만 넘기고 최신 now 및 확인 항목 상태를 바꾸지 않는다', () => {

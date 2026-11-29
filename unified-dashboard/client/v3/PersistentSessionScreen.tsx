@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Button, DashboardIconCap, FrameLoading, FrameNotice, LiquidGlassProvider, PersistentSessionPortraitIcon, PersistentSessionPortraitOffIcon, SwayCharacter, createChatSessionStore, initTheme, nextUsageSummaryNodeId, useAgentPortraitSync, useAuth, useDashboardStore, useInitialCatalogLoad, useIsMobile, useSessionProvider, useUserPreferencesSync, type SessionReviewAcknowledgeResult, type SessionSummary } from '@seosoyoung/soul-ui';
 import { ArrowLeft, FolderOpen, ListTodo, X } from 'lucide-react';
-import { useCardStore } from '@seosoyoung/soul-ui/cards/card-store';
 import { usePersistentSessionDetailsController } from '../components/PersistentSessionDetails';
 import { usePersistentSessionGeometry } from './use-persistent-session-geometry';
 import { navigateDashboard } from '../dashboard-navigation';
@@ -78,11 +77,9 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
   const folders = useDashboardStore(state => state.catalog?.folders);
   const activeSessionKey = useDashboardStore(state => state.activeSessionKey);
   const activeSessionSummary = useDashboardStore(state => state.activeSessionSummary);
-  const cardAssignment = useCardStore(state => selectedCardId ? state.byId[selectedCardId] : undefined);
-  const assignedSessionId = cardAssignment?.assigneeKind === 'session' ? cardAssignment.assigneeSessionId : null;
   const overlaySessionId = overlaySessionSelection?.cardId === selectedCardId
     ? overlaySessionSelection.sessionId
-    : assignedSessionId;
+    : null;
   const sessionIds = useMemo(() => [...new Set([...(sessionId ? [sessionId] : []), ...(selectedCardId && overlaySessionId ? [overlaySessionId] : [])])], [overlaySessionId, selectedCardId, sessionId]);
   useV3LiveDataPlane({ sessionIds, onConnectionError });
   const overlayStoreScope = useMemo(

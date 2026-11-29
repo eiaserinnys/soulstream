@@ -86,15 +86,27 @@ const api = {
   catalogStreamUrl: () => '', nodeStreamUrl: () => '',
 };
 const entryShellReviewApi = createReviewApi('normal', { home: true, entryShell: true,
+    progressCases: typeof window !== 'undefined' && new URLSearchParams(window.location?.search ?? '').get('progressCases') === '1',
     directCardTouch: typeof window !== 'undefined' && new URLSearchParams(window.location?.search ?? '').get('cardTouch') === 'direct',
     onCardMutation: (mutation) => entryShellMutationLog.push(mutation) });
 const entryShellApi = {
   ...entryShellReviewApi,
+  getCardProgress: async (cardId: string) => {
+    const params = typeof window === 'undefined' ? null : new URLSearchParams(window.location?.search ?? '');
+    const recovered = typeof window !== 'undefined' && (window as Window & { __cardProgressRecovered?: boolean }).__cardProgressRecovered;
+    if (params?.get('progressError') === '1' && !recovered) throw new Error('공개 예시: 경과 조회 실패');
+    return entryShellReviewApi.getCardProgress(cardId);
+  },
   putUserLanguage: nativeSettingsApi.putUserLanguage,
   // Ordinary fixture ids yield the existing handled 404/null display projection.
   getPersistentSession: nativeSettingsReviewApi.getPersistentSession,
   getCard: async (cardId: string) => {
     const detail = await entryShellReviewApi.getCard(cardId);
+    const cardSessions = typeof window === 'undefined' ? null : new URLSearchParams(window.location?.search ?? '').get('cardSessions');
+    if (cardId === 'public-review-1' && (cardSessions === '0' || cardSessions === '2')) {
+      const selected = cardSessions === '0' ? [] : entryShellSessions.slice(0, 2);
+      return { ...detail, card: { ...detail.card, assigneeSessionId: selected[0]?.agentSessionId ?? null }, sessions: selected };
+    }
     if (cardId !== 'public-shell-card-owner') return detail;
     return {
       ...detail,
@@ -317,9 +329,9 @@ function createCardChecksReviewApi(): ApiClient {
     createdAt: new Date(Date.parse('2026-10-04T10:00:00Z') + index * 60_000).toISOString(),
   }));
   const nowHistory = currentNow ? [
-    { text: '처음 확인을 시작했습니다.', turn: 'agent' as const, ask: null, at: '2026-10-04T20:00:00Z' },
-    { text: '이전 결과를 살펴봐 주세요.', turn: 'user' as const, ask: '결과를 확인해 주세요.', at: '2026-10-04T22:00:00Z' },
-    { text: currentNow.text, turn: currentNow.turn, ask: currentNow.ask, at: currentAt },
+    { id: 'now-1', text: '처음 확인을 시작했습니다.', turn: 'agent' as const, ask: null, at: '2026-10-04T20:00:00Z' },
+    { id: 'now-2', text: '이전 결과를 살펴봐 주세요.', turn: 'user' as const, ask: '결과를 확인해 주세요.', at: '2026-10-04T22:00:00Z' },
+    { id: 'now-3', text: currentNow.text, turn: currentNow.turn, ask: currentNow.ask, at: currentAt },
   ] : [];
   const detail = (): CardDetail => ({
     card: { ...card }, reports: [report], comments: comments.map((comment) => ({ ...comment })),
