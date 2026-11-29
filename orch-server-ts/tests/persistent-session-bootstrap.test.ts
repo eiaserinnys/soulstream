@@ -202,7 +202,6 @@ describe("POST /api/persistent-sessions/bootstrap", () => {
         code: "bootstrap_unavailable",
         message: `노드 ${NODE}에 연결할 수 없어 프로필을 확인하지 못했습니다.`,
       },
-      reason: "no_agent",
     });
     expect(createBodies).toEqual([]);
     await app.close();
@@ -212,7 +211,12 @@ describe("POST /api/persistent-sessions/bootstrap", () => {
     const { app, createBodies } = buildApp({ enabled: true, advertisedPresets: ["gemini-4-carbon"] });
     const response = await post(app);
     expect(response.statusCode).toBe(409);
-    expect(response.json()).toMatchObject({ error: { code: "bootstrap_unavailable" }, reason: "no_model" });
+    expect(response.json()).toEqual({
+      error: {
+        code: "bootstrap_unavailable",
+        message: expect.stringContaining(`이(가) 노드 ${NODE}에 없습니다.`),
+      },
+    });
     expect(createBodies).toEqual([]);
     await app.close();
   });

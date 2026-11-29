@@ -43,6 +43,32 @@ describe("PushNotifier", () => {
     }
   });
 
+  it("warns and still sends with the Korean prefix when the recipient language lookup fails", async () => {
+    const error = new Error("preferences unavailable");
+    const loadRecipientLanguage = vi.fn().mockRejectedValue(error);
+    const { notifier, provider, warn } = createHarness({ loadRecipientLanguage });
+
+    await expect(notifier.notifyCardQuestion({
+      ownerEmail: "owner@example.com",
+      cardId: "card-a",
+      questionId: "q",
+      folderId: "folder-a",
+      cardTitle: "Title",
+      question: "Body",
+    })).resolves.toBe(true);
+
+    expect(loadRecipientLanguage).toHaveBeenCalledWith("owner@example.com");
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith("Push language lookup failed for owner@example.com", error);
+    expect(provider.send).toHaveBeenCalledOnce();
+    expect(provider.send).toHaveBeenCalledWith("token-1", "확인 요청: Title", "Body", {
+      kind: "card_question",
+      cardId: "card-a",
+      questionId: "q",
+      folderId: "folder-a",
+    });
+  });
+
   it("does not send session completion, resume compensation, or input-wait pushes", async () => {
     const loadSessionReviewState = vi.fn(async () => ({
       sessionType: "claude",
