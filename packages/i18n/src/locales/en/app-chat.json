@@ -191,5 +191,13 @@
     "sliderLabel": "{{label}} slider",
     "decrease": "Decrease {{label}}",
     "increase": "Increase {{label}}"
+  },
+  "relativeTime": {
+    "minutesAgo_one": "{{count, number}} min",
+    "minutesAgo_other": "{{count, number}} min",
+    "hoursAgo_one": "{{count, number}} h",
+    "hoursAgo_other": "{{count, number}} h",
+    "daysAgo_one": "{{count, number}} d",
+    "daysAgo_other": "{{count, number}} d"
   }
 }

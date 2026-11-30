@@ -226,6 +226,44 @@ def capture_parity(browser, site, output, results):
     results["captures"] += [path.name for path in shots] + ["en-chat-compare.png"]
 
 
+LIVE_META = """() => [...document.querySelectorAll('[data-testid="chat-ui-live-meta"]')]
+  .filter(meta => meta.checkVisibility())
+  .map(meta => {
+    const parts = [...meta.children];
+    const contents = element => { const range = document.createRange(); range.selectNodeContents(element); return range; };
+    return {
+      names: parts.slice(0, -1).map(part => ({ text: part.textContent,
+        truncated: contents(part).getBoundingClientRect().width > part.getBoundingClientRect().width + 0.5 })),
+      time: parts.at(-1).textContent,
+      timeLines: new Set([...contents(parts.at(-1)).getClientRects()].map(rect => Math.round(rect.top))).size,
+    };
+  })"""
+LIVE_META_SCENES = (("chat-ui-card", (375, 812), ("en", "ja", "zh-Hans")), ("chat-ui-card", (390, 844), ("en", "ja")),
+                    ("chat-ui-sessions", (320, 812), ("en", "ja", "zh-Hans")))
+
+
+def check_live_meta(browser, site, output, results, failures):
+    results["liveMeta"] = {}
+    for name, (width, height), same_as_ko in LIVE_META_SCENES:
+        entry = next(item for item in SCENES if item["name"] == name)
+        rows = {}
+        for lang in ALL:
+            context, page = open_scene(browser, site, entry, lang, width, height)
+            page.evaluate("() => document.fonts.ready.then(() => true)")
+            rows[lang] = page.evaluate(LIVE_META)
+            if name == "chat-ui-card":
+                file_name = f"{lang}-chat-ui-meta-{width}.png"
+                page.screenshot(path=output / file_name, animations="disabled")
+                results["captures"].append(file_name)
+            context.close()
+        results["liveMeta"][f"{name}-{width}"] = rows
+        truncated = {lang: [[part["truncated"] for part in row["names"]] for row in rows[lang]] for lang in ALL}
+        for lang in same_as_ko:
+            wrapped = [row["time"] for row in rows[lang] if row["timeLines"] != 1]
+            if not truncated["ko"] or truncated[lang] != truncated["ko"] or wrapped:
+                failures.append((f"live-meta-{lang}-{name}-{width}", {"ko": rows["ko"], lang: rows[lang]}))
+
+
 def selected(group):
     return [entry for entry in SCENES if not group or entry["group"] == group]
 
@@ -237,6 +275,8 @@ def verify_chat(browser, site, output, results, group=None):
         verify_scene(browser, site, output, entry, results, failures)
     if group in (None, "chat"):
         capture_parity(browser, site, output, results)
+    if group in (None, "live-meta"):
+        check_live_meta(browser, site, output, results, failures)
     results["failures"] = [name for name, _ in failures]
     return failures
 

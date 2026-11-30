@@ -191,5 +191,13 @@
     "sliderLabel": "{{label}}滑块",
     "decrease": "减少{{label}}",
     "increase": "增加{{label}}"
+  },
+  "relativeTime": {
+    "minutesAgo_one": "{{count, number}}分钟前",
+    "minutesAgo_other": "{{count, number}}分钟前",
+    "hoursAgo_one": "{{count, number}}小时前",
+    "hoursAgo_other": "{{count, number}}小时前",
+    "daysAgo_one": "{{count, number}}天前",
+    "daysAgo_other": "{{count, number}}天前"
   }
 }

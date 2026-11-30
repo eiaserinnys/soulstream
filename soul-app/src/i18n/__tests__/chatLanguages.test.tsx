@@ -392,3 +392,24 @@ test.each(['en', 'ja', 'zh-Hans'] as const)('%s schedule strip shows the next ru
   expect(text(screen)).not.toMatch(/AM|PM|午前|午後|上午|下午|晚上/);
   expect(korean(screen)).toEqual([]);
 });
+
+test.each([
+  ['en', ['2 d', '3 h', '12 min', 'Just now']],
+  ['zh-Hans', ['2天前', '3小时前', '12分钟前', '刚刚']],
+] as const)('%s live card row times are short and the Korean wording is unchanged', async (language, short) => {
+  const now = Date.now();
+  const agedMinutes = [2 * 24 * 60, 3 * 60, 12, 0];
+  global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+    const answer = liveFixtureResponse(String(input), 1, { now })!;
+    const body = latin(answer.body) as { cards: Array<Record<string, unknown>> };
+    const aged = { ...body, cards: body.cards.map((card, index) => ({ ...card,
+      updatedAt: new Date(now - agedMinutes[index]! * 60_000).toISOString() })) };
+    return { ok: true, status: 200, statusText: '200', headers: new Headers({ 'Content-Type': 'application/json' }),
+      json: async () => aged, text: async () => JSON.stringify(aged) } as Response;
+  }) as typeof fetch;
+  const screen = mountLive(['cardList']);
+  await waitFor(() => expect(screen.getByTestId('chat-ui-live-ready')).toBeTruthy());
+  for (const time of ['2일 전', '3시간 전', '12분 전', '방금 전']) expect(screen.getByText(time)).toBeTruthy();
+  await speak(language);
+  for (const time of short) expect(screen.getByText(time)).toBeTruthy();
+});

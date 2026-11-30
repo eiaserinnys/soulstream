@@ -191,5 +191,13 @@
     "sliderLabel": "{{label}} 슬라이더",
     "decrease": "{{label}} 줄이기",
     "increase": "{{label}} 늘리기"
+  },
+  "relativeTime": {
+    "minutesAgo_one": "{{count, number}}분 전",
+    "minutesAgo_other": "{{count, number}}분 전",
+    "hoursAgo_one": "{{count, number}}시간 전",
+    "hoursAgo_other": "{{count, number}}시간 전",
+    "daysAgo_one": "{{count, number}}일 전",
+    "daysAgo_other": "{{count, number}}일 전"
   }
 }

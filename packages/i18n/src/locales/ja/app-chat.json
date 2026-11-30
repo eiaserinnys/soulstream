@@ -191,5 +191,13 @@
     "sliderLabel": "{{label}}のスライダー",
     "decrease": "{{label}}を減らす",
     "increase": "{{label}}を増やす"
+  },
+  "relativeTime": {
+    "minutesAgo_one": "{{count, number}}分前",
+    "minutesAgo_other": "{{count, number}}分前",
+    "hoursAgo_one": "{{count, number}}時間前",
+    "hoursAgo_other": "{{count, number}}時間前",
+    "daysAgo_one": "{{count, number}}日前",
+    "daysAgo_other": "{{count, number}}日前"
   }
 }

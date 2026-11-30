@@ -553,7 +553,7 @@ def main():
     parser.add_argument("--chat-compare", type=Path, help="Directory of earlier Korean chat captures to count differing pixels against")
     parser.add_argument("--chat-operations", action="store_true", help="Measure focus, Tab, Esc and resize of chat dialogs")
     parser.add_argument("--chat-languages", default="ko", help="Comma-separated languages for --chat-operations (the base bundle has ko only)")
-    parser.add_argument("--chat-group", choices=("chat", "attachments", "controls", "runtime"), help="Limit chat checks to one group")
+    parser.add_argument("--chat-group", choices=("chat", "attachments", "controls", "runtime", "live-meta"), help="Limit chat checks to one group")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     failures = []

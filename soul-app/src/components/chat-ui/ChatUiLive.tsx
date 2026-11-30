@@ -6,7 +6,6 @@ import { LIVE_TIMING, liveCardProgress, liveClock, liveNodeTiles, type LiveListB
 import type { CardDto } from '../../api/cardTypes';
 import type { Session } from '../../api/types';
 import { useOpenContentLink } from '../../hooks/useOpenContentLink';
-import { formatRelativeTime } from '../../lib/relative-time';
 import type { Translate } from '../../../../packages/i18n/src/app';
 import { useTokens } from '../../theme';
 import { CardStatusChip } from '../planner/CardRow';
@@ -213,11 +212,20 @@ function CardBadge({ card }: { card: CardDto }) {
   return <CardStatusChip card={card} detail flush label={short ? translate(`app-cards:row.status.${card.status}`) : undefined} />;
 }
 
-function cardRow(card: CardDto): Row {
+function shortRelativeTime(iso: string, translate: Translate): string {
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
+  if (minutes < 1) return translate('cards:justNow');
+  if (minutes < 60) return translate('app-chat:relativeTime.minutesAgo', { count: minutes });
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return translate('app-chat:relativeTime.hoursAgo', { count: hours });
+  return translate('app-chat:relativeTime.daysAgo', { count: Math.floor(hours / 24) });
+}
+
+function cardRow(card: CardDto, translate: Translate): Row {
   const progress = liveCardProgress(card.items);
   return {
     id: card.id, number: card.number, title: card.title,
-    meta: present([card.assigneeAgent?.agentName ?? card.assigneeAgentId, card.nodeId, formatRelativeTime(card.updatedAt)]),
+    meta: present([card.assigneeAgent?.agentName ?? card.assigneeAgentId, card.nodeId, shortRelativeTime(card.updatedAt, translate)]),
     badge: <CardBadge card={card} />,
     ...(progress ? { value: progress, items: true } : {}),
     href: `/?card=${encodeURIComponent(card.id)}`,
@@ -239,11 +247,11 @@ function SessionBadge({ status }: { status: string }) {
   return <StatusChip label={key ? translate(key) : chip.label} color={chip.color} tint={chip.color} flush />;
 }
 
-function sessionRow(session: Session): Row {
+function sessionRow(session: Session, translate: Translate): Row {
   const title = session.displayName || session.agentName || session.agentSessionId;
   return {
     id: session.agentSessionId, title,
-    meta: present([session.agentName === title ? undefined : session.agentName, session.nodeId, session.updatedAt ? formatRelativeTime(session.updatedAt) : undefined]),
+    meta: present([session.agentName === title ? undefined : session.agentName, session.nodeId, session.updatedAt ? shortRelativeTime(session.updatedAt, translate) : undefined]),
     badge: <SessionBadge status={session.status} />,
     href: `/?session=${encodeURIComponent(session.agentSessionId)}`,
   };
@@ -267,7 +275,7 @@ function CardListPart({ node, presentation, live }: PartProps & { live: Extract<
   const { t: translate } = useTranslation();
   const source = useLiveCardList(live);
   return <LiveFrame label={node.label} source={source} sourceKey="card_list" presentation={presentation} skeleton={<RowSkeleton presentation={presentation} />}>
-    {cards => <LiveRows rows={cards.map(cardRow)} empty={translate(!live.statuses && !live.include_completed
+    {cards => <LiveRows rows={cards.map(card => cardRow(card, translate))} empty={translate(!live.statuses && !live.include_completed
       ? 'ui:chatUi.live.empty.card_list' : 'ui:chatUi.live.empty.cards')} presentation={presentation} />}
   </LiveFrame>;
 }
@@ -276,7 +284,7 @@ function CardsPart({ node, presentation, ids }: PartProps & { ids: string[] }) {
   const { t: translate } = useTranslation();
   const source = useLiveCards(ids);
   return <LiveFrame label={node.label} source={source} sourceKey="card" presentation={presentation} skeleton={<RowSkeleton presentation={presentation} />}>
-    {entries => <LiveRows rows={entries.map(entry => entry.deleted || !entry.card ? deletedRow(entry.id, entry.card, translate) : cardRow(entry.card))}
+    {entries => <LiveRows rows={entries.map(entry => entry.deleted || !entry.card ? deletedRow(entry.id, entry.card, translate) : cardRow(entry.card, translate))}
       empty={translate('ui:chatUi.live.empty.cards')} presentation={presentation} />}
   </LiveFrame>;
 }
@@ -285,7 +293,7 @@ function SessionsPart({ node, presentation, ids }: PartProps & { ids: string[] }
   const { t: translate } = useTranslation();
   const source = useLiveSessions(ids);
   return <LiveFrame label={node.label} source={source} sourceKey="session" presentation={presentation} skeleton={<RowSkeleton presentation={presentation} />}>
-    {sessions => <LiveRows rows={sessions.map(sessionRow)} empty={translate('ui:chatUi.live.empty.session')} presentation={presentation} />}
+    {sessions => <LiveRows rows={sessions.map(session => sessionRow(session, translate))} empty={translate('ui:chatUi.live.empty.session')} presentation={presentation} />}
   </LiveFrame>;
 }
 
