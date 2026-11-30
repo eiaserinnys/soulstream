@@ -38,7 +38,7 @@
     "titlePlaceholder": "タイトル",
     "request": "依頼",
     "uploadFailed": "添付ファイルをアップロードできませんでした。削除するか、選び直してください。",
-    "selectNodeToAttach": "ファイルを添付するには実行ノードを選択してください。",
+    "selectNodeToAttach": "添付するには実行ノードを選択してください。",
     "targetOptional": "実行先（任意）",
     "change": "変更 ›",
     "targetLater": "実行先はカードを開始するときに選択できます。"

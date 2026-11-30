@@ -41,7 +41,7 @@
     "selectNodeToAttach": "To attach files, choose a run node.",
     "targetOptional": "Run target (optional)",
     "change": "Change ›",
-    "targetLater": "You can choose the run target when you start the card."
+    "targetLater": "Choose the run target when you start the card."
   },
   "target": {
     "title": "Run target",

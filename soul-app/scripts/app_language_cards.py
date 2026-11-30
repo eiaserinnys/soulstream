@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import json
 from pathlib import Path
 import re
 from runpy import run_path
@@ -10,6 +11,7 @@ SCENES = card_scenes["SCENES"]
 HANGUL = re.compile("[가-힣]")
 LANGUAGES = ("en", "ja", "zh-Hans")
 CLOCK_START = datetime(2026, 11, 30, 12, 0, tzinfo=timezone(timedelta(hours=9)))
+LOCALES = Path(__file__).resolve().parents[2] / "packages/i18n/src/locales"
 CAPTURE_LABELS = {"card-question-card-ga": "card-question", "card-question-pas-ga": "card-question-pas"}
 
 COLLECT = r"""([roots, skip]) => {
@@ -103,6 +105,20 @@ LAYOUT = r"""([roots, skip]) => {
   }
   if (document.documentElement.scrollWidth > window.innerWidth) problems.push({ kind: 'page-overflow', path: '', text: String(document.documentElement.scrollWidth) });
   return problems;
+}"""
+
+QUESTION_FOOTER = r"""() => {
+  const actions = [...document.querySelectorAll('[data-testid="card-question-actions"]')].find(element => element.checkVisibility());
+  const footer = actions.closest('[data-testid="report-footer"]');
+  const page = footer.querySelector('[data-testid="report-nav-slot"]').getBoundingClientRect();
+  return { height: footer.getBoundingClientRect().height,
+    pageBelowButton: [...actions.querySelectorAll('[role="button"], button')].map(button => page.top - button.getBoundingClientRect().top) };
+}"""
+
+LINE_COUNT = """element => {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  return new Set([...range.getClientRects()].filter(rect => rect.width > 0).map(rect => Math.round(rect.top))).size;
 }"""
 
 COLUMNS = """track => {
@@ -236,6 +252,46 @@ def capture_three_widths(browser, site, output, entry, results):
         context.close()
 
 
+def check_question_footer(browser, site, output, results, failures):
+    entry = next(item for item in SCENES if item["name"] == "card-question-pas-ga")
+    for width, height in ((375, 812), (390, 844), (834, 1210), (1210, 834)):
+        footers = {}
+        for lang in ("ko", "en", "ja"):
+            context, page = open_scene(browser, site, entry, lang, width, height)
+            footers[lang] = page.evaluate(QUESTION_FOOTER)
+            if width in (375, 834):
+                file_name = f"r1-{lang}-card-question-pas-{width}.png"
+                page.screenshot(path=output / file_name, animations="disabled")
+                results["captures"].append(file_name)
+            context.close()
+        results[f"question-footer-{width}"] = footers
+        expected = footers["ko"]
+        for lang in ("en", "ja"):
+            found = footers[lang]
+            same_rows = len(found["pageBelowButton"]) == len(expected["pageBelowButton"]) and all(
+                abs(a - b) <= 1 for a, b in zip(found["pageBelowButton"], expected["pageBelowButton"]))
+            if not same_rows or abs(found["height"] - expected["height"]) > 1:
+                failures.append((f"question-footer-{lang}-{width}", {"ko": expected, lang: found}))
+
+
+def check_create_hints(browser, site, output, results, failures):
+    entry = next(item for item in SCENES if item["name"] == "card-create")
+    for width, height in ((375, 812), (390, 844)):
+        for lang in ("en", "ja"):
+            copy = json.loads((LOCALES / lang / "app-cards.json").read_text(encoding="utf-8"))["create"]
+            context, page = open_scene(browser, site, entry, lang, width, height)
+            if width == 375:
+                file_name = f"r2-{lang}-card-create-375.png"
+                page.screenshot(path=output / file_name, animations="disabled")
+                results["captures"].append(file_name)
+            lines = {key: page.get_by_text(copy[key], exact=True).evaluate(LINE_COUNT)
+                     for key in ("selectNodeToAttach", "targetLater")}
+            context.close()
+            results[f"create-hint-lines-{lang}-{width}"] = lines
+            if set(lines.values()) != {1}:
+                failures.append((f"create-hint-lines-{lang}-{width}", lines))
+
+
 def verify_cards(browser, site, output, results, group=None):
     failures = []
     results["captures"] = []
@@ -245,6 +301,10 @@ def verify_cards(browser, site, output, results, group=None):
         verify_scene(browser, site, output, entry, results, failures)
         if entry["name"] in ("card-board", "card-detail"):
             capture_three_widths(browser, site, output, entry, results)
+    if group in (None, "pas"):
+        check_question_footer(browser, site, output, results, failures)
+    if group in (None, "board"):
+        check_create_hints(browser, site, output, results, failures)
     results["failures"] = [name for name, _ in failures]
     return failures
 
