@@ -1,4 +1,5 @@
 import { useMemo, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { SessionEvent } from '../../api/types';
 import type { PersistentTurnUsageMode } from '../../../../packages/wire-schema/src/persistent_session_settings';
 import type { StreamingSlots } from '../../store/chatStore';
@@ -49,6 +50,7 @@ export function useChatRenderItems({
   reversedItems: ChatRenderItem[];
   bottomFollowItemKey: string | null;
 } {
+  const { i18n } = useTranslation();
   const hiddenProjection = useMemo(
     () => projectHiddenConversationTurns(events, pendingOptimistic),
     [events, pendingOptimistic],
@@ -65,7 +67,7 @@ export function useChatRenderItems({
       return placePendingOptimistic(presented, pendingOptimistic && !isHiddenConversationInput(pendingOptimistic)
         ? pendingOptimistic : undefined);
     },
-    [displayEvents, pendingOptimistic, persistentDisplaySettings, presentation, snapshotStreams, turnUsageMode],
+    [displayEvents, i18n.language, pendingOptimistic, persistentDisplaySettings, presentation, snapshotStreams, turnUsageMode],
   );
   const baseRenderItems = useMemo<ChatRenderItem[]>(
     () => presentation === 'manuscript'

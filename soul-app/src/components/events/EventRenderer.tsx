@@ -1,4 +1,5 @@
 import type { SessionEvent, Session } from '../../api/types';
+import { useTranslation } from 'react-i18next';
 import { UserMessage, extractAttachments } from './UserMessage';
 import { AssistantMessage } from './AssistantMessage';
 import { ChatUiMessage } from '../chat-ui/ChatUiMessage';
@@ -52,6 +53,7 @@ function EventMessage({
   presentation = 'default',
   narration = false,
 }: Props) {
+  const { t: translate } = useTranslation();
   const pending = event as PendingOptimisticEvent;
   const pendingActions = pending.pendingStatus === 'failed'
     ? {
@@ -76,7 +78,7 @@ function EventMessage({
         const retryable = !signals.hasSignal || attachmentPaths.length > 0;
         return {
           pendingStatus: 'failed' as const,
-          failureReason: '전달을 확인하지 못했습니다',
+          failureReason: translate('app-chat:message.deliveryUnconfirmed'),
           onRetry: retryable && onRetryFailedDelivery && (text.length > 0 || attachmentPaths.length > 0)
             ? () => onRetryFailedDelivery({ text, attachmentPaths })
             : undefined,

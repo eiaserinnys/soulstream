@@ -21,6 +21,7 @@ SEARCH_PLACEHOLDER = {"ko": "세션 검색", "en": "Session search", "ja": "セ�
 search_checks = run_path(str(Path(__file__).with_name("app_language_tablet_search.py")))
 card_checks = run_path(str(Path(__file__).with_name("app_language_cards.py")))
 folder_checks = run_path(str(Path(__file__).with_name("app_language_planner.py")))
+chat_checks = run_path(str(Path(__file__).with_name("app_language_chat.py")))
 MEASURE = """element => {
   const clipping = [];
   const overlaps = [];
@@ -547,6 +548,12 @@ def main():
     parser.add_argument("--folders-ko-only", action="store_true", help="Capture Korean folder screens for pixel comparison")
     parser.add_argument("--folders-operations", action="store_true", help="Measure focus, Tab, Esc and resize of folder dialogs")
     parser.add_argument("--folders-languages", default="ko", help="Comma-separated languages for --folders-operations (the base bundle has ko only)")
+    parser.add_argument("--chat-only", action="store_true", help="Check chat, event, attachment and chat-ui screens")
+    parser.add_argument("--chat-ko-only", action="store_true", help="Capture Korean chat screens for pixel comparison")
+    parser.add_argument("--chat-compare", type=Path, help="Directory of earlier Korean chat captures to count differing pixels against")
+    parser.add_argument("--chat-operations", action="store_true", help="Measure focus, Tab, Esc and resize of chat dialogs")
+    parser.add_argument("--chat-languages", default="ko", help="Comma-separated languages for --chat-operations (the base bundle has ko only)")
+    parser.add_argument("--chat-group", choices=("chat", "attachments", "controls", "runtime", "live-meta"), help="Limit chat checks to one group")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     failures = []
@@ -557,7 +564,16 @@ def main():
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 base = f"http://127.0.0.1:{server.server_port}"
-                if args.folders_only or args.folders_ko_only or args.folders_operations or args.folders_review_only:
+                if args.chat_only or args.chat_ko_only or args.chat_operations:
+                    results = {}
+                    site = f"{base}{PREFIX}index.html"
+                    if args.chat_ko_only:
+                        chat_checks["capture_korean"](browser, site, args.output, results, args.chat_group, args.chat_compare)
+                    elif args.chat_operations:
+                        chat_checks["operations"](browser, site, results, tuple(args.chat_languages.split(",")))
+                    else:
+                        failures = chat_checks["verify_chat"](browser, site, args.output, results, args.chat_group)
+                elif args.folders_only or args.folders_ko_only or args.folders_operations or args.folders_review_only:
                     results = {}
                     site = f"{base}{PREFIX}index.html"
                     if args.folders_ko_only:
@@ -604,6 +620,9 @@ def main():
     if args.folders_only or args.folders_ko_only or args.folders_operations or args.folders_review_only:
         suffix = "-ko" if args.folders_ko_only else "-operations" if args.folders_operations else "-review" if args.folders_review_only else ""
         report = f"folder-languages{suffix}.json"
+    if args.chat_only or args.chat_ko_only or args.chat_operations:
+        suffix = "-ko" if args.chat_ko_only else "-operations" if args.chat_operations else ""
+        report = f"chat-languages{suffix}-{args.chat_group or 'all'}.json"
     (args.output / report).write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n")
     print(f"Captured {len(results)} app language checks.")
     assert not failures, json.dumps(failures, ensure_ascii=False, indent=1)

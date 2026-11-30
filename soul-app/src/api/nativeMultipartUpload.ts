@@ -1,5 +1,6 @@
 import { File, FileMode } from 'expo-file-system';
 import type { ApiRequestContext } from './clientCore';
+import { translate } from '../i18n/appI18n';
 import type { NativeUploadFile } from './nativeUpload';
 
 export const NATIVE_MULTIPART_THRESHOLD_BYTES = 64 * 1024 ** 2;
@@ -36,10 +37,10 @@ export async function uploadNativeMultipart(input: {
   signal?: AbortSignal;
 }): Promise<NativeMultipartUploadResult> {
   const localFile = new File(input.file.uri);
-  if (!localFile.exists) throw uploadError('첨부 파일을 찾을 수 없습니다');
+  if (!localFile.exists) throw uploadError(translate('app-chat:upload.fileMissing'));
   const size = localFile.size;
   if (!Number.isSafeInteger(size) || size < NATIVE_MULTIPART_THRESHOLD_BYTES || size > MAX_FILE_SIZE) {
-    throw uploadError('대용량 첨부 파일 크기가 올바르지 않습니다 (64MiB 이상 5GiB 이하)');
+    throw uploadError(translate('app-chat:upload.largeSizeInvalid'));
   }
   throwIfAborted(input.signal);
 
@@ -71,7 +72,7 @@ export async function uploadNativeMultipart(input: {
     });
     const init = await input.readJson<MultipartInitResponse>(initResponse, 'uploadAttachment');
     if (!init || typeof init.ticket !== 'string' || init.ticket.length === 0) {
-      throw uploadError('대용량 첨부 업로드 ticket이 없습니다');
+      throw uploadError(translate('app-chat:upload.ticketMissing'));
     }
     ticket = init.ticket;
     const parts = validateParts(init, size);
@@ -85,7 +86,7 @@ export async function uploadNativeMultipart(input: {
         const offset = (part.partNumber - 1) * PART_SIZE;
         const length = Math.min(PART_SIZE, size - offset);
         const bytes = handle!.readBytes(length);
-        if (bytes.byteLength !== length) throw uploadError('첨부 파일 크기가 읽은 내용과 다릅니다');
+        if (bytes.byteLength !== length) throw uploadError(translate('app-chat:upload.sizeMismatch'));
         return { part, bytes };
       });
       const results = await Promise.all(batch.map(async ({ part, bytes }) => {
@@ -94,9 +95,9 @@ export async function uploadNativeMultipart(input: {
           body: bytes,
           signal: putController.signal,
         });
-        if (!response.ok) throw uploadError(`첨부 part ${part.partNumber} 업로드 실패 (HTTP ${response.status})`);
+        if (!response.ok) throw uploadError(translate('app-chat:upload.partFailed', { part: part.partNumber, status: response.status }));
         const etag = response.headers.get('etag');
-        if (!etag) throw uploadError(`첨부 part ${part.partNumber} 응답에 ETag가 없습니다`);
+        if (!etag) throw uploadError(translate('app-chat:upload.partMissingEtag', { part: part.partNumber }));
         return { partNumber: part.partNumber, etag };
       }));
       uploadedParts.push(...results);
@@ -134,15 +135,15 @@ export async function uploadNativeMultipart(input: {
 
 function validateParts(init: MultipartInitResponse, size: number): MultipartPartUrl[] {
   if (init.partSize !== PART_SIZE || !Array.isArray(init.parts)) {
-    throw uploadError('대용량 첨부 업로드 part 설정이 올바르지 않습니다');
+    throw uploadError(translate('app-chat:upload.partSettingsInvalid'));
   }
   const expectedCount = Math.ceil(size / PART_SIZE);
-  if (init.parts.length !== expectedCount) throw uploadError('대용량 첨부 업로드 part 개수가 올바르지 않습니다');
+  if (init.parts.length !== expectedCount) throw uploadError(translate('app-chat:upload.partCountInvalid'));
   const parts = [...init.parts].sort((left, right) => left.partNumber - right.partNumber);
   for (let index = 0; index < expectedCount; index += 1) {
     const part = parts[index];
     if (part.partNumber !== index + 1 || typeof part.url !== 'string' || part.url.length === 0) {
-      throw uploadError('대용량 첨부 업로드 part 정보가 올바르지 않습니다');
+      throw uploadError(translate('app-chat:upload.partInfoInvalid'));
     }
   }
   return parts;
@@ -150,20 +151,20 @@ function validateParts(init: MultipartInitResponse, size: number): MultipartPart
 
 function validateUploadResult(value: unknown): NativeMultipartUploadResult {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw uploadError('대용량 첨부 업로드 응답이 올바르지 않습니다');
+    throw uploadError(translate('app-chat:upload.responseInvalid'));
   }
   const result = value as Record<string, unknown>;
   if (typeof result.path !== 'string' || result.path.length === 0
     || typeof result.filename !== 'string'
     || typeof result.size !== 'number'
     || typeof result.content_type !== 'string') {
-    throw uploadError('대용량 첨부 업로드 경로 응답이 올바르지 않습니다');
+    throw uploadError(translate('app-chat:upload.pathInvalid'));
   }
   return result as NativeMultipartUploadResult;
 }
 
 function throwIfAborted(signal?: AbortSignal): void {
-  if (signal?.aborted) throw signal.reason ?? uploadError('첨부 업로드가 취소되었습니다');
+  if (signal?.aborted) throw signal.reason ?? uploadError(translate('app-chat:upload.cancelled'));
 }
 
 function uploadError(message: string): Error {

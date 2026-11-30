@@ -351,7 +351,7 @@ describe('ChatInputRequest', () => {
     expect(error.props.accessibilityRole).toBe('alert');
     expect(error).toHaveTextContent(/응답을 보내지 못했습니다/);
     expect(consoleError).toHaveBeenCalledWith(
-      '[ChatInputRequest] 응답 전송 실패',
+      '[ChatInputRequest] Failed to send the response',
       expect.objectContaining({
         reason: 'network_error',
         error: 'network unavailable',

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRef, useState } from 'react';
 import { findNodeHandle, Platform, Text, View } from 'react-native';
@@ -14,6 +15,7 @@ export function AttachmentViewerFooter({ count, currentIndex, onIndexChange, onS
   overlay?: boolean;
 }) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const phone = useDeviceType() === 'phone';
   const attachment = createSessionVisualRoles(t).chat.attachment;
   const anchorRef = useRef<View | null>(null);
@@ -29,8 +31,8 @@ export function AttachmentViewerFooter({ count, currentIndex, onIndexChange, onS
     try {
       await onSaveOriginal(currentIndex, anchor);
     } catch (error) {
-      const message = error instanceof Error ? error.message.replace(/\s*\(\d{3}\)/g, '').trim() : '';
-      setFailure({ index: currentIndex, message: message || '원본을 저장하지 못했습니다.' });
+      const message = error instanceof Error ? error.message.replace(/\s*[(（]\d{3}[)）]/g, '').trim() : '';
+      setFailure({ index: currentIndex, message });
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -42,7 +44,7 @@ export function AttachmentViewerFooter({ count, currentIndex, onIndexChange, onS
       <View style={{ flex: 1 }} />
       {count > 1 ? <View testID="attachment-viewer-navigation" style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.xs }}>
         <GlassButton iconOnly size="card" borderRadius={t.foundation.radius.capsule}
-          accessibilityLabel="이전 첨부" testID="chat-image-viewer-previous"
+          accessibilityLabel={translate('ui:attachment.previous')} testID="chat-image-viewer-previous"
           accessibilityState={{ disabled: currentIndex === 0 }}
           onPress={() => { if (currentIndex > 0) onIndexChange(currentIndex - 1); }}>
           <Ionicons name="chevron-back" size={t.foundation.iconFrame.compact} color={t.colors.textMuted} />
@@ -54,7 +56,7 @@ export function AttachmentViewerFooter({ count, currentIndex, onIndexChange, onS
           minWidth: t.foundation.minHeight.secondary, textAlign: 'center',
         }}>{currentIndex + 1} / {count}</Text>
         <GlassButton iconOnly size="card" borderRadius={t.foundation.radius.capsule}
-          accessibilityLabel="다음 첨부" testID="chat-image-viewer-next"
+          accessibilityLabel={translate('ui:attachment.next')} testID="chat-image-viewer-next"
           accessibilityState={{ disabled: currentIndex === count - 1 }}
           onPress={() => { if (currentIndex < count - 1) onIndexChange(currentIndex + 1); }}>
           <Ionicons name="chevron-forward" size={t.foundation.iconFrame.compact} color={t.colors.textMuted} />
@@ -68,17 +70,17 @@ export function AttachmentViewerFooter({ count, currentIndex, onIndexChange, onS
           aria-hidden={!saveAvailable}>
           <GlassButton iconOnly={phone} size="card" disabled={!saveAvailable} busy={saving}
             borderRadius={phone ? t.foundation.radius.capsule : undefined}
-            accessibilityLabel="원본 저장" testID="chat-image-viewer-save-original" onPress={() => { void save(); }}>
+            accessibilityLabel={translate('ui:attachment.saveOriginal')} testID="chat-image-viewer-save-original" onPress={() => { void save(); }}>
             <Ionicons name="download-outline" size={t.foundation.iconFrame.compact} color={t.colors.textMuted} />
             {!phone ? <Text numberOfLines={1} style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>
-              {saving ? '저장 중…' : '원본 저장'}
+              {saving ? translate('ui:attachment.saving') : translate('ui:attachment.saveOriginal')}
             </Text> : null}
           </GlassButton>
         </View> : null}
       </View>
     </View>
     {failure?.index === currentIndex ? <Text accessibilityLiveRegion="polite" style={{ ...attachment.metadata, color: t.colors.textMuted }}>
-      {failure.message}
+      {failure.message || translate('app-chat:attachment.saveFailed')}
     </Text> : null}
   </View>;
 }

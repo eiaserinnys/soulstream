@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { View, Text, TouchableOpacity } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTokens } from '../../theme';
@@ -10,6 +11,7 @@ interface Props {
 
 export function HistoryFetchError({ onRetry }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = makeHistoryFetchErrorStyles(t);
   return (
     <View style={styles.container}>
@@ -21,9 +23,9 @@ export function HistoryFetchError({ onRetry }: Props) {
         color={t.colors.textSecondary}
         size={t.iconSize.prominent}
       />
-      <Text style={styles.message}>메시지를 불러오지 못했어요</Text>
+      <Text style={styles.message}>{translate('app-chat:history.fetchFailed')}</Text>
       <TouchableOpacity onPress={onRetry} style={styles.retryBtn}>
-        <Text style={styles.retryText}>다시 시도</Text>
+        <Text style={styles.retryText}>{translate('sessions:retry')}</Text>
       </TouchableOpacity>
     </View>
   );

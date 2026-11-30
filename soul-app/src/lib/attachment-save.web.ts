@@ -1,4 +1,5 @@
 import { clearAuthForScope, isAuthScopeCurrent } from './auth-scope';
+import { translate } from '../i18n/appI18n';
 import {
   attachmentSaveFilename,
   attachmentSaveHeaders,
@@ -19,18 +20,18 @@ export async function saveAttachmentOriginal({ view, scope, signal }: Attachment
     });
   } catch (error) {
     if (signal?.aborted) return 'cancelled';
-    throw new AttachmentSaveError('DOWNLOAD_FAILED', '첨부 다운로드에 실패했습니다.');
+    throw new AttachmentSaveError('DOWNLOAD_FAILED', translate('app-chat:save.downloadFailed'));
   }
   if (signal?.aborted || !isAuthScopeCurrent(scope)) return 'cancelled';
   if (!response.ok) {
     if (response.status === 401) clearAuthForScope(scope);
-    throw new AttachmentSaveError('DOWNLOAD_FAILED', `첨부 다운로드에 실패했습니다 (${response.status}).`);
+    throw new AttachmentSaveError('DOWNLOAD_FAILED', translate('app-chat:save.downloadFailedStatus', { status: response.status }));
   }
   if (signal?.aborted || !isAuthScopeCurrent(scope)) return 'cancelled';
 
   const blob = await response.blob();
   if (view.byteSize !== null && blob.size !== view.byteSize) {
-    throw new AttachmentSaveError('DOWNLOAD_FAILED', '내려받은 첨부 파일을 확인할 수 없습니다.');
+    throw new AttachmentSaveError('DOWNLOAD_FAILED', translate('app-chat:save.verifyFailed'));
   }
   if (signal?.aborted || !isAuthScopeCurrent(scope)) return 'cancelled';
 
@@ -42,7 +43,7 @@ export async function saveAttachmentOriginal({ view, scope, signal }: Attachment
     link.click();
     return 'shared';
   } catch (error) {
-    throw new AttachmentSaveError('SHARE_FAILED', '첨부 파일을 저장하지 못했습니다.');
+    throw new AttachmentSaveError('SHARE_FAILED', translate('app-chat:save.saveFailed'));
   } finally {
     URL.revokeObjectURL(objectUrl);
   }

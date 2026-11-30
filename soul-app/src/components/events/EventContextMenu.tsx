@@ -1,4 +1,6 @@
 import React, { useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { translate } from '../../i18n/appI18n';
 import {
   ActionSheetIOS,
   Alert,
@@ -36,7 +38,7 @@ interface Props {
 }
 
 function reportCopyFailure(e: any) {
-  Alert.alert('복사 실패', e?.message ?? '알 수 없는 오류');
+  Alert.alert(translate('app-chat:eventMenu.copyFailed'), e?.message ?? translate('ui:chat.unknownError'));
 }
 
 function hasStableEventAddress(event: SessionEvent): boolean {
@@ -52,7 +54,7 @@ export function createEventMenuActions(
 ): EventMenuAction[] {
   const actions: EventMenuAction[] = [
     {
-      text: '내용 복사',
+      text: translate('app-chat:eventMenu.copyContent'),
       run: async () => {
         const text = getMessageText ? getMessageText() : extractEventCopyText(event, resultEvent);
         if (!text.trim()) return;
@@ -64,7 +66,7 @@ export function createEventMenuActions(
   const selectionModel = createMessageSelectionModel(event, getMessageText?.());
   if (selectionModel && onSelectText) {
     actions.push({
-      text: '선택하기',
+      text: translate('app-chat:eventMenu.select'),
       run: () => {
         const current = createMessageSelectionModel(event, getMessageText?.());
         if (current) onSelectText(current);
@@ -74,7 +76,7 @@ export function createEventMenuActions(
 
   if (hasStableEventAddress(event)) {
     actions.push({
-      text: '이벤트 주소 복사',
+      text: translate('app-chat:eventMenu.copyLink'),
       run: async () => {
         await Clipboard.setStringAsync(buildEventAddress(sessionId, event.id));
       },
@@ -88,11 +90,11 @@ export function createEventActionSheetOptions(
   actions: readonly EventMenuAction[],
   anchor: number | null,
 ): ActionSheetIOSOptions {
-  const options = [...actions.map((action) => action.text), '취소'];
+  const options = [...actions.map((action) => action.text), translate('cards:cancel')];
   return {
     options,
     cancelButtonIndex: options.length - 1,
-    title: '메시지',
+    title: translate('ui:chat.message'),
     ...(anchor === null ? {} : { anchor }),
   };
 }
@@ -106,6 +108,7 @@ export function EventContextMenu({
   selectionActive = false,
   getMessageText,
 }: Props) {
+  useTranslation();
   const t = useTokens();
   const anchorRef = useRef<View>(null);
   const actions = createEventMenuActions(

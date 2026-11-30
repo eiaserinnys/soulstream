@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useId, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { Field } from '@soulstream/chat-ui';
@@ -16,6 +17,7 @@ export function ChatUiFieldLabel({ children, inline = false }: { children: strin
 type Props = { fieldKey: string; field: Field; label: string; controller: ChatUiController; presentation: 'default' | 'manuscript' };
 export function ChatUiField({ fieldKey, field, label, controller, presentation }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const value = controller.state.values[fieldKey];
   if (field.type === 'number') return <ChatUiNumberInput fieldKey={fieldKey} label={label} controller={controller} presentation={presentation} />;
   if (field.type === 'text') return <SettingsInput variant="chat" presentation={presentation} label={label} value={String(value)}
@@ -25,7 +27,7 @@ export function ChatUiField({ fieldKey, field, label, controller, presentation }
   if (field.type === 'choice') return <View>
     <ChatUiFieldLabel>{label}</ChatUiFieldLabel>
     <SettingsOptionRow variant="chat" presentation={presentation} label={label} selected={String(value)} options={field.options}
-      emptyLabel="선택 없음" onSelect={id => controller.set(fieldKey, id)} />
+      emptyLabel={translate('shared:chatUi.noSelection')} onSelect={id => controller.set(fieldKey, id)} />
   </View>;
   const selected = value as string[];
   return <View style={{ gap: t.spacing.sm }}>

@@ -20,6 +20,7 @@ import { SettingsSegmentedControl } from '../components/settings/SettingsSegment
 import { ReviewRows } from './ReviewRows';
 import { ReviewChat } from './ReviewChat';
 import { ReviewChatUiComposer } from './ReviewChatUiComposer';
+import { ReviewChatRuntime } from './ReviewChatRuntime';
 import { ReviewProject } from './ReviewProject';
 import { ReviewNativeSettings } from './ReviewNativeSettings';
 import { ReviewSettings } from './ReviewSettings';
@@ -97,6 +98,7 @@ const sections = [
   { value: 'cardDependencies', label: '선행 카드' },
   { value: 'chatUi', label: '채팅 입력 부품' },
   { value: 'chatUiRenderer', label: '채팅 UI 응답' },
+  { value: 'chatRuntime', label: '작업 띠·음성' },
   {value:'folderWorkspace',label:'폴더 카드'},
   { value: 'folderTabs', label: '폴더 탭' },
   { value: 'entryShell', label: '앱 홈 조합' },
@@ -256,6 +258,7 @@ function Gallery() {
   if (section === 'plannerMenu') return <ReviewPlannerMenu />;
   if (section === 'cardChecks') return <View testID="card-checks-review-entry" style={{ flex: 1, backgroundColor: t.colors.background }}><ReviewCardChecks /></View>;
   if (section === 'attachments') return <View testID="attachment-review-entry" style={{ flex: 1, backgroundColor: t.colors.background }}><ReviewAttachments /></View>;
+  if (section === 'chatRuntime') return <ReviewChatRuntime />;
   if (section === 'chatUiRenderer') return <View style={{ flex: 1, backgroundColor: t.colors.background }}><ReviewChatUi /></View>;
   if (section === 'chatUi') return <View style={{ flex: 1, backgroundColor: t.colors.background }}><ReviewChatUiPrimitives /></View>;
   if (section === 'cardHome') return <View style={{ flex: 1, padding: t.uiSpacing.sm, backgroundColor: t.colors.background }}><ReviewCardHome /></View>;

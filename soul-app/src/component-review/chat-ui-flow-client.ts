@@ -29,6 +29,15 @@ function liveReviewApi(params: URLSearchParams): Partial<ApiClient> {
   };
 }
 
+function languageReviewApi(): Partial<ApiClient> {
+  return {
+    getDeliveryFailures: async () => [{ input_id: 'lang-failed', reason: 'unconfirmed', failed_at: '2026-11-30T02:56:00Z' }],
+    getSessionStory: async () => ({ highlight: 'Release notes were summarized.',
+      narrative: 'The agent read the changes and prepared a short summary.', unfolded_turn_summaries: [],
+      narrative_through_event_id: 502, fold_count: 1, updated_at: null }),
+  } as Partial<ApiClient>;
+}
+
 export function createChatUiFlowReviewApi(search: string): ApiClient {
   const base = createPersistentFullscreenReviewApi(search);
   const params = new URLSearchParams(search);
@@ -51,5 +60,6 @@ export function createChatUiFlowReviewApi(search: string): ApiClient {
     listPersistentSessions: async () => ({ sessions: [{ session_id: chatUiReviewSessionId, node_id: 'public-node',
       display_name: '채팅 UI', agent_id: 'public-agent', agent_name: 'Assistant' }], total: 1 }),
     ...(params.get('sample') === 'live' ? liveReviewApi(params) : {}),
+    ...(params.get('sample') === 'languages' ? languageReviewApi() : {}),
   } as ApiClient;
 }

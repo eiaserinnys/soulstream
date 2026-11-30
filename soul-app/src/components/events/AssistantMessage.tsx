@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { View, Text, StyleSheet, Platform } from 'react-native';
 import type { SessionEvent, Session } from '../../api/types';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -81,6 +82,7 @@ export function AssistantMessage({
   narration = false,
 }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const manuscriptNarration = presentation === 'manuscript' && narration;
   const { styles, markdownStyle, markdownInputStyle } = useMemo(
     () => makeStyles(t, presentation, manuscriptNarration),
@@ -188,7 +190,7 @@ export function AssistantMessage({
         ))}
         {truncation ? (
           <Text testID="assistant-truncation-metadata" numberOfLines={1} style={styles.truncationMetadata}>
-            {`잘림 · 전체 ${formatAttachmentByteSize(truncation.original_bytes)} · `}
+            {translate('app-chat:truncation.prefix', { size: formatAttachmentByteSize(truncation.original_bytes) })}
             {truncation.attachment ? (
               <Text
                 {...(Platform.OS === 'web' ? { href: '#' } : {})}
@@ -199,9 +201,9 @@ export function AssistantMessage({
                   openTruncatedAttachmentPreview(truncation, sessionId!, setPreviewAttachment);
                 }}
               >
-                전문 열기
+                {translate('app-chat:truncation.openFull')}
               </Text>
-            ) : '전문 보관 실패'}
+            ) : translate('app-chat:truncation.archiveFailed')}
           </Text>
         ) : null}
         {tokenInfo && !attachmentsOnly ? (

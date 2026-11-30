@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   AccessibilityInfo,
   Pressable,
@@ -181,6 +182,7 @@ export function CopyableBlockquote({
   onLinkPress?: Props['onLinkPress'];
 }) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(), []);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [copyState, setCopyState] = useState<CopyState>('idle');
@@ -194,10 +196,10 @@ export function CopyableBlockquote({
     try {
       await Clipboard.setStringAsync(plainText);
       setCopyState('success');
-      feedback = '인용문을 복사했습니다';
+      feedback = translate('ui:markdown.quoteCopied');
     } catch {
       setCopyState('error');
-      feedback = '인용문을 복사하지 못했습니다';
+      feedback = translate('ui:markdown.quoteCopyFailed');
     }
     AccessibilityInfo.announceForAccessibility(feedback);
 
@@ -209,9 +211,9 @@ export function CopyableBlockquote({
   };
 
   const feedback = copyState === 'success'
-    ? '인용문을 복사했습니다'
+    ? translate('ui:markdown.quoteCopied')
     : copyState === 'error'
-      ? '인용문을 복사하지 못했습니다'
+      ? translate('ui:markdown.quoteCopyFailed')
       : '';
 
   return (
@@ -229,7 +231,7 @@ export function CopyableBlockquote({
       <Pressable
         testID={`blockquote-copy-button-${index}`}
         accessibilityRole="button"
-        accessibilityLabel="인용문 복사"
+        accessibilityLabel={translate('ui:markdown.copyQuote')}
         onPress={() => void copyQuote()}
         style={styles.copyButton}
       >
@@ -268,6 +270,7 @@ export function CopyableCodeBlock({
   selectable?: boolean;
 }) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(), []);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [copyState, setCopyState] = useState<CopyState>('idle');
@@ -281,10 +284,10 @@ export function CopyableCodeBlock({
     try {
       await Clipboard.setStringAsync(copyText);
       setCopyState('success');
-      feedback = '코드를 복사했습니다';
+      feedback = translate('ui:markdown.codeCopied');
     } catch {
       setCopyState('error');
-      feedback = '코드를 복사하지 못했습니다';
+      feedback = translate('ui:markdown.codeCopyFailed');
     }
     AccessibilityInfo.announceForAccessibility(feedback);
 
@@ -296,9 +299,9 @@ export function CopyableCodeBlock({
   };
 
   const feedback = copyState === 'success'
-    ? '코드를 복사했습니다'
+    ? translate('ui:markdown.codeCopied')
     : copyState === 'error'
-      ? '코드를 복사하지 못했습니다'
+      ? translate('ui:markdown.codeCopyFailed')
       : '';
 
   return (
@@ -334,7 +337,7 @@ export function CopyableCodeBlock({
       <Pressable
         testID={`codeblock-copy-button-${index}`}
         accessibilityRole="button"
-        accessibilityLabel="코드 복사"
+        accessibilityLabel={translate('ui:markdown.copyCode')}
         accessibilityState={{ busy: false }}
         onPress={() => void copyCode()}
         style={styles.copyButton}

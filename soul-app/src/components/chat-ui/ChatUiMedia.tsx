@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { Platform, View } from 'react-native';
 import { DisplayText } from './DisplayText';
@@ -15,6 +16,7 @@ import { useChatUiText, useDisplayFrame } from './chatUiDisplayStyle';
 
 export function ChatUiImage({ node, presentation }: DisplayProps<'image'>) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const text = useChatUiText(presentation);
   const context = useAttachmentReadContext();
   const serverUrl = useSettingsStore(state => state.serverUrl);
@@ -23,7 +25,7 @@ export function ChatUiImage({ node, presentation }: DisplayProps<'image'>) {
   const source = chatImageSource(attachmentContentUrl(node.attachment_id, context), serverUrl, jwt);
   return <View testID={`chat-ui-image-${node.id}`}>
     <AttachmentImage source={source} variant="chatRefined" chatImageRole="assistant" alt={node.alt}
-      filenames={[node.alt]} accessibilityLabel={`${node.alt} 크게 보기`} testID={`chat-ui-image-${node.id}-picture`} />
+      filenames={[node.alt]} accessibilityLabel={translate('app-chat:attachment.enlargeNamed', { name: node.alt })} testID={`chat-ui-image-${node.id}-picture`} />
     {node.caption ? <DisplayText style={[text.meta, { marginTop: t.uiSpacing.sm }]}>{node.caption}</DisplayText> : null}
   </View>;
 }

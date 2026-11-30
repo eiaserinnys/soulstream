@@ -1,6 +1,7 @@
 // This lifecycle hub stays together to share the history/SSE queues, viewport
 // and composer refs; pure projection and input logic already live in owners.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   View,
   Text,
@@ -118,6 +119,7 @@ export function ChatBody({
   reportView, inputComposerRef, getReportSendContext,
 }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(t, presentation), [t, presentation]);
 
   const serverUrl = useSettingsStore((s) => s.serverUrl);
@@ -505,9 +507,9 @@ export function ChatBody({
     return (
       <View style={[styles.container, styles.emptyState]}>
         <Text style={styles.emptyIcon}>💬</Text>
-        <Text style={styles.emptyTitle}>채팅 없음</Text>
+        <Text style={styles.emptyTitle}>{translate('app-chat:empty.noChat')}</Text>
         <Text style={styles.emptyDesc}>
-          왼쪽에서{"\n"}세션을 선택해주세요
+          {translate('app-chat:empty.pickSession')}
         </Text>
       </View>
     );
@@ -533,7 +535,7 @@ export function ChatBody({
 
       {focusEventId != null && reachedTop && focusEventIndex < 0 ? (
         <Text accessibilityRole="alert" style={styles.errorText}>
-          검색 결과 이벤트를 대화에서 찾을 수 없습니다.
+          {translate('ui:chat.searchMissing')}
         </Text>
       ) : null}
 

@@ -1,0 +1,204 @@
+{
+  "attachment": {
+    "add": "첨부 추가",
+    "openNamed": "{{name}} 열기",
+    "previewNamed": "{{name}} 미리보기",
+    "removeNamed": "{{name}} 첨부 제거",
+    "enlargeNamed": "{{name}} 크게 보기",
+    "imageCount_one": "이미지 {{count}}개",
+    "imageCount_other": "이미지 {{count}}개",
+    "imageNumber": "이미지 {{index}}",
+    "imageAttachmentNumber": "첨부 이미지 {{index}}",
+    "fileWithExtension": "{{extension}} 파일",
+    "unavailable": "사용할 수 없음",
+    "unverified": "첨부 정보를 확인할 수 없음",
+    "truncated": "앞부분만 표시",
+    "previewUnopenable": "미리보기를 열 수 없습니다.",
+    "signInRequired": "로그인이 필요합니다.",
+    "accessDenied": "접근 권한이 없습니다.",
+    "requestUnverified": "요청을 확인할 수 없습니다.",
+    "saveFailed": "원본을 저장하지 못했습니다.",
+    "closePreviewBackdrop": "미리보기 배경 닫기",
+    "closePreview": "첨부 미리보기 닫기",
+    "closeImage": "이미지 닫기",
+    "retry": "첨부 다시 시도",
+    "read": {
+      "loadFailed": "첨부를 불러오지 못했습니다",
+      "signInRequired": "로그인이 필요합니다",
+      "accessDenied": "접근 권한이 없습니다"
+    }
+  },
+  "upload": {
+    "failedTitle": "첨부 실패",
+    "nodeUnknown": "세션의 노드 정보를 알 수 없어 파일을 업로드할 수 없습니다.",
+    "folderRequired": "큰 파일을 올리려면 카드가 속한 폴더가 필요합니다.",
+    "missingPath": "서버 응답에 경로가 없습니다.",
+    "fileMissing": "첨부 파일을 찾을 수 없습니다",
+    "sizeUnknown": "첨부 파일 크기를 확인할 수 없습니다",
+    "largeSizeInvalid": "대용량 첨부 파일 크기가 올바르지 않습니다 (64MiB 이상 5GiB 이하)",
+    "ticketMissing": "대용량 첨부 업로드 ticket이 없습니다",
+    "sizeMismatch": "첨부 파일 크기가 읽은 내용과 다릅니다",
+    "partFailed": "첨부 part {{part}} 업로드 실패 (HTTP {{status}})",
+    "partMissingEtag": "첨부 part {{part}} 응답에 ETag가 없습니다",
+    "partSettingsInvalid": "대용량 첨부 업로드 part 설정이 올바르지 않습니다",
+    "partCountInvalid": "대용량 첨부 업로드 part 개수가 올바르지 않습니다",
+    "partInfoInvalid": "대용량 첨부 업로드 part 정보가 올바르지 않습니다",
+    "responseInvalid": "대용량 첨부 업로드 응답이 올바르지 않습니다",
+    "pathInvalid": "대용량 첨부 업로드 경로 응답이 올바르지 않습니다",
+    "cancelled": "첨부 업로드가 취소되었습니다"
+  },
+  "picker": {
+    "media": "사진/동영상 선택",
+    "file": "파일 선택"
+  },
+  "save": {
+    "originalUnavailable": "첨부 원본을 사용할 수 없습니다.",
+    "originalUrlInvalid": "첨부 원본 주소가 올바르지 않습니다.",
+    "unsupportedDevice": "이 기기에서는 첨부 파일을 저장할 수 없습니다.",
+    "tempFailed": "첨부 파일을 임시 저장할 수 없습니다.",
+    "downloadFailedStatus": "첨부 다운로드에 실패했습니다 ({{status}}).",
+    "downloadFailed": "첨부 다운로드에 실패했습니다.",
+    "verifyFailed": "내려받은 첨부 파일을 확인할 수 없습니다.",
+    "shareFailed": "첨부 파일 공유를 열지 못했습니다.",
+    "saveFailed": "첨부 파일을 저장하지 못했습니다."
+  },
+  "modal": {
+    "close": "다이얼로그 닫기"
+  },
+  "composer": {
+    "placeholder": "메시지 입력...",
+    "send": "메시지 보내기"
+  },
+  "empty": {
+    "noChat": "채팅 없음",
+    "pickSession": "왼쪽에서\n세션을 선택해주세요"
+  },
+  "send": {
+    "apiUnavailable": "서버 설정을 준비하고 있습니다. 잠시 후 다시 시도해 주세요.",
+    "sessionUnavailable": "현재 세션을 확인할 수 없어 메시지를 보낼 수 없습니다.",
+    "nodeWaiting": "노드 연결을 기다리는 동안 메시지와 첨부를 보낼 수 없습니다."
+  },
+  "history": {
+    "fetchFailed": "메시지를 불러오지 못했어요"
+  },
+  "inputRequest": {
+    "eyebrow": "CLAUDE의 질문",
+    "titleMany_one": "{{count}}개 질문에 답해 주세요",
+    "titleMany_other": "{{count}}개 질문에 답해 주세요",
+    "titleOne": "선택해 주세요",
+    "questionNumber": "질문 {{number}}",
+    "multiSelectHint": "여러 항목을 선택할 수 있습니다",
+    "previewLabel": "미리보기: {{preview}}",
+    "unanswerable": "이 질문은 더 이상 응답할 수 없습니다.",
+    "delivered": "답변을 전달했습니다. 에이전트가 이어서 진행합니다.",
+    "submitSelected": "선택한 답변 보내기",
+    "submit": "답변 보내기",
+    "submitting": "답변을 보내는 중",
+    "submitFailed": "응답을 보내지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요."
+  },
+  "toolApproval": {
+    "voiceTitle": "음성 도구 승인",
+    "handled": "처리 완료"
+  },
+  "schedules": {
+    "delete": "예약 삭제",
+    "deleteFailed": "예약 삭제 실패",
+    "refresh": "예약 새로고침",
+    "loadFailed": "예약 조회 실패"
+  },
+  "runtime": {
+    "tasksTitle": "백그라운드 작업",
+    "backgroundBash": "백그라운드 Bash",
+    "backgroundAgent": "백그라운드 에이전트",
+    "listUnverified": "목록 미확인",
+    "runningCount": "실행 중 {{count}}",
+    "errorCount_one": "오류 {{count}}",
+    "errorCount_other": "오류 {{count}}",
+    "refreshTasks": "백그라운드 작업 새로고침",
+    "outputFailed": "출력 조회 실패",
+    "stopFailed": "중단 실패",
+    "stopTask": "작업 중단"
+  },
+  "voice": {
+    "start": "음성 세션 시작",
+    "end": "음성 세션 종료",
+    "unsupported": "음성 세션 미지원",
+    "mute": "음소거",
+    "unmute": "음소거 해제",
+    "interrupt": "응답 중단",
+    "startFailed": "음성 세션 시작 실패",
+    "startFailedDetail": "음성 세션 시작 실패 ({{source}}): {{detail}}",
+    "sdpFailed": "SDP 추출 실패: {{detail}}",
+    "status": {
+      "permission": "권한",
+      "connecting": "연결",
+      "connected": "음성",
+      "muted": "음소거"
+    }
+  },
+  "story": {
+    "retry": "스토리 다시 시도",
+    "expand": "세션 스토리 펼치기",
+    "collapse": "세션 스토리 접기"
+  },
+  "truncation": {
+    "prefix": "잘림 · 전체 {{size}} · ",
+    "size": "잘림 · 전체 {{size}}",
+    "openFull": "전문 열기",
+    "archiveFailed": "전문 보관 실패"
+  },
+  "thinking": {
+    "inProgress": "생각 중..."
+  },
+  "tool": {
+    "unnamed": "도구",
+    "input": "입력",
+    "result": "결과",
+    "resultPending": "결과 (대기 중)",
+    "resultError": "결과 (오류)",
+    "notArrived": "아직 도착하지 않음",
+    "detailsLoading": "상세 불러오는 중...",
+    "reloadDetails": "도구 상세 다시 불러오기",
+    "detailsFailedRetry": "상세 로드 실패. 다시 시도",
+    "progressLog": "진행 로그"
+  },
+  "message": {
+    "externalSource": "외부 연동 {{title}}",
+    "selfInitial": "나",
+    "deliveryUnconfirmed": "전달을 확인하지 못했습니다"
+  },
+  "eventMenu": {
+    "copyContent": "내용 복사",
+    "select": "선택하기",
+    "copyLink": "이벤트 주소 복사",
+    "copyFailed": "복사 실패"
+  },
+  "selection": {
+    "done": "텍스트 선택 완료"
+  },
+  "event": {
+    "sessionStart": "세션 시작",
+    "contextUsage": "컨텍스트",
+    "compact": "컴팩션",
+    "historySync": "히스토리 동기화",
+    "completionNotice": "완료 알림",
+    "system": "시스템",
+    "voice": "음성",
+    "errorWithMessage": "오류: {{message}}"
+  },
+  "chatUi": {
+    "composerFull": "입력창이 가득 차서 더하지 못했어.",
+    "sliderLabel": "{{label}} 슬라이더",
+    "decrease": "{{label}} 줄이기",
+    "increase": "{{label}} 늘리기"
+  },
+  "relativeTime": {
+    "justNow": "방금 전",
+    "minutesAgo_one": "{{count, number}}분 전",
+    "minutesAgo_other": "{{count, number}}분 전",
+    "hoursAgo_one": "{{count, number}}시간 전",
+    "hoursAgo_other": "{{count, number}}시간 전",
+    "daysAgo_one": "{{count, number}}일 전",
+    "daysAgo_other": "{{count, number}}일 전"
+  }
+}

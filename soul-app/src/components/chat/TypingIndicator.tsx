@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Session } from '../../api/types';
@@ -27,6 +28,7 @@ interface Props {
  */
 export function TypingIndicator({ session, presentation = 'default' }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(t, presentation), [t, presentation]);
   const serverUrl = useSettingsStore((s) => s.serverUrl);
   const jwt = useAuthStore((s) => s.jwt);
@@ -56,14 +58,14 @@ export function TypingIndicator({ session, presentation = 'default' }: Props) {
       )}
       <View
         testID="typing-indicator-bubble"
-        accessibilityLabel="생각 중입니다…"
+        accessibilityLabel={translate('ui:chat.thinkingProgress')}
         style={presentation === 'manuscript' ? styles.manuscriptContent : styles.bubble}
       >
         <ThinkingOrb
           inkColor={presentation === 'manuscript' ? t.colors.textSecondary : t.colors.textPrimary}
           surfaceColor={presentation === 'manuscript' ? t.colors.textSecondary : t.colors.surface}
         />
-        <Text style={styles.label}>생각 중입니다…</Text>
+        <Text style={styles.label}>{translate('ui:chat.thinkingProgress')}</Text>
       </View>
     </View>
   );

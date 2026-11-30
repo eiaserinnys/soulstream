@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { translate } from '../../i18n/appI18n';
 import type { ApiClient } from '../../api/client';
 import { ApiHttpError } from '../../api/clientCore';
 import type { Session } from '../../api/types';
@@ -67,6 +69,7 @@ export interface UseChatSendFlowResult {
   sending: boolean;
   hasPendingOptimistic: boolean;
   sendError: string | null;
+  sendErrorCode: ChatSendErrorCode | null;
   retryPendingOptimistic: (eventId: string) => Promise<void>;
   restorePendingOptimistic: (
     eventId: string,
@@ -89,14 +92,12 @@ export interface UseChatSendFlowResult {
   ) => Promise<void>;
 }
 
-export const CHAT_SEND_ERROR_MESSAGES = {
-  apiUnavailable:
-    '서버 설정을 준비하고 있습니다. 잠시 후 다시 시도해 주세요.',
-  sessionUnavailable:
-    '현재 세션을 확인할 수 없어 메시지를 보낼 수 없습니다.',
-  disabled:
-    '노드 연결을 기다리는 동안 메시지와 첨부를 보낼 수 없습니다.',
-} as const;
+export type ChatSendErrorCode = 'apiUnavailable' | 'sessionUnavailable' | 'disabled';
+const CHAT_SEND_ERROR_KEYS: Record<ChatSendErrorCode, string> = {
+  apiUnavailable: 'app-chat:send.apiUnavailable',
+  sessionUnavailable: 'app-chat:send.sessionUnavailable',
+  disabled: 'app-chat:send.nodeWaiting',
+};
 
 /**
  * 채팅 송신 흐름의 비-React 부분을 캡슐화한 훅.
@@ -127,18 +128,16 @@ export function useChatSendFlow(
   } = deps;
   const disabledRef = useRef(disabled);
   disabledRef.current = disabled;
-  const [sendError, setSendError] = useState<string | null>(null);
+  useTranslation();
+  const [sendErrorCode, setSendErrorCode] = useState<ChatSendErrorCode | null>(null);
   const pendingOptimistic = useChatStore((state) =>
     sessionId ? state.pendingOptimisticBySession[sessionId] : undefined,
   );
   const sending = pendingOptimistic?.pendingStatus === 'sending';
   const hasPendingOptimistic = pendingOptimistic?.pendingStatus !== undefined;
 
-  // 세션 전환 시 직전 세션의 sendError가 화면에 남지 않도록 명시 리셋.
-  // (기존 ChatBody mount effect의 setSendError(null) 동작을 보존 — sendError 정본을 본 훅으로
-  // 옮기면서 세션 전환 동기화 책임도 함께 이동.)
   useEffect(() => {
-    setSendError(null);
+    setSendErrorCode(null);
   }, [sessionId]);
 
   async function handleSend(
@@ -149,21 +148,21 @@ export function useChatSendFlow(
     const msg = text.trim();
     if (!attachmentsReady || (!msg && attachments.length === 0)) return;
     if (!api) {
-      setSendError(CHAT_SEND_ERROR_MESSAGES.apiUnavailable);
+      setSendErrorCode('apiUnavailable');
       return;
     }
     if (!sessionId) {
-      setSendError(CHAT_SEND_ERROR_MESSAGES.sessionUnavailable);
+      setSendErrorCode('sessionUnavailable');
       return;
     }
     if (useChatStore.getState().pendingOptimisticBySession[sessionId]?.pendingStatus) {
       return;
     }
     if (disabledRef.current) {
-      setSendError(CHAT_SEND_ERROR_MESSAGES.disabled);
+      setSendErrorCode('disabled');
       return;
     }
-    setSendError(null);
+    setSendErrorCode(null);
     // optimistic insert: 사용자가 보낸 메시지를 즉시 채팅 뷰에 표시. events 배열이 아닌
     // 별도 슬롯(pendingOptimisticBySession)에 보관하여 RN ScrollView Caveat 1 (reordering jank)
     // 회피. 서버 user_message/intervention_sent SSE가 도착하면 mergeEvents가 텍스트 일치로
@@ -219,21 +218,21 @@ export function useChatSendFlow(
     );
     if (!attachmentsReady || (!msg && paths.length === 0)) return;
     if (!api) {
-      setSendError(CHAT_SEND_ERROR_MESSAGES.apiUnavailable);
+      setSendErrorCode('apiUnavailable');
       return;
     }
     if (!sessionId) {
-      setSendError(CHAT_SEND_ERROR_MESSAGES.sessionUnavailable);
+      setSendErrorCode('sessionUnavailable');
       return;
     }
     if (useChatStore.getState().pendingOptimisticBySession[sessionId]?.pendingStatus) {
       return;
     }
     if (disabledRef.current) {
-      setSendError(CHAT_SEND_ERROR_MESSAGES.disabled);
+      setSendErrorCode('disabled');
       return;
     }
-    setSendError(null);
+    setSendErrorCode(null);
     const messageText = appendAttachmentPathNotes(
       msg,
       paths.length > 0 ? paths : undefined,
@@ -312,7 +311,7 @@ export function useChatSendFlow(
           sessionId,
           pending.id,
           'failed',
-          '전달을 확인하지 못했습니다',
+          translate('app-chat:message.deliveryUnconfirmed'),
         );
         reportUsage(onUsageEvent, {
           kind: 'result',
@@ -354,7 +353,8 @@ export function useChatSendFlow(
   return {
     sending,
     hasPendingOptimistic,
-    sendError,
+    sendError: sendErrorCode && translate(CHAT_SEND_ERROR_KEYS[sendErrorCode]),
+    sendErrorCode,
     handleSend,
     retryPendingOptimistic,
     restorePendingOptimistic,
@@ -376,9 +376,9 @@ export function getSendFailureReason(error: unknown): string {
     } catch {
       // Non-JSON bodies use the stable HTTP status fallback.
     }
-    return `전송하지 못했습니다: ${message}`;
+    return translate('ui:chat.sendFailed', { detail: message });
   }
-  return '전달을 확인하지 못했습니다';
+  return translate('app-chat:message.deliveryUnconfirmed');
 }
 
 function reportUsage(

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { SessionEvent } from '../api/types';
-import { EventContextMenu } from '../components/events/EventContextMenu';
+import { EventContextMenu, createEventActionSheetOptions, createEventMenuActions } from '../components/events/EventContextMenu';
 import { EventRenderer } from '../components/events/EventRenderer';
 import { AgentMessageGroup } from '../components/chat/AgentMessageGroup';
 import { useTokens } from '../theme';
@@ -31,10 +31,18 @@ export function ReviewAgentMessageGroup() {
       <EventRenderer event={event} sessionId="review-agent-message" presentation="manuscript" />
     </EventContextMenu>
   )), []);
+  const menu = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('menu') === '1'
+    ? createEventActionSheetOptions(createEventMenuActions('review-agent-message', events[0]!, undefined, () => {}), null)
+    : null;
 
   return (
     <View testID="review-agent-message-group" style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: t.colors.background }}>
       <AgentMessageGroup count={events.length}>{messageRows}</AgentMessageGroup>
+      {menu ? <View testID="review-event-menu" style={{ margin: t.spacing.md, padding: t.spacing.md, gap: t.spacing.md,
+        borderRadius: t.foundation.radius.root, backgroundColor: t.colors.surface }}>
+        <Text style={{ ...t.foundation.typography.meta, color: t.colors.textMuted, textAlign: 'center' }}>{menu.title}</Text>
+        {menu.options.map(option => <Text key={option} style={{ ...t.foundation.typography.body, color: t.colors.textPrimary, textAlign: 'center' }}>{option}</Text>)}
+      </View> : null}
     </View>
   );
 }
