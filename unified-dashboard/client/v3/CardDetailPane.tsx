@@ -117,7 +117,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
  },[cardId,tab,cardAvailable]);
  useLayoutEffect(()=>{
   if(tab==="comments"&&followTimeline.current&&scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;
- },[tab,dockHeight]);
+ },[tab,dockHeight,noticeVersion]);
  useEffect(()=>{
   if(!sentNotice)return;
   const timer=window.setTimeout(()=>setSentNotice(false),6000);
@@ -130,12 +130,17 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
   observer.observe(element);setDockHeight(element.getBoundingClientRect().height);
   return ()=>observer.disconnect();
  },[cardId,cardAvailable,targetItemId,sentNotice]);
+ const followSent=()=>{
+  if(tab!=="comments")return;
+  followTimeline.current=true;userScrolling.current=false;
+  if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;
+ };
  const answer=async(questionId:string,text:string):Promise<boolean>=>{
   // 선택지는 한 번 누르면 바로 간다. 덧붙일 말은 보낸 뒤 입력창의 「덧붙이기」 대상으로 받는다.
   // 답 저장 중에 카드 상세가 닫히면 늦게 온 성공 응답이 새 화면의 대상을 되살리지 않는다.
   const generation=cardQuestionTargetGeneration(questionScope);
   setPending(true);
-  try {await useCardStore.getState().mutate(cardId,`/questions/${encodeURIComponent(questionId)}/answer`,cardQuestionChoiceAnswer(text),"POST",t);if(text!=="했어"&&cardQuestionTargetGeneration(questionScope)===generation)setCardQuestionTarget(questionScope,{kind:"append",questionId,label:text});return true;} // i18n-ignore: 부탁을 마쳤음을 나타내는 응답 값.
+  try {await useCardStore.getState().mutate(cardId,`/questions/${encodeURIComponent(questionId)}/answer`,cardQuestionChoiceAnswer(text),"POST",t);followSent();if(text!=="했어"&&cardQuestionTargetGeneration(questionScope)===generation)setCardQuestionTarget(questionScope,{kind:"append",questionId,label:text});return true;} // i18n-ignore: 부탁을 마쳤음을 나타내는 응답 값.
   catch {return false;} finally {setPending(false);}
  };
  const openQuestion=detail?.questions.find(isOpenCardQuestion);
@@ -153,14 +158,14 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
    const saved:CardComment={id:crypto.randomUUID(),cardId,authorKind:"user",authorId:"sample",sessionId:null,kind:"comment",...(itemId===null?{}:{itemId}),body:comment.trim(),createdAt:new Date().toISOString()};
    updateSample(current=>({...current,card:{...current.card,items:itemId===null?current.card.items:current.card.items?.map(item=>item.id===itemId?{...item,state:"doing",confirmed:null,fixOpen:item.fixOpen+1,display:"fix"}:item)},
     comments:[...(current.comments??[]),saved]}));
-   setTargetItemId(null);setSentNotice(true);setNoticeVersion(value=>value+1);if(tab!=="comments")setUnreadComments(true);return true;
+   followSent();setTargetItemId(null);setSentNotice(true);setNoticeVersion(value=>value+1);if(tab!=="comments")setUnreadComments(true);return true;
   }
   setPending(true);
   try {
    if(itemId===null&&qTarget)await useCardStore.getState().addComment(cardId,comment.trim(),cardMutationKey(),undefined,qTarget.questionId,t);
    else if(itemId===null&&openQuestion)await useCardStore.getState().mutate(cardId,`/questions/${encodeURIComponent(openQuestion.id)}/answer`,cardQuestionTextAnswer(comment.trim()),"POST",t);
    else await useCardStore.getState().addComment(cardId,comment.trim(),cardMutationKey(),itemId??undefined,undefined,t);
-   setTargetItemId(null);clearCardQuestionTarget(questionScope);setSentNotice(true);setNoticeVersion(value=>value+1);if(tab!=="comments")setUnreadComments(true);
+   followSent();setTargetItemId(null);clearCardQuestionTarget(questionScope);setSentNotice(true);setNoticeVersion(value=>value+1);if(tab!=="comments")setUnreadComments(true);
    return true;
   } catch {return false;} finally {setPending(false);}
  };
@@ -263,7 +268,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
    {tab==="comments"&&detail?.progressError?<CardProgressError onRetry={()=>void useCardStore.getState().loadCard(cardId,t).catch(()=>undefined)}/>:null}
    {targetItemId!==null?<div className="v3-card-target-notice" role="status"><span>{t("cards.itemTarget", {number:targetItemId,title:targetItem?.title??t("cards.item")})}</span><button type="button" aria-label={t("cards.clearCommentTarget")} onClick={()=>{setTargetItemId(null);requestFocus();}}>{t("cards.clear")}</button></div>:null}
    {targetItemId===null&&validTarget?<CardQuestionNotice label={validTarget.kind==="ask"?t("cards.askBack"):t("cards.appendTo", {answer:validTarget.label})} onClear={clearQuestionTarget}/>:null}
-   {sentNotice?<div className="v3-card-sent-notice" role="status">{t("cards.sent")} <button type="button" onClick={()=>changeTab("comments")}>{t("cards.viewInComments")}</button></div>:null}
+   {sentNotice?<div className="v3-card-sent-notice" role="status">{t("cards.sent")} <button type="button" onClick={()=>{followSent();changeTab("comments");}}>{t("cards.viewInComments")}</button></div>:null}
    <CardCommentInput uploadController={sampleDetail?sampleUpload:undefined} key={cardId} cardId={cardId} nodeId={nodeId} sessionId={card.assigneeSessionId} pending={pending} focusRequest={focusRequestForCard+questionTarget.focus} onSend={submit}
     kind={targetItemId===null&&(validTarget||openQuestion)?"answer":"comment"} placeholder={targetItemId!==null?t("cards.comment"):validTarget?.kind==="ask"?t("cards.followUpPlaceholder"):validTarget?.kind==="append"?t("cards.appendPlaceholder"):openQuestion?t("cards.answerPlaceholder"):t("cards.comment")}
     inputLabel={targetItemId===null&&!validTarget&&openQuestion?accessibleShortLabel(t,t("cards.answerPlaceholder"),t("cards.answerFreely")):undefined}/>

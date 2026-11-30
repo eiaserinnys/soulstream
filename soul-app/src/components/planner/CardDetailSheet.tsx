@@ -442,6 +442,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
             onReleaseTarget={() => setTargetChoice(null)} onTargetSent={() => setTargetChoice(null)}
             onSent={() => {
               if (tab === 'comments') {
+                followTimeline.current = true;
                 requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: true }));
               } else {
                 setUnreadChoice({ cardId, value: true });
