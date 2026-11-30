@@ -102,8 +102,8 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   const { setNotice } = useChatUiActions();
   const pending = useChatStore(state => session ? state.pendingOptimisticBySession[session.session_id] : undefined);
   const completion = usePersistentCardCompletion(api);
-  const report = usePersistentReport(session?.session_id, true, api, session?.persistent_report, pending, completion.filterEntries);
   const pendingReportKey = usePersistentSessionScene(state => state.pendingReportKey);
+  const report = usePersistentReport(session?.session_id, true, api, session?.persistent_report, pending, completion.filterEntries, Boolean(pendingReportKey));
   const [revealReportKey, setRevealReportKey] = useState<string | null>(null);
   React.useEffect(() => {
     if (!pendingReportKey) return;
