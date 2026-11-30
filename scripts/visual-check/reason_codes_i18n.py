@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture card start refusals and model preset reasons per language from server reason codes."""
+"""Capture card start refusals, model preset reasons, and weekly headroom rows per language from server codes."""
 
 from __future__ import annotations
 
@@ -21,11 +21,13 @@ import "../../client/v3/v3-visual-system.css";
 import "../../client/v3/v3-dashboard-styles";
 import "../../client/v3/v3-context-succession.css";
 import "../../client/v3/v3-cards.css";
+import "../../client/components/config/config-layout.css";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
 import { createI18n, isLanguage } from "@soulstream/i18n";
 import { CardExecutionSettingsDialog } from "../../client/v3/CardExecutionSettings";
 import { NodeModelPresetSelect } from "../../client/components/NodeModelPresetSelect";
+import { PersistentSessionDetails, persistentSessionDetailsDraft } from "../../client/components/PersistentSessionDetails";
 
 const params = new URLSearchParams(location.search);
 const requested = params.get("locale");
@@ -50,12 +52,32 @@ const reasonCatalog = { status: "ready", nodeId, presets: [
   preset("model-c", "Model C", { reason: "quota_exhausted", reason_window: "seven_day", quota_label: "Fable",
     reason_label: "7일 (Fable) 사용량 제한", resets_at: later(2 * 24 * 60) }),
   preset("model-d", "Model D", { available: false, reason: "env_unresolved", reason_label: "키 미설정" }),
+  preset("model-e", "Model E", { reason: "quota_exhausted", reason_window: "seven_day", quota_label: "리뷰",
+    reason_label: "7일 (리뷰) 사용량 제한" }),
 ] };
+const headroom = (quota_label, value) => ({ status: "ok", headroom: value, remaining_percent: 72.5, window_remaining_percent: 60,
+  resets_at: later(2 * 24 * 60), observed_at: later(-5), quota_label, blocking_quota: null });
+const headroomPresets = [preset("model-a", "Model A", { weekly_headroom: headroom("7일", 12.5) }),
+  preset("model-b", "Model B", { weekly_headroom: headroom("Fable", -56.6) })];
+const persistent = { session_id: "pas-reason", display_name: "Release monitor", node_id: nodeId, folder_id: "release",
+  agent_id: "roselin", agent_name: "Roselin", persistent: true,
+  settings: { default_model: { model_preset: "model-a", reasoning_effort: null }, fallback_models: [{ model_preset: "model-b",
+    reasoning_effort: null }], show_generation_separator: true, show_character: true, animate_character: true,
+    show_jev_candidates: true, turn_usage_mode: "collapsed", show_turn_usage: true },
+  runtime: { current_model: { model_preset: "model-a", reasoning_effort: null, model: "model-a" }, pending: null } };
 
 function Fixture() {
   if (params.get("scene") === "refusal")
     return <div className="v3-shell"><CardExecutionSettingsDialog card={card} folders={[{ id: "release", name: "Release" }]}
       startAfterSave assignment={assignment} onClose={() => undefined} /></div>;
+  if (params.get("scene") === "headroom")
+    return <main className="v3-shell mx-auto max-w-3xl" data-visual-surface="headroom">
+      <div className="config-dialog" style={{ height: "auto" }}><section className="config-detail">
+        <PersistentSessionDetails resource={persistent} draft={persistentSessionDetailsDraft(persistent)} pending={false} error={null}
+          section="account" modelPresetCatalog={{ status: "ready", nodeId, presets: headroomPresets }}
+          weeklyAvailability={headroomPresets} onFieldChange={() => undefined} onSave={() => undefined} />
+      </section></div>
+    </main>;
   return <main className="v3-shell mx-auto max-w-md px-4 py-4" data-visual-surface="models">
     <NodeModelPresetSelect nodeId={nodeId} value="" label={i18n.t("agents.assignment.model")} modelPresetCatalog={reasonCatalog}
       onValueChange={() => undefined} />
@@ -88,9 +110,14 @@ EXPECTED = {
         "ko": ["저장했지만 시작하지 못했습니다: Model preset 'model-a' is unavailable on node eiaserinnys: 5시간 한도 거부 중 (resets_at: "],
     },
     "models": {
-        "en": ["Rejected by 5-hour limit · Resets", "7-day Fable used up · Resets", "Key not set"],
-        "ja": ["5時間の上限により拒否中", "7日Fable上限到達", "キー未設定"],
-        "ko": ["5시간 한도 거부 중 ·", "7일 (Fable) 사용량 제한 ·", "키 미설정"],
+        "en": ["Rejected by 5-hour limit · Resets", "7-day Fable used up · Resets", "Key not set", "7-day limit used up"],
+        "ja": ["5時間の上限により拒否中", "7日Fable上限到達", "キー未設定", "7日間の上限に到達"],
+        "ko": ["5시간 한도 거부 중 ·", "7일 (Fable) 사용량 제한 ·", "키 미설정", "7일 (리뷰) 사용량 제한"],
+    },
+    "headroom": {
+        "en": ["7-day headroom 12.5%", "Fable headroom -56.6%"],
+        "ja": ["7日の残り使用枠12.5%", "Fableの残り使用枠-56.6%"],
+        "ko": ["7일 여유 12.5%", "Fable 여유 -56.6%"],
     },
 }
 LOCALES = {"en": "en-US", "ja": "ja-JP", "ko": "ko-KR"}
@@ -118,7 +145,7 @@ def check(page, surface, key, locale, width):
         assert not hangul, f"{locale} {width} {key}: Korean text {''.join(hangul)!r} in {visible!r}"
     overflow = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
     assert overflow <= 0, f"{locale} {width} {key}: horizontal overflow {overflow}px"
-    clipped = surface.locator('[role="option"], [role="alert"]').evaluate_all("""rows => rows.flatMap(row => [row, ...row.querySelectorAll('*')])
+    clipped = surface.locator('[role="option"], [role="alert"], .persistent-session-quota-rows [data-testid="config-field-row"]').evaluate_all("""rows => rows.flatMap(row => [row, ...row.querySelectorAll('*')])
       .filter(element => element.clientWidth > 24 && element.scrollWidth > element.clientWidth + 1)
       .map(element => element.textContent)""")
     assert not clipped, f"{locale} {width} {key}: text wider than its box {clipped}"
@@ -132,9 +159,9 @@ def capture(browser, url, locale, width, out, shots):
              "nodeId": "eiaserinnys", "assigneeAgentId": "roselin", "modelPreset": "model-a"}}
     routes(page, state)
 
-    def save(name):
+    def save(name, full_page=False):
         path = f"{locale}-{name}-{width}.png"
-        page.screenshot(path=str(out / path), animations="disabled")
+        page.screenshot(path=str(out / path), animations="disabled", full_page=full_page)
         shots.append(path)
 
     for case in ("settings", "model"):
@@ -159,6 +186,15 @@ def capture(browser, url, locale, width, out, shots):
     page.wait_for_timeout(300)
     save("model-reasons")
     check(page, listbox, "models", locale, width)
+
+    page.goto(f"{url}?scene=headroom&locale={locale}", wait_until="domcontentloaded")
+    surface = page.locator('[data-visual-surface="headroom"]')
+    rows = surface.locator(".persistent-session-quota-rows")
+    expect(rows).to_be_visible(timeout=30000)
+    rows.scroll_into_view_if_needed()
+    page.wait_for_timeout(300)
+    save("headroom", full_page=True)
+    check(page, surface, "headroom", locale, width)
     context.close()
 
 
