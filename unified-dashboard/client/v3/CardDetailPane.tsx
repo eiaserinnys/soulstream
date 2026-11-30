@@ -130,6 +130,9 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
   observer.observe(element);setDockHeight(element.getBoundingClientRect().height);
   return ()=>observer.disconnect();
  },[cardId,cardAvailable,targetItemId,sentNotice]);
+ const stopFollowingOnToggle=(target:EventTarget)=>{
+  if(target instanceof Element&&target.closest("a,button,input,iframe,[aria-expanded]")?.hasAttribute("aria-expanded"))followTimeline.current=false;
+ };
  const followSent=()=>{
   if(tab!=="comments")return;
   followTimeline.current=true;userScrolling.current=false;
@@ -245,7 +248,8 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
    scrollGeometry.current={top:el.scrollTop,height:el.scrollHeight,viewport:el.clientHeight};
   }} onWheel={event=>{userScrolling.current=true;if(event.deltaY<0)followTimeline.current=false;}}
    onTouchStart={()=>{userScrolling.current=true;}} onPointerDown={event=>{if(event.target===event.currentTarget)userScrolling.current=true;}}
-   onKeyDown={event=>{if(["ArrowUp","PageUp","Home"].includes(event.key)){userScrolling.current=true;followTimeline.current=false;}}}>
+   onClickCapture={event=>stopFollowingOnToggle(event.target)}
+   onKeyDown={event=>{if(["ArrowUp","PageUp","Home"].includes(event.key)){userScrolling.current=true;followTimeline.current=false;}else if(event.key==="Enter"||event.key===" ")stopFollowingOnToggle(event.target);}}>
    <div className="v3-task-detail-content">
     <section className="v3-detail-section" data-card-tab-panel="items" hidden={tab!=="items"}>
      <CardCheckItems key={cardId} items={card.items} pendingConfirmations={pendingConfirmations} onConfirmChange={confirmItem} onTargetItem={chooseTargetItem}/>

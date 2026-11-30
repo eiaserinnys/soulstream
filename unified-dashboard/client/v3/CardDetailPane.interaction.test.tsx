@@ -102,6 +102,30 @@ it("keeps the reading position when answering a question in the middle of the ti
  expect(mutate).toHaveBeenCalled();
  expect(scroll.scrollTop).toBe(350);
 });
+it("keeps the expanded entry in place when expanding from the end of the timeline",async()=>{
+ const observers:ResizeObserverCallback[]=[];
+ vi.stubGlobal("ResizeObserver",class{constructor(callback:ResizeObserverCallback){observers.push(callback);}observe(){}unobserve(){}disconnect(){}});
+ try{
+  await render();
+  const scroll=container.querySelector<HTMLDivElement>('.v3-card-panel-scroll')!;
+  let height=1000;
+  Object.defineProperty(scroll,'scrollHeight',{configurable:true,get:()=>height});
+  const resize=()=>act(()=>observers.forEach(callback=>callback([],{} as ResizeObserver)));
+  await resize();
+  expect(scroll.scrollTop).toBe(1000);
+  const report=scroll.querySelector<HTMLElement>('[data-card-role="assistant"] [role="button"][aria-expanded]')!;
+  await act(()=>report.click());
+  expect(report.getAttribute('aria-expanded')).toBe('true');
+  height=2000;await resize();
+  expect(scroll.scrollTop).toBe(1000);
+  scroll.scrollTop=2000;
+  await act(()=>scroll.dispatchEvent(new Event('scroll')));
+  await act(()=>report.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})));
+  expect(report.getAttribute('aria-expanded')).toBe('false');
+  height=3000;await resize();
+  expect(scroll.scrollTop).toBe(2000);
+ }finally{vi.unstubAllGlobals();}
+});
 it("keeps the old card on comments and keeps session selection and composer mounted across four tabs",async()=>{
  await render();
  expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("작업 이력");

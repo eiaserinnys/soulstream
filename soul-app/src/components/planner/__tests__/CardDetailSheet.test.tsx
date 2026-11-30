@@ -134,6 +134,38 @@ test('항목이 있는 카드도 작업 이력부터 연다', async () => {
   await waitFor(() => expect(screen.getByTestId('settings-segment-card-detail-comments').props.accessibilityState.selected).toBe(true));
 });
 
+test('작업 이력 끝에서 보고나 항목을 펼치면 끝으로 끌려가지 않는다', async () => {
+  const scrollToEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd').mockImplementation(() => {});
+  const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+  const withItems = { ...detail, card: { ...card, items: [checkItem(1, 'confirmed')] } };
+  const screen = render(<CardDetailContent api={{ getCard: jest.fn().mockResolvedValue(withItems) } as any} cardId={card.id} onClose={jest.fn()} />);
+  await waitFor(() => expect(screen.getByTestId('card-fold-report-older')).toBeTruthy());
+  const scroll = screen.getByTestId('card-detail-scroll');
+  const atEnd = (content: number) => act(() => scroll.props.onScroll({ nativeEvent: { contentOffset: { x: 0, y: content - 600 }, contentSize: { width: 390, height: content }, layoutMeasurement: { width: 390, height: 600 } } }));
+  const grow = async (content: number) => {
+    await settleTimers();
+    scrollToEnd.mockClear();
+    scrollTo.mockClear();
+    act(() => scroll.props.onContentSizeChange(390, content));
+    await settleTimers();
+  };
+  const layout = (height: number) => act(() => scroll.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 390, height } } }));
+  act(() => scroll.props.onContentSizeChange(390, 1200));
+  layout(600);
+  atEnd(1200);
+  layout(650);
+  fireEvent.press(screen.getByTestId('card-fold-report-older'));
+  atEnd(1000);
+  await grow(2400);
+  expect(scrollToEnd).not.toHaveBeenCalled();
+  expect(scrollTo).not.toHaveBeenCalled();
+  atEnd(2400);
+  fireEvent.press(screen.getByTestId('card-check-item-1-expand'));
+  await grow(2800);
+  expect(scrollToEnd).not.toHaveBeenCalled();
+  screen.unmount();
+});
+
 test('작업 이력에서 항목 결과와 그림을 보고 확인한다', async () => {
   const reported = { ...checkItem(8, 'reported'), result: '작업 결과', evidence: [{ type: 'image' as const, url: 'https://example.test/photo.png', label: '검수 화면' }] };
   const current = { ...card, items: [reported] };

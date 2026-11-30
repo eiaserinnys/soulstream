@@ -83,6 +83,7 @@ with BundleServer(bundle, {match.group(0): replacement}) as server, sync_playwri
                 page.wait_for_timeout(1200)
                 if mode == 'item':
                     page.get_by_test_id('card-check-item-1-fix').click()
+                    page.wait_for_timeout(500)
                 scroll = page.get_by_test_id('card-detail-scroll')
                 if mode == 'check':
                     checkbox = page.get_by_test_id('card-item-checkbox-1')
@@ -131,7 +132,7 @@ with BundleServer(bundle, {match.group(0): replacement}) as server, sync_playwri
                 scroll.evaluate("""el => { const original=el.scroll.bind(el); window.__probeScrollCalls=[];
                   el.scroll=(options)=>{ window.__probeScrollCalls.push({options,top:el.scrollTop,max:el.scrollHeight-el.clientHeight}); return original(options); }; }""")
                 scroll.hover()
-                page.mouse.wheel(0, -400)
+                page.mouse.wheel(0, -600)
                 page.wait_for_timeout(400)
                 text = f'직접 보낸 {mode} 글'
                 before = page.evaluate(measure, text)
