@@ -10,6 +10,7 @@ import type {
 } from '../../api/persistentSessionEndpoints';
 import type { ModelPresetAvailability } from '../../../../packages/soul-ui/src/lib/model-preset-availability';
 import { formatModelPresetUnavailableReason } from '../sheets/newSessionSelection';
+import { effortOptionsForPreset, reasoningEffortLabel } from '../../../../packages/soul-ui/src/lib/reasoning-effort';
 import {
   SettingsFormGroup as Group,
   SettingsAction as Action,
@@ -159,6 +160,26 @@ export function PersistentSessionRuntimeFields({ session, presets, needsResave =
   </Group>;
 }
 
+/**
+ * Reasoning effort of a persistent session's default model, below the model choice.
+ * `value` null follows the preset default, which the row shows as chosen. Presets without efforts show nothing.
+ */
+export function PersistentModelEffortRow({ preset, value, onSelect }: {
+  preset: ModelPresetAvailability | undefined;
+  value: string | null;
+  onSelect(value: string): void;
+}) {
+  const { t: translate } = useTranslation();
+  const styles = useSettingsFormStyles();
+  const efforts = effortOptionsForPreset(preset);
+  if (!efforts.length) return null;
+  const label = translate('sessions:reasoningEffort');
+  return <>
+    <Text style={styles.label}>{label}</Text>
+    <OptionRow label={label} selected={value ?? preset?.default_effort ?? ''} options={efforts.map((effort) => ({ id: effort, label: reasoningEffortLabel(effort) }))} onSelect={onSelect} emptyLabel={label} />
+  </>;
+}
+
 export function PersistentSessionSettingsFields({
   section,
   session,
@@ -166,6 +187,8 @@ export function PersistentSessionSettingsFields({
   onNameChange,
   modelPreset,
   onModelChange,
+  modelEffort,
+  onEffortChange,
   presets,
   display,
   displaySaving,
@@ -185,6 +208,8 @@ export function PersistentSessionSettingsFields({
   onNameChange(value: string): void;
   modelPreset: string;
   onModelChange(value: string): void;
+  modelEffort: string | null;
+  onEffortChange(value: string): void;
   presets: ModelPresetAvailability[];
   display: PersistentSessionDisplayValues;
   displaySaving: boolean;
@@ -214,6 +239,7 @@ export function PersistentSessionSettingsFields({
       available: preset.available,
       reason: formatModelPresetUnavailableReason(preset),
     }))} onSelect={onModelChange} emptyLabel={translate('app-settings:persistentSessionSettingsFields.noModelsAreAvailable')} />
+    <PersistentModelEffortRow preset={presets.find((preset) => preset.id === modelPreset)} value={modelEffort} onSelect={onEffortChange} />
     {modelError ? <Text accessibilityRole="alert" style={styles.error}>{modelError}</Text> : null}
     {!modelPreset && !loadingTargets ? <Notice text={translate('app-settings:persistentSessionSettingsFields.chooseADefaultModelToSave')} /> : null}
   </>;

@@ -31,6 +31,7 @@ import { SettingsOptionRow as OptionRow } from './SettingsOptionRow';
 import { SettingsSection } from './SettingsSection';
 import { useSettingsSaveScope } from './SettingsWorkspaceContext';
 import {
+  PersistentModelEffortRow,
   PersistentSessionSettingsFields,
   type PersistentSessionDisplayField,
   type PersistentSessionDisplayValue,
@@ -103,10 +104,11 @@ export function PersistentSessionsList({
   );
 }
 
-type Draft = { name: string; agentId: string; modelPreset: string; folderId: string; firstMessage: string; showCharacter: boolean; animateCharacter: boolean; showGenerationSeparator: boolean; showJevCandidates: boolean; showWorkDetails: boolean; turnUsageMode: PersistentTurnUsageMode };
-const emptyDraft = (): Draft => ({ name: '', agentId: '', modelPreset: '', folderId: '', firstMessage: '', showCharacter: true, animateCharacter: true, showGenerationSeparator: false, showJevCandidates: false, showWorkDetails: false, turnUsageMode: 'collapsed' });
+type Draft = { name: string; agentId: string; modelPreset: string; modelEffort: string | null; folderId: string; firstMessage: string; showCharacter: boolean; animateCharacter: boolean; showGenerationSeparator: boolean; showJevCandidates: boolean; showWorkDetails: boolean; turnUsageMode: PersistentTurnUsageMode };
+const emptyDraft = (): Draft => ({ name: '', agentId: '', modelPreset: '', modelEffort: null, folderId: '', firstMessage: '', showCharacter: true, animateCharacter: true, showGenerationSeparator: false, showJevCandidates: false, showWorkDetails: false, turnUsageMode: 'collapsed' });
 const draftFromSession = (session: PersistentSessionResource): Draft => ({
   ...emptyDraft(), name: session.display_name ?? '', agentId: session.agent_id ?? '', modelPreset: session.settings.default_model.model_preset ?? '',
+  modelEffort: session.settings.default_model.reasoning_effort ?? null,
   showCharacter: session.settings.show_character !== false,
   animateCharacter: session.settings.animate_character !== false,
   showGenerationSeparator: session.settings.show_generation_separator === true,
@@ -209,8 +211,9 @@ export function PersistentSessionEditor({
           const agentId = agentResult?.agents.some((agent) => agent.id === preferredAgent) ? preferredAgent ?? '' : '';
           const preset = defaults.settings.default_model.model_preset;
           const modelPreset = preset && presetResult.model_presets.some((item) => item.id === preset && item.available) ? preset : '';
-          setDraft((current) => ({ ...current, agentId: current.agentId || agentId, modelPreset: current.modelPreset || modelPreset }));
-          setBaseline((current) => ({ ...current, agentId, modelPreset }));
+          const modelEffort = modelPreset ? defaults.settings.default_model.reasoning_effort ?? null : null;
+          setDraft((current) => ({ ...current, agentId: current.agentId || agentId, ...(current.modelPreset ? {} : { modelPreset, modelEffort }) }));
+          setBaseline((current) => ({ ...current, agentId, modelPreset, modelEffort }));
         }
         setTargetsLoaded(true);
       })
@@ -232,16 +235,14 @@ export function PersistentSessionEditor({
       return;
     }
     setModelError(null);
-    update({ modelPreset: id });
-  };
-  // The effort is not an input: keep the recorded one for an unchanged choice, use the catalog default for a new one.
-  const modelWrite = (): PersistentSessionModelWrite => {
+    // The recorded effort belongs to the recorded model; another model starts on its own default.
     const recorded = (session?.settings ?? defaults?.settings)?.default_model;
-    const effort = recorded && recorded.model_preset === draft.modelPreset
-      ? recorded.reasoning_effort ?? null
-      : presets.find((item) => item.id === draft.modelPreset)?.default_effort ?? null;
-    return { model_preset: draft.modelPreset, reasoning_effort: effort };
+    update({ modelPreset: id, modelEffort: recorded && recorded.model_preset === id ? recorded.reasoning_effort ?? null : null });
   };
+  const modelWrite = (): PersistentSessionModelWrite => ({
+    model_preset: draft.modelPreset,
+    reasoning_effort: draft.modelEffort ?? presets.find((item) => item.id === draft.modelPreset)?.default_effort ?? null,
+  });
 
   const loaded = Boolean(session ?? defaults);
   const dirty = (loaded && JSON.stringify(draft) !== JSON.stringify(baseline)) || instructionEditing || instructionPending;
@@ -334,6 +335,8 @@ export function PersistentSessionEditor({
     onNameChange: (name: string) => update({ name }),
     modelPreset: draft.modelPreset,
     onModelChange: chooseModel,
+    modelEffort: draft.modelEffort,
+    onEffortChange: (modelEffort: string) => update({ modelEffort }),
     presets,
     display: {
       show_character: draft.showCharacter,
@@ -408,6 +411,7 @@ export function PersistentSessionEditor({
         <OptionRow label={translate('agents:profile.label')} selected={draft.agentId} options={agents.map((agent) => ({ id: agent.id, label: agent.name ?? agent.id }))} onSelect={(agentId) => update({ agentId })} emptyLabel={translate('app-settings:persistentSessionViews.noProfilesAreAvailable')} />
         <Text style={styles.label}>{translate('jobs:common.defaultModel')}</Text>
         <OptionRow label={translate('jobs:common.defaultModel')} selected={draft.modelPreset} options={presets.map((preset) => ({ id: preset.id, label: preset.label, available: preset.available, reason: formatModelPresetUnavailableReason(preset) }))} onSelect={chooseModel} emptyLabel={translate('app-settings:persistentSessionViews.noModelsAreAvailable')} />
+        <PersistentModelEffortRow preset={presets.find((preset) => preset.id === draft.modelPreset)} value={draft.modelEffort} onSelect={(modelEffort) => update({ modelEffort })} />
         {modelError ? <Text accessibilityRole="alert" style={styles.error}>{modelError}</Text> : null}
         {!draft.modelPreset && !loadingTargets ? <Notice text={translate('app-settings:persistentSessionViews.chooseADefaultModelToSave')} /> : null}
       </Group>

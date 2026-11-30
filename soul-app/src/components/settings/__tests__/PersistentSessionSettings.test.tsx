@@ -275,6 +275,49 @@ test('keeps the input and shows a partial-save notice when a save fails after th
   expect(screen.getByTestId('persistent-session-editor')).toBeTruthy();
 });
 
+const effortPresets = [
+  { id: 'model-a', label: '모델 A', backend: 'claude', available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, supported_efforts: ['low', 'high'], default_effort: 'high' },
+  { id: 'model-b', label: '모델 B', backend: 'codex', available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, supported_efforts: ['medium', 'max'], default_effort: 'medium' },
+];
+
+test('saves the effort chosen below the default model and starts another model on its default', async () => {
+  api.listModelPresets.mockResolvedValue({ model_presets: effortPresets });
+  api.getPersistentSession.mockResolvedValue({ session: resource({ settings: { default_model: { model_preset: 'model-a', reasoning_effort: 'low' }, turn_usage_mode: 'collapsed' } }) });
+  const screen = await openList();
+  await openEditor(screen);
+  expect(await screen.findByText('추론 강도')).toBeTruthy();
+  fireEvent.press(await screen.findByText('High'));
+  fireEvent.press(screen.getByTestId('settings-scope-save'));
+  await waitFor(() => expect(api.updatePersistentSession).toHaveBeenCalledWith('pas-1', expect.objectContaining({
+    settings: { default_model: { model_preset: 'model-a', reasoning_effort: 'high' } },
+  })));
+
+  api.updatePersistentSession.mockClear();
+  await waitFor(() => expect(screen.queryByTestId('persistent-session-editor')).toBeNull());
+  await openEditor(screen);
+  fireEvent.press(await screen.findByText('모델 B'));
+  expect(await screen.findByText('Max')).toBeTruthy();
+  fireEvent.press(screen.getByTestId('settings-scope-save'));
+  await waitFor(() => expect(api.updatePersistentSession).toHaveBeenCalledWith('pas-1', expect.objectContaining({
+    settings: { default_model: { model_preset: 'model-b', reasoning_effort: 'medium' } },
+  })));
+});
+
+test('adds a session on the effort chosen below the default model', async () => {
+  api.listModelPresets.mockResolvedValue({ model_presets: effortPresets });
+  const screen = await openList();
+  fireEvent.press(screen.getByTestId('persistent-session-create'));
+  await screen.findByTestId('persistent-session-editor');
+  expect(await screen.findByText('세션 추가')).toBeTruthy();
+  fireEvent.changeText(screen.getByLabelText('세션 이름'), '새 영구 세션');
+  fireEvent.press(await screen.findByText('폴더 A'));
+  fireEvent.press(await screen.findByText('Low'));
+  fireEvent.press(screen.getByTestId('settings-scope-save'));
+  await waitFor(() => expect(api.createPersistentSession).toHaveBeenCalledWith(expect.objectContaining({
+    settings: { default_model: { model_preset: 'model-a', reasoning_effort: 'low' } },
+  })));
+});
+
 test('adds a session with the server defaults and no first message constant of its own', async () => {
   const screen = await openList();
   fireEvent.press(screen.getByTestId('persistent-session-create'));
