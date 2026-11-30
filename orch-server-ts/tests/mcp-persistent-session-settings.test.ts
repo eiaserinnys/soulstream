@@ -159,6 +159,29 @@ describe("update_persistent_session_settings MCP tool", () => {
     expect(h.requireAvailable).toHaveBeenNthCalledWith(2, "eiaserinnys", "codex-6.1-sol");
   });
 
+  it("keeps the stored target node when a save without a node changes only the effort", async () => {
+    const h = setup();
+    const row = h.makeRow("mcp-session");
+    row.metadata = [
+      { type: "persistent_session", value: { enabled: true } },
+      buildPersistentSettingsMetadataEntry({ ...currentSettings, default_model: { model_preset: "claude-opus", reasoning_effort: "high", node_id: "alternate-node" } }),
+    ];
+    h.rows.set("mcp-session", row);
+
+    await h.service.update({} as never, "mcp-session", {
+      settings: { default_model: { model_preset: "claude-opus", reasoning_effort: "medium" } },
+    });
+    expect(h.commandPayloads.at(-1)?.settings).toMatchObject({
+      default_model: { model_preset: "claude-opus", reasoning_effort: "medium", node_id: "alternate-node" },
+    });
+
+    await h.service.update({} as never, "mcp-session", {
+      settings: { default_model: { model_preset: "codex-6.1-sol", reasoning_effort: "high" } },
+    });
+    expect((h.commandPayloads.at(-1)?.settings as { default_model: Record<string, unknown> }).default_model)
+      .not.toHaveProperty("node_id");
+  });
+
   it("sends global fallbacks only when enabling without supplied or stored fallbacks", async () => {
     const configuredFallbacks = [{ model_preset: "opencode-example", reasoning_effort: null }];
     const h = setup({ snapshot: () => ({ ...CATALOG, persistent_defaults: {

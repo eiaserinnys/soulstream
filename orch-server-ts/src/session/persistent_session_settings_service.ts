@@ -459,7 +459,11 @@ export class PersistentSessionSettingsService {
         ? null
         : { model_preset: current.model_preset, reasoning_effort: current.reasoning_effort });
     const samePreset = existing?.model_preset === requested.model_preset;
-    return this.normalizeModel(nodeId, requested, {
+    // The screens send no node; changing only the effort keeps the stored target node, as a null effort keeps the stored effort.
+    const keptNode = samePreset && requested.node_id === undefined && existing?.node_id !== undefined
+      ? { ...requested, node_id: existing.node_id }
+      : requested;
+    return this.normalizeModel(nodeId, keptNode, {
       requireAvailable: !samePreset,
       allowLimitRejected: true,
       keepEffort: samePreset ? existing?.reasoning_effort ?? null : undefined,
