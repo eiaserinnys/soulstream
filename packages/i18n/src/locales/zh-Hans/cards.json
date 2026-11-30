@@ -268,7 +268,7 @@
     "modelPresetLimited": "节点 {{node}} 无法使用模型预设“{{preset}}”：{{reason}}（恢复时间：{{resetsAt}}）",
     "modelPresetNotFound": "节点 {{node}} 未提供模型预设“{{preset}}”。",
     "targetInvalid": "无法使用所选节点、智能体或模型。请检查卡片执行设置。",
-    "statusNotRunnable": "只有草稿、排队中或暂缓的卡片可以执行。当前状态：{{status}}",
+    "statusNotRunnable": "只有草稿、排队中或暂缓的卡片可以执行。当前状态为 {{status}}。",
     "cardNotFound": "找不到卡片。",
     "requestKeyConflict": "同一请求键已用于不同的内容。",
     "requestNotFound": "找不到执行请求。",

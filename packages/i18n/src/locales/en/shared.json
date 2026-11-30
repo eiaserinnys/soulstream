@@ -116,7 +116,7 @@
     "loadFailed": "Couldn’t load the model list ({{status}})"
   },
   "modelReason": {
-    "envUnresolved": "API key not set",
+    "envUnresolved": "Key not set",
     "unavailable": "Unavailable",
     "limitRejected": "Rejected by usage limit",
     "limitRejectedFiveHour": "Rejected by 5-hour limit",
