@@ -83,7 +83,7 @@ it.each(REFUSALS)("영어 화면의 %s 거부는 영어다", (reason, params) =>
   const message = cardExecutionProblem(refused(reason, params), en, "en");
 
   expect(message).not.toMatch(/[가-힣]/);
-  expect(message).not.toMatch(/executionReason|modelReason|cards\.|shared\./);
+  expect(message).not.toMatch(/executionReason|modelReason|\b(cards|shared|accounts)\.[a-z]/);
   expect(message).not.toBe(en("cards.executionRefused"));
 });
 

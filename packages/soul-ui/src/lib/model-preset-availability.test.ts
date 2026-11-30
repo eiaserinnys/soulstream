@@ -35,7 +35,7 @@ it.each([
 
   expect(label).toBeTruthy();
   expect(label).not.toMatch(/[가-힣]/);
-  expect(label).not.toMatch(/modelReason|shared\.|accounts\./);
+  expect(label).not.toMatch(/modelReason|\b(shared|accounts)\.[a-z]/);
 });
 
 it("창이 있는 영어 사유는 창과 한도 이름을 담는다", () => {
