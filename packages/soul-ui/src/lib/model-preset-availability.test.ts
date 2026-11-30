@@ -1,11 +1,12 @@
 import { expect, it } from "vitest";
 import { createI18n } from "@soulstream/i18n";
 
-import { modelPresetReasonLabel, type ModelPresetAvailability } from "./model-preset-availability";
+import { modelPresetReasonLabel, providerQuotaName, type ModelPresetAvailability } from "./model-preset-availability";
 
 const en = createI18n("en").t;
 const ko = createI18n("ko").t;
-type Reason = Pick<ModelPresetAvailability, "reason" | "reason_window" | "quota_label" | "resets_at">;
+type Reason = Pick<ModelPresetAvailability, "reason" | "reason_window" | "quota_label" | "resets_at">
+  & Partial<Pick<ModelPresetAvailability, "reason_label">>;
 const preset = (value: Partial<Reason>): Reason => ({ reason: null, resets_at: null, ...value });
 
 const SERVER_CASES: [Partial<Reason>, string][] = [
@@ -58,4 +59,30 @@ it("해제 시각 서식을 주면 사유 뒤에 붙인다", () => {
   const value = preset({ reason: "limit_rejected", reason_window: "five_hour", resets_at: "2030-01-02T03:04:00.000Z" });
   expect(modelPresetReasonLabel(value, ko, "ko", () => "12:20")).toBe("5시간 한도 거부 중 · 12:20 해제");
   expect(modelPresetReasonLabel(value, ko, "ko")).toBe("5시간 한도 거부 중");
+});
+
+const SERVER_LABELS: [Partial<Reason>, string][] = [
+  [{ reason: "quota_exhausted" }, "7일 (Fable) 사용량 제한"],
+  [{ reason: "quota_exhausted", reason_window: "seven_day", quota_label: "Fable" }, "7일 (Fable) 사용량 제한"],
+  [{ reason: "quota_exhausted", reason_window: "seven_day", quota_label: "리뷰" }, "7일 (리뷰) 사용량 제한"],
+  [{ reason: "quota_exhausted", reason_window: "seven_day", quota_label: null }, "7일 (7d) 사용량 제한"],
+  [{ reason: "limit_rejected" }, "5시간 한도 거부 중"],
+];
+
+it.each(SERVER_LABELS)("한국어 화면은 옛 응답과 새 응답 모두 서버 사유 글을 그대로 보인다 (%j)", (value, reasonLabel) => {
+  expect(modelPresetReasonLabel(preset({ ...value, reason_label: reasonLabel }), ko, "ko")).toBe(reasonLabel);
+});
+
+it("서버 사유 글 뒤에도 해제 시각이 붙고 영어 화면은 코드로 만든다", () => {
+  const value = preset({ reason: "quota_exhausted", reason_window: "seven_day", quota_label: "리뷰",
+    reason_label: "7일 (리뷰) 사용량 제한", resets_at: "2030-01-02T03:04:00.000Z" });
+
+  expect(modelPresetReasonLabel(value, ko, "ko", () => "12:20")).toBe("7일 (리뷰) 사용량 제한 · 12:20 해제");
+  expect(modelPresetReasonLabel(value, en, "en")).toBe(en("shared.modelReason.quotaExhaustedSevenDay"));
+});
+
+it("서버의 한국어 기본값은 한도 이름이 아니고 공급자 이름은 이름이다", () => {
+  expect(providerQuotaName("7일")).toBeNull();
+  expect(providerQuotaName("Fable")).toBe("Fable");
+  expect(providerQuotaName(null)).toBeNull();
 });

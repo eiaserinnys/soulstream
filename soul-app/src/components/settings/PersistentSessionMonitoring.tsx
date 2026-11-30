@@ -1,12 +1,12 @@
 import { clock24Options } from '../../../../packages/i18n/src/app';
-import { getAppLocale, translate, translateShared } from '../../i18n/appI18n';
+import { getAppLanguage, getAppLocale, translate, translateShared } from '../../i18n/appI18n';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { HistoricalMessage } from '../../api/historyTypes';
 import type { PersistentSessionResource } from '../../api/persistentSessionEndpoints';
-import type { ModelPresetAvailability } from '../../../../packages/soul-ui/src/lib/model-preset-availability';
+import { providerQuotaName, type ModelPresetAvailability } from '../../../../packages/soul-ui/src/lib/model-preset-availability';
 import { pairTurnUsage } from '../../../../packages/soul-ui/src/lib/persistent-turn-usage';
 import { formatTurnUsageCaptionTitle } from '../../../../packages/soul-ui/src/lib/turn-usage-format';
 import { useTokens } from '../../theme';
@@ -216,10 +216,11 @@ export function persistentSessionQuotaRows(session: PersistentSessionResource, p
       group.resetsAt ? translate('app-settings:persistentSessionMonitoring.resetValue1', { value1: formatMonitoringTime(group.resetsAt) }) : null,
       group.observedAt ? translate('app-settings:persistentSessionMonitoring.observedValue1', { value1: formatMonitoringTime(group.observedAt) }) : null,
     ].filter(Boolean).join(' · ');
+    const quotaName = getAppLanguage() === 'ko' ? group.quotaLabel : providerQuotaName(group.quotaLabel);
     return {
       key,
       label,
-      headroomLabel: translate('app-settings:persistentSessionMonitoring.value1HasValue2Left', { value1: group.quotaLabel ?? translate('accounts:quota.weekly'), value2: group.headroom.toLocaleString(getAppLocale(), { maximumFractionDigits: 1 }) }),
+      headroomLabel: translate('app-settings:persistentSessionMonitoring.value1HasValue2Left', { value1: quotaName ?? translate('accounts:quota.weekly'), value2: group.headroom.toLocaleString(getAppLocale(), { maximumFractionDigits: 1 }) }),
       metadata: metadata || null,
     };
   });

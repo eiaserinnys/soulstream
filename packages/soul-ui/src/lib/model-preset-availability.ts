@@ -27,9 +27,10 @@ export interface ModelPresetAvailability {
   weekly_headroom?: WeeklyHeadroom | null;
 }
 
-type ModelPresetReason = Pick<ModelPresetAvailability, "reason" | "reason_window" | "quota_label" | "resets_at">;
+type ModelPresetReason = Pick<ModelPresetAvailability, "reason" | "reason_window" | "quota_label" | "resets_at">
+  & Partial<Pick<ModelPresetAvailability, "reason_label">>;
 
-/** 서버의 사유 코드를 화면 언어의 사유 글로 바꾼다. 사유가 없으면 null이다. */
+/** 서버의 사유 코드를 화면 언어의 사유 글로 바꾼다. 한국어 화면은 서버 사유 글이 있으면 그대로 쓴다. 사유가 없으면 null이다. */
 export function modelPresetReasonLabel(
   preset: ModelPresetReason,
   t: Translate,
@@ -37,9 +38,15 @@ export function modelPresetReasonLabel(
   formatResetTime?: (value: string) => string | null,
 ): string | null {
   if (!preset.reason) return null;
-  const label = reasonText(preset, t, language);
+  const label = language === "ko" && preset.reason_label ? preset.reason_label : reasonText(preset, t, language);
   const reset = preset.resets_at && formatResetTime ? formatResetTime(preset.resets_at) : null;
   return reset ? `${label} · ${t("accounts.quota.resets", { value: reset })}` : label;
+}
+
+/** quota_label에는 공급자 이름과 서버의 한국어 기본값(「7일」)이 함께 오고 기계 필드가 없어 한글이 있으면 이름으로 보지 않는다. */
+export function providerQuotaName(quotaLabel: string | null | undefined): string | null {
+  const label = quotaLabel?.trim() ?? "";
+  return label && !/[가-힣]/.test(label) ? label : null;
 }
 
 function reasonText(preset: ModelPresetReason, t: Translate, language: Language): string {
@@ -56,10 +63,9 @@ function reasonText(preset: ModelPresetReason, t: Translate, language: Language)
 }
 
 function quotaText(preset: ModelPresetReason, t: Translate, language: Language): string {
-  const label = preset.quota_label?.trim() ?? "";
-  const koreanCollectorLabel = /[가-힣]/.test(label);
-  if (koreanCollectorLabel && language === "ko") return t("shared.modelReason.quotaExhaustedNamed", { name: label });
-  const name = koreanCollectorLabel ? "" : label;
+  const label = preset.quota_label?.trim();
+  const name = providerQuotaName(label);
+  if (label && !name && language === "ko") return t("shared.modelReason.quotaExhaustedNamed", { name: label });
   if (preset.reason_window === "five_hour")
     return name ? t("shared.modelReason.quotaExhaustedFiveHourNamed", { name }) : t("shared.modelReason.quotaExhaustedFiveHour");
   if (preset.reason_window === "seven_day")

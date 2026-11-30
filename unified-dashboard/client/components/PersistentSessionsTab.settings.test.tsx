@@ -4,6 +4,7 @@ import { act, useMemo, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useDashboardStore } from "@seosoyoung/soul-ui";
+import { createI18n, type Language } from "@soulstream/i18n";
 import { PersistentSessionsTab } from "./PersistentSessionsTab";
 import type { AssignmentData } from "../v3/AgentNodeAssignmentFields";
 import { type PersistentSession, createPersistentSessionsApi } from "../lib/persistent-sessions";
@@ -240,6 +241,19 @@ it("labels a single fallback without a rank number", () => {
   ]);
 
   expect(rows.map((row) => row.label)).toEqual(["Claude · 현재·기본", "Codex · 대체"]);
+});
+
+it("names weekly headroom by the provider quota name and replaces the server's Korean default outside Korean", () => {
+  const preset = (id: string, backend: string, quotaLabel: string) => ({ id, label: id, backend, available: true, reason: null,
+    reason_label: null, resets_at: null, usage_warning: false,
+    weekly_headroom: { status: "ok" as const, headroom: 12.5, remaining_percent: 72.5, window_remaining_percent: 60,
+      resets_at: null, observed_at: null, quota_label: quotaLabel } });
+  const rows = (language: Language) => persistentSessionQuotaRows(makeSession(),
+    [preset("sample-sol", "codex", "7일"), preset("sample-opus", "claude", "Fable")], createI18n(language).t, language)
+    .map((row) => row.value);
+
+  expect(rows("en")).toEqual(["7-day headroom 12.5%", "Fable headroom 12.5%"]);
+  expect(rows("ko")).toEqual(["7일 여유 12.5%", "Fable 여유 12.5%"]);
 });
 
 it("uses the shared account detail draft and save action", async () => {
