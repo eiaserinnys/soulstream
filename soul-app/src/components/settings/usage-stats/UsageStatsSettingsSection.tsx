@@ -312,6 +312,7 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
         <SettingsSection id="usage-stats-summary" title={unavailable ? translate('app-settings:usageStatsSettingsSection.usage') : translate('ui:chat.summary')} flattened={flattened}>
           <View style={{ gap: t.spacing.lg, padding: t.cardLayout.padding }}>
             {!unavailable && overview ? <>
+            {overview.unprepared_days ? <Text testID="usage-stats-unprepared-days" style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{translate('admin:stats.unpreparedDays', overview.unprepared_days)}</Text> : null}
             {activeDate ? <GlassButton size="compact" style={{ alignSelf: 'flex-start' }} accessibilityLabel={translate('app-settings:usageStatsSettingsSection.deselectValue1', { value1: formatUsageStatsDateWithWeekday(activeDate) })} onPress={() => setSelectedDate(null)}>
               <Text style={{ ...t.foundation.typography.meta, color: t.colors.textPrimary }}>{formatUsageStatsDateWithWeekday(activeDate)} ×</Text>
             </GlassButton> : null}

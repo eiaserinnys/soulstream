@@ -42,7 +42,7 @@ const folders = [
 
 describe("session statistics routes", () => {
   it("returns the available daily statistics when more than seven days are not ready", async () => {
-    const source = createStatisticsRead([statisticsUsageRow()]);
+    const source = createStatisticsRead([statisticsUsageRow()]) as SessionStatisticsReadResult;
     const metadata = { ...source, rows: [], range: { ...source.range, period: "all" as const,
       since: "2026-10-01", effective_until: "2026-10-20", until: "2026-10-20", bucket: "month" as const } };
     const repository = {

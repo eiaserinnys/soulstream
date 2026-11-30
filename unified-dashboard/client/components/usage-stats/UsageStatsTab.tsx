@@ -359,6 +359,7 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
               <div className="usage-stats-summary-metric"><span>{t("admin.stats.tokens")}</span><strong data-v3-selectable-content="true">{summaryValue("tokens")}</strong><span data-v3-selectable-content="true">{cacheSplit.cacheReadLine}</span></div>
               <div className="usage-stats-summary-metric"><span>{t("admin.stats.listPrice")}</span><strong data-v3-selectable-content="true">{summaryValue("cost")}</strong><span data-v3-selectable-content="true">{cacheSplit.cacheReadCostLine}</span></div>
             </div>
+            {overview?.unprepared_days ? <span className="usage-stats-unprepared" data-v3-selectable-content="true">{t("admin.stats.unpreparedDays", overview.unprepared_days)}</span> : null}
             <div className="usage-stats-summary-meta" aria-live="polite" data-loading={overviewLoading || detailLoading || undefined}>
               {overviewLoading || detailLoading ? null : displayedAggregate?.coverage.missing_usage_turns ? <span data-v3-selectable-content="true">{t("admin.stats.missingTurns", { count: displayedAggregate.coverage.missing_usage_turns.toLocaleString(locale) })}</span> : null}
               {overviewLoading || detailLoading ? null : coverageLabel ? <span data-v3-selectable-content="true">{coverageLabel}</span> : null}

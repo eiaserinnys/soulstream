@@ -18,6 +18,7 @@
     "tokens": "토큰",
     "listPrice": "정가",
     "backfill": "이전 기록 정리 중",
+    "unpreparedDays": "집계를 다시 계산하는 중이라 {{from}}~{{to}}의 일부 사용량이 빠져 있습니다.",
     "view": "보기",
     "chartView": "그래프 보기",
     "byModel": "모델별",

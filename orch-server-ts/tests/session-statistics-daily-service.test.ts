@@ -28,24 +28,19 @@ function fixture() {
 }
 
 describe("daily statistics scheduling and live cache", () => {
-  it("uses the newest ready readable version for each day over a long range", async () => {
+  it.each(["all", "month"] as const)("returns only ready days for a long %s range", async period => {
     const f = fixture();
     const dates = Array.from({ length: 40 }, (_, i) => statisticsShiftDay("2026-09-10", i));
-    const metadata = { ...f.metadata, range: { ...f.metadata.range, period: "all" as const,
+    const metadata = { ...f.metadata, range: { ...f.metadata.range, period,
       since: dates[0]!, effective_until: "2026-10-20", until: "2026-10-20", bucket: "month" as const } };
     f.repository.readMetadata.mockResolvedValue(metadata);
     const service = new SessionStatisticsDailyService(async () => f.repository, catalog, () => new Date(f.metadata.asOf));
     service.close();
     f.daily.load.mockImplementation(async (_since, _before, version) => version === 4
-      ? dates.map(day => ({ ...f.saved, day })) : []);
-    const expected = await service.getOverview(f.input);
-    f.daily.load.mockImplementation(async (_since, _before, version) => (version === 4 ? dates.slice(-10) : version === 3 ? dates : [])
-      .map(day => ({ ...f.saved, day, version })));
-    const actual = await service.getOverview(f.input);
-    expect(actual.totals).toEqual(expected.totals);
-    expect(actual.by_model).toEqual(expected.by_model);
-    expect(actual.series).toEqual(expected.series);
-    expect(actual.unprepared_days).toBeUndefined();
+      ? dates.slice(-10).map(day => ({ ...f.saved, day })) : []);
+    const actual = await service.getOverview({ ...f.input, query: { ...f.input.query, period } });
+    expect(actual.totals.metrics.total_tokens).toBe(1200);
+    expect(actual.unprepared_days).toEqual({ count: 30, from: dates[0], to: dates[29] });
     expect(f.repository.read).not.toHaveBeenCalled();
   });
 
@@ -74,6 +69,7 @@ describe("daily statistics scheduling and live cache", () => {
     const service = new SessionStatisticsDailyService(async () => f.repository, catalog, () => new Date(time));
     services.push(service);
     const first = await service.getOverview(f.input);
+    expect(first.unprepared_days).toBeUndefined();
     const calls = f.repository.readSlice.mock.calls.length;
     await service.getOverview(f.input);
     expect(f.repository.readSlice).toHaveBeenCalledTimes(calls);
@@ -87,13 +83,15 @@ describe("daily statistics scheduling and live cache", () => {
     expect(f.repository.read).not.toHaveBeenCalled();
   });
 
-  it("uses the direct path while a stored day is missing", async () => {
+  it("fills a missing day live even if no stored day is ready", async () => {
     const f = fixture();
     f.daily.load.mockResolvedValue([]);
     const service = new SessionStatisticsDailyService(async () => f.repository, catalog, () => new Date(f.metadata.asOf));
     services.push(service);
-    await service.getOverview(f.input);
-    expect(f.repository.read).toHaveBeenCalledTimes(1);
+    const result = await service.getOverview(f.input);
+    expect(result.unprepared_days).toBeUndefined();
+    expect(f.repository.readSlice).toHaveBeenCalledWith(expect.anything(), "2026-10-19");
+    expect(f.repository.read).not.toHaveBeenCalled();
   });
 
   it("fills one missing stored day from a slice without using the full scan", async () => {
@@ -111,7 +109,8 @@ describe("daily statistics scheduling and live cache", () => {
     const service = new SessionStatisticsDailyService(async () => f.repository, catalog, () => new Date(input.asOf));
     services.push(service);
 
-    await service.getOverview(input);
+    const result = await service.getOverview(input);
+    expect(result.unprepared_days).toBeUndefined();
 
     expect(f.repository.read).not.toHaveBeenCalled();
     expect(readOverviewSlice.mock.calls.map(([, day]) => day)).toEqual(["2026-10-20", "2026-10-21"]);

@@ -53,7 +53,7 @@ describe("daily groups PostgreSQL membership and fallback", () => {
     return grouped[0]!;
   }
 
-  it("selects the latest ready version per day for grouped overview and session detail", async () => {
+  it("uses only ready current-version days in grouped and session overview reads", async () => {
     const sessions = [{ sessionId: "session-1", folderId: "f1", cardFolderId: null, projectId: "f1", projectLabel: "One" }];
     const state = (day: string, version: number, tokens: number) => {
       const timestamp = `${day}T12:00:00Z`;
@@ -62,18 +62,25 @@ describe("daily groups PostgreSQL membership and fallback", () => {
       new Map([[sessionStatisticsSourceKey("session-1", 20, "usage:aggregate"), "0.1"]]), sessions);
       return { ...createSessionStatisticsDailyState(source, day, CATALOG), version };
     };
-    await repository.daily.save(state("2026-10-18", 3, 120), "0");
-    await repository.daily.save(state("2026-10-19", 3, 240), "0");
+    await repository.daily.save(state("2026-10-17", 3, 240), "0");
+    await repository.daily.save(state("2026-10-18", 3, 240), "0");
+    await repository.daily.save(state("2026-10-18", 4, 120), "0");
     await repository.daily.save(state("2026-10-19", 4, 360), "0");
-    const metadata = { ...read([], {}, new Map(), sessions), query: input.query, asOf: input.asOf,
-      visibleFolders: input.visibleFolders, range: { ...read([]).range, since: "2026-10-18", effective_until: "2026-10-20" } };
+    const baseline = read([], {}, new Map(), sessions) as SessionStatisticsReadResult;
+    const metadata = { ...baseline, query: input.query, asOf: input.asOf,
+      visibleFolders: input.visibleFolders, range: { ...baseline.range, since: "2026-10-10", effective_until: "2026-10-20" } };
     const direct = vi.fn(async () => { throw new Error("unexpected full scan"); });
-    const service = new SessionStatisticsDailyService(async () => ({ daily: repository.daily,
-      read: direct, readMetadata: async () => metadata, readSlice: async () => metadata }), catalog);
-    service.close();
-    expect((await service.getOverview(input)).totals.metrics.total_tokens).toBe(480);
-    expect((await service.getDay({ ...input, day: "2026-10-18" })).totals.metrics.total_tokens).toBe(120);
-    expect((await service.getDay({ ...input, day: "2026-10-19" })).totals.metrics.total_tokens).toBe(360);
+    const sessionDaily = { load: repository.daily.load.bind(repository.daily),
+      sourceMax: repository.daily.sourceMax.bind(repository.daily), factsChangedSince: repository.daily.factsChangedSince.bind(repository.daily),
+      save: repository.daily.save.bind(repository.daily), withLock: repository.daily.withLock.bind(repository.daily) };
+    const services = [repository.daily, sessionDaily].map(daily => new SessionStatisticsDailyService(async () => ({ daily,
+      read: direct, readMetadata: async () => metadata, readSlice: async () => metadata }), catalog));
+    for (const service of services) {
+      service.close();
+      const overview = await service.getOverview(input);
+      expect(overview.totals.metrics.total_tokens).toBe(480);
+      expect(overview.unprepared_days).toEqual({ count: 8, from: "2026-10-10", to: "2026-10-17" });
+    }
     expect(direct).not.toHaveBeenCalled();
   });
 

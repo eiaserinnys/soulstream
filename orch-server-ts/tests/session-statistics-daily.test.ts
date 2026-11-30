@@ -7,7 +7,6 @@ import type { SessionStatisticsReadResult } from "../src/usage/session_statistic
 import { boundaryRow, fact, materialRow, missingRow, read, usageRow } from "./fixtures/session_statistics_aggregation.fixtures.js";
 import { sessionStatisticsSourceKey } from "../src/usage/session_statistics_aggregate.js";
 import { repositoryModelCatalog } from "./helpers/model_catalog.js";
-import { createSessionStatisticsDailyState as createV3State } from "./fixtures/session_statistics_daily_v3.js";
 
 const catalog = repositoryModelCatalog();
 const CATALOG = catalog.snapshot();
@@ -43,41 +42,6 @@ function datedModels(): SessionStatisticsReadResult {
 }
 
 describe("session statistics daily rollups", () => {
-  it("shows whether version 3 retains event overlap needed by version 4", () => {
-    const row = (model: string, part: string, event: number) => usageRow({
-      selection_event_id: event, owner_event_id: event,
-      input_id: `input-${event}`, accounting_key: `command-${event}`,
-      fact: fact({ event_id: event, part_key: part, model,
-        input_id: `input-${event}`, accounting_key: `command-${event}` }),
-    });
-    const base = "claude-haiku-4-5";
-    const source = (datedEvent: number, otherEvent: number) => read([
-      row(base, "a", 20), row(`${base}-20251001`, "b", datedEvent), row("other", "c", otherEvent),
-    ], {}, new Map([
-      [sessionStatisticsSourceKey("session-1", 20, "a"), "0.1"],
-      [sessionStatisticsSourceKey("session-1", datedEvent, "b"), "0.1"],
-      [sessionStatisticsSourceKey("session-1", otherEvent, "c"), "0.1"],
-    ]));
-    const shared = source(20, 21);
-    const separate = source(21, 20);
-    expect(createV3State(shared, "2026-10-19", CATALOG))
-      .toEqual(createV3State(separate, "2026-10-19", CATALOG));
-    const coverage = (input: SessionStatisticsReadResult) => buildDailyOverview(
-      { ...input, query: { ...input.query, provider: "claude", model: base } },
-      states(input), CATALOG).totals.coverage.usage_complete_events;
-    expect([coverage(shared), coverage(separate)]).toEqual([1, 2]);
-  });
-
-  it("reads version 3 dated model selectors with version 4 semantics", () => {
-    const source = datedModels();
-    const legacy = ["2026-10-19", "2026-10-20"].map(day => createV3State(source, day, CATALOG));
-    for (const model of ["claude-haiku-4-5", "claude-haiku-4-5-20251001"]) {
-      for (const provider of [undefined, "claude"] as const) {
-        const filtered = { ...source, query: { ...source.query, model, provider } };
-        expect(buildDailyOverview(filtered, legacy, CATALOG)).toEqual(buildDailyOverview(filtered, states(source), CATALOG));
-      }
-    }
-  });
   it("aggregates dated model spellings once per source and event", () => {
     const source = datedModels();
     const result = buildOverview({ ...source, query: { ...source.query, provider: "claude" } }, CATALOG);
