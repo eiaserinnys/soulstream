@@ -46,10 +46,10 @@ vi.mock("./NodeModelPresetSelect", async () => {
     "preset-b": { id: "preset-b", supported_efforts: ["medium", "max"], default_effort: "medium" },
   };
   return {
-    NodeModelPresetSelect: ({ value, disabled, onValueChange, onPresetChange }: any) => {
-      React.useEffect(() => { onPresetChange?.(presets[value] ?? null); }, [value, onPresetChange]);
+    NodeModelPresetSelect: ({ nodeId, value, disabled, onValueChange, onPresetChange }: any) => {
+      React.useEffect(() => { onPresetChange?.(presets[value] ?? null); }, [nodeId, value, onPresetChange]);
       return React.createElement("select", {
-        "aria-label": "기본 모델", value, disabled, onChange: (event: any) => onValueChange(event.target.value),
+        "aria-label": "기본 모델", "data-node": nodeId, value, disabled, onChange: (event: any) => onValueChange(event.target.value),
       }, ["", "preset-a", "preset-b"].map((id) => React.createElement("option", { key: id, value: id }, id || "미지정")));
     },
   };
@@ -65,6 +65,7 @@ vi.mock("./CatalogSelectionField", async () => {
 });
 
 import { PersistentSessionsTab } from "./PersistentSessionsTab";
+import { useOrchestratorStore } from "../store/orchestrator-store";
 
 const BLANK_MESSAGE = "서버가 정한 빈 첫 메시지 문장";
 
@@ -79,6 +80,7 @@ describe("PersistentSessionsTab", () => {
     root = undefined;
     container = undefined;
     delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    useOrchestratorStore.getState().setNodes([]);
     vi.restoreAllMocks();
   });
 
@@ -164,6 +166,8 @@ describe("PersistentSessionsTab", () => {
     flushSync(() => buttonContaining("리뷰 관제")?.click());
     await waitFor(() => expect(effortSelect()?.value).toBe("high"));
     expect([...effortSelect()!.options].map((option) => option.value)).toEqual(["low", "high"]);
+    // One node leaves nothing to choose, so the run node stays off the screen.
+    expect(nodeSelect()).toBeNull();
 
     setSelect("추론 강도 선택", "low");
     clickButton("변경 저장");
@@ -181,6 +185,39 @@ describe("PersistentSessionsTab", () => {
     clickButton("변경 저장");
     await waitFor(() => expect(calls.filter((call) => call.method === "PUT")).toHaveLength(2));
     expect(calls.filter((call) => call.method === "PUT")[1]?.body?.settings.default_model).toEqual({ model_preset: "preset-b", reasoning_effort: null });
+  });
+
+  it("lists the default model from the chosen run node and saves that node with it", async () => {
+    useOrchestratorStore.getState().setNodes(["node-a", "node-b"].map((nodeId) => ({
+      nodeId, host: "127.0.0.1", port: 4105, status: "connected" as const, capabilities: {}, connectedAt: 0, sessionCount: 0,
+    })));
+    const { request, calls } = server();
+    await renderTab(request);
+    await waitFor(() => expect(buttonContaining("리뷰 관제")).toBeDefined());
+    flushSync(() => buttonContaining("리뷰 관제")?.click());
+    await waitFor(() => expect(nodeSelect()?.value).toBe("node-a"));
+    expect(modelSelect()?.dataset.node).toBe("node-a");
+    await waitFor(() => expect(effortSelect()?.value).toBe("high"));
+    setSelect("추론 강도 선택", "low");
+
+    setSelect("노드 선택", "node-b");
+    await waitFor(() => expect(modelSelect()?.dataset.node).toBe("node-b"));
+    // The saved effort belongs to the saved model on the saved node.
+    expect(effortSelect()?.value).toBe("high");
+    clickButton("변경 저장");
+    await waitFor(() => expect(calls.some((call) => call.method === "PUT")).toBe(true));
+    expect(calls.find((call) => call.method === "PUT")?.body?.settings.default_model)
+      .toEqual({ model_preset: "preset-a", reasoning_effort: null, node_id: "node-b" });
+    await waitFor(() => expect([...document.querySelectorAll("button")].find((item) => item.textContent === "변경 저장")?.disabled).toBe(false));
+    expect(nodeSelect()?.value).toBe("node-b");
+
+    // Back on the session's own node, the choice is sent explicitly to replace the stored node.
+    setSelect("노드 선택", "node-a");
+    await waitFor(() => expect(modelSelect()?.dataset.node).toBe("node-a"));
+    clickButton("변경 저장");
+    await waitFor(() => expect(calls.filter((call) => call.method === "PUT")).toHaveLength(2));
+    expect(calls.filter((call) => call.method === "PUT")[1]?.body?.settings.default_model)
+      .toEqual({ model_preset: "preset-a", reasoning_effort: null, node_id: "node-a" });
   });
 
   it("adds a session on the effort chosen beside the default model", async () => {
@@ -599,7 +636,10 @@ function server(options: ServerOptions = {}) {
       }
       let change = "none";
       if (requested) {
-        saved.settings.default_model = { model_preset: requested.model_preset, reasoning_effort: requested.reasoning_effort ?? "high" };
+        saved.settings.default_model = {
+          model_preset: requested.model_preset, reasoning_effort: requested.reasoning_effort ?? "high",
+          ...(requested.node_id ? { node_id: requested.node_id } : {}),
+        } as typeof saved.settings.default_model;
         if (requested.model_preset !== saved.runtime.current_model.model_preset) {
           saved.runtime.pending = { target_model_preset: requested.model_preset, target_reasoning_effort: null };
           change = "next_execution_start";
@@ -618,6 +658,14 @@ function json(body: unknown, status = 200): Response {
 
 function failure(status: number, code: string, message: string, extra: Record<string, unknown> = {}): Response {
   return json({ error: { code, message }, ...extra }, status);
+}
+
+function nodeSelect(): HTMLSelectElement | null {
+  return document.body.querySelector<HTMLSelectElement>('select[aria-label="노드 선택"]');
+}
+
+function modelSelect(): HTMLSelectElement | null {
+  return document.body.querySelector<HTMLSelectElement>('select[aria-label="기본 모델"]');
 }
 
 function effortSelect(): HTMLSelectElement | null {

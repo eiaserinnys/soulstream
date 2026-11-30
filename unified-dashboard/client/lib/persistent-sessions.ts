@@ -6,7 +6,8 @@ import type { AgentInfo } from "@seosoyoung/soul-ui";
 
 import { HttpResponseError } from "./http-response-error";
 
-export type ModelSelection = { model_preset: string | null; reasoning_effort: string | null };
+/** `node_id` names the node the model runs on when it is not the session's own node. */
+export type ModelSelection = { model_preset: string | null; reasoning_effort: string | null; node_id?: string };
 
 export type PersistentSettings = {
   default_model: ModelSelection;
@@ -57,7 +58,7 @@ export type PersistentSessionList = {
 };
 
 /** 현재 화면이 보내는 설정은 기본 모델 하나뿐이다. 숨은 설정은 서버 값을 보존한다. */
-type DefaultModelWrite = { default_model: { model_preset: string; reasoning_effort: string | null } };
+type DefaultModelWrite = { default_model: { model_preset: string; reasoning_effort: string | null; node_id?: string } };
 export type PersistentDisplaySettingsWrite = Pick<
   PersistentSettings,
   | "show_generation_separator"

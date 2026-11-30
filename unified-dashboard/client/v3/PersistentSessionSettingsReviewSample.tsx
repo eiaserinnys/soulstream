@@ -32,6 +32,14 @@ const resource: PersistentSession = {
   },
 };
 
+/** The same session moved to another node while its default model still runs on the first: the run node becomes a choice. */
+const remoteResource: PersistentSession = {
+  ...resource,
+  session_id: "components-pas-review-remote",
+  node_id: "sample-node-b",
+  settings: { ...resource.settings, default_model: { ...resource.settings.default_model, node_id: "sample-node" } },
+};
+
 const modelPresetCatalog = {
   status: "ready" as const,
   nodeId: "sample-node",
@@ -54,6 +62,7 @@ const modelAvailability: ModelPresetAvailability[] = [
 
 export function PersistentSessionSettingsReviewSample() {
   const [draft, setDraft] = useState(() => persistentSessionDetailsDraft(resource));
+  const [remoteDraft, setRemoteDraft] = useState(() => persistentSessionDetailsDraft(remoteResource));
   const monitorRequest = (result: "values" | "empty" | "loading" | "error" | "decision" | "no-decision"): typeof fetch => async (input) => {
     const url = new URL(String(input), "https://sample.invalid");
     if (url.pathname.endsWith("/model-presets")) return Response.json({ model_presets: result === "values" ? modelAvailability : [] });
@@ -99,6 +108,20 @@ export function PersistentSessionSettingsReviewSample() {
       onFieldChange={(field, value) => setDraft((current) => ({ ...current, [field]: value }))}
       onSave={() => undefined}
     />
+    <section aria-label="다른 노드의 기본 모델">
+      <h4 className="mb-2 text-sm font-medium">다른 노드의 기본 모델</h4>
+      <PersistentSessionDetails
+        resource={remoteResource}
+        draft={remoteDraft}
+        pending={false}
+        error={null}
+        section="account"
+        modelPresetCatalog={modelPresetCatalog}
+        weeklyAvailability={modelAvailability}
+        onFieldChange={(field, value) => setRemoteDraft((current) => ({ ...current, [field]: value }))}
+        onSave={() => undefined}
+      />
+    </section>
     <div className="grid gap-4">
       <section aria-label="값 있음">
         <h4 className="mb-2 text-sm font-medium">값 있음</h4>
