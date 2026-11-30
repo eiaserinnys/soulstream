@@ -40,7 +40,8 @@ function withoutAntigravity(
   if (first) return { ...defaults, model_preset: first.model_preset, reasoning_effort: first.reasoning_effort, fallback_models: rest };
   if (!catalogDefaults) return defaults;
   const stripped = withoutAntigravity(catalogDefaults, antigravity);
-  return antigravity.has(stripped.model_preset) ? defaults : stripped;
+  // Catalogue defaults may omit the effort; name it so a spread over the stored value cannot keep the hidden model's effort.
+  return antigravity.has(stripped.model_preset) ? defaults : { ...stripped, reasoning_effort: stripped.reasoning_effort ?? null };
 }
 
 export class PersistentDefaultsError extends Error {
