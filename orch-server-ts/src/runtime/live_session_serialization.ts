@@ -1,6 +1,6 @@
 import { asRecord } from "@soulstream/wire-schema/json-record";
 import type { InMemoryNodeRegistry } from "../node/registry.js";
-import { readPersistentReport, type PersistentReportEntry } from "@soulstream/wire-schema/persistent-report";
+import { readPersistentReport, readPersistentReportMachineClosed, type PersistentReportEntry } from "@soulstream/wire-schema/persistent-report";
 import type { CallerInfo } from "@soulstream/wire-schema";
 import { extractCallerInfo, hasCallerIdentity } from "@soulstream/wire-schema/caller-info";
 import {
@@ -119,6 +119,8 @@ export function serializeSessionRow(
     clientId: firstDefined(row, "client_id", "clientId"),
     metadata: row.metadata,
     persistentReport: reportProjection(row),
+    persistentReportMachineClosed: Array.isArray(row.persistent_report_machine_closed ?? row.persistentReportMachineClosed)
+      ? row.persistent_report_machine_closed ?? row.persistentReportMachineClosed : readPersistentReportMachineClosed(row.metadata),
     displayName: firstDefined(row, "display_name", "displayName") ?? null,
     nodeId: firstDefined(row, "node_id", "nodeId") ?? null,
     folderId: firstDefined(row, "folder_id", "folderId") ?? null,

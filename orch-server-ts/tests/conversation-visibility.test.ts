@@ -8,7 +8,7 @@ import {
 } from "../../packages/wire-schema/src/conversation_visibility.js";
 import { buildCardBlockedNotice, buildCardDoneNotice, buildCardQuestionNotice, buildCardReviewNotice } from "../src/cards/card_board_notice.js";
 
-const card = {id:"card",number:953,title:"작업"};
+const card = {id:"card",number:953,title:"작업",status:"done" as const,close_when:"review" as const,items:[]};
 const notices = [
   buildCardBlockedNotice({...card,blocked_detail:null,blocked_kind:"limit",assignee_session_id:null,node_id:null,assignee_agent_id:null,model_preset:null},null),
   buildCardQuestionNotice(card,"질문?",["예"]),

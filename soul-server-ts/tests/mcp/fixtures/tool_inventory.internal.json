@@ -55,6 +55,15 @@
           "minLength": 1,
           "type": "string"
         },
+        "check": {
+          "description": "확인 등급. machine은 기계 판정, eye는 눈으로 확인, taste는 취향 판단. 생략하면 등급 없음.",
+          "enum": [
+            "machine",
+            "eye",
+            "taste"
+          ],
+          "type": "string"
+        },
         "from_comment_id": {
           "minLength": 1,
           "type": "string"
@@ -2044,6 +2053,15 @@
         "caller_session_id": {
           "type": "string"
         },
+        "close_when": {
+          "default": "review",
+          "description": "review(기본)는 디렉터가 보고 닫는다. machine은 확인 항목이 모두 기계 등급이고 봉인 판정이 깨끗하면 담당이 검수 없이 닫는다. 디렉터가 시험 통과하면 닫으라고 하면 machine을 준다.",
+          "enum": [
+            "review",
+            "machine"
+          ],
+          "type": "string"
+        },
         "depends_on": {
           "items": {
             "minLength": 1,
@@ -2790,6 +2808,14 @@
         },
         "card_id": {
           "minLength": 1,
+          "type": "string"
+        },
+        "close_when": {
+          "description": "새 카드에만 지정. review(기본)는 디렉터가 보고 닫는다. machine은 모든 항목이 기계 등급이고 봉인이 깨끗하면 담당이 닫는다. 시험 통과하면 닫으라는 지시에는 machine을 준다.",
+          "enum": [
+            "review",
+            "machine"
+          ],
           "type": "string"
         },
         "folder_id": {
@@ -7166,6 +7192,15 @@
         "caveat": {
           "type": "string"
         },
+        "check": {
+          "description": "확인 등급. machine은 기계 판정, eye는 눈으로 확인, taste는 취향 판단. 생략하면 등급 없음.",
+          "enum": [
+            "machine",
+            "eye",
+            "taste"
+          ],
+          "type": "string"
+        },
         "evidence": {
           "items": {
             "anyOf": [
@@ -7241,6 +7276,132 @@
             "dropped"
           ],
           "type": "string"
+        },
+        "verdict": {
+          "additionalProperties": false,
+          "description": "봉인 결과 JSON. 증거 배열과 별도로 판정 전체를 그대로 넣는다.",
+          "properties": {
+            "ci": {
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": [
+                    "success",
+                    "failure",
+                    "pending",
+                    "none",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                "url": {
+                  "anyOf": [
+                    {
+                      "pattern": "^https:\\/\\/",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "state",
+                "url"
+              ],
+              "type": "object"
+            },
+            "commit": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{7,40}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "exit_code": {
+              "anyOf": [
+                {
+                  "const": 0,
+                  "type": "number"
+                },
+                {
+                  "const": 1,
+                  "type": "number"
+                },
+                {
+                  "const": 2,
+                  "type": "number"
+                }
+              ]
+            },
+            "marks": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "new_file",
+                      "outside_use",
+                      "image",
+                      "out_of_scope",
+                      "test_weakening"
+                    ],
+                    "type": "string"
+                  },
+                  "target": {
+                    "maxLength": 300,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "target"
+                ],
+                "type": "object"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            "marks_truncated": {
+              "type": "boolean"
+            },
+            "mode": {
+              "enum": [
+                "review",
+                "deploy"
+              ],
+              "type": "string"
+            },
+            "schema": {
+              "const": 1,
+              "type": "number"
+            },
+            "sealed_at": {
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+              "type": "string"
+            },
+            "spec_sha256_match": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "schema",
+            "mode",
+            "exit_code",
+            "commit",
+            "spec_sha256_match",
+            "ci",
+            "marks",
+            "sealed_at"
+          ],
+          "type": "object"
         }
       },
       "required": [
@@ -7926,6 +8087,15 @@
           "items": {
             "additionalProperties": false,
             "properties": {
+              "check": {
+                "description": "확인 등급. machine은 기계 판정, eye는 눈으로 확인, taste는 취향 판단. 생략하면 등급 없음.",
+                "enum": [
+                  "machine",
+                  "eye",
+                  "taste"
+                ],
+                "type": "string"
+              },
               "title": {
                 "minLength": 1,
                 "type": "string"
@@ -10030,6 +10200,14 @@
         },
         "card_id": {
           "minLength": 1,
+          "type": "string"
+        },
+        "close_when": {
+          "description": "review(기본)는 디렉터가 보고 닫는다. machine은 모든 항목이 기계 등급이고 봉인이 깨끗하면 담당이 닫는다. 시험 통과하면 닫으라는 지시에는 machine을 준다.",
+          "enum": [
+            "review",
+            "machine"
+          ],
           "type": "string"
         },
         "depends_on": {

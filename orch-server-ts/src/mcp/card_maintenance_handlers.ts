@@ -25,6 +25,7 @@ export const cardMaintenanceHandlers = {
         ["agent_id", "agentId"], ["model_preset", "modelPreset"], ["node_id", "nodeId"]] as const)
         if (typeof translated[argument] === "string") fields[key] = translated[argument] as string;
       if (Array.isArray(depends_on)) fields.dependsOn = depends_on.map(String);
+      if (translated.close_when === "review" || translated.close_when === "machine") fields.closeWhen = translated.close_when;
       return service.updateUnstartedCard({
         cardId: String(translated.card_id),
         ...fields,

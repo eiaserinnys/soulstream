@@ -352,7 +352,7 @@ export class CardMcpReadRepository {
     const row = (await sql<{
       id: string; number: number | null; folder_id: string; title: string; status: string; archived: boolean; version: number;
       assignee_kind: string | null; assignee_agent_id: string | null; assignee_session_id: string | null; assignee_user_id: string | null;
-      now: unknown; items: unknown; attachment_refs: unknown; blocked_kind: string | null; blocked_detail: string | null;
+      now: unknown; items: unknown; close_when: string; attachment_refs: unknown; blocked_kind: string | null; blocked_detail: string | null;
       request_available: boolean; brief_available: boolean; attachments_available: boolean;
       comments_count: number; notes_count: number; reports_count: number; sessions_count: number; now_history_count: number;
       fp_card: string; fp_request: string; fp_brief: string; fp_attachments: string; fp_questions: string;
@@ -360,7 +360,7 @@ export class CardMcpReadRepository {
       fp_now_history: string;
     }[]>`
       SELECT c.id,c.number,c.folder_id,c.title,c.status,c.archived,c.version,
-        c.assignee_kind,c.assignee_agent_id,c.assignee_session_id,c.assignee_user_id,c.now,c.items,c.attachment_refs,c.blocked_kind,c.blocked_detail,
+        c.assignee_kind,c.assignee_agent_id,c.assignee_session_id,c.assignee_user_id,c.now,c.items,c.close_when,c.attachment_refs,c.blocked_kind,c.blocked_detail,
         (c.request<>'') AS request_available,(c.brief<>'') AS brief_available,
         (c.attachments<>'[]'::jsonb) AS attachments_available,
         (SELECT count(*)::int FROM card_comments WHERE card_id=c.id AND kind<>'note') AS comments_count,
@@ -372,7 +372,7 @@ export class CardMcpReadRepository {
           'id',c.id,'number',c.number,'folder_id',c.folder_id,'title',c.title,'status',c.status,'archived',c.archived,
           'version',c.version,'assignee_kind',c.assignee_kind,'assignee_agent_id',c.assignee_agent_id,
           'assignee_session_id',c.assignee_session_id,'assignee_user_id',c.assignee_user_id,'now',c.now,'items',c.items,
-          'attachment_refs',c.attachment_refs,
+          'close_when',c.close_when,'attachment_refs',c.attachment_refs,
           'blocked_kind',c.blocked_kind,'blocked_detail',c.blocked_detail
         )::text) AS fp_card,
         md5(jsonb_build_object('request',c.request,'attachment_refs',c.attachment_refs)::text) AS fp_request,
@@ -419,7 +419,7 @@ export class CardMcpReadRepository {
         id: row.id, number: row.number, folder_id: row.folder_id, title: row.title, status: row.status,
         archived: row.archived, version: row.version, assignee_kind: row.assignee_kind,
         assignee_agent_id: row.assignee_agent_id, assignee_session_id: row.assignee_session_id,
-        assignee_user_id: row.assignee_user_id, now: row.now, items: row.items,
+        assignee_user_id: row.assignee_user_id, now: row.now, items: row.items, close_when: row.close_when,
         blocked_kind: row.blocked_kind, blocked_detail: row.blocked_detail,
         ...(dependencies ? { dependsOn: dependencies } : {}),
       },

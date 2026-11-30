@@ -10,6 +10,7 @@ export const SESSION_FEED_PROMPT_LIMIT = 200;
 const FEED_SUMMARY_KEYS = [
   "agentSessionId",
   "persistentReport",
+  "persistentReportMachineClosed",
   "status",
   "reviewRequired",
   "reviewState",
@@ -50,6 +51,7 @@ const FEED_SUMMARY_KEYS = [
 
 const FEED_UPDATE_FIELDS = [
   ["persistent_report", "persistent_report", "persistentReport"],
+  ["persistent_report_machine_closed", "persistent_report_machine_closed", "persistentReportMachineClosed"],
   ["card_id", "card_id", "cardId"],
   ["status", "status"],
   ["updated_at", "updated_at", "updatedAt"],

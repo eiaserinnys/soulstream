@@ -1,5 +1,5 @@
 import type { NodeRegistryEvent } from "../node/registry_types.js";
-import { cardBoardEntries,cardSituationText,clip,dismissalMatches,isServerBoardKey,type BoardCard,type BoardQuestion,type DismissedCard } from "./card_board_entries.js";
+import { cardBoardEntries,cardSituationText,clip,dismissalMatches,isServerBoardKey,machineClosedCards,type BoardCard,type BoardQuestion,type DismissedCard } from "./card_board_entries.js";
 import { readBoardCards,readCardBoardSessions } from "./card_board_connections.js";
 export { readCardBoardSessions } from "./card_board_connections.js";
 export { clip } from "./card_board_entries.js";
@@ -8,18 +8,18 @@ import { cardQuestionOptionLabels, type CardQuestionThreadEntry } from "@soulstr
 import { projectCardQuestionRows } from "../cards/card_attachment_projection.js";
 import { readPersistentEnabled } from "@soulstream/wire-schema/persistent-session-settings";
 import {
-  parsePersistentReportEntry, parsePersistentReportReply, readPersistentReport,
+  parsePersistentReportEntry, parsePersistentReportReply, readPersistentReport, readPersistentReportMachineClosed,
   CARD_ENTRY_KEY_PREFIX, CARD_QUESTION_KEY_PREFIX,
-  PERSISTENT_REPORT_KEY, PERSISTENT_REPORT_LIMIT, PERSISTENT_REPORT_METADATA_TYPE,
+  PERSISTENT_REPORT_KEY, PERSISTENT_REPORT_LIMIT, PERSISTENT_REPORT_METADATA_TYPE, PERSISTENT_REPORT_MACHINE_CLOSED_METADATA_TYPE,
   REPORT_TIMELINE_EVENT_TYPE, REPORT_TIMELINE_QUESTION_CLOSED_EVENT_TYPE,
-  type PersistentReportEntry, type PersistentReportIssue, type PersistentReportReplyInput, type PersistentReportResult,
+  type PersistentReportEntry, type PersistentReportIssue, type PersistentReportReplyInput, type PersistentReportResult, type PersistentReportMachineClosed,
   type ReportTimelineLine, type ReportTimelineQuestionClosed, type ReportTimelineStatus,
 } from "@soulstream/wire-schema/persistent-report";
 import { isCardOffBoard, type SqlClient, type RepositorySql } from "../cards/control_plane/card_types.js";
 import type { CardStatus } from "@soulstream/wire-schema";
 import type { AppendReportTimeline } from "./report_timeline_publisher.js";
 
-export type PersistentReportUpdate = { agent_session_id: string; node_id: string | null; persistent_report: PersistentReportEntry[] };
+export type PersistentReportUpdate = { agent_session_id: string; node_id: string | null; persistent_report: PersistentReportEntry[]; persistent_report_machine_closed: PersistentReportMachineClosed[] };
 export type PublishPersistentReports = (updates: PersistentReportUpdate[]) => void | Promise<void>;
 export type OnPersistentReportPosted = (input: { sessionId: string; entry: PersistentReportEntry }) => void | Promise<void>;
 /** 판에서 온 답을 어떻게 처리할지 라우트에 알리는 결정. reject는 사용자에게 그대로 돌려줄 오류다. */
@@ -231,14 +231,16 @@ export class PersistentReportService {
   async syncCard(cardId: string): Promise<void> {
     const targets = await this.connectedSessions(this.sql, cardId);
     const related = await this.sql<{session_id:string}[]>`WITH candidates AS MATERIALIZED (
-      SELECT session_id,metadata FROM sessions WHERE metadata @> '[{"type":"persistent_report"}]'::jsonb
+      SELECT session_id,metadata FROM sessions WHERE metadata @> '[{"type":"persistent_report"}]'::jsonb OR metadata @> '[{"type":"persistent_report_machine_closed"}]'::jsonb
     ) SELECT session_id FROM candidates
       WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(metadata) AS m,
           jsonb_array_elements(m->'value'->'entries') AS e
           WHERE m->>'type'='persistent_report' AND
             (e->'card_numbers' @> jsonb_build_array((SELECT number FROM cards WHERE id=${cardId}))
               OR e->>'question_id' IN (SELECT id FROM card_questions WHERE card_id=${cardId})
-              OR e->>'key' = ${CARD_ENTRY_KEY_PREFIX} || ${cardId}))`;
+              OR e->>'key' = ${CARD_ENTRY_KEY_PREFIX} || ${cardId}))
+        OR EXISTS (SELECT 1 FROM jsonb_array_elements(metadata) AS m, jsonb_array_elements(CASE WHEN m->>'type'='persistent_report_machine_closed' THEN m->'value' ELSE '[]'::jsonb END) AS c
+          WHERE m->>'type'='persistent_report_machine_closed' AND c->>'card_id'=${cardId})`;
     for (const row of related) targets.add(row.session_id);
     for (const sessionId of targets) await this.syncBoard(sessionId);
   }
@@ -315,6 +317,7 @@ export class PersistentReportService {
     const calculated=cards.flatMap(c=>cardBoardEntries(c,questions,enabled,dismissed,threads))
       .sort((a,b)=>a.updated_at.localeCompare(b.updated_at)||a.key.localeCompare(b.key));
     entries.splice(0,entries.length,...direct,...calculated);
+    return enabled ? machineClosedCards(cards) : [];
   }
   /** 카드 C와 C의 담당 세션이 담당자로 연결된 한 단계 부모 카드에 관여한 영구 세션들. */
   private async connectedSessions(sql: RepositorySql | SqlClient, cardId: string): Promise<Set<string>> {
@@ -337,15 +340,15 @@ export class PersistentReportService {
       await this.project(sql,sessionId,next,dismissed,readPersistentEnabled(row.metadata)&&row.session_type!=="llm");
       const errors = await apply(sql,next,dismissed);
       if (errors) return {result:{ok:false,code:"INVALID_REPORT",errors,entries:summaries} as PersistentReportResult};
-      await this.project(sql,sessionId,next,dismissed,readPersistentEnabled(row.metadata)&&row.session_type!=="llm");
+      const machineClosed = await this.project(sql,sessionId,next,dismissed,readPersistentEnabled(row.metadata)&&row.session_type!=="llm");
       const sameEntries=next.length===entries.length&&next.every((entry,i)=>sameReportEntry(entries[i]!,entry)&&entries[i]!.updated_at===entry.updated_at);
       const sameDismissed=dismissed.length===originalDismissed.length&&dismissed.every((d,i)=>{
         const old=originalDismissed[i]!;
         return d.card_id===old.card_id&&d.status===old.status&&d.blocked_kind===old.blocked_kind&&d.status_changed_at===old.status_changed_at;
       });
-      const changed = !sameEntries||!sameDismissed;
+      const changed = !sameEntries||!sameDismissed||!sameJson(readPersistentReportMachineClosed(row.metadata),machineClosed);
       const closures = changed ? await collectQuestionClosures(sql, entries, next) : [];
-      const update = changed ? await writePersistentReportTx(sql,row,next,dismissed) : undefined;
+      const update = changed ? await writePersistentReportTx(sql,row,next,dismissed,machineClosed) : undefined;
       return {result:{ok:true,changed,entries:next.map(({key,title})=>({key,title})),persistent_report:next} as PersistentReportResult,update,closures};
     });
     // Publish the transaction's own result immediately after commit, before any other await.
@@ -402,6 +405,7 @@ function sameReportEntry(
     && sameJson(existing.question_option_details, next.question_option_details)
     && sameJson(existing.question_attachments, next.question_attachments)
     && sameJson(existing.question_thread, next.question_thread)
+    && sameJson(existing.review_marks, next.review_marks)
     && existing.question_revision === next.question_revision
     && existing.question_revised_at === next.question_revised_at;
 }
@@ -425,9 +429,10 @@ function sameJson(left: unknown, right: unknown): boolean {
   return false;
 }
 
-export async function writePersistentReportTx(sql: RepositorySql, row: Pick<ReportRow,"session_id"|"node_id">, entries: PersistentReportEntry[], dismissed:DismissedCard[]=[]): Promise<PersistentReportUpdate> {
+export async function writePersistentReportTx(sql: RepositorySql, row: Pick<ReportRow,"session_id"|"node_id">, entries: PersistentReportEntry[], dismissed:DismissedCard[]=[], machineClosed:PersistentReportMachineClosed[]=[]): Promise<PersistentReportUpdate> {
   await sql`SELECT session_apply_metadata_entry(${row.session_id},${JSON.stringify({type:PERSISTENT_REPORT_METADATA_TYPE,value:{entries,dismissed_cards:dismissed}})},${PERSISTENT_REPORT_METADATA_TYPE},NOW())`;
-  return {agent_session_id:row.session_id,node_id:row.node_id,persistent_report:entries};
+  await sql`SELECT session_apply_metadata_entry(${row.session_id},${JSON.stringify({type:PERSISTENT_REPORT_MACHINE_CLOSED_METADATA_TYPE,value:machineClosed})},${PERSISTENT_REPORT_MACHINE_CLOSED_METADATA_TYPE},NOW())`;
+  return {agent_session_id:row.session_id,node_id:row.node_id,persistent_report:entries,persistent_report_machine_closed:machineClosed};
 }
 
 export function readDismissedCards(metadata:unknown):DismissedCard[]{

@@ -1,6 +1,7 @@
 import { CARD_STATUSES } from "@soulstream/wire-schema";
 import { z } from "zod";
 import { cardMaintenanceTools } from "./card_maintenance_tools.js";
+import { cardCheckSchema, cardCloseWhenSchema, cardVerdictSchema } from "./card_close_contract.js";
 import { assigneeSchema, callerSessionIdSchema, EXPECTED_VERSION_HINT, IDEMPOTENCY_KEY_HINT } from "./folder_shared.js";
 
 const id = z.string().min(1);
@@ -98,14 +99,14 @@ export const cardTools = {
     description: "요청 원문을 담은 카드를 드래프트로 만든다. 시작 전 수정은 update_unstarted_card를 쓴다. queue=true면 대기열에 올려 순서가 오면 시스템이 실행한다. depends_on에 선행 카드(#12 또는 전체 UUID)를 주면 그 카드들이 완료된 뒤에야 대기열에서 시작한다. 드래프트에는 기록만 한다. assignee를 생략하면 만든 세션의 에이전트가 담당이 되고, 담당이 에이전트일 때 node_id와 model_preset을 생략하면 만든 세션의 값이 들어가며, brief에 인계 내용을 적는다.",
     inputSchema: { folder_id: id, title: id, request: z.string(), attachments: z.array(z.object({nodeId:id,path:id,name:id,mimeType:id}).strict()).optional()
         .describe("노드 파일 경로 첨부. 붙이는 순간 원래 노드에서 읽어 저장하며, 노드가 꺼져 있거나 파일을 못 읽으면 카드를 만들지 않는다."), assignee: assigneeSchema,
-      brief: z.string().optional(), idempotency_key: id.optional(), node_id: id.optional(), model_preset: id.optional(), queue: z.boolean().optional(), depends_on: z.array(id).max(10).optional(), caller_session_id: callerSessionIdSchema,
+      brief: z.string().optional(), close_when: cardCloseWhenSchema.default("review").describe("review(기본)는 디렉터가 보고 닫는다. machine은 확인 항목이 모두 기계 등급이고 봉인 판정이 깨끗하면 담당이 검수 없이 닫는다. 디렉터가 시험 통과하면 닫으라고 하면 machine을 준다."), idempotency_key: id.optional(), node_id: id.optional(), model_preset: id.optional(), queue: z.boolean().optional(), depends_on: z.array(id).max(10).optional(), caller_session_id: callerSessionIdSchema,
       run: z.boolean().optional().describe("true면 만든 직후 run_card와 같은 방식으로 바로 실행한다. queue와 함께 쓰지 않는다.") },
   }, audience: "all" },
   dispatch_work: { name: "dispatch_work", strictInputSchema: true, config: {
     description: "요청 키로 중복 접수를 억제합니다. 새 작업은 title, 기존 카드 후속은 card_id를 지정합니다. 기존 담당에게 이어서 지시하려면 card_id와 request를 보냅니다. replace_assignee=true면 새 세션을 만들어 같은 카드의 담당을 교체하고 request를 그 세션에 전합니다. 생략한 agent_id, node_id, model_preset은 이전 담당 세션의 값을 사용합니다. 담당 세션이 지금 턴을 돌고 있으면 교체할 수 없습니다. 교체에는 folder_id를 지정하지 않습니다. accepted는 접수 결과이며 실행 시작은 카드에서 확인합니다. request에 원문을, brief에 맥락과 완료 기준을 적습니다. 접수 오류는 호출자에게 반환됩니다. 결과 보고가 필요하면 request에 담당 세션이 기존 메시지로 보고하도록 적으세요.",
     inputSchema: { request: z.string().min(1), idempotency_key: id, brief: z.string().optional(),
       card_id: id.optional(), title: id.optional(), folder_id: id.optional(), agent_id: id.optional(),
-      model_preset: id.optional(), node_id: id.optional(), replace_assignee: z.boolean().optional(), caller_session_id: callerSessionIdSchema },
+      model_preset: id.optional(), node_id: id.optional(), close_when: cardCloseWhenSchema.optional().describe("새 카드에만 지정. review(기본)는 디렉터가 보고 닫는다. machine은 모든 항목이 기계 등급이고 봉인이 깨끗하면 담당이 닫는다. 시험 통과하면 닫으라는 지시에는 machine을 준다."), replace_assignee: z.boolean().optional(), caller_session_id: callerSessionIdSchema },
   }, audience: "internal" },
   run_card: { name: "run_card", timeoutMs: 60000, config: {
     description: "드래프트(todo), 대기(queued), 보류(on_hold) 카드를 지금 실행한다. 선행 카드가 끝나지 않았어도 실행한다. 시스템이 카드에 설정된 노드, 에이전트, 모델로 세션을 만들어 담당으로 잇고 진행 중으로 옮긴다. 담당 세션이 이미 있는 카드는 새로 만들지 않고 그 세션을 깨운다. 대기열 순서와 동시 실행 상한을 거치지 않는다. 생긴 세션은 부른 쪽의 자식이 아니며 완료 보고가 돌아오지 않으므로 경과는 카드에서 본다. 담당이 아니어도 실행할 수 있다.",
@@ -178,15 +179,15 @@ export const cardTools = {
   }, audience: "all" },
   set_card_items: { name: "set_card_items", config: {
     description: "담당 카드의 요청을 사용자가 확인할 결과 1~6개로 처음 나눕니다. 항목 하나는 화면이나 결과물을 보고 한 번에 됐다고 말할 결과입니다. 순서, PR, 검증 절차는 항목이 아닙니다. 제목은 40자까지입니다.",
-    inputSchema: { ...scope,items:z.array(z.object({title:id}).strict()) },
+    inputSchema: { ...scope,items:z.array(z.object({title:id,check:cardCheckSchema.optional()}).strict()) },
   }, audience: "internal" },
   add_card_item: { name: "add_card_item", config: {
     description: "사용자가 새로 말한 결과를 담당 카드에 더합니다. from_comment_id에 이 카드의 사용자 글(커멘트, 채팅 직접 입력)의 ID를 넣으세요. 제목은 40자까지입니다. 확인하지 않은 항목이 여섯이면 사용자의 확인을 기다립니다.",
-    inputSchema: { ...scope,title:id,from_comment_id:id },
+    inputSchema: { ...scope,title:id,from_comment_id:id,check:cardCheckSchema.optional() },
   }, audience: "internal" },
   report_card_item: { name: "report_card_item", config: {
     description: "담당 항목을 doing, done, dropped로 알립니다. 끝나거나 빼면 result에 결과나 까닭 한 줄(80자까지)을 쓰고 evidence에 캡처와 링크를 넷까지 답니다(설명 40자까지). 못 본 것은 caveat(60자까지)에 적습니다. 사용자가 확인한 항목을 고칠 때는 reopen_reason(80자까지)이 필요합니다. 커밋, 경로, URL 같은 식별자는 노트에 적습니다.",
-    inputSchema: { ...scope,item_id:itemId,state:z.enum(["doing","done","dropped"]),result:z.string().optional(),evidence:z.array(itemEvidence).optional(),caveat:z.string().optional(),reopen_reason:z.string().optional() },
+    inputSchema: { ...scope,item_id:itemId,state:z.enum(["doing","done","dropped"]),result:z.string().optional(),evidence:z.array(itemEvidence).optional(),caveat:z.string().optional(),reopen_reason:z.string().optional(),check:cardCheckSchema.optional(),verdict:cardVerdictSchema.optional() },
   }, audience: "internal" },
   update_card_now: { name: "update_card_now", config: {
     description: "담당 카드의 지금 한 줄과 누구 차례인지를 고쳐 씁니다. now와 ask는 각각 60자까지이며 식별자를 넣지 않습니다. turn=user면 ask에 사용자가 볼 것을 적으세요. 실행 중에는 턴을 끝내기 전에 현재와 맞춥니다. 검수를 요청했거나 완료, 취소, 보류한 카드는 다시 맞추지 않고 턴을 끝냅니다. 검수 대기 카드에는 ask만 바뀌고 지금 한 줄은 버려지며, 완료·취소·보류 카드에는 거부됩니다.",

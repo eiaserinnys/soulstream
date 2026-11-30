@@ -13,7 +13,7 @@ export type DispatchWorkInput = {
   brief?: string;
   idempotencyKey: string;
 } & (
-  | { kind: "create"; title: string; folderId?: string; agentId?: string; modelPreset?: string; nodeId?: string }
+  | { kind: "create"; title: string; folderId?: string; agentId?: string; modelPreset?: string; nodeId?: string; closeWhen?: "review" | "machine" }
   | { kind: "followup"; cardId: string }
   | { kind: "replace"; cardId: string; agentId?: string; modelPreset?: string; nodeId?: string }
 );
@@ -340,6 +340,7 @@ export class CardWorkDispatchService {
       title: input.title,
       request: input.request,
       brief: input.brief ?? "",
+      closeWhen: input.closeWhen,
       assignee: { kind: "agent", agentId: assigneeAgentId },
       nodeId: input.nodeId ?? defaults.node_id,
       modelPreset: input.modelPreset ?? defaults.model_preset,
@@ -373,6 +374,7 @@ export class CardWorkDispatchService {
     const payload = operation.payload_json;
     if (operation.target_kind !== "card" || !sameString(payload.request, input.request)
       || !sameString(payload.title, input.title) || !sameString(payload.brief, input.brief ?? "")
+      || (payload.closeWhen ?? "review") !== (input.closeWhen ?? "review")
       || input.folderId !== undefined && operation.folder_id !== input.folderId
       || input.agentId !== undefined && assigneeAgent(payload.assignee) !== input.agentId
       || input.nodeId !== undefined && payload.nodeId !== input.nodeId

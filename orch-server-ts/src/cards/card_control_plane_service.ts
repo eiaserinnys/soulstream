@@ -55,6 +55,7 @@ import type {
   FolderBroadcasterPort,
 } from "./control_plane/card_types.js";
 import type { CardStatus } from "@soulstream/wire-schema";
+import type { CardCheck, CardCloseWhen, CardVerdict } from "@soulstream/mcp-contract";
 import { CardMutationCore, type FolderMutateParams } from "./control_plane/card_mutation_core.js";
 import { CardVersionConflict, assigneeToFields, type CardAssigneeInput } from "./control_plane/card_models.js";
 import {
@@ -89,6 +90,7 @@ type CreateCardParams = FolderActorParams & {
   folderId: string; title: string; request: string; attachments?: CardAttachment[]; queue?: boolean; assignee?: CardAssigneeInput | null;
   nodeId?: string | null; modelPreset?: string | null; idempotencyKey?: string | null; brief?: string;
   dependsOn?: string[];
+  closeWhen?: CardCloseWhen;
   allowedFolderIds?: readonly string[] | null;
 };
 type AddCommentParams = CardMutationParams & { body:string; kind?:"comment" | "spoken"; mode?:"spoken" | "reply"; itemId?:number; questionId?:string; alreadyDelivered?:boolean };
@@ -265,7 +267,7 @@ export class CardControlPlaneService {
   private createCardMutation(params:CreateCardParams,id:string,prepared:PreparedCardAttachments | null):FolderMutateParams {
     const assignee=assigneeToFields(params.assignee);
     return { folderId:params.folderId,targetKind:"card",targetId:id,operationType:"create_card",actor:params,
-      idempotencyKey:params.idempotencyKey,payload:{ title:params.title,request:params.request,brief:params.brief ?? "",attachments:params.attachments ?? [],queue:params.queue ?? false,assignee:params.assignee ?? null,nodeId:params.nodeId ?? null,modelPreset:params.modelPreset ?? null,...(params.dependsOn === undefined ? {} : {dependsOn:params.dependsOn}) },
+      idempotencyKey:params.idempotencyKey,payload:{ title:params.title,request:params.request,brief:params.brief ?? "",closeWhen:params.closeWhen ?? "review",attachments:params.attachments ?? [],queue:params.queue ?? false,assignee:params.assignee ?? null,nodeId:params.nodeId ?? null,modelPreset:params.modelPreset ?? null,...(params.dependsOn === undefined ? {} : {dependsOn:params.dependsOn}) },
       apply:async (sql,eventId) => {
         await this.lockFolder(sql,params.folderId);
         const position=await this.position(sql,params.folderId,null);
@@ -283,10 +285,10 @@ export class CardControlPlaneService {
           legacyRefs);
         await sql`INSERT INTO cards(id,folder_id,position_key,queue_position_key,title,request,brief,attachments,attachment_refs,status,
           assignee_kind,assignee_agent_id,assignee_session_id,assignee_user_id,node_id,model_preset,
-          created_session_id,created_event_id,updated_session_id,updated_event_id)
+          created_session_id,created_event_id,updated_session_id,updated_event_id,close_when)
           VALUES(${id},${params.folderId},${position},${queuePosition},${params.title},${params.request},${params.brief ?? ""},${sql.json(params.attachments ?? [])},${sql.json(refs)},${initial.status},
           ${initial.assignee_kind},${initial.assignee_agent_id},${initial.assignee_session_id},${initial.assignee_user_id},${params.nodeId ?? null},${params.modelPreset ?? null},
-          ${params.actorSessionId},${eventId},${params.actorSessionId},${eventId})`;
+          ${params.actorSessionId},${eventId},${params.actorSessionId},${eventId},${params.closeWhen ?? "review"})`;
         if (params.dependsOn !== undefined) await replaceCardDependencies(sql,id,params.dependsOn,params.allowedFolderIds);
       } };
   }
@@ -380,33 +382,33 @@ export class CardControlPlaneService {
       if(report!==null) await this.insertReportCommentTx(sql,card,params,writes,reportCommentId!,report);
     });
   }
-  async setCardItems(params: CardMutationParams & { items: string[] }) {
+  async setCardItems(params: CardMutationParams & { items: (string | {title:string;check?:CardCheck})[] }) {
     const at=new Date().toISOString();
-    return this.mutateCard(params,"set_card_items",{items:params.items.map(title=>({title}))},async(sql,card,eventId)=>{
+    return this.mutateCard(params,"set_card_items",{items:params.items.map(item=>typeof item === "string" ? {title:item} : item)},async(sql,card,eventId)=>{
       assertAssignedCardSession(card,params);
       const items=setItemsRule(card.items ?? [],params.items,at);
       await this.patch(sql,card,{items:sql.json(items)},params,eventId);
     });
   }
-  async addCardItem(params: CardMutationParams & { title: string; fromCommentId?: string }) {
+  async addCardItem(params: CardMutationParams & { title: string; fromCommentId?: string; check?:CardCheck }) {
     const at=new Date().toISOString();
-    return this.mutateCard(params,"add_card_item",{title:params.title,from_comment_id:params.fromCommentId},async(sql,card,eventId)=>{
+    return this.mutateCard(params,"add_card_item",{title:params.title,from_comment_id:params.fromCommentId,check:params.check},async(sql,card,eventId)=>{
       assertAssignedCardSession(card,params);
       const source=params.fromCommentId ? await readCardItemSourceTx(sql,card.id,params.fromCommentId) : null;
-      const items=addItemRule(card.items ?? [],params.title,source,at);
+      const items=addItemRule(card.items ?? [],params.title,source,at,params.check);
       await this.patch(sql,card,{items:sql.json(items)},params,eventId);
     });
   }
   async reportCardItem(params: CardMutationParams & {
     itemId: number; state: Exclude<CardItemState,"todo">; result?: string;
-    evidence?: CardItemEvidence[]; caveat?: string; reopenReason?: string;
+    evidence?: CardItemEvidence[]; caveat?: string; reopenReason?: string; check?:CardCheck; verdict?:CardVerdict;
   }) {
     const at=new Date().toISOString();
     const input:ReportCardItemInput={state:params.state,...(params.result===undefined?{}:{result:params.result}),
       ...(params.evidence===undefined?{}:{evidence:params.evidence}),...(params.caveat===undefined?{}:{caveat:params.caveat}),
-      ...(params.reopenReason===undefined?{}:{reopenReason:params.reopenReason})};
+      ...(params.reopenReason===undefined?{}:{reopenReason:params.reopenReason}),...(params.check===undefined?{}:{check:params.check}),...(params.verdict===undefined?{}:{verdict:params.verdict})};
     return this.mutateCard(params,"report_card_item",{item_id:params.itemId,state:params.state,result:params.result,
-      evidence:params.evidence,caveat:params.caveat,reopen_reason:params.reopenReason},async(sql,card,eventId)=>{
+      evidence:params.evidence,caveat:params.caveat,reopen_reason:params.reopenReason,check:params.check,verdict:params.verdict},async(sql,card,eventId)=>{
       assertAssignedCardSession(card,params);
       const items=reportItemRule(card.items ?? [],params.itemId,input,at);
       await linkItemEvidenceTx(sql,card,params.itemId,params.actorSessionId!,input.evidence);

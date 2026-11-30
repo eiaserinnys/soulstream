@@ -3474,6 +3474,7 @@ CREATE TABLE IF NOT EXISTS cards (
     items                JSONB NOT NULL DEFAULT '[]'::jsonb,
     now                  JSONB,
     brief                TEXT NOT NULL DEFAULT '',
+    close_when           TEXT NOT NULL DEFAULT 'review' CHECK (close_when IN ('review','machine')),
     blocked_kind         TEXT CHECK (blocked_kind IN ('limit','question','no_report')),
     blocked_detail       TEXT,
     wake_at              TIMESTAMPTZ,
@@ -3529,6 +3530,7 @@ CREATE TABLE IF NOT EXISTS cards (
 );
 
 CREATE INDEX IF NOT EXISTS idx_cards_folder ON cards(folder_id, position_key COLLATE "C");
+ALTER TABLE cards ADD COLUMN IF NOT EXISTS close_when TEXT NOT NULL DEFAULT 'review' CHECK (close_when IN ('review','machine'));
 ALTER TABLE cards ADD COLUMN IF NOT EXISTS status_changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 CREATE UNIQUE INDEX IF NOT EXISTS uq_cards_assignee_session ON cards(assignee_session_id)
     WHERE assignee_session_id IS NOT NULL AND NOT archived;
