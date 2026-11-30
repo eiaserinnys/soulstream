@@ -28,6 +28,21 @@ afterEach(async()=>{await act(()=>root.unmount());container.remove();useCardStor
 const render=async(onClose=vi.fn())=>{await act(()=>root.render(<CardDetailPane cardId="inherit" folders={[]} onClose={onClose} onOpenSession={()=>{}}/>));return onClose;};
 const tab=async(name:string)=>{await act(()=>[...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(el=>el.textContent?.includes(name))!.click());};
 const item=(id:number,display:"todo"|"doing"|"reported"|"changed"|"fix"|"confirmed"|"dropped")=>({id,title:`확인 항목 ${id}`,state:display==="confirmed"?"done" as const:display==="dropped"?"dropped" as const:display==="doing"||display==="fix"?"doing" as const:display==="reported"||display==="changed"?"done" as const:"todo" as const,result:display==="dropped"?"제외한 까닭":`항목 ${id} 결과`,evidence:[],caveat:null,rev:1,confirmed:display==="confirmed"?{at:card.createdAt,rev:1}:null,fixOpen:display==="fix"?2:0,reopened:display==="changed"?"변경 뒤 다시 확인":null,from:null,createdAt:card.createdAt,reportedAt:card.createdAt,display});
+it("shows and confirms item evidence after the timeline in work history",async()=>{
+ const reported={...item(8,"reported"),evidence:[{type:"image" as const,url:"/capture.png",label:"검수 화면"}]};
+ const current={...card,items:[reported]};
+ const confirmItem=vi.fn().mockResolvedValue(undefined);
+ useCardStore.setState({byId:{inherit:current},details:{inherit:{...detail,card:current}},confirmItem});
+ await render();
+ const panel=container.querySelector<HTMLElement>('[data-card-tab-panel="comments"]')!;
+ const list=panel.querySelector<HTMLElement>('[data-testid="card-check-items"]')!;
+ expect(panel.textContent).toContain("항목 8 결과");
+ expect(panel.querySelector('[data-evidence-type="image"] img')).not.toBeNull();
+ expect(panel.lastElementChild?.contains(list)).toBe(true);
+ expect(panel.textContent!.indexOf("커멘트 본문")).toBeLessThan(panel.textContent!.indexOf("항목 8 결과"));
+ await act(()=>panel.querySelector<HTMLElement>('[data-item-id="8"] [role="checkbox"]')!.click());
+ expect(confirmItem).toHaveBeenCalledWith("inherit",8,true,expect.any(Function));
+});
 it("항목이 있는 카드도 작업 이력부터 연다", async()=>{
  const withItems={...card,items:[item(1,"doing")]};
  useCardStore.setState({byId:{inherit:withItems},details:{inherit:{...detail,card:withItems}}});

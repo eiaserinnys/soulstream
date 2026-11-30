@@ -134,6 +134,18 @@ test('항목이 있는 카드도 작업 이력부터 연다', async () => {
   await waitFor(() => expect(screen.getByTestId('settings-segment-card-detail-comments').props.accessibilityState.selected).toBe(true));
 });
 
+test('작업 이력에서 항목 결과와 그림을 보고 확인한다', async () => {
+  const reported = { ...checkItem(8, 'reported'), result: '작업 결과', evidence: [{ type: 'image' as const, url: 'https://example.test/photo.png', label: '검수 화면' }] };
+  const current = { ...card, items: [reported] };
+  const api = { getCard: jest.fn().mockResolvedValue({ ...detail, card: current }), confirmCardItem: jest.fn().mockResolvedValue({ card: current, folderId: card.folderId }) };
+  const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />);
+  await waitFor(() => expect(screen.getByText('작업 결과')).toBeTruthy());
+  expect(screen.getByTestId('card-check-item-8-evidence-images')).toBeTruthy();
+  expect(screen.getByLabelText('검수 화면')).toBeTruthy();
+  await act(async () => fireEvent.press(screen.getByLabelText('8 항목 8 확인')));
+  expect(api.confirmCardItem).toHaveBeenCalledWith(card.id, 8, true);
+});
+
 test('같은 방문의 배치 변경에는 탭을 유지하고 닫고 다시 열면 작업 이력이다', async () => {
   const withItems = { ...detail, card: { ...card, items: [checkItem(1, 'todo')] } };
   useCardStore.getState().putDetail(withItems);
@@ -461,7 +473,7 @@ test('항목이 없는 카드의 커멘트 탭은 뒤늦게 항목이 와도 선
   expect(screen.getByTestId('settings-segment-card-detail-comments').props.accessibilityState.selected).toBe(true);
   expect(screen.getByTestId('settings-segment-card-detail-items').props.accessibilityState.selected).toBe(false);
   expect(screen.getByTestId('card-timeline')).toBeTruthy();
-  expect(screen.queryByTestId('card-check-items')).toBeNull();
+  expect(screen.getByTestId('card-check-items')).toBeTruthy();
 });
 
 test.each([{}, { inline: true }])('상세 완료 성공은 store를 갱신한 뒤 기존 닫기로 복귀한다 %s', async (presentation) => {

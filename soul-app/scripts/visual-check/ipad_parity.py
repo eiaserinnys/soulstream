@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -355,7 +356,7 @@ def capture_round1(run: Run, long_base: str) -> None:
     capture_narrow_long(run, long_base)
 
 
-def capture_card_history(run: Run) -> None:
+def capture_card_history(run: Run, include_items: bool = False) -> None:
     for frame in FRAMES:
         frame_id, _, _ = frame
         page = run.open(frame)
@@ -379,6 +380,34 @@ def capture_card_history(run: Run) -> None:
             run.check(f"{frame_id}: earlier progress opens", expanded, expanded)
             run.operations.setdefault("card_history", {})[frame_id] = {"initial": initial, "after_open": expanded, "focus": page.evaluate(ACTIVE_JS)}
             run.shot(page, "card-history-expanded", frame_id)
+            if include_items:
+                scroll = page.get_by_test_id("card-detail-scroll")
+                scroll.evaluate("el => { el.scrollTop = el.scrollHeight; }")
+                page.wait_for_timeout(400)
+                run.shot(page, "card-history-items", frame_id)
+                result = page.get_by_text("화면 결과 1", exact=True)
+                evidence = page.get_by_label("검수 화면", exact=True)
+                run.check(f"{frame_id}: work history shows item result and evidence", visible(page, result) and visible(page, evidence),
+                          {"result": visible(page, result), "evidence": visible(page, evidence)})
+                if visible(page, evidence):
+                    evidence.click()
+                    run.shot(page, "card-history-image", frame_id)
+                    focus_open = page.evaluate(ACTIVE_JS)
+                    page.keyboard.press("Escape")
+                    page.wait_for_timeout(300)
+                    closed_by_escape = not visible(page, page.get_by_label("이미지 닫기", exact=True))
+                    if not closed_by_escape:
+                        page.get_by_label("이미지 닫기", exact=True).click()
+                    focus_close = page.evaluate(ACTIVE_JS)
+                    page.get_by_test_id("card-check-item-1-fix").click()
+                    target_focus = page.evaluate(ACTIVE_JS)
+                    page.keyboard.press("Tab")
+                    focus_tab = page.evaluate(ACTIVE_JS)
+                    run.operations.setdefault("card_history_controls", {})[frame_id] = {
+                        "image_open_focus": focus_open, "escape_closed": closed_by_escape,
+                        "image_closed_focus": focus_close, "target_focus": target_focus, "tab_focus": focus_tab,
+                        "scroll": scroll.evaluate("el => ({scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollTop: el.scrollTop})"),
+                    }
             if frame_id == "ipad-landscape":
                 items = page.get_by_test_id("settings-segment-card-detail-items")
                 items.click()
@@ -436,7 +465,24 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     long_name = json.dumps(LONG_SESSION_PREFIX, ensure_ascii=True)[1:-1].encode()
 
-    with BundleServer(bundle) as server, \
+    substitutions = {}
+    if args.part == "card-history":
+        history_items = [{"id": index, "title": f"화면 검수 항목 {index}", "state": "done", "result": f"화면 결과 {index}",
+                      "evidence": [{"type": "image", "url": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='120'%3E%3Crect width='200' height='120' fill='%234373aa'/%3E%3C/svg%3E", "label": "검수 화면"}] if index == 1 else [],
+                      "caveat": None, "rev": 1, "confirmed": {"at": "2026-10-01T00:00:00Z", "rev": 1} if index > 1 else None,
+                      "fixOpen": 0, "reopened": None, "from": None, "createdAt": "2026-10-01T00:00:00Z", "reportedAt": "2026-10-01T00:00:00Z",
+                      "display": "confirmed" if index > 1 else "reported"} for index in range(1, 4)]
+        bundle_js = next((bundle / "_expo/static/js/web").glob("ComponentReview-*.js")).read_bytes()
+        match = re.search(rb"const (\w+)=await (\w+)\.getCard\((\w+)\),(\w+)='undefined'==typeof window\?null:new URLSearchParams\(window\.location\?\.search\?\?''\)\.get\('cardSessions'\);if\('public-review-1'===\3", bundle_js)
+        if not match:
+            raise SystemExit("카드 검수 자료를 주입할 getCard 위치를 찾지 못했습니다")
+        detail, api, card_id, params = match.groups()
+        replacement = (b"const " + detail + b"=await " + api + b".getCard(" + card_id + b");if(" + card_id
+                       + b"==='public-review-1')" + detail + b".card.items=" + json.dumps(history_items, ensure_ascii=False).encode()
+                       + b";const " + params + b"='undefined'==typeof window?null:new URLSearchParams(window.location?.search??'').get('cardSessions');if('public-review-1'===" + card_id)
+        substitutions[match.group(0)] = replacement
+
+    with BundleServer(bundle, substitutions) as server, \
             BundleServer(bundle, {BUNDLE_SESSION_PREFIX: long_name}) as long_server, \
             sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
@@ -445,7 +491,7 @@ def main() -> int:
             if args.part in ("all", "round1"):
                 capture_round1(run, long_server.base)
             if args.part in ("all", "round1", "card-history"):
-                capture_card_history(run)
+                capture_card_history(run, include_items=args.part == "card-history")
             if args.part in ("all", "round2"):
                 ipad_parity_round2.capture_all(run)
             if args.part in ("all", "round3"):

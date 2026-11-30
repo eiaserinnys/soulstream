@@ -387,6 +387,14 @@ export function CardDetailContent(props: CardDetailContentProps) {
             onSetTarget={setItemTarget} paneWidth={frameWidth} /> : null}
           {detail && tab === 'comments' ? <>
             <CardTimeline detail={detail} onChooseAnswer={chooseAnswer} questionHandlers={questionHandlers} />
+            {cardItems.length ? <View style={styles.historyItems}>
+              <CardCheckItems key={cardId} cardId={detail.card.id} items={cardItems}
+                pendingConfirmations={itemActions.pendingConfirmations} onConfirm={itemActions.confirm}
+                initiallyConfirmedIds={currentVisit?.initiallyConfirmedIds ?? []}
+                newlyConfirmedIds={currentVisit?.newlyConfirmedIds ?? []}
+                onRecentConfirmation={setRecentConfirmation}
+                onSetTarget={setItemTarget} paneWidth={frameWidth} />
+            </View> : null}
           </> : null}
           {detail && tab === 'notes' ? <CardNotes brief={detail.card.brief} notes={detail.notes ?? []} sessions={detail.sessions} assigneeSessionId={detail.card.assigneeSessionId} /> : null}
           {detail && tab === 'items' && cardItems.length === 0 ? <Text style={styles.empty}>{translate('app-cards:detail.noItems')}</Text> : null}
