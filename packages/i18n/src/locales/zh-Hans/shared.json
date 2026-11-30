@@ -124,9 +124,9 @@
     "quotaExhausted": "已达用量上限",
     "quotaExhaustedNamed": "{{name}} 已达用量上限",
     "quotaExhaustedFiveHour": "已达 5 小时用量上限",
-    "quotaExhaustedFiveHourNamed": "已达 5 小时用量上限（{{name}}）",
+    "quotaExhaustedFiveHourNamed": "已达 5 小时 {{name}} 用量上限",
     "quotaExhaustedSevenDay": "已达 7 天用量上限",
-    "quotaExhaustedSevenDayNamed": "已达 7 天用量上限（{{name}}）"
+    "quotaExhaustedSevenDayNamed": "已达 7 天 {{name}} 用量上限"
   },
   "recurringSchedule": {
     "timeRequired": "请至少选择一个运行时间。",

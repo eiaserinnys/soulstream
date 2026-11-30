@@ -121,12 +121,12 @@
     "limitRejected": "Rejected by usage limit",
     "limitRejectedFiveHour": "Rejected by 5-hour limit",
     "limitRejectedSevenDay": "Rejected by 7-day limit",
-    "quotaExhausted": "Usage limit reached",
-    "quotaExhaustedNamed": "{{name}} usage limit reached",
-    "quotaExhaustedFiveHour": "5-hour usage limit reached",
-    "quotaExhaustedFiveHourNamed": "5-hour usage limit reached ({{name}})",
-    "quotaExhaustedSevenDay": "7-day usage limit reached",
-    "quotaExhaustedSevenDayNamed": "7-day usage limit reached ({{name}})"
+    "quotaExhausted": "Usage limit used up",
+    "quotaExhaustedNamed": "{{name}} used up",
+    "quotaExhaustedFiveHour": "5-hour limit used up",
+    "quotaExhaustedFiveHourNamed": "5-hour {{name}} used up",
+    "quotaExhaustedSevenDay": "7-day limit used up",
+    "quotaExhaustedSevenDayNamed": "7-day {{name}} used up"
   },
   "recurringSchedule": {
     "timeRequired": "Choose at least one run time.",

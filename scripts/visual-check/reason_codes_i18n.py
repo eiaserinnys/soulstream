@@ -88,8 +88,8 @@ EXPECTED = {
         "ko": ["저장했지만 시작하지 못했습니다: Model preset 'claude-opus' is unavailable on node eiaserinnys: 5시간 한도 거부 중 (resets_at: "],
     },
     "models": {
-        "en": ["Rejected by 5-hour limit · Resets", "7-day usage limit reached (Fable) · Resets", "Key not set"],
-        "ja": ["5時間の上限により拒否中", "7日間の使用量の上限に到達（Fable）", "キー未設定"],
+        "en": ["Rejected by 5-hour limit · Resets", "7-day Fable used up · Resets", "Key not set"],
+        "ja": ["5時間の上限により拒否中", "7日Fable上限到達", "キー未設定"],
         "ko": ["5시간 한도 거부 중 ·", "7일 (Fable) 사용량 제한 ·", "키 미설정"],
     },
 }

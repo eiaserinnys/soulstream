@@ -121,12 +121,12 @@
     "limitRejected": "使用量の上限により拒否中",
     "limitRejectedFiveHour": "5時間の上限により拒否中",
     "limitRejectedSevenDay": "7日間の上限により拒否中",
-    "quotaExhausted": "使用量の上限に到達",
-    "quotaExhaustedNamed": "{{name}}の使用量の上限に到達",
-    "quotaExhaustedFiveHour": "5時間の使用量の上限に到達",
-    "quotaExhaustedFiveHourNamed": "5時間の使用量の上限に到達（{{name}}）",
-    "quotaExhaustedSevenDay": "7日間の使用量の上限に到達",
-    "quotaExhaustedSevenDayNamed": "7日間の使用量の上限に到達（{{name}}）"
+    "quotaExhausted": "使用上限に到達",
+    "quotaExhaustedNamed": "{{name}}の上限に到達",
+    "quotaExhaustedFiveHour": "5時間の上限に到達",
+    "quotaExhaustedFiveHourNamed": "5時間{{name}}上限到達",
+    "quotaExhaustedSevenDay": "7日間の上限に到達",
+    "quotaExhaustedSevenDayNamed": "7日{{name}}上限到達"
   },
   "recurringSchedule": {
     "timeRequired": "実行時刻を 1 つ以上選択してください。",
