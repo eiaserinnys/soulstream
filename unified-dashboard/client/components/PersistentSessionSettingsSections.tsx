@@ -42,6 +42,7 @@ export function PersistentSessionSettingsSections({ resource, api, request, deta
     savingDisplayField: details.savingDisplayField,
     errorScope: details.errorScope,
     modelPresetCatalog,
+    listAgents: api.listAgents,
     onFieldChange: details.onFieldChange,
     onSave: () => { void details.save(); },
   };

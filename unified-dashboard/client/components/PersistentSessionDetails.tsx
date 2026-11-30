@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { PersistentTurnUsageMode } from "../../../packages/wire-schema/src/persistent_session_settings";
 import { Button } from "@seosoyoung/soul-ui";
 import type { ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
@@ -227,6 +227,7 @@ export function PersistentSessionDetails({
   modelPresetCatalog,
   weeklyAvailability = [],
   monitoring,
+  listAgents,
   onFieldChange,
   onSave,
   onModelError,
@@ -242,6 +243,8 @@ export function PersistentSessionDetails({
   modelPresetCatalog?: NodeModelPresetCatalog;
   weeklyAvailability?: readonly ModelPresetAvailability[];
   monitoring?: ReactNode;
+  /** Agent profiles of a node; the run node choice offers only nodes that carry this session's profile. */
+  listAgents: PersistentSessionsApi["listAgents"];
   onFieldChange<K extends PersistentSessionDetailsField>(field: K, value: PersistentSessionDetailsDraft[K], options?: { saveImmediately?: boolean }): void;
   onSave(): void;
   onModelError?(message: string): void;
@@ -253,6 +256,16 @@ export function PersistentSessionDetails({
   const showsRecord = section === "record";
   const modelNodeId = draft.modelNode || (resource.node_id ?? "");
   const connectedNodes = useOrchestratorStore((state) => state.nodes);
+  const runnableNodeIds = useRunnableNodeIds({
+    enabled: showsAccount,
+    agentId: resource.agent_id,
+    nodeIds: [...connectedNodes.values()]
+      .filter((node) => node.status === "connected" && node.nodeId !== resource.node_id)
+      .map((node) => node.nodeId)
+      .sort(),
+    listAgents,
+    onError: onModelError,
+  });
   const currentModel = currentModelText(resource, t);
   const pendingValue = pendingText(resource, t);
   const visibleError = error && (section === "all" || !errorScope || section === errorScope) ? error : null;
@@ -271,11 +284,14 @@ export function PersistentSessionDetails({
     value={draft.displayName}
     onChange={(value) => onFieldChange("displayName", value)}
   />;
-  // The node choice shows only when there is a choice: the session's node, the stored node (either may be offline) and connected nodes.
+  // The node choice shows only when there is a choice: the session's node, the stored and chosen nodes (any may be offline)
+  // and connected nodes that carry the session's profile.
+  const storedNodeId = resource.settings.default_model.node_id;
   const nodeOptions = [...new Set([
     ...(modelNodeId ? [modelNodeId] : []),
     ...(resource.node_id ? [resource.node_id] : []),
-    ...[...connectedNodes.values()].filter((node) => node.status === "connected").map((node) => node.nodeId),
+    ...(storedNodeId ? [storedNodeId] : []),
+    ...runnableNodeIds,
   ])].sort();
   const nodeField = nodeOptions.length > 1 ? <CatalogSelectionField
     className="v3-assignment-field"
@@ -418,6 +434,38 @@ function pendingText(session: PersistentSession, t: Translate): string {
   const pending = session.runtime.pending;
   if (!pending) return t("jobs.persistent.noPendingChange");
   return t("jobs.persistent.pendingModel", { model: pending.target_model_preset, effort: pending.target_reasoning_effort ? ` · ${pending.target_reasoning_effort}` : "" });
+}
+
+/** Nodes among nodeIds whose agent list carries agentId. The router skips a node without the profile, so the default model cannot run there. */
+function useRunnableNodeIds({ enabled, agentId, nodeIds, listAgents, onError }: {
+  enabled: boolean;
+  agentId: string | null;
+  nodeIds: readonly string[];
+  listAgents: PersistentSessionsApi["listAgents"];
+  onError?(message: string): void;
+}): string[] {
+  const key = `${agentId ?? ""}\u0000${nodeIds.join("\u0000")}`;
+  const [loaded, setLoaded] = useState<{ key: string; nodeIds: string[] }>({ key: "", nodeIds: [] });
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
+  const requested = useRef(nodeIds);
+  requested.current = nodeIds;
+  useEffect(() => {
+    if (!enabled || !agentId || requested.current.length === 0) return;
+    let active = true;
+    void Promise.all(requested.current.map(async (nodeId) => {
+      try {
+        return (await listAgents(nodeId)).some((agent) => agent.id === agentId) ? nodeId : null;
+      } catch (caught) {
+        if (active) onErrorRef.current?.(errorMessage(caught));
+        return null;
+      }
+    })).then((found) => {
+      if (active) setLoaded({ key, nodeIds: found.filter((nodeId): nodeId is string => nodeId !== null) });
+    });
+    return () => { active = false; };
+  }, [agentId, enabled, key, listAgents]);
+  return loaded.key === key ? loaded.nodeIds : [];
 }
 
 function sameModel(a: ModelSelection, b: ModelSelection) {

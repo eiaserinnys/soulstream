@@ -305,7 +305,11 @@ test('saves the effort chosen below the default model and starts another model o
 });
 
 test('chooses the node the default model runs on and saves that node with a model from it', async () => {
-  api.listNodes.mockResolvedValue({ nodes: [{ nodeId: 'node-a' }, { nodeId: 'node-b' }] });
+  api.listNodes.mockResolvedValue({ nodes: [{ nodeId: 'node-a' }, { nodeId: 'node-b' }, { nodeId: 'node-c' }] });
+  // node-c lacks the session's profile, so the default model could not run there.
+  api.listNodeAgents.mockImplementation(async (nodeId: string) => ({
+    agents: nodeId === 'node-c' ? [{ id: 'agent-b', name: '에이전트 B' }] : [{ id: 'agent-a', name: '에이전트 A' }],
+  }));
   api.listModelPresets.mockImplementation(async (nodeId: string) => ({
     model_presets: nodeId === 'node-b' ? effortPresets.filter((preset) => preset.id === 'model-b') : effortPresets,
   }));
@@ -316,6 +320,8 @@ test('chooses the node the default model runs on and saves that node with a mode
 
   // node-b has no 모델 A, so the model has to be chosen again from node-b's list.
   fireEvent.press(await screen.findByText('node-b'));
+  expect(api.listNodeAgents).toHaveBeenCalledWith('node-c');
+  expect(screen.queryByText('node-c')).toBeNull();
   await waitFor(() => expect(api.listModelPresets).toHaveBeenCalledWith('node-b'));
   expect(await screen.findByText('기본 모델을 선택해야 저장할 수 있습니다.')).toBeTruthy();
   expect(screen.queryByText('모델 A')).toBeNull();

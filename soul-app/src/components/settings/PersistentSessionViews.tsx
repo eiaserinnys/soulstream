@@ -230,15 +230,25 @@ export function PersistentSessionEditor({
     return () => { active = false; };
   }, [serverUrl, nodeId, sessionId, defaults, targetsReload, createApi]);
 
-  // Editing only: connected nodes the default model can run on. Without the list the session's own and stored nodes remain.
+  // Editing only: connected nodes the default model can run on, which are those carrying the session's profile (the router
+  // skips the rest). Without the lists the session's own and stored nodes remain.
+  const sessionAgentId = session?.agent_id ?? '';
   useEffect(() => {
-    if (!serverUrl || !sessionId) return;
+    if (!serverUrl || !sessionId || !sessionAgentId) return;
     let active = true;
-    void Promise.resolve().then(() => createApi(serverUrl).listNodes())
-      .then((result) => { if (active) setNodeIds(result.nodes.map((node) => node.nodeId)); })
+    const api = createApi(serverUrl);
+    void Promise.resolve().then(() => api.listNodes())
+      .then((result) => Promise.all(result.nodes.map((node) => node.nodeId).filter((id) => id !== nodeId).map(async (id) => {
+        try {
+          return (await api.listNodeAgents(id)).agents.some((agent) => agent.id === sessionAgentId) ? id : null;
+        } catch {
+          return null;
+        }
+      })))
+      .then((found) => { if (active) setNodeIds(found.filter((id): id is string => id !== null)); })
       .catch(() => { if (active) setNodeIds([]); });
     return () => { active = false; };
-  }, [serverUrl, sessionId, createApi]);
+  }, [serverUrl, sessionId, sessionAgentId, nodeId, createApi]);
 
   // A default model on another node is chosen from that node's models; one that node lacks has to be chosen again.
   const remoteNode = session && draft.modelNode && draft.modelNode !== nodeId ? draft.modelNode : null;
@@ -259,7 +269,9 @@ export function PersistentSessionEditor({
   }, [serverUrl, remoteNode, createApi, targetsReload]); // eslint-disable-line react-hooks/exhaustive-deps
   const modelPresets = remoteNode ? nodePresets?.nodeId === remoteNode ? nodePresets.presets : [] : presets;
   const modelPresetsLoading = Boolean(remoteNode) && nodePresets?.nodeId !== remoteNode && !nodePresetsError;
-  const nodeOptions = session ? [...new Set([draft.modelNode, session.node_id ?? '', ...nodeIds].filter(Boolean))].sort() : [];
+  const nodeOptions = session
+    ? [...new Set([draft.modelNode, session.node_id ?? '', session.settings.default_model.node_id ?? '', ...nodeIds].filter(Boolean))].sort()
+    : [];
 
   const update = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
   // The recorded effort belongs to the recorded model on the recorded node; anything else starts on its own default.

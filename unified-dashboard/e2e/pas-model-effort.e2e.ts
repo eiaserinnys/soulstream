@@ -12,6 +12,7 @@ const presets = [
 ].map(preset => ({ ...preset, backend: "sample", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false }));
 /** The QA fixtures' connected node; here it offers a model the session's own node lacks. */
 const remoteNode = "eiaserinnys";
+const bareNode = "bare-node";
 const remotePresets = [
   { id: "delta", label: "모델 델타", supported_efforts: ["low", "high", "max"], default_effort: "high" },
   { id: "beta", label: "모델 베타", supported_efforts: ["low", "medium", "high"], default_effort: "medium" },
@@ -35,6 +36,15 @@ async function prepare(page: Page, width: number, theme: "dark" | "light" = "dar
   await page.route("**/api/nodes/primary-node/model-presets", route => route.fulfill({ json: { model_presets: presets } }));
   await page.route(`**/api/nodes/${remoteNode}/model-presets`, route => route.fulfill({ json: { model_presets: remotePresets } }));
   await page.route("**/api/nodes/primary-node/agents", route => route.fulfill({ json: { agents: [{ id: "seosoyoung", name: "서소영", backend: "claude" }] } }));
+  // Three connected nodes; bareNode lacks the session's profile, so the default model cannot run there.
+  await page.route("**/api/nodes/stream", route => route.fulfill({
+    headers: { "content-type": "text/event-stream" },
+    body: `event: snapshot\ndata: ${JSON.stringify(["primary-node", remoteNode, bareNode].map(nodeId => ({
+      nodeId, host: "127.0.0.1", port: 4105, status: "connected", capabilities: {}, connectedAt: 0, sessionCount: 0,
+    })))}\n\n`,
+  }));
+  await page.route(`**/api/nodes/${remoteNode}/agents`, route => route.fulfill({ json: { agents: [{ id: "seosoyoung", name: "서소영", backend: "claude" }] } }));
+  await page.route(`**/api/nodes/${bareNode}/agents`, route => route.fulfill({ json: { agents: [{ id: "roselin", name: "로젤린", backend: "claude" }] } }));
   await page.route("**/api/persistent-sessions/pas-1/instructions", route => route.fulfill({ json: { instructions: [] } }));
 
   let saved: Selection = initial;

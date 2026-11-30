@@ -188,7 +188,7 @@ describe("PersistentSessionsTab", () => {
   });
 
   it("lists the default model from the chosen run node and saves that node with it", async () => {
-    useOrchestratorStore.getState().setNodes(["node-a", "node-b"].map((nodeId) => ({
+    useOrchestratorStore.getState().setNodes(["node-a", "node-b", "node-c"].map((nodeId) => ({
       nodeId, host: "127.0.0.1", port: 4105, status: "connected" as const, capabilities: {}, connectedAt: 0, sessionCount: 0,
     })));
     const { request, calls } = server();
@@ -196,6 +196,8 @@ describe("PersistentSessionsTab", () => {
     await waitFor(() => expect(buttonContaining("리뷰 관제")).toBeDefined());
     flushSync(() => buttonContaining("리뷰 관제")?.click());
     await waitFor(() => expect(nodeSelect()?.value).toBe("node-a"));
+    // node-c lacks the session's profile, so the default model could not run there.
+    await waitFor(() => expect([...nodeSelect()!.options].map((option) => option.value)).toEqual(["node-a", "node-b"]));
     expect(modelSelect()?.dataset.node).toBe("node-a");
     await waitFor(() => expect(effortSelect()?.value).toBe("high"));
     setSelect("추론 강도 선택", "low");
@@ -581,7 +583,8 @@ function server(options: ServerOptions = {}) {
     const path = String(input);
     const method = init?.method ?? "GET";
     const body = typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, any> : undefined;
-    if (path === "/api/nodes/node-a/agents") return json({ agents: [{ id: "agent-a", name: "에이전트 A" }] });
+    if (path === "/api/nodes/node-a/agents" || path === "/api/nodes/node-b/agents") return json({ agents: [{ id: "agent-a", name: "에이전트 A" }] });
+    if (path === "/api/nodes/node-c/agents") return json({ agents: [{ id: "agent-other", name: "다른 에이전트" }] });
     // 선택한 세션의 상세가 함께 읽는 지속 지시, 기록, 줄거리, 모델 목록. 이 시험들의 관심사가 아니라 빈 응답으로 둔다.
     if (method === "GET" && /^\/api\/persistent-sessions\/[^/]+\/instructions$/.test(path)) return json({ instructions: [] });
     if (method === "GET" && /^\/api\/sessions\/[^/]+\/timeline/.test(path)) return json({ messages: [], next_cursor: null });

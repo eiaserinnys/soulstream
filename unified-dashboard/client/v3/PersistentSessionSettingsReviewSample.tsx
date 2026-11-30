@@ -60,6 +60,9 @@ const modelAvailability: ModelPresetAvailability[] = [
     weekly_headroom: { status: "ok", headroom: -56.6, remaining_percent: 21, window_remaining_percent: 77.6, resets_at: null, observed_at: "2026-10-06T02:01:00.000Z", quota_label: "7일" } },
 ];
 
+/** Both sample nodes carry the sample session's profile. */
+const listSampleAgents = async () => [{ id: resource.agent_id ?? "", name: resource.agent_name ?? "" }];
+
 export function PersistentSessionSettingsReviewSample() {
   const [draft, setDraft] = useState(() => persistentSessionDetailsDraft(resource));
   const [remoteDraft, setRemoteDraft] = useState(() => persistentSessionDetailsDraft(remoteResource));
@@ -105,6 +108,7 @@ export function PersistentSessionSettingsReviewSample() {
       error={null}
       modelPresetCatalog={modelPresetCatalog}
       weeklyAvailability={modelAvailability}
+      listAgents={listSampleAgents}
       onFieldChange={(field, value) => setDraft((current) => ({ ...current, [field]: value }))}
       onSave={() => undefined}
     />
@@ -118,6 +122,7 @@ export function PersistentSessionSettingsReviewSample() {
         section="account"
         modelPresetCatalog={modelPresetCatalog}
         weeklyAvailability={modelAvailability}
+        listAgents={listSampleAgents}
         onFieldChange={(field, value) => setRemoteDraft((current) => ({ ...current, [field]: value }))}
         onSave={() => undefined}
       />

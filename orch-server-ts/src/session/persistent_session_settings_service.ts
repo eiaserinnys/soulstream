@@ -459,14 +459,26 @@ export class PersistentSessionSettingsService {
         ? null
         : { model_preset: current.model_preset, reasoning_effort: current.reasoning_effort });
     const samePreset = existing?.model_preset === requested.model_preset;
-    // The screens send no node; changing only the effort keeps the stored target node, as a null effort keeps the stored effort.
+    // A save without a node changes only the effort: it keeps the stored target node, as a null effort keeps the stored effort.
     const keptNode = samePreset && requested.node_id === undefined && existing?.node_id !== undefined
       ? { ...requested, node_id: existing.node_id }
       : requested;
+    const targetNodeId = keptNode.node_id ?? nodeId;
+    // The same preset on another node is another choice: it starts from that node's default effort.
+    const sameChoice = samePreset && targetNodeId === (existing?.node_id ?? nodeId);
+    if (!sameChoice && targetNodeId !== nodeId) {
+      // The router skips a node without the session's profile, so a choice there would never run.
+      const agentId = typeof row.agent_id === "string" ? row.agent_id : "";
+      const profiles = await this.deps.profiles.listAgentProfiles(targetNodeId);
+      if (!agentId || profiles === undefined || !(agentId in profiles)) {
+        throw new PersistentSessionApiError(422, "INVALID_MODEL_NODE",
+          `Node ${targetNodeId} cannot run this session: agent profile ${agentId || "(none)"} is not installed there`);
+      }
+    }
     return this.normalizeModel(nodeId, keptNode, {
-      requireAvailable: !samePreset,
+      requireAvailable: !sameChoice,
       allowLimitRejected: true,
-      keepEffort: samePreset ? existing?.reasoning_effort ?? null : undefined,
+      keepEffort: sameChoice ? existing?.reasoning_effort ?? null : undefined,
     });
   }
 
