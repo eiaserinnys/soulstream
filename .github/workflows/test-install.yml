@@ -39,6 +39,8 @@ on:
       - 'deploy/database-release-*.json'
       - 'deploy/tests/**'
       - 'pnpm-workspace.yaml'
+      - 'packages/i18n/src/locales/*/settings.json'
+      - 'unified-dashboard/client/components/config/configTabs.ts'
       - '.github/workflows/test-install.yml'
   pull_request:
     paths:
@@ -74,6 +76,8 @@ on:
       - 'deploy/database-release-*.json'
       - 'deploy/tests/**'
       - 'pnpm-workspace.yaml'
+      - 'packages/i18n/src/locales/*/settings.json'
+      - 'unified-dashboard/client/components/config/configTabs.ts'
       - '.github/workflows/test-install.yml'
   workflow_dispatch:
 
