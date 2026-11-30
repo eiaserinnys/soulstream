@@ -57,7 +57,7 @@ async function main() {
         await page.getByTestId('settings-category-persistent').click();
       };
 
-      // 편집: 효과 없는 예시 모델은 줄을 그리지 않고, effort가 있는 모델을 고르면 그 모델의 기본값이 고른 상태로 보인다.
+      // 편집: 추론 강도 값이 없는 예시 모델은 줄을 그리지 않고, 값이 있는 모델을 고르면 그 모델의 기본값이 고른 상태로 보인다.
       await open();
       await page.getByTestId('persistent-session-review-pas-1').click();
       const editor = page.getByTestId('persistent-session-editor');
@@ -65,7 +65,7 @@ async function main() {
       const account = page.getByTestId('persistent-editor-area-account');
       await account.getByText('기본 모델', { exact: true }).first().waitFor();
       const effortLabel = account.getByText('추론 강도', { exact: true });
-      assert.equal(await effortLabel.count(), 0, '효과 목록이 없는 모델에는 추론 강도 줄이 없어야 합니다.');
+      assert.equal(await effortLabel.count(), 0, '추론 강도 값이 없는 모델에는 추론 강도 줄이 없어야 합니다.');
       await chooseModel(page, 'Claude Opus');
       await effortLabel.first().waitFor();
       assert.ok(await account.getByText('X High').count(), 'Opus 예시의 기본값 X High가 보여야 합니다.');
