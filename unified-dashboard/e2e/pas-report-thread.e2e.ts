@@ -235,6 +235,7 @@ async function openScreen(page: Page, width: number, theme: Theme, options: { he
       await expect(page.getByTestId(`report-sheet-${entries[index].key}`)).toHaveAttribute("data-current", "true");
       await expect.poll(() => track.evaluate((node, target) => Math.abs(node.scrollLeft - node.clientWidth * target), index)).toBeLessThan(1);
     }
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   }
   return harness;
 }
