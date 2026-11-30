@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { Folder } from '../../api/types';
@@ -26,6 +27,7 @@ export function ProjectTreeSheet({
   onSelectFolder?: (folder: Folder) => void;
   onManage?: (folder: Folder, projectPageId: string) => void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const planner = useMemo(() => createPlannerVisualRoles(t), [t]);
   const styles = useMemo(() => makeStyles(t), [t]);
@@ -57,7 +59,7 @@ export function ProjectTreeSheet({
                 {treeRow.hasChildren ? (
                   <TouchableOpacity
                     testID={`project-disclosure-${folder.id}`}
-                    accessibilityLabel={`${folder.name} ${treeRow.isExpanded ? '접기' : '펼치기'}`}
+                    accessibilityLabel={translate(treeRow.isExpanded ? 'folders:common.collapseNamed' : 'folders:common.expandNamed', { name: folder.name })}
                     accessibilityState={{ expanded: treeRow.isExpanded }}
                     style={styles.disclosureAction}
                     onPress={(event) => {
@@ -90,14 +92,14 @@ export function ProjectTreeSheet({
                 </Text>
                 {!projectPageId && !onSelectFolder ? (
                   <Text style={styles.missing} numberOfLines={1}>
-                    프로젝트 페이지 연결이 필요합니다.
+                    {translate('app-planner:row.projectPageRequired')}
                   </Text>
                 ) : null}
               </View>
               {sidebar ? null : projectPageId && onManage ? (
                 <TouchableOpacity
                   testID={`project-menu-${folder.id}`}
-                  accessibilityLabel={`${folder.name} 관리`}
+                  accessibilityLabel={translate('app-planner:row.manageNamed', { name: folder.name })}
                   style={styles.action}
                   onPress={(event) => {
                     event?.stopPropagation?.();

@@ -47,6 +47,7 @@ import {
 } from './plannerActionModels';
 import { createPlannerCatalogActions } from './plannerCatalogActions';
 import { captureAuthScope, useAuthScopeGeneration } from '../lib/auth-scope';
+import { translate } from '../i18n/appI18n';
 
 export function usePlannerActions(api: ApiClient | null, requestedScopeGeneration?: string) {
   const currentScopeGeneration = useAuthScopeGeneration();
@@ -64,11 +65,11 @@ export function createPlannerActions(
   const isCurrent = () => isPlannerStoreScopeCurrent(scopeGeneration)
     && isSessionStoreScopeCurrent(scopeGeneration);
   const assertCurrent = () => {
-    if (!isCurrent()) throw new Error('인증 범위가 변경되어 이전 폴더 요청을 취소했습니다.');
+    if (!isCurrent()) throw new Error(translate('app-planner:error.staleFolderRequest'));
   };
   const requireApi = () => {
     assertCurrent();
-    if (!api) throw new Error('서버 연결을 먼저 설정해 주세요.');
+    if (!api) throw new Error(translate('app-settings:ownedAgentsSettingsSection.setUpAServerConnectionFirst'));
     return api;
   };
   const plannerSnapshot = (): PlannerProjectionState => {
@@ -258,7 +259,7 @@ export function createPlannerActions(
         mutate: () => client.plannerMutations.createFolderSession({ ...input, pageAnchor: anchor }),
         merge: (response) => {
           const sessionId = response.agentSessionId;
-          if (!sessionId) throw new Error('세션 생성 응답에 ID가 없습니다.');
+          if (!sessionId) throw new Error(translate('app-planner:error.sessionIdMissing'));
           let next = deleteFolderSessionProjection(plannerSnapshot(), tempId);
           next = addFolderSessionProjection(next, input.folder.page.id, {
             ...pending,

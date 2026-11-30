@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/appI18n';
 import type { Folder } from '../../api/types';
 import type { InitialFolderContext } from '../../api/initialFolderContext';
 
@@ -31,8 +32,8 @@ export function buildNewFolderSubmission(input: {
   initialContext: InitialFolderContext;
 }) {
   const title = input.title.trim();
-  if (!title) throw new Error('폴더 이름을 입력해 주세요.');
-  if (input.parent === undefined) throw new Error('폴더를 만들 상위 폴더를 선택해 주세요.');
+  if (!title) throw new Error(translate('app-planner:error.folderNameRequired'));
+  if (input.parent === undefined) throw new Error(translate('app-planner:error.parentRequired'));
   return {
     title,
     description: input.description,

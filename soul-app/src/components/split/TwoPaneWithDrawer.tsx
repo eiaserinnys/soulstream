@@ -205,11 +205,11 @@ export function TwoPaneWithDrawer() {
 
   const rootScreen: PhoneRailAction[] = showRootNavigation ? [
     ...(board ? [
-      { id: 'create', label: '드래프트 카드 추가', icon: 'add-outline' as const, onPress: () => mainRef.current?.openCreate() },
-      { id: 'completed', label: '완료·취소 숨김', menuLabel: cardDisplay.includeCompleted ? '완료 카드 숨기기' : '완료 카드 보이기',
+      { id: 'create', label: translate('app-shell:phoneCardHome.addDraftCard'), icon: 'add-outline' as const, onPress: () => mainRef.current?.openCreate() },
+      { id: 'completed', label: translate('cards:hideCompletedAndCancelled'), menuLabel: translate(cardDisplay.includeCompleted ? 'app-shell:phoneCardHome.hideCompletedCards' : 'app-shell:phoneCardHome.showCompletedCards'),
         icon: cardDisplay.includeCompleted ? 'eye-outline' as const : 'eye-off-outline' as const,
         selected: !cardDisplay.includeCompleted, onPress: () => cardDisplay.onChange(!cardDisplay.includeCompleted) },
-      { id: 'expand', label: '보드 확대', icon: 'expand-outline' as const, onPress: () => mainRef.current?.openExpanded() },
+      { id: 'expand', label: translate('cards:expandBoard'), icon: 'expand-outline' as const, onPress: () => mainRef.current?.openExpanded() },
     ] : []),
     { id: 'search', label: translate(searchActive ? 'app-shell:tabletSearch.close' : 'sessions:sessionSearch'), icon: 'search-outline', selected: searchActive,
       onPress: () => {
@@ -220,19 +220,19 @@ export function TwoPaneWithDrawer() {
           useSearchStore.getState().openTabletSearch();
         }
       } },
-    ...(activeSection.kind === 'project' ? [{ id: 'view', kind: 'view' as const, label: board ? '기존 보기' : '카드 보드',
+    ...(activeSection.kind === 'project' ? [{ id: 'view', kind: 'view' as const, label: translate(board ? 'app-shell:tabletCardView.existing' : 'app-shell:tabletCardView.board'),
       icon: board ? 'list-outline' as const : 'grid-outline' as const,
       onPress: () => useUIStore.getState().setMainPaneView(activeSection.folderId, board ? 'existing' : 'board') }] : []),
   ] : [];
   const feedSelected = feedOpen && !searchActive;
   const rootNav: PhoneRailAction[] = showRootNavigation ? [
-    ...(persistentHost && navigation ? [{ id: 'pas', kind: 'nav' as const, label: '영구 세션 열기', icon: 'person-circle-outline' as const,
+    ...(persistentHost && navigation ? [{ id: 'pas', kind: 'nav' as const, label: translate('persistent:session.open'), icon: 'person-circle-outline' as const,
       onPress: () => { void persistentHost.requestEntry(() => navigation.navigate('PersistentSession' as never)); } }] : []),
-    { id: 'drawer', kind: 'nav', label: drawerOpen ? '폴더 닫기' : ROOT_SECTION_CONFIG.FolderTab.title,
-      menuLabel: drawerOpen ? '폴더 닫기' : '폴더 열기', icon: ROOT_SECTION_CONFIG.FolderTab.icon,
+    { id: 'drawer', kind: 'nav', label: drawerOpen ? translate('app-planner:split.closeFolders') : ROOT_SECTION_CONFIG.FolderTab.title,
+      menuLabel: translate(drawerOpen ? 'app-planner:split.closeFolders' : 'app-planner:split.openFolders'), icon: ROOT_SECTION_CONFIG.FolderTab.icon,
       selected: drawerOpen, onPress: toggleDrawer },
-    { id: 'feed', kind: 'nav', label: feedSelected ? '피드 닫기' : ROOT_SECTION_CONFIG.FeedTab.title,
-      menuLabel: feedSelected ? '피드 닫기' : '피드 열기', icon: ROOT_SECTION_CONFIG.FeedTab.icon,
+    { id: 'feed', kind: 'nav', label: feedSelected ? translate('app-planner:split.closeFeed') : ROOT_SECTION_CONFIG.FeedTab.title,
+      menuLabel: translate(feedSelected ? 'app-planner:split.closeFeed' : 'app-planner:split.openFeed'), icon: ROOT_SECTION_CONFIG.FeedTab.icon,
       selected: feedSelected, onPress: toggleFeed },
     { id: 'settings', kind: 'settings', label: ROOT_SECTION_CONFIG.SettingsTab.title, icon: ROOT_SECTION_CONFIG.SettingsTab.icon,
       onPress: () => useUIStore.getState().openSettings() },
@@ -364,7 +364,7 @@ export function TwoPaneWithDrawer() {
       </TabletSafeAreaFrame>
     </SafeAreaView>
     {screenFocused && topBandMain && showRootNavigation && !cardBoardExpanded && !settingsVisible ? <View
-      testID="duo-top-band" accessibilityRole="toolbar" accessibilityLabel="메인 도구" pointerEvents="box-none"
+      testID="duo-top-band" accessibilityRole="toolbar" accessibilityLabel={translate('app-planner:split.mainTools')} pointerEvents="box-none"
       style={{ position: 'absolute', top: DUO_TOP_BAND_STATUS_CENTER_Y - RAIL_CAPSULE_WIDTH / 2,
         left: insets.left + t.tabletShell.outerInset, flexDirection: 'row', gap: t.uiSpacing.sm }}>
       {layout.nav.length ? <RailCapsule direction="row" testID="duo-top-band-navigation-capsule">

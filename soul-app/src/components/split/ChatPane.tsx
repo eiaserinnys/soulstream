@@ -61,8 +61,8 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
   const showDetails = details !== null && details.sessionId === sessionId && details.visible;
   useEffect(() => { setFilesOpen(false); }, [sessionId]);
   useRegisterDuoRailOverride('chat-pane-files', duo && active && filesOpen, [
-    { id: 'back', label: '대화로 돌아가기', icon: 'chevron-back', onPress: () => setFilesOpen(false) },
-    { id: 'refresh', label: '다시 읽기', icon: 'refresh', disabled: !filesHeader || filesHeader.disabled, onPress: () => { if (filesHeader && !filesHeader.disabled) filesHeader.refresh(); } },
+    { id: 'back', label: translate('app-planner:split.backToChat'), icon: 'chevron-back', onPress: () => setFilesOpen(false) },
+    { id: 'refresh', label: translate('sessions:refreshFiles'), icon: 'refresh', disabled: !filesHeader || filesHeader.disabled, onPress: () => { if (filesHeader && !filesHeader.disabled) filesHeader.refresh(); } },
   ]);
   const focusEventId = useUIStore((s) => independentSession ? null : s.focusEventId);
   const storyOpenRequestId = useUIStore((s) => independentSession ? null : s.storyOpenRequestId);
@@ -86,7 +86,7 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
         style={styles.headerSurface}
       >
         {filesOpen && sessionId ? <>
-          <LiquidGlassButton iconOnly variant="plain" accessibilityLabel="대화로 돌아가기" onPress={() => setFilesOpen(false)}><Ionicons name="arrow-back" size={t.iconSize.navigation} color={t.colors.textPrimary} /></LiquidGlassButton>
+          <LiquidGlassButton iconOnly variant="plain" accessibilityLabel={translate('app-planner:split.backToChat')} onPress={() => setFilesOpen(false)}><Ionicons name="arrow-back" size={t.iconSize.navigation} color={t.colors.textPrimary} /></LiquidGlassButton>
           <FilesTitle header={filesHeader} /><View style={styles.spacer} /><RefreshButton header={filesHeader} />
         </> : <>
         {!duo ? headerLeading : null}
@@ -98,9 +98,9 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
             </Text>
             <View style={styles.spacer} />
             {presentation === 'manuscript' ? <LiquidGlassButton iconOnly variant={showDetails ? 'paper' : 'plain'} accessibilityLabel={translate('sessions:workDetails')} accessibilityState={{ selected: showDetails }} style={showDetails ? { backgroundColor: t.colors.secondaryAction, borderColor: t.colors.textMuted } : undefined} contentStyle={showDetails ? { backgroundColor: t.colors.secondaryAction } : undefined} onPress={() => setDetails({ sessionId, visible: !showDetails })}><Ionicons name="list-outline" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton> : null}
-            <LiquidGlassButton iconOnly variant="plain" accessibilityLabel="세션 파일" onPress={() => setFilesOpen(true)}><Ionicons name="folder-open-outline" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton>
+            <LiquidGlassButton iconOnly variant="plain" accessibilityLabel={translate('sessions:sessionFiles')} onPress={() => setFilesOpen(true)}><Ionicons name="folder-open-outline" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton>
             <View ref={sessionMenuAnchor} collapsable={false}>
-              <LiquidGlassButton iconOnly variant="plain" accessibilityLabel="세션 메뉴" onPress={() => menus.openSessionMenu({
+              <LiquidGlassButton iconOnly variant="plain" accessibilityLabel={translate('app-shell:chatScreen.sessionMenu')} onPress={() => menus.openSessionMenu({
                 sessionId,
                 anchor: Platform.OS === 'ios' ? findNodeHandle(sessionMenuAnchor.current) ?? undefined : undefined,
               })}><Ionicons name="ellipsis-horizontal" color={t.colors.accent} size={t.iconSize.navigation} /></LiquidGlassButton>
@@ -110,7 +110,7 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
               testID="tablet-chat-close"
               style={styles.closeButton}
               onPress={onClose ?? (() => useUIStore.getState().setActiveSessionId(null))}
-              accessibilityLabel="챗 닫기"
+              accessibilityLabel={translate('app-cards:folder.closeChat')}
             >
               <Ionicons
                 name="close-outline"
@@ -126,7 +126,7 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
               color={t.colors.textMuted}
               size={t.iconSize.standard}
             />
-            <Text style={styles.titleEmpty}>채팅</Text>
+            <Text style={styles.titleEmpty}>{translate('folders:mobile.chat')}</Text>
           </>
         )}
         </>}

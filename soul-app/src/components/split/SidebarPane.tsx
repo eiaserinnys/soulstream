@@ -127,9 +127,9 @@ export function SidebarPane({
     try {
       await starred.moveFolderOrder(sourcePageId, beforePageId);
     } catch (cause) {
-      reportPlannerError('작업을 완료하지 못했습니다.')(cause);
+      reportPlannerError(translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'))(cause);
     }
-  }, [starred.moveFolderOrder]);
+  }, [starred.moveFolderOrder, translate]);
 
   return (
     <>

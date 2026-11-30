@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActionSheetIOS, Text } from 'react-native';
 import type { ApiClient } from '../../api/client';
 import { nodeDisplayName, type FolderExecutionDefaults } from '../../lib/folder-settings';
@@ -29,6 +30,7 @@ export function FolderDefaultsFields({ api, initial, disabled, onChange }: {
   disabled?: boolean;
   onChange(change: FolderDefaultsFieldsChange): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const opening = useRef(initial).current;
@@ -73,13 +75,13 @@ export function FolderDefaultsFields({ api, initial, disabled, onChange }: {
       if (!picked.cancelled) selection.setSelectedModelPresetId(picked.modelPresetId);
     });
   };
-  const unset = <Text style={{ color: t.colors.textTertiary }}>선택</Text>;
+  const unset = <Text style={{ color: t.colors.textTertiary }}>{translate('app-planner:settings.choose')}</Text>;
   return <GroupedGlassSheet testID="folder-defaults-fields">
-    <SessionSelectionRow testID="folder-defaults-node" label="노드" accessibilityLabel="기본 노드" styles={styles}
+    <SessionSelectionRow testID="folder-defaults-node" label={translate('folders:settings.node')} accessibilityLabel={translate('app-planner:settings.defaultNode')} styles={styles}
       value={node ? nodeDisplayName(node, selection.nodes) : unset} disabled={disabled} onPress={pickNode} />
-    <SessionSelectionRow testID="folder-defaults-agent" label="에이전트" accessibilityLabel="기본 에이전트" styles={styles}
+    <SessionSelectionRow testID="folder-defaults-agent" label={translate('cards:agent')} accessibilityLabel={translate('app-planner:settings.defaultAgent')} styles={styles}
       value={agent ? selectedAgent?.name || agent : unset} disabled={disabled || !node} onPress={pickAgent} />
-    <SessionSelectionRow testID="folder-defaults-model" label="모델" accessibilityLabel="기본 모델" styles={styles} valueLines={2}
+    <SessionSelectionRow testID="folder-defaults-model" label={translate('cards:model')} accessibilityLabel={translate('cards:defaultModel')} styles={styles} valueLines={2}
       value={agent || model ? <SelectedModelPresetName selection={selection} /> : unset} disabled={disabled || !node} onPress={pickModel} />
   </GroupedGlassSheet>;
 }

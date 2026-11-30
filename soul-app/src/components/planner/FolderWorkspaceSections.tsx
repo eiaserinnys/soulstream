@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { ApiClient } from '../../api/client';
 import type { PlannerFolderDetail } from '../../api/plannerTypes';
@@ -30,6 +31,7 @@ export function FolderWorkspaceSections({
   newFolderDraft: { parentPageId: string } | null;
   onNewFolderDraftChange(draft: { parentPageId: string } | null): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const menus = usePlannerContextMenus(api);
@@ -41,8 +43,8 @@ export function FolderWorkspaceSections({
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {!detail && loading ? <FrameLoading testID="folder-sections-loading" inline /> : null}
       <View style={styles.section}>
-        <PlannerSectionHeader title="하위 폴더" testID="planner-section-header-subfolders"
-          actionLabel="새 폴더"
+        <PlannerSectionHeader title={translate('folders:workspace.subfolders')} testID="planner-section-header-subfolders"
+          actionLabel={translate('folders:common.newFolder')}
           onAction={() => onNewFolderDraftChange({ parentPageId: folder.projectPageId! })} />
         <GroupedGlassSheet testID="folder-child-sheet">
           {parentFolder?.projectPageId && onOpenFolder ? (
@@ -66,7 +68,7 @@ export function FolderWorkspaceSections({
         </GroupedGlassSheet>
         {detail?.subfolders.nextCursor ? (
           <TouchableOpacity style={styles.action} onPress={loadMoreSubfolders}>
-            <Text style={styles.link}>하위 폴더 더 보기</Text>
+            <Text style={styles.link}>{translate('folders:workspace.moreSubfolders')}</Text>
           </TouchableOpacity>
         ) : null}
       </View>

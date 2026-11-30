@@ -1,4 +1,5 @@
 import * as Crypto from 'expo-crypto';
+import { translate } from '../i18n/appI18n';
 import type { PlannerBlock, PlannerFolder } from './plannerTypes';
 import type { FolderMutationResult } from './types';
 import type { FolderSnapshot } from './cardTypes';
@@ -79,7 +80,7 @@ export function createPlannerMutationPort(api: PlannerMutationApi) {
     },
 
     completeFolder: (folder: PlannerFolder) => {
-      if (!folder.folderSummary) throw new Error('폴더 정보를 찾을 수 없습니다.');
+      if (!folder.folderSummary) throw new Error(translate('app-planner:error.folderInfoMissing'));
       return api.setFolderStatus(
         requirePlannerFolderId(folder),
         'completed', folder.folderSummary.version,
@@ -106,13 +107,13 @@ export function createPlannerMutationPort(api: PlannerMutationApi) {
     ) => moveFolderParent(api, folder, target),
 
     createRootFolder: (name: string) => api.createFolder({
-      name: requiredText(name, '프로젝트 이름'),
+      name: requiredText(name, 'app-planner:error.projectNameRequired'),
       idempotencyKey: operationId('project-create'),
     }),
     renameFolder: async (folderId: string, name: string) => {
       const snapshot = await api.getFolderSnapshot(folderId);
       const response = await api.updateFolder(folderId, {
-        name: requiredText(name, '프로젝트 이름'),
+        name: requiredText(name, 'app-planner:error.projectNameRequired'),
         expectedVersion: snapshot.folder.version,
         idempotencyKey: operationId('project-rename'),
       });
@@ -130,7 +131,7 @@ export function createPlannerMutationPort(api: PlannerMutationApi) {
           properties: {}, collapsed: false,
         }]));
         const blockId = result.tempIdMapping[tempId];
-        if (!blockId) throw new Error('새 세션 page anchor 블록 ID를 받지 못했습니다.');
+        if (!blockId) throw new Error(translate('app-planner:error.noSessionAnchor'));
         return { pageId, blockId, expectedVersion: result.page.version };
       },
     ),
@@ -149,7 +150,7 @@ export function createPlannerMutationPort(api: PlannerMutationApi) {
     }) => {
       const folderId = requirePlannerFolderId(input.folder);
       return api.createSession({
-        prompt: requiredText(input.prompt, '프롬프트'),
+        prompt: requiredText(input.prompt, 'app-planner:error.promptRequired'),
         ...(input.nodeId ? { nodeId: input.nodeId } : {}),
         ...(input.agentId ? { agentId: input.agentId } : {}),
         ...(input.modelPreset ? { modelPreset: input.modelPreset } : {}),
@@ -176,7 +177,7 @@ export function createPlannerMutationPort(api: PlannerMutationApi) {
     moveFolderSession: (sessionId: string, targetFolderId: string) =>
       api.moveBoardItemToFolder(
         `session:${sessionId}`,
-        requiredText(targetFolderId, '폴더 ID'),
+        requiredText(targetFolderId, 'app-planner:error.targetFolderRequired'),
         operationId('session-move-folder'),
       ),
     acknowledgeFolderSession: (sessionId: string) => api.acknowledgeSessionReview(sessionId),
@@ -214,8 +215,8 @@ async function moveFolderParent(
   folder: PlannerFolder,
   target: { folderId: string; projectPageId: string },
 ) {
-  if (!folder.folderSummary) throw new Error('폴더 정보를 찾을 수 없습니다.');
-  if (folder.parentFolderId === target.folderId) throw new Error('이미 이 폴더에 속해 있습니다.');
+  if (!folder.folderSummary) throw new Error(translate('app-planner:error.folderInfoMissing'));
+  if (folder.parentFolderId === target.folderId) throw new Error(translate('app-planner:error.alreadyInFolder'));
   return api.updateFolder(folder.folderId, {
     parentFolderId: target.folderId,
     expectedVersion: folder.folderSummary.version,
@@ -241,15 +242,15 @@ function lastRootId(blocks: PlannerBlock[]): string | null {
   return [...blocks].reverse().find((block) => block.parentId === null)?.id ?? null;
 }
 
-function requiredText(value: string, label: string): string {
+function requiredText(value: string, requiredKey: string): string {
   const text = value.trim();
-  if (!text) throw new Error(`${label}을 입력해야 합니다.`);
+  if (!text) throw new Error(translate(requiredKey));
   return text;
 }
 
 export function operationId(prefix: string): string {
   if (typeof Crypto.randomUUID !== 'function') {
-    throw new Error('UUID 생성 기능을 사용할 수 없습니다.');
+    throw new Error(translate('app-planner:error.uuidUnavailable'));
   }
   return `soul-app-v3-${prefix}-${Crypto.randomUUID()}`;
 }

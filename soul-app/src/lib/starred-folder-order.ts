@@ -1,3 +1,5 @@
+import { translate } from '../i18n/appI18n';
+
 export interface StarredFolderRowLayout {
   pageId: string;
   top: number;
@@ -27,7 +29,7 @@ export function reconcileStarredFolderLayouts(
 
 export class StaleStarredFolderCursorError extends Error {
   constructor() {
-    super('별표 카드 목록이 변경되었습니다. 다시 불러온 뒤 순서를 바꿔 주세요.');
+    super(translate('app-planner:error.starListChanged'));
     this.name = 'StaleStarredFolderCursorError';
   }
 }

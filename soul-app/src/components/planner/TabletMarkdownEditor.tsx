@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { createPlannerVisualRoles, useTokens, type DesignTokens } from '../../theme';
 import { PlannerForegroundCard } from './PlannerForegroundCard';
@@ -36,6 +37,7 @@ export function TabletMarkdownEditor({
   contentOnly?: boolean;
   ready?: boolean;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const [editing, setEditing] = useState(false);
@@ -74,11 +76,11 @@ export function TabletMarkdownEditor({
         <TouchableOpacity
           disabled={!ready}
           testID={`${testID}-edit-action`}
-          accessibilityLabel="설명 편집"
+          accessibilityLabel={translate('folders:description.edit', { label: translate('folders:settings.description') })}
           style={styles.editAction}
           onPress={() => setEditing(true)}
         >
-          <Text style={styles.actionText}>편집</Text>
+          <Text style={styles.actionText}>{translate('agents:profile.edit')}</Text>
         </TouchableOpacity>
       </Surface>
     );
@@ -111,7 +113,7 @@ export function TabletMarkdownEditor({
             setEditing(false);
           }}
         >
-          <Text style={styles.secondaryAction}>취소</Text>
+          <Text style={styles.secondaryAction}>{translate('folders:common.cancel')}</Text>
         </TouchableOpacity>
         {dirty ? (
           <TouchableOpacity
@@ -152,7 +154,7 @@ export function TabletMarkdownEditor({
                 });
             }}
           >
-            <Text style={styles.actionText}>{saving ? '저장 중…' : '변경사항 저장'}</Text>
+            <Text style={styles.actionText}>{translate(saving ? 'folders:common.saving' : 'app-planner:folder.saveChanges')}</Text>
           </TouchableOpacity>
         ) : null}
       </View>

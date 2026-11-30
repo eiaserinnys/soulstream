@@ -1,4 +1,5 @@
 import { Alert, Platform } from 'react-native';
+import { translate } from '../../i18n/appI18n';
 
 interface PlannerPromptInput {
   title: string;
@@ -16,13 +17,13 @@ export function promptPlannerText({
   onSubmit,
 }: PlannerPromptInput) {
   if (Platform.OS !== 'ios') {
-    Alert.alert(title, '텍스트 입력은 iOS 앱에서 지원합니다.');
+    Alert.alert(title, translate('app-planner:alert.textInputIosOnly'));
     return;
   }
   Alert.prompt(title, message, [
-    { text: '취소', style: 'cancel' },
+    { text: translate('folders:common.cancel'), style: 'cancel' },
     {
-      text: '확인',
+      text: translate('ui:common.confirm'),
       onPress: (value?: string) => {
         const normalized = value?.trim() ?? '';
         if (normalized) onSubmit(normalized);
@@ -40,9 +41,9 @@ export function confirmPlannerAction(input: {
   onConfirm(): void;
 }) {
   Alert.alert(input.title, input.message, [
-    { text: '취소', style: 'cancel' },
+    { text: translate('folders:common.cancel'), style: 'cancel' },
     {
-      text: input.confirmText ?? '확인',
+      text: input.confirmText ?? translate('ui:common.confirm'),
       style: input.destructive ? 'destructive' : undefined,
       onPress: input.onConfirm,
     },

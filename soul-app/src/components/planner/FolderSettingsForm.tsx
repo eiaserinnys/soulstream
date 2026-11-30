@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import type { ApiClient } from '../../api/client';
 import type { FolderAtomReference, Sourced } from '../../lib/folder-context';
@@ -43,6 +44,7 @@ export function FolderSettingsForm({
   onAddReference(): void;
   onEditReference(index: number): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const fieldMinHeight = t.foundation.minHeight.field - 2 * t.cardLayout.padding;
   const styles = useMemo(() => {
@@ -70,10 +72,10 @@ export function FolderSettingsForm({
   return <>
     {parentName !== null ? (
       <View style={styles.section}>
-        <Text style={styles.meta}>상위 폴더</Text>
+        <Text style={styles.meta}>{translate('folders:settings.parentFolder')}</Text>
         {onPickParent ? (
           <TouchableOpacity testID="new-task-project-selection" style={styles.parent} onPress={onPickParent} disabled={locked}
-            accessibilityRole="button" accessibilityLabel="상위 폴더 선택" accessibilityValue={{ text: parentName }}>
+            accessibilityRole="button" accessibilityLabel={translate('app-planner:settings.chooseParent')} accessibilityValue={{ text: parentName }}>
             <Text style={styles.folderTitle} numberOfLines={1}>{parentName}</Text>
             <Ionicons name="chevron-down" size={t.iconSize.compact} color={t.colors.textTertiary} />
           </TouchableOpacity>
@@ -81,35 +83,35 @@ export function FolderSettingsForm({
       </View>
     ) : null}
     <View style={styles.section}>
-      <HeadingRow title="이름" />
+      <HeadingRow title={translate('folders:settings.name')} />
       <GroupedGlassSheet><View style={styles.formField}>
-        <TextInput testID="folder-settings-title" accessibilityLabel="이름" value={draft.title} editable={!locked}
-          onChangeText={(title) => onChange({ title })} placeholder="폴더 이름" placeholderTextColor={t.colors.textPlaceholder}
+        <TextInput testID="folder-settings-title" accessibilityLabel={translate('folders:settings.name')} value={draft.title} editable={!locked}
+          onChangeText={(title) => onChange({ title })} placeholder={translate('ui:folder.name')} placeholderTextColor={t.colors.textPlaceholder}
           style={styles.nameInput} autoFocus={mode === 'create'} />
       </View></GroupedGlassSheet>
     </View>
     <View style={styles.section}>
-      <HeadingRow title="설명" />
-      {multiline('folder-settings-description', draft.description, '목표와 완료 조건을 적어두세요.', (description) => onChange({ description }), '설명')}
+      <HeadingRow title={translate('folders:settings.description')} />
+      {multiline('folder-settings-description', draft.description, translate('app-planner:settings.descriptionPlaceholder'), (description) => onChange({ description }), translate('folders:settings.description'))}
     </View>
     <View style={styles.section}>
-      <HeadingRow title="지침" />
+      <HeadingRow title={translate('folders:settings.guidance')} />
       {hasParent ? <SourceToggle id="folder-guidance" value={draft.guidanceSource} disabled={locked} onChange={(guidanceSource) => onChange({ guidanceSource })} /> : null}
       {guidanceOwn
-        ? multiline('folder-settings-guidance', draft.guidance, '이 폴더에서 에이전트가 따를 지침', (guidance) => onChange({ guidance }), '지침')
+        ? multiline('folder-settings-guidance', draft.guidance, translate('folders:settings.guidancePlaceholder'), (guidance) => onChange({ guidance }), translate('folders:settings.guidance'))
         : <GroupedGlassSheet>
           {inherited.loading ? <Loading /> : inherited.chainFailed
-            ? <FailedRow testID="folder-settings-guidance-failed" message="물려받은 지침을 불러오지 못했습니다." onRetry={inherited.retry} />
+            ? <FailedRow testID="folder-settings-guidance-failed" message={translate('app-planner:settings.inheritedGuidanceFailed')} onRetry={inherited.retry} />
             : <InheritedValue testID="folder-settings-inherited-guidance" lines={4}
-            sourceName={inherited.guidance?.sourceName ?? null} text={inherited.guidance?.text ?? null} empty="물려받을 지침이 없습니다." />}
+            sourceName={inherited.guidance?.sourceName ?? null} text={inherited.guidance?.text ?? null} empty={translate('app-planner:settings.noInheritedGuidance')} />}
         </GroupedGlassSheet>}
     </View>
     <View style={styles.section}>
-      <HeadingRow title="참고 자료" />
+      <HeadingRow title={translate('folders:settings.references')} />
       <GroupedGlassSheet testID="folder-settings-references">
         {[
           hasParent && inherited.chainFailed && !inherited.loading
-            ? <FailedRow key="failed" testID="folder-settings-references-failed" message="물려받은 참고 자료를 불러오지 못했습니다." onRetry={inherited.retry} />
+            ? <FailedRow key="failed" testID="folder-settings-references-failed" message={translate('app-planner:settings.inheritedReferencesFailed')} onRetry={inherited.retry} />
             : null,
           ...inheritedReferences.map((reference) => (
             <ReferenceRow key={`inherited:${reference.instance}:${reference.nodeId}`} testID={`folder-reference-inherited-${reference.nodeId}`}
@@ -120,20 +122,20 @@ export function FolderSettingsForm({
               item={reference} disabled={locked} onPress={() => onEditReference(index)}
               onRemove={() => onChange({ atomReferences: draft.atomReferences.filter((_, position) => position !== index) })} />
           )),
-          <AddRow key="add" testID="folder-reference-add" label="참고 자료 추가" disabled={locked} onPress={onAddReference} />,
+          <AddRow key="add" testID="folder-reference-add" label={translate('folders:settings.addReference')} disabled={locked} onPress={onAddReference} />,
         ].filter(Boolean)}
       </GroupedGlassSheet>
     </View>
     <View style={styles.section}>
-      <HeadingRow title="기본 실행 환경" />
+      <HeadingRow title={translate('folders:settings.sessionDefaults')} />
       {hasParent ? <SourceToggle id="folder-defaults" value={draft.defaultsSource} disabled={locked} onChange={(defaultsSource) => onChange({ defaultsSource })} /> : null}
       {defaultsOwn
         ? <FolderDefaultsFields api={api} initial={draft.defaults} disabled={locked} onChange={onDefaultsChange} />
         : <GroupedGlassSheet>
           {inherited.defaultsLoading ? <Loading testID="folder-settings-inherited-defaults-loading" /> : inherited.defaultsFailed
-            ? <FailedRow testID="folder-settings-defaults-failed" message="물려받은 기본 실행 환경을 불러오지 못했습니다." onRetry={inherited.retry} />
+            ? <FailedRow testID="folder-settings-defaults-failed" message={translate('app-planner:settings.inheritedDefaultsFailed')} onRetry={inherited.retry} />
             : <InheritedValue testID="folder-settings-inherited-defaults" lines={1}
-            sourceName={inherited.defaults?.sourceName ?? null} text={inherited.defaults?.summary ?? null} empty="물려받을 기본 실행 환경이 없습니다." />}
+            sourceName={inherited.defaults?.sourceName ?? null} text={inherited.defaults?.summary ?? null} empty={translate('app-planner:settings.noInheritedDefaults')} />}
         </GroupedGlassSheet>}
     </View>
   </>;

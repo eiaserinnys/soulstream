@@ -583,7 +583,8 @@ export function createApiClient(baseUrl = ''): ApiClient {
   }
   if (section === 'dialogues' && new URLSearchParams(window.location.search).get('sample') === 'persistent-select') return nativeSettingsApi;
   if (section === 'entryShell') return entryShellApi as unknown as ApiClient;
-  if (section === 'dialogues') return dialogueApi;
+  if (section === 'tabletPanes') return { ...dialogueApi, getPersistentSession: nativeSettingsReviewApi.getPersistentSession } as ApiClient;
+  if (section === 'dialogues' || section === 'plannerMenu') return dialogueApi;
   if (section === 'chatUiComposer') {
     return { ...api, ...usageEndpoints, ...createLiveActionEndpoints(baseUrl) } as unknown as ApiClient;
   }

@@ -6,6 +6,7 @@ import {
   type PlannerFolder,
 } from '../api/plannerTypes';
 import type { Session } from '../api/types';
+import { translate } from '../i18n/appI18n';
 import {
   bindPlannerFolderScope,
   isPlannerFolderInCurrentScope,
@@ -250,7 +251,7 @@ function captureResolutionScope(): PlannerResolutionScope {
   const auth = captureAuthScope();
   const { serverUrl, generation } = auth;
   if (!serverUrl) {
-    throw new SessionFolderResolutionError('서버 연결 설정이 없습니다.');
+    throw new SessionFolderResolutionError(translate('app-cards:error.noServer'));
   }
   return {
     generation,
@@ -284,7 +285,7 @@ async function hydrateLinkedFolder(
   const detail = await scope.client.getPlannerFolder(folderId,{includeCompleted:false});
   assertResolutionScope(scope);
   if (detail.folder.archived) {
-    throw new SessionFolderResolutionError('연결된 폴더는 보관되어 열 수 없습니다.', {
+    throw new SessionFolderResolutionError(translate('app-planner:error.archivedFolder'), {
       retryable: false,
     });
   }

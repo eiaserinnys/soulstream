@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { translate } from '../../i18n/appI18n';
 import type { ApiClient } from '../../api/client';
 import type { PlannerFolder } from '../../api/plannerTypes';
 import { operationId, type FolderCreationAttempt } from '../../api/plannerMutationPort';
@@ -33,7 +34,7 @@ export function useFolderSettingsActions(api: ApiClient | null) {
       if (input.folderId && input.projectPageId) {
         return actions.createFolder({ ...input, folderId: input.folderId, projectPageId: input.projectPageId });
       }
-      if (!api) throw new Error('서버에 연결되어 있지 않습니다.');
+      if (!api) throw new Error(translate('app-planner:error.notConnected'));
       const scope = captureAuthScope();
       const result = await api.plannerMutations.createFolder({ ...input, folderId: null });
       if (isAuthScopeCurrent(scope)) {
@@ -47,10 +48,10 @@ export function useFolderSettingsActions(api: ApiClient | null) {
       return result;
     },
     saveFolderSettings: async ({ folder, baseline, draft }: FolderSaveInput) => {
-      if (!api) throw new Error('서버에 연결되어 있지 않습니다.');
+      if (!api) throw new Error(translate('app-planner:error.notConnected'));
       const scope = captureAuthScope();
       const title = draft.title.trim();
-      if (!title) throw new Error('이름을 입력해 주세요.');
+      if (!title) throw new Error(translate('app-planner:error.nameRequired'));
       if (title !== baseline.title.trim()) await actions.renameFolder(folder.folderId, title);
       if (draft.description !== baseline.description) await actions.saveFolderDescription(folder, draft.description);
       const current = await api.getPage(folder.page.id);

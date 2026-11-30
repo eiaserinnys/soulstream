@@ -1,4 +1,5 @@
 import type { PlannerFolder } from '../api/plannerTypes';
+import { translate } from '../i18n/appI18n';
 import {
   SessionFolderResolutionError,
   SessionFolderResolutionCancelledError,
@@ -86,7 +87,7 @@ export function createSessionFolderWorkspaceController(
         activeSessionId = null;
         const failure = error instanceof SessionFolderResolutionCancelledError
           ? {
-              message: '폴더 연결 확인이 취소되었습니다. 다시 시도해 주세요.',
+              message: translate('app-planner:error.folderLinkCancelled'),
               retryable: true,
             }
           : resolutionFailure(error);
@@ -100,7 +101,7 @@ function resolutionFailure(error: unknown): { message: string; retryable: boolea
   return {
     message: error instanceof Error
       ? error.message
-      : '폴더 연결을 확인하지 못했습니다. 다시 시도해 주세요.',
+      : translate('app-planner:error.folderLinkFailed'),
     retryable: error instanceof SessionFolderResolutionError
       ? error.retryable
       : true,

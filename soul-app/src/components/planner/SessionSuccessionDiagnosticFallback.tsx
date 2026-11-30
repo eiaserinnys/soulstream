@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   StyleSheet,
@@ -21,7 +22,7 @@ import { useTokens, type DesignTokens } from '../../theme';
 import { AppModalSurface } from '../AppModalSurface';
 
 export const DIAGNOSTIC_SESSION_PROMPT =
-  '새 세션 시작 오류를 진단해 주세요. 첨부된 구조화 진단 컨텍스트와 연결된 업무를 우선 확인해 원인을 찾아주세요.';
+  '새 세션 시작 오류를 진단해 주세요. 첨부된 구조화 진단 컨텍스트와 연결된 업무를 우선 확인해 원인을 찾아주세요.'; // i18n-ignore: 진단 세션 에이전트에게 보내는 첫 지시문
 
 type DiagnosticTargetSource = 'task-defaults' | 'predecessor' | 'task-session';
 
@@ -49,6 +50,7 @@ export function SessionSuccessionDiagnosticFallback({
   onCreated(sessionId: string): void;
   failure: SessionSuccessionFailureRecord;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const actions = usePlannerActions(api);
@@ -59,12 +61,12 @@ export function SessionSuccessionDiagnosticFallback({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const visibleError = submitError ?? (target
     ? null
-    : '진단 세션에 사용할 노드와 에이전트를 폴더에서 찾지 못했습니다.');
+    : translate('app-planner:diagnostic.noTarget'));
 
   const submit = async () => {
     if (inFlight.current) return;
     if (!target) {
-      setSubmitError('진단 세션에 사용할 노드와 에이전트를 폴더에서 찾지 못했습니다.');
+      setSubmitError(translate('app-planner:diagnostic.noTarget'));
       return;
     }
     inFlight.current = true;
@@ -89,7 +91,7 @@ export function SessionSuccessionDiagnosticFallback({
           }),
         ],
       });
-      if (!response.agentSessionId) throw new Error('세션 생성 응답에 ID가 없습니다.');
+      if (!response.agentSessionId) throw new Error(translate('app-planner:error.sessionIdMissing'));
       await clearSessionSuccessionFailure(failure.diagnosticId);
       created = true;
       onCreated(response.agentSessionId);
@@ -115,26 +117,23 @@ export function SessionSuccessionDiagnosticFallback({
       <View testID="succession-diagnostic-fallback" style={styles.page}>
         <View style={styles.header}>
           <TouchableOpacity style={styles.headerButton} onPress={onClose}>
-            <Text style={styles.headerAction}>닫기</Text>
+            <Text style={styles.headerAction}>{translate('ui:common.close')}</Text>
           </TouchableOpacity>
-          <Text style={styles.title}>새 세션 시작 실패</Text>
+          <Text style={styles.title}>{translate('app-planner:diagnostic.title')}</Text>
           <View style={styles.headerButton} />
         </View>
 
         <View style={styles.content}>
-          <Text style={styles.heading}>오류 정보를 진단 세션에 연결할 수 있습니다.</Text>
-          <Text style={styles.body}>
-            예외와 앱·기기 상태를 이 폴더의 새 진단 세션 첫 컨텍스트로 보냅니다.
-            정상 새 세션 설정은 다시 읽지 않습니다.
-          </Text>
+          <Text style={styles.heading}>{translate('app-planner:diagnostic.heading')}</Text>
+          <Text style={styles.body}>{translate('app-planner:diagnostic.body')}</Text>
           <View style={styles.details}>
-            <Text style={styles.meta}>폴더 · {folder.page.title}</Text>
-            <Text style={styles.meta}>발생 시각 · {failure.occurredAt}</Text>
+            <Text style={styles.meta}>{translate('app-planner:diagnostic.folder', { title: folder.page.title })}</Text>
+            <Text style={styles.meta}>{translate('app-planner:diagnostic.occurredAt', { time: failure.occurredAt })}</Text>
             <Text style={styles.errorSummary} numberOfLines={3}>{failure.error.message}</Text>
           </View>
           {visibleError ? (
             <View style={styles.failureNotice}>
-              <Text style={styles.failureTitle}>진단 세션을 만들지 못했습니다.</Text>
+              <Text style={styles.failureTitle}>{translate('app-planner:diagnostic.createFailed')}</Text>
               <Text style={styles.failureText}>{visibleError}</Text>
             </View>
           ) : null}
@@ -148,7 +147,7 @@ export function SessionSuccessionDiagnosticFallback({
           >
             {submitting
               ? <ActivityIndicator color={t.colors.accentText} />
-              : <Text style={styles.primaryText}>{submitError ? '다시 시도' : '진단 세션 만들기'}</Text>}
+              : <Text style={styles.primaryText}>{translate(submitError ? 'ui:common.retry' : 'app-planner:diagnostic.create')}</Text>}
           </TouchableOpacity>
         </View>
       </View>

@@ -200,7 +200,7 @@ export function buildSessionStartDiagnosticContextItem(
 ): SessionContextItem {
   return {
     key: SESSION_START_DIAGNOSTIC_CONTEXT_KEY,
-    label: '새 세션 시작 오류 진단',
+    label: '새 세션 시작 오류 진단', // i18n-ignore: 진단 세션에 보내는 컨텍스트 항목 이름
     content: {
       schemaVersion: record.schemaVersion,
       occurredAt: record.occurredAt,
@@ -259,23 +259,28 @@ function failureDetails(
   try {
     if (error instanceof Error) {
       return {
-        message: safeString(error.message, '알 수 없는 JavaScript 오류'),
+        message: safeString(error.message, diagnosticText('unknownError')),
         stack: optionalString(error.stack),
         componentStack: optionalString(componentStack),
       };
     }
     return {
-      message: safeString(error, '알 수 없는 JavaScript 오류'),
+      message: safeString(error, diagnosticText('unknownError')),
       stack: null,
       componentStack: optionalString(componentStack),
     };
   } catch {
     return {
-      message: '오류 세부 정보를 읽지 못했습니다.',
+      message: diagnosticText('detailUnreadable'),
       stack: null,
       componentStack: optionalString(componentStack),
     };
   }
+}
+
+function diagnosticText(key: 'unknownError' | 'detailUnreadable'): string {
+  const { translate } = require('../i18n/appI18n') as typeof import('../i18n/appI18n');
+  return translate(`app-planner:diagnostic.${key}`);
 }
 
 function safeIsoString(value: Date): string {

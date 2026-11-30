@@ -7,6 +7,7 @@ import {
   usePlannerStore,
 } from '../store/plannerStore';
 import { useAuthScopeGeneration } from '../lib/auth-scope';
+import { translate } from '../i18n/appI18n';
 import {
   moveStarredFolderBefore,
   resolveStarredFolderBoundaryTarget,
@@ -153,7 +154,7 @@ export function usePlannerStarred(api: ApiClient | null, enabled = true) {
       if (!mounted.current || !isPlannerStoreScopeCurrent(scopeGeneration)) return;
       if (refreshed === 'failed') {
         const refreshError = usePlannerStore.getState().error.starred;
-        throw new Error(refreshError ?? '순서는 저장됐지만 별표 목록을 다시 불러오지 못했습니다. 목록을 새로고침해 주세요.');
+        throw new Error(refreshError ?? translate('app-planner:error.starReloadFailed'));
       }
     } catch (cause) {
       if (!mounted.current || !isPlannerStoreScopeCurrent(scopeGeneration)) return;
