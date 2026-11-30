@@ -107,17 +107,30 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
  useLayoutEffect(()=>{
   const element=scroll.current,composerDock=dock.current;
   if(!element||!composerDock)return;
-  const syncLayout=()=>{
-   element.style.setProperty("--v3-card-dock-height",`${composerDock.getBoundingClientRect().height}px`);
+  let dockFrame:number|undefined;
+  const follow=()=>{
    if(tab==="comments"&&followTimeline.current)element.scrollTop=element.scrollHeight;
   };
+  const syncLayout=()=>{
+   const height=`${composerDock.getBoundingClientRect().height}px`;
+   if(height!==element.style.getPropertyValue("--v3-card-dock-height")){
+    element.style.setProperty("--v3-card-dock-height",height);
+    if(tab==="comments"&&followTimeline.current){
+     if(dockFrame!==undefined)cancelAnimationFrame(dockFrame);
+     dockFrame=requestAnimationFrame(follow);
+    }
+   }
+   follow();
+  };
   syncLayout();
-  if(typeof ResizeObserver==="undefined")return;
-  const observer=new ResizeObserver(syncLayout);
-  observer.observe(composerDock);
-  observer.observe(element);
-  if(element.firstElementChild)observer.observe(element.firstElementChild);
-  return()=>observer.disconnect();
+  const observer=typeof ResizeObserver==="undefined"?undefined:new ResizeObserver(syncLayout);
+  observer?.observe(composerDock);
+  observer?.observe(element);
+  if(element.firstElementChild)observer?.observe(element.firstElementChild);
+  return()=>{
+   observer?.disconnect();
+   if(dockFrame!==undefined)cancelAnimationFrame(dockFrame);
+  };
  },[cardId,tab,cardAvailable,targetItemId,sentNotice,noticeVersion]);
  useEffect(()=>{
   if(!sentNotice)return;

@@ -104,10 +104,12 @@ for(const width of [1440,390])test(`probe ${width} ${sendMode} delay ${imageDela
   else if(sendMode==='answer')expect(writes[0]).toMatchObject({mode:'text',answer:text});
   else expect(writes[0].itemId).toBeUndefined();
   await expect(detail.locator('.v3-card-sent-notice')).toBeVisible();
+  const firstNotice=await sample();
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
   const sent=await sample();
   const visible=await detail.getByText(text,{exact:true}).first().evaluate(el=>{const r=el.getBoundingClientRect(),p=el.closest('[role=tabpanel]')!.getBoundingClientRect(),dock=document.querySelector('.v3-card-composer-slot')!.getBoundingClientRect();const bottom=Math.min(p.bottom,dock.top);return {top:r.top,bottom:r.bottom,viewportTop:p.top,viewportBottom:bottom,visible:r.top>=p.top&&r.bottom<=bottom};});
   await page.screenshot({path:path.join(output,`send-${sendMode}-${width}.png`),animations:'disabled'});
-  result.send={before,sent,visible};
+  result.send={before,firstNotice,sent,visible};
   writeFileSync(path.join(output,`send-${sendMode}-${width}.json`),JSON.stringify(result,null,2));
   expect(sent.shortBy).toBeLessThanOrEqual(1);expect(sent.lastHiddenByDock).toBe(0);expect(visible.visible).toBe(true);
   await scroll.hover();await page.mouse.wheel(0,-400);await page.waitForTimeout(300);
