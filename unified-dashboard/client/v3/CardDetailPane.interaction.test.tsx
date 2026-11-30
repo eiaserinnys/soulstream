@@ -102,6 +102,40 @@ it("keeps the reading position when answering a question in the middle of the ti
  expect(mutate).toHaveBeenCalled();
  expect(scroll.scrollTop).toBe(350);
 });
+it("follows the new bottom as soon as the send notice grows the dock", async()=>{
+ const addComment=vi.fn().mockResolvedValue(undefined);
+ useCardStore.setState({addComment});
+ const getBounds=HTMLElement.prototype.getBoundingClientRect;
+ vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockImplementation(function(this:HTMLElement){
+  if(!this.matches('.v3-card-composer-slot'))return getBounds.call(this);
+  return new DOMRect(0,0,0,this.querySelector('.v3-card-sent-notice')?100:74);
+ });
+ await render();
+ const scroll=container.querySelector<HTMLDivElement>('.v3-card-panel-scroll')!;
+ const dock=container.querySelector<HTMLDivElement>('.v3-card-composer-slot')!;
+ const hasNotice=()=>Boolean(dock.querySelector('.v3-card-sent-notice'));
+ const viewportHeight=800;
+ const scrollHeight=()=>1400+Number.parseFloat(scroll.style.getPropertyValue('--v3-card-dock-height')||'74');
+ let top=175;
+ const noticeGaps:number[]=[];
+ Object.defineProperties(scroll,{
+  clientHeight:{get:()=>viewportHeight},
+  scrollHeight:{get:scrollHeight},
+  scrollTop:{get:()=>top,set:(value:number)=>{
+   top=Math.min(value,scrollHeight()-viewportHeight);
+   if(hasNotice())noticeGaps.push(700-top);
+  }},
+ });
+ await act(()=>scroll.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,bubbles:true})));
+ const textarea=container.querySelector('textarea')!;
+ Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(textarea,'일반 커멘트');
+ await act(()=>textarea.dispatchEvent(new Event('input',{bubbles:true})));
+ await act(async()=>textarea.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true})));
+ expect(addComment).toHaveBeenCalledWith('inherit','일반 커멘트',expect.any(String),undefined,undefined,expect.any(Function));
+ expect(hasNotice()).toBe(true);
+ expect(noticeGaps[0]).toBe(0);
+ expect(top).toBe(700);
+});
 it("keeps the old card on comments and keeps session selection and composer mounted across four tabs",async()=>{
  await render();
  expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("작업 이력");

@@ -137,13 +137,25 @@ test('항목이 있는 카드도 작업 이력부터 연다', async () => {
 test('작업 이력에서 항목 결과와 그림을 보고 확인한다', async () => {
   const reported = { ...checkItem(8, 'reported'), result: '작업 결과', evidence: [{ type: 'image' as const, url: 'https://example.test/photo.png', label: '검수 화면' }] };
   const current = { ...card, items: [reported] };
-  const api = { getCard: jest.fn().mockResolvedValue({ ...detail, card: current }), confirmCardItem: jest.fn().mockResolvedValue({ card: current, folderId: card.folderId }) };
+  const currentDetail = { ...detail, card: current };
+  useCardStore.getState().putDetail(currentDetail);
+  const confirmed = { ...reported, display: 'confirmed' as const, confirmed: checkItem(8, 'confirmed').confirmed };
+  const saved = { ...current, version: current.version + 1, items: [confirmed] };
+  const api = {
+    getCard: jest.fn().mockResolvedValue(currentDetail),
+    confirmCardItem: jest.fn(async () => {
+      api.getCard.mockResolvedValue({ ...currentDetail, card: saved });
+      return { card: saved, folderId: card.folderId };
+    }),
+  };
   const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />);
-  await waitFor(() => expect(screen.getByText('작업 결과')).toBeTruthy());
+  expect(screen.getByText('작업 결과')).toBeTruthy();
   expect(screen.getByTestId('card-check-item-8-evidence-images')).toBeTruthy();
   expect(screen.getByLabelText('검수 화면')).toBeTruthy();
+  expect(screen.queryByTestId('card-item-checkbox-8-checkmark')).toBeNull();
   await act(async () => fireEvent.press(screen.getByLabelText('8 항목 8 확인')));
   expect(api.confirmCardItem).toHaveBeenCalledWith(card.id, 8, true);
+  expect(screen.getByTestId('card-item-checkbox-8-checkmark')).toBeTruthy();
 });
 
 test('같은 방문의 배치 변경에는 탭을 유지하고 닫고 다시 열면 작업 이력이다', async () => {

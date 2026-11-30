@@ -34,13 +34,25 @@ if os.environ.get('PROBE_OLD_QUESTION'):
 injected = f"""
 if({card_id.decode()}==='public-review-1'){{
  {detail.decode()}.card.nodeId='public-node';
- {detail.decode()}.card.items={json.dumps(items, ensure_ascii=False)}.map(item=>item.id===1&&window.__card2042Confirmed?{{...item,confirmed:{{at:new Date().toISOString(),rev:item.rev}},display:'confirmed'}}:item);
+ const confirmations=(window.__card2042Confirmations??={{}});
+ const applyConfirmations=card=>({{...card,version:card.version+(window.__card2042ConfirmationCount??0),items:card.items.map(item=>{{
+  const confirmed=confirmations[item.id];
+  return confirmed===undefined?item:{{...item,confirmed,display:confirmed?'confirmed':'reported'}};
+ }})}});
+ const fixtureCard={{...{detail.decode()}.card,items:{json.dumps(items, ensure_ascii=False)}}};
+ {detail.decode()}.card=applyConfirmations(fixtureCard);
  {detail.decode()}.comments=[...{detail.decode()}.comments,...{json.dumps(filler, ensure_ascii=False)},...(window.__card2042Sent??[]),...(window.__card2042Remote??[])];
  if(['answer','choice'].includes(new URLSearchParams(window.location.search).get('sendMode')))
   {detail.decode()}.questions=[{{...{json.dumps(question, ensure_ascii=False)},...(new URLSearchParams(window.location.search).get('sendMode')==='choice'?{{options:['확인'],askedAt:'2026-10-01T00:06:30Z'}}:{{}}),answer:window.__card2042Answer??null,answeredAt:window.__card2042Answer?new Date().toISOString():null}}];
  {outer}.addCardComment=async(id,input)=>{{const saved={{id:input.idempotencyKey,cardId:id,authorKind:'user',authorId:'public-user',sessionId:null,kind:'comment',...input,createdAt:new Date().toISOString()}};(window.__card2042Sent??=[]).push(saved);return saved}};
  {outer}.answerCardQuestion=async(id,questionId,input)=>{{window.__card2042Answer=input.answer??input.option;return {{card:{detail.decode()}.card,folderId:{detail.decode()}.card.folderId}}}};
- {outer}.confirmCardItem=async(id,itemId,confirmed)=>{{window.__card2042Confirmed=confirmed;return {{card:{{...{detail.decode()}.card,items:{detail.decode()}.card.items.map(item=>item.id===itemId?{{...item,confirmed:confirmed?{{at:new Date().toISOString(),rev:item.rev}}:null,display:confirmed?'confirmed':'reported'}}:item)}},folderId:{detail.decode()}.card.folderId}}}};
+ {outer}.confirmCardItem=async(id,itemId,confirmed)=>{{
+  const item=fixtureCard.items.find(item=>item.id===itemId);
+  confirmations[itemId]=confirmed?{{at:new Date().toISOString(),rev:item.rev}}:null;
+  window.__card2042ConfirmationCount=(window.__card2042ConfirmationCount??0)+1;
+  const card=applyConfirmations(fixtureCard);
+  return {{card,folderId:card.folderId}};
+ }};
 }}
 """.encode()
 replacement = (b'const ' + detail + b'=await ' + inner + b'.getCard(' + card_id + b');' + injected
@@ -75,11 +87,13 @@ with BundleServer(bundle, {match.group(0): replacement}) as server, sync_playwri
                 if mode == 'check':
                     checkbox = page.get_by_test_id('card-item-checkbox-1')
                     checkbox.scroll_into_view_if_needed()
-                    before = page.get_by_test_id('card-item-checkbox-1-checkmark').count()
+                    checkmark = checkbox.get_by_test_id('card-item-checkbox-1-checkmark')
+                    before = checkmark.count()
                     checkbox.click()
-                    page.wait_for_function('() => window.__card2042Confirmed === true')
-                    page.wait_for_timeout(500)
-                    after = page.get_by_test_id('card-item-checkbox-1-checkmark').count()
+                    page.wait_for_function('() => Boolean(window.__card2042Confirmations?.[1])')
+                    checkmark.wait_for(state='visible')
+                    after = checkmark.count()
+                    page.screenshot(path=str(out / f'app-check-{frame_id}.png'))
                     results[mode][frame_id] = {'before': before, 'after': after, 'passed': before == 0 and after == 1}
                     (out / 'app-send.json').write_text(json.dumps(results, ensure_ascii=False, indent=2))
                     continue
@@ -140,4 +154,4 @@ with BundleServer(bundle, {match.group(0): replacement}) as server, sync_playwri
                 page.context.close()
     browser.close()
 print(json.dumps(results, ensure_ascii=False, indent=2))
-assert all(value['passed'] for group in results.values() for value in group.values()), '전송 후 끝 위치나 글 표시가 다름'
+assert all(value['passed'] for group in results.values() for value in group.values()), '작업 이력 조작 결과가 예상과 다름'

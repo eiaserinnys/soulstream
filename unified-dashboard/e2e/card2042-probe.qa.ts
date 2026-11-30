@@ -103,13 +103,13 @@ for(const width of [1440,390])test(`probe ${width} ${sendMode} delay ${imageDela
   if(sendMode==='item')expect(writes[0].itemId).toBe(1);
   else if(sendMode==='answer')expect(writes[0]).toMatchObject({mode:'text',answer:text});
   else expect(writes[0].itemId).toBeUndefined();
-  await expect.poll(async()=>(await sample()).shortBy).toBeLessThanOrEqual(1);
+  await expect(detail.locator('.v3-card-sent-notice')).toBeVisible();
   const sent=await sample();
   const visible=await detail.getByText(text,{exact:true}).first().evaluate(el=>{const r=el.getBoundingClientRect(),p=el.closest('[role=tabpanel]')!.getBoundingClientRect(),dock=document.querySelector('.v3-card-composer-slot')!.getBoundingClientRect();const bottom=Math.min(p.bottom,dock.top);return {top:r.top,bottom:r.bottom,viewportTop:p.top,viewportBottom:bottom,visible:r.top>=p.top&&r.bottom<=bottom};});
   await page.screenshot({path:path.join(output,`send-${sendMode}-${width}.png`),animations:'disabled'});
   result.send={before,sent,visible};
   writeFileSync(path.join(output,`send-${sendMode}-${width}.json`),JSON.stringify(result,null,2));
-  expect(sent.shortBy).toBeLessThanOrEqual(1);expect(visible.visible).toBe(true);
+  expect(sent.shortBy).toBeLessThanOrEqual(1);expect(sent.lastHiddenByDock).toBe(0);expect(visible.visible).toBe(true);
   await scroll.hover();await page.mouse.wheel(0,-400);await page.waitForTimeout(300);
   const beforeNotice=await sample();expect(beforeNotice.shortBy).toBeGreaterThanOrEqual(300);
   await detail.getByRole('button',{name:'작업 이력에서 보기'}).click();await page.waitForTimeout(400);

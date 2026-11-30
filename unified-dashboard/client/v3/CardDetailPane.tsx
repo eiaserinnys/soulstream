@@ -5,7 +5,7 @@ import { accessibleShortLabel } from "../lib/accessible-short-label";
 import {dialoguesAssignment} from "./dialogues-api";
 import {CardExecutionSettings} from "./CardExecutionSettings";
 import {useLocalDialogueUpload} from "./use-local-dialogue-upload";
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button, DashboardIconCap, FrameLoading, StatusChip, useAuth, useAgentPortraitUrlResolver, useDashboardStore, useGlassSurface, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
 import { ArrowLeft, Check, Play, LoaderCircle, RotateCw, ChevronRight } from "lucide-react";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
@@ -66,7 +66,6 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
  const [noticeVersion,setNoticeVersion]=useState(0);
  const [unreadComments,setUnreadComments]=useState(false);
  const [focusRequest,setFocusRequest]=useState(()=>({cardId,value:0}));
- const [dockHeight,setDockHeight]=useState(0);
  const [pending,setPending]=useState(false);
  const statusPicker=useRef<CardStatusHandle>(null);
  const questionScope=cardDetailTargetScope(cardId);
@@ -106,30 +105,25 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
   previousTimeline.current={cardId,tab,questions:questionCount,reports:reportCount,comments:commentCount};
  },[cardId,tab,cardAvailable,questionCount,reportCount,commentCount]);
  useLayoutEffect(()=>{
-  const element=scroll.current;
-  if(!element||tab!=="comments"||typeof ResizeObserver==="undefined")return;
-  const follow=()=>{if(followTimeline.current)element.scrollTop=element.scrollHeight;};
-  const observer=new ResizeObserver(follow);
+  const element=scroll.current,composerDock=dock.current;
+  if(!element||!composerDock)return;
+  const syncLayout=()=>{
+   element.style.setProperty("--v3-card-dock-height",`${composerDock.getBoundingClientRect().height}px`);
+   if(tab==="comments"&&followTimeline.current)element.scrollTop=element.scrollHeight;
+  };
+  syncLayout();
+  if(typeof ResizeObserver==="undefined")return;
+  const observer=new ResizeObserver(syncLayout);
+  observer.observe(composerDock);
   observer.observe(element);
   if(element.firstElementChild)observer.observe(element.firstElementChild);
-  follow();
   return()=>observer.disconnect();
- },[cardId,tab,cardAvailable]);
- useLayoutEffect(()=>{
-  if(tab==="comments"&&followTimeline.current&&scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;
- },[tab,dockHeight,noticeVersion]);
+ },[cardId,tab,cardAvailable,targetItemId,sentNotice,noticeVersion]);
  useEffect(()=>{
   if(!sentNotice)return;
   const timer=window.setTimeout(()=>setSentNotice(false),6000);
   return ()=>window.clearTimeout(timer);
  },[sentNotice,noticeVersion]);
- useLayoutEffect(()=>{
-  const element=dock.current;
-  if(!element||typeof ResizeObserver==="undefined")return;
-  const observer=new ResizeObserver(()=>setDockHeight(element.getBoundingClientRect().height));
-  observer.observe(element);setDockHeight(element.getBoundingClientRect().height);
-  return ()=>observer.disconnect();
- },[cardId,cardAvailable,targetItemId,sentNotice]);
  const followSent=()=>{
   if(tab!=="comments")return;
   followTimeline.current=true;userScrolling.current=false;
@@ -205,7 +199,6 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
   change:async(latest,status,reason)=>{if(sampleDetail)updateSample(current=>({...current,card:{...current.card,...latest,status,...(status==="running"?{assigneeKind:"session",assigneeSessionId:current.sessions[0]?.sessionId??"sample-session"}: {})}}));else if(status==="running")await useCardStore.getState().execute(cardId,latest.version,t,resolveLanguage(i18n.resolvedLanguage,[i18n.language]));else await useCardStore.getState().mutate(cardId,"/status",{status,expectedVersion:latest.version,...(reason?{reason}:{})},"POST",t);},
   changeColor:async(latest,color:CardColor)=>{if(sampleDetail)updateSample(current=>({...current,card:{...current.card,color,version:latest.version+1}}));else await useCardStore.getState().mutate(cardId,"",{color,expectedVersion:latest.version},"PATCH",t);},
  };
- const dockStyle={"--v3-card-dock-height":`${dockHeight}px`} as CSSProperties;
  const tabLabel=(short:string, full:string)=>{
   const accessibleLabel=accessibleShortLabel(t,short,full);
   return accessibleLabel?<><span aria-hidden="true">{short}</span><span className="sr-only">{accessibleLabel}</span></>:short;
@@ -237,7 +230,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
   <div className="v3-detail-gutter v3-card-tabs"><DetailTabs id={tabId} label={t("cards.viewCard")} panelId={`${tabId}-panel`} variant="card" tabs={tabs} value={tab} onChange={changeTab}/></div>
   {execution && execution.phase!=="pending"?<p role={execution.phase==="error"?"alert":"status"} className="v3-card-error" data-v3-selectable-content="true">{execution.message}</p>:null}
   {error?<p role="alert" className="v3-card-error" data-v3-selectable-content="true">{error}</p>:null}
-  <div className="v3-detail-scroll v3-card-panel-scroll v3-detail-gutter" data-card-active-tab={tab} ref={scroll} style={dockStyle} role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${tab}`} onScroll={event=>{
+  <div className="v3-detail-scroll v3-card-panel-scroll v3-detail-gutter" data-card-active-tab={tab} ref={scroll} role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${tab}`} onScroll={event=>{
    if(tab!=="comments")return;
    const el=event.currentTarget,previous=scrollGeometry.current;
    if(el.scrollHeight-el.clientHeight-el.scrollTop<=1){followTimeline.current=true;userScrolling.current=false;}
