@@ -385,14 +385,37 @@ def capture_card_history(run: Run, include_items: bool = False) -> None:
                 scroll.evaluate("el => { el.scrollTop = el.scrollHeight; }")
                 page.wait_for_timeout(400)
                 run.shot(page, "card-history-items", frame_id)
-                result = page.get_by_text("화면 결과 1", exact=True)
+                result = page.get_by_text("화면 결과 1:", exact=False)
                 evidence = page.get_by_label("검수 화면", exact=True)
                 run.check(f"{frame_id}: work history shows item result and evidence", visible(page, result) and visible(page, evidence),
                           {"result": visible(page, result), "evidence": visible(page, evidence)})
+                history_scroll = scroll.evaluate("""el => { const row = el.querySelector('[data-testid="card-check-item-1"]');
+                  const text = [...row.querySelectorAll('*')].find(n => n.textContent.startsWith('화면 결과 1:') && n.children.length === 0);
+                  const r = row.getBoundingClientRect(), p = el.getBoundingClientRect(), t = text.getBoundingClientRect();
+                  return {scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, row: {left: r.left, right: r.right},
+                    result: {left: t.left, right: t.right, scrollWidth: text.scrollWidth, clientWidth: text.clientWidth},
+                    panel: {left: p.left, right: p.right}}; }""")
                 if visible(page, evidence):
                     evidence.click()
                     run.shot(page, "card-history-image", frame_id)
                     focus_open = page.evaluate(ACTIVE_JS)
+                    page.keyboard.press("Enter")
+                    enter_open = visible(page, page.get_by_label("이미지 닫기", exact=True))
+                    if not enter_open:
+                        evidence.click()
+                        page.get_by_label("이미지 닫기", exact=True).wait_for(state="visible")
+                    image_resize = None
+                    if frame_id == "phone":
+                        page.set_viewport_size({"width": 1210, "height": 834})
+                        page.wait_for_timeout(800)
+                        image_resize = {"open": visible(page, page.get_by_label("이미지 닫기", exact=True)),
+                                        "viewport": page.viewport_size}
+                        run.shot(page, "card-history-image-resize", frame_id)
+                        page.set_viewport_size({"width": 390, "height": 844})
+                        page.wait_for_timeout(800)
+                        if not visible(page, page.get_by_label("이미지 닫기", exact=True)):
+                            evidence.click()
+                            page.get_by_label("이미지 닫기", exact=True).wait_for(state="visible")
                     page.keyboard.press("Escape")
                     page.wait_for_timeout(300)
                     closed_by_escape = not visible(page, page.get_by_label("이미지 닫기", exact=True))
@@ -400,13 +423,33 @@ def capture_card_history(run: Run, include_items: bool = False) -> None:
                         page.get_by_label("이미지 닫기", exact=True).click()
                     focus_close = page.evaluate(ACTIVE_JS)
                     page.get_by_test_id("card-check-item-1-fix").click()
+                    target_immediate = page.evaluate(ACTIVE_JS)
+                    page.wait_for_timeout(300)
                     target_focus = page.evaluate(ACTIVE_JS)
+                    composer = page.get_by_test_id("chat-composer-text-input").filter(visible=True).first
+                    composer.fill("입력 시험")
+                    composer.press("Enter")
+                    composer_enter = {"value": composer.input_value(), "target": visible(page, page.get_by_test_id("card-comment-target"))}
+                    composer.press("Escape")
+                    composer_escape = {"value": composer.input_value(), "target": visible(page, page.get_by_test_id("card-comment-target")),
+                                       "focus": page.evaluate(ACTIVE_JS)}
                     page.keyboard.press("Tab")
                     focus_tab = page.evaluate(ACTIVE_JS)
+                    items_tab = page.get_by_test_id("settings-segment-card-detail-items")
+                    items_tab.click()
+                    page.get_by_test_id("card-check-item-1-fix").click()
+                    items_target_immediate = page.evaluate(ACTIVE_JS)
+                    page.wait_for_timeout(300)
+                    items_target_focus = page.evaluate(ACTIVE_JS)
+                    scroll_metrics = scroll.evaluate("""el => { const row = el.querySelector('[data-testid="card-check-item-1"]');
+                      const r = row.getBoundingClientRect(), p = el.getBoundingClientRect();
+                      return {scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollTop: el.scrollTop,
+                        row: {left: r.left, right: r.right}, panel: {left: p.left, right: p.right}}; }""")
                     run.operations.setdefault("card_history_controls", {})[frame_id] = {
-                        "image_open_focus": focus_open, "escape_closed": closed_by_escape,
-                        "image_closed_focus": focus_close, "target_focus": target_focus, "tab_focus": focus_tab,
-                        "scroll": scroll.evaluate("el => ({scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollTop: el.scrollTop})"),
+                        "image_open_focus": focus_open, "image_enter_open": enter_open, "image_resize": image_resize, "escape_closed": closed_by_escape,
+                        "image_closed_focus": focus_close, "target_immediate": target_immediate, "target_focus": target_focus, "tab_focus": focus_tab,
+                        "items_target_immediate": items_target_immediate, "items_target_focus": items_target_focus, "composer_enter": composer_enter, "composer_escape": composer_escape,
+                        "history_scroll": history_scroll, "scroll": scroll_metrics,
                     }
             if frame_id == "ipad-landscape":
                 items = page.get_by_test_id("settings-segment-card-detail-items")
@@ -467,7 +510,7 @@ def main() -> int:
 
     substitutions = {}
     if args.part == "card-history":
-        history_items = [{"id": index, "title": f"화면 검수 항목 {index}", "state": "done", "result": f"화면 결과 {index}",
+        history_items = [{"id": index, "title": f"화면 검수 항목 {index}", "state": "done", "result": ("화면 결과 1: 긴 결과 글이 좁은 카드에서도 줄을 바꾸며 끝까지 보이는지 확인합니다. " * 4) if index == 1 else f"화면 결과 {index}",
                       "evidence": [{"type": "image", "url": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='120'%3E%3Crect width='200' height='120' fill='%234373aa'/%3E%3C/svg%3E", "label": "검수 화면"}] if index == 1 else [],
                       "caveat": None, "rev": 1, "confirmed": {"at": "2026-10-01T00:00:00Z", "rev": 1} if index > 1 else None,
                       "fixOpen": 0, "reopened": None, "from": None, "createdAt": "2026-10-01T00:00:00Z", "reportedAt": "2026-10-01T00:00:00Z",
