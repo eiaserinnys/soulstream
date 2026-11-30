@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { createLiveAttachmentInputAdmission } from "../src/attachments/live_attachment_input_admission.js";
 import {
   InMemoryNodeRegistry,
   NodeCommandTransportHub,
@@ -57,6 +58,19 @@ function setup(input: { status?: string; profileOnNodeB?: boolean; worktreeId?: 
     }
   }
   const updates: Array<Record<string, unknown>> = [];
+  let owner = "node-a";
+  // The web and app upload a file to the node the session is on before they send the chat.
+  const uploadedPath = "/tmp/soul-attachments/pas-1/sample.pdf";
+  const attachments = createLiveAttachmentInputAdmission({
+    repository: {
+      getLegacyAlias: async (nodeId: string, path: string) =>
+        nodeId === "node-a" && path === uploadedPath ? { assetId: "file-123", availability: "available" } : null,
+      getAsset: async () => ({ storagePurpose: "attachment", uploadStatus: "committed" }),
+    } as never,
+    readService: { metadata: async () => ({ upload_status: "committed" }) } as never,
+    resolveEmail: async () => "operator@example.test",
+    findSessionNode: async () => owner,
+  });
   const handoff = {
     registry,
     modelCatalog: repositoryModelCatalog(),
@@ -75,7 +89,7 @@ function setup(input: { status?: string; profileOnNodeB?: boolean; worktreeId?: 
           { type: "persistent_generation", value: { number: 3 } },
         ],
       }),
-      updateSession: async (update: Record<string, unknown>) => { updates.push(update); },
+      updateSession: async (update: Record<string, unknown>) => { updates.push(update); owner = String(update.nodeId); },
       listAgentProfiles: async (nodeId: string) => nodeId === "node-b" && input.profileOnNodeB === false ? {} : { agent: {} },
     },
   };
@@ -83,12 +97,14 @@ function setup(input: { status?: string; profileOnNodeB?: boolean; worktreeId?: 
   registerSessionActionCommandRoutes(app, {
     router,
     bridge,
+    admitAttachmentInput: attachments.forRequest,
     moveToPersistentRunNode: (sessionId) => movePersistentSessionToRunNode(handoff, sessionId),
   });
-  const intervene = () => app.inject({
-    method: "POST", url: "/api/sessions/pas-1/intervene", payload: { text: "hello", user: "operator" },
+  const intervene = (attachmentPaths?: string[]) => app.inject({
+    method: "POST", url: "/api/sessions/pas-1/intervene",
+    payload: { text: "hello", user: "operator", ...(attachmentPaths === undefined ? {} : { attachmentPaths }) },
   });
-  return { app, registry, sent, updates, intervene };
+  return { app, registry, sent, updates, intervene, uploadedPath };
 }
 
 describe("chat to a resting PAS whose default model runs on another node", () => {
@@ -108,6 +124,20 @@ describe("chat to a resting PAS whose default model runs on another node", () =>
     expect(h.registry.findSessionOwner("pas-1")?.nodeId).toBe("node-b");
     expect(h.sent.get("node-b")).toEqual([expect.objectContaining({ type: "intervene", agentSessionId: "pas-1" })]);
     expect(h.sent.get("node-a")).toEqual([]);
+    await h.app.close();
+  });
+
+  it("hands the run node a file uploaded on the node the session left", async () => {
+    const h = setup();
+
+    const response = await h.intervene([h.uploadedPath]);
+
+    expect(response.statusCode).toBe(200);
+    expect(h.sent.get("node-b")).toEqual([expect.objectContaining({
+      type: "intervene",
+      attachment_ids: ["file-123"],
+      attachment_bindings: [{ attachment_id: "file-123", node_id: "node-a", path: h.uploadedPath }],
+    })]);
     await h.app.close();
   });
 

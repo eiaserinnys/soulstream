@@ -321,10 +321,11 @@ export async function executeSessionIntervention(
     if (reply?.failure) return { status: reply.failure.status, body: reply.failure.body };
     if (reply?.handled) return cardQuestionAnsweredResponse(targetSessionId);
   }
-  // Before attachments and routing pick the node the message goes to.
-  await options.moveToPersistentRunNode?.(targetSessionId);
+  // Attachments were uploaded to the node the session is on now, so resolve them to file ids there first.
+  // Then move a resting PAS to its saved run node, before routing picks the node the message goes to.
   const admitted = await admitAttachmentInput(options, caller, payload.value);
   if ("response" in admitted) return admitted.response;
+  await options.moveToPersistentRunNode?.(targetSessionId);
   const durable = await admitDurableHumanIntervention(options, admitted.payload);
   if (durable.conflict) return { status: 409, body: { error: {
     code: "DELIVERY_IDENTITY_CONFLICT", message: `Delivery identity conflict: ${durable.deliveryId}`, deliveryId: durable.deliveryId,

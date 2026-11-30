@@ -149,7 +149,7 @@ export function persistentSessionRuntimeLabels(session: PersistentSessionResourc
 export function PersistentSessionRuntimeFields({ session, presets, modelNotice = null }: {
   session: PersistentSessionResource;
   presets: ModelPresetAvailability[];
-  /** Note under the pending change: the save queued nothing, or the session moves to another node at the next chat. */
+  /** Note under the pending change: the save queued nothing, or the session moves to another node at the next chat it gets while idle. */
   modelNotice?: string | null;
 }) {
   const { t: translate } = useTranslation();
