@@ -53,6 +53,19 @@ test('keeps the current sheet when a card rather than a question is added', () =
   expect(selected(hook.result.current)).toBe(board[2].key);
 });
 
+test('focuses a new question after an unchanged board is redelivered on return', () => {
+  const hook = renderHook(({ snapshot }: { snapshot: PersistentReportEntry[] }) =>
+    usePersistentReport('pas', true, null, snapshot, undefined),
+  { wrapper, initialProps: { snapshot: board } });
+  act(() => hook.result.current.select(2));
+  fireState('background');
+  fireState('active');
+  hook.rerender({ snapshot: [...board] });
+  expect(selected(hook.result.current)).toBe(board[2].key);
+  hook.rerender({ snapshot: [...board, newest] });
+  expect(selected(hook.result.current)).toBe(newest.key);
+});
+
 test('first opening selects the latest open question, or the first sheet when there is none', () => {
   act(() => useSessionStore.getState().applyPersistentReport('pas', [...board, newest, older]));
   const first = renderHook(() => usePersistentReport('pas', true, null, undefined, undefined), { wrapper });

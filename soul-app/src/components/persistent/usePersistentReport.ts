@@ -68,7 +68,7 @@ export function usePersistentReport(sessionId: string | undefined, enabled: bool
   latest.current = { sessionId, server, entries, suppressAutoFocus };
   const boards = useRef(new Map<string, PersistentReportEntry[]>());
   if (sessionId) boards.current.set(sessionId, server);
-  const windowRef = useRef<{ seen: Set<string>; deadline: number; observed: PersistentReportEntry[] } | null>(null);
+  const windowRef = useRef<{ seen: Set<string>; deadline: number } | null>(null);
   const background = useRef(AppState.currentState === 'background');
   const focusNewQuestion = useCallback((seen: Set<string>) => {
     const current = latest.current;
@@ -93,9 +93,8 @@ export function usePersistentReport(sessionId: string | undefined, enabled: bool
     };
     const resume = () => {
       const seen = new Set(continuity?.getViewState<{ reportKeys?: string[] }>(memoryKey)?.reportKeys ?? []);
-      windowRef.current = { seen, deadline: Date.now() + 30_000, observed: latest.current.server };
-      if (latest.current.suppressAutoFocus) windowRef.current = null;
-      else focusNewQuestion(seen);
+      windowRef.current = { seen, deadline: Date.now() + 30_000 };
+      if (latest.current.suppressAutoFocus || focusNewQuestion(seen)) windowRef.current = null;
     };
     if (!background.current) resume();
     const subscription = AppState.addEventListener('change', next => {
@@ -119,10 +118,7 @@ export function usePersistentReport(sessionId: string | undefined, enabled: bool
     const window = windowRef.current;
     if (!window) return;
     if (suppressAutoFocus || Date.now() > window.deadline) windowRef.current = null;
-    else if (server !== window.observed) {
-      focusNewQuestion(window.seen);
-      windowRef.current = null;
-    }
+    else if (focusNewQuestion(window.seen)) windowRef.current = null;
   }, [server, suppressAutoFocus, focusNewQuestion]);
 
   return {

@@ -677,6 +677,7 @@ it('does not expire a provisional hold before the answer is acknowledged', async
 it('shows the neighbour sheet in the same place, not the first sheet, when the answered hold expires', async () => {
   vi.useFakeTimers();
   try {
+    await act(async () => { vi.advanceTimersByTime(30_001); });
     questionRenderer = questionSample;
     entries = [one, serverQuestionEntry, two]; await render();
     await act(async () => button('다음 장').click());

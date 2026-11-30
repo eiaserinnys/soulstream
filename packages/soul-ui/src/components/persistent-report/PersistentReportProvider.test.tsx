@@ -94,6 +94,16 @@ it('keeps the current sheet when no question was added while hidden', async () =
   await act(async () => visibility('visible'));
   expect(controller.visibleKey).toBe(reportBoard[2].key);
 });
+it('focuses a new question after an unchanged board is redelivered on return', async () => {
+  await render(reportBoard, 'question-redelivered');
+  await act(async () => controller.view(reportBoard[2].key));
+  await act(async () => visibility('hidden'));
+  await act(async () => visibility('visible'));
+  await render([...reportBoard], 'question-redelivered');
+  expect(controller.visibleKey).toBe(reportBoard[2].key);
+  await render([...reportBoard, newQuestion], 'question-redelivered');
+  expect(controller.visibleKey).toBe(newQuestion.key);
+});
 it('selects the latest open question on first mount', async () => {
   await render([...reportBoard, newQuestion, oldQuestion], 'question-first');
   expect(controller.visibleKey).toBe(newQuestion.key);

@@ -102,7 +102,7 @@ export function PersistentReportProvider({ sessionId, entries, children }: Props
   latest.current = { sessionId, entries };
   const boards = useRef(new Map<string, PersistentReportEntry[]>());
   boards.current.set(sessionId, entries);
-  const windowRef = useRef<{ seen: Set<string>; deadline: number; observed: PersistentReportEntry[] } | null>(null);
+  const windowRef = useRef<{ seen: Set<string>; deadline: number } | null>(null);
   const focusNewQuestion = useCallback((seen: Set<string>) => {
     const target = newestUnseenQuestion(latest.current.entries, seen);
     if (!target) return false;
@@ -115,8 +115,8 @@ export function PersistentReportProvider({ sessionId, entries, children }: Props
     };
     const resume = () => {
       const seen = new Set(seenBoards.get(sessionId) ?? []);
-      windowRef.current = { seen, deadline: Date.now() + 30_000, observed: latest.current.entries };
-      focusNewQuestion(seen);
+      windowRef.current = { seen, deadline: Date.now() + 30_000 };
+      if (focusNewQuestion(seen)) windowRef.current = null;
     };
     let hidden = document.visibilityState === 'hidden';
     if (!hidden) resume();
@@ -141,10 +141,7 @@ export function PersistentReportProvider({ sessionId, entries, children }: Props
     const window = windowRef.current;
     if (!window) return;
     if (Date.now() > window.deadline) windowRef.current = null;
-    else if (entries !== window.observed) {
-      focusNewQuestion(window.seen);
-      windowRef.current = null;
-    }
+    else if (focusNewQuestion(window.seen)) windowRef.current = null;
   }, [entries, focusNewQuestion]);
   const clearReply = useCallback(() => setScope(current => current.receipt ? { ...current, receipt: null } : current), []);
   // 놓은 뒤에는 앱처럼 같은 자리의 옆 장을 본다(판 첫 장으로 튀지 않게).
