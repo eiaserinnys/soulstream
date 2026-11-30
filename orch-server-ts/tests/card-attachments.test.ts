@@ -6,7 +6,7 @@ import { createRecurringSession } from "../src/session/recurring_session_creatio
 const attachments = [{nodeId:"node",path:"/incoming/upload/image.png",name:"image.png",mimeType:"image/png"}];
 it("accepts structured card attachments without changing the request", () => {
   const input={folderId:"f",title:"제목",request:"사용자 원문",queue:false,idempotencyKey:"k",attachments};
-  expect(cardOperationSchemas.create_card.strict().parse(input)).toEqual(input);
+  expect(cardOperationSchemas.create_card.strict().parse(input)).toEqual({...input,closeWhen:"review"});
   expect(cardOperationSchemas.create_card.parse({...input,attachments:undefined}).attachments).toEqual([]);
 });
 it("forwards attachments to the actual create_session command", async () => {

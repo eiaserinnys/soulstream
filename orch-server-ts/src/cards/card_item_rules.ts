@@ -1,5 +1,6 @@
 import type { CardNowSystem } from "@soulstream/wire-schema/card-now";
 import type { CardItemDisplay } from "@soulstream/wire-schema/card-item-display";
+import type { CardCheck, CardVerdict } from "@soulstream/mcp-contract";
 export type CardItemState = "todo" | "doing" | "done" | "dropped";
 export type CardItemEvidence = { type: "image" | "link"; label: string } & (
   | { attachment_id: string; url?: never }
@@ -20,6 +21,8 @@ export type CardItem = {
   from: CardItemSource | null;
   createdAt: string;
   reportedAt: string | null;
+  check?: CardCheck;
+  verdict?: CardVerdict;
 };
 export type CardNowTurn = "agent" | "user" | "outside";
 export type CardNow = {
@@ -90,22 +93,42 @@ export function getCardItemDisplay(item: CardItem): CardItemDisplay {
   if (item.state === "dropped") return "dropped";
   if (item.confirmed !== null) return "confirmed";
   if (item.fixOpen > 0) return "fix";
+  if (machinePassed(item)) return "confirmed";
   if (item.state === "doing") return "doing";
   if (item.state === "done" && item.reopened !== null) return "changed";
   if (item.state === "done") return "reported";
   return "todo";
 }
 
-export function setCardItems(current: readonly CardItem[], titles: readonly string[], at: string): CardItem[] {
+export function machinePassed(item: CardItem): boolean {
+  const verdict = item.verdict;
+  return item.check === "machine" && item.state === "done" && verdict !== undefined
+    && verdict.exit_code === 0 && verdict.spec_sha256_match && verdict.marks.length === 0 && verdict.marks_truncated !== true;
+}
+
+export function effectiveCheck(item: CardItem): CardCheck | null {
+  return item.check === "machine" && item.verdict !== undefined && !machinePassed(item) ? "eye" : item.check ?? null;
+}
+
+export function isMachineClosedCard(card: {status: string; close_when?: unknown; completed_kind?: unknown;
+  completed_session_id?: unknown; assignee_session_id?: unknown; items?: CardItem[]}): boolean {
+  const items = (card.items ?? []).filter(item => item.state !== "dropped");
+  return card.status === "done" && card.close_when === "machine" && card.completed_kind === "agent"
+    && typeof card.assignee_session_id === "string" && card.completed_session_id === card.assignee_session_id
+    && items.length > 0 && items.every(machinePassed);
+}
+
+export function setCardItems(current: readonly CardItem[], titles: readonly (string | {title:string; check?:CardCheck})[], at: string): CardItem[] {
   if (titles.length < 1 || titles.length > 6)
     invalidCardRequest("확인 항목은 하나에서 여섯까지입니다");
   if (current.some((item) => item.result !== null || item.confirmed !== null || item.fixOpen > 0 || item.state === "done" || item.state === "dropped"))
     invalidCardRequest("이미 결과나 확인이 달린 항목이 있습니다. 새 항목은 add_card_item으로 더하세요");
 
   const firstId = current.length === 0 ? 1 : Math.max(...current.map(({ id }) => id)) + 1;
-  return titles.map((title, index) => ({
+  return titles.map((entry, index) => ({
     id: firstId + index,
-    title: assertShortCardText("title", title, 40),
+    title: assertShortCardText("title", typeof entry === "string" ? entry : entry.title, 40),
+    ...(typeof entry !== "string" && entry.check !== undefined ? { check: entry.check } : {}),
     state: "todo",
     result: null,
     evidence: [],
@@ -120,7 +143,7 @@ export function setCardItems(current: readonly CardItem[], titles: readonly stri
   }));
 }
 
-export function addCardItem(current: readonly CardItem[], title: string, source: CardItemSource | null, at: string): CardItem[] {
+export function addCardItem(current: readonly CardItem[], title: string, source: CardItemSource | null, at: string, check?: CardCheck): CardItem[] {
   if (!source || !source.commentId || (source.kind !== "comment" && source.kind !== "spoken"))
     invalidCardRequest("항목은 사용자의 글에서만 더할 수 있습니다. from_comment_id에 사용자 커멘트를 지정하세요");
   const unconfirmedCount = current.filter((item) => {
@@ -133,6 +156,7 @@ export function addCardItem(current: readonly CardItem[], title: string, source:
   return [...current, {
     id,
     title: assertShortCardText("title", title, 40),
+    ...(check === undefined ? {} : { check }),
     state: "todo",
     result: null,
     evidence: [],
@@ -153,6 +177,8 @@ export type ReportCardItemInput = {
   evidence?: CardItemEvidence[];
   caveat?: string;
   reopenReason?: string;
+  check?: CardCheck;
+  verdict?: CardVerdict;
 };
 
 export function reportCardItem(current: readonly CardItem[], itemId: number, input: ReportCardItemInput, at: string): CardItem[] {
@@ -189,9 +215,12 @@ export function reportCardItem(current: readonly CardItem[], itemId: number, inp
     caveat,
     confirmed: existing.confirmed !== null ? null : existing.confirmed,
     reopened: reopenReason,
+    ...(input.check === undefined ? {} : { check: input.check }),
+    ...(input.state === "done" && input.verdict !== undefined ? { verdict: input.verdict } : {}),
     ...(input.state === "done" ? { rev: existing.rev + 1, reportedAt: at, fixOpen: 0 } : {}),
     ...(input.state === "dropped" ? { reportedAt: at } : {}),
   };
+  if (input.state !== "done" || input.verdict === undefined) delete updated.verdict;
   return replaceItem(current, index, updated);
 }
 

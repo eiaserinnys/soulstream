@@ -431,6 +431,7 @@ CREATE TABLE cards (
     items                JSONB NOT NULL DEFAULT '[]'::jsonb,
     now                  JSONB,
     brief                TEXT NOT NULL DEFAULT '',
+    close_when           TEXT NOT NULL DEFAULT 'review' CHECK (close_when IN ('review','machine')),
     blocked_kind         TEXT CHECK (blocked_kind IN ('limit','question','no_report')),
     blocked_detail       TEXT,
     wake_at              TIMESTAMPTZ,

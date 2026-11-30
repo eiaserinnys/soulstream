@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CARD_STATUSES } from "@soulstream/wire-schema";
 import { CARD_COLOR_KEYS } from "@soulstream/wire-schema/card-colors";
-import { cardEvidenceSchema, cardQuestionAttachmentsSchema, cardQuestionInputIssues, cardQuestionKindSchema, cardQuestionOptionsInputSchema, cardQuestionTitleSchema, cardVerificationWakeAtSchema, cardVerificationWaitingForSchema } from "@soulstream/mcp-contract";
+import { cardCheckSchema, cardCloseWhenSchema, cardVerdictSchema, cardEvidenceSchema, cardQuestionAttachmentsSchema, cardQuestionInputIssues, cardQuestionKindSchema, cardQuestionOptionsInputSchema, cardQuestionTitleSchema, cardVerificationWakeAtSchema, cardVerificationWaitingForSchema } from "@soulstream/mcp-contract";
 import type { CardControlPlaneService } from "./card_control_plane_service.js";
 import type { FolderActorParams } from "./control_plane/card_types.js";
 import type { CardQuestionAnswerInput } from "./card_question_rules.js";
@@ -39,7 +39,7 @@ export function parseSnoozedUntil(value:unknown,now:Date=new Date()):string | nu
   return new Date(at).toISOString();
 }
 export const cardOperationSchemas={
-  create_card:z.object({ folderId:id,title:id,request:z.string(),brief:z.string().optional(),attachments,queue:z.boolean().optional(),dependsOn:z.array(id).max(10).optional(),assignee:assignee.nullable().optional(),nodeId:id.nullable().optional(),modelPreset:id.nullable().optional(),idempotencyKey:id }),
+  create_card:z.object({ folderId:id,title:id,request:z.string(),brief:z.string().optional(),closeWhen:cardCloseWhenSchema.default("review"),attachments,queue:z.boolean().optional(),dependsOn:z.array(id).max(10).optional(),assignee:assignee.nullable().optional(),nodeId:id.nullable().optional(),modelPreset:id.nullable().optional(),idempotencyKey:id }),
   update_card:updateCardSchema(),
   start_card_work:mutation.extend({execution:z.object({registrationId:id,executionCommandId:id}).strict()}),
   set_card_status:mutation.extend({ status:z.enum(CARD_STATUSES),blockedKind:z.enum(["limit","question","no_report"]).nullable().optional(),blockedDetail:z.string().nullable().optional(),
@@ -69,9 +69,9 @@ export const cardOperationSchemas={
     .strict().superRefine((value,ctx)=>{ for (const issue of cardQuestionInputIssues(value)) ctx.addIssue({code:"custom",path:issue.path,message:issue.message}); }),
   withdraw_card_question:append.extend({ questionId:id,reason:id }),
   answer_card_question:append.extend({ questionId:id,answer:nonBlank("답 내용이 필요합니다") }),
-  set_card_items:append.extend({ items:z.array(z.object({title:id}).strict()) }),
-  add_card_item:append.extend({ title:id,fromCommentId:id }),
-  report_card_item:append.extend({ itemId,state:z.enum(["doing","done","dropped"]),result:z.string().optional(),evidence:evidence.optional(),caveat:z.string().optional(),reopenReason:z.string().optional() }),
+  set_card_items:append.extend({ items:z.array(z.object({title:id,check:cardCheckSchema.optional()}).strict()) }),
+  add_card_item:append.extend({ title:id,fromCommentId:id,check:cardCheckSchema.optional() }),
+  report_card_item:append.extend({ itemId,state:z.enum(["doing","done","dropped"]),result:z.string().optional(),evidence:evidence.optional(),caveat:z.string().optional(),reopenReason:z.string().optional(),check:cardCheckSchema.optional(),verdict:cardVerdictSchema.optional() }),
   confirm_card_item:append.extend({ itemId,confirmed:z.boolean() }),
   update_card_now:append.extend({ now:z.string(),turn:z.enum(["agent","user","outside"]),ask:z.string().optional() }),
   set_card_depends_on:append.extend({ dependsOn:z.array(id).max(10) }),
@@ -138,7 +138,7 @@ export async function executeCardOperation(service:CardControlPlaneService,opera
       case "answer_card_question":return service.answerQuestion({ ...common,...parseCardQuestionAnswer(parsed) });
       case "set_card_items": {
         const input=cardOperationSchemas.set_card_items.parse(parsed);
-        return service.setCardItems({ ...common,...input,items:input.items.map(item=>item.title) });
+        return service.setCardItems({ ...common,...input,items:input.items.map(item=>item.check === undefined ? item.title : item) });
       }
       case "add_card_item":return service.addCardItem({ ...common,...cardOperationSchemas.add_card_item.parse(parsed) });
       case "report_card_item":return service.reportCardItem({ ...common,...cardOperationSchemas.report_card_item.parse(parsed) });

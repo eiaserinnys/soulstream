@@ -716,6 +716,10 @@
     {
       "id": "177_retire_daily_pages.sql",
       "sha256": "8ef3b9a47679c970e21cbe1c46b89f087ead9d09acad12fc2e64af5f0fff4b1d"
+    },
+    {
+      "id": "178_card_close_when.sql",
+      "sha256": "03167dda2e7d45a49aa7df0257c79a1d43a106e197e7dca6e8dd6cce7b0aadd5"
     }
   ]
 }

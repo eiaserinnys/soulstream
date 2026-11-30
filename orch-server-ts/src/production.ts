@@ -689,7 +689,8 @@ export async function createLiveProductionApplication(
   publishPersistentReports = updates => {
     for (const update of updates) {
       registry.sessionCache.patchPersistentReport(update.agent_session_id, update.persistent_report);
-      runtimeServices.sessionBroadcaster.append({ type: "session_updated", agent_session_id: update.agent_session_id, persistent_report: update.persistent_report });
+      registry.sessionCache.patchPersistentReportMachineClosed(update.agent_session_id, update.persistent_report_machine_closed);
+      runtimeServices.sessionBroadcaster.append({ type: "session_updated", agent_session_id: update.agent_session_id, persistent_report: update.persistent_report, persistent_report_machine_closed: update.persistent_report_machine_closed });
     }
   };
   publishReconciledSessionUpdate = (update) => {

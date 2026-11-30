@@ -342,7 +342,7 @@ describeWithTestDatabase.sequential("database release canonical PostgreSQL inven
       ));
       await expect(upgrade.phase("preflight")).resolves.toMatchObject({
         operation: "upgrade",
-        pending_count: 6,
+        pending_count: 7,
         pending_additive_only: false,
         status: "preflight_complete",
       });

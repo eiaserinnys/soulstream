@@ -28,7 +28,7 @@ export const cardHandlers = {
       sessionId: (a.assignee as Args).session_id, userId: (a.assignee as Args).user_id,
     } };
     const created = await mutation(o.cards, "create_card", undefined, { folderId: a.folder_id, title: a.title, request: a.request, brief: a.brief,
-      attachments: a.attachments, ...assignee, nodeId: a.node_id, modelPreset: a.model_preset, queue: a.queue, dependsOn: a.depends_on,
+      attachments: a.attachments, ...assignee, nodeId: a.node_id, modelPreset: a.model_preset, queue: a.queue, dependsOn: a.depends_on, closeWhen: a.close_when,
       idempotencyKey: a.idempotency_key ?? randomUUID() }, actor);
     if (a.run !== true) return compactMutation(created);
     const card = created.card as { id: string; status: string } | null;
@@ -83,6 +83,7 @@ export const cardHandlers = {
     matchingHeader(a, c);
     const hasCard = typeof a.card_id === "string";
     const hasTitle = typeof a.title === "string";
+    if (hasCard && a.close_when !== undefined) return run(async () => { throw Object.assign(new Error("close_when은 새 카드 생성에만 지정할 수 있습니다."), {statusCode:400}); });
     if (a.replace_assignee === true && !hasCard) return run(async () => { throw Object.assign(new Error("replace_assignee=true에는 card_id가 필요합니다."), {statusCode:400}); });
     if (a.replace_assignee === true && a.folder_id !== undefined) return run(async () => { throw Object.assign(new Error("담당 교체에는 folder_id를 지정할 수 없습니다."), {statusCode:400}); });
     if (hasCard === hasTitle) return run(async () => { throw new Error("card_id 또는 title 중 하나만 지정해야 합니다."); });
@@ -112,6 +113,7 @@ export const cardHandlers = {
               ...(typeof translated.agent_id === "string" ? { agentId: translated.agent_id } : {}),
               ...(typeof translated.model_preset === "string" ? { modelPreset: translated.model_preset } : {}),
               ...(typeof translated.node_id === "string" ? { nodeId: translated.node_id } : {}),
+              ...(translated.close_when === "review" || translated.close_when === "machine" ? { closeWhen: translated.close_when } : {}),
               idempotencyKey: String(translated.idempotency_key) };
         const receipt = await service.accept(input, actor);
         void service.kick(receipt);
@@ -168,9 +170,9 @@ export const cardHandlers = {
   }, true, result => ({ ...compactMutation(result), folderId: result.folderId })),
   set_card_items: (o,a,c) => internalAppend(o.cards,"set_card_items",a,c,{items:a.items},
     result => ({ ...compactMutation(result), items: compactItems(result) })),
-  add_card_item: (o,a,c) => internalAppend(o.cards,"add_card_item",a,c,{title:a.title,fromCommentId:a.from_comment_id},
+  add_card_item: (o,a,c) => internalAppend(o.cards,"add_card_item",a,c,{title:a.title,fromCommentId:a.from_comment_id,check:a.check},
     result => ({ ...compactMutation(result), ...compactItemResult(result) })),
-  report_card_item: (o,a,c) => internalAppend(o.cards,"report_card_item",a,c,{itemId:a.item_id,state:a.state,result:a.result,evidence:a.evidence,caveat:a.caveat,reopenReason:a.reopen_reason},
+  report_card_item: (o,a,c) => internalAppend(o.cards,"report_card_item",a,c,{itemId:a.item_id,state:a.state,result:a.result,evidence:a.evidence,caveat:a.caveat,reopenReason:a.reopen_reason,check:a.check,verdict:a.verdict},
     result => ({ ...compactMutation(result), ...compactItemResult(result, a.item_id) })),
   update_card_now: (o,a,c) => internalAppend(o.cards,"update_card_now",a,c,{now:a.now,turn:a.turn,ask:a.ask}),
   set_card_depends_on: (o,a,c) => internalAppend(o.cards,"set_card_depends_on",a,c,{dependsOn:a.depends_on}),

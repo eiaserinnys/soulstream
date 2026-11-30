@@ -19,6 +19,8 @@ const SESSION_CACHE_PAYLOAD_KEYS = [
   "metadata",
   "persistent_report",
   "persistentReport",
+  "persistent_report_machine_closed",
+  "persistentReportMachineClosed",
   "display_name",
   "displayName",
   "title",

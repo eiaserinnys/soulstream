@@ -37,6 +37,7 @@ export type UpdateUnstartedFields = {
   modelPreset?: string;
   nodeId?: string;
   dependsOn?: string[];
+  closeWhen?: "review" | "machine";
 };
 
 export type UpdateUnstartedInput = FolderActorParams & UpdateUnstartedFields & {
@@ -119,6 +120,7 @@ function updateChangedFields(params: UpdateUnstartedFields): string[] {
     params.modelPreset !== undefined ? "model_preset" : null,
     params.nodeId !== undefined ? "node_id" : null,
     params.dependsOn !== undefined ? "depends_on" : null,
+    params.closeWhen !== undefined ? "close_when" : null,
   ].filter((field): field is string => field !== null);
   if (fields.length === 0) throw invalidMaintenance("변경할 필드를 하나 이상 지정하세요.");
   return fields;
@@ -154,7 +156,7 @@ export class CardMaintenanceService {
     const input: Record<string, unknown> = { card_id: params.cardId };
     for (const [key, value] of [["title", params.title], ["request", params.request], ["brief", params.brief],
       ["agent_id", params.agentId], ["model_preset", params.modelPreset], ["node_id", params.nodeId],
-      ["expected_version", params.expectedVersion], ["depends_on", params.dependsOn]] as const)
+      ["expected_version", params.expectedVersion], ["depends_on", params.dependsOn], ["close_when", params.closeWhen]] as const)
       if (value !== undefined) input[key] = value;
 
     const current = await readCardOrFail(this.sql, params.cardId);
@@ -209,6 +211,7 @@ export class CardMaintenanceService {
     if (params.agentId !== undefined) Object.assign(fields, assigneeToFields({ kind: "agent", agentId: params.agentId }));
     if (params.modelPreset !== undefined) fields.model_preset = params.modelPreset;
     if (params.nodeId !== undefined) fields.node_id = params.nodeId;
+    if (params.closeWhen !== undefined) fields.close_when = params.closeWhen;
     if (params.request !== undefined) {
       const refs = await updateAttachmentRefsTx(sql, card, params.request, params);
       fields.request = params.request;

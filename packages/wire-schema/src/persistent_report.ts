@@ -175,12 +175,16 @@ export const PERSISTENT_REPORT_KEY = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 export const CARD_QUESTION_KEY_PREFIX = "cq_";
 /** 카드 상태를 판에 올릴 때 쓰는 예약 key 접두사. `card_` + 카드 UUID. */
 export const CARD_ENTRY_KEY_PREFIX = "card_";
+export type ReviewMarkKind = "new_file" | "outside_use" | "image" | "out_of_scope" | "test_weakening";
+export type PersistentReportMachineClosed = { card_id: string; card_number: number | null; title: string; summary: string | null; completed_at: string };
+export const PERSISTENT_REPORT_MACHINE_CLOSED_METADATA_TYPE = "persistent_report_machine_closed";
 export interface PersistentReportEntry {
   key: string; kind: "ask" | "see"; title: string; card_numbers: number[];
   context: string; action: string; options: string[]; question_id?: string;
   state: "open" | "answered"; answer: string; updated_at: string;
   /** 서버만 쓰는 카드 연결 칸. PAS 입력으로는 받지 않는다. */
   card_id?: string; card_status?: string;
+  review_marks?: Partial<Record<ReviewMarkKind, number>>;
   /** 카드 질문 장의 상세. 서버가 정본에서 계산해 채운다. */
   question_title?: string;
   question_text?: string;
@@ -195,7 +199,7 @@ export interface PersistentReportEntry {
 export type PersistentReportEntryInput = Omit<PersistentReportEntry,
   | "updated_at" | "state" | "answer" | "options"
   | "question_title" | "question_text" | "question_kind" | "question_option_details"
-  | "question_attachments" | "question_thread" | "question_revision" | "question_revised_at"> & {
+  | "question_attachments" | "question_thread" | "question_revision" | "question_revised_at" | "review_marks"> & {
   state?: PersistentReportEntry["state"]; answer?: string; options?: string[];
 };
 export type PersistentReportIssue = { path: string; reason: string };
@@ -278,6 +282,16 @@ export function readPersistentReport(metadata: unknown): PersistentReportEntry[]
     if (isRecord(entry) && entry.type === PERSISTENT_REPORT_METADATA_TYPE && isRecord(entry.value)) {
       return Array.isArray(entry.value.entries) ? entry.value.entries as PersistentReportEntry[] : [];
     }
+  }
+  return [];
+}
+
+export function readPersistentReportMachineClosed(metadata: unknown): PersistentReportMachineClosed[] {
+  if (!Array.isArray(metadata)) return [];
+  for (let i = metadata.length - 1; i >= 0; i--) {
+    const entry = metadata[i];
+    if (isRecord(entry) && entry.type === PERSISTENT_REPORT_MACHINE_CLOSED_METADATA_TYPE)
+      return Array.isArray(entry.value) ? entry.value as PersistentReportMachineClosed[] : [];
   }
   return [];
 }

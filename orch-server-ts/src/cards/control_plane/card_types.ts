@@ -59,6 +59,7 @@ export interface CardRow extends CardAssigneeFields {
   request: string;
   attachments: CardAttachment[];
   items: CardItem[];
+  close_when: "review" | "machine";
   now: CardNow | null;
   queue_position_key: string | null;
   brief: string;
