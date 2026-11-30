@@ -140,6 +140,7 @@ export interface UsageStatsOverview {
     state: "ready" | "backfilling";
     covered_since: string;
   };
+  unprepared_days?: { count: number; from: string; to: string };
   totals: UsageStatsAggregate;
   by_model: UsageStatsProviderRow[];
   by_project: UsageStatsProjectRow[];

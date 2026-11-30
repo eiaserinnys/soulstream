@@ -82,6 +82,11 @@
   gap: var(--v3-space-3);
 }
 
+.config-dialog .usage-stats-unprepared {
+  color: var(--v3-text-secondary);
+  font: var(--v3-type-body) var(--v3-font-family);
+}
+
 .config-dialog .usage-stats-summary-metric {
   display: grid;
   min-width: 0;

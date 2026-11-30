@@ -74,6 +74,20 @@ function immediateResponse(response: Response): Promise<Response> {
   return trackUsageStatsResponse(pendingResponses, Promise.resolve(response));
 }
 
+test.each([true, false])('집계되지 않은 날 안내는 해당 정보가 있을 때만 보인다: %s', async incomplete => {
+  const data = { ...buildUsageStatsOverview({ period: 'week', anchor: USAGE_STATS_FIXTURE_ANCHOR }),
+    ...(incomplete ? { unprepared_days: { count: 8, from: '2026-10-01', to: '2026-10-08' } } : {}) };
+  global.fetch = jest.fn(() => immediateResponse(new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+  const screen = render(<UsageStatsSettingsSection />);
+  await ready(screen);
+  const notice = screen.queryByTestId('usage-stats-unprepared-days');
+  expect(Boolean(notice)).toBe(incomplete);
+  if (notice) {
+    expect(notice.props.children).toContain('2026-10-01');
+    expect(notice.props.children).toContain('2026-10-08');
+  }
+});
+
 function expectCacheReadIncluded(screen: ReturnType<typeof render>) {
   expect(screen.getByTestId('settings-segment-usage-stats-cache-read-include').props.accessibilityState)
     .toMatchObject({ selected: true });

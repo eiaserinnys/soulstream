@@ -18,6 +18,7 @@
     "tokens": "令牌",
     "listPrice": "标价",
     "backfill": "正在整理历史记录",
+    "unpreparedDays": "统计数据正在重新计算，{{from}}至{{to}}的部分用量暂未计入。",
     "view": "查看",
     "chartView": "图表视图",
     "byModel": "按模型",

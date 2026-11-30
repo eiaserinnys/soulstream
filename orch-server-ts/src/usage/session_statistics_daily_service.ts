@@ -1,4 +1,5 @@
 import type { ModelCatalogSource } from "../model/model_catalog_source.js";
+import type { UsageStatsOverview } from "@soulstream/wire-schema/session-statistics";
 import { buildDailyDay, buildDailyOverview } from "./session_statistics_daily_merge.js";
 import { createSessionStatisticsDailyState, SESSION_STATISTICS_DAILY_AGGREGATION_VERSION,
   type SessionStatisticsDailyState } from "./session_statistics_daily_state.js";
@@ -33,7 +34,8 @@ export class SessionStatisticsDailyService extends SessionStatisticsService {
   override async getOverview(input: SessionStatisticsReadRequest) {
     const prepared = await this.prepare(input, "overview");
     return prepared === null ? super.getOverview(input)
-      : buildDailyOverview(prepared.read, prepared.days, this.modelCatalog.snapshot());
+      : { ...buildDailyOverview(prepared.read, prepared.days, this.modelCatalog.snapshot()),
+        ...(prepared.unpreparedDays ? { unprepared_days: prepared.unpreparedDays } : {}) };
   }
 
   override async getDay(input: SessionStatisticsReadRequest & { day: string }) {
@@ -68,6 +70,7 @@ export class SessionStatisticsDailyService extends SessionStatisticsService {
 
   private async prepare(input: SessionStatisticsReadRequest, mode: "overview" | "day" = "day"): Promise<{
     read: SessionStatisticsReadResult; days: SessionStatisticsDailyState[];
+    unpreparedDays?: UsageStatsOverview["unprepared_days"];
   } | null> {
     const repository = await this.dailyRepositoryProvider();
     if (!repository.daily || !repository.readMetadata || !repository.readSlice) return null;
@@ -86,8 +89,10 @@ export class SessionStatisticsDailyService extends SessionStatisticsService {
       if (!available.has(date)) missingDays.push(date);
     }
     const days: SessionStatisticsDailyState[] = [...stored];
-    if (missingDays.length > 0) {
-      if (available.size === 0 || missingDays.length > 7) return null;
+    const unpreparedDays = missingDays.length > 7
+      ? { count: missingDays.length, from: missingDays[0]!, to: missingDays[missingDays.length - 1]! }
+      : undefined;
+    if (!unpreparedDays) {
       for (const date of missingDays) {
         days.push(await (mode === "overview" ? this.liveOverviewDay(repository, input, date)
           : this.liveDay(repository, input, date)));
@@ -103,7 +108,7 @@ export class SessionStatisticsDailyService extends SessionStatisticsService {
     const overviewDays = new Set([...liveDays, ...missingDays]);
     for (const day of this.liveOverview.keys()) if (!overviewDays.has(day)) this.liveOverview.delete(day);
     const liveAsOf = days.filter(day => liveDays.includes(day.day)).map(day => day.asOf).sort()[0];
-    return { read: liveAsOf === undefined ? read : { ...read, asOf: liveAsOf }, days };
+    return { read: liveAsOf === undefined ? read : { ...read, asOf: liveAsOf }, days, unpreparedDays };
   }
 
   private liveOverviewDay(repository: SessionStatisticsRepositoryPort, input: SessionStatisticsReadRequest,
