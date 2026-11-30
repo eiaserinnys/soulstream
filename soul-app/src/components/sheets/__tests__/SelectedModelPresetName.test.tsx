@@ -10,7 +10,6 @@ const exhausted: ModelPresetAvailability = {
   backend: 'codex',
   available: true,
   reason: 'quota_exhausted',
-  reason_window: 'seven_day',
   reason_label: '7일 사용량 제한',
   resets_at: new Date(2030, 10, 28, 12, 20).toISOString(),
   usage_warning: false,

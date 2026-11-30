@@ -105,7 +105,7 @@ test.each([null, 'quota_exhausted'])('실행 시트는 세 목록을 독립 선�
     listModelPresets: jest.fn().mockImplementation((id) => Promise.resolve({ model_presets: [
       { id: 'sol', label: 'Sol', available: true, reason },
       { id: id === 'node-1' ? 'luna' : 'other-model', label: id === 'node-1' ? 'Luna' : '다른 모델', available: true, reason },
-      { id: 'rejected', label: '거부 중 모델', available: false, reason: 'limit_rejected', reason_window: 'five_hour', reason_label: '5시간 한도 거부 중', resets_at: new Date(2030, 0, 2, 3, 4).toISOString() },
+      { id: 'rejected', label: '거부 중 모델', available: false, reason: 'limit_rejected', reason_label: '5시간 한도 거부 중', resets_at: new Date(2030, 0, 2, 3, 4).toISOString() },
     ] })) };
   const save = jest.fn();
   const screen = render(<ExecutionSelectionSheet api={api as any} value={{ folderId: 'folder-1', nodeId: 'node-1', agentId: 'roselin', modelPreset: 'sol' }} onSave={save} onClose={jest.fn()} />);
@@ -250,8 +250,8 @@ test('실행 시트는 소진 모델의 사유와 해제 시각을 메타 줄에
   const api = { listNodes: jest.fn().mockResolvedValue({ nodes: [{ nodeId: 'node-1' }] }),
     listNodeAgents: jest.fn().mockResolvedValue({ agents: [{ id: 'roselin', name: '로젤린', default_preset: 'sol' }] }),
     listModelPresets: jest.fn().mockResolvedValue({ model_presets: [
-      { id: 'sol', label: 'Sol', available: true, reason: 'quota_exhausted', reason_window: 'seven_day', reason_label: '7일 사용량 제한', resets_at: new Date(2030, 0, 2, 3, 4).toISOString() },
-      { id: 'luna', label: 'Luna', available: true, reason: 'quota_exhausted', quota_label: '월', reason_label: '월 사용량 제한', resets_at: null },
+      { id: 'sol', label: 'Sol', available: true, reason: 'quota_exhausted', reason_label: '7일 사용량 제한', resets_at: new Date(2030, 0, 2, 3, 4).toISOString() },
+      { id: 'luna', label: 'Luna', available: true, reason: 'quota_exhausted', reason_label: '월 사용량 제한', resets_at: null },
       { id: 'terra', label: 'Terra', available: true, reason: null, reason_label: null, resets_at: null },
     ] }) };
   const screen = render(<ExecutionSelectionSheet api={api as any} value={{ folderId: 'folder-1', nodeId: 'node-1', agentId: 'roselin', modelPreset: 'sol' }} onSave={jest.fn()} onClose={jest.fn()} />);

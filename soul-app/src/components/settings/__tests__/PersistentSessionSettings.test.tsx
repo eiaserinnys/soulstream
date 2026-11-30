@@ -51,7 +51,7 @@ beforeEach(() => {
   api.listModelPresets.mockResolvedValue({ model_presets: [
     { id: 'model-a', label: '모델 A', backend: 'claude', available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false },
     { id: 'model-b', label: '모델 B', backend: 'codex', available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, default_effort: 'high' },
-    { id: 'model-down', label: '모델 C', backend: 'codex', available: false, reason: 'limit_rejected', reason_window: 'five_hour' as const, reason_label: '5시간 한도 거부 중', resets_at: new Date(2030, 0, 2, 12, 4).toISOString(), usage_warning: false },
+    { id: 'model-down', label: '모델 C', backend: 'codex', available: false, reason: 'limit_rejected', reason_label: '5시간 한도 거부 중', resets_at: new Date(2030, 0, 2, 12, 4).toISOString(), usage_warning: false },
   ] });
   api.getPersistentSessionInstructions.mockResolvedValue({ instructions: [] });
   api.getTimeline.mockResolvedValue({ messages: [], next_cursor: null });
