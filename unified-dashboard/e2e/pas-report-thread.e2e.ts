@@ -633,13 +633,16 @@ test("답변 미루기 실패는 결재 상자에 알리고 안건을 그대로 
 });
 
 test("미룬 시각이 되면 화면 타이머로 결재 대기에 돌아온다(서버 호출 없음)", async ({ page }) => {
+  const T0 = Date.now();
+  await page.clock.install({ time: T0 });
   const fixture = buildPasThreadFixture();
-  fixture.cards[ID.snoozed].snoozedUntil = new Date(Date.now() + 5000).toISOString();
+  fixture.cards[ID.snoozed].snoozedUntil = new Date(T0 + 10 * 60_000).toISOString();
   const harness = await openScreen(page, 1440, "light", { fixture });
   await openWindow(page);
   const snoozedSection = dialogOf(page).locator('section[aria-label="미뤄 둠"]');
   await expect(snoozedSection.locator(".pas-rt-rail-item")).toHaveCount(1);
   const writes = harness.calls.length;
+  await page.clock.fastForward(11 * 60_000);
   await expect(snoozedSection).toHaveCount(0, { timeout: 15_000 });
   await expect(dialogOf(page).locator('section[aria-label="결재 대기"] .pas-rt-rail-item')).toHaveCount(5);
   expect(harness.calls.length).toBe(writes);
