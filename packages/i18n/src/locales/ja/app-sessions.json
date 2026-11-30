@@ -1,0 +1,83 @@
+{
+  "sessionCard": {
+    "needsReply": "要返信",
+    "needsReview": "要レビュー",
+    "reviewButton": "要レビュー",
+    "acknowledgeResult": "レビュー結果を確認",
+    "acknowledgeHint": "このセッションの結果を確認済みにします"
+  },
+  "reviewAcknowledge": {
+    "networkError": "ネットワークエラー",
+    "checkConnection": "接続を確認して、もう一度お試しください。",
+    "failed": "レビューを確認できませんでした",
+    "acknowledged": "確認済みにしました。",
+    "alreadyAcknowledged": "この結果は確認済みです。",
+    "invalidResponse": "サーバーのレビュー確認の応答形式が正しくありません。",
+    "requestFailed": "レビューを確認できませんでした（{{status}}）。"
+  },
+  "api": {
+    "notJson": "[{{operation}}] サーバーの応答がJSONではありません（Content-Type: {{contentType}}）",
+    "missingSessionId": "サーバーの応答にセッションIDがありません。"
+  },
+  "refresh": {
+    "automatic": "自動更新中"
+  },
+  "report": {
+    "expandHint": "押すと展開します",
+    "cardLinkMissing": "リンク先のカードが見つかりません。",
+    "reloadCard": "カードを再読み込み"
+  },
+  "taskList": {
+    "reload": "作業一覧を再読み込み"
+  },
+  "search": {
+    "includeScope": "対象範囲",
+    "include": "{{label}}を含める",
+    "clearFilter": "フィルターを解除：{{label}}",
+    "backend": "バックエンド",
+    "period": "期間",
+    "utterance": "発言の種類",
+    "utteranceTypes": "発言の種類",
+    "today": "今日",
+    "thirtyDays": "30日",
+    "response": "応答",
+    "thinking": "思考",
+    "toolResult": "ツール結果",
+    "turnSummaryBadge": "要約",
+    "resultLabel": "会話の検索結果、{{title}}、{{label}}、{{preview}}",
+    "sessionsScope": "セッション",
+    "messagesScope": "会話内容",
+    "scope": "検索範囲",
+    "searchIn": "{{label}}を検索",
+    "closeFilters": "検索フィルターを閉じる",
+    "resetFilters": "検索フィルターをリセット",
+    "reset": "リセット",
+    "applyFilters": "検索フィルターを適用",
+    "apply": "適用",
+    "selected": "{{label}}、選択中",
+    "untitled": "無題"
+  },
+  "selection": {
+    "noFolder": "フォルダーなし",
+    "auto": "自動",
+    "autoNamed": "自動（{{name}}）",
+    "autoSelect": "自動選択",
+    "autoBackendDefault": "自動（バックエンドの既定値）",
+    "unknownNode": "（不明なノード）",
+    "unnamedAgent": "（名前のないエージェント）",
+    "unknown": "（不明）",
+    "reselectModel": "モデルを選び直してください"
+  },
+  "usage": {
+    "released": "解除"
+  },
+  "appError": {
+    "title": "アプリのエラーから復旧しました。",
+    "message": "設定の「アプリの診断ログ」でエラーの内容を確認できます。"
+  },
+  "widgetBridge": {
+    "moduleMissing": "ExtensionStorageネイティブモジュールが見つかりません。",
+    "writeUnverified": "App Groupへの書き込みを読み戻して確認できませんでした。",
+    "writeFailed": "App Groupに書き込めませんでした。"
+  }
+}

@@ -121,6 +121,7 @@
 !/packages/i18n/src/locales/en/app-cards.json
 !/packages/i18n/src/locales/en/app-chat.json
 !/packages/i18n/src/locales/en/app-planner.json
+!/packages/i18n/src/locales/en/app-sessions.json
 !/packages/i18n/src/locales/en/app-settings.json
 !/packages/i18n/src/locales/en/app-shell.json
 !/packages/i18n/src/locales/en/auth.json
@@ -140,6 +141,7 @@
 !/packages/i18n/src/locales/ja/app-cards.json
 !/packages/i18n/src/locales/ja/app-chat.json
 !/packages/i18n/src/locales/ja/app-planner.json
+!/packages/i18n/src/locales/ja/app-sessions.json
 !/packages/i18n/src/locales/ja/app-settings.json
 !/packages/i18n/src/locales/ja/app-shell.json
 !/packages/i18n/src/locales/ja/auth.json
@@ -159,6 +161,7 @@
 !/packages/i18n/src/locales/ko/app-cards.json
 !/packages/i18n/src/locales/ko/app-chat.json
 !/packages/i18n/src/locales/ko/app-planner.json
+!/packages/i18n/src/locales/ko/app-sessions.json
 !/packages/i18n/src/locales/ko/app-settings.json
 !/packages/i18n/src/locales/ko/app-shell.json
 !/packages/i18n/src/locales/ko/auth.json
@@ -178,6 +181,7 @@
 !/packages/i18n/src/locales/zh-Hans/app-cards.json
 !/packages/i18n/src/locales/zh-Hans/app-chat.json
 !/packages/i18n/src/locales/zh-Hans/app-planner.json
+!/packages/i18n/src/locales/zh-Hans/app-sessions.json
 !/packages/i18n/src/locales/zh-Hans/app-settings.json
 !/packages/i18n/src/locales/zh-Hans/app-shell.json
 !/packages/i18n/src/locales/zh-Hans/auth.json

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, renderHook } from '@testing-library/react-native';
-import { usePersistentReportSend, FAILED_REPORT_SEND_REMAINS } from '../usePersistentReportSend';
+import { usePersistentReportSend } from '../usePersistentReportSend';
 import { reportReviewEntries } from '../../../component-review/persistent-report-fixtures';
 import { useChatStore, createOptimisticUserEvent } from '../../../store/chatStore';
 import type { PersistentReportEntry } from '../../../../../packages/wire-schema/src/persistent_report';
@@ -86,7 +86,7 @@ test('close acknowledgement is rejected when another message is sending or an un
   act(() => { started = h.result.current.close(entry); });
   expect(started).toBe(false);
   expect(h.intervene).not.toHaveBeenCalled();
-  expect(h.notice).toHaveBeenCalledWith(FAILED_REPORT_SEND_REMAINS);
+  expect(h.notice).toHaveBeenCalledWith('보내지 못한 글이 대화에 남아 있어. 다시 보내거나 입력창으로 옮겨 줘.');
 });
 test('another sending message disables controls without notice; unrelated failure shows the existing notice', async () => {
   const h = setup();
@@ -96,7 +96,7 @@ test('another sending message disables controls without notice; unrelated failur
   expect(h.result.current.busy).toBe(true); expect(h.intervene).not.toHaveBeenCalled(); expect(h.notice).not.toHaveBeenCalled();
   act(() => useChatStore.getState().updatePendingOptimisticStatus('pas', other.id, 'failed', 'failure'));
   await act(async () => h.result.current.sendOption(entry, '응'));
-  expect(h.intervene).not.toHaveBeenCalled(); expect(h.notice).toHaveBeenCalledWith(FAILED_REPORT_SEND_REMAINS);
+  expect(h.intervene).not.toHaveBeenCalled(); expect(h.notice).toHaveBeenCalledWith('보내지 못한 글이 대화에 남아 있어. 다시 보내거나 입력창으로 옮겨 줘.');
 });
 test('cancel belongs to the server answered edition and failure returns to cancel', async () => {
   const h = setup(jest.fn().mockResolvedValueOnce({ delivered: true }).mockRejectedValueOnce(Error('fail')).mockResolvedValueOnce({ delivered: true }));
@@ -185,7 +185,7 @@ test('actual report controls hide cancellation until server answer, disable duri
   expect(api.intervene).toHaveBeenCalledTimes(sent);
   act(() => useChatStore.getState().updatePendingOptimisticStatus('pas', other.id, 'failed', 'failure'));
   fireEvent.press(screen.getByTestId('report-cancel'));
-  expect(notice).toHaveBeenCalledWith(FAILED_REPORT_SEND_REMAINS);
+  expect(notice).toHaveBeenCalledWith('보내지 못한 글이 대화에 남아 있어. 다시 보내거나 입력창으로 옮겨 줘.');
   act(() => useChatStore.getState().updatePendingOptimisticStatus('pas', other.id, 'sending'));
   const revised = [{ ...entry, updated_at: '2026-10-14T00:00:00Z' }];
   screen.rerender(<Harness entries={revised} />);
@@ -193,7 +193,7 @@ test('actual report controls hide cancellation until server answer, disable duri
   expect(screen.getByLabelText('응').props.accessibilityState.busy).toBe(true);
   act(() => useChatStore.getState().updatePendingOptimisticStatus('pas', other.id, 'failed', 'failure'));
   fireEvent.press(screen.getByLabelText('응'));
-  expect(notice).toHaveBeenCalledWith(FAILED_REPORT_SEND_REMAINS);
+  expect(notice).toHaveBeenCalledWith('보내지 못한 글이 대화에 남아 있어. 다시 보내거나 입력창으로 옮겨 줘.');
 });
 
 test.each(['blocked', 'review'] as const)('server %s card action works without sending PAS while an unrelated message is sending', async status => {

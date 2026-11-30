@@ -491,7 +491,7 @@ function appVersion(): string {
 
 function uuid(): string {
   if (typeof Crypto.randomUUID !== 'function') {
-    throw new Error('UUID 생성 기능을 사용할 수 없습니다.');
+    throw new Error('UUID generation is unavailable.');
   }
   return Crypto.randomUUID();
 }

@@ -3,6 +3,7 @@ import {
   clearAuthForScope,
   type AuthScopeSnapshot,
 } from '../lib/auth-scope';
+import { translate } from '../i18n/appI18n';
 
 export interface ApiRequestContext {
   base: string;
@@ -81,7 +82,7 @@ export function createApiRequestContext(
       const text = await res.text().catch(() => '');
       const snippet = text.slice(0, 200).replace(/\s+/g, ' ').trim();
       throw new Error(
-        `[${op}] 서버 응답이 JSON이 아닙니다 (Content-Type: ${ct || 'unknown'})` +
+        translate('app-sessions:api.notJson', { operation: op, contentType: ct || 'unknown' }) +
           (snippet ? ` — ${snippet}` : ''),
       );
     }

@@ -1,5 +1,6 @@
 import { CARD_COMPLETION_UNDO_MS, type PersistentReportEntry } from '../../../../packages/wire-schema/src/persistent_report';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { ApiClient } from '../../api/client';
 import type { CardDto } from '../../api/cardTypes';
 import { cardOperationId } from '../../hooks/useCardActions';
@@ -22,6 +23,8 @@ export interface CardCompletion {
   filterEntries?(entries: PersistentReportEntry[]): PersistentReportEntry[];
 }
 
+type CompletionState = Omit<CardCompletionRecent, 'label'>;
+
 interface CompletedRecord {
   key: string;
   cardId: string;
@@ -40,14 +43,15 @@ interface RestoredRecord {
 }
 
 export function usePersistentCardCompletion(api: ApiClient | null): CardCompletion {
-  const [recent, setRecent] = useState<CardCompletionRecent | null>(null);
+  const { t: translate } = useTranslation();
+  const [recent, setRecent] = useState<CompletionState | null>(null);
   const [busy, setBusy] = useState(false);
   const [, bump] = useState(0);
   const busyRef = useRef(false);
   const mounted = useRef(true);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const completedCard = useRef<CardDto | null>(null);
-  const recentRef = useRef<CardCompletionRecent | null>(null);
+  const recentRef = useRef<CompletionState | null>(null);
   const lastEntriesRef = useRef<PersistentReportEntry[] | null>(null);
   const completedByKey = useRef(new Map<string, CompletedRecord>());
   const restoredByKey = useRef(new Map<string, RestoredRecord>());
@@ -64,7 +68,7 @@ export function usePersistentCardCompletion(api: ApiClient | null): CardCompleti
     if (mounted.current) setRecent(null);
   }, [stopTimer]);
 
-  const restorePreviousRecent = useCallback((prevRecent: CardCompletionRecent | null, prevCard: CardDto | null) => {
+  const restorePreviousRecent = useCallback((prevRecent: CompletionState | null, prevCard: CardDto | null) => {
     if (!prevRecent || !prevCard) {
       completedCard.current = null;
       recentRef.current = null;
@@ -128,8 +132,7 @@ export function usePersistentCardCompletion(api: ApiClient | null): CardCompleti
       completedCard.current = result.card;
       const number = entry.card_numbers[0] ?? null;
       const expiresAt = Date.now() + CARD_COMPLETION_UNDO_MS;
-      const label = target === 'on_hold' ? '보류됨' : '완료됨';
-      const nextRecent = { cardId: result.card.id, number, target, label: number === null ? label : `#${number} ${label}`, expiresAt };
+      const nextRecent = { cardId: result.card.id, number, target, expiresAt };
       recentRef.current = nextRecent;
       setRecent(nextRecent);
       bump(value => value + 1);
@@ -232,5 +235,11 @@ export function usePersistentCardCompletion(api: ApiClient | null): CardCompleti
     return changed ? result : rawEntries;
   }, []);
 
-  return { recent, busy, complete, undo, filterEntries };
+  const labeledRecent = useMemo(() => {
+    if (!recent) return null;
+    const label = translate(recent.target === 'on_hold' ? 'persistent:completion.held' : 'persistent:completion.done');
+    return { ...recent, label: recent.number === null ? label : translate('persistent:completion.numbered', { number: recent.number, label }) };
+  }, [recent, translate]);
+
+  return { recent: labeledRecent, busy, complete, undo, filterEntries };
 }

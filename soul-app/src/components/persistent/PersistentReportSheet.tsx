@@ -1,7 +1,9 @@
 import React, { useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useTranslation } from 'react-i18next';
 import { CARD_COMPLETION_UNDO_MS, reportActionParts, type PersistentReportEntry } from '../../../../packages/wire-schema/src/persistent_report';
+import { translate as appTranslate } from '../../i18n/appI18n';
 import { useTokens } from '../../theme';
 import { GlassButton } from '../GlassSurface';
 import { CompactTouchTarget } from '../CompactTouchTarget';
@@ -12,25 +14,27 @@ import type { CardCompletionRecent } from './usePersistentCardCompletion';
 
 export const reportWebProps = (props: Record<string, unknown>) => Platform.OS === 'web' ? props : {};
 export function reportTag(entry: PersistentReportEntry) {
-  return entry.kind === 'see' ? '보실 것' : entry.state === 'answered' ? '답 받음' : '답하실 것';
+  return appTranslate(entry.kind === 'see' ? 'persistent:report.toReview'
+    : entry.state === 'answered' ? 'persistent:report.answered' : 'persistent:report.toAnswer');
 }
 export function PersistentReportUndoRow({ undo, styles }: {
   undo: { label: string; busy: boolean; expiresAt: number; onUndo(): void }; styles: ReturnType<typeof reportStyles>;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   return <View style={styles.undoRow}>
     <Text testID="report-undo-label" style={styles.receivedLabel}>{undo.label}</Text>
     <View style={styles.cancelEdge}><GlassButton testID="report-undo" variant="plain" size="compact" busy={undo.busy}
-      accessibilityLabel="되돌리기" onPress={undo.onUndo}><View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xs }}>
+      accessibilityLabel={translate('persistent:undo')} onPress={undo.onUndo}><View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xs }}>
         <UndoCountdownRing key={undo.expiresAt} expiresAt={undo.expiresAt} durationMs={CARD_COMPLETION_UNDO_MS} />
-        <Text style={styles.cancelLabel}>되돌리기</Text>
+        <Text style={styles.cancelLabel}>{translate('persistent:undo')}</Text>
       </View></GlassButton></View>
   </View>;
 }
 export function PersistentReportSheet({ entry, index, count, current, compact, showNav, width, styles,
   titleRef, onStep, onExpand, onOption, onDismiss, onCard, onLink, bubble = false, surfaceHeight, busy = false, disabled = false,
   canCancel = false, cancelSent = false, onCancel, onHeight, onInteraction, onReady, expandedContent, cardStatus, onToggleCard,
-  acknowledgeLabel = '확인했어', holdAction, undo, cardSurface = false, hidePageIndicator = false, question, onOpenReportWindow }: {
+  acknowledgeLabel, holdAction, undo, cardSurface = false, hidePageIndicator = false, question, onOpenReportWindow }: {
   /** 카드 #1871: 머리줄(report-window-toggle 옆)의 「보고 창 열기」. 카드 장에만 준다. */
   onOpenReportWindow?(): void;
   /** 카드 #1197: 새 질문 장은 본문과 동작 줄을 질문 부품이 그린다. */
@@ -47,6 +51,7 @@ export function PersistentReportSheet({ entry, index, count, current, compact, s
   onHeight?(height: number): void; onInteraction?(pressed: boolean): void;
   onReady?(): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const signature = JSON.stringify([entry.title, entry.context, entry.action, entry.options, entry.card_numbers, compact, Boolean(expandedContent)]);
   const [asked, setAsked] = useState({ signature, reading: 0, foot: 0 });
@@ -68,7 +73,7 @@ export function PersistentReportSheet({ entry, index, count, current, compact, s
   };
   const answer = entry.kind === 'ask' && entry.state === 'answered';
   const page = `${index + 1} / ${count}`;
-  const received = <Text testID="report-received" style={styles.todo}><Text style={styles.receivedLabel}>받은 답  </Text>{entry.answer}</Text>;
+  const received = <Text testID="report-received" style={styles.todo}><Text style={styles.receivedLabel}>{translate('persistent:report.receivedAnswer')}{'  '}</Text>{entry.answer}</Text>;
   const readingPath = !hidePageIndicator && (surfaceHeight !== undefined || bubble || !!expandedContent);
   const expanded = Boolean(expandedContent);
   const headingRowed = Boolean(onToggleCard || onOpenReportWindow);
@@ -80,11 +85,11 @@ export function PersistentReportSheet({ entry, index, count, current, compact, s
       {...reportWebProps({ tabIndex: -1 })}
       {...(onToggleCard ? { onPress: (event?: { stopPropagation?(): void }) => { event?.stopPropagation?.(); onToggleCard(); }, accessibilityRole: 'button' as const,
         accessibilityState: { expanded } } : {})}
-      {...(compact && !onToggleCard ? { onPress: (event?: { stopPropagation?(): void }) => { event?.stopPropagation?.(); onExpand(); }, accessibilityHint: '누르면 펼칩니다',
-        accessibilityActions: [{ name: 'expand', label: '펼치기' }], onAccessibilityAction: onExpand } : {})}>{entry.title}</Text>
+      {...(compact && !onToggleCard ? { onPress: (event?: { stopPropagation?(): void }) => { event?.stopPropagation?.(); onExpand(); }, accessibilityHint: translate('app-sessions:report.expandHint'),
+        accessibilityActions: [{ name: 'expand', label: translate('cards:expand') }], onAccessibilityAction: onExpand } : {})}>{entry.title}</Text>
     {entry.card_numbers.map(number => <View key={number} style={styles.chipSlot}>
       <CompactTouchTarget testID="report-card-link" surfaceTestID="report-card-pill" accessibilityRole="link"
-        accessibilityLabel={`카드 ${number}번 열기`} frameStyle={styles.chipFrame} surfaceStyle={styles.chipSurface}
+        accessibilityLabel={translate('persistent:report.openNumberedCard', { number })} frameStyle={styles.chipFrame} surfaceStyle={styles.chipSurface}
         onPressIn={() => onInteraction?.(true)} onPressOut={() => onInteraction?.(false)}
         onPress={event => { event.stopPropagation(); onCard(number); }}>
         <View style={styles.chipContents}><Ionicons name="open-outline" size={t.foundation.typography.meta.fontSize} color={t.colors.link} />
@@ -96,11 +101,11 @@ export function PersistentReportSheet({ entry, index, count, current, compact, s
     </View>
     {headingRowed ? <View style={[styles.toggleSeat, onOpenReportWindow && onToggleCard ? { flexDirection: 'row', alignItems: 'center' } : null]}>
       {onOpenReportWindow ? <GlassButton testID="report-window-open" iconOnly size="compact" borderRadius={t.foundation.radius.capsule}
-        accessibilityLabel="보고 창 열기" onPress={onOpenReportWindow}>
+        accessibilityLabel={translate('persistent:report.openWindow')} onPress={onOpenReportWindow}>
         <Ionicons name="reader-outline" size={t.iconSize.standard} color={t.colors.textPrimary} />
       </GlassButton> : null}
       {onToggleCard ? <GlassButton testID="report-window-toggle" iconOnly size="compact" borderRadius={t.foundation.radius.capsule}
-        accessibilityLabel={expanded ? '축소' : '확대'} accessibilityState={{ expanded }}
+        accessibilityLabel={translate(expanded ? 'persistent:report.collapse' : 'persistent:report.expand')} accessibilityState={{ expanded }}
         onPress={onToggleCard}>
         <Ionicons name={expanded ? 'contract-outline' : 'expand-outline'} size={t.iconSize.standard} color={t.colors.textPrimary} />
       </GlassButton> : null}
@@ -128,17 +133,17 @@ export function PersistentReportSheet({ entry, index, count, current, compact, s
         height: t.hitTarget.min, justifyContent: 'center' }]}
 >
         {!showNav ? <Text testID="report-page" style={styles.count} numberOfLines={1}
-          accessible accessibilityRole="adjustable" accessibilityLabel="지금의 보고"
+          accessible accessibilityRole="adjustable" accessibilityLabel={translate('persistent:report.current')}
           accessibilityValue={{ min: 1, max: count, now: index + 1, text: page }}
-          accessibilityActions={[{ name: 'increment', label: '다음 장' }, { name: 'decrement', label: '앞 장' }]}
+          accessibilityActions={[{ name: 'increment', label: translate('persistent:report.next') }, { name: 'decrement', label: translate('persistent:report.previous') }]}
           onAccessibilityAction={event => onStep(event.nativeEvent.actionName === 'increment' ? 1 : -1)}>{page}</Text> : null}
       </View> : null}
       {question ? question.actions : answer ? <View testID="report-received-row" style={[styles.received, { minHeight: t.hitTarget.min }]}>
-        {received}{cancelSent ? <View style={styles.cancelStatus}><Text testID="report-cancel-sent" style={styles.cancelLabel}>취소 요청 보냄</Text></View>
+        {received}{cancelSent ? <View style={styles.cancelStatus}><Text testID="report-cancel-sent" style={styles.cancelLabel}>{translate('persistent:report.cancelSent')}</Text></View>
           : canCancel ? <View style={styles.cancelEdge}><GlassButton testID="report-cancel" variant="plain" size="compact"
-            disabled={disabled} busy={busy} accessibilityLabel="취소 요청" onPress={() => onCancel?.()}><Text style={styles.cancelLabel}>취소 요청</Text></GlassButton></View> : null}
+            disabled={disabled} busy={busy} accessibilityLabel={translate('persistent:report.requestCancel')} onPress={() => onCancel?.()}><Text style={styles.cancelLabel}>{translate('persistent:report.requestCancel')}</Text></GlassButton></View> : null}
       </View> : acknowledgeable || entry.options.length || holdAction ? <View testID="report-actions" style={styles.actions}>
-        {(acknowledgeable ? [acknowledgeLabel] : entry.options).map(option => <GlassButton key={option} variant="paper" size="compact"
+        {(acknowledgeable ? [acknowledgeLabel ?? translate('persistent:thread.acknowledge')] : entry.options).map(option => <GlassButton key={option} variant="paper" size="compact"
           disabled={disabled} busy={busy} accessibilityLabel={option}
           onPress={() => acknowledgeable ? onDismiss() : onOption(option)} style={styles.button}>
           <Text style={styles.buttonLabel}>{option}</Text>
@@ -160,9 +165,9 @@ export function PersistentReportSheet({ entry, index, count, current, compact, s
       contentMinHeight={answer && !bubble && !compact && asked.reading ? asked.reading : undefined}
       onHeight={height => measure('reading', height)}>{frame}</PersistentReportReading>
       : <View style={[styles.body, compact ? styles.compact : null, { flexGrow: 1 }]}>{frame}
-        {compact && showPage ? <Text testID="report-page" style={styles.page} accessible accessibilityRole="adjustable" accessibilityLabel="지금의 보고"
+        {compact && showPage ? <Text testID="report-page" style={styles.page} accessible accessibilityRole="adjustable" accessibilityLabel={translate('persistent:report.current')}
           accessibilityValue={{ min: 1, max: count, now: index + 1, text: page }}
-          accessibilityActions={[{ name: 'increment', label: '다음 장' }, { name: 'decrement', label: '앞 장' }]}
+          accessibilityActions={[{ name: 'increment', label: translate('persistent:report.next') }, { name: 'decrement', label: translate('persistent:report.previous') }]}
           onAccessibilityAction={event => onStep(event.nativeEvent.actionName === 'increment' ? 1 : -1)}>{page}</Text> : null}
       </View>}
     {foot}

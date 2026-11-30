@@ -12,7 +12,7 @@ import type { PersistentReportEntry } from '../../../../../packages/wire-schema/
 import type { SessionEvent } from '../../../api/types';
 import { ChatUiControllerProvider, useChatUiActions } from '../../chat-ui/ChatUiControllerProvider';
 import { usePersistentReport } from '../../persistent/usePersistentReport';
-import { usePersistentReportSend, FAILED_REPORT_SEND_REMAINS } from '../../persistent/usePersistentReportSend';
+import { usePersistentReportSend } from '../../persistent/usePersistentReportSend';
 import { PersistentReportPager } from '../../persistent/PersistentReportPager';
 import { measurePersistentReports } from '../../../test-utils/persistent-report-layout';
 import type { ChatInputComposerHandle } from '../ChatInputComposer';
@@ -189,7 +189,7 @@ test('unrelated failed message prevents direct send and uses the sticky composer
   act(() => useChatStore.getState().setPendingOptimistic('one', pending));
   fireEvent.press(screen.getByLabelText('응'));
   expect(screen.getByTestId('chat-composer-generated-notice-row')
-    .findByProps({ testID: 'chat-ui-action-notice' }).props.children).toBe(FAILED_REPORT_SEND_REMAINS);
+    .findByProps({ testID: 'chat-ui-action-notice' }).props.children).toBe('보내지 못한 글이 대화에 남아 있어. 다시 보내거나 입력창으로 옮겨 줘.');
   expect(screen.getByTestId('chat-composer-text-input').props.value).toBe('남길 글');
   expect(mockApi.intervene).not.toHaveBeenCalled();
 });

@@ -7,6 +7,7 @@ import { useUsageWidgetBridgeDiagnostics } from './usageWidgetBridge';
 
 export function UsageWidgetBridgeDiagnosticsRow() {
   const { t: translate } = useTranslation('app-settings', { keyPrefix: 'widgetBridge' });
+  const { t: translateError } = useTranslation('app-sessions', { keyPrefix: 'widgetBridge' });
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const diagnostics = useUsageWidgetBridgeDiagnostics();
@@ -34,7 +35,7 @@ export function UsageWidgetBridgeDiagnosticsRow() {
         </Text>
         {diagnostics.error ? (
           <Text accessibilityRole="alert" style={styles.error}>
-            {diagnostics.error}
+            {diagnostics.errorKey ? translateError(diagnostics.errorKey) : diagnostics.error}
           </Text>
         ) : null}
       </View>

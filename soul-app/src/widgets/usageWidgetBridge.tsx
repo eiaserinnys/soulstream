@@ -3,6 +3,7 @@ import { AppState, Platform } from 'react-native';
 import { measureDiagnosticOperation } from '../lib/session-diagnostics-api';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { create } from 'zustand';
+import { translate } from '../i18n/appI18n';
 import { useAuthStore } from '../store/authStore';
 import { useSettingsStore } from '../store/settingsStore';
 
@@ -26,6 +27,7 @@ export interface UsageWidgetBridgeDiagnostics {
   authTokenRecorded: boolean;
   lastSyncAt: string | null;
   error: string | null;
+  errorKey: 'moduleMissing' | 'writeUnverified' | 'writeFailed' | null;
 }
 
 type UsageWidgetBridgeStore = UsageWidgetBridgeDiagnostics & {
@@ -39,6 +41,7 @@ const initialDiagnostics: UsageWidgetBridgeDiagnostics = {
   authTokenRecorded: false,
   lastSyncAt: null,
   error: null,
+  errorKey: null,
 };
 
 export const useUsageWidgetBridgeDiagnostics = create<UsageWidgetBridgeStore>()(
@@ -72,14 +75,14 @@ export function syncUsageWidgetCredentials({
 }): Omit<UsageWidgetBridgeDiagnostics, 'hydrated'> {
   const nativeModule = resolveNativeModule();
   if (!nativeModule) {
-    const error = 'ExtensionStorage 네이티브 모듈을 찾지 못했습니다.';
-    warnBridge(error);
+    warnBridge('ExtensionStorage native module not found.');
     return {
       nativeModuleAvailable: false,
       serverURLRecorded: false,
       authTokenRecorded: false,
       lastSyncAt: null,
-      error,
+      error: translate('app-sessions:widgetBridge.moduleMissing'),
+      errorKey: 'moduleMissing',
     };
   }
 
@@ -126,25 +129,26 @@ export function syncUsageWidgetCredentials({
     const writeVerified = serverURLRecorded === Boolean(normalizedServerUrl)
       && authTokenRecorded === Boolean(normalizedToken)
       && storedLastSyncAt === lastSyncAt;
-    const error = writeVerified ? null : 'App Group 기록을 다시 읽어 확인하지 못했습니다.';
-    if (error) warnBridge(error);
+    const errorKey = writeVerified ? null : 'writeUnverified';
+    if (errorKey) warnBridge('App Group write could not be verified by reading it back.');
 
     return {
       nativeModuleAvailable: true,
       serverURLRecorded,
       authTokenRecorded,
       lastSyncAt: storedLastSyncAt,
-      error,
+      error: errorKey && translate('app-sessions:widgetBridge.writeUnverified'),
+      errorKey,
     };
   } catch (cause) {
-    const error = cause instanceof Error ? cause.message : 'App Group 기록에 실패했습니다.';
-    warnBridge(error);
+    warnBridge(cause instanceof Error ? cause.message : 'App Group write failed.');
     return {
       nativeModuleAvailable: true,
       serverURLRecorded: false,
       authTokenRecorded: false,
       lastSyncAt: null,
-      error,
+      error: cause instanceof Error ? cause.message : translate('app-sessions:widgetBridge.writeFailed'),
+      errorKey: cause instanceof Error ? null : 'writeFailed',
     };
   }
 }

@@ -1,5 +1,6 @@
-import { translateShared } from '../../i18n/appI18n';
+import { translate as appTranslate, translateShared } from '../../i18n/appI18n';
 import { Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   formatUsageResetCountdown,
@@ -21,10 +22,10 @@ type Props = Pick<UseUsageSummaryResult,
 
 function emptyMessage({ loading, loadState, node, gauges }: Pick<Props, 'loading' | 'loadState' | 'node' | 'gauges'>): string | null {
   if (gauges.length) return null;
-  if (loading) return '불러오는 중';
-  if (loadState === 'connectionError') return '조회 실패';
-  if (node) return '주간 한도 없음';
-  return '수집 대기';
+  if (loading) return appTranslate('ui:common.loading');
+  if (loadState === 'connectionError') return appTranslate('persistent:usage.error');
+  if (node) return appTranslate('persistent:usage.noLimit');
+  return appTranslate('persistent:usage.waiting');
 }
 
 export function PersistentSessionWeeklyUsage({
@@ -36,13 +37,14 @@ export function PersistentSessionWeeklyUsage({
   onRetry,
   onNextNode,
 }: Props) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const message = emptyMessage({ loading, loadState, node, gauges });
   const stale = loadState === 'connectionError' && gauges.length > 0;
   const updatedLabel = stale && node ? formatUsageUpdatedLabel(node.fetchedAt, true, translateShared) : null;
   const accessibilityLabel = stale && updatedLabel
-    ? `주간 사용량, 갱신 지연, ${updatedLabel}`
-    : '주간 사용량';
+    ? `${translate('persistent:usage.title')}, ${translate('persistent:usage.stale', { detail: updatedLabel })}`
+    : translate('persistent:usage.title');
   const placeholderCount = gauges.length === 0 ? 2 : 0;
   const meta = t.foundation.typography.meta;
   const trackHeight = DESIGN_SPACING.xs;
@@ -73,13 +75,13 @@ export function PersistentSessionWeeklyUsage({
           <Text numberOfLines={1} style={{ flexShrink: 1, ...meta, color: t.colors.textPrimary }}>{gauge.label}</Text>
           <Text testID={`persistent-session-weekly-usage-pool-fraction-${gauge.id}`} style={{ flexShrink: 0, ...meta, color: poolFractionColor, fontVariant: ['tabular-nums'] }}>{gauge.poolFraction}</Text>
         </View> : <Text numberOfLines={1} style={{ flex: 1, ...meta, color: t.colors.textPrimary }}>{gauge.label}</Text>}
-        {compactCountdown ? <Text numberOfLines={1} accessibilityLabel={fullCountdown ? `초기화까지 ${fullCountdown}` : undefined}
+        {compactCountdown ? <Text numberOfLines={1} accessibilityLabel={fullCountdown ? translate('persistent:usage.resetIn', { time: fullCountdown }) : undefined}
           style={{ ...meta, color: t.colors.textMuted }}>{compactCountdown}</Text> : null}
         <Text style={{ ...meta, color: warning ? t.colors.warningText : t.colors.textPrimary,
           fontWeight: '600', fontVariant: ['tabular-nums'] }}>{percent}</Text>
       </View>
       <View testID={`persistent-session-weekly-usage-track-${gauge.id}`} accessibilityRole="progressbar"
-        accessibilityLabel={`${gaugeLabel} 주간 사용량`}
+        accessibilityLabel={translate('persistent:usage.provider', { provider: gaugeLabel })}
         accessibilityValue={{ min: 0, max: 100, now: used ?? undefined, text: percent }}
         style={{ height: trackHeight, borderRadius: t.radius.capsule, backgroundColor: t.persistentSession.line, overflow: 'hidden' }}>
         <View style={{ height: '100%', width: `${used ?? 0}%`, backgroundColor: warning ? t.colors.warning : t.colors.accent }} />
@@ -95,7 +97,7 @@ export function PersistentSessionWeeklyUsage({
         {message}
       </Text>
       {loadState === 'connectionError' ? <LiquidGlassButton iconOnly variant="plain" size="compact"
-        accessibilityLabel="주간 사용량 다시 시도" accessibilityState={{ disabled: loading }} disabled={loading}
+        accessibilityLabel={translate('persistent:usage.retry')} accessibilityState={{ disabled: loading }} disabled={loading}
         onPress={onRetry} testID="persistent-session-weekly-usage-retry"
         frameStyle={{ position: 'absolute', top: (meta.lineHeight - t.hitTarget.min) / 2,
           right: -(t.hitTarget.min - t.iconSize.compact) / 2 }}>
@@ -114,7 +116,7 @@ export function PersistentSessionWeeklyUsage({
       : renderStatus()}
     {node ? <View testID="persistent-session-weekly-usage-node-row" style={{ height: nodeVisualHeight, position: 'relative' }}>
       <CompactTouchTarget testID="persistent-session-weekly-usage-node" surfaceTestID="persistent-session-weekly-usage-node-surface"
-        accessibilityRole="button" accessibilityLabel={`노드 바꾸기, 현재 ${node.nodeId}`} onPress={onNextNode}
+        accessibilityRole="button" accessibilityLabel={translate('persistent:usage.switchNode', { node: node.nodeId })} onPress={onNextNode}
         frameStyle={{ position: 'absolute', left: 0, width: '100%', height: t.hitTarget.min,
           top: (nodeVisualHeight - t.hitTarget.min) / 2 }}
         surfaceStyle={{ width: '100%', height: nodeVisualHeight }}>

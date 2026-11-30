@@ -1,29 +1,30 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 import type { SearchMatchSource } from '../../../../packages/search-contract/src/search_core';
 import { AppGlassPressable } from '../AppGlassCard';
 import { useTokens, type DesignTokens } from '../../theme';
 
-const EVENT_LABELS: Record<string, string> = {
-  user_message: '메시지',
-  user_text: '메시지',
-  intervention_sent: '개입',
-  assistant_message: '응답',
-  assistant_text: '응답',
-  text_delta: '응답',
-  result: '결과',
-  complete: '완료',
-  thinking_start: '생각',
-  thinking_delta: '생각',
-  thinking_end: '생각',
-  tool_start: '도구',
-  tool_result: '도구 결과',
+const EVENT_LABEL_KEYS: Record<string, string> = {
+  user_message: 'ui:chat.message',
+  user_text: 'ui:chat.message',
+  intervention_sent: 'ui:chat.intervention',
+  assistant_message: 'app-sessions:search.response',
+  assistant_text: 'app-sessions:search.response',
+  text_delta: 'app-sessions:search.response',
+  result: 'app-chat:tool.result',
+  complete: 'ui:chat.done',
+  thinking_start: 'app-sessions:search.thinking',
+  thinking_delta: 'app-sessions:search.thinking',
+  thinking_end: 'app-sessions:search.thinking',
+  tool_start: 'app-chat:tool.unnamed',
+  tool_result: 'app-sessions:search.toolResult',
 };
 
-const SOURCE_LABELS: Partial<Record<SearchMatchSource, string>> = {
-  turn_summary: '턴 요약',
-  highlight: '하이라이트',
-  story: '줄거리',
+const SOURCE_LABEL_KEYS: Partial<Record<SearchMatchSource, string>> = {
+  turn_summary: 'app-sessions:search.turnSummaryBadge',
+  highlight: 'ui:session.highlights',
+  story: 'ui:session.plot',
 };
 
 export function SearchResultMessageRow({
@@ -43,15 +44,15 @@ export function SearchResultMessageRow({
   selected?: boolean;
   onPress(): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
-  const label = SOURCE_LABELS[matchSource]
-    ?? EVENT_LABELS[eventType]
-    ?? eventType.replaceAll('_', ' ');
+  const labelKey = SOURCE_LABEL_KEYS[matchSource] ?? EVENT_LABEL_KEYS[eventType];
+  const label = labelKey ? translate(labelKey) : eventType.replaceAll('_', ' ');
   return (
     <AppGlassPressable
       testID="search-message-result"
-      accessibilityLabel={`대화 내용 결과, ${sessionTitle}, ${label}, ${preview}`}
+      accessibilityLabel={translate('app-sessions:search.resultLabel', { title: sessionTitle, label, preview })}
       role={selected ? 'glassDense' : 'glassCard'}
       style={selected ? styles.selected : undefined}
       contentStyle={styles.row}
