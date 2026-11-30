@@ -1,5 +1,3 @@
-// 카드 #2041: 기계 확인으로 닫는 카드의 앱 검수 견본. 운영과 같은 부품을 로컬 표본으로 그리고 서버에는 묻지 않는다.
-//   ?section=machineClose&scene=deck|items|create&state=normal|marks|only|long|plain (deck) mixed|plain|done (items)
 import { useMemo, useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
