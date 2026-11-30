@@ -32,7 +32,7 @@ const createDefaults = {
 const api = {
   getConfig: jest.fn(), getAuthStatus: jest.fn(),
   listPersistentSessions: jest.fn(), getPersistentSession: jest.fn(), updatePersistentSession: jest.fn(), createPersistentSession: jest.fn(),
-  listNodeAgents: jest.fn(), listModelPresets: jest.fn(),
+  listNodeAgents: jest.fn(), listModelPresets: jest.fn(), listNodes: jest.fn(),
   getPersistentSessionInstructions: jest.fn(), getTimeline: jest.fn(), getSessionStory: jest.fn(),
 };
 const failure = (status: number, code: string, message: string, extra: object = {}) => new ApiHttpError('failed', status, JSON.stringify({ error: { code, message }, ...extra }));
@@ -48,6 +48,7 @@ beforeEach(() => {
   api.updatePersistentSession.mockResolvedValue({ session: resource(), model_change: 'none' });
   api.createPersistentSession.mockResolvedValue({ session: resource({ session_id: 'pas-new' }), creation: 'started', warnings: [] });
   api.listNodeAgents.mockResolvedValue({ agents: [{ id: 'agent-a', name: '에이전트 A' }, { id: 'agent-b', name: '에이전트 B' }] });
+  api.listNodes.mockResolvedValue({ nodes: [{ nodeId: 'node-a' }] });
   api.listModelPresets.mockResolvedValue({ model_presets: [
     { id: 'model-a', label: '모델 A', backend: 'claude', available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false },
     { id: 'model-b', label: '모델 B', backend: 'codex', available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, default_effort: 'high' },
@@ -300,6 +301,29 @@ test('saves the effort chosen below the default model and starts another model o
   fireEvent.press(screen.getByTestId('settings-scope-save'));
   await waitFor(() => expect(api.updatePersistentSession).toHaveBeenCalledWith('pas-1', expect.objectContaining({
     settings: { default_model: { model_preset: 'model-b', reasoning_effort: 'medium' } },
+  })));
+});
+
+test('chooses the node the default model runs on and saves that node with a model from it', async () => {
+  api.listNodes.mockResolvedValue({ nodes: [{ nodeId: 'node-a' }, { nodeId: 'node-b' }] });
+  api.listModelPresets.mockImplementation(async (nodeId: string) => ({
+    model_presets: nodeId === 'node-b' ? effortPresets.filter((preset) => preset.id === 'model-b') : effortPresets,
+  }));
+  api.getPersistentSession.mockResolvedValue({ session: resource({ settings: { default_model: { model_preset: 'model-a', reasoning_effort: 'low' }, turn_usage_mode: 'collapsed' } }) });
+  const screen = await openList();
+  await openEditor(screen);
+  expect(await screen.findByText('실행 노드')).toBeTruthy();
+
+  // node-b has no 모델 A, so the model has to be chosen again from node-b's list.
+  fireEvent.press(await screen.findByText('node-b'));
+  await waitFor(() => expect(api.listModelPresets).toHaveBeenCalledWith('node-b'));
+  expect(await screen.findByText('기본 모델을 선택해야 저장할 수 있습니다.')).toBeTruthy();
+  expect(screen.queryByText('모델 A')).toBeNull();
+  fireEvent.press(await screen.findByText('모델 B'));
+  expect(await screen.findByText('Max')).toBeTruthy();
+  fireEvent.press(screen.getByTestId('settings-scope-save'));
+  await waitFor(() => expect(api.updatePersistentSession).toHaveBeenCalledWith('pas-1', expect.objectContaining({
+    settings: { default_model: { model_preset: 'model-b', reasoning_effort: 'medium', node_id: 'node-b' } },
   })));
 });
 

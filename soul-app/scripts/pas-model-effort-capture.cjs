@@ -1,4 +1,4 @@
-// 앱 PAS 편집과 만들기 화면의 기본 모델 아래 추론 강도 줄을 export:components 번들로 캡처한다.
+// 앱 PAS 편집과 만들기 화면의 실행 노드 줄과 기본 모델 아래 추론 강도 줄을 export:components 번들로 캡처한다.
 // 사용: node soul-app/scripts/pas-model-effort-capture.cjs <playwright 경로> <증거 폴더>
 // 먼저 `npm --prefix soul-app run export:components`로 번들을 만든다. 로컬 fixture 서버 밖으로는 요청하지 않는다.
 const assert = require('node:assert/strict');
@@ -69,6 +69,8 @@ async function main() {
       await chooseModel(page, 'Claude Opus');
       await effortLabel.first().waitFor();
       assert.ok(await account.getByText('X High').count(), 'Opus 예시의 기본값 X High가 보여야 합니다.');
+      // 예시 노드가 여럿이라 편집에는 기본 모델 위에 실행 노드 줄이 선다.
+      assert.ok(await account.getByText('실행 노드', { exact: true }).count(), '노드가 여럿이면 실행 노드 줄이 보여야 합니다.');
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(400);
       await account.screenshot({ path: path.join(output, `app-edit-${viewport.width}.png`) });

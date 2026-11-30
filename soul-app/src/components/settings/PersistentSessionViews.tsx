@@ -104,11 +104,13 @@ export function PersistentSessionsList({
   );
 }
 
-type Draft = { name: string; agentId: string; modelPreset: string; modelEffort: string | null; folderId: string; firstMessage: string; showCharacter: boolean; animateCharacter: boolean; showGenerationSeparator: boolean; showJevCandidates: boolean; showWorkDetails: boolean; turnUsageMode: PersistentTurnUsageMode };
-const emptyDraft = (): Draft => ({ name: '', agentId: '', modelPreset: '', modelEffort: null, folderId: '', firstMessage: '', showCharacter: true, animateCharacter: true, showGenerationSeparator: false, showJevCandidates: false, showWorkDetails: false, turnUsageMode: 'collapsed' });
+type Draft = { name: string; agentId: string; modelPreset: string; modelEffort: string | null; modelNode: string; folderId: string; firstMessage: string; showCharacter: boolean; animateCharacter: boolean; showGenerationSeparator: boolean; showJevCandidates: boolean; showWorkDetails: boolean; turnUsageMode: PersistentTurnUsageMode };
+const emptyDraft = (): Draft => ({ name: '', agentId: '', modelPreset: '', modelEffort: null, modelNode: '', folderId: '', firstMessage: '', showCharacter: true, animateCharacter: true, showGenerationSeparator: false, showJevCandidates: false, showWorkDetails: false, turnUsageMode: 'collapsed' });
 const draftFromSession = (session: PersistentSessionResource): Draft => ({
   ...emptyDraft(), name: session.display_name ?? '', agentId: session.agent_id ?? '', modelPreset: session.settings.default_model.model_preset ?? '',
   modelEffort: session.settings.default_model.reasoning_effort ?? null,
+  // The node the default model runs on: the stored one, else the session's own node.
+  modelNode: session.settings.default_model.node_id ?? session.node_id ?? '',
   showCharacter: session.settings.show_character !== false,
   animateCharacter: session.settings.animate_character !== false,
   showGenerationSeparator: session.settings.show_generation_separator === true,
@@ -149,6 +151,9 @@ export function PersistentSessionEditor({
   const [draft, setDraft] = useState<Draft>(emptyDraft());
   const [agents, setAgents] = useState<Array<{ id: string; name: string | null }>>([]);
   const [presets, setPresets] = useState<ModelPresetAvailability[]>([]);
+  const [nodeIds, setNodeIds] = useState<string[]>([]);
+  const [nodePresets, setNodePresets] = useState<{ nodeId: string; presets: ModelPresetAvailability[] } | null>(null);
+  const [nodePresetsError, setNodePresetsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(serverUrl));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -225,23 +230,68 @@ export function PersistentSessionEditor({
     return () => { active = false; };
   }, [serverUrl, nodeId, sessionId, defaults, targetsReload, createApi]);
 
+  // Editing only: connected nodes the default model can run on. Without the list the session's own and stored nodes remain.
+  useEffect(() => {
+    if (!serverUrl || !sessionId) return;
+    let active = true;
+    void Promise.resolve().then(() => createApi(serverUrl).listNodes())
+      .then((result) => { if (active) setNodeIds(result.nodes.map((node) => node.nodeId)); })
+      .catch(() => { if (active) setNodeIds([]); });
+    return () => { active = false; };
+  }, [serverUrl, sessionId, createApi]);
+
+  // A default model on another node is chosen from that node's models; one that node lacks has to be chosen again.
+  const remoteNode = session && draft.modelNode && draft.modelNode !== nodeId ? draft.modelNode : null;
+  useEffect(() => {
+    if (!serverUrl || !remoteNode) return;
+    let active = true;
+    setNodePresetsError(null);
+    void createApi(serverUrl).listModelPresets(remoteNode).then((result) => {
+      if (!active) return;
+      setNodePresets({ nodeId: remoteNode, presets: result.model_presets });
+      setDraft((current) => current.modelNode !== remoteNode || result.model_presets.some((preset) => preset.id === current.modelPreset)
+        ? current
+        : { ...current, modelPreset: '', modelEffort: null });
+    }).catch(() => {
+      if (active) setNodePresetsError(translate('app-settings:persistentSessionViews.couldntLoadAgentsAndModels'));
+    });
+    return () => { active = false; };
+  }, [serverUrl, remoteNode, createApi, targetsReload]); // eslint-disable-line react-hooks/exhaustive-deps
+  const modelPresets = remoteNode ? nodePresets?.nodeId === remoteNode ? nodePresets.presets : [] : presets;
+  const modelPresetsLoading = Boolean(remoteNode) && nodePresets?.nodeId !== remoteNode && !nodePresetsError;
+  const nodeOptions = session ? [...new Set([draft.modelNode, session.node_id ?? '', ...nodeIds].filter(Boolean))].sort() : [];
+
   const update = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
+  // The recorded effort belongs to the recorded model on the recorded node; anything else starts on its own default.
+  const recordedEffort = (preset: string, node: string) => {
+    const recorded = (session?.settings ?? defaults?.settings)?.default_model;
+    const recordedNode = recorded?.node_id ?? session?.node_id ?? '';
+    return recorded && recorded.model_preset === preset && (!session || recordedNode === node) ? recorded.reasoning_effort ?? null : null;
+  };
+  const chooseNode = (id: string) => {
+    if (id === draft.modelNode) return;
+    setModelError(null);
+    // The session's own models are already here; another node's are checked when they arrive.
+    const modelPreset = id !== nodeId || presets.some((preset) => preset.id === draft.modelPreset) ? draft.modelPreset : '';
+    update({ modelNode: id, modelPreset, modelEffort: modelPreset ? recordedEffort(modelPreset, id) : null });
+  };
   const chooseModel = (id: string) => {
     if (id === draft.modelPreset) return;
-    const preset = presets.find((item) => item.id === id);
+    const preset = modelPresets.find((item) => item.id === id);
     if (preset && !preset.available) {
       const reason = modelPresetReason(preset);
       setModelError(translate('app-settings:persistentSessionViews.value1IsUnavailableValue2', { value1: preset.label, value2: reason ? `: ${reason}` : '.' }));
       return;
     }
     setModelError(null);
-    // The recorded effort belongs to the recorded model; another model starts on its own default.
-    const recorded = (session?.settings ?? defaults?.settings)?.default_model;
-    update({ modelPreset: id, modelEffort: recorded && recorded.model_preset === id ? recorded.reasoning_effort ?? null : null });
+    update({ modelPreset: id, modelEffort: recordedEffort(id, draft.modelNode) });
   };
+  // A default on the session's own node stays without a node, so it follows the session if it moves.
+  const pinned = Boolean(session && (session.settings.default_model.node_id !== undefined || draft.modelNode !== session.node_id));
   const modelWrite = (): PersistentSessionModelWrite => ({
     model_preset: draft.modelPreset,
-    reasoning_effort: draft.modelEffort ?? presets.find((item) => item.id === draft.modelPreset)?.default_effort ?? null,
+    reasoning_effort: draft.modelEffort ?? modelPresets.find((item) => item.id === draft.modelPreset)?.default_effort ?? null,
+    ...(pinned ? { node_id: draft.modelNode } : {}),
   });
 
   const loaded = Boolean(session ?? defaults);
@@ -337,6 +387,10 @@ export function PersistentSessionEditor({
     onModelChange: chooseModel,
     modelEffort: draft.modelEffort,
     onEffortChange: (modelEffort: string) => update({ modelEffort }),
+    modelNode: draft.modelNode,
+    nodeOptions,
+    onNodeChange: chooseNode,
+    modelPresets,
     presets,
     display: {
       show_character: draft.showCharacter,
@@ -348,8 +402,8 @@ export function PersistentSessionEditor({
     },
     displaySaving: saving,
     onDisplayChange: displayChange,
-    loadingTargets: targetsPending,
-    targetsError,
+    loadingTargets: targetsPending || modelPresetsLoading,
+    targetsError: targetsError ?? nodePresetsError,
     onRetryTargets: () => setTargetsReload((value) => value + 1),
     modelError,
     defaultsNotice,

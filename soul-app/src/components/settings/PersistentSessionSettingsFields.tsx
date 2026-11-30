@@ -189,6 +189,10 @@ export function PersistentSessionSettingsFields({
   onModelChange,
   modelEffort,
   onEffortChange,
+  modelNode,
+  nodeOptions,
+  onNodeChange,
+  modelPresets,
   presets,
   display,
   displaySaving,
@@ -210,6 +214,12 @@ export function PersistentSessionSettingsFields({
   onModelChange(value: string): void;
   modelEffort: string | null;
   onEffortChange(value: string): void;
+  /** Node the default model runs on; the row shows only when there is more than one node to choose. */
+  modelNode: string;
+  nodeOptions: readonly string[];
+  onNodeChange(value: string): void;
+  /** Models of the chosen node, for the model and effort rows. `presets` stays the session's own node's list. */
+  modelPresets: ModelPresetAvailability[];
   presets: ModelPresetAvailability[];
   display: PersistentSessionDisplayValues;
   displaySaving: boolean;
@@ -232,14 +242,18 @@ export function PersistentSessionSettingsFields({
     {nodeMissing ? <Text accessibilityRole="alert" style={styles.error}>{translate('jobs:persistent.unknownNode')}</Text> : null}
     {targetsError ? <View><Text accessibilityRole="alert" style={styles.error}>{targetsError}</Text><Action label={translate('ui:common.retry')} onPress={onRetryTargets} testID="persistent-targets-retry" /></View> : null}
     {defaultsNotice ? <Notice text={defaultsNotice} /> : null}
+    {nodeOptions.length > 1 ? <>
+      <Text style={styles.label}>{translate('jobs:dispatch.executionNode')}</Text>
+      <OptionRow label={translate('jobs:dispatch.executionNode')} selected={modelNode} options={nodeOptions.map((nodeId) => ({ id: nodeId, label: nodeId }))} onSelect={onNodeChange} emptyLabel={translate('agents:assignment.noNodesOption')} />
+    </> : null}
     <Text style={styles.label}>{translate('jobs:common.defaultModel')}</Text>
-    <OptionRow label={translate('jobs:common.defaultModel')} loading={loadingTargets} selected={modelPreset} options={presets.map((preset) => ({
+    <OptionRow label={translate('jobs:common.defaultModel')} loading={loadingTargets} selected={modelPreset} options={modelPresets.map((preset) => ({
       id: preset.id,
       label: preset.label,
       available: preset.available,
       reason: formatModelPresetUnavailableReason(preset),
     }))} onSelect={onModelChange} emptyLabel={translate('app-settings:persistentSessionSettingsFields.noModelsAreAvailable')} />
-    <PersistentModelEffortRow preset={presets.find((preset) => preset.id === modelPreset)} value={modelEffort} onSelect={onEffortChange} />
+    <PersistentModelEffortRow preset={modelPresets.find((preset) => preset.id === modelPreset)} value={modelEffort} onSelect={onEffortChange} />
     {modelError ? <Text accessibilityRole="alert" style={styles.error}>{modelError}</Text> : null}
     {!modelPreset && !loadingTargets ? <Notice text={translate('app-settings:persistentSessionSettingsFields.chooseADefaultModelToSave')} /> : null}
   </>;
