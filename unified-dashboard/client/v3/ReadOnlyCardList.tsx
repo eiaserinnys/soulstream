@@ -1,6 +1,5 @@
-import {createI18n} from "@soulstream/i18n";
-import {I18nContext,useTranslation} from "react-i18next";
-import {useContext,useState} from 'react';
+import {useTranslation} from "react-i18next";
+import {useState} from 'react';
 import {FrameLoading} from '../../../packages/soul-ui/src/components/FrameLoading';
 import {Button} from '../../../packages/soul-ui/src/components/ui/button';
 import {DEFAULT_CHAT_FONT_SIZE} from '../../../packages/soul-ui/src/lib/chat-typography';
@@ -8,18 +7,15 @@ import {CatalogSelectionField} from '../components/CatalogSelectionField';
 import {PostItCardView,PostItGrid} from './PostItCardPresentation';
 import {cardGroups,groupWidgetCards,type WidgetCard} from '../../../plugins/chatgpt-card-renderer/src/card-groups';
 
-const widgetI18n=createI18n("ko");
-
 /** The same inbox container, section heads and paper, with a read-only owner. */
 export function ReadOnlyCardList({cards,total,hasData,disabled=false,refresh,notice='',summaryOverride}: {
  cards:readonly WidgetCard[];total:number;hasData:boolean;disabled?:boolean;
  refresh?:{pending:boolean;onRefresh():void};notice?:string;summaryOverride?:string;
 }) {
- const context=useContext(I18nContext);
- const {t}=useTranslation(undefined,{i18n:context?.i18n??widgetI18n});
+ const {t}=useTranslation();
  const [filter,setFilter]=useState('all');
  const groups=groupWidgetCards(cards).filter(group=>filter==='all'||filter===group.id);
- const groupLabel=(group:typeof cardGroups[number])=>t(`cards.widgetGroup.${group.id}`,{defaultValue:group.label});
+ const groupLabel=(group:typeof cardGroups[number])=>t(`cards.widgetGroup.${group.id}`);
  const selected=cardGroups.find(group=>group.id===filter);
  const count=groups.reduce((total,group)=>total+group.cards.length,0);
  return <div className="v3-readonly-card-list">

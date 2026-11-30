@@ -12,6 +12,10 @@ declare namespace chrome {
     ) => boolean | void>;
   }
 
+  namespace i18n {
+    function getMessage(messageName: string, substitutions?: string | string[]): string;
+  }
+
   namespace contextMenus {
     type ContextType = "page" | "selection" | "link";
     interface OnClickData {

@@ -1,0 +1,44 @@
+{
+  "app": {
+    "connecting": "서버에 연결하는 중...",
+    "saveFailed": "설정 저장에 실패했습니다."
+  },
+  "invalidUrl": "올바른 URL 형식이 아닙니다.",
+  "setup": {
+    "prompt": "서버 URL을 입력하여 시작하세요.",
+    "serverUrl": "서버 URL",
+    "schemeHint": "http:// 나 https:// 를 붙여 적습니다. 빼면 https:// 로 연결합니다.",
+    "connecting": "연결 중..."
+  },
+  "settings": {
+    "back": "뒤로",
+    "connection": "연결",
+    "saveAndConnect": "저장 및 연결",
+    "version": "버전"
+  },
+  "error": {
+    "title": "연결 실패",
+    "changeUrl": "URL 변경"
+  },
+  "update": {
+    "available": "새 버전 <version>{{version}}</version>이 있습니다.",
+    "installNow": "지금 업데이트",
+    "downloading": "업데이트 다운로드 중...",
+    "ready": "업데이트 설치 완료. 재시작하면 적용됩니다.",
+    "restart": "재시작",
+    "failed": "업데이트 실패: {{message}}",
+    "retryNextLaunch": "다음 실행 시 다시 시도합니다.",
+    "unknownError": "알 수 없는 오류가 발생했습니다.",
+    "relaunchFailed": "앱 재시작에 실패했습니다. 수동으로 재시작해 주세요."
+  },
+  "server": {
+    "unreachable": "{{url}} 에 연결할 수 없습니다. 주소와 네트워크를 확인하세요.",
+    "httpStatus": "{{url}} 가 {{status}} 로 응답했습니다. 소울스트림 서버 주소인지 확인하세요.",
+    "notSoulstream": "{{url}} 는 소울스트림 서버가 아닙니다. 주소를 확인하세요.",
+    "checkFailed": "서버를 확인하지 못했습니다. ({{error}})",
+    "prepareFailed": "연결을 준비하지 못했습니다. ({{error}})"
+  },
+  "menu": {
+    "serverAddressSettings": "서버 주소 설정…"
+  }
+}
