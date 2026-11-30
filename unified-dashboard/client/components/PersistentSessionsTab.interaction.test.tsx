@@ -41,10 +41,26 @@ vi.mock("../v3/AgentSelectionField", async () => {
 
 vi.mock("./NodeModelPresetSelect", async () => {
   const React = await import("react");
+  const presets: Record<string, unknown> = {
+    "preset-a": { id: "preset-a", supported_efforts: ["low", "high"], default_effort: "high" },
+    "preset-b": { id: "preset-b", supported_efforts: ["medium", "max"], default_effort: "medium" },
+  };
   return {
-    NodeModelPresetSelect: ({ value, disabled, onValueChange }: any) => React.createElement("select", {
-      "aria-label": "기본 모델", value, disabled, onChange: (event: any) => onValueChange(event.target.value),
-    }, ["", "preset-a", "preset-b"].map((id) => React.createElement("option", { key: id, value: id }, id || "미지정"))),
+    NodeModelPresetSelect: ({ value, disabled, onValueChange, onPresetChange }: any) => {
+      React.useEffect(() => { onPresetChange?.(presets[value] ?? null); }, [value, onPresetChange]);
+      return React.createElement("select", {
+        "aria-label": "기본 모델", value, disabled, onChange: (event: any) => onValueChange(event.target.value),
+      }, ["", "preset-a", "preset-b"].map((id) => React.createElement("option", { key: id, value: id }, id || "미지정")));
+    },
+  };
+});
+
+vi.mock("./CatalogSelectionField", async () => {
+  const React = await import("react");
+  return {
+    CatalogSelectionField: ({ ariaLabel, value, options, disabled, onValueChange }: any) => React.createElement("select", {
+      "aria-label": ariaLabel, value, disabled, onChange: (event: any) => onValueChange(event.target.value),
+    }, options.map((option: any) => React.createElement("option", { key: option.value, value: option.value }, option.label))),
   };
 });
 
@@ -139,6 +155,44 @@ describe("PersistentSessionsTab", () => {
     await waitFor(() => expect(calls.filter((call) => call.method === "GET").length).toBeGreaterThan(1));
     expect(nameInput().value).toBe("리뷰 관제 수정");
     expect((document.body.querySelector('[aria-label="기본 모델"]') as HTMLSelectElement).value).toBe("preset-b");
+  });
+
+  it("saves the chosen effort of the default model and starts another model on that model's default", async () => {
+    const { request, calls } = server();
+    await renderTab(request);
+    await waitFor(() => expect(buttonContaining("리뷰 관제")).toBeDefined());
+    flushSync(() => buttonContaining("리뷰 관제")?.click());
+    await waitFor(() => expect(effortSelect()?.value).toBe("high"));
+    expect([...effortSelect()!.options].map((option) => option.value)).toEqual(["low", "high"]);
+
+    setSelect("추론 강도 선택", "low");
+    clickButton("변경 저장");
+    await waitFor(() => expect(calls.some((call) => call.method === "PUT")).toBe(true));
+    expect(calls.find((call) => call.method === "PUT")?.body?.settings.default_model).toEqual({ model_preset: "preset-a", reasoning_effort: "low" });
+    await waitFor(() => expect([...document.querySelectorAll("button")].find((item) => item.textContent === "변경 저장")?.disabled).toBe(false));
+    expect(effortSelect()?.value).toBe("low");
+
+    setSelect("기본 모델", "preset-b");
+    await waitFor(() => expect(effortSelect()?.value).toBe("medium"));
+    setSelect("기본 모델", "preset-a");
+    await waitFor(() => expect(effortSelect()?.value).toBe("low"));
+    setSelect("기본 모델", "preset-b");
+    await waitFor(() => expect(effortSelect()?.value).toBe("medium"));
+    clickButton("변경 저장");
+    await waitFor(() => expect(calls.filter((call) => call.method === "PUT")).toHaveLength(2));
+    expect(calls.filter((call) => call.method === "PUT")[1]?.body?.settings.default_model).toEqual({ model_preset: "preset-b", reasoning_effort: null });
+  });
+
+  it("adds a session on the effort chosen beside the default model", async () => {
+    const { request, calls } = server({ sessions: [], defaults: { preferred_agent_id: "agent-a" } });
+    await renderTab(request);
+    await waitFor(() => expect(effortSelect()?.value).toBe("high"));
+    setInput(nameInput(), "새 세션 이름");
+    setSelect("생성 폴더", "folder-a");
+    setSelect("추론 강도 선택", "low");
+    clickButton("세션 추가");
+    await waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
+    expect(calls.find((call) => call.method === "POST")?.body?.settings).toEqual({ default_model: { model_preset: "preset-a", reasoning_effort: "low" } });
   });
 
   it("resets the draft when the already selected session row is selected again", async () => {
@@ -564,6 +618,10 @@ function json(body: unknown, status = 200): Response {
 
 function failure(status: number, code: string, message: string, extra: Record<string, unknown> = {}): Response {
   return json({ error: { code, message }, ...extra }, status);
+}
+
+function effortSelect(): HTMLSelectElement | null {
+  return document.body.querySelector<HTMLSelectElement>('select[aria-label="추론 강도 선택"]');
 }
 
 function nameInput(): HTMLInputElement {

@@ -94,3 +94,17 @@ it("목록 조회 실패의 까닭을 보이고 저장을 막는다", async () =
   expect(document.body.textContent).toContain("모델 목록을 불러오지 못했습니다 (503)");
   expect(button("기본 모델 저장").disabled).toBe(true);
 });
+it("1순위 모델의 노력을 골라 저장하고, 1순위 모델을 바꾸면 프리셋 기본으로 돌린다", async () => {
+  const fetcher = mockFetch(); await mount(fetcher as typeof fetch);
+  const primaryEffort = () => document.querySelector<HTMLSelectElement>('select[aria-label="노력"]')!;
+  expect(primaryEffort().value).toBe("");
+  expect([...primaryEffort().options].map((o) => o.value)).toEqual(["", "low", "high"]);
+  change("노력", "high"); click("기본 모델 저장"); await settle();
+  const writes = () => fetcher.mock.calls.filter(([url, init]) => url === "/api/admin/settings/persistent-defaults" && init?.method === "PUT");
+  expect(JSON.parse(String(writes()[0]![1]?.body)).value).toMatchObject({ model_preset: "a", reasoning_effort: "high" });
+  change("기본 모델", "b");
+  expect(primaryEffort().value).toBe("");
+  expect([...primaryEffort().options].map((o) => o.value)).toEqual(["", "medium"]);
+  click("기본 모델 저장"); await settle();
+  expect(JSON.parse(String(writes()[1]![1]?.body)).value).toMatchObject({ model_preset: "b", reasoning_effort: null });
+});

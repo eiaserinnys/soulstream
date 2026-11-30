@@ -36,8 +36,10 @@ const modelPresetCatalog = {
   status: "ready" as const,
   nodeId: "sample-node",
   presets: [
-    { id: "claude-opus", label: "Claude Opus 5.5", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false },
-    { id: "codex-6.1-sol", label: "Codex 6.1 Sol", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false },
+    { id: "claude-opus", label: "Claude Opus 5.5", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
+      supported_efforts: ["low", "medium", "high", "xhigh", "max"], default_effort: "xhigh" },
+    { id: "codex-6.1-sol", label: "Codex 6.1 Sol", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
+      supported_efforts: ["low", "medium", "high", "xhigh", "max", "ultra"], default_effort: "high" },
   ],
 };
 

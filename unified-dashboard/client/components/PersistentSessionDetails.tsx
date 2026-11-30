@@ -13,6 +13,7 @@ import {
 } from "../lib/persistent-sessions";
 import type { NodeModelPresetCatalog } from "../lib/use-node-model-preset-catalog";
 import { NodeModelPresetSelect } from "./NodeModelPresetSelect";
+import { PersistentModelEffortField } from "./PersistentModelEffortField";
 import { PersistentSessionAvailability } from "./PersistentSessionMonitoring";
 import { SettingFieldWidget, type SettingField } from "./config/SettingFieldWidget";
 import { agentLabel, currentModelText, textField } from "./persistent-session-fields";
@@ -23,6 +24,8 @@ export type PersistentSessionDetailsSection = "all" | "instructions" | "account"
 export type PersistentSessionDetailsDraft = {
   displayName: string;
   modelPreset: string;
+  /** Effort of the default model; null follows the preset default. */
+  modelEffort: string | null;
   showCharacter: boolean;
   animateCharacter: boolean;
   showGenerationSeparator: boolean;
@@ -32,7 +35,7 @@ export type PersistentSessionDetailsDraft = {
 };
 
 export type PersistentSessionDetailsField = keyof PersistentSessionDetailsDraft;
-type DisplayField = Exclude<PersistentSessionDetailsField, "displayName" | "modelPreset" | "turnUsageMode">;
+type DisplayField = Exclude<PersistentSessionDetailsField, "displayName" | "modelPreset" | "modelEffort" | "turnUsageMode">;
 type ImmediateDisplayField = DisplayField | "turnUsageMode";
 
 const DISPLAY_SETTING: Record<DisplayField, keyof PersistentSession["settings"]> = {
@@ -49,6 +52,7 @@ export function persistentSessionDetailsDraft(session: PersistentSession): Persi
   return {
     displayName: session.display_name ?? "",
     modelPreset: session.settings.default_model.model_preset ?? "",
+    modelEffort: session.settings.default_model.reasoning_effort ?? null,
     showCharacter: session.settings.show_character,
     animateCharacter: session.settings.animate_character,
     showGenerationSeparator: session.settings.show_generation_separator,
@@ -119,7 +123,7 @@ export function usePersistentSessionDetailsController({
       setDraftState((current) => {
         const next = persistentSessionDetailsDraft(session);
         const previous = current.sessionId === session.session_id ? current.draft : next;
-        return { sessionId: session.session_id, draft: { ...next, displayName: previous.displayName, modelPreset: previous.modelPreset } };
+        return { sessionId: session.session_id, draft: { ...next, displayName: previous.displayName, modelPreset: previous.modelPreset, modelEffort: previous.modelEffort } };
       });
       onSaved(session);
     } catch (caught) {
@@ -143,7 +147,13 @@ export function usePersistentSessionDetailsController({
     }
     setDraftState((current) => {
       const base = current.sessionId === resource?.session_id ? current.draft : resource ? persistentSessionDetailsDraft(resource) : emptyDetailsDraft();
-      return { sessionId: resource?.session_id ?? null, draft: { ...base, [field]: value } };
+      const next = { ...base, [field]: value };
+      // Another model owns another default effort: the saved effort only applies to the saved model.
+      if (field === "modelPreset" && value !== base.modelPreset) {
+        const saved = resource?.settings.default_model;
+        next.modelEffort = saved && saved.model_preset === value ? saved.reasoning_effort ?? null : null;
+      }
+      return { sessionId: resource?.session_id ?? null, draft: next };
     });
     setError(null);
     setErrorScope(null);
@@ -162,11 +172,7 @@ export function usePersistentSessionDetailsController({
       setErrorScope("account");
       return;
     }
-    const savedModel = resource.settings.default_model;
-    const defaultModel: ModelSelection = {
-      model_preset: draft.modelPreset,
-      reasoning_effort: savedModel.model_preset === draft.modelPreset ? savedModel.reasoning_effort : null,
-    };
+    const defaultModel: ModelSelection = { model_preset: draft.modelPreset, reasoning_effort: draft.modelEffort };
     const settings: Record<string, unknown> = { default_model: defaultModel };
     for (const [field, key] of Object.entries(DISPLAY_SETTING) as Array<[DisplayField, string]>) {
       if (draft[field] !== resource.settings[key as keyof PersistentSession["settings"]]) {
@@ -235,6 +241,7 @@ export function PersistentSessionDetails({
   const currentModel = currentModelText(resource, t);
   const pendingValue = pendingText(resource, t);
   const visibleError = error && (section === "all" || !errorScope || section === errorScope) ? error : null;
+  const [modelPresetInfo, setModelPresetInfo] = useState<ModelPresetAvailability | null>(null);
   const resaveNeeded = (() => {
     const saved = resource.settings.default_model;
     const next = resource.runtime.pending;
@@ -258,7 +265,14 @@ export function PersistentSessionDetails({
     disabled={pending || nodeUnknown}
     modelPresetCatalog={modelPresetCatalog}
     onValueChange={(value) => onFieldChange("modelPreset", value)}
+    onPresetChange={setModelPresetInfo}
     onError={onModelError}
+  />;
+  const effortField = <PersistentModelEffortField
+    preset={modelPresetInfo}
+    value={draft.modelEffort}
+    disabled={pending || nodeUnknown}
+    onChange={(value) => onFieldChange("modelEffort", value)}
   />;
 
   return <div className="space-y-4">
@@ -289,7 +303,7 @@ export function PersistentSessionDetails({
     </div>
     {showsAccount ? <PersistentSessionAvailability resource={resource} presets={weeklyAvailability} /> : null}
     {showsAccount ? <>
-      <SettingsGroupBox title={t("jobs.common.executionTarget")}><div className="v3-succession-assignment">{modelSelect}</div></SettingsGroupBox>
+      <SettingsGroupBox title={t("jobs.common.executionTarget")}><div className="v3-succession-assignment">{modelSelect}{effortField}</div></SettingsGroupBox>
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" disabled={pending || nodeUnknown} onClick={onSave}>{pending ? t("jobs.common.savingLegacy") : t("jobs.common.saveChanges")}</Button>
       </div>
@@ -382,5 +396,5 @@ function sameModel(a: ModelSelection, b: ModelSelection) {
 function errorMessage(value: unknown) { return value instanceof Error ? value.message : String(value); }
 
 function emptyDetailsDraft(): PersistentSessionDetailsDraft {
-  return { displayName: "", modelPreset: "", showCharacter: true, animateCharacter: true, showGenerationSeparator: true, showJevCandidates: true, showWorkDetails: false, turnUsageMode: "collapsed" };
+  return { displayName: "", modelPreset: "", modelEffort: null, showCharacter: true, animateCharacter: true, showGenerationSeparator: true, showJevCandidates: true, showWorkDetails: false, turnUsageMode: "collapsed" };
 }
