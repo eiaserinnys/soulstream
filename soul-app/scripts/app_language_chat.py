@@ -1,5 +1,6 @@
 """Chat, event, attachment and chat-ui language checks: leftovers, layout, rows, captures, pixels and dialogs (card #1961)."""
 
+from datetime import timedelta
 from pathlib import Path
 import re
 from runpy import run_path
@@ -240,6 +241,26 @@ LIVE_META = """() => [...document.querySelectorAll('[data-testid="chat-ui-live-m
   })"""
 LIVE_META_SCENES = (("chat-ui-card", (375, 812), ("en", "ja", "zh-Hans")), ("chat-ui-card", (390, 844), ("en", "ja")),
                     ("chat-ui-sessions", (320, 812), ("en", "ja", "zh-Hans")))
+JUST_NOW_SCENES = (("chat-ui-card", (375, 812)), ("chat-ui-card", (390, 844)), ("chat-ui-sessions", (320, 812)))
+CLOCK_BEFORE_EVERY_ROW_UPDATE = CLOCK_START - timedelta(hours=1)
+SWITCH_LANGUAGE = """lang => {
+  const element = document.querySelector('[data-testid]');
+  const key = Object.keys(element).find(name => name.startsWith('__reactFiber$'));
+  for (let fiber = element[key]; fiber; fiber = fiber.return) {
+    const i18n = fiber.memoizedProps?.i18n;
+    if (i18n?.changeLanguage) return i18n.changeLanguage(lang).then(() => true);
+  }
+  return false;
+}"""
+
+
+def live_meta_rows(page, output, results, file_name):
+    page.evaluate("() => document.fonts.ready.then(() => true)")
+    rows = page.evaluate(LIVE_META)
+    if file_name:
+        page.screenshot(path=output / file_name, animations="disabled")
+        results["captures"].append(file_name)
+    return rows
 
 
 def check_live_meta(browser, site, output, results, failures):
@@ -249,12 +270,8 @@ def check_live_meta(browser, site, output, results, failures):
         rows = {}
         for lang in ALL:
             context, page = open_scene(browser, site, entry, lang, width, height)
-            page.evaluate("() => document.fonts.ready.then(() => true)")
-            rows[lang] = page.evaluate(LIVE_META)
-            if name == "chat-ui-card":
-                file_name = f"{lang}-chat-ui-meta-{width}.png"
-                page.screenshot(path=output / file_name, animations="disabled")
-                results["captures"].append(file_name)
+            file_name = f"{lang}-chat-ui-meta-{width}.png" if name == "chat-ui-card" else None
+            rows[lang] = live_meta_rows(page, output, results, file_name)
             context.close()
         results["liveMeta"][f"{name}-{width}"] = rows
         truncated = {lang: [[part["truncated"] for part in row["names"]] for row in rows[lang]] for lang in ALL}
@@ -262,6 +279,31 @@ def check_live_meta(browser, site, output, results, failures):
             wrapped = [row["time"] for row in rows[lang] if row["timeLines"] != 1]
             if not truncated["ko"] or truncated[lang] != truncated["ko"] or wrapped:
                 failures.append((f"live-meta-{lang}-{name}-{width}", {"ko": rows["ko"], lang: rows[lang]}))
+
+
+def check_just_now_meta(browser, site, output, results, failures):
+    results["liveJustNow"] = {}
+    just_now = data["copy"]("ko", "cards:justNow")
+    for name, (width, height) in JUST_NOW_SCENES:
+        entry = next(item for item in SCENES if item["name"] == name)
+        rows = {}
+        for lang in ALL:
+            context, page = open_scene(browser, site, entry, "ko", width, height)
+            page.clock.set_system_time(CLOCK_BEFORE_EVERY_ROW_UPDATE)
+            for step in ("en", "ko") if lang == "ko" else (lang,):
+                assert page.evaluate(SWITCH_LANGUAGE, step), f"{name} {width} {step}: language switch failed"
+                page.wait_for_timeout(700)
+            file_name = f"{lang}-chat-ui-just-now-{width}.png" if name == "chat-ui-card" else None
+            rows[lang] = live_meta_rows(page, output, results, file_name)
+            context.close()
+        results["liveJustNow"][f"{name}-{width}"] = rows
+        assert rows["ko"] and all(row["time"] == just_now for row in rows["ko"]), f"{name} {width}: rows not under a minute: {rows['ko']}"
+        for lang in ALL[1:]:
+            cut = [here["names"] for here, there in zip(rows[lang], rows["ko"])
+                   if any(part["truncated"] and not ko["truncated"] for part, ko in zip(here["names"], there["names"]))]
+            wrong_time = [row["time"] for row in rows[lang] if row["timeLines"] != 1 or row["time"] == just_now]
+            if len(rows[lang]) != len(rows["ko"]) or cut or wrong_time:
+                failures.append((f"live-just-now-{lang}-{name}-{width}", {"ko": rows["ko"], lang: rows[lang]}))
 
 
 def selected(group):
@@ -277,6 +319,7 @@ def verify_chat(browser, site, output, results, group=None):
         capture_parity(browser, site, output, results)
     if group in (None, "live-meta"):
         check_live_meta(browser, site, output, results, failures)
+        check_just_now_meta(browser, site, output, results, failures)
     results["failures"] = [name for name, _ in failures]
     return failures
 

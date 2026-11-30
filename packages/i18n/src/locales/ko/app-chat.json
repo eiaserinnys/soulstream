@@ -193,6 +193,7 @@
     "increase": "{{label}} 늘리기"
   },
   "relativeTime": {
+    "justNow": "방금 전",
     "minutesAgo_one": "{{count, number}}분 전",
     "minutesAgo_other": "{{count, number}}분 전",
     "hoursAgo_one": "{{count, number}}시간 전",

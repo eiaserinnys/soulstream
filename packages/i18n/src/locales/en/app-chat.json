@@ -193,6 +193,7 @@
     "increase": "Increase {{label}}"
   },
   "relativeTime": {
+    "justNow": "now",
     "minutesAgo_one": "{{count, number}} min",
     "minutesAgo_other": "{{count, number}} min",
     "hoursAgo_one": "{{count, number}} h",

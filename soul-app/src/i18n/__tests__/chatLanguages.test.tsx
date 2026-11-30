@@ -394,7 +394,8 @@ test.each(['en', 'ja', 'zh-Hans'] as const)('%s schedule strip shows the next ru
 });
 
 test.each([
-  ['en', ['2 d', '3 h', '12 min', 'Just now']],
+  ['en', ['2 d', '3 h', '12 min', 'now']],
+  ['ja', ['2日前', '3時間前', '12分前', '数秒前']],
   ['zh-Hans', ['2天前', '3小时前', '12分钟前', '刚刚']],
 ] as const)('%s live card row times are short and the Korean wording is unchanged', async (language, short) => {
   const now = Date.now();

@@ -193,6 +193,7 @@
     "increase": "增加{{label}}"
   },
   "relativeTime": {
+    "justNow": "刚刚",
     "minutesAgo_one": "{{count, number}}分钟前",
     "minutesAgo_other": "{{count, number}}分钟前",
     "hoursAgo_one": "{{count, number}}小时前",
