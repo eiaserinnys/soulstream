@@ -66,6 +66,68 @@ function turn(overrides: Partial<TurnSubagentUsageTurn> & { event_id: number }):
 }
 
 describe("computeSessionSubagentRollups", () => {
+  function staleCumulativeTurns(secondSessionId: string, includeHaiku = false): TurnSubagentUsageTurn[] {
+    return [
+      turn({
+        event_id: 1,
+        claude_session_id: "s1",
+        model: "claude-sonnet-5-5",
+        model_usage: {
+          "claude-sonnet-5-5": { inputTokens: 1000, outputTokens: 300_000, costUSD: 25.99 },
+        },
+      }),
+      turn({
+        event_id: 2,
+        claude_session_id: secondSessionId,
+        model: "claude-sonnet-5-5",
+        input_tokens: 1000,
+        output_tokens: 110_809,
+        cost_usd: 6.68,
+        model_usage: {
+          "claude-sonnet-5-5": { inputTokens: 1000, outputTokens: 331_430, costUSD: 28.53 },
+          ...(includeHaiku ? { "claude-haiku-5-5": { inputTokens: 100, outputTokens: 10, costUSD: 1.2 } } : {}),
+        },
+      }),
+    ];
+  }
+
+  it("does not recount stale cumulative usage for the same Claude session", () => {
+    const rollups = computeSessionSubagentRollups(staleCumulativeTurns("s1"));
+
+    expect(rollups.get(2)?.subagent_cost_usd ?? 0).toBe(0);
+  });
+
+  it("counts a changed Claude session from zero", () => {
+    const rollups = computeSessionSubagentRollups(staleCumulativeTurns("s2"));
+
+    expect(rollups.get(2)?.subagent_cost_usd).toBe(21.85);
+  });
+
+  it("clears the previous base when a new Claude session has no model usage", () => {
+    const rollups = computeSessionSubagentRollups([
+      turn({
+        event_id: 1,
+        claude_session_id: "s1",
+        model_usage: { "claude-haiku-5-5": { inputTokens: 100, costUSD: 5 } },
+      }),
+      turn({ event_id: 2, claude_session_id: "s2" }),
+      turn({
+        event_id: 3,
+        claude_session_id: "s2",
+        model_usage: { "claude-haiku-5-5": { inputTokens: 200, costUSD: 2 } },
+      }),
+    ]);
+
+    expect(rollups.get(3)?.subagent_cost_usd).toBe(2);
+  });
+
+  it("counts a new model in the same Claude session", () => {
+    const rollups = computeSessionSubagentRollups(staleCumulativeTurns("s1", true));
+
+    expect(rollups.get(2)?.subagent_cost_usd).toBe(1.2);
+    expect(rollups.get(2)?.subagent_models).toMatchObject([{ model: "claude-haiku-5-5", cost_usd: 1.2 }]);
+  });
+
   it("diffs cumulative model_usage per turn, merges canonical models, and subtracts the main session bucket", () => {
     const rollups = computeSessionSubagentRollups([
       turn({

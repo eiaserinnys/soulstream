@@ -1,10 +1,3 @@
-/**
- * Claude CLI's `model_usage` accumulates for the lifetime of the CLI process:
- * it holds the main session plus every subagent that ran in that process.
- * Turn usage reads therefore diff consecutive cumulative snapshots and then
- * subtract the main session's own usage for the turn.
- */
-
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,6 +31,7 @@ export interface TurnSubagentRollup {
 
 export interface TurnSubagentUsageTurn {
   event_id: number;
+  claude_session_id?: string | null;
   model?: string | null;
   input_tokens?: number | null;
   cached_input_tokens?: number | null;
@@ -102,12 +96,20 @@ export function computeSessionSubagentRollups(
 ): Map<number, TurnSubagentRollup> {
   const rollups = new Map<number, TurnSubagentRollup>();
   let previous: ModelUsageSnapshot | null = null;
+  let lastClaudeSessionId: string | null = null;
 
   for (const turn of turns) {
+    const sessionId = turn.claude_session_id ?? null;
+    const knownSessions = sessionId !== null && lastClaudeSessionId !== null;
+    const sameSession = knownSessions && sessionId === lastClaudeSessionId;
+    if (knownSessions && !sameSession) previous = null;
+    if (sessionId !== null) lastClaudeSessionId = sessionId;
     const current = parseModelUsage(turn.model_usage);
     if (current === undefined) continue;
 
-    const restarted = isCliRestart(previous, current, finiteNumber(turn.output_tokens) ?? 0);
+    const restarted = knownSessions
+      ? !sameSession
+      : isCliRestart(previous, current, finiteNumber(turn.output_tokens) ?? 0);
     const base = restarted ? null : previous;
     previous = current;
 
@@ -127,15 +129,16 @@ export function computeSessionSubagentRollups(
         cache_write_tokens: 0,
         output_tokens: 0,
       };
-      const deltaUncached = entry.input_tokens - (previousEntry?.input_tokens ?? 0);
-      const deltaCacheRead = entry.cached_input_tokens - (previousEntry?.cached_input_tokens ?? 0);
-      const deltaCacheWrite = entry.cache_write_tokens - (previousEntry?.cache_write_tokens ?? 0);
+      const delta = (value: number) => sameSession ? Math.max(0, value) : value;
+      const deltaUncached = delta(entry.input_tokens - (previousEntry?.input_tokens ?? 0));
+      const deltaCacheRead = delta(entry.cached_input_tokens - (previousEntry?.cached_input_tokens ?? 0));
+      const deltaCacheWrite = delta(entry.cache_write_tokens - (previousEntry?.cache_write_tokens ?? 0));
       bucket.input_tokens += deltaUncached + deltaCacheRead + deltaCacheWrite;
       bucket.cached_input_tokens += deltaCacheRead;
       bucket.cache_write_tokens += deltaCacheWrite;
-      bucket.output_tokens += entry.output_tokens - (previousEntry?.output_tokens ?? 0);
+      bucket.output_tokens += delta(entry.output_tokens - (previousEntry?.output_tokens ?? 0));
       if (entry.cost_usd !== undefined) {
-        bucket.cost_usd = (bucket.cost_usd ?? 0) + entry.cost_usd - (previousEntry?.cost_usd ?? 0);
+        bucket.cost_usd = (bucket.cost_usd ?? 0) + delta(entry.cost_usd - (previousEntry?.cost_usd ?? 0));
       }
       buckets.set(entry.model, bucket);
     }

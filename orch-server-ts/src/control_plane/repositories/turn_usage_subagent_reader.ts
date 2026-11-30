@@ -15,6 +15,7 @@ export interface SessionSubagentUsage {
 type SubagentUsageSqlRow = {
   session_id: string;
   event_id: string | number;
+  claude_session_id: string | null;
   model: string | null;
   input_tokens: string | number | null;
   cached_input_tokens: string | number | null;
@@ -39,6 +40,7 @@ export async function readSubagentUsage(
     SELECT
       au.session_id,
       au.id AS event_id,
+      au.claude_session_id,
       au.model,
       au.input_tokens,
       au.cached_input_tokens,
@@ -72,6 +74,7 @@ export async function readSubagentUsage(
     const turns = turnsBySession.get(row.session_id) ?? [];
     turns.push({
       event_id: eventId,
+      claude_session_id: row.claude_session_id,
       model: row.model,
       input_tokens: asNumber(row.input_tokens),
       cached_input_tokens: asNumber(row.cached_input_tokens),
@@ -144,6 +147,7 @@ function createSubagentUsageCtes(
         p.session_id,
         p.id,
         p.created_at,
+        e.payload->>'claude_session_id' AS claude_session_id,
         e.payload->'usage' AS usage,
         e.payload->'model' AS model_value,
         e.payload->'turn_cost_usd' AS cost_value,
@@ -158,6 +162,7 @@ function createSubagentUsageCtes(
         session_id,
         id,
         created_at,
+        claude_session_id,
         CASE WHEN jsonb_typeof(model_value) = 'string' THEN model_value #>> '{}' END AS model,
         ${normalizedInputTokens(sql)} AS input_tokens,
         CASE WHEN usage ? 'cached_input_tokens'
@@ -196,6 +201,7 @@ function createSubagentUsageCtes(
       SELECT
         session_id,
         id,
+        payload->>'claude_session_id' AS claude_session_id,
         payload->'usage' AS usage,
         payload->'model' AS model_value,
         payload->'turn_cost_usd' AS cost_value,
@@ -205,6 +211,7 @@ function createSubagentUsageCtes(
       SELECT
         session_id,
         id,
+        claude_session_id,
         CASE WHEN jsonb_typeof(model_value) = 'string' THEN model_value #>> '{}' END AS model,
         ${normalizedInputTokens(sql)} AS input_tokens,
         CASE WHEN usage ? 'cached_input_tokens'
@@ -220,11 +227,11 @@ function createSubagentUsageCtes(
         NULL::bigint AS prev_usage_turn_id
       FROM anchor_norm
     ), all_usage AS MATERIALIZED (
-      SELECT session_id, id, model, input_tokens, cached_input_tokens, cache_write_tokens,
+      SELECT session_id, id, claude_session_id, model, input_tokens, cached_input_tokens, cache_write_tokens,
         output_tokens, cost_usd, complete_model_usage, prev_usage_turn_id, false AS is_anchor
       FROM usage_rec
       UNION ALL
-      SELECT session_id, id, model, input_tokens, cached_input_tokens, cache_write_tokens,
+      SELECT session_id, id, claude_session_id, model, input_tokens, cached_input_tokens, cache_write_tokens,
         output_tokens, cost_usd, complete_model_usage, prev_usage_turn_id, true AS is_anchor
       FROM anchor_rec
     )
