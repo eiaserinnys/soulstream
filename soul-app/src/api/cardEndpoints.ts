@@ -34,7 +34,7 @@ export function createCardEndpoints({ base, authFetch, readJson }: ApiRequestCon
       authFetch(`${path(id)}/comments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
         .then((response) => readJson<CardComment>(response, 'addCardComment')),
     createCard: (body: { folderId: string; title: string; request: string; queue?: boolean;
-      assignee?: CardPatch['assignee']; nodeId?: string | null; modelPreset?: string | null; attachments?: CardAttachment[]; idempotencyKey: string }) => write(`${base}/api/cards`, { ...body, attachments: body.attachments ?? [] }),
+      assignee?: CardPatch['assignee']; nodeId?: string | null; modelPreset?: string | null; attachments?: CardAttachment[]; closeWhen?: 'machine'; idempotencyKey: string }) => write(`${base}/api/cards`, { ...body, attachments: body.attachments ?? [] }),
     executeCard: (id:string,expectedVersion:number,idempotencyKey:string)=>authFetch(path(id)+'/execute',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expectedVersion,idempotencyKey})})
       .then(response=>readJson<CardExecutionResult>(response,'executeCard')).then(result=>({...result,folderId:result.card.folderId})),
     getCardExecution: (id:string,requestId:string)=>authFetch(path(id)+'/execution?requestId='+encodeURIComponent(requestId))

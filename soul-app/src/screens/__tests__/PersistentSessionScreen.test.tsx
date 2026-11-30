@@ -5,6 +5,7 @@ const mockApi = {
   listCards: jest.fn().mockResolvedValue({ cards: [] }),
   listPersistentSessions: jest.fn(),
   getCard: jest.fn(),
+  getSessionsByIds: jest.fn(async () => []),
   setCardStatus: jest.fn(),
   dismissPersistentReport: jest.fn(),
   confirmCardItem: jest.fn(),

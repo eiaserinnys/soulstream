@@ -17,6 +17,7 @@ import { AttachmentPreviewModal } from '../AttachmentPreviewModal';
 import { CardItemCheckbox } from '../CardItemCheckbox';
 import { CompactTouchTarget } from '../CompactTouchTarget';
 import { StatusPulseDecorationLayer, withAlphaColor } from '../StatusPulseDecoration';
+import { CardItemVerdict, GRADE_GLYPH } from './CardItemVerdict';
 
 function statusColor(item: CardCheckItem, t: ReturnType<typeof useTokens>): string | null {
   switch (item.display) {
@@ -121,7 +122,12 @@ export function CardCheckItemRow({
         />
       ) : null}
       <View style={styles.mainRow}>
-        <CardItemCheckbox
+        {item.machinePassed ? (
+          <View testID={`card-check-item-${item.id}-machine-confirmed`} style={styles.confirmedColumn} accessible accessibilityRole="image"
+            accessibilityLabel={`${item.id} ${item.title}, ${translate('cards:check.machine')}, ${translate('cards:verdict.passed')}`}>
+            <Ionicons name="checkmark" size={t.iconSize.compact} color={t.colors.statusCompleted} />
+          </View>
+        ) : <CardItemCheckbox
           itemId={item.id}
           title={item.title}
           checked={checked}
@@ -130,7 +136,7 @@ export function CardCheckItemRow({
             if (item.display === 'dropped' || pending) return;
             onConfirm(!checked);
           }}
-        />
+        />}
         <CompactTouchTarget
           testID={`card-check-item-${item.id}-expand`}
           surfaceTestID={`card-check-item-${item.id}-title-visual`}
@@ -146,6 +152,9 @@ export function CardCheckItemRow({
         >
           <View testID={`card-check-item-${item.id}-title-row`} style={styles.titleRow}>
             <Text style={[styles.number, checked && styles.confirmedNumber]}>{item.id}</Text>
+            {item.check ? <View testID={`card-check-item-${item.id}-grade`} style={styles.gradeFrame} accessible accessibilityRole="image" accessibilityLabel={translate(`cards:check.${item.check}`)}>
+              <Ionicons name={GRADE_GLYPH[item.check]} size={t.iconSize.compact} color={t.colors.textMuted} />
+            </View> : null}
             <Text
               testID={`card-check-item-${item.id}-title`}
               lineBreakStrategyIOS="hangul-word"
@@ -160,6 +169,7 @@ export function CardCheckItemRow({
         </CompactTouchTarget>
       </View>
 
+      <CardItemVerdict cardId={cardId} item={item} />
       {rowExpanded ? (
         <View style={styles.details}>
           {item.display === 'changed' && item.reopened ? (
@@ -252,6 +262,8 @@ function makeStyles(t: DesignTokens) {
     titleHitSurface: { flex: 1, alignSelf: 'stretch', alignItems: 'stretch', justifyContent: 'center' },
     titleRow: { width: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: t.uiSpacing.sm, paddingVertical: t.uiSpacing.sm },
     number: { ...planner.typography.cardTitle, color: t.colors.textSecondary, width: t.uiSpacing.lg },
+    gradeFrame: { height: planner.typography.cardTitle.lineHeight, justifyContent: 'center', marginRight: -t.uiSpacing.xs },
+    confirmedColumn: { width: t.hitTarget.min, height: t.hitTarget.min, alignItems: 'center', justifyContent: 'center' },
     confirmedNumber: { color: t.colors.textMuted },
     title: { flex: 1, minWidth: 0, ...planner.typography.cardTitle, color: t.colors.textPrimary },
     dimTitle: { color: t.colors.textSecondary },

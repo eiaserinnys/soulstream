@@ -76,7 +76,10 @@ export function useReportDeckHeight(root: RefObject<HTMLElement | null>, revisio
         }
         readingPositions.current.set(reading, position(reading));
       });
-      const measured = Math.ceil(Math.max(0, visible ?? 0)) + 2;
+      const pager = node.querySelector<HTMLElement>('.pas-report-pager');
+      const collection = node.querySelector<HTMLElement>('.pas-machine-closed');
+      const sheets = pager?.hidden ? 0 : visible ?? 0;
+      const measured = Math.ceil(Math.max(0, sheets) + (collection?.getBoundingClientRect().height ?? 0)) + 2;
       const height = handling.current ? Math.max(measured, handled.current) : measured;
       if (handling.current) handled.current = height;
       pending.current = { revision, layoutKey, height };

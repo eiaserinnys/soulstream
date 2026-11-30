@@ -321,5 +321,38 @@
     "messageEmpty": "Enter a message.",
     "messageSessionMissing": "This card has no linked session to receive the message.",
     "messageDeliveryUnavailable": "Sending messages to card sessions isn't configured."
+  },
+  "closeWhen": {
+    "label": "Close as soon as machine checks pass",
+    "hint": "Screen changes or seal marks still come to review"
+  },
+  "check": {
+    "machine": "Machine check",
+    "eye": "Visual check",
+    "taste": "Judgment call"
+  },
+  "verdict": {
+    "passed": "Passed",
+    "failed": "Failed",
+    "incomplete": "Unverified",
+    "marked": "{{count, number}} to look at",
+    "toggle": "{{action}} verdict",
+    "specMatch": "Spec matches",
+    "specMismatch": "Spec differs",
+    "ci": {
+      "success": "CI passed",
+      "failure": "CI failed",
+      "pending": "CI running",
+      "none": "No CI",
+      "unknown": "CI unknown"
+    },
+    "truncated": "More marks not shown"
+  },
+  "marks": {
+    "test_weakening": "Weakened tests",
+    "out_of_scope": "Out of scope",
+    "new_file": "New files",
+    "outside_use": "Outside uses",
+    "image": "Images"
   }
 }

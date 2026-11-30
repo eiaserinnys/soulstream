@@ -12,7 +12,7 @@ import type {
 } from "./catalog-types";
 import type { CatalogSessionsDelta } from "@soulstream/wire-schema/catalog";
 import type { SessionStatus } from "@soulstream/wire-schema";
-import type { PersistentReportEntry } from "@soulstream/wire-schema/persistent-report";
+import type { PersistentReportEntry, PersistentReportMachineClosed } from "@soulstream/wire-schema/persistent-report";
 import type {
   LastMessage,
   SessionSummary,
@@ -37,6 +37,7 @@ export interface SessionCreatedStreamEvent {
 /** 세션 상태 업데이트 */
 export interface SessionUpdatedStreamEvent extends SessionFeedDelta {
   persistent_report?: PersistentReportEntry[];
+  persistent_report_machine_closed?: PersistentReportMachineClosed[];
   type: "session_updated";
   card_id?: string | null;
   agent_session_id: string;

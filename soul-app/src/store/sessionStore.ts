@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { PersistentReportEntry } from '../../../packages/wire-schema/src/persistent_report';
+import type { PersistentReportEntry, PersistentReportMachineClosed } from '../../../packages/wire-schema/src/persistent_report';
 import type {
   Session,
   Catalog,
@@ -29,10 +29,13 @@ type FeedPageState = {
 
 export type PersistentReportSnapshot = { entries: PersistentReportEntry[] };
 export type PersistentReportBaseline = { snapshot: PersistentReportSnapshot | undefined; generation: string };
+export type PersistentMachineClosedBaseline = { cards: PersistentReportMachineClosed[] | undefined; generation: string };
 interface SessionStore {
   /** Full report projection, including updates received before session hydration. */
   persistentReportsBySession: Record<string, PersistentReportSnapshot>;
   applyPersistentReport(sessionId: string, entries: PersistentReportEntry[], baseline?: PersistentReportBaseline): void;
+  persistentMachineClosedBySession: Record<string, PersistentReportMachineClosed[] | undefined>;
+  applyPersistentMachineClosed(sessionId: string, cards: PersistentReportMachineClosed[], baseline?: PersistentMachineClosedBaseline): void;
   scopeGeneration: string;
   sessions: Record<string, Session>;
   catalog: Catalog;
@@ -191,6 +194,7 @@ function initialSessionState(scopeGeneration = captureAuthScope().generation) {
   return {
     scopeGeneration,
     persistentReportsBySession: {},
+    persistentMachineClosedBySession: {},
     sessions: {},
     catalog: { folders: [], sessions: {} } as Catalog,
     feedMembership: {},
@@ -215,6 +219,13 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       report = { entries: previous.entries };
     }
     return { persistentReportsBySession: { ...state.persistentReportsBySession, [sessionId]: report } };
+  }),
+  applyPersistentMachineClosed: (sessionId, cards, baseline) => set(state => {
+    const previous = state.persistentMachineClosedBySession[sessionId];
+    if (baseline && (state.scopeGeneration !== baseline.generation || previous !== baseline.cards)) return state;
+    const next = replaceEqualDeep(previous, cards);
+    if (next === previous) return state;
+    return { persistentMachineClosedBySession: { ...state.persistentMachineClosedBySession, [sessionId]: next } };
   }),
   setSessions: (list) =>
     set((state) => {
@@ -419,12 +430,14 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       }
       const { [agentSessionId]: _, ...rest } = state.sessions;
       const { [agentSessionId]: _report, ...persistentReportsBySession } = state.persistentReportsBySession;
+      const { [agentSessionId]: _machineClosed, ...persistentMachineClosedBySession } = state.persistentMachineClosedBySession;
       const { [agentSessionId]: _version, ...restVersions } =
         state.pendingAttentionVersionsBySession;
       const { [agentSessionId]: _membership, ...feedMembership } = state.feedMembership;
       return {
         sessions: rest,
         persistentReportsBySession,
+        persistentMachineClosedBySession,
         pendingAttentionVersionsBySession: restVersions,
         feedMembership,
         feedSessionIds: computeFeedSessionIds(

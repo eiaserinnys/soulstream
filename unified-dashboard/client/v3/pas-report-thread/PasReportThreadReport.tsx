@@ -16,7 +16,7 @@ import "./v3-pas-report-thread.css";
 // 카드 패널(과 세션 칸 훅)은 대화 화면을 거쳐 이 창으로 되돌아오는 고리가 있어, 처음 열 때 불러온다.
 const PasCardPanel = lazy(() => import("./PasCardPanel").then(module => ({ default: module.PasCardPanel })));
 const DRAWER_QUERY = "(max-width: 819px)";
-const KIND_TONE = { question: "question", request: "question", review: "review", blocked: "blocked", running: "running", verifying: "awaiting_verification" } as const;
+const KIND_TONE = { question: "question", request: "question", review: "review", blocked: "blocked", running: "running", verifying: "awaiting_verification", done: "done" } as const;
 
 function useMediaQuery(query: string) {
   const [matches, setMatches] = useState(() => window.matchMedia(query).matches);

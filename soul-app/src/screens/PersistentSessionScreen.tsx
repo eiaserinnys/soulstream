@@ -12,6 +12,7 @@ import { ChatBody } from '../components/chat/ChatBody';
 import { ChatUiControllerProvider, useChatUiActions } from '../components/chat-ui/ChatUiControllerProvider';
 import type { ChatInputComposerHandle } from '../components/chat/ChatInputComposer';
 import { usePersistentReport } from '../components/persistent/usePersistentReport';
+import { usePersistentMachineClosed } from '../components/persistent/usePersistentMachineClosed';
 import { usePersistentReportSend } from '../components/persistent/usePersistentReportSend';
 import { PersistentReportPager } from '../components/persistent/PersistentReportPager';
 import { usePersistentCardCompletion } from '../components/persistent/usePersistentCardCompletion';
@@ -104,6 +105,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   const completion = usePersistentCardCompletion(api);
   const pendingReportKey = usePersistentSessionScene(state => state.pendingReportKey);
   const report = usePersistentReport(session?.session_id, true, api, session?.persistent_report, pending, completion.filterEntries, Boolean(pendingReportKey));
+  const machineClosed = usePersistentMachineClosed(session?.session_id, api);
   const [revealReportKey, setRevealReportKey] = useState<string | null>(null);
   React.useEffect(() => {
     if (!pendingReportKey) return;
@@ -123,7 +125,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   const questionActions = useCardActions(api);
   const questionPortrait = usePersistentSessionAvatar(session ?? null);
   const reportCount = reportSend.entries.length;
-  const hasReports = reportCount > 0 || !!completion.recent;
+  const hasReports = reportCount > 0 || !!completion.recent || machineClosed.length > 0;
   React.useEffect(() => {
     host.store.getState().setReportAvailability(reportCount, hasReports);
     if (!hasReports && host.store.getState().scene === 'reports') host.store.getState().toggleReports();
@@ -295,7 +297,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   if (!reportPressed || resized) heldGeometry.current = nextGeometry;
   previousSize.current = [app?.width, app?.height];
   const geometry = heldGeometry.current;
-  const pager = geometry ? <PersistentReportPager entries={reportSend.entries} index={report.index} api={api}
+  const pager = geometry ? <PersistentReportPager entries={reportSend.entries} machineClosed={machineClosed} index={report.index} api={api}
     key={`report-${session?.session_id}`} expandedKey={expandedReportKey}
     onExpandedKeyChange={key => setReportExpansion({ sessionId: session?.session_id, key })}
     answeredHoldKey={report.answeredHoldKey} onAnsweredHoldExpire={report.expireAnsweredHold}
@@ -425,7 +427,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
         <ChatBody sessionId={session?.session_id} presentation="manuscript" showSessionAuxiliary={false}
           onOpenReportCard={openCard}
           inputComposerRef={inputComposerRef} getReportSendContext={(text, reply) => report.getSendContext(text, reply, !reportsListMode || reportsScene)}
-          reportView={reportsListMode ? null : geometry?.reportBubble ? null : phone ? pager : geometry && (report.entries.length > 0 || completion.recent)
+          reportView={reportsListMode ? null : geometry?.reportBubble ? null : phone ? pager : geometry && (report.entries.length > 0 || completion.recent || machineClosed.length > 0)
             ? <View testID="persistent-session-report-inline-space" style={{ height: reportSeatHeight }} /> : null}
           active={chatActive} minimumBottomPadding={bottomSafeAreaInset}
           onKeyboardOverlapChange={onKeyboardOverlapChange}
@@ -444,7 +446,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
         <SwayCharacter width={geometry.body.width} height={geometry.body.height} shown motionEnabled={display?.animate_character === true}
           active={active && !settingsOpen} />
       </View> : null}
-      {!phone && !reportsListMode && geometry && (report.entries.length > 0 || completion.recent) ? <View
+      {!phone && !reportsListMode && geometry && (report.entries.length > 0 || completion.recent || machineClosed.length > 0) ? <View
         testID={geometry.reportBubble ? 'persistent-session-report-bubble-seat' : 'persistent-session-report-inline-seat'}
         pointerEvents={reportReady ? 'auto' : 'none'} accessibilityElementsHidden={!reportReady}
         onLayout={event => setReportSeatHeight(event.nativeEvent.layout.height)}

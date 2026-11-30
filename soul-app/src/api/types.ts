@@ -1,4 +1,4 @@
-import type { PersistentReportEntry } from '../../../packages/wire-schema/src/persistent_report';
+import type { PersistentReportEntry, PersistentReportMachineClosed } from '../../../packages/wire-schema/src/persistent_report';
 import type { CatalogSessionAssignment } from '../../../packages/wire-schema/src/catalog';
 import type { EventTruncation } from '../../../packages/wire-schema/generated/typescript/index';
 import type { ReviewState } from '../../../packages/wire-schema/src/session_review';
@@ -63,6 +63,7 @@ export interface LiveTextEventMetadata {
 export interface Session {
   /** REST/summary snapshot; live report projection is owned by sessionStore. */
   persistentReport?: PersistentReportEntry[];
+  persistentReportMachineClosed?: PersistentReportMachineClosed[];
   cardId?: string | null;
   /** server: agent_session_id. 세션의 정본 식별자. */
   agentSessionId: string;

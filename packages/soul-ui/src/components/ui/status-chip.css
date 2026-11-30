@@ -16,3 +16,6 @@
 .v3-shell [data-slot="status-chip"]:is(.v3-status-chip--offline, .v3-status-chip--review, .v3-status-chip--question) { color: var(--v3-favorite); background: color-mix(in srgb, var(--warning) 12%, transparent); }
 .v3-shell [data-slot="status-chip"]:is(.v3-status-chip--blocked, .v3-status-chip--error, .v3-status-chip--failed, .v3-status-chip--interrupted) { color: var(--v3-error); background: color-mix(in srgb, var(--destructive) 10%, transparent); }
 .v3-shell [data-slot="status-chip"]:is(.v3-status-chip--done, .v3-status-chip--completed) { color: var(--v3-complete); background: color-mix(in srgb, var(--info) 12%, transparent); }
+.v3-shell button[data-slot="status-chip"] { border: 0; cursor: pointer; }
+.v3-shell button[data-slot="status-chip"]:focus-visible { outline: 2px solid var(--ring); outline-offset: var(--v3-space-1); }
+.v3-shell button[data-slot="status-chip"][aria-expanded="true"] { box-shadow: inset 0 0 0 1px currentColor; }

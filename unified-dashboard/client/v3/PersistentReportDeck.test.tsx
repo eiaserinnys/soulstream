@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PersistentReportProvider } from '@seosoyoung/soul-ui/components/persistent-report/PersistentReportProvider';
 import { InternalLinkProvider } from '@seosoyoung/soul-ui/components/InternalLinkProvider';
 import { PersistentReportDeck } from './PersistentReportDeck';
-import type { PersistentReportEntry } from '../../../packages/wire-schema/src/persistent_report';
+import type { PersistentReportEntry, PersistentReportMachineClosed } from '../../../packages/wire-schema/src/persistent_report';
 import { useDashboardStore } from '@seosoyoung/soul-ui';
 import { useCardStore } from '@seosoyoung/soul-ui/cards/card-store';
 import type { CardRow } from '@seosoyoung/soul-ui/cards/card-types';
@@ -39,6 +39,7 @@ const sheetButton = (host: HTMLElement, key: string, name: string) => Array.from
 let root: Root; let host: HTMLDivElement;
 const transport = vi.fn().mockResolvedValue({ ok: true, delivered: true, reason: null, consumeWhen: null }); const notify = vi.fn(); const focusInput = vi.fn(); const openTarget = vi.fn();
 let entries: PersistentReportEntry[];
+let machineClosed: PersistentReportMachineClosed[] | undefined;
 let cardTransition: ((cardId: string, status: 'done' | 'on_hold' | 'review') => Promise<void>) | undefined;
 let questionRenderer: ComponentProps<typeof PersistentReportDeck>['renderQuestion'];
 let reportWindow: ComponentProps<typeof PersistentReportDeck>['renderReportWindow'];
@@ -52,12 +53,13 @@ const render = () => act(async () => root.render(<InternalLinkProvider internalO
     renderCardStatus={entry => <span data-testid={`card-status-${entry.key}`}>{entry.key.startsWith('cq_') ? '질문' : '카드 상태'}</span>}
     renderQuestion={questionRenderer}
     renderReportWindow={reportWindow}
+    machineClosed={machineClosed}
     seat={portalTarget ? { target: portalTarget, body: { left: 0, top: 300, width: 152, height: 228 }, layout: { left: 0, bottom: 284, width: 342, maxHeight: 250, tailLeft: 228, tailDirection: 'left' } } : inlineMaxHeight === null ? undefined : { target: null, body: null, layout: null, inlineMaxHeight }} />
 </PersistentReportProvider></InternalLinkProvider>));
 const button = (name: string) => Array.from(host.querySelectorAll('button')).find(node => (node.getAttribute('aria-label') ?? node.textContent) === name)!;
 let contentHeight = 0;
 beforeEach(async () => {
-  vi.clearAllMocks(); transport.mockResolvedValue({ ok: true, delivered: true, reason: null, consumeWhen: null }); cardTransition = undefined; questionRenderer = undefined; reportWindow = undefined; contentHeight = 100; portalTarget = null; inlineMaxHeight = null; useDashboardStore.getState().setPendingChatSend('a', null); request.mockReset(); useCardStore.getState().reset(); useCardStore.getState().putCards([cardRow, secondCardRow]); entries = [one, two];
+  vi.clearAllMocks(); transport.mockResolvedValue({ ok: true, delivered: true, reason: null, consumeWhen: null }); cardTransition = undefined; machineClosed = undefined; questionRenderer = undefined; reportWindow = undefined; contentHeight = 100; portalTarget = null; inlineMaxHeight = null; useDashboardStore.getState().setPendingChatSend('a', null); request.mockReset(); useCardStore.getState().reset(); useCardStore.getState().putCards([cardRow, secondCardRow]); entries = [one, two];
   Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) });
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function(this: HTMLElement) {
@@ -703,4 +705,28 @@ it('keeps the report window mounted when the last sheet leaves and the deck empt
   expect(host.querySelector('[data-testid="report-deck"]')).toBeNull();
   expect(host.querySelector('[data-testid="window-probe"]')).not.toBeNull();
   expect({ mounts, unmounts }).toEqual({ mounts: 1, unmounts: 0 });
+});
+
+it('folds machine-closed cards under the sheets and lists their titles when opened', async () => {
+  entries = [reviewA]; await render();
+  expect(host.textContent).not.toContain('기계 확인으로 끝남');
+  machineClosed = [
+    { card_id: 'closed-1', card_number: 301, title: '기계로 닫힌 첫 카드', summary: '첫 요약', completed_at: '2026-12-01T00:00:00Z' },
+    { card_id: 'closed-2', card_number: 302, title: '기계로 닫힌 둘째 카드', summary: null, completed_at: '2026-12-01T00:00:00Z' },
+  ];
+  await render();
+  const toggle = Array.from(host.querySelectorAll('button')).find(node => node.textContent?.includes('기계 확인으로 끝남 2'))!;
+  expect(toggle).toBeTruthy();
+  expect(host.textContent).not.toContain('기계로 닫힌 첫 카드');
+  await act(async () => toggle.click());
+  expect(host.textContent).toContain('기계로 닫힌 첫 카드');
+  expect(host.textContent).toContain('기계로 닫힌 둘째 카드');
+});
+
+it('puts test weakening first in the review marks line and omits the line without marks', async () => {
+  entries = [{ ...reviewA, review_marks: { new_file: 2, test_weakening: 1 } }, reviewB]; await render();
+  const marked = host.querySelector(`[data-testid="report-sheet-${reviewA.key}"] .pas-report-marks`)!;
+  expect(marked.querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('test_weakening');
+  expect(marked.querySelectorAll('[data-mark]')).toHaveLength(2);
+  expect(host.querySelector(`[data-testid="report-sheet-${reviewB.key}"] .pas-report-marks`)).toBeNull();
 });

@@ -17,7 +17,7 @@ import {
 import { retainEqualValue } from "../lib/structural-sharing";
 import { useDashboardStore } from "../stores/dashboard-store";
 import { toSessionSummary } from "../shared/mappers";
-import type { PersistentReportEntry } from "@soulstream/wire-schema/persistent-report";
+import type { PersistentReportEntry, PersistentReportMachineClosed } from "@soulstream/wire-schema/persistent-report";
 import type {
   CatalogState,
   SessionSummary,
@@ -120,6 +120,7 @@ export type HydrateSessionSnapshots = (
    * 응답의 판으로 덮지 않도록 비교 쓰기의 기준으로 쓴다.
    */
   reportBaselines: Readonly<Record<string, PersistentReportEntry[] | undefined>>,
+  machineClosedBaselines: Readonly<Record<string, PersistentReportMachineClosed[] | undefined>>,
 ) => void;
 
 export function useSessionStreamCacheSync(
@@ -163,6 +164,7 @@ export function useSessionStreamCacheSync(
   const hydrateSessionSnapshots = useCallback((
     sessions: readonly SessionSummary[],
     reportBaselines: Readonly<Record<string, PersistentReportEntry[] | undefined>>,
+    machineClosedBaselines: Readonly<Record<string, PersistentReportMachineClosed[] | undefined>>,
   ) => {
     const snapshots = new Map(
       sessions.map((session) => [session.agentSessionId, session] as const),
@@ -173,6 +175,11 @@ export function useSessionStreamCacheSync(
       if (session.persistentReport !== undefined) {
         state.setPersistentReport(session.agentSessionId, session.persistentReport, {
           current: reportBaselines[session.agentSessionId],
+        });
+      }
+      if (session.persistentReportMachineClosed !== undefined) {
+        state.setPersistentReportMachineClosed(session.agentSessionId, session.persistentReportMachineClosed, {
+          current: machineClosedBaselines[session.agentSessionId],
         });
       }
     }
@@ -649,13 +656,15 @@ export function useSessionStreamCacheSync(
     // Report ownership is independent of the session-query hydration barrier.
     // Capture the SSE identity now so a slower PAS REST read cannot replace it.
     const state = useDashboardStore.getState();
-    if (event.type === 'session_updated' && event.persistent_report !== undefined) {
-      state.setPersistentReport(event.agent_session_id, event.persistent_report);
+    if (event.type === 'session_updated') {
+      if (event.persistent_report !== undefined) state.setPersistentReport(event.agent_session_id, event.persistent_report);
+      if (event.persistent_report_machine_closed !== undefined) state.setPersistentReportMachineClosed(event.agent_session_id, event.persistent_report_machine_closed);
     } else if (event.type === 'session_created' || event.type === 'session_list') {
       const sessions = event.type === 'session_list' ? event.sessions : [event.session];
       for (const raw of sessions) {
         const session = toSessionSummary(raw as unknown as Record<string, unknown>);
         if (session.persistentReport !== undefined) state.setPersistentReport(session.agentSessionId, session.persistentReport);
+        if (session.persistentReportMachineClosed !== undefined) state.setPersistentReportMachineClosed(session.agentSessionId, session.persistentReportMachineClosed);
       }
     }
     let recovery = recoveryRef.current;

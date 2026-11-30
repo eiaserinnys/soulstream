@@ -21,8 +21,10 @@ export function PlannerSectionHeader({
   onToggle,
   disclosureFrameTestID,
   confirmedIndicator = false,
+  indicatorIcon = 'checkmark',
 }: {
   confirmedIndicator?: boolean;
+  indicatorIcon?: 'checkmark' | 'hardware-chip-outline';
   title: string;
   count?: number;
   testID?: string;
@@ -46,7 +48,7 @@ export function PlannerSectionHeader({
   if (variant === 'compact' && onToggle) return <CompactTouchTarget testID={testID} accessibilityRole="button"
     accessibilityLabel={`${title} ${toggleLabel}`} accessibilityState={{ expanded }} onPress={onToggle}
     frameStyle={styles.compactFrame} surfaceStyle={styles.compactRow}>
-    {confirmedIndicator ? <View style={styles.compactCheckColumn}><Ionicons name="checkmark" size={t.iconSize.compact} color={t.colors.statusCompleted} /></View> : null}
+    {confirmedIndicator ? <View style={styles.compactCheckColumn}><Ionicons name={indicatorIcon} size={t.iconSize.compact} color={t.colors.statusCompleted} /></View> : null}
     <Text style={styles.compactTitle} numberOfLines={1}>{title}</Text>
     <View style={styles.compactDisclosure}>
       <DisclosureIcon expanded={expanded === true} color={t.colors.textMuted} size={t.iconSize.compact} />

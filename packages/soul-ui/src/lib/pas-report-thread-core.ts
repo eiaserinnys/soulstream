@@ -3,7 +3,7 @@
 // 앱 번들이 읽으므로 import 없이 둔다.
 
 /** 보고 창이 다루는 안건의 종류. 데이터로 가른다. */
-export type AgendaKind = "question" | "request" | "review" | "blocked" | "running" | "verifying";
+export type AgendaKind = "question" | "request" | "review" | "blocked" | "running" | "verifying" | "done";
 export function agendaKindLabel(kind: AgendaKind, t: (key: string) => string): string {
   return t(`persistent.thread.kind.${kind}`);
 }

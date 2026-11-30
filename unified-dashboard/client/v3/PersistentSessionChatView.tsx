@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ChatView, ReportTimelineRowProvider, useDashboardStore, type ChatSessionStoreScope, type ReportTimelineAlignmentInset } from "@seosoyoung/soul-ui";
 import { PersistentReportProvider } from '@seosoyoung/soul-ui/components/persistent-report/PersistentReportProvider';
-import { EMPTY_REPORT, type PersistentReportEntry, type ReportTimelineRowLine } from '../../../packages/wire-schema/src/persistent_report';
+import { EMPTY_REPORT, type PersistentReportEntry, type PersistentReportMachineClosed, type ReportTimelineRowLine } from '../../../packages/wire-schema/src/persistent_report';
 import type { ChatUiComposerHandle, ChatUiOperationsHandle, RegisterGeneratedTextActions, RegisterChatUiOperations } from '@seosoyoung/soul-ui/components/chat-ui/chat-ui-composer';
 import { PersistentReportDeck, type ReportBubbleSeat } from './PersistentReportDeck';
 import { usePersistentReportDismiss } from './usePersistentReportDismiss';
@@ -11,6 +11,8 @@ import { createPersistentSessionsApi } from "../lib/persistent-sessions";
 import { PasCardExpansion, PasCardExpansionStatus, pasCardQuestion } from './PasCardExpansion';
 import { ReportTimelineRow } from './ReportTimelineRow';
 import { PasReportThreadReport } from './pas-report-thread/PasReportThreadReport';
+
+const NO_MACHINE_CLOSED: PersistentReportMachineClosed[] = [];
 
 type PersistentSessionChatViewProps = {
   sessionId: string;
@@ -29,6 +31,7 @@ export function PersistentSessionChatView({ sessionId, storeScope, loadDisplaySe
   const api = useMemo(() => createPersistentSessionsApi(fetch, i18n.t), [i18n]);
   const storedReport = useDashboardStore(state => showReport ? state.persistentReports[sessionId] ?? EMPTY_REPORT : EMPTY_REPORT);
   const entries = reportEntries ?? storedReport;
+  const machineClosed = useDashboardStore(state => showReport ? state.persistentReportMachineClosed[sessionId] ?? NO_MACHINE_CLOSED : NO_MACHINE_CLOSED);
   const listedSettings = useDashboardStore(state => !storeScope && state.persistentSessionDisplaySettings?.sessionId === sessionId);
   const generated = useRef<ChatUiComposerHandle | null>(null);
   const operations = useRef<ChatUiOperationsHandle | null>(null);
@@ -75,7 +78,7 @@ export function PersistentSessionChatView({ sessionId, storeScope, loadDisplaySe
     <ChatView {...props} storeScope={storeScope} />
   </ReportTimelineRowProvider>;
   return <PersistentReportProvider sessionId={sessionId} entries={visibleEntries}>
-    {(!loadDisplaySettings || listedSettings || settledSettingsSession === sessionId) && <PersistentReportDeck sessionId={sessionId} notify={notify} completion={completion} disabled={props.chatInputDisabled} seat={reportSeat} focusInput={focusInput} dismissReport={dismiss}
+    {(!loadDisplaySettings || listedSettings || settledSettingsSession === sessionId) && <PersistentReportDeck sessionId={sessionId} machineClosed={machineClosed} notify={notify} completion={completion} disabled={props.chatInputDisabled} seat={reportSeat} focusInput={focusInput} dismissReport={dismiss}
       renderQuestion={pasCardQuestion}
       renderCardDetails={(entry, lookupCards) => <PasCardExpansion key={entry.key} entry={entry} lookupCards={lookupCards} />}
       renderCardStatus={entry => <PasCardExpansionStatus entry={entry} />}

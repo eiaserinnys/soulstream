@@ -159,7 +159,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
   const targetItem = cardItems.find(item => item.id === targetItemId) ?? null;
   const commentUnread = unreadChoice?.cardId === cardId && unreadChoice.value;
   const sendNotice = noticeChoice?.cardId === cardId && noticeChoice.value;
-  const allConfirmed = itemSummary.total > 0 && itemSummary.unconfirmed.length === 0;
+  const allConfirmed = itemSummary.total > 0 && itemSummary.unconfirmed.length === 0 && detail?.card.status !== 'done';
   const needsReview = itemSummary.needsReview;
   const tabletLandscape = tablet && windowWidth > windowHeight;
   const startable = card?.status === 'todo' || card?.status === 'queued' || card?.status === 'on_hold';
@@ -362,7 +362,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
       </View>
       {card?.dependsOn?.length && keyboardOverlap === 0 ? <CardDependencies dependencies={card.dependsOn} onOpenCard={openDependencyCard} /> : null}
       {card?.now && keyboardOverlap === 0 ? <View testID="card-detail-now" style={styles.nowWrap}>
-        <CardNowPanel now={card.now} history={detail?.nowHistory ?? []} allConfirmed={allConfirmed}
+        <CardNowPanel now={card.now} history={detail?.nowHistory ?? []} allConfirmed={allConfirmed} hideTurn={card.status === 'done'}
           surfaceRole={inline ? 'glassCard' : 'panel'} completeDisabled={locked || !api || startPhase === 'pending'}
           onComplete={() => { void status('done'); }} />
       </View> : null}

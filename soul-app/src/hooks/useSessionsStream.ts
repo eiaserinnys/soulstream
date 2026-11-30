@@ -9,7 +9,7 @@ import {
   createPendingAttentionVersionState,
 } from '../lib/session-attention';
 import { useSettingsStore } from '../store/settingsStore';
-import { useSessionStore, type PersistentReportBaseline } from '../store/sessionStore';
+import { useSessionStore, type PersistentMachineClosedBaseline, type PersistentReportBaseline } from '../store/sessionStore';
 import { useChatStore } from '../store/chatStore';
 import { useSSEStream, CATALOG_STREAM_EVENTS } from './useSSEStream';
 import { plannerSourceForStreamEvent } from '../lib/planner-invalidation';
@@ -44,6 +44,7 @@ type InFlightSession = {
   pendingUpdates: Partial<Session>;
   pendingAttention: PendingAttentionDelta[];
   persistentReportBaseline: PersistentReportBaseline;
+  persistentMachineClosedBaseline: PersistentMachineClosedBaseline;
 };
 
 const FEED_CATALOG_STREAM_SCOPE = {
@@ -211,6 +212,10 @@ export function useSessionsStream() {
         snapshot: storeAtStart.persistentReportsBySession[sessionId],
         generation: storeAtStart.scopeGeneration,
       },
+      persistentMachineClosedBaseline: {
+        cards: storeAtStart.persistentMachineClosedBySession[sessionId],
+        generation: storeAtStart.scopeGeneration,
+      },
     };
     inFlightSessionsRef.current.set(sessionId, pending);
     void api.getSessionsByIds([sessionId], pending.controller.signal)
@@ -228,6 +233,9 @@ export function useSessionsStream() {
             row.persistentReport,
             pending.persistentReportBaseline,
           );
+        }
+        if (row.persistentReportMachineClosed !== undefined) {
+          useSessionStore.getState().applyPersistentMachineClosed(sessionId, row.persistentReportMachineClosed, pending.persistentMachineClosedBaseline);
         }
         const store = useSessionStore.getState();
         store.upsertSession(row, pending.feedEvent ? { feedEvent: true } : undefined);
@@ -263,6 +271,7 @@ export function useSessionsStream() {
     const store = useSessionStore.getState();
     const membership = store.feedMembership[sessionId];
     if (updates.persistentReport !== undefined) store.applyPersistentReport(sessionId, updates.persistentReport);
+    if (updates.persistentReportMachineClosed !== undefined) store.applyPersistentMachineClosed(sessionId, updates.persistentReportMachineClosed);
 
     if (store.sessions[sessionId]) {
       store.updateSession(sessionId, updates);
@@ -303,6 +312,7 @@ export function useSessionsStream() {
           const row = toSession(raw);
           if (row.agentSessionId) {
             if (row.persistentReport !== undefined) useSessionStore.getState().applyPersistentReport(row.agentSessionId, row.persistentReport);
+            if (row.persistentReportMachineClosed !== undefined) useSessionStore.getState().applyPersistentMachineClosed(row.agentSessionId, row.persistentReportMachineClosed);
             useSessionStore.getState().upsertSession(row, { feedEvent: true });
           }
         }
@@ -341,6 +351,7 @@ export function useSessionsStream() {
         const snapshot = readSessionList(data);
         for (const row of snapshot.sessions) {
           if (row.persistentReport !== undefined) useSessionStore.getState().applyPersistentReport(row.agentSessionId, row.persistentReport);
+          if (row.persistentReportMachineClosed !== undefined) useSessionStore.getState().applyPersistentMachineClosed(row.agentSessionId, row.persistentReportMachineClosed);
         }
         const snapshotSessionIds = new Set(snapshot.sessions.map((session) => session.agentSessionId));
         abortAllHydrations();

@@ -1,11 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { memo, useCallback, useEffect, useRef, useState, type MouseEventHandler } from "react";
-import { Check, ChevronDown, ChevronUp } from "lucide-react";
+import { Check } from "lucide-react";
 import { useInternalLinkClick } from "@seosoyoung/soul-ui";
 import type { CardCheckItem } from "@seosoyoung/soul-ui/cards/card-types";
 import type { ChatAttachmentItem } from "@seosoyoung/soul-ui/lib/chat-attachment-model";
 import { CardImageViewer, type CardImageSelection } from "./CardImageViewer";
 import { CardCheckItemRow } from "./CardCheckItemRow";
+import { FoldedGroupToggle } from "./FoldedGroupToggle";
 import { cardAttachmentSelectionFromEvidence } from "./card-attachment-selection";
 import { summarizeCardItems } from "./card-item-summary";
 import "./v3-card-check-items.css";
@@ -78,10 +79,8 @@ export function CardCheckItems({items,pendingConfirmations={},onConfirmChange,on
    {current.length===0?<p className="v3-detail-empty">{t("cards.noCheckItems")}</p>:<>
     {current.filter(item=>!groupedIds.has(item.id)).map(renderItem)}
     {grouped.length?<section className="v3-card-confirmed-group" data-testid="confirmed-items-group">
-     <button type="button" aria-label={t("cards.toggleConfirmed", {count:grouped.length,action:groupExpanded?t("cards.collapse"):t("cards.expand")})} aria-expanded={groupExpanded} onClick={()=>setGroupExpanded(value=>!value)}>
-      <span className="v3-card-confirmed-icon"><Check className="h-4 w-4" aria-hidden="true"/></span><span>{t("cards.confirmed")} {t("cards.count",{count:grouped.length})}</span>
-      {groupExpanded?<ChevronUp className="h-4 w-4" aria-hidden="true"/>:<ChevronDown className="h-4 w-4" aria-hidden="true"/>}
-     </button>
+     <FoldedGroupToggle icon={<Check className="h-4 w-4" aria-hidden="true"/>} label={`${t("cards.confirmed")} ${t("cards.count",{count:grouped.length})}`}
+      actionLabel={t("cards.toggleConfirmed", {count:grouped.length,action:groupExpanded?t("cards.collapse"):t("cards.expand")})} expanded={groupExpanded} onToggle={()=>setGroupExpanded(value=>!value)}/>
      {groupExpanded?<div>{grouped.map(renderItem)}</div>:null}
     </section>:null}
    </>}

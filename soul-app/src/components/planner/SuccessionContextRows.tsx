@@ -9,7 +9,7 @@ export function SuccessionSwitchRow({ testID, value, label, detail, onChange, on
   value: boolean;
   disabled?: boolean;
   label: string;
-  detail: string;
+  detail?: string;
   onChange(value: boolean): void;
   onRetry?: () => void;
   styles: ReturnType<typeof makeStyles>;
@@ -19,8 +19,8 @@ export function SuccessionSwitchRow({ testID, value, label, detail, onChange, on
     <View testID={testID ? `${testID}-row` : undefined} style={styles.switchRow}>
       <View style={styles.checkBody}>
         <Text style={styles.rowTitle}>{label}</Text>
-        <Text style={onRetry ? styles.failedDetail : styles.meta} numberOfLines={2}
-          accessibilityRole={onRetry ? 'alert' : undefined}>{detail}</Text>
+        {detail ? <Text style={onRetry ? styles.failedDetail : styles.meta} numberOfLines={2}
+          accessibilityRole={onRetry ? 'alert' : undefined}>{detail}</Text> : null}
         {onRetry ? (
           <TouchableOpacity testID={testID ? `${testID}-retry` : undefined} accessibilityRole="button"
             style={styles.retryAction} onPress={onRetry}>

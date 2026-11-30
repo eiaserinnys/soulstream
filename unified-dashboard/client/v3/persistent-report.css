@@ -97,3 +97,24 @@
 .pas-report-expand { font: inherit; color: inherit; text-align: inherit; cursor: pointer; border-radius: var(--radius-floor); outline: none; }
 .pas-report-expand:focus-visible { box-shadow: 0 0 0 var(--v3-space-1) var(--ring); }
 .pas-report-card-preview { display: flex; flex-direction: column; gap: var(--v3-space-4); min-width: 0; isolation: isolate; }
+
+.pas-report { display: flex; flex-direction: column; }
+.pas-report-pager { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; border-radius: inherit; }
+.pas-report-pager[hidden] { display: none; }
+.pas-report-pager > .pas-report-track { flex: 1 1 auto; min-height: 0; }
+.pas-machine-closed { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.pas-machine-closed-head { flex: none; padding-inline: calc(var(--v3-space-4) - (var(--v3-action-size) - var(--spacing) * 4) / 2); }
+.pas-report-pager:not([hidden]) + .pas-machine-closed > .pas-machine-closed-head,
+.pas-machine-closed-list + .pas-machine-closed-head { border-top: 1px solid var(--persistent-session-line); }
+.pas-machine-closed-head > .v3-folded-toggle { width: 100%; }
+.pas-machine-closed-list { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--v3-space-4); margin: 0; padding: var(--v3-space-3) var(--v3-space-4) var(--v3-space-4); list-style: none; }
+.pas-machine-closed-list.v3-session-panel-scroll { height: auto; overflow-y: visible; }
+.pas-report[data-bubble="true"] .pas-machine-closed-list.v3-session-panel-scroll,
+.pas-report[data-inline-max-height="true"] .pas-machine-closed-list.v3-session-panel-scroll { overflow-y: auto; }
+.pas-machine-closed-row { display: flex; min-width: 0; flex-direction: column; gap: var(--v3-space-2); }
+.pas-machine-closed-row .pas-report-heading { position: static; }
+.pas-machine-closed-row .pas-report-context { cursor: pointer; }
+.pas-report-marks { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--v3-space-1) var(--v3-space-3); margin: 0; color: var(--v3-text-secondary); font: var(--v3-type-meta) var(--v3-font-family); font-variant-numeric: tabular-nums; }
+.pas-report-marks > svg { flex: none; margin-inline-end: calc(var(--v3-space-3) * -1 + var(--v3-space-1)); }
+.pas-report-marks > span { white-space: nowrap; }
+.pas-report-marks > span[data-mark="test_weakening"] { color: var(--v3-error); font-weight: 700; }
