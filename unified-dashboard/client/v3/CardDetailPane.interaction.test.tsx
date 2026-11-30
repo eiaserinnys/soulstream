@@ -89,6 +89,19 @@ it("scrolls to the bottom when a card without timeline entries first loads",asyn
  await act(()=>useCardStore.setState({byId:{inherit:card},details:{inherit:empty}}));
  expect(container.querySelector<HTMLDivElement>('.v3-card-panel-scroll')!.scrollTop).toBe(1000);
 });
+it("keeps the reading position when answering a question in the middle of the timeline",async()=>{
+ const question={id:"q",text:"질문 본문",options:["답변"],answer:null,askedAt:card.createdAt,answeredAt:null};
+ const mutate=vi.fn().mockResolvedValue(detail);
+ useCardStore.setState({details:{inherit:{...detail,questions:[question]}},mutate});
+ await render();
+ const scroll=container.querySelector<HTMLDivElement>('.v3-card-panel-scroll')!;
+ Object.defineProperty(scroll,'scrollHeight',{configurable:true,value:1000});
+ scroll.scrollTop=350;
+ await act(()=>scroll.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,bubbles:true})));
+ await act(async()=>{container.querySelector<HTMLButtonElement>('.v3-card-question-choices button')!.click();await Promise.resolve();});
+ expect(mutate).toHaveBeenCalled();
+ expect(scroll.scrollTop).toBe(350);
+});
 it("keeps the old card on comments and keeps session selection and composer mounted across four tabs",async()=>{
  await render();
  expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("작업 이력");

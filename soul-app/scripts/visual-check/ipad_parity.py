@@ -534,7 +534,7 @@ def main() -> int:
             if args.part in ("all", "round1"):
                 capture_round1(run, long_server.base)
             if args.part in ("all", "round1", "card-history"):
-                capture_card_history(run, include_items=args.part == "card-history")
+                capture_card_history(run, include_items=args.part == "card-history" and args.phase != "before")
             if args.part in ("all", "round2"):
                 ipad_parity_round2.capture_all(run)
             if args.part in ("all", "round3"):

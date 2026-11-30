@@ -5,9 +5,9 @@ import {installV3VisualQaRoutes} from './v3-visual-fixtures';
 const output=process.env.PROBE_OUT!;
 const now='2026-10-01T00:00:00Z';
 const imageDelay=Number(process.env.PROBE_IMAGE_DELAY??'0');
-const sendMode=process.env.PROBE_SEND??'';
 process.env.CARD2042_SHOTS=output;
-for(const width of [1440,390])test(`probe ${width} delay ${imageDelay}`,async({page})=>{
+for(const sendMode of process.env.PROBE_SEND==='all'?['choice','general','item']:[process.env.PROBE_SEND??''])
+for(const width of [1440,390])test(`probe ${width} ${sendMode} delay ${imageDelay}`,async({page})=>{
  await page.setViewportSize({width,height:1000});await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
  await page.clock.install({time:new Date(now)});
  await page.addInitScript(()=>{
@@ -29,8 +29,10 @@ for(const width of [1440,390])test(`probe ${width} delay ${imageDelay}`,async({p
  const card={id:'inherit',folderId:'other',title:'기존 요소를 상속하는 긴 카드 제목을 말줄임으로 확인합니다',request:'지시 첫 줄\n둘째 줄\n셋째 줄\n넷째 줄',brief:'펼친 내부 정보\n\n'.repeat(60),status:'running',blockedKind:null,positionKey:'a',queuePositionKey:null,assigneeKind:'session',assigneeSessionId:'run-alpha-1',nodeId:'eiaserinnys',assigneeAgentId:'roselin_codex',modelPreset:'qa-standard',version:1,archived:false,createdAt:now,updatedAt:now,...(process.env.CARD2042_SHOTS?{items:process.env.PROBE_NO_ITEMS?[]:[item(1),item(2,true),item(3,true)]}:{})};
  const sessions=Array.from({length:4},(_,i)=>({sessionId:`run-alpha-${i+1}`,agentSessionId:`run-alpha-${i+1}`,callerSessionId:i?'run-alpha-1':null,folderId:'folder-amber',displayName:`세션 ${i+1}`,status:'completed',agentName:'로젤린',agentId:'roselin_codex',nodeId:'eiaserinnys',modelLabel:'Sol',eventCount:1,prompt:'세션의 기존 미리보기',createdAt:now,updatedAt:now}));
  const reports=[{id:'report',title:'최신 보고 제목',body:'보고 첫 줄\n둘째 줄\n셋째 줄\n넷째 줄\n\n![보고 캡처](https://example.test/capture.svg)',format:'markdown',createdAt:now,sessionId:'run-alpha-1'}];
- const questions=[{id:'question',text:'확인이 필요한 질문입니다.',options:['확인'],answer:sendMode==='answer'?null:'확인한 답변입니다.',askedAt:sendMode==='answer'&&!process.env.PROBE_OLD_QUESTION?'2026-10-01T00:01:00Z':now,answeredAt:sendMode==='answer'?null:now}];
+ const unanswered=sendMode==='answer'||sendMode==='choice';
+ const questions=[{id:'question',text:'확인이 필요한 질문입니다.',options:['확인'],answer:unanswered?null:'확인한 답변입니다.',askedAt:unanswered&&!process.env.PROBE_OLD_QUESTION?'2026-10-01T00:01:00Z':now,answeredAt:unanswered?null:now}];
  const comments:any[]=[{id:'first-comment',cardId:card.id,authorKind:'user',kind:'comment',body:'추가 커멘트를 읽고 아래에서 입력합니다.',createdAt:now}],writes:any[]=[];let showFolderCards=false;
+ if(sendMode==='choice')for(let index=0;index<10;index++)comments.push({id:`earlier-${index}`,cardId:card.id,authorKind:'agent',kind:'comment',body:`질문 전에 읽는 경과 ${index}`,createdAt:`2026-09-30T23:${String(index).padStart(2,'0')}:00Z`});
  const folderCards=Array.from({length:6},(_,i)=>({...card,id:i?`folder-card-${i}`:card.id,folderId:"folder-amber",positionKey:String(i)}));
  await page.route('**/api/**',async route=>{
   const req=route.request(),url=new URL(req.url()),p=url.pathname;
@@ -43,7 +45,10 @@ for(const width of [1440,390])test(`probe ${width} delay ${imageDelay}`,async({p
   if(p.startsWith('/api/cards/folder-card-'))return json({card:folderCards.find(card=>card.id===p.split('/').at(-1)),sessions,reports,comments,questions});
   if(p==='/api/cards/inherit/progress'&&process.env.PROBE_PROGRESS_ERROR)return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'경과 조회 실패'})});
   if(p==='/api/cards/inherit')return json({card:showFolderCards?folderCards[0]:card,sessions,reports,comments,questions,...(process.env.PROBE_PROGRESS_ERROR?{progressError:true}:{})});
-  if(p==='/api/cards/inherit/items/1/confirm')return route.fulfill({status:500,contentType:'application/json',body:JSON.stringify({message:'확인 저장 실패'})});
+  if(p==='/api/cards/inherit/items/1/confirm'){
+   if(sendMode==='check'){card.items![0]=item(1,true);writes.push(req.postDataJSON());return json({card,folderId:card.folderId});}
+   return route.fulfill({status:500,contentType:'application/json',body:JSON.stringify({message:'확인 저장 실패'})});
+  }
   if(p==='/api/cards/inherit/questions/question/answer'){const payload=req.postDataJSON();writes.push(payload);questions[0].answer=payload.answer;questions[0].answeredAt='2026-10-01T00:01:01Z';return json({card,folderId:card.folderId});}
   if(p==='/api/cards/inherit/comments'){const payload=req.postDataJSON();writes.push(payload);const comment={id:'comment',cardId:card.id,authorKind:'user',body:payload.body,kind:'comment',...(payload.itemId===undefined?{}:{itemId:payload.itemId}),...(payload.questionId===undefined?{}:{questionId:payload.questionId}),createdAt:'2026-10-01T00:02:00Z'};comments.push(comment);return json(comment);}
   if(p==='/api/attachments/sessions'){expect(req.postData()).toContain('run-alpha-1');return json({path:'/uploads/run-alpha-1/evidence.png'});}
@@ -60,7 +65,7 @@ for(const width of [1440,390])test(`probe ${width} delay ${imageDelay}`,async({p
  const cardRow=page.locator('article[data-card-id=inherit]');
  await expect(cardRow).toBeVisible({timeout:30000});
  await cardRow.getByRole('button',{name:`카드 ${card.title} 열기`,exact:true}).click();
- const detail=page.getByTestId('card-detail');await expect(detail).toBeVisible();await expect(detail.locator('[data-card-entry=커멘트]')).toHaveCount(1);
+ const detail=page.getByTestId('card-detail');await expect(detail).toBeVisible();await expect(detail.locator('[data-card-entry=커멘트]')).toHaveCount(sendMode==='choice'?11:1);
  const scroll=detail.getByRole('tabpanel');
  const sample=()=>scroll.evaluate(el=>{const p=el.getBoundingClientRect();const dock=document.querySelector('.v3-card-composer-slot')!.getBoundingClientRect();const last=el.querySelector('[data-card-tab-panel=comments] [data-item-id="3"]');const l=last?.getBoundingClientRect();return {scrollTop:Math.round(el.scrollTop),max:el.scrollHeight-el.clientHeight,shortBy:el.scrollHeight-el.clientHeight-Math.round(el.scrollTop),dockTop:Math.round(dock.top),lastTop:l&&Math.round(l.top),lastBottom:l&&Math.round(l.bottom),lastHiddenByDock:l?Math.max(0,Math.round(l.bottom-dock.top)):null};});
  const samples:Record<string,unknown>={};
@@ -71,8 +76,24 @@ for(const width of [1440,390])test(`probe ${width} delay ${imageDelay}`,async({p
  await page.screenshot({path:path.join(output,`open-${tag}.png`),animations:'disabled'});
  const result:Record<string,unknown>={samples};
  const settled=await sample();expect(settled.shortBy).toBeLessThanOrEqual(1);if(settled.lastHiddenByDock!==null)expect(settled.lastHiddenByDock).toBe(0);
+ if(sendMode==='check'){
+  const checkbox=detail.locator('[data-card-tab-panel=comments] [data-item-id="1"] [role=checkbox]');
+  await expect(checkbox).toHaveAttribute('aria-checked','false');await checkbox.click();
+  await expect(checkbox).toHaveAttribute('aria-checked','true');expect(writes).toHaveLength(1);
+  writeFileSync(path.join(output,`check-${width}.json`),JSON.stringify({checked:await checkbox.getAttribute('aria-checked'),writes},null,2));return;
+ }
+ if(sendMode==='choice'){
+  const choice=detail.locator('.v3-card-question-choices button').first();
+  await choice.scrollIntoViewIfNeeded();await scroll.hover();await page.mouse.wheel(0,-50);await page.waitForTimeout(300);
+  const before=await sample();expect(before.shortBy).toBeGreaterThan(1);expect(before.scrollTop).toBeGreaterThan(0);
+  await page.screenshot({path:path.join(output,`choice-before-${width}.png`),animations:'disabled'});
+  await choice.click();await expect.poll(()=>writes.length).toBe(1);await page.waitForTimeout(500);
+  const after=await sample();await page.screenshot({path:path.join(output,`choice-after-${width}.png`),animations:'disabled'});
+  writeFileSync(path.join(output,`choice-${width}.json`),JSON.stringify({before,after},null,2));
+  expect(Math.abs(after.scrollTop-before.scrollTop)).toBeLessThanOrEqual(1);return;
+ }
  if(sendMode){
-  if(sendMode==='item')await detail.locator('[data-card-tab-panel=comments] [data-item-id="1"] .v3-card-check-item-target').click();
+  if(sendMode==='item'){await detail.locator('[data-card-tab-panel=comments] [data-item-id="1"] .v3-card-check-item-target').click();await page.waitForTimeout(500);}
   await scroll.hover();await page.mouse.wheel(0,-400);await page.waitForTimeout(400);
   const before=await sample();expect(before.shortBy).toBeGreaterThanOrEqual(300);
   const text=`직접 보낸 ${sendMode} 글`;
@@ -82,7 +103,7 @@ for(const width of [1440,390])test(`probe ${width} delay ${imageDelay}`,async({p
   if(sendMode==='item')expect(writes[0].itemId).toBe(1);
   else if(sendMode==='answer')expect(writes[0]).toMatchObject({mode:'text',answer:text});
   else expect(writes[0].itemId).toBeUndefined();
-  await page.waitForTimeout(700);
+  await expect.poll(async()=>(await sample()).shortBy).toBeLessThanOrEqual(1);
   const sent=await sample();
   const visible=await detail.getByText(text,{exact:true}).first().evaluate(el=>{const r=el.getBoundingClientRect(),p=el.closest('[role=tabpanel]')!.getBoundingClientRect(),dock=document.querySelector('.v3-card-composer-slot')!.getBoundingClientRect();const bottom=Math.min(p.bottom,dock.top);return {top:r.top,bottom:r.bottom,viewportTop:p.top,viewportBottom:bottom,visible:r.top>=p.top&&r.bottom<=bottom};});
   await page.screenshot({path:path.join(output,`send-${sendMode}-${width}.png`),animations:'disabled'});

@@ -136,11 +136,9 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
   if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;
  };
  const answer=async(questionId:string,text:string):Promise<boolean>=>{
-  // 선택지는 한 번 누르면 바로 간다. 덧붙일 말은 보낸 뒤 입력창의 「덧붙이기」 대상으로 받는다.
-  // 답 저장 중에 카드 상세가 닫히면 늦게 온 성공 응답이 새 화면의 대상을 되살리지 않는다.
   const generation=cardQuestionTargetGeneration(questionScope);
   setPending(true);
-  try {await useCardStore.getState().mutate(cardId,`/questions/${encodeURIComponent(questionId)}/answer`,cardQuestionChoiceAnswer(text),"POST",t);followSent();if(text!=="했어"&&cardQuestionTargetGeneration(questionScope)===generation)setCardQuestionTarget(questionScope,{kind:"append",questionId,label:text});return true;} // i18n-ignore: 부탁을 마쳤음을 나타내는 응답 값.
+  try {await useCardStore.getState().mutate(cardId,`/questions/${encodeURIComponent(questionId)}/answer`,cardQuestionChoiceAnswer(text),"POST",t);if(text!=="했어"&&cardQuestionTargetGeneration(questionScope)===generation)setCardQuestionTarget(questionScope,{kind:"append",questionId,label:text});return true;} // i18n-ignore: 부탁을 마쳤음을 나타내는 응답 값.
   catch {return false;} finally {setPending(false);}
  };
  const openQuestion=detail?.questions.find(isOpenCardQuestion);

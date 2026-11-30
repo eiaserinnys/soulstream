@@ -34,12 +34,13 @@ if os.environ.get('PROBE_OLD_QUESTION'):
 injected = f"""
 if({card_id.decode()}==='public-review-1'){{
  {detail.decode()}.card.nodeId='public-node';
- {detail.decode()}.card.items={json.dumps(items, ensure_ascii=False)};
- {detail.decode()}.comments=[...{detail.decode()}.comments,...{json.dumps(filler, ensure_ascii=False)},...(window.__card2042Sent??[])];
- if(new URLSearchParams(window.location.search).get('sendMode')==='answer')
-  {detail.decode()}.questions=[{{...{json.dumps(question, ensure_ascii=False)},answer:window.__card2042Answer??null,answeredAt:window.__card2042Answer?new Date().toISOString():null}}];
+ {detail.decode()}.card.items={json.dumps(items, ensure_ascii=False)}.map(item=>item.id===1&&window.__card2042Confirmed?{{...item,confirmed:{{at:new Date().toISOString(),rev:item.rev}},display:'confirmed'}}:item);
+ {detail.decode()}.comments=[...{detail.decode()}.comments,...{json.dumps(filler, ensure_ascii=False)},...(window.__card2042Sent??[]),...(window.__card2042Remote??[])];
+ if(['answer','choice'].includes(new URLSearchParams(window.location.search).get('sendMode')))
+  {detail.decode()}.questions=[{{...{json.dumps(question, ensure_ascii=False)},...(new URLSearchParams(window.location.search).get('sendMode')==='choice'?{{options:['확인'],askedAt:'2026-10-01T00:06:30Z'}}:{{}}),answer:window.__card2042Answer??null,answeredAt:window.__card2042Answer?new Date().toISOString():null}}];
  {outer}.addCardComment=async(id,input)=>{{const saved={{id:input.idempotencyKey,cardId:id,authorKind:'user',authorId:'public-user',sessionId:null,kind:'comment',...input,createdAt:new Date().toISOString()}};(window.__card2042Sent??=[]).push(saved);return saved}};
  {outer}.answerCardQuestion=async(id,questionId,input)=>{{window.__card2042Answer=input.answer??input.option;return {{card:{detail.decode()}.card,folderId:{detail.decode()}.card.folderId}}}};
+ {outer}.confirmCardItem=async(id,itemId,confirmed)=>{{window.__card2042Confirmed=confirmed;return {{card:{{...{detail.decode()}.card,items:{detail.decode()}.card.items.map(item=>item.id===itemId?{{...item,confirmed:confirmed?{{at:new Date().toISOString(),rev:item.rev}}:null,display:confirmed?'confirmed':'reported'}}:item)}},folderId:{detail.decode()}.card.folderId}}}};
 }}
 """.encode()
 replacement = (b'const ' + detail + b'=await ' + inner + b'.getCard(' + card_id + b');' + injected
@@ -59,11 +60,11 @@ results = {}
 with BundleServer(bundle, {match.group(0): replacement}) as server, sync_playwright() as playwright:
     browser = playwright.chromium.launch(headless=True)
     run = Run(browser, server.base, out, 'resend')
-    for mode in (os.environ['PROBE_MODE'],) if os.environ.get('PROBE_MODE') else ('item', 'general', 'answer'):
+    for mode in (os.environ['PROBE_MODE'],) if os.environ.get('PROBE_MODE') else ('item', 'general', 'choice', 'remote'):
         results[mode] = {}
         for frame in (frame for frame in FRAMES if not os.environ.get('PROBE_FRAME') or frame[0] == os.environ['PROBE_FRAME']):
             frame_id = frame[0]
-            page = run.open(frame, query=f'&sendMode={mode}')
+            page = run.open(frame, query=f'&sendMode={mode}' + ('&progressError=1' if mode == 'remote' else ''))
             try:
                 page.get_by_test_id('postit-open-public-review-1').first.click()
                 page.get_by_test_id('settings-segment-card-detail-comments').wait_for(state='visible')
@@ -71,6 +72,48 @@ with BundleServer(bundle, {match.group(0): replacement}) as server, sync_playwri
                 if mode == 'item':
                     page.get_by_test_id('card-check-item-1-fix').click()
                 scroll = page.get_by_test_id('card-detail-scroll')
+                if mode == 'check':
+                    checkbox = page.get_by_test_id('card-item-checkbox-1')
+                    checkbox.scroll_into_view_if_needed()
+                    before = page.get_by_test_id('card-item-checkbox-1-checkmark').count()
+                    checkbox.click()
+                    page.wait_for_function('() => window.__card2042Confirmed === true')
+                    page.wait_for_timeout(500)
+                    after = page.get_by_test_id('card-item-checkbox-1-checkmark').count()
+                    results[mode][frame_id] = {'before': before, 'after': after, 'passed': before == 0 and after == 1}
+                    (out / 'app-send.json').write_text(json.dumps(results, ensure_ascii=False, indent=2))
+                    continue
+                if mode == 'choice':
+                    choice = page.get_by_test_id('card-question-choice-0')
+                    choice.scroll_into_view_if_needed()
+                    scroll.hover()
+                    page.mouse.wheel(0, -50)
+                    page.wait_for_timeout(400)
+                    before = page.evaluate(measure, '')
+                    page.screenshot(path=str(out / f'app-choice-before-{frame_id}.png'))
+                    choice.click()
+                    page.wait_for_function('() => Boolean(window.__card2042Answer)')
+                    page.wait_for_timeout(700)
+                    after = page.evaluate(measure, '')
+                    page.screenshot(path=str(out / f'app-choice-after-{frame_id}.png'))
+                    results[mode][frame_id] = {'before': before, 'after': after,
+                                               'passed': abs(after['top'] - before['top']) <= 1}
+                    (out / 'app-send.json').write_text(json.dumps(results, ensure_ascii=False, indent=2))
+                    continue
+                if mode == 'remote':
+                    scroll.hover()
+                    page.mouse.wheel(0, -400)
+                    page.wait_for_timeout(400)
+                    before = page.evaluate(measure, '')
+                    page.evaluate("""() => { window.__card2042Remote = [{id:'remote',cardId:'public-review-1',authorKind:'agent',authorId:'agent',sessionId:null,kind:'comment',body:'다른 세션의 새 글',createdAt:'2026-10-01T01:00:00Z'}]; window.__cardProgressRecovered=true; }""")
+                    page.get_by_label('경과 다시 시도', exact=True).click()
+                    page.get_by_text('다른 세션의 새 글', exact=True).first.wait_for(state='attached')
+                    page.wait_for_timeout(700)
+                    after = page.evaluate(measure, '')
+                    results[mode][frame_id] = {'before': before, 'after': after,
+                                               'passed': abs(after['top'] - before['top']) <= 1}
+                    (out / 'app-send.json').write_text(json.dumps(results, ensure_ascii=False, indent=2))
+                    continue
                 scroll.evaluate("""el => { const original=el.scroll.bind(el); window.__probeScrollCalls=[];
                   el.scroll=(options)=>{ window.__probeScrollCalls.push({options,top:el.scrollTop,max:el.scrollHeight-el.clientHeight}); return original(options); }; }""")
                 scroll.hover()
