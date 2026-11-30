@@ -224,6 +224,18 @@ async function openScreen(page: Page, width: number, theme: Theme, options: { he
   await page.goto(`/persistent/${chatUiSession}`);
   await expect(page.getByTestId("report-deck")).toBeVisible({timeout: 30000});
   await page.evaluate(() => document.fonts.ready);
+  const entries = harness.fixture.entries;
+  const reviewIndex = entries.findIndex(entry => entry.card_id === ID.review);
+  const requestIndex = entries.findIndex(entry => entry.card_id === ID.request);
+  if (reviewIndex >= 0 && requestIndex >= 0) {
+    await expect(page.getByTestId(`report-sheet-${entries[requestIndex].key}`)).toHaveAttribute("data-current", "true");
+    const track = page.getByTestId("report-track");
+    for (let index = requestIndex - 1; index >= reviewIndex; index -= 1) {
+      await track.press("ArrowLeft");
+      await expect(page.getByTestId(`report-sheet-${entries[index].key}`)).toHaveAttribute("data-current", "true");
+      await expect.poll(() => track.evaluate((node, target) => Math.abs(node.scrollLeft - node.clientWidth * target), index)).toBeLessThan(1);
+    }
+  }
   return harness;
 }
 async function openWindow(page: Page) {
@@ -568,14 +580,17 @@ test("검수 안건: 완료와 보류, 5초 되돌리기, 지시 적기", async 
 });
 
 test("답변 미루기: 선택지, 미뤄 둠 이동과 시각, 되돌리기와 미루기 해제", async ({ page }) => {
-  const harness = await openScreen(page, 1440, "light");
+  const time = new Date();
+  time.setHours(10, 0, 0, 0);
+  await page.clock.install({ time });
+  const harness = await openScreen(page, 1440, "light", { fixture: buildPasThreadFixture(time.getTime()) });
   await openWindow(page);
   const decide = decideOf(page);
-  const before = Date.now();
+  const before = await page.evaluate(() => Date.now());
   await button(decide, "답변 미루기").click();
   const options = decide.locator("[data-snooze-option]");
   const ids = await options.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-snooze-option")));
-  expect(ids).toEqual(Number(await page.evaluate(() => new Date().getHours())) < 18 ? ["hour", "evening", "tomorrow", "three-days"] : ["hour", "tomorrow", "three-days"]);
+  expect(ids).toEqual(["hour", "evening", "tomorrow", "three-days"]);
   await shot(page, "w1440-light-snooze-open");
   await page.keyboard.press("Escape");
   await expect(options).toHaveCount(0);
