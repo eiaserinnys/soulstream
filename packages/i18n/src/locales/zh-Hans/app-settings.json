@@ -244,13 +244,7 @@
     "withValue1Value2": "有 {{value1}} 时 · {{value2}}",
     "onceValue1": "一次 · {{value1}}",
     "nextRunValue1": "下次运行 {{value1}}",
-    "couldntLoadScheduledJobs": "无法加载定时任务。",
-    "runTimeRequired": "请至少选择一个运行时间。",
-    "runTimeFormat": "请按 HH:MM 格式输入运行时间。",
-    "runTimeInvalid": "请输入有效的运行时间。",
-    "weekdayRequired": "请至少选择一个星期几。",
-    "monthDayRequired": "请至少选择一个每月日期。",
-    "cronRequired": "请至少输入一个高级 cron 表达式。"
+    "couldntLoadScheduledJobs": "无法加载定时任务。"
   },
   "recurringSchedulePicker": {
     "sun": "日",

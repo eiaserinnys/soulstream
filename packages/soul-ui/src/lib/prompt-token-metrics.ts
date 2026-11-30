@@ -87,10 +87,6 @@ export function buildContextPromptTokenMetrics(
   };
 }
 
-export function formatPromptTokenCount(tokens: number): string {
-  return `토큰 ~${tokens.toLocaleString()}`;
-}
-
 export function systemPromptTokenScope(backend?: string | null): "system" | "prompt" {
   return backend === "codex" ? "prompt" : "system";
 }

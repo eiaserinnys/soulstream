@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { translate } from '../../../i18n/appI18n';
+import { getAppLocale, translate, translateShared } from '../../../i18n/appI18n';
 import { useMemo, useState } from 'react';
 import { Platform, Text, View, type TextStyle } from 'react-native';
 import { useSettingsWorkspace } from '../SettingsWorkspaceContext';
@@ -119,7 +119,7 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
       providers: overview.options.providers.map(option => option.provider === 'unknown'
         ? { ...option, label: translate('admin:stats.unknownProvider') }
         : option),
-    }).map(option => option.provider === null && option.model === null
+    }, translateShared).map(option => option.provider === null && option.model === null
       ? { ...option, label: ALL_MODEL_FILTER.label }
       : option)
     : [ALL_MODEL_FILTER];
@@ -220,7 +220,7 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
   const modelRows = selectedDate ? selectedDetail?.by_model ?? [] : overview?.by_model ?? [];
   const projectRows = selectedDate ? selectedDetail?.by_project ?? [] : overview?.by_project ?? [];
   const inputMaterial = selectedDetail?.input_material ?? null;
-  const inputRows = inputMaterial ? groupUsageStatsInputMaterial(inputMaterial) : [];
+  const inputRows = inputMaterial ? groupUsageStatsInputMaterial(inputMaterial, translateShared) : [];
   const denominator = sumKnown(modelRows.map(row => usageStatsMetricValue(row.metrics, measure, includeCacheRead)));
   const projectDenominator = sumKnown(projectRows.map(row => usageStatsMetricValue(row.metrics, measure, includeCacheRead)));
   const loading = state === 'loading';
@@ -373,8 +373,8 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
                   const value = usageStatsMetricValue(row.metrics, measure, includeCacheRead);
                   const share = typeof value === 'number' && denominator > 0 ? value / denominator : value === 0 ? 0 : null;
                   const label = row.attribution === 'provider'
-                    ? (row.provider === 'unknown' ? translate('admin:stats.unknownProvider') : formatUsageStatsProviderLabel(row.provider))
-                    : row.model || row.model_label ? formatUsageStatsModelLabel(row.model, row.model_label) : translate('admin:stats.unknownModel');
+                    ? formatUsageStatsProviderLabel(row.provider, translateShared)
+                    : formatUsageStatsModelLabel(row.model, row.model_label, translateShared);
                   const id = row.model !== null ? `usage-stats-model-row-${row.provider}-${row.model}` : `usage-stats-model-row-${row.provider}-provider`;
                   return <UsageShareRow
                     key={JSON.stringify([row.provider, row.model])}
@@ -389,7 +389,7 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
                         id: usageStatsFilterKey('provider', row.provider, null),
                         provider: row.provider,
                         model: null,
-                        label: (row.provider === 'unknown' ? translate('admin:stats.unknownProvider') : formatUsageStatsProviderLabel(row.provider)),
+                        label: formatUsageStatsProviderLabel(row.provider, translateShared),
                       });
                       setSelectedDate(null);
                     } : undefined}
@@ -423,10 +423,10 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
             {detailLoading
               ? <Text testID="usage-stats-observed-tokens" style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{translate('accounts:common.loading')}</Text>
               : inputMaterial ? <>
-              <Text testID="usage-stats-observed-tokens" style={{ ...t.foundation.typography.cardTitle, color: t.colors.textPrimary, fontVariant: ['tabular-nums'] }}>{formatUsageStatsInputSize(inputMaterial.observed_approximate_tokens, inputMaterial.observed_chars_utf16, true)}</Text>
+              <Text testID="usage-stats-observed-tokens" style={{ ...t.foundation.typography.cardTitle, color: t.colors.textPrimary, fontVariant: ['tabular-nums'] }}>{formatUsageStatsInputSize(inputMaterial.observed_approximate_tokens, inputMaterial.observed_chars_utf16, getAppLocale(), translateShared, true)}</Text>
               {inputRows.map(row => {
                 const isHarness = row.category === 'harness_internal';
-                const value = formatUsageStatsInputSize(row.approximate_tokens, row.raw_chars_utf16, isHarness, row.partial);
+                const value = formatUsageStatsInputSize(row.approximate_tokens, row.raw_chars_utf16, getAppLocale(), translateShared, isHarness, row.partial);
                 return <UsageShareRow key={row.category} testID={isHarness ? 'usage-stats-input-harness-row' : undefined} valueTestID={isHarness ? 'usage-stats-input-harness' : undefined} label={row.label} value={value} share={isHarness ? null : row.share} color={t.colors.accent} />;
               })}
               <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{translate('app-settings:usageStatsSettingsSection.toolCalls')} {selectedDetail?.tool_calls ?? 0}{translate('app-settings:usageStatsSettingsSection.calls')}</Text>

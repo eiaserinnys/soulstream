@@ -237,7 +237,7 @@ export function RecurringJobsTab({ api = recurringJobsApi, assignment }: { api?:
     try {
       const result = await api.previewRecurringSchedule({
         timezone: editor.timezone,
-        schedule_expressions: recurringScheduleExpressions(editor.schedule),
+        schedule_expressions: recurringScheduleExpressions(editor.schedule, t),
       });
       setPreview(result.nextRuns);
     } catch (caught) {
@@ -409,7 +409,7 @@ function writeFromEditor(t: Translate, editor: Editor, scheduleKind?: RecurringJ
     if (!editor.schedule.runAtLocal || !Number.isFinite(runAt.getTime())) throw new Error(t("jobs.recurring.missingRunAt"));
     return { ...common, run_at: runAt.toISOString() };
   }
-  return { ...common, schedule_expressions: recurringScheduleExpressions(editor.schedule) };
+  return { ...common, schedule_expressions: recurringScheduleExpressions(editor.schedule, t) };
 }
 
 function displayTime(value: string | null, locale: string | undefined, t: Translate): string {

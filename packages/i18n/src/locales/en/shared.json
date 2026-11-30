@@ -1,0 +1,136 @@
+{
+  "actionFailure": {
+    "interruptNotRunning": "There is no task to stop. The session may have already ended.",
+    "interruptSessionMissing": "Could not stop because the session was not found.",
+    "interruptUnreachable": "Could not connect to the node to stop. Please try again.",
+    "interruptUnauthorized": "Could not stop because your login has expired.",
+    "interruptOther": "Could not stop. Please try again.",
+    "approvalUnreachable": "Could not connect to send. Please try again.",
+    "approvalAlreadyResolved": "Could not send because the request has already ended.",
+    "approvalOther": "Could not send. Please try again."
+  },
+  "chatUi": {
+    "yes": "Yes",
+    "no": "No",
+    "noSelection": "No selection",
+    "source": "Source",
+    "assumptions": "Assumptions",
+    "calculationError": "Cannot calculate ({{message}})",
+    "liveCards": "Live cards ({{count}}): {{ids}}",
+    "liveFolder": "Folder {{id}}",
+    "liveAllFolders": "All visible folders",
+    "liveStatuses": "Status {{statuses}}",
+    "liveIncludingCompleted": "Including completed cards",
+    "liveOpenCards": "Open cards",
+    "liveCardList": "Live cards: {{scope}}, {{states}}, up to {{limit}}",
+    "liveSessions": "Live sessions ({{count}}): {{ids}}",
+    "liveNodeResources": "Live node resources: {{id}} CPU, memory, free disk",
+    "liveNodes": "Live nodes: {{ids}}",
+    "liveAllNodes": "All nodes",
+    "divisionByZero": "Cannot divide by zero",
+    "outOfRange": "Value is out of range"
+  },
+  "duration": {
+    "day": "{{count}} days",
+    "hour": "{{count}} hours",
+    "minute": "{{count}} minutes",
+    "day_one": "{{count}} day",
+    "hour_one": "{{count}} hour",
+    "minute_one": "{{count}} minute",
+    "day_other": "{{count}} days",
+    "hour_other": "{{count}} hours",
+    "minute_other": "{{count}} minutes"
+  },
+  "rateLimit": {
+    "fiveHour": "5-hour limit",
+    "weekly": "Weekly limit",
+    "resetAt": "Resets {{time}}",
+    "alreadyReset": "Already reset",
+    "remaining": "{{duration}} remaining"
+  },
+  "turnUsage": {
+    "input": "Input {{tokens}}",
+    "inputWithCache": "Input {{tokens}} (cache {{cache}})",
+    "output": "Output {{tokens}}",
+    "listPrice": "List price {{price}}",
+    "listPriceWithSession": "List price {{price}} (session {{session}})",
+    "context": "Context {{used}} / {{max}}",
+    "contextEstimated": "Context ~{{used}} / {{max}}",
+    "contextPercent": "Context {{percent}}%",
+    "contextPercentEstimated": "Context ~{{percent}}%"
+  },
+  "usage": {
+    "waitingForUpdate": "Waiting for update",
+    "updated": "Updated {{time}}",
+    "updatedStale": "Last updated {{time}}"
+  },
+  "chat": {
+    "inputRequest": "Input request",
+    "compacted": "Context compacted",
+    "reconnected": "The response connection dropped, so the same task reconnected automatically.",
+    "reconnectedNotice": "⚠️ Reconnected automatically",
+    "inputSendFailed": "Couldn’t send the response. Please try again."
+  },
+  "persistent": {
+    "noJevCandidates": "No candidates scored 2 or higher.",
+    "instructionRecorded": "📌 Recorded as a standing instruction",
+    "instructionCapReached": "📌 Standing instruction limit reached",
+    "instructionCapLine": "Reached the limit ({{limit}}), so nothing more was recorded"
+  },
+  "assignedCards": {
+    "none": "No assigned cards",
+    "commentAfterReport": "No report since the latest comment",
+    "reportTimeUnknown": "Last report time unavailable",
+    "noReport": "No reports",
+    "lastReport": "Last report {{time}}"
+  },
+  "cardDependency": {
+    "cancelled": "Prerequisite canceled: {{card}}",
+    "archived": "Prerequisite archived: {{card}}",
+    "waiting": "Waiting on prerequisites: {{cards}}",
+    "andMore_one": "{{card}} and {{count}} more",
+    "andMore_other": "{{card}} and {{count}} more"
+  },
+  "reportTimeline": {
+    "withdrawn": "Withdrawn"
+  },
+  "attachments": {
+    "loadFailed": "Couldn’t load attachment details. Please try again.",
+    "invalid": "Can’t verify the attachment details.",
+    "signInRequired": "Sign in to view attachments.",
+    "forbidden": "You don’t have permission to read this attachment.",
+    "notFound": "The attachment can’t be found or read.",
+    "invalidResponse": "The attachment server returned an invalid response",
+    "missingPath": "The attachment server response has no file path",
+    "invalidMultipart": "The attachment server returned an invalid multipart upload response",
+    "missingEtag": "Couldn’t read the attachment upload ETag. Check the R2 CORS settings."
+  },
+  "markdown": {
+    "loadFailed": "Couldn’t load the Markdown document ({{status}})",
+    "deleteFailed": "Couldn’t delete the Markdown document ({{status}})",
+    "saveFailed": "Couldn’t save the Markdown document ({{status}})",
+    "conflict": "The document was changed elsewhere. Reload it and try again.",
+    "saveUnconfirmed": "Couldn’t confirm the save by rereading the Markdown document from the server."
+  },
+  "modelPresets": {
+    "loadFailed": "Couldn’t load the model list ({{status}})"
+  },
+  "recurringSchedule": {
+    "timeRequired": "Choose at least one run time.",
+    "monthDaysRequired": "Choose at least one day of the month.",
+    "weekdaysRequired": "Choose at least one day of the week.",
+    "timeFormat": "Enter the run time in HH:MM format.",
+    "timeInvalid": "Enter a valid run time.",
+    "cronRequired": "Enter at least one advanced cron expression."
+  },
+  "folderCompletion": {
+    "completed": "Completed",
+    "open": "In progress",
+    "reopen": "Reopen",
+    "confirmComplete": "Complete this folder?",
+    "confirmReopen": "Reopen this folder?",
+    "completeDescription": "Marks the remaining work in {{title}} as complete.",
+    "reopenDescription": "Returns {{title}} to in progress."
+  },
+  "dateRange": "{{start}} – {{end}}"
+}

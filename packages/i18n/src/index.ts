@@ -1,3 +1,7 @@
+import zhHansShared from "./locales/zh-Hans/shared.json";
+import jaShared from "./locales/ja/shared.json";
+import enShared from "./locales/en/shared.json";
+import koShared from "./locales/ko/shared.json";
 import { clock24Options, type Language } from "./languages";
 import { createInstance, type i18n } from "i18next";
 import koAuth from "./locales/ko/auth.json";
@@ -54,10 +58,10 @@ import zhHansPersistent from "./locales/zh-Hans/persistent.json";
 import zhHansSessions from "./locales/zh-Hans/sessions.json";
 
 export const dictionaries = {
-  ko: { auth: koAuth, settings: koSettings, ui: koUi, agents: koAgents, mcp: koMcp, accounts: koAccounts, webhooks: koWebhooks, jobs: koJobs, admin: koAdmin, cards: koCards, folders: koFolders, persistent: koPersistent, sessions: koSessions },
-  en: { auth: enAuth, settings: enSettings, ui: enUi, agents: enAgents, mcp: enMcp, accounts: enAccounts, webhooks: enWebhooks, jobs: enJobs, admin: enAdmin, cards: enCards, folders: enFolders, persistent: enPersistent, sessions: enSessions },
-  ja: { auth: jaAuth, settings: jaSettings, ui: jaUi, agents: jaAgents, mcp: jaMcp, accounts: jaAccounts, webhooks: jaWebhooks, jobs: jaJobs, admin: jaAdmin, cards: jaCards, folders: jaFolders, persistent: jaPersistent, sessions: jaSessions },
-  "zh-Hans": { auth: zhHansAuth, settings: zhHansSettings, ui: zhHansUi, agents: zhHansAgents, mcp: zhHansMcp, accounts: zhHansAccounts, webhooks: zhHansWebhooks, jobs: zhHansJobs, admin: zhHansAdmin, cards: zhHansCards, folders: zhHansFolders, persistent: zhHansPersistent, sessions: zhHansSessions },
+  ko: { shared: koShared, auth: koAuth, settings: koSettings, ui: koUi, agents: koAgents, mcp: koMcp, accounts: koAccounts, webhooks: koWebhooks, jobs: koJobs, admin: koAdmin, cards: koCards, folders: koFolders, persistent: koPersistent, sessions: koSessions },
+  en: { shared: enShared, auth: enAuth, settings: enSettings, ui: enUi, agents: enAgents, mcp: enMcp, accounts: enAccounts, webhooks: enWebhooks, jobs: enJobs, admin: enAdmin, cards: enCards, folders: enFolders, persistent: enPersistent, sessions: enSessions },
+  ja: { shared: jaShared, auth: jaAuth, settings: jaSettings, ui: jaUi, agents: jaAgents, mcp: jaMcp, accounts: jaAccounts, webhooks: jaWebhooks, jobs: jaJobs, admin: jaAdmin, cards: jaCards, folders: jaFolders, persistent: jaPersistent, sessions: jaSessions },
+  "zh-Hans": { shared: zhHansShared, auth: zhHansAuth, settings: zhHansSettings, ui: zhHansUi, agents: zhHansAgents, mcp: zhHansMcp, accounts: zhHansAccounts, webhooks: zhHansWebhooks, jobs: zhHansJobs, admin: zhHansAdmin, cards: zhHansCards, folders: zhHansFolders, persistent: zhHansPersistent, sessions: zhHansSessions },
 };
 
 export * from "./languages";

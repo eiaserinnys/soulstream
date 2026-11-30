@@ -5,6 +5,9 @@ import {
   persistentInstructionRecordedTitle,
   placePersistentInstructionRecordedAtTurnEnds,
 } from "./persistent-instruction-recorded";
+import { createI18n } from "@soulstream/i18n";
+
+const ko = createI18n("ko").t;
 
 const instruction = {
   id: "instruction-1",
@@ -38,13 +41,13 @@ describe("persistent instruction recorded projection", () => {
   });
 
   it("formats source turns and the cap notice, including a cap-only title", () => {
-    expect(formatPersistentInstructionRecorded({ instructions: [instruction], capReached: true })).toEqual([
+    expect(formatPersistentInstructionRecorded({ instructions: [instruction], capReached: true }, ko)).toEqual([
       "답변은 간결하게 작성합니다. (T195, T210)",
       "상한(50)에 닿아 더 기록하지 못했습니다",
     ]);
-    expect(persistentInstructionRecordedTitle({ instructions: [], capReached: true }))
+    expect(persistentInstructionRecordedTitle({ instructions: [], capReached: true }, ko))
       .toBe("📌 지속 지시 상한에 닿았습니다");
-    expect(persistentInstructionRecordedTitle({ instructions: [instruction], capReached: true }))
+    expect(persistentInstructionRecordedTitle({ instructions: [instruction], capReached: true }, ko))
       .toBe("📌 지속 지시로 기록했습니다");
   });
 

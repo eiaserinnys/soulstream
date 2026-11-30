@@ -1,8 +1,9 @@
+import { useTranslation } from 'react-i18next';
 // 카드 #1871: 보고 창의 안건 목록. 820pt 이상은 왼쪽 고정 레일, 그 아래는 머리줄 「안건 목록」 단추로 여는 서랍이 같은 행을 쓴다.
 import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { CardDto } from '../../api/cardTypes';
-import { AGENDA_KIND_LABEL } from '../../../../packages/soul-ui/src/lib/pas-report-thread-core';
+import { agendaKindLabel } from '../../../../packages/soul-ui/src/lib/pas-report-thread-core';
 import { formatReturnTime, type Agenda } from '../../lib/pas-report-thread-model';
 import { useTokens, type DesignTokens } from '../../theme';
 import { GlassButton } from '../GlassSurface';
@@ -19,6 +20,7 @@ export function agendaChipCard(agenda: Agenda): CardDto {
 type Section = { title: string; items: Array<{ agenda: Agenda; note: string | null }>; always: boolean };
 
 export function PasReportRail({ controller, onSelect }: { controller: PasReportWindowController; onSelect(cardId: string): void }) {
+  const { t: appT } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const { groups, processed, activeCardId, now, cardsError } = controller;
@@ -40,7 +42,7 @@ export function PasReportRail({ controller, onSelect }: { controller: PasReportW
         <View style={styles.list}>
           {section.items.map(({ agenda, note }) => {
             const active = agenda.cardId === activeCardId;
-            const kind = AGENDA_KIND_LABEL[agenda.kind];
+            const kind = agendaKindLabel(agenda.kind, key => appT(key.replace(/^persistent\./, 'persistent:')));
             return <Pressable key={agenda.cardId} testID={`pas-report-row-${agenda.cardId}`} accessibilityRole="button"
               accessibilityState={{ selected: active }}
               accessibilityLabel={`${agenda.number === null ? '' : `${agenda.number}번 `}${agenda.title}, ${kind}${note ? `, ${note}` : ''}`}

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { isNodeVisible, renderParts, unreferencedSourceKeys, type Node, type NormalizedChatUiDocumentV1 } from '@soulstream/chat-ui';
@@ -12,6 +13,8 @@ import { ChatUiWidthContext, useChatUiText } from './chatUiDisplayStyle';
 
 type Props = { doc: NormalizedChatUiDocumentV1; controller: ChatUiController; presentation: 'default' | 'manuscript' };
 export function ChatUiNodes({ doc, controller, presentation }: Props) {
+  const { t: appT } = useTranslation();
+  const translate = (key: string, options?: Record<string, unknown>) => appT(key.replace(/^shared\./, "shared:"), options);
   const t = useTokens();
   const { body, meta } = useChatUiText(presentation);
   const [width, setWidth] = useState<number | null>(null);
@@ -33,9 +36,9 @@ export function ChatUiNodes({ doc, controller, presentation }: Props) {
   const nodes = (items: Node[]): React.ReactNode => items.filter(node => isNodeVisible(doc, controller.state, node)).map(node => {
     if (isDisplayNode(node)) return <ChatUiDisplay key={node.id} node={node} doc={doc} state={controller.state} presentation={presentation} />;
     switch (node.kind) {
-      case 'heading': return <Text key={node.id} accessibilityRole="header" {...(Platform.OS === 'web' ? { 'aria-level': node.level } : {})} style={[body, { fontWeight: '700' }]}>{renderParts(doc, controller.state, node.parts)}</Text>;
-      case 'text': return <Text key={node.id} testID={`chat-ui-node-${node.id}`} style={[body, node.emphasis === 'strong' && { fontWeight: '700' }]}>{renderParts(doc, controller.state, node.parts)}</Text>;
-      case 'caption': return <Text key={node.id} style={meta}>{renderParts(doc, controller.state, node.parts)}</Text>;
+      case 'heading': return <Text key={node.id} accessibilityRole="header" {...(Platform.OS === 'web' ? { 'aria-level': node.level } : {})} style={[body, { fontWeight: '700' }]}>{renderParts(doc, controller.state, node.parts, translate)}</Text>;
+      case 'text': return <Text key={node.id} testID={`chat-ui-node-${node.id}`} style={[body, node.emphasis === 'strong' && { fontWeight: '700' }]}>{renderParts(doc, controller.state, node.parts, translate)}</Text>;
+      case 'caption': return <Text key={node.id} style={meta}>{renderParts(doc, controller.state, node.parts, translate)}</Text>;
       case 'group': return <View key={node.id} style={node.layout === 'stack' ? stack : row}>{nodes(node.children)}</View>;
       case 'slider': return <ChatUiSlider key={node.id} doc={doc} fieldKey={node.field} label={node.label} controller={controller} presentation={presentation} />;
       case 'checkbox': return <ChatUiField key={node.id} fieldKey={node.field} field={doc.fields[node.field]} label={node.label} controller={controller} presentation={presentation} />;
@@ -51,7 +54,7 @@ export function ChatUiNodes({ doc, controller, presentation }: Props) {
           <Text style={[body, { flexShrink: 1 }]}>{node.label}</Text>
         </GlassButton>
         {controller.expanded[node.id] && <>
-          <Text style={body}>{renderParts(doc, controller.state, node.details)}</Text>
+          <Text style={body}>{renderParts(doc, controller.state, node.details, translate)}</Text>
           {node.source && remaining.includes(node.source) && <ChatUiSourceLink source={doc.sources[node.source]} />}
         </>}
       </View>;

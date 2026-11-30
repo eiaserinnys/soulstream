@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { ChatMessage } from "./flatten-tree";
 import { projectPersistentTurnUsage } from "./persistent-turn-usage-projection";
+import { createI18n } from "@soulstream/i18n";
+
+const ko = createI18n("ko").t;
 
 function makeMessage(
   id: string,
@@ -30,7 +33,7 @@ describe("projectPersistentTurnUsage", () => {
       sessionCostUsd: 1.4,
     });
 
-    const result = projectPersistentTurnUsage([assistant, context, complete], "collapsed");
+    const result = projectPersistentTurnUsage([assistant, context, complete], "collapsed", undefined, ko);
 
     expect(result.map((message) => message.id)).toEqual(["assistant-1", "complete-3"]);
     expect(result[0]).toBe(assistant);
@@ -48,7 +51,7 @@ describe("projectPersistentTurnUsage", () => {
       usage: { input_tokens: 8, output_tokens: 2 },
     });
 
-    const result = projectPersistentTurnUsage([priceOnly, tokenOnly], "collapsed");
+    const result = projectPersistentTurnUsage([priceOnly, tokenOnly], "collapsed", undefined, ko);
 
     expect(result[0]?.turnUsageCaption).toEqual({
       title: "정가 $2.40",
@@ -65,7 +68,7 @@ describe("projectPersistentTurnUsage", () => {
   it("omits a complete row when no usage, price, or context value is visible", () => {
     const emptyComplete = makeMessage("complete-1", "complete");
 
-    expect(projectPersistentTurnUsage([emptyComplete], "collapsed")).toEqual([]);
+    expect(projectPersistentTurnUsage([emptyComplete], "collapsed", undefined, ko)).toEqual([]);
   });
 
   it("preserves a summary-bearing complete when usage is disabled or unavailable", () => {
@@ -73,8 +76,8 @@ describe("projectPersistentTurnUsage", () => {
       turnSummaryCaption: { treeNodeId: "summary-1", content: "응답 내용을 요약했습니다." },
     });
 
-    expect(projectPersistentTurnUsage([complete], "hidden")).toEqual([complete]);
-    expect(projectPersistentTurnUsage([complete], "collapsed")).toEqual([complete]);
+    expect(projectPersistentTurnUsage([complete], "hidden", undefined, ko)).toEqual([complete]);
+    expect(projectPersistentTurnUsage([complete], "collapsed", undefined, ko)).toEqual([complete]);
   });
 
   it("joins an anchored record to the existing complete caption without changing usage or summary", () => {
@@ -94,7 +97,7 @@ describe("projectPersistentTurnUsage", () => {
       },
     });
 
-    const result = projectPersistentTurnUsage([user, assistant, complete, record], "collapsed");
+    const result = projectPersistentTurnUsage([user, assistant, complete, record], "collapsed", undefined, ko);
 
     expect(result.map((message) => message.id)).toEqual(["user-1", "assistant-2", "complete-3"]);
     expect(result[2]?.turnUsageCaption).toEqual({
@@ -114,7 +117,7 @@ describe("projectPersistentTurnUsage", () => {
     const result = projectPersistentTurnUsage([
       complete,
       makeMessage("record-2", "persistent_instruction_recorded", { persistentInstructionRecorded: record }),
-    ], "hidden");
+    ], "hidden", undefined, ko);
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({
       id: "complete-1",
@@ -137,7 +140,7 @@ describe("projectPersistentTurnUsage", () => {
       }),
       error,
       contextOnly,
-    ], "collapsed");
+    ], "collapsed", undefined, ko);
 
     expect(result.map((message) => message.id)).toEqual(["error-2"]);
     expect(result[0]?.content).toBe("실패");
@@ -158,7 +161,7 @@ describe("projectPersistentTurnUsage", () => {
         contextUsageData: { usedTokens: 900, maxTokens: 1_000, percent: 90 },
       }),
       makeMessage("complete-4", "complete", { turnCostUsd: 2 }),
-    ], "collapsed");
+    ], "collapsed", undefined, ko);
 
     expect(result.map((message) => message.turnUsageCaption?.title)).toEqual([
       "컨텍스트 10.0% · 정가 $1.00",
@@ -177,7 +180,7 @@ describe("projectPersistentTurnUsage", () => {
       }),
       makeMessage("complete-3", "complete", { turnCostUsd: 1 }),
       error,
-    ], "hidden");
+    ], "hidden", undefined, ko);
 
     expect(result).toEqual([user, error]);
     expect(result[1]?.isError).toBe(true);
@@ -190,7 +193,7 @@ describe("projectPersistentTurnUsage", () => {
       turnSummaryCaption: { treeNodeId: "summary-1", content: "요약" },
       persistentInstructionRecorded: { instructions: [], capReached: false },
     });
-    const expanded = projectPersistentTurnUsage([complete], "expanded");
+    const expanded = projectPersistentTurnUsage([complete], "expanded", undefined, ko);
     expect(expanded[0]?.turnUsageCaption?.expandedByDefault).toBe(true);
     expect(expanded[0]?.turnSummaryCaption).toEqual(complete.turnSummaryCaption);
     expect(expanded[0]?.persistentInstructionRecorded).toEqual(complete.persistentInstructionRecorded);
@@ -198,7 +201,7 @@ describe("projectPersistentTurnUsage", () => {
     const hidden = projectPersistentTurnUsage([
       complete,
       makeMessage("error-2", "error", { content: "실패", isError: true }),
-    ], "hidden");
+    ], "hidden", undefined, ko);
     expect(hidden.map((message) => message.id)).toEqual(["complete-1", "error-2"]);
     expect(hidden[0]?.turnUsageCaption).toBeUndefined();
     expect(hidden[0]?.turnSummaryCaption).toEqual(complete.turnSummaryCaption);

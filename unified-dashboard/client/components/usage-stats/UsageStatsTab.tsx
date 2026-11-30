@@ -66,8 +66,8 @@ function providerSeries(rows: readonly UsageStatsProviderRow[], modelMode: boole
   return rows.map(row => ({
     key: usageStatsSeriesKey(row.provider, row.model, modelMode),
     label: row.attribution === "provider"
-      ? (row.provider === "unknown" ? t("admin.stats.unknownProvider") : formatUsageStatsProviderLabel(row.provider))
-      : (row.model || row.model_label ? formatUsageStatsModelLabel(row.model, row.model_label) : t("admin.stats.unknownModel")),
+      ? formatUsageStatsProviderLabel(row.provider, t)
+      : formatUsageStatsModelLabel(row.model, row.model_label, t),
     color: modelMode ? modelColor(usageStatsModelColorIndex(
       row.model,
       options?.model_rosters.find(roster => roster.provider === row.provider)?.models ?? [],
@@ -145,7 +145,7 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
     if (forbidden) return [allModels];
     const built: UsageStatsFilter[] = [allModels];
     if (overview) {
-      for (const option of buildUsageStatsModelOptions(overview.options)) {
+      for (const option of buildUsageStatsModelOptions(overview.options, t)) {
         if (option.id === allKey) continue;
         if (option.provider !== null && option.model === null) {
           built.push({ ...option, kind: "provider", provider: option.provider, model: null, label: option.provider === "unknown" ? t("admin.stats.unknownProvider") : option.label });
@@ -386,8 +386,8 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
             {view === "model" ? displayedModels.map(row => {
               const value = usageStatsMetricValue(row.metrics, metric, includeCacheRead);
               const name = row.attribution === "provider"
-                ? (row.provider === "unknown" ? t("admin.stats.unknownProvider") : formatUsageStatsProviderLabel(row.provider))
-                : (row.model || row.model_label ? formatUsageStatsModelLabel(row.model, row.model_label) : t("admin.stats.unknownModel"));
+                ? formatUsageStatsProviderLabel(row.provider, t)
+                : formatUsageStatsModelLabel(row.model, row.model_label, t);
               const isProviderRow = row.attribution === "provider";
               const seriesKey = usageStatsSeriesKey(row.provider, row.model, modelMode);
               return <UsageShareRow
@@ -427,7 +427,7 @@ function InputMaterial({ detail }: { detail: UsageStatsDayDetail }) {
   const { t, i18n } = useTranslation();
   const locale = intlLocale(resolveLanguage(i18n.resolvedLanguage, []));
   const material = detail.input_material;
-  const rows = groupUsageStatsInputMaterial(material);
+  const rows = groupUsageStatsInputMaterial(material, t);
   return <div className="usage-stats-input-material">
     <p className="usage-stats-input-total" data-v3-selectable-content="true">{inputSize(material.observed_approximate_tokens, material.observed_chars_utf16, true, false, t, locale)}</p>
     <div className="usage-stats-share-list">

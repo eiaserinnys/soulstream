@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { restoreAttachmentFocus } from '../../lib/attachment-focus';
 import { snoozeOptions, type SendMode } from '../../../../packages/soul-ui/src/lib/pas-report-thread-core';
+import { translate } from '../../i18n/appI18n';
 import { formatReturnTime } from '../../lib/pas-report-thread-model';
 import { cardQuestionViewFromDetail } from '../planner/card-question-viewmodel';
 import { useSessionStore } from '../../store/sessionStore';
@@ -146,7 +147,7 @@ export function PasReportDecideBox({ controller, ui }: { controller: PasReportWi
       {secondary ? <View testID="pas-report-stamps-secondary" style={[styles.group, styles.groupEnd]}>{secondary}</View> : null}
     </View>
     {options.length ? <View testID="pas-report-snooze-options" accessibilityLabel="미룰 시간" style={styles.group}>
-      {options.map(option => button(option.label, () => { ui.setSnoozeOpen(false); if (agenda) void controller.snooze(agenda, option); },
+      {options.map(option => button(translate(`persistent:thread.snoozeOption.${option.id}`), () => { ui.setSnoozeOpen(false); if (agenda) void controller.snooze(agenda, option); },
         { disabled: busy, testID: `pas-report-snooze-${option.id}` }))}
     </View> : null}
     {undoRow}

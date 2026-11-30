@@ -1,4 +1,4 @@
-export const ATTACHMENT_PATH_NOTE_PREFIX = "[첨부 파일 로컬 경로: ";
+export const ATTACHMENT_PATH_NOTE_PREFIX = "[첨부 파일 로컬 경로: "; // i18n-ignore: 서버와 에이전트가 읽는 첨부 경로 머리
 
 export function formatAttachmentPathNote(path: string): string {
   return `${ATTACHMENT_PATH_NOTE_PREFIX}${path}]`;

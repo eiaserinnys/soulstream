@@ -1,5 +1,21 @@
 {
-  "roots": ["packages/soul-ui/src/components", "unified-dashboard/client", "soul-app/src"],
-  "exclude": ["soul-app/src/component-review/**", "soul-app/src/test-support/**"],
+  "roots": ["packages/soul-ui/src", "packages/wire-schema/src", "packages/chat-ui/src", "unified-dashboard/client", "soul-app/src"],
+  "exclude": [
+    "soul-app/src/component-review/**",
+    "soul-app/src/test-support/**",
+    "packages/chat-ui/src/validate*.ts",
+    "packages/wire-schema/src/conversation_visibility.ts",
+    "packages/soul-ui/src/lib/usage-stats-fixture*.ts",
+    "unified-dashboard/client/v3/*Sample*",
+    "unified-dashboard/client/v3/*ComponentsReview*",
+    "unified-dashboard/client/v3/DialoguesReviewPage.tsx",
+    "unified-dashboard/client/v3/*-review-*",
+    "unified-dashboard/client/v3/*fixture*",
+    "unified-dashboard/client/v3/guides-api.ts",
+    "unified-dashboard/client/v3/dialogues-*",
+    "unified-dashboard/client/v3/DialogueGallery.tsx",
+    "unified-dashboard/client/v3/PasCardPreview.tsx",
+    "unified-dashboard/client/v3/pas-report-thread/*fixtures.ts"
+  ],
   "baseline": "scripts/i18n-literal-baseline.json"
 }

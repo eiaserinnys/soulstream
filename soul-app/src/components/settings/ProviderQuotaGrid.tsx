@@ -4,6 +4,7 @@ import { getAppLanguage, getAppLocale, translate } from '../../i18n/appI18n';
 import { useMemo, useState } from 'react';
 import { Text, View, type LayoutChangeEvent } from 'react-native';
 import {
+  FABLE_QUOTA_LABEL,
   providerQuotaSlots,
   sevenDayElapsedFraction,
   type ProviderQuotaSlotKind,
@@ -69,7 +70,7 @@ export function quotaResetLabel(
 
 export function providerQuotaCells(provider: UsageSummaryProvider | null): (QuotaGridCell | null)[] {
   return providerQuotaSlots(provider).map(slot => slot === null ? null : {
-    label: slot.kind === 'fable' ? slot.label : translate(`accounts:quota.${slot.kind}`),
+    label: slot.kind === 'fable' ? FABLE_QUOTA_LABEL : translate(`accounts:quota.${slot.kind}`),
     usedPercent: slot.usedPercent,
     resetAt: slot.resetAt,
     short: slot.kind === 'short',

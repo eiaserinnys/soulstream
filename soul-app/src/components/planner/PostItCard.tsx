@@ -8,7 +8,8 @@ import type { CardDto } from '../../api/cardTypes';
 import { useTokens } from '../../theme';
 import { createPostItRoles, type PostItVariant } from '../../theme/postItRoles';
 import { postItActivityText } from '../../lib/postit-activity';
-import { MANUAL_STATUS_COLUMNS, BOARD_LONG_PRESS_MS } from '../../lib/card-board-layout';
+import { manualStatusColumns, BOARD_LONG_PRESS_MS } from '../../lib/card-board-layout';
+import { translateShared } from '../../i18n/appI18n';
 import { useCardTransition } from '../../hooks/useCardTransition';
 import { useSessionStore } from '../../store/sessionStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -47,7 +48,7 @@ function buildPostItContextMenuActions(
     { key: 'copy-id', label: '카드 ID 복사', onSelect: async () => { await Clipboard.setStringAsync(card.id); } },
     { key: 'change-color', label: '카드 색상 변경', separatorBefore: true, disabled: pending,
       disabledReason: pending ? '카드 변경 중입니다.' : undefined, onSelect: changeColor },
-    ...MANUAL_STATUS_COLUMNS.map(([status, label]) => ({
+    ...manualStatusColumns().map(([status, label]) => ({
       key: `status-${status}`,
       label,
       separatorBefore: status === 'todo',
@@ -113,7 +114,7 @@ export const PostItCard = forwardRef<PostItCardHandle, PostItCardProps>(function
   const itemSummary = summarizeCardItems(card.items, pendingItemConfirmations);
   const askPreview = cardAskPreview(itemSummary.needsReview, card.now?.ask);
   // 선행 대기·멈춤 문구는 같은 자리의 「볼 것 N」과 ask를 대신한다(웹 PostItCard와 같은 판정).
-  const dependency = cardDependencyDisplay(card.status, card.dependsOn);
+  const dependency = cardDependencyDisplay(card.status, card.dependsOn, translateShared);
   const bandLines = variant === 'compact' ? 1 : 2;
   const dependencyReservedLines = dependency ? Math.ceil((roles.label.lineHeight * bandLines + t.uiSpacing.xs * 2) / roles.body.lineHeight) : 0;
   const canInteract = () => canPress() && !suppressDirectPress.current;

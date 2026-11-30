@@ -97,7 +97,7 @@ export function startBrowserUiEventCollector(
       if (disposed) return;
       applyConfig(readConfig(body));
     } catch (error) {
-      options.onWarning?.("UI 사용 로그 설정 조회 실패", error);
+      options.onWarning?.("UI 사용 로그 설정 조회 실패", error); // i18n-ignore: 콘솔 경고로만 남는 개발 로그
       if (!disposed) applyConfig(UI_EVENT_CLIENT_CONFIG_OFF);
     } finally {
       loadingConfig = false;

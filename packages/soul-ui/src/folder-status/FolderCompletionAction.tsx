@@ -1,4 +1,5 @@
 import { useState, type PointerEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { CheckCircle2, Loader2, RotateCcw } from "lucide-react";
 
 import { Button } from "../components/ui/button";
@@ -58,6 +59,7 @@ export function FolderCompletionBadge({
   status: FolderStatus | null | undefined;
   className?: string;
 }) {
+  const { t } = useTranslation();
   const normalized = normalizeFolderStatus(status);
   return (
     <Badge
@@ -65,7 +67,7 @@ export function FolderCompletionBadge({
       size="sm"
       className={cn("h-5 px-1.5 text-[10px]", className)}
     >
-      {normalized === "completed" ? "완료됨" : "진행 중"}
+      {t(normalized === "completed" ? "shared.folderCompletion.completed" : "shared.folderCompletion.open")}
     </Badge>
   );
 }
@@ -76,6 +78,7 @@ export function FolderCompletionAction({
   buttonClassName,
   onStatusChanged,
 }: FolderCompletionActionProps) {
+  const { t } = useTranslation();
   const loadFolder = useFolderCardStore((s) => s.loadFolder);
   const setFolderStatus = useFolderCardStore((s) => s.setFolderStatus);
   const [open, setOpen] = useState(false);
@@ -83,7 +86,7 @@ export function FolderCompletionAction({
   const [error, setError] = useState<string | null>(null);
   const currentStatus = normalizeFolderStatus(task.status);
   const nextStatus: FolderStatus = currentStatus === "completed" ? "open" : "completed";
-  const actionLabel = nextStatus === "completed" ? "폴더 완료" : "다시 열기";
+  const actionLabel = t(nextStatus === "completed" ? "folders.planner.completeFolder" : "shared.folderCompletion.reopen");
   const Icon = nextStatus === "completed" ? CheckCircle2 : RotateCcw;
 
   const stopPointer = (event: PointerEvent<HTMLElement>) => {
@@ -98,7 +101,7 @@ export function FolderCompletionAction({
         ? task.version
         : (await loadFolder(task.id, { force: true }))?.folder.version;
       if (typeof version !== "number") {
-        throw new Error("폴더 버전을 확인할 수 없습니다.");
+        throw new Error(t("folders.errors.noVersion"));
       }
       const snapshot = await setFolderStatus({
         folderId: task.id,
@@ -140,12 +143,10 @@ export function FolderCompletionAction({
         <AlertDialogPopup className="max-w-sm">
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {nextStatus === "completed" ? "폴더를 완료할까요?" : "폴더를 다시 열까요?"}
+              {t(nextStatus === "completed" ? "shared.folderCompletion.confirmComplete" : "shared.folderCompletion.confirmReopen")}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {nextStatus === "completed"
-                ? `${task.title}의 남은 진행을 완료 상태로 표시합니다.`
-                : `${task.title}을 다시 진행 중 상태로 되돌립니다.`}
+              {t(nextStatus === "completed" ? "shared.folderCompletion.completeDescription" : "shared.folderCompletion.reopenDescription", { title: task.title })}
             </AlertDialogDescription>
             {error ? (
               <p data-testid="task-status-error" className="text-sm text-accent-red">
@@ -160,7 +161,7 @@ export function FolderCompletionAction({
               onPointerDown={stopPointer}
               onClick={() => setOpen(false)}
             >
-              취소
+              {t("folders.common.cancel")}
             </Button>
             <Button
               variant={nextStatus === "completed" ? "success" : "default"}

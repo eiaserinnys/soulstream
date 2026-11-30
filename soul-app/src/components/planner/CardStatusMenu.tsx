@@ -6,12 +6,13 @@ import type { ApiClient } from '../../api/client';
 import type { CardStatus } from '../../../../packages/wire-schema/generated/typescript/index';
 import type { CardDetail, CardDto } from '../../api/cardTypes';
 import { captureAuthScope } from '../../lib/auth-scope';
-import { MANUAL_STATUS_COLUMNS } from '../../lib/card-board-layout';
+import { manualStatusColumns } from '../../lib/card-board-layout';
 import { cardTransitionProblem } from '../../lib/card-transition';
 import { cardOperationId, useCardActions } from '../../hooks/useCardActions';
 import { useCardTransition } from '../../hooks/useCardTransition';
 import { useTokens } from '../../theme';
-import { CARD_COLOR_KEYS, CARD_COLORS, type CardColor } from '../../../../packages/wire-schema/src/card_colors';
+import { CARD_COLOR_KEYS, type CardColor } from '../../../../packages/wire-schema/src/card_colors';
+import { translate } from '../../i18n/appI18n';
 import { AppModalSurface } from '../AppModalSurface';
 import { GlassButton } from '../GlassSurface';
 import { cardStyles } from './Card.styles';
@@ -108,10 +109,10 @@ export function CardStatusMenu({ api, card, onClose, entry = 'status', visible =
         </View> : null}
         {detail ? <GroupedGlassSheet testID="card-color-selection">
           {CARD_COLOR_KEYS.map(color => <GroupedGlassRow key={color} compact testID={`card-color-option-${color}`}
-            accessibilityLabel={CARD_COLORS[color].name} selected={color === currentColor} disabled={mutationPending}
+            accessibilityLabel={translate(`cards:color.${color}`)} selected={color === currentColor} disabled={mutationPending}
             style={{ paddingHorizontal: t.cardLayout.padding, gap: t.uiSpacing.xs, flexDirection: 'row', alignItems: 'center' }}
             onPress={() => { void chooseColor(color); }}>
-            <Text style={[styles.body, { flex: 1 }]}>{CARD_COLORS[color].name}</Text>
+            <Text style={[styles.body, { flex: 1 }]}>{translate(`cards:color.${color}`)}</Text>
             {color === currentColor ? <Ionicons name="checkmark" size={t.iconSize.standard} color={t.colors.accent} /> : null}
           </GroupedGlassRow>)}
         </GroupedGlassSheet> : null}
@@ -122,9 +123,9 @@ export function CardStatusMenu({ api, card, onClose, entry = 'status', visible =
             else setColorSelection(false);
           }}><Text style={styles.body}>돌아가기</Text></GlassButton>
       </> : <>
-        {detail ? <GlassButton accessibilityLabel={`카드 색상: ${CARD_COLORS[currentColor].name}`} busy={mutationPending}
-          onPress={() => setColorSelection(true)}><Text style={styles.body}>카드 색상: {CARD_COLORS[currentColor].name}</Text></GlassButton> : null}
-        {detail ? MANUAL_STATUS_COLUMNS.map(([next, label]) => {
+        {detail ? <GlassButton accessibilityLabel={`카드 색상: ${translate(`cards:color.${currentColor}`)}`} busy={mutationPending}
+          onPress={() => setColorSelection(true)}><Text style={styles.body}>카드 색상: {translate(`cards:color.${currentColor}`)}</Text></GlassButton> : null}
+        {detail ? manualStatusColumns().map(([next, label]) => {
           const problem = cardTransitionProblem(detail, next);
           return <View key={next} style={{ gap: t.uiSpacing.xs }}>
             <GlassButton accessibilityLabel={`${label}로 이동`} disabled={!!problem} busy={mutationPending} onPress={() => { void move(next); }}>

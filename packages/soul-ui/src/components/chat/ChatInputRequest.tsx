@@ -2,10 +2,7 @@ import { useTranslation } from "react-i18next";
 import { memo, useRef, useState } from "react";
 import type { InputRequestQuestion } from "@shared/types";
 import type { ChatMessage } from "../../lib/flatten-tree";
-import {
-  INPUT_RESPONSE_ERROR_MESSAGE,
-  submitInputResponse,
-} from "../../lib/input-request-actions";
+import { submitInputResponse } from "../../lib/input-request-actions";
 import { useInputRequestTimer } from "../../hooks/useInputRequestTimer";
 import { formatTime } from "../../lib/input-request-utils";
 import { Button } from "../ui/button";
@@ -107,7 +104,7 @@ export const ChatInputRequest = memo(function ChatInputRequest({
             />
             {submissionFailed && (
               <div role="alert" className="text-xs text-destructive">
-                {INPUT_RESPONSE_ERROR_MESSAGE}
+                {t("shared.chat.inputSendFailed")}
               </div>
             )}
             <div className="text-right text-xs text-muted-foreground">⏱️ {formatTime(remainingSec)}</div>

@@ -1,7 +1,11 @@
+import type { Translate } from "../../../i18n/src/languages";
 import { asRecord } from "../../../wire-schema/src/json_record";
 
-export const TURN_COMPLETE_LABEL = "턴 완료";
 export const TURN_USAGE_SEPARATOR = " · ";
+
+export function turnCompleteLabel(t: Translate): string {
+  return t("jobs.monitoring.turnComplete");
+}
 
 const decimalOptions = { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false };
 
@@ -10,7 +14,7 @@ export function formatTurnCompleteStats(input: {
   turnCostUsd?: unknown;
   sessionCostUsd?: unknown;
   sessionCostPartial?: unknown;
-}, locale = "en-US"): string | undefined {
+}, locale = "en-US", t: Translate): string | undefined {
   const parts: string[] = [];
   const usage = asRecord(input.usage);
   if (usage) {
@@ -23,21 +27,24 @@ export function formatTurnCompleteStats(input: {
       const codexCachedTokens = asFiniteNumber(usage.cached_input_tokens) ?? 0;
       const cacheTokens = claudeCacheTokens || codexCachedTokens || 0;
       const totalInputTokens = inputTokens + claudeCacheTokens;
-      const cacheSuffix = cacheTokens > 0
-        ? ` (캐시 ${cacheTokens.toLocaleString(locale)})`
-        : "";
-      parts.push(`입력 ${totalInputTokens.toLocaleString(locale)}${cacheSuffix}`);
-      parts.push(`출력 ${outputTokens.toLocaleString(locale)}`);
+      const tokens = totalInputTokens.toLocaleString(locale);
+      parts.push(cacheTokens > 0
+        ? t("shared.turnUsage.inputWithCache", { tokens, cache: cacheTokens.toLocaleString(locale) })
+        : t("shared.turnUsage.input", { tokens }));
+      parts.push(t("shared.turnUsage.output", { tokens: outputTokens.toLocaleString(locale) }));
     }
   }
 
   const turnCostUsd = asFiniteNumber(input.turnCostUsd);
   if (turnCostUsd !== undefined) {
     const sessionCostUsd = asFiniteNumber(input.sessionCostUsd);
-    const sessionCost = sessionCostUsd === undefined
-      ? ""
-      : ` (세션 ${formatPrice(sessionCostUsd, locale)}${input.sessionCostPartial === true ? "+" : ""})`;
-    parts.push(`정가 ${formatPrice(turnCostUsd, locale)}${sessionCost}`);
+    const price = formatPrice(turnCostUsd, locale);
+    parts.push(sessionCostUsd === undefined
+      ? t("shared.turnUsage.listPrice", { price })
+      : t("shared.turnUsage.listPriceWithSession", {
+        price,
+        session: `${formatPrice(sessionCostUsd, locale)}${input.sessionCostPartial === true ? "+" : ""}`,
+      }));
   }
 
   return parts.length > 0 ? parts.join(TURN_USAGE_SEPARATOR) : undefined;
@@ -48,13 +55,15 @@ export function formatContextUsageText(input: {
   maxTokens?: unknown;
   percent?: unknown;
   estimated?: unknown;
-}, locale = "en-US"): string | undefined {
+}, locale = "en-US", t: Translate): string | undefined {
   const usedTokens = asFiniteNumber(input.usedTokens);
   const maxTokens = asFiniteNumber(input.maxTokens);
   if (usedTokens === undefined || maxTokens === undefined) return undefined;
 
-  const qualifier = input.estimated === true ? "약 " : "";
-  const usage = `컨텍스트 ${qualifier}${usedTokens.toLocaleString(locale)} / ${maxTokens.toLocaleString(locale)}`;
+  const usage = t(input.estimated === true ? "shared.turnUsage.contextEstimated" : "shared.turnUsage.context", {
+    used: usedTokens.toLocaleString(locale),
+    max: maxTokens.toLocaleString(locale),
+  });
   const percent = asFiniteNumber(input.percent);
   return percent === undefined ? usage : `${usage} (${percent.toLocaleString(locale, decimalOptions)}%)`;
 }
@@ -64,21 +73,22 @@ export function formatTurnUsageCaptionTitle(input: {
   estimated?: unknown;
   usage?: unknown;
   turnCostUsd?: unknown;
-}, locale = "en-US"): string | undefined {
+}, locale = "en-US", t: Translate): string | undefined {
   const parts: string[] = [];
   const percent = asFiniteNumber(input.percent);
   if (percent !== undefined) {
-    const qualifier = input.estimated === true ? "약 " : "";
-    parts.push(`컨텍스트 ${qualifier}${percent.toLocaleString(locale, decimalOptions)}%`);
+    parts.push(t(input.estimated === true ? "shared.turnUsage.contextPercentEstimated" : "shared.turnUsage.contextPercent", {
+      percent: percent.toLocaleString(locale, decimalOptions),
+    }));
   }
 
   const turnCostUsd = asFiniteNumber(input.turnCostUsd);
   if (turnCostUsd !== undefined) {
-    parts.push(`정가 ${formatPrice(turnCostUsd, locale)}`);
+    parts.push(t("shared.turnUsage.listPrice", { price: formatPrice(turnCostUsd, locale) }));
   }
 
   if (parts.length > 0) return parts.join(TURN_USAGE_SEPARATOR);
-  return formatTurnCompleteStats({ usage: input.usage }, locale);
+  return formatTurnCompleteStats({ usage: input.usage }, locale, t);
 }
 
 function formatPrice(value: number, locale: string): string {

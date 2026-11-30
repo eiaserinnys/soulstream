@@ -92,3 +92,16 @@ describe("web fallback", () => {
     },
   );
 });
+
+it.each([dictionaries, appDictionaries])("loads the shared dictionary on each surface", resources => {
+  for (const language of ["ko", "en", "ja", "zh-Hans"] as const) {
+    expect(Object.keys(resources[language])).toContain("shared");
+  }
+});
+
+it("keeps the server's chat-ui defaults equal to the Korean dictionary", async () => {
+  const { CHAT_UI_KOREAN_DEFAULTS } = await import("../../chat-ui/src/translation.js");
+  for (const [key, value] of Object.entries(CHAT_UI_KOREAN_DEFAULTS)) {
+    expect(createI18n("ko").t(key, { interpolation: { skipOnVariables: false }, ...Object.fromEntries([...value.matchAll(/{{(\w+)}}/g)].map(match => [match[1], `{{${match[1]}}}`])) })).toBe(value);
+  }
+});

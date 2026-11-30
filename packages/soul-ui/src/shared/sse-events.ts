@@ -1,3 +1,4 @@
+import type { Translate } from "@soulstream/i18n";
 import type {
   SSEEventAssistantError,
   SSEEventAssistantMessage,
@@ -113,13 +114,9 @@ export type TextSnapshotEvent = SSEEventTextSnapshot;
 
 export type SystemMessageEvent = SSEEventSystemMessage;
 
-export const RETRYING_ERROR_HISTORY =
-  "응답 연결이 끊겨 같은 작업에 자동 재연결이 발생했습니다.";
-
-export function formatRetryingErrorHistory(message: string): string {
-  return message
-    ? `${RETRYING_ERROR_HISTORY} ${message}`
-    : RETRYING_ERROR_HISTORY;
+export function formatRetryingErrorHistory(message: string, t: Translate): string {
+  const notice = t("shared.chat.reconnected");
+  return message ? `${notice} ${message}` : notice;
 }
 
 export interface InputRequestQuestion {

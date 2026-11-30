@@ -1,3 +1,4 @@
+import type { Translate } from "@soulstream/i18n";
 import type { PersistentJevObservation as WirePersistentJevObservation } from "@soulstream/wire-schema";
 import { isPersistentJevCandidatesDebugEvent as isWirePersistentJevCandidatesDebugEvent } from "@soulstream/wire-schema/persistent-jev-candidates";
 import { projectHiddenInputTurns } from "./persistent-cache-keepalive";
@@ -45,8 +46,8 @@ export function isPersistentJevCandidatesDebugEvent(
   return isWirePersistentJevCandidatesDebugEvent(value);
 }
 
-export function formatPersistentJevCandidates(observation: Pick<PersistentJevObservation, "selected">): string[] {
-  if (observation.selected.length === 0) return ["2점 이상인 후보가 없습니다."];
+export function formatPersistentJevCandidates(observation: Pick<PersistentJevObservation, "selected">, t: Translate): string[] {
+  if (observation.selected.length === 0) return [t("shared.persistent.noJevCandidates")];
   return observation.selected.slice(0, 5).map((candidate) => (
     `${candidate.label} · ${candidate.line} · ${candidate.score}/3`
   ));

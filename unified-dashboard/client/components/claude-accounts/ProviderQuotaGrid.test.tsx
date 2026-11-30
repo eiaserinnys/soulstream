@@ -9,8 +9,8 @@ import { ProviderQuotaGrid, ProviderQuotaSkeleton, formatQuotaResetLabel as quot
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-function slot(kind: ProviderQuotaSlot["kind"], label: string, usedPercent: number, resetAt: number | null = null): ProviderQuotaSlot {
-  return { kind, label, usedPercent, resetAt, sevenDay: kind === "weekly" || kind === "fable" };
+function slot(kind: ProviderQuotaSlot["kind"], usedPercent: number, resetAt: number | null = null): ProviderQuotaSlot {
+  return { kind, usedPercent, resetAt, sevenDay: kind === "weekly" || kind === "fable" };
 }
 
 const releaseTime = (epochSeconds: number) => new Intl.DateTimeFormat("ko-KR", {
@@ -48,7 +48,7 @@ describe("ProviderQuotaGrid", () => {
   }
 
   it("keeps three columns and leaves a null slot empty so the remaining slots keep their column", async () => {
-    await mount([null, slot("weekly", "7일", 20), null]);
+    await mount([null, slot("weekly", 20), null]);
 
     const cells = Array.from(host.querySelectorAll<HTMLElement>(".c724-quota-cell"));
     expect(cells).toHaveLength(3);
@@ -60,7 +60,7 @@ describe("ProviderQuotaGrid", () => {
   });
 
   it("rounds the used percent and renders the bar width from it", async () => {
-    await mount([slot("short", "5시간", 12.6), null, null]);
+    await mount([slot("short", 12.6), null, null]);
 
     const cell = host.querySelector<HTMLElement>(".c724-quota-cell")!;
     expect(cell.querySelector(".c724-quota-pct")?.textContent).toBe("13%");
@@ -68,7 +68,7 @@ describe("ProviderQuotaGrid", () => {
   });
 
   it("puts the name, percent and reset label directly in the label row", async () => {
-    await mount([slot("short", "5시간", 12, Math.floor(Date.now() / 1000) + 3600), null, null]);
+    await mount([slot("short", 12, Math.floor(Date.now() / 1000) + 3600), null, null]);
 
     const row = host.querySelector(".c724-quota-label-row")!;
     expect(Array.from(row.children).map((child) => child.className)).toEqual([
@@ -83,8 +83,8 @@ describe("ProviderQuotaGrid", () => {
     vi.setSystemTime(new Date("2026-11-17T00:00:00Z"));
     const nowSeconds = Math.floor(Date.now() / 1000);
     await mount([
-      slot("weekly", "7일", 72, nowSeconds + 3.5 * 86_400),
-      slot("short", "5시간", 24, nowSeconds + 3_600),
+      slot("weekly", 72, nowSeconds + 3.5 * 86_400),
+      slot("short", 24, nowSeconds + 3_600),
       null,
     ]);
 
@@ -104,8 +104,8 @@ describe("ProviderQuotaGrid", () => {
     vi.setSystemTime(new Date("2026-11-17T00:00:00Z"));
     const nowSeconds = Math.floor(Date.now() / 1000);
     await mount([
-      slot("weekly", "7일", 35, null),
-      slot("fable", "Fable", 46, nowSeconds - 60),
+      slot("weekly", 35, null),
+      slot("fable", 46, nowSeconds - 60),
       null,
     ]);
 

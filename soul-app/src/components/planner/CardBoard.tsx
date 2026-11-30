@@ -16,7 +16,7 @@ import { boardVisibleColumns, boardDropStatus, boardLaneGeometry, boardLaneOffse
 import { sortCardsInStatus } from '../../../../packages/soul-ui/src/cards/card-order';
 import { HomeComposerSpacer } from './HomeComposerSpacer';
 import { FrameLoading } from '../FrameLoading';
-export { BOARD_COLUMNS } from '../../lib/card-board-layout';
+export { boardColumns } from '../../lib/card-board-layout';
 
 /** Compact paper owns size; lanes own peek and snap. Detail reads only follow explicit actions. */
 export function CardBoard({ api, cards, onOpen, includeCompleted = true,

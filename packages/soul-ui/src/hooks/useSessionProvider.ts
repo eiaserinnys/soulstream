@@ -6,6 +6,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { resolveLanguage } from "@soulstream/i18n";
 import { useStore } from "zustand";
 import { useDashboardStore } from "../stores/dashboard-store";
 import type { DashboardActions, DashboardState } from "../stores/dashboard-store-types";
@@ -68,6 +70,9 @@ export function useSessionProvider(options: UseSessionProviderOptions) {
   clearTreeRef.current = clearTree;
   const processEventsRef = useRef(processEvents);
   processEventsRef.current = processEvents;
+  const { t, i18n } = useTranslation();
+  const noticeTextRef = useRef({ t, language: resolveLanguage(i18n.resolvedLanguage, []) });
+  noticeTextRef.current = { t, language: resolveLanguage(i18n.resolvedLanguage, []) };
 
   const [status, setStatus] = useState<SessionProviderConnectionStatus>("disconnected");
   const [synchronizedSessionKey, setSynchronizedSessionKey] = useState<string | null>(null);
@@ -175,6 +180,7 @@ export function useSessionProvider(options: UseSessionProviderOptions) {
     try {
       processEventsRef.current(
         eventsToProcess,
+        noticeTextRef.current,
       );
     } catch (error) {
       console.error("[useSessionProvider] Failed to process detail events:", error);

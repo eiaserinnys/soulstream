@@ -4,9 +4,9 @@
 
 /** 보고 창이 다루는 안건의 종류. 데이터로 가른다. */
 export type AgendaKind = "question" | "request" | "review" | "blocked" | "running" | "verifying";
-export const AGENDA_KIND_LABEL: Readonly<Record<AgendaKind, string>> = {
-  question: "질문", request: "부탁", review: "검수", blocked: "막힘", running: "진행", verifying: "검증 대기",
-};
+export function agendaKindLabel(kind: AgendaKind, t: (key: string) => string): string {
+  return t(`persistent.thread.kind.${kind}`);
+}
 
 /** 안건 하나에서 이 묶음이 읽는 것은 미뤄 둔 시각뿐이다. */
 interface Snoozable { snoozedUntil: number | null }
@@ -25,7 +25,7 @@ export function nextSnoozeReturn(agendas: readonly Snoozable[], now: number): nu
 }
 
 export type SnoozeOptionId = "hour" | "evening" | "tomorrow" | "three-days";
-export interface SnoozeOption { id: SnoozeOptionId; label: string; at: number }
+export interface SnoozeOption { id: SnoozeOptionId; at: number }
 
 /** 지역 시각 기준 미루기 선택지. 지금이 18시 뒤면 「오늘 저녁」은 뺀다. */
 export function snoozeOptions(now: Date): SnoozeOption[] {
@@ -36,10 +36,10 @@ export function snoozeOptions(now: Date): SnoozeOption[] {
     return target.getTime();
   };
   return [
-    { id: "hour" as const, label: "1시간 뒤", at: now.getTime() + 60 * 60 * 1000 },
-    ...(now.getHours() < 18 ? [{ id: "evening" as const, label: "오늘 저녁", at: at(0, 19) }] : []),
-    { id: "tomorrow" as const, label: "내일 아침", at: at(1, 9) },
-    { id: "three-days" as const, label: "사흘 뒤", at: at(3, 9) },
+    { id: "hour" as const, at: now.getTime() + 60 * 60 * 1000 },
+    ...(now.getHours() < 18 ? [{ id: "evening" as const, at: at(0, 19) }] : []),
+    { id: "tomorrow" as const, at: at(1, 9) },
+    { id: "three-days" as const, at: at(3, 9) },
   ];
 }
 
@@ -86,7 +86,7 @@ export function insertProgress<C, Q, R>(thread: ThreadItem<C, Q, R>[], progress:
 
 /** 항목 지시 글 머리. 서버가 질문 글타래와 항목을 함께 받지 않으므로 질문이 열려 있으면 글에 번호를 적는다. */
 export function itemInstructionBody(itemId: number, text: string): string {
-  return `${itemId}번 항목: ${text}`;
+  return `${itemId}번 항목: ${text}`; // i18n-ignore: 카드 커멘트로 저장되어 에이전트가 읽는 글
 }
 
 export interface ProcessedAgenda<A> { agenda: A; label: string }

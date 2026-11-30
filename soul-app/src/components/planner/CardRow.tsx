@@ -4,7 +4,7 @@ import { Text, Pressable, View, StyleSheet } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ApiClient } from '../../api/client';
 import type { CardDto } from '../../api/cardTypes';
-import { CARD_STATUS_LABELS } from '../../../../packages/wire-schema/src/card_status_labels';
+import { useTranslation } from 'react-i18next';
 import { useCardTransition } from '../../hooks/useCardTransition';
 import { useSessionStore } from '../../store/sessionStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -30,6 +30,7 @@ import { STATUS_DOT_SIZE } from '../chat/StatusDot';
 import { AttachmentReadContextProvider } from '../../navigation/ContentLinkContexts';
 
 export function CardStatusChip({ card, title = false, board = false, detail = false, label, colors, tone, testID, flush = false }: { card: Pick<CardDto, 'id' | 'status' | 'blockedKind'>; testID?: string; title?: boolean; board?: boolean; detail?: boolean; label?: string; colors?: ColorScheme; tone?: 'error'; flush?: boolean }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const execution = useSyncExternalStore(subscribeCardWrites, () => cardExecutionState(card.id), () => undefined);
   const palette = colors ?? t.colors;
@@ -40,11 +41,11 @@ export function CardStatusChip({ card, title = false, board = false, detail = fa
   const capsuleColor = tone === 'error' ? t.colors.error : card.status === 'running' ? t.colors.statusRunning : card.status === 'review' ? t.colors.warning : card.status === 'done'
     ? t.colors.statusCompleted : card.status === 'blocked' ? t.colors.warning : t.colors.statusIdle;
   const text = label ?? (
-    execution?.phase === 'pending' ? '시작 중…'
-      : board && card.status === 'todo' ? '드래프트'
-        : board && card.status === 'review' ? '검수 대기'
-          : card.status === 'blocked' && card.blockedKind === 'question' ? (board ? '막힘, 질문' : '질문')
-            : CARD_STATUS_LABELS[card.status]
+    execution?.phase === 'pending' ? translate('cards:starting')
+      : board && card.status === 'todo' ? translate('cards:draft')
+        : board && card.status === 'review' ? translate('cards:status.review')
+          : card.status === 'blocked' && card.blockedKind === 'question' ? (board ? `${translate('cards:blocked')}, ${translate('cards:question')}` : translate('cards:question'))
+            : translate(`cards:status.${card.status}`)
   );
   if (detail) return <StatusChip testID={testID} label={text} color={color} tint={capsuleColor} flush={flush} />;
   return <Text testID={testID} style={{ ...t.foundation.typography.meta, color,

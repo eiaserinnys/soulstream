@@ -1,3 +1,7 @@
+import zhHansShared from "./locales/zh-Hans/shared.json";
+import jaShared from "./locales/ja/shared.json";
+import enShared from "./locales/en/shared.json";
+import koShared from "./locales/ko/shared.json";
 import koAppShell from "./locales/ko/app-shell.json";
 import koAppSettings from "./locales/ko/app-settings.json";
 import koAccounts from "./locales/ko/accounts.json";
@@ -55,6 +59,7 @@ export * from "./languages";
 
 export const appDictionaries = {
   "ko": {
+    "shared": koShared,
     "app-shell": koAppShell,
     "app-settings": koAppSettings,
     "accounts": koAccounts,
@@ -70,6 +75,7 @@ export const appDictionaries = {
     "ui": koUi,
   },
   "en": {
+    "shared": enShared,
     "app-shell": enAppShell,
     "app-settings": enAppSettings,
     "accounts": enAccounts,
@@ -85,6 +91,7 @@ export const appDictionaries = {
     "ui": enUi,
   },
   "ja": {
+    "shared": jaShared,
     "app-shell": jaAppShell,
     "app-settings": jaAppSettings,
     "accounts": jaAccounts,
@@ -100,6 +107,7 @@ export const appDictionaries = {
     "ui": jaUi,
   },
   "zh-Hans": {
+    "shared": zhHansShared,
     "app-shell": zhHansAppShell,
     "app-settings": zhHansAppSettings,
     "accounts": zhHansAccounts,

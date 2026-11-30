@@ -21,7 +21,7 @@ export const SystemMessage = memo(function SystemMessage({ msg, presentation = "
   if (msg.treeNodeType === "generation_started") return <LabeledDivider label={msg.contextReset ? t("ui.chat.newGenerationReset") : t("ui.chat.newGeneration")} alignmentInset={alignmentInset} />;
   if (msg.treeNodeType === "persistent_jev_candidates") {
     const candidates = msg.jevCandidates ?? [];
-    const lines = formatPersistentJevCandidates({ selected: candidates });
+    const lines = formatPersistentJevCandidates({ selected: candidates }, t);
     return <CollapsibleCaption title={t("ui.chat.jevCandidates", { total: candidates.length })} align="end" alignmentInset={alignmentInset}>
       {lines.map((line, index) => <div className="min-w-0 truncate text-xs text-muted-foreground" key={`${index}-${line}`}>{line}</div>)}
     </CollapsibleCaption>;
@@ -29,9 +29,9 @@ export const SystemMessage = memo(function SystemMessage({ msg, presentation = "
   if (msg.treeNodeType === "persistent_instruction_recorded") {
     const recorded = msg.persistentInstructionRecorded;
     if (!recorded) return null;
-    const lines = formatPersistentInstructionRecorded(recorded);
+    const lines = formatPersistentInstructionRecorded(recorded, t);
     return <CollapsibleCaption
-      title={persistentInstructionRecordedTitle(recorded)}
+      title={persistentInstructionRecordedTitle(recorded, t)}
       align="end"
       alignmentInset={alignmentInset}
     >

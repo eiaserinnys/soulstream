@@ -5,6 +5,7 @@ export const supportedLanguages = [
   { code: "zh-Hans", name: "简体中文" },
 ] as const;
 export type Language = typeof supportedLanguages[number]["code"];
+export type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 export function isLanguage(value: unknown): value is Language {
   return supportedLanguages.some(({ code }) => code === value);

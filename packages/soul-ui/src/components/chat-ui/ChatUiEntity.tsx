@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useId, useState } from 'react';
 import { renderParts, type ChatUiState, type Node, type NormalizedChatUiDocumentV1, type Source } from '@soulstream/chat-ui';
 import { Button, type ButtonVariant } from '../ui/button';
@@ -31,11 +32,12 @@ export function ChatUiEntity({ node, doc, state, variant, showSource, open, onOp
   onOpenChange: (open: boolean) => void;
 }) {
   const id = useId();
+  const { t } = useTranslation();
   return <div className="chat-ui-field">
     <Button className="chat-ui-entity" variant={variant} aria-expanded={open} aria-controls={id} onClick={() => onOpenChange(!open)}>
       <span>{node.label}</span><span aria-hidden="true">{open ? '⌄' : '›'}</span>
     </Button>
-    {open && <div id={id} className="chat-ui-field"><p>{renderParts(doc, state, node.details)}</p>
+    {open && <div id={id} className="chat-ui-field"><p>{renderParts(doc, state, node.details, t)}</p>
       {node.source && showSource && <ChatUiSource source={doc.sources[node.source]} />}
     </div>}
   </div>;

@@ -1,3 +1,4 @@
+import type { Translate } from "@soulstream/i18n";
 import type { MarkdownDocument } from "../shared/types";
 
 export interface RenameMarkdownDocumentInput {
@@ -11,14 +12,15 @@ export interface UpdateMarkdownDocumentInput extends RenameMarkdownDocumentInput
 }
 
 export class MarkdownDocumentConflictError extends Error {
-  constructor() {
-    super("문서가 다른 곳에서 변경되었습니다. 다시 불러온 뒤 재시도하세요.");
+  constructor(message: string) {
+    super(message);
     this.name = "MarkdownDocumentConflictError";
   }
 }
 
 export async function fetchMarkdownDocument(
   documentId: string,
+  t: Translate,
   fetchImplementation: typeof globalThis.fetch = globalThis.fetch,
 ): Promise<MarkdownDocument> {
   const response = await fetchImplementation(
@@ -29,13 +31,14 @@ export async function fetchMarkdownDocument(
     },
   );
   if (!response.ok) {
-    throw new Error(`마크다운 문서를 불러오지 못했습니다 (${response.status})`);
+    throw new Error(t("shared.markdown.loadFailed", { status: response.status }));
   }
   return await response.json() as MarkdownDocument;
 }
 
 export async function deleteMarkdownDocument(
   documentId: string,
+  t: Translate,
   fetchImplementation: typeof globalThis.fetch = globalThis.fetch,
 ): Promise<void> {
   const response = await fetchImplementation(
@@ -47,19 +50,21 @@ export async function deleteMarkdownDocument(
     },
   );
   if (!response.ok) {
-    throw new Error(`마크다운 문서를 삭제하지 못했습니다 (${response.status})`);
+    throw new Error(t("shared.markdown.deleteFailed", { status: response.status }));
   }
 }
 
 export async function renameMarkdownDocument(
   input: RenameMarkdownDocumentInput,
+  t: Translate,
   fetchImplementation: typeof globalThis.fetch = globalThis.fetch,
 ): Promise<MarkdownDocument> {
-  return await updateMarkdownDocument(input, fetchImplementation);
+  return await updateMarkdownDocument(input, t, fetchImplementation);
 }
 
 export async function updateMarkdownDocument(
   input: UpdateMarkdownDocumentInput,
+  t: Translate,
   fetchImplementation: typeof globalThis.fetch = globalThis.fetch,
 ): Promise<MarkdownDocument> {
   const fields: { title: string; body?: string; expectedVersion: number } = {
@@ -80,16 +85,16 @@ export async function updateMarkdownDocument(
     },
   );
   if (response.status === 409) {
-    throw new MarkdownDocumentConflictError();
+    throw new MarkdownDocumentConflictError(t("shared.markdown.conflict"));
   }
   if (!response.ok) {
-    throw new Error(`마크다운 문서를 저장하지 못했습니다 (${response.status})`);
+    throw new Error(t("shared.markdown.saveFailed", { status: response.status }));
   }
-  const confirmed = await fetchMarkdownDocument(input.documentId, fetchImplementation);
+  const confirmed = await fetchMarkdownDocument(input.documentId, t, fetchImplementation);
   const titleMatches = confirmed.title === input.title;
   const bodyMatches = input.body === undefined || confirmed.body === input.body;
   if (!titleMatches || !bodyMatches || confirmed.version <= input.expectedVersion) {
-    throw new Error("마크다운 문서 저장을 서버 재조회에서 확인하지 못했습니다.");
+    throw new Error(t("shared.markdown.saveUnconfirmed"));
   }
   return confirmed;
 }

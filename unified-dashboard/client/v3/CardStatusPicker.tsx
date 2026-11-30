@@ -5,8 +5,7 @@ import {CardApiError} from "@seosoyoung/soul-ui/cards/card-api";
 import {CardExecutionSettingsDialog} from "./CardExecutionSettings";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo, useImperativeHandle, useSyncExternalStore, type Ref } from "react";
 import { Check, MoreHorizontal } from "lucide-react";
-import { CARD_COLORS, CARD_COLOR_KEYS, type CardColor } from "../../../packages/wire-schema/src/card_colors";
-import { CARD_STATUS_LABELS } from "../../../packages/wire-schema/src/card_status_labels";
+import { CARD_COLOR_KEYS, type CardColor } from "../../../packages/wire-schema/src/card_colors";
 import type { CardStatus } from "../../../packages/wire-schema/generated/typescript/index";
 import { type CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { Button, DashboardIconCap, FrameLoading, StatusChip, useDashboardStore, Popover, PopoverPopup, PopoverTrigger, AlertDialog, AlertDialogPopup, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter } from "@seosoyoung/soul-ui";
@@ -105,12 +104,12 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
         {loading ? <FrameLoading inline label={t("cards.loading")} /> : null}
         {error ? <><p data-v3-selectable-content="true" role={error.startsWith("실행 결과" /* i18n-ignore: 실행 결과 안내 접두사로 알림 역할을 판별합니다. */)?"status":"alert"}>{error}</p><Button size="sm" variant="ghost" disabled={busy} onClick={() => void refresh()}>{detail ? t("cards.refreshAndRetry") : t("cards.reload")}</Button></> : null}
         {view==="status"?<>
-          {statusOutsideChoices?<p data-v3-selectable-content="true">{t("cards.statusOutsideChoices", {status:t(`cards.status.${statusOutsideChoices}`,{defaultValue:CARD_STATUS_LABELS[statusOutsideChoices]})})}</p>:null}
+          {statusOutsideChoices?<p data-v3-selectable-content="true">{t("cards.statusOutsideChoices", {status:t(`cards.status.${statusOutsideChoices}`)})}</p>:null}
           <div aria-label={t("cards.statusList")}>{cardStatusChoices.map(status => <Button key={status} variant="menu"
             aria-pressed={status === (detail?.card.status ?? card.status)} disabled={unavailable}
             onClick={() => void change(status)}>{cardStatusLabel({...card, status,blockedKind:null,blockedDetail:null},t)}</Button>)}</div>
           {control.changeColor?<Button variant="menu" aria-pressed="false" disabled={unavailable} onClick={showColors}>
-            {t("cards.cardColor", {color:t(`cards.color.${currentColor}`,{defaultValue:CARD_COLORS[currentColor].name})})}
+            {t("cards.cardColor", {color:t(`cards.color.${currentColor}`)})}
           </Button>:null}
         </>:<>
           <div aria-label={t("cards.colorList")}>{CARD_COLOR_KEYS.map(color=>{
@@ -119,7 +118,7 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
               aria-pressed={selected} disabled={unavailable}
               onClick={()=>void changeColor(color)}>
               <span className="inline-flex size-4 shrink-0 items-center justify-center">{selected?<Check className="size-4" aria-hidden="true"/>:null}</span>
-              <span>{t(`cards.color.${color}`,{defaultValue:CARD_COLORS[color].name})}</span>
+              <span>{t(`cards.color.${color}`)}</span>
             </Button>;
           })}</div>
           <Button variant="ghost" disabled={busy} onClick={showStatuses}>{t("cards.back")}</Button>

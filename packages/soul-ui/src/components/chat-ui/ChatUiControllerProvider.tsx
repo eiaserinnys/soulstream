@@ -124,9 +124,9 @@ export function useChatUiController(uiId: string, hash: string, doc: NormalizedC
     switch (action.type) {
       case 'set': set(action.field, action.value); break;
       case 'reset': update(key, reduce(doc, current(), action)); notify(t("ui.chatUi.defaultsRestored")); break;
-      case 'compose': append(composeText(doc, current(), nodeId)); break;
+      case 'compose': append(composeText(doc, current(), nodeId, t)); break;
       case 'copy':
-        try { await navigator.clipboard.writeText(renderText(doc, current())); notify(t("ui.chatUi.valuesCopied")); }
+        try { await navigator.clipboard.writeText(renderText(doc, current(), t)); notify(t("ui.chatUi.valuesCopied")); }
         catch { notify(t("ui.chatUi.copyFailed")); }
         break;
     }

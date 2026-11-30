@@ -1,4 +1,4 @@
-import { boardLaneGeometry, boardLaneOffset, boardDropStatus, boardVisibleColumns, boardSnapOffsets, BOARD_COLUMNS } from '../card-board-layout';
+import { boardLaneGeometry, boardLaneOffset, boardDropStatus, boardVisibleColumns, boardSnapOffsets, boardColumns } from '../card-board-layout';
 
 test('completed grid owns variable lane boundaries for snap, drop and maximum scroll', () => {
   const columns=boardVisibleColumns(true);
@@ -40,8 +40,8 @@ test.each([390, 430])('phone %s: ordinary lanes align left and final lane ends a
   const shown = boardSnapOffsets(width, allGeometry, allColumns.length);
   const lastShown = allGeometry.lanes[allColumns.length - 1];
   expect(allGeometry.inset + lastShown.start - shown.at(-1)! + lastShown.width).toBe(width - allGeometry.inset);
-  expect(BOARD_COLUMNS[5][0]).toBe('review');
-  expect(BOARD_COLUMNS[6][0]).toBe('on_hold');
+  expect(boardColumns()[5][0]).toBe('review');
+  expect(boardColumns()[6][0]).toBe('on_hold');
 });
 
 test('검증 대기로는 끌어 옮길 수 없고 그 레인에서 다른 레인으로는 옮길 수 있다', () => {

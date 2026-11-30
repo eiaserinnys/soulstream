@@ -10,6 +10,9 @@ import {
   buildUsageStatsOverview,
   USAGE_STATS_FIXTURE_ANCHOR,
 } from "./usage-stats-fixtures";
+import { createI18n } from "@soulstream/i18n";
+
+const ko = createI18n("ko").t;
 
 function sumKnownTokens(rows: Array<{ metrics: { total_tokens: number | null } }>): number {
   let total = 0;
@@ -83,10 +86,10 @@ describe("usage statistics public fixture", () => {
       expect(isUsageStatsTokenPartial(aggregate.coverage)).toBe(true);
       expect(isUsageStatsCostPartial(aggregate.coverage)).toBe(true);
     }
-    expect(formatUsageStatsValue(week.totals.metrics, week.totals.coverage, "tokens")).toBe("160만+");
-    expect(formatUsageStatsValue(week.totals.metrics, week.totals.coverage, "cost", false, true)).toBe("$13.00+");
-    expect(formatUsageStatsValue(friday.totals.metrics, friday.totals.coverage, "tokens")).toBe("60만+");
-    expect(formatUsageStatsValue(friday.totals.metrics, friday.totals.coverage, "cost", false, true)).toBe("$3.00+");
+    expect(formatUsageStatsValue(week.totals.metrics, week.totals.coverage, "tokens", "ko-KR", ko)).toBe("160만+");
+    expect(formatUsageStatsValue(week.totals.metrics, week.totals.coverage, "cost", "ko-KR", ko, false, true)).toBe("$13.00+");
+    expect(formatUsageStatsValue(friday.totals.metrics, friday.totals.coverage, "tokens", "ko-KR", ko)).toBe("60만+");
+    expect(formatUsageStatsValue(friday.totals.metrics, friday.totals.coverage, "cost", "ko-KR", ko, false, true)).toBe("$3.00+");
     expect(all.totals.coverage).toMatchObject({ missing_usage_turns: 14, unattributed_missing_usage: false });
     const unfilteredProject = buildUsageStatsOverview({ period: "week", anchor: USAGE_STATS_FIXTURE_ANCHOR, project_ids: ["project-web-dashboard"] });
     expect(unfilteredProject.totals.coverage).toMatchObject({ missing_usage_turns: 4, unattributed_missing_usage: false });
@@ -95,21 +98,21 @@ describe("usage statistics public fixture", () => {
   it("keeps out-of-scope missing and pending-only scopes out of positive partials while preserving unknowns", () => {
     const empty = buildUsageStatsOverview({ period: "week", anchor: "2026-10-10", provider: "claude" });
     expect(empty.totals.coverage.unattributed_missing_usage).toBe(false);
-    expect(formatUsageStatsValue(empty.totals.metrics, empty.totals.coverage, "tokens")).toBe("0");
-    expect(formatUsageStatsValue(empty.totals.metrics, empty.totals.coverage, "cost", false, true)).toBe("$0.00");
+    expect(formatUsageStatsValue(empty.totals.metrics, empty.totals.coverage, "tokens", "ko-KR", ko)).toBe("0");
+    expect(formatUsageStatsValue(empty.totals.metrics, empty.totals.coverage, "cost", "ko-KR", ko, false, true)).toBe("$0.00");
     const pendingOnly = buildUsageStatsDayDetail("2026-10-18", { provider: "antigravity", project_ids: ["project-experiments"] });
     expect(pendingOnly.totals.coverage.unattributed_missing_usage).toBe(false);
     expect(pendingOnly.totals.is_partial).toBe(false);
-    expect(formatUsageStatsValue(pendingOnly.totals.metrics, pendingOnly.totals.coverage, "tokens")).toBe("45만");
-    expect(formatUsageStatsValue(pendingOnly.totals.metrics, pendingOnly.totals.coverage, "cost", false, true)).toBe("$2.00");
+    expect(formatUsageStatsValue(pendingOnly.totals.metrics, pendingOnly.totals.coverage, "tokens", "ko-KR", ko)).toBe("45만");
+    expect(formatUsageStatsValue(pendingOnly.totals.metrics, pendingOnly.totals.coverage, "cost", "ko-KR", ko, false, true)).toBe("$2.00");
     const blockedZero = buildUsageStatsDayDetail("2026-10-18", { provider: "claude", project_ids: ["project-experiments"] });
     expect(blockedZero.totals.coverage.unattributed_missing_usage).toBe(false);
     expect(blockedZero.totals.metrics.total_tokens).toBeNull();
     const deepseek = buildUsageStatsOverview({ period: "week", anchor: USAGE_STATS_FIXTURE_ANCHOR, provider: "deepseek" });
     expect(deepseek.totals.coverage.unattributed_missing_usage).toBe(true);
-    expect(formatUsageStatsValue(deepseek.totals.metrics, deepseek.totals.coverage, "tokens")).toBe("미기록");
-    expect(formatUsageStatsValue(deepseek.totals.metrics, deepseek.totals.coverage, "cost")).toBe("미확인");
-    expect(formatUsageStatsValue(deepseek.totals.metrics, deepseek.totals.coverage, "cost", true)).toBe("미기록");
+    expect(formatUsageStatsValue(deepseek.totals.metrics, deepseek.totals.coverage, "tokens", "ko-KR", ko)).toBe("미기록");
+    expect(formatUsageStatsValue(deepseek.totals.metrics, deepseek.totals.coverage, "cost", "ko-KR", ko)).toBe("미확인");
+    expect(formatUsageStatsValue(deepseek.totals.metrics, deepseek.totals.coverage, "cost", "ko-KR", ko, true)).toBe("미기록");
   });
 
   it("never turns a null usage record into a collected zero", () => {
@@ -251,12 +254,12 @@ describe("usage statistics public fixture", () => {
     const deepseek = overview.by_model.find(row => row.provider === "deepseek")!;
     const unknownProvider = overview.by_model.find(row => row.provider === "unknown")!;
 
-    expect(formatUsageStatsValue(deepseek.metrics, deepseek.coverage, "cost", true, false)).toBe("미기록");
-    expect(formatUsageStatsValue(deepseek.metrics, deepseek.coverage, "cost", true, true)).toBe("미기록");
-    expect(formatUsageStatsValue(kimi.metrics, kimi.coverage, "cost", true, false)).toBe("정가 미확인");
-    expect(formatUsageStatsValue(kimi.metrics, kimi.coverage, "cost", true, true)).toBe("정가 미확인");
-    expect(formatUsageStatsValue(unknownProvider.metrics, unknownProvider.coverage, "cost", true, false)).toBe("미기록");
-    expect(formatUsageStatsValue(unknownProvider.metrics, unknownProvider.coverage, "cost", true, true)).toBe("미기록");
+    expect(formatUsageStatsValue(deepseek.metrics, deepseek.coverage, "cost", "ko-KR", ko, true, false)).toBe("미기록");
+    expect(formatUsageStatsValue(deepseek.metrics, deepseek.coverage, "cost", "ko-KR", ko, true, true)).toBe("미기록");
+    expect(formatUsageStatsValue(kimi.metrics, kimi.coverage, "cost", "ko-KR", ko, true, false)).toBe("정가 미확인");
+    expect(formatUsageStatsValue(kimi.metrics, kimi.coverage, "cost", "ko-KR", ko, true, true)).toBe("정가 미확인");
+    expect(formatUsageStatsValue(unknownProvider.metrics, unknownProvider.coverage, "cost", "ko-KR", ko, true, false)).toBe("미기록");
+    expect(formatUsageStatsValue(unknownProvider.metrics, unknownProvider.coverage, "cost", "ko-KR", ko, true, true)).toBe("미기록");
   });
 
   it("deduplicates missing usage turns and excludes pending inputs", () => {

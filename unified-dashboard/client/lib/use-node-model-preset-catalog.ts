@@ -42,7 +42,7 @@ export function useNodeModelPresetCatalog(
       MODEL_PRESET_FETCH_TIMEOUT_MS,
     );
     setCatalog(current => current.nodeId === nodeId && current.status === "ready" ? current : { status: "loading", nodeId, presets: [] });
-    void fetchNodeModelPresets(nodeId, globalThis.fetch, controller.signal)
+    void fetchNodeModelPresets(nodeId, t, globalThis.fetch, controller.signal)
       .then((presets) => {
         if (active) {
           const next = retainEqualValue(catalogRef.current, { status: "ready", nodeId, presets } as NodeModelPresetCatalog);

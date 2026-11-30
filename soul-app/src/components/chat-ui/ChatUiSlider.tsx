@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Text, View } from 'react-native';
 import NativeSlider from '@react-native-community/slider';
 import { renderParts, type NormalizedChatUiDocumentV1 } from '@soulstream/chat-ui';
@@ -9,6 +10,8 @@ import type { ChatUiController } from './ChatUiControllerProvider';
 export function ChatUiSlider({ doc, fieldKey, label, controller, presentation }: {
   doc: NormalizedChatUiDocumentV1; fieldKey: string; label: string; controller: ChatUiController; presentation: 'default' | 'manuscript';
 }) {
+  const { t: appT } = useTranslation();
+  const translate = (key: string, options?: Record<string, unknown>) => appT(key.replace(/^shared\./, "shared:"), options);
   const t = useTokens();
   const field = doc.fields[fieldKey];
   if (field.type !== 'number') throw Error('slider 필드는 숫자여야 합니다.');
@@ -17,7 +20,7 @@ export function ChatUiSlider({ doc, fieldKey, label, controller, presentation }:
   return <View style={{ gap: t.spacing.sm }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.spacing.sm }}>
       <ChatUiFieldLabel inline>{label}</ChatUiFieldLabel>
-      <Text style={body}>{renderParts(doc, controller.state, [{ value: { field: fieldKey } }])}</Text>
+      <Text style={body}>{renderParts(doc, controller.state, [{ value: { field: fieldKey } }], translate)}</Text>
     </View>
     <NativeSlider testID={`chat-ui-slider-${fieldKey}`} accessibilityLabel={`${label} 슬라이더`}
       value={value} minimumValue={field.min} maximumValue={field.max} step={field.step}

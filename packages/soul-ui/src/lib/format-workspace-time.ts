@@ -1,6 +1,6 @@
 import { clockOptions, intlLocale, type Language } from "@soulstream/i18n";
 
-export function formatWorkspaceTime(value: string | undefined | null, language: Language = "ko"): string {
+export function formatWorkspaceTime(value: string | undefined | null, language: Language): string {
   const timestamp = Date.parse(value ?? "");
   if (!Number.isFinite(timestamp)) return "...";
   return new Intl.DateTimeFormat(intlLocale(language), {
