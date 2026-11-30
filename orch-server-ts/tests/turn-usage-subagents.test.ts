@@ -103,6 +103,24 @@ describe("computeSessionSubagentRollups", () => {
     expect(rollups.get(2)?.subagent_cost_usd).toBe(21.85);
   });
 
+  it("clears the previous base when a new Claude session has no model usage", () => {
+    const rollups = computeSessionSubagentRollups([
+      turn({
+        event_id: 1,
+        claude_session_id: "s1",
+        model_usage: { "claude-haiku-5-5": { inputTokens: 100, costUSD: 5 } },
+      }),
+      turn({ event_id: 2, claude_session_id: "s2" }),
+      turn({
+        event_id: 3,
+        claude_session_id: "s2",
+        model_usage: { "claude-haiku-5-5": { inputTokens: 200, costUSD: 2 } },
+      }),
+    ]);
+
+    expect(rollups.get(3)?.subagent_cost_usd).toBe(2);
+  });
+
   it("counts a new model in the same Claude session", () => {
     const rollups = computeSessionSubagentRollups(staleCumulativeTurns("s1", true));
 

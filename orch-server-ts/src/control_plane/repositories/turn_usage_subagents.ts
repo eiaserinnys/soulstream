@@ -102,6 +102,7 @@ export function computeSessionSubagentRollups(
     const sessionId = turn.claude_session_id ?? null;
     const knownSessions = sessionId !== null && lastClaudeSessionId !== null;
     const sameSession = knownSessions && sessionId === lastClaudeSessionId;
+    if (knownSessions && !sameSession) previous = null;
     if (sessionId !== null) lastClaudeSessionId = sessionId;
     const current = parseModelUsage(turn.model_usage);
     if (current === undefined) continue;
