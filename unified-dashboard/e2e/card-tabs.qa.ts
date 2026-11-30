@@ -3,7 +3,7 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {installV3VisualQaRoutes} from './v3-visual-fixtures';
 const phase=process.env.CARD_TABS_PHASE??'after';
-const output=path.resolve('../../../.local/artifacts/20261002-card-common-regions');
+const output=path.resolve(process.env.CARD2042_SHOTS??'../../../.local/artifacts/20261002-card-common-regions');
 const now='2026-10-01T00:00:00Z';
 for(const width of [1440,390])test(`card tabs ${width} ${phase}`,async({page})=>{
  await page.setViewportSize({width,height:1000});await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
@@ -15,7 +15,9 @@ for(const width of [1440,390])test(`card tabs ${width} ${phase}`,async({page})=>
   Object.defineProperty(navigator.serviceWorker,'controller',{configurable:true,get:()=>null});
  });
  await installV3VisualQaRoutes(page,{unifiedFolderView:true,timelineEventCount:1,liveEventText:'채팅 말풍선의 기준 본문입니다.'});
- const card={id:'inherit',folderId:'other',title:'기존 요소를 상속하는 긴 카드 제목을 말줄임으로 확인합니다',request:'지시 첫 줄\n둘째 줄\n셋째 줄\n넷째 줄',brief:'펼친 내부 정보\n\n'.repeat(60),status:'running',blockedKind:null,positionKey:'a',queuePositionKey:null,assigneeKind:'session',assigneeSessionId:'run-alpha-1',nodeId:'eiaserinnys',assigneeAgentId:'roselin_codex',modelPreset:'qa-standard',version:1,archived:false,createdAt:now,updatedAt:now};
+ const longResult='화면 결과 1: 긴 결과 글이 좁은 카드에서도 줄을 바꾸며 끝까지 보이는지 확인합니다. '.repeat(4);
+ const item=(id:number,confirmed=false)=>({id,title:`화면 검수 항목 ${id}`,state:'done',result:id===1?longResult:`화면 결과 ${id}`,evidence:id===1?[{type:'image',url:'https://example.test/capture.svg',label:'검수 화면'}]:[],caveat:null,rev:1,confirmed:confirmed?{at:now,rev:1}:null,fixOpen:0,reopened:null,from:null,createdAt:now,reportedAt:now,display:confirmed?'confirmed':'reported'});
+ const card={id:'inherit',folderId:'other',title:'기존 요소를 상속하는 긴 카드 제목을 말줄임으로 확인합니다',request:'지시 첫 줄\n둘째 줄\n셋째 줄\n넷째 줄',brief:'펼친 내부 정보\n\n'.repeat(60),status:'running',blockedKind:null,positionKey:'a',queuePositionKey:null,assigneeKind:'session',assigneeSessionId:'run-alpha-1',nodeId:'eiaserinnys',assigneeAgentId:'roselin_codex',modelPreset:'qa-standard',version:1,archived:false,createdAt:now,updatedAt:now,...(process.env.CARD2042_SHOTS?{items:[item(1),item(2,true),item(3,true)]}:{})};
  const sessions=Array.from({length:4},(_,i)=>({sessionId:`run-alpha-${i+1}`,agentSessionId:`run-alpha-${i+1}`,callerSessionId:i?'run-alpha-1':null,folderId:'folder-amber',displayName:`세션 ${i+1}`,status:'completed',agentName:'로젤린',agentId:'roselin_codex',nodeId:'eiaserinnys',modelLabel:'Sol',eventCount:1,prompt:'세션의 기존 미리보기',createdAt:now,updatedAt:now}));
  const reports=[{id:'report',title:'최신 보고 제목',body:'보고 첫 줄\n둘째 줄\n셋째 줄\n넷째 줄\n\n![보고 캡처](https://example.test/capture.svg)',format:'markdown',createdAt:now,sessionId:'run-alpha-1'}];
  const questions=[{id:'question',text:'확인이 필요한 질문입니다.',options:['확인'],answer:'확인한 답변입니다.',askedAt:now,answeredAt:now}];
@@ -31,6 +33,7 @@ for(const width of [1440,390])test(`card tabs ${width} ${phase}`,async({page})=>
   if(p==='/api/cards')return json({cards:url.searchParams.has('folderId')?(showFolderCards?folderCards:[]):[card]});
   if(p.startsWith('/api/cards/folder-card-'))return json({card:folderCards.find(card=>card.id===p.split('/').at(-1)),sessions,reports,comments,questions});
   if(p==='/api/cards/inherit')return json({card:showFolderCards?folderCards[0]:card,sessions,reports,comments,questions});
+  if(p==='/api/cards/inherit/items/1/confirm')return route.fulfill({status:500,contentType:'application/json',body:JSON.stringify({message:'확인 저장 실패'})});
   if(p==='/api/cards/inherit/comments'){const payload=req.postDataJSON();writes.push(payload);const comment={id:'comment',cardId:card.id,authorKind:'user',body:payload.body,kind:'comment',createdAt:now};comments.push(comment);return json(comment);}
   if(p==='/api/attachments/sessions'){expect(req.postData()).toContain('run-alpha-1');return json({path:'/uploads/run-alpha-1/evidence.png'});}
   if(p==='/api/attachments/files')return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 120"><rect width="200" height="120" fill="#4373aa"/></svg>'});
@@ -49,6 +52,66 @@ for(const width of [1440,390])test(`card tabs ${width} ${phase}`,async({page})=>
  const detail=page.getByTestId('card-detail');await expect(detail).toBeVisible();await expect(detail.locator('[data-card-entry=커멘트]')).toHaveCount(1);
  await page.evaluate(()=>document.fonts.ready);
  await page.screenshot({path:path.join(output,`${phase}-${width}-card.png`),animations:'disabled'});
+ if(process.env.CARD2042_SHOTS){
+  const panel=detail.locator('[data-card-tab-panel=comments]');
+  const scroll=detail.getByRole('tabpanel');
+  await scroll.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  await page.screenshot({path:path.join(output,`${phase}-web-history-${width}.png`),animations:'disabled'});
+  if(phase==='before')return;
+  const list=panel.getByTestId('card-check-items');
+  await expect(list).toContainText('화면 결과 1');
+  await expect(panel.locator('[data-evidence-type=image] img')).toBeVisible();
+  const metrics=await scroll.evaluate(el=>({scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,scrollTop:el.scrollTop,scrollHeight:el.scrollHeight}));
+  expect(metrics.scrollWidth).toBe(metrics.clientWidth);
+  await panel.locator('[data-evidence-type=image] img').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.screenshot({path:path.join(output,`${phase}-web-image-${width}.png`),animations:'disabled'});
+  const active=()=>page.evaluate(()=>({tag:document.activeElement?.tagName,label:document.activeElement?.getAttribute('aria-label'),text:document.activeElement?.textContent?.trim().slice(0,80)}));
+  const imageOpenFocus=await active();
+  await page.keyboard.press('Enter');
+  const imageAfterEnter={open:await page.getByRole('dialog').isVisible(),focus:await active()};
+  if(!imageAfterEnter.open)await panel.locator('[data-evidence-type=image] img').click();
+  await page.setViewportSize({width:width===390?1440:390,height:1000});
+  const imageAfterResize={open:await page.getByRole('dialog').isVisible(),box:await page.getByRole('dialog').boundingBox(),viewport:page.viewportSize()};
+  await page.screenshot({path:path.join(output,`${phase}-web-image-resize-${width}.png`),animations:'disabled'});
+  await page.setViewportSize({width,height:1000});
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const focusAfterClose=await page.evaluate(()=>({label:document.activeElement?.getAttribute('aria-label'),tag:document.activeElement?.tagName}));
+  await panel.locator('[data-item-id="1"] .v3-card-check-item-target').click();
+  const composer=detail.locator('textarea');
+  await expect(composer).toBeFocused();
+  await expect(detail.locator('.v3-card-target-notice')).toContainText('1');
+  await composer.fill('크기 변경 중인 글');
+  await composer.press('Enter');
+  const composerAfterEnter={value:await composer.inputValue(),target:await detail.locator('.v3-card-target-notice').count()};
+  await composer.press('Escape');
+  await page.waitForTimeout(300);
+  const detailAfterEscape=await detail.isVisible();
+  const composerAfterEscape={detailOpen:detailAfterEscape,value:detailAfterEscape?await composer.inputValue():null,target:detailAfterEscape?await detail.locator('.v3-card-target-notice').count():null,focus:await active()};
+  if(!detailAfterEscape){
+   await cardRow.getByRole('button',{name:`카드 ${card.title} 열기`,exact:true}).click();
+   await panel.locator('[data-item-id="1"] .v3-card-check-item-target').click();
+  }
+  await composer.fill('크기 변경 중인 글');
+  await page.setViewportSize({width:360,height:1000});
+  await expect(composer).toHaveValue('크기 변경 중인 글');
+  const measure=()=>scroll.evaluate(el=>{const row=el.querySelector('[data-card-tab-panel=comments] [data-item-id="1"]')!;const result=[...row.querySelectorAll('*')].find(n=>n.textContent?.startsWith('화면 결과 1:')&&n.children.length===0)!;const a=row.getBoundingClientRect(),b=result.getBoundingClientRect(),p=el.getBoundingClientRect();return {scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,scrollTop:el.scrollTop,row:{left:a.left,right:a.right},result:{left:b.left,right:b.right,scrollWidth:(result as HTMLElement).scrollWidth,clientWidth:(result as HTMLElement).clientWidth,lines:result.getClientRects().length},panel:{left:p.left,right:p.right}};});
+  const narrow=await measure();
+  expect(narrow.scrollWidth).toBe(narrow.clientWidth);
+  await page.keyboard.press('Tab');
+  const focusAfterTab=await page.evaluate(()=>({label:document.activeElement?.getAttribute('aria-label'),hidden:!!document.activeElement?.closest('[hidden]')}));
+  expect(focusAfterTab.hidden).toBe(false);
+  await page.setViewportSize({width,height:1000});
+  await expect(composer).toHaveValue('크기 변경 중인 글');
+  const originalWidth=await measure();
+  await panel.locator('[data-item-id="1"] [role=checkbox]').click();
+  await page.waitForTimeout(500);
+  const failure={alerts:await detail.locator('[role=alert]').allTextContents(),checked:await panel.locator('[data-item-id="1"] [role=checkbox]').getAttribute('aria-checked')};
+  await page.screenshot({path:path.join(output,`${phase}-web-error-${width}.png`),animations:'disabled'});
+  writeFileSync(path.join(output,`${phase}-web-${width}-metrics.json`),JSON.stringify({metrics,narrow,originalWidth,imageOpenFocus,imageAfterEnter,imageAfterResize,focusAfterClose,composerAfterEnter,composerAfterEscape,focusAfterTab,failure},null,2));
+  return;
+ }
  if(phase==='before')return;
  const input=detail.getByPlaceholder('커멘트',{exact:true});
  const sessionsRegion=detail.locator('[data-card-section=sessions]');

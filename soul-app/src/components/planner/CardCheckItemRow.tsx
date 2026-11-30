@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View, type TouchableOpacity } from 'react-native';
+import { Platform, StyleSheet, Text, View, type TouchableOpacity } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { CardCheckItem } from '../../api/cardTypes';
 import { formatCardTime } from '../../lib/card-check-item-summary';
@@ -148,12 +148,10 @@ export function CardCheckItemRow({
             <Text style={[styles.number, checked && styles.confirmedNumber]}>{item.id}</Text>
             <Text
               testID={`card-check-item-${item.id}-title`}
+              lineBreakStrategyIOS="hangul-word"
               numberOfLines={3}
-              style={[
-                styles.title,
-                item.display === 'todo' || checked ? styles.dimTitle : null,
-                item.display === 'dropped' ? styles.droppedTitle : null,
-              ]}
+              style={{...styles.title, ...(item.display === 'todo' || checked ? styles.dimTitle : {}),
+                ...(item.display === 'dropped' ? styles.droppedTitle : {}), ...(Platform.OS === 'web' ? { wordBreak: 'keep-all' as const } : {})}}
             >
               {item.title}
             </Text>
@@ -165,14 +163,14 @@ export function CardCheckItemRow({
       {rowExpanded ? (
         <View style={styles.details}>
           {item.display === 'changed' && item.reopened ? (
-            <View style={styles.changedReason}><Text style={styles.reopened}>{translate('cards:changedAfterConfirmation')}</Text><Text selectable style={styles.result} testID={`card-check-item-${item.id}-reopened`}>{item.reopened}</Text></View>
+            <View style={styles.changedReason}><Text style={styles.reopened}>{translate('cards:changedAfterConfirmation')}</Text><Text selectable lineBreakStrategyIOS="hangul-word" style={{...styles.result, ...(Platform.OS === 'web' ? { wordBreak: 'keep-all' as const } : {})}} testID={`card-check-item-${item.id}-reopened`}>{item.reopened}</Text></View>
           ) : null}
-          {item.result ? <Text selectable style={[styles.result, item.display === 'dropped' && styles.droppedResult]}>{item.result}</Text> : null}
+          {item.result ? <Text selectable lineBreakStrategyIOS="hangul-word" style={{...styles.result, ...(item.display === 'dropped' ? styles.droppedResult : {}), ...(Platform.OS === 'web' ? { wordBreak: 'keep-all' as const } : {})}}>{item.result}</Text> : null}
           {item.caveat ? <View testID={`card-check-item-${item.id}-caveat-row`} style={styles.caveatRow}>
             <View testID={`card-check-item-${item.id}-caveat-icon-frame`} style={styles.caveatIconFrame}>
               <Ionicons testID={`card-check-item-${item.id}-caveat-icon`} name="warning-outline" size={t.foundation.typography.meta.fontSize} color={t.colors.warningText} />
             </View>
-            <Text selectable style={styles.caveat} testID={`card-check-item-${item.id}-caveat`}>{item.caveat}</Text>
+            <Text selectable lineBreakStrategyIOS="hangul-word" style={{...styles.caveat, ...(Platform.OS === 'web' ? { wordBreak: 'keep-all' as const } : {})}} testID={`card-check-item-${item.id}-caveat`}>{item.caveat}</Text>
           </View> : null}
           {item.evidence.length ? (
             <View style={styles.evidence}>

@@ -42,8 +42,8 @@ export type CardQuestionHandlers = { portraitUri: string | null; onChoose(questi
 const PINNED_AT = '9999-12-31T00:00:00Z';
 const ENTRY_KIND_KEYS: Record<EntryType, string> = { request: 'cards:instructions', question: 'cards:question', answer: 'cards:answer', report: 'cards:report', comment: 'cards:comment' };
 
-export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseAnswer, commentsOnly = false, questionHandlers }: {
-  commentsOnly?: boolean; detail: CardDetail; onChooseAnswer(answer: string): void; questionHandlers?: CardQuestionHandlers;
+export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseAnswer, commentsOnly = false, questionHandlers, onToggleExpanded }: {
+  commentsOnly?: boolean; detail: CardDetail; onChooseAnswer(answer: string): void; questionHandlers?: CardQuestionHandlers; onToggleExpanded?(): void;
 }) {
   useTranslation();
   const catalog = useSessionStore((state) => state.sessions);
@@ -80,14 +80,14 @@ export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseA
   const renderItem = (item: TimelineItem) => {
     const author = catalog[item.sessionId ?? ''] ?? detail.sessions.find((session) => session.agentSessionId === item.sessionId) ?? assigned;
     return <TimelineMessage key={item.id} id={item.id} type={item.type} source={item.source} author={author}
-      cardId={detail.card.id} agentId={detail.card.assigneeAgentId} target={item.type === 'comment' && (item.source as CardComment).itemId != null ? cardItemTargetText((item.source as CardComment).itemId!, detail.card.items?.find(row => row.id === (item.source as CardComment).itemId)?.title) : undefined} onChooseAnswer={onChooseAnswer} questionView={item.questionView} questionHandlers={questionHandlers} collapseComment={!commentsOnly} />;
+      cardId={detail.card.id} agentId={detail.card.assigneeAgentId} target={item.type === 'comment' && (item.source as CardComment).itemId != null ? cardItemTargetText((item.source as CardComment).itemId!, detail.card.items?.find(row => row.id === (item.source as CardComment).itemId)?.title) : undefined} onChooseAnswer={onChooseAnswer} questionView={item.questionView} questionHandlers={questionHandlers} collapseComment={!commentsOnly} onToggleExpanded={onToggleExpanded} />;
   };
   if (commentsOnly) return <View testID="card-timeline" style={styles.timeline}>{items.filter(item => item.type === 'comment').map(renderItem)}</View>;
   const byId = new Map(items.map(item => [item.id, item]));
   const thread = buildThread(detail);
   return <View testID="card-timeline" style={styles.timeline}>{thread.flatMap((item, index) => {
     if (item.kind === 'milestone') return [<CardMilestone key={item.id} item={item} />];
-    if (item.kind === 'progress') return [<View key={item.id} style={index > 0 && thread[index - 1].kind === 'milestone' ? { marginTop: -t.uiSpacing.lg } : undefined}><CardProgress entries={item.entries} latest={item.latest} /></View>];
+    if (item.kind === 'progress') return [<View key={item.id} style={index > 0 && thread[index - 1].kind === 'milestone' ? { marginTop: -t.uiSpacing.lg } : undefined}><CardProgress entries={item.entries} latest={item.latest} onToggleExpanded={onToggleExpanded} /></View>];
     const ids = item.kind === 'request' ? ['request'] : item.kind === 'comments' ? item.comments.map(comment => `comment-${comment.id}`)
       : item.kind === 'report' ? [`report-${item.report.id}`] : [`question-${item.question.id}`, `answer-${item.question.id}`];
     return ids.flatMap(id => { const entry = byId.get(id); return entry ? [renderItem(entry)] : []; });
@@ -119,10 +119,10 @@ function makeEntry(id: string, type: EntryType, source: Source): Entry {
   }
 }
 
-const TimelineMessage = React.memo(function TimelineMessage({ id, type, source, author, cardId, agentId: fallbackAgentId, target, onChooseAnswer, questionView, questionHandlers, collapseComment }: {
+const TimelineMessage = React.memo(function TimelineMessage({ id, type, source, author, cardId, agentId: fallbackAgentId, target, onChooseAnswer, questionView, questionHandlers, collapseComment, onToggleExpanded }: {
   id: string; type: EntryType; source: Source; author?: Session; cardId: string; agentId: string | null; target?: string;
   onChooseAnswer(answer: string): void; questionView?: CardQuestionView; questionHandlers?: CardQuestionHandlers;
-  collapseComment: boolean;
+  collapseComment: boolean; onToggleExpanded?(): void;
 }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
@@ -153,7 +153,7 @@ const TimelineMessage = React.memo(function TimelineMessage({ id, type, source, 
   const message = entry.user ? <UserMessage event={event} session={session} messageKind={kind}>{body}</UserMessage>
     : <AssistantMessage rowInset="none" event={event} session={session} messageKind={kind} bubbleWidth={entry.report || newQuestion ? 'fill' : 'content'}>{body}</AssistantMessage>;
   return fold ? <TouchableWithoutFeedback testID={`card-fold-${entry.id}`} accessibilityRole="button" accessibilityLabel={`${entry.id} ${label}`}
-    onPress={() => setExpanded((old) => !old)}><View>{message}</View></TouchableWithoutFeedback> : message;
+    onPress={() => { onToggleExpanded?.(); setExpanded((old) => !old); }}><View>{message}</View></TouchableWithoutFeedback> : message;
 });
 
 function TimelineBody({ cardId, entry, target, expanded, onChooseAnswer, measureText, fold, onOverflow }: { cardId: string; entry: Entry; target?: string; expanded: boolean; onChooseAnswer(answer: string): void; measureText: boolean; fold: boolean; onOverflow(value: boolean): void }) {

@@ -18,7 +18,7 @@ export function CardNotes({brief,notes,sessions=[],portraitUrl,userPortraitUrl,o
  return <div className="v3-card-notes" data-testid="card-notes">
   <section className="v3-card-note-brief">
    <h3>{t("cards.handoffSummary")}</h3>
-   <div className="v3-card-note-frame">{brief?<MarkdownContent content={brief} codeBlockLayout="document" onImageClick={onImageClick}/>:<p className="v3-detail-empty">{t("cards.noHandoffSummary")}</p>}</div>
+   <div className="v3-card-note-frame" data-v3-selectable-content="true">{brief?<MarkdownContent content={brief} codeBlockLayout="document" onImageClick={onImageClick}/>:<p className="v3-detail-empty">{t("cards.noHandoffSummary")}</p>}</div>
   </section>
   <section className="v3-card-notes-list" aria-label={t("cards.notes")}>
    <div className="v3-detail-section-head"><h3>{t("cards.notes")}</h3></div>
@@ -31,7 +31,7 @@ export function CardNotes({brief,notes,sessions=[],portraitUrl,userPortraitUrl,o
     return <div className="v3-card-note-row v3-card-note-frame" key={note.id} data-card-note-id={note.id} data-card-note-session={note.sessionId??undefined}>
      <ProfileAvatar role={agent?"assistant":"user"} hasPortrait={Boolean(portrait)} portraitUrl={portrait} fallbackEmoji={agent?"🤖":"👤"}/>
      <div className="v3-card-note-content"><div className="v3-card-note-header"><strong>{author}</strong><time dateTime={note.createdAt}>{formatTime(note.createdAt,i18n.language)}</time></div>
-      <MarkdownContent content={note.body} onImageClick={onImageClick}/></div>
+      <div data-v3-selectable-content="true"><MarkdownContent content={note.body} onImageClick={onImageClick}/></div></div>
     </div>;
    })}
   </section>
