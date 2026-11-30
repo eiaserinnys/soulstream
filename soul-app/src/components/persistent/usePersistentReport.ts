@@ -1,5 +1,6 @@
 import { useOptionalLayoutContinuity } from '../../navigation/LayoutContinuityContext';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import type { ApiClient } from '../../api/client';
 import { CARD_ENTRY_KEY_PREFIX, CARD_QUESTION_KEY_PREFIX, EMPTY_REPORT, type PersistentReportEntry } from '../../../../packages/wire-schema/src/persistent_report';
 import { pendingReportReply, reportSendContext, type ReportReplyDraft } from '../../lib/persistent-report';
@@ -23,12 +24,12 @@ const isCardBoardEntry = (entry: PersistentReportEntry) =>
 
 export function usePersistentReport(sessionId: string | undefined, enabled: boolean, api: ApiClient | null,
   snapshot: PersistentReportEntry[] | undefined, pending: PendingOptimisticEvent | undefined,
-  projectEntries?: (entries: PersistentReportEntry[]) => PersistentReportEntry[]) {
+  projectEntries?: (entries: PersistentReportEntry[]) => PersistentReportEntry[], suppressAutoFocus = false) {
   const live = useSessionStore(state => enabled && sessionId ? state.persistentReportsBySession[sessionId]?.entries : undefined);
   const server = enabled ? live ?? snapshot ?? EMPTY_REPORT : EMPTY_REPORT;
   const continuity = useOptionalLayoutContinuity();
   const memoryKey = JSON.stringify(['pas', sessionId]);
-  const saved = continuity?.getViewState<{ reportKey?: string; reportIndex?: number }>(memoryKey);
+  const saved = continuity?.getViewState<{ reportKey?: string; reportIndex?: number; reportKeys?: string[] }>(memoryKey);
   const [view, setView] = useState<{ sessionId: string | undefined; key?: string; index: number;
     dismissals: Map<string, Promise<boolean>> }>({ sessionId, key: saved?.reportKey, index: saved?.reportIndex ?? 0, dismissals: new Map() });
   if (view.sessionId !== sessionId) setView({ sessionId, key: saved?.reportKey, index: saved?.reportIndex ?? 0, dismissals: new Map() });
@@ -63,6 +64,67 @@ export function usePersistentReport(sessionId: string | undefined, enabled: bool
   const entries = reply ? heldEntries.map(entry => entry.key === reply.key && entry.kind === 'ask' && entry.state === 'open'
     ? { ...entry, state: 'answered' as const, answer: reply.option } : entry) : heldEntries;
 
+  const latest = useRef({ sessionId, server, entries, suppressAutoFocus });
+  latest.current = { sessionId, server, entries, suppressAutoFocus };
+  const boards = useRef(new Map<string, PersistentReportEntry[]>());
+  if (sessionId) boards.current.set(sessionId, server);
+  const windowRef = useRef<{ seen: Set<string>; deadline: number; observed: PersistentReportEntry[] } | null>(null);
+  const background = useRef(AppState.currentState === 'background');
+  const focusNewQuestion = useCallback((seen: Set<string>) => {
+    const current = latest.current;
+    if (current.suppressAutoFocus) return false;
+    let target: PersistentReportEntry | undefined;
+    for (const entry of current.entries) {
+      if (entry.key.startsWith(CARD_QUESTION_KEY_PREFIX) && entry.state === 'open' && !seen.has(entry.key)
+        && (!target || Date.parse(entry.updated_at) >= Date.parse(target.updated_at))) target = entry;
+    }
+    if (!target) return false;
+    const next = current.entries.findIndex(entry => entry.key === target.key);
+    continuity?.setViewState(memoryKey, { ...continuity.getViewState<object>(memoryKey), reportKey: target.key, reportIndex: next });
+    setAnsweredHold(null);
+    setView(view => ({ ...view, key: target.key, index: next }));
+    return true;
+  }, [continuity, memoryKey]);
+
+  useEffect(() => {
+    if (!enabled || !sessionId) return;
+    const remember = () => {
+      continuity?.setViewState(memoryKey, { ...continuity.getViewState<object>(memoryKey), reportKeys: (boards.current.get(sessionId) ?? []).map(entry => entry.key) });
+    };
+    const resume = () => {
+      const seen = new Set(continuity?.getViewState<{ reportKeys?: string[] }>(memoryKey)?.reportKeys ?? []);
+      windowRef.current = { seen, deadline: Date.now() + 30_000, observed: latest.current.server };
+      if (latest.current.suppressAutoFocus) windowRef.current = null;
+      else focusNewQuestion(seen);
+    };
+    if (!background.current) resume();
+    const subscription = AppState.addEventListener('change', next => {
+      if (next === 'background' && !background.current) {
+        remember();
+        windowRef.current = null;
+        background.current = true;
+      } else if (next === 'active' && background.current) {
+        background.current = false;
+        resume();
+      }
+    });
+    return () => {
+      if (!background.current) remember();
+      windowRef.current = null;
+      subscription.remove();
+    };
+  }, [sessionId, enabled, continuity, memoryKey, focusNewQuestion]);
+
+  useEffect(() => {
+    const window = windowRef.current;
+    if (!window) return;
+    if (suppressAutoFocus || Date.now() > window.deadline) windowRef.current = null;
+    else if (server !== window.observed) {
+      focusNewQuestion(window.seen);
+      windowRef.current = null;
+    }
+  }, [server, suppressAutoFocus, focusNewQuestion]);
+
   return {
     entries, index, server,
     /** 지금 붙든 장이 「답 받음」으로 확정되었으면 그 key. 잠정 붙들기이거나 없으면 null. */
@@ -92,6 +154,7 @@ export function usePersistentReport(sessionId: string | undefined, enabled: bool
         && !current.confirmed ? null : current);
     },
     select(index: number) {
+      windowRef.current = null;
       const next = Math.max(0, Math.min(entries.length - 1, index));
       if (answeredHold && answeredHold.sessionId === sessionId && entries[next]?.key !== answeredHold.key) setAnsweredHold(null);
       continuity?.setViewState(memoryKey, { ...continuity.getViewState<object>(memoryKey), reportKey: entries[next]?.key, reportIndex: next });
