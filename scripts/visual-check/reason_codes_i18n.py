@@ -39,17 +39,17 @@ const preset = (id, label, extra = {}) => ({ id, label, backend: "claude", avail
   resets_at: null, usage_warning: false, ...extra });
 const card = { id: "card-reason", number: 61, folderId: "release", title: "Release check", request: "", brief: "", attachments: [],
   status: "todo", blockedKind: null, blockedDetail: null, positionKey: "a", queuePositionKey: null, assigneeKind: "agent",
-  assigneeAgentId: "roselin", assigneeUserId: null, assigneeSessionId: null, nodeId, modelPreset: "claude-opus", version: 1,
+  assigneeAgentId: "roselin", assigneeUserId: null, assigneeSessionId: null, nodeId, modelPreset: "model-a", version: 1,
   archived: false, createdAt: later(-60), updatedAt: later(-60) };
 const assignment = { nodes: [{ nodeId, status: "connected" }], agents: [{ id: "roselin", name: "Roselin", backend: "claude" }],
-  modelPresetCatalog: { status: "ready", nodeId, presets: [preset("claude-opus", "Claude Opus")] } };
+  modelPresetCatalog: { status: "ready", nodeId, presets: [preset("model-a", "Model A")] } };
 const reasonCatalog = { status: "ready", nodeId, presets: [
-  preset("claude-sonnet", "Claude Sonnet"),
-  preset("claude-opus", "Claude Opus", { available: false, reason: "limit_rejected", reason_window: "five_hour",
+  preset("model-b", "Model B"),
+  preset("model-a", "Model A", { available: false, reason: "limit_rejected", reason_window: "five_hour",
     quota_label: null, reason_label: "5시간 한도 거부 중", resets_at: later(180) }),
-  preset("claude-fable", "Claude Fable", { reason: "quota_exhausted", reason_window: "seven_day", quota_label: "Fable",
+  preset("model-c", "Model C", { reason: "quota_exhausted", reason_window: "seven_day", quota_label: "Fable",
     reason_label: "7일 (Fable) 사용량 제한", resets_at: later(2 * 24 * 60) }),
-  preset("glm", "GLM", { available: false, reason: "env_unresolved", reason_label: "키 미설정" }),
+  preset("model-d", "Model D", { available: false, reason: "env_unresolved", reason_label: "키 미설정" }),
 ] };
 
 function Fixture() {
@@ -70,9 +70,9 @@ REFUSALS = {
     "settings": lambda resets: {"code": "CARD_EXECUTION_SETTINGS_REQUIRED", "message": SETTINGS, "reason": "settings_missing"},
     "model": lambda resets: {
         "code": "CARD_EXECUTION_SETTINGS_REQUIRED",
-        "message": f"Model preset 'claude-opus' is unavailable on node eiaserinnys: 5시간 한도 거부 중 (resets_at: {resets})",
+        "message": f"Model preset 'model-a' is unavailable on node eiaserinnys: 5시간 한도 거부 중 (resets_at: {resets})",
         "reason": "model_preset_unavailable",
-        "params": {"preset_id": "claude-opus", "node_id": "eiaserinnys", "availability_reason": "limit_rejected",
+        "params": {"preset_id": "model-a", "node_id": "eiaserinnys", "availability_reason": "limit_rejected",
                    "reason_window": "five_hour", "quota_label": None, "resets_at": resets},
     },
 }
@@ -83,9 +83,9 @@ EXPECTED = {
         "ko": ["저장했지만 시작하지 못했습니다: " + SETTINGS],
     },
     "model": {
-        "en": ["Model preset 'claude-opus' is unavailable on node eiaserinnys: Rejected by 5-hour limit (resets "],
-        "ja": ["ノードeiaserinnysではモデルプリセット「claude-opus」を利用できません（5時間の上限により拒否中、"],
-        "ko": ["저장했지만 시작하지 못했습니다: Model preset 'claude-opus' is unavailable on node eiaserinnys: 5시간 한도 거부 중 (resets_at: "],
+        "en": ["Model preset 'model-a' is unavailable on node eiaserinnys: Rejected by 5-hour limit (resets "],
+        "ja": ["ノードeiaserinnysではモデルプリセット「model-a」を利用できません（5時間の上限により拒否中、"],
+        "ko": ["저장했지만 시작하지 못했습니다: Model preset 'model-a' is unavailable on node eiaserinnys: 5시간 한도 거부 중 (resets_at: "],
     },
     "models": {
         "en": ["Rejected by 5-hour limit · Resets", "7-day Fable used up · Resets", "Key not set"],
@@ -129,7 +129,7 @@ def capture(browser, url, locale, width, out, shots):
     page = context.new_page()
     resets = (datetime.now(timezone.utc) + timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     state = {"case": "settings", "resets": resets, "card": {"id": "card-reason", "version": 2, "folderId": "release",
-             "nodeId": "eiaserinnys", "assigneeAgentId": "roselin", "modelPreset": "claude-opus"}}
+             "nodeId": "eiaserinnys", "assigneeAgentId": "roselin", "modelPreset": "model-a"}}
     routes(page, state)
 
     def save(name):
