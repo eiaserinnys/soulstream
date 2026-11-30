@@ -71,7 +71,11 @@ import { sessionDeleteTransportFromRouteOptions } from "../session/session_delet
 import { createLiveSessionWorkspaceProvider } from "./live_session_workspace_provider.js";
 import type { SessionWorkspaceRouteOptions } from "../session/session_workspace_routes.js";
 import { createLiveDashboardAccessProvider } from "./live_dashboard_access_provider.js";
-import { createLiveExecuteProxyRouteProvider } from "./live_execute_proxy_route_provider.js";
+import {
+  createLiveExecuteProxyRouteProvider,
+  movePersistentSessionToRunNode,
+  type LiveExecuteProxyRouteProviderOptions,
+} from "./live_execute_proxy_route_provider.js";
 import {
   createLiveNodeClaudeAuthRouteProviders,
   type LiveNodeClaudeAuthRouteProviderBundle,
@@ -481,6 +485,48 @@ export function createLiveOrchestratorProviderBundle(
         },
       });
 
+  const executeProxyOptions: LiveExecuteProxyRouteProviderOptions = {
+    registry: options.runtimeServices.registry,
+    router: options.runtimeServices.sessionRouter,
+    bridge: options.runtimeServices.sessionBridge,
+    sessionEventHub: options.runtimeServices.sessionEventHub,
+    modelPresetAvailability,
+    modelCatalog: options.modelCatalog,
+    ...(options.dbSqlResolver === undefined ? {} : {
+      persistentResume: {
+        getSession: async (sessionId: string) => {
+          const sql = await options.dbSqlResolver!.resolveSql();
+          const rows = await sql<Record<string, unknown>[]>`SELECT * FROM session_get(${sessionId})`;
+          return rows[0] ?? null;
+        },
+        updateSession: async (input) => {
+          const sql = await options.dbSqlResolver!.resolveSql();
+          await sql`
+            UPDATE sessions SET node_id = ${input.nodeId},
+              model_preset = ${input.modelPreset}, model = ${input.model},
+              reasoning_effort = ${input.reasoningEffort},
+              claude_session_id = ${input.claudeSessionId},
+              metadata = ${sql.json(input.metadata)}
+            WHERE session_id = ${input.sessionId}
+          `;
+        },
+        listAgentProfiles: async (nodeId: string) =>
+          await nodeAgentProfileProviders.nodeAgentProfileRoutes.provider.listAgentProfiles(nodeId) as
+            Record<string, unknown> | undefined,
+      },
+    }),
+    ...(attachmentInputAdmission === undefined ? {} : {
+      admitAttachmentInput: (request, input) => attachmentInputAdmission.forRequest(
+        request ?? { headers: {} } as FastifyRequest,
+        input,
+      ),
+    }),
+  };
+  // Web and app chat resume a resting PAS through intervene, so the saved run node applies there too.
+  const moveToPersistentRunNode = executeProxyOptions.persistentResume === undefined
+    ? undefined
+    : (sessionId: string) => movePersistentSessionToRunNode(executeProxyOptions, sessionId);
+
   return {
     agentProfileRoutes: {
       repository: options.dependencies.dbCatalogRepository.agentProfileRepository,
@@ -647,6 +693,7 @@ export function createLiveOrchestratorProviderBundle(
         });
       },
       attachmentInputAdmission?.forRequest,
+      moveToPersistentRunNode,
     ),
     cogitoRoutes: {
       ...cogitoProviders.cogitoRoutes,
@@ -654,43 +701,7 @@ export function createLiveOrchestratorProviderBundle(
     },
     configProviders,
     executeProxyRoutes: {
-      provider: createLiveExecuteProxyRouteProvider({
-        registry: options.runtimeServices.registry,
-        router: options.runtimeServices.sessionRouter,
-        bridge: options.runtimeServices.sessionBridge,
-        sessionEventHub: options.runtimeServices.sessionEventHub,
-        modelPresetAvailability,
-        modelCatalog: options.modelCatalog,
-        ...(options.dbSqlResolver === undefined ? {} : {
-          persistentResume: {
-            getSession: async (sessionId: string) => {
-              const sql = await options.dbSqlResolver!.resolveSql();
-              const rows = await sql<Record<string, unknown>[]>`SELECT * FROM session_get(${sessionId})`;
-              return rows[0] ?? null;
-            },
-            updateSession: async (input) => {
-              const sql = await options.dbSqlResolver!.resolveSql();
-              await sql`
-                UPDATE sessions SET node_id = ${input.nodeId},
-                  model_preset = ${input.modelPreset}, model = ${input.model},
-                  reasoning_effort = ${input.reasoningEffort},
-                  claude_session_id = ${input.claudeSessionId},
-                  metadata = ${sql.json(input.metadata)}
-                WHERE session_id = ${input.sessionId}
-              `;
-            },
-            listAgentProfiles: async (nodeId: string) =>
-              await nodeAgentProfileProviders.nodeAgentProfileRoutes.provider.listAgentProfiles(nodeId) as
-                Record<string, unknown> | undefined,
-          },
-        }),
-        ...(attachmentInputAdmission === undefined ? {} : {
-          admitAttachmentInput: (request, input) => attachmentInputAdmission.forRequest(
-            request ?? { headers: {} } as FastifyRequest,
-            input,
-          ),
-        }),
-      }),
+      provider: createLiveExecuteProxyRouteProvider(executeProxyOptions),
     },
     nodeAgentProfileRoutes: {
       ...nodeAgentProfileProviders.nodeAgentProfileRoutes,

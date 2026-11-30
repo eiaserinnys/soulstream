@@ -85,6 +85,8 @@ export type SessionActionCommandRouteOptions =
     acceptPersistentReportReply?: (sessionId: string, context: unknown, callerInfo: JsonObject | undefined, request: FastifyRequest | ServiceCaller) =>
       Promise<{ handled: boolean; failure?: { status: number; body: unknown } } | undefined>;
     onHumanSessionInput?: (targetSessionId: string, text: string, callerInfo: JsonObject | undefined) => Promise<void>;
+    /** Moves a resting PAS to the node its saved default model names, so the message resumes it there. */
+    moveToPersistentRunNode?: (targetSessionId: string) => Promise<void>;
     /** Session folder ACL for the HTTP handlers only (not the shared MCP body). */
     accessProvider?: SessionRequestAccessGuard;
   };
@@ -319,6 +321,8 @@ export async function executeSessionIntervention(
     if (reply?.failure) return { status: reply.failure.status, body: reply.failure.body };
     if (reply?.handled) return cardQuestionAnsweredResponse(targetSessionId);
   }
+  // Before attachments and routing pick the node the message goes to.
+  await options.moveToPersistentRunNode?.(targetSessionId);
   const admitted = await admitAttachmentInput(options, caller, payload.value);
   if ("response" in admitted) return admitted.response;
   const durable = await admitDurableHumanIntervention(options, admitted.payload);
