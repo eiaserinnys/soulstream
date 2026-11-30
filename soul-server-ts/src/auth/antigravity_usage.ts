@@ -116,26 +116,30 @@ function limitsFromOutput(output: string): ProviderLimits {
     const events = output.split(/\r?\n/).filter((line) => line.trim()).map((line) => JSON.parse(line));
     const command = events.find((event) => event.event === "command_result" && event.command?.name === "usage")?.command;
     const group = command?.data?.groups?.find((entry: { name: string }) => entry.name === "Gemini Models");
-    const quotas: ProviderQuota[] = ["5h", "weekly"].map((window) => {
+    const quotas: ProviderQuota[] = ["5h", "weekly"].flatMap((window) => {
       const bucket = group?.buckets?.find((entry: { window: string }) => entry.window === window);
+      // 주간 한도가 바닥나면 agy는 5시간 칸을 disabled로 내리고 reset_time을 빼고 보낸다(261130, 카드 #1995).
+      // 그 칸은 지금 적용되지 않는 한도이므로 빼고, 주간 칸은 어떤 경우에도 있어야 한다.
+      if (window === "5h" && bucket?.disabled === true) return [];
       const fraction = bucket?.remaining_fraction;
       const resetAt = Date.parse(bucket?.reset_time) / 1000;
       if (typeof fraction !== "number" || !Number.isFinite(fraction) || fraction < 0 || fraction > 1 || !Number.isFinite(resetAt)) {
         throw new Error("Invalid bucket");
       }
-      return {
+      return [{
         id: `antigravity:gemini:${window}`, label: window === "weekly" ? "7일" : "5시간", window: window === "weekly" ? "7d" : "5h",
         unit: null, used: null, remaining: null, limit: null, model: null,
         remainingPercent: 100 * fraction, usedPercent: 100 * (1 - fraction), resetAt,
         source: "agy:/usage", purpose: "execution",
-      };
+      }];
     });
     const weekly = quotas.find(quota => quota.window === "7d")!;
-    const short = quotas.find(quota => quota.window === "5h")!;
+    const short = quotas.find(quota => quota.window === "5h");
     return {
       ...emptyLimits("auto"), source: "agy:/usage", sourceKind: "remote", observedAt: new Date().toISOString(),
       weeklyUsedPercent: weekly.usedPercent, weeklyResetAt: weekly.resetAt,
-      shortUsedPercent: short.usedPercent, shortResetAt: short.resetAt, shortWindowMinutes: 300, quotas,
+      shortUsedPercent: short?.usedPercent ?? null, shortResetAt: short?.resetAt ?? null,
+      shortWindowMinutes: short ? 300 : null, quotas,
     };
   } catch {
     throw new Error("Invalid Antigravity /usage response");
