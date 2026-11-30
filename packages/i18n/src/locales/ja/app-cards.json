@@ -1,0 +1,165 @@
+{
+  "author": {
+    "assignee": "担当"
+  },
+  "item": {
+    "target": "対象：{{id}} {{title}}",
+    "targetUntitled": "対象：{{id}}"
+  },
+  "checkItem": {
+    "unconfirm": "確認を解除",
+    "evidence": "項目{{id}}の証拠{{index}}",
+    "saving": "保存中",
+    "confirmedGroup_one": "確認済み{{count}}件",
+    "confirmedGroup_other": "確認済み{{count}}件"
+  },
+  "composer": {
+    "comingSoonTitle": "近日対応",
+    "comingSoonBody": "担当セッションがつながると添付できます。",
+    "sendComment": "コメントを送信",
+    "sendAnswer": "回答を送信",
+    "releaseTarget": "対象を解除",
+    "quickAssign": "一行で任せる",
+    "task": "任せる作業",
+    "assignCard": "カードを任せる",
+    "chooseTarget": "フォルダー・ノード・エージェント・モデルを選択",
+    "chooseAssignee": "担当を選択",
+    "startPlaceholder": "何を始めますか？",
+    "collapse": "新しい会話の入力欄を折りたたむ",
+    "startFailed": "セッションを開始できませんでした"
+  },
+  "create": {
+    "cancel": "カードの作成をキャンセル",
+    "saveFailed": "カードを保存できませんでした。入力内容は残っています。もう一度保存してください。",
+    "saveUnconfirmed": "保存結果を確認できませんでした。同じ内容でもう一度保存して結果を確認します。",
+    "folder": "保存先",
+    "chooseFolder": "カードのフォルダーを選択",
+    "required": "必須",
+    "titlePlaceholder": "タイトル",
+    "request": "依頼",
+    "uploadFailed": "添付ファイルをアップロードできませんでした。削除するか、選び直してください。",
+    "selectNodeToAttach": "ファイルを添付するには実行ノードを選択してください。",
+    "targetOptional": "実行先（任意）",
+    "change": "変更 ›",
+    "targetLater": "実行先はカードを開始するときに選択できます。"
+  },
+  "target": {
+    "title": "実行先",
+    "choose": "実行先を選択",
+    "hint": "ノード、エージェント、モデルを選びます",
+    "confirm": "実行先を確定"
+  },
+  "assignment": {
+    "title": "任せる相手",
+    "modelUnavailable": "選択したモデルはこのノードでは使えません。"
+  },
+  "board": {
+    "cardMenu": "カードメニュー",
+    "menu": "ボードメニュー",
+    "closeExpanded": "ボードの拡大表示を閉じる",
+    "currentFolderTitle": "このフォルダー・カード",
+    "allTitle": "すべて・カード",
+    "reload": "ボードを再読み込み",
+    "moveCancelled": "カードの移動をキャンセルしました",
+    "moveCancelledHint": "別の段階のレーンの上で放してください。"
+  },
+  "row": {
+    "summary": "{{title}}、カードの概要",
+    "detail": "{{title}}、カードの詳細",
+    "latestReport": "最新の報告",
+    "latestInstruction": "最新の指示"
+  },
+  "postit": {
+    "pending": "カードを変更中です。",
+    "assigneeDetail": "{{title}}、担当の詳細",
+    "noActivity": "まだ指示や報告がありません。"
+  },
+  "detail": {
+    "card": "カード",
+    "changeStatus": "状態を変更",
+    "changeFolder": "フォルダーを変更",
+    "changeAssignee": "担当を変更",
+    "changeNode": "ノードを変更",
+    "changeModel": "モデルを変更",
+    "noItems": "確認項目がありません。",
+    "settingsSaveFailed": "実行設定を保存できませんでした。"
+  },
+  "notes": {
+    "emptyBrief": "まだ経過がありません。"
+  },
+  "now": {
+    "latest": "最新の状況"
+  },
+  "question": {
+    "myInitial": "私",
+    "assigneeInitial": "担",
+    "attachment": "確認する資料{{index}}"
+  },
+  "report": {
+    "capture": "報告のキャプチャ{{index}}"
+  },
+  "statusMenu": {
+    "colorHeading": "カードの色",
+    "moveHeading": "状態の変更",
+    "reload": "再読み込み",
+    "reloadCard": "カードを再読み込み",
+    "savingColor": "色を保存中…",
+    "colorBack": "色の選択から戻る",
+    "moveTo": "「{{status}}」に移動",
+    "close": "状態メニューを閉じる"
+  },
+  "completed": {
+    "startPlaceholder": "開始日 YYYY-MM-DD",
+    "endPlaceholder": "終了日 YYYY-MM-DD",
+    "reload": "完了カードを再読み込み"
+  },
+  "folder": {
+    "search": "フォルダーを検索",
+    "sessionInfo": "セッション情報",
+    "sessionLoading": "セッションの詳細を読み込み中です。",
+    "sessionError": "セッションの詳細を読み込めませんでした。",
+    "closeSessionPanel": "セッションパネルを閉じる",
+    "linkChecking": "フォルダーとの接続を確認中です。",
+    "linkError": "フォルダーとの接続を確認できませんでした。",
+    "retryLink": "フォルダーとの接続を再試行",
+    "unlinked": "このセッションはフォルダーに接続されていないため、チャットのみ表示します。",
+    "backToDetail": "詳細に戻る",
+    "closeChat": "チャットを閉じる",
+    "fileUrlError": "ファイルのアドレスを読み込めませんでした。",
+    "fluxCard": "Fluxカード",
+    "fluxCardError": "Fluxカードを読み込めませんでした。"
+  },
+  "session": {
+    "requestedBy": "{{name}}の依頼",
+    "delegated": "委任された依頼"
+  },
+  "error": {
+    "cardChange": "カードを変更できませんでした",
+    "commentSave": "コメントを保存できませんでした",
+    "itemConfirm": "項目を確認できませんでした",
+    "chooseTarget": "ノード・エージェント・モデルを選択してください。",
+    "savedCardUnconfirmed": "保存したカードを確認できませんでした。",
+    "executionSettingsRequired": "実行設定を入力してください。",
+    "sameStage": "すでにこの段階です。",
+    "saving": "このカードを保存中です。",
+    "moveCancelled": "カードの移動がキャンセルされました。",
+    "statusChanged": "カードの状態が変わりました。最新の状態を確認してください。",
+    "missingCard": "保存結果にカードがありません。最新の状態をもう一度確認してください。",
+    "noServer": "サーバー接続の設定がありません。",
+    "sessionCardLookup": "セッションに接続されたカードを確認できませんでした。{{detail}}"
+  },
+  "pasReport": {
+    "window": "報告ウィンドウ",
+    "noAgenda": "承認が必要な案件はありません。",
+    "cardError": "カードを読み込めませんでした。",
+    "retryCard": "カードの読み込みを再試行",
+    "cardListError": "カード一覧を読み込めなかったため、進行中と保留のカードを確認できません。",
+    "retryCardList": "カード一覧の読み込みを再試行",
+    "originalRequest": "元の依頼",
+    "spoken": "発言の記録",
+    "answerFailed": "回答を送信できませんでした。",
+    "notConnected": "サーバーに接続していません。",
+    "snoozeFailed": "回答を延期できませんでした。",
+    "unsnoozeFailed": "延期を解除できませんでした。"
+  }
+}

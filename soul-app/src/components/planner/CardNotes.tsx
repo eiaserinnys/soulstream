@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 import type { CardComment } from '../../api/cardTypes';
 import type { Session } from '../../api/types';
@@ -19,6 +20,7 @@ export function CardNotes({ brief, notes, sessions, assigneeSessionId }: {
   notes: CardComment[];
   sessions: Session[];
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const [olderExpanded, setOlderExpanded] = useState(false);
@@ -30,15 +32,15 @@ export function CardNotes({ brief, notes, sessions, assigneeSessionId }: {
   return (
     <View testID="card-notes" style={styles.container}>
       <View style={styles.brief}>
-        <Text style={styles.sectionTitle}>인계 요약</Text>
+        <Text style={styles.sectionTitle}>{translate('cards:handoffSummary')}</Text>
         <View testID="card-brief-frame" style={styles.recordFrame}>
-          <PlannerMarkdownText markdown={brief || '아직 경과가 없습니다.'} variant="note" />
+          <PlannerMarkdownText markdown={brief || translate('app-cards:notes.emptyBrief')} variant="note" />
         </View>
       </View>
       {older.length ? (
         <View>
           <PlannerSectionHeader
-            title={`앞선 노트 ${older.length}건`}
+            title={translate('cards:earlierNotesCount', { count: older.length })}
             variant="compact"
             expanded={olderExpanded}
             onToggle={() => setOlderExpanded((value) => !value)}
@@ -54,6 +56,7 @@ export function CardNotes({ brief, notes, sessions, assigneeSessionId }: {
 }
 
 function NoteMessage({ note, sessions, assigneeSessionId }: { note: CardComment; sessions: Session[]; assigneeSessionId?: string | null }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeNoteStyles(t), [t]);
   const author = sessions.find((session) => session.agentSessionId === note.sessionId)
@@ -69,7 +72,7 @@ function NoteMessage({ note, sessions, assigneeSessionId }: { note: CardComment;
       <View style={styles.content}>
         <View style={styles.header}>
           <Text style={styles.name} numberOfLines={1}>{resolveSessionAgentLabel(author)}</Text>
-          {assigneeSessionId && note.sessionId === assigneeSessionId ? <Text style={styles.owner}>담당</Text> : null}
+          {assigneeSessionId && note.sessionId === assigneeSessionId ? <Text style={styles.owner}>{translate('app-cards:author.assignee')}</Text> : null}
           <Text style={styles.time}>{formatCardTime(note.createdAt)}</Text>
         </View>
         <PlannerMarkdownText markdown={note.body} variant="note" />

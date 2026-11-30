@@ -1,6 +1,7 @@
 // 카드 #1871: PAS 결재형 보고 창(C안 「시간순 통합 사건 스레드」). 폰 화면과 태블릿 겹침이 같은 부품을 쓴다.
 // 820pt 이상은 왼쪽 고정 레일, 그 아래는 머리줄 「안건 목록」 단추로 여는 서랍이 같은 세로 행을 그린다.
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTokens, type DesignTokens } from '../../theme';
@@ -29,6 +30,7 @@ export interface PasReportWindowProps extends PasReportWindowInput {
 
 export const PasReportWindow = forwardRef<PasReportWindowHandle, PasReportWindowProps>(function PasReportWindow(props, ref) {
   const { onClose, onOpenCard, onLayersChange } = props;
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const controller = usePasReportWindow(props);
@@ -62,16 +64,16 @@ export const PasReportWindow = forwardRef<PasReportWindowHandle, PasReportWindow
       <Ionicons name={icon} size={t.iconSize.navigation} color={disabled ? t.colors.textPlaceholder : t.colors.textPrimary} />
     </LiquidGlassButton>;
   return <AppKeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.root}>
-    <View testID="pas-report-window" accessibilityLabel="보고 창" style={styles.root}>
+    <View testID="pas-report-window" accessibilityLabel={translate('app-cards:pasReport.window')} style={styles.root}>
       <View testID="pas-report-header" style={styles.header}>
         <View style={styles.heading}>
           {active?.number != null ? <Text style={styles.number}>#{active.number}</Text> : null}
-          <Text testID="pas-report-title" accessibilityRole="header" numberOfLines={1} style={styles.title}>{active?.title || '보고 창'}</Text>
+          <Text testID="pas-report-title" accessibilityRole="header" numberOfLines={1} style={styles.title}>{active?.title || translate('app-cards:pasReport.window')}</Text>
         </View>
         <View style={styles.tools}>
-          {wide ? null : iconButton('pas-report-open-rail', '안건 목록', 'list-outline', () => setDrawerRequested(value => !value), false, drawerOpen)}
-          {iconButton('pas-report-open-card', '카드 패널 열기', 'albums-outline', () => { if (active) onOpenCard(active.cardId); }, !active)}
-          {iconButton('pas-report-close', '보고 창 닫기', 'close', onClose)}
+          {wide ? null : iconButton('pas-report-open-rail', translate('persistent:thread.agendas'), 'list-outline', () => setDrawerRequested(value => !value), false, drawerOpen)}
+          {iconButton('pas-report-open-card', translate('persistent:thread.openCardPanel'), 'albums-outline', () => { if (active) onOpenCard(active.cardId); }, !active)}
+          {iconButton('pas-report-close', translate('persistent:thread.closeReport'), 'close', onClose)}
         </View>
       </View>
       <View style={styles.body}>
@@ -81,7 +83,7 @@ export const PasReportWindow = forwardRef<PasReportWindowHandle, PasReportWindow
           <PasReportDecideBox controller={controller} ui={ui} />
         </View>
         {drawerOpen ? <>
-          <Pressable testID="pas-report-drawer-scrim" accessibilityRole="button" accessibilityLabel="안건 목록 닫기"
+          <Pressable testID="pas-report-drawer-scrim" accessibilityRole="button" accessibilityLabel={translate('persistent:thread.closeAgenda')}
             onPress={() => setDrawerRequested(false)} style={styles.scrim} />
           <View testID="pas-report-drawer" style={styles.drawer}>{rail}</View>
         </> : null}

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import type { CardCheckItem } from '../../api/cardTypes';
 import { useTokens } from '../../theme';
@@ -26,6 +27,7 @@ export function CardCheckItems({
   onRecentConfirmation(itemId: number, confirmed: boolean): void;
   paneWidth: number;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   const [confirmedExpanded, setConfirmedExpanded] = useState(false);
@@ -83,7 +85,7 @@ export function CardCheckItems({
       {groupedIds.size ? (
         <View testID="card-check-items-confirmed-group">
           <PlannerSectionHeader
-            title={`확인함 ${groupedIds.size}개`}
+            title={translate('app-cards:checkItem.confirmedGroup', { count: groupedIds.size })}
             variant="compact"
             confirmedIndicator
             expanded={confirmedExpanded}

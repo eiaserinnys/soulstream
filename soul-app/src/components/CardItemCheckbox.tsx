@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Platform, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { CompactTouchTarget } from './CompactTouchTarget';
@@ -17,6 +18,7 @@ type CardItemCheckboxProps = CardItemCheckboxBaseProps & (
 );
 
 export function CardItemCheckbox(props: CardItemCheckboxProps) {
+  const { t: translate } = useTranslation();
   const { checked, disabled = false, onPress } = props;
   const chat = props.variant === 'chat';
   const itemId = props.variant === 'chat' ? undefined : props.itemId;
@@ -24,7 +26,7 @@ export function CardItemCheckbox(props: CardItemCheckboxProps) {
   const t = useTokens();
   const [focused, setFocused] = React.useState(false);
   const title = props.variant === 'chat' ? props.label : props.title;
-  const label = chat ? title : `${itemId} ${title} ${checked ? '확인 해제' : '확인'}`;
+  const label = chat ? title : `${itemId} ${title} ${translate(checked ? 'app-cards:checkItem.unconfirm' : 'cards:confirm')}`;
   const square = {
     width: t.iconSize.prominent,
     height: t.iconSize.prominent,

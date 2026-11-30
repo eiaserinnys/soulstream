@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { AppKeyboardAvoidingView } from '../AppKeyboardAvoidingView';
 import * as Crypto from 'expo-crypto';
@@ -29,6 +30,7 @@ import { makeStyles } from './SessionSuccessionSheet.styles';
 import { AttachmentReadContextProvider } from '../../navigation/ContentLinkContexts';
 
 export function CardCreateSheet({ api, onClose, folderId: initialFolderId }: { api: ApiClient | null; onClose(): void; folderId?: string }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const chat = useMemo(() => makeChatStyles(t), [t]);
@@ -93,60 +95,60 @@ export function CardCreateSheet({ api, onClose, folderId: initialFolderId }: { a
   return <>
     <AppModalSurface visible={!selecting} modalId="modal_card_assignment" variant="expanded" presentationStyle="pageSheet" onRequestClose={requestClose}>
       <View testID="card-create-header" style={styles.header}>
-        <TouchableOpacity accessibilityLabel="카드 작성 취소" style={styles.headerButton} onPress={requestClose} disabled={pending}><Text style={[styles.headerAction, pending && styles.disabled]}>취소</Text></TouchableOpacity>
-        <Text style={styles.title}>새 카드</Text>
-        <TouchableOpacity accessibilityLabel="카드 저장" style={styles.headerButton} disabled={!canSave} onPress={() => { void save(); }}>
-          {pending ? <ActivityIndicator color={t.colors.accent} /> : <Text style={[styles.headerAction, !canSave && styles.disabled]}>드래프트 저장</Text>}
+        <TouchableOpacity accessibilityLabel={translate('app-cards:create.cancel')} style={styles.headerButton} onPress={requestClose} disabled={pending}><Text style={[styles.headerAction, pending && styles.disabled]}>{translate('cards:cancel')}</Text></TouchableOpacity>
+        <Text style={styles.title}>{translate('cards:newCard')}</Text>
+        <TouchableOpacity accessibilityLabel={translate('cards:saveCard')} style={styles.headerButton} disabled={!canSave} onPress={() => { void save(); }}>
+          {pending ? <ActivityIndicator color={t.colors.accent} /> : <Text style={[styles.headerAction, !canSave && styles.disabled]}>{translate('cards:saveDraft')}</Text>}
         </TouchableOpacity>
       </View>
       <AppKeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.keyboard}>
         <ScrollView ref={scroll} testID="card-create-content" contentContainerStyle={styles.content}
           keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}>
-          {errorDetail ? <SheetErrorNotice summary="카드를 저장하지 못했습니다. 입력을 유지했습니다. 다시 저장해 주세요." detail={errorDetail} /> : null}
-          {retryingSnapshot ? <Text style={styles.purpose}>저장 결과를 확인하지 못했습니다. 같은 내용으로 다시 저장하여 결과를 확인합니다.</Text> : null}
-          <Text style={styles.purpose}>드래프트로 저장한 뒤 카드에서 시작할 수 있습니다.</Text>
+          {errorDetail ? <SheetErrorNotice summary={translate('app-cards:create.saveFailed')} detail={errorDetail} /> : null}
+          {retryingSnapshot ? <Text style={styles.purpose}>{translate('app-cards:create.saveUnconfirmed')}</Text> : null}
+          <Text style={styles.purpose}>{translate('cards:saveDraftHint')}</Text>
           <GroupedGlassSheet>
-            <SessionSelectionRow label="저장할 폴더" value={folders.find((folder) => folder.id === folderId)?.name ?? '폴더 선택'}
-              accessibilityLabel="카드 폴더 선택" styles={styles} disabled={locked || files.uploading} onPress={() => setSelecting('folder')} />
+            <SessionSelectionRow label={translate('app-cards:create.folder')} value={folders.find((folder) => folder.id === folderId)?.name ?? translate('cards:selectFolder')}
+              accessibilityLabel={translate('app-cards:create.chooseFolder')} styles={styles} disabled={locked || files.uploading} onPress={() => setSelecting('folder')} />
           </GroupedGlassSheet>
           <View style={styles.section} testID="card-create-title-section">
-            <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>카드 제목</Text><Text style={styles.required}>필수</Text></View>
+            <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>{translate('cards:title')}</Text><Text style={styles.required}>{translate('app-cards:create.required')}</Text></View>
             <GroupedGlassSheet><View style={styles.formField}>
-              <TextInput accessibilityLabel="카드 제목" placeholder="제목" value={title} onChangeText={setTitle}
+              <TextInput accessibilityLabel={translate('cards:title')} placeholder={translate('app-cards:create.titlePlaceholder')} value={title} onChangeText={setTitle}
                 style={[styles.initialInput, { textAlignVertical: 'center' }]}
                 placeholderTextColor={t.colors.textPlaceholder} editable={!locked} />
           </View></GroupedGlassSheet>
           </View>
           <View style={styles.section} testID="card-create-request-section">
-            <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>요청</Text><Text style={styles.required}>선택</Text></View>
+            <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>{translate('app-cards:create.request')}</Text><Text style={styles.required}>{translate('cards:optional')}</Text></View>
             <GroupedGlassSheet><View style={styles.formField}>
               <AttachmentChips attachments={files.attachments} onRemove={files.removeAttachment} disabled={locked}
                 styles={chat} textSecondaryColor={t.colors.textSecondary} textMutedColor={t.colors.textMuted} />
-              <GrowingMultilineInput accessibilityLabel="요청 원문" placeholder="요청 원문" value={request} onChangeText={setRequest}
+              <GrowingMultilineInput accessibilityLabel={translate('cards:rawRequest')} placeholder={translate('cards:rawRequest')} value={request} onChangeText={setRequest}
                 style={styles.initialInput} outerScrollRef={scroll} minHeight={t.foundation.minHeight.memo}
                 maxHeight={t.foundation.minHeight.memo * 2} verticalPadding={t.spacing.sm}
                 placeholderTextColor={t.colors.textPlaceholder} editable={!locked && draft.ready} />
               <AttachmentReadContextProvider context={{ type: 'owner' }}>
                 <CardRequestView request="" attachments={cardFiles(files.attachments.filter((file) => !!file.path))} />
               </AttachmentReadContextProvider>
-              {files.error && files.attachments.length ? <SheetErrorNotice summary="첨부를 올리지 못했습니다. 제거하거나 다시 선택해 주세요." detail={files.error} /> : null}
+              {files.error && files.attachments.length ? <SheetErrorNotice summary={translate('app-cards:create.uploadFailed')} detail={files.error} /> : null}
               <AttachmentPickerButton uploading={files.uploading} disabled={locked || !selection.effectiveNodeId} onPress={files.pickAttachment} />
-              {!selection.effectiveNodeId ? <Text style={styles.meta}>파일을 첨부하려면 실행 노드를 선택해 주세요.</Text> : null}
+              {!selection.effectiveNodeId ? <Text style={styles.meta}>{translate('app-cards:create.selectNodeToAttach')}</Text> : null}
           </View></GroupedGlassSheet>
           </View>
           <GroupedGlassSheet testID="card-create-execution-group">
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="실행 대상 선택"
-              accessibilityHint="노드, 에이전트와 모델을 선택합니다" style={styles.disclosure}
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={translate('app-cards:target.choose')}
+              accessibilityHint={translate('app-cards:target.hint')} style={styles.disclosure}
               disabled={locked || files.uploading} onPress={() => setSelecting('execution')}>
               <View style={styles.disclosureBody}>
-                <Text style={styles.rowTitle}>실행 대상 (선택)</Text>
+                <Text style={styles.rowTitle}>{translate('app-cards:create.targetOptional')}</Text>
                 <Text style={styles.meta}>{selection.selectedAgentName}, {selection.selectedNodeName}</Text>
                 <Text style={styles.meta}><SelectedModelPresetName selection={selection} /></Text>
               </View>
-              <Text style={styles.disclosureAction}>변경 ›</Text>
+              <Text style={styles.disclosureAction}>{translate('app-cards:create.change')}</Text>
             </TouchableOpacity>
-            {!selection.effectiveNodeId || !selection.agentId ? <Text style={[styles.selectionError, styles.meta]}>실행 대상은 카드를 시작할 때 선택할 수 있습니다.</Text> : null}
-            {selection.modelPresetSelectionInvalid ? <Text style={styles.selectionError} accessibilityRole="alert">선택한 모델을 이 노드에서 사용할 수 없습니다. 모델을 다시 선택해 주세요.</Text> : null}
+            {!selection.effectiveNodeId || !selection.agentId ? <Text style={[styles.selectionError, styles.meta]}>{translate('app-cards:create.targetLater')}</Text> : null}
+            {selection.modelPresetSelectionInvalid ? <Text style={styles.selectionError} accessibilityRole="alert">{translate('accounts:models.unavailable')}</Text> : null}
           </GroupedGlassSheet>
         </ScrollView>
       </AppKeyboardAvoidingView>

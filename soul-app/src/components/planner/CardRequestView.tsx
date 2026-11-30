@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Platform, Text, View, type TextStyle } from 'react-native';
 import { cardAttachmentUrl, parseCardRequest } from '../../lib/card-attachments';
 import { cardImageSource } from '../../lib/card-image-source';
@@ -23,6 +24,7 @@ export function CardRequestView({ request, attachments: files = [], bodyStyle, n
   request: string; attachments?: readonly CardAttachment[]; bodyStyle?: TextStyle; numberOfLines?: number;
   collapseBlankLines?: boolean; attachmentImageVariant?: 'default' | 'cardCheckItem'; readContext?: AttachmentReadContext;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const inheritedContext = useAttachmentReadContext();
   const context = readContext ?? inheritedContext;
@@ -48,7 +50,7 @@ export function CardRequestView({ request, attachments: files = [], bodyStyle, n
   return <AttachmentBlockProvider links={links}><View style={styles.bodyStack} {...webClickBoundary} onStartShouldSetResponder={() => ownsBodyTouches} onResponderTerminationRequest={() => true}>
     {displayText && renderMarkdown ? segmentCardReportImages(displayText).map((part, index) => part.kind === 'markdown'
       ? part.markdown.trim() ? <PlannerMarkdownText key={index} markdown={withCardBodyReferences(part.markdown, displayText)} variant="card" textAlign="left" readContext={context} /> : null
-      : <AttachmentImage key={index} testID={`card-request-body-image-${index}`} source={source(part.url)} accessibilityLabel={part.alt || '첨부 이미지'}
+      : <AttachmentImage key={index} testID={`card-request-body-image-${index}`} source={source(part.url)} accessibilityLabel={part.alt || translate('ui:attachment.image')}
         onOpen={internal(part.url) ? restoreFocus => { void openContentLink(part.url, part.alt, restoreFocus); } : undefined} />) : displayText ? <Text style={[styles.body, bodyStyle]} numberOfLines={numberOfLines} ellipsizeMode="tail" selectable>{displayText}</Text> : null}
     {attachments.map((attachment, index) => attachment.image
       ? <AttachmentImage key={`${attachment.url}-${index}`} testID={`card-request-image-${index}`} accessibilityLabel={attachment.name}

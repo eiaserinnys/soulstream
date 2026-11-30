@@ -1,6 +1,7 @@
 import { useContinuityScroll } from '../../hooks/useContinuityScroll';
 import { FrameLoading } from '../FrameLoading';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { FlatList, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle, type ViewToken } from 'react-native';
 import type { ApiClient } from '../../api/client';
 import type { PlannerSessionSummary } from '../../api/plannerTypes';
@@ -47,6 +48,7 @@ export function FolderSessionHistory({
   onLongPressSession?: (sessionId: string) => void;
   nearEndRef?: React.MutableRefObject<(() => void) | null>;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const scopeGeneration = useAuthScopeGeneration();
@@ -206,20 +208,20 @@ export function FolderSessionHistory({
             style={styles.detailState}
           >
             <Text style={styles.detailTitle} numberOfLines={1}>
-              {session.displayName?.trim() || '세션 정보'}
+              {session.displayName?.trim() || translate('app-cards:folder.sessionInfo')}
             </Text>
             <View style={styles.detailStateRow}>
               {detailStatus === 'loading' ? (
-                <FrameLoading testID={`task-run-detail-progress-${session.agentSessionId}`} text="세션 상세를 불러오는 중입니다." inline style={{ flex: 1 }} />
+                <FrameLoading testID={`task-run-detail-progress-${session.agentSessionId}`} text={translate('app-cards:folder.sessionLoading')} inline style={{ flex: 1 }} />
               ) : (
                 <>
-                  <Text style={styles.error}>세션 상세를 불러오지 못했습니다.</Text>
+                  <Text style={styles.error}>{translate('app-cards:folder.sessionError')}</Text>
                   <TouchableOpacity
                     testID={`task-run-detail-retry-${session.agentSessionId}`}
                     style={styles.retryAction}
                     onPress={() => loadSessionDetails([session.agentSessionId])}
                   >
-                    <Text style={styles.more}>다시 시도</Text>
+                    <Text style={styles.more}>{translate('cards:retry')}</Text>
                   </TouchableOpacity>
                 </>
               )}
@@ -243,11 +245,11 @@ export function FolderSessionHistory({
   };
   if (!folderId && !explicitSessionIds) return null;
   const footer = <>
-    {!explicitSessionIds && loading ? <FrameLoading testID="folder-session-history-loading" inline /> : null}
+    {!explicitSessionIds && loading ? <FrameLoading testID="folder-session-history-loading" inline accessibilityLabel={translate('ui:common.loading')} /> : null}
     {!explicitSessionIds && error ? <Text style={styles.error}>{error}</Text> : null}
     {!explicitSessionIds && data?.nextCursor && !loading && error ? (
       <TouchableOpacity testID="task-run-history-retry" style={styles.moreAction} onPress={loadMore}>
-        <Text style={styles.more}>다시 시도</Text>
+        <Text style={styles.more}>{translate('cards:retry')}</Text>
       </TouchableOpacity>
     ) : null}
   </>;

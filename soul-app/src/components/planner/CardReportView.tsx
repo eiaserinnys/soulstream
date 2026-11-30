@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Platform, View, useWindowDimensions } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { webViewContentLinks } from '../../lib/webview-content-links';
@@ -43,6 +44,7 @@ function CardReportContent({ report }: { report: CardReport }) {
 }
 
 function CardMarkdownReport({ report }: { report: CardReport }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => cardDetailStyles(t), [t]);
   const jwt = useAuthStore((state) => state.jwt);
@@ -62,6 +64,6 @@ function CardMarkdownReport({ report }: { report: CardReport }) {
     const current = imageIndex++;
     return <AttachmentImage key={index} testID={`card-report-image-${report.id}-${current}`}
       onOpen={parseExactAttachmentLink(part.url, serverUrl) ? restoreFocus => { void openContentLink(part.url, part.alt, restoreFocus); } : undefined}
-      source={gallery[current]} sources={gallery} index={current} accessibilityLabel={part.alt || `보고 캡처 ${current + 1}`} />;
+      source={gallery[current]} sources={gallery} index={current} accessibilityLabel={part.alt || translate('app-cards:report.capture', { index: current + 1 })} />;
   })}</View>;
 }

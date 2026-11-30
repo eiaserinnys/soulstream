@@ -85,7 +85,7 @@ export function formatReturnTime(at: number, now: number): string {
   const dayOf = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   const diffDays = Math.round((dayOf(target) - dayOf(today)) / 86_400_000);
   if (diffDays <= 0) return clock(target);
-  if (diffDays === 1) return `내일 ${clock(target)}`;
+  if (diffDays === 1) return translate('persistent:thread.tomorrowAt', { time: clock(target) });
   return `${target.getMonth() + 1}/${target.getDate()} ${clock(target)}`;
 }
 
@@ -112,12 +112,12 @@ export function buildThread(detail: CardDetail): ThreadItem<CardComment, CardQue
   });
   (detail.statusHistory ?? []).forEach((entry, index) => {
     flat.push({ id: `status:${entry.at}:${index}`, at: parseTime(entry.at) ?? 0, kind: 'milestone', tone: 'status',
-      text: `상태: ${translate(`cards:status.${entry.status}`, { defaultValue: entry.status })}` });
+      text: translate('persistent:thread.statusChanged', { status: translate(`cards:status.${entry.status}`, { defaultValue: entry.status }) }) });
   });
   for (const session of detail.sessions) {
     if (session.agentSessionId === card.assigneeSessionId) continue;
     flat.push({ id: `session:${session.agentSessionId}`, at: parseTime(session.createdAt) ?? 0, kind: 'milestone', tone: 'delegate',
-      text: `위임: ${session.agentName ?? session.agentId ?? session.agentSessionId}` });
+      text: translate('persistent:thread.delegated', { agent: session.agentName ?? session.agentId ?? session.agentSessionId }) });
   }
   const questionIds = new Set(detail.questions.map(question => question.id));
   for (const question of detail.questions) {

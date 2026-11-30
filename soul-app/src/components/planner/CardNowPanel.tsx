@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { CardNow, CardNowHistoryEntry } from '../../api/cardTypes';
@@ -27,6 +28,7 @@ export function CardNowPanel({
   allConfirmed?: boolean;
   surfaceRole?: 'panel' | 'glassCard';
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const arrowIconSize = createPlannerVisualRoles(t).typography.cardTitle.fontSize;
@@ -66,7 +68,7 @@ export function CardNowPanel({
   };
   const completePrompt = allConfirmed && isLatest;
   const bandText = completePrompt
-    ? '완료로 옮길까요?'
+    ? translate('cards:completePrompt')
     : isLatest
       ? entry.ask || ''
       : '';
@@ -83,31 +85,31 @@ export function CardNowPanel({
         <View style={styles.headerRow}>
           <View style={styles.headerLabels}>
             <Text style={[styles.eyebrow, !isLatest && { color: t.colors.warningText }]} numberOfLines={1}>
-              {isLatest ? '지금' : '지난 상황'}{showHistory ? <Text style={styles.counter}>{` ${index + 1}/${entries.length}`}</Text> : null}
+              {translate(isLatest ? 'cards:now' : 'cards:pastUpdate')}{showHistory ? <Text style={styles.counter}>{` ${index + 1}/${entries.length}`}</Text> : null}
             </Text>
-            <Text style={styles.updatedAt} numberOfLines={1}>{formatUpdatedAt(entry.at)}</Text>
+            <Text style={styles.updatedAt} numberOfLines={1}>{translate('cards:updatedAt', { time: formatCardTime(entry.at) })}</Text>
           </View>
         </View>
         <Text testID="card-now-text" numberOfLines={isLatest ? undefined : 3} style={[styles.nowText, !isLatest && styles.dimText]}>{entry.text}</Text>
-        <View testID="card-now-turn-band" accessible={isLatest && !completePrompt} accessibilityLabel={isLatest && !completePrompt ? `${turnLabel(entry.turn)}${entry.ask ? `, ${entry.ask}` : ''}` : undefined} style={[styles.turnBand, turnStyle, !isLatest && styles.pastBand, completePrompt && styles.completeBand]}>
+        <View testID="card-now-turn-band" accessible={isLatest && !completePrompt} accessibilityLabel={isLatest && !completePrompt ? `${translate(turnKey(entry.turn))}${entry.ask ? `, ${entry.ask}` : ''}` : undefined} style={[styles.turnBand, turnStyle, !isLatest && styles.pastBand, completePrompt && styles.completeBand]}>
           {isLatest ? (
             <>
-              {completePrompt || entry.turn !== 'user' || !entry.ask ? <Text style={[styles.turnLabel, { color: completePrompt ? t.colors.statusCompleted : turnLabelColor }]}>{completePrompt ? '모두 확인했습니다' : turnLabel(entry.turn)}</Text> : null}
+              {completePrompt || entry.turn !== 'user' || !entry.ask ? <Text style={[styles.turnLabel, { color: completePrompt ? t.colors.statusCompleted : turnLabelColor }]}>{translate(completePrompt ? 'cards:allConfirmed' : turnKey(entry.turn))}</Text> : null}
               <Text numberOfLines={3} style={styles.turnText}>{bandText}</Text>
-              {completePrompt ? <GlassButton testID="card-now-complete" size="compact" variant="primary" borderRadius={t.foundation.radius.capsule} disabled={completeDisabled || !onComplete} accessibilityLabel="완료" onPress={() => onComplete?.()}>
-                {({ contentColor }) => (<Text style={[styles.completeText, { color: contentColor }]}>완료</Text>)}
+              {completePrompt ? <GlassButton testID="card-now-complete" size="compact" variant="primary" borderRadius={t.foundation.radius.capsule} disabled={completeDisabled || !onComplete} accessibilityLabel={translate('cards:complete')} onPress={() => onComplete?.()}>
+                {({ contentColor }) => (<Text style={[styles.completeText, { color: contentColor }]}>{translate('cards:complete')}</Text>)}
               </GlassButton> : null}
             </>
           ) : (
             <>
               <CompactTouchTarget
                 testID="card-now-latest"
-                accessibilityLabel="최신 상황"
+                accessibilityLabel={translate('app-cards:now.latest')}
                 frameStyle={styles.latestFrame}
                 surfaceStyle={styles.latestSurface}
                 onPress={() => { setSelectedIndex(null); setPinnedHeight(null); }}
               >
-                <Text style={styles.latestText}>최신으로</Text>
+                <Text style={styles.latestText}>{translate('cards:latestUpdate')}</Text>
               </CompactTouchTarget>
             </>
           )}
@@ -117,7 +119,7 @@ export function CardNowPanel({
             <GlassButton
               testID="card-now-previous-arrow"
               iconOnly size="compact" borderRadius={t.foundation.radius.capsule}
-              accessibilityLabel="이전 상황" accessibilityState={{ disabled: index === 0 }}
+              accessibilityLabel={translate('cards:previousUpdate')} accessibilityState={{ disabled: index === 0 }}
               disabled={index === 0} frameStyle={styles.arrowFrameLeft}
               onPress={() => moveTo(Math.max(0, index - 1))}
             >
@@ -126,7 +128,7 @@ export function CardNowPanel({
             <GlassButton
               testID="card-now-next-arrow"
               iconOnly size="compact" borderRadius={t.foundation.radius.capsule}
-              accessibilityLabel={isLatest ? '최신 상황' : '다음 상황'}
+              accessibilityLabel={translate(isLatest ? 'app-cards:now.latest' : 'cards:nextUpdate')}
               accessibilityState={{ disabled: isLatest }} disabled={isLatest}
               frameStyle={styles.arrowFrameRight}
               onPress={() => moveTo(Math.min(entries.length - 1, index + 1))}
@@ -140,16 +142,12 @@ export function CardNowPanel({
   );
 }
 
-function turnLabel(turn: CardNow['turn']): string {
+function turnKey(turn: CardNow['turn']): string {
   switch (turn) {
-    case 'user': return '내 차례';
-    case 'outside': return '바깥 대기';
-    default: return '에이전트 차례';
+    case 'user': return 'cards:userTurn';
+    case 'outside': return 'cards:outsideTurn';
+    default: return 'cards:agentTurn';
   }
-}
-
-function formatUpdatedAt(value: string): string {
-  return `${formatCardTime(value)}에 고침`;
 }
 
 function makeStyles(t: DesignTokens) {

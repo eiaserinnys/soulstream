@@ -1,7 +1,9 @@
 import { createApiClient } from '../api/client';
+import { translate } from '../i18n/appI18n';
 import { useSessionStore } from '../store/sessionStore';
 import { useUIStore } from '../store/uiStore';
 import { captureAuthScope, isAuthScopeCurrent } from './auth-scope';
+import { cardErrorText } from './card-server-error';
 import {
   cancelPlannerSessionWorkspaceOpen,
   openPlannerSessionWorkspace,
@@ -22,7 +24,7 @@ export async function openFeedSessionCardWorkspace(
     useUIStore.getState().openSessionResolutionError(
       sessionId,
       focusEventId ?? null,
-      '서버 연결 설정이 없습니다.',
+      translate('app-cards:error.noServer'),
       false,
       storyOpenRequestId,
     );
@@ -52,11 +54,11 @@ export async function openFeedSessionCardWorkspace(
     return openPlannerSessionWorkspace(sessionId, focusEventId, storyOpenRequestId, 'feed');
   } catch (error) {
     if (sequence !== requestSequence || !isAuthScopeCurrent(scope)) return false;
-    const detail = error instanceof Error ? error.message : String(error);
+    const detail = cardErrorText(error);
     useUIStore.getState().openSessionResolutionError(
       sessionId,
       focusEventId ?? null,
-      `세션의 연결 카드를 확인하지 못했습니다. ${detail}`,
+      translate('app-cards:error.sessionCardLookup', { detail }),
       false,
       storyOpenRequestId,
     );

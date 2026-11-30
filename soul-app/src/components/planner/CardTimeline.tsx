@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { TouchableWithoutFeedback, Text, View } from 'react-native';
 import type { CardComment, CardDetail, CardQuestion, CardReport } from '../../api/cardTypes';
 import type { CardAttachment } from '../../../../packages/wire-schema/src/card_attachments';
@@ -29,7 +30,7 @@ import { CardProgress } from './CardProgress';
 import { CardMilestone } from './CardMilestone';
 import { CardTextMeasure } from './CardTextMeasure';
 
-type Entry = { id: string; kind: string; user: boolean; body: string; at: string; sessionId?: string | null;
+type Entry = { id: string; kind: EntryType; user: boolean; body: string; at: string; sessionId?: string | null;
   itemId?: number | null; spoken?: boolean; withdrawn?: boolean; report?: CardReport; question?: CardQuestion; attachments?: CardAttachment[] };
 
 type RequestSource = { request: string; createdAt: string; attachments?: CardAttachment[] };
@@ -39,10 +40,12 @@ type TimelineItem = { id: string; type: EntryType; source: Source; at: string; s
 
 export type CardQuestionHandlers = { portraitUri: string | null; onChoose(questionId: string, label: string): void; onAskBack(questionId: string): void; onDone(questionId: string): void };
 const PINNED_AT = '9999-12-31T00:00:00Z';
+const ENTRY_KIND_KEYS: Record<EntryType, string> = { request: 'cards:instructions', question: 'cards:question', answer: 'cards:answer', report: 'cards:report', comment: 'cards:comment' };
 
 export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseAnswer, commentsOnly = false, questionHandlers }: {
   commentsOnly?: boolean; detail: CardDetail; onChooseAnswer(answer: string): void; questionHandlers?: CardQuestionHandlers;
 }) {
+  useTranslation();
   const catalog = useSessionStore((state) => state.sessions);
   const t = useTokens();
   const styles = useMemo(() => cardDetailStyles(t), [t]);
@@ -95,23 +98,23 @@ function makeEntry(id: string, type: EntryType, source: Source): Entry {
   switch (type) {
     case 'request': {
       const request = source as RequestSource;
-      return { id, kind: '지시', user: true, body: request.request, at: request.createdAt, attachments: request.attachments };
+      return { id, kind: type, user: true, body: request.request, at: request.createdAt, attachments: request.attachments };
     }
     case 'question': {
       const question = source as CardQuestion;
-      return { id, kind: '질문', user: false, body: question.text, at: question.askedAt, sessionId: question.sessionId, withdrawn: !!question.withdrawnAt, question };
+      return { id, kind: type, user: false, body: question.text, at: question.askedAt, sessionId: question.sessionId, withdrawn: !!question.withdrawnAt, question };
     }
     case 'answer': {
       const question = source as CardQuestion;
-      return { id, kind: '답', user: true, body: question.answer!, at: question.answeredAt ?? question.askedAt };
+      return { id, kind: type, user: true, body: question.answer!, at: question.answeredAt ?? question.askedAt };
     }
     case 'report': {
       const report = source as CardReport;
-      return { id, kind: '보고', user: false, body: report.body, at: report.createdAt, sessionId: report.sessionId, report };
+      return { id, kind: type, user: false, body: report.body, at: report.createdAt, sessionId: report.sessionId, report };
     }
     case 'comment': {
       const comment = source as CardComment;
-      return { id, kind: '커멘트', user: comment.authorKind === 'user', body: comment.body, at: comment.createdAt, sessionId: comment.sessionId, itemId: comment.itemId, spoken: comment.kind === 'spoken' };
+      return { id, kind: type, user: comment.authorKind === 'user', body: comment.body, at: comment.createdAt, sessionId: comment.sessionId, itemId: comment.itemId, spoken: comment.kind === 'spoken' };
     }
   }
 }
@@ -121,6 +124,7 @@ const TimelineMessage = React.memo(function TimelineMessage({ id, type, source, 
   onChooseAnswer(answer: string): void; questionView?: CardQuestionView; questionHandlers?: CardQuestionHandlers;
   collapseComment: boolean;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => cardDetailStyles(t), [t]);
   const entry = makeEntry(id, type, source);
@@ -129,15 +133,15 @@ const TimelineMessage = React.memo(function TimelineMessage({ id, type, source, 
   const session: Session = { ...author, agentSessionId: author?.agentSessionId ?? entry.sessionId ?? cardId, displayName: author?.displayName ?? null, status: author?.status ?? 'idle', createdAt: author?.createdAt ?? entry.at, updatedAt: author?.updatedAt ?? entry.at, agentId, agentName: author?.agentName ?? agentId, agentPortraitUrl: portraits.forSession(author?.agentPortraitUrl, agentId) || null };
   const event: SessionEvent = { id: entry.id, type: entry.user ? 'user_message' : 'assistant_message', data: { text: entry.body } };
   const newQuestion = questionHandlers && questionView ? questionView : null;
-  const kindLabel = newQuestion?.kind === 'request' ? '부탁' : entry.kind;
-  const kind = <View style={styles.kindRow}><Text style={[styles.kind, { color: entry.kind === '질문' ? t.colors.warning : entry.user ? t.colors.accent : t.colors.success }]}>{kindLabel}</Text>
-    {entry.spoken ? <Text style={styles.meta}>대화에서</Text> : null}{entry.withdrawn ? <Text style={styles.meta}>철회됨</Text> : null}
-    {newQuestion?.revisedAt ? <Text style={styles.meta}>{`고침 ${formatCardTime(newQuestion.revisedAt)}`}</Text> : <Text style={styles.meta}>{formatCardTime(entry.at)}</Text>}</View>;
+  const kindLabel = translate(newQuestion?.kind === 'request' ? 'cards:cardRequest' : ENTRY_KIND_KEYS[entry.kind]);
+  const kind = <View style={styles.kindRow}><Text style={[styles.kind, { color: entry.kind === 'question' ? t.colors.warning : entry.user ? t.colors.accent : t.colors.success }]}>{kindLabel}</Text>
+    {entry.spoken ? <Text style={styles.meta}>{translate('cards:fromChat')}</Text> : null}{entry.withdrawn ? <Text style={styles.meta}>{translate('cards:withdrawn')}</Text> : null}
+    {newQuestion?.revisedAt ? <Text style={styles.meta}>{`${translate('cards:revised')} ${formatCardTime(newQuestion.revisedAt)}`}</Text> : <Text style={styles.meta}>{formatCardTime(entry.at)}</Text>}</View>;
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
   const measureText = type === 'request' || (collapseComment && type === 'comment');
   const fold = !!entry.report || (measureText && overflowing);
-  const label = expanded ? '접기' : entry.report ? '자세히' : '더 보기';
+  const label = translate(expanded ? 'cards:collapse' : entry.report ? 'cards:viewDetails' : 'cards:showMore');
   const body = newQuestion && questionHandlers ? <View style={{ gap: t.uiSpacing.md }}>
     {newQuestion.title ? <Text style={{ ...t.foundation.typography.cardTitle, color: t.colors.textPrimary }}>{newQuestion.title}</Text> : null}
     <CardQuestionBody view={newQuestion} cardId={cardId} portraitUri={questionHandlers.portraitUri}
@@ -153,6 +157,7 @@ const TimelineMessage = React.memo(function TimelineMessage({ id, type, source, 
 });
 
 function TimelineBody({ cardId, entry, target, expanded, onChooseAnswer, measureText, fold, onOverflow }: { cardId: string; entry: Entry; target?: string; expanded: boolean; onChooseAnswer(answer: string): void; measureText: boolean; fold: boolean; onOverflow(value: boolean): void }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => cardDetailStyles(t), [t]);
   const report = entry.report;
@@ -174,8 +179,8 @@ function TimelineBody({ cardId, entry, target, expanded, onChooseAnswer, measure
       : !expandedMarkdown ? <Text style={styles.body} numberOfLines={fold && !expanded ? 3 : undefined}>{preview}</Text> : null}
     {entry.question?.withdrawnAt && entry.question.withdrawalReason ? <Text testID={`card-question-withdrawal-${entry.id}`} style={styles.withdrawalReason}>{entry.question.withdrawalReason}</Text> : null}
     {images.length && !expandedMarkdown ? <View style={styles.thumbnails}>{images.map((source, index) => <AttachmentImage key={source.uri}
-      testID={`card-report-thumbnail-${report!.id}-${index}`} onOpen={parseExactAttachmentLink(imageUrls[index], serverUrl) ? restoreFocus => { void openContentLink(imageUrls[index], undefined, restoreFocus); } : undefined} source={source} sources={gallery} index={index} accessibilityLabel={`보고 캡처 ${index + 1}`} />)}</View> : null}
-    {fold ? <Text style={styles.meta}>{expanded ? '접기' : report ? '자세히' : '더 보기'}</Text> : null}
+      testID={`card-report-thumbnail-${report!.id}-${index}`} onOpen={parseExactAttachmentLink(imageUrls[index], serverUrl) ? restoreFocus => { void openContentLink(imageUrls[index], undefined, restoreFocus); } : undefined} source={source} sources={gallery} index={index} accessibilityLabel={translate('app-cards:report.capture', { index: index + 1 })} />)}</View> : null}
+    {fold ? <Text style={styles.meta}>{translate(expanded ? 'cards:collapse' : report ? 'cards:viewDetails' : 'cards:showMore')}</Text> : null}
     {expanded && report ? <CardReportView report={report} /> : null}
     {entry.question?.answer === null && !entry.withdrawn ? entry.question.options?.map((option) => <CompactTouchTarget key={option}
       accessibilityRole="button" accessibilityLabel={option} surfaceStyle={styles.option} onPress={() => onChooseAnswer(option)}><Text style={styles.link}>{option}</Text></CompactTouchTarget>) : null}

@@ -1,4 +1,5 @@
 import React, { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { ApiClient } from '../../api/client';
 import type { CardCheckItem, CardMutationResult, CardQuestion } from '../../api/cardTypes';
@@ -45,9 +46,12 @@ interface Props {
 
 export const CardCommentComposer = memo(forwardRef<CardCommentComposerHandle, Props>(function CardCommentComposer({
   api, cardId, sessionId, nodeId, question, cardLoaded, locked, sending, onBusyChange, sendComment, runMutation,
-  embedded = false, placeholder = '커멘트', targetItem, onReleaseTarget, onTargetSent, onSent, onInputFocusChange,
+  embedded = false, placeholder: placeholderText, targetItem, onReleaseTarget, onTargetSent, onSent, onInputFocusChange,
   questionTarget, onReleaseQuestionTarget, focusRequest = 0, questionTargetKey,
 }, ref) {
+  const { t: translate } = useTranslation();
+  const placeholder = placeholderText ?? translate('cards:comment');
+  const answering = !targetItem && Boolean(questionTarget || question);
   const t = useTokens();
   const chatStyles = useMemo(() => makeChatStyles(t), [t]);
   const composerStyles = useMemo(() => makeComposerStyles(t), [t]);
@@ -71,7 +75,7 @@ export const CardCommentComposer = memo(forwardRef<CardCommentComposerHandle, Pr
   const pickAttachment = () => {
     if (!cardLoaded) return;
     if (sessionId && nodeId) attachments.pickAttachment();
-    else Alert.alert('곧 지원', '담당 세션이 연결되면 첨부를 올릴 수 있습니다.');
+    else Alert.alert(translate('app-cards:composer.comingSoonTitle'), translate('app-cards:composer.comingSoonBody'));
   };
   const send = async () => {
     if (!api || !cardLoaded || !text.trim() || disabled) return;
@@ -108,7 +112,7 @@ export const CardCommentComposer = memo(forwardRef<CardCommentComposerHandle, Pr
       : questionTarget ? <CardComposerNotice testID="card-question-target" text={cardQuestionTargetText(questionTarget)} onRelease={onReleaseQuestionTarget} /> : null}
     <AttachmentChips attachments={attachments.attachments} onRemove={attachments.removeAttachment} disabled={disabled}
       styles={chatStyles} textSecondaryColor={t.colors.textSecondary} textMutedColor={t.colors.textMuted} />
-    <ChatComposer input={text} onChangeInput={setText} placeholder={placeholder} inputAccessibilityLabel={placeholder} sendAccessibilityLabel={placeholder === "커멘트" ? "커멘트 보내기" : "답 보내기"}
+    <ChatComposer input={text} onChangeInput={setText} placeholder={placeholder} inputAccessibilityLabel={placeholder} sendAccessibilityLabel={translate(answering ? 'app-cards:composer.sendAnswer' : 'app-cards:composer.sendComment')}
       onPickAttachment={pickAttachment} onSend={() => { void send(); }} uploading={attachments.uploading} sending={sending}
       disabled={disabled || !api} sendDisabled={!cardLoaded} voiceControls={null} embedded={embedded}
       onInputFocusChange={onInputFocusChange}
@@ -118,13 +122,14 @@ export const CardCommentComposer = memo(forwardRef<CardCommentComposerHandle, Pr
 
 /** 입력창이 무엇을 쓰는지 알리는 줄과 「해제」. 고칠 점 대상, 되묻기, 보고 창의 지시 적기와 다르게 답하기가 같은 모양을 쓴다. */
 /** 대상이 있는 알림줄(항목, 되묻기)은 「대상 해제」, 대상 없이 입력창 이름만 알리는 줄은 「해제」(웹판과 같다). */
-export function CardComposerNotice({ testID, text, onRelease, releaseLabel = '대상 해제' }: { testID: string; text: string; onRelease?(): void; releaseLabel?: string }) {
+export function CardComposerNotice({ testID, text, onRelease, releaseLabel }: { testID: string; text: string; onRelease?(): void; releaseLabel?: string }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const composerStyles = useMemo(() => makeComposerStyles(t), [t]);
   return <View testID={testID} style={[composerStyles.target, { backgroundColor: t.colors.warningBg, borderColor: t.colors.warning }]}>
     <Text style={composerStyles.targetText} numberOfLines={1}>{text}</Text>
-    <CompactTouchTarget accessibilityRole="button" accessibilityLabel={releaseLabel} onPress={onRelease}>
-      <Text style={composerStyles.releaseText}>해제</Text>
+    <CompactTouchTarget accessibilityRole="button" accessibilityLabel={releaseLabel ?? translate('app-cards:composer.releaseTarget')} onPress={onRelease}>
+      <Text style={composerStyles.releaseText}>{translate('cards:clear')}</Text>
     </CompactTouchTarget>
   </View>;
 }

@@ -1,5 +1,6 @@
 import { useOptionalLayoutContinuity } from '../../navigation/LayoutContinuityContext';
 import { FrameLoading } from '../FrameLoading';
+import { useTranslation } from 'react-i18next';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -110,6 +111,7 @@ export function FolderWorkspaceDetailPane({ api, cardId, pageId, sessionId, acti
   onOpenSession?(id: string): void;
   onOpenFolder?(folderId: string, projectPageId: string): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const duo = useDuoSideBand();
   const styles = useMemo(() => makeStyles(t), [t]);
@@ -142,12 +144,12 @@ export function FolderWorkspaceDetailPane({ api, cardId, pageId, sessionId, acti
             <Text style={styles.title} numberOfLines={3}>
               {sessionId
                 ? getSessionDisplayName(session, sessionId)
-                : '세션을 선택하세요'}
+                : translate('ui:chat.selectSession')}
             </Text>
             {!duo ? <TouchableOpacity
               onPress={onClose}
               accessibilityRole="button"
-              accessibilityLabel="세션 패널 닫기"
+              accessibilityLabel={translate('app-cards:folder.closeSessionPanel')}
               style={styles.closeButton}
             >
               <Ionicons name="close" size={t.iconSize.navigation} color={t.colors.textMuted} />
@@ -155,17 +157,17 @@ export function FolderWorkspaceDetailPane({ api, cardId, pageId, sessionId, acti
           </TabletPaneHeader>
           <ScrollView contentContainerStyle={styles.folderContent}>
             {resolution?.status === 'loading' ? (
-              <FrameLoading testID="session-task-loading" text="폴더 연결을 확인하는 중입니다." inline />
+              <FrameLoading testID="session-task-loading" text={translate('app-cards:folder.linkChecking')} inline />
             ) : resolution?.status === 'error' ? (
               <View testID="session-task-error" style={styles.errorState}>
                 <Text style={styles.sessionOnlyHint}>
-                  {resolution.message ?? '폴더 연결을 확인하지 못했습니다.'}
+                  {resolution.message ?? translate('app-cards:folder.linkError')}
                 </Text>
                 {sessionId && resolution.retryable ? (
                   <TouchableOpacity
                     testID="session-task-retry"
                     accessibilityRole="button"
-                    accessibilityLabel="폴더 연결 다시 시도"
+                    accessibilityLabel={translate('app-cards:folder.retryLink')}
                     style={styles.retryButton}
                     onPress={() => retryPlannerSessionWorkspace(
                       sessionId,
@@ -173,13 +175,13 @@ export function FolderWorkspaceDetailPane({ api, cardId, pageId, sessionId, acti
                       storyOpenRequestId,
                     )}
                   >
-                    <Text style={styles.retryText}>다시 시도</Text>
+                    <Text style={styles.retryText}>{translate('cards:retry')}</Text>
                   </TouchableOpacity>
                 ) : null}
               </View>
             ) : (
               <Text testID="session-task-unlinked" style={styles.sessionOnlyHint}>
-                이 세션은 폴더에 연결되어 있지 않아 세션 채팅만 표시합니다.
+                {translate('app-cards:folder.unlinked')}
               </Text>
             )}
           </ScrollView>
@@ -206,6 +208,7 @@ export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, act
   onOpenSession?(id: string): void;
   onOpenFolder?(folderId: string, projectPageId: string): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const duo = useDuoSideBand();
   const styles = useMemo(() => makeStyles(t), [t]);
@@ -241,8 +244,8 @@ export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, act
     useUIStore.setState({ overlaySessionExplicit: false, initialCardSessionId: null });
   };
   const chatActions: PhoneRailAction[] = canReturnToDetail
-    ? [{ id: 'back', label: '상세로 돌아가기', icon: 'chevron-back', onPress: returnToDetail }]
-    : [{ id: 'close', label: '챗 닫기', icon: 'close', onPress: onClose }];
+    ? [{ id: 'back', label: translate('app-cards:folder.backToDetail'), icon: 'chevron-back', onPress: returnToDetail }]
+    : [{ id: 'close', label: translate('app-cards:folder.closeChat'), icon: 'close', onPress: onClose }];
   useRegisterDuoRailOverride('folder-chat', duo && active && (step === 'chat' || (!cardId && !pageId && !!sessionId)), chatActions);
   const backButton = (
     <GlassButton
@@ -250,7 +253,7 @@ export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, act
       iconOnly
       size="compact"
       borderRadius={t.foundation.radius.capsule}
-      accessibilityLabel="상세로 돌아가기"
+      accessibilityLabel={translate('app-cards:folder.backToDetail')}
       onPress={returnToDetail}
     >
       <Ionicons
@@ -374,6 +377,7 @@ export function CardPanelOverlayFrame({ visible, width, onClose, onHidden, testI
 }
 
 function FolderWorkspaceOverlayContent({ host, parentWidth }: { host: 'root' | 'board'; parentWidth?: number }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const duo = useDuoSideBand();
   const duoTopBand = useDuoTopBand();
@@ -403,7 +407,7 @@ function FolderWorkspaceOverlayContent({ host, parentWidth }: { host: 'root' | '
   const singlePanel = shouldUseSinglePanel(overlayWidth, device === 'phone');
   const railBand = duoTopBand && host === 'root' && device !== 'phone';
   useRegisterDuoRailOverride('unlinked-chat', duo && visible && !singlePanel && !cardId && !pageId && !!sessionId,
-    [{ id: 'close', label: '챗 닫기', icon: 'close', onPress: close }]);
+    [{ id: 'close', label: translate('app-cards:folder.closeChat'), icon: 'close', onPress: close }]);
   const sheetRight = railBand ? DUO_SIDE_BAND_WIDTH - t.tabletShell.outerInset : 0;
   const sheetWidth = railBand
     ? safeParentWidth - 2 * t.tabletShell.outerInset - sheetRight

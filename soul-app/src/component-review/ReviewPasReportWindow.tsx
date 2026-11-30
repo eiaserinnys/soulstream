@@ -155,7 +155,7 @@ export function ReviewPasReportWindow() {
     if (state !== 'processed') return undefined;
     const done = sample.cards.find(card => card.id === 'card-1865');
     const agenda = done ? entryAgenda(sample.questionEntry, done) : null;
-    return agenda ? [{ agenda, label: '답함' }] : undefined;
+    return agenda ? [{ agenda, label: 'persistent:thread.answered' }] : undefined;
   }, [sample]);
   const dismissReport = React.useCallback(async (key: string) => {
     setServerEntries(saved => saved.filter(entry => entry.key !== key));

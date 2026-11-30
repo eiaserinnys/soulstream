@@ -19,6 +19,7 @@ LOGIN = {"en": "Sign in with Google", "ja": "Google でログイン"}
 TABLET_MENU = {"ko": "메뉴", "en": "Menu", "ja": "メニュー", "zh-Hans": "菜单"}
 SEARCH_PLACEHOLDER = {"ko": "세션 검색", "en": "Session search", "ja": "セッション検索", "zh-Hans": "会话搜索"}
 search_checks = run_path(str(Path(__file__).with_name("app_language_tablet_search.py")))
+card_checks = run_path(str(Path(__file__).with_name("app_language_cards.py")))
 MEASURE = """element => {
   const clipping = [];
   const overlaps = [];
@@ -537,8 +538,12 @@ def main():
     parser.add_argument("--tablet-search-only", action="store_true", help="Check tablet search placeholders")
     parser.add_argument("--usage-stats-only", action="store_true", help="Check usage statistics model selection")
     parser.add_argument("--planner-baseline", type=Path, help="Run round-two checks and compare planner columns to this JSON")
+    parser.add_argument("--cards-only", action="store_true", help="Check card screens and the PAS report window")
+    parser.add_argument("--cards-ko-only", action="store_true", help="Capture Korean card screens for pixel comparison")
+    parser.add_argument("--cards-group", choices=("pas", "detail", "board"), help="Limit card checks to one group")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
+    failures = []
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(ReviewHandler, directory=args.bundle.resolve())) as server:
         worker = Thread(target=server.serve_forever, daemon=True)
         worker.start()
@@ -546,7 +551,14 @@ def main():
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 base = f"http://127.0.0.1:{server.server_port}"
-                if args.planner_only:
+                if args.cards_only or args.cards_ko_only:
+                    results = {}
+                    site = f"{base}{PREFIX}index.html"
+                    if args.cards_ko_only:
+                        card_checks["capture_korean"](browser, site, args.output, results, args.cards_group)
+                    else:
+                        failures = card_checks["verify_cards"](browser, site, args.output, results, args.cards_group)
+                elif args.planner_only:
                     page = browser.new_page()
                     page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
                     results = planner_columns(page, base)
@@ -570,8 +582,11 @@ def main():
     report = "planner-before.json" if args.planner_only else "app-languages-r2.json" if args.planner_baseline else "app-languages.json"
     if args.usage_stats_only:
         report = "app-languages-r8.json"
+    if args.cards_only or args.cards_ko_only:
+        report = f"card-languages{'-ko' if args.cards_ko_only else ''}-{args.cards_group or 'all'}.json"
     (args.output / report).write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n")
     print(f"Captured {len(results)} app language checks.")
+    assert not failures, json.dumps(failures, ensure_ascii=False, indent=1)
 
 
 if __name__ == "__main__":

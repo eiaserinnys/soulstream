@@ -73,6 +73,7 @@ export function CardRow(props: CardRowProps) {
 }
 
 function SummaryCardRow({ card, onOpen, summaryNumberTemplate }: CardRowSharedProps & { summaryNumberTemplate?: string }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const pressedColor = createPlannerVisualRoles(t).grouped.pressedColor;
   const assigned = useSessionStore((state) => card.assigneeSessionId ? state.sessions[card.assigneeSessionId] : undefined);
@@ -86,14 +87,14 @@ function SummaryCardRow({ card, onOpen, summaryNumberTemplate }: CardRowSharedPr
   const avatar = resolveSessionCardAvatar(identity, serverUrl);
   const human = card.assigneeKind === 'human';
   const uri = human ? profile?.picture : avatar.uri;
-  const assignee = human ? card.assigneeUserId ?? profile?.name ?? '사용자' : agentId ? resolveSessionAgentLabel(identity) : '';
+  const assignee = human ? card.assigneeUserId ?? profile?.name ?? translate('cards:user') : agentId ? resolveSessionAgentLabel(identity) : '';
   const hasAssignee = human || !!agentId || !!card.assigneeSessionId;
   const fallback = human ? assignee[0] : avatar.fallbackChar;
 
   return <Pressable
     testID={`card-row-${card.id}-summary`}
     accessibilityRole="button"
-    accessibilityLabel={`${card.number == null ? '' : `#${card.number} `}${card.title} 카드 요약`}
+    accessibilityLabel={translate('app-cards:row.summary', { title: `${card.number == null ? '' : `#${card.number} `}${card.title}` })}
     onPress={onOpen}
     style={({ pressed }) => ({ minHeight: t.hitTarget.min, flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xs,
       marginHorizontal: -t.uiSpacing.sm, paddingHorizontal: t.uiSpacing.sm,
@@ -125,6 +126,7 @@ function SummaryCardRow({ card, onOpen, summaryNumberTemplate }: CardRowSharedPr
 }
 
 function StandardCardRow({ api, card, onOpen, today, queueIndex, board = false }: CardRowSharedProps) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeSessionCardStyles(t, true), [t]);
   const { detail } = useCardDetail(api, board ? null : card.id);
@@ -144,8 +146,8 @@ function StandardCardRow({ api, card, onOpen, today, queueIndex, board = false }
   const avatar = resolveSessionCardAvatar(identity, serverUrl);
   const human = card.assigneeKind === 'human';
   const uri = human ? profile?.picture : avatar.uri;
-  const assignee = human ? card.assigneeUserId ?? profile?.name ?? '사용자' : agentId ? resolveSessionAgentLabel(identity) : '담당 미지정';
-  const model = resolveSessionModelLabel(assigned ?? {}) ?? assigned?.modelPreset ?? card.modelPreset ?? '기본 모델';
+  const assignee = human ? card.assigneeUserId ?? profile?.name ?? translate('cards:user') : agentId ? resolveSessionAgentLabel(identity) : translate('cards:unassigned');
+  const model = resolveSessionModelLabel(assigned ?? {}) ?? assigned?.modelPreset ?? card.modelPreset ?? translate('cards:defaultModel');
   const metadata = [today ? folders.find((folder) => folder.id === card.folderId)?.name : null,
     assignee, nodeId, model].filter(Boolean).join(' · ');
   const report = detail?.reports.reduce((latest, item) => !latest || item.createdAt >= latest.createdAt ? item : latest, undefined as typeof detail.reports[number] | undefined);
@@ -153,8 +155,8 @@ function StandardCardRow({ api, card, onOpen, today, queueIndex, board = false }
   const preview = (card.now?.text || report?.title || comment?.body || card.request).split('\n')[0];
   const { transition, pending } = useCardTransition(api, card.id);
   const time = <Text style={styles.time} numberOfLines={1}>{formatRelativeTime(card.updatedAt)}</Text>;
-  const complete = card.status === 'review' ? <GlassButton iconOnly size={board ? 'compact' : 'card'} borderRadius={t.foundation.radius.capsule} accessibilityLabel="완료"
-    disabled={!api} busy={pending} surfaceTestID={`card-${card.id}-완료-visual`} onPress={() => {
+  const complete = card.status === 'review' ? <GlassButton iconOnly size={board ? 'compact' : 'card'} borderRadius={t.foundation.radius.capsule} accessibilityLabel={translate('cards:complete')}
+    disabled={!api} busy={pending} surfaceTestID={`card-${card.id}-완료-visual`} onPress={() => { // i18n-ignore: 시험이 쓰는 testID 값
       void transition(card, 'done');
     }}><Ionicons name="checkmark" size={t.iconSize.standard} color={t.colors.textSecondary} /></GlassButton> : null;
   const identityContent = <>
@@ -179,14 +181,14 @@ function StandardCardRow({ api, card, onOpen, today, queueIndex, board = false }
       </View>
   </>;
   return <AppGlassCard testID={`card-row-${card.id}`} style={styles.cardSurface} isInteractive>
-    <Pressable testID={`card-row-${card.id}-layout`} style={board ? undefined : styles.card} onPress={onOpen} accessibilityLabel={`${card.title} 카드 상세`}>
+    <Pressable testID={`card-row-${card.id}-layout`} style={board ? undefined : styles.card} onPress={onOpen} accessibilityLabel={translate('app-cards:row.detail', { title: card.title })}>
       {board ? <>
         <View style={styles.card}>{identityContent}</View>
         <AttachmentReadContextProvider context={{ type: 'card', id: card.id }}><View testID={`card-${card.id}-board-body`} style={{ paddingHorizontal: styles.card.paddingHorizontal, paddingBottom: styles.card.paddingVertical, gap: t.uiSpacing.md }}>
           <CardRequestView request={card.request} attachments={card.attachments} />
           {card.now ? <Text testID={`card-${card.id}-now-preview`} style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }} numberOfLines={1}>{card.now.text}</Text>
             : card.latestActivity ? <View style={{ gap: t.uiSpacing.xs }}>
-            <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{card.latestActivity.kind === 'report' ? '최신 보고' : '최신 지시'}</Text>
+            <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{translate(card.latestActivity.kind === 'report' ? 'app-cards:row.latestReport' : 'app-cards:row.latestInstruction')}</Text>
             {card.latestActivity.format === 'html' ? <CardReportView report={{ ...card.latestActivity, id: `${card.id}-activity`, cardId: card.id, title: '' }} />
               : <CardRequestView request={card.latestActivity.body} />}
           </View> : null}
@@ -200,11 +202,12 @@ function StandardCardRow({ api, card, onOpen, today, queueIndex, board = false }
 }
 
 function CardItemSummary({ card, summary }: { card: CardDto; summary: ReturnType<typeof summarizeCardItems> }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   return <View testID={`card-${card.id}-item-summary`} style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xxs }}>
     {summary.unconfirmed.map((item) => <View key={item.id} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={{ width: STATUS_DOT_SIZE, height: STATUS_DOT_SIZE, borderRadius: t.foundation.radius.capsule,
         backgroundColor: cardItemDisplayColor(item.display, t.colors) }} />)}
-    {summary.confirmed ? <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>확인 {summary.confirmed}</Text> : null}
+    {summary.confirmed ? <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{translate('cards:confirmedCount', { count: summary.confirmed })}</Text> : null}
   </View>;
 }

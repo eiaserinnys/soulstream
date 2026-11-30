@@ -1,6 +1,8 @@
+import { clock24Options } from '../../../packages/i18n/src/languages';
 import type { CardCheckItem } from '../api/cardTypes';
 import type { CardItemDisplay } from '../../../packages/wire-schema/src/card_item_display';
 import type { ColorScheme } from '../theme/colors';
+import { getAppLocale, translate } from '../i18n/appI18n';
 
 export const EMPTY_PENDING_ITEM_CONFIRMATIONS: Record<number, { confirmed: boolean; requestId: string }> = {};
 
@@ -29,17 +31,18 @@ export function cardItemDisplayColor(display: CardItemDisplay, colors: ColorSche
 
 export function formatCardTime(value: string): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString(getAppLocale(), clock24Options);
 }
 
 export function cardItemTargetText(id: number, title?: string): string {
-  return `대상: ${id}${title ? ` ${title}` : ''}`;
+  return title ? translate('app-cards:item.target', { id, title }) : translate('app-cards:item.targetUntitled', { id });
 }
 
 export function cardProgressText(summary: ReturnType<typeof summarizeCardItems>): string {
-  return [summary.needsReview ? `볼 것 ${summary.needsReview}` : '', summary.confirmed ? `확인 ${summary.confirmed}` : ''].filter(Boolean).join(', ');
+  return [summary.needsReview ? translate('cards:toReviewCount', { count: summary.needsReview }) : '',
+    summary.confirmed ? translate('cards:confirmedCount', { count: summary.confirmed }) : ''].filter(Boolean).join(', ');
 }
 
 export function cardAskPreview(needsReview: number, ask?: string | null): string {
-  return [needsReview ? `볼 것 ${needsReview}` : '', ask || ''].filter(Boolean).join(', ');
+  return [needsReview ? translate('cards:toReviewCount', { count: needsReview }) : '', ask || ''].filter(Boolean).join(', ');
 }

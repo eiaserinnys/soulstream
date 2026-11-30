@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 import type { ApiClient } from '../api/client';
 import type { CardDto } from '../api/cardTypes';
+import { cardErrorText } from '../lib/card-server-error';
 import { captureAuthScope, useAuthScopeGeneration } from '../lib/auth-scope';
 import { replaceEqualDeep } from '../lib/structural-sharing';
 import {
@@ -57,7 +58,7 @@ export function useCardList(api: ApiClient | null, folderId?: string, enabled = 
         setState((previous) => ({ owner, cards: replaceEqualDeep(previous.owner === owner ? previous.cards : [], result.cards), snapshotSeq, hasSnapshot: true, loading: false, error: null }));
       } catch (cause) {
         if (generationRef.current !== generation || captureAuthScope().generation !== scope) return;
-        setState((previous) => ({ ...previous, loading: false, error: cause instanceof Error ? cause.message : String(cause) }));
+        setState((previous) => ({ ...previous, loading: false, error: cardErrorText(cause) }));
       } finally {
         if (inFlightRef.current === generation) {
           inFlightRef.current = null;

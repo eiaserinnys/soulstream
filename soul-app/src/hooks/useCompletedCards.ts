@@ -1,13 +1,16 @@
 import { useEffect,useRef,useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { ApiClient } from '../api/client';
 import type { CardDto } from '../api/cardTypes';
 import { completedBounds,localDate,mergeCompletedRefresh,type CompletedCardParams,type CompletedPeriod } from '../../../packages/soul-ui/src/cards/completed-cards';
 import { usePlannerStore } from '../store/plannerStore';
 import { useAuthScopeGeneration } from '../lib/auth-scope';
 import { cancelCardRefresh,createCardRefreshWindow,scheduleCardRefresh } from '../lib/card-refresh-window';
+import { cardErrorText } from '../lib/card-server-error';
 
 type Accumulated={cards:CardDto[];cursor:string|null};
 export function useCompletedCards(api:ApiClient|null,folderId:string|undefined,enabled:boolean) {
+  const {t:translate}=useTranslation();
   const scope=useAuthScopeGeneration();
   const revision=usePlannerStore(state=>state.invalidation.folder+state.invalidation.replay);
   const [period,setPeriod]=useState<CompletedPeriod>('7');
@@ -42,7 +45,7 @@ export function useCompletedCards(api:ApiClient|null,folderId:string|undefined,e
           ?{cards:[...new Map([...accumulated.cards,...result.cards].map(card=>[card.id,card])).values()],cursor:result.nextCursor}
           :{cards:result.cards,cursor:result.nextCursor};
         loaded=true;setPage({key,...accumulated});setError(null);
-      }catch(cause){if(active)setError(cause instanceof Error?cause.message:String(cause));}
+      }catch(cause){if(active)setError(cardErrorText(cause));}
       finally {
         busy.current=false;
         if(active){setLoading(false);if(dirty){dirty=false;void load('refresh');}}
@@ -70,7 +73,7 @@ export function useCompletedCards(api:ApiClient|null,folderId:string|undefined,e
   },[cardRevision,enabled]);
   useEffect(()=>()=>cancelCardRefresh(cardWindow.current),[key,api]);
   // error는 화면에 보일 글 하나다. invalidRange면 그 글은 범위 안내이고, 다시 받아도 고쳐지지 않는다.
-  return {cards:enabled&&page.key===key?page.cards:[],loading,error:invalidRange?'시작일과 종료일을 확인해 주세요.':error,invalidRange,resetKey:key,
+  return {cards:enabled&&page.key===key?page.cards:[],loading,error:invalidRange?translate('cards:invalidDateRange'):error,invalidRange,resetKey:key,
     period,setPeriod,start,setStart,end,setEnd,search,setSearch,loadMore:()=>more.current(),retry:()=>retry.current()};
 }
 export type CompletedBrowser=ReturnType<typeof useCompletedCards>;

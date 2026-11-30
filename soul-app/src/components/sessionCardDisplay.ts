@@ -1,4 +1,5 @@
 import type { Session } from '../api/types';
+import { translate } from '../i18n/appI18n';
 
 export interface SessionCardAvatarDecision {
   uri: string | null;
@@ -79,9 +80,10 @@ export function resolveSessionCardCaller(
   }
 
   const callerName = session.userName?.trim();
+  const label = callerName ? translate('app-cards:session.requestedBy', { name: callerName }) : translate('app-cards:session.delegated');
   return {
     showIdentity: true,
-    requestLabel: callerName ? `요청 ${callerName}` : '피위임 요청',
-    accessibilityLabel: callerName ? `요청 ${callerName}` : '피위임 요청',
+    requestLabel: label,
+    accessibilityLabel: label,
   };
 }

@@ -2,6 +2,8 @@ import { useCallback } from 'react';
 import { Alert } from 'react-native';
 import type { CardCheckItem } from '../api/cardTypes';
 import type { ApiClient } from '../api/client';
+import { translate } from '../i18n/appI18n';
+import { cardErrorText } from '../lib/card-server-error';
 import { captureAuthScope } from '../lib/auth-scope';
 import { useCardStore } from '../store/cardStore';
 import { cardOperationId } from './useCardActions';
@@ -30,7 +32,7 @@ export function useCardItems(api: ApiClient | null, cardId: string) {
       return true;
     } catch (cause) {
       if (captureAuthScope().generation === authGeneration) {
-        Alert.alert('항목 확인 실패', cause instanceof Error ? cause.message : String(cause));
+        Alert.alert(translate('app-cards:error.itemConfirm'), cardErrorText(cause));
       }
       return false;
     } finally {
