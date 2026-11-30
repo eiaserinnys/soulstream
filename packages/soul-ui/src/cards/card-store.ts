@@ -2,6 +2,7 @@ import {executeCard,resetCardExecutions,type CardExecutionResult} from "./card-e
 import { create } from "zustand";
 import { retainEqualValue } from "../lib/structural-sharing";
 import { cardRequest, cardPath, cardMutationKey, confirmCardItem, fetchCards, type CardTranslate } from "./card-api";
+import type { Language } from "@soulstream/i18n";
 import type { CardComment, CardDetail, CardRow } from "./card-types";
 import type { CardProgress } from "../lib/pas-report-thread-core";
 let globalLists=0;
@@ -25,7 +26,7 @@ interface CardState {
   loadFolder(folderId: string,t?:CardTranslate): Promise<void>;
   loadCard(id: string,t?:CardTranslate): Promise<CardDetail>;
   mutate(id: string, suffix: string, body: object, method?: string,t?:CardTranslate): Promise<CardDetail>;
-  execute(id:string,version:number,t?:CardTranslate):Promise<CardExecutionResult>;
+  execute(id:string,version:number,t?:CardTranslate,language?:Language):Promise<CardExecutionResult>;
   confirmItem(id:string,itemId:number,confirmed:boolean,t?:CardTranslate):Promise<CardRow>;
   addComment(id: string, body: string, idempotencyKey: string, itemId?:number, questionId?: string,t?:CardTranslate): Promise<CardComment>;
   create(body: object,t?:CardTranslate): Promise<CardRow>;
@@ -104,7 +105,7 @@ export const useCardStore = create<CardState>((set,get) => ({
       throw error;
     }
   },
-  async execute(id,version,t){
+  async execute(id,version,t,language){
     const result=await executeCard(id,version,result=>set(state=>{
       if((state.byId[id]?.version??0)>result.card.version)return state;
       markRow(id);
@@ -112,7 +113,7 @@ export const useCardStore = create<CardState>((set,get) => ({
       const detail=state.details[id];
       if(card===state.byId[id]&&(!detail||detail.card===card))return state;
       return {byId:card===state.byId[id]?state.byId:{...state.byId,[id]:card},details:detail&&detail.card!==card?{...state.details,[id]:{...detail,card}}:state.details};
-    }),t);
+    }),t,language);
     get().markLocalChange();
     return result;
   },

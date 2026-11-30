@@ -115,6 +115,19 @@
   "modelPresets": {
     "loadFailed": "无法加载模型列表（{{status}}）"
   },
+  "modelReason": {
+    "envUnresolved": "未配置密钥",
+    "unavailable": "不可用",
+    "limitRejected": "因用量上限被拒绝",
+    "limitRejectedFiveHour": "因 5 小时用量上限被拒绝",
+    "limitRejectedSevenDay": "因 7 天用量上限被拒绝",
+    "quotaExhausted": "已达用量上限",
+    "quotaExhaustedNamed": "{{name}} 已达用量上限",
+    "quotaExhaustedFiveHour": "已达 5 小时用量上限",
+    "quotaExhaustedFiveHourNamed": "已达 5 小时用量上限（{{name}}）",
+    "quotaExhaustedSevenDay": "已达 7 天用量上限",
+    "quotaExhaustedSevenDayNamed": "已达 7 天用量上限（{{name}}）"
+  },
   "recurringSchedule": {
     "timeRequired": "请至少选择一个运行时间。",
     "monthDaysRequired": "请至少选择一个每月日期。",

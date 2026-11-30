@@ -115,6 +115,19 @@
   "modelPresets": {
     "loadFailed": "모델 목록을 불러오지 못했습니다 ({{status}})"
   },
+  "modelReason": {
+    "envUnresolved": "키 미설정",
+    "unavailable": "사용할 수 없음",
+    "limitRejected": "한도 거부 중",
+    "limitRejectedFiveHour": "5시간 한도 거부 중",
+    "limitRejectedSevenDay": "7일 한도 거부 중",
+    "quotaExhausted": "사용량 제한",
+    "quotaExhaustedNamed": "{{name}} 사용량 제한",
+    "quotaExhaustedFiveHour": "5시간 사용량 제한",
+    "quotaExhaustedFiveHourNamed": "5시간 ({{name}}) 사용량 제한",
+    "quotaExhaustedSevenDay": "7일 사용량 제한",
+    "quotaExhaustedSevenDayNamed": "7일 ({{name}}) 사용량 제한"
+  },
   "recurringSchedule": {
     "timeRequired": "실행 시각을 하나 이상 선택해야 합니다.",
     "monthDaysRequired": "매월 날짜를 하나 이상 선택해야 합니다.",

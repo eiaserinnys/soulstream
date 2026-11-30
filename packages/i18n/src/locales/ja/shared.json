@@ -115,6 +115,19 @@
   "modelPresets": {
     "loadFailed": "モデル一覧を読み込めませんでした（{{status}}）"
   },
+  "modelReason": {
+    "envUnresolved": "キー未設定",
+    "unavailable": "利用不可",
+    "limitRejected": "使用量の上限により拒否中",
+    "limitRejectedFiveHour": "5時間の上限により拒否中",
+    "limitRejectedSevenDay": "7日間の上限により拒否中",
+    "quotaExhausted": "使用量の上限に到達",
+    "quotaExhaustedNamed": "{{name}}の使用量の上限に到達",
+    "quotaExhaustedFiveHour": "5時間の使用量の上限に到達",
+    "quotaExhaustedFiveHourNamed": "5時間の使用量の上限に到達（{{name}}）",
+    "quotaExhaustedSevenDay": "7日間の使用量の上限に到達",
+    "quotaExhaustedSevenDayNamed": "7日間の使用量の上限に到達（{{name}}）"
+  },
   "recurringSchedule": {
     "timeRequired": "実行時刻を 1 つ以上選択してください。",
     "monthDaysRequired": "毎月の日付を 1 つ以上選択してください。",
