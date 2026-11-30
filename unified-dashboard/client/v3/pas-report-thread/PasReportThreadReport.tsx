@@ -164,7 +164,7 @@ function PasReportThreadBody({ drawerMode, onClose, ownSessionId, liveSessions, 
     // 연 단추는 안건이 없어 꺼져 있다. 패널이 사라지며 떨어진 초점을 빈 안내가 받는다.
     requestAnimationFrame(() => {
       const current = document.activeElement;
-      if (!current || current === document.body) document.querySelector<HTMLElement>('.pas-rt-dialog [data-testid="pas-rt-empty"]')?.focus({ preventScroll: true });
+      if (!current || current === document.body || !current.isConnected || current.matches(":disabled")) document.querySelector<HTMLElement>('.pas-rt-dialog [data-testid="pas-rt-empty"]')?.focus({ preventScroll: true });
     });
   }, [active, panelOpen]);
   const openPanel = (trigger: HTMLElement | null) => { panelTrigger.current = trigger; setPanelOpen(true); };

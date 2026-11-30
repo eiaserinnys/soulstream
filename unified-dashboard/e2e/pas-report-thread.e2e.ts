@@ -221,9 +221,31 @@ async function openScreen(page: Page, width: number, theme: Theme, options: { he
   await page.setViewportSize({ width, height: options.height ?? 900 });
   const harness = await installThreadScreen(page, { theme, fixture: options.fixture });
   await options.beforeGoto?.(page);
+  const failedLoads: string[] = [];
+  page.on("requestfailed", request => { failedLoads.push(request.failure()?.errorText ?? ""); });
   await page.goto(`/persistent/${chatUiSession}`);
-  await expect(page.getByTestId("report-deck")).toBeVisible({timeout: 30000});
+  const deck = page.getByTestId("report-deck");
+  try {
+    await expect(deck).toBeVisible({timeout: 30000});
+  } catch (error) {
+    if (!failedLoads.includes("net::ERR_NETWORK_CHANGED")) throw error;
+    await page.reload();
+    await expect(deck).toBeVisible({timeout: 30000});
+  }
   await page.evaluate(() => document.fonts.ready);
+  const entries = harness.fixture.entries;
+  const reviewIndex = entries.findIndex(entry => entry.card_id === ID.review);
+  const requestIndex = entries.findIndex(entry => entry.card_id === ID.request);
+  if (reviewIndex >= 0 && requestIndex >= 0) {
+    await expect(page.getByTestId(`report-sheet-${entries[requestIndex].key}`)).toHaveAttribute("data-current", "true");
+    const track = page.getByTestId("report-track");
+    for (let index = requestIndex - 1; index >= reviewIndex; index -= 1) {
+      await track.press("ArrowLeft");
+      await expect(page.getByTestId(`report-sheet-${entries[index].key}`)).toHaveAttribute("data-current", "true");
+      await expect.poll(() => track.evaluate((node, target) => Math.abs(node.scrollLeft - node.clientWidth * target), index)).toBeLessThan(1);
+    }
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  }
   return harness;
 }
 async function openWindow(page: Page) {
@@ -568,14 +590,17 @@ test("검수 안건: 완료와 보류, 5초 되돌리기, 지시 적기", async 
 });
 
 test("답변 미루기: 선택지, 미뤄 둠 이동과 시각, 되돌리기와 미루기 해제", async ({ page }) => {
-  const harness = await openScreen(page, 1440, "light");
+  const time = new Date();
+  time.setHours(10, 0, 0, 0);
+  await page.clock.install({ time });
+  const harness = await openScreen(page, 1440, "light", { fixture: buildPasThreadFixture(time.getTime()) });
   await openWindow(page);
   const decide = decideOf(page);
-  const before = Date.now();
+  const before = await page.evaluate(() => Date.now());
   await button(decide, "답변 미루기").click();
   const options = decide.locator("[data-snooze-option]");
   const ids = await options.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-snooze-option")));
-  expect(ids).toEqual(Number(await page.evaluate(() => new Date().getHours())) < 18 ? ["hour", "evening", "tomorrow", "three-days"] : ["hour", "tomorrow", "three-days"]);
+  expect(ids).toEqual(["hour", "evening", "tomorrow", "three-days"]);
   await shot(page, "w1440-light-snooze-open");
   await page.keyboard.press("Escape");
   await expect(options).toHaveCount(0);
@@ -633,13 +658,16 @@ test("답변 미루기 실패는 결재 상자에 알리고 안건을 그대로 
 });
 
 test("미룬 시각이 되면 화면 타이머로 결재 대기에 돌아온다(서버 호출 없음)", async ({ page }) => {
+  const T0 = Date.now();
+  await page.clock.install({ time: T0 });
   const fixture = buildPasThreadFixture();
-  fixture.cards[ID.snoozed].snoozedUntil = new Date(Date.now() + 5000).toISOString();
+  fixture.cards[ID.snoozed].snoozedUntil = new Date(T0 + 10 * 60_000).toISOString();
   const harness = await openScreen(page, 1440, "light", { fixture });
   await openWindow(page);
   const snoozedSection = dialogOf(page).locator('section[aria-label="미뤄 둠"]');
   await expect(snoozedSection.locator(".pas-rt-rail-item")).toHaveCount(1);
   const writes = harness.calls.length;
+  await page.clock.fastForward(11 * 60_000);
   await expect(snoozedSection).toHaveCount(0, { timeout: 15_000 });
   await expect(dialogOf(page).locator('section[aria-label="결재 대기"] .pas-rt-rail-item')).toHaveCount(5);
   expect(harness.calls.length).toBe(writes);
