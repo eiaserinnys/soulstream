@@ -467,6 +467,11 @@ export class PersistentSessionSettingsService {
     // The same preset on another node is another choice: it starts from that node's default effort.
     const sameChoice = samePreset && targetNodeId === (existing?.node_id ?? nodeId);
     if (!sameChoice && targetNodeId !== nodeId) {
+      // A worktree lives on one node, so a session working in one cannot run anywhere else.
+      if (typeof row.worktree_id === "string" && row.worktree_id !== "") {
+        throw new PersistentSessionApiError(422, "INVALID_MODEL_NODE",
+          `Node ${targetNodeId} cannot run this session: it works in a worktree on node ${nodeId}`);
+      }
       // The router skips a node without the session's profile, so a choice there would never run.
       const agentId = typeof row.agent_id === "string" ? row.agent_id : "";
       const profiles = await this.deps.profiles.listAgentProfiles(targetNodeId);

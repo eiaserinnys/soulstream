@@ -228,6 +228,23 @@ describe("update_persistent_session_settings MCP tool", () => {
     });
   });
 
+  it("keeps a session that works in a worktree on its own node", async () => {
+    const h = setup();
+    h.rows.set("worktree-session", { ...h.makeRow("worktree-session"), worktree_id: "worktree-1" });
+
+    await expect(h.service.update({} as never, "worktree-session", {
+      settings: { default_model: { model_preset: "claude-opus", reasoning_effort: null, node_id: "alternate-node" } },
+    })).rejects.toMatchObject({ statusCode: 422, code: "INVALID_MODEL_NODE" });
+    expect(h.commandPayloads).toHaveLength(0);
+
+    await h.service.update({} as never, "worktree-session", {
+      settings: { default_model: { model_preset: "claude-opus", reasoning_effort: "medium", node_id: "node-1" } },
+    });
+    expect(h.commandPayloads.at(-1)?.settings).toMatchObject({
+      default_model: { model_preset: "claude-opus", reasoning_effort: "medium" },
+    });
+  });
+
   it("sends global fallbacks only when enabling without supplied or stored fallbacks", async () => {
     const configuredFallbacks = [{ model_preset: "opencode-example", reasoning_effort: null }];
     const h = setup({ snapshot: () => ({ ...CATALOG, persistent_defaults: {

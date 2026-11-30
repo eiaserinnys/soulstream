@@ -124,6 +124,14 @@ test('shows the pending change, and asks to save again when default and current 
   await openEditor(screen);
   expect(await screen.findByText('다음 실행부터 모델 B')).toBeTruthy();
   expect(screen.queryByText('기본 모델 변경 요청이 없습니다. 다시 저장해 주세요.')).toBeNull();
+  screen.unmount();
+
+  // A model saved on another node queues nothing here: the session moves there on its next run.
+  api.getPersistentSession.mockResolvedValue({ session: resource({ settings: { default_model: { model_preset: 'model-b', reasoning_effort: null, node_id: 'node-b' }, turn_usage_mode: 'collapsed' } }) });
+  screen = await openList();
+  await openEditor(screen);
+  expect(await screen.findByText('다음 실행부터 node-b 노드로 옮겨 이 모델을 씁니다.')).toBeTruthy();
+  expect(screen.queryByText('기본 모델 변경 요청이 없습니다. 다시 저장해 주세요.')).toBeNull();
 });
 
 test('an unavailable model is not selected and the reason is shown; the name can still be saved', async () => {

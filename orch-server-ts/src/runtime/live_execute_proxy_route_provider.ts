@@ -410,10 +410,13 @@ async function choosePersistentCandidate(
   if (row.termination_reason === "limit_hit" && typeof row.node_id === "string" && typeof row.model_preset === "string") {
     excluded.add(`${row.node_id}:${row.model_preset}`);
   }
+  // A worktree lives on one node: a session working in one stays on its node.
+  const worktreeBound = typeof row.worktree_id === "string" && row.worktree_id !== "";
   for (const candidate of candidates) {
     const nodeId = candidate.node_id ?? (typeof row.node_id === "string" ? row.node_id : "");
     const key = `${nodeId}:${candidate.model_preset}`;
     if (!nodeId || excluded.has(key) || !options.registry.getConnectedNode(nodeId)) continue;
+    if (worktreeBound && nodeId !== row.node_id) continue;
     const profiles = await fallback.listAgentProfiles(nodeId);
     const agentId = typeof row.agent_id === "string" ? row.agent_id : "";
     if (!profiles || !agentId || !(agentId in profiles)) continue;

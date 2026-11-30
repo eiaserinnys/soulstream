@@ -380,8 +380,13 @@ export function PersistentSessionEditor({
   const current = session?.runtime.current_model;
   const pending = session?.runtime.pending ?? null;
   const recorded = session?.settings.default_model;
+  // A model saved on another node queues nothing on this node: the session moves there on its next run.
+  const nextRunNode = session && recorded?.node_id && recorded.node_id !== session.node_id ? recorded.node_id : null;
   const needsResave = Boolean(session && recorded?.model_preset && current && !sameModel(recorded, current)
     && !(pending && sameModel(recorded, { model_preset: pending.target_model_preset, reasoning_effort: pending.target_reasoning_effort })));
+  const modelNotice = nextRunNode
+    ? translate('jobs:persistent.runNodeNextRun', { node: nextRunNode })
+    : needsResave ? translate('jobs:persistent.resaveModel') : null;
   const defaultsNotice = !session && defaults
     ? defaults.unavailable_reason ?? (targetsLoaded && (!baseline.agentId || !baseline.modelPreset) ? translate('app-settings:persistentSessionViews.theDefaultProfileOrModelIsUnavailable') : null)
     : null;
@@ -420,7 +425,7 @@ export function PersistentSessionEditor({
     modelError,
     defaultsNotice,
     nodeMissing,
-    needsResave,
+    modelNotice,
   } : null;
   return <View testID="persistent-session-editor" style={styles.editor}>
     {loading ? <ActivityIndicator color={t.colors.accent} /> : null}

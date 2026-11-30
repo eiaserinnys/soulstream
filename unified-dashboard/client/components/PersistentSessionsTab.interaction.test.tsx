@@ -507,6 +507,11 @@ describe("PersistentSessionsTab", () => {
     // 대기 대상이 (프리셋, 수준)까지 같으면 안내하지 않는다.
     await open({ session_id: "s-3", display_name: "대기 일치", defaultModel: "preset-a", currentModel: "preset-b", defaultEffort: "high", currentEffort: "high", pending: { target_model_preset: "preset-a", target_reasoning_effort: "high" } });
     expect(document.body.textContent).not.toContain(hint);
+    flushSync(() => root?.unmount()); document.body.innerHTML = "";
+    // 다른 노드에 저장한 모델은 이 노드에 대기를 남기지 않는다. 다음 실행에서 그 노드로 옮긴다고 알린다.
+    await open({ session_id: "s-4", display_name: "다른 노드 저장", defaultModel: "preset-b", currentModel: "preset-a", defaultNode: "node-b" });
+    expect(document.body.textContent).not.toContain(hint);
+    expect(document.body.textContent).toContain("다음 실행부터 node-b 노드로 옮겨 이 모델을 씁니다.");
   });
 
   it("scrolls the error box into view when a press fails validation", async () => {
@@ -559,15 +564,15 @@ type ServerOptions = {
   onCreate?: () => Response | undefined;
 };
 
-function session({ session_id, display_name, defaultModel = "preset-a", currentModel = "preset-a", defaultEffort = "high", currentEffort = "high", pending = null, node_id = "node-a", agent_id = "agent-a", agent_name = "에이전트 A" }: {
+function session({ session_id, display_name, defaultModel = "preset-a", currentModel = "preset-a", defaultEffort = "high", currentEffort = "high", defaultNode, pending = null, node_id = "node-a", agent_id = "agent-a", agent_name = "에이전트 A" }: {
   session_id: string; display_name: string; defaultModel?: string; currentModel?: string;
-  defaultEffort?: string | null; currentEffort?: string | null;
+  defaultEffort?: string | null; currentEffort?: string | null; defaultNode?: string;
   pending?: { target_model_preset: string; target_reasoning_effort: string | null } | null;
   node_id?: string | null; agent_id?: string | null; agent_name?: string | null;
 }) {
   return {
     session_id, display_name, node_id, folder_id: "folder-a", agent_id, agent_name, persistent: true,
-    settings: { default_model: { model_preset: defaultModel, reasoning_effort: defaultEffort }, fallback_models: [], show_generation_separator: true, show_character: true, show_jev_candidates: true, animate_character: true, turn_usage_mode: "collapsed", show_turn_usage: true },
+    settings: { default_model: { model_preset: defaultModel, reasoning_effort: defaultEffort, ...(defaultNode ? { node_id: defaultNode } : {}) }, fallback_models: [], show_generation_separator: true, show_character: true, show_jev_candidates: true, animate_character: true, turn_usage_mode: "collapsed", show_turn_usage: true },
     runtime: { current_model: { model_preset: currentModel, reasoning_effort: currentEffort, model: `${currentModel}-model` }, pending },
   };
 }

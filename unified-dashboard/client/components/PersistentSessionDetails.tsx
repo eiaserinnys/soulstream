@@ -270,11 +270,14 @@ export function PersistentSessionDetails({
   const pendingValue = pendingText(resource, t);
   const visibleError = error && (section === "all" || !errorScope || section === errorScope) ? error : null;
   const [modelPresetInfo, setModelPresetInfo] = useState<ModelPresetAvailability | null>(null);
-  const resaveNeeded = (() => {
+  const modelNotice = (() => {
     const saved = resource.settings.default_model;
+    // A model saved on another node queues nothing on this node: the session moves there on its next run.
+    if (saved.node_id && saved.node_id !== resource.node_id) return t("jobs.persistent.runNodeNextRun", { node: saved.node_id });
     const next = resource.runtime.pending;
-    return !sameModel(saved, resource.runtime.current_model)
+    const resaveNeeded = !sameModel(saved, resource.runtime.current_model)
       && !(next && sameModel({ model_preset: next.target_model_preset, reasoning_effort: next.target_reasoning_effort }, saved));
+    return resaveNeeded ? t("jobs.persistent.resaveModel") : "";
   })();
 
   if (showsRecord) return <div className="space-y-4">{monitoring}</div>;
@@ -337,7 +340,7 @@ export function PersistentSessionDetails({
           onChange={() => undefined}
         />
         <SettingFieldWidget field={{ ...textField("current_model", t("jobs.persistent.currentModel"), currentModel, true), read_only_display: section === "account" }} value={currentModel} onChange={() => undefined} />
-        <SettingFieldWidget field={{ ...textField("pending", t("jobs.persistent.pendingChange"), pendingValue, true, resaveNeeded ? t("jobs.persistent.resaveModel") : ""), read_only_display: section === "account" }} value={pendingValue} onChange={() => undefined} />
+        <SettingFieldWidget field={{ ...textField("pending", t("jobs.persistent.pendingChange"), pendingValue, true, modelNotice), read_only_display: section === "account" }} value={pendingValue} onChange={() => undefined} />
       </> : null}
       {showsDisplay ? <>
         <DisplayToggle field="showCharacter" label={t("jobs.persistent.showCharacter")} value={draft.showCharacter} resourceValue={resource.settings.show_character} pending={pending} saving={pending && savingDisplayField === "showCharacter"} immediate={immediateDisplaySave} disabled={nodeUnknown} onChange={onFieldChange} />

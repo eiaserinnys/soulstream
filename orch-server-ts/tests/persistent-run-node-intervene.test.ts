@@ -21,7 +21,7 @@ const config = parseOrchServerConfig({
 const preset = { id: "codex-next", label: "Codex Next", backend: "codex" as const, available: true, model: "gpt-codex-next" };
 
 /** A resting PAS on node-a whose saved default model runs on node-b, as the settings screens save it. */
-function setup(input: { status?: string; profileOnNodeB?: boolean } = {}) {
+function setup(input: { status?: string; profileOnNodeB?: boolean; worktreeId?: string } = {}) {
   const registry = new InMemoryNodeRegistry({
     nowMs: () => 1_700_000_000_000,
     requestIdGenerator: ({ sequence, commandType, nowMs }) => `cmd-${commandType}-${sequence}-${nowMs}`,
@@ -64,6 +64,7 @@ function setup(input: { status?: string; profileOnNodeB?: boolean } = {}) {
     persistentResume: {
       getSession: async () => ({
         session_id: "pas-1", agent_id: "agent", node_id: "node-a", status: input.status ?? "completed",
+        worktree_id: input.worktreeId ?? null,
         model_preset: "codex-next", model: "gpt-codex-next", reasoning_effort: "high", claude_session_id: "native-1",
         metadata: [
           { type: "persistent_session", value: { enabled: true } },
@@ -110,8 +111,8 @@ describe("chat to a resting PAS whose default model runs on another node", () =>
     await h.app.close();
   });
 
-  it("leaves the session where it is when the run node lacks its profile or it is still running", async () => {
-    for (const input of [{ profileOnNodeB: false }, { status: "running" }]) {
+  it("leaves the session where it is when the run node lacks its profile, it is still running or it works in a worktree", async () => {
+    for (const input of [{ profileOnNodeB: false }, { status: "running" }, { worktreeId: "worktree-a" }]) {
       const h = setup(input);
 
       const response = await h.intervene();

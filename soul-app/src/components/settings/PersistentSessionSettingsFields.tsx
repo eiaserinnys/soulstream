@@ -146,17 +146,18 @@ export function persistentSessionRuntimeLabels(session: PersistentSessionResourc
   };
 }
 
-export function PersistentSessionRuntimeFields({ session, presets, needsResave = false }: {
+export function PersistentSessionRuntimeFields({ session, presets, modelNotice = null }: {
   session: PersistentSessionResource;
   presets: ModelPresetAvailability[];
-  needsResave?: boolean;
+  /** Note under the pending change: the save queued nothing, or the session moves to another node next run. */
+  modelNotice?: string | null;
 }) {
   const { t: translate } = useTranslation();
   const runtime = persistentSessionRuntimeLabels(session, presets);
   return <Group title={translate('app-settings:persistentSessionSettingsFields.currentDetails')}>
     <ReadOnlyField label={translate('jobs:persistent.currentModel')} value={runtime.currentModel} />
     <ReadOnlyField label={translate('jobs:persistent.pendingChange')} value={runtime.pending} />
-    {needsResave ? <Notice text={translate('jobs:persistent.resaveModel')} /> : null}
+    {modelNotice ? <Notice text={modelNotice} /> : null}
   </Group>;
 }
 
@@ -203,7 +204,7 @@ export function PersistentSessionSettingsFields({
   modelError,
   defaultsNotice,
   nodeMissing,
-  needsResave,
+  modelNotice,
   quota,
 }: {
   section: PersistentSessionEditorSection;
@@ -230,7 +231,7 @@ export function PersistentSessionSettingsFields({
   modelError: string | null;
   defaultsNotice: string | null;
   nodeMissing: boolean;
-  needsResave: boolean;
+  modelNotice: string | null;
   quota?: ReactNode;
 }) {
   const { t: translate } = useTranslation();
@@ -315,7 +316,7 @@ export function PersistentSessionSettingsFields({
   if (section === 'account-model') {
     return <SettingsSection id="persistent-editor-groups" title="" flattened fullWidthChildIndexes={quota ? [2] : []}>
       <Group>{accountFields}</Group>
-      <PersistentSessionRuntimeFields session={session} presets={presets} needsResave={needsResave} />
+      <PersistentSessionRuntimeFields session={session} presets={presets} modelNotice={modelNotice} />
       {quota}
     </SettingsSection>;
   }
