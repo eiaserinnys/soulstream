@@ -19,7 +19,7 @@ export function modelPresetOptionLabel(
     ? (formatResetTime ?? ((value) => localResetTime(value, locale)))(preset.resets_at)
     : null;
   const reset = resetTime ? t("accounts.quota.resets", { value: resetTime }) : null;
-  const reasonLabel = modelPresetReasonLabel(preset, t, screenLanguage(locale));
+  const reasonLabel = shownReason(preset, t, locale);
   if (preset.available) {
     const warning = preset.usage_warning && includeUsageWarning ? ` (${t("accounts.quota.delayed")})` : "";
     if (preset.reason === "quota_exhausted" && reasonLabel) {
@@ -38,7 +38,7 @@ export function modelPresetReasonText(
   locale?: string,
 ): string | null {
   if (preset.available && preset.reason !== "quota_exhausted") return null;
-  return modelPresetReasonLabel(preset, t, screenLanguage(locale), (value) => localResetTime(value, locale));
+  return shownReason(preset, t, locale, (value) => localResetTime(value, locale));
 }
 
 export function hasNoAvailableModelPreset(
@@ -113,6 +113,16 @@ function localResetTime(value: string, locale?: string): string | null {
   if (isToday) return time;
   const day = new Intl.DateTimeFormat(formatLocale, { month: "numeric", day: "numeric" }).format(date);
   return `${day} ${time}`;
+}
+
+function shownReason(
+  preset: ModelPresetAvailability,
+  t: Translate,
+  locale?: string,
+  formatResetTime?: (value: string) => string | null,
+): string | null {
+  if (!preset.reason_label) return null;
+  return modelPresetReasonLabel(preset, t, screenLanguage(locale), formatResetTime);
 }
 
 function screenLanguage(locale?: string): Language {

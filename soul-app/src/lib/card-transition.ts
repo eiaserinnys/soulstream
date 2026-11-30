@@ -6,7 +6,8 @@ import type { CardDetail, CardDto, CardExecutionResult, CardMutationResult } fro
 import { captureAuthScope, subscribeAuthScope } from './auth-scope';
 import { useCardStore } from '../store/cardStore';
 import { cardBoardStatusLabel } from '../../../packages/soul-ui/src/lib/card-board-status-labels';
-import { translateShared } from '../i18n/appI18n';
+import { getAppLanguage, translateShared } from '../i18n/appI18n';
+import { cardExecutionRefusalMessage } from '../../../packages/soul-ui/src/cards/card-execution-refusal';
 import { cardDependencyStopReason, type CardDependency } from '../../../packages/wire-schema/src/card_dependency_display';
 
 type Attempt={key:string;version:number;requestId?:string;timer?:ReturnType<typeof setTimeout>;deadline?:number;timeout?:ReturnType<typeof setTimeout>};
@@ -33,9 +34,13 @@ export const cardWritePending = (id: string) => writes.has(id);
 export const subscribeCardWrites = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 const notify = () => listeners.forEach((listener) => listener());
 subscribeAuthScope(()=>{for(const attempt of executionAttempts.values()){clearTimeout(attempt.timer);clearTimeout(attempt.timeout);}executionAttempts.clear();states.clear();writes.clear();notify();});
+function serverError(error:unknown):{code?:string;reason?:string;params?:Record<string,unknown>;message?:string}|undefined{
+  if(!(error instanceof ApiHttpError))return undefined;
+  try{return JSON.parse(error.body)?.detail?.error;}catch{return undefined;}
+}
 export function cardExecutionProblem(error:unknown){
-  const status=Number((error as {status?:number})?.status);
-  return status===401||status===403?'로그인과 카드 접근 권한을 확인해 주세요.':status===409?'카드가 변경되었습니다. 최신 상태를 확인해 주세요.':status===422?'카드를 시작하지 못했습니다. 다시 시도해 주세요.':'연결을 확인한 뒤 다시 시도해 주세요.';
+  const failure=serverError(error);
+  return cardExecutionRefusalMessage({status:Number((error as {status?:number})?.status),reason:failure?.reason,params:failure?.params,detail:failure?.message},translateShared,getAppLanguage());
 }
 function apply(result:CardExecutionResult){
   const store=useCardStore.getState(),detail=store.details[result.card.id];
@@ -66,10 +71,7 @@ async function execute(api:ApiClient,id:string,attempt:Attempt,scope:string):Pro
     if(captureAuthScope().generation===scope){
       clearTimeout(attempt.timeout);clearTimeout(attempt.timer);
       if([400,403,404,409,422].includes(Number((error as {status?:number}).status)))executionAttempts.delete(id);
-      if(error instanceof ApiHttpError){
-        const body=(()=>{try{return JSON.parse(error.body);}catch{return null;}})();
-        if(body?.detail?.error?.code==='CARD_EXECUTION_SETTINGS_REQUIRED'){states.delete(id);notify();throw new CardExecutionSettingsRequired(useCardStore.getState().rows[id]);}
-      }
+      if(serverError(error)?.code==='CARD_EXECUTION_SETTINGS_REQUIRED'){states.delete(id);notify();throw new CardExecutionSettingsRequired(useCardStore.getState().rows[id]);}
       const message=cardExecutionProblem(error);states.set(id,{phase:'error',message});notify();throw new Error(message);
     }
     throw error;

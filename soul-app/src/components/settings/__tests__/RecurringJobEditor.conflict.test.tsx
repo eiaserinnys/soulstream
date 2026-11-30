@@ -25,7 +25,7 @@ test('shows a rejected model reset time and preserves it when saving another job
     listNodeAgents: jest.fn().mockResolvedValue({ agents: [{ id: 'agent-a', name: '에이전트 A' }] }),
     listModelPresets: jest.fn().mockResolvedValue({ model_presets: [{
       id: 'rejected-model', label: '거부 중 모델', backend: 'codex', available: false,
-      reason: 'limit_rejected', reason_label: '5시간 한도 거부 중',
+      reason: 'limit_rejected', reason_window: 'five_hour' as const, reason_label: '5시간 한도 거부 중',
       resets_at: new Date(2030, 0, 2, 12, 4).toISOString(), usage_warning: false,
     }] }),
     updateRecurringJob: jest.fn().mockResolvedValue({ job: { ...rejectedJob, name: '이름 변경' } }),

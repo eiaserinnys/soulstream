@@ -44,7 +44,7 @@ describe("model preset presentation", () => {
   it("gives a reason column only to blocked or exhausted presets", () => {
     expect(modelPresetReasonText(availablePreset)).toBeNull();
     expect(modelPresetReasonText({ ...availablePreset, usage_warning: true })).toBeNull();
-    expect(modelPresetReasonText({ ...availablePreset, available: false, reason: null })).toBeNull();
+    expect(modelPresetReasonText({ ...availablePreset, reason: "quota_exhausted", reason_label: null })).toBeNull();
   });
 
   it("detects a ready catalog without any available preset", () => {
@@ -110,7 +110,7 @@ describe("model preset presentation", () => {
     expect(modelPresetReasonText({ ...rejected, resets_at: null }))
       .toBe("7일 한도 거부 중");
     expect(modelPresetReasonText(availablePreset)).toBeNull();
-    expect(modelPresetReasonText({ ...rejected, reason: null })).toBeNull();
+    expect(modelPresetReasonText({ ...rejected, reason_label: null })).toBeNull();
   });
   afterEach(() => {
     vi.useRealTimers();
