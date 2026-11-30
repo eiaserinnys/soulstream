@@ -41,6 +41,7 @@ presets:
     supported_efforts: [low, medium, high, xhigh, max]
     default_effort: xhigh
     env:
+      CLAUDE_CODE_AUTO_COMPACT_WINDOW: "400000"
       CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
       BASH_DEFAULT_TIMEOUT_MS: "600000"
   - id: claude-sonnet-trusted
@@ -50,6 +51,7 @@ presets:
     supported_efforts: [low, medium, high, xhigh, max]
     default_effort: xhigh
     env:
+      CLAUDE_CODE_AUTO_COMPACT_WINDOW: "400000"
       CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
       BASH_DEFAULT_TIMEOUT_MS: "600000"
     # 카드 #1292 디렉터 결정(261113)으로 배달원과 운영 조사 자리에 쓰던 상자 밖 Sonnet이었다.
