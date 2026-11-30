@@ -29,6 +29,9 @@ import {
   parseCardReference,
   cardQuestionInputIssues,
   type CardReferenceLookupResult,
+  type CardCheck,
+  type CardCloseWhen,
+  type CardVerdict,
   type FolderStatus,
   type SupervisedCardSnapshot,
 } from "@soulstream/mcp-contract";
@@ -55,7 +58,6 @@ import type {
   FolderBroadcasterPort,
 } from "./control_plane/card_types.js";
 import type { CardStatus } from "@soulstream/wire-schema";
-import type { CardCheck, CardCloseWhen, CardVerdict } from "@soulstream/mcp-contract";
 import { CardMutationCore, type FolderMutateParams } from "./control_plane/card_mutation_core.js";
 import { CardVersionConflict, assigneeToFields, type CardAssigneeInput } from "./control_plane/card_models.js";
 import {
@@ -267,7 +269,7 @@ export class CardControlPlaneService {
   private createCardMutation(params:CreateCardParams,id:string,prepared:PreparedCardAttachments | null):FolderMutateParams {
     const assignee=assigneeToFields(params.assignee);
     return { folderId:params.folderId,targetKind:"card",targetId:id,operationType:"create_card",actor:params,
-      idempotencyKey:params.idempotencyKey,payload:{ title:params.title,request:params.request,brief:params.brief ?? "",closeWhen:params.closeWhen ?? "review",attachments:params.attachments ?? [],queue:params.queue ?? false,assignee:params.assignee ?? null,nodeId:params.nodeId ?? null,modelPreset:params.modelPreset ?? null,...(params.dependsOn === undefined ? {} : {dependsOn:params.dependsOn}) },
+      idempotencyKey:params.idempotencyKey,payload:{ title:params.title,request:params.request,brief:params.brief ?? "",...(params.closeWhen === "machine" ? {closeWhen:params.closeWhen} : {}),attachments:params.attachments ?? [],queue:params.queue ?? false,assignee:params.assignee ?? null,nodeId:params.nodeId ?? null,modelPreset:params.modelPreset ?? null,...(params.dependsOn === undefined ? {} : {dependsOn:params.dependsOn}) },
       apply:async (sql,eventId) => {
         await this.lockFolder(sql,params.folderId);
         const position=await this.position(sql,params.folderId,null);

@@ -192,6 +192,7 @@ describe("live DB SSE replay snapshots", () => {
           updatedAt: "2026-07-09T00:01:00.000Z",
           sessionType: "codex",
           persistentReport: [],
+          persistentReportMachineClosed: [],
           lastMessage: null,
           clientId: "client-1",
           displayName: "Display",
