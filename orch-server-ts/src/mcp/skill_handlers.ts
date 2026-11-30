@@ -205,10 +205,40 @@ export const skillHandlers = {
     const skill = catalog.find((entry) =>
       entry.name.trim().toLowerCase() === String(name).trim().toLowerCase(),
     );
-    if (!skill) return errorResult(`Skill not found: ${String(name)}`);
+    const atom = { enabled: skills.enabled, serverUrl: skills.serverUrl, apiKey: skills.apiKey };
+    if (!skill) {
+      try {
+        const catalogs = await loadDomainCatalog({
+          nodeId: skills.catalogsNodeId ?? DEFAULT_DOMAIN_CATALOG_NODE_ID,
+          atom,
+          logger: skills.logger,
+          httpClient: skills.httpClient,
+        });
+        const requestedName = String(name).trim().toLowerCase();
+        const entry = catalogs.find((item) =>
+          [item.name, ...(item.aliases ?? [])].some((candidate) => candidate.trim().toLowerCase() === requestedName),
+        );
+        if (entry) {
+          const body = await loadAtomNodeBody({
+            bodyNodeId: entry.bodyNodeId, nodeId: skills.nodeId, atom, logger: skills.logger, httpClient: skills.httpClient,
+          });
+          return jsonResult({
+            kind: "catalog",
+            name: entry.name,
+            description: entry.description,
+            body_node_id: entry.bodyNodeId,
+            compiled_markdown: body.markdown,
+            shards: (entry.shards ?? []).map((shard) => ({ name: shard.name, node_id: shard.nodeId })),
+            note: `${entry.name}은 스킬이 아니라 도메인 카탈로그입니다. 본문을 참고하고, 샤드가 필요하면 node_id를 compile_subtree로 읽으세요.`,
+          });
+        }
+      } catch {
+        return errorResult(`Skill not found: ${String(name)}`);
+      }
+      return errorResult(`Skill not found: ${String(name)}`);
+    }
     if (!skill.nodeId) return errorResult(`Skill catalog entry has no source node id: ${skill.name}`);
 
-    const atom = { enabled: skills.enabled, serverUrl: skills.serverUrl, apiKey: skills.apiKey };
     try {
       const [entryMetadata, body] = await Promise.all([
         loadAtomNodeMetadata({ bodyNodeId: skill.nodeId, nodeId: skills.nodeId, atom, logger: skills.logger, httpClient: skills.httpClient }),

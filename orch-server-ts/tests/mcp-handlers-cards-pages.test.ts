@@ -918,6 +918,48 @@ describe("search_skills MCP execution", () => {
 });
 
 describe("load_skill MCP execution", () => {
+  it("loads a domain catalog by name when it is not a skill", async () => {
+    const h = skillsHarness("11111111-aaaa-4333-8444-555555555555", "typesafe-test-key",
+      "11111111-bbbb-4333-8444-555555555555", {}, bindingCatalogMarkdown);
+
+    const result = await call(h.options, "load_skill", { name: " Character-Acting " });
+
+    expect(result.isError).not.toBe(true);
+    expect(result.structuredContent).toMatchObject({
+      kind: "catalog",
+      name: "character-acting",
+      description: "Generic character acting catalog.",
+      body_node_id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+      compiled_markdown: expect.stringContaining("Body for ffffffff-ffff-4fff-8fff-ffffffffffff"),
+      shards: [{ name: "expression-cues", node_id: "99999999-aaaa-4bbb-8ccc-dddddddddddd" }],
+      note: "character-acting은 스킬이 아니라 도메인 카탈로그입니다. 본문을 참고하고, 샤드가 필요하면 node_id를 compile_subtree로 읽으세요.",
+    });
+  });
+
+  it("loads the same domain catalog by alias", async () => {
+    const h = skillsHarness("22222222-aaaa-4333-8444-555555555555", "typesafe-test-key",
+      "22222222-bbbb-4333-8444-555555555555", {}, bindingCatalogMarkdown);
+
+    const result = await call(h.options, "load_skill", { name: " Acting-Cues " });
+
+    expect(result.isError).not.toBe(true);
+    expect(result.structuredContent).toMatchObject({
+      kind: "catalog",
+      name: "character-acting",
+      compiled_markdown: expect.stringContaining("Body for ffffffff-ffff-4fff-8fff-ffffffffffff"),
+    });
+  });
+
+  it("returns the existing error when neither catalog contains the name", async () => {
+    const h = skillsHarness("33333333-aaaa-4333-8444-555555555555", "typesafe-test-key",
+      "33333333-bbbb-4333-8444-555555555555", {}, bindingCatalogMarkdown);
+
+    const result = await call(h.options, "load_skill", { name: "not-found" });
+
+    expect(result.isError).toBe(true);
+    expect(result.content).toContainEqual({ type: "text", text: "Skill not found: not-found" });
+  });
+
   it("reads the selected skill body without reading the domain catalog or calling Jev when it has no pick", async () => {
     const h = skillsHarness("11111111-2222-4333-8444-555555555555");
     const result = await call(h.options, "load_skill", { name: "slack-member-recall" });
