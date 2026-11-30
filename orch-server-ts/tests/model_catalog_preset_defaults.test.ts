@@ -77,6 +77,19 @@ describe("persistent session catalogue defaults", () => {
     ]);
   });
 
+  it("starts a new session on the first-choice effort the defaults name", async () => {
+    catalog = createTempModelCatalog((text) => text
+      .replace("  model_preset: gemini-4-neon\n", "  model_preset: claude-sonnet\n  reasoning_effort: medium\n"));
+    const { service } = settingsService(catalog.store, {
+      default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
+    });
+
+    expect((await service.createDefaults()).settings.default_model).toEqual({
+      model_preset: "claude-sonnet",
+      reasoning_effort: "medium",
+    });
+  });
+
   it("keeps an explicitly stored fallback list instead of the catalogue default", async () => {
     catalog = createTempModelCatalog();
     const { service } = settingsService(catalog.store, {

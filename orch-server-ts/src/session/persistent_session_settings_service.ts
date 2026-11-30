@@ -585,7 +585,7 @@ export class PersistentSessionSettingsService {
   private catalogCandidates(): PersistentModelSelection[] {
     const defaults = this.deps.modelCatalog.snapshot().persistent_defaults;
     return [
-      { model_preset: defaults.model_preset, reasoning_effort: null },
+      { model_preset: defaults.model_preset, reasoning_effort: defaults.reasoning_effort ?? null },
       ...defaults.fallback_models.map((model) => ({
         model_preset: model.model_preset,
         reasoning_effort: model.reasoning_effort ?? null,

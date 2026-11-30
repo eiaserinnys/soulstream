@@ -1,5 +1,6 @@
 import {
   PersistentDefaultsSchema,
+  PersistentModelDefaultSchema,
   persistentDefaultsIssues,
   type PersistentDefaults,
 } from "@soulstream/model-catalog";
@@ -17,6 +18,8 @@ export type PersistentDefaultsUpdate = { value: unknown; expectedVersion: number
 type Row = { value: unknown; version: number | string };
 type Catalog = ReturnType<ModelCatalogSource["snapshot"]>;
 const SettingsValueSchema = PersistentDefaultsSchema.extend({
+  // Values stored before the first-choice effort existed omit it; they read as the preset default.
+  reasoning_effort: PersistentModelDefaultSchema.shape.reasoning_effort.default(null),
   fallback_models: PersistentDefaultsSchema.shape.fallback_models.max(PERSISTENT_FALLBACK_MODELS_MAX),
 });
 function antigravityPresetIds(catalog: Catalog): Set<string> {
@@ -34,7 +37,7 @@ function withoutAntigravity(
   const fallback_models = defaults.fallback_models.filter(entry => !antigravity.has(entry.model_preset));
   if (!antigravity.has(defaults.model_preset)) return { ...defaults, fallback_models };
   const [first, ...rest] = fallback_models;
-  if (first) return { ...defaults, model_preset: first.model_preset, fallback_models: rest };
+  if (first) return { ...defaults, model_preset: first.model_preset, reasoning_effort: first.reasoning_effort, fallback_models: rest };
   if (!catalogDefaults) return defaults;
   const stripped = withoutAntigravity(catalogDefaults, antigravity);
   return antigravity.has(stripped.model_preset) ? defaults : stripped;
@@ -121,8 +124,8 @@ export class PersistentDefaultsSettings implements ModelCatalogSource {
       ? value
       : withoutAntigravity(value, antigravityPresetIds(this.catalog.snapshot()), this.catalog.snapshot().persistent_defaults);
     if (!this.cached) {
-      const { model_preset, fallback_models } = this.catalog.snapshot().persistent_defaults;
-      return { value: visible({ model_preset, fallback_models }), version: 0, source: "catalog" };
+      const { model_preset, reasoning_effort, fallback_models } = this.catalog.snapshot().persistent_defaults;
+      return { value: visible({ model_preset, reasoning_effort: reasoning_effort ?? null, fallback_models }), version: 0, source: "catalog" };
     }
     const parsed = SettingsValueSchema.safeParse(this.cached.value);
     if (!parsed.success) throw new PersistentDefaultsError(503, "PERSISTENT_DEFAULTS_UNAVAILABLE", "Stored persistent defaults are invalid");

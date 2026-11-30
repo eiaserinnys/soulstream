@@ -175,6 +175,8 @@ export type PersistentModelDefault = z.infer<typeof PersistentModelDefaultSchema
 
 export const PersistentDefaultsSchema = z.object({
   model_preset: z.string().trim().min(1),
+  /** Effort of the first-choice model; null or absent follows the preset default. */
+  reasoning_effort: PersistentModelDefaultSchema.shape.reasoning_effort.optional(),
   fallback_models: z.array(PersistentModelDefaultSchema.strict()),
 }).strict();
 export type PersistentDefaults = z.infer<typeof PersistentDefaultsSchema>;
@@ -186,7 +188,7 @@ export function persistentDefaultsIssues(
 ): Array<{ path: (string | number)[]; message: string }> {
   const issues: Array<{ path: (string | number)[]; message: string }> = [];
   const seen = new Set<string>();
-  const candidates = [{ model_preset: defaults.model_preset, reasoning_effort: null }, ...defaults.fallback_models];
+  const candidates = [{ model_preset: defaults.model_preset, reasoning_effort: defaults.reasoning_effort ?? null }, ...defaults.fallback_models];
   for (const [index, candidate] of candidates.entries()) {
     const path = index === 0 ? ["model_preset"] : ["fallback_models", index - 1, "model_preset"];
     const preset = presets.find((entry) => entry.id === candidate.model_preset);
@@ -197,7 +199,8 @@ export function persistentDefaultsIssues(
     if (seen.has(candidate.model_preset)) issues.push({ path, message: `Duplicate model preset: ${candidate.model_preset}` });
     seen.add(candidate.model_preset);
     if (candidate.reasoning_effort !== null && preset && !preset.supported_efforts?.includes(candidate.reasoning_effort as ReasoningEffort)) {
-      issues.push({ path: ["fallback_models", index - 1, "reasoning_effort"], message: `Unsupported reasoning effort for ${candidate.model_preset}` });
+      const effortPath = index === 0 ? ["reasoning_effort"] : ["fallback_models", index - 1, "reasoning_effort"];
+      issues.push({ path: effortPath, message: `Unsupported reasoning effort for ${candidate.model_preset}` });
     }
   }
   return issues;
@@ -206,6 +209,7 @@ export function persistentDefaultsIssues(
 export const PersistentCatalogDefaultsSchema = z.object({
   agent_id: z.string().trim().min(1).optional(),
   model_preset: z.string().trim().min(1),
+  reasoning_effort: PersistentDefaultsSchema.shape.reasoning_effort,
   fallback_models: z.array(PersistentModelDefaultSchema).default([]),
 });
 export type PersistentCatalogDefaults = z.infer<typeof PersistentCatalogDefaultsSchema>;
