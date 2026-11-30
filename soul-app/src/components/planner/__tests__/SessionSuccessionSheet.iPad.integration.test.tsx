@@ -94,8 +94,9 @@ test.each([
         label: '서버 모델',
         backend: 'server-backend',
         available: false,
-        reason: 'server-reason',
-        reason_label: '서버 사용량 제한',
+        reason: 'limit_rejected',
+        reason_window: 'five_hour',
+        reason_label: '5시간 한도 거부 중',
         resets_at: new Date(2030, 0, 2, 3, 4).toISOString(),
         usage_warning: false,
       }],
@@ -164,7 +165,7 @@ test.each([
     expect.objectContaining({
       options: [
         '자동 선택',
-        '서버 모델 (서버 사용량 제한) · 1/2 03:04 해제',
+        '서버 모델 (5시간 한도 거부 중) · 1/2 03:04 해제',
         '취소',
       ],
       disabledButtonIndices: [1],
