@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useTranslation } from 'react-i18next';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -48,8 +49,8 @@ type PreviewState =
   | { kind: 'empty' }
   | { kind: 'media'; mediaKind: AttachmentMediaKind; uri: string; mimeType: string | null }
   | { kind: 'info' }
-  | { kind: 'unavailable'; message: string }
-  | { kind: 'failed'; message: string; retryable: boolean };
+  | { kind: 'unavailable'; messageKey: string }
+  | { kind: 'failed'; messageKey: string; retryable: boolean };
 
 const CUSTOM_VIEW_BINDINGS = buildCustomViewBindings(null, {});
 
@@ -96,6 +97,7 @@ function AttachmentPreviewContent({ item, textContent }: { item: AttachmentView;
   const serverUrl = useSettingsStore(state => state.serverUrl);
   const openContentLink = useOpenContentLink(item.readContext);
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const attachment = createSessionVisualRoles(t).chat.attachment;
   const html = isHtmlAttachmentView(item);
   const markdown = !html && item.previewKind === 'text' && isMarkdownAttachmentView(item);
@@ -257,19 +259,19 @@ function AttachmentPreviewContent({ item, textContent }: { item: AttachmentView;
   function renderPreviewState(current: PreviewState, tokens: ReturnType<typeof useTokens>, roles: ReturnType<typeof createSessionVisualRoles>['chat']['attachment']) {
     if (current.kind === 'loading') return <ActivityIndicator testID="attachment-preview-loading" color={tokens.colors.accent} />;
     if (current.kind === 'info') {
-      return <View accessibilityLabel={`${fileExtension(item.name)} 파일`} style={{ alignItems: 'center', justifyContent: 'center' }}>
+      return <View accessibilityLabel={translate('app-chat:attachment.fileWithExtension', { extension: fileExtension(item.name) })} style={{ alignItems: 'center', justifyContent: 'center' }}>
         <Ionicons name="document-outline" size={tokens.foundation.iconFrame.standard} color={roles.textMuted} />
         <Text style={{ ...tokens.foundation.typography.meta, color: roles.textMuted }}>{fileExtension(item.name)}</Text>
       </View>;
     }
     if (current.kind === 'empty') {
-      return <Text style={{ ...tokens.foundation.typography.body, color: tokens.colors.textPrimary }}>빈 파일</Text>;
+      return <Text style={{ ...tokens.foundation.typography.body, color: tokens.colors.textPrimary }}>{translate('ui:attachment.emptyFile')}</Text>;
     }
     if (current.kind === 'unavailable' || current.kind === 'failed') {
       return <View style={{ alignItems: 'center', gap: tokens.spacing.sm }}>
-        <Text style={{ ...tokens.foundation.typography.body, color: tokens.colors.textPrimary, textAlign: 'center' }}>{current.message}</Text>
+        <Text style={{ ...tokens.foundation.typography.body, color: tokens.colors.textPrimary, textAlign: 'center' }}>{translate(current.messageKey)}</Text>
         {current.kind === 'failed' && current.retryable ? <GlassButton size="card" onPress={() => setRetryKey((key) => key + 1)}>
-          <Text style={{ ...tokens.foundation.typography.body, color: tokens.colors.textPrimary }}>다시 시도</Text>
+          <Text style={{ ...tokens.foundation.typography.body, color: tokens.colors.textPrimary }}>{translate('sessions:retry')}</Text>
         </GlassButton> : null}
       </View>;
     }
@@ -281,7 +283,7 @@ function AttachmentPreviewContent({ item, textContent }: { item: AttachmentView;
           preload: 'metadata' as const,
           src: current.uri,
           'aria-label': item.name,
-          onError: () => setState({ kind: 'failed', message: '미리보기를 열 수 없습니다.', retryable: false }),
+          onError: () => setState({ kind: 'failed', messageKey: 'app-chat:attachment.previewUnopenable', retryable: false }),
         };
         if (current.mediaKind === 'video') {
           return <View testID="attachment-preview-video" style={{
@@ -332,40 +334,40 @@ function AttachmentPreviewContent({ item, textContent }: { item: AttachmentView;
           originWhitelist={['*']}
           javaScriptEnabled={false}
           style={{ flex: 1, width: '100%', backgroundColor: 'transparent' }}
-          onError={() => setState({ kind: 'failed', message: '미리보기를 불러오지 못했습니다.', retryable: true })}
+          onError={() => setState({ kind: 'failed', messageKey: 'ui:attachment.previewFailed', retryable: true })}
         />;
     }
     if (current.text.length === 0) {
-      return <Text style={{ ...tokens.foundation.typography.body, color: tokens.colors.textPrimary }}>빈 파일</Text>;
+      return <Text style={{ ...tokens.foundation.typography.body, color: tokens.colors.textPrimary }}>{translate('ui:attachment.emptyFile')}</Text>;
     }
     if (current.kind === 'html') {
       return <>
         <WebView testID="attachment-preview-html" source={{ html: htmlDocument ?? '' }}
           {...webViewContentLinks(serverUrl, openContentLink)} javaScriptEnabled allowFileAccess={false}
           scrollEnabled style={{ flex: 1, width: '100%', backgroundColor: LIGHT_COLORS.background }} />
-        {current.truncated ? <Text style={{ ...roles.metadata, color: roles.textMuted, padding: tokens.spacing.sm }}>앞부분만 표시</Text> : null}
+        {current.truncated ? <Text style={{ ...roles.metadata, color: roles.textMuted, padding: tokens.spacing.sm }}>{translate('app-chat:attachment.truncated')}</Text> : null}
       </>;
     }
     if (current.kind === 'markdown') {
       return <ScrollView testID="attachment-preview-markdown" style={{ flex: 1, width: '100%' }}
         contentContainerStyle={{ gap: tokens.spacing.sm }}>
         <PlannerMarkdownText markdown={current.text} readContext={item.readContext} />
-        {current.truncated ? <Text style={{ ...roles.metadata, color: roles.textMuted }}>앞부분만 표시</Text> : null}
+        {current.truncated ? <Text style={{ ...roles.metadata, color: roles.textMuted }}>{translate('app-chat:attachment.truncated')}</Text> : null}
       </ScrollView>;
     }
     // Plain text, logs, and JSON keep their column alignment; the text stays selectable.
     return <ScrollView testID="attachment-preview-text" style={{ flex: 1, width: '100%' }} contentContainerStyle={{ gap: tokens.spacing.sm }}>
       <Text selectable style={{ ...tokens.foundation.typography.mono, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', color: tokens.colors.textPrimary }}>{current.text}</Text>
-      {current.truncated ? <Text style={{ ...roles.metadata, color: roles.textMuted }}>앞부분만 표시</Text> : null}
+      {current.truncated ? <Text style={{ ...roles.metadata, color: roles.textMuted }}>{translate('app-chat:attachment.truncated')}</Text> : null}
     </ScrollView>;
   }
 }
 
 function initialPreviewState(item: AttachmentView): PreviewState {
   if (item.source.kind === 'unavailable') {
-    const message = item.source.availability === 'missing' ? '찾을 수 없음'
-      : item.source.availability === 'unavailable' ? '사용할 수 없음' : '첨부 정보를 확인할 수 없음';
-    return { kind: 'unavailable', message };
+    const messageKey = item.source.availability === 'missing' ? 'ui:attachment.missing'
+      : item.source.availability === 'unavailable' ? 'app-chat:attachment.unavailable' : 'app-chat:attachment.unverified';
+    return { kind: 'unavailable', messageKey };
   }
   const mediaKind = attachmentMediaKind(item);
   if (mediaKind !== null) return item.byteSize === 0 ? { kind: 'empty' } : { kind: 'loading' };
@@ -392,12 +394,12 @@ function releaseBlobUri(uri: string | null): void {
 function readFailureState(error: unknown): PreviewState {
   const kind = typeof error === 'object' && error !== null && 'kind' in error
     ? (error as { kind?: string }).kind : undefined;
-  if (kind === 'denied') return { kind: 'failed', message: '접근 권한이 없습니다.', retryable: false };
-  if (kind === 'not-found') return { kind: 'failed', message: '찾을 수 없음', retryable: false };
-  if (kind === 'unauthorized') return { kind: 'failed', message: '로그인이 필요합니다.', retryable: false };
-  if (kind === 'conflict') return { kind: 'failed', message: '요청을 확인할 수 없습니다.', retryable: false };
-  if (kind === 'retryable') return { kind: 'failed', message: '미리보기를 불러오지 못했습니다.', retryable: true };
-  return { kind: 'failed', message: '미리보기를 열 수 없습니다.', retryable: false };
+  if (kind === 'denied') return { kind: 'failed', messageKey: 'app-chat:attachment.accessDenied', retryable: false };
+  if (kind === 'not-found') return { kind: 'failed', messageKey: 'ui:attachment.missing', retryable: false };
+  if (kind === 'unauthorized') return { kind: 'failed', messageKey: 'app-chat:attachment.signInRequired', retryable: false };
+  if (kind === 'conflict') return { kind: 'failed', messageKey: 'app-chat:attachment.requestUnverified', retryable: false };
+  if (kind === 'retryable') return { kind: 'failed', messageKey: 'ui:attachment.previewFailed', retryable: true };
+  return { kind: 'failed', messageKey: 'app-chat:attachment.previewUnopenable', retryable: false };
 }
 
 function fileExtension(name: string): string {

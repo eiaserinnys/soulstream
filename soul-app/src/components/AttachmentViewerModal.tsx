@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import {
   Modal,
@@ -21,12 +22,13 @@ import { useDuoSideBand, useDuoTopBand } from '../navigation/duoSideBand';
 
 export function AttachmentViewerModal(props: ImageViewerModalProps) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   return <Modal visible transparent presentationStyle="overFullScreen" onRequestClose={props.onClose}>
     <SafeAreaProvider>
       <View testID="chat-image-viewer-viewport" style={{ flex: 1 }}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="미리보기 배경 닫기"
+          accessibilityLabel={translate('app-chat:attachment.closePreviewBackdrop')}
           focusable={false}
           {...(Platform.OS === 'web' ? { tabIndex: -1 } : {})}
           testID="chat-image-viewer-backdrop"
@@ -52,6 +54,7 @@ function ChatRefinedImageViewerContent({
   layout = 'media',
 }: ImageViewerModalProps) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const device = useDeviceType();
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -112,7 +115,7 @@ function ChatRefinedImageViewerContent({
               {size ? <Text style={{ ...attachment.metadata, color: attachment.textMuted }}>{size}</Text> : null}
             </View>
             <GlassButton iconOnly size="card" borderRadius={t.foundation.radius.capsule}
-              accessibilityLabel="첨부 미리보기 닫기" testID="chat-image-viewer-close" onPress={onClose}>
+              accessibilityLabel={translate('app-chat:attachment.closePreview')} testID="chat-image-viewer-close" onPress={onClose}>
               <Ionicons name="close" size={t.foundation.iconFrame.compact} color={t.colors.textMuted} />
             </GlassButton>
           </View>

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { CompactTouchTarget } from '../CompactTouchTarget';
@@ -23,6 +24,7 @@ interface Props {
 
 export function TurnEndCaptions({ usage, turnUsageMode = 'collapsed', summaries, persistentInstructionRecorded }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(t), [t]);
   const [usageExpanded, setUsageExpanded] = useState(turnUsageMode === 'expanded');
   const [summaryExpanded, setSummaryExpanded] = useState(false);
@@ -36,8 +38,8 @@ export function TurnEndCaptions({ usage, turnUsageMode = 'collapsed', summaries,
   if (!usage && !summaries?.length && !hasRecordedInstructions) return null;
 
   const instructionRecordedTitle = persistentInstructionRecorded?.instructions.length
-    ? '📌 지속 지시로 기록했습니다'
-    : '📌 지속 지시 상한에 닿았습니다';
+    ? translate('shared:persistent.instructionRecorded')
+    : translate('shared:persistent.instructionCapReached');
 
   return (
     <View testID="turn-end-captions" style={styles.wrapper}>
@@ -54,7 +56,7 @@ export function TurnEndCaptions({ usage, turnUsageMode = 'collapsed', summaries,
           ) : null}
           {summaries?.length ? (
             <CaptionHeadButton
-              title="요약"
+              title={translate('ui:chat.summary')}
               expanded={summaryExpanded}
               onToggle={() => setSummaryExpanded((value) => !value)}
             />
@@ -101,7 +103,7 @@ export function TurnEndCaptions({ usage, turnUsageMode = 'collapsed', summaries,
                 })}
                 {persistentInstructionRecorded.capReached ? (
                   <CollapsibleCaptionLine key="persistent-instruction-cap" wrap>
-                    상한(50)에 닿아 더 기록하지 못했습니다
+                    {translate('shared:persistent.instructionCapLine', { limit: 50 })}
                   </CollapsibleCaptionLine>
                 ) : null}
               </CollapsibleCaptionBody>

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { File } from 'expo-file-system';
 import { Platform, ScrollView, Share, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -50,6 +51,7 @@ export function AttachmentChips({
   previewNodeId,
 }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const [preview, setPreview] = useState<{ item: AttachmentView; textContent?: AttachmentTextContent; localUri?: string } | null>(null);
   const previewRequest = useRef<AbortController | null>(null);
   const previewGeneration = useRef(0);
@@ -110,7 +112,7 @@ export function AttachmentChips({
       {canPreview ? <CompactTouchTarget
         testID={`chat-attachment-preview-${idx}`}
         accessibilityRole="button"
-        accessibilityLabel={`${attachment.name} 미리보기`}
+        accessibilityLabel={translate('app-chat:attachment.previewNamed', { name: attachment.name })}
         onPress={() => { void openPreview(attachment); }}
         surfaceStyle={chipStyle}
       >{chipContents}</CompactTouchTarget> : <View style={chipStyle}>{chipContents}</View>}
@@ -120,7 +122,7 @@ export function AttachmentChips({
           onPress={() => onRemove(idx)}
           disabled={disabled}
           accessibilityState={{ disabled }}
-          accessibilityLabel={`${attachment.name} 첨부 제거`}
+          accessibilityLabel={translate('app-chat:attachment.removeNamed', { name: attachment.name })}
           frameStyle={styles.attachmentRemoveFrame}
           surfaceStyle={styles.attachmentRemove}
         >

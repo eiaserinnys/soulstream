@@ -1,4 +1,5 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Animated,
@@ -244,6 +245,7 @@ const ChatEventRow = memo(function ChatEventRow({
   selection, activeSelection, highlighted, highlightedItemKey, selectText, closeSelection, presentation, narration,
 }: RowProps) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   if (item.kind === 'typing') return <TypingIndicator session={session}
     {...(presentation === 'manuscript' ? { presentation } : {})} />;
   if (item.kind === 'agent-message-group') {
@@ -336,7 +338,7 @@ const ChatEventRow = memo(function ChatEventRow({
     );
   }
   if (item.kind === 'event' && item.event.type === 'generation_started') {
-    const label = item.event.data.context_reset === true ? '새 세대 · 문맥 초기화' : '새 세대';
+    const label = translate(item.event.data.context_reset === true ? 'ui:chat.newGenerationReset' : 'ui:chat.newGeneration');
     return <SearchFocusHighlight active={highlighted}><LabeledDivider label={label} alignmentInset={presentation === 'manuscript' ? 'content' : 'avatar'}
       {...(presentation === 'manuscript' ? { lineColor: t.persistentSession.line } : {})} /></SearchFocusHighlight>;
   }

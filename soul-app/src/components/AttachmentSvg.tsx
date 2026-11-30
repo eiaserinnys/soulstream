@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { File } from 'expo-file-system';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -39,6 +40,7 @@ export function AttachmentSvg({
   onError?(): void;
 }) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const attachment = createSessionVisualRoles(t).chat.attachment;
   const uri = source.uri ?? '';
   const headersKey = JSON.stringify(Object.entries(source.headers ?? {}).sort(([left], [right]) => left.localeCompare(right)));
@@ -93,7 +95,7 @@ export function AttachmentSvg({
     style={[{ width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' }, style]}
   >
     {current.failed
-      ? <Text style={{ ...attachment.metadata, color: attachment.textMuted, textAlign: 'center' }}>불러오지 못함</Text>
+      ? <Text style={{ ...attachment.metadata, color: attachment.textMuted, textAlign: 'center' }}>{translate('ui:attachment.loadFailed')}</Text>
       : current.xml && box
         ? <View style={{
           width: box.width,
@@ -111,7 +113,7 @@ export function AttachmentSvg({
               onErrorRef.current?.();
             }}
             fallback={<View style={{ width: box.width, height: box.height, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ ...attachment.metadata, color: attachment.textMuted, textAlign: 'center' }}>불러오지 못함</Text>
+              <Text style={{ ...attachment.metadata, color: attachment.textMuted, textAlign: 'center' }}>{translate('ui:attachment.loadFailed')}</Text>
             </View>}
           />
         </View>

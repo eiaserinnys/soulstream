@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useEffect, useRef } from 'react';
 import {
   Modal,
@@ -93,6 +94,7 @@ export function AppModalSurface({
   topInsetOwner = 'surface',
 }: AppModalSurfaceProps) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const previousVisible = useRef(false);
   const compact = variant === 'compact';
   const popover = variant === 'popover';
@@ -136,7 +138,7 @@ export function AppModalSurface({
         {compact || popover ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="다이얼로그 닫기"
+            accessibilityLabel={translate('app-chat:modal.close')}
             testID="app-modal-backdrop"
             style={styles.backdrop}
             onPress={onRequestClose}

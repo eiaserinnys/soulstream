@@ -1,4 +1,5 @@
 import type { ApiClient } from '../api/client';
+import { translate } from '../i18n/appI18n';
 import type {
   RealtimeTranscriptPayload,
   SessionEvent,
@@ -195,9 +196,7 @@ export async function resolveLocalOfferSdp(
   const finalLocalDescriptionSdp = extractSessionDescriptionSdp(pc.localDescription);
   if (finalLocalDescriptionSdp) return finalLocalDescriptionSdp;
 
-  throw new Error(
-    `SDP 추출 실패: ${describeSdpExtractionCandidates(offer, pc.localDescription)}`,
-  );
+  throw new Error(translate('app-chat:voice.sdpFailed', { detail: describeSdpExtractionCandidates(offer, pc.localDescription) }));
 }
 
 export function extractSessionDescriptionSdp(...descriptions: unknown[]): string | null {
@@ -267,11 +266,11 @@ export function detectVoiceApprovalDecision(
 ): VoiceApprovalDecision | null {
   const normalized = text.trim().toLowerCase();
   if (!normalized) return null;
-  const rejectWords = ['거부', '취소', '중단', '안 돼', '안돼', 'reject', 'rejected', 'no'];
+  const rejectWords = ['거부', '취소', '중단', '안 돼', '안돼', 'reject', 'rejected', 'no']; // i18n-ignore: 사용자 음성 전사에서 거절 낱말을 찾으며 화면 문구가 아니다
   if (rejectWords.some((word) => normalized.includes(word))) {
     return 'rejected';
   }
-  const approveWords = ['승인', '허용', '좋아', '진행', 'approve', 'approved', 'yes', 'ok'];
+  const approveWords = ['승인', '허용', '좋아', '진행', 'approve', 'approved', 'yes', 'ok']; // i18n-ignore: 사용자 음성 전사에서 승인 낱말을 찾으며 화면 문구가 아니다
   if (approveWords.some((word) => normalized.includes(word))) {
     return 'approved';
   }

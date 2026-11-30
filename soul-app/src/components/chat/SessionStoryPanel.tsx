@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ScrollView,
@@ -47,6 +48,7 @@ export function SessionStoryPanel({
   mode = 'disclosure',
 }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(t), [t]);
   const [localExpanded, setLocalExpanded] = useState(false);
   const expanded = storyExpanded ?? localExpanded;
@@ -178,18 +180,18 @@ export function SessionStoryPanel({
     return (
       <View testID="session-story-panel" style={styles.settingsRoot}>
         {loadState === 'loading' ? (
-          <FrameLoading testID="session-story-loading" text="스토리를 불러오는 중입니다." inline />
+          <FrameLoading testID="session-story-loading" text={translate('ui:session.storyLoading')} inline />
         ) : null}
         {loadState === 'error' ? (
           <View style={styles.settingsError}>
-            <Text accessibilityRole="alert" style={styles.settingsEmpty}>스토리를 불러오지 못했습니다.</Text>
+            <Text accessibilityRole="alert" style={styles.settingsEmpty}>{translate('ui:session.storyLoadFailed')}</Text>
             <GlassButton
               variant="plain"
               testID="session-story-retry"
-              accessibilityLabel="스토리 다시 시도"
+              accessibilityLabel={translate('app-chat:story.retry')}
               onPress={() => void loadStory()}
             >
-              <Text style={styles.settingsRetryText}>다시 시도</Text>
+              <Text style={styles.settingsRetryText}>{translate('sessions:retry')}</Text>
             </GlassButton>
           </View>
         ) : null}
@@ -203,12 +205,12 @@ export function SessionStoryPanel({
       {!hideInlineToggle ? <TouchableOpacity
         testID="session-story-toggle"
         accessibilityRole="button"
-        accessibilityLabel={`세션 스토리 ${expanded ? '접기' : '펼치기'}`}
+        accessibilityLabel={translate(expanded ? 'app-chat:story.collapse' : 'app-chat:story.expand')}
         accessibilityState={{ expanded }}
         style={styles.header}
         onPress={toggle}
       >
-        <Text style={styles.headerTitle}>세션 스토리</Text>
+        <Text style={styles.headerTitle}>{translate('ui:session.sessionStory')}</Text>
         <DisclosureIcon expanded={expanded} tone="tertiary" />
       </TouchableOpacity> : null}
 
@@ -235,22 +237,23 @@ function StoryContent({ story, styles, mode }: {
   styles: ReturnType<typeof makeStyles>;
   mode: 'disclosure' | 'settings';
 }) {
+  const { t: translate } = useTranslation();
   const highlight = story.highlight?.trim() ?? '';
   const narrative = story.narrative?.trim() ?? '';
   const unfoldedContents = story.unfoldedContents.filter((content) => content.trim());
   const settings = mode === 'settings';
   if (settings && !highlight && !narrative && unfoldedContents.length === 0) {
-    return <Text testID="session-story-empty" style={styles.settingsEmpty}>아직 정리된 스토리가 없습니다.</Text>;
+    return <Text testID="session-story-empty" style={styles.settingsEmpty}>{translate('ui:session.noStory')}</Text>;
   }
 
   const content = (
     <>
       {highlight ? <View style={settings ? styles.settingsSection : styles.section}>
-        <Text style={settings ? styles.settingsLabel : styles.label}>하이라이트</Text>
+        <Text style={settings ? styles.settingsLabel : styles.label}>{translate('ui:session.highlights')}</Text>
         <Text testID="session-story-copy" style={settings ? styles.settingsCopy : styles.highlight}>{highlight}</Text>
       </View> : null}
       {narrative || unfoldedContents.length ? <View style={settings ? styles.settingsSection : styles.section}>
-        <Text style={settings ? styles.settingsLabel : styles.label}>줄거리</Text>
+        <Text style={settings ? styles.settingsLabel : styles.label}>{translate('ui:session.plot')}</Text>
         {narrative ? <Text testID="session-story-copy" style={settings ? styles.settingsCopy : styles.copy}>{narrative}</Text> : null}
         {unfoldedContents.map((content, index) => <Text key={`${index}-${content}`} testID="session-story-copy" style={settings ? styles.settingsCopy : styles.copy}>{content}</Text>)}
       </View> : null}

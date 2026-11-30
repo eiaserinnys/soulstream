@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { CollapsibleCaptionTrigger } from './CollapsibleCaption';
@@ -8,8 +9,9 @@ interface Props {
 }
 
 export function AgentMessageGroup({ count, children }: Props) {
+  const { t: translate } = useTranslation();
   const [expanded, setExpanded] = useState(false);
-  const title = `다른 세션 메시지 ${count}건`;
+  const title = translate('ui:chat.otherSessionMessages', { total: count });
 
   return (
     <View testID="agent-message-group">

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useTranslation } from 'react-i18next';
 import { LIVE_TIMING, liveCardProgress, liveClock, liveNodeTiles, type LiveListBinding, type LiveNode, type LiveRead, type LiveSource, type Node } from '@soulstream/chat-ui';
 import type { CardDto } from '../../api/cardTypes';
 import type { Session } from '../../api/types';
 import { useOpenContentLink } from '../../hooks/useOpenContentLink';
 import { formatRelativeTime } from '../../lib/relative-time';
+import type { Translate } from '../../../../packages/i18n/src/app';
 import { useTokens } from '../../theme';
 import { CardStatusChip } from '../planner/CardRow';
 import { sessionStatusChip } from '../SessionCardView';
@@ -20,8 +22,12 @@ type LiveStats = Extract<Node, { kind: 'stats' }> & { live: NonNullable<Extract<
 type SourceKey = 'card_list' | 'card' | 'session' | 'node';
 type Row = { id: string; number?: number | null; title: string; meta: string[]; badge?: ReactNode; value?: string; items?: boolean; href?: string; deleted?: boolean; muted?: boolean };
 
-const FORBIDDEN: Record<SourceKey, string> = { card_list: '이 폴더를 볼 권한이 없습니다', card: '이 카드를 볼 권한이 없습니다', session: '이 세션을 볼 권한이 없습니다', node: '노드를 볼 권한이 없습니다' };
-const FAILED: Record<SourceKey, string> = { card_list: '카드 목록을 불러오지 못했습니다', card: '카드를 불러오지 못했습니다', session: '세션을 불러오지 못했습니다', node: '노드 정보를 불러오지 못했습니다' };
+const SESSION_STATUS_KEYS: Record<string, string> = {
+  running: 'ui:session.status.running',
+  idle: 'ui:session.status.unknown',
+  completed: 'ui:session.status.completed',
+  error: 'ui:session.status.error',
+};
 
 function useReducedMotion() {
   const [reduced, setReduced] = useState(true);
@@ -70,10 +76,11 @@ function LiveDot({ stale }: { stale: boolean }) {
 
 function LiveIndicator({ stale, at, presentation }: { stale: boolean; at: string | number; presentation: ChatUiPresentation }) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const text = useChatUiText(presentation);
   return <View testID="chat-ui-live-indicator" accessibilityValue={{ text: stale ? 'stale' : 'live' }} style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xs, marginLeft: 'auto' }}>
     <LiveDot stale={stale} />
-    <DisplayText selectable={false} style={[text.meta, { fontVariant: ['tabular-nums'] }]}>{stale ? `${liveClock(at)} 기준` : '실시간'}</DisplayText>
+    <DisplayText selectable={false} style={[text.meta, { fontVariant: ['tabular-nums'] }]}>{stale ? translate('ui:chatUi.live.asOf', { time: liveClock(at) }) : translate('ui:chatUi.live.indicator')}</DisplayText>
   </View>;
 }
 
@@ -97,6 +104,7 @@ function LiveFrame<T>({ label, source, sourceKey, presentation, staleAt, skeleto
   staleAt?: (read: Extract<LiveRead<T>, { phase: 'ready' }>) => string | number; skeleton: ReactNode; children: (data: T) => ReactNode;
 }) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const text = useChatUiText(presentation);
   const { read } = source;
   const [skeletonVisible, setSkeletonVisible] = useState(false);
@@ -116,16 +124,16 @@ function LiveFrame<T>({ label, source, sourceKey, presentation, staleAt, skeleto
     {read.phase === 'loading' ? <View style={{ opacity: skeletonVisible ? 1 : 0 }}>{skeleton}</View>
       : read.phase === 'forbidden' ? <Notice presentation={presentation}>
         <Ionicons name="lock-closed-outline" size={t.uiSpacing.lg} color={t.colors.textTertiary} />
-        <DisplayText style={[text.body, { color: t.colors.textSecondary }]}>{FORBIDDEN[sourceKey]}</DisplayText>
+        <DisplayText style={[text.body, { color: t.colors.textSecondary }]}>{translate(`ui:chatUi.live.forbidden.${sourceKey}`)}</DisplayText>
       </Notice>
       : read.phase === 'failed' ? <Notice presentation={presentation}>
         <Ionicons name="alert-circle-outline" size={t.uiSpacing.lg} color={t.colors.error} />
-        <DisplayText style={[text.body, { color: t.colors.textSecondary }]}>{FAILED[sourceKey]}</DisplayText>
+        <DisplayText style={[text.body, { color: t.colors.textSecondary }]}>{translate(`ui:chatUi.live.failed.${sourceKey}`)}</DisplayText>
         <Pressable testID="chat-ui-live-retry" accessibilityRole="button" onPress={source.retry} style={({ pressed }) => ({ minHeight: t.hitTarget.min, flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xs,
           paddingHorizontal: t.uiSpacing.md, borderRadius: t.radius.capsule, borderWidth: StyleSheet.hairlineWidth, borderColor: t.colors.secondaryAction,
           backgroundColor: pressed ? t.colors.accentTint : 'transparent' })}>
           <Ionicons name="refresh" size={t.uiSpacing.lg} color={t.colors.textPrimary} />
-          <DisplayText selectable={false} style={[text.body, { fontWeight: '600' }]}>다시 불러오기</DisplayText>
+          <DisplayText selectable={false} style={[text.body, { fontWeight: '600' }]}>{translate('ui:chatUi.live.retry')}</DisplayText>
         </Pressable>
       </Notice>
       : read.phase === 'ready' ? children(read.data) : null}
@@ -199,28 +207,36 @@ function LiveRows({ rows, empty, presentation }: { rows: Row[]; empty: string; p
 
 const present = (parts: Array<string | null | undefined>) => parts.filter((part): part is string => !!part);
 
+function CardBadge({ card }: { card: CardDto }) {
+  const { t: translate } = useTranslation();
+  const short = card.status === 'review' || card.status === 'awaiting_verification' || card.status === 'cancelled';
+  return <CardStatusChip card={card} detail flush label={short ? translate(`app-cards:row.status.${card.status}`) : undefined} />;
+}
+
 function cardRow(card: CardDto): Row {
   const progress = liveCardProgress(card.items);
   return {
     id: card.id, number: card.number, title: card.title,
     meta: present([card.assigneeAgent?.agentName ?? card.assigneeAgentId, card.nodeId, formatRelativeTime(card.updatedAt)]),
-    badge: <CardStatusChip card={card} detail flush />,
+    badge: <CardBadge card={card} />,
     ...(progress ? { value: progress, items: true } : {}),
     href: `/?card=${encodeURIComponent(card.id)}`,
   };
 }
 
-function deletedRow(id: string, card: CardDto | undefined): Row {
-  if (!card) return { id, title: '지워진 카드', muted: true, meta: [] };
+function deletedRow(id: string, card: CardDto | undefined, translate: Translate): Row {
+  if (!card) return { id, title: translate('ui:chatUi.live.deletedCard'), muted: true, meta: [] };
   return { id, number: card.number, title: card.title, deleted: true,
     meta: present([card.assigneeAgent?.agentName ?? card.assigneeAgentId, card.nodeId]),
-    badge: <ChatUiBadge label="지워짐" tone="neutral" /> };
+    badge: <ChatUiBadge label={translate('ui:chatUi.live.deleted')} tone="neutral" /> };
 }
 
 function SessionBadge({ status }: { status: string }) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const chip = sessionStatusChip(status, t);
-  return <StatusChip label={chip.label} color={chip.color} tint={chip.color} flush />;
+  const key = SESSION_STATUS_KEYS[status];
+  return <StatusChip label={key ? translate(key) : chip.label} color={chip.color} tint={chip.color} flush />;
 }
 
 function sessionRow(session: Session): Row {
@@ -233,11 +249,12 @@ function sessionRow(session: Session): Row {
   };
 }
 
-function nodeRow(node: LiveNode): Row {
+function nodeRow(node: LiveNode, translate: Translate): Row {
   return {
-    id: node.nodeId, title: node.nodeId, meta: [`세션 ${node.sessionCount ?? 0}`],
-    badge: node.connected ? <ChatUiBadge label="연결됨" tone="good" /> : <ChatUiBadge label="끊김" tone="neutral" />,
-    ...(node.resources ? { value: `CPU ${Math.round(node.resources.cpu.usagePercent)}%` } : {}),
+    id: node.nodeId, title: node.nodeId, meta: [translate('ui:chatUi.live.sessionCount', { count: node.sessionCount ?? 0 })],
+    badge: node.connected ? <ChatUiBadge label={translate('ui:chatUi.live.connected')} tone="good" />
+      : <ChatUiBadge label={translate('ui:chatUi.live.disconnected')} tone="neutral" />,
+    ...(node.resources ? { value: translate('ui:chatUi.live.cpuValue', { value: Math.round(node.resources.cpu.usagePercent) }) } : {}),
   };
 }
 
@@ -247,31 +264,38 @@ const newestCollected = (nodes: LiveNode[], fallback: number) =>
 type PartProps = { node: LiveList; presentation: ChatUiPresentation };
 
 function CardListPart({ node, presentation, live }: PartProps & { live: Extract<LiveListBinding, { source: 'card_list' }> }) {
+  const { t: translate } = useTranslation();
   const source = useLiveCardList(live);
   return <LiveFrame label={node.label} source={source} sourceKey="card_list" presentation={presentation} skeleton={<RowSkeleton presentation={presentation} />}>
-    {cards => <LiveRows rows={cards.map(cardRow)} empty={!live.statuses && !live.include_completed ? '열린 카드 없음' : '카드 없음'} presentation={presentation} />}
+    {cards => <LiveRows rows={cards.map(cardRow)} empty={translate(!live.statuses && !live.include_completed
+      ? 'ui:chatUi.live.empty.card_list' : 'ui:chatUi.live.empty.cards')} presentation={presentation} />}
   </LiveFrame>;
 }
 
 function CardsPart({ node, presentation, ids }: PartProps & { ids: string[] }) {
+  const { t: translate } = useTranslation();
   const source = useLiveCards(ids);
   return <LiveFrame label={node.label} source={source} sourceKey="card" presentation={presentation} skeleton={<RowSkeleton presentation={presentation} />}>
-    {entries => <LiveRows rows={entries.map(entry => entry.deleted || !entry.card ? deletedRow(entry.id, entry.card) : cardRow(entry.card))} empty="카드 없음" presentation={presentation} />}
+    {entries => <LiveRows rows={entries.map(entry => entry.deleted || !entry.card ? deletedRow(entry.id, entry.card, translate) : cardRow(entry.card))}
+      empty={translate('ui:chatUi.live.empty.cards')} presentation={presentation} />}
   </LiveFrame>;
 }
 
 function SessionsPart({ node, presentation, ids }: PartProps & { ids: string[] }) {
+  const { t: translate } = useTranslation();
   const source = useLiveSessions(ids);
   return <LiveFrame label={node.label} source={source} sourceKey="session" presentation={presentation} skeleton={<RowSkeleton presentation={presentation} />}>
-    {sessions => <LiveRows rows={sessions.map(sessionRow)} empty="세션 없음" presentation={presentation} />}
+    {sessions => <LiveRows rows={sessions.map(sessionRow)} empty={translate('ui:chatUi.live.empty.session')} presentation={presentation} />}
   </LiveFrame>;
 }
 
 function NodesPart({ node, presentation, ids }: PartProps & { ids: string[] | undefined }) {
+  const { t: translate } = useTranslation();
   const source = useLiveNodes();
   return <LiveFrame label={node.label} source={source} sourceKey="node" presentation={presentation} skeleton={<RowSkeleton presentation={presentation} />}
     staleAt={read => newestCollected(read.data, read.receivedAt)}>
-    {nodes => <LiveRows rows={nodes.filter(item => !ids || ids.includes(item.nodeId)).map(nodeRow)} empty="노드 없음" presentation={presentation} />}
+    {nodes => <LiveRows rows={nodes.filter(item => !ids || ids.includes(item.nodeId)).map(item => nodeRow(item, translate))}
+      empty={translate('ui:chatUi.live.empty.node')} presentation={presentation} />}
   </LiveFrame>;
 }
 
@@ -287,6 +311,7 @@ export function ChatUiLiveList({ node, presentation }: PartProps) {
 
 export function ChatUiLiveStats({ node, presentation }: { node: LiveStats; presentation: ChatUiPresentation }) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const text = useChatUiText(presentation);
   const source = useLiveNodes();
   const target = (nodes: LiveNode[]) => nodes.find(item => item.nodeId === node.live.node_id);
@@ -294,11 +319,13 @@ export function ChatUiLiveStats({ node, presentation }: { node: LiveStats; prese
     staleAt={read => target(read.data)?.resources?.collectedAt ?? read.receivedAt}>
     {nodes => {
       const tiles = liveNodeTiles(target(nodes)?.resources);
-      if (!tiles) return <Notice presentation={presentation} empty><DisplayText style={[text.body, { color: t.colors.textTertiary }]}>{target(nodes) ? '자원 정보 없음' : '노드 없음'}</DisplayText></Notice>;
+      if (!tiles) return <Notice presentation={presentation} empty><DisplayText style={[text.body, { color: t.colors.textTertiary }]}>{translate(target(nodes) ? 'ui:chatUi.live.empty.resources' : 'ui:chatUi.live.empty.node')}</DisplayText></Notice>;
       return <ChatUiStatsGrid presentation={presentation} tiles={tiles.map(tile => tile.key === 'cpu'
-        ? { label: 'CPU', text: tile.value, symbol: tile.unit, note: `코어 ${tile.cores}`, tone: tile.tone }
-        : tile.key === 'memory' ? { label: '메모리', text: tile.value, symbol: tile.unit, note: `${tile.totalGiB} GiB 중`, tone: tile.tone }
-        : { label: '디스크 여유', text: tile.value, symbol: tile.unit, note: `기준 ${tile.thresholdGiB} GiB`, tone: tile.tone })} />;
+        ? { label: translate('ui:chatUi.live.cpu'), text: tile.value, symbol: tile.unit, note: translate('ui:chatUi.live.cores', { count: tile.cores }), tone: tile.tone }
+        : tile.key === 'memory' ? { label: translate('ui:chatUi.live.memory'), text: tile.value, symbol: tile.unit,
+          note: translate('ui:chatUi.live.memoryOf', { total: tile.totalGiB }), tone: tile.tone }
+        : { label: translate('ui:chatUi.live.diskFree'), text: tile.value, symbol: tile.unit,
+          note: translate('ui:chatUi.live.diskThreshold', { value: tile.thresholdGiB }), tone: tile.tone })} />;
     }}
   </LiveFrame>;
 }

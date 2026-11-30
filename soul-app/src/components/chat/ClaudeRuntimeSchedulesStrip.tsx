@@ -9,6 +9,8 @@ import {
   View,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useTranslation } from 'react-i18next';
+import { formatAppDateTime } from '../../i18n/appI18n';
 import type { ApiClient } from '../../api/client';
 import type {
   ClaudeRuntimeScheduleView,
@@ -33,6 +35,7 @@ interface Props {
 
 export function ClaudeRuntimeSchedulesStrip({ sessionId, api, presentation = 'default', separateBelow = true, onVisibilityChange }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(t), [t]);
   const runtime = useChatStore((s) => s.claudeRuntimeBySession[sessionId]);
   const schedules = useMemo(
@@ -60,7 +63,7 @@ export function ClaudeRuntimeSchedulesStrip({ sessionId, api, presentation = 'de
       await api.deleteClaudeSchedule(sessionId, scheduleId);
       await refresh();
     } catch (err: any) {
-      Alert.alert('예약 삭제 실패', err?.message ?? '알 수 없는 오류');
+      Alert.alert(translate('app-chat:schedules.deleteFailed'), err?.message ?? translate('ui:chat.unknownError'));
     } finally {
       setBusyScheduleId(null);
     }
@@ -85,17 +88,17 @@ export function ClaudeRuntimeSchedulesStrip({ sessionId, api, presentation = 'de
             size={t.iconSize.standard}
           />
           <Ionicons name="calendar-outline" color={t.colors.textMuted} size={t.iconSize.standard} />
-          <Text style={styles.title} numberOfLines={1} lineBreakStrategyIOS="hangul-word">예약</Text>
+          <Text style={styles.title} numberOfLines={1} lineBreakStrategyIOS="hangul-word">{translate('ui:runtime.schedules')}</Text>
           {schedules.length > 0 || !recoveryNeeded ? (
             <Text style={styles.badge}>{schedules.length}</Text>
           ) : null}
-          {recoveryNeeded ? <Text style={styles.errorBadge}>목록 미확인</Text> : null}
-          {errorCount > 0 ? <Text style={styles.errorBadge}>오류 {errorCount}</Text> : null}
+          {recoveryNeeded ? <Text style={styles.errorBadge}>{translate('app-chat:runtime.listUnverified')}</Text> : null}
+          {errorCount > 0 ? <Text style={styles.errorBadge}>{translate('app-chat:runtime.errorCount', { count: errorCount })}</Text> : null}
         </TouchableOpacity>
         <TouchableOpacity
           onPress={() => void refresh()}
           disabled={loading || !api}
-          accessibilityLabel="예약 새로고침"
+          accessibilityLabel={translate('app-chat:schedules.refresh')}
           style={styles.iconButton}
         >
           {loading ? (
@@ -141,6 +144,7 @@ function ScheduleRow({
   tokenTextOnAccent: string;
   onDelete: () => void;
 }) {
+  const { t: translate } = useTranslation();
   const canDelete = canDeleteClaudeRuntimeSchedule(schedule.status);
   return (
     <View style={styles.scheduleRow}>
@@ -155,16 +159,16 @@ function ScheduleRow({
           </Text>
         </View>
         <Text style={styles.summary} numberOfLines={2}>
-          {schedule.prompt ?? schedule.cronExpression ?? '예약된 프롬프트'}
+          {schedule.prompt ?? schedule.cronExpression ?? translate('ui:runtime.scheduledPrompt')}
         </Text>
         <Text style={styles.nextRun} numberOfLines={1}>
-          {schedule.nextRunAt ? formatDateTime(schedule.nextRunAt) : '다음 실행 없음'}
+          {schedule.nextRunAt ? formatDateTime(schedule.nextRunAt) : translate('ui:runtime.noNextRun')}
         </Text>
       </View>
       <TouchableOpacity
         onPress={onDelete}
         disabled={busy || !canDelete}
-        accessibilityLabel="예약 삭제"
+        accessibilityLabel={translate('app-chat:schedules.delete')}
         style={[styles.deleteButton, (busy || !canDelete) && styles.buttonDisabled]}
       >
         {busy ? (
@@ -187,7 +191,7 @@ function compareSchedules(
 function formatDateTime(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString();
+  return formatAppDateTime(date);
 }
 
 function statusStyle(

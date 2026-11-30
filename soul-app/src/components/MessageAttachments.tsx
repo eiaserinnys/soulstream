@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useMemo, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { captureAuthScope } from '../lib/auth-scope';
@@ -20,6 +21,7 @@ export function MessageAttachments({ items, role, presentation = 'default', capt
   onRetry?(): void;
 }) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const device = useDeviceType();
   const attachment = createSessionVisualRoles(t).chat.attachment;
   const contentAlign = role === 'user' && presentation === 'manuscript' ? 'right' : 'left';
@@ -59,9 +61,9 @@ export function MessageAttachments({ items, role, presentation = 'default', capt
     }}>
       <Text lineBreakStrategyIOS="hangul-word" style={{ ...attachment.metadata,
         ...(Platform.OS === 'web' ? { wordBreak: 'keep-all' as const } : {}),
-        color: captionColor ?? t.colors.textPrimary, textAlign: contentAlign }}>{failure?.message ?? '불러오는 중…'}</Text>
-      {failure?.retryable && onRetry ? <GlassButton size="card" accessibilityLabel="첨부 다시 시도" onPress={onRetry}>
-        <Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>다시 시도</Text>
+        color: captionColor ?? t.colors.textPrimary, textAlign: contentAlign }}>{failure?.message ?? translate('sessions:loading')}</Text>
+      {failure?.retryable && onRetry ? <GlassButton size="card" accessibilityLabel={translate('app-chat:attachment.retry')} onPress={onRetry}>
+        <Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{translate('sessions:retry')}</Text>
       </GlassButton> : null}
     </View> : null}
     {images.length > 0 ? <ChatRefinedImageGallery

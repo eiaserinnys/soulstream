@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -130,6 +131,7 @@ export function ChatRefinedImageGallery({ images, viewerImages = images, startIn
   onOpenImage?(index: number, restoreFocus: () => void): void;
 }) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const device = useDeviceType();
   const attachment = createSessionVisualRoles(t).chat.attachment;
   const phone = device === 'phone';
@@ -165,13 +167,13 @@ export function ChatRefinedImageGallery({ images, viewerImages = images, startIn
       items={items}
       onSaveOriginal={onSaveOriginal}
       onOpen={onOpenImage ? (restoreFocus) => onOpenImage(startIndex + index, restoreFocus) : undefined}
-      accessibilityLabel={`${image.filename} 크게 보기`}
+      accessibilityLabel={translate('app-chat:attachment.enlargeNamed', { name: image.filename })}
       testID={`${testID}-image-${index}`}
     />
   </View>;
   return <View
     testID={testID}
-    accessibilityLabel={`이미지 ${images.length}개`}
+    accessibilityLabel={translate('app-chat:attachment.imageCount', { count: images.length })}
     style={{
       width: '100%',
       maxWidth,
@@ -235,6 +237,7 @@ function ChatRefinedAttachment({ source, sources, index, testID, accessibilityLa
   onOpen?(restoreFocus: () => void): void;
 }) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const attachment = createSessionVisualRoles(t).chat.attachment;
   const triggerRef = useRef<any>(null);
   const [open, setOpen] = useState(false);
@@ -284,7 +287,7 @@ function ChatRefinedAttachment({ source, sources, index, testID, accessibilityLa
       onPress={() => onOpen ? onOpen(closeViewer) : setOpen(true)}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityHint={currentInfo.failed ? '불러오지 못함' : undefined}
+      accessibilityHint={currentInfo.failed ? translate('ui:attachment.loadFailed') : undefined}
       accessibilityState={{ expanded: open }}
       style={({ pressed }) => ({
         width: '100%',
@@ -306,7 +309,7 @@ function ChatRefinedAttachment({ source, sources, index, testID, accessibilityLa
         <Text lineBreakStrategyIOS="hangul-word" style={{ ...attachment.metadata,
           ...(Platform.OS === 'web' ? { wordBreak: 'keep-all' as const } : {}),
           color: attachment.textMuted, textAlign: 'center' }}>
-          불러오지 못함
+          {translate('ui:attachment.loadFailed')}
         </Text>
       </View> : currentInfo.aspectRatio === null ? <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <ActivityIndicator testID="chat-image-loading" size="small" color={t.colors.accent} />

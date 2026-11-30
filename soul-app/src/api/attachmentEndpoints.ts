@@ -10,6 +10,7 @@ import {
   type AttachmentMediaContent,
 } from '../lib/attachment-view';
 import { parseExactAttachmentLink } from '../lib/attachment-link-view';
+import { translate } from '../i18n/appI18n';
 
 export interface AttachmentMetadataResponse {
   descriptor: AttachmentDescriptor;
@@ -174,10 +175,10 @@ export function createAttachmentEndpoints({
       [k: string]: any;
     }> => {
       const localFile = new File(file.uri);
-      if (!localFile.exists) throw new Error('[uploadAttachment] 첨부 파일을 찾을 수 없습니다');
+      if (!localFile.exists) throw new Error(`[uploadAttachment] ${translate('app-chat:upload.fileMissing')}`);
       const size = localFile.size;
       if (!Number.isSafeInteger(size) || size < 0) {
-        throw new Error('[uploadAttachment] 첨부 파일 크기를 확인할 수 없습니다');
+        throw new Error(`[uploadAttachment] ${translate('app-chat:upload.sizeUnknown')}`);
       }
       if (size >= NATIVE_MULTIPART_THRESHOLD_BYTES) {
         return uploadNativeMultipart({

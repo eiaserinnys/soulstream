@@ -1,6 +1,7 @@
 import { translateShared } from '../../i18n/appI18n';
 import { useOptionalLayoutContinuity } from '../../navigation/LayoutContinuityContext';
 import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { AccessibilityInfo, findNodeHandle, Platform, Text, View, type LayoutChangeEvent, type LayoutRectangle, type TextInput } from 'react-native';
 import { isReportReply, type ReportReplyDraft, type ReportSendContext } from '../../lib/persistent-report';
 import type { ApiClient } from '../../api/client';
@@ -15,7 +16,7 @@ import { isSessionOnDisconnectedNode } from '../../lib/session-node-projection';
 import { createUiUsageFlowId, recordUiUsageEvent } from '../../lib/ui-usage-events';
 import { useTokens } from '../../theme';
 import { getChatRowHorizontalInset, makeStyles } from './ChatBody.styles';
-import { CHAT_SEND_ERROR_MESSAGES, useChatSendFlow, type ChatSendUsageEvent } from './useChatSendFlow';
+import { useChatSendFlow, type ChatSendUsageEvent } from './useChatSendFlow';
 import { CHAT_COMPOSER_MAX_LENGTH, ChatComposer } from './ChatComposer';
 import { AttachmentChips } from './AttachmentChips';
 import { ChatInterruptButton } from './ChatInterruptButton';
@@ -68,6 +69,7 @@ export const ChatInputComposer = memo(forwardRef<ChatInputComposerHandle, Props>
   presentation = 'default', generatedNotice, onComposerClearedForSend, onComposerLayout, getReportSendContext,
 }, ref) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(t, presentation), [t, presentation]);
   const composerAnchorLayout = useRef<LayoutRectangle | null>(null);
   const composerBoxLayout = useRef<LayoutRectangle | null>(null);
@@ -268,6 +270,7 @@ export const ChatInputComposer = memo(forwardRef<ChatInputComposerHandle, Props>
     sending,
     hasPendingOptimistic,
     sendError,
+    sendErrorCode,
     handleSend,
     retryPendingOptimistic,
     restorePendingOptimistic,
@@ -415,14 +418,14 @@ export const ChatInputComposer = memo(forwardRef<ChatInputComposerHandle, Props>
   const generatedUndoButton = showGeneratedUndo ? (
     <GlassButton
       testID="chat-composer-generated-undo-button"
-      accessibilityLabel="되돌리기"
+      accessibilityLabel={translate('ui:chat.undo')}
       size="compact"
       variant={presentation === 'manuscript' ? 'paper' : 'secondary'}
       style={attachments.length === 0 ? { marginLeft: 'auto', flexShrink: 0 } : undefined}
       onPress={undoGeneratedText}
     >
       <Text style={{ fontSize: t.chatFontSize.body, lineHeight: t.chatFontSize.body * t.lineHeightRatio, color: t.colors.textPrimary }}>
-        되돌리기
+        {translate('ui:chat.undo')}
       </Text>
     </GlassButton>
   ) : null;
@@ -515,7 +518,7 @@ export const ChatInputComposer = memo(forwardRef<ChatInputComposerHandle, Props>
     />
   </>;
   return <>
-      {sendError && sendError !== CHAT_SEND_ERROR_MESSAGES.disabled ? (
+      {sendError && sendErrorCode !== 'disabled' ? (
         <Text style={styles.errorText}>{sendError}</Text>
       ) : null}
 
@@ -527,7 +530,7 @@ export const ChatInputComposer = memo(forwardRef<ChatInputComposerHandle, Props>
 
       {inputDisabled ? (
         <Text testID="chat-offline-input-notice" style={styles.offlineNotice}>
-          노드 연결을 기다리는 동안 메시지와 첨부를 보낼 수 없습니다.
+          {translate('app-chat:send.nodeWaiting')}
         </Text>
       ) : null}
 

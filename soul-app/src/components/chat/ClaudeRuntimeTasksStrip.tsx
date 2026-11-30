@@ -8,6 +8,8 @@ import {
   View,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useTranslation } from 'react-i18next';
+import type { Translate } from '../../../../packages/i18n/src/app';
 import type { ApiClient } from '../../api/client';
 import type { ClaudeRuntimeTaskOutputResponse } from '../../../../packages/soul-ui/src/lib/claude-runtime-actions';
 import type {
@@ -39,6 +41,7 @@ const TERMINAL_STATUSES = new Set<ClaudeRuntimeTaskStatus>([
 
 export function ClaudeRuntimeTasksStrip({ sessionId, api, presentation = 'default', separateBelow = true, onVisibilityChange }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(t), [t]);
   const runtime = useChatStore((s) => s.claudeRuntimeBySession[sessionId]);
   const tasks = useMemo(
@@ -68,7 +71,7 @@ export function ClaudeRuntimeTasksStrip({ sessionId, api, presentation = 'defaul
     try {
       setOutput(await api.getClaudeBackgroundTaskOutput(sessionId, taskId));
     } catch (err: any) {
-      Alert.alert('출력 조회 실패', err?.message ?? '알 수 없는 오류');
+      Alert.alert(translate('app-chat:runtime.outputFailed'), err?.message ?? translate('ui:chat.unknownError'));
     } finally {
       setBusyTaskId(null);
     }
@@ -81,7 +84,7 @@ export function ClaudeRuntimeTasksStrip({ sessionId, api, presentation = 'defaul
       await api.stopClaudeBackgroundTask(sessionId, taskId);
       await refresh();
     } catch (err: any) {
-      Alert.alert('중단 실패', err?.message ?? '알 수 없는 오류');
+      Alert.alert(translate('app-chat:runtime.stopFailed'), err?.message ?? translate('ui:chat.unknownError'));
     } finally {
       setBusyTaskId(null);
     }
@@ -108,19 +111,19 @@ export function ClaudeRuntimeTasksStrip({ sessionId, api, presentation = 'defaul
             size={t.iconSize.standard}
           />
           <Ionicons name="git-network-outline" color={t.colors.textMuted} size={t.iconSize.standard} />
-          <Text style={styles.title} numberOfLines={1} lineBreakStrategyIOS="hangul-word">백그라운드 작업</Text>
+          <Text style={styles.title} numberOfLines={1} lineBreakStrategyIOS="hangul-word">{translate('app-chat:runtime.tasksTitle')}</Text>
           {tasks.length > 0 || !recoveryNeeded ? (
             <Text style={styles.badge}>{tasks.length}</Text>
           ) : null}
-          {recoveryNeeded ? <Text style={styles.errorBadge}>목록 미확인</Text> : null}
-          {runningCount > 0 ? <Text style={styles.activeBadge}>실행 중 {runningCount}</Text> : null}
-          {errorCount > 0 ? <Text style={styles.errorBadge}>오류 {errorCount}</Text> : null}
+          {recoveryNeeded ? <Text style={styles.errorBadge}>{translate('app-chat:runtime.listUnverified')}</Text> : null}
+          {runningCount > 0 ? <Text style={styles.activeBadge}>{translate('app-chat:runtime.runningCount', { count: runningCount })}</Text> : null}
+          {errorCount > 0 ? <Text style={styles.errorBadge}>{translate('app-chat:runtime.errorCount', { count: errorCount })}</Text> : null}
         </CompactTouchTarget>
         <CompactTouchTarget
           testID="runtime-tasks-refresh-touch"
           onPress={() => void refresh()}
           disabled={loading || !api}
-          accessibilityLabel="백그라운드 작업 새로고침"
+          accessibilityLabel={translate('app-chat:runtime.refreshTasks')}
           surfaceStyle={styles.iconButton}
           surfaceTestID="runtime-tasks-refresh-visual"
         >
@@ -143,7 +146,7 @@ export function ClaudeRuntimeTasksStrip({ sessionId, api, presentation = 'defaul
               {planMode ? (
                 <ModePill
                   icon="list-outline"
-                  label={planMode.active ? '계획 모드' : '계획 모드 꺼짐'}
+                  label={translate(planMode.active ? 'ui:runtime.planMode' : 'ui:runtime.planModeOff')}
                   active={planMode.active}
                   iconColor={planMode.active ? t.colors.warning : t.colors.textMuted}
                   styles={styles}
@@ -152,7 +155,7 @@ export function ClaudeRuntimeTasksStrip({ sessionId, api, presentation = 'defaul
               {worktreeMode ? (
                 <ModePill
                   icon="git-branch-outline"
-                  label={worktreeLabel(worktreeMode)}
+                  label={worktreeLabel(worktreeMode, translate)}
                   active={worktreeMode.active}
                   iconColor={worktreeMode.active ? t.colors.warning : t.colors.textMuted}
                   styles={styles}
@@ -182,6 +185,7 @@ export function ClaudeRuntimeTaskOutputModal({ output, onClose }: {
   output: ClaudeRuntimeTaskOutputResponse | null; onClose(): void;
 }) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(t), [t]);
   return (
       <AppModalSurface
@@ -199,7 +203,7 @@ export function ClaudeRuntimeTaskOutputModal({ output, onClose }: {
             <CompactTouchTarget
               testID="runtime-output-close-touch"
               onPress={onClose}
-              accessibilityLabel="닫기"
+              accessibilityLabel={translate('ui:common.close')}
               surfaceStyle={styles.iconButton}
             >
               <Ionicons name="close-outline" color={t.colors.textSecondary} size={t.iconSize.prominent} />
@@ -207,7 +211,7 @@ export function ClaudeRuntimeTaskOutputModal({ output, onClose }: {
         </View>
         <ScrollView style={styles.outputBody}>
             <Text style={styles.outputText}>
-              {output?.output || output?.message || '출력이 없습니다'}
+              {output?.output || output?.message || translate('ui:runtime.noOutput')}
             </Text>
         </ScrollView>
       </AppModalSurface>
@@ -241,11 +245,14 @@ function ModePill({
   );
 }
 
-function worktreeLabel(mode: ClaudeRuntimeModeView): string {
+function worktreeLabel(mode: ClaudeRuntimeModeView, translate: Translate): string {
   if (!mode.active) {
-    return mode.worktreeAction ? `워크트리 모드 꺼짐 (${mode.worktreeAction === 'keep' ? '유지' : mode.worktreeAction === 'remove' ? '제거' : mode.worktreeAction})` : '워크트리 모드 꺼짐';
+    if (!mode.worktreeAction) return translate('ui:runtime.worktreeModeOff');
+    const action = mode.worktreeAction === 'keep' ? translate('ui:runtime.keep')
+      : mode.worktreeAction === 'remove' ? translate('ui:runtime.remove') : mode.worktreeAction;
+    return translate('ui:runtime.worktreeModeOffAction', { action });
   }
-  return mode.worktreeName ?? mode.worktreePath ?? '워크트리 모드';
+  return mode.worktreeName ?? mode.worktreePath ?? translate('ui:runtime.worktreeMode');
 }
 
 function TaskRow({
@@ -263,6 +270,7 @@ function TaskRow({
   onOpenOutput: () => void;
   onStop: () => void;
 }) {
+  const { t: translate } = useTranslation();
   const terminal = TERMINAL_STATUSES.has(task.status);
   return (
     <View testID={`runtime-task-row-${task.taskId}`} style={styles.taskRow}>
@@ -271,20 +279,20 @@ function TaskRow({
           <Text style={[styles.status, statusStyle(task.status, styles)]}>
             {task.status}
           </Text>
-          <Text style={styles.kind} lineBreakStrategyIOS="hangul-word">{taskKindLabel(task)}</Text>
+          <Text style={styles.kind} lineBreakStrategyIOS="hangul-word">{taskKindLabel(task, translate)}</Text>
           <Text style={styles.taskId} numberOfLines={1} ellipsizeMode="tail">
             {task.taskId}
           </Text>
         </View>
         <Text style={styles.summary} numberOfLines={1} ellipsizeMode="tail">
-          {task.summary ?? task.subject ?? task.description ?? task.toolUseId ?? 'SDK 작업'}
+          {task.summary ?? task.subject ?? task.description ?? task.toolUseId ?? translate('ui:runtime.sdkTask')}
         </Text>
       </View>
       <CompactTouchTarget
         testID={`runtime-task-output-touch-${task.taskId}`}
         onPress={onOpenOutput}
         disabled={busy}
-        accessibilityLabel="출력 보기"
+        accessibilityLabel={translate('ui:runtime.viewOutput')}
         surfaceStyle={styles.iconButton}
         surfaceTestID={`runtime-task-output-visual-${task.taskId}`}
       >
@@ -298,7 +306,7 @@ function TaskRow({
         testID={`runtime-task-stop-touch-${task.taskId}`}
         onPress={onStop}
         disabled={busy || terminal}
-        accessibilityLabel="작업 중단"
+        accessibilityLabel={translate('app-chat:runtime.stopTask')}
         frameStyle={(busy || terminal) && styles.buttonDisabled}
         surfaceStyle={styles.stopButton}
         surfaceTestID={`runtime-task-stop-visual-${task.taskId}`}
@@ -309,13 +317,13 @@ function TaskRow({
   );
 }
 
-function taskKindLabel(task: ClaudeRuntimeTaskView): string {
-  if (task.taskType === 'bash' && task.isBackgrounded) return '백그라운드 Bash';
+function taskKindLabel(task: ClaudeRuntimeTaskView, translate: Translate): string {
+  if (task.taskType === 'bash' && task.isBackgrounded) return translate('app-chat:runtime.backgroundBash');
   if (task.taskType === 'bash') return 'Bash';
-  if (task.isBackgrounded) return '백그라운드 에이전트';
-  if (task.taskType === 'agent') return '에이전트';
-  if (task.subject) return 'SDK 작업';
-  return task.taskType ?? '작업';
+  if (task.isBackgrounded) return translate('app-chat:runtime.backgroundAgent');
+  if (task.taskType === 'agent') return translate('ui:chat.agent');
+  if (task.subject) return translate('ui:runtime.sdkTask');
+  return task.taskType ?? translate('ui:runtime.task');
 }
 
 function statusStyle(

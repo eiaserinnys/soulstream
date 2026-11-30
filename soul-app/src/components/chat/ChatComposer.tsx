@@ -1,5 +1,6 @@
 import { useTextInputContentHeight } from './useTextInputContentHeight';
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Platform,
@@ -67,9 +68,9 @@ export function ChatComposer({
   embedded = false,
   surface = 'box',
   focusAccent = false,
-  placeholder = '메시지 입력...',
+  placeholder,
   inputAccessibilityLabel,
-  sendAccessibilityLabel = '메시지 보내기',
+  sendAccessibilityLabel,
   sendDisabled = false,
   hasAttachments = false,
   onInputRef,
@@ -89,6 +90,7 @@ export function ChatComposer({
   }, []);
 
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = React.useMemo(() => makeStyles(t), [t]);
   const canSend = (input.trim().length > 0 || hasAttachments)
     && !hasPendingOptimistic && !disabled && !sendDisabled && !uploading;
@@ -235,9 +237,9 @@ export function ChatComposer({
               } : undefined}
               value={input}
               onChangeText={onChangeInput}
-              placeholder={presentation === 'manuscript' ? undefined : placeholder}
+              placeholder={presentation === 'manuscript' ? undefined : placeholder ?? translate('app-chat:composer.placeholder')}
               accessibilityLabel={presentation === 'manuscript'
-                ? inputAccessibilityLabel ?? '메시지'
+                ? inputAccessibilityLabel ?? translate('ui:chat.message')
                 : inputAccessibilityLabel}
               placeholderTextColor={t.colors.textPlaceholder}
               multiline
@@ -280,7 +282,7 @@ export function ChatComposer({
                 testID="chat-composer-send-button"
                 surfaceTestID="chat-composer-send-visual"
                 accessibilityRole="button"
-                accessibilityLabel={sendAccessibilityLabel}
+                accessibilityLabel={sendAccessibilityLabel ?? translate('app-chat:composer.send')}
                 accessibilityState={{ disabled: !canSend || sending, busy: sending }}
                 disabled={!canSend || sending}
                 frameStyle={presentation === 'manuscript'

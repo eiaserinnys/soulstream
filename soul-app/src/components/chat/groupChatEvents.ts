@@ -128,7 +128,7 @@ export function isManuscriptSilentTokenText(text: string, isStreaming = false): 
 
 export function isStandaloneKoreanYesAck(text: string): boolean {
   const trimmed = text.trim();
-  return trimmed === '네.' || trimmed === '네';
+  return trimmed === '네.' || trimmed === '네'; // i18n-ignore: 에이전트 답글 원문 판별이며 화면 문구가 아니다
 }
 
 function isSuppressedManuscriptTurnEvent(event: SessionEvent): boolean {

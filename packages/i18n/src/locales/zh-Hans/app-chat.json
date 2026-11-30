@@ -1,0 +1,195 @@
+{
+  "attachment": {
+    "add": "添加附件",
+    "openNamed": "打开 {{name}}",
+    "previewNamed": "预览 {{name}}",
+    "removeNamed": "移除附件 {{name}}",
+    "enlargeNamed": "放大查看 {{name}}",
+    "imageCount_one": "{{count}} 张图片",
+    "imageCount_other": "{{count}} 张图片",
+    "imageNumber": "图片 {{index}}",
+    "imageAttachmentNumber": "图片附件 {{index}}",
+    "fileWithExtension": "{{extension}} 文件",
+    "unavailable": "不可用",
+    "unverified": "无法确认附件信息",
+    "truncated": "仅显示开头部分",
+    "previewUnopenable": "无法打开预览。",
+    "signInRequired": "需要登录。",
+    "accessDenied": "没有访问权限。",
+    "requestUnverified": "无法确认请求。",
+    "saveFailed": "无法保存原文件。",
+    "closePreviewBackdrop": "关闭预览背景",
+    "closePreview": "关闭附件预览",
+    "closeImage": "关闭图片",
+    "retry": "重试附件",
+    "read": {
+      "loadFailed": "无法加载附件",
+      "signInRequired": "需要登录",
+      "accessDenied": "没有访问权限"
+    }
+  },
+  "upload": {
+    "failedTitle": "添加附件失败",
+    "nodeUnknown": "无法确定会话所在节点，因此不能上传文件。",
+    "folderRequired": "上传大文件需要卡片所属的文件夹。",
+    "missingPath": "服务器响应中没有路径。",
+    "fileMissing": "找不到附件文件",
+    "sizeUnknown": "无法确认附件大小",
+    "largeSizeInvalid": "大附件大小无效（须为 64MiB 至 5GiB）",
+    "ticketMissing": "大文件上传缺少票据",
+    "sizeMismatch": "附件大小与读取内容不一致",
+    "partFailed": "附件分段 {{part}} 上传失败（HTTP {{status}}）",
+    "partMissingEtag": "附件分段 {{part}} 的响应中没有 ETag",
+    "partSettingsInvalid": "大文件上传的分段设置无效",
+    "partCountInvalid": "大文件上传的分段数量无效",
+    "partInfoInvalid": "大文件上传的分段信息无效",
+    "responseInvalid": "大文件上传响应无效",
+    "pathInvalid": "大文件上传的路径响应无效",
+    "cancelled": "附件上传已取消"
+  },
+  "picker": {
+    "media": "选择照片或视频",
+    "file": "选择文件"
+  },
+  "save": {
+    "originalUnavailable": "附件原文件不可用。",
+    "originalUrlInvalid": "附件原文件地址无效。",
+    "unsupportedDevice": "此设备无法保存附件。",
+    "tempFailed": "无法临时保存附件。",
+    "downloadFailedStatus": "无法下载附件（{{status}}）。",
+    "downloadFailed": "无法下载附件。",
+    "verifyFailed": "无法校验下载的附件。",
+    "shareFailed": "无法打开附件分享。",
+    "saveFailed": "无法保存附件。"
+  },
+  "modal": {
+    "close": "关闭对话框"
+  },
+  "composer": {
+    "placeholder": "输入消息...",
+    "send": "发送消息"
+  },
+  "empty": {
+    "noChat": "暂无对话",
+    "pickSession": "请在左侧\n选择会话"
+  },
+  "send": {
+    "apiUnavailable": "正在准备服务器设置。请稍后重试。",
+    "sessionUnavailable": "无法确认当前会话，不能发送消息。",
+    "nodeWaiting": "等待节点连接期间，无法发送消息和附件。"
+  },
+  "history": {
+    "fetchFailed": "无法加载消息"
+  },
+  "inputRequest": {
+    "eyebrow": "CLAUDE 的提问",
+    "titleMany_one": "请回答 {{count}} 个问题",
+    "titleMany_other": "请回答 {{count}} 个问题",
+    "titleOne": "请选择",
+    "questionNumber": "问题 {{number}}",
+    "multiSelectHint": "可多选",
+    "previewLabel": "预览：{{preview}}",
+    "unanswerable": "此问题已无法回答。",
+    "delivered": "回复已送达。智能体将继续执行。",
+    "submitSelected": "发送所选回复",
+    "submit": "发送回复",
+    "submitting": "正在发送回复",
+    "submitFailed": "未能发送回复。请检查连接后重试。"
+  },
+  "toolApproval": {
+    "voiceTitle": "语音工具审批",
+    "handled": "已处理"
+  },
+  "schedules": {
+    "delete": "删除计划",
+    "deleteFailed": "删除计划失败",
+    "refresh": "刷新计划",
+    "loadFailed": "查询计划失败"
+  },
+  "runtime": {
+    "tasksTitle": "任务",
+    "backgroundBash": "后台 Bash",
+    "backgroundAgent": "后台智能体",
+    "listUnverified": "列表未确认",
+    "runningCount": "执行中 {{count}}",
+    "errorCount_one": "错误 {{count}}",
+    "errorCount_other": "错误 {{count}}",
+    "refreshTasks": "刷新后台任务",
+    "outputFailed": "查询输出失败",
+    "stopFailed": "停止失败",
+    "stopTask": "停止任务"
+  },
+  "voice": {
+    "start": "开始语音会话",
+    "end": "结束语音会话",
+    "unsupported": "不支持语音会话",
+    "mute": "静音",
+    "unmute": "取消静音",
+    "interrupt": "停止回复",
+    "startFailed": "语音会话启动失败",
+    "startFailedDetail": "语音会话启动失败（{{source}}）：{{detail}}",
+    "sdpFailed": "提取 SDP 失败：{{detail}}",
+    "status": {
+      "permission": "权限",
+      "connecting": "连接中",
+      "connected": "语音",
+      "muted": "已静音"
+    }
+  },
+  "story": {
+    "retry": "重试会话脉络",
+    "expand": "展开会话脉络",
+    "collapse": "收起会话脉络"
+  },
+  "truncation": {
+    "prefix": "已截断 · 总大小 {{size}} · ",
+    "size": "已截断 · 总大小 {{size}}",
+    "openFull": "全文",
+    "archiveFailed": "全文保存失败"
+  },
+  "thinking": {
+    "inProgress": "思考中..."
+  },
+  "tool": {
+    "unnamed": "工具",
+    "input": "输入",
+    "result": "结果",
+    "resultPending": "结果（等待中）",
+    "resultError": "结果（错误）",
+    "notArrived": "尚未返回",
+    "detailsLoading": "正在加载详情...",
+    "reloadDetails": "重新加载工具详情",
+    "detailsFailedRetry": "详情加载失败。点按重试",
+    "progressLog": "进度日志"
+  },
+  "message": {
+    "externalSource": "外部集成：{{title}}",
+    "selfInitial": "我",
+    "deliveryUnconfirmed": "无法确认是否送达"
+  },
+  "eventMenu": {
+    "copyContent": "复制内容",
+    "select": "选择文本",
+    "copyLink": "复制事件链接",
+    "copyFailed": "复制失败"
+  },
+  "selection": {
+    "done": "完成文本选择"
+  },
+  "event": {
+    "sessionStart": "会话开始",
+    "contextUsage": "上下文",
+    "compact": "上下文压缩",
+    "historySync": "历史同步",
+    "completionNotice": "完成通知",
+    "system": "系统",
+    "voice": "语音",
+    "errorWithMessage": "错误：{{message}}"
+  },
+  "chatUi": {
+    "composerFull": "输入框已满，无法添加。",
+    "sliderLabel": "{{label}}滑块",
+    "decrease": "减少{{label}}",
+    "increase": "增加{{label}}"
+  }
+}

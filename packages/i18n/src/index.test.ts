@@ -71,8 +71,14 @@ it("loads the app planner dictionary in every language", () => {
   }
 });
 
+it("loads the app chat dictionary in every language", () => {
+  for (const language of ["ko", "en", "ja", "zh-Hans"] as const) {
+    expect(Object.keys(appDictionaries[language])).toContain("app-chat");
+  }
+});
+
 it.each(Object.entries(appDictionaries))("%s app copy has no indentation after line breaks", (_language, dictionary) => {
-  const appCopy = { shell: dictionary["app-shell"], settings: dictionary["app-settings"] };
+  const appCopy = { shell: dictionary["app-shell"], settings: dictionary["app-settings"], chat: dictionary["app-chat"] };
   expect(flatten(appCopy).filter(([, value]) => /\n[^\S\n]/.test(value)).map(([key]) => key)).toEqual([]);
 });
 

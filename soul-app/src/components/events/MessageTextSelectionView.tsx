@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Pressable,
   StyleSheet,
@@ -37,6 +38,7 @@ export function MessageTextSelectionView({
   variant = 'assistant',
 }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const plainRef = useRef<TextInput>(null);
   const completedRef = useRef(false);
   const [selection, setSelection] = useState({
@@ -99,7 +101,7 @@ export function MessageTextSelectionView({
       <Pressable
         testID="message-selection-done"
         accessibilityRole="button"
-        accessibilityLabel="텍스트 선택 완료"
+        accessibilityLabel={translate('app-chat:selection.done')}
         onPress={complete}
         style={[
           styles.doneButton,
@@ -109,7 +111,7 @@ export function MessageTextSelectionView({
         <Text
           style={[styles.doneText, { color: actionColor ?? t.colors.accent }]}
         >
-          완료
+          {translate('ui:chat.done')}
         </Text>
       </Pressable>
     </View>

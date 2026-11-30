@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -24,6 +25,7 @@ export function AttachmentPickerButton({
   presentation = 'default',
 }: AttachmentPickerButtonProps) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = React.useMemo(() => makeStyles(t), [t]);
   const controlsDisabled = uploading || disabled;
 
@@ -32,7 +34,7 @@ export function AttachmentPickerButton({
       testID={testID}
       surfaceTestID={surfaceTestID}
       accessibilityRole="button"
-      accessibilityLabel="첨부 추가"
+      accessibilityLabel={translate('app-chat:attachment.add')}
       accessibilityState={{ disabled: controlsDisabled, busy: uploading }}
       disabled={controlsDisabled}
       frameStyle={styles.composerControlFrame}

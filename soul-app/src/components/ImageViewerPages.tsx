@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ScrollView,
   StyleSheet,
@@ -38,6 +39,7 @@ export function ImageViewerPages({
   renderAttachment?(item: AttachmentView, index: number): React.ReactNode;
 }) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const window = useWindowDimensions();
   const [viewport, setViewport] = useState({ width: window.width, height: window.height });
   const scrollRef = useRef<ScrollView | null>(null);
@@ -78,8 +80,8 @@ export function ImageViewerPages({
         }
         const sourceKey = `${index}:${typeof source === 'number' ? source : JSON.stringify(source)}`;
         const failureMessage = item?.source.kind === 'unavailable'
-          ? item.source.availability === 'missing' ? '찾을 수 없음' : '불러오지 못함'
-          : '불러오지 못함';
+          ? item.source.availability === 'missing' ? translate('ui:attachment.missing') : translate('ui:attachment.loadFailed')
+          : translate('ui:attachment.loadFailed');
         const failed = item?.source.kind === 'unavailable' || !!failedPages[sourceKey];
         const sourceUri = typeof source === 'object' && source !== null && 'uri' in source
           ? (source as ImageURISource).uri : undefined;
@@ -118,6 +120,7 @@ function ViewerImagePage({ source, index, name, caption, svg = false, viewport, 
   tokens: ReturnType<typeof useTokens>;
   imageTestID?: string;
 }) {
+  const { t: translate } = useTranslation();
   const [imageArea, setImageArea] = useState(viewport);
   const imageSource = source as ImageURISource;
   const updateImageArea = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
@@ -134,11 +137,11 @@ function ViewerImagePage({ source, index, name, caption, svg = false, viewport, 
           </View>
           : svg
             ? <View style={imageArea}>
-              <AttachmentSvg source={imageSource} label={name || `이미지 ${index + 1}`}
+              <AttachmentSvg source={imageSource} label={name || translate('app-chat:attachment.imageNumber', { index: index + 1 })}
                 radius={0} testID={imageTestID ?? `image-viewer-svg-${index}`} onError={onError} />
             </View>
             : <RemoteImage testID={imageTestID ?? `image-viewer-image-${index}`} source={source} style={imageArea} contentFit="contain"
-              accessible accessibilityLabel={name || `이미지 ${index + 1}`} onError={onError} />}
+              accessible accessibilityLabel={name || translate('app-chat:attachment.imageNumber', { index: index + 1 })} onError={onError} />}
       </ScrollView>
     </View>
     {caption ? <Text testID={`image-viewer-caption-${index}`} numberOfLines={1} ellipsizeMode="tail" style={{

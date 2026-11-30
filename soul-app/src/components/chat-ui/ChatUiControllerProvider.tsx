@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useContext, useMemo, useState } from
 import * as Clipboard from 'expo-clipboard';
 import { composeText, initialState, reduce, renderText, type Action, type ChatUiState, type FieldValue } from '@soulstream/chat-ui';
 import { useOpenContentLink } from '../../hooks/useOpenContentLink';
+import { translate as translateText } from '../../i18n/appI18n';
 import { type ChatUiRichPublication, readChatUiPublication } from './chatUiPublication';
 import type { ReportReplyDraft } from '../../lib/persistent-report';
 
@@ -50,7 +51,7 @@ function SessionController({ sessionId, appendGeneratedText, children }: Props) 
     const result = reportReply === undefined ? appendGeneratedText(targetSessionId, text)
       : appendGeneratedText(targetSessionId, text, reportReply);
     setNotice(result.ok ? '' : result.reason === 'too_long'
-      ? '입력창이 가득 차서 더하지 못했어.' : '지금은 입력창에 더할 수 없어.');
+      ? translateText('app-chat:chatUi.composerFull') : translateText('ui:chatUi.appendUnavailable'));
     return result;
   }, [appendGeneratedText, setNotice]);
   const openLink = useOpenContentLink();
@@ -72,7 +73,7 @@ function SessionController({ sessionId, appendGeneratedText, children }: Props) 
 }
 function useControllerContext() {
   const context = useContext(Context);
-  if (!context) throw Error('ChatUiControllerProvider가 필요합니다.');
+  if (!context) throw Error('ChatUiControllerProvider is required.');
   return context;
 }
 function publicationKey(sessionId: string, publication: ChatUiRichPublication) {
@@ -130,7 +131,7 @@ export function useChatUiController(publication: ChatUiRichPublication) {
       if (action.type === 'set') { set(action.field, action.value); return; }
       if (action.type === 'reset') {
         context.update(publication, current => ({ ...current, state: reduce(doc, current.state, action), resetEpoch: current.resetEpoch + 1 }));
-        context.setNotice('기본값으로 돌아갔어'); return;
+        context.setNotice(translateText('ui:chatUi.defaultsRestored')); return;
       }
       if (action.type === 'open_source') {
         const source = doc.sources[action.source];
@@ -140,8 +141,8 @@ export function useChatUiController(publication: ChatUiRichPublication) {
       if (action.type === 'copy') {
         try {
           await Clipboard.setStringAsync(renderText(doc, context.read(publication).state, translate));
-          context.setNotice('현재 값 복사됨');
-        } catch { context.setNotice('복사하지 못했어.'); }
+          context.setNotice(translateText('ui:chatUi.valuesCopied'));
+        } catch { context.setNotice(translateText('ui:chatUi.copyFailed')); }
         return;
       }
       for (const editor of context.numberEditors.values()) {

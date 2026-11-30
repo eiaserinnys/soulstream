@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import {
   Modal,
@@ -40,13 +41,14 @@ export function ImageViewerModal(props: ImageViewerModalProps) {
 
 function DefaultImageViewerModal({ sources, initialIndex, onClose, captions, items, mimeTypes, onSaveOriginal }: ImageViewerModalProps) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const [currentIndex, setCurrentIndex] = useState(clampIndex(initialIndex, sources.length));
   const viewerCaptions = captions ?? items?.map((item) => item.name);
   return <Modal visible transparent presentationStyle="overFullScreen" onRequestClose={onClose}>
     <SafeAreaProvider>
       <SafeAreaView style={{ flex: 1, backgroundColor: MODAL_BACKDROP_COLOR }}>
         <View style={{ alignItems: 'flex-end', padding: t.spacing.md }}>
-          <GlassButton iconOnly size="card" borderRadius={t.foundation.radius.capsule} accessibilityLabel="이미지 닫기" onPress={onClose}>
+          <GlassButton iconOnly size="card" borderRadius={t.foundation.radius.capsule} accessibilityLabel={translate('app-chat:attachment.closeImage')} onPress={onClose}>
             <Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>×</Text>
           </GlassButton>
         </View>

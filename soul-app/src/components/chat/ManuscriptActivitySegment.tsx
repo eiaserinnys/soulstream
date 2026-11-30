@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -18,6 +19,7 @@ interface Props {
 
 export function ManuscriptActivitySegment({ item, sessionId, api }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(t), [t]);
   const [expanded, setExpanded] = useState(false);
   const tools = item.items.filter(
@@ -32,9 +34,9 @@ export function ManuscriptActivitySegment({ item, sessionId, api }: Props) {
         testID="manuscript-activity-toggle"
         accessibilityRole="button"
         accessibilityLabel={[
-          `도구 ${tools.length}회`,
-          ...(hasRunningTool ? ['실행 중'] : []),
-          ...(failedCount > 0 ? [`실패 ${failedCount}`] : []),
+          translate('ui:chat.toolCount', { total: tools.length }),
+          ...(hasRunningTool ? [translate('ui:chat.running')] : []),
+          ...(failedCount > 0 ? [translate('ui:chat.toolFailureCount', { total: failedCount })] : []),
         ].join(', ')}
         accessibilityState={{ expanded }}
         style={styles.header}
@@ -47,9 +49,9 @@ export function ManuscriptActivitySegment({ item, sessionId, api }: Props) {
           size={t.iconSize.standard}
           color={t.colors.textSecondary}
         />
-        <Text style={styles.title} numberOfLines={1}>도구 {tools.length}회</Text>
-        {hasRunningTool ? <Text style={styles.status}>실행 중</Text> : null}
-        {failedCount > 0 ? <Text style={styles.failure}>실패 {failedCount}</Text> : null}
+        <Text style={styles.title} numberOfLines={1}>{translate('ui:chat.toolCount', { total: tools.length })}</Text>
+        {hasRunningTool ? <Text style={styles.status}>{translate('ui:chat.running')}</Text> : null}
+        {failedCount > 0 ? <Text style={styles.failure}>{translate('ui:chat.toolFailureCount', { total: failedCount })}</Text> : null}
         <DisclosureIcon expanded={expanded} tone="secondary" />
       </TouchableOpacity>
       {expanded ? (

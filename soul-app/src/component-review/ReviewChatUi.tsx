@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DefaultTheme, NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { PersistentSessionProvider, usePersistentSessionHost } from '../navigation/PersistentSessionContext';
 import { TabNavigator } from '../navigation/TabNavigator';
 import { TabletNavigator } from '../navigation/TabletNavigator';
 import { ChatPane } from '../components/split/ChatPane';
+import { getCardDetailPaneWidth, getFolderWorkspaceOverlayWidth } from '../lib/folder-workspace-layout';
 import { useDeviceType, useTokens } from '../theme';
 import { chatUiReviewSessionId } from './chat-ui-flow-fixtures';
 
@@ -31,8 +32,12 @@ export function ReviewChatUi() {
   const phone = useDeviceType() === 'phone';
   const manuscript = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('presentation') === 'manuscript';
   const [ready, setReady] = useState(false);
+  const { width } = useWindowDimensions();
+  const cardColumn = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('column') === 'card';
+  const overlay = getFolderWorkspaceOverlayWidth(width);
+  const pane = <ChatPane sessionId={chatUiReviewSessionId} onClose={() => {}} />;
   if (!phone && !manuscript) return <SafeAreaView testID="review-chat-ui" style={{ flex: 1 }}>
-    <ChatPane sessionId={chatUiReviewSessionId} onClose={() => {}} />
+    {cardColumn ? <View style={{ flex: 1, alignSelf: 'flex-end', width: overlay - getCardDetailPaneWidth(overlay) }}>{pane}</View> : pane}
   </SafeAreaView>;
   return <View testID="review-chat-ui" style={{ flex: 1 }}><PersistentSessionProvider>
     <NavigationContainer ref={navigation} theme={{ ...DefaultTheme, colors: { ...DefaultTheme.colors, background: t.colors.background } }}

@@ -1,0 +1,195 @@
+{
+  "attachment": {
+    "add": "添付を追加",
+    "openNamed": "{{name}}を開く",
+    "previewNamed": "{{name}}をプレビュー",
+    "removeNamed": "{{name}}の添付を解除",
+    "enlargeNamed": "{{name}}を拡大表示",
+    "imageCount_one": "画像{{count}}枚",
+    "imageCount_other": "画像{{count}}枚",
+    "imageNumber": "画像{{index}}",
+    "imageAttachmentNumber": "添付画像{{index}}",
+    "fileWithExtension": "{{extension}}ファイル",
+    "unavailable": "利用不可",
+    "unverified": "添付情報を確認できません",
+    "truncated": "先頭部分のみ表示",
+    "previewUnopenable": "プレビューを開けませんでした。",
+    "signInRequired": "ログインが必要です。",
+    "accessDenied": "アクセス権限がありません。",
+    "requestUnverified": "リクエストを確認できませんでした。",
+    "saveFailed": "原本を保存できませんでした。",
+    "closePreviewBackdrop": "プレビューの背景を閉じる",
+    "closePreview": "添付プレビューを閉じる",
+    "closeImage": "画像を閉じる",
+    "retry": "添付を再試行",
+    "read": {
+      "loadFailed": "添付ファイルを読み込めませんでした",
+      "signInRequired": "ログインが必要です",
+      "accessDenied": "アクセス権限がありません"
+    }
+  },
+  "upload": {
+    "failedTitle": "添付に失敗しました",
+    "nodeUnknown": "セッションのノードが不明なため、ファイルをアップロードできません。",
+    "folderRequired": "大きいファイルをアップロードするには、カードが属するフォルダーが必要です。",
+    "missingPath": "サーバーの応答にパスがありません。",
+    "fileMissing": "添付ファイルが見つかりません",
+    "sizeUnknown": "添付ファイルのサイズを確認できません",
+    "largeSizeInvalid": "大容量添付ファイルのサイズが正しくありません（64MiB以上5GiB以下）",
+    "ticketMissing": "大容量アップロードのチケットがありません",
+    "sizeMismatch": "添付ファイルのサイズが読み取った内容と一致しません",
+    "partFailed": "添付パート{{part}}のアップロードに失敗しました（HTTP {{status}}）",
+    "partMissingEtag": "添付パート{{part}}の応答にETagがありません",
+    "partSettingsInvalid": "大容量アップロードのパート設定が正しくありません",
+    "partCountInvalid": "大容量アップロードのパート数が正しくありません",
+    "partInfoInvalid": "大容量アップロードのパート情報が正しくありません",
+    "responseInvalid": "大容量アップロードの応答が正しくありません",
+    "pathInvalid": "大容量アップロードのパス応答が正しくありません",
+    "cancelled": "添付のアップロードがキャンセルされました"
+  },
+  "picker": {
+    "media": "写真・動画を選択",
+    "file": "ファイルを選択"
+  },
+  "save": {
+    "originalUnavailable": "添付ファイルの原本を利用できません。",
+    "originalUrlInvalid": "添付ファイル原本のURLが正しくありません。",
+    "unsupportedDevice": "この端末では添付ファイルを保存できません。",
+    "tempFailed": "添付ファイルを一時保存できません。",
+    "downloadFailedStatus": "添付ファイルをダウンロードできませんでした（{{status}}）。",
+    "downloadFailed": "添付ファイルをダウンロードできませんでした。",
+    "verifyFailed": "ダウンロードした添付ファイルを確認できません。",
+    "shareFailed": "添付ファイルの共有画面を開けませんでした。",
+    "saveFailed": "添付ファイルを保存できませんでした。"
+  },
+  "modal": {
+    "close": "ダイアログを閉じる"
+  },
+  "composer": {
+    "placeholder": "メッセージ...",
+    "send": "メッセージを送信"
+  },
+  "empty": {
+    "noChat": "チャットなし",
+    "pickSession": "左側から\nセッションを選択してください"
+  },
+  "send": {
+    "apiUnavailable": "サーバー設定を準備しています。しばらくしてからもう一度お試しください。",
+    "sessionUnavailable": "現在のセッションを確認できないため、メッセージを送信できません。",
+    "nodeWaiting": "ノードの接続を待っている間は、メッセージと添付を送信できません。"
+  },
+  "history": {
+    "fetchFailed": "メッセージを読み込めませんでした"
+  },
+  "inputRequest": {
+    "eyebrow": "CLAUDEからの質問",
+    "titleMany_one": "{{count}}件の質問に回答してください",
+    "titleMany_other": "{{count}}件の質問に回答してください",
+    "titleOne": "選択してください",
+    "questionNumber": "質問{{number}}",
+    "multiSelectHint": "複数選択できます",
+    "previewLabel": "プレビュー: {{preview}}",
+    "unanswerable": "この質問にはもう回答できません。",
+    "delivered": "回答を送信しました。エージェントが作業を続けます。",
+    "submitSelected": "選択した回答を送信",
+    "submit": "回答を送信",
+    "submitting": "回答を送信中",
+    "submitFailed": "回答を送信できませんでした。接続を確認してからもう一度お試しください。"
+  },
+  "toolApproval": {
+    "voiceTitle": "音声ツールの承認",
+    "handled": "処理済み"
+  },
+  "schedules": {
+    "delete": "予約を削除",
+    "deleteFailed": "予約を削除できませんでした",
+    "refresh": "予約を更新",
+    "loadFailed": "予約を取得できませんでした"
+  },
+  "runtime": {
+    "tasksTitle": "タスク",
+    "backgroundBash": "BG Bash",
+    "backgroundAgent": "BGエージェント",
+    "listUnverified": "一覧未確認",
+    "runningCount": "実行中{{count}}",
+    "errorCount_one": "失敗{{count}}",
+    "errorCount_other": "失敗{{count}}",
+    "refreshTasks": "バックグラウンドタスクを更新",
+    "outputFailed": "出力を取得できませんでした",
+    "stopFailed": "停止できませんでした",
+    "stopTask": "タスクを停止"
+  },
+  "voice": {
+    "start": "音声セッションを開始",
+    "end": "音声セッションを終了",
+    "unsupported": "音声セッションは未対応",
+    "mute": "ミュート",
+    "unmute": "ミュート解除",
+    "interrupt": "応答を停止",
+    "startFailed": "音声セッションを開始できませんでした",
+    "startFailedDetail": "音声セッションを開始できませんでした（{{source}}）: {{detail}}",
+    "sdpFailed": "SDPを抽出できませんでした: {{detail}}",
+    "status": {
+      "permission": "権限",
+      "connecting": "接続中",
+      "connected": "音声",
+      "muted": "ミュート中"
+    }
+  },
+  "story": {
+    "retry": "ストーリーを再試行",
+    "expand": "セッションのストーリーを開く",
+    "collapse": "セッションのストーリーを閉じる"
+  },
+  "truncation": {
+    "prefix": "一部省略・{{size}}・",
+    "size": "一部省略・{{size}}",
+    "openFull": "全文を開く",
+    "archiveFailed": "保存失敗"
+  },
+  "thinking": {
+    "inProgress": "考え中..."
+  },
+  "tool": {
+    "unnamed": "ツール",
+    "input": "入力",
+    "result": "結果",
+    "resultPending": "結果（待機中）",
+    "resultError": "結果（エラー）",
+    "notArrived": "まだ届いていません",
+    "detailsLoading": "詳細を読み込み中...",
+    "reloadDetails": "ツールの詳細を再読み込み",
+    "detailsFailedRetry": "詳細を読み込めませんでした。再試行",
+    "progressLog": "進行ログ"
+  },
+  "message": {
+    "externalSource": "外部連携: {{title}}",
+    "selfInitial": "私",
+    "deliveryUnconfirmed": "送信を確認できません"
+  },
+  "eventMenu": {
+    "copyContent": "内容をコピー",
+    "select": "テキストを選択",
+    "copyLink": "イベントのリンクをコピー",
+    "copyFailed": "コピーできませんでした"
+  },
+  "selection": {
+    "done": "テキスト選択を完了"
+  },
+  "event": {
+    "sessionStart": "セッション開始",
+    "contextUsage": "コンテキスト",
+    "compact": "コンテキスト圧縮",
+    "historySync": "履歴の同期",
+    "completionNotice": "完了通知",
+    "system": "システム",
+    "voice": "音声",
+    "errorWithMessage": "エラー: {{message}}"
+  },
+  "chatUi": {
+    "composerFull": "入力欄がいっぱいのため追加できませんでした。",
+    "sliderLabel": "{{label}}のスライダー",
+    "decrease": "{{label}}を減らす",
+    "increase": "{{label}}を増やす"
+  }
+}

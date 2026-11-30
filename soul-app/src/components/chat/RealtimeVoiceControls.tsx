@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useTranslation } from 'react-i18next';
+import { translate as appTranslate } from '../../i18n/appI18n';
+import type { Translate } from '../../../../packages/i18n/src/app';
 import type { ApiClient } from '../../api/client';
 import type { RealtimeTranscriptPayload, SessionEvent } from '../../api/types';
 import {
@@ -36,6 +39,7 @@ export function RealtimeVoiceControls({
   presentation = 'default',
 }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(t), [t]);
   const controllerRef = useRef<RealtimeVoiceController | null>(null);
   const controllerSessionIdRef = useRef<string | null>(null);
@@ -170,7 +174,7 @@ export function RealtimeVoiceControls({
       audioLevelUnsubscribeRef.current?.();
       audioLevelUnsubscribeRef.current = null;
       setAudioLevel(0);
-      Alert.alert('음성 세션 시작 실패', formatRealtimeStartError(err));
+      Alert.alert(translate('app-chat:voice.startFailed'), formatRealtimeStartError(err));
       setStatus('error');
     }
   }
@@ -215,9 +219,9 @@ export function RealtimeVoiceControls({
           surfaceTestID="realtime-voice-toggle-visual"
           accessibilityRole="button"
           accessibilityLabel={
-            supportsRealtime
-              ? (isActive ? '음성 세션 종료' : '음성 세션 시작')
-              : '음성 세션 미지원'
+            translate(supportsRealtime
+              ? (isActive ? 'app-chat:voice.end' : 'app-chat:voice.start')
+              : 'app-chat:voice.unsupported')
           }
           accessibilityState={{ disabled: voiceDisabled }}
           onPress={toggleVoice}
@@ -238,9 +242,9 @@ export function RealtimeVoiceControls({
     <TouchableOpacity
       testID="realtime-voice-toggle"
       accessibilityLabel={
-        supportsRealtime
-          ? (isActive ? '음성 세션 종료' : '음성 세션 시작')
-          : '음성 세션 미지원'
+        translate(supportsRealtime
+          ? (isActive ? 'app-chat:voice.end' : 'app-chat:voice.start')
+          : 'app-chat:voice.unsupported')
       }
       onPress={toggleVoice}
       disabled={voiceDisabled}
@@ -260,7 +264,7 @@ export function RealtimeVoiceControls({
       {isActive ? (
         <>
           <TouchableOpacity
-            accessibilityLabel={muted ? '음소거 해제' : '음소거'}
+            accessibilityLabel={translate(muted ? 'app-chat:voice.unmute' : 'app-chat:voice.mute')}
             onPress={toggleMute}
             style={styles.iconButton}
           >
@@ -271,7 +275,7 @@ export function RealtimeVoiceControls({
             />
           </TouchableOpacity>
           <TouchableOpacity
-            accessibilityLabel="응답 중단"
+            accessibilityLabel={translate('app-chat:voice.interrupt')}
             onPress={interrupt}
             style={styles.iconButton}
           >
@@ -280,24 +284,24 @@ export function RealtimeVoiceControls({
         </>
       ) : null}
       <Text style={styles.statusText} numberOfLines={1}>
-        {statusLabel(status)}
+        {statusLabel(status, translate)}
       </Text>
     </View>
   );
 }
 
-function statusLabel(status: string): string {
+function statusLabel(status: string, translate: Translate): string {
   switch (status) {
     case 'requesting_microphone':
-      return '권한';
+      return translate('app-chat:voice.status.permission');
     case 'connecting':
-      return '연결';
+      return translate('app-chat:voice.status.connecting');
     case 'connected':
-      return '음성';
+      return translate('app-chat:voice.status.connected');
     case 'muted':
-      return '음소거';
+      return translate('app-chat:voice.status.muted');
     case 'error':
-      return '오류';
+      return translate('ui:common.error');
     case 'closed':
     case 'idle':
     default:
@@ -306,11 +310,11 @@ function statusLabel(status: string): string {
 }
 
 export function formatRealtimeStartError(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error || '알 수 없는 오류');
+  const raw = error instanceof Error ? error.message : String(error || appTranslate('ui:chat.unknownError'));
   const status = raw.match(/HTTP\s+(\d+)/)?.[1];
   const detail = extractResponseDetail(raw);
   const source = status ? `server ${status}` : 'client';
-  return `음성 세션 시작 실패 (${source}): ${detail}`;
+  return appTranslate('app-chat:voice.startFailedDetail', { source, detail });
 }
 
 function extractResponseDetail(raw: string): string {
