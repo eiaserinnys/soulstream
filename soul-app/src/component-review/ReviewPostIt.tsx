@@ -4,7 +4,8 @@ import { CardRow } from '../components/planner/CardRow';
 import { PostItCard } from '../components/planner/PostItCard';
 import type { CardCheckItem } from '../api/cardTypes';
 import { makeCard } from './fixtures';
-import { CARD_COLOR_KEYS, CARD_COLORS } from '../../../packages/wire-schema/src/card_colors';
+import { CARD_COLOR_KEYS } from '../../../packages/wire-schema/src/card_colors';
+import { translate } from '../i18n/appI18n';
 
 export function ReviewPostIt() {
   const t = useTokens();
@@ -35,9 +36,9 @@ export function ReviewPostIt() {
     </View>
     <View testID="postit-color-review" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.uiSpacing.xl }}>
       {CARD_COLOR_KEYS.map(color => {
-        const card = { ...makeCard('todo'), id: `review-postit-color-${color}`, title: `${CARD_COLORS[color].name} 카드`, color };
+        const card = { ...makeCard('todo'), id: `review-postit-color-${color}`, title: `${translate(`cards:color.${color}`)} 카드`, color };
         return <View key={color} style={{ gap: t.uiSpacing.sm }}>
-          <Text style={{ ...t.foundation.typography.section, color: t.colors.textPrimary }}>{CARD_COLORS[color].name}</Text>
+          <Text style={{ ...t.foundation.typography.section, color: t.colors.textPrimary }}>{translate(`cards:color.${color}`)}</Text>
           <PostItCard api={null} card={card} onOpen={() => {}} />
         </View>;
       })}

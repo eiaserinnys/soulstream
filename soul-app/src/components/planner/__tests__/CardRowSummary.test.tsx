@@ -1,6 +1,6 @@
 jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 
-import { fireEvent, render, renderHook } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import { cardFixture } from '../../../test-support/cards';
 import { useTokens } from '../../../theme';
@@ -52,4 +52,12 @@ test('요약 행은 목록에서 전달한 번호 템플릿으로 열 폭을 맞
   expect(reserve.props.accessibilityElementsHidden).toBe(true);
   expect(reserve.props.importantForAccessibility).toBe('no-hide-descendants');
   expect(StyleSheet.flatten(number.props.style).fontVariant).toContain('tabular-nums');
+});
+
+test('카드 행은 영어 설정에서 상태 이름을 영어로 표시한다', () => {
+  const { applyLanguage } = require('../../../i18n/appI18n');
+  act(() => applyLanguage('en'));
+  const screen = render(<CardRow api={null} card={cardFixture({ id: 'english-card', status: 'running' })} onOpen={jest.fn()} />);
+  expect(screen.getByText('Running')).toBeTruthy();
+  act(() => applyLanguage('ko'));
 });

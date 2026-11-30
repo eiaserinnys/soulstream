@@ -1,4 +1,6 @@
 import { useLayoutEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { resolveLanguage } from "@soulstream/i18n";
 import type { PersistentTurnUsageMode } from "../../../packages/wire-schema/src/persistent_session_settings";
 import { ChatAttachmentLoaderProvider, ChatView, useDashboardStore, type ChatAttachmentItem, type ChatAttachmentLoader } from "@seosoyoung/soul-ui";
 import { ChatMessageItem } from "@seosoyoung/soul-ui/components/chat/ChatMessageItem";
@@ -452,8 +454,10 @@ function ManuscriptColumn() {
 export function PersistentManuscriptChatReviewSample() {
   const { chatTypographyStyle } = useChatTypography();
   const tree = useDashboardStore(state => state.tree);
+  const { t, i18n } = useTranslation();
+  const language = resolveLanguage(i18n.resolvedLanguage, []);
   const rawReviewMessages = useMemo(
-    () => flattenTree(tree).filter(message =>
+    () => flattenTree(tree, { text: { t, language } }).filter(message =>
       message.deliveryId === PAS_REVIEW_COMPLETION_DELIVERY_ID
       || message.deliveryId === PAS_REVIEW_FOLLOWUP_DELIVERY_ID
       || message.inputId === PAS_REVIEW_AGENT_INPUT_ID
@@ -462,7 +466,7 @@ export function PersistentManuscriptChatReviewSample() {
       || ARGON_REVIEW_EMPTY_TEXT_NODE_IDS.includes(message.treeNodeId ?? "")
       || message.treeNodeId === "text-" + ARGON_REVIEW_RESPONSE_STREAM_ID
       || (message.treeNodeType === "complete" && message.totalCostUsd === ARGON_REVIEW_COMPLETE_TOTAL_COST)),
-    [tree],
+    [language, t, tree],
   );
   return <ChatAttachmentLoaderProvider loader={reviewAttachmentLoader}>
     <div className="flex w-full flex-col items-center gap-4 overflow-x-hidden lg:flex-row lg:items-start lg:justify-center" data-testid="persistent-manuscript-chat-review">

@@ -44,7 +44,7 @@ export function usePersistentSessionMonitoring({
   nodeId: string;
   request?: typeof fetch;
 }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [generationState, setGenerationState] = useState<ReadState>("loading");
   const [generation, setGeneration] = useState<TimelineEvent | null>(null);
   const [generationError, setGenerationError] = useState<string | null>(null);
@@ -116,11 +116,11 @@ export function usePersistentSessionMonitoring({
       setModelPresets([]);
       return () => { active = false; };
     }
-    void fetchNodeModelPresets(nodeId, request)
+    void fetchNodeModelPresets(nodeId, t, request)
       .then((presets) => { if (active) setModelPresets(presets); })
       .catch(() => { if (active) setModelPresets([]); });
     return () => { active = false; };
-  }, [nodeId, request]);
+  }, [nodeId, request, t]);
 
   const retry = useCallback(() => setReload((value) => value + 1), []);
   const loadMore = useCallback(async () => {
@@ -346,7 +346,7 @@ function turnUsageByTerminalId(events: readonly TimelineEvent[], t: Translate, l
       estimated: context?.estimated,
       usage: terminal.usage,
       turnCostUsd: terminal.turn_cost_usd,
-    }, locale);
+    }, locale, t);
     return [[String(pair.terminalId), detail ?? t("jobs.monitoring.turnComplete")]];
   }));
 }

@@ -1,5 +1,5 @@
 import { clock24Options } from '../../../../packages/i18n/src/app';
-import { getAppLocale, translate } from '../../i18n/appI18n';
+import { getAppLocale, translate, translateShared } from '../../i18n/appI18n';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -104,7 +104,7 @@ export function PersistentSessionMonitoring({ serverUrl, sessionId }: {
         estimated: context?.estimated,
         usage: terminal?.usage,
         turnCostUsd: terminal?.turn_cost_usd,
-      });
+      }, getAppLocale(), translateShared);
       return [String(pair.terminalId), title ?? translate('jobs:monitoring.noHistory')];
     }));
   }, [history]);

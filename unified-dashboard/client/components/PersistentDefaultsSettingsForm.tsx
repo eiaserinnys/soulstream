@@ -27,7 +27,7 @@ export async function loadDefaultNodeModelPresets(t: Translate): Promise<NodeMod
   const { create_defaults } = await createPersistentSessionsApi(fetch, t).list();
   const nodeId = create_defaults?.node_id;
   if (!nodeId) throw new Error(t("jobs.defaults.missingDefaultNode"));
-  const presets = await fetchNodeModelPresets(nodeId);
+  const presets = await fetchNodeModelPresets(nodeId, t);
   return { nodeId, presets, status: "ready" };
 }
 const defaultService: PersistentDefaultsSettingsService = {

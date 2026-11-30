@@ -10,13 +10,13 @@ export function cardDependencyStopReason(dep: CardDependency): "cancelled" | "ar
   return !dep.met && dep.archived ? "archived" : null;
 }
 
-export function cardDependencyDisplay(status: CardStatus, dependencies?: readonly CardDependency[]): {text:string; tone:"neutral"|"error"} | null {
+export function cardDependencyDisplay(status: CardStatus, dependencies: readonly CardDependency[] | undefined, t: (key: string, options?: Record<string, unknown>) => string): {text:string; tone:"neutral"|"error"} | null {
   if (status !== "queued" || !dependencies?.length) return null;
   const stopped = dependencies.find(dep => cardDependencyStopReason(dep));
   const label = (dep: CardDependency) => dep.number == null ? dep.title : `#${dep.number}`;
-  if (stopped) return {text:`선행 ${cardDependencyStopReason(stopped) === "cancelled" ? "취소됨" : "보관됨"} ${label(stopped)}`,tone:"error"};
+  if (stopped) return {text:t(cardDependencyStopReason(stopped) === "cancelled" ? "shared.cardDependency.cancelled" : "shared.cardDependency.archived", {card: label(stopped)}),tone:"error"};
   const waiting = dependencies.filter(dep => !dep.met);
   if (!waiting.length) return null;
-  const names = waiting.length > 2 ? `${label(waiting[0]!)} 외 ${waiting.length - 1}건` : waiting.map(label).join(", ");
-  return {text:`선행 대기 ${names}`,tone:"neutral"};
+  const cards = waiting.length > 2 ? t("shared.cardDependency.andMore", {card: label(waiting[0]!), count: waiting.length - 1}) : waiting.map(label).join(", ");
+  return {text:t("shared.cardDependency.waiting", {cards}),tone:"neutral"};
 }

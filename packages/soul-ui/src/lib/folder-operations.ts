@@ -118,7 +118,7 @@ export function createFolderOperations(config: FolderApiConfig): FolderOperation
     if (isSystemFolderId(folderId)) return;
     const { catalog } = useDashboardStore.getState();
     const folder = catalog?.folders.find((f) => f.id === folderId);
-    if (!folder) throw new Error("보관할 폴더를 찾을 수 없습니다");
+    if (!folder) throw new Error("보관할 폴더를 찾을 수 없습니다"); // i18n-ignore: 화면이 카탈로그에 있는 폴더만 보관하므로 사용자에게 닿지 않는 내부 불변식 오류
     const res = await fetch(config.archiveUrl(folderId), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -204,6 +204,6 @@ export function createFolderOperations(config: FolderApiConfig): FolderOperation
 }
 
 function operationId(): string {
-  if (!globalThis.crypto?.randomUUID) throw new Error("브라우저 randomUUID 지원이 필요합니다");
+  if (!globalThis.crypto?.randomUUID) throw new Error("브라우저 randomUUID 지원이 필요합니다"); // i18n-ignore: 지원하지 않는 개발 환경을 알리는 개발자용 오류
   return globalThis.crypto.randomUUID();
 }

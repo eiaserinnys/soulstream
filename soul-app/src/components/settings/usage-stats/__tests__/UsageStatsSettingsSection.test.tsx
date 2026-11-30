@@ -13,6 +13,7 @@ import {
 } from '../../../../../../packages/soul-ui/src/lib/usage-stats-format';
 import { UsageStatsSettingsSection } from '../UsageStatsSettingsSection';
 import { UsageShareRow } from '../UsageShareRow';
+import { translateShared } from '../../../../i18n/appI18n';
 
 jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 const originalFetch = global.fetch;
@@ -272,7 +273,7 @@ test('날짜 상세 로딩 중에는 기존 요약과 그래프를 유지하고 
   expect(screen.getByTestId('usage-stats-reference-cost').props.children)
     .toBe(detail.totals.metrics.reference_cost_usd === null
       ? '미확인'
-      : `${formatUsageStatsUsd(detail.totals.metrics.reference_cost_usd)}${detail.totals.is_partial ? '+' : ''}`);
+      : `${formatUsageStatsUsd(detail.totals.metrics.reference_cost_usd, translateShared)}${detail.totals.is_partial ? '+' : ''}`);
   expect(screen.getByTestId('usage-stats-observed-tokens').props.children)
     .toBe(detail.input_material.observed_approximate_tokens === null
       ? '미기록'
@@ -407,20 +408,20 @@ test('캐시 선택은 요약과 그래프와 모델·프로젝트 행의 토큰
 
   expect(screen.getByTestId('settings-segment-usage-stats-cache-read-exclude').props.accessibilityState)
     .toMatchObject({ selected: true });
-  expect(screen.getByTestId(`${modelId}-value`).props.children).toBe(formatUsageStatsTokenCount(100));
+  expect(screen.getByTestId(`${modelId}-value`).props.children).toBe(formatUsageStatsTokenCount(100, 'ko-KR', translateShared));
   expect(within(screen.getByTestId(modelId)).getByText(`${excludedShare}%`)).toBeTruthy();
   expect(screen.getByTestId('usage-stats-model-chart-day-2026-10-16').props.accessibilityLabel)
-    .toContain(formatUsageStatsTokenCount(cacheExcludedGraphValue));
+    .toContain(formatUsageStatsTokenCount(cacheExcludedGraphValue, 'ko-KR', translateShared));
   expect(request).toHaveBeenCalledTimes(1);
 
   fireEvent.press(screen.getByTestId('settings-segment-usage-stats-cache-read-include'));
 
   expect(screen.getByTestId('settings-segment-usage-stats-cache-read-include').props.accessibilityState)
     .toMatchObject({ selected: true });
-  expect(screen.getByTestId(`${modelId}-value`).props.children).toBe(formatUsageStatsTokenCount(300));
+  expect(screen.getByTestId(`${modelId}-value`).props.children).toBe(formatUsageStatsTokenCount(300, 'ko-KR', translateShared));
   expect(within(screen.getByTestId(modelId)).getByText(`${includedShare}%`)).toBeTruthy();
   expect(screen.getByTestId('usage-stats-model-chart-day-2026-10-16').props.accessibilityLabel)
-    .toContain(formatUsageStatsTokenCount(cacheIncludedGraphValue));
+    .toContain(formatUsageStatsTokenCount(cacheIncludedGraphValue, 'ko-KR', translateShared));
   expect([
     screen.getByTestId('usage-stats-total-tokens').props.children,
     screen.getByTestId('usage-stats-reference-cost').props.children,
@@ -433,13 +434,13 @@ test('캐시 선택은 요약과 그래프와 모델·프로젝트 행의 토큰
   expect(screen.getByTestId(`${modelId}-value`).props.children).toBe('$50.00');
   expect(within(screen.getByTestId(modelId)).getByText(`${includedCostShare}%`)).toBeTruthy();
   expect(screen.getByTestId('usage-stats-model-chart-day-2026-10-16').props.accessibilityLabel)
-    .toContain(formatUsageStatsUsd(bucketSeries.length * 2));
+    .toContain(formatUsageStatsUsd(bucketSeries.length * 2, translateShared));
 
   fireEvent.press(screen.getByTestId('settings-segment-usage-stats-cache-read-exclude'));
   expect(screen.getByTestId(`${modelId}-value`).props.children).toBe('$25.00');
   expect(within(screen.getByTestId(modelId)).getByText(`${excludedCostShare}%`)).toBeTruthy();
   expect(screen.getByTestId('usage-stats-model-chart-day-2026-10-16').props.accessibilityLabel)
-    .toContain(formatUsageStatsUsd(bucketSeries.length));
+    .toContain(formatUsageStatsUsd(bucketSeries.length, translateShared));
   expect([
     screen.getByTestId('usage-stats-total-tokens').props.children,
     screen.getByTestId('usage-stats-reference-cost').props.children,
@@ -455,11 +456,11 @@ test('캐시 선택은 요약과 그래프와 모델·프로젝트 행의 토큰
   const projectId = `usage-stats-project-row-${project.project_id === null ? '__unclassified__' : project.project_id}`;
   expect(screen.getByTestId(`${projectId}-value`).props.children).toBe('$50.00');
   expect(screen.getByTestId('usage-stats-project-chart-day-2026-10-16').props.accessibilityLabel)
-    .toContain(formatUsageStatsUsd(projectBucketSeries.length * 2));
+    .toContain(formatUsageStatsUsd(projectBucketSeries.length * 2, translateShared));
   fireEvent.press(screen.getByTestId('settings-segment-usage-stats-measure-tokens'));
-  expect(screen.getByTestId(`${projectId}-value`).props.children).toBe(formatUsageStatsTokenCount(300));
+  expect(screen.getByTestId(`${projectId}-value`).props.children).toBe(formatUsageStatsTokenCount(300, 'ko-KR', translateShared));
   expect(screen.getByTestId('usage-stats-project-chart-day-2026-10-16').props.accessibilityLabel)
-    .toContain(formatUsageStatsTokenCount(projectBucketSeries.length * 40));
+    .toContain(formatUsageStatsTokenCount(projectBucketSeries.length * 40, 'ko-KR', translateShared));
   expect(request).toHaveBeenCalledTimes(1);
 });
 
@@ -606,7 +607,7 @@ test('월 정가 모드는 미확인 Kimi 비캐시 비용을 표시하고 전�
   expect(screen.getByTestId('usage-stats-reference-cost').props.children)
     .toBe(cost === null
       ? '미확인'
-      : `${formatUsageStatsUsd(cost)}${month.totals.is_partial ? '+' : ''}`);
+      : `${formatUsageStatsUsd(cost, translateShared)}${month.totals.is_partial ? '+' : ''}`);
   expect(screen.getByTestId('usage-stats-model-row-kimi-provider-value').props.children)
     .toBe('정가 미확인');
 
@@ -919,5 +920,5 @@ function tokenDisplay(
   coverage: { token_partials: { total_tokens: boolean; provider_total_tokens: boolean; ordinary_input: boolean; cache_read: boolean } },
 ): string {
   if (value === null) return '미기록';
-  return `${formatUsageStatsTokenCount(value)}${coverage.token_partials.provider_total_tokens ? '+' : ''}`;
+  return `${formatUsageStatsTokenCount(value, 'ko-KR', translateShared)}${coverage.token_partials.provider_total_tokens ? '+' : ''}`;
 }

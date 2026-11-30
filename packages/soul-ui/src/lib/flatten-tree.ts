@@ -1,4 +1,5 @@
 import type { CallerInfo, ContextItem, EventTruncation } from "@soulstream/wire-schema";
+import { intlLocale, type Language, type Translate } from "@soulstream/i18n";
 import type {
   EventTreeNode,
   SessionNode,
@@ -34,7 +35,9 @@ import { placeAssignedCardContextsAtInputAnchors } from "./assigned-card-context
 import { placePersistentJevCandidatesAtInputAnchors } from "./persistent-jev-candidates";
 import { placePersistentInstructionRecordedAtTurnEnds } from "./persistent-instruction-recorded";
 import { formatRateLimitNotice } from "./rate-limit-notice";
-import { formatTurnCompleteStats, TURN_COMPLETE_LABEL } from "./turn-usage-format";
+import { formatRetryingErrorHistory } from "../shared/sse-events";
+import { formatTurnCompleteStats, turnCompleteLabel } from "./turn-usage-format";
+import { formatAssignedCardContextSnapshot } from "./assigned-card-context-content";
 
 export { extractEventId } from "./event-tree-id";
 
@@ -302,10 +305,17 @@ function sameEventTruncation(
  * - identity 보존: 같은 treeNodeId의 이전 ChatMessage가 shallowEqual이면 재사용
  *   (atom b0c41f5c — VirtualizedItem React.memo 동작에 필수, 평탄화 후에도 보존)
  */
+export interface FlattenTreeText {
+  t: Translate;
+  language: Language;
+}
+
 export interface FlattenTreeOptions {
   includePersistentTurnUsage?: boolean;
-  locale?: string;
+  text?: FlattenTreeText;
 }
+
+const UNTRANSLATED_TEXT: FlattenTreeText = { t: key => key, language: "en" };
 
 export interface FlattenTreeCache {
   flattenTree: (root: EventTreeNode | null, options?: FlattenTreeOptions) => ChatMessage[];
@@ -393,6 +403,8 @@ function collectMessages(
 }
 
 function nodeToMessage(node: EventTreeNode, options: FlattenTreeOptions): ChatMessage | null {
+  const { t, language } = options.text ?? UNTRANSLATED_TEXT;
+  const locale = intlLocale(language);
   switch (node.type) {
     case "user_message": {
       const n = node as UserMessageNode;
@@ -435,8 +447,9 @@ function nodeToMessage(node: EventTreeNode, options: FlattenTreeOptions): ChatMe
           n.content,
           n.rateLimitType,
           n.resetsAt,
-          undefined,
-          options.locale,
+          Date.now(),
+          locale,
+          t,
         ),
         timestamp: n.timestamp,
         treeNodeId: n.id,
@@ -544,7 +557,8 @@ function nodeToMessage(node: EventTreeNode, options: FlattenTreeOptions): ChatMe
     }
 
     case "error": {
-      const content = formatRateLimitNotice(node.content, node.rateLimitType, node.resetsAt, undefined, options.locale);
+      const message = node.isRetrying ? formatRetryingErrorHistory(node.content, t) : node.content;
+      const content = formatRateLimitNotice(message, node.rateLimitType, node.resetsAt, Date.now(), locale, t);
       return {
         id: node.id,
         role: "system",
@@ -561,7 +575,7 @@ function nodeToMessage(node: EventTreeNode, options: FlattenTreeOptions): ChatMe
       return {
         id: node.id,
         role: "system",
-        content: node.content,
+        content: node.content || t("shared.chat.compacted"),
         timestamp: node.timestamp,
         treeNodeId: node.id,
         treeNodeType: node.type,
@@ -574,13 +588,13 @@ function nodeToMessage(node: EventTreeNode, options: FlattenTreeOptions): ChatMe
       return {
         id: node.id,
         role: "system",
-        content: TURN_COMPLETE_LABEL,
+        content: turnCompleteLabel(t),
         captionStats: formatTurnCompleteStats({
           usage: n.usage,
           turnCostUsd: n.turnCostUsd,
           sessionCostUsd: n.sessionCostUsd,
           sessionCostPartial: n.sessionCostPartial,
-        }, options.locale),
+        }, locale, t),
         timestamp: n.timestamp,
         usage: n.usage,
         totalCostUsd: n.totalCostUsd,
@@ -643,7 +657,7 @@ function nodeToMessage(node: EventTreeNode, options: FlattenTreeOptions): ChatMe
       return {
         id: n.id,
         role: "system",
-        content: n.content,
+        content: n.capture ? formatAssignedCardContextSnapshot(n.capture.snapshot, t, language) : n.content,
         timestamp: n.timestamp,
         treeNodeId: n.id,
         treeNodeType: n.type,
@@ -654,7 +668,7 @@ function nodeToMessage(node: EventTreeNode, options: FlattenTreeOptions): ChatMe
 
     case "generation_started": {
       const n = node as GenerationStartedNode;
-      return { id: n.id, role: "system", content: n.content, timestamp: n.timestamp, treeNodeId: n.id, treeNodeType: n.type, contextReset: n.contextReset };
+      return { id: n.id, role: "system", content: t("ui.chat.newGeneration"), timestamp: n.timestamp, treeNodeId: n.id, treeNodeType: n.type, contextReset: n.contextReset };
     }
 
     case "report_timeline": {
@@ -721,7 +735,7 @@ function nodeToMessage(node: EventTreeNode, options: FlattenTreeOptions): ChatMe
 
     case "input_request": {
       const n = node as InputRequestNodeDef;
-      const firstQuestion = n.questions[0]?.question ?? "입력 요청";
+      const firstQuestion = n.questions[0]?.question ?? t("shared.chat.inputRequest");
       return {
         id: n.id,
         role: "input_request",

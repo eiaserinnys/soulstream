@@ -21,6 +21,7 @@
 !/packages/chat-ui/src/evaluate.ts
 !/packages/chat-ui/src/controller.ts
 !/packages/chat-ui/src/text.ts
+!/packages/chat-ui/src/translation.ts
 !/packages/chat-ui/src/canonical.ts
 !/packages/chat-ui/src/display_layout.ts
 !/packages/chat-ui/src/live.ts
@@ -126,6 +127,7 @@
 !/packages/i18n/src/locales/en/sessions.json
 !/packages/i18n/src/locales/en/settings.json
 !/packages/i18n/src/locales/en/ui.json
+!/packages/i18n/src/locales/en/shared.json
 !/packages/i18n/src/locales/ja
 /packages/i18n/src/locales/ja/*
 !/packages/i18n/src/locales/ja/accounts.json
@@ -141,6 +143,7 @@
 !/packages/i18n/src/locales/ja/sessions.json
 !/packages/i18n/src/locales/ja/settings.json
 !/packages/i18n/src/locales/ja/ui.json
+!/packages/i18n/src/locales/ja/shared.json
 !/packages/i18n/src/locales/ko
 /packages/i18n/src/locales/ko/*
 !/packages/i18n/src/locales/ko/accounts.json
@@ -156,6 +159,7 @@
 !/packages/i18n/src/locales/ko/sessions.json
 !/packages/i18n/src/locales/ko/settings.json
 !/packages/i18n/src/locales/ko/ui.json
+!/packages/i18n/src/locales/ko/shared.json
 !/packages/i18n/src/locales/zh-Hans
 /packages/i18n/src/locales/zh-Hans/*
 !/packages/i18n/src/locales/zh-Hans/accounts.json
@@ -171,6 +175,7 @@
 !/packages/i18n/src/locales/zh-Hans/sessions.json
 !/packages/i18n/src/locales/zh-Hans/settings.json
 !/packages/i18n/src/locales/zh-Hans/ui.json
+!/packages/i18n/src/locales/zh-Hans/shared.json
 
 # .easignore replaces all .gitignore files, including soul-app/.gitignore.
 node_modules/

@@ -1,0 +1,136 @@
+{
+  "actionFailure": {
+    "interruptNotRunning": "멈출 작업이 없습니다. 이미 끝난 세션일 수 있습니다.",
+    "interruptSessionMissing": "세션을 찾지 못해 멈추지 못했습니다.",
+    "interruptUnreachable": "노드에 연결하지 못해 멈추지 못했습니다. 다시 눌러 주세요.",
+    "interruptUnauthorized": "로그인이 만료되어 멈추지 못했습니다.",
+    "interruptOther": "멈추지 못했습니다. 다시 눌러 주세요.",
+    "approvalUnreachable": "연결하지 못해 보내지 못했습니다. 다시 눌러 주세요.",
+    "approvalAlreadyResolved": "이미 끝난 요청이라 보내지 못했습니다.",
+    "approvalOther": "보내지 못했습니다. 다시 눌러 주세요."
+  },
+  "chatUi": {
+    "yes": "예",
+    "no": "아니오",
+    "noSelection": "선택 없음",
+    "source": "출처",
+    "assumptions": "가정",
+    "calculationError": "계산할 수 없음({{message}})",
+    "liveCards": "실시간 카드 {{count}}장: {{ids}}",
+    "liveFolder": "폴더 {{id}}",
+    "liveAllFolders": "볼 수 있는 모든 폴더",
+    "liveStatuses": "상태 {{statuses}}",
+    "liveIncludingCompleted": "끝난 카드 포함",
+    "liveOpenCards": "열린 카드",
+    "liveCardList": "실시간 카드 목록: {{scope}}, {{states}}, 최대 {{limit}}장",
+    "liveSessions": "실시간 세션 {{count}}개: {{ids}}",
+    "liveNodeResources": "실시간 노드 자원: {{id}}의 CPU, 메모리, 디스크 여유",
+    "liveNodes": "실시간 노드 목록: {{ids}}",
+    "liveAllNodes": "모든 노드",
+    "divisionByZero": "0으로 나눌 수 없습니다",
+    "outOfRange": "값이 표현 범위를 벗어났습니다"
+  },
+  "duration": {
+    "day": "{{count}}일",
+    "hour": "{{count}}시간",
+    "minute": "{{count}}분",
+    "day_one": "{{count}}일",
+    "day_other": "{{count}}일",
+    "hour_one": "{{count}}시간",
+    "hour_other": "{{count}}시간",
+    "minute_one": "{{count}}분",
+    "minute_other": "{{count}}분"
+  },
+  "rateLimit": {
+    "fiveHour": "5시간 한도",
+    "weekly": "주간 한도",
+    "resetAt": "해제 시각 {{time}}",
+    "alreadyReset": "이미 해제됨",
+    "remaining": "{{duration}} 남음"
+  },
+  "turnUsage": {
+    "input": "입력 {{tokens}}",
+    "inputWithCache": "입력 {{tokens}} (캐시 {{cache}})",
+    "output": "출력 {{tokens}}",
+    "listPrice": "정가 {{price}}",
+    "listPriceWithSession": "정가 {{price}} (세션 {{session}})",
+    "context": "컨텍스트 {{used}} / {{max}}",
+    "contextEstimated": "컨텍스트 약 {{used}} / {{max}}",
+    "contextPercent": "컨텍스트 {{percent}}%",
+    "contextPercentEstimated": "컨텍스트 약 {{percent}}%"
+  },
+  "usage": {
+    "waitingForUpdate": "갱신 대기 중",
+    "updated": "{{time}} 갱신",
+    "updatedStale": "마지막 {{time}} 갱신"
+  },
+  "chat": {
+    "inputRequest": "입력 요청",
+    "compacted": "맥락을 압축했습니다",
+    "reconnected": "응답 연결이 끊겨 같은 작업에 자동 재연결이 발생했습니다.",
+    "reconnectedNotice": "⚠️ 자동 재연결 발생",
+    "inputSendFailed": "응답 전송에 실패했습니다. 다시 시도해 주세요."
+  },
+  "persistent": {
+    "noJevCandidates": "2점 이상인 후보가 없습니다.",
+    "instructionRecorded": "📌 지속 지시로 기록했습니다",
+    "instructionCapReached": "📌 지속 지시 상한에 닿았습니다",
+    "instructionCapLine": "상한({{limit}})에 닿아 더 기록하지 못했습니다"
+  },
+  "assignedCards": {
+    "none": "담당 카드 없음",
+    "commentAfterReport": "최근 커멘트 이후 보고 없음",
+    "reportTimeUnknown": "마지막 보고 시각 확인 불가",
+    "noReport": "보고 없음",
+    "lastReport": "마지막 보고 {{time}}"
+  },
+  "cardDependency": {
+    "cancelled": "선행 취소됨 {{card}}",
+    "archived": "선행 보관됨 {{card}}",
+    "waiting": "선행 대기 {{cards}}",
+    "andMore_one": "{{card}} 외 {{count}}건",
+    "andMore_other": "{{card}} 외 {{count}}건"
+  },
+  "reportTimeline": {
+    "withdrawn": "철회"
+  },
+  "attachments": {
+    "loadFailed": "첨부 정보를 불러오지 못했습니다. 다시 시도해 주세요.",
+    "invalid": "첨부 정보를 확인할 수 없습니다.",
+    "signInRequired": "로그인 후 첨부를 확인할 수 있습니다.",
+    "forbidden": "첨부를 읽을 권한이 없습니다.",
+    "notFound": "첨부를 찾을 수 없거나 읽을 수 없습니다.",
+    "invalidResponse": "첨부 서버 응답이 올바르지 않습니다",
+    "missingPath": "첨부 서버 응답에 파일 경로가 없습니다",
+    "invalidMultipart": "첨부 서버의 분할 업로드 응답이 올바르지 않습니다",
+    "missingEtag": "첨부 업로드 ETag를 읽을 수 없습니다. R2 CORS 설정을 확인해 주세요"
+  },
+  "markdown": {
+    "loadFailed": "마크다운 문서를 불러오지 못했습니다 ({{status}})",
+    "deleteFailed": "마크다운 문서를 삭제하지 못했습니다 ({{status}})",
+    "saveFailed": "마크다운 문서를 저장하지 못했습니다 ({{status}})",
+    "conflict": "문서가 다른 곳에서 변경되었습니다. 다시 불러온 뒤 재시도하세요.",
+    "saveUnconfirmed": "마크다운 문서 저장을 서버 재조회에서 확인하지 못했습니다."
+  },
+  "modelPresets": {
+    "loadFailed": "모델 목록을 불러오지 못했습니다 ({{status}})"
+  },
+  "recurringSchedule": {
+    "timeRequired": "실행 시각을 하나 이상 선택해야 합니다.",
+    "monthDaysRequired": "매월 날짜를 하나 이상 선택해야 합니다.",
+    "weekdaysRequired": "요일을 하나 이상 선택해야 합니다.",
+    "timeFormat": "실행 시각은 HH:MM 형식이어야 합니다.",
+    "timeInvalid": "실행 시각이 올바르지 않습니다.",
+    "cronRequired": "고급 cron을 하나 이상 입력해야 합니다."
+  },
+  "folderCompletion": {
+    "completed": "완료됨",
+    "open": "진행 중",
+    "reopen": "다시 열기",
+    "confirmComplete": "폴더를 완료할까요?",
+    "confirmReopen": "폴더를 다시 열까요?",
+    "completeDescription": "{{title}}의 남은 진행을 완료 상태로 표시합니다.",
+    "reopenDescription": "{{title}}을 다시 진행 중 상태로 되돌립니다."
+  },
+  "dateRange": "{{start}} ~ {{end}}"
+}

@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CardDto } from '../../api/cardTypes';
 import { useOpenContentLink } from '../../hooks/useOpenContentLink';
-import { REPORT_TIMELINE_STATUS_LABEL, type ReportTimelineRowLine } from '../../../../packages/wire-schema/src/persistent_report';
+import { reportTimelineStatusLabel, type ReportTimelineRowLine } from '../../../../packages/wire-schema/src/persistent_report';
+import { translateShared } from '../../i18n/appI18n';
 import { useCardStore } from '../../store/cardStore';
 import { useTokens, type DesignTokens } from '../../theme';
 import { CardStatusChip } from '../planner/CardRow';
@@ -53,7 +54,7 @@ export function ReportTimelineRow({ line, presentation = 'default', onOpenCard }
   const card = statusCard(shown);
   const content = <>
     <View style={styles.badge}>
-      <CardStatusChip card={card} detail label={REPORT_TIMELINE_STATUS_LABEL[shown.status]} />
+      <CardStatusChip card={card} detail label={reportTimelineStatusLabel(shown.status, translateShared)} />
     </View>
     <View style={styles.textGroup}>
       {shown.card_number !== null ? <Text style={styles.number} numberOfLines={1}>#{shown.card_number}</Text> : null}

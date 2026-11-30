@@ -13,6 +13,7 @@ import type {
 } from "@shared/types";
 import type { ProcessingContext } from "./processing-context";
 import type { ClaudeRuntimeView } from "../lib/claude-runtime-projection";
+import type { FlattenTreeText } from "../lib/flatten-tree";
 import type { WallpaperMode, WallpaperSettings } from "../lib/wallpaper-settings";
 import type { LiquidGlassSettings } from "../lib/glass-settings";
 import type { ChatFontSize } from "../lib/chat-typography";
@@ -293,6 +294,7 @@ export interface DashboardActions {
   // SSE 이벤트 배치 처리 (히스토리 리플레이 최적화: N개 이벤트를 트리에 적용 후 set() 1회)
   processEvents: (
     events: Array<{ event: SoulSSEEvent; eventId: number }>,
+    noticeText?: FlattenTreeText,
   ) => void;
 
   /**

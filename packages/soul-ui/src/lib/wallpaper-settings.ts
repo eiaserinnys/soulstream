@@ -4,26 +4,24 @@ export const DEFAULT_WALLPAPER_PHOTO_URL = "/wallpapers/dawn-ridge.webp";
 
 export interface WallpaperPreset {
   id: string;
-  name: string;
   url: string;
   thumbUrl: string;
 }
 
-const WALLPAPER_PRESET_NAMES: ReadonlyArray<readonly [string, string]> = [
-  ["dawn-ridge", "새벽 능선"],
-  ["aurora", "오로라"],
-  ["silk-curves", "비단 곡선"],
-  ["lake-horizon", "호수 수평선"],
-  ["desert-dunes", "사막 언덕"],
-  ["misty-forest", "안개 숲"],
-  ["moonlit-sea", "달빛 바다"],
-  ["milky-way", "은하수"],
-];
+const WALLPAPER_PRESET_IDS = [
+  "dawn-ridge",
+  "aurora",
+  "silk-curves",
+  "lake-horizon",
+  "desert-dunes",
+  "misty-forest",
+  "moonlit-sea",
+  "milky-way",
+] as const;
 
-export const WALLPAPER_PRESETS: readonly WallpaperPreset[] = WALLPAPER_PRESET_NAMES.map(
-  ([id, name]) => ({
+export const WALLPAPER_PRESETS: readonly WallpaperPreset[] = WALLPAPER_PRESET_IDS.map(
+  (id) => ({
     id,
-    name,
     url: `/wallpapers/${id}.webp`,
     thumbUrl: `/wallpapers/thumbs/${id}.webp`,
   }),

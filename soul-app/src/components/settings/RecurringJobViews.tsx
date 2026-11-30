@@ -1,4 +1,4 @@
-import { appI18n, formatAppDateTime, translate } from '../../i18n/appI18n';
+import { formatAppDateTime, translate, translateShared } from '../../i18n/appI18n';
 import { useTranslation } from 'react-i18next';
 import { usePersistentDraft } from '../../hooks/usePersistentDraft';
 import { FrameLoading } from '../FrameLoading';
@@ -410,7 +410,7 @@ function sessionAction(run: RecurringJobRunDto): { label: string; canOpen: boole
 
 function emptyDraft(): EditorDraft { return { name: '', prompt: '', timezone: 'Asia/Seoul', schedule: defaultRecurringSchedule(), nodeId: '', agentId: '', modelPreset: null, folderId: '', lateRunWindowSeconds: '1800', enabled: true }; }
 function draftFromJob(job: RecurringJobDto): EditorDraft { return { name: job.name, prompt: job.prompt, timezone: job.timezone, schedule: recurringScheduleFromExpressions(job.schedule_expressions), nodeId: job.node_id, agentId: job.agent_id, modelPreset: job.model_preset, folderId: job.folder_id, lateRunWindowSeconds: String(job.late_run_window_seconds), enabled: job.enabled }; }
-function writeFromDraft(draft: EditorDraft, scheduleKind: NonNullable<RecurringJobDto['schedule_kind']>): RecurringJobWrite { const late = Number(draft.lateRunWindowSeconds); if (!Number.isSafeInteger(late) || late < 1) throw new LocalScheduleError('jobs:recurring.invalidOfflineGrace'); return { name: draft.name.trim(), prompt: draft.prompt.trim(), timezone: draft.timezone.trim(), ...(scheduleKind === 'recurring' ? { schedule_expressions: formScheduleExpressions(draft.schedule) } : {}), node_id: draft.nodeId.trim(), agent_id: draft.agentId.trim(), model_preset: draft.modelPreset, folder_id: draft.folderId.trim(), late_run_window_seconds: late, enabled: draft.enabled }; }
+function writeFromDraft(draft: EditorDraft, scheduleKind: NonNullable<RecurringJobDto['schedule_kind']>): RecurringJobWrite { const late = Number(draft.lateRunWindowSeconds); if (!Number.isSafeInteger(late) || late < 1) throw new LocalScheduleError(translate('jobs:recurring.invalidOfflineGrace')); return { name: draft.name.trim(), prompt: draft.prompt.trim(), timezone: draft.timezone.trim(), ...(scheduleKind === 'recurring' ? { schedule_expressions: formScheduleExpressions(draft.schedule) } : {}), node_id: draft.nodeId.trim(), agent_id: draft.agentId.trim(), model_preset: draft.modelPreset, folder_id: draft.folderId.trim(), late_run_window_seconds: late, enabled: draft.enabled }; }
 function recurringEventConditionText(
   eventTrigger: { node_id: string; repeat: boolean } | null | undefined,
   executionNodeId: string,
@@ -425,30 +425,14 @@ function jobDetail(job: RecurringJobDto): string {
 }
 function formatTime(value: string | null, timeZone?: string): string { return value ? formatAppDateTime(new Date(value), timeZone) : translate('jobs:common.none'); }
 function idempotency(kind: string): string { return `recurring:${kind}:${Date.now()}:${Math.random().toString(36).slice(2)}`; }
-const localScheduleKeys = [
-  'app-settings:recurringJobViews.runTimeRequired',
-  'app-settings:recurringJobViews.runTimeFormat',
-  'app-settings:recurringJobViews.runTimeInvalid',
-  'app-settings:recurringJobViews.weekdayRequired',
-  'app-settings:recurringJobViews.monthDayRequired',
-  'app-settings:recurringJobViews.cronRequired',
-] as const;
-
-class LocalScheduleError extends Error {
-  constructor(key: string) {
-    super(translate(key));
-  }
-}
+class LocalScheduleError extends Error {}
 
 function formScheduleExpressions(schedule: RecurringScheduleDraft): string[] {
   try {
-    return recurringScheduleExpressions(schedule);
+    return recurringScheduleExpressions(schedule, translateShared);
   } catch (cause) {
     if (!(cause instanceof Error)) throw cause;
-    const sourceText = appI18n.getFixedT('ko');
-    const key = localScheduleKeys.find(candidate => sourceText(candidate) === cause.message);
-    if (!key) throw cause;
-    throw new LocalScheduleError(key);
+    throw new LocalScheduleError(cause.message);
   }
 }
 function errorDetail(cause: unknown): string {

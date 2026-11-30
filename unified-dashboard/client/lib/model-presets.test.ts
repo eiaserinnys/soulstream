@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createI18n } from "@soulstream/i18n";
 import { fetchNodeModelPresets } from "@seosoyoung/soul-ui/shared/model-presets";
 import {
   hasNoAvailableModelPreset,
@@ -194,7 +195,7 @@ describe("model preset presentation", () => {
       }),
     );
 
-    await expect(fetchNodeModelPresets("node/a", fetchImplementation))
+    await expect(fetchNodeModelPresets("node/a", createI18n("ko").t, fetchImplementation))
       .resolves.toEqual([availablePreset]);
     expect(fetchImplementation).toHaveBeenCalledWith("/api/nodes/node%2Fa/model-presets", {
       credentials: "same-origin",

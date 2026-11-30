@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
 import { composeText, initialState, reduce, renderText, type Action, type ChatUiState, type FieldValue } from '@soulstream/chat-ui';
@@ -88,13 +89,17 @@ export function useChatUiNoticeLine() {
 }
 /** Explicit menu bridge: read the publication's current state when invoked. */
 export function useChatUiMessageText(data: unknown): (() => string) | undefined {
+  const { t: appT } = useTranslation();
+  const translate = (key: string, options?: Record<string, unknown>) => appT(key.replace(/^shared\./, "shared:"), options);
   const context = useContext(Context);
   const publication = useMemo(() => readChatUiPublication(data), [data]);
-  if (publication.kind === 'rich') return () => renderText(publication.document, context?.read(publication).state);
-  if (publication.kind === 'unsupported') return () => renderText(publication.document);
+  if (publication.kind === 'rich') return () => renderText(publication.document, context?.read(publication).state, translate);
+  if (publication.kind === 'unsupported') return () => renderText(publication.document, undefined, translate);
   return undefined;
 }
 export function useChatUiController(publication: ChatUiRichPublication) {
+  const { t: appT } = useTranslation();
+  const translate = (key: string, options?: Record<string, unknown>) => appT(key.replace(/^shared\./, "shared:"), options);
   const context = useControllerContext();
   const doc = publication.document;
   const key = publicationKey(context.sessionId, publication);
@@ -134,7 +139,7 @@ export function useChatUiController(publication: ChatUiRichPublication) {
       }
       if (action.type === 'copy') {
         try {
-          await Clipboard.setStringAsync(renderText(doc, context.read(publication).state));
+          await Clipboard.setStringAsync(renderText(doc, context.read(publication).state, translate));
           context.setNotice('현재 값 복사됨');
         } catch { context.setNotice('복사하지 못했어.'); }
         return;
@@ -142,7 +147,7 @@ export function useChatUiController(publication: ChatUiRichPublication) {
       for (const editor of context.numberEditors.values()) {
         if (editor.publicationKey === key) editor.commit();
       }
-      context.appendGeneratedText(context.sessionId, composeText(doc, context.read(publication).state, nodeId));
+      context.appendGeneratedText(context.sessionId, composeText(doc, context.read(publication).state, nodeId, translate));
     },
   };
 }

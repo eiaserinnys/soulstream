@@ -1,3 +1,4 @@
+import { translateShared } from '../../i18n/appI18n';
 import { memo, useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type {
@@ -57,7 +58,7 @@ export const ChatToolApprovalRequest = memo(function ChatToolApprovalRequest({
       const serverUrl = useSettingsStore.getState().serverUrl;
       if (!serverUrl) {
         setLocalDecision(null);
-        setFailureMessage(actionFailureMessage('tool-approval'));
+        setFailureMessage(actionFailureMessage('tool-approval', {}, translateShared));
         return;
       }
       const api = createApiClient(serverUrl);
@@ -83,14 +84,14 @@ export const ChatToolApprovalRequest = memo(function ChatToolApprovalRequest({
         setLocalDecision(null);
         setFailureMessage(actionFailureMessage('tool-approval', {
           status: typeof res.status === 'number' ? res.status : undefined,
-        }));
+        }, translateShared));
       }
     } catch (e: unknown) {
       setLocalDecision(null);
       setFailureMessage(actionFailureMessage(
         'tool-approval',
         e instanceof ApiHttpError ? { status: e.status, body: e.body } : {},
-      ));
+       translateShared));
     }
   }
 

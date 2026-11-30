@@ -1,19 +1,20 @@
+import type { Translate } from "../../../i18n/src/languages";
 // soul-app imports this source file directly. Keep it import-free and avoid
 // destructuring/spread so Metro does not need to inject Babel runtime helpers.
-export function formatUsageStatsTokenCount(value: number | null | undefined, compact = true): string {
-  if (typeof value !== "number" || !Number.isFinite(value)) return "미기록";
+export function formatUsageStatsTokenCount(value: number | null | undefined, locale: string, t: Translate, compact = true): string {
+  if (typeof value !== "number" || !Number.isFinite(value)) return t("admin.stats.missingUsage");
   if (value === 0) return "0";
   if (compact) {
-    return new Intl.NumberFormat("ko-KR", {
+    return new Intl.NumberFormat(locale, {
       notation: "compact",
       maximumFractionDigits: 1,
     }).format(value);
   }
-  return value.toLocaleString("en-US");
+  return value.toLocaleString(locale);
 }
 
-export function formatUsageStatsUsd(value: number | null | undefined): string {
-  if (typeof value !== "number" || !Number.isFinite(value)) return "미확인";
+export function formatUsageStatsUsd(value: number | null | undefined, t: Translate): string {
+  if (typeof value !== "number" || !Number.isFinite(value)) return t("admin.stats.unknownCost");
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
@@ -25,34 +26,29 @@ export function formatUsageStatsUsd(value: number | null | undefined): string {
 export function formatUsageStatsCoverage(
   pricedTokens: number | null | undefined,
   observedTokens: number | null | undefined,
+  locale: string,
+  t: Translate,
   denominatorPartial = false,
 ): string {
   if (typeof observedTokens !== "number" || !Number.isFinite(observedTokens) || observedTokens <= 0) return "";
-  if (denominatorPartial) return "일부만 환산";
-  if (typeof pricedTokens !== "number" || !Number.isFinite(pricedTokens) || pricedTokens < 0 || pricedTokens > observedTokens) return "일부만 환산";
-  const percent = Math.round((pricedTokens / observedTokens) * 100);
-  return `기록 토큰 ${percent}% 환산`;
+  if (denominatorPartial) return t("admin.stats.partialCoverage");
+  if (typeof pricedTokens !== "number" || !Number.isFinite(pricedTokens) || pricedTokens < 0 || pricedTokens > observedTokens) return t("admin.stats.partialCoverage");
+  const percent = (pricedTokens / observedTokens).toLocaleString(locale, { style: "percent" });
+  return t("admin.stats.pricedCoverage", { percent });
 }
 
-export const USAGE_STATS_LABELS = {
-  missingUsage: "미기록", unknownPrice: "정가 미확인", unknownCost: "미확인",
-  cacheReadCost: "캐시 읽기",
-  cacheReadExcludedRule: "캐시 읽기 제외", cacheReadIncludedRule: "캐시 읽기 포함",
-  cacheReadToggleGroup: "캐시 읽기", cacheReadExclude: "캐시 제외", cacheReadInclude: "캐시 포함",
-  beforeCoverage: "이 기간은 기록 전입니다", emptyRange: "이 기간에 기록이 없습니다",
-  missingInput: "일부 세션 미기록",
-};
-
-export function formatUsageStatsApproximateTokens(value: number | null, observed = false, partial = false): string {
-  if (value === null) return observed ? "관측 안 됨" : "미기록";
-  if (partial && value === 0) return "미기록";
-  return `${observed ? "추정 " : ""}약 ${value.toLocaleString("ko-KR")}${partial ? "+" : ""} 토큰`;
+export function formatUsageStatsApproximateTokens(value: number | null, locale: string, t: Translate, observed = false, partial = false): string {
+  if (value === null) return t(observed ? "admin.stats.unobserved" : "admin.stats.missingUsage");
+  if (partial && value === 0) return t("admin.stats.missingUsage");
+  return t(observed ? "admin.stats.estimated" : "admin.stats.approximate", {
+    value: `${value.toLocaleString(locale)}${partial ? "+" : ""}`,
+  });
 }
 
-export function formatUsageStatsInputSize(tokens: number | null, chars: number | null | undefined, observed = false, partial = false): string {
-  if (chars === undefined) return formatUsageStatsApproximateTokens(tokens, observed, partial);
-  if (chars === null || (partial && chars === 0)) return observed ? "관측 안 됨" : "미기록";
-  return `${chars.toLocaleString("ko-KR")}${partial ? "+" : ""}자`;
+export function formatUsageStatsInputSize(tokens: number | null, chars: number | null | undefined, locale: string, t: Translate, observed = false, partial = false): string {
+  if (chars === undefined) return formatUsageStatsApproximateTokens(tokens, locale, t, observed, partial);
+  if (chars === null || (partial && chars === 0)) return t(observed ? "admin.stats.unobserved" : "admin.stats.missingUsage");
+  return t("admin.stats.characters", { value: `${chars.toLocaleString(locale)}${partial ? "+" : ""}` });
 }
 
 export function formatUsageStatsValue(
@@ -77,21 +73,25 @@ export function formatUsageStatsValue(
       cache_read: boolean;
     };
   },
-  metric: "tokens" | "cost", row = false, includeCacheRead = false,
+  metric: "tokens" | "cost",
+  locale: string,
+  t: Translate,
+  row = false,
+  includeCacheRead = false,
 ): string {
   if (metric === "tokens") {
     const value = includeCacheRead ? metrics.provider_total_tokens : metrics.total_tokens;
     const partial = includeCacheRead
       ? coverage.token_partials.provider_total_tokens
       : coverage.token_partials.total_tokens;
-    if (value === null || (value === 0 && partial)) return USAGE_STATS_LABELS.missingUsage;
-    return `${formatUsageStatsTokenCount(value)}${partial ? "+" : ""}`;
+    if (value === null || (value === 0 && partial)) return t("admin.stats.missingUsage");
+    return `${formatUsageStatsTokenCount(value, locale, t)}${partial ? "+" : ""}`;
   }
-  if (row && metrics.provider_total_tokens === null) return USAGE_STATS_LABELS.missingUsage;
-  if (!includeCacheRead) return formatUsageStatsSplitCost(metrics.reference_cost_breakdown.non_cache, row);
+  if (row && metrics.provider_total_tokens === null) return t("admin.stats.missingUsage");
+  if (!includeCacheRead) return formatUsageStatsSplitCost(metrics.reference_cost_breakdown.non_cache, t, row);
   const partial = isUsageStatsCostPartial(coverage);
-  if (metrics.reference_cost_usd === null || (metrics.reference_cost_usd === 0 && partial)) return row ? USAGE_STATS_LABELS.unknownPrice : USAGE_STATS_LABELS.unknownCost;
-  return `${formatUsageStatsUsd(metrics.reference_cost_usd)}${partial ? "+" : ""}`;
+  if (metrics.reference_cost_usd === null || (metrics.reference_cost_usd === 0 && partial)) return t(row ? "admin.stats.unknownPrice" : "admin.stats.unknownCost");
+  return `${formatUsageStatsUsd(metrics.reference_cost_usd, t)}${partial ? "+" : ""}`;
 }
 
 export function usageStatsMetricValue(
@@ -125,35 +125,36 @@ export function formatUsageStatsCacheSplit(
     };
   } | null | undefined,
   includeCacheRead: boolean,
+  locale: string,
+  t: Translate,
 ): { cacheReadLine: string; cacheReadCostLine: string } {
-  const rule = includeCacheRead ? USAGE_STATS_LABELS.cacheReadIncludedRule : USAGE_STATS_LABELS.cacheReadExcludedRule;
+  const rule = t(includeCacheRead ? "admin.stats.cacheReadIncludedRule" : "admin.stats.cacheReadExcludedRule");
   if (!metrics || !coverage) {
     return {
       cacheReadLine: rule,
       cacheReadCostLine: rule,
     };
   }
-  const tokenPartials = coverage.token_partials;
-  const cacheReadPartial = tokenPartials.cache_read;
-  let cacheReadLine = `${USAGE_STATS_LABELS.cacheReadCost} ${USAGE_STATS_LABELS.missingUsage}`;
-  if (metrics.cache_read !== null && !(metrics.cache_read === 0 && cacheReadPartial)) {
-    cacheReadLine = `${USAGE_STATS_LABELS.cacheReadCost} ${formatUsageStatsTokenCount(metrics.cache_read)}${cacheReadPartial ? "+" : ""} ${includeCacheRead ? "포함" : "제외"}`;
-  }
+  const valueKey = includeCacheRead ? "admin.stats.cacheReadValueIncluded" : "admin.stats.cacheReadValueExcluded";
+  const cacheReadPartial = coverage.token_partials.cache_read;
+  const cacheReadLine = metrics.cache_read === null || (metrics.cache_read === 0 && cacheReadPartial)
+    ? t("admin.stats.cacheReadMissing")
+    : t(valueKey, { value: `${formatUsageStatsTokenCount(metrics.cache_read, locale, t)}${cacheReadPartial ? "+" : ""}` });
   const cacheReadCost = metrics.reference_cost_breakdown.cache_read;
   const cacheReadCostLine = cacheReadCost.known_cost_usd === null || (cacheReadCost.known_cost_usd === 0 && cacheReadCost.is_partial)
-    ? `${USAGE_STATS_LABELS.cacheReadCost} ${USAGE_STATS_LABELS.unknownCost}`
-    : `${USAGE_STATS_LABELS.cacheReadCost} ${formatUsageStatsSplitCost(cacheReadCost)} ${includeCacheRead ? "포함" : "제외"}`;
+    ? t("admin.stats.cacheReadUnknownCost")
+    : t(valueKey, { value: formatUsageStatsSplitCost(cacheReadCost, t) });
   return {
     cacheReadLine,
     cacheReadCostLine,
   };
 }
 
-function formatUsageStatsSplitCost(component: { known_cost_usd: number | null; is_partial: boolean }, row = false): string {
+function formatUsageStatsSplitCost(component: { known_cost_usd: number | null; is_partial: boolean }, t: Translate, row = false): string {
   if (component.known_cost_usd === null || (component.known_cost_usd === 0 && component.is_partial)) {
-    return row ? USAGE_STATS_LABELS.unknownPrice : USAGE_STATS_LABELS.unknownCost;
+    return t(row ? "admin.stats.unknownPrice" : "admin.stats.unknownCost");
   }
-  return `${formatUsageStatsUsd(component.known_cost_usd)}${component.is_partial ? "+" : ""}`;
+  return `${formatUsageStatsUsd(component.known_cost_usd, t)}${component.is_partial ? "+" : ""}`;
 }
 
 export function usageStatsModelColorIndex(model: string | null | undefined, roster: readonly (string | null)[]): number {
@@ -297,37 +298,28 @@ export function formatUsageStatsPeriodLabel(
   period: "week" | "month" | "all",
   since: string,
   until: string,
+  locale: string,
+  t: Translate,
 ): string {
-  if (period === "month") return formatYearMonth(since);
-
-  const untilDate = parseDate(until);
-  const lastDate = formatDate(Date.UTC(untilDate.year, untilDate.month - 1, untilDate.day - 1));
-  if (period === "week") {
-    const start = parseDate(since);
-    const end = parseDate(lastDate);
-    if (start.year !== end.year) {
-      return `${formatYearDate(since)} ~ ${formatYearDate(lastDate)}`;
-    }
-    if (start.month !== end.month) {
-      return `${formatMonthDate(since)} ~ ${formatMonthDate(lastDate)}`;
-    }
-    return `${formatMonthDate(since)} ~ ${end.day}일`;
-  }
-
+  const date = (value: string) => new Date(`${value}T00:00:00Z`);
+  const format = (value: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { timeZone: "UTC", ...options }).format(date(value));
+  const lastDate = formatDate(date(until).getTime() - 86_400_000);
   const first = parseDate(since);
   const last = parseDate(lastDate);
-  if (first.year === last.year && first.month === last.month) return formatYearMonth(since);
-  const firstLabel = formatYearMonth(since);
-  const lastLabel = first.year === last.year ? `${last.month}월` : formatYearMonth(lastDate);
-  return `${firstLabel} ~ ${lastLabel}`;
+  const yearMonth = (value: string) => format(value, { year: "numeric", month: "long" });
+  if (period === "month" || (period === "all" && first.year === last.year && first.month === last.month)) return yearMonth(since);
+  if (period === "all") {
+    return t("shared.dateRange", { start: yearMonth(since), end: first.year === last.year ? format(lastDate, { month: "long" }) : yearMonth(lastDate) });
+  }
+  const withYear = first.year !== last.year;
+  const dateOptions: Intl.DateTimeFormatOptions = { ...(withYear ? { year: "numeric" } : {}), month: "long", day: "numeric" };
+  const endOptions: Intl.DateTimeFormatOptions = locale.startsWith("ko") && !withYear && first.month === last.month ? { day: "numeric" } : dateOptions;
+  return t("shared.dateRange", { start: format(since, dateOptions), end: format(lastDate, endOptions) });
 }
 
-export function formatUsageStatsDateWithWeekday(date: string): string {
-  const parsed = parseDate(date);
-  const weekday = ["일", "월", "화", "수", "목", "금", "토"][
-    new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day)).getUTCDay()
-  ];
-  return `${parsed.month}월 ${parsed.day}일 (${weekday})`;
+export function formatUsageStatsDateWithWeekday(date: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { timeZone: "UTC", month: "long", day: "numeric", weekday: "short" })
+    .format(new Date(`${date}T00:00:00Z`));
 }
 
 export function shiftUsageStatsAnchor(
@@ -347,38 +339,42 @@ export function shiftUsageStatsAnchor(
   return formatDate(Date.UTC(year, month - 1, day));
 }
 
-export function formatUsageStatsProviderLabel(provider: string): string {
+export function formatUsageStatsProviderLabel(provider: string, t: Translate): string {
   if (provider === "claude") return "Claude";
   if (provider === "codex") return "Codex";
   if (provider === "antigravity") return "Antigravity";
   if (provider === "deepseek") return "DeepSeek";
   if (provider === "kimi") return "Kimi";
-  if (provider === "unknown") return "공급자 미확인";
+  if (provider === "unknown") return t("admin.stats.unknownProvider");
   return provider;
 }
 
 /** Catalogue label first, then the raw model id, then the unknown wording. */
 export function formatUsageStatsModelLabel(
   model: string | null | undefined,
-  label?: string | null,
+  label: string | null | undefined,
+  t: Translate,
 ): string {
   if (label) return label;
-  if (!model) return "모델 미상";
+  if (!model) return t("admin.stats.unknownModel");
   return model;
 }
 
-export function formatUsageStatsInputCategoryLabel(category: string): string {
-  if (category === "system_prompt") return "시스템 프롬프트";
-  if (category === "soulstream_injection") return "소울스트림 주입";
-  if (category === "user_prompt") return "사용자 프롬프트";
-  if (category === "tool_result") return "툴 결과";
-  if (category === "history_replay") return "이전 대화 재전달";
-  if (category === "tool_definition") return "툴 정의";
-  if (category === "framing") return "구분자·형식";
-  if (category === "combined_visible") return "합쳐진 입력 자료";
-  if (category === "unknown") return "분류 미확인";
-  if (category === "harness_internal") return "하네스 내부 입력";
-  return category;
+const USAGE_STATS_INPUT_CATEGORIES = new Set([
+  "system_prompt",
+  "soulstream_injection",
+  "user_prompt",
+  "tool_result",
+  "history_replay",
+  "tool_definition",
+  "framing",
+  "combined_visible",
+  "unknown",
+  "harness_internal",
+]);
+
+export function formatUsageStatsInputCategoryLabel(category: string, t: Translate): string {
+  return USAGE_STATS_INPUT_CATEGORIES.has(category) ? t(`admin.stats.${category}`) : category;
 }
 
 function parseDate(value: string): { year: number; month: number; day: number } {
@@ -393,19 +389,4 @@ function parseDate(value: string): { year: number; month: number; day: number } 
 export function formatDate(timestamp: number): string {
   const date = new Date(timestamp);
   return `${String(date.getUTCFullYear()).padStart(4, "0")}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
-}
-
-function formatYearMonth(value: string): string {
-  const date = parseDate(value);
-  return `${date.year}년 ${date.month}월`;
-}
-
-function formatMonthDate(value: string): string {
-  const date = parseDate(value);
-  return `${date.month}월 ${date.day}일`;
-}
-
-function formatYearDate(value: string): string {
-  const date = parseDate(value);
-  return `${date.year}년 ${date.month}월 ${date.day}일`;
 }

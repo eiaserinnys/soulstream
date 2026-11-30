@@ -5,6 +5,11 @@ import { projectPersistentChatDisplayMessages } from "./persistent-jev-candidate
 import { projectPersistentTurnUsage } from "./persistent-turn-usage-projection";
 import { createNodeFromEvent } from "../stores/node-factory";
 import { projectHiddenInputTurns } from "./persistent-cache-keepalive";
+import { createI18n } from "@soulstream/i18n";
+
+const koText = { t: createI18n("ko").t, language: "ko" as const };
+
+const ko = createI18n("ko").t;
 
 const keepaliveText = "캐시 유지용 호출입니다. 도구를 쓰지 말고 '[SILENT]'만 답하십시오.";
 
@@ -105,7 +110,7 @@ function transcript(events: SoulSSEEvent[]): ReturnType<typeof flattenTree> {
       return node ? [node] : [];
     }),
   };
-  return flattenTree(root, { includePersistentTurnUsage: true });
+  return flattenTree(root, { includePersistentTurnUsage: true, text: koText });
 }
 
 describe("cache keepalive transcript projection", () => {
@@ -133,7 +138,7 @@ describe("cache keepalive transcript projection", () => {
       { type: "assistant_message", content: "같은 글의 사람 답" },
       { type: "complete", result: "done", attachments: [], session_cost_usd: 0.05, turn_cost_usd: 0.01 },
     ] as SoulSSEEvent[]);
-    const messages = projectPersistentTurnUsage(flattened, "collapsed");
+    const messages = projectPersistentTurnUsage(flattened, "collapsed", undefined, ko);
 
     const keepaliveComplete = messages.find((message) =>
       message.treeNodeType === "complete" && message.sessionCostUsd === 0.04,
@@ -171,7 +176,7 @@ describe("cache keepalive transcript projection", () => {
       { type: "user_message", input_id: "human", text: "사람 입력" },
       { type: "assistant_message", content: "사람 답" },
       { type: "complete", result: "done", attachments: [], turn_cost_usd: 0.02 },
-    ] as SoulSSEEvent[]), "collapsed");
+    ] as SoulSSEEvent[]), "collapsed", undefined, ko);
 
     const visible = projectPersistentChatDisplayMessages(messages, {
       show_generation_separator: true,
@@ -210,7 +215,7 @@ describe("cache keepalive transcript projection", () => {
         },
       },
       { type: "user_message", input_id: "human", text: "사람 입력" },
-    ] as SoulSSEEvent[]), "collapsed");
+    ] as SoulSSEEvent[]), "collapsed", undefined, ko);
 
     const visible = projectPersistentChatDisplayMessages(messages, {
       show_generation_separator: true,
@@ -225,7 +230,7 @@ describe("cache keepalive transcript projection", () => {
     const messages = projectPersistentTurnUsage(transcript([
       { type: "user_message", input_id: "keepalive", text: keepaliveText, purpose: "cache_keepalive" },
       { type: "error", error: "rate limited", is_error: true },
-    ] as SoulSSEEvent[]), "collapsed");
+    ] as SoulSSEEvent[]), "collapsed", undefined, ko);
 
     const visible = projectPersistentChatDisplayMessages(messages, {
       show_generation_separator: true,

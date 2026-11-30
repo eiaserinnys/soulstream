@@ -244,13 +244,7 @@
     "withValue1Value2": "{{value1}}가 붙으면 · {{value2}}",
     "onceValue1": "1회 · {{value1}}",
     "nextRunValue1": "다음 실행 {{value1}}",
-    "couldntLoadScheduledJobs": "반복 작업을 불러오지 못했습니다.",
-    "runTimeRequired": "실행 시각을 하나 이상 선택해야 합니다.",
-    "runTimeFormat": "실행 시각은 HH:MM 형식이어야 합니다.",
-    "runTimeInvalid": "실행 시각이 올바르지 않습니다.",
-    "weekdayRequired": "요일을 하나 이상 선택해야 합니다.",
-    "monthDayRequired": "매월 날짜을 하나 이상 선택해야 합니다.",
-    "cronRequired": "고급 cron을 하나 이상 입력해야 합니다."
+    "couldntLoadScheduledJobs": "반복 작업을 불러오지 못했습니다."
   },
   "recurringSchedulePicker": {
     "sun": "일",

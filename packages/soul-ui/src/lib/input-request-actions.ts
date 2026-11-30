@@ -7,9 +7,6 @@
 import { isInputResponseAlreadyHandled } from './action-failure';
 import { useDashboardStore } from '../stores/dashboard-store';
 
-export const INPUT_RESPONSE_ERROR_MESSAGE =
-  '응답 전송에 실패했습니다. 다시 시도해 주세요.';
-
 /** 사용자가 누른 동작의 제출 결과. 성공·이미 처리됨·실패를 구분한다. */
 export type ActionSubmitResult =
   | { sent: true }

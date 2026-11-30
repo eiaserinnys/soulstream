@@ -166,7 +166,8 @@ function ChatViewContent({
   registerChatUiOperations,
 }: Omit<ChatViewProps, "storeScope"> = {}) {
   const { t, i18n } = useTranslation();
-  const locale = intlLocale(resolveLanguage(i18n.resolvedLanguage, []));
+  const language = resolveLanguage(i18n.resolvedLanguage, []);
+  const locale = intlLocale(language);
   const tree = useChatStore((s) => s.tree);
   const treeVersion = useChatStore((s) => s.treeVersion);
   const activeSessionKey = useChatStore((s) => s.activeSessionKey);
@@ -243,8 +244,8 @@ function ChatViewContent({
     ? persistentSessionDisplaySettings.showWorkDetails
     : true);
   const flattenedMessages = useMemo(
-    () => flattenMessages(tree, { includePersistentTurnUsage: isManuscript, locale }),
-    [flattenMessages, isManuscript, locale, tree, treeVersion],
+    () => flattenMessages(tree, { includePersistentTurnUsage: isManuscript, text: { t, language } }),
+    [flattenMessages, isManuscript, language, t, tree, treeVersion],
   );
   const messages = useMemo(
     () => projectChatOutputAttachments(flattenedMessages),
@@ -264,9 +265,10 @@ function ChatViewContent({
         projectPersistentWorkDetails(silentResponsesFiltered, showWorkDetails),
         turnUsageMode,
         locale,
+        t,
       );
     },
-    [isManuscript, hiddenInputProjection, locale, showWorkDetails, turnUsageMode],
+    [isManuscript, hiddenInputProjection, locale, showWorkDetails, t, turnUsageMode],
   );
   const previousVisibleMessages = useRef<ChatMessage[] | undefined>(undefined);
   const visibleMessages = useMemo(

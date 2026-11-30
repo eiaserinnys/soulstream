@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { CardStatusMenu } from '../components/planner/CardStatusMenu';
 import { GlassButton } from '../components/GlassSurface';
 import { SettingsSegmentedControl } from '../components/settings/SettingsSegmentedControl';
-import { CARD_COLORS } from '../../../packages/wire-schema/src/card_colors';
+import { translate } from '../i18n/appI18n';
 import { useTokens } from '../theme';
 import { createCardColorReviewClient, type CardColorReviewMode } from './fixture-client';
 import { ReviewSection } from './ReviewSection';
@@ -27,7 +27,7 @@ export function ReviewCardColors() {
         setOpened(false);
         setMode(value);
       }} options={states} wrap />
-      <Text testID="review-card-color-current" style={body}>현재 저장 색상: {CARD_COLORS[client.card.color ?? 'yellow'].name}</Text>
+      <Text testID="review-card-color-current" style={body}>현재 저장 색상: {translate(`cards:color.${client.card.color ?? 'yellow'}`)}</Text>
       <GlassButton accessibilityLabel="카드 색상 메뉴 열기" onPress={() => setOpened(true)}>
         <Text style={body}>색상 메뉴 열기</Text>
       </GlassButton>
