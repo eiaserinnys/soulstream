@@ -205,6 +205,158 @@ def capture_loading(browser, site, output, results, failures):
     context.close()
 
 
+CARD_TITLES = """() => [...document.querySelectorAll('[data-testid^="card-row-"][data-testid$="-layout"]')]
+  .filter(row => row.checkVisibility())
+  .map(row => {
+    const status = [...row.querySelectorAll('[dir="auto"]')].find(item => getComputedStyle(item).fontWeight === '700'
+      && item.nextElementSibling?.getAttribute('dir') === 'auto' && getComputedStyle(item.parentElement).flexDirection === 'row');
+    return status && { status: status.textContent, clipped: status.scrollWidth > status.clientWidth,
+      titleWidth: Math.round(status.nextElementSibling.getBoundingClientRect().width) };
+  }).filter(Boolean)"""
+
+LABEL_LINES = """ids => ids.map(id => {
+  const row = [...document.querySelectorAll(`[data-testid="${id}"]`)].find(item => item.checkVisibility());
+  const node = row?.querySelector('[dir="auto"]')?.firstChild;
+  if (!node) return [id, null, []];
+  const lines = new Map();
+  for (let index = 0; index < node.textContent.length; index += 1) {
+    const range = document.createRange();
+    range.setStart(node, index);
+    range.setEnd(node, index + 1);
+    const box = range.getBoundingClientRect();
+    if (box.width) lines.set(Math.round(box.top), (lines.get(Math.round(box.top)) || '') + node.textContent[index]);
+  }
+  return [id, node.textContent, [...lines.values()]];
+})"""
+
+DIAGNOSTIC_HEADER = """() => {
+  const header = document.querySelector('[data-testid="succession-diagnostic-fallback"]').firstElementChild;
+  const [button, title] = header.children;
+  const range = document.createRange();
+  range.selectNodeContents(title);
+  const boxes = [...range.getClientRects()].filter(box => box.width);
+  return { lines: new Set(boxes.map(box => Math.round(box.top))).size,
+    gap: Math.round(Math.min(...boxes.map(box => box.left)) - button.getBoundingClientRect().right),
+    height: Math.round(header.getBoundingClientRect().height) };
+}"""
+
+STATUS_FIT = "item => ({ text: item.textContent, clipped: item.scrollWidth > item.clientWidth })"
+ISO_TIME = re.compile(r"\d{4}-\d{2}-\d{2}T|\dZ\b")
+CONTEXT_ROWS = ["folder-context-guidance", "folder-context-references", "folder-context-defaults"]
+CARD_FRAMES = (("section=folderWorkspace", "folder-context-summary", 375, 812),
+               ("section=folderWorkspace", "folder-context-summary", 390, 844),
+               ("section=tabletPanes&overlay=none", "tablet-main-header", 834, 1210))
+LABEL_FRAMES = (("section=folderWorkspace", "folder-context-summary", 320, 812), *CARD_FRAMES,
+                ("section=tabletPanes&overlay=none", "tablet-main-header", 1210, 834))
+
+
+def framed(browser, site, name, query, ready, lang, width, height, steps=()):
+    return open_scene(browser, site, {"name": name, "query": query, "ready": ready, "steps": steps}, lang, width, height)
+
+
+def check_card_titles(browser, site, output, results, failures):
+    for query, ready, width, height in CARD_FRAMES:
+        for lang in LANGUAGES:
+            context, page = framed(browser, site, "card-titles", query, ready, lang, width, height)
+            rows = page.evaluate(CARD_TITLES)
+            results["review"]["cardTitles"][f"{lang}-{width}"] = rows
+            if len(rows) < 8 or any(row["clipped"] or row["titleWidth"] < 60 for row in rows):
+                failures.append((f"card-titles-{lang}-{width}", rows))
+            if width == 375 and lang != "zh-Hans":
+                page.set_viewport_size({"width": width, "height": 1100})
+                page.get_by_test_id("planner-section-header-cards").first.evaluate("item => item.scrollIntoView({ block: 'start' })")
+                page.wait_for_timeout(500)
+                page.screenshot(path=output / f"{lang}-folder-cards-375.png", animations="disabled")
+                results["captures"].append(f"{lang}-folder-cards-375.png")
+            context.close()
+
+
+def check_context_labels(browser, site, results, failures):
+    for query, ready, width, height in LABEL_FRAMES:
+        for lang in ("ko", *LANGUAGES):
+            context, page = framed(browser, site, "context-labels", query, ready, lang, width, height)
+            labels = page.evaluate(LABEL_LINES, CONTEXT_ROWS)
+            results["review"]["contextLabels"][f"{lang}-{width}"] = labels
+            broken = [item for item in labels if item[1] is None
+                      or (" ".join(line.strip() for line in item[2]) != item[1] if lang == "en" else len(item[2]) != 1)]
+            if broken:
+                failures.append((f"context-label-{lang}-{width}", broken))
+            context.close()
+
+
+def check_diagnostic(browser, site, output, results, failures):
+    headers = {}
+    for width, height in ((375, 812), (390, 844)):
+        for lang in ("ko", *LANGUAGES):
+            context, page = open_page(browser, site, "section=dialogues&sample=session-diagnostic", lang, width, height)
+            surface = page.get_by_test_id("succession-diagnostic-fallback").first
+            surface.wait_for(timeout=20000)
+            page.wait_for_timeout(800)
+            headers[f"{lang}-{width}"] = page.evaluate(DIAGNOSTIC_HEADER)
+            if width == 375:
+                body = surface.inner_text()
+                times = [line for line in body.splitlines() if "2026" in line]
+                results["review"]["diagnosticTime"][lang] = times
+                if not re.search(r"12:00:0\d", body) or ISO_TIME.search(body):
+                    failures.append((f"diagnostic-time-{lang}", times))
+                if lang != "en":
+                    page.screenshot(path=output / f"{lang}-session-diagnostic-375.png", animations="disabled")
+                    results["captures"].append(f"{lang}-session-diagnostic-375.png")
+            context.close()
+    results["review"]["diagnosticHeader"] = headers
+    for width in (375, 390):
+        ja, ko = headers[f"ja-{width}"], headers[f"ko-{width}"]
+        if ja["lines"] != 1 or ja["gap"] < 8 or ja["height"] != ko["height"]:
+            failures.append((f"diagnostic-header-ja-{width}", {"ko": ko, "ja": ja}))
+
+
+def check_active_folder(browser, site, output, results, failures):
+    scenes = [("list-320", "section=folderTabs", "folder-list-screen", ("phone-tab-FolderTab",), 320, 812),
+              ("list-375", "section=folderTabs", "folder-list-screen", ("phone-tab-FolderTab",), 375, 812),
+              ("sidebar-1210", "section=entryShell&safeArea=fixture&starred=ready", "sidebar-main-list", (), 1210, 834)]
+    for name, query, ready, steps, width, height in scenes:
+        context, page = framed(browser, site, name, query + "&folderStatus=in_progress", ready, "en", width, height, steps)
+        status = page.locator('[data-testid^="planner-task-status-"]').filter(has_text="●").first
+        measured = status.evaluate(STATUS_FIT)
+        results["review"]["activeFolder"][name] = measured
+        if measured != {"text": "● Active", "clipped": False}:
+            failures.append((f"active-folder-{name}", measured))
+        if name != "list-320":
+            file_name = f"en-folder-active-{width}.png"
+            page.screenshot(path=output / file_name, animations="disabled")
+            results["captures"].append(file_name)
+        context.close()
+
+
+def check_settings_diagnostics(browser, site, output, results, failures):
+    for lang in ("ko", "en"):
+        context, page = open_page(browser, site, "section=nativeSettings&entry=modal&state=diagnostic-record", lang, 375, 812)
+        page.get_by_test_id("settings-category-diagnostics").click(timeout=20000)
+        message = page.get_by_text("공개 예시 오류", exact=False).first
+        message.scroll_into_view_if_needed()
+        page.wait_for_timeout(600)
+        record = message.locator("xpath=..").inner_text()
+        results["review"]["settingsDiagnostics"][lang] = record.splitlines()[0]
+        if "09:00:00" not in record or ISO_TIME.search(record):
+            failures.append((f"settings-diagnostic-time-{lang}", record.splitlines()[0]))
+        page.screenshot(path=output / f"{lang}-settings-diagnostics-375.png", animations="disabled")
+        results["captures"].append(f"{lang}-settings-diagnostics-375.png")
+        context.close()
+
+
+def verify_review(browser, site, output, results):
+    failures = []
+    results["captures"] = []
+    results["review"] = {"cardTitles": {}, "contextLabels": {}, "diagnosticTime": {}, "activeFolder": {}, "settingsDiagnostics": {}}
+    check_card_titles(browser, site, output, results, failures)
+    check_context_labels(browser, site, results, failures)
+    check_diagnostic(browser, site, output, results, failures)
+    check_active_folder(browser, site, output, results, failures)
+    check_settings_diagnostics(browser, site, output, results, failures)
+    results["failures"] = [name for name, _ in failures]
+    return failures
+
+
 def verify_planner(browser, site, output, results):
     failures = []
     results.update({"captures": [], "korean": {}, "layout": {}, "tracks": {}, "trackDifferences": [], "placeholders": {},

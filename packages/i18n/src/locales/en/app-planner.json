@@ -46,7 +46,7 @@
   "row": {
     "contextCount_one": "{{count}} context item",
     "contextCount_other": "{{count}} context items",
-    "statusRunning": "Running",
+    "statusRunning": "Active",
     "parentFolderNamed": "Parent folder: {{title}}",
     "projectPageRequired": "Link a project page first.",
     "manageNamed": "Manage {{name}}",
@@ -130,7 +130,8 @@
   },
   "context": {
     "project": "project",
-    "direct": "Set here"
+    "direct": "Set here",
+    "defaultsLabel": "Default environment"
   },
   "error": {
     "atomNodeMissing": "The Atom context is missing node details.",

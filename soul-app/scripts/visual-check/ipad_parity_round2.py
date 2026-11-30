@@ -189,11 +189,15 @@ def capture_search_entry(run: Run) -> None:
             shown = visible(page, button)
             run.shot(page, "search-entry", frame_id)
             if frame_id == "ipad-landscape":
-                field = page.get_by_placeholder("세션 및 대화 검색").filter(visible=True)
-                run.check("ipad-landscape: one search entry (sidebar field, no feed button)",
-                          not shown and field.count() == 1, {"feed_button": shown, "sidebar_fields": field.count()})
+                field = page.get_by_test_id("session-search-input").filter(visible=True)
+                focused = False
                 if field.count():
                     field.first.click()
+                    page.wait_for_timeout(500)
+                    focused = field.first.evaluate("element => element === document.activeElement")
+                run.check("ipad-landscape: one search entry (sidebar field, no feed button)",
+                          not shown and field.count() == 1 and focused,
+                          {"feed_button": shown, "sidebar_fields": field.count(), "focused": focused})
             elif shown:
                 button.filter(visible=True).first.click()
             page.wait_for_timeout(1000)

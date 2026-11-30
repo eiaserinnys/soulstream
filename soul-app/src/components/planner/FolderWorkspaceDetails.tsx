@@ -4,6 +4,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { PlannerFolder } from '../../api/plannerTypes';
 import { createPlannerVisualRoles, useTokens, type DesignTokens } from '../../theme';
 import { GroupedGlassSheet } from './GroupedGlassSheet';
+import { FOLDER_STATUS_LABEL } from './PlannerFolderRow';
 
 /** Status and assignee of the folder. Guidance, references and defaults live in FolderContextSection. */
 export function FolderWorkspaceDetails({
@@ -23,7 +24,7 @@ export function FolderWorkspaceDetails({
       <View testID="task-workspace-status-row" style={styles.row}>
         <Text style={styles.label}>{translate('cards:statusLabel')}</Text>
         <Text style={[styles.value, { color: planner.statusTone[folderSummary.status] }]}>
-          {folderSummary.status}
+          {translate(FOLDER_STATUS_LABEL[folderSummary.status].key)}
         </Text>
         {onEditTitle ? (
           <TouchableOpacity

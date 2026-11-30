@@ -8,7 +8,7 @@ import { splitPlannerContentLabel } from '../../lib/planner-project-tree';
 import { createPlannerVisualRoles, useTokens, type DesignTokens } from '../../theme';
 import { GroupedGlassRow } from './GroupedGlassSheet';
 
-const STATUS_LABEL: Record<PlannerFolderStatus, { mark: string; key: string }> = {
+export const FOLDER_STATUS_LABEL: Record<PlannerFolderStatus, { mark: string; key: string }> = {
   open: { mark: '○', key: 'folders:planner.folderOpen' },
   in_progress: { mark: '●', key: 'app-planner:row.statusRunning' },
   review: { mark: '◆', key: 'folders:planner.review' },
@@ -81,7 +81,7 @@ export function PlannerFolderRow({
         style={[styles.status, !sidebar && styles.statusColumn, { color: planner.statusTone[folder.status] }]}
         numberOfLines={1}
       >
-        {`${STATUS_LABEL[folder.status].mark} ${translate(STATUS_LABEL[folder.status].key)}`}
+        {`${FOLDER_STATUS_LABEL[folder.status].mark} ${translate(FOLDER_STATUS_LABEL[folder.status].key)}`}
       </Text>}
     </GroupedGlassRow>
   );

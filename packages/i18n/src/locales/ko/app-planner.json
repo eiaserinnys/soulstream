@@ -130,7 +130,8 @@
   },
   "context": {
     "project": "프로젝트",
-    "direct": "직접 지정"
+    "direct": "직접 지정",
+    "defaultsLabel": "기본 실행 환경"
   },
   "error": {
     "atomNodeMissing": "Atom 컨텍스트의 노드 정보가 없습니다.",

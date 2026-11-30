@@ -130,7 +130,8 @@
   },
   "context": {
     "project": "项目",
-    "direct": "在此指定"
+    "direct": "在此指定",
+    "defaultsLabel": "默认执行环境"
   },
   "error": {
     "atomNodeMissing": "Atom 上下文缺少节点信息。",

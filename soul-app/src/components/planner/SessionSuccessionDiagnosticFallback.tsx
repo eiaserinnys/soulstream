@@ -10,6 +10,7 @@ import {
 import type { ApiClient } from '../../api/client';
 import type { PlannerFolder } from '../../api/plannerTypes';
 import { usePlannerActions } from '../../hooks/usePlannerActions';
+import { formatAppDateTime } from '../../i18n/appI18n';
 import { readLastPlannerSessionDefaults } from '../../lib/planner-context-presentation';
 import { buildPlannerFolderContextItem } from '../../lib/planner-session-context';
 import {
@@ -128,7 +129,7 @@ export function SessionSuccessionDiagnosticFallback({
           <Text style={styles.body}>{translate('app-planner:diagnostic.body')}</Text>
           <View style={styles.details}>
             <Text style={styles.meta}>{translate('app-planner:diagnostic.folder', { title: folder.page.title })}</Text>
-            <Text style={styles.meta}>{translate('app-planner:diagnostic.occurredAt', { time: failure.occurredAt })}</Text>
+            <Text style={styles.meta}>{translate('app-planner:diagnostic.occurredAt', { time: formatAppDateTime(new Date(failure.occurredAt)) })}</Text>
             <Text style={styles.errorSummary} numberOfLines={3}>{failure.error.message}</Text>
           </View>
           {visibleError ? (

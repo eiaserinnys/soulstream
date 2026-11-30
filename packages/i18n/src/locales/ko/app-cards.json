@@ -67,7 +67,12 @@
     "summary": "{{title}} 카드 요약",
     "detail": "{{title}} 카드 상세",
     "latestReport": "최신 보고",
-    "latestInstruction": "최신 지시"
+    "latestInstruction": "최신 지시",
+    "status": {
+      "review": "검수 대기",
+      "awaiting_verification": "검증 대기",
+      "cancelled": "취소"
+    }
   },
   "postit": {
     "pending": "카드 변경 중입니다.",

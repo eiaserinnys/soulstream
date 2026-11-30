@@ -51,7 +51,7 @@ export function FolderContextSection({ api, folderId, folderPageId, folders, act
             {value(references, 1, chain.loading)}
           </View>,
           <View key="defaults" testID="folder-context-defaults" style={styles.row}>
-            <Text style={styles.label}>{translate('folders:settings.sessionDefaults')}</Text>
+            <Text style={styles.label}>{translate('app-planner:context.defaultsLabel')}</Text>
             {value(defaultsSummary, 1, loading || names.loading)}
           </View>,
         ]}

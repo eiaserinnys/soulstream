@@ -24,9 +24,9 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
 }));
 
 import { ActionSheetIOS } from 'react-native';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { DefaultTheme, NavigationContext, ThemeProvider } from '@react-navigation/native';
-import { applyLanguage } from '../appI18n';
+import { applyLanguage, formatAppDateTime } from '../appI18n';
 import type { Language } from '../../../../packages/i18n/src/app';
 import { parsePlannerFolder, type PlannerFolder } from '../../api/plannerTypes';
 import { PlannerFolderRow } from '../../components/planner/PlannerFolderRow';
@@ -37,6 +37,8 @@ import { FolderSettingsForm, type FolderInheritedContext } from '../../component
 import { PlannerAtomContextPicker } from '../../components/planner/PlannerAtomContextPicker';
 import { NewFolderSheet } from '../../components/planner/NewFolderSheet';
 import { SessionSuccessionSheet } from '../../components/planner/SessionSuccessionSheet';
+import { SessionSuccessionDiagnosticFallback } from '../../components/planner/SessionSuccessionDiagnosticFallback';
+import { createSessionSuccessionFailureRecord } from '../../lib/session-succession-diagnostics';
 import { TwoPaneWithDrawer } from '../../components/split/TwoPaneWithDrawer';
 import { MainListPane } from '../../components/split/MainListPane';
 import { ChatPane } from '../../components/split/ChatPane';
@@ -183,7 +185,7 @@ describe.each(['en', 'ja'] as const)('%s planner screens', language => {
       ]} onToggle={jest.fn()} onOpen={jest.fn()} onLongPress={jest.fn()} onManage={jest.fn()} />
     </>);
     expect(korean(screen)).toEqual([]);
-    if (language === 'en') expect(text(screen)).toContain('● Running');
+    if (language === 'en') expect(text(screen)).toContain('● Active');
   });
 
   test('folder workspace on a phone and a tablet', async () => {
@@ -335,6 +337,32 @@ test('an open session succession sheet redraws when the language changes', async
   expect(screen.queryByText('무엇을 시작할까요?')).toBeNull();
   expect(screen.getByText('What should this session do?')).toBeTruthy();
   expect(korean(screen)).toEqual([]);
+});
+
+test('a folder workspace shows the status label instead of the status code', async () => {
+  await speak('en');
+  const read = mockApi.getPlannerFolder.getMockImplementation();
+  mockApi.getPlannerFolder.mockImplementation(async (folderId: string) => ({ ...await read(folderId), cards: [{ id: 'card-1', status: 'review', archived: false }] }));
+  try {
+    const screen = render(<FolderWorkspace api={mockApi} folderId="folder-1" folderPageId="page-1" />);
+    await waitFor(() => expect(screen.getByTestId('folder-context-summary')).toBeTruthy());
+    await settle();
+    const row = within(screen.getByTestId('task-workspace-status-row'));
+    expect(row.getByText('Review')).toBeTruthy();
+    expect(row.queryByText('review')).toBeNull();
+  } finally {
+    mockApi.getPlannerFolder.mockImplementation(read);
+  }
+});
+
+test('the session diagnostic screen shows when it failed in the chosen format', async () => {
+  await speak('en');
+  const failure = createSessionSuccessionFailureRecord({ folderId: 'folder-1', folderPageId: 'page-1', projectPageId: 'page-1',
+    phase: 'render', error: new Error('boom'), visible: true, predecessorSessionId: 's-prev', folderBlockCount: 0, folderSessionCount: 0 });
+  const screen = render(<SessionSuccessionDiagnosticFallback visible api={mockApi} folder={plannerFolder} predecessorSessionId="s-prev"
+    onClose={jest.fn()} onCreated={jest.fn()} failure={failure} />);
+  expect(text(screen)).not.toMatch(/\d{4}-\d{2}-\d{2}T|\dZ\b/);
+  expect(text(screen)).toContain(`Occurred · ${formatAppDateTime(new Date(failure.occurredAt))}`);
 });
 
 test('resume times follow the language with a 24-hour clock', async () => {
