@@ -10,6 +10,7 @@ import {
 } from "../src/index.js";
 import { sessionStatisticsSourceKey } from "../src/usage/session_statistics_aggregate.js";
 import { SessionStatisticsService } from "../src/usage/session_statistics_service.js";
+import { SessionStatisticsDailyService } from "../src/usage/session_statistics_daily_service.js";
 import type {
   SessionStatisticsReadRequest,
   SessionStatisticsReadResult,
@@ -40,6 +41,31 @@ const folders = [
 ];
 
 describe("session statistics routes", () => {
+  it("returns the available daily statistics when more than seven days are not ready", async () => {
+    const source = createStatisticsRead([statisticsUsageRow()]);
+    const metadata = { ...source, rows: [], range: { ...source.range, period: "all" as const,
+      since: "2026-10-01", effective_until: "2026-10-20", until: "2026-10-20", bucket: "month" as const } };
+    const repository = {
+      read: vi.fn(async () => { throw new Error("full scan timed out"); }),
+      readMetadata: vi.fn(async () => metadata),
+      readSlice: vi.fn(async () => source),
+      daily: { load: vi.fn(async () => []), sourceMax: vi.fn(async () => new Map<string, string>()),
+        factsChangedSince: vi.fn(async () => ({ changed: false, probedAt: new Date() })),
+        save: vi.fn(async () => {}), withLock: vi.fn(async () => true) },
+    };
+    const service = new SessionStatisticsDailyService(async () => repository, catalog);
+    service.close();
+    const harness = createHarness(service);
+    try {
+      const response = await harness.app.inject({ method: "GET", url: "/api/session-statistics?period=all",
+        headers: { authorization: "Bearer statistics-service-token" } });
+      expect(response.statusCode).toBe(200);
+      expect(response.json().unprepared_days).toEqual({ count: 19, from: "2026-10-01", to: "2026-10-19" });
+      expect(repository.read).not.toHaveBeenCalled();
+    } finally {
+      await harness.app.close();
+    }
+  });
   it("serves overview through cookie and Bearer auth with one fixed KST clock value", async () => {
     const harness = createHarness();
     try {

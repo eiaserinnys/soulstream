@@ -27,6 +27,15 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+it.each([true, false])("shows incomplete daily aggregation notice only when supplied: %s", async incomplete => {
+  const data = { ...overview(120), ...(incomplete ? { unprepared_days: { count: 8, from: "2026-10-01", to: "2026-10-08" } } : {}) };
+  request.mockResolvedValue(jsonResponse(data));
+  await act(async () => root.render(<UsageStatsTab request={request} />));
+  const summary = document.querySelector(".usage-stats-summary")!;
+  expect(summary.textContent?.includes("2026-10-01")).toBe(incomplete);
+  expect(summary.textContent?.includes("2026-10-08")).toBe(incomplete);
+});
+
 it("starts with the current Korea calendar date and makes one overview request", async () => {
   await act(async () => root.render(<UsageStatsTab request={request} />));
 

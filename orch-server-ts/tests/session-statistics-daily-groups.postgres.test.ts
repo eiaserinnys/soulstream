@@ -1,6 +1,8 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFullSchemaPostgresHarness, type FullSchemaPostgresHarness } from "./board_yjs_postgres_harness.js";
 import { SessionStatisticsRepository } from "../src/usage/session_statistics_repository.js";
+import { SessionStatisticsDailyService } from "../src/usage/session_statistics_daily_service.js";
+import { sessionStatisticsSourceKey } from "../src/usage/session_statistics_aggregate.js";
 import { buildDailyOverview } from "../src/usage/session_statistics_daily_merge.js";
 import { createSessionStatisticsDailyState, SESSION_STATISTICS_DAILY_AGGREGATION_VERSION } from "../src/usage/session_statistics_daily_state.js";
 import type { FolderContentSql } from "../src/board/folder_content_sql.js";
@@ -50,6 +52,30 @@ describe("daily groups PostgreSQL membership and fallback", () => {
     expect(buildDailyOverview(metadata, grouped, CATALOG)).toEqual(buildDailyOverview(metadata, sessions, CATALOG));
     return grouped[0]!;
   }
+
+  it("selects the latest ready version per day for grouped overview and session detail", async () => {
+    const sessions = [{ sessionId: "session-1", folderId: "f1", cardFolderId: null, projectId: "f1", projectLabel: "One" }];
+    const state = (day: string, version: number, tokens: number) => {
+      const timestamp = `${day}T12:00:00Z`;
+      const source = read([usageRow({ owner_recorded_at: timestamp, fact: fact({ recorded_at: timestamp,
+        input_total: tokens, output_total: 0, total_tokens: tokens }) })], {},
+      new Map([[sessionStatisticsSourceKey("session-1", 20, "usage:aggregate"), "0.1"]]), sessions);
+      return { ...createSessionStatisticsDailyState(source, day, CATALOG), version };
+    };
+    await repository.daily.save(state("2026-10-18", 3, 120), "0");
+    await repository.daily.save(state("2026-10-19", 3, 240), "0");
+    await repository.daily.save(state("2026-10-19", 4, 360), "0");
+    const metadata = { ...read([], {}, new Map(), sessions), query: input.query, asOf: input.asOf,
+      visibleFolders: input.visibleFolders, range: { ...read([]).range, since: "2026-10-18", effective_until: "2026-10-20" } };
+    const direct = vi.fn(async () => { throw new Error("unexpected full scan"); });
+    const service = new SessionStatisticsDailyService(async () => ({ daily: repository.daily,
+      read: direct, readMetadata: async () => metadata, readSlice: async () => metadata }), catalog);
+    service.close();
+    expect((await service.getOverview(input)).totals.metrics.total_tokens).toBe(480);
+    expect((await service.getDay({ ...input, day: "2026-10-18" })).totals.metrics.total_tokens).toBe(120);
+    expect((await service.getDay({ ...input, day: "2026-10-19" })).totals.metrics.total_tokens).toBe(360);
+    expect(direct).not.toHaveBeenCalled();
+  });
 
   it("limits groups by the session folder, including when the card folder is visible", async () => {
     const result = await compare({ ...input, access: { restricted: true, allowedFolderIds: ["f1"] },

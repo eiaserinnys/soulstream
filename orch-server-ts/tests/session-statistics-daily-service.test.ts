@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionStatisticsDailyService } from "../src/usage/session_statistics_daily_service.js";
-import { calculateSessionStatisticsDay, statisticsLiveDays, type QuietTickMemory } from "../src/usage/session_statistics_daily_calculator.js";
+import { calculateSessionStatisticsDay, statisticsLiveDays, statisticsShiftDay, type QuietTickMemory } from "../src/usage/session_statistics_daily_calculator.js";
 import { createSessionStatisticsDailyState, type SessionStatisticsDailyState } from "../src/usage/session_statistics_daily_state.js";
 import type { SessionStatisticsReadRequest, SessionStatisticsReadResult } from "../src/usage/session_statistics_types.js";
 import { read, usageRow } from "./fixtures/session_statistics_aggregation.fixtures.js";
@@ -18,7 +18,7 @@ function fixture() {
   const input: SessionStatisticsReadRequest = { query: metadata.query, timezone: "Asia/Seoul", asOf: metadata.asOf,
     access: { restricted: false, allowedFolderIds: [] }, visibleFolders: [], day: null };
   const saved = { ...createSessionStatisticsDailyState(metadata, "2026-10-19", CATALOG), sourceMaxEventId: "20" };
-  const daily = { load: vi.fn(async () => [saved]), sourceMax: vi.fn(async () => new Map([["2026-10-19", "20"]])),
+  const daily = { load: vi.fn(async (_since: string, _before: string, _version: number, _ids?: readonly string[]) => [saved]), sourceMax: vi.fn(async () => new Map([["2026-10-19", "20"]])),
     factsChangedSince: vi.fn(async (_since: string, _before: string, _receiptsSince: Date | null) =>
       ({ changed: true, probedAt: new Date("2026-10-20T00:00:00.000Z") })),
     save: vi.fn(async (_state: SessionStatisticsDailyState, _maximum: string) => {}), withLock: vi.fn(async (work: () => Promise<void>) => { await work(); return true; }) };
@@ -28,6 +28,41 @@ function fixture() {
 }
 
 describe("daily statistics scheduling and live cache", () => {
+  it("uses the newest ready readable version for each day over a long range", async () => {
+    const f = fixture();
+    const dates = Array.from({ length: 40 }, (_, i) => statisticsShiftDay("2026-09-10", i));
+    const metadata = { ...f.metadata, range: { ...f.metadata.range, period: "all" as const,
+      since: dates[0]!, effective_until: "2026-10-20", until: "2026-10-20", bucket: "month" as const } };
+    f.repository.readMetadata.mockResolvedValue(metadata);
+    const service = new SessionStatisticsDailyService(async () => f.repository, catalog, () => new Date(f.metadata.asOf));
+    service.close();
+    f.daily.load.mockImplementation(async (_since, _before, version) => version === 4
+      ? dates.map(day => ({ ...f.saved, day })) : []);
+    const expected = await service.getOverview(f.input);
+    f.daily.load.mockImplementation(async (_since, _before, version) => (version === 4 ? dates.slice(-10) : version === 3 ? dates : [])
+      .map(day => ({ ...f.saved, day, version })));
+    const actual = await service.getOverview(f.input);
+    expect(actual.totals).toEqual(expected.totals);
+    expect(actual.by_model).toEqual(expected.by_model);
+    expect(actual.series).toEqual(expected.series);
+    expect(actual.unprepared_days).toBeUndefined();
+    expect(f.repository.read).not.toHaveBeenCalled();
+  });
+
+  it.each([2, 0])("returns covered days and reports missing dates with %i ready days", async readyCount => {
+    const f = fixture();
+    const dates = Array.from({ length: 10 }, (_, i) => statisticsShiftDay("2026-10-10", i));
+    f.repository.readMetadata.mockResolvedValue({ ...f.metadata, range: { ...f.metadata.range,
+      since: dates[0]!, effective_until: "2026-10-20", until: "2026-10-20" } });
+    f.daily.load.mockImplementation(async (_since, _before, version) => version === 4
+      ? dates.slice(0, readyCount).map(day => ({ ...f.saved, day })) : []);
+    const service = new SessionStatisticsDailyService(async () => f.repository, catalog, () => new Date(f.metadata.asOf));
+    service.close();
+    const result = await service.getOverview(f.input);
+    expect(result.unprepared_days).toEqual({ count: 10 - readyCount, from: dates[readyCount], to: dates.at(-1) });
+    if (readyCount > 0) expect(result.totals.metrics.total_tokens).toBe(readyCount * 120);
+    expect(f.repository.read).not.toHaveBeenCalled();
+  });
   it("keeps yesterday live before 02:00 KST and closes it at 02:00", () => {
     expect(statisticsLiveDays("2026-10-19T16:00:00Z")).toEqual(["2026-10-19", "2026-10-20"]);
     expect(statisticsLiveDays("2026-10-19T17:00:00Z")).toEqual(["2026-10-20"]);
