@@ -221,8 +221,17 @@ async function openScreen(page: Page, width: number, theme: Theme, options: { he
   await page.setViewportSize({ width, height: options.height ?? 900 });
   const harness = await installThreadScreen(page, { theme, fixture: options.fixture });
   await options.beforeGoto?.(page);
+  const failedLoads: string[] = [];
+  page.on("requestfailed", request => { failedLoads.push(request.failure()?.errorText ?? ""); });
   await page.goto(`/persistent/${chatUiSession}`);
-  await expect(page.getByTestId("report-deck")).toBeVisible({timeout: 30000});
+  const deck = page.getByTestId("report-deck");
+  try {
+    await expect(deck).toBeVisible({timeout: 30000});
+  } catch (error) {
+    if (!failedLoads.includes("net::ERR_NETWORK_CHANGED")) throw error;
+    await page.reload();
+    await expect(deck).toBeVisible({timeout: 30000});
+  }
   await page.evaluate(() => document.fonts.ready);
   const entries = harness.fixture.entries;
   const reviewIndex = entries.findIndex(entry => entry.card_id === ID.review);
