@@ -204,7 +204,7 @@
     "currentModel": "Current model",
     "pendingChange": "Pending change",
     "resaveModel": "No default model change is queued. Save again.",
-    "runNodeNextRun": "Moves to {{node}} and uses this model from the next run.",
+    "runNodeNextRun": "Moves to {{node}} and uses this model from the next chat.",
     "showCharacter": "Show character",
     "animateCharacter": "Animate character",
     "showGenerationSeparator": "Show generation divider",

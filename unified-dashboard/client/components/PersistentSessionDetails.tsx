@@ -272,7 +272,8 @@ export function PersistentSessionDetails({
   const [modelPresetInfo, setModelPresetInfo] = useState<ModelPresetAvailability | null>(null);
   const modelNotice = (() => {
     const saved = resource.settings.default_model;
-    // A model saved on another node queues nothing on this node: the session moves there on its next run.
+    // A model saved on another node queues nothing on this node: the next chat moves the session there.
+    // Scheduled wakeups run where the session is until then, so the note names the chat.
     if (saved.node_id && saved.node_id !== resource.node_id) return t("jobs.persistent.runNodeNextRun", { node: saved.node_id });
     const next = resource.runtime.pending;
     const resaveNeeded = !sameModel(saved, resource.runtime.current_model)

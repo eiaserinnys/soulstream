@@ -204,7 +204,7 @@
     "currentModel": "当前执行模型",
     "pendingChange": "待生效的更改",
     "resaveModel": "未找到默认模型更改请求。请重新保存。",
-    "runNodeNextRun": "下次运行起将移到 {{node}} 节点并使用此模型。",
+    "runNodeNextRun": "下次聊天起将移到 {{node}} 节点并使用此模型。",
     "showCharacter": "显示角色",
     "animateCharacter": "角色动画",
     "showGenerationSeparator": "显示代际分隔线",

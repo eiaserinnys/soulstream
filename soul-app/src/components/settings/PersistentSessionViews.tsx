@@ -380,7 +380,8 @@ export function PersistentSessionEditor({
   const current = session?.runtime.current_model;
   const pending = session?.runtime.pending ?? null;
   const recorded = session?.settings.default_model;
-  // A model saved on another node queues nothing on this node: the session moves there on its next run.
+  // A model saved on another node queues nothing on this node: the next chat moves the session there.
+  // Scheduled wakeups run where the session is until then, so the note names the chat.
   const nextRunNode = session && recorded?.node_id && recorded.node_id !== session.node_id ? recorded.node_id : null;
   const needsResave = Boolean(session && recorded?.model_preset && current && !sameModel(recorded, current)
     && !(pending && sameModel(recorded, { model_preset: pending.target_model_preset, reasoning_effort: pending.target_reasoning_effort })));

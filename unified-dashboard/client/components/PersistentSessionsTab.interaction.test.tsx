@@ -508,10 +508,10 @@ describe("PersistentSessionsTab", () => {
     await open({ session_id: "s-3", display_name: "대기 일치", defaultModel: "preset-a", currentModel: "preset-b", defaultEffort: "high", currentEffort: "high", pending: { target_model_preset: "preset-a", target_reasoning_effort: "high" } });
     expect(document.body.textContent).not.toContain(hint);
     flushSync(() => root?.unmount()); document.body.innerHTML = "";
-    // 다른 노드에 저장한 모델은 이 노드에 대기를 남기지 않는다. 다음 실행에서 그 노드로 옮긴다고 알린다.
+    // 다른 노드에 저장한 모델은 이 노드에 대기를 남기지 않는다. 다음 채팅에서 그 노드로 옮긴다고 알린다.
     await open({ session_id: "s-4", display_name: "다른 노드 저장", defaultModel: "preset-b", currentModel: "preset-a", defaultNode: "node-b" });
     expect(document.body.textContent).not.toContain(hint);
-    expect(document.body.textContent).toContain("다음 실행부터 node-b 노드로 옮겨 이 모델을 씁니다.");
+    expect(document.body.textContent).toContain("다음 채팅부터 node-b 노드로 옮겨 이 모델을 씁니다.");
   });
 
   it("scrolls the error box into view when a press fails validation", async () => {
