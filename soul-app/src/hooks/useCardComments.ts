@@ -2,6 +2,8 @@ import { useCallback, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import type { ApiClient } from '../api/client';
 import type { CardComment } from '../api/cardTypes';
+import { translate } from '../i18n/appI18n';
+import { cardErrorText } from '../lib/card-server-error';
 import { captureAuthScope } from '../lib/auth-scope';
 import { refreshCard, useCardStore } from '../store/cardStore';
 import { usePlannerStore } from '../store/plannerStore';
@@ -34,11 +36,11 @@ export function useCardComments(api: ApiClient | null, cardId: string) {
       usePlannerStore.getState().invalidate('folder');
       if (target?.itemId !== undefined) {
         try { await refreshCard(api, cardId); }
-        catch (cause) { console.warn('항목 커멘트 저장 후 카드 재조회 실패', cause); }
+        catch (cause) { console.warn('Failed to refetch the card after saving an item comment', cause); }
       }
       return true;
     }
-    catch (cause) { replace(); Alert.alert('커멘트 저장 실패', cause instanceof Error ? cause.message : String(cause)); return false; }
+    catch (cause) { replace(); Alert.alert(translate('app-cards:error.commentSave'), cardErrorText(cause)); return false; }
     finally { lock.current = false; setPending(false); }
   }, [api, cardId]);
   return { send, pending };

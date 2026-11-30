@@ -1,6 +1,7 @@
 import { usePersistentDraft } from '../../hooks/usePersistentDraft';
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import * as Crypto from 'expo-crypto';
 import type { ApiClient } from '../../api/client';
 import type { CardAssignment } from '../../api/cardTypes';
@@ -24,6 +25,7 @@ export function CardComposer(props: { api: ApiClient | null; folderId?: string; 
 }
 
 function FolderCardComposer({ api, folderId, onCreated }: { api: ApiClient | null; folderId?: string; onCreated?(sessionId?: string): void }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => cardStyles(t), [t]);
   const chatStyles = useMemo(() => makeChatStyles(t), [t]);
@@ -63,14 +65,14 @@ function FolderCardComposer({ api, folderId, onCreated }: { api: ApiClient | nul
   };
   return <>
     <PlannerForegroundCard testID="card-composer">
-      <ChatComposer input={text} onChangeInput={setText} placeholder="한 줄로 맡기기" inputAccessibilityLabel="맡길 일"
-        sendAccessibilityLabel="카드 맡기기" onPickAttachment={attachments.pickAttachment} onSend={() => { void submit(); }}
+      <ChatComposer input={text} onChangeInput={setText} placeholder={translate('app-cards:composer.quickAssign')} inputAccessibilityLabel={translate('app-cards:composer.task')}
+        sendAccessibilityLabel={translate('app-cards:composer.assignCard')} onPickAttachment={attachments.pickAttachment} onSend={() => { void submit(); }}
         uploading={attachments.uploading} sending={pending} disabled={pending || !api || !draft.ready} sendDisabled={!attachments.attachmentsReady} voiceControls={null} />
       <AttachmentChips attachments={attachments.attachments} onRemove={attachments.removeAttachment} disabled={pending}
         styles={chatStyles} textSecondaryColor={t.colors.textSecondary} textMutedColor={t.colors.textMuted} />
       <View style={styles.padded}>
-        <GlassButton accessibilityLabel="폴더·노드·에이전트·모델 선택" onPress={() => setSelecting(true)} disabled={!attachments.attachmentsReady || !draft.ready} busy={pending}>
-          <Text style={styles.body} numberOfLines={1}>{folders.find((folder) => folder.id === value.folderId)?.name ?? '폴더 선택'} · {value.agentId ?? '담당 선택'} · {value.nodeId || '노드 선택'} · {value.modelPreset ?? '기본 모델'}</Text>
+        <GlassButton accessibilityLabel={translate('app-cards:composer.chooseTarget')} onPress={() => setSelecting(true)} disabled={!attachments.attachmentsReady || !draft.ready} busy={pending}>
+          <Text style={styles.body} numberOfLines={1}>{folders.find((folder) => folder.id === value.folderId)?.name ?? translate('cards:selectFolder')} · {value.agentId ?? translate('app-cards:composer.chooseAssignee')} · {value.nodeId || translate('cards:selectNode')} · {value.modelPreset ?? translate('cards:defaultModel')}</Text>
         </GlassButton>
       </View>
     </PlannerForegroundCard>

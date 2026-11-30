@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CardDetail } from '../api/cardTypes';
 import { replaceEqualDeep } from '../lib/structural-sharing';
 import type { ApiClient } from '../api/client';
+import { cardErrorText } from '../lib/card-server-error';
 import { refreshCard, useCardStore } from '../store/cardStore';
 import { useAuthScopeGeneration } from '../lib/auth-scope';
 
@@ -21,7 +22,7 @@ export function useCardDetail(api: ApiClient | null, cardId: string | null) {
     try {
       await refreshCard(api, cardId);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(cardErrorText(cause));
       throw cause;
     }
   }, [api, cardId, scope]);
@@ -30,7 +31,7 @@ export function useCardDetail(api: ApiClient | null, cardId: string | null) {
     if (!api || !cardId) return;
     let cancelled = false;
     void refreshCard(api, cardId).catch((cause) => {
-      if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
+      if (!cancelled) setError(cardErrorText(cause));
     });
     return () => { cancelled = true; };
   }, [api, cardId, scope]);

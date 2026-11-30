@@ -27,19 +27,20 @@ import type { PasReportWindowController } from './usePasReportWindow';
 type Follow = ReturnType<typeof useScrollFollow>;
 
 export function PasReportThread({ controller, follow, paneWidth }: { controller: PasReportWindowController; follow: Follow; paneWidth: number }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const { detail, loadState, active } = controller;
-  if (!active) return <View style={styles.state} testID="pas-report-thread-empty"><Text style={styles.stateText}>결재할 안건이 없어.</Text></View>;
+  if (!active) return <View style={styles.state} testID="pas-report-thread-empty"><Text style={styles.stateText}>{translate('app-cards:pasReport.noAgenda')}</Text></View>;
   if (!detail) {
     return loadState === 'error'
       ? <View style={styles.state} testID="pas-report-thread-error" accessibilityRole="alert">
-        <Text style={styles.stateText}>카드를 불러오지 못했어.</Text>
-        <GlassButton size="compact" variant="paper" accessibilityLabel="카드 다시 시도" onPress={controller.retry}>
-          <Text style={styles.stateAction}>다시 시도</Text>
+        <Text style={styles.stateText}>{translate('app-cards:pasReport.cardError')}</Text>
+        <GlassButton size="compact" variant="paper" accessibilityLabel={translate('app-cards:pasReport.retryCard')} onPress={controller.retry}>
+          <Text style={styles.stateAction}>{translate('persistent:retry')}</Text>
         </GlassButton>
       </View>
-      : <View style={styles.state} testID="pas-report-thread-loading"><FrameLoading text="불러오는 중" /></View>;
+      : <View style={styles.state} testID="pas-report-thread-loading"><FrameLoading text={translate('ui:common.loading')} /></View>;
   }
   // 카드마다 새로 선다. 원 요청 펼침 같은 지역 상태가 카드를 오가며 따라가지 않게 한다.
   return <ThreadBody key={detail.card.id} controller={controller} follow={follow} paneWidth={paneWidth} detail={detail} />;
@@ -48,10 +49,11 @@ export function PasReportThread({ controller, follow, paneWidth }: { controller:
 function ThreadBody({ controller, follow, paneWidth, detail }: {
   controller: PasReportWindowController; follow: Follow; paneWidth: number; detail: CardDetail;
 }) {
+  const { t: translate, i18n } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const portraits = useAgentPortraitResolver();
-  const thread = useMemo(() => buildThread(detail), [detail]);
+  const thread = useMemo(() => buildThread(detail), [detail, i18n.language]);
   const portraitUri = portraits.forSession(null, detail.card.assigneeAgentId) || null;
   const items = controller.itemActions.items;
   const [visit, setVisit] = useState<{ cardId: string; initial: number[]; newly: number[] } | null>(null);
@@ -77,8 +79,8 @@ function ThreadBody({ controller, follow, paneWidth, detail }: {
     {detail.progressError ? <View style={{ paddingHorizontal: t.uiSpacing.lg }}><CardProgressError onRetry={controller.retry} /></View> : null}
     {follow.following ? null : <View pointerEvents="box-none" style={styles.pillSeat}>
       <LiquidGlassButton testID="pas-report-latest-pill" borderRadius={t.foundation.radius.capsule} size="compact" variant="paper"
-        accessibilityLabel="최신 경과로 ↓" onPress={follow.jumpToLatest}>
-        <Text style={styles.pillText}>최신 경과로 ↓</Text>
+        accessibilityLabel={translate('persistent:thread.latest')} onPress={follow.jumpToLatest}>
+        <Text style={styles.pillText}>{translate('persistent:thread.latest')}</Text>
       </LiquidGlassButton>
     </View>}
   </View>;
@@ -106,7 +108,7 @@ function RequestRow({ detail, styles }: { detail: CardDetail; styles: Styles }) 
   const [overflowing, setOverflowing] = useState(false);
   const card = detail.card;
   return <View testID="pas-report-request" style={styles.bubble}>
-    <View style={styles.labelRow}><Text style={styles.label}>원 요청</Text><Text style={styles.time}>{formatCardTime(card.createdAt)}</Text></View>
+    <View style={styles.labelRow}><Text style={styles.label}>{translate('app-cards:pasReport.originalRequest')}</Text><Text style={styles.time}>{formatCardTime(card.createdAt)}</Text></View>
     <View><CardTextMeasure text={card.request} onOverflow={setOverflowing} paused={expanded} />
       <CardRequestView request={card.request} attachments={card.attachments} numberOfLines={expanded ? undefined : 3} /></View>
     {overflowing ? <CompactTouchTarget accessibilityRole="button" accessibilityLabel={translate(expanded ? 'cards:requestCollapse' : 'cards:requestShowMore')}
@@ -121,7 +123,7 @@ function CommentRow({ comment, detail, styles }: { comment: CardComment; detail:
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
   const target = comment.itemId != null ? cardItemTargetText(comment.itemId, detail.card.items?.find(row => row.id === comment.itemId)?.title) : null;
-  const label = comment.kind === 'spoken' ? '발언 기록' : comment.authorKind === 'user' ? '사용자' : '담당';
+  const label = translate(comment.kind === 'spoken' ? 'app-cards:pasReport.spoken' : comment.authorKind === 'user' ? 'cards:user' : 'app-cards:author.assignee');
   return <View testID="pas-report-comment" style={[styles.bubble, comment.authorKind === 'user' && styles.bubbleUser]}>
     <View style={styles.labelRow}><Text style={styles.label}>{label}</Text><Text style={styles.time}>{formatCardTime(comment.createdAt)}</Text></View>
     {target ? <Text numberOfLines={1} style={styles.time}>{target}</Text> : null}
@@ -136,6 +138,7 @@ function CommentRow({ comment, detail, styles }: { comment: CardComment; detail:
 function QuestionRow({ question, detail, portraitUri, styles }: {
   question: CardQuestion; detail: CardDetail; portraitUri: string | null; styles: Styles;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const view = useMemo(() => cardQuestionViewFromDetail(question, detail.comments ?? [], detail.card.title), [question, detail.comments, detail.card.title]);
   const closed = !view.open;
@@ -143,19 +146,19 @@ function QuestionRow({ question, detail, portraitUri, styles }: {
   const body: CardQuestionView = closed ? view : { ...view, options: [] };
   return <View testID={`pas-report-question-${question.id}`} style={styles.bubble}>
     <View style={styles.labelRow}>
-      <Text style={styles.label}>{view.kind === 'request' ? '부탁' : '질문'}</Text>
-      {question.withdrawnAt ? <Text style={styles.time}>철회됨</Text> : null}
+      <Text style={styles.label}>{translate(view.kind === 'request' ? 'cards:cardRequest' : 'cards:question')}</Text>
+      {question.withdrawnAt ? <Text style={styles.time}>{translate('cards:withdrawn')}</Text> : null}
       <Text style={styles.time}>{formatCardTime(question.askedAt)}</Text>
     </View>
     {view.title ? <Text selectable style={{ ...t.foundation.typography.cardTitle, color: t.colors.textPrimary }}>{view.title}</Text> : null}
     <CardQuestionBody view={body} cardId={detail.card.id} portraitUri={portraitUri} onChoose={() => {}} busy />
     {!closed && view.kind === 'choice' && view.options.length ? <View testID={`pas-report-question-options-${question.id}`} style={styles.optionNotes}>
       {view.options.map(option => <View key={option.label} style={styles.optionNote}>
-        <Text selectable style={styles.optionLabel}>{option.label}{option.recommended ? <Text style={styles.recommended}>{'  권함'}</Text> : null}</Text>
+        <Text selectable style={styles.optionLabel}>{option.label}{option.recommended ? <Text style={styles.recommended}>{`  ${translate('persistent:thread.recommended')}`}</Text> : null}</Text>
         {option.description ? <Text selectable style={styles.optionDescription}>{option.description}</Text> : null}
       </View>)}
     </View> : null}
-    {closed && view.answer ? <Text selectable style={styles.answer}><Text style={styles.time}>받은 답  </Text>{view.answer}</Text> : null}
+    {closed && view.answer ? <Text selectable style={styles.answer}><Text style={styles.time}>{`${translate('cards:receivedAnswer')}  `}</Text>{view.answer}</Text> : null}
     {question.withdrawnAt && question.withdrawalReason ? <Text selectable style={styles.time}>{question.withdrawalReason}</Text> : null}
   </View>;
 }

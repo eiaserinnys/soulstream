@@ -1,6 +1,7 @@
 // 카드 #1871: PAS 결재형 보고 창의 컨트롤러. 안건 묶음, 고른 안건, 처리됨, 미루기와 되돌리기, 카드 상세 읽기를 한 곳에서 쥔다.
 // 웹판 use-pas-report-thread.ts와 같은 뜻이고, 데이터 길만 앱 것(cardStore, ApiClient, usePersistentCardCompletion)이다.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { ApiClient } from '../../api/client';
 import type { CardDetail, CardDto, CardMutationResult, CardQuestion } from '../../api/cardTypes';
 import { CARD_COMPLETION_UNDO_MS, type PersistentReportEntry } from '../../../../packages/wire-schema/src/persistent_report';
@@ -13,6 +14,8 @@ import {
   type ProcessedAgenda, type RailGroups, type SnoozeOption, type SnoozeUndo, type ThreadLoad,
 } from '../../../../packages/soul-ui/src/lib/pas-report-thread-core';
 import { entryAgenda, groupAgendas, openQuestionOf, type Agenda } from '../../lib/pas-report-thread-model';
+import { CARD_REQUEST_DONE_OPTION } from '../../lib/card-request-done';
+import { cardErrorText } from '../../lib/card-server-error';
 import { replaceEqualDeep } from '../../lib/structural-sharing';
 import { refreshCard, useCardStore } from '../../store/cardStore';
 import { usePlannerStore } from '../../store/plannerStore';
@@ -29,6 +32,8 @@ export interface PasReportWindowInput {
   initialProcessed?: ProcessedAgenda<Agenda>[];
 }
 
+type ActionFailure = { key: string } | { text: string };
+
 /** 다음 미루기 시각까지 기다렸다 지금을 다시 센다. 타이머 한도(약 24일)를 넘으면 한도까지 기다렸다 다시 센다. */
 function useNow(next: number | null) {
   const [now, setNow] = useState(() => Date.now());
@@ -42,6 +47,7 @@ function useNow(next: number | null) {
 }
 
 export function usePasReportWindow({ api, entries, completion, dismissReport, startCardId, initialProcessed }: PasReportWindowInput) {
+  const { t: translate } = useTranslation();
   const rows = useCardStore(state => state.rows);
   const list = useCardList(api);
   const cards: readonly CardDto[] = list.cards;
@@ -72,7 +78,12 @@ export function usePasReportWindow({ api, entries, completion, dismissReport, st
     setTargetItemId(itemId);
   }, []);
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionFailure, setActionFailure] = useState<ActionFailure | null>(null);
+  const actionError = actionFailure && ('key' in actionFailure ? translate(actionFailure.key) : actionFailure.text);
+  const failWith = (cause: unknown, key: string) => {
+    const message = cardErrorText(cause, '');
+    setActionFailure(message ? { text: message } : { key });
+  };
   const busyRef = useRef(false);
 
   const liveIds = new Set([...groups.pending, ...groups.snoozed, ...groups.running].map(agenda => agenda.cardId));
@@ -83,7 +94,7 @@ export function usePasReportWindow({ api, entries, completion, dismissReport, st
   const snoozed = active !== null && active.snoozedUntil !== null && active.snoozedUntil > now;
 
   // 안건을 바꾸면 항목 지시 대상과 지난 실패 안내는 버린다.
-  useEffect(() => { setTargetItemId(null); setActionError(null); }, [activeCardId]);
+  useEffect(() => { setTargetItemId(null); setActionFailure(null); }, [activeCardId]);
 
   const detail: CardDetail | undefined = useCardStore(state => activeCardId ? state.details[activeCardId] : undefined);
   const [load, setLoad] = useState<{ id: string | null; state: ThreadLoad }>({ id: null, state: 'loading' });
@@ -111,17 +122,17 @@ export function usePasReportWindow({ api, entries, completion, dismissReport, st
     setActiveId(nextAfter(agenda.cardId)?.cardId ?? agenda.cardId);
   };
   /** 한 번에 하나만. 실패는 결재 상자 안에 알리고 안건과 단추는 그대로 둔다. */
-  const run = async (action: () => Promise<boolean | void>, failure: string): Promise<boolean> => {
+  const run = async (action: () => Promise<boolean | void>, failureKey: string): Promise<boolean> => {
     if (busyRef.current) return false;
     busyRef.current = true;
     setBusy(true);
-    setActionError(null);
+    setActionFailure(null);
     try {
       const ok = (await action()) !== false;
-      if (!ok) setActionError(failure);
+      if (!ok) setActionFailure({ key: failureKey });
       return ok;
     } catch (error) {
-      setActionError(error instanceof Error && error.message ? error.message : failure);
+      failWith(error, failureKey);
       return false;
     } finally {
       busyRef.current = false;
@@ -142,21 +153,22 @@ export function usePasReportWindow({ api, entries, completion, dismissReport, st
     const done = await completion.complete(entry, [...entries], target);
     if (!done) return false;
     setSnoozeUndo(null);
-    setProcessed(items => [...items.filter(item => item.agenda.cardId !== agenda.cardId), { agenda, label: target === 'on_hold' ? '보류' : '완료' }]);
+    setProcessed(items => [...items.filter(item => item.agenda.cardId !== agenda.cardId),
+      { agenda, label: target === 'on_hold' ? 'persistent:thread.held' : 'persistent:thread.completed' }]);
     setActiveId(next?.cardId ?? agenda.cardId);
-  }, target === 'on_hold' ? '카드를 보류하지 못했어.' : '카드를 완료하지 못했어.');
+  }, target === 'on_hold' ? 'persistent:completion.holdFailed' : 'persistent:completion.completeFailed');
   const acknowledge = (agenda: Agenda) => run(async () => {
     if (!agenda.entry) return false;
     if (!(await dismissReport(agenda.entry.key))) return false;
-    settle(agenda, '확인함');
-  }, '보고를 내리지 못했어.');
+    settle(agenda, 'persistent:thread.acknowledged');
+  }, 'persistent:report.dismissFailed');
   const choose = (agenda: Agenda, option: string) => run(async () => {
     if (!api || !question) return false;
     await apply(() => api.answerCardQuestion(agenda.cardId, question.id, { mode: 'choice', option, idempotencyKey: cardOperationId() }));
-    settle(agenda, option === '했어' ? '했어' : '답함');
-  }, '답을 보내지 못했어.');
+    settle(agenda, option === CARD_REQUEST_DONE_OPTION ? 'persistent:thread.didIt' : 'persistent:thread.answered');
+  }, 'app-cards:pasReport.answerFailed');
   /** 입력창이 보낸 글 답(다르게 답하기)이 받아들여졌으면 안건을 처리됨으로 옮긴다. */
-  const answeredByText = (agenda: Agenda) => settle(agenda, '답함');
+  const answeredByText = (agenda: Agenda) => settle(agenda, 'persistent:thread.answered');
 
   // 입력창 부품(CardCommentComposer)에 넘기는 보내기. 질문이 열려 있으면 서버가 질문과 항목을 함께 받지 않으므로
   // 질문 글타래로 붙이고, 항목 지시는 글 앞에 번호를 적는다. 질문을 닫는 보내기는 다르게 답하기뿐이다.
@@ -172,7 +184,7 @@ export function usePasReportWindow({ api, entries, completion, dismissReport, st
     if (busyRef.current) return Promise.resolve(false);
     busyRef.current = true;
     setBusy(true);
-    setActionError(null);
+    setActionFailure(null);
     onAccepted?.();
     return mutation().then(async result => {
       if (result.card) useCardStore.getState().putMutationCard(result.card);
@@ -180,13 +192,13 @@ export function usePasReportWindow({ api, entries, completion, dismissReport, st
       if (result.card && api) { try { await refreshCard(api, result.card.id); } catch { /* 카드 갱신 알림이 이어서 읽는다. */ } }
       return true;
     }).catch(error => {
-      setActionError(error instanceof Error && error.message ? error.message : '답을 보내지 못했어.');
+      failWith(error, 'app-cards:pasReport.answerFailed');
       return false;
     }).finally(() => { busyRef.current = false; setBusy(false); });
   }, [api]);
 
   const patchSnooze = async (cardId: string, until: string | null) => {
-    if (!api) throw new Error('서버에 연결되지 않았어.');
+    if (!api) throw new Error(translate('app-cards:pasReport.notConnected'));
     const latest = await refreshCard(api, cardId);
     await apply(() => api.updateCard(cardId, { snoozedUntil: until }, latest.card.version, cardOperationId()));
   };
@@ -195,16 +207,16 @@ export function usePasReportWindow({ api, entries, completion, dismissReport, st
     await patchSnooze(agenda.cardId, new Date(option.at).toISOString());
     setSnoozeUndo({ cardId: agenda.cardId, number: agenda.number, expiresAt: Date.now() + CARD_COMPLETION_UNDO_MS });
     setActiveId(next?.cardId ?? agenda.cardId);
-  }, '답변을 미루지 못했어.');
+  }, 'app-cards:pasReport.snoozeFailed');
   const unsnooze = (agenda: Agenda) => run(async () => {
     await patchSnooze(agenda.cardId, null);
     setSnoozeUndo(current => current?.cardId === agenda.cardId ? null : current);
     setActiveId(agenda.cardId);
-  }, '미루기를 풀지 못했어.');
+  }, 'app-cards:pasReport.unsnoozeFailed');
   const undoSnooze = async () => {
     if (!snoozeUndo) return;
     const id = snoozeUndo.cardId;
-    const done = await run(async () => { await patchSnooze(id, null); }, '되돌리지 못했어.');
+    const done = await run(async () => { await patchSnooze(id, null); }, 'persistent:completion.undoFailed');
     if (done) { setSnoozeUndo(null); setActiveId(id); }
   };
   useEffect(() => {
@@ -214,10 +226,10 @@ export function usePasReportWindow({ api, entries, completion, dismissReport, st
   }, [snoozeUndo]);
   const undoCompletion = async () => {
     const cardId = completion.recent?.cardId;
-    setActionError(null);
+    setActionFailure(null);
     // 서버가 되돌림을 받아들인 것을 확인한 뒤에만 처리됨에서 지우고 그 안건으로 돌린다.
     const restored = await completion.undo();
-    if (!restored) { setActionError('되돌리지 못했어.'); return; }
+    if (!restored) { setActionFailure({ key: 'persistent:completion.undoFailed' }); return; }
     if (!cardId) return;
     // 되돌리기 훅은 되돌리기 전에 읽은 완료 상태를 저장소에 넣어 둔다. 되돌린 카드를 다시 읽어야 안건이 결재 대기에 다시 선다.
     if (api) { try { await refreshCard(api, cardId); } catch { /* 카드 갱신 알림이 이어서 읽는다. */ } }
@@ -226,11 +238,16 @@ export function usePasReportWindow({ api, entries, completion, dismissReport, st
   };
 
   // 가장 최근에 만든 되돌리기 하나만 보인다. 완료는 기존 훅의 5초, 미루기는 같은 시간을 쓴다.
+  const completionLabel = ({ number, target }: NonNullable<CardCompletion['recent']>) => {
+    const label = translate(target === 'on_hold' ? 'persistent:completion.held' : 'persistent:completion.done');
+    return number === null ? label : translate('persistent:completion.numbered', { number, label });
+  };
   const completionUndo = completion.recent
-    ? { kind: 'completion' as const, cardId: completion.recent.cardId, label: completion.recent.label, expiresAt: completion.recent.expiresAt }
+    ? { kind: 'completion' as const, cardId: completion.recent.cardId, label: completionLabel(completion.recent), expiresAt: completion.recent.expiresAt }
     : null;
   const snoozeRow = snoozeUndo
-    ? { kind: 'snooze' as const, cardId: snoozeUndo.cardId, label: snoozeUndo.number === null ? '미뤄 둠' : `#${snoozeUndo.number} 미뤄 둠`, expiresAt: snoozeUndo.expiresAt }
+    ? { kind: 'snooze' as const, cardId: snoozeUndo.cardId, label: snoozeUndo.number === null ? translate('persistent:thread.snoozed')
+      : translate('persistent:thread.cardSnoozed', { number: snoozeUndo.number }), expiresAt: snoozeUndo.expiresAt }
     : null;
   const undo = completionUndo && snoozeRow ? (completionUndo.expiresAt >= snoozeRow.expiresAt ? completionUndo : snoozeRow) : completionUndo ?? snoozeRow;
 
@@ -238,7 +255,7 @@ export function usePasReportWindow({ api, entries, completion, dismissReport, st
   return {
     api, groups, now, processed: processedAgendas, active, activeCardId, snoozed, detail, loadState, retry, question,
     cardsLoading: list.loading, cardsError: list.error, retryCards: list.refresh,
-    targetItemId, setTargetItem, targetTrigger, busy, actionError, setActionError,
+    targetItemId, setTargetItem, targetTrigger, busy, actionError,
     select: (cardId: string) => setActiveId(cardId),
     complete, acknowledge, choose, answeredByText, snooze, unsnooze, sendComment, runMutation,
     commentsPending: comments.pending, itemActions,

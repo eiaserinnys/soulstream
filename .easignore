@@ -118,6 +118,7 @@
 !/packages/i18n/src/locales/en/accounts.json
 !/packages/i18n/src/locales/en/admin.json
 !/packages/i18n/src/locales/en/agents.json
+!/packages/i18n/src/locales/en/app-cards.json
 !/packages/i18n/src/locales/en/app-settings.json
 !/packages/i18n/src/locales/en/app-shell.json
 !/packages/i18n/src/locales/en/auth.json
@@ -134,6 +135,7 @@
 !/packages/i18n/src/locales/ja/accounts.json
 !/packages/i18n/src/locales/ja/admin.json
 !/packages/i18n/src/locales/ja/agents.json
+!/packages/i18n/src/locales/ja/app-cards.json
 !/packages/i18n/src/locales/ja/app-settings.json
 !/packages/i18n/src/locales/ja/app-shell.json
 !/packages/i18n/src/locales/ja/auth.json
@@ -150,6 +152,7 @@
 !/packages/i18n/src/locales/ko/accounts.json
 !/packages/i18n/src/locales/ko/admin.json
 !/packages/i18n/src/locales/ko/agents.json
+!/packages/i18n/src/locales/ko/app-cards.json
 !/packages/i18n/src/locales/ko/app-settings.json
 !/packages/i18n/src/locales/ko/app-shell.json
 !/packages/i18n/src/locales/ko/auth.json
@@ -166,6 +169,7 @@
 !/packages/i18n/src/locales/zh-Hans/accounts.json
 !/packages/i18n/src/locales/zh-Hans/admin.json
 !/packages/i18n/src/locales/zh-Hans/agents.json
+!/packages/i18n/src/locales/zh-Hans/app-cards.json
 !/packages/i18n/src/locales/zh-Hans/app-settings.json
 !/packages/i18n/src/locales/zh-Hans/app-shell.json
 !/packages/i18n/src/locales/zh-Hans/auth.json

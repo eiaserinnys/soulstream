@@ -1,10 +1,11 @@
 // 카드 #1871: 스레드 맨 아래 결재 상자. 평소에는 단추 줄만 보이고, 입력이 필요한 단추를 누를 때만 그 아래에 입력창이 열린다.
 // 채운 주 단추나 선택지가 늘 왼쪽 묶음 첫 자리, 되묻기와 답변 미루기는 오른쪽 묶음이다. 좁은 폭에서 감겨도 같은 순서다.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 import { restoreAttachmentFocus } from '../../lib/attachment-focus';
 import { snoozeOptions, type SendMode } from '../../../../packages/soul-ui/src/lib/pas-report-thread-core';
-import { translate } from '../../i18n/appI18n';
+import { CARD_REQUEST_DONE_OPTION } from '../../lib/card-request-done';
 import { formatReturnTime } from '../../lib/pas-report-thread-model';
 import { cardQuestionViewFromDetail } from '../planner/card-question-viewmodel';
 import { useSessionStore } from '../../store/sessionStore';
@@ -42,6 +43,7 @@ export function useDecideUi(resetKey: string | null, releaseTarget: () => void):
 }
 
 export function PasReportDecideBox({ controller, ui }: { controller: PasReportWindowController; ui: DecideUi }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const rs = useMemo(() => reportStyles(t, t.foundation.pageInset, false), [t]);
@@ -90,30 +92,30 @@ export function PasReportDecideBox({ controller, ui }: { controller: PasReportWi
     </GlassButton>;
 
   const hint = snoozed && agenda?.snoozedUntil != null
-    ? <Text key="hint" style={styles.hint} numberOfLines={1}>미뤄 둠: {formatReturnTime(agenda.snoozedUntil, now)}</Text> : null;
-  const commentButton = button('지시 적기', () => open('comment', commentRef), { disabled: busy || !card, testID: 'pas-report-open-composer', ref: commentRef });
+    ? <Text key="hint" style={styles.hint} numberOfLines={1}>{translate('persistent:thread.snoozedUntil', { time: formatReturnTime(agenda.snoozedUntil, now) })}</Text> : null;
+  const commentButton = button(translate('persistent:thread.instruct'), () => open('comment', commentRef), { disabled: busy || !card, testID: 'pas-report-open-composer', ref: commentRef });
   const canSnooze = agenda !== null && agenda.kind !== 'running' && agenda.kind !== 'verifying';
   // 미뤄 둔 안건은 그 종류의 단추 그대로, 답변 미루기 자리만 미루기 해제로 바뀐다. 진행 중과 검증 대기도 미뤄 둔 것이면 해제를 둔다.
   const snoozeSlot = !agenda || (!canSnooze && !snoozed) ? null : snoozed
-    ? button('미루기 해제', () => { void controller.unsnooze(agenda); }, { disabled: busy, testID: 'pas-report-unsnooze' })
-    : button('답변 미루기', () => { ui.setMode('closed'); ui.setSnoozeOpen(!snoozeOpen); }, { disabled: busy, testID: 'pas-report-snooze-trigger', expanded: snoozeOpen });
+    ? button(translate('persistent:thread.unsnooze'), () => { void controller.unsnooze(agenda); }, { disabled: busy, testID: 'pas-report-unsnooze' })
+    : button(translate('persistent:thread.snooze'), () => { ui.setMode('closed'); ui.setSnoozeOpen(!snoozeOpen); }, { disabled: busy, testID: 'pas-report-snooze-trigger', expanded: snoozeOpen });
 
   let primary: React.ReactNode = null;
   let secondary: React.ReactNode = null;
   if (!agenda) {
     primary = null;
   } else if (settled) {
-    primary = <Text style={styles.hint}>{settled.label}</Text>;
+    primary = <Text style={styles.hint}>{translate(settled.label)}</Text>;
   } else if (question) {
     const view = cardQuestionViewFromDetail(question, detail?.comments ?? [], '');
     const request = view.kind === 'request';
     primary = <>{request
-      ? button('했어', () => { void controller.choose(agenda, '했어'); }, { primary: true, disabled: busy, testID: 'pas-report-done' })
+      ? button(translate('persistent:thread.didIt'), () => { void controller.choose(agenda, CARD_REQUEST_DONE_OPTION); }, { primary: true, disabled: busy, testID: 'pas-report-done' })
       : view.options.map(option => button(option.label, () => { void controller.choose(agenda, option.label); },
-        { disabled: busy, note: option.recommended ? '권함' : undefined }))}{hint}</>;
+        { disabled: busy, note: option.recommended ? translate('persistent:thread.recommended') : undefined }))}{hint}</>;
     secondary = <>
-      {request ? null : button('다르게 답하기', () => open('answer', answerRef), { disabled: busy, testID: 'pas-report-answer-freely', ref: answerRef })}
-      {button('되묻기', () => open('ask', askRef), { disabled: busy, testID: 'pas-report-ask-back', ref: askRef })}
+      {request ? null : button(translate('persistent:thread.answerFreely'), () => open('answer', answerRef), { disabled: busy, testID: 'pas-report-answer-freely', ref: answerRef })}
+      {button(translate('persistent:thread.askBack'), () => open('ask', askRef), { disabled: busy, testID: 'pas-report-ask-back', ref: askRef })}
       {snoozeSlot}
     </>;
   } else if ((agenda.kind === 'question' || agenda.kind === 'request') && !detail) {
@@ -123,12 +125,12 @@ export function PasReportDecideBox({ controller, ui }: { controller: PasReportWi
   } else if (agenda.kind === 'review') {
     const disabled = busy || controller.completionBusy || !agenda.entry;
     primary = <>
-      {button('완료', () => { void controller.complete(agenda, 'done'); }, { primary: true, disabled, testID: 'pas-report-complete' })}
-      {button('보류', () => { void controller.complete(agenda, 'on_hold'); }, { disabled, testID: 'pas-report-hold' })}{hint}
+      {button(translate('persistent:thread.done'), () => { void controller.complete(agenda, 'done'); }, { primary: true, disabled, testID: 'pas-report-complete' })}
+      {button(translate('persistent:thread.hold'), () => { void controller.complete(agenda, 'on_hold'); }, { disabled, testID: 'pas-report-hold' })}{hint}
     </>;
     secondary = <>{commentButton}{snoozeSlot}</>;
   } else if (agenda.kind === 'blocked') {
-    primary = <>{button('확인했어', () => { void controller.acknowledge(agenda); }, { primary: true, disabled: busy || !agenda.entry, testID: 'pas-report-acknowledge' })}{hint}</>;
+    primary = <>{button(translate('persistent:thread.acknowledge'), () => { void controller.acknowledge(agenda); }, { primary: true, disabled: busy || !agenda.entry, testID: 'pas-report-acknowledge' })}{hint}</>;
     secondary = <>{commentButton}{snoozeSlot}</>;
   } else {
     primary = hint;
@@ -141,27 +143,29 @@ export function PasReportDecideBox({ controller, ui }: { controller: PasReportWi
   if (!agenda && !undoRow && !controller.actionError) return null;
   const options = snoozeOpen ? snoozeOptions(new Date()) : [];
   const openQuestion = mode === 'ask' && question ? { kind: 'ask' as const, questionId: question.id } : null;
-  return <View testID="pas-report-decide" accessibilityLabel="결재 상자" style={styles.box}>
+  return <View testID="pas-report-decide" accessibilityLabel={translate('persistent:thread.decisions')} style={styles.box}>
     <View style={styles.stamps}>
       {primary ? <View testID="pas-report-stamps-primary" style={styles.group}>{primary}</View> : null}
       {secondary ? <View testID="pas-report-stamps-secondary" style={[styles.group, styles.groupEnd]}>{secondary}</View> : null}
     </View>
-    {options.length ? <View testID="pas-report-snooze-options" accessibilityLabel="미룰 시간" style={styles.group}>
+    {options.length ? <View testID="pas-report-snooze-options" accessibilityLabel={translate('persistent:thread.snoozeDuration')} style={styles.group}>
       {options.map(option => button(translate(`persistent:thread.snoozeOption.${option.id}`), () => { ui.setSnoozeOpen(false); if (agenda) void controller.snooze(agenda, option); },
         { disabled: busy, testID: `pas-report-snooze-${option.id}` }))}
     </View> : null}
     {undoRow}
     {controller.actionError ? <Text testID="pas-report-action-error" accessibilityRole="alert" selectable style={styles.error}>{controller.actionError}</Text> : null}
     {composerOpen && agenda && card ? <View testID="pas-report-composer" style={styles.composer}>
-      {composerMode === 'comment' && !targetItem ? <CardComposerNotice testID="pas-report-composer-notice" text="커멘트" releaseLabel="해제" onRelease={ui.closeComposer} /> : null}
-      {composerMode === 'answer' ? <CardComposerNotice testID="pas-report-composer-notice" text="다르게 답하기" releaseLabel="해제" onRelease={ui.closeComposer} /> : null}
+      {composerMode === 'comment' && !targetItem ? <CardComposerNotice testID="pas-report-composer-notice" text={translate('persistent:thread.comment')}
+        releaseLabel={translate('cards:clear')} onRelease={ui.closeComposer} /> : null}
+      {composerMode === 'answer' ? <CardComposerNotice testID="pas-report-composer-notice" text={translate('persistent:thread.answerFreely')}
+        releaseLabel={translate('cards:clear')} onRelease={ui.closeComposer} /> : null}
       <CardCommentComposer key={`${card.id}:${composerMode}`} ref={composerRef} api={controller.api} cardId={card.id}
         sessionId={card.assigneeSessionId} nodeId={nodeId} question={composerMode === 'answer' ? question ?? undefined : undefined}
         cardLoaded locked={busy} sending={controller.commentsPending || busy} onBusyChange={() => {}}
         sendComment={controller.sendComment} runMutation={controller.runMutation} embedded
         targetItem={composerMode === 'comment' ? targetItem : null} questionTarget={composerMode === 'ask' ? openQuestion : null}
         onReleaseQuestionTarget={ui.closeComposer} onReleaseTarget={ui.closeComposer} onTargetSent={() => controller.setTargetItem(null)}
-        placeholder={composerMode === 'comment' ? '커멘트' : cardQuestionPlaceholder(openQuestion, composerMode === 'answer')}
+        placeholder={composerMode === 'comment' ? translate('persistent:thread.comment') : cardQuestionPlaceholder(openQuestion, composerMode === 'answer')}
         onSent={() => { if (composerMode === 'answer') controller.answeredByText(agenda); ui.closeComposer(); }} />
     </View> : null}
   </View>;

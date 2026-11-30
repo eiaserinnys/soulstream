@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { SelectedModelPresetName } from '../sheets/SelectedModelPresetName';
 import { ActionSheetIOS, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import type { ApiClient } from '../../api/client';
@@ -6,6 +7,7 @@ import type { CardAssignment } from '../../api/cardTypes';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useSessionStore } from '../../store/sessionStore';
 import { buildPlannerContextPresentation } from '../../lib/planner-context-presentation';
+import { cardErrorText } from '../../lib/card-server-error';
 import { useNewSessionSelection } from '../sheets/useNewSessionSelection';
 import { buildNodeActionSheet, buildAgentActionSheet, buildModelPresetActionSheet,
   resolveNodeActionSheetSelection, resolveAgentActionSheetSelection, resolveModelPresetActionSheetSelection } from '../sheets/newSessionSelection';
@@ -19,6 +21,7 @@ export function CardAssignmentSheet({ api, value, onClose, onSave, mode = 'assig
   api: ApiClient | null; value: CardAssignment; onClose(): void;
   onSave(value: CardAssignment): Promise<void>; mode?: 'assignment' | 'move' | 'edit'; includeFolder?: boolean; folderOnly?: boolean; startAfterSave?: boolean;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => cardStyles(t), [t]);
   const folders = useSessionStore((state) => state.catalog.folders).filter((folder) => !folder.archived && folder.id !== 'llm' && folder.id !== 'claude');
@@ -39,11 +42,11 @@ export function CardAssignmentSheet({ api, value, onClose, onSave, mode = 'assig
     void api.getPlannerFolder(pickedFolderId,{includeCompleted:false}).then(async (detail) => {
       const parent = folders.find((folder) => folder.id === detail.folder.parentFolderId);
       const inherited = parent?.projectPageId ? await api.getPage(parent.projectPageId) : null;
-      const { assignment } = buildPlannerContextPresentation({ projectName: parent?.name ?? '폴더',
+      const { assignment } = buildPlannerContextPresentation({ projectName: parent?.name ?? translate('cards:folder'),
         projectBlocks: inherited?.blocks ?? [], folderBlocks: detail.blocks });
       if (current) setDefaults({ folderId: pickedFolderId, nodeId: assignment?.nodeId ?? null,
         agentId: assignment?.agentId ?? null, modelPreset: assignment?.modelPreset ?? null });
-    }).catch((cause) => { if (current) setError(cause instanceof Error ? cause.message : String(cause)); })
+    }).catch((cause) => { if (current) setError(cardErrorText(cause)); })
       .finally(() => { if (current) setPending(false); });
     return () => { current = false; };
   // Catalog is already the selection inventory; changing it must not reset a draft.
@@ -77,29 +80,29 @@ export function CardAssignmentSheet({ api, value, onClose, onSave, mode = 'assig
       await onSave({ folderId: selection.selectedFolderId, nodeId: mode === 'edit' && !startAfterSave ? selection.selectedNodeId : selection.effectiveNodeId ?? null,
         agentId: selection.agentId, modelPreset: startAfterSave ? selection.effectiveModelPresetId : selection.selectedModelPresetId });
       onClose();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+    } catch (cause) { setError(cardErrorText(cause)); }
     finally { setPending(false); }
   };
-  const rows = [...(includeFolder || mode === 'move' ? [{ label: '폴더', value: selection.selectedFolderName, pick: pickFolder }] : []),
-    ...(mode === 'move' || folderOnly ? [] : [{ label: '노드', value: selection.selectedNodeName, pick: pickNode },
-      { label: '에이전트', value: selection.selectedAgentName, pick: pickAgent },
-      { label: '모델', value: <SelectedModelPresetName selection={selection} />, valueLines: 2, pick: pickModel }])];
+  const rows = [...(includeFolder || mode === 'move' ? [{ label: translate('cards:folder'), value: selection.selectedFolderName, pick: pickFolder }] : []),
+    ...(mode === 'move' || folderOnly ? [] : [{ label: translate('cards:node'), value: selection.selectedNodeName, pick: pickNode },
+      { label: translate('cards:agent'), value: selection.selectedAgentName, pick: pickAgent },
+      { label: translate('cards:model'), value: <SelectedModelPresetName selection={selection} />, valueLines: 2, pick: pickModel }])];
   if (pickingFolder) return <FolderSelectionSheet api={api} onClose={() => setPickingFolder(false)} onSelect={(id) => {
     if (mode !== 'assignment' || folderOnly) selection.setSelectedFolderId(id);
     else setPickedFolderId(id);
   }} />;
   return <AppModalSurface visible modalId="modal_card_assignment" variant="expanded" presentationStyle="pageSheet" onRequestClose={onClose}>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text style={styles.heading}>{folderOnly ? '폴더 선택' : mode === 'move' ? '폴더 이동' : '맡길 대상'}</Text>
+      <Text style={styles.heading}>{translate(folderOnly ? 'cards:selectFolder' : mode === 'move' ? 'folders:move.title' : 'app-cards:assignment.title')}</Text>
       {rows.map((row) => <TouchableOpacity key={row.label} style={styles.row} disabled={pending} onPress={row.pick}>
         <Text style={styles.body}>{row.label}</Text><Text style={[styles.body, { flex: 1, textAlign: 'right' }]} numberOfLines={row.valueLines ?? 1}>{row.value}</Text>
       </TouchableOpacity>)}
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      {selection.modelPresetSelectionInvalid && mode !== 'move' && !folderOnly ? <Text style={styles.error}>선택한 모델을 이 노드에서 사용할 수 없습니다.</Text> : null}
+      {selection.modelPresetSelectionInvalid && mode !== 'move' && !folderOnly ? <Text style={styles.error}>{translate('app-cards:assignment.modelUnavailable')}</Text> : null}
       <View style={styles.actions}>
-        <GlassButton onPress={onClose}><Text style={styles.body}>취소</Text></GlassButton>
+        <GlassButton onPress={onClose}><Text style={styles.body}>{translate('cards:cancel')}</Text></GlassButton>
         <GlassButton onPress={() => { void save(); }} busy={pending} disabled={!selection.selectedFolderId || (startAfterSave && (!selection.effectiveNodeId || !selection.agentId || !selection.effectiveModelPreset?.available)) || (mode !== 'move' && !folderOnly && ((mode !== 'edit' && !selection.agentId) || selection.modelPresetSelectionInvalid))}>
-          <Text style={styles.actionText}>확인</Text>
+          <Text style={styles.actionText}>{translate('cards:confirm')}</Text>
         </GlassButton>
       </View>
     </ScrollView>

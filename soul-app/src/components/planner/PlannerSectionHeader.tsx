@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { createPlannerVisualRoles, useTokens, type DesignTokens } from '../../theme';
 import { DisclosureIcon } from '../DisclosureIcon';
@@ -11,6 +12,7 @@ export function PlannerSectionHeader({
   testID,
   countTestID,
   countSuffix,
+  countText,
   variant = 'default',
   actionLabel,
   onAction,
@@ -26,6 +28,7 @@ export function PlannerSectionHeader({
   testID?: string;
   countTestID?: string;
   countSuffix?: string;
+  countText?: string;
   variant?: 'default' | 'board' | 'lane' | 'compact' | 'quiet';
   actionLabel?: string;
   onAction?: () => void;
@@ -34,11 +37,14 @@ export function PlannerSectionHeader({
   onToggle?: () => void;
   disclosureFrameTestID?: string;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const board = variant === 'board';
+  const counted = countText ?? (countSuffix ? `${count}${countSuffix}` : count);
+  const toggleLabel = translate(expanded ? 'cards:collapse' : 'cards:expand');
   if (variant === 'compact' && onToggle) return <CompactTouchTarget testID={testID} accessibilityRole="button"
-    accessibilityLabel={`${title} ${expanded ? '접기' : '펼치기'}`} accessibilityState={{ expanded }} onPress={onToggle}
+    accessibilityLabel={`${title} ${toggleLabel}`} accessibilityState={{ expanded }} onPress={onToggle}
     frameStyle={styles.compactFrame} surfaceStyle={styles.compactRow}>
     {confirmedIndicator ? <View style={styles.compactCheckColumn}><Ionicons name="checkmark" size={t.iconSize.compact} color={t.colors.statusCompleted} /></View> : null}
     <Text style={styles.compactTitle} numberOfLines={1}>{title}</Text>
@@ -47,13 +53,13 @@ export function PlannerSectionHeader({
     </View>
   </CompactTouchTarget>;
   if (variant === 'lane') return <Text testID={testID} numberOfLines={1} accessibilityRole="header" style={[styles.title, styles.countedTitle]}>
-    {title + (count !== undefined ? ' ' : '')}{count !== undefined ? <Text testID={countTestID}>{`${count}${countSuffix??'개'}`}</Text> : null}
+    {title + (count !== undefined ? ' ' : '')}{count !== undefined ? <Text testID={countTestID}>{countText ?? (countSuffix ? `${count}${countSuffix}` : translate('cards:count', { count }))}</Text> : null}
   </Text>;
   if (variant === 'quiet' && onToggle) return <TouchableOpacity testID={testID} accessibilityRole="button"
-    accessibilityLabel={`${title}${count !== undefined ? `, ${count}${countSuffix ?? ''}` : ''}, ${expanded ? '접기' : '펼치기'}`}
+    accessibilityLabel={`${title}${count !== undefined ? `, ${counted}` : ''}, ${toggleLabel}`}
     accessibilityState={{ expanded }} style={styles.row} onPress={onToggle}>
     <Text numberOfLines={1} style={styles.quietTitle}>{title}</Text>
-    {count !== undefined ? <Text testID={countTestID} style={styles.quietCount}>{countSuffix ? `${count}${countSuffix}` : count}</Text> : null}
+    {count !== undefined ? <Text testID={countTestID} style={styles.quietCount}>{counted}</Text> : null}
     <View testID={disclosureFrameTestID} style={styles.disclosureFrame}>
       <DisclosureIcon expanded={expanded === true} color={t.colors.textMuted} size={t.iconSize.compact} />
     </View>
@@ -61,10 +67,10 @@ export function PlannerSectionHeader({
   if (variant === 'quiet') return <Text testID={testID} numberOfLines={1} accessibilityRole="header" style={styles.quietTitle}>{title}</Text>;
   if (onToggle) return (
     <TouchableOpacity testID={testID} accessibilityRole="button"
-      accessibilityLabel={`${title} ${expanded ? '접기' : '펼치기'}`}
+      accessibilityLabel={`${title} ${toggleLabel}`}
       accessibilityState={{ expanded }} style={[styles.row, count !== undefined && styles.countedRow]} onPress={onToggle}>
       <Text style={[styles.title, count !== undefined ? styles.countedTitle : styles.flexibleTitle]}>{title}</Text>
-      {count !== undefined ? <Text testID={countTestID} style={styles.count}>{countSuffix ? `${count}${countSuffix}` : count}</Text> : null}
+      {count !== undefined ? <Text testID={countTestID} style={styles.count}>{counted}</Text> : null}
       <View testID={disclosureFrameTestID} style={styles.disclosureFrame}>
         <DisclosureIcon expanded={expanded === true} color={t.colors.textMuted} size={t.iconSize.compact} />
       </View>
@@ -73,7 +79,7 @@ export function PlannerSectionHeader({
   return (
     <View testID={testID} style={[styles.row, count !== undefined && styles.countedRow, board && styles.boardRow]}>
       <Text numberOfLines={board ? 1 : undefined} style={[styles.title, count !== undefined ? styles.countedTitle : styles.flexibleTitle, board && styles.boardTitle]}>{title}</Text>
-      {count !== undefined ? <Text testID={countTestID} style={styles.count}>{countSuffix ? `${count}${countSuffix}` : count}</Text> : null}
+      {count !== undefined ? <Text testID={countTestID} style={styles.count}>{counted}</Text> : null}
       {onAction && actionLabel ? (
         <TouchableOpacity accessibilityRole="button" style={styles.action} onPress={onAction}>
           <Text style={styles.link}>{actionLabel}</Text>

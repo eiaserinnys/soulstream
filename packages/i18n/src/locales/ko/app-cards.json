@@ -1,0 +1,165 @@
+{
+  "author": {
+    "assignee": "담당"
+  },
+  "item": {
+    "target": "대상: {{id}} {{title}}",
+    "targetUntitled": "대상: {{id}}"
+  },
+  "checkItem": {
+    "unconfirm": "확인 해제",
+    "evidence": "항목 {{id}} 증거 {{index}}",
+    "saving": "저장 중",
+    "confirmedGroup_one": "확인함 {{count}}개",
+    "confirmedGroup_other": "확인함 {{count}}개"
+  },
+  "composer": {
+    "comingSoonTitle": "곧 지원",
+    "comingSoonBody": "담당 세션이 연결되면 첨부를 올릴 수 있습니다.",
+    "sendComment": "커멘트 보내기",
+    "sendAnswer": "답 보내기",
+    "releaseTarget": "대상 해제",
+    "quickAssign": "한 줄로 맡기기",
+    "task": "맡길 일",
+    "assignCard": "카드 맡기기",
+    "chooseTarget": "폴더·노드·에이전트·모델 선택",
+    "chooseAssignee": "담당 선택",
+    "startPlaceholder": "무엇을 시작할까요",
+    "collapse": "새 대화 입력창 접기",
+    "startFailed": "세션 시작 실패"
+  },
+  "create": {
+    "cancel": "카드 작성 취소",
+    "saveFailed": "카드를 저장하지 못했습니다. 입력을 유지했습니다. 다시 저장해 주세요.",
+    "saveUnconfirmed": "저장 결과를 확인하지 못했습니다. 같은 내용으로 다시 저장하여 결과를 확인합니다.",
+    "folder": "저장할 폴더",
+    "chooseFolder": "카드 폴더 선택",
+    "required": "필수",
+    "titlePlaceholder": "제목",
+    "request": "요청",
+    "uploadFailed": "첨부를 올리지 못했습니다. 제거하거나 다시 선택해 주세요.",
+    "selectNodeToAttach": "파일을 첨부하려면 실행 노드를 선택해 주세요.",
+    "targetOptional": "실행 대상 (선택)",
+    "change": "변경 ›",
+    "targetLater": "실행 대상은 카드를 시작할 때 선택할 수 있습니다."
+  },
+  "target": {
+    "title": "실행 대상",
+    "choose": "실행 대상 선택",
+    "hint": "노드, 에이전트와 모델을 선택합니다",
+    "confirm": "실행 대상 확인"
+  },
+  "assignment": {
+    "title": "맡길 대상",
+    "modelUnavailable": "선택한 모델을 이 노드에서 사용할 수 없습니다."
+  },
+  "board": {
+    "cardMenu": "카드 메뉴",
+    "menu": "보드 메뉴",
+    "closeExpanded": "보드 확대 닫기",
+    "currentFolderTitle": "현재 폴더 · 카드",
+    "allTitle": "전체 · 카드",
+    "reload": "보드 다시 조회",
+    "moveCancelled": "카드 이동 취소",
+    "moveCancelledHint": "다른 단계의 레인 위에서 놓아 주세요."
+  },
+  "row": {
+    "summary": "{{title}} 카드 요약",
+    "detail": "{{title}} 카드 상세",
+    "latestReport": "최신 보고",
+    "latestInstruction": "최신 지시"
+  },
+  "postit": {
+    "pending": "카드 변경 중입니다.",
+    "assigneeDetail": "{{title}} 담당 상세",
+    "noActivity": "아직 지시나 보고가 없습니다."
+  },
+  "detail": {
+    "card": "카드",
+    "changeStatus": "상태 변경",
+    "changeFolder": "폴더 변경",
+    "changeAssignee": "담당 변경",
+    "changeNode": "노드 변경",
+    "changeModel": "모델 변경",
+    "noItems": "확인 항목이 없습니다.",
+    "settingsSaveFailed": "실행 설정을 저장하지 못했습니다."
+  },
+  "notes": {
+    "emptyBrief": "아직 경과가 없습니다."
+  },
+  "now": {
+    "latest": "최신 상황"
+  },
+  "question": {
+    "myInitial": "나",
+    "assigneeInitial": "담",
+    "attachment": "볼 것 {{index}}"
+  },
+  "report": {
+    "capture": "보고 캡처 {{index}}"
+  },
+  "statusMenu": {
+    "colorHeading": "카드 색상",
+    "moveHeading": "상태 이동",
+    "reload": "다시 조회",
+    "reloadCard": "카드 다시 조회",
+    "savingColor": "색상을 저장하는 중…",
+    "colorBack": "색상 선택 뒤로",
+    "moveTo": "{{status}}로 이동",
+    "close": "상태 메뉴 닫기"
+  },
+  "completed": {
+    "startPlaceholder": "시작일 YYYY-MM-DD",
+    "endPlaceholder": "종료일 YYYY-MM-DD",
+    "reload": "완료 카드 다시 조회"
+  },
+  "folder": {
+    "search": "폴더 검색",
+    "sessionInfo": "세션 정보",
+    "sessionLoading": "세션 상세를 불러오는 중입니다.",
+    "sessionError": "세션 상세를 불러오지 못했습니다.",
+    "closeSessionPanel": "세션 패널 닫기",
+    "linkChecking": "폴더 연결을 확인하는 중입니다.",
+    "linkError": "폴더 연결을 확인하지 못했습니다.",
+    "retryLink": "폴더 연결 다시 시도",
+    "unlinked": "이 세션은 폴더에 연결되어 있지 않아 세션 채팅만 표시합니다.",
+    "backToDetail": "상세로 돌아가기",
+    "closeChat": "챗 닫기",
+    "fileUrlError": "파일 주소를 불러오지 못했습니다.",
+    "fluxCard": "Flux 카드",
+    "fluxCardError": "Flux 카드를 불러오지 못했습니다."
+  },
+  "session": {
+    "requestedBy": "요청 {{name}}",
+    "delegated": "피위임 요청"
+  },
+  "error": {
+    "cardChange": "카드 변경 실패",
+    "commentSave": "커멘트 저장 실패",
+    "itemConfirm": "항목 확인 실패",
+    "chooseTarget": "노드·에이전트·모델을 선택하세요.",
+    "savedCardUnconfirmed": "저장된 카드를 확인하지 못했습니다.",
+    "executionSettingsRequired": "실행 설정을 보완하세요.",
+    "sameStage": "이미 이 단계입니다.",
+    "saving": "이 카드를 저장 중입니다.",
+    "moveCancelled": "카드 이동이 취소되었습니다.",
+    "statusChanged": "카드 상태가 바뀌었습니다. 최신 상태를 확인해 주세요.",
+    "missingCard": "저장 결과에 카드가 없습니다. 최신 상태를 다시 확인해 주세요.",
+    "noServer": "서버 연결 설정이 없습니다.",
+    "sessionCardLookup": "세션의 연결 카드를 확인하지 못했습니다. {{detail}}"
+  },
+  "pasReport": {
+    "window": "보고 창",
+    "noAgenda": "결재할 안건이 없어.",
+    "cardError": "카드를 불러오지 못했어.",
+    "retryCard": "카드 다시 시도",
+    "cardListError": "카드 목록을 불러오지 못해 진행 중과 보류함을 알 수 없어.",
+    "retryCardList": "카드 목록 다시 시도",
+    "originalRequest": "원 요청",
+    "spoken": "발언 기록",
+    "answerFailed": "답을 보내지 못했어.",
+    "notConnected": "서버에 연결되지 않았어.",
+    "snoozeFailed": "답변을 미루지 못했어.",
+    "unsnoozeFailed": "미루기를 풀지 못했어."
+  }
+}

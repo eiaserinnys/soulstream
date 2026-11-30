@@ -4,9 +4,11 @@ import {useCardStore} from '../store/cardStore';
 import type { ApiClient } from '../api/client';
 import type { CardStatus } from '../../../packages/wire-schema/generated/typescript/index';
 import type { CardDto, CardAssignment } from '../api/cardTypes';
-import { CARD_DEPENDENCY_START_TITLE, CardExecutionSettingsRequired, CardTransitionDeclined, cardDependencyStartMessage, cardExecutionState, cardWritePending, performCardTransition, subscribeCardWrites } from '../lib/card-transition';
+import { cardDependencyStartTitle, CardExecutionSettingsRequired, CardTransitionDeclined, cardDependencyStartMessage, cardExecutionState, cardWritePending, performCardTransition, subscribeCardWrites } from '../lib/card-transition';
 import { cardOperationId, useCardActions } from './useCardActions';
 import { captureAuthScope } from '../lib/auth-scope';
+import { translate } from '../i18n/appI18n';
+import { cardErrorText } from '../lib/card-server-error';
 
 export function useCardTransition(api: ApiClient | null, cardId: string) {
   const mounted = useRef(true);
@@ -17,16 +19,16 @@ export function useCardTransition(api: ApiClient | null, cardId: string) {
   const { run } = useCardActions(api,(cause)=>{
     if(cause instanceof CardExecutionSettingsRequired)setSettingsCard(cause.card);
     else if(cause instanceof CardTransitionDeclined)return;
-    else Alert.alert('카드 변경 실패',cause instanceof Error?cause.message:String(cause));
+    else Alert.alert(translate('app-cards:error.cardChange'),cardErrorText(cause));
   });
   const [error, setError] = useState<string | null>(null);
   const pending = useSyncExternalStore(subscribeCardWrites, () => cardWritePending(cardId), () => false);
   const execution = useSyncExternalStore(subscribeCardWrites, () => cardExecutionState(cardId), () => undefined);
   // 모든 running 전환(상태 메뉴, 상세 시작 단추, 보드 드래그)이 이 한 곳을 지난다.
   const confirmStart = (card: CardDto) => new Promise<boolean>(resolve => {
-    Alert.alert(CARD_DEPENDENCY_START_TITLE, cardDependencyStartMessage(card), [
-      { text: '취소', style: 'cancel', onPress: () => resolve(false) },
-      { text: '지금 시작', onPress: () => resolve(true) },
+    Alert.alert(cardDependencyStartTitle(), cardDependencyStartMessage(card), [
+      { text: translate('cards:cancel'), style: 'cancel', onPress: () => resolve(false) },
+      { text: translate('cards:startNow'), onPress: () => resolve(true) },
     ], { cancelable: true, onDismiss: () => resolve(false) });
   });
   const transition = (card: CardDto, next: CardStatus, reason?: string, isActive?: () => boolean) => {
@@ -38,17 +40,17 @@ export function useCardTransition(api: ApiClient | null, cardId: string) {
       try { return await performCardTransition(api, card, next, cardOperationId(), reason, () => mounted.current && (!isActive || isActive()), confirmStart); }
       catch (cause) {
         if (cause instanceof CardTransitionDeclined) declined.current = true;
-        if (!(cause instanceof CardExecutionSettingsRequired) && !(cause instanceof CardTransitionDeclined) && mounted.current && scope === captureAuthScope().generation && (!isActive || isActive())) setError(cause instanceof Error ? cause.message : String(cause));
+        if (!(cause instanceof CardExecutionSettingsRequired) && !(cause instanceof CardTransitionDeclined) && mounted.current && scope === captureAuthScope().generation && (!isActive || isActive())) setError(cardErrorText(cause));
         throw cause;
       }
     });
   };
   const saveSettingsAndExecute=async(value:CardAssignment)=>{
     if(!api||!settingsCard)return;
-    if(!value.nodeId||!value.agentId||!value.modelPreset)throw new Error('노드·에이전트·모델을 선택하세요.');
+    if(!value.nodeId||!value.agentId||!value.modelPreset)throw new Error(translate('app-cards:error.chooseTarget'));
     settingsKey.current??=cardOperationId();
     const saved=await api.saveCardExecutionSettings(settingsCard.id,value,settingsCard.version,settingsKey.current);
-    if(!saved.card)throw new Error('저장된 카드를 확인하지 못했습니다.');
+    if(!saved.card)throw new Error(translate('app-cards:error.savedCardUnconfirmed'));
     useCardStore.getState().putCard(saved.card);
     const result=await performCardTransition(api,saved.card,'running',cardOperationId());
     if(result.card)setSettingsCard(null);

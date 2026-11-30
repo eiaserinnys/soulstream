@@ -1,0 +1,165 @@
+{
+  "author": {
+    "assignee": "Assignee"
+  },
+  "item": {
+    "target": "Target: {{id}} {{title}}",
+    "targetUntitled": "Target: {{id}}"
+  },
+  "checkItem": {
+    "unconfirm": "Unconfirm",
+    "evidence": "Item {{id}} evidence {{index}}",
+    "saving": "Saving",
+    "confirmedGroup_one": "{{count}} confirmed item",
+    "confirmedGroup_other": "{{count}} confirmed items"
+  },
+  "composer": {
+    "comingSoonTitle": "Coming soon",
+    "comingSoonBody": "You can add attachments once an assignee session is connected.",
+    "sendComment": "Send comment",
+    "sendAnswer": "Send answer",
+    "releaseTarget": "Clear target",
+    "quickAssign": "Assign in one line",
+    "task": "Task to assign",
+    "assignCard": "Assign card",
+    "chooseTarget": "Choose folder, node, agent, and model",
+    "chooseAssignee": "Choose assignee",
+    "startPlaceholder": "What should we start?",
+    "collapse": "Collapse new chat input",
+    "startFailed": "Couldn’t start the session"
+  },
+  "create": {
+    "cancel": "Cancel card creation",
+    "saveFailed": "Couldn’t save the card. Your input is still here, so try saving again.",
+    "saveUnconfirmed": "Couldn’t confirm the save. Save the same content again to check the result.",
+    "folder": "Save to",
+    "chooseFolder": "Choose card folder",
+    "required": "Required",
+    "titlePlaceholder": "Title",
+    "request": "Request",
+    "uploadFailed": "Couldn’t upload the attachment. Remove it or choose it again.",
+    "selectNodeToAttach": "To attach files, choose a run node.",
+    "targetOptional": "Run target (optional)",
+    "change": "Change ›",
+    "targetLater": "Choose the run target when you start the card."
+  },
+  "target": {
+    "title": "Run target",
+    "choose": "Choose run target",
+    "hint": "Choose a node, agent, and model",
+    "confirm": "Confirm run target"
+  },
+  "assignment": {
+    "title": "Assign to",
+    "modelUnavailable": "This node can’t use the selected model."
+  },
+  "board": {
+    "cardMenu": "Card menu",
+    "menu": "Board menu",
+    "closeExpanded": "Close expanded board",
+    "currentFolderTitle": "This folder · Cards",
+    "allTitle": "All · Cards",
+    "reload": "Reload board",
+    "moveCancelled": "Card move canceled",
+    "moveCancelledHint": "Drop the card on another stage’s lane."
+  },
+  "row": {
+    "summary": "{{title}}, card summary",
+    "detail": "{{title}}, card details",
+    "latestReport": "Latest report",
+    "latestInstruction": "Latest instructions"
+  },
+  "postit": {
+    "pending": "The card is being changed.",
+    "assigneeDetail": "{{title}}, assignee details",
+    "noActivity": "No instructions or reports yet."
+  },
+  "detail": {
+    "card": "Card",
+    "changeStatus": "Change status",
+    "changeFolder": "Change folder",
+    "changeAssignee": "Change assignee",
+    "changeNode": "Change node",
+    "changeModel": "Change model",
+    "noItems": "No check items.",
+    "settingsSaveFailed": "Couldn’t save the execution settings."
+  },
+  "notes": {
+    "emptyBrief": "No progress yet."
+  },
+  "now": {
+    "latest": "Latest update"
+  },
+  "question": {
+    "myInitial": "Me",
+    "assigneeInitial": "A",
+    "attachment": "Item to review {{index}}"
+  },
+  "report": {
+    "capture": "Report screenshot {{index}}"
+  },
+  "statusMenu": {
+    "colorHeading": "Card color",
+    "moveHeading": "Change status",
+    "reload": "Reload",
+    "reloadCard": "Reload card",
+    "savingColor": "Saving color…",
+    "colorBack": "Back from color selection",
+    "moveTo": "Move to {{status}}",
+    "close": "Close status menu"
+  },
+  "completed": {
+    "startPlaceholder": "Start date YYYY-MM-DD",
+    "endPlaceholder": "End date YYYY-MM-DD",
+    "reload": "Reload completed cards"
+  },
+  "folder": {
+    "search": "Search folders",
+    "sessionInfo": "Session info",
+    "sessionLoading": "Loading session details…",
+    "sessionError": "Couldn’t load session details.",
+    "closeSessionPanel": "Close session panel",
+    "linkChecking": "Checking the folder link…",
+    "linkError": "Couldn’t check the folder link.",
+    "retryLink": "Retry folder link",
+    "unlinked": "This session isn’t linked to a folder, so only its chat is shown.",
+    "backToDetail": "Back to details",
+    "closeChat": "Close chat",
+    "fileUrlError": "Couldn’t load the file address.",
+    "fluxCard": "Flux card",
+    "fluxCardError": "Couldn’t load the Flux card."
+  },
+  "session": {
+    "requestedBy": "Requested by {{name}}",
+    "delegated": "Delegated request"
+  },
+  "error": {
+    "cardChange": "Couldn’t change the card",
+    "commentSave": "Couldn’t save the comment",
+    "itemConfirm": "Couldn’t confirm the item",
+    "chooseTarget": "Choose a node, agent, and model.",
+    "savedCardUnconfirmed": "Couldn’t confirm the saved card.",
+    "executionSettingsRequired": "Complete the execution settings.",
+    "sameStage": "The card is already at this stage.",
+    "saving": "This card is being saved.",
+    "moveCancelled": "The card move was canceled.",
+    "statusChanged": "The card status changed. Check its latest status.",
+    "missingCard": "The save result didn’t include the card. Check the latest status again.",
+    "noServer": "No server connection is set up.",
+    "sessionCardLookup": "Couldn’t check the card linked to this session. {{detail}}"
+  },
+  "pasReport": {
+    "window": "Report",
+    "noAgenda": "No decisions needed.",
+    "cardError": "Could not load the card.",
+    "retryCard": "Retry card",
+    "cardListError": "Could not load the cards in progress or on hold.",
+    "retryCardList": "Retry card list",
+    "originalRequest": "Original request",
+    "spoken": "From chat",
+    "answerFailed": "Could not send the answer.",
+    "notConnected": "Not connected to the server.",
+    "snoozeFailed": "Could not snooze.",
+    "unsnoozeFailed": "Could not unsnooze."
+  }
+}

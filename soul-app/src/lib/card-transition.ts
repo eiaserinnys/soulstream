@@ -6,7 +6,7 @@ import type { CardDetail, CardDto, CardExecutionResult, CardMutationResult } fro
 import { captureAuthScope, subscribeAuthScope } from './auth-scope';
 import { useCardStore } from '../store/cardStore';
 import { cardBoardStatusLabel } from '../../../packages/soul-ui/src/lib/card-board-status-labels';
-import { getAppLanguage, translateShared } from '../i18n/appI18n';
+import { getAppLanguage, translate, translateShared } from '../i18n/appI18n';
 import { cardExecutionRefusalMessage } from '../../../packages/soul-ui/src/cards/card-execution-refusal';
 import { cardDependencyStopReason, type CardDependency } from '../../../packages/wire-schema/src/card_dependency_display';
 
@@ -16,18 +16,18 @@ const states=new Map<string,CardExecutionState>();
 export const cardExecutionState=(id:string)=>states.get(id);
 /** 선행 카드 한 장의 상태 칩 글. 웹 cardDependencyStatus처럼 todo는 「드래프트」, 충족되지 않은 채 보관된 선행은 「보관됨」이다. */
 export function cardDependencyStatus(dep: CardDependency): { label: string; tone: 'error' | 'neutral' } {
-  return cardDependencyStopReason(dep) === 'archived' ? { label: '보관됨', tone: 'error' } : { label: cardBoardStatusLabel(dep.status, translateShared), tone: 'neutral' };
+  return cardDependencyStopReason(dep) === 'archived' ? { label: translate('cards:archived'), tone: 'error' } : { label: cardBoardStatusLabel(dep.status, translateShared), tone: 'neutral' };
 }
 export const cardDependencyLabel = (dep: CardDependency) => dep.number == null ? dep.title : `#${dep.number}`;
 export const unmetCardDependencies = (card: Pick<CardDto, 'dependsOn'>) => card.dependsOn?.filter(dep => !dep.met) ?? [];
-export const CARD_DEPENDENCY_START_TITLE = '선행 카드가 끝나지 않았습니다';
+export const cardDependencyStartTitle = () => translate('cards:dependenciesIncomplete');
 export function cardDependencyStartMessage(card: Pick<CardDto, 'dependsOn'>) {
   const names = unmetCardDependencies(card).map(dep => `${cardDependencyLabel(dep)}(${cardDependencyStatus(dep).label})`).join(', ');
-  return `${names}이 아직 충족되지 않았습니다. 기다리지 않고 지금 시작할까요?`;
+  return translate('cards:dependenciesStartPrompt', { dependencies: names });
 }
 /** 사용자가 시작 확인에서 취소했다. 실패가 아니므로 안내를 띄우지 않는다. */
-export class CardTransitionDeclined extends Error { constructor() { super('카드 시작을 취소했습니다.'); } }
-export class CardExecutionSettingsRequired extends Error {constructor(readonly card:CardDto){super('실행 설정을 보완하세요.');}}
+export class CardTransitionDeclined extends Error { constructor() { super('Card start declined by the user.'); } }
+export class CardExecutionSettingsRequired extends Error {constructor(readonly card:CardDto){super(translate('app-cards:error.executionSettingsRequired'));}}
 const writes = new Map<string,{next:CardStatus;promise:Promise<CardMutationResult>}>();
 const listeners = new Set<() => void>();
 export const cardWritePending = (id: string) => writes.has(id);
@@ -49,18 +49,18 @@ function apply(result:CardExecutionResult){
 async function execute(api:ApiClient,id:string,attempt:Attempt,scope:string):Promise<CardExecutionResult>{
   try{
     const result=await (attempt.requestId?api.getCardExecution(id,attempt.requestId):api.executeCard(id,attempt.version,attempt.key));
-    if(captureAuthScope().generation!==scope)throw new Error('카드 시작 확인이 취소되었습니다.');
+    if(captureAuthScope().generation!==scope)throw new Error(translate('cards:executionCheckCancelled'));
     attempt.requestId=result.execution.requestId;apply(result);
     if(result.execution.state==='pending'){
       if(!attempt.deadline){
         attempt.deadline=Date.now()+30000;
         attempt.timeout=setTimeout(()=>{
           clearTimeout(attempt.timer);
-          states.set(id,{phase:'delayed',message:'시작 확인이 지연되고 있습니다'});notify();
+          states.set(id,{phase:'delayed',message:translate('cards:executionDelayed')});notify();
         },30000);
       }
       const delayed=Date.now()>=attempt.deadline;
-      states.set(id,{phase:delayed?'delayed':'pending',message:delayed?'시작 확인이 지연되고 있습니다':'시작 중…'});
+      states.set(id,{phase:delayed?'delayed':'pending',message:translate(delayed?'cards:executionDelayed':'cards:starting')});
       if(!delayed)attempt.timer=setTimeout(()=>{
         if(captureAuthScope().generation!==scope||executionAttempts.get(id)!==attempt)return;
         void tracked(id,()=>execute(api,id,attempt,scope)).catch(()=>undefined);
@@ -83,19 +83,19 @@ function tracked(id:string,operation:()=>Promise<CardMutationResult>,next:CardSt
 }
 /** Only an unchanged selection is a no-op; workflow state does not restrict moves. */
 export function cardTransitionProblem(detail: CardDetail, next: CardStatus): string | null {
-  if (next !== 'running' && detail.card.status === next) return '이미 이 단계입니다.';
+  if (next !== 'running' && detail.card.status === next) return translate('app-cards:error.sameStage');
   return null;
 }
 export function performCardTransition(api: ApiClient, source: CardDto, next: CardStatus, operationId: string,
   reason?: string, isActive: () => boolean = () => true, confirmStart?: (card: CardDto) => Promise<boolean>):Promise<CardMutationResult> {
   const existing=writes.get(source.id);
-  if(existing)return next==='running'&&existing.next==='running'?existing.promise:Promise.reject(new Error('이 카드를 저장 중입니다.'));
+  if(existing)return next==='running'&&existing.next==='running'?existing.promise:Promise.reject(new Error(translate('app-cards:error.saving')));
   const scope = captureAuthScope().generation;
   return tracked(source.id,async()=>{
     const detail = await api.getCard(source.id);
-    if (!isActive() || captureAuthScope().generation !== scope) throw new Error('카드 이동이 취소되었습니다.');
+    if (!isActive() || captureAuthScope().generation !== scope) throw new Error(translate('app-cards:error.moveCancelled'));
     useCardStore.getState().putDetail(detail);
-    if (next !== 'running' && detail.card.status !== source.status) throw new Error('카드 상태가 바뀌었습니다. 최신 상태를 확인해 주세요.');
+    if (next !== 'running' && detail.card.status !== source.status) throw new Error(translate('app-cards:error.statusChanged'));
     const problem = cardTransitionProblem(detail, next);
     if (problem) throw new Error(problem);
     if(next==='running'){
@@ -103,16 +103,16 @@ export function performCardTransition(api: ApiClient, source: CardDto, next: Car
       if(!prior&&confirmStart&&unmetCardDependencies(card).length){
         const accepted=await confirmStart(card);
         if(!accepted)throw new CardTransitionDeclined();
-        if(!isActive()||captureAuthScope().generation!==scope)throw new Error('카드 이동이 취소되었습니다.');
+        if(!isActive()||captureAuthScope().generation!==scope)throw new Error(translate('app-cards:error.moveCancelled'));
       }
       if(!prior&&!card.assigneeSessionId&&(!card.nodeId||!card.assigneeAgentId||!card.modelPreset))throw new CardExecutionSettingsRequired(card);
       const attempt=prior??{key:operationId,version:card.version};
       clearTimeout(attempt.timer);clearTimeout(attempt.timeout);attempt.deadline=undefined;executionAttempts.set(card.id,attempt);
-      states.set(card.id,{phase:'pending',message:'시작 중…'});notify();
+      states.set(card.id,{phase:'pending',message:translate('cards:starting')});notify();
       return execute(api,card.id,attempt,scope);
     }
     const result = await api.setCardStatus(source.id, next, detail.card.version, operationId, reason?.trim() || undefined);
-    if (!result.card) throw new Error('저장 결과에 카드가 없습니다. 최신 상태를 다시 확인해 주세요.');
+    if (!result.card) throw new Error(translate('app-cards:error.missingCard'));
     return result;
   },next);
 }
