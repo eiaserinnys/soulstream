@@ -17,7 +17,7 @@ const catalogs: Record<string, unknown[]> = {
   "main-node": [
     preset("opus", "Opus", "claude"),
     preset("gpt-5", "GPT 5", "codex"),
-    preset("sol", "Sol", "codex", { reason: "quota_exhausted", reason_label: "7일 사용량 제한", resets_at: new Date(2030, 10, 28, 3, 20).toISOString() }),
+    preset("sol", "Sol", "codex", { reason: "quota_exhausted", reason_window: "seven_day", reason_label: "7일 사용량 제한", resets_at: new Date(2030, 10, 28, 3, 20).toISOString() }),
     preset("flash", "Flash", "antigravity"),
   ],
   "bare-node": [
