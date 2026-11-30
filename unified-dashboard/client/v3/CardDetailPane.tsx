@@ -51,6 +51,9 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
  const catalogAssignee=useDashboardStore(s=>s.catalog?.sessionList?.find(session=>session.agentSessionId===card?.assigneeSessionId));
  const {user}=useAuth();
  const scroll=useRef<HTMLDivElement>(null);
+ const followTimeline=useRef(true);
+ const userScrolling=useRef(false);
+ const scrollGeometry=useRef({top:0,height:0,viewport:0});
  const previousTimeline=useRef<{cardId:string;tab:string;questions:number;reports:number;comments:number}|null>(null);
  const dock=useRef<HTMLDivElement>(null);
  const surface=useRef<HTMLElement>(null);
@@ -97,9 +100,24 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
  useEffect(()=>{
   if(!scroll.current)return;
   const previous=previousTimeline.current;
-  if(tab==="comments"&&(!previous||previous.cardId!==cardId||previous.tab!==tab||questionCount>previous.questions||reportCount>previous.reports||commentCount>previous.comments))scroll.current.scrollTop=scroll.current.scrollHeight;
+  const entering=tab==="comments"&&(!previous||previous.cardId!==cardId||previous.tab!==tab);
+  if(entering)followTimeline.current=true;
+  if(tab==="comments"&&(entering||followTimeline.current&&(questionCount>previous!.questions||reportCount>previous!.reports||commentCount>previous!.comments)))scroll.current.scrollTop=scroll.current.scrollHeight;
   previousTimeline.current={cardId,tab,questions:questionCount,reports:reportCount,comments:commentCount};
  },[cardId,tab,cardAvailable,questionCount,reportCount,commentCount]);
+ useLayoutEffect(()=>{
+  const element=scroll.current;
+  if(!element||tab!=="comments"||typeof ResizeObserver==="undefined")return;
+  const follow=()=>{if(followTimeline.current)element.scrollTop=element.scrollHeight;};
+  const observer=new ResizeObserver(follow);
+  observer.observe(element);
+  if(element.firstElementChild)observer.observe(element.firstElementChild);
+  follow();
+  return()=>observer.disconnect();
+ },[cardId,tab,cardAvailable]);
+ useLayoutEffect(()=>{
+  if(tab==="comments"&&followTimeline.current&&scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;
+ },[tab,dockHeight]);
  useEffect(()=>{
   if(!sentNotice)return;
   const timer=window.setTimeout(()=>setSentNotice(false),6000);
@@ -214,9 +232,17 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
    </Button>)}</div></section></div>:null}
   {card.now?<div key={cardId} className="v3-detail-gutter v3-card-now-slot"><CardNowPanel now={card.now} nowHistory={detail?.nowHistory} itemsCount={card.items?.length??0} activeCount={itemSummary.activeCount} onComplete={()=>void complete()} pending={pending||execution?.phase==='pending'}/></div>:null}
   <div className="v3-detail-gutter v3-card-tabs"><DetailTabs id={tabId} label={t("cards.viewCard")} panelId={`${tabId}-panel`} variant="card" tabs={tabs} value={tab} onChange={changeTab}/></div>
-  {execution && execution.phase!=="pending"?<p role={execution.phase==="error"?"alert":"status"} className="v3-card-error">{execution.message}</p>:null}
-  {error?<p role="alert" className="v3-card-error">{error}</p>:null}
-  <div className="v3-detail-scroll v3-card-panel-scroll v3-detail-gutter" data-card-active-tab={tab} ref={scroll} style={dockStyle} role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${tab}`}>
+  {execution && execution.phase!=="pending"?<p role={execution.phase==="error"?"alert":"status"} className="v3-card-error" data-v3-selectable-content="true">{execution.message}</p>:null}
+  {error?<p role="alert" className="v3-card-error" data-v3-selectable-content="true">{error}</p>:null}
+  <div className="v3-detail-scroll v3-card-panel-scroll v3-detail-gutter" data-card-active-tab={tab} ref={scroll} style={dockStyle} role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${tab}`} onScroll={event=>{
+   if(tab!=="comments")return;
+   const el=event.currentTarget,previous=scrollGeometry.current;
+   if(el.scrollHeight-el.clientHeight-el.scrollTop<=1){followTimeline.current=true;userScrolling.current=false;}
+   else if(userScrolling.current&&el.scrollHeight===previous.height&&el.clientHeight===previous.viewport&&el.scrollTop<previous.top-1)followTimeline.current=false;
+   scrollGeometry.current={top:el.scrollTop,height:el.scrollHeight,viewport:el.clientHeight};
+  }} onWheel={event=>{userScrolling.current=true;if(event.deltaY<0)followTimeline.current=false;}}
+   onTouchStart={()=>{userScrolling.current=true;}} onPointerDown={event=>{if(event.target===event.currentTarget)userScrolling.current=true;}}
+   onKeyDown={event=>{if(["ArrowUp","PageUp","Home"].includes(event.key)){userScrolling.current=true;followTimeline.current=false;}}}>
    <div className="v3-task-detail-content">
     <section className="v3-detail-section" data-card-tab-panel="items" hidden={tab!=="items"}>
      <CardCheckItems key={cardId} items={card.items} pendingConfirmations={pendingConfirmations} onConfirmChange={confirmItem} onTargetItem={chooseTargetItem}/>

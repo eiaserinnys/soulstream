@@ -38,6 +38,14 @@ function item(id: number, display: CardCheckItem['display'], overrides: Partial<
     from: null, createdAt: '', reportedAt: null, display, ...overrides };
 }
 
+test('결과와 바뀐 이유는 한국어 낱말 단위로 줄을 바꾼다', () => {
+  const screen = render(<CardCheckItems items={[item(1, 'changed')]}
+    pendingConfirmations={{}} initiallyConfirmedIds={[]} newlyConfirmedIds={[]}
+    onConfirm={jest.fn()} onSetTarget={jest.fn()} onRecentConfirmation={jest.fn()} paneWidth={375} />);
+  expect(screen.getByText('확인할 결과').props.lineBreakStrategyIOS).toBe('hangul-word');
+  expect(screen.getByText('다시 확인한 이유').props.lineBreakStrategyIOS).toBe('hangul-word');
+});
+
 test('서버 display 일곱 값을 그대로 표시하고 확인·고칠 점 조작을 항목에 연결한다', async () => {
   const onConfirm = jest.fn().mockResolvedValue(true);
   const onSetTarget = jest.fn();

@@ -53,9 +53,9 @@ export function CardCheckItemRow({item,checked,pending,expanded,onConfirmChange,
     </button>}
    </div>
    {showBody?<div className="v3-card-check-item-body">
-    {display==="changed"&&item.reopened?<p className="v3-card-check-item-reopened"><strong>{t("cards.changedAfterConfirmation")}</strong><span>{item.reopened}</span></p>:null}
-    {item.result?<p className="v3-card-check-item-result">{item.result}</p>:null}
-    {item.caveat?<p className="v3-card-check-item-caveat"><TriangleAlert className="h-3 w-3" aria-hidden="true"/><span>{item.caveat}</span></p>:null}
+    {display==="changed"&&item.reopened?<p className="v3-card-check-item-reopened" data-v3-selectable-content="true"><strong>{t("cards.changedAfterConfirmation")}</strong><span>{item.reopened}</span></p>:null}
+    {item.result?<p className="v3-card-check-item-result" data-v3-selectable-content="true">{item.result}</p>:null}
+    {item.caveat?<p className="v3-card-check-item-caveat" data-v3-selectable-content="true"><TriangleAlert className="h-3 w-3" aria-hidden="true"/><span>{item.caveat}</span></p>:null}
     {images.length>0||missingEvidence?<div className="v3-card-check-item-evidence" data-evidence-type="image">
      {images.map((evidence,index)=>{
       const key=evidence.attachment_id?`${evidence.attachment_id}:${index}`:`${evidence.url}:${index}`;

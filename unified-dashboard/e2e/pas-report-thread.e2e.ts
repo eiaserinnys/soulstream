@@ -247,6 +247,19 @@ async function noHorizontalOverflow(page: Page) {
   expect(overflow).toEqual([]);
 }
 
+test('카드 확인 항목 공용 보고 창 캡처', async ({page}) => {
+  await openScreen(page, 1440, 'light');
+  await openWindow(page);
+  await pick(page, ID.review);
+  const items=dialogOf(page).locator('.pas-rt-items');
+  await expect(items).toBeVisible();
+  await items.scrollIntoViewIfNeeded();
+  if (process.env.CARD2042_SHOTS) {
+    mkdirSync(process.env.CARD2042_SHOTS, {recursive:true});
+    await page.screenshot({path:path.join(process.env.CARD2042_SHOTS,'pas-thread-items.png'),animations:'disabled'});
+  }
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`1440 ${theme}: 레일 묶음, 안건 종류별 결재 단추, 맨 아래에서 시작`, async ({ page }) => {
     await openScreen(page, 1440, theme);
