@@ -148,7 +148,7 @@ const EXPECTED_PRESETS: Record<string, PresetExpectation> = {
     model: "sonnet",
     supported_efforts: CLAUDE_EFFORTS,
     default_effort: "xhigh",
-    env: CLAUDE_ENV,
+    env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "400000", ...CLAUDE_ENV },
   },
   "claude-sonnet-trusted": {
     label: "Claude - Sonnet (상자 안으로 되돌림)",
@@ -156,7 +156,7 @@ const EXPECTED_PRESETS: Record<string, PresetExpectation> = {
     model: "sonnet",
     supported_efforts: CLAUDE_EFFORTS,
     default_effort: "xhigh",
-    env: CLAUDE_ENV,
+    env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "400000", ...CLAUDE_ENV },
   },
   "claude-opus": {
     label: "Claude - Opus",
