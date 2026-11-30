@@ -2,7 +2,7 @@
   "sessionCard": {
     "needsReply": "要返信",
     "needsReview": "要レビュー",
-    "reviewButton": "要レビュー",
+    "reviewButton": "要確認",
     "acknowledgeResult": "レビュー結果を確認",
     "acknowledgeHint": "このセッションの結果を確認済みにします"
   },
@@ -12,7 +12,7 @@
     "failed": "レビューを確認できませんでした",
     "acknowledged": "確認済みにしました。",
     "alreadyAcknowledged": "この結果は確認済みです。",
-    "invalidResponse": "サーバーのレビュー確認の応答形式が正しくありません。",
+    "invalidResponse": "レビュー確認へのサーバー応答の形式が正しくありません。",
     "requestFailed": "レビューを確認できませんでした（{{status}}）。"
   },
   "api": {
@@ -23,7 +23,7 @@
     "automatic": "自動更新中"
   },
   "report": {
-    "expandHint": "押すと展開します",
+    "expandHint": "タップすると展開します",
     "cardLinkMissing": "リンク先のカードが見つかりません。",
     "reloadCard": "カードを再読み込み"
   },

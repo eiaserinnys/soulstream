@@ -10,7 +10,7 @@
     "networkError": "网络错误",
     "checkConnection": "请检查连接后重试。",
     "failed": "审核确认失败",
-    "acknowledged": "已标记为确认。",
+    "acknowledged": "已确认。",
     "alreadyAcknowledged": "此结果已确认过。",
     "invalidResponse": "服务器返回的审核确认响应格式不正确。",
     "requestFailed": "审核确认失败（{{status}}）。"
@@ -25,10 +25,10 @@
   "report": {
     "expandHint": "点按即可展开",
     "cardLinkMissing": "找不到关联的卡片。",
-    "reloadCard": "重新读取卡片"
+    "reloadCard": "重新加载卡片"
   },
   "taskList": {
-    "reload": "重新读取任务列表"
+    "reload": "重新加载任务列表"
   },
   "search": {
     "includeScope": "包含范围",
