@@ -41,10 +41,12 @@ describe("machine card items", () => {
       { state: "done", result: "확인 완료", verdict }, at)[0]!;
     expect(addCardItem([...pending, passed, { ...passed, id: 7 }], "새 결과", source, at)).toHaveLength(8);
     const retained = reportCardItem([passed], 6, { state:"done", result:"다시 확인" }, at)[0]!;
-    expect(retained.verdict).toEqual(verdict);
-    expect(reportCardItem([retained], 6, { state:"doing", check:"eye" }, at)[0]).toMatchObject({check:"eye"});
-    expect(reportCardItem([retained], 6, { state:"doing", verdict }, at)[0]?.verdict).toBeUndefined();
-    expect(reportCardItem([retained], 6, { state:"dropped", result:"요청 제외" }, at)[0]?.verdict).toBeUndefined();
+    const reopened = reportCardItem([{ ...passed, fixOpen:1 }], 6, { state:"done", result:"다시 확인" }, at)[0]!;
+    expect((serializeCardRow({items:[reopened]}).items as Record<string,unknown>[])[0]).toMatchObject({display:"reported",machinePassed:false});
+    expect(retained.verdict).toBeUndefined();
+    expect(reportCardItem([passed], 6, { state:"doing", check:"eye" }, at)[0]).toMatchObject({check:"eye"});
+    expect(reportCardItem([passed], 6, { state:"doing", verdict }, at)[0]?.verdict).toBeUndefined();
+    expect(reportCardItem([passed], 6, { state:"dropped", result:"요청 제외" }, at)[0]?.verdict).toBeUndefined();
   });
 
   it("rejects non-hex commits in verdict input", () => {

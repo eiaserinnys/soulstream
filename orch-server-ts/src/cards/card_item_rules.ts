@@ -220,7 +220,7 @@ export function reportCardItem(current: readonly CardItem[], itemId: number, inp
     ...(input.state === "done" ? { rev: existing.rev + 1, reportedAt: at, fixOpen: 0 } : {}),
     ...(input.state === "dropped" ? { reportedAt: at } : {}),
   };
-  if (input.state !== "done") delete updated.verdict;
+  if (input.state !== "done" || input.verdict === undefined) delete updated.verdict;
   return replaceItem(current, index, updated);
 }
 
