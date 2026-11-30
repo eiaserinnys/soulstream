@@ -8,7 +8,7 @@ import {
 } from "../src/node/agent_profile_routes.js";
 import { executeMcpTool } from "../src/mcp/tool_executor.js";
 import type { McpCallContext, McpHostOptions } from "../src/mcp/types.js";
-import { ModelPresetAvailabilityError } from "../src/model/model_preset_availability.js";
+import { ModelPresetAvailabilityError, resolvePresetAvailability } from "../src/model/model_preset_availability.js";
 
 // Same executeMcpTool/provider seam as mcp-external-llm.test.ts. No DB or live node.
 const callerInfo = { source: "agent", agent_node: "node-test", agent_id: "codex-default", email: "owner@example.com" };
@@ -126,6 +126,18 @@ describe("list_node_model_presets", () => {
       { id: "kimi-3", label: "Kimi - 3", backend: "claude", available: false, reason: "env_unresolved", reason_label: "키 미설정", resets_at: null, usage_warning: false, weekly_headroom: null },
       compactOpus,
     ] });
+  });
+  it("화면용 한도 창과 한도 이름은 기본 응답에 싣지 않는다", async () => {
+    const preset = resolvePresetAvailability("node-remote",
+      { id: "claude-opus", label: "Claude - Opus", backend: "claude", available: true, usage_provider: "claude" },
+      { generatedAt: "2026-07-28T03:00:00.000Z", collectedAt: null, nodes: [] },
+      new Date("2026-07-28T03:00:00.000Z"),
+      { rejectedUntil: "2099-01-01T00:00:00.000Z", rateLimitType: "five_hour", observedAt: "2026-07-28T03:00:00.000Z" });
+    expect(preset).toMatchObject({ reason_window: "five_hour", quota_label: null });
+    const listed = await listPresets([preset], {}) as { model_presets: Record<string, unknown>[] };
+    expect(listed.model_presets[0]).toEqual({ id: "claude-opus", label: "Claude - Opus", backend: "claude", available: false,
+      reason: "limit_rejected", reason_label: "5시간 한도 거부 중", resets_at: "2099-01-01T00:00:00.000Z", usage_warning: false,
+      weekly_headroom: expect.anything() });
   });
   it("preset_ids로 고른 항목만 반환", async () => {
     expect(await listPresets(fullPresets(), { preset_ids: ["claude-opus"] })).toEqual({ model_presets: [compactOpus] });

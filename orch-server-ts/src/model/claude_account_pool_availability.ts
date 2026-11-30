@@ -87,8 +87,7 @@ export function resolveClaudePoolAvailability(
     return {
       ...base,
       available: false,
-      reason: "limit_rejected",
-      reason_label: rejectionReasonLabel(null),
+      ...limitRejectionReason(null),
       resets_at: pool.earliest_available_at,
       usage_warning: stale,
     };
@@ -197,8 +196,7 @@ function rejectedPreset(
   return {
     ...base,
     available: false,
-    reason: "limit_rejected",
-    reason_label: rejectionReasonLabel(reason),
+    ...limitRejectionReason(reason),
     resets_at: finiteRecoveries[0] ?? null,
     usage_warning: stale,
   };
@@ -213,12 +211,12 @@ function laterReset(sourceReset: string | null, memoryReset: string | null): str
   return sourceTime >= memoryTime ? sourceReset : memoryReset;
 }
 
-export function rejectionReasonLabel(rateLimitType: string | null): string {
-  if (rateLimitType === "five_hour") return "5시간 한도 거부 중";
-  if (rateLimitType === "seven_day" || rateLimitType?.startsWith("seven_day_")) {
-    return "7일 한도 거부 중";
-  }
-  return "한도 거부 중";
+export function limitRejectionReason(rateLimitType: string | null) {
+  const window: ModelPresetAvailability["reason_window"] = rateLimitType === "five_hour"
+    ? "five_hour"
+    : rateLimitType === "seven_day" || rateLimitType?.startsWith("seven_day_") ? "seven_day" : null;
+  const label = window === "five_hour" ? "5시간 한도 거부 중" : window === "seven_day" ? "7일 한도 거부 중" : "한도 거부 중";
+  return { reason: "limit_rejected" as const, reason_label: label, reason_window: window, quota_label: null };
 }
 
 function isLiveRejection(
