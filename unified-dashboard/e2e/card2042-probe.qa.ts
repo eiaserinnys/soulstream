@@ -264,8 +264,8 @@ for(const width of [1440,390])test(`probe ${width} ${sendMode}${mode} delay ${im
   await detail.locator('[data-card-tab-panel=comments] [data-item-id="1"] .v3-card-check-item-target').evaluate((el:HTMLElement)=>el.click());
   await page.waitForTimeout(500);const target=await sample();result.target=target;expect(target.shortBy).toBeLessThanOrEqual(1);expect(target.lastHiddenByDock).toBe(0);
   await detail.locator('input[type=file]').setInputFiles({name:'evidence.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf9sAAAAASUVORK5CYII=','base64')});
-  await page.waitForTimeout(500);const attachment=await sample();result.attachment=attachment;expect(attachment.shortBy).toBeLessThanOrEqual(1);expect(attachment.lastHiddenByDock).toBe(0);
-  await scroll.hover();await page.mouse.wheel(0,-300);await page.waitForTimeout(400);const beforeUp=await sample();
+  await expect.poll(async()=>{const value=await sample();return value.shortBy<=1&&value.lastHiddenByDock===0;}).toBe(true);const attachment=await sample();result.attachment=attachment;expect(attachment.shortBy).toBeLessThanOrEqual(1);expect(attachment.lastHiddenByDock).toBe(0);
+  await scroll.hover();await page.mouse.wheel(0,-300);await expect.poll(async()=>(await sample()).shortBy).toBeGreaterThanOrEqual(300);const beforeUp=await sample();
   await detail.locator('[aria-label="커멘트 대상 해제"]').click();await page.waitForTimeout(500);const afterUp=await sample();result.readingUp={before:beforeUp,after:afterUp};expect(Math.abs(afterUp.scrollTop-beforeUp.scrollTop)).toBeLessThanOrEqual(1);
   for(const [name,re] of [['items',/^확인 항목/],['sessions',/^세션/],['notes',/^노트/]] as const){
    await detail.getByRole('tab',{name:re}).click();await page.waitForTimeout(400);

@@ -8,22 +8,22 @@ import { DisclosureIcon } from '../DisclosureIcon';
 import { CardTextMeasure } from './CardTextMeasure';
 import { formatCardTime } from '../../lib/card-check-item-summary';
 
-export function CardProgress({ entries, latest }: { entries: CardProgressEntry[]; latest: boolean }) {
+export function CardProgress({ entries, latest, onToggleExpanded }: { entries: CardProgressEntry[]; latest: boolean; onToggleExpanded?(): void }) {
   const t = useTokens();
   const { t: translate } = useTranslation();
   const [open, setOpen] = useState(latest);
   useEffect(() => setOpen(latest), [latest]);
   const label = translate('cards:progressCount', { count: entries.length });
   return <View style={{ gap: t.uiSpacing.xs }}>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} onPress={() => setOpen(value => !value)} style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: t.uiSpacing.lg, minHeight: t.hitTarget.min }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} onPress={() => { onToggleExpanded?.(); setOpen(value => !value); }} style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: t.uiSpacing.lg, minHeight: t.hitTarget.min }}>
       <View style={{ position: 'absolute', left: 0 }}><DisclosureIcon expanded={open} size={t.foundation.typography.meta.fontSize} color={t.colors.textSecondary} /></View>
       <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{label}</Text>
     </Pressable>
-    {open ? entries.map(entry => <ProgressEntry key={`${entry.sessionId}:${entry.eventId}`} entry={entry} />) : null}
+    {open ? entries.map(entry => <ProgressEntry key={`${entry.sessionId}:${entry.eventId}`} entry={entry} onToggleExpanded={onToggleExpanded} />) : null}
   </View>;
 }
 
-function ProgressEntry({ entry }: { entry: CardProgressEntry }) {
+function ProgressEntry({ entry, onToggleExpanded }: { entry: CardProgressEntry; onToggleExpanded?(): void }) {
   const t = useTokens();
   const { t: translate } = useTranslation();
   const [expanded, setExpanded] = useState(false);
@@ -33,7 +33,7 @@ function ProgressEntry({ entry }: { entry: CardProgressEntry }) {
     <View><CardTextMeasure text={entry.text} onOverflow={setOverflowing} paused={expanded} />
       <CardRequestView request={entry.text} numberOfLines={expanded ? undefined : 3} />
     </View>
-    {overflowing ? <Pressable accessibilityRole="button" accessibilityLabel={translate(expanded ? 'cards:progressCollapse' : 'cards:progressShowMore')} onPress={() => setExpanded(value => !value)}
+    {overflowing ? <Pressable accessibilityRole="button" accessibilityLabel={translate(expanded ? 'cards:progressCollapse' : 'cards:progressShowMore')} onPress={() => { onToggleExpanded?.(); setExpanded(value => !value); }}
       style={{ minWidth: t.hitTarget.min, minHeight: t.hitTarget.min, alignSelf: 'flex-start', justifyContent: 'center' }}>
       <Text style={{ ...t.foundation.typography.meta, color: t.colors.link }}>{translate(expanded ? 'cards:collapse' : 'cards:showMore')}</Text>
     </Pressable> : null}

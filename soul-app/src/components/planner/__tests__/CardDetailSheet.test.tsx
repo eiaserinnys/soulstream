@@ -166,6 +166,40 @@ test('작업 이력 끝에서 보고나 항목을 펼치면 끝으로 끌려가�
   screen.unmount();
 });
 
+test('작업 이력 끝에서 경과 묶음이나 경과 더 보기를 눌러도 끝으로 끌려가지 않는다', async () => {
+  const scrollToEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd').mockImplementation(() => {});
+  const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+  const milestone = (id: string, at: string) => ({ id, at, text: id, ask: null, turn: 'agent' as const });
+  const a = milestone('이전 이정표', '2026-10-01T01:00:00Z'), b = milestone('최근 이정표', '2026-10-01T02:00:00Z');
+  const entry = (id: number, at: string) => ({ sessionId: 's1', eventId: id, startedAt: at, at, text: `경과 ${id}`, truncated: false });
+  const withProgress = { ...detail, nowHistory: [a, b], progress: { cardId: card.id, sessionIds: ['s1'],
+    bundles: [{ milestone: a, entries: [1, 2, 3, 4, 5, 6].map(id => entry(id, a.at)) }, { milestone: b, entries: [entry(7, b.at)] }] } };
+  const screen = render(<CardDetailContent api={{ getCard: jest.fn().mockResolvedValue(withProgress) } as any} cardId={card.id} onClose={jest.fn()} />);
+  await waitFor(() => expect(screen.getByLabelText('경과 6건')).toBeTruthy());
+  const scroll = screen.getByTestId('card-detail-scroll');
+  const atEnd = (content: number) => act(() => scroll.props.onScroll({ nativeEvent: { contentOffset: { x: 0, y: content - 600 }, contentSize: { width: 390, height: content }, layoutMeasurement: { width: 390, height: 600 } } }));
+  const grow = async (content: number) => {
+    await settleTimers();
+    scrollToEnd.mockClear();
+    scrollTo.mockClear();
+    act(() => scroll.props.onContentSizeChange(390, content));
+    await settleTimers();
+  };
+  act(() => scroll.props.onContentSizeChange(390, 1200));
+  act(() => scroll.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 600 } } }));
+  atEnd(1200);
+  fireEvent.press(screen.getByLabelText('경과 6건'));
+  await grow(1600);
+  expect(scrollToEnd).not.toHaveBeenCalled();
+  expect(scrollTo).not.toHaveBeenCalled();
+  atEnd(1600);
+  for (const measure of screen.getAllByTestId('card-text-measure', { includeHiddenElements: true })) fireEvent(measure, 'textLayout', { nativeEvent: { lines: [{}, {}, {}, {}] } });
+  fireEvent.press(screen.getAllByLabelText('경과 더 보기')[0]);
+  await grow(1700);
+  expect(scrollToEnd).not.toHaveBeenCalled();
+  screen.unmount();
+});
+
 test('작업 이력에서 항목 결과와 그림을 보고 확인한다', async () => {
   const reported = { ...checkItem(8, 'reported'), result: '작업 결과', evidence: [{ type: 'image' as const, url: 'https://example.test/photo.png', label: '검수 화면' }] };
   const current = { ...card, items: [reported] };
