@@ -1,4 +1,5 @@
 import { CardExecutionService, confirmedCommandFailure, type ExecutionInput } from "./card_execution_service.js";
+import { cardExecutionSettingsRequired, cardSettingsRefusal } from "./card_execution_refusal.js";
 import { PendingNodeCommandRejectedError } from "../node/pending_commands.js";
 import { buildCardPrompt } from "./card_prompt.js";
 import { prepareCardAttachmentInput } from "./card_attachment_paths.js";
@@ -514,12 +515,13 @@ export async function createCardDispatchRuntime(options: {
     }
   };
   const validateTarget = async (target: import("./card_execution_service.js").ExecutionTarget) => {
+      if(!target.nodeId || !target.agentId || !target.modelPreset)
+        throw cardExecutionSettingsRequired("폴더·노드·에이전트·모델을 선택한 뒤 실행하세요.",{reason:"settings_missing"});
       try{
-      if(!target.nodeId || !target.agentId || !target.modelPreset) throw Object.assign(new Error("폴더·노드·에이전트·모델을 선택한 뒤 실행하세요."),{statusCode:422});
       const selection=options.router.selectNodeForCreate({nodeId:target.nodeId,profileId:target.agentId,modelPresetId:target.modelPreset});
       options.availability.requireAvailable(target.nodeId,selection.modelPresetId!);
       return {nodeId:target.nodeId,agentId:selection.profileId,modelPreset:selection.modelPresetId!};
-      }catch(error){throw Object.assign(new Error(error instanceof Error?error.message:String(error)),{statusCode:422,code:"CARD_EXECUTION_SETTINGS_REQUIRED"});}
+      }catch(error){throw cardExecutionSettingsRequired(error instanceof Error?error.message:String(error),cardSettingsRefusal(error,target));}
   };
   const executionService=new CardExecutionService({sql:await resolveSql(),cards:await serviceProvider(),
     validate: card => validateTarget({nodeId:card.node_id ?? "",agentId:card.assignee_agent_id ?? "",modelPreset:card.model_preset}),

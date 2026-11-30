@@ -10,7 +10,7 @@ import {
   type PersistentSessionResource,
 } from '../../api/client';
 import type { ModelPresetAvailability } from '../../../../packages/soul-ui/src/lib/model-preset-availability';
-import { formatModelPresetUnavailableReason } from '../sheets/newSessionSelection';
+import { formatModelPresetUnavailableReason, modelPresetReason } from '../sheets/newSessionSelection';
 import type { PersistentTurnUsageMode } from '../../../../packages/wire-schema/src/persistent_session_settings';
 import type { PersistentSessionSettingsPatch } from '../../api/persistentSessionEndpoints';
 import { useSessionStore } from '../../store/sessionStore';
@@ -227,7 +227,8 @@ export function PersistentSessionEditor({
     if (id === draft.modelPreset) return;
     const preset = presets.find((item) => item.id === id);
     if (preset && !preset.available) {
-      setModelError(translate('app-settings:persistentSessionViews.value1IsUnavailableValue2', { value1: preset.label, value2: preset.reason_label ? `: ${preset.reason_label}` : '.' }));
+      const reason = modelPresetReason(preset);
+      setModelError(translate('app-settings:persistentSessionViews.value1IsUnavailableValue2', { value1: preset.label, value2: reason ? `: ${reason}` : '.' }));
       return;
     }
     setModelError(null);

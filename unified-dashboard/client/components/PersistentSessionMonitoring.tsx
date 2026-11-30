@@ -3,7 +3,7 @@ import { adminTranslation, dashboardLanguage } from "./config/admin-translation"
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, FrameLoading } from "@seosoyoung/soul-ui";
-import type { ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
+import { providerQuotaName, type ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
 import { pairTurnUsage } from "@seosoyoung/soul-ui/lib/persistent-turn-usage";
 import { formatTurnUsageCaptionTitle } from "@seosoyoung/soul-ui/lib/turn-usage-format";
 import { HISTORY_PAGE_SIZE } from "@seosoyoung/soul-ui/components/chat/useMessageHistoryBuffer";
@@ -285,10 +285,11 @@ export function persistentSessionQuotaRows(resource: PersistentSession, presets:
       group.resetsAt ? t("jobs.monitoring.resets", { time: displayTime(group.resetsAt, locale) }) : null,
       group.observedAt ? t("jobs.monitoring.observed", { time: displayTime(group.observedAt, locale) }) : null,
     ].filter(Boolean).join(" · ");
+    const quotaName = language === "ko" ? group.quotaLabel : providerQuotaName(group.quotaLabel);
     return {
       key,
       label: `${provider} · ${group.roles.join("·")}`,
-      value: t("jobs.monitoring.quotaHeadroom", { window: group.quotaLabel ?? t("jobs.monitoring.sevenDays"), percent: percentFormat.format(group.headroom) }),
+      value: t("jobs.monitoring.quotaHeadroom", { window: quotaName ?? t("jobs.monitoring.sevenDays"), percent: percentFormat.format(group.headroom) }),
       description: metadata,
     };
   });

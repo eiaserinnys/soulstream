@@ -480,6 +480,26 @@ describe("card MCP execution", () => {
     expect(result.content[0]?.text).toContain("카드 card-1는 드래프트로 만들어졌지만 실행하지 못했습니다: 실행 설정이 없습니다.");
     expect(result.content[0]?.text).toContain("run_card로 실행하세요.");
   });
+  it("keeps card tool failure text unchanged when the route body carries a screen reason", async () => {
+    const h = cardHarness();
+    h.service.getCard.mockResolvedValue({ card: { ...h.card, status: "todo" }, reports: [], questions: [], comments: [], sessions: [], notes: [], nowHistory: [] });
+    const message = "Model preset 'm' is unavailable on node n: 키 미설정";
+    const refused = Object.assign(new Error(message), {
+      statusCode: 422, code: "CARD_EXECUTION_SETTINGS_REQUIRED", reason: "model_preset_unavailable",
+      params: { preset_id: "m", node_id: "n", availability_reason: "env_unresolved", reason_window: null, quota_label: null, resets_at: null },
+    });
+    expect(cardRouteErrorResponse(refused).body.detail.error).toEqual({
+      code: "CARD_EXECUTION_SETTINGS_REQUIRED", message, reason: "model_preset_unavailable", params: refused.params });
+    h.executor.execute.mockRejectedValue(refused);
+
+    const run = await call(h.options, "run_card", { card_id: "card-1", caller_session_id: "session-1" });
+    expect(run).toEqual({ isError: true, content: [{ type: "text", text: message }],
+      structuredContent: { error: message, code: "CARD_EXECUTION_SETTINGS_REQUIRED" } });
+    const created = await call(h.options, "create_card", { folder_id: "folder-1", title: "제목", request: "원문", run: true, caller_session_id: "session-1" });
+    const text = `카드 card-1는 드래프트로 만들어졌지만 실행하지 못했습니다: ${message}. 설정을 확인한 뒤 run_card로 실행하세요.`;
+    expect(created).toEqual({ isError: true, content: [{ type: "text", text }],
+      structuredContent: { error: text, code: "CARD_EXECUTION_SETTINGS_REQUIRED" } });
+  });
   it("creates and executes a card for an external principal as a sessionless LLM actor", async () => {
     const h = cardHarness();
     h.service.getCard.mockResolvedValue({ card: { ...h.card, status: "todo" }, reports: [], questions: [], comments: [], sessions: [], notes: [], nowHistory: [] });

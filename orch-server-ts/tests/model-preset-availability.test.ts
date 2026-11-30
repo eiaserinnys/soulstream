@@ -346,6 +346,43 @@ describe("resolvePresetAvailability", () => {
     ).reason_label).toBe(expected);
   });
 
+  it.each([
+    ["five_hour", "five_hour"],
+    ["seven_day", "seven_day"],
+    ["seven_day_primary", "seven_day"],
+    ["custom", null],
+    [null, null],
+  ] as const)("reports the %s rejection window without a quota label", (rateLimitType, reasonWindow) => {
+    expect(resolvePresetAvailability(
+      "node-a",
+      preset,
+      summary(null, true),
+      now,
+      rejection("2026-07-28T04:00:00.000Z", rateLimitType),
+    )).toMatchObject({ reason: "limit_rejected", reason_window: reasonWindow, quota_label: null });
+  });
+
+  it("reports the rejected window for an account pool rejection", () => {
+    expect(resolvePresetAvailability("node-a", preset, summary(poolProvider([poolAccount("account-a")])), now, null, [
+      { accountId: "account-a", scope: "fable" as const, rejection: rejection("2026-07-28T04:00:00.000Z", "seven_day") },
+    ])).toMatchObject({ reason: "limit_rejected", reason_window: "seven_day", quota_label: null });
+  });
+
+  it.each([
+    ["5h", "five_hour"],
+    ["7d", "seven_day"],
+    ["168h", "seven_day"],
+    ["monthly", null],
+  ] as const)("reports the %s quota window and the provider quota label", (window, reasonWindow) => {
+    expect(resolvePresetAvailability(
+      "node-a",
+      preset,
+      summary(provider({ quotas: [{ id: "claude:weekly_scoped:fable", label: "Fable", window, model: "Fable",
+        remainingPercent: 0, resetAt: Math.floor(now.getTime() / 1_000) + 3_600 }] })),
+      now,
+    )).toMatchObject({ reason: "quota_exhausted", reason_window: reasonWindow, quota_label: "Fable" });
+  });
+
   it("expires a remembered rejection when now equals resetAt", () => {
     expect(resolvePresetAvailability(
       "node-a",

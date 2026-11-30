@@ -2,7 +2,8 @@ import { cardFixture } from '../../test-support/cards';
 import type { CardDetail } from '../../api/cardTypes';
 import {useAuthStore} from '../../store/authStore';
 import {ApiHttpError} from '../../api/clientCore';
-import { cardExecutionState, cardTransitionProblem, performCardTransition } from '../card-transition';
+import { applyLanguage } from '../../i18n/appI18n';
+import { cardExecutionProblem, cardExecutionState, cardTransitionProblem, performCardTransition } from '../card-transition';
 
 const detail = (overrides: Partial<CardDetail> = {}): CardDetail => ({ card: cardFixture(), reports: [], questions: [], sessions: [], ...overrides });
 
@@ -92,4 +93,16 @@ test('a real execution failure stops observation with an everyday reason',async(
  await performCardTransition(api as any,source,'running','first');await jest.advanceTimersByTimeAsync(1000);
  expect(cardExecutionState(source.id)).toMatchObject({phase:'error',message:'카드를 시작하지 못했습니다. 다시 시도해 주세요.'});
  await jest.advanceTimersByTimeAsync(30000);expect(api.getCardExecution).toHaveBeenCalledTimes(1);jest.useRealTimers();
+});
+
+test('영어 앱의 실행 거부 글은 서버 사유 코드로 만든 영어다', () => {
+  applyLanguage('en');
+  const refused = (error: Record<string, unknown>) => cardExecutionProblem(new ApiHttpError('x', 422, JSON.stringify({ detail: { error } })));
+  const settings = refused({ code: 'CARD_EXECUTION_SETTINGS_REQUIRED', message: '폴더·노드·에이전트·모델을 선택한 뒤 실행하세요.', reason: 'settings_missing' });
+  const status = refused({ code: 'CARD_EXECUTION_ERROR', message: '현재 상태: done', reason: 'status_not_runnable', params: { status: 'done' } });
+
+  for (const message of [settings, status]) expect(message).not.toMatch(/[가-힣]/);
+  expect(settings).toMatch(/folder/i);
+  expect(status).toContain('Done');
+  applyLanguage('ko');
 });

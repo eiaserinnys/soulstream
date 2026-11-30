@@ -147,6 +147,19 @@ describe("model preset presentation", () => {
     }, () => "12:20")).toBe("프리셋 B (주간 사용량 제한) · 12:20 해제");
   });
 
+  it("shows English reasons from the server codes", () => {
+    const en = createI18n("en").t;
+    const rejected = { ...availablePreset, label: "Preset A", available: false, reason: "limit_rejected",
+      reason_window: "five_hour" as const, reason_label: "5시간 한도 거부 중", resets_at: "2030-01-02T03:04:00.000Z" };
+    const label = modelPresetOptionLabel(rejected, () => "12:20", true, en, "en");
+    const reason = modelPresetReasonText({ ...rejected, resets_at: null }, en, "en");
+    expect(label).toMatch(/^Preset A \(.*5-hour.*\) · .*12:20/);
+    expect(label).not.toMatch(/[가-힣]/);
+    expect(reason).toMatch(/5-hour/);
+    expect(modelPresetOptionLabel({ ...rejected, reason: "env_unresolved", reason_window: null, reason_label: "키 미설정", resets_at: null },
+      undefined, true, en, "en")).not.toMatch(/[가-힣]/);
+  });
+
   it("keeps a usage-warning preset selectable", () => {
     const warningPreset = {
       ...availablePreset,

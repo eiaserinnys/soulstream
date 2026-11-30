@@ -18,7 +18,7 @@ import type {
 import type { UsageSummaryClaudeAccount } from "../usage/provider_usage_wire.js";
 import {
   buildAccountPool,
-  rejectionReasonLabel,
+  limitRejectionReason,
   resolveClaudePoolAvailability,
   type ModelPresetAccountPool,
   type PoolAccountRejection,
@@ -62,6 +62,10 @@ export type ModelPresetAvailability = {
     | "limit_rejected"
     | null;
   readonly reason_label: string | null;
+  /** 한도 거부와 소진 사유의 창. 화면이 reason_label 대신 읽으며 다른 사유에는 싣지 않는다. */
+  readonly reason_window?: "five_hour" | "seven_day" | null;
+  /** 소진 사유의 공급자 한도 이름. */
+  readonly quota_label?: string | null;
   readonly resets_at: string | null;
   readonly usage_warning: boolean;
   readonly weekly_headroom: WeeklyHeadroom | null;
@@ -100,14 +104,21 @@ export class ModelPresetAvailabilityError extends Error {
   readonly code:
     | "MODEL_PRESET_NOT_FOUND"
     | "MODEL_PRESET_UNAVAILABLE";
+  readonly presetId?: string;
+  readonly nodeId?: string;
+  readonly availability?: ModelPresetAvailability;
 
   constructor(
     code: ModelPresetAvailabilityError["code"],
     message: string,
+    detail: { presetId?: string; nodeId?: string; availability?: ModelPresetAvailability } = {},
   ) {
     super(message);
     this.name = "ModelPresetAvailabilityError";
     this.code = code;
+    this.presetId = detail.presetId;
+    this.nodeId = detail.nodeId;
+    this.availability = detail.availability;
   }
 }
 
@@ -199,6 +210,7 @@ export class ModelPresetAvailabilityService {
       throw new ModelPresetAvailabilityError(
         "MODEL_PRESET_NOT_FOUND",
         `Model preset '${presetId}' is not advertised by node ${nodeId}`,
+        { presetId, nodeId },
       );
     }
     return preset;
@@ -289,6 +301,7 @@ export class ModelPresetAvailabilityService {
     throw new ModelPresetAvailabilityError(
       "MODEL_PRESET_UNAVAILABLE",
       message,
+      { presetId, nodeId, availability },
     );
   }
 }
@@ -377,8 +390,7 @@ export function resolvePresetAvailability(
     return {
       ...base,
       available: false,
-      reason: "limit_rejected",
-      reason_label: rejectionReasonLabel(rejection.rateLimitType),
+      ...limitRejectionReason(rejection.rateLimitType),
       resets_at: rejection.rejectedUntil,
       usage_warning: false,
     };
@@ -401,6 +413,8 @@ export function resolvePresetAvailability(
     available: true,
     reason: "quota_exhausted",
     reason_label: quotaReasonLabel(exhausted),
+    reason_window: quotaWindow(exhausted.window),
+    quota_label: exhausted.label.trim() || null,
     resets_at:
       exhausted.resetAt === null
         ? null
@@ -544,12 +558,17 @@ function quotaReasonLabel(quota: UsageSummaryQuota): string {
 }
 
 function normalizedQuotaWindow(window: string | null): string | null {
+  const kind = quotaWindow(window);
+  return kind === "five_hour" ? "5시간" : kind === "seven_day" ? "7일" : null;
+}
+
+function quotaWindow(window: string | null): "five_hour" | "seven_day" | null {
   switch (window?.trim().toLowerCase()) {
     case "5h":
-      return "5시간";
+      return "five_hour";
     case "7d":
     case "168h":
-      return "7일";
+      return "seven_day";
     default:
       return null;
   }

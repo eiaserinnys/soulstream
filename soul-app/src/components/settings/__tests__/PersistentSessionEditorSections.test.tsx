@@ -13,6 +13,7 @@ import { SettingsScreen } from '../../../screens/SettingsScreen';
 import { useChatStore } from '../../../store/chatStore';
 import { useSessionStore } from '../../../store/sessionStore';
 import { useSettingsStore } from '../../../store/settingsStore';
+import { applyLanguage } from '../../../i18n/appI18n';
 import { normalizePersistentHistory, persistentHistoryForTurnPairing, persistentSessionQuotaRows } from '../PersistentSessionMonitoring';
 
 const session = (overrides: Record<string, unknown> = {}) => ({
@@ -506,6 +507,22 @@ test('labels a single fallback without a rank number', () => {
   const rows = quotaRowsFor([{ model_preset: 'codex-6.1-sol', reasoning_effort: 'high' }]);
 
   expect(rows.map((row) => row.label)).toEqual(['Claude · 현재·기본', 'Codex · 대체']);
+});
+
+test('영어 주간 여유 행은 서버의 한국어 기본 한도 이름 대신 번역 대체값을 쓰고 한국어는 그대로다', () => {
+  const preset = (id: string, backend: string, quotaLabel: string) => ({ id, label: id, backend, available: true, reason: null,
+    reason_label: null, resets_at: null, usage_warning: false,
+    weekly_headroom: { status: 'ok' as const, headroom: 12.5, remaining_percent: 72.5, window_remaining_percent: 60,
+      resets_at: null, observed_at: null, quota_label: quotaLabel } });
+  const rows = () => persistentSessionQuotaRows(
+    session({ settings: { ...session().settings, fallback_models: [{ model_preset: 'codex-6.1-sol', reasoning_effort: null }] } }) as never,
+    [preset('model-a', 'claude', 'Fable'), preset('codex-6.1-sol', 'codex', '7일')],
+  ).map((row) => row.headroomLabel);
+
+  act(() => applyLanguage('en'));
+  expect(rows()).toEqual(['Fable has 12.5% left', '7 days has 12.5% left']);
+  act(() => applyLanguage('ko'));
+  expect(rows()).toEqual(['Fable 여유 12.5%', '7일 여유 12.5%']);
 });
 
 test('shows negative weekly headroom exactly as received', async () => {

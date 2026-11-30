@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { resolveLanguage } from "@soulstream/i18n";
 import {useRef,useState} from "react";
 import {DashboardIconCap,type CatalogFolder} from "@seosoyoung/soul-ui";
 import {Pencil} from "lucide-react";
@@ -7,7 +8,7 @@ import {saveCardExecutionSettings,type CardExecutionSettings as Settings} from "
 import {useCardStore} from "@seosoyoung/soul-ui/cards/card-store";
 import {CardCreateDialog,CardStartRefusedError} from "./CardCreateDialog";
 export function CardExecutionSettingsDialog({card,folders,onClose,startAfterSave,onSave,onStart,assignment}:{card:CardRow;folders:readonly CatalogFolder[];onClose():void;startAfterSave?:boolean;onSave?(value:Settings,key:string):Promise<CardRow>;onStart?(card:CardRow):Promise<unknown>;assignment?:import("./AgentNodeAssignmentFields").AssignmentData}){
- const {t}=useTranslation();
+ const {t,i18n}=useTranslation();
  const latest=useRef(card);
  return <CardCreateDialog starredFolderIds={assignment?folders.map(f=>f.id):undefined} assignment={assignment} folders={folders} onClose={onClose} executionSettings={{card,startAfterSave,onSave:async(value,key)=>{
    const saved=onSave?await onSave(value,key):(await saveCardExecutionSettings(card.id,latest.current.version,value,key,t)).card;
@@ -15,7 +16,7 @@ export function CardExecutionSettingsDialog({card,folders,onClose,startAfterSave
    useCardStore.getState().putCards([saved]);
    useCardStore.getState().markLocalChange(saved.id);
    if(startAfterSave){
-    try{await (onStart?onStart(saved):useCardStore.getState().execute(card.id,saved.version,t));}
+    try{await (onStart?onStart(saved):useCardStore.getState().execute(card.id,saved.version,t,resolveLanguage(i18n.resolvedLanguage,[i18n.language])));}
     catch(cause){throw new CardStartRefusedError(cause instanceof Error?cause.message:String(cause));}
    }
  }}}/>;

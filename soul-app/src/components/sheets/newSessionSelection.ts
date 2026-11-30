@@ -1,5 +1,6 @@
 import type { SessionAgentOption } from './optimisticSession';
-import type { ModelPresetAvailability } from '../../../../packages/soul-ui/src/lib/model-preset-availability';
+import { modelPresetReasonLabel, type ModelPresetAvailability } from '../../../../packages/soul-ui/src/lib/model-preset-availability';
+import { getAppLanguage, translate, translateShared } from '../../i18n/appI18n';
 import {
   buildFolderTreeRows,
   formatFolderDepthLabel,
@@ -216,45 +217,39 @@ export function formatModelPresetDetail(
   automatic = false,
 ): string {
   const exhausted = preset.reason === 'quota_exhausted';
-  const reason = (!preset.available || exhausted) && preset.reason_label
-    ? preset.reason_label
-    : null;
+  const reason = !preset.available || exhausted ? modelPresetReason(preset) : null;
   const resetTime = preset.resets_at
     ? formatLocalResetTime(preset.resets_at)
     : null;
-  const reset = resetTime ? `${resetTime} 해제` : null;
+  const reset = resetTime ? translate('accounts:quota.resets', { value: resetTime }) : null;
   if (automatic) return [reason, reset].map((part) => (part ? ` · ${part}` : '')).join('');
   const reasonNote = reason ? ` (${reason})` : '';
   if (reset) return `${reasonNote} · ${reset}`;
   if (includeUsageWarning && preset.available && !exhausted && preset.usage_warning) {
-    return `${reasonNote} (사용량 확인 지연)`;
+    return `${reasonNote} (${translate('accounts:quota.delayed')})`;
   }
   return reasonNote;
+}
+
+export function modelPresetReason(
+  preset: ModelPresetAvailability,
+  formatResetTime?: (value: string) => string | null,
+): string | null {
+  if (!preset.reason_label) return null;
+  return modelPresetReasonLabel(preset, translateShared, getAppLanguage(), formatResetTime);
 }
 
 export function formatModelPresetUnavailableReason(
   preset: ModelPresetAvailability,
 ): string | null {
-  if (!preset.reason_label) return null;
-  if (preset.reason !== 'limit_rejected') return preset.reason_label;
-  return reasonWithResetTime(preset);
+  return modelPresetReason(preset, preset.reason === 'limit_rejected' ? formatLocalResetTime : undefined);
 }
 
 export function formatModelPresetMeta(
   preset: ModelPresetAvailability,
 ): string | null {
-  if (!preset.reason_label) return null;
-  if (preset.reason === 'quota_exhausted') return reasonWithResetTime(preset);
+  if (preset.reason === 'quota_exhausted') return modelPresetReason(preset, formatLocalResetTime);
   return preset.available ? null : formatModelPresetUnavailableReason(preset);
-}
-
-function reasonWithResetTime(preset: ModelPresetAvailability): string | null {
-  const resetTime = preset.resets_at
-    ? formatLocalResetTime(preset.resets_at)
-    : null;
-  return resetTime
-    ? `${preset.reason_label} · ${resetTime} 해제`
-    : preset.reason_label;
 }
 
 function formatLocalResetTime(value: string, now: Date = new Date()): string | null {

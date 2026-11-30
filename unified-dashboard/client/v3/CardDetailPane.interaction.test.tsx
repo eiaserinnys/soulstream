@@ -221,7 +221,7 @@ it("reopens a completed detail through the existing status menu without reports"
  await act(async()=>container.querySelector<HTMLButtonElement>('button[aria-label="카드 상태 변경"]')!.click());
  const move=[...document.querySelectorAll<HTMLButtonElement>('[data-card-status-picker] button')].find(button=>button.textContent==="실행 중")!;
  await act(async()=>move.click());
- expect(execute).toHaveBeenCalledWith("inherit",8,expect.any(Function));expect(mutate).not.toHaveBeenCalled();
+ expect(execute).toHaveBeenCalledWith("inherit",8,expect.any(Function),"ko");expect(mutate).not.toHaveBeenCalled();
 });
 
 it("PATCHes a color chosen from the detail pane with the freshly loaded card version",async()=>{
@@ -253,7 +253,7 @@ it.each(['todo','queued','on_hold'] as const)('starts a %s detail through the ex
  const source={...card,status};const latest={...detail,card:source};const execute=vi.fn().mockResolvedValue({card:{...source,status:'running'},execution:{state:'pending',requestId:'req',sessionId:'owner'}});
  useCardStore.setState({byId:{inherit:source},details:{inherit:latest},loadCard:vi.fn().mockResolvedValue(latest),execute});
  const close=await render();await act(async()=>{container.querySelector<HTMLButtonElement>('[aria-label="시작하기"]')!.click();});
- expect(execute).toHaveBeenCalledWith('inherit',1,expect.any(Function));expect(close).not.toHaveBeenCalled();expect(document.querySelector('[data-card-status-picker]')).toBeNull();
+ expect(execute).toHaveBeenCalledWith('inherit',1,expect.any(Function),'ko');expect(close).not.toHaveBeenCalled();expect(document.querySelector('[data-card-status-picker]')).toBeNull();
 });
 
 it("closes the status menu before the execution settings modal opens for a card without a model",async()=>{

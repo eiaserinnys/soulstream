@@ -18,6 +18,8 @@ import { DEFAULT_SEARCH_FILTERS } from '../store/searchStore';
 import { createSessionSuccessionFailureRecord } from '../lib/session-succession-diagnostics';
 import { createPlannerMutationPort } from '../api/plannerMutationPort';
 import { makeCard } from './fixtures';
+import { ApiHttpError } from '../api/clientCore';
+import type { ApiClient } from '../api/client';
 import { dialogueApi, dialogueChildFolder, dialogueFolder, dialogueFolders } from './dialogue-fixtures';
 import { withFailingFolderContext, withOfflineFolderNode, withSlowFolderNodes } from './folder-context-fixtures';
 import { PlannerAtomContextPicker } from '../components/planner/PlannerAtomContextPicker';
@@ -32,7 +34,19 @@ const exhaustedSample = typeof window === 'undefined' ? null : new URLSearchPara
 //  makes the folder context reads of these sheets and 「새 세션」 fail.
 const folderSheetVariant = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('folderSheet');
 const contextFail = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('contextFail') === '1';
-const api = contextFail ? withFailingFolderContext(dialogueApi) : withOfflineFolderNode(withSlowFolderNodes(dialogueApi));
+// 「새 세션」 with a quota-exhausted default model, and 「카드 상태」 whose start is refused by the server reason code.
+const reasonSample = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('reasonSample');
+const baseApi = contextFail ? withFailingFolderContext(dialogueApi) : withOfflineFolderNode(withSlowFolderNodes(dialogueApi));
+const startCard = { ...makeCard('todo'), nodeId: 'public-node', modelPreset: 'public-model' };
+const api: typeof baseApi = reasonSample === 'model' ? { ...baseApi, listModelPresets: async (nodeId: string) => ({
+  model_presets: (await baseApi.listModelPresets(nodeId)).model_presets.map(preset => preset.id !== 'public-model' ? preset : {
+    ...preset, label: 'Codex - 6.1 Sol', reason: 'quota_exhausted', reason_window: 'seven_day' as const, quota_label: 'Fable', reason_label: '7일 (Fable) 사용량 제한',
+    resets_at: new Date(2030, 10, 28, 12, 20).toISOString() }) }) } : baseApi;
+const startRefusedApi = { ...baseApi,
+  getCard: async () => ({ card: startCard, reports: [], questions: [], sessions: [] }),
+  executeCard: async () => { throw new ApiHttpError('start refused', 422, JSON.stringify({ detail: { error: {
+    code: 'CARD_EXECUTION_ERROR', message: '실행 시작에 실패했습니다. 같은 담당 세션에서 다시 실행하세요.', reason: 'start_failed' } } })); },
+} as unknown as ApiClient;
 const exhaustedAssignments: Record<string, typeof assignment> = {
   direct: { ...assignment, modelPreset: 'public-exhausted-model' },
   auto: { ...assignment, agentId: 'public-exhausted-agent', modelPreset: null },
@@ -72,7 +86,8 @@ export function ReviewDialogueSurface({ opened, onClose, onResult, preview = fal
       {opened === 'settings-target' ? <SettingsOptionRow selected="public-node-1" label="실행 노드" emptyLabel="노드 없음" options={Array.from({ length: 8 }, (_, index) => ({ id: `public-node-${index + 1}`, label: `public-node-${index + 1}` }))} onSelect={id => saved('선택: ' + id)}/> : null}
       {opened === 'settings' ? <SettingsModal visible onClose={close} /> : null}
       {opened === 'persistent-select' ? <ReviewPersistentEntry onOpen={() => saved('영구 세션 선택')} /> : null}
-      {opened === 'card-status' ? <CardStatusMenu api={api} card={makeCard('todo')} onClose={close} /> : null}
+      {opened === 'card-status' && reasonSample !== 'startRefused' ? <CardStatusMenu api={api} card={makeCard('todo')} onClose={close} /> : null}
+      {opened === 'card-status' && reasonSample === 'startRefused' ? <CardStatusMenu api={startRefusedApi} card={startCard} requestedStatus="running" onClose={close} /> : null}
       {opened === 'attachment-preview' ? <AttachmentPreviewModal item={attachmentDialogueItems[0]} items={attachmentDialogueItems} onClose={close} /> : null}
       {opened === 'image-viewer' ? <ImageViewerModal sources={[require('../../assets/icon.png')]} initialIndex={0} onClose={close} /> : null}
       <ReviewDialogueOwners opened={opened} preview={preview} onClose={close} />

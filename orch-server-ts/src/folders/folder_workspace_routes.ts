@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z, ZodError } from "zod";
 import type { FolderActorParams } from "../cards/control_plane/card_types.js";
 import { CardVersionConflict } from "../cards/control_plane/card_models.js";
+import type { CardErrorParams } from "../cards/card_execution_refusal.js";
 import type { FolderRouteOptions } from "./folder_routes.js";
 import { filterFolders, type FolderRecord } from "./folder_route_access.js";
 import { isBoardFolderAllowed, normalizeBoardAccess } from "../board/board_access.js";
@@ -112,16 +113,26 @@ export function folderOperationError(reply: FastifyReply, error: unknown) {
   return reply.code(failure.status).send({ detail: { error: { code: failure.code, message: failure.message } } });
 }
 
-export function describeFolderOperationError(error: unknown): { status: number; code: string; message: string } {
+export function describeFolderOperationError(error: unknown): { status: number; code: string; message: string; reason?: string; params?: CardErrorParams } {
   if (error instanceof ZodError) return { status: 422, code: "INVALID_FOLDER_REQUEST", message: error.message };
   if (error instanceof CardVersionConflict) {
     return { status: 409, code: error.targetKind === "folder" ? "FOLDER_VERSION_CONFLICT" : "CARD_VERSION_CONFLICT", message: error.message };
   }
+  const code = (error as { code?: string })?.code ?? "FOLDER_OPERATION_FAILED";
   return {
     status: (error as { statusCode?: number })?.statusCode ?? 500,
-    code: (error as { code?: string })?.code ?? "FOLDER_OPERATION_FAILED",
+    code,
     message: error instanceof Error ? error.message : "Folder operation failed",
+    ...cardRefusalDetail(code, error),
   };
+}
+
+const CARD_REASON_CODES = new Set(["INVALID_CARD_REQUEST", "CARD_EXECUTION_ERROR", "CARD_EXECUTION_SETTINGS_REQUIRED"]);
+
+function cardRefusalDetail(code: string, error: unknown): { reason?: string; params?: CardErrorParams } {
+  if (!CARD_REASON_CODES.has(code)) return {};
+  const { reason, params } = error as { reason?: string; params?: CardErrorParams };
+  return { ...(reason === undefined ? {} : { reason }), ...(params === undefined ? {} : { params }) };
 }
 
 function failure(reply: FastifyReply, status: number, code: string, message: string) {

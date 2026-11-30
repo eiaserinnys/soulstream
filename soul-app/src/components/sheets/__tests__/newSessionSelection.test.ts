@@ -16,6 +16,7 @@ import {
   resolveSelectedNodeName,
   sortNewSessionFolders,
 } from '../newSessionSelection';
+import { applyLanguage } from '../../../i18n/appI18n';
 import type { ModelPresetAvailability } from '../../../../../packages/soul-ui/src/lib/model-preset-availability';
 
 describe('newSessionSelection', () => {
@@ -350,4 +351,24 @@ test('Antigravity uses existing warning, exhaustion and disabled model options w
   expect(sheet.destructiveButtonIndex).toEqual([1]);
   expect(sheet.disabledButtonIndices).toEqual([2]);
   expect(resolveModelPresetActionSheetSelection(1, [exhausted, unavailable], sheet.cancelButtonIndex)).toEqual({ cancelled: false, modelPresetId: 'gemini-3.8-flash' });
+});
+
+test('영어 화면의 모델 사유와 해제 시각, 사용량 확인 지연은 영어다', () => {
+  applyLanguage('en');
+  const preset: ModelPresetAvailability = { id: 'sol', label: 'Sol', backend: 'codex', available: false,
+    reason: 'limit_rejected', reason_window: 'five_hour', reason_label: '5시간 한도 거부 중',
+    resets_at: new Date(2030, 10, 28, 12, 20).toISOString(), usage_warning: false };
+  const exhausted: ModelPresetAvailability = { ...preset, available: true, reason: 'quota_exhausted',
+    reason_window: 'seven_day', quota_label: '7일', reason_label: '7일 사용량 제한' };
+  const delayed: ModelPresetAvailability = { ...preset, available: true, reason: null, reason_label: null,
+    reason_window: undefined, resets_at: null, usage_warning: true };
+
+  const texts = [formatModelPresetUnavailableReason(preset), formatModelPresetLabel(preset, false),
+    formatModelPresetMeta(exhausted), formatModelPresetLabel(delayed)];
+
+  for (const text of texts) expect(text).not.toMatch(/[가-힣]/);
+  expect(texts[0]).toMatch(/5-hour.*12:20/);
+  expect(texts[2]).toMatch(/7-day.*12:20/);
+  expect(texts[3]).toMatch(/^Sol \(.+\)$/);
+  applyLanguage('ko');
 });

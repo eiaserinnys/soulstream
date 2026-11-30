@@ -134,11 +134,8 @@ async function commentOperationBody(
 
 export function cardRouteErrorResponse(error: unknown) {
   if (error instanceof CardNotFoundError) return { status: error.statusCode, body: error.body };
-  const failure = describeFolderOperationError(error);
-  const reason = error instanceof CardOperationError ? error.reason : undefined;
-  return { status: failure.status, body: { detail: { error: {
-    code: failure.code, message: failure.message, ...(reason === undefined ? {} : { reason }),
-  } } } };
+  const { status, ...detail } = describeFolderOperationError(error);
+  return { status, body: { detail: { error: detail } } };
 }
 
 export async function cardAllowedFolderIds(options: CardRouteBodyOptions, resolveAccess: ResolveAccess): Promise<readonly string[] | null> {

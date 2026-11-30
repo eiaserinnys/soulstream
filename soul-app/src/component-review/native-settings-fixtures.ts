@@ -198,7 +198,7 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
           window_remaining_percent: 50,
           resets_at: '2026-10-09T01:00:00Z',
           observed_at: '2026-10-06T01:00:00Z',
-          quota_label: '7일',
+          quota_label: state() === 'pas-headroom-name' ? 'Fable' : '7일',
         },
       }, {
         id: 'codex-6.1-sol',

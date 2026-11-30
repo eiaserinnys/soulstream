@@ -1,7 +1,7 @@
-import { clockOptions, intlLocale, resolveLanguage } from "@soulstream/i18n";
+import { clockOptions, intlLocale, resolveLanguage, type Language } from "@soulstream/i18n";
 import { adminTranslation, dashboardLanguage } from "../components/config/admin-translation";
 import type { useTranslation } from "react-i18next";
-import type { ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
+import { modelPresetReasonLabel, type ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
 
 type Translate = ReturnType<typeof useTranslation>["t"];
 
@@ -19,14 +19,15 @@ export function modelPresetOptionLabel(
     ? (formatResetTime ?? ((value) => localResetTime(value, locale)))(preset.resets_at)
     : null;
   const reset = resetTime ? t("accounts.quota.resets", { value: resetTime }) : null;
+  const reasonLabel = shownReason(preset, t, locale);
   if (preset.available) {
     const warning = preset.usage_warning && includeUsageWarning ? ` (${t("accounts.quota.delayed")})` : "";
-    if (preset.reason === "quota_exhausted" && preset.reason_label) {
-      return `${preset.label} (${preset.reason_label}${reset ? `, ${reset}` : ""})${warning}`;
+    if (preset.reason === "quota_exhausted" && reasonLabel) {
+      return `${preset.label} (${reasonLabel}${reset ? `, ${reset}` : ""})${warning}`;
     }
     return `${preset.label}${warning}`;
   }
-  const reason = preset.reason_label ? ` (${preset.reason_label})` : "";
+  const reason = reasonLabel ? ` (${reasonLabel})` : "";
   return `${preset.label}${reason}${reset ? ` · ${reset}` : ""}`;
 }
 
@@ -36,10 +37,8 @@ export function modelPresetReasonText(
   t: Translate = adminTranslation(),
   locale?: string,
 ): string | null {
-  if (!preset.reason_label) return null;
   if (preset.available && preset.reason !== "quota_exhausted") return null;
-  const resetTime = preset.resets_at ? localResetTime(preset.resets_at, locale) : null;
-  return `${preset.reason_label}${resetTime ? ` · ${t("accounts.quota.resets", { value: resetTime })}` : ""}`;
+  return shownReason(preset, t, locale, (value) => localResetTime(value, locale));
 }
 
 export function hasNoAvailableModelPreset(
@@ -109,10 +108,23 @@ function localResetTime(value: string, locale?: string): string | null {
   const isToday = date.getFullYear() === now.getFullYear()
     && date.getMonth() === now.getMonth()
     && date.getDate() === now.getDate();
-  const language = locale ? resolveLanguage(locale, []) : dashboardLanguage();
-  const formatLocale = intlLocale(language ?? "en");
+  const formatLocale = intlLocale(screenLanguage(locale));
   const time = new Intl.DateTimeFormat(formatLocale, clockOptions()).format(date);
   if (isToday) return time;
   const day = new Intl.DateTimeFormat(formatLocale, { month: "numeric", day: "numeric" }).format(date);
   return `${day} ${time}`;
+}
+
+function shownReason(
+  preset: ModelPresetAvailability,
+  t: Translate,
+  locale?: string,
+  formatResetTime?: (value: string) => string | null,
+): string | null {
+  if (!preset.reason_label) return null;
+  return modelPresetReasonLabel(preset, t, screenLanguage(locale), formatResetTime);
+}
+
+function screenLanguage(locale?: string): Language {
+  return locale ? resolveLanguage(locale, []) : dashboardLanguage();
 }

@@ -8,6 +8,7 @@ import type { CardControlPlaneService, CardMutationParams } from "./card_control
 import type { CardRow, SqlClient, RepositorySql, FolderActorParams } from "./control_plane/card_types.js";
 import { CardVersionConflict } from "./control_plane/card_models.js";
 import type { CardWorkExecution } from "./card_work_lifecycle.js";
+import type { CardErrorParams, CardExecutionRefusalReason } from "./card_execution_refusal.js";
 import type { SessionDeliveryRow } from "@soulstream/wire-schema/session-delivery";
 
 export type ExecutionTarget = {nodeId:string;agentId:string;modelPreset:string|null;folderId?:string};
@@ -81,7 +82,7 @@ export class CardExecutionService {
   constructor(private readonly options:CardExecutionOptions) {}
   async execute(params:CardMutationParams & {expectedVersion:number;idempotencyKey:string}) {
     const current=await this.options.cards.getCard(params.cardId);
-    if(!current) throw failure("카드를 찾을 수 없습니다.",404);
+    if(!current) throw failure("카드를 찾을 수 없습니다.",404,"card_not_found");
     const row=await this.options.sql.begin(sql=>this.reserveTx(sql,params));
     return this.startReserved(row.id,params);
   }
@@ -91,7 +92,7 @@ export class CardExecutionService {
       const payload={cardId:params.cardId,expectedVersion:params.expectedVersion};
       if(existing){
         const prior=existing.keys[params.idempotencyKey];
-        if(existing.card_id!==params.cardId || JSON.stringify(prior)!==JSON.stringify(payload)) throw failure("같은 요청 키의 내용이 다릅니다.",409);
+        if(existing.card_id!==params.cardId || JSON.stringify(prior)!==JSON.stringify(payload)) throw failure("같은 요청 키의 내용이 다릅니다.",409,"request_key_conflict");
         if(existing.state==='failed'){
           const owner=(await sql`SELECT * FROM sessions WHERE session_id=${existing.session_id} AND card_id=${card.id}`)[0];
           return (await sql<CardExecutionRequest[]>`UPDATE card_execution_requests SET state='pending',sent=FALSE,error=NULL,execution=NULL,result_state=NULL,
@@ -107,7 +108,7 @@ export class CardExecutionService {
       }
       // A caller may join a pending request in any state so it can confirm the result; this matches the user path.
       if(params.actorKind!=="user" && card.status!=="todo" && card.status!=="queued" && card.status!=="on_hold")
-        throw failure(`드래프트(todo), 대기(queued), 보류(on_hold) 카드만 실행할 수 있습니다. 현재 상태: ${card.status}`,422);
+        throw failure(`드래프트(todo), 대기(queued), 보류(on_hold) 카드만 실행할 수 있습니다. 현재 상태: ${card.status}`,422,"status_not_runnable",{status:card.status});
       if(card.version!==params.expectedVersion) throw new CardVersionConflict("card",card.id,params.expectedVersion,card.version,card.number);
       const automatic=await activeAutomaticReservation(sql,card);
       const prior=(await sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE card_id=${card.id} AND state='failed' ORDER BY created_at DESC LIMIT 1`)[0];
@@ -123,8 +124,8 @@ export class CardExecutionService {
   }
   async startReserved(requestId:string,actor:FolderActorParams) {
     const row=(await this.options.sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE id=${requestId}`)[0];
-    if(!row) throw failure("실행 요청을 찾을 수 없습니다.",404);
-    if(row.state==='failed') throw failure(row.error ?? "실행 실패",422);
+    if(!row) throw failure("실행 요청을 찾을 수 없습니다.",404,"execution_request_not_found");
+    if(row.state==='failed') throw failure(row.error ?? "실행 실패",422,"execution_failed");
     if(row.state==='succeeded') return this.response(row);
     let work=this.inFlight.get(row.id);
     if(!work){work=this.sendAndObserve(row,actor);this.inFlight.set(row.id,work);}
@@ -165,7 +166,7 @@ export class CardExecutionService {
   }
   private async observeOnce(cardId:string,requestId:string,actor:FolderActorParams) {
     const loaded=(await this.options.sql<Array<CardExecutionRequest&{updated_at:Date}>>`SELECT * FROM card_execution_requests WHERE id=${requestId} AND card_id=${cardId}`)[0];
-    if(!loaded) throw failure("실행 요청을 찾을 수 없습니다.",404);
+    if(!loaded) throw failure("실행 요청을 찾을 수 없습니다.",404,"execution_request_not_found");
     let row:CardExecutionRequest|undefined=loaded;
     // A retry through reserveTx flips a failed request back to pending and only
     // moves updated_at; created_at keeps the original attempt's time. The start
@@ -178,26 +179,26 @@ export class CardExecutionService {
       if(owner?.card_id===cardId && row.mode!=='observe') await this.options.cards.recordExecution({...actor,cardId,sessionId:row.session_id,requestId:row.id,
         idempotencyKey:`card-execution-link:${row.id}`,});
       if(row.mode==='observe' && !automatic?.proof){
-        if(automatic?.error){await this.fail(row,automatic.error);throw failure(automatic.error,422);}
+        if(automatic?.error){await this.fail(row,automatic.error);throw failure(automatic.error,422,"execution_failed");}
         return this.response(row);
       }
       if(proof){
         if(row.mode!=='observe')await this.options.cards.recordExecution({...actor,cardId,sessionId:row.session_id,requestId:row.id,execution:proof,idempotencyKey:`card-execution-success:${row.id}`});
         [row]=await this.options.sql<CardExecutionRequest[]>`UPDATE card_execution_requests SET state='succeeded',execution=${this.options.sql.json(proof)},result_state=COALESCE(result_state,'started'),updated_at=NOW() WHERE id=${row.id} RETURNING *`;
       }else if(automatic?.error){
-        await this.fail(row,automatic.error);throw failure(automatic.error,422);
+        await this.fail(row,automatic.error);throw failure(automatic.error,422,"execution_failed");
       }else if(owner && ['error','interrupted'].includes(String(owner.status)) && !owner.execution_registration_id && row.mode!=='observe'){
         await this.fail(row,"세션은 생성됐지만 실행 시작에 실패했습니다.");
-        throw failure("실행 시작에 실패했습니다. 같은 담당 세션에서 다시 실행하세요.",422);
+        throw failure("실행 시작에 실패했습니다. 같은 담당 세션에서 다시 실행하세요.",422,"start_failed");
       }else if(owner && String(owner.status)==='initializing' && !owner.execution_registration_id && row.mode!=='observe'
         && Date.now()-requestPendingSince>=(this.options.startTimeoutMs??CARD_EXECUTION_START_TIMEOUT_MS)){
         // The session row exists but no execution registration ever arrived; the
         // start cannot finish, so the pending request closes like a failed start.
         await this.fail(row,"세션은 생성됐지만 실행 시작에 실패했습니다.");
-        throw failure("실행 시작에 실패했습니다. 같은 담당 세션에서 다시 실행하세요.",422);
+        throw failure("실행 시작에 실패했습니다. 같은 담당 세션에서 다시 실행하세요.",422,"start_failed");
       }
     }
-    if(row!.state==='failed') throw failure(row!.error ?? "실행 실패",422);
+    if(row!.state==='failed') throw failure(row!.error ?? "실행 실패",422,"execution_failed");
     return this.response(row!);
   }
   private async sendAndObserve(row:CardExecutionRequest,actor:FolderActorParams) {
@@ -248,7 +249,7 @@ export class CardExecutionService {
         if(result.proof)return;
         if(result.delivery)this.options.onConfirmedFailureCommitted?.(result.delivery);
       }else await this.fail(row,text);
-      throw failure(`${text} 다시 실행하면 같은 담당 세션을 사용합니다.`,422);
+      throw failure(`${text} 다시 실행하면 같은 담당 세션을 사용합니다.`,422,"start_failed_retry");
     }
   }
   /** Observe accepted automatic work, independently of the card's later status. */
@@ -271,7 +272,7 @@ export class CardExecutionService {
   private async fail(row:CardExecutionRequest,error:string){await this.options.sql`UPDATE card_execution_requests SET state='failed',error=${error},updated_at=NOW() WHERE id=${row.id}`;}
   private async response(row:CardExecutionRequest){return {card:(await this.options.cards.getCard(row.card_id))!.card,execution:{requestId:row.id,sessionId:row.session_id,state:row.state==='succeeded'?row.result_state??'started':'pending'}};}
 }
-function failure(message:string,statusCode:number){return Object.assign(new Error(message),{statusCode,code:'CARD_EXECUTION_ERROR'});}
+function failure(message:string,statusCode:number,reason:CardExecutionRefusalReason,params?:CardErrorParams){return Object.assign(new Error(message),{statusCode,code:'CARD_EXECUTION_ERROR',reason,params});}
 async function activeAutomaticReservation(sql:RepositorySql,card:CardRow):Promise<string|null>{
   const policy=await sql`SELECT session_id FROM card_orchestration_dispatches WHERE card_id=${card.id} AND state IN ('admitted','launching') ORDER BY created_at DESC LIMIT 1`;
   if(policy[0])return String(policy[0].session_id);

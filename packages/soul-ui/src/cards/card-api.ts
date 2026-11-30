@@ -7,7 +7,8 @@ import { sortByStatusChange, sortCardsInStatus } from "./card-order";
 export type CardTranslate = Translate;
 
 export class CardApiError extends Error {
-  constructor(message: string, readonly status: number, readonly code?:string, readonly serverDetail?:string, readonly hasServerMessage = true, readonly issues?: unknown[]) {
+  constructor(message: string, readonly status: number, readonly code?:string, readonly serverDetail?:string, readonly hasServerMessage = true, readonly issues?: unknown[],
+    readonly reason?: string, readonly params?: Record<string, unknown>) {
     super(message);
   }
 }
@@ -85,7 +86,7 @@ export function cardRequest<T>(path: string, method = "GET", body?: object, sign
     const { status, failure: body } = error;
     const key = cardErrorTranslationKey(body.code, body.reason);
     const message = key ? translate(key) : body.message ?? translate("cards.requestError", { status });
-    throw new CardApiError(message, status, body.code, body.nestedMessage, body.message !== undefined, body.issues);
+    throw new CardApiError(message, status, body.code, body.nestedMessage, body.message !== undefined, body.issues, body.reason, body.params);
   });
 }
 export function createCardInput(request: string, selection: CardAssignment, idempotencyKey: string) {

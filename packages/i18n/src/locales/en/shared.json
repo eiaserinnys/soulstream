@@ -115,6 +115,19 @@
   "modelPresets": {
     "loadFailed": "Couldn’t load the model list ({{status}})"
   },
+  "modelReason": {
+    "envUnresolved": "Key not set",
+    "unavailable": "Unavailable",
+    "limitRejected": "Rejected by usage limit",
+    "limitRejectedFiveHour": "Rejected by 5-hour limit",
+    "limitRejectedSevenDay": "Rejected by 7-day limit",
+    "quotaExhausted": "Usage limit used up",
+    "quotaExhaustedNamed": "{{name}} used up",
+    "quotaExhaustedFiveHour": "5-hour limit used up",
+    "quotaExhaustedFiveHourNamed": "5-hour {{name}} used up",
+    "quotaExhaustedSevenDay": "7-day limit used up",
+    "quotaExhaustedSevenDayNamed": "7-day {{name}} used up"
+  },
   "recurringSchedule": {
     "timeRequired": "Choose at least one run time.",
     "monthDaysRequired": "Choose at least one day of the month.",

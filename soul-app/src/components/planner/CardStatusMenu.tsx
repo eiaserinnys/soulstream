@@ -93,14 +93,15 @@ export function CardStatusMenu({ api, card, onClose, entry = 'status', visible =
     if (ok && active.current) close();
   };
   const currentColor = detail?.card.color ?? 'yellow';
-  const visibleError = readError ?? error;
+  const startNotice = action.execution && action.execution.phase !== 'pending' ? action.execution : null;
+  const visibleError = readError ?? (error === startNotice?.message ? null : error);
   return <><CardTransitionSettings api={api} action={action} onExecuted={close}/><AppModalSurface visible={(visible || showTransitionResult) && !action.settingsCard}
     modalId="modal_card_assignment" variant="compact" onRequestClose={close} onDismiss={onDismiss}>
     <ScrollView ref={scroll} testID="card-status-menu" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator
       onLayout={event => setViewHeight(event.nativeEvent.layout.height)} onContentSizeChange={(_, height) => setContentHeight(height)}>
       <Text style={styles.heading} numberOfLines={2}>{`${card.title} (${colorSelection ? '카드 색상' : '상태 이동'})`}</Text>
       {!detail && !readError ? <FrameLoading testID="card-status-loading" inline /> : null}
-      {action.execution && action.execution.phase !== 'pending' ? <><Text style={styles.error}>{action.execution.message}</Text><GlassButton busy={pending} onPress={() => { void move('running'); }}><Text style={styles.body}>{action.execution.phase === 'delayed' ? '다시 확인' : '다시 시도'}</Text></GlassButton></> : null}
+      {startNotice ? <><Text accessibilityRole={startNotice.phase === 'error' ? 'alert' : undefined} style={styles.error}>{startNotice.message}</Text><GlassButton busy={pending} onPress={() => { void move('running'); }}><Text style={styles.body}>{startNotice.phase === 'delayed' ? '다시 확인' : '다시 시도'}</Text></GlassButton></> : null}
       {visibleError ? <Text accessibilityRole="alert" style={styles.error}>{visibleError}</Text> : null}
       {readError || error ? <GlassButton accessibilityLabel="카드 다시 조회" onPress={() => { void read(); }}><Text style={styles.body}>다시 조회</Text></GlassButton> : null}
       {colorSelection ? <>
