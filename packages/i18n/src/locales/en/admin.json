@@ -18,6 +18,7 @@
     "tokens": "Tokens",
     "listPrice": "List price",
     "backfill": "Processing past records",
+    "unpreparedDays": "Statistics are being recalculated. Some usage from {{from}} to {{to}} is missing.",
     "view": "View",
     "chartView": "Chart view",
     "byModel": "By model",

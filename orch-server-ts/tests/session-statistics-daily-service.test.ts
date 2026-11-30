@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionStatisticsDailyService } from "../src/usage/session_statistics_daily_service.js";
-import { calculateSessionStatisticsDay, statisticsLiveDays, type QuietTickMemory } from "../src/usage/session_statistics_daily_calculator.js";
+import { calculateSessionStatisticsDay, statisticsLiveDays, statisticsShiftDay, type QuietTickMemory } from "../src/usage/session_statistics_daily_calculator.js";
 import { createSessionStatisticsDailyState, type SessionStatisticsDailyState } from "../src/usage/session_statistics_daily_state.js";
 import type { SessionStatisticsReadRequest, SessionStatisticsReadResult } from "../src/usage/session_statistics_types.js";
 import { read, usageRow } from "./fixtures/session_statistics_aggregation.fixtures.js";
@@ -18,7 +18,7 @@ function fixture() {
   const input: SessionStatisticsReadRequest = { query: metadata.query, timezone: "Asia/Seoul", asOf: metadata.asOf,
     access: { restricted: false, allowedFolderIds: [] }, visibleFolders: [], day: null };
   const saved = { ...createSessionStatisticsDailyState(metadata, "2026-10-19", CATALOG), sourceMaxEventId: "20" };
-  const daily = { load: vi.fn(async () => [saved]), sourceMax: vi.fn(async () => new Map([["2026-10-19", "20"]])),
+  const daily = { load: vi.fn(async (_since: string, _before: string, _version: number, _ids?: readonly string[]) => [saved]), sourceMax: vi.fn(async () => new Map([["2026-10-19", "20"]])),
     factsChangedSince: vi.fn(async (_since: string, _before: string, _receiptsSince: Date | null) =>
       ({ changed: true, probedAt: new Date("2026-10-20T00:00:00.000Z") })),
     save: vi.fn(async (_state: SessionStatisticsDailyState, _maximum: string) => {}), withLock: vi.fn(async (work: () => Promise<void>) => { await work(); return true; }) };
@@ -28,6 +28,36 @@ function fixture() {
 }
 
 describe("daily statistics scheduling and live cache", () => {
+  it.each(["all", "month"] as const)("returns only ready days for a long %s range", async period => {
+    const f = fixture();
+    const dates = Array.from({ length: 40 }, (_, i) => statisticsShiftDay("2026-09-10", i));
+    const metadata = { ...f.metadata, range: { ...f.metadata.range, period,
+      since: dates[0]!, effective_until: "2026-10-20", until: "2026-10-20", bucket: "month" as const } };
+    f.repository.readMetadata.mockResolvedValue(metadata);
+    const service = new SessionStatisticsDailyService(async () => f.repository, catalog, () => new Date(f.metadata.asOf));
+    service.close();
+    f.daily.load.mockImplementation(async (_since, _before, version) => version === 4
+      ? dates.slice(-10).map(day => ({ ...f.saved, day })) : []);
+    const actual = await service.getOverview({ ...f.input, query: { ...f.input.query, period } });
+    expect(actual.totals.metrics.total_tokens).toBe(1200);
+    expect(actual.unprepared_days).toEqual({ count: 30, from: dates[0], to: dates[29] });
+    expect(f.repository.read).not.toHaveBeenCalled();
+  });
+
+  it.each([2, 0])("returns covered days and reports missing dates with %i ready days", async readyCount => {
+    const f = fixture();
+    const dates = Array.from({ length: 10 }, (_, i) => statisticsShiftDay("2026-10-10", i));
+    f.repository.readMetadata.mockResolvedValue({ ...f.metadata, range: { ...f.metadata.range,
+      since: dates[0]!, effective_until: "2026-10-20", until: "2026-10-20" } });
+    f.daily.load.mockImplementation(async (_since, _before, version) => version === 4
+      ? dates.slice(0, readyCount).map(day => ({ ...f.saved, day })) : []);
+    const service = new SessionStatisticsDailyService(async () => f.repository, catalog, () => new Date(f.metadata.asOf));
+    service.close();
+    const result = await service.getOverview(f.input);
+    expect(result.unprepared_days).toEqual({ count: 10 - readyCount, from: dates[readyCount], to: dates.at(-1) });
+    if (readyCount > 0) expect(result.totals.metrics.total_tokens).toBe(readyCount * 120);
+    expect(f.repository.read).not.toHaveBeenCalled();
+  });
   it("keeps yesterday live before 02:00 KST and closes it at 02:00", () => {
     expect(statisticsLiveDays("2026-10-19T16:00:00Z")).toEqual(["2026-10-19", "2026-10-20"]);
     expect(statisticsLiveDays("2026-10-19T17:00:00Z")).toEqual(["2026-10-20"]);
@@ -39,6 +69,7 @@ describe("daily statistics scheduling and live cache", () => {
     const service = new SessionStatisticsDailyService(async () => f.repository, catalog, () => new Date(time));
     services.push(service);
     const first = await service.getOverview(f.input);
+    expect(first.unprepared_days).toBeUndefined();
     const calls = f.repository.readSlice.mock.calls.length;
     await service.getOverview(f.input);
     expect(f.repository.readSlice).toHaveBeenCalledTimes(calls);
@@ -52,13 +83,15 @@ describe("daily statistics scheduling and live cache", () => {
     expect(f.repository.read).not.toHaveBeenCalled();
   });
 
-  it("uses the direct path while a stored day is missing", async () => {
+  it("fills a missing day live even if no stored day is ready", async () => {
     const f = fixture();
     f.daily.load.mockResolvedValue([]);
     const service = new SessionStatisticsDailyService(async () => f.repository, catalog, () => new Date(f.metadata.asOf));
     services.push(service);
-    await service.getOverview(f.input);
-    expect(f.repository.read).toHaveBeenCalledTimes(1);
+    const result = await service.getOverview(f.input);
+    expect(result.unprepared_days).toBeUndefined();
+    expect(f.repository.readSlice).toHaveBeenCalledWith(expect.anything(), "2026-10-19");
+    expect(f.repository.read).not.toHaveBeenCalled();
   });
 
   it("fills one missing stored day from a slice without using the full scan", async () => {
@@ -76,7 +109,8 @@ describe("daily statistics scheduling and live cache", () => {
     const service = new SessionStatisticsDailyService(async () => f.repository, catalog, () => new Date(input.asOf));
     services.push(service);
 
-    await service.getOverview(input);
+    const result = await service.getOverview(input);
+    expect(result.unprepared_days).toBeUndefined();
 
     expect(f.repository.read).not.toHaveBeenCalled();
     expect(readOverviewSlice.mock.calls.map(([, day]) => day)).toEqual(["2026-10-20", "2026-10-21"]);

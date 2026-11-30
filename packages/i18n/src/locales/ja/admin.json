@@ -18,6 +18,7 @@
     "tokens": "トークン",
     "listPrice": "定価",
     "backfill": "過去の記録を整理中",
+    "unpreparedDays": "集計を再計算しているため、{{from}}〜{{to}}の使用量の一部が含まれていません。",
     "view": "表示",
     "chartView": "グラフ表示",
     "byModel": "モデル別",
