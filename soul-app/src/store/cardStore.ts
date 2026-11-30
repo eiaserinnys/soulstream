@@ -121,10 +121,15 @@ export function beginCardListRequest() {
 }
 
 export async function refreshCard(
-  api: { getCard(id: string): Promise<CardDetail> }, id: string,
+  api: { getCard(id: string): Promise<CardDetail>; getCardProgress?(id: string): Promise<import('../../../packages/soul-ui/src/lib/pas-report-thread-core').CardProgress> }, id: string,
 ) {
   const scope = captureAuthScope().generation;
-  const detail = await api.getCard(id);
+  const [raw, progress] = await Promise.all([
+    api.getCard(id),
+    api.getCardProgress ? api.getCardProgress(id).then(value => ({ value, error: false as const }), () => ({ value: undefined, error: true as const }))
+      : Promise.resolve(null),
+  ]);
+  const detail = progress ? { ...raw, progress: progress.value ?? useCardStore.getState().details[id]?.progress, progressError: progress.error } : raw;
   if (captureAuthScope().generation === scope) useCardStore.getState().putDetail(detail);
   return detail;
 }

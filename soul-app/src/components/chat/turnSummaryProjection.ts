@@ -1,5 +1,5 @@
+import { translate } from '../../i18n/appI18n';
 import type { SessionEvent } from '../../api/types';
-import type { CardStatus } from '../../../../packages/wire-schema/generated/typescript/index';
 import type {
   ChatRenderItem,
   TurnSummaryRenderItem,
@@ -8,7 +8,6 @@ import { formatRelativeTime } from '../../lib/relative-time';
 import {
   isPersistentJevCandidatesDebugEvent,
 } from '../../../../packages/wire-schema/src/persistent_jev_candidates';
-import { CARD_STATUS_LABELS } from '../../../../packages/wire-schema/src/card_status_labels';
 
 function assignedCardPreparedInputId(event: SessionEvent): string | null {
   if (event.type !== 'debug' || event.data?.kind !== 'assigned_card_context_snapshot') return null;
@@ -64,7 +63,7 @@ function hasLaterComment(card: Record<string,unknown>): boolean {
 }
 
 function statusLabel(status:string):string {
-  return CARD_STATUS_LABELS[status as CardStatus]??status;
+  return translate(`cards:status.${status}`, { defaultValue: status });
 }
 
 function positiveEventId(value: unknown): number | null {

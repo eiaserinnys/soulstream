@@ -76,6 +76,54 @@ async function open(browser, base, vp, theme, state, extra = '') {
   await page.waitForTimeout(700);
   return { context, page, label };
 }
+async function captureProgressFailure(browser, base) {
+  for (const vp of [VIEWPORTS[0], { name: 'tablet-834', width: 834, height: 1210, mobile: false }, { name: 'tablet-1210', width: 1210, height: 834, mobile: false }]) {
+    const { context, page } = await open(browser, base, vp, 'light', 'review', '&progressError=1');
+    const retry = page.getByLabel('경과 다시 시도');
+    await retry.waitFor({ state: 'visible' });
+    await shot(page, `${vp.name}-progress-error`);
+    await retry.click();
+    await retry.waitFor({ state: 'detached' });
+    await shot(page, `${vp.name}-progress-retry`);
+    record(`${vp.name}: 경과 실패와 재시도`, '보고 창 하단의 안내와 단추가 보이고 재시도 뒤 사라짐');
+    await context.close();
+  }
+}
+async function captureCommentFolding(browser, base) {
+  const { context, page } = await open(browser, base, VIEWPORTS[0], 'light', 'review');
+  const short = page.getByTestId('pas-report-comment').filter({ hasText: '아이패드 가로에서도 같은 순서' });
+  const long = page.getByTestId('pas-report-comment').filter({ hasText: '긴 보고 글 첫째 줄' });
+  await short.waitFor(); await long.waitFor();
+  assert.equal(await short.getByLabel('글 더 보기').count(), 0);
+  await long.getByLabel('글 더 보기').waitFor();
+  await long.scrollIntoViewIfNeeded();
+  await shot(page, 'phone-390-comment-folded');
+  await long.getByLabel('글 더 보기').click();
+  await long.getByLabel('글 접기').waitFor();
+  await shot(page, 'phone-390-comment-expanded');
+  record('짧은 글과 긴 글 접기', '짧은 글에는 단추가 없고 긴 글만 펼칠 수 있음');
+  await context.close();
+}
+async function captureRequestFolding(browser, base) {
+  for (const state of ['request', 'review']) {
+    const { context, page } = await open(browser, base, VIEWPORTS[0], 'light', state);
+    const request = page.getByTestId('pas-report-request');
+    await request.scrollIntoViewIfNeeded();
+    const more = request.getByLabel('원 요청 더 보기');
+    if (state === 'request') {
+      assert.equal(await more.count(), 0);
+      await shot(page, 'phone-390-request-short');
+    } else {
+      await more.waitFor();
+      await shot(page, 'phone-390-request-long');
+      await more.click();
+      await request.getByLabel('원 요청 접기').waitFor();
+      await shot(page, 'phone-390-request-expanded');
+    }
+    await context.close();
+  }
+  record('짧은 요청과 긴 요청 접기', '짧은 요청에는 단추가 없고 긴 요청만 펼칠 수 있음');
+}
 const shot = async (page, name) => { await page.screenshot({ path: path.join(output, `${name}.png`) }); result.shots.push(`${name}.png`); };
 const rect = (page, testId, nth = 0) => page.getByTestId(testId).nth(nth).evaluate(el => {
   const b = el.getBoundingClientRect(); return { x: b.x, y: b.y, left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height };
@@ -607,9 +655,9 @@ async function runMilestones(browser, base) {
       // 글 선택: 이정표 글은 선택되고, 누르는 요소(레일 행, 결재 단추, 기술 기록 토글)는 선택되지 않는다.
       const selectable = await milestones.first().evaluate(el => getComputedStyle(el.lastElementChild).userSelect);
       assert.equal(selectable, 'text', `${label}: 이정표 글 user-select`);
-      const toggle = await page.getByLabel('기술 기록 3건').evaluate(el => getComputedStyle(el).userSelect);
+      const toggle = await page.getByLabel('경과 1건').first().evaluate(el => getComputedStyle(el).userSelect);
       const button = await page.getByTestId('pas-report-complete').evaluate(el => getComputedStyle(el).userSelect);
-      assert.notEqual(toggle, 'text', `${label}: 기술 기록 토글은 선택되면 안 됨`);
+      assert.notEqual(toggle, 'text', `${label}: 경과 토글은 선택되면 안 됨`);
       assert.notEqual(button, 'text', `${label}: 결재 단추는 선택되면 안 됨`);
       // 확인 항목 위 괘선
       await page.getByTestId('pas-report-items').scrollIntoViewIfNeeded();
@@ -620,7 +668,7 @@ async function runMilestones(browser, base) {
         ruleContrast = Math.max(ruleContrast, await pixelContrast(page, { x: itemsRect.x + itemsRect.width / 2, y: itemsRect.y + offset }, { x: itemsRect.x + itemsRect.width / 2, y: itemsRect.y - 6 }));
       }
       assert.ok(ruleContrast >= 2, `${label}: 확인 항목 위 괘선 대비 ${round(ruleContrast)}:1 < 2:1`);
-      if (vp.name === 'phone-390') rows.push(`${label}: 확인 항목 위 괘선 대비 ${round(ruleContrast)}:1, 이정표 글 user-select ${selectable}, 기술 기록 토글 ${toggle}, 결재 단추 ${button}`);
+      if (vp.name === 'phone-390') rows.push(`${label}: 확인 항목 위 괘선 대비 ${round(ruleContrast)}:1, 이정표 글 user-select ${selectable}, 경과 토글 ${toggle}, 결재 단추 ${button}`);
       await context.close();
     }
   }
@@ -744,14 +792,19 @@ function writeOperations(failure) {
   const browser = await chromium.launch();
   let failure = null;
   try {
-    await runMatrix(browser, base);
-    await runStates(browser, base);
-    await runInteractions(browser, base);
-    await runAlignments(browser, base);
-    await runMilestones(browser, base);
-    await runStamps(browser, base);
-    await runResize(browser, base);
-    await runReviewDefects(browser, base);
+    if (process.argv[3] !== '--card-progress-only') {
+      await runMatrix(browser, base);
+      await runStates(browser, base);
+      await runInteractions(browser, base);
+      await runAlignments(browser, base);
+      await runMilestones(browser, base);
+      await runStamps(browser, base);
+      await runResize(browser, base);
+      await runReviewDefects(browser, base);
+    }
+    await captureProgressFailure(browser, base);
+    await captureCommentFolding(browser, base);
+    await captureRequestFolding(browser, base);
     assert.deepEqual(result.errors, [], '페이지 오류 또는 외부 요청');
   } catch (error) {
     failure = error instanceof Error ? error.message : String(error);

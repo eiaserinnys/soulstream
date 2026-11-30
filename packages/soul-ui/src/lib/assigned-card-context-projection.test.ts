@@ -9,6 +9,11 @@ import { formatWorkspaceTime } from "./format-workspace-time";
 import { createNodeFromEvent } from "../stores/node-factory";
 import { flattenTree } from "./flatten-tree";
 import type { EventTreeNode, SoulSSEEvent } from "../shared/types";
+import { createI18n } from "@soulstream/i18n";
+
+const koText = { t: createI18n("ko").t, language: "ko" as const };
+
+const ko = createI18n("ko").t;
 
 interface Item {
   treeNodeId: string;
@@ -33,11 +38,11 @@ describe("placeAssignedCardContextsAtInputAnchors", () => {
     const fresh = formatAssignedCardContextSnapshot({capturedAt:"2026-10-02T01:00:00Z",total:2,omitted:0,cards:[
       {id:"a",title:"첫 카드",status:"running",latestCommentAt:"2026-10-02T00:30:00Z",latestReportAt:"2026-10-02T00:20:00Z"},
       {id:"b",title:"둘째 카드",status:"review",latestCommentAt:null,latestReportAt:null},
-    ]});
-    expect(fresh).toBe(`첫 카드 · 실행 중 · 마지막 보고 ${formatWorkspaceTime("2026-10-02T00:20:00Z")} · 최근 커멘트 이후 보고 없음\n둘째 카드 · 검수 대기 · 보고 없음`);
+    ]}, ko, "ko");
+    expect(fresh).toBe(`첫 카드 · 실행 중 · 마지막 보고 ${formatWorkspaceTime("2026-10-02T00:20:00Z", "ko")} · 최근 커멘트 이후 보고 없음\n둘째 카드 · 검수 대기 · 보고 없음`);
     const legacy = formatAssignedCardContextSnapshot({capturedAt:"2026-10-02T01:00:00Z",total:1,omitted:0,cards:[
       {id:"old",title:"과거 카드",status:"queued",version:7,instruction:"긴 지시",report:"긴 보고"},
-    ]});
+    ]}, ko, "ko");
     expect(legacy).toBe("과거 카드 · 대기 · 마지막 보고 시각 확인 불가");
   });
 
@@ -109,7 +114,7 @@ it("maps prepared-card snapshots without adding them to model history", () => {
     },
   } as unknown as SoulSSEEvent, 41);
   expect(snapshot?.type).toBe("assigned_card_context");
-  expect(snapshot?.content).toBe("과거 카드 · 대기 · 마지막 보고 시각 확인 불가");
+  expect(snapshot?.content).toBe("");
 
   const invalid = createNodeFromEvent({
     type: "debug",
@@ -135,6 +140,6 @@ it("maps prepared-card snapshots without adding them to model history", () => {
     content: "",
     completed: false,
   } as EventTreeNode;
-  expect(flattenTree(root).find(message => message.treeNodeType === "assigned_card_context"))
-    .toMatchObject({ assignedCardCount: 1 });
+  expect(flattenTree(root, { text: koText }).find(message => message.treeNodeType === "assigned_card_context"))
+    .toMatchObject({ assignedCardCount: 1, content: "과거 카드 · 대기 · 마지막 보고 시각 확인 불가" });
 });

@@ -5,7 +5,8 @@ import type { CardStatus } from '../../../packages/wire-schema/generated/typescr
 import type { CardDetail, CardDto, CardExecutionResult, CardMutationResult } from '../api/cardTypes';
 import { captureAuthScope, subscribeAuthScope } from './auth-scope';
 import { useCardStore } from '../store/cardStore';
-import { CARD_BOARD_STATUS_LABELS } from '../../../packages/soul-ui/src/lib/card-board-status-labels';
+import { cardBoardStatusLabel } from '../../../packages/soul-ui/src/lib/card-board-status-labels';
+import { translateShared } from '../i18n/appI18n';
 import { cardDependencyStopReason, type CardDependency } from '../../../packages/wire-schema/src/card_dependency_display';
 
 type Attempt={key:string;version:number;requestId?:string;timer?:ReturnType<typeof setTimeout>;deadline?:number;timeout?:ReturnType<typeof setTimeout>};
@@ -14,7 +15,7 @@ const states=new Map<string,CardExecutionState>();
 export const cardExecutionState=(id:string)=>states.get(id);
 /** 선행 카드 한 장의 상태 칩 글. 웹 cardDependencyStatus처럼 todo는 「드래프트」, 충족되지 않은 채 보관된 선행은 「보관됨」이다. */
 export function cardDependencyStatus(dep: CardDependency): { label: string; tone: 'error' | 'neutral' } {
-  return cardDependencyStopReason(dep) === 'archived' ? { label: '보관됨', tone: 'error' } : { label: CARD_BOARD_STATUS_LABELS[dep.status], tone: 'neutral' };
+  return cardDependencyStopReason(dep) === 'archived' ? { label: '보관됨', tone: 'error' } : { label: cardBoardStatusLabel(dep.status, translateShared), tone: 'neutral' };
 }
 export const cardDependencyLabel = (dep: CardDependency) => dep.number == null ? dep.title : `#${dep.number}`;
 export const unmetCardDependencies = (card: Pick<CardDto, 'dependsOn'>) => card.dependsOn?.filter(dep => !dep.met) ?? [];

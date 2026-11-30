@@ -1,3 +1,4 @@
+import { translateShared } from '../../i18n/appI18n';
 import { Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
@@ -38,7 +39,7 @@ export function PersistentSessionWeeklyUsage({
   const t = useTokens();
   const message = emptyMessage({ loading, loadState, node, gauges });
   const stale = loadState === 'connectionError' && gauges.length > 0;
-  const updatedLabel = stale && node ? formatUsageUpdatedLabel(node.fetchedAt, true) : null;
+  const updatedLabel = stale && node ? formatUsageUpdatedLabel(node.fetchedAt, true, translateShared) : null;
   const accessibilityLabel = stale && updatedLabel
     ? `주간 사용량, 갱신 지연, ${updatedLabel}`
     : '주간 사용량';
@@ -59,8 +60,8 @@ export function PersistentSessionWeeklyUsage({
     const used = weeklyUsedPercent(gauge.remainingPercent);
     const percent = used === null ? '—' : formatWeeklyUsedPercent(used);
     const warning = used !== null && used >= 80;
-    const compactCountdown = gauge.resetLabel ?? formatUsageResetCountdown(gauge.resetAt, evaluatedAtMs, true);
-    const fullCountdown = gauge.resetLabel ?? formatUsageResetCountdown(gauge.resetAt, evaluatedAtMs, false);
+    const compactCountdown = gauge.resetLabel ?? formatUsageResetCountdown(gauge.resetAt, evaluatedAtMs, true, translateShared);
+    const fullCountdown = gauge.resetLabel ?? formatUsageResetCountdown(gauge.resetAt, evaluatedAtMs, false, translateShared);
     const poolFractionColor = gauge.poolState === 'partial' ? t.colors.warningText
       : gauge.poolState === 'blocked' ? t.colors.errorText : t.colors.textPrimary;
     const gaugeLabel = gauge.poolFraction ? `${gauge.label} ${gauge.poolFraction}` : gauge.label;

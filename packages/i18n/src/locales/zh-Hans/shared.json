@@ -1,0 +1,136 @@
+{
+  "actionFailure": {
+    "interruptNotRunning": "没有可停止的任务。会话可能已结束。",
+    "interruptSessionMissing": "找不到会话，无法停止。",
+    "interruptUnreachable": "无法连接节点以停止。请重试。",
+    "interruptUnauthorized": "登录已过期，无法停止。",
+    "interruptOther": "无法停止。请重试。",
+    "approvalUnreachable": "无法连接，未能发送。请重试。",
+    "approvalAlreadyResolved": "请求已结束，无法发送。",
+    "approvalOther": "未能发送。请重试。"
+  },
+  "chatUi": {
+    "yes": "是",
+    "no": "否",
+    "noSelection": "未选择",
+    "source": "来源",
+    "assumptions": "假设",
+    "calculationError": "无法计算（{{message}}）",
+    "liveCards": "实时卡片 {{count}} 张：{{ids}}",
+    "liveFolder": "文件夹 {{id}}",
+    "liveAllFolders": "所有可见文件夹",
+    "liveStatuses": "状态 {{statuses}}",
+    "liveIncludingCompleted": "包含已完成卡片",
+    "liveOpenCards": "未完成卡片",
+    "liveCardList": "实时卡片列表：{{scope}}，{{states}}，最多 {{limit}} 张",
+    "liveSessions": "实时会话 {{count}} 个：{{ids}}",
+    "liveNodeResources": "实时节点资源：{{id}} 的 CPU、内存和磁盘剩余空间",
+    "liveNodes": "实时节点列表：{{ids}}",
+    "liveAllNodes": "所有节点",
+    "divisionByZero": "不能除以零",
+    "outOfRange": "值超出可表示范围"
+  },
+  "duration": {
+    "day": "{{count}}天",
+    "hour": "{{count}}小时",
+    "minute": "{{count}}分钟",
+    "day_one": "{{count}}天",
+    "day_other": "{{count}}天",
+    "hour_one": "{{count}}小时",
+    "hour_other": "{{count}}小时",
+    "minute_one": "{{count}}分钟",
+    "minute_other": "{{count}}分钟"
+  },
+  "rateLimit": {
+    "fiveHour": "5 小时用量上限",
+    "weekly": "每周用量上限",
+    "resetAt": "恢复时间 {{time}}",
+    "alreadyReset": "已恢复",
+    "remaining": "剩余 {{duration}}"
+  },
+  "turnUsage": {
+    "input": "输入 {{tokens}}",
+    "inputWithCache": "输入 {{tokens}}（缓存 {{cache}}）",
+    "output": "输出 {{tokens}}",
+    "listPrice": "标价 {{price}}",
+    "listPriceWithSession": "标价 {{price}}（会话 {{session}}）",
+    "context": "上下文 {{used}} / {{max}}",
+    "contextEstimated": "上下文 约 {{used}} / {{max}}",
+    "contextPercent": "上下文 {{percent}}%",
+    "contextPercentEstimated": "上下文 约 {{percent}}%"
+  },
+  "usage": {
+    "waitingForUpdate": "等待更新",
+    "updated": "{{time}} 更新",
+    "updatedStale": "上次更新 {{time}}"
+  },
+  "chat": {
+    "inputRequest": "输入请求",
+    "compacted": "已压缩上下文",
+    "reconnected": "响应连接中断，同一任务已自动重新连接。",
+    "reconnectedNotice": "⚠️ 已自动重新连接",
+    "inputSendFailed": "未能发送回复。请重试。"
+  },
+  "persistent": {
+    "noJevCandidates": "没有 2 分及以上的候选项。",
+    "instructionRecorded": "📌 已记录为常设指令",
+    "instructionCapReached": "📌 常设指令已达上限",
+    "instructionCapLine": "已达上限（{{limit}}），无法继续记录"
+  },
+  "assignedCards": {
+    "none": "没有负责的卡片",
+    "commentAfterReport": "最新评论之后没有报告",
+    "reportTimeUnknown": "无法确认最后报告时间",
+    "noReport": "没有报告",
+    "lastReport": "最后报告 {{time}}"
+  },
+  "cardDependency": {
+    "cancelled": "前置卡片 {{card}} 已取消",
+    "archived": "前置卡片 {{card}} 已归档",
+    "waiting": "等待前置卡片 {{cards}}",
+    "andMore_one": "{{card}} 及另外 {{count}} 张",
+    "andMore_other": "{{card}} 及另外 {{count}} 张"
+  },
+  "reportTimeline": {
+    "withdrawn": "已撤回"
+  },
+  "attachments": {
+    "loadFailed": "无法加载附件信息。请重试。",
+    "invalid": "无法确认附件信息。",
+    "signInRequired": "登录后即可查看附件。",
+    "forbidden": "没有读取此附件的权限。",
+    "notFound": "找不到附件，或无法读取。",
+    "invalidResponse": "附件服务器的响应无效",
+    "missingPath": "附件服务器的响应中没有文件路径",
+    "invalidMultipart": "附件服务器的分段上传响应无效",
+    "missingEtag": "无法读取附件上传的 ETag。请检查 R2 CORS 设置。"
+  },
+  "markdown": {
+    "loadFailed": "无法加载 Markdown 文档（{{status}}）",
+    "deleteFailed": "无法删除 Markdown 文档（{{status}}）",
+    "saveFailed": "无法保存 Markdown 文档（{{status}}）",
+    "conflict": "文档已在别处被修改。请重新加载后重试。",
+    "saveUnconfirmed": "从服务器重新读取后仍无法确认 Markdown 文档已保存。"
+  },
+  "modelPresets": {
+    "loadFailed": "无法加载模型列表（{{status}}）"
+  },
+  "recurringSchedule": {
+    "timeRequired": "请至少选择一个运行时间。",
+    "monthDaysRequired": "请至少选择一个每月日期。",
+    "weekdaysRequired": "请至少选择一个星期几。",
+    "timeFormat": "请按 HH:MM 格式输入运行时间。",
+    "timeInvalid": "请输入有效的运行时间。",
+    "cronRequired": "请至少输入一个高级 cron 表达式。"
+  },
+  "folderCompletion": {
+    "completed": "已完成",
+    "open": "进行中",
+    "reopen": "重新打开",
+    "confirmComplete": "要将文件夹标记为已完成吗？",
+    "confirmReopen": "要重新打开文件夹吗？",
+    "completeDescription": "将{{title}}中剩余的进度标记为已完成。",
+    "reopenDescription": "将{{title}}恢复为进行中。"
+  },
+  "dateRange": "{{start}}至{{end}}"
+}

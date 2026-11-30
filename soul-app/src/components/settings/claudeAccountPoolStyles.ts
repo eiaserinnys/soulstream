@@ -39,6 +39,7 @@ export function makeClaudePoolStyles(t: DesignTokens) {
     quotaLabelRow: { minWidth: 0, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: t.spacing.xs },
     quotaCompactLabelRow: { minWidth: 0, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: t.spacing.xs },
     quotaValueGroup: { minWidth: 0, flexDirection: 'row', alignItems: 'baseline', gap: t.spacing.xs },
+    quotaCompactValues: { flexGrow: 1, minWidth: 0 },
     quotaName: { ...t.foundation.typography.meta, fontWeight: '600', color: t.colors.textSecondary },
     quotaPercent: { ...t.foundation.typography.meta, color: t.colors.textPrimary, fontWeight: '700', fontVariant: ['tabular-nums'] },
     quotaReset: { ...t.foundation.typography.meta, color: t.colors.textMuted, fontVariant: ['tabular-nums'] },

@@ -1,6 +1,10 @@
+import { useTranslation } from 'react-i18next';
+import { clock24Options } from '../../../../packages/i18n/src/app';
+import { getAppLanguage, getAppLocale, translate } from '../../i18n/appI18n';
 import { useMemo, useState } from 'react';
 import { Text, View, type LayoutChangeEvent } from 'react-native';
 import {
+  FABLE_QUOTA_LABEL,
   providerQuotaSlots,
   sevenDayElapsedFraction,
   type ProviderQuotaSlotKind,
@@ -19,7 +23,7 @@ export type QuotaGridCell = {
   sevenDay: boolean;
 };
 
-const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+const weekdays = () => [translate('app-settings:providerQuotaGrid.sun'), translate('app-settings:providerQuotaGrid.mon'), translate('app-settings:providerQuotaGrid.tue'), translate('app-settings:providerQuotaGrid.wed'), translate('app-settings:providerQuotaGrid.thu'), translate('app-settings:providerQuotaGrid.fri'), translate('app-settings:providerQuotaGrid.sat')];
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEKLY_SEGMENTS = [0, 1, 2, 3, 4, 5, 6] as const;
 
@@ -39,7 +43,7 @@ function resetDate(resetAt: number | string | null): Date | null {
 }
 
 function formatLocalClock(date: Date): string {
-  return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+  return date.toLocaleTimeString(getAppLocale(), clock24Options);
 }
 
 export function quotaResetLabel(
@@ -50,21 +54,23 @@ export function quotaResetLabel(
 ): string {
   const date = resetDate(resetAt);
   if (!date) return '—';
-  const monthDay = `${date.getMonth() + 1}/${date.getDate()}`;
+  const monthDay = getAppLanguage() === 'ko'
+    ? `${date.getMonth() + 1}/${date.getDate()}`
+    : date.toLocaleDateString(getAppLocale(), { month: 'numeric', day: 'numeric' });
   const longWindow = kind === 'monthly' || date.getTime() - Date.now() > 7 * DAY_MS;
   if (usedPercent >= 100) {
-    return longWindow && !short ? `${monthDay} 해제` : `${formatLocalClock(date)} 해제`;
+    return longWindow && !short ? translate('app-settings:providerQuotaGrid.resetsValue1', { value1: monthDay }) : translate('app-settings:providerQuotaGrid.resetsValue1', { value1: formatLocalClock(date) });
   }
   if (longWindow) return monthDay;
-  if (!short) return `${weekdays[date.getDay()]} ${formatLocalClock(date)}`;
+  if (!short) return `${weekdays()[date.getDay()]} ${formatLocalClock(date)}`;
   const minutes = Math.max(0, Math.ceil((date.getTime() - Date.now()) / 60_000));
-  if (minutes < 60) return `${minutes}분 후`;
-  return `${Math.ceil(minutes / 60)}시간 후`;
+  if (minutes < 60) return translate('app-settings:providerQuotaGrid.inValue1Min', { value1: minutes });
+  return translate('app-settings:providerQuotaGrid.inValue1Hr', { value1: Math.ceil(minutes / 60) });
 }
 
 export function providerQuotaCells(provider: UsageSummaryProvider | null): (QuotaGridCell | null)[] {
   return providerQuotaSlots(provider).map(slot => slot === null ? null : {
-    label: slot.label,
+    label: slot.kind === 'fable' ? FABLE_QUOTA_LABEL : translate(`accounts:quota.${slot.kind}`),
     usedPercent: slot.usedPercent,
     resetAt: slot.resetAt,
     short: slot.kind === 'short',
@@ -96,6 +102,7 @@ export function ProviderQuotaSkeleton({ testID = 'claude-gauge-loading' }: { tes
             <>
               <View style={[styles.quotaSkeletonLine, { width: '45%' }]} />
               <View style={[styles.quotaSkeletonLine, { width: '70%' }]} />
+              <View style={[styles.quotaSkeletonLine, { width: '55%' }]} />
             </>
           ) : (
             <View style={styles.quotaLabelRow}>
@@ -117,6 +124,7 @@ export function ProviderQuotaGrid({
   cells: readonly (QuotaGridCell | null)[];
   prefix: string;
 }) {
+  useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeClaudePoolStyles(t), [t]);
   const { compact, onLayout } = useQuotaGridCompact();
@@ -144,9 +152,9 @@ export function ProviderQuotaGrid({
             {compact ? (
               <>
                 <Text numberOfLines={1} style={styles.quotaName}>{cell.label}</Text>
-                <View style={styles.quotaValueGroup}>
+                <View style={styles.quotaCompactValues}>
                   <Text style={styles.quotaPercent}>{`${Math.round(cell.usedPercent)}%`}</Text>
-                  <Text numberOfLines={1} style={styles.quotaReset}>
+                  <Text testID={`${prefix}-reset-${index}`} style={styles.quotaReset}>
                     {quotaResetLabel(cell.resetAt, cell.usedPercent, cell.short, cell.kind)}
                   </Text>
                 </View>

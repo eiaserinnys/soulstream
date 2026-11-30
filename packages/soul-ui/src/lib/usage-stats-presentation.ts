@@ -3,6 +3,7 @@ import type {
   UsageStatsOptions,
   UsageStatsProvider,
 } from "../../../wire-schema/src/session_statistics";
+import type { Translate } from "../../../i18n/src/languages";
 import { formatUsageStatsInputCategoryLabel } from "./usage-stats-format";
 
 export type UsageStatsLoadState = "loading" | "ready" | "error" | "forbidden";
@@ -55,10 +56,10 @@ export function usageStatsFilterKey(kind: UsageStatsFilterKind, provider: string
   return JSON.stringify([kind, provider, model]);
 }
 
-export function buildUsageStatsModelOptions(options: UsageStatsOptions): UsageStatsModelOption[] {
+export function buildUsageStatsModelOptions(options: UsageStatsOptions, t: Translate): UsageStatsModelOption[] {
   const result: UsageStatsModelOption[] = [{
     id: usageStatsFilterKey("all", null, null),
-    label: "전체",
+    label: t("admin.stats.all"),
     provider: null,
     model: null,
   }];
@@ -94,7 +95,7 @@ export function usageStatsSeriesKey(provider: string, model: string | null, mode
 }
 
 // This creates display rows only; source parts, their keys, and the DTO denominator stay untouched.
-export function groupUsageStatsInputMaterial(material: UsageStatsInputMaterial): UsageStatsInputMaterialRow[] {
+export function groupUsageStatsInputMaterial(material: UsageStatsInputMaterial, t: Translate): UsageStatsInputMaterialRow[] {
   const usesCharacterCounts = material.observed_chars_utf16 !== undefined;
   const denominator = usesCharacterCounts ? material.observed_chars_utf16 : material.observed_approximate_tokens;
   const totals: CategoryTotal[] = [];
@@ -153,7 +154,7 @@ export function groupUsageStatsInputMaterial(material: UsageStatsInputMaterial):
       : null;
     rows.push({
       category,
-      label: formatUsageStatsInputCategoryLabel(category),
+      label: formatUsageStatsInputCategoryLabel(category, t),
       approximate_tokens: !usesCharacterCounts && total.has_known ? total.count : null,
       raw_chars_utf16: usesCharacterCounts ? (total.has_known ? total.count : null) : undefined,
       share,
@@ -164,7 +165,7 @@ export function groupUsageStatsInputMaterial(material: UsageStatsInputMaterial):
   if (hasHarness) {
     rows.push({
       category: "harness_internal",
-      label: formatUsageStatsInputCategoryLabel("harness_internal"),
+      label: formatUsageStatsInputCategoryLabel("harness_internal", t),
       approximate_tokens: null,
       raw_chars_utf16: usesCharacterCounts ? null : undefined,
       share: null,

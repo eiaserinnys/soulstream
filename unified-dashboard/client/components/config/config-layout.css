@@ -1,7 +1,7 @@
 /* Approved settings shell. DialogPopup owns the outer frame and insets. */
 /* 라이트에서는 유리 층(.glass__warp)이 표면을 회색으로 덮어 오류 글 대비가 떨어지므로, 이 범위의 오류 글자를 한 단계 짙게 둔다. */
 :root:not(.dark) .approved-dialog { --destructive-foreground: var(--color-red-800); }
-.config-dialog { height:min(var(--container-3xl), calc(100dvh - var(--v3-space-8) * 2)); }
+.config-dialog { height:min(var(--container-3xl), calc(100dvh - var(--v3-space-8) * 2 - var(--viewer-bottom-clearance, 0px))); margin-bottom:var(--viewer-bottom-clearance, 0px); }
 .config-dialog > [data-slot="dialog-header"] { border-bottom:1px solid var(--border); }
 .config-dialog [data-slot="dialog-description"] { word-break:var(--locale-word-break, keep-all); overflow-wrap:break-word; }
 .approved-dialog [data-slot="dialog-description"] { word-break:var(--locale-word-break, keep-all); overflow-wrap:anywhere; }
@@ -88,7 +88,7 @@
 .config-dialog .session-story-settings-error > p { margin:0; color:var(--muted-foreground); font:var(--v3-type-body) var(--v3-font-family); }
 @media (max-width:40rem) {
  .config-dialog .config-wallpaper-options { grid-template-columns:repeat(3,minmax(0,1fr)); }
- .config-dialog { height:calc(100dvh - var(--v3-space-8)); }
+ .config-dialog { height:calc(100dvh - var(--v3-space-8) - var(--viewer-bottom-clearance, 0px)); }
  .config-dialog .config-layout { grid-template-columns:minmax(0,1fr); }
  .config-dialog .config-category-nav { border-right:0; background:transparent; padding:var(--v3-space-6); }
  .config-dialog .config-category-item { min-height:var(--v3-control-height); }

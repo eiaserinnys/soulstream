@@ -1,3 +1,4 @@
+import { translate } from '../i18n/appI18n';
 import { Alert } from 'react-native';
 import { useSearchStore } from '../store/searchStore';
 import { resolvePlannerSessionFolder } from '../lib/planner-folder-workspace';
@@ -36,6 +37,7 @@ export function openPhoneChat(
   focusEventId?: number,
   storyOpenRequestId?: number,
   usageEntry?: 'notification',
+  cardChat?: boolean,
 ): boolean {
   latestSearchOpenRequest += 1;
   const tabs = navigation.getParent();
@@ -53,6 +55,7 @@ export function openPhoneChat(
       sessionId,
       ...(returnTab === undefined ? {} : { returnTab }),
       ...(usageEntry === undefined ? {} : { usageEntry }),
+      ...(cardChat ? { cardChat } : {}),
       ...(focusEventId === undefined ? {} : { focusEventId }),
       ...(storyOpenRequestId === undefined ? {} : { storyOpenRequestId }),
     },
@@ -89,8 +92,8 @@ export async function openPhoneSearchSession(
       onResolutionFailure();
     } else {
       Alert.alert(
-        '폴더 연결을 확인하지 못했습니다',
-        '세션을 열지 않았습니다. 잠시 후 다시 시도해 주세요.',
+        translate('app-shell:phoneSessionNavigation.couldntVerifyTheLinkedFolder'),
+        translate('app-shell:phoneSessionNavigation.theSessionDidntOpenTryAgainShortly'),
       );
     }
     return false;

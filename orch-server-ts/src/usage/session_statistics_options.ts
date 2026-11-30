@@ -1,4 +1,5 @@
 import { USAGE_STATS_PROVIDERS, USAGE_STATS_UNKNOWN_PROVIDER_LABEL, type UsageStatsOptions, type UsageStatsProvider } from "@soulstream/wire-schema/session-statistics";
+import { statisticsModelKey, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import type { FactDraft } from "./session_statistics_fact_types.js";
 import type { SessionStatisticsReadResult } from "./session_statistics_types.js";
 import { createSessionStatisticsCoverageIndex, type SessionStatisticsCoverageIndex } from "./session_statistics_coverage.js";
@@ -91,6 +92,7 @@ function compareProvider(left: UsageStatsProvider, right: UsageStatsProvider): n
 export function buildSessionStatisticsOptions(
   read: SessionStatisticsReadResult,
   index: SessionStatisticsCoverageIndex = createSessionStatisticsCoverageIndex(read),
+  catalog?: ModelCatalogConfig,
 ): UsageStatsOptions {
   const starts = commandStartAttributions(read.rows);
   const models = new Map<string, ModelOption>();
@@ -101,7 +103,9 @@ export function buildSessionStatisticsOptions(
     ...index.pending.filter((record) => !index.allMissingIdentityKeys.has(record.identityKey)).map((record) => record.row),
   ];
   for (const row of periodRows) {
-    const attribution = rowAttribution(row, starts);
+    const original = rowAttribution(row, starts);
+    const attribution = { ...original, model: catalog === undefined ? original.model
+      : statisticsModelKey(catalog, original.provider, original.model) };
     const key = JSON.stringify([attribution.provider, attribution.model, attribution.backend]);
     models.set(key, {
       ...attribution,

@@ -2,7 +2,7 @@ import type {
   UsageStatsMetrics,
   UsageStatsProvider,
 } from "@soulstream/wire-schema/session-statistics";
-import type { ModelCatalogConfig } from "@soulstream/model-catalog";
+import { statisticsModelKey, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import type {
   SessionStatisticsReadResult,
   SessionStatisticsScopeSession,
@@ -28,6 +28,14 @@ export type SessionStatisticsScope = {
   date?: string;
   respectQueryFilters?: boolean;
 };
+
+export function sessionStatisticsModelMatches(
+  catalog: ModelCatalogConfig | undefined, provider: UsageStatsProvider,
+  model: string | null, filter: string | null,
+): boolean {
+  return catalog === undefined ? model === filter
+    : statisticsModelKey(catalog, provider, model) === statisticsModelKey(catalog, provider, filter);
+}
 
 export function sessionStatisticsSourceKey(
   sessionId: string,
@@ -89,6 +97,7 @@ function rowTimestamp(row: Row): string | null {
 export function selectOwnedSessionStatisticsRows(
   read: SessionStatisticsReadResult,
   scope: SessionStatisticsScope = {},
+  catalog?: ModelCatalogConfig,
 ): Row[] {
   const seen = new Set<string>();
   const rows: Row[] = [];
@@ -99,8 +108,9 @@ export function selectOwnedSessionStatisticsRows(
     if (scope.respectQueryFilters !== false && read.query.provider != null
       && fact.provider !== read.query.provider) continue;
     if (scope.provider !== undefined && fact.provider !== scope.provider) continue;
-    if (scope.respectQueryFilters !== false && read.query.model != null && fact.model !== read.query.model) continue;
-    if (scope.model !== undefined && fact.model !== scope.model.value) continue;
+    if (scope.respectQueryFilters !== false && read.query.model != null
+      && !sessionStatisticsModelMatches(catalog, fact.provider, fact.model, read.query.model)) continue;
+    if (scope.model !== undefined && !sessionStatisticsModelMatches(catalog, fact.provider, fact.model, scope.model.value)) continue;
     if (!sessionStatisticsRowProjectMatches(read, row, scope)) continue;
     if (scope.date !== undefined && sessionStatisticsDate(rowTimestamp(row)) !== scope.date) continue;
     const sourceKey = sessionStatisticsSourceKey(row.session_id, fact.event_id, fact.part_key);

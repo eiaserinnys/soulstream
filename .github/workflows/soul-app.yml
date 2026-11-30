@@ -7,21 +7,25 @@ on:
       - 'soul-app/**'
       - 'packages/soul-ui/**'
       - 'packages/chat-ui/**'
+      - 'packages/i18n/**'
       - 'packages/search-contract/**'
       - 'packages/wire-schema/**'
       - '.easignore'
       - 'scripts/check-ts-guards.mjs'
       - '.github/workflows/soul-app.yml'
+      - '.github/workflows/soul-app-testflight.yml'
   pull_request:
     paths:
       - 'soul-app/**'
       - 'packages/soul-ui/**'
       - 'packages/chat-ui/**'
+      - 'packages/i18n/**'
       - 'packages/search-contract/**'
       - 'packages/wire-schema/**'
       - '.easignore'
       - 'scripts/check-ts-guards.mjs'
       - '.github/workflows/soul-app.yml'
+      - '.github/workflows/soul-app-testflight.yml'
   workflow_dispatch:
 
 permissions:

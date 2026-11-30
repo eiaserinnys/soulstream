@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createChatSessionStore, useAuth, useDashboardStore, useSessionProvider, type SessionReviewAcknowledgeResult, type SessionSummary } from "@seosoyoung/soul-ui";
-import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { orchestratorSessionProvider } from "../../providers";
 import { useSessionNodeConnectivity } from "../use-session-node-connectivity";
 import { resolveSessionForOpen } from "../v3-session-workspace";
@@ -26,11 +25,9 @@ export function useCardSessionPanel({ cardId, ownSessionId, enabled }: { cardId:
   const catalog = useDashboardStore(state => state.catalog);
   const activeSessionKey = useDashboardStore(state => state.activeSessionKey);
   const activeSessionSummary = useDashboardStore(state => state.activeSessionSummary);
-  const card = useCardStore(state => cardId ? state.byId[cardId] : undefined);
-  const assignedSessionId = card?.assigneeKind === "session" ? card.assigneeSessionId : null;
   const [selection, setSelection] = useState<Selection | null>(null);
   const [resolved, setResolved] = useState<SessionSummary | null>(null);
-  const sessionId = selection?.cardId === cardId ? selection.sessionId : assignedSessionId;
+  const sessionId = selection?.cardId === cardId ? selection.sessionId : null;
   const own = sessionId !== null && sessionId === ownSessionId;
 
   const storeScope = useMemo(() => enabled && sessionId && !own ? createChatSessionStore(sessionId) : null, [enabled, own, sessionId]);

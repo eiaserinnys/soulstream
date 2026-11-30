@@ -1,3 +1,6 @@
+import { clock24Options } from '../../../../packages/i18n/src/app';
+import { getAppLocale, translate, translateShared } from '../../i18n/appI18n';
+import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -18,7 +21,6 @@ import { usePersistentSessionApiFactory } from './persistentSessionApi';
 
 const HISTORY_EVENT_TYPES = ['generation_started', 'complete', 'context_usage', 'error', 'user_message', 'intervention_sent'];
 const HISTORY_PAGE_SIZE = 100;
-const PERCENT_FORMAT = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 });
 type ReadState = 'loading' | 'ready' | 'error';
 
 export function normalizePersistentHistory(messages: HistoricalMessage[]): HistoricalMessage[] {
@@ -35,6 +37,7 @@ export function PersistentSessionMonitoring({ serverUrl, sessionId }: {
   serverUrl: string;
   sessionId: string;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const createApi = usePersistentSessionApiFactory();
@@ -101,8 +104,8 @@ export function PersistentSessionMonitoring({ serverUrl, sessionId }: {
         estimated: context?.estimated,
         usage: terminal?.usage,
         turnCostUsd: terminal?.turn_cost_usd,
-      });
-      return [String(pair.terminalId), title ?? '기록 없음'];
+      }, getAppLocale(), translateShared);
+      return [String(pair.terminalId), title ?? translate('jobs:monitoring.noHistory')];
     }));
   }, [history]);
 
@@ -132,15 +135,15 @@ export function PersistentSessionMonitoring({ serverUrl, sessionId }: {
 
   const retry = () => setReload((value) => value + 1);
   const generationValue = latestGeneration
-    ? typeof latestGeneration.payload.generation === 'number' ? String(latestGeneration.payload.generation) : '기록 있음'
-    : '세대 기록 없음';
+    ? typeof latestGeneration.payload.generation === 'number' ? String(latestGeneration.payload.generation) : translate('app-settings:persistentSessionMonitoring.historyAvailable')
+    : translate('jobs:monitoring.noGeneration');
 
   return <SettingsSection id="persistent-session-monitoring" title="" flattened>
-    <Group title="최근 기록">
-      {isLoading ? <FrameLoading testID="persistent-monitoring-loading" accessibilityLabel="기록 불러오는 중" inline /> : null}
-      {!isLoading && generationState === 'ready' && hasGenerationOrHistory ? <ReadOnlyField label="현재 세대" value={generationValue} /> : null}
+    <Group title={translate('jobs:monitoring.recentActivity')}>
+      {isLoading ? <FrameLoading testID="persistent-monitoring-loading" accessibilityLabel={translate('app-settings:persistentSessionMonitoring.loadingHistory')} inline /> : null}
+      {!isLoading && generationState === 'ready' && hasGenerationOrHistory ? <ReadOnlyField label={translate('jobs:monitoring.currentGeneration')} value={generationValue} /> : null}
       {!isLoading && historyState === 'ready' && latestPersistentDecision ? <ReadOnlyField
-        label="마지막 판단"
+        label={translate('jobs:monitoring.lastDecision')}
         value={[
           formatMonitoringTime(latestPersistentDecision.created_at),
           latestPersistentDecision.payload.action,
@@ -148,23 +151,23 @@ export function PersistentSessionMonitoring({ serverUrl, sessionId }: {
         ].filter((part): part is string => typeof part === 'string' && part.length > 0).join(' · ')}
       /> : null}
       {!isLoading && (generationState === 'error' || historyState === 'error' || decisionError) ? <View style={styles.errorBlock}>
-        <Text accessibilityRole="alert" style={styles.error}>조회 실패</Text>
-        <Action label="다시 시도" onPress={retry} testID="persistent-session-monitoring-retry" />
+        <Text accessibilityRole="alert" style={styles.error}>{translate('persistent:usage.error')}</Text>
+        <Action label={translate('ui:common.retry')} onPress={retry} testID="persistent-session-monitoring-retry" />
       </View> : null}
-      {!isLoading && !decisionError && generationState === 'ready' && historyState === 'ready' && displayEvents.length === 0 ? <Text testID="persistent-session-monitoring-empty" style={styles.body}>기록 없음</Text> : null}
+      {!isLoading && !decisionError && generationState === 'ready' && historyState === 'ready' && displayEvents.length === 0 ? <Text testID="persistent-session-monitoring-empty" style={styles.body}>{translate('jobs:monitoring.noHistory')}</Text> : null}
       {!isLoading && historyState === 'ready' ? displayEvents.map((event) => {
-        const time = new Date(event.created_at).toLocaleString('ko-KR', {
-          month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
+        const time = new Date(event.created_at).toLocaleString(getAppLocale(), {
+          month: 'numeric', day: 'numeric', ...clock24Options,
         });
         const detail = event.event_type === 'complete'
-          ? usageByTerminalId.get(String(event.id)) ?? '기록 없음'
-          : typeof event.payload.generation === 'number' ? `세대 ${event.payload.generation}` : '세대 기록';
+          ? usageByTerminalId.get(String(event.id)) ?? translate('jobs:monitoring.noHistory')
+          : typeof event.payload.generation === 'number' ? translate('app-settings:persistentSessionMonitoring.generationValue1', { value1: event.payload.generation }) : translate('app-settings:persistentSessionMonitoring.generationHistory');
         return <View key={event.id} style={styles.historyRow}>
           <Text style={styles.timestamp}>{time}</Text>
           <Text style={styles.body}>{detail}</Text>
         </View>;
       }) : null}
-      {!isLoading && historyState === 'ready' && nextCursor ? <Action label={loadingMore ? '불러오는 중…' : '더 보기'} disabled={loadingMore} onPress={() => void loadMore()} testID="persistent-session-monitoring-more" /> : null}
+      {!isLoading && historyState === 'ready' && nextCursor ? <Action label={loadingMore ? translate('accounts:common.loading') : translate('admin:config.expand')} disabled={loadingMore} onPress={() => void loadMore()} testID="persistent-session-monitoring-more" /> : null}
     </Group>
   </SettingsSection>;
 }
@@ -180,10 +183,10 @@ export function persistentSessionQuotaRows(session: PersistentSessionResource, p
     unavailable: boolean;
   }>();
   const references = [
-    { role: '현재', presetId: session.runtime.current_model.model_preset },
-    { role: '기본', presetId: session.settings.default_model.model_preset },
+    { role: translate('jobs:monitoring.current'), presetId: session.runtime.current_model.model_preset },
+    { role: translate('settings:default'), presetId: session.settings.default_model.model_preset },
     ...(session.settings.fallback_models ?? []).map((model, index, models) => ({
-      role: models.length === 1 ? '대체' : `대체 ${index + 1}`,
+      role: models.length === 1 ? translate('jobs:monitoring.fallback') : translate('app-settings:persistentSessionMonitoring.replacementValue1', { value1: index + 1 }),
       presetId: model.model_preset,
     })),
   ];
@@ -210,21 +213,21 @@ export function persistentSessionQuotaRows(session: PersistentSessionResource, p
     if (group.unavailable || group.headroom === null) return { key, label, headroomLabel: null, metadata: null };
 
     const metadata = [
-      group.resetsAt ? `초기화 ${formatMonitoringTime(group.resetsAt)}` : null,
-      group.observedAt ? `관측 ${formatMonitoringTime(group.observedAt)}` : null,
+      group.resetsAt ? translate('app-settings:persistentSessionMonitoring.resetValue1', { value1: formatMonitoringTime(group.resetsAt) }) : null,
+      group.observedAt ? translate('app-settings:persistentSessionMonitoring.observedValue1', { value1: formatMonitoringTime(group.observedAt) }) : null,
     ].filter(Boolean).join(' · ');
     return {
       key,
       label,
-      headroomLabel: `${group.quotaLabel ?? '7일'} 여유 ${PERCENT_FORMAT.format(group.headroom)}%`,
+      headroomLabel: translate('app-settings:persistentSessionMonitoring.value1HasValue2Left', { value1: group.quotaLabel ?? translate('accounts:quota.weekly'), value2: group.headroom.toLocaleString(getAppLocale(), { maximumFractionDigits: 1 }) }),
       metadata: metadata || null,
     };
   });
 }
 
 function formatMonitoringTime(value: string) {
-  return new Date(value).toLocaleString('ko-KR', {
-    month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
+  return new Date(value).toLocaleString(getAppLocale(), {
+    month: 'numeric', day: 'numeric', ...clock24Options,
   });
 }
 

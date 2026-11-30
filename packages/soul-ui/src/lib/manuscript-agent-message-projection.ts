@@ -13,7 +13,7 @@ export function isManuscriptSilentTokenText(
 
 export function isStandaloneKoreanYesAck(content: string | undefined): boolean {
   const trimmed = content?.trim();
-  return trimmed === "네." || trimmed === "네";
+  return trimmed === "네." || trimmed === "네"; // i18n-ignore: 에이전트 답글 원문 판별이며 화면 문구가 아니다
 }
 
 function isAgentReport(message: ChatMessage): boolean {

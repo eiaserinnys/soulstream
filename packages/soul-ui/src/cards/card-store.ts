@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { retainEqualValue } from "../lib/structural-sharing";
 import { cardRequest, cardPath, cardMutationKey, confirmCardItem, fetchCards, type CardTranslate } from "./card-api";
 import type { CardComment, CardDetail, CardRow } from "./card-types";
+import type { CardProgress } from "../lib/pas-report-thread-core";
 let globalLists=0;
 const pendingListUpdates=new Map<string,number>();
 const staleCards=new Map<string,number>();
@@ -65,7 +66,11 @@ export const useCardStore = create<CardState>((set,get) => ({
   },
   async loadCard(id,t) {
     try {
-      const detail=await cardRequest<CardDetail>(cardPath(id),"GET",undefined,undefined,t);
+      const [raw,progress]=await Promise.all([
+        cardRequest<CardDetail>(cardPath(id),"GET",undefined,undefined,t),
+        cardRequest<CardProgress>(cardPath(id)+"/progress","GET",undefined,undefined,t).then(value=>({value,error:false as const}),()=>({value:undefined,error:true as const})),
+      ]);
+      const detail:CardDetail={...raw,progress:progress.value??get().details[id]?.progress,progressError:progress.error};
       const currentCard=get().byId[id],currentDetail=get().details[id];
       if(currentCard&&currentCard.version>detail.card.version) {
         const latestDetail=currentDetail?.card===currentCard?currentDetail:{...(currentDetail??detail),card:currentCard};

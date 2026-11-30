@@ -310,13 +310,15 @@ it('opens the main two-column card workspace directly and keeps the PAS transcri
  useCardNavigation.getState().open('main-view-card','overlay',null,'main-view-session');
  const {chat,taskScroll,taskButton}=await openTaskCard('one');const overlay=host.querySelector('[data-testid="scene-overlay"]');
  expect(useCardNavigation.getState()).toMatchObject({cardId:'main-view-card',initialSessionId:'main-view-session'});
- expect(host.querySelector('[data-testid="scene-summary"]')).toBeNull();expect(overlay?.getAttribute('data-session')).toBe('one');expect(overlay?.getAttribute('data-has-scope')).toBe('false');expect(overlay?.getAttribute('data-history')).toBe('false');expect(overlay?.getAttribute('data-load-settings')).toBe('false');
+ expect(host.querySelector('[data-testid="scene-summary"]')).toBeNull();expect(overlay?.getAttribute('data-session')).toBe('');expect(overlay?.getAttribute('data-has-scope')).toBe('false');expect(overlay?.getAttribute('data-history')).toBe('false');expect(overlay?.getAttribute('data-load-settings')).toBe('true');
  expect(host.querySelector('.persistent-session-task-scroll')).toBe(taskScroll);expect(taskScroll.hidden).toBe(true);expect(host.querySelector('[data-card-id="card-one"]')).toBe(taskButton);expect(taskScroll.scrollTop).toBe(87);expect(mocks.cardRequest).toHaveBeenCalledTimes(1);expect(mocks.cardRequest).toHaveBeenCalledWith('/api/cards?includeCompleted=false', 'GET', undefined, undefined, expect.any(Function));
  expect(currentProviderOptions().filter(options=>options.active)).toHaveLength(1);const activeProvider=currentProviderOptions().find(options=>options.active);expect(activeProvider).toMatchObject({sessionKey:'one'});expect(activeProvider).not.toHaveProperty('store');expect(useDashboardStore.getState().activeSessionKey).toBe('one');
  await act(()=>host.querySelector<HTMLButtonElement>('[data-testid="scene-overlay"] button')!.click());expect(host.querySelector('[data-testid="scene-overlay"]')).toBeNull();expect(host.querySelector('[data-testid="scene-summary"]')).toBeNull();expect(taskScroll.hidden).toBe(false);expect(host.querySelector('[data-card-id="card-one"]')).toBe(taskButton);expect(taskScroll.scrollTop).toBe(87);expect(host.querySelector('[data-testid="chat"]')).toBe(chat);expect(useDashboardStore.getState().activeSessionKey).toBe('one');expect(useCardNavigation.getState()).toMatchObject({cardId:'main-view-card',initialSessionId:'main-view-session'});expect(mocks.cardRequest).toHaveBeenCalledTimes(1);
 });
-it('scopes a different assigned session to the overlay without changing the PAS selection',async()=>{
+it('opens a selected session in the overlay without changing the PAS selection',async()=>{
  const {chat}=await openTaskCard('assigned');const overlay=host.querySelector('[data-testid="scene-overlay"]');
+ expect(overlay?.getAttribute('data-session')).toBe('');
+ await act(async()=>host.querySelector<HTMLButtonElement>('[data-testid="scene-overlay"] button:nth-child(2)')!.click());
  expect(overlay?.getAttribute('data-session')).toBe('assigned');expect(overlay?.getAttribute('data-has-scope')).toBe('true');expect(mocks.fetchSessions).toHaveBeenCalledWith({sessionIds:['assigned']});expect(currentProviderOptions().find(options=>options.active&&options.sessionKey==='assigned')?.store).toBeDefined();expect(host.querySelector('[data-testid="chat"]')).toBe(chat);expect(useDashboardStore.getState().activeSessionKey).toBe('one');
 });
 it('shows the card workspace empty state when a card has no assigned session',async()=>{

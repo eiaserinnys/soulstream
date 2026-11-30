@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useTokens, type DesignTokens } from '../../theme';
@@ -10,11 +11,12 @@ export function DiagnosticsSettingsSection({
 }: {
   flattened: boolean;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
 
   return (
-    <SettingsSection id="diagnostics" title="진단" flattened={flattened}>
+    <SettingsSection id="diagnostics" title={translate('agents:finding.label')} flattened={flattened}>
       <View style={styles.block}>
         <UsageWidgetBridgeDiagnosticsRow />
       </View>

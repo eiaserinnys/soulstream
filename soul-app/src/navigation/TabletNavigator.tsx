@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useEffect, useMemo } from 'react';
 import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useIsFocused } from '@react-navigation/native';
@@ -44,21 +45,23 @@ function TabletPersistentSession({ navigation }: NativeStackScreenProps<TabletSt
 }
 
 function TabletCardDetail({ route, navigation }: NativeStackScreenProps<TabletStackParamList, 'CardDetail'>) {
+  const { t: translate } = useTranslation();
   const visible = useIsFocused();
   const host = usePersistentSessionHost();
   const serverUrl = useSettingsStore(state => state.serverUrl);
   const api = useMemo(() => serverUrl ? createApiClient(serverUrl) : null, [serverUrl]);
-  return <TabletDetailScreenFrame navigation={navigation} testID="persistent-tablet-card-sheet" accessibilityLabel="카드 상세 닫기">
+  return <TabletDetailScreenFrame navigation={navigation} testID="persistent-tablet-card-sheet" accessibilityLabel={translate('app-shell:tabletNavigator.closeCardDetails')}>
     <CardDetailContent inline visible={visible} api={api} cardId={route.params.cardId} onClose={() => navigation.goBack()}
       onOpenSession={sessionId => { host.store.getState().leave(); navigation.popTo('Main'); void openPlannerSessionWorkspace(sessionId); }} />
   </TabletDetailScreenFrame>;
 }
 
 export function TabletMarkdownDocument({ route, navigation }: NativeStackScreenProps<TabletStackParamList, 'MarkdownDocument'>) {
+  const { t: translate } = useTranslation();
   const visible = useIsFocused();
   const serverUrl = useSettingsStore(state => state.serverUrl);
   const api = useMemo(() => serverUrl ? createApiClient(serverUrl) : null, [serverUrl]);
-  return <TabletDetailScreenFrame navigation={navigation} testID="persistent-tablet-document-sheet" accessibilityLabel="문서 닫기" fullWidthOnDuo>
+  return <TabletDetailScreenFrame navigation={navigation} testID="persistent-tablet-document-sheet" accessibilityLabel={translate('cards:closeDocument')} fullWidthOnDuo>
     <MarkdownDocumentContent visible={visible} api={api} documentId={route.params.documentId}
       onClose={() => navigation.goBack()} />
   </TabletDetailScreenFrame>;

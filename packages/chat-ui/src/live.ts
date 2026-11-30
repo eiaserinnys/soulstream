@@ -1,3 +1,4 @@
+import { chatUiTranslate, type Translate } from "./translation.js";
 import { CARD_STATUS_LABELS } from "../../wire-schema/src/card_status_labels.js";
 import type { LiveListBinding, LiveStatsBinding } from "./types.js";
 import { hasOwn, isPlainObject, type UnknownRecord } from "./validate_utils.js";
@@ -15,21 +16,21 @@ export const LIVE_BINDING_KEYS = {
 } as const;
 
 export function checkLiveBinding(kind: "list" | "stats", value: unknown, path: string, issue: Issue): void {
-  if (!isPlainObject(value)) { issue(path, "객체가 필요합니다."); return; }
+  if (!isPlainObject(value)) { issue(path, "객체가 필요합니다."); return; } // i18n-ignore: 에이전트에게만 가는 검증 문구
   const sources: Record<string, readonly [readonly string[], readonly string[]]> = LIVE_BINDING_KEYS[kind];
   const source = value.source;
-  if (typeof source !== "string" || !hasOwn(sources, source)) { issue(`${path}.source`, "지원하지 않는 source입니다."); return; }
+  if (typeof source !== "string" || !hasOwn(sources, source)) { issue(`${path}.source`, "지원하지 않는 source입니다."); return; } // i18n-ignore: 에이전트에게만 가는 검증 문구
   const [allowed, required] = sources[source]!;
-  for (const key of Object.keys(value)) if (key !== "source" && !allowed.includes(key)) issue(`${path}.${key}`, "알 수 없는 키입니다.");
-  for (const key of required) if (!hasOwn(value, key)) issue(`${path}.${key}`, "필수 값입니다.");
+  for (const key of Object.keys(value)) if (key !== "source" && !allowed.includes(key)) issue(`${path}.${key}`, "알 수 없는 키입니다."); // i18n-ignore: 에이전트에게만 가는 검증 문구
+  for (const key of required) if (!hasOwn(value, key)) issue(`${path}.${key}`, "필수 값입니다."); // i18n-ignore: 에이전트에게만 가는 검증 문구
   const id = (v: unknown, p: string) => {
-    if (typeof v !== "string" || v.length < 1 || [...v].length > LIVE_LIMITS.idLength) issue(p, `1자에서 ${LIVE_LIMITS.idLength}자까지의 id가 필요합니다.`);
+    if (typeof v !== "string" || v.length < 1 || [...v].length > LIVE_LIMITS.idLength) issue(p, `1자에서 ${LIVE_LIMITS.idLength}자까지의 id가 필요합니다.`); // i18n-ignore: 에이전트에게만 가는 검증 문구
   };
   const ids = (record: UnknownRecord, key: string, max: number, check: (v: unknown, p: string) => void) => {
     if (!hasOwn(record, key)) return;
     const list = record[key];
-    if (!Array.isArray(list)) { issue(`${path}.${key}`, "배열이 필요합니다."); return; }
-    if (list.length < 1 || list.length > max) issue(`${path}.${key}`, `1개에서 ${max}개까지 필요합니다.`);
+    if (!Array.isArray(list)) { issue(`${path}.${key}`, "배열이 필요합니다."); return; } // i18n-ignore: 에이전트에게만 가는 검증 문구
+    if (list.length < 1 || list.length > max) issue(`${path}.${key}`, `1개에서 ${max}개까지 필요합니다.`); // i18n-ignore: 에이전트에게만 가는 검증 문구
     list.forEach((v, i) => check(v, `${path}.${key}[${i}]`));
   };
   ids(value, "card_ids", LIVE_LIMITS.ids, id);
@@ -38,27 +39,27 @@ export function checkLiveBinding(kind: "list" | "stats", value: unknown, path: s
   if (hasOwn(value, "node_id")) id(value.node_id, `${path}.node_id`);
   if (hasOwn(value, "folder_id")) id(value.folder_id, `${path}.folder_id`);
   ids(value, "statuses", LIVE_LIMITS.statuses, (v, p) => {
-    if (typeof v !== "string" || !hasOwn(CARD_STATUS_LABELS, v)) issue(p, "카드 상태 값이 필요합니다.");
+    if (typeof v !== "string" || !hasOwn(CARD_STATUS_LABELS, v)) issue(p, "카드 상태 값이 필요합니다."); // i18n-ignore: 에이전트에게만 가는 검증 문구
   });
-  if (hasOwn(value, "include_completed") && typeof value.include_completed !== "boolean") issue(`${path}.include_completed`, "불리언 값이 필요합니다.");
+  if (hasOwn(value, "include_completed") && typeof value.include_completed !== "boolean") issue(`${path}.include_completed`, "불리언 값이 필요합니다."); // i18n-ignore: 에이전트에게만 가는 검증 문구
   if (hasOwn(value, "limit") && (!Number.isInteger(value.limit) || (value.limit as number) < 1 || (value.limit as number) > LIVE_LIMITS.listLimit)) {
-    issue(`${path}.limit`, `1에서 ${LIVE_LIMITS.listLimit}까지의 정수가 필요합니다.`);
+    issue(`${path}.limit`, `1에서 ${LIVE_LIMITS.listLimit}까지의 정수가 필요합니다.`); // i18n-ignore: 에이전트에게만 가는 검증 문구
   }
 }
 
 /** Fallback text names the binding only: the values the publishing agent saw are never in the document. */
-export function describeLiveBinding(live: LiveListBinding | LiveStatsBinding): string {
+export function describeLiveBinding(live: LiveListBinding | LiveStatsBinding, t: Translate = chatUiTranslate): string {
   switch (live.source) {
-    case "card": return `실시간 카드 ${live.card_ids.length}장: ${live.card_ids.join(", ")}`;
+    case "card": return t("shared.chatUi.liveCards", { count: live.card_ids.length, ids: live.card_ids.join(", ") });
     case "card_list": {
-      const scope = live.folder_id ? `폴더 ${live.folder_id}` : "볼 수 있는 모든 폴더";
-      const states = live.statuses ? `상태 ${live.statuses.join(", ")}` : live.include_completed ? "끝난 카드 포함" : "열린 카드";
-      return `실시간 카드 목록: ${scope}, ${states}, 최대 ${live.limit ?? LIVE_LIMITS.defaultListLimit}장`;
+      const scope = live.folder_id ? t("shared.chatUi.liveFolder", { id: live.folder_id }) : t("shared.chatUi.liveAllFolders");
+      const states = live.statuses ? t("shared.chatUi.liveStatuses", { statuses: live.statuses.join(", ") }) : t(live.include_completed ? "shared.chatUi.liveIncludingCompleted" : "shared.chatUi.liveOpenCards");
+      return t("shared.chatUi.liveCardList", { scope, states, limit: live.limit ?? LIVE_LIMITS.defaultListLimit });
     }
-    case "session": return `실시간 세션 ${live.session_ids.length}개: ${live.session_ids.join(", ")}`;
+    case "session": return t("shared.chatUi.liveSessions", { count: live.session_ids.length, ids: live.session_ids.join(", ") });
     case "node": return "node_id" in live
-      ? `실시간 노드 자원: ${live.node_id}의 CPU, 메모리, 디스크 여유`
-      : `실시간 노드 목록: ${live.node_ids?.join(", ") ?? "모든 노드"}`;
+      ? t("shared.chatUi.liveNodeResources", { id: live.node_id })
+      : t("shared.chatUi.liveNodes", { ids: live.node_ids?.join(", ") ?? t("shared.chatUi.liveAllNodes") });
   }
 }
 

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
-import { REPORT_TIMELINE_STATUS_LABEL, type ReportTimelineRowLine } from "../../../packages/wire-schema/src/persistent_report";
+import { reportTimelineStatusLabel, type ReportTimelineRowLine } from "../../../packages/wire-schema/src/persistent_report";
 import { StatusChip, useInternalLinkClick, type ReportTimelineAlignmentInset } from "@seosoyoung/soul-ui";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
@@ -41,7 +41,7 @@ export function ReportTimelineRow({
   >
     <StatusChip
       className="shrink-0"
-      label={REPORT_TIMELINE_STATUS_LABEL[shown.status]}
+      label={reportTimelineStatusLabel(shown.status, t)}
       {...(shown.status === "report" ? {} : { tone: shown.status })}
     />
     {shown.card_number !== null ? <span className="shrink-0 text-xs text-muted-foreground">#{shown.card_number}</span> : null}

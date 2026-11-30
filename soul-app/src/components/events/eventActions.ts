@@ -1,8 +1,9 @@
 import type { SessionEvent } from '../../api/types';
+import { getAppLocale, translateShared } from '../../i18n/appI18n';
 import {
   formatContextUsageText,
   formatTurnCompleteStats,
-  TURN_COMPLETE_LABEL,
+  turnCompleteLabel,
   TURN_USAGE_SEPARATOR,
 } from '../../../../packages/soul-ui/src/lib/turn-usage-format';
 import { formatRateLimitNotice } from '../../../../packages/soul-ui/src/lib/rate-limit-notice';
@@ -127,10 +128,10 @@ export function buildSystemEventText(event: SessionEvent): string {
       turnCostUsd: d.turn_cost_usd,
       sessionCostUsd: d.session_cost_usd,
       sessionCostPartial: d.session_cost_partial,
-    });
+    }, getAppLocale(), translateShared);
     return stats
-      ? `${TURN_COMPLETE_LABEL}${TURN_USAGE_SEPARATOR}${stats}`
-      : TURN_COMPLETE_LABEL;
+      ? `${turnCompleteLabel(translateShared)}${TURN_USAGE_SEPARATOR}${stats}`
+      : turnCompleteLabel(translateShared);
   }
 
   if (event.type === 'context_usage') {
@@ -139,7 +140,7 @@ export function buildSystemEventText(event: SessionEvent): string {
       maxTokens: d.max_tokens,
       percent: d.percent,
       estimated: d.estimated,
-    }) ?? '컨텍스트';
+    }, getAppLocale(), translateShared) ?? '컨텍스트';
   }
 
   if (event.type === 'error' && d.will_retry === true) {
@@ -154,6 +155,9 @@ export function buildSystemEventText(event: SessionEvent): string {
       stringField(d, 'message') || 'An error occurred',
       stringField(d, 'rate_limit_type') || undefined,
       stringField(d, 'resets_at') || undefined,
+      Date.now(),
+      getAppLocale(),
+      translateShared,
     )}`;
   }
 
@@ -164,6 +168,9 @@ export function buildSystemEventText(event: SessionEvent): string {
       msg,
       stringField(d, 'rate_limit_type') || undefined,
       stringField(d, 'resets_at') || undefined,
+      Date.now(),
+      getAppLocale(),
+      translateShared,
     )}`;
   }
   return msg ? `${label}: ${msg}` : label;

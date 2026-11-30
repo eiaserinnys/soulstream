@@ -56,7 +56,7 @@ export function createDashboardReloadCoordinator(
       if (inFlight) return inFlight;
       pendingAction ??= action;
       const defer = () => {
-        showUpdateBanner(environment.document, () => approve(false), automatic && openReaders.size > 0 && !environment.hasPendingEdits() && !environment.hasAttachments?.(), environment.translate ?? adminTranslation);
+        showUpdateBanner(environment.document, () => approve(false), openReaders.size > 0 && !environment.hasPendingEdits() && !environment.hasAttachments?.(), environment.translate ?? adminTranslation);
         return false;
       };
       if (openReaders.size) return Promise.resolve(defer());

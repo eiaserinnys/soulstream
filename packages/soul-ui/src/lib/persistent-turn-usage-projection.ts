@@ -1,7 +1,8 @@
 import { pairTurnUsage } from "./persistent-turn-usage";
 import type { ChatMessage } from "./flatten-tree";
 import type { PersistentTurnUsageMode } from "@soulstream/wire-schema/persistent-session-settings";
-import { formatContextUsageText, formatTurnCompleteStats, formatTurnUsageCaptionTitle, TURN_COMPLETE_LABEL, TURN_USAGE_SEPARATOR } from "./turn-usage-format";
+import type { Translate } from "@soulstream/i18n";
+import { formatContextUsageText, formatTurnCompleteStats, formatTurnUsageCaptionTitle, turnCompleteLabel, TURN_USAGE_SEPARATOR } from "./turn-usage-format";
 
 function mergePersistentInstructionRecordedCaptions(messages: ChatMessage[]): ChatMessage[] {
   const consumed = new Set<number>();
@@ -31,7 +32,8 @@ function mergePersistentInstructionRecordedCaptions(messages: ChatMessage[]): Ch
 export function projectPersistentTurnUsage(
   messages: ChatMessage[],
   turnUsageMode: PersistentTurnUsageMode,
-  locale?: string,
+  locale: string | undefined,
+  t: Translate,
 ): ChatMessage[] {
   const captionedMessages = mergePersistentInstructionRecordedCaptions(messages);
   const sourceMessages = captionedMessages.filter((message) => (
@@ -58,20 +60,20 @@ export function projectPersistentTurnUsage(
       const contextMessage = pair.contextUsage;
       const context = contextMessage?.contextUsageData;
       const complete = pair.complete;
-      const contextText = context ? formatContextUsageText(context, locale) : undefined;
+      const contextText = context ? formatContextUsageText(context, locale, t) : undefined;
       const stats = complete ? formatTurnCompleteStats({
         usage: complete.usage,
         turnCostUsd: complete.turnCostUsd,
         sessionCostUsd: complete.sessionCostUsd,
         sessionCostPartial: complete.sessionCostPartial,
-      }, locale) : undefined;
-      const completeText = stats ? `${TURN_COMPLETE_LABEL}${TURN_USAGE_SEPARATOR}${stats}` : undefined;
+      }, locale, t) : undefined;
+      const completeText = stats ? `${turnCompleteLabel(t)}${TURN_USAGE_SEPARATOR}${stats}` : undefined;
       const title = formatTurnUsageCaptionTitle({
         percent: context?.percent,
         estimated: context?.estimated,
         usage: complete?.usage,
         turnCostUsd: complete?.turnCostUsd,
-      }, locale) ?? contextText;
+      }, locale, t) ?? contextText;
 
       if (complete && title && (contextText || completeText)) {
         captions.set(String(pair.terminalId), {
@@ -84,11 +86,11 @@ export function projectPersistentTurnUsage(
     } else if (pair.terminalType === "error" && turnUsageMode !== "hidden") {
       const context = pair.contextUsage?.contextUsageData;
       if (!context) continue;
-      const contextText = formatContextUsageText(context, locale);
+      const contextText = formatContextUsageText(context, locale, t);
       const title = formatTurnUsageCaptionTitle({
         percent: context.percent,
         estimated: context.estimated,
-      }, locale) ?? contextText;
+      }, locale, t) ?? contextText;
       if (title && contextText) {
         captions.set(String(pair.terminalId), { title, contextText, expandedByDefault: turnUsageMode === "expanded" });
       }

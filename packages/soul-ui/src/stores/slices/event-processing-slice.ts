@@ -113,7 +113,7 @@ export function createEventProcessingSlice(
 
   // --- SSE 이벤트 배치 처리 ---
 
-  processEvents: (events) => {
+  processEvents: (events, noticeText) => {
     if (events.length === 0) return;
 
     const state = get();
@@ -153,8 +153,8 @@ export function createEventProcessingSlice(
 
     const notices = result.notifications.flatMap((event) => {
       const source = events.find((item) => item.event === event);
-      const notice = source
-        ? detailEventToSessionNotice(event, source.eventId, state.activeSessionKey)
+      const notice = source && noticeText
+        ? detailEventToSessionNotice(event, source.eventId, state.activeSessionKey, noticeText)
         : null;
       return notice ? [notice] : [];
     });

@@ -13,6 +13,9 @@ import type { SoulSSEEvent } from "@shared/types";
 import { flattenTree } from "../lib/flatten-tree";
 import { groupManuscriptMessages, groupMessages } from "../lib/grouping";
 import { buildChatTimelineItems } from "../components/chat/ChatView.thinking-indicator";
+import { createI18n } from "@soulstream/i18n";
+
+const koText = { t: createI18n("ko").t, language: "ko" as const };
 
 function makeUserMessageEvent(eventId: number): { event: SoulSSEEvent; eventId: number } {
   return {
@@ -225,7 +228,7 @@ describe("processEventsBatch — dedup", () => {
     );
 
     expect(result.updated).toBe(true);
-    expect(flattenTree(result.root).map((message) => message.treeNodeType)).toEqual(["generation_started"]);
+    expect(flattenTree(result.root, { text: koText }).map((message) => message.treeNodeType)).toEqual(["generation_started"]);
     expect(result.maxEventId).toBe(13);
     expect(ctx.nodeMap.has("generation-started-13")).toBe(true);
     expect(result.notifications).toEqual([]);
@@ -245,7 +248,7 @@ describe("processEventsBatch — dedup", () => {
 
     const result = processEventsBatch([{ event, eventId: 14 }], ctx, null, "sess-1", null, 0);
 
-    expect(flattenTree(result.root)).toEqual([
+    expect(flattenTree(result.root, { text: koText })).toEqual([
       expect.objectContaining({
         role: "system",
         content: "",
@@ -270,12 +273,12 @@ describe("processEventsBatch — dedup", () => {
       },
     } as unknown as SoulSSEEvent;
     const first = processEventsBatch([{ event: jevEvent, eventId: 15 }], ctx, null, "sess-1", null, 0, true);
-    expect(flattenTree(first.root)).toEqual([]);
+    expect(flattenTree(first.root, { text: koText })).toEqual([]);
     const laterInput = {
       type: "user_message", text: "내 입력", timestamp: 16, input_id: "input-late",
     } as unknown as SoulSSEEvent;
     const second = processEventsBatch([{ event: laterInput, eventId: 16 }], ctx, first.root, "sess-1", null, 0, true);
-    expect(flattenTree(second.root).map((message) => [message.treeNodeType, message.inputId ?? message.preparedInputId])).toEqual([
+    expect(flattenTree(second.root, { text: koText }).map((message) => [message.treeNodeType, message.inputId ?? message.preparedInputId])).toEqual([
       ["user_message", "input-late"], ["persistent_jev_candidates", "input-late"],
     ]);
   });
@@ -518,7 +521,7 @@ describe("processEventsBatch — app-server final assistant message", () => {
       0,
     );
 
-    const messages = flattenTree(result.root);
+    const messages = flattenTree(result.root, { text: koText });
     expect(messages).toHaveLength(2);
     const uiMessage = messages.find((message) => message.treeNodeType === "assistant_message");
     const finalText = messages.find((message) => message.treeNodeType === "text");
@@ -564,7 +567,7 @@ describe("processEventsBatch — app-server final assistant message", () => {
       0,
     );
 
-    const messages = flattenTree(result.root);
+    const messages = flattenTree(result.root, { text: koText });
     expect(messages).toHaveLength(2);
     expect(messages.map((message) => message.content)).toEqual(["Answer", "Answer"]);
     expect(messages[0].id).not.toBe(messages[1].id);
@@ -659,7 +662,7 @@ describe("processEventsBatch — app-server final assistant message", () => {
       0,
     );
 
-    const messages = flattenTree(result.root);
+    const messages = flattenTree(result.root, { text: koText });
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatchObject({
       role: "assistant",
@@ -732,7 +735,7 @@ describe("processEventsBatch — app-server final assistant message", () => {
       true,
     );
 
-    const messages = flattenTree(second.root);
+    const messages = flattenTree(second.root, { text: koText });
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatchObject({
       role: "assistant",
@@ -777,7 +780,7 @@ describe("processEventsBatch — 빈 live text 투영", () => {
       null,
       0,
     );
-    const startMessages = flattenTree(startPhase.root);
+    const startMessages = flattenTree(startPhase.root, { text: koText });
     expect(startMessages.filter((message) => message.treeNodeType === "text")).toHaveLength(0);
     expect(buildChatTimelineItems(groupMessages(startMessages), startMessages, "running").at(-1)).toEqual({
       type: "thinking-indicator",
@@ -791,7 +794,7 @@ describe("processEventsBatch — 빈 live text 투영", () => {
       null,
       startPhase.maxEventId,
     );
-    const emptyMessages = flattenTree(emptyPhase.root);
+    const emptyMessages = flattenTree(emptyPhase.root, { text: koText });
     const defaultGrouped = groupMessages(emptyMessages);
     const manuscriptGrouped = groupManuscriptMessages(emptyMessages);
 
@@ -824,7 +827,7 @@ describe("processEventsBatch — 빈 live text 투영", () => {
       0,
       true,
     );
-    const orderedHistoryMessages = flattenTree(orderedHistory.root);
+    const orderedHistoryMessages = flattenTree(orderedHistory.root, { text: koText });
     expect(groupMessages(orderedHistoryMessages).find((item) => item.type === "tool-group")).toMatchObject({
       type: "tool-group",
       messages: [{ toolName: "Read" }, { toolName: "Read" }],
@@ -867,7 +870,7 @@ describe("processEventsBatch — 빈 live text 투영", () => {
       null,
       emptyPhase.maxEventId,
     );
-    const streamingMessages = flattenTree(normalText.root);
+    const streamingMessages = flattenTree(normalText.root, { text: koText });
     expect(streamingMessages.filter((message) => message.treeNodeType === "text")).toMatchObject([
       { content: "  Argon response ✨  ", isStreaming: true },
     ]);
@@ -891,7 +894,7 @@ describe("processEventsBatch — 빈 live text 투영", () => {
       null,
       normalText.maxEventId,
     );
-    const endedMessages = flattenTree(endedText.root);
+    const endedMessages = flattenTree(endedText.root, { text: koText });
     expect(endedMessages.filter((message) => message.treeNodeType === "text")).toMatchObject([
       { content: "  Argon response ✨  ", isStreaming: false },
     ]);
@@ -919,7 +922,7 @@ describe("processEventsBatch — 빈 live text 투영", () => {
       null,
       endedText.maxEventId,
     );
-    const completedMessages = flattenTree(complete.root);
+    const completedMessages = flattenTree(complete.root, { text: koText });
     expect(completedMessages.filter((message) => message.treeNodeType === "text")).toMatchObject([
       { content: "  Argon response ✨  ", isStreaming: false },
     ]);
@@ -948,7 +951,7 @@ describe("processEventsBatch — 빈 live text 투영", () => {
       0,
     );
 
-    expect(flattenTree(snapshot.root).filter((message) => message.treeNodeType === "text").map((message) => message.content)).toEqual([
+    expect(flattenTree(snapshot.root, { text: koText }).filter((message) => message.treeNodeType === "text").map((message) => message.content)).toEqual([
       " Snapshot response ✨ ",
     ]);
 
@@ -961,7 +964,7 @@ describe("processEventsBatch — 빈 live text 투영", () => {
       0,
       true,
     );
-    expect(flattenTree(history.root).map((message) => [message.treeNodeType, message.content])).toEqual([
+    expect(flattenTree(history.root, { text: koText }).map((message) => [message.treeNodeType, message.content])).toEqual([
       ["assistant_message", "Stored response"],
       ["complete", "턴 완료"],
     ]);
@@ -1054,7 +1057,7 @@ describe("live text lifecycle fences", () => {
       );
 
       expect(result.updated).toBe(true);
-      expect(flattenTree(result.root).filter((message) => message.treeNodeType === "text").map((message) => message.content))
+      expect(flattenTree(result.root, { text: koText }).filter((message) => message.treeNodeType === "text").map((message) => message.content))
         .toEqual(["finished"]);
     },
   );
@@ -1069,7 +1072,7 @@ describe("live text lifecycle fences", () => {
       { event: liveText("text_delta", "stream-b", "fresh B"), eventId: 0 },
     ], ctx, null, "sess-1", null, 0);
 
-    expect(flattenTree(result.root).filter((message) => message.treeNodeType === "text").map((message) => message.content))
+    expect(flattenTree(result.root, { text: koText }).filter((message) => message.treeNodeType === "text").map((message) => message.content))
       .toEqual(["fresh B"]);
     expect(ctx.activeTextTarget?.content).toBe("fresh B");
   });
@@ -1090,7 +1093,7 @@ describe("live text lifecycle fences", () => {
 
     expect(ctx.activeTextTarget?.content).toBe("fresh B");
     expect(ctx.activeTextTarget?.textCompleted).not.toBe(true);
-    expect(flattenTree(ended.root).filter((message) => message.treeNodeType === "text").map((message) => message.content))
+    expect(flattenTree(ended.root, { text: koText }).filter((message) => message.treeNodeType === "text").map((message) => message.content))
       .toEqual(["fresh B"]);
   });
 
@@ -1112,8 +1115,8 @@ describe("live text lifecycle fences", () => {
 
     expect(replayed.updated).toBe(true);
     expect(ctx.liveTextThroughSeq).toBe(11);
-    expect(flattenTree(replayed.root).filter((message) => message.treeNodeType === "text")).toHaveLength(0);
-    expect(flattenTree(replayed.root).filter((message) => message.treeNodeType === "intervention")).toHaveLength(0);
+    expect(flattenTree(replayed.root, { text: koText }).filter((message) => message.treeNodeType === "text")).toHaveLength(0);
+    expect(flattenTree(replayed.root, { text: koText }).filter((message) => message.treeNodeType === "intervention")).toHaveLength(0);
   });
 
   it("history prepend의 과거 user_message는 현재 transient preview를 지우지 않는다", () => {
@@ -1127,7 +1130,7 @@ describe("live text lifecycle fences", () => {
       { event: { type: "user_message", text: "old turn" } as unknown as SoulSSEEvent, eventId: 1 },
     ], ctx, live.root, "sess-1", null, 0, true);
 
-    expect(flattenTree(history.root).filter((message) => message.treeNodeType === "text").map((message) => message.content))
+    expect(flattenTree(history.root, { text: koText }).filter((message) => message.treeNodeType === "text").map((message) => message.content))
       .toEqual(["current B"]);
   });
 });
@@ -1147,7 +1150,7 @@ describe("turn_summary — 응답 anchor 직접 캡션 투영", () => {
       null,
       0,
     );
-    const before = flattenTree(initial.root);
+    const before = flattenTree(initial.root, { text: koText });
 
     const late = processEventsBatch(
       [{ event: makeTurnSummaryEvent(140, 119).event, eventId: 140 }],
@@ -1157,7 +1160,7 @@ describe("turn_summary — 응답 anchor 직접 캡션 투영", () => {
       null,
       130,
     );
-    const after = flattenTree(late.root);
+    const after = flattenTree(late.root, { text: koText });
 
     expect(after.map((message) => message.treeNodeType)).toEqual([
       "assistant_message",
@@ -1189,7 +1192,7 @@ describe("turn_summary — 응답 anchor 직접 캡션 투영", () => {
       0,
     );
 
-    expect(flattenTree(latestPage.root).map((message) => message.treeNodeType)).toEqual([
+    expect(flattenTree(latestPage.root, { text: koText }).map((message) => message.treeNodeType)).toEqual([
       "user_message",
     ]);
 
@@ -1206,7 +1209,7 @@ describe("turn_summary — 응답 anchor 직접 캡션 투영", () => {
       true,
     );
 
-    expect(flattenTree(olderPage.root).map((message) => message.treeNodeType)).toEqual([
+    expect(flattenTree(olderPage.root, { text: koText }).map((message) => message.treeNodeType)).toEqual([
       "assistant_message",
       "turn_summary",
       "complete",
@@ -1252,7 +1255,7 @@ describe("turn_summary — 응답 anchor 직접 캡션 투영", () => {
       0,
     );
 
-    expect(flattenTree(result.root).map((message) => message.treeNodeType)).toEqual([
+    expect(flattenTree(result.root, { text: koText }).map((message) => message.treeNodeType)).toEqual([
       "assistant_message",
       "turn_summary",
       "complete",
@@ -1282,7 +1285,7 @@ describe("turn_summary — 응답 anchor 직접 캡션 투영", () => {
       0,
     );
 
-    expect(flattenTree(result.root)).toEqual([
+    expect(flattenTree(result.root, { text: koText })).toEqual([
       expect.objectContaining({
         treeNodeType: "assistant_message",
         eventId: 118,
@@ -1315,7 +1318,7 @@ describe("turn_summary — 응답 anchor 직접 캡션 투영", () => {
       0,
     );
 
-    expect(flattenTree(result.root).map((message) => message.treeNodeType)).toEqual([
+    expect(flattenTree(result.root, { text: koText }).map((message) => message.treeNodeType)).toEqual([
       "user_message",
       "turn_summary",
       "assistant_message",
@@ -1346,7 +1349,7 @@ describe("turn_summary — 응답 anchor 직접 캡션 투영", () => {
       0,
     );
 
-    expect(flattenTree(result.root).map((message) => message.treeNodeType)).toEqual([
+    expect(flattenTree(result.root, { text: koText }).map((message) => message.treeNodeType)).toEqual([
       "assistant_message",
       "turn_summary",
       "complete",
@@ -1375,7 +1378,7 @@ describe("turn_summary — 응답 anchor 직접 캡션 투영", () => {
     );
 
     expect(ctx.nodeMap.has("140")).toBe(false);
-    expect(flattenTree(result.root).map((message) => message.treeNodeType)).toEqual([
+    expect(flattenTree(result.root, { text: koText }).map((message) => message.treeNodeType)).toEqual([
       "user_message",
     ]);
     expect(result.maxEventId).toBe(141);

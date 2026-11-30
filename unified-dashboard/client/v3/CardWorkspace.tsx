@@ -21,15 +21,18 @@ export function CardWorkspace({cardId,folders,onClose,onCloseChat,onOpenSession,
  onSampleChange?:ComponentProps<typeof CardDetailPane>["onSampleChange"];
 } & Omit<ComponentProps<typeof WorkspaceSessionColumn>,"chatClassName"|"chatTestId"|"resizeClassName"|"resizeTestId"|"onResize"|"onResizeKeyDown"|"cardSessionCount">) {
  const {t}=useTranslation();
- const detailCallbacks=useRef({onClose,onOpenSession,onSampleChange});
- detailCallbacks.current={onClose,onOpenSession,onSampleChange};
+ const detailCallbacks=useRef({onClose,onOpenSession,onSampleChange,cardId});
+ detailCallbacks.current={onClose,onOpenSession,onSampleChange,cardId};
+ const [chosenSession,setChosenSession]=useState<{cardId:string;sessionId:string}|null>(null);
  const closeDetail=useCallback(()=>detailCallbacks.current.onClose(),[]);
- const openDetailSession=useCallback< ComponentProps<typeof CardDetailPane>["onOpenSession"]>((session,selection)=>detailCallbacks.current.onOpenSession(session,selection),[]);
+ const openDetailSession=useCallback< ComponentProps<typeof CardDetailPane>["onOpenSession"]>((session,selection)=>{setChosenSession({cardId:detailCallbacks.current.cardId,sessionId:session.agentSessionId});detailCallbacks.current.onOpenSession(session,selection);},[]);
  const changeSample=useCallback<NonNullable<ComponentProps<typeof CardDetailPane>["onSampleChange"]>>(update=>detailCallbacks.current.onSampleChange?.(update),[]);
  const files=useSessionFilesToggle();
  const storedDetail=useCardStore(s=>s.details[cardId]);
  const cardDetail=sampleDetail??storedDetail;
  const cardSessionCount=cardDetail?new Set([initialSessionId,cardDetail.card.assigneeSessionId,...cardDetail.sessions.map(session=>session.sessionId)].filter(Boolean)).size:undefined;
+ const chosenId=chosenSession?.cardId===cardId?chosenSession.sessionId:initialSessionId;
+ const activeCardSession=chat.activeSession?.agentSessionId===chosenId?chat.activeSession:undefined;
  const workspace=useRef<HTMLDivElement>(null);
  const workspaceWidthRef=useRef(0);
  const [workspaceWidth,setWorkspaceWidth]=useState(0);
@@ -68,9 +71,9 @@ export function CardWorkspace({cardId,folders,onClose,onCloseChat,onOpenSession,
   if(next!==undefined)update(next);
  };
  const panes=<>
-  <div className={files.open && chat.activeSession ? "v3-files-detail-hidden" : "v3-files-detail-visible"}><CardDetailPane cardId={cardId} folders={folders} onClose={closeDetail} onOpenSession={openDetailSession} initialSessionId={initialSessionId} sampleDetail={sampleDetail} sampleExecution={sampleExecution} onSampleChange={onSampleChange?changeSample:undefined}/></div>
-  {files.open && chat.activeSession && <SessionFilesPane sessionId={chat.activeSession.agentSessionId} storeScope={chat.storeScope} onClose={files.close} scrollTop={files.readScroll(chat.activeSession.agentSessionId)} onScroll={position=>files.saveScroll(chat.activeSession!.agentSessionId,position)} initiallyExpanded={files.readExpanded(chat.activeSession.agentSessionId)} onExpandedChange={value=>files.saveExpanded(chat.activeSession!.agentSessionId,value)} initiallySessionOpen={files.readSection(chat.activeSession!.agentSessionId, "session")} initiallyOtherOpen={files.readSection(chat.activeSession!.agentSessionId, "other")} onSectionChange={(section,value)=>files.saveSection(chat.activeSession!.agentSessionId,section,value)}/>}
-  <WorkspaceSessionColumn cardSessionCount={cardSessionCount} filesOpen={files.open} onToggleFiles={files.toggle} {...chat} onClose={mobileMode?onCloseChat:undefined} chatClassName="" chatTestId="v3-card-session-chat" resizeClassName="v3-workspace-divider" resizeTestId="v3-card-workspace-divider" onResize={delta=>drag(delta,"middle")} onResizeKeyDown={event=>key(event,"middle")}
+  <div className={files.open && activeCardSession ? "v3-files-detail-hidden" : "v3-files-detail-visible"}><CardDetailPane cardId={cardId} folders={folders} onClose={closeDetail} onOpenSession={openDetailSession} initialSessionId={initialSessionId} sampleDetail={sampleDetail} sampleExecution={sampleExecution} onSampleChange={onSampleChange?changeSample:undefined}/></div>
+  {files.open && activeCardSession && <SessionFilesPane sessionId={activeCardSession.agentSessionId} storeScope={chat.storeScope} onClose={files.close} scrollTop={files.readScroll(activeCardSession.agentSessionId)} onScroll={position=>files.saveScroll(activeCardSession.agentSessionId,position)} initiallyExpanded={files.readExpanded(activeCardSession.agentSessionId)} onExpandedChange={value=>files.saveExpanded(activeCardSession.agentSessionId,value)} initiallySessionOpen={files.readSection(activeCardSession.agentSessionId, "session")} initiallyOtherOpen={files.readSection(activeCardSession.agentSessionId, "other")} onSectionChange={(section,value)=>files.saveSection(activeCardSession.agentSessionId,section,value)}/>}
+  <WorkspaceSessionColumn cardChat cardSessionCount={cardSessionCount} filesOpen={files.open} onToggleFiles={files.toggle} {...chat} activeSession={activeCardSession} onClose={mobileMode?onCloseChat:undefined} chatClassName="" chatTestId="v3-card-session-chat" resizeClassName="v3-workspace-divider" resizeTestId="v3-card-workspace-divider" onResize={delta=>drag(delta,"middle")} onResizeKeyDown={event=>key(event,"middle")}
    separatorAria={{"aria-valuenow":resolved.cardWidth,"aria-valuemin":resolved.minimum,"aria-valuemax":resolved.totalWidth-resolved.gap-resolved.minimum,"aria-valuetext":t("cards.splitWidths", {card:Math.round(resolved.cardWidth),chat:Math.round(resolved.chatWidth)})}}/>
  </>;
  const content=<div className="v3-workspace-scrim is-chat-open" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}

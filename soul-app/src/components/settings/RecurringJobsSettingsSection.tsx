@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useRef, useState } from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { openPlannerSessionWorkspace } from '../../lib/planner-folder-workspace';
@@ -24,6 +25,7 @@ export function RecurringJobsSettingsSection({
   flattened: boolean;
   serverUrl: string;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const duo = useDuoSideBand();
   const workspace = useSettingsWorkspace();
@@ -51,12 +53,12 @@ export function RecurringJobsSettingsSection({
       {activeHistoryId ? <ScrollView {...page('history')} testID="settings-jobs-history-scroll"><RecurringJobHistory serverUrl={serverUrl} jobId={activeHistoryId} onOpenSession={sessionId => openPlannerSessionWorkspace(sessionId)}/></ScrollView> : null}
     </View>;
   }
-  return <SettingsSection id="recurring-jobs" title="반복 작업" flattened={flattened}>
+  return <SettingsSection id="recurring-jobs" title={translate('settings:tabs.recurring_jobs.label')} flattened={flattened}>
     <View testID="wide-recurring-jobs-panel" style={{ padding: t.cardLayout.padding }}>
       {panel.kind === 'list' ? <RecurringJobsList serverUrl={serverUrl} onCreate={() => setPanel({ kind: 'editor' })} onEdit={(job) => setPanel({ kind: 'editor', jobId: job.job_id })} /> : null}
       {panel.kind === 'editor' ? <RecurringJobEditor serverUrl={serverUrl} jobId={panel.jobId} onDone={() => setPanel({ kind: 'list' })} onOpenHistory={(jobId) => setPanel({ kind: 'history', jobId })} /> : null}
       {panel.kind === 'history' ? <RecurringJobHistory serverUrl={serverUrl} jobId={panel.jobId} onOpenSession={(sessionId) => openPlannerSessionWorkspace(sessionId)} /> : null}
-      {panel.kind !== 'list' ? <TouchableOpacity accessibilityRole="button" onPress={() => setPanel({ kind: 'list' })} style={{ alignSelf: 'stretch', minHeight: t.hitTarget.min, justifyContent: 'center', marginTop: t.spacing.md }}><Text style={{ color: t.colors.accent }}>목록으로</Text></TouchableOpacity> : null}
+      {panel.kind !== 'list' ? <TouchableOpacity accessibilityRole="button" onPress={() => setPanel({ kind: 'list' })} style={{ alignSelf: 'stretch', minHeight: t.hitTarget.min, justifyContent: 'center', marginTop: t.spacing.md }}><Text style={{ color: t.colors.accent }}>{translate('agents:skill.backToList')}</Text></TouchableOpacity> : null}
     </View>
   </SettingsSection>;
 }

@@ -40,20 +40,21 @@ beforeEach(()=>{
 });
 afterEach(async()=>{await act(()=>root.unmount());container.remove();useCardStore.getState().reset();vi.restoreAllMocks();});
 
-it("opens the catalog assignee once and preserves a manually selected linked session on updates",async()=>{
+it("waits for a selection and preserves a manually selected linked session on updates",async()=>{
   useDashboardStore.setState({catalog:{sessionList:[owner,child]} as never});
   const open=vi.fn();await render(open);
-  expect(open).toHaveBeenCalledTimes(1);expect(open).toHaveBeenCalledWith(owner,{source:'automatic'});
+  expect(open).not.toHaveBeenCalled();
   await act(()=>container.querySelector<HTMLButtonElement>('[data-session-id="child"] button')!.click());
+  expect(open).toHaveBeenCalledTimes(1);
   expect(open).toHaveBeenLastCalledWith(child,{source:'user'});
   await act(()=>useDashboardStore.setState({catalog:{sessionList:[{...owner,eventCount:2},child]} as never}));
   await render(value=>open(value));
-  expect(open).toHaveBeenCalledTimes(2);
+  expect(open).toHaveBeenCalledTimes(1);
 });
-it("waits for the existing targeted lookup when the assignee is absent from the catalog",async()=>{
+it("waits for the targeted lookup when the initial session is absent from the catalog",async()=>{
   lookup.sessions=[child];lookup.loading=true;
-  const open=vi.fn();await render(open);expect(open).not.toHaveBeenCalled();
-  lookup.sessions=[child,owner];lookup.loading=false;await render(open);
+  const open=vi.fn();await render(open,"a","owner");expect(open).not.toHaveBeenCalled();
+  lookup.sessions=[child,owner];lookup.loading=false;await render(open,"a","owner");
   expect(open).toHaveBeenCalledTimes(1);expect(open).toHaveBeenCalledWith(owner,{source:'automatic'});
 });
 it.each([
@@ -63,11 +64,13 @@ it.each([
   put({...card,...assignment});lookup.sessions=[owner,child];
   const open=vi.fn();await render(open);expect(open).not.toHaveBeenCalled();
 });
-it("opens B's assignee when navigating directly from card A to card B",async()=>{
+it("does not open an assignee when navigating directly between cards",async()=>{
   const second=session("second-owner");lookup.sessions=[owner,child,second];
   put({...card,id:"b",assigneeSessionId:second.agentSessionId});
   const open=vi.fn();await render(open);await render(open,"b");
-  expect(open.mock.calls.map(([value])=>value.agentSessionId)).toEqual(["owner","second-owner"]);
+  expect(open).not.toHaveBeenCalled();
+  await act(()=>container.querySelector<HTMLButtonElement>('[data-session-id="second-owner"] button')!.click());
+  expect(open).toHaveBeenCalledWith(second,{source:'user'});
 });
 
 it("selects the feed session before the card assignee, waits for delayed detail, and follows a second feed click",async()=>{

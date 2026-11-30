@@ -1,7 +1,8 @@
 import {dialoguesAssignment} from "./dialogues-api";
 import {createPortal} from "react-dom";
 import { useCallback,useMemo,useState } from "react";
-import { dictionaries } from "@soulstream/i18n";
+import { createI18n, dictionaries } from "@soulstream/i18n";
+import { cardBoardStatusLabel } from "@seosoyoung/soul-ui/lib/card-board-status-labels";
 import { Button, DashboardIconCap, FrameLoading, useDashboardStore, type SessionSummary } from "@seosoyoung/soul-ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { List, Plus } from "lucide-react";
@@ -71,7 +72,7 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
     if(scenario==="empty")return [];
     const seeds=boardColumns.flatMap(({status},index)=>Array.from({length:index===0?4:status==='done'?1000:1},(_,copy)=>({
       ...reviewCard,...assignmentCard,...settings[`board-${index}-${copy}`],id:`board-${index}-${copy}`,status:assignmentScenario==='live'?'running':scenario==="done"?"done":status,
-      title:index===0?reviewTitle:`${boardColumns[index].label} 카드`,blockedKind:status==="blocked"?"question" as const:null,
+      title:index===0?reviewTitle:`${cardBoardStatusLabel(status,createI18n("ko").t)} 카드`,blockedKind:status==="blocked"?"question" as const:null,
       completedAt:new Date(Date.now()-copy*10*60*1000).toISOString(),
       latestActivity:{kind:index===0?"instruction" as const:"report" as const,format:"markdown" as const,
         body:"긴 본문이 있어도 카드와 열의 폭을 줄이지 않습니다. 최신 원문은 네 줄까지 읽고 상세에서 이어 봅니다. ".repeat(5),createdAt:reviewCard.createdAt},
@@ -104,6 +105,10 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
   const selectedCard=selected===comparison.id?comparison:cards.find(card=>card.id===selected);
   const selectedCardDetail=selectedCard?sampleDetails[selectedCard.id]??{
     ...(selectedCard.items?{...reviewDetail,notes:reviewNotes,nowHistory:reviewNowHistory}:legacyReviewDetail),
+    progress: {cardId:selectedCard.id,sessionIds:[reviewSession.agentSessionId],bundles:[{milestone:{...reviewNowHistory[0],text:reviewNowHistory[0].text??null},entries:[
+      {sessionId:reviewSession.agentSessionId,eventId:1,startedAt:reviewNowHistory[0].at,at:reviewNowHistory[0].at,text:"짧은 경과입니다.",truncated:false}, // i18n-ignore: 견본 데이터
+      {sessionId:reviewSession.agentSessionId,eventId:2,startedAt:reviewNowHistory[0].at,at:reviewNowHistory[0].at,text:"긴 경과 첫째 줄\n둘째 줄\n셋째 줄\n넷째 줄\n다섯째 줄",truncated:false}, // i18n-ignore: 견본 데이터
+    ]}]},
     card:{...selectedCard,...(startExample==='todo'||startExample==='queued'?{status:startExample}:startExample==='pending'?{status:'running' as const}:{}),brief:conversation==="short"?"내부 요약을 접지 않고 표시합니다.":"내부 요약을 접지 않고 표시합니다.\n\n".repeat(30)},
     sessions:checkScenario==="many-sessions"?Array.from({length:75},(_,i)=>({sessionId:i===0?reviewSession.agentSessionId:`trim-session-${String(i).padStart(3,"0")}`,cardId:selectedCard.id,displayName:`검수 세션 ${i+1}`,nodeId:reviewCard.nodeId!,agentId:reviewCard.assigneeAgentId!,status:"completed",createdAt:new Date(Date.parse(reviewCard.createdAt)+i*60000).toISOString(),updatedAt:reviewCard.updatedAt,callerSessionId:null})):
      [{sessionId:reviewSession.agentSessionId,cardId:selectedCard.id,displayName:reviewSession.displayName??null,nodeId:reviewCard.nodeId!,agentId:reviewCard.assigneeAgentId!,status:assignmentSession.status,createdAt:reviewCard.createdAt,updatedAt:reviewCard.updatedAt,callerSessionId:null}],

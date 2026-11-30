@@ -14,6 +14,6 @@ describe("recurring schedule selection", () => {
     expect(localRunAt.getTime()).toBeLessThanOrEqual(startedAt.getTime() + 60 * 60 * 1_000);
     expect(localRunAt.getMinutes()).toBe(0);
     expect(localRunAt.getSeconds()).toBe(0);
-    expect(recurringScheduleExpressions({ ...defaultRecurringSchedule(), mode: "once" })).toEqual([]);
+    expect(recurringScheduleExpressions({ ...defaultRecurringSchedule(), mode: "once" }, (key) => key)).toEqual([]);
   });
 });

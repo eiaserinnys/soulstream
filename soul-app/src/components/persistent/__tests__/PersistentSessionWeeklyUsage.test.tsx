@@ -3,6 +3,7 @@ jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 import { fireEvent, render } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import { formatUsageUpdatedLabel, type UsageSummaryGauge, type UsageSummaryNode } from '../../../../../packages/soul-ui/src/lib/usage-summary';
+import { translateShared } from '../../../i18n/appI18n';
 import { DARK_COLORS, DESIGN_SPACING, LIGHT_COLORS } from '../../../theme/tokens';
 import type { AppUsageSummaryGauge } from '../../../lib/usage-summary-pool';
 import { PersistentSessionWeeklyUsage } from '../PersistentSessionWeeklyUsage';
@@ -133,7 +134,7 @@ test('keeps stale gauges in place and adds refresh timing to the group descripti
   const view = render(<PersistentSessionWeeklyUsage {...base} loadState="connectionError" />);
 
   expect(view.getByTestId('persistent-session-weekly-usage').props.accessibilityLabel)
-    .toBe(`주간 사용량, 갱신 지연, ${formatUsageUpdatedLabel(node.fetchedAt, true)}`);
+    .toBe(`주간 사용량, 갱신 지연, ${formatUsageUpdatedLabel(node.fetchedAt, true, translateShared)}`);
   expect(view.queryByText(/갱신 지연/)).toBeNull();
   expect(view.getAllByTestId(/^persistent-session-weekly-usage-slot-/, { includeHiddenElements: true })).toHaveLength(3);
 

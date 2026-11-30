@@ -5,7 +5,7 @@ import { PersistentSessionApiProvider } from '../components/settings/persistentS
 import { FirstConnectionSettingsScreen } from '../screens/SettingsScreen';
 import { nativeSettingsReviewApi } from './native-settings-fixtures';
 import { useTokens } from '../theme';
-import { ReviewEntryShell } from './ReviewEntryShell';
+import { EntryShellAlertHarness, ReviewEntryShell } from './ReviewEntryShell';
 
 const createReviewApi = () => nativeSettingsReviewApi;
 type Entry = 'first' | 'tab' | 'pas' | 'modal';
@@ -23,5 +23,6 @@ export function ReviewNativeSettings({ entry: requestedEntry, onClose }: { entry
         ? <SettingsModal visible={visible} onClose={close} category="persistent" initialPersistentDestination={{ kind: 'editor', sessionId: 'review-pas-2' }}/>
         : <SettingsModal visible={visible} onClose={close}/>}
     </PersistentSessionApiProvider>
+    {params.get('state') === 'language-error' ? <EntryShellAlertHarness /> : null}
   </View>;
 }

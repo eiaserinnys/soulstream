@@ -79,10 +79,18 @@ export function buildPasThreadFixture(base = Date.now()): PasThreadFixture {
     [review.id]: detail(review, {
       sessions: sessions(review.id, true),
       nowHistory: [
-        { text: "시안 부품을 옮기는 중입니다.", turn: "agent", ask: null, at: minutes(base, 400) },
-        { text: "레일과 결재 상자를 연결했습니다.", turn: "agent", ask: null, at: minutes(base, 200) },
-        { text: "화면 시험을 마치고 검수를 요청합니다.", turn: "user", ask: null, at: minutes(base, 12) },
+        { id: "now-1", text: "시안 부품을 옮기는 중입니다.", turn: "agent", ask: null, at: minutes(base, 400) },
+        { id: "now-2", text: "레일과 결재 상자를 연결했습니다.", turn: "agent", ask: null, at: minutes(base, 200) },
+        { id: "now-3", text: "화면 시험을 마치고 검수를 요청합니다.", turn: "user", ask: null, at: minutes(base, 12) },
       ],
+      progress: { cardId: review.id, sessionIds: [`${review.id}-session`], bundles: [
+        { milestone: { id: "now-1", text: "시안 부품을 옮기는 중입니다.", turn: "agent", ask: null, at: minutes(base, 400) }, entries: [ // i18n-ignore: 견본 데이터
+          { sessionId: `${review.id}-session`, eventId: 1, startedAt: minutes(base, 390), at: minutes(base, 380), text: "웹과 앱의 화면 구조를 살폈습니다.", truncated: false }, // i18n-ignore: 견본 데이터
+        ] },
+        { milestone: { id: "now-3", text: "화면 시험을 마치고 검수를 요청합니다.", turn: "user", ask: null, at: minutes(base, 12) }, entries: [ // i18n-ignore: 견본 데이터
+          { sessionId: `${review.id}-session`, eventId: 2, startedAt: minutes(base, 11), at: minutes(base, 10), text: "검수할 화면과 동작을 정리했습니다.", truncated: false }, // i18n-ignore: 견본 데이터
+        ] },
+      ] },
       statusHistory: [
         { status: "running", at: minutes(base, 590), actorKind: "agent", sessionId: `${review.id}-session` },
         { status: "review", at: minutes(base, 12), actorKind: "agent", sessionId: `${review.id}-session` },
@@ -99,8 +107,8 @@ export function buildPasThreadFixture(base = Date.now()): PasThreadFixture {
     [question.id]: detail(question, { questions: [answeredEarlier, choice],
       comments: [comment("q-c1", question.id, 19, { authorKind: "agent", authorId: "roselin", questionId: choice.id, body: "구현 비용은 첫째가 작습니다." })] }),
     [request.id]: detail(request, { questions: [ask] }),
-    [blocked.id]: detail(blocked, { nowHistory: [{ text: "모델 한도가 풀릴 때까지 기다립니다.", turn: "outside", ask: null, at: minutes(base, 60) }] }),
-    [running.id]: detail(running, { nowHistory: [{ text: "화면 컴포넌트를 옮기는 중입니다.", turn: "agent", ask: null, at: minutes(base, 3) }] }),
+    [blocked.id]: detail(blocked, { nowHistory: [{ id: "blocked-now", text: "모델 한도가 풀릴 때까지 기다립니다.", turn: "outside", ask: null, at: minutes(base, 60) }] }),
+    [running.id]: detail(running, { nowHistory: [{ id: "running-now", text: "화면 컴포넌트를 옮기는 중입니다.", turn: "agent", ask: null, at: minutes(base, 3) }] }),
     [verifying.id]: detail(verifying),
     [snoozed.id]: detail(snoozed, { comments: [comment("s-c1", snoozed.id, 200, { authorKind: "agent", authorId: "roselin", body: "초안을 올렸습니다. 검수 부탁드립니다." })] }),
   };

@@ -179,7 +179,7 @@ export function createUiEventCollector(
       }
       if (queue.length >= config.maxBatchSize) void flush();
     } catch (error) {
-      options.onWarning?.("UI 사용 로그 기록 실패", error);
+      options.onWarning?.("UI 사용 로그 기록 실패", error); // i18n-ignore: 콘솔 경고로만 남는 개발 로그
     }
   }
 
@@ -210,7 +210,7 @@ export function createUiEventCollector(
         try {
           result = await options.transport(envelope, batch.map((item) => item.event));
         } catch (error) {
-          options.onWarning?.("UI 사용 로그 전송 실패", error);
+          options.onWarning?.("UI 사용 로그 전송 실패", error); // i18n-ignore: 콘솔 경고로만 남는 개발 로그
           result = { kind: "retry" };
         }
 
@@ -256,7 +256,7 @@ export function createUiEventCollector(
     try {
       return action();
     } catch (error) {
-      options.onWarning?.("UI 사용 로그 저장소 접근 실패", error);
+      options.onWarning?.("UI 사용 로그 저장소 접근 실패", error); // i18n-ignore: 콘솔 경고로만 남는 개발 로그
       return fallback;
     }
   }

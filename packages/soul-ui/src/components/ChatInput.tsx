@@ -319,11 +319,11 @@ export function ChatInput({
       setInterruptError(actionFailureMessage(
         "interrupt",
         err instanceof InterruptHttpError ? { status: err.status, body: err.body } : {},
-      ));
+       t));
     } finally {
       setInterrupting(false);
     }
-  }, [activeSessionKey, interrupting, trackUiEvent]);
+  }, [activeSessionKey, interrupting, t, trackUiEvent]);
 
   const handleChangeText = useCallback(
     (value: string) => {

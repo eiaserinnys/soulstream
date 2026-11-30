@@ -799,9 +799,7 @@ describe("createNodeFromEvent", () => {
       expect(node.completed).toBe(true);
       expect(node.isError).toBe(false);
       expect(node.isRetrying).toBe(true);
-      expect(node.content).toBe(
-        "응답 연결이 끊겨 같은 작업에 자동 재연결이 발생했습니다. Reconnecting... 2/2",
-      );
+      expect(node.content).toBe("Reconnecting... 2/2");
     });
 
     it("should create node for result", () => {
@@ -887,7 +885,7 @@ describe("createNodeFromEvent", () => {
       const node = createNodeFromEvent(event, 71);
 
       expect(node).not.toBeNull();
-      expect(node!.content).toBe("입력 요청");
+      expect(node!.content).toBe("");
     });
 
     it("should create node for tool_approval_requested", () => {

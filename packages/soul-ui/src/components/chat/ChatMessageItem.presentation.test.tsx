@@ -12,6 +12,9 @@ import { projectPersistentTurnUsage } from "../../lib/persistent-turn-usage-proj
 import { ChatUiControllerProvider } from "../chat-ui/ChatUiControllerProvider";
 import { isSupportedChatUiPublication } from "../chat-ui/ChatUiMessage";
 import { envelope } from "../chat-ui/chat-ui.test-fixture";
+import { createI18n } from "@soulstream/i18n";
+
+const ko = createI18n("ko").t;
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean })
   .IS_REACT_ACT_ENVIRONMENT = true;
@@ -364,7 +367,7 @@ describe("ChatMessageItem presentation", () => {
       ...(context ? [makeMessage("system", "context", { treeNodeType: "context_usage", contextUsageData: context })] : []),
       makeMessage("system", "complete", { treeNodeType: "complete", ...completeData }),
     ];
-    const [msg] = projectPersistentTurnUsage(messages, "collapsed");
+    const [msg] = projectPersistentTurnUsage(messages, "collapsed", undefined, ko);
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);

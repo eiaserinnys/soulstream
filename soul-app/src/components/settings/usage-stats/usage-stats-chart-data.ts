@@ -1,4 +1,5 @@
-import { formatUsageStatsDateWithWeekday, usageStatsBucketStarts } from '../../../../../packages/soul-ui/src/lib/usage-stats-format';
+import { getAppLanguage, translate } from '../../../i18n/appI18n';
+import { usageStatsBucketStarts } from '../../../../../packages/soul-ui/src/lib/usage-stats-format';
 import { usageStatsSeriesKey } from '../../../../../packages/soul-ui/src/lib/usage-stats-presentation';
 import type {
   UsageStatsPeriod,
@@ -6,6 +7,7 @@ import type {
   UsageStatsRange,
   UsageStatsSeriesPoint,
 } from '../../../../../packages/wire-schema/src/session_statistics';
+import { formatUsageStatsDateWithWeekday, usageDate } from './usage-stat-format';
 import type { UsageStackBucket } from './UsageStackedBars';
 
 type Measure = 'tokens' | 'cost';
@@ -77,17 +79,19 @@ export function sumKnown(values: (number | null)[]): number {
 }
 
 function bucketLabel(bucket: string, period: UsageStatsPeriod): string {
-  if (period === 'all') return `${Number(bucket.slice(5, 7))}월`;
+  if (period === 'all' && getAppLanguage() !== 'ko') return usageDate(bucket, { month: 'short' });
+  if (period === 'all') return translate('app-settings:usage-stats-chart-data.monthValue1', { value1: Number(bucket.slice(5, 7)) });
   const date = new Date(`${bucket}T00:00:00Z`);
-  if (period === 'week') return ['일', '월', '화', '수', '목', '금', '토'][date.getUTCDay()];
+  if (period === 'week') return [translate('app-settings:usage-stats-chart-data.sun'), translate('app-settings:usage-stats-chart-data.mon'), translate('app-settings:usage-stats-chart-data.tue'), translate('app-settings:usage-stats-chart-data.wed'), translate('app-settings:usage-stats-chart-data.thu'), translate('app-settings:usage-stats-chart-data.fri'), translate('app-settings:usage-stats-chart-data.sat')][date.getUTCDay()];
   const day = date.getUTCDate();
   return day === 1 || (day - 1) % 7 === 0 ? String(day) : '';
 }
 
 function bucketDescription(bucket: string, period: UsageStatsPeriod): string {
+  if (period === 'all' && getAppLanguage() !== 'ko') return usageDate(bucket, { year: 'numeric', month: 'long' });
   if (period === 'all') {
     const date = new Date(`${bucket}T00:00:00Z`);
-    return `${date.getUTCFullYear()}년 ${date.getUTCMonth() + 1}월`;
+    return translate('app-settings:usage-stats-chart-data.value1Value2', { value1: date.getUTCFullYear(), value2: date.getUTCMonth() + 1 });
   }
   return formatUsageStatsDateWithWeekday(bucket);
 }

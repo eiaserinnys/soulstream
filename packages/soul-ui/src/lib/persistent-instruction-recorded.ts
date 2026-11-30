@@ -2,6 +2,7 @@ import type {
   PersistentInstructionRecordedData,
   PersistentInstructionRecordedInstruction,
 } from "@shared/types";
+import type { Translate } from "@soulstream/i18n";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 
 export interface PersistentInstructionRecordedDebugEvent {
@@ -42,18 +43,18 @@ export function isPersistentInstructionRecordedDebugEvent(
     && Number.isFinite(value.timestamp);
 }
 
-export function persistentInstructionRecordedTitle(record: PersistentInstructionRecordedData): string {
-  return record.instructions.length === 0 && record.capReached
-    ? "📌 지속 지시 상한에 닿았습니다"
-    : "📌 지속 지시로 기록했습니다";
+export function persistentInstructionRecordedTitle(record: PersistentInstructionRecordedData, t: Translate): string {
+  return t(record.instructions.length === 0 && record.capReached
+    ? "shared.persistent.instructionCapReached"
+    : "shared.persistent.instructionRecorded");
 }
 
-export function formatPersistentInstructionRecorded(record: PersistentInstructionRecordedData): string[] {
+export function formatPersistentInstructionRecorded(record: PersistentInstructionRecordedData, t: Translate): string[] {
   const lines = record.instructions.map((instruction) => {
     const turns = instruction.source_turns.join(", ");
     return turns ? `${instruction.text} (${turns})` : instruction.text;
   });
-  if (record.capReached) lines.push("상한(50)에 닿아 더 기록하지 못했습니다");
+  if (record.capReached) lines.push(t("shared.persistent.instructionCapLine", { limit: 50 }));
   return lines;
 }
 

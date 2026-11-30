@@ -11,6 +11,7 @@ import { AppAppearanceSync } from './src/theme/AppAppearanceSync';
 import { UsageWidgetCredentialSync } from './src/widgets/usageWidgetBridge';
 import { AppNoticeBanner } from './src/components/AppNoticeBanner';
 import { useNavigationViewUsageEvents } from './src/navigation/useNavigationViewUsageEvents';
+import { AppLanguageProvider } from './src/i18n/AppLanguageProvider';
 
 /**
  * NavigationContainer에 동적 테마를 주입하기 위한 내부 컴포넌트.
@@ -47,7 +48,9 @@ export default function App() {
       <SafeAreaProvider>
         <AppAppearanceSync />
         <UsageWidgetCredentialSync />
-        <ThemedNavigationRoot />
+        <AppLanguageProvider>
+          <ThemedNavigationRoot />
+        </AppLanguageProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

@@ -85,6 +85,7 @@ export interface ChatViewProps {
   transcriptFallbackLayout?: "status" | "content" | "fill";
   showRuntimeStrips?: boolean;
   presentation?: "default" | "manuscript";
+  showWorkDetails?: boolean;
   composerAnchorRef?: RefObject<HTMLDivElement | null>;
   /** Optional in-memory session scope for a second, independent transcript. */
   storeScope?: ChatSessionStoreScope;
@@ -158,13 +159,15 @@ function ChatViewContent({
   transcriptFallbackLayout = "status",
   showRuntimeStrips = true,
   presentation = "default",
+  showWorkDetails: showWorkDetailsOverride,
   composerAnchorRef,
   onSessionChange,
   registerGeneratedTextActions: registerExternalGeneratedActions,
   registerChatUiOperations,
 }: Omit<ChatViewProps, "storeScope"> = {}) {
   const { t, i18n } = useTranslation();
-  const locale = intlLocale(resolveLanguage(i18n.resolvedLanguage, []));
+  const language = resolveLanguage(i18n.resolvedLanguage, []);
+  const locale = intlLocale(language);
   const tree = useChatStore((s) => s.tree);
   const treeVersion = useChatStore((s) => s.treeVersion);
   const activeSessionKey = useChatStore((s) => s.activeSessionKey);
@@ -237,12 +240,12 @@ function ChatViewContent({
   const turnUsageMode = persistentSessionDisplaySettings?.sessionId === activeSessionKey
     ? persistentSessionDisplaySettings.turnUsageMode ?? "collapsed"
     : "collapsed";
-  const showWorkDetails = persistentSessionDisplaySettings?.sessionId === activeSessionKey
+  const showWorkDetails = showWorkDetailsOverride ?? (persistentSessionDisplaySettings?.sessionId === activeSessionKey
     ? persistentSessionDisplaySettings.showWorkDetails
-    : true;
+    : true);
   const flattenedMessages = useMemo(
-    () => flattenMessages(tree, { includePersistentTurnUsage: isManuscript, locale }),
-    [flattenMessages, isManuscript, locale, tree, treeVersion],
+    () => flattenMessages(tree, { includePersistentTurnUsage: isManuscript, text: { t, language } }),
+    [flattenMessages, isManuscript, language, t, tree, treeVersion],
   );
   const messages = useMemo(
     () => projectChatOutputAttachments(flattenedMessages),
@@ -262,9 +265,10 @@ function ChatViewContent({
         projectPersistentWorkDetails(silentResponsesFiltered, showWorkDetails),
         turnUsageMode,
         locale,
+        t,
       );
     },
-    [isManuscript, hiddenInputProjection, locale, showWorkDetails, turnUsageMode],
+    [isManuscript, hiddenInputProjection, locale, showWorkDetails, t, turnUsageMode],
   );
   const previousVisibleMessages = useRef<ChatMessage[] | undefined>(undefined);
   const visibleMessages = useMemo(
@@ -971,7 +975,7 @@ function ChatViewContent({
           <FrameLoading label={t("ui.chat.loading")} />
         </div>
       ) : (
-        <>
+        <div className={transcriptFallbackLayout === "fill" ? "flex min-h-0 flex-1 flex-col" : "contents"}>
           <ChatHistoryStatus
             loading={false}
             blockedReason={history.blockedReason}
@@ -982,7 +986,7 @@ function ChatViewContent({
               {chatStatus === "error" ? t("ui.chat.emptyAfterError") : t("ui.chat.waiting")}
             </div>
           )}
-        </>
+        </div>
       ))}
       {timelineItems.length > 0 && (
         <Virtuoso

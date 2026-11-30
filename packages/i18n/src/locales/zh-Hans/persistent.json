@@ -23,7 +23,6 @@
     },
     "timeline": "议题时间线",
     "agendaTimeline": "第 {{number}} 项议题的时间线",
-    "notes": "{{count}} 条技术备注",
     "cardError": "无法加载卡片。",
     "cardLoading": "正在加载卡片",
     "checkItems": "检查项",

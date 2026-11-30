@@ -1,10 +1,10 @@
-import { createI18n, resolveLanguage } from "@soulstream/i18n";
+import { createI18n, resolveLanguage, type Translate } from "@soulstream/i18n";
 import { getI18n } from "react-i18next";
 import { readServerError, ServerHttpError } from "../lib/server-http-error";
 import {orchestratorFetch} from "../lib/orchestrator-connection";
 import type { CardAssignment, CardRow } from "./card-types";
 import { sortByStatusChange, sortCardsInStatus } from "./card-order";
-export type CardTranslate = (key: string, options?: { defaultValue?: string; [key: string]: unknown }) => string;
+export type CardTranslate = Translate;
 
 export class CardApiError extends Error {
   constructor(message: string, readonly status: number, readonly code?:string, readonly serverDetail?:string, readonly hasServerMessage = true, readonly issues?: unknown[]) {

@@ -1,3 +1,5 @@
+import { createI18n } from "@soulstream/i18n";
+const koT = createI18n("ko").t;
 import { describe, expect, it } from "vitest";
 
 import {
@@ -16,6 +18,8 @@ import {
   type UsageSummaryQuota,
   type UsageSummarySnapshot,
 } from "./usage-summary";
+
+const ko = createI18n("ko").t;
 
 const emptyProvider = {
   status: "auto" as const,
@@ -174,22 +178,22 @@ describe("usage summary projection", () => {
 
   it("formats reset epoch seconds against the supplied millisecond evaluation time", () => {
     const nowMs = 1_000_000;
-    expect(formatUsageResetCountdown(91_061, nowMs, false)).toBe("1일 1시간");
-    expect(formatUsageResetCountdown(91_061, nowMs, true)).toBe("1일");
-    expect(formatUsageResetCountdown(4_599, nowMs, false)).toBe("59분");
-    expect(formatUsageResetCountdown(999, nowMs, false)).toBe("0분");
-    expect(formatUsageResetCountdown(0, nowMs, false)).toBe("0분");
-    expect(formatUsageResetCountdown(null, nowMs, false)).toBeNull();
+    expect(formatUsageResetCountdown(91_061, nowMs, false, koT)).toBe("1일 1시간");
+    expect(formatUsageResetCountdown(91_061, nowMs, true, koT)).toBe("1일");
+    expect(formatUsageResetCountdown(4_599, nowMs, false, koT)).toBe("59분");
+    expect(formatUsageResetCountdown(999, nowMs, false, koT)).toBe("0분");
+    expect(formatUsageResetCountdown(0, nowMs, false, koT)).toBe("0분");
+    expect(formatUsageResetCountdown(null, nowMs, false, koT)).toBeNull();
   });
 
   it("formats the node fetchedAt and stale label without substituting generatedAt", () => {
     const date = new Date(2026, 9, 11, 1, 9);
     const fetchedAt = new Date(date.getTime()).toISOString();
 
-    expect(formatUsageUpdatedLabel(fetchedAt, false)).toBe("10/11 01:09 갱신");
-    expect(formatUsageUpdatedLabel(fetchedAt, true)).toBe("마지막 10/11 01:09 갱신");
-    expect(formatUsageUpdatedLabel(null, false)).toBe("갱신 대기 중");
-    expect(formatUsageUpdatedLabel("invalid", false)).toBe("갱신 대기 중");
+    expect(formatUsageUpdatedLabel(fetchedAt, false, ko)).toBe("10/11 01:09 갱신");
+    expect(formatUsageUpdatedLabel(fetchedAt, true, ko)).toBe("마지막 10/11 01:09 갱신");
+    expect(formatUsageUpdatedLabel(null, false, ko)).toBe("갱신 대기 중");
+    expect(formatUsageUpdatedLabel("invalid", false, ko)).toBe("갱신 대기 중");
   });
 });
 
@@ -219,9 +223,9 @@ describe("provider quota slots", () => {
       quota("claude:seven_day", "7일", "7d", null, 52, 2_400),
       quota("claude:weekly_scoped:fable", "Fable", "7d", "fable", 31, 3_600),
     ]))).toEqual([
-      { kind: "short", label: "5시간", usedPercent: 26, resetAt: 1_200, sevenDay: false },
-      { kind: "weekly", label: "7일", usedPercent: 48, resetAt: 2_400, sevenDay: true },
-      { kind: "fable", label: "Fable", usedPercent: 69, resetAt: 3_600, sevenDay: true },
+      { kind: "short", usedPercent: 26, resetAt: 1_200, sevenDay: false },
+      { kind: "weekly", usedPercent: 48, resetAt: 2_400, sevenDay: true },
+      { kind: "fable", usedPercent: 69, resetAt: 3_600, sevenDay: true },
     ]);
   });
 
@@ -231,9 +235,9 @@ describe("provider quota slots", () => {
       quota("opencode_go:weekly", "7일", "7d", null, 41, 7_200, "execution"),
       quota("opencode_go:monthly", "월", "monthly", null, 12, 43_200, "execution"),
     ]))).toEqual([
-      { kind: "short", label: "5시간", usedPercent: 12, resetAt: 600, sevenDay: false },
-      { kind: "weekly", label: "7일", usedPercent: 59, resetAt: 7_200, sevenDay: true },
-      { kind: "monthly", label: "월간", usedPercent: 88, resetAt: 43_200, sevenDay: false },
+      { kind: "short", usedPercent: 12, resetAt: 600, sevenDay: false },
+      { kind: "weekly", usedPercent: 59, resetAt: 7_200, sevenDay: true },
+      { kind: "monthly", usedPercent: 88, resetAt: 43_200, sevenDay: false },
     ]);
   });
 
@@ -242,7 +246,7 @@ describe("provider quota slots", () => {
       quota("codex:7d", "7일", "168h", null, 80, 900),
     ]))).toEqual([
       null,
-      { kind: "weekly", label: "7일", usedPercent: 20, resetAt: 900, sevenDay: true },
+      { kind: "weekly", usedPercent: 20, resetAt: 900, sevenDay: true },
       null,
     ]);
   });
@@ -254,8 +258,8 @@ describe("provider quota slots", () => {
       quota("codex:7d", "7일", "168h", null, 70, 900),
       quota("codex:gpt-5:secondary", "gpt-5 7일", "168h", "gpt-5", 30, 900),
     ]))).toEqual([
-      { kind: "short", label: "5시간", usedPercent: 36, resetAt: 300, sevenDay: false },
-      { kind: "weekly", label: "7일", usedPercent: 30, resetAt: 900, sevenDay: true },
+      { kind: "short", usedPercent: 36, resetAt: 300, sevenDay: false },
+      { kind: "weekly", usedPercent: 30, resetAt: 900, sevenDay: true },
       null,
     ]);
   });
@@ -267,8 +271,8 @@ describe("provider quota slots", () => {
       quota("claude:seven_day_sonnet", "Sonnet 7일", "7d", "sonnet", 90, 200),
       quota("claude:monthly_extra", "월간 추가", "monthly", null, 90, 300, "other"),
     ]))).toEqual([
-      { kind: "short", label: "5시간", usedPercent: 80, resetAt: 100, sevenDay: false },
-      { kind: "weekly", label: "7일", usedPercent: 60, resetAt: 200, sevenDay: true },
+      { kind: "short", usedPercent: 80, resetAt: 100, sevenDay: false },
+      { kind: "weekly", usedPercent: 60, resetAt: 200, sevenDay: true },
       null,
     ]);
   });
@@ -284,7 +288,7 @@ describe("provider quota slots", () => {
     expect(providerQuotaSlots(provider([
       quota("claude:five_hour", "5시간", "5h", null, 26, 1_700_000_000),
     ]))).toEqual([
-      { kind: "short", label: "5시간", usedPercent: 74, resetAt: 1_700_000_000, sevenDay: false },
+      { kind: "short", usedPercent: 74, resetAt: 1_700_000_000, sevenDay: false },
       null,
       null,
     ]);

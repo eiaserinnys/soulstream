@@ -44,11 +44,20 @@ export type ReportTimelineRowStatus = ReportTimelineStatus | ReportTimelineQuest
 export type ReportTimelineRowLine = Omit<ReportTimelineLine, "status"> & { status: ReportTimelineRowStatus };
 export const REPORT_TIMELINE_STATUS_LABEL: Record<ReportTimelineRowStatus, string> = {
   ...CARD_STATUS_LABELS,
-  question: "질문",
-  report: "보고",
-  answered: "답함",
-  withdrawn: "철회",
+  question: "질문", // i18n-ignore: orch 계약 시험이 고정한 원문이며 화면은 reportTimelineStatusLabel로 사전 키를 고른다
+  report: "보고", // i18n-ignore: orch 계약 시험이 고정한 원문이며 화면은 reportTimelineStatusLabel로 사전 키를 고른다
+  answered: "답함", // i18n-ignore: orch 계약 시험이 고정한 원문이며 화면은 reportTimelineStatusLabel로 사전 키를 고른다
+  withdrawn: "철회", // i18n-ignore: orch 계약 시험이 고정한 원문이며 화면은 reportTimelineStatusLabel로 사전 키를 고른다
 };
+const REPORT_TIMELINE_ENTRY_STATUS_KEYS: Record<string, string> = {
+  question: "cards.question",
+  report: "cards.report",
+  answered: "persistent.thread.answered",
+  withdrawn: "shared.reportTimeline.withdrawn",
+};
+export function reportTimelineStatusLabel(status: ReportTimelineRowStatus, t: (key: string, options?: Record<string, unknown>) => string): string {
+  return t(REPORT_TIMELINE_ENTRY_STATUS_KEYS[status] ?? `cards.status.${status}`);
+}
 export function collapseReportTimeline<T>(items: readonly T[], access: {
   lineOf: (item: T) => ReportTimelineLine | ReportTimelineRowLine | null;
   closuresOf: (item: T) => readonly ReportTimelineQuestionClosed[] | null;
@@ -204,21 +213,21 @@ const INPUT_KEYS = new Set(["key", "kind", "title", "card_numbers", "context", "
 export function parsePersistentReportEntry(input: unknown):
   { ok: true; value: Omit<PersistentReportEntry, "updated_at"> } | { ok: false; errors: PersistentReportIssue[] } {
   const errors: PersistentReportIssue[] = [];
-  if (!isRecord(input)) return { ok: false, errors: [{ path: "entry", reason: "장 객체가 필요합니다" }] };
-  for (const key of Object.keys(input)) if (!INPUT_KEYS.has(key)) errors.push({ path: key, reason: "지원하지 않는 칸입니다" });
-  if (typeof input.key !== "string" || !PERSISTENT_REPORT_KEY.test(input.key)) errors.push({ path: "key", reason: "소문자·숫자로 시작하는 소문자·숫자·_- 1~48자가 필요합니다" });
-  if (input.kind !== "ask" && input.kind !== "see") errors.push({ path: "kind", reason: "ask 또는 see가 필요합니다" });
+  if (!isRecord(input)) return { ok: false, errors: [{ path: "entry", reason: "장 객체가 필요합니다" }] }; // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
+  for (const key of Object.keys(input)) if (!INPUT_KEYS.has(key)) errors.push({ path: key, reason: "지원하지 않는 칸입니다" }); // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
+  if (typeof input.key !== "string" || !PERSISTENT_REPORT_KEY.test(input.key)) errors.push({ path: "key", reason: "소문자·숫자로 시작하는 소문자·숫자·_- 1~48자가 필요합니다" }); // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
+  if (input.kind !== "ask" && input.kind !== "see") errors.push({ path: "kind", reason: "ask 또는 see가 필요합니다" }); // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
   for (const [field, max] of [["title",24],["context",120],["answer",40]] as const) {
     const value = field === "answer" ? input[field] ?? "" : input[field];
-    if (typeof value !== "string" || Array.from(value).length > max) errors.push({ path: field, reason: `${max}자 이내 문자열이 필요합니다` });
+    if (typeof value !== "string" || Array.from(value).length > max) errors.push({ path: field, reason: `${max}자 이내 문자열이 필요합니다` }); // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
   }
-  if (!Array.isArray(input.card_numbers) || input.card_numbers.length > 3 || input.card_numbers.some(n => !Number.isInteger(n))) errors.push({ path: "card_numbers", reason: "정수 0~3개가 필요합니다" });
-  if (input.kind === "see" && input.options !== undefined) errors.push({ path: "options", reason: "see 장에는 options를 넣을 수 없습니다" });
-  else if (input.options !== undefined && (!Array.isArray(input.options) || input.options.length > 3 || input.options.some(o => typeof o !== "string" || Array.from(o).length > 12))) errors.push({ path: "options", reason: "각 12자 이내 선택지 0~3개가 필요합니다" });
-  if (input.kind === "see" && input.state === "answered") errors.push({ path: "state", reason: "see 장은 answered 상태를 받을 수 없습니다" });
-  if (input.question_id !== undefined && (typeof input.question_id !== "string" || !input.question_id)) errors.push({ path: "question_id", reason: "질문 ID 문자열이 필요합니다" });
-  if (input.state !== undefined && input.state !== "open" && input.state !== "answered") errors.push({ path: "state", reason: "open 또는 answered가 필요합니다" });
-  if (typeof input.action !== "string") errors.push({ path: "action", reason: "문자열이 필요합니다" });
+  if (!Array.isArray(input.card_numbers) || input.card_numbers.length > 3 || input.card_numbers.some(n => !Number.isInteger(n))) errors.push({ path: "card_numbers", reason: "정수 0~3개가 필요합니다" }); // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
+  if (input.kind === "see" && input.options !== undefined) errors.push({ path: "options", reason: "see 장에는 options를 넣을 수 없습니다" }); // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
+  else if (input.options !== undefined && (!Array.isArray(input.options) || input.options.length > 3 || input.options.some(o => typeof o !== "string" || Array.from(o).length > 12))) errors.push({ path: "options", reason: "각 12자 이내 선택지 0~3개가 필요합니다" }); // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
+  if (input.kind === "see" && input.state === "answered") errors.push({ path: "state", reason: "see 장은 answered 상태를 받을 수 없습니다" }); // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
+  if (input.question_id !== undefined && (typeof input.question_id !== "string" || !input.question_id)) errors.push({ path: "question_id", reason: "질문 ID 문자열이 필요합니다" }); // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
+  if (input.state !== undefined && input.state !== "open" && input.state !== "answered") errors.push({ path: "state", reason: "open 또는 answered가 필요합니다" }); // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
+  if (typeof input.action !== "string") errors.push({ path: "action", reason: "문자열이 필요합니다" }); // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
   else errors.push(...validateAction(input.action));
   if (errors.length) return { ok: false, errors };
   return { ok: true, value: {
@@ -244,7 +253,7 @@ export function reportActionParts(text: string): Array<string | { label: string;
 }
 
 function validateAction(action: string): PersistentReportIssue[] {
-  if (Array.from(action).length > 1000) return [{ path: "action", reason: "전체 원문은 1,000자까지입니다" }];
+  if (Array.from(action).length > 1000) return [{ path: "action", reason: "전체 원문은 1,000자까지입니다" }]; // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
   const errors: PersistentReportIssue[] = [];
   let badLink = false;
   let linkCount = 0, labelLength = 0;
@@ -255,10 +264,10 @@ function validateAction(action: string): PersistentReportIssue[] {
     labelLength += Array.from(part.label).length;
     try { if (new URL(part.url).protocol !== "https:") badLink = true; } catch { badLink = true; }
   }
-  if (labelLength + Array.from(plain).length > 100) errors.push({ path: "action", reason: "보이는 글은 100자까지입니다(링크 주소 제외)" });
-  if (linkCount > 5) errors.push({ path: "action", reason: "링크는 5개까지입니다" });
+  if (labelLength + Array.from(plain).length > 100) errors.push({ path: "action", reason: "보이는 글은 100자까지입니다(링크 주소 제외)" }); // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
+  if (linkCount > 5) errors.push({ path: "action", reason: "링크는 5개까지입니다" }); // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
   if (/!\[/.test(action) || badLink || /[\[\]<>`*]|__|_[^\s_]+_|(^|\n)\s*(?:#{1,6}\s|[-+]\s|\d+\.\s)/.test(plain))
-    errors.push({ path: "action", reason: "글과 [글](https://…) 링크만 넣을 수 있습니다" });
+    errors.push({ path: "action", reason: "글과 [글](https://…) 링크만 넣을 수 있습니다" }); // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
   return errors;
 }
 
@@ -291,14 +300,14 @@ export function parsePersistentReportReply(context: unknown): ParsedPersistentRe
     if (mode === "followup") continue;
     if (mode === "text") {
       if (!cardQuestion) continue;
-      if (typeof text !== "string" || text.trim() === "") return { key, invalid: "글 답 내용이 필요합니다" };
+      if (typeof text !== "string" || text.trim() === "") return { key, invalid: "글 답 내용이 필요합니다" }; // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
       return { key, mode: "text", text };
     }
-    if (mode !== undefined && mode !== "choice") return cardQuestion ? { key, invalid: "답 종류가 올바르지 않습니다" } : null;
+    if (mode !== undefined && mode !== "choice") return cardQuestion ? { key, invalid: "답 종류가 올바르지 않습니다" } : null; // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
     if (typeof option !== "string" || option.trim() === "" || Array.from(option).length > 12)
-      return cardQuestion ? { key, invalid: "선택지 답이 필요합니다" } : null;
+      return cardQuestion ? { key, invalid: "선택지 답이 필요합니다" } : null; // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
     if (cardQuestion && text !== undefined && (typeof text !== "string" || text.trim() === ""))
-      return { key, invalid: "덧붙임 내용이 올바르지 않습니다" };
+      return { key, invalid: "덧붙임 내용이 올바르지 않습니다" }; // i18n-ignore: 서버가 에이전트와 API 오류로 돌려주는 검증 사유
     return { key, option, ...(cardQuestion && typeof text === "string" ? { text } : {}) };
   }
   return null;

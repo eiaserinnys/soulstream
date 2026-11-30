@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { PlannerFolder } from '../api/plannerTypes';
@@ -18,6 +19,7 @@ export function FolderListScreen({ active = true, onOpenFolder, onOpenProject, o
   onTabChange?: (tab: FolderListTab) => void;
   selectedTab?: FolderListTab;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const duo = useDuoSideBand();
   const [internalTab, setTab] = useState<FolderListTab>('starred');
@@ -39,7 +41,7 @@ export function FolderListScreen({ active = true, onOpenFolder, onOpenProject, o
       <SettingsSegmentedControl<FolderListTab> id="folder-list" value={tab} onChange={(next) => {
         if (next === 'all') setAllVisited(true);
         setTab(next);
-      }} options={[{ value: 'starred', label: '중요 작업' }, { value: 'all', label: '전체 폴더' }]} />
+      }} options={[{ value: 'starred', label: translate('sessions:importantWork') }, { value: 'all', label: translate('folders:mobile.allFolders') }]} />
     </View> : null}
     <View style={[styles.content, tab !== 'starred' && styles.hidden]}>
       <StarredFoldersScreen embedded active={active && tab === 'starred'} onOpenFolder={onOpenFolder} />

@@ -1,3 +1,4 @@
+import { translateShared } from '../../i18n/appI18n';
 import { useOptionalLayoutContinuity } from '../../navigation/LayoutContinuityContext';
 import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, findNodeHandle, Platform, Text, View, type LayoutChangeEvent, type LayoutRectangle, type TextInput } from 'react-native';
@@ -387,7 +388,7 @@ export const ChatInputComposer = memo(forwardRef<ChatInputComposerHandle, Props>
         e instanceof ApiHttpError
           ? { status: e.status, body: e.body }
           : {},
-      ));
+       translateShared));
     }
   };
 
