@@ -67,7 +67,12 @@
     "summary": "{{title}}, card summary",
     "detail": "{{title}}, card details",
     "latestReport": "Latest report",
-    "latestInstruction": "Latest instructions"
+    "latestInstruction": "Latest instructions",
+    "status": {
+      "review": "In review",
+      "awaiting_verification": "To verify",
+      "cancelled": "Canceled"
+    }
   },
   "postit": {
     "pending": "The card is being changed.",

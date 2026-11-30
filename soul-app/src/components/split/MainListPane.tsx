@@ -217,7 +217,7 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
               compact
               style={{ justifyContent: 'flex-start', paddingHorizontal: t.uiSpacing.md }}
               testID="board-header-overflow-create"
-              accessibilityLabel="드래프트 카드 추가"
+              accessibilityLabel={translate('app-shell:phoneCardHome.addDraftCard')}
               onPress={() => {
                 setOverflowOpen(false);
                 boardRef.current?.openCreate();
@@ -225,14 +225,14 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
             >
               <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm }}>
                 <Ionicons name="add-outline" size={t.iconSize.standard} color={c.textPrimary} />
-                <Text style={[t.foundation.typography.body, { color: c.textPrimary }]}>드래프트 카드 추가</Text>
+                <Text style={[t.foundation.typography.body, { color: c.textPrimary }]}>{translate('app-shell:phoneCardHome.addDraftCard')}</Text>
               </View>
             </GroupedGlassRow>
             <GroupedGlassRow
               compact
               style={{ justifyContent: 'flex-start', paddingHorizontal: t.uiSpacing.md }}
               testID="board-header-overflow-hide-done"
-              accessibilityLabel="완료·취소 숨김"
+              accessibilityLabel={translate('cards:hideCompletedAndCancelled')}
               selected={!cardDisplay.includeCompleted}
               onPress={() => {
                 setOverflowOpen(false);
@@ -245,14 +245,14 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
                   size={t.iconSize.standard}
                   color={!cardDisplay.includeCompleted ? c.accent : c.textPrimary}
                 />
-                <Text style={[t.foundation.typography.body, { color: !cardDisplay.includeCompleted ? c.accent : c.textPrimary }]}>완료·취소 숨김</Text>
+                <Text style={[t.foundation.typography.body, { color: !cardDisplay.includeCompleted ? c.accent : c.textPrimary }]}>{translate('cards:hideCompletedAndCancelled')}</Text>
               </View>
             </GroupedGlassRow>
               <GroupedGlassRow
                 compact
                 style={{ justifyContent: 'flex-start', paddingHorizontal: t.uiSpacing.md }}
                 testID="board-header-overflow-expand"
-                accessibilityLabel="보드 확대"
+                accessibilityLabel={translate('cards:expandBoard')}
                 onPress={() => {
                   setOverflowOpen(false);
                   boardRef.current?.openExpanded();
@@ -260,7 +260,7 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
               >
                 <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm }}>
                   <Ionicons name="expand-outline" size={t.iconSize.standard} color={c.textPrimary} />
-                  <Text style={[t.foundation.typography.body, { color: c.textPrimary }]}>보드 확대</Text>
+                  <Text style={[t.foundation.typography.body, { color: c.textPrimary }]}>{translate('cards:expandBoard')}</Text>
                 </View>
               </GroupedGlassRow>
           </GroupedGlassSheet>

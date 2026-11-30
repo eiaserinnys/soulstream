@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { translate } from '../../i18n/appI18n';
 import type { ApiClient } from '../../api/client';
 import type { Folder } from '../../api/types';
 import type { PageSessionDefaults } from '../../api/pageEndpoints';
@@ -122,8 +123,8 @@ export function useExecutionDefaultsNames(api: NamesApi | null, defaults: Folder
   const modelId = defaults.modelPreset;
   const presets = loaded.data?.presets;
   const preset = presets?.find((candidate) => candidate.id === modelId);
-  const missingModelLabel = presets === null ? '모델 목록을 불러오지 못했습니다'
-    : presets ? '이 노드 목록에 없음' : '선택한 모델 확인 중…';
+  const missingModelLabel = translate(presets === null ? 'accounts:models.loadError'
+    : presets ? 'accounts:models.missingOnNode' : 'accounts:models.checkingSelected');
   return {
     nodeName: nodeId ? nodeDisplayName(nodeId, loaded.data?.nodes ?? []) : null,
     agentName: agent?.name ?? defaults.agentId,

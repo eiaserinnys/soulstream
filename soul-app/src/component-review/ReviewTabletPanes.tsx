@@ -1,0 +1,15 @@
+import { useEffect } from 'react';
+import { View } from 'react-native';
+import { TwoPaneWithDrawer } from '../components/split/TwoPaneWithDrawer';
+import { useUIStore } from '../store/uiStore';
+import { useTokens } from '../theme';
+
+export function ReviewTabletPanes() {
+  const t = useTokens();
+  useEffect(() => {
+    useUIStore.setState({ activeSection: { kind: 'project', folderId: 'public-project', projectPageId: 'public-page' }, mainPaneViews: {} });
+    if (new URLSearchParams(window.location.search).get('overlay') !== 'none') useUIStore.getState().openFolderOverlay('public-page', 'public-idle');
+    return () => useUIStore.getState().closeFolderOverlay();
+  }, []);
+  return <View testID="tablet-panes-review" style={{ flex: 1, backgroundColor: t.colors.background }}><TwoPaneWithDrawer /></View>;
+}

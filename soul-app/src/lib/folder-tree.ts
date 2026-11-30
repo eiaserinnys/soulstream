@@ -1,4 +1,5 @@
 import type { Folder } from '../api/types';
+import { translate } from '../i18n/appI18n';
 
 export interface FolderTreeRow<T extends Folder = Folder> {
   folder: T;
@@ -181,7 +182,7 @@ export function buildFolderMoveTargets(
   return [
     {
       folderId: null,
-      label: '최상위 폴더',
+      label: translate('app-planner:menu.rootFolder'),
       disabled: currentParentId === null,
     },
     ...rows.map((row) => {
@@ -208,7 +209,7 @@ export function buildSessionFolderTargets(
   return [
     {
       folderId: null,
-      label: '미분류',
+      label: translate('sessions:uncategorized'),
       disabled: currentFolderId === null,
     },
     ...rows.map((row) => ({

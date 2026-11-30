@@ -146,7 +146,7 @@ export function StarredFolderList({
           disabled={loading || reordering || dragging || (refreshRequired && !onRefresh)}
           style={styles.more}
         >
-          <Text style={styles.moreText}>{refreshRequired ? '목록 새로고침' : '더 보기'}</Text>
+          <Text style={styles.moreText}>{translate(refreshRequired ? 'app-planner:row.refreshList' : 'cards:showMore')}</Text>
         </GroupedGlassRow>
       ) : null}
     </GroupedGlassSheet>

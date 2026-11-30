@@ -1,4 +1,5 @@
 import type { PlannerBlock } from '../api/plannerTypes';
+import { translate } from '../i18n/appI18n';
 import type { InitialFolderContext } from '../api/initialFolderContext';
 import type { PageStructureOperation } from '../../../packages/soul-ui/src/page/page-structure-operation';
 import { parseAtomReference, stringProperty, type FolderAtomReference } from './folder-context';
@@ -163,7 +164,8 @@ export function formatExecutionDefaultsSummary(names: {
 }
 
 export function atomReferenceMeta(reference: { depth: number; titlesOnly: boolean }): string {
-  return reference.titlesOnly ? `깊이 ${reference.depth} · 제목만` : `깊이 ${reference.depth}`;
+  const depth = translate('folders:settings.referenceDepth', { depth: reference.depth });
+  return reference.titlesOnly ? `${depth} · ${translate('folders:settings.referenceTitlesOnly')}` : depth;
 }
 
 function guidanceBlocks(blocks: readonly PlannerBlock[]): PlannerBlock[] {
@@ -201,7 +203,7 @@ function sessionDefaultsProperties(defaults: FolderExecutionDefaults): Record<st
 function requireCompleteDefaults(defaults: FolderExecutionDefaults) {
   const nodeId = defaults.nodeId?.trim();
   const agentId = defaults.agentId?.trim();
-  if (!nodeId || !agentId) throw new Error('기본 실행 환경은 노드와 에이전트를 모두 골라야 합니다.');
+  if (!nodeId || !agentId) throw new Error(translate('app-planner:error.defaultsIncomplete'));
   return { nodeId, agentId, modelPreset: defaults.modelPreset?.trim() || null };
 }
 

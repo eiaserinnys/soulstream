@@ -20,6 +20,7 @@ TABLET_MENU = {"ko": "메뉴", "en": "Menu", "ja": "メニュー", "zh-Hans": "�
 SEARCH_PLACEHOLDER = {"ko": "세션 검색", "en": "Session search", "ja": "セッション検索", "zh-Hans": "会话搜索"}
 search_checks = run_path(str(Path(__file__).with_name("app_language_tablet_search.py")))
 card_checks = run_path(str(Path(__file__).with_name("app_language_cards.py")))
+folder_checks = run_path(str(Path(__file__).with_name("app_language_planner.py")))
 MEASURE = """element => {
   const clipping = [];
   const overlaps = [];
@@ -541,6 +542,11 @@ def main():
     parser.add_argument("--cards-only", action="store_true", help="Check card screens and the PAS report window")
     parser.add_argument("--cards-ko-only", action="store_true", help="Capture Korean card screens for pixel comparison")
     parser.add_argument("--cards-group", choices=("pas", "detail", "board"), help="Limit card checks to one group")
+    parser.add_argument("--folders-only", action="store_true", help="Check folder and planner screens")
+    parser.add_argument("--folders-review-only", action="store_true", help="Check card row names, context labels, diagnostic times and active folders")
+    parser.add_argument("--folders-ko-only", action="store_true", help="Capture Korean folder screens for pixel comparison")
+    parser.add_argument("--folders-operations", action="store_true", help="Measure focus, Tab, Esc and resize of folder dialogs")
+    parser.add_argument("--folders-languages", default="ko", help="Comma-separated languages for --folders-operations (the base bundle has ko only)")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     failures = []
@@ -551,7 +557,18 @@ def main():
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 base = f"http://127.0.0.1:{server.server_port}"
-                if args.cards_only or args.cards_ko_only:
+                if args.folders_only or args.folders_ko_only or args.folders_operations or args.folders_review_only:
+                    results = {}
+                    site = f"{base}{PREFIX}index.html"
+                    if args.folders_ko_only:
+                        folder_checks["capture_korean"](browser, site, args.output, results)
+                    elif args.folders_review_only:
+                        failures = folder_checks["verify_review"](browser, site, args.output, results)
+                    elif args.folders_operations:
+                        folder_checks["operations"](browser, site, results, tuple(args.folders_languages.split(",")))
+                    else:
+                        failures = folder_checks["verify_planner"](browser, site, args.output, results)
+                elif args.cards_only or args.cards_ko_only:
                     results = {}
                     site = f"{base}{PREFIX}index.html"
                     if args.cards_ko_only:
@@ -584,6 +601,9 @@ def main():
         report = "app-languages-r8.json"
     if args.cards_only or args.cards_ko_only:
         report = f"card-languages{'-ko' if args.cards_ko_only else ''}-{args.cards_group or 'all'}.json"
+    if args.folders_only or args.folders_ko_only or args.folders_operations or args.folders_review_only:
+        suffix = "-ko" if args.folders_ko_only else "-operations" if args.folders_operations else "-review" if args.folders_review_only else ""
+        report = f"folder-languages{suffix}.json"
     (args.output / report).write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n")
     print(f"Captured {len(results)} app language checks.")
     assert not failures, json.dumps(failures, ensure_ascii=False, indent=1)

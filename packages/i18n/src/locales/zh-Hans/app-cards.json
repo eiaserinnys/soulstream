@@ -67,7 +67,12 @@
     "summary": "{{title}} 卡片摘要",
     "detail": "{{title}} 卡片详情",
     "latestReport": "最新报告",
-    "latestInstruction": "最新指令"
+    "latestInstruction": "最新指令",
+    "status": {
+      "review": "待审核",
+      "awaiting_verification": "待验证",
+      "cancelled": "已取消"
+    }
   },
   "postit": {
     "pending": "卡片正在更改。",

@@ -1,5 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { translate } from '../../i18n/appI18n';
 import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import type { AtomInstance } from '../../lib/folder-context';
 import { useTokens, type DesignTokens } from '../../theme';
@@ -38,6 +40,7 @@ export function PlannerAtomContextPicker({ visible, api, initial = null, onClose
   onClose(): void;
   onPicked(reference: PickedAtomReference): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => ({ ...makeSheetStyles(t), ...makeStyles(t) }), [t]);
   const [breadcrumb, setBreadcrumb] = useState<AtomNode[]>([]);
@@ -88,22 +91,22 @@ export function PlannerAtomContextPicker({ visible, api, initial = null, onClose
     <View style={styles.container}>
       <View testID="atom-picker-header" style={styles.header}>
         <TouchableOpacity testID="atom-picker-cancel" accessibilityRole="button" style={styles.headerButton} onPress={onClose}>
-          <Text style={styles.headerAction}>취소</Text>
+          <Text style={styles.headerAction}>{translate('folders:common.cancel')}</Text>
         </TouchableOpacity>
-        <Text accessibilityRole="header" style={styles.title}>{initial ? '참고 자료 고치기' : '참고 자료 추가'}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{translate(initial ? 'folders:settings.editReference' : 'folders:settings.addReference')}</Text>
         <TouchableOpacity testID="atom-picker-add-selected" accessibilityRole="button" style={[styles.headerButton, styles.headerButtonEnd]}
           disabled={!canConfirm} accessibilityState={{ disabled: !canConfirm }} onPress={confirm}>
-          <Text style={[styles.headerAction, !canConfirm && styles.disabled]}>{initial ? '저장' : '추가'}</Text>
+          <Text style={[styles.headerAction, !canConfirm && styles.disabled]}>{translate(initial ? 'folders:common.save' : 'folders:settings.add')}</Text>
         </TouchableOpacity>
       </View>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.section}>
-          <HeadingRow title="노드" />
+          <HeadingRow title={translate('folders:settings.node')} />
           <GroupedGlassSheet testID="atom-picker-nodes">
             {[
               current ? (
                 <View key="crumb" style={styles.crumb}>
-                  <TouchableOpacity testID="atom-picker-back" accessibilityRole="button" accessibilityLabel="상위로"
+                  <TouchableOpacity testID="atom-picker-back" accessibilityRole="button" accessibilityLabel={translate('app-planner:picker.up')}
                     style={styles.crumbBack} onPress={() => setBreadcrumb((path) => path.slice(0, -1))}>
                     <Ionicons name="chevron-back" size={t.iconSize.compact} color={t.colors.accent} />
                   </TouchableOpacity>
@@ -119,8 +122,8 @@ export function PlannerAtomContextPicker({ visible, api, initial = null, onClose
                 <NodeRow key={`selected-${selected.id}`} node={selected} selected styles={styles} t={t} onSelect={() => undefined} />
               ) : null,
               loading ? <View key="loading" style={styles.state}><ActivityIndicator color={t.colors.accent} /></View>
-                : failed ? <FailedRow key="failed" testID="atom-picker-failed" message="자료를 불러오지 못했습니다." onRetry={() => setAttempt((value) => value + 1)} />
-                  : items.length === 0 ? <Text key="empty" style={styles.empty}>하위 노드가 없습니다.</Text>
+                : failed ? <FailedRow key="failed" testID="atom-picker-failed" message={translate('app-planner:picker.loadFailed')} onRetry={() => setAttempt((value) => value + 1)} />
+                  : items.length === 0 ? <Text key="empty" style={styles.empty}>{translate('app-planner:picker.noChildren')}</Text>
                     : (
                       <ScrollView key="items" testID="atom-picker-node-list" style={styles.nodeList} nestedScrollEnabled keyboardShouldPersistTaps="handled">
                         <GroupedGlassSheet surface="inherited">
@@ -137,13 +140,13 @@ export function PlannerAtomContextPicker({ visible, api, initial = null, onClose
         <View style={styles.section}>
           <GroupedGlassSheet testID="atom-picker-options">
             <View style={styles.option}>
-              <Text style={styles.optionLabel}>깊이</Text>
+              <Text style={styles.optionLabel}>{translate('folders:settings.depth')}</Text>
               <SettingsSegmentedControl<DepthValue> id="atom-picker-depth" value={depth} onChange={setDepth}
-                options={DEPTHS.map((value) => ({ value, label: value, accessibilityLabel: `깊이 ${value}` }))} />
+                options={DEPTHS.map((value) => ({ value, label: value, accessibilityLabel: translate('folders:settings.referenceDepth', { depth: Number(value) }) }))} />
             </View>
             <View style={styles.titlesOnlyRow}>
-              <Text style={styles.titlesOnlyLabel}>제목만</Text>
-              <Switch testID="atom-picker-titles-only" accessibilityLabel="제목만" value={titlesOnly} onValueChange={setTitlesOnly} />
+              <Text style={styles.titlesOnlyLabel}>{translate('folders:settings.titlesOnly')}</Text>
+              <Switch testID="atom-picker-titles-only" accessibilityLabel={translate('folders:settings.titlesOnly')} value={titlesOnly} onValueChange={setTitlesOnly} />
             </View>
           </GroupedGlassSheet>
         </View>
@@ -156,12 +159,13 @@ function NodeRow({ node, selected, styles, t, onSelect, onDrill }: {
   node: AtomNode; selected: boolean; styles: ReturnType<typeof makeStyles> & ReturnType<typeof makeSheetStyles>; t: DesignTokens;
   onSelect(): void; onDrill?(): void;
 }) {
+  const { t: translate } = useTranslation();
   return <GroupedGlassRow testID={`atom-picker-select-${node.id}`} selected={selected} accessibilityRole="radio"
     accessibilityLabel={node.title} onPress={onSelect} style={styles.node}>
     <Text style={styles.nodeTitle} numberOfLines={1}>{node.title}</Text>
     {selected ? <Ionicons testID={`atom-picker-selected-${node.id}`} name="checkmark" size={t.iconSize.standard} color={t.colors.accent} /> : null}
     {onDrill ? (
-      <TouchableOpacity testID={`atom-picker-drill-${node.id}`} accessibilityRole="button" accessibilityLabel={`${node.title} 하위 보기`}
+      <TouchableOpacity testID={`atom-picker-drill-${node.id}`} accessibilityRole="button" accessibilityLabel={translate('app-planner:picker.showChildren', { title: node.title })}
         style={styles.drill} onPress={onDrill}>
         <Ionicons name="chevron-forward" size={t.iconSize.compact} color={t.colors.textTertiary} />
       </TouchableOpacity>
@@ -187,7 +191,7 @@ function normalizeNodes(payload: unknown): AtomNode[] {
     const id = node?.id ?? node?.nodeId ?? node?.node_id;
     const title = node?.title ?? node?.name ?? node?.label ?? card?.title;
     return typeof id === 'string' && typeof title === 'string'
-      ? [{ id: id.trim(), title: title.trim() || '(이름 없음)' }]
+      ? [{ id: id.trim(), title: title.trim() || translate('app-planner:picker.untitled') }]
       : [];
   }).filter((node) => node.id);
 }

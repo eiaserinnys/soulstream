@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { formatAppDateTime } from '../../i18n/appI18n';
 import {
   formatAppDiagnosticFailures,
   readAppDiagnosticFailures,
@@ -121,7 +122,7 @@ export function SessionDiagnosticsSection({
         {!loading && !readError ? records.slice(0, 10).map((record, index) => (
           <View key={record.diagnosticId} style={styles.record}>
             <Text style={styles.meta}>
-              {record.occurredAt} · {record.phase}
+              {formatAppDateTime(new Date(record.occurredAt))} · {record.phase}
             </Text>
             <Text selectable style={styles.message}>{settingsDiagnosticText(record.error.message)}</Text>
             {record.error.stack || record.error.componentStack ? <TouchableOpacity testID={`session-diagnostic-expand-${index}`} accessibilityRole="button" accessibilityState={{ expanded: expanded.has(record.diagnosticId) }} style={styles.headingAction} onPress={() => setExpanded(current => { const next = new Set(current); if (next.has(record.diagnosticId)) next.delete(record.diagnosticId); else next.add(record.diagnosticId); return next; })}><Text style={styles.headingActionText}>{expanded.has(record.diagnosticId) ? translate('app-settings:sessionDiagnosticsSection.hideStackTrace') : translate('app-settings:sessionDiagnosticsSection.showStackTrace')}</Text></TouchableOpacity> : null}

@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { PlannerFolder } from '../../api/plannerTypes';
@@ -7,11 +8,11 @@ import { splitPlannerContentLabel } from '../../lib/planner-project-tree';
 import { createPlannerVisualRoles, useTokens, type DesignTokens } from '../../theme';
 import { GroupedGlassRow } from './GroupedGlassSheet';
 
-const STATUS_LABEL: Record<PlannerFolderStatus, string> = {
-  open: '○ 열림',
-  in_progress: '● 진행',
-  review: '◆ 검수',
-  completed: '✓ 완료',
+export const FOLDER_STATUS_LABEL: Record<PlannerFolderStatus, { mark: string; key: string }> = {
+  open: { mark: '○', key: 'folders:planner.folderOpen' },
+  in_progress: { mark: '●', key: 'app-planner:row.statusRunning' },
+  review: { mark: '◆', key: 'folders:planner.review' },
+  completed: { mark: '✓', key: 'folders:planner.completed' },
 };
 
 export type PlannerFolderRowVariant = 'list' | 'sidebar';
@@ -30,21 +31,22 @@ export function PlannerFolderRow({
   /** sidebar: 이모지가 없으면 앞 칸을 비우지 않고, 상태 칸을 글자 폭으로 둔다. */
   variant?: PlannerFolderRowVariant;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const planner = useMemo(() => createPlannerVisualRoles(t), [t]);
   const styles = useMemo(() => makeStyles(t), [t]);
   const label = splitPlannerContentLabel(folder.page.title);
   const meta = [
-    folder.assignee,
+    folder.assignee === null ? translate('cards:unassigned') : folder.assignee,
     folder.progress == null ? null : `${folder.progress}%`,
-    folder.contextCount > 0 ? `컨텍스트 ${folder.contextCount}` : null,
+    folder.contextCount > 0 ? translate('app-planner:row.contextCount', { count: folder.contextCount }) : null,
   ].filter(Boolean).join(' · ');
   const sidebar = variant === 'sidebar';
   const showLeading = !sidebar || parentNavigation || Boolean(label.emoji);
   return (
     <GroupedGlassRow
       testID={`planner-task-row-${folder.page.id}`}
-      accessibilityLabel={parentNavigation ? `상위 폴더 ${folder.page.title}` : folder.page.title}
+      accessibilityLabel={parentNavigation ? translate('app-planner:row.parentFolderNamed', { title: folder.page.title }) : folder.page.title}
       onPress={onPress}
       onLongPress={onLongPress}
       style={styles.row}
@@ -54,7 +56,7 @@ export function PlannerFolderRow({
           : label.emoji ? <Text style={styles.emoji}>{label.emoji}</Text> : null}
       </View> : null}
       <View style={styles.copy}>
-        {parentNavigation ? <Text style={styles.caption}>상위 폴더</Text> : null}
+        {parentNavigation ? <Text style={styles.caption}>{translate('folders:workspace.parentFolder')}</Text> : null}
         <Text
           testID={`planner-task-title-${folder.page.id}`}
           style={styles.title}
@@ -79,7 +81,7 @@ export function PlannerFolderRow({
         style={[styles.status, !sidebar && styles.statusColumn, { color: planner.statusTone[folder.status] }]}
         numberOfLines={1}
       >
-        {STATUS_LABEL[folder.status]}
+        {`${FOLDER_STATUS_LABEL[folder.status].mark} ${translate(FOLDER_STATUS_LABEL[folder.status].key)}`}
       </Text>}
     </GroupedGlassRow>
   );

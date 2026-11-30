@@ -339,6 +339,7 @@ test('seed guidance names the settings tabs the way the dashboard does', () => {
 });
 
 const adminMark = { ko: '(관리자)', en: ' (Admin)', ja: '（管理者）', 'zh-Hans': '（管理员）' };
+const buttonQuotes = { ko: ['「', '」'], en: ['“', '”'], ja: ['「', '」'], 'zh-Hans': ['“', '”'] };
 
 for (const lang of completeLanguages) {
   const { seed } = readLocalizedSeed(SEED_PATH, lang);
@@ -418,6 +419,17 @@ for (const lang of completeLanguages) {
   test(`${lang} installer text uses the dashboard coding agent login path`, () => {
     const expected = `${dictionary.title} → ${dictionary.tabs.coding_agents.label}`;
     assert.equal(readInstallerText(lang).codingAgentsPath, expected);
+  });
+
+  test(`${lang} card question guidance names the ask-back button the way the dashboard does`, () => {
+    const cardsFile = new URL(`../../packages/i18n/src/locales/${lang}/cards.json`, import.meta.url);
+    const [open, close] = buttonQuotes[lang];
+    const button = `${open}${JSON.parse(fs.readFileSync(cardsFile, 'utf8')).askBack}${close}`;
+    for (const key of ['seosoyoung.rules_pas.persistent_report', 'skill.card_work.body']) {
+      const content = seed.entries.find((entry) => entry.key === key).content;
+      assert.ok(content.includes(button), `${key} does not name the ask-back button ${button}`);
+      assert.ok(!content.includes('質問を返す'), `${key} still uses an old ask-back button name`);
+    }
   });
 
   test(`${lang} settings card lists every dashboard group and tab with the same admin marks`, () => {

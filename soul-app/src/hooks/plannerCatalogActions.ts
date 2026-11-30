@@ -12,6 +12,7 @@ import {
 } from '../store/plannerStore';
 import { useUIStore } from '../store/uiStore';
 import { pendingId } from './plannerActionModels';
+import { translate } from '../i18n/appI18n';
 
 export function createPlannerCatalogActions(
   requireApi: () => ApiClient,
@@ -88,7 +89,7 @@ async function catalogTransaction<TSnapshot, TResult>(
     scopeGeneration?: string;
   } = { isCurrent: () => true },
 ) {
-  if (!lifecycle.isCurrent()) throw new Error('인증 범위가 변경되어 이전 프로젝트 요청을 취소했습니다.');
+  if (!lifecycle.isCurrent()) throw new Error(translate('app-planner:error.staleProjectRequest'));
   const before = sessionSnapshot();
   const snapshot = project();
   try {

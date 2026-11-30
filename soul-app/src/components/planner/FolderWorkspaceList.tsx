@@ -1,5 +1,6 @@
 import { useContinuityScroll } from '../../hooks/useContinuityScroll';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { FlatList,Text,View,useWindowDimensions,type StyleProp,type ViewStyle,type ViewToken } from 'react-native';
 import type { ApiClient } from '../../api/client';
 import type { CardDto } from '../../api/cardTypes';
@@ -24,6 +25,7 @@ export function FolderWorkspaceList({api,folderId,active,cardDisplay:controlledD
   scrollMemoryKey?:string;api:ApiClient|null;folderId:string;active:boolean;cardDisplay?:FolderCardDisplay;header:ReactNode;footer:ReactNode;
   contentContainerStyle:StyleProp<ViewStyle>;onOpenSession?(id:string):void;onNearEnd?():void;
 }) {
+  const {t:translate}=useTranslation();
   const t=useTokens(),paper=createPostItRoles(t,'compact'),window=useWindowDimensions();
   const localDisplay=useCardDisplay(folderId),display=controlledDisplay??localDisplay;
   const browser=useCompletedCards(api,folderId,active&&display.includeCompleted);
@@ -52,8 +54,8 @@ export function FolderWorkspaceList({api,folderId,active,cardDisplay:controlledD
       keyExtractor={card=>card.id} columnWrapperStyle={columns>1?{gap:paper.gap}:undefined}
       initialNumToRender={columns*2} maxToRenderPerBatch={columns*2} windowSize={5} showsVerticalScrollIndicator={false}
       ListHeaderComponent={<View style={{gap:t.spacing.lg}}>{header}{display.includeCompleted?<View style={{gap:t.uiSpacing.sm}}>
-        <PlannerSectionHeader variant="board" title="완료" count={browser.cards.length} countSuffix="개 표시"/><CompletedCardFilters browser={browser}/>
-        {!browser.cards.length?(browser.loading?<FrameLoading testID="folder-workspace-completed-loading" inline/>:browser.error?null:<Text style={{...t.foundation.typography.body,color:t.colors.textSecondary}}>선택한 기간에 완료 카드가 없습니다</Text>):null}
+        <PlannerSectionHeader variant="board" title={translate('cards:status.done')} count={browser.cards.length} countText={translate('folders:cards.shown',{total:browser.cards.length})}/><CompletedCardFilters browser={browser}/>
+        {!browser.cards.length?(browser.loading?<FrameLoading testID="folder-workspace-completed-loading" inline/>:browser.error?null:<Text style={{...t.foundation.typography.body,color:t.colors.textSecondary}}>{translate('cards:noCompletedCards')}</Text>):null}
       </View>:null}</View>}
       renderItem={({item})=><View style={{width:paper.width}}><PostItCard api={api} card={item} variant="compact" onOpen={()=>setSelected(item.id)}/></View>}
       onViewableItemsChanged={onVisibleRows} ListFooterComponent={<View style={{gap:t.spacing.lg}}>{footer}</View>} onEndReached={browser.loadMore} onEndReachedThreshold={0.5}/>

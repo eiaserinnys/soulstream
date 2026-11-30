@@ -141,6 +141,11 @@ const entryShellApi = {
   catalogStreamUrl: reviewFeedStreamUrl, nodeStreamUrl: () => '',
 };
 
+function reviewStarredFolders() {
+  const running = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('folderStatus') === 'in_progress';
+  return running ? starredFolders.map((folder, index) => index === 0 ? { ...folder, status: 'in_progress' as const } : folder) : starredFolders;
+}
+
 /**
  * `starred=slow|ready|error|error-once` fills the entryShell starred list. error-once keeps failing until the
  * capture sets `window.__soulAppStarredRecovered` just before its retry, because the sidebar may ask twice on mount.
@@ -153,7 +158,7 @@ async function getEntryShellStarredFolders() {
   if (state === 'error' || (state === 'error-once' && !recovered)) {
     throw new Error('공개 예시: 중요 작업을 불러오지 못했습니다.');
   }
-  return { items: state === 'slow' || state === 'ready' || state === 'error-once' ? starredFolders : [], nextCursor: null };
+  return { items: state === 'slow' || state === 'ready' || state === 'error-once' ? reviewStarredFolders() : [], nextCursor: null };
 }
 
 export type ContentLinkDocumentState = 'ready' | 'loading' | 'slow' | 'error';
@@ -499,7 +504,7 @@ export function createApiClient(baseUrl = ''): ApiClient {
   if (section === 'folderTabs') {
     const empty = new URLSearchParams(window.location.search).get('state') === 'empty';
     return { ...api, getCatalog: async () => ({ folders: empty ? [] : folderTabReviewFolders, sessions: {}, sessionList: [], total: 0 }),
-      getStarredFolders: async () => ({ items: empty ? [] : starredFolders, nextCursor: null }) } as unknown as ApiClient;
+      getStarredFolders: async () => ({ items: empty ? [] : reviewStarredFolders(), nextCursor: null }) } as unknown as ApiClient;
   }
   if (section === 'cardColors') return createCardColorReviewClient().api;
   if (section === 'iphoneDuo') {
@@ -583,7 +588,8 @@ export function createApiClient(baseUrl = ''): ApiClient {
   }
   if (section === 'dialogues' && new URLSearchParams(window.location.search).get('sample') === 'persistent-select') return nativeSettingsApi;
   if (section === 'entryShell') return entryShellApi as unknown as ApiClient;
-  if (section === 'dialogues') return dialogueApi;
+  if (section === 'tabletPanes') return { ...dialogueApi, getPersistentSession: nativeSettingsReviewApi.getPersistentSession } as ApiClient;
+  if (section === 'dialogues' || section === 'plannerMenu') return dialogueApi;
   if (section === 'chatUiComposer') {
     return { ...api, ...usageEndpoints, ...createLiveActionEndpoints(baseUrl) } as unknown as ApiClient;
   }

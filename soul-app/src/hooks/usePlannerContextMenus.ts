@@ -21,6 +21,8 @@ import { useAuthScopeGeneration } from '../lib/auth-scope';
 import { confirmPlannerAction, promptPlannerText } from '../components/planner/plannerNativeUI';
 import { showProjectManagement } from '../components/planner/projectManagement';
 import { buildFolderMoveTargets } from '../lib/folder-tree';
+import { getAppLocale, translate } from '../i18n/appI18n';
+import { clock24Options } from '../../../packages/i18n/src/app';
 
 const EXISTING_RESUME_SCHEDULE_STATUSES = [
   'active',
@@ -28,7 +30,6 @@ const EXISTING_RESUME_SCHEDULE_STATUSES = [
   'firing',
   'orphaned',
 ];
-const RESUME_AFTER_LIMIT_UNAVAILABLE_REASON = '예약 가능 여부를 확인하지 못했습니다.';
 
 export interface SessionSuccessionRequest {
   folder: PlannerFolder;
@@ -57,13 +58,13 @@ export function usePlannerContextMenus(api: ApiClient | null) {
           ? { enabled: true }
           : {
               enabled: false,
-              reason: projectTargets.length
-                ? '카드의 현재 프로젝트 정보를 확인할 수 없습니다.'
-                : '이동할 다른 프로젝트가 없습니다.',
+              reason: translate(projectTargets.length
+                ? 'app-planner:menu.noCardProject'
+                : 'app-planner:menu.noOtherProject'),
             },
         complete: folder.folderSummary
           ? { enabled: true }
-          : { enabled: false, reason: '카드 정보를 확인할 수 없습니다.' },
+          : { enabled: false, reason: translate('app-planner:menu.noCardInfo') },
       },
       actions: {
         open: onOpen,
@@ -73,7 +74,7 @@ export function usePlannerContextMenus(api: ApiClient | null) {
           folder.page.metadata.starred !== true,
         )),
         moveToProject: () => showPicker(
-          '이동할 프로젝트',
+          translate('app-planner:menu.chooseProject'),
           projectTargets.map((target) => ({
             key: target.id,
             label: target.name,
@@ -84,8 +85,8 @@ export function usePlannerContextMenus(api: ApiClient | null) {
           })),
         ),
         complete: () => confirm(
-          '카드 완료 처리',
-          '카드를 물리 삭제하지 않고 완료 상태로 전환합니다.',
+          translate('app-planner:menu.completeCardTitle'),
+          translate('app-planner:menu.completeCardMessage'),
           () => report(actions.completeFolder(folder)),
         ),
       },
@@ -105,7 +106,7 @@ export function usePlannerContextMenus(api: ApiClient | null) {
         copyId: async () => { await Clipboard.setStringAsync(input.folder.id); },
         createFolder: input.onCreateFolder,
         setStatus: () => report((async () => {
-          if (!api) throw new Error('서버 연결을 먼저 설정해 주세요.');
+          if (!api) throw new Error(translate('app-settings:ownedAgentsSettingsSection.setUpAServerConnectionFirst'));
           const updated = await api.setFolderStatus(
             input.folder.id,
             input.folder.status === 'completed' ? 'open' : 'completed',
@@ -142,15 +143,15 @@ export function usePlannerContextMenus(api: ApiClient | null) {
       usePlannerStore.getState().invalidate('folder');
     };
     showProjectManagement(managedFolder, actions, {
-      nameLabel: '폴더',
+      kind: 'folder',
       extraActions: [{
-        key: 'move', label: '이동',
-        onSelect: () => showPicker('이동할 상위 폴더', targets.map((target) => ({
+        key: 'move', label: translate('folders:common.move'),
+        onSelect: () => showPicker(translate('app-planner:menu.chooseParentFolder'), targets.map((target) => ({
           key: target.folderId ?? 'root',
           label: target.label,
           disabled: target.disabled,
           onSelect: () => report((async () => {
-            if (!api) throw new Error('서버 연결을 먼저 설정해 주세요.');
+            if (!api) throw new Error(translate('app-settings:ownedAgentsSettingsSection.setUpAServerConnectionFirst'));
             const result = await api.updateFolder(managedFolder.id, {
               parentFolderId: target.folderId,
               expectedVersion: requireFolderVersion(managedFolder),
@@ -181,10 +182,10 @@ export function usePlannerContextMenus(api: ApiClient | null) {
         capability: {
           continueSession: associatedFolder
             ? { enabled: true }
-            : { enabled: false, reason: '연결된 폴더를 먼저 열어야 합니다.' },
+            : { enabled: false, reason: translate('app-planner:menu.openFolderFirst') },
           moveToFolder: targetFolders.length
             ? { enabled: true }
-            : { enabled: false, reason: '이동할 다른 폴더가 없습니다.' },
+            : { enabled: false, reason: translate('app-planner:menu.noOtherFolder') },
           resumeAfterLimit,
         },
         actions: {
@@ -200,9 +201,9 @@ export function usePlannerContextMenus(api: ApiClient | null) {
             resumeAfterLimitInFlight.current.add(input.sessionId);
             try {
               const response = await api.scheduleResumeAfterLimit(input.sessionId);
-              Alert.alert('재개 예약', `${formatLocalDateTime(response.run_at)} 재개 예약`);
+              Alert.alert(translate('ui:session.scheduledResume'), translate('ui:session.resumeScheduled', { time: formatLocalDateTime(response.run_at) }));
             } catch (error) {
-              Alert.alert('작업을 완료하지 못했습니다.', errorText(error));
+              Alert.alert(translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'), errorText(error));
             } finally {
               resumeAfterLimitInFlight.current.delete(input.sessionId);
             }
@@ -210,7 +211,7 @@ export function usePlannerContextMenus(api: ApiClient | null) {
           rename: () => promptForName(session?.displayName ?? '', (name) =>
             report(actions.renameFolderSession(input.sessionId, name))),
           moveToFolder: () => showPicker(
-            '이동할 폴더',
+            translate('app-planner:menu.chooseFolder'),
             targetFolders.map((folder) => ({
               key: folder.page.id,
               label: folder.page.title,
@@ -218,8 +219,8 @@ export function usePlannerContextMenus(api: ApiClient | null) {
             })),
           ),
           delete: () => confirm(
-            '세션 삭제',
-            '이 세션을 삭제합니다.',
+            translate('folders:planner.deleteSession'),
+            translate('app-planner:menu.deleteSessionMessage'),
             () => report(actions.deleteFolderSession(input.sessionId)),
           ),
         },
@@ -228,15 +229,15 @@ export function usePlannerContextMenus(api: ApiClient | null) {
 
     void (async () => {
       try {
-        if (!api) throw new Error(RESUME_AFTER_LIMIT_UNAVAILABLE_REASON);
+        if (!api) throw new Error(resumeUnavailableReason());
         const response = await api.getResumeAfterLimit(input.sessionId);
         showSessionMenu(resumeAfterLimitCapability(response));
       } catch (error) {
-        Alert.alert('작업을 완료하지 못했습니다.', errorText(error), [{
-          text: '확인',
+        Alert.alert(translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'), errorText(error), [{
+          text: translate('ui:common.confirm'),
           onPress: () => showSessionMenu({
             enabled: false,
-            reason: RESUME_AFTER_LIMIT_UNAVAILABLE_REASON,
+            reason: resumeUnavailableReason(),
           }),
         }]);
       } finally {
@@ -274,7 +275,7 @@ function showPicker(title: string, options: PlannerContextMenuAction[]) {
 
 function report(promise: Promise<unknown> | false | undefined) {
   if (!promise) return;
-  void promise.catch((error) => Alert.alert('작업을 완료하지 못했습니다.', errorText(error)));
+  void promise.catch((error) => Alert.alert(translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'), errorText(error)));
 }
 
 function confirm(title: string, message: string, onConfirm: () => void) {
@@ -283,7 +284,7 @@ function confirm(title: string, message: string, onConfirm: () => void) {
 
 function promptForName(current: string, onSubmit: (value: string | null) => void) {
   promptPlannerText({
-    title: '세션 이름 변경',
+    title: translate('folders:planner.renameSession'),
     current,
     allowBlank: true,
     onSubmit,
@@ -295,7 +296,7 @@ function errorText(error: unknown): string {
 }
 
 function requireFolderVersion(folder: Folder): number {
-  if (typeof folder.version !== 'number') throw new Error('폴더 버전을 확인할 수 없습니다.');
+  if (typeof folder.version !== 'number') throw new Error(translate('app-planner:error.folderVersionMissing'));
   return folder.version;
 }
 
@@ -307,7 +308,7 @@ function resumeAfterLimitCapability(response: ResumeAfterLimitResponse): MenuCap
   const reasons = [
     response.eligible ? null : response.reason,
     scheduled
-      ? `이미 ${formatLocalDateTime(scheduled.run_at)} 재개 예약되어 있습니다.`
+      ? translate('app-planner:menu.alreadyScheduled', { time: formatLocalDateTime(scheduled.run_at) })
       : null,
   ].filter((reason): reason is string => Boolean(reason));
 
@@ -317,9 +318,10 @@ function resumeAfterLimitCapability(response: ResumeAfterLimitResponse): MenuCap
   };
 }
 
-function formatLocalDateTime(value: string): string {
-  const date = new Date(value);
-  const hours = String(date.getHours()).padStart(2, '0');
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  return `${date.getMonth() + 1}월 ${date.getDate()}일 ${hours}:${minutes}`;
+export function formatLocalDateTime(value: string): string {
+  return new Date(value).toLocaleString(getAppLocale(), { month: 'short', day: 'numeric', ...clock24Options });
+}
+
+function resumeUnavailableReason(): string {
+  return translate('app-planner:menu.resumeUnavailable');
 }

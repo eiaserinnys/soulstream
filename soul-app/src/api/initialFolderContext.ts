@@ -1,3 +1,5 @@
+import { translate } from '../i18n/appI18n';
+
 export interface InitialFolderAtomReference {
   instance: 'atom' | 'atom-nl';
   nodeId: string;
@@ -46,9 +48,9 @@ export function serializeInitialFolderContext(
   const atomReferences = context.atomReferences.map((reference) => {
     const nodeId = reference.nodeId.trim();
     const nodeTitle = reference.nodeTitle.trim();
-    if (!nodeId || !nodeTitle) throw new Error('Atom 컨텍스트의 노드 정보가 없습니다.');
+    if (!nodeId || !nodeTitle) throw new Error(translate('app-planner:error.atomNodeMissing'));
     if (!Number.isInteger(reference.depth) || reference.depth < 1 || reference.depth > 5) {
-      throw new Error('Atom 컨텍스트 depth는 1에서 5 사이여야 합니다.');
+      throw new Error(translate('app-planner:error.atomDepthRange'));
     }
     return {
       instance: reference.instance,
@@ -63,10 +65,10 @@ export function serializeInitialFolderContext(
   const nodeId = defaults?.nodeId.trim() ?? '';
   const modelPreset = defaults?.modelPreset?.trim() ?? '';
   if (defaults && (!agentId || !nodeId)) {
-    throw new Error('기본 담당은 에이전트와 노드를 모두 선택해야 합니다.');
+    throw new Error(translate('app-planner:error.defaultAssigneeIncomplete'));
   }
   if (defaults?.modelPreset !== undefined && !modelPreset) {
-    throw new Error('모델 preset은 비어 있지 않아야 합니다.');
+    throw new Error(translate('app-planner:error.modelPresetEmpty'));
   }
   const wire: InitialFolderContextWire = {
     ...(guidance ? { guidance } : {}),

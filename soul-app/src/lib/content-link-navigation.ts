@@ -7,6 +7,7 @@ import {
 import type { ApiClient } from '../api/client';
 import type { AttachmentReadContext } from '../../../packages/wire-schema/src/attachments';
 import { plannerFolderDetailToSummary } from '../api/plannerTypes';
+import { translate } from '../i18n/appI18n';
 import { cardAttachmentUrl } from './card-attachments';
 import { cardImageSource } from './card-image-source';
 import { isLegacyAttachmentImage, type AttachmentView } from './attachment-view';
@@ -56,13 +57,13 @@ export interface OpenContentLinkNavigationArgs {
 
 function failureMessage(target: InternalLinkTarget): string | null {
   switch (target.kind) {
-    case 'session': return '세션을 열지 못했습니다.';
-    case 'card': return '카드를 열지 못했습니다.';
+    case 'session': return translate('app-planner:link.sessionFailed');
+    case 'card': return translate('app-planner:link.cardFailed');
     case 'document': return null;
-    case 'folder': return '폴더를 열지 못했습니다.';
-    case 'page': return '페이지를 열지 못했습니다.';
-    case 'attachment_asset': return '첨부를 열지 못했습니다.';
-    case 'attachment': return '이미지를 열지 못했습니다.';
+    case 'folder': return translate('folders:errors.openFolder');
+    case 'page': return translate('app-planner:link.pageFailed');
+    case 'attachment_asset': return translate('app-planner:link.attachmentFailed');
+    case 'attachment': return translate('app-planner:link.imageFailed');
   }
 }
 
@@ -164,7 +165,7 @@ export async function openContentLinkNavigation({
   const attachmentLink = serverUrl ? parseExactAttachmentLink(href, serverUrl) : null;
 
   if (attachmentLink?.kind === 'invalid') {
-    alert('첨부를 열 수 없습니다.');
+    alert(translate('app-planner:link.attachmentUnavailable'));
     return;
   }
   if (attachmentLink?.kind === 'id' || attachmentLink?.kind === 'legacy') {
@@ -186,10 +187,10 @@ export async function openContentLinkNavigation({
     }
     // Preserve standalone legacy opening when no read context was supplied.
     if (attachmentLink.kind === 'legacy' && !readContext && !attachmentLink.context.context && !attachmentLink.context.invalid) {
-      if (!isLegacyAttachmentImage(attachmentLink.path)) alert('첨부를 열 수 없습니다.');
+      if (!isLegacyAttachmentImage(attachmentLink.path)) alert(translate('app-planner:link.attachmentUnavailable'));
       else if (openImage) openImage(cardImageSource(cardAttachmentUrl(serverUrl, attachmentLink.nodeId, attachmentLink.path), serverUrl, jwt));
-      else alert('이미지를 열지 못했습니다.');
-    } else alert('첨부를 열 수 없습니다.');
+      else alert(translate('app-planner:link.imageFailed'));
+    } else alert(translate('app-planner:link.attachmentUnavailable'));
     return;
   }
 
@@ -200,7 +201,7 @@ export async function openContentLinkNavigation({
   if (target?.kind === 'attachment_asset') {
     const context = target.context ?? readContext;
     if (context && api && openAttachment) openAttachment(attachmentIdView(target.attachmentId, context, api, attachmentLabel));
-    else alert('첨부를 열 수 없습니다.');
+    else alert(translate('app-planner:link.attachmentUnavailable'));
     return;
   }
 

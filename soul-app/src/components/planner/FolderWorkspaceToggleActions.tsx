@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   StyleSheet,
   TouchableOpacity,
@@ -32,6 +33,7 @@ export function FolderWorkspaceToggleActions({
   onOpenMenu?: () => void;
   onError(action: ToggleAction, error: unknown): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const paneHeader = appearance === 'paneHeader';
@@ -43,7 +45,7 @@ export function FolderWorkspaceToggleActions({
         <ToggleIconButton
           testID="task-workspace-starred-toggle"
           active={starred}
-          label={starred ? '중요 폴더 지정 해제' : '중요 폴더로 지정'}
+          label={translate(starred ? 'app-planner:folder.unmarkImportant' : 'app-planner:folder.markImportant')}
           disabled={starredDisabled}
           loading={false}
           paneHeader={paneHeader}
@@ -65,7 +67,7 @@ export function FolderWorkspaceToggleActions({
           iconOnly
           borderRadius={t.foundation.radius.capsule}
           testID="folder-workspace-menu"
-          accessibilityLabel="폴더 메뉴"
+          accessibilityLabel={translate('folders:workspace.menu')}
           onPress={onOpenMenu}
         >
           <Ionicons name="ellipsis-horizontal" size={iconSize} color={idleColor} />
@@ -73,7 +75,7 @@ export function FolderWorkspaceToggleActions({
       ) : onOpenMenu ? <TouchableOpacity
         testID="folder-workspace-menu"
         accessibilityRole="button"
-        accessibilityLabel="폴더 메뉴"
+        accessibilityLabel={translate('folders:workspace.menu')}
         style={[styles.button, styles.buttonInactive]}
         onPress={onOpenMenu}
       >

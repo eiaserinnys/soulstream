@@ -11,6 +11,7 @@ import { ENTRY_SHELL_ALERT_EVENT, installEntryShellPublicHarness, type EntryShel
 
 export function EntryShellAlertHarness() {
   const t = useTokens();
+  const text = { color: t.colors.textPrimary };
   const [request, setRequest] = useState<EntryShellAlertRequest | null>(null);
   const selectedButton = useRef<AlertButton | undefined>(undefined);
   useEffect(() => {
@@ -31,16 +32,16 @@ export function EntryShellAlertHarness() {
       button?.onPress?.();
     }}>
     <ScrollView testID="entry-shell-os-alert-harness" contentContainerStyle={{ padding: t.cardLayout.padding, gap: t.uiSpacing.sm }}>
-      <Text style={t.foundation.typography.section}>공개 검수용 시스템 메뉴 대체</Text>
-      {request?.title ? <Text style={t.foundation.typography.body}>{request.title}</Text> : null}
-      {request?.message ? <Text style={t.foundation.typography.body}>{request.message}</Text> : null}
+      <Text style={[t.foundation.typography.section, text]}>공개 검수용 시스템 메뉴 대체</Text>
+      {request?.title ? <Text style={[t.foundation.typography.body, text]}>{request.title}</Text> : null}
+      {request?.message ? <Text style={[t.foundation.typography.body, text]}>{request.message}</Text> : null}
       <GroupedGlassSheet>
         {(request?.buttons ?? []).map((button, index) => <GroupedGlassRow key={`${button.text ?? '취소'}-${index}`} compact
-          testID={`entry-shell-os-menu-${index}`} accessibilityLabel={button.text ?? '취소'} onPress={() => {
+          style={{ paddingHorizontal: t.uiSpacing.md }} testID={`entry-shell-os-menu-${index}`} accessibilityLabel={button.text ?? '취소'} onPress={() => {
             selectedButton.current = button;
             setRequest(null);
           }}>
-          <Text style={t.foundation.typography.body}>{button.text ?? '취소'}</Text>
+          <Text style={[t.foundation.typography.body, text, { flexShrink: 1 }]}>{button.text ?? '취소'}</Text>
         </GroupedGlassRow>)}
       </GroupedGlassSheet>
     </ScrollView>

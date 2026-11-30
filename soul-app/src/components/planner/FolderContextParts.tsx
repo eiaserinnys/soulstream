@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { atomReferenceMeta, type FolderSettingsDraft } from '../../lib/folder-settings';
 import { useTokens, type DesignTokens } from '../../theme';
@@ -17,8 +18,9 @@ export function useFolderContextPartStyles() {
 export function SourceToggle({ id, value, disabled, onChange }: {
   id: string; value: FolderSettingSource; disabled?: boolean; onChange(value: FolderSettingSource): void;
 }) {
+  const { t: translate } = useTranslation();
   return <SettingsSegmentedControl<FolderSettingSource> id={id} value={value} onChange={onChange} disabled={disabled} evenRows
-    options={[{ value: 'inherit', label: '물려받기' }, { value: 'own', label: '직접 정하기' }]} />;
+    options={[{ value: 'inherit', label: translate('folders:settings.inherit') }, { value: 'own', label: translate('folders:settings.own') }]} />;
 }
 
 export function SourceMark({ name, testID }: { name: string; testID?: string }) {
@@ -69,6 +71,7 @@ export interface ReferenceRowItem {
 export function ReferenceRow({ item, testID, sourceName, disabled, onPress, onRemove }: {
   item: ReferenceRowItem; testID?: string; sourceName?: string; disabled?: boolean; onPress?(): void; onRemove?(): void;
 }) {
+  const { t: translate } = useTranslation();
   const { t, styles } = useFolderContextPartStyles();
   return <GroupedGlassRow testID={testID} accessibilityLabel={item.nodeTitle} disabled={disabled}
     onPress={sourceName ? undefined : onPress} style={[styles.refRow, sourceName ? styles.refRowSourced : null]}>
@@ -78,7 +81,7 @@ export function ReferenceRow({ item, testID, sourceName, disabled, onPress, onRe
     </View>
     {sourceName ? <SourceMark name={sourceName} /> : onRemove ? (
       <TouchableOpacity testID={testID ? `${testID}-remove` : undefined} accessibilityRole="button"
-        accessibilityLabel={`${item.nodeTitle} 빼기`} disabled={disabled} style={styles.iconButton} onPress={onRemove}>
+        accessibilityLabel={translate('folders:settings.removeNamed', { name: item.nodeTitle })} disabled={disabled} style={styles.iconButton} onPress={onRemove}>
         <Ionicons name="close" size={t.iconSize.standard} color={t.colors.textTertiary} />
       </TouchableOpacity>
     ) : null}
@@ -87,16 +90,17 @@ export function ReferenceRow({ item, testID, sourceName, disabled, onPress, onRe
 
 /** A load that failed says so in place and offers a retry; it never reads as an empty value. */
 export function FailedRow({ testID, message, onRetry }: { testID?: string; message: string; onRetry(): void }) {
+  const { t: translate } = useTranslation();
   const { styles } = useFolderContextPartStyles();
   return <View testID={testID} style={styles.failed}>
     <Text style={styles.failedText} accessibilityRole="alert" numberOfLines={2} lineBreakStrategyIOS="hangul-word">{message}</Text>
     <TouchableOpacity testID={testID ? `${testID}-retry` : undefined} accessibilityRole="button" style={styles.retry} onPress={onRetry}>
-      <Text style={styles.retryText}>다시 시도</Text>
+      <Text style={styles.retryText}>{translate('ui:common.retry')}</Text>
     </TouchableOpacity>
   </View>;
 }
 
-const keepAll = Platform.OS === 'web' ? { wordBreak: 'keep-all' as const } : {};
+const keepAll = Platform.OS === 'web' ? { wordBreak: 'keep-all' as const, overflowWrap: 'anywhere' as const } : {};
 
 function makeStyles(t: DesignTokens) {
   return StyleSheet.create({

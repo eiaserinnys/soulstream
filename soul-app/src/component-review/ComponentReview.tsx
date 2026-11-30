@@ -69,6 +69,8 @@ import { ReviewClaudeAccountPool } from './ReviewClaudeAccountPool';
 import { ReviewClaudePoolPas } from './ReviewClaudePoolPas';
 import { ReviewSessionFiles } from './ReviewSessionFiles';
 import { ReviewCardDependencies } from './ReviewCardDependencies';
+import { ReviewTabletPanes } from './ReviewTabletPanes';
+import { ReviewPlannerMenu } from './ReviewPlannerMenu';
 
 const sections = [
   { value: 'login', label: 'Login' },
@@ -107,6 +109,8 @@ const sections = [
   { value: 'cardImages', label: '카드 이미지' },
   { value: 'dialogues', label: '다이얼로그' },
   { value: 'iphoneDuo', label: '아이폰 듀오' },
+  { value: 'tabletPanes', label: '태블릿 두 칸' },
+  { value: 'plannerMenu', label: '플래너 메뉴' },
 ] as const;
 type Section = typeof sections[number]['value'];
 
@@ -133,7 +137,8 @@ export function initializeReview() {
   const dialogues = typeof window !== 'undefined' && new URLSearchParams(window.location?.search).get('section') === 'dialogues';
   const folderContextSection = typeof window !== 'undefined' && ['folderWorkspace', 'project'].includes(new URLSearchParams(window.location?.search).get('section') ?? '');
   const chat = typeof window !== 'undefined' && new URLSearchParams(window.location?.search).get('section') === 'chat';
-  useSettingsStore.setState({ serverUrl: firstNativeConnection ? '' : cardImages || pasCardExpand || cardQuestion || pasReport || chat || contentLinks || contentLinkDocument || attachments || chatUiComposer || chatUiFlow || settingsSection === 'sessionFiles' ? window.location.origin : entryShell || folderTabs || dialogues || nativeSettings || cardChecks || persistent || iphoneDuo ? 'https://public-fixture.invalid' : '', nodeId: 'public-node', appearance: typeof window !== 'undefined' && new URLSearchParams(window.location?.search).get('theme') === 'dark' ? 'dark' : 'light' });
+  const plannerSample = settingsSection === 'tabletPanes' || settingsSection === 'plannerMenu';
+  useSettingsStore.setState({ serverUrl: firstNativeConnection ? '' : cardImages || pasCardExpand || cardQuestion || pasReport || chat || contentLinks || contentLinkDocument || attachments || chatUiComposer || chatUiFlow || settingsSection === 'sessionFiles' ? window.location.origin : entryShell || folderTabs || dialogues || nativeSettings || cardChecks || persistent || iphoneDuo || plannerSample ? 'https://public-fixture.invalid' : '', nodeId: 'public-node', appearance: typeof window !== 'undefined' && new URLSearchParams(window.location?.search).get('theme') === 'dark' ? 'dark' : 'light' });
   if (pasImageSample) useAuthStore.setState({ jwt: null, authRejected: false });
   if (attachments) useAuthStore.setState({ jwt: null, authRejected: false });
   if (chat) {
@@ -188,7 +193,7 @@ export function initializeReview() {
       catalogLoadState: 'loading',
     });
   } else {
-    useSessionStore.setState({ catalog: { folders: folderTabs ? (new URLSearchParams(window.location.search).get('state') === 'empty' ? [] : folderTabReviewFolders) : dialogues || folderContextSection ? dialogueFolders : longSelection ? folders.map((folder, index) => index === 0 ? { ...folder, name: '아주 긴 프로젝트 폴더 이름으로 한 줄 말줄임을 확인합니다' } : folder) : folders, sessions: dialogues || persistent ? fixtureSessions : {} }, ...(dialogues || persistent ? { sessions: fixtureSessions } : {}), catalogLoadState: 'ready' });
+    useSessionStore.setState({ catalog: { folders: folderTabs ? (new URLSearchParams(window.location.search).get('state') === 'empty' ? [] : folderTabReviewFolders) : dialogues || folderContextSection || plannerSample ? dialogueFolders : longSelection ? folders.map((folder, index) => index === 0 ? { ...folder, name: '아주 긴 프로젝트 폴더 이름으로 한 줄 말줄임을 확인합니다' } : folder) : folders, sessions: dialogues || persistent || plannerSample ? fixtureSessions : {} }, ...(dialogues || persistent || plannerSample ? { sessions: fixtureSessions } : {}), catalogLoadState: 'ready' });
   }
   if (iphoneDuo) {
     const iphoneDuoSessions = Object.fromEntries(
@@ -247,6 +252,8 @@ function Gallery() {
     </View>;
   }
   if (section === 'cardDependencies') return <ReviewCardDependencies />;
+  if (section === 'tabletPanes') return <ReviewTabletPanes />;
+  if (section === 'plannerMenu') return <ReviewPlannerMenu />;
   if (section === 'cardChecks') return <View testID="card-checks-review-entry" style={{ flex: 1, backgroundColor: t.colors.background }}><ReviewCardChecks /></View>;
   if (section === 'attachments') return <View testID="attachment-review-entry" style={{ flex: 1, backgroundColor: t.colors.background }}><ReviewAttachments /></View>;
   if (section === 'chatUiRenderer') return <View style={{ flex: 1, backgroundColor: t.colors.background }}><ReviewChatUi /></View>;

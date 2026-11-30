@@ -67,7 +67,12 @@
     "summary": "{{title}}、カードの概要",
     "detail": "{{title}}、カードの詳細",
     "latestReport": "最新の報告",
-    "latestInstruction": "最新の指示"
+    "latestInstruction": "最新の指示",
+    "status": {
+      "review": "レビュー待ち",
+      "awaiting_verification": "検証待ち",
+      "cancelled": "キャンセル"
+    }
   },
   "postit": {
     "pending": "カードを変更中です。",

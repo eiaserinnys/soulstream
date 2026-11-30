@@ -29,6 +29,8 @@ import { StatusChip } from '../StatusChip';
 import { STATUS_DOT_SIZE } from '../chat/StatusDot';
 import { AttachmentReadContextProvider } from '../../navigation/ContentLinkContexts';
 
+const SHORT_TITLE_STATUSES: ReadonlySet<CardDto['status']> = new Set(['review', 'awaiting_verification', 'cancelled']);
+
 export function CardStatusChip({ card, title = false, board = false, detail = false, label, colors, tone, testID, flush = false }: { card: Pick<CardDto, 'id' | 'status' | 'blockedKind'>; testID?: string; title?: boolean; board?: boolean; detail?: boolean; label?: string; colors?: ColorScheme; tone?: 'error'; flush?: boolean }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
@@ -45,7 +47,8 @@ export function CardStatusChip({ card, title = false, board = false, detail = fa
       : board && card.status === 'todo' ? translate('cards:draft')
         : board && card.status === 'review' ? translate('cards:status.review')
           : card.status === 'blocked' && card.blockedKind === 'question' ? (board ? `${translate('cards:blocked')}, ${translate('cards:question')}` : translate('cards:question'))
-            : translate(`cards:status.${card.status}`)
+            : title && SHORT_TITLE_STATUSES.has(card.status) ? translate(`app-cards:row.status.${card.status}`)
+              : translate(`cards:status.${card.status}`)
   );
   if (detail) return <StatusChip testID={testID} label={text} color={color} tint={capsuleColor} flush={flush} />;
   return <Text testID={testID} style={{ ...t.foundation.typography.meta, color,

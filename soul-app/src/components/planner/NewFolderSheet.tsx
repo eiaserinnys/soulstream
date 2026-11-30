@@ -1,5 +1,6 @@
 import { usePersistentDraft } from '../../hooks/usePersistentDraft';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActionSheetIOS,
   ActivityIndicator,
@@ -69,6 +70,7 @@ export function NewFolderSheet({
   onSubmit?(input: FolderCreateInput): Promise<unknown>;
   onSave?(input: FolderSaveInput): Promise<unknown>;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const options = useMemo(() => projectOptionsFromFolders(folders), [folders]);
@@ -168,9 +170,9 @@ export function NewFolderSheet({
   };
 
   const pickProject = () => {
-    const labels = [...options.map((option) => option.name), '취소'];
+    const labels = [...options.map((option) => option.name), translate('folders:common.cancel')];
     ActionSheetIOS.showActionSheetWithOptions({
-      title: '상위 폴더 선택',
+      title: translate('app-planner:settings.chooseParent'),
       options: labels,
       cancelButtonIndex: labels.length - 1,
     }, (index) => {
@@ -251,10 +253,10 @@ export function NewFolderSheet({
       ? references.map((reference) => sameNode(reference) ? { ...reference, ...picked } : reference)
       : [...references, { blockId: null, ...picked }] });
   };
-  const title = editFolder ? '폴더 설정' : '새 폴더';
+  const title = translate(editFolder ? 'folders:dialog.title' : 'folders:common.newFolder');
   const parentName = editFolder
     ? parentFolder?.name ?? null
-    : parentPageId === null ? null : parentOption?.name ?? '상위 폴더 선택';
+    : parentPageId === null ? null : parentOption?.name ?? translate('app-planner:settings.chooseParent');
   return (
     <AppModalSurface
       visible={visible}
@@ -268,14 +270,14 @@ export function NewFolderSheet({
         accessibilityElementsHidden={Boolean(picker)} importantForAccessibility={picker ? 'no-hide-descendants' : 'auto'}>
       <View testID="new-task-header" style={styles.header}>
         <TouchableOpacity testID="new-task-cancel" accessibilityRole="button" style={styles.headerButton} onPress={requestClose} disabled={submitting}>
-          <Text style={styles.headerAction}>취소</Text>
+          <Text style={styles.headerAction}>{translate('folders:common.cancel')}</Text>
         </TouchableOpacity>
         <Text testID="new-task-header-title" accessibilityRole="header" style={styles.headerTitle}>{title}</Text>
         <TouchableOpacity testID="new-task-submit" accessibilityRole="button" style={[styles.headerButton, styles.headerButtonEnd]} onPress={submit}
           disabled={!canSubmit} accessibilityState={{ disabled: !canSubmit }}>
           {submitting
             ? <ActivityIndicator color={t.colors.accent} />
-            : <Text style={[styles.headerAction, !canSubmit && styles.disabled]}>{editFolder ? '저장' : '만들기'}</Text>}
+            : <Text style={[styles.headerAction, !canSubmit && styles.disabled]}>{translate(editFolder ? 'folders:common.save' : 'folders:common.create')}</Text>}
         </TouchableOpacity>
       </View>
       <AppKeyboardAvoidingView testID="new-task-keyboard" style={styles.keyboard} behavior={Platform.OS === 'ios' ? 'height' : undefined}>
@@ -298,8 +300,8 @@ export function NewFolderSheet({
             onAddReference={() => setPicker({ kind: 'add' })}
             onEditReference={(index) => setPicker({ kind: 'edit', index })}
           />
-          {retryingSnapshot ? <Text style={styles.meta}>이전 제출의 남은 저장을 다시 시도합니다. 폴더를 새로 만들지 않습니다.</Text> : null}
-          {error ? <SheetErrorNotice summary="폴더를 저장하지 못했습니다. 입력을 유지했습니다. 다시 시도해 주세요." detail={error} /> : null}
+          {retryingSnapshot ? <Text style={styles.meta}>{translate('app-planner:settings.retrySnapshot')}</Text> : null}
+          {error ? <SheetErrorNotice summary={translate('app-planner:settings.saveFailed')} detail={error} /> : null}
         </ScrollView>
       </AppKeyboardAvoidingView>
       </View>

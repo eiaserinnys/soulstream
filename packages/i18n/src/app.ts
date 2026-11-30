@@ -4,6 +4,7 @@ import enShared from "./locales/en/shared.json";
 import koShared from "./locales/ko/shared.json";
 import koAppShell from "./locales/ko/app-shell.json";
 import koAppCards from "./locales/ko/app-cards.json";
+import koAppPlanner from "./locales/ko/app-planner.json";
 import koAppSettings from "./locales/ko/app-settings.json";
 import koAccounts from "./locales/ko/accounts.json";
 import koAdmin from "./locales/ko/admin.json";
@@ -18,6 +19,7 @@ import koSettings from "./locales/ko/settings.json";
 import koUi from "./locales/ko/ui.json";
 import enAppShell from "./locales/en/app-shell.json";
 import enAppCards from "./locales/en/app-cards.json";
+import enAppPlanner from "./locales/en/app-planner.json";
 import enAppSettings from "./locales/en/app-settings.json";
 import enAccounts from "./locales/en/accounts.json";
 import enAdmin from "./locales/en/admin.json";
@@ -32,6 +34,7 @@ import enSettings from "./locales/en/settings.json";
 import enUi from "./locales/en/ui.json";
 import jaAppShell from "./locales/ja/app-shell.json";
 import jaAppCards from "./locales/ja/app-cards.json";
+import jaAppPlanner from "./locales/ja/app-planner.json";
 import jaAppSettings from "./locales/ja/app-settings.json";
 import jaAccounts from "./locales/ja/accounts.json";
 import jaAdmin from "./locales/ja/admin.json";
@@ -46,6 +49,7 @@ import jaSettings from "./locales/ja/settings.json";
 import jaUi from "./locales/ja/ui.json";
 import zhHansAppShell from "./locales/zh-Hans/app-shell.json";
 import zhHansAppCards from "./locales/zh-Hans/app-cards.json";
+import zhHansAppPlanner from "./locales/zh-Hans/app-planner.json";
 import zhHansAppSettings from "./locales/zh-Hans/app-settings.json";
 import zhHansAccounts from "./locales/zh-Hans/accounts.json";
 import zhHansAdmin from "./locales/zh-Hans/admin.json";
@@ -66,6 +70,7 @@ export const appDictionaries = {
     "shared": koShared,
     "app-shell": koAppShell,
     "app-cards": koAppCards,
+    "app-planner": koAppPlanner,
     "app-settings": koAppSettings,
     "accounts": koAccounts,
     "admin": koAdmin,
@@ -83,6 +88,7 @@ export const appDictionaries = {
     "shared": enShared,
     "app-shell": enAppShell,
     "app-cards": enAppCards,
+    "app-planner": enAppPlanner,
     "app-settings": enAppSettings,
     "accounts": enAccounts,
     "admin": enAdmin,
@@ -100,6 +106,7 @@ export const appDictionaries = {
     "shared": jaShared,
     "app-shell": jaAppShell,
     "app-cards": jaAppCards,
+    "app-planner": jaAppPlanner,
     "app-settings": jaAppSettings,
     "accounts": jaAccounts,
     "admin": jaAdmin,
@@ -117,6 +124,7 @@ export const appDictionaries = {
     "shared": zhHansShared,
     "app-shell": zhHansAppShell,
     "app-cards": zhHansAppCards,
+    "app-planner": zhHansAppPlanner,
     "app-settings": zhHansAppSettings,
     "accounts": zhHansAccounts,
     "admin": zhHansAdmin,
