@@ -30,9 +30,10 @@ function ReportNavButton({ interaction, testID, ...props }: React.ComponentProps
   </View>;
 }
 
-export function PersistentReportPager({ entries: rawEntries, index: rawIndex, api, onSelect, onDismiss, onFocusComposer, send, bubble = false, maxHeight, onInteraction, onDeckTouch, onReady, sessionId, renderCardDetails, renderCardStatus, renderQuestion, onOpenCardDetails, onOpenReportWindow, expandedKey: controlledExpandedKey, onExpandedKeyChange, completion, verticalList = false, revealKey, onRevealed, answeredHoldKey, onAnsweredHoldExpire, handling = false, machineClosed = NO_MACHINE_CLOSED }: {
+export function PersistentReportPager({ entries: rawEntries, index: rawIndex, api, onSelect, onDismiss, onFocusComposer, send, bubble = false, maxHeight, onInteraction, onDeckTouch, onReady, sessionId, renderCardDetails, renderCardStatus, renderQuestion, onOpenCardDetails, onOpenReportWindow, expandedKey: controlledExpandedKey, onExpandedKeyChange, completion, verticalList = false, revealKey, onRevealed, answeredHoldKey, onAnsweredHoldExpire, handling = false, machineClosed = NO_MACHINE_CLOSED, closedExpanded: controlledClosedExpanded, onClosedExpandedChange }: {
   machineClosed?: readonly PersistentReportMachineClosed[];
   expandedKey?: string | null; onExpandedKeyChange?(key: string | null): void;
+  closedExpanded?: boolean; onClosedExpandedChange?(expanded: boolean): void;
   /** 답한 장을 확정한 붙들기 key. 있으면 펼치지 않은 동안 기한을 센다. */
   answeredHoldKey?: string | null; onAnsweredHoldExpire?(key: string): void;
   renderCardDetails?(entry: PersistentReportEntry, publishQuestionView: (view: CardQuestionView | null) => void): React.ReactNode;
@@ -95,7 +96,9 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
   // pagingEnabled snaps a drag that stops between pages; the height settles when it lands.
   const sliding = useRef(false);
   const [height, setHeight] = useState(0);
-  const [closedExpanded, setClosedExpanded] = useState(false);
+  const [localClosedExpanded, setLocalClosedExpanded] = useState(false);
+  const closedExpanded = controlledClosedExpanded ?? localClosedExpanded;
+  const setClosedExpanded = onClosedExpandedChange ?? setLocalClosedExpanded;
   const [closedHeight, setClosedHeight] = useState(0);
   const closedReserve = machineClosed.length && !closedExpanded ? closedHeight : 0;
   const layoutKey = JSON.stringify([sessionId, bubble, compact, width]);
@@ -210,7 +213,7 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
     event.preventDefault?.(); step(key === 'ArrowRight' ? 1 : -1);
   };
   const collection = (separated: boolean) => <MachineClosedCollection cards={machineClosed} expanded={closedExpanded} separated={separated}
-    onToggle={() => setClosedExpanded(value => !value)} styles={styles} onCard={number => void openCard(number)}
+    onToggle={() => setClosedExpanded(!closedExpanded)} styles={styles} onCard={number => void openCard(number)}
     onHeight={height => { if (!closedExpanded) setClosedHeight(saved => saved === height ? saved : height); }}
     renderCard={renderCardDetails ? entry => renderCardDetails(entry, () => {}) : undefined} onOpen={onOpenCardDetails} />;
   if (!count) {

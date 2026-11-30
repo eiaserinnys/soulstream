@@ -20,10 +20,12 @@ import { useDeviceType, useTokens } from '../theme';
 import { cardFixture } from '../test-support/cards';
 import { checkItem, fakeServer, reportEntry } from '../test-support/pas-report';
 import type { Session } from '../api/types';
+import { machineClosed, machineCloseClosedCards } from './machine-close-fixtures';
 
 const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 type PasReportSampleState = 'review' | 'question' | 'request' | 'blocked' | 'running' | 'verifying' | 'snoozed' | 'processed' | 'empty' | 'loading' | 'error' | 'cardsError';
 const STATES: PasReportSampleState[] = ['review', 'question', 'request', 'blocked', 'running', 'verifying', 'snoozed', 'processed', 'empty', 'loading', 'error', 'cardsError'];
+const machineClosedSample = params.get('machineClosed') === '1';
 const state: PasReportSampleState = STATES.includes(params.get('state') as PasReportSampleState) ? params.get('state') as PasReportSampleState : 'review';
 
 const NOW = Date.now();
@@ -138,7 +140,7 @@ export function ReviewPasReportWindow() {
   const sample = useMemo(() => {
     const data = build();
     const cards = state === 'empty' ? [] : data.cards;
-    const server = fakeServer(cards, data.details);
+    const server = fakeServer(machineClosedSample ? [...cards, ...machineCloseClosedCards] : cards, data.details);
     for (const card of cards) useCardStore.getState().putCard(card);
     if (state === 'loading') server.hang('getCard');
     if (state === 'error') server.failNext('getCard', '공개 예시: 카드를 불러오지 못했습니다.');
@@ -162,6 +164,7 @@ export function ReviewPasReportWindow() {
     return true;
   }, []);
   const windowView = <PasReportWindow api={sample.server.api} entries={report.entries} completion={completion} dismissReport={dismissReport}
+    machineClosed={machineClosedSample ? machineClosed : undefined}
     startCardId={startOf[state]} initialProcessed={initialProcessed} onClose={() => {}} onOpenCard={() => {}} />;
   return <ContentLinkProvider>
     {phone

@@ -160,6 +160,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   }, []);
   const [reportExpansion, setReportExpansion] = useState<{ sessionId?: string; key: string | null }>({ sessionId: session?.session_id, key: savedPas?.expandedKey ?? null });
   const expandedReportKey = reportExpansion.sessionId === session?.session_id ? reportExpansion.key : null;
+  const [openClosedSessionId, setOpenClosedSessionId] = useState<string | null>(null);
   React.useEffect(() => {
     continuity?.setViewState(pasKey, { ...continuity.getViewState<object>(pasKey), settingsOpen,
       expandedKey: phone ? null : expandedReportKey });
@@ -300,6 +301,8 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   const pager = geometry ? <PersistentReportPager entries={reportSend.entries} machineClosed={machineClosed} index={report.index} api={api}
     key={`report-${session?.session_id}`} expandedKey={expandedReportKey}
     onExpandedKeyChange={key => setReportExpansion({ sessionId: session?.session_id, key })}
+    closedExpanded={!!session && openClosedSessionId === session.session_id}
+    onClosedExpandedChange={open => setOpenClosedSessionId(open ? session?.session_id ?? null : null)}
     answeredHoldKey={report.answeredHoldKey} onAnsweredHoldExpire={report.expireAnsweredHold}
     sessionId={session?.session_id} onReady={setReportReady}
     send={reportSend} completion={completion} bubble={!reportsScene && !!geometry.reportBubble} verticalList={reportsScene}
