@@ -17,7 +17,7 @@ import {
 } from "../../src/task/task_models.js";
 import type { ModelPreset } from "@soulstream/model-catalog";
 import type { NewSessionAgentProfileSource } from "../../src/agent_profile_source.js";
-import { createSourceWithPendingRefresh } from "../helpers/controllable_agent_profile_source.js";
+import { createSourceWithOutage, createSourceWithPendingRefresh } from "../helpers/controllable_agent_profile_source.js";
 import { CommandDispatchError } from "../../src/upstream/command_family.js";
 import { createSessionCommandFamily } from "../../src/upstream/session_command_family.js";
 import { createInterventionCommandFamily } from "../../src/upstream/intervention_command_family.js";
@@ -133,23 +133,49 @@ describe("TaskRuntimeCommands.createSession", () => {
       profileId: codexAgent.id,
     });
 
-    expect(source.resolveForNewSession).toHaveBeenCalledWith(codexAgent.id);
+    expect(source.resolveForNewSession).toHaveBeenCalledWith(codexAgent.id, 15_000);
     expect(taskExecutor.startNewExecution).toHaveBeenCalledWith(task, dbAgent);
   });
-  it.each([
-    ["the value written after the pending request started", true, ["New"]],
-    ["the in-memory value when the orchestrator does not answer", false, ["Old"]],
-  ])("starts a new session with %s", async (_case, answers, allowedTools) => {
+  it("T5 starts a new session with the value written after the pending request started", async () => {
     const { source, releasePendingRefresh } = await createSourceWithPendingRefresh();
     const { runtime, taskManager } = createRuntime({ agentProfileSource: source });
-    if (answers) setTimeout(releasePendingRefresh, 50);
-    const startedAt = Date.now();
-
-    await runtime.createSession({ agentSessionId: "sess-new", prompt: "new session", profileId: "codex-default" });
-
-    expect(Date.now() - startedAt).toBeLessThan(4_000);
-    expect(vi.mocked(taskManager.createTask).mock.calls[0]?.[0].agentProfileSnapshot?.allowed_tools)
-      .toEqual(allowedTools);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const creating = runtime.createSession({ agentSessionId: "sess-new", prompt: "new session", profileId: "codex-default" });
+      releasePendingRefresh();
+      await creating;
+      expect(vi.mocked(taskManager.createTask).mock.calls[0]?.[0].agentProfileSnapshot?.allowed_tools).toEqual(["New"]);
+    } finally { vi.useRealTimers(); }
+  });
+  it.each([
+    ["T1 retries after two failures", "recover"],
+    ["T2 fails after 15 seconds without using cached profiles", "fail"],
+    ["T3 stops a hanging request at 15 seconds", "hang"],
+  ] as const)("%s", async (_name, mode) => {
+    const { source, firstAttempt, attempts } = await createSourceWithOutage(mode);
+    const { runtime, taskManager, taskExecutor } = createRuntime({ agentProfileSource: source });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const started = Date.now();
+      const outcome = runtime.createSession({ agentSessionId: "sess-new", prompt: "new session", profileId: codexAgent.id })
+        .then((task) => ({ task }), (error: unknown) => ({ error }));
+      await firstAttempt;
+      for (let i = 0; i < (mode === "recover" ? 14 : 16); i++) {
+        await vi.advanceTimersByTimeAsync(1_000);
+        for (let j = 0; j < 5; j++) await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+      const result = await outcome;
+      if (mode === "recover") {
+        expect(attempts()).toBe(3);
+        expect(result).toHaveProperty("task");
+        expect(vi.mocked(taskManager.createTask).mock.calls[0]?.[0].agentProfileSnapshot?.allowed_tools).toEqual(["New"]);
+      } else {
+        expect(result).toMatchObject({ error: { code: "AGENT_PROFILE_UNAVAILABLE", details: { retryable: true, waited_ms: 15_000 } } });
+        expect(Date.now() - started).toBeLessThanOrEqual(16_000);
+        expect(taskManager.createTask).not.toHaveBeenCalled();
+        expect(taskExecutor.startNewExecution).not.toHaveBeenCalled();
+      }
+    } finally { vi.useRealTimers(); }
   });
   it("creates a task from upstream command params and starts execution with the resolved agent", async () => {
     const contextItems = [

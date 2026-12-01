@@ -45,3 +45,36 @@ export async function createSourceWithPendingRefresh() {
   allowedTools = ["New"];
   return { source, releasePendingRefresh: () => release() };
 }
+
+export async function createSourceWithOutage(mode: "recover" | "fail" | "hang") {
+  const directory = makeTempDirSync("agent-profile-outage-");
+  const agentsConfigPath = join(directory, "agents.yaml");
+  writeFileSync(agentsConfigPath, "agents:\n  - id: codex-default\n    name: Codex\n    backend: codex\n    workspace_dir: /tmp/codex\n");
+  let attempts = 0;
+  let notifyAttempt = () => {};
+  const firstAttempt = new Promise<void>((resolve) => { notifyAttempt = resolve; });
+  let online = true;
+  const source = new AgentProfileSource({
+    agentsConfigPath,
+    cachePath: join(directory, "profiles.json"),
+    runtimeUrl: "http://orch/api/agent-profiles/runtime",
+    headers: { authorization: "Bearer test" },
+    logger: pino({ level: "silent" }),
+    fetchRuntime: async () => {
+      if (!online) {
+        attempts += 1;
+        notifyAttempt();
+        if (mode === "hang") return new Promise(() => {});
+        if (mode === "fail" || attempts <= 2) throw new Error("connection refused");
+      }
+      return { profiles: [{
+        agent_id: "codex-default", name: "Codex", atom_contexts: [], default_preset: null, aliases: [],
+        has_portrait: false, version: 1, updated_at: "2026-08-07T00:00:00.000Z",
+        allowed_tools: online ? ["Old"] : ["New"],
+      }] };
+    },
+  });
+  await source.initialize();
+  online = false;
+  return { source, firstAttempt, attempts: () => attempts };
+}

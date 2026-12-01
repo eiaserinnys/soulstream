@@ -8,11 +8,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentRegistry, readAgentsConfig } from "../src/agent_registry.js";
 import { AgentConfigService } from "../src/agent_config_service.js";
 import { AgentProfileSource } from "../src/agent_profile_source.js";
+import * as profileSource from "../src/agent_profile_source.js";
 
 const directories: string[] = [];
 const logger = pino({ level: "silent" });
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   await Promise.all(directories.splice(0).map((path) => rm(path, { recursive: true, force: true })));
 });
@@ -42,6 +44,51 @@ function remote(overrides: Record<string, unknown> = {}) {
 }
 
 describe("AgentProfileSource", () => {
+  it("T4 uses the current cached snapshot immediately when no central source is configured", async () => {
+    const files = await fixture();
+    await mkdir(dirname(files.cachePath), { recursive: true });
+    await writeFile(files.cachePath, JSON.stringify({ schema_version: 1, fetched_at: "2026-08-07T00:00:00.000Z", profiles: [remote()] }));
+    const fetch = vi.fn(async () => { throw new Error("no central source"); });
+    vi.stubGlobal("fetch", fetch);
+    const source = new AgentProfileSource({ ...files, runtimeUrl: "", logger });
+    await source.initialize();
+    fetch.mockClear();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const start = Date.now();
+    expect((await source.resolveForNewSession("roselin", 30_000))?.profile.name).toBe("DB Roselin");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(Date.now() - start).toBe(0);
+  });
+
+  it("T4 fetches the central profile when only the authentication header is missing", async () => {
+    const files = await fixture();
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ profiles: [remote()] }), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const source = new AgentProfileSource({ ...files, runtimeUrl: "http://orch/api/agent-profiles/runtime", headers: { "x-soulstream-node-id": "node" }, logger });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const result = await source.resolveForNewSession("roselin", 30_000);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(result?.profile.name).toBe("DB Roselin");
+  });
+
+  it("T5 returns the first successful fresh response without a timer delay", async () => {
+    const files = await fixture();
+    const fetchRuntime = vi.fn(async () => ({ profiles: [remote()] }));
+    const source = new AgentProfileSource({ ...files, runtimeUrl: "http://orch/runtime", logger, fetchRuntime });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const start = Date.now();
+    const result = await source.resolveForNewSession("roselin", 15_000);
+    expect(result?.profile.name).toBe("DB Roselin");
+    expect(fetchRuntime).toHaveBeenCalledTimes(1);
+    expect(Date.now() - start).toBe(0);
+  });
+
+  it("T6 reserves time within the orchestrator command deadline", () => {
+    expect(profileSource.LOCAL_NEW_SESSION_PROFILE_WAIT_MS).toBe(30_000);
+    expect(profileSource.ORCH_NEW_SESSION_PROFILE_WAIT_MS).toBe(15_000);
+    // orch-server-ts/src/node/node_timeouts.ts defines the 30-second default command timeout.
+    expect(5_000 + profileSource.ORCH_NEW_SESSION_PROFILE_WAIT_MS).toBeLessThan(30_000);
+  });
   it("refreshes profiles on a short TTL without blocking a resolved lookup", async () => {
     const files = await fixture();
     let nowMs = Date.parse("2026-08-01T00:00:00.000Z");

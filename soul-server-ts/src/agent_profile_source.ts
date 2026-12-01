@@ -64,8 +64,21 @@ const CacheSchema = z.object({
 });
 
 const PROFILE_SOURCE_REFRESH_TTL_MS = 5_000;
-const NEW_SESSION_REFRESH_WAIT_MS = 3_000;
+// Orch restarts took 3–6 seconds; 5 seconds of MCP sync plus 15 seconds leaves room under its 30-second command timeout.
+export const LOCAL_NEW_SESSION_PROFILE_WAIT_MS = 30_000;
+export const ORCH_NEW_SESSION_PROFILE_WAIT_MS = 15_000;
 const TOOL_RESTRICTION_FIELDS = ["allowed_tools", "disallowed_tools", "claude_permission_mode"] as const;
+
+export class AgentProfileUnavailableError extends Error {
+  readonly code = "AGENT_PROFILE_UNAVAILABLE";
+  readonly details: { retryable: true; waited_ms: number; attempts: number; last_error: string };
+
+  constructor(waitMs: number, attempts: number, lastError: string) {
+    super(`A session was not created because central agent profiles could not be fetched within ${waitMs / 1_000} seconds; the orchestrator may be restarting, so please try again shortly.`);
+    this.name = "AgentProfileUnavailableError";
+    this.details = { retryable: true, waited_ms: waitMs, attempts, last_error: lastError.replace(/[\r\n]+/g, " ") };
+  }
+}
 
 export type ToolRestrictionField = (typeof TOOL_RESTRICTION_FIELDS)[number];
 
@@ -92,7 +105,7 @@ export type AgentProfileResolution = {
 export interface NewSessionAgentProfileSource {
   readonly resolve: (profileId: string) => Promise<AgentProfileResolution | undefined>;
   /** 새 세션 전용. 중앙 값을 새로 받아 온 뒤 돌려준다. profileId가 없으면 첫 에이전트다. */
-  readonly resolveForNewSession: (profileId?: string) => Promise<AgentProfileResolution | undefined>;
+  readonly resolveForNewSession: (profileId: string | undefined, waitMs: number) => Promise<AgentProfileResolution | undefined>;
   readonly list: () => Promise<readonly AgentProfileResolution[]>;
   readonly state: () => AgentProfileSourceState;
   readonly rebuild?: () => void;
@@ -108,7 +121,7 @@ export type AgentProfileSourceOptions = {
   readonly logger: Pick<Logger, "info" | "warn">;
   readonly profileResolver?: (profiles: AgentProfile[]) => AgentProfile[];
   readonly agentRegistry?: AgentRegistry;
-  readonly fetchRuntime?: () => Promise<unknown>;
+  readonly fetchRuntime?: (signal?: AbortSignal) => Promise<unknown>;
   readonly fetchTimeoutMs?: number;
   readonly now?: () => Date;
 };
@@ -121,8 +134,7 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
     lastError: "agent profile source has not been checked",
     counts: { db: 0, yaml: 0 },
   };
-  private refreshInFlight: Promise<void> | null = null;
-  private queuedRefresh: Promise<void> | null = null;
+  private refreshInFlight: Promise<boolean> | null = null;
   private lastRefreshAttemptAtMs: number | null = null;
   private cachedSnapshot: ProfileSnapshot | null = null;
   private readonly loggedOverrideVersions = new Map<string, RemoteAgentProfile["version"]>();
@@ -138,8 +150,9 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
     return this.resolveIn(await this.snapshot(), profileId);
   }
 
-  async resolveForNewSession(profileId?: string): Promise<AgentProfileResolution | undefined> {
-    await this.waitForRefreshStartedFromNow();
+  async resolveForNewSession(profileId: string | undefined, waitMs: number): Promise<AgentProfileResolution | undefined> {
+    const configured = Boolean(this.options.fetchRuntime || this.options.runtimeUrl);
+    if (configured) await this.waitForRefreshStartedFromNow(waitMs);
     const snapshot = this.buildSnapshot();
     return profileId === undefined
       ? this.listIn(snapshot)[0]
@@ -256,7 +269,7 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
     };
   }
 
-  private async refresh(): Promise<void> {
+  private async refresh(): Promise<boolean | undefined> {
     if (this.refreshInFlight) return this.refreshInFlight;
     const attemptedAtMs = (this.options.now ?? (() => new Date()))().getTime();
     if (
@@ -266,52 +279,55 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
     return this.startRefresh();
   }
 
-  private startRefresh(): Promise<void> {
+  private startRefresh(signal?: AbortSignal, timeoutMs?: number): Promise<boolean> {
     this.lastRefreshAttemptAtMs = (this.options.now ?? (() => new Date()))().getTime();
-    this.refreshInFlight = this.performRefresh().finally(() => {
+    this.refreshInFlight = this.performRefresh(signal, timeoutMs).finally(() => {
       this.refreshInFlight = null;
     });
     return this.refreshInFlight;
   }
 
-  /** 이미 떠 있는 요청은 수정 전 응답일 수 있어, 그 뒤에 시작한 요청을 기다린다. */
-  private refreshStartedFromNow(): Promise<void> {
-    if (!this.refreshInFlight) return this.startRefresh();
-    this.queuedRefresh ??= this.refreshInFlight
-      .catch(() => undefined)
-      .then(() => {
-        this.queuedRefresh = null;
-        return this.refreshInFlight ?? this.startRefresh();
-      });
-    return this.queuedRefresh;
-  }
-
-  private async waitForRefreshStartedFromNow(): Promise<void> {
-    let timer: NodeJS.Timeout | undefined;
+  private async waitForRefreshStartedFromNow(waitMs: number): Promise<void> {
+    const started = Date.now();
+    const controller = new AbortController();
+    let attempts = 0;
+    let lastError = "request timed out";
+    let timer: NodeJS.Timeout;
     try {
       await Promise.race([
-        this.refreshStartedFromNow(),
-        new Promise<void>((resolve) => { timer = setTimeout(resolve, NEW_SESSION_REFRESH_WAIT_MS); }),
+        (async () => {
+          const prior = this.refreshInFlight;
+          if (prior) await prior;
+          while (!controller.signal.aborted) {
+            attempts += 1;
+            const success = await (this.refreshInFlight ?? this.startRefresh(controller.signal, waitMs - (Date.now() - started)));
+            if (controller.signal.aborted) return;
+            if (success) return;
+            lastError = this.currentState.lastError ?? lastError;
+            await new Promise<void>((resolve) => setTimeout(resolve, Math.min(1_000, Math.max(0, waitMs - (Date.now() - started)))));
+          }
+        })(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => { controller.abort(); reject(new Error("request timed out")); }, waitMs);
+        }),
       ]);
     } catch (error) {
-      this.options.logger.warn(
-        { error: errorMessage(error) },
-        "Agent profile refresh for a new session failed; using the in-memory profiles",
-      );
+      throw new AgentProfileUnavailableError(waitMs, attempts, lastError === "request timed out" ? errorMessage(error) : lastError);
     } finally {
-      clearTimeout(timer);
+      clearTimeout(timer!);
     }
   }
 
-  private async performRefresh(): Promise<void> {
+  private async performRefresh(signal?: AbortSignal, timeoutMs?: number): Promise<boolean> {
     const checkedAt = (this.options.now ?? (() => new Date()))().toISOString();
     try {
       const payload = this.options.fetchRuntime
-        ? await this.options.fetchRuntime()
+        ? await this.options.fetchRuntime(signal)
         : await fetchRuntime(
             this.options.runtimeUrl,
             this.options.headers,
-            this.options.fetchTimeoutMs ?? 10_000,
+            Math.min(this.options.fetchTimeoutMs ?? 10_000, timeoutMs ?? Infinity),
+            signal,
           );
       const response = RuntimeResponseSchema.parse(payload);
       const snapshot = this.createSnapshot(response.profiles);
@@ -332,6 +348,7 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
         counts: this.currentState.counts,
       };
       this.buildSnapshot();
+      return true;
     } catch (error) {
       const message = errorMessage(error);
       const cached = await readCache(this.options.cachePath);
@@ -364,6 +381,7 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
         { error: message, cachePath: this.options.cachePath, cacheHit },
         "Agent profile runtime unavailable; using last-known-good overlay",
       );
+      return false;
     }
   }
 }
@@ -438,10 +456,11 @@ async function fetchRuntime(
   url: string,
   headers: Readonly<Record<string, string>> | undefined,
   timeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   const response = await fetch(url, {
     headers,
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) throw new Error(`Agent profile runtime returned HTTP ${response.status}`);
   return response.json();
