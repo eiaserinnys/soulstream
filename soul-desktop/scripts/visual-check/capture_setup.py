@@ -306,8 +306,11 @@ def operations(browser, base: str, language: str) -> list[dict]:
     context, page = visit({"saved": SERVER, "check": NOT_SOULSTREAM})
     note("error: first focus", focused(page))
     note("error: Tab order", tab_order(page, 2))
+    checks = "window.__calls.filter((cmd) => cmd === 'check_server').length"
+    before = page.evaluate(checks)
     note("error: Enter on retry, focus", press_on(page, "button >> nth=0"))
-    note("error: retry shows the failure again", dictionary_text(language, "desktop.error.title") in page.inner_text("body"))
+    note("error: retry checks the server again and shows the failure",
+         page.evaluate(checks) > before and dictionary_text(language, "desktop.error.title") in page.inner_text("body"))
     note("error: Enter on change URL, focus", press_on(page, "button >> nth=1"))
     context.close()
 

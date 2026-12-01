@@ -172,7 +172,8 @@ class Checker:
         names = set(layout["ellipsized"]) - set(cut_copy)
         if self.language == "ko":
             self.ko_names[(state, self.width)] = names
-        extra_names = names - self.ko_names.get((state, self.width), names)
+        baseline = self.ko_names.get((state, self.width))
+        extra_names = {"no ko baseline"} if baseline is None else names - baseline
         known = {name for name in extra_names if (self.language, name) in KNOWN_NAME_CUTS}
         extra_names = sorted(extra_names - known)
         result = {
@@ -257,6 +258,8 @@ def run_states(browser, html: str, checker: Checker) -> None:
 def capture(browser, html: str, languages: list[str], widths: list[int], out: Path) -> bool:
     ko_names: dict = {}
     ok = True
+    # ko는 담당 이름 말줄임 비교의 기준이라 늘 먼저 찍는다.
+    languages = ["ko"] + [language for language in languages if language != "ko"]
     for language in languages:
         results = []
         for width in widths:

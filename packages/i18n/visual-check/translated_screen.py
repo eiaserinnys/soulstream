@@ -67,6 +67,11 @@ LAYOUT_JS = """
       const cut = shown.some((rect) => rect.right > box.right + 1 || rect.left < box.left - 1);
       if (cut && style.textOverflow === 'ellipsis') ellipsized.push(label(element));
       else if (cut && (style.overflowX === 'hidden' || style.overflowX === 'clip')) issues.push(`clipped ${label(element)}`);
+      // 줄 수 말줄임(line clamp)은 데이터를 일부러 자르는 것이라 세로 잘림에서 뺀다.
+      if (['hidden', 'clip'].includes(style.overflowY) && style.webkitLineClamp === 'none'
+          && shown.some((rect) => rect.bottom > box.bottom + 2 || rect.top < box.top - 2)) {
+        issues.push(`clipped vertically ${label(element)}`);
+      }
       shown = shown
         .map((rect) => ({ left: Math.max(rect.left, box.left), right: Math.min(rect.right, box.right),
           top: Math.max(rect.top, box.top), bottom: Math.min(rect.bottom, box.bottom) }))
@@ -136,6 +141,8 @@ def compare_captures(before: Path, after: Path) -> list[dict]:
 
     results = []
     names = sorted({p.name for p in before.glob("*.png")} | {p.name for p in after.glob("*.png")})
+    if not names:
+        raise ValueError(f"비교할 캡처가 없다: {before}, {after}")
     for name in names:
         first, second = before / name, after / name
         if not first.exists() or not second.exists():
