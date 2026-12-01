@@ -7,7 +7,7 @@ import {
   type PersistentModelSelection,
   type PersistentSettingsPatch,
 } from "@soulstream/wire-schema/persistent-session-settings";
-import { PERSISTENT_INITIAL_INSTRUCTION } from "@soulstream/wire-schema/conversation-visibility";
+import { persistentFirstMessage } from "@soulstream/wire-schema/conversation-visibility";
 import { SERVICE_CALLER, type ServiceCaller } from "../auth/service_caller.js";
 import { normalizeReasoningEffort } from "@soulstream/model-catalog";
 import type {
@@ -94,6 +94,8 @@ export type PersistentSessionSettingsServiceDeps = {
   defaultPasAgentId?: string | null;
   /** PERSISTENT_SESSION_BOOTSTRAP; absent means off. */
   bootstrapEnabled?: boolean;
+  /** SOULSTREAM_INSTALL_LANGUAGE: language of the default first instruction; absent means Korean. */
+  installLanguage?: string;
   /** Stable id of the signed-in caller (its address), or null when the request carries none. */
   resolveCallerId?: (request: FastifyRequest) => Promise<string | null> | string | null;
 };
@@ -340,7 +342,7 @@ export class PersistentSessionSettingsService {
       model_preset: initialCandidate.model_preset,
       ...(initialCandidate.reasoning_effort === null ? {} : { reasoningEffort: initialCandidate.reasoning_effort }),
       ...(body.folder_id === undefined ? {} : { folderId: body.folder_id }),
-      initial_instruction: body.initial_instruction || PERSISTENT_INITIAL_INSTRUCTION,
+      initial_instruction: body.initial_instruction || persistentFirstMessage(this.deps.installLanguage).instruction,
       ...(body.caller_info === undefined ? {} : { caller_info: body.caller_info }),
     }, logger);
     if (created.status !== 201 || typeof created.body.agentSessionId !== "string") return created;
@@ -712,7 +714,7 @@ export class PersistentSessionSettingsService {
         animate_character: PERSISTENT_SETTINGS_DEFAULTS.animate_character,
         show_work_details: PERSISTENT_SETTINGS_DEFAULTS.show_work_details,
       },
-      initial_instruction: PERSISTENT_INITIAL_INSTRUCTION,
+      initial_instruction: persistentFirstMessage(this.deps.installLanguage).instruction,
       unavailable_reason: reasons.map(reason => reason.message).join(" ") || null,
       unavailable_reasons: reasons.map(({ message, ...reason }) => reason),
       bootstrap_enabled: this.deps.bootstrapEnabled === true,

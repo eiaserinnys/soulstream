@@ -613,6 +613,7 @@ export async function createLiveProductionApplication(
     config: appConfig,
     registry,
     nodeCredentials: nodeCredentialStore,
+    ...(config.install_language === undefined ? {} : { installLanguage: config.install_language }),
     eventIngress: eventIngressCommitter,
     onCommittedProviderEvent: (input) => usageSummaryService!.observeProviderExecution(input),
     releaseActivationReceipts: new ReleaseActivationReceiptRepository(sqlResolver),
@@ -1816,6 +1817,9 @@ export function buildProductionRouteOptions(
     connectedNodeIds: () => runtime.registry.listConnectedNodes().map(node => node.nodeId),
     ...(defaultPasAgentId === undefined ? {} : { defaultPasAgentId }),
     ...(persistentSessionBootstrap === undefined ? {} : { bootstrapEnabled: persistentSessionBootstrap }),
+    ...(providers.runtime.sessionCommandRoutes.installLanguage === undefined
+      ? {}
+      : { installLanguage: providers.runtime.sessionCommandRoutes.installLanguage }),
     ...(providers.folderRoutes.resolveDashboardUserId === undefined
       ? {}
       : { resolveCallerId: providers.folderRoutes.resolveDashboardUserId }),

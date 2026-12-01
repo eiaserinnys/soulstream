@@ -68,6 +68,7 @@ export type OrchServerEnvironmentConfig = Partial<ExternalIngressEnvironmentConf
   readonly soul_runner_process_enabled: boolean;
   readonly soul_runner_lease_timeout_ms: number;
   readonly portable_node_releases_dir: string | null;
+  readonly install_language?: string;
 };
 
 export const ORCH_SERVER_ENVIRONMENT_VARIABLES = [
@@ -119,6 +120,7 @@ export type OrchServerEnvironmentVariable =
 export type EnvironmentSource = Readonly<
   Partial<Record<OrchServerEnvironmentVariable, string>> & {
     DASHBOARD_USER_FOLDER_ACCESS?: string;
+    SOULSTREAM_INSTALL_LANGUAGE?: string;
   }
 >;
 
@@ -164,6 +166,7 @@ export function loadOrchServerEnvironment(
   const tailscaleLogin = (env.TAILSCALE_ALLOWED_LOGIN ?? "").trim().toLowerCase();
   const host = requiredEnvString(env, "HOST");
   const atomPublicUrl = optionalNonEmptyString(env.ATOM_PUBLIC_URL);
+  const installLanguage = optionalNonEmptyString(env.SOULSTREAM_INSTALL_LANGUAGE);
   if (tailscaleMode && (!tailscaleLogin || /\s/.test(tailscaleLogin))) {
     throw new Error("TAILSCALE_ALLOWED_LOGIN must be a non-empty login without whitespace");
   }
@@ -201,6 +204,7 @@ export function loadOrchServerEnvironment(
     atom_enabled: parseBoolean(env.ATOM_ENABLED, "ATOM_ENABLED", false),
     atom_server_url: env.ATOM_SERVER_URL ?? "",
     ...(atomPublicUrl === null ? {} : { atom_public_url: atomPublicUrl }),
+    ...(installLanguage === null ? {} : { install_language: installLanguage }),
     atom_api_key: env.ATOM_API_KEY ?? "",
     atom_root_node_id: optionalString(env.ATOM_ROOT_NODE_ID),
     skill_catalog_node_id: env.SKILL_CATALOG_NODE_ID ?? DEFAULT_SKILL_CATALOG_NODE_ID,

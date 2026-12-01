@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { describe, expect, it, vi } from "vitest";
 
@@ -5,7 +7,11 @@ import type { ServiceCaller } from "../src/auth/service_caller.js";
 import { ModelPresetAvailabilityError } from "../src/model/model_preset_availability.js";
 import type { SessionCreateRouteResponse } from "../src/session/session_create_route_response.js";
 import { SessionResourceAccessError } from "../src/session/session_resource_access.js";
-import { PERSISTENT_INITIAL_INSTRUCTION } from "@soulstream/wire-schema/conversation-visibility";
+import {
+  EXECUTE_INSTRUCTION_PROMPT,
+  isPersistentInitialInstructionText,
+  PERSISTENT_INITIAL_INSTRUCTION,
+} from "@soulstream/wire-schema/conversation-visibility";
 import { PersistentSessionSettingsService } from "../src/session/persistent_session_settings_service.js";
 import { registerPersistentSessionSettingsRoutes } from "../src/session/persistent_session_settings_routes.js";
 import { repositoryModelCatalog } from "./helpers/model_catalog.js";
@@ -31,6 +37,7 @@ type Options = {
   /** When set, createSession waits for this promise so a second request can overlap. */
   createGate?: Promise<void>;
   createStatus?: number;
+  installLanguage?: string;
 };
 
 function persistentRow(sessionId: string, folderId: string | null = null): Json {
@@ -68,6 +75,7 @@ function buildApp(options: Options = {}): {
     connectedNodeIds: () => [NODE],
     defaultPasAgentId: PAS_AGENT,
     ...(options.enabled === undefined ? {} : { bootstrapEnabled: options.enabled }),
+    ...(options.installLanguage === undefined ? {} : { installLanguage: options.installLanguage }),
     resolveCallerId: async () => {
       callerIdCalls += 1;
       return options.callerId === undefined ? "person@example.com" : options.callerId;
@@ -276,6 +284,27 @@ describe("POST /api/persistent-sessions/bootstrap", () => {
         fallback_models: [{ model_preset: "codex-6.2-sol", reasoning_effort: "high" }],
       },
     });
+    await app.close();
+  });
+
+  it.each(["en", "ja", "zh-Hans"])("writes the first instruction in the %s installation language", async (language) => {
+    const { app, createBodies, service } = buildApp({ enabled: true, installLanguage: language });
+    expect((await post(app)).statusCode).toBe(201);
+    const instruction = String(createBodies[0]!.initial_instruction);
+    const { workspaceFolder } = JSON.parse(readFileSync(
+      new URL(`../../install/seed/locales/${language}/installer.json`, import.meta.url), "utf8",
+    )) as { workspaceFolder: string };
+    expect(instruction).not.toBe(PERSISTENT_INITIAL_INSTRUCTION);
+    expect(instruction).toContain(workspaceFolder);
+    expect((await service.createDefaults()).initial_instruction).toBe(instruction);
+    await app.close();
+  });
+
+  it.each([undefined, "fr"])("keeps the Korean first instruction when the installation language is %s", async (language) => {
+    const { app, createBodies } = buildApp({ enabled: true, ...(language === undefined ? {} : { installLanguage: language }) });
+    expect((await post(app)).statusCode).toBe(201);
+    expect(createBodies[0]!.initial_instruction).toBe(PERSISTENT_INITIAL_INSTRUCTION);
+    expect(isPersistentInitialInstructionText(`${EXECUTE_INSTRUCTION_PROMPT}\n${PERSISTENT_INITIAL_INSTRUCTION}`)).toBe(true);
     await app.close();
   });
 

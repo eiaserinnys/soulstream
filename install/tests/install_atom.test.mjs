@@ -233,6 +233,20 @@ test('an empty map renders empty catalogs and no atom contexts', async () => {
   } finally { t.cleanup(); }
 });
 
+test('SOULSTREAM_INSTALL_LANGUAGE carries the --lang installation language into .env.orch', async () => {
+  const t = setup();
+  try {
+    // The main flow sets INSTALL_LANG from --lang (resolve_install_language) before render_config.
+    const render = 'parse_args --backends claude --lang en\nINSTALL_LANG=$REQUESTED_LANG\nsetup_secrets "$ROOT" "$ATOM_ROOT"\ninit_atom "$ATOM_ROOT"\nrender_config "$HOME_DIR" "$ROOT"\n';
+    const first = await t.run(render);
+    assert.equal(first.status, 0, first.stderr);
+    assert.equal(env(join(t.root, '.env.orch')).SOULSTREAM_INSTALL_LANGUAGE, 'en');
+    const second = await t.run(render);
+    assert.equal(second.status, 0, second.stderr);
+    assert.equal(t.read(t.root, '.env.orch').split('\n').filter((line) => line.startsWith('SOULSTREAM_INSTALL_LANGUAGE=')).length, 1);
+  } finally { t.cleanup(); }
+});
+
 test('PERSISTENT_SESSION_BOOTSTRAP is written as true and a rerun refreshes an edited value', async () => {
   const t = setup();
   try {

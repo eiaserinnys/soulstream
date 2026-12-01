@@ -14,13 +14,35 @@ const SAMPLE_PROJECT_PERSISTENT_INITIAL_INSTRUCTION =
 /** 2026-10-06부터 2026-11-25 직전까지 쓰인 기본 첫 지시. 이미 저장된 세션이 있다. */
 const LEGACY_PERSISTENT_INITIAL_INSTRUCTION =
   "새 영구 에이전트 세션입니다. 도구를 쓰지 말고 짧게 인사한 뒤 다음 지시를 기다려 주십시오.";
-const PERSISTENT_INITIAL_INPUTS: ReadonlySet<string> = new Set(
-  [
-    PERSISTENT_INITIAL_INSTRUCTION,
-    SAMPLE_PROJECT_PERSISTENT_INITIAL_INSTRUCTION,
-    LEGACY_PERSISTENT_INITIAL_INSTRUCTION,
-  ].map(value => `${EXECUTE_INSTRUCTION_PROMPT}\n${value}`),
-);
+export type PersistentFirstMessage = { readonly lead: string; readonly instruction: string };
+const KOREAN_FIRST_MESSAGE: PersistentFirstMessage = { lead: EXECUTE_INSTRUCTION_PROMPT, instruction: PERSISTENT_INITIAL_INSTRUCTION };
+/** 설치 언어(SOULSTREAM_INSTALL_LANGUAGE)별 첫 메시지. 작업실 폴더 이름은 설치 시드의 workspaceFolder와 같다. */
+const FIRST_MESSAGES: ReadonlyMap<string, PersistentFirstMessage> = new Map([
+  ["ko", KOREAN_FIRST_MESSAGE],
+  ["en", {
+    lead: "Review the current state of work, then carry out the user’s next instruction.",
+    instruction: "This is a new persistent agent session. Without using any tools, greet the user briefly, then, if they are new here, suggest that they send the following first request exactly as written. “Create a card in the Workspace folder and start right away. Based on the Soulstream guide in atom, write a one-page introduction to Soulstream (what it is, three core features, and how to get started), split the three parts into check items, add a link to the document on each one, and then request a review.” After that, wait for their next instruction.",
+  }],
+  ["ja", {
+    lead: "業務の状況を把握してから、ユーザーの次の指示を実行してください。",
+    instruction: "新しい常駐エージェントセッションです。ツールを使わずに短くあいさつしたあと、初めて使う方には、次の最初の依頼をそのまま送ってみるよう勧めてください。「ワークスペースフォルダーにカードを作って、すぐに始めてください。atomのSoulstreamガイドをもとに、Soulstreamの紹介文書を1枚（どのようなものか、主な機能3つ、始め方）書き、3つの部分を確認項目に分けて、それぞれに文書へのリンクを付けてから、レビューを依頼してください。」そのあとは次の指示を待ってください。",
+  }],
+  ["zh-Hans", {
+    lead: "请先了解当前工作情况，再执行用户的下一条指示。",
+    instruction: "这是一个新的常驻智能体会话。请不要使用工具，先简短问候；如果用户是第一次使用，请建议对方原样发送下面这条首个请求。“请在工作区文件夹中创建一张卡片并立即开始。根据 atom 中的 Soulstream 使用指南，写一页 Soulstream 介绍文档（它是什么、三项核心功能、如何上手），把这三部分拆成检查项，分别附上文档链接，然后请求审核。”之后请等待下一条指示。",
+  }],
+]);
+/** 설치 언어가 없거나 모르는 값이면 한국어다. */
+export function persistentFirstMessage(language: string | null | undefined): PersistentFirstMessage {
+  return FIRST_MESSAGES.get(language ?? "") ?? KOREAN_FIRST_MESSAGE;
+}
+/** 서버가 지시 앞에 붙일 수 있는 모든 언어의 앞머리. */
+export const EXECUTE_INSTRUCTION_LEADS: readonly string[] = [...FIRST_MESSAGES.values()].map(message => message.lead);
+const PERSISTENT_INITIAL_INPUTS: ReadonlySet<string> = new Set([
+  ...[...FIRST_MESSAGES.values()].map(({ lead, instruction }) => `${lead}\n${instruction}`),
+  ...[SAMPLE_PROJECT_PERSISTENT_INITIAL_INSTRUCTION, LEGACY_PERSISTENT_INITIAL_INSTRUCTION]
+    .map(value => `${EXECUTE_INSTRUCTION_PROMPT}\n${value}`),
+]);
 const LEGACY_CACHE_INPUT = "캐시 유지용 호출입니다. 도구를 쓰지 말고 '[SILENT]'만 답하십시오.";
 
 export function isSilent(text: string, streaming = false): boolean {
