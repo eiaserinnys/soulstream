@@ -35,7 +35,8 @@
       "review": "审核",
       "blocked": "受阻",
       "running": "进展",
-      "verifying": "待验证"
+      "verifying": "待验证",
+      "done": "已完成"
     },
     "numberedAgenda": "第 {{number}} 项 {{title}}",
     "pending": "待决策",
@@ -90,7 +91,8 @@
     "retainedFailure": "未发送的内容留在对话中。请重发或移回输入框。",
     "unknownDelivery": "无法确认是否送达。",
     "sendFailed": "发送失败：{{detail}}。",
-    "sendFailedWithoutDetail": "发送失败。"
+    "sendFailedWithoutDetail": "发送失败。",
+    "marks": "待看：{{list}}"
   },
   "close": "关闭",
   "retry": "重试",
@@ -177,5 +179,9 @@
     "waiting": "等待采集",
     "title": "每周用量",
     "retry": "重查每周用量"
+  },
+  "machineClosed": {
+    "title": "经机器检查完成",
+    "toggle": "{{action}}经机器检查完成的 {{count, number}} 项"
   }
 }

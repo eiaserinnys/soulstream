@@ -5,6 +5,7 @@ import type { CardNowSystem } from "@soulstream/wire-schema/card-now";
 import type { CardColor } from "@soulstream/wire-schema/card-colors";
 import type { CardStatus } from "@soulstream/wire-schema";
 import type { CardItemDisplay } from "@soulstream/wire-schema/card-item-display";
+import type { CardCheck, CardCloseWhen, CardVerdict } from "@soulstream/wire-schema/card-item-check";
 import type { CardDependency } from "@soulstream/wire-schema/card-dependency-display";
 import type { CardProgress } from "../lib/pas-report-thread-core";
 export interface CardActivity { kind: "instruction" | "report"; body: string; createdAt: string; format: "markdown" | "html" }
@@ -24,6 +25,9 @@ export interface CardCheckItem {
   evidence: CardItemEvidence[]; caveat: string | null; rev: number; confirmed: { at: string; rev: number } | null;
   fixOpen: number; reopened: string | null; from: { commentId: string; kind: "comment" | "spoken"; at: string } | null;
   createdAt: string; reportedAt: string | null; display: CardItemDisplay;
+  check?: CardCheck | null; verdict?: CardVerdict;
+  machinePassed?: boolean;
+  effectiveCheck?: CardCheck | null;
 }
 export interface CardNow { text: string; turn: "agent" | "user" | "outside"; ask: string | null; updatedAt: string; sessionId: string | null; system?: CardNowSystem }
 export interface CardNowHistoryEntry { id: string; text: string; turn: CardNow["turn"]; ask: string | null; at: string; system?: CardNowSystem }
@@ -53,6 +57,7 @@ export interface CardRow {
   items?: CardCheckItem[];
   now?: CardNow | null;
   dependsOn?: CardDependency[];
+  closeWhen?: CardCloseWhen;
 }
 export interface CardReport { id: string; title: string; format: "markdown" | "html"; body: string; createdAt: string; sessionId: string | null }
 export interface CardQuestion {

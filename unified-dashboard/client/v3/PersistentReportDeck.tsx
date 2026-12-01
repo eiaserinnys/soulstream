@@ -6,12 +6,15 @@ import { usePersistentReport } from '@seosoyoung/soul-ui/components/persistent-r
 import { createPortal } from 'react-dom';
 import type { PersistentSessionReportBubbleLayout, PersistentSessionRect } from '@seosoyoung/soul-ui/lib/persistent-session-layout';
 import { submitIntervention } from '@seosoyoung/soul-ui/components/chat/submitIntervention';
-import { CARD_COMPLETION_UNDO_MS, CARD_QUESTION_ANSWERED_HOLD_MS, reportActionParts, type PersistentReportEntry } from '../../../packages/wire-schema/src/persistent_report';
+import { CARD_COMPLETION_UNDO_MS, CARD_QUESTION_ANSWERED_HOLD_MS, reportActionParts, type PersistentReportEntry, type PersistentReportMachineClosed } from '../../../packages/wire-schema/src/persistent_report';
 import { usePersistentReportSend } from './usePersistentReportSend';
 import { useReportDeckHeight } from './useReportDeckHeight';
 import { usePersistentCardCompletion, type CardTransition } from './usePersistentCardCompletion';
 import { UndoCountdownRing } from './UndoCountdownRing';
-import { ChevronLeft, ChevronRight, Link, Maximize2, Minimize2, PanelRightOpen } from 'lucide-react';
+import { ReportCardLink } from './ReportCardLink';
+import { MachineClosedCollection } from './MachineClosedCollection';
+import { orderedMarkCounts } from '../../../packages/wire-schema/src/card_item_check';
+import { ChevronLeft, ChevronRight, Eye, Maximize2, Minimize2, PanelRightOpen } from 'lucide-react';
 import { useCardStore } from '@seosoyoung/soul-ui/cards/card-store';
 import { useShallow } from 'zustand/react/shallow';
 import { cardRequest } from '@seosoyoung/soul-ui/cards/card-api';
@@ -23,16 +26,19 @@ export type ReportBubbleSeat = { target: HTMLElement | null; layout: PersistentS
 /** 카드 #1197: 질문 장은 본문과 동작 줄을 질문 부품이 그린다. */
 export type ReportQuestionView = { body: React.ReactNode; actions: React.ReactNode; meta?: React.ReactNode };
 /** 말풍선 머리줄의 「보고 창 열기」가 여는 결재형 보고 창. 창은 판의 장과 완료 훅을 그대로 넘겨받는다. */
-export type ReportWindowProps = { open: boolean; onClose(): void; openTriggerRef: React.RefObject<HTMLElement | null>; entries: PersistentReportEntry[]; startCardId: string | null; completion: ReturnType<typeof usePersistentCardCompletion>; dismissReport: (key: string) => Promise<void> };
+export type ReportWindowProps = { open: boolean; onClose(): void; openTriggerRef: React.RefObject<HTMLElement | null>; entries: PersistentReportEntry[]; startCardId: string | null; machineClosed: readonly PersistentReportMachineClosed[]; completion: ReturnType<typeof usePersistentCardCompletion>; dismissReport: (key: string) => Promise<void> };
 export type ReportQuestionControls = { expanded: boolean; expand(): void; reply(option: string): Promise<boolean>; hold(option: string): void; confirm(): void; release(): void; answer?: string; pending: boolean };
-type Props = { renderQuestion?(entry: PersistentReportEntry, controls: ReportQuestionControls): ReportQuestionView | null; renderCardDetails?(entry: PersistentReportEntry, lookupCards: () => Promise<void>): React.ReactNode; renderCardStatus?(entry: PersistentReportEntry): React.ReactNode; renderReportWindow?(props: ReportWindowProps): React.ReactNode; sessionId: string; focusInput: () => void; dismissReport: (key: string) => Promise<void>; notify: (text: string) => void; disabled?: boolean; seat?: ReportBubbleSeat; transport?: typeof submitIntervention; cardTransition?: CardTransition; completion?: ReturnType<typeof usePersistentCardCompletion> };
+type Props = { renderQuestion?(entry: PersistentReportEntry, controls: ReportQuestionControls): ReportQuestionView | null; renderCardDetails?(entry: PersistentReportEntry, lookupCards: () => Promise<void>): React.ReactNode; renderCardStatus?(entry: PersistentReportEntry): React.ReactNode; renderReportWindow?(props: ReportWindowProps): React.ReactNode; sessionId: string; focusInput: () => void; dismissReport: (key: string) => Promise<void>; notify: (text: string) => void; disabled?: boolean; seat?: ReportBubbleSeat; transport?: typeof submitIntervention; cardTransition?: CardTransition; completion?: ReturnType<typeof usePersistentCardCompletion>;
+  machineClosed?: readonly PersistentReportMachineClosed[] };
 type ReportCardEntry = PersistentReportEntry & { card_id?: string; card_status?: string };
+const NO_MACHINE_CLOSED: readonly PersistentReportMachineClosed[] = [];
 const LINK_FOCUS = 'rounded-floor outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background';
 
-export function PersistentReportDeck({ sessionId, focusInput, dismissReport, notify, disabled = false, seat, transport, renderQuestion, renderCardDetails, renderCardStatus, renderReportWindow, cardTransition, completion: providedCompletion }: Props) {
+export function PersistentReportDeck({ sessionId, focusInput, dismissReport, notify, disabled = false, seat, transport, renderQuestion, renderCardDetails, renderCardStatus, renderReportWindow, cardTransition, completion: providedCompletion, machineClosed = NO_MACHINE_CLOSED }: Props) {
   const { t } = useTranslation();
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [windowStart, setWindowStart] = useState<{ cardId: string | null } | null>(null);
+  const [closedExpanded, setClosedExpanded] = useState(false);
   const windowTrigger = useRef<HTMLElement | null>(null);
   const [localVisibleKey, setLocalVisibleKey] = useState<string | null>(null);
   const report = usePersistentReport()!;
@@ -86,13 +92,13 @@ export function PersistentReportDeck({ sessionId, focusInput, dismissReport, not
   const bubble = seat?.target && seat.body ? seat.layout : null;
   const inBubble = Boolean(bubble);
   const ready = seat?.ready !== false;
-  const measurementRevision = JSON.stringify([activeExpandedKey, currentKey, completion.recent, entries.map(entry => {
+  const measurementRevision = JSON.stringify([activeExpandedKey, currentKey, completion.recent, closedExpanded, machineClosed.map(card => [card.card_id, card.summary]), entries.map(entry => {
     const cardEntry = entry as ReportCardEntry;
-    return [entry.key, entry.updated_at, entry.title, entry.context, entry.action, entry.options, entry.card_numbers, cardEntry.card_id, cardEntry.card_status];
+    return [entry.key, entry.updated_at, entry.title, entry.context, entry.action, entry.options, entry.card_numbers, cardEntry.card_id, cardEntry.card_status, entry.review_marks];
   })]);
   const inlineMaxHeight = bubble ? undefined : seat?.inlineMaxHeight;
   const maximumHeight = bubble?.maxHeight ?? inlineMaxHeight;
-  const layoutKey = JSON.stringify([sessionId, inBubble, bubble?.width ?? seat?.inlineWidth, maximumHeight, ready, activeExpandedKey, entries.length > 0 || Boolean(completion.recent)]);
+  const layoutKey = JSON.stringify([sessionId, inBubble, bubble?.width ?? seat?.inlineWidth, maximumHeight, ready, activeExpandedKey, entries.length > 0 || Boolean(completion.recent) || machineClosed.length > 0]);
   const sizing = useReportDeckHeight(root, measurementRevision, sessionId, layoutKey, maximumHeight);
   const focusWithin = useRef(false);
   const flying = useRef<number | null>(null);
@@ -145,9 +151,10 @@ export function PersistentReportDeck({ sessionId, focusInput, dismissReport, not
     if (sheet) sheet.focus({ preventScroll: true });
   }, [effectiveVisibleKey, entries.length, focusInput]);
 
-  const windowNode = renderReportWindow?.({ open: windowStart !== null, onClose: () => setWindowStart(null), openTriggerRef: windowTrigger, entries, startCardId: windowStart?.cardId ?? null, completion, dismissReport }) ?? null;
+  const windowNode = renderReportWindow?.({ open: windowStart !== null, onClose: () => setWindowStart(null), openTriggerRef: windowTrigger, entries, machineClosed, startCardId: windowStart?.cardId ?? null, completion, dismissReport }) ?? null;
   // 판이 비어도 보고 창은 같은 자리(둘째 자식)에 서야 마지막 안건 처분으로 판이 비는 순간 다시 마운트되지 않는다.
-  if (!ready || (!entries.length && !completion.recent)) return <>{null}{windowNode}</>;
+  if (!ready || (!entries.length && !completion.recent && !machineClosed.length)) return <>{null}{windowNode}</>;
+  const pagerHidden = closedExpanded || (!entries.length && !completion.recent);
   // The global reduced-motion duration must not interpolate the initial font
   // gate's opacity or measured height for a frame.
   const deck = <section ref={node => { if (node) root.current = node; }} className="pas-report" data-bubble={Boolean(bubble)} data-inline-max-height={inlineMaxHeight !== undefined || undefined} data-overflow={sizing.overflowing} data-undo={Boolean(completion.recent) || undefined} style={{ transitionProperty: 'none', opacity: sizing.waitingForFont ? 0 : undefined, height: sizing.height, maxHeight: bubble?.maxHeight, ...(inlineMaxHeight !== undefined ? { '--pas-report-inline-max-height': `${inlineMaxHeight}px` } : {}), ...(bubble && seat?.body ? { position: 'absolute', left: bubble.left - seat.body.left, top: bubble.bottom - seat.body.top, width: bubble.width, transform: 'translateY(-100%)', '--pas-report-tail-left': `${bubble.tailLeft}px` } : {}) } as React.CSSProperties} data-testid="report-deck" data-many={entries.length > 1}
@@ -157,7 +164,8 @@ export function PersistentReportDeck({ sessionId, focusInput, dismissReport, not
     onPointerLeave={bubble ? undefined : sizing.endHandling}
     onFocusCapture={() => { focusWithin.current = true; }}
     onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null) && (event.relatedTarget || event.target.isConnected)) focusWithin.current = false; }}
-    onKeyDown={event => { if (renderCardDetails && (event.target as Element).closest('input,textarea,[contenteditable=true]')) return; if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); go(index + (event.key === 'ArrowRight' ? 1 : -1)); } }}>
+    onKeyDown={event => { if (pagerHidden || (event.target as Element).closest('.pas-machine-closed')) return; if (renderCardDetails && (event.target as Element).closest('input,textarea,[contenteditable=true]')) return; if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); go(index + (event.key === 'ArrowRight' ? 1 : -1)); } }}>
+    <div className="pas-report-pager" hidden={pagerHidden}>
     <div ref={track} className="pas-report-track" data-testid="report-track" tabIndex={entries.length > 1 ? 0 : -1} role="group" aria-label={t("persistent.report.slides")}
       onScroll={event => {
         const node = event.currentTarget;
@@ -217,6 +225,7 @@ export function PersistentReportDeck({ sessionId, focusInput, dismissReport, not
               </div>
               {question ? question.body : <>
               {(!expanded || entry.kind === 'ask') && <p className="pas-report-context" onClick={expandable ? toggle : undefined}>{entry.context}</p>}
+              {!expanded && <ReportMarks marks={entry.review_marks} />}
               {!answered && entry.action !== '' && <p className="pas-report-todo"><ReportAction text={entry.action} /></p>}
               </>}
               {expanded && renderCardDetails?.(entry, lookupCards)}
@@ -256,46 +265,26 @@ export function PersistentReportDeck({ sessionId, focusInput, dismissReport, not
       <span className="pas-report-count" aria-live="polite" aria-atomic="true">{index + 1} / {entries.length}</span>
       <DashboardIconCap size="small" appearance="bare" label={t("persistent.report.next")} disabled={index === entries.length - 1} onClick={() => go(index + 1)}><ChevronRight className="size-5" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /></DashboardIconCap>
     </div>}
+    </div>
+    <MachineClosedCollection cards={machineClosed} expanded={closedExpanded} onToggle={() => setClosedExpanded(value => !value)}
+      renderCard={renderCardDetails ? entry => renderCardDetails(entry, lookupCards) : undefined} pendingNumbers={pendingCardNumbers} lookupCards={lookupCards} />
     {bubble && <i aria-hidden="true" className="pas-report-tail" data-direction={bubble.tailDirection} />}
   </section>;
   return <>{bubble && seat?.target ? createPortal(deck, seat.target) : deck}{windowNode}</>;
 }
 
-function ReportCardLink({ number, pending, lookupCards }: { number: number; pending: Set<number>; lookupCards: () => Promise<void> }) {
-  const { t } = useTranslation();
-  const id = useCardStore(state => Object.values(state.byId).find(card => card.number === number)?.id);
-  const anchor = useRef<HTMLAnchorElement>(null);
-  const [openAfterLookup, setOpenAfterLookup] = useState(false);
-  useEffect(() => {
-    if (!openAfterLookup || !id) return;
-    setOpenAfterLookup(false);
-    // SourceLink has no imperative opener. Activate the resolved anchor after its
-    // href commits so the existing internal-link handler/PAS card opener receives it.
-    anchor.current?.click();
-  }, [id, openAfterLookup]);
-  const resolve = async (open: boolean, node: HTMLAnchorElement) => {
-    if (open && pending.has(number)) return;
-    if (open) { pending.add(number); anchor.current = node; }
-    try {
-      await lookupCards();
-      if (open && Object.values(useCardStore.getState().byId).some(card => card.number === number)) setOpenAfterLookup(true);
-    } finally { if (open) pending.delete(number); }
-  };
-  return <SourceLink href={id ? `/?card=${encodeURIComponent(id)}` : undefined}
-    role="link" tabIndex={0} className={`v3-chat-status pas-report-card hover:underline ${LINK_FOCUS}`} aria-label={t("persistent.report.openNumberedCard", { number })}
-    onKeyDown={event => { if (!id && event.key === 'Enter') {
-      event.preventDefault();
-      void resolve(!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey, event.currentTarget);
-    } }}
-    onAuxClick={event => { if (!id) { event.preventDefault(); void resolve(false, event.currentTarget); } }}
-    onClick={event => {
-      if (id) return;
-      event.preventDefault();
-      void resolve(event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey, event.currentTarget);
-    }}><Link size={12} aria-hidden="true"/>#{number}</SourceLink>;
-}
-
 function ReportAction({ text }: { text: string }) {
   return <>{reportActionParts(text).map((part, i) => typeof part === "string" ? part
     : <SourceLink key={i} href={part.url} className={`text-info-foreground underline underline-offset-4 ${LINK_FOCUS}`}>{part.label}</SourceLink>)}</>;
+}
+
+function ReportMarks({ marks }: { marks: PersistentReportEntry['review_marks'] }) {
+  const { t } = useTranslation();
+  const counts = orderedMarkCounts(marks);
+  if (!counts.length) return null;
+  const parts = counts.map(({ kind, count }) => `${t(`cards.marks.${kind}`)} ${count}`);
+  return <p className="pas-report-marks" aria-label={t("persistent.report.marks", { list: parts.join(", ") })}>
+    <Eye className="h-4 w-4" aria-hidden="true" />
+    {counts.map(({ kind }, index) => <span key={kind} data-mark={kind} aria-hidden="true">{parts[index]}</span>)}
+  </p>;
 }

@@ -129,7 +129,7 @@ export function PasCardExpansion({ entry, lookupCards, samplePortraitUrl }: Prop
   };
 
   return <div className="pas-report-card-preview" data-testid="pas-card-expansion">
-    <CardNowPanel embedded hideTurn={Boolean(question)} now={card.now} itemsCount={items.length} activeCount={summary.activeCount} />
+    <CardNowPanel embedded hideTurn={Boolean(question) || card.status === 'done'} now={card.now} itemsCount={items.length} activeCount={summary.activeCount} />
     {errorAlert}
     <CardCheckItems items={items} pendingConfirmations={pendingConfirmations} onConfirmChange={confirmItem} onTargetItem={targetItem} />
     <CardTimeline card={card} detail={commentsDetail} portraitUrl={portraitUrl} userPortraitUrl={user?.picture ?? ''} commentsOnly pending={pending} onAnswer={() => {}} />

@@ -35,7 +35,8 @@
       "review": "Review",
       "blocked": "Blocked",
       "running": "Running",
-      "verifying": "Verifying"
+      "verifying": "Verifying",
+      "done": "Completed"
     },
     "numberedAgenda": "#{{number}} {{title}}",
     "pending": "Needs a decision",
@@ -90,7 +91,8 @@
     "retainedFailure": "An unsent message is still in the chat. Retry it or move it to the input box.",
     "unknownDelivery": "Could not confirm delivery",
     "sendFailed": "Could not send. {{detail}}",
-    "sendFailedWithoutDetail": "Could not send the message."
+    "sendFailedWithoutDetail": "Could not send the message.",
+    "marks": "To look at: {{list}}"
   },
   "close": "Close",
   "retry": "Retry",
@@ -177,5 +179,9 @@
     "waiting": "Waiting for data",
     "title": "Weekly usage",
     "retry": "Retry weekly usage"
+  },
+  "machineClosed": {
+    "title": "Closed by machine checks",
+    "toggle": "{{action}} {{count, number}} closed by machine checks"
   }
 }

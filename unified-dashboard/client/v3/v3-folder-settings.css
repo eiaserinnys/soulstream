@@ -214,3 +214,5 @@
 /* Korean wraps between words (ui-design §15). */
 [data-slot="dialog-popup"] :is(.v3-inherited-value, .v3-material-text small, .v3-reference-main, .v3-creation-request),
 .v3-context-summary dd { word-break: keep-all; overflow-wrap: anywhere; }
+
+[data-slot="dialog-popup"] .v3-succession-context-editor > section.v3-card-close-when { padding: var(--v3-space-4); }

@@ -263,3 +263,15 @@ it('tells the user there is no usable model when the node has none',async()=>{
  await renderExecutionSettings({assignment:executionAssignment([{id:'sol',label:'Sol',backend:'codex',available:false,reason:'not_authenticated',reason_label:'미인증',resets_at:null,usage_warning:false}])});
  expect(document.body.textContent).toContain('쓸 수 있는 모델이 없습니다. 설정의 「코딩 에이전트 연결」에서 이 노드의 로그인을 확인하세요.');
 });
+
+it('sends closeWhen machine only when the close-when switch is on', async () => {
+ vi.stubGlobal('PointerEvent',MouseEvent);
+ const onSave=vi.fn().mockRejectedValueOnce(new CardApiError('요청을 수정하세요',422)).mockResolvedValue({id:'created'});
+ const {save,setTitle}=await mountCard(onSave);
+ await setTitle('기계 확인 카드');await act(async()=>{save.click();await Promise.resolve();});
+ expect(onSave.mock.calls[0][0].closeWhen).not.toBe('machine');
+ const toggle=document.querySelector<HTMLElement>('[aria-label="기계 확인이 다 맞으면 바로 닫기"]')!;
+ await act(()=>toggle.click());
+ await act(async()=>{save.click();await Promise.resolve();});
+ expect(onSave.mock.calls[1][0].closeWhen).toBe('machine');
+});

@@ -6,6 +6,7 @@ import type { CardStatus } from '../../../packages/wire-schema/generated/typescr
 import type { CardAttachment } from '../../../packages/wire-schema/src/card_attachments';
 import type { CardDependency } from '../../../packages/wire-schema/src/card_dependency_display';
 import type { CardItemDisplay } from '../../../packages/wire-schema/src/card_item_display';
+import type { CardCheck, CardCloseWhen, CardVerdict } from '../../../packages/wire-schema/src/card_item_check';
 
 export type CardAttachmentAssetEvidence =
   | {
@@ -48,6 +49,10 @@ export interface CardCheckItem {
   createdAt: string;
   reportedAt: string | null;
   display: CardItemDisplay;
+  check?: CardCheck | null;
+  verdict?: CardVerdict;
+  machinePassed?: boolean;
+  effectiveCheck?: CardCheck | null;
 }
 export interface CardNow {
   text: string;
@@ -106,6 +111,7 @@ export interface CardDto {
   snoozedUntil?: string | null;
   /** 선행 카드가 있을 때만 실린다. Older server responses omit it. */
   dependsOn?: CardDependency[];
+  closeWhen?: CardCloseWhen;
 }
 export interface CardReport {
   id: string;

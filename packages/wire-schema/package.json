@@ -27,6 +27,7 @@
     "./card-now": "./src/card_now.ts",
     "./card-colors": "./src/card_colors.ts",
     "./card-item-display": "./src/card_item_display.ts",
+    "./card-item-check": "./src/card_item_check.ts",
     "./card-dependency-display": "./src/card_dependency_display.ts",
     "./card-status-labels": "./src/card_status_labels.ts",
     "./persistent-session-settings": "./src/persistent_session_settings.ts",

@@ -76,7 +76,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
  const execution=sampleExecution??observedExecution;
  const itemSummary=summarizeCardItems(card?.items,pendingConfirmations);
  const hasCheckItems=Boolean(card?.items?.length);
- const allChecked=hasCheckItems&&itemSummary.activeCount===0;
+ const allChecked=hasCheckItems&&itemSummary.activeCount===0&&card?.status!=='done';
  const targetItem=targetItemId===null?undefined:card?.items?.find(item=>item.id===targetItemId);
  const startable=card?.status==='todo'||card?.status==='queued'||card?.status==='on_hold';
  const actionLabel=allChecked?t("cards.complete"):execution?.phase==='pending'?t("cards.starting"):execution?(execution.phase==='delayed'?t("cards.checkAgain"):t("cards.retry")):startable?t("cards.start"):t("cards.complete");
@@ -236,7 +236,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
    <div className="v3-card-dependency-list">{card.dependsOn.map(dep=><Button key={dep.id} variant="outline" className="v3-card-dependency-row" data-stopped={cardDependencyStopReason(dep)!==null||undefined} onClick={()=>openCard(dep.id,"overlay")}>
     <span className="v3-card-dependency-number">{dep.number==null?"":`#${dep.number}`}</span><span className="v3-card-dependency-title">{dep.title}</span><StatusChip tone={cardDependencyStatus(dep,t).tone} label={cardDependencyStatus(dep,t).label}/><ChevronRight className="h-4 w-4" aria-hidden="true"/>
    </Button>)}</div></section></div>:null}
-  {card.now?<div key={cardId} className="v3-detail-gutter v3-card-now-slot"><CardNowPanel now={card.now} nowHistory={detail?.nowHistory} itemsCount={card.items?.length??0} activeCount={itemSummary.activeCount} onComplete={()=>void complete()} pending={pending||execution?.phase==='pending'}/></div>:null}
+  {card.now?<div key={cardId} className="v3-detail-gutter v3-card-now-slot"><CardNowPanel now={card.now} nowHistory={detail?.nowHistory} itemsCount={card.items?.length??0} activeCount={itemSummary.activeCount} closed={card.status==='done'} hideTurn={card.status==='done'} onComplete={()=>void complete()} pending={pending||execution?.phase==='pending'}/></div>:null}
   <div className="v3-detail-gutter v3-card-tabs"><DetailTabs id={tabId} label={t("cards.viewCard")} panelId={`${tabId}-panel`} variant="card" tabs={tabs} value={tab} onChange={changeTab}/></div>
   {execution && execution.phase!=="pending"?<p role={execution.phase==="error"?"alert":"status"} className="v3-card-error" data-v3-selectable-content="true">{execution.message}</p>:null}
   {error?<p role="alert" className="v3-card-error" data-v3-selectable-content="true">{error}</p>:null}

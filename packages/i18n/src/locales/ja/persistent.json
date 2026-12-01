@@ -35,7 +35,8 @@
       "review": "レビュー",
       "blocked": "ブロック中",
       "running": "進行中",
-      "verifying": "検証待ち"
+      "verifying": "検証待ち",
+      "done": "完了"
     },
     "numberedAgenda": "{{number}}番・{{title}}",
     "pending": "承認待ち",
@@ -90,7 +91,8 @@
     "retainedFailure": "送信できなかった内容が会話に残っています。再送するか、入力欄に戻してください。",
     "unknownDelivery": "送信結果を確認できませんでした。",
     "sendFailed": "送信できませんでした（{{detail}}）。",
-    "sendFailedWithoutDetail": "送信できませんでした。"
+    "sendFailedWithoutDetail": "送信できませんでした。",
+    "marks": "見るもの: {{list}}"
   },
   "close": "閉じる",
   "retry": "再試行",
@@ -177,5 +179,9 @@
     "waiting": "取得待ち",
     "title": "週間使用量",
     "retry": "週間使用量を再取得"
+  },
+  "machineClosed": {
+    "title": "機械確認で完了",
+    "toggle": "機械確認で完了 {{count, number}}件を{{action}}"
   }
 }

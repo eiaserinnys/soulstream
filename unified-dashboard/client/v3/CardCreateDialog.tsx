@@ -14,6 +14,8 @@ import {SessionAttachmentFields} from "./SessionAttachmentFields";
 import {FolderPicker} from "./FolderPicker";
 import {useFolderPickerStars} from "./use-folder-picker-stars";
 import {V3ErrorNotice} from "./V3ErrorNotice";
+import {CardCloseWhenField} from "./CardCloseWhenField";
+import type {CardCloseWhen} from "../../../packages/wire-schema/src/card_item_check";
 
 /** The execution settings were saved, but the server refused to start the card. */
 export class CardStartRefusedError extends Error {}
@@ -21,6 +23,7 @@ export class CardStartRefusedError extends Error {}
 export interface CreateCardInput {
  folderId:string;title:string;request:string;nodeId:string|null;assignee:{kind:"agent";agentId:string}|null;modelPreset:string|null;
  attachments:CardAttachment[];queue:false;idempotencyKey:string;
+ closeWhen?:"machine";
 }
 export function CardCreateDialog({folders,initialFolderId="",onClose,onCreated,onSave,uploadController,assignment,starredFolderIds,executionSettings}: {
  executionSettings?:{card:import("@seosoyoung/soul-ui/cards/card-types").CardRow;startAfterSave?:boolean;onSave(value:import("@seosoyoung/soul-ui/cards/card-execution").CardExecutionSettings,key:string):Promise<void>};
@@ -33,6 +36,7 @@ export function CardCreateDialog({folders,initialFolderId="",onClose,onCreated,o
  const [nodeId,setNodeId]=useState(executionSettings?.card.nodeId??""),[agentId,setAgentId]=useState(executionSettings?.card.assigneeAgentId??""),[agent,setAgent]=useState<AgentInfo|null>(null),[modelPreset,setModelPreset]=useState(executionSettings?.card.modelPreset??""),[modelInfo,setModelInfo]=useState<ModelPresetAvailability|null>(null),[valid,setValid]=useState(false);
  const [folderOpen,setFolderOpen]=useState(false),[pending,setPending]=useState(false),[error,setError]=useState<string|null>(null);
  const [uncertain,setUncertain]=useState(false),[startRefused,setStartRefused]=useState(false);
+ const [closeWhen,setCloseWhen]=useState<CardCloseWhen>("review");
  const [uploadSessionId]=useState(()=>crypto.randomUUID());
  const submitting=useRef(false),completed=useRef(false);
  const attempt=useRef<CreateCardInput|null>(null);
@@ -50,7 +54,7 @@ export function CardCreateDialog({folders,initialFolderId="",onClose,onCreated,o
  const save=async()=>{
   if(!ready||submitting.current||completed.current)return;submitting.current=true;setPending(true);setError(null);setStartRefused(false);
   try {
-   if(!attempt.current)attempt.current={idempotencyKey:cardMutationKey(),folderId,title:title.trim(),request,nodeId:nodeId||null,assignee:agentId?{kind:"agent" as const,agentId}:null,modelPreset:modelPreset||null,queue:false as const,
+   if(!attempt.current)attempt.current={idempotencyKey:cardMutationKey(),folderId,title:title.trim(),request,nodeId:nodeId||null,assignee:agentId?{kind:"agent" as const,agentId}:null,modelPreset:modelPreset||null,queue:false as const,...closeWhen==="machine"?{closeWhen}:{},
     attachments:upload.files.map(file=>({nodeId,path:file.path!,name:file.file.name,mimeType:file.file.type||"application/octet-stream"}))};
    const input=attempt.current;
    if(executionSettings){
@@ -85,6 +89,7 @@ export function CardCreateDialog({folders,initialFolderId="",onClose,onCreated,o
      </>:null}
      <CreationDisclosure title={executionSettings?t("cards.executionEnvironment"):t("cards.executionEnvironmentOptional")} invalid={!!executionSettings&&(!valid || !nodeId || !agentId || (!!executionSettings.startAfterSave&&!modelPreset))} summary={`${agent?.name ?? t("cards.selectAgent")} · ${nodeId || t("cards.selectNode")} · ${modelInfo?.label ?? (modelPreset || (executionSettings?.startAfterSave?t("cards.selectModel"):t("cards.defaultModel")))}`}><section><AgentNodeAssignmentFields data={assignment} fallbackToAvailable={!!executionSettings} nodeId={nodeId} agentId={agentId} modelPreset={modelPreset} disabled={locked}
       onNodeIdChange={onNodeChange} onAgentIdChange={value=>{if(!attempt.current)setAgentId(value);}} onAgentInfoChange={onAgentChange} onModelPresetChange={onPresetChange} onModelPresetInfoChange={setModelInfo} onModelPresetValidityChange={setValid} onError={setError}/></section></CreationDisclosure>
+     {!executionSettings?<CardCloseWhenField value={closeWhen} disabled={locked} onChange={value=>{if(!attempt.current)setCloseWhen(value);}}/>:null}
 
     </div>
    </DialogPanel>

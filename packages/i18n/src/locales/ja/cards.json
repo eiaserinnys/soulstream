@@ -332,5 +332,38 @@
     "messageEmpty": "メッセージを入力してください。",
     "messageSessionMissing": "このカードにはメッセージを送れる関連セッションがありません。",
     "messageDeliveryUnavailable": "カードのセッションへのメッセージ送信が設定されていません。"
+  },
+  "closeWhen": {
+    "label": "機械確認がすべて通ったらすぐ閉じる",
+    "hint": "画面の変更や封印の印が残ればレビューに回ります"
+  },
+  "check": {
+    "machine": "機械確認",
+    "eye": "目で確認",
+    "taste": "好みの判断"
+  },
+  "verdict": {
+    "passed": "通過",
+    "failed": "不通過",
+    "incomplete": "確認未完了",
+    "marked": "見るもの {{count, number}}",
+    "toggle": "判定を{{action}}",
+    "specMatch": "基準本一致",
+    "specMismatch": "基準本不一致",
+    "ci": {
+      "success": "CI 通過",
+      "failure": "CI 失敗",
+      "pending": "CI 実行中",
+      "none": "CI なし",
+      "unknown": "CI 確認できず"
+    },
+    "truncated": "ほかにも印があります"
+  },
+  "marks": {
+    "test_weakening": "テスト弱化",
+    "out_of_scope": "範囲外",
+    "new_file": "新規ファイル",
+    "outside_use": "外部の使用箇所",
+    "image": "画像"
   }
 }

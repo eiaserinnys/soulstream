@@ -35,7 +35,8 @@
       "review": "검수",
       "blocked": "막힘",
       "running": "진행",
-      "verifying": "검증 대기"
+      "verifying": "검증 대기",
+      "done": "완료"
     },
     "numberedAgenda": "{{number}}번 {{title}}",
     "pending": "결재 대기",
@@ -90,7 +91,8 @@
     "retainedFailure": "보내지 못한 글이 대화에 남아 있어. 다시 보내거나 입력창으로 옮겨 줘.",
     "unknownDelivery": "전달을 확인하지 못했습니다",
     "sendFailed": "전송하지 못했습니다: {{detail}}",
-    "sendFailedWithoutDetail": "전송하지 못했습니다."
+    "sendFailedWithoutDetail": "전송하지 못했습니다.",
+    "marks": "볼 것: {{list}}"
   },
   "close": "닫기",
   "retry": "다시 시도",
@@ -177,5 +179,9 @@
     "waiting": "수집 대기",
     "title": "주간 사용량",
     "retry": "주간 사용량 다시 시도"
+  },
+  "machineClosed": {
+    "title": "기계 확인으로 끝남",
+    "toggle": "기계 확인으로 끝남 {{count, number}}개 {{action}}"
   }
 }

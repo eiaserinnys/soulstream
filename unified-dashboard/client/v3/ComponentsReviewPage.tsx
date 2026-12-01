@@ -58,6 +58,7 @@ import { ChatInputAccessoriesReviewSample, ChatUiMessageReviewSample } from "./C
 import { ChatUiReviewSample } from './ChatUiReviewSample';
 import { PersistentReportReviewSample } from './PersistentReportReviewSample';
 import { PasReportThreadReviewSample } from './PasReportThreadReviewSample';
+import { MachineCloseReviewSample, type MachineCloseScene } from './MachineCloseReviewSample';
 import { CardQuestionPartsSample, CardQuestionReviewSample, type CardQuestionScene } from './CardQuestionReviewSample';
 import { PersistentSessionWeeklyUsageReviewSample } from './PersistentSessionWeeklyUsageReviewSample';
 import { ReportTimelineRow } from './ReportTimelineRow';
@@ -198,6 +199,9 @@ export function ComponentsReviewPage() {
   if (sampleParams.get('sample') === 'claude-pas') return <div className="v3-detail-pane v3-detail-pane--inline" data-testid="claude-pas-review">
     <p className="v3-components-label">PersistentSessionWeeklyUsage · Claude 계정 풀 · 가짜 요약</p>
     <ClaudePoolPasReviewSample availableCount={Number(sampleParams.get('count') ?? 2)} />
+  </div>;
+  if (sampleParams.get('sample') === 'machine-close') return <div className="v3-detail-pane v3-detail-pane--inline">
+    <MachineCloseReviewSample scene={(sampleParams.get('scene') ?? 'deck') as MachineCloseScene} state={sampleParams.get('state') ?? 'normal'} />
   </div>;
   if (sampleParams.get('sample') === 'pas-report-thread') return <PasReportThreadReviewSample defaultOpen empty={sampleParams.get('empty') === '1'} />;
   if (sampleParams.get('sample') === 'pas-card') return <div className="v3-detail-pane v3-detail-pane--inline"><p className="v3-components-label">PAS 카드 펼친 장</p><PersistentReportReviewSample cardPreview bubble before={sampleParams.get('before') === '1'} /></div>;
@@ -374,6 +378,8 @@ export function ComponentsReviewPage() {
             <Sample name="PAS 결재형 보고 창" state="긴 제목 · 질문 · 검수 · 막힘 · 진행 중 · 미뤄 둠"><PasReportThreadReviewSample /></Sample>
             <Sample name="PAS 결재형 보고 창" state="빈 판"><PasReportThreadReviewSample empty /></Sample>
             <Sample name="PAS 완료 되돌리기" state="마지막 장 완료 · 되돌리기 줄만"><PersistentReportReviewSample completionScenario="undo-only" bubble /></Sample>
+            <Sample name="PersistentReportDeck" state="기계 확인으로 끝남 · 볼 것"><MachineCloseReviewSample state="marks" /></Sample>
+            <Sample name="CardCheckItems" state="기계 · 눈 · 취향 등급과 판정 칩"><MachineCloseReviewSample scene="items" state="mixed" /></Sample>
             <Sample name="PersistentReportDeck" state="PAS 보고 · 넘김 · 답 · 확인했어"><PersistentReportReviewSample /></Sample>
             <Sample name="PersistentReportDeck" state="PAS 말풍선 · 1440"><PersistentReportReviewSample bubble /></Sample>
             <Sample name="CardTimeline / UserMessage / AssistantMessage" state="보고 · 이미지 확대 · 첨부 열기">

@@ -4,19 +4,20 @@ import { cardMutationKey, cardQuestionChoiceAnswer, cardQuestionTextAnswer } fro
 import { useShallow } from "zustand/react/shallow";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardDetail, CardQuestion, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
-import { CARD_COMPLETION_UNDO_MS } from "../../../../packages/wire-schema/src/persistent_report";
+import { CARD_COMPLETION_UNDO_MS, type PersistentReportMachineClosed } from "../../../../packages/wire-schema/src/persistent_report";
 import type { CardCompletionTarget, usePersistentCardCompletion } from "../usePersistentCardCompletion";
 import { useCardMembership } from "../use-card-membership";
 import {
   itemInstructionBody, nextSnoozeReturn,
   type ProcessedAgenda, type RailGroups, type SendMode, type SnoozeOption, type SnoozeUndo, type ThreadLoad,
 } from "@seosoyoung/soul-ui/lib/pas-report-thread-core";
-import { entryAgenda, groupAgendas, openQuestionOf, type Agenda, type ReportEntry } from "./pas-report-thread-model";
+import { entryAgenda, groupAgendas, machineClosedAgenda, openQuestionOf, type Agenda, type ReportEntry } from "./pas-report-thread-model";
 
 export interface ItemTarget { itemId: number; trigger: HTMLElement | null }
 
 export interface PasReportThreadInput {
   entries: readonly ReportEntry[];
+  machineClosed?: readonly PersistentReportMachineClosed[];
   completion: ReturnType<typeof usePersistentCardCompletion>;
   dismissReport(key: string): Promise<void>;
   /** 말풍선에서 보고 있던 장의 카드. 이 안건에서 창을 연다. */
@@ -37,9 +38,10 @@ function useNow(next: number | null) {
   return now;
 }
 
-export function usePasReportThread({ entries, completion, dismissReport, startCardId, cardSource }: PasReportThreadInput) {
+export function usePasReportThread({ entries, machineClosed = [], completion, dismissReport, startCardId, cardSource }: PasReportThreadInput) {
   const { t } = useTranslation();
   const entryCards = useCardStore(useShallow(state => entries.map(entry => entry.card_id ? state.byId[entry.card_id] : undefined)));
+  const closedCards = useCardStore(useShallow(state => machineClosed.map(closed => state.byId[closed.card_id])));
   const live = useCardMembership(undefined, [], cardSource === undefined);
   const cards = cardSource ?? live.cards;
   const { loading: cardsLoading, error: cardsError, retry: retryCards } = live;
@@ -66,7 +68,8 @@ export function usePasReportThread({ entries, completion, dismissReport, startCa
 
   const liveIds = new Set([...groups.pending, ...groups.snoozed, ...groups.running].map(agenda => agenda.cardId));
   const processedAgendas = processed.filter(item => !liveIds.has(item.agenda.cardId)).map(item => ({ ...item, label: t(item.label) }));
-  const active: Agenda | null = [...groups.pending, ...groups.snoozed, ...groups.running, ...processedAgendas.map(item => item.agenda)]
+  const closedAgendas = machineClosed.flatMap((closed, index) => liveIds.has(closed.card_id) ? [] : [machineClosedAgenda(closed, closedCards[index])]);
+  const active: Agenda | null = [...groups.pending, ...groups.snoozed, ...groups.running, ...processedAgendas.map(item => item.agenda), ...closedAgendas]
     .find(agenda => agenda.cardId === activeId) ?? groups.pending[0] ?? groups.running[0] ?? null;
   const activeCardId = active?.cardId ?? null;
   const snoozed = active !== null && active.snoozedUntil !== null && active.snoozedUntil > now;
@@ -204,7 +207,7 @@ export function usePasReportThread({ entries, completion, dismissReport, startCa
   const undo = completionUndo && snoozeRow ? (completionUndo.expiresAt >= snoozeRow.expiresAt ? completionUndo : snoozeRow) : completionUndo ?? snoozeRow;
 
   return {
-    groups, now, processed: processedAgendas, active, activeCardId, snoozed, detail, loadState, retry, question,
+    groups, now, processed: processedAgendas, machineClosed: closedAgendas, active, activeCardId, snoozed, detail, loadState, retry, question,
     cardsLoading, cardsError, retryCards,
     target, setTarget, busy, actionError,
     select: (cardId: string) => setActiveId(cardId),

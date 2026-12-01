@@ -332,5 +332,38 @@
     "messageEmpty": "请输入消息。",
     "messageSessionMissing": "此卡片没有可接收消息的关联会话。",
     "messageDeliveryUnavailable": "向卡片会话发送消息的功能尚未配置。"
+  },
+  "closeWhen": {
+    "label": "机器检查全部通过后立即关闭",
+    "hint": "界面有改动或封印留下标记时仍会进入审阅"
+  },
+  "check": {
+    "machine": "机器检查",
+    "eye": "目视检查",
+    "taste": "偏好判断"
+  },
+  "verdict": {
+    "passed": "通过",
+    "failed": "未通过",
+    "incomplete": "未完成检查",
+    "marked": "待看 {{count, number}}",
+    "toggle": "{{action}}判定",
+    "specMatch": "基准一致",
+    "specMismatch": "基准不一致",
+    "ci": {
+      "success": "CI 通过",
+      "failure": "CI 失败",
+      "pending": "CI 运行中",
+      "none": "无 CI",
+      "unknown": "CI 未知"
+    },
+    "truncated": "还有更多标记"
+  },
+  "marks": {
+    "test_weakening": "测试减弱",
+    "out_of_scope": "范围外",
+    "new_file": "新文件",
+    "outside_use": "外部使用处",
+    "image": "图片"
   }
 }
