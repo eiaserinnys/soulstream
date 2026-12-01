@@ -17,6 +17,7 @@ import {
 } from "../../src/task/task_models.js";
 import type { ModelPreset } from "@soulstream/model-catalog";
 import type { NewSessionAgentProfileSource } from "../../src/agent_profile_source.js";
+import { createSourceWithPendingRefresh } from "../helpers/controllable_agent_profile_source.js";
 import { CommandDispatchError } from "../../src/upstream/command_family.js";
 import { createSessionCommandFamily } from "../../src/upstream/session_command_family.js";
 import { createInterventionCommandFamily } from "../../src/upstream/intervention_command_family.js";
@@ -108,7 +109,8 @@ describe("TaskRuntimeCommands.createSession", () => {
   it("uses the refreshed DB overlay only for a newly created session", async () => {
     const dbAgent = { ...codexAgent, name: "DB Codex", atom_contexts: [] };
     const source: NewSessionAgentProfileSource = {
-      resolve: vi.fn(async () => ({
+      resolve: vi.fn(),
+      resolveForNewSession: vi.fn(async () => ({
         profile: dbAgent,
         source: "db" as const,
         stale: false,
@@ -131,8 +133,23 @@ describe("TaskRuntimeCommands.createSession", () => {
       profileId: codexAgent.id,
     });
 
-    expect(source.resolve).toHaveBeenCalledWith(codexAgent.id);
+    expect(source.resolveForNewSession).toHaveBeenCalledWith(codexAgent.id);
     expect(taskExecutor.startNewExecution).toHaveBeenCalledWith(task, dbAgent);
+  });
+  it.each([
+    ["the value written after the pending request started", true, ["New"]],
+    ["the in-memory value when the orchestrator does not answer", false, ["Old"]],
+  ])("starts a new session with %s", async (_case, answers, allowedTools) => {
+    const { source, releasePendingRefresh } = await createSourceWithPendingRefresh();
+    const { runtime, taskManager } = createRuntime({ agentProfileSource: source });
+    if (answers) setTimeout(releasePendingRefresh, 50);
+    const startedAt = Date.now();
+
+    await runtime.createSession({ agentSessionId: "sess-new", prompt: "new session", profileId: "codex-default" });
+
+    expect(Date.now() - startedAt).toBeLessThan(4_000);
+    expect(vi.mocked(taskManager.createTask).mock.calls[0]?.[0].agentProfileSnapshot?.allowed_tools)
+      .toEqual(allowedTools);
   });
   it("creates a task from upstream command params and starts execution with the resolved agent", async () => {
     const contextItems = [

@@ -11,7 +11,7 @@ const source = (n: number, extra: Record<string, unknown> = {}) => ({
 
 const dbProfile = {
   agentId: "central", name: "Central", contextBundles: ["common"], atomContexts: [ctx(2)],
-  defaultPreset: null, aliases: [], hasPortrait: false, portrait: null, version: 1, createdAt: "", updatedAt: "",
+  defaultPreset: null, aliases: [], allowedTools: null, disallowedTools: null, claudePermissionMode: null, hasPortrait: false, portrait: null, version: 1, createdAt: "", updatedAt: "",
 };
 
 type PreviewCall = { agent_id?: string; ignore_conditions?: boolean; summary_only?: boolean; session?: Record<string, unknown> };

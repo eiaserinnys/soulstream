@@ -33,6 +33,7 @@ export function createLiveAgentProfileRepository(
       const rows = await optionalRead(async () =>
         (await sqlResolver.resolveSql())`
           SELECT agent_id, name, context_bundles, atom_contexts, default_preset, aliases,
+                 allowed_tools, disallowed_tools, claude_permission_mode,
                  version, created_at, updated_at
           FROM agent_profiles
           ORDER BY agent_id ASC
@@ -47,6 +48,7 @@ export function createLiveAgentProfileRepository(
       const rows = await optionalRead(async () =>
         (await sqlResolver.resolveSql())`
           SELECT agent_id, name, context_bundles, atom_contexts, default_preset, aliases,
+                 allowed_tools, disallowed_tools, claude_permission_mode,
                  version, created_at, updated_at
           FROM agent_profiles WHERE agent_id = ${agentId} LIMIT 1
         `);
@@ -85,11 +87,16 @@ export function createLiveAgentProfileRepository(
 async function insertProfile(sqlResolver: LiveDbSqlResolver, input: AgentProfileWrite) {
   const sql = await sqlResolver.resolveSql();
   return sql`
-    INSERT INTO agent_profiles (agent_id, name, context_bundles, atom_contexts, default_preset, aliases)
+    INSERT INTO agent_profiles (agent_id, name, context_bundles, atom_contexts, default_preset, aliases,
+                                allowed_tools, disallowed_tools, claude_permission_mode)
     VALUES (${input.agentId}, ${input.name}, ${sql.json(input.contextBundles)}, ${sql.json(input.atomContexts)},
-            ${input.defaultPreset}, ${sql.json(input.aliases)})
+            ${input.defaultPreset}, ${sql.json(input.aliases)},
+            ${input.allowedTools === null ? null : sql.json(input.allowedTools)},
+            ${input.disallowedTools === null ? null : sql.json(input.disallowedTools)},
+            ${input.claudePermissionMode})
     ON CONFLICT (agent_id) DO NOTHING
     RETURNING agent_id, name, context_bundles, atom_contexts, default_preset, aliases,
+              allowed_tools, disallowed_tools, claude_permission_mode,
               version, created_at, updated_at
   `;
 }
@@ -101,9 +108,13 @@ async function updateProfile(sqlResolver: LiveDbSqlResolver, input: AgentProfile
     SET name = ${input.name}, context_bundles = ${sql.json(input.contextBundles)},
         atom_contexts = ${sql.json(input.atomContexts)},
         default_preset = ${input.defaultPreset}, aliases = ${sql.json(input.aliases)},
+        allowed_tools = ${input.allowedTools === null ? null : sql.json(input.allowedTools)},
+        disallowed_tools = ${input.disallowedTools === null ? null : sql.json(input.disallowedTools)},
+        claude_permission_mode = ${input.claudePermissionMode},
         version = version + 1, updated_at = NOW()
     WHERE agent_id = ${input.agentId} AND version = ${input.expectedVersion}
     RETURNING agent_id, name, context_bundles, atom_contexts, default_preset, aliases,
+              allowed_tools, disallowed_tools, claude_permission_mode,
               version, created_at, updated_at
   `;
 }
@@ -116,6 +127,11 @@ function mapProfile(row: Record<string, unknown>): AgentProfileRecord {
     atomContexts: arrayValue(row.atom_contexts) as AgentProfileRecord["atomContexts"],
     defaultPreset: typeof row.default_preset === "string" ? row.default_preset : null,
     aliases: arrayValue(row.aliases) as AgentProfileRecord["aliases"],
+    allowedTools: nullableArrayValue(row.allowed_tools) as AgentProfileRecord["allowedTools"],
+    disallowedTools: nullableArrayValue(row.disallowed_tools) as AgentProfileRecord["disallowedTools"],
+    claudePermissionMode: typeof row.claude_permission_mode === "string"
+      ? row.claude_permission_mode as AgentProfileRecord["claudePermissionMode"]
+      : null,
     hasPortrait: false,
     portrait: null,
     version: Number(row.version),
@@ -128,6 +144,10 @@ function arrayValue(value: unknown): unknown[] {
   if (Array.isArray(value)) return value;
   if (typeof value === "string") return JSON.parse(value) as unknown[];
   return [];
+}
+
+function nullableArrayValue(value: unknown): unknown[] | null {
+  return value === null || value === undefined ? null : arrayValue(value);
 }
 
 function timestamp(value: unknown): string {

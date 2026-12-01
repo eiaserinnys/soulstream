@@ -9,6 +9,9 @@ CREATE TABLE IF NOT EXISTS agent_profiles (
     atom_contexts JSONB NOT NULL DEFAULT '[]'::jsonb,
     default_preset TEXT,
     aliases JSONB NOT NULL DEFAULT '[]'::jsonb,
+    allowed_tools JSONB,
+    disallowed_tools JSONB,
+    claude_permission_mode TEXT,
     portrait_blob BYTEA,
     portrait_mime TEXT,
     portrait_sha256 TEXT,
@@ -35,6 +38,9 @@ CREATE TABLE IF NOT EXISTS agent_profiles (
         portrait_sha256 IS NULL OR portrait_sha256 ~ '^[0-9a-f]{64}$'
     )
 );
+ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS allowed_tools JSONB;
+ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS disallowed_tools JSONB;
+ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS claude_permission_mode TEXT;
 
 CREATE TABLE IF NOT EXISTS agent_portraits (
     agent_id        TEXT PRIMARY KEY,

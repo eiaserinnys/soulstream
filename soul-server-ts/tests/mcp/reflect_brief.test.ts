@@ -129,6 +129,7 @@ describe("buildBriefSnapshot", () => {
     const runtime = makeRuntime({
       agentProfileSource: {
         resolve: vi.fn(),
+        resolveForNewSession: vi.fn(),
         list: vi.fn(),
         state: () => ({
           stale: true,

@@ -205,7 +205,7 @@ export class TaskRuntimeCommands {
 
   async createSession(params: CreateSessionRuntimeParams): Promise<Task> {
     await this.waitForMcpSync();
-    const resolvedAgent = await this.resolveNewSessionAgent(params.profileId);
+    const resolvedAgent = await this.resolveNewSessionAgent(params.profileId, { awaitCentral: true });
     const agent = resolvedAgent.profile;
     const preset = resolveModelPresetSelection(
       params,
@@ -338,7 +338,7 @@ export class TaskRuntimeCommands {
     return agent;
   }
 
-  async resolveNewSessionAgent(profileId: string): Promise<{
+  async resolveNewSessionAgent(profileId: string, options: { awaitCentral?: boolean } = {}): Promise<{
     profile: AgentProfile;
     hasDbPortrait: boolean;
     fromSource: boolean;
@@ -347,7 +347,9 @@ export class TaskRuntimeCommands {
       const profile = this.requireAgent(profileId);
       return { profile, hasDbPortrait: false, fromSource: false };
     }
-    const resolved = await this.deps.agentProfileSource.resolve(profileId);
+    const resolved = options.awaitCentral
+      ? await this.deps.agentProfileSource.resolveForNewSession(profileId)
+      : await this.deps.agentProfileSource.resolve(profileId);
     if (!resolved) throw new UnknownAgentProfileError(profileId);
     return {
       profile: resolved.profile,
