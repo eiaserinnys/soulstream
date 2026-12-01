@@ -165,7 +165,6 @@
     "removeModel": "Remove {{title}} model {{number}}",
     "addPartModel": "Add model for {{title}}",
     "addModel": "Add model",
-    "save": "Save summary settings",
     "issue": {
       "modelLimit": "{{title}} can use up to {{limit}} models.",
       "modelMissing": "{{title}}: {{model}} is missing from the catalog.",

@@ -144,7 +144,7 @@ export function SummarySettingsForm({ service = defaultService }: { service?: Su
 
   return <form className="space-y-4" aria-label={t("jobs.summary.title")} aria-busy={loading || pending} onSubmit={event => { event.preventDefault(); void save(); }}>
     {loading ? <FrameLoading inline label={t("jobs.common.loading")} /> : null}
-    {loadError ? <p role="alert" className="text-destructive-foreground">{loadError}</p> : null}
+    {loadError ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground">{loadError}</p> : null}
     {draft && payload && selectable ? <div className="space-y-8">
       {PARTS.map(({ key, titleKey }) => {
         const title = t(titleKey);
@@ -170,18 +170,18 @@ export function SummarySettingsForm({ service = defaultService }: { service?: Su
               };
             })}
           />
-          <Button type="button" variant="outline" aria-label={t("jobs.summary.addPartModel", { title })} disabled={pending || !ready || part.model_presets.length >= SUMMARY_MODELS_MAX} onClick={() => updatePart(key, current => ({ ...current, model_presets: [...current.model_presets, ""] }))}>{t("jobs.summary.addModel")}</Button>
+          <Button type="button" size="sm" variant="outline" aria-label={t("jobs.summary.addPartModel", { title })} disabled={pending || !ready || part.model_presets.length >= SUMMARY_MODELS_MAX} onClick={() => updatePart(key, current => ({ ...current, model_presets: [...current.model_presets, ""] }))}>{t("jobs.summary.addModel")}</Button>
         </section>;
       })}
     </div> : null}
-    {conflict ? <p role="alert" className="text-destructive-foreground">{t("jobs.common.conflict")}</p> : null}
+    {conflict ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground">{t("jobs.common.conflict")}</p> : null}
     {Array.isArray(error)
-      ? <ul role="alert" className="text-destructive-foreground">{error.map((message, index) => <li key={index}>{message}</li>)}</ul>
-      : error ? <p role="alert" className="text-destructive-foreground">{error}</p> : null}
+      ? <ul role="alert" data-v3-selectable-content="true" className="text-destructive-foreground">{error.map((message, index) => <li key={index}>{message}</li>)}</ul>
+      : error ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground">{error}</p> : null}
     {message ? <p role="status">{message}</p> : null}
-    {!loading ? <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="outline" disabled={pending || loading} onClick={() => void load()}>{t("jobs.common.reload")}</Button>
-      <Button type="submit" disabled={!changed || !ready || pending || loading || conflict}>{pending ? t("jobs.common.saving") : t("jobs.summary.save")}</Button>
+    {!loading ? <div className="flex flex-wrap justify-end gap-2">
+      <Button type="button" size="sm" variant="outline" disabled={pending || loading} onClick={() => void load()}>{t("jobs.common.reload")}</Button>
+      <Button type="submit" size="sm" disabled={!changed || !ready || pending || loading || conflict}>{pending ? t("jobs.common.saving") : t("jobs.common.save")}</Button>
     </div> : null}
   </form>;
 }

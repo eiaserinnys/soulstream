@@ -165,7 +165,6 @@
     "removeModel": "{{title}}の{{number}}番目のモデルを削除",
     "addPartModel": "{{title}}のモデル追加",
     "addModel": "モデル追加",
-    "save": "要約設定を保存",
     "issue": {
       "modelLimit": "{{title}}のモデルは {{limit}} 件まで選べます。",
       "modelMissing": "{{title}}：{{model}} はカタログにありません。",
@@ -190,7 +189,7 @@
     "primaryMoveUp": "既定を上へ",
     "primaryMoveDown": "既定を下へ",
     "primaryRemove": "既定を削除",
-    "addFallback": "代替を追加"
+    "addFallback": "代替追加"
   },
   "persistent": {
     "partialSave": "一部の変更は保存されている可能性があります。再読み込みするか、保存し直してください。",

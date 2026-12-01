@@ -165,7 +165,6 @@
     "removeModel": "{{title}} {{number}}번째 모델 제거",
     "addPartModel": "{{title}} 모델 추가",
     "addModel": "모델 추가",
-    "save": "요약 설정 저장",
     "issue": {
       "modelLimit": "{{title}} 모델은 {{limit}}개까지 고를 수 있습니다.",
       "modelMissing": "{{title}}: 카탈로그에 {{model}} 모델이 없습니다.",

@@ -74,12 +74,22 @@ export async function routeShotSessions(page: Page, options: {
   await page.route("**/api/persistent-sessions/pas-1", route => route.fulfill({ json: { session } }));
 }
 
-export async function openSettings(page: Page, tab: string) {
+export const settingsLanguages = {
+  ko: { settings: "설정", all: "모든 설정", defaults: "영구 세션 기본 모델", summaries: "요약" },
+  en: { settings: "Settings", all: "All settings", defaults: "Default session model", summaries: "Summaries" },
+  ja: { settings: "設定", all: "すべての設定", defaults: "常駐セッションの既定モデル", summaries: "要約" },
+  "zh-Hans": { settings: "设置", all: "全部设置", defaults: "常驻会话默认模型", summaries: "摘要" },
+} as const;
+export type SettingsLanguage = keyof typeof settingsLanguages;
+
+export async function openSettings(page: Page, tab: string, language: SettingsLanguage = "ko") {
+  const labels = settingsLanguages[language];
+  await page.addInitScript(value => localStorage.setItem("soul-language", value), language);
   await page.goto("/");
-  await page.getByRole("button", { name: "설정", exact: true }).click();
+  await page.getByRole("button", { name: labels.settings, exact: true }).click();
   const dialog = page.locator(".config-dialog:visible").first();
   await dialog.waitFor();
-  const index = dialog.getByRole("button", { name: "모든 설정" });
+  const index = dialog.getByRole("button", { name: labels.all });
   await dialog.getByRole("button", { name: tab, exact: true }).or(index).first().waitFor();
   if (await index.isVisible()) await index.click();
   await dialog.getByRole("button", { name: tab, exact: true }).click();

@@ -106,7 +106,7 @@ export function PersistentDefaultsSettingsForm({ service = defaultService }: { s
   }
   return <form className="space-y-4" aria-label={t("jobs.defaults.title")} aria-busy={loading || pending} onSubmit={event => { event.preventDefault(); void save(); }}>
     {loading ? <FrameLoading inline label={t("jobs.common.loading")} /> : null}
-    {loadError ? <p role="alert" className="text-destructive-foreground">{loadError}</p> : null}
+    {loadError ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground">{loadError}</p> : null}
     {draft && payload && catalog ? <>
       <p className="text-muted-foreground">{payload.source === "catalog" ? t("jobs.defaults.catalogSource") : t("jobs.defaults.savedSource")}</p>
       <ModelOrderList
@@ -130,8 +130,8 @@ export function PersistentDefaultsSettingsForm({ service = defaultService }: { s
         })}
       />
     </> : null}
-    {conflict ? <p role="alert" className="text-destructive-foreground">{t("jobs.common.conflict")}</p> : null}
-    {error ? <p role="alert" className="text-destructive-foreground">{error}</p> : null}
+    {conflict ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground">{t("jobs.common.conflict")}</p> : null}
+    {error ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground">{error}</p> : null}
     {message ? <p role="status">{message}</p> : null}
     {!loading ? <div className="flex flex-wrap justify-end gap-2">
       {draft && payload && catalog ? <Button type="button" size="sm" variant="outline" disabled={pending || !ready || draft.fallback_models.length >= PERSISTENT_FALLBACK_MODELS_MAX} onClick={() => updateRows(rows => [...rows, { model_preset: "", reasoning_effort: null }])}>{t("jobs.defaults.addFallback")}</Button> : null}

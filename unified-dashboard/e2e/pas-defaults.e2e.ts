@@ -2,7 +2,8 @@ import { expect, test, type Locator } from "./test";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
-import { longModelLabel, openSettings, prepareShotPage, shootDialog, shotNodes, shotsDir, shotThemes, shotWidths } from "./pas-settings-shots";
+import { longModelLabel, openSettings, prepareShotPage, settingsLanguages, shootDialog, shotNodes, shotsDir, shotThemes, shotWidths, type SettingsLanguage } from "./pas-settings-shots";
+import { expectFooterAtEnd, expectSelectableText, expectUnselectableChrome, footerWidths } from "./pas-settings-footer";
 import { expectedModelRowLayout, measureModelRows, operateSelect, modelRowLayout } from "./pas-settings-geometry";
 
 // 실제 설정창 검수 시나리오를 리포 시험으로 옮긴다. 모든 응답은 로컬 fixture다.
@@ -266,4 +267,66 @@ test("모델 순서 행은 이름 아래 한 줄에 고르기와 아이콘 단�
     await context.close();
   }
   writeFileSync(path.join(output, "default-model-rows.json"), `${JSON.stringify(measurements, null, 2)}\n`);
+});
+
+test("바닥 단추는 네 언어 모두 한 줄 끝 정렬이다", async ({ browser }) => {
+  const measurements: Record<string, unknown> = {};
+  test.setTimeout(240_000);
+  const [first, ...rest] = sceneRows.slice(0, 3);
+  for (const language of Object.keys(settingsLanguages) as SettingsLanguage[]) {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    const page = await context.newPage();
+    await prepareShotPage(page, 1440, "dark");
+    await page.route("**/api/persistent-sessions", route => route.fulfill({ json: { sessions: [], total: 0, create_defaults: { node_id: shotNodes[0] } } }));
+    await page.route("**/api/admin/settings/persistent-defaults", route => route.fulfill({ json: { value: { ...first, fallback_models: rest }, source: "settings", version: 3 } }));
+    const dialog = await openSettings(page, settingsLanguages[language].defaults, language);
+    const form = dialog.locator("form");
+    await expect(form.locator("fieldset")).toHaveCount(3);
+    for (const width of footerWidths) {
+      await page.setViewportSize({ width, height: 900 });
+      measurements[`${language} ${width}`] = await expectFooterAtEnd(form, 3, width, `${language} ${width}`);
+      await shootDialog(page, output, `defaults-footer-${language}-${width}`, { full: true });
+    }
+    await context.close();
+  }
+  writeFileSync(path.join(output, "defaults-footer.json"), `${JSON.stringify(measurements, null, 2)}\n`);
+});
+
+test("오류 문구는 끌어 선택되고 행 이름과 단추는 선택되지 않는다", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const [first, ...rest] = sceneRows.slice(0, 3);
+  const payload = { value: { ...first, fallback_models: rest }, source: "settings", version: 3 };
+  for (const width of [1440, 360]) {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    const page = await context.newPage();
+    await prepareShotPage(page, width, "dark");
+    let getStatus = 503, putStatus = 409;
+    await page.route("**/api/persistent-sessions", route => route.fulfill({ json: { sessions: [], total: 0, create_defaults: { node_id: shotNodes[0] } } }));
+    await page.route("**/api/admin/settings/persistent-defaults", route => {
+      if (route.request().method() === "PUT") {
+        return route.fulfill({ status: putStatus, json: { detail: { error: { message: "대체 모델 값이 잘못되었습니다." } } } });
+      }
+      return getStatus === 200 ? route.fulfill({ json: payload }) : route.fulfill({ status: getStatus, body: "upstream unavailable" });
+    });
+    const dialog = await openSettings(page, "영구 세션 기본 모델");
+    const form = dialog.locator("form");
+    const alert = form.getByRole("alert");
+    const reload = form.getByRole("button", { name: "다시 불러오기" });
+    const save = form.getByRole("button", { name: "저장", exact: true });
+    await expect(alert).toContainText("(503)");
+    await expectSelectableText(alert, `load ${width}`);
+    await shootDialog(page, output, `defaults-error-load-${width}`, { full: true });
+    getStatus = 200;
+    for (const [status, name, text] of [[409, "conflict", "다른 곳에서 먼저 바뀌었습니다"], [422, "rejected", "대체 모델 값이 잘못되었습니다."]] as const) {
+      putStatus = status;
+      await reload.click();
+      await form.getByRole("button", { name: "대체 1 제거" }).click();
+      await save.click();
+      await expect(alert).toContainText(text);
+      await expectSelectableText(alert, `${name} ${width}`);
+      await shootDialog(page, output, `defaults-error-${name}-${width}`, { full: true });
+    }
+    await expectUnselectableChrome(form);
+    await context.close();
+  }
 });
