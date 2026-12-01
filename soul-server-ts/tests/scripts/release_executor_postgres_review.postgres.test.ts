@@ -479,6 +479,7 @@ async function waitForPostgres(url: string) {
       const inventory = await inspectUserObjectInventory(sql);
       if (inventory.object_count !== 0) throw new Error("test database is not empty");
       const [role] = await sql`SELECT rolsuper FROM pg_roles WHERE rolname = current_user`;
+      if (!role) throw new Error("current PostgreSQL role was not found");
       await sql.end({ timeout: 5 });
       return role.rolsuper as boolean;
     } catch (error) {
