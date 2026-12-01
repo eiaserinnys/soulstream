@@ -32,6 +32,7 @@ const INSTALLER_CONTRACT = repositoryFile("install/database-release-installer.js
 const STANDALONE_MANIFEST = repositoryFile("deploy/release-manifest-standalone.json");
 const STANDALONE_CONTRACT = repositoryFile("deploy/database-release-standalone.json");
 const UNITS = ["soulstream-orch.service", "soulstream-worker.service"];
+const WINDOWS_PORTS = "5200,4200,4205,4206";
 const HEAD = "4f0c2d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e";
 const LOCAL_DATABASE_URL = "postgresql://soulstream:installer-secret@127.0.0.1:9/soulstream";
 const directories: string[] = [];
@@ -122,6 +123,8 @@ function fakeDatabase(pending: Array<ReturnType<typeof migration>>, operation = 
         inventory,
         authority: runOptions.authority,
         systemctlShow: runOptions.systemctlShow,
+        platform: runOptions.platform,
+        portOpen: runOptions.portOpen,
       });
       state.sqlExecuted += 1;
       ledger = pending.map((item) => ({
@@ -287,18 +290,58 @@ describe.sequential("linux-systemd-installer database release authority", () => 
     });
   });
 
-  it("refuses the installer authority outside Linux", async () => {
+  it("refuses the installer authority on platforms other than Linux and Windows", async () => {
     const root = tempDirectory("release-installer-platform-");
     const env = installerEnvironment(root);
-    for (const platform of ["win32", "darwin"]) {
-      const observed = await runCli("preflight", { ...env }, {
-        ...fakeDatabase(MIXED_PLAN).options,
-        platform,
-      });
-      expect(observed.code).toBe(1);
-      expect(observed.result.error.code).toBe("NON_STANDALONE_INSTALLER_FORBIDDEN");
-    }
+    const observed = await runCli("preflight", { ...env }, {
+      ...fakeDatabase(MIXED_PLAN).options,
+      platform: "darwin",
+    });
+    expect(observed.code).toBe(1);
+    expect(observed.result.error.code).toBe("NON_STANDALONE_INSTALLER_FORBIDDEN");
     expect(existsSync(databaseReleaseJournalPath(env))).toBe(false);
+  });
+
+  it("upgrades on Windows once every service port is closed, without systemctl", async () => {
+    const root = tempDirectory("release-installer-windows-");
+    const env = { ...installerEnvironment(root), SOULSTREAM_INSTALLER_SERVICE_PORTS: WINDOWS_PORTS };
+    const units = systemctl();
+    const probed: number[] = [];
+    const database = fakeDatabase(MIXED_PLAN);
+    const injected = {
+      ...database.options,
+      platform: "win32",
+      systemctlShow: units.show,
+      portOpen: async (port: number) => { probed.push(port); return false; },
+    };
+    await expect(runCli("preflight", { ...env }, injected)).resolves.toMatchObject({
+      code: 0,
+      result: { operation: "upgrade", pending_count: 2, pending_additive_only: false },
+    });
+    await expect(runCli("apply", { ...env }, injected)).resolves.toMatchObject({
+      code: 0,
+      result: { status: "applied" },
+    });
+    expect(database.state.sqlExecuted).toBe(1);
+    expect(units.calls).toEqual([]);
+    expect([...new Set(probed)]).toEqual([5200, 4200, 4205, 4206]);
+  });
+
+  it("stops a Windows upgrade before SQL while a service port is open", async () => {
+    const root = tempDirectory("release-installer-windows-open-");
+    const env = { ...installerEnvironment(root), SOULSTREAM_INSTALLER_SERVICE_PORTS: WINDOWS_PORTS };
+    const database = fakeDatabase(MIXED_PLAN);
+    const injected = {
+      ...database.options,
+      platform: "win32",
+      portOpen: async (port: number) => port === 4206,
+    };
+    await expect(runCli("preflight", { ...env }, injected)).resolves.toMatchObject({ code: 0 });
+    const observed = await runCli("apply", { ...env }, injected);
+    expect(observed.code).toBe(1);
+    expect(observed.result.error.code).toBe("QUIESCENCE_REQUIRED");
+    expect(observed.result.error.message).toContain("4206");
+    expect(database.state.sqlExecuted).toBe(0);
   });
 
   it.each([

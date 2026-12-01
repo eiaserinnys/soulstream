@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
+import { connect } from "node:net";
 import { realpath } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,9 +11,17 @@ import { readDatabaseUrl } from "./migration-contract.mjs";
  * Database release authorities.
  *
  * `haniel` is the default for every caller. `linux-systemd-installer` exists
- * only for the one-line Linux installer that runs without Haniel, and only the
- * CLI can choose it: both release files must be the repository's own
- * `install/` pair. Environment variables never select it.
+ * only for the standalone installers that run without Haniel (install.sh on
+ * Linux and install-windows.ps1 on Windows), and only the CLI can choose it:
+ * both release files must be the repository's own `install/` pair.
+ * Environment variables never select it.
+ *
+ * The name stays "linux-systemd-installer" because it is written into the
+ * contract pair and every journal; renaming it would invalidate both. The
+ * authority also covers Windows. It differs only in how a stopped writer is
+ * proven: Linux asks systemd, Windows checks that the service ports are not
+ * listening (`SOULSTREAM_INSTALLER_SERVICE_PORTS`, set by the Windows
+ * installer). Other platforms are refused.
  */
 export const HANIEL_DATABASE_AUTHORITY = "haniel";
 export const INSTALLER_DATABASE_AUTHORITY = "linux-systemd-installer";
@@ -24,6 +33,9 @@ const HANIEL_RUNTIME_MARKERS = [
   "HANIEL_NODE_ID",
 ];
 const LOCAL_DATABASE_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+export const INSTALLER_SERVICE_PORTS_ENV = "SOULSTREAM_INSTALLER_SERVICE_PORTS";
+const INSTALLER_PLATFORMS = new Set(["linux", "win32"]);
+const PORT_PROBE_TIMEOUT_MS = 3_000;
 const INSTALLER_DATABASE_NAME = "soulstream";
 const SYSTEMCTL_PROPERTIES = ["LoadState", "ActiveState", "SubState", "MainPID"];
 const SYSTEMCTL_EXECUTABLES = ["/usr/bin/systemctl", "/bin/systemctl"];
@@ -98,7 +110,9 @@ export function assertInstallerInvocation({ command, env, platform }) {
       "JOURNAL_GATE_FAILED: installer authority accepts only preflight, apply and verify",
     );
   }
-  if (platform !== "linux") throw forbidden("installer authority requires Linux");
+  if (!INSTALLER_PLATFORMS.has(platform)) {
+    throw forbidden("installer authority requires Linux or Windows");
+  }
   const marker = HANIEL_RUNTIME_MARKERS.find((name) => (env[name] ?? "") !== "");
   if (marker) throw forbidden(`${marker} marks a Haniel deployment`);
 }
@@ -165,8 +179,45 @@ function parseSystemctlShow(output) {
   return properties;
 }
 
+function parseServicePorts(env) {
+  const raw = env?.[INSTALLER_SERVICE_PORTS_ENV]?.trim() ?? "";
+  const ports = raw.split(",").map((item) => Number(item.trim()));
+  if (raw === "" || ports.some((port) => !Number.isInteger(port) || port < 1 || port > 65535)) {
+    throw new Error(`QUIESCENCE_REQUIRED: ${INSTALLER_SERVICE_PORTS_ENV} must list the service ports`);
+  }
+  return ports;
+}
+
+/** True when something accepts connections on the loopback port; false when it is refused. */
+export async function isLoopbackPortOpen(port) {
+  return await new Promise((resolvePromise, reject) => {
+    const socket = connect({ host: "127.0.0.1", port });
+    socket.setTimeout(PORT_PROBE_TIMEOUT_MS);
+    socket.once("connect", () => { socket.destroy(); resolvePromise(true); });
+    socket.once("timeout", () => { socket.destroy(); reject(new Error("connection timed out")); });
+    socket.once("error", (error) => {
+      socket.destroy();
+      if (error.code === "ECONNREFUSED") resolvePromise(false);
+      else reject(error);
+    });
+  });
+}
+
+async function assertWindowsServicePortsClosed(env, portOpen) {
+  for (const port of parseServicePorts(env)) {
+    let open;
+    try {
+      open = await portOpen(port);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(`QUIESCENCE_REQUIRED: port ${port} could not be checked: ${reason}`);
+    }
+    if (open) throw new Error(`QUIESCENCE_REQUIRED: port ${port} is still listening; stop the services first`);
+  }
+}
+
 /**
- * Reads each affected unit afresh. A stopped unit is inactive or failed with
+ * Linux reads each affected unit afresh. A stopped unit is inactive or failed with
  * no main process. Upgrades also require the unit to exist so a host without
  * these units cannot pass empty-handed; a first install creates the units only
  * after the schema, so it also accepts `not-found`.
@@ -174,10 +225,17 @@ function parseSystemctlShow(output) {
 export async function assertInstallerQuiescence({
   operation,
   services,
+  env = process.env,
+  platform = process.platform,
   systemctlShow = showSystemdUnit,
+  portOpen = isLoopbackPortOpen,
 }) {
   if (!Array.isArray(services) || services.length === 0) {
     throw new Error("QUIESCENCE_REQUIRED: installer affected services are missing");
+  }
+  if (platform === "win32") {
+    await assertWindowsServicePortsClosed(env, portOpen);
+    return;
   }
   for (const unit of services) {
     let output;

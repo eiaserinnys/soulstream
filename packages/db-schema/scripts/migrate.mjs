@@ -284,12 +284,14 @@ export async function runMigrations(
     sql: injectedSql = null,
     authority,
     systemctlShow,
+    platform,
+    portOpen,
   } = {},
 ) {
   if (!MODES.has(mode)) throw new Error(`unknown migration mode: ${mode}`);
   // The executor's authority travels as an option. Reloading the service env
   // below cannot change it.
-  const releaseGate = { authority, systemctlShow };
+  const releaseGate = { authority, systemctlShow, platform, portOpen };
   dotenv.config({
     path: releaseServiceEnvironmentPath(env, cwd),
     override: true,

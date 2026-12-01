@@ -263,7 +263,10 @@ async function apply(context, options) {
     await assertInstallerQuiescence({
       operation: journal.operation,
       services: journal.affected_services,
+      env: context.env,
+      platform: options.platform,
       systemctlShow: options.systemctlShow,
+      portOpen: options.portOpen,
     });
   } else if (requiresQuiescence(journal)) {
     evidence = await readHanielReleaseEvidence({
@@ -292,6 +295,8 @@ async function apply(context, options) {
         journalPath: path,
         authority: context.authority,
         systemctlShow: options.systemctlShow,
+        platform: options.platform,
+        portOpen: options.portOpen,
       });
     }
   } catch (error) {

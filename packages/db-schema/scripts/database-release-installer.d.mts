@@ -9,4 +9,7 @@ export function assertInstallerInvocation(options: { command: string; env: NodeJ
 export function assertInstallerDatabaseTarget(env: NodeJS.ProcessEnv): void;
 export function systemctlExecutable(exists?: (path: string) => boolean): string | null;
 export function showSystemdUnit(unit: string): Promise<string>;
-export function assertInstallerQuiescence(options: { operation: string; services: string[]; systemctlShow?: SystemctlShow }): Promise<void>;
+export type PortOpen = (port: number) => Promise<boolean>;
+export const INSTALLER_SERVICE_PORTS_ENV: "SOULSTREAM_INSTALLER_SERVICE_PORTS";
+export function isLoopbackPortOpen(port: number): Promise<boolean>;
+export function assertInstallerQuiescence(options: { operation: string; services: string[]; env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform | string; systemctlShow?: SystemctlShow; portOpen?: PortOpen }): Promise<void>;

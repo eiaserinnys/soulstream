@@ -1,6 +1,6 @@
 // Secrets, PostgreSQL roles and databases, and the schema, in the order of install.sh.
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fail, log, readEnvValue, run } from './lib.mjs';
 import { PASSWORD_RULE_MESSAGE, validateAdminPassword } from './render_config.mjs';
@@ -72,29 +72,87 @@ export function atomSchemaReady(ctx) {
   return answer.trim() === 't';
 }
 
-// A first install initializes the schema. A rerun asks the same tool to reconcile; a database that is behind the
-// checked-out source is not upgraded here, because the upgrade belongs to the Haniel database release.
-export function setupSchema(ctx, secrets) {
-  const head = run('git', ['-C', ctx.soulDir, 'rev-parse', 'HEAD'], { capture: true }).trim();
+const BACKUP_KEEP = 3;
+const BACKUP_RESUMABLE_STATUSES = ['preflight_complete', 'apply_started', 'apply_failed'];
+const pgTool = (ctx, name) => (ctx.pgBin ? join(ctx.pgBin, `${name}.exe`) : name);
+
+// The environment install.sh release_phase gives the executor. The installer authority refuses Haniel evidence, so those
+// variables are blanked here even if the caller has them.
+function releaseEnvironment(ctx, head) {
   const release = `clean-${head.slice(0, 12)}`;
-  const env = {
-    DATABASE_URL: `postgresql://soulstream:${secrets.dbPassword}@127.0.0.1:${ctx.ports.postgres}/soulstream`,
+  return {
+    HANIEL_SERVICE_ENV_FILE: join(ctx.soulDir, '.env.orch'),
+    HANIEL_TARGET_HEAD: head,
+    HANIEL_PREVIOUS_HEAD: head,
+    HANIEL_RELEASE_ID: release,
     SOULSTREAM_RELEASE_ID: release,
+    HANIEL_REQUEST_ID: `installer-${head}`,
+    HANIEL_DEPLOY_REPO: 'soulstream',
     HANIEL_BACKUP_DIR: join(ctx.soulDir, '.local', 'database-release', release),
+    HANIEL_DEPLOYMENT_JOURNAL: '',
+    HANIEL_QUIESCENCE_RECEIPT: '',
+    HANIEL_NODE_ID: '',
+    SOULSTREAM_INSTALLER_SERVICE_PORTS: [ctx.ports.orch, ctx.ports.atom, ctx.ports.worker, ctx.ports.mcp].join(','),
   };
-  const populated = psql(ctx, ['-c', "SELECT to_regclass('public.users') IS NOT NULL"], { db: 'soulstream' }).trim() === 't';
-  const mode = populated ? 'initialize' : 'fresh-install';
-  const migrate = join('packages', 'db-schema', 'scripts', 'migrate.mjs');
-  log(`Database schema: ${mode}`);
+}
+
+// Dumps the soulstream database to <soulstream>/.local/backups before a destructive upgrade, as install.sh backup_database does:
+// the dump counts only after pg_restore reads it back, and the oldest beyond BACKUP_KEEP are removed.
+function backupDatabase(ctx, head) {
+  const dir = join(ctx.soulDir, '.local', 'backups');
+  mkdirSync(dir, { recursive: true });
+  const temp = join(dir, `.soulstream.${process.pid}`);
+  const env = { PGPASSWORD: ctx.postgresPassword };
   try {
-    run(process.execPath, [migrate, mode], { cwd: ctx.soulDir, env, capture: true, label: `migrate ${mode}` });
+    run(pgTool(ctx, 'pg_dump'), ['-h', '127.0.0.1', '-p', String(ctx.ports.postgres), '-U', 'postgres', '--format=custom', '--no-password', '-d', 'soulstream', '-f', temp], { env, capture: true, label: 'pg_dump' });
+    run(pgTool(ctx, 'pg_restore'), ['--list', temp], { capture: true, label: 'pg_restore --list' });
   } catch (error) {
-    if (String(error.message).includes('UPGRADE_REQUIRES_HANIEL_HANDOVER')) {
-      throw fail('The soulstream database is behind this version and the Windows installer does not upgrade it. Remove the installation with uninstall-windows.ps1 and install again, or install the version that matches the existing database.');
-    }
+    rmSync(temp, { force: true });
     throw error;
   }
-  run(process.execPath, [migrate, 'verify'], { cwd: ctx.soulDir, env, capture: true, label: 'migrate verify' });
+  const stamp = new Date().toISOString().replace(/\.\d+Z$/, 'Z').replace(/[-:]/g, '');
+  const final = join(dir, `soulstream-${stamp}-to-${head.slice(0, 12)}.pgdump`);
+  renameSync(temp, final);
+  log(`Database backup: ${final}`);
+  const dumps = readdirSync(dir).filter((name) => /^soulstream-\d{8}T\d{6}Z-.*\.pgdump$/.test(name)).sort();
+  for (const name of dumps.slice(0, Math.max(0, dumps.length - BACKUP_KEEP))) rmSync(join(dir, name), { force: true });
+}
+
+// A database that already holds Soulstream goes through the release executor under the installer authority, in the order of
+// install.sh setup_schema: preflight, a backup when the upgrade is destructive, apply, verify. An empty database is initialized directly.
+export function setupSchema(ctx, secrets) {
+  const head = run('git', ['-C', ctx.soulDir, 'rev-parse', 'HEAD'], { capture: true }).trim();
+  const populated = psql(ctx, ['-c', "SELECT to_regclass('public.users') IS NOT NULL"], { db: 'soulstream' }).trim() === 't';
+  const migrate = join('packages', 'db-schema', 'scripts', 'migrate.mjs');
+  if (populated) {
+    const executor = join('packages', 'db-schema', 'scripts', 'release-executor.mjs');
+    const env = releaseEnvironment(ctx, head);
+    const phase = (name) => {
+      const output = run(process.execPath, [executor, name, '--manifest', join('install', 'release-manifest-installer.json'), '--database-contract', join('install', 'database-release-installer.json')], { cwd: ctx.soulDir, env, capture: true, label: `database release ${name}` });
+      return JSON.parse(output.trim().split('\n').at(-1));
+    };
+    log('Database schema: preflight');
+    const plan = phase('preflight');
+    if (plan.ok !== true || typeof plan.operation !== 'string' || typeof plan.status !== 'string' || typeof plan.pending_count !== 'number' || typeof plan.pending_additive_only !== 'boolean') {
+      throw fail('Database release preflight returned an unexpected result.');
+    }
+    if (plan.operation === 'upgrade' && plan.pending_additive_only === false && BACKUP_RESUMABLE_STATUSES.includes(plan.status) && plan.pending_count > 0) backupDatabase(ctx, head);
+    log('Database schema: apply');
+    phase('apply');
+    log('Database schema: verify');
+    phase('verify');
+    run(process.execPath, [migrate, 'verify'], { cwd: ctx.soulDir, env: { HANIEL_SERVICE_ENV_FILE: env.HANIEL_SERVICE_ENV_FILE, SOULSTREAM_RELEASE_ID: env.SOULSTREAM_RELEASE_ID }, capture: true, label: 'migrate verify' });
+  } else {
+    const release = `clean-${head.slice(0, 12)}`;
+    const env = {
+      DATABASE_URL: `postgresql://soulstream:${secrets.dbPassword}@127.0.0.1:${ctx.ports.postgres}/soulstream`,
+      SOULSTREAM_RELEASE_ID: release,
+      HANIEL_BACKUP_DIR: join(ctx.soulDir, '.local', 'database-release', release),
+    };
+    log('Database schema: fresh-install');
+    run(process.execPath, [migrate, 'fresh-install'], { cwd: ctx.soulDir, env, capture: true, label: 'migrate fresh-install' });
+    run(process.execPath, [migrate, 'verify'], { cwd: ctx.soulDir, env, capture: true, label: 'migrate verify' });
+  }
   psql(ctx, [], {
     db: 'soulstream',
     vars: ['owner=owner@local', 'display_name=Owner'],

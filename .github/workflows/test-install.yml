@@ -854,3 +854,137 @@ jobs:
             Remove-Item -LiteralPath (Join-Path $env:USERPROFILE $file) -Force -ErrorAction SilentlyContinue
           }
           Write-Host "Removed the stand-in user logins."
+
+  # Installs the last main commit before 177_retire_daily_pages (b6aa1a3ab, parent of the commit that added it) with that
+  # commit's own installer, then runs this commit's installer over the same folder. That pending set holds a destructive
+  # migration, so the rerun has to back the database up and apply it under the installer authority.
+  windows-upgrade-install:
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    env:
+      INSTALL_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+      UPGRADE_BASE_SHA: b6aa1a3ab983094696aac5041a20b6b5094d32e1
+      UPGRADE_FIRST_PENDING: 177_retire_daily_pages.sql
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Choose an install folder
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:LOCALAPPDATA "SoulstreamUpgrade"
+          [IO.File]::AppendAllText($env:GITHUB_ENV, "SOULSTREAM_TEST_ROOT=$root`n", [Text.UTF8Encoding]::new($false))
+          Write-Host "InstallRoot: $root"
+
+      - name: Install the Claude Code CLI first, as on a PC that already has it
+        shell: powershell
+        run: |
+          Invoke-RestMethod -UseBasicParsing "https://claude.ai/install.ps1" | Invoke-Expression
+          $claude = Join-Path $env:USERPROFILE ".local\bin\claude.exe"
+          if (-not (Test-Path -LiteralPath $claude)) { throw "The official installer did not put claude.exe at $claude." }
+
+      - name: Remove the image's PostgreSQL 17
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $service = "postgresql-x64-17"
+          $base = "C:\Program Files\PostgreSQL\17"
+          if (Get-Service -Name $service -ErrorAction SilentlyContinue) { Stop-Service -Name $service -Force }
+          $uninstaller = Join-Path $base "uninstall-postgresql.exe"
+          if (Test-Path -LiteralPath $uninstaller) {
+            Start-Process -FilePath $uninstaller -ArgumentList @("--mode", "unattended") -Wait
+          }
+          if (Get-Service -Name $service -ErrorAction SilentlyContinue) { & sc.exe delete $service | Out-Null }
+          Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item -LiteralPath "HKLM:\SOFTWARE\PostgreSQL\Installations\$service" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item -LiteralPath "HKLM:\SOFTWARE\PostgreSQL\Services\$service" -Recurse -Force -ErrorAction SilentlyContinue
+          for ($i = 0; $i -lt 30 -and (Get-Service -Name $service -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 2 }
+          if (Get-Service -Name $service -ErrorAction SilentlyContinue) { throw "$service is still registered." }
+          if (Test-Path -LiteralPath $base) { throw "$base is still there." }
+
+      - name: Install the earlier version with its own installer
+        shell: powershell
+        run: |
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Restricted -Force
+          $old = (git show "$($env:UPGRADE_BASE_SHA):install/install-windows.ps1") -join "`n"
+          if (-not $old) { throw "Cannot read install-windows.ps1 at $env:UPGRADE_BASE_SHA." }
+          & ([scriptblock]::Create($old)) -NonInteractive -Backends claude -Ref $env:UPGRADE_BASE_SHA -InstallRoot $env:SOULSTREAM_TEST_ROOT
+
+      - name: Check the earlier version is installed and the database is behind
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $soul = Join-Path $env:SOULSTREAM_TEST_ROOT "soulstream"
+          $installed = git -C $soul rev-parse HEAD
+          if ($installed -ne $env:UPGRADE_BASE_SHA) { throw "Installed $installed, expected $env:UPGRADE_BASE_SHA" }
+          $env:PGPASSWORD = (Get-Content -LiteralPath (Join-Path $env:SOULSTREAM_TEST_ROOT ".postgres-superuser-password") | Select-Object -First 1).Trim()
+          $count = & "C:\Program Files\PostgreSQL\17\bin\psql.exe" -h 127.0.0.1 -p 5432 -U postgres -d soulstream -tA -c "SELECT count(*) FROM schema_migrations WHERE migration_id = '$env:UPGRADE_FIRST_PENDING'"
+          if ("$count".Trim() -ne "0") { throw "$env:UPGRADE_FIRST_PENDING is already applied; the base commit is not behind it." }
+          Write-Host "Installed $installed; $env:UPGRADE_FIRST_PENDING is pending."
+
+      - name: Run this commit's installer over the same folder
+        shell: powershell
+        run: |
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Restricted -Force
+          $installer = Get-Content -Raw -Encoding UTF8 .\install\install-windows.ps1
+          & ([scriptblock]::Create($installer)) -NonInteractive -Backends claude -Ref $env:INSTALL_REF -InstallRoot $env:SOULSTREAM_TEST_ROOT
+
+      - name: Check the upgrade
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $soul = Join-Path $env:SOULSTREAM_TEST_ROOT "soulstream"
+          $installed = git -C $soul rev-parse HEAD
+          if ($installed -ne $env:INSTALL_REF) { throw "Installed $installed, expected $env:INSTALL_REF" }
+          $latest = (Get-ChildItem -LiteralPath .\packages\db-schema\sql\migrations -Filter "*.sql" | Sort-Object Name | Select-Object -Last 1).Name
+          $env:PGPASSWORD = (Get-Content -LiteralPath (Join-Path $env:SOULSTREAM_TEST_ROOT ".postgres-superuser-password") | Select-Object -First 1).Trim()
+          $psql = "C:\Program Files\PostgreSQL\17\bin\psql.exe"
+          foreach ($migration in @($env:UPGRADE_FIRST_PENDING, $latest)) {
+            $count = & $psql -h 127.0.0.1 -p 5432 -U postgres -d soulstream -tA -c "SELECT count(*) FROM schema_migrations WHERE migration_id = '$migration'"
+            if ("$count".Trim() -ne "1") { throw "$migration is not in the migration ledger." }
+          }
+          $newest = & $psql -h 127.0.0.1 -p 5432 -U postgres -d soulstream -tA -c "SELECT migration_id FROM schema_migrations ORDER BY ordinal DESC LIMIT 1"
+          if ("$newest".Trim() -ne $latest) { throw "The newest ledger entry is $newest, expected $latest." }
+          $dumps = @(Get-ChildItem -LiteralPath (Join-Path $soul ".local\backups") -Filter "soulstream-*.pgdump" -File -ErrorAction SilentlyContinue)
+          if ($dumps.Count -lt 1) { throw "No database backup in $soul\.local\backups." }
+          Write-Host "Upgraded to $installed; ledger ends at $latest; backup: $($dumps[0].Name)"
+          foreach ($url in @("http://127.0.0.1:5200/api/health", "http://127.0.0.1:4200/api/health", "http://127.0.0.1:4205/health")) {
+            $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 10
+            if ($response.StatusCode -ne 200) { throw "$url answered $($response.StatusCode)" }
+          }
+
+      - name: Dump logs on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          $logs = Join-Path $env:SOULSTREAM_TEST_ROOT "logs"
+          if (Test-Path $logs) {
+            foreach ($file in Get-ChildItem -LiteralPath $logs -File -Recurse) {
+              Write-Host "=== $($file.FullName) (last 200 lines) ==="
+              Get-Content -LiteralPath $file.FullName -Tail 200 -ErrorAction Continue
+            }
+          }
+
+      - name: Uninstall Soulstream
+        if: always()
+        shell: powershell
+        run: |
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Restricted -Force
+          if (Test-Path -LiteralPath $env:SOULSTREAM_TEST_ROOT) {
+            $uninstaller = Get-Content -Raw -Encoding UTF8 .\install\uninstall-windows.ps1
+            & ([scriptblock]::Create($uninstaller)) -NonInteractive -InstallRoot $env:SOULSTREAM_TEST_ROOT
+          }
