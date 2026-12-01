@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import pino from "pino";
+import { vi } from "vitest";
 
 import { AgentProfileSource } from "../../src/agent_profile_source.js";
 
@@ -77,4 +78,31 @@ export async function createSourceWithOutage(mode: "recover" | "fail" | "hang") 
   await source.initialize();
   online = false;
   return { source, firstAttempt, attempts: () => attempts };
+}
+
+/**
+ * Drives fake timers until `outcome` settles. The retry timer (1s) is armed only after the real cache file
+ * I/O of a failed attempt finishes, so each 1s step waits, on the real event loop, until one more retry timer
+ * has been armed than steps taken. A hanging request never arms a retry timer, so it is stepped unconditionally.
+ */
+export async function advanceUntilSettled(
+  outcome: PromiseLike<unknown>,
+  { mode, giveUpAfterMs = 8_000 }: { mode: "recover" | "fail" | "hang"; giveUpAfterMs?: number },
+): Promise<void> {
+  const timerCalls = vi.spyOn(globalThis, "setTimeout");
+  const retryTimersArmed = () => timerCalls.mock.calls.filter(([, delayMs]) => delayMs === 1_000).length;
+  let settled = false;
+  void Promise.resolve(outcome).then(() => { settled = true; }, () => { settled = true; });
+  const giveUpAt = performance.now() + giveUpAfterMs;
+  let steps = 0;
+  try {
+    while (!settled) {
+      if (performance.now() > giveUpAt) throw new Error("outcome did not settle");
+      if (mode === "hang" || retryTimersArmed() > steps) {
+        steps += 1;
+        await vi.advanceTimersByTimeAsync(1_000);
+      }
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+  } finally { timerCalls.mockRestore(); }
 }

@@ -1,3 +1,4 @@
+import { setTimeout as sleepReal } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import pino from "pino";
 
@@ -17,7 +18,17 @@ import {
 } from "../../src/task/task_models.js";
 import type { ModelPreset } from "@soulstream/model-catalog";
 import type { NewSessionAgentProfileSource } from "../../src/agent_profile_source.js";
-import { createSourceWithOutage, createSourceWithPendingRefresh } from "../helpers/controllable_agent_profile_source.js";
+import { advanceUntilSettled, createSourceWithOutage, createSourceWithPendingRefresh } from "../helpers/controllable_agent_profile_source.js";
+
+const profilesCacheReadDelay = vi.hoisted(() => ({ ms: 0 }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const readFile = (async (...args: Parameters<typeof actual.readFile>) => {
+    if (profilesCacheReadDelay.ms > 0 && String(args[0]).endsWith("profiles.json")) await sleepReal(profilesCacheReadDelay.ms);
+    return actual.readFile(...args);
+  }) as typeof actual.readFile;
+  return { ...actual, readFile };
+});
 import { CommandDispatchError } from "../../src/upstream/command_family.js";
 import { createSessionCommandFamily } from "../../src/upstream/session_command_family.js";
 import { createInterventionCommandFamily } from "../../src/upstream/intervention_command_family.js";
@@ -148,10 +159,12 @@ describe("TaskRuntimeCommands.createSession", () => {
     } finally { vi.useRealTimers(); }
   });
   it.each([
-    ["T1 retries after two failures", "recover"],
-    ["T2 fails after 15 seconds without using cached profiles", "fail"],
-    ["T3 stops a hanging request at 15 seconds", "hang"],
-  ] as const)("%s", async (_name, mode) => {
+    ["T1 retries after two failures", "recover", 0],
+    ["T1 retries after two failures with the profiles cache read delayed by 50ms", "recover", 50],
+    ["T2 fails after 15 seconds without using cached profiles", "fail", 0],
+    ["T3 stops a hanging request at 15 seconds", "hang", 0],
+  ] as const)("%s", async (_name, mode, cacheReadDelayMs) => {
+    profilesCacheReadDelay.ms = cacheReadDelayMs;
     const { source, firstAttempt, attempts } = await createSourceWithOutage(mode);
     const { runtime, taskManager, taskExecutor } = createRuntime({ agentProfileSource: source });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
@@ -160,10 +173,7 @@ describe("TaskRuntimeCommands.createSession", () => {
       const outcome = runtime.createSession({ agentSessionId: "sess-new", prompt: "new session", profileId: codexAgent.id })
         .then((task) => ({ task }), (error: unknown) => ({ error }));
       await firstAttempt;
-      for (let i = 0; i < (mode === "recover" ? 14 : 16); i++) {
-        await vi.advanceTimersByTimeAsync(1_000);
-        for (let j = 0; j < 5; j++) await new Promise<void>((resolve) => setImmediate(resolve));
-      }
+      await advanceUntilSettled(outcome, { mode });
       const result = await outcome;
       if (mode === "recover") {
         expect(attempts()).toBe(3);
@@ -175,7 +185,7 @@ describe("TaskRuntimeCommands.createSession", () => {
         expect(taskManager.createTask).not.toHaveBeenCalled();
         expect(taskExecutor.startNewExecution).not.toHaveBeenCalled();
       }
-    } finally { vi.useRealTimers(); }
+    } finally { vi.useRealTimers(); profilesCacheReadDelay.ms = 0; }
   });
   it("creates a task from upstream command params and starts execution with the resolved agent", async () => {
     const contextItems = [
