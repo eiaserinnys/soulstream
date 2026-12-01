@@ -174,17 +174,20 @@ export function SettingFieldWidget({
 }) {
   const { t } = useTranslation();
   const LabelElement = controlId ? "label" : "span";
+  const switchRow = field.value_type === "bool" && controlSlot === undefined;
+  const input = <FieldInput field={field} value={value} onChange={onChange} interactionBlocked={interactionBlocked} />;
   return (
     <div
       data-testid="config-field-row"
       className={cn(
-        "grid grid-cols-1 gap-2 items-start px-1 py-1.5 rounded-floor sm:grid-cols-[minmax(0,1fr)_minmax(16rem,1.2fr)]",
+        "grid gap-2 items-start px-1 py-1.5 rounded-floor",
+        switchRow ? "grid-cols-[minmax(0,1fr)_auto]" : "grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,1.2fr)]",
         className,
       )}
     >
       <div className={cn("min-w-0", field.read_only && "opacity-60")}>
-        <div className="flex items-center gap-1">
-          <LabelElement htmlFor={controlId} onClick={controlId ? focusControl(controlId) : undefined} className="text-xs font-medium text-foreground truncate">
+        <div className={cn("flex items-center gap-1", switchRow && "min-h-5")}>
+          <LabelElement htmlFor={controlId} onClick={controlId ? focusControl(controlId) : undefined} className={cn("text-xs font-medium text-foreground", switchRow ? "min-w-0 [overflow-wrap:anywhere] [word-break:var(--locale-word-break,keep-all)]" : "truncate")}>
             {field.label}
           </LabelElement>
           {!field.hot_reloadable && !field.read_only && (
@@ -200,11 +203,11 @@ export function SettingFieldWidget({
           {field.description}
         </p>
       </div>
-      {controlSlot ?? (saving === undefined ? <FieldInput field={field} value={value} onChange={onChange} interactionBlocked={interactionBlocked} /> : <div className="relative min-w-0">
-        <FieldInput field={field} value={value} onChange={onChange} interactionBlocked={interactionBlocked} />
-        {saving ? <span role="status" className="pointer-events-none absolute inset-y-0 right-0 flex items-center text-xs text-muted-foreground">{t("admin.config.saving")}</span> : null}
+      {controlSlot ?? (saving === undefined ? input : <div className={cn("relative min-w-0", switchRow && "shrink-0")}>
+        {input}
+        {saving ? <span role="status" className={cn("pointer-events-none absolute inset-y-0 flex items-center text-xs text-muted-foreground", switchRow ? "right-full mr-2 whitespace-nowrap" : "right-0")}>{t("admin.config.saving")}</span> : null}
       </div>)}
-      {statusSlot ? <div className="col-start-1 sm:col-start-2">{statusSlot}</div> : null}
+      {statusSlot ? <div className={switchRow ? "col-span-2" : "col-start-1 sm:col-start-2"}>{statusSlot}</div> : null}
     </div>
   );
 }

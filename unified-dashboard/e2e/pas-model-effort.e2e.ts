@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
 import { longModelLabel, longSessionName, openSettings, prepareShotPage, routeShotSessions, shootDialog, shotsDir, shotThemes, shotWidths } from "./pas-settings-shots";
-import { expectedSettingGroupLayout, measureSettingGroups, operateSelect, settingGroupLayout } from "./pas-settings-geometry";
+import { expectedSettingGroupLayout, expectedSwitchRowLayout, measureSettingGroups, measureSwitchRows, operateSelect, settingGroupLayout, switchRowLayout } from "./pas-settings-geometry";
 
 // 영구 세션 설정창의 기본 모델 옆 추론 강도 칸. 모든 응답은 로컬 fixture다.
 const output = shotsDir("../../../.local/tmp/card120/pas-model-effort");
@@ -327,4 +327,116 @@ test("실행 대상과 생성 폴더 행은 이웃 설정 행과 같은 2열이�
     expect(Math.max(...selectWidths) - Math.min(...selectWidths), `${width} 고르기 폭 ${selectWidths.join(",")}`).toBeLessThanOrEqual(1);
   }
   writeFileSync(path.join(output, "target-rows.json"), `${JSON.stringify(measurements, null, 2)}\n`);
+});
+
+test("표시와 모션의 스위치는 모든 폭에서 이름표와 같은 줄 오른쪽 끝이고 같은 묶음 끝선과 맞는다", async ({ browser }) => {
+  test.setTimeout(300_000);
+  const switchNames = ["캐릭터 표시", "캐릭터 움직임", "세대 구분선 표시", "Jev 후보 표시", "작업 세부 표시"];
+  const measurements: Record<string, unknown> = {};
+  for (const width of shotWidths) {
+    const context = await browser.newContext({ locale: "ko-KR", serviceWorkers: "block" });
+    const page = await context.newPage();
+    await prepareShotPage(page, width, "dark");
+    await routeShotSessions(page);
+    const dialog = await openSettings(page, "영구 에이전트 세션");
+    await dialog.locator("[data-settings-list-row]").first().click();
+    await expect(dialog.getByRole("combobox", { name: "기본 모델" })).toContainText("Claude - Opus", { timeout: 20_000 });
+    const measured = await measureSwitchRows(dialog.locator(".config-detail"));
+    measurements[`edit-${width}`] = measured;
+    expect(switchRowLayout(measured), `edit ${width}: ${JSON.stringify(measured)}`).toEqual(expectedSwitchRowLayout(switchNames));
+    await context.close();
+  }
+  writeFileSync(path.join(output, "switch-rows.json"), `${JSON.stringify(measurements, null, 2)}\n`);
+});
+
+const longSwitchLabel = "아주 긴 이름표를 가진 스위치가 좁은 폭에서도 이름표만 줄바꿈하고 스위치는 줄지 않고 같은 줄 오른쪽 끝에 남는지 보는 운영 형태 설정";
+const field = (key: string, label: string, value_type: "bool" | "str" | "int", value: string | number | boolean, description = "") => (
+  { key, field_name: key, label, description, value, value_type, sensitive: false, hot_reloadable: true, read_only: false });
+const configCategories = [
+  { name: "switches", label: "동작 스위치", fields: [
+    field("auto_resume", "중단된 세션 자동 재개", "bool", true, "서버가 다시 시작되면 중단된 세션을 이어서 실행합니다."),
+    field("notify", "알림 보내기", "bool", false),
+    field("long_label", longSwitchLabel, "bool", true, "긴 이름표 아래에 설명 글이 그대로 놓입니다."),
+    field("limit", "동시 실행 한도", "int", 4, "한 번에 실행할 세션 수입니다."),
+  ] },
+  { name: "plain", label: "일반 입력", fields: [
+    field("site_name", "사이트 이름", "str", "소울스트림", "화면 위에 보이는 이름입니다."),
+    field("limit", "동시 실행 한도", "int", 4, "한 번에 실행할 세션 수입니다."),
+  ] },
+];
+
+test("화면 캡처: 스위치 행을 쓰는 설정 화면과 스위치 없는 탭", async ({ browser }) => {
+  test.setTimeout(480_000);
+  for (const theme of shotThemes) for (const width of shotWidths) {
+    const open = async (tab: string) => {
+      const context = await browser.newContext({ locale: "ko-KR", serviceWorkers: "block" });
+      const page = await context.newPage();
+      await prepareShotPage(page, width, theme);
+      await routeShotSessions(page);
+      await page.route("**/api/config/settings", route => route.fulfill({ json: { categories: configCategories } }));
+      return { context, page, dialog: await openSettings(page, tab) };
+    };
+    for (const [name, tab] of [["switch-ops", "동작 스위치"], ["no-switch-plain", "일반 입력"], ["switch-appearance", "화면과 읽기"]] as const) {
+      const { context, page, dialog } = await open(tab);
+      await shootDialog(page, output, `${name}-${width}-${theme}`, { full: true });
+      await context.close();
+    }
+    const edit = await open("영구 에이전트 세션");
+    await edit.dialog.locator("[data-settings-list-row]").first().click();
+    const display = edit.dialog.locator('section[aria-label="표시와 모션"]');
+    await expect(display).toBeVisible({ timeout: 20_000 });
+    await display.evaluate(element => element.scrollIntoView({ block: "center" }));
+    await shootDialog(edit.page, output, `pas-edit-display-${width}-${theme}`, { full: true });
+    await edit.context.close();
+    const create = await open("영구 에이전트 세션");
+    await create.dialog.getByRole("button", { name: "새 세션" }).click();
+    await expect(create.dialog.getByRole("combobox", { name: "기본 모델" })).toContainText("Claude - Opus", { timeout: 20_000 });
+    await shootDialog(create.page, output, `pas-create-${width}-${theme}`, { full: true });
+    await create.context.close();
+  }
+});
+
+test("스위치 조작: 눌러도 초점이 스위치에 남고 Tab은 위에서 아래로 가며 창 크기를 바꿔도 배치가 다시 선다", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const switchNames = ["캐릭터 표시", "캐릭터 움직임", "세대 구분선 표시", "Jev 후보 표시", "작업 세부 표시"];
+  const context = await browser.newContext({ locale: "ko-KR", serviceWorkers: "block" });
+  const page = await context.newPage();
+  await prepareShotPage(page, 1440, "dark");
+  await routeShotSessions(page);
+  const dialog = await openSettings(page, "영구 에이전트 세션");
+  await dialog.locator("[data-settings-list-row]").first().click();
+  const switches = dialog.getByRole("switch");
+  await expect(switches).toHaveCount(5, { timeout: 20_000 });
+  const first = dialog.getByRole("switch", { name: switchNames[0], exact: true });
+  await first.scrollIntoViewIfNeeded();
+  await first.focus();
+  await page.keyboard.press("Space");
+  await expect(first).toBeFocused();
+  for (const name of switchNames.slice(1)) {
+    await page.keyboard.press("Tab");
+    await expect(dialog.getByRole("switch", { name, exact: true })).toBeFocused();
+  }
+  const restored = async (width: number) => {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(async () => JSON.stringify(switchRowLayout(await measureSwitchRows(dialog.locator(".config-detail"))))).toBe(JSON.stringify(expectedSwitchRowLayout(switchNames)));
+  };
+  await restored(360);
+  await expect(dialog.getByRole("switch", { name: switchNames.at(-1), exact: true })).toBeFocused();
+  await restored(1440);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".config-dialog:visible")).toHaveCount(0);
+  writeFileSync(path.join(output, "operations.md"), [
+    "# 조작 결과", "",
+    "| 항목 | 결과 | 근거 |", "| --- | --- | --- |",
+    "| 14 | 통과 | PAS 편집 「표시와 모션」 첫 스위치를 Space로 눌러도 초점이 그 스위치에 남았다. 스위치는 대화상자나 시트를 열지 않는다. |",
+    "| 15 | 통과 | Tab이 캐릭터 표시, 캐릭터 움직임, 세대 구분선 표시, Jev 후보 표시, 작업 세부 표시 순서로 위에서 아래로 갔고 숨은 요소로 들어가지 않았다. 설정창은 Esc로 닫혔다. |",
+    "| 16 | 통과 | 360px와 390px에서 스위치가 이름표 첫 줄과 같은 줄 오른쪽 끝에 서고 가로 넘침이 없다(switch-rows.json). 긴 이름표는 이름표만 줄바꿈하고 스위치는 줄지 않았다(switch-ops-360-*.png). |",
+    "| 17 | 해당 없음 | 저장 API와 오류 표시는 바꾸지 않았다. 스위치 행은 데이터를 기다리지 않는다. |",
+    "| 18 | 통과 | 1440에서 초점을 둔 채 360으로 줄이고 다시 1440으로 넓혀도 스위치 다섯이 그 폭의 배치로 다시 서고 초점이 유지됐다. |",
+    "", "| 대상 | 여는 법 | 첫 초점 | Enter | Esc | 닫은 뒤 초점 |", "| --- | --- | --- | --- | --- | --- |",
+    "| 없음 | 스위치 행은 대화상자, 시트, 팝오버, 메뉴, 줄 안 편집을 열지 않는다 | - | - | - | - |", "",
+    "명령: corepack pnpm -C unified-dashboard exec playwright test --config playwright.pas-model-effort.config.ts -g \"스위치\"",
+    "앱: python3 -P soul-app/scripts/visual-check/ipad_parity.py --bundle unified-dashboard/dist/assets/ios-components --out <캡처 폴더> --phase after --part pas-switches",
+    `산출물: ${output}`, "",
+  ].join("\n"));
 });
