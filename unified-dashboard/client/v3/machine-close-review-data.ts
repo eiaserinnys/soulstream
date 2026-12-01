@@ -23,8 +23,9 @@ export const mixedItems: CardCheckItem[] = [
     result: "CI가 아직 돌고 있어 봉인이 판정을 내리지 못했습니다.", check: "machine",
     verdict: verdict({ exit_code: 2, ci: { state: "pending", url: CI } }), machinePassed: false, effectiveCheck: "eye" },
   { ...base, id: 4, title: "배포 뒤 세 노드가 같은 커밋을 서빙합니다", state: "done", display: "reported",
-    result: "세 노드 모두 a3015af를 서빙합니다. 봉인이 새 파일과 그림을 표시해 눈으로 볼 항목이 됐습니다.", check: "machine",
-    verdict: verdict({ mode: "deploy", marks: [
+    result: "세 노드 모두 a3015af를 서빙합니다. 봉인이 시험 약화, 새 파일, 그림을 표시해 눈으로 볼 항목이 됐습니다.", check: "machine",
+    verdict: verdict({ mode: "deploy", marks_truncated: true, marks: [
+      { kind: "test_weakening", target: "packages/soul-ui/src/lib/pas-report-thread-core.test.ts" },
       { kind: "image", target: ".local/card2041/after-web-1440.png" },
       { kind: "new_file", target: "unified-dashboard/client/v3/CardVerdict.tsx" },
     ] }), machinePassed: false, effectiveCheck: "eye" },
@@ -87,6 +88,8 @@ export const boardCards: CardRow[] = [
   { ...cardBase, id: "c2048", number: 2048, title: marked.title, status: "review", items: [] },
   { ...cardBase, id: "c2052", number: 2052, title: longTitle.title, status: "review", items: [] },
 ];
+
+export const windowCards: CardRow[] = boardCards.map(card => card.id === closedCards[0]!.id ? { ...card, items: mixedItems.slice(0, 4) } : card);
 
 export const doneCard: CardRow = { ...mixedCard, id: "c2531-done", number: 2531, title: "봉인이 판정 JSON을 꾸러미 옆에 남깁니다", status: "done", items: closedCards[1]!.items, now: closedCards[1]!.now };
 

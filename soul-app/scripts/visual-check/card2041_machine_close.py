@@ -24,6 +24,8 @@ OUTSIDE = """() => {
   return [...document.querySelectorAll('[data-testid^="report-"], [data-testid^="card-check-item-"], [data-testid^="card-create-close-when"], [data-testid^="pas-report-rail"]')]
     .filter(el => !neighbor(el)).map(el => ({ id: el.dataset.testid, r: el.getBoundingClientRect() }))
     .filter(x => x.r.width > 0 && (x.r.left < -1 || x.r.right > innerWidth + 1)).map(x => x.id); }"""
+MARK_LEFTS = """box => ['packages/soul-ui/src/lib/pas-report-thread-core.test.ts', '.local/card2041/after-web-1440.png', 'unified-dashboard/client/v3/CardVerdict.tsx']
+  .map(path => [...box.querySelectorAll('div')].find(el => !el.childElementCount && el.textContent === path)?.getBoundingClientRect().left ?? null)"""
 FOCUS = "() => { const el = document.activeElement; return !el || el === document.body ? 'body' : (el.getAttribute('data-testid') || el.getAttribute('aria-label') || el.tagName); }"
 
 
@@ -115,6 +117,8 @@ def main() -> int:
                     run.operations[f'{area}-{frame_id}-focus-after-chip'] = page.evaluate(FOCUS)
                     page.get_by_test_id('card-check-item-4-verdict-details').first.scroll_into_view_if_needed()
                     run.shot(page, f'{area}-chip', frame_id)
+                    lefts = page.get_by_test_id('card-check-item-4-verdict-details').first.evaluate(MARK_LEFTS)
+                    run.check(f'{area}-{frame_id}-marks-one-start-line', None not in lefts and max(lefts) - min(lefts) <= 1, lefts)
                 if state == 'done':
                     for text in ('모두 확인함', '캡처 없음'):
                         count = page.get_by_text(text).count()

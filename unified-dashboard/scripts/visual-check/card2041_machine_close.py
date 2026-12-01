@@ -3,6 +3,7 @@
 
 실행: python3 -P unified-dashboard/scripts/visual-check/card2041_machine_close.py <출력 폴더> --serve
 서버가 이미 있으면 --serve를 빼고 --base로 주소를 준다. --only capture는 캡처만, --only operate는 조작 확인만 돌린다.
+--only layout은 인라인 판과 말풍선 판의 높이, 펼친 목록의 시작선과 끝선, 보고 창의 판정 칩 색, 표시 목록의 경로 시작선을 잰다.
 --only unchanged는 등급과 판정이 없는 기존 표본(판, 보고 창, 확인 항목)과 발주 창을 찍는다. 이 갈래는 변경 전 코드에서도 돌아 두 출력의 화소를 비교할 수 있다.
 시간이 걸리면 --scenes create,deck,items,window 와 --widths 1440,360 으로 나눠 돌린다.
 부품 검수 창(/components)의 표본을 쓰며 API는 가로채 가짜 응답을 준다.
@@ -31,12 +32,26 @@ FOCUS = '''() => { const el = document.activeElement; if (!el || el === document
   return {tag: el.tagName, role: el.getAttribute('role'), label: el.getAttribute('aria-label'), text: (el.textContent || '').trim().slice(0, 60), testid: el.closest('[data-testid]')?.dataset.testid}; }'''
 
 
+MEASURE = '''() => { const d = document.querySelector('[data-testid=machine-close-deck] .pas-report'), h = d.querySelector('.pas-machine-closed-head'), l = d.querySelector('.pas-machine-closed-list');
+  const r = el => el.getBoundingClientRect();
+  return {deck: r(d).height, deckBottom: r(d).bottom, headBottom: r(h).bottom, natural: (l ? l.scrollHeight : 0) + r(h).height, cap: parseFloat(getComputedStyle(d).maxHeight),
+    listClient: l ? l.clientHeight : null, listScroll: l ? l.scrollHeight : null, listOverflow: l ? getComputedStyle(l).overflowY : null}; }'''
+TEXT_LEFT = '''el => { const range = document.createRange(); range.selectNodeContents(el); return range.getClientRects()[0].left; }'''
+CHIP_STYLE = '''el => { const s = getComputedStyle(el); return {state: el.closest('.v3-card-check-item-verdict').dataset.verdict, background: s.backgroundColor, color: s.color, cursor: s.cursor, border: s.borderTopWidth}; }'''
+CHIP_EXPANDED = '''el => getComputedStyle(el).boxShadow'''
+CHIP_FOCUS = '''el => { const s = getComputedStyle(el); return [s.outlineStyle, s.outlineWidth, s.outlineOffset, el.matches(':focus-visible')]; }'''
+LINK_STYLE = '''el => { const s = getComputedStyle(el); return [s.display, s.borderTopWidth, s.borderTopLeftRadius, s.backgroundColor, s.color, s.height, s.columnGap]; }'''
+MARK_LINES = '''ul => ({lefts: [...ul.querySelectorAll('li > span')].flatMap(span => { const range = document.createRange(); range.selectNodeContents(span); return [...range.getClientRects()].map(r => r.left); }),
+  more: ul.querySelector('.v3-card-check-item-marks-more').getBoundingClientRect().width, list: ul.getBoundingClientRect().width,
+  weakening: [getComputedStyle(ul.querySelector('li[data-mark=test_weakening] strong')).color, getComputedStyle(ul.querySelector('li[data-mark=test_weakening] strong')).fontWeight]})'''
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument('output', type=Path)
     parser.add_argument('--base', default='http://127.0.0.1:5191')
     parser.add_argument('--serve', action='store_true')
-    parser.add_argument('--only', choices=['capture', 'operate', 'unchanged'])
+    parser.add_argument('--only', choices=['capture', 'operate', 'layout', 'unchanged'])
     parser.add_argument('--scenes', default='create,deck,items,window')
     parser.add_argument('--widths', default='1440,360')
     args = parser.parse_args()
@@ -193,6 +208,125 @@ def main() -> int:
                         shot(page, f'window-{label}-open')
                         layout(page, f'window-{label}-open')
                         page.context.close()
+
+            if args.only in (None, 'layout'):
+                deck_box = f'{deck} .pas-report'
+                for state in ['only', 'normal', 'long']:
+                    for height in [900, 560]:
+                        name = f'inline-{state}-{height}'
+                        page = open_page(f'?sample=machine-close&state={state}', 360, height)
+                        toggle = page.locator(fold)
+                        toggle.wait_for()
+                        page.wait_for_timeout(800)
+                        collapsed = page.locator(deck_box).bounding_box()['height']
+                        toggle.click()
+                        page.wait_for_timeout(800)
+                        m = page.evaluate(MEASURE)
+                        check(f'{name}-fold-inside', m['headBottom'] <= m['deckBottom'] + 0.5, m)
+                        check(f'{name}-height', abs(m['deck'] - min(m['natural'] + 2, m['cap'])) <= 1.5, m)
+                        if m['natural'] + 2 > m['cap']:
+                            check(f'{name}-list-scrolls', m['listScroll'] > m['listClient'] and m['listOverflow'] == 'auto', m)
+                        shot(page, f'{name}-expanded')
+                        page.locator('.pas-machine-closed-row .pas-report-expand').first.click()
+                        page.wait_for_timeout(1500)
+                        m = page.evaluate(MEASURE)
+                        check(f'{name}-row-fold-inside', m['headBottom'] <= m['deckBottom'] + 0.5, m)
+                        shot(page, f'{name}-row')
+                        toggle.click()
+                        page.wait_for_timeout(800)
+                        m = page.evaluate(MEASURE)
+                        check(f'{name}-held-fold-at-bottom', abs(m['deckBottom'] - m['headBottom']) <= 1.5, m)
+                        shot(page, f'{name}-held')
+                        page.mouse.move(1, 1)
+                        page.wait_for_timeout(800)
+                        released = page.locator(deck_box).bounding_box()['height']
+                        check(f'{name}-released-collapsed', abs(released - collapsed) <= 1, [collapsed, released])
+                        page.context.close()
+                for state, expected in [('normal', [337, 484, 337]), ('only', [46, 484, 46])]:
+                    page = open_page(f'?sample=machine-close&state={state}', 1440)
+                    toggle = page.locator(fold)
+                    toggle.wait_for()
+                    page.wait_for_timeout(800)
+                    heights = [round(page.locator(deck_box).bounding_box()['height'])]
+                    for _ in range(2):
+                        toggle.click()
+                        page.wait_for_timeout(800)
+                        heights.append(round(page.locator(deck_box).bounding_box()['height']))
+                    check(f'bubble-{state}-heights', heights == expected, heights)
+                    page.context.close()
+                for width, label in widths:
+                    for theme in ['light', 'dark']:
+                        page = open_page('?sample=machine-close&state=normal', width, theme=theme)
+                        toggle = page.locator(fold)
+                        toggle.wait_for()
+                        page.wait_for_timeout(800)
+                        sheet_title = page.locator(f'{deck} .pas-report-sheet[data-current=true] .pas-report-title').evaluate(TEXT_LEFT)
+                        toggle.click()
+                        page.wait_for_timeout(800)
+                        lefts = {'fold-icon': page.locator('.pas-machine-closed-head .v3-card-confirmed-icon svg').bounding_box()['x'], 'sheet-title': sheet_title,
+                                 'row-title': page.locator('.pas-machine-closed-row .pas-report-title').first.evaluate(TEXT_LEFT),
+                                 'row-number': page.locator('.pas-machine-closed-row .pas-report-card').first.bounding_box()['x'],
+                                 'row-context': page.locator('.pas-machine-closed-row .pas-report-context').first.evaluate(TEXT_LEFT)}
+                        check(f'edges-{label}-{theme}-left', max(lefts.values()) - min(lefts.values()) <= 1, lefts)
+                        window_box = page.locator('.pas-machine-closed-row .pas-report-window').first.bounding_box()
+                        chevron = page.locator('.pas-machine-closed-head .v3-folded-toggle > svg').bounding_box()
+                        rights = {'expand-button': window_box['x'] + window_box['width'], 'fold-chevron': chevron['x'] + chevron['width']}
+                        check(f'edges-{label}-{theme}-right', abs(rights['expand-button'] - rights['fold-chevron']) <= 1, rights)
+                        shot(page, f'edges-{label}-{theme}', deck_box)
+                        page.context.close()
+                for width, label in widths:
+                    page = open_page('?sample=machine-close&scene=items&state=mixed', width, 1200)
+                    page.get_by_test_id('machine-close-items').wait_for()
+                    page.wait_for_timeout(800)
+                    chips = page.locator('[data-testid=machine-close-items] .v3-card-check-item-verdict button[data-slot="status-chip"]')
+                    reference = {style['state']: style for style in (chips.nth(i).evaluate(CHIP_STYLE) for i in range(chips.count()))}
+                    first = chips.first
+                    first.click()
+                    page.wait_for_timeout(300)
+                    reference_expanded = first.evaluate(CHIP_EXPANDED)
+                    reference_link = page.locator('[data-testid=machine-close-items] .v3-card-check-item-verdict a[data-ci]').first.evaluate(LINK_STYLE)
+                    first.focus()
+                    page.keyboard.press('Shift+Tab')
+                    page.keyboard.press('Tab')
+                    reference_focus = first.evaluate(CHIP_FOCUS)
+                    fourth = page.locator('.v3-card-check-item-row[data-item-id="4"]')
+                    fourth.locator('button[data-slot="status-chip"]').click()
+                    page.wait_for_timeout(300)
+                    lines = page.locator('.v3-card-check-item-marks').last.evaluate(MARK_LINES)
+                    check(f'marks-{label}-one-start-line', max(lines['lefts']) - min(lines['lefts']) <= 1, lines)
+                    check(f'marks-{label}-more-full-width', abs(lines['more'] - lines['list']) <= 1, lines)
+                    results[f'marks-{label}-weakening'] = lines['weakening']
+                    shot(page, f'marks-{label}', '.v3-card-check-item-marks >> xpath=ancestor::div[contains(@class,"v3-card-check-item-shell")]')
+                    page.context.close()
+                    page = open_page('?sample=machine-close&scene=window', width)
+                    section = page.get_by_test_id('pas-rt-machine-closed')
+                    if width == 360:
+                        page.get_by_test_id('pas-rt-rail').wait_for(state='attached')
+                        if not section.is_visible():
+                            page.locator('.pas-rt-rail-toggle button').click()
+                    section.locator('.v3-folded-toggle').wait_for()
+                    page.wait_for_function("() => document.activeElement?.closest('[role=dialog]')")
+                    page.wait_for_timeout(600)
+                    section.locator('.v3-folded-toggle').click()
+                    section.locator('.pas-rt-rail-item').first.click()
+                    window_chips = page.locator('[data-testid=pas-report-thread-dialog] .v3-card-check-item-verdict button[data-slot="status-chip"]')
+                    window_chips.nth(3).wait_for()
+                    page.wait_for_timeout(1500)
+                    styles = {style['state']: style for style in (window_chips.nth(i).evaluate(CHIP_STYLE) for i in range(window_chips.count()))}
+                    check(f'window-{label}-chip-colors', len(styles) == 4 and styles == reference, {'window': styles, 'board': reference})
+                    window_first = window_chips.first
+                    window_first.scroll_into_view_if_needed()
+                    window_first.click()
+                    page.wait_for_timeout(300)
+                    check(f'window-{label}-chip-expanded-border', window_first.evaluate(CHIP_EXPANDED) == reference_expanded, [window_first.evaluate(CHIP_EXPANDED), reference_expanded])
+                    window_link = page.locator('[data-testid=pas-report-thread-dialog] .v3-card-check-item-verdict a[data-ci]').first.evaluate(LINK_STYLE)
+                    check(f'window-{label}-ci-link', window_link == reference_link, {'window': window_link, 'board': reference_link})
+                    window_first.focus()
+                    page.keyboard.press('Shift+Tab')
+                    page.keyboard.press('Tab')
+                    check(f'window-{label}-chip-focus', window_first.evaluate(CHIP_FOCUS) == reference_focus, [window_first.evaluate(CHIP_FOCUS), reference_focus])
+                    shot(page, f'window-chips-{label}')
+                    page.context.close()
 
             if args.only in (None, 'operate'):
                 for width, label in widths:

@@ -26,6 +26,7 @@ export function CardItemVerdict({ cardId, item }: { cardId: string; item: CardCh
   const styles = useMemo(() => makeStyles(t), [t]);
   const openContentLink = useOpenContentLink({ type: 'card', id: cardId });
   const [open, setOpen] = useState(false);
+  const [markKindWidth, setMarkKindWidth] = useState(0);
   const state = verdictChipState(item);
   if (!state || !item.verdict) return null;
   const verdict = item.verdict;
@@ -43,7 +44,8 @@ export function CardItemVerdict({ cardId, item }: { cardId: string; item: CardCh
       onPress={() => setOpen(value => !value)} />
     {open ? <View testID={`card-check-item-${item.id}-verdict-details`} style={styles.details}>
       {marks.map((mark, index) => <View key={`${mark.kind}:${index}`} style={styles.markRow}>
-        <Text style={[styles.markKind, mark.kind === 'test_weakening' && { color: t.colors.statusError }]}>{translate(`cards:marks.${mark.kind}`)}</Text>
+        <Text onLayout={({ nativeEvent }) => { const width = Math.ceil(nativeEvent.layout.width); setMarkKindWidth(widest => Math.max(widest, width)); }}
+          style={[styles.markKind, { minWidth: markKindWidth }, mark.kind === 'test_weakening' && { color: t.colors.statusError }]}>{translate(`cards:marks.${mark.kind}`)}</Text>
         <Text selectable lineBreakStrategyIOS="hangul-word" style={styles.markTarget}>{mark.target}</Text>
       </View>)}
       {verdict.marks_truncated ? <Text style={styles.spec}>{translate('cards:verdict.truncated')}</Text> : null}

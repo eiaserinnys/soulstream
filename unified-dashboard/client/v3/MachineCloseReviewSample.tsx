@@ -14,7 +14,7 @@ import { PasReportThreadReport } from "./pas-report-thread/PasReportThreadReport
 import { buildPasThreadFixture } from "./pas-report-thread/pas-report-thread-fixtures";
 import { usePersistentCardCompletion } from "./usePersistentCardCompletion";
 import { REPORT_BUBBLE_MINIMUM_HEIGHT } from "./use-persistent-session-geometry";
-import { boardCards, deckStates, doneCard, machineClosed, mixedCard, plainCard, type DeckState } from "./machine-close-review-data";
+import { boardCards, deckStates, doneCard, machineClosed, mixedCard, plainCard, windowCards, type DeckState } from "./machine-close-review-data";
 import "./persistent-session-screen.css";
 import "./v3-card-check-items.css";
 
@@ -22,25 +22,25 @@ export type MachineCloseScene = "deck" | "items" | "window" | "error";
 export type MachineCloseItems = "mixed" | "plain" | "done";
 
 export function MachineCloseReviewSample({ scene = "deck", state = "normal" }: { scene?: MachineCloseScene; state?: string }) {
-  useBoardCardSample(scene === "error");
+  useBoardCardSample(scene === "error", scene === "window" ? windowCards : boardCards);
   if (scene === "items") return <ItemsSample card={state === "plain" ? plainCard : state === "done" ? doneCard : mixedCard} />;
   if (scene === "window") return <WindowSample />;
   return <DeckSample state={state in deckStates ? state as DeckState : "normal"} />;
 }
 
-function useBoardCardSample(failing: boolean) {
+function useBoardCardSample(failing: boolean, cards: typeof boardCards) {
   useLayoutEffect(() => {
-    useCardStore.getState().putCards(boardCards);
+    useCardStore.getState().putCards(cards);
     const original = window.fetch;
     window.fetch = async (input, init) => {
       const url = new URL(typeof input === "string" ? input : input instanceof Request ? input.url : String(input), window.location.origin);
-      const card = boardCards.find(row => url.pathname === `/api/cards/${row.id}`);
+      const card = cards.find(row => url.pathname === `/api/cards/${row.id}`);
       if (card && failing) return new Response(JSON.stringify({ detail: "sample failure" }), { status: 503, headers: { "Content-Type": "application/json" } });
       if (!card || (init?.method ?? "GET").toUpperCase() !== "GET") return original(input, init);
       return new Response(JSON.stringify({ ...reviewDetail, card, reports: [], comments: [], notes: [], nowHistory: [] }), { headers: { "Content-Type": "application/json" } });
     };
     return () => { window.fetch = original; };
-  }, [failing]);
+  }, [failing, cards]);
 }
 
 function ItemsSample({ card }: { card: CardRow }) {
@@ -56,12 +56,13 @@ function DeckSample({ state }: { state: DeckState }) {
   const sessionId = `machine-close-${state}`;
   const data = deckStates[state];
   const [wide] = useState(() => window.matchMedia("(min-width: 768px)").matches);
+  const [inlineMaxHeight] = useState(() => window.innerHeight - 76);
   const [target, setTarget] = useState<HTMLDivElement | null>(null);
   const layout = calculatePersistentSessionLayout({ app: { left: 0, top: 0, width: 1440, height: 900 }, header: { left: 0, top: 0, width: 1440, height: 76 }, main: { left: 460, top: 76, width: 520, height: 792 }, baselineBottom: 868, inputRowHeight: 32, rowBottomGap: 4, pointerFine: true, showCharacter: true, phoneConfigured: false, reportBubble: { widthScale: 0.8, minimumHeight: REPORT_BUBBLE_MINIMUM_HEIGHT } });
   const seat: ReportBubbleSeat = { target, layout: layout.reportBubble, body: layout.body };
   const completion = usePersistentCardCompletion(() => undefined);
   const fixture = useRef(buildPasThreadFixture());
-  const deck = <PersistentReportDeck sessionId={sessionId} seat={wide ? seat : undefined} notify={() => {}} focusInput={() => {}}
+  const deck = <PersistentReportDeck sessionId={sessionId} seat={wide ? seat : { target: null, layout: null, body: null, inlineMaxHeight }} notify={() => {}} focusInput={() => {}}
     dismissReport={async () => {}} completion={completion} machineClosed={data.closed}
     transport={async () => ({ ok: true, delivered: true, reason: null, consumeWhen: null })}
     renderQuestion={pasCardQuestion} renderCardStatus={entry => <PasCardExpansionStatus entry={entry} />}
