@@ -231,7 +231,7 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/instal
 | `-Backends` | `claude,codex` | 설정할 코딩 에이전트. Windows는 Antigravity를 지원하지 않습니다 |
 | `-PublicUrl`, `-AtomPublicUrl` | `http://127.0.0.1:5200`, `http://127.0.0.1:4200` | 리버스 프록시처럼 기본 주소와 다른 곳에서 대시보드와 atom을 열 때 쓸 주소입니다. 각각 경로 없는 `http://` 또는 `https://` 오리진을 지정하세요. 서버는 계속 `5200`과 `4200`에서 연결을 받습니다 |
 | `-Ref`, `-AtomRef` | `main` | Soulstream과 atom의 브랜치, 태그 또는 커밋 |
-| `-PostgresPassword` | 없음 | 기존 PostgreSQL 17의 슈퍼유저 비밀번호 |
+| `-PostgresPassword` | 없음 | PostgreSQL 17의 슈퍼유저 비밀번호. 기존 서비스가 있으면 이 값으로 로그인합니다. 설치기가 PostgreSQL을 직접 설치할 때는 이 값으로 설정합니다(한 줄의 인쇄 가능한 ASCII만 가능하며, 다른 값이면 설치를 시작하기 전에 멈춥니다). 없으면 무작위 비밀번호를 만듭니다 |
 | `-AdminPasswordFile` | 없음 | 관리자 비밀번호가 든 한 줄짜리 파일. 생략하면 비밀번호를 생성합니다 |
 | `-Lang` | 저장하거나 감지한 언어 | 전체 설치에 사용할 [설치 언어](#installer-language) |
 | `-NonInteractive` | 꺼짐 | 입력을 묻지 않습니다 |
@@ -239,13 +239,13 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/instal
 설치 항목은 다음과 같습니다.
 
 - `winget`으로 설치하는 누락 도구. Node.js 22.5 이상, Git, Python 3.11 이상, pnpm `10.32.1`입니다.
-- PostgreSQL 17. 기존 `postgresql-x64-17` 서비스가 있으면 사용하고 자동 시작을 설정합니다. 없으면 `localhost`에서만 연결을 받도록 설치하고 슈퍼유저 비밀번호를 `<InstallRoot>\.postgres-superuser-password`에 저장합니다.
+- PostgreSQL 17. 기존 `postgresql-x64-17` 서비스가 있으면 사용하고 자동 시작을 설정합니다. 없으면 `localhost`에서만 연결을 받도록 설치하고 슈퍼유저 비밀번호를 `<InstallRoot>\.postgres-superuser-password`에 저장합니다. 비밀번호는 `winget` 명령줄이 아니라 임시 파일로 PostgreSQL 설치기에 전달하며, `<InstallRoot>\logs`의 설치기 로그 사본에서는 가립니다. `-PostgresPassword` 없이 기존 설치를 다시 설치하면 이 파일, 그다음 `%USERPROFILE%\.soulstream-postgres-superuser-password`(아래 제거 참고) 순으로 비밀번호를 읽습니다.
 - `soulstream`과 `atom` 데이터베이스 및 `soulstream` 역할.
 - `<InstallRoot>\soulstream`과 `<InstallRoot>\atom`에 소스에서 빌드한 Soulstream과 atom. 에이전트 작업 공간은 `<InstallRoot>\workspace`입니다.
 - 선택했고 아직 설치하지 않은 Claude Code CLI (공식 Windows 설치기)와 Codex CLI (`npm install -g @openai/codex`). 기존 CLI와 사용자 폴더 설정은 보존합니다. Claude 설치기는 `claude.exe`를 `%USERPROFILE%\.local\bin`에 두며 `PATH`에 추가하지 않습니다. 워커는 해당 위치에서 찾고 사용자 `PATH`는 그대로입니다. 선택한 CLI가 여전히 없으면 설치를 중단하고 CLI 설치 방법이나 `-Backends`에서 제외하는 방법을 표시합니다.
 - `<InstallRoot>\venv`의 [Haniel](https://github.com/eiaserinnys/haniel). atom (`4200`), 오케스트레이터 (`5200`), 워커를 세 서비스로 실행합니다. 모두 `127.0.0.1`에서만 연결을 받습니다. 포트가 이미 사용 중이면 사용 중인 프로그램을 표시하고 중단합니다.
 
-설치가 끝나면 `http://127.0.0.1:5200`을 열고 관리자 비밀번호로 로그인하세요. 비밀번호는 끝에 표시되며 `<InstallRoot>\soulstream\.admin-password`에 저장됩니다. atom은 같은 비밀번호로 `http://127.0.0.1:4200`에서 열립니다. atom 대시보드 빌드가 실패하면 atom API는 계속 동작하고 Soulstream 대시보드는 atom 링크를 숨깁니다. 설치기는 이 사실을 Notes에 표시합니다.
+설치가 끝나면 `http://127.0.0.1:5200`을 열고 관리자 비밀번호로 로그인하세요. 비밀번호는 화면에 표시하지 않고, 설치기가 저장 파일 `<InstallRoot>\soulstream\.admin-password`의 경로를 알려 줍니다. atom은 같은 비밀번호로 `http://127.0.0.1:4200`에서 열립니다. atom 대시보드 빌드가 실패하면 atom API는 계속 동작하고 Soulstream 대시보드는 atom 링크를 숨깁니다. 설치기는 이 사실을 Notes에 표시합니다.
 
 Soulstream은 `<InstallRoot>\agent-home`에 Claude와 Codex 로그인 정보를 따로 보관하므로 사용자의 Claude Code 및 Codex CLI 로그인은 그대로입니다. 설치 후 대시보드에서 한 번 로그인하세요. 코딩 에이전트를 연결하려면 **설정 → 코딩 에이전트 연결**을 여세요. Claude 행을 펼쳐 **계정 추가**를 누르세요. Codex는 대시보드에 표시되는 URL을 열어 일회용 코드를 입력하세요.
 
@@ -261,7 +261,7 @@ Windows에서는 세션 격리가 꺼져 있으며 세션은 별도 러너가 �
 & ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/uninstall-windows.ps1')))
 ```
 
-제거기는 예약 작업과 관련 프로세스를 멈추고 삭제한 뒤 `soulstream`과 `atom` 데이터베이스, `soulstream` 역할, 설치 폴더를 삭제합니다. PostgreSQL과 코딩 에이전트 CLI는 남습니다. 제거기는 설치 폴더에 `.soulstream-windows-install` 표시가 있을 때만 작동하므로 `%LOCALAPPDATA%\Soulstream`의 Soulstream 데스크톱 앱은 보존됩니다.
+제거기는 예약 작업과 관련 프로세스를 멈추고 삭제한 뒤 `soulstream`과 `atom` 데이터베이스, `soulstream` 역할, 설치 폴더를 삭제합니다. PostgreSQL과 코딩 에이전트 CLI는 남습니다. 설치 폴더를 지우기 전에 PostgreSQL 슈퍼유저 비밀번호 파일을 `%USERPROFILE%\.soulstream-postgres-superuser-password`(현재 사용자만 읽기)로 옮기고 비밀번호가 아니라 이 경로만 표시하며, 다음 설치가 여기서 읽습니다. 제거기는 설치 폴더에 `.soulstream-windows-install` 표시가 있을 때만 작동하므로 `%LOCALAPPDATA%\Soulstream`의 Soulstream 데스크톱 앱은 보존됩니다.
 
 로그는 `<InstallRoot>\logs`에 있습니다. `haniel.log`, `haniel.out.log`, `haniel.err.log`와 각 서비스 로그 (`atom.log`, `orch.log`, `worker.log`)가 있습니다. 단계가 실패하면 설치기가 관련 로그 끝부분을 출력합니다.
 

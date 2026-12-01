@@ -220,7 +220,7 @@ The installer follows the `main` channel of Soulstream and atom.
 | `-Backends` | `claude,codex` | Coding agents to set up. Antigravity is not supported on Windows |
 | `-PublicUrl`, `-AtomPublicUrl` | `http://127.0.0.1:5200`, `http://127.0.0.1:4200` | Addresses the browser opens the dashboard and atom at, when they differ from the defaults (a reverse proxy you set up yourself, for example). Each is an `http://` or `https://` origin without a path. The servers still listen on `5200` and `4200` |
 | `-Ref`, `-AtomRef` | `main` | Branch, tag, or commit of Soulstream and atom |
-| `-PostgresPassword` | none | Superuser password of an existing PostgreSQL 17 |
+| `-PostgresPassword` | none | Superuser password of PostgreSQL 17. With an existing service, the installer signs in with it. When the installer installs PostgreSQL itself, it sets this value (one line of printable ASCII; anything else stops the install before it starts). Without it, a random password is generated |
 | `-AdminPasswordFile` | none | Single-line file with the administrator password. Without it, one is generated |
 | `-Lang` | Saved or detected language | [Installer language](#installer-language) for the full installation |
 | `-NonInteractive` | off | Never prompt |
@@ -228,13 +228,13 @@ The installer follows the `main` channel of Soulstream and atom.
 What it installs:
 
 - Missing tools through `winget`: Node.js 22.5 or newer, Git, Python 3.11 or newer, and pnpm `10.32.1`.
-- PostgreSQL 17. An existing `postgresql-x64-17` service is used and set to start automatically. If there is none, the installer installs it on `localhost` only and keeps the superuser password in `<InstallRoot>\.postgres-superuser-password`.
+- PostgreSQL 17. An existing `postgresql-x64-17` service is used and set to start automatically. If there is none, the installer installs it on `localhost` only and keeps the superuser password in `<InstallRoot>\.postgres-superuser-password`. The password is passed to the PostgreSQL installer in a temporary file, never on the `winget` command line, and the installer log copy in `<InstallRoot>\logs` has it masked. An existing installation without `-PostgresPassword` reads the password from that file, then from `%USERPROFILE%\.soulstream-postgres-superuser-password` (see the removal below).
 - The `soulstream` and `atom` databases and the `soulstream` role.
 - Soulstream and atom under `<InstallRoot>\soulstream` and `<InstallRoot>\atom`, built from source. The agent workspace is `<InstallRoot>\workspace`.
 - The Claude Code CLI (official Windows installer) and the Codex CLI (`npm install -g @openai/codex`) if you selected them and they are missing. Existing CLIs and their settings in your user folder are not touched. The Claude installer puts `claude.exe` in `%USERPROFILE%\.local\bin` without adding it to `PATH`; the worker finds it there, and your `PATH` is not changed. If a selected CLI is still missing, the installer stops and tells you how to install it or leave it out with `-Backends`.
 - [Haniel](https://github.com/eiaserinnys/haniel) in `<InstallRoot>\venv`, running atom (`4200`), the orchestrator (`5200`), and the worker as three services. Everything listens on `127.0.0.1` only. If a port is taken, the installer tells you which program holds it and stops.
 
-After it finishes, open `http://127.0.0.1:5200` and sign in with the administrator password. The password is printed at the end and saved in `<InstallRoot>\soulstream\.admin-password`. Atom is at `http://127.0.0.1:4200` with the same password. If the atom dashboard does not build, atom still serves its API, the dashboard hides its atom link, and the installer lists this under Notes.
+After it finishes, open `http://127.0.0.1:5200` and sign in with the administrator password. The password is not printed; the installer names the file it is saved in, `<InstallRoot>\soulstream\.admin-password`. Atom is at `http://127.0.0.1:4200` with the same password. If the atom dashboard does not build, atom still serves its API, the dashboard hides its atom link, and the installer lists this under Notes.
 
 Soulstream keeps its own Claude and Codex logins in `<InstallRoot>\agent-home` and does not use or change the logins of your Claude Code and Codex CLIs. So after installing, sign in once in the dashboard. To connect a coding agent, open **Settings → Coding agent logins** in the dashboard. For Claude, expand the row and choose **Add**. For Codex, open the URL the dashboard shows and enter the one-time code.
 
@@ -250,7 +250,7 @@ To remove it, run this in an elevated PowerShell. Add `-InstallRoot <folder>` if
 & ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/uninstall-windows.ps1')))
 ```
 
-This stops and deletes the task and its processes, drops the `soulstream` and `atom` databases and the `soulstream` role, and deletes the install folder. PostgreSQL and the coding agent CLIs stay installed. The installer marks its folder with a `.soulstream-windows-install` file; without that file the uninstaller removes nothing, so the Soulstream desktop app in `%LOCALAPPDATA%\Soulstream` is never touched.
+This stops and deletes the task and its processes, drops the `soulstream` and `atom` databases and the `soulstream` role, and deletes the install folder. PostgreSQL and the coding agent CLIs stay installed. Before the folder goes, the uninstaller moves the PostgreSQL superuser password file to `%USERPROFILE%\.soulstream-postgres-superuser-password` (readable only by you) and prints that path, not the password; the next install reads it from there. The installer marks its folder with a `.soulstream-windows-install` file; without that file the uninstaller removes nothing, so the Soulstream desktop app in `%LOCALAPPDATA%\Soulstream` is never touched.
 
 Logs are in `<InstallRoot>\logs`: `haniel.log`, `haniel.out.log`, `haniel.err.log`, and one file per service (`atom.log`, `orch.log`, `worker.log`). When a step fails, the installer prints the end of the relevant log.
 

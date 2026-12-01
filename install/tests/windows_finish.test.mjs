@@ -4,7 +4,8 @@ import { createServer } from 'node:http';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { waitAndCreateWorkspace } from '../windows/finish.mjs';
+import { installSummary, waitAndCreateWorkspace } from '../windows/finish.mjs';
+import { readInstallerText } from '../seed/locales/installer-text.mjs';
 
 const COOKIE = 'soul_dashboard_auth=fake-finish-session';
 
@@ -78,4 +79,40 @@ test('finish keeps going when the server refuses the daily review job', async ()
     await waitAndCreateWorkspace(context(dir, orch.port));
     assert.equal(orch.jobs.size, 0);
   } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+const LANGUAGES = ['ko', 'en', 'ja', 'zh-Hans'];
+const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort().join(',');
+
+const summaryData = {
+  head: 'abc123def456',
+  backends: ['claude', 'codex'],
+  soulstreamUrl: 'http://127.0.0.1:5200',
+  atomUrl: 'http://127.0.0.1:4200',
+  atomDashboard: true,
+  adminPasswordFile: 'C:\\Soul\\soulstream\\.admin-password',
+  notes: [],
+  confirmed: true,
+  removeCommand: "& ([scriptblock]::Create((irm 'https://example.invalid/uninstall-windows.ps1')))",
+};
+
+test('the install summary in ja uses the ja table, names the admin password file and has no English sentence frame', () => {
+  const table = readInstallerText('ja').finish;
+  const text = installSummary('ja', summaryData).join('\n');
+  assert.ok(text.includes(table.remove), 'the removal sentence comes from the ja table');
+  assert.ok(text.includes(table.presetsConfirmed), 'the preset sentence comes from the ja table');
+  assert.ok(text.includes(summaryData.adminPasswordFile));
+  assert.match(text, /\p{Script=Hiragana}/u);
+  for (const english of ['Password for both', 'Installed ', 'To remove it', 'Login:', 'Model presets are confirmed']) {
+    assert.ok(!text.includes(english), `English frame "${english}" must not appear`);
+  }
+});
+
+test('the four installer tables have the same finish keys and placeholders', () => {
+  const [first, ...others] = LANGUAGES.map((lang) => readInstallerText(lang).finish);
+  assert.ok(Object.keys(first).length > 0);
+  for (const table of others) {
+    assert.deepEqual(Object.keys(table).sort(), Object.keys(first).sort());
+    for (const key of Object.keys(first)) assert.equal(placeholders(table[key]), placeholders(first[key]), key);
+  }
 });

@@ -231,7 +231,7 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/instal
 | `-Backends` | `claude,codex` | セットアップするコーディングエージェント。WindowsはAntigravityに対応していません |
 | `-PublicUrl`、`-AtomPublicUrl` | `http://127.0.0.1:5200`、`http://127.0.0.1:4200` | リバースプロキシなど、既定とは異なるアドレスでダッシュボードとatomを開く場合に指定します。それぞれパスを含まない`http://`または`https://`のオリジンです。サーバーは引き続き`5200`と`4200`で接続を受け付けます |
 | `-Ref`、`-AtomRef` | `main` | Soulstreamとatomのブランチ、タグまたはコミット |
-| `-PostgresPassword` | なし | 既存のPostgreSQL 17のスーパーユーザーパスワード |
+| `-PostgresPassword` | なし | PostgreSQL 17のスーパーユーザーパスワード。既存のサービスがあればこの値でサインインします。インストーラーがPostgreSQLをインストールする場合はこの値を設定します（1行の印字可能なASCII文字のみ。それ以外はインストールを始める前に中断します）。省略するとランダムなパスワードを生成します |
 | `-AdminPasswordFile` | なし | 管理者パスワードを記載した1行のファイル。省略するとパスワードを生成します |
 | `-Lang` | 保存済みまたは検出した言語 | フルインストールで使う[インストール言語](#installer-language) |
 | `-NonInteractive` | 無効 | 入力の確認を行いません |
@@ -239,13 +239,13 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/instal
 次の項目をインストールします。
 
 - `winget`で不足しているツールをインストールします。対象はNode.js 22.5以降、Git、Python 3.11以降、pnpm `10.32.1`です。
-- PostgreSQL 17。既存の`postgresql-x64-17`サービスがあれば使い、自動起動を設定します。なければ`localhost`でのみ接続を受け付ける構成でインストールし、スーパーユーザーパスワードを`<InstallRoot>\.postgres-superuser-password`に保存します。
+- PostgreSQL 17。既存の`postgresql-x64-17`サービスがあれば使い、自動起動を設定します。なければ`localhost`でのみ接続を受け付ける構成でインストールし、スーパーユーザーパスワードを`<InstallRoot>\.postgres-superuser-password`に保存します。パスワードは`winget`のコマンドラインではなく一時ファイルでPostgreSQLインストーラーに渡し、`<InstallRoot>\logs`のインストーラーログの控えでは伏せ字にします。`-PostgresPassword`なしで既存の環境に再インストールすると、このファイル、次に`%USERPROFILE%\.soulstream-postgres-superuser-password`（下のアンインストール参照）の順でパスワードを読み取ります。
 - `soulstream`と`atom`データベース、および`soulstream`ロール。
 - `<InstallRoot>\soulstream`と`<InstallRoot>\atom`に、ソースからビルドしたSoulstreamとatom。エージェントのワークスペースは`<InstallRoot>\workspace`です。
 - 選択済みで未インストールのClaude Code CLI（公式Windowsインストーラー）とCodex CLI（`npm install -g @openai/codex`）。既存のCLIとユーザーフォルダー内の設定は保持します。Claudeのインストーラーは`claude.exe`を`%USERPROFILE%\.local\bin`に配置します。この場所を`PATH`に追加せず、ユーザーの`PATH`も変更しません。ワーカーはこの場所でCLIを探します。選択したCLIがまだ見つからなければ、インストールを中断し、CLIをインストールする方法か`-Backends`から除く方法を表示します。
 - `<InstallRoot>\venv`の[Haniel](https://github.com/eiaserinnys/haniel)。atom（`4200`）、オーケストレーター（`5200`）、ワーカーを3つのサービスとして実行します。すべて`127.0.0.1`でのみ接続を受け付けます。ポートが使われていたら、使用中のプログラムを表示して中断します。
 
-インストールが終わったら、`http://127.0.0.1:5200`を開いて管理者パスワードでログインしてください。パスワードは最後に表示され、`<InstallRoot>\soulstream\.admin-password`に保存されます。atomは`http://127.0.0.1:4200`で開き、同じパスワードでログインします。atomダッシュボードのビルドが失敗した場合、atomのAPIは引き続き使えます。Soulstreamダッシュボードではatomのリンクを隠し、インストーラーはNotesにその旨を表示します。
+インストールが終わったら、`http://127.0.0.1:5200`を開いて管理者パスワードでログインしてください。パスワードは画面に表示せず、インストーラーが保存先のファイル`<InstallRoot>\soulstream\.admin-password`のパスを知らせます。atomは`http://127.0.0.1:4200`で開き、同じパスワードでログインします。atomダッシュボードのビルドが失敗した場合、atomのAPIは引き続き使えます。Soulstreamダッシュボードではatomのリンクを隠し、インストーラーはNotesにその旨を表示します。
 
 SoulstreamはClaudeとCodexのログイン情報を`<InstallRoot>\agent-home`に個別に保存するため、ユーザーのClaude Code CLIやCodex CLIのログインはそのまま使えます。インストール後にダッシュボードで一度ログインしてください。コーディングエージェントを接続するには、**設定 → コーディングエージェントの接続**を開いてください。Claudeでは行を展開して**アカウント追加**を選びます。Codexではダッシュボードに表示されたURLを開いてワンタイムコードを入力します。
 
@@ -261,7 +261,7 @@ Windowsではセッションを隔離せず、ワーカープロセス内で実�
 & ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/uninstall-windows.ps1')))
 ```
 
-アンインストーラーはタスクと関連プロセスを停止して削除した後、`soulstream`と`atom`データベース、`soulstream`ロール、インストールフォルダーを削除します。PostgreSQLとコーディングエージェントのCLIは保持します。アンインストーラーは`.soulstream-windows-install`のマーカーファイルがあるフォルダーだけを対象にするので、`%LOCALAPPDATA%\Soulstream`のSoulstreamデスクトップアプリは保持されます。
+アンインストーラーはタスクと関連プロセスを停止して削除した後、`soulstream`と`atom`データベース、`soulstream`ロール、インストールフォルダーを削除します。PostgreSQLとコーディングエージェントのCLIは保持します。フォルダーを削除する前に、PostgreSQLのスーパーユーザーパスワードのファイルを`%USERPROFILE%\.soulstream-postgres-superuser-password`（現在のユーザーのみ読み取り可）に移し、パスワードではなくこのパスだけを表示します。次回のインストールはここから読み取ります。アンインストーラーは`.soulstream-windows-install`のマーカーファイルがあるフォルダーだけを対象にするので、`%LOCALAPPDATA%\Soulstream`のSoulstreamデスクトップアプリは保持されます。
 
 ログは`<InstallRoot>\logs`にあります。`haniel.log`、`haniel.out.log`、`haniel.err.log`、サービス別のログ（`atom.log`、`orch.log`、`worker.log`）です。手順に失敗すると、関連ログの末尾を表示します。
 

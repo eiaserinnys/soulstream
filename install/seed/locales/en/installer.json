@@ -13,5 +13,22 @@
     "prompt": "Run the daily-review skill to review the past day's work."
   },
   "workspaceFolder": "Workspace",
-  "codingAgentsPath": "Settings → Coding agent logins"
+  "codingAgentsPath": "Settings → Coding agent logins",
+  "finish": {
+    "installed": "Installed {head}; backends: {backends}",
+    "soulstream": "Soulstream: {url}",
+    "atom": "Atom: {url}",
+    "atomApiOnly": " (API only; its dashboard did not build)",
+    "password": "Password for both: saved in {path}",
+    "pas": "PAS: once you connect a coding agent, the dashboard creates a default {name} persistent session.",
+    "notes": "Notes:",
+    "login": "Login: connect Claude and Codex in the dashboard under {path}.",
+    "presetsConfirmed": "Model presets are confirmed.",
+    "presetsPending": "Model preset status is not confirmed yet; it updates within five minutes.",
+    "presetAttempt": "Preset refresh attempt {attempt}: {state}",
+    "presetStateConfirmed": "confirmed",
+    "presetStatePending": "pending",
+    "dailyReviewFailed": "Could not register the daily review recurring job (HTTP {status}). Create it later in the recurring jobs settings tab.",
+    "remove": "To remove it, run in an elevated PowerShell:"
+  }
 }
