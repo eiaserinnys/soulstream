@@ -44,19 +44,31 @@ function remote(overrides: Record<string, unknown> = {}) {
 }
 
 describe("AgentProfileSource", () => {
-  it.each([
-    ["missing URL", "", { authorization: "Bearer test" }],
-    ["missing authentication", "http://orch/api/agent-profiles/runtime", { "x-soulstream-node-id": "node" }],
-  ])("T4 uses YAML immediately with %s", async (_case, runtimeUrl, headers) => {
+  it("T4 uses the current cached snapshot immediately when no central source is configured", async () => {
     const files = await fixture();
-    const fetch = vi.fn(async () => { throw new Error("must not fetch"); });
+    await mkdir(dirname(files.cachePath), { recursive: true });
+    await writeFile(files.cachePath, JSON.stringify({ schema_version: 1, fetched_at: "2026-08-07T00:00:00.000Z", profiles: [remote()] }));
+    const fetch = vi.fn(async () => { throw new Error("no central source"); });
     vi.stubGlobal("fetch", fetch);
-    const source = new AgentProfileSource({ ...files, runtimeUrl, headers, logger });
+    const source = new AgentProfileSource({ ...files, runtimeUrl: "", logger });
+    await source.initialize();
+    fetch.mockClear();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const start = Date.now();
-    expect((await source.resolveForNewSession("roselin", 30_000))?.profile.name).toBe("YAML Roselin");
+    expect((await source.resolveForNewSession("roselin", 30_000))?.profile.name).toBe("DB Roselin");
     expect(fetch).not.toHaveBeenCalled();
     expect(Date.now() - start).toBe(0);
+  });
+
+  it("T4 fetches the central profile when only the authentication header is missing", async () => {
+    const files = await fixture();
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ profiles: [remote()] }), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const source = new AgentProfileSource({ ...files, runtimeUrl: "http://orch/api/agent-profiles/runtime", headers: { "x-soulstream-node-id": "node" }, logger });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const result = await source.resolveForNewSession("roselin", 30_000);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(result?.profile.name).toBe("DB Roselin");
   });
 
   it("T5 returns the first successful fresh response without a timer delay", async () => {

@@ -151,9 +151,9 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
   }
 
   async resolveForNewSession(profileId: string | undefined, waitMs: number): Promise<AgentProfileResolution | undefined> {
-    const configured = Boolean(this.options.fetchRuntime || (this.options.runtimeUrl && this.options.headers?.authorization));
+    const configured = Boolean(this.options.fetchRuntime || this.options.runtimeUrl);
     if (configured) await this.waitForRefreshStartedFromNow(waitMs);
-    const snapshot = configured ? this.buildSnapshot() : this.createSnapshot([]);
+    const snapshot = this.buildSnapshot();
     return profileId === undefined
       ? this.listIn(snapshot)[0]
       : this.resolveIn(snapshot, profileId);
