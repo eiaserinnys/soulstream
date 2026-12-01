@@ -243,6 +243,7 @@ def main() -> int:
                         page.set_viewport_size({'width': 360 if width == 1440 else 1440, 'height': 900})
                         page.wait_for_timeout(500)
                         layout(page, f'deck-resize-from-{label}')
+                        check(f'deck-resize-from-{label}-keeps-open', toggle.get_attribute('aria-expanded') == 'true', toggle.get_attribute('aria-expanded'))
                         shot(page, f'deck-resize-from-{label}')
                         page.context.close()
                     if 'items' in scenes:
