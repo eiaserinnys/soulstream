@@ -28,6 +28,7 @@ import { ReviewSurfaces } from './ReviewSurfaces';
 import { ReviewBoard } from './ReviewBoard';
 import { ReviewBoardActions } from './ReviewBoardActions';
 import { ReviewPostIt } from './ReviewPostIt';
+import { ReviewPostItStatus } from './ReviewPostItStatus';
 import { ReviewCardColors } from './ReviewCardColors';
 import { ReviewBoardWorkspace } from './ReviewBoardWorkspace';
 import { ReviewCardHome } from './ReviewCardHome';
@@ -94,6 +95,7 @@ const sections = [
   { value: 'board', label: '보드' },
   { value: 'boardActions', label: '보드 액션' },
   { value: 'postit', label: '포스트잇' },
+  { value: 'postitStatus', label: '포스트잇 상태' },
   { value: 'cardColors', label: '카드 색상' },
   { value: 'boardConnected', label: '보드 연결' },
   { value: 'cardHome', label: '카드 홈' },
@@ -322,7 +324,8 @@ function Gallery() {
       : section === 'cardImages' ? <ReviewCardImages serverUrl={window.location.origin} bundledImages />
       : section === 'project' ? <ReviewProject /> : section === 'settings' ? <ReviewSettings />
         : section === 'boardActions' ? <ReviewBoardActions />
-          : section === 'postit' ? <ReviewPostIt /> : section === 'dialogues' ? null : <ReviewSurfaces />}
+          : section === 'postit' ? <ReviewPostIt /> : section === 'postitStatus' ? <ReviewPostItStatus />
+            : section === 'dialogues' ? null : <ReviewSurfaces />}
   </ScrollView>{section === 'dialogues' && overlayVisible ? <FolderWorkspaceReadOverlay /> : null}</View>;
 }
 

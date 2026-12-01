@@ -77,7 +77,12 @@
   "postit": {
     "pending": "카드 변경 중입니다.",
     "assigneeDetail": "{{title}} 담당 상세",
-    "noActivity": "아직 지시나 보고가 없습니다."
+    "noActivity": "아직 지시나 보고가 없습니다.",
+    "status": {
+      "blockedQuestion": "막힘, 질문",
+      "awaiting_verification": "검증 대기",
+      "review": "검수 대기"
+    }
   },
   "detail": {
     "card": "카드",

@@ -9,6 +9,7 @@ enum UsageWidgetShared {
     static let lastSummaryKey = "usageWidget.lastSummary"
     static let selectedNodeKey = "usageWidget.selectedNode"
     static let configuredNodeKey = "usageWidget.configuredNode"
+    static let languageKey = "usageWidget.language"
 
     static var defaults: UserDefaults? {
         UserDefaults(suiteName: appGroup)
@@ -233,17 +234,18 @@ struct UsageGauge: Identifiable {
         let secondsRemaining = max(0, Int(resetAt - date.timeIntervalSince1970))
         let secondsPerDay = 24 * 60 * 60
         let secondsPerHour = 60 * 60
+        let strings = UsageWidgetStrings.current
 
         if secondsRemaining >= secondsPerDay {
             let days = secondsRemaining / secondsPerDay
-            guard !compact else { return "\(days)일" }
+            guard !compact else { return strings.days.filling(["days": "\(days)"]) }
             let hours = (secondsRemaining % secondsPerDay) / secondsPerHour
-            return "\(days)일 \(hours)시간"
+            return strings.daysHours.filling(["days": "\(days)", "hours": "\(hours)"])
         }
         if secondsRemaining >= secondsPerHour {
-            return "\(secondsRemaining / secondsPerHour)시간"
+            return strings.hours.filling(["hours": "\(secondsRemaining / secondsPerHour)"])
         }
-        return "\(secondsRemaining / 60)분"
+        return strings.minutes.filling(["minutes": "\(secondsRemaining / 60)"])
     }
 }
 
@@ -254,10 +256,8 @@ private func epochSeconds(from value: String) -> Double? {
 
 private func releaseLabel(_ value: String?) -> String? {
     guard let value, let date = parseISO8601(value) else { return nil }
-    let formatter = DateFormatter()
-    formatter.locale = .autoupdatingCurrent
-    formatter.dateFormat = "HH:mm"
-    return "\(formatter.string(from: date)) 해제 예정"
+    let language = UsageWidgetLanguage.current
+    return language.strings.release.filling(["time": language.releaseTime(from: date)])
 }
 
 private func parseISO8601(_ value: String) -> Date? {

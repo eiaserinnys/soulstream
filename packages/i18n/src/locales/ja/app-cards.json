@@ -77,7 +77,12 @@
   "postit": {
     "pending": "カードを変更中です。",
     "assigneeDetail": "{{title}}、担当の詳細",
-    "noActivity": "まだ指示や報告がありません。"
+    "noActivity": "まだ指示や報告がありません。",
+    "status": {
+      "blockedQuestion": "質問",
+      "awaiting_verification": "検証待ち",
+      "review": "レビュー"
+    }
   },
   "detail": {
     "card": "カード",

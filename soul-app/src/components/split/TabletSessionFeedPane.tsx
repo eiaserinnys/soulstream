@@ -73,6 +73,7 @@ export function TabletSessionFeedPane({ width, onOpenSession, searchEntry = fals
             tablet
             showInput={duo || searchEntry}
             autoFocus={duo || searchEntry}
+            reserveHomeComposerSpace
             onOpenSession={(sessionId, eventId, storyOpenRequestId) =>
               openPlannerSessionWorkspace(
                 sessionId,

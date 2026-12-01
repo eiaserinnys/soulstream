@@ -285,6 +285,22 @@ describe.each(['en', 'ja'] as const)('%s card screens', language => {
   });
 });
 
+test.each([
+  ['ko', ['막힘, 질문', '검증 대기', '검수 대기']],
+  ['en', ['Question', 'To verify', 'Review']],
+  ['ja', ['質問', '検証待ち', 'レビュー']],
+  ['zh-Hans', ['受阻, 问题', '待验证', '待审核']],
+] as const)('post-it status chip uses the short board words in %s', async (language, words) => {
+  await speak(language);
+  const cards = [
+    cardFixture({ id: 'q', status: 'blocked', blockedKind: 'question' }),
+    cardFixture({ id: 'v', status: 'awaiting_verification' }),
+    cardFixture({ id: 'r', status: 'review' }),
+  ];
+  const screen = render(<>{cards.map(card => <PostItCard key={card.id} api={null} card={card} onOpen={jest.fn()} />)}</>);
+  cards.forEach((card, index) => expect(within(screen.getByTestId(`postit-status-${card.id}`)).getByText(words[index])).toBeTruthy());
+});
+
 test('an open card detail sheet redraws when the language changes', async () => {
   const screen = await openDetail();
   expect(screen.getAllByText('선행 카드').length).toBeGreaterThan(0);

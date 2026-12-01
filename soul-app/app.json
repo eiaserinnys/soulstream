@@ -7,6 +7,12 @@
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
+    "locales": {
+      "ko": "./locales/ko.json",
+      "en": "./locales/en.json",
+      "ja": "./locales/ja.json",
+      "zh-Hans": "./locales/zh-Hans.json"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "me.eiaserinnys.soulstream",

@@ -30,8 +30,9 @@ import { STATUS_DOT_SIZE } from '../chat/StatusDot';
 import { AttachmentReadContextProvider } from '../../navigation/ContentLinkContexts';
 
 const SHORT_TITLE_STATUSES: ReadonlySet<CardDto['status']> = new Set(['review', 'awaiting_verification', 'cancelled']);
+const SHORT_POSTIT_STATUSES: ReadonlySet<string> = new Set(['blockedQuestion', 'awaiting_verification', 'review']);
 
-export function CardStatusChip({ card, title = false, board = false, detail = false, label, colors, tone, testID, flush = false }: { card: Pick<CardDto, 'id' | 'status' | 'blockedKind'>; testID?: string; title?: boolean; board?: boolean; detail?: boolean; label?: string; colors?: ColorScheme; tone?: 'error'; flush?: boolean }) {
+export function CardStatusChip({ card, title = false, board = false, postIt = false, detail = false, label, colors, tone, testID, flush = false }: { card: Pick<CardDto, 'id' | 'status' | 'blockedKind'>; testID?: string; title?: boolean; board?: boolean; postIt?: boolean; detail?: boolean; label?: string; colors?: ColorScheme; tone?: 'error'; flush?: boolean }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const execution = useSyncExternalStore(subscribeCardWrites, () => cardExecutionState(card.id), () => undefined);
@@ -42,8 +43,10 @@ export function CardStatusChip({ card, title = false, board = false, detail = fa
     : card.status === 'blocked' ? t.colors.warning : t.colors.textMuted;
   const capsuleColor = tone === 'error' ? t.colors.error : card.status === 'running' ? t.colors.statusRunning : card.status === 'review' ? t.colors.warning : card.status === 'done'
     ? t.colors.statusCompleted : card.status === 'blocked' ? t.colors.warning : t.colors.statusIdle;
+  const postItStatus = card.status === 'blocked' && card.blockedKind === 'question' ? 'blockedQuestion' : card.status;
   const text = label ?? (
     execution?.phase === 'pending' ? translate('cards:starting')
+      : postIt && SHORT_POSTIT_STATUSES.has(postItStatus) ? translate(`app-cards:postit.status.${postItStatus}`)
       : board && card.status === 'todo' ? translate('cards:draft')
         : board && card.status === 'review' ? translate('cards:status.review')
           : card.status === 'blocked' && card.blockedKind === 'question' ? (board ? `${translate('cards:blocked')}, ${translate('cards:question')}` : translate('cards:question'))

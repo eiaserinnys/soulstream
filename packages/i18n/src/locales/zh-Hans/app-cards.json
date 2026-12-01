@@ -77,7 +77,12 @@
   "postit": {
     "pending": "卡片正在更改。",
     "assigneeDetail": "{{title}} 负责人详情",
-    "noActivity": "暂无指令或报告。"
+    "noActivity": "暂无指令或报告。",
+    "status": {
+      "blockedQuestion": "受阻, 问题",
+      "awaiting_verification": "待验证",
+      "review": "待审核"
+    }
   },
   "detail": {
     "card": "卡片",

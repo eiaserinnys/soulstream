@@ -100,6 +100,8 @@ test('위젯 숫자와 막대와 경고는 쓴 비율을 표시한다', () => {
   expect(widget).toContain('gauge.usedPercent >= 80 ? .orange : .accentColor');
   expect(widget).toContain('gauge.id == "claude" && gauge.remainingPercent == 0');
   expect(widget).not.toContain('remainingPercent < 20');
-  expect(widget).toContain('주간 사용량');
-  expect(widget).not.toContain('남은 양');
+  const strings = read('targets/usage-widget/UsageWidgetStrings.swift');
+  expect(strings).toContain('title: "주간 사용량"');
+  expect(widget).toContain('Label(strings.title');
+  expect(`${widget}\n${strings}`).not.toContain('남은 양');
 });

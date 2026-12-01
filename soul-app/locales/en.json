@@ -1,0 +1,8 @@
+{
+  "ios": {
+    "NSMicrophoneUsageDescription": "Microphone access is required to use recording features.",
+    "NSCameraUsageDescription": "Allow Soulstream to access your camera",
+    "NSPhotoLibraryUsageDescription": "Allow Soulstream to access your photos",
+    "NSFaceIDUsageDescription": "Allow Soulstream to access your Face ID biometric data."
+  }
+}

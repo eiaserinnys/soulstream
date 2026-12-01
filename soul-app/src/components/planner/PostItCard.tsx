@@ -225,7 +225,7 @@ export const PostItCard = forwardRef<PostItCardHandle, PostItCardProps>(function
             </Pressable>
             <CompactTouchTarget testID={`postit-status-${card.id}`} accessibilityRole="button" accessibilityLabel={translate('app-cards:detail.changeStatus')}
               disabled={!api || pending} onPress={openStatusMenu}>
-              <CardStatusChip card={card} board colors={roles.colors} />
+              <CardStatusChip card={card} board postIt colors={roles.colors} />
             </CompactTouchTarget>
             {!api && card.status === 'review' ? <GlassButton iconOnly size="compact" borderRadius={t.foundation.radius.capsule}
               accessibilityLabel={translate('cards:complete')} disabled onPress={() => {}} surfaceTestID={`postit-complete-${card.id}`}>
