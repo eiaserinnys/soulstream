@@ -25,7 +25,11 @@
   "report": {
     "expandHint": "タップすると展開します",
     "cardLinkMissing": "リンク先のカードが見つかりません。",
-    "reloadCard": "カードを再読み込み"
+    "reloadCard": "カードを再読み込み",
+    "receivedAnswer": "回答",
+    "cancelSent": "キャンセル依頼済み",
+    "done": "完了",
+    "hold": "保留"
   },
   "taskList": {
     "reload": "作業一覧を再読み込み"
@@ -44,6 +48,8 @@
     "thinking": "思考",
     "toolResult": "ツール結果",
     "turnSummaryBadge": "要約",
+    "responseBadge": "応答",
+    "turnSummaryToggle": "ターンの要約",
     "resultLabel": "会話の検索結果、{{title}}、{{label}}、{{preview}}",
     "sessionsScope": "セッション",
     "messagesScope": "会話内容",
@@ -62,14 +68,20 @@
     "auto": "自動",
     "autoNamed": "自動（{{name}}）",
     "autoSelect": "自動選択",
-    "autoBackendDefault": "自動（バックエンドの既定値）",
+    "autoBackendDefault": "自動（既定値）",
     "unknownNode": "（不明なノード）",
     "unnamedAgent": "（名前のないエージェント）",
     "unknown": "（不明）",
     "reselectModel": "モデルを選び直してください"
   },
   "usage": {
-    "released": "解除"
+    "released": "解除",
+    "compactDays_one": "{{count}}日",
+    "compactDays_other": "{{count}}日",
+    "compactHours_one": "{{count}}時間",
+    "compactHours_other": "{{count}}時間",
+    "compactMinutes_one": "{{count}}分",
+    "compactMinutes_other": "{{count}}分"
   },
   "appError": {
     "title": "アプリのエラーから復旧しました。",

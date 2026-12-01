@@ -8,6 +8,7 @@ import {
 } from '../../store/searchStore';
 import { useTokens, type DesignTokens } from '../../theme';
 import { AppGlassPressable } from '../AppGlassCard';
+import { PERIOD_KEYS } from './SearchFilterModal';
 
 export function SearchFilterChips({
   filters,
@@ -36,7 +37,7 @@ export function SearchFilterChips({
       ? { key: 'backend', label: `${translate('app-sessions:search.backend')} ${filters.backends.length}`, clear: () => onChange({ backends: [] }) }
       : null,
     filters.period !== 'all'
-      ? { key: 'period', label: `${translate('app-sessions:search.period')} · ${filters.period}`, clear: () => onChange({ period: 'all' }) }
+      ? { key: 'period', label: `${translate('app-sessions:search.period')} · ${translate(Object.fromEntries(PERIOD_KEYS)[filters.period])}`, clear: () => onChange({ period: 'all' }) }
       : null,
     !sameValues(
       filters.eventCategories,

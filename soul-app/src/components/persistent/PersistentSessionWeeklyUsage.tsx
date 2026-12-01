@@ -1,4 +1,5 @@
 import { translate as appTranslate, translateShared } from '../../i18n/appI18n';
+import type { Translate } from '../../../../packages/i18n/src/languages';
 import { Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -19,6 +20,13 @@ type Props = Pick<UseUsageSummaryResult,
   onRetry: () => void;
   onNextNode: () => void;
 };
+
+const COMPACT_DURATION_KEYS: Record<string, string> = {
+  'shared.duration.day': 'app-sessions:usage.compactDays',
+  'shared.duration.hour': 'app-sessions:usage.compactHours',
+  'shared.duration.minute': 'app-sessions:usage.compactMinutes',
+};
+const translateCompactDuration: Translate = (key, options) => appTranslate(COMPACT_DURATION_KEYS[key], options);
 
 function emptyMessage({ loading, loadState, node, gauges }: Pick<Props, 'loading' | 'loadState' | 'node' | 'gauges'>): string | null {
   if (gauges.length) return null;
@@ -62,7 +70,7 @@ export function PersistentSessionWeeklyUsage({
     const used = weeklyUsedPercent(gauge.remainingPercent);
     const percent = used === null ? '—' : formatWeeklyUsedPercent(used);
     const warning = used !== null && used >= 80;
-    const compactCountdown = gauge.resetLabel ?? formatUsageResetCountdown(gauge.resetAt, evaluatedAtMs, true, translateShared);
+    const compactCountdown = gauge.resetLabel ?? formatUsageResetCountdown(gauge.resetAt, evaluatedAtMs, true, translateCompactDuration);
     const fullCountdown = gauge.resetLabel ?? formatUsageResetCountdown(gauge.resetAt, evaluatedAtMs, false, translateShared);
     const poolFractionColor = gauge.poolState === 'partial' ? t.colors.warningText
       : gauge.poolState === 'blocked' ? t.colors.errorText : t.colors.textPrimary;

@@ -25,7 +25,11 @@
   "report": {
     "expandHint": "点按即可展开",
     "cardLinkMissing": "找不到关联的卡片。",
-    "reloadCard": "重新加载卡片"
+    "reloadCard": "重新加载卡片",
+    "receivedAnswer": "收到的回复",
+    "cancelSent": "已发送取消请求。",
+    "done": "完成",
+    "hold": "暂缓"
   },
   "taskList": {
     "reload": "重新加载任务列表"
@@ -44,6 +48,8 @@
     "thinking": "思考",
     "toolResult": "工具结果",
     "turnSummaryBadge": "摘要",
+    "responseBadge": "回复",
+    "turnSummaryToggle": "轮次摘要",
     "resultLabel": "对话搜索结果，{{title}}，{{label}}，{{preview}}",
     "sessionsScope": "会话",
     "messagesScope": "对话内容",
@@ -55,7 +61,7 @@
     "applyFilters": "应用搜索筛选",
     "apply": "应用",
     "selected": "{{label}}，已选中",
-    "untitled": "无标题"
+    "untitled": "无题"
   },
   "selection": {
     "noFolder": "不选择文件夹",
@@ -69,7 +75,13 @@
     "reselectModel": "请重新选择模型"
   },
   "usage": {
-    "released": "恢复"
+    "released": "恢复",
+    "compactDays_one": "{{count}}天",
+    "compactDays_other": "{{count}}天",
+    "compactHours_one": "{{count}}小时",
+    "compactHours_other": "{{count}}小时",
+    "compactMinutes_one": "{{count}}分钟",
+    "compactMinutes_other": "{{count}}分钟"
   },
   "appError": {
     "title": "已从应用错误中恢复。",

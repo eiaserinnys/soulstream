@@ -259,8 +259,8 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
             cardSurface hidePageIndicator bubble={false} surfaceHeight={undefined}
             busy={reviewCard ? completion?.busy ?? true : isServerCardAcknowledgement(entry) ? false : send?.busy}
             disabled={reviewCard ? !completion : false}
-            canCancel={send?.canCancel(entry)} cancelSent={send?.cancelSent(entry)} acknowledgeLabel={reviewCard ? translate('persistent:thread.done') : undefined}
-            holdAction={reviewCard ? { label: translate('persistent:thread.hold'), onPress: () => {
+            canCancel={send?.canCancel(entry)} cancelSent={send?.cancelSent(entry)} acknowledgeLabel={reviewCard ? translate('app-sessions:report.done') : undefined}
+            holdAction={reviewCard ? { label: translate('app-sessions:report.hold'), onPress: () => {
               if (!completion) return;
               void completion.complete(entry, entries, 'on_hold').then(ok => { if (!ok) setNotice(translate('persistent:completion.holdFailed')); });
             } } : undefined}
@@ -339,8 +339,8 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
         bubble={bubble} surfaceHeight={bubble ? bubbleHeight : inlineHeight}
         busy={reviewCard ? completion?.busy ?? true : isServerCardAcknowledgement(entry) ? false : send?.busy}
         disabled={reviewCard ? !completion : false} canCancel={send?.canCancel(entry)} cancelSent={send?.cancelSent(entry)}
-        acknowledgeLabel={reviewCard ? translate('persistent:thread.done') : undefined} undo={undo}
-        holdAction={reviewCard ? { label: translate('persistent:thread.hold'), onPress: () => {
+        acknowledgeLabel={reviewCard ? translate('app-sessions:report.done') : undefined} undo={undo}
+        holdAction={reviewCard ? { label: translate('app-sessions:report.hold'), onPress: () => {
           if (!completion) return;
           void completion.complete(entry, entries, 'on_hold').then(ok => { if (!ok) setNotice(translate('persistent:completion.holdFailed')); });
         } } : undefined}

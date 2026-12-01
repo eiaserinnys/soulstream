@@ -41,6 +41,7 @@ import { createReviewCardApi } from './ReviewPasCardExpand';
 import { reviewWorkspace } from './session-files-fixtures';
 import { DEFAULT_USER_PREFERENCES } from '../api/preferencesEndpoints';
 import type { Language } from '../../../packages/i18n/src/app';
+import { searchSampleApi } from './search-sample-fixtures';
 
 const ownedAgentsReviewApi = createOwnedAgentsReviewApi('normal');
 const nativeSettingsApi = {
@@ -91,6 +92,7 @@ const entryShellReviewApi = createReviewApi('normal', { home: true, entryShell: 
     onCardMutation: (mutation) => entryShellMutationLog.push(mutation) });
 const entryShellApi = {
   ...entryShellReviewApi,
+  ...searchSampleApi(),
   getCardProgress: async (cardId: string) => {
     const params = typeof window === 'undefined' ? null : new URLSearchParams(window.location?.search ?? '');
     const recovered = typeof window !== 'undefined' && (window as Window & { __cardProgressRecovered?: boolean }).__cardProgressRecovered;

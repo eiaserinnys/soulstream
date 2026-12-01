@@ -27,7 +27,7 @@ jest.mock('../../navigation/PersistentSessionContext', () => ({
 import React from 'react';
 import { ActionSheetIOS, Text } from 'react-native';
 import { act, fireEvent, render, renderHook, waitFor, within } from '@testing-library/react-native';
-import { applyLanguage } from '../appI18n';
+import { applyLanguage, translate as appTranslate } from '../appI18n';
 import type { Language } from '../../../../packages/i18n/src/app';
 import type { PersistentReportEntry } from '../../../../packages/wire-schema/src/persistent_report';
 import type { AppUsageSummarySnapshot } from '../../api/usageEndpoints';
@@ -327,6 +327,7 @@ describe.each(LANGUAGES)('%s session screens', language => {
         onChange={jest.fn()} onClose={jest.fn()} />
     </>);
     expect(korean(screen)).toEqual([]);
+    expect(screen.getByText(`${appTranslate('app-sessions:search.period')} · ${appTranslate('accounts:quota.weekly')} ×`)).toBeTruthy();
   });
 
   test('search screen with no results', async () => {

@@ -25,7 +25,11 @@
   "report": {
     "expandHint": "Tap to expand",
     "cardLinkMissing": "Couldn’t find the linked card.",
-    "reloadCard": "Reload card"
+    "reloadCard": "Reload card",
+    "receivedAnswer": "Answer",
+    "cancelSent": "Cancellation requested",
+    "done": "Done",
+    "hold": "Hold"
   },
   "taskList": {
     "reload": "Reload task list"
@@ -44,6 +48,8 @@
     "thinking": "Thinking",
     "toolResult": "Tool result",
     "turnSummaryBadge": "Summary",
+    "responseBadge": "Reply",
+    "turnSummaryToggle": "Summaries",
     "resultLabel": "Message result, {{title}}, {{label}}, {{preview}}",
     "sessionsScope": "Sessions",
     "messagesScope": "Messages",
@@ -69,7 +75,13 @@
     "reselectModel": "Select a model again"
   },
   "usage": {
-    "released": "Reset"
+    "released": "Reset",
+    "compactDays_one": "{{count}} d",
+    "compactDays_other": "{{count}} d",
+    "compactHours_one": "{{count}} h",
+    "compactHours_other": "{{count}} h",
+    "compactMinutes_one": "{{count}} min",
+    "compactMinutes_other": "{{count}} min"
   },
   "appError": {
     "title": "Recovered from an app error.",

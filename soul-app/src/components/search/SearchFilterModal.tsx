@@ -16,7 +16,7 @@ import { GlassButton } from '../GlassSurface';
 import { SESSION_STATUS_KEYS } from '../../lib/session-status-keys';
 
 const STATUS_VALUES = ['running', 'idle', 'completed', 'error'] as const;
-const PERIOD_KEYS: Array<[SearchPeriod, string]> = [
+export const PERIOD_KEYS: Array<[SearchPeriod, string]> = [
   ['today', 'app-sessions:search.today'],
   ['7d', 'accounts:quota.weekly'],
   ['30d', 'app-sessions:search.thirtyDays'],

@@ -73,7 +73,7 @@ export function PersistentReportSheet({ entry, index, count, current, compact, s
   };
   const answer = entry.kind === 'ask' && entry.state === 'answered';
   const page = `${index + 1} / ${count}`;
-  const received = <Text testID="report-received" style={styles.todo}><Text style={styles.receivedLabel}>{translate('persistent:report.receivedAnswer')}{'  '}</Text>{entry.answer}</Text>;
+  const received = <Text testID="report-received" style={styles.todo}><Text style={styles.receivedLabel}>{translate('app-sessions:report.receivedAnswer')}{'  '}</Text>{entry.answer}</Text>;
   const readingPath = !hidePageIndicator && (surfaceHeight !== undefined || bubble || !!expandedContent);
   const expanded = Boolean(expandedContent);
   const headingRowed = Boolean(onToggleCard || onOpenReportWindow);
@@ -139,7 +139,7 @@ export function PersistentReportSheet({ entry, index, count, current, compact, s
           onAccessibilityAction={event => onStep(event.nativeEvent.actionName === 'increment' ? 1 : -1)}>{page}</Text> : null}
       </View> : null}
       {question ? question.actions : answer ? <View testID="report-received-row" style={[styles.received, { minHeight: t.hitTarget.min }]}>
-        {received}{cancelSent ? <View style={styles.cancelStatus}><Text testID="report-cancel-sent" style={styles.cancelLabel}>{translate('persistent:report.cancelSent')}</Text></View>
+        {received}{cancelSent ? <View style={styles.cancelStatus}><Text testID="report-cancel-sent" style={styles.cancelLabel}>{translate('app-sessions:report.cancelSent')}</Text></View>
           : canCancel ? <View style={styles.cancelEdge}><GlassButton testID="report-cancel" variant="plain" size="compact"
             disabled={disabled} busy={busy} accessibilityLabel={translate('persistent:report.requestCancel')} onPress={() => onCancel?.()}><Text style={styles.cancelLabel}>{translate('persistent:report.requestCancel')}</Text></GlassButton></View> : null}
       </View> : acknowledgeable || entry.options.length || holdAction ? <View testID="report-actions" style={styles.actions}>

@@ -10,10 +10,10 @@ type ContentScopeKey =
   | 'includeHighlight'
   | 'includeStory';
 
-const OPTION_KEYS: ReadonlyArray<readonly [ContentScopeKey, string]> = [
-  ['includeTurnSummaries', 'jobs:summary.turn'],
-  ['includeHighlight', 'ui:session.highlights'],
-  ['includeStory', 'ui:session.plot'],
+const OPTION_KEYS: ReadonlyArray<readonly [ContentScopeKey, string, string]> = [
+  ['includeTurnSummaries', 'jobs:summary.turn', 'app-sessions:search.turnSummaryToggle'],
+  ['includeHighlight', 'ui:session.highlights', 'ui:session.highlights'],
+  ['includeStory', 'ui:session.plot', 'ui:session.plot'],
 ];
 
 type Props = Pick<
@@ -38,9 +38,9 @@ export function SearchContentScopeToggles({
     <View style={styles.container}>
       <Text style={styles.label}>{translate('app-sessions:search.includeScope')}</Text>
       <View style={styles.options}>
-        {OPTION_KEYS.map(([key, labelKey]) => {
+        {OPTION_KEYS.map(([key, nameKey, textKey]) => {
           const active = values[key];
-          const label = translate(labelKey);
+          const label = translate(nameKey);
           return (
             <AppGlassPressable
               key={key}
@@ -53,7 +53,7 @@ export function SearchContentScopeToggles({
               onPress={() => onChange({ [key]: !active })}
             >
               <Text style={[styles.toggleText, active && styles.toggleTextActive]}>
-                {label}
+                {translate(textKey)}
               </Text>
             </AppGlassPressable>
           );

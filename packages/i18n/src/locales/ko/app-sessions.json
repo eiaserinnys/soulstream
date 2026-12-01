@@ -25,7 +25,11 @@
   "report": {
     "expandHint": "누르면 펼칩니다",
     "cardLinkMissing": "카드 연결을 찾지 못했습니다.",
-    "reloadCard": "카드 다시 읽기"
+    "reloadCard": "카드 다시 읽기",
+    "receivedAnswer": "받은 답",
+    "cancelSent": "취소 요청 보냄",
+    "done": "완료",
+    "hold": "보류"
   },
   "taskList": {
     "reload": "작업 목록 다시 조회"
@@ -44,6 +48,8 @@
     "thinking": "생각",
     "toolResult": "도구 결과",
     "turnSummaryBadge": "턴 요약",
+    "responseBadge": "응답",
+    "turnSummaryToggle": "턴 요약",
     "resultLabel": "대화 내용 결과, {{title}}, {{label}}, {{preview}}",
     "sessionsScope": "세션",
     "messagesScope": "대화내용",
@@ -69,7 +75,13 @@
     "reselectModel": "모델을 다시 선택해 주세요"
   },
   "usage": {
-    "released": "해제"
+    "released": "해제",
+    "compactDays_one": "{{count}}일",
+    "compactDays_other": "{{count}}일",
+    "compactHours_one": "{{count}}시간",
+    "compactHours_other": "{{count}}시간",
+    "compactMinutes_one": "{{count}}분",
+    "compactMinutes_other": "{{count}}분"
   },
   "appError": {
     "title": "앱 오류를 복구했습니다.",
