@@ -17,6 +17,7 @@ Defined in [`orch-server-ts/.env.example`](../../orch-server-ts/.env.example):
 - `NODE_NAME`: optional human-readable node label (required when external MCP ingress is enabled).
 - `DEFAULT_EXECUTION_NODE_ID`: node that runs cards, conversations, and persistent sessions that name no node (empty falls back to the built-in default node; the Linux installer sets `local`). It is separate from `NODE_NAME`, which only labels the external MCP ingress caller.
 - `PERSISTENT_SESSION_BOOTSTRAP`: `true` or `false`, default `false`. When `true`, `GET /api/persistent-sessions` reports `create_defaults.bootstrap_enabled: true`, and once the first coding agent is connected the dashboard calls `POST /api/persistent-sessions/bootstrap` to create one default persistent session. The call creates nothing when the signed-in user already sees a persistent session (it answers `200 {"created": false, "session_id": ...}`), answers `409` with code `bootstrap_disabled` when the switch is off and `bootstrap_unavailable` while no usable model or agent exists, and creates through the ordinary create path (`201 {"created": true, "session_id": ...}`). Overlapping calls from one user create one session. The session is not created during installation because its first turn runs immediately and needs a logged-in coding agent. The Linux installer sets `true`.
+- `SOULSTREAM_INSTALL_LANGUAGE`: `ko`, `en`, `ja`, or `zh-Hans`; both installers write the installation language here. It selects the language of the default first instruction of a persistent session and of the line the orchestrator puts before any initial instruction. When it is empty or unknown, both are Korean.
 
 Board and attachment Cloudflare R2 storage settings are managed in the central PostgreSQL database admin settings rather than environment variables.
 
@@ -155,7 +156,11 @@ The installer writes `config/agents.yaml` with these profiles, in this order (a 
 | `seosoyoung` (서소영) | first backend | `mcp_profile: default`, `claude_auto_memory_enabled: false`, a short `disallowed_tools` list, `portrait_path` under `install/assets/portraits/` |
 | `seosoyoung-pas` (서소영 (PAS)) | first backend | `mcp_profile: pas`, `context_scope: minimal`, `claude_auto_memory_enabled: false`, the PAS `disallowed_tools` list, its own portrait; set as the orchestrator's `DEFAULT_PAS_AGENT_ID` |
 | `card-orchestrator` (카드 오케스트레이터) | `claude`, with the preset from the catalog's `install_defaults.profiles.card-orchestrator`; only when `claude` is selected | `context_scope: minimal`; card orchestration itself stays disabled until it is turned on in the dashboard |
+| `card-lead` (서한설 (카드 담당)) | `claude`, with the preset from the catalog's `install_defaults.backends.claude`; only when `claude` is selected | the card lead; `workspace_dir` is its own folder, `.local/agent-workspaces/card-lead` under the Soulstream checkout; `allowed_tools` and `disallowed_tools` lists, `claude_permission_mode: dontAsk`, `context_scope: minimal`, `claude_auto_memory_enabled: false`, `mcp_profile: default`, its own portrait |
+| `researcher` (유리 (조사원)), `builder` (흑요 (구현원)), `delivery` (진주 (배달원)) | first backend | delegation profiles; `mcp_profile: default`, `claude_auto_memory_enabled: false`, a short `disallowed_tools` list, a portrait each |
 | `<backend>-default` (Claude, Codex, Antigravity) | each selected backend in `--backends` order | `mcp_profile: default` |
+
+`card-lead`, `researcher`, `builder`, and `delivery` are written only when the loaded instructions include the shared delegation rules and the profile's own rules. Installations seeded before those existed do not get them.
 
 Each profile receives `atom_contexts` from the nodes loaded with the default instructions (depth in parentheses; "index" entries use `mode: index` with depth 1):
 
@@ -164,6 +169,9 @@ Each profile receives `atom_contexts` from the nodes loaded with the default ins
 | `seosoyoung` | common rules (5), common extra rules (index), backend rules (5), 서소영 rules (5), 서소영 skills (1) |
 | `seosoyoung-pas` | common rules (5), backend rules (5), 서소영 general rules (0), PAS rules (5), PAS extra rules (index), PAS skills (1) |
 | `card-orchestrator` | card orchestrator rules (5) |
+| `card-lead` | common rules (5), delegation shared rules (5), card lead rules (5) |
+| `researcher` | common rules (5), common extra rules (index), backend rules (5), delegation shared rules (5), researcher rules (5) |
+| `builder`, `delivery` | common rules (5), common extra rules (index), coding rules (5), coding extra rules (0), backend rules (5), delegation shared rules (5), builder rules (5) or delivery rules (5) |
 | `<backend>-default` | common rules (5), common extra rules (index), coding rules (5), coding extra rules (0), backend rules (5) |
 
 Backend rules are the Claude rules for `claude` and the Codex rules for `codex`; `antigravity` has none. A node missing from the seed map is left out, and a profile with no remaining node has no `atom_contexts`.

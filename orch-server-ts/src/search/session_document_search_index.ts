@@ -1,4 +1,5 @@
-const PROMPT_BOILERPLATE = "업무 현황을 파악한 후, 사용자의 다음 지시를 이행해주세요.";
+import { EXECUTE_INSTRUCTION_LEADS } from "@soulstream/wire-schema/conversation-visibility";
+
 const BM25_K1 = 1.5;
 const BM25_B = 0.75;
 const CODE_POINT_RADIX = 0x110000;
@@ -377,7 +378,8 @@ function cleanTitle(value: string | null): string | null {
 
 function cleanRequest(value: string | null): string | null {
   if (value === null) return null;
-  const cleaned = stripPythonWhitespace(value.replaceAll(PROMPT_BOILERPLATE, "").replace(PYTHON_WHITESPACE_RUN, " "));
+  const request = EXECUTE_INSTRUCTION_LEADS.reduce((rest, lead) => rest.replaceAll(lead, ""), value);
+  const cleaned = stripPythonWhitespace(request.replace(PYTHON_WHITESPACE_RUN, " "));
   return cleaned || null;
 }
 

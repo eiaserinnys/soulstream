@@ -200,6 +200,16 @@ test('the win32 render writes the public addresses it is given', () => {
   assert.equal(new Set(origins).size, origins.length);
 });
 
+test('the renderer writes the installation language to .env.orch', () => {
+  const t = publicUrlRoot('windows-render-lang-');
+  try {
+    renderConfig({ ...t.options, lang: 'en' });
+    assert.equal(envValue(t.orch, 'SOULSTREAM_INSTALL_LANGUAGE'), 'en');
+    renderConfig({ ...t.options, lang: 'en' });
+    assert.equal(readFileSync(t.orch, 'utf8').split('\n').filter((l) => l.startsWith('SOULSTREAM_INSTALL_LANGUAGE=')).length, 1);
+  } finally { rmSync(t.dir, { recursive: true, force: true }); }
+});
+
 test('a second render without the options keeps the addresses a person edited', () => {
   const t = publicUrlRoot('windows-render-urls-');
   try {

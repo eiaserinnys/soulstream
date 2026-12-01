@@ -51,6 +51,32 @@ function seedTexts(seed) {
   return rows;
 }
 
+test('every model preset id named by the seed is in the model catalog, in every language', () => {
+  const catalog = fs.readFileSync(new URL('../../packages/model-catalog/data/model-catalog.yaml', import.meta.url), 'utf8');
+  const block = catalog.split(/^presets:$/m)[1].split(/^\S/m)[0];
+  const presets = new Set([...block.matchAll(/^  - id: (\S+)$/gm)].map((match) => match[1]));
+  assert.ok(presets.size > 0, 'no presets read from the model catalog');
+  // A token is preset-shaped when its family is a catalog family and its next segment is a version or one the
+  // catalog uses, so agent ids such as claude-default and codex-default are not read as presets.
+  const families = new Map();
+  for (const id of presets) {
+    const [family, line] = id.split('-');
+    families.set(family, (families.get(family) ?? new Set()).add(line));
+  }
+  const token = /(?<![\w.-])[a-z]+(?:-[a-z0-9]+(?:\.[a-z0-9]+)*)+/g;
+  const unknown = [];
+  for (const lang of completeLanguages) {
+    for (const [at, text] of seedTexts(readLocalizedSeed(SEED_PATH, lang).seed)) {
+      for (const [id] of text.matchAll(token)) {
+        const [family, line] = id.split('-');
+        const shaped = families.has(family) && (/^\d/.test(line) || families.get(family).has(line));
+        if (shaped && !presets.has(id)) unknown.push(`${lang} ${at}: ${id}`);
+      }
+    }
+  }
+  assert.deepEqual(unknown, []);
+});
+
 test('seed shape: schema, entry counts, exported keys, roots', () => {
   assert.equal(SEED.schema_version, 1);
   assert.equal(SEED.entries.length, 229);

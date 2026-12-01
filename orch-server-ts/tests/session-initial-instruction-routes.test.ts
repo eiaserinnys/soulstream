@@ -1,4 +1,8 @@
+import { isPersistentInitialInstructionText } from "@soulstream/wire-schema/conversation-visibility";
 import { describe, expect, it } from "vitest";
+
+import { PersistentSessionSettingsService } from "../src/session/persistent_session_settings_service.js";
+import { repositoryModelCatalog } from "./helpers/model_catalog.js";
 
 import {
   InMemoryNodeRegistry,
@@ -25,6 +29,7 @@ const config = {
 
 async function createSession(
   requestPayload: Record<string, unknown>,
+  installLanguage?: string,
 ): Promise<{
   response: Awaited<ReturnType<ReturnType<typeof createApp>["inject"]>>;
   command: Record<string, unknown> | undefined;
@@ -59,7 +64,10 @@ async function createSession(
       },
     },
   });
-  const app = createApp({ config, sessionCommandRoutes: { nodeCredentials: null, router, bridge } });
+  const app = createApp({ config, sessionCommandRoutes: {
+    nodeCredentials: null, router, bridge,
+    ...(installLanguage === undefined ? {} : { installLanguage }),
+  } });
   const response = await app.inject({
     method: "POST",
     url: "/api/sessions",
@@ -103,6 +111,25 @@ describe("POST /api/sessions initial_instruction contract", () => {
       prompt: expectedPrompt,
     });
     expect(command).not.toHaveProperty("initial_instruction");
+  });
+
+  it.each(["en", "ja", "zh-Hans"])("hides the %s first message of a new persistent session", async (language) => {
+    const catalog = repositoryModelCatalog();
+    const service = new PersistentSessionSettingsService({
+      installLanguage: language,
+      defaultExecutionNodeId: "fake-node",
+      connectedNodeIds: () => ["fake-node"],
+      modelCatalog: catalog,
+      profiles: { listAgentProfiles: async () => undefined },
+      presets: { resolveStaticForNode: () => ({}), requireAvailable: () => undefined },
+    } as unknown as ConstructorParameters<typeof PersistentSessionSettingsService>[0]);
+    const { initial_instruction: instruction } = await service.createDefaults();
+    const { command } = await createSession({ initial_instruction: instruction }, language);
+    const prompt = String(command?.prompt);
+
+    expect(prompt.startsWith(EXECUTE_INSTRUCTION_PROMPT)).toBe(false);
+    expect(prompt.endsWith(`\n${instruction}`)).toBe(true);
+    expect(isPersistentInitialInstructionText(prompt)).toBe(true);
   });
 
   it("rejects a non-string initial_instruction even when legacy prompt is present", async () => {

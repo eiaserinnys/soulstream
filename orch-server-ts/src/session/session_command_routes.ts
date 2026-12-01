@@ -1,5 +1,5 @@
 import { isRecord } from "@soulstream/wire-schema/json-record";
-import { EXECUTE_INSTRUCTION_PROMPT } from "@soulstream/wire-schema/conversation-visibility";
+import { persistentFirstMessage } from "@soulstream/wire-schema/conversation-visibility";
 import { isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
 import { sessionCreateBadRequest, serviceUnavailable, sendMappedError, sendCreateAckError, type SessionCreateRouteResponse } from "./session_create_route_response.js";
 import { randomUUID } from "node:crypto";
@@ -63,6 +63,8 @@ export type SessionCommandRouteOptions = {
   nodeCredentials: NodeCredentialResolver | null;
   /** Session folder ACL for the HTTP handlers only (not `POST /api/sessions`). */
   accessProvider?: SessionRequestAccessGuard;
+  /** SOULSTREAM_INSTALL_LANGUAGE: language of the lead put before an initial instruction. */
+  installLanguage?: string;
 };
 
 export const sessionCommandRouteAuthRequirements = {
@@ -193,7 +195,7 @@ export async function executeCreateSessionRoute(
         message: "Attachment input is unavailable",
       });
     }
-    const resolvedPrompt = resolveCreateSessionPrompt(body);
+    const resolvedPrompt = resolveCreateSessionPrompt(body, options.installLanguage);
     if ("error" in resolvedPrompt) return sessionCreateBadRequest(resolvedPrompt.error);
     const { prompt } = resolvedPrompt;
     if (body.pageAnchor !== undefined && !isPageAnchor(body.pageAnchor)) {
@@ -549,6 +551,7 @@ function createSessionPayload(
 
 function resolveCreateSessionPrompt(
   body: JsonObject,
+  installLanguage: string | undefined,
 ): { prompt: string } | { error: string } {
   if (Object.prototype.hasOwnProperty.call(body, "initial_instruction")) {
     if (typeof body.initial_instruction !== "string") {
@@ -558,7 +561,7 @@ function resolveCreateSessionPrompt(
     return {
       prompt: initialInstruction.length === 0
         ? WAIT_FOR_INSTRUCTION_PROMPT
-        : `${EXECUTE_INSTRUCTION_PROMPT}\n${initialInstruction}`,
+        : `${persistentFirstMessage(installLanguage).lead}\n${initialInstruction}`,
     };
   }
   return typeof body.prompt === "string"
