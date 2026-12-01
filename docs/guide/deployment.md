@@ -75,6 +75,7 @@ The one-line Linux installer installs the `beta` branch of both the Soulstream a
      orch-server-ts/src/node/node_claude_auth_helpers.ts \
      soul-server-ts/src/agent_login/ \
      soul-server-ts/src/claude_accounts/login_service.ts \
+     soul-server-ts/src/claude_accounts/login_cli_helpers.ts \
      unified-dashboard/client/components/CodingAgentsTab.tsx \
      unified-dashboard/client/components/claude-accounts/ \
      unified-dashboard/client/lib/agent-login-api.ts
