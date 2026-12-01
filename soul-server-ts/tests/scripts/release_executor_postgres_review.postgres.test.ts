@@ -42,6 +42,7 @@ const DROP_MIGRATION = "172_drop_claude_transcript_store.sql";
 const ADD_MIGRATION = "173_mcp_central_config.sql";
 let databaseUrl = "";
 let databaseLease: TestDatabaseLease | undefined;
+let isSuperuser = false;
 
 describeWithTestDatabase.sequential("database release canonical PostgreSQL inventory", () => {
   beforeAll(async () => {
@@ -53,7 +54,7 @@ describeWithTestDatabase.sequential("database release canonical PostgreSQL inven
     });
     databaseUrl = safeTestDatabaseUrl(databaseLease.url);
     try {
-      await waitForPostgres(databaseUrl);
+      isSuperuser = await waitForPostgres(databaseUrl);
     } catch (error) {
       await databaseLease.cleanup();
       databaseLease = undefined;
@@ -83,7 +84,11 @@ describeWithTestDatabase.sequential("database release canonical PostgreSQL inven
     }
   });
 
-  it("enumerates extension, operator, collation, conversion, text search, FDW, publication and event trigger objects", async () => {
+  it("enumerates extension, operator, collation, conversion, text search, FDW, publication and event trigger objects", async ({ skip }) => {
+    if (!isSuperuser && !process.env.CI) {
+      console.warn("Skipping: PostgreSQL superuser privileges are required.");
+      skip();
+    }
     const sql = postgres(databaseUrl, { max: 1, idle_timeout: 1 });
     try {
       await sql.unsafe(`
@@ -187,7 +192,11 @@ describeWithTestDatabase.sequential("database release canonical PostgreSQL inven
     }
   });
 
-  it("reads the inventory as the unprivileged role that runs releases", async () => {
+  it("reads the inventory as the unprivileged role that runs releases", async ({ skip }) => {
+    if (!isSuperuser && !process.env.CI) {
+      console.warn("Skipping: PostgreSQL superuser privileges are required.");
+      skip();
+    }
     const admin = postgres(databaseUrlFor(databaseUrl, "postgres"), {
       max: 1,
       idle_timeout: 1,
@@ -469,8 +478,10 @@ async function waitForPostgres(url: string) {
       await sql`SELECT 1`;
       const inventory = await inspectUserObjectInventory(sql);
       if (inventory.object_count !== 0) throw new Error("test database is not empty");
+      const [role] = await sql`SELECT rolsuper FROM pg_roles WHERE rolname = current_user`;
+      if (!role) throw new Error("current PostgreSQL role was not found");
       await sql.end({ timeout: 5 });
-      return;
+      return role.rolsuper as boolean;
     } catch (error) {
       lastError = error;
       await new Promise((resolve) => setTimeout(resolve, 100));
