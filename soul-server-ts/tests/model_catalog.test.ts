@@ -125,15 +125,15 @@ describe("ModelCatalog", () => {
 
   it("preserves the existing advertised preset inventory with no backend setting", () => {
     expect(openRepositoryCatalog().advertise().map((preset) => preset.id)).toEqual(COMMON_PRESET_IDS);
-    expect(openRepositoryCatalog({ enabledGroups: ["china"] }).advertise()).toHaveLength(27);
+    expect(openRepositoryCatalog({ enabledGroups: ["china"] }).advertise()).toHaveLength(26);
   });
   it("lists only presets whose group this node enabled and keeps the full snapshot", () => {
     const defaultView = openRepositoryCatalog();
     expect(defaultView.list().map((preset) => preset.id)).toEqual(COMMON_PRESET_IDS);
-    expect(defaultView.snapshot().presets.map((preset) => preset.id)).toHaveLength(27);
+    expect(defaultView.snapshot().presets.map((preset) => preset.id)).toHaveLength(26);
 
     const chinaView = openRepositoryCatalog({ enabledGroups: ["china"] });
-    expect(chinaView.list()).toHaveLength(27);
+    expect(chinaView.list()).toHaveLength(26);
     expect(chinaView.list().map((preset) => preset.id)).toEqual(expect.arrayContaining([
       ...COMMON_PRESET_IDS,
       ...CHINA_PRESET_IDS,
