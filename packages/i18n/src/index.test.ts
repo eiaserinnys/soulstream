@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { appDictionaries } from "./app";
+import { desktopDictionaries } from "./desktop";
 import { createI18n, dictionaries, resolveLanguage } from "./index";
+import { widgetDictionaries } from "./widget";
 
 describe("language selection", () => {
   it.each([
@@ -39,6 +41,8 @@ function placeholders(value: string): string[] {
 describe.each([
   ["web dictionaries", dictionaries],
   ["app dictionaries", appDictionaries],
+  ["desktop dictionaries", desktopDictionaries],
+  ["widget dictionaries", widgetDictionaries],
 ] as const)("%s", (_name, resources) => {
   const korean = flatten(resources.ko);
   const translatedLanguages = ["en", "ja", "zh-Hans"] as const;
@@ -82,7 +86,14 @@ it.each(Object.entries(appDictionaries))("%s app copy has no indentation after l
   expect(flatten(appCopy).filter(([, value]) => /\n[^\S\n]/.test(value)).map(([key]) => key)).toEqual([]);
 });
 
-it.each(["app.ts", "languages.ts"])("%s only references local language helpers and JSON", (file) => {
+it("carries the desktop and widget copy in every language", () => {
+  for (const language of ["ko", "en", "ja", "zh-Hans"] as const) {
+    expect(desktopDictionaries[language].desktop).toBeDefined();
+    expect(widgetDictionaries[language].cards.widget).toBeDefined();
+  }
+});
+
+it.each(["app.ts", "desktop.ts", "widget.ts", "languages.ts"])("%s only references local language helpers and JSON", (file) => {
   const source = ts.createSourceFile(file, readFileSync(new URL(file, import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
   const imports: string[] = [];
   function visit(node: ts.Node) {
@@ -96,7 +107,7 @@ it.each(["app.ts", "languages.ts"])("%s only references local language helpers a
   }
   visit(source);
   expect(imports.filter(specifier => specifier !== "./languages" && !/^\.\/locales\/[^/]+\/[^/]+\.json$/.test(specifier))).toEqual([]);
-  expect(imports.includes("./languages")).toBe(file === "app.ts");
+  expect(imports.includes("./languages")).toBe(file !== "languages.ts");
 });
 
 describe("web fallback", () => {

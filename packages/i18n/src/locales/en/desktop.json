@@ -1,0 +1,44 @@
+{
+  "app": {
+    "connecting": "Connecting to the server…",
+    "saveFailed": "Couldn’t save the settings."
+  },
+  "invalidUrl": "This isn’t a valid URL.",
+  "setup": {
+    "prompt": "Enter a server URL to get started.",
+    "serverUrl": "Server URL",
+    "schemeHint": "Include http:// or https://. Without it, the app connects with https://.",
+    "connecting": "Connecting…"
+  },
+  "settings": {
+    "back": "Back",
+    "connection": "Connection",
+    "saveAndConnect": "Save and connect",
+    "version": "Version"
+  },
+  "error": {
+    "title": "Connection failed",
+    "changeUrl": "Change URL"
+  },
+  "update": {
+    "available": "New version <version>{{version}}</version> is available.",
+    "installNow": "Update now",
+    "downloading": "Downloading update…",
+    "ready": "Update installed. Restart to apply it.",
+    "restart": "Restart",
+    "failed": "Update failed: {{message}}",
+    "retryNextLaunch": "The app will try again the next time it starts.",
+    "unknownError": "An unknown error occurred.",
+    "relaunchFailed": "Couldn’t restart the app. Please restart it manually."
+  },
+  "server": {
+    "unreachable": "Can’t connect to {{url}}. Check the address and your network.",
+    "httpStatus": "{{url}} responded with {{status}}. Check that this is a Soulstream server address.",
+    "notSoulstream": "{{url}} isn’t a Soulstream server. Check the address.",
+    "checkFailed": "Couldn’t check the server. ({{error}})",
+    "prepareFailed": "Couldn’t prepare the connection. ({{error}})"
+  },
+  "menu": {
+    "serverAddressSettings": "Server address settings…"
+  }
+}

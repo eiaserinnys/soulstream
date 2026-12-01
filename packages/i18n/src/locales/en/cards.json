@@ -191,7 +191,7 @@
   "all": "All",
   "refresh": "Refresh",
   "cancelled": "Canceled",
-  "statusUnknown": "Unknown status",
+  "statusUnknown": "Check status",
   "noCardsInStatus": "No cards with this status",
   "noVisibleCards": "No cards to show",
   "status": {
@@ -263,6 +263,17 @@
     "draft": "Draft",
     "on_hold": "On hold",
     "completed": "Done"
+  },
+  "widget": {
+    "snapshot": "Read-only · Snapshot from the conversation · No automatic sync with the source",
+    "syncedRecently": "Read-only · Syncs every 30 seconds · Last synced {{time}}",
+    "syncFailed": "Read-only · Sync failed",
+    "refreshing": "Refreshing…",
+    "refreshFailed": "Refresh failed · Showing earlier data. Please try again.",
+    "loadFailed": "Couldn’t load cards. Check your access and the server connection.",
+    "failedSummary": "Sync failed",
+    "failedSummaryPrevious_one": "Sync failed · Showing {{count}} earlier card",
+    "failedSummaryPrevious_other": "Sync failed · Showing {{count}} earlier cards"
   },
   "requestError": "Card request failed ({{status}})",
   "executionAccess": "Check that you’re signed in and have access to this card.",

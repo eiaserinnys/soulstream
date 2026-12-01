@@ -3,6 +3,7 @@
   "name": "Soulstream Page Actions",
   "version": "0.2.0",
   "description": "Send the current page to Soulstream as bookmark, digest, or reference tasks.",
+  "default_locale": "en",
   "permissions": ["contextMenus", "notifications", "storage", "activeTab"],
   "host_permissions": ["http://*/*", "https://*/*"],
   "background": {

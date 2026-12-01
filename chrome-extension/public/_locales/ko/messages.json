@@ -1,0 +1,74 @@
+{
+  "menuBookmarkTitle": {
+    "message": "북마크하기"
+  },
+  "menuBookmarkInstruction": {
+    "message": "이 페이지를 북마크로 저장해줘. 필요한 태그와 짧은 메모를 함께 남겨줘."
+  },
+  "menuBookmarkDigestTitle": {
+    "message": "북마크 + 다이제스트 포스트하기"
+  },
+  "menuBookmarkDigestInstruction": {
+    "message": "이 페이지를 북마크로 저장하고 다이제스트 포스트 초안을 작성해줘."
+  },
+  "menuReferenceTitle": {
+    "message": "레퍼런스 정리하기"
+  },
+  "menuReferenceInstruction": {
+    "message": "이 페이지를 레퍼런스로 정리해줘. 핵심 주장, 출처, 인용 후보, 활용 맥락을 분리해줘."
+  },
+  "menuReferenceDigestTitle": {
+    "message": "레퍼런스 정리 + 다이제스트 포스트하기"
+  },
+  "menuReferenceDigestInstruction": {
+    "message": "이 페이지를 레퍼런스로 정리하고 다이제스트 포스트 초안을 작성해줘."
+  },
+  "promptIntro": {
+    "message": "Chrome 확장에서 사용자가 우클릭 메뉴로 보낸 페이지입니다."
+  },
+  "promptAction": {
+    "message": "작업: $title$",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "promptInstruction": {
+    "message": "지시: $instruction$",
+    "placeholders": {
+      "instruction": {
+        "content": "$1"
+      }
+    }
+  },
+  "promptPageHeading": {
+    "message": "페이지 메타"
+  },
+  "promptSelectionHeading": {
+    "message": "선택 영역"
+  },
+  "promptBodyHeading": {
+    "message": "본문 후보"
+  },
+  "promptBodyTruncatedHeading": {
+    "message": "본문 후보 (truncated at $limit$ chars)",
+    "placeholders": {
+      "limit": {
+        "content": "$1"
+      }
+    }
+  },
+  "promptPrinciplesHeading": {
+    "message": "처리 원칙"
+  },
+  "promptPrincipleEvidence": {
+    "message": "제공된 페이지 정보만 근거로 삼아줘."
+  },
+  "promptPrincipleLimits": {
+    "message": "본문 후보가 비어 있거나 잘렸으면 그 한계를 결과에 명시해줘."
+  },
+  "promptPrincipleSource": {
+    "message": "URL은 출처로 보존해줘."
+  }
+}

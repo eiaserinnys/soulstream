@@ -1,0 +1,74 @@
+{
+  "menuBookmarkTitle": {
+    "message": "ブックマークに追加"
+  },
+  "menuBookmarkInstruction": {
+    "message": "このページをブックマークに保存してください。必要なタグと短いメモも付けてください。"
+  },
+  "menuBookmarkDigestTitle": {
+    "message": "ブックマーク＋ダイジェストを投稿"
+  },
+  "menuBookmarkDigestInstruction": {
+    "message": "このページをブックマークに保存して、ダイジェスト投稿の下書きを作成してください。"
+  },
+  "menuReferenceTitle": {
+    "message": "リファレンスとして整理"
+  },
+  "menuReferenceInstruction": {
+    "message": "このページをリファレンスとして整理してください。主な主張、出典、引用候補、活用できる文脈を分けてください。"
+  },
+  "menuReferenceDigestTitle": {
+    "message": "リファレンス整理＋ダイジェストを投稿"
+  },
+  "menuReferenceDigestInstruction": {
+    "message": "このページをリファレンスとして整理して、ダイジェスト投稿の下書きを作成してください。"
+  },
+  "promptIntro": {
+    "message": "ユーザーがChrome拡張機能の右クリックメニューから送ったページです。"
+  },
+  "promptAction": {
+    "message": "作業：$title$",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "promptInstruction": {
+    "message": "指示：$instruction$",
+    "placeholders": {
+      "instruction": {
+        "content": "$1"
+      }
+    }
+  },
+  "promptPageHeading": {
+    "message": "ページ情報"
+  },
+  "promptSelectionHeading": {
+    "message": "選択範囲"
+  },
+  "promptBodyHeading": {
+    "message": "本文の候補"
+  },
+  "promptBodyTruncatedHeading": {
+    "message": "本文の候補（$limit$文字で打ち切り）",
+    "placeholders": {
+      "limit": {
+        "content": "$1"
+      }
+    }
+  },
+  "promptPrinciplesHeading": {
+    "message": "処理の方針"
+  },
+  "promptPrincipleEvidence": {
+    "message": "提供されたページ情報だけを根拠にしてください。"
+  },
+  "promptPrincipleLimits": {
+    "message": "本文の候補が空か途中で切れている場合は、その旨を結果に明記してください。"
+  },
+  "promptPrincipleSource": {
+    "message": "URLは出典として残してください。"
+  }
+}
