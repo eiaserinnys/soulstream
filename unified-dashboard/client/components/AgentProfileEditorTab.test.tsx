@@ -2,6 +2,8 @@
  * @vitest-environment jsdom
  */
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -693,6 +695,101 @@ describe("AgentProfileEditorTab", () => {
     expect(previews.filter(url => url.includes("/yaml-worker/")).length).toBe(1);
   });
 
+  const toolLimitProfile = {
+    ...profile,
+    allowed_tools: null,
+    disallowed_tools: [],
+    claude_permission_mode: "dontAsk",
+  };
+
+  function stubProfiles(profiles: unknown[], writes: Array<Record<string, unknown>> = []) {
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input) === "/api/context-bundles") return jsonResponse({ bundles: [] });
+      if (init?.method === "PUT") {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        writes.push(body);
+        return jsonResponse({ ...(profiles[0] as object), ...body, version: 3 + writes.length });
+      }
+      return jsonResponse({ profiles });
+    }));
+    return writes;
+  }
+
+  it("shows follow-node, empty custom list and permission mode from the loaded profile", async () => {
+    stubProfiles([toolLimitProfile, { ...profile, agent_id: "roselin", name: "로젤린" }]);
+    await renderEditor();
+
+    expect(choiceText("허용 도구")).toBe("노드 설정 따름");
+    expect(choiceText("금지 도구")).toBe("직접 정함");
+    expect(toolInputs("금지 도구")).toEqual([]);
+    expect(choiceText("권한 모드")).toBe("dontAsk");
+
+    flushSync(() => profileButton("로젤린").click());
+    expect(choiceText("허용 도구")).toBe("노드 설정 따름");
+    expect(choiceText("금지 도구")).toBe("노드 설정 따름");
+    expect(choiceText("권한 모드")).toBe("노드 설정 따름");
+  });
+
+  it("sends the three tool limit fields unchanged when the loaded values are not edited", async () => {
+    const writes = stubProfiles([{ ...toolLimitProfile, allowed_tools: ["Read", "Bash"] }]);
+    await renderEditor();
+    clickButton("프로필 저장");
+    await settle();
+
+    expect(writes[0]).toMatchObject({ allowed_tools: ["Read", "Bash"], disallowed_tools: [], claude_permission_mode: "dontAsk" });
+  });
+
+  it("separates follow-node, empty custom list and trimmed items in the saved body", async () => {
+    const writes = stubProfiles([profile]);
+    await renderEditor();
+    clickButton("프로필 저장");
+    await settle();
+    expect(writes[0]).toMatchObject({ allowed_tools: null, disallowed_tools: null, claude_permission_mode: null });
+
+    await chooseOption("허용 도구", "직접 정함");
+    await chooseOption("금지 도구", "직접 정함");
+    for (const value of ["  Write  ", "   ", "mcp__soulstream__create_agent_session"]) {
+      clickButtonByLabel("금지 도구: 도구 추가");
+      setInput(`금지 도구 ${toolInputs("금지 도구").length}`, value);
+    }
+    await chooseOption("권한 모드", "plan");
+    clickButton("프로필 저장");
+    await settle();
+    expect(writes[1]).toMatchObject({
+      allowed_tools: [],
+      disallowed_tools: ["Write", "mcp__soulstream__create_agent_session"],
+      claude_permission_mode: "plan",
+    });
+
+    clickButtonByLabel("금지 도구 1 삭제");
+    await chooseOption("허용 도구", "노드 설정 따름");
+    await chooseOption("권한 모드", "노드 설정 따름");
+    clickButton("프로필 저장");
+    await settle();
+    expect(writes[2]).toMatchObject({
+      allowed_tools: null,
+      disallowed_tools: ["mcp__soulstream__create_agent_session"],
+      claude_permission_mode: null,
+    });
+  });
+
+  it("offers the same permission modes as the agent profile contract", async () => {
+    const contract = readFileSync(path.resolve(__dirname, "../../../packages/agent-profile-contract/src/profile_schema.ts"), "utf8");
+    const declared = contract.match(/CLAUDE_PERMISSION_MODES = \[([^\]]*)\]/)?.[1];
+    const modes = Array.from(declared!.matchAll(/"([^"]+)"/g), (match) => match[1]);
+    stubProfiles([profile]);
+    await renderEditor();
+
+    expect(await openOptions("권한 모드")).toEqual(["노드 설정 따름", ...modes]);
+  });
+
+  it("states which backends each tool limit applies to", async () => {
+    stubProfiles([profile]);
+    await renderEditor();
+
+    expect(document.body.textContent).toContain("Claude는 세 칸이 모두 걸립니다. Gemini는 권한 모드가 dontAsk일 때만 걸리고, Codex는 MCP 도구 금지와 셸 명령 규칙만, OpenCode는 소울스트림 MCP 도구 금지만 걸립니다. 바꾼 값은 새 세션부터 걸립니다.");
+  });
+
   async function renderEditor(edit = true) {
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -756,6 +853,44 @@ function setSelect(label: string, value: string) {
     if (select) select.value = value;
     select?.dispatchEvent(new Event("change", { bubbles: true }));
   });
+}
+
+function choiceTrigger(label: string): HTMLButtonElement {
+  const trigger = document.body.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  expect(trigger).not.toBeNull();
+  return trigger!;
+}
+
+function choiceText(label: string): string {
+  return choiceTrigger(label).textContent ?? "";
+}
+
+function openPopupOptions(): HTMLElement[] {
+  return Array.from(document.body.querySelectorAll<HTMLElement>('[data-slot="select-popup"]:not([data-closed]) [role="option"]'));
+}
+
+async function openOptions(label: string): Promise<string[]> {
+  flushSync(() => choiceTrigger(label).click());
+  await settle();
+  return openPopupOptions().map((option) => option.textContent ?? "");
+}
+
+async function chooseOption(label: string, option: string) {
+  await openOptions(label);
+  const item = openPopupOptions().find((candidate) => candidate.textContent === option);
+  expect(item).not.toBeUndefined();
+  const down = new MouseEvent("pointerdown", { bubbles: true });
+  Object.defineProperty(down, "pointerType", { value: "touch" });
+  flushSync(() => {
+    item!.dispatchEvent(down);
+    item!.click();
+  });
+  await settle();
+  expect(choiceText(label)).toBe(option);
+}
+
+function toolInputs(list: string): string[] {
+  return Array.from(document.body.querySelectorAll<HTMLInputElement>(`input[aria-label^="${list} "]`), (input) => input.value);
 }
 
 async function settle() {

@@ -4,7 +4,7 @@ import { accessLinkSessions, createAccessLinksFixture } from "./access-links-fix
 import { createWebhooksFixture } from "./webhooks-fixture";
 import { createOwnedAgentsFixture } from "./owned-agents-fixture";
 import { useOrchestratorStore } from "../store/orchestrator-store";
-import { assemblyAgents, assemblyBundles, assemblyContexts, assemblyPreview } from "./agent-profile-assembly-fixture";
+import { assemblyAgents, assemblyBundles, assemblyContexts, assemblyPreview, assemblyToolLimits } from "./agent-profile-assembly-fixture";
 import { assemblyPreviewDocuments, guidesSampleRoute } from "./guides-api";
 import { createPersistentSessionsFixture } from "./persistent-sessions-fixture";
 import type { ClaudeAccount, ClaudeAccountList } from "../../../packages/wire-schema/generated/typescript/index";
@@ -286,6 +286,7 @@ export function createDialoguesApi() {
     version: 1,
     created_at: now,
     updated_at: now,
+    ...(new URLSearchParams(window.location.search).get("toolLimits") === "worst" ? structuredClone(assemblyToolLimits) : {}),
   };
   let bundles: Record<string, unknown>[] = structuredClone(assemblyBundles);
   let document = {
@@ -565,6 +566,9 @@ export function createDialoguesApi() {
       value = orchestration;
     } else if (path === "/api/agent-profiles") value = { profiles: [profile, { ...profile, agent_id: "empty-sample", name: "소스 없는 프로필", context_bundles: [], atom_contexts: [], effective_atom_contexts: [] }] };
     else if (path.startsWith("/api/agent-profiles/")) {
+      if (method !== "GET" && new URLSearchParams(window.location.search).get("profileSave") === "failure") {
+        return Response.json({ detail: "프로필을 저장하지 못했습니다. 잠시 뒤 다시 시도하세요." }, { status: 500 });
+      }
       if (method !== "GET") {
         const contextBundles: string[] = body.context_bundles ?? profile.context_bundles;
         const atomContexts = body.atom_contexts ?? profile.atom_contexts;

@@ -26,7 +26,21 @@
     "aliasPreset": "エイリアスのプリセット",
     "inheritPreset": "既定値を引き継ぐ",
     "save": "プロフィールを保存",
-    "saveError": "プロフィールを保存できませんでした。"
+    "saveError": "プロフィールを保存できませんでした。",
+    "toolLimit": {
+      "title": "ツール制限",
+      "scope": "Claudeには3つの項目すべてが適用されます。Geminiは権限モードがdontAskのときだけ適用し、CodexはMCPツールの禁止とシェルコマンドのルールのみ、OpenCodeはSoulstream MCPツールの禁止のみを適用します。変更した値は新しいセッションから適用されます。",
+      "followNodeHelp": "ノード設定に従う場合は、各ノードのagents.yamlの値が適用されます。",
+      "allowed": "許可ツール",
+      "disallowed": "禁止ツール",
+      "permissionMode": "権限モード",
+      "followNode": "ノード設定に従う",
+      "custom": "直接指定",
+      "add": "ツールを追加",
+      "addTo": "{{list}}: ツールを追加",
+      "item": "{{list}} {{number}}",
+      "deleteItem": "{{item}}を削除"
+    }
   },
   "portrait": {
     "saved": "アイコン画像を保存しました。",

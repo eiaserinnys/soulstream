@@ -14,6 +14,12 @@ import {
   type AgentAtomContext,
 } from "./AgentAtomContextFields";
 import { AgentContextAssemblyView } from "./AgentContextAssemblyView";
+import {
+  AgentProfileToolLimitFields,
+  toolLimitsBody,
+  toolLimitsFrom,
+  type AgentProfileToolLimits,
+} from "./AgentProfileToolLimitFields";
 import { ContextBundleEditor, type ContextBundle } from "./ContextBundleEditor";
 import { ProfileOverviewMatrix } from "./guides/ProfileOverviewMatrix";
 import { useExecNode } from "../lib/skill-guides";
@@ -21,7 +27,7 @@ import { AgentMcpConnectionPane } from "./mcp/AgentMcpConnectionPane";
 
 type AgentAlias = string | { id: string; default_preset?: string };
 
-interface AgentProfile {
+interface AgentProfile extends AgentProfileToolLimits {
   agent_id: string;
   name: string;
   context_bundles: string[];
@@ -213,6 +219,7 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
       effective_atom_contexts: [],
       default_preset: null,
       aliases: [],
+      ...toolLimitsFrom({}),
       has_portrait: false,
       portrait: null,
       version: 0,
@@ -587,6 +594,14 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
               </div>
             </section>
 
+            <section data-testid="agent-profile-tool-limits">
+              <SectionHeading title={t("agents.profile.toolLimit.title")} />
+              <AgentProfileToolLimitFields
+                value={draft}
+                onChange={(next) => setDraft({ ...draft, ...next })}
+              />
+            </section>
+
             {error && <p role="alert" className="rounded-floor bg-accent-red/10 px-3 py-2 text-sm text-destructive-foreground" data-v3-selectable-content="true">{errorText}</p>}
             {message && <p role="status" className="rounded-floor bg-accent-blue/10 px-3 py-2 text-sm">{message}</p>}
             <div className="flex justify-end gap-2">
@@ -667,6 +682,7 @@ function SectionHeading({ title, actionLabel, onAction }: { title: string; actio
 function profileDraft(profile: AgentProfile): ProfileDraft {
   return {
     ...structuredClone(profile),
+    ...toolLimitsFrom(profile),
     aliases: profile.aliases.map((alias) => typeof alias === "string"
       ? { id: alias, default_preset: "" }
       : { id: alias.id, default_preset: alias.default_preset ?? "" }),
@@ -707,6 +723,7 @@ async function putProfile(draft: ProfileDraft, request: typeof fetch, t: Transla
       aliases: draft.aliases.filter((alias) => alias.id.trim()).map((alias) => alias.default_preset
         ? { id: alias.id.trim(), default_preset: alias.default_preset }
         : alias.id.trim()),
+      ...toolLimitsBody(draft),
       expected_version: draft.version || null,
     }),
   });
