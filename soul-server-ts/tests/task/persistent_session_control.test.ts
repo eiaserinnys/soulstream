@@ -702,6 +702,41 @@ describe("PersistentSessionControl.applySettings", () => {
     expect(automatic.persistentGeneration?.pending).toMatchObject({ reason: "auto:limit_hit", targetModelPreset: "codex-preset" });
   });
 
+  const remoteModel = { model_preset: "antigravity-preset", reasoning_effort: "high", node_id: "worker-remote" };
+
+  it("drops a queued settings change when a later save targets another node", async () => {
+    const task = makeRolloverTask();
+    const { control, persistedEntries } = makeRolloverControl(task);
+    await control.applySettings(task.agentSessionId, { settings: { default_model: sonnet } });
+    expect(task.persistentGeneration?.pending).toMatchObject({ reason: "settings", targetModelPreset: "codex-preset" });
+
+    await expect(control.applySettings(task.agentSessionId, { settings: { default_model: remoteModel } }))
+      .resolves.toMatchObject({ modelChange: "next_execution_start" });
+
+    expect(task.persistentGeneration).toEqual({ number: 1, firstCall });
+    expect((persistedEntries.at(-1)!.value as Record<string, unknown>).pending).toBeNull();
+  });
+
+  it("keeps only the queued reset, on the running model, when a later save targets another node", async () => {
+    const task = makeRolloverTask();
+    const { control } = makeRolloverControl(task);
+    await control.requestGenerationRollover(task.agentSessionId, {
+      modelPreset: "claude-preset", reason: "manual reset", resetContext: true, keepInstructions: false,
+    });
+    await control.applySettings(task.agentSessionId, { settings: { default_model: sonnet } });
+    expect(task.persistentGeneration?.pending).toMatchObject({
+      reason: "settings", targetModelPreset: "codex-preset", resetContext: true,
+    });
+
+    await expect(control.applySettings(task.agentSessionId, { settings: { default_model: remoteModel } }))
+      .resolves.toMatchObject({ modelChange: "next_execution_start" });
+
+    expect(task.persistentGeneration?.pending).toMatchObject({
+      targetModelPreset: "claude-preset", targetReasoningEffort: "medium", resetContext: true, keepInstructions: false,
+    });
+    expect(task.persistentGeneration?.pending).not.toHaveProperty("targetNodeId");
+  });
+
   it("keeps saved false toggles when a later partial save touches other keys", async () => {
     const task = makeRolloverTask();
     const { control, persistedEntries } = makeRolloverControl(task);
