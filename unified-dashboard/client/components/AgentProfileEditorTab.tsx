@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 // This file remains over 500 lines because the requested profile, portrait,
 // and preview workflows stay together in one tab. Bundle rows and CRUD live
 // in separate components; another split would change the planned boundary.
-import { useEffect, useLayoutEffect, useMemo, useState, type ChangeEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Button, FrameLoading, FrameNotice, useAgentPortraitDictionary, useAgentPortraitStore, useAgentPortraitUrlResolver } from "@seosoyoung/soul-ui";
 
 import { useOrchestratorStore } from "../store/orchestrator-store";
@@ -54,6 +54,18 @@ interface NodeAgent {
 }
 
 type Translate = ReturnType<typeof useTranslation>["t"];
+type PolicyList = { id: string; card: { title: string } };
+type PolicySelection = { agentId: string } & (
+  | { status: "loading" | "error" }
+  | {
+    status: "ready";
+    lists: PolicyList[];
+    saved: string | null;
+    value: string | null;
+    saving?: boolean;
+    message?: "saved" | "saveError";
+  }
+);
 
 export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEditMcpProfile }: { request?: typeof fetch; initialMcpTarget?: { agentId: string; nodeId: string }; onEditMcpProfile?: (profileId: string) => void }) {
   const { t } = useTranslation();
@@ -82,6 +94,11 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
   const [nodeProfileId, setNodeProfileId] = useState<string | null>(initialMcpTarget?.agentId ?? null);
   const [pane, setPane] = useState<"edit" | "assembly" | "mcp">(initialMcpTarget ? "mcp" : "assembly");
   const [focusMcpTarget, setFocusMcpTarget] = useState(Boolean(initialMcpTarget));
+  const [policySelection, setPolicySelection] = useState<PolicySelection | null>(null);
+  const [policyAttempt, setPolicyAttempt] = useState(0);
+  const policySelect = useRef<HTMLSelectElement>(null);
+  const policyRetry = useRef<HTMLButtonElement>(null);
+  const policyRetryAgent = useRef<string | null>(null);
   // 초상 주소는 중앙 목록(버전 주소)에서만 만든다. 목록을 받기 전에는 저장돼 있다고 알려 준 에이전트만 보인다.
   const portraitDictionary = useAgentPortraitDictionary();
   const resolvePortrait = useAgentPortraitUrlResolver();
@@ -148,6 +165,107 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
     ?? (nodeProfileId && nodeProfileId === initialMcpTarget?.agentId && selectedNodeId === initialMcpTarget.nodeId ? { id: nodeProfileId, name: nodeProfileId, source: "yaml" as const } : null);
   const assemblyAgentId = selectedNodeProfile?.id ?? draft?.agent_id ?? "";
   const nodeAgent = nodeAgents.find((agent) => agent.id === assemblyAgentId) ?? null;
+  const policyAgentId = pane === "edit"
+    ? selectedNodeProfile?.id ?? (draft?.version ? draft.agent_id : "")
+    : "";
+  const policyPath = `/api/agent-profiles/${encodeURIComponent(policyAgentId)}/tool-policy`;
+  const policy = policySelection?.agentId === policyAgentId ? policySelection : null;
+
+  useEffect(() => {
+    if (!policyAgentId) return;
+    const controller = new AbortController();
+    setPolicySelection({ agentId: policyAgentId, status: "loading" });
+    const init = { credentials: "same-origin" as const, signal: controller.signal };
+    void (async () => {
+      try {
+        const [listing, selection] = await Promise.all([
+          request("/api/atom/tool-policy-lists", init),
+          request(policyPath, init),
+        ]);
+        const { children } = await responseJson(listing);
+        const { atom_node_id: saved } = await responseJson(selection);
+        if (!listing.ok || !selection.ok || (saved !== null && typeof saved !== "string") ||
+            !Array.isArray(children) ||
+            children.some(node => typeof node?.id !== "string" || typeof node?.card?.title !== "string")) {
+          throw new Error("Policy lists or selection unavailable");
+        }
+        if (!controller.signal.aborted) {
+          setPolicySelection({ agentId: policyAgentId, status: "ready", lists: children, saved, value: saved });
+        }
+      } catch {
+        if (!controller.signal.aborted) setPolicySelection({ agentId: policyAgentId, status: "error" });
+      }
+    })();
+    return () => controller.abort();
+  }, [policyAgentId, policyPath, policyAttempt, request]);
+
+  useEffect(() => {
+    if (policyRetryAgent.current !== policyAgentId || !policy || policy.status === "loading") return;
+    policyRetryAgent.current = null;
+    if (policy.status === "ready") policySelect.current?.focus();
+    else policyRetry.current?.focus();
+  }, [policyAgentId, policy]);
+
+  const saveToolPolicy = async () => {
+    if (policy?.status !== "ready" || policy.saving || policy.saved === policy.value) return;
+    const pending = { ...policy, saving: true, message: undefined };
+    setPolicySelection(pending);
+    try {
+      const response = await request(policyPath, {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ atom_node_id: pending.value }),
+      });
+      if (!response.ok) throw new Error("Policy selection could not be saved");
+      setPolicySelection(current => current === pending
+        ? { ...current, saving: false, saved: pending.value, message: "saved" } : current);
+    } catch {
+      setPolicySelection(current => current === pending
+        ? { ...current, saving: false, message: "saveError" } : current);
+    }
+  };
+
+  const toolPolicyField = policyAgentId ? (
+    <section className="min-w-0" data-testid="agent-tool-policy">
+      <SectionHeading title={t("agents.toolPolicy.title")} />
+      {!policy || policy.status === "loading" ? <FrameLoading inline label={t("agents.toolPolicy.loading")} /> :
+        policy.status === "error" ? (
+          <FrameNotice inline className="flex-wrap gap-x-2 gap-y-1" aria-live="polite">
+            <span>{t("agents.toolPolicy.loadError")}</span>
+            <Button type="button" size="sm" variant="outline" ref={policyRetry} onClick={() => {
+              policyRetryAgent.current = policyAgentId;
+              setPolicyAttempt(attempt => attempt + 1);
+            }}>{t("agents.retry")}</Button>
+          </FrameNotice>
+        ) : policy.status === "ready" && (
+          <div className="space-y-2">
+            <div className="flex min-w-0 items-end gap-2">
+              <div className="min-w-0 flex-1">
+                <select
+                  ref={policySelect}
+                  aria-label={t("agents.toolPolicy.title")}
+                  className={inputClassName}
+                  value={policy.value ?? ""}
+                  disabled={policy.saving}
+                  onChange={event => setPolicySelection({ ...policy, value: event.target.value || null, message: undefined })}
+                >
+                  <option value="">{t("agents.toolPolicy.none")}</option>
+                  {policy.saved && !policy.lists.some(list => list.id === policy.saved) && (
+                    <option value={policy.saved} disabled>{t("agents.toolPolicy.missing")}</option>
+                  )}
+                  {policy.lists.map(list => <option key={list.id} value={list.id}>{list.card.title}</option>)}
+                </select>
+              </div>
+              <Button type="button" size="sm" className="aria-disabled:cursor-default aria-disabled:opacity-64"
+                aria-disabled={policy.saving || policy.value === policy.saved}
+                onClick={() => void saveToolPolicy()}>{policy.saving ? t("agents.saving") : t("agents.toolPolicy.save")}</Button>
+            </div>
+            {policy.message && <FrameNotice inline aria-live="polite">{t(`agents.toolPolicy.${policy.message}`)}</FrameNotice>}
+          </div>
+        )}
+    </section>
+  ) : null;
 
   const loadProfiles = async (preferredAgentId?: string) => {
     setLoading(true);
@@ -407,7 +525,7 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
       <div className="flex min-h-0 flex-col p-4" data-testid="agent-profile-editor">
         {selectedNodeProfile && loadedNodeId !== selectedNodeId ? <FrameLoading label={t("agents.profile.loadingNodeAgentsEllipsis")} /> : selectedNodeProfile ? (
           <>
-          {/* 노드 설정 전용 프로필은 프로필 항목을 여기서 고치지 않는다. 편집 탭은 열어 초상 칸만 보인다. */}
+          {/* 노드 설정의 프로필과 별개로 관리하는 초상과 금지 목록을 보여 준다. */}
           <div className="mcp-tabs"><DetailTabs<"assembly" | "edit" | "mcp">
             id="agent-profile-pane"
             label={t("agents.profile.views")}
@@ -437,6 +555,7 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
                 <div className="flex justify-end gap-2">
                   <Button type="button" size="sm" disabled={saving || (!portraitFile && !removePortrait)} onClick={() => void saveNodePortrait(selectedNodeProfile.id)}>{saving ? t("agents.saving") : t("agents.portrait.save")}</Button>
                 </div>
+                {toolPolicyField}
               </div>
             ) : pane === "mcp" ? !selectedNodeId ? <FrameNotice>{t("agents.assignment.noNodes")}</FrameNotice> : <AgentMcpConnectionPane key={`${selectedNodeProfile.id}:${selectedNodeId}`} agentId={selectedNodeProfile.id} nodeId={selectedNodeId} request={request} onEditProfile={onEditMcpProfile ?? (() => {})} focusOnMount={focusMcpTarget} onFocusHandled={() => setFocusMcpTarget(false)} /> : <AgentContextAssemblyView
               key={`node:${selectedNodeProfile.id}`}
@@ -595,6 +714,7 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
               )}
               <Button type="button" size="sm" disabled={saving} onClick={() => void save()}>{saving ? t("agents.saving") : t("agents.profile.save")}</Button>
             </div>
+            {toolPolicyField}
           </div>
           )}
           </div>

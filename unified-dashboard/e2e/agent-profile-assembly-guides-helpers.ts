@@ -19,6 +19,7 @@ export interface OpenOptions {
   category: "에이전트 프로필" | "스킬과 카탈로그";
   assemblyState?: string;
   guidesState?: string;
+  toolPolicyVisual?: boolean;
 }
 
 export const WIDE = { width: 1440, height: 900 } as const;
@@ -43,6 +44,7 @@ export async function openSettings(page: Page, options: OpenOptions) {
     return route.fulfill({ status: 200, json: {} });
   });
   const query = new URLSearchParams({ sample: "settings", assemblyState: options.assemblyState ?? "normal", guidesState: options.guidesState ?? "normal" });
+  if (options.toolPolicyVisual) query.set("toolPolicyVisual", "1");
   await page.goto(`/dialogues?${query}`);
   await expect(page.getByRole("heading", { name: "설정", exact: true })).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: options.category, exact: true }).click();

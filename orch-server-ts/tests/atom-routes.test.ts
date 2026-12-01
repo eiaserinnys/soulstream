@@ -159,6 +159,38 @@ describe("atom route harness", () => {
     await app.close();
   });
 
+  it("lists the direct children of the dedicated policy root", async () => {
+    const children = [{ id: "policy-a", card: { title: "Builder" } }];
+    const get = vi.fn(async () => ({ statusCode: 200, body: children }));
+    const { app } = createHarness({
+      routeConfig: atomConfig({ atomRootNodeId: "knowledge-root", atomToolPolicyRootNodeId: "policy-root" }),
+      httpClient: { get },
+    });
+    try {
+      const response = await app.inject("/api/atom/tool-policy-lists");
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ children });
+      expect(get).toHaveBeenCalledWith({
+        url: "https://atom.example.test/api/tree/policy-root/children",
+        headers: { "x-api-key": "secret" },
+      });
+      get.mockResolvedValueOnce({ statusCode: 404, body: [] });
+      expect((await app.inject("/api/atom/tool-policy-lists")).statusCode).toBe(404);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("reports an unconfigured policy root without falling back to the Atom tree", async () => {
+    const { app, httpClient } = createHarness({ routeConfig: atomConfig({ atomRootNodeId: "knowledge-root" }) });
+    try {
+      expect((await app.inject("/api/atom/tool-policy-lists")).statusCode).toBe(503);
+      expect(httpClient.get).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
   it("proxies node children with safe path segment encoding", async () => {
     const httpClient: AtomHttpClient = {
       get: vi.fn(async () => ({

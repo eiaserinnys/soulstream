@@ -693,6 +693,47 @@ describe("AgentProfileEditorTab", () => {
     expect(previews.filter(url => url.includes("/yaml-worker/")).length).toBe(1);
   });
 
+  it("loads and saves the separate policy for central and node profiles", async () => {
+    const selected = new Map<string, string | null>();
+    const writes: Array<[string, string | null]> = [];
+    const choices = [{ id: "builder", card: { title: "구현자용" } }, { id: "reviewer", card: { title: "검수자용" } }];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/atom/tool-policy-lists") return jsonResponse({ children: choices });
+      const policy = /^\/api\/agent-profiles\/(.+)\/tool-policy$/.exec(url);
+      if (policy) {
+        const id = policy[1]!;
+        if (init?.method === "PUT") {
+          const { atom_node_id } = JSON.parse(String(init.body));
+          selected.set(id, atom_node_id);
+          writes.push([id, atom_node_id]);
+        }
+        return jsonResponse({ atom_node_id: selected.get(id) ?? null });
+      }
+      if (url === "/api/context-bundles") return jsonResponse({ bundles: [] });
+      if (url.endsWith("/agents")) return jsonResponse({ agents: [{ id: "node-agent", name: "노드 에이전트", source: "yaml" }] });
+      return jsonResponse({ profiles: [profile] });
+    }));
+    const select = () => document.body.querySelector<HTMLSelectElement>('select[aria-label="금지 목록"]');
+    await renderEditor();
+    await vi.waitFor(() => expect(Array.from(select()?.options ?? [], option => option.text)).toEqual(["없음", "구현자용", "검수자용"]));
+    setSelect("금지 목록", "builder");
+    clickButton("목록 저장");
+    await vi.waitFor(() => expect(writes).toEqual([["seosoyoung", "builder"]]));
+    await vi.waitFor(() => expect(select()?.disabled).toBe(false));
+
+    flushSync(() => profileButton("노드 에이전트").click());
+    await vi.waitFor(() => expect(select()?.value).toBe(""));
+    setSelect("금지 목록", "reviewer");
+    clickButton("목록 저장");
+    await vi.waitFor(() => expect(writes.at(-1)).toEqual(["node-agent", "reviewer"]));
+    flushSync(() => profileButton("서소영").click());
+    await vi.waitFor(() => expect(select()?.value).toBe("builder"));
+    setSelect("금지 목록", "");
+    clickButton("목록 저장");
+    await vi.waitFor(() => expect(writes.at(-1)).toEqual(["seosoyoung", null]));
+  });
+
   async function renderEditor(edit = true) {
     container = document.createElement("div");
     document.body.appendChild(container);

@@ -184,11 +184,13 @@ async function atomRouteConfig(configProvider: LiveConfigProviderBoundary) {
     requireString(configProvider, route, "atom_server_url"),
     requireString(configProvider, route, "atom_api_key"),
   ]);
+  const atomToolPolicyRootNodeId = optionalString(snapshot, route, "atom_tool_policy_root_node_id");
   return {
     atomEnabled,
     atomServerUrl,
     atomApiKey,
     atomRootNodeId: optionalString(snapshot, route, "atom_root_node_id"),
+    ...(atomToolPolicyRootNodeId ? { atomToolPolicyRootNodeId } : {}),
   };
 }
 

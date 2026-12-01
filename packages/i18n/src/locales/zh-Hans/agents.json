@@ -145,6 +145,16 @@
     "chooseSkill": "从 {{count}} 项技能中选择"
   },
   "retry": "重试",
+  "toolPolicy": {
+    "title": "工具限制列表",
+    "loading": "正在加载工具限制列表",
+    "loadError": "无法加载工具限制列表。",
+    "none": "无",
+    "missing": "找不到的列表",
+    "save": "保存列表",
+    "saved": "列表已保存。",
+    "saveError": "无法保存列表。"
+  },
   "skill": {
     "label": "技能",
     "verify": "验证",

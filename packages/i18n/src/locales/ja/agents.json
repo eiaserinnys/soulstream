@@ -145,6 +145,16 @@
     "chooseSkill": "{{count}}件のスキルから選択"
   },
   "retry": "再試行",
+  "toolPolicy": {
+    "title": "ツール制限リスト",
+    "loading": "ツール制限リストを読み込み中",
+    "loadError": "ツール制限リストを読み込めませんでした。",
+    "none": "なし",
+    "missing": "見つからないリスト",
+    "save": "リストを保存",
+    "saved": "リストを保存しました。",
+    "saveError": "リストを保存できませんでした。"
+  },
   "skill": {
     "label": "スキル",
     "verify": "検証",

@@ -9,6 +9,7 @@ export type AtomRouteConfig = {
   atomServerUrl: string;
   atomApiKey: string;
   atomRootNodeId?: string | null;
+  atomToolPolicyRootNodeId?: string;
 };
 
 export type AtomRouteConfigProvider = {
@@ -46,7 +47,28 @@ export const atomRouteAuthRequirements = {
   "GET /api/atom/nodes/:node_id/children": true,
 } as const;
 
+export const atomToolPolicyListRouteAuthRequirements = {
+  "GET /api/atom/tool-policy-lists": true,
+} as const;
+
 export function registerAtomRoutes(app: FastifyInstance, options: AtomRouteOptions): void {
+  app.get("/api/atom/tool-policy-lists", async (_request, reply) => {
+    const config = await options.configProvider.getConfig();
+    if (!isAtomIntegrationEnabled(config)) {
+      return routeError(reply, 503, ATOM_INTEGRATION_DISABLED_DETAIL);
+    }
+    if (!config.atomToolPolicyRootNodeId) {
+      return routeError(reply, 503, "Atom tool policy lists are not configured");
+    }
+    return fetchAtomChildren(
+      reply.header("Cache-Control", "no-store"),
+      options.httpClient,
+      config,
+      `/api/tree/${encodePathSegment(config.atomToolPolicyRootNodeId)}/children`,
+      { preserveNotFound: true, requireArray: true },
+    );
+  });
+
   app.get("/api/atom/nodes", async (_request, reply) => {
     const config = await options.configProvider.getConfig();
     if (!isAtomIntegrationEnabled(config)) {
@@ -85,7 +107,7 @@ async function fetchAtomChildren(
   httpClient: AtomHttpClient,
   config: AtomRouteConfig,
   path: string,
-  options: { preserveNotFound: boolean },
+  options: { preserveNotFound: boolean; requireArray?: boolean },
 ): Promise<FastifyReply | { children: unknown }> {
   try {
     const response = await httpClient.get({
@@ -96,7 +118,8 @@ async function fetchAtomChildren(
     if (options.preserveNotFound && response.statusCode === 404) {
       return routeError(reply, 404, ATOM_NODE_NOT_FOUND_DETAIL);
     }
-    if (!isSuccessStatus(response.statusCode) || response.body === undefined) {
+    if (!isSuccessStatus(response.statusCode) || response.body === undefined ||
+        (options.requireArray && !Array.isArray(response.body))) {
       return routeError(reply, 502, ATOM_API_UNAVAILABLE_DETAIL);
     }
     return { children: response.body };

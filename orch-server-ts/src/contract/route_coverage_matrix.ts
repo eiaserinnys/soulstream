@@ -17,7 +17,7 @@ import { cardOrchestrationDecisionRouteAuthRequirements } from "../cards/card_or
 import { r2SettingsRouteAuthRequirements } from "../admin/r2_settings_routes.js";
 import { adminUsersRouteAuthRequirements } from "../admin/admin_users_routes.js";
 import { cardDispatchSettingsRouteAuthRequirements } from "../cards/card_dispatch_settings_routes.js";
-import { atomRouteAuthRequirements } from "../atom/atom_routes.js";
+import { atomRouteAuthRequirements, atomToolPolicyListRouteAuthRequirements } from "../atom/atom_routes.js";
 import { attachmentRouteAuthRequirements } from "../attachments/attachment_routes.js";
 import { agentAttachmentRouteAuthRequirements } from "../attachments/agent_attachment_routes.js";
 import { workerAttachmentRouteAuthRequirements } from "../attachments/worker_attachment_routes.js";
@@ -89,6 +89,7 @@ export const routeCoverageOwners = [
   {owner:"cards.orchestration",authRequirements:{...cardOrchestrationRouteAuthRequirements,...cardOrchestrationDecisionRouteAuthRequirements}},
   { owner: "admin.users", authRequirements: { ...adminUsersRouteAuthRequirements, ...r2SettingsRouteAuthRequirements } },
   { owner: "atom", authRequirements: atomRouteAuthRequirements },
+  { owner: "atom", authRequirements: atomToolPolicyListRouteAuthRequirements },
   { owner: "attachments", authRequirements: { ...attachmentRouteAuthRequirements, ...agentAttachmentRouteAuthRequirements, ...workerAttachmentRouteAuthRequirements } },
   { owner: "auth", authRequirements: authRouteAuthRequirements },
   { owner: "board.assets", authRequirements: boardAssetRouteAuthRequirements },
@@ -153,6 +154,7 @@ export const routeCoverageOwners = [
 // The route inventory fixture describes the retired Python server. New TS-only
 // routes must be listed explicitly instead of being backfilled into that fixture.
 export const tsOnlyRouteKeys = [
+  ...Object.keys(atomToolPolicyListRouteAuthRequirements),
   ...Object.keys(agentToolPolicyRouteAuthRequirements),
   ...Object.keys(conversationRouteAuthRequirements),
   ...Object.keys(oauthRouteAuthRequirements),

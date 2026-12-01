@@ -199,12 +199,13 @@ describe("live config route provider adapters", () => {
     });
   });
 
-  it("maps enabled Python Atom settings without inventing key names", async () => {
+  it("maps enabled Atom settings including a tool policy root", async () => {
     const configProvider = createConfigProvider({
       atom_enabled: true,
       atom_server_url: "https://atom.example.test/",
       atom_api_key: "secret",
       atom_root_node_id: "root-node",
+      atom_tool_policy_root_node_id: "policy-root",
     });
 
     const providers = createLiveConfigRouteProviders(configProvider);
@@ -214,6 +215,7 @@ describe("live config route provider adapters", () => {
       atomServerUrl: "https://atom.example.test/",
       atomApiKey: "secret",
       atomRootNodeId: "root-node",
+      atomToolPolicyRootNodeId: "policy-root",
     });
     expect(configProvider.requireConfig).toHaveBeenCalledWith("atom_enabled");
     expect(configProvider.requireConfig).toHaveBeenCalledWith("atom_server_url");

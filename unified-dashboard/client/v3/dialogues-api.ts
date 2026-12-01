@@ -414,6 +414,12 @@ export function createDialoguesApi() {
   const persistentStoryState = new URLSearchParams(window.location.search).get("persistentStoryState") ?? "full";
   const cogitoState = new URLSearchParams(window.location.search).get("cogitoState") ?? "normal";
   const assemblyState = new URLSearchParams(window.location.search).get("assemblyState") ?? "normal";
+  const toolPolicyVisual = import.meta.env.DEV && new URLSearchParams(window.location.search).has("toolPolicyVisual");
+  const toolPolicySelections = new Map<string, string | null>();
+  const toolPolicyLists = [
+    { id: "6e0cc4f8-e92a-4153-bfb5-c7b26990d7de", card: { title: "구현자용" } },
+    { id: "e8b4ba9a-33d8-4a96-82c0-ab917734b0ce", card: { title: "검수자용" } },
+  ];
   const guidesState = () => new URLSearchParams(window.location.search).get("guidesState") ?? "normal";
   let persistentStoryRequestCount = 0;
   const request: typeof fetch = async (input, init) => {
@@ -563,6 +569,13 @@ export function createDialoguesApi() {
           settings: { ...orchestration.settings, policy: body.policy, version: orchestration.settings.version + 1 },
         };
       value = orchestration;
+    } else if (path === "/api/atom/tool-policy-lists") {
+      if (toolPolicyVisual) return fetch(path, init);
+      value = { children: toolPolicyLists };
+    } else if (path.startsWith("/api/agent-profiles/") && path.endsWith("/tool-policy")) {
+      if (toolPolicyVisual) return fetch(path, init);
+      if (method === "PUT") toolPolicySelections.set(path, body.atom_node_id);
+      value = { atom_node_id: toolPolicySelections.get(path) ?? null };
     } else if (path === "/api/agent-profiles") value = { profiles: [profile, { ...profile, agent_id: "empty-sample", name: "소스 없는 프로필", context_bundles: [], atom_contexts: [], effective_atom_contexts: [] }] };
     else if (path.startsWith("/api/agent-profiles/")) {
       if (method !== "GET") {

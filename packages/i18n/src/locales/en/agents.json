@@ -145,6 +145,16 @@
     "chooseSkill": "Choose from {{count}} skills"
   },
   "retry": "Retry",
+  "toolPolicy": {
+    "title": "Tool policy",
+    "loading": "Loading tool policies",
+    "loadError": "Could not load tool policies.",
+    "none": "None",
+    "missing": "Unavailable list",
+    "save": "Save policy",
+    "saved": "Policy saved.",
+    "saveError": "Could not save the policy."
+  },
   "skill": {
     "label": "Skills",
     "verify": "Verify",

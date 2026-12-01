@@ -45,6 +45,7 @@ endpoint remains unavailable until login and consent are integrated.
 - `ATOM_PUBLIC_URL`: optional address a browser can open to reach Atom. `GET /api/status` returns it as `atom_public_url` (`string | null`), and the dashboard uses it for "open in atom" links. It is chosen in this order: `null` when `ATOM_ENABLED` is not `true`; otherwise `ATOM_PUBLIC_URL` when it is not empty; otherwise `ATOM_SERVER_URL` when its host is not a loopback host (`localhost`, `127.0.0.0/8`, `::1`, `0.0.0.0`); otherwise `null`. Only `http` or `https` absolute URLs are accepted (a trailing `/` is removed); any other `ATOM_PUBLIC_URL` is ignored with one warning in the log. `ATOM_SERVER_URL` keeps its meaning as the server-to-server address. The Linux installer writes `http://127.0.0.1:4200` in password mode (the SSH tunnel forwards that port) and `https://<MagicDNS name>:8443` in Tailscale mode. In password mode `--atom-public-url` sets it, and rerunning the installer in password mode keeps the value now in the file, including one you edited by hand. In Tailscale mode every run writes it again from the current tailnet name.
 - `ATOM_API_KEY`: API key for Atom requests. The Linux installer issues a write-scoped agent key and keeps it in `/home/soulstream/soulstream/.atom-api-key` (`0600`).
 - `ATOM_ROOT_NODE_ID`: root node ID for Atom tree lookups. The Linux installer does not set it.
+- `ATOM_TOOL_POLICY_ROOT_NODE_ID`: optional Atom parent node ID for the [agent profile tool policy picker](#agent-tool-policies-in-atom).
 - `SKILL_CATALOG_NODE_ID`: Atom node ID for the shared skill catalog.
 - `DOMAIN_CATALOG_NODE_ID`: Atom node ID for domain catalogs used by `load_skill`.
 
@@ -169,7 +170,13 @@ Backend rules are the Claude rules for `claude` and the Codex rules for `codex`;
 
 ## Agent tool policies in Atom
 
-Create one Atom card for each list. Use the card title as the list name and put a fenced JSON block like this in the card body.
+### Create the lists
+
+1. In Atom, create a parent node to hold the lists, for example **Agent tool policies**.
+2. Create one card directly under that node for each list. Use a title such as **Implementers** or **Reviewers**. The card title appears in the dashboard. Put exactly one fenced `json` block in the card body, with both `disallowed` and `allowed` arrays. Use `[]` for an empty array.
+3. Set `ATOM_TOOL_POLICY_ROOT_NODE_ID` in the orchestrator environment to the **parent node ID**. The Atom MCP tool `list_children` returns the node ID in each entry's `id` field. Enable the Atom integration and configure its server URL and API key. Restart the orchestrator to load the environment change.
+
+For example, paste this block into the body of the **Implementers** card.
 
 ```json
 {
@@ -178,12 +185,24 @@ Create one Atom card for each list. Use the card title as the list name and put 
 }
 ```
 
-Use the card's Atom **node ID** in the authenticated orchestrator API:
+### Assign or clear a list
+
+In the Soulstream dashboard, open **Settings → Agent Profiles → Edit** (**설정 → 에이전트 프로필 → 편집**). Select the agent and scroll to **Tool policy** (**금지 목록**). Choose a card title and click **Save policy** (**목록 저장**). To clear the assignment, select **None** (**없음**) and save. The picker works for central profiles and profiles defined on a node. One assignment per agent applies across all nodes.
+
+**Unavailable list** (**찾을 수 없는 목록**) means the saved card is missing from the configured parent. Choose an available list or save **None** to clear the assignment. If the list fails to load, check the orchestrator's Atom settings and click **Retry** (**다시 시도**).
+
+For automation, use the selected card's Atom **node ID** with the authenticated orchestrator API.
 
 - `GET /api/agent-profiles/{agent_id}/tool-policy` reads the current `atom_node_id`.
 - `PUT /api/agent-profiles/{agent_id}/tool-policy` sets it with `{"atom_node_id":"<node UUID>"}` or clears it with `{"atom_node_id":null}`.
 
-The orchestrator stores the selection separately from the agent profile. A save applies to the very next new session on any node. Existing sessions keep their original selection, including when resumed. Sessions with a selection read the card on every new turn and before each tool call covered by the engine's hooks. An unavailable, missing or malformed card blocks the turn before model inference, or denies tool calls in an ongoing turn. The node needs access to Atom with the worker's Atom settings.
+### When changes take effect
+
+The orchestrator stores the selection separately from the agent profile. A save applies to the very next new Claude or Codex session on any node. Existing sessions keep their original selection, including when resumed. To update the rules for sessions already using a list, edit its Atom card. Those sessions read it at the start of each turn and before each tool call covered by the engine's hooks.
+
+An unavailable, missing or malformed card blocks the turn before model inference, or denies tool calls in an ongoing turn. The node needs access to Atom with the worker's Atom settings.
+
+### Rule matching
 
 Each shell command is checked separately, including commands in pipelines, command lists and common wrappers such as `bash -c`, `env`, `command`, `timeout` and `xargs`. A rule matches the executable basename and the leading subcommand words. Leading Git options such as `-C`, `-c` and `--no-pager` are skipped. Short-option letters can be grouped, reordered or split. For example, `rm -rf` matches `rm -fr` and `rm -r -f`. Long options have their own spelling. A `tool:` rule matches the exact name reported by the engine hook.
 
