@@ -98,18 +98,38 @@ describePostgres("session statistics subagent usage", () => {
   afterAll(async () => { await service?.stopBackground(); await h?.cleanup(); });
 
   it("extends the statement timeout only for an explicitly configured slice", async () => {
-    const sql = h.sql;
-    const [setting] = await sql<{ statement_timeout: string }[]>`SHOW statement_timeout`;
+    const sql = h.connect();
+    const dedicatedRepository = new SessionStatisticsRepository(createFolderContentSqlAdapter(sql as unknown as LivePostgresSql));
     try {
-      await sql`SELECT set_config('statement_timeout', '1ms', false)`;
-      await expect(repository.readSlice(input, firstDay)).rejects.toMatchObject({ code: "57014" });
-      const result = await repository.readSlice(input, firstDay, { statementTimeoutMs: 180_000 });
+      const [backend] = await sql<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      await sql`SELECT set_config('statement_timeout', '300ms', false)`;
+      const { read } = await h.sql.begin(async transaction => {
+        await transaction`LOCK TABLE sessions IN ACCESS EXCLUSIVE MODE`;
+        await expect(dedicatedRepository.readSlice(input, firstDay)).rejects.toMatchObject({ code: "57014" });
+        const read = dedicatedRepository.readSlice(input, firstDay, { statementTimeoutMs: 180_000 })
+          .then(result => ({ result }), error => ({ error }));
+        const deadline = Date.now() + 5_000;
+        for (;;) {
+          await transaction`SELECT pg_stat_clear_snapshot()`;
+          const [activity] = await transaction<{ waiting: boolean }[]>`
+            SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid = ${backend!.pid} AND wait_event_type = 'Lock') AS waiting
+          `;
+          if (activity?.waiting) break;
+          if (Date.now() >= deadline) throw new Error("Timed out waiting for the statistics read to block on the lock");
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        await new Promise(resolve => setTimeout(resolve, 700));
+        return { read };
+      });
+      const outcome = await read;
+      if ("error" in outcome) throw outcome.error;
+      const result = outcome.result;
       expect(result.rows.length).toBeGreaterThan(0);
       expect(result.subagentUsage?.get(sessionId)).toBeDefined();
       const [after] = await sql<{ statement_timeout: string }[]>`SHOW statement_timeout`;
-      expect(after?.statement_timeout).toBe("1ms");
+      expect(after?.statement_timeout).toBe("300ms");
     } finally {
-      await sql`SELECT set_config('statement_timeout', ${setting!.statement_timeout}, false)`;
+      await sql.end({ timeout: 2 });
     }
   });
 
