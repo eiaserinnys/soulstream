@@ -53,39 +53,33 @@ The one-line Linux installer installs the `beta` branch of both the Soulstream a
    - administrator password login works on both `:5200` and `:4200`
    - `/persistent` renders in a browser
 
-   Save the result as a record file by copying `install-state.json` to a place outside the VM (for example `fresh-install-state.json`). Step 5 asserts this file. If step 4 requires a person, do it on this VM before deleting it.
+   Save the result as a record file by copying `install-state.json` to a place outside the VM (for example `fresh-install-state.json`). Step 5 asserts this file. Run step 4 on this VM before deleting it.
 3. **Check an update.** If `beta` already exists, repeat on a second new VM: install first with `--ref` and `--atom-ref` set to the two SHAs that `beta` points to now, then run the command from step 2 again with the candidate SHAs. Confirm exit code `0`, `status` `completed`, `previous_sha` equal to the previous `beta` for both repositories, both `current_sha` values equal to the candidate, the three services `active`, and administrator login. Copy `install-state.json` to a record file (for example `update-install-state.json`); its `previous_sha` values are the previous `beta` SHAs you used.
-4. **Check the first request by hand when the first-use path changed.** Connect one coding agent in **Settings > Connect coding agents**, send a first request in `/persistent`, and confirm that it reaches review and completes. This is required the first time, when `beta` does not exist yet. After that, decide by running this in each repository with the previous `beta` SHA; a person checks only when it prints something:
+4. **Check the first request every time, without a person.** On the new installation VM from step 2, give the server one Claude access token, then send a first request in `/persistent` and confirm that it reaches review and completes. Run the script on a production node that has the central account pool, as a user who can read that node's `<CLAUDE_ACCOUNTS_DIR>/central/snapshot.json`:
    ```bash
-   # Soulstream
+   node "$SOULSTREAM_DIR/install/tools/seed-test-claude-token.mjs" \
+     --snapshot "$CLAUDE_ACCOUNTS_DIR/central/snapshot.json" \
+     --ssh root@<test VM> --ssh-arg -i --ssh-arg /path/to/key
+   ```
+   The script picks the enabled, signed-in account with the lowest 7-day usage (or the one given with `--email`) and writes it into the test server's account pool over SSH, replacing the accounts there, so use it on disposable servers only. It stops without writing anything when the token has less than 90 minutes left (`--min-remaining-minutes`). No service restart is needed: the server notices the account at its next usage check, within about 5 minutes. Send the first request only after **Settings > Connect coding agents** shows Claude as connected (or `/persistent` no longer asks you to connect a coding agent). A request sent before that can end in a timeout while the persistent session is being prepared; this is not a product defect.
+   - Only the access token is handed over, never the refresh token. The test server cannot renew it, and the production node stays signed in as before.
+   - The token expires within a few hours, and the copy on the VM disappears when the VM is deleted. If it stops working during the check, run the script again.
+   - A production node without the central account pool has no `snapshot.json`. In that case, sign in through the browser instead.
+
+   **A person signs in through the browser only for sign-in changes.** Connect one coding agent in **Settings > Connect coding agents** on the same VM. This is required when `beta` does not exist yet, and when the sign-in screens or the sign-in flow code changed. To decide the latter, run this with the previous `beta` SHA of the Soulstream repository as `PREVIOUS_BETA`; a person signs in only when it prints something:
+   ```bash
    git -C "$SOULSTREAM_DIR" diff --name-only "$PREVIOUS_BETA..$SOULSTREAM_SHA" -- \
-     install/ \
-     orch-server-ts/src/session/persistent_session_bootstrap.ts \
-     orch-server-ts/src/session/persistent_session_settings_service.ts \
-     orch-server-ts/src/session/persistent_session_settings_routes.ts \
      orch-server-ts/src/node/agent_login_routes.ts \
      orch-server-ts/src/node/claude_account_pool_routes.ts \
      orch-server-ts/src/node/node_claude_auth_routes.ts \
      orch-server-ts/src/node/node_claude_auth_helpers.ts \
      soul-server-ts/src/agent_login/ \
-     soul-server-ts/src/claude_accounts/ \
+     soul-server-ts/src/claude_accounts/login_service.ts \
+     soul-server-ts/src/claude_accounts/login_cli_helpers.ts \
      unified-dashboard/client/components/CodingAgentsTab.tsx \
      unified-dashboard/client/components/claude-accounts/ \
-     unified-dashboard/client/lib/agent-login-api.ts \
-     unified-dashboard/client/v3/PersistentSessionEmptyState.tsx
-
-   # atom
-   git -C "$ATOM_DIR" diff --name-only "$PREVIOUS_BETA..$ATOM_SHA" -- \
-     src/mcp/ \
-     src/api/middleware/auth.ts \
-     src/api/agent-key-auth.ts \
-     src/api/auth-mode.ts \
-     src/api/routes/auth.ts \
-     src/api/routes/auth_callback_handlers.ts \
-     src/api/routes/auth_helpers.ts \
-     src/api/routes/mcp.ts
+     unified-dashboard/client/lib/agent-login-api.ts
    ```
-   `install/` includes the starter seed and the installer. Use each repository's own previous `beta` SHA as `PREVIOUS_BETA`.
 5. **Move `beta` with one script.** Fill in the values and run the script. It fetches both repositories and makes every assertion first, and pushes only after all of them pass. It never forces a push.
    ```bash
    #!/usr/bin/env bash
