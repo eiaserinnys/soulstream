@@ -35,8 +35,6 @@ describe("generation cost thresholds", () => {
   it("uses observed token-weighted cache fractions at idle bin boundaries", () => {
     expect(firstCallCacheEstimate(bins("gemini-4-hydrogen"), 239.999)).toMatchObject({ fraction: 341836 / 441173, sampleCount: 4 });
     expect(firstCallCacheEstimate(bins("gemini-4-hydrogen"), 240)).toMatchObject({ fraction: null, sampleCount: 0 });
-    expect(firstCallCacheEstimate(bins("gemini-4-argon"), 299.999)).toMatchObject({ fraction: 68117 / 1984754, sampleCount: 11 });
-    expect(firstCallCacheEstimate(bins("gemini-4-argon"), 300)).toMatchObject({ fraction: 1018136 / 5053005, sampleCount: 29 });
     expect(firstCallCacheEstimate(bins("gemini-4-neon"), 300)).toEqual({ fraction: null, sampleCount: 0, cached: 0, input: 0 });
   });
 });

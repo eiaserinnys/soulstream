@@ -27,7 +27,7 @@ const MODEL_CATALOG = parseModelCatalogYaml(
 
 it("advertises two base-model presets, bounded efforts and the Antigravity usage provider", () => {
   const catalog = new ModelCatalog(openModelCatalogFile({ path: REPOSITORY_CATALOG_PATH }));
-  for(const [id,effort] of [["gemini-3.8-flash","low"],["gemini-4-argon","high"]]) {
+  for(const [id,effort] of [["gemini-3.8-flash","low"],["gemini-4-carbon","high"]]) {
     expect(catalog.list().find(x=>x.id===id)).toMatchObject({backend:"antigravity",model:id,default_effort:effort,supported_efforts:["low","medium","high"]});
     expect(catalog.advertise().find(x=>x.id===id)?.usage_provider).toBe("antigravity");
   }

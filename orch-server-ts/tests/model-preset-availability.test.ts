@@ -924,16 +924,16 @@ describe("ModelPresetAvailabilityService static offline resolution", () => {
       getClaudePoolAccountsForAvailability: () => [],
     }, catalog);
 
-    expect(service.resolveStaticForNode("node-never-seen", "gemini-4-argon", { requireAvailable: false }))
+    expect(service.resolveStaticForNode("node-never-seen", "gemini-4-carbon", { requireAvailable: false }))
       .toMatchObject({
-        id: "gemini-4-argon",
-        label: "Gemini - 4 Argon",
+        id: "gemini-4-carbon",
+        label: "Gemini - 4 Carbon",
         backend: "antigravity",
-        model: "gemini-4-argon",
+        model: "gemini-4-carbon",
         available: false,
         default_effort: "high",
       });
-    expect(() => service.resolveStaticForNode("node-never-seen", "gemini-4-argon", { requireAvailable: true }))
+    expect(() => service.resolveStaticForNode("node-never-seen", "gemini-4-carbon", { requireAvailable: true }))
       .toThrow("not advertised by node node-never-seen");
   });
 });
