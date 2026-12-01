@@ -26,6 +26,7 @@ export const CODEX_APP_SERVER_METHODS = {
   turnSteer: "turn/steer",
   turnInterrupt: "turn/interrupt",
   accountRateLimitsRead: "account/rateLimits/read",
+  hooksList: "hooks/list",
 } as const;
 
 export type CodexAppServerMethod =
@@ -352,6 +353,27 @@ export interface TurnSteerResponse {
 
 export type TurnInterruptResponse = Record<string, never>;
 
+export interface HooksListParams {
+  cwds?: string[];
+  threadId?: string;
+}
+
+export interface AppServerHook {
+  key: string;
+  eventName: string;
+  command?: string;
+  matcher?: string | null;
+  timeoutSec?: number;
+  source: string;
+  currentHash: string;
+  enabled: boolean;
+  trustStatus: string;
+}
+
+export interface HooksListResponse {
+  data: Array<{ cwd: string; hooks: AppServerHook[] }>;
+}
+
 export interface CodexAppServerMethodMap {
   initialize: {
     params: InitializeParams;
@@ -380,6 +402,10 @@ export interface CodexAppServerMethodMap {
   "account/rateLimits/read": {
     params: Record<string, never>;
     result: GetAccountRateLimitsResponse;
+  };
+  "hooks/list": {
+    params: HooksListParams;
+    result: HooksListResponse;
   };
 }
 

@@ -10,6 +10,7 @@ import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import { McpConfigService } from "../../src/mcp_config_service.js";
 import { createEngineFactory } from "../../src/runtime/engine_factory.js";
 
+import { fakeCodex } from "../helpers/fake_codex_argv.js";
 import { makeTempDirSync } from "../helpers/temp_dir.js";
 
 const logger = pino({ level: "silent" });
@@ -141,6 +142,41 @@ describe("createEngineFactory", () => {
 
     expect(engine.claudeAccountTurnPort).toBe(claudeAccountTurnPort);
     expect(engine.trackChildExit).toBe(true);
+  });
+
+  it("attaches the shell hook to a Claude profile that a preset runs on Codex app-server", async () => {
+    const workspaceDir = makeTempDirSync("codex-hook-factory-");
+    const codex = fakeCodex();
+    const factory = createEngineFactory({
+      env: {
+        ...factoryEnv,
+        CODEX_ADAPTER_MODE: "app-server",
+        SOUL_RUNNER_STATE_DIR: makeTempDirSync("codex-hook-state-"),
+      },
+      logger,
+      getModelCatalog,
+      codexCliPath: { path: codex.path, source: "CODEX_CLI_PATH" },
+      codexProcessEnv: { PATH: process.env.PATH },
+      antigravityProcessEnv: {},
+      buildClaudeProcessEnv: () => ({}),
+      mcpConfigService: new McpConfigService({
+        agentsConfigPath: join(workspaceDir, "agents.yaml"),
+      }),
+    });
+    const engine = factory({
+      id: "seosoyoung-lite",
+      name: "Lite",
+      backend: "claude",
+      workspace_dir: workspaceDir,
+      disallowed_tools: ["Bash(gh pr merge:*)"],
+    }, "codex", "session-hook");
+
+    try {
+      expect(await codex.runHook("gh pr merge 1")).toContain('"permissionDecision":"deny"');
+      expect(await codex.runHook("gh pr view 1")).toBe("");
+    } finally {
+      await engine.close?.();
+    }
   });
 
   it("fails explicitly when a Codex MCP profile is used with the legacy SDK adapter", () => {

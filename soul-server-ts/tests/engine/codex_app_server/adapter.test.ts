@@ -17,6 +17,8 @@ import type {
   AppServerResponseError,
   AppServerServerRequest,
   AppServerTurn,
+  HooksListParams,
+  HooksListResponse,
   InitializeParams,
   InitializeResponse,
   ThreadResumeParams,
@@ -31,6 +33,13 @@ import type {
   TurnSteerResponse,
 } from "../../../src/engine/codex_app_server/protocol.js";
 import type { SSEEventPayload } from "../../../src/engine/protocol.js";
+import { installCodexShellHook } from "../../../src/engine/codex_app_server/shell_hook.js";
+import {
+  buildThreadResumeParams,
+  buildThreadStartParams,
+} from "../../../src/engine/codex_app_server/params.js";
+import { codexShellPolicy } from "../../../src/engine/shell_rules/codex_shell_policy.js";
+import { makeTempDirSync } from "../../helpers/temp_dir.js";
 
 const MATERIALIZED_IMAGE_PATH = join(
   tmpdir(),
@@ -86,6 +95,9 @@ class FakeClient implements CodexAppServerClientPort {
     async (_requestId: string | number, _error: AppServerResponseError): Promise<void> => {},
   );
   public readonly close = vi.fn(async () => {});
+  public readonly listHooks = vi.fn(
+    async (_params: HooksListParams): Promise<HooksListResponse> => ({ data: [] }),
+  );
 
   private notificationHandlers = new Set<(notification: AppServerNotification) => void>();
   private serverRequestHandlers = new Set<(request: AppServerServerRequest) => void>();
@@ -1309,5 +1321,74 @@ describe("CodexAppServerEngineAdapter", () => {
     const events = await eventsPromise;
     expect(events.map((event) => (event as { type: string }).type)).toEqual(["session"]);
     expect(events.some((event) => (event as { type: string }).type === "error")).toBe(false);
+  });
+});
+
+describe("CodexAppServerEngineAdapter shell hook", () => {
+  async function runTurn(
+    adapter: CodexAppServerEngineAdapter,
+    client: FakeClient,
+    resumeSessionId?: string,
+  ): Promise<void> {
+    const turns = client.startTurn.mock.calls.length;
+    const execution = drain(adapter.execute({
+      prompt: "run",
+      ...(resumeSessionId ? { resumeSessionId } : {}),
+    }));
+    await vi.waitFor(() => expect(client.startTurn).toHaveBeenCalledTimes(turns + 1));
+    client.emit({
+      method: "turn/completed",
+      params: { threadId: resumeSessionId ?? "thread-1", turn: turn("turn-1", "completed") },
+    });
+    await execution;
+  }
+
+  it("keeps the thread requests unchanged for an agent without shell rules", async () => {
+    const { adapter, client } = makeAdapter();
+    client.resumeThread.mockResolvedValueOnce(threadResponse("thread-1"));
+
+    await runTurn(adapter, client);
+    await runTurn(adapter, client, "thread-1");
+
+    expect(client.listHooks).not.toHaveBeenCalled();
+    expect(client.startThread.mock.calls[0]?.[0]).toStrictEqual(
+      buildThreadStartParams({ prompt: "run" }, "/work", undefined, "http://127.0.0.1:3106/mcp/internal"),
+    );
+    expect(client.resumeThread.mock.calls[0]?.[0]).toStrictEqual(buildThreadResumeParams(
+      { prompt: "run", resumeSessionId: "thread-1" }, "/work", undefined, "http://127.0.0.1:3106/mcp/internal",
+    ));
+  });
+
+  it("trusts its own PreToolUse hook on thread start and resume", async () => {
+    const policy = codexShellPolicy({ disallowed_tools: ["Bash(gh pr merge:*)"] })!;
+    const shellHook = { policy, directory: makeTempDirSync("codex-adapter-hook-") };
+    const { command } = installCodexShellHook(shellHook);
+    const client = new FakeClient();
+    const entry = {
+      key: "/<session-flags>/config.toml:pre_tool_use:0:0",
+      eventName: "preToolUse",
+      command,
+      source: "sessionFlags",
+      currentHash: "sha256:current",
+      enabled: true,
+      trustStatus: "untrusted",
+    };
+    client.listHooks.mockResolvedValue({
+      data: [{ cwd: "/work", hooks: [{ ...entry, key: "user:0", source: "user" }, entry] }],
+    });
+    client.resumeThread.mockResolvedValueOnce(threadResponse("thread-1"));
+    const adapter = new CodexAppServerEngineAdapter(
+      { workspaceDir: "/work", internalMcpUrl: "http://127.0.0.1:3106/mcp/internal", client, shellHook },
+      pino({ level: "silent" }),
+    );
+
+    await runTurn(adapter, client);
+    await runTurn(adapter, client, "thread-1");
+
+    const state = { [entry.key]: { enabled: true, trusted_hash: "sha256:current" } };
+    expect(client.listHooks).toHaveBeenCalledWith({ cwds: ["/work"] });
+    expect(client.startThread.mock.calls[0]?.[0].config).toMatchObject({ "hooks.state": state });
+    expect(client.resumeThread.mock.calls[0]?.[0].config).toMatchObject({ "hooks.state": state });
+    expect(client.startThread.mock.calls[0]?.[0].config).not.toHaveProperty("hooks");
   });
 });

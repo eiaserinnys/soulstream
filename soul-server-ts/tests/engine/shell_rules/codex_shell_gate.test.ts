@@ -1,0 +1,118 @@
+import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+import {
+  ANTIGRAVITY_TOOL_GATE_SOURCE,
+  computeAntigravityToolPolicy,
+} from "../../../src/engine/antigravity/tool_policy.js";
+import { installCodexShellHook } from "../../../src/engine/codex_app_server/shell_hook.js";
+import { codexShellPolicy } from "../../../src/engine/shell_rules/codex_shell_policy.js";
+import { makeTempDirSync } from "../../helpers/temp_dir.js";
+
+type AgentRules = Parameters<typeof codexShellPolicy>[0];
+
+function gate(agent: AgentRules) {
+  const policy = codexShellPolicy(agent);
+  if (!policy) throw new Error("expected shell rules");
+  const hook = installCodexShellHook({ policy, directory: makeTempDirSync("codex-shell-gate-") });
+  return (toolName: string, toolInput: unknown) => {
+    const result = spawnSync(process.execPath, [hook.gatePath, hook.policyPath], {
+      input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name: toolName, tool_input: toolInput }),
+      encoding: "utf8",
+    });
+    expect(result.status, result.stderr).toBe(0);
+    return result.stdout;
+  };
+}
+
+function expectDenied(stdout: string): void {
+  const output = JSON.parse(stdout) as { hookSpecificOutput: Record<string, string> };
+  expect(output.hookSpecificOutput).toMatchObject({
+    hookEventName: "PreToolUse",
+    permissionDecision: "deny",
+  });
+  expect(output.hookSpecificOutput.permissionDecisionReason?.trim()).toBeTruthy();
+}
+
+describe("Codex PreToolUse shell gate", () => {
+  const denyMerge = { disallowed_tools: ["Bash(gh pr merge:*)"] };
+
+  it.each([
+    "gh pr merge 1",
+    "cd x && gh pr merge 1",
+    "sudo gh pr merge 1",
+    "FOO=1 gh pr merge 1",
+    "git fetch\ngh pr merge 1",
+    "echo $(gh pr merge 1)",
+    'bash -c "gh pr merge 1"',
+  ])("denies %j", (command) => {
+    expectDenied(gate(denyMerge)("Bash", { command }));
+  });
+
+  it.each([
+    "gh pr view 1",
+    'echo "gh pr merge"',
+    "gh pr merged-list",
+    "cat <<'EOF' > f\ngh pr merge 1\nEOF",
+  ])("passes %j with empty output", (command) => {
+    expect(gate(denyMerge)("Bash", { command })).toBe("");
+  });
+
+  it("denies every shell command for a bare Bash entry and passes non-shell tools", () => {
+    const run = gate({ disallowed_tools: ["Bash"] });
+    expectDenied(run("Bash", { command: "ls" }));
+    expectDenied(run("Bash", { command: "gh pr view 1" }));
+    expect(run("apply_patch", { command: "*** Begin Patch\n*** End Patch" })).toBe("");
+  });
+
+  it("keeps the dontAsk allow list", () => {
+    const run = gate({ claude_permission_mode: "dontAsk", allowed_tools: ["Bash(git status:*)"] });
+    expect(run("Bash", { command: "git status -s" })).toBe("");
+    expectDenied(run("Bash", { command: "git push" }));
+    expectDenied(run("Bash", { command: "git status; rm x" }));
+  });
+
+  it("judges the allow list the same way as the Gemini gate", () => {
+    const tables = [
+      ["Bash(git status:*)", "Bash(pwd)"],
+      ["Bash"],
+      ["Read"],
+    ];
+    const commands = [
+      "git status", "git status -s", "  git status  ", "git statusx", "git push", "pwd", "pwd -P",
+      "git status; rm x", "git status && rm x", "git status | cat", "git status > f", "git status\nrm x",
+      "git status $(rm x)", "git status `rm x`", "",
+    ];
+    for (const allowed of tables) {
+      const policy = codexShellPolicy({ claude_permission_mode: "dontAsk", allowed_tools: allowed });
+      const codexRun = policy ? gate({ claude_permission_mode: "dontAsk", allowed_tools: allowed }) : undefined;
+      const directory = makeTempDirSync("gemini-gate-parity-");
+      const gatePath = join(directory, "tool-gate.cjs");
+      const policyPath = join(directory, "policy.json");
+      writeFileSync(gatePath, ANTIGRAVITY_TOOL_GATE_SOURCE);
+      writeFileSync(policyPath, JSON.stringify(
+        computeAntigravityToolPolicy({ allowedTools: allowed, agentId: "parity" }).gate,
+      ));
+      for (const command of commands) {
+        // 허용 목록이 Bash 전체면 Codex에는 훅을 붙이지 않는다. Gemini가 모두 허용해야 같다.
+        const codexAllows = codexRun ? codexRun("Bash", { command }) === "" : true;
+        const gemini = spawnSync(process.execPath, [gatePath, policyPath], {
+          input: JSON.stringify({ toolCall: { name: "run_command", args: { CommandLine: command } } }),
+          encoding: "utf8",
+        });
+        const geminiAllows = (JSON.parse(gemini.stdout) as { decision: string }).decision === "allow";
+        if (command === "" && !codexRun) continue;
+        expect({ allowed, command, allows: codexAllows }).toEqual({ allowed, command, allows: geminiAllows });
+      }
+    }
+  });
+
+  it("builds no hook without shell rules", () => {
+    expect(codexShellPolicy({})).toBeUndefined();
+    expect(codexShellPolicy({ disallowed_tools: ["Read", "mcp__atom__get_card"] })).toBeUndefined();
+    expect(codexShellPolicy({ allowed_tools: ["Read"] })).toBeUndefined();
+    expect(codexShellPolicy({ claude_permission_mode: "dontAsk" })).toBeUndefined();
+  });
+});

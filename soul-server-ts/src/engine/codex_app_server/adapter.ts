@@ -41,6 +41,9 @@ import {
   type AppServerResponseError,
   type AppServerServerRequest,
   type GetAccountRateLimitsResponse,
+  type HooksListParams,
+  type HooksListResponse,
+  type JsonObject,
   type InitializeParams,
   type InitializeResponse,
   type ThreadResumeParams,
@@ -62,6 +65,11 @@ import {
   selectCodexMcpServers,
 } from "./params.js";
 import { AsyncPayloadQueue } from "./async_payload_queue.js";
+import {
+  codexShellHookTrustConfig,
+  installCodexShellHook,
+  type CodexShellHookConfig,
+} from "./shell_hook.js";
 import { CODEX_USAGE_LIMIT_ERROR_CODE } from "../usage_limit_stop.js";
 import {
   buildUsageLimitStopEvents,
@@ -81,6 +89,7 @@ export interface CodexAppServerClientPort {
   steerTurn(params: TurnSteerParams): Promise<TurnSteerResponse>;
   interruptTurn(params: TurnInterruptParams): Promise<TurnInterruptResponse>;
   readAccountRateLimits(): Promise<GetAccountRateLimitsResponse>;
+  listHooks(params: HooksListParams): Promise<HooksListResponse>;
   onNotification(handler: (notification: AppServerNotification) => void): () => void;
   onServerRequest(handler: (request: AppServerServerRequest) => void): () => void;
   resolveServerRequest(id: AppServerRequestId, result: unknown): Promise<void>;
@@ -103,6 +112,8 @@ export interface CodexAppServerAdapterConfig {
   requestTimeoutMs?: number;
   startupRequestTimeoutMs?: number;
   isolation?: RunnerIsolationChildConfig;
+  /** 프로필에 셸 규칙이 있을 때만 준다. */
+  shellHook?: CodexShellHookConfig;
   /** Latest catalogue snapshot; read once per terminal event. */
   getModelCatalog?: () => ModelCatalogConfig;
 }
@@ -113,6 +124,8 @@ export class CodexAppServerEngineAdapter implements EnginePort {
 
   private readonly logger: Logger;
   private readonly client: CodexAppServerClientPort;
+  private readonly shellHookCommand?: string;
+  private shellHookTrust?: JsonObject;
   private readonly resolvedMcpServers?: ResolvedMcpServer[];
   private readonly internalMcpUrl: string;
   private initialized = false;
@@ -133,6 +146,9 @@ export class CodexAppServerEngineAdapter implements EnginePort {
     this.internalMcpUrl = config.internalMcpUrl;
     this.logger = logger;
     this.getModelCatalog = config.getModelCatalog;
+    this.shellHookCommand = config.shellHook
+      ? installCodexShellHook(config.shellHook).command
+      : undefined;
     this.client = config.client ?? this.createClient(config, logger);
     this.detachedCommandActivity = new CodexDetachedCommandActivityTracker({
       terminalResultRetentionMs: config.codexDetachedResultRetentionMs ?? 1_800_000,
@@ -357,16 +373,19 @@ export class CodexAppServerEngineAdapter implements EnginePort {
     params: EngineExecuteParams,
     queue: AsyncPayloadQueue<SSEEventPayload>,
   ): Promise<string | null> {
+    const hookTrust = this.shellHookCommand
+      ? await this.loadShellHookTrust(this.shellHookCommand)
+      : undefined;
     if (params.resumeSessionId) {
       let response: ThreadResumeResponse;
       try {
         response = await this.client.resumeThread(
-          buildThreadResumeParams(
+          withExtraConfig(buildThreadResumeParams(
             params,
             this.workspaceDir,
             this.resolvedMcpServers,
             this.internalMcpUrl,
-          ),
+          ), hookTrust),
         );
       } catch (error) {
         if (isNoRolloutFoundResumeError(error)) {
@@ -389,12 +408,12 @@ export class CodexAppServerEngineAdapter implements EnginePort {
     }
 
     const response = await this.client.startThread(
-      buildThreadStartParams(
+      withExtraConfig(buildThreadStartParams(
         params,
         this.workspaceDir,
         this.resolvedMcpServers,
         this.internalMcpUrl,
-      ),
+      ), hookTrust),
     );
     if (this.closed) return null;
     const threadId = response.thread.id;
@@ -405,6 +424,14 @@ export class CodexAppServerEngineAdapter implements EnginePort {
       queue.push(payload);
     }
     return threadId;
+  }
+
+  private async loadShellHookTrust(command: string): Promise<JsonObject> {
+    this.shellHookTrust ??= codexShellHookTrustConfig(
+      await this.client.listHooks({ cwds: [this.workspaceDir] }),
+      command,
+    );
+    return this.shellHookTrust;
   }
 
   private handleNotification(
@@ -519,12 +546,20 @@ export class CodexAppServerEngineAdapter implements EnginePort {
       env,
       logger: logger as AppServerTransportLogger,
       ...(config.isolation ? { isolation: config.isolation } : {}),
+      ...(this.shellHookCommand ? { shellHookCommand: this.shellHookCommand } : {}),
     });
     return new CodexAppServerClient(transport, {
       requestTimeoutMs: config.requestTimeoutMs,
       startupRequestTimeoutMs: config.startupRequestTimeoutMs,
     });
   }
+}
+
+function withExtraConfig<P extends { config?: JsonObject | null }>(
+  params: P,
+  extra: JsonObject | undefined,
+): P {
+  return extra ? { ...params, config: { ...params.config, ...extra } } : params;
 }
 
 function fatalErrorPayload(error: Error): SSEEventPayload {

@@ -1,4 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Logger } from "pino";
 
 import type { Env } from "../config.js";
@@ -10,10 +12,12 @@ import type { ClaudeSessionClientRegistry } from
 import type { ClaudeAccountTurnPort } from "../engine/claude_account_pool.js";
 import { CodexEngineAdapter } from "../engine/codex_adapter.js";
 import { CodexAppServerEngineAdapter } from "../engine/codex_app_server/index.js";
+import { codexShellPolicy } from "../engine/shell_rules/codex_shell_policy.js";
 import type { AntigravityCliPathResolution, CodexCliPathResolution } from "@soulstream/executable-path";
 import type { McpConfigService, ResolvedMcpServer } from "../mcp_config_service.js";
 import { localInternalMcpUrl } from "../mcp/endpoint_paths.js";
 import { withFullSessionCredential } from "../runner/full_session_credential.js";
+import { runnerProcessPaths } from "../runner/runner_process_paths.js";
 import { appendReadkitMcpServer, resolveReadkitRunnerEntry } from "../readkit/mcp_config.js";
 import type { EngineFactory } from "../task/task_executor.js";
 import type { ModelCatalogConfig } from "@soulstream/model-catalog";
@@ -145,6 +149,7 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
       );
       const resolvedMcpServers = input.servers;
       if (env.CODEX_ADAPTER_MODE === "app-server") {
+        const shellPolicy = codexShellPolicy(agent);
         return new CodexAppServerEngineAdapter(
           {
             workspaceDir: agent.workspace_dir,
@@ -162,6 +167,14 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
             getModelCatalog,
             ...(resolvedMcpServers !== undefined
               ? { resolvedMcpServers }
+              : {}),
+            ...(shellPolicy
+              ? {
+                  shellHook: {
+                    policy: shellPolicy,
+                    directory: shellHookDirectory(env.SOUL_RUNNER_STATE_DIR, agentSessionId),
+                  },
+                }
               : {}),
           },
           logger,
@@ -216,4 +229,13 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
       `Unsupported backend "${backend}" in soul-server-ts (agent=${agent.id})`,
     );
   };
+}
+
+function shellHookDirectory(
+  stateDirectory: string | undefined,
+  agentSessionId: string | undefined,
+): string {
+  return stateDirectory && agentSessionId
+    ? join(runnerProcessPaths(stateDirectory, agentSessionId).sessionDirectory, "codex-shell-hook")
+    : mkdtempSync(join(tmpdir(), "soulstream-codex-shell-hook-"));
 }

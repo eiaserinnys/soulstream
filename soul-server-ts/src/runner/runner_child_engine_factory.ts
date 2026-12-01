@@ -23,6 +23,7 @@ import { ClaudeSessionClientRegistry } from
   "../engine/claude_session_client_registry.js";
 import { CodexEngineAdapter } from "../engine/codex_adapter.js";
 import { CodexAppServerEngineAdapter } from "../engine/codex_app_server/index.js";
+import { codexShellPolicy } from "../engine/shell_rules/codex_shell_policy.js";
 import type { EngineExecuteParams, EnginePort, SSEEventPayload } from "../engine/protocol.js";
 import type { RunnerChildConfig } from "./runner_process_spawn.js";
 import { SessionIsolationUnavailableError } from "./session_filesystem_errors.js";
@@ -106,6 +107,7 @@ function createRunnerChildEnginePort(
   }
   if (config.backend === "codex") {
     if (config.codexAdapterMode === "app-server") {
+      const shellPolicy = codexShellPolicy(config.agent);
       return new CodexAppServerEngineAdapter({
         workspaceDir: config.agent.workspace_dir,
         agentId: config.agent.id,
@@ -121,6 +123,18 @@ function createRunnerChildEnginePort(
           : {}),
         ...(getModelCatalog ? { getModelCatalog } : {}),
         ...(config.isolation ? { isolation: config.isolation } : {}),
+        ...(shellPolicy
+          ? {
+              shellHook: {
+                policy: shellPolicy,
+                // 격리 세션은 runner state가 가려지므로 sandbox 아래에 둔다.
+                directory: join(
+                  config.isolation?.spec.sandboxDirectory ?? config.paths.sessionDirectory,
+                  "codex-shell-hook",
+                ),
+              },
+            }
+          : {}),
       }, logger);
     }
     if (config.resolvedMcpServers) {
