@@ -56,7 +56,6 @@ const PRESET_IDS = [
   "kimi-3.1-pro",
   "deepseek-flash-4.1",
   "gemini-3.8-flash",
-  "gemini-4-argon",
   "gemini-4-carbon",
   "gemini-4-hydrogen",
   "gemini-4-neon",
@@ -330,14 +329,6 @@ const EXPECTED_PRESETS: Record<string, PresetExpectation> = {
     supported_efforts: ["low", "medium", "high"],
     default_effort: "low",
   },
-  "gemini-4-argon": {
-    label: "Gemini - 4 Argon",
-    backend: "antigravity",
-    model: "gemini-4-argon",
-    supported_efforts: ["low", "medium", "high"],
-    default_effort: "high",
-    trusted_execution: true,
-  },
   "gemini-4-carbon": {
     label: "Gemini - 4 Carbon",
     backend: "antigravity",
@@ -504,7 +495,7 @@ describe("repository model catalogue data", () => {
     expect(providers.get("opencode-deepseek-v4.1-flash-free")).toBe("deepseek");
     expect(providers.get("claude-opus")).toBe("claude");
     expect(providers.get("codex-6.1-sol")).toBe("codex");
-    expect(providers.get("gemini-4-argon")).toBe("antigravity");
+    expect(providers.get("gemini-4-carbon")).toBe("antigravity");
     expect(resolvePresetProvider({ backend: "opencode" })).toBe("unknown");
     expect(resolvePresetProvider({ backend: "retired-backend" } as never)).toBe("unknown");
   });
@@ -738,20 +729,6 @@ describe("model catalogue schema validation", () => {
         source: "hydrogen-pas-generation-296", sampleCount: 1,
       },
     });
-    expect(catalog.presets.find((preset) => preset.id === "gemini-4-argon")?.persistent_decision).toEqual({
-      first_call_cache_bins: [
-        [60, 3836757, 4772657, 29], [180, 3156926, 4616740, 26], [240, 1291316, 1520147, 9],
-        [300, 68117, 1984754, 11], [600, 1018136, 5053005, 29], [900, 702269, 3722782, 23],
-        [1800, 445443, 3167534, 17], [3300, 0, 961983, 5], [3600, 0, 244153, 1],
-        [Infinity, 228340, 1276231, 8],
-      ],
-      generation_cost_seed: {
-        baselineTokens: 120305.5, growthTokensPerCall: 24309 / 8,
-        input: (1630116 + 1402165) / 2, cached: (1461045 + 1225596) / 2,
-        output: (6224 + 11675) / 2, reasoning: (4054 + 6082) / 2,
-        source: "argon-cross-workload-median", sampleCount: 102,
-      },
-    });
   });
 
   it("stores decision data and rejects task defaults pointing at missing presets", () => {
@@ -768,9 +745,9 @@ describe("model catalogue schema validation", () => {
 
   it("preserves the unbounded last cache bin across a JSON round trip", () => {
     const roundTrip = parseModelCatalogYaml(JSON.stringify(catalog));
-    const bins = roundTrip.presets.find((preset) => preset.id === "gemini-4-argon")
+    const bins = roundTrip.presets.find((preset) => preset.id === "gemini-4-hydrogen")
       ?.persistent_decision?.first_call_cache_bins;
-    expect(bins?.at(-1)).toEqual([Infinity, 228340, 1276231, 8]);
+    expect(bins?.at(-1)).toEqual([Infinity, 0, 0, 0]);
   });
   it("rejects duplicate preset ids", () => {
     expect(() => parseModelCatalogYaml(BASE_CATALOG_YAML.replace("  - id: p2", "  - id: p1")))

@@ -41,7 +41,6 @@ const COMMON_PRESET_IDS = [
   "codex-5.6-luna",
   "codex-5.6-terra",
   "gemini-3.8-flash",
-  "gemini-4-argon",
   "gemini-4-carbon",
   "gemini-4-hydrogen",
   "gemini-4-neon",
@@ -398,11 +397,10 @@ describe("ModelCatalog", () => {
   });
 });
 
-it("advertises the Antigravity usage provider for all five account presets", () => {
+it("advertises the Antigravity usage provider for all four account presets", () => {
   const catalog = openRepositoryCatalog();
   expect(catalog.advertise({}).filter(p => p.backend === "antigravity")).toMatchObject([
     { id: "gemini-3.8-flash", usage_provider: "antigravity" },
-    { id: "gemini-4-argon", usage_provider: "antigravity" },
     { id: "gemini-4-carbon", usage_provider: "antigravity" },
     { id: "gemini-4-hydrogen", usage_provider: "antigravity" },
     { id: "gemini-4-neon", usage_provider: "antigravity" },
@@ -420,13 +418,12 @@ describe("model preset trusted execution", () => {
     "codex-6-astra",
     "codex-6.1-sol",
     "codex-6-sol",
-    "gemini-4-argon",
     "gemini-4-carbon",
     "gemini-4-hydrogen",
     "gemini-4-neon",
   ];
 
-  it("marks exactly the thirteen trusted presets in the repository catalog", () => {
+  it("marks exactly the twelve trusted presets in the repository catalog", () => {
     const catalog = openRepositoryCatalog();
     expect(
       catalog.list()
