@@ -80,7 +80,7 @@ export function createDialogueApi(): ApiClient {
       return { folder };
     },
     createSession: async (input: Parameters<ApiClient['createSession']>[0]) => {
-      const session = { ...dialogueSessions[2], agentSessionId: 'public-created-session-' + ++sequence, displayName: input.prompt, folderId: input.folderId ?? 'public-project' };
+      const session = { ...dialogueSessions[2], agentSessionId: 'public-created-session-' + ++sequence, displayName: input.prompt ?? input.initialInstruction ?? null, folderId: input.folderId ?? 'public-project' };
       catalogSessions.push(session);
       return { agentSessionId: session.agentSessionId };
     },

@@ -28,7 +28,6 @@ import {
   resolveNodeActionSheetSelection,
 } from '../sheets/newSessionSelection';
 import type { PlannerDefaultAssignment } from '../../lib/planner-context-presentation';
-import { buildSessionInitiationPrompt } from '../../lib/session-initiation-prompt';
 import { getSessionDisplayName } from '../../lib/session-display-name';
 import { useSessionStore } from '../../store/sessionStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -311,7 +310,7 @@ function SessionSuccessionSheetContent({
     try {
       const response = await actions.createFolderSession({
         folder: folder,
-        prompt: buildSessionInitiationPrompt(initialInstruction),
+        initialInstruction,
         nodeId: selection.effectiveNodeId,
         agentId: selection.agentId,
         ...(selection.selectedModelPresetId

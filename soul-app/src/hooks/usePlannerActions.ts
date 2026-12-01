@@ -224,7 +224,8 @@ export function createPlannerActions(
 
     createFolderSession: async (input: {
       folder: PlannerFolder;
-      prompt: string;
+      prompt?: string;
+      initialInstruction?: string;
       nodeId?: string;
       agentId?: string;
       modelPreset?: string;
@@ -251,7 +252,7 @@ export function createPlannerActions(
             agentSessionId: tempId,
             displayName: null,
             status: 'pending',
-            prompt: input.prompt,
+            prompt: input.prompt ?? input.initialInstruction,
             nodeId: input.nodeId, agentId: input.agentId,
             modelPreset: input.modelPreset,
           }));
@@ -269,7 +270,7 @@ export function createPlannerActions(
           useSessionStore.getState().deleteSession(tempId);
           useSessionStore.getState().upsertSession(toSession({
             ...response,
-            prompt: input.prompt,
+            prompt: input.prompt ?? input.initialInstruction,
             agentId: input.agentId, modelPreset: input.modelPreset,
             status: 'pending',
           }));

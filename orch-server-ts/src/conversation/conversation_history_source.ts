@@ -2,7 +2,7 @@ import type { SqlClient } from "../control_plane/control_plane_types.js";
 import type { SourceEvent } from "./conversation_projection.js";
 
 export const CONVERSATION_HISTORY_PROJECTION_VERSION = 3;
-export const CONVERSATION_HISTORY_PROJECTION_FINGERPRINT = "90e61d9d8a4c95fd60cb734f0d0636c0d3402369a2562faf08458cb26a38ba94";
+export const CONVERSATION_HISTORY_PROJECTION_FINGERPRINT = "1382861b27344b65d6e3155b2a2310df3a492baef98b07f22db74d679e917b17";
 
 export type Row = { id: number; event_type: string; payload: Record<string, unknown> | null; created_at: Date };
 export const TYPES = ["user_message", "intervention_sent", "notification", "assistant_message", "tool_start", "tool_result", "complete", "error", "assistant_error"];
