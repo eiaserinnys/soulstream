@@ -547,8 +547,8 @@ describe("repository model catalogue data", () => {
   });
 
   it("keeps every legacy price row and alias at its previous rates", () => {
-    expect(catalog.models).toHaveLength(25);
-    expect(catalog.models.filter((row) => row.rates !== null)).toHaveLength(24);
+    expect(catalog.models).toHaveLength(27);
+    expect(catalog.models.filter((row) => row.rates !== null)).toHaveLength(26);
     for (const [key, rates] of Object.entries(EXPECTED_RATES)) {
       const separator = key.indexOf(":");
       const provider = key.slice(0, separator);
@@ -594,7 +594,7 @@ describe("repository model catalogue data", () => {
         : key;
       const rates = EXPECTED_RATES[canonicalKey]!;
       const result = priceInferenceUsage(catalog, { provider, model, ...USAGE });
-      expect(result.price_version).toBe("api-list-usd-2026-11-19-v1");
+      expect(result.price_version).toBe("api-list-usd-2026-12-02-v1");
       expect(result.as_of).toBe("2026-10-19");
       expect(result.pricing_complete).toBe(true);
       expect(result.known_cost_usd).toBeCloseTo(rates[0] + rates[4], 10);
@@ -603,12 +603,13 @@ describe("repository model catalogue data", () => {
 
   it("keeps the price snapshot metadata", () => {
     expect(catalog.price_snapshot).toEqual({
-      price_version: "api-list-usd-2026-11-19-v1",
+      price_version: "api-list-usd-2026-12-02-v1",
       rate_compatible_price_versions: [
         "api-list-usd-2026-10-19-v1",
         "api-list-usd-2026-11-17-v1",
         "api-list-usd-2026-11-17-v2",
         "api-list-usd-2026-11-18-v1",
+        "api-list-usd-2026-11-19-v1",
       ],
       as_of: "2026-10-19",
       checked_at: "2026-10-19",
@@ -656,7 +657,7 @@ describe("repository model catalogue data", () => {
       cache_write_unknown: 0,
       output_total: 0,
     });
-    expect(components.price_version).toBe("api-list-usd-2026-11-19-v1");
+    expect(components.price_version).toBe("api-list-usd-2026-12-02-v1");
     expect(components.cache_read.known_cost_usd_decimal).toBe("0.006");
     expect(components.non_cache.known_cost_usd_decimal).toBe("0.3");
   });

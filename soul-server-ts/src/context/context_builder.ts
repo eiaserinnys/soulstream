@@ -18,6 +18,7 @@ import {
   buildClaudeSessionIdUpdateContextItem,
   callerInfoChanged,
   compileAtomContext,
+  composeClaudeSystemPromptBlocks,
   composeEffectiveSystemPrompt,
   composeFirstTurnPrompt as composeFirstTurnPromptImpl,
   composeFirstTurnPromptWithMaterial as composeFirstTurnPromptWithMaterialImpl,
@@ -209,26 +210,22 @@ export class ExecutionContextBuilder {
     return ctx.contextItems;
   }
 
-  /**
-   * Claude resume/intervention turn용 system prompt만 조립한다.
-   *
-   * 첫 턴의 `system_message` durable event를 다시 쓰지 않고, Claude SDK의 `systemPrompt`
-   * option으로만 넘겨 대화 히스토리 중복 누적을 막는다. folder atomContextNode·cogito·
-   * task.contextItems는 user/context 영역이라 여기서 제외한다.
-   */
-  async buildSystemPrompt(task: Task, agent: AgentProfile): Promise<string | undefined> {
-    const { folderPrompt } = await this._resolveFolder(task);
+  async buildSystemPrompt(
+    task: Task,
+    agent: AgentProfile,
+  ): Promise<Pick<PreparedContext, "effectiveSystemPrompt" | "claudeSystemPromptBlocks">> {
+    const { folderId, folderPrompt } = await this._resolveFolder(task);
     const { filterParameters } = await resolveContextFilterContext({
-      db: this.db, logger: this.logger, task, agent, nodeId: this.cfg.nodeId,
+      db: this.db, logger: this.logger, task, agent, nodeId: this.cfg.nodeId, folderId,
     });
     const agentAtomMarkdown = (await compileAtomContext(
       this.cfg.atom, extractAgentAtomContextSpecs(agent), this.logger, filterParameters,
     )).assembled;
-    return composeEffectiveSystemPrompt({
-      agentAtomMarkdown,
-      folderPrompt,
-      taskSystemPrompt: task.systemPrompt,
-    });
+    const parts = { agentAtomMarkdown, folderPrompt, taskSystemPrompt: task.systemPrompt };
+    return {
+      effectiveSystemPrompt: composeEffectiveSystemPrompt(parts),
+      claudeSystemPromptBlocks: composeClaudeSystemPromptBlocks(parts),
+    };
   }
 
   /**

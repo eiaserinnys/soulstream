@@ -204,6 +204,7 @@ function makeFixture(
       },
     })),
     buildFollowupContext: vi.fn(async () => undefined),
+    buildSystemPrompt: vi.fn(async () => ({})),
     buildAssignedCardContext: vi.fn(async () => ({ key: "assigned_cards", label: "cards", content: "none" })),
     build: vi.fn(async () => undefined),
   };

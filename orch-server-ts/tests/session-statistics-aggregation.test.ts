@@ -28,6 +28,7 @@ import {
   usageRow,
 } from "./fixtures/session_statistics_aggregation.fixtures.js";
 import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { normalizeSessionStatisticsEvent } from "../src/usage/session_statistics_normalizer.js";
 
 const catalog = repositoryModelCatalog();
 const CATALOG = catalog.snapshot();
@@ -51,7 +52,7 @@ describe("session statistics coverage aggregation", () => {
       cache_read: { known_cost_usd: 0.000008, is_partial: false },
       non_cache: { known_cost_usd: 0.000321, is_partial: false },
     });
-    for (const version of ["api-list-usd-2026-10-19-v1", "api-list-usd-2026-11-17-v1", "api-list-usd-2026-11-17-v2", "api-list-usd-2026-11-18-v1"]) {
+    for (const version of ["api-list-usd-2026-10-19-v1", "api-list-usd-2026-11-17-v1", "api-list-usd-2026-11-17-v2", "api-list-usd-2026-11-18-v1", "api-list-usd-2026-11-19-v1"]) {
       expect(breakdown(version), version).toEqual(current);
     }
     for (const version of ["api-list-usd-2026-10-19-v1-probe1209", null]) {
@@ -60,6 +61,38 @@ describe("session statistics coverage aggregation", () => {
         non_cache: { known_cost_usd: null, is_partial: true },
       });
     }
+  });
+
+  it.each([
+    { provider: "claude", model: "claude-haiku-5-5", cost: 0.61 },
+    { provider: "kimi", model: "k3.1-pro", cost: 12.2 },
+  ])("counts a known cost for $model usage", ({ provider, model, cost }) => {
+    const usageFact = normalizeSessionStatisticsEvent({
+      sessionId: "session-1",
+      eventId: 20,
+      eventType: "complete",
+      createdAt: timestamp,
+      payload: {
+        type: "complete",
+        model,
+        output_command_id: "command-1",
+        usage_snapshot: {
+          schema_version: 1, backend: "claude", provider, preset_id: null,
+          requested_model: model, provider_attribution: "configured_alias",
+        },
+        usage: {
+          input_tokens: 1_000_000, cache_read_input_tokens: 1_000_000,
+          cache_creation_input_tokens: 0, output_tokens: 1_000_000,
+        },
+      },
+    }, CATALOG).facts.find((candidate) => candidate.representation === "aggregate")!;
+
+    expect(usageFact.known_cost_usd).toBeCloseTo(cost, 10);
+    const result = read([usageRow({ fact: usageFact })], {}, new Map([
+      [sessionStatisticsSourceKey("session-1", 20, "usage:aggregate"), String(usageFact.known_cost_usd)],
+    ]));
+    const metrics = aggregateSessionStatisticsMetrics(result, selectOwnedSessionStatisticsRows(result), CATALOG);
+    expect(metrics.reference_cost_usd).toBeCloseTo(cost, 10);
   });
 
   it("applies the final period after canonical owner and coverage date selection", () => {

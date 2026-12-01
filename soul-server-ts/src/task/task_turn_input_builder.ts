@@ -256,12 +256,18 @@ export class TaskTurnInputBuilder {
       "followup",
     );
     const backend = effectiveTaskBackend(task, agent);
-    const includesSeparateSystemPrompt =
-      ["claude", "antigravity", "opencode"].includes(backend) && includeFullContext;
-    const systemPrompt = includesSeparateSystemPrompt ? ctx?.effectiveSystemPrompt : undefined;
+    const systemContext = backend === "claude" && !includeFullContext
+      ? await this.deps.contextBuilder?.buildSystemPrompt(
+          currentCallerInfo ? { ...task, callerInfo: currentCallerInfo } : task,
+          agent,
+        )
+      : ctx;
+    const includesSeparateSystemPrompt = backend === "claude"
+      || (["antigravity", "opencode"].includes(backend) && includeFullContext);
+    const systemPrompt = includesSeparateSystemPrompt ? systemContext?.effectiveSystemPrompt : undefined;
     const claudeSystemPromptBlocks =
-      includesSeparateSystemPrompt && backend === "claude" ? ctx?.claudeSystemPromptBlocks : undefined;
-    const systemParts = systemPrompt
+      backend === "claude" ? systemContext?.claudeSystemPromptBlocks : undefined;
+    const systemParts = includeFullContext && systemPrompt
       ? systemPromptMaterialParts(ctx?.inputMaterialBreakdown?.systemParts, systemPrompt)
       : [];
     const runnerInterventionIds = interventions

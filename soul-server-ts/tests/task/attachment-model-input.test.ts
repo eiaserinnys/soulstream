@@ -125,6 +125,7 @@ function makeBuilder(materializer: ReturnType<typeof createAttachmentMaterialize
   const contextBuilder = {
     build: vi.fn().mockResolvedValue(undefined),
     buildFollowupContext: vi.fn().mockResolvedValue(undefined),
+    buildSystemPrompt: vi.fn().mockResolvedValue({}),
     buildBackendRolloverContext: vi.fn().mockResolvedValue({ contextItems: [] }),
     buildGenerationContext: vi.fn().mockResolvedValue({
       effectiveSystemPrompt: "system instructions",
