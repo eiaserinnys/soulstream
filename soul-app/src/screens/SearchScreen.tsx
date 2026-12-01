@@ -19,6 +19,7 @@ import type { Session } from '../api/types';
 import { SessionCardById } from '../components/SessionCardById';
 import { AppGlassPressable } from '../components/AppGlassCard';
 import { GlassButton } from '../components/GlassSurface';
+import { HomeComposerSpacer } from '../components/planner/HomeComposerSpacer';
 import { SearchFilterChips } from '../components/search/SearchFilterChips';
 import { SearchFilterModal } from '../components/search/SearchFilterModal';
 import { SearchContentScopeToggles } from '../components/search/SearchContentScopeToggles';
@@ -53,12 +54,14 @@ export function SearchScreen({
   tablet = false,
   showInput = true,
   autoFocus = true,
+  reserveHomeComposerSpace = false,
   onOpenSession,
   onOpenFolder,
 }: {
   tablet?: boolean;
   showInput?: boolean;
   autoFocus?: boolean;
+  reserveHomeComposerSpace?: boolean;
   onOpenSession(
     sessionId: string,
     eventId?: number,
@@ -521,6 +524,22 @@ export function SearchScreen({
   ]);
 
   const hasFilter = !filtersEqualDefault(filters);
+  const pageStatus = rows.length > 0 && expansionPending ? (
+    <Text accessibilityLiveRegion="polite" style={styles.searchPartialStatus}>
+      {translate('app-shell:searchScreen.searchingByMeaning')}
+    </Text>
+  ) : rows.length > 0 && loading ? (
+    <ActivityIndicator color={t.colors.accent} style={styles.loading} />
+  ) : rows.length > 0 && hasMore ? (
+    <GlassButton
+      accessibilityLabel={translate('app-shell:searchScreen.loadMoreSearchResults')}
+      onPress={loadMore}
+      style={styles.more}
+    >
+      <Text style={styles.moreText}>{translate('app-shell:searchScreen.moreResults')}</Text>
+    </GlassButton>
+  ) : null;
+
   return (
     <View style={styles.container}>
       <FlatList
@@ -658,23 +677,12 @@ export function SearchScreen({
             />
           )
         }
-        ListFooterComponent={
-          rows.length > 0 && expansionPending ? (
-            <Text accessibilityLiveRegion="polite" style={styles.searchPartialStatus}>
-              {translate('app-shell:searchScreen.searchingByMeaning')}
-            </Text>
-          ) : rows.length > 0 && loading ? (
-            <ActivityIndicator color={t.colors.accent} style={styles.loading} />
-          ) : rows.length > 0 && hasMore ? (
-            <GlassButton
-              accessibilityLabel={translate('app-shell:searchScreen.loadMoreSearchResults')}
-              onPress={loadMore}
-              style={styles.more}
-            >
-              <Text style={styles.moreText}>{translate('app-shell:searchScreen.moreResults')}</Text>
-            </GlassButton>
-          ) : null
-        }
+        ListFooterComponent={reserveHomeComposerSpace ? (
+          <>
+            {pageStatus}
+            <HomeComposerSpacer enabled precedingGap={0} testID="search-home-composer-spacer" />
+          </>
+        ) : pageStatus}
       />
       <SearchFilterModal
         visible={filterVisible}
