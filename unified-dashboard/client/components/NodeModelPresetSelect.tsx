@@ -26,6 +26,8 @@ export function NodeModelPresetSelect({
   disabled = false,
   className,
   triggerClassName,
+  triggerId,
+  labelClassName,
   modelPresetCatalog,
   missingPresetLabel,
   agentBackend,
@@ -41,6 +43,8 @@ export function NodeModelPresetSelect({
   disabled?: boolean;
   className?: string;
   triggerClassName?: string;
+  triggerId?: string;
+  labelClassName?: string;
   modelPresetCatalog?: NodeModelPresetCatalog;
   missingPresetLabel?(id: string): string;
   agentBackend?: string | null;
@@ -89,7 +93,7 @@ export function NodeModelPresetSelect({
 
   return <CatalogSelectionField className={className} label={label} ariaLabel={ariaLabel ?? label}
     value={value} disabled={disabled || !nodeId} selectedLabel={selection.preset?.reason === "quota_exhausted" ? <span className="text-destructive">{triggerLabel}</span> : triggerLabel}
-    triggerClassName={triggerClassName} invalid={Boolean(selection.warning)}
+    triggerClassName={triggerClassName} triggerId={triggerId} labelClassName={labelClassName} invalid={Boolean(selection.warning)}
     options={[
       { value: "", label: t("accounts.models.unspecified") },
       ...(selectedPresetMissing ? [{ value, disabled: loaded, label: loading ? t("accounts.models.checkingSelected") : missingPresetLabel?.(value) ?? t("accounts.models.selected") }] : []),

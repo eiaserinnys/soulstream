@@ -1,10 +1,13 @@
 import { expect, test, type Locator, type Page } from "./test";
-import { mkdirSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
+import { openSettings, prepareShotPage, settingsLanguages, shootDialog, shotNodes, shotPresets, shotsDir, shotThemes, shotWidths, type SettingsLanguage } from "./pas-settings-shots";
+import { expectFooterAtEnd, expectSelectableText, expectUnselectableChrome, footerWidths } from "./pas-settings-footer";
+import { expectedModelRowLayout, measureModelRows, operateSelect, modelRowLayout } from "./pas-settings-geometry";
 
 // 실제 설정창의 「요약」 탭을 목 API로 띄워 기본 꺼짐과 운영 기대값 두 장면을 캡처하고 조작을 잰다.
-const output = path.resolve("../.local/summary-settings");
+const output = shotsDir("../.local/summary-settings");
 const preset = (id: string, label: string, backend: string, supported_efforts?: string[]) => ({
   id, label, backend, available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
   ...(supported_efforts ? { supported_efforts } : {}),
@@ -28,7 +31,6 @@ const OPERATING = {
 type Value = typeof OFF;
 
 async function openSummaries(page: Page, api: { get: () => Promise<{ status: number; json?: unknown; body?: string }>; put: (value: Value, version: number) => { status: number; json: unknown } }) {
-  mkdirSync(output, { recursive: true });
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await page.addInitScript(() => { localStorage.setItem("soul-dashboard-theme", "dark"); localStorage.setItem("ls.webglGlass", "0"); });
   await installV3VisualQaRoutes(page, { unifiedFolderView: true, timelineEventCount: 1 });
@@ -97,13 +99,13 @@ test("기본 꺼짐: 행이 없으면 둘 다 꺼지고 빈 목록이며, 로딩
   });
   const form = page.getByRole("form", { name: "요약" });
   await expect(form.getByText("불러오는 중…")).toBeVisible();
-  await expect(form.getByRole("button", { name: "요약 설정 저장" })).toHaveCount(0);
+  await expect(form.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
   release();
   await expect(form.getByRole("switch", { name: "턴 요약 사용" })).toHaveAttribute("aria-checked", "false");
   await expect(form.getByRole("switch", { name: "세션 요약 사용" })).toHaveAttribute("aria-checked", "false");
   await expect(form.locator("fieldset")).toHaveCount(0);
   await expect(form.getByText("턴 요약을 모아 세션 줄거리를 만듭니다. 턴 요약이 꺼져 있으면 새 재료가 쌓이지 않습니다.")).toBeVisible();
-  await expect(form.getByRole("button", { name: "요약 설정 저장" })).toBeDisabled();
+  await expect(form.getByRole("button", { name: "저장", exact: true })).toBeDisabled();
   await shot(page, "summary-settings-default-off.png");
 });
 
@@ -132,6 +134,7 @@ test("운영 기대값: 순서를 읽고, 바꾸고, 저장하고, 충돌과 서
 
   // 고를 수 있는 목록에는 서버가 받는 것만 있다.
   await form.getByRole("combobox", { name: "세션 요약 2번째 모델" }).click();
+  await expect(page.getByRole("option").first()).toBeVisible();
   const names = await page.getByRole("option").allInnerTexts();
   expect(names.join("|")).toContain("Claude - Haiku");
   expect(names.join("|")).not.toContain("Kimi");
@@ -142,8 +145,8 @@ test("운영 기대값: 순서를 읽고, 바꾸고, 저장하고, 충돌과 서
 
   await form.getByRole("button", { name: "턴 요약 3번째 모델 위로" }).click();
   await form.getByRole("switch", { name: "세션 요약 사용" }).click();
-  await form.getByRole("button", { name: "요약 설정 저장" }).click();
-  await expect(form.getByRole("button", { name: "요약 설정 저장" })).toBeDisabled();
+  await form.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(form.getByRole("button", { name: "저장", exact: true })).toBeDisabled();
   await expect(form.getByRole("status")).toHaveText("저장했습니다.");
   expect(value.turn.model_presets).toEqual(["claude-sonnet", "codex-5.6-luna", "gemini-4-hydrogen"]);
   expect(value.session.enabled).toBe(false);
@@ -152,17 +155,17 @@ test("운영 기대값: 순서를 읽고, 바꾸고, 저장하고, 충돌과 서
   await form.getByRole("switch", { name: "세션 요약 사용" }).click();
   await form.getByRole("button", { name: "세션 요약 2번째 모델 제거" }).click();
   await form.getByRole("button", { name: "세션 요약 1번째 모델 제거" }).click();
-  await form.getByRole("button", { name: "요약 설정 저장" }).click();
+  await form.getByRole("button", { name: "저장", exact: true }).click();
   await expect(form.getByRole("alert")).toContainText("세션 요약: 켜려면 모델을 하나 이상 골라 주세요.");
 
   mode = "invalid";
   await form.getByRole("switch", { name: "세션 요약 사용" }).click();
-  await form.getByRole("button", { name: "요약 설정 저장" }).click();
+  await form.getByRole("button", { name: "저장", exact: true }).click();
   await expect(form.getByRole("alert")).toContainText("턴 요약: 같은 모델을 두 번 넣을 수 없습니다 (claude-sonnet).");
   await shot(page, "summary-settings-rejected.png");
 
   mode = "conflict";
-  await form.getByRole("button", { name: "요약 설정 저장" }).click();
+  await form.getByRole("button", { name: "저장", exact: true }).click();
   await expect(form.getByRole("alert")).toContainText("다른 곳에서 먼저 바뀌었습니다");
   mode = "ok";
   await form.getByRole("button", { name: "다시 불러오기" }).click();
@@ -186,4 +189,129 @@ test("좁은 폭과 폭 바꾸기에서도 틀 밖으로 넘치지 않고 입력
   const narrow = await noHorizontalOverflow(form);
   expect(narrow.escaped).toEqual([]);
   expect(narrow.scrollWidth).toBeLessThanOrEqual(narrow.clientWidth + 1);
+});
+
+test("화면 캡처: 요약 탭의 모델 순서 행", async ({ browser }) => {
+  test.setTimeout(300_000);
+  for (const theme of shotThemes) for (const width of shotWidths) {
+    const context = await browser.newContext({ locale: "ko-KR", serviceWorkers: "block" });
+    const page = await context.newPage();
+    await prepareShotPage(page, width, theme);
+    await page.route("**/api/persistent-sessions", route => route.fulfill({ json: { sessions: [], total: 0, create_defaults: { node_id: shotNodes[0] } } }));
+    await page.route("**/api/admin/settings/summaries", route => route.fulfill({ json: {
+      value: {
+        turn: { enabled: true, model_presets: ["gemini-4-neon", "codex-6.2-sol", "opencode-flash-free"] },
+        session: { enabled: true, model_presets: ["claude-opus"] },
+      },
+      version: 4, source: "settings", updated_at: "2026-11-27T09:00:00.000Z", updated_by: "admin@example.com",
+      selectable_preset_ids: shotPresets.map(preset => preset.id),
+    } }));
+    const dialog = await openSettings(page, "요약");
+    await expect(dialog.getByRole("combobox", { name: "턴 요약 1번째 모델" })).toContainText("Gemini - 4 Neon");
+    await shootDialog(page, output, `summary-${width}-${theme}`, { full: true });
+    await context.close();
+  }
+});
+
+test("모델 순서 행은 기본 모델 탭과 같은 행 끝 아이콘 단추를 쓰고, 좁으면 단추를 이름 줄 끝에 둔다", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 1500 });
+  await openSummaries(page, { get: async () => ({ status: 200, json: payload(OPERATING, 4) }), put: () => ({ status: 500, json: {} }) });
+  const form = page.getByRole("form", { name: "요약" });
+  await expect(form.getByRole("combobox", { name: "턴 요약 1번째 모델" })).toContainText("Claude - Sonnet");
+  for (const width of [1280, 390, 360]) {
+    await page.setViewportSize({ width, height: 1900 });
+    await expect(form.getByRole("combobox", { name: "턴 요약 1번째 모델" })).toBeVisible();
+    await expect.poll(async () => modelRowLayout(await measureModelRows(form, []), width < 640), { message: `${width}` })
+      .toEqual(expectedModelRowLayout(["1번째 모델", "2번째 모델", "3번째 모델", "1번째 모델", "2번째 모델"]));
+  }
+  await operateSelect(form.getByRole("combobox", { name: "턴 요약 1번째 모델" }));
+  await form.getByRole("button", { name: "턴 요약 1번째 모델 아래로" }).click();
+  await expect(form.getByRole("button", { name: "턴 요약 2번째 모델 아래로" })).toBeFocused();
+});
+
+const sceneSummary = {
+  value: {
+    turn: { enabled: true, model_presets: ["gemini-4-neon", "codex-6.2-sol", "opencode-flash-free"] },
+    session: { enabled: true, model_presets: ["claude-opus"] },
+  },
+  version: 4, source: "settings", updated_at: "2026-11-27T09:00:00.000Z", updated_by: "admin@example.com",
+  selectable_preset_ids: shotPresets.map(preset => preset.id),
+};
+
+test("바닥 단추는 네 언어와 두 테마에서 한 줄 끝 정렬이고 단추는 작은 크기다", async ({ browser }) => {
+  const measurements: Record<string, unknown> = {};
+  test.setTimeout(480_000);
+  for (const language of Object.keys(settingsLanguages) as SettingsLanguage[]) for (const theme of shotThemes) {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    const page = await context.newPage();
+    await prepareShotPage(page, 1440, theme);
+    await page.route("**/api/persistent-sessions", route => route.fulfill({ json: { sessions: [], total: 0, create_defaults: { node_id: shotNodes[0] } } }));
+    await page.route("**/api/admin/settings/summaries", route => route.fulfill({ json: sceneSummary }));
+    const dialog = await openSettings(page, settingsLanguages[language].summaries, language);
+    const form = dialog.locator("form");
+    await expect(form.locator("fieldset")).toHaveCount(4);
+    for (const width of footerWidths) {
+      await page.setViewportSize({ width, height: 900 });
+      measurements[`${language} ${theme} ${width}`] = await expectFooterAtEnd(form, 2, width, `${language} ${theme} ${width}`);
+      await shootDialog(page, output, `summary-footer-${language}-${width}-${theme}`, { full: true });
+    }
+    await context.close();
+  }
+  writeFileSync(path.join(output, "summary-footer.json"), `${JSON.stringify(measurements, null, 2)}\n`);
+});
+
+test("오류 문구는 끌어 선택되고 행 이름과 단추는 선택되지 않는다", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const rejections = [
+    { name: "conflict", status: 409, json: { detail: { error: { message: "Summary settings changed" } } }, text: "다른 곳에서 먼저 바뀌었습니다" },
+    { name: "rejected", status: 400, json: { detail: { error: { message: "턴 요약: 같은 모델을 두 번 넣을 수 없습니다." } } }, text: "같은 모델을 두 번" },
+    { name: "rejected-list", status: 400, json: { detail: { error: { code: "SUMMARY_SETTINGS_INVALID", message: "invalid", issues: [{ code: "model_duplicate", params: { section: "turn", model: "claude-opus" } }] } } }, text: "claude-opus" },
+  ];
+  for (const width of [1440, 360]) {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    const page = await context.newPage();
+    await prepareShotPage(page, width, "dark");
+    let getStatus = 503, rejection = rejections[0]!;
+    await page.route("**/api/persistent-sessions", route => route.fulfill({ json: { sessions: [], total: 0, create_defaults: { node_id: shotNodes[0] } } }));
+    await page.route("**/api/admin/settings/summaries", route => {
+      if (route.request().method() === "PUT") return route.fulfill({ status: rejection.status, json: rejection.json });
+      return getStatus === 200 ? route.fulfill({ json: sceneSummary }) : route.fulfill({ status: getStatus, body: "" });
+    });
+    const dialog = await openSettings(page, "요약");
+    const form = dialog.locator("form");
+    const alert = form.getByRole("alert");
+    const reload = form.getByRole("button", { name: "다시 불러오기" });
+    await expect(alert).toContainText("(503)");
+    await expectSelectableText(alert, `load ${width}`);
+    await shootDialog(page, output, `summary-error-load-${width}`, { full: true });
+    getStatus = 200;
+    for (const next of rejections) {
+      rejection = next;
+      await reload.click();
+      await form.getByRole("button", { name: "턴 요약 3번째 모델 제거" }).click();
+      await form.getByRole("button", { name: "저장", exact: true }).click();
+      await expect(alert).toContainText(next.text);
+      await expectSelectableText(next.name === "rejected-list" ? alert.locator("li").first() : alert, `${next.name} ${width}`);
+      await shootDialog(page, output, `summary-error-${next.name}-${width}`, { full: true });
+    }
+    await expectUnselectableChrome(form);
+    await context.close();
+  }
+});
+
+test("컴포넌트 검수 창의 요약 설정 견본도 바닥 단추를 끝에 둔다", async ({ page }) => {
+  test.setTimeout(120_000);
+  await prepareShotPage(page, 1440, "dark");
+  await page.goto("/components");
+  const sample = page.locator('[data-component="SummarySettingsForm"]');
+  await sample.getByRole("button", { name: "운영 순서 견본" }).click({ timeout: 30_000 });
+  const form = sample.getByRole("form", { name: "요약" });
+  await expect(form.locator("fieldset")).toHaveCount(5);
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 1800 });
+    await expectFooterAtEnd(form, 2, width, `sample ${width}`);
+    await page.evaluate(() => document.fonts.ready);
+    await sample.screenshot({ path: path.join(output, `summary-sample-${width}.png`), animations: "disabled" });
+  }
 });

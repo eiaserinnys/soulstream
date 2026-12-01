@@ -25,7 +25,7 @@ import { usePersistentSessionDetailsController } from "./PersistentSessionDetail
 import { PersistentSessionSettingsSections } from "./PersistentSessionSettingsSections";
 import { NodeModelPresetSelect } from "./NodeModelPresetSelect";
 import { PersistentModelEffortField } from "./PersistentModelEffortField";
-import { SettingFieldWidget } from "./config/SettingFieldWidget";
+import { SettingFieldWidget, SettingSelectRow } from "./config/SettingFieldWidget";
 import { agentLabel, currentModelText, textField } from "./persistent-session-fields";
 import {
   SettingsAlert,
@@ -233,8 +233,8 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
   // 소유 노드를 모르는 세션은 서버가 아무것도 저장하지 못한다. 생성 기본 노드로 대신하지 않고 편집을 막는다.
   const nodeUnknown = Boolean(selected && !selected.node_id);
   const modelNodeId = selected ? selected.node_id ?? "" : nodeId;
-  const modelSelect = <NodeModelPresetSelect
-    className="v3-model-preset-field"
+  const modelField = <SettingSelectRow label={t("jobs.common.defaultModel")}>{(triggerId) => <NodeModelPresetSelect
+    triggerId={triggerId}
     triggerClassName="v3-model-preset-trigger"
     nodeId={modelNodeId}
     value={editor.modelPreset}
@@ -249,7 +249,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
     })}
     onPresetChange={setModelPresetInfo}
     onError={fail}
-  />;
+  />}</SettingSelectRow>;
   const nameField = <SettingFieldWidget
     field={textField("display_name", t("jobs.persistent.name"), editor.name, nodeUnknown)}
     value={editor.name}
@@ -303,20 +303,19 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
         {unavailableReason ? <SettingsAlert><span data-v3-selectable-content="true">{unavailableReason}</span></SettingsAlert> : null}
         {registration ? <SettingsAlert scrollIntoView><span data-v3-selectable-content="true">{t("jobs.persistent.registrationFailed", { name: registration.name })}</span></SettingsAlert> : null}
         {createUnknown ? <SettingsAlert scrollIntoView><span data-v3-selectable-content="true">{t("jobs.persistent.creationUnknown")}</span></SettingsAlert> : null}
-        <div>
-          {nameField}
-          <SettingFieldWidget field={textField("node", t("jobs.persistent.node"), nodeId, true)} value={nodeId} onChange={() => undefined} />
-        </div>
+        <div>{nameField}</div>
         <SettingsGroupBox title={t("jobs.common.executionTarget")}>
-          <div className="v3-succession-assignment">
-            <AgentSelectionField
+          <div className="config-box-rows">
+            <SettingFieldWidget field={{ ...textField("node", t("jobs.dispatch.executionNode"), nodeId, true), read_only_display: true }} value={nodeId} onChange={() => undefined} />
+            <SettingSelectRow label={t("agents.agent")}>{(triggerId) => <AgentSelectionField
+              triggerId={triggerId}
               agents={agents}
               value={editor.agentId}
               presentation="session"
               disabled={busy || Boolean(registration)}
               onChange={(agentId) => setEditor((current) => ({ ...current, agentId }))}
-            />
-            {modelSelect}
+            />}</SettingSelectRow>
+            {modelField}
             <PersistentModelEffortField
               preset={modelPresetInfo}
               value={editor.modelEffort}
@@ -326,13 +325,15 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
           </div>
         </SettingsGroupBox>
         <SettingsGroupBox>
-          <NewSessionFolderSelector
-            folders={catalog?.folders ?? []}
-            selectedFolderId={editor.folderId || null}
-            onFolderChange={(folderId) => setEditor((current) => ({ ...current, folderId: folderId ?? "" }))}
-            label={t("jobs.persistent.creationFolder")}
-            placeholder={t("jobs.common.selectFolder")}
-          />
+          <div className="config-box-rows">
+            <SettingSelectRow label={t("jobs.persistent.creationFolder")}>{(triggerId) => <NewSessionFolderSelector
+              triggerId={triggerId}
+              folders={catalog?.folders ?? []}
+              selectedFolderId={editor.folderId || null}
+              onFolderChange={(folderId) => setEditor((current) => ({ ...current, folderId: folderId ?? "" }))}
+              placeholder={t("jobs.common.selectFolder")}
+            />}</SettingSelectRow>
+          </div>
         </SettingsGroupBox>
         <SettingsMultilineField
           label={t("jobs.persistent.firstMessage")}
@@ -340,7 +341,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
           placeholder={defaults.initial_instruction}
           onChange={(firstMessage) => setEditor((current) => ({ ...current, firstMessage }))}
         />
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           {createUnknown
             ? <Button type="button" size="sm" variant="outline" onClick={() => void refresh({ keepEditor: true })}>{t("jobs.persistent.reloadList")}</Button>
             : registration

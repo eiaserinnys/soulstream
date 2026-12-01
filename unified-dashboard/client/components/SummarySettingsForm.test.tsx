@@ -74,8 +74,8 @@ it("행이 없는 기본 상태는 꺼진 채 기본 순서를 보이고 켜서 
   expect([...document.querySelectorAll<HTMLSelectElement>('select[aria-label^="세션 요약 "]')].map(select => select.value)).toEqual(defaults.session.model_presets);
   expect(document.body.textContent).toContain("위에서부터 차례로 쓰고, 사용량 한도에 걸리거나 쓸 수 없을 때만 다음 모델로 넘어갑니다.");
   expect(document.body.textContent).toContain("턴 요약을 모아 세션 줄거리를 만듭니다. 턴 요약이 꺼져 있으면 새 재료가 쌓이지 않습니다.");
-  expect(button("요약 설정 저장").disabled).toBe(true);
-  toggle("턴 요약 사용"); click("요약 설정 저장"); await settle();
+  expect(button("저장").disabled).toBe(true);
+  toggle("턴 요약 사용"); click("저장"); await settle();
   expect(writeBody(fetcher).value).toEqual({ ...defaults, turn: { ...defaults.turn, enabled: true } });
 });
 
@@ -85,7 +85,7 @@ it("서버가 받는 모델만 고르게 하고, 켠 뒤 순서를 바꿔 버전
   clickLabel("턴 요약 3번째 모델 위로");
   clickLabel("세션 요약 2번째 모델 제거");
   clickLabel("세션 요약 모델 추가"); change("세션 요약 2번째 모델", "gemini-4-hydrogen");
-  click("요약 설정 저장"); await settle();
+  click("저장"); await settle();
   expect(writeBody(fetcher)).toEqual({
     expectedVersion: 3,
     value: {
@@ -94,7 +94,7 @@ it("서버가 받는 모델만 고르게 하고, 켠 뒤 순서를 바꿔 버전
     },
   });
   expect(document.body.textContent).toContain("저장했습니다.");
-  expect(button("요약 설정 저장").disabled).toBe(true);
+  expect(button("저장").disabled).toBe(true);
   clickLabel("턴 요약 1번째 모델 제거");
   expect(document.body.textContent).not.toContain("저장했습니다.");
 });
@@ -102,7 +102,7 @@ it("서버가 받는 모델만 고르게 하고, 켠 뒤 순서를 바꿔 버전
 it("스위치를 켜고 모델을 넣어 저장하면 꺼진 쪽은 그대로 둔다", async () => {
   const fetcher = mockFetch(); await mount(fetcher as typeof fetch);
   clickLabel("턴 요약 모델 추가"); change("턴 요약 1번째 모델", "codex-5.6-luna"); toggle("턴 요약 사용");
-  click("요약 설정 저장"); await settle();
+  click("저장"); await settle();
   expect(writeBody(fetcher)).toEqual({ expectedVersion: 0, value: {
     turn: { enabled: true, model_presets: ["codex-5.6-luna"] }, session: { enabled: false, model_presets: [] },
   } });
@@ -110,11 +110,11 @@ it("스위치를 켜고 모델을 넣어 저장하면 꺼진 쪽은 그대로 �
 
 it("켰는데 목록이 비었으면 저장 전에 까닭을 보이고 요청을 보내지 않는다", async () => {
   const fetcher = mockFetch(); await mount(fetcher as typeof fetch);
-  toggle("세션 요약 사용"); click("요약 설정 저장"); await settle();
+  toggle("세션 요약 사용"); click("저장"); await settle();
   expect(document.body.textContent).toContain("세션 요약: 켜려면 모델을 하나 이상 골라 주세요.");
   expect(fetcher.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(false);
   clickLabel("세션 요약 모델 추가"); toggle("세션 요약 사용"); toggle("세션 요약 사용");
-  click("요약 설정 저장"); await settle();
+  click("저장"); await settle();
   expect(document.body.textContent).toContain("세션 요약: 모델을 고르지 않은 칸이 있습니다.");
   expect(fetcher.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(false);
 });
@@ -128,18 +128,18 @@ it("목록은 다섯 개까지 담는다", async () => {
 
 it("충돌을 알리고 다시 불러올 수 있다", async () => {
   const fetcher = mockFetch({ version: 2, start: operating, writeStatus: 409 }); await mount(fetcher as typeof fetch);
-  clickLabel("턴 요약 1번째 모델 제거"); click("요약 설정 저장"); await settle();
+  clickLabel("턴 요약 1번째 모델 제거"); click("저장"); await settle();
   expect(document.body.textContent).toContain("다른 곳에서 먼저 바뀌었습니다");
   click("다시 불러오기"); await settle();
   expect(document.body.textContent).not.toContain("다른 곳에서 먼저 바뀌었습니다");
-  expect(button("요약 설정 저장").disabled).toBe(true);
+  expect(button("저장").disabled).toBe(true);
 });
 
 it("400 오류 문구를 보이고 초안을 보존한다", async () => {
   await mount(mockFetch({ version: 2, start: operating, writeStatus: 400, writeMessage: "턴 요약: 같은 모델을 두 번 넣을 수 없습니다 (claude-sonnet)." }) as typeof fetch);
-  clickLabel("턴 요약 3번째 모델 제거"); click("요약 설정 저장"); await settle();
+  clickLabel("턴 요약 3번째 모델 제거"); click("저장"); await settle();
   expect(document.body.textContent).toContain("턴 요약: 같은 모델을 두 번 넣을 수 없습니다 (claude-sonnet).");
-  expect(button("요약 설정 저장").disabled).toBe(false);
+  expect(button("저장").disabled).toBe(false);
   expect(optionsOf("턴 요약 1번째 모델").length).toBeGreaterThan(0);
   expect(document.querySelectorAll('select[aria-label^="턴 요약 "]')).toHaveLength(2);
 });
@@ -147,13 +147,13 @@ it("400 오류 문구를 보이고 초안을 보존한다", async () => {
 it("설정 조회 실패 때 요약 설정의 오류를 보인다", async () => {
   await mount(mockFetch({ failRead: true }) as typeof fetch);
   expect(document.body.textContent).toContain("요약 설정을 불러오지 못했습니다 (503)");
-  expect(button("요약 설정 저장").disabled).toBe(true);
+  expect(button("저장").disabled).toBe(true);
 });
 
 it("목록 조회 실패의 까닭을 보인다", async () => {
   await mount(mockFetch({ failCatalog: true }) as typeof fetch);
   expect(document.body.textContent).toContain("모델 목록을 불러오지 못했습니다 (503)");
-  expect(button("요약 설정 저장").disabled).toBe(true);
+  expect(button("저장").disabled).toBe(true);
 });
 
 it("첫 로딩 중에는 버튼 줄을 그리지 않는다", async () => {
@@ -173,7 +173,7 @@ it("shows multiple structured summary issues in English", async () => {
   } } }, 400) : fetcher(url, init), "en");
   const t = createI18n("en").t;
   clickLabel(t("jobs.summary.removeModel", { title: t("jobs.summary.turn"), number: 3 }));
-  click(t("jobs.summary.save")); await settle();
+  click(t("jobs.common.save")); await settle();
   expect(Array.from(document.querySelectorAll('[role="alert"] li'), item => item.textContent)).toEqual([
     "Turn summaries already include duplicate.", "Session summaries can use up to 5 models.",
   ]);

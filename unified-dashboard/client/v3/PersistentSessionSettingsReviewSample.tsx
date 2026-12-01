@@ -40,6 +40,13 @@ const remoteResource: PersistentSession = {
   settings: { ...resource.settings, default_model: { ...resource.settings.default_model, node_id: "sample-node" } },
 };
 
+const noEffortResource: PersistentSession = {
+  ...resource,
+  session_id: "components-pas-review-no-effort",
+  settings: { ...resource.settings, default_model: { model_preset: "sample-no-effort", reasoning_effort: null } },
+  runtime: { current_model: { model_preset: "sample-no-effort", reasoning_effort: null, model: "sample-model" }, pending: null },
+};
+
 const modelPresetCatalog = {
   status: "ready" as const,
   nodeId: "sample-node",
@@ -48,6 +55,7 @@ const modelPresetCatalog = {
       supported_efforts: ["low", "medium", "high", "xhigh", "max"], default_effort: "xhigh" },
     { id: "codex-6.1-sol", label: "Codex 6.1 Sol", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
       supported_efforts: ["low", "medium", "high", "xhigh", "max", "ultra"], default_effort: "high" },
+    { id: "sample-no-effort", label: "추론 강도 없는 모델", backend: "sample", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false },
   ],
 };
 
@@ -66,6 +74,7 @@ const listSampleAgents = async () => [{ id: resource.agent_id ?? "", name: resou
 export function PersistentSessionSettingsReviewSample() {
   const [draft, setDraft] = useState(() => persistentSessionDetailsDraft(resource));
   const [remoteDraft, setRemoteDraft] = useState(() => persistentSessionDetailsDraft(remoteResource));
+  const [noEffortDraft, setNoEffortDraft] = useState(() => persistentSessionDetailsDraft(noEffortResource));
   const monitorRequest = (result: "values" | "empty" | "loading" | "error" | "decision" | "no-decision"): typeof fetch => async (input) => {
     const url = new URL(String(input), "https://sample.invalid");
     if (url.pathname.endsWith("/model-presets")) return Response.json({ model_presets: result === "values" ? modelAvailability : [] });
@@ -101,17 +110,19 @@ export function PersistentSessionSettingsReviewSample() {
   };
 
   return <div className="space-y-4">
-    <PersistentSessionDetails
+    {(["account", "display"] as const).map((section) => <PersistentSessionDetails
+      key={section}
       resource={resource}
       draft={draft}
       pending={false}
       error={null}
+      section={section}
       modelPresetCatalog={modelPresetCatalog}
       weeklyAvailability={modelAvailability}
       listAgents={listSampleAgents}
       onFieldChange={(field, value) => setDraft((current) => ({ ...current, [field]: value }))}
       onSave={() => undefined}
-    />
+    />)}
     <section aria-label="다른 노드의 기본 모델">
       <h4 className="mb-2 text-sm font-medium">다른 노드의 기본 모델</h4>
       <PersistentSessionDetails
@@ -124,6 +135,21 @@ export function PersistentSessionSettingsReviewSample() {
         weeklyAvailability={modelAvailability}
         listAgents={listSampleAgents}
         onFieldChange={(field, value) => setRemoteDraft((current) => ({ ...current, [field]: value }))}
+        onSave={() => undefined}
+      />
+    </section>
+    <section aria-label="추론 강도 없는 모델">
+      <h4 className="mb-2 text-sm font-medium">추론 강도 없는 모델</h4>
+      <PersistentSessionDetails
+        resource={noEffortResource}
+        draft={noEffortDraft}
+        pending={false}
+        error={null}
+        section="account"
+        modelPresetCatalog={modelPresetCatalog}
+        weeklyAvailability={modelAvailability}
+        listAgents={listSampleAgents}
+        onFieldChange={(field, value) => setNoEffortDraft((current) => ({ ...current, [field]: value }))}
         onSave={() => undefined}
       />
     </section>
