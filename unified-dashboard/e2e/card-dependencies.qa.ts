@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { runPlaywrightLifecycle } from "./playwright-lifecycle-harness.mjs";
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
-import { reviewCard } from "../client/v3/components-review-fixtures";
+import { reviewCard, reviewNow } from "../client/v3/components-review-fixtures";
 
 const output = path.resolve(process.env.QA_SHOT_DIR ?? ".local/card-dependencies-shots");
 const base = process.env.V3_QA_BASE_URL ?? "http://127.0.0.1:4173";
@@ -41,9 +41,13 @@ const capDeps = [
  longDep(2059,"일본 X 만화 생성 스킬 조사",{id:"deps-cap-d09",status:"awaiting_verification"}),
  longDep(2060,"마지막 선행 카드: 목록 안에서 끝까지 넘겨 눌러 이동하는 경로 확인",{id:"deps-cap-d10",status:"queued"}),
 ];
-const capCard = queued("deps-cap-10",2071,"카드 상세 선행 카드가 많을 때 본문 가림 수정",capDeps,{color:"blue"});
-const fewCard = queued("deps-cap-3",2072,"선행 카드가 셋인 카드",capDeps.slice(0,3),{color:"mint"});
-const capCards = [capCard, fewCard];
+const capCard = queued("deps-cap-10",2071,"카드 상세 선행 카드가 많을 때 본문 가림 수정",capDeps,{color:"blue",now:{...reviewNow,text:"선행 카드 목록 높이 상한을 적용하고 전후 캡처를 마쳤습니다. 세라피엘 UI/UX 검수를 기다리는 중입니다.",turn:"agent" as const,ask:"세라피엘 검수 결과를 확인한 뒤 보완 여부를 결정합니다."}});
+const capCardNoNow = queued("deps-cap-nonow",2073,"카드 상세 선행 카드가 많을 때 본문 가림 수정",capDeps,{color:"yellow",now:null});
+const fewCard = queued("deps-cap-3",2072,"선행 카드가 셋인 카드",capDeps.slice(0,3),{color:"mint",now:{...reviewNow,text:"선행 카드가 셋인 카드입니다.",turn:"agent" as const,ask:null}});
+const capCards = [capCard, capCardNoNow, fewCard];
+type CapScene = {id:string;deps:number;now:boolean};
+const CAP_SCENES:CapScene[] = [{id:"deps-cap-10",deps:10,now:true},{id:"deps-cap-nonow",deps:10,now:false},{id:"deps-cap-3",deps:3,now:true}];
+const EDGE_TOLERANCE = 1;
 // 소울앱 CardDependencies의 DEPENDENCY_VISIBLE_ROWS, DEPENDENCY_PEEK_RATIO와 같은 값
 const CAP_ROWS = 3;
 const CAP_PEEK = 0.4;
@@ -57,17 +61,6 @@ const pasCards = [
  queued("pas-cancelled-long",1868,"구버전 대기열 제목 괄호 감시 스크립트 정리와 회귀 테스트 보강 작업",[longDep(1861,"외부 대기열 감시 워커 임시 배포",{status:"cancelled"})],{color:"yellow"}),
  queued("pas-archived-long",1869,"보관된 선행을 기다리는 아주 긴 제목의 대기 작업 카드",[longDep(1860,"보관된 선행",{status:"queued",archived:true})],{color:"mint"}),
 ];
-mkdirSync(output,{recursive:true});
-const browserCache=path.join(homedir(),".cache/ms-playwright");
-const fallback=existsSync(browserCache)?readdirSync(browserCache).filter(name=>name.startsWith("chromium_headless_shell-")).sort().reverse().map(name=>path.join(browserCache,name,"chrome-headless-shell-linux64/chrome-headless-shell")).find(existsSync):undefined;
-const configured=process.env.QA_CHROMIUM_EXECUTABLE??process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
-const measurements:unknown[]=[];
-for(const [width,height] of [[1440,900],[390,844],[360,800]] as const)
- await runPlaywrightLifecycle({lockName:"card-dependencies-qa",timeoutMs:420_000,launchOptions:{headless:true,executablePath:configured&&existsSync(configured)?configured:fallback}},async({browser})=>verifyDependencyCap(browser,width,height,measurements));
-for(const width of [1280,360]) for(const theme of ["light","dark"] as const)
- await runPlaywrightLifecycle({lockName:"card-dependencies-qa",timeoutMs:420_000,launchOptions:{headless:true,executablePath:configured&&existsSync(configured)?configured:fallback}},async({browser})=>verify(browser,width,theme,measurements));
-writeFileSync(path.join(output,"metrics.json"),JSON.stringify(measurements,null,2));
-console.log(JSON.stringify(measurements,null,2));
 
 async function openPage(browser:Browser,width:number,theme:"light"|"dark",postitCards:typeof cards,height=900) {
  const context=await browser.newContext({viewport:{width,height},colorScheme:theme,reducedMotion:"reduce", locale: koreanLocale });
@@ -194,6 +187,11 @@ async function verify(browser:Browser,width:number,theme:"light"|"dark",measurem
   const resized=await page.evaluate(()=>({clientWidth:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth}));
   if(resized.scrollWidth>resized.clientWidth)throw new Error(`창 크기 변경 뒤 가로 넘침: ${JSON.stringify(resized)}`);
   if(await detail.isVisible().catch(()=>false)) {
+   for(let previous=-1,stable=0,waited=0;stable<2&&waited<5_000;waited+=100) {
+    await page.waitForTimeout(100);
+    const paneWidth=await detail.evaluate(el=>el.getBoundingClientRect().width);
+    stable=paneWidth===previous?stable+1:0;previous=paneWidth;
+   }
    const resizedRows=await measureDependencyRows(detail);
    if(resizedRows.length)assertRowsFit(resizedRows);
    result.resizedRows=resizedRows.length;
@@ -236,8 +234,8 @@ async function verify(browser:Browser,width:number,theme:"light"|"dark",measurem
 }
 
 // PAS 작업 목록: 긴 제목에서도 경고 표식이 온전히 보이고 이웃 글자와 떨어져 있다
-async function verifyPasList(browser:Browser,width:number,theme:"light"|"dark") {
- const {context,page}=await openPage(browser,width,theme,pasCards as typeof cards);
+async function openPasPage(browser:Browser,width:number,theme:"light"|"dark",postitCards:typeof cards,height=900) {
+ const {context,page}=await openPage(browser,width,theme,postitCards,height);
  await page.route("**/api/auth/status",route=>route.fulfill({status:200,json:{authenticated:true,user:{email:"qa@example.com",name:"QA",isAdmin:true}}}));
  const settings={default_model:{model_preset:null,reasoning_effort:null},fallback_models:[],show_generation_separator:true,show_character:false,animate_character:false,show_jev_candidates:true,turn_usage_mode:"collapsed",show_turn_usage:true};
  const session={session_id:"run-alpha-2",display_name:"서소영 (PAS)",node_id:"eiaserinnys",folder_id:"rb-alpha",agent_id:"roselin_codex",agent_name:"서소영",persistent:true,settings,runtime:{current_model:{model_preset:null,reasoning_effort:null,model:null},pending:null}};
@@ -254,6 +252,11 @@ async function verifyPasList(browser:Browser,width:number,theme:"light"|"dark") 
  const taskList=page.locator(".v3-persistent-task-list");await taskList.waitFor({state:"visible"});
  const queuedToggle=taskList.locator(".v3-persistent-task-group-toggle").filter({hasText:"대기"}).first();
  if(await queuedToggle.count()&&await queuedToggle.getAttribute("aria-expanded")==="false"){await queuedToggle.click();await page.waitForTimeout(200);}
+ return {context,page,taskList};
+}
+
+async function verifyPasList(browser:Browser,width:number,theme:"light"|"dark") {
+ const {context,page,taskList}=await openPasPage(browser,width,theme,pasCards as typeof cards);
  await taskList.locator('[data-card-id="pas-archived-long"]').scrollIntoViewIfNeeded();
  await shot(page,`pas-list-${width}-${theme}.png`);
  const rows=await taskList.evaluate(root=>{
@@ -300,12 +303,53 @@ async function verifyPasList(browser:Browser,width:number,theme:"light"|"dark") 
  return {gap:rows.gap,rows:rows.rows,tooltipText};
 }
 
-// 선행 카드가 많은 상세: 4장부터 목록 높이가 행 3개와 네 번째 행의 0.4로 묶이고, 3장 이하는 넘김이 없다(소울앱 CardDependencies와 같은 규칙)
-async function verifyDependencyCap(browser:Browser,width:number,height:number,measurements:unknown[]) {
+// 선행 카드가 많은 상세: 4장부터 목록의 보이는 높이가 행 3개와 네 번째 행의 0.4로 묶이고, 3장 이하는 넘김이 없다(소울앱 CardDependencies와 같은 규칙).
+// 네이티브 스크롤바가 자리를 차지하는 클래식 환경과 오버레이 환경에서 모두 잰다.
+ // 보이는 목록 영역(clip)은 스크롤 뷰포트이고, 3장 이하는 목록 자체다. 모든 좌표는 실제 렌더된 요소의 getBoundingClientRect다.
+function measureList(detail:ReturnType<Page["getByTestId"]>) {
+ return detail.evaluate(root=>{
+  const rect=(selector:string)=>root.querySelector<HTMLElement>(selector)?.getBoundingClientRect()??null;
+  const viewport=root.querySelector<HTMLElement>('.v3-card-dependencies [data-slot="scroll-area-viewport"]');
+  const list=root.querySelector<HTMLElement>(".v3-card-dependency-list")!;
+  const scroller=viewport??list;
+  const clip=scroller.getBoundingClientRect();
+  const rows=[...list.querySelectorAll<HTMLElement>(".v3-card-dependency-row")];
+  const rects=rows.map(row=>row.getBoundingClientRect());
+  const head=rect(".v3-card-dependencies .v3-detail-section-head")!;
+  const now=rect(".v3-card-now-panel");
+  const next=now??rect('.v3-card-tabs [role="tab"]')!;
+  const dock=root.querySelector<HTMLElement>(".v3-card-comment-dock")!;
+  const dockRight=dock.getBoundingClientRect().right-parseFloat(getComputedStyle(dock).paddingRight);
+  const close=rect("[data-card-close]")!,action=rect(".v3-folder-header-actions > .dashboard-icon-cap:last-child")!;
+  const rowHeight=rects[0]!.height,gap=rects.length>1?rects[1]!.top-rects[0]!.bottom:0;
+  const first=rects[0]!;
+  return {capped:Boolean(viewport),rowCount:rows.length,rowHeight,gap,paddingTop:parseFloat(getComputedStyle(scroller).paddingTop),scrollTop:scroller.scrollTop,scrollHeight:scroller.scrollHeight,clientHeight:scroller.clientHeight,
+   scrollbarWidth:scroller.offsetWidth-scroller.clientWidth,
+   headGap:clip.top-head.bottom,nextGap:next.top-clip.bottom,hasNow:Boolean(now),
+   peek:rects.length>3?clip.bottom-rects[3]!.top:null,
+   left:{close:first.left-close.left,now:now?first.left-now.left:null},
+   right:{action:first.right-action.right,now:now?first.right-now.right:null,dock:first.right-dockRight},
+   rowsInside:rects.map(r=>r.top>=clip.top-1&&r.bottom<=clip.bottom+1)};
+ });
+}
+type Report=Awaited<ReturnType<typeof measureList>>;
+ function assertAligned(report:Report,label:string) {
+  const edges=[report.left.close,report.left.now,report.right.action,report.right.now,report.right.dock].filter((edge):edge is number=>edge!==null);
+  if(edges.some(edge=>Math.abs(edge)>EDGE_TOLERANCE))throw new Error(`${label} 선행 행의 좌우 끝선이 제목 줄 단추, 상황판, 입력창과 어긋난다: ${JSON.stringify({left:report.left,right:report.right,scrollbarWidth:report.scrollbarWidth})}`);
+ }
+ function assertGaps(report:Report,label:string) {
+  if(report.headGap<8)throw new Error(`${label} 목록 위 잘림선과 「선행 카드」 제목 사이가 8px 미만이다: ${report.headGap}`);
+  if(report.nextGap<12)throw new Error(`${label} 목록 아래 잘림선과 바로 아래 구역 사이가 12px 미만이다(${report.hasNow?"상황판":"탭"}): ${report.nextGap}`);
+ }
+async function verifyDependencyCap(browser:Browser,width:number,height:number,theme:"light"|"dark",scrollbar:"overlay"|"classic",measurements:unknown[]) {
  const phase=process.env.QA_SHOT_PHASE??"after";
- const {context,page}=await openPage(browser,width,"light",capCards as typeof cards,height);
+ const tag=`${scrollbar}-${width}-${theme}`;
+ const {context,page}=await openPage(browser,width,theme,capCards as typeof cards,height);
+ await page.goto("about:blank");
+ const nativeScrollbar=await page.evaluate(()=>{const box=document.createElement("div");box.style.cssText="width:50px;height:50px;overflow:scroll;position:absolute";document.body.append(box);const width=box.offsetWidth-box.clientWidth;box.remove();return width;});
+ if((scrollbar==="classic")!==(nativeScrollbar>0))throw new Error(`${tag} 스크롤바 환경이 ${scrollbar}가 아니다: 네이티브 스크롤바 폭 ${nativeScrollbar}`);
  const dependencyCards=capDeps.map(item=>queued(item.id,item.number,item.title,[]));
- const cardJson=(url:string)=>({card:[...capCards,...dependencyCards].find(card=>url.includes(`/api/cards/${card.id}`)),reports:[],questions:[],sessions:[]});
+ const cardJson=(url:string)=>({card:[...capCards,...dependencyCards].find(card=>url.includes(`/api/cards/${card.id}`)),reports:[],questions:[],sessions:[],nowHistory:[]});
  await page.route("**/api/cards/deps-cap-*/**",route=>route.fulfill({status:200,json:cardJson(route.request().url())}));
  await page.route("**/api/cards/deps-cap-*",route=>route.fulfill({status:200,json:cardJson(route.request().url())}));
  const openDetail=async(id:string)=>{
@@ -314,80 +358,93 @@ async function verifyDependencyCap(browser:Browser,width:number,height:number,me
   await postit.locator(".v3-postit-open").click();
   const detail=page.getByTestId("card-detail");await detail.waitFor();
   await detail.locator(".v3-card-dependency-row").first().waitFor();
+  await page.waitForTimeout(300);
   return detail;
  };
- const measureList=(detail:ReturnType<Page["getByTestId"]>)=>detail.evaluate(root=>{
-  const list=root.querySelector<HTMLElement>(".v3-card-dependency-list")!;
-  const rows=[...list.querySelectorAll<HTMLElement>(".v3-card-dependency-row")];
-  const rects=rows.map(row=>row.getBoundingClientRect());
-  const style=getComputedStyle(list);
-  const padding=parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
-  const rowHeight=rects[0]!.height;
-  const gap=rects.length>1?rects[1]!.top-rects[0]!.bottom:0;
-  const listRect=list.getBoundingClientRect();
-  return {rowCount:rows.length,rowHeight,gap,padding,visibleHeight:list.clientHeight-padding,expectedHeight:(rowHeight+gap)*3+rowHeight*0.4,scrollHeight:list.scrollHeight,clientHeight:list.clientHeight,overflowY:style.overflowY,
-   rowsInside:rects.map(rect=>rect.top>=listRect.top-1&&rect.bottom<=listRect.bottom+1)};
- });
-
- {
-  const detail=await openDetail("deps-cap-10");
-  await page.screenshot({path:path.join(output,`cap-10-${width}-${phase}.png`),animations:"disabled"});
-  const before=await measureList(detail);
-  if(before.rowCount!==10)throw new Error(`선행 줄이 10개가 아니다: ${before.rowCount}`);
-  const expected=(before.rowHeight+before.gap)*CAP_ROWS+before.rowHeight*CAP_PEEK;
-  if(Math.abs(before.visibleHeight-expected)>1)throw new Error(`${width}px 선행 목록 보이는 높이 ${before.visibleHeight}가 (행 ${before.rowHeight} + 간격 ${before.gap}) × ${CAP_ROWS} + 행 × ${CAP_PEEK} = ${expected}와 다르다`);
-  if(before.scrollHeight<=before.clientHeight)throw new Error(`${width}px 선행 목록이 목록 안에서 넘기지 않는다: ${JSON.stringify(before)}`);
-  const tabsTop=await detail.locator(".v3-card-tabs").evaluate(el=>el.getBoundingClientRect().top);
+ for(const scene of CAP_SCENES) {
+  const label=`${tag} ${scene.id}`;
+  const detail=await openDetail(scene.id);
+  await page.screenshot({path:path.join(output,`cap-${scene.deps}${scene.now?"":"-nonow"}-${tag}-${phase}.png`),animations:"disabled"});
+  const first=await measureList(detail);
+  if(first.rowCount!==scene.deps)throw new Error(`${label} 선행 줄이 ${scene.deps}개가 아니다: ${first.rowCount}`);
+  if(first.hasNow!==scene.now)throw new Error(`${label} 상황판 유무가 장면과 다르다: ${first.hasNow}`);
+  assertAligned(first,label);
+  assertGaps(first,label);
+  if(scene.deps<=CAP_ROWS) {
+   if(first.capped||first.scrollHeight!==first.clientHeight)throw new Error(`${label} 선행 3장 목록에 넘김이 있다: ${JSON.stringify(first)}`);
+   if(first.rowsInside.some(inside=>!inside))throw new Error(`${label} 선행 3장 목록에서 줄이 목록 밖으로 나간다: ${JSON.stringify(first)}`);
+   measurements.push({scene:scene.id,tag,...first});
+   continue;
+  }
+  if(first.scrollTop!==0)throw new Error(`${label} 처음 열었을 때 목록 스크롤이 0이 아니다: ${first.scrollTop}`);
+  if(!first.capped||first.scrollHeight<=first.clientHeight)throw new Error(`${label} 선행 목록이 목록 안에서 넘기지 않는다: ${JSON.stringify(first)}`);
+  if(Math.abs(first.peek!-first.rowHeight*CAP_PEEK)>1)throw new Error(`${label} 네 번째 행의 보이는 높이 ${first.peek}가 행 높이 ${first.rowHeight} × ${CAP_PEEK}와 다르다`);
+  if(scrollbar==="classic"&&first.scrollbarWidth!==0)throw new Error(`${label} 목록의 네이티브 스크롤바가 폭을 차지한다: ${first.scrollbarWidth}`);
+  // 같은 카드 상세 본문 스크롤(.v3-card-panel-scroll)이 클래식 환경에서 자리를 차지하는지는 환경 확인용이다
+  const panelScrollbar=await detail.locator(".v3-card-panel-scroll").evaluate(el=>el.offsetWidth-el.clientWidth);
+  if(!scene.now)  {
+   measurements.push({scene:scene.id,tag,panelScrollbar,...first});
+   continue;
+  }
   const rowsLocator=detail.locator(".v3-card-dependency-row");
-  // Tab으로 가려진 행에 들어가면 그 행이 목록 안으로 넘어오고, 초점 고리(링 3px)가 목록 가장자리에 잘리지 않는다
+  // Tab으로 들어간 행의 초점 고리가 목록 네 가장자리에 잘리지 않고, 가려져 있던 행은 목록 안으로 넘어와 보인다
   const ringClearance=async()=>{
-   await page.waitForTimeout(300);
+   await page.waitForFunction(()=>{const row=document.activeElement as HTMLElement|null;return Boolean(row?.matches(".v3-card-dependency-row:focus-visible"))&&/0px 0px 0px [\d.]+px(?! inset)/.test(getComputedStyle(row!).boxShadow.replace(/0px 0px 0px 0px/g,""));},undefined,{timeout:3_000}).catch(()=>undefined);
    return detail.evaluate(root=>{
-    const list=root.querySelector<HTMLElement>(".v3-card-dependency-list")!,box=list.getBoundingClientRect();
+    const scroller=root.querySelector<HTMLElement>('.v3-card-dependencies [data-slot="scroll-area-viewport"]')!,box=scroller.getBoundingClientRect();
     const row=document.activeElement as HTMLElement,rect=row.getBoundingClientRect();
     const spread=Math.max(0,...[...getComputedStyle(row).boxShadow.matchAll(/0px 0px 0px ([\d.]+)px(?! inset)/g)].map(match=>parseFloat(match[1]!)));
-    return {isRow:row.classList.contains("v3-card-dependency-row"),focusVisible:row.matches(":focus-visible"),index:[...list.querySelectorAll(".v3-card-dependency-row")].indexOf(row),spread,
+    return {isRow:row.classList.contains("v3-card-dependency-row"),focusVisible:row.matches(":focus-visible"),index:[...scroller.querySelectorAll(".v3-card-dependency-row")].indexOf(row),spread,
      top:rect.top-box.top,bottom:box.bottom-rect.bottom,left:rect.left-box.left,right:box.right-rect.right};
    });
   };
+  const ringFits=(ring:Awaited<ReturnType<typeof ringClearance>>)=>ring.isRow&&ring.focusVisible&&ring.spread>=2&&[ring.top,ring.bottom,ring.left,ring.right].every(edge=>edge>=ring.spread-EDGE_TOLERANCE);
   await rowsLocator.nth(1).focus();await page.keyboard.press("Shift+Tab");
   const firstRing=await ringClearance();
-  const ringFits=(ring:Awaited<ReturnType<typeof ringClearance>>)=>ring.isRow&&ring.focusVisible&&ring.spread>=2&&ring.top>=ring.spread&&ring.left>=ring.spread&&ring.right>=ring.spread;
-  if(firstRing.index!==0||!ringFits(firstRing))throw new Error(`${width}px 첫 행 초점 고리가 없거나 목록에 잘린다: ${JSON.stringify(firstRing)}`);
+  if(firstRing.index!==0||!ringFits({...firstRing,bottom:firstRing.spread}))throw new Error(`${label} 첫 행 초점 고리가 없거나 목록에 잘린다: ${JSON.stringify(firstRing)}`);
   for(let step=0;step<4;step++)await page.keyboard.press("Tab");
   const hiddenRing=await ringClearance();
-  if(hiddenRing.index!==4||!ringFits(hiddenRing)||hiddenRing.bottom<hiddenRing.spread)throw new Error(`${width}px Tab으로 들어간 가려진 행(5번째)이 목록 안에 온전히 보이지 않는다: ${JSON.stringify(hiddenRing)}`);
-  const last=rowsLocator.last();
-  await last.scrollIntoViewIfNeeded();
-  const after=await measureList(detail);
-  if(!after.rowsInside.at(-1))throw new Error(`${width}px 마지막 선행 줄을 목록 안에서 넘겨도 보이지 않는다: ${JSON.stringify(after)}`);
-  await page.screenshot({path:path.join(output,`cap-10-${width}-${phase}-scrolled.png`),animations:"disabled"});
-  // 창 크기를 바꿔도 그 폭의 행 높이로 상한이 다시 서고 목록 안 스크롤 위치가 남는다
-  const scrollTopBefore=await detail.locator(".v3-card-dependency-list").evaluate(el=>el.scrollTop);
+  if(hiddenRing.index!==4||!ringFits(hiddenRing))throw new Error(`${label} Tab으로 들어간 가려진 행(5번째)의 초점 고리가 목록에 잘린다: ${JSON.stringify(hiddenRing)}`);
+  for(let step=0;step<5;step++)await page.keyboard.press("Tab");
+  const lastRing=await ringClearance();
+  if(lastRing.index!==scene.deps-1||!ringFits(lastRing))throw new Error(`${label} 마지막 행 초점 고리가 목록에 잘린다: ${JSON.stringify(lastRing)}`);
+  const ended=await measureList(detail);
+  if(!ended.rowsInside.at(-1))throw new Error(`${label} 마지막 선행 줄을 목록 안에서 넘겨도 보이지 않는다: ${JSON.stringify(ended)}`);
+  assertGaps(ended,`${label} 끝까지 넘긴 상태`);
+  assertAligned(ended,`${label} 끝까지 넘긴 상태`);
+  await page.screenshot({path:path.join(output,`cap-10-${tag}-${phase}-scrolled.png`),animations:"disabled"});
+  // 오버레이 막대는 hover 때 나타나고 행 끝의 화살표와 초점 고리를 가리지 않는다
+  await detail.locator('.v3-card-dependencies [data-slot="scroll-area-viewport"]').hover();
+  await page.waitForTimeout(400);
+  const thumb=await detail.evaluate(root=>{
+   const bar=root.querySelector<HTMLElement>('.v3-card-dependencies [data-slot="scroll-area-scrollbar"]'),thumb=root.querySelector<HTMLElement>('.v3-card-dependencies [data-slot="scroll-area-thumb"]');
+   const chevron=[...root.querySelectorAll<SVGElement>(".v3-card-dependency-row > svg")].map(svg=>svg.getBoundingClientRect());
+   if(!bar||!thumb)return null;
+   const t=thumb.getBoundingClientRect();
+   return {opacity:getComputedStyle(bar).opacity,left:t.left,right:t.right,overlapsChevron:chevron.some(c=>t.right>c.left&&t.left<c.right&&t.bottom>c.top&&t.top<c.bottom)};
+  });
+  if(!thumb)throw new Error(`${label} 스크롤바 막대가 없다`);
+  if(scrollbar==="overlay"&&Number(thumb.opacity)<0.9)throw new Error(`${label} hover에서 스크롤 막대가 나타나지 않는다: ${JSON.stringify(thumb)}`);
+  if(thumb.overlapsChevron)throw new Error(`${label} 스크롤 막대가 행 끝 화살표를 가린다: ${JSON.stringify(thumb)}`);
+  await page.screenshot({path:path.join(output,`cap-10-${tag}-${phase}-hover.png`),animations:"disabled"});
+  // 창 크기를 바꿔도 그 폭의 행 높이로 목록 높이가 다시 서고 목록 안 스크롤 위치가 남는다
+  const scroller=detail.locator('.v3-card-dependencies [data-slot="scroll-area-viewport"]');
+  const scrollTopBefore=await scroller.evaluate(el=>el.scrollTop);
   await page.setViewportSize({width:width>=768?390:1440,height:width>=768?844:900});
-  const settled=async()=>{const report=await measureList(detail);return {report,expected:(report.rowHeight+report.gap)*CAP_ROWS+report.rowHeight*CAP_PEEK};};
-  let latest=await settled();
-  for(let waited=0;Math.abs(latest.report.visibleHeight-latest.expected)>1&&waited<5_000;waited+=100){await page.waitForTimeout(100);latest=await settled();}
-  const resized=latest.report,resizedExpected=latest.expected;
-  if(Math.abs(resized.visibleHeight-resizedExpected)>1||resized.rowHeight===before.rowHeight)throw new Error(`${width}px에서 창 크기를 바꾼 뒤 선행 목록 높이가 그 폭의 행 높이를 따르지 않는다: ${JSON.stringify({before,resized})}`);
-  const scrollTopResized=await detail.locator(".v3-card-dependency-list").evaluate(el=>el.scrollTop);
-  if(scrollTopBefore<=0||scrollTopResized<=0)throw new Error(`창 크기 변경 뒤 목록 안 스크롤 위치가 사라졌다: ${scrollTopBefore} → ${scrollTopResized}`);
+  const expectedClient=(report:Report)=>(report.rowHeight+report.gap)*CAP_ROWS+report.rowHeight*CAP_PEEK+report.paddingTop;
+  let resized=await measureList(detail);
+  for(let waited=0;(resized.rowHeight===ended.rowHeight||Math.abs(resized.clientHeight-expectedClient(resized))>1)&&waited<5_000;waited+=100){await page.waitForTimeout(100);resized=await measureList(detail);}
+  if(resized.rowHeight===ended.rowHeight||Math.abs(resized.clientHeight-expectedClient(resized))>1)throw new Error(`${label} 창 크기를 바꾼 뒤 선행 목록 높이가 그 폭의 행 높이를 따르지 않는다: ${JSON.stringify({ended,resized})}`);
+  const scrollTopResized=await scroller.evaluate(el=>el.scrollTop);
+  if(scrollTopBefore<=0||scrollTopResized<=0)throw new Error(`${label} 창 크기 변경 뒤 목록 안 스크롤 위치가 사라졌다: ${scrollTopBefore} → ${scrollTopResized}`);
   await page.setViewportSize({width,height});
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(500);
+  const last=rowsLocator.last();
   await last.scrollIntoViewIfNeeded();
   const request=page.waitForRequest(req=>/\/api\/cards\/deps-cap-d10(\?|$)/.test(req.url()));
   await last.click();await request;
   await page.locator('[data-testid="card-detail"] h1',{hasText:capDeps[9]!.title}).first().waitFor();
-  measurements.push({scene:"cap-10",width,height,tabsTop,...before,lastRowInsideAfterScroll:after.rowsInside.at(-1),firstRing,hiddenRing,resized,scrollTopBefore,scrollTopResized});
- }
- {
-  const detail=await openDetail("deps-cap-3");
-  await page.screenshot({path:path.join(output,`cap-3-${width}-${phase}.png`),animations:"disabled"});
-  const report=await measureList(detail);
-  if(report.rowCount!==3)throw new Error(`선행 줄이 3개가 아니다: ${report.rowCount}`);
-  if(report.scrollHeight!==report.clientHeight)throw new Error(`${width}px 선행 3장 목록에 넘김이 있다: ${JSON.stringify(report)}`);
-  if(report.rowsInside.some(inside=>!inside))throw new Error(`${width}px 선행 3장 목록에서 줄이 목록 밖으로 나간다: ${JSON.stringify(report)}`);
-  measurements.push({scene:"cap-3",width,height,...report});
+  measurements.push({scene:scene.id,tag,panelScrollbar,...first,firstRing,hiddenRing,lastRing,thumb,resized,scrollTopBefore,scrollTopResized});
  }
  await context.close();
 }
@@ -475,3 +532,51 @@ function measureStripContrast(overrideColor?:string) {
 async function shot(page:Page,name:string) {
  await page.screenshot({path:path.join(output,name),animations:"disabled"});
 }
+
+// 선행 카드가 많은 상세를 쓰는 화면: PAS 화면과 컴포넌트 검수 창(/components). 대시보드 오버레이는 verifyDependencyCap이 잰다.
+async function verifyDependencyCapSurfaces(browser:Browser,width:number,height:number,measurements:unknown[]) {
+ const phase=process.env.QA_SHOT_PHASE??"after";
+ const assertCapped=async(detail:ReturnType<Page["getByTestId"]>,label:string)=>{
+  const report=await measureList(detail);
+  assertAligned(report,label);assertGaps(report,label);
+  if(!report.capped||report.rowCount!==10||report.scrollHeight<=report.clientHeight||Math.abs(report.peek!-report.rowHeight*CAP_PEEK)>1)throw new Error(`${label} 선행 10장 목록이 행 3개와 네 번째 행의 0.4로 묶이지 않는다: ${JSON.stringify(report)}`);
+  return report;
+ };
+ {
+  const {context,page}=await openPage(browser,width,"light",cards,height);
+  await page.goto(`${base}/components`);
+  const sample=page.getByTestId("card-dependency-samples");await sample.waitFor();
+  const detail=sample.getByTestId("card-detail").filter({hasText:"선행 카드가 열 장인 작업"});
+  await detail.scrollIntoViewIfNeeded();await detail.locator(".v3-card-dependency-row").first().waitFor();await page.waitForTimeout(300);
+  await page.screenshot({path:path.join(output,`cap-components-${width}-${phase}.png`),animations:"disabled"});
+  measurements.push({scene:"components",width,...await assertCapped(detail,`/components ${width}px`)});
+  await context.close();
+ }
+ {
+  const {context,page,taskList}=await openPasPage(browser,width,"light",capCards as typeof cards,height);
+  const dependencyCards=capDeps.map(item=>queued(item.id,item.number,item.title,[]));
+  const cardJson=(url:string)=>({card:[...capCards,...dependencyCards].find(card=>url.includes(`/api/cards/${card.id}`)),reports:[],questions:[],sessions:[],nowHistory:[]});
+  await page.route("**/api/cards/deps-cap-*/**",route=>route.fulfill({status:200,json:cardJson(route.request().url())}));
+  await page.route("**/api/cards/deps-cap-*",route=>route.fulfill({status:200,json:cardJson(route.request().url())}));
+  await taskList.locator('[data-card-id="deps-cap-10"]').scrollIntoViewIfNeeded();
+  await taskList.locator('[data-card-id="deps-cap-10"]').click();
+  const detail=page.getByTestId("card-detail");await detail.locator(".v3-card-dependency-row").first().waitFor();await page.waitForTimeout(300);
+  await page.screenshot({path:path.join(output,`cap-pas-${width}-${phase}.png`),animations:"disabled"});
+  measurements.push({scene:"pas",width,...await assertCapped(detail,`PAS ${width}px`)});
+  await context.close();
+ }
+}
+
+mkdirSync(output,{recursive:true});
+const browserCache=path.join(homedir(),".cache/ms-playwright");
+const fallback=existsSync(browserCache)?readdirSync(browserCache).filter(name=>name.startsWith("chromium_headless_shell-")).sort().reverse().map(name=>path.join(browserCache,name,"chrome-headless-shell-linux64/chrome-headless-shell")).find(existsSync):undefined;
+const configured=process.env.QA_CHROMIUM_EXECUTABLE??process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
+const measurements:unknown[]=[];
+for(const scrollbar of ["overlay","classic"] as const) for(const [width,height] of [[1440,900],[390,844],[360,800]] as const) for(const theme of ["light","dark"] as const)
+ await runPlaywrightLifecycle({lockName:"card-dependencies-qa",timeoutMs:420_000,launchOptions:{headless:true,executablePath:configured&&existsSync(configured)?configured:fallback,...(scrollbar==="classic"?{ignoreDefaultArgs:["--hide-scrollbars"],args:["--disable-features=OverlayScrollbar"]}:{})}},async({browser})=>verifyDependencyCap(browser,width,height,theme,scrollbar,measurements));
+for(const [width,height] of [[1440,900],[390,844]] as const)
+ await runPlaywrightLifecycle({lockName:"card-dependencies-qa",timeoutMs:420_000,launchOptions:{headless:true,executablePath:configured&&existsSync(configured)?configured:fallback}},async({browser})=>verifyDependencyCapSurfaces(browser,width,height,measurements));
+for(const width of [1280,360]) for(const theme of ["light","dark"] as const)
+ await runPlaywrightLifecycle({lockName:"card-dependencies-qa",timeoutMs:420_000,launchOptions:{headless:true,executablePath:configured&&existsSync(configured)?configured:fallback}},async({browser})=>verify(browser,width,theme,measurements));
+writeFileSync(path.join(output,"metrics.json"),JSON.stringify(measurements,null,2));
+console.log(JSON.stringify(measurements,null,2));
