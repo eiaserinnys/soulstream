@@ -556,7 +556,7 @@ card_lead_allowed_tools_yaml() {
   for tool in get_card set_card_items add_card_item report_card_item update_card_now set_card_depends_on add_card_note \
     update_card_brief request_card_review ask_card_question withdraw_card_question add_card_comment set_card_status \
     start_card_work register_attachment create_agent_session send_message_to_session set_session_name get_session_name \
-    create_worktree list_persistent_sessions list_node_model_presets list_local_agents; do
+    create_worktree create_markdown_document list_persistent_sessions list_node_model_presets list_local_agents; do
     printf '      - mcp__soulstream__%s\n' "$tool"
   done
   printf '      - mcp__atom__compile_subtree\n'
