@@ -7049,6 +7049,15 @@ html[data-wallpaper-mode="photo"][data-webgl-glass="on"].dark :is(.v3-shell, .v3
   flex-direction: column;
   gap: var(--v3-space-4);
 }
+.v3-card-history-items {
+  min-width: 0;
+  margin-top: var(--v3-space-4);
+  border-top: 1px solid var(--v3-text-secondary);
+  @supports (color: color-mix(in lab, red, red)) {
+    border-top: 1px solid color-mix(in srgb, var(--v3-text-secondary) 55%, transparent);
+  }
+  padding-top: var(--v3-space-3);
+}
 .v3-card-bubble-kind {
   display: flex;
   gap: var(--v3-space-2);
