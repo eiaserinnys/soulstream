@@ -204,6 +204,7 @@
     "currentModel": "現在の実行モデル",
     "pendingChange": "適用待ちの変更",
     "resaveModel": "既定モデルの変更リクエストがありません。保存し直してください。",
+    "runNodeNextRun": "待機中に受け取る次のチャットから {{node}} ノードに移ってこのモデルを使います。",
     "showCharacter": "キャラクター表示",
     "animateCharacter": "キャラクターの動き",
     "showGenerationSeparator": "世代の区切り線を表示",

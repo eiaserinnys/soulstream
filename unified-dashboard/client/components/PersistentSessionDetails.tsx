@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { PersistentTurnUsageMode } from "../../../packages/wire-schema/src/persistent_session_settings";
 import { Button } from "@seosoyoung/soul-ui";
 import type { ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
@@ -12,7 +12,10 @@ import {
   type PersistentSessionsApi,
 } from "../lib/persistent-sessions";
 import type { NodeModelPresetCatalog } from "../lib/use-node-model-preset-catalog";
+import { useOrchestratorStore } from "../store/orchestrator-store";
+import { CatalogSelectionField } from "./CatalogSelectionField";
 import { NodeModelPresetSelect } from "./NodeModelPresetSelect";
+import { PersistentModelEffortField } from "./PersistentModelEffortField";
 import { PersistentSessionAvailability } from "./PersistentSessionMonitoring";
 import { SettingFieldWidget, type SettingField } from "./config/SettingFieldWidget";
 import { agentLabel, currentModelText, textField } from "./persistent-session-fields";
@@ -23,6 +26,10 @@ export type PersistentSessionDetailsSection = "all" | "instructions" | "account"
 export type PersistentSessionDetailsDraft = {
   displayName: string;
   modelPreset: string;
+  /** Effort of the default model; null follows the preset default. */
+  modelEffort: string | null;
+  /** Node the default model runs on: the stored one, else the session's own node. */
+  modelNode: string;
   showCharacter: boolean;
   animateCharacter: boolean;
   showGenerationSeparator: boolean;
@@ -32,7 +39,7 @@ export type PersistentSessionDetailsDraft = {
 };
 
 export type PersistentSessionDetailsField = keyof PersistentSessionDetailsDraft;
-type DisplayField = Exclude<PersistentSessionDetailsField, "displayName" | "modelPreset" | "turnUsageMode">;
+type DisplayField = Exclude<PersistentSessionDetailsField, "displayName" | "modelPreset" | "modelEffort" | "modelNode" | "turnUsageMode">;
 type ImmediateDisplayField = DisplayField | "turnUsageMode";
 
 const DISPLAY_SETTING: Record<DisplayField, keyof PersistentSession["settings"]> = {
@@ -49,6 +56,8 @@ export function persistentSessionDetailsDraft(session: PersistentSession): Persi
   return {
     displayName: session.display_name ?? "",
     modelPreset: session.settings.default_model.model_preset ?? "",
+    modelEffort: session.settings.default_model.reasoning_effort ?? null,
+    modelNode: session.settings.default_model.node_id ?? session.node_id ?? "",
     showCharacter: session.settings.show_character,
     animateCharacter: session.settings.animate_character,
     showGenerationSeparator: session.settings.show_generation_separator,
@@ -119,7 +128,7 @@ export function usePersistentSessionDetailsController({
       setDraftState((current) => {
         const next = persistentSessionDetailsDraft(session);
         const previous = current.sessionId === session.session_id ? current.draft : next;
-        return { sessionId: session.session_id, draft: { ...next, displayName: previous.displayName, modelPreset: previous.modelPreset } };
+        return { sessionId: session.session_id, draft: { ...next, displayName: previous.displayName, modelPreset: previous.modelPreset, modelEffort: previous.modelEffort, modelNode: previous.modelNode } };
       });
       onSaved(session);
     } catch (caught) {
@@ -143,7 +152,16 @@ export function usePersistentSessionDetailsController({
     }
     setDraftState((current) => {
       const base = current.sessionId === resource?.session_id ? current.draft : resource ? persistentSessionDetailsDraft(resource) : emptyDetailsDraft();
-      return { sessionId: resource?.session_id ?? null, draft: { ...base, [field]: value } };
+      const next = { ...base, [field]: value };
+      // Another model owns another default effort: the saved effort only applies to the saved model on the saved node.
+      if ((field === "modelPreset" || field === "modelNode") && value !== base[field]) {
+        const saved = resource?.settings.default_model;
+        const savedNode = saved?.node_id ?? resource?.node_id ?? "";
+        next.modelEffort = saved && saved.model_preset === next.modelPreset && savedNode === next.modelNode
+          ? saved.reasoning_effort ?? null
+          : null;
+      }
+      return { sessionId: resource?.session_id ?? null, draft: next };
     });
     setError(null);
     setErrorScope(null);
@@ -162,10 +180,12 @@ export function usePersistentSessionDetailsController({
       setErrorScope("account");
       return;
     }
-    const savedModel = resource.settings.default_model;
+    // A default that runs on the session's own node stays without a node, so it follows the session if it moves.
+    const pinned = resource.settings.default_model.node_id !== undefined || draft.modelNode !== resource.node_id;
     const defaultModel: ModelSelection = {
       model_preset: draft.modelPreset,
-      reasoning_effort: savedModel.model_preset === draft.modelPreset ? savedModel.reasoning_effort : null,
+      reasoning_effort: draft.modelEffort,
+      ...(pinned ? { node_id: draft.modelNode } : {}),
     };
     const settings: Record<string, unknown> = { default_model: defaultModel };
     for (const [field, key] of Object.entries(DISPLAY_SETTING) as Array<[DisplayField, string]>) {
@@ -207,6 +227,7 @@ export function PersistentSessionDetails({
   modelPresetCatalog,
   weeklyAvailability = [],
   monitoring,
+  listAgents,
   onFieldChange,
   onSave,
   onModelError,
@@ -222,6 +243,8 @@ export function PersistentSessionDetails({
   modelPresetCatalog?: NodeModelPresetCatalog;
   weeklyAvailability?: readonly ModelPresetAvailability[];
   monitoring?: ReactNode;
+  /** Agent profiles of a node; the run node choice offers only nodes that carry this session's profile. */
+  listAgents: PersistentSessionsApi["listAgents"];
   onFieldChange<K extends PersistentSessionDetailsField>(field: K, value: PersistentSessionDetailsDraft[K], options?: { saveImmediately?: boolean }): void;
   onSave(): void;
   onModelError?(message: string): void;
@@ -231,15 +254,31 @@ export function PersistentSessionDetails({
   const showsAccount = section === "all" || section === "account";
   const showsDisplay = section === "all" || section === "display";
   const showsRecord = section === "record";
-  const modelNodeId = resource.node_id ?? "";
+  const modelNodeId = draft.modelNode || (resource.node_id ?? "");
+  const connectedNodes = useOrchestratorStore((state) => state.nodes);
+  const runnableNodeIds = useRunnableNodeIds({
+    enabled: showsAccount,
+    agentId: resource.agent_id,
+    nodeIds: [...connectedNodes.values()]
+      .filter((node) => node.status === "connected" && node.nodeId !== resource.node_id)
+      .map((node) => node.nodeId)
+      .sort(),
+    listAgents,
+    onError: onModelError,
+  });
   const currentModel = currentModelText(resource, t);
   const pendingValue = pendingText(resource, t);
   const visibleError = error && (section === "all" || !errorScope || section === errorScope) ? error : null;
-  const resaveNeeded = (() => {
+  const [modelPresetInfo, setModelPresetInfo] = useState<ModelPresetAvailability | null>(null);
+  const modelNotice = (() => {
     const saved = resource.settings.default_model;
+    // A model saved on another node queues nothing on this node: the next chat to the idle session moves it there.
+    // A chat while it runs and scheduled wakeups stay where the session is, so the note names the idle chat.
+    if (saved.node_id && saved.node_id !== resource.node_id) return t("jobs.persistent.runNodeNextRun", { node: saved.node_id });
     const next = resource.runtime.pending;
-    return !sameModel(saved, resource.runtime.current_model)
+    const resaveNeeded = !sameModel(saved, resource.runtime.current_model)
       && !(next && sameModel({ model_preset: next.target_model_preset, reasoning_effort: next.target_reasoning_effort }, saved));
+    return resaveNeeded ? t("jobs.persistent.resaveModel") : "";
   })();
 
   if (showsRecord) return <div className="space-y-4">{monitoring}</div>;
@@ -249,6 +288,25 @@ export function PersistentSessionDetails({
     value={draft.displayName}
     onChange={(value) => onFieldChange("displayName", value)}
   />;
+  // The node choice shows only when there is a choice: the session's node, the stored and chosen nodes (any may be offline)
+  // and connected nodes that carry the session's profile.
+  const storedNodeId = resource.settings.default_model.node_id;
+  const nodeOptions = [...new Set([
+    ...(modelNodeId ? [modelNodeId] : []),
+    ...(resource.node_id ? [resource.node_id] : []),
+    ...(storedNodeId ? [storedNodeId] : []),
+    ...runnableNodeIds,
+  ])].sort();
+  const nodeField = nodeOptions.length > 1 ? <CatalogSelectionField
+    className="v3-assignment-field"
+    label={t("jobs.dispatch.executionNode")}
+    ariaLabel={t("agents.assignment.chooseNode")}
+    value={modelNodeId}
+    options={nodeOptions.map((nodeId) => ({ value: nodeId, label: nodeId }))}
+    selectedLabel={modelNodeId}
+    disabled={pending || nodeUnknown}
+    onValueChange={(value) => onFieldChange("modelNode", value)}
+  /> : null;
   const modelSelect = <NodeModelPresetSelect
     className="v3-model-preset-field"
     triggerClassName="v3-model-preset-trigger"
@@ -258,7 +316,14 @@ export function PersistentSessionDetails({
     disabled={pending || nodeUnknown}
     modelPresetCatalog={modelPresetCatalog}
     onValueChange={(value) => onFieldChange("modelPreset", value)}
+    onPresetChange={setModelPresetInfo}
     onError={onModelError}
+  />;
+  const effortField = <PersistentModelEffortField
+    preset={modelPresetInfo}
+    value={draft.modelEffort}
+    disabled={pending || nodeUnknown}
+    onChange={(value) => onFieldChange("modelEffort", value)}
   />;
 
   return <div className="space-y-4">
@@ -276,7 +341,7 @@ export function PersistentSessionDetails({
           onChange={() => undefined}
         />
         <SettingFieldWidget field={{ ...textField("current_model", t("jobs.persistent.currentModel"), currentModel, true), read_only_display: section === "account" }} value={currentModel} onChange={() => undefined} />
-        <SettingFieldWidget field={{ ...textField("pending", t("jobs.persistent.pendingChange"), pendingValue, true, resaveNeeded ? t("jobs.persistent.resaveModel") : ""), read_only_display: section === "account" }} value={pendingValue} onChange={() => undefined} />
+        <SettingFieldWidget field={{ ...textField("pending", t("jobs.persistent.pendingChange"), pendingValue, true, modelNotice), read_only_display: section === "account" }} value={pendingValue} onChange={() => undefined} />
       </> : null}
       {showsDisplay ? <>
         <DisplayToggle field="showCharacter" label={t("jobs.persistent.showCharacter")} value={draft.showCharacter} resourceValue={resource.settings.show_character} pending={pending} saving={pending && savingDisplayField === "showCharacter"} immediate={immediateDisplaySave} disabled={nodeUnknown} onChange={onFieldChange} />
@@ -289,7 +354,7 @@ export function PersistentSessionDetails({
     </div>
     {showsAccount ? <PersistentSessionAvailability resource={resource} presets={weeklyAvailability} /> : null}
     {showsAccount ? <>
-      <SettingsGroupBox title={t("jobs.common.executionTarget")}><div className="v3-succession-assignment">{modelSelect}</div></SettingsGroupBox>
+      <SettingsGroupBox title={t("jobs.common.executionTarget")}><div className="v3-succession-assignment">{nodeField}{modelSelect}{effortField}</div></SettingsGroupBox>
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" disabled={pending || nodeUnknown} onClick={onSave}>{pending ? t("jobs.common.savingLegacy") : t("jobs.common.saveChanges")}</Button>
       </div>
@@ -375,6 +440,38 @@ function pendingText(session: PersistentSession, t: Translate): string {
   return t("jobs.persistent.pendingModel", { model: pending.target_model_preset, effort: pending.target_reasoning_effort ? ` · ${pending.target_reasoning_effort}` : "" });
 }
 
+/** Nodes among nodeIds whose agent list carries agentId. The router skips a node without the profile, so the default model cannot run there. */
+function useRunnableNodeIds({ enabled, agentId, nodeIds, listAgents, onError }: {
+  enabled: boolean;
+  agentId: string | null;
+  nodeIds: readonly string[];
+  listAgents: PersistentSessionsApi["listAgents"];
+  onError?(message: string): void;
+}): string[] {
+  const key = `${agentId ?? ""}\u0000${nodeIds.join("\u0000")}`;
+  const [loaded, setLoaded] = useState<{ key: string; nodeIds: string[] }>({ key: "", nodeIds: [] });
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
+  const requested = useRef(nodeIds);
+  requested.current = nodeIds;
+  useEffect(() => {
+    if (!enabled || !agentId || requested.current.length === 0) return;
+    let active = true;
+    void Promise.all(requested.current.map(async (nodeId) => {
+      try {
+        return (await listAgents(nodeId)).some((agent) => agent.id === agentId) ? nodeId : null;
+      } catch (caught) {
+        if (active) onErrorRef.current?.(errorMessage(caught));
+        return null;
+      }
+    })).then((found) => {
+      if (active) setLoaded({ key, nodeIds: found.filter((nodeId): nodeId is string => nodeId !== null) });
+    });
+    return () => { active = false; };
+  }, [agentId, enabled, key, listAgents]);
+  return loaded.key === key ? loaded.nodeIds : [];
+}
+
 function sameModel(a: ModelSelection, b: ModelSelection) {
   return a.model_preset === b.model_preset && (a.reasoning_effort ?? null) === (b.reasoning_effort ?? null);
 }
@@ -382,5 +479,5 @@ function sameModel(a: ModelSelection, b: ModelSelection) {
 function errorMessage(value: unknown) { return value instanceof Error ? value.message : String(value); }
 
 function emptyDetailsDraft(): PersistentSessionDetailsDraft {
-  return { displayName: "", modelPreset: "", showCharacter: true, animateCharacter: true, showGenerationSeparator: true, showJevCandidates: true, showWorkDetails: false, turnUsageMode: "collapsed" };
+  return { displayName: "", modelPreset: "", modelEffort: null, modelNode: "", showCharacter: true, animateCharacter: true, showGenerationSeparator: true, showJevCandidates: true, showWorkDetails: false, turnUsageMode: "collapsed" };
 }

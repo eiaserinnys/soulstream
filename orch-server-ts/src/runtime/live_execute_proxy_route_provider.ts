@@ -367,8 +367,35 @@ function streamResult(params: {
   };
 }
 
+/** What choosing and committing a persistent handoff needs; the chat path shares it with /api/execute. */
+export type PersistentHandoffOptions = Pick<
+  LiveExecuteProxyRouteProviderOptions,
+  "registry" | "modelCatalog" | "modelPresetAvailability" | "persistentResume"
+>;
+
+/**
+ * Moves a resting PAS to the node its saved default model names before a message resumes it, as /api/execute does.
+ * Only that move: a model change on the session's own node is that node's own pending change, and a target node that
+ * is offline, lacks the session's profile or cannot run the model leaves the session where it is.
+ */
+export async function movePersistentSessionToRunNode(options: PersistentHandoffOptions, sessionId: string): Promise<void> {
+  const row = await options.persistentResume?.getSession(sessionId);
+  if (!row || !readPersistentEnabled(row.metadata) || !isTerminalSessionStatus(row.status)) return;
+  const target = readStoredPersistentSettings(row.metadata,
+    options.modelCatalog.snapshot().persistent_defaults.fallback_models)?.default_model;
+  if (target?.node_id === undefined || target.node_id === row.node_id) return;
+  const chosen = await choosePersistentCandidate(options, row, [target], new Set());
+  if (!chosen) return;
+  await commitPersistentHandoff(options, row, chosen.candidate, chosen.nodeId, chosen.preset);
+  options.registry.sessionCache.moveSessionOwner(
+    sessionId,
+    chosen.nodeId,
+    options.registry.getConnectedNode(chosen.nodeId)!.connectionId,
+  );
+}
+
 async function choosePersistentCandidate(
-  options: LiveExecuteProxyRouteProviderOptions,
+  options: PersistentHandoffOptions,
   row: Record<string, unknown>,
   candidates: readonly { model_preset: string; reasoning_effort: string | null; node_id?: string }[],
   excluded: Set<string>,
@@ -383,10 +410,13 @@ async function choosePersistentCandidate(
   if (row.termination_reason === "limit_hit" && typeof row.node_id === "string" && typeof row.model_preset === "string") {
     excluded.add(`${row.node_id}:${row.model_preset}`);
   }
+  // A worktree lives on one node: a session working in one stays on its node.
+  const worktreeBound = typeof row.worktree_id === "string" && row.worktree_id !== "";
   for (const candidate of candidates) {
     const nodeId = candidate.node_id ?? (typeof row.node_id === "string" ? row.node_id : "");
     const key = `${nodeId}:${candidate.model_preset}`;
     if (!nodeId || excluded.has(key) || !options.registry.getConnectedNode(nodeId)) continue;
+    if (worktreeBound && nodeId !== row.node_id) continue;
     const profiles = await fallback.listAgentProfiles(nodeId);
     const agentId = typeof row.agent_id === "string" ? row.agent_id : "";
     if (!profiles || !agentId || !(agentId in profiles)) continue;
@@ -403,7 +433,7 @@ async function choosePersistentCandidate(
 }
 
 async function commitPersistentHandoff(
-  options: LiveExecuteProxyRouteProviderOptions,
+  options: PersistentHandoffOptions,
   row: Record<string, unknown>,
   candidate: { model_preset: string; reasoning_effort: string | null; node_id?: string },
   nodeId: string,

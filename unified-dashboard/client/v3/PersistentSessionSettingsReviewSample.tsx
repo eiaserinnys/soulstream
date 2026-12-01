@@ -32,12 +32,22 @@ const resource: PersistentSession = {
   },
 };
 
+/** The same session moved to another node while its default model still runs on the first: the run node becomes a choice. */
+const remoteResource: PersistentSession = {
+  ...resource,
+  session_id: "components-pas-review-remote",
+  node_id: "sample-node-b",
+  settings: { ...resource.settings, default_model: { ...resource.settings.default_model, node_id: "sample-node" } },
+};
+
 const modelPresetCatalog = {
   status: "ready" as const,
   nodeId: "sample-node",
   presets: [
-    { id: "claude-opus", label: "Claude Opus 5.5", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false },
-    { id: "codex-6.1-sol", label: "Codex 6.1 Sol", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false },
+    { id: "claude-opus", label: "Claude Opus 5.5", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
+      supported_efforts: ["low", "medium", "high", "xhigh", "max"], default_effort: "xhigh" },
+    { id: "codex-6.1-sol", label: "Codex 6.1 Sol", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
+      supported_efforts: ["low", "medium", "high", "xhigh", "max", "ultra"], default_effort: "high" },
   ],
 };
 
@@ -50,8 +60,12 @@ const modelAvailability: ModelPresetAvailability[] = [
     weekly_headroom: { status: "ok", headroom: -56.6, remaining_percent: 21, window_remaining_percent: 77.6, resets_at: null, observed_at: "2026-10-06T02:01:00.000Z", quota_label: "7일" } },
 ];
 
+/** Both sample nodes carry the sample session's profile. */
+const listSampleAgents = async () => [{ id: resource.agent_id ?? "", name: resource.agent_name ?? "" }];
+
 export function PersistentSessionSettingsReviewSample() {
   const [draft, setDraft] = useState(() => persistentSessionDetailsDraft(resource));
+  const [remoteDraft, setRemoteDraft] = useState(() => persistentSessionDetailsDraft(remoteResource));
   const monitorRequest = (result: "values" | "empty" | "loading" | "error" | "decision" | "no-decision"): typeof fetch => async (input) => {
     const url = new URL(String(input), "https://sample.invalid");
     if (url.pathname.endsWith("/model-presets")) return Response.json({ model_presets: result === "values" ? modelAvailability : [] });
@@ -94,9 +108,25 @@ export function PersistentSessionSettingsReviewSample() {
       error={null}
       modelPresetCatalog={modelPresetCatalog}
       weeklyAvailability={modelAvailability}
+      listAgents={listSampleAgents}
       onFieldChange={(field, value) => setDraft((current) => ({ ...current, [field]: value }))}
       onSave={() => undefined}
     />
+    <section aria-label="다른 노드의 기본 모델">
+      <h4 className="mb-2 text-sm font-medium">다른 노드의 기본 모델</h4>
+      <PersistentSessionDetails
+        resource={remoteResource}
+        draft={remoteDraft}
+        pending={false}
+        error={null}
+        section="account"
+        modelPresetCatalog={modelPresetCatalog}
+        weeklyAvailability={modelAvailability}
+        listAgents={listSampleAgents}
+        onFieldChange={(field, value) => setRemoteDraft((current) => ({ ...current, [field]: value }))}
+        onSave={() => undefined}
+      />
+    </section>
     <div className="grid gap-4">
       <section aria-label="값 있음">
         <h4 className="mb-2 text-sm font-medium">값 있음</h4>

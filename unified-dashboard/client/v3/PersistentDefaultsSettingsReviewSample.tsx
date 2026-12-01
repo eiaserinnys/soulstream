@@ -10,7 +10,7 @@ export function PersistentDefaultsSettingsReviewSample() {
   const [scene, setScene] = useState<Scene>("catalog");
   const service = useMemo<PersistentDefaultsSettingsService>(() => {
     let current: PersistentDefaultsPayload = {
-      value: { model_preset: "sample-a", fallback_models: scene === "catalog" ? [] : [
+      value: { model_preset: "sample-a", reasoning_effort: scene === "catalog" ? null : "high", fallback_models: scene === "catalog" ? [] : [
         { model_preset: "sample-b", reasoning_effort: "medium" },
         { model_preset: "sample-c", reasoning_effort: "high" },
         { model_preset: "sample-d", reasoning_effort: null },
