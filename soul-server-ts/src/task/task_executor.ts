@@ -157,6 +157,11 @@ import {
 } from "./persistent_decision.js";
 import { isCacheKeepaliveInput } from "./persistent_keepalive_marker.js";
 import {
+  isTurnResponseEvent,
+  SILENT_TURN_MESSAGE,
+  wouldCompleteWithoutResponse,
+} from "./task_silent_turn_guard.js";
+import {
   buildPersistentDecisionInput,
   completeEventEndedAt,
 } from "./persistent_decision_input.js";
@@ -2227,6 +2232,7 @@ export class TaskExecutor {
       const turnReceipt = this.beginDeliveryTurn(task, currentTurnInterventions);
       let turnCompletedEvent: SSEEventPayload | undefined;
       let terminalEvent: SSEEventPayload | undefined;
+      let turnResponded = false;
       const turnStartEventId = task.lastEventId;
       const identity = {
         generation: task.activeGenerationRollover?.number ?? task.persistentGeneration?.number ?? 1,
@@ -2306,6 +2312,7 @@ export class TaskExecutor {
           }))) {
             if (event.type === "complete") turnCompletedEvent = event;
             if (event.type === "complete" || event.type === "error") terminalEvent = event;
+            turnResponded ||= isTurnResponseEvent(event);
             observeClaudeContextRecoveryEvent(contextRecovery, event);
             await this.observeDeliveryTurn(task, turnReceipt, event);
             await this.engineEventPublisher.publishEngineEvent(task, event, {
@@ -2508,6 +2515,9 @@ export class TaskExecutor {
           [exactRuntimeFollowupReplay],
         );
         continue;
+      }
+      if (wouldCompleteWithoutResponse(task, currentTurnInterventions, turnResponded)) {
+        await this.publishSilentTurnError(task);
       }
       const transition = resolveTurnLoopTransition(task);
       if (transition.kind === "awaiting_runtime") {
@@ -2898,6 +2908,19 @@ export class TaskExecutor {
     // terminal replay intentionally keeps the historical swallow-and-finalize
     // contract because the durable terminal error is the replay result.
     if (recoveryFailed && propagateFailure) throw recoveryFailure;
+  }
+
+  private async publishSilentTurnError(task: Task): Promise<void> {
+    this.logger.warn({ sessionId: task.agentSessionId }, "engine turn ended without any response");
+    await this.engineEventPublisher.publishEngineEvent(task, {
+      type: "error",
+      message: SILENT_TURN_MESSAGE,
+      error_code: "engine_silent_turn",
+      fatal: true,
+    } as SSEEventPayload);
+    const errorEventId = await this.persistence.waitForSessionAck(task.agentSessionId);
+    if (errorEventId !== null) task.lastEventId = errorEventId;
+    this.engineFailureRecovery.recoverFromSynthesizedFailure(task, SILENT_TURN_MESSAGE);
   }
 
   private async publishPendingClaudeRuntimeAfterTurnError(task: Task): Promise<void> {
