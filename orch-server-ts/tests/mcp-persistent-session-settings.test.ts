@@ -36,6 +36,7 @@ function setup(modelCatalog: { snapshot: () => typeof CATALOG } = catalog) {
   const modelChanges: string[] = [];
   let callerEmail = "owner@example.com";
   let limitRejected = false;
+  const nodesWithoutProfile = new Set<string>();
   const requireAvailable = vi.fn((_nodeId: string, _presetId: string, options?: { allowLimitRejected?: boolean }) => {
     if (limitRejected && options?.allowLimitRejected !== true) {
       throw new ModelPresetAvailabilityError("MODEL_PRESET_UNAVAILABLE", "provider rejected the preset");
@@ -122,7 +123,7 @@ function setup(modelCatalog: { snapshot: () => typeof CATALOG } = catalog) {
       }),
       requireAvailable,
     } as never,
-    profiles: { listAgentProfiles: async () => ({ "agent-1": { name: "Agent One" } }) },
+    profiles: { listAgentProfiles: async (nodeId: string) => nodesWithoutProfile.has(nodeId) ? {} : { "agent-1": { name: "Agent One" } } },
   } as never);
   const resolveSessionOwner = vi.fn(async (id: string) => id === "caller-session"
     ? { ownerEmail: callerEmail, callerInfo: { email: callerEmail } }
@@ -135,6 +136,7 @@ function setup(modelCatalog: { snapshot: () => typeof CATALOG } = catalog) {
   return { rows, accessCalls, commandPayloads, modelChanges, makeRow, service, resolveSessionOwner, call,
     requireAvailable,
     setLimitRejected: (value: boolean) => { limitRejected = value; },
+    removeProfileFrom: (nodeId: string) => { nodesWithoutProfile.add(nodeId); },
     setCallerEmail: (email: string) => { callerEmail = email; } };
 }
 
@@ -157,6 +159,90 @@ describe("update_persistent_session_settings MCP tool", () => {
       settings: { default_model: { model_preset: "codex-6.1-sol", reasoning_effort: "high" } },
     }, { warn: vi.fn() })).rejects.toMatchObject({ statusCode: 422, code: "INVALID_MODEL_PRESET" });
     expect(h.requireAvailable).toHaveBeenNthCalledWith(2, "eiaserinnys", "codex-6.1-sol");
+  });
+
+  it("keeps the stored target node when a save without a node changes only the effort", async () => {
+    const h = setup();
+    const row = h.makeRow("mcp-session");
+    row.metadata = [
+      { type: "persistent_session", value: { enabled: true } },
+      buildPersistentSettingsMetadataEntry({ ...currentSettings, default_model: { model_preset: "claude-opus", reasoning_effort: "high", node_id: "alternate-node" } }),
+    ];
+    h.rows.set("mcp-session", row);
+
+    await h.service.update({} as never, "mcp-session", {
+      settings: { default_model: { model_preset: "claude-opus", reasoning_effort: "medium" } },
+    });
+    expect(h.commandPayloads.at(-1)?.settings).toMatchObject({
+      default_model: { model_preset: "claude-opus", reasoning_effort: "medium", node_id: "alternate-node" },
+    });
+
+    await h.service.update({} as never, "mcp-session", {
+      settings: { default_model: { model_preset: "codex-6.1-sol", reasoning_effort: "high" } },
+    });
+    expect((h.commandPayloads.at(-1)?.settings as { default_model: Record<string, unknown> }).default_model)
+      .not.toHaveProperty("node_id");
+  });
+
+  it("starts the same model on another node from that node's default effort", async () => {
+    const h = setup();
+    const row = h.makeRow("mcp-session");
+    row.metadata = [
+      { type: "persistent_session", value: { enabled: true } },
+      buildPersistentSettingsMetadataEntry({ ...currentSettings, default_model: { model_preset: "claude-opus", reasoning_effort: "medium", node_id: "alternate-node" } }),
+    ];
+    h.rows.set("mcp-session", row);
+
+    // The screens show the preset default for a choice on another node and send no effort for it.
+    await h.service.update({} as never, "mcp-session", {
+      settings: { default_model: { model_preset: "claude-opus", reasoning_effort: null, node_id: "node-1" } },
+    });
+    expect(h.commandPayloads.at(-1)?.settings).toMatchObject({
+      default_model: { model_preset: "claude-opus", reasoning_effort: "high", node_id: "node-1" },
+    });
+    expect(h.requireAvailable).toHaveBeenLastCalledWith("node-1", "claude-opus", { allowLimitRejected: true });
+  });
+
+  it("refuses a run node where the session's agent profile is not installed", async () => {
+    const h = setup();
+    const row = h.makeRow("mcp-session");
+    row.metadata = [
+      { type: "persistent_session", value: { enabled: true } },
+      buildPersistentSettingsMetadataEntry({ ...currentSettings, default_model: { model_preset: "claude-opus", reasoning_effort: "high", node_id: "alternate-node" } }),
+    ];
+    h.rows.set("mcp-session", row);
+    h.removeProfileFrom("bare-node");
+
+    await expect(h.service.update({} as never, "mcp-session", {
+      settings: { default_model: { model_preset: "claude-opus", reasoning_effort: null, node_id: "bare-node" } },
+    })).rejects.toMatchObject({ statusCode: 422, code: "INVALID_MODEL_NODE" });
+    expect(h.commandPayloads).toHaveLength(0);
+
+    // Only a change of node is checked: the stored node keeps taking effort changes after its profile goes.
+    h.removeProfileFrom("alternate-node");
+    await h.service.update({} as never, "mcp-session", {
+      settings: { default_model: { model_preset: "claude-opus", reasoning_effort: "medium", node_id: "alternate-node" } },
+    });
+    expect(h.commandPayloads.at(-1)?.settings).toMatchObject({
+      default_model: { model_preset: "claude-opus", reasoning_effort: "medium", node_id: "alternate-node" },
+    });
+  });
+
+  it("keeps a session that works in a worktree on its own node", async () => {
+    const h = setup();
+    h.rows.set("worktree-session", { ...h.makeRow("worktree-session"), worktree_id: "worktree-1" });
+
+    await expect(h.service.update({} as never, "worktree-session", {
+      settings: { default_model: { model_preset: "claude-opus", reasoning_effort: null, node_id: "alternate-node" } },
+    })).rejects.toMatchObject({ statusCode: 422, code: "INVALID_MODEL_NODE" });
+    expect(h.commandPayloads).toHaveLength(0);
+
+    await h.service.update({} as never, "worktree-session", {
+      settings: { default_model: { model_preset: "claude-opus", reasoning_effort: "medium", node_id: "node-1" } },
+    });
+    expect(h.commandPayloads.at(-1)?.settings).toMatchObject({
+      default_model: { model_preset: "claude-opus", reasoning_effort: "medium" },
+    });
   });
 
   it("sends global fallbacks only when enabling without supplied or stored fallbacks", async () => {

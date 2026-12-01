@@ -10,6 +10,7 @@ import type {
 } from '../../api/persistentSessionEndpoints';
 import type { ModelPresetAvailability } from '../../../../packages/soul-ui/src/lib/model-preset-availability';
 import { formatModelPresetUnavailableReason } from '../sheets/newSessionSelection';
+import { effortOptionsForPreset, reasoningEffortLabel } from '../../../../packages/soul-ui/src/lib/reasoning-effort';
 import {
   SettingsFormGroup as Group,
   SettingsAction as Action,
@@ -145,18 +146,39 @@ export function persistentSessionRuntimeLabels(session: PersistentSessionResourc
   };
 }
 
-export function PersistentSessionRuntimeFields({ session, presets, needsResave = false }: {
+export function PersistentSessionRuntimeFields({ session, presets, modelNotice = null }: {
   session: PersistentSessionResource;
   presets: ModelPresetAvailability[];
-  needsResave?: boolean;
+  /** Note under the pending change: the save queued nothing, or the session moves to another node at the next chat it gets while idle. */
+  modelNotice?: string | null;
 }) {
   const { t: translate } = useTranslation();
   const runtime = persistentSessionRuntimeLabels(session, presets);
   return <Group title={translate('app-settings:persistentSessionSettingsFields.currentDetails')}>
     <ReadOnlyField label={translate('jobs:persistent.currentModel')} value={runtime.currentModel} />
     <ReadOnlyField label={translate('jobs:persistent.pendingChange')} value={runtime.pending} />
-    {needsResave ? <Notice text={translate('jobs:persistent.resaveModel')} /> : null}
+    {modelNotice ? <Notice text={modelNotice} /> : null}
   </Group>;
+}
+
+/**
+ * Reasoning effort of a persistent session's default model, below the model choice.
+ * `value` null follows the preset default, which the row shows as chosen. Presets without efforts show nothing.
+ */
+export function PersistentModelEffortRow({ preset, value, onSelect }: {
+  preset: ModelPresetAvailability | undefined;
+  value: string | null;
+  onSelect(value: string): void;
+}) {
+  const { t: translate } = useTranslation();
+  const styles = useSettingsFormStyles();
+  const efforts = effortOptionsForPreset(preset);
+  if (!efforts.length) return null;
+  const label = translate('sessions:reasoningEffort');
+  return <>
+    <Text style={styles.label}>{label}</Text>
+    <OptionRow label={label} selected={value ?? preset?.default_effort ?? ''} options={efforts.map((effort) => ({ id: effort, label: reasoningEffortLabel(effort) }))} onSelect={onSelect} emptyLabel={label} />
+  </>;
 }
 
 export function PersistentSessionSettingsFields({
@@ -166,6 +188,12 @@ export function PersistentSessionSettingsFields({
   onNameChange,
   modelPreset,
   onModelChange,
+  modelEffort,
+  onEffortChange,
+  modelNode,
+  nodeOptions,
+  onNodeChange,
+  modelPresets,
   presets,
   display,
   displaySaving,
@@ -176,7 +204,7 @@ export function PersistentSessionSettingsFields({
   modelError,
   defaultsNotice,
   nodeMissing,
-  needsResave,
+  modelNotice,
   quota,
 }: {
   section: PersistentSessionEditorSection;
@@ -185,6 +213,14 @@ export function PersistentSessionSettingsFields({
   onNameChange(value: string): void;
   modelPreset: string;
   onModelChange(value: string): void;
+  modelEffort: string | null;
+  onEffortChange(value: string): void;
+  /** Node the default model runs on; the row shows only when there is more than one node to choose. */
+  modelNode: string;
+  nodeOptions: readonly string[];
+  onNodeChange(value: string): void;
+  /** Models of the chosen node, for the model and effort rows. `presets` stays the session's own node's list. */
+  modelPresets: ModelPresetAvailability[];
   presets: ModelPresetAvailability[];
   display: PersistentSessionDisplayValues;
   displaySaving: boolean;
@@ -195,7 +231,7 @@ export function PersistentSessionSettingsFields({
   modelError: string | null;
   defaultsNotice: string | null;
   nodeMissing: boolean;
-  needsResave: boolean;
+  modelNotice: string | null;
   quota?: ReactNode;
 }) {
   const { t: translate } = useTranslation();
@@ -207,13 +243,18 @@ export function PersistentSessionSettingsFields({
     {nodeMissing ? <Text accessibilityRole="alert" style={styles.error}>{translate('jobs:persistent.unknownNode')}</Text> : null}
     {targetsError ? <View><Text accessibilityRole="alert" style={styles.error}>{targetsError}</Text><Action label={translate('ui:common.retry')} onPress={onRetryTargets} testID="persistent-targets-retry" /></View> : null}
     {defaultsNotice ? <Notice text={defaultsNotice} /> : null}
+    {nodeOptions.length > 1 ? <>
+      <Text style={styles.label}>{translate('jobs:dispatch.executionNode')}</Text>
+      <OptionRow label={translate('jobs:dispatch.executionNode')} selected={modelNode} options={nodeOptions.map((nodeId) => ({ id: nodeId, label: nodeId }))} onSelect={onNodeChange} emptyLabel={translate('agents:assignment.noNodesOption')} />
+    </> : null}
     <Text style={styles.label}>{translate('jobs:common.defaultModel')}</Text>
-    <OptionRow label={translate('jobs:common.defaultModel')} loading={loadingTargets} selected={modelPreset} options={presets.map((preset) => ({
+    <OptionRow label={translate('jobs:common.defaultModel')} loading={loadingTargets} selected={modelPreset} options={modelPresets.map((preset) => ({
       id: preset.id,
       label: preset.label,
       available: preset.available,
       reason: formatModelPresetUnavailableReason(preset),
     }))} onSelect={onModelChange} emptyLabel={translate('app-settings:persistentSessionSettingsFields.noModelsAreAvailable')} />
+    <PersistentModelEffortRow preset={modelPresets.find((preset) => preset.id === modelPreset)} value={modelEffort} onSelect={onEffortChange} />
     {modelError ? <Text accessibilityRole="alert" style={styles.error}>{modelError}</Text> : null}
     {!modelPreset && !loadingTargets ? <Notice text={translate('app-settings:persistentSessionSettingsFields.chooseADefaultModelToSave')} /> : null}
   </>;
@@ -275,7 +316,7 @@ export function PersistentSessionSettingsFields({
   if (section === 'account-model') {
     return <SettingsSection id="persistent-editor-groups" title="" flattened fullWidthChildIndexes={quota ? [2] : []}>
       <Group>{accountFields}</Group>
-      <PersistentSessionRuntimeFields session={session} presets={presets} needsResave={needsResave} />
+      <PersistentSessionRuntimeFields session={session} presets={presets} modelNotice={modelNotice} />
       {quota}
     </SettingsSection>;
   }

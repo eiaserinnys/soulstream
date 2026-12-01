@@ -4,6 +4,7 @@ import type { McpToolDefinition } from "./tool_definitions.js";
 
 const valueSchema = z.object({
   model_preset: z.string().min(1),
+  reasoning_effort: z.string().min(1).nullable().optional().describe("기본 모델의 effort. null이거나 생략하면 프리셋 기본값을 쓴다."),
   fallback_models: z.array(z.object({ model_preset: z.string().min(1), reasoning_effort: z.string().min(1).nullable() }).strict()).max(PERSISTENT_FALLBACK_MODELS_MAX),
 }).strict();
 export const persistentDefaultsTools = {

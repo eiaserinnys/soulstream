@@ -23,21 +23,22 @@ async function measure(form: Locator) {
     const box = (item: Element) => item.getBoundingClientRect();
     const controls = fields[0]!.querySelector('[aria-label="대체 1 아래로"]')!.parentElement!;
     const textBox = (item: Element) => { const range = document.createRange(); range.selectNodeContents(item); return range.getBoundingClientRect(); };
-    const defaultField = element.querySelector('[aria-label="기본 모델"]')!.closest('.v3-model-preset-field')!;
+    // The first choice is the model and its effort side by side (stacked when narrow).
+    const defaultBlock = element.querySelector('[aria-label="기본 모델"]')!.closest('.v3-model-preset-field')!.parentElement!;
     const add = [...element.querySelectorAll("button")].find(button => button.textContent === "대체 모델 추가")!;
     const save = [...element.querySelectorAll("button")].find(button => button.textContent === "기본 모델 저장")!;
     return {
       rows: fields.map(field => [...field.querySelectorAll("button")].slice(-3).map(button => box(button).top)),
       inner: box(controls).top - Math.max(box(fields[0]!.querySelector('[aria-label="대체 1 모델"]')!).bottom, box(fields[0]!.querySelector('[aria-label="대체 1 노력"]')!).bottom),
       between: box(fields[1]!).top - box(fields[0]!).bottom,
-      defaultToFirst: box(fields[0]!).top - box(defaultField).bottom,
+      defaultToFirst: box(fields[0]!).top - box(defaultBlock).bottom,
       toAdd: box(add).top - box(fields[fields.length - 1]!).bottom,
       toSave: box(save).top - box(add).bottom,
       attachment: fields.map((field, index) => {
         const name = textBox(field.querySelector("legend")!);
         const label = textBox(field.querySelector("label")!);
         const previous = index === 0
-          ? defaultField.querySelector("small") ?? defaultField.querySelector('[aria-label="기본 모델"]')!
+          ? defaultBlock
           : fields[index - 1]!.querySelector('[aria-label$=" 제거"]')!.parentElement!;
         return { above: name.top - box(previous).bottom, below: label.top - name.bottom };
       }),
@@ -173,6 +174,7 @@ test("실제 설정창의 로딩, 편집, 실패와 반응형 배치", async ({ 
   await model.focus(); await model.press("Enter");
   await expect(page.getByRole("listbox")).toBeVisible();
   await page.keyboard.press("Escape"); await expect(model).toBeFocused();
+  await page.keyboard.press("Tab"); await expect(form.getByLabel("노력", { exact: true })).toBeFocused();
   await page.keyboard.press("Tab"); await expect(form.getByLabel("대체 1 모델")).toBeFocused();
   await form.getByRole("button", { name: "대체 2 위로" }).click();
   await page.setViewportSize({ width: 1280, height: 1500 });

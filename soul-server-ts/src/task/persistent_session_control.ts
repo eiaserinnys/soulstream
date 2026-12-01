@@ -113,7 +113,8 @@ export class PersistentSessionControl {
    * persistent marker; otherwise the merged `persistent_settings` entry is saved
    * (acknowledged), the marker is set when registering, and a generation rollover
    * is requested when the default model differs from the running one and no
-   * rollover to that target is pending. Later saves win; nothing is serialized.
+   * rollover to that target is pending. Saving the running model withdraws a model
+   * change an earlier save queued. Later saves win; nothing is serialized.
    */
   async applySettings(
     sessionId: string,
@@ -161,7 +162,23 @@ export class PersistentSessionControl {
       && pending.targetModelPreset === target.model_preset
       && (pending.targetReasoningEffort ?? null) === target.reasoning_effort
       && (pending.targetNodeId ?? undefined) === target.node_id;
-    if (alreadyRunning || alreadyPending) {
+    if (alreadyPending) {
+      return { sessionId, persistent: true, modelChange: "none" };
+    }
+    if (alreadyRunning) {
+      // Saving the running model again withdraws a model an earlier save queued but has not started.
+      // A queued reset stays and moves to the running model; automatic and manual changes are left alone.
+      if (pending?.reason === "settings" && pending.applyingFrom === undefined) {
+        if (pending.resetContext === true) {
+          await this.requestGenerationRollover(sessionId, {
+            modelPreset: target.model_preset,
+            ...(target.reasoning_effort === null ? {} : { reasoningEffort: target.reasoning_effort as ReasoningEffort }),
+            reason: "settings",
+          });
+        } else {
+          await this.cancelPendingGenerationRollover(sessionId);
+        }
+      }
       return { sessionId, persistent: true, modelChange: "none" };
     }
     if (target.node_id !== undefined && target.node_id !== this.deps.nodeId) {

@@ -5,6 +5,8 @@ import type { PersistentTurnUsageMode } from '../../../packages/wire-schema/src/
 export interface PersistentSessionModel {
   model_preset: string | null;
   reasoning_effort: string | null;
+  /** Node the model runs on when it is not the session's own node. */
+  node_id?: string;
 }
 
 export interface PersistentSessionSettings {
@@ -61,6 +63,7 @@ export interface PersistentSessionSettingsPatch {
 export interface PersistentSessionModelWrite {
   model_preset: string;
   reasoning_effort: string | null;
+  node_id?: string;
 }
 
 /** The server takes any of the three; `enabled: false` cannot be combined with a name or settings. */

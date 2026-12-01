@@ -31,6 +31,7 @@ import { SettingsOptionRow as OptionRow } from './SettingsOptionRow';
 import { SettingsSection } from './SettingsSection';
 import { useSettingsSaveScope } from './SettingsWorkspaceContext';
 import {
+  PersistentModelEffortRow,
   PersistentSessionSettingsFields,
   type PersistentSessionDisplayField,
   type PersistentSessionDisplayValue,
@@ -103,10 +104,13 @@ export function PersistentSessionsList({
   );
 }
 
-type Draft = { name: string; agentId: string; modelPreset: string; folderId: string; firstMessage: string; showCharacter: boolean; animateCharacter: boolean; showGenerationSeparator: boolean; showJevCandidates: boolean; showWorkDetails: boolean; turnUsageMode: PersistentTurnUsageMode };
-const emptyDraft = (): Draft => ({ name: '', agentId: '', modelPreset: '', folderId: '', firstMessage: '', showCharacter: true, animateCharacter: true, showGenerationSeparator: false, showJevCandidates: false, showWorkDetails: false, turnUsageMode: 'collapsed' });
+type Draft = { name: string; agentId: string; modelPreset: string; modelEffort: string | null; modelNode: string; folderId: string; firstMessage: string; showCharacter: boolean; animateCharacter: boolean; showGenerationSeparator: boolean; showJevCandidates: boolean; showWorkDetails: boolean; turnUsageMode: PersistentTurnUsageMode };
+const emptyDraft = (): Draft => ({ name: '', agentId: '', modelPreset: '', modelEffort: null, modelNode: '', folderId: '', firstMessage: '', showCharacter: true, animateCharacter: true, showGenerationSeparator: false, showJevCandidates: false, showWorkDetails: false, turnUsageMode: 'collapsed' });
 const draftFromSession = (session: PersistentSessionResource): Draft => ({
   ...emptyDraft(), name: session.display_name ?? '', agentId: session.agent_id ?? '', modelPreset: session.settings.default_model.model_preset ?? '',
+  modelEffort: session.settings.default_model.reasoning_effort ?? null,
+  // The node the default model runs on: the stored one, else the session's own node.
+  modelNode: session.settings.default_model.node_id ?? session.node_id ?? '',
   showCharacter: session.settings.show_character !== false,
   animateCharacter: session.settings.animate_character !== false,
   showGenerationSeparator: session.settings.show_generation_separator === true,
@@ -147,6 +151,9 @@ export function PersistentSessionEditor({
   const [draft, setDraft] = useState<Draft>(emptyDraft());
   const [agents, setAgents] = useState<Array<{ id: string; name: string | null }>>([]);
   const [presets, setPresets] = useState<ModelPresetAvailability[]>([]);
+  const [nodeIds, setNodeIds] = useState<string[]>([]);
+  const [nodePresets, setNodePresets] = useState<{ nodeId: string; presets: ModelPresetAvailability[] } | null>(null);
+  const [nodePresetsError, setNodePresetsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(serverUrl));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -209,8 +216,9 @@ export function PersistentSessionEditor({
           const agentId = agentResult?.agents.some((agent) => agent.id === preferredAgent) ? preferredAgent ?? '' : '';
           const preset = defaults.settings.default_model.model_preset;
           const modelPreset = preset && presetResult.model_presets.some((item) => item.id === preset && item.available) ? preset : '';
-          setDraft((current) => ({ ...current, agentId: current.agentId || agentId, modelPreset: current.modelPreset || modelPreset }));
-          setBaseline((current) => ({ ...current, agentId, modelPreset }));
+          const modelEffort = modelPreset ? defaults.settings.default_model.reasoning_effort ?? null : null;
+          setDraft((current) => ({ ...current, agentId: current.agentId || agentId, ...(current.modelPreset ? {} : { modelPreset, modelEffort }) }));
+          setBaseline((current) => ({ ...current, agentId, modelPreset, modelEffort }));
         }
         setTargetsLoaded(true);
       })
@@ -222,26 +230,81 @@ export function PersistentSessionEditor({
     return () => { active = false; };
   }, [serverUrl, nodeId, sessionId, defaults, targetsReload, createApi]);
 
+  // Editing only: connected nodes the default model can run on, which are those carrying the session's profile (the router
+  // skips the rest). Without the lists the session's own and stored nodes remain.
+  const sessionAgentId = session?.agent_id ?? '';
+  useEffect(() => {
+    if (!serverUrl || !sessionId || !sessionAgentId) return;
+    let active = true;
+    const api = createApi(serverUrl);
+    void Promise.resolve().then(() => api.listNodes())
+      .then((result) => Promise.all(result.nodes.map((node) => node.nodeId).filter((id) => id !== nodeId).map(async (id) => {
+        try {
+          return (await api.listNodeAgents(id)).agents.some((agent) => agent.id === sessionAgentId) ? id : null;
+        } catch {
+          return null;
+        }
+      })))
+      .then((found) => { if (active) setNodeIds(found.filter((id): id is string => id !== null)); })
+      .catch(() => { if (active) setNodeIds([]); });
+    return () => { active = false; };
+  }, [serverUrl, sessionId, sessionAgentId, nodeId, createApi]);
+
+  // A default model on another node is chosen from that node's models; one that node lacks has to be chosen again.
+  const remoteNode = session && draft.modelNode && draft.modelNode !== nodeId ? draft.modelNode : null;
+  useEffect(() => {
+    if (!serverUrl || !remoteNode) return;
+    let active = true;
+    setNodePresetsError(null);
+    void createApi(serverUrl).listModelPresets(remoteNode).then((result) => {
+      if (!active) return;
+      setNodePresets({ nodeId: remoteNode, presets: result.model_presets });
+      setDraft((current) => current.modelNode !== remoteNode || result.model_presets.some((preset) => preset.id === current.modelPreset)
+        ? current
+        : { ...current, modelPreset: '', modelEffort: null });
+    }).catch(() => {
+      if (active) setNodePresetsError(translate('app-settings:persistentSessionViews.couldntLoadAgentsAndModels'));
+    });
+    return () => { active = false; };
+  }, [serverUrl, remoteNode, createApi, targetsReload]); // eslint-disable-line react-hooks/exhaustive-deps
+  const modelPresets = remoteNode ? nodePresets?.nodeId === remoteNode ? nodePresets.presets : [] : presets;
+  const modelPresetsLoading = Boolean(remoteNode) && nodePresets?.nodeId !== remoteNode && !nodePresetsError;
+  const nodeOptions = session
+    ? [...new Set([draft.modelNode, session.node_id ?? '', session.settings.default_model.node_id ?? '', ...nodeIds].filter(Boolean))].sort()
+    : [];
+
   const update = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
+  // The recorded effort belongs to the recorded model on the recorded node; anything else starts on its own default.
+  const recordedEffort = (preset: string, node: string) => {
+    const recorded = (session?.settings ?? defaults?.settings)?.default_model;
+    const recordedNode = recorded?.node_id ?? session?.node_id ?? '';
+    return recorded && recorded.model_preset === preset && (!session || recordedNode === node) ? recorded.reasoning_effort ?? null : null;
+  };
+  const chooseNode = (id: string) => {
+    if (id === draft.modelNode) return;
+    setModelError(null);
+    // The session's own models are already here; another node's are checked when they arrive.
+    const modelPreset = id !== nodeId || presets.some((preset) => preset.id === draft.modelPreset) ? draft.modelPreset : '';
+    update({ modelNode: id, modelPreset, modelEffort: modelPreset ? recordedEffort(modelPreset, id) : null });
+  };
   const chooseModel = (id: string) => {
     if (id === draft.modelPreset) return;
-    const preset = presets.find((item) => item.id === id);
+    const preset = modelPresets.find((item) => item.id === id);
     if (preset && !preset.available) {
       const reason = modelPresetReason(preset);
       setModelError(translate('app-settings:persistentSessionViews.value1IsUnavailableValue2', { value1: preset.label, value2: reason ? `: ${reason}` : '.' }));
       return;
     }
     setModelError(null);
-    update({ modelPreset: id });
+    update({ modelPreset: id, modelEffort: recordedEffort(id, draft.modelNode) });
   };
-  // The effort is not an input: keep the recorded one for an unchanged choice, use the catalog default for a new one.
-  const modelWrite = (): PersistentSessionModelWrite => {
-    const recorded = (session?.settings ?? defaults?.settings)?.default_model;
-    const effort = recorded && recorded.model_preset === draft.modelPreset
-      ? recorded.reasoning_effort ?? null
-      : presets.find((item) => item.id === draft.modelPreset)?.default_effort ?? null;
-    return { model_preset: draft.modelPreset, reasoning_effort: effort };
-  };
+  // A default on the session's own node stays without a node, so it follows the session if it moves.
+  const pinned = Boolean(session && (session.settings.default_model.node_id !== undefined || draft.modelNode !== session.node_id));
+  const modelWrite = (): PersistentSessionModelWrite => ({
+    model_preset: draft.modelPreset,
+    reasoning_effort: draft.modelEffort ?? modelPresets.find((item) => item.id === draft.modelPreset)?.default_effort ?? null,
+    ...(pinned ? { node_id: draft.modelNode } : {}),
+  });
 
   const loaded = Boolean(session ?? defaults);
   const dirty = (loaded && JSON.stringify(draft) !== JSON.stringify(baseline)) || instructionEditing || instructionPending;
@@ -317,8 +380,14 @@ export function PersistentSessionEditor({
   const current = session?.runtime.current_model;
   const pending = session?.runtime.pending ?? null;
   const recorded = session?.settings.default_model;
+  // A model saved on another node queues nothing on this node: the next chat to the idle session moves it there.
+  // A chat while it runs and scheduled wakeups stay where the session is, so the note names the idle chat.
+  const nextRunNode = session && recorded?.node_id && recorded.node_id !== session.node_id ? recorded.node_id : null;
   const needsResave = Boolean(session && recorded?.model_preset && current && !sameModel(recorded, current)
     && !(pending && sameModel(recorded, { model_preset: pending.target_model_preset, reasoning_effort: pending.target_reasoning_effort })));
+  const modelNotice = nextRunNode
+    ? translate('jobs:persistent.runNodeNextRun', { node: nextRunNode })
+    : needsResave ? translate('jobs:persistent.resaveModel') : null;
   const defaultsNotice = !session && defaults
     ? defaults.unavailable_reason ?? (targetsLoaded && (!baseline.agentId || !baseline.modelPreset) ? translate('app-settings:persistentSessionViews.theDefaultProfileOrModelIsUnavailable') : null)
     : null;
@@ -334,6 +403,12 @@ export function PersistentSessionEditor({
     onNameChange: (name: string) => update({ name }),
     modelPreset: draft.modelPreset,
     onModelChange: chooseModel,
+    modelEffort: draft.modelEffort,
+    onEffortChange: (modelEffort: string) => update({ modelEffort }),
+    modelNode: draft.modelNode,
+    nodeOptions,
+    onNodeChange: chooseNode,
+    modelPresets,
     presets,
     display: {
       show_character: draft.showCharacter,
@@ -345,13 +420,13 @@ export function PersistentSessionEditor({
     },
     displaySaving: saving,
     onDisplayChange: displayChange,
-    loadingTargets: targetsPending,
-    targetsError,
+    loadingTargets: targetsPending || modelPresetsLoading,
+    targetsError: targetsError ?? nodePresetsError,
     onRetryTargets: () => setTargetsReload((value) => value + 1),
     modelError,
     defaultsNotice,
     nodeMissing,
-    needsResave,
+    modelNotice,
   } : null;
   return <View testID="persistent-session-editor" style={styles.editor}>
     {loading ? <ActivityIndicator color={t.colors.accent} /> : null}
@@ -408,6 +483,7 @@ export function PersistentSessionEditor({
         <OptionRow label={translate('agents:profile.label')} selected={draft.agentId} options={agents.map((agent) => ({ id: agent.id, label: agent.name ?? agent.id }))} onSelect={(agentId) => update({ agentId })} emptyLabel={translate('app-settings:persistentSessionViews.noProfilesAreAvailable')} />
         <Text style={styles.label}>{translate('jobs:common.defaultModel')}</Text>
         <OptionRow label={translate('jobs:common.defaultModel')} selected={draft.modelPreset} options={presets.map((preset) => ({ id: preset.id, label: preset.label, available: preset.available, reason: formatModelPresetUnavailableReason(preset) }))} onSelect={chooseModel} emptyLabel={translate('app-settings:persistentSessionViews.noModelsAreAvailable')} />
+        <PersistentModelEffortRow preset={presets.find((preset) => preset.id === draft.modelPreset)} value={draft.modelEffort} onSelect={(modelEffort) => update({ modelEffort })} />
         {modelError ? <Text accessibilityRole="alert" style={styles.error}>{modelError}</Text> : null}
         {!draft.modelPreset && !loadingTargets ? <Notice text={translate('app-settings:persistentSessionViews.chooseADefaultModelToSave')} /> : null}
       </Group>

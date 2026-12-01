@@ -595,6 +595,7 @@ function DraftPreservationHarness({ resource: initialResource, request }: { reso
       section={section}
       immediateDisplaySave
       modelPresetCatalog={modelPresetCatalog}
+      listAgents={api.listAgents}
       onFieldChange={details.onFieldChange}
       onSave={() => { void details.save(); }}
     />

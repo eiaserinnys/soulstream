@@ -60,6 +60,8 @@ test("narrow sample keeps fields and actions within the form", async ({ page }) 
   await expect(page.getByRole("listbox")).toHaveCount(0);
   await expect(trigger).toBeFocused();
   await page.keyboard.press("Tab");
+  await expect(form.getByLabel("노력", { exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(form.getByLabel("대체 1 모델")).toBeFocused();
   await capture(page, "narrow-settings.png");
   const overflow = await form.evaluate(element => {

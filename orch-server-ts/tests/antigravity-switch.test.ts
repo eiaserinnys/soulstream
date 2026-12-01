@@ -130,6 +130,28 @@ describe("with the switch off", () => {
     }
   });
 
+  it("carries a promoted fallback's effort to the first choice when Antigravity is hidden", async () => {
+    const promoted = catalog.snapshot().presets.find(p => !agyPresetIds.includes(p.id) && (p.supported_efforts?.length ?? 0) > 0)!;
+    const effort = promoted.supported_efforts![0]!;
+    const stored = { value: { model_preset: agyPreset, reasoning_effort: null, fallback_models: [{ model_preset: promoted.id, reasoning_effort: effort }] }, version: 2 };
+    const settings = new PersistentDefaultsSettings(async () => (async () => [stored]) as never, catalog, vi.fn(), () => false);
+    await settings.refresh();
+    for (const shown of [settings.snapshot().persistent_defaults, (await settings.get()).value]) {
+      expect(shown).toMatchObject({ model_preset: promoted.id, reasoning_effort: effort, fallback_models: [] });
+    }
+  });
+
+  it("drops the hidden first choice's effort when catalogue defaults without an effort stand in", async () => {
+    const source = catalog.snapshot();
+    const effortless = { snapshot: () => ({ ...source, persistent_defaults: { ...source.persistent_defaults, model_preset: "claude-opus", reasoning_effort: undefined, fallback_models: [] } }) };
+    const stored = { value: { model_preset: agyPreset, reasoning_effort: "low", fallback_models: [] }, version: 2 };
+    const settings = new PersistentDefaultsSettings(async () => (async () => [stored]) as never, effortless, vi.fn(), () => false);
+    await settings.refresh();
+    for (const shown of [settings.snapshot().persistent_defaults, (await settings.get()).value]) {
+      expect(shown).toMatchObject({ model_preset: "claude-opus", reasoning_effort: null });
+    }
+  });
+
   it("reports antigravity as null in the usage summary and never asks a node for its usage", async () => {
     const { registry } = switchedRegistry();
     const sent: Array<string | undefined> = [];

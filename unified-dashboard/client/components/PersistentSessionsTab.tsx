@@ -9,6 +9,7 @@ import {
   useDashboardStore,
   type AgentInfo,
 } from "@seosoyoung/soul-ui";
+import type { ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
 
 import { AgentSelectionField } from "../v3/AgentSelectionField";
 import type { AssignmentData } from "../v3/AgentNodeAssignmentFields";
@@ -23,6 +24,7 @@ import {
 import { usePersistentSessionDetailsController } from "./PersistentSessionDetails";
 import { PersistentSessionSettingsSections } from "./PersistentSessionSettingsSections";
 import { NodeModelPresetSelect } from "./NodeModelPresetSelect";
+import { PersistentModelEffortField } from "./PersistentModelEffortField";
 import { SettingFieldWidget } from "./config/SettingFieldWidget";
 import { agentLabel, currentModelText, textField } from "./persistent-session-fields";
 import {
@@ -40,6 +42,8 @@ type Editor = {
   name: string;
   agentId: string;
   modelPreset: string;
+  /** Effort of the default model; null follows the preset default. */
+  modelEffort: string | null;
   folderId: string;
   firstMessage: string;
 };
@@ -48,6 +52,7 @@ const editorFromDefaults = (defaults: PersistentCreateDefaults | null): Editor =
   name: "",
   agentId: defaults?.preferred_agent_id ?? "",
   modelPreset: defaults?.settings.default_model.model_preset ?? "",
+  modelEffort: defaults?.settings.default_model.reasoning_effort ?? null,
   folderId: "",
   firstMessage: "",
 });
@@ -78,6 +83,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<PersistentSession | null>(null);
   const [editor, setEditor] = useState<Editor>(() => editorFromDefaults(null));
+  const [modelPresetInfo, setModelPresetInfo] = useState<ModelPresetAvailability | null>(null);
   const [agentCatalog, setAgentCatalog] = useState<{ nodeId: string; agents: AgentInfo[] } | null>(null);
   const [registration, setRegistration] = useState<{ sessionId: string; name: string } | null>(null);
   // 생성 응답을 잃어 만들어졌는지 알 수 없다. 같은 입력으로 다시 만들지 않도록 이 탭이 열려 있는 동안 막는다.
@@ -165,7 +171,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
   };
   const defaultModelWrite = () => {
     if (!editor.modelPreset) throw new FormError(t("jobs.persistent.missingDefaultModel"));
-    return { default_model: { model_preset: editor.modelPreset, reasoning_effort: null } };
+    return { default_model: { model_preset: editor.modelPreset, reasoning_effort: editor.modelEffort } };
   };
 
   const details = usePersistentSessionDetailsController({
@@ -235,7 +241,13 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
     label={t("jobs.common.defaultModel")}
     disabled={busy || nodeUnknown}
     modelPresetCatalog={modelPresetCatalog}
-    onValueChange={(modelPreset) => setEditor((current) => ({ ...current, modelPreset }))}
+    onValueChange={(modelPreset) => setEditor((current) => modelPreset === current.modelPreset ? current : {
+      ...current,
+      modelPreset,
+      // The suggested effort belongs to the suggested model; another model starts on its own default.
+      modelEffort: modelPreset === defaults?.settings.default_model.model_preset ? defaults.settings.default_model.reasoning_effort ?? null : null,
+    })}
+    onPresetChange={setModelPresetInfo}
     onError={fail}
   />;
   const nameField = <SettingFieldWidget
@@ -305,6 +317,12 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
               onChange={(agentId) => setEditor((current) => ({ ...current, agentId }))}
             />
             {modelSelect}
+            <PersistentModelEffortField
+              preset={modelPresetInfo}
+              value={editor.modelEffort}
+              disabled={busy || nodeUnknown}
+              onChange={(modelEffort) => setEditor((current) => ({ ...current, modelEffort }))}
+            />
           </div>
         </SettingsGroupBox>
         <SettingsGroupBox>
