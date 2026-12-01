@@ -14,6 +14,7 @@ import {
   restrictedChildEnv,
 } from "../isolated_session_launch.js";
 import { setSessionEngineOomScore } from "../session_engine_oom_score.js";
+import { codexShellHookArgs } from "./shell_hook.js";
 import type { AppServerTransportUrl } from "./protocol.js";
 import type { AppServerJsonMessage, AppServerTransport } from "./transport.js";
 
@@ -47,6 +48,8 @@ export interface StdioAppServerTransportOptions {
   terminateProcessTree?: (pid: number) => Promise<void>;
   applyOomScore?: (pid: number | undefined) => void;
   isolation?: RunnerIsolationChildConfig;
+  /** 셸 규칙이 있는 세션의 PreToolUse 훅 명령. */
+  shellHookCommand?: string;
 }
 
 const NOOP_LOGGER: AppServerTransportLogger = {
@@ -58,8 +61,10 @@ const NOOP_LOGGER: AppServerTransportLogger = {
 
 export function buildCodexAppServerArgs(
   listenUrl: AppServerTransportUrl = "stdio://",
+  shellHookCommand?: string,
 ): string[] {
-  return ["app-server", "--listen", listenUrl];
+  const hookArgs = shellHookCommand ? codexShellHookArgs(shellHookCommand) : [];
+  return ["app-server", ...hookArgs, "--listen", listenUrl];
 }
 
 export function createStdioAppServerTransport(
@@ -87,7 +92,7 @@ class StdioAppServerTransport implements AppServerTransport {
   constructor(options: StdioAppServerTransportOptions) {
     const command = options.command ?? "codex";
     const listenUrl = options.listenUrl ?? "stdio://";
-    const args = buildCodexAppServerArgs(listenUrl);
+    const args = buildCodexAppServerArgs(listenUrl, options.shellHookCommand);
     this.logger = options.logger ?? NOOP_LOGGER;
     this.closeGraceMs = options.closeGraceMs ?? 2_000;
     const spawnProcess = options.spawnProcess ?? defaultSpawnProcess;

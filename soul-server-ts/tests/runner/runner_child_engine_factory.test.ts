@@ -10,6 +10,8 @@ import { parseRunnerChildConfig } from "../../src/runner/runner_child_config.js"
 import { RunnerSqliteEventOutbox } from "../../src/runner/sqlite_event_outbox.js";
 import { openRunnerSqliteReadOnlyDatabase } from
   "../../src/runner/runner_sqlite_connection.js";
+import { fakeCodex } from "../helpers/fake_codex_argv.js";
+import { makeTempDirSync } from "../helpers/temp_dir.js";
 
 const directories: string[] = [];
 
@@ -121,6 +123,38 @@ describe("createRunnerChildEngine OpenCode session directory", () => {
     }).options;
 
     expect(options.sessionDirectory).toBe("/runner/session-opencode");
+  });
+});
+
+describe("createRunnerChildEngine Codex shell hook", () => {
+  it("attaches the hook when the runner backend is Codex for a Claude profile", async () => {
+    const codex = fakeCodex();
+    const sessionDirectory = makeTempDirSync("runner-codex-hook-");
+    const base = makeOpenCodeChildConfig();
+    const config = parseRunnerChildConfig({
+      ...base,
+      sessionId: "session-codex",
+      backend: "codex",
+      agent: {
+        id: "agent-codex",
+        name: "Codex Agent",
+        backend: "claude",
+        workspace_dir: makeTempDirSync("runner-codex-workspace-"),
+        disallowed_tools: ["Bash(gh pr merge:*)"],
+      },
+      paths: { ...base.paths, sessionDirectory },
+      codexAdapterMode: "app-server",
+      codexCliPath: codex.path,
+    });
+    const engine = createRunnerChildEngine(config, { call: vi.fn() } as never, pino({ level: "silent" }));
+
+    try {
+      expect(await codex.runHook("gh pr merge 1")).toContain('"permissionDecision":"deny"');
+      expect(await codex.runHook("gh pr view 1")).toBe("");
+      expect(await codex.hookCommand()).toContain(sessionDirectory);
+    } finally {
+      await engine.close?.();
+    }
   });
 });
 

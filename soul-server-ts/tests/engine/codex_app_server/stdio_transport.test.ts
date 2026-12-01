@@ -57,6 +57,23 @@ describe("stdio app-server transport", () => {
     ]);
   });
 
+  it("adds the shell hook flags only when a shell hook command is given", () => {
+    expect(buildCodexAppServerArgs("stdio://", undefined)).toEqual([
+      "app-server",
+      "--listen",
+      "stdio://",
+    ]);
+    expect(buildCodexAppServerArgs("stdio://", "'/node' '/gate.cjs' '/policy.json'")).toEqual([
+      "app-server",
+      "-c",
+      "features.hooks=true",
+      "-c",
+      'hooks.PreToolUse=[{matcher="^Bash$",hooks=[{type="command",command="\'/node\' \'/gate.cjs\' \'/policy.json\'",timeout=10}]}]',
+      "--listen",
+      "stdio://",
+    ]);
+  });
+
   it("defaults to codex command and writes newline framed JSON", async () => {
     const child = new MockChildProcess();
     const writes: string[] = [];

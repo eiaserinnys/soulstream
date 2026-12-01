@@ -6,6 +6,8 @@ import type {
   InitializeParams,
   InitializeResponse,
   GetAccountRateLimitsResponse,
+  HooksListParams,
+  HooksListResponse,
   ThreadResumeParams,
   ThreadResumeResponse,
   ThreadStartParams,
@@ -66,6 +68,10 @@ export class CodexAppServerClient {
 
   readAccountRateLimits(): Promise<GetAccountRateLimitsResponse> {
     return this.rpc.request("account/rateLimits/read", {});
+  }
+
+  listHooks(params: HooksListParams): Promise<HooksListResponse> {
+    return this.rpc.request("hooks/list", params);
   }
 
   onNotification(handler: (notification: AppServerNotification) => void): () => void {

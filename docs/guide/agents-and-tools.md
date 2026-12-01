@@ -14,6 +14,16 @@ Each worker node loads its agent profiles from `agents.yaml` (`AGENTS_CONFIG_PAT
 
 An agent profile with `claude_permission_mode: dontAsk` and an explicit `allowed_tools` array keeps that policy on the `antigravity` backend as well. The engine maps the profile's Claude tool names onto agy definition tools (deny list wins), attaches a `PreToolUse` hook to the main definition that rejects writes outside allowed paths, shell commands outside allowed prefixes, and MCP tools outside `allowed_tools`, and converts the profile workspace's `.claude/agents/*.md` into agy subagent definitions reachable through `invoke_subagent`. The generated bundle lives in the session state directory and is written into `~/.gemini/config/agents` on every turn, including resumed turns, then removed when the turn ends. Profiles without `dontAsk` or without an `allowed_tools` list keep the previous antigravity behavior.
 
+### Codex shell rules
+
+In Codex app-server mode (`CODEX_ADAPTER_MODE=app-server`) the profile's `Bash` entries are enforced with a Codex `PreToolUse` hook, including when a model preset makes a non-Codex profile run on Codex. Per-request tool overrides are not read, and the legacy `sdk` mode applies no shell rules.
+
+- `disallowed_tools`: a bare `Bash` blocks every shell command. `Bash(x)` blocks the exact command, and `Bash(x:*)` also blocks `x` followed by arguments. Each part of a compound or multi-line command is checked after dropping heredoc bodies and leading `sudo`, `env`, `VAR=value`, `command`, `exec`, `nohup`, `time` and `!`, and the quoted text of `bash -c`, `sh -c` and `zsh -c` is checked again. Text inside quotes is split as well, so a quoted command can be blocked.
+- `allowed_tools`: read only with `claude_permission_mode: dontAsk`, with the same matching as the Antigravity gate. Without any `Bash` entry every shell command is blocked.
+- Other tools (`Read`, `Edit`, ...) are not restricted by this hook.
+
+Known gaps: Codex lets the command run when the hook times out (10 seconds) or fails to start; input written to an already running process (`write_stdin`) has no hook; commands run through `eval`, a script file or stdin, a variable, a shell keyword such as `then` or `do`, or an option value such as `sudo -u user` are not detected. A Windows install that launches `codex.cmd` through the command shell cannot pass the hook arguments, so a session with shell rules fails to start there.
+
 ## Skill catalog and `load_skill` link blocks
 
 Agents receive a compact skill catalog at startup and load full procedural instructions on demand via `load_skill(name, intent, pins)`.
