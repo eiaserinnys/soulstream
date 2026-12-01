@@ -787,7 +787,10 @@ export class CardControlPlaneService {
     const lockCard=async(sql:RepositorySql)=>{
       const locked=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${card.id} FOR UPDATE`)[0];
       if (!locked) throw Object.assign(new Error("Card not found"),{ statusCode:404 });
-      if (params.expectedVersion !== undefined && locked.version !== params.expectedVersion) throw new CardVersionConflict("card",card.id,params.expectedVersion,locked.version,locked.number);
+      const ownRunningStart=operationType === "start_card_work" && locked.status === "running" && locked.assignee_kind === "session"
+        && !!locked.assignee_session_id && locked.assignee_session_id === params.actorSessionId;
+      if (params.expectedVersion !== undefined && locked.version !== params.expectedVersion && !ownRunningStart)
+        throw new CardVersionConflict("card",card.id,params.expectedVersion,locked.version,locked.number);
       return locked;
     };
     const result=await this.core.mutate({ folderId:card.folder_id,targetKind:"card",targetId:card.id,operationType,actor:params,

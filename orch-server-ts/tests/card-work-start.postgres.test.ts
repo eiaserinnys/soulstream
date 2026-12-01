@@ -8,6 +8,7 @@ import { beforeAll, beforeEach, afterAll, describe, expect, it } from "vitest";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
+import { CardVersionConflict } from "../src/cards/control_plane/card_models.js";
 import { appendCardEventTx, prepareCardWorkSchema, recordWorkReceipt, consumeCardDelivery } from "./card-work-postgres-fixture.js";
 
 describe("explicit manual card work", () => {
@@ -46,6 +47,21 @@ describe("explicit manual card work", () => {
     expect((await cards.getCard(other))?.card.status).toBe("todo");
     const replay = await cards.startCardWork(declaration(id, "todo-start"));
     expect(replay.idempotent).toBe(true);
+  });
+  it("records the running owner's declaration with the version read before execution confirmation", async () => {
+    const id = await make();
+    await h.sql`UPDATE cards SET status='running',version=version+1 WHERE id=${id}`;
+    await cards.startCardWork(declaration(id, "stale-owner-start"));
+    expect((await cards.getCard(id))!.card.status).toBe("running");
+    expect(await h.sql`SELECT actor_session_id FROM folder_operations WHERE target_id=${id} AND operation_type='start_card_work'`)
+      .toMatchObject([{actor_session_id:"owner"}]);
+  });
+  it("rejects stale declarations from another session or after cancellation", async () => {
+    const id = await make();
+    await h.sql`UPDATE cards SET status='running',version=version+1 WHERE id=${id}`;
+    await expect(cards.startCardWork({...declaration(id, "stale-other-start"),actorSessionId:"other"})).rejects.toBeInstanceOf(CardVersionConflict);
+    await h.sql`UPDATE cards SET status='cancelled',version=version+1 WHERE id=${id}`;
+    await expect(cards.startCardWork(declaration(id, "stale-cancelled-start"))).rejects.toBeInstanceOf(CardVersionConflict);
   });
 it.each(["review","queued","blocked","on_hold","done","cancelled","running"])("starts manual %s without report, reason or admission",async status=>{
     const id=await make(status);
