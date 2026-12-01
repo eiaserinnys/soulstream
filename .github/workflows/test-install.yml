@@ -578,6 +578,7 @@ jobs:
 
     env:
       INSTALL_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+      SOULSTREAM_TEST_PG_PASSWORD: Ci-Pg_9xZ7qLm2Vb4Kd8
 
     steps:
       - name: Checkout
@@ -687,7 +688,36 @@ jobs:
           $env:TMP = $temp
           Write-Host "TEMP and TMP: $temp (ANSI code page $([Text.Encoding]::Default.CodePage))"
           $installer = Get-Content -Raw -Encoding UTF8 .\install\install-windows.ps1
-          & ([scriptblock]::Create($installer)) -NonInteractive -Lang ko -Ref $env:INSTALL_REF -InstallRoot $env:SOULSTREAM_TEST_ROOT
+          & ([scriptblock]::Create($installer)) -NonInteractive -Lang ko -Ref $env:INSTALL_REF -InstallRoot $env:SOULSTREAM_TEST_ROOT -PostgresPassword $env:SOULSTREAM_TEST_PG_PASSWORD *>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP "install-output.txt")
+
+      - name: Check that the PostgreSQL password stayed off the screen, out of winget and out of the logs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $value = $env:SOULSTREAM_TEST_PG_PASSWORD
+          $root = $env:SOULSTREAM_TEST_ROOT
+          $output = Get-Content -Raw -LiteralPath (Join-Path $env:RUNNER_TEMP "install-output.txt")
+          if ($output.Contains($value)) { throw "The install output shows the PostgreSQL password." }
+          $adminPassword = (Get-Content -LiteralPath (Join-Path $root "soulstream\.admin-password") | Select-Object -First 1)
+          if ($output.Contains($adminPassword)) { throw "The install output shows the administrator password." }
+          if (-not $output.Contains((Join-Path $root "soulstream\.admin-password"))) { throw "The install output does not name the .admin-password file." }
+          $stored = (Get-Content -LiteralPath (Join-Path $root ".postgres-superuser-password") | Select-Object -First 1)
+          if ($stored -ne $value) { throw "The saved superuser password is not the -PostgresPassword value." }
+          $export = Join-Path $env:RUNNER_TEMP "winget-export.json"
+          & winget export -o $export --accept-source-agreements | Out-Host
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $export)) { throw "winget export failed ($LASTEXITCODE)." }
+          $exported = Get-Content -Raw -LiteralPath $export
+          if (-not $exported.Contains("PostgreSQL.PostgreSQL.17")) { throw "winget export does not list PostgreSQL.PostgreSQL.17, so it proves nothing." }
+          if ($exported.Contains($value)) { throw "winget export holds the PostgreSQL password." }
+          $edbLog = Join-Path $root "logs\postgresql-install.log"
+          if (Test-Path -LiteralPath $edbLog) {
+            if ([IO.File]::ReadAllText($edbLog).Contains($value)) { throw "$edbLog holds the PostgreSQL password." }
+          } else {
+            Write-Host "No $edbLog was written."
+          }
+          $hidden = @($output -split "`n" | Where-Object { $_ -match "PostgreSQL installer log" })
+          Write-Host ($hidden -join "`n")
+          Write-Host "PostgreSQL password checks passed: not in the install output, winget export or the installer log copy; the installation signed in with it."
 
       - name: Check the running installation
         shell: pwsh
@@ -799,7 +829,11 @@ jobs:
           Set-ExecutionPolicy -Scope Process -ExecutionPolicy Restricted -Force
           Write-Host "Shell: Windows PowerShell $($PSVersionTable.PSVersion) ($($PSVersionTable.PSEdition)), execution policy $(Get-ExecutionPolicy)"
           $uninstaller = Get-Content -Raw -Encoding UTF8 .\install\uninstall-windows.ps1
-          & ([scriptblock]::Create($uninstaller)) -NonInteractive -InstallRoot $env:SOULSTREAM_TEST_ROOT
+          & ([scriptblock]::Create($uninstaller)) -NonInteractive -InstallRoot $env:SOULSTREAM_TEST_ROOT *>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP "uninstall-output.txt")
+          if ((Get-Content -Raw -LiteralPath (Join-Path $env:RUNNER_TEMP "uninstall-output.txt")).Contains($env:SOULSTREAM_TEST_PG_PASSWORD)) { throw "The uninstall output shows the PostgreSQL password." }
+          $savedPassword = Join-Path $env:USERPROFILE ".soulstream-postgres-superuser-password"
+          if (-not (Test-Path -LiteralPath $savedPassword)) { throw "The uninstaller did not keep the superuser password at $savedPassword." }
+          if ((Get-Content -LiteralPath $savedPassword | Select-Object -First 1) -ne $env:SOULSTREAM_TEST_PG_PASSWORD) { throw "The kept superuser password is not the -PostgresPassword value." }
           if (Get-ScheduledTask -TaskName "SoulstreamServer" -ErrorAction SilentlyContinue) { throw "The logon task is still registered." }
           if (Test-Path -LiteralPath $env:SOULSTREAM_TEST_ROOT) { throw "The install folder is still there." }
           foreach ($port in @(5200, 4200, 4205)) {

@@ -63,8 +63,9 @@ foreach ($name in @("haniel.pid", "runner.pid")) {
 
 Write-Step "Removing the databases"
 $passwordFile = Join-Path $InstallRoot ".postgres-superuser-password"
+$savedPasswordFile = Join-Path $env:USERPROFILE ".soulstream-postgres-superuser-password"
 $keptPassword = $null
-if (Test-Path $passwordFile) { $keptPassword = (Get-Content -LiteralPath $passwordFile | Select-Object -First 1).Trim() }
+if (Test-Path $passwordFile) { $keptPassword = "$(Get-Content -LiteralPath $passwordFile | Select-Object -First 1)" }
 if ([string]::IsNullOrEmpty($PostgresPassword)) { $PostgresPassword = $keptPassword }
 $service = Get-Service -Name $PG_SERVICE -ErrorAction SilentlyContinue
 if ($null -eq $service) {
@@ -91,6 +92,15 @@ if ($null -eq $service) {
 }
 
 Write-Step "Removing the install folder"
+# PostgreSQL stays installed, and the install folder holds the only copy of its superuser password. Keep it outside the
+# folder, readable only by this user, so the next install finds it.
+$passwordKept = $false
+if ($keptPassword -and $service) {
+    Remove-Item -LiteralPath $savedPasswordFile -Force -ErrorAction SilentlyContinue
+    Move-Item -LiteralPath $passwordFile -Destination $savedPasswordFile -Force
+    $null = Get-NativeOutput "icacls.exe" @($savedPasswordFile, "/inheritance:r", "/grant:r", "$([Security.Principal.WindowsIdentity]::GetCurrent().Name):F")
+    $passwordKept = $true
+}
 if (Test-Path $InstallRoot) {
     # Windows PowerShell 5.1's Remove-Item -Recurse walks into junctions and symbolic links (pnpm makes junctions, and
     # agents can leave links in the workspace) and deletes what they point to. rmdir /s removes only the link.
@@ -105,4 +115,4 @@ if (Test-Path $InstallRoot) {
 }
 Write-Host ""
 Write-Host "Soulstream is removed. PostgreSQL and the coding agent CLIs are still installed." -ForegroundColor Green
-if ($keptPassword) { Write-Host "The PostgreSQL superuser password the installer set was: $keptPassword" }
+if ($passwordKept) { Write-Host "The PostgreSQL superuser password the installer set is saved in $savedPasswordFile. The next install reads it from there." }

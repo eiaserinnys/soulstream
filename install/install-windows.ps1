@@ -66,6 +66,13 @@ function Get-NativeOutput {
 # A PowerShell single-quoted literal: a quote inside is written twice, so C:\Users\O'Brien stays one string.
 function ConvertTo-SingleQuoted { param([string]$Value) "'" + $Value.Replace("'", "''") + "'" }
 
+# A file only the current user can read; the PostgreSQL superuser password is kept in one.
+function Write-PrivateFile {
+    param([string]$Path, [string]$Value)
+    Set-Content -LiteralPath $Path -Value $Value -Encoding ASCII
+    $null = Get-NativeOutput "icacls.exe" @($Path, "/inheritance:r", "/grant:r", "$([Security.Principal.WindowsIdentity]::GetCurrent().Name):F")
+}
+
 function Test-CommandExists { param([string]$Command) $null -ne (Get-Command $Command -ErrorAction SilentlyContinue) }
 
 function Update-SessionPath {
@@ -151,6 +158,10 @@ foreach ($address in @(@("-PublicUrl", $PublicUrl), @("-AtomPublicUrl", $AtomPub
         throw "$($address[0]) must be an http:// or https:// address with a host and an optional port, and no path."
     }
 }
+# The value that goes into a new PostgreSQL: one line of printable ASCII, so it survives the option file and the password file.
+if ($PostgresPassword -and -not (Get-Service -Name $PG_SERVICE -ErrorAction SilentlyContinue) -and $PostgresPassword -notmatch '^[\x20-\x7E]+\z') {
+    throw "-PostgresPassword for a new PostgreSQL 17 install must be one line of printable ASCII characters (letters, digits, symbols and spaces). Nothing was installed."
+}
 $soulDir = Join-Path $InstallRoot "soulstream"
 $atomDir = Join-Path $InstallRoot "atom"
 $logsDir = Join-Path $InstallRoot "logs"
@@ -201,13 +212,12 @@ Write-Ok "git, node $(Get-NativeOutput "node.exe" @("--version")), python, pnpm 
 # ---- 3. PostgreSQL 17 ----
 Write-Step "Preparing PostgreSQL 17"
 $passwordFile = Join-Path $InstallRoot ".postgres-superuser-password"
+$savedPasswordFile = Join-Path $env:USERPROFILE ".soulstream-postgres-superuser-password"
 $service = Get-Service -Name $PG_SERVICE -ErrorAction SilentlyContinue
 if ($null -eq $service) {
     Write-Host "   Installing PostgreSQL 17 (this takes a few minutes)..."
-    $generated = -join ((1..24) | ForEach-Object { "{0:x}" -f (Get-Random -Maximum 16) })
-    Set-Content -LiteralPath $passwordFile -Value $generated -Encoding ASCII
-    $null = Get-NativeOutput "icacls.exe" @($passwordFile, "/inheritance:r", "/grant:r", "$([Security.Principal.WindowsIdentity]::GetCurrent().Name):F")
-    $override = "--mode unattended --unattendedmodeui minimal --superpassword $generated --serverport $PG_PORT --servicename $PG_SERVICE"
+    $newPassword = if ($PostgresPassword) { $PostgresPassword } else { -join ((1..24) | ForEach-Object { "{0:x}" -f (Get-Random -Maximum 16) }) }
+    Write-PrivateFile -Path $passwordFile -Value $newPassword
     # The EDB installer passes its %TEMP% paths to powershell.exe in the ANSI code page, so a profile folder with Korean
     # letters in its name turns into "???" and the install stops. winget and the installer it starts inherit this
     # process's TEMP and TMP, so they point at an ASCII folder for this one install.
@@ -234,6 +244,10 @@ if ($null -eq $service) {
         if ($planted.Count -gt 0) { throw "The temporary folder $pgTemp was not empty after its ACL was set ($($planted -join ', ')). Run the installer again." }
         $env:TEMP = $pgTemp
         $env:TMP = $pgTemp
+        # The password goes in a file in the protected folder, not on the winget and installer command lines (winget keeps those).
+        $optionFile = Join-Path $pgTemp "install-options.txt"
+        [IO.File]::WriteAllText($optionFile, "superpassword=$newPassword`n", [Text.Encoding]::ASCII)
+        $override = "--mode unattended --unattendedmodeui minimal --optionfile `"$optionFile`" --serverport $PG_PORT --servicename $PG_SERVICE"
         Install-WithWinget "PostgreSQL.PostgreSQL.17" @("--override", $override)
     } finally {
         $env:TEMP = $savedTemp
@@ -241,8 +255,11 @@ if ($null -eq $service) {
         $pgLog = Get-ChildItem -LiteralPath $pgTemp -Recurse -File -Include "install-postgresql.log", "bitrock_installer*.log", "installbuilder_installer*.log" -ErrorAction SilentlyContinue |
             Sort-Object LastWriteTime | Select-Object -Last 1
         if ($pgLog) {
+            $logText = [IO.File]::ReadAllText($pgLog.FullName)
+            $hidden = ($logText.Split([string[]]@($newPassword), [StringSplitOptions]::None).Count - 1)
+            [IO.File]::WriteAllText($pgLog.FullName, $logText.Replace($newPassword, "********"), (New-Object Text.UTF8Encoding($false)))
             Copy-Item -LiteralPath $pgLog.FullName -Destination (Join-Path $logsDir "postgresql-install.log") -Force
-            Write-Host "   PostgreSQL installer log: $(Join-Path $logsDir "postgresql-install.log")"
+            Write-Host "   PostgreSQL installer log: $(Join-Path $logsDir "postgresql-install.log") (password hidden in $hidden places)"
         }
         # rmdir /s removes a junction itself instead of following it into its target.
         $removeError = $null
@@ -260,7 +277,12 @@ if ($service.Status -ne "Running") { Start-Service -Name $PG_SERVICE }
 $pathName = (Get-CimInstance Win32_Service -Filter "Name='$PG_SERVICE'").PathName
 if ($pathName -notmatch '^"?([^"]+)\\pg_ctl\.exe') { throw "Cannot find the PostgreSQL bin folder from the $PG_SERVICE service." }
 $pgBin = $Matches[1]
-if ([string]::IsNullOrEmpty($PostgresPassword) -and (Test-Path $passwordFile)) { $PostgresPassword = (Get-Content -LiteralPath $passwordFile | Select-Object -First 1).Trim() }
+$passwordSource = $null
+if ([string]::IsNullOrEmpty($PostgresPassword)) {
+    foreach ($candidate in @($passwordFile, $savedPasswordFile)) {
+        if (Test-Path -LiteralPath $candidate) { $passwordSource = $candidate; $PostgresPassword = "$(Get-Content -LiteralPath $candidate | Select-Object -First 1)"; break }
+    }
+}
 if ([string]::IsNullOrEmpty($PostgresPassword)) {
     if ($NonInteractive) { throw "PostgreSQL is already installed. Pass its superuser password with -PostgresPassword." }
     $secure = Read-Host "PostgreSQL superuser (postgres) password" -AsSecureString
@@ -277,6 +299,10 @@ if (-not $ready) { throw "PostgreSQL does not accept connections on 127.0.0.1:$P
 $answer = Get-NativeOutput (Join-Path $pgBin "psql.exe") @("-h", "127.0.0.1", "-p", "$PG_PORT", "-U", "postgres", "-d", "postgres", "-tAc", "SELECT 1")
 if ("$answer".Trim() -ne "1") { throw "Could not sign in to PostgreSQL as postgres. Check -PostgresPassword." }
 Remove-Item Env:\PGPASSWORD
+if ($passwordSource -eq $savedPasswordFile) {
+    Write-PrivateFile -Path $passwordFile -Value $PostgresPassword
+    Remove-Item -LiteralPath $savedPasswordFile -Force
+}
 Write-Ok "PostgreSQL 17 is running on 127.0.0.1:$PG_PORT."
 
 # ---- 4. coding agent CLIs ----
@@ -387,7 +413,3 @@ if ($started) {
 
 # ---- 9. wait and finish (Node) ----
 Invoke-Native "node" (@($setup, "finish") + $common)
-$uninstallArguments = if ($InstallRoot -eq $defaultInstallRoot) { "" } else { " -InstallRoot $(ConvertTo-SingleQuoted $InstallRoot)" }
-Write-Host ""
-Write-Host "To remove it, run in an elevated PowerShell:" -ForegroundColor DarkGray
-Write-Host "  & ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/uninstall-windows.ps1')))$uninstallArguments" -ForegroundColor DarkGray

@@ -231,7 +231,7 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/instal
 | `-Backends` | `claude,codex` | 要配置的编程智能体。Windows 不支持 Antigravity |
 | `-PublicUrl`、`-AtomPublicUrl` | `http://127.0.0.1:5200`、`http://127.0.0.1:4200` | 浏览器打开仪表盘和 atom 的地址，适用于反向代理等地址与默认值不同的情况。每个值都是没有路径的 `http://` 或 `https://` 源。服务器仍在 `5200` 和 `4200` 上监听 |
 | `-Ref`、`-AtomRef` | `main` | Soulstream 和 atom 的分支、标签或提交 |
-| `-PostgresPassword` | 无 | 已有 PostgreSQL 17 的超级用户密码 |
+| `-PostgresPassword` | 无 | PostgreSQL 17 的超级用户密码。已有服务时，安装程序用它登录。由安装程序自己安装 PostgreSQL 时，会把它设为该密码（只能是单行的可打印 ASCII 字符，否则在开始安装前就会停止）。省略时随机生成密码 |
 | `-AdminPasswordFile` | 无 | 存放管理员密码的单行文件。省略时生成新密码 |
 | `-Lang` | 保存或检测到的语言 | 完整安装使用的[安装语言](#installer-language) |
 | `-NonInteractive` | 关闭 | 跳过所有输入提示 |
@@ -239,13 +239,13 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/instal
 安装程序会配置以下内容。
 
 - 通过 `winget` 安装缺少的工具：Node.js 22.5 或更高版本、Git、Python 3.11 或更高版本，以及 pnpm `10.32.1`。
-- PostgreSQL 17。如果已有 `postgresql-x64-17` 服务，就使用该服务并将其设为自动启动。否则安装只在 `localhost` 上监听的服务，并将超级用户密码存到 `<InstallRoot>\.postgres-superuser-password`。
+- PostgreSQL 17。如果已有 `postgresql-x64-17` 服务，就使用该服务并将其设为自动启动。否则安装只在 `localhost` 上监听的服务，并将超级用户密码存到 `<InstallRoot>\.postgres-superuser-password`。密码通过临时文件而不是 `winget` 命令行传给 PostgreSQL 安装程序，`<InstallRoot>\logs` 中的安装程序日志副本会将其遮蔽。在已有安装上不带 `-PostgresPassword` 重新安装时，会依次从该文件和 `%USERPROFILE%\.soulstream-postgres-superuser-password`（见下文卸载）读取密码。
 - `soulstream` 和 `atom` 数据库，以及 `soulstream` 角色。
 - 从源码构建的 Soulstream 和 atom，分别位于 `<InstallRoot>\soulstream` 和 `<InstallRoot>\atom`。智能体工作区为 `<InstallRoot>\workspace`。
 - 所选且尚未安装的 Claude Code CLI（官方 Windows 安装程序）和 Codex CLI (`npm install -g @openai/codex`)。已有的 CLI 和用户文件夹中的设置会保留。Claude 安装程序把 `claude.exe` 放在 `%USERPROFILE%\.local\bin`，不添加到 `PATH`。工作进程在该路径查找 CLI，用户的 `PATH` 保持原样。若仍找不到所选 CLI，安装会停止，并提示如何安装该 CLI 或将其从 `-Backends` 中移除。
 - `<InstallRoot>\venv` 中的 [Haniel](https://github.com/eiaserinnys/haniel)，它会运行 atom (`4200`)、编排服务器 (`5200`) 和工作进程三个服务。所有服务只监听 `127.0.0.1`。如果端口已被占用，安装程序会显示占用端口的程序并中止。
 
-安装完成后，打开 `http://127.0.0.1:5200`，用管理员密码登录。安装程序会在结束时显示密码，并将其保存在 `<InstallRoot>\soulstream\.admin-password`。atom 在 `http://127.0.0.1:4200`，使用同一密码登录。如果 atom 仪表盘构建失败，atom API 仍可使用，Soulstream 仪表盘会隐藏 atom 链接，安装程序会在 Notes 中说明这一情况。
+安装完成后，打开 `http://127.0.0.1:5200`，用管理员密码登录。安装程序不会显示密码，只告知保存密码的文件路径 `<InstallRoot>\soulstream\.admin-password`。atom 在 `http://127.0.0.1:4200`，使用同一密码登录。如果 atom 仪表盘构建失败，atom API 仍可使用，Soulstream 仪表盘会隐藏 atom 链接，安装程序会在 Notes 中说明这一情况。
 
 Soulstream 把自己的 Claude 和 Codex 登录凭据保存在 `<InstallRoot>\agent-home`。你原有的 Claude Code 和 Codex CLI 登录仍可继续使用。安装后，请在仪表盘中登录一次。要连接编程智能体，打开**设置 → 连接编程智能体**。连接 Claude 时，展开对应行并选择**添加账号**。连接 Codex 时，打开仪表盘显示的网址并输入一次性代码。
 
@@ -261,7 +261,7 @@ Windows 默认关闭会话隔离，会话直接在工作进程内运行。Antigr
 & ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/uninstall-windows.ps1')))
 ```
 
-卸载程序会停止并删除计划任务及其进程，删除 `soulstream` 和 `atom` 数据库、`soulstream` 角色以及安装目录。PostgreSQL 和编程智能体 CLI 会保留。卸载程序只处理带有 `.soulstream-windows-install` 标记文件的目录，因此 `%LOCALAPPDATA%\Soulstream` 中的 Soulstream 桌面应用不会被移除。
+卸载程序会停止并删除计划任务及其进程，删除 `soulstream` 和 `atom` 数据库、`soulstream` 角色以及安装目录。PostgreSQL 和编程智能体 CLI 会保留。删除安装目录前，卸载程序会把 PostgreSQL 超级用户密码文件移到 `%USERPROFILE%\.soulstream-postgres-superuser-password`（仅当前用户可读），并且只显示这个路径而不是密码；下次安装会从这里读取。卸载程序只处理带有 `.soulstream-windows-install` 标记文件的目录，因此 `%LOCALAPPDATA%\Soulstream` 中的 Soulstream 桌面应用不会被移除。
 
 日志位于 `<InstallRoot>\logs`，包含 `haniel.log`、`haniel.out.log`、`haniel.err.log`，以及每个服务的日志 (`atom.log`、`orch.log`、`worker.log`)。如果某一步失败，安装程序会显示相关日志的末尾内容。
 
