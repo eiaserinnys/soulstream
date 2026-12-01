@@ -28,6 +28,25 @@ const detailCard = queued("deps-detail",1865,"카드 의존 관계 웹과 앱 �
  longDep(1861,"외부 대기열 감시 워커 임시 배포",{status:"cancelled"}),
  longDep(1860,"미완료 상태로 보관된 구버전 마이그레이션 작업",{status:"queued",archived:true}),
 ],{color:"yellow"});
+// 선행이 많은 상세 장면: 운영 형태의 긴 제목과 완료, 검수 대기, 검증 대기, 실행 중이 섞인 10장과 3장
+const capDeps = [
+ longDep(2051,"카드 상세 머리 영역의 선행 카드 목록 높이 상한을 소울앱과 같은 규칙으로 맞추는 웹 화면 수정",{id:"deps-cap-d01",status:"done",met:true}),
+ longDep(2052,"소울스트림 배포 안전 점검 스크립트에서 노드 연결 확인 대기 시간을 줄이는 작업",{id:"deps-cap-d02",status:"done",met:true}),
+ longDep(2053,"카드 상황판 지금 영역의 턴 요약 문구를 짧게 고치는 작업",{id:"deps-cap-d03",status:"review",met:true}),
+ longDep(2054,"아주 긴 한국어 선행 카드 제목이 좁은 폭에서 한 줄로 말줄임되는지 확인하는 서버 핵심 구현과 회귀 시험 보강",{id:"deps-cap-d04",status:"awaiting_verification"}),
+ longDep(2055,"PAS 설정 화면 UI 정리",{id:"deps-cap-d05",status:"running"}),
+ longDep(2056,"트레일러 편집기 씬 요소 겹침 표시",{id:"deps-cap-d06",status:"running"}),
+ longDep(2057,"외부 대기열 감시 워커 임시 배포",{id:"deps-cap-d07",status:"queued"}),
+ longDep(2058,"카드 확인 항목 목록의 검수 요청 단추 위치 정리",{id:"deps-cap-d08",status:"review"}),
+ longDep(2059,"일본 X 만화 생성 스킬 조사",{id:"deps-cap-d09",status:"awaiting_verification"}),
+ longDep(2060,"마지막 선행 카드: 목록 안에서 끝까지 넘겨 눌러 이동하는 경로 확인",{id:"deps-cap-d10",status:"queued"}),
+];
+const capCard = queued("deps-cap-10",2071,"카드 상세 선행 카드가 많을 때 본문 가림 수정",capDeps,{color:"blue"});
+const fewCard = queued("deps-cap-3",2072,"선행 카드가 셋인 카드",capDeps.slice(0,3),{color:"mint"});
+const capCards = [capCard, fewCard];
+// 소울앱 CardDependencies의 DEPENDENCY_VISIBLE_ROWS, DEPENDENCY_PEEK_RATIO와 같은 값
+const CAP_ROWS = 3;
+const CAP_PEEK = 0.4;
 // 오류 스트립 대비: 모든 종이 색 위에 취소된 선행을 둔다
 const inkCards = PAPER_COLORS.map((color,index)=>queued(`deps-ink-${color}`,300+index,`종이 ${color} 선행 취소`,[dep(1861,{status:"cancelled"})],{color}));
 const cards = [...boardCards, detailCard, ...inkCards];
@@ -43,13 +62,15 @@ const browserCache=path.join(homedir(),".cache/ms-playwright");
 const fallback=existsSync(browserCache)?readdirSync(browserCache).filter(name=>name.startsWith("chromium_headless_shell-")).sort().reverse().map(name=>path.join(browserCache,name,"chrome-headless-shell-linux64/chrome-headless-shell")).find(existsSync):undefined;
 const configured=process.env.QA_CHROMIUM_EXECUTABLE??process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
 const measurements:unknown[]=[];
+for(const [width,height] of [[1440,900],[390,844],[360,800]] as const)
+ await runPlaywrightLifecycle({lockName:"card-dependencies-qa",timeoutMs:420_000,launchOptions:{headless:true,executablePath:configured&&existsSync(configured)?configured:fallback}},async({browser})=>verifyDependencyCap(browser,width,height,measurements));
 for(const width of [1280,360]) for(const theme of ["light","dark"] as const)
  await runPlaywrightLifecycle({lockName:"card-dependencies-qa",timeoutMs:420_000,launchOptions:{headless:true,executablePath:configured&&existsSync(configured)?configured:fallback}},async({browser})=>verify(browser,width,theme,measurements));
 writeFileSync(path.join(output,"metrics.json"),JSON.stringify(measurements,null,2));
 console.log(JSON.stringify(measurements,null,2));
 
-async function openPage(browser:Browser,width:number,theme:"light"|"dark",postitCards:typeof cards) {
- const context=await browser.newContext({viewport:{width,height:900},colorScheme:theme,reducedMotion:"reduce", locale: koreanLocale });
+async function openPage(browser:Browser,width:number,theme:"light"|"dark",postitCards:typeof cards,height=900) {
+ const context=await browser.newContext({viewport:{width,height},colorScheme:theme,reducedMotion:"reduce", locale: koreanLocale });
  const page=await context.newPage();
  page.setDefaultTimeout(60_000);
  // 서비스 워커가 로드 뒤 페이지를 다시 불러오므로 등록을 막는다. tsx가 함수에 붙이는 __name 보조 함수가 페이지에 없으니 문자열로 넘기고 빈 함수로 채운다.
@@ -277,6 +298,98 @@ async function verifyPasList(browser:Browser,width:number,theme:"light"|"dark") 
  }
  await context.close();
  return {gap:rows.gap,rows:rows.rows,tooltipText};
+}
+
+// 선행 카드가 많은 상세: 4장부터 목록 높이가 행 3개와 네 번째 행의 0.4로 묶이고, 3장 이하는 넘김이 없다(소울앱 CardDependencies와 같은 규칙)
+async function verifyDependencyCap(browser:Browser,width:number,height:number,measurements:unknown[]) {
+ const phase=process.env.QA_SHOT_PHASE??"after";
+ const {context,page}=await openPage(browser,width,"light",capCards as typeof cards,height);
+ const dependencyCards=capDeps.map(item=>queued(item.id,item.number,item.title,[]));
+ const cardJson=(url:string)=>({card:[...capCards,...dependencyCards].find(card=>url.includes(`/api/cards/${card.id}`)),reports:[],questions:[],sessions:[]});
+ await page.route("**/api/cards/deps-cap-*/**",route=>route.fulfill({status:200,json:cardJson(route.request().url())}));
+ await page.route("**/api/cards/deps-cap-*",route=>route.fulfill({status:200,json:cardJson(route.request().url())}));
+ const openDetail=async(id:string)=>{
+  await page.goto(`${base}/v3`);await page.getByTestId("card-home").waitFor();
+  const postit=page.locator(`[data-card-id="${id}"]`);await postit.scrollIntoViewIfNeeded();
+  await postit.locator(".v3-postit-open").click();
+  const detail=page.getByTestId("card-detail");await detail.waitFor();
+  await detail.locator(".v3-card-dependency-row").first().waitFor();
+  return detail;
+ };
+ const measureList=(detail:ReturnType<Page["getByTestId"]>)=>detail.evaluate(root=>{
+  const list=root.querySelector<HTMLElement>(".v3-card-dependency-list")!;
+  const rows=[...list.querySelectorAll<HTMLElement>(".v3-card-dependency-row")];
+  const rects=rows.map(row=>row.getBoundingClientRect());
+  const style=getComputedStyle(list);
+  const padding=parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
+  const rowHeight=rects[0]!.height;
+  const gap=rects.length>1?rects[1]!.top-rects[0]!.bottom:0;
+  const listRect=list.getBoundingClientRect();
+  return {rowCount:rows.length,rowHeight,gap,padding,visibleHeight:list.clientHeight-padding,expectedHeight:(rowHeight+gap)*3+rowHeight*0.4,scrollHeight:list.scrollHeight,clientHeight:list.clientHeight,overflowY:style.overflowY,
+   rowsInside:rects.map(rect=>rect.top>=listRect.top-1&&rect.bottom<=listRect.bottom+1)};
+ });
+
+ {
+  const detail=await openDetail("deps-cap-10");
+  await page.screenshot({path:path.join(output,`cap-10-${width}-${phase}.png`),animations:"disabled"});
+  const before=await measureList(detail);
+  if(before.rowCount!==10)throw new Error(`선행 줄이 10개가 아니다: ${before.rowCount}`);
+  const expected=(before.rowHeight+before.gap)*CAP_ROWS+before.rowHeight*CAP_PEEK;
+  if(Math.abs(before.visibleHeight-expected)>1)throw new Error(`${width}px 선행 목록 보이는 높이 ${before.visibleHeight}가 (행 ${before.rowHeight} + 간격 ${before.gap}) × ${CAP_ROWS} + 행 × ${CAP_PEEK} = ${expected}와 다르다`);
+  if(before.scrollHeight<=before.clientHeight)throw new Error(`${width}px 선행 목록이 목록 안에서 넘기지 않는다: ${JSON.stringify(before)}`);
+  const tabsTop=await detail.locator(".v3-card-tabs").evaluate(el=>el.getBoundingClientRect().top);
+  const rowsLocator=detail.locator(".v3-card-dependency-row");
+  // Tab으로 가려진 행에 들어가면 그 행이 목록 안으로 넘어오고, 초점 고리(링 3px)가 목록 가장자리에 잘리지 않는다
+  const ringClearance=async()=>{
+   await page.waitForTimeout(300);
+   return detail.evaluate(root=>{
+    const list=root.querySelector<HTMLElement>(".v3-card-dependency-list")!,box=list.getBoundingClientRect();
+    const row=document.activeElement as HTMLElement,rect=row.getBoundingClientRect();
+    const spread=Math.max(0,...[...getComputedStyle(row).boxShadow.matchAll(/0px 0px 0px ([\d.]+)px(?! inset)/g)].map(match=>parseFloat(match[1]!)));
+    return {isRow:row.classList.contains("v3-card-dependency-row"),focusVisible:row.matches(":focus-visible"),index:[...list.querySelectorAll(".v3-card-dependency-row")].indexOf(row),spread,
+     top:rect.top-box.top,bottom:box.bottom-rect.bottom,left:rect.left-box.left,right:box.right-rect.right};
+   });
+  };
+  await rowsLocator.nth(1).focus();await page.keyboard.press("Shift+Tab");
+  const firstRing=await ringClearance();
+  const ringFits=(ring:Awaited<ReturnType<typeof ringClearance>>)=>ring.isRow&&ring.focusVisible&&ring.spread>=2&&ring.top>=ring.spread&&ring.left>=ring.spread&&ring.right>=ring.spread;
+  if(firstRing.index!==0||!ringFits(firstRing))throw new Error(`${width}px 첫 행 초점 고리가 없거나 목록에 잘린다: ${JSON.stringify(firstRing)}`);
+  for(let step=0;step<4;step++)await page.keyboard.press("Tab");
+  const hiddenRing=await ringClearance();
+  if(hiddenRing.index!==4||!ringFits(hiddenRing)||hiddenRing.bottom<hiddenRing.spread)throw new Error(`${width}px Tab으로 들어간 가려진 행(5번째)이 목록 안에 온전히 보이지 않는다: ${JSON.stringify(hiddenRing)}`);
+  const last=rowsLocator.last();
+  await last.scrollIntoViewIfNeeded();
+  const after=await measureList(detail);
+  if(!after.rowsInside.at(-1))throw new Error(`${width}px 마지막 선행 줄을 목록 안에서 넘겨도 보이지 않는다: ${JSON.stringify(after)}`);
+  await page.screenshot({path:path.join(output,`cap-10-${width}-${phase}-scrolled.png`),animations:"disabled"});
+  // 창 크기를 바꿔도 그 폭의 행 높이로 상한이 다시 서고 목록 안 스크롤 위치가 남는다
+  const scrollTopBefore=await detail.locator(".v3-card-dependency-list").evaluate(el=>el.scrollTop);
+  await page.setViewportSize({width:width>=768?390:1440,height:width>=768?844:900});
+  const settled=async()=>{const report=await measureList(detail);return {report,expected:(report.rowHeight+report.gap)*CAP_ROWS+report.rowHeight*CAP_PEEK};};
+  let latest=await settled();
+  for(let waited=0;Math.abs(latest.report.visibleHeight-latest.expected)>1&&waited<5_000;waited+=100){await page.waitForTimeout(100);latest=await settled();}
+  const resized=latest.report,resizedExpected=latest.expected;
+  if(Math.abs(resized.visibleHeight-resizedExpected)>1||resized.rowHeight===before.rowHeight)throw new Error(`${width}px에서 창 크기를 바꾼 뒤 선행 목록 높이가 그 폭의 행 높이를 따르지 않는다: ${JSON.stringify({before,resized})}`);
+  const scrollTopResized=await detail.locator(".v3-card-dependency-list").evaluate(el=>el.scrollTop);
+  if(scrollTopBefore<=0||scrollTopResized<=0)throw new Error(`창 크기 변경 뒤 목록 안 스크롤 위치가 사라졌다: ${scrollTopBefore} → ${scrollTopResized}`);
+  await page.setViewportSize({width,height});
+  await page.waitForTimeout(300);
+  await last.scrollIntoViewIfNeeded();
+  const request=page.waitForRequest(req=>/\/api\/cards\/deps-cap-d10(\?|$)/.test(req.url()));
+  await last.click();await request;
+  await page.locator('[data-testid="card-detail"] h1',{hasText:capDeps[9]!.title}).first().waitFor();
+  measurements.push({scene:"cap-10",width,height,tabsTop,...before,lastRowInsideAfterScroll:after.rowsInside.at(-1),firstRing,hiddenRing,resized,scrollTopBefore,scrollTopResized});
+ }
+ {
+  const detail=await openDetail("deps-cap-3");
+  await page.screenshot({path:path.join(output,`cap-3-${width}-${phase}.png`),animations:"disabled"});
+  const report=await measureList(detail);
+  if(report.rowCount!==3)throw new Error(`선행 줄이 3개가 아니다: ${report.rowCount}`);
+  if(report.scrollHeight!==report.clientHeight)throw new Error(`${width}px 선행 3장 목록에 넘김이 있다: ${JSON.stringify(report)}`);
+  if(report.rowsInside.some(inside=>!inside))throw new Error(`${width}px 선행 3장 목록에서 줄이 목록 밖으로 나간다: ${JSON.stringify(report)}`);
+  measurements.push({scene:"cap-3",width,height,...report});
+ }
+ await context.close();
 }
 
 function assertRowsFit(rows:Awaited<ReturnType<typeof measureDependencyRows>>) {
