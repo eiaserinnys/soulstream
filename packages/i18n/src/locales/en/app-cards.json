@@ -77,7 +77,12 @@
   "postit": {
     "pending": "The card is being changed.",
     "assigneeDetail": "{{title}}, assignee details",
-    "noActivity": "No instructions or reports yet."
+    "noActivity": "No instructions or reports yet.",
+    "status": {
+      "blockedQuestion": "Question",
+      "awaiting_verification": "To verify",
+      "review": "Review"
+    }
   },
   "detail": {
     "card": "Card",

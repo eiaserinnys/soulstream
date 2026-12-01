@@ -7,6 +7,7 @@ import { act, render } from '@testing-library/react-native';
 const mockRequireOptionalNativeModule = jest.fn();
 const ExpoModulesCore = require('expo-modules-core');
 
+import { applyLanguage } from '../../i18n/appI18n';
 import { useAuthStore } from '../../store/authStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import {
@@ -176,4 +177,20 @@ test('백그라운드를 거쳐 active로 돌아오면 현재 자격증명을 �
     'https://soul.example',
     'group.me.eiaserinnys.soulstream',
   );
+});
+
+test('앱 언어를 App Group에 쓰고 언어를 바꾸면 다시 쓴 뒤 위젯을 다시 그린다', () => {
+  render(React.createElement(UsageWidgetCredentialSync));
+  expect(nativeModule.setString).toHaveBeenCalledWith('usageWidget.language', 'ko', 'group.me.eiaserinnys.soulstream');
+  nativeModule.setString.mockClear();
+  nativeModule.reloadWidget.mockClear();
+
+  act(() => applyLanguage('ja'));
+
+  const write = nativeModule.setString.mock.calls.findIndex(([key]) => key === 'usageWidget.language');
+  expect(nativeModule.setString.mock.calls[write]).toEqual(['usageWidget.language', 'ja', 'group.me.eiaserinnys.soulstream']);
+  expect(nativeModule.reloadWidget).toHaveBeenCalledWith(USAGE_WIDGET_KIND);
+  expect(nativeModule.setString.mock.invocationCallOrder[write])
+    .toBeLessThan(nativeModule.reloadWidget.mock.invocationCallOrder[nativeModule.reloadWidget.mock.calls.length - 1]);
+  act(() => applyLanguage('ko'));
 });

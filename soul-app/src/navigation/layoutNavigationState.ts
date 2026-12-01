@@ -81,6 +81,7 @@ export type PhoneReadContext = {
   settingsCategory?: string | null;
   folderById?: Record<string, FolderWorkspaceContext>;
   previousLocation?: NormalizedNavigationLocation | null;
+  searchQuery?: string;
 };
 
 type AnyNavState = NavigationState | PartialState<NavigationState>;
@@ -202,7 +203,7 @@ export function readPhoneLocation(
     case 'Feed':
       return { originTab, kind: 'feed' };
     case 'Search':
-      return { originTab, kind: 'search', initialQuery: stringParam(top.params, 'initialQuery') };
+      return { originTab, kind: 'search', initialQuery: context.searchQuery ?? stringParam(top.params, 'initialQuery') };
     case 'Chat': {
       const sessionId = stringParam(top.params, 'sessionId') ?? '';
       const previous = context.previousLocation;

@@ -1,0 +1,8 @@
+{
+  "ios": {
+    "NSMicrophoneUsageDescription": "使用录音功能需要麦克风访问权限。",
+    "NSCameraUsageDescription": "允许 Soulstream 访问你的相机",
+    "NSPhotoLibraryUsageDescription": "允许 Soulstream 访问你的照片",
+    "NSFaceIDUsageDescription": "允许 Soulstream 访问你的 Face ID 生物识别数据。"
+  }
+}

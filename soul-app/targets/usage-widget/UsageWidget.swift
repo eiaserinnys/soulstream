@@ -6,19 +6,23 @@ struct UsageWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: UsageWidgetEntry
 
+    private var strings: UsageWidgetStrings {
+        .current
+    }
+
     var body: some View {
         Group {
             switch entry.state {
             case .credentialsMissing:
                 statusView(
-                    title: "앱에서 로그인 필요",
-                    detail: "앱을 열고 로그인하면 위젯에 연결됩니다.",
+                    title: strings.signInTitle,
+                    detail: strings.signInDetail,
                     icon: "person.crop.circle.badge.exclamationmark"
                 )
             case .serverPending:
                 statusView(
-                    title: "서버 대기 중",
-                    detail: "사용량 서버가 준비되면 자동으로 갱신됩니다.",
+                    title: strings.serverPendingTitle,
+                    detail: strings.serverPendingDetail,
                     icon: "clock.badge.exclamationmark"
                 )
             case .connectionError:
@@ -26,8 +30,8 @@ struct UsageWidgetView: View {
                     content(node, connectionError: true)
                 } else {
                     statusView(
-                        title: "연결 오류",
-                        detail: "마지막 성공 데이터가 아직 없습니다.",
+                        title: strings.connectionErrorTitle,
+                        detail: strings.connectionErrorDetail,
                         icon: "wifi.exclamationmark"
                     )
                 }
@@ -36,8 +40,8 @@ struct UsageWidgetView: View {
                     content(node, connectionError: false)
                 } else {
                     statusView(
-                        title: "서버 대기 중",
-                        detail: "첫 사용량 수집을 기다리고 있습니다.",
+                        title: strings.serverPendingTitle,
+                        detail: strings.firstCollectionDetail,
                         icon: "clock"
                     )
                 }
@@ -51,8 +55,10 @@ struct UsageWidgetView: View {
 
     private func statusView(title: String, detail: String, icon: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("주간 사용량", systemImage: icon)
+            Label(strings.title, systemImage: icon)
                 .font(.headline)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             Spacer()
             Text(title)
                 .font(.subheadline)
@@ -100,11 +106,7 @@ struct UsageWidgetView: View {
     }
 
     private func updatedText(_ node: UsageSummaryNode, connectionError: Bool) -> some View {
-        Text(
-            connectionError
-                ? "연결 오류 · " + updatedLabel(node.fetchedAt, stale: true)
-                : updatedLabel(node.fetchedAt, stale: node.stale)
-        )
+        Text(updatedLabel(node.fetchedAt, stale: node.stale, connectionError: connectionError))
         .font(.caption2)
         .foregroundStyle(.tertiary)
         .lineLimit(1)
@@ -143,7 +145,7 @@ struct UsageWidgetView: View {
 
             if node.gauges.isEmpty {
                 Spacer()
-                Text("표시할 주간 한도가 없습니다.")
+                Text(strings.noLimits)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -187,19 +189,21 @@ struct UsageWidgetView: View {
         }
     }
 
-    private func updatedLabel(_ value: String?, stale: Bool) -> String {
+    private func updatedLabel(_ value: String?, stale: Bool, connectionError: Bool) -> String {
+        let language = UsageWidgetLanguage.current
+        let waiting = connectionError ? language.strings.offlineWaiting : language.strings.waitingForUpdate
         guard let value else {
-            return "갱신 대기 중"
+            return waiting
         }
         let preciseISO = ISO8601DateFormatter()
         preciseISO.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         guard let date = preciseISO.date(from: value) ?? ISO8601DateFormatter().date(from: value) else {
-            return "갱신 대기 중"
+            return waiting
         }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ko_KR")
-        formatter.dateFormat = "M/d HH:mm 갱신"
-        return (stale ? "마지막 " : "") + formatter.string(from: date)
+        let template = connectionError
+            ? language.strings.offline
+            : stale ? language.strings.lastUpdated : language.strings.updated
+        return template.filling(["time": language.updateTime(from: date)])
     }
 }
 
@@ -212,8 +216,8 @@ struct UsageWidget: Widget {
         ) { entry in
             UsageWidgetView(entry: entry)
         }
-        .configurationDisplayName("주간 사용량")
-        .description("노드별 Claude·Fable·Codex·Antigravity 주간 사용량을 표시합니다.")
+        .configurationDisplayName("Weekly usage")
+        .description("Shows weekly Claude·Fable·Codex·Antigravity usage by node.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
