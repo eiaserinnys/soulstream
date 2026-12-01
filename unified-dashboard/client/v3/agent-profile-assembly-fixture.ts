@@ -13,6 +13,16 @@ export const assemblyAgents = [
   { id: "node-sample", name: "노드 전용 검수 프로필", backend: "codex", source: "yaml" },
 ];
 
+export const assemblyToolLimits = {
+  allowed_tools: [] as string[],
+  disallowed_tools: [
+    "mcp__soulstream__create_remote_agent_session",
+    "Write(//home/eias/haniel-root/workspace/.local/tmp/**)",
+    ...Array.from({ length: 38 }, (_, index) => `mcp__sample_review_server__list_claude_background_tasks_${index + 1}`),
+  ],
+  claude_permission_mode: "dontAsk",
+};
+
 const titles: Record<string, string> = {
   [ids[0]!]: "공통 지침과 아주 긴 제목이 화면에서 잘리지 않고 안전하게 표시되는지 확인하는 검수용 소스",
   [ids[1]!]: "스킬 목록", [ids[2]!]: "조건부 지침", [ids[3]!]: "실패 소스", [ids[4]!]: "프로필 지침", [skillId]: "검수 스킬",

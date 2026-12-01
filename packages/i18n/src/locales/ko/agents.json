@@ -26,7 +26,20 @@
     "aliasPreset": "별칭 프리셋",
     "inheritPreset": "기본값 상속",
     "save": "프로필 저장",
-    "saveError": "프로필 저장에 실패했습니다."
+    "saveError": "프로필 저장에 실패했습니다.",
+    "toolLimit": {
+      "title": "도구 제한",
+      "scope": "Claude는 세 칸이 모두 걸립니다. Gemini는 권한 모드가 dontAsk일 때만 걸리고, Codex는 MCP 도구 금지와 Bash 항목만, OpenCode는 소울스트림 MCP 도구 금지만 걸립니다. 노드 설정 따름이면 각 노드의 agents.yaml 값이 걸립니다. 바꾼 값은 새 세션부터 걸립니다.",
+      "allowed": "허용 도구",
+      "disallowed": "금지 도구",
+      "permissionMode": "권한 모드",
+      "followNode": "노드 설정 따름",
+      "custom": "직접 정함",
+      "add": "도구 추가",
+      "addTo": "{{list}}: 도구 추가",
+      "item": "{{list}} {{number}}",
+      "deleteItem": "{{item}} 삭제"
+    }
   },
   "portrait": {
     "saved": "초상화를 저장했습니다.",

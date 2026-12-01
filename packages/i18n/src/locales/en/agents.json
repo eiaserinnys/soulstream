@@ -26,7 +26,20 @@
     "aliasPreset": "Alias preset",
     "inheritPreset": "Inherit default",
     "save": "Save profile",
-    "saveError": "Couldn't save the profile."
+    "saveError": "Couldn't save the profile.",
+    "toolLimit": {
+      "title": "Tool limits",
+      "scope": "All three fields apply to Claude. Gemini applies them only when the permission mode is dontAsk, Codex applies only MCP tool denials and Bash entries, and OpenCode applies only Soulstream MCP tool denials. When following node settings, each node's agents.yaml value applies. Changes take effect in new sessions.",
+      "allowed": "Allowed tools",
+      "disallowed": "Denied tools",
+      "permissionMode": "Permission mode",
+      "followNode": "Follow node settings",
+      "custom": "Set here",
+      "add": "Add tool",
+      "addTo": "{{list}}: Add tool",
+      "item": "{{list}} {{number}}",
+      "deleteItem": "Delete {{item}}"
+    }
   },
   "portrait": {
     "saved": "Portrait saved.",

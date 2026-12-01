@@ -26,7 +26,20 @@
     "aliasPreset": "别名预设",
     "inheritPreset": "继承默认值",
     "save": "保存配置",
-    "saveError": "配置保存失败。"
+    "saveError": "配置保存失败。",
+    "toolLimit": {
+      "title": "工具限制",
+      "scope": "三项设置对 Claude 全部生效。Gemini 仅在权限模式为 dontAsk 时生效，Codex 仅应用 MCP 工具禁用和 Bash 条目，OpenCode 仅应用 Soulstream MCP 工具禁用。跟随节点设置时，使用各节点 agents.yaml 中的值。修改将在新会话中生效。",
+      "allowed": "允许的工具",
+      "disallowed": "禁用的工具",
+      "permissionMode": "权限模式",
+      "followNode": "跟随节点设置",
+      "custom": "直接指定",
+      "add": "添加工具",
+      "addTo": "{{list}}：添加工具",
+      "item": "{{list}} {{number}}",
+      "deleteItem": "删除{{item}}"
+    }
   },
   "portrait": {
     "saved": "头像已保存。",
