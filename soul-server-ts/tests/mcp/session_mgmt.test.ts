@@ -28,7 +28,7 @@ import type {
   TaskManager,
 } from "../../src/task/task_manager.js";
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
-import { createSourceWithPendingRefresh } from "../helpers/controllable_agent_profile_source.js";
+import { createSourceWithOutage, createSourceWithPendingRefresh } from "../helpers/controllable_agent_profile_source.js";
 
 const openClients: Client[] = [];
 const openServers: Awaited<ReturnType<typeof buildServer>>[] = [];
@@ -718,29 +718,55 @@ describe("agent profile backend boundary", () => {
 
     expect(result.isError).not.toBe(true);
     expect(resolveForNewSession).toHaveBeenCalledTimes(1);
-    expect(resolveForNewSession).toHaveBeenCalledWith("codex-default");
+    expect(resolveForNewSession).toHaveBeenCalledWith("codex-default", 30_000);
     expect(list).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["요청이 떠 있는 뒤에 바뀐 값으로", true, ["New"]],
-    ["orch가 답하지 않으면 메모리 값으로", false, ["Old"]],
-  ])("create_agent_session은 %s 세션을 만든다", async (_case, answers, allowedTools) => {
+  it("T5 create_agent_session은 요청이 떠 있는 뒤에 바뀐 값으로 세션을 만든다", async () => {
     const { source, releasePendingRefresh } = await createSourceWithPendingRefresh();
     const runtime = makeRuntime(queuedIntervention, undefined, [codexAgent]);
     runtime.agentProfileSource = source;
     const client = await createClient(runtime);
-    if (answers) setTimeout(releasePendingRefresh, 50);
-    const startedAt = Date.now();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const creating = client.callTool({ name: "create_agent_session", arguments: { agent_id: "codex-default", prompt: "hi" } });
+      releasePendingRefresh();
+      const result = await creating;
+      expect(result.isError).not.toBe(true);
+      expect(runtime.createTask.mock.calls[0]?.[0].agentProfileSnapshot?.allowed_tools).toEqual(["New"]);
+    } finally { vi.useRealTimers(); }
+  });
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: { agent_id: "codex-default", prompt: "hi" },
-    });
-
-    expect(result.isError).not.toBe(true);
-    expect(Date.now() - startedAt).toBeLessThan(4_000);
-    expect(runtime.createTask.mock.calls[0]?.[0].agentProfileSnapshot?.allowed_tools).toEqual(allowedTools);
+  it.each([
+    ["T1 두 번 실패한 뒤 재시도", "recover"],
+    ["T2 30초 동안 실패하면 캐시를 쓰지 않음", "fail"],
+    ["T3 응답 없는 요청을 30초에 중단", "hang"],
+  ] as const)("create_agent_session %s", async (_name, mode) => {
+    const { source, firstAttempt, attempts } = await createSourceWithOutage(mode);
+    const runtime = makeRuntime(queuedIntervention, undefined, [codexAgent]);
+    runtime.agentProfileSource = source;
+    const client = await createClient(runtime);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const started = Date.now();
+      const creating = client.callTool({ name: "create_agent_session", arguments: { agent_id: "codex-default", prompt: "hi" } });
+      await firstAttempt;
+      for (let i = 0; i < (mode === "recover" ? 29 : 31); i++) {
+        await vi.advanceTimersByTimeAsync(1_000);
+        for (let j = 0; j < 5; j++) await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+      const result = await creating;
+      if (mode === "recover") {
+        expect(attempts()).toBe(3);
+        expect(result.isError).not.toBe(true);
+        expect(runtime.createTask.mock.calls[0]?.[0].agentProfileSnapshot?.allowed_tools).toEqual(["New"]);
+      } else {
+        expect(result).toMatchObject({ isError: true, structuredContent: { error: { code: "AGENT_PROFILE_UNAVAILABLE" }, details: { retryable: true, waited_ms: 30_000 } } });
+        expect(Date.now() - started).toBeLessThanOrEqual(31_000);
+        expect(runtime.createTask).not.toHaveBeenCalled();
+        expect(runtime.startNewExecution).not.toHaveBeenCalled();
+      }
+    } finally { vi.useRealTimers(); }
   });
 
   it("create_agent_session은 잘못된 preset에 조회 도구와 현재 node 힌트를 제공", async () => {

@@ -19,7 +19,7 @@ const ReasoningEffortToolSchema = z.enum(
 );
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
-import type { AgentProfileResolution } from "../../agent_profile_source.js";
+import { AgentProfileUnavailableError, LOCAL_NEW_SESSION_PROFILE_WAIT_MS, type AgentProfileResolution } from "../../agent_profile_source.js";
 import { UnknownModelPresetError } from "@soulstream/model-catalog";
 import { resolveDelegatedFolderId } from "../../session_folder_fallback.js";
 import { resolveStructuralCallerSessionId } from "../../task/delegation_relationship.js";
@@ -97,14 +97,16 @@ export function registerSessionMgmtTools(
       let agent: AgentProfile | undefined;
       let resolvedAgentId: string;
       if (runtime.agentProfileSource) {
-        if (agent_id !== undefined) {
-          resolvedAgentId = agent_id;
-          agentResolution = await runtime.agentProfileSource.resolveForNewSession(agent_id);
-        } else {
-          agentResolution = await runtime.agentProfileSource.resolveForNewSession();
-          if (!agentResolution) return errorResult("등록된 agent가 없습니다");
-          resolvedAgentId = agentResolution.profile.id;
+        try {
+          agentResolution = await runtime.agentProfileSource.resolveForNewSession(agent_id, LOCAL_NEW_SESSION_PROFILE_WAIT_MS);
+        } catch (error) {
+          const result = errorResultFromError(error);
+          return error instanceof AgentProfileUnavailableError
+            ? { ...result, structuredContent: { ...result.structuredContent, error: { code: error.code, message: error.message, details: error.details } } }
+            : result;
         }
+        if (agent_id === undefined && !agentResolution) return errorResult("등록된 agent가 없습니다");
+        resolvedAgentId = agent_id ?? agentResolution!.profile.id;
         agent = agentResolution?.profile;
       } else {
         const firstAgent = runtime.agentRegistry.list()[0];

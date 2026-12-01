@@ -22,7 +22,8 @@ import type { TaskExecutor } from "../task/task_executor.js";
 import { isActiveTaskStatus, type CallerInfo, type SessionCreationWarning, type Task } from "../task/task_models.js";
 import type { DeliveryIntent } from "@soulstream/wire-schema/session-delivery";
 import { resolveModelPresetSelection } from "../task/task_model_preset.js";
-import type { NewSessionAgentProfileSource } from "../agent_profile_source.js";
+import { AgentProfileUnavailableError, ORCH_NEW_SESSION_PROFILE_WAIT_MS, type NewSessionAgentProfileSource } from "../agent_profile_source.js";
+import { CommandDispatchError } from "./command_family.js";
 import type { PurposeDecisionCommand, PurposeDecisionRunner } from "../card-orchestration/purpose_runner.js";
 
 export interface OrchestrationWorkerAdmission {
@@ -347,9 +348,15 @@ export class TaskRuntimeCommands {
       const profile = this.requireAgent(profileId);
       return { profile, hasDbPortrait: false, fromSource: false };
     }
-    const resolved = options.awaitCentral
-      ? await this.deps.agentProfileSource.resolveForNewSession(profileId)
-      : await this.deps.agentProfileSource.resolve(profileId);
+    let resolved;
+    try {
+      resolved = options.awaitCentral
+        ? await this.deps.agentProfileSource.resolveForNewSession(profileId, ORCH_NEW_SESSION_PROFILE_WAIT_MS)
+        : await this.deps.agentProfileSource.resolve(profileId);
+    } catch (error) {
+      if (error instanceof AgentProfileUnavailableError) throw new CommandDispatchError(error.message, error.code, error.details);
+      throw error;
+    }
     if (!resolved) throw new UnknownAgentProfileError(profileId);
     return {
       profile: resolved.profile,
