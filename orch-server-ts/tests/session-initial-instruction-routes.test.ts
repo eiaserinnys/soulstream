@@ -113,6 +113,38 @@ describe("POST /api/sessions initial_instruction contract", () => {
     expect(command).not.toHaveProperty("initial_instruction");
   });
 
+  it.each([
+    {
+      language: "en",
+      wait: "Review the current state of work, then wait for the user’s next instruction.",
+      lead: "Review the current state of work, then carry out the user’s next instruction.",
+    },
+    {
+      language: "ja",
+      wait: "業務の状況を把握してから、ユーザーの次の指示を待ってください。",
+      lead: "業務の状況を把握してから、ユーザーの次の指示を実行してください。",
+    },
+    {
+      language: "zh-Hans",
+      wait: "请先了解当前工作情况，再等待用户的下一条指示。",
+      lead: "请先了解当前工作情况，再执行用户的下一条指示。",
+    },
+    { language: undefined, wait: WAIT_FOR_INSTRUCTION_PROMPT, lead: EXECUTE_INSTRUCTION_PROMPT },
+    { language: "ko", wait: WAIT_FOR_INSTRUCTION_PROMPT, lead: EXECUTE_INSTRUCTION_PROMPT },
+    { language: "fr", wait: WAIT_FOR_INSTRUCTION_PROMPT, lead: EXECUTE_INSTRUCTION_PROMPT },
+  ])("uses the $language install language for the wait sentence and the lead", async ({ language, wait, lead }) => {
+    const empty = await createSession({ initial_instruction: " " }, language);
+    expect(empty.response.statusCode).toBe(201);
+    expect(empty.command).toMatchObject({ type: "create_session", prompt: wait });
+
+    const instructed = await createSession({ initial_instruction: "  show the summary  " }, language);
+    expect(instructed.response.statusCode).toBe(201);
+    expect(instructed.command).toMatchObject({ type: "create_session", prompt: `${lead}\nshow the summary` });
+
+    const legacy = await createSession({ prompt: "legacy prompt" }, language);
+    expect(legacy.command).toMatchObject({ type: "create_session", prompt: "legacy prompt" });
+  });
+
   it.each(["en", "ja", "zh-Hans"])("hides the %s first message of a new persistent session", async (language) => {
     const catalog = repositoryModelCatalog();
     const service = new PersistentSessionSettingsService({

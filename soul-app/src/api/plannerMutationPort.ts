@@ -138,7 +138,8 @@ export function createPlannerMutationPort(api: PlannerMutationApi) {
 
     createFolderSession: async (input: {
       folder: PlannerFolder;
-      prompt: string;
+      prompt?: string;
+      initialInstruction?: string;
       nodeId?: string;
       agentId?: string;
       modelPreset?: string;
@@ -150,7 +151,9 @@ export function createPlannerMutationPort(api: PlannerMutationApi) {
     }) => {
       const folderId = requirePlannerFolderId(input.folder);
       return api.createSession({
-        prompt: requiredText(input.prompt, 'app-planner:error.promptRequired'),
+        ...(input.initialInstruction === undefined
+          ? { prompt: requiredText(input.prompt ?? '', 'app-planner:error.promptRequired') }
+          : { initialInstruction: input.initialInstruction }),
         ...(input.nodeId ? { nodeId: input.nodeId } : {}),
         ...(input.agentId ? { agentId: input.agentId } : {}),
         ...(input.modelPreset ? { modelPreset: input.modelPreset } : {}),

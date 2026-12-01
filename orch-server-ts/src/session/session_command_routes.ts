@@ -63,7 +63,7 @@ export type SessionCommandRouteOptions = {
   nodeCredentials: NodeCredentialResolver | null;
   /** Session folder ACL for the HTTP handlers only (not `POST /api/sessions`). */
   accessProvider?: SessionRequestAccessGuard;
-  /** SOULSTREAM_INSTALL_LANGUAGE: language of the lead put before an initial instruction. */
+  /** SOULSTREAM_INSTALL_LANGUAGE: language of the lead put before an initial instruction and of the wait sentence sent for an empty one. */
   installLanguage?: string;
 };
 
@@ -80,9 +80,6 @@ const RESPOND_ACK_ERROR_HTTP_STATUS: Readonly<Record<string, number>> = {
   INPUT_REQUEST_ALREADY_RESPONDED: 422,
   INPUT_RESPONSE_NOT_SUPPORTED: 422,
 };
-
-const WAIT_FOR_INSTRUCTION_PROMPT =
-  "업무 현황을 파악한 후, 사용자의 다음 지시를 대기해주세요.";
 
 export function registerSessionCommandRoutes(
   app: FastifyInstance,
@@ -558,10 +555,11 @@ function resolveCreateSessionPrompt(
       return { error: "initial_instruction must be a string" };
     }
     const initialInstruction = body.initial_instruction.trim();
+    const message = persistentFirstMessage(installLanguage);
     return {
       prompt: initialInstruction.length === 0
-        ? WAIT_FOR_INSTRUCTION_PROMPT
-        : `${persistentFirstMessage(installLanguage).lead}\n${initialInstruction}`,
+        ? message.wait
+        : `${message.lead}\n${initialInstruction}`,
     };
   }
   return typeof body.prompt === "string"

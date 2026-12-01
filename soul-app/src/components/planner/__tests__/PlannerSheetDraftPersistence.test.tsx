@@ -422,7 +422,7 @@ test('승계 시트는 기존 첨부 UI로 고른 경로를 첫 세션 생성 �
   await act(async () => { fireEvent.press(screen.getByLabelText('세션 시작')); });
 
   expect(mockCreateFolderSession).toHaveBeenCalledWith(expect.objectContaining({
-    prompt: expect.stringContaining('이미지를 보고 시작해'),
+    initialInstruction: expect.stringContaining('이미지를 보고 시작해'),
     attachmentPaths: ['/uploads/image-a.png'],
   }));
   expect(onCreated).toHaveBeenCalledWith('session-new');
