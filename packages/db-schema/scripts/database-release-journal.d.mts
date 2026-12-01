@@ -1,5 +1,5 @@
 import type postgres from "postgres";
-import type { DatabaseReleaseAuthority, SystemctlShow } from "./database-release-installer.mjs";
+import type { DatabaseReleaseAuthority, PortOpen, SystemctlShow } from "./database-release-installer.mjs";
 export const DATABASE_RELEASE_SCHEMA_VERSION: "soulstream.database-release.v1";
 export interface DatabaseInventory {
   relation_count: number;
@@ -40,5 +40,5 @@ export function classifyLedgerReconciliation(journal: Record<string, unknown>, p
 export function inspectUserObjectInventory(sql: postgres.Sql): Promise<Required<DatabaseInventory>>;
 export function fingerprintInventory(inventory: DatabaseInventory): string;
 export function assertDatabaseReleaseIdentity<T extends DatabaseReleaseJournal>(journal: T, identity: Record<string, unknown>): T;
-export function assertDatabaseReleaseApplyGate(options: { env: NodeJS.ProcessEnv; operation: string; plan: DatabasePlan; inventory: DatabaseInventory; authority?: DatabaseReleaseAuthority; systemctlShow?: SystemctlShow }): Promise<DatabaseReleaseJournal>;
+export function assertDatabaseReleaseApplyGate(options: { env: NodeJS.ProcessEnv; operation: string; plan: DatabasePlan; inventory: DatabaseInventory; authority?: DatabaseReleaseAuthority; systemctlShow?: SystemctlShow; platform?: NodeJS.Platform | string; portOpen?: PortOpen }): Promise<DatabaseReleaseJournal>;
 export function releaseJournalDirectory(env?: NodeJS.ProcessEnv): string;

@@ -48,7 +48,7 @@ export interface DatabaseReleaseOptions {
   sql?: import("postgres").Sql;
   inventoryRead?: () => Promise<import("./database-release-journal.mjs").DatabaseInventory>;
   planRead?: () => Promise<import("./database-release-journal.mjs").DatabasePlan>;
-  migrationRun?: (mode: string, options: { env: NodeJS.ProcessEnv; sql?: import("postgres").Sql | null; journalPath?: string; authority?: import("./database-release-installer.mjs").DatabaseReleaseAuthority; systemctlShow?: import("./database-release-installer.mjs").SystemctlShow }) => Promise<unknown>;
+  migrationRun?: (mode: string, options: { env: NodeJS.ProcessEnv; sql?: import("postgres").Sql | null; journalPath?: string; authority?: import("./database-release-installer.mjs").DatabaseReleaseAuthority; systemctlShow?: import("./database-release-installer.mjs").SystemctlShow; platform?: NodeJS.Platform | string; portOpen?: import("./database-release-installer.mjs").PortOpen }) => Promise<unknown>;
   subphase?: string;
   childCommand?: string[];
   manifestMigration?: unknown;
@@ -58,6 +58,8 @@ export interface DatabaseReleaseOptions {
   platform?: NodeJS.Platform | string;
   /** Test seam for the installer live unit check. Defaults to the absolute systemctl. */
   systemctlShow?: import("./database-release-installer.mjs").SystemctlShow;
+  /** Test seam for the Windows installer live port check. Defaults to a loopback connect. */
+  portOpen?: import("./database-release-installer.mjs").PortOpen;
   afterApplyCommit?: () => void | Promise<void>;
   subphaseRun?: (command: string[], env: NodeJS.ProcessEnv, timeoutMs: number) => void | Promise<void>;
   timeoutMs?: number;

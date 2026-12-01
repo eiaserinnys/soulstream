@@ -437,6 +437,8 @@ export async function assertDatabaseReleaseApplyGate({
   inventory,
   authority,
   systemctlShow,
+  platform,
+  portOpen,
 }) {
   const path = databaseReleaseJournalPath(env);
   const journal = await readDatabaseReleaseJournal(path);
@@ -458,7 +460,10 @@ export async function assertDatabaseReleaseApplyGate({
     await assertInstallerQuiescence({
       operation: journal.operation,
       services: journal.affected_services,
+      env,
+      platform,
       systemctlShow,
+      portOpen,
     });
   } else if (requiresQuiescence(journal)) {
     const evidence = await readHanielReleaseEvidence({ env, journal, phase: "apply" });
