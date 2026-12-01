@@ -787,7 +787,7 @@ describe("AgentProfileEditorTab", () => {
     stubProfiles([profile]);
     await renderEditor();
 
-    expect(document.body.textContent).toContain("Claude는 세 칸이 모두 걸립니다. Gemini는 권한 모드가 dontAsk일 때만 걸리고, Codex는 MCP 도구 금지와 셸 명령 규칙만, OpenCode는 소울스트림 MCP 도구 금지만 걸립니다. 바꾼 값은 새 세션부터 걸립니다.");
+    expect(document.body.textContent).toContain("Claude는 세 칸이 모두 걸립니다. Gemini는 권한 모드가 dontAsk일 때만 걸리고, Codex는 MCP 도구 금지와 Bash 항목만, OpenCode는 소울스트림 MCP 도구 금지만 걸립니다. 노드 설정 따름이면 각 노드의 agents.yaml 값이 걸립니다. 바꾼 값은 새 세션부터 걸립니다.");
   });
 
   async function renderEditor(edit = true) {

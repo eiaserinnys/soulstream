@@ -6,10 +6,10 @@ import { expect, test, type Locator, type Page } from "./test";
 const output = path.resolve("../.local/tool-limits-shots");
 const WIDTHS = [1440, 360] as const;
 
-async function open(page: Page, width: number, theme: "dark" | "light" = "dark") {
+async function open(page: Page, width: number, theme: "dark" | "light" = "dark", sample: "worst" | "follow-node" = "worst") {
   await openSettings(page, { width, height: 900, theme, category: "에이전트 프로필" });
   const url = new URL(page.url());
-  url.searchParams.set("toolLimits", "worst");
+  url.searchParams.set("toolLimits", sample);
   await page.goto(url.toString());
   await page.getByRole("button", { name: "에이전트 프로필", exact: true }).click();
   await page.getByRole("tab", { name: "편집" }).click();
@@ -29,6 +29,19 @@ const exact = (section: Locator, name: string) => section.getByLabel(name, { exa
 const addButton = (section: Locator, list: string) => section.getByRole("button", { name: `${list}: 도구 추가`, exact: true });
 const alignTop = (target: Locator) => target.evaluate(element => element.scrollIntoView({ block: "start" }));
 const alignBottom = (target: Locator) => target.evaluate(element => element.scrollIntoView({ block: "end" }));
+
+const measureRows = (section: Locator, list: string) => toolInputs(section, list).evaluateAll(inputs => inputs.map((input, index) => {
+  const remove = document.querySelector(`button[aria-label="${input.getAttribute("aria-label")} 삭제"]`)!;
+  const row = remove.parentElement!.getBoundingClientRect();
+  const box = input.getBoundingClientRect();
+  const button = remove.getBoundingClientRect();
+  return {
+    rowHeight: row.height,
+    inputHeight: box.height,
+    centerDelta: Math.abs((button.top + button.bottom) / 2 - (box.top + box.bottom) / 2),
+    pitch: inputs[index + 1] ? inputs[index + 1]!.getBoundingClientRect().top - box.top : null,
+  };
+}));
 
 async function measure(section: Locator) {
   return section.evaluate(root => {
@@ -70,7 +83,7 @@ async function measure(section: Locator) {
 function expectInside(result: Awaited<ReturnType<typeof measure>>) {
   expect(result.document).toBeLessThanOrEqual(result.viewport);
   expect(result.scroller.scrollWidth).toBeLessThanOrEqual(result.scroller.clientWidth);
-  expect(result.notes).toHaveLength(2);
+  expect(result.notes).toHaveLength(1);
   for (const item of [...result.controls, ...result.notes]) {
     expect(item.left).toBeGreaterThanOrEqual(result.editor.left - 0.5);
     expect(item.right).toBeLessThanOrEqual(Math.min(result.editor.right, result.viewport) + 0.5);
@@ -88,7 +101,7 @@ for (const width of WIDTHS) {
     test(`tool limits worst data ${width} ${theme}`, async ({ page }) => {
       const section = await open(page, width, theme);
       await expect(section.getByRole("heading", { name: "도구 제한", exact: true })).toBeVisible();
-      await expect(section).toContainText("Codex는 MCP 도구 금지와 셸 명령 규칙만");
+      await expect(section).toContainText("Codex는 MCP 도구 금지와 Bash 항목만");
       await expect(exact(section, "허용 도구")).toHaveText("직접 정함");
       await expect(toolInputs(section, "허용 도구")).toHaveCount(0);
       await expect(exact(section, "금지 도구")).toHaveText("직접 정함");
@@ -96,11 +109,29 @@ for (const width of WIDTHS) {
       await expect(exact(section, "권한 모드")).toHaveText("dontAsk");
       await alignTop(section);
       expectInside(await measure(section));
+      await expect(section.locator("p").first()).toHaveCSS("word-break", "keep-all");
+      const listRows = await measureRows(section, "금지 도구");
+      expect(listRows.filter(row => Math.abs(row.rowHeight - row.inputHeight) > 0.1), "줄 높이 = 입력 높이").toHaveLength(0);
+      expect(listRows.filter(row => row.centerDelta > 1), "삭제 단추와 입력의 세로 가운데 차 1px 이하").toHaveLength(0);
       await capture(page, `tool-limits-top-${width}-${theme}`);
       await alignBottom(section);
       await capture(page, `tool-limits-bottom-${width}-${theme}`);
     });
   }
+}
+
+for (const width of WIDTHS) {
+  test(`tool limits follow node default ${width}`, async ({ page }) => {
+    const section = await open(page, width, "dark", "follow-node");
+    for (const name of ["허용 도구", "금지 도구", "권한 모드"]) await expect(exact(section, name)).toHaveText("노드 설정 따름");
+    const aliases = section.locator("xpath=preceding-sibling::section[1]");
+    const save = page.getByRole("button", { name: "프로필 저장" });
+    await alignBottom(save);
+    await expect(aliases).toBeInViewport();
+    await expect(section.getByRole("heading", { name: "도구 제한", exact: true })).toBeInViewport();
+    await expect(save).toBeInViewport();
+    await capture(page, `tool-limits-follow-node-${width}-dark`);
+  });
 }
 
 test("tool limits focus, keyboard, failure and resize", async ({ page }) => {
@@ -155,6 +186,8 @@ test("tool limits focus, keyboard, failure and resize", async ({ page }) => {
     dialogs.push([`고르기 팝업 「권한 모드」 (${width}, 허용·금지 도구 고르기도 같은 부품)`, "Enter 또는 누름", "고른 값(plan)", "강조한 값을 고르고 닫음", "팝업만 닫힘, 설정 창 유지", "고르기 단추"]);
 
     await alignTop(section);
+    const row = (await measureRows(section, "금지 도구"))[0]!;
+    rows.push([`목록 줄 간격 (${width})`, "통과", `줄 높이 ${row.rowHeight}px, 입력 높이 ${row.inputHeight}px, 삭제 단추와 입력의 세로 가운데 차 ${row.centerDelta}px, 다음 줄까지 ${row.pitch}px`]);
     const geometry = await measure(section);
     expectInside(geometry);
     const inputs = geometry.controls.filter(control => control.kind === "input");
@@ -220,6 +253,6 @@ ${table(["대상", "여는 법", "첫 초점", "Enter", "Esc", "닫은 뒤 초�
 ## 실행 명령과 산출물 경로
 
 - 실행: \`cd unified-dashboard && corepack pnpm exec playwright test --config playwright.agent-profile-assembly.config.ts e2e/agent-profile-assembly-tool-limits.e2e.ts\`
-- 산출물: 워크트리 \`.local/tool-limits-shots/\`(tool-limits-top·bottom-{1440,360}-{dark,light}.png, tool-limits-save-failure-{1440,360}-dark.png, operations.md)
+- 산출물: 워크트리 \`.local/tool-limits-shots/\`(tool-limits-top·bottom-{1440,360}-{dark,light}.png, tool-limits-save-failure-{1440,360}-dark.png, tool-limits-follow-node-{1440,360}-dark.png, operations.md)
 `);
 });

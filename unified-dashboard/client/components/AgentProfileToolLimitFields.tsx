@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@seosoyoung/soul-ui";
+import { Button, cn } from "@seosoyoung/soul-ui";
 
-import { LabeledInput } from "./AgentAtomContextFields";
+import { inputClassName } from "./AgentAtomContextFields";
 import { CatalogSelectionField } from "./CatalogSelectionField";
 
 /** 값 목록의 정본은 packages/agent-profile-contract의 CLAUDE_PERMISSION_MODES이고, 편집 탭 시험이 같은지 확인한다. */
@@ -40,7 +40,7 @@ export function AgentProfileToolLimitFields({ value, onChange }: {
   const followNode = t("agents.profile.toolLimit.followNode");
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">{t("agents.profile.toolLimit.scope")}</p>
+      <p className="break-keep text-xs text-muted-foreground [overflow-wrap:anywhere]">{t("agents.profile.toolLimit.scope")}</p>
       <ToolListField
         label={t("agents.profile.toolLimit.allowed")}
         items={value.allowed_tools}
@@ -57,7 +57,6 @@ export function AgentProfileToolLimitFields({ value, onChange }: {
         options={[{ value: "", label: followNode }, ...PERMISSION_MODES.map((mode) => ({ value: mode, label: mode }))]}
         onValueChange={(mode) => onChange({ claude_permission_mode: mode || null })}
       />
-      <p className="text-xs text-muted-foreground">{t("agents.profile.toolLimit.followNodeHelp")}</p>
     </div>
   );
 }
@@ -117,13 +116,14 @@ function ToolListField({ label, items, onChange }: {
             {items.map((item, index) => {
               const itemLabel = t("agents.profile.toolLimit.item", { list: label, number: index + 1 });
               return (
-                <div key={index} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                  <LabeledInput
-                    label={itemLabel}
+                <div key={index} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+                  <input
+                    aria-label={itemLabel}
+                    className={cn(inputClassName, "mt-0")}
                     value={item}
-                    onChange={(next) => onChange(items.map((current, row) => row === index ? next : current))}
+                    onChange={(event) => onChange(items.map((current, row) => row === index ? event.target.value : current))}
                   />
-                  <Button type="button" size="sm" variant="ghost" className="mt-5" aria-label={t("agents.profile.toolLimit.deleteItem", { item: itemLabel })} onClick={() => {
+                  <Button type="button" size="sm" variant="ghost" aria-label={t("agents.profile.toolLimit.deleteItem", { item: itemLabel })} onClick={() => {
                     rowToFocus.current = index;
                     onChange(items.filter((_, row) => row !== index));
                   }}>{t("agents.delete")}</Button>

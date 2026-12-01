@@ -29,8 +29,7 @@
     "saveError": "配置保存失败。",
     "toolLimit": {
       "title": "工具限制",
-      "scope": "Claude 适用全部三项。Gemini 仅在权限模式为 dontAsk 时适用，Codex 仅适用 MCP 工具禁用和 shell 命令规则，OpenCode 仅适用 Soulstream MCP 工具禁用。修改后的值从新会话开始生效。",
-      "followNodeHelp": "选择跟随节点设置时，适用各节点 agents.yaml 中的值。",
+      "scope": "三项设置对 Claude 全部生效。Gemini 仅在权限模式为 dontAsk 时生效，Codex 仅应用 MCP 工具禁用和 Bash 条目，OpenCode 仅应用 Soulstream MCP 工具禁用。跟随节点设置时，使用各节点 agents.yaml 中的值。修改将在新会话中生效。",
       "allowed": "允许的工具",
       "disallowed": "禁用的工具",
       "permissionMode": "权限模式",
