@@ -120,7 +120,10 @@ function makeSubject(options: {
 } = {}) {
   const contextBuilder = {
     build: vi.fn().mockResolvedValue(makeContext()),
-    buildSystemPrompt: vi.fn().mockResolvedValue("resume system instructions"),
+    buildSystemPrompt: vi.fn().mockResolvedValue({
+      effectiveSystemPrompt: "resume system instructions",
+      claudeSystemPromptBlocks: ["resume system instructions", SYSTEM_PROMPT_DYNAMIC_BOUNDARY],
+    }),
     buildFollowupContext: vi.fn().mockResolvedValue({
       contextItems: [
         {
@@ -810,6 +813,62 @@ describe("TaskTurnInputBuilder", () => {
     expect(initialMessagePublisher.publishInitialMessages).not.toHaveBeenCalled();
   });
 
+  it("carries the first-turn system prompt on a Claude follow-up without re-injecting context", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockImplementation(async () =>
+      new Response(JSON.stringify({ markdown: "# agent rules" }), { status: 200 })) as typeof fetch;
+    try {
+      const agent: AgentProfile = {
+        ...claudeAgent,
+        atom_contexts: [{ node_id: "22222222-3333-4444-5555-666666666666", depth: 3, titles_only: false }],
+      };
+      const db = {
+        getResumeContext: vi.fn().mockResolvedValue({
+          session: { folder_id: "f-1" },
+          folderSessions: { sessions: [], total: 0 },
+          runningSessions: { sessions: [], total: 0 },
+          predecessor: null,
+        }),
+        getSession: vi.fn().mockResolvedValue({ folder_id: "f-1" }),
+        getFolderById: vi.fn().mockResolvedValue({
+          id: "f-1", name: "folder", sort_order: 0, settings: { folderPrompt: "folder prompt" },
+        }),
+      } as unknown as SessionDB;
+      const logger = { warn: vi.fn() } as unknown as Logger;
+      const builder = new TaskTurnInputBuilder({
+        contextBuilder: new ExecutionContextBuilder(
+          db,
+          new AgentRegistry([agent]),
+          { nodeId: "test-node", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "k" } },
+          logger,
+        ),
+        initialMessagePublisher: {
+          publishInitialMessages: vi.fn().mockResolvedValue(undefined),
+          publishContextManifestBestEffort: vi.fn().mockResolvedValue(undefined),
+        },
+        logger,
+      });
+      const task = makeTask({ systemPrompt: "task prompt" });
+
+      const first = await builder.prepareInitialTurnInput(task, agent);
+      task.codexThreadId = "claude-session-1";
+      const followup = await builder.prepareFollowupTurnInput(task, agent, [{ text: "계속", user: "u" }]);
+
+      expect(first.claudeSystemPromptBlocks).toEqual([
+        expect.stringContaining("# agent rules"),
+        SYSTEM_PROMPT_DYNAMIC_BOUNDARY,
+        "folder prompt",
+        "task prompt",
+      ]);
+      expect(followup.systemPrompt).toBe(first.systemPrompt);
+      expect(followup.claudeSystemPromptBlocks).toEqual(first.claudeSystemPromptBlocks);
+      expect(first.prompt).toContain("<soulstream_session>");
+      expect(followup.prompt).not.toContain("<soulstream_session>");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it("prepares an auto-resume Claude turn without rebuilding first-turn context", async () => {
     const task = makeTask({
       codexThreadId: "claude-session-1",
@@ -830,7 +889,6 @@ describe("TaskTurnInputBuilder", () => {
     const input = await builder.prepareInitialTurnInput(task, claudeAgent);
 
     expect(contextBuilder.build).not.toHaveBeenCalled();
-    expect(contextBuilder.buildSystemPrompt).not.toHaveBeenCalled();
     expect(contextBuilder.buildFollowupContext).toHaveBeenCalledWith(
       task,
       claudeAgent,
@@ -841,7 +899,8 @@ describe("TaskTurnInputBuilder", () => {
       }),
     );
     expect(initialMessagePublisher.publishInitialMessages).not.toHaveBeenCalled();
-    expect(input.systemPrompt).toBeUndefined();
+    expect(input.systemPrompt).toBe("resume system instructions");
+    expect(input.claudeSystemPromptBlocks).toEqual(["resume system instructions", SYSTEM_PROMPT_DYNAMIC_BOUNDARY]);
     expect(input.imageAttachmentPaths).toEqual(["/tmp/incoming/sess/a.png"]);
     expect(input.prompt).toContain("<prior>");
     expect(input.prompt).toContain("remember this");
@@ -913,7 +972,10 @@ describe("TaskTurnInputBuilder", () => {
     });
     const contextBuilder = {
       build: vi.fn().mockResolvedValue(makeContext()),
-      buildSystemPrompt: vi.fn().mockResolvedValue("resume system instructions"),
+      buildSystemPrompt: vi.fn().mockResolvedValue({
+        effectiveSystemPrompt: "resume system instructions",
+        claudeSystemPromptBlocks: ["resume system instructions", SYSTEM_PROMPT_DYNAMIC_BOUNDARY],
+      }),
       buildFollowupContext: vi.fn().mockResolvedValue({
         contextItems: [],
       }),
@@ -927,7 +989,6 @@ describe("TaskTurnInputBuilder", () => {
     const input = await builder.prepareInitialTurnInput(task, claudeAgent);
 
     expect(contextBuilder.build).not.toHaveBeenCalled();
-    expect(contextBuilder.buildSystemPrompt).not.toHaveBeenCalled();
     expect(contextBuilder.buildFollowupContext).toHaveBeenCalledWith(
       task,
       claudeAgent,
@@ -937,7 +998,8 @@ describe("TaskTurnInputBuilder", () => {
         currentCallerInfo: callerInfo,
       }),
     );
-    expect(input.systemPrompt).toBeUndefined();
+    expect(input.systemPrompt).toBe("resume system instructions");
+    expect(input.claudeSystemPromptBlocks).toEqual(["resume system instructions", SYSTEM_PROMPT_DYNAMIC_BOUNDARY]);
     expect(input.prompt).toContain("후속 확인");
     expect(persistEvent).not.toHaveBeenCalled();
     expect(emitEventEnvelope).not.toHaveBeenCalled();

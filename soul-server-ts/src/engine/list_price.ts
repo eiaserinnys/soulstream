@@ -53,7 +53,7 @@ export function claudeTurnCostUsd(
   }
 
   const result = priceInferenceUsage(catalog, {
-    provider: "claude",
+    provider: catalogProvider === "kimi" ? catalogProvider : "claude",
     model: model ?? null,
     input_total: input + cacheRead + cacheWriteTotal,
     cache_read: cacheRead,

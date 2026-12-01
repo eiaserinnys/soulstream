@@ -2300,9 +2300,9 @@ describe("ExecutionContextBuilder.buildSystemPrompt — Claude resume system pro
     );
     const task = makeTask({ systemPrompt: "task prompt" });
 
-    await expect(cb.buildSystemPrompt(task, codexAgent)).resolves.toBe(
-      "legacy folder prompt\n\ntask prompt",
-    );
+    await expect(cb.buildSystemPrompt(task, codexAgent)).resolves.toMatchObject({
+      effectiveSystemPrompt: "legacy folder prompt\n\ntask prompt",
+    });
     expect(resolve).not.toHaveBeenCalled();
   });
 
@@ -2339,7 +2339,7 @@ describe("ExecutionContextBuilder.buildSystemPrompt — Claude resume system pro
       true,
     );
 
-    const prompt = await cb.buildSystemPrompt(
+    const { effectiveSystemPrompt: prompt } = await cb.buildSystemPrompt(
       makeTask({ systemPrompt: "task prompt" }),
       agent,
     );
@@ -2393,7 +2393,7 @@ describe("ExecutionContextBuilder.buildSystemPrompt — Claude resume system pro
       true,
     );
 
-    const prompt = await cb.buildSystemPrompt(
+    const { effectiveSystemPrompt: prompt } = await cb.buildSystemPrompt(
       makeTask({ systemPrompt: "task prompt" }),
       agent,
     );

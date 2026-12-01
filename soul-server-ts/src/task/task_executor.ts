@@ -2694,7 +2694,7 @@ export class TaskExecutor {
     runner: TaskRunnerRuntime,
     incoming?: TaskTurnInput,
   ): Promise<boolean> {
-    const incomingTokens = incoming ? estimateClaudeTurnInputTokens(incoming) : 0;
+    const incomingTokens = incoming ? estimateClaudeTurnInputTokens({ prompt: incoming.prompt }) : 0;
     if (!shouldPreemptivelyCompact(task.claudeContextUsage, incomingTokens)) return false;
     if (
       effectiveTaskBackend(task, agent) !== "claude"

@@ -23,7 +23,7 @@ const catalog = parseModelCatalogYaml(fs.readFileSync(
 
 describe("list price turn cost", () => {
   it("exposes the fixed pricing snapshot through the catalog", () => {
-    expect(catalog.price_snapshot.price_version).toBe("api-list-usd-2026-11-19-v1");
+    expect(catalog.price_snapshot.price_version).toBe("api-list-usd-2026-12-02-v1");
     expect(priceInferenceUsage(catalog, {
       provider: "claude",
       model: "claude-opus-5-5",
@@ -33,7 +33,7 @@ describe("list price turn cost", () => {
       cache_write_1h: 0,
       cache_write_unknown: 0,
       output_total: 0,
-    }).price_version).toBe("api-list-usd-2026-11-19-v1");
+    }).price_version).toBe("api-list-usd-2026-12-02-v1");
   });
 
   it("prices only explicitly timed Claude cache writes through the legacy wrapper", () => {
@@ -72,6 +72,19 @@ describe("list price turn cost", () => {
     expect(codexTurnCostUsd(catalog, v6, "gpt-6-sol")).toBe(0.00618);
     expect(codexTurnCostUsd(catalog, v6, "gpt-6-astra")).toBe(0.030898);
     expect(codexTurnCostUsd(catalog, v7, "gpt-6.1-sol")).toBe(0.114029);
+  });
+
+  it("prices claude-haiku-5-5 and k3.1-pro turns with their own provider rates", () => {
+    const usage = {
+      input_tokens: 1_000_000,
+      cache_read_input_tokens: 1_000_000,
+      cache_creation_input_tokens: 2_000_000,
+      cache_creation: { ephemeral_5m_input_tokens: 1_000_000, ephemeral_1h_input_tokens: 1_000_000 },
+      output_tokens: 1_000_000,
+    };
+    expect(claudeTurnCostUsd(catalog, usage, "claude-haiku-5-5")).toBe(0.935);
+    expect(claudeTurnCostUsd(catalog, usage, "k3.1-pro")).toBe(18.2);
+    expect(claudeTurnCostUsd(catalog, usage, "kimi-k3.1-pro")).toBe(18.2);
   });
 
   it("prices the newly catalogued Codex models", () => {
@@ -170,7 +183,7 @@ describe("fixed inference price reference", () => {
     const result = priceInferenceUsage(catalog, { provider, model, ...completeInput });
 
     expect(result.known_cost_usd).toBe(expectedCost);
-    expect(result.price_version).toBe("api-list-usd-2026-11-19-v1");
+    expect(result.price_version).toBe("api-list-usd-2026-12-02-v1");
     expect(result.as_of).toBe("2026-10-19");
     expect(result.priced_tokens).toBe(2_000);
     expect(result.unpriced_tokens).toBe(0);
@@ -303,7 +316,7 @@ describe("precise inference price components", () => {
     };
     const components = priceInferenceUsageComponents(catalog, input);
 
-    expect(components.price_version).toBe("api-list-usd-2026-11-19-v1");
+    expect(components.price_version).toBe("api-list-usd-2026-12-02-v1");
     expect(components.cache_read).toEqual({ known_cost_usd_decimal: "0.000006", is_partial: false });
     expect(components.non_cache).toEqual({ known_cost_usd_decimal: "0.00028", is_partial: false });
     expect(priceInferenceUsage(catalog, input).known_cost_usd).toBe(0.000286);

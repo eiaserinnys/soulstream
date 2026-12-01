@@ -81,7 +81,7 @@ const silentLogger = pino({ level: "silent" });
 function asExecutionContextBuilderPort(
   fake: Record<string, unknown>,
 ): ConstructorParameters<typeof TaskExecutor>[5] {
-  return Object.assign(Object.create(null), fake);
+  return Object.assign(Object.create(null), { buildSystemPrompt: async () => ({}) }, fake);
 }
 
 const agent: AgentProfile = {
@@ -4379,7 +4379,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     )).toBe(true);
   });
 
-  it("Claude intervention 후속 턴에는 첫 turn systemPrompt를 SDK 옵션으로 다시 전달하지 않는다", async () => {
+  it("Claude intervention 후속 턴에도 첫 turn systemPrompt를 SDK 옵션으로 다시 전달한다", async () => {
     const mocks = makeMocks();
     const task = makeTask();
     task.profileId = claudeAgent.id;
@@ -4410,6 +4410,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
         combinedContextItems: [],
         assembledPrompt: "hi",
       })),
+      buildSystemPrompt: vi.fn(async () => ({ effectiveSystemPrompt: "folder prompt\n\nagent prompt" })),
       buildFollowupContext: vi.fn(async () => ({
         contextItems: [
           {
@@ -4434,7 +4435,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
 
     expect(capturedSystemPrompts).toEqual([
       "folder prompt\n\nagent prompt",
-      undefined,
+      "folder prompt\n\nagent prompt",
     ]);
     expect(fakeBuilder.buildFollowupContext).toHaveBeenCalledWith(
       task,
@@ -4928,7 +4929,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     );
   });
 
-  it("terminal auto-resume Claude turn은 full context/systemPrompt를 다시 전달하지 않는다", async () => {
+  it("terminal auto-resume Claude turn은 full context 없이 systemPrompt만 다시 전달한다", async () => {
     const mocks = makeMocks();
     const task = makeTask();
     task.profileId = claudeAgent.id;
@@ -4955,7 +4956,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
         combinedContextItems: [],
         assembledPrompt: "unused",
       })),
-      buildSystemPrompt: vi.fn(async () => "resume system prompt"),
+      buildSystemPrompt: vi.fn(async () => ({ effectiveSystemPrompt: "resume system prompt" })),
       buildFollowupContext: vi.fn(async () => ({
         contextItems: [
           {
@@ -4979,7 +4980,6 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     await task.executionPromise;
 
     expect(fakeBuilder.build).not.toHaveBeenCalled();
-    expect(fakeBuilder.buildSystemPrompt).not.toHaveBeenCalled();
     expect(fakeBuilder.buildFollowupContext).toHaveBeenCalledWith(
       task,
       claudeAgent,
@@ -4988,7 +4988,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
         includeClaudeSessionIdUpdate: false,
       }),
     );
-    expect(capturedSystemPrompts).toEqual([undefined]);
+    expect(capturedSystemPrompts).toEqual(["resume system prompt"]);
     expect(capturedPrompts[0]).toContain("resume");
     expect(capturedPrompts[0]).toContain("<running_sessions>");
   });

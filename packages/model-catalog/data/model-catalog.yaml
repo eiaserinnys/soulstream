@@ -399,6 +399,10 @@ models:
     model: claude-haiku-4-5
     rates: {input: 1, cache_read: 0.1, cache_write_5m: 1.25, cache_write_1h: 2, output: 5}
     source: https://platform.claude.com/docs/en/about-claude/pricing
+  - provider: claude
+    model: claude-haiku-5-5
+    rates: {input: 0.1, cache_read: 0.01, cache_write_5m: 0.125, cache_write_1h: 0.2, output: 0.5}
+    source: https://platform.claude.com/docs/en/about-claude/pricing
   - provider: codex
     model: gpt-6-luna
     display_name: GPT-6 Luna
@@ -486,9 +490,14 @@ models:
     model: kimi-for-coding/k3
     display_name: Kimi for Coding K3
     rates: null
+  - provider: kimi
+    model: k3.1-pro
+    aliases: [kimi-k3.1-pro]
+    rates: {input: 2, cache_read: 0.2, cache_write_5m: 2, cache_write_1h: 4, output: 10}
+    source: https://www.kimi.ai/resources/kimi-k3-1-pro-pricing
 
 price_snapshot:
-  price_version: api-list-usd-2026-11-19-v1
+  price_version: api-list-usd-2026-12-02-v1
   # These versions retain identical provider, model, aliases, and rates for every existing row.
   # If a row's rates or aliases change, remove versions containing it. When only adding rows
   # and advancing price_version, add the previous version here and to the history fixture.
@@ -497,6 +506,7 @@ price_snapshot:
     - api-list-usd-2026-11-17-v1
     - api-list-usd-2026-11-17-v2
     - api-list-usd-2026-11-18-v1
+    - api-list-usd-2026-11-19-v1
   as_of: "2026-10-19"
   checked_at: "2026-10-19"
   currency: USD
