@@ -28,7 +28,7 @@ import type {
   TaskManager,
 } from "../../src/task/task_manager.js";
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
-import { createSourceWithOutage, createSourceWithPendingRefresh } from "../helpers/controllable_agent_profile_source.js";
+import { advanceUntilSettled, createSourceWithOutage, createSourceWithPendingRefresh } from "../helpers/controllable_agent_profile_source.js";
 
 const openClients: Client[] = [];
 const openServers: Awaited<ReturnType<typeof buildServer>>[] = [];
@@ -751,10 +751,7 @@ describe("agent profile backend boundary", () => {
       const started = Date.now();
       const creating = client.callTool({ name: "create_agent_session", arguments: { agent_id: "codex-default", prompt: "hi" } });
       await firstAttempt;
-      for (let i = 0; i < (mode === "recover" ? 29 : 31); i++) {
-        await vi.advanceTimersByTimeAsync(1_000);
-        for (let j = 0; j < 5; j++) await new Promise<void>((resolve) => setImmediate(resolve));
-      }
+      await advanceUntilSettled(creating, { mode, timersBeforeRetry: vi.getTimerCount() });
       const result = await creating;
       if (mode === "recover") {
         expect(attempts()).toBe(3);

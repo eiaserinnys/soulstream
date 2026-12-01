@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import pino from "pino";
+import { vi } from "vitest";
 
 import { AgentProfileSource } from "../../src/agent_profile_source.js";
 
@@ -77,4 +78,24 @@ export async function createSourceWithOutage(mode: "recover" | "fail" | "hang") 
   await source.initialize();
   online = false;
   return { source, firstAttempt, attempts: () => attempts };
+}
+
+/**
+ * Drives fake timers until `outcome` settles. Under fake timers the retry timer is registered only after the
+ * real cache file read finishes, so time moves 1s at a time once a timer beyond the ones armed at the first
+ * attempt exists, and the real event loop runs in between. A hanging request never arms a retry timer.
+ */
+export async function advanceUntilSettled(
+  outcome: PromiseLike<unknown>,
+  { mode, timersBeforeRetry, giveUpAfterMs = 8_000 }: { mode: "recover" | "fail" | "hang"; timersBeforeRetry: number; giveUpAfterMs?: number },
+): Promise<void> {
+  let settled = false;
+  void Promise.resolve(outcome).then(() => { settled = true; }, () => { settled = true; });
+  const giveUpAt = performance.now() + giveUpAfterMs;
+  while (!settled) {
+    if (performance.now() > giveUpAt) throw new Error("outcome did not settle");
+    const waitingForRetryTimer = mode !== "hang" && vi.getTimerCount() <= timersBeforeRetry;
+    if (!waitingForRetryTimer) await vi.advanceTimersByTimeAsync(1_000);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
 }

@@ -18,7 +18,7 @@ import {
 } from "../../src/task/task_models.js";
 import type { ModelPreset } from "@soulstream/model-catalog";
 import type { NewSessionAgentProfileSource } from "../../src/agent_profile_source.js";
-import { createSourceWithOutage, createSourceWithPendingRefresh } from "../helpers/controllable_agent_profile_source.js";
+import { advanceUntilSettled, createSourceWithOutage, createSourceWithPendingRefresh } from "../helpers/controllable_agent_profile_source.js";
 
 const profilesCacheReadDelay = vi.hoisted(() => ({ ms: 0 }));
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -173,16 +173,7 @@ describe("TaskRuntimeCommands.createSession", () => {
       const outcome = runtime.createSession({ agentSessionId: "sess-new", prompt: "new session", profileId: codexAgent.id })
         .then((task) => ({ task }), (error: unknown) => ({ error }));
       await firstAttempt;
-      const timersBeforeRetry = vi.getTimerCount();
-      let settled = false;
-      void outcome.then(() => { settled = true; });
-      const giveUpAt = performance.now() + 8_000;
-      while (!settled) {
-        if (performance.now() > giveUpAt) throw new Error("createSession did not settle");
-        const waitingForRetryTimer = mode !== "hang" && vi.getTimerCount() <= timersBeforeRetry;
-        if (!waitingForRetryTimer) await vi.advanceTimersByTimeAsync(1_000);
-        await new Promise<void>((resolve) => setImmediate(resolve));
-      }
+      await advanceUntilSettled(outcome, { mode, timersBeforeRetry: vi.getTimerCount() });
       const result = await outcome;
       if (mode === "recover") {
         expect(attempts()).toBe(3);
