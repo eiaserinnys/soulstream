@@ -63,6 +63,7 @@ import { pageYjsRouteAuthRequirements } from "../page/page_yjs_route.js";
 import { pageBrowserRouteAuthRequirements } from "../page/page_browser_routes.js";
 import { plannerRouteAuthRequirements } from "../planner/planner_routes.js";
 import { agentProfileRouteAuthRequirements } from "../node/agent_profile_routes.js";
+import { agentToolPolicyRouteAuthRequirements } from "../node/agent_tool_policy_routes.js";
 import { agentPortraitRouteAuthRequirements } from "../node/agent_portrait_routes.js";
 import { contextBundleRouteAuthRequirements } from "../node/context_bundle_routes.js";
 import { recurringJobRouteAuthRequirements } from "../recurring-jobs/recurring_job_routes.js";
@@ -102,6 +103,7 @@ export const routeCoverageOwners = [
   { owner: "page.browser", authRequirements: pageBrowserRouteAuthRequirements },
   { owner: "planner", authRequirements: plannerRouteAuthRequirements },
   { owner: "agent.profiles", authRequirements: agentProfileRouteAuthRequirements },
+  { owner: "agent.profiles", authRequirements: agentToolPolicyRouteAuthRequirements },
   { owner: "agent.portraits", authRequirements: agentPortraitRouteAuthRequirements },
   { owner: "context.bundles", authRequirements: contextBundleRouteAuthRequirements },
   { owner: "node.agent-profiles", authRequirements: nodeAgentProfileRouteAuthRequirements },
@@ -151,6 +153,7 @@ export const routeCoverageOwners = [
 // The route inventory fixture describes the retired Python server. New TS-only
 // routes must be listed explicitly instead of being backfilled into that fixture.
 export const tsOnlyRouteKeys = [
+  ...Object.keys(agentToolPolicyRouteAuthRequirements),
   ...Object.keys(conversationRouteAuthRequirements),
   ...Object.keys(oauthRouteAuthRequirements),
   "POST /api/auth/password-login",

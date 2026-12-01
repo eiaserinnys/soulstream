@@ -12,6 +12,7 @@ export function buildThreadStartParams(
   workspaceDir: string,
   resolvedMcpServers?: ResolvedMcpServer[],
   internalMcpUrl?: string,
+  toolPolicyHooks?: JsonObject,
 ): ThreadStartParams {
   const model = normalizedModel(params.model);
   return {
@@ -23,11 +24,12 @@ export function buildThreadStartParams(
     approvalsReviewer: null,
     sandbox: "danger-full-access",
     permissions: null,
-    config: buildCodexMcpConfig(
+    config: buildCodexConfig(
       resolvedMcpServers,
       params.agentSessionId,
       internalMcpUrl,
       params.disallowedTools,
+      toolPolicyHooks,
     ),
     serviceName: "soul-server-ts",
     baseInstructions: params.systemPrompt ?? null,
@@ -49,6 +51,7 @@ export function buildThreadResumeParams(
   workspaceDir: string,
   resolvedMcpServers?: ResolvedMcpServer[],
   internalMcpUrl?: string,
+  toolPolicyHooks?: JsonObject,
 ): ThreadResumeParams {
   return {
     threadId: params.resumeSessionId ?? "",
@@ -62,11 +65,12 @@ export function buildThreadResumeParams(
     approvalsReviewer: null,
     sandbox: "danger-full-access",
     permissions: null,
-    config: buildCodexMcpConfig(
+    config: buildCodexConfig(
       resolvedMcpServers,
       params.agentSessionId,
       internalMcpUrl,
       params.disallowedTools,
+      toolPolicyHooks,
     ),
     baseInstructions: params.systemPrompt ?? null,
     developerInstructions: null,
@@ -149,15 +153,16 @@ function buildSuppressedCodexApps(): JsonObject {
   return apps;
 }
 
-function buildCodexMcpConfig(
+function buildCodexConfig(
   servers: ResolvedMcpServer[] | undefined,
   agentSessionId: string | undefined,
   internalMcpUrl: string | undefined,
   disallowedTools: string[] | undefined,
+  toolPolicyHooks: JsonObject | undefined,
 ): JsonObject | null {
   const { supportedServers } = selectCodexMcpServers(servers);
-  const apps = buildSuppressedCodexApps();
-  if (supportedServers === undefined) return { apps };
+  const base = { apps: buildSuppressedCodexApps(), ...(toolPolicyHooks ? { hooks: toolPolicyHooks } : {}) };
+  if (supportedServers === undefined) return base;
 
   const mcpServers: JsonObject = {};
   for (const server of supportedServers) {
@@ -221,5 +226,5 @@ function buildCodexMcpConfig(
       ...disabledToolsConfig,
     };
   }
-  return { mcp_servers: mcpServers, apps };
+  return { mcp_servers: mcpServers, ...base };
 }

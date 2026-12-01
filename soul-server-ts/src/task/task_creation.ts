@@ -249,6 +249,9 @@ export class TaskCreation {
     if (registeredReview !== undefined) {
       task.reviewRequired = registeredReview.reviewRequired;
       task.reviewState = registeredReview.reviewState;
+      if (registeredReview.toolPolicyAtomNodeId) {
+        task.toolPolicyAtomNodeId = registeredReview.toolPolicyAtomNodeId;
+      }
     }
 
     // caller_info와 session-scoped SDK policy를 Task.metadata와 ingress effect에 동시 저장. Python TaskFactory와 같은 타이밍:

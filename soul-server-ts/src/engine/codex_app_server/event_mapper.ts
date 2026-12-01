@@ -1,4 +1,6 @@
 import type { SSEEventPayload } from "../protocol.js";
+import { asRecord } from "@soulstream/wire-schema/json-record";
+import { TOOL_POLICY_MESSAGE_PREFIX } from "../../context/atom_tool_policy.js";
 import { CODEX_USAGE_LIMIT_ERROR_CODE } from "../usage_limit_stop.js";
 import type {
   AppServerNotification,
@@ -33,6 +35,27 @@ export function mapAppServerNotification(
   },
 ): SSEEventPayload[] {
   switch (notification.method) {
+    case "hook/started":
+      return [];
+
+    case "hook/completed": {
+      const params = asRecord(notification.params);
+      const run = asRecord(params?.run);
+      if (run?.source !== "sessionFlags" || run.status !== "blocked" || !Array.isArray(run.entries)) return [];
+      const reason = run.entries.map(asRecord).find((entry) => entry?.kind === "feedback"
+        && typeof entry.text === "string" && entry.text.startsWith(TOOL_POLICY_MESSAGE_PREFIX))?.text;
+      if (typeof reason !== "string") return [];
+      const meta = { timestamp: nowEpochSec(), ...rawContext(notification.method, params ?? {}) };
+      if (run.eventName === "userPromptSubmit") {
+        return [{ type: "assistant_message", content: reason, ...meta }];
+      }
+      if (run.eventName === "preToolUse") {
+        return [{ type: "tool_result", tool_name: "Soulstream tool policy", result: reason, is_error: true,
+          ...(typeof run.id === "string" ? { tool_use_id: run.id } : {}), ...meta }];
+      }
+      return [];
+    }
+
     case "thread/started": {
       const params = notification.params as { thread: AppServerThread };
       return [

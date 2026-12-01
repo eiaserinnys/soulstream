@@ -102,6 +102,7 @@ export async function fetchAtomMarkdownResult(
   config: AtomFetchConfig,
   spec: AtomContextSpec,
   logger: AtomContextLogger,
+  timeoutMs = 30_000,
 ): Promise<AtomFetchResult> {
   if (!config.enabled || !config.serverUrl) return { status: "empty", markdown: null };
   const url = new URL(
@@ -114,7 +115,7 @@ export async function fetchAtomMarkdownResult(
   if (spec.limit !== undefined) url.searchParams.set("limit", String(spec.limit));
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 30_000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const resp = await fetch(url.toString(), {
       headers: { "x-api-key": config.apiKey },

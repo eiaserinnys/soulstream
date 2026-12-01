@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type { Options as ClaudeSdkOptions } from "@anthropic-ai/claude-agent-sdk";
+import type { HookCallbackMatcher, Options as ClaudeSdkOptions } from "@anthropic-ai/claude-agent-sdk";
 import type { Logger } from "pino";
 import { asRecord } from "@soulstream/wire-schema/json-record";
 
@@ -16,6 +16,7 @@ import {
 } from "./claude_sdk_prompt.js";
 import { ClaudeRuntimeState } from "./claude_sdk_runtime_state.js";
 import { makeGenericHookEvents } from "./claude_sdk_tool_event_mapper.js";
+import { checkAtomToolPolicy } from "../context/atom_tool_policy.js";
 
 export function buildClaudeSdkHooks(params: {
   output: EventQueue<ClaudeClientEvent>;
@@ -23,11 +24,28 @@ export function buildClaudeSdkHooks(params: {
   eventMapper: ClaudeSdkEventMapper;
   runtimeState: ClaudeRuntimeState;
   logger: Logger;
+  toolPolicyAtomNodeId?: string;
 }): NonNullable<ClaudeSdkOptions["hooks"]> {
-  const { output, systemPrompt, eventMapper, runtimeState, logger } = params;
+  const { output, systemPrompt, eventMapper, runtimeState, logger, toolPolicyAtomNodeId } = params;
   const compactSystemReminder = makeCompactSystemReminder(systemPrompt);
   const hooks: NonNullable<ClaudeSdkOptions["hooks"]> = {
     PreToolUse: [
+      ...(toolPolicyAtomNodeId ? [{
+        hooks: [async (input) => {
+          if (input.hook_event_name !== "PreToolUse") return {};
+          const toolName = input.tool_name;
+          const command = toolName === "Bash" || toolName === "Monitor"
+            ? asString(asRecord(input.tool_input)?.command) : undefined;
+          const reason = await checkAtomToolPolicy(toolPolicyAtomNodeId, process.env, { toolName, command });
+          return reason ? {
+            hookSpecificOutput: {
+              hookEventName: "PreToolUse" as const,
+              permissionDecision: "deny" as const,
+              permissionDecisionReason: reason,
+            },
+          } : {};
+        }],
+      } satisfies HookCallbackMatcher] : []),
       {
         matcher: "Agent",
         hooks: [
@@ -59,6 +77,14 @@ export function buildClaudeSdkHooks(params: {
         ],
       },
     ],
+    ...(toolPolicyAtomNodeId ? {
+      UserPromptSubmit: [{
+        hooks: [async () => {
+          const reason = await checkAtomToolPolicy(toolPolicyAtomNodeId, process.env);
+          return reason ? { decision: "block" as const, reason } : {};
+        }],
+      }],
+    } : {}),
     PreCompact: [
       {
         hooks: [
@@ -218,6 +244,7 @@ export function buildClaudeSdkHooks(params: {
   };
   for (const hookEventName of GENERIC_HOOK_EVENTS) {
     hooks[hookEventName] = [
+      ...(hooks[hookEventName] ?? []),
       {
         hooks: [
           async (input, toolUseID) => {

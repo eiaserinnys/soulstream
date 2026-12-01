@@ -26,6 +26,7 @@ export const CODEX_APP_SERVER_METHODS = {
   turnSteer: "turn/steer",
   turnInterrupt: "turn/interrupt",
   accountRateLimitsRead: "account/rateLimits/read",
+  hooksList: "hooks/list",
 } as const;
 
 export type CodexAppServerMethod =
@@ -360,6 +361,10 @@ export interface CodexAppServerMethodMap {
   "thread/start": {
     params: ThreadStartParams;
     result: ThreadStartResponse;
+  };
+  "hooks/list": {
+    params: { cwds: string[] };
+    result: unknown;
   };
   "thread/resume": {
     params: ThreadResumeParams;

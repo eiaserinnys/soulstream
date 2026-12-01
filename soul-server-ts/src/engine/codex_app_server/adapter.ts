@@ -43,6 +43,7 @@ import {
   type GetAccountRateLimitsResponse,
   type InitializeParams,
   type InitializeResponse,
+  type JsonObject,
   type ThreadResumeParams,
   type ThreadResumeResponse,
   type ThreadStartParams,
@@ -62,6 +63,7 @@ import {
   selectCodexMcpServers,
 } from "./params.js";
 import { AsyncPayloadQueue } from "./async_payload_queue.js";
+import { codexHookDiscoveryArgs, codexToolPolicyHookCommand, trustedCodexToolPolicyHooks } from "./tool_policy_hook.js";
 import { CODEX_USAGE_LIMIT_ERROR_CODE } from "../usage_limit_stop.js";
 import {
   buildUsageLimitStopEvents,
@@ -75,6 +77,7 @@ const CLIENT_INFO: InitializeParams["clientInfo"] = {
 
 export interface CodexAppServerClientPort {
   initialize(params: InitializeParams): Promise<InitializeResponse>;
+  listHooks?(cwd: string): Promise<unknown>;
   startThread(params: ThreadStartParams): Promise<ThreadStartResponse>;
   resumeThread(params: ThreadResumeParams): Promise<ThreadResumeResponse>;
   startTurn(params: TurnStartParams): Promise<TurnStartResponse>;
@@ -103,6 +106,7 @@ export interface CodexAppServerAdapterConfig {
   requestTimeoutMs?: number;
   startupRequestTimeoutMs?: number;
   isolation?: RunnerIsolationChildConfig;
+  toolPolicyAtomNodeId?: string;
   /** Latest catalogue snapshot; read once per terminal event. */
   getModelCatalog?: () => ModelCatalogConfig;
 }
@@ -115,6 +119,9 @@ export class CodexAppServerEngineAdapter implements EnginePort {
   private readonly client: CodexAppServerClientPort;
   private readonly resolvedMcpServers?: ResolvedMcpServer[];
   private readonly internalMcpUrl: string;
+  private readonly toolPolicyAtomNodeId?: string;
+  private readonly policyHookCommand?: string;
+  private toolPolicyHooks?: JsonObject;
   private initialized = false;
   private executing = false;
   private closed = false;
@@ -133,6 +140,10 @@ export class CodexAppServerEngineAdapter implements EnginePort {
     this.internalMcpUrl = config.internalMcpUrl;
     this.logger = logger;
     this.getModelCatalog = config.getModelCatalog;
+    this.toolPolicyAtomNodeId = config.toolPolicyAtomNodeId;
+    if (config.toolPolicyAtomNodeId) {
+      this.policyHookCommand = codexToolPolicyHookCommand(config.toolPolicyAtomNodeId);
+    }
     this.client = config.client ?? this.createClient(config, logger);
     this.detachedCommandActivity = new CodexDetachedCommandActivityTracker({
       terminalResultRetentionMs: config.codexDetachedResultRetentionMs ?? 1_800_000,
@@ -211,6 +222,9 @@ export class CodexAppServerEngineAdapter implements EnginePort {
 
     try {
       try {
+        if (params.toolPolicyAtomNodeId !== this.toolPolicyAtomNodeId) {
+          throw new Error("Codex tool policy does not match this session's runner");
+        }
         await this.ensureInitialized();
         if (!this.closed) {
           const threadId = await this.openThread(params, queue);
@@ -350,6 +364,12 @@ export class CodexAppServerEngineAdapter implements EnginePort {
       clientInfo: CLIENT_INFO,
       capabilities: { experimentalApi: true },
     });
+    if (this.policyHookCommand) {
+      // Ask Codex for the hashes so approval is limited to our own two hooks.
+      this.toolPolicyHooks = trustedCodexToolPolicyHooks(
+        this.policyHookCommand, await this.client.listHooks?.(this.workspaceDir),
+      );
+    }
     this.initialized = true;
   }
 
@@ -366,6 +386,7 @@ export class CodexAppServerEngineAdapter implements EnginePort {
             this.workspaceDir,
             this.resolvedMcpServers,
             this.internalMcpUrl,
+            this.toolPolicyHooks,
           ),
         );
       } catch (error) {
@@ -394,6 +415,7 @@ export class CodexAppServerEngineAdapter implements EnginePort {
         this.workspaceDir,
         this.resolvedMcpServers,
         this.internalMcpUrl,
+        this.toolPolicyHooks,
       ),
     );
     if (this.closed) return null;
@@ -519,6 +541,7 @@ export class CodexAppServerEngineAdapter implements EnginePort {
       env,
       logger: logger as AppServerTransportLogger,
       ...(config.isolation ? { isolation: config.isolation } : {}),
+      ...(this.policyHookCommand ? { configArgs: codexHookDiscoveryArgs(this.policyHookCommand) } : {}),
     });
     return new CodexAppServerClient(transport, {
       requestTimeoutMs: config.requestTimeoutMs,

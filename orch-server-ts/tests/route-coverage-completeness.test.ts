@@ -160,7 +160,7 @@ function createAllOptInRouteApp() {
   return createApp({
     config,
     oauthRoutes: { issuer: "https://dashboard.example.test", sql: inert as never },
-    agentProfileRoutes: inert,
+    agentProfileRoutes: { ...inert, toolPolicies: inert },
     agentPortraitRoutes: inert,
     ownedAgentRoutes: inert,
     accessLinkRoutes: inert,

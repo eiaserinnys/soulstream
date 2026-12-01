@@ -142,6 +142,7 @@ export function buildClaudeSdkOptions({
       eventMapper,
       runtimeState,
       logger,
+      toolPolicyAtomNodeId: options.toolPolicyAtomNodeId,
     }),
     ...(options.model ? { model: options.model } : {}),
     ...(options.effort ? { effort: options.effort } : {}),

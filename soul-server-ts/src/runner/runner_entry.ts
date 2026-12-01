@@ -13,10 +13,12 @@ import { startRunnerLogRotation } from "./runner_log_rotation.js";
 import { readProcessStartIdentity } from "./runner_process_lock.js";
 import { READKIT_MCP_FLAG, READKIT_RG_FLAG } from "../readkit/launch.js";
 import { runReadkitMcp } from "../readkit/server.js";
+import { CODEX_TOOL_POLICY_HOOK_FLAG, runCodexToolPolicyHook } from "../engine/codex_app_server/tool_policy_hook.js";
 
 if (process.argv[2] === READKIT_MCP_FLAG) await runReadkitMcp(process.argv[3] === READKIT_RG_FLAG ? process.argv[4] : undefined);
 else if (process.argv[2] === ANTIGRAVITY_MCP_PROXY_FLAG) await runAntigravityMcpProxyMode();
 else if (process.argv[2] === ANTIGRAVITY_MCP_GATEWAY_FLAG) await runAntigravityMcpGatewayMode();
+else if (process.argv[2] === CODEX_TOOL_POLICY_HOOK_FLAG) await runCodexToolPolicyHook(process.argv[3]!);
 else await runSessionRunner();
 
 async function runAntigravityMcpGatewayMode(): Promise<void> {

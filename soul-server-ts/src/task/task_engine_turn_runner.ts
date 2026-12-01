@@ -217,6 +217,7 @@ export class TaskEngineTurnRunner {
     const policy = this.resolveTurnPolicy(task, agent, effectiveTaskBackend(task, agent));
     return {
       agentSessionId: task.agentSessionId,
+      ...(task.toolPolicyAtomNodeId ? { toolPolicyAtomNodeId: task.toolPolicyAtomNodeId } : {}),
       prompt: turnInput?.prompt ?? "",
       sessionCost: task.sessionCost ?? {
         usd: 0,
@@ -289,6 +290,7 @@ export class TaskEngineTurnRunner {
 
     const executeParams: EngineExecuteParams = {
       agentSessionId: task.agentSessionId,
+      ...(task.toolPolicyAtomNodeId ? { toolPolicyAtomNodeId: task.toolPolicyAtomNodeId } : {}),
       prompt: input.prompt,
       sessionCost: task.sessionCost ?? {
         usd: 0,

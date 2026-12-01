@@ -11,6 +11,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ContextBundleRecord, ContextBundleRepository } from "./context_bundle_routes.js";
 import { projectAgentPortrait, type AgentPortraitRepository } from "./agent_portrait_model.js";
 import { parseAtomContexts, type AgentAtomContext, type AtomContextsParse } from "./atom_contexts.js";
+import { registerAgentToolPolicyRoutes, type AgentToolPolicyRepository } from "./agent_tool_policy_routes.js";
 
 export type { AgentAtomContext } from "./atom_contexts.js";
 
@@ -77,6 +78,7 @@ export type AgentProfileRouteOptions = {
   readonly bundleRepository: ContextBundleRepository;
   /** 초상의 정본. 프로필 행의 portrait_* 칸은 읽지도 쓰지도 않는다. */
   readonly portraits: AgentPortraitRepository;
+  readonly toolPolicies?: AgentToolPolicyRepository;
 };
 
 export const supportedPortraitMimes = [
@@ -105,6 +107,7 @@ export function registerAgentProfileRoutes(
   options: AgentProfileRouteOptions,
 ): void {
   const loadBundlesById = () => loadContextBundlesById(options.bundleRepository);
+  if (options.toolPolicies) registerAgentToolPolicyRoutes(app, options.toolPolicies);
 
   app.get("/api/agent-profiles", async (_request, reply) => {
     const [profiles, bundlesById] = await Promise.all([

@@ -149,6 +149,7 @@ export function hydrateEvictedTaskFromSessionRow(
     hydratedFromDb: true,
     worktreeId: row.worktree_id ?? undefined,
     profileId: row.agent_id ?? undefined,
+    ...(row.tool_policy_atom_node_id ? { toolPolicyAtomNodeId: row.tool_policy_atom_node_id } : {}),
     clientId: row.client_id,
     sessionType: row.session_type === "llm" ? "llm" : "claude",
     codexThreadId: row.claude_session_id ?? undefined,

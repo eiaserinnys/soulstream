@@ -122,6 +122,12 @@ export const SESSION_DIRECT_WRITES: SessionDirectWrite[] = [
     note: "노드 끊김 정리에서 interrupted와 검수 칸을 쓴다.",
   },
   {
+    file: "src/control_plane/repositories/session_mutation_repository.ts",
+    statement: "UPDATE",
+    writesStatus: false,
+    note: "세션 등록 때 선택한 Atom 도구 정책 ID를 기록한다.",
+  },
+  {
     file: "src/runtime/live_provider_factory.ts",
     statement: "UPDATE",
     writesStatus: false,

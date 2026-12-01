@@ -47,6 +47,7 @@ const RunnerChildConfigFields = {
   modelCatalogPath: z.string().min(1).optional(),
   snapshotPath: z.string().min(1),
   codexAdapterMode: z.enum(["sdk", "app-server"]),
+  toolPolicyAtomNodeId: z.guid().optional(),
   codexCliPath: z.string().min(1).optional(),
   antigravityCliPath: z.string().min(1).optional(),
   opencodeCliPath: z.string().min(1).optional(),

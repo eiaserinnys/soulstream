@@ -167,6 +167,30 @@ Each profile receives `atom_contexts` from the nodes loaded with the default ins
 
 Backend rules are the Claude rules for `claude` and the Codex rules for `codex`; `antigravity` has none. A node missing from the seed map is left out, and a profile with no remaining node has no `atom_contexts`.
 
+## Agent tool policies in Atom
+
+Create one Atom card for each list. Use the card title as the list name and put a fenced JSON block like this in the card body.
+
+```json
+{
+  "disallowed": ["gh", "git push", "rm -rf", "mv", "tool:WebFetch", "tool:mcp__soulstream__dispatch_work"],
+  "allowed": ["gh pr view"]
+}
+```
+
+Use the card's Atom **node ID** in the authenticated orchestrator API:
+
+- `GET /api/agent-profiles/{agent_id}/tool-policy` reads the current `atom_node_id`.
+- `PUT /api/agent-profiles/{agent_id}/tool-policy` sets it with `{"atom_node_id":"<node UUID>"}` or clears it with `{"atom_node_id":null}`.
+
+The orchestrator stores the selection separately from the agent profile. A save applies to the very next new session on any node. Existing sessions keep their original selection, including when resumed. Sessions with a selection read the card on every new turn and before each tool call covered by the engine's hooks. An unavailable, missing or malformed card blocks the turn before model inference, or denies tool calls in an ongoing turn. The node needs access to Atom with the worker's Atom settings.
+
+Each shell command is checked separately, including commands in pipelines, command lists and common wrappers such as `bash -c`, `env`, `command`, `timeout` and `xargs`. A rule matches the executable basename and the leading subcommand words. Leading Git options such as `-C`, `-c` and `--no-pager` are skipped. Short-option letters can be grouped, reordered or split. For example, `rm -rf` matches `rm -fr` and `rm -r -f`. Long options have their own spelling. A `tool:` rule matches the exact name reported by the engine hook.
+
+An allowed rule wins over a matching disallowed rule on the same command or tool. One denied command blocks the whole shell invocation. The example permits `gh pr view 12` and blocks `gh pr merge 12`, including when both appear in one shell invocation.
+
+The policy is a guardrail for ordinary tool use. Script contents, dynamically assembled command names, input passed to an already running shell and tools outside the engine's hook coverage are beyond its scope. Selected Codex sessions use app-server so Soulstream can inject the hooks and report their decisions. Soulstream approves only the hooks it injects for that session.
+
 ## MCP servers (`mcp-registry.yaml`, `mcp-profiles.yaml`)
 
 The Linux installer registers two MCP servers in `config/mcp-registry.yaml`: `soulstream` (`http://127.0.0.1:4205/mcp`, `Authorization` from `PORTABLE_LOCAL_MCP_AUTHORIZATION`) and `atom` (`http://127.0.0.1:4200/mcp`, `x-api-key` from `ATOM_API_KEY`). `config/mcp-profiles.yaml` defines `default` and `pas` (named `PAS`), and both use `mcp_servers: [soulstream, atom]`.

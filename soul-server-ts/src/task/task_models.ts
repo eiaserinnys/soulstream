@@ -458,6 +458,8 @@ export interface Task {
   profileId?: string;
   /** Runtime-only profile selected when this session was created. */
   agentProfileSnapshot?: AgentProfile;
+  /** Selection frozen by the orchestrator at session registration. */
+  toolPolicyAtomNodeId?: string;
   /** Runtime-only portrait availability paired with agentProfileSnapshot. */
   agentProfileHasDbPortrait?: boolean;
 

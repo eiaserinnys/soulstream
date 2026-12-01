@@ -70,7 +70,7 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
     hostAuthBearerToken,
   } = params;
 
-  return (agent, backendOverride, agentSessionId) => {
+  return (agent, backendOverride, agentSessionId, toolPolicyAtomNodeId) => {
     const backend = backendOverride ?? agent.backend;
     const profileServers = mcpConfigService.resolveMcpProfile(agent)?.mcp_servers;
     const runnerEntry = profileServers && env.SOUL_READKIT_MCP !== "off"
@@ -144,7 +144,7 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
         mcpServers,
       );
       const resolvedMcpServers = input.servers;
-      if (env.CODEX_ADAPTER_MODE === "app-server") {
+      if (env.CODEX_ADAPTER_MODE === "app-server" || toolPolicyAtomNodeId) {
         return new CodexAppServerEngineAdapter(
           {
             workspaceDir: agent.workspace_dir,
@@ -160,6 +160,7 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
               env.MCP_PATH,
             ),
             getModelCatalog,
+            ...(toolPolicyAtomNodeId ? { toolPolicyAtomNodeId } : {}),
             ...(resolvedMcpServers !== undefined
               ? { resolvedMcpServers }
               : {}),

@@ -117,6 +117,7 @@ export { ClaudeSdkClient } from "./claude_sdk_client.js";
 export type { ClaudeClientEvent } from "./claude_client_event.js";
 
 export interface ClaudeRunOptions {
+  toolPolicyAtomNodeId?: string;
   agentSessionId?: string;
   prompt: string;
   inputUuid?: string;
@@ -1203,6 +1204,7 @@ export class ClaudeEngineAdapter
         : {}),
       ...(params.allowedTools !== undefined ? { allowedTools: params.allowedTools } : {}),
       ...(params.disallowedTools !== undefined ? { disallowedTools: params.disallowedTools } : {}),
+      ...(params.toolPolicyAtomNodeId ? { toolPolicyAtomNodeId: params.toolPolicyAtomNodeId } : {}),
       ...(params.maxTurns !== undefined ? { maxTurns: params.maxTurns } : {}),
       ...(params.useMcp !== undefined ? { useMcp: params.useMcp } : {}),
       ...(this.resolvedMcpServers !== undefined

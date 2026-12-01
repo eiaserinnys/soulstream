@@ -205,7 +205,9 @@ export function createRunnerProcessRuntimeFactory(
       runtimeEnvIdentity: agentRuntimeEnvIdentity(agent),
       ...(options.modelCatalogPath ? { modelCatalogPath: options.modelCatalogPath } : {}),
       snapshotPath: release.runnerModuleRoot,
-      codexAdapterMode: options.env.CODEX_ADAPTER_MODE,
+      codexAdapterMode: backend === "codex" && task.toolPolicyAtomNodeId
+        ? "app-server" : options.env.CODEX_ADAPTER_MODE,
+      ...(task.toolPolicyAtomNodeId ? { toolPolicyAtomNodeId: task.toolPolicyAtomNodeId } : {}),
       codexCliPath: options.codexCliPath?.path,
       antigravityCliPath: options.antigravityCliPath?.path,
       ...(backend === "opencode" && options.env.OPENCODE_CLI_PATH
@@ -370,6 +372,7 @@ export function spawnInputFromConfig(
     ...(config.modelCatalogPath ? { modelCatalogPath: config.modelCatalogPath } : {}),
     snapshotPath: config.snapshotPath,
     codexAdapterMode: config.codexAdapterMode,
+    ...(config.toolPolicyAtomNodeId ? { toolPolicyAtomNodeId: config.toolPolicyAtomNodeId } : {}),
     ...(config.codexCliPath ? { codexCliPath: config.codexCliPath } : {}),
     ...(config.antigravityCliPath ? { antigravityCliPath: config.antigravityCliPath } : {}),
     ...(config.opencodeCliPath ? { opencodeCliPath: config.opencodeCliPath } : {}),

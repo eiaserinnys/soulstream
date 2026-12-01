@@ -310,7 +310,7 @@ describeWithTestDatabase.sequential("database release canonical PostgreSQL inven
       await expect(firstInstall.phase("verify")).resolves.toMatchObject({ status: "verified" });
       expect(firstInstall.units).toEqual([]);
 
-      // Back to the 171 schema: 173 objects gone, the 172 store present, user rows kept.
+      // Back to the 171 schema: later objects gone, the 172 store present, user rows kept.
       await sql.unsafe(`
         ALTER TABLE pages ADD COLUMN daily_date DATE;
         CREATE UNIQUE INDEX uq_pages_daily_date ON pages(daily_date) WHERE daily_date IS NOT NULL;
@@ -321,6 +321,8 @@ describeWithTestDatabase.sequential("database release canonical PostgreSQL inven
          );
         DROP TABLE mcp_agent_bindings, mcp_server_icons, mcp_config_revisions, mcp_profiles,
           mcp_servers, mcp_secrets, mcp_managed_nodes, mcp_config_state;
+        DROP TABLE agent_tool_policies;
+        ALTER TABLE sessions DROP COLUMN tool_policy_atom_node_id;
         CREATE TABLE claude_transcript_entries (
             id          BIGSERIAL PRIMARY KEY,
             project_key TEXT NOT NULL,
@@ -342,7 +344,7 @@ describeWithTestDatabase.sequential("database release canonical PostgreSQL inven
       ));
       await expect(upgrade.phase("preflight")).resolves.toMatchObject({
         operation: "upgrade",
-        pending_count: 7,
+        pending_count: 8,
         pending_additive_only: false,
         status: "preflight_complete",
       });
@@ -352,9 +354,13 @@ describeWithTestDatabase.sequential("database release canonical PostgreSQL inven
 
       const [objects] = await sql`
         SELECT to_regclass('claude_transcript_entries')::text AS transcript,
-               to_regclass('mcp_servers')::text AS mcp_servers
+               to_regclass('mcp_servers')::text AS mcp_servers,
+               to_regclass('agent_tool_policies')::text AS agent_tool_policies
       `;
-      expect(objects).toEqual({ transcript: null, mcp_servers: "mcp_servers" });
+      expect(objects).toEqual({
+        transcript: null, mcp_servers: "mcp_servers", agent_tool_policies: "agent_tool_policies",
+      });
+      expect(await sql`SELECT tool_policy_atom_node_id FROM sessions LIMIT 0`).toEqual([]);
       const ledger = await sql`
         SELECT migration_id, release_id FROM schema_migrations
          WHERE migration_id IN (${DROP_MIGRATION}, ${ADD_MIGRATION})

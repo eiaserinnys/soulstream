@@ -126,6 +126,7 @@ export type ScheduleToolUseHandler = (
 
 /** EnginePort.execute 파라미터. 위임자 §R1 시그니처 그대로. */
 export interface EngineExecuteParams {
+  toolPolicyAtomNodeId?: string;
   agentSessionId?: string;
   prompt: string;
   /** Host-owned session list-price total at the start of this turn. */

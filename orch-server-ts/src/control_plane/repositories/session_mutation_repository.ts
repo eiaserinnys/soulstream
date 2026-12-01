@@ -61,6 +61,7 @@ export type RegisterSessionMutationResult = {
   reviewState: "not_required" | "needs_review" | "acknowledged";
   reviewDecision: "central_policy" | "legacy_worker";
   policyVersion: number | null;
+  toolPolicyAtomNodeId?: string;
 };
 
 export type RegisterSessionWithWorktreeMutation = RegisterSessionMutation & {
@@ -142,6 +143,7 @@ export class SessionMutationRepository {
         )
       `;
       if (sanitizedInput.cardId !== undefined) await sql`UPDATE sessions SET card_id=${sanitizedInput.cardId} WHERE session_id=${sanitizedInput.sessionId}`;
+      const toolPolicy = await snapshotAgentToolPolicy(sql, sanitizedInput);
       await applySessionCardReplacement(sql,sanitizedInput.sessionId);
       return {
         ok: true,
@@ -149,6 +151,7 @@ export class SessionMutationRepository {
         reviewState: review.reviewState,
         reviewDecision: centralPolicy ? "central_policy" : "legacy_worker",
         policyVersion: centralPolicy?.version ?? null,
+        ...toolPolicy,
         _registrationWireContract: wireContract,
         _registrationRequestHash: exactRequestHash,
       } as const;
@@ -199,6 +202,7 @@ export class SessionMutationRepository {
       reviewState: stored.reviewState,
       reviewDecision: stored.reviewDecision,
       policyVersion: stored.policyVersion,
+      ...(stored.toolPolicyAtomNodeId ? { toolPolicyAtomNodeId: stored.toolPolicyAtomNodeId } : {}),
     };
   }
 
@@ -250,6 +254,7 @@ export class SessionMutationRepository {
           UPDATE sessions SET worktree_id = ${sanitizedInput.worktreeId},card_id=${sanitizedInput.cardId ?? null}
           WHERE session_id = ${sanitizedInput.sessionId}
         `;
+        const toolPolicy = await snapshotAgentToolPolicy(sql, sanitizedInput);
         await applySessionCardReplacement(sql,sanitizedInput.sessionId);
         return {
           ok: true,
@@ -257,6 +262,7 @@ export class SessionMutationRepository {
           reviewState: review.reviewState,
           reviewDecision: "central_policy",
           policyVersion: centralPolicy.version,
+          ...toolPolicy,
         } as const;
       },
     );
@@ -411,6 +417,20 @@ export class SessionMutationRepository {
       options,
     );
   }
+}
+
+async function snapshotAgentToolPolicy(
+  sql: SqlClient,
+  { agentId, sessionId }: Pick<RegisterSessionMutation, "agentId" | "sessionId">,
+): Promise<Pick<RegisterSessionMutationResult, "toolPolicyAtomNodeId">> {
+  if (!agentId) return {};
+  const [selected] = await sql<{ atom_node_id: string }[]>`
+    UPDATE sessions AS session SET tool_policy_atom_node_id = policy.atom_node_id
+    FROM agent_tool_policies AS policy
+    WHERE session.session_id = ${sessionId} AND policy.agent_id = ${agentId}
+    RETURNING policy.atom_node_id
+  `;
+  return selected ? { toolPolicyAtomNodeId: selected.atom_node_id } : {};
 }
 
 const TRANSITION_FIELD_KEYS = new Set<keyof SessionTransitionFields>([

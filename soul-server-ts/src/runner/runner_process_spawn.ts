@@ -148,6 +148,7 @@ export class RunnerProcessSpawner {
       ...(input.modelCatalogPath ? { modelCatalogPath: input.modelCatalogPath } : {}),
       snapshotPath: input.snapshotPath,
       codexAdapterMode: input.codexAdapterMode,
+      ...(input.toolPolicyAtomNodeId ? { toolPolicyAtomNodeId: input.toolPolicyAtomNodeId } : {}),
       ...(input.codexCliPath ? { codexCliPath: input.codexCliPath } : {}),
       ...(input.antigravityCliPath ? { antigravityCliPath: input.antigravityCliPath } : {}),
       ...(input.opencodeCliPath ? { opencodeCliPath: input.opencodeCliPath } : {}),

@@ -96,6 +96,7 @@ export interface SessionRow {
   model_preset?: string | null;
   model?: string | null;
   reasoning_effort?: string | null;
+  tool_policy_atom_node_id?: string | null;
   caller_session_id: string | null;
   predecessor_session_id: string | null;
   notify_completion?: boolean | null;
@@ -220,6 +221,7 @@ export type RegisterSessionReviewResult = {
   reviewState: ReviewState;
   reviewDecision?: "central_policy" | "legacy_worker";
   policyVersion?: number | null;
+  toolPolicyAtomNodeId?: string;
 };
 
 export type AcknowledgeReviewOutcome =

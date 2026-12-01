@@ -208,6 +208,7 @@ export type EngineFactory = (
   agent: AgentProfile,
   backendOverride?: BackendId,
   agentSessionId?: string,
+  toolPolicyAtomNodeId?: string,
 ) => EnginePort;
 
 export interface RunnerProcessRuntimeFactory {
@@ -1068,7 +1069,9 @@ export class TaskExecutor {
     let runner = reusableRunner ?? (this.runnerProcessFactory
       ? this.runnerProcessFactory(task, agent, backend)
       : createInProcessTaskRunnerRuntime(
-          this.engineFactory(agent, backend, task.agentSessionId),
+          task.toolPolicyAtomNodeId
+            ? this.engineFactory(agent, backend, task.agentSessionId, task.toolPolicyAtomNodeId)
+            : this.engineFactory(agent, backend, task.agentSessionId),
         ));
     if (reusableRunner) releaseTaskRunner(task, reusableRunner);
     if (!runner.isolation && desiredIsolation.tier === "restricted") {

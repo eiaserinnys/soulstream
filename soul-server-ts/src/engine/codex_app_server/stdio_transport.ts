@@ -47,6 +47,7 @@ export interface StdioAppServerTransportOptions {
   terminateProcessTree?: (pid: number) => Promise<void>;
   applyOomScore?: (pid: number | undefined) => void;
   isolation?: RunnerIsolationChildConfig;
+  configArgs?: string[];
 }
 
 const NOOP_LOGGER: AppServerTransportLogger = {
@@ -87,7 +88,7 @@ class StdioAppServerTransport implements AppServerTransport {
   constructor(options: StdioAppServerTransportOptions) {
     const command = options.command ?? "codex";
     const listenUrl = options.listenUrl ?? "stdio://";
-    const args = buildCodexAppServerArgs(listenUrl);
+    const args = [...buildCodexAppServerArgs(listenUrl), ...(options.configArgs ?? [])];
     this.logger = options.logger ?? NOOP_LOGGER;
     this.closeGraceMs = options.closeGraceMs ?? 2_000;
     const spawnProcess = options.spawnProcess ?? defaultSpawnProcess;

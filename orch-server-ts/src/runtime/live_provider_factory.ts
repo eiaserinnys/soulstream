@@ -10,6 +10,7 @@ import { createWorkerAttachmentAccess } from "../attachments/worker_attachment_a
 import { createWorkerAttachmentRead } from "../attachments/worker_attachment_read.js";
 import { createLiveWorkerAttachmentRepository } from "./live_worker_attachment_repository.js";
 import type { LiveDbSqlResolver } from "./live_db_sql.js";
+import { createLiveAgentToolPolicyRepository } from "./live_agent_tool_policy_repository.js";
 import { createLocalOwnerEnsurer } from "../auth/first_login_access.js";
 import { createAgentAttachmentRegistration } from "../attachments/agent_attachment_registration.js";
 import { createSessionOutputAttachmentValidation } from "../attachments/session_output_attachment_validation.js";
@@ -486,6 +487,7 @@ export function createLiveOrchestratorProviderBundle(
       repository: options.dependencies.dbCatalogRepository.agentProfileRepository,
       bundleRepository: options.dependencies.dbCatalogRepository.contextBundleRepository,
       portraits: options.dependencies.dbCatalogRepository.agentPortraitRepository,
+      ...(options.dbSqlResolver ? { toolPolicies: createLiveAgentToolPolicyRepository(options.dbSqlResolver) } : {}),
     },
     agentPortraitRoutes: {
       repository: options.dependencies.dbCatalogRepository.agentPortraitRepository,

@@ -120,6 +120,7 @@ export const RunnerExecuteParamsSchema = withJsonContract(z.object({
   claudeSystemPromptBlocks: z.array(z.string()).optional(),
   allowedTools: z.array(z.string()).optional(),
   disallowedTools: z.array(z.string()).optional(),
+  toolPolicyAtomNodeId: z.guid().optional(),
   maxTurns: z.number().int().positive().optional(),
   useMcp: z.boolean().optional(),
   opencodeMcpToolAllowlist: z.record(

@@ -841,6 +841,7 @@ state "한도 재개 예약" as sessionReservation {
 | src/control_plane/repositories/session_mutation_repository.ts | 아니오 | worktree_id와 card_id만 쓴다. |
 | src/control_plane/repositories/session_mutation_repository.ts | 아니오 | 모델 선택 칸만 쓴다. |
 | src/control_plane/repositories/session_mutation_repository.ts | 예 | 노드 끊김 정리에서 interrupted와 검수 칸을 쓴다. |
+| src/control_plane/repositories/session_mutation_repository.ts | 아니오 | 세션 등록 때 선택한 Atom 도구 정책 ID를 기록한다. |
 | src/runtime/live_provider_factory.ts | 아니오 | node_id, display_name, folder_id만 쓴다. |
 | src/node/event_feed_projection_applier.ts | 아니오 | last_event_id, last_read_event_id, updated_at만 쓴다. |
 | src/control_plane/repositories/session_card_replacement.ts | 아니오 | caller_session_id만 쓴다. |

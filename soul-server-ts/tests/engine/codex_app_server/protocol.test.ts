@@ -16,6 +16,7 @@ describe("codex app-server protocol boundary", () => {
       turnSteer: "turn/steer",
       turnInterrupt: "turn/interrupt",
       accountRateLimitsRead: "account/rateLimits/read",
+      hooksList: "hooks/list",
     });
   });
 

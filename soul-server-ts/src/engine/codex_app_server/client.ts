@@ -48,6 +48,10 @@ export class CodexAppServerClient {
     return this.rpc.request("thread/start", params);
   }
 
+  listHooks(cwd: string): Promise<unknown> {
+    return this.rpc.request("hooks/list", { cwds: [cwd] });
+  }
+
   resumeThread(params: ThreadResumeParams): Promise<ThreadResumeResponse> {
     return this.rpc.request("thread/resume", params);
   }

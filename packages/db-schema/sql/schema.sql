@@ -2,6 +2,11 @@
 -- 모든 테이블, 인덱스, 트리거, 함수를 멱등하게 정의한다.
 -- CREATE OR REPLACE / IF NOT EXISTS로 반복 실행 가능.
 
+CREATE TABLE IF NOT EXISTS agent_tool_policies (
+    agent_id TEXT PRIMARY KEY,
+    atom_node_id UUID NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS agent_profiles (
     agent_id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -245,6 +250,7 @@ CREATE INDEX IF NOT EXISTS idx_sessions_prompt_search_terms
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS caller_session_id TEXT;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS model_preset TEXT;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS reasoning_effort TEXT;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS tool_policy_atom_node_id UUID;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS model TEXT;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS notify_completion BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS predecessor_session_id TEXT;

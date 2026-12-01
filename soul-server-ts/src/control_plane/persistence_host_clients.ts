@@ -213,6 +213,9 @@ function parseRegisterSessionReviewResult(
     ...(typeof result.policyVersion === "number" || result.policyVersion === null
       ? { policyVersion: result.policyVersion }
       : {}),
+    ...(typeof result.toolPolicyAtomNodeId === "string"
+      ? { toolPolicyAtomNodeId: result.toolPolicyAtomNodeId }
+      : {}),
   };
 }
 

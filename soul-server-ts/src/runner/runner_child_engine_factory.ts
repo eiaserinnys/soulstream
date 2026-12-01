@@ -116,6 +116,7 @@ function createRunnerChildEnginePort(
         startupRequestTimeoutMs: config.codexAppServerStartupTimeoutMs,
         internalMcpUrl: config.internalMcpUrl,
         codexDetachedResultRetentionMs: config.codexDetachedResultRetentionMs,
+        ...(config.toolPolicyAtomNodeId ? { toolPolicyAtomNodeId: config.toolPolicyAtomNodeId } : {}),
         ...(config.resolvedMcpServers
           ? { resolvedMcpServers: config.resolvedMcpServers }
           : {}),
