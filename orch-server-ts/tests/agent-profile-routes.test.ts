@@ -41,6 +41,9 @@ const profile: AgentProfileRecord = {
   atomContexts: [{ node_id: "11111111-2222-3333-4444-555555555555", mode: "titles" }],
   defaultPreset: "codex-sol",
   aliases: [{ id: "roselin_codex" }],
+  allowedTools: null,
+  disallowedTools: null,
+  claudePermissionMode: null,
   hasPortrait: false,
   portrait: null,
   version: 1,
@@ -230,6 +233,9 @@ describe("agent profile DB routes", () => {
         atom_contexts: [],
         default_preset: null,
         aliases: ["roselin_codex"],
+        allowedTools: null,
+        disallowedTools: null,
+        claudePermissionMode: null,
         expected_version: null,
       },
     });
@@ -382,6 +388,79 @@ describe("agent profile DB routes", () => {
         },
       }],
     }));
+    await app.close();
+  });
+});
+
+function storingRepository(): AgentProfileRepository {
+  let stored: AgentProfileRecord = { ...profile, contextBundles: ["people"] };
+  return repository({
+    list: async () => [stored],
+    get: async () => stored,
+    put: async (input) => {
+      const { expectedVersion: _expectedVersion, ...written } = input;
+      stored = { ...stored, ...written, version: stored.version + 1 };
+      return stored;
+    },
+  });
+}
+
+describe("agent profile tool restriction fields", () => {
+  const base = { name: "로젤린", atom_contexts: [], aliases: [], expected_version: 1 };
+  const peopleBundles = () => bundles({
+    list: async () => [{
+      bundleId: "people", description: "", atomContexts: [], version: 1,
+      createdAt: "2026-08-07T00:00:00.000Z", updatedAt: "2026-08-07T00:00:00.000Z",
+    }],
+  });
+
+  async function readBack(app: ReturnType<typeof Fastify>) {
+    const one = (await app.inject({ method: "GET", url: "/api/agent-profiles/roselin" })).json();
+    const runtime = (await app.inject({ method: "GET", url: "/api/agent-profiles/runtime" })).json();
+    return [one, runtime.profiles[0]];
+  }
+
+  it.each([
+    { allowed_tools: ["Read"], disallowed_tools: ["Bash(git push:*)"], claude_permission_mode: "dontAsk" },
+    { allowed_tools: [], disallowed_tools: [], claude_permission_mode: "plan" },
+    { allowed_tools: null, disallowed_tools: null, claude_permission_mode: null },
+  ])("returns %o from the single and runtime reads exactly as written", async (fields) => {
+    const app = Fastify();
+    registerRoutes(app, storingRepository(), peopleBundles());
+
+    const put = await app.inject({ method: "PUT", url: "/api/agent-profiles/roselin", payload: { ...base, ...fields } });
+
+    expect(put.statusCode).toBe(200);
+    for (const body of await readBack(app)) expect(body).toMatchObject(fields);
+    await app.close();
+  });
+
+  it("keeps the current values of fields the PUT body omits", async () => {
+    const app = Fastify();
+    registerRoutes(app, storingRepository(), peopleBundles());
+    const fields = { allowed_tools: [], disallowed_tools: ["Bash"], claude_permission_mode: "plan" };
+    await app.inject({ method: "PUT", url: "/api/agent-profiles/roselin", payload: { ...base, ...fields } });
+
+    const put = await app.inject({ method: "PUT", url: "/api/agent-profiles/roselin", payload: { ...base, expected_version: 2 } });
+
+    expect(put.statusCode).toBe(200);
+    expect(put.json()).toMatchObject({ ...fields, context_bundles: ["people"], default_preset: "codex-sol" });
+    await app.close();
+  });
+
+  it.each([
+    { claude_permission_mode: "yolo" },
+    { allowed_tools: "Read" },
+    { disallowed_tools: [1] },
+  ])("answers 400 to %o without writing", async (fields) => {
+    const put = vi.fn(async () => profile);
+    const app = Fastify();
+    registerRoutes(app, repository({ put }));
+
+    const response = await app.inject({ method: "PUT", url: "/api/agent-profiles/roselin", payload: { ...base, ...fields } });
+
+    expect(response.statusCode).toBe(400);
+    expect(put).not.toHaveBeenCalled();
     await app.close();
   });
 });

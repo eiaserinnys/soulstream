@@ -720,6 +720,10 @@
     {
       "id": "178_card_close_when.sql",
       "sha256": "03167dda2e7d45a49aa7df0257c79a1d43a106e197e7dca6e8dd6cce7b0aadd5"
+    },
+    {
+      "id": "179_agent_profile_tool_restrictions.sql",
+      "sha256": "a2619caf38f7a4d648306c3ac4faca806109854e6acf73d56bb2b5f1b245e38f"
     }
   ]
 }

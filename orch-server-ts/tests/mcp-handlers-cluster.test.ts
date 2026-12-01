@@ -35,6 +35,9 @@ function centralProfileStore() {
         atomContexts: input.atomContexts,
         defaultPreset: input.defaultPreset,
         aliases: input.aliases,
+        allowedTools: input.allowedTools,
+        disallowedTools: input.disallowedTools,
+        claudePermissionMode: input.claudePermissionMode,
         hasPortrait: false,
         portrait: null,
         version: (current?.version ?? 0) + 1,
@@ -72,6 +75,9 @@ function seedCentralProfile(store: CentralProfileStore, overrides: Partial<Agent
     atomContexts: [],
     defaultPreset: "preset-a",
     aliases: [],
+    allowedTools: null,
+    disallowedTools: null,
+    claudePermissionMode: null,
     hasPortrait: false,
     portrait: null,
     version: 1,
@@ -351,6 +357,21 @@ describe("central agent profile tools", () => {
       agent_id: "new-agent", name: "새 프로필", default_preset: null,
       aliases: [], atom_contexts: [], context_bundles: [], version: 1,
     } });
+  });
+
+  it("keeps omitted tool restriction fields, clears null ones, and overwrites with arrays", async () => {
+    const f = fixture();
+    seedCentralProfile(f.central);
+    const fields = { allowed_tools: ["Read"], disallowed_tools: ["Bash"], claude_permission_mode: "plan" };
+    expect(await f.call("update_central_agent_profile", { agent_id: "roselin", expected_version: 1, ...fields }))
+      .toMatchObject({ structuredContent: fields });
+    expect(await f.call("update_central_agent_profile", { agent_id: "roselin", expected_version: 2, name: "x" }))
+      .toMatchObject({ structuredContent: fields });
+    expect(await f.call("update_central_agent_profile", {
+      agent_id: "roselin", expected_version: 3, allowed_tools: null, disallowed_tools: [], claude_permission_mode: null,
+    })).toMatchObject({ structuredContent: { allowed_tools: null, disallowed_tools: [], claude_permission_mode: null } });
+    expect(await f.call("get_central_agent_profile", { agent_id: "roselin" }))
+      .toMatchObject({ structuredContent: { allowed_tools: null, disallowed_tools: [], claude_permission_mode: null } });
   });
 
   it("rejects unknown context bundles and unknown model presets", async () => {

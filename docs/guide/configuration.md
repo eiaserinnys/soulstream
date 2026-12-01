@@ -143,6 +143,7 @@ agents:
 
 - Required fields: `id`, `name`, `backend`, `workspace_dir`.
 - Optional fields: `default_preset` (a model catalog preset id; when empty, no preset is chosen: the agent runs on the backend's own default model (Claude or Codex), and startup logs a warning that recommends setting it), `max_turns`, `allowed_tools`, `disallowed_tools`, `portrait_path`, `context_scope` (`full` by default; `minimal` omits folder-inherited `page_context`, folder `atom_context`, `board_workspace`, `running_sessions`, and `cogito_context`), `claude_auto_memory_enabled` (Claude-only; `false` disables reading and writing `MEMORY.md`), `mcp_profile`, `atom_contexts`, and `env`. The `model` field is deprecated: it is still accepted and applied, but startup logs a warning, so use `default_preset` instead.
+- `allowed_tools`, `disallowed_tools`, and `claude_permission_mode` can also be set on the central agent profile (`update_central_agent_profile`). During the transition each field is decided on its own: a central value (an empty list included) overrides `agents.yaml`, and a central `null` keeps the node's `agents.yaml` value. A new session fetches the central profile first and waits up to 3 seconds before using the values already in memory.
 - For Claude sessions, the runner always adds `Monitor` to `disallowed_tools` to block this background task entry point.
 
 ### Profiles created by the Linux installer

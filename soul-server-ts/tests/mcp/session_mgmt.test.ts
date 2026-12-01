@@ -28,6 +28,7 @@ import type {
   TaskManager,
 } from "../../src/task/task_manager.js";
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
+import { createSourceWithPendingRefresh } from "../helpers/controllable_agent_profile_source.js";
 
 const openClients: Client[] = [];
 const openServers: Awaited<ReturnType<typeof buildServer>>[] = [];
@@ -371,6 +372,7 @@ describe("agent profile backend boundary", () => {
         portraitSource: "none" as const,
       }]),
       resolve: vi.fn(),
+      resolveForNewSession: vi.fn(),
       state: vi.fn(() => ({
         stale: true,
         checkedAt: "2026-08-07T00:00:00.000Z",
@@ -686,7 +688,7 @@ describe("agent profile backend boundary", () => {
       [codexAgent],
     );
     const list = vi.fn();
-    const resolve = vi.fn(async () => ({
+    const resolveForNewSession = vi.fn(async () => ({
       profile: codexAgent,
       source: "db" as const,
       stale: false,
@@ -695,7 +697,8 @@ describe("agent profile backend boundary", () => {
     }));
     runtime.agentProfileSource = {
       list,
-      resolve,
+      resolve: vi.fn(),
+      resolveForNewSession,
       state: vi.fn(() => ({
         stale: false,
         checkedAt: "2026-08-07T00:00:00.000Z",
@@ -714,9 +717,30 @@ describe("agent profile backend boundary", () => {
     });
 
     expect(result.isError).not.toBe(true);
-    expect(resolve).toHaveBeenCalledTimes(1);
-    expect(resolve).toHaveBeenCalledWith("codex-default");
+    expect(resolveForNewSession).toHaveBeenCalledTimes(1);
+    expect(resolveForNewSession).toHaveBeenCalledWith("codex-default");
     expect(list).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["요청이 떠 있는 뒤에 바뀐 값으로", true, ["New"]],
+    ["orch가 답하지 않으면 메모리 값으로", false, ["Old"]],
+  ])("create_agent_session은 %s 세션을 만든다", async (_case, answers, allowedTools) => {
+    const { source, releasePendingRefresh } = await createSourceWithPendingRefresh();
+    const runtime = makeRuntime(queuedIntervention, undefined, [codexAgent]);
+    runtime.agentProfileSource = source;
+    const client = await createClient(runtime);
+    if (answers) setTimeout(releasePendingRefresh, 50);
+    const startedAt = Date.now();
+
+    const result = await client.callTool({
+      name: "create_agent_session",
+      arguments: { agent_id: "codex-default", prompt: "hi" },
+    });
+
+    expect(result.isError).not.toBe(true);
+    expect(Date.now() - startedAt).toBeLessThan(4_000);
+    expect(runtime.createTask.mock.calls[0]?.[0].agentProfileSnapshot?.allowed_tools).toEqual(allowedTools);
   });
 
   it("create_agent_session은 잘못된 preset에 조회 도구와 현재 node 힌트를 제공", async () => {

@@ -325,3 +325,49 @@ describe("AgentProfileSource", () => {
       .toMatchObject({ profiles: [{ name: "DB Roselin" }] });
   });
 });
+
+describe("AgentProfileSource tool restriction fields", () => {
+  const yamlRestrictions = { allowed_tools: ["Read"], disallowed_tools: ["Bash"], claude_permission_mode: "plan" };
+
+  async function restrictedFixture() {
+    const files = await fixture();
+    const yaml = await readFile(files.agentsConfigPath, "utf8");
+    await writeFile(files.agentsConfigPath, `${yaml}    allowed_tools: [Read]\n    disallowed_tools: [Bash]\n    claude_permission_mode: plan\n`, "utf8");
+    return { ...files, runtimeUrl: "http://orch/api/agent-profiles/runtime", logger };
+  }
+
+  it.each([
+    [{ allowed_tools: null, disallowed_tools: null, claude_permission_mode: null }, yamlRestrictions],
+    [{ allowed_tools: [], disallowed_tools: [], claude_permission_mode: null }, { allowed_tools: [], disallowed_tools: [], claude_permission_mode: "plan" }],
+    [{ allowed_tools: null, disallowed_tools: ["Write"], claude_permission_mode: "dontAsk" }, { allowed_tools: ["Read"], disallowed_tools: ["Write"], claude_permission_mode: "dontAsk" }],
+    [{}, yamlRestrictions],
+  ])("merges central %o per field over YAML", async (central, expected) => {
+    const options = await restrictedFixture();
+    const source = new AgentProfileSource({ ...options, fetchRuntime: async () => ({ profiles: [remote(central)] }) });
+
+    const resolved = await source.resolve("roselin");
+
+    expect(resolved).toMatchObject({ source: "db", stale: false });
+    expect(resolved?.profile).toMatchObject(expected);
+  });
+
+  it("reads central values and an old cache without the fields from disk", async () => {
+    const options = await restrictedFixture();
+    const offline = () => new AgentProfileSource({
+      ...options,
+      fetchRuntime: async () => { throw new Error("orch down"); },
+    });
+    await mkdir(dirname(options.cachePath), { recursive: true });
+    const writeCacheFile = (profile: unknown) => writeFile(options.cachePath, JSON.stringify({
+      schema_version: 1, fetched_at: "2026-08-07T00:00:00.000Z", profiles: [profile],
+    }), "utf8");
+
+    await writeCacheFile(remote());
+    const old = await offline().resolve("roselin");
+    expect(old).toMatchObject({ source: "db", stale: true });
+    expect(old?.profile).toMatchObject(yamlRestrictions);
+
+    await writeCacheFile(remote({ allowed_tools: [] }));
+    expect((await offline().resolve("roselin"))?.profile.allowed_tools).toEqual([]);
+  });
+});

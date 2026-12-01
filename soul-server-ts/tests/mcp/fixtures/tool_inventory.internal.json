@@ -3112,7 +3112,7 @@
     "name": "get_card_orchestration_settings"
   },
   {
-    "description": "오케스트레이터 DB의 중앙 에이전트 프로필을 조회한다. 행이 있으면 그 값이 노드 agents.yaml의 같은 칸(name, aliases, default_preset, context_bundles, atom_contexts)을 덮는다. agent_id를 빼면 모든 행의 요약을 돌려준다.",
+    "description": "오케스트레이터 DB의 중앙 에이전트 프로필을 조회한다. 행이 있으면 그 값이 노드 agents.yaml의 같은 칸(name, aliases, default_preset, context_bundles, atom_contexts, allowed_tools, disallowed_tools, claude_permission_mode)을 덮는다. 단 allowed_tools, disallowed_tools, claude_permission_mode는 null이면 덮지 않고 agents.yaml 값을 쓴다. agent_id를 빼면 모든 행의 요약을 돌려준다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -9678,7 +9678,7 @@
     "name": "update_card_orchestration_settings"
   },
   {
-    "description": "오케스트레이터 DB의 중앙 에이전트 프로필을 갱신한다. 받은 칸만 덮어쓴다. expected_version이 null이면 새 행을 만든다(이때 name 필수). 행이 있으면 이 값이 노드 agents.yaml의 같은 칸을 덮는다.",
+    "description": "오케스트레이터 DB의 중앙 에이전트 프로필을 갱신한다. 받은 칸만 덮어쓴다. expected_version이 null이면 새 행을 만든다(이때 name 필수). 행이 있으면 이 값이 노드 agents.yaml의 같은 칸을 덮는다. allowed_tools, disallowed_tools, claude_permission_mode는 빼면 유지, null이면 비워서 agents.yaml 값을 쓰고, 빈 배열은 빈 목록으로 덮는다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -9715,6 +9715,19 @@
             ]
           },
           "type": "array"
+        },
+        "allowed_tools": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "atom_contexts": {
           "items": {
@@ -9757,6 +9770,24 @@
           },
           "type": "array"
         },
+        "claude_permission_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "default",
+                "acceptEdits",
+                "bypassPermissions",
+                "plan",
+                "dontAsk",
+                "auto"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "context_bundles": {
           "items": {
             "minLength": 1,
@@ -9768,6 +9799,19 @@
           "anyOf": [
             {
               "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "disallowed_tools": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             },
             {
               "type": "null"

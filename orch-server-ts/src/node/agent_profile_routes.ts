@@ -4,6 +4,7 @@ import { PRIVATE_NO_CACHE, ifNoneMatchHit } from "../http/conditional_cache.js";
 import {
   AGENT_PROFILE_PORTRAIT_MAX_BYTES,
   AGENT_PROFILE_PORTRAIT_UPLOAD_BODY_LIMIT_BYTES,
+  CLAUDE_PERMISSION_MODES,
 } from "@soulstream/agent-profile-contract";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -19,7 +20,16 @@ export type AgentAlias = string | {
   readonly default_preset?: string;
 };
 
-export type AgentProfileRecord = {
+type ClaudePermissionMode = (typeof CLAUDE_PERMISSION_MODES)[number];
+
+/** null이면 중앙이 정하지 않은 칸이라 노드 agents.yaml 값을 쓴다. 빈 배열은 값이다. */
+export type AgentToolRestrictions = {
+  readonly allowedTools: readonly string[] | null;
+  readonly disallowedTools: readonly string[] | null;
+  readonly claudePermissionMode: ClaudePermissionMode | null;
+};
+
+export type AgentProfileRecord = AgentToolRestrictions & {
   readonly agentId: string;
   readonly name: string;
   readonly contextBundles: readonly string[];
@@ -37,7 +47,7 @@ export type AgentProfileRecord = {
   readonly updatedAt: string;
 };
 
-export type AgentProfileWrite = {
+export type AgentProfileWrite = AgentToolRestrictions & {
   readonly agentId: string;
   readonly name: string;
   readonly contextBundles: readonly string[];
@@ -48,7 +58,7 @@ export type AgentProfileWrite = {
 };
 
 /** 입력에 실제로 담긴 칸만 담는다. 빠진 칸은 기존 행 값을 유지한다. */
-export type AgentProfilePatch = {
+export type AgentProfilePatch = Partial<AgentToolRestrictions> & {
   readonly name?: string;
   readonly contextBundles?: readonly string[];
   readonly atomContexts?: readonly AgentAtomContext[];
@@ -131,7 +141,12 @@ export function registerAgentProfileRoutes(
   });
 
   app.put<{ Params: AgentParams }>("/api/agent-profiles/:agent_id", async (request, reply) => {
-    const parsed = parseProfileWrite(agentId(request), request.body);
+    const toolRestrictions = parseToolRestrictions(request.body);
+    if (!toolRestrictions.ok) return reply.code(400).send({ detail: toolRestrictions.error });
+    const patch = parseProfilePut(request.body);
+    if (!patch.ok) return reply.code(422).send({ detail: patch.error });
+    const current = patch.value.expectedVersion === null ? null : await options.repository.get(agentId(request));
+    const parsed = resolveAgentProfileWrite(agentId(request), patch.value, current);
     if (!parsed.ok) return reply.code(422).send({ detail: parsed.error });
     const bundlesById = await loadBundlesById();
     const unknownBundles = unknownContextBundles(parsed.value.contextBundles, bundlesById);
@@ -204,6 +219,9 @@ function projectProfile(
     effective_atom_contexts: expandAtomContexts(profile, bundlesById),
     default_preset: profile.defaultPreset,
     aliases: profile.aliases,
+    allowed_tools: profile.allowedTools,
+    disallowed_tools: profile.disallowedTools,
+    claude_permission_mode: profile.claudePermissionMode,
     has_portrait: profile.hasPortrait,
     portrait: profile.portrait,
     version: profile.version,
@@ -276,9 +294,12 @@ export function parseAgentProfilePatch(body: unknown): AtomContextsParse<AgentPr
   if (body.default_preset !== null && body.default_preset !== undefined && typeof body.default_preset !== "string") {
     return invalid("default_preset must be a string or null");
   }
+  const toolRestrictions = parseToolRestrictions(body);
+  if (!toolRestrictions.ok) return toolRestrictions;
   const version = nullableExpectedVersion(body.expected_version);
   if (!version.ok) return version;
   return { ok: true, value: {
+    ...toolRestrictions.value,
     ...(typeof body.name === "string" ? { name: body.name } : {}),
     ...(contexts !== undefined && contexts.ok ? { atomContexts: contexts.value } : {}),
     ...(contextBundles !== undefined && contextBundles.ok ? { contextBundles: contextBundles.value } : {}),
@@ -305,18 +326,50 @@ export function resolveAgentProfileWrite(
     atomContexts: patch.atomContexts ?? current?.atomContexts ?? [],
     defaultPreset: patch.defaultPreset === undefined ? current?.defaultPreset ?? null : patch.defaultPreset,
     aliases: patch.aliases ?? current?.aliases ?? [],
+    allowedTools: patch.allowedTools === undefined ? current?.allowedTools ?? null : patch.allowedTools,
+    disallowedTools: patch.disallowedTools === undefined ? current?.disallowedTools ?? null : patch.disallowedTools,
+    claudePermissionMode: patch.claudePermissionMode === undefined
+      ? current?.claudePermissionMode ?? null
+      : patch.claudePermissionMode,
     expectedVersion: patch.expectedVersion,
   } };
 }
 
-function parseProfileWrite(agentIdValue: string, body: unknown): AtomContextsParse<AgentProfileWrite> {
+function parseProfilePut(body: unknown): AtomContextsParse<AgentProfilePatch> {
   const patch = parseAgentProfilePatch(body);
   if (!patch.ok) return patch;
   if (patch.value.name === undefined) return invalid("name is required");
-  // PUT은 전체 교체다. MCP 갱신 도구와 달리 이 두 칸은 빠짐없이 받는다.
+  // MCP 갱신 도구와 달리 PUT은 이 두 칸을 빠짐없이 받는다. 나머지 빠진 칸은 지금 값을 유지한다.
   if (patch.value.atomContexts === undefined) return invalid("atom_contexts must be an array");
   if (patch.value.aliases === undefined) return invalid("aliases must be an array");
-  return resolveAgentProfileWrite(agentIdValue, patch.value, null);
+  return patch;
+}
+
+function parseToolRestrictions(body: unknown): AtomContextsParse<Partial<AgentToolRestrictions>> {
+  if (!isRecord(body)) return { ok: true, value: {} };
+  const { allowed_tools: allowed, disallowed_tools: disallowed, claude_permission_mode: mode } = body;
+  if (allowed !== undefined && allowed !== null && !isStringArray(allowed)) {
+    return invalid("allowed_tools must be an array of strings or null");
+  }
+  if (disallowed !== undefined && disallowed !== null && !isStringArray(disallowed)) {
+    return invalid("disallowed_tools must be an array of strings or null");
+  }
+  if (mode !== undefined && mode !== null && !isPermissionMode(mode)) {
+    return invalid(`claude_permission_mode must be one of ${CLAUDE_PERMISSION_MODES.join(", ")} or null`);
+  }
+  return { ok: true, value: {
+    ...(allowed === undefined ? {} : { allowedTools: allowed }),
+    ...(disallowed === undefined ? {} : { disallowedTools: disallowed }),
+    ...(mode === undefined ? {} : { claudePermissionMode: mode }),
+  } };
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+}
+
+function isPermissionMode(value: unknown): value is ClaudePermissionMode {
+  return CLAUDE_PERMISSION_MODES.includes(value as ClaudePermissionMode);
 }
 
 export type PortraitBytes = { readonly body: Buffer; readonly mime: SupportedPortraitMime; readonly sha256: string };

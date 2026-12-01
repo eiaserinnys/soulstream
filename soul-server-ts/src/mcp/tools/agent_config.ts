@@ -61,6 +61,10 @@ export function registerAgentConfigTools(
                   atom_contexts: resolution.profile.atom_contexts,
                   aliases: resolution.profile.aliases,
                   default_preset: resolution.profile.default_preset,
+                  ...Object.fromEntries(
+                    (runtime.agentProfileSource?.centralToolRestrictionFields?.(yamlProfile.id) ?? [])
+                      .map((field) => [field, resolution.profile[field]]),
+                  ),
                 }
               : {};
             const { mcp_profile: _yamlMcpProfile, ...yamlWithoutMcp } = yamlProfile;

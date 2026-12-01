@@ -2,10 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import pino from "pino";
 import { stringify as stringifyYaml } from "yaml";
 
 import { AgentRegistry, readAgentsConfig } from "../src/agent_registry.js";
 import { AgentConfigService } from "../src/agent_config_service.js";
+import { AgentProfileSource } from "../src/agent_profile_source.js";
 import { McpConfigService } from "../src/mcp_config_service.js";
 
 import { makeTempDirSync } from "./helpers/temp_dir.js";
@@ -169,6 +171,41 @@ describe("AgentConfigService", () => {
     );
 
     expect(fs.readFileSync(configPath, "utf-8")).toContain("name: Codex");
+  });
+
+  it("rejects YAML edits of tool restriction fields only where the central profile has a value", async () => {
+    const source = new AgentProfileSource({
+      agentsConfigPath: configPath,
+      cachePath: path.join(tempDir, "cache", "profiles.json"),
+      runtimeUrl: "http://orch/api/agent-profiles/runtime",
+      logger: pino({ level: "silent" }),
+      agentRegistry: registry,
+      fetchRuntime: async () => ({ profiles: [{
+        agent_id: "codex-default", name: "Codex", atom_contexts: [], default_preset: null, aliases: [],
+        has_portrait: false, version: 1, updated_at: "2026-08-07T00:00:00.000Z",
+        allowed_tools: [], disallowed_tools: null, claude_permission_mode: "plan",
+      }] }),
+    });
+    await source.initialize();
+    service = new AgentConfigService({
+      configPath,
+      snapshotRoot,
+      agentRegistry: registry,
+      profileSource: source,
+      isDbIdentityOwnedProfile: source.isDbIdentityOwnedProfile.bind(source),
+    });
+    const yamlProfile = { id: "codex-default", name: "Codex", backend: "codex" as const, workspace_dir: "/tmp/codex" };
+
+    await expect(service.replaceProfile({
+      ...yamlProfile, allowed_tools: ["Read"], claude_permission_mode: "dontAsk",
+    })).rejects.toThrow(
+      "identity fields are owned by the central profile: allowed_tools, claude_permission_mode. Use update_central_agent_profile to change them.",
+    );
+
+    await service.replaceProfile({ ...yamlProfile, disallowed_tools: ["Bash"] });
+
+    expect(readAgentsConfig(configPath).agents[0]).toMatchObject({ disallowed_tools: ["Bash"] });
+    expect(readAgentsConfig(configPath).agents[0]).not.toHaveProperty("allowed_tools");
   });
 
   it("allows deleting YAML identity fields when a central profile owns the profile", async () => {

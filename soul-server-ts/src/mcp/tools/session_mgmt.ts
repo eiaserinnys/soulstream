@@ -99,9 +99,9 @@ export function registerSessionMgmtTools(
       if (runtime.agentProfileSource) {
         if (agent_id !== undefined) {
           resolvedAgentId = agent_id;
-          agentResolution = await runtime.agentProfileSource.resolve(agent_id);
+          agentResolution = await runtime.agentProfileSource.resolveForNewSession(agent_id);
         } else {
-          agentResolution = (await runtime.agentProfileSource.list())[0];
+          agentResolution = await runtime.agentProfileSource.resolveForNewSession();
           if (!agentResolution) return errorResult("등록된 agent가 없습니다");
           resolvedAgentId = agentResolution.profile.id;
         }

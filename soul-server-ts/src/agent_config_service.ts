@@ -26,7 +26,7 @@ export interface AgentConfigServiceOptions {
   configPath: string;
   snapshotRoot?: string;
   agentRegistry: Pick<AgentRegistry, "replace">;
-  profileSource?: Pick<NewSessionAgentProfileSource, "rebuild">;
+  profileSource?: Pick<NewSessionAgentProfileSource, "rebuild" | "centralToolRestrictionFields">;
   profileResolver?: (profiles: AgentProfile[]) => AgentProfile[];
   isDbIdentityOwnedProfile?: (profileId: string) => boolean;
   onAfterRegistryReplace?: () => MaybePromise<void>;
@@ -118,7 +118,7 @@ export class AgentConfigService {
       parse: parseAgentsConfigRaw,
       stringify: stringifyAgentsConfig,
       assertChange: (current, next) =>
-        this.assertDbIdentityFieldsUnchanged(current, next, options.isDbIdentityOwnedProfile),
+        this.assertDbIdentityFieldsUnchanged(current, next, options),
       onAfterApply: async () => {
         await rebuildProfileRegistry();
         await options.onAfterRegistryReplace?.();
@@ -279,7 +279,7 @@ export class AgentConfigService {
   private assertDbIdentityFieldsUnchanged(
     current: AgentsConfig,
     next: AgentsConfig,
-    isDbIdentityOwnedProfile: AgentConfigServiceOptions["isDbIdentityOwnedProfile"],
+    { isDbIdentityOwnedProfile, profileSource }: AgentConfigServiceOptions,
   ): void {
     if (!isDbIdentityOwnedProfile) return;
     const nextById = new Map(next.agents.map((profile) => [profile.id, profile]));
@@ -292,6 +292,7 @@ export class AgentConfigService {
         "atom_contexts",
         "aliases",
         "default_preset",
+        ...(profileSource?.centralToolRestrictionFields?.(before.id) ?? []),
       ] as const).filter((key) => {
         // 중앙 프로필이 소유한 칸을 YAML에서 지우는 것은 허용한다(행이 정본이라는 뜻).
         // name은 스키마 필수라 지워질 수 없으므로 값 비교로 간다.

@@ -10,7 +10,11 @@ import {
   AgentsConfigSchema,
   readAgentsConfig,
 } from "./agent_registry.js";
-import { AgentAtomContextSchema, type AgentProfile } from "@soulstream/agent-profile-contract";
+import {
+  AgentAtomContextSchema,
+  CLAUDE_PERMISSION_MODES,
+  type AgentProfile,
+} from "@soulstream/agent-profile-contract";
 
 const RemoteAtomContextSchema = z.object({
   node_id: z.string(),
@@ -35,6 +39,10 @@ export const RemoteAgentProfileSchema = z.object({
   atom_contexts: z.array(RemoteAtomContextSchema),
   default_preset: z.string().min(1).nullable(),
   aliases: z.array(RemoteAliasSchema),
+  // 옛 orch 응답과 옛 캐시에는 없다. null이거나 없으면 agents.yaml 값을 쓴다.
+  allowed_tools: z.array(z.string()).nullable().optional(),
+  disallowed_tools: z.array(z.string()).nullable().optional(),
+  claude_permission_mode: z.enum(CLAUDE_PERMISSION_MODES).nullable().optional(),
   has_portrait: z.boolean(),
   portrait: z.object({
     mime: z.enum(["image/png", "image/jpeg", "image/webp", "image/gif"]),
@@ -56,6 +64,10 @@ const CacheSchema = z.object({
 });
 
 const PROFILE_SOURCE_REFRESH_TTL_MS = 5_000;
+const NEW_SESSION_REFRESH_WAIT_MS = 3_000;
+const TOOL_RESTRICTION_FIELDS = ["allowed_tools", "disallowed_tools", "claude_permission_mode"] as const;
+
+export type ToolRestrictionField = (typeof TOOL_RESTRICTION_FIELDS)[number];
 
 export type RemoteAgentProfile = z.infer<typeof RemoteAgentProfileSchema>;
 
@@ -79,10 +91,13 @@ export type AgentProfileResolution = {
 
 export interface NewSessionAgentProfileSource {
   readonly resolve: (profileId: string) => Promise<AgentProfileResolution | undefined>;
+  /** 새 세션 전용. 중앙 값을 새로 받아 온 뒤 돌려준다. profileId가 없으면 첫 에이전트다. */
+  readonly resolveForNewSession: (profileId?: string) => Promise<AgentProfileResolution | undefined>;
   readonly list: () => Promise<readonly AgentProfileResolution[]>;
   readonly state: () => AgentProfileSourceState;
   readonly rebuild?: () => void;
   readonly isDbIdentityOwnedProfile?: (profileId: string) => boolean;
+  readonly centralToolRestrictionFields?: (profileId: string) => readonly ToolRestrictionField[];
 }
 
 export type AgentProfileSourceOptions = {
@@ -107,6 +122,7 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
     counts: { db: 0, yaml: 0 },
   };
   private refreshInFlight: Promise<void> | null = null;
+  private queuedRefresh: Promise<void> | null = null;
   private lastRefreshAttemptAtMs: number | null = null;
   private cachedSnapshot: ProfileSnapshot | null = null;
   private readonly loggedOverrideVersions = new Map<string, RemoteAgentProfile["version"]>();
@@ -119,7 +135,18 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
   }
 
   async resolve(profileId: string): Promise<AgentProfileResolution | undefined> {
-    const snapshot = await this.snapshot();
+    return this.resolveIn(await this.snapshot(), profileId);
+  }
+
+  async resolveForNewSession(profileId?: string): Promise<AgentProfileResolution | undefined> {
+    await this.waitForRefreshStartedFromNow();
+    const snapshot = this.buildSnapshot();
+    return profileId === undefined
+      ? this.listIn(snapshot)[0]
+      : this.resolveIn(snapshot, profileId);
+  }
+
+  private resolveIn(snapshot: ProfileSnapshot, profileId: string): AgentProfileResolution | undefined {
     const profile = snapshot.registry.get(profileId);
     if (!profile) return undefined;
     if (snapshot.unresolvedProfileIds.has(profile.id)) {
@@ -133,7 +160,10 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
   }
 
   async list(): Promise<readonly AgentProfileResolution[]> {
-    const snapshot = await this.snapshot();
+    return this.listIn(await this.snapshot());
+  }
+
+  private listIn(snapshot: ProfileSnapshot): readonly AgentProfileResolution[] {
     return snapshot.registry.list().map((profile) =>
       this.resolution(profile, snapshot.dbIds, snapshot.portraits));
   }
@@ -149,6 +179,11 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
 
   isDbIdentityOwnedProfile(profileId: string): boolean {
     return this.overlays.some((profile) => profile.agent_id === profileId);
+  }
+
+  centralToolRestrictionFields(profileId: string): readonly ToolRestrictionField[] {
+    const overlay = this.overlays.find((profile) => profile.agent_id === profileId);
+    return overlay ? TOOL_RESTRICTION_FIELDS.filter((field) => overlay[field] != null) : [];
   }
 
   private async snapshot(): Promise<ProfileSnapshot> {
@@ -228,11 +263,44 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
       this.lastRefreshAttemptAtMs !== null
       && attemptedAtMs - this.lastRefreshAttemptAtMs < PROFILE_SOURCE_REFRESH_TTL_MS
     ) return;
-    this.lastRefreshAttemptAtMs = attemptedAtMs;
+    return this.startRefresh();
+  }
+
+  private startRefresh(): Promise<void> {
+    this.lastRefreshAttemptAtMs = (this.options.now ?? (() => new Date()))().getTime();
     this.refreshInFlight = this.performRefresh().finally(() => {
       this.refreshInFlight = null;
     });
     return this.refreshInFlight;
+  }
+
+  /** 이미 떠 있는 요청은 수정 전 응답일 수 있어, 그 뒤에 시작한 요청을 기다린다. */
+  private refreshStartedFromNow(): Promise<void> {
+    if (!this.refreshInFlight) return this.startRefresh();
+    this.queuedRefresh ??= this.refreshInFlight
+      .catch(() => undefined)
+      .then(() => {
+        this.queuedRefresh = null;
+        return this.refreshInFlight ?? this.startRefresh();
+      });
+    return this.queuedRefresh;
+  }
+
+  private async waitForRefreshStartedFromNow(): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        this.refreshStartedFromNow(),
+        new Promise<void>((resolve) => { timer = setTimeout(resolve, NEW_SESSION_REFRESH_WAIT_MS); }),
+      ]);
+    } catch (error) {
+      this.options.logger.warn(
+        { error: errorMessage(error) },
+        "Agent profile refresh for a new session failed; using the in-memory profiles",
+      );
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private async performRefresh(): Promise<void> {
@@ -350,6 +418,11 @@ function mergeProfiles(
       atom_contexts: overlay.atom_contexts.map((context) =>
         AgentAtomContextSchema.parse(context)),
       aliases,
+      ...(overlay.allowed_tools != null ? { allowed_tools: overlay.allowed_tools } : {}),
+      ...(overlay.disallowed_tools != null ? { disallowed_tools: overlay.disallowed_tools } : {}),
+      ...(overlay.claude_permission_mode != null
+        ? { claude_permission_mode: overlay.claude_permission_mode }
+        : {}),
     };
     return overlay.default_preset === null
       ? merged

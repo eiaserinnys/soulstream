@@ -53,6 +53,9 @@ describe("live agent profile repository", () => {
       atomContexts: row.atom_contexts,
       defaultPreset: "codex-sol",
       aliases: [{ id: "roselin_codex" }],
+      allowedTools: null,
+      disallowedTools: null,
+      claudePermissionMode: null,
       hasPortrait: true,
       portrait: { mime: "image/png", size: 4, sha256: "a".repeat(64) },
       version: 2,
@@ -76,6 +79,9 @@ describe("live agent profile repository", () => {
       atomContexts: [],
       defaultPreset: null,
       aliases: [],
+      allowedTools: null,
+      disallowedTools: null,
+      claudePermissionMode: null,
       expectedVersion: null,
     });
     expect(repository.snapshot()).toEqual([
@@ -89,6 +95,9 @@ describe("live agent profile repository", () => {
       atomContexts: [],
       defaultPreset: "codex-sol",
       aliases: [],
+      allowedTools: null,
+      disallowedTools: null,
+      claudePermissionMode: null,
       expectedVersion: 1,
     });
     expect(repository.snapshot()).toEqual([
@@ -108,6 +117,9 @@ describe("live agent profile repository", () => {
       atomContexts: [],
       defaultPreset: null,
       aliases: [],
+      allowedTools: null,
+      disallowedTools: null,
+      claudePermissionMode: null,
       expectedVersion: null,
     })).resolves.toMatchObject({ version: 1 });
     expect(create.queries[0]).toContain("INSERT INTO agent_profiles");
@@ -120,6 +132,9 @@ describe("live agent profile repository", () => {
       atomContexts: [],
       defaultPreset: null,
       aliases: [],
+      allowedTools: null,
+      disallowedTools: null,
+      claudePermissionMode: null,
       expectedVersion: 4,
     })).rejects.toBeInstanceOf(AgentProfileVersionConflictError);
     expect(conflict.queries[0]).toContain("AND version =");
@@ -153,5 +168,51 @@ describe("live agent profile repository", () => {
 
     await expect(repository.list()).resolves.toEqual([]);
     await expect(repository.get("roselin")).resolves.toBeNull();
+  });
+});
+
+function storingSql() {
+  let stored: Record<string, unknown> = {};
+  const sql = ((strings: TemplateStringsArray, ...values: unknown[]) => {
+    const query = strings.join("?");
+    const inserted = /INSERT INTO agent_profiles \(([^)]*)\)/.exec(query)?.[1]?.split(",").map((name) => name.trim());
+    const assigned = inserted ?? (query.includes("UPDATE agent_profiles")
+      ? [...query.matchAll(/(\w+) = \?/g)].map((match) => match[1]!)
+      : []);
+    if (assigned.length > 0) {
+      stored = {
+        ...stored,
+        ...Object.fromEntries(assigned.map((column, index) => [column, values[index]])),
+        version: 1,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+      };
+    }
+    return Promise.resolve([stored]);
+  }) as LivePostgresSql;
+  Object.assign(sql, { json: (value: unknown) => JSON.stringify(value) });
+  return { sql, stored: () => stored };
+}
+
+describe("live agent profile repository tool restriction fields", () => {
+  it("keeps SQL NULL and an empty list apart through writes and reads", async () => {
+    const { sql, stored } = storingSql();
+    const repository = createLiveAgentProfileRepository(
+      { resolveSql: async () => sql, close: async () => undefined },
+      createFakeAgentPortraits(),
+    );
+    const write = {
+      agentId: "roselin", name: "로젤린", contextBundles: [], atomContexts: [], defaultPreset: null, aliases: [],
+    };
+    const empty = { allowedTools: [], disallowedTools: null, claudePermissionMode: null };
+
+    await expect(repository.put({ ...write, ...empty, expectedVersion: null })).resolves.toMatchObject(empty);
+    expect(stored()).toMatchObject({ allowed_tools: "[]", disallowed_tools: null, claude_permission_mode: null });
+    await expect(repository.get("roselin")).resolves.toMatchObject(empty);
+
+    const swapped = { allowedTools: null, disallowedTools: [], claudePermissionMode: "plan" as const };
+    await expect(repository.put({ ...write, ...swapped, expectedVersion: 1 })).resolves.toMatchObject(swapped);
+    expect(stored()).toMatchObject({ allowed_tools: null, disallowed_tools: "[]", claude_permission_mode: "plan" });
+    await expect(repository.list()).resolves.toEqual([expect.objectContaining(swapped)]);
   });
 });
