@@ -424,16 +424,19 @@ describe.sequential("linux-systemd-installer database release authority", () => 
     await expect(assertInstallerQuiescence({
       operation: "fresh_install",
       services: UNITS,
+      platform: "linux",
       systemctlShow: notFound,
     })).resolves.toBeUndefined();
     await expect(assertInstallerQuiescence({
       operation: "upgrade",
       services: UNITS,
+      platform: "linux",
       systemctlShow: notFound,
     })).rejects.toThrow("QUIESCENCE_REQUIRED");
     await expect(assertInstallerQuiescence({
       operation: "fresh_install",
       services: UNITS,
+      platform: "linux",
       systemctlShow: async () => unitState("not-found", "active", "0"),
     })).rejects.toThrow("QUIESCENCE_REQUIRED");
   });
