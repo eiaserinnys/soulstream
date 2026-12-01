@@ -106,6 +106,7 @@ export const expectedModelRowLayout = (names: string[]) => ({
 export async function operateSelect(trigger: Locator) {
   const page = trigger.page();
   const listbox = page.getByRole("listbox");
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   await trigger.focus();
   await page.keyboard.press("Enter");
   await expect(listbox).toBeVisible();
