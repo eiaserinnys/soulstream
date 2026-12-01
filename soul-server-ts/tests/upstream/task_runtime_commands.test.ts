@@ -173,7 +173,7 @@ describe("TaskRuntimeCommands.createSession", () => {
       const outcome = runtime.createSession({ agentSessionId: "sess-new", prompt: "new session", profileId: codexAgent.id })
         .then((task) => ({ task }), (error: unknown) => ({ error }));
       await firstAttempt;
-      await advanceUntilSettled(outcome, { mode, timersBeforeRetry: vi.getTimerCount() });
+      await advanceUntilSettled(outcome, { mode });
       const result = await outcome;
       if (mode === "recover") {
         expect(attempts()).toBe(3);

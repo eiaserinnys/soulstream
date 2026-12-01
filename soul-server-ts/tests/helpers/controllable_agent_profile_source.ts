@@ -81,21 +81,28 @@ export async function createSourceWithOutage(mode: "recover" | "fail" | "hang") 
 }
 
 /**
- * Drives fake timers until `outcome` settles. Under fake timers the retry timer is registered only after the
- * real cache file read finishes, so time moves 1s at a time once a timer beyond the ones armed at the first
- * attempt exists, and the real event loop runs in between. A hanging request never arms a retry timer.
+ * Drives fake timers until `outcome` settles. The retry timer (1s) is armed only after the real cache file
+ * I/O of a failed attempt finishes, so each 1s step waits, on the real event loop, until one more retry timer
+ * has been armed than steps taken. A hanging request never arms a retry timer, so it is stepped unconditionally.
  */
 export async function advanceUntilSettled(
   outcome: PromiseLike<unknown>,
-  { mode, timersBeforeRetry, giveUpAfterMs = 8_000 }: { mode: "recover" | "fail" | "hang"; timersBeforeRetry: number; giveUpAfterMs?: number },
+  { mode, giveUpAfterMs = 8_000 }: { mode: "recover" | "fail" | "hang"; giveUpAfterMs?: number },
 ): Promise<void> {
+  const timerCalls = vi.spyOn(globalThis, "setTimeout");
+  const retryTimersArmed = () => timerCalls.mock.calls.filter(([, delayMs]) => delayMs === 1_000).length;
   let settled = false;
   void Promise.resolve(outcome).then(() => { settled = true; }, () => { settled = true; });
   const giveUpAt = performance.now() + giveUpAfterMs;
-  while (!settled) {
-    if (performance.now() > giveUpAt) throw new Error("outcome did not settle");
-    const waitingForRetryTimer = mode !== "hang" && vi.getTimerCount() <= timersBeforeRetry;
-    if (!waitingForRetryTimer) await vi.advanceTimersByTimeAsync(1_000);
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
+  let steps = 0;
+  try {
+    while (!settled) {
+      if (performance.now() > giveUpAt) throw new Error("outcome did not settle");
+      if (mode === "hang" || retryTimersArmed() > steps) {
+        steps += 1;
+        await vi.advanceTimersByTimeAsync(1_000);
+      }
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+  } finally { timerCalls.mockRestore(); }
 }

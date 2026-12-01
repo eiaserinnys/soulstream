@@ -751,7 +751,7 @@ describe("agent profile backend boundary", () => {
       const started = Date.now();
       const creating = client.callTool({ name: "create_agent_session", arguments: { agent_id: "codex-default", prompt: "hi" } });
       await firstAttempt;
-      await advanceUntilSettled(creating, { mode, timersBeforeRetry: vi.getTimerCount() });
+      await advanceUntilSettled(creating, { mode });
       const result = await creating;
       if (mode === "recover") {
         expect(attempts()).toBe(3);
