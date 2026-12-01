@@ -16,16 +16,11 @@ vi.mock("@seosoyoung/soul-ui", async () => {
     Button: ({ children, variant: _variant, size: _size, ...props }: any) => React.createElement("button", props, children),
     Input: ({ nativeInput: _native, ...props }: any) => React.createElement("input", props),
     FrameLoading: ({ label }: any) => React.createElement("p", { role: "status" }, label),
-    NewSessionFolderSelector: ({ folders, selectedFolderId, onFolderChange, label }: any) => React.createElement(
-      "label",
-      null,
-      label,
-      React.createElement("select", {
-        "aria-label": label,
-        value: selectedFolderId ?? "",
-        onChange: (event: any) => onFolderChange(event.target.value || null),
-      }, [React.createElement("option", { key: "empty", value: "" }, "폴더를 선택하세요"), ...folders.map((folder: any) => React.createElement("option", { key: folder.id, value: folder.id }, folder.name))]),
-    ),
+    NewSessionFolderSelector: ({ folders, selectedFolderId, onFolderChange, triggerId }: any) => React.createElement("select", {
+      id: triggerId,
+      value: selectedFolderId ?? "",
+      onChange: (event: any) => onFolderChange(event.target.value || null),
+    }, [React.createElement("option", { key: "empty", value: "" }, "폴더를 선택하세요"), ...folders.map((folder: any) => React.createElement("option", { key: folder.id, value: folder.id }, folder.name))]),
     useDashboardStore: (selector: any) => selector({ catalog: { folders: [{ id: "folder-a", name: "음악" }] }, setPersistentSessionDisplaySettings: () => undefined }),
   };
 });
@@ -169,7 +164,7 @@ describe("PersistentSessionsTab", () => {
     // One node leaves nothing to choose, so the run node stays off the screen.
     expect(nodeSelect()).toBeNull();
 
-    setSelect("추론 강도 선택", "low");
+    setSelect("추론 강도", "low");
     clickButton("변경 저장");
     await waitFor(() => expect(calls.some((call) => call.method === "PUT")).toBe(true));
     expect(calls.find((call) => call.method === "PUT")?.body?.settings.default_model).toEqual({ model_preset: "preset-a", reasoning_effort: "low" });
@@ -200,9 +195,9 @@ describe("PersistentSessionsTab", () => {
     await waitFor(() => expect([...nodeSelect()!.options].map((option) => option.value)).toEqual(["node-a", "node-b"]));
     expect(modelSelect()?.dataset.node).toBe("node-a");
     await waitFor(() => expect(effortSelect()?.value).toBe("high"));
-    setSelect("추론 강도 선택", "low");
+    setSelect("추론 강도", "low");
 
-    setSelect("노드 선택", "node-b");
+    setSelect("실행 노드", "node-b");
     await waitFor(() => expect(modelSelect()?.dataset.node).toBe("node-b"));
     // The saved effort belongs to the saved model on the saved node.
     expect(effortSelect()?.value).toBe("high");
@@ -214,7 +209,7 @@ describe("PersistentSessionsTab", () => {
     expect(nodeSelect()?.value).toBe("node-b");
 
     // Back on the session's own node, the choice is sent explicitly to replace the stored node.
-    setSelect("노드 선택", "node-a");
+    setSelect("실행 노드", "node-a");
     await waitFor(() => expect(modelSelect()?.dataset.node).toBe("node-a"));
     clickButton("변경 저장");
     await waitFor(() => expect(calls.filter((call) => call.method === "PUT")).toHaveLength(2));
@@ -228,7 +223,7 @@ describe("PersistentSessionsTab", () => {
     await waitFor(() => expect(effortSelect()?.value).toBe("high"));
     setInput(nameInput(), "새 세션 이름");
     setSelect("생성 폴더", "folder-a");
-    setSelect("추론 강도 선택", "low");
+    setSelect("추론 강도", "low");
     clickButton("세션 추가");
     await waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
     expect(calls.find((call) => call.method === "POST")?.body?.settings).toEqual({ default_model: { model_preset: "preset-a", reasoning_effort: "low" } });
@@ -669,7 +664,7 @@ function failure(status: number, code: string, message: string, extra: Record<st
 }
 
 function nodeSelect(): HTMLSelectElement | null {
-  return document.body.querySelector<HTMLSelectElement>('select[aria-label="노드 선택"]');
+  return document.body.querySelector<HTMLSelectElement>('select[aria-label="실행 노드"]');
 }
 
 function modelSelect(): HTMLSelectElement | null {
@@ -677,7 +672,7 @@ function modelSelect(): HTMLSelectElement | null {
 }
 
 function effortSelect(): HTMLSelectElement | null {
-  return document.body.querySelector<HTMLSelectElement>('select[aria-label="추론 강도 선택"]');
+  return document.body.querySelector<HTMLSelectElement>('select[aria-label="추론 강도"]');
 }
 
 function nameInput(): HTMLInputElement {
@@ -695,8 +690,9 @@ function setInput(input: HTMLInputElement | HTMLTextAreaElement, value: string) 
 }
 
 function setSelect(label: string, value: string) {
-  const select = document.body.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`);
-  expect(select).not.toBeNull();
+  const labelled = [...document.body.querySelectorAll("label")].find((item) => item.textContent === label)?.control;
+  const select = document.body.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`) ?? labelled as HTMLSelectElement | undefined;
+  expect(select).toBeInstanceOf(HTMLSelectElement);
   flushSync(() => {
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(select, value);
     select?.dispatchEvent(new Event("change", { bubbles: true }));

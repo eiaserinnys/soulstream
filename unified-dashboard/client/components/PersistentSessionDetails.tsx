@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import type { PersistentTurnUsageMode } from "../../../packages/wire-schema/src/persistent_session_settings";
 import { Button } from "@seosoyoung/soul-ui";
 import type { ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
+import { reasoningEffortLabel } from "@seosoyoung/soul-ui/lib/reasoning-effort";
 
 import { HttpResponseError } from "../lib/http-response-error";
 import {
@@ -17,7 +18,7 @@ import { CatalogSelectionField } from "./CatalogSelectionField";
 import { NodeModelPresetSelect } from "./NodeModelPresetSelect";
 import { PersistentModelEffortField } from "./PersistentModelEffortField";
 import { PersistentSessionAvailability } from "./PersistentSessionMonitoring";
-import { SettingFieldWidget, type SettingField } from "./config/SettingFieldWidget";
+import { SettingFieldWidget, SettingSelectRow, type SettingField } from "./config/SettingFieldWidget";
 import { agentLabel, currentModelText, textField } from "./persistent-session-fields";
 import { SettingsAlert, SettingsGroupBox } from "./config/SettingsListDetail";
 
@@ -297,18 +298,18 @@ export function PersistentSessionDetails({
     ...(storedNodeId ? [storedNodeId] : []),
     ...runnableNodeIds,
   ])].sort();
-  const nodeField = nodeOptions.length > 1 ? <CatalogSelectionField
-    className="v3-assignment-field"
+  const nodeField = nodeOptions.length > 1 ? <SettingSelectRow label={t("jobs.dispatch.executionNode")}>{(triggerId) => <CatalogSelectionField
+    triggerId={triggerId}
     label={t("jobs.dispatch.executionNode")}
-    ariaLabel={t("agents.assignment.chooseNode")}
+    ariaLabel={t("jobs.dispatch.executionNode")}
     value={modelNodeId}
     options={nodeOptions.map((nodeId) => ({ value: nodeId, label: nodeId }))}
     selectedLabel={modelNodeId}
     disabled={pending || nodeUnknown}
     onValueChange={(value) => onFieldChange("modelNode", value)}
-  /> : null;
-  const modelSelect = <NodeModelPresetSelect
-    className="v3-model-preset-field"
+  />}</SettingSelectRow> : null;
+  const modelField = <SettingSelectRow label={t("jobs.common.defaultModel")}>{(triggerId) => <NodeModelPresetSelect
+    triggerId={triggerId}
     triggerClassName="v3-model-preset-trigger"
     nodeId={modelNodeId}
     value={draft.modelPreset}
@@ -318,7 +319,7 @@ export function PersistentSessionDetails({
     onValueChange={(value) => onFieldChange("modelPreset", value)}
     onPresetChange={setModelPresetInfo}
     onError={onModelError}
-  />;
+  />}</SettingSelectRow>;
   const effortField = <PersistentModelEffortField
     preset={modelPresetInfo}
     value={draft.modelEffort}
@@ -354,8 +355,8 @@ export function PersistentSessionDetails({
     </div>
     {showsAccount ? <PersistentSessionAvailability resource={resource} presets={weeklyAvailability} /> : null}
     {showsAccount ? <>
-      <SettingsGroupBox title={t("jobs.common.executionTarget")}><div className="v3-succession-assignment">{nodeField}{modelSelect}{effortField}</div></SettingsGroupBox>
-      <div className="flex flex-wrap gap-2">
+      <SettingsGroupBox title={t("jobs.common.executionTarget")}><div className="config-box-rows">{nodeField}{modelField}{effortField}</div></SettingsGroupBox>
+      <div className="flex justify-end">
         <Button type="button" size="sm" disabled={pending || nodeUnknown} onClick={onSave}>{pending ? t("jobs.common.savingLegacy") : t("jobs.common.saveChanges")}</Button>
       </div>
     </> : null}
@@ -437,7 +438,7 @@ function boolField(key: string, label: string, value: boolean, description = "")
 function pendingText(session: PersistentSession, t: Translate): string {
   const pending = session.runtime.pending;
   if (!pending) return t("jobs.persistent.noPendingChange");
-  return t("jobs.persistent.pendingModel", { model: pending.target_model_preset, effort: pending.target_reasoning_effort ? ` · ${pending.target_reasoning_effort}` : "" });
+  return t("jobs.persistent.pendingModel", { model: pending.target_model_preset, effort: pending.target_reasoning_effort ? ` · ${reasoningEffortLabel(pending.target_reasoning_effort)}` : "" });
 }
 
 /** Nodes among nodeIds whose agent list carries agentId. The router skips a node without the profile, so the default model cannot run there. */

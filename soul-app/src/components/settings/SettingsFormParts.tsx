@@ -62,10 +62,15 @@ export function SettingsListRow({ title, detail, onPress, disabled = false, test
   return <TouchableOpacity testID={testID} style={styles.listRow} onPress={onPress} disabled={disabled} accessibilityRole="button"><View style={styles.grow}><Text style={styles.body}>{title}</Text><Text style={styles.help}>{detail}</Text></View><Text style={styles.disclosure}>›</Text></TouchableOpacity>;
 }
 
+export function SettingsField({ label, children }: { label: string; children: React.ReactNode }) {
+  const styles = useSettingsFormStyles();
+  return <View><Text style={styles.label}>{label}</Text>{children}</View>;
+}
+
 /** A value the user can read but not edit. */
 export function SettingsReadOnlyField({ label, value }: { label: string; value: string }) {
   const styles = useSettingsFormStyles();
-  return <View><Text style={styles.label}>{label}</Text><Text style={styles.body}>{value}</Text></View>;
+  return <SettingsField label={label}><Text style={styles.body}>{value}</Text></SettingsField>;
 }
 
 /** One editor group: a heading and its fields. */

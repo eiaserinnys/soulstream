@@ -158,7 +158,7 @@
 | 검수할 출처 | Sources to review | レビュー対象の送信元 |
 | 지속 지시 | Standing instructions | 継続指示 |
 | 대체 모델 | Fallback model | 代替モデル |
-| 노력 | Reasoning effort | 推論強度 |
+| 추론 강도 | Reasoning effort | 推論強度 |
 | 계정 여유 | Account headroom | アカウントの残り使用枠 |
 | 세대 교체 | Generation changed | 世代交代 |
 | 동시 실행 상한 | Concurrency limit | 同時実行上限 |

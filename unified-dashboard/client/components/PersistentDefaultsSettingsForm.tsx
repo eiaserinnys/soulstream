@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Button, FrameLoading } from "@seosoyoung/soul-ui";
+import { reasoningEffortLabel } from "@seosoyoung/soul-ui/lib/reasoning-effort";
 import { CardApiError, cardRequest } from "@seosoyoung/soul-ui/cards/card-api";
 import { fetchNodeModelPresets } from "@seosoyoung/soul-ui/shared/model-presets";
 import { PERSISTENT_FALLBACK_MODELS_MAX, type PersistentModelSelection } from "../../../packages/wire-schema/src/persistent_session_settings";
@@ -8,12 +9,14 @@ import { createPersistentSessionsApi } from "../lib/persistent-sessions";
 import type { NodeModelPresetCatalog } from "../lib/use-node-model-preset-catalog";
 import { CatalogSelectionField } from "./CatalogSelectionField";
 import { NodeModelPresetSelect } from "./NodeModelPresetSelect";
+import { ModelOrderList } from "./PersistentModelOrderList";
 
+type FallbackModel = Pick<PersistentModelSelection, "model_preset" | "reasoning_effort">;
 export type PersistentDefaultsValue = {
   model_preset: string;
   /** Effort of the first-choice model; null follows the preset default. */
   reasoning_effort: string | null;
-  fallback_models: Array<Pick<PersistentModelSelection, "model_preset" | "reasoning_effort">>;
+  fallback_models: FallbackModel[];
 };
 export type PersistentDefaultsPayload = { value: PersistentDefaultsValue; version: number; source: "catalog" | "settings" };
 type Translate = ReturnType<typeof useTranslation>["t"];
@@ -72,17 +75,22 @@ export function PersistentDefaultsSettingsForm({ service = defaultService }: { s
   useEffect(() => { void load(); }, [service, t]);
   const changed = Boolean(draft && payload && JSON.stringify(draft) !== JSON.stringify(payload.value));
   const ready = catalog?.status === "ready";
-  function updateFallback(index: number, patch: Partial<PersistentDefaultsValue["fallback_models"][number]>) {
-    setMessage(null);
-    setDraft(current => current && ({ ...current, fallback_models: current.fallback_models.map((item, i) => i === index ? { ...item, ...patch } : item) }));
-  }
-  function move(index: number, delta: number) {
+  function updateRows(change: (rows: FallbackModel[]) => FallbackModel[]) {
     setMessage(null);
     setDraft(current => {
       if (!current) return current;
-      const fallback_models = [...current.fallback_models];
-      [fallback_models[index], fallback_models[index + delta]] = [fallback_models[index + delta]!, fallback_models[index]!];
-      return { ...current, fallback_models };
+      const [first, ...fallback_models] = change([{ model_preset: current.model_preset, reasoning_effort: current.reasoning_effort }, ...current.fallback_models]);
+      return { ...current, ...first!, fallback_models };
+    });
+  }
+  function updateRow(index: number, patch: Partial<FallbackModel>) {
+    updateRows(rows => rows.map((row, i) => i === index ? { ...row, ...patch } : row));
+  }
+  function move(index: number, delta: -1 | 1) {
+    updateRows(rows => {
+      const next = [...rows];
+      [next[index], next[index + delta]] = [next[index + delta]!, next[index]!];
+      return next;
     });
   }
   async function save() {
@@ -101,50 +109,46 @@ export function PersistentDefaultsSettingsForm({ service = defaultService }: { s
     {loadError ? <p role="alert" className="text-destructive-foreground">{loadError}</p> : null}
     {draft && payload && catalog ? <>
       <p className="text-muted-foreground">{payload.source === "catalog" ? t("jobs.defaults.catalogSource") : t("jobs.defaults.savedSource")}</p>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <NodeModelPresetSelect nodeId={catalog.nodeId} value={draft.model_preset} label={t("jobs.common.defaultModel")} className="v3-model-preset-field" triggerClassName="v3-model-preset-trigger" modelPresetCatalog={catalog} missingPresetLabel={missingLabel} disabled={pending || !ready} onValueChange={model_preset => { setMessage(null); setDraft({ ...draft, model_preset, reasoning_effort: null }); }}/>
-        <DefaultsEffortField catalog={catalog} modelPreset={draft.model_preset} value={draft.reasoning_effort} ariaLabel={t("jobs.defaults.effort")} disabled={pending || !ready} onChange={reasoning_effort => { setMessage(null); setDraft({ ...draft, reasoning_effort }); }}/>
-      </div>
-      <div className={draft.fallback_models.length ? "space-y-3 pt-2" : "space-y-3"}>
-      <div className="space-y-6">
-      {draft.fallback_models.map((item, index) => {
-        return <fieldset key={index} className="space-y-2" disabled={pending || !ready}>
-          <legend>{t("jobs.defaults.fallbackNumber", { number: index + 1 })}</legend>
-          <div className="space-y-3">
-          <div className="grid gap-3 sm:gap-4 sm:grid-cols-2">
-            <NodeModelPresetSelect nodeId={catalog.nodeId} value={item.model_preset} label={t("jobs.common.model")} ariaLabel={t("jobs.defaults.fallbackModel", { number: index + 1 })} className="v3-model-preset-field" triggerClassName="v3-model-preset-trigger" modelPresetCatalog={catalog} missingPresetLabel={missingLabel} disabled={pending || !ready} onValueChange={model_preset => updateFallback(index, { model_preset, reasoning_effort: null })}/>
-            <DefaultsEffortField catalog={catalog} modelPreset={item.model_preset} value={item.reasoning_effort} ariaLabel={t("jobs.defaults.fallbackEffort", { number: index + 1 })} disabled={pending || !ready} onChange={reasoning_effort => updateFallback(index, { reasoning_effort })}/>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" aria-label={t("jobs.defaults.moveUp", { number: index + 1 })} disabled={pending || index === 0} onClick={() => move(index, -1)}>{t("jobs.common.up")}</Button>
-            <Button type="button" variant="outline" aria-label={t("jobs.defaults.moveDown", { number: index + 1 })} disabled={pending || index === draft.fallback_models.length - 1} onClick={() => move(index, 1)}>{t("jobs.common.down")}</Button>
-            <Button type="button" variant="outline" aria-label={t("jobs.defaults.removeFallback", { number: index + 1 })} disabled={pending} onClick={() => { setMessage(null); setDraft({ ...draft, fallback_models: draft.fallback_models.filter((_, i) => i !== index) }); }}>{t("jobs.common.remove")}</Button>
-          </div>
-          </div>
-        </fieldset>;
-      })}
-      </div>
-      <Button type="button" variant="outline" disabled={pending || !ready || draft.fallback_models.length >= PERSISTENT_FALLBACK_MODELS_MAX} onClick={() => { setMessage(null); setDraft({ ...draft, fallback_models: [...draft.fallback_models, { model_preset: "", reasoning_effort: null }] }); }}>{t("jobs.defaults.addFallback")}</Button>
-      </div>
+      <ModelOrderList
+        disabled={pending || !ready}
+        minimum={1}
+        onMove={move}
+        onRemove={index => updateRows(rows => rows.filter((_, i) => i !== index))}
+        rows={[{ model_preset: draft.model_preset, reasoning_effort: draft.reasoning_effort }, ...draft.fallback_models].map((item, index) => {
+          const number = { number: index };
+          const modelName = index ? t("jobs.defaults.fallbackModel", number) : t("jobs.common.defaultModel");
+          return {
+            name: index ? t("jobs.defaults.fallbackNumber", number) : t("jobs.defaults.primary"),
+            labels: index
+              ? { up: t("jobs.defaults.moveUp", number), down: t("jobs.defaults.moveDown", number), remove: t("jobs.defaults.removeFallback", number) }
+              : { up: t("jobs.defaults.primaryMoveUp"), down: t("jobs.defaults.primaryMoveDown"), remove: t("jobs.defaults.primaryRemove") },
+            selects: [
+              <NodeModelPresetSelect key="model" nodeId={catalog.nodeId} value={item.model_preset} label={modelName} labelClassName="sr-only" triggerClassName="v3-model-preset-trigger" modelPresetCatalog={catalog} missingPresetLabel={missingLabel} disabled={pending || !ready} onValueChange={model_preset => updateRow(index, { model_preset, reasoning_effort: null })}/>,
+              <DefaultsEffortField key="effort" catalog={catalog} modelPreset={item.model_preset} value={item.reasoning_effort} label={index ? t("jobs.defaults.fallbackEffort", number) : t("jobs.defaults.effort")} disabled={pending || !ready} onChange={reasoning_effort => updateRow(index, { reasoning_effort })}/>,
+            ],
+          };
+        })}
+      />
     </> : null}
     {conflict ? <p role="alert" className="text-destructive-foreground">{t("jobs.common.conflict")}</p> : null}
     {error ? <p role="alert" className="text-destructive-foreground">{error}</p> : null}
     {message ? <p role="status">{message}</p> : null}
-    {!loading ? <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="outline" disabled={pending || loading} onClick={() => void load()}>{t("jobs.common.reload")}</Button>
-      <Button type="submit" disabled={!changed || !ready || pending || loading || conflict}>{pending ? t("jobs.common.saving") : t("jobs.defaults.save")}</Button>
+    {!loading ? <div className="flex flex-wrap justify-end gap-2">
+      {draft && payload && catalog ? <Button type="button" size="sm" variant="outline" disabled={pending || !ready || draft.fallback_models.length >= PERSISTENT_FALLBACK_MODELS_MAX} onClick={() => updateRows(rows => [...rows, { model_preset: "", reasoning_effort: null }])}>{t("jobs.defaults.addFallback")}</Button> : null}
+      <Button type="button" size="sm" variant="outline" disabled={pending || loading} onClick={() => void load()}>{t("jobs.common.reload")}</Button>
+      <Button type="submit" size="sm" disabled={!changed || !ready || pending || loading || conflict}>{pending ? t("jobs.common.saving") : t("jobs.common.save")}</Button>
     </div> : null}
   </form>;
 }
 
 /** The first choice and every fallback pick their effort the same way; empty follows the preset default. */
-function DefaultsEffortField({ catalog, modelPreset, value, ariaLabel, disabled, onChange }: {
-  catalog: NodeModelPresetCatalog; modelPreset: string; value: string | null; ariaLabel: string; disabled: boolean;
+function DefaultsEffortField({ catalog, modelPreset, value, label, disabled, onChange }: {
+  catalog: NodeModelPresetCatalog; modelPreset: string; value: string | null; label: string; disabled: boolean;
   onChange(value: string | null): void;
 }) {
   const { t } = useTranslation();
   const efforts = catalog.presets.find(preset => preset.id === modelPreset)?.supported_efforts ?? [];
   const effortOptions = [...efforts];
   if (value && !effortOptions.includes(value)) effortOptions.unshift(value);
-  return <CatalogSelectionField label={t("jobs.defaults.effort")} ariaLabel={ariaLabel} value={value ?? ""} selectedLabel={value ?? t("jobs.defaults.presetDefault")} disabled={disabled} options={[{ value: "", label: t("jobs.defaults.presetDefault") }, ...effortOptions.map(effort => ({ value: effort, label: effort }))]} onValueChange={next => onChange(next || null)}/>;
+  return <CatalogSelectionField label={label} ariaLabel={label} labelClassName="sr-only" value={value ?? ""} selectedLabel={value ? reasoningEffortLabel(value) : t("sessions.default")} disabled={disabled} options={[{ value: "", label: t("sessions.default") }, ...effortOptions.map(effort => ({ value: effort, label: reasoningEffortLabel(effort) }))]} onValueChange={next => onChange(next || null)}/>;
 }

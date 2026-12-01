@@ -61,15 +61,32 @@ const pasCreateDefaults: PersistentSessionCreateDefaults = {
 const pasFailure = (status: number, code: string, message: string, extra: object = {}) => new ApiHttpError(`공개 예시 ${status}`, status, JSON.stringify({ error: { code, message }, ...extra }));
 const requirePas = (id: string) => { const found = id === pasOwnerless.session_id ? pasOwnerless : pasStore.get(id); if (!found) throw pasFailure(404, 'SESSION_NOT_FOUND', '영구 에이전트 세션을 찾을 수 없습니다.'); return found; };
 const sameEffort = (a: string | null | undefined, b: string | null | undefined) => (a ?? null) === (b ?? null);
+const operational = () => state() === 'pas-operational';
+const operationalNodes = ['eiaserinnys', 'eias-linegames-wsl', 'silent-manari-ts'];
+const operationalPreset = (id: string, label: string, supported_efforts: string[], default_effort?: string) => ({
+  id, label, backend: 'claude', supported_efforts, ...(default_effort ? { default_effort } : {}), available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
+});
+const operationalPresets = [
+  operationalPreset('claude-opus', 'Claude - Opus', ['low', 'medium', 'high', 'xhigh', 'max'], 'xhigh'),
+  operationalPreset('codex-6.2-sol', 'Codex - 6.2 Sol', ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'], 'high'),
+  operationalPreset('gemini-4-neon', 'Gemini - 4 Neon', ['low', 'medium', 'high', 'xhigh'], 'high'),
+  operationalPreset('opencode-flash-free', 'OpenCode - DeepSeek V4.1 Flash Free', []),
+];
+const asOperational = (item: PersistentSessionResource): PersistentSessionResource => operational() ? {
+  ...item, node_id: operationalNodes[0],
+  settings: { ...item.settings, default_model: { model_preset: 'claude-opus', reasoning_effort: 'xhigh' } },
+  runtime: { current_model: { model_preset: 'claude-opus', reasoning_effort: 'xhigh', model: 'claude-opus-5-5' }, pending: null },
+} : item;
 const persistentSessionFixtures = {
   listPersistentSessions: async () => {
     if (state() === 'persistent-error') throw pasFailure(503, 'NODE_UNAVAILABLE', '영구 에이전트 세션을 불러오지 못했습니다.');
     const sessions = state() === 'empty' ? [] : [...pasStore.values(), ...(state() === 'persistent-owner-missing' ? [pasOwnerless] : [])].filter(item => item.persistent);
-    return { sessions, total: sessions.length, create_defaults: pasCreateDefaults };
+    return { sessions: sessions.map(asOperational), total: sessions.length,
+      create_defaults: operational() ? { ...pasCreateDefaults, node_id: operationalNodes[0], settings: pasSettings('codex-6.2-sol', null) } : pasCreateDefaults };
   },
   getPersistentSession: async (id: string) => {
     if (state() === 'persistent-load-error') throw pasFailure(503, 'NODE_UNAVAILABLE', '세션을 불러오지 못했습니다.');
-    return { session: requirePas(id) };
+    return { session: asOperational(requirePas(id)) };
   },
   updatePersistentSession: async (id: string, input: PersistentSessionWrite) => {
     if (state() === 'pas-save-loading') return new Promise<never>(() => {});
@@ -160,6 +177,7 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
   },
   listModelPresets: async (nodeId: string) => {
     if (state() === 'persistent-targets-error') throw new Error('공개 예시 오류');
+    if (operational()) return { model_presets: operationalPresets };
     const result = await dialogueApi.listModelPresets(nodeId);
     return {
       ...result,
@@ -249,7 +267,7 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
     ], next_cursor: 'public-older' };
   },
   getAuthStatus: async () => ({ authenticated: true, user: { isAdmin: true } }),
-  listNodes: async () => { if (state() === 'nodes-error') throw new Error('공개 예시 오류'); return { nodes: Array.from({ length: 8 }, (_, index) => ({ nodeId: index === 0 ? 'public-node' : `public-node-${index}` })) }; },
+  listNodes: async () => { if (state() === 'nodes-error') throw new Error('공개 예시 오류'); if (operational()) return { nodes: operationalNodes.map(nodeId => ({ nodeId })) }; return { nodes: Array.from({ length: 8 }, (_, index) => ({ nodeId: index === 0 ? 'public-node' : `public-node-${index}` })) }; },
   getProviderUsage: async () => { if (state() === 'usage-error') throw new Error('공개 예시 오류'); return usage; },
   getUsageSummary: async () => reviewUsageSummary('public-node', state()),
   refreshUsageSummary: async () => {

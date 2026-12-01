@@ -37,6 +37,22 @@ async function chooseModel(page, label) {
   await page.getByText(label, { exact: true }).last().click();
 }
 
+async function labelGaps(scope, labels) {
+  const gaps = {};
+  for (const label of labels) {
+    gaps[label] = await scope.getByText(label, { exact: true }).first().evaluate(
+      element => element.nextElementSibling.getBoundingClientRect().top - element.getBoundingClientRect().bottom);
+  }
+  return gaps;
+}
+
+function assertSameGaps(scene, gaps) {
+  const [[, expected]] = Object.entries(gaps);
+  for (const [label, gap] of Object.entries(gaps)) {
+    assert.ok(Math.abs(gap - expected) <= 1, `${scene}: 「${label}」 이름표와 값 사이 ${gap}px가 세션 이름 줄의 ${expected}px와 다릅니다.`);
+  }
+}
+
 async function main() {
   await fs.mkdir(output, { recursive: true });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
@@ -44,7 +60,7 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   const result = { viewports: [], errors: [] };
   try {
-    for (const viewport of [{ width: 390, height: 844 }, { width: 834, height: 1194 }]) {
+    for (const viewport of [{ width: 390, height: 844 }, { width: 834, height: 1210 }, { width: 1210, height: 834 }]) {
       const context = await browser.newContext({ viewport });
       await context.addCookies([{ name: 'review', value: 'fixture', url: base }]);
       const page = await context.newPage();
@@ -74,6 +90,8 @@ async function main() {
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(400);
       await account.screenshot({ path: path.join(output, `app-edit-${viewport.width}.png`) });
+      const editGaps = await labelGaps(account, ['세션 이름', '프로필', '실행 노드', '기본 모델', '추론 강도']);
+      assertSameGaps(`편집 ${viewport.width}`, editGaps);
       const overflow = await page.evaluate(() => document.scrollingElement.scrollWidth - window.innerWidth);
       assert.ok(overflow <= 1, `가로 넘침 ${overflow}px`);
       await context.close().catch(() => undefined);
@@ -96,7 +114,9 @@ async function main() {
       await createPage.evaluate(() => document.fonts.ready);
       await createPage.waitForTimeout(400);
       await createPage.getByTestId('persistent-session-editor').screenshot({ path: path.join(output, `app-create-${viewport.width}.png`) });
-      result.viewports.push({ ...viewport, overflow });
+      const createGaps = await labelGaps(createPage.getByTestId('persistent-session-editor'), ['세션 이름', '실행 노드', '프로필', '기본 모델', '추론 강도', '결과 폴더']);
+      assertSameGaps(`만들기 ${viewport.width}`, createGaps);
+      result.viewports.push({ ...viewport, overflow, editGaps, createGaps });
       await createContext.close().catch(() => undefined);
     }
   } finally {

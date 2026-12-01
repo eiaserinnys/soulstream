@@ -19,6 +19,7 @@ import { useTokens } from '../../theme';
 import { describePersistentFailure } from './persistentSessionFailure';
 import {
   SettingsAction as Action,
+  SettingsField as Field,
   SettingsFormGroup as Group,
   SettingsInput as Input,
   SettingsListHeader,
@@ -479,17 +480,20 @@ export function PersistentSessionEditor({
         {nodeMissing ? <Text accessibilityRole="alert" style={styles.error}>{translate('jobs:persistent.unknownNode')}</Text> : null}
         {targetsError ? <View style={styles.block}><Text accessibilityRole="alert" style={styles.error}>{targetsError}</Text><Action label={translate('ui:common.retry')} onPress={() => setTargetsReload((value) => value + 1)} testID="persistent-targets-retry" /></View> : null}
         {defaultsNotice ? <Notice text={defaultsNotice} /> : null}
-        <Text style={styles.label}>{translate('agents:profile.label')}</Text>
-        <OptionRow label={translate('agents:profile.label')} selected={draft.agentId} options={agents.map((agent) => ({ id: agent.id, label: agent.name ?? agent.id }))} onSelect={(agentId) => update({ agentId })} emptyLabel={translate('app-settings:persistentSessionViews.noProfilesAreAvailable')} />
-        <Text style={styles.label}>{translate('jobs:common.defaultModel')}</Text>
-        <OptionRow label={translate('jobs:common.defaultModel')} selected={draft.modelPreset} options={presets.map((preset) => ({ id: preset.id, label: preset.label, available: preset.available, reason: formatModelPresetUnavailableReason(preset) }))} onSelect={chooseModel} emptyLabel={translate('app-settings:persistentSessionViews.noModelsAreAvailable')} />
+        <Field label={translate('agents:profile.label')}>
+          <OptionRow label={translate('agents:profile.label')} selected={draft.agentId} options={agents.map((agent) => ({ id: agent.id, label: agent.name ?? agent.id }))} onSelect={(agentId) => update({ agentId })} emptyLabel={translate('app-settings:persistentSessionViews.noProfilesAreAvailable')} />
+        </Field>
+        <Field label={translate('jobs:common.defaultModel')}>
+          <OptionRow label={translate('jobs:common.defaultModel')} selected={draft.modelPreset} options={presets.map((preset) => ({ id: preset.id, label: preset.label, available: preset.available, reason: formatModelPresetUnavailableReason(preset) }))} onSelect={chooseModel} emptyLabel={translate('app-settings:persistentSessionViews.noModelsAreAvailable')} />
+        </Field>
         <PersistentModelEffortRow preset={presets.find((preset) => preset.id === draft.modelPreset)} value={draft.modelEffort} onSelect={(modelEffort) => update({ modelEffort })} />
         {modelError ? <Text accessibilityRole="alert" style={styles.error}>{modelError}</Text> : null}
         {!draft.modelPreset && !loadingTargets ? <Notice text={translate('app-settings:persistentSessionViews.chooseADefaultModelToSave')} /> : null}
       </Group>
       {defaults ? <Group title={translate('app-settings:persistentSessionViews.start')}>
-        <Text style={styles.label}>{translate('jobs:recurring.resultFolder')}</Text>
-        <OptionRow label={translate('ui:folder.label')} selected={draft.folderId} options={folders.map((folder) => ({ id: folder.id, label: folder.name }))} onSelect={(folderId) => update({ folderId })} emptyLabel={translate('app-settings:persistentSessionViews.noFoldersAreAvailable')} />
+        <Field label={translate('jobs:recurring.resultFolder')}>
+          <OptionRow label={translate('ui:folder.label')} selected={draft.folderId} options={folders.map((folder) => ({ id: folder.id, label: folder.name }))} onSelect={(folderId) => update({ folderId })} emptyLabel={translate('app-settings:persistentSessionViews.noFoldersAreAvailable')} />
+        </Field>
         <Input label={translate('jobs:persistent.firstMessage')} value={draft.firstMessage} multiline onChangeText={(firstMessage) => update({ firstMessage })} />
         <Text style={styles.help}>{translate('app-settings:persistentSessionViews.leaveBlankToStartWithTheServers')} {defaults.initial_instruction}</Text>
       </Group> : null}

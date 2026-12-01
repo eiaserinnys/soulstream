@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type MouseEvent, type ReactNode } from "react";
 import { cn, Input } from "@seosoyoung/soul-ui";
 import { Eye, EyeOff, RotateCcw } from "lucide-react";
 
@@ -145,6 +145,11 @@ function FieldInput({
   );
 }
 
+const focusControl = (controlId: string) => (event: MouseEvent) => {
+  event.preventDefault();
+  document.getElementById(controlId)?.focus();
+};
+
 export function SettingFieldWidget({
   field,
   value,
@@ -153,6 +158,7 @@ export function SettingFieldWidget({
   interactionBlocked = false,
   saving,
   controlSlot,
+  controlId,
   statusSlot,
 }: {
   field: SettingField;
@@ -163,9 +169,11 @@ export function SettingFieldWidget({
   /** PAS callers pass false while idle to keep the status slot and row geometry stable. */
   saving?: boolean;
   controlSlot?: ReactNode;
+  controlId?: string;
   statusSlot?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const LabelElement = controlId ? "label" : "span";
   return (
     <div
       data-testid="config-field-row"
@@ -176,9 +184,9 @@ export function SettingFieldWidget({
     >
       <div className={cn("min-w-0", field.read_only && "opacity-60")}>
         <div className="flex items-center gap-1">
-          <span className="text-xs font-medium text-foreground truncate">
+          <LabelElement htmlFor={controlId} onClick={controlId ? focusControl(controlId) : undefined} className="text-xs font-medium text-foreground truncate">
             {field.label}
-          </span>
+          </LabelElement>
           {!field.hot_reloadable && !field.read_only && (
             <span
               title={t("admin.config.restart")}
@@ -199,4 +207,10 @@ export function SettingFieldWidget({
       {statusSlot ? <div className="col-start-1 sm:col-start-2">{statusSlot}</div> : null}
     </div>
   );
+}
+
+export function SettingSelectRow({ label, children }: { label: string; children(controlId: string): ReactNode }) {
+  const controlId = useId();
+  const field: SettingField = { key: controlId, field_name: controlId, label, description: "", value: "", value_type: "str", sensitive: false, hot_reloadable: true, read_only: false };
+  return <SettingFieldWidget field={field} value="" onChange={() => undefined} controlId={controlId} controlSlot={<div className="min-w-0">{children(controlId)}</div>} />;
 }

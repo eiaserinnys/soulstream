@@ -502,7 +502,7 @@ export function ComponentsReviewPage() {
             </Sample>
             <ComponentsReviewControls/>
             <Sample name="FolderContextSummary / ContextSourceMark" state="직접 정한 값 · 물려받은 값과 출처 · 빈 폴더"><FolderContextSummaryReviewSample onOpenSettings={() => open("폴더 설정")}/></Sample>
-            <Sample name="PersistentSessionDetails / PersistentSessionMonitoring" state="표시 필드 · 판단 있음/없음 · 값 있음 · 기록 없음 · 불러오는 중 · 조회 실패"><PersistentSessionSettingsReviewSample/></Sample>
+            <Sample name="PersistentSessionDetails / PersistentSessionMonitoring" state="계정과 모델 · 표시와 모션 · 다른 노드의 기본 모델 · 추론 강도 없는 모델 · 판단 있음/없음 · 값 있음 · 기록 없음 · 불러오는 중 · 조회 실패"><PersistentSessionSettingsReviewSample/></Sample>
             <Sample name="MCP 아이콘과 값 단위" state="타일 · 고르기 · 서버 아이콘 줄 · 참조"><McpReviewSample /></Sample>
             <Sample name="GuideParts 배지와 연결 칩" state="오류 · 경고 · 정보 · 보고에 없음 · 연결 칩 말줄임과 +N · 초상 없는 프로필 · 실린 방식"><GuideBadgesReviewSample/></Sample>
             <Sample name="ProfileOverviewMatrix (한눈에)" state="프로필 18칸 · 조건부 줄 · 오류 열 · 눕힌 열 머리 · 가로 스크롤과 붙은 줄 이름"><GuideMatrixReviewSample/></Sample>

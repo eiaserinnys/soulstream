@@ -5,6 +5,7 @@ import { CardApiError, cardRequest } from "@seosoyoung/soul-ui/cards/card-api";
 import { isRecord } from "../../../packages/wire-schema/src/json_record";
 import type { NodeModelPresetCatalog } from "../lib/use-node-model-preset-catalog";
 import { NodeModelPresetSelect } from "./NodeModelPresetSelect";
+import { ModelOrderList } from "./PersistentModelOrderList";
 import { loadDefaultNodeModelPresets } from "./PersistentDefaultsSettingsForm";
 
 export type SummaryPart = { enabled: boolean; model_presets: string[] };
@@ -120,7 +121,7 @@ export function SummarySettingsForm({ service = defaultService }: { service?: Su
     setMessage(null); setError(null);
     setDraft(current => current && ({ ...current, [key]: change(current[key]) }));
   }
-  function move(key: PartKey, index: number, delta: number) {
+  function move(key: PartKey, index: number, delta: -1 | 1) {
     updatePart(key, part => {
       const model_presets = [...part.model_presets];
       [model_presets[index], model_presets[index + delta]] = [model_presets[index + delta]!, model_presets[index]!];
@@ -156,16 +157,19 @@ export function SummarySettingsForm({ service = defaultService }: { service?: Su
           </label>
           {key === "session" ? <p className="text-sm text-muted-foreground">{t("jobs.summary.sessionHelp")}</p> : null}
           <p className="text-sm text-muted-foreground">{t("jobs.summary.modelOrder")}</p>
-          <div className="space-y-6">
-            {part.model_presets.map((presetId, index) => <fieldset key={index} className="space-y-3" disabled={pending || !ready}>
-              <NodeModelPresetSelect nodeId={selectable.nodeId} value={presetId} label={t("jobs.summary.modelNumber", { number: index + 1 })} ariaLabel={t("jobs.summary.partModel", { title, number: index + 1 })} className="v3-model-preset-field" triggerClassName="v3-model-preset-trigger" modelPresetCatalog={selectable} missingPresetLabel={missingLabel} disabled={pending || !ready} onValueChange={next => updatePart(key, current => ({ ...current, model_presets: current.model_presets.map((id, i) => i === index ? next : id) }))}/>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" aria-label={t("jobs.summary.moveUp", { title, number: index + 1 })} disabled={pending || index === 0} onClick={() => move(key, index, -1)}>{t("jobs.common.up")}</Button>
-                <Button type="button" variant="outline" aria-label={t("jobs.summary.moveDown", { title, number: index + 1 })} disabled={pending || index === part.model_presets.length - 1} onClick={() => move(key, index, 1)}>{t("jobs.common.down")}</Button>
-                <Button type="button" variant="outline" aria-label={t("jobs.summary.removeModel", { title, number: index + 1 })} disabled={pending} onClick={() => updatePart(key, current => ({ ...current, model_presets: current.model_presets.filter((_, i) => i !== index) }))}>{t("jobs.common.remove")}</Button>
-              </div>
-            </fieldset>)}
-          </div>
+          <ModelOrderList
+            disabled={pending || !ready}
+            onMove={(index, delta) => move(key, index, delta)}
+            onRemove={index => updatePart(key, current => ({ ...current, model_presets: current.model_presets.filter((_, i) => i !== index) }))}
+            rows={part.model_presets.map((presetId, index) => {
+              const position = { title, number: index + 1 };
+              return {
+                name: t("jobs.summary.modelNumber", position),
+                labels: { up: t("jobs.summary.moveUp", position), down: t("jobs.summary.moveDown", position), remove: t("jobs.summary.removeModel", position) },
+                selects: [<NodeModelPresetSelect key="model" nodeId={selectable.nodeId} value={presetId} label={t("jobs.summary.partModel", position)} labelClassName="sr-only" triggerClassName="v3-model-preset-trigger" modelPresetCatalog={selectable} missingPresetLabel={missingLabel} disabled={pending || !ready} onValueChange={next => updatePart(key, current => ({ ...current, model_presets: current.model_presets.map((id, i) => i === index ? next : id) }))}/>],
+              };
+            })}
+          />
           <Button type="button" variant="outline" aria-label={t("jobs.summary.addPartModel", { title })} disabled={pending || !ready || part.model_presets.length >= SUMMARY_MODELS_MAX} onClick={() => updatePart(key, current => ({ ...current, model_presets: [...current.model_presets, ""] }))}>{t("jobs.summary.addModel")}</Button>
         </section>;
       })}
