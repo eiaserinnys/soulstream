@@ -76,7 +76,7 @@ export interface SessionMessageSearchStatus {
 
 export interface SessionSearchProjection {
   sessionId: string;
-  title: string;
+  title: string | null;
   excerpt: string;
   folderId: string | null;
   nodeId: string | null;
@@ -257,7 +257,7 @@ function toSessionSearchProjection(
   const bestMatch = asRecord(row.best_match ?? row.bestMatch) ?? {};
   return [{
     sessionId,
-    title: stringValue(row.title) ?? '제목 없음',
+    title: stringValue(row.title),
     excerpt: stringValue(row.excerpt) ?? '',
     folderId: stringValue(row.folder_id ?? row.folderId),
     nodeId: stringValue(row.node_id ?? row.nodeId),

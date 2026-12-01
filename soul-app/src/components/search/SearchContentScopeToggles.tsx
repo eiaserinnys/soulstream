@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 import type { SearchFilters } from '../../store/searchStore';
 import { useTokens, type DesignTokens } from '../../theme';
@@ -9,10 +10,10 @@ type ContentScopeKey =
   | 'includeHighlight'
   | 'includeStory';
 
-const OPTIONS: ReadonlyArray<readonly [ContentScopeKey, string]> = [
-  ['includeTurnSummaries', '턴 요약'],
-  ['includeHighlight', '하이라이트'],
-  ['includeStory', '줄거리'],
+const OPTION_KEYS: ReadonlyArray<readonly [ContentScopeKey, string, string]> = [
+  ['includeTurnSummaries', 'jobs:summary.turn', 'app-sessions:search.turnSummaryToggle'],
+  ['includeHighlight', 'ui:session.highlights', 'ui:session.highlights'],
+  ['includeStory', 'ui:session.plot', 'ui:session.plot'],
 ];
 
 type Props = Pick<
@@ -28,29 +29,31 @@ export function SearchContentScopeToggles({
   includeStory,
   onChange,
 }: Props) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const values = { includeTurnSummaries, includeHighlight, includeStory };
 
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>포함 범위</Text>
+      <Text style={styles.label}>{translate('app-sessions:search.includeScope')}</Text>
       <View style={styles.options}>
-        {OPTIONS.map(([key, label]) => {
+        {OPTION_KEYS.map(([key, nameKey, textKey]) => {
           const active = values[key];
+          const label = translate(nameKey);
           return (
             <AppGlassPressable
               key={key}
               role={active ? 'glassDense' : 'glassSoft'}
               style={[styles.toggle, active && styles.toggleActive]}
               contentStyle={styles.toggleContent}
-              accessibilityLabel={`${label} 포함`}
+              accessibilityLabel={translate('app-sessions:search.include', { label })}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: active }}
               onPress={() => onChange({ [key]: !active })}
             >
               <Text style={[styles.toggleText, active && styles.toggleTextActive]}>
-                {label}
+                {translate(textKey)}
               </Text>
             </AppGlassPressable>
           );

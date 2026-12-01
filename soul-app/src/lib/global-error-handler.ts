@@ -72,10 +72,11 @@ export function installProductionGlobalErrorHandler({
     );
 
     try {
+      const { translate } = require('../i18n/appI18n') as typeof import('../i18n/appI18n');
       useAppNoticeStore.getState().showNotice({
         tone: 'error',
-        title: '앱 오류를 복구했습니다.',
-        message: '설정의 앱 진단 기록에서 오류 내용을 확인할 수 있습니다.',
+        title: translate('app-sessions:appError.title'),
+        message: translate('app-sessions:appError.message'),
       });
     } catch (noticeError) {
       safeLog(log, '[GlobalErrorHandler] fatal notice failed:', noticeError);

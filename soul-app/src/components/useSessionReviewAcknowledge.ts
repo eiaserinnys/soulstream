@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { createApiClient } from '../api/client';
+import { translate } from '../i18n/appI18n';
 import { useSessionStore } from '../store/sessionStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useAppNoticeStore } from '../store/appNoticeStore';
@@ -28,8 +29,8 @@ export function useSessionReviewAcknowledge(sessionId: string) {
     if (inFlightRef.current) return;
     if (!serverUrl) {
       showNotice({
-        title: '네트워크 오류',
-        message: '연결을 확인하고 다시 시도해주세요.',
+        title: translate('app-sessions:reviewAcknowledge.networkError'),
+        message: translate('app-sessions:reviewAcknowledge.checkConnection'),
         tone: 'error',
       });
       return;
@@ -44,7 +45,7 @@ export function useSessionReviewAcknowledge(sessionId: string) {
       if (!isAuthScopeCurrent(scope)) return;
       if (result.kind === 'server_error') {
         showNotice({
-          title: '검수 확인 실패',
+          title: translate('app-sessions:reviewAcknowledge.failed'),
           message: `${result.code}: ${result.message}`,
           tone: 'error',
         });
@@ -59,17 +60,16 @@ export function useSessionReviewAcknowledge(sessionId: string) {
         sessionId,
       ));
       showNotice({
-        title: '검수 확인',
-        message:
-          result.kind === 'acknowledged'
-            ? '확인 처리했습니다.'
-            : '이미 확인된 결과입니다.',
+        title: translate('sessions:acknowledgeReview'),
+        message: translate(result.kind === 'acknowledged'
+          ? 'app-sessions:reviewAcknowledge.acknowledged'
+          : 'app-sessions:reviewAcknowledge.alreadyAcknowledged'),
         tone: 'success',
       });
     } catch {
       showNotice({
-        title: '네트워크 오류',
-        message: '연결을 확인하고 다시 시도해주세요.',
+        title: translate('app-sessions:reviewAcknowledge.networkError'),
+        message: translate('app-sessions:reviewAcknowledge.checkConnection'),
         tone: 'error',
       });
     } finally {

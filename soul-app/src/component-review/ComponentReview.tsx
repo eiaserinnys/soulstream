@@ -37,6 +37,7 @@ import { ReviewEntryShell } from './ReviewEntryShell';
 import { ReviewLongFolders } from './ReviewLongFolders';
 import { ReviewAutoRefresh } from './ReviewAutoRefresh';
 import { ReviewFrameLoading } from './ReviewFrameLoading';
+import { ReviewGlobalError } from './ReviewGlobalError';
 import { ReviewCardImages } from './ReviewCardImages';
 import {
   entryShellCatalogSessions,
@@ -232,6 +233,7 @@ function Gallery() {
     padding: t.cardLayout.padding, gap: t.uiSpacing.xl,
     backgroundColor: t.colors.background,
   }), [t]);
+  if (typeof window !== 'undefined' && new URLSearchParams(window.location?.search).get('section') === 'globalError') return <ReviewGlobalError />;
   if (section === 'login') return <View style={{ flex: 1, backgroundColor: t.colors.background }}><LoginScreen clientId="component-review" /></View>;
   if (section === 'pasCardExpand') return <ReviewPasCardExpand />;
   if (section === 'sessionFiles') return <ReviewSessionFiles />;

@@ -6,7 +6,9 @@ import type { ApiClient } from '../../api/client';
 import type { CardMutationResult } from '../../api/cardTypes';
 import type { DesignTokens } from '../../theme';
 import { cardOperationId } from '../../hooks/useCardActions';
+import { translate as appTranslate } from '../../i18n/appI18n';
 import { formatCardTime } from '../../lib/card-check-item-summary';
+import { CARD_REQUEST_DONE_OPTION } from '../../lib/card-request-done';
 import { CARD_QUESTION_KEY_PREFIX, type PersistentReportEntry } from '../../../../packages/wire-schema/src/persistent_report';
 import {
   answerCardQuestionChoice, CardQuestionActions, CardQuestionAnswered, CardQuestionBody,
@@ -18,7 +20,7 @@ import type { CardQuestionAnswerHold } from './usePersistentReport';
 /** 카드 상태 칩 옆에 붙는 질문 장 글. 선택 질문은 「카드 질문」, 부탁 장은 「카드 부탁」이다. */
 export function cardQuestionChipLabel(entry: PersistentReportEntry, blockedKind: string | null | undefined) {
   return blockedKind === 'question' && entry.question_kind
-    ? entry.question_kind === 'request' ? '카드 부탁' : '카드 질문'
+    ? appTranslate(entry.question_kind === 'request' ? 'persistent:expansion.cardRequest' : 'persistent:expansion.cardQuestion')
     : undefined;
 }
 
@@ -60,13 +62,13 @@ export function renderCardQuestionSurface(entry: PersistentReportEntry, controls
   };
   const expandWith = (target: CardQuestionTarget | null) => { controls.expand(); setCardQuestionTarget(targetKey, target, true); };
   return {
-    meta: view.revisedAt ? <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{`${formatCardTime(view.revisedAt)}에 고침`}</Text> : undefined,
+    meta: view.revisedAt ? <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{appTranslate('persistent:expansion.revisedAt', { time: formatCardTime(view.revisedAt) })}</Text> : undefined,
     body: <CardQuestionBody view={view} cardId={targetKey} portraitUri={deps.portraitUri} onChoose={choose} busy={busy} surface="pas" />,
     actions: view.open
       ? <CardQuestionActions view={view} composerVisible={controls.expanded} busy={busy}
           onAnswerFreely={() => expandWith(null)}
           onAskBack={() => { if (questionId) expandWith({ kind: 'ask', questionId }); }}
-          onDone={() => choose('했어')} />
+          onDone={() => choose(CARD_REQUEST_DONE_OPTION)} />
       : <CardQuestionAnswered view={view} onAppend={() => {
           if (questionId) expandWith({ kind: 'append', questionId, label: view.selectedOption ?? view.answer ?? '' });
         }} />,

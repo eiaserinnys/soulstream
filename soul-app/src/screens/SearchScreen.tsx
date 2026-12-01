@@ -458,12 +458,12 @@ export function SearchScreen({
         <View style={tablet && index === selectedResultIndex ? styles.selected : undefined}>
           <AppGlassPressable
             testID="search-session-projection-result"
-            accessibilityLabel={translate('app-shell:searchScreen.sessionResultValue1', { value1: item.match.title })}
+            accessibilityLabel={translate('app-shell:searchScreen.sessionResultValue1', { value1: item.match.title ?? translate('app-sessions:search.untitled') })}
             contentStyle={styles.navigationRow}
             onPress={() => openEntry(item)}
           >
             <Text style={styles.navigationKind}>{translate('folders:common.session')}</Text>
-            <Text style={styles.navigationTitle}>{item.match.title}</Text>
+            <Text style={styles.navigationTitle}>{item.match.title ?? translate('app-sessions:search.untitled')}</Text>
             {item.match.excerpt ? (
               <Text style={styles.sessionResultExcerpt} numberOfLines={2}>
                 {item.match.excerpt}
@@ -517,6 +517,7 @@ export function SearchScreen({
     styles.sessionResultFolder,
     styles.searchPartialStatus,
     tablet,
+    translate,
   ]);
 
   const hasFilter = !filtersEqualDefault(filters);

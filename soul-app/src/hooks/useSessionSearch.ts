@@ -372,7 +372,7 @@ function hasExactNormalizedSessionTitle(
 ): boolean {
   const normalizedQuery = normalizeExactTitle(query);
   return normalizedQuery.length > 0 && results.some(
-    (result) => normalizeExactTitle(result.title) === normalizedQuery,
+    (result) => normalizeExactTitle(result.title ?? '') === normalizedQuery,
   );
 }
 

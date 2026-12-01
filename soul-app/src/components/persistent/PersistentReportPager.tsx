@@ -223,9 +223,9 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
     </View>;
     if (!completion?.recent || compact) return null;
     const undo = { label: completion.recent.label, expiresAt: completion.recent.expiresAt, busy: completion.busy, onUndo: () => {
-      void completion.undo().then(ok => { if (!ok) setNotice('되돌리지 못했어.'); });
+      void completion.undo().then(ok => { if (!ok) setNotice(translate('persistent:completion.undoFailed')); });
     } };
-    return <View ref={deck} testID="report-deck" accessibilityLabel="지금의 보고" accessible={false}
+    return <View ref={deck} testID="report-deck" accessibilityLabel={translate('persistent:report.current')} accessible={false}
       pointerEvents={ready ? 'auto' : 'none'} accessibilityElementsHidden={!ready} importantForAccessibility={ready ? 'auto' : 'no-hide-descendants'}
       style={[styles.deck, !bubble && styles.band, !ready && { opacity: 0 }]}
       {...reportWebProps({ role: 'region', 'aria-hidden': !ready })}>
@@ -233,7 +233,7 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
     </View>;
   }
   if (verticalList) {
-    return <View ref={deck} testID="report-deck" accessibilityLabel="지금의 보고" accessible={false}
+    return <View ref={deck} testID="report-deck" accessibilityLabel={translate('persistent:report.current')} accessible={false}
       pointerEvents={ready ? 'auto' : 'none'} accessibilityElementsHidden={!ready} importantForAccessibility={ready ? 'auto' : 'no-hide-descendants'}
       style={[{ flex: 1, minHeight: 0 }, !bubble && [styles.band, { marginBottom: 0 }], maxHeight !== undefined ? { maxHeight } : null, !ready && { opacity: 0 }]}
       {...reportWebProps({ role: 'region', 'aria-hidden': !ready })}
@@ -252,7 +252,7 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
             interaction(pressed);
           };
           const undo = i === index && completion?.recent ? { label: completion.recent.label, expiresAt: completion.recent.expiresAt,
-            busy: completion.busy, onUndo: () => { void completion.undo().then(ok => { if (!ok) setNotice('되돌리지 못했어.'); }); } } : undefined;
+            busy: completion.busy, onUndo: () => { void completion.undo().then(ok => { if (!ok) setNotice(translate('persistent:completion.undoFailed')); }); } } : undefined;
           return <View key={JSON.stringify([sessionId, entry.key])} testID={`report-list-entry-${entry.key}`} onLayout={event => {
             const { y, height } = event.nativeEvent.layout;
             verticalItemLayouts.current.set(entry.key, { y, height });
@@ -278,10 +278,10 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
             cardSurface hidePageIndicator bubble={false} surfaceHeight={undefined}
             busy={reviewCard ? completion?.busy ?? true : isServerCardAcknowledgement(entry) ? false : send?.busy}
             disabled={reviewCard ? !completion : false}
-            canCancel={send?.canCancel(entry)} cancelSent={send?.cancelSent(entry)} acknowledgeLabel={reviewCard ? '완료' : undefined}
-            holdAction={reviewCard ? { label: '보류', onPress: () => {
+            canCancel={send?.canCancel(entry)} cancelSent={send?.cancelSent(entry)} acknowledgeLabel={reviewCard ? translate('app-sessions:report.done') : undefined}
+            holdAction={reviewCard ? { label: translate('app-sessions:report.hold'), onPress: () => {
               if (!completion) return;
-              void completion.complete(entry, entries, 'on_hold').then(ok => { if (!ok) setNotice('카드를 보류하지 못했어.'); });
+              void completion.complete(entry, entries, 'on_hold').then(ok => { if (!ok) setNotice(translate('persistent:completion.holdFailed')); });
             } } : undefined}
             undo={undo} onCancel={() => { if (i !== index) onSelect(i); void send?.cancel(entry); }} onInteraction={entryInteraction}
             onReady={() => {}} onHeight={() => {}} titleRef={node => { titleNodes.current[entry.key] = node; }} onStep={step} onExpand={expand}
@@ -289,11 +289,11 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
               if (i !== index) onSelect(i);
               if (reviewCard) {
                 if (!completion) return;
-                void completion.complete(entry).then(ok => { if (!ok) setNotice('카드를 완료하지 못했어.'); });
+                void completion.complete(entry).then(ok => { if (!ok) setNotice(translate('persistent:completion.completeFailed')); });
                 return;
               }
               if (!send?.close(entry)) return;
-              void onDismiss(entry.key).then(ok => { if (ok === false) setNotice('보고를 내리지 못했어.'); });
+              void onDismiss(entry.key).then(ok => { if (ok === false) setNotice(translate('persistent:report.dismissFailed')); });
             }}
             onOption={option => { if (i !== index) onSelect(i); void send?.sendOption(entry, option); }}
             onCard={number => { if (i !== index) onSelect(i); void openCard(number); }}
@@ -304,7 +304,7 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
     </View>;
   }
   const deckHeight = inlineMaxHeight !== undefined && height > 0 ? Math.min(height, inlineMaxHeight) : height;
-  return <View ref={deck} testID="report-deck" accessibilityLabel="지금의 보고" accessible={false}
+  return <View ref={deck} testID="report-deck" accessibilityLabel={translate('persistent:report.current')} accessible={false}
     pointerEvents={ready ? 'auto' : 'none'} accessibilityElementsHidden={!ready} importantForAccessibility={ready ? 'auto' : 'no-hide-descendants'}
     style={[styles.deck, !bubble && styles.band, bubble && (closedExpanded ? { maxHeight } : { height: (bubbleHeight ?? 0) + closedReserve, maxHeight }),
       !bubble && { maxHeight: inlineMaxHeight, overflow: 'hidden' },
@@ -342,7 +342,7 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
         const reviewCard = isReviewCardEntry(entry);
         const undo = i === index && completion?.recent ? { label: completion.recent.label, expiresAt: completion.recent.expiresAt,
           busy: completion.busy, onUndo: () => {
-          void completion.undo().then(ok => { if (!ok) setNotice('되돌리지 못했어.'); });
+          void completion.undo().then(ok => { if (!ok) setNotice(translate('persistent:completion.undoFailed')); });
         } } : undefined;
         return <PersistentReportSheet key={JSON.stringify([sessionId, entry.key])} entry={entry}
         question={renderQuestion?.(entry, { expanded: expandedKey === entry.key,
@@ -360,10 +360,10 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
         bubble={bubble} surfaceHeight={bubble ? bubbleHeight : inlineHeight}
         busy={reviewCard ? completion?.busy ?? true : isServerCardAcknowledgement(entry) ? false : send?.busy}
         disabled={reviewCard ? !completion : false} canCancel={send?.canCancel(entry)} cancelSent={send?.cancelSent(entry)}
-        acknowledgeLabel={reviewCard ? '완료' : undefined} undo={undo}
-        holdAction={reviewCard ? { label: '보류', onPress: () => {
+        acknowledgeLabel={reviewCard ? translate('app-sessions:report.done') : undefined} undo={undo}
+        holdAction={reviewCard ? { label: translate('app-sessions:report.hold'), onPress: () => {
           if (!completion) return;
-          void completion.complete(entry, entries, 'on_hold').then(ok => { if (!ok) setNotice('카드를 보류하지 못했어.'); });
+          void completion.complete(entry, entries, 'on_hold').then(ok => { if (!ok) setNotice(translate('persistent:completion.holdFailed')); });
         } } : undefined}
         onCancel={() => void send?.cancel(entry)} onInteraction={interaction}
         onReady={() => {
@@ -384,12 +384,12 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
           if (reviewCard) {
             if (!completion) return;
             moveFocus.current = Platform.OS !== 'web' || focusInside();
-            void completion.complete(entry).then(ok => { if (!ok) setNotice('카드를 완료하지 못했어.'); });
+            void completion.complete(entry).then(ok => { if (!ok) setNotice(translate('persistent:completion.completeFailed')); });
             return;
           }
           if (!send?.close(entry)) return;
           moveFocus.current = Platform.OS !== 'web' || focusInside();
-          void onDismiss(entry.key).then(ok => { if (ok === false) setNotice('보고를 내리지 못했어.'); });
+          void onDismiss(entry.key).then(ok => { if (ok === false) setNotice(translate('persistent:report.dismissFailed')); });
         }}
         onOption={option => {
           void send?.sendOption(entry, option);
@@ -398,15 +398,15 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
     </ScrollView>
     {count > 1 && !compact && !phone ? <View testID="report-nav" style={[styles.nav, completion?.recent
       ? { bottom: t.uiSpacing.lg + t.hitTarget.min + t.uiSpacing.sm } : null]}>
-      <ReportNavButton interaction={navInteraction} testID="report-prev-touch" iconOnly variant="plain" size="compact" accessibilityLabel="앞 장" disabled={index === 0} onPress={() => step(-1)}>
+      <ReportNavButton interaction={navInteraction} testID="report-prev-touch" iconOnly variant="plain" size="compact" accessibilityLabel={translate('persistent:report.previous')} disabled={index === 0} onPress={() => step(-1)}>
         <Ionicons name="chevron-back" size={t.iconSize.navigation} color={index === 0 ? t.colors.textPlaceholder : t.colors.textPrimary} />
       </ReportNavButton>
       <Text testID={phone ? 'report-page' : 'report-count'} aria-live="polite" style={styles.count}
-        accessible accessibilityRole="adjustable" accessibilityLabel="지금의 보고"
+        accessible accessibilityRole="adjustable" accessibilityLabel={translate('persistent:report.current')}
         accessibilityValue={{ min: 1, max: count, now: index + 1, text: page }}
-        accessibilityActions={[{ name: 'increment', label: '다음 장' }, { name: 'decrement', label: '앞 장' }]}
+        accessibilityActions={[{ name: 'increment', label: translate('persistent:report.next') }, { name: 'decrement', label: translate('persistent:report.previous') }]}
         onAccessibilityAction={event => step(event.nativeEvent.actionName === 'increment' ? 1 : -1)}>{page}</Text>
-      <ReportNavButton interaction={navInteraction} testID="report-next-touch" iconOnly variant="plain" size="compact" accessibilityLabel="다음 장" disabled={index === count - 1} onPress={() => step(1)}>
+      <ReportNavButton interaction={navInteraction} testID="report-next-touch" iconOnly variant="plain" size="compact" accessibilityLabel={translate('persistent:report.next')} disabled={index === count - 1} onPress={() => step(1)}>
         <Ionicons name="chevron-forward" size={t.iconSize.navigation} color={index === count - 1 ? t.colors.textPlaceholder : t.colors.textPrimary} />
       </ReportNavButton>
     </View> : null}

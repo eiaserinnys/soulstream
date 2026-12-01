@@ -1,4 +1,5 @@
 import { isRecord } from '../../../packages/wire-schema/src/json_record';
+import { translate } from '../i18n/appI18n';
 
 export type ReviewAcknowledgeResult =
   | {
@@ -30,7 +31,7 @@ export async function parseReviewAcknowledgeResponse(
       kind: 'server_error',
       status: response.status,
       code: 'INVALID_REVIEW_ACKNOWLEDGE_RESPONSE',
-      message: '서버의 검수 확인 응답 형식이 올바르지 않습니다.',
+      message: translate('app-sessions:reviewAcknowledge.invalidResponse'),
     };
   }
 
@@ -47,7 +48,7 @@ export async function parseReviewAcknowledgeResponse(
     message:
       typeof error?.message === 'string'
         ? error.message
-        : `검수 확인에 실패했습니다 (${response.status}).`,
+        : translate('app-sessions:reviewAcknowledge.requestFailed', { status: response.status }),
   };
 }
 

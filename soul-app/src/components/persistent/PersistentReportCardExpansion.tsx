@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import type { ApiClient } from '../../api/client';
 import type { CardCheckItem } from '../../api/cardTypes';
 import type { PersistentReportEntry } from '../../../../packages/wire-schema/src/persistent_report';
@@ -30,6 +31,7 @@ export function PersistentReportCardExpansion({ api, entry, onQuestionView }: {
   /** 카드 상세가 불러와지면 계약 1.4절 「상세에서」 보기를 펼친 장에 알린다. */
   onQuestionView?(view: CardQuestionView | null): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const onInputFocusChange = useContext(ReportComposerFocusContext);
   const styles = useMemo(() => cardDetailStyles(t), [t]);
@@ -104,17 +106,17 @@ export function PersistentReportCardExpansion({ api, entry, onQuestionView }: {
     finally { setDetailRefreshing(false); }
   }, [api, currentLookup?.error, entry.card_id, number, refresh]);
 
-  if (!api) return <Text style={styles.error}>카드를 불러오지 못했습니다.</Text>;
-  if (number === null && !entry.card_id) return <Text style={styles.error}>카드 연결을 찾지 못했습니다.</Text>;
+  if (!api) return <Text style={styles.error}>{translate('persistent:thread.cardError')}</Text>;
+  if (number === null && !entry.card_id) return <Text style={styles.error}>{translate('app-sessions:report.cardLinkMissing')}</Text>;
   if (currentLookup?.loading || (!entry.card_id && !currentLookup)) return <FrameLoading testID="persistent-report-card-loading" inline />;
   if (currentLookup?.error || error) return <View testID={`persistent-report-card-error-${entry.key}`} style={{ gap: t.uiSpacing.sm }}>
-    <SheetErrorNotice summary="카드를 불러오지 못했습니다." detail={sheetErrorDetail(currentLookup?.error ?? error)} />
+    <SheetErrorNotice summary={translate('persistent:thread.cardError')} detail={sheetErrorDetail(currentLookup?.error ?? error)} />
     <GlassButton testID="persistent-report-card-retry" variant="paper" busy={detailRefreshing || currentLookup?.loading}
-      accessibilityLabel="카드 다시 읽기" onPress={() => void handleRetry()}>
-      <Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>다시 읽기</Text>
+      accessibilityLabel={translate('app-sessions:report.reloadCard')} onPress={() => void handleRetry()}>
+      <Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{translate('sessions:refreshFiles')}</Text>
     </GlassButton>
   </View>;
-  if (!cardId) return <Text style={styles.error}>카드 연결을 찾지 못했습니다.</Text>;
+  if (!cardId) return <Text style={styles.error}>{translate('app-sessions:report.cardLinkMissing')}</Text>;
   if (!detail || detail.card.id !== cardId) return <FrameLoading testID="persistent-report-card-detail-loading" inline />;
 
   return <View testID={`persistent-report-card-expansion-${entry.key}`} style={{ gap: t.uiSpacing.lg }}>
@@ -123,14 +125,14 @@ export function PersistentReportCardExpansion({ api, entry, onQuestionView }: {
       initiallyConfirmedIds={[]} newlyConfirmedIds={[]} onConfirm={itemActions.confirm}
       onSetTarget={item => { setTargetItem(item); requestAnimationFrame(focusComposer); }} onRecentConfirmation={() => {}} paneWidth={width} /> : null}
     {timelineDetail && latestComments.length > 0 ? <CardTimeline detail={timelineDetail} onChooseAnswer={onChooseAnswer} commentsOnly /> : null}
-    <GlassButton testID="persistent-report-card-open" variant="plain" size="compact" accessibilityLabel="카드 열기" onPress={handleOpenCard}>
-      <Text style={{ ...t.foundation.typography.body, color: t.colors.link }}>카드 열기</Text>
+    <GlassButton testID="persistent-report-card-open" variant="plain" size="compact" accessibilityLabel={translate('persistent:expansion.openCard')} onPress={handleOpenCard}>
+      <Text style={{ ...t.foundation.typography.body, color: t.colors.link }}>{translate('persistent:expansion.openCard')}</Text>
     </GlassButton>
     <CardCommentComposer ref={composer} api={api} cardId={cardId} sessionId={detail.card.assigneeSessionId} nodeId={detail.card.nodeId}
       question={question} cardLoaded locked={actions.pending || comments.pending || composerBusy} sending={actions.pending || comments.pending}
       onBusyChange={onBusyChange} sendComment={comments.send} runMutation={actions.run} embedded
       onInputFocusChange={onInputFocusChange}
-      placeholder={targetItem ? '커멘트' : cardQuestionPlaceholder(questionTarget.target, Boolean(question))} targetItem={targetItem}
+      placeholder={targetItem ? translate('persistent:thread.comment') : cardQuestionPlaceholder(questionTarget.target, Boolean(question))} targetItem={targetItem}
       questionTarget={targetItem ? null : questionTarget.target} onReleaseQuestionTarget={() => setCardQuestionTarget(questionTargetKey, null)}
       focusRequest={questionTarget.focus} questionTargetKey={questionTargetKey}
       onReleaseTarget={() => setTargetItem(null)} onTargetSent={() => setTargetItem(null)} />

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ApiClient } from '../../api/client';
+import { translate } from '../../i18n/appI18n';
 import type { Session } from '../../api/types';
 import { CARD_ENTRY_KEY_PREFIX, CARD_QUESTION_KEY_PREFIX, type PersistentReportEntry } from '../../../../packages/wire-schema/src/persistent_report';
 import { pendingReportClosed, pendingReportReply, reportSendContext } from '../../lib/persistent-report';
@@ -7,7 +8,6 @@ import { createOptimisticUserEvent, pickOptimisticVariant, useChatStore, type Pe
 import { getSendFailureReason, CARD_QUESTION_ANSWERED_REASON } from '../chat/useChatSendFlow';
 import type { CardQuestionAnswerHold } from './usePersistentReport';
 
-export const FAILED_REPORT_SEND_REMAINS = '보내지 못한 글이 대화에 남아 있어. 다시 보내거나 입력창으로 옮겨 줘.';
 const edition = (entry: Pick<PersistentReportEntry, 'key' | 'updated_at'>) => JSON.stringify([entry.key, entry.updated_at]);
 /** Report sends own no draft or attachment state. They share the ordinary per-session pending slot. */
 export function usePersistentReportSend(sessionId: string, api: ApiClient | null, entries: PersistentReportEntry[],
@@ -47,13 +47,13 @@ export function usePersistentReportSend(sessionId: string, api: ApiClient | null
     const store = useChatStore.getState();
     const slot = store.pendingOptimisticBySession[sessionId];
     if (slot?.pendingStatus === 'sending' && slot.id !== state.acceptedId) return null;
-    const text = `${entry.title}: ${kind === 'reply' ? option! : kind === 'close' ? '확인했어' : '답을 취소합니다'}`;
+    const text = `${entry.title}: ${kind === 'reply' ? option! : kind === 'close' ? '확인했어' : '답을 취소합니다'}`; // i18n-ignore: 담당 세션으로 보내는 확인 및 취소 메시지 본문이다.
     const closed = pendingReportClosed(slot?.contextItems);
     const ownFailed = slot?.pendingStatus === 'failed' && slot.originalText === text && (kind === 'reply'
       ? slot.reportReply?.key === entry.key && slot.reportReply.option === option
       : kind === 'close' && slot.contextItems?.length === 1
         && closed?.key === entry.key && closed?.title === entry.title);
-    if (slot?.pendingStatus === 'failed' && !ownFailed) { setNotice(FAILED_REPORT_SEND_REMAINS); return null; }
+    if (slot?.pendingStatus === 'failed' && !ownFailed) { setNotice(translate('persistent:report.retainedFailure')); return null; }
     const context = kind === 'close' ? { contextItems: [{ key: 'persistent_report_closed', content: { key: entry.key, title: entry.title } }] }
       : reportSendContext(base, entry.key, text, kind === 'reply' ? { key: entry.key, option: option!, text } : null);
     const message: PendingOptimisticEvent = ownFailed ? { ...slot, pendingStatus: 'sending' }
@@ -73,7 +73,7 @@ export function usePersistentReportSend(sessionId: string, api: ApiClient | null
       const verdict = await api.intervene(sessionId, text, undefined, message.contextItems);
       if (verdict.delivered === null || verdict.outcome === 'unknown') {
         if (kind === 'reply' && option !== undefined) hold?.release(entry);
-        useChatStore.getState().updatePendingOptimisticStatus(sessionId, message.id, 'failed', '전달을 확인하지 못했습니다');
+        useChatStore.getState().updatePendingOptimisticStatus(sessionId, message.id, 'failed', translate('persistent:report.unknownDelivery'));
         return;
       }
       // 판의 카드 질문 답은 PAS 채팅 echo가 없으므로 접수 reason으로 같은 요청 ID의 슬롯을 직접 정리한다.
@@ -96,7 +96,7 @@ export function usePersistentReportSend(sessionId: string, api: ApiClient | null
   }
   async function send(entry: PersistentReportEntry, kind: 'reply' | 'cancel', option?: string) {
     const message = start(entry, kind, option);
-    if (message) await deliver(entry, message, kind, `${entry.title}: ${kind === 'reply' ? option! : '답을 취소합니다'}`, option);
+    if (message) await deliver(entry, message, kind, `${entry.title}: ${kind === 'reply' ? option! : '답을 취소합니다'}`, option); // i18n-ignore: 담당 세션으로 보내는 확인 및 취소 메시지 본문이다.
   }
   return { entries: shown, busy,
     canCancel: (entry: PersistentReportEntry) => base.some(saved => edition(saved) === edition(entry) && saved.state === 'answered'),
@@ -108,7 +108,7 @@ export function usePersistentReportSend(sessionId: string, api: ApiClient | null
       if (entry.key.startsWith(CARD_ENTRY_KEY_PREFIX) || entry.key.startsWith(CARD_QUESTION_KEY_PREFIX)) return true;
       const message = start(entry, 'close');
       if (!message) return false;
-      void deliver(entry, message, 'close', `${entry.title}: 확인했어`);
+      void deliver(entry, message, 'close', `${entry.title}: 확인했어`); // i18n-ignore: 담당 세션으로 보내는 확인 및 취소 메시지 본문이다.
       return true;
     },
   };

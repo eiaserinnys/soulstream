@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { ScrollView, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import type { ApiClient } from '../../api/client';
 import type { CardStatus } from '../../../../packages/wire-schema/generated/typescript/index';
 import { decodeAuthJwt } from '../../auth/jwt-payload';
@@ -22,6 +23,7 @@ export interface PersistentSessionTaskListProps {
 }
 
 export function PersistentSessionTaskList({ api, onOpenCard, visible = true, contentInset }: PersistentSessionTaskListProps) {
+  const { t: translate, i18n } = useTranslation();
   const t = useTokens();
   const serverUrl = useSettingsStore(state => state.serverUrl);
   const jwt = useAuthStore(state => state.jwt);
@@ -29,7 +31,7 @@ export function PersistentSessionTaskList({ api, onOpenCard, visible = true, con
   const collapsedTaskGroups = useSettingsStore(state => state.getPersistentSessionDevicePreference(serverUrl, email).collapsedTaskGroups);
   const setCollapsedTaskGroups = useSettingsStore(state => state.setPersistentSessionCollapsedTaskGroups);
   const { cards, loading, error, refresh } = useCardList(api, undefined, visible);
-  const groups = useMemo(() => groupPersistentSessionTasks(cards), [cards]);
+  const groups = useMemo(() => groupPersistentSessionTasks(cards), [cards, i18n.language]);
   const summaryNumberTemplate = useMemo(() => {
     let longest: string | undefined;
     for (const group of groups) for (const card of group.cards) {
@@ -53,12 +55,12 @@ export function PersistentSessionTaskList({ api, onOpenCard, visible = true, con
   </View>;
   if (error && cards.length === 0) return <View testID="persistent-task-list-error-state" style={{ paddingVertical: t.foundation.pageInset, paddingTop: contentInset?.top, gap: t.uiSpacing.sm, ...hiddenStyle }}>
     <Text testID="persistent-task-list-error" style={{ ...t.foundation.typography.body, color: t.colors.errorText }}>{error}</Text>
-    <GlassButton variant="paper" accessibilityLabel="작업 목록 다시 조회" onPress={refresh}>
-      <Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>다시 시도</Text>
+    <GlassButton variant="paper" accessibilityLabel={translate('app-sessions:taskList.reload')} onPress={refresh}>
+      <Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{translate('persistent:retry')}</Text>
     </GlassButton>
   </View>;
   if (groups.length === 0) return <Text testID="persistent-task-list-empty" style={{ ...t.foundation.typography.body, color: t.colors.textSecondary, paddingTop: contentInset?.top, ...hiddenStyle }}>
-    카드가 없습니다.
+    {translate('persistent:tasks.empty')}
   </Text>;
 
   return <ScrollView testID="persistent-task-list" showsVerticalScrollIndicator={false}
@@ -67,7 +69,7 @@ export function PersistentSessionTaskList({ api, onOpenCard, visible = true, con
       paddingTop: contentInset?.top, paddingBottom: contentInset?.bottom }}>
     {groups.map((group) => <View key={group.status} testID={`persistent-task-group-${group.status}`} style={{ gap: t.uiSpacing.md }}>
       <PlannerSectionHeader testID={`persistent-task-group-header-${group.status}`} countTestID={`persistent-task-group-count-${group.status}`}
-        title={group.label} variant="quiet" count={group.cards.length} countSuffix="개" expanded={!collapsedTaskGroups.includes(group.status)}
+        title={group.label} variant="quiet" count={group.cards.length} countText={translate('cards:count', { count: group.cards.length })} expanded={!collapsedTaskGroups.includes(group.status)}
         onToggle={() => toggleGroup(group.status)} />
       {!collapsedTaskGroups.includes(group.status) ? <View>
         {group.cards.map((card) => <CardRow key={card.id} api={api} card={card} variant="summary"

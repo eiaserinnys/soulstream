@@ -20,6 +20,7 @@
   (PAS 설정 단추와 PAS 메뉴가 설정 창의 영구 세션 편집기를 연다, 616, 704 폭 포함)
 - 설정 창 머리 영역(`ipad_parity_settings_header.py`, `--part settings-header`): sh-index, sh-jobs-edit, sh-pas-edit,
   sh-long-title(아이패드 네 폭은 목록 칸 머리와 본문 칸 머리 배치, 아이폰은 `--pair` 실행과 화소 비교)
+- 앱 남은 화면 다국어 영역(`ipad_parity_sessions.py`, `--part sessions`): session-report, session-new, session-search-results
 
 단언 (고치기 전 번들에서 실패하는 것이 정상인 것이 있다)
 - 아이패드 채팅 머리에 「세션 메뉴」 단추가 있고 「세션 파일」 단추와 크기, 세로 가운데가 같으며,
@@ -59,6 +60,7 @@ from playwright.sync_api import Page, sync_playwright  # noqa: E402
 
 import ipad_parity_round2  # noqa: E402
 import ipad_parity_round3  # noqa: E402
+import ipad_parity_sessions  # noqa: E402
 import ipad_parity_settings  # noqa: E402
 import ipad_parity_settings_header  # noqa: E402
 from parity_harness import (  # noqa: E402
@@ -496,7 +498,7 @@ def main() -> int:
     parser.add_argument("--out", required=True, help="캡처와 JSON을 저장할 디렉토리")
     parser.add_argument("--phase", required=True, help="파일 이름 앞머리(before, after 등)")
     parser.add_argument("--pair", help="이 phase(쉼표로 여럿)의 같은 영역 비교 그림을 위에 붙여 전후 그림을 만든다")
-    parser.add_argument("--part", choices=("all", "round1", "round2", "round3", "settings", "settings-header", "card-history"), default="all",
+    parser.add_argument("--part", choices=("all", "round1", "round2", "round3", "settings", "settings-header", "card-history", "sessions"), default="all",
                         help="한 번에 다 돌면 오래 걸리므로 1, 2, 3회차와 설정 창 묶음 장면을 나눠 돌린다")
     parser.add_argument("--frames", help="--part settings, settings-header에서 찍을 폭 이름(쉼표로 여럿). 한 번 호출 시간을 줄이려 나눠 돌린다")
     args = parser.parse_args()
@@ -539,6 +541,8 @@ def main() -> int:
                 ipad_parity_round2.capture_all(run)
             if args.part in ("all", "round3"):
                 ipad_parity_round3.capture_all(run, bundle)
+            if args.part in ("all", "sessions"):
+                ipad_parity_sessions.capture_all(run)
             if args.part in ("all", "settings"):
                 ipad_parity_settings.capture_pas_settings(run, bundle, args.pair.split(",")[0] if args.pair else None,
                                                           args.frames.split(",") if args.frames else None)

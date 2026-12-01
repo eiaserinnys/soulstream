@@ -1,0 +1,95 @@
+{
+  "sessionCard": {
+    "needsReply": "To reply",
+    "needsReview": "Needs review",
+    "reviewButton": "To review",
+    "acknowledgeResult": "Acknowledge review result",
+    "acknowledgeHint": "Marks this session’s result as acknowledged"
+  },
+  "reviewAcknowledge": {
+    "networkError": "Network error",
+    "checkConnection": "Check your connection and try again.",
+    "failed": "Couldn’t acknowledge the review",
+    "acknowledged": "Review acknowledged.",
+    "alreadyAcknowledged": "This result was already acknowledged.",
+    "invalidResponse": "The server’s response to the review acknowledgment has an invalid format.",
+    "requestFailed": "Couldn’t acknowledge the review ({{status}})."
+  },
+  "api": {
+    "notJson": "[{{operation}}] The server response isn’t JSON (Content-Type: {{contentType}})",
+    "missingSessionId": "The server response has no session ID."
+  },
+  "refresh": {
+    "automatic": "Auto-refreshing"
+  },
+  "report": {
+    "expandHint": "Tap to expand",
+    "cardLinkMissing": "Couldn’t find the linked card.",
+    "reloadCard": "Reload card",
+    "receivedAnswer": "Answer",
+    "cancelSent": "Cancellation requested",
+    "done": "Done",
+    "hold": "Hold"
+  },
+  "taskList": {
+    "reload": "Reload task list"
+  },
+  "search": {
+    "includeScope": "Include",
+    "include": "Include {{label}}",
+    "clearFilter": "Clear filter: {{label}}",
+    "backend": "Backend",
+    "period": "Date range",
+    "utterance": "Message types",
+    "utteranceTypes": "Message types",
+    "today": "Today",
+    "thirtyDays": "30 days",
+    "response": "Response",
+    "thinking": "Thinking",
+    "toolResult": "Tool result",
+    "turnSummaryBadge": "Summary",
+    "responseBadge": "Reply",
+    "turnSummaryToggle": "Summaries",
+    "resultLabel": "Message result, {{title}}, {{label}}, {{preview}}",
+    "sessionsScope": "Sessions",
+    "messagesScope": "Messages",
+    "scope": "Search scope",
+    "searchIn": "Search scope: {{label}}",
+    "closeFilters": "Close search filters",
+    "resetFilters": "Reset search filters",
+    "reset": "Reset",
+    "applyFilters": "Apply search filters",
+    "apply": "Apply",
+    "selected": "{{label}}, selected",
+    "untitled": "Untitled"
+  },
+  "selection": {
+    "noFolder": "No folder",
+    "auto": "Auto",
+    "autoNamed": "Auto ({{name}})",
+    "autoSelect": "Auto",
+    "autoBackendDefault": "Auto (backend default)",
+    "unknownNode": "(Unknown node)",
+    "unnamedAgent": "(Unnamed agent)",
+    "unknown": "(Unknown)",
+    "reselectModel": "Select a model again"
+  },
+  "usage": {
+    "released": "Reset",
+    "compactDays_one": "{{count}} d",
+    "compactDays_other": "{{count}} d",
+    "compactHours_one": "{{count}} h",
+    "compactHours_other": "{{count}} h",
+    "compactMinutes_one": "{{count}} min",
+    "compactMinutes_other": "{{count}} min"
+  },
+  "appError": {
+    "title": "Recovered from an app error.",
+    "message": "See the error details under App diagnostics in Settings."
+  },
+  "widgetBridge": {
+    "moduleMissing": "Couldn’t find the ExtensionStorage native module.",
+    "writeUnverified": "Couldn’t verify the App Group write by reading it back.",
+    "writeFailed": "Couldn’t write to the App Group."
+  }
+}

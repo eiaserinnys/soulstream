@@ -22,6 +22,7 @@ search_checks = run_path(str(Path(__file__).with_name("app_language_tablet_searc
 card_checks = run_path(str(Path(__file__).with_name("app_language_cards.py")))
 folder_checks = run_path(str(Path(__file__).with_name("app_language_planner.py")))
 chat_checks = run_path(str(Path(__file__).with_name("app_language_chat.py")))
+session_checks = run_path(str(Path(__file__).with_name("app_language_sessions.py")))
 MEASURE = """element => {
   const clipping = [];
   const overlaps = [];
@@ -554,6 +555,12 @@ def main():
     parser.add_argument("--chat-operations", action="store_true", help="Measure focus, Tab, Esc and resize of chat dialogs")
     parser.add_argument("--chat-languages", default="ko", help="Comma-separated languages for --chat-operations (the base bundle has ko only)")
     parser.add_argument("--chat-group", choices=("chat", "attachments", "controls", "runtime", "live-meta"), help="Limit chat checks to one group")
+    parser.add_argument("--sessions-only", action="store_true", help="Check persistent session, search, new session and session card screens")
+    parser.add_argument("--sessions-ko-only", action="store_true", help="Capture Korean session screens for pixel comparison")
+    parser.add_argument("--sessions-compare", type=Path, help="Directory of earlier Korean session captures to count differing pixels against")
+    parser.add_argument("--sessions-operations", action="store_true", help="Measure focus, Tab, Esc and resize of session dialogs")
+    parser.add_argument("--sessions-languages", default="ko", help="Comma-separated languages for --sessions-operations (the base bundle has ko only)")
+    parser.add_argument("--sessions-group", choices=("report", "usage", "sheet", "search", "cards", "misc"), help="Limit session checks to one group")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     failures = []
@@ -564,7 +571,16 @@ def main():
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 base = f"http://127.0.0.1:{server.server_port}"
-                if args.chat_only or args.chat_ko_only or args.chat_operations:
+                if args.sessions_only or args.sessions_ko_only or args.sessions_operations:
+                    results = {}
+                    site = f"{base}{PREFIX}index.html"
+                    if args.sessions_ko_only:
+                        session_checks["capture_korean"](browser, site, args.output, results, args.sessions_group, args.sessions_compare)
+                    elif args.sessions_operations:
+                        session_checks["operations"](browser, site, results, tuple(args.sessions_languages.split(",")))
+                    else:
+                        failures = session_checks["verify_sessions"](browser, site, args.output, results, args.sessions_group)
+                elif args.chat_only or args.chat_ko_only or args.chat_operations:
                     results = {}
                     site = f"{base}{PREFIX}index.html"
                     if args.chat_ko_only:
@@ -623,6 +639,9 @@ def main():
     if args.chat_only or args.chat_ko_only or args.chat_operations:
         suffix = "-ko" if args.chat_ko_only else "-operations" if args.chat_operations else ""
         report = f"chat-languages{suffix}-{args.chat_group or 'all'}.json"
+    if args.sessions_only or args.sessions_ko_only or args.sessions_operations:
+        suffix = "-ko" if args.sessions_ko_only else "-operations" if args.sessions_operations else ""
+        report = f"session-languages{suffix}-{args.sessions_group or 'all'}.json"
     (args.output / report).write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n")
     print(f"Captured {len(results)} app language checks.")
     assert not failures, json.dumps(failures, ensure_ascii=False, indent=1)
