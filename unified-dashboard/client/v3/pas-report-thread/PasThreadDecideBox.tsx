@@ -92,7 +92,7 @@ export function PasThreadDecideBox({ controller, agenda, undoButtonRef, onLayout
     </Button>
   </div> : null;
 
-  const canSnooze = agenda !== null && agenda.kind !== "running" && agenda.kind !== "verifying";
+  const canSnooze = agenda !== null && agenda.kind !== "running" && agenda.kind !== "verifying" && agenda.kind !== "done";
   // 미뤄 둔 안건은 그 종류의 단추 그대로, 답변 미루기 자리만 미루기 해제로 바뀐다.
   // 해제하면 누른 단추가 사라진다. 초점이 body로 떨어지지 않게, 화면이 해제된 모양으로 바뀐 직후 그 자리에 남는 단추
   // (답변 미루기, 없으면 지시 적기)로 준다. 서버 응답, 화면 갱신, 처리 끝의 앞뒤가 정해져 있지 않아 갱신을 지켜보는 쪽에서 옮긴다.

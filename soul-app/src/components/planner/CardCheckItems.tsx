@@ -16,6 +16,7 @@ export function CardCheckItems({
   onSetTarget,
   onRecentConfirmation,
   paneWidth,
+  onToggleExpanded,
 }: {
   cardId: string;
   items: CardCheckItem[];
@@ -26,6 +27,7 @@ export function CardCheckItems({
   onSetTarget(item: CardCheckItem, trigger?: unknown): void;
   onRecentConfirmation(itemId: number, confirmed: boolean): void;
   paneWidth: number;
+  onToggleExpanded?(): void;
 }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
@@ -55,7 +57,7 @@ export function CardCheckItems({
         pending={Boolean(pending)}
         expanded={isExpanded}
         paneWidth={paneWidth}
-        onToggle={() => setExpanded((current) => ({ ...current, [item.id]: !isExpanded }))}
+        onToggle={() => { onToggleExpanded?.(); setExpanded((current) => ({ ...current, [item.id]: !isExpanded })); }}
         onConfirm={(confirmed) => {
           const previousExpanded = isExpanded;
           const wasRecentlyConfirmed = recentIds.has(item.id);
@@ -89,7 +91,7 @@ export function CardCheckItems({
             variant="compact"
             confirmedIndicator
             expanded={confirmedExpanded}
-            onToggle={() => setConfirmedExpanded((value) => !value)}
+            onToggle={() => { onToggleExpanded?.(); setConfirmedExpanded((value) => !value); }}
           />
           {confirmedExpanded ? groupedCandidates.map((item) => renderItem(item, true)) : null}
         </View>

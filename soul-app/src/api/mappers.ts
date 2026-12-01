@@ -89,6 +89,8 @@ export function toSession(raw: Record<string, unknown> | null | undefined): Sess
     agentSessionId,
     ...(Array.isArray(pick(raw, 'persistentReport', 'persistent_report'))
       ? { persistentReport: pick<Session['persistentReport']>(raw, 'persistentReport', 'persistent_report') } : {}),
+    ...(Array.isArray(pick(raw, 'persistentReportMachineClosed', 'persistent_report_machine_closed'))
+      ? { persistentReportMachineClosed: pick<Session['persistentReportMachineClosed']>(raw, 'persistentReportMachineClosed', 'persistent_report_machine_closed') } : {}),
     cardId: raw.cardId as string | null | undefined,
     displayName: (pick<string | null>(raw, 'displayName', 'display_name') ?? null),
     status: pick<string>(raw, 'status') ?? 'unknown',
@@ -156,6 +158,8 @@ export function applySessionUpdated(
   const updates: Partial<Session> = {};
   const report = pick<Session['persistentReport']>(raw, 'persistentReport', 'persistent_report');
   if (Array.isArray(report)) updates.persistentReport = report;
+  const machineClosed = pick<Session['persistentReportMachineClosed']>(raw, 'persistentReportMachineClosed', 'persistent_report_machine_closed');
+  if (Array.isArray(machineClosed)) updates.persistentReportMachineClosed = machineClosed;
   if (raw.cardId !== undefined) updates.cardId = raw.cardId as string | null;
   const status = pick<string>(raw, 'status');
   if (status != null) updates.status = status;

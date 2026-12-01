@@ -90,6 +90,7 @@
 .v3-card-row[data-blocked-kind="question"] .v3-card-status--blocked { color: var(--v3-favorite); }
 
 .v3-card-timeline { display: flex; flex-direction: column; gap: var(--v3-space-4); }
+.v3-card-history-items { min-width: 0; margin-top: var(--v3-space-4); border-top: 1px solid color-mix(in srgb, var(--v3-text-secondary) 55%, transparent); padding-top: var(--v3-space-3); }
 .v3-card-bubble-kind { display: flex; gap: var(--v3-space-2); align-items: baseline; color: var(--v3-text-secondary); font: var(--v3-type-meta) var(--v3-font-family); }
 .v3-card-bubble-kind strong { font-weight: 700; }
 .v3-card-bubble-kind time { margin-left: auto; color: var(--v3-text-tertiary); }

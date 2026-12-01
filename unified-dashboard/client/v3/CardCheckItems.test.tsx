@@ -313,3 +313,15 @@ it.each(["missing","unavailable"] as const)("R5 preserves the evidence label wit
  const evidence:CardItemEvidence={type:"link",url:"",label:"지워진 자료.txt",attachment_id:"gone",read_context:{type:"card",id:"card-1"},availability,previewUrl:null,originalUrl:""};
  expect(cardAttachmentSelectionFromEvidence(evidence)).toMatchObject({name:"지워진 자료.txt",availability,previewUrl:null,originalUrl:null});
 });
+
+it("shows the verdict chip only on machine items with a verdict", async () => {
+ const verdict=(exit_code:0|1):NonNullable<CardCheckItem["verdict"]>=>({schema:1,mode:"review",exit_code,commit:"a1b2c3d4e5",spec_sha256_match:true,ci:{state:exit_code?"failure":"success",url:"https://example.test/ci"},marks:[],sealed_at:"2026-12-01T00:00:00Z"});
+ const items=[item(1,"confirmed",{check:"machine",verdict:verdict(0),machinePassed:true}),item(2,"reported",{check:"machine",verdict:verdict(1),machinePassed:false}),item(3,"reported")];
+ await act(()=>root.render(<CardCheckItems items={items} onConfirmChange={vi.fn()} onTargetItem={vi.fn()}/>));
+ const row=(id:number)=>container.querySelector<HTMLElement>(`[data-item-id="${id}"]`)!;
+ expect(row(1).querySelector('[data-slot="status-chip"]')?.textContent).toBe("통과");
+ expect(row(2).querySelector('[data-slot="status-chip"]')?.textContent).toBe("미통과");
+ expect(row(3).querySelector('[data-slot="status-chip"]')).toBeNull();
+ expect(row(3).querySelector(".v3-card-check-item-grade")).toBeNull();
+ expect(row(1).querySelector(".v3-card-check-item-grade")).not.toBeNull();
+});

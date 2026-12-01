@@ -1,0 +1,74 @@
+{
+  "menuBookmarkTitle": {
+    "message": "Bookmark"
+  },
+  "menuBookmarkInstruction": {
+    "message": "Save this page as a bookmark. Add the tags it needs and a short note."
+  },
+  "menuBookmarkDigestTitle": {
+    "message": "Bookmark + post a digest"
+  },
+  "menuBookmarkDigestInstruction": {
+    "message": "Save this page as a bookmark and draft a digest post."
+  },
+  "menuReferenceTitle": {
+    "message": "Organize as a reference"
+  },
+  "menuReferenceInstruction": {
+    "message": "Organize this page as a reference. List the key claims, sources, candidate quotes, and possible uses separately."
+  },
+  "menuReferenceDigestTitle": {
+    "message": "Organize as a reference + post a digest"
+  },
+  "menuReferenceDigestInstruction": {
+    "message": "Organize this page as a reference and draft a digest post."
+  },
+  "promptIntro": {
+    "message": "The user sent this page from the Chrome extension’s right-click menu."
+  },
+  "promptAction": {
+    "message": "Task: $title$",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "promptInstruction": {
+    "message": "Instruction: $instruction$",
+    "placeholders": {
+      "instruction": {
+        "content": "$1"
+      }
+    }
+  },
+  "promptPageHeading": {
+    "message": "Page details"
+  },
+  "promptSelectionHeading": {
+    "message": "Selected text"
+  },
+  "promptBodyHeading": {
+    "message": "Candidate body text"
+  },
+  "promptBodyTruncatedHeading": {
+    "message": "Candidate body text (truncated at $limit$ chars)",
+    "placeholders": {
+      "limit": {
+        "content": "$1"
+      }
+    }
+  },
+  "promptPrinciplesHeading": {
+    "message": "Handling rules"
+  },
+  "promptPrincipleEvidence": {
+    "message": "Rely only on the page information provided."
+  },
+  "promptPrincipleLimits": {
+    "message": "If the candidate body text is empty or truncated, say so in the result."
+  },
+  "promptPrincipleSource": {
+    "message": "Keep the URL as the source."
+  }
+}

@@ -1,16 +1,21 @@
 import { useTranslation } from "react-i18next";
+import { useId, useState } from "react";
+import { Cpu } from "lucide-react";
 import { Badge, Button, StatusChip, useAgentPortraitUrlResolver } from "@seosoyoung/soul-ui";
 import { type AgendaKind } from "@seosoyoung/soul-ui/lib/pas-report-thread-core";
+import { FoldedGroupToggle } from "../FoldedGroupToggle";
 import { formatReturnTime, type Agenda } from "./pas-report-thread-model";
 import type { PasReportThreadController } from "./use-pas-report-thread";
 
 const KIND_TONE: Record<AgendaKind, string> = {
-  question: "question", request: "question", review: "review", blocked: "blocked", running: "running", verifying: "awaiting_verification",
+  question: "question", request: "question", review: "review", blocked: "blocked", running: "running", verifying: "awaiting_verification", done: "done",
 };
 
 export function PasThreadRail({ controller }: { controller: PasReportThreadController }) {
   const { t, i18n } = useTranslation();
-  const { groups, processed, activeCardId, now, cardsError } = controller;
+  const { groups, processed, machineClosed, activeCardId, now, cardsError } = controller;
+  const [closedExpanded, setClosedExpanded] = useState(false);
+  const closedListId = useId();
   // 카드 목록을 못 읽었으면 진행 중과 보류함은 0이 아니라 알 수 없는 것이다.
   const unknownCount = Boolean(cardsError);
   const numberFormat = new Intl.NumberFormat(i18n.language);
@@ -30,6 +35,15 @@ export function PasThreadRail({ controller }: { controller: PasReportThreadContr
               section={section.id} active={agenda.cardId === activeCardId} onSelect={() => controller.select(agenda.cardId)} />)}
           </ul>
         </section>)}
+      {machineClosed.length ? <section aria-label={t("persistent.machineClosed.title")} data-testid="pas-rt-machine-closed">
+        <FoldedGroupToggle icon={<Cpu className="h-4 w-4" aria-hidden="true" />} label={`${t("persistent.machineClosed.title")} ${t("cards.count", { count: machineClosed.length })}`}
+          actionLabel={t("persistent.machineClosed.toggle", { count: machineClosed.length, action: closedExpanded ? t("cards.collapse") : t("cards.expand") })}
+          expanded={closedExpanded} controls={closedExpanded ? closedListId : undefined} onToggle={() => setClosedExpanded(value => !value)} />
+        {closedExpanded ? <ul id={closedListId} className="pas-rt-rail-list">
+          {machineClosed.map(agenda => <RailRow key={agenda.cardId} agenda={agenda} note={null}
+            section="machine-closed" active={agenda.cardId === activeCardId} onSelect={() => controller.select(agenda.cardId)} />)}
+        </ul> : null}
+      </section> : null}
     </div>
     <div className="pas-rt-rail-foot">
       {unknownCount
@@ -55,7 +69,7 @@ function RailRow({ agenda, note, section, active, onSelect }: {
       data-section={section} data-has-portrait={portrait ? "true" : undefined} aria-current={active ? "true" : undefined}
       aria-label={`${title}, ${kind}${note ? `, ${note}` : ""}`} onClick={onSelect}>
       {agenda.number === null ? null : <span className="pas-rt-rail-number">#{agenda.number}</span>}
-      <span className="pas-rt-rail-kind"><StatusChip label={kind} tone={KIND_TONE[agenda.kind]} /></span>
+      {section === "machine-closed" ? null : <span className="pas-rt-rail-kind"><StatusChip label={kind} tone={KIND_TONE[agenda.kind]} /></span>}
       {note ? <span className="pas-rt-rail-status">{section === "snoozed" ? <Badge variant="info" size="sm">{note}</Badge> : <StatusChip label={note} tone="done" />}</span> : null}
       <span className="pas-rt-rail-title">{agenda.title}</span>
       {portrait ? <img className="pas-rt-rail-portrait" src={portrait} alt="" width={24} height={24} /> : null}

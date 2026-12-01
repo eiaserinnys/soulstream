@@ -167,11 +167,11 @@ export function useSessionListProvider(
       // put feed data into a folder cache, or folder data into a feed cache.
       // 판도 같은 규칙을 따른다. 요청 전 값을 기준으로 잡아 두고, 응답 사이
       // SSE가 새 판을 썼으면 그 판을 응답으로 덮지 않는다.
-      const reportBaselines = useDashboardStore.getState().persistentReports;
+      const { persistentReports: reportBaselines, persistentReportMachineClosed: machineClosedBaselines } = useDashboardStore.getState();
       const result = await provider.fetchSessions(
         fetchOptions,
       );
-      hydrateSessionSnapshotsRef.current(result.sessions, reportBaselines);
+      hydrateSessionSnapshotsRef.current(result.sessions, reportBaselines, machineClosedBaselines);
 
       const store = useDashboardStore.getState();
       if (store.catalog) {

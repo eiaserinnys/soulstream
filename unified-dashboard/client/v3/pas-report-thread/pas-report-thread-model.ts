@@ -2,7 +2,7 @@ import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
 import { clockOptions } from "@soulstream/i18n";
 import type { useTranslation } from "react-i18next";
 import type { CardComment, CardDetail, CardNowHistoryEntry, CardQuestion, CardReport, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
-import { CARD_QUESTION_KEY_PREFIX, type PersistentReportEntry } from "../../../../packages/wire-schema/src/persistent_report";
+import { CARD_QUESTION_KEY_PREFIX, type PersistentReportEntry, type PersistentReportMachineClosed } from "../../../../packages/wire-schema/src/persistent_report";
 import { isOpenCardQuestion } from "../CardQuestionBlock";
 import { addProgressMilestones, insertProgress, type AgendaKind, type RailGroups, type ThreadItem } from "@seosoyoung/soul-ui/lib/pas-report-thread-core";
 
@@ -64,6 +64,10 @@ export function entryAgenda(entry: ReportEntry, card: CardRow | undefined): Agen
 export function cardAgenda(card: CardRow): Agenda | null {
   const kind = card.status === "running" ? "running" : card.status === "awaiting_verification" ? "verifying" : null;
   return kind ? { ...agendaBase(card, null, card.id), kind } : null;
+}
+
+export function machineClosedAgenda(closed: PersistentReportMachineClosed, card: CardRow | undefined): Agenda {
+  return { ...agendaBase(card, null, closed.card_id), number: closed.card_number, title: closed.title, kind: "done", updatedAt: parseTime(closed.completed_at) ?? 0 };
 }
 
 /**

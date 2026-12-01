@@ -27,6 +27,7 @@ export function cardDetailStyles(t: DesignTokens) {
     tabsWrap: { paddingHorizontal: t.foundation.pageInset, marginBottom: s.sm },
     bodyFrame: { flex: 1, minHeight: 0 },
     content: { flexGrow: 1, paddingHorizontal: t.foundation.pageInset, paddingBottom: 0, gap: s.lg },
+    historyItems: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.colors.textMuted, paddingTop: s.md },
     dock: { position: 'absolute', left: t.foundation.pageInset, right: t.foundation.pageInset, gap: s.xs },
     sendNotice: { minHeight: t.hitTarget.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: s.sm },
     sendNoticeSurface: { flex: 1, height: sendNoticeSurfaceHeight,

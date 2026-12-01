@@ -3,6 +3,7 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
 import { CARD_COMPLETION_UNDO_MS, reportActionParts, type PersistentReportEntry } from '../../../../packages/wire-schema/src/persistent_report';
+import { orderedMarkCounts } from '../../../../packages/wire-schema/src/card_item_check';
 import { translate as appTranslate } from '../../i18n/appI18n';
 import { useTokens } from '../../theme';
 import { GlassButton } from '../GlassSurface';
@@ -123,6 +124,7 @@ export function PersistentReportSheet({ entry, index, count, current, compact, s
     style={[styles.reading, !readingPath && answer && !bubble && !compact && asked.reading
       ? { minHeight: Math.max(0, asked.reading - t.uiSpacing.md) } : null]}>
     {!readingPath ? heading : null}{question ? question.body : <>{!compact && (!expandedContent || entry.kind === 'ask') ? context : null}
+    {!compact && !expandedContent ? <ReportMarks marks={entry.review_marks} /> : null}
     {answer ? compact ? received : null : hasAction ? todo : compact ? context : null}</>}
     {expandedContent}
   </View>;
@@ -172,4 +174,19 @@ export function PersistentReportSheet({ entry, index, count, current, compact, s
       </View>}
     {foot}
   </Pressable>;
+}
+
+function ReportMarks({ marks }: { marks: PersistentReportEntry['review_marks'] }) {
+  const { t: translate } = useTranslation();
+  const t = useTokens();
+  const counts = orderedMarkCounts(marks);
+  if (!counts.length) return null;
+  const parts = counts.map(({ kind, count }) => `${translate(`cards:marks.${kind}`)} ${count}`);
+  const meta = t.foundation.typography.meta;
+  return <View testID="report-marks" accessible accessibilityLabel={translate('persistent:report.marks', { list: parts.join(', ') })}
+    style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: t.uiSpacing.md, rowGap: t.uiSpacing.xxs }}>
+    <Ionicons name="eye-outline" size={t.iconSize.compact} color={t.colors.textSecondary} style={{ marginRight: t.uiSpacing.xs - t.uiSpacing.md }} />
+    {counts.map(({ kind }, index) => <Text key={kind} style={{ ...meta, color: kind === 'test_weakening' ? t.colors.statusError : t.colors.textSecondary,
+      fontWeight: kind === 'test_weakening' ? '700' : meta.fontWeight, fontVariant: ['tabular-nums'] }}>{parts[index]}</Text>)}
+  </View>;
 }

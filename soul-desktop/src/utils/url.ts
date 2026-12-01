@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { translate } from "../i18n";
 
 /**
  * Normalize user input to a valid HTTP(S) URL.
@@ -33,18 +34,18 @@ export function describeServerCheck(
     case "ok":
       return null;
     case "unreachable":
-      return `${url} 에 연결할 수 없습니다. 주소와 네트워크를 확인하세요.`;
+      return translate("desktop.server.unreachable", { url });
     case "http_status":
-      return `${url} 가 ${result.status} 로 응답했습니다. 소울스트림 서버 주소인지 확인하세요.`;
+      return translate("desktop.server.httpStatus", { url, status: result.status });
     case "not_soulstream":
-      return `${url} 는 소울스트림 서버가 아닙니다. 주소를 확인하세요.`;
+      return translate("desktop.server.notSoulstream", { url });
   }
 }
 
 /** Message to show for an error thrown while checking or entering a server. */
 export function describeError(error: unknown): string {
   if (error instanceof ServerCheckError) return error.message;
-  return `연결을 준비하지 못했습니다. (${String(error)})`;
+  return translate("desktop.server.prepareFailed", { error: String(error) });
 }
 
 /**
@@ -92,7 +93,7 @@ export async function checkReachability(
     });
   } catch (error) {
     throw new ServerCheckError(
-      `서버를 확인하지 못했습니다. (${String(error)})`,
+      translate("desktop.server.checkFailed", { error: String(error) }),
     );
   }
   if (result.kind === "unreachable" && (await webviewCanReach(url, timeoutMs))) {

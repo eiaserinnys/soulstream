@@ -2,7 +2,7 @@ import { translate } from '../i18n/appI18n';
 // 카드 #1871: PAS 결재형 보고 창의 순수 로직. 레일 묶음, 안건 종류, 스레드 항목, 미루기 선택지, 항목 지시 머리글.
 // 웹판(unified-dashboard pas-report-thread-model.ts)과 같은 뜻으로 맞추되, 앱 타입(api/cardTypes.ts)만 읽는다.
 import type { CardComment, CardDetail, CardDto, CardQuestion, CardReport } from '../api/cardTypes';
-import { CARD_QUESTION_KEY_PREFIX, type PersistentReportEntry } from '../../../packages/wire-schema/src/persistent_report';
+import { CARD_QUESTION_KEY_PREFIX, type PersistentReportEntry, type PersistentReportMachineClosed } from '../../../packages/wire-schema/src/persistent_report';
 import { addProgressMilestones, insertProgress, type AgendaKind, type RailGroups, type ThreadItem } from '../../../packages/soul-ui/src/lib/pas-report-thread-core';
 
 export interface Agenda {
@@ -59,6 +59,10 @@ export function entryAgenda(entry: PersistentReportEntry, card: CardDto | undefi
 export function cardAgenda(card: CardDto): Agenda | null {
   const kind = card.status === 'running' ? 'running' : card.status === 'awaiting_verification' ? 'verifying' : null;
   return kind ? { ...agendaBase(card, null, card.id), kind } : null;
+}
+
+export function machineClosedAgenda(closed: PersistentReportMachineClosed, card: CardDto | undefined): Agenda {
+  return { ...agendaBase(card, null, closed.card_id), number: closed.card_number, title: closed.title, kind: 'done', updatedAt: parseTime(closed.completed_at) ?? 0 };
 }
 
 /**

@@ -18,7 +18,7 @@ import type { SessionMutationHost } from "../../src/control_plane/persistence_ho
 import type { SessionDB } from "../../src/db/session_db.js";
 import type { SessionRow } from "../../src/db/session_db_types.js";
 import type { EnginePort, SSEEventPayload } from "../../src/engine/protocol.js";
-import type { RunnerEventFrame } from "../../src/runner/frame_protocol.js";
+import { engineEventFrame, type RunnerEventFrame } from "../../src/runner/frame_protocol.js";
 import type { RunnerRegistration } from "../../src/runner/runner_process_registry.js";
 import type { TaskRunnerRuntime } from "../../src/runner/task_runner_runtime.js";
 import { nodeExecutionPhaseOfTask } from "../../src/task/state/node_execution_decision.js";
@@ -142,10 +142,14 @@ export function fakeRunner(options: FakeRunnerOptions = {}) {
   const replay = () => (async function* (): AsyncGenerator<RunnerEventFrame> {
     await frames;
   })();
+  const execute = () => (async function* (): AsyncGenerator<RunnerEventFrame> {
+    await frames;
+    yield engineEventFrame({ type: "complete", timestamp: 1 });
+  })();
   const engine = fakeEngine(options.engine);
   const dispatcher = {
     recoverFrames: vi.fn(replay),
-    executeFrames: vi.fn(replay),
+    executeFrames: vi.fn(execute),
     prepareExecutionIdentity: vi.fn(async () => ({
       registrationId,
       executionCommandId: "execute-new",

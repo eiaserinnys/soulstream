@@ -19,7 +19,7 @@ import type { LiquidGlassSettings } from "../lib/glass-settings";
 import type { ChatFontSize } from "../lib/chat-typography";
 import type { ChatFocusTarget } from "../shared/search-focus";
 import type { PersistentTurnUsageMode } from "@soulstream/wire-schema/persistent-session-settings";
-import type { PersistentReportEntry } from '@soulstream/wire-schema/persistent-report';
+import type { PersistentReportEntry, PersistentReportMachineClosed } from '@soulstream/wire-schema/persistent-report';
 import type { ReportSendContext } from '../shared/persistent-report';
 
 export interface NewSessionDefaults {
@@ -81,6 +81,7 @@ export type { ChatFontSize, LiquidGlassSettings, WallpaperMode, WallpaperSetting
 
 export interface DashboardState {
   persistentReports: Record<string, PersistentReportEntry[] | undefined>;
+  persistentReportMachineClosed: Record<string, PersistentReportMachineClosed[] | undefined>;
   /** Current PAS chat display settings, read by the dashboard for one active session. */
   persistentSessionDisplaySettings: {
     sessionId: string;
@@ -273,6 +274,7 @@ export interface FolderBoardLayoutSnapshot {
 
 export interface DashboardActions {
   setPersistentReport: (sessionId: string, entries: PersistentReportEntry[], expected?: { current: PersistentReportEntry[] | undefined }) => void;
+  setPersistentReportMachineClosed: (sessionId: string, cards: PersistentReportMachineClosed[], expected?: { current: PersistentReportMachineClosed[] | undefined }) => void;
   setPersistentSessionDisplaySettings: (sessionId: string, settings: {
     show_generation_separator: boolean;
     show_jev_candidates: boolean;

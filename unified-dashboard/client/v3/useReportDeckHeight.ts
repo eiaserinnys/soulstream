@@ -66,6 +66,7 @@ export function useReportDeckHeight(root: RefObject<HTMLElement | null>, revisio
         if (sheet.dataset.current === 'true') visible = (sheet.dataset.answered === 'true' ? beforeAnswer.current.get(key) ?? base : base) + undoExtra;
       }
       for (const key of beforeAnswer.current.keys()) if (!keys.has(key)) beforeAnswer.current.delete(key);
+      const collectionHeight = node.querySelector<HTMLElement>('.pas-machine-closed')?.getBoundingClientRect().height ?? 0;
       node.style.height = oldHeight; node.style.maxHeight = oldMaximum;
       readings.forEach((reading, index) => {
         reading.scrollTop = positions[index].atBottom ? reading.scrollHeight : positions[index].top;
@@ -76,7 +77,9 @@ export function useReportDeckHeight(root: RefObject<HTMLElement | null>, revisio
         }
         readingPositions.current.set(reading, position(reading));
       });
-      const measured = Math.ceil(Math.max(0, visible ?? 0)) + 2;
+      const pager = node.querySelector<HTMLElement>('.pas-report-pager');
+      const sheets = pager?.hidden ? 0 : visible ?? 0;
+      const measured = Math.ceil(Math.max(0, sheets) + collectionHeight) + 2;
       const height = handling.current ? Math.max(measured, handled.current) : measured;
       if (handling.current) handled.current = height;
       pending.current = { revision, layoutKey, height };

@@ -20,7 +20,9 @@ export function CardNowPanel({
   surfaceRole = 'panel',
   onComplete,
   completeDisabled = false,
+  hideTurn = false,
 }: {
+  hideTurn?: boolean;
   onComplete?(): void;
   completeDisabled?: boolean;
   now: CardNow;
@@ -91,7 +93,7 @@ export function CardNowPanel({
           </View>
         </View>
         <Text testID="card-now-text" numberOfLines={isLatest ? undefined : 3} style={[styles.nowText, !isLatest && styles.dimText]}>{entry.text}</Text>
-        <View testID="card-now-turn-band" accessible={isLatest && !completePrompt} accessibilityLabel={isLatest && !completePrompt ? `${translate(turnKey(entry.turn))}${entry.ask ? `, ${entry.ask}` : ''}` : undefined} style={[styles.turnBand, turnStyle, !isLatest && styles.pastBand, completePrompt && styles.completeBand]}>
+        {hideTurn && isLatest ? null : <View testID="card-now-turn-band" accessible={isLatest && !completePrompt} accessibilityLabel={isLatest && !completePrompt ? `${translate(turnKey(entry.turn))}${entry.ask ? `, ${entry.ask}` : ''}` : undefined} style={[styles.turnBand, turnStyle, !isLatest && styles.pastBand, completePrompt && styles.completeBand]}>
           {isLatest ? (
             <>
               {completePrompt || entry.turn !== 'user' || !entry.ask ? <Text style={[styles.turnLabel, { color: completePrompt ? t.colors.statusCompleted : turnLabelColor }]}>{translate(completePrompt ? 'cards:allConfirmed' : turnKey(entry.turn))}</Text> : null}
@@ -113,7 +115,7 @@ export function CardNowPanel({
               </CompactTouchTarget>
             </>
           )}
-        </View>
+        </View>}
         {showHistory ? (
           <View pointerEvents="box-none" style={styles.arrows}>
             <GlassButton

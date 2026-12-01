@@ -191,7 +191,7 @@
   "all": "All",
   "refresh": "Refresh",
   "cancelled": "Canceled",
-  "statusUnknown": "Unknown status",
+  "statusUnknown": "Check status",
   "noCardsInStatus": "No cards with this status",
   "noVisibleCards": "No cards to show",
   "status": {
@@ -264,6 +264,17 @@
     "on_hold": "On hold",
     "completed": "Done"
   },
+  "widget": {
+    "snapshot": "Read-only · Snapshot from the conversation · No automatic sync with the source",
+    "syncedRecently": "Read-only · Syncs every 30 seconds · Last synced {{time}}",
+    "syncFailed": "Read-only · Sync failed",
+    "refreshing": "Refreshing…",
+    "refreshFailed": "Refresh failed · Showing earlier data. Please try again.",
+    "loadFailed": "Couldn’t load cards. Check your access and the server connection.",
+    "failedSummary": "Sync failed",
+    "failedSummaryPrevious_one": "Sync failed · Showing {{count}} earlier card",
+    "failedSummaryPrevious_other": "Sync failed · Showing {{count}} earlier cards"
+  },
   "requestError": "Card request failed ({{status}})",
   "executionAccess": "Check that you’re signed in and have access to this card.",
   "executionConflict": "The card changed. Check its current status.",
@@ -321,5 +332,38 @@
     "messageEmpty": "Enter a message.",
     "messageSessionMissing": "This card has no linked session to receive the message.",
     "messageDeliveryUnavailable": "Sending messages to card sessions isn't configured."
+  },
+  "closeWhen": {
+    "label": "Close as soon as machine checks pass",
+    "hint": "Screen changes or seal marks still come to review"
+  },
+  "check": {
+    "machine": "Machine check",
+    "eye": "Visual check",
+    "taste": "Judgment call"
+  },
+  "verdict": {
+    "passed": "Passed",
+    "failed": "Failed",
+    "incomplete": "Unverified",
+    "marked": "{{count, number}} to look at",
+    "toggle": "{{action}} verdict",
+    "specMatch": "Spec matches",
+    "specMismatch": "Spec differs",
+    "ci": {
+      "success": "CI passed",
+      "failure": "CI failed",
+      "pending": "CI running",
+      "none": "No CI",
+      "unknown": "CI unknown"
+    },
+    "truncated": "More marks not shown"
+  },
+  "marks": {
+    "test_weakening": "Weakened tests",
+    "out_of_scope": "Out of scope",
+    "new_file": "New files",
+    "outside_use": "Outside uses",
+    "image": "Images"
   }
 }

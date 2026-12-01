@@ -269,6 +269,19 @@ async function noHorizontalOverflow(page: Page) {
   expect(overflow).toEqual([]);
 }
 
+test('카드 확인 항목 공용 보고 창 캡처', async ({page}) => {
+  await openScreen(page, 1440, 'light');
+  await openWindow(page);
+  await pick(page, ID.review);
+  const items=dialogOf(page).locator('.pas-rt-items');
+  await expect(items).toBeVisible();
+  await items.scrollIntoViewIfNeeded();
+  if (process.env.CARD2042_SHOTS) {
+    mkdirSync(process.env.CARD2042_SHOTS, {recursive:true});
+    await page.screenshot({path:path.join(process.env.CARD2042_SHOTS,'pas-thread-items.png'),animations:'disabled'});
+  }
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`1440 ${theme}: 레일 묶음, 안건 종류별 결재 단추, 맨 아래에서 시작`, async ({ page }) => {
     await openScreen(page, 1440, theme);
@@ -1214,6 +1227,7 @@ for (const theme of ["light", "dark"] as const) {
   test(`결함 5 ${theme}: 이정표 점과 확인 항목 위 괘선이 바탕과 2:1 이상으로 보인다`, async ({ page }) => {
     await openScreen(page, 1440, theme);
     await openWindow(page);
+    await pick(page, ID.review);
     const timeline = dialogOf(page).getByTestId("pas-rt-timeline");
     await expect.poll(() => atBottom(scrollOf(page))).toBe(true);
     await scrollOf(page).evaluate(node => { node.scrollTop = Math.max(0, node.scrollHeight / 3); });
@@ -1229,7 +1243,7 @@ for (const theme of ["light", "dark"] as const) {
     }
     // 확인 항목 위 괘선: 위쪽 테두리 줄 화소와 그 위 여백 화소를 비교한다.
     const items = timeline.locator(".pas-rt-items");
-    await items.scrollIntoViewIfNeeded();
+    await expect(async () => { await items.scrollIntoViewIfNeeded(); }).toPass();
     const rect = (await items.boundingBox())!;
     const ground = await pixel(page, rect.x + 60, rect.y - 6);
     const rule = [await pixel(page, rect.x + 60, rect.y), await pixel(page, rect.x + 60, rect.y + 1)];

@@ -120,7 +120,7 @@ export function PersistentReportCardExpansion({ api, entry, onQuestionView }: {
   if (!detail || detail.card.id !== cardId) return <FrameLoading testID="persistent-report-card-detail-loading" inline />;
 
   return <View testID={`persistent-report-card-expansion-${entry.key}`} style={{ gap: t.uiSpacing.lg }}>
-    {detail.card.now ? <CardNowPanel now={detail.card.now} history={detail.nowHistory ?? []} /> : null}
+    {detail.card.now ? <CardNowPanel now={detail.card.now} history={detail.nowHistory ?? []} hideTurn={detail.card.status === 'done'} /> : null}
     {itemActions.items.length > 0 ? <CardCheckItems cardId={cardId} items={itemActions.items} pendingConfirmations={itemActions.pendingConfirmations}
       initiallyConfirmedIds={[]} newlyConfirmedIds={[]} onConfirm={itemActions.confirm}
       onSetTarget={item => { setTargetItem(item); requestAnimationFrame(focusComposer); }} onRecentConfirmation={() => {}} paneWidth={width} /> : null}

@@ -258,6 +258,17 @@
     "on_hold": "보류",
     "completed": "완료"
   },
+  "widget": {
+    "snapshot": "읽기 전용 · 대화에서 전달된 스냅샷 · 원본 자동 동기화 없음",
+    "syncedRecently": "읽기 전용 · 30초마다 동기화 · 최근 {{time}}",
+    "syncFailed": "읽기 전용 · 동기화 실패",
+    "refreshing": "새로고침 중…",
+    "refreshFailed": "새로고침 실패 · 이전 데이터를 표시합니다. 다시 시도해 주세요",
+    "loadFailed": "카드를 불러오지 못했습니다. 접근 권한과 서버 연결을 확인해 주세요",
+    "failedSummary": "동기화 실패",
+    "failedSummaryPrevious_one": "동기화 실패 · 이전 {{count}}개 표시",
+    "failedSummaryPrevious_other": "동기화 실패 · 이전 {{count}}개 표시"
+  },
   "requestError": "카드 요청 실패 ({{status}})",
   "executionAccess": "로그인과 카드 접근 권한을 확인해 주세요.",
   "executionConflict": "카드가 변경되었습니다. 최신 상태를 확인해 주세요.",
@@ -321,5 +332,38 @@
     "messageEmpty": "메시지 내용을 입력해 주세요.",
     "messageSessionMissing": "메시지를 보낼 카드 연결 세션이 없습니다.",
     "messageDeliveryUnavailable": "카드 세션 메시지 전송이 구성되지 않았습니다."
+  },
+  "closeWhen": {
+    "label": "기계 확인이 다 맞으면 바로 닫기",
+    "hint": "화면이 바뀌거나 봉인 표시가 남으면 검수로 옵니다"
+  },
+  "check": {
+    "machine": "기계 확인",
+    "eye": "눈으로 확인",
+    "taste": "취향 판단"
+  },
+  "verdict": {
+    "passed": "통과",
+    "failed": "미통과",
+    "incomplete": "확인 미완료",
+    "marked": "볼 것 {{count, number}}",
+    "toggle": "판정 {{action}}",
+    "specMatch": "기준본 일치",
+    "specMismatch": "기준본 불일치",
+    "ci": {
+      "success": "CI 통과",
+      "failure": "CI 실패",
+      "pending": "CI 진행 중",
+      "none": "CI 없음",
+      "unknown": "CI 확인 못 함"
+    },
+    "truncated": "표시가 더 있습니다"
+  },
+  "marks": {
+    "test_weakening": "시험 약화",
+    "out_of_scope": "범위 밖",
+    "new_file": "새 파일",
+    "outside_use": "바깥 사용처",
+    "image": "그림"
   }
 }

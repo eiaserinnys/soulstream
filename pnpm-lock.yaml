@@ -376,6 +376,9 @@ importers:
 
   soul-desktop:
     dependencies:
+      '@soulstream/i18n':
+        specifier: workspace:*
+        version: link:../packages/i18n
       '@tauri-apps/api':
         specifier: ^2.11.0
         version: 2.11.0
@@ -388,12 +391,18 @@ importers:
       '@tauri-apps/plugin-updater':
         specifier: ^2.10.1
         version: 2.10.1
+      i18next:
+        specifier: 26.7.2
+        version: 26.7.2(typescript@5.9.3)
       react:
         specifier: ^19.0.0
         version: 19.2.4
       react-dom:
         specifier: ^19.0.0
         version: 19.2.4(react@19.2.4)
+      react-i18next:
+        specifier: 17.1.13
+        version: 17.1.13(i18next@26.7.2(typescript@5.9.3))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(typescript@5.9.3)
     devDependencies:
       '@tailwindcss/vite':
         specifier: ^4.0.0

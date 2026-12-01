@@ -1,0 +1,44 @@
+{
+  "app": {
+    "connecting": "サーバーに接続中…",
+    "saveFailed": "設定を保存できませんでした。"
+  },
+  "invalidUrl": "URLの形式が正しくありません。",
+  "setup": {
+    "prompt": "始めるには、サーバーURLを入力してください。",
+    "serverUrl": "サーバーURL",
+    "schemeHint": "http://かhttps://を付けて入力。省略時はhttps://で接続します。",
+    "connecting": "接続中…"
+  },
+  "settings": {
+    "back": "戻る",
+    "connection": "接続",
+    "saveAndConnect": "保存して接続",
+    "version": "バージョン"
+  },
+  "error": {
+    "title": "接続に失敗しました",
+    "changeUrl": "URLを変更"
+  },
+  "update": {
+    "available": "新しいバージョン<version>{{version}}</version>があります。",
+    "installNow": "今すぐ更新",
+    "downloading": "更新をダウンロード中…",
+    "ready": "更新をインストールしました。再起動すると反映されます。",
+    "restart": "再起動",
+    "failed": "更新に失敗しました：{{message}}",
+    "retryNextLaunch": "次回の起動時に再試行します。",
+    "unknownError": "不明なエラーが発生しました。",
+    "relaunchFailed": "アプリを再起動できませんでした。手動で再起動してください。"
+  },
+  "server": {
+    "unreachable": "{{url}} に接続できません。アドレスとネットワークを確認してください。",
+    "httpStatus": "{{url}} が{{status}}を返しました。Soulstreamサーバーのアドレスか確認してください。",
+    "notSoulstream": "{{url}} はSoulstreamサーバーではありません。アドレスを確認してください。",
+    "checkFailed": "サーバーを確認できませんでした。（{{error}}）",
+    "prepareFailed": "接続を準備できませんでした。（{{error}}）"
+  },
+  "menu": {
+    "serverAddressSettings": "サーバーアドレスの設定…"
+  }
+}

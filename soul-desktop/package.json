@@ -9,12 +9,15 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@soulstream/i18n": "workspace:*",
     "@tauri-apps/api": "^2.11.0",
     "@tauri-apps/plugin-process": "^2.3.1",
     "@tauri-apps/plugin-store": "^2",
     "@tauri-apps/plugin-updater": "^2.10.1",
+    "i18next": "26.7.2",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "react-i18next": "17.1.13"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",

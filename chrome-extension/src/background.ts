@@ -35,7 +35,7 @@ function createContextMenus(): void {
     for (const action of MENU_ACTIONS) {
       chrome.contextMenus.create({
         id: action.id,
-        title: action.title,
+        title: chrome.i18n.getMessage(action.titleKey),
         contexts: ["page", "selection", "link"],
       });
     }

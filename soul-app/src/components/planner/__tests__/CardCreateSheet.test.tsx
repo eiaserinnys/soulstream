@@ -200,3 +200,21 @@ test('제목과 폴더만 저장하며 실행 대상은 자동으로 채우지 �
  expect(api.createCard).toHaveBeenCalledWith(expect.objectContaining({title:'제목만',folderId:'folder-1',request:'',nodeId:null,assignee:null,modelPreset:null,queue:false,attachments:[]}));
  expect(close).toHaveBeenCalledTimes(1);
 });
+
+test('끝내는 법 스위치를 켠 제출에만 closeWhen machine이 실린다', async () => {
+  const { ApiHttpError } = require('../../../api/clientCore');
+  const api = {
+    listNodes: jest.fn().mockResolvedValue({ nodes: [{ nodeId: 'node-1' }] }),
+    listNodeAgents: jest.fn().mockResolvedValue({ agents: [{ id: 'roselin', default_preset: 'sol' }] }),
+    listModelPresets: jest.fn().mockResolvedValue({ model_presets: [{ id: 'sol', label: 'Sol', available: true }] }),
+    createCard: jest.fn().mockRejectedValue(new ApiHttpError('HTTP 422', 422, '')),
+  };
+  const screen = render(<CardCreateSheet api={api as any} onClose={jest.fn()} />);
+  fireEvent.changeText(screen.getByLabelText('카드 제목'), '기계 확인 카드');
+  await waitFor(() => expect(screen.getByText('Sol')).toBeTruthy());
+  await act(async () => fireEvent.press(screen.getByLabelText('카드 저장')));
+  expect(api.createCard.mock.calls[0][0].closeWhen).not.toBe('machine');
+  fireEvent(screen.getByLabelText('기계 확인이 다 맞으면 바로 닫기'), 'valueChange', true);
+  await act(async () => fireEvent.press(screen.getByLabelText('카드 저장')));
+  expect(api.createCard.mock.calls[1][0].closeWhen).toBe('machine');
+});

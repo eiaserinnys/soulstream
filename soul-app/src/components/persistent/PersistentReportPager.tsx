@@ -1,4 +1,4 @@
-import { CARD_QUESTION_ANSWERED_HOLD_MS, type PersistentReportEntry } from '../../../../packages/wire-schema/src/persistent_report';
+import { CARD_QUESTION_ANSWERED_HOLD_MS, type PersistentReportEntry, type PersistentReportMachineClosed } from '../../../../packages/wire-schema/src/persistent_report';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, findNodeHandle, Keyboard, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -15,6 +15,9 @@ import { reportStyles } from './persistentReportStyles';
 import type { usePersistentReportSend } from './usePersistentReportSend';
 import type { CardCompletion } from './usePersistentCardCompletion';
 import { ReportComposerFocusContext, useReportComposerScroll } from './useReportComposerScroll';
+import { MachineClosedCollection } from './MachineClosedCollection';
+
+const NO_MACHINE_CLOSED: readonly PersistentReportMachineClosed[] = [];
 
 function ReportNavButton({ interaction, testID, ...props }: React.ComponentProps<typeof LiquidGlassButton> & { interaction(pressed: boolean): void }) {
   const held = useRef(false);
@@ -27,8 +30,10 @@ function ReportNavButton({ interaction, testID, ...props }: React.ComponentProps
   </View>;
 }
 
-export function PersistentReportPager({ entries: rawEntries, index: rawIndex, api, onSelect, onDismiss, onFocusComposer, send, bubble = false, maxHeight, onInteraction, onDeckTouch, onReady, sessionId, renderCardDetails, renderCardStatus, renderQuestion, onOpenCardDetails, onOpenReportWindow, expandedKey: controlledExpandedKey, onExpandedKeyChange, completion, verticalList = false, revealKey, onRevealed, answeredHoldKey, onAnsweredHoldExpire, handling = false }: {
+export function PersistentReportPager({ entries: rawEntries, index: rawIndex, api, onSelect, onDismiss, onFocusComposer, send, bubble = false, maxHeight, onInteraction, onDeckTouch, onReady, sessionId, renderCardDetails, renderCardStatus, renderQuestion, onOpenCardDetails, onOpenReportWindow, expandedKey: controlledExpandedKey, onExpandedKeyChange, completion, verticalList = false, revealKey, onRevealed, answeredHoldKey, onAnsweredHoldExpire, handling = false, machineClosed = NO_MACHINE_CLOSED, closedExpanded: controlledClosedExpanded, onClosedExpandedChange }: {
+  machineClosed?: readonly PersistentReportMachineClosed[];
   expandedKey?: string | null; onExpandedKeyChange?(key: string | null): void;
+  closedExpanded?: boolean; onClosedExpandedChange?(expanded: boolean): void;
   /** 답한 장을 확정한 붙들기 key. 있으면 펼치지 않은 동안 기한을 센다. */
   answeredHoldKey?: string | null; onAnsweredHoldExpire?(key: string): void;
   renderCardDetails?(entry: PersistentReportEntry, publishQuestionView: (view: CardQuestionView | null) => void): React.ReactNode;
@@ -64,8 +69,8 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
   const publishDetailQuestionView = useCallback((key: string, view: CardQuestionView | null) => {
     setDetailQuestionView(current => current && current.key === key && current.view === view ? current : { key, view });
   }, []);
-  const { t: translate } = useTranslation();
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const { setNotice } = useChatUiActions();
   const phone = useDeviceType() === 'phone';
   const bleed = phone ? t.foundation.pageInset : t.uiSpacing.lg;
@@ -91,6 +96,11 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
   // pagingEnabled snaps a drag that stops between pages; the height settles when it lands.
   const sliding = useRef(false);
   const [height, setHeight] = useState(0);
+  const [localClosedExpanded, setLocalClosedExpanded] = useState(false);
+  const closedExpanded = controlledClosedExpanded ?? localClosedExpanded;
+  const setClosedExpanded = onClosedExpandedChange ?? setLocalClosedExpanded;
+  const [closedHeight, setClosedHeight] = useState(0);
+  const closedReserve = machineClosed.length && !closedExpanded ? closedHeight : 0;
   const layoutKey = JSON.stringify([sessionId, bubble, compact, width]);
   // 위에 붙은 아이패드 띠에서만 다루기 붙들기를 건다. 말풍선, 폰 띠, 키보드가 뜬 배치는 그대로다.
   const bandHandling = handling && !bubble && !phone && !compact && !verticalList && entries.length > 1;
@@ -122,13 +132,14 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
   const latestMeasurement = useRef({ entries, commitHeight, measureKey });
   latestMeasurement.current = { entries, commitHeight, measureKey };
   useLayoutEffect(commitHeight, [entries, compact, width, bubble, index, handling, expandedKey]);
-  const bubbleHeight = bubble ? Math.min(maxHeight ?? height, height || maxHeight || 0) : undefined;
+  const sheetMax = maxHeight === undefined ? undefined : Math.max(0, maxHeight - closedReserve);
+  const bubbleHeight = bubble ? Math.min(sheetMax ?? height, height || sheetMax || 0) : undefined;
   const inlineCapped = !bubble && (inlineExpanded || (inlineMaxHeight !== undefined && height > inlineMaxHeight));
   const inlineHeight = inlineCapped ? Math.min(inlineMaxHeight ?? height, height || inlineMaxHeight || 0) : undefined;
   // Keep a presented session interactive while its placement/width remeasures:
   // hiding the surface here also hides its focused native TextInput.
   const ready = verticalList || presentedLayout === layoutKey || (expandedKey !== null && presentedLayout !== null && presentedSession.current === sessionId)
-    || (entries.length === 0 && Boolean(completion?.recent));
+    || (entries.length === 0 && (Boolean(completion?.recent) || machineClosed.length > 0));
   useLayoutEffect(() => onReady?.(ready), [ready, onReady]);
   const interaction = (pressed: boolean) => { pressing.current = pressed; onInteraction?.(pressed); if (!pressed) commitHeight(); };
   const latestInteraction = useRef(interaction);
@@ -201,7 +212,15 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
     if (key !== 'ArrowLeft' && key !== 'ArrowRight') return;
     event.preventDefault?.(); step(key === 'ArrowRight' ? 1 : -1);
   };
+  const collection = (separated: boolean) => <MachineClosedCollection cards={machineClosed} expanded={closedExpanded} separated={separated}
+    onToggle={() => setClosedExpanded(!closedExpanded)} styles={styles} onCard={number => void openCard(number)}
+    onHeight={height => { if (!closedExpanded) setClosedHeight(saved => saved === height ? saved : height); }}
+    renderCard={renderCardDetails ? entry => renderCardDetails(entry, () => {}) : undefined} onOpen={onOpenCardDetails} />;
   if (!count) {
+    if (machineClosed.length && !compact) return <View ref={deck} testID="report-deck" accessibilityLabel={translate('persistent:report.current')} accessible={false}
+      style={[styles.deck, !bubble && styles.band, bubble && maxHeight !== undefined ? { maxHeight } : null]} {...reportWebProps({ role: 'region' })}>
+      {collection(false)}
+    </View>;
     if (!completion?.recent || compact) return null;
     const undo = { label: completion.recent.label, expiresAt: completion.recent.expiresAt, busy: completion.busy, onUndo: () => {
       void completion.undo().then(ok => { if (!ok) setNotice(translate('persistent:completion.undoFailed')); });
@@ -280,17 +299,19 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
             onCard={number => { if (i !== index) onSelect(i); void openCard(number); }}
             onLink={url => { if (i !== index) onSelect(i); void openLink(url); }} /></ReportComposerFocusContext.Provider></View>;
         })}
+        {machineClosed.length ? <View style={[styles.deck, { flexGrow: 0, flexShrink: 0 }]}>{collection(false)}</View> : null}
       </ScrollView>
     </View>;
   }
   const deckHeight = inlineMaxHeight !== undefined && height > 0 ? Math.min(height, inlineMaxHeight) : height;
   return <View ref={deck} testID="report-deck" accessibilityLabel={translate('persistent:report.current')} accessible={false}
     pointerEvents={ready ? 'auto' : 'none'} accessibilityElementsHidden={!ready} importantForAccessibility={ready ? 'auto' : 'no-hide-descendants'}
-    style={[styles.deck, !bubble && styles.band, bubble && { height: bubbleHeight, maxHeight },
+    style={[styles.deck, !bubble && styles.band, bubble && (closedExpanded ? { maxHeight } : { height: (bubbleHeight ?? 0) + closedReserve, maxHeight }),
       !bubble && { maxHeight: inlineMaxHeight, overflow: 'hidden' },
       inlineCapped && { height: inlineHeight, maxHeight: inlineMaxHeight }, !ready && { opacity: 0 }]} {...reportWebProps({ role: 'region', 'aria-hidden': !ready })}
     onTouchStart={() => onDeckTouch?.(true)} onTouchEnd={() => onDeckTouch?.(false)} onTouchCancel={() => onDeckTouch?.(false)}
     {...{ onKeyDown }}>
+    <View testID="report-pager" style={[{ position: 'relative' }, closedExpanded ? { display: 'none' } : null]}>
     <ScrollView ref={scroll} testID="report-track" horizontal pagingEnabled showsHorizontalScrollIndicator={false}
       keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.track, inlineCapped && { height: inlineHeight }]} style={bubble ? { height: bubbleHeight, flexShrink: 0,
         // The surface's existing horizontal borders belong to its height;
@@ -304,7 +325,7 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
         interaction(false);
       }}
       onMomentumScrollEnd={() => { sliding.current = false; interaction(false); }}
-      onLayout={event => setWidth(event.nativeEvent.layout.width)} onContentSizeChange={align}
+      onLayout={event => { const next = event.nativeEvent.layout.width; if (next > 0) setWidth(next); }} onContentSizeChange={align}
       onScroll={event => {
         if (!width) return;
         const x = event.nativeEvent.contentOffset.x;
@@ -389,5 +410,7 @@ export function PersistentReportPager({ entries: rawEntries, index: rawIndex, ap
         <Ionicons name="chevron-forward" size={t.iconSize.navigation} color={index === count - 1 ? t.colors.textPlaceholder : t.colors.textPrimary} />
       </ReportNavButton>
     </View> : null}
+    </View>
+    {collection(true)}
   </View>;
 }

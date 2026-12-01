@@ -51,6 +51,9 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
  const catalogAssignee=useDashboardStore(s=>s.catalog?.sessionList?.find(session=>session.agentSessionId===card?.assigneeSessionId));
  const {user}=useAuth();
  const scroll=useRef<HTMLDivElement>(null);
+ const followTimeline=useRef(true);
+ const userScrolling=useRef(false);
+ const scrollGeometry=useRef({top:0,height:0,viewport:0});
  const previousTimeline=useRef<{cardId:string;tab:string;questions:number;reports:number;comments:number}|null>(null);
  const dock=useRef<HTMLDivElement>(null);
  const surface=useRef<HTMLElement>(null);
@@ -73,7 +76,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
  const execution=sampleExecution??observedExecution;
  const itemSummary=summarizeCardItems(card?.items,pendingConfirmations);
  const hasCheckItems=Boolean(card?.items?.length);
- const allChecked=hasCheckItems&&itemSummary.activeCount===0;
+ const allChecked=hasCheckItems&&itemSummary.activeCount===0&&card?.status!=='done';
  const targetItem=targetItemId===null?undefined:card?.items?.find(item=>item.id===targetItemId);
  const startable=card?.status==='todo'||card?.status==='queued'||card?.status==='on_hold';
  const actionLabel=allChecked?t("cards.complete"):execution?.phase==='pending'?t("cards.starting"):execution?(execution.phase==='delayed'?t("cards.checkAgain"):t("cards.retry")):startable?t("cards.start"):t("cards.complete");
@@ -97,9 +100,24 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
  useEffect(()=>{
   if(!scroll.current)return;
   const previous=previousTimeline.current;
-  if(tab==="comments"&&(!previous||previous.cardId!==cardId||previous.tab!==tab||questionCount>previous.questions||reportCount>previous.reports||commentCount>previous.comments))scroll.current.scrollTop=scroll.current.scrollHeight;
+  const entering=tab==="comments"&&(!previous||previous.cardId!==cardId||previous.tab!==tab);
+  if(entering)followTimeline.current=true;
+  if(tab==="comments"&&(entering||followTimeline.current&&(questionCount>previous!.questions||reportCount>previous!.reports||commentCount>previous!.comments)))scroll.current.scrollTop=scroll.current.scrollHeight;
   previousTimeline.current={cardId,tab,questions:questionCount,reports:reportCount,comments:commentCount};
  },[cardId,tab,cardAvailable,questionCount,reportCount,commentCount]);
+ useLayoutEffect(()=>{
+  const element=scroll.current;
+  if(!element||tab!=="comments"||typeof ResizeObserver==="undefined")return;
+  const follow=()=>{if(followTimeline.current)element.scrollTop=element.scrollHeight;};
+  const observer=new ResizeObserver(follow);
+  observer.observe(element);
+  if(element.firstElementChild)observer.observe(element.firstElementChild);
+  follow();
+  return()=>observer.disconnect();
+ },[cardId,tab,cardAvailable]);
+ useLayoutEffect(()=>{
+  if(tab==="comments"&&followTimeline.current&&scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;
+ },[tab,dockHeight,noticeVersion]);
  useEffect(()=>{
   if(!sentNotice)return;
   const timer=window.setTimeout(()=>setSentNotice(false),6000);
@@ -112,9 +130,15 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
   observer.observe(element);setDockHeight(element.getBoundingClientRect().height);
   return ()=>observer.disconnect();
  },[cardId,cardAvailable,targetItemId,sentNotice]);
+ const stopFollowingOnToggle=(target:EventTarget)=>{
+  if(target instanceof Element&&target.closest("a,button,input,iframe,[aria-expanded]")?.hasAttribute("aria-expanded"))followTimeline.current=false;
+ };
+ const followSent=()=>{
+  if(tab!=="comments")return;
+  followTimeline.current=true;userScrolling.current=false;
+  if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;
+ };
  const answer=async(questionId:string,text:string):Promise<boolean>=>{
-  // 선택지는 한 번 누르면 바로 간다. 덧붙일 말은 보낸 뒤 입력창의 「덧붙이기」 대상으로 받는다.
-  // 답 저장 중에 카드 상세가 닫히면 늦게 온 성공 응답이 새 화면의 대상을 되살리지 않는다.
   const generation=cardQuestionTargetGeneration(questionScope);
   setPending(true);
   try {await useCardStore.getState().mutate(cardId,`/questions/${encodeURIComponent(questionId)}/answer`,cardQuestionChoiceAnswer(text),"POST",t);if(text!=="했어"&&cardQuestionTargetGeneration(questionScope)===generation)setCardQuestionTarget(questionScope,{kind:"append",questionId,label:text});return true;} // i18n-ignore: 부탁을 마쳤음을 나타내는 응답 값.
@@ -135,14 +159,14 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
    const saved:CardComment={id:crypto.randomUUID(),cardId,authorKind:"user",authorId:"sample",sessionId:null,kind:"comment",...(itemId===null?{}:{itemId}),body:comment.trim(),createdAt:new Date().toISOString()};
    updateSample(current=>({...current,card:{...current.card,items:itemId===null?current.card.items:current.card.items?.map(item=>item.id===itemId?{...item,state:"doing",confirmed:null,fixOpen:item.fixOpen+1,display:"fix"}:item)},
     comments:[...(current.comments??[]),saved]}));
-   setTargetItemId(null);setSentNotice(true);setNoticeVersion(value=>value+1);if(tab!=="comments")setUnreadComments(true);return true;
+   followSent();setTargetItemId(null);setSentNotice(true);setNoticeVersion(value=>value+1);if(tab!=="comments")setUnreadComments(true);return true;
   }
   setPending(true);
   try {
    if(itemId===null&&qTarget)await useCardStore.getState().addComment(cardId,comment.trim(),cardMutationKey(),undefined,qTarget.questionId,t);
    else if(itemId===null&&openQuestion)await useCardStore.getState().mutate(cardId,`/questions/${encodeURIComponent(openQuestion.id)}/answer`,cardQuestionTextAnswer(comment.trim()),"POST",t);
    else await useCardStore.getState().addComment(cardId,comment.trim(),cardMutationKey(),itemId??undefined,undefined,t);
-   setTargetItemId(null);clearCardQuestionTarget(questionScope);setSentNotice(true);setNoticeVersion(value=>value+1);if(tab!=="comments")setUnreadComments(true);
+   followSent();setTargetItemId(null);clearCardQuestionTarget(questionScope);setSentNotice(true);setNoticeVersion(value=>value+1);if(tab!=="comments")setUnreadComments(true);
    return true;
   } catch {return false;} finally {setPending(false);}
  };
@@ -212,17 +236,27 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
    <div className="v3-card-dependency-list">{card.dependsOn.map(dep=><Button key={dep.id} variant="outline" className="v3-card-dependency-row" data-stopped={cardDependencyStopReason(dep)!==null||undefined} onClick={()=>openCard(dep.id,"overlay")}>
     <span className="v3-card-dependency-number">{dep.number==null?"":`#${dep.number}`}</span><span className="v3-card-dependency-title">{dep.title}</span><StatusChip tone={cardDependencyStatus(dep,t).tone} label={cardDependencyStatus(dep,t).label}/><ChevronRight className="h-4 w-4" aria-hidden="true"/>
    </Button>)}</div></section></div>:null}
-  {card.now?<div key={cardId} className="v3-detail-gutter v3-card-now-slot"><CardNowPanel now={card.now} nowHistory={detail?.nowHistory} itemsCount={card.items?.length??0} activeCount={itemSummary.activeCount} onComplete={()=>void complete()} pending={pending||execution?.phase==='pending'}/></div>:null}
+  {card.now?<div key={cardId} className="v3-detail-gutter v3-card-now-slot"><CardNowPanel now={card.now} nowHistory={detail?.nowHistory} itemsCount={card.items?.length??0} activeCount={itemSummary.activeCount} closed={card.status==='done'} hideTurn={card.status==='done'} onComplete={()=>void complete()} pending={pending||execution?.phase==='pending'}/></div>:null}
   <div className="v3-detail-gutter v3-card-tabs"><DetailTabs id={tabId} label={t("cards.viewCard")} panelId={`${tabId}-panel`} variant="card" tabs={tabs} value={tab} onChange={changeTab}/></div>
-  {execution && execution.phase!=="pending"?<p role={execution.phase==="error"?"alert":"status"} className="v3-card-error">{execution.message}</p>:null}
-  {error?<p role="alert" className="v3-card-error">{error}</p>:null}
-  <div className="v3-detail-scroll v3-card-panel-scroll v3-detail-gutter" data-card-active-tab={tab} ref={scroll} style={dockStyle} role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${tab}`}>
+  {execution && execution.phase!=="pending"?<p role={execution.phase==="error"?"alert":"status"} className="v3-card-error" data-v3-selectable-content="true">{execution.message}</p>:null}
+  {error?<p role="alert" className="v3-card-error" data-v3-selectable-content="true">{error}</p>:null}
+  <div className="v3-detail-scroll v3-card-panel-scroll v3-detail-gutter" data-card-active-tab={tab} ref={scroll} style={dockStyle} role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${tab}`} onScroll={event=>{
+   if(tab!=="comments")return;
+   const el=event.currentTarget,previous=scrollGeometry.current;
+   if(el.scrollHeight-el.clientHeight-el.scrollTop<=1){followTimeline.current=true;userScrolling.current=false;}
+   else if(userScrolling.current&&el.scrollHeight===previous.height&&el.clientHeight===previous.viewport&&el.scrollTop<previous.top-1)followTimeline.current=false;
+   scrollGeometry.current={top:el.scrollTop,height:el.scrollHeight,viewport:el.clientHeight};
+  }} onWheel={event=>{userScrolling.current=true;if(event.deltaY<0)followTimeline.current=false;}}
+   onTouchStart={()=>{userScrolling.current=true;}} onPointerDown={event=>{if(event.target===event.currentTarget)userScrolling.current=true;}}
+   onClickCapture={event=>stopFollowingOnToggle(event.target)}
+   onKeyDown={event=>{if(["ArrowUp","PageUp","Home"].includes(event.key)){userScrolling.current=true;followTimeline.current=false;}else if(event.key==="Enter"||event.key===" ")stopFollowingOnToggle(event.target);}}>
    <div className="v3-task-detail-content">
     <section className="v3-detail-section" data-card-tab-panel="items" hidden={tab!=="items"}>
      <CardCheckItems key={cardId} items={card.items} pendingConfirmations={pendingConfirmations} onConfirmChange={confirmItem} onTargetItem={chooseTargetItem}/>
     </section>
     <section className="v3-detail-section" data-card-tab-panel="comments" hidden={tab!=="comments"}>
      <CardTimeline key={cardId} card={card} detail={detail} portraitUrl={portrait} userPortraitUrl={user?.picture??""} pending={pending} onAnswer={(id,text)=>answer(id,text)} questionHandlers={questionHandlers}/>
+     {hasCheckItems?<section className="v3-card-history-items"><CardCheckItems key={cardId} items={card.items} pendingConfirmations={pendingConfirmations} onConfirmChange={confirmItem} onTargetItem={chooseTargetItem}/></section>:null}
     </section>
     <section className="v3-detail-section v3-card-session-history" data-card-section="sessions" data-card-tab-panel="sessions" hidden={tab!=="sessions"}>
      <CardSessionHistory key={`${cardId}:${initialSessionId??""}`} sessionIds={sessionIds} linkedSessions={detail?.sessions} assigneeSessionId={card.assigneeKind==="session"?card.assigneeSessionId:null} initialSessionId={initialSessionId} onOpenSession={onOpenSession}/>
@@ -236,7 +270,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
    {tab==="comments"&&detail?.progressError?<CardProgressError onRetry={()=>void useCardStore.getState().loadCard(cardId,t).catch(()=>undefined)}/>:null}
    {targetItemId!==null?<div className="v3-card-target-notice" role="status"><span>{t("cards.itemTarget", {number:targetItemId,title:targetItem?.title??t("cards.item")})}</span><button type="button" aria-label={t("cards.clearCommentTarget")} onClick={()=>{setTargetItemId(null);requestFocus();}}>{t("cards.clear")}</button></div>:null}
    {targetItemId===null&&validTarget?<CardQuestionNotice label={validTarget.kind==="ask"?t("cards.askBack"):t("cards.appendTo", {answer:validTarget.label})} onClear={clearQuestionTarget}/>:null}
-   {sentNotice?<div className="v3-card-sent-notice" role="status">{t("cards.sent")} <button type="button" onClick={()=>changeTab("comments")}>{t("cards.viewInComments")}</button></div>:null}
+   {sentNotice?<div className="v3-card-sent-notice" role="status">{t("cards.sent")} <button type="button" onClick={()=>{followSent();changeTab("comments");}}>{t("cards.viewInComments")}</button></div>:null}
    <CardCommentInput uploadController={sampleDetail?sampleUpload:undefined} key={cardId} cardId={cardId} nodeId={nodeId} sessionId={card.assigneeSessionId} pending={pending} focusRequest={focusRequestForCard+questionTarget.focus} onSend={submit}
     kind={targetItemId===null&&(validTarget||openQuestion)?"answer":"comment"} placeholder={targetItemId!==null?t("cards.comment"):validTarget?.kind==="ask"?t("cards.followUpPlaceholder"):validTarget?.kind==="append"?t("cards.appendPlaceholder"):openQuestion?t("cards.answerPlaceholder"):t("cards.comment")}
     inputLabel={targetItemId===null&&!validTarget&&openQuestion?accessibleShortLabel(t,t("cards.answerPlaceholder"),t("cards.answerFreely")):undefined}/>

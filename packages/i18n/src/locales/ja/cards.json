@@ -191,7 +191,7 @@
   "all": "すべて",
   "refresh": "更新",
   "cancelled": "キャンセル済み",
-  "statusUnknown": "状態の確認が必要",
+  "statusUnknown": "状態要確認",
   "noCardsInStatus": "この状態のカードはありません。",
   "noVisibleCards": "表示するカードがありません。",
   "status": {
@@ -258,6 +258,17 @@
     "on_hold": "保留",
     "completed": "完了"
   },
+  "widget": {
+    "snapshot": "読み取り専用・会話から渡されたスナップショット（自動同期なし）",
+    "syncedRecently": "読み取り専用・30秒ごとに同期・最終同期 {{time}}",
+    "syncFailed": "読み取り専用・同期に失敗",
+    "refreshing": "更新中…",
+    "refreshFailed": "更新に失敗しました（以前のデータを表示中）。もう一度お試しください。",
+    "loadFailed": "カードを読み込めませんでした。アクセス権限とサーバーへの接続を確認してください。",
+    "failedSummary": "同期に失敗",
+    "failedSummaryPrevious_one": "同期に失敗・以前の{{count}}件を表示",
+    "failedSummaryPrevious_other": "同期に失敗・以前の{{count}}件を表示"
+  },
   "requestError": "カードのリクエストに失敗しました({{status}})。",
   "executionAccess": "ログインとカードへのアクセス権限を確認してください。",
   "executionConflict": "カードが変更されました。最新の状態を確認してください。",
@@ -321,5 +332,38 @@
     "messageEmpty": "メッセージを入力してください。",
     "messageSessionMissing": "このカードにはメッセージを送れる関連セッションがありません。",
     "messageDeliveryUnavailable": "カードのセッションへのメッセージ送信が設定されていません。"
+  },
+  "closeWhen": {
+    "label": "機械確認がすべて通ったらすぐ閉じる",
+    "hint": "画面の変更や封印の印が残ればレビューに回ります"
+  },
+  "check": {
+    "machine": "機械確認",
+    "eye": "目で確認",
+    "taste": "好みの判断"
+  },
+  "verdict": {
+    "passed": "通過",
+    "failed": "不通過",
+    "incomplete": "確認未完了",
+    "marked": "見るもの {{count, number}}",
+    "toggle": "判定を{{action}}",
+    "specMatch": "基準本一致",
+    "specMismatch": "基準本不一致",
+    "ci": {
+      "success": "CI 通過",
+      "failure": "CI 失敗",
+      "pending": "CI 実行中",
+      "none": "CI なし",
+      "unknown": "CI 確認できず"
+    },
+    "truncated": "ほかにも印があります"
+  },
+  "marks": {
+    "test_weakening": "テスト弱化",
+    "out_of_scope": "範囲外",
+    "new_file": "新規ファイル",
+    "outside_use": "外部の使用箇所",
+    "image": "画像"
   }
 }

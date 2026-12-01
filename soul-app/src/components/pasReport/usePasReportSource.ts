@@ -5,6 +5,7 @@ import { usePersistentSessionScene } from '../../navigation/PersistentSessionCon
 import { useSettingsStore } from '../../store/settingsStore';
 import { usePersistentCardCompletion } from '../persistent/usePersistentCardCompletion';
 import { usePersistentReport } from '../persistent/usePersistentReport';
+import { usePersistentMachineClosed } from '../persistent/usePersistentMachineClosed';
 
 export function usePasReportSource() {
   const serverUrl = useSettingsStore(state => state.serverUrl);
@@ -12,5 +13,6 @@ export function usePasReportSource() {
   const session = usePersistentSessionScene(state => state.session);
   const completion = usePersistentCardCompletion(api);
   const report = usePersistentReport(session?.session_id, true, api, session?.persistent_report, undefined, completion.filterEntries);
-  return { api, entries: report.entries, completion, dismissReport: report.dismiss };
+  const machineClosed = usePersistentMachineClosed(session?.session_id, api);
+  return { api, entries: report.entries, machineClosed, completion, dismissReport: report.dismiss };
 }

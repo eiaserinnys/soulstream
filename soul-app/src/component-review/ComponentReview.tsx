@@ -65,6 +65,7 @@ import { ReviewChatUi } from './ReviewChatUi';
 import { ReviewPasCardExpand } from './ReviewPasCardExpand';
 import { ReviewCardQuestion } from './ReviewCardQuestion';
 import { ReviewPasReportWindow } from './ReviewPasReportWindow';
+import { ReviewMachineClose } from './ReviewMachineClose';
 import { ReviewAttachments } from './ReviewAttachments';
 import { ReviewIphoneDuo } from './ReviewIphoneDuo';
 import { ReviewClaudeAccountPool } from './ReviewClaudeAccountPool';
@@ -88,6 +89,7 @@ const sections = [
   { value: 'pasCardExpand', label: 'PAS 카드 펼침 시안' },
   { value: 'cardQuestion', label: '카드 질문 장' },
   { value: 'pasReport', label: '보고 창' },
+  { value: 'machineClose', label: '기계 확인으로 끝남' },
   { value: 'surfaces', label: '표면' },
   { value: 'board', label: '보드' },
   { value: 'boardActions', label: '보드 액션' },
@@ -129,6 +131,7 @@ export function initializeReview() {
   const pasCardExpand = settingsSection === 'pasCardExpand';
   const cardQuestion = settingsSection === 'cardQuestion';
   const pasReport = settingsSection === 'pasReport';
+  const machineClose = settingsSection === 'machineClose';
   const chatUiComposer = settingsSection === 'chatUiComposer';
   const chatUiFlow = settingsSection === 'chatUiRenderer';
   const nativeSettings = settingsSection === 'nativeSettings' || settingsSection === 'pasSettings';
@@ -141,7 +144,7 @@ export function initializeReview() {
   const folderContextSection = typeof window !== 'undefined' && ['folderWorkspace', 'project'].includes(new URLSearchParams(window.location?.search).get('section') ?? '');
   const chat = typeof window !== 'undefined' && new URLSearchParams(window.location?.search).get('section') === 'chat';
   const plannerSample = settingsSection === 'tabletPanes' || settingsSection === 'plannerMenu';
-  useSettingsStore.setState({ serverUrl: firstNativeConnection ? '' : cardImages || pasCardExpand || cardQuestion || pasReport || chat || contentLinks || contentLinkDocument || attachments || chatUiComposer || chatUiFlow || settingsSection === 'sessionFiles' ? window.location.origin : entryShell || folderTabs || dialogues || nativeSettings || cardChecks || persistent || iphoneDuo || plannerSample ? 'https://public-fixture.invalid' : '', nodeId: 'public-node', appearance: typeof window !== 'undefined' && new URLSearchParams(window.location?.search).get('theme') === 'dark' ? 'dark' : 'light' });
+  useSettingsStore.setState({ serverUrl: firstNativeConnection ? '' : cardImages || pasCardExpand || cardQuestion || pasReport || machineClose || chat || contentLinks || contentLinkDocument || attachments || chatUiComposer || chatUiFlow || settingsSection === 'sessionFiles' ? window.location.origin : entryShell || folderTabs || dialogues || nativeSettings || cardChecks || persistent || iphoneDuo || plannerSample ? 'https://public-fixture.invalid' : '', nodeId: 'public-node', appearance: typeof window !== 'undefined' && new URLSearchParams(window.location?.search).get('theme') === 'dark' ? 'dark' : 'light' });
   if (pasImageSample) useAuthStore.setState({ jwt: null, authRejected: false });
   if (attachments) useAuthStore.setState({ jwt: null, authRejected: false });
   if (chat) {
@@ -236,6 +239,7 @@ function Gallery() {
   if (section === 'sessionFiles') return <ReviewSessionFiles />;
   if (section === 'cardQuestion') return <ReviewCardQuestion />;
   if (section === 'pasReport') return <ReviewPasReportWindow />;
+  if (section === 'machineClose') return <ReviewMachineClose />;
   if (section === 'chatUiComposer') return <ReviewChatUiComposer />;
   if (section === 'nativeSettings' || section === 'pasSettings') return <ReviewNativeSettings/>;
   if (section === 'claudePool') return <ReviewClaudeAccountPool />;
@@ -310,7 +314,7 @@ function Gallery() {
   if (next === 'entryShell' || next === 'folderTabs') useSettingsStore.setState({ serverUrl: 'https://public-fixture.invalid' });
       if (next === 'contentLinks' || next === 'contentLinkDocument' || next === 'attachments') useSettingsStore.setState({ serverUrl: window.location.origin });
       if (next === 'attachments') useAuthStore.setState({ jwt: null, authRejected: false });
-      if (next === 'cardImages' || next === 'pasCardExpand' || next === 'cardQuestion' || next === 'pasReport') useSettingsStore.setState({ serverUrl: window.location.origin });
+      if (next === 'cardImages' || next === 'pasCardExpand' || next === 'cardQuestion' || next === 'pasReport' || next === 'machineClose') useSettingsStore.setState({ serverUrl: window.location.origin });
       setSection(next);
     }} options={sections} wrap={section === 'dialogues'} />
     {section === 'dialogues' ? <ReviewDialogues /> : null}
@@ -359,7 +363,7 @@ function getNativeSettingsSafeAreaFixture(search: string, width: number, height:
   const cardChecks = params.get('section') === 'cardChecks' || params.get('section') === 'persistent'
     || params.get('section') === 'entryShell' || params.get('section') === 'contentLinks'
     || params.get('section') === 'contentLinkDocument' || params.get('section') === 'chatUi' || params.get('section') === 'chatUiRenderer';
-  const fullHeightSample = params.get('section') === 'sessionFiles' || params.get('section') === 'pasCardExpand' || params.get('section') === 'cardQuestion' || params.get('section') === 'pasReport' || cardChecks || chatUiComposerSample || params.get('section') === 'cardImages'
+  const fullHeightSample = params.get('section') === 'sessionFiles' || params.get('section') === 'pasCardExpand' || params.get('section') === 'cardQuestion' || params.get('section') === 'pasReport' || params.get('section') === 'machineClose' || cardChecks || chatUiComposerSample || params.get('section') === 'cardImages'
     || params.get('section') === 'attachments' || params.get('section') === 'claudePool'
     || params.get('section') === 'claudePoolPas';
   if (!pasImageSample && !fullHeightSample && params.get('section') !== 'nativeSettings' && params.get('section') !== 'pasSettings') return null;

@@ -5,7 +5,7 @@ import {widgetHtml} from '../src/widget-html.ts';
 import {JSDOM} from 'jsdom';
 function harness(){
  const sent:any[]=[];const timers=new Map<number,{fn:()=>void;delay:number}>();let next=0;
- const dom=new JSDOM(widgetHtml.replace(/<style>[\s\S]*?<\/style>/g,''),{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w:any){w.postMessage=(m:any)=>sent.push(m);w.setTimeout=(fn:()=>void,delay:number)=>{timers.set(++next,{fn,delay});return next};w.clearTimeout=(id:number)=>timers.delete(id)}});
+ const dom=new JSDOM(widgetHtml.replace(/<style>[\s\S]*?<\/style>/g,''),{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w:any){Object.defineProperty(w.navigator,'languages',{configurable:true,get:()=>['ko-KR']});w.postMessage=(m:any)=>sent.push(m);w.setTimeout=(fn:()=>void,delay:number)=>{timers.set(++next,{fn,delay});return next};w.clearTimeout=(id:number)=>timers.delete(id)}});
  const w=dom.window;const send=(data:any)=>w.dispatchEvent(new w.MessageEvent('message',{source:w,data}));
  const data=(title:string,folderId='one')=>({structuredContent:{cards:[{id:'a',title,status:'running',assignee:'',updatedAt:null}],total:1,truncated:false,sync:{folderId,limit:100,refreshSeconds:30,fetchedAt:'2026-10-02T00:00:00Z'}}});
  const model=(title:string,folder='one')=>send({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:data(title,folder)});

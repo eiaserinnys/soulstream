@@ -50,6 +50,9 @@ export function toSessionSummary(raw: Record<string, unknown>): SessionSummary {
     ...(Array.isArray(raw.persistent_report ?? raw.persistentReport)
       ? { persistentReport: (raw.persistent_report ?? raw.persistentReport) as SessionSummary['persistentReport'] }
       : {}),
+    ...(Array.isArray(raw.persistent_report_machine_closed ?? raw.persistentReportMachineClosed)
+      ? { persistentReportMachineClosed: (raw.persistent_report_machine_closed ?? raw.persistentReportMachineClosed) as SessionSummary['persistentReportMachineClosed'] }
+      : {}),
     ...(Array.isArray(raw.pending_attentions ?? raw.pendingAttentions)
       ? { pendingAttentions: (raw.pending_attentions ?? raw.pendingAttentions) as SessionSummary["pendingAttentions"] }
       : {}),

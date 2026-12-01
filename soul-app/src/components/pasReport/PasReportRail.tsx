@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 // 카드 #1871: 보고 창의 안건 목록. 820pt 이상은 왼쪽 고정 레일, 그 아래는 머리줄 「안건 목록」 단추로 여는 서랍이 같은 행을 쓴다.
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { CardDto } from '../../api/cardTypes';
 import { agendaKindLabel } from '../../../../packages/soul-ui/src/lib/pas-report-thread-core';
@@ -8,12 +8,13 @@ import { formatReturnTime, type Agenda } from '../../lib/pas-report-thread-model
 import { useTokens, type DesignTokens } from '../../theme';
 import { GlassButton } from '../GlassSurface';
 import { CardStatusChip } from '../planner/CardRow';
+import { PlannerSectionHeader } from '../planner/PlannerSectionHeader';
 import type { PasReportWindowController } from './usePasReportWindow';
 
 /** 안건 종류 칩은 카드 상태 칩(CardStatusChip)을 그대로 쓴다. 질문과 부탁은 막힘 중 질문 칩이다. */
 export function agendaChipCard(agenda: Agenda): CardDto {
   const status = agenda.kind === 'review' ? 'review' : agenda.kind === 'running' ? 'running'
-    : agenda.kind === 'verifying' ? 'awaiting_verification' : 'blocked';
+    : agenda.kind === 'verifying' ? 'awaiting_verification' : agenda.kind === 'done' ? 'done' : 'blocked';
   return { id: `pas-report-chip-${agenda.cardId}`, status, blockedKind: agenda.kind === 'question' || agenda.kind === 'request' ? 'question' : null } as CardDto;
 }
 
@@ -24,7 +25,8 @@ export function PasReportRail({ controller, onSelect }: { controller: PasReportW
   const { t: appT } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
-  const { groups, processed, activeCardId, now, cardsError } = controller;
+  const { groups, processed, machineClosed, activeCardId, now, cardsError } = controller;
+  const [closedExpanded, setClosedExpanded] = useState(false);
   // 카드 목록을 못 읽었으면 진행 중과 보류함은 0이 아니라 알 수 없는 것이다.
   const unknown = Boolean(cardsError);
   const sections: Section[] = [
@@ -33,6 +35,22 @@ export function PasReportRail({ controller, onSelect }: { controller: PasReportW
     { id: SECTION_IDS.snoozed, title: appT('persistent:thread.snoozed'), items: groups.snoozed.map(agenda => ({ agenda, note: formatReturnTime(agenda.snoozedUntil!, now) })), always: false },
     { id: SECTION_IDS.processed, title: appT('persistent:thread.processed'), items: processed.map(item => ({ agenda: item.agenda, note: appT(item.label) })), always: false },
   ];
+  const row = (agenda: Agenda, note: string | null, showKind: boolean) => {
+    const active = agenda.cardId === activeCardId;
+    const kind = agendaKindLabel(agenda.kind, key => appT(key.replace(/^persistent\./, 'persistent:')));
+    return <Pressable key={agenda.cardId} testID={`pas-report-row-${agenda.cardId}`} accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={`${agenda.number === null ? agenda.title : appT('persistent:thread.numberedAgenda', { number: agenda.number, title: agenda.title })}, ${kind}${note ? `, ${note}` : ''}`}
+      onPress={() => onSelect(agenda.cardId)} style={[styles.row, active && styles.rowActive]}>
+      {active ? <View testID="pas-report-row-bar" style={styles.bar} /> : null}
+      <View style={styles.meta}>
+        {agenda.number === null ? null : <Text style={styles.number}>#{agenda.number}</Text>}
+        {showKind ? <CardStatusChip card={agendaChipCard(agenda)} detail label={kind} /> : null}
+        {note ? <Text style={styles.note} numberOfLines={1}>{note}</Text> : null}
+      </View>
+      <Text style={styles.title} numberOfLines={3}>{agenda.title}</Text>
+    </Pressable>;
+  };
   return <View testID="pas-report-rail" accessibilityLabel={appT('persistent:thread.agendas')} style={styles.rail}>
     <ScrollView style={styles.sections} contentContainerStyle={styles.sectionsContent} showsVerticalScrollIndicator={false}>
       {sections.filter(section => section.items.length || section.always).map(section => <View key={section.id} testID={`pas-report-rail-${section.id}`}>
@@ -41,24 +59,15 @@ export function PasReportRail({ controller, onSelect }: { controller: PasReportW
           <Text style={styles.count}>{unknown && section.id === SECTION_IDS.running ? '–' : section.items.length}</Text>
         </View>
         <View style={styles.list}>
-          {section.items.map(({ agenda, note }) => {
-            const active = agenda.cardId === activeCardId;
-            const kind = agendaKindLabel(agenda.kind, key => appT(key.replace(/^persistent\./, 'persistent:')));
-            return <Pressable key={agenda.cardId} testID={`pas-report-row-${agenda.cardId}`} accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              accessibilityLabel={`${agenda.number === null ? agenda.title : appT('persistent:thread.numberedAgenda', { number: agenda.number, title: agenda.title })}, ${kind}${note ? `, ${note}` : ''}`}
-              onPress={() => onSelect(agenda.cardId)} style={[styles.row, active && styles.rowActive]}>
-              {active ? <View testID="pas-report-row-bar" style={styles.bar} /> : null}
-              <View style={styles.meta}>
-                {agenda.number === null ? null : <Text style={styles.number}>#{agenda.number}</Text>}
-                <CardStatusChip card={agendaChipCard(agenda)} detail label={kind} />
-                {note ? <Text style={styles.note} numberOfLines={1}>{note}</Text> : null}
-              </View>
-              <Text style={styles.title} numberOfLines={3}>{agenda.title}</Text>
-            </Pressable>;
-          })}
+          {section.items.map(({ agenda, note }) => row(agenda, note, true))}
         </View>
       </View>)}
+      {machineClosed.length ? <View testID="pas-report-rail-machine-closed">
+        <PlannerSectionHeader testID="pas-report-rail-machine-closed-toggle" variant="compact" confirmedIndicator indicatorIcon="hardware-chip-outline"
+          title={`${appT('persistent:machineClosed.title')} ${appT('cards:count', { count: machineClosed.length })}`}
+          expanded={closedExpanded} onToggle={() => setClosedExpanded(value => !value)} />
+        {closedExpanded ? <View style={styles.list}>{machineClosed.map(agenda => row(agenda, null, false))}</View> : null}
+      </View> : null}
     </ScrollView>
     <View style={styles.foot}>
       {unknown ? <View testID="pas-report-rail-error" accessibilityRole="alert" style={styles.error}>

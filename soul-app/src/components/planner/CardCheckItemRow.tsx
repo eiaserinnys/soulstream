@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View, type TouchableOpacity } from 'react-native';
+import { Platform, StyleSheet, Text, View, type TouchableOpacity } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { CardCheckItem } from '../../api/cardTypes';
 import { formatCardTime } from '../../lib/card-check-item-summary';
@@ -17,6 +17,7 @@ import { AttachmentPreviewModal } from '../AttachmentPreviewModal';
 import { CardItemCheckbox } from '../CardItemCheckbox';
 import { CompactTouchTarget } from '../CompactTouchTarget';
 import { StatusPulseDecorationLayer, withAlphaColor } from '../StatusPulseDecoration';
+import { CardItemVerdict, GRADE_GLYPH } from './CardItemVerdict';
 
 function statusColor(item: CardCheckItem, t: ReturnType<typeof useTokens>): string | null {
   switch (item.display) {
@@ -121,7 +122,12 @@ export function CardCheckItemRow({
         />
       ) : null}
       <View style={styles.mainRow}>
-        <CardItemCheckbox
+        {item.machinePassed ? (
+          <View testID={`card-check-item-${item.id}-machine-confirmed`} style={styles.confirmedColumn} accessible accessibilityRole="image"
+            accessibilityLabel={`${item.id} ${item.title}, ${translate('cards:check.machine')}, ${translate('cards:verdict.passed')}`}>
+            <Ionicons name="checkmark" size={t.iconSize.compact} color={t.colors.statusCompleted} />
+          </View>
+        ) : <CardItemCheckbox
           itemId={item.id}
           title={item.title}
           checked={checked}
@@ -130,7 +136,7 @@ export function CardCheckItemRow({
             if (item.display === 'dropped' || pending) return;
             onConfirm(!checked);
           }}
-        />
+        />}
         <CompactTouchTarget
           testID={`card-check-item-${item.id}-expand`}
           surfaceTestID={`card-check-item-${item.id}-title-visual`}
@@ -146,14 +152,15 @@ export function CardCheckItemRow({
         >
           <View testID={`card-check-item-${item.id}-title-row`} style={styles.titleRow}>
             <Text style={[styles.number, checked && styles.confirmedNumber]}>{item.id}</Text>
+            {item.check ? <View testID={`card-check-item-${item.id}-grade`} style={styles.gradeFrame} accessible accessibilityRole="image" accessibilityLabel={translate(`cards:check.${item.check}`)}>
+              <Ionicons name={GRADE_GLYPH[item.check]} size={t.iconSize.compact} color={t.colors.textMuted} />
+            </View> : null}
             <Text
               testID={`card-check-item-${item.id}-title`}
+              lineBreakStrategyIOS="hangul-word"
               numberOfLines={3}
-              style={[
-                styles.title,
-                item.display === 'todo' || checked ? styles.dimTitle : null,
-                item.display === 'dropped' ? styles.droppedTitle : null,
-              ]}
+              style={{...styles.title, ...(item.display === 'todo' || checked ? styles.dimTitle : {}),
+                ...(item.display === 'dropped' ? styles.droppedTitle : {}), ...(Platform.OS === 'web' ? { wordBreak: 'keep-all' as const } : {})}}
             >
               {item.title}
             </Text>
@@ -162,17 +169,18 @@ export function CardCheckItemRow({
         </CompactTouchTarget>
       </View>
 
+      <CardItemVerdict cardId={cardId} item={item} />
       {rowExpanded ? (
         <View style={styles.details}>
           {item.display === 'changed' && item.reopened ? (
-            <View style={styles.changedReason}><Text style={styles.reopened}>{translate('cards:changedAfterConfirmation')}</Text><Text selectable style={styles.result} testID={`card-check-item-${item.id}-reopened`}>{item.reopened}</Text></View>
+            <View style={styles.changedReason}><Text style={styles.reopened}>{translate('cards:changedAfterConfirmation')}</Text><Text selectable lineBreakStrategyIOS="hangul-word" style={{...styles.result, ...(Platform.OS === 'web' ? { wordBreak: 'keep-all' as const } : {})}} testID={`card-check-item-${item.id}-reopened`}>{item.reopened}</Text></View>
           ) : null}
-          {item.result ? <Text selectable style={[styles.result, item.display === 'dropped' && styles.droppedResult]}>{item.result}</Text> : null}
+          {item.result ? <Text selectable lineBreakStrategyIOS="hangul-word" style={{...styles.result, ...(item.display === 'dropped' ? styles.droppedResult : {}), ...(Platform.OS === 'web' ? { wordBreak: 'keep-all' as const } : {})}}>{item.result}</Text> : null}
           {item.caveat ? <View testID={`card-check-item-${item.id}-caveat-row`} style={styles.caveatRow}>
             <View testID={`card-check-item-${item.id}-caveat-icon-frame`} style={styles.caveatIconFrame}>
               <Ionicons testID={`card-check-item-${item.id}-caveat-icon`} name="warning-outline" size={t.foundation.typography.meta.fontSize} color={t.colors.warningText} />
             </View>
-            <Text selectable style={styles.caveat} testID={`card-check-item-${item.id}-caveat`}>{item.caveat}</Text>
+            <Text selectable lineBreakStrategyIOS="hangul-word" style={{...styles.caveat, ...(Platform.OS === 'web' ? { wordBreak: 'keep-all' as const } : {})}} testID={`card-check-item-${item.id}-caveat`}>{item.caveat}</Text>
           </View> : null}
           {item.evidence.length ? (
             <View style={styles.evidence}>
@@ -254,6 +262,8 @@ function makeStyles(t: DesignTokens) {
     titleHitSurface: { flex: 1, alignSelf: 'stretch', alignItems: 'stretch', justifyContent: 'center' },
     titleRow: { width: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: t.uiSpacing.sm, paddingVertical: t.uiSpacing.sm },
     number: { ...planner.typography.cardTitle, color: t.colors.textSecondary, width: t.uiSpacing.lg },
+    gradeFrame: { height: planner.typography.cardTitle.lineHeight, justifyContent: 'center', marginRight: -t.uiSpacing.xs },
+    confirmedColumn: { width: t.hitTarget.min, height: t.hitTarget.min, alignItems: 'center', justifyContent: 'center' },
     confirmedNumber: { color: t.colors.textMuted },
     title: { flex: 1, minWidth: 0, ...planner.typography.cardTitle, color: t.colors.textPrimary },
     dimTitle: { color: t.colors.textSecondary },

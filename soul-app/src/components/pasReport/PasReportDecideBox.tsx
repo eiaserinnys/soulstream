@@ -94,7 +94,7 @@ export function PasReportDecideBox({ controller, ui }: { controller: PasReportWi
   const hint = snoozed && agenda?.snoozedUntil != null
     ? <Text key="hint" style={styles.hint} numberOfLines={1}>{translate('persistent:thread.snoozedUntil', { time: formatReturnTime(agenda.snoozedUntil, now) })}</Text> : null;
   const commentButton = button(translate('persistent:thread.instruct'), () => open('comment', commentRef), { disabled: busy || !card, testID: 'pas-report-open-composer', ref: commentRef });
-  const canSnooze = agenda !== null && agenda.kind !== 'running' && agenda.kind !== 'verifying';
+  const canSnooze = agenda !== null && agenda.kind !== 'running' && agenda.kind !== 'verifying' && agenda.kind !== 'done';
   // 미뤄 둔 안건은 그 종류의 단추 그대로, 답변 미루기 자리만 미루기 해제로 바뀐다. 진행 중과 검증 대기도 미뤄 둔 것이면 해제를 둔다.
   const snoozeSlot = !agenda || (!canSnooze && !snoozed) ? null : snoozed
     ? button(translate('persistent:thread.unsnooze'), () => { void controller.unsnooze(agenda); }, { disabled: busy, testID: 'pas-report-unsnooze' })

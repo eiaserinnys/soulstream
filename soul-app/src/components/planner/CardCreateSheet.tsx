@@ -28,6 +28,8 @@ import { SessionSelectionRow } from './SessionSelectionRow';
 import { SelectedModelPresetName } from '../sheets/SelectedModelPresetName';
 import { makeStyles } from './SessionSuccessionSheet.styles';
 import { AttachmentReadContextProvider } from '../../navigation/ContentLinkContexts';
+import { SuccessionSwitchRow } from './SuccessionContextRows';
+import type { CardCloseWhen } from '../../../../packages/wire-schema/src/card_item_check';
 
 export function CardCreateSheet({ api, onClose, folderId: initialFolderId }: { api: ApiClient | null; onClose(): void; folderId?: string }) {
   const { t: translate } = useTranslation();
@@ -46,6 +48,7 @@ export function CardCreateSheet({ api, onClose, folderId: initialFolderId }: { a
     defaultModelPresetId: execution.modelPreset });
   const assignment = { folderId, nodeId: selection.effectiveNodeId ?? null, agentId: selection.agentId, modelPreset: selection.effectiveModelPresetId };
   const [title, setTitle] = useState('');
+  const [closeWhen, setCloseWhen] = useState<CardCloseWhen>('review');
   const draft = usePersistentDraft('card-request', [initialFolderId ?? 'all'], '');
   const { value: request, setValue: setRequest } = draft;
   const [selecting, setSelecting] = useState<'folder' | 'execution' | null>(null);
@@ -68,7 +71,7 @@ export function CardCreateSheet({ api, onClose, folderId: initialFolderId }: { a
     setErrorDetail(null);
     const candidate = { folderId, title: title.trim(), request, queue: false,
       nodeId: assignment.nodeId, assignee: assignment.agentId ? { kind: 'agent' as const, agentId: assignment.agentId } : null, modelPreset: assignment.modelPreset,
-      attachments: cardFiles(files.attachments) };
+      attachments: cardFiles(files.attachments), ...(closeWhen === 'machine' ? { closeWhen } : {}) };
     const previous = submission.current;
     const { idempotencyKey: _key, ...previousPayload } = previous?.payload ?? {};
     const reuse = previous && (!previous.rejected || JSON.stringify(previousPayload) === JSON.stringify(candidate));
@@ -149,6 +152,11 @@ export function CardCreateSheet({ api, onClose, folderId: initialFolderId }: { a
             </TouchableOpacity>
             {!selection.effectiveNodeId || !selection.agentId ? <Text style={[styles.selectionError, styles.meta]}>{translate('app-cards:create.targetLater')}</Text> : null}
             {selection.modelPresetSelectionInvalid ? <Text style={styles.selectionError} accessibilityRole="alert">{translate('accounts:models.unavailable')}</Text> : null}
+          </GroupedGlassSheet>
+          <GroupedGlassSheet testID="card-create-close-when-group">
+            <SuccessionSwitchRow testID="card-create-close-when" value={closeWhen === 'machine'} label={translate('cards:closeWhen.label')}
+              detail={closeWhen === 'machine' ? translate('cards:closeWhen.hint') : undefined} disabled={locked}
+              onChange={value => setCloseWhen(value ? 'machine' : 'review')} styles={styles} />
           </GroupedGlassSheet>
         </ScrollView>
       </AppKeyboardAvoidingView>

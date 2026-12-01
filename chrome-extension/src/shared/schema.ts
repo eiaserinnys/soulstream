@@ -74,30 +74,22 @@ export function buildModelPresetsEndpoint(baseUrl: string, nodeId: string): stri
 
 export interface MenuActionDefinition {
   id: PageAction;
-  title: string;
-  instruction: string;
+  titleKey: string;
+  instructionKey: string;
 }
 
 export const MENU_ACTIONS: readonly MenuActionDefinition[] = [
-  {
-    id: "bookmark",
-    title: "북마크하기",
-    instruction: "이 페이지를 북마크로 저장해줘. 필요한 태그와 짧은 메모를 함께 남겨줘.",
-  },
+  { id: "bookmark", titleKey: "menuBookmarkTitle", instructionKey: "menuBookmarkInstruction" },
   {
     id: "bookmark_digest",
-    title: "북마크 + 다이제스트 포스트하기",
-    instruction: "이 페이지를 북마크로 저장하고 다이제스트 포스트 초안을 작성해줘.",
+    titleKey: "menuBookmarkDigestTitle",
+    instructionKey: "menuBookmarkDigestInstruction",
   },
-  {
-    id: "reference",
-    title: "레퍼런스 정리하기",
-    instruction: "이 페이지를 레퍼런스로 정리해줘. 핵심 주장, 출처, 인용 후보, 활용 맥락을 분리해줘.",
-  },
+  { id: "reference", titleKey: "menuReferenceTitle", instructionKey: "menuReferenceInstruction" },
   {
     id: "reference_digest",
-    title: "레퍼런스 정리 + 다이제스트 포스트하기",
-    instruction: "이 페이지를 레퍼런스로 정리하고 다이제스트 포스트 초안을 작성해줘.",
+    titleKey: "menuReferenceDigestTitle",
+    instructionKey: "menuReferenceDigestInstruction",
   },
 ] as const;
 

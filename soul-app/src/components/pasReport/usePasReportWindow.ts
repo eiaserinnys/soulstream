@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ApiClient } from '../../api/client';
 import type { CardDetail, CardDto, CardMutationResult, CardQuestion } from '../../api/cardTypes';
-import { CARD_COMPLETION_UNDO_MS, type PersistentReportEntry } from '../../../../packages/wire-schema/src/persistent_report';
+import { CARD_COMPLETION_UNDO_MS, type PersistentReportEntry, type PersistentReportMachineClosed } from '../../../../packages/wire-schema/src/persistent_report';
 import { useCardList } from '../../hooks/useCardList';
 import { cardOperationId } from '../../hooks/useCardActions';
 import { useCardComments } from '../../hooks/useCardComments';
@@ -13,7 +13,7 @@ import {
   itemInstructionBody, nextSnoozeReturn,
   type ProcessedAgenda, type RailGroups, type SnoozeOption, type SnoozeUndo, type ThreadLoad,
 } from '../../../../packages/soul-ui/src/lib/pas-report-thread-core';
-import { entryAgenda, groupAgendas, openQuestionOf, type Agenda } from '../../lib/pas-report-thread-model';
+import { entryAgenda, groupAgendas, machineClosedAgenda, openQuestionOf, type Agenda } from '../../lib/pas-report-thread-model';
 import { CARD_REQUEST_DONE_OPTION } from '../../lib/card-request-done';
 import { cardErrorText } from '../../lib/card-server-error';
 import { replaceEqualDeep } from '../../lib/structural-sharing';
@@ -24,6 +24,7 @@ import type { CardCompletion } from '../persistent/usePersistentCardCompletion';
 export interface PasReportWindowInput {
   api: ApiClient | null;
   entries: readonly PersistentReportEntry[];
+  machineClosed?: readonly PersistentReportMachineClosed[];
   completion: CardCompletion;
   dismissReport(key: string): Promise<boolean>;
   /** 보고 판에서 보던 장의 카드. 이 안건에서 창을 연다. */
@@ -46,7 +47,7 @@ function useNow(next: number | null) {
   return now;
 }
 
-export function usePasReportWindow({ api, entries, completion, dismissReport, startCardId, initialProcessed }: PasReportWindowInput) {
+export function usePasReportWindow({ api, entries, machineClosed = [], completion, dismissReport, startCardId, initialProcessed }: PasReportWindowInput) {
   const { t: translate } = useTranslation();
   const rows = useCardStore(state => state.rows);
   const list = useCardList(api);
@@ -88,7 +89,8 @@ export function usePasReportWindow({ api, entries, completion, dismissReport, st
 
   const liveIds = new Set([...groups.pending, ...groups.snoozed, ...groups.running].map(agenda => agenda.cardId));
   const processedAgendas = processed.filter(item => !liveIds.has(item.agenda.cardId));
-  const active: Agenda | null = [...groups.pending, ...groups.snoozed, ...groups.running, ...processedAgendas.map(item => item.agenda)]
+  const closedAgendas = machineClosed.flatMap(closed => liveIds.has(closed.card_id) ? [] : [machineClosedAgenda(closed, rows[closed.card_id])]);
+  const active: Agenda | null = [...groups.pending, ...groups.snoozed, ...groups.running, ...processedAgendas.map(item => item.agenda), ...closedAgendas]
     .find(agenda => agenda.cardId === activeId) ?? groups.pending[0] ?? groups.running[0] ?? null;
   const activeCardId = active?.cardId ?? null;
   const snoozed = active !== null && active.snoozedUntil !== null && active.snoozedUntil > now;
@@ -253,7 +255,7 @@ export function usePasReportWindow({ api, entries, completion, dismissReport, st
 
   const itemActions = useCardItems(api, activeCardId ?? '');
   return {
-    api, groups, now, processed: processedAgendas, active, activeCardId, snoozed, detail, loadState, retry, question,
+    api, groups, now, processed: processedAgendas, machineClosed: closedAgendas, active, activeCardId, snoozed, detail, loadState, retry, question,
     cardsLoading: list.loading, cardsError: list.error, retryCards: list.refresh,
     targetItemId, setTargetItem, targetTrigger, busy, actionError,
     select: (cardId: string) => setActiveId(cardId),
