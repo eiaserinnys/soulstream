@@ -54,7 +54,7 @@ function setup(input: { persistent?: boolean } = {}) {
       } } }],
     };
   };
-  const expectedTerminalIds = () => persistenceDouble.persistence
+  const expectedTerminalIds = () => persistenceDouble
     .enqueueRunningTransitionAndWaitForApplication.mock.calls
     .map(([, request]) => request.expectedTerminalEventId);
   return { manager, getSession, chat, resumed, handedBack, expectedTerminalIds };
@@ -105,7 +105,7 @@ describe("a resting PAS that comes back to a node that cached it", () => {
   });
 });
 
-function restingRow(persistent: boolean): SessionRow {
+function restingRow(persistent: boolean): SessionRow & { metadata: unknown[] } {
   return {
     session_id: "pas",
     folder_id: null,
@@ -125,9 +125,10 @@ function restingRow(persistent: boolean): SessionRow {
     updated_at: new Date("2026-11-01T00:01:00Z"),
     agent_id: "agent-a",
     caller_session_id: null,
+    predecessor_session_id: null,
     away_summary: null,
     termination_reason: "completed_ok",
     termination_detail: null,
     termination_event_id: 41,
-  } as SessionRow;
+  };
 }
