@@ -55,6 +55,49 @@ export const expectedSettingGroupLayout = (labels: string[][]) => ({
   placement: true, buttonAtGroupEnd: true, noHorizontalOverflow: true,
 });
 
+export async function measureSwitchRows(scope: Locator) {
+  return scope.evaluate(element => {
+    const box = (node: Element | DOMRect) => { const r = "getBoundingClientRect" in node ? node.getBoundingClientRect() : node; return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+    const scroller = element.closest(".config-detail") ?? document.scrollingElement!;
+    const heading = element.closest(".config-detail")?.querySelector(".config-detail-heading");
+    const references = [
+      ...[...element.querySelectorAll("button")].filter(button => button.textContent === "변경 저장" || button.textContent === "세션 추가").map(button => button.getBoundingClientRect().right),
+      ...(heading ? [heading.getBoundingClientRect().right] : []),
+    ];
+    return {
+      references,
+      overflow: scroller.scrollWidth - scroller.clientWidth,
+      switches: [...element.querySelectorAll('[data-testid="config-field-row"] [role="switch"]')].map(control => {
+        const row = control.closest('[data-testid="config-field-row"]')!;
+        const label = row.querySelector(":scope > div > div > :first-child")!;
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const firstLine = range.getClientRects()[0]!;
+        return {
+          name: control.getAttribute("aria-label") ?? "", switchBox: box(control), labelBox: box(label), firstLine: box(firstLine),
+          rowRight: row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight),
+        };
+      }),
+    };
+  });
+}
+type SwitchRows = Awaited<ReturnType<typeof measureSwitchRows>>;
+
+export function switchRowLayout(measured: SwitchRows) {
+  const { switches, references, overflow } = measured;
+  return {
+    names: switches.map(item => item.name),
+    atRowEnd: switches.every(item => near(item.switchBox.right, item.rowRight)),
+    atControlsEnd: references.every(right => switches.every(item => near(item.switchBox.right, right))),
+    onLabelLine: switches.every(item => Math.abs(centerY(item.switchBox) - centerY(item.firstLine)) <= 2 && item.switchBox.left >= item.labelBox.right - 1),
+    noHorizontalOverflow: overflow <= 1 && switches.every(item => item.switchBox.left >= item.labelBox.left),
+  };
+}
+
+export const expectedSwitchRowLayout = (names: string[]) => ({
+  names, atRowEnd: true, atControlsEnd: true, onLabelLine: true, noHorizontalOverflow: true,
+});
+
 export async function measureModelRows(form: Locator, footerNames: string[]) {
   return form.evaluate((element, names) => {
     const box = (node: Element) => { const r = node.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };

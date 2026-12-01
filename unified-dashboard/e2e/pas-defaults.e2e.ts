@@ -4,7 +4,7 @@ import path from "node:path";
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
 import { longModelLabel, openSettings, prepareShotPage, settingsLanguages, shootDialog, shotNodes, shotsDir, shotThemes, shotWidths, type SettingsLanguage } from "./pas-settings-shots";
 import { expectFooterAtEnd, expectSelectableText, expectUnselectableChrome, footerWidths } from "./pas-settings-footer";
-import { expectedModelRowLayout, measureModelRows, operateSelect, modelRowLayout } from "./pas-settings-geometry";
+import { expectedModelRowLayout, expectedSwitchRowLayout, measureModelRows, measureSwitchRows, operateSelect, modelRowLayout, switchRowLayout } from "./pas-settings-geometry";
 
 // 실제 설정창 검수 시나리오를 리포 시험으로 옮긴다. 모든 응답은 로컬 fixture다.
 const output = shotsDir("../../../.local/tmp/card1836/pas-defaults-web/shots");
@@ -327,6 +327,21 @@ test("오류 문구는 끌어 선택되고 행 이름과 단추는 선택되지 
       await shootDialog(page, output, `defaults-error-${name}-${width}`, { full: true });
     }
     await expectUnselectableChrome(form);
+    await context.close();
+  }
+});
+
+test("화면과 읽기의 스위치는 모든 폭에서 이름표와 같은 줄 오른쪽 끝이다", async ({ browser }) => {
+  test.setTimeout(240_000);
+  for (const width of shotWidths) {
+    const context = await browser.newContext({ locale: "ko-KR", serviceWorkers: "block" });
+    const page = await context.newPage();
+    await prepareShotPage(page, width, "dark");
+    const dialog = await openSettings(page, "화면과 읽기");
+    const row = dialog.getByTestId("config-field-row").filter({ hasText: "영구" }).first();
+    await row.scrollIntoViewIfNeeded();
+    const measured = await measureSwitchRows(dialog.locator(".config-detail"));
+    expect(switchRowLayout(measured), `${width}: ${JSON.stringify(measured)}`).toEqual(expectedSwitchRowLayout(["시작할 때 영구 세션으로 열기"]));
     await context.close();
   }
 });

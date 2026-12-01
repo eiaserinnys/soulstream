@@ -26,6 +26,17 @@ const settingsPayload = vi.hoisted(() => ({
           hot_reloadable: true,
           read_only: false,
         },
+        {
+          key: "general.site_name",
+          field_name: "site_name",
+          label: "Site name",
+          description: "Shown above the dashboard.",
+          value: "Soulstream",
+          value_type: "str",
+          sensitive: false,
+          hot_reloadable: true,
+          read_only: false,
+        },
       ],
     },
     {
@@ -236,10 +247,14 @@ describe("ConfigModal layout", () => {
 
     clickConfigTab("General Settings");
     await settleConfigModal();
-    const fieldRow = document.body.querySelector<HTMLElement>('[data-testid="config-field-row"]');
-    expect(fieldRow).not.toBeNull();
+    const rows = [...document.body.querySelectorAll<HTMLElement>('[data-testid="config-field-row"]')];
+    const fieldRow = rows.find(row => !row.querySelector('[role="switch"]'));
+    expect(fieldRow).not.toBeUndefined();
     expect(fieldRow?.className).toContain("grid-cols-1");
     expect(fieldRow?.className).toContain("sm:grid-cols-[minmax(0,1fr)_minmax(16rem,1.2fr)]");
+    const switchRow = rows.find(row => row.querySelector('[role="switch"]'));
+    expect(switchRow?.className).toContain("grid-cols-[minmax(0,1fr)_auto]");
+    expect(switchRow?.className).not.toContain("sm:grid-cols-");
   });
 
   it("progressively reveals advanced glass controls inside appearance", async () => {

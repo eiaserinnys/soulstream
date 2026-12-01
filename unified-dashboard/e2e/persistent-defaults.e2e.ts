@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
 import { shotsDir } from "./pas-settings-shots";
-import { expectedModelRowLayout, measureModelRows, modelRowLayout } from "./pas-settings-geometry";
+import { expectedModelRowLayout, expectedSwitchRowLayout, measureModelRows, measureSwitchRows, modelRowLayout, switchRowLayout } from "./pas-settings-geometry";
 
 const output = shotsDir("../../../.local/tmp/card1836/pas-defaults-web/sample-shots");
 const sampleSelector = '[data-component="PersistentDefaultsSettingsForm"]';
@@ -111,4 +111,16 @@ test("admin tab loads the default node and preserves an absent preset", async ({
   await form.getByRole("button", { name: "대체 1 제거" }).click();
   await form.getByRole("button", { name: "저장", exact: true }).click();
   await expect.poll(() => submitted).toEqual({ expectedVersion: 1, value: { model_preset: "missing-id", fallback_models: [] } });
+});
+
+test("표시 견본의 스위치는 넓은 폭과 좁은 폭에서 이름표와 같은 줄 오른쪽 끝이다", async ({ page }) => {
+  await prepare(page, 1280);
+  await page.goto("/components");
+  const sample = page.getByTestId("persistent-chat-display-review-sample");
+  await sample.scrollIntoViewIfNeeded();
+  for (const width of [1280, 390, 360]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const measured = await measureSwitchRows(sample);
+    expect(switchRowLayout(measured), `${width}: ${JSON.stringify(measured)}`).toEqual(expectedSwitchRowLayout(["세대 구분선 표시", "Jev 후보 표시", "작업 세부 표시"]));
+  }
 });
