@@ -6,6 +6,7 @@ import { assigneeSchema, callerSessionIdSchema, EXPECTED_VERSION_HINT, IDEMPOTEN
 
 const id = z.string().min(1);
 const scope = { card_id: id, caller_session_id: callerSessionIdSchema };
+const pathAttachmentsSchema = z.array(z.object({nodeId:id,path:id,name:id,mimeType:id}).strict()).optional();
 /** 카드 질문의 옛 꼴 선택지. 1~3개, 각 비어 있지 않은 문자열(코드포인트 12자 이하). */
 export const cardQuestionOptionsSchema = z.array(
   z.string().min(1).refine((value) => [...value].length <= 12, "선택지는 12자 이하"),
@@ -97,14 +98,15 @@ export const cardTools = {
   ...cardMaintenanceTools,
   create_card: { name: "create_card", timeoutMs: 60000, config: {
     description: "요청 원문을 담은 카드를 드래프트로 만든다. 시작 전 수정은 update_unstarted_card를 쓴다. queue=true면 대기열에 올려 순서가 오면 시스템이 실행한다. depends_on에 선행 카드(#12 또는 전체 UUID)를 주면 그 카드들이 완료된 뒤에야 대기열에서 시작한다. 드래프트에는 기록만 한다. assignee를 생략하면 만든 세션의 에이전트가 담당이 되고, 담당이 에이전트일 때 node_id와 model_preset을 생략하면 만든 세션의 값이 들어가며, brief에 인계 내용을 적는다.",
-    inputSchema: { folder_id: id, title: id, request: z.string(), attachments: z.array(z.object({nodeId:id,path:id,name:id,mimeType:id}).strict()).optional()
+    inputSchema: { folder_id: id, title: id, request: z.string(), attachments: pathAttachmentsSchema
         .describe("노드 파일 경로 첨부. 붙이는 순간 원래 노드에서 읽어 저장하며, 노드가 꺼져 있거나 파일을 못 읽으면 카드를 만들지 않는다."), assignee: assigneeSchema,
       brief: z.string().optional(), close_when: cardCloseWhenSchema.default("review").describe("review(기본)는 디렉터가 보고 닫는다. machine은 확인 항목이 모두 기계 등급이고 봉인 판정이 깨끗하면 담당이 검수 없이 닫는다. 디렉터가 시험 통과하면 닫으라고 하면 machine을 준다."), idempotency_key: id.optional(), node_id: id.optional(), model_preset: id.optional(), queue: z.boolean().optional(), depends_on: z.array(id).max(10).optional(), caller_session_id: callerSessionIdSchema,
       run: z.boolean().optional().describe("true면 만든 직후 run_card와 같은 방식으로 바로 실행한다. queue와 함께 쓰지 않는다.") },
   }, audience: "all" },
-  dispatch_work: { name: "dispatch_work", strictInputSchema: true, config: {
+  dispatch_work: { name: "dispatch_work", strictInputSchema: true, timeoutMs: 60000, config: {
     description: "요청 키로 중복 접수를 억제합니다. 새 작업은 title, 기존 카드 후속은 card_id를 지정합니다. 기존 담당에게 이어서 지시하려면 card_id와 request를 보냅니다. replace_assignee=true면 새 세션을 만들어 같은 카드의 담당을 교체하고 request를 그 세션에 전합니다. 생략한 agent_id, node_id, model_preset은 이전 담당 세션의 값을 사용합니다. 담당 세션이 지금 턴을 돌고 있으면 교체할 수 없습니다. 교체에는 folder_id를 지정하지 않습니다. accepted는 접수 결과이며 실행 시작은 카드에서 확인합니다. request에 원문을, brief에 맥락과 완료 기준을 적습니다. 접수 오류는 호출자에게 반환됩니다. 결과 보고가 필요하면 request에 담당 세션이 기존 메시지로 보고하도록 적으세요.",
     inputSchema: { request: z.string().min(1), idempotency_key: id, brief: z.string().optional(),
+      attachments: pathAttachmentsSchema.describe("create_card와 같은 노드 파일 경로 첨부. 붙이는 순간 원래 노드에서 읽어 저장해 카드 첨부에 더하고, card_id 후속이면 담당에게 그 지시와 함께 전한다. 노드가 꺼져 있거나 파일을 못 읽으면 접수하지 않는다."),
       card_id: id.optional(), title: id.optional(), folder_id: id.optional(), agent_id: id.optional(),
       model_preset: id.optional(), node_id: id.optional(), close_when: cardCloseWhenSchema.optional().describe("새 카드에만 지정. review(기본)는 디렉터가 보고 닫는다. machine은 모든 항목이 기계 등급이고 봉인이 깨끗하면 담당이 닫는다. 시험 통과하면 닫으라는 지시에는 machine을 준다."), replace_assignee: z.boolean().optional(), caller_session_id: callerSessionIdSchema },
   }, audience: "internal" },

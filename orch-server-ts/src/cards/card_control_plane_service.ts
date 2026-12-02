@@ -96,8 +96,8 @@ type CreateCardParams = FolderActorParams & {
   allowedFolderIds?: readonly string[] | null;
 };
 type AddCommentParams = CardMutationParams & { body:string; kind?:"comment" | "spoken"; mode?:"spoken" | "reply"; itemId?:number; questionId?:string; alreadyDelivered?:boolean };
-/** Path attachments already turned into R2 assets before the create transaction ran. */
-type PreparedCardAttachments = { refs: AttachmentRef[]; skip: CardLegacyLocation[] };
+/** Path attachments already turned into R2 assets before the card transaction ran. */
+export type PreparedCardAttachments = { refs: AttachmentRef[]; skip: CardLegacyLocation[] };
 type CardCommentRow = NonNullable<Awaited<ReturnType<CardRepository["getComment"]>>>;
 export type CardReportSyncParams = {
   previousStatus: CardStatus | null | undefined;
@@ -210,12 +210,12 @@ export class CardControlPlaneService {
     return result;
   }
   /**
-   * Path attachments become R2 assets before the card row exists. An agent's
-   * prepared assets enter attachment_refs directly (the create-time card has no
+   * Path attachments become R2 assets before the card transaction. An agent's
+   * prepared assets enter attachment_refs directly (a create-time card has no
    * assignee session for the link policy to accept); a user's preparation only
    * leaves aliases for resolveCardLegacySourceRefsTx to link as before.
    */
-  private async prepareCardAttachments(cardId:string,params:CreateCardParams):Promise<PreparedCardAttachments | null> {
+  async prepareCardAttachments(cardId:string,params:FolderActorParams & {attachments?:CardAttachment[]}):Promise<PreparedCardAttachments | null> {
     const deps=this.attachmentPreparation;
     const attachments=params.attachments ?? [];
     if (deps===undefined || attachments.length===0) return null;
@@ -251,9 +251,10 @@ export class CardControlPlaneService {
   async createCardTx(
     sql: RepositorySql,
     params: CreateCardParams & {cardId:string},
+    preparedAttachments: PreparedCardAttachments | null = null,
   ): Promise<{operation:FolderOperationRow;eventId:number | null;card:CardRow}> {
     const prepared=await this.prepareCreateCardParams(sql,params);
-    const result=await this.core.mutateTx(sql,this.createCardMutation(prepared,params.cardId,null));
+    const result=await this.core.mutateTx(sql,this.createCardMutation(prepared,params.cardId,preparedAttachments));
     const card=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${params.cardId}`)[0];
     if (!card) throw new Error("Card was not stored");
     return {...result,card};

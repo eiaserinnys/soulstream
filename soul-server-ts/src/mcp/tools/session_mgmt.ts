@@ -70,7 +70,7 @@ export function registerSessionMgmtTools(
     "create_agent_session",
     {
       description:
-        "현재 노드에 새 에이전트 세션을 생성한다. 비동기 — 세션 ID만 반환. caller_session_id가 있으면 caller_info(v1)를 자동 조립. 결과를 기다리는 위임은 notify_completion=true로 설정한다. 완료 알림을 받을 필요가 없을 때만 false를 사용한다.",
+        "현재 노드에 새 에이전트 세션을 생성한다. 비동기 — 세션 ID만 반환. caller_session_id가 있으면 caller_info(v1)를 자동 조립. 결과를 기다리는 위임은 notify_completion=true로 설정한다. 완료 알림을 받을 필요가 없을 때만 false를 사용한다. card_id를 주면 그 카드에 연결된 첨부를 첫 턴에 받는다.",
       inputSchema: {
         agent_id: z.string().optional(),
         model_preset: z.string().min(1).optional(),

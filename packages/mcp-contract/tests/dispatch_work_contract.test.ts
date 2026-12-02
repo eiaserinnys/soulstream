@@ -32,6 +32,7 @@ test("dispatch_work is internal-only with a strict bounded intake shape", () => 
     replace_assignee: true,
     agent_id: "agent-2",
   }).success, true);
+  assert.equal(input.safeParse({ request: "첨부", idempotency_key: "work-files", card_id: "card-1", attachments: [{ nodeId: "node-1", path: "incoming/s/a.png", name: "a.png", mimeType: "image/png" }] }).success, true);
   assert.equal(input.safeParse({
     request: "작업",
     idempotency_key: "work-3",

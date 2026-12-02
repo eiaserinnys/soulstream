@@ -1888,7 +1888,7 @@
     "name": "bulk_set_card_status"
   },
   {
-    "description": "현재 노드에 새 에이전트 세션을 생성한다. 비동기 — 세션 ID만 반환. caller_session_id가 있으면 caller_info(v1)를 자동 조립. 결과를 기다리는 위임은 notify_completion=true로 설정한다. 완료 알림을 받을 필요가 없을 때만 false를 사용한다.",
+    "description": "현재 노드에 새 에이전트 세션을 생성한다. 비동기 — 세션 ID만 반환. caller_session_id가 있으면 caller_info(v1)를 자동 조립. 결과를 기다리는 위임은 notify_completion=true로 설정한다. 완료 알림을 받을 필요가 없을 때만 false를 사용한다. card_id를 주면 그 카드에 연결된 첨부를 첫 턴에 받는다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -2799,6 +2799,38 @@
         "agent_id": {
           "minLength": 1,
           "type": "string"
+        },
+        "attachments": {
+          "description": "create_card와 같은 노드 파일 경로 첨부. 붙이는 순간 원래 노드에서 읽어 저장해 카드 첨부에 더하고, card_id 후속이면 담당에게 그 지시와 함께 전한다. 노드가 꺼져 있거나 파일을 못 읽으면 접수하지 않는다.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "mimeType": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "name": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "nodeId": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "path": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "nodeId",
+              "path",
+              "name",
+              "mimeType"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         },
         "brief": {
           "type": "string"

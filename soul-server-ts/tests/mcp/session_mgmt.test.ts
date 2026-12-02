@@ -16,6 +16,7 @@ import {
 } from "../../src/server.js";
 import { assertRunnerJsonValue } from "../../src/runner/frame_protocol.js";
 import type { TaskExecutor } from "../../src/task/task_executor.js";
+import { TaskCreation, type TaskCreationDeps } from "../../src/task/task_creation.js";
 import { TaskOwnedByAnotherNodeError } from "../../src/task/task_hydration_errors.js";
 import {
   createExecutionActivation,
@@ -1338,5 +1339,46 @@ describe("number references reach local tools as full IDs", () => {
     expect(runtime.addIntervention).toHaveBeenCalledTimes(1);
     expect((runtime.addIntervention.mock.calls[0]![0] as AddInterventionParams).agentSessionId).toBe(FULL_SESSION_ID);
     expect(result.content?.[0]).toEqual({ type: "text", text: "번호 참조 #7.s1 → 세션 「세션 이름」" });
+  });
+});
+
+describe("a session created for a card receives the card attachments", () => {
+  const CARD_ID = "9f3e1c2a-0000-4000-8000-000000000009";
+
+  async function createCardSession(getCard: ReturnType<typeof vi.fn>) {
+    const runtime = makeRuntime(queuedIntervention);
+    Object.assign(runtime.db, { getCard });
+    const creation = new TaskCreation({
+      nodeId: "node-test",
+      db: runtime.db,
+      sessionMutations: { registerSession: vi.fn(async () => undefined) } as unknown as TaskCreationDeps["sessionMutations"],
+      persistence: { enqueueMetadataEffect: vi.fn(async () => 1) } as unknown as TaskCreationDeps["persistence"],
+      broadcaster: { emitSessionCreated: vi.fn(), emitCatalogUpdated: vi.fn() } as unknown as TaskCreationDeps["broadcaster"],
+      logger: runtime.logger,
+      hasTask: () => false,
+      rememberTask: () => {},
+    });
+    runtime.createTask.mockImplementation((params) => creation.createTask(params));
+    const client = await createClient(runtime);
+    const result = toolResult(await client.callTool({
+      name: "create_agent_session",
+      arguments: { agent_id: "codex-default", prompt: "child work", caller_session_id: "caller-sess-1", card_id: CARD_ID },
+    }));
+    expect(result.isError).not.toBe(true);
+    return runtime.startNewExecution.mock.calls[0]![0] as Task;
+  }
+
+  it("fills the first-turn attachment ids from the card refs", async () => {
+    const getCard = vi.fn(async () => ({ card: { id: CARD_ID, attachmentRefs: [{ attachment_id: "a" }, { attachment_id: "b" }] } }));
+    const task = await createCardSession(getCard);
+    expect(getCard).toHaveBeenCalledWith(CARD_ID, task.agentSessionId);
+    expect(task.attachmentIds).toEqual(["a", "b"]);
+  });
+
+  it("still creates the session without attachments when the card cannot be read", async () => {
+    const getCard = vi.fn(async () => { throw new Error("card host unavailable"); });
+    const task = await createCardSession(getCard);
+    expect(getCard).toHaveBeenCalledWith(CARD_ID, task.agentSessionId);
+    expect(task.attachmentIds ?? []).toEqual([]);
   });
 });

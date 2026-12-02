@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import { STATUS_CODES } from "node:http";
 import { START_CARD_WORK_EXECUTION_REQUIRED, callWithReferenceTranslation, errorResultFromError, jsonResult, readOrchErrorEnvelopeText, type CallToolResult, type cardTools } from "@soulstream/mcp-contract";
 import { allowed, readCardRouteBody, mutateCardRouteBody, cardRouteErrorResponse } from "../cards/card_route_body.js";
@@ -100,12 +101,14 @@ export const cardHandlers = {
         if (hasCard && a.replace_assignee !== true && ["folder_id", "agent_id", "model_preset", "node_id"].some(key => translated[key] !== undefined))
           throw new Error("folder_id, agent_id, model_preset, node_id는 새 카드 생성에만 지정할 수 있습니다.");
         const service = await o.cards.workDispatchServiceProvider(authorizeFolder);
+        const attachments = Array.isArray(translated.attachments) ? { attachments: translated.attachments as CardAttachment[] } : {};
         const input: DispatchWorkInput = hasCard
           ? { kind: a.replace_assignee === true ? "replace" : "followup", cardId: String(translated.card_id), request: String(translated.request),
               ...(typeof translated.brief === "string" ? { brief: translated.brief } : {}),
               ...(a.replace_assignee === true && typeof translated.agent_id === "string" ? { agentId: translated.agent_id } : {}),
               ...(a.replace_assignee === true && typeof translated.model_preset === "string" ? { modelPreset: translated.model_preset } : {}),
               ...(a.replace_assignee === true && typeof translated.node_id === "string" ? { nodeId: translated.node_id } : {}),
+              ...attachments,
               idempotencyKey: String(translated.idempotency_key) }
           : { kind: "create", title: String(translated.title), request: String(translated.request),
               ...(typeof translated.brief === "string" ? { brief: translated.brief } : {}),
@@ -114,6 +117,7 @@ export const cardHandlers = {
               ...(typeof translated.model_preset === "string" ? { modelPreset: translated.model_preset } : {}),
               ...(typeof translated.node_id === "string" ? { nodeId: translated.node_id } : {}),
               ...(translated.close_when === "review" || translated.close_when === "machine" ? { closeWhen: translated.close_when } : {}),
+              ...attachments,
               idempotencyKey: String(translated.idempotency_key) };
         const receipt = await service.accept(input, actor);
         void service.kick(receipt);
