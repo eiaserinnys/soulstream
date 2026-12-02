@@ -312,7 +312,6 @@ export interface FlattenTreeText {
 
 export interface FlattenTreeOptions {
   includePersistentTurnUsage?: boolean;
-  hideCardTimelineRows?: boolean;
   text?: FlattenTreeText;
 }
 
@@ -674,7 +673,6 @@ function nodeToMessage(node: EventTreeNode, options: FlattenTreeOptions): ChatMe
 
     case "report_timeline": {
       const n = node as ReportTimelineNode;
-      if (options.hideCardTimelineRows && n.line.card_id) return null;
       return {
         id: n.id,
         role: "system",

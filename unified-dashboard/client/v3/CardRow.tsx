@@ -1,7 +1,7 @@
 import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
 import { useTranslation } from "react-i18next";
-import { memo, type ReactNode } from "react";
-import { StatusChip, ProfileAvatar, useAgentPortraitUrlResolver, useDashboardStore, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
+import { memo, type ReactElement, type ReactNode, type RefObject, useRef } from "react";
+import { ProfileAvatar, useAgentPortraitUrlResolver, useDashboardStore, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardRow as Card, CardDetail } from "@seosoyoung/soul-ui/cards/card-types";
 import { cardElapsed, cardStatusLabel, cardStatusTone } from "@seosoyoung/soul-ui/cards/card-display";
@@ -15,8 +15,10 @@ import { cardActivityPreview } from "@seosoyoung/soul-ui/cards/card-activity-pre
 import { summarizeCardItems } from "./card-item-summary";
 import { CardProgressSummary } from "./CardProgressSummary";
 import { cardAssignee } from "./card-assignee";
+import { TriangleAlert } from "lucide-react";
 const NO_PENDING_CONFIRMATIONS:Readonly<Record<number,boolean>>={};
-export const CardRow = memo(function CardRow({card,folderLabel,handle,variant="default",onOpenCard,unread=false,selected=false,sessions=[]}:{card:Card;folders?:readonly CatalogFolder[];placement?:"inline"|"overlay";handle?:ReactNode;showQueueAction?:boolean;folderLabel?:string;variant?:"default"|"rail";onOpenCard?(cardId:string):void;unread?:boolean;selected?:boolean;sessions?:readonly SessionSummary[]}) {
+type SummaryRowWrapper = (row: ReactElement, titleRef: RefObject<HTMLSpanElement | null>) => ReactNode;
+export const CardRow = memo(function CardRow({card,folderLabel,handle,variant="default",onOpenCard,summaryNumberTemplate,summaryRowWrapper}:{card:Card;folders?:readonly CatalogFolder[];placement?:"inline"|"overlay";handle?:ReactNode;showQueueAction?:boolean;folderLabel?:string;variant?:"default"|"summary";onOpenCard?(cardId:string):void;summaryNumberTemplate?:string;summaryRowWrapper?:SummaryRowWrapper}) {
  const open=useCardNavigation(s=>s.open);
  const currentCard=useCardStore(s=>s.byId[card.id]??card);
  const pendingConfirmations=useCardStore(s=>s.pendingItemConfirmations[card.id]??NO_PENDING_CONFIRMATIONS);
@@ -24,39 +26,34 @@ export const CardRow = memo(function CardRow({card,folderLabel,handle,variant="d
  const assignee=useDashboardStore(s=>cardAssignee(s.catalog?.sessionList,currentCard.assigneeSessionId));
  const detail=useCardStore(s=>s.details[currentCard.id]);
  return <CardRowView card={currentCard} pendingConfirmations={pendingConfirmations} folderLabel={folderLabel} handle={handle} assignee={assignee} detail={detail}
-  onOpen={()=>onOpenCard?onOpenCard(currentCard.id):open(currentCard.id,"overlay")} completion={completion} variant={variant} unread={unread} selected={selected} sessions={sessions} />;
+  onOpen={()=>onOpenCard?onOpenCard(currentCard.id):open(currentCard.id,"overlay")} completion={completion} variant={variant} summaryNumberTemplate={summaryNumberTemplate} summaryRowWrapper={summaryRowWrapper} />;
 });
 /** Shared row presentation; the operational wrapper owns navigation and completion. */
-export function CardRowView({card,folderLabel,handle,assignee,detail,onOpen,completion,pendingConfirmations=NO_PENDING_CONFIRMATIONS,variant="default",unread=false,selected=false,sessions=[]}: {
+export function CardRowView({card,folderLabel,handle,assignee,detail,onOpen,completion,pendingConfirmations=NO_PENDING_CONFIRMATIONS,variant="default",summaryNumberTemplate,summaryRowWrapper}: {
  card:Card;folderLabel?:string;handle?:ReactNode;assignee?:SessionSummary;detail?:CardDetail;
  onOpen():void;completion?:{pending:boolean;onComplete():void};
- variant?:"default"|"rail";
- unread?:boolean; selected?:boolean; sessions?:readonly SessionSummary[];
+ variant?:"default"|"summary";
+ summaryNumberTemplate?:string;
+ summaryRowWrapper?:SummaryRowWrapper;
  pendingConfirmations?:Readonly<Record<number,boolean>>;
 }) {
  const {t}=useTranslation();
+ const summaryTitleRef=useRef<HTMLSpanElement>(null);
  const nodeId=assignee?.nodeId??card.nodeId,agentId=assignee?.agentId??card.assigneeAgentId;
  const resolvePortrait=useAgentPortraitUrlResolver();
  const portrait=assignee?.agentPortraitUrl??(resolvePortrait(agentId)||null);
  const name=resolveCardAssigneeName(card,assignee)??t("cards.unassigned");
  const dependency=cardDependencyNotice(card,t);
- if(variant==="rail") {
-  const active=sessions.filter(session=>session.cardId===card.id&&session.status==="running");
-  const missing=card.status==="running"&&active.length===0;
-  const children=active.filter(session=>session.agentSessionId!==card.assigneeSessionId).length;
-  const nowText=card.now?.turn==="user"&&card.now.ask?.trim()?card.now.ask:card.now?.text;
-  const text=nowText?.trim()?nowText:dependency?.text;
-  const warning=missing||(!nowText?.trim()&&dependency?.tone==="error");
-  const railNode=card.assigneeAgent?.nodeId??card.nodeId;
-  const model=card.assigneeAgent?.modelLabel??card.modelPreset;
-  const railPortrait=card.assigneeAgent?.portraitUrl??portrait;
-  return <button type="button" className={`outline-none focus-visible:ring-2 focus-visible:ring-ring v3-card-rail-row${selected?" is-active":""}`} data-card-id={card.id} aria-label={t("cards.openNamedCard",{title:card.title})} onClick={onOpen}>
-   <span className="v3-card-rail-avatar"><ProfileAvatar role="assistant" hasPortrait={Boolean(railPortrait)} portraitUrl={railPortrait} fallbackEmoji={card.assigneeKind==="human"?"👤":"🤖"}/>{unread?<span className="v3-card-unread-dot" data-unread role="img" aria-label={t("persistent.rail.unread")}/>:null}</span>
-   <span className="v3-card-rail-content"><span className="v3-card-rail-heading">{card.number!=null?<span className="v3-card-rail-number">#{card.number}</span>:null}<StatusChip label={cardStatusLabel(card,t)} tone={cardStatusTone(card)}/><span className="v3-card-rail-title">{card.title}</span></span>
-    {text?.trim()?<span className={`v3-card-rail-now${warning?" is-warning":""}`}>{text}</span>:null}
-    {(railNode||model||missing||children>0)?<span className="v3-card-rail-chips">{railNode?<StatusChip label={railNode}/>:null}{model?<StatusChip label={model}/>:null}{missing?<StatusChip label={t("persistent.rail.noActiveSession")} tone="review"/>:children>0?<StatusChip label={t("persistent.rail.children",{count:children})}/>:null}</span>:null}
-   </span>
+ if(variant==="summary") {
+  const hasNumber=card.number!==undefined&&card.number!==null;
+  const hasAssignee=card.assigneeKind!==null&&Boolean(agentId||card.assigneeUserId);
+  const row=<button type="button" className="v3-card-summary-row" data-card-id={card.id} data-has-number={hasNumber||undefined}
+   data-has-assignee={hasAssignee||undefined} aria-label={t("cards.openNamedCard",{title:card.title})} onClick={onOpen}>
+   {hasNumber?<span className="v3-card-summary-number-slot"><span className="v3-card-summary-number-reserve" aria-hidden="true">{summaryNumberTemplate??`#${card.number}`}</span><span className="v3-card-summary-number">#{card.number}</span></span>:null}
+   <span className="v3-card-summary-heading"><span ref={summaryTitleRef} className="v3-card-summary-title">{card.title}</span>{dependency?.tone==="error"?<TriangleAlert className="v3-card-summary-alert h-4 w-4 text-destructive" aria-label={dependency.text}/>:null}</span>
+   {hasAssignee?<span className="v3-card-summary-avatar"><ProfileAvatar role="assistant" hasPortrait={Boolean(portrait)} portraitUrl={portrait} fallbackEmoji={card.assigneeKind==="human"?"👤":"🤖"}/></span>:null}
   </button>;
+  return summaryRowWrapper ? summaryRowWrapper(row,summaryTitleRef) : row;
  }
  const latestReport=detail?.reports.reduce((latest,report)=>!latest||report.createdAt>latest.createdAt?report:latest,detail.reports[0]);
  const latestComment=detail?.comments?.reduce((latest,comment)=>!latest||comment.createdAt>latest.createdAt?comment:latest,detail.comments[0]);
