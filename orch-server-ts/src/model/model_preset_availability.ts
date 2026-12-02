@@ -409,8 +409,7 @@ export function resolvePresetAvailability(
   if (!exhausted) return availablePreset(base, false);
   return {
     ...base,
-    // Exhausted subscription quota is display information; paid credits may still run.
-    available: true,
+    available: preset.usage_provider !== "opencode_go",
     reason: "quota_exhausted",
     reason_label: quotaReasonLabel(exhausted),
     reason_window: quotaWindow(exhausted.window),
