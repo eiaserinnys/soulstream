@@ -941,9 +941,9 @@ state "한도 재개 예약" as sessionReservation {
 | src/usage/provider_usage_wire.ts | 1 | 0 | 0 | 공급자 오류·사용 상태. |
 | src/usage/session_statistics_normalizer.ts | 0 | 1 | 0 | 공급자 오류·사용 상태. |
 | src/usage/session_statistics_usage_candidates.ts | 2 | 0 | 0 | 공급자 오류·사용 상태. |
-| src/usage/usage_summary_service.ts | 4 | 0 | 0 | 공급자 오류·사용 상태. |
+| src/usage/usage_summary_service.ts | 5 | 0 | 0 | 공급자 오류·사용 상태. |
 
-파일 85개, 비교 90줄, 목록 27줄, SQL 61줄이다.
+파일 85개, 비교 91줄, 목록 27줄, SQL 61줄이다.
 
 ## 다시 만들기
 
