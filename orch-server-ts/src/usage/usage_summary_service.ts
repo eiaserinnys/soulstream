@@ -11,6 +11,7 @@ import { supportsAgentLogin, supportsClaudeAccountPool } from "../node/registry_
 import {
   getProviderLimitRejection,
   observeProviderExecution,
+  reconcileProviderLimitRejection,
   type ProviderExecutionEvent,
   type ProviderLimitProvider,
   type ProviderLimitRejection,
@@ -227,11 +228,13 @@ export class UsageSummaryService {
       const previous = state.snapshot;
       let snapshot: ProviderUsageSnapshot;
       let fetchedAt: string;
+      let fetchedCodex: ProviderLimits;
       if (previous === null) {
         snapshot = this.antigravityEnabled()
           ? await this.fetchNodeSnapshot(nodeId)
           : await this.fetchSnapshotWithoutAntigravity(node);
         fetchedAt = this.now().toISOString();
+        fetchedCodex = snapshot.providers.codex;
         for (const provider of USAGE_SUMMARY_PROVIDER_NAMES) {
           if (snapshot.providers[provider].status !== "error") {
             state.providerFetchedAt[provider] = fetchedAt;
@@ -246,6 +249,7 @@ export class UsageSummaryService {
             : Promise.resolve(previous.providers.antigravity),
         ]);
         fetchedAt = this.now().toISOString();
+        fetchedCodex = codex;
         const fresh = { claude, codex, antigravity };
         const providers = { ...previous.providers };
         for (const provider of ["claude", "codex", "antigravity"] as const) {
@@ -259,6 +263,7 @@ export class UsageSummaryService {
         };
       }
       state.snapshot = snapshot;
+      this.reconcileCodexRejection(nodeId, fetchedCodex, fetchedAt);
       state.disconnectedSince = null;
       this.collectedAt = fetchedAt;
       this.notifyCollected();
@@ -421,6 +426,7 @@ export class UsageSummaryService {
         },
       };
       state.snapshot = snapshot;
+      this.reconcileCodexRejection(node.nodeId, fresh.get("codex"), cycleStartedAt);
       if (failedProviders.length > 0) {
         const reasons = failedProviders.join(", ");
         this.onWarning(
@@ -433,6 +439,22 @@ export class UsageSummaryService {
     }));
     this.collectedAt = this.now().toISOString();
     this.notifyCollected();
+  }
+
+  private reconcileCodexRejection(
+    nodeId: string,
+    codex: ProviderLimits | undefined,
+    fetchedAt: string,
+  ): void {
+    if (codex === undefined || codex.status === "error") return;
+    reconcileProviderLimitRejection({
+      memory: this.providerLimitRejections,
+      sharedAccountGroups: this.sharedAccountGroups,
+      nodeId,
+      provider: "codex",
+      snapshot: { quotas: codex.quotas, observedAt: codex.observedAt ?? fetchedAt },
+      now: this.now(),
+    });
   }
 
   private notifyCollected(): void {

@@ -546,6 +546,48 @@ describe("UsageSummaryService", () => {
     expect(service.getLimitRejection("node-a", "codex")).toEqual(rejection);
     expect(service.getLimitRejection("node-b", "codex")).toEqual(rejection);
   });
+
+  it.each([
+    { outcome: "clears", resetAt: "2026-07-27T10:00:00.000Z", remainingPercent: 100, kept: false },
+    { outcome: "keeps", resetAt: "2026-07-23T10:00:01.000Z", remainingPercent: 0, kept: true },
+  ])("$outcome a Codex rejection after observing the seven-day window", async ({ resetAt, remainingPercent, kept }) => {
+    const response = successResponse(10);
+    Object.assign(response.data.providers.codex, {
+      ...limits(100 - remainingPercent, null, [{
+        id: "codex:seven_day",
+        label: "seven_day",
+        window: "seven_day",
+        model: null,
+        remainingPercent,
+        resetAt: Date.parse(resetAt) / 1_000,
+      }]),
+      observedAt: "2026-07-20T11:00:00.000Z",
+    });
+    const service = new UsageSummaryService({
+      registry: fakeRegistry(["node-a"]),
+      bridge: { sendPendingCommand: vi.fn(async () => response) } as unknown as UsageSummaryBridge,
+      pollIntervalMs: 300_000,
+      sharedAccountGroups: [],
+      now: () => new Date("2026-07-20T11:00:00.000Z"),
+    });
+    service.observeProviderExecution({
+      nodeId: "node-a",
+      eventType: "error",
+      payload: {
+        type: "error",
+        error_code: "codex_usage_limit_exceeded",
+        rate_limit_type: "seven_day",
+        resets_at: "2026-07-23T10:00:00.000Z",
+      },
+      createdAt: "2026-07-20T10:00:00.000Z",
+    });
+    const rejection = service.getLimitRejection("node-a", "codex");
+    expect(rejection).not.toBeNull();
+
+    await service.collectOnce();
+
+    expect(service.getLimitRejection("node-a", "codex")).toEqual(kept ? rejection : null);
+  });
   it("fans out to connected nodes in parallel and projects remaining percentages", async () => {
     const pending = new Map<string, (value: unknown) => void>();
     const registry = fakeRegistry(["node-b", "node-a"]);
