@@ -90,6 +90,29 @@ function expectWrites(prompt: string) {
 }
 
 describe("account switch continuation receipt", () => {
+  it("keeps the parent Agent and excludes sidechain calls and results from the receipt", async () => {
+    const events: ClaudeClientEvent[] = [
+      { type: "tool_start", toolName: "mcp__soulstream__create_agent_session", toolUseId: "create", toolInput: {} },
+      { type: "tool_result", toolUseId: "create", result: '{"agent_session_id":"child-123"}' },
+      { type: "tool_start", toolName: "Agent", toolUseId: "agent-1", toolInput: { prompt: "조사" } },
+      ...Array.from({ length: 25 }, (_, index): ClaudeClientEvent[] => [
+        { type: "tool_start", toolName: "Bash", toolUseId: `child-${index}`, parentToolUseId: "agent-1", toolInput: { command: `child-command-${index}` } },
+        { type: "tool_result", toolUseId: `child-${index}`, result: `child-result-${index}` },
+      ]).flat(),
+      { type: "tool_result", toolUseId: "agent-1", result: "조사 완료" },
+    ];
+    const harness = makeHarness(events, true);
+    await harness.run("turn-1");
+    await harness.run("turn-2");
+    const prompt = harness.attempts[0]!.prompt;
+    expect(prompt).toContain("agent_session_id=child-123");
+    expect(prompt).toContain("결과 받음: Agent");
+    expect(prompt).toContain("조사 완료");
+    expect(prompt).not.toContain("child-command");
+    expect(prompt).not.toContain("child-result");
+    expect(prompt).not.toContain("생략");
+  });
+
   it("includes this execution's writes on resume, excluding reads and earlier executions", async () => {
     const harness = makeHarness(writeEvents, true);
     await harness.run("turn-1");

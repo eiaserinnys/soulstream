@@ -759,7 +759,8 @@ export class ClaudeEngineAdapter
 
         for await (const clientEvent of events) {
           this.trackInputRequest(clientEvent);
-          if (clientEvent.type === "tool_start" && isContinuationWrite(clientEvent.toolName)) {
+          if (clientEvent.type === "tool_start" && !clientEvent.parentToolUseId
+            && isContinuationWrite(clientEvent.toolName)) {
             const write: ContinuationWrite = {
               toolName: clientEvent.toolName,
               input: clientEvent.toolInput ?? {},

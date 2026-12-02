@@ -4,11 +4,29 @@ import { describe, expect, it } from "vitest";
 import { ClaudeSdkEventMapper } from
   "../../src/engine/claude_sdk_event_mapper.js";
 import { claudeEngineEventMetadata } from "../../src/engine/claude_adapter.js";
+import { mapClaudeClientEvent } from "../../src/engine/claude_event_mapper.js";
 import { ClaudeRuntimeState } from
   "../../src/engine/claude_sdk_runtime_state.js";
 import { assertRunnerJsonValue } from "../../src/runner/frame_protocol.js";
 
 describe("ClaudeSdkEventMapper runner JSON contract", () => {
+  it("includes the parent tool ID on tool starts from sidechain assistant messages", () => {
+    const mapper = new ClaudeSdkEventMapper(new ClaudeRuntimeState());
+    const events = mapper.mapSdkMessage(asSdkMessage({
+      type: "assistant",
+      parent_tool_use_id: "agent-1",
+      message: { content: [{ type: "tool_use", id: "child-bash", name: "Bash", input: { command: "pwd" } }] },
+    }));
+
+    expect(events).toContainEqual(expect.objectContaining({
+      type: "tool_start", toolUseId: "child-bash", parentToolUseId: "agent-1",
+    }));
+    expect(mapClaudeClientEvent(events[0]!)[0]).toMatchObject({
+      type: "tool_start", tool_use_id: "child-bash", tool_name: "Bash", tool_input: { command: "pwd" },
+    });
+    expect(mapClaudeClientEvent(events[0]!)[0]).not.toHaveProperty("parentToolUseId");
+  });
+
   it("omits every absent rate-limit field from the live incident shape", () => {
     const mapper = new ClaudeSdkEventMapper(new ClaudeRuntimeState());
 
