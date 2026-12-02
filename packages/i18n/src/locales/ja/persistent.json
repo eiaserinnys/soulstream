@@ -183,5 +183,9 @@
   "machineClosed": {
     "title": "機械確認で完了",
     "toggle": "機械確認で完了 {{count, number}}件を{{action}}"
+  },
+  "rail": {
+    "markAllRead": "すべて既読",
+    "unread": "未確認"
   }
 }

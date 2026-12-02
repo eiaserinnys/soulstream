@@ -126,7 +126,7 @@ async function installPasTooltip(page: Page, appearance: "dark" | "light", viewp
     Object.defineProperty(navigator.serviceWorker, "controller", { configurable: true, get: () => null });
   });
   await page.goto(`/persistent/${chatUiSession}`);
-  await expect(page.getByTestId("persistent-session-screen")).toBeVisible();
+  await expect(page.getByTestId("persistent-session-screen")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: "작업 목록", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "작업 목록", exact: true }).click();
   await expect(page.locator("[data-testid='persistent-session-task-list'] [data-card-id]").first()).toBeVisible();

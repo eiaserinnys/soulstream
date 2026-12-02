@@ -183,5 +183,9 @@
   "machineClosed": {
     "title": "기계 확인으로 끝남",
     "toggle": "기계 확인으로 끝남 {{count, number}}개 {{action}}"
+  },
+  "rail": {
+    "markAllRead": "모두 읽음",
+    "unread": "미확인"
   }
 }

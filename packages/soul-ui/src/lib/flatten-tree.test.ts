@@ -1291,3 +1291,12 @@ describe("extractEventId — node ID 끝자리 숫자 추출 (H-1 정본)", () =
     expect(extractEventId("user-msg-0")).toBe(0);
   });
 });
+
+it("hides only card status timeline rows when requested", () => {
+  const line = (status: string, cardId: string | null, id: number) => makeRawEventNode("report_timeline", id, {
+    line: { line_key: cardId ? `card:${cardId}` : `report:${id}`, status, title: `줄 ${id}`, detail: "내용", card_id: cardId, card_number: cardId ? 42 : null },
+  });
+  const tree = makeSession([line("running", "c1", 1), line("question", "c1", 2), line("report", "c1", 3), line("report", null, 4)]);
+  expect(flattenTree(tree, { text: koText }).map(m => m.reportTimeline?.title)).toEqual(["줄 1", "줄 2", "줄 3", "줄 4"]);
+  expect(flattenTree(tree, { text: koText, hideCardStatusTimelineRows: true }).map(m => m.reportTimeline?.title)).toEqual(["줄 2", "줄 3", "줄 4"]);
+});

@@ -10,12 +10,12 @@ const { getSession, setDisplaySettings, settingsState } = vi.hoisted(() => ({
   setDisplaySettings: vi.fn(),
   settingsState: { current: null as {sessionId:string} | null },
 }));
-const { deckProps } = vi.hoisted(() => ({ deckProps: { current: null as Record<string, any> | null } }));
+const { deckProps, chatProps } = vi.hoisted(() => ({ deckProps: { current: null as Record<string, any> | null }, chatProps: { current: null as Record<string, any> | null } }));
 
 vi.mock("@seosoyoung/soul-ui", async () => {
   const React = await import("react");
   return {
-    ChatView: () => React.createElement("div", { "data-testid": "chat-view" }),
+    ChatView: (props: Record<string, any>) => { chatProps.current = props; return React.createElement("div", { "data-testid": "chat-view" }); },
     ReportTimelineRowProvider: ({ children }: { children: ReactNode }) => React.createElement("div", { "data-testid": "report-timeline-provider" }, children),
     useDashboardStore: Object.assign((selector: (state: { setPersistentSessionDisplaySettings: typeof setDisplaySettings }) => unknown) => selector({ setPersistentSessionDisplaySettings: setDisplaySettings, persistentReports: {}, persistentReportMachineClosed: {}, persistentSessionDisplaySettings: settingsState.current } as any), {
       getState: () => ({ persistentReports: {}, persistentReportMachineClosed: {}, persistentSessionDisplaySettings: settingsState.current, setPersistentReport: vi.fn() }),
@@ -58,6 +58,7 @@ describe("PersistentSessionChatView", () => {
 
     act(() => root?.render(<PersistentSessionChatView sessionId="pas-1" />));
     expect(host?.querySelector('[data-testid="chat-view"]')).not.toBeNull();
+    expect(chatProps.current?.hideCardStatusTimelineRows).toBeUndefined();
     expect(host?.querySelector('[data-testid="report-timeline-provider"]')).not.toBeNull();
     expect(getSession).toHaveBeenCalledWith("pas-1");
     expect(setDisplaySettings).toHaveBeenNthCalledWith(1, "pas-1", null);
@@ -88,6 +89,7 @@ describe("PersistentSessionChatView", () => {
     act(() => root?.render(<PersistentSessionChatView sessionId="pas-inline" showReport loadDisplaySettings={false} />));
     expect(host?.querySelector('[data-testid="chat-view"]')).not.toBeNull();
     expect(host?.querySelector('[data-testid="report-deck"]')).not.toBeNull();
+    expect(chatProps.current?.hideCardStatusTimelineRows).toBe(true);
     expect(getSession).not.toHaveBeenCalled();
     expect(setDisplaySettings).not.toHaveBeenCalled();
   });

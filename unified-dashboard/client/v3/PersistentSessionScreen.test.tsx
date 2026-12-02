@@ -11,12 +11,12 @@ import { PersistentSessionScreen } from './PersistentSessionScreen';
 import { useCardNavigation } from './card-navigation';
 import { DashboardInternalLinks } from './DashboardInternalLinks';
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const mocks = vi.hoisted(() => ({ list: vi.fn(), fetchSessions: vi.fn(), provider: vi.fn(), navigate: vi.fn(), get: vi.fn(), update: vi.fn(), bootstrap: vi.fn(), admin: false, cardRequest: vi.fn(), usage: vi.fn(), usageRetry: vi.fn(), sync: true, streamStatus: 'connected', reconnect: vi.fn(), usageSummary: null as UsageSummarySnapshot | null }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), fetchSessions: vi.fn(), provider: vi.fn(), navigate: vi.fn(), get: vi.fn(), update: vi.fn(), bootstrap: vi.fn(), admin: false, email: 'test@example.com', cardRequest: vi.fn(), usage: vi.fn(), usageRetry: vi.fn(), sync: true, streamStatus: 'connected', reconnect: vi.fn(), usageSummary: null as UsageSummarySnapshot | null }));
 const geometry = vi.hoisted(() => ({ value: null as any }));
 vi.mock('./use-persistent-session-geometry',()=>({usePersistentSessionGeometry:()=>geometry.value}));
 vi.mock('@seosoyoung/soul-ui', async () => {
  const real = await vi.importActual<typeof import('@seosoyoung/soul-ui')>('@seosoyoung/soul-ui');
- return { ...real, LiquidGlassProvider: ({children}:any) => children, useAuth: () => ({ user:{email:'test@example.com',isAdmin:mocks.admin},refreshAuthStatus:vi.fn() }), useUserPreferencesSync:vi.fn(), useInitialCatalogLoad:vi.fn(), useSessionProvider:(o:any)=> {mocks.provider(o);return {status:mocks.streamStatus,reconnect:mocks.reconnect,synchronizedSessionKey:mocks.sync ? o.sessionKey : null}}, initTheme:vi.fn() };
+ return { ...real, LiquidGlassProvider: ({children}:any) => children, useAuth: () => ({ user:{email:mocks.email,isAdmin:mocks.admin},refreshAuthStatus:vi.fn() }), useUserPreferencesSync:vi.fn(), useInitialCatalogLoad:vi.fn(), useSessionProvider:(o:any)=> {mocks.provider(o);return {status:mocks.streamStatus,reconnect:mocks.reconnect,synchronizedSessionKey:mocks.sync ? o.sessionKey : null}}, initTheme:vi.fn() };
 });
 vi.mock('../lib/persistent-sessions',()=>({createPersistentSessionsApi:()=>({list:mocks.list,get:mocks.get,update:mocks.update,bootstrap:mocks.bootstrap})}));
 vi.mock('../providers',()=>({orchestratorSessionProvider:{fetchSessions:mocks.fetchSessions}}));
@@ -67,7 +67,7 @@ const usageNode=(nodeId:string,claude:number|null,codex:number|null,fable=false)
 const usageSummaryFixture:UsageSummarySnapshot={generatedAt:'2026-10-13T08:00:00.000Z',collectedAt:null,nodes:[usageNode('node-1',73,38,true),usageNode('node-2',61,42),usageNode('node-3',null,null)]};
 const session=(id:string)=>({session_id:id,display_name:id,persistent:true,node_id:'node-1',settings:{default_model:{model_preset:null},show_character:true}});
 const currentProviderOptions=()=>mocks.provider.mock.calls.slice(-2).map(([options]:any[])=>options as any);
-beforeEach(()=>{vi.clearAllMocks();mocks.sync=true;mocks.streamStatus='connected';resizeTo(1024);mediaListeners=[];vi.stubGlobal('matchMedia',(query:string)=>({get matches(){return mediaMatches(query);},media:query,addEventListener:(_event:string,listener:(event:{matches:boolean})=>void)=>mediaListeners.push({query,listener}),removeEventListener:(_event:string,listener:(event:{matches:boolean})=>void)=>{mediaListeners=mediaListeners.filter(item=>item.listener!==listener);}}));localStorage.clear();mocks.admin=false;mocks.usageSummary=usageSummaryFixture;useDashboardStore.getState().setActiveSession(null);useCardStore.getState().reset();useCardNavigation.getState().close();host=document.createElement('div');document.body.append(host);root=createRoot(host);mocks.fetchSessions.mockImplementation(async(o:any)=>({sessions:o.sessionIds.map((id:string)=>({agentSessionId:id,nodeId:'node-1',title:id}))}));});
+beforeEach(()=>{vi.clearAllMocks();mocks.sync=true;mocks.streamStatus='connected';resizeTo(1024);mediaListeners=[];vi.stubGlobal('matchMedia',(query:string)=>({get matches(){return mediaMatches(query);},media:query,addEventListener:(_event:string,listener:(event:{matches:boolean})=>void)=>mediaListeners.push({query,listener}),removeEventListener:(_event:string,listener:(event:{matches:boolean})=>void)=>{mediaListeners=mediaListeners.filter(item=>item.listener!==listener);}}));localStorage.clear();mocks.admin=false;mocks.email='test@example.com';mocks.usageSummary=usageSummaryFixture;useDashboardStore.getState().setActiveSession(null);useCardStore.getState().reset();useCardNavigation.getState().close();host=document.createElement('div');document.body.append(host);root=createRoot(host);mocks.fetchSessions.mockImplementation(async(o:any)=>({sessions:o.sessionIds.map((id:string)=>({agentSessionId:id,nodeId:'node-1',title:id}))}));});
 afterEach(()=>{act(()=>root.unmount());host.remove();geometry.value=null;vi.unstubAllGlobals();});
 async function mount(id?:string){await act(async()=>{root.render(<DashboardInternalLinks><PersistentSessionScreen sessionId={id}/></DashboardInternalLinks>);});}
 it('keeps the target frame isolated while list and session summary load in sequence',async()=>{
@@ -404,4 +404,30 @@ it('keeps a report that changed while the visible refetch was pending',async()=>
  act(()=>useDashboardStore.getState().setPersistentReport('one',[reportEntry('cq_Y')]));
  await act(async()=>{release({sessions:[{...one,persistent_report:[]}]});await new Promise(resolve=>setTimeout(resolve,0));});
  expect(useDashboardStore.getState().persistentReports.one).toMatchObject([{key:'cq_Y'}]);
+});
+
+it('shows unread task dots, preserves them across remount, and clears on open or mark all', async()=>{
+ mocks.email='unread@example.com';
+ const {reviewCard}=await import('./components-review-fixtures');
+ const cards=[{...reviewCard,id:'unread-a',title:'변경 카드 A',status:'running',statusChangedAt:'2026-01-02T00:00:00.000Z'}, {...reviewCard,id:'unread-b',title:'변경 카드 B',status:'running',statusChangedAt:'2026-01-02T00:00:00.000Z'}];
+ localStorage.setItem('soulstream:card-status-seen:v1:unread@example.com',JSON.stringify({baseline:'2026-01-01T00:00:00.000Z',seen:{}}));
+ mocks.cardRequest.mockResolvedValue({cards});mocks.list.mockResolvedValue({sessions:[session('one')]});
+ await mount('one');
+ const toggle=()=>host.querySelector('.persistent-session-task-toggle');
+ expect(toggle()?.querySelector('.v3-card-unread-dot')).not.toBeNull();
+ await act(async()=>host.querySelector<HTMLButtonElement>('[aria-label="작업 목록"]')!.click());
+ expect(host.querySelectorAll('[data-card-id] .v3-card-unread-dot')).toHaveLength(2);
+ await act(async()=>root.unmount());root=createRoot(host);await mount('one');
+ expect(toggle()?.querySelector('.v3-card-unread-dot')).not.toBeNull();
+ await act(async()=>host.querySelector<HTMLButtonElement>('[aria-label="작업 목록"]')!.click());
+ await act(async()=>host.querySelector<HTMLButtonElement>('[data-card-id="unread-a"]')!.click());
+ expect(host.querySelector('[aria-label="모두 읽음"]')).toBeNull();
+ expect(JSON.parse(localStorage.getItem('soulstream:card-status-seen:v1:unread@example.com')!).seen['unread-a']).toBeTruthy();
+ await act(async()=>host.querySelector<HTMLButtonElement>('[aria-label="작업 목록으로"]')!.click());
+ expect(host.querySelectorAll('[data-card-id] .v3-card-unread-dot')).toHaveLength(1);
+ const markAll=host.querySelector<HTMLButtonElement>('[aria-label="모두 읽음"]')!;
+ markAll.focus();
+ await act(async()=>markAll.click());
+ expect(document.activeElement).toBe(host.querySelector('[aria-label="작업 목록 닫기"]'));
+ expect(host.querySelectorAll('.v3-card-unread-dot')).toHaveLength(0);
 });
