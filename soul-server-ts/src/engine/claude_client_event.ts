@@ -19,6 +19,7 @@ export type ClaudeClientEvent =
       toolName: string;
       toolInput?: Record<string, unknown>;
       toolUseId?: string | null;
+      parentToolUseId?: string;
       timestamp?: number;
     }
   | {

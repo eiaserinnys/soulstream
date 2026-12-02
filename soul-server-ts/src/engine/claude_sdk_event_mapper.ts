@@ -242,6 +242,7 @@ export class ClaudeSdkEventMapper {
       }
       if (record.type === "tool_use") {
         const toolUseId = asString(record.id) ?? null;
+        const parentToolUseId = asString(message.parent_tool_use_id);
         const toolName = asString(record.name) ?? "tool";
         if (toolUseId) this.toolNamesById.set(toolUseId, toolName);
         if (toolUseId) this.parentIngressScopes.recordMessageToolScope(toolUseId, message);
@@ -252,6 +253,7 @@ export class ClaudeSdkEventMapper {
           toolName,
           toolInput,
           toolUseId,
+          ...(parentToolUseId ? { parentToolUseId } : {}),
         });
         events.push(...makeModeEventsFromToolUse(toolName, toolUseId, toolInput));
       }
