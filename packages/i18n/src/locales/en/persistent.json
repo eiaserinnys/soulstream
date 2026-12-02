@@ -183,17 +183,5 @@
   "machineClosed": {
     "title": "Closed by machine checks",
     "toggle": "{{action}} {{count, number}} closed by machine checks"
-  },
-  "rail": {
-    "groups": {
-      "attention": "Needs approval",
-      "running": "In progress",
-      "waiting": "Waiting and to do",
-      "archived": "On hold and resolved"
-    },
-    "markAllRead": "Mark all read",
-    "children": "Subtasks {{count}}",
-    "noActiveSession": "No active session",
-    "unread": "Unread"
   }
 }
