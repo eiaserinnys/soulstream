@@ -673,6 +673,7 @@ function nodeToMessage(node: EventTreeNode, options: FlattenTreeOptions): ChatMe
 
     case "report_timeline": {
       const n = node as ReportTimelineNode;
+      if (options.includePersistentTurnUsage && n.line.card_id) return null;
       return {
         id: n.id,
         role: "system",

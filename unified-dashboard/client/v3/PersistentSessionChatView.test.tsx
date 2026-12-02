@@ -4,6 +4,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PersistentSessionChatView } from "./PersistentSessionChatView";
+import { flattenTree } from "@seosoyoung/soul-ui/lib/flatten-tree";
 
 const { getSession, setDisplaySettings, settingsState } = vi.hoisted(() => ({
   getSession: vi.fn(),
@@ -123,4 +124,11 @@ describe("PersistentSessionChatView", () => {
     expect(host?.querySelector('[data-testid="report-deck"]')).not.toBeNull();
     expect(setDisplaySettings).not.toHaveBeenCalledWith('listed',null);
   });
+});
+
+it("filters card timeline rows while retaining non-card reports", () => {
+  const row = (id: string, cardId: string | null) => ({ id, type: "report_timeline", content: "", completed: true, children: [], line: { line_key: id, card_id: cardId, title: id, status: "report" } });
+  const root = { id: "root", type: "session", content: "", completed: false, children: [row("card-row", "card-1"), row("report-row", null)] };
+  const messages = flattenTree(root as any, { includePersistentTurnUsage: true });
+  expect(messages.map(message => message.id)).toEqual(["report-row"]);
 });

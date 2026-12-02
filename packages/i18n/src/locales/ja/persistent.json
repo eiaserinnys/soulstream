@@ -183,5 +183,17 @@
   "machineClosed": {
     "title": "機械確認で完了",
     "toggle": "機械確認で完了 {{count, number}}件を{{action}}"
+  },
+  "rail": {
+    "groups": {
+      "attention": "承認待ち",
+      "running": "進行中",
+      "waiting": "待機・予定",
+      "archived": "保留・処理済み"
+    },
+    "markAllRead": "すべて既読",
+    "children": "下位 {{count}}",
+    "noActiveSession": "実行中のセッションなし",
+    "unread": "未確認"
   }
 }

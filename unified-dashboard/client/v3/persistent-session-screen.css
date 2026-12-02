@@ -2,7 +2,7 @@
 .persistent-session-screen,
 .persistent-session-weekly-usage-review-sample,
 .v3-persistent-task-review {
-  --pas-list-width: 264px;
+  --pas-list-width: 320px;
   --pas-task-panel-width: var(--pas-list-width);
   --pas-task-scroll-inset: var(--v3-space-2);
 }
@@ -76,9 +76,6 @@
 .persistent-session-task-head h2 { font: var(--v3-type-body) var(--v3-font-family); }
 .persistent-session-task-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: var(--pas-task-scroll-inset); }
 .persistent-session-task-scroll::-webkit-scrollbar { display: none; }
-@media (min-width: 1101px) {
-  .persistent-session-screen { --pas-task-panel-width: min(var(--pas-list-width), calc((100% - var(--pas-main-width)) / 2 - var(--v3-space-8) - var(--v3-space-4))); }
-}
 @media (min-width: 768px) {
   .persistent-session-screen.has-session-files {
     --pas-files-width: min(calc(var(--v3-space-8) * 12), calc(100% - var(--pas-main-min-width) - var(--v3-space-8) * 2 - var(--v3-space-4)));
@@ -103,11 +100,12 @@
   .persistent-session-task-toggle { top: calc(var(--pas-header-height) + var(--v3-space-2)); right: var(--pas-task-toggle-right); }
   .persistent-session-tasks { top: calc(var(--pas-header-height) + var(--v3-space-2)); right: 0; left: 0; width: auto; padding-inline: var(--v3-space-5); background: var(--persistent-session-paper); }
 }
-@media (min-width: 1101px) and (max-width: 1250px) {
-  .persistent-session-screen { --pas-main-width: 480px; --pas-list-width: 240px; }
+@media (min-width: 768px) {
+  .persistent-session-screen:not(.has-session-files) .persistent-session-main { width: min(var(--pas-main-width), calc(100% - var(--pas-task-panel-width) - var(--v3-space-8) * 3)); margin-inline-start: calc((100% - var(--pas-task-panel-width) - var(--v3-space-8) * 2 - min(var(--pas-main-width), 100% - var(--pas-task-panel-width) - var(--v3-space-8) * 3)) / 2); margin-inline-end: 0; }
+  .persistent-session-task-toggle, .persistent-session-task-close { display: none; }
 }
-@media (min-width: 768px) and (max-width: 1100px) {
-  .persistent-session-screen { --pas-main-width: clamp(var(--pas-main-min-width), calc(100vw - 420px), 500px); --pas-list-width: clamp(160px, calc((100vw - var(--pas-main-width)) / 2 - 40px), 240px); }
+@media (max-width: 767px) {
+  .persistent-session-card-rail:not(.is-open) { display: none; }
 }
 /* Empty history has no Virtuoso flex child; retain the same composer seat. */
 .persistent-session-main [data-slot="chat-root"] > [data-testid="chat-input"] { margin-top: auto; }
