@@ -35,12 +35,15 @@ it("shows and confirms item evidence after the timeline in work history",async()
  useCardStore.setState({byId:{inherit:current},details:{inherit:{...detail,card:current}},confirmItem});
  await render();
  const panel=container.querySelector<HTMLElement>('[data-card-tab-panel="comments"]')!;
- const list=panel.querySelector<HTMLElement>('[data-testid="card-check-items"]')!;
- expect(panel.textContent).toContain("항목 8 결과");
- expect(panel.querySelector('[data-evidence-type="image"] img')).not.toBeNull();
- expect(panel.lastElementChild?.contains(list)).toBe(true);
- expect(panel.textContent!.indexOf("커멘트 본문")).toBeLessThan(panel.textContent!.indexOf("항목 8 결과"));
- await act(()=>panel.querySelector<HTMLElement>('[data-item-id="8"] [role="checkbox"]')!.click());
+ const strip=panel.querySelector<HTMLElement>('[data-testid="card-evidence-strip"]')!;
+ expect(panel.querySelector('[data-testid="card-check-items"]')).toBeNull();
+ expect(strip.querySelector('[data-evidence-item="8"] [data-evidence-type="image"] img')).not.toBeNull();
+ expect(panel.lastElementChild).toBe(strip);
+ expect(panel.textContent!.indexOf("커멘트 본문")).toBeLessThan(panel.textContent!.indexOf("확인 항목 8"));
+ await tab("확인 항목");
+ const items=container.querySelector<HTMLElement>('[data-card-tab-panel="items"]')!;
+ expect(items.textContent).toContain("항목 8 결과");
+ await act(()=>items.querySelector<HTMLElement>('[data-item-id="8"] [role="checkbox"]')!.click());
  expect(confirmItem).toHaveBeenCalledWith("inherit",8,true,expect.any(Function));
 });
 it("항목이 있는 카드도 작업 이력부터 연다", async()=>{
@@ -156,7 +159,7 @@ it("opens work history when items arrive and keeps the four tab order",async()=>
  expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("작업 이력");
  expect([...container.querySelectorAll('[role="tab"]')].map(button=>button.textContent?.replace(/\d+/g,"").trim())).toEqual(["작업 이력","확인 항목","세션","노트"]);
  expect(container.querySelector('[data-item-display="doing"]')).not.toBeNull();
- expect(container.querySelector('[data-now-view="current"]')).not.toBeNull();
+ expect(container.querySelector('[data-testid="card-now-panel"]')).toBeNull();
  await tab("노트");
  expect(container.querySelector('[data-card-tab-panel="notes"]')?.textContent).toContain("앞선 노트 1건");
  await act(()=>container.querySelector<HTMLButtonElement>('.v3-card-note-more')!.click());

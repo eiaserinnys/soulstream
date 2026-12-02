@@ -316,8 +316,7 @@ function measureList(detail:ReturnType<Page["getByTestId"]>) {
   const rows=[...list.querySelectorAll<HTMLElement>(".v3-card-dependency-row")];
   const rects=rows.map(row=>row.getBoundingClientRect());
   const head=rect(".v3-card-dependencies .v3-detail-section-head")!;
-  const now=rect(".v3-card-now-panel");
-  const next=now??rect('.v3-card-tabs [role="tab"]')!;
+  const next=rect('.v3-card-tabs [role="tab"]')!;
   const dock=root.querySelector<HTMLElement>(".v3-card-comment-dock")!;
   const dockRight=dock.getBoundingClientRect().right-parseFloat(getComputedStyle(dock).paddingRight);
   const close=rect("[data-card-close]")!,action=rect(".v3-folder-header-actions > .dashboard-icon-cap:last-child")!;
@@ -325,21 +324,21 @@ function measureList(detail:ReturnType<Page["getByTestId"]>) {
   const first=rects[0]!;
   return {capped:Boolean(viewport),rowCount:rows.length,rowHeight,gap,paddingTop:parseFloat(getComputedStyle(scroller).paddingTop),scrollTop:scroller.scrollTop,scrollHeight:scroller.scrollHeight,clientHeight:scroller.clientHeight,
    scrollbarWidth:scroller.offsetWidth-scroller.clientWidth,
-   headGap:clip.top-head.bottom,nextGap:next.top-clip.bottom,hasNow:Boolean(now),
+   headGap:clip.top-head.bottom,nextGap:next.top-clip.bottom,
    peek:rects.length>3?clip.bottom-rects[3]!.top:null,
-   left:{close:first.left-close.left,now:now?first.left-now.left:null},
-   right:{action:first.right-action.right,now:now?first.right-now.right:null,dock:first.right-dockRight},
+   left:{close:first.left-close.left},
+   right:{action:first.right-action.right,dock:first.right-dockRight},
    rowsInside:rects.map(r=>r.top>=clip.top-1&&r.bottom<=clip.bottom+1)};
  });
 }
 type Report=Awaited<ReturnType<typeof measureList>>;
  function assertAligned(report:Report,label:string) {
-  const edges=[report.left.close,report.left.now,report.right.action,report.right.now,report.right.dock].filter((edge):edge is number=>edge!==null);
+  const edges=[report.left.close,report.right.action,report.right.dock];
   if(edges.some(edge=>Math.abs(edge)>EDGE_TOLERANCE))throw new Error(`${label} 선행 행의 좌우 끝선이 제목 줄 단추, 상황판, 입력창과 어긋난다: ${JSON.stringify({left:report.left,right:report.right,scrollbarWidth:report.scrollbarWidth})}`);
  }
  function assertGaps(report:Report,label:string) {
   if(report.headGap<8)throw new Error(`${label} 목록 위 잘림선과 「선행 카드」 제목 사이가 8px 미만이다: ${report.headGap}`);
-  if(report.nextGap<12)throw new Error(`${label} 목록 아래 잘림선과 바로 아래 구역 사이가 12px 미만이다(${report.hasNow?"상황판":"탭"}): ${report.nextGap}`);
+  if(report.nextGap<12)throw new Error(`${label} 목록 아래 잘림선과 바로 탭 사이가 12px 미만이다: ${report.nextGap}`);
  }
 async function verifyDependencyCap(browser:Browser,width:number,height:number,theme:"light"|"dark",scrollbar:"overlay"|"classic",measurements:unknown[]) {
  const phase=process.env.QA_SHOT_PHASE??"after";
@@ -367,7 +366,7 @@ async function verifyDependencyCap(browser:Browser,width:number,height:number,th
   await page.screenshot({path:path.join(output,`cap-${scene.deps}${scene.now?"":"-nonow"}-${tag}-${phase}.png`),animations:"disabled"});
   const first=await measureList(detail);
   if(first.rowCount!==scene.deps)throw new Error(`${label} 선행 줄이 ${scene.deps}개가 아니다: ${first.rowCount}`);
-  if(first.hasNow!==scene.now)throw new Error(`${label} 상황판 유무가 장면과 다르다: ${first.hasNow}`);
+  if(await detail.getByTestId("card-now-panel").count())throw new Error(`${label} 상세에 상황판이 남아 있다`);
   assertAligned(first,label);
   assertGaps(first,label);
   if(scene.deps<=CAP_ROWS) {

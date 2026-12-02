@@ -25,7 +25,7 @@ import "./v3-cards.css";
 import type { CardColor } from "../../../packages/wire-schema/src/card_colors";
 import type { CardComment, CardDetail } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardCheckItems } from "./CardCheckItems";
-import { CardNowPanel } from "./CardNowPanel";
+import { CardEvidenceStrip } from "./CardEvidenceStrip";
 import { CardNotes } from "./CardNotes";
 import { summarizeCardItems } from "./card-item-summary";
 import { useCardNavigation } from "./card-navigation";
@@ -238,7 +238,6 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
   {card.dependsOn?.length?<div className="v3-detail-gutter v3-task-detail-content v3-card-dependencies"><section className="v3-detail-section">
    <div className="v3-detail-section-head"><h3>{t("cards.dependencies")}</h3><span>{card.dependsOn.filter(dep=>dep.met).length}/{card.dependsOn.length}</span></div>
    {card.dependsOn.length>3?<ScrollArea className="v3-card-dependency-scroll" viewportClassName="v3-card-dependency-viewport">{dependencyList}</ScrollArea>:dependencyList}</section></div>:null}
-  {card.now?<div key={cardId} className="v3-detail-gutter v3-card-now-slot"><CardNowPanel now={card.now} nowHistory={detail?.nowHistory} itemsCount={card.items?.length??0} activeCount={itemSummary.activeCount} closed={card.status==='done'} hideTurn={card.status==='done'} onComplete={()=>void complete()} pending={pending||execution?.phase==='pending'}/></div>:null}
   <div className="v3-detail-gutter v3-card-tabs"><DetailTabs id={tabId} label={t("cards.viewCard")} panelId={`${tabId}-panel`} variant="card" tabs={tabs} value={tab} onChange={changeTab}/></div>
   {execution && execution.phase!=="pending"?<p role={execution.phase==="error"?"alert":"status"} className="v3-card-error" data-v3-selectable-content="true">{execution.message}</p>:null}
   {error?<p role="alert" className="v3-card-error" data-v3-selectable-content="true">{error}</p>:null}
@@ -258,7 +257,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
     </section>
     <section className="v3-detail-section" data-card-tab-panel="comments" hidden={tab!=="comments"}>
      <CardTimeline key={cardId} card={card} detail={detail} portraitUrl={portrait} userPortraitUrl={user?.picture??""} pending={pending} onAnswer={(id,text)=>answer(id,text)} questionHandlers={questionHandlers}/>
-     {hasCheckItems?<section className="v3-card-history-items"><CardCheckItems key={cardId} items={card.items} pendingConfirmations={pendingConfirmations} onConfirmChange={confirmItem} onTargetItem={chooseTargetItem}/></section>:null}
+     <CardEvidenceStrip key={`evidence:${cardId}`}items={card.items} pendingConfirmations={pendingConfirmations} onTargetItem={chooseTargetItem}/>
     </section>
     <section className="v3-detail-section v3-card-session-history" data-card-section="sessions" data-card-tab-panel="sessions" hidden={tab!=="sessions"}>
      <CardSessionHistory key={`${cardId}:${initialSessionId??""}`} sessionIds={sessionIds} linkedSessions={detail?.sessions} assigneeSessionId={card.assigneeKind==="session"?card.assigneeSessionId:null} initialSessionId={initialSessionId} onOpenSession={onOpenSession}/>

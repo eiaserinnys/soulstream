@@ -232,6 +232,7 @@
   "namedBoard": "{{title}} board",
   "toggleItem": "{{action}} item {{number, number}}",
   "toggleConfirmed": "{{action}} confirmed items ({{count, number}})",
+  "evidenceConfirmed": "{{count, number}} confirmed",
   "savedStartError": "Card saved, but it couldn’t start: {{error}}",
   "itemTarget": "Target: item {{number, number}}, {{title}}",
   "appendTo": "Add to answer: {{answer}}",

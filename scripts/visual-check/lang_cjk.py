@@ -162,7 +162,9 @@ def dashboard(browser, base, out, notes, operations, language, width):
         detail = page.get_by_test_id("card-detail")
         expect(detail.locator(".v3-card-title-button")).to_have_text(SAMPLES[language][0])
         opened_focus = focus_label(page)
+        select_tab(detail, copy["checkItems"])
         expect(detail.get_by_test_id("card-check-items").get_by_text("Confirm the release window")).to_be_visible()
+        select_tab(detail, copy["commentTab"])
         record(page, out, notes, language, "detail", width, detail)
         if language == "ko":
             keep = detail.locator(".v3-card-title-editor h1")
@@ -593,15 +595,13 @@ def folder_header_review(browser, base, out, notes, operations, language, *, sam
 def sweep(browser, base, out, notes, operations, language):
     fake = CjkCards(language)
     fake.preferences["language"] = language
-    fake.detail["card"]["now"]["updatedAt"] = "2026-11-28T04:30:00Z"
     context, page, _ = page_for(browser, base, 360, language, fake)
     try:
         page.locator(f'[data-card-id="{DETAIL_ID}"] .v3-postit-open').click()
         detail = page.get_by_test_id("card-detail")
         cards = copy_for(language, "cards")
-        updated = cards["updatedAt"].replace("{{time}}", "13:30")
-        expect(detail.get_by_test_id("card-now-panel").locator("time")).to_have_text(updated)
-        operations.append(f"- {language} 360px 카드 상황판 갱신 시각 `{updated}` 표시.")
+        expect(detail.get_by_test_id("card-now-panel")).to_have_count(0)
+        operations.append(f"- {language} 360px 카드 상세에 현재 상황 패널 없음.")
         short, full = cards["answerPlaceholder"], cards["answerFreely"]
         label = full if short in full else copy_for(language, "ui")["shortLabelWithFull"].replace("{{short}}", short).replace("{{full}}", full)
         composer = detail.get_by_role("textbox", name=label, exact=True)

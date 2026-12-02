@@ -232,6 +232,7 @@
   "namedBoard": "{{title}}ボード",
   "toggleItem": "{{number, number}}番の項目を{{action}}",
   "toggleConfirmed": "確認済み{{count, number}}件を{{action}}",
+  "evidenceConfirmed": "確認済み {{count, number}}件",
   "savedStartError": "保存しましたが、開始できませんでした。{{error}}",
   "itemTarget": "対象は{{number, number}}番の{{title}}です。",
   "appendTo": "追記先（{{answer}}）",
