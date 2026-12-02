@@ -183,5 +183,17 @@
   "machineClosed": {
     "title": "기계 확인으로 끝남",
     "toggle": "기계 확인으로 끝남 {{count, number}}개 {{action}}"
+  },
+  "rail": {
+    "groups": {
+      "attention": "결재 필요",
+      "running": "진행 중",
+      "waiting": "대기 및 할 일",
+      "archived": "보관 및 처리됨"
+    },
+    "markAllRead": "모두 읽음",
+    "children": "하위 {{count}}",
+    "noActiveSession": "활성 세션 없음",
+    "unread": "미확인"
   }
 }

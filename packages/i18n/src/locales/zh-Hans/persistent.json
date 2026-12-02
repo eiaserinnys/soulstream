@@ -183,5 +183,17 @@
   "machineClosed": {
     "title": "经机器检查完成",
     "toggle": "{{action}}经机器检查完成的 {{count, number}} 项"
+  },
+  "rail": {
+    "groups": {
+      "attention": "需要审批",
+      "running": "进行中",
+      "waiting": "等待及待办",
+      "archived": "暂缓及已处理"
+    },
+    "markAllRead": "全部标为已读",
+    "children": "子任务 {{count}}",
+    "noActiveSession": "没有活动会话",
+    "unread": "未读"
   }
 }

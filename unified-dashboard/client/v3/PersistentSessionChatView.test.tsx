@@ -4,18 +4,20 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PersistentSessionChatView } from "./PersistentSessionChatView";
+import { flattenTree } from "@seosoyoung/soul-ui/lib/flatten-tree";
 
 const { getSession, setDisplaySettings, settingsState } = vi.hoisted(() => ({
   getSession: vi.fn(),
   setDisplaySettings: vi.fn(),
   settingsState: { current: null as {sessionId:string} | null },
 }));
+const { chatProps } = vi.hoisted(() => ({ chatProps: { current: null as Record<string, any> | null } }));
 const { deckProps } = vi.hoisted(() => ({ deckProps: { current: null as Record<string, any> | null } }));
 
 vi.mock("@seosoyoung/soul-ui", async () => {
   const React = await import("react");
   return {
-    ChatView: () => React.createElement("div", { "data-testid": "chat-view" }),
+    ChatView: (props: Record<string, any>) => { chatProps.current = props; return React.createElement("div", { "data-testid": "chat-view" }); },
     ReportTimelineRowProvider: ({ children }: { children: ReactNode }) => React.createElement("div", { "data-testid": "report-timeline-provider" }, children),
     useDashboardStore: Object.assign((selector: (state: { setPersistentSessionDisplaySettings: typeof setDisplaySettings }) => unknown) => selector({ setPersistentSessionDisplaySettings: setDisplaySettings, persistentReports: {}, persistentReportMachineClosed: {}, persistentSessionDisplaySettings: settingsState.current } as any), {
       getState: () => ({ persistentReports: {}, persistentReportMachineClosed: {}, persistentSessionDisplaySettings: settingsState.current, setPersistentReport: vi.fn() }),
@@ -39,6 +41,7 @@ describe("PersistentSessionChatView", () => {
     vi.clearAllMocks();
     settingsState.current=null;
     deckProps.current=null;
+    chatProps.current=null;
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -84,6 +87,12 @@ describe("PersistentSessionChatView", () => {
     });
     expect(setDisplaySettings).toHaveBeenLastCalledWith("ordinary", null);
   });
+  it("forwards the PAS-only timeline option and leaves it unset otherwise", () => {
+    act(() => root?.render(<PersistentSessionChatView sessionId="pas" hideCardTimelineRows loadDisplaySettings={false}/>));
+    expect(chatProps.current?.hideCardTimelineRows).toBe(true);
+    act(() => root?.render(<PersistentSessionChatView sessionId="card" loadDisplaySettings={false}/>));
+    expect(chatProps.current?.hideCardTimelineRows).toBeUndefined();
+  });
   it("renders immediately without fetching settings when the caller disables loading", async () => {
     act(() => root?.render(<PersistentSessionChatView sessionId="pas-inline" showReport loadDisplaySettings={false} />));
     expect(host?.querySelector('[data-testid="chat-view"]')).not.toBeNull();
@@ -123,4 +132,11 @@ describe("PersistentSessionChatView", () => {
     expect(host?.querySelector('[data-testid="report-deck"]')).not.toBeNull();
     expect(setDisplaySettings).not.toHaveBeenCalledWith('listed',null);
   });
+});
+
+it("filters card timeline rows while retaining non-card reports", () => {
+  const row = (id: string, cardId: string | null) => ({ id, type: "report_timeline", content: "", completed: true, children: [], line: { line_key: id, card_id: cardId, title: id, status: "report" } });
+  const root = { id: "root", type: "session", content: "", completed: false, children: [row("card-row", "card-1"), row("report-row", null)] };
+  const messages = flattenTree(root as any, { hideCardTimelineRows: true });
+  expect(messages.map(message => message.id)).toEqual(["report-row"]);
 });

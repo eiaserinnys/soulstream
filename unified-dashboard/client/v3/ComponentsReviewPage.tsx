@@ -49,7 +49,7 @@ import { GuideBadgesReviewSample, GuideMatrixReviewSample, SettingsListDetailVar
 import { PersistentSessionInstructionsReviewSample } from "./PersistentSessionInstructionsReviewSample";
 import { PersistentSessionScreenReviewSample } from './PersistentSessionScreenReviewSample';
 import { SwayCharacterReviewSample } from "./SwayCharacterReviewSample";
-import { PersistentSessionTaskListReviewSample } from "./PersistentSessionTaskListReviewSample";
+import { UnifiedCardRailReviewSample } from "./UnifiedCardRailReviewSample";
 import { PersistentSessionPortraitToggleReviewSample } from "./PersistentSessionPortraitToggleReviewSample";
 import { FrameLoadingReviewSample } from "./FrameLoadingReviewSample";
 import { V3ErrorNotice } from "./V3ErrorNotice";
@@ -281,7 +281,8 @@ export function ComponentsReviewPage() {
                 <div className="v3-run-list">{[reviewCard.title, reviewTitle].map((label, index) => <CardRowView key={label}
                   card={{ ...reviewCard, ...(index===0?{items:reviewCardItems,now:reviewNow}:{}), id: `components-card-${index}`, title: label }} assignee={reviewSession} detail={reviewDetail} onOpen={() => open("카드")}/>)}</div>
               </Sample>
-              <Sample name="작업 목록" state="예시"><PersistentSessionTaskListReviewSample/></Sample>
+              <Sample name="CardRowView / rail" state="미확인"><CardRowView card={reviewCard} variant="rail" unread onOpen={()=>{}}/></Sample>
+              <Sample name="작업 목록" state="예시"><UnifiedCardRailReviewSample/></Sample>
               <Sample name="CardRowView / RunRowFrame actions" state="같은 내용 · 막힘 / 검수 · 미리보기 유무 · small 캡">
                 {(["blocked", "review"] as const).map(status => <CardRowView key={status}
                   card={{...reviewCard, status, title: "상태별 같은 카드", request: "같은 미리보기", id: `compare-${status}`}}
