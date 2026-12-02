@@ -3,6 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentRegistry } from "../../src/agent_registry.js";
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
+import {
+  SESSION_MODEL_FALLBACK_REASON,
+  buildModelPresetFallbackMetadataEntry,
+} from "@soulstream/wire-schema/model-preset-fallbacks";
 import { SessionDataHostClient } from "../../src/control_plane/session_data_host_client.js";
 import type { SessionDB, SessionRow } from "../../src/db/session_db.js";
 import type { EngineExecuteParams, EnginePort, SSEEventPayload } from "../../src/engine/protocol.js";
@@ -593,6 +597,51 @@ function useReplacementRunnerFactory(
 
 describe("retained runner backend selection after persistent rollover", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("replaces a retained Codex runner when a session fallback targets the same backend", async () => {
+    const row = productionSessionRow();
+    row.model_preset = "codex-old";
+    row.model = "gpt-old";
+    row.metadata = [
+      buildModelPresetFallbackMetadataEntry("codex-old", ["codex-new"]),
+      {
+        type: "persistent_generation",
+        value: {
+          number: 1,
+          backend_session_id: OLD_NATIVE_ID,
+          pending: {
+            number: 2,
+            reason: SESSION_MODEL_FALLBACK_REASON,
+            requested_at: "2026-10-05T13:51:56.916Z",
+            target_model_preset: "codex-new",
+            target_reasoning_effort: "high",
+          },
+        },
+      },
+    ];
+    const fixture = makeFixture(row);
+    Object.assign(fixture.engine, { backendId: "codex" });
+    const order: string[] = [];
+    fixture.dispatcher.close.mockImplementation(async () => { order.push("old-close"); });
+    fixture.runnerProcessFactorySpy.mockImplementation((task, _agent, backend) => {
+      order.push(`factory:${task.modelPreset}:${backend}`);
+      return makeReplacementRunner(fixture, backend, order);
+    });
+    const start = (task: Task, activation?: Task["executionActivation"]) => {
+      task.runner = fixture.runner;
+      task.runnerRetainedForDetachedWork = true;
+      return activation
+        ? fixture.executor.startNewExecution(task, AGENT, activation)
+        : fixture.executor.startNewExecution(task, AGENT);
+    };
+
+    const task = await resume(fixture, "continue", start);
+
+    expect(task.status, task.error).toBe("completed");
+    expect(task.modelPreset).toBe("codex-new");
+    expect(fixture.dispatcher.executeFrames).not.toHaveBeenCalled();
+    expect(order.slice(0, 3)).toEqual(["old-close", "factory:codex-new:codex", "execute"]);
+  });
 
   it.each([
     { path: "execution registration", profile: "execution_registration" as const },
