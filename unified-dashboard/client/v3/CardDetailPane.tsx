@@ -257,7 +257,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
     </section>
     <section className="v3-detail-section" data-card-tab-panel="comments" hidden={tab!=="comments"}>
      <CardTimeline key={cardId} card={card} detail={detail} portraitUrl={portrait} userPortraitUrl={user?.picture??""} pending={pending} onAnswer={(id,text)=>answer(id,text)} questionHandlers={questionHandlers}/>
-     <CardEvidenceStrip key={cardId} items={card.items} pendingConfirmations={pendingConfirmations} onTargetItem={chooseTargetItem}/>
+     <CardEvidenceStrip key={`evidence:${cardId}`}items={card.items} pendingConfirmations={pendingConfirmations} onTargetItem={chooseTargetItem}/>
     </section>
     <section className="v3-detail-section v3-card-session-history" data-card-section="sessions" data-card-tab-panel="sessions" hidden={tab!=="sessions"}>
      <CardSessionHistory key={`${cardId}:${initialSessionId??""}`} sessionIds={sessionIds} linkedSessions={detail?.sessions} assigneeSessionId={card.assigneeKind==="session"?card.assigneeSessionId:null} initialSessionId={initialSessionId} onOpenSession={onOpenSession}/>
