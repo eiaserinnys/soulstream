@@ -8,7 +8,8 @@ import { CardQuestionAnswered, CardQuestionBody, cardQuestionDetailView } from "
 import { CardTimeline } from "../CardTimeline";
 import { CardProgress } from "../CardProgress";
 import type { ThreadItem } from "@seosoyoung/soul-ui/lib/pas-report-thread-core";
-import { buildThread, formatThreadTime, type Agenda } from "./pas-report-thread-model";
+import { buildThread } from "../card-thread-model";
+import { formatThreadTime, type Agenda } from "./pas-report-thread-model";
 import type { PasReportThreadController } from "./use-pas-report-thread";
 
 const EMPTY_PENDING: Readonly<Record<number, boolean>> = {};

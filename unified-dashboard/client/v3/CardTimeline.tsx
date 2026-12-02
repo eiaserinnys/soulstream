@@ -17,8 +17,9 @@ import { CardQuestionActions, CardQuestionBody, cardQuestionDetailView } from ".
 import { CardImageViewer, type CardAttachmentStatus } from "./CardImageViewer";
 import { type AttachmentReadContext, attachmentUrlHasContext, cardAttachmentSelectionFromUrl, cardLegacyAttachmentSelectionFromUrl } from "./card-attachment-selection";
 import { failedReference, loadAttachmentAsset, unavailableItem, type AttachmentLoadResult, type AttachmentPlaceholderReference } from "./attachment-asset-loader";
-import { buildThread } from "./pas-report-thread/pas-report-thread-model";
+import { buildThread } from "./card-thread-model";
 import { CardProgress } from "./CardProgress";
+import "./v3-card-timeline.css";
 
 const timelineLabels = {
  request:"instructions",

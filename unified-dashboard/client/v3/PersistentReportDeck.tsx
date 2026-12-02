@@ -20,6 +20,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { cardRequest } from '@seosoyoung/soul-ui/cards/card-api';
 import type { CardRow } from '@seosoyoung/soul-ui/cards/card-types';
 import '@seosoyoung/soul-ui/components/chat-ui/chat-ui.css';
+import './v3-persistent-task-list.css';
+import './card-question.css';
 import './persistent-report.css';
 
 export type ReportBubbleSeat = { target: HTMLElement | null; layout: PersistentSessionReportBubbleLayout | null; body: PersistentSessionRect | null; ready?: boolean; inlineWidth?: number; inlineMaxHeight?: number };
