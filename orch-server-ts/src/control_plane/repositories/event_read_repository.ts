@@ -189,6 +189,38 @@ export class EventReadRepository {
             `);
       return rows.map(normalizeEvent);
     }
+    if (order === "desc") {
+      const rows = period
+        ? await this.runPoolQuery(signal, () =>
+            this.sql<Array<Omit<SessionEventRow, "payload"> & { payload: unknown }>>`
+              SELECT id, session_id, event_type, payload, searchable_text, created_at
+              FROM events
+              WHERE session_id = ${sessionId}
+                AND id > ${afterId}
+                AND created_at >= ${period.since}::timestamptz
+                AND created_at < ${period.until}::timestamptz
+                AND (
+                  ${types as unknown as string[] | null}::text[] IS NULL
+                  OR event_type = ANY(${types as unknown as string[] | null}::text[])
+                )
+              ORDER BY id DESC
+              LIMIT ${limit}
+            `)
+        : await this.runPoolQuery(signal, () =>
+            this.sql<Array<Omit<SessionEventRow, "payload"> & { payload: unknown }>>`
+              SELECT id, session_id, event_type, payload, searchable_text, created_at
+              FROM events
+              WHERE session_id = ${sessionId}
+                AND id > ${afterId}
+                AND (
+                  ${types as unknown as string[] | null}::text[] IS NULL
+                  OR event_type = ANY(${types as unknown as string[] | null}::text[])
+                )
+              ORDER BY id DESC
+              LIMIT ${limit}
+            `);
+      return rows.map(normalizeEvent);
+    }
     const rows = period
       ? await this.runPoolQuery(signal, () =>
           this.sql<Array<Omit<SessionEventRow, "payload"> & { payload: unknown }>>`
