@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { parseModelCatalogYaml } from "@soulstream/model-catalog";
 
 import {
   decidePersistentGeneration,
@@ -957,5 +959,28 @@ describe("ranked persistent fallback models", () => {
       action: "let_cool", rule: "turn_end.no_keepalive_provider",
       inputs_snapshot: { warm_threshold_tokens: 302007 },
     });
+  });
+
+  it.each([
+    ["2026-10-06T11:59:00.000Z", "continue", "arrival.cost.within_threshold"],
+    ["2026-10-06T10:00:00.000Z", "new_generation", "arrival.cost.over_threshold"],
+  ])("uses the neon catalog cache observations for arrival after %s", (lastCallEndedAt, action, rule) => {
+    const catalog = parseModelCatalogYaml(readFileSync(new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url), "utf8"));
+    const bins = catalog.presets.find((preset) => preset.id === "gemini-4-neon")?.persistent_decision?.first_call_cache_bins;
+    const profile = {
+      baselineTokens: 79718, initEquivalentInputTokens: 112160,
+      growthTokensPerCall: 6487, readMultiplier: 0.05,
+      source: "test", sampleCount: 1, priceVersion: "test",
+    };
+    const result = decidePersistentGeneration(makeInput({
+      current_preset: "gemini-4-neon",
+      preset_providers: { "gemini-4-neon": "antigravity" },
+      generation_cost_by_preset: { "gemini-4-neon": profile },
+      first_call_cache_bins_by_preset: { "gemini-4-neon": bins },
+      last_call_ended_at: lastCallEndedAt,
+      context_max_tokens: 1000000, context_tokens: 150000,
+      accounts: { antigravity: healthyAccount },
+    }));
+    expect(result).toMatchObject({ action, rule });
   });
 });
