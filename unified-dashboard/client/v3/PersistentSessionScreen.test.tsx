@@ -421,9 +421,13 @@ it('shows unread task dots, preserves them across remount, and clears on open or
  expect(toggle()?.querySelector('.v3-card-unread-dot')).not.toBeNull();
  await act(async()=>host.querySelector<HTMLButtonElement>('[aria-label="작업 목록"]')!.click());
  await act(async()=>host.querySelector<HTMLButtonElement>('[data-card-id="unread-a"]')!.click());
+ expect(host.querySelector('[aria-label="모두 읽음"]')).toBeNull();
  expect(JSON.parse(localStorage.getItem('soulstream:card-status-seen:v1:unread@example.com')!).seen['unread-a']).toBeTruthy();
  await act(async()=>host.querySelector<HTMLButtonElement>('[aria-label="작업 목록으로"]')!.click());
  expect(host.querySelectorAll('[data-card-id] .v3-card-unread-dot')).toHaveLength(1);
- await act(async()=>[...host.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent==='모두 읽음')!.click());
+ const markAll=host.querySelector<HTMLButtonElement>('[aria-label="모두 읽음"]')!;
+ markAll.focus();
+ await act(async()=>markAll.click());
+ expect(document.activeElement).toBe(host.querySelector('[aria-label="작업 목록 닫기"]'));
  expect(host.querySelectorAll('.v3-card-unread-dot')).toHaveLength(0);
 });

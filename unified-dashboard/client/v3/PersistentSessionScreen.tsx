@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Button, DashboardIconCap, FrameLoading, FrameNotice, LiquidGlassProvider, PersistentSessionPortraitIcon, PersistentSessionPortraitOffIcon, SwayCharacter, createChatSessionStore, initTheme, nextUsageSummaryNodeId, useAgentPortraitSync, useAuth, useDashboardStore, useInitialCatalogLoad, useIsMobile, useSessionProvider, useUserPreferencesSync, type SessionReviewAcknowledgeResult, type SessionSummary } from '@seosoyoung/soul-ui';
-import { ArrowLeft, FolderOpen, ListTodo, X } from 'lucide-react';
+import { ArrowLeft, CheckCheck, FolderOpen, ListTodo, X } from 'lucide-react';
 import { usePersistentSessionDetailsController } from '../components/PersistentSessionDetails';
 import { usePersistentSessionGeometry } from './use-persistent-session-geometry';
 import { navigateDashboard } from '../dashboard-navigation';
@@ -71,6 +71,7 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
   const [mobileTab, setMobileTab] = useState<MobilePlannerTab>('today');
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const unreadToggleId = useId();
+  const taskCloseRef = useRef<HTMLButtonElement>(null);
   const membership = useCardMembership(undefined);
   const listedCards = useMemo(() => groupPersistentSessionTasks(membership.cards, t).flatMap(group => group.cards), [membership.cards, t]);
   const { unreadIds, markSeen, markAllSeen } = useCardUnread(user?.email, listedCards, selectedCardId);
@@ -367,9 +368,12 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
       {tasksOpen && !files.open && <aside className={`persistent-session-tasks${selectedCardId ? ' is-card-open' : ''}`} aria-label={t("persistent.tasks.title")}>
         <div className="persistent-session-task-head">
           {selectedCardId ? <DashboardIconCap appearance="bare" label={t("persistent.tasks.back")} onClick={() => setSelectedCardId(null)}><ArrowLeft className="size-5" strokeWidth={1.4} absoluteStrokeWidth/></DashboardIconCap> : <h2>{t("persistent.tasks.title")}</h2>}
-          <DashboardIconCap appearance="bare" label={t("persistent.tasks.close")} onClick={() => setTasksOpen(false)}><X className="size-5" strokeWidth={1.4} absoluteStrokeWidth/></DashboardIconCap>
+          <div className="v3-persistent-task-head-actions">
+            {!selectedCardId && unreadIds.size > 0 && <DashboardIconCap appearance="bare" label={t("persistent.rail.markAllRead")} onClick={() => { markAllSeen(); taskCloseRef.current?.focus(); }}><CheckCheck className="size-5" strokeWidth={1.4} absoluteStrokeWidth/></DashboardIconCap>}
+            <DashboardIconCap ref={taskCloseRef} appearance="bare" label={t("persistent.tasks.close")} onClick={() => setTasksOpen(false)}><X className="size-5" strokeWidth={1.4} absoluteStrokeWidth/></DashboardIconCap>
+          </div>
         </div>
-        <div className="persistent-session-task-scroll" hidden={Boolean(selectedCardId)}><PersistentSessionTaskList membership={membership} unreadIds={unreadIds} onMarkAllSeen={markAllSeen} onOpenCard={openTaskCard}/></div>
+        <div className="persistent-session-task-scroll" hidden={Boolean(selectedCardId)}><PersistentSessionTaskList membership={membership} unreadIds={unreadIds} onOpenCard={openTaskCard}/></div>
       </aside>}
     </>}
     {hasWeeklyUsage && <div ref={usageRef} className="persistent-session-usage-seat" data-testid="persistent-session-weekly-usage-seat">

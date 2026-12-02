@@ -51,9 +51,8 @@ export function CardRowView({card,folderLabel,handle,assignee,detail,onOpen,comp
   const hasAssignee=card.assigneeKind!==null&&Boolean(agentId||card.assigneeUserId);
   const row=<button type="button" className="v3-card-summary-row" data-card-id={card.id} data-has-number={hasNumber||undefined}
    data-has-assignee={hasAssignee||undefined} aria-describedby={unread?unreadId:undefined} aria-label={t("cards.openNamedCard",{title:card.title})} onClick={onOpen}>
-   {unread?<span id={unreadId} className="v3-card-unread-dot" role="img" aria-label={t("persistent.rail.unread")}/>:null}
    {hasNumber?<span className="v3-card-summary-number-slot"><span className="v3-card-summary-number-reserve" aria-hidden="true">{summaryNumberTemplate??`#${card.number}`}</span><span className="v3-card-summary-number">#{card.number}</span></span>:null}
-   <span className="v3-card-summary-heading"><span ref={summaryTitleRef} className="v3-card-summary-title">{card.title}</span>{dependency?.tone==="error"?<TriangleAlert className="v3-card-summary-alert h-4 w-4 text-destructive" aria-label={dependency.text}/>:null}</span>
+   <span className="v3-card-summary-heading"><span ref={summaryTitleRef} className="v3-card-summary-title">{card.title}</span>{dependency?.tone==="error"?<TriangleAlert className="v3-card-summary-alert h-4 w-4 text-destructive" aria-label={dependency.text}/>:null}{unread?<span id={unreadId} className="v3-card-unread-dot" role="img" aria-label={t("persistent.rail.unread")}/>:null}</span>
    {hasAssignee?<span className="v3-card-summary-avatar"><ProfileAvatar role="assistant" hasPortrait={Boolean(portrait)} portraitUrl={portrait} fallbackEmoji={card.assigneeKind==="human"?"👤":"🤖"}/></span>:null}
   </button>;
   return summaryRowWrapper ? summaryRowWrapper(row,summaryTitleRef) : row;

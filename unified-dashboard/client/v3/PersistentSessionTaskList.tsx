@@ -150,11 +150,11 @@ export function groupPersistentSessionTasks(cards: readonly CardRow[], t: Return
   });
 }
 
-export function PersistentSessionTaskList({cards,membership,unreadIds,onMarkAllSeen,onOpenCard}: {
-  cards?: readonly CardRow[]; membership?: ReturnType<typeof useCardMembership>; unreadIds?: ReadonlySet<string>; onMarkAllSeen?: () => void; onOpenCard(cardId: string): void;
+export function PersistentSessionTaskList({cards,membership,unreadIds,onOpenCard}: {
+  cards?: readonly CardRow[]; membership?: ReturnType<typeof useCardMembership>; unreadIds?: ReadonlySet<string>; onOpenCard(cardId: string): void;
 }) {
-  if (membership) return <TaskListContent {...membership} unreadIds={unreadIds} onMarkAllSeen={onMarkAllSeen} onOpenCard={onOpenCard}/>;
-  if (cards !== undefined) return <TaskListContent cards={cards} unreadIds={unreadIds} onMarkAllSeen={onMarkAllSeen} onOpenCard={onOpenCard}/>;
+  if (membership) return <TaskListContent {...membership} unreadIds={unreadIds} onOpenCard={onOpenCard}/>;
+  if (cards !== undefined) return <TaskListContent cards={cards} unreadIds={unreadIds} onOpenCard={onOpenCard}/>;
   return <ConnectedTaskList onOpenCard={onOpenCard}/>;
 }
 
@@ -163,8 +163,8 @@ function ConnectedTaskList({onOpenCard}:{onOpenCard(cardId:string):void}) {
   return <TaskListContent cards={membership.cards} loading={membership.loading} error={membership.error} retry={membership.retry} onOpenCard={onOpenCard}/>;
 }
 
-function TaskListContent({cards,loading,error,retry,unreadIds,onMarkAllSeen,onOpenCard}: {
-  cards: readonly CardRow[]; loading?: boolean; error?: string | null; retry?:()=>void; unreadIds?: ReadonlySet<string>; onMarkAllSeen?:()=>void; onOpenCard(cardId:string):void;
+function TaskListContent({cards,loading,error,retry,unreadIds,onOpenCard}: {
+  cards: readonly CardRow[]; loading?: boolean; error?: string | null; retry?:()=>void; unreadIds?: ReadonlySet<string>; onOpenCard(cardId:string):void;
 }) {
   const { t, i18n } = useTranslation();
   const [collapsedGroups,setCollapsedGroups]=useState(readCollapsedTaskGroups);
@@ -180,7 +180,6 @@ function TaskListContent({cards,loading,error,retry,unreadIds,onMarkAllSeen,onOp
   const widestNumber=numberedCards.reduce<number|null>((widest,card)=>widest===null||String(card.number).length>String(widest).length?card.number!:widest,null);
   const summaryNumberTemplate=widestNumber===null?undefined:`#${widestNumber}`;
   return <Tooltip.Provider delay={300}><div className="v3-persistent-task-list" data-testid="persistent-session-task-list" aria-busy={loading&&!error||undefined}>
-    {unreadIds?.size && onMarkAllSeen ? <Button size="sm" variant="outline" className="v3-persistent-task-paper-button" onClick={onMarkAllSeen}>{t("persistent.rail.markAllRead")}</Button> : null}
     {error?<div className="v3-persistent-task-list-error" role="alert"><span className="v3-card-error">{t("persistent.tasks.loadError")}</span>{retry?<Button size="sm" variant="outline" className="v3-persistent-task-paper-button" onClick={retry}>{t("persistent.retry")}</Button>:null}</div>:null}
     {!error&&loading?<FrameLoading label={t("persistent.loading")}/>:null}
     {!error&&!loading&&groups.length===0?<p className="v3-card-board-empty">{t("persistent.tasks.empty")}</p>:null}
@@ -190,9 +189,9 @@ function TaskListContent({cards,loading,error,retry,unreadIds,onMarkAllSeen,onOp
         <div className="v3-detail-section-head v3-persistent-task-group-label"><h3>
           <button type="button" className="v3-persistent-task-group-toggle outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-expanded={expanded} aria-describedby={!expanded && group.cards.some(card=>unreadIds?.has(card.id))?`${unreadId}-${group.status}`:undefined} onClick={()=>setCollapsedGroups(current=>expanded?[...current,group.status]:current.filter(status=>status!==group.status))}>
-            {!expanded && group.cards.some(card=>unreadIds?.has(card.id))?<span id={`${unreadId}-${group.status}`} className="v3-card-unread-dot" role="img" aria-label={t("persistent.rail.unread")}/>:null}
             <span className="v3-persistent-task-group-name">{group.label}</span>
             <span className="v3-persistent-task-group-count">{t("persistent.tasks.count", { count: group.cards.length, number: numbers.format(group.cards.length) })}</span>
+            {!expanded && group.cards.some(card=>unreadIds?.has(card.id))?<span id={`${unreadId}-${group.status}`} className="v3-card-unread-dot" role="img" aria-label={t("persistent.rail.unread")}/>:null}
             <DisclosureActionIcon expanded={expanded} className="h-4 w-4"/>
           </button>
         </h3></div>

@@ -6,7 +6,6 @@ import { reviewCard } from "../client/v3/components-review-fixtures";
 import { reportReviewEntries } from "../client/v3/persistent-report-review-data";
 import { installChatUiRoutes, chatUiSession } from "./chat-ui-fixtures";
 
-const output = "/home/eias/workspace/.local/artifacts/20261014-366-tooltip-impl";
 const taskIds = ["pas-question-delayed", "pas-question-retry", "pas-question-no-now", "pas-question-multi", "pas-question-long"] as const;
 const LONG_QUESTION = "구현 검수에서 발견한 질문입니다. 지금 보고 있는 툴팁은 카드의 열린 질문과 선택지를 함께 보여 줍니다. 선택지는 여러 개이고 질문 문장이 길어서 다섯 줄보다 더 많은 공간이 필요합니다. 이 문장은 모두 읽을 수 있어야 하며 버튼은 질문 바로 아래에 이어져야 합니다. 마지막 문장까지 잘리지 않고 답변을 고를 수 있을까요?";
 const settings = {
@@ -63,9 +62,9 @@ async function installPasTooltip(page: Page, appearance: "dark" | "light", viewp
   });
 
   let cards = [
-    taskCard(taskIds[0], 366), taskCard(taskIds[1], 367),
+    { ...taskCard(taskIds[0], 366), assigneeKind: "agent", assigneeAgentId: "roselin", nodeId: "eiaserinnys" }, taskCard(taskIds[1], 367),
     taskCard(taskIds[2], 368, 1, "blocked", null, "짧은 제목"),
-    taskCard(taskIds[3], 369), taskCard(taskIds[4], 370),
+    { ...taskCard(taskIds[3], 369, 1, "queued"), dependsOn: [{id:"ahead",number:12,title:"선행",status:"cancelled",archived:false,met:false}] }, taskCard(taskIds[4], 370, 1, "running"),
   ];
   const questions = new Map<string, CardQuestion[]>(cards.map(card => {
     if (card.id === taskIds[0]) return [card.id, [cardQuestion(`question-${card.id}`, "첫 카드의 질문")]];
@@ -150,7 +149,7 @@ test("unread dots survive reload and clear when opened or marked all read", asyn
   await list.locator("[data-card-id]").first().click();
   await page.getByRole("button",{name:"카드 닫기",exact:true}).click();
   await expect(list.locator("[data-card-id] .v3-card-unread-dot")).toHaveCount(4);
-  await list.getByRole("button",{name:"모두 읽음"}).click();
+  await page.getByRole("button",{name:"모두 읽음"}).click();
   await expect(page.locator(".v3-card-unread-dot")).toHaveCount(0);
 });
 test("capture dark and mobile", async ({ page }) => {
@@ -168,7 +167,13 @@ test("capture mobile light", async ({ page }) => {
 
 test("measure task list interactions", async ({ page }) => {
   mkdirSync(shots, { recursive:true });
+  await page.addInitScript(() => localStorage.setItem("soulstream:card-status-seen:v1:qa@example.test", JSON.stringify({baseline:"2020-01-01T00:00:00.000Z",seen:{}})));
   await installPasTooltip(page, "light");
+  const markAll=page.getByRole("button",{name:"모두 읽음",exact:true});
+  const close=page.getByRole("button",{name:"작업 목록 닫기",exact:true});
+  await markAll.focus();
+  await page.keyboard.press("Enter");
+  const focusAfterMark = await close.evaluate(el => document.activeElement === el);
   const group = page.locator("[data-task-status-group=blocked] button[aria-expanded]");
   await group.focus();
   await page.keyboard.press("Enter");
@@ -203,5 +208,60 @@ test("measure task list interactions", async ({ page }) => {
   const retry = await page.getByTestId("persistent-session-task-list").getByRole("button",{name:"다시 시도"}).isVisible();
   await page.screenshot({path:path.join(shots,"after-load-error.png")});
   const result = (ok:boolean) => ok ? "통과" : "실패";
-  writeFileSync(path.join(shots,"operations.md"), `# 작업 목록 조작 결과\n\n| 항목 | 결과 | 근거 |\n| --- | --- | --- |\n| 14. 누른 뒤 초점 | ${result(focusAfterToggle)} | 묶음 Enter 후 초점 유지: ${focusAfterToggle} |\n| 15. Tab과 Esc | ${result(Boolean(tabFocus) && listAfterEscape)} | Tab 초점: ${tabFocus}; 목록은 일반 보조 영역이라 Esc 뒤 유지: ${listAfterEscape} |\n| 16. 최소 폭 | ${result(overflow.scroll===overflow.viewport && overflow.titleWidth>0 && overflow.titleLeft>=0 && overflow.titleRight<=overflow.viewport && overflow.ellipsis==="ellipsis")} | 360px에서 문서 폭 ${overflow.scroll}, 뷰포트 ${overflow.viewport}, 제목 x=${overflow.titleLeft}~${overflow.titleRight}, 폭 ${overflow.titleWidth}, 말줄임 ${overflow.ellipsis} |\n| 17. 오류 | ${result(error && retry)} | 카드 목록 응답 500에서 오류 ${error}, 재시도 ${retry} |\n| 18. 창 크기 변경 | ${result(inputAfterResize==="크기 변경 중 입력")} | 360→1440 전환 뒤 입력: ${inputAfterResize} |\n\n## 대화상자와 줄 안 편집\n\n없음. 변경한 작업 목록은 보조 영역이며 묶음 펼침과 단추만 있다.\n\n실행: CARD_DOT_SHOTS=${shots} corepack pnpm --dir unified-dashboard exec playwright test -c e2e/playwright.card-dot.config.ts\n\n산출물: ${shots}\n`);
+  writeFileSync(path.join(shots,"operations.md"), `# 작업 목록 조작 결과\n\n| 항목 | 결과 | 근거 |\n| --- | --- | --- |\n| 14. 누른 뒤 초점 | ${result(focusAfterToggle && focusAfterMark)} | 모두 읽음 Enter 후 닫기 초점: ${focusAfterMark}, 묶음 Enter 후 초점 유지: ${focusAfterToggle} |\n| 15. Tab과 Esc | ${result(Boolean(tabFocus) && listAfterEscape)} | Tab 초점: ${tabFocus}; 목록은 일반 보조 영역이라 Esc 뒤 유지: ${listAfterEscape} |\n| 16. 최소 폭 | ${result(overflow.scroll===overflow.viewport && overflow.titleWidth>0 && overflow.titleLeft>=0 && overflow.titleRight<=overflow.viewport && overflow.ellipsis==="ellipsis")} | 360px에서 문서 폭 ${overflow.scroll}, 뷰포트 ${overflow.viewport}, 제목 x=${overflow.titleLeft}~${overflow.titleRight}, 폭 ${overflow.titleWidth}, 말줄임 ${overflow.ellipsis} |\n| 17. 오류 | ${result(error && retry)} | 카드 목록 응답 500에서 오류 ${error}, 재시도 ${retry} |\n| 18. 창 크기 변경 | ${result(inputAfterResize==="크기 변경 중 입력")} | 360→1440 전환 뒤 입력: ${inputAfterResize} |\n\n## 대화상자와 줄 안 편집\n\n없음. 변경한 작업 목록은 보조 영역이며 묶음 펼침과 단추만 있다.\n\n실행: CARD_DOT_SHOTS=${shots} corepack pnpm --dir unified-dashboard exec playwright test -c e2e/playwright.card-dot.config.ts\n\n산출물: ${shots}\n`);
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`review: aligned dots and stable list in ${theme}`, async ({page}) => {
+    mkdirSync(shots,{recursive:true});
+    await page.addInitScript(() => localStorage.setItem("soulstream:card-status-seen:v1:qa@example.test", JSON.stringify({baseline:"2020-01-01T00:00:00.000Z",seen:{}})));
+    await installPasTooltip(page,theme);
+    const group=page.locator("[data-task-status-group=running] button[aria-expanded]");
+    await group.click();
+    const firstGroup=page.locator("[data-task-status-group] button[aria-expanded]").first();
+    const groupBefore=await firstGroup.boundingBox();
+    const rowMetrics=async()=>page.locator("[data-task-status-group=blocked] [data-card-id], [data-task-status-group=queued] [data-card-id]").evaluateAll(rows=>rows.map(row=>{
+      const rect=(selector:string)=>row.querySelector(selector)?.getBoundingClientRect();
+      const r=row.getBoundingClientRect(), title=rect(".v3-card-summary-title")!, number=rect(".v3-card-summary-number")!, dot=rect(".v3-card-unread-dot"), avatar=rect(".v3-card-summary-avatar"), alert=rect(".v3-card-summary-alert");
+      const list=row.closest(".v3-persistent-task-list")!.getBoundingClientRect();
+      return {id:(row as HTMLElement).dataset.cardId,y:r.y,height:r.height,titleX:title.x,numberX:number.x,titleRight:title.right,dot:dot&&{left:dot.left,right:dot.right,center:dot.y+dot.height/2},titleCenter:title.y+title.height/2,avatarLeft:avatar?.left,alertRight:alert?.right,rowLeft:r.left,rowRight:r.right,listRight:list.right, gap:parseFloat(getComputedStyle(row.querySelector(".v3-card-summary-heading")!).columnGap)};
+    }));
+    const before=await rowMetrics();
+    expect(before.some(row=>row.avatarLeft!==undefined)).toBe(true);
+    expect(before.some(row=>row.avatarLeft===undefined)).toBe(true);
+    expect(before.some(row=>row.alertRight!==undefined)).toBe(true);
+    for (const row of before) {
+      expect(Math.abs(row.dot!.center-row.titleCenter)).toBeLessThanOrEqual(1);
+      expect(row.dot!.left).toBeGreaterThanOrEqual(row.rowLeft);
+      expect(row.dot!.right).toBeLessThanOrEqual(Math.min(row.rowRight,row.listRight));
+      expect(row.dot!.left-row.titleRight).toBeGreaterThanOrEqual(row.gap-0.1);
+      if(row.avatarLeft!==undefined) expect(row.avatarLeft-row.dot!.right).toBeGreaterThanOrEqual(row.gap-0.1);
+      if(row.alertRight!==undefined) expect(row.dot!.left-row.alertRight).toBeGreaterThanOrEqual(row.gap-0.1);
+    }
+    const groupDelta=await group.evaluate(el=>{const dot=el.querySelector(".v3-card-unread-dot")!.getBoundingClientRect(), name=el.querySelector(".v3-persistent-task-group-name")!.getBoundingClientRect();return Math.abs(dot.y+dot.height/2-name.y-name.height/2)});
+    expect(groupDelta).toBeLessThanOrEqual(1);
+    const mark=page.getByRole("button",{name:"모두 읽음",exact:true});
+    const close=page.getByRole("button",{name:"작업 목록 닫기",exact:true});
+    const markBox=await mark.boundingBox(),closeBox=await close.boundingBox();
+    expect(markBox!.width).toBe(closeBox!.width);expect(markBox!.height).toBe(closeBox!.height);expect(Math.abs(markBox!.y-closeBox!.y)).toBeLessThanOrEqual(1);
+    await page.screenshot({path:path.join(shots,`review-after-1440-${theme}.png`)});
+    await mark.focus();await page.keyboard.press("Enter");
+    await expect(close).toBeFocused();
+    expect((await firstGroup.boundingBox())!.y).toBe(groupBefore!.y);
+    const after=await rowMetrics();
+    for(let i=0;i<before.length;i++){expect(after[i]!.height).toBe(before[i]!.height);expect(after[i]!.titleX).toBe(before[i]!.titleX);expect(after[i]!.numberX).toBe(before[i]!.numberX);}
+  });
+}
+test("review: capture small screens", async ({page}) => {
+  mkdirSync(shots,{recursive:true});
+  await page.addInitScript(() => localStorage.setItem("soulstream:card-status-seen:v1:qa@example.test", JSON.stringify({baseline:"2020-01-01T00:00:00.000Z",seen:{}})));
+  await installPasTooltip(page,"light");
+  for(const [width,height] of [[768,900],[390,844],[360,844]] as const) {
+    await page.setViewportSize({width,height});
+    await page.waitForTimeout(500);
+    const dimensions=await page.evaluate(()=>({viewport:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,rows:[...document.querySelectorAll<HTMLElement>("[data-card-id]")].map(row=>{const r=row.getBoundingClientRect(), dot=row.querySelector(".v3-card-unread-dot")!.getBoundingClientRect(), title=row.querySelector(".v3-card-summary-title")!.getBoundingClientRect();return {left:r.left,right:r.right,dotLeft:dot.left,dotRight:dot.right,titleRight:title.right,ellipsis:getComputedStyle(row.querySelector(".v3-card-summary-title")!).textOverflow};})}));
+    expect(dimensions.scroll).toBe(dimensions.viewport);
+    for(const row of dimensions.rows){expect(row.dotLeft).toBeGreaterThanOrEqual(row.left);expect(row.dotRight).toBeLessThanOrEqual(row.right);expect(row.titleRight).toBeLessThan(row.dotLeft);expect(row.ellipsis).toBe("ellipsis");}
+    await page.screenshot({path:path.join(shots,`review-${process.env.CARD_DOT_BASELINE ? "before" : "after"}-${width}-light.png`)});
+  }
 });
