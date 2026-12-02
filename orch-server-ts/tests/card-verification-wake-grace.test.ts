@@ -18,7 +18,7 @@ function fixture(connected: boolean, elapsed: number) {
       limited: async () => [], awaitingVerification: async () => [card],
       ownerSession: async () => owner,
     } as never,
-    cards: async () => ({ setCardStatus, resumeVerificationCard }) as never,
+    cards: async () => ({ setCardStatus, resumeVerificationCard, getCard: async () => ({ card: { ...card, now: null, items: [] }, questions: [] }) }) as never,
     resolveTarget: vi.fn() as never, launch: vi.fn(), sendMessage,
     deliveryExists: async (_id: string, acceptedOnly?: boolean) => acceptedOnly ? delivery.accepted : delivery.exists,
     abandonDelivery, notify: vi.fn(), warn: vi.fn(),
