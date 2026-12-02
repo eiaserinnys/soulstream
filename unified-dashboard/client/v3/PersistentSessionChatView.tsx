@@ -42,7 +42,7 @@ export function PersistentSessionChatView({ sessionId, storeScope, loadDisplaySe
   const getFeedback = useCallback(() => operations.current ?? undefined, []);
   const renderReportTimelineRow = useCallback(
     (line: ReportTimelineRowLine, alignmentInset: ReportTimelineAlignmentInset) => (
-      shouldShowPersistentTimelineRow(line) ? <ReportTimelineRow line={line} alignmentInset={alignmentInset} /> : null
+      <ReportTimelineRow line={line} alignmentInset={alignmentInset} />
     ),
     [],
   );
@@ -88,5 +88,3 @@ export function PersistentSessionChatView({ sessionId, storeScope, loadDisplaySe
     </ReportTimelineRowProvider>
   </PersistentReportProvider>;
 }
-
-export function shouldShowPersistentTimelineRow(line: ReportTimelineRowLine): boolean { return !line.card_id; }

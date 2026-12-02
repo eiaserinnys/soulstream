@@ -44,14 +44,16 @@ export function CardRowView({card,folderLabel,handle,assignee,detail,onOpen,comp
   const active=sessions.filter(session=>session.cardId===card.id&&session.status==="running");
   const missing=card.status==="running"&&active.length===0;
   const children=active.filter(session=>session.agentSessionId!==card.assigneeSessionId).length;
-  const text=card.now?.turn==="user"&&card.now.ask?.trim()?card.now.ask:card.now?.text;
+  const nowText=card.now?.turn==="user"&&card.now.ask?.trim()?card.now.ask:card.now?.text;
+  const text=nowText?.trim()?nowText:dependency?.text;
+  const warning=missing||(!nowText?.trim()&&dependency?.tone==="error");
   const railNode=card.assigneeAgent?.nodeId??card.nodeId;
   const model=card.assigneeAgent?.modelLabel??card.modelPreset;
   const railPortrait=card.assigneeAgent?.portraitUrl??portrait;
   return <button type="button" className={`outline-none focus-visible:ring-2 focus-visible:ring-ring v3-card-rail-row${selected?" is-active":""}`} data-card-id={card.id} aria-label={t("cards.openNamedCard",{title:card.title})} onClick={onOpen}>
    <span className="v3-card-rail-avatar"><ProfileAvatar role="assistant" hasPortrait={Boolean(railPortrait)} portraitUrl={railPortrait} fallbackEmoji={card.assigneeKind==="human"?"👤":"🤖"}/>{unread?<span className="v3-card-unread-dot" data-unread role="img" aria-label={t("persistent.rail.unread")}/>:null}</span>
    <span className="v3-card-rail-content"><span className="v3-card-rail-heading">{card.number!=null?<span className="v3-card-rail-number">#{card.number}</span>:null}<CardStatusChip card={card}/><span className="v3-card-rail-title">{card.title}</span></span>
-    {text?.trim()?<span className={`v3-card-rail-now${missing?" is-warning":""}`}>{text}</span>:null}
+    {text?.trim()?<span className={`v3-card-rail-now${warning?" is-warning":""}`}>{text}</span>:null}
     {(railNode||model||missing||children>0)?<span className="v3-card-rail-chips">{railNode?<StatusChip label={railNode}/>:null}{model?<StatusChip label={model}/>:null}{missing?<StatusChip label={t("persistent.rail.noActiveSession")} tone="review"/>:children>0?<StatusChip label={t("persistent.rail.children",{count:children})}/>:null}</span>:null}
    </span>
   </button>;

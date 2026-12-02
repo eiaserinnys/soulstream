@@ -37,7 +37,7 @@ vi.mock('../hooks/useUsageSummary', async()=>{
 });
 const savedByConfig=vi.hoisted(()=>({value:null as any}));
 vi.mock('../components/ConfigModal',()=>({ConfigModal:(p:any)=>p.open?<div data-testid="config" data-tab={p.initialTab} data-session={p.initialPersistentSessionId??''}><button onClick={()=>p.onPersistentSessionSaved?.(savedByConfig.value)}>설정에서 저장</button><button onClick={()=>p.onOpenChange(false)}>설정 닫기</button></div>:null}));
-vi.mock('./PersistentSessionChatView',()=>({PersistentSessionChatView:(p:any)=><div data-testid="chat" data-session={p.sessionId} data-disabled={String(p.chatInputDisabled)} data-settings-lookup={String(p.loadDisplaySettings)} data-report-ready={String(p.reportSeat?.ready)} data-upload={p.fileUploadUrl} data-history={p.historyEnabled} data-runtime-strips={String(p.showRuntimeStrips)}>{JSON.stringify(useDashboardStore.getState().persistentReports[p.sessionId]??[])}{p.transcriptFallback}</div> }));
+vi.mock('./PersistentSessionChatView',()=>({PersistentSessionChatView:(p:any)=><div data-testid="chat" data-session={p.sessionId} data-hide-card-timeline={String(p.hideCardTimelineRows)} data-disabled={String(p.chatInputDisabled)} data-settings-lookup={String(p.loadDisplaySettings)} data-report-ready={String(p.reportSeat?.ready)} data-upload={p.fileUploadUrl} data-history={p.historyEnabled} data-runtime-strips={String(p.showRuntimeStrips)}>{JSON.stringify(useDashboardStore.getState().persistentReports[p.sessionId]??[])}{p.transcriptFallback}</div> }));
 
 let host:HTMLDivElement,root:Root;
 type MediaListener={query:string;listener:(event:{matches:boolean})=>void};
@@ -79,6 +79,7 @@ it('keeps the target frame isolated while list and session summary load in seque
  await mount('two');
  const checkWaiting=()=>{
   expect(host.querySelector('[data-testid="chat"]')?.getAttribute('data-session')).toBe('two');
+  expect(host.querySelector('[data-testid="chat"]')?.getAttribute('data-hide-card-timeline')).toBe('true');
   expect(host.querySelector('[data-testid="chat"]')?.getAttribute('data-disabled')).toBe('true');
   expect(host.querySelector('[data-testid="chat"]')?.getAttribute('data-history')).toBe('false');
   expect(host.querySelector('[data-testid="chat"]')?.textContent).toContain('대화를 불러오는 중');

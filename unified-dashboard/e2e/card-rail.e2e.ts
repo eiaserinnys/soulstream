@@ -10,8 +10,8 @@ const persistentSession = { persistent_report:[report], session_id: "pas-main", 
 const session = { agentSessionId: "pas-main", displayName: "PAS 대화", status: "running", eventCount: 1, createdAt: "2026-10-06T10:00:00Z", updatedAt: "2026-10-07T10:00:00Z", nodeId: "eiaserinnys", agentId: "roselin", agentName: "로젤린", backend: "codex", prompt: "검수용 PAS 대화" };
 const changed = new Date().toISOString();
 const cards = ([
-  ["review", "review"], ["running", "running"], ["missing", "running"], ["todo", "todo"], ["hold", "on_hold"], ["done", "done"], ["snoozed", "review"],
-] as const).map(([id,status],index) => ({ ...reviewCard, id, status, number: 2100 + index, title: id === "review" ? "매우 긴 카드 제목 ".repeat(12) : `카드 ${id}`, statusChangedAt: changed, completedAt: changed, assigneeSessionId: id === "running" ? "owner" : null, snoozedUntil: id === "snoozed" ? new Date(Date.now() + 86400000).toISOString() : null, nodeId: "긴 노드 이름 ".repeat(6), modelPreset: "긴 모델 이름 ".repeat(6), now: id === "todo" ? null : { text: "현재 작업을 진행합니다", turn: "agent" as const, ask: null, updatedAt: changed, sessionId: "pas-main" } }));
+  ["review", "review"], ["running", "running"], ["missing", "running"], ["todo", "queued"], ["hold", "on_hold"], ["done", "done"], ["snoozed", "review"],
+] as const).map(([id,status],index) => ({ ...reviewCard, id, status, number: 2100 + index, title: id === "review" ? "매우 긴 카드 제목 ".repeat(12) : `카드 ${id}`, statusChangedAt: changed, completedAt: changed, assigneeSessionId: id === "running" ? "owner" : null, snoozedUntil: id === "snoozed" ? new Date(Date.now() + 86400000).toISOString() : null, nodeId: "긴 노드 이름 ".repeat(6), modelPreset: "긴 모델 이름 ".repeat(6), dependsOn: id === "todo" ? [{ id:"ahead", number:12, title:"선행", status:"cancelled", archived:false, met:false }] : [], now: id === "todo" ? null : { text: "현재 작업을 진행합니다", turn: "agent" as const, ask: null, updatedAt: changed, sessionId: "pas-main" } }));
 
 for (const width of [1440, 1024, 390]) for (const theme of ["light", "dark"] as const) {
   test(`${width} ${theme} card rail`, async ({ page }) => {
@@ -53,6 +53,7 @@ for (const width of [1440, 1024, 390]) for (const theme of ["light", "dark"] as 
     await expect(rail.locator('[data-card-id="running"]')).toContainText("하위 1");
     await expect(rail.locator('[data-card-id="running"]')).not.toContainText("활성 세션 없음");
     await expect(rail.locator('[data-card-id="missing"]')).toContainText("활성 세션 없음");
+    await expect(rail.locator('[data-card-id="todo"] .v3-card-rail-now.is-warning')).toHaveText("선행 취소됨 #12");
     await expect(page.getByTestId("report-sheet-report-sample")).toBeVisible();
     const row = rail.locator('[data-card-id="review"]');
     await expect(row.locator('[data-unread]')).toBeVisible();

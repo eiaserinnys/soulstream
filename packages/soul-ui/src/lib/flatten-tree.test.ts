@@ -199,6 +199,14 @@ function makeAgentUserMessage(
 // === Tests ===
 
 describe("flattenTree", () => {
+  it("hides card timeline rows only when the PAS option is enabled", () => {
+    const card = makeRawEventNode("report_timeline", 901, { line: { line_key: "card", status: "review", title: "card", detail: "", card_id: "card-1", card_number: 1 } });
+    const report = makeRawEventNode("report_timeline", 902, { line: { line_key: "report", status: "report", title: "report", detail: "", card_id: null, card_number: null } });
+    const root = makeSession([card, report]);
+    expect(flattenTree(root, { hideCardTimelineRows: true }).map(message => message.id)).toEqual([report.id]);
+    expect(flattenTree(root, { includePersistentTurnUsage: true }).map(message => message.id)).toEqual([card.id, report.id]);
+  });
+
   it("null 트리 → 빈 배열", () => {
     expect(flattenTree(null, { text: koText })).toEqual([]);
   });

@@ -30,3 +30,13 @@ it("shows row details and exceptions and clears unread on open or mark all", () 
   act(() => (host.querySelector('[aria-label="모두 읽음"]') as HTMLElement).click()); expect(onMarkAllSeen).toHaveBeenCalledOnce();
   act(() => render(new Set())); expect(host.querySelector('[data-unread]')).toBeNull();
 });
+
+
+it("shows the cancelled dependency when a queued card has no current text", () => {
+  const card = { ...reviewCard, id: "waiting", status: "queued" as const, now: null,
+    dependsOn: [{ id: "ahead", number: 12, title: "선행", status: "cancelled" as const, archived: false, met: false }] };
+  act(() => root.render(<UnifiedCardRail cards={[card]} unreadIds={new Set()} onOpenCard={()=>{}} onSeen={()=>{}} onMarkAllSeen={()=>{}}/>));
+  const notice = host.querySelector('[data-card-id="waiting"] .v3-card-rail-now');
+  expect(notice?.textContent).toBe("선행 취소됨 #12");
+  expect(notice?.classList.contains("is-warning")).toBe(true);
+});
