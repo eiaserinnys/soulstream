@@ -247,7 +247,7 @@ export function ComponentsReviewPage() {
             <Sample name="CardNowPanel / CardCheckItems / CardNotes" state="실제 항목 상태 · 확인함 묶음 · 상황판 이력 · 노트 접기">
               <CardCheckItemsSamples/>
             </Sample>
-            <Sample name="CardEvidenceStrip / CardDelegateMeta" state="작업 이력 · 증거 띠 · 확인됨 묶음 · 위임 이정표"><CardEvidenceSamples/></Sample>
+            <Sample name="CardEvidenceStrip / CardTimelineDelegateMeta" state="작업 이력 · 증거 띠 · 확인됨 묶음 · 위임 이정표"><CardEvidenceSamples/></Sample>
           </section>
           <section id="components-rows" className="v3-detail-section">
             <div className="v3-detail-section-head"><h3>목록 행</h3></div>

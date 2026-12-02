@@ -19,7 +19,7 @@ import { type AttachmentReadContext, attachmentUrlHasContext, cardAttachmentSele
 import { failedReference, loadAttachmentAsset, unavailableItem, type AttachmentLoadResult, type AttachmentPlaceholderReference } from "./attachment-asset-loader";
 import { buildThread } from "./card-thread-model";
 import { CardProgress } from "./CardProgress";
-import { CardDelegateMeta } from "./CardDelegateMeta";
+import { CardTimelineDelegateMeta } from "./CardTimelineDelegateMeta";
 import "./v3-card-timeline.css";
 
 const timelineLabels = {
@@ -219,7 +219,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  return model.flatMap<TimelineEntry|SpecialEntry>(item=>{
   if(item.kind==="milestone"){
    const delegated=detail?.sessions.find(session=>item.id===`session:${session.sessionId}`);
-   return [{id:item.id,kind:"special" as const,body:<><p className="pas-rt-milestone" data-tone={item.tone}><span className="pas-rt-milestone-dot"/><span className="pas-rt-milestone-text">{item.text}</span></p>{delegated?<CardDelegateMeta session={delegated}/>:null}</>}];
+   return [{id:item.id,kind:"special" as const,body:<><p className="pas-rt-milestone" data-tone={item.tone}><span className="pas-rt-milestone-dot"/><span className="pas-rt-milestone-text">{item.text}</span></p>{delegated?<CardTimelineDelegateMeta session={delegated}/>:null}</>}];
   }
   if(item.kind==="progress")return [{id:item.id,kind:"special" as const,body:<CardProgress entries={item.entries} latest={item.latest}/>}];
   const ids=item.kind==="request"?["request"]:item.kind==="comments"?item.comments.map(comment=>comment.id):item.kind==="report"?[item.report.id]:[`q-${item.question.id}`,`a-${item.question.id}`];

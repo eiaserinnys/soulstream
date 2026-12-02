@@ -4,7 +4,7 @@ import type { CardLinkedSession } from "@seosoyoung/soul-ui/cards/card-types";
 import "./v3-card-timeline.css";
 
 /** Who took a delegated session: portrait, node, model and status under its milestone. */
-export function CardDelegateMeta({session}:{session:CardLinkedSession}) {
+export function CardTimelineDelegateMeta({session}:{session:CardLinkedSession}) {
  const {t}=useTranslation();
  const model=session.modelLabel?.trim();
  return <div className="v3-card-delegate-meta" data-delegate-session={session.sessionId}>
