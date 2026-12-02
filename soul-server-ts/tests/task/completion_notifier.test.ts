@@ -1128,7 +1128,7 @@ describe("completion seal summaries", () => {
     pages: ["review-packet.md", "review-packet-2.md"],
     sealed_at: "2026-12-02T12:00:00Z",
   };
-  const event = (result: string) => ({ event_type: "tool_result", payload: { type: "tool_result", result } });
+  const event = (result: unknown) => ({ event_type: "tool_result", payload: { type: "tool_result", result } });
   const line = (value: object) => `${marker}${JSON.stringify(value)}`;
 
   async function notifyWithEvents(events: ReturnType<typeof event>[], child = makeChild()) {
@@ -1161,6 +1161,16 @@ describe("completion seal summaries", () => {
     const encoded = JSON.stringify([{ type: "text", text: `output\n${line(summary)}` }]);
     const { text } = await notifyWithEvents([event(encoded), event(line(deploy))], makeChild({ status: "interrupted" }));
     expect(text).toContain("⚠️ 에이전트 세션 중단");
+    expect(text).toContain("card2108-x review: 기계 통과");
+    expect(text).toContain("card2108-x deploy: 기계 통과");
+  });
+
+  it("finds summaries in nested object and array results", async () => {
+    const { text } = await notifyWithEvents([
+      event({ output: `output\n${line(summary)}` }),
+      event({ detail: [{ nested: line({ ...summary, mode: "deploy", seal_id: "seal-deploy" }) }] }),
+    ]);
+    expect(text).toContain("## 봉인 꾸러미");
     expect(text).toContain("card2108-x review: 기계 통과");
     expect(text).toContain("card2108-x deploy: 기계 통과");
   });

@@ -52,12 +52,8 @@ function resultTexts(result: unknown): string[] {
       return [result];
     }
   }
-  if (!Array.isArray(result)) return [];
-  return result.flatMap((item: unknown) =>
-    item && typeof item === "object" && "text" in item && typeof item.text === "string"
-      ? [item.text]
-      : [],
-  );
+  if (!result || typeof result !== "object") return [];
+  return Object.values(result).flatMap(resultTexts);
 }
 
 function formatSummary(summary: SealSummary): string {
