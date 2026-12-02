@@ -10,7 +10,7 @@ button.v3-persistent-task-group-toggle:hover { background: color-mix(in srgb, va
 .v3-persistent-task-group-count { color: var(--v3-text-tertiary); font: var(--v3-type-meta) var(--v3-font-family); font-variant-numeric: tabular-nums; }
 .v3-persistent-task-group-toggle > svg { flex: none; margin-inline-start: auto; }
 .v3-persistent-task-list .v3-run-list { gap: var(--v3-space-2); }
-.v3-card-rail-row { display: flex; width: 100%; min-width: 0; align-items: flex-start; gap: var(--v3-space-3); padding: var(--v3-space-3); border: 1px solid var(--persistent-session-line, var(--v3-stroke-default)); border-radius: var(--radius-floor); color: var(--foreground); background: var(--persistent-session-panel, transparent); text-align: left; cursor: pointer; }
+.v3-card-rail-row { display: flex; width: 100%; min-width: 0; align-items: flex-start; gap: var(--v3-space-2); padding: var(--v3-space-3) var(--v3-space-2); border: 1px solid var(--persistent-session-line, var(--v3-stroke-default)); border-radius: var(--radius-floor); color: var(--foreground); background: var(--persistent-session-panel, transparent); text-align: left; cursor: pointer; }
 .v3-card-rail-row:hover { background: var(--accent); }
 .v3-card-rail-row.is-active { border-color: var(--v3-stroke-selected); background: color-mix(in srgb, var(--accent) 56%, transparent); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--primary) 76%, transparent), var(--lg-shadow); }
 .v3-card-rail-avatar { position: relative; flex: none; width: var(--v3-space-8); height: var(--v3-space-8); }
@@ -30,7 +30,7 @@ button.v3-persistent-task-group-toggle:hover { background: color-mix(in srgb, va
 .v3-persistent-task-list-error { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: var(--v3-space-2); }
 .v3-persistent-task-list-error > .v3-card-error { margin: 0; }
 .v3-persistent-task-paper-button, .v3-persistent-task-paper-button[data-slot="button"] { border-color: var(--persistent-session-line); color: var(--v3-text-primary); background: var(--persistent-session-panel); }
-.v3-card-rail-heading > [data-slot="status-chip"] { flex: none; }
+.v3-shell .v3-card-rail-heading > [data-slot="status-chip"] { flex: none; padding-inline: var(--v3-space-1); }
 .v3-persistent-task-list .v3-persistent-task-group-toggle { width: 100%; margin-inline: 0; padding-inline: 0; }
 .v3-persistent-task-list span.v3-persistent-task-group-toggle { min-height: 0; padding-block: var(--v3-space-1); cursor: default; }
 .v3-persistent-task-list span.v3-persistent-task-group-toggle:hover,

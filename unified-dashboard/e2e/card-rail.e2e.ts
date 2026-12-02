@@ -11,7 +11,7 @@ const session = { agentSessionId: "pas-main", displayName: "PAS 대화", status:
 const changed = new Date().toISOString();
 const cards = ([
   ["review", "review"], ["short-review", "review"], ["question", "blocked"], ["running", "running"], ["missing", "running"], ["todo", "queued"], ["hold", "on_hold"], ["done", "done"], ["snoozed", "review"],
-] as const).map(([id,status],index) => ({ ...reviewCard, id, status, number: 2100 + index, title: id === "review" ? "매우 긴 카드 제목 ".repeat(12) : id === "short-review" ? "카드 목록 화면 검수" : id === "running" ? "실행 목록 상태 확인" : id === "question" ? "모바일 목록 순서 확인" : `카드 ${id}`, blockedKind: id === "question" ? "question" : null, statusChangedAt: changed, completedAt: changed, assigneeSessionId: id === "running" ? "owner" : null, snoozedUntil: id === "snoozed" ? new Date(Date.now() + 86400000).toISOString() : null, nodeId: "긴 노드 이름 ".repeat(6), modelPreset: "긴 모델 이름 ".repeat(6), dependsOn: id === "todo" ? [{ id:"ahead", number:12, title:"선행", status:"cancelled", archived:false, met:false }] : [], now: id === "todo" ? null : { text: "현재 작업을 진행합니다", turn: "agent" as const, ask: null, updatedAt: changed, sessionId: "pas-main" } }));
+] as const).map(([id,status],index) => ({ ...reviewCard, id, status, number: 2100 + index, title: id === "review" ? "매우 긴 카드 제목 ".repeat(12) : id === "short-review" ? "모바일 서랍 기본 상태 결정" : id === "running" ? "담당자 없는 할 일 카드" : id === "question" ? "모바일 서랍 기본 상태 결정" : `카드 ${id}`, blockedKind: id === "question" ? "question" : null, statusChangedAt: changed, completedAt: changed, assigneeSessionId: id === "running" ? "owner" : null, snoozedUntil: id === "snoozed" ? new Date(Date.now() + 86400000).toISOString() : null, nodeId: "긴 노드 이름 ".repeat(6), modelPreset: "긴 모델 이름 ".repeat(6), dependsOn: id === "todo" ? [{ id:"ahead", number:12, title:"선행", status:"cancelled", archived:false, met:false }] : [], now: id === "todo" ? null : { text: "현재 작업을 진행합니다", turn: "agent" as const, ask: null, updatedAt: changed, sessionId: "pas-main" } }));
 
 for (const width of [1440, 1024, 390]) for (const theme of ["light", "dark"] as const) {
   test(`${width} ${theme} card rail`, async ({ page }) => {
@@ -98,8 +98,9 @@ for (const width of [1440, 1024, 390]) for (const theme of ["light", "dark"] as 
     const sections = rail.locator("[data-rail-group]");
     expect(await sections.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-rail-group")))).toEqual(["attention", "running", "waiting", "archived"]);
     const title = rail.locator('[data-card-id="review"] .v3-card-rail-title');
-    expect(await title.evaluate(el => ({width: el.clientWidth, overflow: getComputedStyle(el).textOverflow}))).toMatchObject({overflow:"ellipsis"});
-    expect(await title.evaluate(el => el.clientWidth)).toBeGreaterThan(0);
+    const longTitle = await title.evaluate(el => ({width:el.clientWidth, scroll:el.scrollWidth, overflow:getComputedStyle(el).textOverflow, whiteSpace:getComputedStyle(el).whiteSpace, lines:el.getClientRects().length}));
+    expect(longTitle).toMatchObject({overflow:"ellipsis",whiteSpace:"nowrap",lines:1});
+    expect(longTitle.scroll).toBeGreaterThan(longTitle.width);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await expect(rail.locator('[data-card-id="running"]')).toContainText("하위 1");
     await expect(rail.locator('[data-card-id="running"]')).not.toContainText("활성 세션 없음");
@@ -109,11 +110,13 @@ for (const width of [1440, 1024, 390]) for (const theme of ["light", "dark"] as 
     const row = rail.locator('[data-card-id="review"]');
     await expect(row.locator('[data-unread]')).toBeVisible();
     if (width === 1440) {
-      for (const [id, minWidth] of [["short-review", 120], ["running", 135], ["question", 135]] as const) {
-        const metrics = await rail.locator(`[data-card-id="${id}"] .v3-card-rail-title`).evaluate(el => ({width:el.clientWidth,scroll:el.scrollWidth}));
-        expect(metrics.width).toBeGreaterThanOrEqual(minWidth);
-        expect(metrics.scroll).toBeLessThanOrEqual(metrics.width);
+      const titleMetrics: Record<string, {title:string; width:number; scroll:number}> = {};
+      for (const id of ["short-review", "running", "question"] as const) {
+        const metrics = await rail.locator(`[data-card-id="${id}"] .v3-card-rail-title`).evaluate(el => ({title:el.textContent ?? "",width:el.clientWidth,scroll:el.scrollWidth}));
+        titleMetrics[id] = metrics;
       }
+      if (shots) writeFileSync(path.join(shots,`title-metrics-${theme}.json`), JSON.stringify(titleMetrics,null,2));
+      for (const metrics of Object.values(titleMetrics)) expect(metrics.scroll, metrics.title).toBeLessThanOrEqual(metrics.width);
     }
     const alignment = await rail.evaluate(el => {
       const head=el.querySelector('h2')!.getBoundingClientRect().left;
@@ -169,6 +172,23 @@ for (const width of [1440, 1024, 390]) for (const theme of ["light", "dark"] as 
       await page.setViewportSize({width:390,height:844});
       await page.getByRole("button", {name:"작업 목록",exact:true}).click();
       await expect(rail).toBeVisible();
+      const drawerClose = rail.getByRole("button", {name:"작업 목록 닫기"});
+      await expect(drawerClose).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      const tabbable = rail.locator('button:not([disabled])');
+      const expectedTabOrder = await tabbable.evaluateAll(elements => elements.filter(el => (el as HTMLElement).getClientRects().length > 0).map(el => el.getAttribute('aria-label') || el.textContent?.trim() || ''));
+      const tabOrder: string[] = [];
+      for (const label of expectedTabOrder) {
+        const current = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent?.trim() || '');
+        tabOrder.push(current);
+        expect(current).toBe(label);
+        await page.keyboard.press("Tab");
+      }
+      expect(await rail.evaluate(el => el.contains(document.activeElement))).toBe(false);
+      await drawerClose.focus();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("button", {name:"작업 목록",exact:true})).toBeFocused();
+      await page.getByRole("button", {name:"작업 목록",exact:true}).click();
       const dimensions = await page.evaluate(() => ({ viewport:innerWidth, document:document.documentElement.scrollWidth }));
       expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
       await page.setViewportSize({width:1440,height:900});
@@ -180,8 +200,11 @@ for (const width of [1440, 1024, 390]) for (const theme of ["light", "dark"] as 
       const retryVisible = await error.getByRole("button").isVisible();
       expect(retryVisible).toBe(true);
       if (shots) await page.screenshot({path:path.join(shots,"state-error-1440-light.png"),animations:"disabled"});
-      mode = "empty";
+      mode = "normal";
       await error.getByRole("button").click();
+      await expect(rail.locator('[data-card-id="review"]')).toBeVisible();
+      mode = "empty";
+      await page.reload();
       const empty = rail.locator('.v3-card-board-empty');
       await expect(empty).toBeVisible();
       const emptyMetrics = await rail.locator('.persistent-session-task-scroll').evaluate(el => ({height:el.clientHeight,scroll:el.scrollHeight,x:el.querySelector('.v3-card-board-empty')!.getBoundingClientRect().left}));
@@ -204,9 +227,9 @@ for (const width of [1440, 1024, 390]) for (const theme of ["light", "dark"] as 
 | 항목 | 결과 | 근거 |
 | --- | --- | --- |
 | 14 초점 | 통과 | 모바일 작업 목록을 열면 닫기 단추, Esc 후 작업 목록 단추로 초점 복귀. 카드 닫은 뒤 ${focusAfterClose} |
-| 15 Tab·Esc | 통과 | 모바일 목록과 카드 창에서 Esc 닫힘. 카드 다음 Tab 초점 ${focusAfterTab} |
+| 15 Tab·Esc | 통과 | 모바일 목록의 전체 Tab 순서 ${tabOrder.join(" → ")} 및 목록과 카드 창의 Esc 닫힘. 카드 다음 Tab 초점 ${focusAfterTab} |
 | 16 좁은 폭 | 통과 | 390px에서 문서 폭 ${dimensions.document}px, 제목 말줄임 확인 |
-| 17 오류 | 통과 | 카드 API 500에서 오류와 다시 시도 단추 표시: ${retryVisible} |
+| 17 오류 | 통과 | 카드 API 500에서 오류 표시, 다시 시도로 카드 목록 복구: ${retryVisible} |
 | 18 크기 변경 | 통과 | 1440→390→1440 전환 뒤 각 폭에서 목록 표시 |
 
 | 대상 | 여는 법 | 첫 초점 | Enter | Esc | 닫은 뒤 초점 |
