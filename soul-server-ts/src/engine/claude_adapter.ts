@@ -40,6 +40,7 @@ import type {
 } from "./protocol.js";
 import { mapClaudeClientEvent } from "./claude_event_mapper.js";
 import type { ClaudeClientEvent } from "./claude_client_event.js";
+import { appendContinuationReceipt, isContinuationWrite, type ContinuationWrite } from "./continuation_receipt.js";
 import {
   makeStopFailureError,
   type RateLimitStopInfo,
@@ -388,6 +389,8 @@ export class ClaudeEngineAdapter
     let terminalQuerySettled = false;
     let maxAccountAttempts = 0;
     let attemptedAccountIds = new Set<string>();
+    const continuationWrites: ContinuationWrite[] = [];
+    const writesById = new Map<string, ContinuationWrite>();
     const attemptedCredentials: ClaudeExcludedCredential[] = [];
     // 인증 실패는 계정 id가 아니라 (계정, 토큰 지문)으로 가른다. 같은 계정에
     // 더 새 토큰이 와 있으면 그 토큰으로는 다시 시도할 수 있다.
@@ -641,7 +644,7 @@ export class ClaudeEngineAdapter
             return {
               kind: "switch",
               options: bindAccountAttempt(nextAccount, {
-                prompt: ACCOUNT_SWITCH_CONTINUATION_PROMPT,
+                prompt: appendContinuationReceipt(ACCOUNT_SWITCH_CONTINUATION_PROMPT, continuationWrites),
                 inputUuid: continuationUuid,
                 resumeSessionId: params.resumeSessionId,
               }),
@@ -651,7 +654,10 @@ export class ClaudeEngineAdapter
           const { resumeSessionId: _resumeSessionId, ...withoutResume } = baseOptions;
           return {
             kind: "switch",
-            options: bindAccountAttempt(nextAccount, withoutResume),
+            options: bindAccountAttempt(nextAccount, {
+              ...withoutResume,
+              prompt: appendContinuationReceipt(withoutResume.prompt, continuationWrites),
+            }),
           };
         };
 
@@ -753,6 +759,17 @@ export class ClaudeEngineAdapter
 
         for await (const clientEvent of events) {
           this.trackInputRequest(clientEvent);
+          if (clientEvent.type === "tool_start" && isContinuationWrite(clientEvent.toolName)) {
+            const write: ContinuationWrite = {
+              toolName: clientEvent.toolName,
+              input: clientEvent.toolInput ?? {},
+            };
+            continuationWrites.push(write);
+            if (clientEvent.toolUseId) writesById.set(clientEvent.toolUseId, write);
+          } else if (clientEvent.type === "tool_result" && clientEvent.toolUseId) {
+            const write = writesById.get(clientEvent.toolUseId);
+            if (write) write.result = { value: clientEvent.result };
+          }
 
           if (
             clientEvent.type === "assistant_error"
