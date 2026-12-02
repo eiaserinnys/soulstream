@@ -5,7 +5,7 @@ import { Button, DisclosureActionIcon, FrameLoading } from "@seosoyoung/soul-ui"
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { sortCardsInStatus } from "@seosoyoung/soul-ui/cards/card-order";
 import { Tooltip } from "@base-ui/react/tooltip";
-import { useEffect, useState, type CSSProperties, type ReactElement, type RefObject } from "react";
+import { useEffect, useId, useState, type CSSProperties, type ReactElement, type RefObject } from "react";
 import { CardRow as CardRowComponent } from "./CardRow";
 import { PersistentTaskTooltipPanel } from "./PersistentTaskTooltipPanel";
 import { useCardMembership } from "./use-card-membership";
@@ -150,10 +150,11 @@ export function groupPersistentSessionTasks(cards: readonly CardRow[], t: Return
   });
 }
 
-export function PersistentSessionTaskList({cards,onOpenCard}: {
-  cards?: readonly CardRow[]; onOpenCard(cardId: string): void;
+export function PersistentSessionTaskList({cards,membership,unreadIds,onMarkAllSeen,onOpenCard}: {
+  cards?: readonly CardRow[]; membership?: ReturnType<typeof useCardMembership>; unreadIds?: ReadonlySet<string>; onMarkAllSeen?: () => void; onOpenCard(cardId: string): void;
 }) {
-  if (cards !== undefined) return <TaskListContent cards={cards} onOpenCard={onOpenCard}/>;
+  if (membership) return <TaskListContent {...membership} unreadIds={unreadIds} onMarkAllSeen={onMarkAllSeen} onOpenCard={onOpenCard}/>;
+  if (cards !== undefined) return <TaskListContent cards={cards} unreadIds={unreadIds} onMarkAllSeen={onMarkAllSeen} onOpenCard={onOpenCard}/>;
   return <ConnectedTaskList onOpenCard={onOpenCard}/>;
 }
 
@@ -162,11 +163,12 @@ function ConnectedTaskList({onOpenCard}:{onOpenCard(cardId:string):void}) {
   return <TaskListContent cards={membership.cards} loading={membership.loading} error={membership.error} retry={membership.retry} onOpenCard={onOpenCard}/>;
 }
 
-function TaskListContent({cards,loading,error,retry,onOpenCard}: {
-  cards: readonly CardRow[]; loading?: boolean; error?: string | null; retry?:()=>void; onOpenCard(cardId:string):void;
+function TaskListContent({cards,loading,error,retry,unreadIds,onMarkAllSeen,onOpenCard}: {
+  cards: readonly CardRow[]; loading?: boolean; error?: string | null; retry?:()=>void; unreadIds?: ReadonlySet<string>; onMarkAllSeen?:()=>void; onOpenCard(cardId:string):void;
 }) {
   const { t, i18n } = useTranslation();
   const [collapsedGroups,setCollapsedGroups]=useState(readCollapsedTaskGroups);
+  const unreadId=useId();
   const tooltipsEnabled = usePersistentTaskTooltips();
   useEffect(()=>{
     try { window.localStorage.setItem(TASK_GROUPS_STORAGE_KEY,JSON.stringify({collapsed:collapsedGroups})); }
@@ -178,6 +180,7 @@ function TaskListContent({cards,loading,error,retry,onOpenCard}: {
   const widestNumber=numberedCards.reduce<number|null>((widest,card)=>widest===null||String(card.number).length>String(widest).length?card.number!:widest,null);
   const summaryNumberTemplate=widestNumber===null?undefined:`#${widestNumber}`;
   return <Tooltip.Provider delay={300}><div className="v3-persistent-task-list" data-testid="persistent-session-task-list" aria-busy={loading&&!error||undefined}>
+    {unreadIds?.size && onMarkAllSeen ? <Button size="sm" variant="outline" className="v3-persistent-task-paper-button" onClick={onMarkAllSeen}>{t("persistent.rail.markAllRead")}</Button> : null}
     {error?<div className="v3-persistent-task-list-error" role="alert"><span className="v3-card-error">{t("persistent.tasks.loadError")}</span>{retry?<Button size="sm" variant="outline" className="v3-persistent-task-paper-button" onClick={retry}>{t("persistent.retry")}</Button>:null}</div>:null}
     {!error&&loading?<FrameLoading label={t("persistent.loading")}/>:null}
     {!error&&!loading&&groups.length===0?<p className="v3-card-board-empty">{t("persistent.tasks.empty")}</p>:null}
@@ -186,13 +189,14 @@ function TaskListContent({cards,loading,error,retry,onOpenCard}: {
       return <section key={group.status} data-task-status-group={group.status} aria-label={group.label}>
         <div className="v3-detail-section-head v3-persistent-task-group-label"><h3>
           <button type="button" className="v3-persistent-task-group-toggle outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-expanded={expanded} onClick={()=>setCollapsedGroups(current=>expanded?[...current,group.status]:current.filter(status=>status!==group.status))}>
+            aria-expanded={expanded} aria-describedby={!expanded && group.cards.some(card=>unreadIds?.has(card.id))?`${unreadId}-${group.status}`:undefined} onClick={()=>setCollapsedGroups(current=>expanded?[...current,group.status]:current.filter(status=>status!==group.status))}>
+            {!expanded && group.cards.some(card=>unreadIds?.has(card.id))?<span id={`${unreadId}-${group.status}`} className="v3-card-unread-dot" role="img" aria-label={t("persistent.rail.unread")}/>:null}
             <span className="v3-persistent-task-group-name">{group.label}</span>
             <span className="v3-persistent-task-group-count">{t("persistent.tasks.count", { count: group.cards.length, number: numbers.format(group.cards.length) })}</span>
             <DisclosureActionIcon expanded={expanded} className="h-4 w-4"/>
           </button>
         </h3></div>
-        {expanded?<div className="v3-run-list">{group.cards.map(card=><CardRowComponent key={card.id} card={card} variant="summary" summaryNumberTemplate={summaryNumberTemplate} onOpenCard={onOpenCard}
+        {expanded?<div className="v3-run-list">{group.cards.map(card=><CardRowComponent key={card.id} card={card} variant="summary" summaryNumberTemplate={summaryNumberTemplate} unread={unreadIds?.has(card.id)} onOpenCard={onOpenCard}
           summaryRowWrapper={tooltipsEnabled ? (row,titleRef)=><PersistentTaskTooltip card={card} row={row} titleRef={titleRef}/> : undefined}/>)}</div>:null}
       </section>;
     }):null}

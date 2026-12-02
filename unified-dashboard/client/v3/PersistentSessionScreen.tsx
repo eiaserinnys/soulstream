@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Button, DashboardIconCap, FrameLoading, FrameNotice, LiquidGlassProvider, PersistentSessionPortraitIcon, PersistentSessionPortraitOffIcon, SwayCharacter, createChatSessionStore, initTheme, nextUsageSummaryNodeId, useAgentPortraitSync, useAuth, useDashboardStore, useInitialCatalogLoad, useIsMobile, useSessionProvider, useUserPreferencesSync, type SessionReviewAcknowledgeResult, type SessionSummary } from '@seosoyoung/soul-ui';
 import { ArrowLeft, FolderOpen, ListTodo, X } from 'lucide-react';
 import { usePersistentSessionDetailsController } from '../components/PersistentSessionDetails';
@@ -20,7 +20,9 @@ import { PersistentSessionChatView } from './PersistentSessionChatView';
 import { PersistentSessionEmptyState } from './PersistentSessionEmptyState';
 import { V3GlobalToolbar } from './V3GlobalToolbar';
 import { PersistentSessionChoiceRow, PersistentSessionSwitch } from './PersistentSessionEntry';
-import { PersistentSessionTaskList } from './PersistentSessionTaskList';
+import { PersistentSessionTaskList, groupPersistentSessionTasks } from './PersistentSessionTaskList';
+import { useCardMembership } from './use-card-membership';
+import { useCardUnread } from './card-unread-store';
 import { PersistentSessionWeeklyUsage } from './PersistentSessionWeeklyUsage';
 import { useUsageSummary } from '../hooks/useUsageSummary';
 import { CardWorkspace } from './CardWorkspace';
@@ -68,6 +70,10 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
   const mobileMode = useMobilePlannerMode();
   const [mobileTab, setMobileTab] = useState<MobilePlannerTab>('today');
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const unreadToggleId = useId();
+  const membership = useCardMembership(undefined);
+  const listedCards = useMemo(() => groupPersistentSessionTasks(membership.cards, t).flatMap(group => group.cards), [membership.cards, t]);
+  const { unreadIds, markSeen, markAllSeen } = useCardUnread(user?.email, listedCards, selectedCardId);
   const [, setUsagePreferenceRevision] = useState(0);
   const [reportTarget, setReportTarget] = useState<HTMLDivElement | null>(null);
   const [usageHeight, setUsageHeight] = useState(0);
@@ -221,6 +227,7 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
     overlayStoreScope.store.getState().setActiveSessionSummary(overlayActiveSession);
   }, [overlayActiveSession, overlaySessionId, overlayStoreScope]);
   const openTaskCard = useCallback((cardId: string) => {
+    markSeen(cardId);
     setResolvedOverlaySession(null);
     setOverlaySessionSelection(null);
     setMobileTab('today');
@@ -355,14 +362,14 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
       {frameReady && <PersistentSessionChatView key={sessionId} sessionId={sessionId!} showReport reportSeat={{ ready: geometry !== null && (!geometry.reportBubble || reportTarget !== null), inlineWidth: geometry?.mainWidth, inlineMaxHeight: geometry?.reportInlineMaxHeight, target: reportTarget, layout: geometry?.reportBubble ?? null, body: geometry?.body ?? null }} presentation="manuscript" composerAnchorRef={composerAnchorRef} chatInputDisabled={disabled} fileUploadUrl={chatReady && !disabled && activeSessionSummary?.nodeId ? `/api/attachments/sessions?nodeId=${encodeURIComponent(activeSessionSummary.nodeId)}` : undefined} historyEnabled={chatReady && stream.synchronizedSessionKey === activeSessionKey} loadDisplaySettings={chatReady} transcriptFallbackLayout={error || streamErrorHeld ? "content" : "fill"} transcriptFallback={error ? errorContent : (!chatReady || stream.synchronizedSessionKey !== activeSessionKey) ? streamErrorHeld ? <SessionStreamStatus active status="error" reconnect={reconnectStream}/> : <FrameLoading label={t("persistent.session.chatLoading")} /> : undefined} showRuntimeStrips={!isMobile && showWorkDetails}/>}
     </main>
     {frameReady && <>
-      {!tasksOpen && !files.open && <div className="persistent-session-task-toggle"><DashboardIconCap appearance="bare" label={t("persistent.tasks.list")} disabled={!chatReady || Boolean(error)} aria-expanded={tasksOpen} onClick={() => setTasksOpen(value => !value)}><ListTodo className="size-5" strokeWidth={1.4} absoluteStrokeWidth/></DashboardIconCap></div>}
+      {!tasksOpen && !files.open && <div className="persistent-session-task-toggle"><DashboardIconCap appearance="bare" label={t("persistent.tasks.list")} disabled={!chatReady || Boolean(error)} aria-expanded={tasksOpen} aria-describedby={unreadIds.size ? unreadToggleId : undefined} onClick={() => setTasksOpen(value => !value)}><ListTodo className="size-5" strokeWidth={1.4} absoluteStrokeWidth/>{unreadIds.size ? <span id={unreadToggleId} className="v3-card-unread-dot" role="img" aria-label={t("persistent.rail.unread")}/> : null}</DashboardIconCap></div>}
       {files.open && sessionId && <aside className="persistent-session-tasks v3-session-files-seat"><SessionFilesPane sessionId={sessionId} onClose={files.close} scrollTop={files.readScroll(sessionId)} onScroll={position=>files.saveScroll(sessionId,position)} initiallyExpanded={files.readExpanded(sessionId)} onExpandedChange={value=>files.saveExpanded(sessionId,value)} initiallySessionOpen={files.readSection(sessionId, "session")} initiallyOtherOpen={files.readSection(sessionId, "other")} onSectionChange={(section,value)=>files.saveSection(sessionId,section,value)}/></aside>}
       {tasksOpen && !files.open && <aside className={`persistent-session-tasks${selectedCardId ? ' is-card-open' : ''}`} aria-label={t("persistent.tasks.title")}>
         <div className="persistent-session-task-head">
           {selectedCardId ? <DashboardIconCap appearance="bare" label={t("persistent.tasks.back")} onClick={() => setSelectedCardId(null)}><ArrowLeft className="size-5" strokeWidth={1.4} absoluteStrokeWidth/></DashboardIconCap> : <h2>{t("persistent.tasks.title")}</h2>}
           <DashboardIconCap appearance="bare" label={t("persistent.tasks.close")} onClick={() => setTasksOpen(false)}><X className="size-5" strokeWidth={1.4} absoluteStrokeWidth/></DashboardIconCap>
         </div>
-        <div className="persistent-session-task-scroll" hidden={Boolean(selectedCardId)}><PersistentSessionTaskList onOpenCard={openTaskCard}/></div>
+        <div className="persistent-session-task-scroll" hidden={Boolean(selectedCardId)}><PersistentSessionTaskList membership={membership} unreadIds={unreadIds} onMarkAllSeen={markAllSeen} onOpenCard={openTaskCard}/></div>
       </aside>}
     </>}
     {hasWeeklyUsage && <div ref={usageRef} className="persistent-session-usage-seat" data-testid="persistent-session-weekly-usage-seat">

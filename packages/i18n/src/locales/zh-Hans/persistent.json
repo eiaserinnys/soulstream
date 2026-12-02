@@ -183,5 +183,9 @@
   "machineClosed": {
     "title": "经机器检查完成",
     "toggle": "{{action}}经机器检查完成的 {{count, number}} 项"
+  },
+  "rail": {
+    "markAllRead": "全部标为已读",
+    "unread": "未读"
   }
 }

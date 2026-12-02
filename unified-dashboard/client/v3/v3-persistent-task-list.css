@@ -146,3 +146,7 @@
 
 /* 작업 패널 스크롤 상자 안에서 첫 로딩이 프레임 가운데에 서도록 높이를 채운다. */
 .persistent-session-task-scroll > .v3-persistent-task-list { min-height: 100%; }
+
+.v3-card-summary-row, .v3-persistent-task-group-toggle, .persistent-session-task-toggle .dashboard-icon-cap { position: relative; }
+.v3-card-unread-dot { position: absolute; top: 0; right: 0; width: var(--v3-space-2); height: var(--v3-space-2); border-radius: var(--radius-pill); background: var(--v3-error); box-shadow: 0 0 0 2px var(--persistent-session-panel, var(--persistent-session-paper, var(--background))); }
+.persistent-session-task-toggle .v3-card-unread-dot { top: var(--v3-space-2); right: var(--v3-space-2); }

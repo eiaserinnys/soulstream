@@ -84,7 +84,7 @@ export function PersistentSessionChatView({ sessionId, storeScope, loadDisplaySe
       renderCardStatus={entry => <PasCardExpansionStatus entry={entry} />}
       renderReportWindow={windowProps => <PasReportThreadReport {...windowProps} ownSessionId={sessionId} />} />}
     <ReportTimelineRowProvider render={renderReportTimelineRow}>
-      <ChatView {...props} storeScope={storeScope} registerGeneratedTextActions={register} registerChatUiOperations={registerOperations} />
+      <ChatView {...props} hideCardStatusTimelineRows storeScope={storeScope} registerGeneratedTextActions={register} registerChatUiOperations={registerOperations} />
     </ReportTimelineRowProvider>
   </PersistentReportProvider>;
 }

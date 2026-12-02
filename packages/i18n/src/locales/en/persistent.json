@@ -183,5 +183,9 @@
   "machineClosed": {
     "title": "Closed by machine checks",
     "toggle": "{{action}} {{count, number}} closed by machine checks"
+  },
+  "rail": {
+    "markAllRead": "Mark all read",
+    "unread": "Unread"
   }
 }
