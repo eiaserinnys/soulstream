@@ -52,9 +52,11 @@ import {
 import {
   DEFAULT_CLAUDE_TRANSIENT_429_MAX_RETRIES,
   TRANSIENT_429_CONTINUATION_PROMPT,
+  isQuotaExhaustionMessage,
   isTransientClaude429ErrorMessage,
   parseTransient429RetryDelayMs,
 } from "./claude_transient_rate_limit_retry.js";
+import { CLAUDE_GATEWAY_USAGE_LIMIT_ERROR_CODE } from "./usage_limit_stop.js";
 import {
   assertClaudeAccountPoolOverrides,
   buildClaudeAccountPoolEnvironment,
@@ -812,7 +814,12 @@ export class ClaudeEngineAdapter
               break;
             }
             await flushPendingTransient429Events(true);
-            await emitClientEvent(clientEvent);
+            await emitClientEvent(
+              (clientEvent.errorCode === undefined || clientEvent.errorCode === "claude_sdk_result_error")
+                && isQuotaExhaustionMessage(clientEvent.message)
+                ? { ...clientEvent, errorCode: CLAUDE_GATEWAY_USAGE_LIMIT_ERROR_CODE }
+                : clientEvent,
+            );
             throw new ClaudeClientFatalEventError(clientEvent.message);
           }
 

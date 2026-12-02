@@ -1460,7 +1460,7 @@ describe("OpenCode Go preset availability", () => {
     }), now);
 
     expect(availability).toMatchObject({
-      available: true,
+      available: false,
       reason: "quota_exhausted",
       reason_label: "5시간 사용량 제한",
     });
@@ -1481,7 +1481,7 @@ describe("OpenCode Go preset availability", () => {
       remaining_percent: 82,
       blocking_quota: { label: "월 사용량 제한", resets_at: new Date(monthlyResetAt * 1_000).toISOString() },
     });
-    expect(availability).toMatchObject({ available: true, reason: "quota_exhausted", reason_label: "월 사용량 제한" });
+    expect(availability).toMatchObject({ available: false, reason: "quota_exhausted", reason_label: "월 사용량 제한" });
   });
 
   it("leaves blocking_quota null when only the 7-day window is exhausted or the usage is stale", () => {

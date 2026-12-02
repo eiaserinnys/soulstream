@@ -86,14 +86,15 @@ describe("TaskEngineEventPublisher", () => {
     });
   });
 
-  it("records a limit termination hint from a usage-limit error without a credential alert", async () => {
+  it.each(["claude_rate_limit_stop_failure", "claude_gateway_usage_limit"])(
+    "records a limit termination hint from %s without a credential alert", async (errorCode) => {
     const deps = makePublisherDeps();
     const publisher = new TaskEngineEventPublisher(deps);
     const task = makeTask();
 
     await publisher.publishEngineEvent(task, {
       type: "error",
-      error_code: "claude_rate_limit_stop_failure",
+      error_code: errorCode,
       message: "Claude account pool exhausted",
       fatal: true,
     } as SSEEventPayload);

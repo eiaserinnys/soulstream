@@ -145,6 +145,31 @@ describe("list_node_model_presets", () => {
       reason: "limit_rejected", reason_label: "5시간 한도 거부 중", resets_at: "2099-01-01T00:00:00.000Z", usage_warning: false,
       weekly_headroom: expect.anything() });
   });
+  it("소진된 OpenCode Go 프리셋을 사용 불가로 반환한다", async () => {
+    const now = new Date("2026-07-28T03:00:00.000Z");
+    const preset = resolvePresetAvailability(
+      "node-remote",
+      { id: "go", label: "Go", backend: "claude", available: true, usage_provider: "opencode_go" },
+      {
+        generatedAt: now.toISOString(), collectedAt: now.toISOString(),
+        nodes: [{
+          nodeId: "node-remote", fetchedAt: now.toISOString(), stale: false, staleSince: null,
+          providers: {
+            claude: null, codex: null, antigravity: null,
+            opencode_go: {
+              status: "auto", weeklyRemainingPercent: 50, weeklyResetAt: null,
+              shortRemainingPercent: 50, shortResetAt: null, stale: false, fetchedAt: now.toISOString(),
+              quotas: [{ id: "monthly", label: "월", window: "monthly", model: null, remainingPercent: 0,
+                resetAt: now.getTime() / 1000 + 3600 }],
+            },
+          },
+        }],
+      },
+      now,
+    );
+    const listed = await listPresets([preset], {}) as { model_presets: Record<string, unknown>[] };
+    expect(listed.model_presets[0]).toMatchObject({ id: "go", available: false, reason: "quota_exhausted" });
+  });
   it("preset_ids로 고른 항목만 반환", async () => {
     expect(await listPresets(fullPresets(), { preset_ids: ["claude-opus"] })).toEqual({ model_presets: [compactOpus] });
   });

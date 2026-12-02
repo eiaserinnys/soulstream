@@ -29,6 +29,7 @@ import {
 } from "../../src/engine/scratch_workspace_env.js";
 import type { SSEEventPayload } from "../../src/engine/protocol.js";
 import { makeStopFailureError } from "../../src/engine/claude_sdk_rate_limit_stop_failure.js";
+import { isUsageLimitStopErrorCode } from "../../src/engine/usage_limit_stop.js";
 import {
   RUNNER_FRAME_PROTOCOL_VERSION,
   runnerRequestFrame,
@@ -2179,6 +2180,74 @@ describe("ClaudeEngineAdapter fake client flow", () => {
 });
 
 describe("Claude transient 429 retry", () => {
+  const goMonthlyLimit = "API Error: Request rejected (429) · OpenCode Go usage limit reached (monthly)";
+
+  it("OpenCode Go 월 한도는 일시적 429가 아니다", () => {
+    expect(isTransientClaude429ErrorMessage(goMonthlyLimit, "claude_sdk_result_error")).toBe(false);
+  });
+
+  it("OpenCode Go 한도를 재시도하지 않고 한도 코드로 방출한다", async () => {
+    const captured: ClaudeRunOptions[] = [];
+    const engine = new ClaudeEngineAdapter(
+      {
+        workspaceDir: "/tmp/claude-work",
+        client: makeAttemptClient([() => [{
+          type: "error", fatal: true, message: goMonthlyLimit, errorCode: "claude_sdk_result_error",
+        }]], captured),
+        processEnv: {},
+        transient429RetryDelayMs: 0,
+      },
+      silentLogger,
+    );
+    const seen: SSEEventPayload[] = [];
+
+    await expect(async () => {
+      for await (const event of engine.execute({ prompt: "hi" })) seen.push(event);
+    }).rejects.toThrow(goMonthlyLimit);
+
+    expect(captured).toHaveLength(1);
+    expect(seen.some((event) => event.type === "progress")).toBe(false);
+    expect(seen.at(-1)).toMatchObject({
+      type: "error", fatal: true, message: goMonthlyLimit, error_code: "claude_gateway_usage_limit",
+    });
+    expect(isUsageLimitStopErrorCode("claude_gateway_usage_limit")).toBe(true);
+  });
+
+  it("한도 문구가 없는 SDK 일반 오류 코드를 유지한다", async () => {
+    const engine = new ClaudeEngineAdapter(
+      {
+        workspaceDir: "/tmp/claude-work",
+        client: makeClient([{ type: "error", fatal: true, message: "일반 오류", errorCode: "claude_sdk_result_error" }], []),
+        processEnv: {},
+      },
+      silentLogger,
+    );
+    const seen: SSEEventPayload[] = [];
+
+    await expect(async () => {
+      for await (const event of engine.execute({ prompt: "hi" })) seen.push(event);
+    }).rejects.toThrow("일반 오류");
+    expect(seen.at(-1)).toMatchObject({ type: "error", error_code: "claude_sdk_result_error" });
+  });
+
+  it("한도 문구에 구체 오류 코드가 있으면 그 코드를 유지한다", async () => {
+    const engine = new ClaudeEngineAdapter(
+      {
+        workspaceDir: "/tmp/claude-work",
+        client: makeClient([{ type: "error", fatal: true, message: goMonthlyLimit, errorCode: "claude_prompt_too_long" }], []),
+        processEnv: {},
+        transient429RetryDelayMs: 0,
+      },
+      silentLogger,
+    );
+    const seen: SSEEventPayload[] = [];
+
+    await expect(async () => {
+      for await (const event of engine.execute({ prompt: "hi" })) seen.push(event);
+    }).rejects.toThrow(goMonthlyLimit);
+    expect(seen.at(-1)).toMatchObject({ type: "error", error_code: "claude_prompt_too_long" });
+  });
+
   it("일시적 429 메시지를 구독·계정 한도 소진과 구분한다", () => {
     expect(isTransientClaude429ErrorMessage(
       "API Error: Request rejected (429) · Upstream request failed: "
