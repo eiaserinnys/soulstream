@@ -1,6 +1,7 @@
 import type { CoordinatorOptions } from "./card_orchestration_coordinator.js";
 import type { WorkerDispatch } from "./card_orchestration_repository.js";
 import type { CardLaunch } from "./card_dispatcher.js";
+import { buildCardStatus, buildCardChildSessions } from "./card_prompt.js";
 /** Durable worker intent owns launch/recovery independently of the model decision lifecycle. */
 export class CardOrchestrationWorkers {
   constructor(
@@ -37,7 +38,12 @@ export class CardOrchestrationWorkers {
       };
       try {
         if (d.input.existingSession === true || d.input.resume === true) {
-          const text=String(d.input.prompt ?? "한도가 풀려 재개한다. 첫 행동은 WIP 커밋이다.");
+          let text=String(d.input.prompt ?? "한도가 풀려 재개한다. 첫 행동은 WIP 커밋이다.");
+          if (d.input.resume === true) {
+            const detail = await (await this.options.cards()).getCard(d.card_id);
+            if (!detail) throw new Error(`Card ${d.card_id} not found`);
+            text = `${text}\n\n${buildCardStatus(detail)}${buildCardChildSessions(detail.sessions, d.card_id, d.session_id)}`;
+          }
           const attachments=d.input.attachments as import("@soulstream/wire-schema/card-attachments").CardAttachment[] | undefined;
           if(attachments?.length) await this.options.sendMessage(d.session_id,text,admission,undefined,attachments);
           else await this.options.sendMessage(d.session_id,text,admission);

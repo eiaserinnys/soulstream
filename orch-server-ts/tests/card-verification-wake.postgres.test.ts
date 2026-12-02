@@ -85,7 +85,8 @@ it.each([true, false])("wakes the assignee at the deadline with a deterministic 
   clock = BASE;
   await dispatcher.checkLimits();
   expect(messages).toHaveBeenCalledTimes(1);
-  expect(messages.mock.calls[0]).toEqual([owners.get(id)!, WAKE_TEXT, undefined,
+  expect(messages.mock.calls[0]![1].startsWith(`${WAKE_TEXT}\n\n## 카드 현황`)).toBe(true);
+  expect(messages.mock.calls[0]).toEqual([owners.get(id)!, expect.any(String), undefined,
     { deliveryId: `card-verify-wake:${id}:${wakeAt}`, actorKind: "system", actorSessionId: null }]);
   const row = await stored(id);
   expect(row).toMatchObject({ status: "running", wake_at: null, waiting_for: null });

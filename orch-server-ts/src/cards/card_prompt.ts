@@ -5,10 +5,27 @@ export type CardPromptEntry = {
     title: string;
 };
 export type CardPromptComment = { id?: string; createdAt: Date | string; body: string };
+type CardPromptDetail = {
+    card: Pick<import("./control_plane/card_types.js").CardRow, "version" | "now" | "items">;
+    questions: readonly Record<string, unknown>[];
+};
+export function buildCardStatus(detail: CardPromptDetail): string {
+    const { card, questions } = detail;
+    const items = card.items.map(item => `- ${item.id}. [${item.state} / ${item.check ?? "없음"}] ${item.title} (디렉터 확인: ${item.confirmed ? "예" : "아니오"}${item.fixOpen > 0 ? `, 고칠 커멘트: ${item.fixOpen}` : ""})`);
+    const open = questions.filter(q => q.answer === null && q.withdrawn_at === null)
+        .map(q => `- ${String(q.id)}: ${String(q.title ?? "(제목 없음)")}`);
+    return `## 카드 현황\n판 번호: ${card.version}${card.now ? `\n지금: ${card.now.text} (차례: ${card.now.turn})` : ""}\n${items.length ? `확인 항목:\n${items.join("\n")}` : "확인 항목: 없음"}\n${open.length ? `미답 질문:\n${open.join("\n")}` : "미답 질문: 없음"}\n요청, 인계 요약, 커멘트와 위 현황이 실려 있다. 노트와 연결 세션이 필요할 때만 get_card를 부른다. start_card_work는 위 판 번호로 부른다.`;
+}
+export function buildCardChildSessions(sessions: readonly Record<string, unknown>[], cardId: string, ownerId: string): string {
+    const children = sessions.filter(s => s.card_id === cardId && s.caller_session_id === ownerId).slice(-5).reverse();
+    if (!children.length) return "";
+    return `\n\n## 이 카드로 띄운 하위 세션\n${children.map(s => `- ${String(s.session_id)} / ${String(s.agent_id)} / ${String(s.status)} / ${s.updated_at instanceof Date ? s.updated_at.toISOString() : String(s.updated_at)}`).join("\n")}`;
+}
 export type CardPromptInput = {
     cardId: string;
     folderId: string;
     title: string;
+    detail: CardPromptDetail;
     folderName: string;
     request: string;
     brief: string;
@@ -17,7 +34,7 @@ export type CardPromptInput = {
     dependsOn?: readonly CardDependency[];
     running: readonly CardPromptEntry[];
 };
-export function buildCardPrompt(input: CardPromptInput): string {
+export function buildCardPrompt(input: CardPromptInput, includeStatus = true): string {
     const runningCards = input.running
         .filter(c => c.folder_id === input.folderId && c.id !== input.cardId)
         .slice(0, 10);
@@ -28,7 +45,7 @@ export function buildCardPrompt(input: CardPromptInput): string {
 ## 카드 도구를 쓸 때
 판 충돌(카드의 판이 바뀌었다는 거절)이 나면 get_card로 card.version을 다시 읽고 한 번 더 부른다.
 
-## 요청 원문
+${includeStatus ? `${buildCardStatus(input.detail)}\n\n` : ""}## 요청 원문
 ${input.request}${input.dependsOn?.map(card => `\n선행 카드: ${card.number === null ? card.id : `#${card.number}`} ${card.title}(${CARD_STATUS_LABELS[card.status]})`).join("") ?? ""}
 
 ## 인계 요약 (지금까지)

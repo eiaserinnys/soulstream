@@ -450,6 +450,7 @@ export class CardOrchestrationCoordinator {
         priorTerminationEventId: executionOwner?.termination_event_id ?? null,
         prompt: buildCardPrompt({
           cardId: card.id,
+          detail: { ...detail, card: { ...detail.card, version: decision.cardVersion + 1 } },
           folderId: card.folder_id,
           title: card.title,
           folderName: card.folder_name,
@@ -470,9 +471,9 @@ export class CardOrchestrationCoordinator {
           })),
           dependsOn: detail.card.dependsOn,
           running: await this.options.dispatch.running(),
-        }),
+        }, !resume),
       };
-      input.prompt = `${String(input.prompt)}\n\n자동 배정 실행이다. 일을 시작할 때 get_card로 version을 읽어 start_card_work를 부른다.`;
+      input.prompt = `${String(input.prompt)}\n\n자동 배정 실행이다. 일을 시작할 때 위 판 번호로 start_card_work를 부른다.`;
       const admission = {
         runId: run.id,
         leaseToken: run.lease_token,

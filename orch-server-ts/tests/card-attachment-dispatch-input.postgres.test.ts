@@ -183,7 +183,7 @@ describe("card attachment dispatch input", () => {
 
     await runtime.dispatcher.checkLimits();
     await runtime.dispatcher.drain();
-    const resumed = sent.find(payload => payload.type === "intervene" && payload.text === "한도가 풀려 재개한다. 첫 행동은 WIP 커밋이다.");
+    const resumed = sent.find(payload => payload.type === "intervene" && payload.text.startsWith("한도가 풀려 재개한다. 첫 행동은 WIP 커밋이다."));
     expect(resumed).toMatchObject({
       attachment_ids: [asset],
       attachment_bindings: [{ attachment_id: asset, node_id: SOURCE_NODE, path: IMAGE_A }],

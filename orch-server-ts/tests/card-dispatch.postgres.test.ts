@@ -441,7 +441,7 @@ describe("card dispatch and session lifecycle", () => {
         available = true;
         await dispatcher.checkLimits();
         await dispatcher.drain();
-        expect(messages).toHaveBeenCalledWith(sessionId, '한도가 풀려 재개한다. 첫 행동은 WIP 커밋이다.');
+        expect(messages).toHaveBeenCalledWith(sessionId, expect.stringContaining('한도가 풀려 재개한다. 첫 행동은 WIP 커밋이다.\n\n## 카드 현황'));
         expect(launch).toHaveBeenCalledTimes(1);
     });
     it("skips human or missing assignees and honors node-specific zero capacity", async () => {
@@ -499,7 +499,7 @@ describe("card dispatch and session lifecycle", () => {
     });
 });
 it("assembles the exact card execution first prompt", () => {
-    expect(buildCardPrompt({ cardId: 'c1', folderId: 'f1', title: '작업', folderName: '실험', request: '원문', brief: '경과', reason: '검증 보완',
+    expect(buildCardPrompt({ cardId: 'c1', folderId: 'f1', title: '작업', detail: { card: { version: 1, now: null, items: [] }, questions: [] }, folderName: '실험', request: '원문', brief: '경과', reason: '검증 보완',
         running: [{ id: 'c2', folder_id: 'f1', number: 42, title: '다른 작업' }] })).toMatchSnapshot();
 });
 it("runs card availability from the existing recurring scheduler tick", async () => {
