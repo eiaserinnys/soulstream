@@ -11,7 +11,7 @@ import type { NodeRegistryEvent } from "../node/registry_types.js";
 import { PendingNodeCommandRejectedError, PendingNodeCommandTimeoutError } from "../node/pending_commands.js";
 import { isTerminalSessionStatus } from "../session/session_status.js";
 import { isUsageLimitTermination } from "../session/session_limit_termination.js";
-import { buildCardPrompt } from "./card_prompt.js";
+import { buildCardPrompt, buildCardStatus, buildCardChildSessions } from "./card_prompt.js";
 import { dependencyMet } from "./card_dependencies.js";
 import { buildDependencyReleaseNotices } from "./card_dependency_release.js";
 import type { CardControlPlaneService, CardMutationChange } from "./card_control_plane_service.js";
@@ -367,8 +367,10 @@ export class CardDispatcher {
         let unconfirmed = false;
         try {
             if (!(await this.options.deliveryExists(deliveryId))) {
+                const detail = await cards.getCard(card.id);
+                if (!detail) return;
                 await this.deliver(card, owner.session_id,
-                    `[검증 대기 시각] 기다리던 것: ${card.waiting_for}. 확인해 결과를 항목에 남기고, 아직이면 다시 검증 대기로 둔다.`,
+                    `[검증 대기 시각] 기다리던 것: ${card.waiting_for}. 확인해 결과를 항목에 남기고, 아직이면 다시 검증 대기로 둔다.\n\n${buildCardStatus(detail)}`,
                     { deliveryId, actorKind: "system", actorSessionId: null });
             } else if (!(await this.options.deliveryExists(deliveryId, true)) && owner.status !== "running") {
                 if (now - new Date(card.wake_at!).getTime() < VERIFICATION_WAKE_GRACE_MS) return;
@@ -418,14 +420,15 @@ export class CardDispatcher {
                 status: "blocked", blockedKind: "no_report", blockedDetail: String(error) });
             return;
         }
-        const latest=(await cards.getCard(card.id))?.card;
+        const detail=await cards.getCard(card.id);
+        const latest=detail?.card;
         if (!latest || latest.status!=="blocked" || latest.blocked_kind!=="limit" || latest.archived
           || latest.assignee_session_id!==owner.session_id || latest.limit_resume_session_id!==owner.session_id
           || !latest.limit_resume_at || new Date(latest.limit_resume_at).getTime()!==new Date(resumeAt).getTime()
           || await this.options.repository.hasPendingExecution(card.id)) return;
         const deliveryId = `card-limit-resume:${card.id}:${owner.termination_event_id}:${Date.now()}`;
         try {
-            await this.deliver(card, owner.session_id, "한도가 풀려 재개한다. 첫 행동은 WIP 커밋이다.",
+            await this.deliver(card, owner.session_id, `한도가 풀려 재개한다. 첫 행동은 WIP 커밋이다.\n\n${buildCardStatus(detail!)}${buildCardChildSessions(detail!.sessions, card.id, owner.session_id)}`,
                 { deliveryId, actorKind: "system", actorSessionId: null });
         } catch (error) {
             await this.options.abandonDelivery(deliveryId, String(error));
@@ -457,7 +460,9 @@ export class CardDispatcher {
                     continue;
                 }
                 await cards.resumeDispatchedCard({ cardId: card.id, expectedVersion: card.version, sessionId: session.session_id });
-                await this.deliver(card,session.session_id, "한도가 풀려 재개한다. 첫 행동은 WIP 커밋이다.");
+                const detail = await cards.getCard(card.id);
+                if (!detail) continue;
+                await this.deliver(card,session.session_id, `한도가 풀려 재개한다. 첫 행동은 WIP 커밋이다.\n\n${buildCardStatus(detail)}${buildCardChildSessions(detail.sessions, card.id, session.session_id)}`);
             }
         }
     }
@@ -492,13 +497,15 @@ export class CardDispatcher {
                 return;
             const answers = detail.questions.filter(q => q.answer !== null).map(q => `${String(q.text)} → ${String(q.answer)}`).join("\n");
             const running = await this.options.repository.running();
-            const prompt = buildCardPrompt({ cardId: card.id, folderId: card.folder_id, title: card.title, folderName: card.folder_name, request: card.request,
+            const sessionId = randomUUID();
+            await cards.recordDispatch({ cardId: card.id, expectedVersion: detail.card.version, sessionId, nodeId: target.nodeId });
+            const dispatched = await cards.getCard(card.id);
+            if (!dispatched) return;
+            const prompt = buildCardPrompt({ cardId: card.id, folderId: card.folder_id, title: card.title, detail: dispatched, folderName: card.folder_name, request: card.request,
                 brief: [card.brief, answers].filter(Boolean).join("\n"), reason: await this.options.repository.rejectionReason(card.id),
                 comments: detail.comments.filter(comment => comment.author_kind === "user").map(comment => ({ id:String(comment.id),createdAt: comment.created_at as Date | string, body: String(comment.body) })),
                 dependsOn: detail.card.dependsOn,
                 running });
-            const sessionId = randomUUID();
-            await cards.recordDispatch({ cardId: card.id, expectedVersion: detail.card.version, sessionId, nodeId: target.nodeId });
             try {
                 await this.options.launch({ sessionId, cardId: card.id, prompt, nodeId: target.nodeId, agentId: target.agentId, modelPreset: target.modelPreset, folderId: card.folder_id, attachments: detail.card.attachments ?? [] });
             }
