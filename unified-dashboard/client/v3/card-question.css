@@ -31,3 +31,4 @@
 .v3-card-question-answer { min-width: 0; color: var(--foreground); font: var(--v3-type-body) var(--v3-font-family); }
 .v3-card-question-answered [data-slot="button"] { font: var(--v3-type-body) var(--v3-font-family); }
 .v3-card-question-meta { color: var(--v3-text-secondary); font: var(--v3-type-meta) var(--v3-font-family); white-space: nowrap; }
+.pas-report-received-label { font: var(--v3-type-meta) var(--v3-font-family); color: var(--v3-text-secondary); margin-inline-end: var(--v3-space-2); }

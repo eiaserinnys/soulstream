@@ -1,5 +1,6 @@
 import { Button } from "@seosoyoung/soul-ui";
 import { useTranslation } from "react-i18next";
+import "./v3-card-timeline.css";
 
 export function CardProgressError({ onRetry }: { onRetry(): void }) {
  const { t } = useTranslation();

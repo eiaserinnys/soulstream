@@ -11,6 +11,7 @@ import { CardProgressError } from "../CardProgressError";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { ReportEntry } from "./pas-report-thread-model";
 import { usePasReportThread, type PasReportThreadInput } from "./use-pas-report-thread";
+import "../v3-card-timeline.css";
 import "./v3-pas-report-thread.css";
 
 // 카드 패널(과 세션 칸 훅)은 대화 화면을 거쳐 이 창으로 되돌아오는 고리가 있어, 처음 열 때 불러온다.

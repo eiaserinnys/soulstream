@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { CardProgressEntry } from "@seosoyoung/soul-ui/lib/pas-report-thread-core";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { formatTime } from "./CardCheckItemRow";
+import "./v3-card-timeline.css";
 
 export function CardProgress({ entries, latest }: { entries: CardProgressEntry[]; latest: boolean }) {
  const {t}=useTranslation();

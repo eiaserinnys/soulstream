@@ -121,6 +121,8 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 5;
 }
+.pas-report-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--v3-space-1) var(--v3-space-2); font: var(--v3-type-body) var(--v3-font-family); }
+.pas-report-actions [data-slot="button"] { font: inherit; white-space: nowrap; }
 .v3-persistent-task-tooltip > .v3-surface:has(> .pas-report-actions) { padding-bottom: var(--v3-space-3); }
 .v3-persistent-task-tooltip > .v3-surface:has(> .pas-report-actions) > p[data-tooltip-field="ask"] {
   display: block;
