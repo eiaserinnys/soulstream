@@ -101,6 +101,53 @@ async function installPasTooltip(page: Page, appearance: "dark" | "light", viewp
 
 
 const shots = process.env.CARD_DOT_SHOTS ?? ".local/card-dot-shots";
+
+for (const reducedMotion of ["reduce", "no-preference"] as const) {
+  test(`question tooltip handoff between rows with ${reducedMotion} motion`, async ({ page }, testInfo) => {
+    await installPasTooltip(page, "light");
+    await page.emulateMedia({ colorScheme: "light", reducedMotion });
+    const questions = ["첫 카드의 질문", "둘째 카드의 질문", now.ask];
+    const popup = page.locator(".v3-persistent-task-tooltip > .v3-surface");
+    const results = [];
+
+    for (const [from, to] of [[0, 1], [1, 2], [2, 0]] as const) {
+      await page.mouse.move(700, 300);
+      await expect(popup).toHaveCount(0);
+      const points = await Promise.all([from, to].map(async index => {
+        const row = await page.locator(`[data-card-id="${taskIds[index]}"]`).boundingBox();
+        return { x: row!.x + row!.width * 0.6, y: row!.y + row!.height / 2 };
+      }));
+      await page.mouse.move(points[0]!.x, points[0]!.y, { steps: 3 });
+      await expect(popup.locator('[data-tooltip-field="ask"]')).toHaveText(questions[from]!);
+      await page.waitForTimeout(200);
+      await page.mouse.move(points[1]!.x, points[1]!.y, { steps: 4 });
+
+      const samples = [];
+      const started = Date.now();
+      while (Date.now() - started < 900) {
+        samples.push(await popup.evaluateAll(elements => elements.map(element => ({
+          question: element.querySelector('[data-tooltip-field="ask"]')?.textContent,
+          ending: element.hasAttribute("data-ending-style"),
+        }))));
+        await page.waitForTimeout(30);
+      }
+      results.push({ from: 366 + from, to: 366 + to, samples });
+    }
+
+    await testInfo.attach("row-handoff", { body: JSON.stringify(results), contentType: "application/json" });
+    for (const { from, to, samples } of results) {
+      const message = `#${from} → #${to} (${reducedMotion})`;
+      const firstDestination = samples.find(sample => sample.some(entry => entry.question === questions[to - 366]));
+      expect(firstDestination, message).toBeDefined();
+      if (reducedMotion === "reduce") {
+        expect(samples.filter(sample => sample.length > 1), message).toHaveLength(0);
+      } else {
+        expect(firstDestination!.find(entry => entry.question === questions[from - 366])?.ending ?? true, message).toBe(true);
+      }
+    }
+  });
+}
+
 const baseline: Record<number, {main:number[]; bubble:number[]; character:number[]}> = {
   768:{main:[204,76,360,792],bubble:[204,84,360,166],character:[65,673,122,183]},
   1024:{main:[262,76,500,792],bubble:[262,84,500,166],character:[79,628,152,228]},

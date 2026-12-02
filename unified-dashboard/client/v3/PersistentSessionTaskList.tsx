@@ -5,7 +5,7 @@ import { Button, DisclosureActionIcon, FrameLoading } from "@seosoyoung/soul-ui"
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { sortCardsInStatus } from "@seosoyoung/soul-ui/cards/card-order";
 import { Tooltip } from "@base-ui/react/tooltip";
-import { useEffect, useId, useState, type CSSProperties, type ReactElement, type RefObject } from "react";
+import { useCallback, useEffect, useId, useState, type CSSProperties, type ReactElement, type RefObject } from "react";
 import { CardRow as CardRowComponent } from "./CardRow";
 import { PersistentTaskTooltipPanel } from "./PersistentTaskTooltipPanel";
 import { useCardMembership } from "./use-card-membership";
@@ -56,24 +56,40 @@ function usePersistentTaskTooltips() {
   return enabled;
 }
 
-function PersistentTaskTooltip({ card, row, titleRef }: {
+function PersistentTaskTooltip({ card, row, titleRef, openQuestionCardId, updateOpenQuestionCard }: {
   card: CardRow; row: ReactElement; titleRef: RefObject<HTMLSpanElement | null>;
+  openQuestionCardId: string | null;
+  updateOpenQuestionCard(cardId: string | null, closingCardId?: string): void;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [titleTruncated, setTitleTruncated] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState(false);
+  const questionCard = isQuestionTooltipCard(card);
+  const open = questionCard ? openQuestionCardId === card.id : infoOpen;
   const detail = useCardStore(state => state.details[card.id]);
   const currentDetail = detail?.card.version === card.version ? detail : undefined;
-  const question = isQuestionTooltipCard(card)
-    ? latestUnansweredTooltipQuestion(currentDetail)
-    : null;
+  const question = questionCard ? latestUnansweredTooltipQuestion(currentDetail) : null;
   const options = question?.options?.length ? question.options : [];
   const content = persistentTaskTooltipContent(card, titleTruncated, t, question);
 
+  useEffect(() => {
+    if (questionCard) return () => updateOpenQuestionCard(null, card.id);
+  }, [card.id, questionCard, updateOpenQuestionCard]);
+
+  const setOpen = (nextOpen: boolean) => {
+    if (questionCard) {
+      if (nextOpen) updateOpenQuestionCard(card.id);
+      else updateOpenQuestionCard(null, card.id);
+    } else {
+      if (nextOpen) updateOpenQuestionCard(null);
+      setInfoOpen(nextOpen);
+    }
+  };
+
   const loadQuestionDetail = () => {
-    if (!isQuestionTooltipCard(card)) return;
+    if (!questionCard) return;
     const current = useCardStore.getState().details[card.id];
     if (!current || current.card.version !== card.version) {
       void useCardStore.getState().loadCard(card.id).catch(() => undefined);
@@ -103,8 +119,7 @@ function PersistentTaskTooltip({ card, row, titleRef }: {
     }
     const title = titleRef.current;
     const nextTitleTruncated = Boolean(title && title.scrollWidth > title.clientWidth);
-    const hasQuestionContent = card.status === "blocked" && card.blockedKind === "question";
-    if (!persistentTaskTooltipContent(card, nextTitleTruncated, t, question) && !hasQuestionContent) {
+    if (!persistentTaskTooltipContent(card, nextTitleTruncated, t, question) && !questionCard) {
       setOpen(false);
       return;
     }
@@ -124,7 +139,7 @@ function PersistentTaskTooltip({ card, row, titleRef }: {
       </Tooltip.Positioner>
     </Tooltip.Portal> : null}
   </Tooltip.Root>;
-  return isQuestionTooltipCard(card) ? <Tooltip.Provider delay={300}>{root}</Tooltip.Provider> : root;
+  return questionCard ? <Tooltip.Provider delay={300}>{root}</Tooltip.Provider> : root;
 }
 
 function readCollapsedTaskGroups(): TaskStatus[] {
@@ -169,6 +184,10 @@ function TaskListContent({cards,loading,error,retry,unreadIds,onOpenCard}: {
 }) {
   const { t, i18n } = useTranslation();
   const [collapsedGroups,setCollapsedGroups]=useState(readCollapsedTaskGroups);
+  const [openQuestionCardId, setOpenQuestionCardId] = useState<string | null>(null);
+  const updateOpenQuestionCard = useCallback((cardId: string | null, closingCardId?: string) => {
+    setOpenQuestionCardId(current => closingCardId === undefined || current === closingCardId ? cardId : current);
+  }, []);
   const unreadId=useId();
   const tooltipsEnabled = usePersistentTaskTooltips();
   useEffect(()=>{
@@ -197,7 +216,8 @@ function TaskListContent({cards,loading,error,retry,unreadIds,onOpenCard}: {
           </button>
         </h3></div>
         {expanded?<div className="v3-run-list">{group.cards.map(card=><CardRowComponent key={card.id} card={card} variant="summary" summaryNumberTemplate={summaryNumberTemplate} unread={unreadIds?.has(card.id)} onOpenCard={onOpenCard}
-          summaryRowWrapper={tooltipsEnabled ? (row,titleRef)=><PersistentTaskTooltip card={card} row={row} titleRef={titleRef}/> : undefined}/>)}</div>:null}
+          summaryRowWrapper={tooltipsEnabled ? (row,titleRef)=><PersistentTaskTooltip card={card} row={row} titleRef={titleRef}
+            openQuestionCardId={openQuestionCardId} updateOpenQuestionCard={updateOpenQuestionCard}/> : undefined}/>)}</div>:null}
       </section>;
     }):null}
   </div></Tooltip.Provider>;
