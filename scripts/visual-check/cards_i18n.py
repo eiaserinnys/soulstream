@@ -176,9 +176,11 @@ def board_and_detail(page, out, locale, width, copy):
     card.click()
     detail = page.get_by_test_id("card-detail")
     expect(detail.get_by_text(TITLE, exact=True)).to_be_visible()
-    expect(detail.get_by_test_id("card-now-panel").locator('[data-now-view="current"] time, time').first).to_contain_text(
-        "12:24" if locale == "ko" else "12:24 PM")
+    expect(detail.get_by_test_id("card-now-panel")).to_have_count(0)
+    first = active(page)
+    select_tab(detail, copy["checkItems"])
     expect(detail.get_by_test_id("card-check-items").get_by_text("Confirm the release window")).to_be_visible()
+    select_tab(detail, copy["commentTab"])
     detail_sizes = sizes(page)
     page.evaluate("() => document.fonts.ready")
     for label in ("checkItems", "comment", "session", "notes"):
@@ -186,7 +188,6 @@ def board_and_detail(page, out, locale, width, copy):
     if locale == "en":
         expect(detail.get_by_text(copy["noModelShort"], exact=True)).to_be_visible()
     geometry = detail_geometry(detail)
-    first = active(page)
     capture(page, out, f"{locale}-detail-{width}.png")
     if width == 1440:
         select_tab(detail, copy["comment"])

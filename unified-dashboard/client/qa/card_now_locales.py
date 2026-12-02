@@ -34,12 +34,13 @@ def main():
                         continue
                     row.locator(".v3-postit-open").press("Enter")
                     detail = page.get_by_test_id("card-detail")
-                    panel = detail.get_by_test_id("card-now-panel")
-                    expect(panel.locator(".v3-card-now-text")).to_have_text(message)
-                    assert panel.evaluate("(element) => element.scrollWidth === element.clientWidth")
+                    expect(detail.get_by_test_id("card-now-panel")).to_have_count(0)
+                    milestone = detail.locator('.pas-rt-milestone[data-tone="now"] .pas-rt-milestone-text').last
+                    expect(milestone).to_have_text(message)
+                    assert milestone.evaluate("(element) => element.scrollWidth <= element.clientWidth")
                     page.screenshot(path=args.out / f"{language}-{card}-{width}.png")
                     detail.locator("[data-card-close]").click()
-                    expect(panel).to_have_count(0)
+                    expect(detail).to_have_count(0)
                 if width == 360:
                     expect(page.get_by_test_id("system-now-cards")).to_be_in_viewport()
                     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")

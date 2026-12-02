@@ -2,10 +2,9 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 
-const textSelectors = [".v3-card-now-meta time", ".v3-card-check-item-no-image", ".v3-card-check-item-meta",
+const textSelectors = [".v3-card-check-item-no-image", ".v3-card-check-item-meta",
   ".v3-card-check-item-target", ".v3-card-check-item-title",
-  ".v3-card-check-item-number", ".v3-card-confirmed-group > button > span", ".v3-card-now-turn span",
-  ".v3-card-now-turn strong", ".v3-card-comment-target", ".v3-card-note-more"];
+  ".v3-card-check-item-number", ".v3-card-confirmed-group > button > span", ".v3-card-comment-target", ".v3-card-note-more"];
 
 /** Use the reviewer's top / 330px / bottom positions; sample background pixels separately. */
 export async function textEvidence(page: Page, detail: Locator, output: string, name: string) {
@@ -45,7 +44,7 @@ export async function reviewCorrections(page: Page, width: number, output: strin
     await expect(detail).toBeVisible();
   };
   await open();
-  const panel = detail.getByTestId("card-now-panel");
+  await detail.getByRole("tab", { name: /^확인 항목/ }).click();
   const scroll = detail.locator(".v3-card-panel-scroll");
   await page.evaluate(() => document.fonts.ready);
   await expect(detail.getByRole("tab", { name: /^세션/ })).toHaveText("세션1");
@@ -60,20 +59,6 @@ export async function reviewCorrections(page: Page, width: number, output: strin
     await textEvidence(page, detail, output, `${width}-contrast-${label}`);
   }
   await scroll.evaluate(el => { el.scrollTop = 0; });
-  const geometry = () => detail.evaluate(d => {
-    const panel = d.querySelector("[data-testid=card-now-panel]")!.getBoundingClientRect();
-    const text = d.querySelector(".v3-card-now-text")!.getBoundingClientRect();
-    return { height: panel.height, itemY: d.querySelector("[data-testid=card-check-items]")!.getBoundingClientRect().y, textHeight: text.height };
-  });
-  await page.waitForTimeout(1000);
-  const latest = await geometry();
-  await panel.getByRole("button", { name: "이전 상황" }).click();
-  await page.waitForTimeout(1000);
-  const past = await geometry();
-  expect(Math.abs(past.height - latest.height)).toBeLessThanOrEqual(1);
-  expect(Math.abs(past.itemY - latest.itemY)).toBeLessThanOrEqual(1);
-  expect(past.textHeight).toBeGreaterThan(0);
-  await page.screenshot({ path: path.join(output, `${width}-past-after-1s.png`), animations: "disabled" });
   const divider = page.getByTestId("v3-card-workspace-divider");
   const drag = async (delta: number) => {
     const r = (await divider.locator(".cursor-col-resize").boundingBox())!;
@@ -81,27 +66,12 @@ export async function reviewCorrections(page: Page, width: number, output: strin
     await page.mouse.move(r.x + r.width / 2 + delta, r.y + 80);await page.mouse.up();
   };
   await drag(-67);await page.waitForTimeout(1000);
-  const resizedPast = await geometry();
-  await panel.getByRole("button", { name: "최신으로", exact: true }).click();
-  await page.waitForTimeout(1000);
-  const resizedLatest = await geometry();
-  expect(Math.abs(resizedPast.height - resizedLatest.height)).toBeLessThanOrEqual(1);
-  expect(Math.abs(resizedPast.itemY - resizedLatest.itemY)).toBeLessThanOrEqual(1);
-  expect(resizedPast.textHeight).toBeGreaterThan(0);
   const row = detail.locator('[data-item-id="4"]');
   await row.scrollIntoViewIfNeeded();
   const title = (await row.locator(".v3-card-check-item-title").boundingBox())!;
   await expect(row.locator(".v3-card-check-item-state")).toHaveCount(0);
   await page.screenshot({ path: path.join(output, `${width}-split-399.png`), animations: "disabled" });
   await drag(-1000);await page.waitForTimeout(1000);
-  const minimum = await panel.evaluate(el => {
-    const h = el.querySelector(".v3-card-now-header")!.getBoundingClientRect();
-    const label = el.querySelector("strong")!.getBoundingClientRect(), time = el.querySelector("time")!.getBoundingClientRect();
-    const actions = el.querySelector(".v3-card-now-actions")!.getBoundingClientRect();
-    return { headerHeight: h.height, labelHeight: label.height, timeY: time.y, labelY: label.y, timeRight: time.right, actionsX: actions.x };
-  });
-  expect(minimum.headerHeight).toBe(18);expect(minimum.labelHeight).toBeLessThanOrEqual(18);
-  expect(minimum.timeY).toBe(minimum.labelY);expect(minimum.timeRight).toBeLessThanOrEqual(minimum.actionsX);
   await page.screenshot({ path: path.join(output, `${width}-minimum-${width === 1440 ? 268 : 388}.png`), animations: "disabled" });
   await divider.focus();await page.keyboard.press("Home");
   await scroll.evaluate(el => { el.scrollTop = 0; });
@@ -131,16 +101,18 @@ export async function reviewCorrections(page: Page, width: number, output: strin
   expect(targetColor.target).toBe(targetColor.parent);
   await textEvidence(page, detail, output, `${width}-comment-target-review`);
   await detail.getByRole("button", { name: "카드 닫기", exact: true }).click();
-  for (const [label, turn] of [["에이전트 차례 띠", "agent"], ["바깥 대기 띠", "outside"], ["상황판 없이 모두 확인", "none"], ["확인함 두 개", "two"]] as const) {
+  for (const [label, scenario] of [["상황판 없이 모두 확인", "none"], ["확인함 두 개", "two"]] as const) {
     await board.getByTestId("card-check-scenarios").getByRole("button", { name: label, exact: true }).click();await open();
-    if (turn === "none") {
-      await expect(panel).toHaveCount(0);await expect(detail.locator(".v3-folder-header-actions")).toHaveAttribute("data-complete-emphasis", "true");
-    } else if (turn === "two") {
+    await expect(detail.getByTestId("card-now-panel")).toHaveCount(0);
+    if (scenario === "none") {
+      await expect(detail.locator(".v3-folder-header-actions")).toHaveAttribute("data-complete-emphasis", "true");
+    } else {
+      await detail.getByRole("tab", { name: /^확인 항목/ }).click();
       await expect(detail.getByTestId("confirmed-items-group")).toHaveCount(0);
       await expect(detail.locator('[data-item-display="confirmed"]')).toHaveCount(2);
-    } else await expect(panel.locator(`.v3-card-now-turn--${turn}`)).toContainText(label.replace(" 띠", ""));
-    await page.screenshot({ path: path.join(output, `${width}-sample-${turn}.png`), animations: "disabled" });
+    }
+    await page.screenshot({ path: path.join(output, `${width}-sample-${scenario}.png`), animations: "disabled" });
     await detail.getByRole("button", { name: "카드 닫기", exact: true }).click();
   }
-  writeFileSync(path.join(output, `${width}-review-metrics.json`), JSON.stringify({ latest, past, resizedPast, resizedLatest, minimum, focus, targetColor }, null, 2));
+  writeFileSync(path.join(output, `${width}-review-metrics.json`), JSON.stringify({ focus, targetColor }, null, 2));
 }

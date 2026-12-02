@@ -77,13 +77,13 @@ for (const width of [1920, 1440]) {
         return { x: box.x, y: box.y, right: box.right, bottom: box.bottom, width: box.width };
       };
       return { pane: { x: element.getBoundingClientRect().x, y: element.getBoundingClientRect().y },
-        header: rect('.v3-folder-header > button'), now: rect('[data-testid="card-now-panel"]'),
+        header: rect('.v3-folder-header > button'),
         tabs: rect('[role="tablist"]'), items: rect('[data-testid="card-check-items"]'),
         composer: rect('[data-testid="card-composer"]'), chatY: document.querySelector('[data-testid="v3-card-session-chat"]')!.getBoundingClientRect().y };
     });
-    for (const box of [alignment.now, alignment.tabs, alignment.items, alignment.composer]) {
+    for (const box of [alignment.tabs, alignment.items, alignment.composer]) {
       expect(Math.abs(box.x - alignment.header.x)).toBeLessThanOrEqual(1);
-      expect(Math.abs(box.right - alignment.now.right)).toBeLessThanOrEqual(1);
+      expect(Math.abs(box.right - alignment.tabs.right)).toBeLessThanOrEqual(1);
     }
     expect(Math.abs(alignment.pane.y - alignment.chatY)).toBeLessThanOrEqual(1);
     expect(alignment.items.y).toBeGreaterThanOrEqual(alignment.tabs.bottom);
@@ -98,7 +98,7 @@ for (const width of [1920, 1440]) {
 
     const tabs = [...await detail.getByRole("tab").allTextContents()].map(value => value.replace(/\d+/g, "").trim());
     expect(tabs).toEqual(["확인 항목", "커멘트", "세션", "노트"]);
-    await expect(detail.getByRole("tab", { name: /확인 항목/ })).toHaveAttribute("aria-selected", "true");
+    await detail.getByRole("tab", { name: /확인 항목/ }).click();
     await expect(detail.locator("[data-testid=card-check-items]")).toHaveAttribute("data-active-count", "7");
     const dropped = detail.locator('[data-item-id="7"]');
     await expect(dropped.locator("del")).toHaveText("요청에서 뺀 항목");
@@ -134,38 +134,13 @@ for (const width of [1920, 1440]) {
     await page.screenshot({ path: path.join(output, `${width}-sessions.png`), animations: "disabled" });
     await detail.getByRole("tab", { name: "확인 항목" }).click();
 
-    const nowPanel = detail.getByTestId("card-now-panel");
-    await page.clock.runFor(100);
-    const currentLayout = await detail.evaluate(element => {
-      const panel = element.querySelector("[data-testid=card-now-panel]")!.getBoundingClientRect();
-      const items = element.querySelector("[data-testid=card-check-items]")!.getBoundingClientRect();
-      return { panelHeight: panel.height, firstItemY: items.y };
-    });
+    await expect(detail.getByTestId("card-now-panel")).toHaveCount(0);
     await page.screenshot({ path: path.join(output, `${width}-initial.png`), animations: "disabled" });
 
     await detail.locator('[data-item-id="1"] [role="checkbox"]').click();
     await expect(detail.locator('[data-item-id="1"] [role="checkbox"]')).toHaveAttribute("aria-checked", "true");
     await expect(detail.locator("[data-testid=card-check-items]")).toHaveAttribute("data-active-count", "6");
     await page.screenshot({ path: path.join(output, `${width}-still.png`), animations: "disabled" });
-
-    await nowPanel.getByRole("button", { name: "이전 상황" }).click();
-    await expect(nowPanel).toHaveAttribute("data-now-view", "past");
-    await expect(nowPanel).toContainText("지난 상황");
-    await page.clock.runFor(100);
-    const pastLayout = await detail.evaluate(element => {
-      const panel = element.querySelector("[data-testid=card-now-panel]")!.getBoundingClientRect();
-      const items = element.querySelector("[data-testid=card-check-items]")!.getBoundingClientRect();
-      return { panelHeight: panel.height, firstItemY: items.y };
-    });
-    expect(pastLayout.panelHeight).toBe(currentLayout.panelHeight);
-    expect(pastLayout.firstItemY).toBe(currentLayout.firstItemY);
-    await page.screenshot({ path: path.join(output, `${width}-past.png`), animations: "disabled" });
-    await nowPanel.getByRole("button", { name: "다음 상황" }).click();
-    await expect(nowPanel).toHaveAttribute("data-now-view", "current");
-    await nowPanel.getByRole("button", { name: "이전 상황" }).click();
-    await nowPanel.getByRole("button", { name: "이전 상황" }).click();
-    await nowPanel.getByRole("button", { name: "최신으로", exact: true }).click();
-    await expect(nowPanel).toHaveAttribute("data-now-view", "current");
 
     const divider = page.getByTestId("v3-card-workspace-divider");
     const dragBy = async (delta: number) => {
@@ -226,12 +201,11 @@ for (const width of [1920, 1440]) {
       await detail.locator(`[data-item-id="${id}"] [role="checkbox"]`).click();
     }
     await expect(detail.locator("[data-testid=card-check-items]")).toHaveAttribute("data-active-count", "0");
-    await expect(nowPanel).toContainText("모두 확인했습니다");
     await expect(detail.locator(".v3-folder-header-actions")).toHaveAttribute("data-complete-emphasis", "true");
     expect(await detail.textContent()).not.toContain("되돌리기");
     await detail.locator('.v3-card-panel-scroll').evaluate(element => { element.scrollTop = 0; });
     await page.screenshot({ path: path.join(output, `${width}-all-checked.png`), animations: "disabled" });
-    await nowPanel.getByRole("button", { name: "완료", exact: true }).click();
+    await detail.locator(".v3-folder-header-actions").getByRole("button", { name: "완료", exact: true }).click();
     await expect(detail).toHaveCount(0);
     await expect(page.getByTestId("v3-card-workspace")).toHaveCount(0);
     await expect(postit).toContainText("확인 10");
@@ -274,7 +248,7 @@ for (const width of [1920, 1440]) {
     await expect(page.getByTestId("v3-card-workspace")).toHaveCount(0);
     writeFileSync(path.join(output, `${width}-metrics.json`), JSON.stringify({
       viewport: { width, height: width === 1920 ? 1080 : 810 },
-      initialGeometry, alignment, currentLayout, pastLayout, sessionStyleBefore,
+      initialGeometry, alignment, sessionStyleBefore,
     }, null, 2));
     expect(errors).toEqual([]);
     expect(writes).toEqual([]);
@@ -289,15 +263,14 @@ test("approved card layout contracts", async ({ page }) => {
   const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
   await expect(detail).toBeVisible();
   expect.soft(await detail.getByRole("tab", { name: /확인 항목/ }).textContent()).toBe("확인 항목2");
+  await detail.getByRole("tab", { name: /확인 항목/ }).click();
   const layout = await detail.evaluate(element => {
-    const turn = element.querySelector(".v3-card-now-turn")!;
     const tabs = element.querySelector('[role="tablist"]')!;
     const title = element.querySelector(".v3-card-title-editor h1")!;
     const evidence = element.querySelector<HTMLImageElement>(".v3-card-evidence-image")!;
     const handle = document.querySelector('[data-testid="v3-card-workspace-divider"] > div')!;
     const checkbox = element.querySelector('[role="checkbox"][aria-checked="false"]')!;
     return {
-      turnDisplay: getComputedStyle(turn).display,
       tabsDisplay: getComputedStyle(tabs).display,
       statusInsideTitle: Boolean(title.querySelector('[aria-label="카드 상태 변경"]')),
       itemArrows: element.querySelectorAll(".v3-card-check-item-chevron").length,
@@ -306,7 +279,6 @@ test("approved card layout contracts", async ({ page }) => {
       checkboxFill: getComputedStyle(checkbox, "::before").backgroundColor,
     };
   });
-  expect.soft(layout.turnDisplay).toBe("block");
   expect.soft(layout.tabsDisplay).toBe("flex");
   expect.soft(layout.statusInsideTitle).toBe(true);
   expect.soft(layout.itemArrows).toBe(0);
@@ -323,6 +295,7 @@ for (const width of [1920, 1440]) {
     await board.scrollIntoViewIfNeeded();
     await board.getByTestId("postit-size-comparison").locator(".v3-postit-open").first().click();
     const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
+    await detail.getByRole("tab", { name: /확인 항목/ }).click();
     const row = detail.locator('[data-item-id="5"]');
     await row.locator(".v3-card-check-item-target").click();
     await page.screenshot({ path: path.join(output, `${width}-target-notice.png`), animations: "disabled" });
@@ -353,6 +326,7 @@ for (const width of [1440, 1920]) {
     await board.scrollIntoViewIfNeeded();
     await board.getByTestId("postit-size-comparison").locator(".v3-postit-open").first().click();
     const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
+    await detail.getByRole("tab", { name: /확인 항목/ }).click();
     await detail.locator('[data-item-id="1"] [role="checkbox"]').click();
     const data = await textEvidence(page, detail, output, `${width}-confirmed-title-top`);
     expect(data.find(value => value.item === "1" && value.selector === ".v3-card-check-item-title")?.font).toBe("500 16px/23px");
@@ -367,16 +341,16 @@ for (const width of [1440, 1920]) {
 }
 
 for (const width of [1440, 1920]) {
-  test(`complete strip uses the existing button and closes the card ${width}`, async ({ page }) => {
+  test(`header complete button closes the card ${width}`, async ({ page }) => {
     const { errors, writes } = await prepare(page, width);
     const board = page.getByTestId("card-board-sample");
     await board.scrollIntoViewIfNeeded();
     await board.getByTestId("postit-size-comparison").locator(".v3-postit-open").first().click();
     const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
+    await detail.getByRole("tab", { name: /확인 항목/ }).click();
     for (const id of [1, 2, 3, 4, 5, 8, 9]) await detail.locator(`[data-item-id="${id}"] [role="checkbox"]`).click();
-    const complete = detail.getByTestId("card-now-panel").getByRole("button", { name: "완료", exact: true });
+    const complete = detail.locator(".v3-folder-header-actions").getByRole("button", { name: "완료", exact: true });
     await expect(complete).toBeEnabled();
-    expect((await complete.boundingBox())!.height).toBe(32);
     await expect(detail.locator(".v3-folder-header-actions")).toHaveAttribute("data-complete-emphasis", "true");
     await detail.locator(".v3-card-panel-scroll").evaluate(el => { el.scrollTop = 0; });
     await page.screenshot({ path: path.join(output, `${width}-all-checked.png`), animations: "disabled" });

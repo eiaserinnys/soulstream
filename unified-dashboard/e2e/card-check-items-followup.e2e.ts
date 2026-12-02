@@ -33,7 +33,7 @@ async function prepare(page: Page, width: number, webgl: boolean) {
   return { errors, writes, board: page.getByTestId("card-board-sample") };
 }
 
-test("small D: past hint and all tabs fit the dragged card pane", async ({ page }) => {
+test("small D: all tabs fit the dragged card pane", async ({ page }) => {
   mkdirSync(smallOutput, { recursive: true });
   const { board, errors, writes } = await prepare(page, 1440, false);
   await board.getByTestId("postit-size-comparison").locator(".v3-postit-open").first().click();
@@ -51,34 +51,15 @@ test("small D: past hint and all tabs fit the dragged card pane", async ({ page 
     await page.mouse.up();
     await expect(workspace).toHaveAttribute("data-card-width-px", String(width));
     await detail.locator(".v3-card-panel-scroll").evaluate(el => { el.scrollTop = 0; });
-    const panel = detail.getByTestId("card-now-panel");
-    const geometry = () => detail.evaluate(el => ({
-      height: el.querySelector('[data-testid="card-now-panel"]')!.getBoundingClientRect().height,
-      itemY: el.querySelector('[data-testid="card-check-items"]')!.getBoundingClientRect().y,
-    }));
-    const latest = await geometry();
-    await panel.getByRole("button", { name: "이전 상황" }).click();
-    await page.waitForTimeout(250);
-    const past = await geometry();
     const layout = await detail.evaluate(el => {
-      const hint = el.querySelector(".v3-card-now-past-hint")!;
-      const button = hint.querySelector("button")!, span = hint.querySelector("span");
       const tabs = el.querySelector<HTMLElement>('[role="tablist"]')!;
-      const range = document.createRange(); range.selectNodeContents(button);
-      const r = button.getBoundingClientRect(), t = tabs.getBoundingClientRect();
-      return { buttonHeight: r.height, lineHeight: parseFloat(getComputedStyle(button).lineHeight),
-        buttonLines: range.getClientRects().length, overlap: span ? span.getBoundingClientRect().right > r.left : false,
-        tabWidth: tabs.clientWidth, tabScrollWidth: tabs.scrollWidth, tabsTop: t.top, tabsBottom: t.bottom,
+      const t = tabs.getBoundingClientRect();
+      return { tabWidth: tabs.clientWidth, tabScrollWidth: tabs.scrollWidth, tabsTop: t.top, tabsBottom: t.bottom,
         tabBoxes: [...tabs.querySelectorAll('[role="tab"]')].map(tab => { const b = tab.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom }; }),
         tabsLeft: t.left, tabsRight: t.right,
         panelTop: el.querySelector(".v3-card-panel-scroll")!.getBoundingClientRect().top };
     });
-    await page.screenshot({ path: path.join(smallOutput, `D-${width}-past-tabs.png`), animations: "disabled" });
-    expect.soft(layout.buttonLines).toBe(1);
-    expect.soft(layout.buttonHeight).toBeCloseTo(layout.lineHeight, 0);
-    expect.soft(layout.overlap).toBe(false);
-    expect.soft(past.height).toBeCloseTo(latest.height, 0);
-    expect.soft(past.itemY).toBeCloseTo(latest.itemY, 0);
+    await page.screenshot({ path: path.join(smallOutput, `D-${width}-tabs.png`), animations: "disabled" });
     expect.soft(layout.tabScrollWidth).toBeLessThanOrEqual(layout.tabWidth);
     expect.soft(layout.panelTop).toBeGreaterThanOrEqual(layout.tabsBottom);
     for (const tab of layout.tabBoxes) {
@@ -91,8 +72,7 @@ test("small D: past hint and all tabs fit the dragged card pane", async ({ page 
       const tab = detail.getByRole("tab", { name });
       await tab.click(); await expect(tab).toHaveAttribute("aria-selected", "true");
     }
-    records.push({ width, latest, past, layout });
-    await panel.getByRole("button", { name: "최신으로", exact: true }).click();
+    records.push({ width, layout });
   }
   writeFileSync(path.join(smallOutput, "D-metrics.json"), JSON.stringify(records, null, 2));
   expect(errors).toEqual([]); expect(writes).toEqual([]);
@@ -225,7 +205,7 @@ test("small F: default ask uses two lines and compact keeps one", async ({ page,
 });
 
 
-const selectors = [".v3-card-check-item-meta", ".v3-card-check-item-target", ".v3-card-check-item-no-image", ".v3-card-detail-tab[aria-selected=false]", ".v3-card-now-turn--user span", ".v3-card-check-item-links a"];
+const selectors = [".v3-card-check-item-meta", ".v3-card-check-item-target", ".v3-card-check-item-no-image", ".v3-card-detail-tab[aria-selected=false]", ".v3-card-check-item-links a"];
 for (const width of [1440, 1920]) for (const webgl of [false, true]) {
   test(`followup ABC ${width} glass ${webgl ? "on" : "off"}`, async ({ page }) => {
     // Software WebGL needs multiple real frames for the six contrast captures.
@@ -253,6 +233,7 @@ for (const width of [1440, 1920]) for (const webgl of [false, true]) {
     });
     if (webgl) await expect(detail).toHaveAttribute("data-liquid-glass-webgl", "true");
     else await expect(detail).not.toHaveAttribute("data-liquid-glass-webgl", "true");
+    await detail.getByRole("tab", { name: /확인 항목/ }).click();
     await page.waitForTimeout(1000);
     const surface = await detail.evaluate(d => {
       const chat = document.querySelector('[data-testid="v3-card-session-chat"]')!;

@@ -37,7 +37,7 @@ for (const surface of ['detail', 'expansion'] as const) it(`${surface}: equal an
   await act(async () => root.render(<InternalLinkProvider internalOrigins={['http://localhost']} openTarget={vi.fn()}>{surface === 'detail'
     ? <CardDetailPane cardId="a" folders={[]} onClose={vi.fn()} onOpenSession={vi.fn()}/>
     : <PasCardExpansion entry={entry} lookupCards={vi.fn().mockResolvedValue(undefined)}/>}</InternalLinkProvider>));
-  expect(host.querySelectorAll('[data-item-id]').length).toBe(surface === 'detail' ? 6 : 3);
+  expect(host.querySelectorAll('[data-item-id]').length).toBe(3);
   counts.lists = 0; counts.rows = {};
   await act(() => useCardStore.getState().putCards(clone([card])));
   expect(counts.lists).toBe(0);
@@ -47,7 +47,7 @@ for (const surface of ['detail', 'expansion'] as const) it(`${surface}: equal an
   const updated = clone(card); updated.items![1].result = '바뀐 결과';
   await act(() => useCardStore.getState().putCards([updated]));
   expect(host.querySelector('[data-item-id="2"]')?.textContent).toContain('바뀐 결과');
-  expect(counts.rows[2]).toBe(surface === 'detail' ? 2 : 1); expect(counts.rows[1] ?? 0).toBe(0); expect(counts.rows[3] ?? 0).toBe(0);
+  expect(counts.rows[2]).toBe(1); expect(counts.rows[1] ?? 0).toBe(0); expect(counts.rows[3] ?? 0).toBe(0);
 });
 
 it('keeps item rows mounted when the internal-link provider refreshes', async () => {
