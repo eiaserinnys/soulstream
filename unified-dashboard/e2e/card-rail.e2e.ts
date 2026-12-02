@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "./test";
-import { reviewCard, reviewDetail } from "../client/v3/components-review-fixtures";
+import { reviewCard, reviewDetail, reviewSessionFiles } from "../client/v3/components-review-fixtures";
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
 
 const settings = { default_model: { model_preset: null, reasoning_effort: null }, fallback_models: [], show_generation_separator: true, show_character: true, animate_character: false, show_jev_candidates: true, show_turn_usage: true };
@@ -10,8 +10,8 @@ const persistentSession = { persistent_report:[report], session_id: "pas-main", 
 const session = { agentSessionId: "pas-main", displayName: "PAS 대화", status: "running", eventCount: 1, createdAt: "2026-10-06T10:00:00Z", updatedAt: "2026-10-07T10:00:00Z", nodeId: "eiaserinnys", agentId: "roselin", agentName: "로젤린", backend: "codex", prompt: "검수용 PAS 대화" };
 const changed = new Date().toISOString();
 const cards = ([
-  ["review", "review"], ["running", "running"], ["missing", "running"], ["todo", "queued"], ["hold", "on_hold"], ["done", "done"], ["snoozed", "review"],
-] as const).map(([id,status],index) => ({ ...reviewCard, id, status, number: 2100 + index, title: id === "review" ? "매우 긴 카드 제목 ".repeat(12) : `카드 ${id}`, statusChangedAt: changed, completedAt: changed, assigneeSessionId: id === "running" ? "owner" : null, snoozedUntil: id === "snoozed" ? new Date(Date.now() + 86400000).toISOString() : null, nodeId: "긴 노드 이름 ".repeat(6), modelPreset: "긴 모델 이름 ".repeat(6), dependsOn: id === "todo" ? [{ id:"ahead", number:12, title:"선행", status:"cancelled", archived:false, met:false }] : [], now: id === "todo" ? null : { text: "현재 작업을 진행합니다", turn: "agent" as const, ask: null, updatedAt: changed, sessionId: "pas-main" } }));
+  ["review", "review"], ["short-review", "review"], ["question", "blocked"], ["running", "running"], ["missing", "running"], ["todo", "queued"], ["hold", "on_hold"], ["done", "done"], ["snoozed", "review"],
+] as const).map(([id,status],index) => ({ ...reviewCard, id, status, number: 2100 + index, title: id === "review" ? "매우 긴 카드 제목 ".repeat(12) : id === "short-review" ? "카드 목록 화면 검수" : id === "running" ? "실행 목록 상태 확인" : id === "question" ? "모바일 목록 순서 확인" : `카드 ${id}`, blockedKind: id === "question" ? "question" : null, statusChangedAt: changed, completedAt: changed, assigneeSessionId: id === "running" ? "owner" : null, snoozedUntil: id === "snoozed" ? new Date(Date.now() + 86400000).toISOString() : null, nodeId: "긴 노드 이름 ".repeat(6), modelPreset: "긴 모델 이름 ".repeat(6), dependsOn: id === "todo" ? [{ id:"ahead", number:12, title:"선행", status:"cancelled", archived:false, met:false }] : [], now: id === "todo" ? null : { text: "현재 작업을 진행합니다", turn: "agent" as const, ask: null, updatedAt: changed, sessionId: "pas-main" } }));
 
 for (const width of [1440, 1024, 390]) for (const theme of ["light", "dark"] as const) {
   test(`${width} ${theme} card rail`, async ({ page }) => {
@@ -36,13 +36,64 @@ for (const width of [1440, 1024, 390]) for (const theme of ["light", "dark"] as 
       `id: 3\nevent: report_timeline\ndata: ${JSON.stringify({type:"report_timeline",line_key:"card-test",status:"review",title:"숨길 카드 타임라인",detail:"카드",card_id:"review",card_number:2100})}\n\n`,
       `id: 4\nevent: report_timeline\ndata: ${JSON.stringify({type:"report_timeline",line_key:"report-test",status:"report",title:"남길 일반 타임라인",detail:"보고",card_id:null,card_number:null})}\n\n`,
     ].join("") }));
+    await page.route(url => url.pathname === "/api/sessions/pas-main/workspace", route => route.fulfill({ json: { ...reviewSessionFiles, session_id:"pas-main" } }));
     await page.route(url => url.pathname === "/api/sessions", route => route.fulfill({ json: { sessions: [session], total: 1 } }));
-    await page.route(url => url.pathname === "/api/cards", route => route.fulfill({ json: { cards: new URL(route.request().url()).searchParams.get("status") === "done" ? cards.filter(card=>card.status === "done") : cards.filter(card=>card.status !== "done") } }));
+    let mode: "normal" | "loading" | "empty" | "error" = width === 1440 && theme === "light" ? "loading" : "normal";
+    const releaseLoading: Array<() => void> = [];
+    await page.route(url => url.pathname === "/api/cards", async route => {
+      if (mode === "loading") await new Promise<void>(resolve => { releaseLoading.push(resolve); });
+      if (mode === "error") return route.fulfill({status:500,json:{error:"offline"}});
+      return route.fulfill({ json: { cards: mode === "empty" ? [] : new URL(route.request().url()).searchParams.get("status") === "done" ? cards.filter(card=>card.status === "done") : cards.filter(card=>card.status !== "done") } });
+    });
     await page.route(url => url.pathname.startsWith("/api/cards/"), route => route.fulfill({ json: { ...reviewDetail, card: cards.find(card => route.request().url().endsWith(card.id)) ?? cards[0], sessions: [] } }));
     await page.goto("/persistent/pas-main");
     const rail = page.getByTestId("unified-card-rail");
-    if (width === 390) await page.getByRole("button", { name: "작업 목록", exact: true }).click();
+    const shots = process.env.CARD_RAIL_SHOTS;
+    if (shots) mkdirSync(shots, { recursive: true });
+    const toggle = page.getByRole("button", { name: "작업 목록", exact: true });
+    if (width === 390) {
+      await expect(toggle.locator('.v3-card-unread-dot')).toBeVisible();
+      if (shots) await page.screenshot({path:path.join(shots,`390-${theme}-closed.png`),animations:"disabled"});
+      const placement = await toggle.evaluate(el => { const b=el.getBoundingClientRect(), d=el.querySelector('.v3-card-unread-dot')!.getBoundingClientRect(); return {top:d.top-b.top,right:b.right-d.right}; });
+      expect(placement).toEqual({top:8,right:8});
+      await toggle.click();
+      const close = rail.getByRole("button", {name:"작업 목록 닫기"});
+      await expect(close).toBeFocused();
+      const bottom = await rail.locator('xpath=ancestor::aside').evaluate(el => el.getBoundingClientRect().bottom);
+      expect(bottom).toBe(844);
+      await page.keyboard.press("Escape");
+      await expect(toggle).toBeFocused();
+      await expect(rail).not.toBeVisible();
+      await page.getByRole("button", {name:"세션 파일", exact:true}).click();
+      const files = page.locator('.v3-session-files-seat');
+      await expect(files).toBeVisible();
+      expect(await files.evaluate(el=>el.getBoundingClientRect().bottom)).toBe(844);
+      const fileGroup = files.locator('.v3-session-files-section button.v3-persistent-task-group-toggle').first();
+      await expect(fileGroup).toBeVisible();
+      const before = await fileGroup.getAttribute('aria-expanded');
+      await fileGroup.click();
+      expect(await fileGroup.getAttribute('aria-expanded')).not.toBe(before);
+      if (shots) await page.screenshot({path:path.join(shots,`390-${theme}-files.png`),animations:"disabled"});
+      await page.keyboard.press("Escape");
+      await expect(files).toHaveCount(0);
+      await toggle.click();
+      await expect(close).toBeFocused();
+      await close.press("Enter");
+      await expect(toggle).toBeFocused();
+      await toggle.click();
+      await expect(close).toBeFocused();
+    }
     await expect(rail).toBeVisible();
+    if (mode === "loading") {
+      const scroll = rail.locator('.persistent-session-task-scroll');
+      await expect(scroll.locator('[data-slot="frame-loading"]')).toBeVisible();
+      expect(await scroll.evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
+      await expect(scroll.locator('.v3-persistent-task-list')).toHaveCount(0);
+      if (shots) await page.screenshot({path:path.join(shots,'state-loading-1440-light.png'),animations:"disabled"});
+      await expect.poll(() => releaseLoading.length).toBeGreaterThanOrEqual(2);
+      mode = "normal";
+      releaseLoading.forEach(release => release());
+    }
     await expect(rail.locator('[data-card-id="review"]')).toBeVisible();
     const sections = rail.locator("[data-rail-group]");
     expect(await sections.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-rail-group")))).toEqual(["attention", "running", "waiting", "archived"]);
@@ -57,8 +108,50 @@ for (const width of [1440, 1024, 390]) for (const theme of ["light", "dark"] as 
     await expect(page.getByTestId("report-sheet-report-sample")).toBeVisible();
     const row = rail.locator('[data-card-id="review"]');
     await expect(row.locator('[data-unread]')).toBeVisible();
-    const shots = process.env.CARD_RAIL_SHOTS;
-    if (shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({path:path.join(shots,`${width}-${theme}.png`),animations:"disabled"}); }
+    if (width === 1440) {
+      for (const [id, minWidth] of [["short-review", 120], ["running", 135], ["question", 135]] as const) {
+        const metrics = await rail.locator(`[data-card-id="${id}"] .v3-card-rail-title`).evaluate(el => ({width:el.clientWidth,scroll:el.scrollWidth}));
+        expect(metrics.width).toBeGreaterThanOrEqual(minWidth);
+        expect(metrics.scroll).toBeLessThanOrEqual(metrics.width);
+      }
+    }
+    const alignment = await rail.evaluate(el => {
+      const head=el.querySelector('h2')!.getBoundingClientRect().left;
+      const name=el.querySelector('[data-rail-group="attention"] .v3-persistent-task-group-name')!.getBoundingClientRect();
+      const row=el.querySelector('[data-rail-group="attention"] .v3-card-rail-row')!.getBoundingClientRect();
+      const fixed=el.querySelector('[data-rail-group="attention"] .v3-persistent-task-group-toggle')!;
+      return {head,name:name.left,row:row.left,gap:row.top-name.bottom,cursor:getComputedStyle(fixed).cursor};
+    });
+    expect(Math.abs(alignment.head-alignment.row)).toBeLessThanOrEqual(1);
+    expect(Math.abs(alignment.name-alignment.row)).toBeLessThanOrEqual(1);
+    expect(alignment.gap).toBeGreaterThanOrEqual(8);
+    expect(alignment.gap).toBeLessThanOrEqual(12);
+    expect(alignment.cursor).toBe("default");
+    const fixedHead = rail.locator('[data-rail-group="attention"] span.v3-persistent-task-group-toggle');
+    const beforeHover = await fixedHead.evaluate(el=>getComputedStyle(el).backgroundColor);
+    await fixedHead.hover();
+    expect(await fixedHead.evaluate(el=>getComputedStyle(el).backgroundColor)).toBe(beforeHover);
+    const border = await rail.locator('.v3-card-rail-row').first().evaluate(el => ({border:getComputedStyle(el).borderTopColor, paper:getComputedStyle(el).getPropertyValue('--persistent-session-line').trim()}));
+    expect(border.border).not.toBe('rgba(255, 255, 255, 0.28)');
+    if (width === 1440 && theme === "light") {
+      await page.mouse.move(0,0);
+      const box = await rail.locator('.v3-card-rail-row').first().boundingBox();
+      const capture = await page.screenshot({animations:"disabled"});
+      const pixels = await page.evaluate(async ({data,x,y}) => {
+        const img = new Image(); img.src = `data:image/png;base64,${data}`; await img.decode();
+        const canvas = document.createElement('canvas'); canvas.width=img.width; canvas.height=img.height;
+        const ctx=canvas.getContext('2d')!; ctx.drawImage(img,0,0);
+        return [Array.from(ctx.getImageData(x,y,1,1).data),Array.from(ctx.getImageData(x,y-4,1,1).data)];
+      }, {data:capture.toString('base64'),x:Math.floor(box!.x+box!.width/2),y:Math.floor(box!.y)});
+      expect(Math.max(...pixels[0].slice(0,3).map((value,index)=>Math.abs(value-pixels[1][index])))).toBeGreaterThanOrEqual(6);
+    }
+    await rail.locator('[data-rail-group="archived"] button.v3-persistent-task-group-toggle').click();
+    await expect(rail.locator('[data-card-id="done"]')).toBeVisible();
+    await rail.locator('[data-card-id="done"]').scrollIntoViewIfNeeded();
+    if (shots) await page.screenshot({path:path.join(shots,`${width}-${theme}-archived.png`),animations:"disabled"});
+    await rail.locator('[data-rail-group="archived"] button.v3-persistent-task-group-toggle').click();
+    await rail.locator('.persistent-session-task-scroll').evaluate(el => {el.scrollTop=0;});
+    if (shots) { await page.screenshot({path:path.join(shots,`${width}-${theme}.png`),animations:"disabled"}); }
     await row.click();
     await expect(row.locator('[data-unread]')).toHaveCount(0);
     await expect(page.locator('.persistent-session-main')).not.toContainText("숨길 카드 타임라인");
@@ -80,26 +173,47 @@ for (const width of [1440, 1024, 390]) for (const theme of ["light", "dark"] as 
       expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
       await page.setViewportSize({width:1440,height:900});
       await expect(rail).toBeVisible();
-      await page.route(url => url.pathname === "/api/cards", route => route.fulfill({status:500,json:{error:"offline"}}));
+      mode = "error";
       await page.reload();
       const error = page.getByTestId("unified-card-rail").getByRole("alert");
       await expect(error).toBeVisible();
       const retryVisible = await error.getByRole("button").isVisible();
       expect(retryVisible).toBe(true);
+      if (shots) await page.screenshot({path:path.join(shots,"state-error-1440-light.png"),animations:"disabled"});
+      mode = "empty";
+      await error.getByRole("button").click();
+      const empty = rail.locator('.v3-card-board-empty');
+      await expect(empty).toBeVisible();
+      const emptyMetrics = await rail.locator('.persistent-session-task-scroll').evaluate(el => ({height:el.clientHeight,scroll:el.scrollHeight,x:el.querySelector('.v3-card-board-empty')!.getBoundingClientRect().left}));
+      expect(emptyMetrics.scroll).toBeLessThanOrEqual(emptyMetrics.height);
+      expect(Math.abs(emptyMetrics.x - await rail.locator('h2').evaluate(el => el.getBoundingClientRect().left))).toBeLessThanOrEqual(1);
+      await expect(rail.locator('.v3-persistent-task-list')).toHaveCount(0);
+      if (shots) await page.screenshot({path:path.join(shots,"state-empty-1440-light.png"),animations:"disabled"});
+      mode = "normal";
+      await page.goto('/components');
+      const reviewRail = page.locator('[data-component="작업 목록"]');
+      await expect(reviewRail).toBeVisible();
+      await reviewRail.scrollIntoViewIfNeeded();
+      if (shots) await page.screenshot({path:path.join(shots,"components-rail-light.png"),animations:"disabled"});
+      const reviewRow = page.locator('[data-component="CardRowView / rail"]');
+      await expect(reviewRow).toBeVisible();
+      await reviewRow.scrollIntoViewIfNeeded();
+      if (shots) await page.screenshot({path:path.join(shots,"components-row-light.png"),animations:"disabled"});
       if (shots) writeFileSync(path.join(shots,"operations.md"), `# CardRail 조작 결과
 
-| 항목 | 조작과 관찰 |
-| --- | --- |
-| 14 초점 | 카드 열기 후 Esc. 닫힌 뒤 활성 요소: ${focusAfterClose}; 새로고침 후 읽음 유지 |
-| 15 Tab·Esc | Esc로 카드 창 닫힘. 다음 Tab 초점: ${focusAfterTab} |
-| 16 좁은 폭 | 390px에서 문서 폭 ${dimensions.document}px, 제목 말줄임 확인 |
-| 17 오류 | 카드 API 500에서 오류와 다시 시도 단추 표시: ${retryVisible} |
-| 18 크기 변경 | 1440→390→1440 전환 뒤 각 폭에서 목록 표시 |
+| 항목 | 결과 | 근거 |
+| --- | --- | --- |
+| 14 초점 | 통과 | 모바일 작업 목록을 열면 닫기 단추, Esc 후 작업 목록 단추로 초점 복귀. 카드 닫은 뒤 ${focusAfterClose} |
+| 15 Tab·Esc | 통과 | 모바일 목록과 카드 창에서 Esc 닫힘. 카드 다음 Tab 초점 ${focusAfterTab} |
+| 16 좁은 폭 | 통과 | 390px에서 문서 폭 ${dimensions.document}px, 제목 말줄임 확인 |
+| 17 오류 | 통과 | 카드 API 500에서 오류와 다시 시도 단추 표시: ${retryVisible} |
+| 18 크기 변경 | 통과 | 1440→390→1440 전환 뒤 각 폭에서 목록 표시 |
 
-| 대화상자·줄 안 편집 | 결과 |
-| --- | --- |
-| 카드 대화상자 | 카드 열기와 Esc 닫기 확인 |
-| 줄 안 편집 | 이 단위에 입력 요소 없음 |
+| 대상 | 여는 법 | 첫 초점 | Enter | Esc | 닫은 뒤 초점 |
+| --- | --- | --- | --- | --- | --- |
+| 모바일 작업 목록 | 작업 목록 단추 | 닫기 단추 | 첫 단추에서 닫기 | 닫힘 | 작업 목록 단추 |
+| 카드 창 | 카드 행 | 카드 상세 | 해당 없음 | 닫힘 | ${focusAfterClose} |
+| 줄 안 편집 | 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 |
 
 실행: CARD_RAIL_SHOTS=${shots} corepack pnpm --dir unified-dashboard exec playwright test -c e2e/playwright.card-rail.config.ts
 
