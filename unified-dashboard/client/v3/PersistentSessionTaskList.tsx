@@ -111,7 +111,8 @@ function PersistentTaskTooltip({ card, row, titleRef }: {
     setTitleTruncated(nextTitleTruncated);
     setOpen(true);
   }}>
-    <Tooltip.Trigger render={row} onPointerEnter={loadQuestionDetail} onFocus={loadQuestionDetail}/>
+    <Tooltip.Trigger render={row} closeDelay={!sending && options.length > 0 ? 500 : undefined}
+      onPointerEnter={loadQuestionDetail} onFocus={loadQuestionDetail}/>
     {content || options.length > 0 ? <Tooltip.Portal>
       <Tooltip.Positioner side="left" align="start" sideOffset={8} alignOffset={-1}
         collisionAvoidance={{ side: "none", align: "shift", fallbackAxisSide: "none" }}
