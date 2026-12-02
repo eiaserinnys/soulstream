@@ -330,6 +330,30 @@ afterEach(() => {
 });
 
 describe("TaskExecutor session model fallback flow", () => {
+  it("cancels an unapplied fallback and reports a limit stop without scheduling another resume", async () => {
+    const task = makeTask("codex-6.1-sol");
+    task.codexThreadId = "native-old";
+    task.persistentGeneration = {
+      number: 1,
+      backendSessionId: "native-old",
+      pending: {
+        number: 2,
+        reason: SESSION_MODEL_FALLBACK_REASON,
+        requestedAt: "2026-10-05T13:51:56.916Z",
+        targetModelPreset: "claude-opus",
+        targetReasoningEffort: "high",
+      },
+    };
+    const harness = makeHarness(task);
+
+    await run(harness, task);
+
+    expect(task.terminationReason).toBe("limit_hit");
+    expect(harness.scheduleResumeAfterLimit).not.toHaveBeenCalled();
+    expect(task.persistentGeneration?.pending).toBeUndefined();
+    expect(harness.notify).toHaveBeenCalledOnce();
+  });
+
   it("continues an Argon limit stop on Opus in the same session and reports once", async () => {
     stubAdvertisedPresets();
     const task = makeTask();

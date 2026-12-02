@@ -1050,7 +1050,7 @@ export class TaskExecutor {
     if (reusableRunner && (
       reusableRunner.engine.backendId !== backend
       || !runnerIsolationAllowsReuse(reusableRunner.isolation, desiredIsolation)
-      // 초기화에 실패한 러너는 살아 있지 않다. 후보를 버리고 새로 만든다.
+      || task.activeGenerationRollover?.reason === SESSION_MODEL_FALLBACK_REASON
       || dispatcherInitializationFailed(reusableRunner.dispatcher)
     )) {
       await reusableRunner.dispatcher.close();
@@ -3214,14 +3214,16 @@ export class TaskExecutor {
     await this.decidePersistentLimitHit(task);
   }
 
-  /**
-   * 한도로 끝나는 일반 세션이면 다음 모델 pending을 terminal 저장 전에 남긴다.
-   * `true`면 finalize의 notify 단계에서 이어가기 예약을 판정한다.
-   */
   private async prepareSessionModelFallback(task: Task): Promise<boolean> {
     const runtime = this.sessionModelFallbackRuntime;
     if (!runtime || task.persistent === true) return false;
-    if (task.persistentGeneration?.pending?.reason === SESSION_MODEL_FALLBACK_REASON) {
+    const pending = task.persistentGeneration?.pending;
+    if (pending?.reason === SESSION_MODEL_FALLBACK_REASON) {
+      if (task.activeGenerationRollover?.reason !== SESSION_MODEL_FALLBACK_REASON
+        || task.modelPreset !== pending.targetModelPreset) {
+        await this.cancelSessionModelFallback(task);
+        return false;
+      }
       return true;
     }
     try {
