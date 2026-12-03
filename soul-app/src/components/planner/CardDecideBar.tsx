@@ -23,7 +23,8 @@ export const CardDecideBar = forwardRef<CardDecideBarHandle, {
   api: ApiClient | null; card: CardDto; sessions?: readonly Pick<Session, 'status'>[]; question?: CardQuestionView | null;
   composing?: boolean; onInstruct(): void; onChoose?(answer: string): void; onAskBack?(): void; onAnswerFreely?(): void;
   onProcessed?(kind: CardDecisionKind): void;
-}>(function CardDecideBar({ api, card, sessions, question, composing, onInstruct, onChoose, onAskBack, onAnswerFreely, onProcessed }, ref) {
+  planAdvance?(waitForComposer?: boolean): (() => void) | null;
+}>(function CardDecideBar({ api, card, sessions, question, composing, onInstruct, onChoose, onAskBack, onAnswerFreely, onProcessed, planAdvance }, ref) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const { run, pending } = useCardActions(api);
@@ -34,24 +35,26 @@ export const CardDecideBar = forwardRef<CardDecideBarHandle, {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const decide = (target: 'done' | 'on_hold') => {
     if (!api || pending || timer.current) return;
+    const advance = planAdvance?.(true);
     const scope = captureAuthScope().generation;
     setRecent({ target, expiresAt: Date.now() + CARD_COMPLETION_UNDO_MS });
     timer.current = setTimeout(() => {
       timer.current = null;
       if (mounted.current) setRecent(null);
       if (captureAuthScope().generation !== scope) return;
-      void run(() => performCardTransition(api, card, target, cardOperationId())).then(ok => { if (ok) onProcessed?.(target); });
+      void run(() => performCardTransition(api, card, target, cardOperationId())).then(ok => { if (ok) { onProcessed?.(target); advance?.(); } });
     }, CARD_COMPLETION_UNDO_MS);
   };
   useImperativeHandle(ref, () => ({ complete: () => decide('done') }));
   const undo = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; setRecent(null); };
   const snooze = (until: string | null) => {
     if (!api) return;
+    const advance = until ? planAdvance?.() : null;
     setSnoozeOpen(false);
     void run(async () => {
       const latest = await api.getCard(card.id);
       return api.updateCard(card.id, { snoozedUntil: until }, latest.card.version, cardOperationId());
-    }).then(ok => { if (ok) onProcessed?.('snooze'); });
+    }).then(ok => { if (ok) { onProcessed?.('snooze'); advance?.(); } });
   };
   const button = (label: string, press: () => void, primary = false) => <GlassButton key={label} variant={primary ? 'primary' : 'paper'} size="compact"
     disabled={!api || pending} accessibilityLabel={label} onPress={press}><Text style={{ ...t.foundation.typography.body, color: primary ? t.colors.accentText : t.colors.textPrimary }}>{label}</Text></GlassButton>;

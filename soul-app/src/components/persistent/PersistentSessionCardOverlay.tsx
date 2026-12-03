@@ -3,6 +3,7 @@ import { StyleSheet, useWindowDimensions } from 'react-native';
 import type { ApiClient } from '../../api/client';
 import { CardDetailChatPanes, CardPanelOverlayFrame, DuoTopBandRailScope, FolderWorkspaceSinglePanel } from '../planner/FolderWorkspaceReadOverlay';
 import { CardDesk } from '../cardDesk/CardDesk';
+import { CardDeskAdvance } from '../cardDesk/CardDeskAdvance';
 import { getCardDetailPaneWidth, getFolderWorkspaceOverlayWidth, shouldUseSinglePanel } from '../../lib/folder-workspace-layout';
 import { useDeviceType } from '../../theme';
 import { DUO_SIDE_BAND_WIDTH } from '../../navigation/duoSideBand';
@@ -34,11 +35,13 @@ export function PersistentSessionCardOverlay({ api, cardId, sessionId, cardDesk,
   const singlePanel = shouldUseSinglePanel(overlayWidth, phone);
   const chatOpen = chatSessionId !== null;
   const sameSession = Boolean(sessionId && chatSessionId === sessionId);
+  const selectCard = (id: string) => { cardDesk.markSeen(id); onSelectCard(id); };
   return <CardPanelOverlayFrame visible={cardId !== null} width={sheetWidth} sheetRight={sheetRight} onClose={onClose}
     onHidden={onHidden} testID="persistent-card-overlay" chatPaneMinimumBottomPadding={bottomSafeAreaInset} sheetTop={sheetTop} direction={singlePanel ? 'column' : 'row'}>
     <DuoTopBandRailScope enabled={railBand}>
+      <CardDeskAdvance cards={cardDesk.cards} selectedCardId={cardId} active={cardId !== null} onSelect={selectCard} markSeen={cardDesk.markSeen}>
       <CardDesk cards={cardDesk.cards} unreadIds={cardDesk.unreadIds} selectedCardId={renderedCardId}
-        onSelect={id => { cardDesk.markSeen(id); onSelectCard(id); }} onMarkAllSeen={cardDesk.markAllSeen}
+        onSelect={selectCard} onMarkAllSeen={cardDesk.markAllSeen}
         loading={cardDesk.loading} error={cardDesk.error} onRetry={cardDesk.refresh} width={sheetWidth} sessionOpen={chatOpen}>
         {leading => singlePanel ? <FolderWorkspaceSinglePanel key={renderedCardId} api={api} cardId={renderedCardId} pageId={null} sessionId={chatSessionId}
           active={cardId !== null} initialStep="detail" restoreStep={false} onClose={onClose} onOpenSession={setChatSessionId}
@@ -47,6 +50,7 @@ export function PersistentSessionCardOverlay({ api, cardId, sessionId, cardDesk,
             onClose={onClose} onOpenSession={setChatSessionId} sessionId={chatSessionId} onCloseChat={() => setChatSessionId(null)}
             ownsSessionConnection={!sameSession} headerLeading={leading} showChat={chatOpen} />}
       </CardDesk>
+      </CardDeskAdvance>
     </DuoTopBandRailScope>
   </CardPanelOverlayFrame>;
 }

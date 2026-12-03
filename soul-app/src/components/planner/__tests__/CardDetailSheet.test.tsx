@@ -38,6 +38,8 @@ jest.mock('../../useSessionCardAnimation', () => ({ useSessionCardAnimation: () 
 jest.mock('../CardAssignmentSheet', () => ({ CardAssignmentSheet: () => null }));
 import { CardCreateSheet } from '../CardCreateSheet';
 import { CardDetailContent } from '../CardDetailSheet';
+import { PersistentSessionCardOverlay } from '../../persistent/PersistentSessionCardOverlay';
+import { cardFixture } from '../../../test-support/cards';
 import { DuoSideBandContext } from '../../../navigation/tabContract';
 import { AppKeyboardAvoidingView } from '../../AppKeyboardAvoidingView';
 import { usePhoneRailActions } from '../../../navigation/phoneRailActions';
@@ -102,6 +104,42 @@ const detail: CardDetail = { card, reports: [
   { id: 'older', cardId: card.id, title: '이전 보고', body: '이전 본문', format: 'markdown', createdAt: '2026-09-29' },
 ], questions: [{ id: 'question-1', cardId: card.id, sessionId: 's1', text: '어떤 색?', options: ['파랑', '빨강'], answer: null, askedAt: '' }],
   sessions: [{ agentSessionId: 's1', displayName: '실행 세션', status: 'idle', createdAt: '', updatedAt: '' }] };
+
+test('아이패드 작업대에서 되돌리기와 지시는 머물고 완료 성공은 다음 카드로 이동한다', async () => {
+  mockDevice = 'tabletLandscape';
+  mockDimensions = { width: 1210, height: 834, scale: 1, fontScale: 1 };
+  const first = cardFixture({ id: 'review-1', title: '첫 검수', status: 'review', statusChangedAt: '2026-12-03T11:00:00Z' });
+  const second = cardFixture({ id: 'review-2', title: '다음 검수', status: 'review', statusChangedAt: '2026-12-03T10:00:00Z' });
+  const details = (id: string) => ({ card: id === first.id ? first : second, questions: [], reports: [], sessions: [] });
+  const api = { getCard: jest.fn(async (id: string) => details(id)),
+    setCardStatus: jest.fn(async () => ({ card: { ...first, status: 'done' as const } })) };
+  const markSeen = jest.fn();
+  const desk = { cards: [first, second], unreadIds: new Set([first.id, second.id]), markSeen, markAllSeen: jest.fn(), ready: true, loading: false, error: null, refresh: jest.fn() };
+  function Workspace() {
+    const [selected, setSelected] = React.useState<string | null>(first.id);
+    return <PersistentSessionCardOverlay api={api as any} cardId={selected} sessionId="pas" cardDesk={desk as any}
+      onSelectCard={setSelected} onClose={() => setSelected(null)} bottomSafeAreaInset={0} />;
+  }
+  const screen = render(<Workspace />);
+  await waitFor(() => expect(within(screen.getByTestId('card-decide-bar')).getByLabelText('완료')).toBeTruthy());
+  jest.useFakeTimers();
+  fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('완료'));
+  fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('되돌리기'));
+  await act(async () => { jest.advanceTimersByTime(CARD_COMPLETION_UNDO_MS); });
+  expect(api.setCardStatus).not.toHaveBeenCalled();
+  expect(within(screen.getByTestId('card-detail-header')).getByText(/첫 검수/)).toBeTruthy();
+  fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('지시 적기'));
+  expect(screen.getByTestId('card-comment-composer')).toBeTruthy();
+  expect(within(screen.getByTestId('card-detail-header')).getByText(/첫 검수/)).toBeTruthy();
+  fireEvent.press(within(screen.getByTestId('card-composer-fold')).getByText('해제'));
+  fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('완료'));
+  await act(async () => { jest.advanceTimersByTime(CARD_COMPLETION_UNDO_MS); });
+  expect(api.setCardStatus).toHaveBeenCalledTimes(1);
+  expect(markSeen).toHaveBeenCalledWith(first.id);
+  expect(markSeen).toHaveBeenCalledWith(second.id);
+  await waitFor(() => expect(within(screen.getByTestId('card-detail-header')).getByText(/다음 검수/)).toBeTruthy());
+  jest.useRealTimers();
+});
 function checkItem(id: number, display: CardCheckItem['display']): CardCheckItem {
   return {
     id, title: `항목 ${id}`, state: display === 'confirmed' || display === 'reported' ? 'done' : 'todo',
