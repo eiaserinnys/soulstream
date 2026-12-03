@@ -44,7 +44,7 @@ import { createSurfaceRoles } from '../theme/surfaceRoles';
 import { openPhoneChat, openPhoneSearchSession } from './phoneSessionNavigation';
 import { useSearchStore } from '../store/searchStore';
 import { LiquidGlassButton } from '../components/LiquidGlassButton';
-import { PhoneCardDetail, PhoneMarkdownDocument, PhonePasReportWindow, type MarkdownDocumentRouteParams, type PasReportWindowRouteParams } from './PhoneContentScreens';
+import { PhoneCardDetail, PhonePersistentCardDetail, PhoneMarkdownDocument, PhonePasReportWindow, type MarkdownDocumentRouteParams, type PasReportWindowRouteParams } from './PhoneContentScreens';
 import { getDefaultTabBarStyle } from './tabBarStyle';
 import { PhonePersistentSession, PersistentPhoneTabIcon } from './PhonePersistentSession';
 import { usePersistentSessionHost, usePersistentSessionScene } from './PersistentSessionContext';
@@ -566,7 +566,7 @@ function PersistentNavigator() {
   const t = useTokens();
   return <PersistentStack.Navigator screenOptions={{ ...stackScreenOptions(t), headerShown: false }}>
     <PersistentStack.Screen name="PersistentSession" component={PhonePersistentSession} />
-    <PersistentStack.Screen name="CardDetail" component={PhoneCardDetail} />
+    <PersistentStack.Screen name="CardDetail" component={PhonePersistentCardDetail} />
     <PersistentStack.Screen name="MarkdownDocument" component={PhoneMarkdownDocument} />
     <PersistentStack.Screen name="PasReportWindow" component={PhonePasReportWindow} />
   </PersistentStack.Navigator>;

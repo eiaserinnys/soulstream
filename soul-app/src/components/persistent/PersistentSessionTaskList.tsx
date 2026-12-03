@@ -22,11 +22,19 @@ export interface PersistentSessionTaskListProps {
   unreadIds?: ReadonlySet<string>;
   tracking?: boolean;
   onCardsChange?(cards: CardDto[]): void;
+  list?: ReturnType<typeof useCardList>;
   /** 떠 있는 레일 캡슐 뒤로 목록을 잇기 위해 스크롤 내용에 더하는 안쪽 여백. */
   contentInset?: { top?: number; bottom?: number };
 }
 
-export function PersistentSessionTaskList({ api, onOpenCard, visible = true, contentInset, unreadIds, tracking = visible, onCardsChange }: PersistentSessionTaskListProps) {
+export function PersistentSessionTaskList(props: PersistentSessionTaskListProps) {
+  return props.list ? <TaskListContent {...props} list={props.list} /> : <TaskListWithOwnData {...props} />;
+}
+function TaskListWithOwnData(props: PersistentSessionTaskListProps) {
+  const list = useCardList(props.api, undefined, props.tracking ?? props.visible ?? true);
+  return <TaskListContent {...props} list={list} />;
+}
+function TaskListContent({ api, onOpenCard, visible = true, contentInset, unreadIds, onCardsChange, list }: PersistentSessionTaskListProps & { list: ReturnType<typeof useCardList> }) {
   const { t: translate, i18n } = useTranslation();
   const t = useTokens();
   const serverUrl = useSettingsStore(state => state.serverUrl);
@@ -34,7 +42,7 @@ export function PersistentSessionTaskList({ api, onOpenCard, visible = true, con
   const email = decodeAuthJwt(jwt)?.email;
   const collapsedTaskGroups = useSettingsStore(state => state.getPersistentSessionDevicePreference(serverUrl, email).collapsedTaskGroups);
   const setCollapsedTaskGroups = useSettingsStore(state => state.setPersistentSessionCollapsedTaskGroups);
-  const { cards, loading, error, refresh } = useCardList(api, undefined, tracking);
+  const { cards, loading, error, refresh } = list;
   useEffect(() => { onCardsChange?.(cards); }, [cards, onCardsChange]);
   const groups = useMemo(() => groupPersistentSessionTasks(cards), [cards, i18n.language]);
   const summaryNumberTemplate = useMemo(() => {

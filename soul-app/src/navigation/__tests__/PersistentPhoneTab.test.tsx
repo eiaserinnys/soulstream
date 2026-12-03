@@ -2,7 +2,7 @@ jest.mock('../navigationRef', () => ({ navigationRef: { isReady: () => false } }
 import React from 'react';
 import { act, render, renderHook } from '@testing-library/react-native';
 import { PersistentSessionProvider, usePersistentSessionHost } from '../PersistentSessionContext';
-import { PhoneCardDetail } from '../PhoneContentScreens';
+import { PhonePersistentCardDetail } from '../PhoneContentScreens';
 import { TabNavigator } from '../TabNavigator';
 import { getBottomTabCaptures, getNativeStackCaptures, resetNavigationCapture } from './navigationCaptureMock';
 const mockList = jest.fn();
@@ -81,7 +81,7 @@ test('iPhone PAS 카드는 기존 PhoneCardDetail stack 경로를 사용하고 P
   expect(feed.screens.find(s => s.name === 'Chat')?.options.gestureEnabled).toBe(false);
   const pas = getNativeStackCaptures().find(stack => stack.screens[0]?.name === 'PersistentSession')!;
   expect(pas.screens.map(s => s.name)).toEqual(['PersistentSession', 'CardDetail', 'MarkdownDocument', 'PasReportWindow']);
-  expect(pas.screens[1].component).toBe(PhoneCardDetail);
+  expect(pas.screens[1].component).toBe(PhonePersistentCardDetail);
   expect((pas.navigatorProps?.screenOptions as any).contentStyle).toEqual(createSurfaceRoles(renderHook(() => useTokens()).result.current).canvas.tokenStyle);
   const navigation = { addListener: jest.fn(() => () => {}), getParent: jest.fn(), goBack: jest.fn(), navigate: jest.fn() };
   render(<PersistentSessionProvider><Probe />{React.createElement(pas.screens[0].component, { navigation })}</PersistentSessionProvider>);

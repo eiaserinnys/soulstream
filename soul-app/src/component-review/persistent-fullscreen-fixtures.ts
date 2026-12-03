@@ -59,6 +59,21 @@ export function createPersistentFullscreenReviewApi(search: string): ApiClient {
   const usageState = query.get('usageState');
   const base = createPersistentReviewApi(query.get('state'));
   const cardOverlaySample = query.get('sample') === 'card-overlay';
+  const deskSample = query.get('sample') === 'desk';
+  const changedAt = new Date(Date.now() - 60000).toISOString();
+  const deskCards: CardDto[] = [
+    { ...persistentReviewCards.realisticCard, id: 'desk-review', number: 2122, status: 'review', title: '소울앱 카드 작업대에서 긴 제목과 현재 상황을 함께 확인합니다', statusChangedAt: changedAt,
+      now: { text: '화면을 검토하고 있습니다', turn: 'user', ask: '이 화면으로 진행해도 될까요?', updatedAt: changedAt, sessionId: 'review-pas-1' },
+      nodeId: '검수 노드', modelPreset: '검수 모델', assigneeAgent: { agentId: 'public-agent', nodeId: '검수 노드', agentName: '로젤린', portraitUrl: dialogueImageUrl(), modelLabel: '검수 모델' } },
+    { ...persistentReviewCards.summaryCard, id: 'desk-running', number: 2118, status: 'running', statusChangedAt: changedAt },
+    ...(['running', 'blocked', 'awaiting_verification'] as const).flatMap((status, group) => Array.from({ length: 4 }, (_, index) => ({
+      ...persistentReviewCards.summaryCard, id: `desk-${status}-${index}`, number: 2100 + group * 4 + index, status,
+      title: `작업 진행과 화면 연결을 확인하는 카드 ${index + 1}`, statusChangedAt: changedAt,
+    }))),
+    { ...persistentReviewCards.summaryCard, id: 'desk-todo', number: 2119, status: 'todo', statusChangedAt: new Date(Date.now() - 7200000).toISOString() },
+    { ...persistentReviewCards.summaryCard, id: 'desk-hold', number: 2120, status: 'on_hold', statusChangedAt: new Date().toISOString(), snoozedUntil: new Date(Date.now() + 3600000).toISOString() },
+    { ...persistentReviewCards.summaryCard, id: 'desk-done', number: 2121, status: 'done', statusChangedAt: new Date().toISOString(), completedAt: new Date().toISOString() },
+  ];
   const cardOverlayCard = { ...persistentReviewCards.realisticCard,
     assigneeKind: 'session' as const, assigneeSessionId: 'review-pas-2', assigneeAgentId: null };
   const history = query.get('history') === 'long' ? Array.from({ length: 40 }, (_, index) => ({
@@ -67,14 +82,16 @@ export function createPersistentFullscreenReviewApi(search: string): ApiClient {
   })) : dialogueMessages;
   return {
     ...base, ...nativeSettingsReviewApi,
-    listCards: usageSample ? async () => {
+    listCards: deskSample ? async () => ({ cards: deskCards.filter(card => card.status !== 'done') }) : usageSample ? async () => {
       const { cards } = await base.listCards();
       return { cards: createUsageReviewCards(cards) };
     } : cardOverlaySample ? async () => ({ cards: [cardOverlayCard] }) : screenSample ? async () => {
       const { cards } = await base.listCards();
       return { cards: cards.map((card, index) => ({ ...card, assigneeSessionId: 'public-pas-assignee', statusChangedAt: index < 2 ? '2026-02-01T00:00:00Z' : '2025-01-01T00:00:00Z' })) };
     } : base.listCards,
+    listCompletedCards: deskSample ? async () => ({ cards: deskCards.filter(card => card.status === 'done'), nextCursor: null }) : base.listCompletedCards,
     getCard: async id => {
+      if (deskSample) { const detail = await base.getCard(id); return { ...detail, card: deskCards.find(card => card.id === id) ?? detail.card }; }
       if (cardOverlaySample && id === cardOverlayCard.id) {
         const detail = await base.getCard(id);
         const assignedSession: Session = { agentSessionId: 'review-pas-2', displayName: '로젤린', status: 'idle',

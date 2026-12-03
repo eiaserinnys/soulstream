@@ -61,19 +61,19 @@ export function DuoTopBandRailScope({ enabled, children }: { enabled: boolean; c
     : <>{children}</>;
 }
 
-export function CardDetailPane({ api, cardId, detailWidth, hideRightBorder = false, active = true, onClose, onOpenSession }: {
+export function CardDetailPane({ api, cardId, detailWidth, hideRightBorder = false, active = true, onClose, onOpenSession, headerLeading }: {
   api: ReturnType<typeof createApiClient> | null;
   cardId: string;
   detailWidth?: number;
   hideRightBorder?: boolean;
   active?: boolean;
   onClose(): void;
-  onOpenSession?(id: string): void;
+  onOpenSession?(id: string): void; headerLeading?: React.ReactNode;
 }) {
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   return <View testID="task-workspace-task-pane" style={[styles.folderPane, detailWidth === undefined ? { flex: 1, borderRightWidth: 0 } : { width: detailWidth }, hideRightBorder ? { borderRightWidth: 0 } : null]}>
-    <CardDetailContent key={cardId} api={api} cardId={cardId} inline visible={active} onClose={onClose} onOpenSession={onOpenSession} />
+    <CardDetailContent key={cardId} api={api} cardId={cardId} inline visible={active} onClose={onClose} onOpenSession={onOpenSession} headerLeading={headerLeading} />
   </View>;
 }
 
@@ -99,7 +99,7 @@ export function CardConversationPane({ active, sessionId, onClose, hideChat = fa
 }
 
 /** 카드/폴더 상세 열. 2열에서는 폭을 받고, 단일 열에서는 남는 폭을 다 쓴다. */
-export function FolderWorkspaceDetailPane({ api, cardId, pageId, sessionId, active, width, hideRightBorder = false, onClose, onOpenSession, onOpenFolder }: {
+export function FolderWorkspaceDetailPane({ api, cardId, pageId, sessionId, active, width, hideRightBorder = false, onClose, onOpenSession, onOpenFolder, headerLeading }: {
   api: ReturnType<typeof createApiClient> | null;
   cardId: string | null;
   pageId: string | null;
@@ -109,7 +109,7 @@ export function FolderWorkspaceDetailPane({ api, cardId, pageId, sessionId, acti
   hideRightBorder?: boolean;
   onClose(): void;
   onOpenSession?(id: string): void;
-  onOpenFolder?(folderId: string, projectPageId: string): void;
+  onOpenFolder?(folderId: string, projectPageId: string): void; headerLeading?: React.ReactNode;
 }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
@@ -124,7 +124,7 @@ export function FolderWorkspaceDetailPane({ api, cardId, pageId, sessionId, acti
 
   if (cardId) {
     return <CardDetailPane api={api} cardId={cardId} detailWidth={width} hideRightBorder={hideRightBorder} active={active}
-      onClose={onClose} onOpenSession={onOpenSession} />;
+      onClose={onClose} onOpenSession={onOpenSession} headerLeading={headerLeading} />;
   }
 
   return (
@@ -195,7 +195,7 @@ export function FolderWorkspaceDetailPane({ api, cardId, pageId, sessionId, acti
  * 좁은 오버레이용 단일 열. 상세를 먼저 보여 주고 세션을 열면 대화로 넘어간다.
  * 헤더의 뒤로 버튼으로 상세에 돌아오며, 카드/폴더가 바뀌면 상세로 리셋한다.
  */
-export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, active, initialStep = !cardId && !pageId && sessionId ? 'chat' : 'detail', overlayWidth, ownsSessionConnection = true, onClose, onOpenSession, onOpenFolder }: {
+export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, active, initialStep = !cardId && !pageId && sessionId ? 'chat' : 'detail', overlayWidth, ownsSessionConnection = true, onClose, onOpenSession, onOpenFolder, headerLeading, onBackToDetail, restoreStep = true }: {
   api: ReturnType<typeof createApiClient> | null;
   cardId: string | null;
   pageId: string | null;
@@ -206,7 +206,7 @@ export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, act
   ownsSessionConnection?: boolean;
   onClose(): void;
   onOpenSession?(id: string): void;
-  onOpenFolder?(folderId: string, projectPageId: string): void;
+  onOpenFolder?(folderId: string, projectPageId: string): void; headerLeading?: React.ReactNode; onBackToDetail?(): void; restoreStep?: boolean;
 }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
@@ -215,8 +215,8 @@ export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, act
   const resolution = useUIStore((state) => state.sessionFolderResolution);
   const continuity = useOptionalLayoutContinuity();
   const memoryKey = JSON.stringify(['folder-overlay', pageId ?? cardId ?? sessionId]);
-  const [step, setStep] = useState<'detail' | 'chat'>(() => initialStep === 'chat' ? 'chat' : (continuity?.getViewState<'detail' | 'chat'>(memoryKey) ?? 'detail'));
-  useEffect(() => { continuity?.setViewState(memoryKey, step); }, [continuity, memoryKey, step]);
+  const [step, setStep] = useState<'detail' | 'chat'>(() => initialStep === 'chat' ? 'chat' : (restoreStep ? (continuity?.getViewState<'detail' | 'chat'>(memoryKey) ?? 'detail') : 'detail'));
+  useEffect(() => { if (restoreStep) continuity?.setViewState(memoryKey, step); }, [continuity, memoryKey, step, restoreStep]);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(sessionId);
   const stepKey = cardId || pageId
     ? `${cardId ?? ''}:${pageId ?? ''}:${initialStep}`
@@ -226,21 +226,21 @@ export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, act
     setSelectedSessionId(sessionId);
     if (lastStepKey.current !== stepKey) {
       lastStepKey.current = stepKey;
-      const nextStep = initialStep === 'chat' ? 'chat' : (continuity?.getViewState<'detail' | 'chat'>(memoryKey) ?? 'detail');
-      continuity?.setViewState(memoryKey, nextStep);
+      const nextStep = initialStep === 'chat' ? 'chat' : (restoreStep ? (continuity?.getViewState<'detail' | 'chat'>(memoryKey) ?? 'detail') : 'detail');
+      if (restoreStep) continuity?.setViewState(memoryKey, nextStep);
       setStep(nextStep);
     }
-  }, [continuity, initialStep, memoryKey, sessionId, stepKey]);
+  }, [continuity, initialStep, memoryKey, sessionId, stepKey, restoreStep]);
   const openSession = (id: string) => {
-    continuity?.setViewState(memoryKey, 'chat');
+    if (restoreStep) continuity?.setViewState(memoryKey, 'chat');
     setSelectedSessionId(id);
     onOpenSession?.(id);
     setStep('chat');
   };
   const canReturnToDetail = Boolean(cardId || pageId);
   const returnToDetail = () => {
-    setStep('detail');
-    continuity?.setViewState(memoryKey, 'detail');
+    setStep('detail'); onBackToDetail?.();
+    if (restoreStep) continuity?.setViewState(memoryKey, 'detail');
     useUIStore.setState({ overlaySessionExplicit: false, initialCardSessionId: null });
   };
   const chatActions: PhoneRailAction[] = canReturnToDetail
@@ -284,7 +284,7 @@ export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, act
           hideRightBorder
           onClose={onClose}
           onOpenSession={openSession}
-          onOpenFolder={onOpenFolder}
+          onOpenFolder={onOpenFolder} headerLeading={headerLeading}
         />
       </View> : step === 'detail' ? <FolderWorkspaceDetailPane
         api={api}
@@ -310,7 +310,7 @@ export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, act
   );
 }
 
-export function CardDetailChatPanes({ api, cardId, active, detailWidth, onClose, onOpenSession, sessionId, onCloseChat, hideChat = false, ownsSessionConnection = true }: {
+export function CardDetailChatPanes({ api, cardId, active, detailWidth, onClose, onOpenSession, sessionId, onCloseChat, hideChat = false, ownsSessionConnection = true, headerLeading, showChat = true }: {
   api: ReturnType<typeof createApiClient> | null;
   cardId: string;
   active: boolean;
@@ -320,11 +320,11 @@ export function CardDetailChatPanes({ api, cardId, active, detailWidth, onClose,
   sessionId?: string | null;
   onCloseChat?: () => void;
   hideChat?: boolean;
-  ownsSessionConnection?: boolean;
+  ownsSessionConnection?: boolean; headerLeading?: React.ReactNode; showChat?: boolean;
 }) {
   return <>
-    <CardDetailPane api={api} cardId={cardId} detailWidth={detailWidth} active={active} onClose={onClose} onOpenSession={onOpenSession} />
-    <CardConversationPane active={active} cardChat cardId={cardId} sessionId={sessionId} onClose={onCloseChat} hideChat={hideChat} ownsSessionConnection={ownsSessionConnection} />
+    <CardDetailPane api={api} cardId={cardId} detailWidth={detailWidth} active={active} onClose={onClose} onOpenSession={onOpenSession} headerLeading={headerLeading} />
+    {showChat ? <CardConversationPane active={active} cardChat cardId={cardId} sessionId={sessionId} onClose={onCloseChat} hideChat={hideChat} ownsSessionConnection={ownsSessionConnection} /> : null}
   </>;
 }
 
