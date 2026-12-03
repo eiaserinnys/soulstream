@@ -67,7 +67,7 @@ function TaskListContent({ api, onOpenCard, visible = true, contentInset, unread
     <FrameLoading />
   </View>;
   if (error && cards.length === 0) return <View testID="persistent-task-list-error-state" style={{ paddingVertical: t.foundation.pageInset, paddingTop: contentInset?.top, gap: t.uiSpacing.sm, ...hiddenStyle }}>
-    <Text testID="persistent-task-list-error" style={{ ...t.foundation.typography.body, color: t.colors.errorText }}>{error}</Text>
+    <Text testID="persistent-task-list-error" style={{ ...t.foundation.typography.body, color: t.colors.errorText }}>{translate('persistent:tasks.loadError')}</Text>
     <GlassButton variant="paper" accessibilityLabel={translate('app-sessions:taskList.reload')} onPress={refresh}>
       <Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{translate('persistent:retry')}</Text>
     </GlassButton>

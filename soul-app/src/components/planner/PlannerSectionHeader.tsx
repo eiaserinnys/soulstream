@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { createPlannerVisualRoles, useTokens, type DesignTokens } from '../../theme';
@@ -13,6 +13,7 @@ export function PlannerSectionHeader({
   countTestID,
   countSuffix,
   countText,
+  countAccessory,
   variant = 'default',
   actionLabel,
   onAction,
@@ -31,6 +32,7 @@ export function PlannerSectionHeader({
   countTestID?: string;
   countSuffix?: string;
   countText?: string;
+  countAccessory?: ReactNode;
   variant?: 'default' | 'board' | 'lane' | 'compact' | 'quiet';
   actionLabel?: string;
   onAction?: () => void;
@@ -72,7 +74,8 @@ export function PlannerSectionHeader({
       accessibilityLabel={`${title} ${toggleLabel}`}
       accessibilityState={{ expanded }} style={[styles.row, count !== undefined && styles.countedRow]} onPress={onToggle}>
       <Text style={[styles.title, count !== undefined ? styles.countedTitle : styles.flexibleTitle]}>{title}</Text>
-      {count !== undefined ? <Text testID={countTestID} style={styles.count}>{counted}</Text> : null}
+      {count !== undefined ? countAccessory ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xs, marginRight: 'auto' }}><Text testID={countTestID} style={styles.count}>{counted}</Text>{countAccessory}</View>
+        : <Text testID={countTestID} style={styles.count}>{counted}</Text> : null}
       <View testID={disclosureFrameTestID} style={styles.disclosureFrame}>
         <DisclosureIcon expanded={expanded === true} color={t.colors.textMuted} size={t.iconSize.compact} />
       </View>

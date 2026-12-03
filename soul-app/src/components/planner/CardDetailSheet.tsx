@@ -109,7 +109,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
   const decideBar = useRef<CardDecideBarHandle>(null);
   const [composerBusy, setComposerBusy] = useState(false);
   const [composing, setComposing] = useState(false);
-  const { planAdvance, composingRef, answerAdvance } = useDetailDeskAdvance(cardId, composing);
+  const { planAdvance, composingRef, answerAdvance, inCardDesk } = useDetailDeskAdvance(cardId, composing);
   useEffect(() => { setComposing(false); }, [cardId]);
   const unfoldComposer = () => { setComposing(true); requestAnimationFrame(() => composer.current?.focus()); };
   const chooseAnswer = React.useCallback((answer: string) => {
@@ -140,7 +140,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
   const assignmentAttempt=useRef<{key:string;value:string}|null>(null);
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
-  const card = detail?.card;
+  const card = detail?.card, statusChip = card ? <CardStatusChip card={card} detail testID="card-detail-status" /> : null;
   const cardItems = itemActions.items;
   const firstVisit = detail?.card.id === cardId ? {
     cardId,
@@ -357,7 +357,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
             onPress={() => setStatusMenuOpen(true)} frameStyle={styles.titleHitFrame} surfaceStyle={styles.titleHitSurface} surfaceTestID="card-detail-title-surface">
             <Text testID="card-detail-title" lineBreakStrategyIOS="hangul-word" numberOfLines={3}
               style={{ ...styles.title, ...(Platform.OS === 'web' ? { wordBreak: 'keep-all' as const } : {}) }}>
-              {card ? <><CardStatusChip card={card} detail testID="card-detail-status" />{' '}{card.title}</> : translate('app-cards:detail.card')}
+              {card ? <>{inCardDesk ? <Text style={{ backgroundColor: t.persistentSession.paper, borderRadius: t.foundation.radius.capsule }}>{statusChip}</Text> : statusChip}{' '}{card.title}</> : translate('app-cards:detail.card')}
             </Text>
           </CompactTouchTarget>
           {card ? <View style={styles.headerActions}>

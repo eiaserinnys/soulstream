@@ -40,5 +40,5 @@ export function useDetailDeskAdvance(cardId: string, composing: boolean) {
     const advance = planDeskAdvance?.(cardId);
     return advance ? () => { if (!waitForComposer || !composingRef.current) advance(); } : null;
   }, [cardId, planDeskAdvance]);
-  return { planAdvance, composingRef, answerAdvance };
+  return { planAdvance, composingRef, answerAdvance, inCardDesk: planDeskAdvance !== null };
 }

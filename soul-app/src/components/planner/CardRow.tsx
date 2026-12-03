@@ -40,8 +40,8 @@ export function CardStatusChip({ card, title = false, board = false, postIt = fa
   const palette = colors ?? t.colors;
   const color = tone === 'error' ? palette.errorText : colors ? card.status === 'review' ? palette.warningText : card.status === 'running' ? palette.successText
     : card.status === 'blocked' ? palette.warningText : palette.textMuted
-    : card.status === 'review' ? t.colors.warningText : card.status === 'running' ? t.colors.success
-    : card.status === 'blocked' ? t.colors.warning : t.colors.textMuted;
+    : card.status === 'review' ? t.colors.warningText : card.status === 'running' ? t.colors.successText
+    : card.status === 'blocked' ? t.colors.warningText : t.colors.textMuted;
   const capsuleColor = tone === 'error' ? t.colors.error : card.status === 'running' ? t.colors.statusRunning : card.status === 'review' ? t.colors.warning : card.status === 'done'
     ? t.colors.statusCompleted : card.status === 'blocked' ? t.colors.warning : t.colors.statusIdle;
   const postItStatus = card.status === 'blocked' && card.blockedKind === 'question' ? 'blockedQuestion' : card.status;

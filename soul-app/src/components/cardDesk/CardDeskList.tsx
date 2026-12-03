@@ -20,6 +20,8 @@ import { CardStatusChip } from '../planner/CardRow';
 import { todayCardStyles } from '../planner/TodayCard.styles';
 import { PlannerSectionHeader } from '../planner/PlannerSectionHeader';
 import { CardUnreadDot } from '../persistent/CardUnreadDot';
+import { cardBoardStatusLabel } from '../../../../packages/soul-ui/src/lib/card-board-status-labels';
+import { translateShared } from '../../i18n/appI18n';
 
 const STORAGE_KEY = 'soulstream:card-rail-groups:v1';
 type Props = { cards: CardDto[]; unreadIds: ReadonlySet<string>; selectedCardId: string | null; onSelect(id: string): void; onMarkAllSeen(): void; loading?: boolean; error?: string | null; onRetry?(): void };
@@ -80,7 +82,7 @@ export function CardDeskList({ cards, unreadIds, selectedCardId, onSelect, onMar
   return <View style={{ flex: 1, minWidth: 0, backgroundColor: t.persistentSession.paper, paddingHorizontal: t.uiSpacing.sm }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: t.uiSpacing.sm }}>
       <Text style={{ ...t.foundation.typography.section, color: t.colors.textPrimary }}>{translate('cards:rail.title')}</Text>
-      {unreadIds.size ? <GlassButton size="compact" accessibilityLabel={translate('persistent:rail.markAllRead')} onPress={onMarkAllSeen}>
+      {unreadIds.size ? <GlassButton variant="paper" size="compact" accessibilityLabel={translate('persistent:rail.markAllRead')} onPress={onMarkAllSeen}>
         <Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{translate('persistent:rail.markAllRead')}</Text>
       </GlassButton> : null}
     </View>
@@ -92,17 +94,15 @@ export function CardDeskList({ cards, unreadIds, selectedCardId, onSelect, onMar
       scrollEventThrottle={16}>
       {loading && !cards.length ? <FrameLoading /> : error && !cards.length ? <View style={{ gap: t.uiSpacing.sm }}>
         <Text style={{ ...t.foundation.typography.body, color: t.colors.errorText }}>{translate('persistent:tasks.loadError')}</Text>
-        <GlassButton size="compact" onPress={() => onRetry?.()} accessibilityLabel={translate('persistent:retry')}><Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{translate('persistent:retry')}</Text></GlassButton>
+        <GlassButton variant="paper" size="compact" onPress={() => onRetry?.()} accessibilityLabel={translate('persistent:retry')}><Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{translate('persistent:retry')}</Text></GlassButton>
       </View> : null}
       {groups.map(group => {
         const expanded = !collapsed.includes(group.key);
         return <View key={group.key} testID={`card-desk-group-container-${group.key}`} onLayout={event => { groupY.current[group.key] = event.nativeEvent.layout.y; scrollSelected(); }}>
-          <View style={{ position: 'relative' }}>
-            <PlannerSectionHeader testID={`card-desk-group-${group.key}`} title={group.key === 'archived' ? translate('cards:rail.groups.archived') : group.label} count={group.cards.length}
-              countText={translate('cards:count', { count: group.cards.length })} countTestID={`card-desk-count-${group.key}`} expanded={expanded}
-              onToggle={() => setCollapsed(current => expanded ? [...current, group.key] : current.filter(key => key !== group.key))} />
-            {!expanded && group.cards.some(card => unreadIds.has(card.id)) ? <CardUnreadDot testID={`card-desk-group-unread-${group.key}`} /> : null}
-          </View>
+          <PlannerSectionHeader testID={`card-desk-group-${group.key}`} title={group.key === 'archived' ? translate('cards:rail.groups.archived') : group.label} count={group.cards.length}
+            countText={translate('cards:count', { count: group.cards.length })} countTestID={`card-desk-count-${group.key}`} expanded={expanded}
+            countAccessory={!expanded && group.cards.some(card => unreadIds.has(card.id)) ? <CardUnreadDot inline testID={`card-desk-group-unread-${group.key}`} /> : null}
+            onToggle={() => setCollapsed(current => expanded ? [...current, group.key] : current.filter(key => key !== group.key))} />
           {expanded ? group.cards.map(card => <CardDeskRow key={card.id} card={card} selected={card.id === selectedCardId} unread={unreadIds.has(card.id)}
             dimmed={group.key === 'archived'} locale={i18n.language} onLayout={event => { rows.current[card.id] = event.nativeEvent.layout; scrollSelected(); }} onPress={() => onSelect(card.id)} />) : null}
         </View>;
@@ -128,7 +128,7 @@ function CardDeskRow({ card, selected, unread, dimmed, locale, onPress, onLayout
   const fallbackChar = human ? (card.assigneeUserId ?? profile?.name ?? translate('cards:user'))[0] : avatar.fallbackChar;
   const size = t.avatarSize.session;
   const avatarStyle = { width: size, height: size, borderRadius: capsuleRadius(size) };
-  const fallback = <View style={[avatarStyle, { backgroundColor: t.colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }]}><Text style={{ color: t.colors.textPrimary }}>{fallbackChar}</Text></View>;
+  const fallback = <View testID={`card-desk-avatar-fallback-${card.id}`} style={[avatarStyle, { backgroundColor: t.colors.border, alignItems: 'center', justifyContent: 'center' }]}><Text style={{ color: t.colors.textPrimary }}>{fallbackChar}</Text></View>;
   const snoozed = card.snoozedUntil && Date.parse(card.snoozedUntil) > Date.now();
   const situation = snoozed ? translate('cards:snoozedUntil', { time: new Date(card.snoozedUntil!).toLocaleString(locale) })
     : card.now?.turn === 'user' && card.now.ask?.trim() ? card.now.ask : card.now?.text ?? '';
@@ -142,7 +142,7 @@ function CardDeskRow({ card, selected, unread, dimmed, locale, onPress, onLayout
     <View style={{ flex: 1, minWidth: 0, gap: t.uiSpacing.xxs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xs }}>
         {card.number == null ? null : <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{`#${card.number}`}</Text>}
-        <CardStatusChip card={card} testID={`card-desk-status-${card.status}-${card.id}`} />
+        <CardStatusChip card={card} label={card.status === 'blocked' && card.blockedKind === 'question' ? translateShared('cards.question') : card.status === 'blocked' && card.blockedKind === 'limit' ? translateShared('cards.quotaWait') : cardBoardStatusLabel(card.status, translateShared)} testID={`card-desk-status-${card.status}-${card.id}`} />
         <Text numberOfLines={1} style={{ ...t.foundation.typography.body, color: t.colors.textPrimary, flex: 1 }}>{card.title}</Text>
       </View>
       <Text numberOfLines={1} style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{situation || ' '}</Text>

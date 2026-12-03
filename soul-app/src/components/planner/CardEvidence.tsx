@@ -47,10 +47,10 @@ export function CardEvidence({ cardId, item, onTargetItem }: { cardId: string; i
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.uiSpacing.xs }}>{images.map((image, index) => <AttachmentImage key={`${image.url}-${index}`} source={sources[index]} sources={sources} index={index} variant="cardCheckItem"
       accessibilityLabel={image.label} onOpen={entries[index] ? focus => open(index, focus) : undefined}
       unavailableMessage={!entries[index]?.loadMetadata && entries[index]?.source.kind === 'unavailable' ? translate(entries[index]?.source.availability === 'missing' ? 'ui:attachment.missing' : 'ui:attachment.loadFailed') : undefined} />)}</View>
-    {links.map((link, index) => <CompactTouchTarget key={`${link.url}-${index}`} accessibilityRole="link" accessibilityLabel={link.label || link.url} onPress={() => open(images.length + index)}>
+    {links.map((link, index) => <CompactTouchTarget key={`${link.url}-${index}`} frameStyle={{ alignSelf: 'flex-start', alignItems: 'flex-start' }} accessibilityRole="link" accessibilityLabel={link.label || link.url} onPress={() => open(images.length + index)}>
       <Text numberOfLines={1} style={{ ...t.foundation.typography.body, color: t.colors.link }}>{link.label || link.url}</Text>
     </CompactTouchTarget>)}
-    <CompactTouchTarget accessibilityRole="button" accessibilityLabel={`${item.id} ${item.title} ${translate('cards:requestFix')}`} onPress={() => onTargetItem(item)}>
+    <CompactTouchTarget frameStyle={{ alignSelf: 'flex-start', alignItems: 'flex-start' }} accessibilityRole="button" accessibilityLabel={`${item.id} ${item.title} ${translate('cards:requestFix')}`} onPress={() => onTargetItem(item)}>
       <Text style={{ ...t.foundation.typography.body, color: t.colors.link }}>{translate('cards:requestFix')}</Text>
     </CompactTouchTarget>
     {selected !== null ? <AttachmentPreviewModal item={attachments[selected]} items={attachments} initialIndex={selected} onClose={() => { setSelected(null); restore.current?.(); }} /> : null}

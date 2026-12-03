@@ -10,6 +10,7 @@ import { ReviewPersistentFullscreen } from './ReviewPersistentFullscreen';
 import { ReviewPasCardDesk } from './ReviewPasCardDesk';
 import { ReviewPersistentButtons } from './ReviewPersistentButtons';
 import { PersistentSessionWeeklyUsageReviewSample } from './PersistentSessionWeeklyUsageReviewSample';
+import { CardDeskList } from '../components/cardDesk/CardDeskList';
 
 const { summaryCard } = persistentReviewCards;
 
@@ -32,6 +33,7 @@ function recordReviewOpen(cardId: string) {
 export function ReviewPersistent() {
   const sample = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('sample');
   return sample === 'desk' ? <ReviewPasCardDesk />
+    : sample === 'desk-error' ? <CardDeskList cards={[]} unreadIds={new Set()} selectedCardId={null} onSelect={() => {}} onMarkAllSeen={() => {}} error="공개 예시 실패" onRetry={() => {}} />
     : sample === 'buttons' ? <ReviewPersistentButtons />
     : sample === 'usage-parts' ? <PersistentSessionWeeklyUsageReviewSample />
     : sample === 'screen' || sample === 'entry' || sample === 'startup' || sample === 'usage' ? <ReviewPersistentFullscreen /> : <PersistentParts />;

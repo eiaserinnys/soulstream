@@ -1,12 +1,15 @@
 from pathlib import Path
+from io import BytesIO
 
+from PIL import Image
 from playwright.sync_api import expect
 
 ROOT = Path(__file__).resolve().parents[3]
 WIDTHS = [390, 834, 1210]
 THEMES = ['light', 'dark']
 PHONE_BACKGROUND = ({'rule': 'overlap', 'selector': '[data-testid="root-header-DailyTab"] *, [aria-label="드래프트 카드 추가"], [aria-label="드래프트 카드 추가"] *, [data-testid="completed-cards-toggle-on"], [data-testid="completed-cards-toggle-on"] *, [data-testid="home-session-composer-panel"] *', 'why': '대상 밖 기존 결함: 아이폰 PAS 아래 이전 카드 화면과 세션 입력 요소가 겹쳐 감사됨'},)
-STATUS = ({'rule': 'contrast', 'selector': '[data-testid^="card-desk-status-blocked-"], [data-testid^="card-desk-status-running-"], [data-testid="card-detail-status"], [data-testid="card-detail-status"] *, [data-testid="card-timeline-kind-request"], [data-testid="card-timeline-kind-question"], [data-testid="settings-segment-card-detail-items-count"]', 'why': '대상 밖 기존 결함: 공용 상태 색과 작업 이력 라벨 및 탭 숫자 배지'},)
+STATUS = ({'rule': 'contrast', 'selector': '[data-testid="card-timeline-kind-request"], [data-testid="settings-segment-card-detail-items-count"]', 'why': '대상 밖 기존 결함: 읽을 수 있는 파란 지시 라벨과 숫자 배지'},
+          {'rule': 'contrast', 'selector': '[aria-selected="true"] [data-testid^="card-desk-status-running-"]', 'why': '화면 검수가 읽힘을 확인한 경계값: 선택한 행의 실행 중 글자'})
 MEASUREMENT = ({'rule': 'contrast', 'selector': '[data-testid="card-detail-title"], [data-testid^="card-evidence-caption-"]', 'why': '측정 오류: 제목의 아이콘과 상태 칩 또는 증거 썸네일이 글자 화소 범위에 포함됨'},)
 
 
@@ -39,6 +42,10 @@ def notice(page, ctx, state):
     bubble = page.get_by_test_id('persistent-card-notice')
     if ctx['width'] == 1210:
         expect(bubble).to_contain_text('새 변경 2건' if state == 'unread' else '새 변경 없음')
+        expect(bubble).not_to_contain_text('누르면 작업대로 이동해')
+        assert bubble.bounding_box()['height'] >= 44
+        if state == 'none':
+            expect(bubble).to_have_text('새 변경 없음')
         if state == 'unread':
             bubble.click()
             expect(page.get_by_test_id('persistent-card-overlay-sheet')).to_be_visible()
@@ -69,6 +76,7 @@ def desk(page, ctx):
     groups = page.locator('[data-testid^="card-desk-group-container-"]').evaluate_all("els => els.map(el => el.dataset.testid.replace('card-desk-group-container-', ''))")
     assert groups[:4] == ['running', 'blocked', 'awaiting_verification', 'review'], groups
     expect(page.get_by_test_id('card-desk-unread-desk-running')).to_be_attached()
+    expect(page.get_by_test_id('card-desk-status-todo-desk-todo')).to_contain_text('드래프트')
 
 
 def detail(page, ctx, scene):
@@ -149,6 +157,8 @@ def narrow(page, ctx):
 def list_error(page, ctx):
     open_scene(page, ctx, 'section=persistent&sample=list&state=list-error&safeArea=fixture')
     expect(page.get_by_test_id('persistent-task-list-error')).to_be_visible()
+    expect(page.get_by_test_id('persistent-task-list-error')).to_have_text('작업 목록을 불러오지 못했습니다.')
+    expect(page.get_by_test_id('persistent-task-list-error')).not_to_contain_text('Request failed')
     retry = page.get_by_label('작업 목록 다시 조회', exact=True)
     expect(retry).to_be_visible()
     retry.click()
@@ -177,6 +187,70 @@ def resize(page, ctx):
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
 
 
+def evidence(page, ctx):
+    open_scene(page, ctx, 'section=cardDesk&safeArea=fixture&scene=review')
+    expect(page.locator('[data-testid^="card-evidence-item-"]')).to_have_count(2)
+    for item in page.locator('[data-testid^="card-evidence-item-"]').all():
+        caption = item.locator('[data-testid^="card-evidence-caption-"]').bounding_box()
+        for action in item.locator('[role="button"], [role="link"]').all():
+            if action.get_attribute('aria-label') == '카드 상세 화면':
+                continue
+            bounds = action.bounding_box()
+            text = action.evaluate("""el => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(); return {x:b.x}; }""")
+            assert abs(text['x'] - caption['x']) <= 1 and bounds['height'] >= 44, (caption, bounds, text)
+
+
+def collapsed(page, ctx):
+    open_desk(page, ctx)
+    if ctx['width'] < 1210:
+        open_drawer(page)
+    scroll = page.get_by_test_id('card-desk-scroll')
+    scroll.evaluate('(el) => { el.scrollTop = 0; }')
+    page.get_by_test_id('card-desk-group-blocked').click()
+    dot = page.get_by_test_id('card-desk-group-unread-blocked')
+    expect(dot).to_be_visible()
+    count = page.get_by_test_id('card-desk-count-blocked').bounding_box()
+    point = dot.bounding_box()
+    assert abs((count['y'] + count['height'] / 2) - (point['y'] + point['height'] / 2)) <= 1, (count, point)
+    gap = page.get_by_test_id('card-desk-count-blocked').evaluate('(el) => parseFloat(getComputedStyle(el.parentElement).columnGap)')
+    assert abs(point['x'] - (count['x'] + count['width']) - gap) <= 1, (count, point, gap)
+
+
+def surface_pixels(page, ctx, error=False):
+    if error:
+        open_scene(page, ctx, 'section=persistent&sample=desk-error&safeArea=fixture')
+        button = page.get_by_label('다시 시도', exact=True)
+        expect(button).to_be_visible()
+    else:
+        open_desk(page, ctx)
+        if ctx['width'] < 1210:
+            open_drawer(page)
+        button = page.get_by_label('모두 읽음', exact=True)
+        page.get_by_test_id('card-desk-scroll').evaluate('(el) => { el.scrollTop = 0; }')
+        avatar = page.locator('[data-testid^="card-desk-avatar-fallback-"]').filter(visible=True).first
+        box = avatar.bounding_box()
+        image = Image.open(BytesIO(page.screenshot())).convert('RGB')
+        center = image.getpixel((round(box['x'] + box['width'] / 2), round(box['y'] + 4)))
+        outside = image.getpixel((round(box['x'] - 3), round(box['y'] + box['height'] / 2)))
+        assert sum(abs(a - b) for a, b in zip(center, outside)) >= 8, (center, outside)
+    button.evaluate('(el) => el.blur()')
+    box = button.locator('..').bounding_box()
+    image = Image.open(BytesIO(page.screenshot())).convert('RGB')
+    edge = image.getpixel((round(box['x']), round(box['y'] + box['height'] / 2)))
+    outside = image.getpixel((round(box['x'] - 3), round(box['y'] + box['height'] / 2)))
+    assert sum(abs(a - b) for a, b in zip(edge, outside)) >= 8, (edge, outside, box)
+
+
+def decision_action(page, ctx, action):
+    scene = 'question' if action == '되묻기' else 'review'
+    open_scene(page, ctx, f'section=cardDesk&safeArea=fixture&scene={scene}')
+    page.get_by_test_id('card-decide-bar').get_by_label(action, exact=True).click()
+    if action == '미루기':
+        expect(page.get_by_test_id('card-decide-bar').get_by_label('1시간 뒤', exact=True)).to_be_visible()
+    else:
+        expect(page.get_by_placeholder('물어볼 것' if action == '되묻기' else '커멘트')).to_be_focused()
+
+
 def scenario(probe):
     probe.serve(ROOT / 'unified-dashboard/dist')
     probe.context_options(locale='ko-KR', timezone_id='Asia/Seoul', reduced_motion='reduce')
@@ -201,3 +275,9 @@ def scenario(probe):
     state('op17-list-error', list_error, [390, 1210])
     state('loading', list_loading, [390, 1210])
     state('op18-resize', resize, [834])
+    state('evidence-alignment', evidence, [390, 834])
+    state('collapsed-unread', collapsed, [390, 1210])
+    state('paper-surfaces', surface_pixels, [390, 1210])
+    state('desk-list-error', lambda page, ctx: surface_pixels(page, ctx, True), [390])
+    for name, action, widths in (('snooze', '미루기', [390, 834]), ('instruction', '지시 적기', [390]), ('askback', '되묻기', [390])):
+        state(f'decision-{name}', lambda page, ctx, action=action: decision_action(page, ctx, action), widths)

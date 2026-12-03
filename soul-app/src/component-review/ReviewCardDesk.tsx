@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Asset } from 'expo-asset';
 import type { CardStatus } from '../../../packages/wire-schema/generated/typescript/index';
-import type { CardPatch } from '../api/cardTypes';
+import type { CardCheckItem, CardPatch } from '../api/cardTypes';
 import { CardDetailContent } from '../components/planner/CardDetailSheet';
 import { SettingsSegmentedControl } from '../components/settings/SettingsSegmentedControl';
 import { useCardStore } from '../store/cardStore';
@@ -21,7 +21,9 @@ export function ReviewCardDesk() {
       request: '카드 상세에서 보고와 첨부된 화면을 확인하고 다음 작업을 결정합니다.',
       items: [{ id: 1, title: '폰과 아이패드 화면에서 카드 결재 동작 확인', state: 'done' as const, result: '두 화면의 동작을 확인했습니다.',
         evidence: [{ type: 'image' as const, label: '카드 상세 화면', url: new URL(Asset.fromModule(require('./card-desk-evidence.png')).uri, window.location.origin).href }], caveat: null,
-        rev: 1, confirmed: null, fixOpen: 0, reopened: null, from: null, createdAt: '', reportedAt: null, display: 'reported' as const }] };
+        rev: 1, confirmed: null, fixOpen: 0, reopened: null, from: null, createdAt: '', reportedAt: null, display: 'reported' as const },
+      { id: 2, title: '링크 증거 확인', state: 'done', result: '링크를 확인했습니다.', evidence: [{ type: 'link', label: '검수 링크', url: 'https://example.com' }], caveat: null,
+        rev: 1, confirmed: null, fixOpen: 0, reopened: null, from: null, createdAt: '', reportedAt: null, display: 'reported' }] as CardCheckItem[] };
     let open = scene === 'question';
     return { ...base, setCardStatus: async (_id: string, next: CardStatus) => { card = { ...card, status: next, version: card.version + 1 }; return { folderId: card.folderId, card }; },
       updateCard: async (_id: string, patch: CardPatch) => { card = { ...card, ...patch, version: card.version + 1 }; return { folderId: card.folderId, card }; },

@@ -66,6 +66,7 @@ import ipad_parity_round3  # noqa: E402
 import ipad_parity_sessions  # noqa: E402
 import ipad_parity_settings  # noqa: E402
 import ipad_parity_settings_header  # noqa: E402
+import card2122_chip_surfaces  # noqa: E402
 from parity_harness import (  # noqa: E402
     EDGE_TOLERANCE, FRAMES, NARROW, TABLET_FRAMES, BundleServer, Run, capture_area, compose,
     ensure_sidebar, stack, visible,
@@ -562,6 +563,7 @@ def main() -> int:
             if args.part == "card-desk":
                 capture_card_desk(run)
                 ipad_parity_round2.capture_card_desk(run)
+                card2122_chip_surfaces.capture(run, go_folder)
             if args.part in ("all", "round1", "card-history"):
                 capture_card_history(run, include_items=args.part == "card-history" and args.phase != "before")
             if args.part in ("all", "round2"):
