@@ -82,8 +82,40 @@ test('뒤쪽 묶음의 연 카드가 선택되고 목록이 그 행으로 이동
   const screen = render(<CardDeskList cards={cards} unreadIds={new Set()} selectedCardId="todo" onSelect={jest.fn()} onMarkAllSeen={jest.fn()} />);
   await waitFor(async () => expect(JSON.parse((await AsyncStorage.getItem('soulstream:card-rail-groups:v1'))!).collapsed).not.toContain('todo'));
   expect(screen.getByTestId('card-desk-row-todo').props.accessibilityState.selected).toBe(true);
+  const scroll = screen.getByTestId('card-desk-scroll');
+  fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 60 } } });
+  fireEvent(scroll, 'contentSizeChange', 300, 1000);
   fireEvent(screen.getByTestId('card-desk-group-container-todo'), 'layout', { nativeEvent: { layout: { x: 0, y: 680, width: 300, height: 100 } } });
   fireEvent(screen.getByTestId('card-desk-row-todo'), 'layout', { nativeEvent: { layout: { x: 0, y: 40, width: 300, height: 60 } } });
   await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 720 })));
   scrollTo.mockRestore();
+});
+
+test('처음부터 보이는 목록은 늦은 배치를 따라 선택 행을 맞추고 직접 끌면 멈춘다', async () => {
+  const { ScrollView } = require('react-native');
+  const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => undefined);
+  try {
+    const screen = render(<CardDesk cards={cards} unreadIds={new Set()} selectedCardId="todo" onSelect={jest.fn()}
+      onMarkAllSeen={jest.fn()} width={920} sessionOpen={false}>{() => null}</CardDesk>);
+    await waitFor(async () => expect(await AsyncStorage.getItem('soulstream:card-rail-groups:v1')).not.toBeNull());
+    const list = within(screen.getByTestId('card-desk-rail'));
+    const scroll = list.getByTestId('card-desk-scroll');
+    const group = list.getByTestId('card-desk-group-container-todo');
+    const row = list.getByTestId('card-desk-row-todo');
+    fireEvent(group, 'layout', { nativeEvent: { layout: { x: 0, y: 50, width: 300, height: 100 } } });
+    fireEvent(row, 'layout', { nativeEvent: { layout: { x: 0, y: 40, width: 300, height: 60 } } });
+    fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 300 } } });
+    fireEvent(scroll, 'contentSizeChange', 300, 1000);
+    fireEvent(group, 'layout', { nativeEvent: { layout: { x: 0, y: 840, width: 300, height: 100 } } });
+
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ y: 640 }));
+
+    const callCount = scrollTo.mock.calls.length;
+    fireEvent(scroll, 'scrollBeginDrag');
+    fireEvent(group, 'layout', { nativeEvent: { layout: { x: 0, y: 940, width: 300, height: 100 } } });
+    fireEvent(scroll, 'contentSizeChange', 300, 1100);
+    expect(scrollTo).toHaveBeenCalledTimes(callCount);
+  } finally {
+    scrollTo.mockRestore();
+  }
 });

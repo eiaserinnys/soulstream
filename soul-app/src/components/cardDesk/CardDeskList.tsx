@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, Text, View, type LayoutChangeEvent } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { CARD_DESK_GROUP_KEYS, groupCardDesk, type CardDeskGroupKey } from './cardDeskGroups';
 import type { CardDto } from '../../api/cardTypes';
@@ -32,17 +32,35 @@ export function CardDeskList({ cards, unreadIds, selectedCardId, onSelect, onMar
   const [ready, setReady] = useState(false);
   const scroll = useRef<ScrollView>(null);
   const groupY = useRef<Partial<Record<CardDeskGroupKey, number>>>({});
-  const rowY = useRef<Record<string, number>>({});
-  const pending = useRef<string | null>(null);
+  const rows = useRef<Record<string, { y: number; height: number }>>({});
+  const viewport = useRef({ height: 0, contentHeight: 0, offset: 0 });
+  const followSelection = useRef(true);
+  const scrollTarget = useRef<{ id: string; group: CardDeskGroupKey } | null>(null);
+  const selectedGroup = groups.find(group => group.cards.some(card => card.id === selectedCardId))?.key;
+
   const scrollSelected = () => {
-    const id = pending.current;
-    const group = groups.find(item => item.cards.some(card => card.id === id));
-    if (!ready || !id || !group || collapsed.includes(group.key) || groupY.current[group.key] === undefined || rowY.current[id] === undefined) return;
-    pending.current = null;
-    scroll.current?.scrollTo({ y: groupY.current[group.key]! + rowY.current[id], animated: true });
+    const target = scrollTarget.current;
+    const scroller = scroll.current;
+    if (!followSelection.current || !target || !scroller) return;
+    const groupTop = groupY.current[target.group];
+    const row = rows.current[target.id];
+    const { height, contentHeight, offset } = viewport.current;
+    if (groupTop === undefined || !row || !height) return;
+
+    const top = groupTop + row.y;
+    const bottom = top + row.height;
+    if (bottom > contentHeight || (top >= offset && bottom <= offset + height)) return;
+    const nextOffset = top < offset || row.height > height ? Math.floor(top) : Math.ceil(bottom - height);
+    if (nextOffset === offset) return;
+    viewport.current.offset = nextOffset;
+    scroller.scrollTo({ y: nextOffset, animated: false });
   };
-  useEffect(() => { pending.current = selectedCardId; scrollSelected(); }, [selectedCardId]);
-  useEffect(() => { if (ready) scrollSelected(); }, [ready, collapsed]);
+  useLayoutEffect(() => { followSelection.current = true; }, [selectedCardId]);
+  useLayoutEffect(() => {
+    scrollTarget.current = ready && selectedCardId && selectedGroup && !collapsed.includes(selectedGroup)
+      ? { id: selectedCardId, group: selectedGroup } : null;
+    scrollSelected();
+  }, [ready, selectedCardId, selectedGroup, collapsed]);
   useEffect(() => {
     let live = true;
     void AsyncStorage.getItem(STORAGE_KEY).then(raw => {
@@ -56,10 +74,8 @@ export function CardDeskList({ cards, unreadIds, selectedCardId, onSelect, onMar
     return () => { live = false; };
   }, []);
   useEffect(() => {
-    if (!ready) return;
-    const group = groups.find(item => item.cards.some(card => card.id === selectedCardId));
-    if (group) setCollapsed(current => current.includes(group.key) ? current.filter(key => key !== group.key) : current);
-  }, [ready, selectedCardId, groups]);
+    if (ready && selectedGroup) setCollapsed(current => current.includes(selectedGroup) ? current.filter(key => key !== selectedGroup) : current);
+  }, [ready, selectedCardId, selectedGroup, groups]);
   useEffect(() => { if (ready) void AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ collapsed })); }, [collapsed, ready]);
   return <View style={{ flex: 1, minWidth: 0, backgroundColor: t.persistentSession.paper, paddingHorizontal: t.uiSpacing.sm }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: t.uiSpacing.sm }}>
@@ -68,7 +84,12 @@ export function CardDeskList({ cards, unreadIds, selectedCardId, onSelect, onMar
         <Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{translate('persistent:rail.markAllRead')}</Text>
       </GlassButton> : null}
     </View>
-    <ScrollView testID="card-desk-scroll" ref={scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: t.uiSpacing.md, paddingBottom: t.uiSpacing.lg }}>
+    <ScrollView testID="card-desk-scroll" ref={scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: t.uiSpacing.md, paddingBottom: t.uiSpacing.lg }}
+      onLayout={event => { viewport.current.height = event.nativeEvent.layout.height; scrollSelected(); }}
+      onContentSizeChange={(_width, height) => { viewport.current.contentHeight = height; scrollSelected(); }}
+      onScroll={event => { viewport.current.offset = event.nativeEvent.contentOffset.y; }}
+      onScrollBeginDrag={() => { followSelection.current = false; }}
+      scrollEventThrottle={16}>
       {loading && !cards.length ? <FrameLoading /> : error && !cards.length ? <View style={{ gap: t.uiSpacing.sm }}>
         <Text style={{ ...t.foundation.typography.body, color: t.colors.errorText }}>{translate('persistent:tasks.loadError')}</Text>
         <GlassButton size="compact" onPress={() => onRetry?.()} accessibilityLabel={translate('persistent:retry')}><Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{translate('persistent:retry')}</Text></GlassButton>
@@ -83,14 +104,14 @@ export function CardDeskList({ cards, unreadIds, selectedCardId, onSelect, onMar
             {!expanded && group.cards.some(card => unreadIds.has(card.id)) ? <CardUnreadDot testID={`card-desk-group-unread-${group.key}`} /> : null}
           </View>
           {expanded ? group.cards.map(card => <CardDeskRow key={card.id} card={card} selected={card.id === selectedCardId} unread={unreadIds.has(card.id)}
-            dimmed={group.key === 'archived'} locale={i18n.language} onLayout={y => { rowY.current[card.id] = y; scrollSelected(); }} onPress={() => onSelect(card.id)} />) : null}
+            dimmed={group.key === 'archived'} locale={i18n.language} onLayout={event => { rows.current[card.id] = event.nativeEvent.layout; scrollSelected(); }} onPress={() => onSelect(card.id)} />) : null}
         </View>;
       })}
     </ScrollView>
   </View>;
 }
 
-function CardDeskRow({ card, selected, unread, dimmed, locale, onPress, onLayout }: { card: CardDto; selected: boolean; unread: boolean; dimmed: boolean; locale: string; onPress(): void; onLayout(y: number): void }) {
+function CardDeskRow({ card, selected, unread, dimmed, locale, onPress, onLayout }: { card: CardDto; selected: boolean; unread: boolean; dimmed: boolean; locale: string; onPress(): void; onLayout(event: LayoutChangeEvent): void }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const serverUrl = useSettingsStore(state => state.serverUrl);
@@ -113,7 +134,7 @@ function CardDeskRow({ card, selected, unread, dimmed, locale, onPress, onLayout
     : card.now?.turn === 'user' && card.now.ask?.trim() ? card.now.ask : card.now?.text ?? '';
   const node = card.assigneeAgent?.nodeId ?? card.nodeId;
   const model = card.assigneeAgent?.modelLabel ?? card.assigneeAgent?.modelPreset ?? card.modelPreset;
-  return <Pressable testID={`card-desk-row-${card.id}`} accessibilityRole="button" accessibilityState={{ selected }} aria-selected={selected} onPress={onPress} onLayout={event => onLayout(event.nativeEvent.layout.y)}
+  return <Pressable testID={`card-desk-row-${card.id}`} accessibilityRole="button" accessibilityState={{ selected }} aria-selected={selected} onPress={onPress} onLayout={onLayout}
     style={[{ minHeight: t.hitTarget.min, minWidth: t.hitTarget.min, flexDirection: 'row', gap: t.uiSpacing.sm, paddingVertical: t.uiSpacing.sm, paddingHorizontal: t.uiSpacing.xs,
       borderRadius: t.foundation.radius.floor, backgroundColor: selected ? t.colors.accentTint : 'transparent' }, dimmed && todayCardStyles(t).disabled]}>
     <View style={{ position: 'relative' }}>{portraitUri ? <RemoteImage source={resolveRemoteImageSource(portraitUri, serverUrl, jwt)} fallback={fallback} style={avatarStyle} /> : fallback}
