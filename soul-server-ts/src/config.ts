@@ -100,7 +100,6 @@ export const EnvSchema = z
     SOUL_RUNNER_ARTIFACT_DIR: z.string().min(1).optional(),
     /** Parent of immutable opaque release-id directories. */
     SOUL_RUNNER_RELEASES_DIR: z.string().min(1).optional(),
-    SOUL_READKIT_MCP: z.string().optional(),
     /** No-progress window before a live pid is classified as hung. */
     SOUL_RUNNER_LEASE_TIMEOUT_MS: z.coerce.number().int().positive().default(1_800_000),
     /** Node-local registration scan cadence while process mode is enabled. */

@@ -44,14 +44,14 @@ describe("Antigravity MCP gateway", () => {
 import { Server } from ${JSON.stringify(sdkServer)};
 import { StdioServerTransport } from ${JSON.stringify(sdkStdio)};
 import { ListToolsRequestSchema, CallToolRequestSchema } from ${JSON.stringify(sdkTypes)};
-const server = new Server({name:"readkit",version:"1"},{capabilities:{tools:{}}});
+const server = new Server({name:"sample",version:"1"},{capabilities:{tools:{}}});
 server.setRequestHandler(ListToolsRequestSchema, async () => ({tools:[
-  {name:"batch_search",inputSchema:{type:"object"}},{name:"read_slices",inputSchema:{type:"object"}}
+  {name:"find_item",inputSchema:{type:"object"}},{name:"read_item",inputSchema:{type:"object"}}
 ]}));
 server.setRequestHandler(CallToolRequestSchema, async ({params}) => ({content:[{type:"text",text:params.name}]}));
 await server.connect(new StdioServerTransport());
 `);
-    await writeFile(config, JSON.stringify({ version: 1, servers: [{ name: "readkit", disabled_tools: ["batch_search"],
+    await writeFile(config, JSON.stringify({ version: 1, servers: [{ name: "sample", disabled_tools: ["find_item"],
       upstream: { type: "stdio", command: process.execPath, args: [fixture] } }] }));
     const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
     const transport = new StdioClientTransport({ command: process.execPath, args: ["--import", tsx, runner, "--antigravity-mcp-gateway"],
@@ -59,9 +59,9 @@ await server.connect(new StdioServerTransport());
     const client = new Client({ name: "gateway-disabled-test", version: "1" });
     try {
       await client.connect(transport);
-      expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(["readkit__read_slices"]);
-      await expect(client.callTool({ name: "readkit__batch_search" })).rejects.toMatchObject({ code: ErrorCode.InvalidParams });
-      expect(await client.callTool({ name: "readkit__read_slices" })).toMatchObject({ content: [{ type: "text", text: "read_slices" }] });
+      expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(["sample__read_item"]);
+      await expect(client.callTool({ name: "sample__find_item" })).rejects.toMatchObject({ code: ErrorCode.InvalidParams });
+      expect(await client.callTool({ name: "sample__read_item" })).toMatchObject({ content: [{ type: "text", text: "read_item" }] });
     } finally {
       await client.close();
       await rm(directory, { recursive: true, force: true });
