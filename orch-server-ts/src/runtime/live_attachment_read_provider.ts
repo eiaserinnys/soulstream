@@ -16,6 +16,7 @@ import type { SessionResourceAccessProvider } from "../session/session_resource_
 import type { LiveDashboardAccessProvider } from "./live_dashboard_access_provider.js";
 import type { LiveFolderProvider } from "./live_folder_route_provider.js";
 import type { LiveAuthenticatedEmailResolver } from "./live_authenticated_user_resolver.js";
+import type { AttachmentStorageLogger } from "../attachments/attachment_storage_retry.js";
 
 export type CreateLiveAttachmentReadOptions = {
   readonly repository: AttachmentReadRepository;
@@ -33,10 +34,14 @@ export type CreateLiveAttachmentReadOptions = {
 export function createLiveAttachmentReadOptions(
   options: CreateLiveAttachmentReadOptions,
 ): AttachmentReadRouteOptions {
+  let logger: AttachmentStorageLogger | undefined;
   const service = createAttachmentReadService({
     repository: options.repository,
     resolveReadStorage: options.resolveReadStorage,
     readPageAttachmentEvidence: options.readPageAttachmentEvidence,
+    logger: {
+      warn: ((fields: object, message: string) => logger?.warn(fields, message)) as AttachmentStorageLogger["warn"],
+    },
     access: {
       requireScope: async (actor, scope, evidence) => {
         await requireScopeAccess(options, actor, scope, evidence);
@@ -44,6 +49,7 @@ export function createLiveAttachmentReadOptions(
     },
   });
   return {
+    setLogger(value) { logger = value; },
     async resolveActor(request: FastifyRequest) {
       const email = normalizeEmail(await options.resolveEmail(request));
       if (email === "") {
