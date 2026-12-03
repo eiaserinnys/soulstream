@@ -1,0 +1,40 @@
+import { expect, it } from "vitest";
+import { groupCardRail } from "./card-rail-groups";
+
+const now = Date.parse("2026-12-03T12:00:00.000Z");
+const hoursAgo = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
+const card = (id: string, status: string, patch: Record<string, unknown> = {}) =>
+  ({ id, status, updatedAt: hoursAgo(1), statusChangedAt: hoursAgo(1), blockedKind: null as string | null, snoozedUntil: null as string | null, ...patch });
+const ids = (cards: Parameters<typeof groupCardRail>[0]) =>
+  Object.fromEntries(groupCardRail(cards, now).map(group => [group.key, group.cards.map(item => item.id)]));
+
+it("sorts cards into the four rail groups", () => {
+  expect(ids([
+    card("review", "review", { statusChangedAt: hoursAgo(1) }),
+    card("question", "blocked", { blockedKind: "question", statusChangedAt: hoursAgo(2) }),
+    card("silent", "blocked", { blockedKind: "no_report", statusChangedAt: hoursAgo(3) }),
+    card("limit", "blocked", { blockedKind: "limit", statusChangedAt: hoursAgo(1) }),
+    card("running", "running", { statusChangedAt: hoursAgo(2) }),
+    card("verifying", "awaiting_verification", { statusChangedAt: hoursAgo(3) }),
+    card("queued", "queued", { statusChangedAt: hoursAgo(1) }),
+    card("todo", "todo", { statusChangedAt: hoursAgo(2) }),
+    card("snoozed", "review", { snoozedUntil: hoursAgo(-5), statusChangedAt: hoursAgo(1) }),
+    card("hold", "on_hold", { statusChangedAt: hoursAgo(100) }),
+    card("cancelled", "cancelled", { statusChangedAt: hoursAgo(23) }),
+    card("cancelled-old", "cancelled", { statusChangedAt: hoursAgo(25) }),
+    card("done-old", "done", { statusChangedAt: hoursAgo(25) }),
+  ])).toEqual({
+    attention: ["review", "question", "silent"],
+    running: ["limit", "running", "verifying"],
+    waiting: ["queued", "todo"],
+    archived: ["snoozed", "cancelled", "hold"],
+  });
+});
+
+it("orders a group by the latest status change and falls back to the update time", () => {
+  expect(ids([
+    card("older", "running", { statusChangedAt: hoursAgo(5) }),
+    card("unstamped", "running", { statusChangedAt: undefined, updatedAt: hoursAgo(1) }),
+    card("newer", "running", { statusChangedAt: hoursAgo(3) }),
+  ])).toEqual({ running: ["unstamped", "newer", "older"] });
+});
