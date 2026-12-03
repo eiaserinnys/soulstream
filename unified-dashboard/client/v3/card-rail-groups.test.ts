@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { groupCardRail } from "./card-rail-groups";
+import { groupCardRail, nextAttentionCardId } from "./card-rail-groups";
 
 const now = Date.parse("2026-12-03T12:00:00.000Z");
 const hoursAgo = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
@@ -37,4 +37,16 @@ it("orders a group by the latest status change and falls back to the update time
     card("unstamped", "running", { statusChangedAt: undefined, updatedAt: hoursAgo(1) }),
     card("newer", "running", { statusChangedAt: hoursAgo(3) }),
   ])).toEqual({ running: ["unstamped", "newer", "older"] });
+});
+
+it("picks the next attention card behind the processed one, else the first one now, else none", () => {
+  const cards = [
+    card("first", "review", { statusChangedAt: hoursAgo(1) }),
+    card("processed", "review", { statusChangedAt: hoursAgo(2) }),
+    card("left", "running", { statusChangedAt: hoursAgo(3) }),
+    card("behind", "review", { statusChangedAt: hoursAgo(4) }),
+  ];
+  expect(nextAttentionCardId(["first", "processed", "left", "behind"], cards, "processed", now)).toBe("behind");
+  expect(nextAttentionCardId(["first", "left", "processed"], cards, "processed", now)).toBe("first");
+  expect(nextAttentionCardId(["processed"], [cards[1]!, cards[2]!], "processed", now)).toBeNull();
 });

@@ -55,7 +55,7 @@ it('replaces the card detail with files and restores it when closed', async () =
 
 it('shows the card list beside the detail and swaps it for a drawer button when the session column opens', async () => {
  vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(min-width: 820px)',media:query,addEventListener(){},removeEventListener(){}}));
- const cardList={cards:[detail.card],unreadIds:new Set<string>(),selectedCardId:detail.card.id,onOpenCard:()=>{},onMarkAllSeen:()=>{}};
+ const cardList={cards:[detail.card],unreadIds:new Set<string>(),selectedCardId:detail.card.id,onOpenCard:()=>{},onMarkSeen:()=>{},onMarkAllSeen:()=>{}};
  const render=(props:object)=><CardWorkspace cardId={detail.card.id} sampleDetail={detail as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={()=>{}} mobileMode={false} mobileTab="today" activeSession={undefined} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}} {...props}/>;
  await act(async()=>root.render(render({cardList})));
  expect(host.querySelector('[data-testid="v3-card-rail"]')).not.toBeNull();

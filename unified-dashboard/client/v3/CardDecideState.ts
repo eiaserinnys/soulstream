@@ -77,11 +77,11 @@ export function useCardDecision(cardId: string, card: CardRow | undefined, chang
   const [failure, setFailure] = useState<{ cardId: string; text: string } | null>(null);
   const report = useCallback((text: string) => setFailure({ cardId, text }), [cardId]);
   const completion = usePersistentCardCompletion(report);
-  const decide = async (target: CardCompletionTarget) => {
+  const decide = async (target: CardCompletionTarget, onUndoWindowEnd?: () => void) => {
     if (!card) return;
     setFailure(null);
     if (changeSample) { changeSample({ status: target }); return; }
-    await completion.complete({ card_id: cardId, card_numbers: card.number == null ? [] : [card.number] }, undefined, target, undefined, card.status);
+    await completion.complete({ card_id: cardId, card_numbers: card.number == null ? [] : [card.number] }, undefined, target, undefined, card.status, onUndoWindowEnd);
   };
   const undo = async () => {
     setFailure(null);
@@ -89,13 +89,15 @@ export function useCardDecision(cardId: string, card: CardRow | undefined, chang
   };
   const snooze = async (until: string | null) => {
     setFailure(null);
-    if (changeSample) { changeSample({ snoozedUntil: until }); return; }
+    if (changeSample) { changeSample({ snoozedUntil: until }); return false; }
     setSnoozing(true);
     try {
       const latest = await useCardStore.getState().loadCard(cardId, t);
       await useCardStore.getState().mutate(cardId, "", { snoozedUntil: until, expectedVersion: latest.card.version }, "PATCH", t);
+      return true;
     } catch {
       report(t(until === null ? "cards.unsnoozeFailed" : "cards.snoozeFailed"));
+      return false;
     } finally {
       setSnoozing(false);
     }

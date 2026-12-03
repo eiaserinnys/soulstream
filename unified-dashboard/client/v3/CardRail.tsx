@@ -16,6 +16,7 @@ export interface CardListControl {
   unreadIds: ReadonlySet<string>;
   selectedCardId: string;
   onOpenCard(cardId: string): void;
+  onMarkSeen(cardId: string): void;
   onMarkAllSeen(): void;
 }
 

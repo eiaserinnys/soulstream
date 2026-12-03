@@ -1,5 +1,5 @@
 import { expect, type Page } from "./test";
-import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
+import type { CardDetail, CardQuestion, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { reviewCard } from "../client/v3/components-review-fixtures";
 import { reportReviewEntries } from "../client/v3/persistent-report-review-data";
 import { chatUiSession, installChatUiRoutes } from "./chat-ui-fixtures";
@@ -17,7 +17,7 @@ function agent(nodeId: string): CardRow["assigneeAgent"] {
   return { agentId: "roselin", nodeId, agentName: "로젤린", portraitUrl: "/icon-192.png", modelPreset: "qa-standard", modelLabel: "검수 표준 모델" };
 }
 
-function card(id: string, number: number, status: CardRow["status"], hours: number, patch: Partial<CardRow> = {}): CardRow {
+export function railCard(id: string, number: number, status: CardRow["status"], hours: number, patch: Partial<CardRow> = {}): CardRow {
   return { ...reviewCard, id, number, folderId: "rb-alpha", title: `목록 확인 카드 ${number}`, status, blockedKind: null, blockedDetail: null,
     statusChangedAt: hoursAgo(hours), updatedAt: hoursAgo(hours), assigneeKind: "agent", assigneeAgentId: "roselin", assigneeSessionId: null,
     assigneeAgent: agent("eiaserinnys"), nodeId: "eiaserinnys", modelPreset: "qa-standard", positionKey: String(number), queuePositionKey: null, snoozedUntil: null,
@@ -25,21 +25,34 @@ function card(id: string, number: number, status: CardRow["status"], hours: numb
 }
 
 export const railCards: CardRow[] = [
-  card("rail-review", 401, "review", 1, { title: LONG_TITLE,
+  railCard("rail-review", 401, "review", 1, { title: LONG_TITLE,
     now: { text: "결과를 보고했습니다", turn: "user", ask: "이 순서로 진행해도 될까요?", updatedAt: hoursAgo(1), sessionId: null } }),
-  card("rail-question", 402, "blocked", 2, { blockedKind: "question", assigneeAgent: agent("eias-linegames-wsl-long-node-name") }),
-  card("rail-running", 403, "running", 1),
-  card("rail-limit", 404, "blocked", 3, { blockedKind: "limit" }),
-  card("rail-queued", 405, "queued", 4),
-  card("rail-todo", 406, "todo", 5, { assigneeKind: null, assigneeAgentId: null, assigneeAgent: null, nodeId: null, modelPreset: null, now: null }),
-  card("rail-hold", 407, "on_hold", 30),
-  card("rail-snoozed", 408, "review", 2, { snoozedUntil: hoursAgo(-20) }),
-  card("rail-cancelled", 409, "cancelled", 3),
-  card("rail-cancelled-old", 410, "cancelled", 30),
+  railCard("rail-question", 402, "blocked", 2, { blockedKind: "question", assigneeAgent: agent("eias-linegames-wsl-long-node-name") }),
+  railCard("rail-running", 403, "running", 1),
+  railCard("rail-limit", 404, "blocked", 3, { blockedKind: "limit" }),
+  railCard("rail-queued", 405, "queued", 4),
+  railCard("rail-todo", 406, "todo", 5, { assigneeKind: null, assigneeAgentId: null, assigneeAgent: null, nodeId: null, modelPreset: null, now: null }),
+  railCard("rail-hold", 407, "on_hold", 30),
+  railCard("rail-snoozed", 408, "review", 2, { snoozedUntil: hoursAgo(-20) }),
+  railCard("rail-cancelled", 409, "cancelled", 3),
+  railCard("rail-cancelled-old", 410, "cancelled", 30),
 ];
 
+export type PasDesk = { cards: readonly CardRow[]; questions?: Record<string, CardQuestion[]> };
+
 /** Opens the PAS screen with its right-hand task list, with every listed card unread. */
-export async function installPasRail(page: Page, theme: "light" | "dark", viewport: { width: number; height: number }) {
+export async function installPasRail(page: Page, theme: "light" | "dark", viewport: { width: number; height: number }, desk: PasDesk = { cards: railCards }) {
+  const cards = new Map(desk.cards.map(item => [item.id, item]));
+  const questions = new Map(Object.entries(desk.questions ?? {}));
+  const detailOf = (id: string): CardDetail => ({ card: cards.get(id)!, reports: [], questions: questions.get(id) ?? [], sessions: [], comments: [], notes: [], nowHistory: [] });
+  let changes = 0;
+  // The browser clock moves past each server timestamp, as it does when a response arrives.
+  const change = async (id: string, patch: Partial<CardRow>) => {
+    const at = new Date(railNow.getTime() + ++changes * 60_000);
+    const found = cards.get(id)!;
+    cards.set(id, { ...found, ...patch, version: found.version + 1, updatedAt: at.toISOString(), ...(patch.status ? { statusChangedAt: at.toISOString() } : {}) });
+    await page.clock.setFixedTime(new Date(at.getTime() + 30_000));
+  };
   await page.setViewportSize(viewport);
   await page.clock.setFixedTime(railNow);
   await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
@@ -59,13 +72,17 @@ export async function installPasRail(page: Page, theme: "light" | "dark", viewpo
     if (pathname.endsWith("/instructions")) return route.fulfill({ json: { instructions: [] } });
     return route.fulfill({ json: { session } });
   });
-  await page.route(url => url.pathname === "/api/cards", route => route.fulfill({ json: { cards: railCards } }));
-  await page.route(url => /^\/api\/cards\/[^/]+$/.test(url.pathname), route => {
-    const id = decodeURIComponent(new URL(route.request().url()).pathname.slice("/api/cards/".length));
-    const found = railCards.find(item => item.id === id);
-    if (!found) return route.fulfill({ status: 404, json: { detail: { error: { code: "CARD_NOT_FOUND" } } } });
-    const detail: CardDetail = { card: found, reports: [], questions: [], sessions: [], comments: [], notes: [], nowHistory: [] };
-    return route.fulfill({ json: detail });
+  await page.route(url => url.pathname === "/api/cards", route => route.fulfill({ json: { cards: [...cards.values()].filter(item => item.status !== "done") } }));
+  await page.route(url => /^\/api\/cards\/[^/]+(\/status|\/questions\/[^/]+\/answer)?$/.test(url.pathname), async route => {
+    const [id, action, questionId] = new URL(route.request().url()).pathname.slice("/api/cards/".length).split("/").map(decodeURIComponent);
+    if (!cards.has(id!)) return route.fulfill({ status: 404, json: { detail: { error: { code: "CARD_NOT_FOUND" } } } });
+    const method = route.request().method();
+    if (action === "status") await change(id!, { status: (route.request().postDataJSON() as { status: CardRow["status"] }).status });
+    else if (action === "questions") {
+      questions.set(id!, (questions.get(id!) ?? []).map(item => item.id === questionId ? { ...item, answer: "answered", answeredAt: railNow.toISOString() } : item));
+      await change(id!, { status: "running", blockedKind: null });
+    } else if (method === "PATCH") await change(id!, { snoozedUntil: (route.request().postDataJSON() as { snoozedUntil: string | null }).snoozedUntil });
+    return route.fulfill({ json: detailOf(id!) });
   });
   await page.addInitScript(() => {
     localStorage.setItem("soulstream:card-status-seen:v1:qa@example.test", JSON.stringify({ baseline: "2020-01-01T00:00:00.000Z", seen: {} }));
