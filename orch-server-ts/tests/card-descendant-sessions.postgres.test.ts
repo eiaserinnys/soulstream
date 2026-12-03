@@ -17,6 +17,7 @@ beforeAll(async () => {
     ('other','b','member','running','2026-01-05'),('other-child',NULL,'other','running','2026-01-06'),
     ('other-assignee',NULL,'member','running','2026-01-07'),('other-assignee-child',NULL,'other-assignee','running','2026-01-08')`;
   await h.sql`UPDATE cards SET assignee_session_id='other-assignee' WHERE id='b'`;
+  await h.sql`UPDATE cards SET assignee_kind='session',assignee_session_id='root' WHERE id='a'`;
 }, 60_000);
 afterAll(async () => { await h?.cleanup(); });
 
@@ -40,5 +41,40 @@ it("returns descendants separately, stops at other cards and terminates cycles",
     expect(detail.sessions.map((s: { sessionId: string }) => s.sessionId)).toEqual(["root", "member"]);
     expect(detail.descendantSessions.map((s: { sessionId: string; callerSessionId: string }) => [s.sessionId, s.callerSessionId])).toEqual([["child", "member"], ["grandchild", "child"]]);
     expect(detail.descendantSessions[0]).toMatchObject({ cardId: null, agentName: "이름", agentPortraitUrl: "/portrait", modelPreset: "preset" });
+  } finally { await app.close(); }
+});
+
+it("includes an unlinked assignee and its descendants in card detail", async () => {
+  await h.sql`INSERT INTO cards(id,folder_id,title,request,position_key) VALUES ('c','f','C','','c')`;
+  await h.sql`INSERT INTO sessions(session_id,card_id,caller_session_id,status,created_at) VALUES
+    ('assignee',NULL,NULL,'running','2026-02-01'),('assignee-child',NULL,'assignee','running','2026-02-02'),
+    ('assignee-grandchild',NULL,'assignee-child','running','2026-02-03')`;
+  await h.sql`UPDATE cards SET assignee_kind='session',assignee_session_id='assignee' WHERE id='c'`;
+  const service = new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql), { appendEventTx: async () => 1 });
+  const app = Fastify();
+  registerCardRoutes(app, {
+    nodeCredentials: null,
+    provider: { listFolders: () => [{ id: "f" }], listSessionAssignments: () => ({}) },
+    accessProvider: { resolveAccess: () => ({ restricted: false }) },
+    resolveDashboardUserId: () => "fixture", cardServiceProvider: async () => service,
+    assigneeAgentEnricher: createCardAssigneeAgentEnricher({
+      loadSessions: async ids => ids.map(session_id => ({ session_id })),
+      serializeSessions: rows => rows.map(() => ({
+        agentName: "이름", modelPreset: "preset", modelLabel: "모델",
+        lastActivity: { kind: "text", text: "작업 중", at: "2026-02-01T00:00:00.000Z" },
+      })),
+    }),
+  });
+  try {
+    const response = await app.inject("/api/cards/c");
+    expect(response.statusCode).toBe(200);
+    const detail = response.json();
+    expect(detail.sessions.map((s: { sessionId: string }) => s.sessionId)).toEqual(["assignee"]);
+    expect(detail.sessions[0]).toMatchObject({
+      cardId: null, agentName: "이름", modelPreset: "preset", modelLabel: "모델",
+      lastActivity: { kind: "text", text: "작업 중", at: "2026-02-01T00:00:00.000Z" },
+    });
+    expect(detail.descendantSessions.map((s: { sessionId: string; callerSessionId: string }) => [s.sessionId, s.callerSessionId]))
+      .toEqual([["assignee-child", "assignee"], ["assignee-grandchild", "assignee-child"]]);
   } finally { await app.close(); }
 });
