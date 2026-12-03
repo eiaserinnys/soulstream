@@ -68,9 +68,13 @@ export const CardDecideBar = forwardRef<CardDecideBarHandle, {
           <UndoCountdownRing expiresAt={recent.expiresAt} durationMs={CARD_COMPLETION_UNDO_MS} /><Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{translate('persistent:undo')}</Text>
         </GlassButton></> : !composing ? question ? <>
           <CardQuestionActions bar view={question} busy={pending} onChoose={onChoose} onDone={() => onChoose?.(CARD_REQUEST_DONE_OPTION)} onAskBack={() => onAskBack?.()} onAnswerFreely={() => onAnswerFreely?.()} />{snoozeButton}
-        </> : mode === 'decide' ? <>{button(translate('persistent:thread.done'), () => decide('done'), true)}{button(translate('persistent:thread.hold'), () => decide('on_hold'))}{button(translate('persistent:thread.instruct'), onInstruct)}{snoozeButton}</>
-          : mode === 'idle' ? button(translate('persistent:thread.instruct'), onInstruct)
-            : <><Text style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{translate(mode === 'resume' ? 'cards:sessionResumeNeeded' : 'cards:agentWorking')}</Text>{button(translate('persistent:thread.instruct'), onInstruct)}{button(translate('persistent:thread.hold'), () => decide('on_hold'))}</> : null}
+        </> : mode === 'idle' ? button(translate('persistent:thread.instruct'), onInstruct)
+          : <><View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.uiSpacing.sm, maxWidth: '100%' }}>
+            {mode !== 'decide' && <Text style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{translate(mode === 'resume' ? 'cards:sessionResumeNeeded' : 'cards:agentWorking')}</Text>}
+            {button(translate('persistent:thread.instruct'), onInstruct)}{mode === 'decide' && snoozeButton}
+          </View><View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm, marginLeft: 'auto' }}>
+            {button(translate('persistent:thread.hold'), () => decide('on_hold'))}{mode === 'decide' && button(translate('persistent:thread.done'), () => decide('done'), true)}
+          </View></> : null}
     </View>
     {snoozeOpen ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.uiSpacing.xs }}>{snoozeOptions(new Date()).map(option => button(translate(`cards:snoozeOption.${option.id}`), () => snooze(new Date(option.at).toISOString())))}</View> : null}
   </View>;
