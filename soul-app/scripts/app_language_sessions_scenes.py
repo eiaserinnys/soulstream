@@ -26,15 +26,6 @@ def entry(name, group, query, ready, steps=(), viewports=PHONE, captures=(), roo
     return value
 
 
-def report_page(index):
-    return lambda page, lang: page.get_by_test_id("report-track").first.evaluate(
-        "(track, index) => { track.scrollLeft = track.clientWidth * index; track.dispatchEvent(new Event('scroll')); }", index)
-
-
-def sample_button(label):
-    return lambda page, lang: page.get_by_role("button", name=label, exact=True).first.click(timeout=20000)
-
-
 def labelled(key, role="button"):
     return lambda page, lang: page.get_by_role(role, name=copy(lang, key), exact=True).first.click(timeout=20000)
 
@@ -60,34 +51,16 @@ def into_view(testid):
 
 
 SCREEN = ('[data-testid="persistent-session-screen"]',)
-REPORT = "section=persistent&sample=report&safeArea=fixture"
-PAS_CARD = "section=pasCardExpand&safeArea=fixture"
 NEW_SESSION = "section=dialogues&sample=session-create&reasonSample=model&effortSample=1&safeArea=fixture"
 SEARCH = "section=entryShell&safeArea=fixture&searchSample=1"
-REPORT_SAMPLES = sources("ReviewPersistentFullscreen.tsx", "persistent-fullscreen-fixtures.ts", "persistent-report-fixtures.ts",
+REPORT_SAMPLES = sources("ReviewPersistentFullscreen.tsx", "persistent-fullscreen-fixtures.ts",
                          "persistent-review-fixtures.ts", "chat-fixtures.ts", "dialogue-fixtures.ts", "native-settings-fixtures.ts")
-CARD_SAMPLES = (*sources("ReviewPasCardExpand.tsx", "ReviewCardQuestion.tsx", "chat-fixtures.ts"),
-                "soul-app/src/test-support/cards.ts")
 TASK_SAMPLES = sources("ReviewPersistent.tsx", "persistent-review-fixtures.ts")
 USAGE_SAMPLES = sources("ReviewClaudePoolPas.tsx", "claude-account-pool-fixtures.ts", "usage-summary-fixtures.ts")
 SHEET_SAMPLES = sources("dialogue-fixtures.ts", "ReviewDialogueSurface.tsx", "folder-context-fixtures.ts", "fixtures.ts")
 SEARCH_SAMPLES = sources("search-sample-fixtures.ts", "fixtures.ts", "dialogue-fixtures.ts", "ReviewEntryShell.tsx",
                          "feed-fixtures.ts", "ReviewDialogueSurface.tsx")
 ROW_SAMPLES = sources("ReviewRows.tsx", "fixtures.ts")
-REPORT_ACTIONS = '[data-testid="report-sheet-{}"] [data-testid="report-actions"] [role="button"]'
-REPORT_FOOT = '[data-testid="report-sheet-{}"] [data-testid="report-footer"]'
-
-
-def report(name, sheet, steps=(), ready="report-deck", viewports=PHONE, captures=(), rows=(), edges=(), allow=()):
-    return entry(name, "report", REPORT, ready, steps, viewports, captures, SCREEN, samples=REPORT_SAMPLES, rows=rows,
-                 edges=edges, names=("public-node",), allow=allow, heights=(REPORT_FOOT.format(sheet),))
-
-
-def pas_card(name, steps, ready, viewports=PHONE, captures=(), rows=(), sheet="card_preview"):
-    return entry(name, "report", PAS_CARD, ready, steps, viewports, captures, samples=CARD_SAMPLES, rows=rows,
-                 heights=(REPORT_FOOT.format(sheet),))
-
-
 def tasks(name, state, ready, captures=()):
     return entry(name, "usage", "section=persistent&sample=list" + state, ready, captures=captures,
                  roots=('[data-testid="persistent-review-paper"]',), samples=TASK_SAMPLES)
@@ -107,23 +80,6 @@ SCOPES = '[role="tablist"] [role="tab"]'
 SCOPE_TOGGLES = '[role="checkbox"]'
 
 SCENES = (
-    report("persistent-report", "app", captures=captured(375, ALL) + captured(320, TWO),
-           rows=(REPORT_ACTIONS.format("app"),), edges=("report-sheet-app",)),
-    report("persistent-screen", "app", viewports=(COLUMN,), captures=captured(1210, TWO)),
-    report("report-page", "cleanup", (report_page(1),), captures=captured(375, TWO),
-           rows=(REPORT_ACTIONS.format("cleanup"),)),
-    report("report-received", "cleanup", (report_page(1), sample_button("응")), "report-cancel", captures=captured(375, TWO)),
-    report("report-cancel-sent", "cleanup", (report_page(1), sample_button("응"), tap("report-cancel")), "report-cancel-sent",
-           captures=captured(375, ("en",)), allow=("답을 취소합니다",)),
-    pas_card("report-card", (report_page(0),), "report-sheet-card_preview", captures=captured(375, TWO) + captured(320, TWO),
-             rows=(REPORT_ACTIONS.format("card_preview"),)),
-    pas_card("report-undo", (report_page(0), labelled("app-sessions:report.done")), "report-undo", captures=captured(375, TWO),
-             sheet="card_preview_2"),
-    pas_card("report-expand", (report_page(0), tap("report-window-toggle")), "persistent-report-card-open",
-             viewports=(COLUMN,), captures=captured(1210, TWO)),
-    entry("report-question", "report", "section=cardQuestion&safeArea=fixture", "card-question-actions",
-          captures=captured(375, TWO), samples=CARD_SAMPLES, heights=(REPORT_FOOT.format("cq_q-secret"),),
-          outside=("height-en-report-question-320",)),
     tasks("persistent-tasks", "", "persistent-task-list", captures=captured(375, TWO)),
     tasks("persistent-tasks-loading", "&state=list-loading", "persistent-task-list-loading"),
     tasks("persistent-tasks-error", "&state=list-error", "persistent-task-list-error-state", captures=captured(375, ("en",))),

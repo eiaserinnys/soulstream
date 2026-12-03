@@ -40,12 +40,9 @@ import type { ChatInputComposerHandle } from './ChatInputComposer';
 import { useEnsureSessionCached } from '../../hooks/useEnsureSessionCached';
 import { ChatUiControllerProvider, type AppendGeneratedText } from '../chat-ui/ChatUiControllerProvider';
 import { ChatUiInputComposer } from '../chat-ui/ChatUiInputComposer';
-import type { ReportReplyDraft, ReportSendContext } from '../../lib/persistent-report';
 
 interface Props {
-  reportView?: React.ReactNode;
   inputComposerRef?: React.RefObject<ChatInputComposerHandle | null>;
-  getReportSendContext?: (text: string, reply: ReportReplyDraft | null) => ReportSendContext;
   /** 표시할 세션 ID. undefined면 빈 상태 패널을 그린다. */
   sessionId: string | undefined;
   /** 실제 화면에 표시되는 동안만 상세 REST/SSE를 연다. mount된 UI state는 보존한다. */
@@ -115,7 +112,7 @@ export function ChatBody({
   showSessionAuxiliary = true,
   onComposerLayout, onKeyboardOverlapChange,
   onOpenReportCard,
-  reportView, inputComposerRef, getReportSendContext,
+  inputComposerRef,
 }: Props) {
   const t = useTokens();
   const { t: translate } = useTranslation();
@@ -188,8 +185,8 @@ export function ChatBody({
   ownsSessionConnectionRef.current = ownsSessionConnection;
   const localComposerRef = useRef<ChatInputComposerHandle>(null);
   const composerRef = inputComposerRef ?? localComposerRef;
-  const appendGeneratedText = useCallback<AppendGeneratedText>((targetSessionId, text, reportReply) =>
-    composerRef.current?.appendGeneratedText(targetSessionId, text, reportReply) ?? { ok: false, reason: 'not_ready' }, []);
+  const appendGeneratedText = useCallback<AppendGeneratedText>((targetSessionId, text) =>
+    composerRef.current?.appendGeneratedText(targetSessionId, text) ?? { ok: false, reason: 'not_ready' }, []);
   const handleRetryPending = useCallback((eventId: string) => composerRef.current?.retryPending(eventId), []);
   const handleRestorePending = useCallback((eventId: string) => composerRef.current?.restorePending(eventId), []);
   const handleRetryFailedDelivery = useCallback(
@@ -539,7 +536,6 @@ export function ChatBody({
         </Text>
       ) : null}
 
-      {reportView}
       <ChatEventList
         flatListRef={flatListRef}
         items={reversedItems}
@@ -584,7 +580,6 @@ export function ChatBody({
         requestBottomFollow={requestBottomFollow}
         presentation={presentation}
         onComposerLayout={onComposerLayout}
-        getReportSendContext={getReportSendContext}
       />
       </ChatUiControllerProvider>
     </AppKeyboardAvoidingView>

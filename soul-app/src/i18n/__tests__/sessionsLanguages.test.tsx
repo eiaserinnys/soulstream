@@ -24,25 +24,17 @@ jest.mock('../../navigation/PersistentSessionContext', () => ({
     selector({ session: { agent_name: 'Sample agent' }, sessions: [{}, {}], setSettingsOpen: jest.fn() }),
 }));
 
-import React from 'react';
-import { ActionSheetIOS, Text } from 'react-native';
-import { act, fireEvent, render, renderHook, waitFor, within } from '@testing-library/react-native';
+import { ActionSheetIOS } from 'react-native';
+import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react-native';
 import { applyLanguage, translate as appTranslate } from '../appI18n';
 import type { Language } from '../../../../packages/i18n/src/app';
-import type { PersistentReportEntry } from '../../../../packages/wire-schema/src/persistent_report';
 import type { AppUsageSummarySnapshot } from '../../api/usageEndpoints';
 import type { ModelPresetAvailability } from '../../../../packages/soul-ui/src/lib/model-preset-availability';
 import { parsePlannerFolder } from '../../api/plannerTypes';
 import { AutomaticRefreshIndicator } from '../../components/AutomaticRefreshIndicator';
-import { ChatUiControllerProvider, useChatUiNotice } from '../../components/chat-ui/ChatUiControllerProvider';
 import { FrameLoading } from '../../components/FrameLoading';
-import { PersistentReportCardExpansion } from '../../components/persistent/PersistentReportCardExpansion';
-import { PersistentReportPager } from '../../components/persistent/PersistentReportPager';
-import { PersistentReportSheet } from '../../components/persistent/PersistentReportSheet';
-import { reportStyles } from '../../components/persistent/persistentReportStyles';
 import { PersistentSessionTaskList } from '../../components/persistent/PersistentSessionTaskList';
 import { PersistentSessionWeeklyUsage } from '../../components/persistent/PersistentSessionWeeklyUsage';
-import { cardQuestionChipLabel, renderCardQuestionSurface } from '../../components/persistent/cardQuestionSurface';
 import { usePasContextMenu } from '../../components/persistent/usePasContextMenu';
 import { SessionSuccessionSheet } from '../../components/planner/SessionSuccessionSheet';
 import { TodayCardComposer } from '../../components/planner/TodayCardComposer';
@@ -64,9 +56,7 @@ import { useDraftStore } from '../../store/draftStore';
 import { DEFAULT_SEARCH_FILTERS, useSearchStore } from '../../store/searchStore';
 import { useSessionStore } from '../../store/sessionStore';
 import { useSettingsStore } from '../../store/settingsStore';
-import { measurePersistentReports } from '../../test-utils/persistent-report-layout';
 import { cardFixture } from '../../test-support/cards';
-import { useTokens } from '../../theme';
 
 let mockDevice = 'phone';
 const mockSearch = {
@@ -102,22 +92,6 @@ const text = (screen: Screen) => copyOf(screen.toJSON()).join('\n');
 const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
 async function speak(language: Language) {
   await act(async () => { applyLanguage(language); });
-}
-
-const report = (overrides: Partial<PersistentReportEntry> = {}): PersistentReportEntry => ({
-  key: 'see_1', kind: 'see', title: 'Sample report', card_numbers: [], context: 'Sample context', action: '',
-  options: [], state: 'open', answer: '', updated_at: AT, ...overrides,
-});
-
-function Sheet(props: Partial<React.ComponentProps<typeof PersistentReportSheet>> & { entry: PersistentReportEntry }) {
-  const t = useTokens();
-  return <PersistentReportSheet index={0} count={1} current compact={false} showNav={false} width={318}
-    styles={reportStyles(t, 0, false)} titleRef={jest.fn()} onStep={jest.fn()} onExpand={jest.fn()}
-    onOption={jest.fn()} onDismiss={jest.fn()} onCard={jest.fn()} onLink={jest.fn()} {...props} />;
-}
-
-function Notice() {
-  return <Text testID="report-notice">{useChatUiNotice()}</Text>;
 }
 
 const session = (overrides: Record<string, unknown> = {}) => ({ agentSessionId: 's-1', displayName: 'Sample session',
@@ -199,45 +173,9 @@ afterEach(async () => {
 describe.each(LANGUAGES)('%s session screens', language => {
   beforeEach(() => speak(language));
 
-  test('persistent report sheets: toggles, answered, cancel, compact and undo row', () => {
-    const screen = render(<>
-      <Sheet entry={report({ card_numbers: [531], action: 'Read [the page](https://example.com)' })}
-        onToggleCard={jest.fn()} onOpenReportWindow={jest.fn()} />
-      <Sheet entry={report({ key: 'card_1', card_numbers: [531] })} count={2} expandedContent={<Text>Card body</Text>} onToggleCard={jest.fn()} />
-      <Sheet entry={report({ key: 'ask_1', kind: 'ask', state: 'answered', answer: 'Yes' })} canCancel onCancel={jest.fn()} />
-      <Sheet entry={report({ key: 'ask_2', kind: 'ask', state: 'answered', answer: 'Yes' })} cancelSent />
-      <Sheet entry={report({ key: 'ask_3', kind: 'ask', options: ['Now', 'Later'] })} count={2} showNav />
-      <Sheet entry={report({ key: 'see_2' })} compact count={2} />
-      <Sheet entry={report({ key: 'see_3' })} undo={{ label: '#531', busy: false, expiresAt: Date.now() + 5000, onUndo: jest.fn() }} />
-    </>);
-    expect(korean(screen)).toEqual([]);
-  });
 
-  test('persistent report pager: paging, completion, hold and failed actions', async () => {
-    mockDevice = 'tabletLandscape';
-    const entries = [report({ key: 'card_531', card_id: 'card-531', card_status: 'review', card_numbers: [531] }),
-      report({ key: 'see_9' })];
-    const completion = { recent: null, busy: false, complete: jest.fn().mockResolvedValue(false), undo: jest.fn() };
-    const send = { busy: false, close: jest.fn(() => true), canCancel: () => false, cancelSent: () => false,
-      cancel: jest.fn(), sendOption: jest.fn() };
-    const screen = render(<ChatUiControllerProvider sessionId="pas" appendGeneratedText={() => ({ ok: true as const })}>
-      <Notice />
-      <PersistentReportPager entries={entries} index={0} api={null} completion={completion as never} send={send as never}
-        onSelect={jest.fn()} onDismiss={jest.fn().mockResolvedValue(false)} onFocusComposer={jest.fn()} />
-    </ChatUiControllerProvider>);
-    measurePersistentReports(screen);
-    expect(screen.getByTestId('report-nav', { includeHiddenElements: true })).toBeTruthy();
-    expect(korean(screen)).toEqual([]);
-    const buttons = within(within(screen.getByTestId('report-sheet-card_531')).getByTestId('report-actions')).getAllByRole('button');
-    for (const button of buttons) {
-      await act(async () => { fireEvent.press(button); });
-      expect(korean(screen)).toEqual([]);
-    }
-    await act(async () => { fireEvent.press(within(within(screen.getByTestId('report-sheet-see_9', { includeHiddenElements: true }))
-      .getByTestId('report-actions', { includeHiddenElements: true })).getAllByRole('button', { includeHiddenElements: true })[0]!); });
-    expect(screen.getByTestId('report-notice').props.children).not.toBe('');
-    expect(korean(screen)).toEqual([]);
-  });
+
+
 
   test('persistent session screen: task list loading, error, empty and grouped cards', async () => {
     const loading = render(<PersistentSessionTaskList api={{ listCards: jest.fn(() => new Promise(() => {})) } as never} onOpenCard={jest.fn()} />);
@@ -278,34 +216,6 @@ describe.each(LANGUAGES)('%s session screens', language => {
   });
 
   test('persistent session screen: card question, card details and menu', async () => {
-    const entry = report({ key: 'question_1', kind: 'ask', question_id: 'q-1', question_kind: 'request', card_id: 'card-1',
-      title: 'Sample question', action: 'Please check' });
-    expect(cardQuestionChipLabel(entry, 'question') ?? '').not.toMatch(HANGUL);
-    expect(cardQuestionChipLabel({ ...entry, question_kind: 'choice' }, 'question') ?? '').not.toMatch(HANGUL);
-    function Surface() {
-      const t = useTokens();
-      const surface = renderCardQuestionSurface(entry, { expanded: false, expand: jest.fn(),
-        detailView: { id: 'q-1', title: 'Sample question', background: 'Sample background', kind: 'request', options: [],
-          attachments: [], thread: [], open: true, selectedOption: null, answer: null, revisedAt: '2026-11-30T05:05:00Z',
-          awaitingAgent: false } }, { t, api: null, portraitUri: null,
-        questionActions: { run: jest.fn(), pending: false }, reportSend: { busy: false, sendOption: jest.fn() },
-        answerHold: { begin: jest.fn(), confirm: jest.fn(), release: jest.fn() } as never });
-      return <>{surface?.meta}{surface?.body}{surface?.actions}</>;
-    }
-    const surface = render(<Surface />);
-    expect(korean(surface)).toEqual([]);
-    surface.unmount();
-    const missingApi = render(<PersistentReportCardExpansion api={null} entry={report({ card_id: 'card-1' })} />);
-    expect(korean(missingApi)).toEqual([]);
-    missingApi.unmount();
-    const missingLink = render(<PersistentReportCardExpansion api={{} as never} entry={report()} />);
-    expect(korean(missingLink)).toEqual([]);
-    missingLink.unmount();
-    const failing = render(<PersistentReportCardExpansion api={{ getCard: jest.fn().mockRejectedValue(new Error('offline')) } as never}
-      entry={report({ card_id: 'card-missing' })} />);
-    await waitFor(() => expect(failing.getByTestId('persistent-report-card-retry')).toBeTruthy());
-    expect(korean(failing)).toEqual([]);
-    failing.unmount();
     const menu = renderHook(() => usePasContextMenu());
     expect(menu.result.current.items().map(item => item.label).filter(label => HANGUL.test(label))).toEqual([]);
   });
@@ -429,12 +339,4 @@ test('an open session card redraws when the language changes', async () => {
   expect(screen.queryByText('검수 필요')).toBeNull();
   expect(korean(screen)).toEqual([]);
   expect(text(screen)).toContain('Running');
-});
-
-test('an open persistent report redraws when the language changes', async () => {
-  const screen = render(<Sheet entry={report({ kind: 'ask', state: 'answered', answer: 'Yes' })} canCancel onCancel={jest.fn()} />);
-  expect(screen.getByText('취소 요청')).toBeTruthy();
-  await speak('en');
-  expect(screen.queryByText('취소 요청')).toBeNull();
-  expect(korean(screen)).toEqual([]);
 });

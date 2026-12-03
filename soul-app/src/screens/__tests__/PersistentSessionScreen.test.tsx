@@ -42,7 +42,7 @@ jest.mock('../../components/chat/ChatBody', () => {
     }, [props.active, props.sessionId]);
     return <View testID="persistent-body-probe" {...props}>
       <AppKeyboardAvoidingView testID="persistent-keyboard-probe" behavior="padding" onOverlapChange={onOverlapChange}>
-        {props.reportView}<TextInput key={props.sessionId} testID="persistent-draft" value={draft} onChangeText={setDraft} />
+        <TextInput key={props.sessionId} testID="persistent-draft" value={draft} onChangeText={setDraft} />
       </AppKeyboardAvoidingView>
     </View>;
   } };
@@ -77,30 +77,27 @@ jest.mock('../../components/settings/SettingsModal', () => {
 jest.mock('../SettingsScreen', () => ({ SettingsScreen: () => null }));
 jest.mock('../../hooks/useUsageSummary', () => ({ useUsageSummary: jest.fn() }));
 
-import React from 'react';
-import { act, fireEvent, render, renderHook, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react-native';
 import { PersistentSessionProvider, usePersistentSessionHost, useCardDeskVisibility } from '../../navigation/PersistentSessionContext';
 import { PersistentSessionScreen } from '../PersistentSessionScreen';
 import type { PersistentSessionScene } from '../../store/persistentSessionScene';
 import type { StoreApi } from 'zustand';
-import { BackHandler, Keyboard, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { useChatStore } from '../../store/chatStore';
-import { useSessionStore } from '../../store/sessionStore';
-import { reportReviewEntries } from '../../component-review/persistent-report-fixtures';
 import { useAuthStore } from '../../store/authStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useUsageSummary } from '../../hooks/useUsageSummary';
 import { useTokens } from '../../theme';
-import { measurePersistentReports } from '../../test-utils/persistent-report-layout';
 import type { CardDetail } from '../../api/cardTypes';
 import { cardFixture } from '../../test-support/cards';
-import type { PersistentReportEntry } from '../../../../packages/wire-schema/src/persistent_report';
 import { DuoSideBandContext, DuoTopBandContext, PhoneRailModeContext } from '../../navigation/tabContract';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import { usePhoneRailActions } from '../../navigation/phoneRailActions';
 import { usePlannerStore } from '../../store/plannerStore';
 import { usePasContextMenu } from '../../components/persistent/usePasContextMenu';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { cardUnreadKey } from '../../hooks/useCardUnread';
 
 let store: StoreApi<PersistentSessionScene>;
 function Capture() { store = usePersistentSessionHost().store; return null; }
@@ -122,71 +119,69 @@ beforeEach(() => {
   jest.mocked(useUsageSummary).mockReturnValue({ summary: null, node: null, gauges: [], loading: false, loadState: 'idle', evaluatedAtMs: 0, retry: jest.fn() });
 });
 
-test.each([false, true])('보고 알림은 지정한 장을 선택한다 (듀오: %s)', duo => {
-  mockDevice = 'phone';
-  const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+test('아이패드 알림은 첫 미확인 카드를 읽음 처리 없이 작업대로 열고 보고 맥락을 보내지 않는다', async () => {
+  mockDevice = 'tabletLandscape';
+  const dimensions = jest.spyOn(require('react-native'), 'useWindowDimensions').mockReturnValue({ width: 1180, height: 820, scale: 1, fontScale: 1 });
   const measure = jest.spyOn((View as any).prototype, 'measureInWindow').mockImplementation(function(this: any, callback: any) {
-    if (this.props.testID === 'persistent-session-screen') callback(0, 47, 390, 715);
-    else if (this.props.testID === 'persistent-session-conversation') callback(20, 95, 350, 667);
+    if (this.props.testID === 'persistent-session-screen') callback(0, 24, 1180, 796);
+    else if (this.props.testID === 'persistent-session-conversation') callback(350, 100, 480, 720);
   });
-  const view = render(<DuoSideBandContext.Provider value={duo}><NavigationContainer><ScreenHarness /></NavigationContainer></DuoSideBandContext.Provider>);
+  const email = 'notice@example.com';
+  const jwt = `e30.${Buffer.from(JSON.stringify({ email })).toString('base64')}.x`;
+  useSettingsStore.setState({ serverUrl: 'https://notice.test' });
+  useAuthStore.setState({ jwt });
+  await AsyncStorage.setItem(cardUnreadKey('https://notice.test', email), JSON.stringify({ baseline: '2020-01-01T00:00:00Z', seen: {} }));
+  const cards = [cardFixture({ id: 'review', status: 'review', title: '검수', statusChangedAt: '2026-01-02T00:00:00Z' }),
+    cardFixture({ id: 'running', status: 'running', title: '진행', statusChangedAt: '2026-01-01T00:00:00Z' })];
+  mockApi.listCards.mockResolvedValue({ cards });
+  let unreadIds: ReadonlySet<string> = new Set();
+  function CaptureUnread() { unreadIds = usePersistentSessionHost().cardDesk.unreadIds; return null; }
+  const view = render(<PersistentSessionProvider><Capture /><CaptureUnread /><PersistentSessionScreen onHome={jest.fn()} /></PersistentSessionProvider>);
   act(() => {
-    store.getState().open({ session_id: 'pas-focus', persistent: true } as any);
-    useSessionStore.getState().applyPersistentReport('pas-focus', reportReviewEntries.slice(0, 2));
+    store.getState().open({ session_id: 'pas-notice', persistent: true } as any);
+    const request = useChatStore.getState().beginPersistentDisplaySettingsLoad('pas-notice');
+    useChatStore.getState().finishPersistentDisplaySettingsLoad('pas-notice', request, { show_character: true, animate_character: false,
+      show_generation_separator: true, show_jev_candidates: true, turn_usage_mode: 'collapsed' });
+    view.getByTestId('persistent-session-screen').props.onLayout();
   });
-  act(() => store.getState().focusReport(reportReviewEntries[1].key));
-  expect(store.getState().pendingReportKey).toBeNull();
-  if (duo) {
-    expect(store.getState().scene).toBe('reports');
-    expect(view.getByTestId('persistent-session-reports-panel')).toBeTruthy();
-    act(() => view.getByTestId('persistent-session-screen').props.onLayout());
-    const body = view.getByTestId('persistent-body-probe', { includeHiddenElements: true });
-    act(() => body.props.onComposerLayout({ x: 0, y: 500, width: 350, height: 76 }, { x: 0, y: 20, width: 350, height: 56 }));
-    const entry = view.getByTestId(`report-list-entry-${reportReviewEntries[1].key}`);
-    act(() => entry.props.onLayout({ nativeEvent: { layout: { y: 620, height: 250 } } }));
-    expect(scrollTo).toHaveBeenCalledWith({ y: 620, animated: false });
-  } else {
-    act(() => view.getByTestId('persistent-session-screen').props.onLayout());
-    const body = view.getByTestId('persistent-body-probe');
-    act(() => body.props.onComposerLayout({ x: 0, y: 500, width: 350, height: 76 }, { x: 0, y: 20, width: 350, height: 56 }));
-    expect(body.props.reportView.props.index).toBe(1);
-  }
-  view.unmount();
-  measure.mockRestore();
-  scrollTo.mockRestore();
+  act(() => view.getByTestId('persistent-body-probe').props.onComposerLayout({ x: 0, y: 644, width: 480, height: 76 }, { x: 0, y: 20, width: 480, height: 56 }));
+  await waitFor(() => expect(view.getByTestId('persistent-card-notice')).toBeTruthy());
+  await waitFor(() => expect(view.getByText('새 변경 2건')).toBeTruthy());
+  expect(view.queryByTestId('report-deck')).toBeNull();
+  expect(view.queryByTestId('persistent-session-duo-reports')).toBeNull();
+  expect(view.getByTestId('persistent-body-probe').props.getReportSendContext).toBeUndefined();
+  fireEvent.press(view.getByTestId('persistent-card-notice'));
+  expect(view.getByTestId('persistent-card-overlay-mock').props.cardId).toBe('running');
+  await waitFor(() => expect(unreadIds.has('running')).toBe(true));
+  const saved = JSON.parse((await AsyncStorage.getItem(cardUnreadKey('https://notice.test', email)))!);
+  expect(saved.seen.running).toBeUndefined();
+  view.unmount(); measure.mockRestore(); dimensions.mockRestore();
+  useAuthStore.setState({ jwt: null });
+  mockApi.listCards.mockResolvedValue({ cards: [] });
 });
 
-test('이미 없는 보고 키는 지우고 PAS에 머문다', () => {
-  mockDevice = 'phone';
-  const view = render(<ScreenHarness />);
-  act(() => {
-    store.getState().open({ session_id: 'pas-missing', persistent: true } as any);
-    useSessionStore.getState().applyPersistentReport('pas-missing', reportReviewEntries.slice(0, 2));
-  });
-  act(() => store.getState().focusReport('missing'));
-  expect(store.getState()).toMatchObject({ pendingReportKey: null, scene: 'conversation', visible: true });
-  view.unmount();
-});
-
-test('보고 진입은 현재 PAS보다 지정된 PAS를 먼저 열고 그 장을 선택한다', async () => {
+test('보고 푸시 진입은 지정된 PAS의 대화를 연다', async () => {
   mockDevice = 'phone';
   useSettingsStore.setState({ serverUrl: 'https://screen.test' });
-  const sessions = [
-    { session_id: 'pas-current', persistent: true, persistent_report: reportReviewEntries.slice(0, 2) },
-    { session_id: 'pas-target', persistent: true, persistent_report: reportReviewEntries.slice(0, 2) },
-  ];
+  const sessions = [{ session_id: 'pas-current', persistent: true }, { session_id: 'pas-target', persistent: true }];
   mockApi.listPersistentSessions.mockResolvedValue({ sessions, create_defaults: null });
-  let openReport: ((sessionId: string, entryKey: string, onOpen: () => void) => void) | null = null;
+  let openReport: ((sessionId: string, onOpen: () => void) => void) | null = null;
   const onOpen = jest.fn();
   const view = render(<PersistentSessionProvider onReportOpenReady={open => { openReport = open; }}>
     <Capture /><PersistentSessionScreen onHome={jest.fn()} />
   </PersistentSessionProvider>);
   act(() => store.getState().open(sessions[0] as any));
-  await act(async () => { openReport!('pas-target', reportReviewEntries[1].key, onOpen); });
+  await act(async () => { openReport!('pas-target', onOpen); });
   await waitFor(() => expect(onOpen).toHaveBeenCalledTimes(1));
-  expect(store.getState()).toMatchObject({ session: { session_id: 'pas-target' }, pendingReportKey: null });
+  expect(store.getState()).toMatchObject({ session: { session_id: 'pas-target' }, scene: 'conversation' });
   view.unmount();
 });
+
+
+
+
+
+
 test('persistent session screen isolates native overlay stacking', () => {
   const view = render(<ScreenHarness />);
   expect(StyleSheet.flatten(view.getByTestId('persistent-session-screen').props.style).isolation).toBe('isolate');
@@ -264,237 +259,15 @@ test('듀오 태블릿은 입력창과 카드 패널에서 바닥 안전 여백�
   view.unmount();
 });
 
-test('phone report deck touch leaves page swipes to the deck and conversation swipes to the scene', () => {
-  mockDevice = 'phone';
-  const measure = jest.spyOn((View as any).prototype, 'measureInWindow').mockImplementation(function(this: any, callback: any) {
-    if (this.props.testID === 'persistent-session-screen') callback(0, 47, 390, 715);
-    else if (this.props.testID === 'persistent-session-conversation') callback(20, 95, 350, 667);
-  });
-  const view = render(<PersistentSessionProvider><Capture /><PersistentSessionScreen onHome={jest.fn()} /></PersistentSessionProvider>);
-  act(() => {
-    store.getState().open({ session_id: 'pas-swipe', display_name: '관제', persistent: true } as any);
-    useSessionStore.getState().applyPersistentReport('pas-swipe', reportReviewEntries);
-  });
-  act(() => view.getByTestId('persistent-session-screen').props.onLayout());
-  const body = view.getByTestId('persistent-body-probe');
-  act(() => body.props.onComposerLayout(
-    { x: 0, y: 560, width: 350, height: 76 },
-    { x: 0, y: 20, width: 350, height: 56 },
-  ));
-  const pager = body.props.reportView as React.ReactElement<{ onDeckTouch?: (active: boolean) => void }> | null;
-  expect(pager).toBeTruthy();
-  expect(pager?.props.onDeckTouch).toEqual(expect.any(Function));
 
-  const screen = view.getByTestId('persistent-session-screen');
-  const touchEvent = (timestamp: number, x: number, previousX: number) => ({
-    nativeEvent: { touches: [{ identifier: 0, pageX: x, pageY: 0 }] },
-    touchHistory: {
-      indexOfSingleActiveTouch: 0,
-      mostRecentTimeStamp: timestamp,
-      numberActiveTouches: 1,
-      touchBank: [{
-        touchActive: true,
-        currentPageX: x,
-        currentPageY: 0,
-        currentTimeStamp: timestamp,
-        previousPageX: previousX,
-        previousPageY: 0,
-        previousTimeStamp: timestamp - 1,
-        startPageX: previousX,
-        startPageY: 0,
-        startTimeStamp: 1,
-      }],
-    },
-  });
-  const beginSwipe = (timestamp: number) => {
-    screen.props.onStartShouldSetResponderCapture(touchEvent(timestamp, 300, 300));
-  };
-  const moveShouldSet = (timestamp: number) => {
-    const event = touchEvent(timestamp, 228, 300);
-    screen.props.onMoveShouldSetResponderCapture(event);
-    return { event, shouldSet: screen.props.onMoveShouldSetResponder(event) };
-  };
 
-  act(() => pager?.props.onDeckTouch?.(true));
-  beginSwipe(1);
-  expect(moveShouldSet(2).shouldSet).toBe(false);
-  act(() => pager?.props.onDeckTouch?.(false));
 
-  beginSwipe(3);
-  const conversationSwipe = moveShouldSet(4);
-  expect(conversationSwipe.shouldSet).toBe(true);
-  screen.props.onResponderGrant(conversationSwipe.event);
-  const released = touchEvent(5, 150, 228);
-  screen.props.onResponderMove(released);
-  act(() => screen.props.onResponderRelease(released));
-  expect(store.getState().scene).toBe('cards');
 
-  view.unmount();
-  measure.mockRestore();
-});
 
-test('card report opens the card directly on iPhone and expands inline on iPad', async () => {
-  const cardReport = { key: 'card_531', kind: 'see' as const, title: '검수 결과', card_numbers: [531], card_id: 'card-531',
-    card_status: 'review', context: '결과를 확인해 주세요.', action: '', options: [], state: 'open' as const, answer: '', updated_at: '2026-10-21T00:00:00Z' };
-  const measure = jest.spyOn((View as any).prototype, 'measureInWindow').mockImplementation(function(this: any, callback: any) {
-    if (this.props.testID === 'persistent-session-screen') callback(0, 47, 390, 715);
-    else if (this.props.testID === 'persistent-session-conversation') callback(20, 95, 350, 667);
-  });
-  mockDevice = 'phone';
-  useSettingsStore.setState({ serverUrl: 'https://screen.test' });
-  const phone = render(<PersistentSessionProvider><Capture /><PersistentSessionScreen onHome={jest.fn()} /></PersistentSessionProvider>);
-  act(() => {
-    store.getState().open({ session_id: 'pas-card-phone', display_name: '관제', persistent: true } as any);
-    useSessionStore.getState().applyPersistentReport('pas-card-phone', [cardReport]);
-  });
-  act(() => phone.getByTestId('persistent-session-screen').props.onLayout());
-  const phoneBody = phone.getByTestId('persistent-body-probe');
-  act(() => phoneBody.props.onComposerLayout({ x: 0, y: 560, width: 350, height: 76 }, { x: 0, y: 20, width: 350, height: 56 }));
-  const phonePager = phone;
-  measurePersistentReports(phonePager);
-  await waitFor(() => expect(phonePager.getByTestId('report-title')).toBeTruthy());
-  fireEvent.press(phonePager.getByTestId('report-title'), { stopPropagation: jest.fn() });
-  await waitFor(() => expect(mockOpenContentLink).toHaveBeenCalledWith('/?card=card-531'));
-  expect(phone.queryByTestId('persistent-session-report-card-sheet')).toBeNull();
-  expect(mockOpenContentLink).toHaveBeenCalledTimes(1);
-  phone.unmount();
 
-  mockDevice = 'tabletLandscape';
-  const dimensions = jest.spyOn(require('react-native'), 'useWindowDimensions').mockReturnValue({ width: 1180, height: 820, scale: 1, fontScale: 1 });
-  const tabletMeasure = jest.spyOn((View as any).prototype, 'measureInWindow').mockImplementation(function(this: any, callback: any) {
-    if (this.props.testID === 'persistent-session-screen') callback(0, 24, 1180, 796);
-    else if (this.props.testID === 'persistent-session-conversation') callback(350, 100, 480, 720);
-  });
-  const tablet = render(<PersistentSessionProvider><Capture /><PersistentSessionScreen onHome={jest.fn()} /></PersistentSessionProvider>);
-  act(() => {
-    store.getState().open({ session_id: 'pas-card-tablet', display_name: '관제', persistent: true } as any);
-    useSessionStore.getState().applyPersistentReport('pas-card-tablet', [cardReport]);
-  });
-  act(() => tablet.getByTestId('persistent-session-screen').props.onLayout());
-  const tabletBody = tablet.getByTestId('persistent-body-probe');
-  act(() => tabletBody.props.onComposerLayout({ x: 0, y: 560, width: 480, height: 76 }, { x: 0, y: 20, width: 480, height: 56 }));
-  const tabletPager = tablet;
-  measurePersistentReports(tabletPager);
-  await waitFor(() => expect(tabletPager.getByTestId('report-title')).toBeTruthy());
-  fireEvent.press(tabletPager.getByTestId('report-title'));
-  await waitFor(() => expect(tabletPager.getByTestId('persistent-report-card-expansion-card_531')).toBeTruthy());
-  expect(tablet.queryByTestId('persistent-session-report-card-sheet')).toBeNull();
-  tablet.unmount();
-  tabletMeasure.mockRestore(); dimensions.mockRestore(); measure.mockRestore();
-});
 
-test('phone report resolves a single card number and navigates directly without a sheet', async () => {
-  mockDevice = 'phone';
-  useSettingsStore.setState({ serverUrl: 'https://screen.test' });
-  mockApi.listCards.mockResolvedValue({ cards: [cardFixture({ id: 'card-531', number: 531 })] });
-  const measure = jest.spyOn((View as any).prototype, 'measureInWindow').mockImplementation(function(this: any, callback: any) {
-    if (this.props.testID === 'persistent-session-screen') callback(0, 47, 390, 715);
-    else if (this.props.testID === 'persistent-session-conversation') callback(20, 95, 350, 667);
-  });
-  const report = { key: 'card_531', kind: 'see' as const, title: '검수 결과', card_numbers: [531],
-    card_status: 'review', context: '결과를 확인해 주세요.', action: '', options: [], state: 'open' as const, answer: '', updated_at: 'now' };
-  const onOpenPhoneCard = jest.fn();
-  const view = render(<PersistentSessionProvider><Capture /><PersistentSessionScreen onHome={jest.fn()} onOpenPhoneCard={onOpenPhoneCard} /></PersistentSessionProvider>);
-  act(() => {
-    store.getState().open({ session_id: 'pas-card-number', display_name: '관제', persistent: true } as any);
-    useSessionStore.getState().applyPersistentReport('pas-card-number', [report]);
-  });
-  act(() => view.getByTestId('persistent-session-screen').props.onLayout());
-  act(() => view.getByTestId('persistent-body-probe').props.onComposerLayout(
-    { x: 0, y: 560, width: 350, height: 76 }, { x: 0, y: 20, width: 350, height: 56 }));
-  measurePersistentReports(view);
-  await waitFor(() => expect(view.getByTestId('report-title')).toBeTruthy());
-  fireEvent.press(view.getByTestId('report-title'), { stopPropagation: jest.fn() });
-  await waitFor(() => expect(onOpenPhoneCard).toHaveBeenCalledWith('card-531'));
-  expect(mockApi.listCards).toHaveBeenCalledWith(undefined, { includeCompleted: true });
-  expect(view.queryByTestId('persistent-session-report-card-sheet')).toBeNull();
-  expect(mockOpenContentLink).not.toHaveBeenCalled();
-  view.unmount();
-  measure.mockRestore();
-});
 
-test('blocked phone report still opens the card directly without a sheet', async () => {
-  mockDevice = 'phone';
-  useSettingsStore.setState({ serverUrl: 'https://screen.test' });
-  const measure = jest.spyOn((View as any).prototype, 'measureInWindow').mockImplementation(function(this: any, callback: any) {
-    if (this.props.testID === 'persistent-session-screen') callback(0, 47, 390, 715);
-    else if (this.props.testID === 'persistent-session-conversation') callback(20, 95, 350, 667);
-  });
-  const blockedReport = { key: 'card_blocked', kind: 'see' as const, title: '막힌 카드', card_numbers: [531], card_id: 'card-531',
-    card_status: 'blocked', context: '진행할 수 없습니다.', action: '', options: [], state: 'open' as const, answer: '', updated_at: 'now' };
-  const view = render(<PersistentSessionProvider><Capture /><PersistentSessionScreen onHome={jest.fn()} /></PersistentSessionProvider>);
-  act(() => {
-    store.getState().open({ session_id: 'pas-blocked-phone', display_name: '관제', persistent: true } as any);
-    useSessionStore.getState().applyPersistentReport('pas-blocked-phone', [blockedReport]);
-  });
-  act(() => view.getByTestId('persistent-session-screen').props.onLayout());
-  act(() => view.getByTestId('persistent-body-probe').props.onComposerLayout(
-    { x: 0, y: 560, width: 350, height: 76 }, { x: 0, y: 20, width: 350, height: 56 }));
-  measurePersistentReports(view);
-  await waitFor(() => expect(view.getByTestId('report-title')).toBeTruthy());
-  fireEvent.press(view.getByTestId('report-title'), { stopPropagation: jest.fn() });
-  await waitFor(() => expect(mockOpenContentLink).toHaveBeenCalledWith('/?card=card-531'));
-  expect(view.queryByTestId('persistent-session-report-card-sheet')).toBeNull();
-  view.unmount();
-  measure.mockRestore();
-});
 
-test('iOS keyboard padding moves the expanded bubble inline without replacing its focused TextInput', async () => {
-  mockDevice = 'tabletLandscape';
-  mockKeyboardLayout = true;
-  const dimensions = jest.spyOn(require('react-native'), 'useWindowDimensions').mockReturnValue({ width: 1180, height: 820, scale: 1, fontScale: 1 });
-  const listeners = new Map<string, Set<(event: any) => void>>();
-  const keyboard = jest.spyOn(Keyboard, 'addListener').mockImplementation((name, callback) => {
-    const callbacks = listeners.get(name) ?? new Set(); callbacks.add(callback); listeners.set(name, callbacks);
-    return { remove: () => { callbacks.delete(callback); } } as ReturnType<typeof Keyboard.addListener>;
-  });
-  const measure = jest.spyOn((View as any).prototype, 'measureInWindow').mockImplementation(function(this: any, callback: any) {
-    if (this.props.testID === 'persistent-session-screen') callback(0, 24, 1180, 796);
-    else if (['persistent-session-conversation', 'persistent-keyboard-probe'].includes(this.props.testID)) callback(350, 100, 480, 720);
-  });
-  const scrollToEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd').mockImplementation(() => {});
-  useSettingsStore.setState({ serverUrl: 'https://screen.test' });
-  const view = render(<ScreenHarness />);
-  const sessionId = 'pas-keyboard-card';
-  act(() => {
-    store.getState().open({ session_id: sessionId, persistent: true } as any);
-    useSessionStore.getState().applyPersistentReport(sessionId, [{ key: 'card_keyboard', kind: 'see', title: '검수 결과',
-      card_id: 'card-531', card_status: 'review', card_numbers: [531], context: '확인해 주세요.', action: '', options: [], state: 'open', answer: '', updated_at: 'now' }]);
-    const request = useChatStore.getState().beginPersistentDisplaySettingsLoad(sessionId);
-    useChatStore.getState().finishPersistentDisplaySettingsLoad(sessionId, request, { show_character: true, animate_character: false,
-      show_generation_separator: true, show_jev_candidates: true, turn_usage_mode: 'collapsed' });
-    view.getByTestId('persistent-session-screen').props.onLayout();
-  });
-  fireEvent(view.getByTestId('persistent-keyboard-probe'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 480, height: 720 } } });
-  act(() => view.getByTestId('persistent-body-probe').props.onComposerLayout(
-    { x: 0, y: 644, width: 480, height: 76 }, { x: 0, y: 20, width: 480, height: 56 }));
-  expect(view.getByTestId('persistent-session-report-bubble-seat', { includeHiddenElements: true })).toBeTruthy();
-  measurePersistentReports(view, { width: 318 });
-  fireEvent.press(view.getByTestId('report-title'));
-  await waitFor(() => expect(view.getByPlaceholderText('커멘트')).toBeTruthy());
-  const input = view.getByPlaceholderText('커멘트');
-  fireEvent(input, 'focus');
-  fireEvent.changeText(input, '키보드가 떠도 유지되는 커멘트');
-  act(() => {
-    for (const callback of listeners.get(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow') ?? []) callback({
-      duration: 250, easing: 'keyboard', isEventFromThisApp: true,
-      endCoordinates: { screenX: 0, screenY: 422, width: 1180, height: 398 },
-    });
-  });
-  expect(StyleSheet.flatten(view.getByTestId('persistent-keyboard-probe').props.style).paddingBottom).toBe(398);
-  expect(view.getByTestId('persistent-body-probe').props.reportView).toBeTruthy();
-  // A width change also goes through the real pager measurement path.
-  measurePersistentReports(view, { width: 480, readingHeight: 1000 });
-  const after = view.getByPlaceholderText('커멘트');
-  expect(after === input).toBe(true);
-  expect(after.props.value).toBe('키보드가 떠도 유지되는 커멘트');
-  expect(view.getByTestId('report-title').props.accessibilityState.expanded).toBe(true);
-  const deck = StyleSheet.flatten(view.getByTestId('report-deck').props.style);
-  expect(deck.maxHeight).toBeLessThan(422 - 100);
-  expect(within(view.getByTestId('report-scroll')).getByTestId('card-comment-composer')).toBeTruthy();
-  await waitFor(() => expect(scrollToEnd).toHaveBeenCalled());
-  view.unmount(); scrollToEnd.mockRestore(); measure.mockRestore(); keyboard.mockRestore(); dimensions.mockRestore();
-});
 
 test('열 크기가 같은 x 이동도 다시 실측해 몸 하단과 선 접점을 유지한다', () => {
   mockDevice = 'tabletLandscape';
@@ -512,14 +285,12 @@ test('열 크기가 같은 x 이동도 다시 실측해 몸 하단과 선 접점
   });
   act(() => view.getByTestId('persistent-session-screen').props.onLayout());
   const body = view.getByTestId('persistent-body-probe');
-  expect(body.props.reportView).toBeNull(); // No provisional band before composer/layout measurement.
   act(() => body.props.onComposerLayout(
     { x: 0, y: 644, width: 480, height: 76 },
     { x: 0, y: 20, width: 480, height: 56 },
   ));
   const before = StyleSheet.flatten(view.getByTestId('persistent-session-character-seat').props.style);
   const line = StyleSheet.flatten(view.getByTestId('persistent-session-baseline').props.style);
-  act(() => useSessionStore.getState().applyPersistentReport('pas-1', reportReviewEntries));
   const bubble = view.getByTestId('persistent-session-report-bubble-seat', { includeHiddenElements: true });
   const character = view.getByTestId('persistent-session-character-seat');
   // Native pointerEvents=none portrait cannot own the report's hit frame.
@@ -531,7 +302,6 @@ test('열 크기가 같은 x 이동도 다시 실측해 몸 하단과 선 접점
   // Compare identity as a boolean: printing a React tree on failure is unbounded.
   expect(hostParent(bubble) === hostParent(character)).toBe(true);
   expect(character.props.pointerEvents).toBe('none');
-  expect(body.props.reportView).toBeNull();
   expect(StyleSheet.flatten(bubble.props.style).width).toBe(318);
   expect(before.width).toBe(152);
   expect(line.top).toBe(795);
@@ -588,108 +358,9 @@ test('입력 줄과 대기 첨부가 anchor 안에서 늘어나도 캐릭터 기
   view.unmount(); measure.mockRestore(); dimensions.mockRestore();
 });
 
-test('태블릿 인라인 보고 장은 입력창 레이아웃과 키보드 겹침에 맞춰 안정적으로 제한된다', async () => {
-  mockDevice = 'tabletLandscape';
-  useSettingsStore.setState({ serverUrl: 'https://screen.test' });
-  const dimensions = jest.spyOn(require('react-native'), 'useWindowDimensions').mockReturnValue({ width: 951, height: 669, scale: 1, fontScale: 1 });
-  const measure = jest.spyOn((View as any).prototype, 'measureInWindow').mockImplementation(function(this: any, callback: any) {
-    if (this.props.testID === 'persistent-session-screen') callback(0, 24, 951, 669);
-    else if (this.props.testID === 'persistent-session-conversation') callback(350, 100, 480, 569);
-  });
-  const view = render(<PersistentSessionProvider><Capture /><PersistentSessionScreen onHome={jest.fn()} /></PersistentSessionProvider>);
-  const sessionId = 'pas-inline-card';
-  const report: PersistentReportEntry = { key: 'card_531', kind: 'see', title: '검수 결과', card_id: 'card-531',
-    card_numbers: [531], context: '확인해 주세요.', action: '', options: [], state: 'open', answer: '', updated_at: 'now' };
-  act(() => {
-    store.getState().open({ session_id: sessionId, display_name: '관제', persistent: true } as any);
-    useSessionStore.getState().applyPersistentReport(sessionId, [report]);
-    const request = useChatStore.getState().beginPersistentDisplaySettingsLoad(sessionId);
-    useChatStore.getState().finishPersistentDisplaySettingsLoad(sessionId, request, {
-      show_character: true, animate_character: false, show_generation_separator: true, show_jev_candidates: true, turn_usage_mode: 'collapsed',
-    });
-    view.getByTestId('persistent-session-screen').props.onLayout();
-  });
-  const body = view.getByTestId('persistent-body-probe');
-  const reportLayout = (anchorY: number) => act(() => body.props.onComposerLayout(
-    { x: 0, y: anchorY, width: 480, height: 76 }, { x: 0, y: 20, width: 480, height: 56 },
-  ));
-  reportLayout(450);
-  expect(view.queryByTestId('persistent-session-report-bubble-seat', { includeHiddenElements: true })).toBeNull();
-  expect(view.getByTestId('persistent-session-report-inline-seat', { includeHiddenElements: true })).toBeTruthy();
-  expect(view.getByTestId('persistent-session-character-seat')).toBeTruthy();
-  measurePersistentReports(view, { width: 480, readingHeight: 100 });
-  fireEvent.press(view.getAllByTestId('report-title')[0]);
-  await waitFor(() => expect(view.getByTestId('persistent-report-card-expansion-card_531')).toBeTruthy());
 
-  const beforeLine = StyleSheet.flatten(view.getByTestId('persistent-session-baseline').props.style).top;
-  const beforeCharacter = StyleSheet.flatten(view.getByTestId('persistent-session-character-seat').props.style).top;
-  const beforeDeck = StyleSheet.flatten(view.getByTestId('report-deck').props.style).maxHeight;
-  const bandMargin = renderHook(() => useTokens()).result.current.uiSpacing.sm;
-  expect(beforeDeck + bandMargin * 2).toBe(569 - 76);
 
-  reportLayout(480);
-  expect(StyleSheet.flatten(view.getByTestId('report-deck').props.style).maxHeight).toBe(beforeDeck);
-  expect(StyleSheet.flatten(view.getByTestId('persistent-session-baseline').props.style).top).toBe(beforeLine);
-  expect(StyleSheet.flatten(view.getByTestId('persistent-session-character-seat').props.style).top).toBe(beforeCharacter);
 
-  act(() => body.props.onKeyboardOverlapChange(110));
-  expect(StyleSheet.flatten(view.getByTestId('report-deck').props.style).maxHeight).toBe(beforeDeck - 110);
-  expect(StyleSheet.flatten(view.getByTestId('persistent-session-baseline').props.style).top).toBe(beforeLine - 110);
-  view.unmount(); measure.mockRestore(); dimensions.mockRestore();
-});
-
-test('아이패드 띠는 판을 다루는 동안 줄지 않고 판 밖 터치가 시작되면 지금 장 높이가 된다', () => {
-  mockDevice = 'tabletLandscape';
-  useSettingsStore.setState({ serverUrl: 'https://screen.test' });
-  const dimensions = jest.spyOn(require('react-native'), 'useWindowDimensions').mockReturnValue({ width: 1180, height: 820, scale: 1, fontScale: 1 });
-  const measure = jest.spyOn((View as any).prototype, 'measureInWindow').mockImplementation(function(this: any, callback: any) {
-    if (this.props.testID === 'persistent-session-screen') callback(0, 24, 1180, 796);
-    else if (this.props.testID === 'persistent-session-conversation') callback(350, 100, 480, 720);
-  });
-  // fireEvent은 마지막으로 render한 트리에만 이벤트를 보내므로 토큰 훅을 화면보다 먼저 읽는다.
-  const md = renderHook(() => useTokens()).result.current.uiSpacing.md;
-  const view = render(<PersistentSessionProvider><Capture /><PersistentSessionScreen onHome={jest.fn()} /></PersistentSessionProvider>);
-  const sessionId = 'pas-band-hold';
-  const longReport: PersistentReportEntry = { key: 'cq_long', kind: 'ask', title: '긴 질문', card_numbers: [], context: '긴 질문 내용', action: '', options: ['응'], state: 'open', answer: '', updated_at: 'long' };
-  const shortReport: PersistentReportEntry = { key: 'card_short', kind: 'see', title: '한 줄 검수', card_numbers: [], context: '짧음', action: '', options: [], state: 'open', answer: '', updated_at: 'short' };
-  act(() => {
-    store.getState().open({ session_id: sessionId, display_name: '관제', persistent: true } as any);
-    useSessionStore.getState().applyPersistentReport(sessionId, [longReport, shortReport]);
-    const request = useChatStore.getState().beginPersistentDisplaySettingsLoad(sessionId);
-    useChatStore.getState().finishPersistentDisplaySettingsLoad(sessionId, request, {
-      show_character: false, animate_character: false, show_generation_separator: true, show_jev_candidates: true, turn_usage_mode: 'collapsed',
-    });
-    view.getByTestId('persistent-session-screen').props.onLayout();
-  });
-  const body = view.getByTestId('persistent-body-probe');
-  act(() => body.props.onComposerLayout({ x: 0, y: 600, width: 480, height: 76 }, { x: 0, y: 20, width: 480, height: 56 }));
-  const track = view.getByTestId('report-track', { includeHiddenElements: true });
-  fireEvent(track, 'layout', { nativeEvent: { layout: { width: 480 } } });
-  const readingHeights: Record<string, number> = { cq_long: 300, card_short: 40 };
-  for (const sheet of view.getAllByTestId(/^report-sheet-/, { includeHiddenElements: true })) {
-    const key = String(sheet.props.testID).replace('report-sheet-', '');
-    fireEvent(sheet.findByProps({ testID: 'report-reading' }), 'layout', { nativeEvent: { layout: { height: readingHeights[key] ?? 0 } } });
-    fireEvent(sheet.findAllByProps({ testID: 'report-footer' })[0], 'layout', { nativeEvent: { layout: { height: 80 } } });
-  }
-  const deck = () => view.getByTestId('report-deck', { includeHiddenElements: true });
-  const height = () => StyleSheet.flatten(view.getByTestId('report-track').props.style).height;
-  expect(height()).toBe(300 + md + 80);
-  // 판 안 터치로 다루기를 시작하고 트랙을 넘기면 짧은 장으로 넘어가도 판이 줄지 않는다.
-  fireEvent(deck(), 'touchStart');
-  fireEvent(track, 'scroll', { nativeEvent: { contentOffset: { x: 480 } } });
-  expect(height()).toBe(300 + md + 80);
-  // 손을 떼도 다루기는 판 밖 터치가 시작될 때까지 이어진다.
-  fireEvent(deck(), 'touchEnd');
-  expect(height()).toBe(300 + md + 80);
-  fireEvent(view.getByTestId('persistent-session-screen'), 'touchStart');
-  expect(height()).toBe(40 + md + 80);
-  // 짧은 장을 보는 채로 다시 판 안에서 다루면 긴 장으로 넘길 때 그만큼 자란다.
-  fireEvent(deck(), 'touchStart');
-  fireEvent(track, 'scroll', { nativeEvent: { contentOffset: { x: 0 } } });
-  expect(height()).toBe(300 + md + 80);
-  fireEvent(deck(), 'touchEnd');
-  view.unmount(); measure.mockRestore(); dimensions.mockRestore();
-});
 
 test.each([
   [true, 'account-off-outline', '캐릭터 숨기기'],
@@ -1155,97 +826,9 @@ test('태블릿 대화 장면의 PAS 카드 오버레이는 카드 목록 없이
   addEventListener.mockRestore();
 });
 
-test('듀오 태블릿의 보고 장면은 대화 자리와 키보드 위를 덮고 목록에서 카드를 연다', async () => {
-  mockDevice = 'tabletLandscape';
-  useSettingsStore.setState({ serverUrl: 'https://screen.example' });
-  const reportCardEntry = { ...reportReviewEntries[2], key: 'card_531', card_numbers: [531], title: '결과 카드' };
-  mockApi.listCards.mockResolvedValue({ cards: [{ id: 'card-531', number: 531 }] } as any);
-  const measure = jest.spyOn((View as any).prototype, 'measureInWindow').mockImplementation(function(this: any, callback: any) {
-    if (this.props.testID === 'persistent-session-screen') callback(0, 24, 867, 621);
-    else if (this.props.testID === 'persistent-session-conversation') callback(200, 24, 400, 621);
-  });
-  const view = render(<SafeAreaInsetsContext.Provider value={{ top: 24, bottom: 24, left: 0, right: 84 }}>
-    <DuoSideBandContext.Provider value><NavigationContainer><ScreenHarness /></NavigationContainer></DuoSideBandContext.Provider>
-  </SafeAreaInsetsContext.Provider>);
-  act(() => {
-    store.getState().open({ session_id: 'pas-report-duo', persistent: true } as any);
-    useSessionStore.getState().applyPersistentReport('pas-report-duo', [reportCardEntry]);
-    view.getByTestId('persistent-session-screen').props.onLayout();
-  });
-  const body = view.getByTestId('persistent-body-probe');
-  act(() => body.props.onComposerLayout({ x: 0, y: 500, width: 400, height: 76 }, { x: 0, y: 20, width: 400, height: 56 }));
-  expect(body.props.reportView).toBeNull();
-  expect(body.props.getReportSendContext('일반 메시지', null)).toEqual({});
-  expect(view.queryByTestId('persistent-session-report-inline-seat', { includeHiddenElements: true })).toBeNull();
-  expect(view.getByTestId('persistent-session-duo-reports').props.accessibilityState.disabled).toBe(false);
-  expect(view.getByTestId('persistent-session-duo-reports-badge').props.children).toBe(1);
-  fireEvent.press(view.getByTestId('persistent-session-duo-reports'));
-  const before = StyleSheet.flatten(view.getByTestId('persistent-session-reports-cover').props.style);
-  expect(before.top).toBe(StyleSheet.flatten(view.getByTestId('persistent-session-header').props.style).height);
-  expect(before.width).toBe(StyleSheet.flatten(view.getByTestId('persistent-session-conversation').props.style).width);
-  expect(before.left).toBe(StyleSheet.flatten(view.getByTestId('persistent-session-conversation').props.style).left);
-  act(() => body.props.onKeyboardOverlapChange(110));
-  expect(StyleSheet.flatten(view.getByTestId('persistent-session-reports-cover').props.style).height).toBe(before.height - 110);
-  fireEvent.press(view.getByTestId('report-title'));
-  await waitFor(() => expect(store.getState()).toMatchObject({ scene: 'reports', selectedCardId: 'card-531' }));
-  expect(mockApi.listCards).toHaveBeenCalledWith(undefined, { includeCompleted: true });
-  expect(view.getByTestId('persistent-card-overlay-mock').props.sheetTop).toBe(0);
-  fireEvent.press(view.getByTestId('close-card-overlay'));
-  expect(store.getState()).toMatchObject({ scene: 'reports', selectedCardId: null });
-  fireEvent.press(view.getByTestId('persistent-session-duo-tasks'));
-  expect(store.getState().scene).toBe('cards');
-  expect(view.queryByTestId('persistent-session-reports-cover')).toBeNull();
-  view.unmount(); measure.mockRestore();
-});
 
-test('듀오 안쪽 세로는 상단 띠에 헤더와 레일을 놓고 보고 카드에서 카드 상세로 직행한다', () => {
-  mockDevice = 'tabletPortrait';
-  const dimensions = jest.spyOn(require('react-native'), 'useWindowDimensions').mockReturnValue({ width: 669, height: 951, scale: 1, fontScale: 1 });
-  const measure = jest.spyOn((View as any).prototype, 'measureInWindow').mockImplementation(function(this: any, callback: any) {
-    if (this.props.testID === 'persistent-session-screen') callback(0, 82, 669, 869);
-    else if (this.props.testID === 'persistent-session-conversation') callback(0, 168, 669, 783);
-  });
-  const entry = { ...reportReviewEntries[2], key: 'card_531', card_id: 'card-531', card_numbers: [531], title: '결과 카드' };
-  const view = render(<SafeAreaInsetsContext.Provider value={{ top: 82, bottom: 24, left: 0, right: 0 }}>
-    <DuoSideBandContext.Provider value={false}><DuoTopBandContext.Provider value>
-      <NavigationContainer><ScreenHarness /></NavigationContainer>
-    </DuoTopBandContext.Provider></DuoSideBandContext.Provider>
-  </SafeAreaInsetsContext.Provider>);
-  act(() => {
-    store.getState().open({ session_id: 'pas-top-band', persistent: true } as any);
-    useSessionStore.getState().applyPersistentReport('pas-top-band', [entry]);
-    view.getByTestId('persistent-session-screen').props.onLayout();
-  });
-  const header = StyleSheet.flatten(view.getByTestId('persistent-session-header').props.style);
-  expect(header).toMatchObject({ height: 86, paddingTop: 10, paddingRight: 132 });
-  expect(view.getByTestId('persistent-session-safe-area').props.edges).toEqual({ top: 'off', right: 'additive', bottom: 'off', left: 'additive' });
-  expect(view.queryByTestId('persistent-session-tasks')).toBeNull();
-  expect(view.getByTestId('persistent-session-duo-reports')).toBeTruthy();
-  expect(view.getByTestId('persistent-session-duo-tasks')).toBeTruthy();
-  expect(view.getByTestId('persistent-session-duo-reports-badge').props.children).toBe(1);
-  act(() => view.getByTestId('persistent-body-probe').props.onComposerLayout(
-    { x: 0, y: 700, width: 669, height: 76 }, { x: 0, y: 20, width: 669, height: 56 }));
-  expect(view.getByTestId('persistent-body-probe').props.reportView).toBeNull();
-  expect(view.queryByTestId('report-deck')).toBeNull();
-  fireEvent.press(view.getByTestId('persistent-session-duo-reports'));
-  const cover = view.getByTestId('persistent-session-reports-cover');
-  expect(view.getByTestId('report-track').props.horizontal).toBeFalsy();
-  measurePersistentReports(view);
-  fireEvent.press(view.getByTestId('report-title'));
-  expect(store.getState()).toMatchObject({ scene: 'reports', selectedCardId: 'card-531' });
-  expect(view.getByTestId('persistent-card-overlay-mock').props.sheetTop).toBe(86);
-  expect(view.getByTestId('persistent-card-overlay-mock').props.railBand).toBe(true);
-  expect(view.queryByTestId('persistent-session-top-band-rail')).toBeNull();
-  fireEvent.press(view.getByTestId('close-card-overlay'));
-  expect(store.getState()).toMatchObject({ scene: 'reports', selectedCardId: null });
-  expect(view.getByTestId('persistent-session-reports-cover')).toBeTruthy();
-  expect(view.queryByTestId('persistent-session-top-band-rail')).toBeNull();
-  expect(view.getByTestId('persistent-session-duo-band')).toBeTruthy();
-  expect(cover).toBeTruthy();
-  fireEvent.press(view.getByTestId('persistent-session-duo-reports'));
-  expect(view.queryByTestId('persistent-session-reports-cover')).toBeNull();
-  view.unmount(); measure.mockRestore(); dimensions.mockRestore();
-});
+
+
 
 test('듀오 안쪽 세로 카드 장면은 목록을 화면 끝까지 잇고 캡슐 자리만 안쪽 여백으로 비운다', () => {
   mockDevice = 'tabletPortrait';
@@ -1263,14 +846,33 @@ test('듀오 안쪽 세로 카드 장면은 목록을 화면 끝까지 잇고 �
     store.getState().open({ session_id: 'pas-top-band-cards', persistent: true } as any);
     view.getByTestId('persistent-session-screen').props.onLayout();
   });
+  expect(StyleSheet.flatten(view.getByTestId('persistent-session-header').props.style))
+    .toMatchObject({ height: 86, paddingTop: 10, paddingRight: 132 });
+  expect(view.getByTestId('persistent-session-safe-area').props.edges)
+    .toEqual({ top: 'off', right: 'additive', bottom: 'off', left: 'additive' });
   fireEvent.press(view.getByTestId('persistent-session-duo-tasks'));
 
   expect(store.getState().scene).toBe('cards');
   const panel = StyleSheet.flatten(view.getByTestId('persistent-session-card-panel').props.style);
   expect(panel).toMatchObject({ top: 86, maxHeight: 865 });
-  // 캡슐은 더보기 메뉴 + 카드 목록 + 보고 세 항목(높이 168)이고 화면 아래 32에 떠 있다.
-  expect(view.getByTestId('persistent-task-list-mock').props.contentInset).toEqual({ top: 56, bottom: 208 });
+  expect(view.getByTestId('persistent-task-list-mock').props.contentInset).toEqual({ top: 56, bottom: 156 });
+  fireEvent.press(view.getByTestId('choose-card'));
+  expect(view.getByTestId('persistent-card-overlay-mock').props).toMatchObject({ sheetTop: 86, railBand: true });
   view.unmount(); measure.mockRestore(); dimensions.mockRestore();
+});
+
+test('듀오 폰 대화는 레일과 바닥 안전 여백을 중복하지 않는다', () => {
+  mockDevice = 'phone';
+  const view = render(<SafeAreaInsetsContext.Provider value={{ top: 24, bottom: 24, left: 0, right: 84 }}>
+    <DuoSideBandContext.Provider value><PhoneRailModeContext.Provider value>
+      <NavigationContainer><ScreenHarness /></NavigationContainer>
+    </PhoneRailModeContext.Provider></DuoSideBandContext.Provider>
+  </SafeAreaInsetsContext.Provider>);
+  act(() => store.getState().open({ session_id: 'pas-duo-phone', persistent: true } as any));
+  expect(view.getByTestId('persistent-session-safe-area').props.edges)
+    .toEqual({ top: 'additive', bottom: 'off', left: 'additive', right: 'off' });
+  expect(view.getByTestId('persistent-body-probe').props.minimumBottomPadding).toBe(0);
+  view.unmount();
 });
 
 test('듀오 안쪽 세로 주간 사용량 열도 카드 목록을 캡슐 뒤까지 잇는다', () => {
@@ -1302,138 +904,10 @@ test('듀오 안쪽 세로 주간 사용량 열도 카드 목록을 캡슐 뒤�
     top: 142,
     bottom: 0,
   });
-  // 사용량이 붙으면 캡슐은 더보기 + 사용량 + 카드 목록 + 보고 네 항목(높이 220)이 된다.
-  expect(view.getByTestId('persistent-task-list-mock').props.contentInset).toEqual({ top: 0, bottom: 260 });
+  expect(view.getByTestId('persistent-task-list-mock').props.contentInset).toEqual({ top: 0, bottom: 208 });
   view.unmount(); measure.mockRestore(); dimensions.mockRestore();
   useAuthStore.setState({ jwt: null });
   useSettingsStore.setState({ serverUrl: '', persistentSessionDevicePrefs: {} } as never);
   if (originalIsPad) Object.defineProperty(Platform, 'isPad', originalIsPad);
   else Reflect.deleteProperty(Platform, 'isPad');
-});
-
-test('듀오 안쪽 세로는 보고가 없으면 보고 레일 버튼을 비활성화한다', () => {
-  mockDevice = 'tabletPortrait';
-  const view = render(<SafeAreaInsetsContext.Provider value={{ top: 82, bottom: 24, left: 0, right: 0 }}>
-    <DuoSideBandContext.Provider value={false}><DuoTopBandContext.Provider value>
-      <NavigationContainer><ScreenHarness /></NavigationContainer>
-    </DuoTopBandContext.Provider></DuoSideBandContext.Provider>
-  </SafeAreaInsetsContext.Provider>);
-  act(() => store.getState().open({ session_id: 'pas-top-band-empty', persistent: true } as any));
-  expect(view.getByTestId('persistent-session-duo-reports').props.accessibilityState.disabled).toBe(true);
-  view.unmount();
-});
-
-
-test('듀오 폰은 보고를 별도 판에 표시하고 보고가 없어지면 대화로 돌아온다', () => {
-  mockDevice = 'phone';
-  const measure = jest.spyOn((View as any).prototype, 'measureInWindow').mockImplementation(function(this: any, callback: any) {
-    if (this.props.testID === 'persistent-session-screen') callback(0, 24, 382, 630);
-    else if (this.props.testID === 'persistent-session-conversation') callback(20, 24, 342, 630);
-  });
-  const view = render(<SafeAreaInsetsContext.Provider value={{ top: 24, bottom: 24, left: 0, right: 84 }}>
-    <DuoSideBandContext.Provider value><PhoneRailModeContext.Provider value><NavigationContainer><ScreenHarness /></NavigationContainer></PhoneRailModeContext.Provider></DuoSideBandContext.Provider>
-  </SafeAreaInsetsContext.Provider>);
-  act(() => {
-    store.getState().open({ session_id: 'pas-report-phone', persistent: true } as any);
-    useSessionStore.getState().applyPersistentReport('pas-report-phone', reportReviewEntries.slice(0, 2));
-    view.getByTestId('persistent-session-screen').props.onLayout();
-  });
-  const body = view.getByTestId('persistent-body-probe');
-  expect(view.getByTestId('persistent-session-safe-area').props.edges).toEqual({
-    top: 'additive', bottom: 'off', left: 'additive', right: 'off',
-  });
-  expect(body.props.minimumBottomPadding).toBe(0);
-  act(() => body.props.onComposerLayout({ x: 0, y: 500, width: 342, height: 76 }, { x: 0, y: 20, width: 342, height: 56 }));
-  expect(body.props.reportView).toBeNull();
-  expect(body.props.getReportSendContext('일반 입력', null)).toEqual({});
-  expect(body.props.getReportSendContext('선택', { key: 'app', option: '선택', text: '선택' }).contextItems[0].key).toBe('persistent_report_reply');
-  expect(store.getState()).toMatchObject({ reportCount: 2, hasReports: true });
-  act(() => store.getState().open({ session_id: 'pas-report-phone', persistent: true } as any));
-  expect(store.getState()).toMatchObject({ reportCount: 2, hasReports: true });
-  act(() => store.getState().toggleReports());
-  expect(view.getByTestId('persistent-session-reports-panel')).toBeTruthy();
-  expect(StyleSheet.flatten(view.getByTestId('persistent-session-reports-panel').props.style)).toMatchObject({ top: 56, paddingBottom: 0 });
-  expect(StyleSheet.flatten(view.getByTestId('report-deck').props.style).maxHeight).toBe(574);
-  expect(StyleSheet.flatten(view.getByTestId('report-deck').props.style).marginBottom).toBe(0);
-  expect(view.getAllByTestId(/^report-sheet-/)).toHaveLength(2);
-  expect(view.getByTestId('report-track').props.horizontal).toBeFalsy();
-  expect(view.getByTestId('report-track').props.pagingEnabled).toBeFalsy();
-  expect(view.queryByTestId('report-page')).toBeNull();
-  expect(view.queryByTestId('report-nav')).toBeNull();
-  expect(view.getByTestId('persistent-session-conversation', { includeHiddenElements: true }).props.pointerEvents).toBe('none');
-  expect(body.props.getReportSendContext('일반 입력', null).contextItems[0].key).toBe('persistent_report_visible');
-  act(() => useSessionStore.getState().applyPersistentReport('pas-report-phone', []));
-  expect(store.getState()).toMatchObject({ scene: 'conversation', reportCount: 0, hasReports: false });
-  expect(view.queryByTestId('persistent-session-reports-panel')).toBeNull();
-  view.unmount(); measure.mockRestore();
-});
-
-
-test('마지막 보고를 완료하면 실행 취소가 끝날 때까지 보고 장면을 유지한다', async () => {
-  mockDevice = 'tabletLandscape';
-  useSettingsStore.setState({ serverUrl: 'https://screen.test' });
-  const measure = jest.spyOn((View as any).prototype, 'measureInWindow').mockImplementation(function(this: any, callback: any) {
-    if (this.props.testID === 'persistent-session-screen') callback(0, 24, 867, 621);
-    else if (this.props.testID === 'persistent-session-conversation') callback(200, 24, 480, 621);
-  });
-  const view = render(<SafeAreaInsetsContext.Provider value={{ top: 24, bottom: 24, left: 0, right: 84 }}>
-    <DuoSideBandContext.Provider value><NavigationContainer><ScreenHarness /></NavigationContainer></DuoSideBandContext.Provider>
-  </SafeAreaInsetsContext.Provider>);
-  const entry = { key: 'card_531', kind: 'see' as const, title: '검수 결과', card_id: 'card-531', card_status: 'review',
-    card_numbers: [531], context: '확인해 주세요.', action: '', options: [], state: 'open' as const, answer: '', updated_at: 'now' };
-  act(() => {
-    store.getState().open({ session_id: 'pas-completion-duo', persistent: true } as any);
-    useSessionStore.getState().applyPersistentReport('pas-completion-duo', [entry]);
-    view.getByTestId('persistent-session-screen').props.onLayout();
-  });
-  act(() => view.getByTestId('persistent-body-probe').props.onComposerLayout(
-    { x: 0, y: 500, width: 480, height: 76 }, { x: 0, y: 20, width: 480, height: 56 }));
-  fireEvent.press(view.getByTestId('persistent-session-duo-reports'));
-  measurePersistentReports(view);
-  jest.useFakeTimers();
-  await act(async () => { fireEvent.press(view.getByText('완료')); });
-  expect(store.getState()).toMatchObject({ scene: 'reports', reportCount: 0, hasReports: true });
-  expect(view.getByTestId('report-undo')).toBeTruthy();
-  expect(view.queryByTestId('persistent-session-duo-reports-badge')).toBeNull();
-  act(() => { jest.advanceTimersByTime(5000); });
-  expect(store.getState()).toMatchObject({ scene: 'conversation', reportCount: 0, hasReports: false });
-  expect(view.getByTestId('persistent-session-duo-reports').props.accessibilityState.disabled).toBe(true);
-  jest.useRealTimers();
-  view.unmount(); measure.mockRestore();
-});
-
-// 카드 #1871: 폰의 보고 창은 내비게이터 화면이다. 여는 길(onOpenPhoneReportWindow)이 없으면 겹침 상태를 켜지 않아야 뒤로 가기가 삼켜지지 않는다.
-test.each([true, false])('폰의 「보고 창 열기」는 겹침 상태를 켜지 않고, 여는 길이 있으면 그 안건으로 연다 (여는 길 있음: %s)', async hasOpener => {
-  const cardReport = { key: 'card_531', kind: 'see' as const, title: '검수 결과', card_numbers: [531], card_id: 'card-531',
-    card_status: 'review', context: '결과를 확인해 주세요.', action: '', options: [], state: 'open' as const, answer: '', updated_at: '2026-10-21T00:00:00Z' };
-  const measure = jest.spyOn((View as any).prototype, 'measureInWindow').mockImplementation(function(this: any, callback: any) {
-    if (this.props.testID === 'persistent-session-screen') callback(0, 47, 390, 715);
-    else if (this.props.testID === 'persistent-session-conversation') callback(20, 95, 350, 667);
-  });
-  const handlers: Array<() => boolean> = [];
-  const addEventListener = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, handler) => {
-    handlers.push(handler as () => boolean);
-    return { remove: jest.fn() } as any;
-  });
-  mockDevice = 'phone';
-  useSettingsStore.setState({ serverUrl: 'https://screen.test' });
-  const onOpenPhoneReportWindow = jest.fn();
-  const view = render(<PersistentSessionProvider><Capture />
-    <PersistentSessionScreen onHome={jest.fn()} onOpenPhoneReportWindow={hasOpener ? onOpenPhoneReportWindow : undefined} /></PersistentSessionProvider>);
-  act(() => {
-    store.getState().open({ session_id: 'pas-card-phone', display_name: '관제', persistent: true } as any);
-    useSessionStore.getState().applyPersistentReport('pas-card-phone', [cardReport]);
-  });
-  act(() => view.getByTestId('persistent-session-screen').props.onLayout());
-  act(() => view.getByTestId('persistent-body-probe').props.onComposerLayout({ x: 0, y: 560, width: 350, height: 76 }, { x: 0, y: 20, width: 350, height: 56 }));
-  measurePersistentReports(view);
-  await waitFor(() => expect(view.getByTestId('report-window-open')).toBeTruthy());
-  fireEvent.press(view.getByTestId('report-window-open'), { stopPropagation: jest.fn() });
-  if (hasOpener) expect(onOpenPhoneReportWindow).toHaveBeenCalledWith('card-531');
-  let handled = true;
-  act(() => { handled = handlers[handlers.length - 1](); });
-  expect(handled).toBe(false);
-  view.unmount();
-  addEventListener.mockRestore();
-  measure.mockRestore();
 });

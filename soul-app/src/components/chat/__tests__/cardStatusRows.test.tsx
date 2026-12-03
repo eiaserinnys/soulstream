@@ -18,7 +18,7 @@ const row = (id: string, status: string, title: string) => ({ id, type: 'report_
 test('PAS만 카드 상태 줄을 숨기고 질문과 보고 줄은 남긴다', async () => {
   useSettingsStore.setState({ serverUrl: 'https://public.test', serverType: 'soul-server', nodeId: 'node' });
   useSessionStore.setState({ sessions: { one: { agentSessionId: 'one', nodeId: 'node', displayName: '대화', status: 'completed', createdAt: '', updatedAt: '' } } });
-  useChatStore.setState({ eventsBySession: { one: [row('status', 'running', '상태 줄'), row('question', 'question', '질문 줄'), row('report', 'report', '보고 줄')] } });
+  useChatStore.setState({ eventsBySession: { one: [row('status', 'running', '상태 줄'), row('question', 'question', '질문 줄'), { ...row('report', 'report', '보고 줄'), data: { ...row('report', 'report', '보고 줄').data, card_id: null } }] } });
   const screen = render(<ChatBody sessionId="one" active={false} hideCardStatusTimelineRows showSessionAuxiliary={false} />);
   await waitFor(() => expect(screen.getByText('질문 줄')).toBeTruthy());
   expect(screen.getByText('보고 줄')).toBeTruthy();

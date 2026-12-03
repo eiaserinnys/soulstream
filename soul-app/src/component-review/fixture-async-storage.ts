@@ -3,7 +3,7 @@
 const items = new Map<string, string>();
 if (typeof window !== 'undefined' && new URLSearchParams(window.location?.search ?? '').get('sample') === 'screen') {
   items.set('soulstream:card-status-seen:v1:' + JSON.stringify(['https://public-fixture.invalid', 'public-review@example.invalid']),
-    JSON.stringify({ baseline: '2026-01-01T00:00:00Z', seen: {} }));
+    JSON.stringify({ baseline: new URLSearchParams(window.location.search).get('notice') === 'none' ? '2099-01-01T00:00:00Z' : '2026-01-01T00:00:00Z', seen: {} }));
 }
 // A public failure record for the real diagnostics read/copy component.
 if (typeof window !== 'undefined' && new URLSearchParams(window.location?.search ?? '').get('state') === 'diagnostic-record') {

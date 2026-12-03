@@ -5,7 +5,6 @@ from playwright.sync_api import Page
 
 from parity_harness import FRAMES, Run, capture_area, visible
 
-REPORT = "section=persistent&sample=report&safeArea=fixture"
 NEW_SESSION = "section=dialogues&sample=session-create&reasonSample=model&effortSample=1&safeArea=fixture"
 SEARCH = "section=entryShell&safeArea=fixture&searchSample=1"
 
@@ -28,7 +27,6 @@ def open_new_session(page: Page, frame: str, width: int) -> None:
 
 
 AREAS = (
-    ("session-report", REPORT, lambda page, frame, width: page.wait_for_timeout(1500), "report-deck"),
     ("session-new", NEW_SESSION, open_new_session, "succession-selection-effort"),
     ("session-search-results", SEARCH, open_results, "search-message-result"),
 )

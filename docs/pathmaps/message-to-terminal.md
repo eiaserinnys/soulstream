@@ -12,9 +12,9 @@ NDJSON의 init.model과 최종 SUCCESS 결과를 읽는다. output_schema가 있
 
 웹 R2의 판 수신은 `session-types`/`mappers`/`stream-events` → `buildSessionUpdates` → `useSessionStreamCacheSync`의 보고 투영 → `persistentReports`다. SSE는 세션 query hydration barrier와 독립적으로 먼저 판 identity를 기록한다. PAS list 응답은 요청 시작 때의 판 identity가 여전히 같은 경우에만 반영하며, 생략은 보존하고 []는 비운다.
 
-웹은 저장 보고 판을 화면에 그리지 않는다. PAS 화면의 말풍선 자리에는 `PersistentCardNotice`가 카드 상태 변경 알림을 그리고, 누르면 `CardWorkspace` 작업대가 열린다. 판 장의 표시와 답은 앱 보고 화면(아래 R3)이 맡는다.
+웹과 앱은 저장 보고 판을 화면에 그리지 않는다. PAS 화면의 말풍선 자리에는 `PersistentCardNotice`가 카드 상태 변경 알림을 그리고, 누르면 카드 작업대가 열린다. PAS 자체 보고와 카드 질문은 대화 타임라인에서 확인한다.
 
-담당이 카드 질문을 남기면 서버가 그 카드를 시킨 PAS의 판에 `cq_<질문ID>` ask 장을 만들어 기존 metadata 방송으로 내보낸다. 감독 PAS가 없으면 판에는 오르지 않고 휴대폰 알림만 간다. 판에서 그 장에 답하면 서버가 카드 답으로 접수하고 `reason:'card_question_answered'` ACK를 돌려주며, 앱은 채팅 echo를 기다리지 않고 그 요청의 pending 슬롯만 해제한다.
+담당이 카드 질문을 남기면 서버가 그 카드를 시킨 PAS의 판에 `cq_<질문ID>` ask 장을 만들어 기존 metadata 방송으로 내보낸다. 감독 PAS가 없으면 판에는 오르지 않고 휴대폰 알림만 간다. 서버는 기존 보고 답 맥락도 카드 답으로 접수하고 `reason:'card_question_answered'` ACK를 돌려준다.
 
 `use-persistent-session-geometry`가 공용 `calculatePersistentSessionLayout`에 웹 폭 0.8과 최소 뼈대 221을 전달한다. 알림 말풍선은 초상 칸에 portal한다.
 
@@ -24,7 +24,7 @@ NDJSON의 init.model과 최종 SUCCESS 결과를 읽는다. output_schema가 있
 | --- | --- |
 | 저장/도구 | soul-server-ts/src/mcp/tools/persistent_report.ts 직접 put_report_entry/remove_report_entry → control_plane/persistent_report_host_client.ts → orch-server-ts/src/session/persistent_report_service.ts. sessions.metadata의 persistent_report 항목만 잠금/교체한다. 공유 계약은 packages/wire-schema/src/persistent_report.ts. DB migration은 없다. |
 | action 한도 | 공유 계약에서 보이는 글 100자(링크 글만 포함, 주소 제외), 원문 전체 1,000자, 링크 5개를 검증한다. 문자열 길이는 코드포인트다. 글과 HTTPS 링크만 허용하며 거절은 action 칸과 초과한 한도를 돌려준다. |
-| action 링크 인식 | `packages/wire-schema/src/persistent_report.ts`의 `reportActionParts` 하나를 서버 검증(`validateAction`), `soul-app/src/components/persistent/PersistentReportSheet.tsx`가 함께 쓴다. 서버는 링크마다 기존 주소 유효성 검사도 더한다. |
+| action 링크 인식 | 서버 검증(`validateAction`)은 `packages/wire-schema/src/persistent_report.ts`의 `reportActionParts`를 쓰고 링크마다 기존 주소 유효성 검사도 더한다. |
 | 일반 메시지 | session_action_command_routes.ts의 접수 지점에서 신뢰된 사람의 persistent_report_reply {key,option}만 ask/open 장의 answered/answer로 반영한다. 없는 key·see·answered 장은 판을 보존한다. persistent_report_visible {key,title}과 persistent_report_closed {key,title}은 문맥만 전달한다. 이후 기존 intervene 경로는 동일하다. 예약 key 접두사 `cq_`는 서버가 카드 질문으로 만든 장이고 그 답은 카드 답으로 접수한다. |
 | 카드 질문 장 답 | persistent_report_service.ts의 acceptReply가 `cq_` 장의 question_id로 카드·선택지 소속을 확인하고 `card`·`card-acked`·`reject` 결정을 돌려준다. session_action_command_routes.ts는 이 결정을 첨부 수락·durable 등록 **전에** 처리한다. `card`면 PAS에 전달하지 않고 production.ts callback이 기존 answer_card_question 경로(`report-answer:<question_id>` idempotencyKey, 사용자 actorUserId)로 카드 답을 저장한 뒤 기존 intervene ACK에 delivered:true·reason:card_question_answered·consumeWhen:null을 실어 돌려준다. reject는 카드 route 오류 매핑으로 HTTP 실패를 그대로 낸다. 이 장의 내림은 카드 답 commit 뒤 pruneForCard가 맡는다. |
 | 전달 | commit 뒤 production.ts 중앙 callback만 cache patch 및 session_updated.persistent_report 전체 목록을 발행한다. []는 비움, 필드 생략은 보존. 일반 세션 REST/snapshot은 persistentReport, PAS resource는 persistent_report. 워커의 상태 알림은 판을 재발행하지 않는다. |
@@ -37,10 +37,9 @@ NDJSON의 init.model과 최종 SUCCESS 결과를 읽는다. output_schema가 있
 | :-- | :-- |
 | 판 받기 | `api/types.ts`와 `mappers.ts`는 REST/요약의 persistentReport 및 SSE의 persistent_report를 보존한다. `useSessionsStream.ts`는 세션 cache가 아직 없어도 보고 projection에 전체 판을 싣는다. []는 비움이며 생략은 보존이다. 화면 정본은 `sessionStore.persistentReportsBySession`이다. |
 | 진입과 최신 판 | `PersistentSessionContext.tsx`의 PAS 목록과 `usePersistentChatDisplaySettings.ts`의 PAS 상세는 요청 시작의 보고 projection 참조와 인증 scope를 기록한다. 완료 때 그 사이 도착한 live/다른 판이 있으면 snapshot을 적용하지 않는다. |
-| 표시와 수명 | `PersistentSessionScreen`이 `usePersistentReport`와 `ChatUiControllerProvider`를 소유한다. 공용 배치의 reportBubble이 있으면 `PersistentReportPager`를 초상 칸의 형제에 놓고, 그 밖에는 ChatBody의 목록 앞에 같은 부품을 놓는다. 최장 장 높이와 폰 키보드 축약, accessible 제목 초점은 유지하며 provider와 목록에 세션 key를 추가하지 않는다. 번호 칩은 기존 feed.chip 높이와 CompactTouchTarget 누름 틀이다. 말풍선은 읽기 부분만 굴리고 맨 아래 줄은 고정한다. 보고를 누르거나 넘기는 동안 높이/배치 갱신을 미룬다. |
-| 단추 답과 송신 | 보고의 답은 `PersistentReportPager` → 앱의 보고 송신 hook → 기존 `setPendingOptimistic` → `api.intervene`로 제목:선택지와 persistent_report_reply를 곧바로 보낸다. see와 선택지 없는 열린 ask의 확인 글은 persistent_report_closed 문맥으로 보내며, 시작된 경우에만 기존 `onDismiss`로 닫는다. 입력창 초안/첨부/되돌리기는 건드리지 않는다. 취소 요청은 제목:답을 취소합니다와 persistent_report_visible을 보내며 같은 updated_at 동안 취소 요청 보냄을 유지한다. 1단계 채팅 UI의 appendGeneratedText와 완전 일치 답 인정 조건은 유지한다. 일반 입력창 송신은 보이는 장의 visible 문맥을 싣는다. |
-| 보내는 중/실패/재전송 | 보고와 입력창은 같은 세션 pending 슬롯을 쓴다. 답 송신 직후 받은 답을 그리되 API 접수 전에는 취소 요청이 없다. 실패/미확인은 기존 대화 글의 실패 표시와 재전송/입력창 복원을 쓴다. 같은 실패 답 단추는 그 슬롯을 다시 보내고 다른 실패 글은 기존 generatedNotice 줄로 안내한다. 다른 글 송신 중에는 disabled이며 안내가 없다. 서버 새 판은 임시 답보다 우선한다. |
-| 확인 글과 링크 | see와 선택지 없는 열린 ask에는 확인 단추가 있다. 제목:확인했어와 `persistent_report_closed` context item을 보내고, 시작된 뒤 `api/persistentSessionEndpoints.dismissPersistentReport`의 인증된 DELETE를 호출해 장을 즉시 숨긴다. 대기 중 요청은 key별 Map에 보존하며 같은 key의 중복 누름은 같은 요청을 공유한다. 역순 HTTP 응답이 다른 장을 되살리지 않도록 성공은 최신 projection에서 해당 key만 제거하고 실패는 해당 key의 임시 내림만 풀어 같은 장을 복원하고 기존 입력창 알림 줄에 보고를 내리지 못했어를 표시한다. 카드 번호는 기존 listCards로 ID를 찾아 `useOpenContentLink`의 내부 카드 경로로, action 링크도 같은 기존 정책으로 연다. |
+| 표시와 수명 | `PersistentSessionScreen`은 공용 배치에 말풍선 자리가 있을 때 `PersistentCardNotice`를 표시한다. 알림을 누르면 첫 미확인 카드를 읽음 처리 없이 작업대로 열고, PAS 자체 보고와 카드 질문은 대화 타임라인에 남긴다. |
+| 입력과 답 | 일반 입력과 첨부는 기존 `setPendingOptimistic` → `api.intervene` 경로를 쓰며 보고의 visible·reply·closed 맥락을 싣지 않는다. 카드 질문에는 카드 상세에서 답한다. |
+| 보내는 중/실패/재전송 | 입력창은 세션 pending 슬롯을 쓰며 실패 또는 미확인 메시지를 재전송하거나 입력창으로 복원할 수 있다. |
 
 채팅 UI 앱 P5 코드 대조 커밋 SHA: `09097a54963a5de9a38c0658f979efed17bc97bd`
 
