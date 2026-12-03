@@ -12,6 +12,9 @@ from card2120_desk_page import (ACTIVE, UNREAD, detail, drawer, note, notice, op
                                 open_pas, open_task_list, rail, resize, row, settled, shell, task_list, toggle, unread_rows,
                                 workspace)
 
+FOCUSED = """() => { const element = document.activeElement;
+  return [element.getAttribute('role') || element.tagName.toLowerCase(), (element.getAttribute('aria-label') || element.textContent).trim().slice(0, 40),
+    !!element.closest('[role="dialog"], [role="menu"]')]; }"""
 LOAD_ERROR, RETRY = "작업 목록을 불러오지 못했습니다.", "다시 시도"
 
 
@@ -109,7 +112,7 @@ def inline_layers(page, ctx):
     viewer = page.get_by_role("dialog")
     expect(viewer).to_be_visible()
     page.wait_for_timeout(200)
-    result["viewer_first"] = page.evaluate(ACTIVE)["label"]
+    result["viewer_first"] = page.evaluate(FOCUSED)
     page.keyboard.press("Escape")
     expect(viewer).to_have_count(0)
     expect(thumbnail).to_be_focused()
@@ -119,7 +122,7 @@ def inline_layers(page, ctx):
     page.keyboard.press("Enter")
     expect(page.get_by_role("menu")).to_be_visible()
     page.wait_for_timeout(200)
-    result["snooze_first"] = page.evaluate(ACTIVE)["label"]
+    result["snooze_first"] = page.evaluate(FOCUSED)
     page.keyboard.press("Escape")
     expect(page.get_by_role("menu")).to_have_count(0)
     expect(snooze).to_be_focused()
