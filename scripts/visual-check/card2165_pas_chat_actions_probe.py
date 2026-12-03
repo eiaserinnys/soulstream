@@ -17,11 +17,11 @@ from settings_toolbar_fakes import SESSION_ID
 
 THEMES = ["light", "dark"]
 PAS_ALLOW = (
-    {"rule": "contrast", "selector": '[data-slot="chat-pending-message"] [role="status"]', "why": "대상 밖 기존 전달 실패 상태 글의 색상"},
-    {"rule": "overlap", "selector": '[data-chat-ui-node="choices"] button, [data-chat-user="true"] [data-slot="chat-body"] p', "why": "스크롤된 목록의 행을 기존 하단 이동 단추가 덮는 감사 결과"},
+    {"rule": "contrast", "selector": '[data-slot="chat-pending-message"] [role="status"]', "why": "기존 text-destructive 토큰 3.65:1, 이 카드에서 바꾸지 않음"},
+    {"rule": "overlap", "selector": '[data-chat-ui-node="choices"] button, [data-chat-ui-node="choices"] button *, [data-chat-user="true"] [data-slot="chat-body"] p', "why": "스크롤된 목록의 행을 기존 하단 이동 단추가 덮는 감사 결과"},
 )
 COMPONENT_ALLOW = (
-    {"rule": "contrast", "selector": '[data-testid="review-delivery-failure-samples"] *', "why": "대상 밖 기존 사용자 말풍선과 glass 버튼의 색상"},
+    {"rule": "contrast", "selector": '[data-testid="review-delivery-failure-samples"] [data-slot="chat-body"] *, [data-testid="review-delivery-failure-samples"] [role="status"], [data-testid="review-delivery-failure-samples"] [data-slot="chat-message-bubble"] > div:first-child *', "why": "앱 전역 사용자 말풍선 색 위의 흰 글(본문 3.19:1, 상태 문구 2.99:1), 이 카드에서 바꾸지 않음"},
 )
 GALLERY_ALLOW = (
     {"rule": "contrast", "selector": '#components-bubbles, #components-bubbles *', "why": "대상 밖 기존 말풍선 표본의 색상"},
@@ -149,12 +149,16 @@ def failure(page, ctx, operation=None):
     restore = pending.get_by_role("button", name="입력창으로")
     ref = page.get_by_role("button", name=LABELS[0])
     dimensions = lambda loc: loc.evaluate("e => {const s=getComputedStyle(e), r=e.getBoundingClientRect(); return [r.height, parseFloat(s.paddingLeft), parseFloat(s.paddingRight)]}")
-    values = {"failure": dimensions(retry), "chatUi": dimensions(ref), "sends": len(fake.sends)}
+    appearance = lambda loc: loc.evaluate("e => {const s=getComputedStyle(e); return [s.borderTopColor,s.backgroundColor,s.color]}")
+    values = {"failure": dimensions(retry), "chatUi": dimensions(ref), "failureStyle": appearance(retry), "chatUiStyle": appearance(ref), "sends": len(fake.sends)}
     note(ctx, **values)
     pending.screenshot(path=str(ctx["out"] / f"pas-failure-{ctx['width']}-{ctx['theme']}.png"))
     assert values["failure"] == values["chatUi"], ("버튼 크기", values)
+    assert values["failureStyle"] == values["chatUiStyle"], ("버튼 색", values)
     first, second = box(retry), box(restore)
     assert abs(first["y"] - second["y"]) <= 1 and first["x"] + first["width"] <= second["x"] + 1
+    bubble = pending.locator(":scope > div").first.bounding_box()
+    assert abs(second["x"] + second["width"] - bubble["x"] - bubble["width"]) <= 1
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if operation == "restore":
         restore.click()
@@ -185,13 +189,13 @@ def narrow(page, ctx):
     item = page.locator('[data-chat-ui-node="longButton"] button')
     expect(item).to_be_visible(timeout=120000)
     item.scroll_into_view_if_needed()
-    result = item.evaluate("""e => {const b=e.getBoundingClientRect(), p=e.closest('.chat-ui').getBoundingClientRect(), s=getComputedStyle(e);
-      return {left:b.left,right:b.right,parentLeft:p.left,parentRight:p.right,scroll:e.scrollWidth,client:e.clientWidth,
+    result = item.evaluate("""e => {const b=e.getBoundingClientRect(), p=e.closest('.chat-ui').getBoundingClientRect(), label=e.querySelector(".chat-ui-button-label"), s=getComputedStyle(label);
+      return {left:b.left,right:b.right,parentLeft:p.left,parentRight:p.right,scroll:label.scrollWidth,client:label.clientWidth,
               overflow:s.overflow,textOverflow:s.textOverflow,whiteSpace:s.whiteSpace, page:document.documentElement.scrollWidth,viewport:innerWidth}}""")
     note(ctx, **result)
     assert result["left"] >= result["parentLeft"] - 1 and result["right"] <= result["parentRight"] + 1, result
     assert result["page"] <= result["viewport"] + 1, result
-    assert result["scroll"] <= result["client"] + 1 or result["textOverflow"] == "ellipsis", result
+    assert result["scroll"] > result["client"] and result["textOverflow"] == "ellipsis", result
     return page.locator('[data-chat-ui-node="long"]')
 
 
@@ -239,11 +243,12 @@ def group_variants(page, ctx):
     for node in ("rowButton", "stackOne", "stackTwo", "sourceButton"):
         rect = page.locator(f'[data-chat-ui-node="{node}"] button').bounding_box()
         assert abs(rect["x"] + rect["width"] - right) <= 1, (node, rect, right)
-    page.get_by_role("button", name="가정 보기").click()
+    source_button = page.get_by_role("button", name="가정 보기")
+    before = source_button.bounding_box()
+    source_button.click()
     expect(page.get_by_text("가정에 대한 설명")).to_be_visible()
-    group = page.locator('[data-chat-ui-node="sourceGroup"]')
-    left = group.bounding_box()["x"]
-    assert abs(page.get_by_role("button", name="가정 보기").bounding_box()["x"] - left) <= 1
+    after = source_button.bounding_box()
+    assert abs(after["x"] - before["x"]) <= 1
     return page.locator('[data-slot="chat-root"]').first
 
 
@@ -289,6 +294,134 @@ def scenario(probe):
                              ("op14-restore-focus", lambda p, c: failure(p, c, "restore"), WIDTHS),
                              ("op15-tab", layout, WIDTHS), ("op16-narrow", narrow, [360]),
                              ("op17-retry", lambda p, c: failure(p, c, "retry"), WIDTHS),
-                             ("op18-resize", resize_state, [1440]), ("user-spacing", user_spacing, WIDTHS), ("group-variants", group_variants, WIDTHS)]:
-        allow = COMPONENT_ALLOW if name == "components-failure" else GALLERY_ALLOW if name == "components-chat" else PAS_ALLOW
+                             ("op18-resize", resize_state, [1440]), ("user-spacing", user_spacing, WIDTHS), ("group-variants", group_variants, WIDTHS),
+                             ("red-contrast", contrast_failure, WIDTHS), ("red-retry-mouse", retry_focus, WIDTHS),
+                             ("red-retry-key", lambda p, c: retry_focus(p, c, True), WIDTHS),
+                             ("red-selection", selection_state, WIDTHS), ("red-source", source_stability, WIDTHS)]:
+        allow = COMPONENT_ALLOW if name in ("components-failure", "red-contrast") else GALLERY_ALLOW if name == "components-chat" else PAS_ALLOW
         probe.state(name, fn, widths=widths, themes=THEMES, allow=allow)
+
+
+def pixel_contrast(page, button_locator):
+    from collections import Counter
+    from io import BytesIO
+    from PIL import Image
+
+    button_locator.scroll_into_view_if_needed()
+    rect = button_locator.evaluate("""e => {const r=document.createRange();r.selectNodeContents(e.querySelector('span') || e);const t=r.getBoundingClientRect(),b=e.getBoundingClientRect();return {x:t.x-b.x,y:t.y-b.y,w:t.width,h:t.height}}""")
+    picture = Image.open(BytesIO(button_locator.screenshot())).convert("RGB")
+    bounds = (max(0, int(rect['x'])), max(0, int(rect['y'])), min(picture.width, int(rect['x'] + rect['w'] + 1)), min(picture.height, int(rect['y'] + rect['h'] + 1)))
+    colors = Counter(picture.crop(bounds).getdata())
+    background = colors.most_common(1)[0][0]
+    foreground = max(colors, key=lambda color: sum((color[i] - background[i]) ** 2 for i in range(3)))
+    def lum(color):
+        values = [v / 255 for v in color]
+        linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in values]
+        return sum(a * b for a, b in zip(linear, (0.2126, 0.7152, 0.0722)))
+    light, dark = sorted((lum(background), lum(foreground)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+def contrast_failure(page, ctx):
+    prepare(page, ctx)
+    page.goto(f"{ctx['base_url']}/components?sample=delivery-failure", wait_until="domcontentloaded")
+    sample = page.get_by_test_id("review-delivery-failure-samples")
+    expect(sample).to_be_visible(timeout=120000)
+    ratios = [pixel_contrast(page, sample.get_by_role("button", name=label).first) for label in ("다시 보내기", "입력창으로")]
+    note(ctx, ratios=ratios)
+    assert min(ratios) >= 4.5, ("기본 실패 버튼 화소 대비", ratios)
+    return sample
+
+
+def retry_focus(page, ctx, keyboard=False):
+    fake = open_pas(page, ctx)
+    editor = page.locator('[data-slot="chat-input-body"]').first
+    editor.fill("전송할 글")
+    editor.press("Control+Enter")
+    pending = page.locator('[data-slot="chat-pending-message"][data-status="failed"]')
+    expect(pending).to_be_visible(timeout=30000)
+    editor.fill("남겨 둘 초안")
+    retry = pending.get_by_role("button", name="다시 보내기")
+    with page.expect_response("**/intervene"):
+        if keyboard:
+            retry.focus()
+            retry.press("Enter")
+        else:
+            retry.click()
+    active = page.evaluate("document.activeElement.getAttribute('data-slot') || document.activeElement.tagName")
+    note(ctx, active=active, draft=editor.input_value(), sends=len(fake.sends))
+    assert active == "chat-input-body", ("재시도 후 초점", active)
+    expect(editor).to_have_value("남겨 둘 초안")
+    assert len(fake.sends) == 2
+    return page.locator('[data-slot="chat-root"]').first
+
+
+def selection_state(page, ctx):
+    open_pas(page, ctx)
+    for selector in ('[data-chat-ui-node="choices"] button', '[data-chat-ui-node="form"] button',
+                     '[data-chat-ui-node="single"] button', '[data-chat-ui-node="mixedButton"] button'):
+        item = page.locator(selector).first
+        page.evaluate("window.getSelection().removeAllRanges()")
+        item.dblclick()
+        selected = page.evaluate("window.getSelection().toString()")
+        assert not selected, ("버튼 라벨 선택", selector, selected, item.evaluate("e => ({button:getComputedStyle(e).userSelect,label:getComputedStyle(e.firstElementChild).userSelect})"), page.evaluate("({anchor:window.getSelection().anchorNode?.parentElement?.outerHTML.slice(0,300), focus:window.getSelection().focusNode?.parentElement?.outerHTML.slice(0,300)})"))
+    text = page.get_by_text("추가 설명", exact=True)
+    text.scroll_into_view_if_needed()
+    rect = text.bounding_box()
+    page.evaluate("window.getSelection().removeAllRanges()")
+    page.mouse.move(rect["x"] + 1, rect["y"] + rect["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(rect["x"] + rect["width"] - 1, rect["y"] + rect["height"] / 2, steps=10)
+    page.mouse.up()
+    assert "추가" in page.evaluate("window.getSelection().toString()")
+    return page.locator('[data-slot="chat-root"]').first
+
+
+def source_stability(page, ctx):
+    prepare(page, ctx)
+    source = lambda node_id, label, key="assumption": {"id": node_id, "kind": "button", "label": label, "action": {"type": "open_source", "source": key}}
+    body = [{"id": "sourceGroup", "kind": "group", "layout": "row", "children": [source("groupSource", "가정 보기")]},
+            source("topSource", "출처 보기"), {"id": "after", "kind": "text", "parts": ["다음 블록"]},
+            source("linkSource", "원문 링크", "link"), button("plainButton", "일반 단추"),
+            {"id": "noNoteGroup", "kind": "group", "layout": "row", "children": [source("noNote", "설명 없는 가정", "empty")]}]
+    event = ui_event(3, body)
+    event["payload"]["ui"]["document"]["sources"] = {
+        "assumption": {"type": "assumption", "label": "가정", "note": "이 설명은 출처 단추보다 충분히 길어서 설명의 왼쪽 시작선과 줄바꿈을 확인할 수 있습니다."},
+        "link": {"type": "external_link", "label": "원문", "url": "https://example.com/"},
+        "empty": {"type": "assumption", "label": "설명 없는 가정"},
+    }
+    events = [text_event(1, "출처를 살펴봐 줘.", "user_message"), text_event(2, "어시스턴트 글 시작선"), event]
+    page.route("**/api/sessions/*/timeline?*", lambda route: route.fulfill(json={"messages": list(reversed(events)), "next_cursor": None}))
+    page.goto(f"{ctx['base_url']}/persistent/{SESSION_ID}", wait_until="domcontentloaded")
+    group = page.get_by_role("button", name="가정 보기")
+    expect(group).to_be_visible(timeout=120000)
+    prose = page.get_by_text("어시스턴트 글 시작선").bounding_box()
+    user = page.locator('[data-chat-user="true"] [data-slot="chat-message-bubble"]').first.bounding_box()
+    right = user["x"] + user["width"]
+    for button_locator, note_selector, next_selector in (
+        (group, ".chat-ui-action-note", '[data-chat-ui-node="topSource"]'),
+        (page.get_by_role("button", name="출처 보기"), '[data-chat-ui-node="topSource"] .chat-ui-source-disclosure p', '[data-chat-ui-node="after"]'),
+    ):
+        before = box(button_locator)
+        button_locator.click()
+        opened = button_locator.bounding_box()
+        description = page.locator(note_selector).bounding_box()
+        following = page.locator(next_selector).bounding_box()
+        assert abs(before["x"] + before["width"] - right) <= 1, ("출처 오른쪽 끝", before, right)
+        assert abs(description["x"] - prose["x"]) <= 1 and description["x"] + description["width"] <= right + 1, ("설명 시작선", description, prose, right)
+        assert description["y"] >= opened["y"] + opened["height"] - 1, ("설명 위치", opened, description)
+        assert abs(following["y"] - description["y"] - description["height"] - 16) <= 1, ("설명 뒤 간격", description, following)
+        button_locator.click()
+        closed = button_locator.bounding_box()
+        note(ctx, before=before, opened=opened, closed=closed, description=description, following=following)
+        assert all(abs(state[key] - before[key]) <= 1 for state in (opened, closed) for key in ("x", "width")), ("출처 단추 위치", before, opened, closed)
+    for item in (page.locator('[data-chat-ui-node="linkSource"] a'), page.locator('[data-chat-ui-node="plainButton"] button')):
+        delta = item.evaluate("e => {const b=e.getBoundingClientRect(), t=e.querySelector('.chat-ui-button-label').getBoundingClientRect();return t.y+t.height/2-b.y-b.height/2}")
+        assert abs(delta) <= 1, ("라벨 세로 중심", delta)
+    missing = page.locator('[data-chat-ui-node="noNoteGroup"] .chat-ui-group')
+    assert "chat-ui-group--buttons" not in (missing.get_attribute("class") or "")
+    for item in (group, page.get_by_role("button", name="출처 보기")):
+        page.evaluate("window.getSelection().removeAllRanges()")
+        item.dblclick()
+        assert not page.evaluate("window.getSelection().toString()"), ("출처 버튼 라벨 선택", page.evaluate("({text:window.getSelection().toString(), anchor:window.getSelection().anchorNode?.parentElement?.outerHTML.slice(0,300)})"))
+    return page.locator('[data-slot="chat-root"]').first

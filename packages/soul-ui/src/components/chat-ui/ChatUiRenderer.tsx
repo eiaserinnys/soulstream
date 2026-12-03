@@ -39,9 +39,9 @@ export function ChatUiRenderer({ doc, state, onSet, onAction, presentation = 'de
   const bottomSources = remainingSources.filter(key => !entitySources.has(key));
   const isButtonOnly = (node: Node): boolean => {
     if (node.kind !== 'button') return false;
-    if (node.action.type !== 'open_source' || !openSources[node.id]) return true;
+    if (node.action.type !== 'open_source') return true;
     const source = doc.sources[node.action.source];
-    return source.type !== 'assumption' || !source.note;
+    return source.type !== 'assumption' || !!source.note;
   };
   const nodes = (items: Node[], inline = false, root = false): ReactNode => {
     const visible = items.filter(node => isNodeVisible(doc, state, node));
@@ -72,11 +72,11 @@ export function ChatUiRenderer({ doc, state, onSet, onAction, presentation = 'de
         case 'checkbox': return <ChatUiCheckbox label={node.label} checked={state.values[node.field] === true} onChange={value => onSet(node.field, value)} />;
         case 'form': return <form noValidate className="chat-ui-group chat-ui-stack" onSubmit={event => { event.preventDefault(); runAction(node.action, node.id); }}>
           {node.items.map((item, index) => <ChatUiField key={`${item.field}-${index}`} field={doc.fields[item.field]} value={state.values[item.field]} label={item.label} onChange={value => onSet(item.field, value)} registerNumberInput={registerNumberInput} />)}
-          <div className="chat-ui-actions"><Button type="submit" variant={variant}>{node.submitLabel}</Button></div>
+          <div className="chat-ui-actions"><Button type="submit" variant={variant}><span className="chat-ui-button-label">{node.submitLabel}</span></Button></div>
         </form>;
         case 'button': return node.action.type === 'open_source'
           ? <ChatUiSource source={doc.sources[node.action.source]} label={node.label} variant={variant} open={!!openSources[node.id]} onOpenChange={open => setOpenSources(current => ({ ...current, [node.id]: open }))} showNote={!inline} noteId={inline ? `${prefix}-source-${node.id}` : undefined} />
-          : <Button variant={variant} onClick={() => runAction(node.action as Exclude<Action, { type: 'open_source' }>, node.id)}>{node.label}</Button>;
+          : <Button variant={variant} onClick={() => runAction(node.action as Exclude<Action, { type: 'open_source' }>, node.id)}><span className="chat-ui-button-label">{node.label}</span></Button>;
         case 'entity': return <ChatUiEntity node={node} doc={doc} state={state} variant={variant} showSource={!!node.source && remainingSources.includes(node.source)} open={!!openEntities[node.id]} onOpenChange={open => setOpenEntities(current => ({ ...current, [node.id]: open }))} />;
         case 'citation': return <ChatUiSource source={doc.sources[node.source]} />;
         default: return <ChatUiDisplay node={node} doc={doc} state={state} sessionId={sessionId} imageUrl={imageUrl} />;
