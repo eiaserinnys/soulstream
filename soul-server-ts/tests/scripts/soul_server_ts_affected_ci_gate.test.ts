@@ -102,9 +102,16 @@ describe("soul-server-ts affected CI gate", () => {
       },
       {
         name: "workspace-validation.yml",
-        jobs: ["workspace-tests", "workspace-validation"],
+        jobs: ["dashboard-review-e2e", "workspace-tests", "workspace-validation"],
       },
     ]);
+
+    const reviewJob = selected[1]?.workflow.jobs["dashboard-review-e2e"];
+    expect(reviewJob.strategy.matrix.include.map((entry: { config: string }) => entry.config)).toEqual([
+      "playwright.components.config.ts", "playwright.card-view-qa.config.ts",
+    ]);
+    expect(reviewJob.steps.map((step: { run?: string }) => step.run ?? "").join("\n"))
+      .toContain("playwright test --config ${{ matrix.config }} --workers=1");
 
     const job = selected[0]?.workflow.jobs["soul-server-ts"];
     expect(job).toBeDefined();
