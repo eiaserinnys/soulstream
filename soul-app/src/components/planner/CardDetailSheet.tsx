@@ -41,6 +41,7 @@ import { cardDetailStyles } from './CardDetail.styles';
 import { FrameLoading } from '../FrameLoading';
 import { CardCheckItems } from './CardCheckItems';
 import { CardDecideBar, type CardDecideBarHandle, type CardDecisionKind } from './CardDecideBar';
+import { useDetailDeskAdvance } from '../cardDesk/CardDeskAdvance';
 import { CardEvidenceStrip } from './CardEvidenceStrip';
 import { cardQuestionViewFromDetail } from './card-question-viewmodel';
 import { CardDependencies } from './CardDependencies';
@@ -61,7 +62,6 @@ type CardDetailVisitState = {
   initiallyConfirmedIds: number[];
   newlyConfirmedIds: number[];
 };
-
 type CardDetailContentProps = {
   api: ApiClient | null;
   cardId: string;
@@ -72,7 +72,6 @@ type CardDetailContentProps = {
   headerLeading?: React.ReactNode;
   onProcessed?(kind: CardDecisionKind): void;
 };
-
 export function CardDetailSheet({ api, cardId, onClose, onOpenSession }: {
   api: ApiClient | null; cardId: string | null; onClose(): void; onOpenSession?(id: string): void;
 }) {
@@ -86,7 +85,6 @@ export function CardDetailSheet({ api, cardId, onClose, onOpenSession }: {
   }, [tablet, cardId, navigation, onClose]);
   return null;
 }
-
 export function CardDetailContent(props: CardDetailContentProps) {
   const { api, cardId, onClose: close, onOpenSession, inline = false, visible = true, onProcessed } = props;
   const duo = useDuoSideBand();
@@ -111,6 +109,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
   const decideBar = useRef<CardDecideBarHandle>(null);
   const [composerBusy, setComposerBusy] = useState(false);
   const [composing, setComposing] = useState(false);
+  const { planAdvance, composingRef, answerAdvance } = useDetailDeskAdvance(cardId, composing);
   useEffect(() => { setComposing(false); }, [cardId]);
   const unfoldComposer = () => { setComposing(true); requestAnimationFrame(() => composer.current?.focus()); };
   const chooseAnswer = React.useCallback((answer: string) => {
@@ -203,21 +202,19 @@ export function CardDetailContent(props: CardDetailContentProps) {
   const nodeId = assigned?.nodeId ?? card?.nodeId;
   const identity = { ...agent, agentPortraitUrl: portraits.forSession(agent.agentPortraitUrl, agent.agentId) || null };
   const avatar = resolveSessionCardAvatar(identity, serverUrl);
-  // 질문 장 조작 함수는 렌더마다 새로 만들지 않는다. 타임라인 행의 memo 경계가 무너진다.
   const questionHandlers = React.useMemo<CardQuestionHandlers>(() => ({ portraitUri: avatar.uri ?? null,
     onChoose: (questionId, label) => {
-      if (!api) return;
+      if (!api) return; const advance = planAdvance();
       void answerCardQuestionChoice(cardId, questionId, label,
-        () => run(() => api.answerCardQuestion(cardId, questionId, { mode: 'choice', option: label, idempotencyKey: cardOperationId() }))).then(ok => { if (ok) onProcessed?.('answer'); });
+        () => run(() => api.answerCardQuestion(cardId, questionId, { mode: 'choice', option: label, idempotencyKey: cardOperationId() }))).then(ok => { if (ok) { onProcessed?.('answer'); advance?.(); } });
     },
     onAskBack: questionId => setCardQuestionTarget(cardId, { kind: 'ask', questionId }, true),
     onDone: questionId => {
-      if (!api) return;
-      void run(() => api.answerCardQuestion(cardId, questionId, { mode: 'choice', option: CARD_REQUEST_DONE_OPTION, idempotencyKey: cardOperationId() }));
-    } }), [api, avatar.uri, cardId, run, onProcessed]);
+      if (!api) return; const advance = planAdvance();
+      void run(() => api.answerCardQuestion(cardId, questionId, { mode: 'choice', option: CARD_REQUEST_DONE_OPTION, idempotencyKey: cardOperationId() })).then(ok => { if (ok) { onProcessed?.('answer'); advance?.(); } });
+    } }), [api, avatar.uri, cardId, run, onProcessed, planAdvance]);
   const locked = pending || statusAction.pending || comments.pending || composerBusy;
   const question = [...(detail?.questions ?? [])].reverse().find(item => item.answer === null && !item.withdrawnAt);
-  // 옆 대화 입력 상자와 같은 식으로 바닥 간격을 정한다(커멘트 상자와 대화 입력의 위아래 끝을 맞춘다).
   const dockBottom = keyboardOverlap > 0
     ? t.uiSpacing.sm
     : tablet
@@ -457,23 +454,27 @@ export function CardDetailContent(props: CardDetailContentProps) {
             <Text style={styles.sendNoticeText}>{translate('cards:sent')}</Text>
             <Text style={styles.link}>{translate('cards:viewInComments')}</Text>
           </CompactTouchTarget> : null}
-          {card ? <CardDecideBar key={cardId} ref={decideBar} api={api} card={card} sessions={detail?.sessions} composing={composing} onProcessed={onProcessed}
+          {card ? <CardDecideBar key={cardId} ref={decideBar} api={api} card={card} sessions={detail?.sessions} composing={composing} onProcessed={onProcessed} planAdvance={planAdvance}
             question={question && detail ? cardQuestionViewFromDetail(question, detail.comments ?? [], card.title) : null}
             onInstruct={unfoldComposer} onAnswerFreely={unfoldComposer}
             onAskBack={() => { if (question) setCardQuestionTarget(cardId, { kind: 'ask', questionId: question.id }); unfoldComposer(); }}
             onChoose={answer => { if (question) questionHandlers.onChoose(question.id, answer); }} /> : null}
           {composing && !selectedItem && !questionTarget.target ? <CardComposerNotice testID="card-composer-fold" text={translate('persistent:thread.instruct')} onRelease={() => setComposing(false)} /> : null}
-          {composing ? <CardCommentComposer key={cardId} ref={composer} api={api} cardId={cardId} sessionId={card?.assigneeSessionId} nodeId={nodeId}
+          {composing ? <CardCommentComposer key={`composer:${cardId}`} ref={composer} api={api} cardId={cardId} sessionId={card?.assigneeSessionId} nodeId={nodeId}
             question={question} cardLoaded={!!card} locked={locked} sending={comments.pending || pending} onBusyChange={setComposerBusy}
-            sendComment={comments.send} runMutation={run} embedded targetItem={selectedItem}
+            sendComment={comments.send} runMutation={(mutation, onAccepted) => {
+              const advance = !questionTarget.target && !selectedItem && question ? planAdvance() : null;
+              return run(mutation, onAccepted).then(ok => { answerAdvance.current = ok ? advance : null; return ok; });
+            }} embedded targetItem={selectedItem}
             questionTarget={selectedItem ? null : questionTarget.target} onReleaseQuestionTarget={() => setCardQuestionTarget(cardId, null)}
             focusRequest={questionTarget.focus} questionTargetKey={cardId}
             placeholder={selectedItem ? translate('cards:comment') : cardQuestionPlaceholder(questionTarget.target, Boolean(question))}
             onInputFocusChange={focused => { if (focused && tab === 'comments' && followTimeline.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: true })); }}
             onReleaseTarget={() => setTargetChoice(null)} onTargetSent={() => setTargetChoice(null)}
             onSent={() => {
-              setComposing(false);
+              setComposing(false); composingRef.current = false;
               onProcessed?.(question && !questionTarget.target && !selectedItem ? 'answer' : 'instruction');
+              answerAdvance.current?.(); answerAdvance.current = null;
               if (tab === 'comments') {
                 followTimeline.current = true;
                 requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: true }));

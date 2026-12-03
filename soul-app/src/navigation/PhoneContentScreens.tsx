@@ -3,6 +3,7 @@ import { useFocusEffect, useIsFocused, usePreventRemove } from '@react-navigatio
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useWindowDimensions } from 'react-native';
 import { CardDesk } from '../components/cardDesk/CardDesk';
+import { CardDeskAdvance } from '../components/cardDesk/CardDeskAdvance';
 import { useCardDeskVisibility, useOptionalPersistentSessionHost } from './PersistentSessionContext';
 import { createApiClient } from '../api/client';
 import { CardDetailContent } from '../components/planner/CardDetailSheet';
@@ -51,13 +52,17 @@ export function PhoneCardDetail({ route, navigation }: {
   const [selectedCardId, setSelectedCardId] = useState(route.params.cardId);
   useEffect(() => { setSelectedCardId(route.params.cardId); }, [route.params.cardId]);
   useEffect(() => { if (route.params.cardDesk && visible) host?.cardDesk.markSeen(selectedCardId); }, [route.params.cardDesk, visible, host?.cardDesk?.markSeen, host?.cardDesk?.ready, selectedCardId]);
+  const selectCard = (id: string) => { host?.cardDesk.markSeen(id); setSelectedCardId(id); };
   const content = (headerLeading?: React.ReactNode) => <CardDetailContent visible={visible} api={api}
     cardId={route.params.cardDesk ? selectedCardId : route.params.cardId} onClose={() => navigation.goBack()} headerLeading={headerLeading}
     onOpenSession={(id) => openPhoneChat(navigation, id, undefined, undefined, undefined, true)} />;
   return <PhoneDetailScreenFrame navigation={navigation}>
-    {route.params.cardDesk && host ? <CardDesk cards={host.cardDesk.cards} unreadIds={host.cardDesk.unreadIds} selectedCardId={selectedCardId}
-      onSelect={id => { host.cardDesk.markSeen(id); setSelectedCardId(id); }} onMarkAllSeen={host.cardDesk.markAllSeen}
-      loading={host.cardDesk.loading} error={host.cardDesk.error} onRetry={host.cardDesk.refresh} width={width} sessionOpen>{content}</CardDesk> : content()}
+    {route.params.cardDesk && host ? <CardDeskAdvance cards={host.cardDesk.cards} selectedCardId={selectedCardId} active={visible}
+      onSelect={selectCard} markSeen={host.cardDesk.markSeen}>
+      <CardDesk cards={host.cardDesk.cards} unreadIds={host.cardDesk.unreadIds} selectedCardId={selectedCardId}
+        onSelect={selectCard} onMarkAllSeen={host.cardDesk.markAllSeen}
+        loading={host.cardDesk.loading} error={host.cardDesk.error} onRetry={host.cardDesk.refresh} width={width} sessionOpen>{content}</CardDesk>
+    </CardDeskAdvance> : content()}
   </PhoneDetailScreenFrame>;
 }
 
