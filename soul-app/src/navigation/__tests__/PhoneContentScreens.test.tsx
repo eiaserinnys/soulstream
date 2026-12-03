@@ -14,6 +14,8 @@ jest.mock('@react-navigation/native', () => ({
     ReactModule.useEffect(() => effect(), [effect]);
   },
 }));
+jest.mock('../../components/cardDesk/CardDesk', () => ({ CardDesk: () => null }));
+jest.mock('../PersistentSessionContext', () => ({ useOptionalPersistentSessionHost: () => null }));
 jest.mock('../../components/planner/CardDetailSheet', () => ({ CardDetailContent: () => null }));
 jest.mock('../../api/client', () => ({ createApiClient: () => ({}) }));
 jest.mock('../phoneSessionNavigation', () => ({ openPhoneChat: jest.fn() }));

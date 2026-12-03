@@ -87,7 +87,7 @@ export interface CardDto {
   assigneeKind: 'agent' | 'human' | 'session' | null;
   assigneeAgentId: string | null;
   /** Assignee display info the server attaches to list and detail rows. */
-  assigneeAgent?: { agentId: string; nodeId: string | null; agentName: string | null } | null;
+  assigneeAgent?: { agentId: string; nodeId: string | null; agentName: string | null; portraitUrl?: string | null; modelPreset?: string | null; modelLabel?: string | null } | null;
   assigneeSessionId: string | null;
   assigneeUserId: string | null;
   nodeId: string | null;

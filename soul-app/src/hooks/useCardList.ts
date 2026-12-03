@@ -15,9 +15,10 @@ import { beginCardListRequest, mergeCardRows, useCardStore } from '../store/card
 import { usePlannerStore } from '../store/plannerStore';
 
 /** Board inventory is the authenticated list, independent of the daily feed. */
-export function useCardList(api: ApiClient | null, folderId?: string, enabled = true) {
+export function useCardList(api: ApiClient | null, folderId?: string, enabled = true, options?: { includeRecentDone?: boolean }) {
+  const includeRecentDone = options?.includeRecentDone === true;
   const scope = useAuthScopeGeneration();
-  const owner = `${scope}:${folderId ?? 'global'}`;
+  const owner = `${scope}:${folderId ?? 'global'}:${includeRecentDone}`;
   const [retry, setRetry] = useState(0);
   const [state, setState] = useState<{ owner: string; cards: CardDto[]; snapshotSeq: number; hasSnapshot: boolean; loading: boolean; error: string | null }>({ owner, cards: [], snapshotSeq: 0, hasSnapshot: false, loading: !!api, error: null });
   // 폴더·재생 무효화는 즉시, 카드 갱신은 카드 목록 몫만 한 창으로 묶는다.
@@ -26,7 +27,7 @@ export function useCardList(api: ApiClient | null, folderId?: string, enabled = 
   const mergedCards = useCardStore(useShallow((s) =>
     state.owner !== owner || !state.hasSnapshot ? []
       : mergeCardRows(state.cards, s.rows, { seq: state.snapshotSeq, rowSeq: s.rowSeq })
-        .filter((card) => card.status !== 'done' && (!folderId || card.folderId === folderId)),
+        .filter((card) => (card.status !== 'done' || (includeRecentDone && Date.parse(card.statusChangedAt ?? card.updatedAt) >= Date.now() - 24 * 60 * 60 * 1000)) && (!folderId || card.folderId === folderId)),
   ));
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
@@ -51,11 +52,13 @@ export function useCardList(api: ApiClient | null, folderId?: string, enabled = 
         // 스냅숏 경계는 요청을 시작한 시점이다. 요청 전에 스토어에만 있던 행은 목록에 없으면 버리고,
         // 응답을 기다리는 동안 들어온 행은 경계 뒤로 남겨 목록에 없어도 보이게 한다.
         const { seq: snapshotSeq, ticket } = beginCardListRequest();
-        const result = await api.listCards(folderId,{includeCompleted:false});
+        const [result, completed] = await Promise.all([api.listCards(folderId,{includeCompleted:false}),
+          includeRecentDone ? api.listCompletedCards({ completedFrom: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(), limit: 100, ...(folderId ? { folderId } : {}) }) : Promise.resolve({ cards: [] })]);
+        const cards = [...new Map([...result.cards, ...completed.cards].map(card => [card.id, card])).values()];
         if (generationRef.current !== generation || captureAuthScope().generation !== scope) return;
         // 목록 응답도 전역 행을 최신 버전으로 맞춘 뒤 그 행을 기준으로 첫 스냅숏을 연다.
-        useCardStore.getState().putCards(result.cards, snapshotSeq, ticket);
-        setState((previous) => ({ owner, cards: replaceEqualDeep(previous.owner === owner ? previous.cards : [], result.cards), snapshotSeq, hasSnapshot: true, loading: false, error: null }));
+        useCardStore.getState().putCards(cards, snapshotSeq, ticket);
+        setState((previous) => ({ owner, cards: replaceEqualDeep(previous.owner === owner ? previous.cards : [], cards), snapshotSeq, hasSnapshot: true, loading: false, error: null }));
       } catch (cause) {
         if (generationRef.current !== generation || captureAuthScope().generation !== scope) return;
         setState((previous) => ({ ...previous, loading: false, error: cardErrorText(cause) }));
@@ -66,7 +69,7 @@ export function useCardList(api: ApiClient | null, folderId?: string, enabled = 
         }
       }
     })();
-  }, [api, folderId, owner, scope]);
+  }, [api, folderId, owner, scope, includeRecentDone]);
   loadRef.current = load;
 
   // 최초 조회, 폴더 전환, 폴더·재생 무효화, 다시 시도는 그대로 즉시 읽는다.

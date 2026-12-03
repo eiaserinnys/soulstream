@@ -135,6 +135,7 @@ FOCUS_JS = r"""
 
 def capture_all(run: Run) -> None:
     capture_area(run, "pas", FRAMES, lambda page, frame, width: page.wait_for_timeout(1500), section=PAS_SCREEN)
+    capture_card_desk(run)
     capture_starred_retry(run)
     capture_search_entry(run)
     capture_board_title(run)
@@ -143,6 +144,43 @@ def capture_all(run: Run) -> None:
     check_card_title(run)
     check_feed_rail(run)
     capture_folder_lists(run)
+
+
+def capture_card_desk(run: Run) -> None:
+    for frame in FRAMES:
+        frame_id, width, _ = frame
+        page = run.open(frame, section="section=persistent&sample=desk&safeArea=fixture")
+        try:
+            page.get_by_test_id("card-row-desk-review-summary").click()
+            page.get_by_test_id("card-detail-header").wait_for(state="visible")
+            column = page.get_by_test_id("card-desk-rail")
+            button = page.get_by_test_id("card-desk-drawer-button")
+            expected_column = frame_id == "ipad-landscape"
+            run.check(f"desk/{frame_id} 레이아웃", visible(page, column) == expected_column and visible(page, button) != expected_column,
+                      {"column": visible(page, column), "button": visible(page, button)})
+            run.shot(page, "desk-closed", frame_id)
+            if not expected_column:
+                button.click()
+                page.get_by_test_id("card-desk-drawer").wait_for(state="visible")
+                run.shot(page, "desk-open", frame_id)
+                focus_inside = page.evaluate("() => document.querySelector('[data-testid=card-desk-drawer]')?.contains(document.activeElement)")
+                page.keyboard.press("Tab")
+                tab_inside = page.evaluate("() => document.querySelector('[data-testid=card-desk-drawer]')?.contains(document.activeElement)")
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(150)
+                restored = page.evaluate("() => document.activeElement?.getAttribute('data-testid') === 'card-desk-drawer-button'")
+                run.operations.setdefault("desk_focus", {})[frame_id] = {"open": focus_inside, "tab": tab_inside, "restored": restored}
+                run.check(f"desk/{frame_id} 초점과 Escape", focus_inside and tab_inside and restored, run.operations["desk_focus"][frame_id])
+                button.click()
+                page.get_by_test_id("card-desk-row-desk-running").click()
+                run.check(f"desk/{frame_id} 선택 뒤 서랍 닫힘", not visible(page, page.get_by_test_id("card-desk-drawer")), {})
+                button.click()
+                run.check(f"desk/{frame_id} 선택 카드 읽음", not visible(page, page.get_by_test_id("card-desk-unread-desk-running")), {})
+        except Exception as error:  # noqa: BLE001
+            run.missing("desk-closed", frame_id, failure(error))
+            run.check(f"desk/{frame_id} 열기", False, failure(error))
+        finally:
+            page.context.close()
 
 
 def failure(error: Exception) -> str:

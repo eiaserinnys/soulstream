@@ -41,7 +41,6 @@ import { duoRailLayout } from '../navigation/duoRailLayout';
 import { usePasContextMenu } from '../components/persistent/usePasContextMenu';
 import { useAuthStore } from '../store/authStore';
 import { useChatStore } from '../store/chatStore';
-import { useCardStore } from '../store/cardStore';
 import { useSessionStore } from '../store/sessionStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { createSessionVisualRoles, useDeviceType, useTokens } from '../theme';
@@ -50,15 +49,12 @@ import { persistentReportStatusCard } from '../lib/persistent-report-card';
 import { resolvePersistentConversationLeft } from '../lib/persistent-session-column';
 import { cardQuestionChipLabel, renderCardQuestionSurface } from '../components/persistent/cardQuestionSurface';
 import { useCardActions } from '../hooks/useCardActions';
-import type { CardDto } from '../api/cardTypes';
-import { useCardUnread } from '../hooks/useCardUnread';
 import { CardUnreadDot } from '../components/persistent/CardUnreadDot';
 import { groupPersistentSessionTasks } from '../lib/persistent-session-tasks';
 export interface PersistentSessionScreenProps {
   active?: boolean;
   chatActive?: boolean;
   onOpenPhoneCard?(cardId: string): void;
-  selectedPhoneCardId?: string | null;
   onOpenPhoneReportWindow?(startCardId: string | null): void;
   onHome(): void;
 }
@@ -72,7 +68,7 @@ export function PersistentSessionScreen(props: PersistentSessionScreenProps) {
     <PersistentSessionContents {...props} inputComposerRef={inputComposerRef} />
   </ChatUiControllerProvider>;
 }
-function PersistentSessionContents({ active = true, chatActive = active, onOpenPhoneCard, selectedPhoneCardId, onOpenPhoneReportWindow, onHome, inputComposerRef }: PersistentSessionScreenProps & { inputComposerRef: React.RefObject<ChatInputComposerHandle | null> }) {
+function PersistentSessionContents({ active = true, chatActive = active, onOpenPhoneCard, onOpenPhoneReportWindow, onHome, inputComposerRef }: PersistentSessionScreenProps & { inputComposerRef: React.RefObject<ChatInputComposerHandle | null> }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const device = useDeviceType();
@@ -104,11 +100,8 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   const storedUsageNodeId = useSettingsStore(state => state.getPersistentSessionDevicePreference(serverUrl, email).weeklyUsageNodeSelection?.selectedNodeId ?? null);
   const selectedUsageNodeId = usageConfiguredNodeId === session?.node_id ? storedUsageNodeId : null;
   const api = useMemo(() => serverUrl ? createApiClient(serverUrl) : null, [serverUrl]);
-  const [taskCards, setTaskCards] = useState<CardDto[]>([]);
-  const selectedUnreadCardId = selectedPhoneCardId ?? selectedCardId;
-  const selectedUnreadCard = useCardStore(state => selectedUnreadCardId ? state.rows[selectedUnreadCardId] : undefined);
-  const watchedCards = useMemo(() => selectedUnreadCard ? [...taskCards.filter(card => card.id !== selectedUnreadCard.id), selectedUnreadCard] : taskCards, [taskCards, selectedUnreadCard]);
-  const unread = useCardUnread(serverUrl, email, watchedCards, selectedUnreadCardId);
+  const unread = host.cardDesk;
+  const taskCards = unread.cards;
   const hasUnreadTasks = groupPersistentSessionTasks(taskCards).some(group => group.cards.some(card => unread.unreadIds.has(card.id)));
   const { setNotice } = useChatUiActions();
   const pending = useChatStore(state => session ? state.pendingOptimisticBySession[session.session_id] : undefined);
@@ -378,7 +371,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   const taskListContentInset = duoTopBand
     ? { top: usageInColumn ? 0 : rightControlsHeight, bottom: railColumnBottom }
     : undefined;
-  const taskList = <PersistentSessionTaskList api={api} onCardsChange={setTaskCards} tracking={active} unreadIds={unread.unreadIds} visible={active && scene === 'cards' && !selectedCardId}
+  const taskList = <PersistentSessionTaskList api={api} list={host.cardDesk} tracking={active} unreadIds={unread.unreadIds} visible={active && scene === 'cards' && !selectedCardId}
     onOpenCard={cardId => { unread.markSeen(cardId); openCard(cardId); }}
     contentInset={taskListContentInset} />;
   const renderRailAction = (item: PhoneRailAction) => {
@@ -510,7 +503,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
         sheetTop={duoTopBand ? headerHeight : 0} railBand={duoTopBand} onClose={() => setReportWindow(null)}
         onOpenCard={cardId => host.store.getState().openCardOverlay(cardId)} /> : null}
       <PersistentSessionCardOverlay api={api} cardId={selectedCardId}
-        sessionId={session?.session_id} bottomSafeAreaInset={bottomSafeAreaInset}
+        sessionId={session?.session_id} cardDesk={host.cardDesk} onSelectCard={id => host.store.getState().openCardOverlay(id)} bottomSafeAreaInset={bottomSafeAreaInset}
         sheetTop={duoTopBand ? headerHeight : 0} railBand={duoTopBand} onClose={() => host.store.getState().closeCard()} />
       {settingsOpen && session ? <SettingsModal visible category="persistent"
         initialPersistentDestination={{ kind: 'editor', sessionId: session.session_id }}

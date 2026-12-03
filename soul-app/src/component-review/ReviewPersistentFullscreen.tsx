@@ -28,7 +28,7 @@ function CardOverlayEntryDriver({ ready, phone }: { ready: boolean; phone: boole
   const host = usePersistentSessionHost();
   useEffect(() => {
     const sample = new URLSearchParams(window.location.search).get('sample');
-    if (!ready || (sample !== 'card-overlay' && sample !== 'pas')) return;
+    if (!ready || (sample !== 'card-overlay' && sample !== 'pas' && sample !== 'desk')) return;
     host.store.getState().open({ session_id: 'review-pas-1', display_name: '영구 관제 세션', node_id: 'public-node',
       folder_id: null, agent_id: 'public-agent', agent_name: '로젤린', persistent: true, settings: {},
       runtime: { current_model: { model_preset: null, reasoning_effort: null, model: null }, pending: null } } as any);
@@ -49,7 +49,7 @@ export function ReviewPersistentFullscreen() {
       onReady={() => setReady(true)}>
       {phone ? <TabNavigator /> : <TabletNavigator />}
     </NavigationContainer>
-    {sample === 'card-overlay' || sample === 'pas' ? <CardOverlayEntryDriver ready={ready} phone={phone} />
+    {sample === 'card-overlay' || sample === 'pas' || sample === 'desk' ? <CardOverlayEntryDriver ready={ready} phone={phone} />
       : sample !== 'screen' && sample !== 'report' && sample !== 'usage'
         ? <PersistentSessionStartup ready={ready} sessionIntent={false} onOpen={() => { navigation.navigate(phone ? 'PersistentTab' : 'PersistentSession'); }} />
         : <EntryDriver ready={ready} phone={phone} />}

@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useIsFocused, usePreventRemove } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useWindowDimensions } from 'react-native';
+import { CardDesk } from '../components/cardDesk/CardDesk';
+import { useOptionalPersistentSessionHost } from './PersistentSessionContext';
 import { createApiClient } from '../api/client';
 import { CardDetailContent } from '../components/planner/CardDetailSheet';
 import { MarkdownDocumentContent } from '../components/planner/MarkdownDocumentContent';
@@ -36,16 +39,29 @@ function PhoneDetailScreenFrame({ navigation, children }: { navigation: any; chi
 }
 
 export function PhoneCardDetail({ route, navigation }: {
-  route: { params: { cardId: string } };
+  route: { params: { cardId: string; cardDesk?: boolean } };
   navigation: any;
 }) {
   const serverUrl = useSettingsStore((state) => state.serverUrl);
   const api = useMemo(() => serverUrl ? createApiClient(serverUrl) : null, [serverUrl]);
   const visible = useIsFocused();
+  const host = useOptionalPersistentSessionHost();
+  const { width } = useWindowDimensions();
+  const [selectedCardId, setSelectedCardId] = useState(route.params.cardId);
+  useEffect(() => { setSelectedCardId(route.params.cardId); }, [route.params.cardId]);
+  useEffect(() => { if (route.params.cardDesk && visible) host?.cardDesk.markSeen(selectedCardId); }, [route.params.cardDesk, visible, host?.cardDesk?.markSeen, host?.cardDesk?.ready, selectedCardId]);
+  const content = (headerLeading?: React.ReactNode) => <CardDetailContent visible={visible} api={api}
+    cardId={route.params.cardDesk ? selectedCardId : route.params.cardId} onClose={() => navigation.goBack()} headerLeading={headerLeading}
+    onOpenSession={(id) => openPhoneChat(navigation, id, undefined, undefined, undefined, true)} />;
   return <PhoneDetailScreenFrame navigation={navigation}>
-    <CardDetailContent visible={visible} api={api} cardId={route.params.cardId} onClose={() => navigation.goBack()}
-      onOpenSession={(id) => openPhoneChat(navigation, id, undefined, undefined, undefined, true)} />
+    {route.params.cardDesk && host ? <CardDesk cards={host.cardDesk.cards} unreadIds={host.cardDesk.unreadIds} selectedCardId={selectedCardId}
+      onSelect={id => { host.cardDesk.markSeen(id); setSelectedCardId(id); }} onMarkAllSeen={host.cardDesk.markAllSeen}
+      loading={host.cardDesk.loading} error={host.cardDesk.error} onRetry={host.cardDesk.refresh} width={width} sessionOpen>{content}</CardDesk> : content()}
   </PhoneDetailScreenFrame>;
+}
+
+export function PhonePersistentCardDetail(props: { route: { params: { cardId: string } }; navigation: any }) {
+  return <PhoneCardDetail {...props} route={{ ...props.route, params: { ...props.route.params, cardDesk: true } }} />;
 }
 
 export function PhoneMarkdownDocument({ route, navigation }: {

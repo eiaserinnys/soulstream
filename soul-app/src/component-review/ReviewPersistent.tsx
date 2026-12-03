@@ -7,6 +7,7 @@ import { createPersistentReviewApi, persistentReviewCards } from './persistent-r
 import { ReviewSection } from './ReviewSection';
 import { useTokens } from '../theme';
 import { ReviewPersistentFullscreen } from './ReviewPersistentFullscreen';
+import { ReviewCardDesk } from './ReviewCardDesk';
 import { ReviewPersistentButtons } from './ReviewPersistentButtons';
 import { PersistentSessionWeeklyUsageReviewSample } from './PersistentSessionWeeklyUsageReviewSample';
 
@@ -30,7 +31,8 @@ function recordReviewOpen(cardId: string) {
 
 export function ReviewPersistent() {
   const sample = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('sample');
-  return sample === 'buttons' ? <ReviewPersistentButtons />
+  return sample === 'desk' ? <ReviewCardDesk />
+    : sample === 'buttons' ? <ReviewPersistentButtons />
     : sample === 'usage-parts' ? <PersistentSessionWeeklyUsageReviewSample />
     : sample === 'screen' || sample === 'report' || sample === 'entry' || sample === 'startup' || sample === 'usage' ? <ReviewPersistentFullscreen /> : <PersistentParts />;
 }

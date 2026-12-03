@@ -67,6 +67,7 @@ type CardDetailContentProps = {
   onOpenSession?(id: string): void;
   inline?: boolean;
   visible?: boolean;
+  headerLeading?: React.ReactNode;
 };
 
 export function CardDetailSheet({ api, cardId, onClose, onOpenSession }: {
@@ -326,6 +327,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
           {!duo ? <GlassButton iconOnly size="compact" borderRadius={t.foundation.radius.capsule} accessibilityLabel={translate('app-shell:tabNavigation.back')} onPress={onClose} frameStyle={styles.backFrame}>
             <Ionicons testID="card-detail-back-icon" name="chevron-back" size={t.foundation.typography.body.fontSize} color={t.colors.textPrimary} />
           </GlassButton> : null}
+          {props.headerLeading}
           <CompactTouchTarget accessibilityRole="button" accessibilityLabel={translate('app-cards:detail.changeStatus')} disabled={locked || !api || !card}
             onPress={() => setStatusMenuOpen(true)} frameStyle={styles.titleHitFrame} surfaceStyle={styles.titleHitSurface} surfaceTestID="card-detail-title-surface">
             <Text testID="card-detail-title" lineBreakStrategyIOS="hangul-word" numberOfLines={3}
