@@ -1,3 +1,4 @@
+import type { AttachmentPosterService } from "../attachments/attachment_poster_service.js";
 import type { FastifyRequest } from "fastify";
 import { SERVICE_CALLER } from "../auth/service_caller.js";
 import { allowed } from "../cards/card_route_body.js";
@@ -20,6 +21,7 @@ import type { AttachmentStorageLogger } from "../attachments/attachment_storage_
 
 export type CreateLiveAttachmentReadOptions = {
   readonly repository: AttachmentReadRepository;
+  readonly posterService?: AttachmentPosterService;
   readonly resolveEmail: LiveAuthenticatedEmailResolver;
   readonly resolveReadStorage: () => Promise<AttachmentReadStorageBinding | null>;
   readonly readPageAttachmentEvidence: (
@@ -37,6 +39,7 @@ export function createLiveAttachmentReadOptions(
   let logger: AttachmentStorageLogger | undefined;
   const service = createAttachmentReadService({
     repository: options.repository,
+    posterService: options.posterService,
     resolveReadStorage: options.resolveReadStorage,
     readPageAttachmentEvidence: options.readPageAttachmentEvidence,
     logger: {

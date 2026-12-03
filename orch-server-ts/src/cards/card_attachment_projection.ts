@@ -26,6 +26,8 @@ export type CardAssetEvidenceView =
       read_context: CardEvidenceReadContext;
       previewUrl: string | null;
       originalUrl: string;
+      posterUrl: string | null;
+      durationMs: number | null;
     }
   | {
       type: "image" | "link";
@@ -36,6 +38,8 @@ export type CardAssetEvidenceView =
       availability: "missing" | "unavailable";
       previewUrl: null;
       originalUrl: "";
+      posterUrl: null;
+      durationMs: null;
     };
 
 type AssetProjectionRow = {
@@ -45,6 +49,7 @@ type AssetProjectionRow = {
   byte_size: number | string;
   width: number | null;
   height: number | null;
+  duration_seconds: number | null;
   checksum_sha256: string | null;
   upload_status: string;
 };
@@ -154,7 +159,7 @@ export async function loadAttachmentAssets(
   const unique = [...new Set(ids)];
   if (unique.length === 0) return assets;
   const found = await sql<AssetProjectionRow[]>`
-    SELECT id,original_name,mime_type,byte_size,width,height,checksum_sha256,upload_status
+    SELECT id,original_name,mime_type,byte_size,width,height,duration_seconds,checksum_sha256,upload_status
     FROM file_assets
     WHERE id=ANY(${unique}::text[])
   `;
@@ -174,6 +179,7 @@ export async function loadAttachmentAssets(
       byteSize: Number(row.byte_size),
       width: row.width,
       height: row.height,
+      durationSeconds: row.duration_seconds,
       checksumSha256: row.checksum_sha256,
       uploadStatus: row.upload_status === "committed" ? "committed" : "pending",
     });
@@ -299,13 +305,13 @@ export function projectEvidence(
   if (asset === undefined) {
     return {
       type, label, url: "", attachment_id: attachmentId, read_context: readContext,
-      availability: "missing", previewUrl: null, originalUrl: "",
+      availability: "missing", previewUrl: null, originalUrl: "", posterUrl: null, durationMs: null,
     };
   }
   if (asset.uploadStatus !== "committed") {
     return {
       type, label, url: "", attachment_id: attachmentId, read_context: readContext,
-      availability: "unavailable", previewUrl: null, originalUrl: "",
+      availability: "unavailable", previewUrl: null, originalUrl: "", posterUrl: null, durationMs: null,
     };
   }
 
@@ -315,6 +321,8 @@ export function projectEvidence(
     type, label, url: type === "image" ? urls.previewUrl ?? urls.originalUrl : urls.originalUrl,
     attachment_id: attachmentId, descriptor, read_context: readContext,
     previewUrl: urls.previewUrl, originalUrl: urls.originalUrl,
+    posterUrl: asset.mimeType.toLowerCase().startsWith("video/") ? urls.originalUrl.replace("&download=true", "&variant=poster") : null,
+    durationMs: asset.mimeType.toLowerCase().startsWith("video/") && asset.durationSeconds != null ? Math.round(asset.durationSeconds * 1000) : null,
   };
 }
 
