@@ -372,6 +372,9 @@
     "run_recurring_job": {
       "category": "deny"
     },
+    "run_tool_sequence": {
+      "category": "deny"
+    },
     "search_cards": {
       "category": "allow"
     },

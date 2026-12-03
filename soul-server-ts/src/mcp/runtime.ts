@@ -74,6 +74,7 @@ export interface McpRuntime {
    * 생략하면 200ms·400ms를 실제로 기다린다.
    */
   sessionProfileLookupSleep?: (ms: number) => Promise<void>;
+  toolSequenceBudgetMs?: number;
   /**
    * `observe_node_services` 읽기 전용 Haniel client 설정.
    * dashboard(status/services/logs)와 orch(pending/nodes)는 주소와 토큰이 다르다.
