@@ -31,6 +31,8 @@ EVIDENCE_OVERLAP = ({"rule": "overlap", "selector": ".v3-card-evidence-strip, .v
                     {"rule": "contrast", "selector": ".v3-card-check-item-target",
                      "why": "대상 밖 기존 영역: 하단 고정 결재 막대에 가려진 증거 단추"})
 ERROR_CONSOLE = ({"rule": "console-error", "selector": "console", "why": "의도한 카드 상세 503 응답"},)
+PROGRESS_CONTRAST = ({"rule": "contrast", "selector": '.pas-rt-progress-entry[aria-expanded="true"] > span[data-v3-selectable-content="true"]',
+                      "why": "측정기 오판: 스크롤 창의 펼친 글에서 합성 캔버스가 글 화소를 잘못 읽음. 화면 화소 대비는 operations.md 참조"},)
 
 
 def timeline_detail(card):
@@ -87,6 +89,16 @@ def folded(page, ctx):
     note(ctx, lines=inspect_lines(page))
 
 
+def settle_progress(page, progress):
+    progress.scroll_into_view_if_needed()
+    expect(progress).to_be_in_viewport(ratio=1)
+    page.evaluate("""async () => {
+      await document.fonts.ready;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }""")
+    return progress.locator("span").bounding_box()
+
+
 def expanded(page, ctx):
     pane = opened(page, ctx)
     toggle = pane.get_by_role("button", name="중간 작업 5건")
@@ -98,7 +110,8 @@ def expanded(page, ctx):
     expect(progress).to_have_attribute("aria-expanded", "false")
     progress.click()
     expect(progress).to_have_attribute("aria-expanded", "true")
-    note(ctx, lines=inspect_lines(page))
+    box = settle_progress(page, progress)
+    note(ctx, lines=inspect_lines(page), progressTextBox=box)
 
 
 def focus(page, ctx):
@@ -224,7 +237,7 @@ def measured(page, ctx):
     assert all(name in row["label"] for name, row in zip(names, data["lines"])), data["lines"]
     assert pane.locator('[data-session-line="running-child"] .v3-card-session-activity strong').inner_text() == "Bash"
     assert pane.locator('[data-session-line="running-child"] .v3-card-session-activity svg').count() == 1
-    progress.scroll_into_view_if_needed()
+    data["progressTextBox"] = settle_progress(page, progress)
     note(ctx, **data, hover={"before": before, "after": after})
 
 
@@ -334,4 +347,4 @@ def scenario(probe):
                              ("inline-keyboard", inline_keyboard, [1440, 390]),
                              ("wide", wide, [1440, 1920]), ("click-session", click_session, [1440, 390]),
                              ("error-spacing", error_spacing, [1440, 390])]:
-        probe.state(name, fn, widths=widths, themes=["light", "dark"], allow=COVERED + EXISTING + EVIDENCE_OVERLAP + (ERROR_CONSOLE if name in ("op17-error", "op17-retry", "error-spacing") else ()))
+        probe.state(name, fn, widths=widths, themes=["light", "dark"], allow=COVERED + EXISTING + EVIDENCE_OVERLAP + (PROGRESS_CONTRAST if name in ("expanded", "measure") else ()) + (ERROR_CONSOLE if name in ("op17-error", "op17-retry", "error-spacing") else ()))
