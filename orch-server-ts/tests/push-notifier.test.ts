@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PersistentReportEntry } from "@soulstream/wire-schema/persistent-report";
 import {
   PushNotifier,
   SessionForegroundObserverTracker,
@@ -14,13 +13,13 @@ import {
 const OK: PushSendResult = { ok: true, invalidToken: false };
 
 describe("PushNotifier", () => {
-  it("uses each recipient's account language for question, request, and report titles", async () => {
+  it("uses each recipient's account language for question and request titles", async () => {
     const recipients = [
-      { email: "en@example.com", language: "en", question: "Question: Title", request: "Request: Title", report: "Current reports: Title" },
-      { email: "ja@example.com", language: "ja", question: "質問：Title", request: "依頼：Title", report: "現在の報告：Title" },
-      { email: "zh@example.com", language: "zh-Hans", question: "问题：Title", request: "请求：Title", report: "当前报告：Title" },
-      { email: "ko@example.com", language: "ko", question: "확인 요청: Title", request: "부탁: Title", report: "지금의 보고: Title" },
-      { email: "default@example.com", language: undefined, question: "확인 요청: Title", request: "부탁: Title", report: "지금의 보고: Title" },
+      { email: "en@example.com", language: "en", question: "Question: Title", request: "Request: Title" },
+      { email: "ja@example.com", language: "ja", question: "質問：Title", request: "依頼：Title" },
+      { email: "zh@example.com", language: "zh-Hans", question: "问题：Title", request: "请求：Title" },
+      { email: "ko@example.com", language: "ko", question: "확인 요청: Title", request: "부탁: Title" },
+      { email: "default@example.com", language: undefined, question: "확인 요청: Title", request: "부탁: Title" },
     ] as const;
     const repository = createRepository();
     repository.listTokens.mockImplementation(async (email: string) => [{ deviceId: "device", expoToken: email }]);
@@ -33,13 +32,11 @@ describe("PushNotifier", () => {
       const question = { ownerEmail, cardId: "card-a", questionId: "q", folderId: "folder-a", cardTitle: "Title", question: "Body" };
       await notifier.notifyCardQuestion(question);
       await notifier.notifyCardQuestion({ ...question, questionKind: "request", questionTitle: "Title" });
-      await notifier.notifyPersistentReport({ ownerEmail, sessionId: "s", entry: reportEntry({ kind: "ask", title: "Title" }) });
-      await notifier.notifyPersistentReport({ ownerEmail, sessionId: "s", entry: reportEntry({ kind: "see", title: "Title" }) });
     }));
 
     for (const recipient of recipients) {
       const titles = provider.send.mock.calls.filter(([token]) => token === recipient.email).map(([, title]) => title);
-      expect(titles).toEqual([recipient.question, recipient.request, recipient.question, recipient.report]);
+      expect(titles).toEqual([recipient.question, recipient.request]);
     }
   });
 
@@ -219,114 +216,6 @@ describe("PushNotifier", () => {
     expect(warning).not.toContain("a@example.com");
   });
 
-  it("sends open report entries to the owner using the PAS payload keys", async () => {
-    const harness = createHarness();
-    const ask = reportEntry({
-      key: "ask-1",
-      kind: "ask",
-      title: "선택 확인",
-      context: "가장 중요한 내용",
-    });
-    const see = reportEntry({
-      key: "see-1",
-      kind: "see",
-      title: "진행 상황",
-      context: "",
-      action: "지금 확인할 내용",
-    });
-
-    expect(await harness.notifier.notifyPersistentReport({
-      ownerEmail: " owner@example.com ",
-      sessionId: "pas-session",
-      entry: ask,
-    })).toBe(true);
-    expect(await harness.notifier.notifyPersistentReport({
-      ownerEmail: "owner@example.com",
-      sessionId: "pas-session",
-      entry: see,
-      cardId: "card-a",
-      questionId: "question-a",
-      folderId: "folder-a",
-    })).toBe(true);
-
-    expect(harness.provider.send).toHaveBeenNthCalledWith(1, "token-1", "확인 요청: 선택 확인", "가장 중요한 내용", {
-      kind: "persistent_report",
-      persistentSessionId: "pas-session",
-      entryKey: "ask-1",
-      reportKind: "ask",
-    });
-    expect(harness.provider.send).toHaveBeenNthCalledWith(2, "token-1", "지금의 보고: 진행 상황", "지금 확인할 내용", {
-      kind: "persistent_report",
-      persistentSessionId: "pas-session",
-      entryKey: "see-1",
-      reportKind: "see",
-      cardId: "card-a",
-      questionId: "question-a",
-      folderId: "folder-a",
-    });
-    expect(harness.provider.send.mock.calls[0]![3]).not.toHaveProperty("sessionId");
-  });
-
-  it("applies PAS and card folder exclusions, but sends if folder lookup fails", async () => {
-    const excluded = createHarness({
-      catalog: createCatalog({
-        folders: [{ id: "folder-a", settings: { excludeFromNotification: true } }],
-      }),
-    });
-    expect(await excluded.notifier.notifyPersistentReport({
-      ownerEmail: "owner@example.com",
-      sessionId: "pas-session",
-      entry: reportEntry({}),
-    })).toBe(false);
-
-    expect(await excluded.notifier.notifyPersistentReport({
-      ownerEmail: "owner@example.com",
-      sessionId: "pas-session",
-      entry: reportEntry({}),
-      cardId: "card-a",
-      folderId: "folder-a",
-    })).toBe(false);
-    expect(await excluded.notifier.notifyPersistentReport({
-      ownerEmail: "owner@example.com",
-      sessionId: "pas-session",
-      entry: reportEntry({}),
-      cardId: "card-a",
-    })).toBe(false);
-    expect(excluded.provider.send).not.toHaveBeenCalled();
-
-    const lookupFailed = createHarness({ catalog: createCatalog({ fail: true }) });
-    expect(await lookupFailed.notifier.notifyPersistentReport({
-      ownerEmail: "owner@example.com",
-      sessionId: "pas-session",
-      entry: reportEntry({}),
-    })).toBe(true);
-    expect(lookupFailed.provider.send).toHaveBeenCalledOnce();
-    expect(lookupFailed.warn).toHaveBeenCalledOnce();
-  });
-
-  it("does not send answered entries or entries without a usable owner email", async () => {
-    const harness = createHarness();
-    const answered = reportEntry({ state: "answered", answer: "진행" });
-
-    expect(await harness.notifier.notifyPersistentReport({
-      ownerEmail: "owner@example.com",
-      sessionId: "pas-session",
-      entry: answered,
-    })).toBe(false);
-    expect(await harness.notifier.notifyPersistentReport({
-      ownerEmail: "   ",
-      sessionId: "pas-session",
-      entry: reportEntry({}),
-    })).toBe(false);
-    await harness.notifier.close();
-    expect(await harness.notifier.notifyPersistentReport({
-      ownerEmail: "owner@example.com",
-      sessionId: "pas-session",
-      entry: reportEntry({}),
-    })).toBe(false);
-    expect(harness.provider.send).not.toHaveBeenCalled();
-  });
-
   it("fans out to every device and removes only invalid tokens", async () => {
     const repository = createRepository([
       { deviceId: "device-ok", expoToken: "token-ok" },
@@ -435,7 +324,7 @@ describe("PushNotifier", () => {
     expect(excluded.provider.send).not.toHaveBeenCalled();
   });
 
-  it("flush and close wait for tracked report sends", async () => {
+  it("flush and close wait for tracked question sends", async () => {
     let releaseSend!: () => void;
     const blocked = new Promise<void>(resolve => { releaseSend = resolve; });
     const provider = createProvider(async () => {
@@ -443,10 +332,9 @@ describe("PushNotifier", () => {
       throw new Error("transport failed");
     });
     const harness = createHarness({ provider });
-    const sending = harness.notifier.notifyPersistentReport({
-      ownerEmail: "owner@example.com",
-      sessionId: "pas-session",
-      entry: reportEntry({}),
+    const sending = harness.notifier.notifyCardQuestion({
+      ownerEmail: "owner@example.com", cardId: "card-a", questionId: "q",
+      folderId: "folder-a", cardTitle: "카드", question: "질문",
     });
     await vi.waitFor(() => expect(provider.send).toHaveBeenCalledOnce());
     expect(harness.notifier.getStats().pendingSends).toBe(1);
@@ -522,22 +410,6 @@ function createCatalog(options: {
         { id: "hidden", settings: { excludeFromNotification: true } },
       ];
     },
-  };
-}
-
-function reportEntry(overrides: Partial<PersistentReportEntry>): PersistentReportEntry {
-  return {
-    key: "report-1",
-    kind: "ask",
-    title: "확인",
-    card_numbers: [],
-    context: "내용",
-    action: "",
-    options: ["진행"],
-    state: "open",
-    answer: "",
-    updated_at: "2026-10-22T00:00:00.000Z",
-    ...overrides,
   };
 }
 

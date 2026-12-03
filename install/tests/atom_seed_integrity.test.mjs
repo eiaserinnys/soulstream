@@ -330,7 +330,7 @@ test('new skill bodies only link to skills and catalogs that the seed carries', 
 
 test('guidance cards carry the first-conversation, daily-review, repository and project-memory rules', () => {
   const pasRole = contentOf('seosoyoung.rules_pas.pas_role');
-  for (const text of ['첫 대화 안내', '카드가 0장', '일간 정리', '`put_report_entry`', '"ask"', 'Asia/Seoul', '저장소 연결 확인', '`git-setup`', '`list_worktrees`']) {
+  for (const text of ['첫 대화 안내', '카드가 0장', '일간 정리', '`publish_chat_ui`', '「켜기」', 'Asia/Seoul', '저장소 연결 확인', '`git-setup`', '`list_worktrees`']) {
     assert.ok(pasRole.includes(text), `pas_role is missing: ${text}`);
   }
   const projects = contentOf('projects.root');

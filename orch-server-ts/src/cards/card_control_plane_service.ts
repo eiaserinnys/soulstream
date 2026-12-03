@@ -124,7 +124,7 @@ export class CardControlPlaneService {
     private readonly control?: { defaultExecutionNodeId: string }) {
     this.repo=new CardRepository(repoSql, corsAllowedOrigins);
     this.core=new CardMutationCore(db,this.repo,broadcaster);
-    this.reports=onReportsChanged ? new PersistentReportService(repoSql,onReportsChanged,undefined,appendTimeline) : undefined;
+    this.reports=onReportsChanged ? new PersistentReportService(repoSql,onReportsChanged,appendTimeline) : undefined;
     this.mcpRead=new CardMcpReadService(repoSql, corsAllowedOrigins);
     this.maintenance=new CardMaintenanceService({
       sql:repoSql,repo:this.repo,core:this.core,

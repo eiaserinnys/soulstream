@@ -807,11 +807,7 @@ describe("control-plane host routes", () => {
   });
 
   it("dispatches every session-data operation in the exported whitelist", async () => {
-    // 쓰기 9개와 읽기 22개를 여기에 그대로 적는다. 화이트리스트에서 op를 빼거나 더하면
-    // 아래 정확 일치 단언이 실패한다.
     const expectedOperations = {
-      put_report_entry: ["persistentReports", null, "put"],
-      remove_report_entry: ["persistentReports", null, "remove"],
       register_session: ["sessionMutations", null, "registerSession"],
       register_session_with_worktree: ["sessionMutations", null, "registerSessionWithWorktree"],
       transition_session: ["sessionMutations", null, "transitionSession"],
@@ -842,7 +838,7 @@ describe("control-plane host routes", () => {
       owner_node: ["sessionReads", null, "getSessionOwnerNode"],
       existing_session_ids: ["sessionReads", null, "listExistingSessionIds"],
     } as const;
-    expect(Object.keys(expectedOperations)).toHaveLength(31);
+    expect(Object.keys(expectedOperations)).toHaveLength(29);
     expect(sessionDataOperations).toEqual(expectedOperations);
 
     const repositories: Record<string, Record<string, ReturnType<typeof vi.fn>>> = {};
