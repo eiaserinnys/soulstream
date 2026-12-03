@@ -36,7 +36,7 @@ export function DialoguesOverlaySamples({
   const [mobileTab,setMobileTab]=useState("projects");
   const queryClient=useQueryClient();
   useLayoutEffect(()=>{
-    if(id==="card-detail")queryClient.setQueryData(["sessions","ids",null,[reviewSession.agentSessionId]],{
+    if(id==="card-detail")queryClient.setQueryData(["sessions","ids",null,[reviewSession.agentSessionId],"card-history"],{
       pages:[{sessions:[reviewSession],total:1}],pageParams:[0],
     });
   },[id,queryClient]);
