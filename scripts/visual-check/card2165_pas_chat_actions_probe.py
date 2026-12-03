@@ -97,8 +97,18 @@ def prepare(page, ctx):
     return fake
 
 
-def open_pas(page, ctx):
+def open_pas(page, ctx, selection=False):
     fake = prepare(page, ctx)
+    if selection:
+        events = timeline()
+        document = next(event for event in events if event["id"] == 8)["payload"]["ui"]["document"]
+        document["body"].extend([
+            {"id": "selectionSourceGroup", "kind": "group", "layout": "row", "children": [
+                {"id": "selectionGroupSource", "kind": "button", "label": "가정 보기", "action": {"type": "open_source", "source": "selectionAssumption"}}]},
+            {"id": "selectionTopSource", "kind": "button", "label": "출처 보기", "action": {"type": "open_source", "source": "selectionAssumption"}},
+        ])
+        document["sources"]["selectionAssumption"] = {"type": "assumption", "label": "가정", "note": "단추보다 긴 설명을 펼쳐 출처 버튼의 선택을 확인합니다."}
+        page.route("**/api/sessions/*/timeline?*", lambda route: route.fulfill(json={"messages": events, "next_cursor": None}))
     page.goto(f"{ctx['base_url']}/persistent/{SESSION_ID}", wait_until="domcontentloaded")
     expect(page.locator('[data-chat-ui-node="choices"]')).to_be_attached(timeout=120000)
     page.evaluate("() => document.fonts.ready")
@@ -356,15 +366,30 @@ def retry_focus(page, ctx, keyboard=False):
     return page.locator('[data-slot="chat-root"]').first
 
 
+def selection_result(page, item, name):
+    page.evaluate("window.getSelection().removeAllRanges()")
+    item.dblclick()
+    result = item.evaluate("""button => {
+      const selection = window.getSelection();
+      return {text: selection.toString(), rangeCount: selection.rangeCount,
+        intersects: selection.rangeCount > 0 && selection.getRangeAt(0).intersectsNode(button),
+        anchorInside: !!selection.anchorNode && button.contains(selection.anchorNode),
+        focusInside: !!selection.focusNode && button.contains(selection.focusNode)};
+    }""")
+    return {"name": name, **result}
+
+
 def selection_state(page, ctx):
-    open_pas(page, ctx)
-    for selector in ('[data-chat-ui-node="choices"] button', '[data-chat-ui-node="form"] button',
-                     '[data-chat-ui-node="single"] button', '[data-chat-ui-node="mixedButton"] button'):
-        item = page.locator(selector).first
-        page.evaluate("window.getSelection().removeAllRanges()")
-        item.dblclick()
-        selected = page.evaluate("window.getSelection().toString()")
-        assert not selected, ("버튼 라벨 선택", selector, selected, item.evaluate("e => ({button:getComputedStyle(e).userSelect,label:getComputedStyle(e.firstElementChild).userSelect})"), page.evaluate("({anchor:window.getSelection().anchorNode?.parentElement?.outerHTML.slice(0,300), focus:window.getSelection().focusNode?.parentElement?.outerHTML.slice(0,300)})"))
+    open_pas(page, ctx, selection=True)
+    selectors = [
+        ("제출", '[data-chat-ui-node="form"] button'),
+        *((f"칩 {i + 1}", f'[data-chat-ui-node="choice{i}"] button') for i in range(3)),
+        ("낱개", '[data-chat-ui-node="single"] button'),
+        ("섞인 줄", '[data-chat-ui-node="mixedButton"] button'),
+        ("그룹 출처", '[data-chat-ui-node="selectionGroupSource"] button'),
+        ("최상위 출처", '[data-chat-ui-node="selectionTopSource"] button'),
+    ]
+    results = [selection_result(page, page.locator(selector).first, name) for name, selector in selectors]
     text = page.get_by_text("추가 설명", exact=True)
     text.scroll_into_view_if_needed()
     rect = text.bounding_box()
@@ -373,7 +398,12 @@ def selection_state(page, ctx):
     page.mouse.down()
     page.mouse.move(rect["x"] + rect["width"] - 1, rect["y"] + rect["height"] / 2, steps=10)
     page.mouse.up()
-    assert "추가" in page.evaluate("window.getSelection().toString()")
+    selected_prose = page.evaluate("window.getSelection().toString()")
+    note(ctx, buttons=results, selectedProse=selected_prose)
+    failures = [result for result in results if result["intersects"] or result["anchorInside"] or result["focusInside"]]
+    assert not failures, ("버튼 라벨 선택", failures)
+    assert "추가" in selected_prose, ("본문 선택", selected_prose)
+    page.locator('[data-chat-ui-node="selectionTopSource"]').evaluate("e => e.scrollIntoView({block: 'start', behavior: 'instant'})")
     return page.locator('[data-slot="chat-root"]').first
 
 
@@ -420,8 +450,4 @@ def source_stability(page, ctx):
         assert abs(delta) <= 1, ("라벨 세로 중심", delta)
     missing = page.locator('[data-chat-ui-node="noNoteGroup"] .chat-ui-group')
     assert "chat-ui-group--buttons" not in (missing.get_attribute("class") or "")
-    for item in (group, page.get_by_role("button", name="출처 보기")):
-        page.evaluate("window.getSelection().removeAllRanges()")
-        item.dblclick()
-        assert not page.evaluate("window.getSelection().toString()"), ("출처 버튼 라벨 선택", page.evaluate("({text:window.getSelection().toString(), anchor:window.getSelection().anchorNode?.parentElement?.outerHTML.slice(0,300)})"))
     return page.locator('[data-slot="chat-root"]').first
