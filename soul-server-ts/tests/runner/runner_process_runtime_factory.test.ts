@@ -14,7 +14,6 @@ import {
   "../../src/runner/runner_process_runtime_factory.js";
 import {
   type RunnerChildConfig,
-  type SpawnRunnerProcessInput,
   parseRunnerChildConfig,
 } from "../../src/runner/runner_process_spawn.js";
 import type { RunnerRegistration } from
