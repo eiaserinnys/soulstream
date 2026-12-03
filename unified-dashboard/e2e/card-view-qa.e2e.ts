@@ -43,6 +43,7 @@ for (const width of [1440, 390]) test(`card opens its assignee conversation ${wi
   if(width<760)await expect(workspace).toHaveAttribute("data-mobile-view","chat");
   await page.screenshot({path:path.join(output,`after-assignee-a-${width}.png`),animations:"disabled"});
   if(width>=760){
+    await detail.getByRole("tab",{name:/^세션/}).click();
     await detail.locator('[data-session-id="run-alpha-child"] button').click();
     await expect(chat.locator(".v3-chat-session-title")).toHaveText("대비 확인");
     // The existing status menu refreshes card detail; it must not reset manual selection.
@@ -54,7 +55,9 @@ for (const width of [1440, 390]) test(`card opens its assignee conversation ${wi
   }
   await close();await open("assignee-a");
   await expect(chat.locator(".v3-chat-session-title")).toHaveText("밀도 기준 정리");
-  await close();await open("assignee-b");
+  await close();
+  await home.getByRole("button",{name:"일반 보기",exact:true}).click();
+  await open("assignee-b");
   await expect(chat.locator(".v3-chat-session-title")).toHaveText("모바일 탭 구현");
   await expect(chat.getByText("담당 세션의 대화 본문입니다. run-beta-1",{exact:true})).toBeVisible();
   await page.screenshot({path:path.join(output,`after-assignee-b-${width}.png`),animations:"disabled"});
