@@ -18,8 +18,7 @@ import type {
   SessionSummary,
 } from "./session-types";
 import type { ReviewState } from "@soulstream/wire-schema/session-review";
-import type { SessionFeedDelta } from "@soulstream/wire-schema/session-feed-contract";
-import type { LastActivity } from "@soulstream/wire-schema/session-feed-contract";
+import type { LastActivity, SessionFeedDelta } from "@soulstream/wire-schema/session-feed-contract";
 
 export interface SessionListStreamEvent {
   type: "session_list";

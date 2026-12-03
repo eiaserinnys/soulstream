@@ -256,6 +256,9 @@ describe("production live event fanout", () => {
         content: "live realtime message",
       });
       observedConsumers.add("per-session-realtime");
+      expect((await catalog.next("session_updated", 1_000)).data).toMatchObject({
+        agent_session_id: "session-a", last_activity: { kind: "text", text: "live realtime message" },
+      });
       const catalogUpdated = await catalog.next("session_updated", 1_000);
       expect(catalogUpdated.raw).toContain("event: session_updated\n");
       expect(catalogUpdated.raw).toContain("\ndata: {\"type\":\"session_updated\"");

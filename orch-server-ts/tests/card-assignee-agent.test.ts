@@ -1,6 +1,7 @@
 import Fastify from "fastify";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InMemoryNodeRegistry } from "../src/node/registry.js";
+import { PerNodeSessionCache } from "../src/node/session_cache.js";
 import { registerCardRoutes } from "../src/cards/card_routes.js";
 import { createCardAssigneeAgentEnricher } from "../src/cards/card_assignee_agent.js";
 import type { FolderRouteOptions } from "../src/folders/folder_routes.js";
@@ -20,6 +21,7 @@ const node = {
   modelPresets: [{ id: "opus", label: "Opus 4.6", backend: "anthropic" }],
 };
 const registry = {
+  sessionCache: new PerNodeSessionCache(),
   getConnectedNode: (nodeId: string) => nodeId === "node-1" ? node : undefined,
   listConnectedNodes: () => [node],
   getConnectedNodeAdvertised: (nodeId: string) => nodeId === "node-1" ? node : undefined,
@@ -118,6 +120,7 @@ function setup() {
     questions: [],
     comments: [],
     sessions: [sessionRow],
+    descendantSessions: [],
     notes: [],
     nowHistory: [],
   };
