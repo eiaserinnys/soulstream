@@ -50,7 +50,7 @@ import { persistentReportStatusCard } from '../lib/persistent-report-card';
 import { resolvePersistentConversationLeft } from '../lib/persistent-session-column';
 import { cardQuestionChipLabel, renderCardQuestionSurface } from '../components/persistent/cardQuestionSurface';
 import { useCardActions } from '../hooks/useCardActions';
-import { useCardList } from '../hooks/useCardList';
+import type { CardDto } from '../api/cardTypes';
 import { useCardUnread } from '../hooks/useCardUnread';
 import { CardUnreadDot } from '../components/persistent/CardUnreadDot';
 import { groupPersistentSessionTasks } from '../lib/persistent-session-tasks';
@@ -104,12 +104,12 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   const storedUsageNodeId = useSettingsStore(state => state.getPersistentSessionDevicePreference(serverUrl, email).weeklyUsageNodeSelection?.selectedNodeId ?? null);
   const selectedUsageNodeId = usageConfiguredNodeId === session?.node_id ? storedUsageNodeId : null;
   const api = useMemo(() => serverUrl ? createApiClient(serverUrl) : null, [serverUrl]);
-  const inventory = useCardList(api, undefined, active);
+  const [taskCards, setTaskCards] = useState<CardDto[]>([]);
   const selectedUnreadCardId = selectedPhoneCardId ?? selectedCardId;
   const selectedUnreadCard = useCardStore(state => selectedUnreadCardId ? state.rows[selectedUnreadCardId] : undefined);
-  const watchedCards = useMemo(() => selectedUnreadCard && !inventory.cards.some(card => card.id === selectedUnreadCard.id) ? [...inventory.cards, selectedUnreadCard] : inventory.cards, [inventory.cards, selectedUnreadCard]);
+  const watchedCards = useMemo(() => selectedUnreadCard ? [...taskCards.filter(card => card.id !== selectedUnreadCard.id), selectedUnreadCard] : taskCards, [taskCards, selectedUnreadCard]);
   const unread = useCardUnread(serverUrl, email, watchedCards, selectedUnreadCardId);
-  const hasUnreadTasks = groupPersistentSessionTasks(inventory.cards).some(group => group.cards.some(card => unread.unreadIds.has(card.id)));
+  const hasUnreadTasks = groupPersistentSessionTasks(taskCards).some(group => group.cards.some(card => unread.unreadIds.has(card.id)));
   const { setNotice } = useChatUiActions();
   const pending = useChatStore(state => session ? state.pendingOptimisticBySession[session.session_id] : undefined);
   const completion = usePersistentCardCompletion(api);
@@ -143,8 +143,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   React.useEffect(() => {
     if (!reportsListMode && host.store.getState().scene === 'reports') host.store.getState().toggleReports();
   }, [reportsListMode, host.store, storedScene]);
-  const [reportPressed, setReportPressed] = useState(false);
-  const [reportReady, setReportReady] = useState(false);
+  const [reportPressed, setReportPressed] = useState(false); const [reportReady, setReportReady] = useState(false);
   const [reportHandling, setReportHandling] = useState(false);
   const reportTouch = React.useRef(false);
   const onReportDeckTouch = React.useCallback((active: boolean) => {
@@ -379,7 +378,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   const taskListContentInset = duoTopBand
     ? { top: usageInColumn ? 0 : rightControlsHeight, bottom: railColumnBottom }
     : undefined;
-  const taskList = <PersistentSessionTaskList api={api} inventory={inventory} unreadIds={unread.unreadIds} visible={active && !selectedCardId}
+  const taskList = <PersistentSessionTaskList api={api} onCardsChange={setTaskCards} tracking={active} unreadIds={unread.unreadIds} visible={active && scene === 'cards' && !selectedCardId}
     onOpenCard={cardId => { unread.markSeen(cardId); openCard(cardId); }}
     contentInset={taskListContentInset} />;
   const renderRailAction = (item: PhoneRailAction) => {
@@ -506,6 +505,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
         paddingTop: phone ? t.uiSpacing.md : 0, paddingBottom: phone || duoTopBand ? 0 : bottomSafeAreaInset }}>
         {taskList}
       </View> : null}
+      {scene !== 'cards' ? <View style={{ display: 'none' }}>{taskList}</View> : null}
       {!phone ? <PasReportWindowOverlay ref={reportWindowRef} open={reportWindow} bottomSafeAreaInset={bottomSafeAreaInset}
         sheetTop={duoTopBand ? headerHeight : 0} railBand={duoTopBand} onClose={() => setReportWindow(null)}
         onOpenCard={cardId => host.store.getState().openCardOverlay(cardId)} /> : null}
