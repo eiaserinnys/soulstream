@@ -57,7 +57,7 @@ def card_route(self, route, tail):
     if tail == ["desk-2120", "progress"]:
         return route.fulfill(json={"cardId": "desk-2120", "sessionIds": ["desk-session-2120"], "bundles": [{"milestone": None, "entries": [
             {"sessionId": "desk-session-2120", "eventId": 1, "startedAt": ago(16), "at": ago(16),
-             "text": "경과 전문을 눌러 펼쳐 볼 수 있습니다. 실제 작업의 변경 사항을 계속 확인하고 있습니다.", "truncated": False}]}]})
+             "text": "경과 전문을 눌러 펼쳐 볼 수 있습니다. 실제 작업의 변경 사항을 계속 확인하고 있습니다. [참고 문서](https://example.com/card2163)", "truncated": False}]}]})
     if mode == "error" and tail == ["desk-2120"]:
         return route.fulfill(status=503, json={"error": "상세를 불러올 수 없습니다"})
     return original_card(self, route, tail)
@@ -320,6 +320,25 @@ def inline_keyboard(page, ctx):
     note(ctx, toggleFocus=True, toggleEnter=True, progressFocus=True, progressEnter=True, escape="카드 상세 닫힘")
 
 
+def progress_link(page, ctx):
+    pane = opened(page, ctx)
+    pane.get_by_role("button", name="중간 작업 5건").click()
+    progress = pane.locator(".pas-rt-progress-entry")
+    progress.click()
+    expect(progress).to_have_attribute("aria-expanded", "true")
+    link = pane.get_by_role("link", name="참고 문서")
+    expect(link).to_be_visible(timeout=5000)
+    assert progress.locator("a, button").count() == 0
+    page.context.route("https://example.com/card2163", lambda route: route.fulfill(status=200, content_type="text/html", body="<title>참고 문서</title>"))
+    with page.expect_popup() as popup_info:
+        link.click()
+    popup = popup_info.value
+    popup.wait_for_url("https://example.com/card2163")
+    assert progress.get_attribute("aria-expanded") == "true"
+    popup.close()
+    note(ctx, opened="https://example.com/card2163", expanded=True, linkInsideButton=False)
+
+
 def wide(page, ctx):
     pane = opened(page, ctx)
     pane.get_by_role("button", name="중간 작업 5건").click()
@@ -386,6 +405,7 @@ def scenario(probe):
                              ("op18-resize", resizing, [1440]), ("detail-loading", detail_loading, [1440, 390]),
                              ("measure", measured, [1440, 390, 360]), ("selection", selection, [1440, 390, 360]),
                              ("inline-keyboard", inline_keyboard, [1440, 390]),
+                             ("progress-link", progress_link, [1440, 390]),
                              ("wide", wide, [1440, 1920]), ("click-session", click_session, [1440, 390]),
                              ("error-spacing", error_spacing, [1440, 390])]:
         probe.state(name, fn, widths=widths, themes=["light", "dark"], allow=COVERED + EXISTING + EVIDENCE_OVERLAP + (PROGRESS_CONTRAST if name in ("expanded", "measure") else ()) + (ERROR_CONSOLE if name in ("op17-error", "op17-retry", "error-spacing") else ()))
