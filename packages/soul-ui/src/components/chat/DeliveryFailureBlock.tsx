@@ -27,9 +27,6 @@ export const DeliveryFailureBlock = memo(function DeliveryFailureBlock({
 }) {
   const { t } = useTranslation();
   if (!onRetry && !onRestore) return null;
-  const buttonClassName = manuscript
-    ? "text-foreground"
-    : "border-white/30 text-white hover:bg-white/15 hover:text-white";
   return (
     <>
       <div
@@ -40,12 +37,12 @@ export const DeliveryFailureBlock = memo(function DeliveryFailureBlock({
       </div>
       <div className="mt-2 flex justify-end gap-2">
         {onRetry && (
-          <Button size="sm" variant="glass" className={buttonClassName} onClick={onRetry}>
+          <Button variant={manuscript ? "outline" : "glass"} onClick={onRetry}>
             {t("ui.chat.resend")}
           </Button>
         )}
         {onRestore && (
-          <Button size="sm" variant="glass" className={buttonClassName} onClick={onRestore}>
+          <Button variant={manuscript ? "outline" : "glass"} onClick={onRestore}>
             {t("ui.chat.restoreInput")}
           </Button>
         )}

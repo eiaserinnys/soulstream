@@ -12,11 +12,11 @@ export function ChatUiSource({ source, label, variant, open: controlledOpen, onO
   const handleInternalLinkClick = useInternalLinkClick();
   const id = useId();
   if (source.type === 'external_link') {
-    return variant ? <Button variant={variant} render={<a href={source.url} target="_blank" rel="noopener noreferrer" onClick={handleInternalLinkClick} />}>{label ?? source.label}</Button>
+    return variant ? <Button variant={variant} render={<a href={source.url} target="_blank" rel="noopener noreferrer" onClick={handleInternalLinkClick} />}><span className="chat-ui-button-label">{label ?? source.label}</span></Button>
       : <SourceLink href={source.url} className="chat-ui-source">{label ?? source.label}</SourceLink>;
   }
   return <div className="chat-ui-field chat-ui-source-disclosure">
-    {source.note ? <Button variant={variant ?? 'link'} className={variant ? undefined : 'chat-ui-source'} aria-expanded={open} aria-controls={noteId ?? id} onClick={() => setOpen(!open)}>{label ?? source.label}</Button>
+    {source.note ? <Button variant={variant ?? 'link'} className={variant ? undefined : 'chat-ui-source'} aria-expanded={open} aria-controls={noteId ?? id} onClick={() => setOpen(!open)}><span className="chat-ui-button-label">{label ?? source.label}</span></Button>
       : <span className="chat-ui-meta">{label ?? source.label}</span>}
     {open && showNote && <p id={id} className="chat-ui-meta">{source.note}</p>}
   </div>;

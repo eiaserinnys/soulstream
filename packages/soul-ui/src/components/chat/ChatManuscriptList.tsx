@@ -58,11 +58,22 @@ function isUserRow(item: ChatTimelineItem | undefined): boolean {
     || (item?.type === "single" && (item.msg.role === "user" || item.msg.role === "intervention"));
 }
 
+function isChatUiRow(item: ChatTimelineItem | undefined): boolean {
+  return item?.type === "single" && item.msg.role === "assistant" && item.msg.ui !== undefined;
+}
+
 export function manuscriptItemSpacingClass(
   item: ChatTimelineItem,
   previous: ChatTimelineItem | undefined,
   next: ChatTimelineItem | undefined,
 ): string {
+  if (isChatUiRow(item)) {
+    const spacing = [
+      ...(previous && !isUserRow(previous) && !isChatUiRow(previous) ? ["pt-4"] : []),
+      ...(next && !isUserRow(next) ? ["pb-4"] : []),
+    ];
+    return spacing.length === 0 ? "contents" : spacing.join(" ");
+  }
   // Former adjacent margins collapsed to mt-10. Preserve that gap using pb-5 + pt-5.
   // Read neighboring data rows, so virtual unmounting cannot change the spacing.
   if (isReportTimelineRow(item)) {
