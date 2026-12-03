@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from playwright.sync_api import expect
 from card2120_desk_fixtures import LONG_NOW, LONG_TITLE, desk_cards
-from card2120_desk_ops import (focus_after_press, inline_layers, list_error, list_retry, narrow_dashboard, narrow_detail,
+from card2120_desk_ops import (detail_loading, focus_after_press, inline_layers, list_error, list_retry, narrow_dashboard, narrow_detail,
                                narrow_drawer, narrow_list, tab_and_escape, window_resize)
 from card2120_desk_page import (UNREAD, detail, drawer, note, notice, open_dashboard, open_from_notice, open_pas,
                                 open_task_list, rail, resize, row, settled, task_list, toggle, unread_rows)
@@ -166,3 +166,4 @@ def scenario(probe):
     state("op17-list-retry", list_retry, [1440], COVERED + CARD_DETAIL + FAILED_LIST)
     state("op17-list-retry-drawer", list_retry, [390], COVERED + DRAWER + CARD_DETAIL + FAILED_LIST)
     state("op18-resize", window_resize, [1440], COVERED + CARD_DETAIL)
+    state("detail-loading", detail_loading, [1440, 390], COVERED + CARD_DETAIL)

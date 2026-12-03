@@ -228,6 +228,20 @@ def list_retry(page, ctx):
     note(ctx, retry_focus=focused["label"], scrolled_back=scrolled)
 
 
+def detail_loading(page, ctx):
+    fake = open_pas(page, ctx)
+    open_task_list(page)
+    fake.hold_detail = True
+    task_list(page).locator('[data-card-id="desk-2120"]').click()
+    settled(page)
+    expect(detail(page).get_by_role("heading", level=1)).to_contain_text("카드 상태 알림 말풍선 정리")
+    expect(detail(page).get_by_test_id("card-decide-bar")).to_be_visible()
+    expect(detail(page).get_by_text("말풍선이 채팅창을 가리지 않게 해 주세요.")).to_have_count(0)
+    page.wait_for_timeout(300)
+    assert fake.held, "카드 상세 요청이 보류되지 않음"
+    assert_fits(page, detail(page).get_by_test_id("card-decide-bar").get_by_role("button"))
+
+
 def window_resize(page, ctx):
     open_pas(page, ctx)
     open_from_notice(page)

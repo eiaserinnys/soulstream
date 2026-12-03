@@ -121,6 +121,8 @@ class DeskFake(CardsFake):
         self.authenticated = True
         self.cards = {card["id"]: card for card in cards}
         self.list_fails = False
+        self.hold_detail = False
+        self.held = []
 
     def session(self):
         settings = {**PAS["settings"], "show_character": True, "animate_character": False}
@@ -183,4 +185,6 @@ class DeskFake(CardsFake):
             status = route.request.post_data_json["status"]
             card = {**card, "status": status, "version": card["version"] + 1, "updatedAt": ago(0), "statusChangedAt": ago(0)}
             self.cards[card["id"]] = card
+        if self.hold_detail and not tail[1:]:
+            return self.held.append(route)
         return route.fulfill(json=detail_of(card))
