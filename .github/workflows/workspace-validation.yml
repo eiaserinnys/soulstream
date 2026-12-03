@@ -83,6 +83,51 @@ permissions:
   contents: read
 
 jobs:
+  dashboard-review-e2e:
+    name: Dashboard ${{ matrix.suite }} e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: components-review
+            config: playwright.components.config.ts
+          - suite: card-view-qa
+            config: playwright.card-view-qa.config.ts
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install workspace dependencies
+        run: |
+          corepack enable
+          corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
+          corepack pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: corepack pnpm --dir unified-dashboard exec playwright install --with-deps chromium
+
+      - name: Run dashboard review e2e
+        run: corepack pnpm --dir unified-dashboard exec playwright test --config ${{ matrix.config }} --workers=1
+
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dashboard-${{ matrix.suite }}-failure-artifacts
+          path: |
+            .local/artifacts
+            .local/card1714
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
   workspace-tests:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
