@@ -62,7 +62,9 @@ async function prepare(page: Page, value: CardRow, options: Options = {}) {
   await page.locator(`[data-card-id="${value.id}"]`).getByRole("button", { name: /카드 .* 열기/ }).first().click();
   const pane = page.getByTestId("card-detail");
   await expect(pane).toBeVisible();
-  await expect(page.getByTestId("v3-card-workspace")).not.toHaveAttribute("data-card-width-px", "0");
+  const workspace = page.getByTestId("v3-card-workspace");
+  await expect(workspace).not.toHaveAttribute("data-card-width-px", "0");
+  await workspace.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
   await expect(pane.locator(".v3-card-timeline .pas-rt-milestone").first()).toBeVisible();
   return { pane, statuses };
 }
