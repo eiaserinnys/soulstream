@@ -36,7 +36,7 @@ export function buildThread(detail: CardDetail, t: Translate): ThreadItem<CardCo
     flat.push({ id: `status:${entry.at}:${index}`, at: parseTime(entry.at) ?? 0, kind: "milestone", tone: "status",
       text: t("persistent.thread.statusChanged", { status: t(`persistent.thread.status.${entry.status}`, { defaultValue: entry.status }) }) });
   });
-  for (const session of detail.sessions) {
+  for (const session of [...detail.sessions, ...(detail.descendantSessions ?? [])]) {
     if (session.sessionId === card.assigneeSessionId) continue;
     flat.push({ id: `session:${session.sessionId}`, at: parseTime(session.createdAt) ?? 0, kind: "milestone", tone: "delegate",
       text: t("persistent.thread.delegated", { agent: session.agentName ?? session.agentId }) });

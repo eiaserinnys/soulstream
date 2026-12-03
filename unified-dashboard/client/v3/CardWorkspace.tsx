@@ -8,29 +8,45 @@ import type { CardEscapeLayer } from "./CardDecideState";
 import { WorkspaceSessionColumn } from "./WorkspaceSessionColumn";
 import { attentionCardIds, nextAttentionCardId } from "./card-rail-groups";
 import { CardRail, CardRailDrawer, CardRailToggle, focusCardRail, useCardRailColumnFits, type CardListControl } from "./CardRail";
-import { DragHandle } from "@seosoyoung/soul-ui";
+import { DragHandle, useDashboardStore } from "@seosoyoung/soul-ui";
+import { orchestratorSessionProvider } from "../providers";
+import { resolveSessionForOpen } from "./v3-session-workspace";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { cardWorkspaceLayout, cardWorkspaceLayoutForKey, resizeCardWorkspace, type CardWorkspaceLayout } from "./card-workspace-layout";
 import { readV3CardWorkspaceLayout, writeV3CardWorkspaceLayout } from "./v3-session-panel-width";
 import { V3_PANEL_GAP_PX } from "./v3-layout-metrics";
 
 /** Card overlay uses the folder workspace's panel, split and mobile classes. */
-export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpenSession,mobileMode,mobileTab,initialSessionId,sampleDetail,sampleExecution,onSampleChange,...chat}: {
+export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpenSession,onOpenSessionById,mobileMode,mobileTab,initialSessionId,sampleDetail,sampleExecution,onSampleChange,...chat}: {
  cardId:string;folders:ComponentProps<typeof CardDetailPane>["folders"];onClose():void;onCloseChat?():void;
  /** 넘기면 상세 왼쪽에 카드 목록을 둔다. 좁거나 세션 칸이 열리면 서랍 단추가 된다. */
  cardList?:CardListControl;
- onOpenSession:ComponentProps<typeof CardDetailPane>["onOpenSession"];mobileMode:boolean;mobileTab:string;
+ onOpenSession:ComponentProps<typeof CardDetailPane>["onOpenSession"];onOpenSessionById?(sessionId:string):void;mobileMode:boolean;mobileTab:string;
  initialSessionId?:ComponentProps<typeof CardDetailPane>["initialSessionId"];
  sampleExecution?:ComponentProps<typeof CardDetailPane>["sampleExecution"];
  sampleDetail?:ComponentProps<typeof CardDetailPane>["sampleDetail"];
  onSampleChange?:ComponentProps<typeof CardDetailPane>["onSampleChange"];
 } & Omit<ComponentProps<typeof WorkspaceSessionColumn>,"chatClassName"|"chatTestId"|"resizeClassName"|"resizeTestId"|"onResize"|"onResizeKeyDown"|"cardSessionCount">) {
  const {t}=useTranslation();
- const detailCallbacks=useRef({onClose,onOpenSession,onSampleChange,cardId});
- detailCallbacks.current={onClose,onOpenSession,onSampleChange,cardId};
+ const detailCallbacks=useRef({onClose,onOpenSession,onOpenSessionById,onSampleChange,cardId});
+ detailCallbacks.current={onClose,onOpenSession,onOpenSessionById,onSampleChange,cardId};
  const [chosenSession,setChosenSession]=useState<{cardId:string;sessionId:string}|null>(null);
+ const [sessionError,setSessionError]=useState<{cardId:string;message:string}|null>(null);
+ const openSequence=useRef(0);
  const closeDetail=useCallback(()=>detailCallbacks.current.onClose(),[]);
  const openDetailSession=useCallback< ComponentProps<typeof CardDetailPane>["onOpenSession"]>((session,selection)=>{setChosenSession({cardId:detailCallbacks.current.cardId,sessionId:session.agentSessionId});detailCallbacks.current.onOpenSession(session,selection);},[]);
+ const openDetailSessionById=useCallback((sessionId:string)=>{
+  const cardId=detailCallbacks.current.cardId,sequence=++openSequence.current;
+  setSessionError(null);
+  const openById=detailCallbacks.current.onOpenSessionById;
+  if(openById){setChosenSession({cardId,sessionId});openById(sessionId);return;}
+  const knownSession=useDashboardStore.getState().catalog?.sessionList?.find(session=>session.agentSessionId===sessionId);
+  void resolveSessionForOpen({sessionId,knownSession,fetchSessions:orchestratorSessionProvider.fetchSessions}).then(session=>{
+   if(sequence!==openSequence.current||cardId!==detailCallbacks.current.cardId)return;
+   if(!session){setSessionError({cardId,message:t("sessions.selectedSessionMissing")});return;}
+   setChosenSession({cardId,sessionId});detailCallbacks.current.onOpenSession(session);
+  }).catch(error=>{if(sequence===openSequence.current&&cardId===detailCallbacks.current.cardId)setSessionError({cardId,message:t("sessions.openSessionError",{detail:error instanceof Error?error.message:String(error)})});});
+ },[t]);
  const changeSample=useCallback<NonNullable<ComponentProps<typeof CardDetailPane>["onSampleChange"]>>(update=>detailCallbacks.current.onSampleChange?.(update),[]);
  const composerLayer=useRef<CardEscapeLayer>(null);
  const files=useSessionFilesToggle();
@@ -127,7 +143,7 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
   if(next!==undefined)update(next);
  };
  const panes=<>
-  <div className={files.open && activeCardSession ? "v3-files-detail-hidden" : "v3-files-detail-visible"}><CardDetailPane cardId={cardId} folders={folders} onClose={closeDetail} onOpenSession={openDetailSession} initialSessionId={initialSessionId} sampleDetail={sampleDetail} sampleExecution={sampleExecution} onSampleChange={onSampleChange?changeSample:undefined} escapeRef={composerLayer} leadingAction={listToggle} planAdvance={cardList?planAdvance:undefined}/></div>
+  <div className={files.open && activeCardSession ? "v3-files-detail-hidden" : "v3-files-detail-visible"}>{sessionError?.cardId===cardId?<p role="alert" className="v3-card-error">{sessionError.message}</p>:null}<CardDetailPane cardId={cardId} folders={folders} onClose={closeDetail} onOpenSession={openDetailSession} onOpenSessionById={openDetailSessionById} initialSessionId={initialSessionId} sampleDetail={sampleDetail} sampleExecution={sampleExecution} onSampleChange={onSampleChange?changeSample:undefined} escapeRef={composerLayer} leadingAction={listToggle} planAdvance={cardList?planAdvance:undefined}/></div>
   {files.open && activeCardSession && <SessionFilesPane sessionId={activeCardSession.agentSessionId} storeScope={chat.storeScope} onClose={files.close} scrollTop={files.readScroll(activeCardSession.agentSessionId)} onScroll={position=>files.saveScroll(activeCardSession.agentSessionId,position)} initiallyExpanded={files.readExpanded(activeCardSession.agentSessionId)} onExpandedChange={value=>files.saveExpanded(activeCardSession.agentSessionId,value)} initiallySessionOpen={files.readSection(activeCardSession.agentSessionId, "session")} initiallyOtherOpen={files.readSection(activeCardSession.agentSessionId, "other")} onSectionChange={(section,value)=>files.saveSection(activeCardSession.agentSessionId,section,value)}/>}
   {!detailOnly&&<WorkspaceSessionColumn cardChat cardSessionCount={cardSessionCount} filesOpen={files.open} onToggleFiles={files.toggle} {...chat} activeSession={activeCardSession} onClose={mobileMode?onCloseChat:undefined} chatClassName="" chatTestId="v3-card-session-chat" resizeClassName="v3-workspace-divider" resizeTestId="v3-card-workspace-divider" onResize={delta=>drag(delta,"middle")} onResizeKeyDown={event=>key(event,"middle")}
    separatorAria={{"aria-valuenow":resolved.cardWidth,"aria-valuemin":resolved.minimum,"aria-valuemax":resolved.totalWidth-resolved.gap-resolved.minimum,"aria-valuetext":t("cards.splitWidths", {card:Math.round(resolved.cardWidth),chat:Math.round(resolved.chatWidth)})}}/>}

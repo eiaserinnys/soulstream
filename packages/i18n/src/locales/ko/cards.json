@@ -329,7 +329,6 @@
   "noModelShort": "모델 미지정",
   "checkItemsTab": "확인 항목",
   "commentTab": "작업 이력",
-  "progressCount": "경과 {{count}}건",
   "progressError": "경과를 불러오지 못했습니다.",
   "progressTruncated": "일부가 잘렸습니다.",
   "progressCollapse": "경과 접기",
@@ -391,5 +390,7 @@
       "waiting": "대기 및 할 일",
       "archived": "보관 및 처리됨"
     }
-  }
+  },
+  "intermediateWorkCount": "중간 작업 {{count}}건",
+  "progressCount": "경과 {{count}}건"
 }

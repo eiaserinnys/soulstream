@@ -1,3 +1,4 @@
+import { useCardStore } from "../cards/card-store";
 /**
  * useSessionStreamCacheSync
  *
@@ -501,9 +502,11 @@ export function useSessionStreamCacheSync(
         onSessionList(event);
         break;
       case "session_created":
+        useCardStore.getState().handleSessionCreated(event);
         onSessionCreated(event);
         break;
       case "session_updated":
+        useCardStore.getState().handleSessionUpdated(event);
         onSessionUpdated(event);
         break;
       case "session_deleted":

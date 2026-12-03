@@ -329,7 +329,6 @@
   "noModelShort": "No model",
   "checkItemsTab": "Items",
   "commentTab": "Work history",
-  "progressCount": "Progress ({{count}})",
   "progressError": "Could not load progress.",
   "progressTruncated": "Some content was truncated.",
   "progressCollapse": "Collapse progress",
@@ -391,5 +390,7 @@
       "waiting": "Queued and to do",
       "archived": "Archived and handled"
     }
-  }
+  },
+  "intermediateWorkCount": "{{count}} intermediate activities",
+  "progressCount": "Progress ({{count}})"
 }
