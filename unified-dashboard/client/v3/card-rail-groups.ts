@@ -1,34 +1,32 @@
-import { sortByStatusChange, type OrderedCard } from "@seosoyoung/soul-ui/cards/card-order";
+import { sortByStatusChange, sortCardsInStatus, type OrderedCard } from "@seosoyoung/soul-ui/cards/card-order";
 
-export type CardRailGroupKey = "attention" | "running" | "waiting" | "archived";
+export const TASK_STATUSES = ["running", "blocked", "awaiting_verification", "review", "queued", "todo"] as const;
+export type TaskStatus = typeof TASK_STATUSES[number];
+export type CardRailGroupKey = TaskStatus | "archived";
 export interface CardRailGroupCard extends OrderedCard { blockedKind?: string | null; snoozedUntil?: string | null }
 
 const RECENT_TERMINAL_MS = 24 * 60 * 60 * 1000;
 
 function railGroupKey(card: CardRailGroupCard, now: number): CardRailGroupKey | null {
-  if (card.snoozedUntil && Date.parse(card.snoozedUntil) > now) return "archived";
-  switch (card.status) {
-    case "review": return "attention";
-    case "blocked": return card.blockedKind === "limit" ? "running" : "attention";
-    case "running":
-    case "awaiting_verification": return "running";
-    case "queued":
-    case "todo": return "waiting";
-    case "on_hold": return "archived";
-    case "done":
-    case "cancelled": return Date.parse(card.statusChangedAt ?? card.updatedAt) >= now - RECENT_TERMINAL_MS ? "archived" : null;
-    default: return null;
-  }
+  if (TASK_STATUSES.some(status => status === card.status)) return card.status as TaskStatus;
+  if (card.status === "on_hold") return "archived";
+  if (card.status === "done" || card.status === "cancelled")
+    return Date.parse(card.statusChangedAt ?? card.updatedAt) >= now - RECENT_TERMINAL_MS ? "archived" : null;
+  return null;
 }
 
 export function groupCardRail<T extends CardRailGroupCard>(cards: readonly T[], now = Date.now()): { key: CardRailGroupKey; cards: T[] }[] {
-  const keys: readonly CardRailGroupKey[] = ["attention", "running", "waiting", "archived"];
-  const sorted = sortByStatusChange(cards);
-  return keys.map(key => ({ key, cards: sorted.filter(card => railGroupKey(card, now) === key) })).filter(group => group.cards.length > 0);
+  const keys: readonly CardRailGroupKey[] = [...TASK_STATUSES, "archived"];
+  return keys.map(key => {
+    const matching = cards.filter(card => railGroupKey(card, now) === key);
+    return { key, cards: key === "archived" ? sortByStatusChange(matching) : sortCardsInStatus(matching) };
+  }).filter(group => group.cards.length > 0);
 }
 
 export function attentionCardIds(cards: readonly CardRailGroupCard[], now = Date.now()): string[] {
-  return groupCardRail(cards, now).find(group => group.key === "attention")?.cards.map(card => card.id) ?? [];
+  return groupCardRail(cards, now).flatMap(group => group.cards)
+    .filter(card => (card.status === "review" || card.status === "blocked" && card.blockedKind !== "limit")
+      && !(card.snoozedUntil && Date.parse(card.snoozedUntil) > now)).map(card => card.id);
 }
 
 export function nextAttentionCardId(startOrder: readonly string[], cards: readonly CardRailGroupCard[], processedId: string, now = Date.now()): string | null {

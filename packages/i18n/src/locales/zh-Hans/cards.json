@@ -385,11 +385,6 @@
   },
   "rail": {
     "title": "卡片列表",
-    "groups": {
-      "attention": "待你决定",
-      "running": "进行中",
-      "waiting": "排队与待办",
-      "archived": "归档与已处理"
-    }
+    "archived": "归档与已处理"
   }
 }

@@ -78,7 +78,7 @@ for (const theme of themes) {
     await expect(list).toHaveCSS("overflow-wrap", "anywhere");
     const entry = list.locator(".pas-rt-progress-entry");
     await expect(entry).toHaveCSS("flex-direction", "column");
-    await expect(entry.locator("> div")).toHaveCSS("white-space", "pre-wrap");
+    await expect(entry.locator("> div")).toHaveCSS("white-space", "normal");
     await capture(page, "card-detail", theme);
 
     progressFails = true;

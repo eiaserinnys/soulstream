@@ -58,7 +58,6 @@ export function CardDecideBar({ mode, question, snooze, composing = false, busy,
   const act = (run: () => void, next = "button") => () => { follow.current = next; run(); };
   const instruct = <Button variant="outline" data-card-instruct onClick={onInstruct}>{t("persistent.thread.instruct")}</Button>;
   const hold = <Button variant="outline" disabled={busy} onClick={act(onHold)}>{t("persistent.thread.hold")}</Button>;
-  const divider = <span className="v3-card-decide-divider" aria-hidden="true" />;
   const snoozeSlot = <CardDecideSnooze busy={busy} snooze={{ ...snooze, onChange: until => act(() => snooze.onChange(until), SNOOZE)() }} />;
   const questionRow = ({ view, onChoose, onAskBack, onAnswerFreely }: CardDecideQuestion) => {
     const answer = (text: string) => act(() => onChoose(text), AFTER_ANSWER);
@@ -90,9 +89,15 @@ export function CardDecideBar({ mode, question, snooze, composing = false, busy,
     </>;
   } else if (!composing) {
     if (question) row = questionRow(question);
-    else if (mode === "decide") row = <><Button disabled={busy} onClick={act(onComplete)}>{t("persistent.thread.done")}</Button>{hold}{divider}{instruct}{snoozeSlot}</>;
+    else if (mode === "decide") row = <>
+      <div className="v3-card-decide-actions-start">{instruct}{snoozeSlot}</div>
+      <div className="v3-card-decide-actions-end">{hold}<Button data-card-complete disabled={busy} onClick={act(onComplete)}>{t("persistent.thread.done")}</Button></div>
+    </>;
     else if (mode === "idle") row = instruct;
-    else row = <><span className="v3-card-decide-state">{t(mode === "resume" ? "cards.sessionResumeNeeded" : "cards.agentWorking")}</span>{divider}{instruct}{hold}</>;
+    else row = <>
+      <div className="v3-card-decide-actions-start"><span className="v3-card-decide-state">{t(mode === "resume" ? "cards.sessionResumeNeeded" : "cards.agentWorking")}</span>{instruct}</div>
+      <div className="v3-card-decide-actions-end">{hold}</div>
+    </>;
   }
   return <div ref={bar} className="v3-card-decide-bar" data-testid="card-decide-bar">
     {row ? <div className="v3-card-decide-row">{row}</div> : null}

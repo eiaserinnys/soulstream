@@ -149,7 +149,7 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
         actions={<DashboardIconCap size="small" label="일반 보기" onClick={()=>setMode("grid")}><List className="h-4 w-4"/></DashboardIconCap>}/>
     </div>}
     </>}
-    {selectedCard?<CardWorkspace cardId={selectedCard.id} sampleExecution={startExample==='pending'?{phase:'pending',message:'시작 중…'}:undefined} sampleDetail={selectedCardDetail}
+    {selectedCard?<CardWorkspace cardId={selectedCard.id} cardList={{cards:[...cards.filter(card=>card.id!==selectedCard.id),selectedCard],unreadIds:new Set(),selectedCardId:selectedCard.id,onOpenCard:setSelected,onMarkSeen:()=>{},onMarkAllSeen:()=>{}}} sampleExecution={startExample==='pending'?{phase:'pending',message:'시작 중…'}:undefined} sampleDetail={selectedCardDetail}
       onSampleChange={update=>setSampleDetails(previous=>({...previous,[selectedCard.id]:update(previous[selectedCard.id]??selectedCardDetail!)}))}
       folders={reviewFolders} onClose={()=>setSelected(null)} onCloseChat={()=>setMobileTab("today")} onOpenSession={(session,selection)=>{
         activateRunSession(session,useDashboardStore.getState());setSelectedSession(session);if(selection?.source!=='automatic')setMobileTab("chat");

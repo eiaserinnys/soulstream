@@ -385,11 +385,6 @@
   },
   "rail": {
     "title": "카드 목록",
-    "groups": {
-      "attention": "결재 필요",
-      "running": "진행 중",
-      "waiting": "대기 및 할 일",
-      "archived": "보관 및 처리됨"
-    }
+    "archived": "보관 및 처리됨"
   }
 }

@@ -269,3 +269,31 @@ test("snoozed card shows the return time and release at 390 in light", async ({ 
   await expectInside(page, pane);
   await capture(page, "card-decide-snoozed", 390, "light");
 });
+
+test("review actions align instruction and snooze left, hold and complete right", async ({ page }) => {
+  const { pane } = await prepare(page, card("desk-decide-alignment"));
+  const workspace = page.getByTestId("v3-card-workspace");
+  const area = bar(pane);
+  const measure = async () => {
+    const handles = await Promise.all([area, ...["지시 적기", "미루기", "보류", "완료"].map(name => barButton(pane, name))].map(locator => locator.elementHandle()));
+    return page.evaluate(elements => elements.map(element => { const { x, width } = element!.getBoundingClientRect(); return { x, width }; }), handles);
+  };
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (width === 390) await expect(workspace).toHaveAttribute("data-mobile-view", /.+/);
+    await workspace.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished)));
+    let settled = "";
+    await expect.poll(async () => { const next = JSON.stringify(await measure()); const same = next === settled; settled = next; return same; }).toBe(true);
+    const [frame, ...controls] = JSON.parse(settled) as { x: number; width: number }[];
+    const [instruct, snooze, hold, complete] = controls;
+    expect(instruct.x).toBeLessThan(hold.x);
+    expect(snooze.x).toBeLessThan(hold.x);
+    expect(hold.x).toBeLessThan(complete.x);
+    expect(Math.abs(complete.x + complete.width - (frame.x + frame.width))).toBeLessThanOrEqual(2);
+    await expect(area.locator(".v3-card-decide-divider")).toHaveCount(0);
+    for (const box of controls) {
+      expect(box.x).toBeGreaterThanOrEqual(frame.x - 1);
+      expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width + 1);
+    }
+  }
+});

@@ -103,7 +103,7 @@ def tab_and_escape(page, ctx):
 
 
 def inline_layers(page, ctx):
-    open_pas(page, ctx)
+    open_pas(page, ctx, unread=("desk-2120",))
     open_from_notice(page)
     result = {}
     thumbnail = detail(page).get_by_test_id("card-evidence-strip").get_by_role("button", name="1440 PAS 화면", exact=True)
@@ -206,6 +206,7 @@ def fail_list(page, ctx):
     expect(alert).to_contain_text(LOAD_ERROR, timeout=10000)
     expect(rail(page).locator("[data-card-id]")).to_have_count(0)
     expect(alert.get_by_role("button", name=RETRY, exact=True)).to_be_visible()
+    expect(detail(page).get_by_test_id("card-decide-bar").get_by_role("button", name="되돌리기", exact=True)).to_have_count(0, timeout=10000)
     return fake
 
 
@@ -246,7 +247,7 @@ def detail_loading(page, ctx):
 
 
 def window_resize(page, ctx):
-    open_pas(page, ctx)
+    open_pas(page, ctx, unread=("desk-2120",))
     open_from_notice(page)
     title = detail(page).get_by_role("heading", level=1)
     detail(page).get_by_test_id("card-decide-bar").get_by_role("button", name="지시 적기", exact=True).click()

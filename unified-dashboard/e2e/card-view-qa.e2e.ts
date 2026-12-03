@@ -39,7 +39,7 @@ for (const width of [1440, 390]) test(`card opens a selected session conversatio
   };
   await open("assignee-a");
   await expect(detail).toBeVisible();
-  await expect(chat.locator(".v3-chat-session-title")).toHaveText("선택된 세션 없음");
+  await expect(chat).toHaveCount(0);
   await detail.getByRole("tab",{name:/세션/}).click();
   await detail.locator('[data-session-id="run-alpha-1"] button').click();
   await expect(chat.locator(".v3-chat-session-title")).toHaveText("밀도 기준 정리");await expect(chat).toBeVisible();
@@ -47,6 +47,14 @@ for (const width of [1440, 390]) test(`card opens a selected session conversatio
   if(width<760)await expect(workspace).toHaveAttribute("data-mobile-view","chat");
   await page.screenshot({path:path.join(output,`after-assignee-a-${width}.png`),animations:"disabled"});
   if(width>=760){
+    const edge=workspace.getByTestId("v3-card-workspace-divider");
+    const original=(await detail.boundingBox())!.width;
+    const box=(await edge.boundingBox())!;
+    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+    await page.mouse.down();await page.mouse.move(box.x+box.width/2+40,box.y+box.height/2,{steps:4});await page.mouse.up();
+    await expect.poll(async()=>(await detail.boundingBox())!.width).toBeCloseTo(original+40,0);
+    await edge.dblclick();
+    await expect.poll(async()=>(await detail.boundingBox())!.width).toBeCloseTo(original,0);
     await detail.locator('[data-session-id="run-alpha-child"] button').click();
     await expect(chat.locator(".v3-chat-session-title")).toHaveText("대비 확인");
     // The existing status menu refreshes card detail; it must not reset manual selection.
@@ -67,11 +75,11 @@ for (const width of [1440, 390]) test(`card opens a selected session conversatio
   await expect(chat.getByText("담당 세션의 대화 본문입니다. run-beta-1",{exact:true})).toBeVisible();
   await page.screenshot({path:path.join(output,`after-assignee-b-${width}.png`),animations:"disabled"});
   await close();await open("assignee-none");
-  await expect(chat.locator(".v3-chat-session-title")).toHaveText("선택된 세션 없음");
+  await expect(chat).toHaveCount(0);
   await page.screenshot({path:path.join(output,`after-assignee-none-${width}.png`),animations:"disabled"});
   writeFileSync(path.join(output,`after-assignee-${width}.json`),JSON.stringify({width,
     selected:"run-alpha-1",manualAfterRefresh:width>=760?"run-alpha-child":"verified by desktop and unit tests; existing narrow tabs close the card",sameCardReselected:"run-alpha-1",
-    nextCard:"run-beta-1",unassigned:"선택된 세션 없음",mobileEntry:width<760?"existing chat tab":"existing right column"},null,2));
+    nextCard:"run-beta-1",unassigned:"세션 선택 전 대화 칸 없음",mobileEntry:width<760?"existing chat tab":"existing right column"},null,2));
 });
 test("card review sample opens the selected conversation",async({page})=>{
   test.setTimeout(120_000);
