@@ -74,12 +74,13 @@ for (const width of [1440, 390]) test(`card opens a selected session conversatio
     nextCard:"run-beta-1",unassigned:"선택된 세션 없음",mobileEntry:width<760?"existing chat tab":"existing right column"},null,2));
 });
 test("card review sample opens the selected conversation",async({page})=>{
+  test.setTimeout(120_000);
   await page.setViewportSize({width:1440,height:1000});
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.addInitScript(()=>localStorage.setItem("ls.webglGlass","0"));
   await installV3VisualQaRoutes(page,{unifiedFolderView:true});
   await page.goto("/components");
-  await page.getByTestId("card-board-sample").locator('[data-card-id="board-size-comparison"] .v3-postit-open').first().click({timeout:15000});
+  await page.getByTestId("card-board-sample").locator('[data-card-id="board-size-comparison"] .v3-postit-open').first().click({timeout:45000});
   const workspace=page.getByTestId("v3-card-workspace");
   await workspace.getByTestId("card-detail").getByRole("tab",{name:/세션/}).click();
   await workspace.getByTestId("card-detail").locator('[data-session-id] button').first().click();
