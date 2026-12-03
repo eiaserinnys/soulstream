@@ -131,6 +131,13 @@ async function expectRowInRail(page: Page, id: string) {
   })).toBe(true);
 }
 
+async function expectRowClearOfListEnd(page: Page, id: string) {
+  await expect.poll(() => railRow(page, id).evaluate(element => {
+    const area = element.closest('[data-slot="scroll-area-viewport"]')!.getBoundingClientRect();
+    return Math.round(area.bottom - element.getBoundingClientRect().bottom);
+  })).toBeGreaterThanOrEqual(16);
+}
+
 const longCards = Array.from({ length: 36 }, (_, index) => railCard(`long-${index}`, 500 + index, "running", index + 1));
 
 test("opens a lower PAS task and reveals its selected row", async ({ page }) => {
@@ -138,6 +145,7 @@ test("opens a lower PAS task and reveals its selected row", async ({ page }) => 
   await openFromTaskList(page, "long-35");
   await expect(railRow(page, "long-35")).toHaveAttribute("aria-current", "true");
   await expectRowInRail(page, "long-35");
+  await expectRowClearOfListEnd(page, "long-35");
   await capture(page, "long-selected", 1440, "light");
   const viewport = rail(page).locator('[data-slot="scroll-area-viewport"]');
   await viewport.evaluate(element => { element.scrollTop = 0; });
@@ -243,4 +251,81 @@ test("card desk edges resize, persist, reset and show only a boundary highlight"
   await expect.poll(async () => (await frame.boundingBox())!.width).toBeCloseTo(beforeLeft.width - 40, 0);
   await left.dblclick();
   await expect.poll(async () => (await frame.boundingBox())!.width).toBeCloseTo(beforeLeft.width, 0);
+});
+
+test("the narrow PAS desk and its card list drawer reach the bottom of the screen", async ({ page }) => {
+  await installPasRail(page, "light", { width: 390, height: 844 });
+  await openFromTaskList(page, "rail-review");
+  const bottom = (selector: string) => page.locator(selector).first().evaluate(element => element.getBoundingClientRect().bottom - innerHeight);
+  await expect.poll(() => bottom(".v3-workspace-scrim")).toBeCloseTo(0, 0);
+  await expect.poll(() => bottom('[data-testid="card-decide-bar"]')).toBeCloseTo(-16, 0);
+  await drawerToggle(page).click();
+  await expect(drawer(page)).toBeVisible();
+  await expect.poll(() => drawer(page).evaluate(element => element.getBoundingClientRect().bottom - innerHeight)).toBeCloseTo(0, 0);
+});
+
+test("the narrow dashboard desk ends above the tab bar", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const card = { ...railCards[0]!, id: "rail-mobile", folderId: "folder-amber" };
+  await page.addInitScript(() => localStorage.setItem("ls.webglGlass", "0"));
+  await installV3VisualQaRoutes(page, { unifiedFolderView: true, postitCards: [card] });
+  await page.route(`**/api/cards/${card.id}`, route => route.fulfill({ json: { card, reports: [], questions: [], sessions: [], comments: [], notes: [], nowHistory: [] } }));
+  await page.goto("/");
+  await page.locator(`[data-card-id="${card.id}"]`).getByRole("button", { name: /카드 .* 열기/ }).first().click();
+  await expect(page.getByTestId("card-detail")).toBeVisible();
+  const edges = await page.evaluate(() => ({ scrim: document.querySelector(".v3-workspace-scrim")!.getBoundingClientRect().bottom,
+    tabs: document.querySelector(".v3-mobile-tabs")!.getBoundingClientRect().top }));
+  expect(edges.scrim).toBeLessThanOrEqual(edges.tabs + 1);
+});
+
+async function openDashboardCard(page: Page, id: string, cards: typeof railCards) {
+  await page.locator(`[data-card-id="${id}"]`).getByRole("button", { name: /카드 .* 열기/ }).first().click();
+  await expect(detailTitle(page)).toContainText(cards.find(card => card.id === id)!.title);
+  await expect(workspace(page)).not.toHaveAttribute("data-card-width-px", "0");
+  await workspace(page).evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+}
+
+for (const where of ["pas", "dashboard"] as const) test(`the outer edge widens the ${where} desk by the dragged distance and keeps the list width`, async ({ page }) => {
+  const cards = railCards.map(card => ({ ...card, folderId: "folder-amber" }));
+  const open = async () => {
+    if (where === "pas") return openFromTaskList(page, "rail-review");
+    return openDashboardCard(page, "rail-review", cards);
+  };
+  if (where === "pas") await installPasRail(page, "light", { width: 1440, height: 900 });
+  else {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(() => localStorage.setItem("ls.webglGlass", "0"));
+    await installV3VisualQaRoutes(page, { unifiedFolderView: true, postitCards: cards });
+    await page.route(/\/api\/cards\/rail-[a-z-]+$/, route => {
+      const card = cards.find(item => route.request().url().endsWith(`/${item.id}`));
+      return route.fulfill({ json: { card, reports: [], questions: [], sessions: [], comments: [], notes: [], nowHistory: [] } });
+    });
+    await page.goto("/");
+  }
+  await open();
+  const left = page.getByTestId("v3-card-workspace-left-divider");
+  const frame = page.locator(".v3-card-workspace-pair");
+  const width = async () => (await frame.boundingBox())!.width;
+  const railWidth = async () => (await rail(page).boundingBox())!.width;
+  const start = await frame.boundingBox();
+  const startRail = await railWidth();
+  const box = (await left.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - 200, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.abs(await width() - (start!.width + 200))).toBeLessThanOrEqual(2);
+  const widened = (await frame.boundingBox())!;
+  expect(Math.abs(widened.x + widened.width - (start!.x + start!.width))).toBeLessThanOrEqual(1);
+  expect(Math.abs(await railWidth() - startRail)).toBeLessThanOrEqual(1);
+  await page.reload();
+  if (where === "pas") await page.getByRole("button", { name: "작업 목록", exact: true }).click();
+  await open();
+  await expect.poll(async () => Math.abs(await width() - (start!.width + 200))).toBeLessThanOrEqual(2);
+  await left.dblclick();
+  await expect.poll(async () => Math.abs(await width() - start!.width)).toBeLessThanOrEqual(1);
+  await left.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(width).toBeGreaterThan(start!.width + 1);
+  expect(Math.abs(await railWidth() - startRail)).toBeLessThanOrEqual(1);
 });

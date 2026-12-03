@@ -10,8 +10,8 @@ import { attentionCardIds, nextAttentionCardId } from "./card-rail-groups";
 import { CardRail, CardRailDrawer, CardRailToggle, focusCardRail, useCardRailColumnFits, type CardListControl } from "./CardRail";
 import { EdgeResizer } from "./EdgeResizer";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
-import { cardWorkspaceLayout, cardWorkspaceLayoutForKey, resizeCardWorkspace, cardRailWidth, CARD_RAIL_DEFAULT_WIDTH, CARD_RAIL_MIN_WIDTH, CARD_RAIL_MAX_WIDTH, CARD_DETAIL_MIN_WIDTH, type CardWorkspaceLayout } from "./card-workspace-layout";
-import { readV3CardWorkspaceLayout, writeV3CardWorkspaceLayout, readV3CardRailWidth, writeV3CardRailWidth } from "./v3-session-panel-width";
+import { cardWorkspaceLayout, cardWorkspaceLayoutForKey, resizeCardWorkspace, cardRailWidth, cardSheetBounds, cardSheetWidth, CARD_LIST_KEY_STEP, CARD_RAIL_MIN_WIDTH, CARD_RAIL_MAX_WIDTH, CARD_DETAIL_MIN_WIDTH, type CardWorkspaceLayout } from "./card-workspace-layout";
+import { readV3CardWorkspaceLayout, writeV3CardWorkspaceLayout, readV3CardRailWidth, writeV3CardRailWidth, readV3CardSheetWidth, writeV3CardSheetWidth } from "./v3-session-panel-width";
 import { V3_PANEL_GAP_PX } from "./v3-layout-metrics";
 
 /** Card overlay uses the folder workspace's panel, split and mobile classes. */
@@ -77,6 +77,7 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
  const [workspaceWidth,setWorkspaceWidth]=useState(0);
  const [layout,setLayout]=useState<CardWorkspaceLayout|null>(readV3CardWorkspaceLayout);
  const [railPreference,setRailPreference]=useState<number|null>(readV3CardRailWidth);
+ const [sheetPreference,setSheetPreference]=useState<number|null>(readV3CardSheetWidth);
  const [host,setHost]=useState<Element|null>(null);
  const [opener]=useState(()=>document.activeElement as HTMLElement|null);
  useLayoutEffect(()=>{
@@ -115,27 +116,30 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
   closeDrawer(true);
  };
  const resolved=cardWorkspaceLayout(workspaceWidth,layout);
- const preferredRail=Math.max(CARD_RAIL_MIN_WIDTH,Math.min(railPreference??CARD_RAIL_DEFAULT_WIDTH,CARD_RAIL_MAX_WIDTH));
- const sheetWidth=Math.min(document.documentElement.clientWidth-2*V3_PANEL_GAP_PX,Math.max(preferredRail+V3_PANEL_GAP_PX+CARD_DETAIL_MIN_WIDTH,CARD_RAIL_DEFAULT_WIDTH+V3_PANEL_GAP_PX+Math.max(resolved.cardWidth,CARD_DETAIL_MIN_WIDTH)));
+ const clientWidth=document.documentElement.clientWidth;
+ const sheetBounds=cardSheetBounds(clientWidth,railPreference);
+ const sheetWidth=cardSheetWidth(sheetPreference,clientWidth,workspaceWidth,railPreference);
  const railWidth=cardRailWidth(railPreference,sheetWidth);
  const setRail=(value:number|null)=>{setRailPreference(value);writeV3CardRailWidth(value);};
+ const setSheet=(value:number|null)=>{setSheetPreference(value);writeV3CardSheetWidth(value);};
+ const moveRailEdge=(deltaPx:number)=>setRail(cardRailWidth(railWidth+deltaPx,sheetWidth));
+ const moveSheetEdge=(deltaPx:number)=>setSheet(cardSheetWidth(sheetWidth-deltaPx,clientWidth,workspaceWidth,railPreference));
+ const listEdgeKey=(event:import("react").KeyboardEvent<HTMLDivElement>,move:(deltaPx:number)=>void,reset:()=>void)=>{
+  if(event.key==="Home"){event.preventDefault();reset();}
+  else if(event.key==="ArrowLeft"||event.key==="ArrowRight"){event.preventDefault();move(event.key==="ArrowLeft"?-CARD_LIST_KEY_STEP:CARD_LIST_KEY_STEP);}
+ };
  const update=(next:CardWorkspaceLayout|null)=>{setLayout(next);writeV3CardWorkspaceLayout(next);};
  const drag=(delta:number,edge:"left"|"middle")=>{
   const width=workspaceWidthRef.current;
-  if(width>0){const next=resizeCardWorkspace(width,layout,delta*document.documentElement.clientWidth/100,edge);if(next!==undefined){const candidate=cardWorkspaceLayout(width,next);const sheet=Math.min(document.documentElement.clientWidth-2*V3_PANEL_GAP_PX,CARD_RAIL_DEFAULT_WIDTH+V3_PANEL_GAP_PX+Math.max(candidate.cardWidth,CARD_DETAIL_MIN_WIDTH));if(!showList||edge!=="left"||sheet>=railWidth+V3_PANEL_GAP_PX+CARD_DETAIL_MIN_WIDTH)update(next);}}
+  if(width<=0)return;
+  const next=resizeCardWorkspace(width,layout,delta*clientWidth/100,edge);
+  if(next!==undefined)update(next);
  };
  const key=(event:import("react").KeyboardEvent<HTMLDivElement>,edge:"left"|"middle")=>{
   if(!["Home","ArrowLeft","ArrowRight"].includes(event.key))return;
   event.preventDefault();
   const next=cardWorkspaceLayoutForKey(workspaceWidthRef.current,layout,event.key,edge);
-  if(next!==undefined){
-   if(showList&&edge==="left"&&next!==null){
-    const candidate=cardWorkspaceLayout(workspaceWidthRef.current,next);
-    const sheet=Math.min(document.documentElement.clientWidth-2*V3_PANEL_GAP_PX,CARD_RAIL_DEFAULT_WIDTH+V3_PANEL_GAP_PX+Math.max(candidate.cardWidth,CARD_DETAIL_MIN_WIDTH));
-    if(sheet<railWidth+V3_PANEL_GAP_PX+CARD_DETAIL_MIN_WIDTH)return;
-   }
-   update(next);
-  }
+  if(next!==undefined)update(next);
  };
  const panes=<>
   <div className={files.open && activeCardSession ? "v3-files-detail-hidden" : "v3-files-detail-visible"}><CardDetailPane cardId={cardId} folders={folders} onClose={closeDetail} onOpenSession={openDetailSession} initialSessionId={initialSessionId} sampleDetail={sampleDetail} sampleExecution={sampleExecution} onSampleChange={onSampleChange?changeSample:undefined} escapeRef={composerLayer} leadingAction={listToggle} planAdvance={planAdvance} onOpenCard={cardList.onOpenCard}/></div>
@@ -159,8 +163,9 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
    data-card-width-px={Math.round(resolved.cardWidth)} data-pair-width-px={Math.round(resolved.totalWidth)}>
    <div className="v3-card-workspace-pair" data-card-list={showList||undefined} style={mobileMode?{display:"contents"}:workspaceWidth<=0?undefined:showList?{"--v3-card-sheet-width":`${sheetWidth}px`,"--v3-card-rail-width":`${railWidth}px`} as CSSProperties:{width:resolved.totalWidth,gridTemplateColumns:detailOnly?"minmax(0,1fr)":`${resolved.cardWidth}px ${resolved.gap}px minmax(0,1fr)`,"--v3-card-chat-edge":`${resolved.cardWidth}px`} as CSSProperties}
     onMouseDownCapture={event=>{if(drawerOpen&&!(event.target as Element).closest(".v3-card-rail-drawer-layer"))closeDrawer(false);}}>
-    <EdgeResizer className="v3-card-workspace-left-divider" testId="v3-card-workspace-left-divider" label={t("cards.cardAndChatWidth")} values={{"aria-valuenow":showList?sheetWidth:resolved.totalWidth,"aria-valuemin":showList?railWidth+V3_PANEL_GAP_PX+CARD_DETAIL_MIN_WIDTH:resolved.totalMinimum,"aria-valuemax":showList?document.documentElement.clientWidth-2*V3_PANEL_GAP_PX:workspaceWidth,"aria-valuetext":t("cards.pixels",{width:Math.round(showList?sheetWidth:resolved.totalWidth)})}} onDrag={delta=>drag(showList?delta/resolved.ratio:delta,"left")} onKeyDown={event=>key(event,"left")} onReset={()=>update(null)}/>
-    {showList&&<EdgeResizer className="v3-card-rail-resizer" testId="v3-card-rail-resizer" label={t("cards.rail.title")} values={{"aria-valuenow":railWidth,"aria-valuemin":CARD_RAIL_MIN_WIDTH,"aria-valuemax":Math.min(CARD_RAIL_MAX_WIDTH,sheetWidth-V3_PANEL_GAP_PX-CARD_DETAIL_MIN_WIDTH)}} onDrag={delta=>setRail(cardRailWidth(railWidth+delta*document.documentElement.clientWidth/100,sheetWidth))} onKeyDown={event=>{if(event.key==="Home"){event.preventDefault();setRail(null);}else if(event.key==="ArrowLeft"||event.key==="ArrowRight"){event.preventDefault();setRail(cardRailWidth(railWidth+(event.key==="ArrowLeft"?-24:24),sheetWidth));}}} onReset={()=>setRail(null)}/>}
+    <EdgeResizer className="v3-card-workspace-left-divider" testId="v3-card-workspace-left-divider" label={t("cards.cardAndChatWidth")} values={{"aria-valuenow":showList?sheetWidth:resolved.totalWidth,"aria-valuemin":showList?sheetBounds.minimum:resolved.totalMinimum,"aria-valuemax":showList?sheetBounds.maximum:workspaceWidth,"aria-valuetext":t("cards.pixels",{width:Math.round(showList?sheetWidth:resolved.totalWidth)})}}
+     onDrag={delta=>showList?moveSheetEdge(delta*clientWidth/100):drag(delta,"left")} onKeyDown={event=>showList?listEdgeKey(event,moveSheetEdge,()=>setSheet(null)):key(event,"left")} onReset={()=>showList?setSheet(null):update(null)}/>
+    {showList&&<EdgeResizer className="v3-card-rail-resizer" testId="v3-card-rail-resizer" label={t("cards.rail.title")} values={{"aria-valuenow":railWidth,"aria-valuemin":CARD_RAIL_MIN_WIDTH,"aria-valuemax":Math.min(CARD_RAIL_MAX_WIDTH,sheetWidth-V3_PANEL_GAP_PX-CARD_DETAIL_MIN_WIDTH)}} onDrag={delta=>moveRailEdge(delta*clientWidth/100)} onKeyDown={event=>listEdgeKey(event,moveRailEdge,()=>setRail(null))} onReset={()=>setRail(null)}/>}
     {showList&&<CardRail {...cardList}/>}
     {panes}
    </div>

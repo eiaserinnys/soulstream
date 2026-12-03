@@ -12,6 +12,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from playwright.sync_api import expect
 from card2120_desk_fixtures import LONG_NOW, LONG_TITLE, ago, desk_card, desk_cards
+from card2120_desk_edges import (assert_list_margin, dashboard_bottom, dashboard_width, edge_left_before, edge_left_wider, edge_state,
+                                 pas_bottom_detail, pas_bottom_drawer, rail_draft_reveal)
 from card2120_desk_ops import (detail_loading, focus_after_press, inline_layers, list_error, list_retry, narrow_dashboard, narrow_detail,
                                narrow_drawer, narrow_list, tab_and_escape, window_resize)
 from card2120_desk_page import (UNREAD, assert_desk_columns, detail, drawer, note, notice, open_dashboard, open_from_list, open_from_notice, open_pas,
@@ -40,6 +42,9 @@ CARD_DETAIL = (contrast("대상 밖 기존 결함: 공용 카드 상세 탭의 �
     + contrast("대상 밖 기존 결함: 확인 항목 번호의 기존 흐린 글자", ".v3-card-check-item-number")
     + contrast("대상 밖 기존 결함: packages/soul-ui 공용 Button 기본 변형(파란 바탕 흰 글)", '.v3-card-decide-row > [data-slot="button"]:first-child'))
 FAILED_LIST = ({"rule": "console-error", "selector": "console", "why": "의도한 목록 503 응답의 브라우저 기록"},)
+CHAT_EDGE = (contrast("대상 밖 기존 결함: 세션 탭의 공용 세션 행(SessionRunList) 흐린 메타 글자", ".v3-card-session-history")
+             + ({"rule": "console-error", "selector": "console",
+                 "why": "검수용 가짜 서버에 없는 대화 세션의 부가 조회(PAS 세션 정보, 전달 실패 목록) 응답 500"},))
 DIMMED_ARCHIVE = contrast("대상 밖 기존 결함: 보관 행의 흐린 노드와 모델 칩", ".v3-card-rail-row[data-dimmed] .v3-card-rail-chips")
 FOLDED_PROGRESS = ({"rule": "clipped-text", "selector": ".pas-rt-progress-preview",
                     "why": "의도한 접힘: 경과 본문은 세 줄 높이로 감추고 더 보기로 전문을 연다"},)
@@ -234,6 +239,7 @@ def long_selected(page, ctx):
     open_from_list(page, "desk-3035")
     expect(row(page, "desk-3035")).to_have_attribute("aria-current", "true")
     assert_row_visible(page, "desk-3035")
+    assert_list_margin(page, ctx, "desk-3035")
 
 
 def edge_scene(page, ctx, edge, action):
@@ -318,4 +324,14 @@ def scenario(probe):
     state("op17-list-retry", list_retry, [1440], COVERED + CARD_DETAIL + FAILED_LIST + DIMMED_ARCHIVE)
     state("op17-list-retry-drawer", list_retry, [390], COVERED + DRAWER + CARD_DETAIL + FAILED_LIST + DIMMED_ARCHIVE)
     state("op18-resize", window_resize, [1440], COVERED + CARD_DETAIL)
+    state("pas-bottom-detail", pas_bottom_detail, [360, 390], COVERED + CARD_DETAIL)
+    state("pas-bottom-drawer", pas_bottom_drawer, [360, 390], COVERED + DRAWER + CARD_DETAIL)
+    state("dashboard-bottom", dashboard_bottom, [390], COVERED + CARD_DETAIL)
+    state("dashboard-width", dashboard_width, [1440, 1024, 900], COVERED + CARD_DETAIL)
+    state("edge-left-before", edge_left_before, [1440], COVERED + CARD_DETAIL)
+    state("edge-left-wider", edge_left_wider, [1440], COVERED + CARD_DETAIL)
+    for edge in ("left", "rail", "chat"):
+        for action in ("hover", "dragging", "focus"):
+            state(f"edge-line-{edge}-{action}", edge_state(edge, action), [1440], COVERED + CARD_DETAIL + (CHAT_EDGE if edge == "chat" else ()))
+    state("rail-draft-reveal", rail_draft_reveal, [1440], COVERED + CARD_DETAIL)
     state("detail-loading", detail_loading, [1440, 390], COVERED + CARD_DETAIL)

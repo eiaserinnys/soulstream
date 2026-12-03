@@ -92,10 +92,11 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onO
     const area = viewport.current;
     const row = area?.querySelector<HTMLElement>(CURRENT_ROW);
     if (!area || !row) return;
+    const listEnd = parseFloat(getComputedStyle(area.querySelector(".v3-card-rail-groups")!).paddingBlockEnd);
     const view = area.getBoundingClientRect();
     const bounds = row.getBoundingClientRect();
-    if (bounds.top < view.top) area.scrollTop += bounds.top - view.top;
-    else if (bounds.bottom > view.bottom) area.scrollTop += bounds.bottom - view.bottom;
+    if (bounds.top < view.top + listEnd) area.scrollTop += bounds.top - view.top - listEnd;
+    else if (bounds.bottom > view.bottom - listEnd) area.scrollTop += bounds.bottom - view.bottom + listEnd;
     revealed.current = selectedCardId;
   });
   useLayoutEffect(() => {

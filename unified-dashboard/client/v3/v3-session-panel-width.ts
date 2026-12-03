@@ -48,11 +48,16 @@ export function writeV3CardWorkspaceLayout(value:import("./card-workspace-layout
 }
 
 export const V3_CARD_RAIL_STORAGE_KEY = "soulstream-v3-card-rail-width";
-export function readV3CardRailWidth():number|null {
-  try { const raw=window.localStorage.getItem(V3_CARD_RAIL_STORAGE_KEY); const value=raw===null?NaN:Number(raw); return Number.isFinite(value)&&value>0?value:null; }
+export const V3_CARD_SHEET_STORAGE_KEY = "soulstream-v3-card-sheet-width";
+function readStoredWidth(key:string):number|null {
+  try { const raw=window.localStorage.getItem(key); const value=raw===null?NaN:Number(raw); return Number.isFinite(value)&&value>0?value:null; }
   catch { return null; }
 }
-export function writeV3CardRailWidth(value:number|null):void {
-  try { if(value===null)window.localStorage.removeItem(V3_CARD_RAIL_STORAGE_KEY);else window.localStorage.setItem(V3_CARD_RAIL_STORAGE_KEY,String(Math.round(value))); }
+function writeStoredWidth(key:string,value:number|null):void {
+  try { if(value===null)window.localStorage.removeItem(key);else window.localStorage.setItem(key,String(Math.round(value))); }
   catch { return; }
 }
+export const readV3CardRailWidth=()=>readStoredWidth(V3_CARD_RAIL_STORAGE_KEY);
+export const writeV3CardRailWidth=(value:number|null)=>writeStoredWidth(V3_CARD_RAIL_STORAGE_KEY,value);
+export const readV3CardSheetWidth=()=>readStoredWidth(V3_CARD_SHEET_STORAGE_KEY);
+export const writeV3CardSheetWidth=(value:number|null)=>writeStoredWidth(V3_CARD_SHEET_STORAGE_KEY,value);
