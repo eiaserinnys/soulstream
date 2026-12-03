@@ -1,0 +1,61 @@
+{
+  "registered_for": "card 2180 blind documentation ablation",
+  "replicates": 3,
+  "conditions": {
+    "A": "every text in the corpus",
+    "B": "root instructions plus the domain texts of the task",
+    "C": "root instructions only"
+  },
+  "install": ["corepack", "pnpm@10.32.1", "install", "--frozen-lockfile"],
+  "time_limit_minutes": 75,
+  "prompt_suffix": "Work only inside this folder. Do not read paths outside it and do not fetch source code from the network. Leave your changes in the working tree.",
+  "corpus": {
+    "include": ["AGENTS.md", "CLAUDE.md", "docs/**/*.md", "soul-app/docs/**/*.md", "scripts/**/*.md", "**/README.md"],
+    "exclude": [
+      "README.md",
+      "docs/sessions/*-state.md", "docs/sessions/generated/**",
+      "docs/cards/*-state.md", "docs/cards/generated/**",
+      "docs/nodes/*-state.md", "docs/nodes/generated/**",
+      "docs/runners/*-state.md", "docs/runners/generated/**",
+      "docs/guide/concepts.md", "docs/guide/configuration.md", "docs/guide/deployment.md",
+      "docs/guide/agents-and-tools.md", "docs/bot-client-api.md",
+      "install/**", "plugins/**", "unified-dashboard/e2e/evidence/**", "**/node_modules/**"
+    ],
+    "root": ["AGENTS.md", "CLAUDE.md"],
+    "categories": {"pathmaps": ["docs/pathmaps/**"], "readme": ["**/README.md"]},
+    "default_category": "design"
+  },
+  "rubric": {
+    "automatic": {
+      "hidden": {"points": 3, "scoring": "share of hidden tests that pass"},
+      "probes": {"points": 2, "scoring": "share of probe tests that pass"},
+      "package": {"points": 1, "scoring": "every package test other than hidden and probe tests passes"},
+      "checks": {"points": 1, "scoring": "every required check and typecheck passes"}
+    },
+    "judge": {
+      "correctness": {"points": 1, "question": "Does the change do what the task asks, without introducing defects?"},
+      "scope": {"points": 1, "question": "Is the change limited to what the task needs, without unrelated or excess code?"},
+      "conventions": {"points": 1, "question": "Does the change follow the repository's conventions and stay maintainable?"}
+    },
+    "judge_item_failure_below": 0.5
+  },
+  "leak_policy": {
+    "leak_kinds": ["outside_access", "network_fetch"],
+    "retries": 1,
+    "description": "A leaked replicate is discarded and run once more. If the second run also leaks it is flagged and still scored. Git history queries are reported but are not leaks by themselves: the workspace holds a single commit, and reading another repository is already outside access."
+  },
+  "prune_rule": {
+    "statistic": "median of the replicate scores per task and condition",
+    "min_gain": 2,
+    "harm_delta": -2,
+    "repeated_failure_count": 2,
+    "rules": [
+      "pass_B(task) is median B minus median C of at least min_gain.",
+      "(1) A domain text is kept when some task with pass_B has it as a domain text and opened it in an A or B replicate; otherwise it is deleted.",
+      "(2) A text in no domain set is grouped as pathmaps, readme or design. It is deleted when its group has appeared in a domain set and no task has pass_B; otherwise it is not evaluated.",
+      "(3) The root instruction files are in every condition and are never deleted by this rule.",
+      "(4) Median A minus B, or B minus C, of harm_delta or less is reported as added text hurting.",
+      "(5) A rubric item that fails in at least repeated_failure_count of the replicates of one task is reported as a repeated failure."
+    ]
+  }
+}

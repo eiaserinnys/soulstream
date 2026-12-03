@@ -1,0 +1,1 @@
+"""Blinded documentation ablation harness."""
