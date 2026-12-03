@@ -142,7 +142,7 @@ function CardDeskRow({ card, selected, unread, dimmed, locale, onPress, onLayout
     <View style={{ flex: 1, minWidth: 0, gap: t.uiSpacing.xxs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xs }}>
         {card.number == null ? null : <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{`#${card.number}`}</Text>}
-        <CardStatusChip card={card} />
+        <CardStatusChip card={card} testID={`card-desk-status-${card.status}-${card.id}`} />
         <Text numberOfLines={1} style={{ ...t.foundation.typography.body, color: t.colors.textPrimary, flex: 1 }}>{card.title}</Text>
       </View>
       <Text numberOfLines={1} style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{situation || ' '}</Text>

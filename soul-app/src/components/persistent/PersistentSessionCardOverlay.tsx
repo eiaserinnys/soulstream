@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { StyleSheet, useWindowDimensions } from 'react-native';
 import type { ApiClient } from '../../api/client';
 import { CardDetailChatPanes, CardPanelOverlayFrame, DuoTopBandRailScope, FolderWorkspaceSinglePanel } from '../planner/FolderWorkspaceReadOverlay';
@@ -11,9 +11,9 @@ import type { useCardList } from '../../hooks/useCardList';
 import type { useCardUnread } from '../../hooks/useCardUnread';
 
 type Desk = ReturnType<typeof useCardList> & ReturnType<typeof useCardUnread>;
-export function PersistentSessionCardOverlay({ api, cardId, sessionId, cardDesk, onSelectCard, bottomSafeAreaInset, sheetTop, railBand = false, onClose }: {
+export function PersistentSessionCardOverlay({ api, cardId, sessionId, cardDesk, returnFocus, onSelectCard, bottomSafeAreaInset, sheetTop, railBand = false, onClose }: {
   api: ApiClient | null; cardId: string | null; sessionId: string | undefined; cardDesk: Desk; onSelectCard(id: string): void;
-  bottomSafeAreaInset: number; sheetTop?: number; railBand?: boolean; onClose(): void;
+  bottomSafeAreaInset: number; sheetTop?: number; railBand?: boolean; returnFocus?: RefObject<HTMLElement | null>; onClose(): void;
 }) {
   const phone = useDeviceType() === 'phone';
   const { width } = useWindowDimensions();
@@ -36,7 +36,7 @@ export function PersistentSessionCardOverlay({ api, cardId, sessionId, cardDesk,
   const chatOpen = chatSessionId !== null;
   const sameSession = Boolean(sessionId && chatSessionId === sessionId);
   const selectCard = (id: string) => { cardDesk.markSeen(id); onSelectCard(id); };
-  return <CardPanelOverlayFrame visible={cardId !== null} width={sheetWidth} sheetRight={sheetRight} onClose={onClose}
+  return <CardPanelOverlayFrame visible={cardId !== null} width={sheetWidth} sheetRight={sheetRight} onClose={onClose} returnFocus={returnFocus}
     onHidden={onHidden} testID="persistent-card-overlay" chatPaneMinimumBottomPadding={bottomSafeAreaInset} sheetTop={sheetTop} direction={singlePanel ? 'column' : 'row'}>
     <DuoTopBandRailScope enabled={railBand}>
       <CardDeskAdvance cards={cardDesk.cards} selectedCardId={cardId} active={cardId !== null} onSelect={selectCard} markSeen={cardDesk.markSeen}>

@@ -136,7 +136,7 @@ const TimelineMessage = React.memo(function TimelineMessage({ id, type, source, 
   const event: SessionEvent = { id: entry.id, type: entry.user ? 'user_message' : 'assistant_message', data: { text: entry.body } };
   const newQuestion = questionHandlers && questionView ? questionView : null;
   const kindLabel = translate(newQuestion?.kind === 'request' ? 'cards:cardRequest' : ENTRY_KIND_KEYS[entry.kind]);
-  const kind = <View style={styles.kindRow}><Text style={[styles.kind, { color: entry.kind === 'question' ? t.colors.warning : entry.user ? t.colors.accent : t.colors.success }]}>{kindLabel}</Text>
+  const kind = <View style={styles.kindRow}><Text testID={`card-timeline-kind-${entry.kind}`} style={[styles.kind, { color: entry.kind === 'question' ? t.colors.warning : entry.user ? t.colors.accent : t.colors.success }]}>{kindLabel}</Text>
     {entry.spoken ? <Text style={styles.meta}>{translate('cards:fromChat')}</Text> : null}{entry.withdrawn ? <Text style={styles.meta}>{translate('cards:withdrawn')}</Text> : null}
     {newQuestion?.revisedAt ? <Text style={styles.meta}>{`${translate('cards:revised')} ${formatCardTime(newQuestion.revisedAt)}`}</Text> : <Text style={styles.meta}>{formatCardTime(entry.at)}</Text>}</View>;
   const [expanded, setExpanded] = useState(false);

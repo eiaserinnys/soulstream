@@ -43,7 +43,7 @@ export function CardEvidence({ cardId, item, onTargetItem }: { cardId: string; i
       : scopedAttachmentUrl(image.url, serverUrl, { type: 'card', id: cardId }), serverUrl, jwt);
   });
   return <View testID={`card-evidence-item-${item.id}`} style={{ gap: t.uiSpacing.xs, maxWidth: t.hitTarget.min * 5 }}>
-    <Text numberOfLines={2} style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{item.id} {item.title}</Text>
+    <Text testID={`card-evidence-caption-${item.id}`} numberOfLines={2} style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{item.id} {item.title}</Text>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.uiSpacing.xs }}>{images.map((image, index) => <AttachmentImage key={`${image.url}-${index}`} source={sources[index]} sources={sources} index={index} variant="cardCheckItem"
       accessibilityLabel={image.label} onOpen={entries[index] ? focus => open(index, focus) : undefined}
       unavailableMessage={!entries[index]?.loadMetadata && entries[index]?.source.kind === 'unavailable' ? translate(entries[index]?.source.availability === 'missing' ? 'ui:attachment.missing' : 'ui:attachment.loadFailed') : undefined} />)}</View>

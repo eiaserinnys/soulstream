@@ -328,11 +328,12 @@ export function CardDetailChatPanes({ api, cardId, active, detailWidth, onClose,
   </>;
 }
 
-export function CardPanelOverlayFrame({ visible, width, onClose, onHidden, testID = 'task-workspace', direction = 'row', chatPaneMinimumBottomPadding, sheetTop = 0, sheetRight = 0, children }: {
+export function CardPanelOverlayFrame({ visible, width, onClose, onHidden, returnFocus, testID = 'task-workspace', direction = 'row', chatPaneMinimumBottomPadding, sheetTop = 0, sheetRight = 0, children }: {
   visible: boolean;
   width: number;
   onClose(): void;
   onHidden?: () => void;
+  returnFocus?: React.RefObject<HTMLElement | null>;
   testID?: string;
   direction?: 'row' | 'column';
   chatPaneMinimumBottomPadding?: number;
@@ -343,6 +344,26 @@ export function CardPanelOverlayFrame({ visible, width, onClose, onHidden, testI
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const progress = useRef(new Animated.Value(0)).current;
+  const sheet = useRef<View>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'web') return;
+    const opener = returnFocus?.current ?? document.activeElement as HTMLElement | null;
+    const element = sheet.current as unknown as HTMLElement | null;
+    const frame = requestAnimationFrame(() => element?.querySelector<HTMLElement>('button, [role="button"]')?.focus());
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || element?.querySelector('[role="dialog"]')) return;
+      event.preventDefault();
+      closeRef.current();
+    };
+    document.addEventListener('keydown', key);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('keydown', key);
+      requestAnimationFrame(() => opener?.focus({ preventScroll: true }));
+    };
+  }, [visible]);
   useEffect(() => {
     Animated.timing(progress, {
       toValue: visible ? 1 : 0,
@@ -364,7 +385,7 @@ export function CardPanelOverlayFrame({ visible, width, onClose, onHidden, testI
         <View testID={`${testID}-backdrop-close`} style={StyleSheet.absoluteFill} />
       </TouchableWithoutFeedback>
     </Animated.View>
-    <Animated.View testID={`${testID}-sheet`} style={[styles.sheet, { width, right: sheetRight, top: sheetTop, transform: [{ translateX }] },
+    <Animated.View ref={sheet} testID={`${testID}-sheet`} role={visible ? 'dialog' : undefined} aria-modal={visible} accessibilityViewIsModal={visible} onAccessibilityEscape={onClose} style={[styles.sheet, { width, right: sheetRight, top: sheetTop, transform: [{ translateX }] },
       visible ? null : styles.sheetHidden]}>
       <AppGlassCard role="glassSoft" testID={`${testID}-sheet-surface`}
         style={[styles.sheetSurface, direction === 'column' ? styles.sheetSurfaceColumn : null]}>

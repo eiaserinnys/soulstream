@@ -90,7 +90,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
     ? state.persistentDisplaySettingsBySession[session.session_id]?.settings ?? null
     : null);
   const { handleAppearanceChange } = useDisplayPreferenceActions();
-  const continuity = useOptionalLayoutContinuity();
+  const continuity = useOptionalLayoutContinuity(); const cardOpenFocus = React.useRef<HTMLElement | null>(null);
   const pasKey = JSON.stringify(['pas', session?.session_id]);
   const savedPas = continuity?.getViewState<{ settingsOpen?: boolean }>(pasKey);
   const settingsOpen = usePersistentSessionScene(state => state.settingsOpen);
@@ -103,7 +103,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
     continuity?.setViewState(pasKey, { ...continuity.getViewState<object>(pasKey), settingsOpen });
   }, [continuity, pasKey, settingsOpen]);
   const openCard = React.useCallback((cardId: string) => {
-    if (phone && onOpenPhoneCard) onOpenPhoneCard(cardId);
+    if (Platform.OS === 'web') cardOpenFocus.current = document.activeElement as HTMLElement | null; if (phone && onOpenPhoneCard) onOpenPhoneCard(cardId);
     else host.store.getState().selectCard(cardId);
   }, [host.store, onOpenPhoneCard, phone]);
   const [savingCharacter, setSavingCharacter] = useState(false);
@@ -256,7 +256,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
     style={{ flex: 1, backgroundColor: t.persistentSession.paper }}>
     {/* Keep native z-index stacking inside PAS so overlays cannot cover the Duo rail. */}
     <View ref={appRef} testID="persistent-session-screen" style={{ flex: 1, isolation: 'isolate' }} onLayout={measureApp} {...(phone ? gestures.panHandlers : {})}>
-      <View testID="persistent-session-header" style={{ height: headerHeight, flexDirection: 'row', alignItems: 'center',
+      <View style={StyleSheet.absoluteFill} aria-hidden={!phone && !!selectedCardId} accessibilityElementsHidden={!phone && !!selectedCardId} importantForAccessibility={!phone && !!selectedCardId ? 'no-hide-descendants' : 'auto'}><View testID="persistent-session-header" style={{ height: headerHeight, flexDirection: 'row', alignItems: 'center',
         paddingTop: topBandInset,
         paddingLeft: t.foundation.pageInset, paddingRight: duoTopBand ? DUO_TOP_BAND_STATUS_RESERVE : t.foundation.pageInset - (t.hitTarget.min - t.foundation.iconFrame.compact) / 2,
         gap: t.uiSpacing.sm }}>
@@ -310,7 +310,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
           left: geometry.reportBubble.left, bottom: (app?.height ?? 0) - geometry.reportBubble.bottom,
           width: geometry.reportBubble.width, maxHeight: geometry.reportBubble.maxHeight }}>
         <PersistentCardNotice cards={host.cardDesk.cards} unreadIds={host.cardDesk.unreadIds}
-          onOpenCard={id => host.store.getState().openNoticeCard(id)} />
+          onOpenCard={id => { if (Platform.OS === 'web') cardOpenFocus.current = document.activeElement as HTMLElement | null; host.store.getState().openNoticeCard(id); }} />
         <View testID="report-tail" pointerEvents="none" style={{ position: 'absolute',
           left: geometry.reportBubble.tailLeft - t.uiSpacing.lg / 2, bottom: -t.uiSpacing.lg / 2,
           width: t.uiSpacing.lg, height: t.uiSpacing.lg, backgroundColor: t.persistentSession.panel,
@@ -356,9 +356,9 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
         paddingTop: phone ? t.uiSpacing.md : 0, paddingBottom: phone || duoTopBand ? 0 : bottomSafeAreaInset }}>
         {taskList}
       </View> : null}
-      {scene !== 'cards' ? <View style={{ display: 'none' }}>{taskList}</View> : null}
+      {scene !== 'cards' ? <View style={{ display: 'none' }}>{taskList}</View> : null}</View>
       <PersistentSessionCardOverlay api={api} cardId={selectedCardId}
-        sessionId={session?.session_id} cardDesk={host.cardDesk} onSelectCard={id => host.store.getState().openCardOverlay(id)} bottomSafeAreaInset={bottomSafeAreaInset}
+        sessionId={session?.session_id} cardDesk={host.cardDesk} returnFocus={cardOpenFocus} onSelectCard={id => host.store.getState().openCardOverlay(id)} bottomSafeAreaInset={bottomSafeAreaInset}
         sheetTop={duoTopBand ? headerHeight : 0} railBand={duoTopBand} onClose={() => host.store.getState().closeCard()} />
       {settingsOpen && session ? <SettingsModal visible category="persistent"
         initialPersistentDestination={{ kind: 'editor', sessionId: session.session_id }}

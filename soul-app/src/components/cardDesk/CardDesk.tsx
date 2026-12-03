@@ -54,9 +54,9 @@ export function CardDesk({ cards, unreadIds, selectedCardId, onSelect, onMarkAll
   </View>;
   return <View style={{ flex: 1, flexDirection: 'row', minWidth: 0 }}>
     {column ? <View testID="card-desk-rail" style={{ width: createSessionVisualRoles(t).chat.attachment.userMaxWidth }}>{list}</View> : null}
-    <View style={{ flex: 1, minWidth: 0 }} accessibilityElementsHidden={open} importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}>{children(leading)}</View>
-    {open && !column ? <View testID="card-desk-drawer" ref={drawer} style={StyleSheet.absoluteFill} accessibilityViewIsModal onAccessibilityEscape={close}>
-      <Pressable accessibilityRole="button" accessibilityLabel={translate('ui:common.close')} onPress={close} style={[StyleSheet.absoluteFill, { minHeight: t.hitTarget.min, minWidth: t.hitTarget.min, backgroundColor: FOLDER_WORKSPACE_BACKDROP_COLOR }]} />
+    <View style={{ flex: 1, minWidth: 0 }} aria-hidden={open} accessibilityElementsHidden={open} importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}>{children(leading)}</View>
+    {open && !column ? <View testID="card-desk-drawer" ref={drawer} style={StyleSheet.absoluteFill} role="dialog" aria-modal accessibilityViewIsModal onAccessibilityEscape={close}>
+      <Pressable aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" tabIndex={-1} onPress={close} style={[StyleSheet.absoluteFill, { minHeight: t.hitTarget.min, minWidth: t.hitTarget.min, backgroundColor: FOLDER_WORKSPACE_BACKDROP_COLOR }]} />
       <Animated.View style={{ width: '82%', height: '100%', transform: [{ translateX: slide }] }}>{list}</Animated.View>
     </View> : null}
   </View>;

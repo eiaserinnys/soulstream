@@ -357,7 +357,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
             onPress={() => setStatusMenuOpen(true)} frameStyle={styles.titleHitFrame} surfaceStyle={styles.titleHitSurface} surfaceTestID="card-detail-title-surface">
             <Text testID="card-detail-title" lineBreakStrategyIOS="hangul-word" numberOfLines={3}
               style={{ ...styles.title, ...(Platform.OS === 'web' ? { wordBreak: 'keep-all' as const } : {}) }}>
-              {card ? <><CardStatusChip card={card} detail />{' '}{card.title}</> : translate('app-cards:detail.card')}
+              {card ? <><CardStatusChip card={card} detail testID="card-detail-status" />{' '}{card.title}</> : translate('app-cards:detail.card')}
             </Text>
           </CompactTouchTarget>
           {card ? <View style={styles.headerActions}>
