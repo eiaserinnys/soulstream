@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { describe, expect, it } from "vitest";
+import { formatOutput } from "../../src/readkit/output.js";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const require = createRequire(resolve(root, "package.json"));
@@ -35,6 +36,45 @@ async function call(client: Client, name: string, args: Record<string, unknown>)
   const content = result.content as Array<{ type: string; text: string }>;
   return content.map(item => item.text).join("\n");
 }
+
+describe("readkit output budget", () => {
+  it("keeps each item and its own continuation when all three exceed their share", () => {
+    const maxChars = 600;
+    const sections = ["a", "b", "c"].map(name => ({
+      heading: `${name} heading`, resume: `${name} start`,
+      lines: Array.from({ length: 15 }, (_, index) => ({
+        text: `${name} line ${String(index + 1).padStart(2, "0")} content`,
+        resume: `${name} from ${index + 1}`,
+      })),
+    }));
+    const result = formatOutput(sections, maxChars);
+    expect(result.length).toBeLessThanOrEqual(maxChars);
+    for (const section of sections) {
+      expect(result).toContain(section.heading);
+      const firstMissing = section.lines.find(line => !result.includes(line.text));
+      expect(firstMissing).toBeDefined();
+      expect(result).toContain(`[Truncated; resume ${firstMissing!.resume}]`);
+    }
+  });
+
+  it("keeps small later items whole when the first item exceeds the budget", () => {
+    const sections = [
+      { heading: "large heading", resume: "large start", lines: Array.from({ length: 50 }, (_, index) => ({
+        text: `large line ${index + 1} content`, resume: `large from ${index + 1}`,
+      })) },
+      { heading: "small one", resume: "small one start", lines: [{ text: "small one complete", resume: "small one line" }] },
+      { heading: "small two", resume: "small two start", lines: [{ text: "small two complete", resume: "small two line" }] },
+    ];
+    const result = formatOutput(sections, 400);
+    expect(result.length).toBeLessThanOrEqual(400);
+    expect(result).toContain("small one\nsmall one complete");
+    expect(result).toContain("small two\nsmall two complete");
+    const firstMissing = sections[0]!.lines.find(line => !result.includes(line.text));
+    expect(firstMissing).toBeDefined();
+    expect(result).toContain(`[Truncated; resume ${firstMissing!.resume}]`);
+    expect(result.match(/\[Truncated;/g)).toHaveLength(1);
+  });
+});
 
 describe("readkit MCP tools", () => {
   it("batch_search returns independent matches and errors", async () => {
