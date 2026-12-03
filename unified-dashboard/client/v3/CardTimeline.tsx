@@ -19,7 +19,7 @@ import { type AttachmentReadContext, attachmentUrlHasContext, cardAttachmentSele
 import { failedReference, loadAttachmentAsset, unavailableItem, type AttachmentLoadResult, type AttachmentPlaceholderReference } from "./attachment-asset-loader";
 import { buildThread } from "./card-thread-model";
 import { CardProgress } from "./CardProgress";
-import { CardSessionLine } from "./CardSessionLine";
+import { CardSessionLine, CardSessionTree } from "./CardSessionLine";
 import { activeSessionTree, groupTimelineWork } from "@seosoyoung/soul-ui/lib/pas-report-thread-core";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import "./v3-card-timeline.css";
@@ -226,7 +226,8 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   return ids.flatMap(id=>byId.get(id)??[]);
  };
  const result=grouped.flatMap<TimelineEntry|SpecialEntry>(item=>item.kind==="work-group"?[{id:item.id,kind:"special",body:<CardWorkGroup count={item.items.length}>{item.items.flatMap(renderItem).map(entry=><div key={entry.id}>{entry.kind==="special"?entry.body:null}</div>)}</CardWorkGroup>}]:renderItem(item));
- for(const {session,depth} of activeSessionTree(sessions,card.assigneeSessionId))result.push({id:`active:${session.sessionId}`,kind:"special",body:<div className="v3-card-active-session" style={{paddingInlineStart:`calc(${depth} * (var(--v3-space-8) + var(--v3-space-2)))`}}><CardSessionLine session={session} onOpen={onOpenSessionById}/></div>});
+ const active=activeSessionTree(sessions,card.assigneeSessionId);
+ if(active.length)result.push({id:"active-sessions",kind:"special",body:<CardSessionTree sessions={active} onOpen={onOpenSessionById}/>});
  return result;
  },[card,detail,commentsOnly,expanded,overflowingPreviews,pending,onAnswer,openImage,openReference,origin,internalLinkClick,detailQuestions,t,onOpenSessionById]);
  const toggle=(id:string)=>setExpanded(current=>{const next=new Set(current);if(next.has(id))next.delete(id);else next.add(id);return next;});

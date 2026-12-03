@@ -210,7 +210,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
   }
   await useCardStore.getState().confirmItem(cardId,itemId,confirmed,t);
  };
- if(!card)return error ? <div className="v3-detail-section" role="alert">{error}<Button variant="outline" onClick={()=>void useCardStore.getState().loadCard(cardId,t).catch(()=>undefined)}>{t("cards.retry")}</Button></div>
+ if(!card)return error ? <div className="v3-detail-section v3-card-detail-error" role="alert">{error}<Button variant="outline" onClick={()=>void useCardStore.getState().loadCard(cardId,t).catch(()=>undefined)}>{t("cards.retry")}</Button></div>
   : <div className="v3-detail-pane v3-card-detail border border-glass-border glass-strong glass-chrome lg-rim"><FrameLoading label={t("cards.loadingCards")}/></div>;
  const decideQuestion=openQuestion?{
   view:cardQuestionDetailView(openQuestion,detail?.comments??[],card.title),
@@ -257,7 +257,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
    {card.dependsOn.length>3?<ScrollArea className="v3-card-dependency-scroll" viewportClassName="v3-card-dependency-viewport">{dependencyList}</ScrollArea>:dependencyList}</section></div>:null}
   <div className="v3-detail-gutter v3-card-tabs"><DetailTabs id={tabId} label={t("cards.viewCard")} panelId={`${tabId}-panel`} variant="card" tabs={tabs} value={tab} onChange={changeTab}/></div>
   {execution && execution.phase!=="pending"?<p role={execution.phase==="error"?"alert":"status"} className="v3-card-error" data-v3-selectable-content="true">{execution.message}</p>:null}
-  {error?<div role="alert" className="v3-card-error" data-v3-selectable-content="true">{error}{!detail?<Button variant="outline" onClick={()=>void useCardStore.getState().loadCard(cardId,t).catch(()=>undefined)}>{t("cards.retry")}</Button>:null}</div>:null}
+  {error?<div role="alert" className="v3-card-error v3-card-detail-error" data-v3-selectable-content="true">{error}{!detail?<Button variant="outline" onClick={()=>void useCardStore.getState().loadCard(cardId,t).catch(()=>undefined)}>{t("cards.retry")}</Button>:null}</div>:null}
   <div className="v3-detail-scroll v3-card-panel-scroll v3-detail-gutter" data-card-active-tab={tab} ref={scroll} style={dockStyle} role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${tab}`} onScroll={event=>{
    if(tab!=="comments")return;
    const el=event.currentTarget,previous=scrollGeometry.current;

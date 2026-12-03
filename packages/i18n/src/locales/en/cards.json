@@ -392,5 +392,6 @@
     }
   },
   "intermediateWorkCount": "{{count}} intermediate activities",
+  "openNamedSession": "Open {{name}} session",
   "progressCount": "Progress ({{count}})"
 }

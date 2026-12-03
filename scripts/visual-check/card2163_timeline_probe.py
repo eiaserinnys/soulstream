@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import atexit
+import json
 import sys
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from playwright.sync_api import expect
@@ -13,6 +15,7 @@ from card2120_desk_ops import detail_loading
 from card2120_desk_page import detail, note, open_dashboard, prepare, resize
 from card2120_desk_probe import COVERED, contrast, stop
 from settings_i18n import start_vite
+from settings_i18n import ROOT
 
 original_detail = fixtures.detail_of
 original_card = fixtures.DeskFake.card
@@ -20,6 +23,7 @@ mode = "normal"
 EXISTING = (contrast("대상 밖 기존 결함: 상세 탭의 흐린 글자", ".v3-card-detail-tabs")
     + contrast("대상 밖 기존 결함: 채팅 말풍선의 시간과 본문 색", ".v3-card-timeline [data-card-entry]")
     + contrast("대상 밖 기존 결함: 확인 항목 번호", ".v3-card-check-item-number")
+    + contrast("대상 밖 기존 영역: 고정 결재 막대 아래 증거 제목", ".v3-card-check-item-title")
     + contrast("대상 밖 기존 결함: 공용 기본 완료 단추", '.v3-card-decide-row > [data-slot="button"]:first-child')
     + contrast("시안에서 끝난 세션을 흐리게 표시", '.v3-card-session-line[data-running="false"]'))
 EVIDENCE_OVERLAP = ({"rule": "overlap", "selector": ".v3-card-evidence-strip, .v3-card-evidence-strip *",
@@ -36,8 +40,9 @@ def timeline_detail(card):
     def child(session_id, parent, status, name, hours):
         return {**owner, "sessionId": session_id, "callerSessionId": parent, "status": status, "agentName": name,
                 "createdAt": ago(hours), "lastActivity": {"kind": "text", "text": "긴 마지막 활동을 확인하면서 수정한 화면과 연결된 동작을 점검하고 있습니다.", "at": ago(0)}}
-    value["sessions"] += [child("finished-child", owner["sessionId"], "completed", "완료된 위임", 18),
-                          child("running-child", owner["sessionId"], "running", "긴 이름을 가진 하위 구현 세션", 1)]
+    running = child("running-child", owner["sessionId"], "running", "긴 이름을 가진 하위 구현 세션", 1)
+    running["lastActivity"] = {"kind": "tool", "text": "Bash rg -n 변경 사항을 확인하고 있습니다", "at": ago(0)}
+    value["sessions"] += [child("finished-child", owner["sessionId"], "completed", "완료된 위임", 18), running]
     value["descendantSessions"] = [child("running-grandchild", "running-child", "running", "하위 세션의 위임", 0.5)]
     value["nowHistory"] = [{"id": f"now-{i}", "at": ago(hours), "text": text, "ask": None, "turn": "agent"}
                            for i, hours, text in [(1, 19, "첫 번째 중간 작업"), (2, 17, "두 번째 중간 작업"), (3, 15, "세 번째 중간 작업")]]
@@ -163,6 +168,157 @@ def resizing(page, ctx):
     note(ctx, widths=[390, 360, 1440], expanded=True)
 
 
+MEASURE = r"""() => {
+ const root=document.querySelector('.v3-card-timeline'), base=root.getBoundingClientRect();
+ const textX=e=>{const w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode())if(n.textContent.trim()){const r=document.createRange(),i=n.textContent.search(/\S/);r.setStart(n,i);r.setEnd(n,i+1);return r.getBoundingClientRect().x-base.x;}return null;};
+ const font=e=>{const s=getComputedStyle(e);return {size:s.fontSize,weight:s.fontWeight,line:s.lineHeight};};
+ const toggle=root.querySelector('.pas-rt-notes-toggle'), milestone=root.querySelector('.pas-rt-milestone'), progress=root.querySelector('.pas-rt-progress-entry');
+ const bubble=root.querySelector('[data-card-role="assistant"] .v3-card-bubble-kind').parentElement.getBoundingClientRect();
+ const lines=[...root.querySelectorAll('.v3-card-active-tree .v3-card-session-line')].map(e=>{
+  const b=e.getBoundingClientRect(),avatar=e.querySelector('.v3-card-session-avatar').getBoundingClientRect();
+  const chip=selector=>{const x=e.querySelector(selector),s=getComputedStyle(x);if(s.display==='none')return null;const t=x.querySelector('.truncate');return {width:x.getBoundingClientRect().width,client:t?.clientWidth,scroll:t?.scrollWidth};};
+  return {id:e.dataset.sessionLine,width:b.width,avatarX:avatar.x+avatar.width/2,avatarY:avatar.y+avatar.height/2,node:chip('.v3-card-session-node'),model:chip('.v3-card-session-model'),activity:e.querySelector('.v3-card-session-activity').getBoundingClientRect().width,label:e.getAttribute('aria-label')};
+ });
+ const branches=[...root.querySelectorAll('.v3-card-session-children > .v3-card-session-branch')].map(e=>{
+  const b=e.getBoundingClientRect(),s=getComputedStyle(e,'::after'),child=e.querySelector(':scope > .v3-card-session-line .v3-card-session-avatar').getBoundingClientRect();
+  const parent=e.parentElement.parentElement.querySelector(':scope > .v3-card-session-line .v3-card-session-avatar').getBoundingClientRect();
+  return {start:b.x+parseFloat(s.left),end:b.x+parseFloat(s.left)+parseFloat(s.width),y:b.y+parseFloat(s.top)+0.5,parentX:parent.x+parent.width/2,childX:child.x,childY:child.y+child.height/2};
+ });
+ const last=root.lastElementChild,rail=getComputedStyle(last,'::before'),lastBox=last.getBoundingClientRect();
+ return {bubbleX:bubble.x-base.x,toggleX:textX(toggle),milestoneX:textX(milestone.querySelector('.pas-rt-milestone-text')),progressX:textX(progress.querySelector('time')),
+  fonts:[font(toggle),font(milestone.querySelector('.pas-rt-milestone-text')),font(progress.querySelector('span'))],
+  heights:[toggle.offsetHeight,milestone.offsetHeight,progress.offsetHeight],lines,branches,railEnd:lastBox.y+parseFloat(rail.height)};
+}"""
+
+LINEBREAKS = r"""el => {
+ const span=el.querySelector('span'),walker=document.createTreeWalker(span,NodeFilter.SHOW_TEXT),n=walker.nextNode(),text=n.textContent;
+ let last=null;const breaks=[];
+ for(let i=0;i<text.length;i++){const r=document.createRange();r.setStart(n,i);r.setEnd(n,i+1);const b=r.getBoundingClientRect();if(!b.width)continue;if(last!==null&&b.y>last+2)breaks.push(text.slice(Math.max(0,i-4),i)+'|'+text.slice(i,i+4));last=b.y;}
+ const first=document.createRange();first.setStart(n,0);first.setEnd(n,1);const b=first.getBoundingClientRect(),e=el.getBoundingClientRect(),dot=getComputedStyle(el,'::before');
+ return {breaks,firstCenter:b.y+b.height/2,dotCenter:e.y+parseFloat(dot.top),wordBreak:getComputedStyle(span).wordBreak};
+}"""
+
+
+def measured(page, ctx):
+    pane = opened(page, ctx)
+    toggle = pane.get_by_role("button", name="중간 작업 5건")
+    toggle.click()
+    progress = pane.locator(".pas-rt-progress-entry")
+    progress.click()
+    data = page.evaluate(MEASURE)
+    data["wrap"] = progress.evaluate(LINEBREAKS)
+    assert all(abs(data[key] - data["bubbleX"]) <= 1 for key in ("toggleX", "milestoneX", "progressX")), data
+    assert len({(font["size"], font["weight"]) for font in data["fonts"]}) == 1, data["fonts"]
+    assert min(data["heights"]) >= 32, data["heights"]
+    assert all(abs(b["start"] - b["parentX"]) <= 1 and abs(b["end"] - b["childX"]) <= 1 and abs(b["y"] - b["childY"]) <= 1 for b in data["branches"]), data["branches"]
+    assert abs(data["railEnd"] - data["lines"][0]["avatarY"]) <= 1, data
+    assert abs(data["wrap"]["firstCenter"] - data["wrap"]["dotCenter"]) <= 1, data["wrap"]
+    assert not any(__import__("re").search(r"[가-힣]\|[가-힣]", item) for item in data["wrap"]["breaks"]), data["wrap"]
+    line = pane.locator('[data-session-line="running-child"]')
+    page.mouse.move(0, 0)
+    before = line.evaluate("e => getComputedStyle(e).backgroundColor")
+    line.hover()
+    after = line.evaluate("e => getComputedStyle(e).backgroundColor")
+    assert before != after, (before, after)
+    names = ["서소영", "긴 이름을 가진 하위 구현 세션", "하위 세션의 위임"]
+    assert all(name in row["label"] for name, row in zip(names, data["lines"])), data["lines"]
+    assert pane.locator('[data-session-line="running-child"] .v3-card-session-activity strong').inner_text() == "Bash"
+    assert pane.locator('[data-session-line="running-child"] .v3-card-session-activity svg').count() == 1
+    progress.scroll_into_view_if_needed()
+    note(ctx, **data, hover={"before": before, "after": after})
+
+
+def selection(page, ctx):
+    pane = opened(page, ctx)
+    pane.get_by_role("button", name="중간 작업 5건").click()
+    progress = pane.locator(".pas-rt-progress-entry")
+    progress.click()
+    span = progress.locator("span")
+    box = span.bounding_box()
+    page.mouse.move(box["x"] + 4, box["y"] + 5)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] - 6, box["y"] + box["height"] - 5, steps=12)
+    page.mouse.up()
+    selected = page.evaluate("() => String(getSelection())")
+    assert selected and progress.get_attribute("aria-expanded") == "true", selected
+    page.evaluate("() => getSelection().removeAllRanges()")
+    progress.click()
+    assert progress.get_attribute("aria-expanded") == "false" and not page.evaluate("() => String(getSelection())")
+    progress.dblclick()
+    assert not page.evaluate("() => String(getSelection())")
+    note(ctx, selected=selected, expandedAfterDrag=True, singleClickSelection="", doubleClickSelection="")
+
+
+def inline_keyboard(page, ctx):
+    pane = opened(page, ctx)
+    toggle = pane.get_by_role("button", name="중간 작업 5건")
+    toggle.focus()
+    page.keyboard.press("Enter")
+    expect(toggle).to_be_focused()
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    progress = pane.locator(".pas-rt-progress-entry")
+    progress.focus()
+    page.keyboard.press("Enter")
+    expect(progress).to_be_focused()
+    expect(progress).to_have_attribute("aria-expanded", "true")
+    page.keyboard.press("Escape")
+    expect(detail(page)).to_have_count(0)
+    note(ctx, toggleFocus=True, toggleEnter=True, progressFocus=True, progressEnter=True, escape="카드 상세 닫힘")
+
+
+def wide(page, ctx):
+    pane = opened(page, ctx)
+    pane.get_by_role("button", name="중간 작업 5건").click()
+    data = page.evaluate(MEASURE)
+    lines = data["lines"]
+    if ctx["width"] == 1440:
+        assert all(lines[0][key] and lines[0][key]["width"] >= 70 for key in ("node", "model")), lines
+        assert all(row["node"] is None and row["model"] is None for row in lines[1:]), lines
+    else:
+        assert all(chip is None or chip["scroll"] is None or chip["scroll"] <= chip["client"] + 1 for row in lines for chip in (row["node"], row["model"])), lines
+    note(ctx, lines=lines)
+
+
+def click_session(page, ctx):
+    pane = opened(page, ctx)
+    contract = json.loads((ROOT / "packages/wire-schema/fixtures/session_serialization_contract.json").read_text())["cases"][0]["expectedOrchResponse"]
+    folder = fixtures.FOLDER
+    def sessions(route):
+        ids = parse_qs(urlsplit(route.request.url).query).get("session_id", [])
+        if not ids:
+            return route.fallback()
+        return route.fulfill(json={"sessions": [{**contract, "agentSessionId": sid, "displayName": f"열린 세션 {sid}", "nodeId": "eiaserinnys", "folderId": folder["id"], "callerSessionId": None} for sid in ids], "total": len(ids)})
+    def planner(route):
+        return route.fulfill(json={"folder": folder, "page": {"id": "desk-page", "title": folder["name"], "version": 1, "metadata": {}}, "blocks": [], "sections": [], "cards": [], "subfolders": {"items": [], "nextCursor": None}, "sessions": {"items": [], "nextCursor": None}})
+    page.route("**/api/sessions?*", sessions)
+    page.route(f"**/api/planner/folders/{folder['id']}*", planner)
+    page.route("**/api/persistent-sessions/running-child", lambda route: route.fulfill(json={"session": {"persistent": False}}))
+    page.route("**/api/sessions/running-child/read-position", lambda route: route.fulfill(json={}))
+    page.route("**/api/sessions/running-child/delivery-failures", lambda route: route.fulfill(json=[]))
+    page.evaluate("""() => {
+      const Native=window.EventSource;
+      window.EventSource=class extends EventTarget {
+        constructor(url,options) { super(); if(!String(url).includes('/running-child/events'))return new Native(url,options);
+          this.readyState=0;setTimeout(()=>{this.readyState=1;this.onopen?.(new Event('open'));
+            this.dispatchEvent(new MessageEvent('history_sync',{data:JSON.stringify({type:'history_sync',last_event_id:3,is_live:true,status:'running'})}));},20); }
+        close(){this.readyState=2;}
+      };
+    }""")
+    pane.locator('[data-session-line="running-child"]').click()
+    expect(page.get_by_test_id("v3-card-session-chat")).to_contain_text("열린 세션 running-child", timeout=30000)
+    if ctx["width"] < 640:
+        page.get_by_role("button", name="채팅 닫기").click()
+    expect(detail(page)).to_be_visible()
+    note(ctx, cardVisible=True, session="running-child", returned=ctx["width"] < 640)
+
+
+def error_spacing(page, ctx):
+    error(page, ctx)
+    data = detail(page).get_by_role("alert").evaluate("""e => {const button=e.querySelector('button').getBoundingClientRect();const r=document.createRange();r.selectNodeContents(e.firstChild);const text=r.getBoundingClientRect();return {gap:button.left-text.right,center:Math.abs((button.top+button.bottom-text.top-text.bottom)/2),token:parseFloat(getComputedStyle(e).gap)};}""")
+    assert data["gap"] >= data["token"] - 1 and data["center"] <= 1, data
+    note(ctx, **data)
+
+
 def scenario(probe):
     fixtures.detail_of = timeline_detail
     fixtures.DeskFake.card = card_route
@@ -173,5 +329,9 @@ def scenario(probe):
     for name, fn, widths in [("folded", folded, [1440, 390, 360]), ("expanded", expanded, [1440]),
                              ("op14-focus", focus, [1440]), ("op15-keyboard", keyboard, [1440]),
                              ("op16-narrow", narrow, [360]), ("op17-error", error, [1440]), ("op17-retry", retry, [1440]),
-                             ("op18-resize", resizing, [1440]), ("detail-loading", detail_loading, [1440, 390])]:
-        probe.state(name, fn, widths=widths, themes=["light", "dark"], allow=COVERED + EXISTING + EVIDENCE_OVERLAP + (ERROR_CONSOLE if name in ("op17-error", "op17-retry") else ()))
+                             ("op18-resize", resizing, [1440]), ("detail-loading", detail_loading, [1440, 390]),
+                             ("measure", measured, [1440, 390, 360]), ("selection", selection, [1440, 390, 360]),
+                             ("inline-keyboard", inline_keyboard, [1440, 390]),
+                             ("wide", wide, [1440, 1920]), ("click-session", click_session, [1440, 390]),
+                             ("error-spacing", error_spacing, [1440, 390])]:
+        probe.state(name, fn, widths=widths, themes=["light", "dark"], allow=COVERED + EXISTING + EVIDENCE_OVERLAP + (ERROR_CONSOLE if name in ("op17-error", "op17-retry", "error-spacing") else ()))

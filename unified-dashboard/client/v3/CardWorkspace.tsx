@@ -17,19 +17,19 @@ import { readV3CardWorkspaceLayout, writeV3CardWorkspaceLayout } from "./v3-sess
 import { V3_PANEL_GAP_PX } from "./v3-layout-metrics";
 
 /** Card overlay uses the folder workspace's panel, split and mobile classes. */
-export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpenSession,onOpenSessionById,mobileMode,mobileTab,initialSessionId,sampleDetail,sampleExecution,onSampleChange,...chat}: {
+export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpenSession,mobileMode,mobileTab,initialSessionId,sampleDetail,sampleExecution,onSampleChange,...chat}: {
  cardId:string;folders:ComponentProps<typeof CardDetailPane>["folders"];onClose():void;onCloseChat?():void;
  /** 넘기면 상세 왼쪽에 카드 목록을 둔다. 좁거나 세션 칸이 열리면 서랍 단추가 된다. */
  cardList?:CardListControl;
- onOpenSession:ComponentProps<typeof CardDetailPane>["onOpenSession"];onOpenSessionById?(sessionId:string):void;mobileMode:boolean;mobileTab:string;
+ onOpenSession:ComponentProps<typeof CardDetailPane>["onOpenSession"];mobileMode:boolean;mobileTab:string;
  initialSessionId?:ComponentProps<typeof CardDetailPane>["initialSessionId"];
  sampleExecution?:ComponentProps<typeof CardDetailPane>["sampleExecution"];
  sampleDetail?:ComponentProps<typeof CardDetailPane>["sampleDetail"];
  onSampleChange?:ComponentProps<typeof CardDetailPane>["onSampleChange"];
 } & Omit<ComponentProps<typeof WorkspaceSessionColumn>,"chatClassName"|"chatTestId"|"resizeClassName"|"resizeTestId"|"onResize"|"onResizeKeyDown"|"cardSessionCount">) {
  const {t}=useTranslation();
- const detailCallbacks=useRef({onClose,onOpenSession,onOpenSessionById,onSampleChange,cardId});
- detailCallbacks.current={onClose,onOpenSession,onOpenSessionById,onSampleChange,cardId};
+ const detailCallbacks=useRef({onClose,onOpenSession,onSampleChange,cardId});
+ detailCallbacks.current={onClose,onOpenSession,onSampleChange,cardId};
  const [chosenSession,setChosenSession]=useState<{cardId:string;sessionId:string}|null>(null);
  const [sessionError,setSessionError]=useState<{cardId:string;message:string}|null>(null);
  const openSequence=useRef(0);
@@ -38,8 +38,6 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
  const openDetailSessionById=useCallback((sessionId:string)=>{
   const cardId=detailCallbacks.current.cardId,sequence=++openSequence.current;
   setSessionError(null);
-  const openById=detailCallbacks.current.onOpenSessionById;
-  if(openById){setChosenSession({cardId,sessionId});openById(sessionId);return;}
   const knownSession=useDashboardStore.getState().catalog?.sessionList?.find(session=>session.agentSessionId===sessionId);
   void resolveSessionForOpen({sessionId,knownSession,fetchSessions:orchestratorSessionProvider.fetchSessions}).then(session=>{
    if(sequence!==openSequence.current||cardId!==detailCallbacks.current.cardId)return;

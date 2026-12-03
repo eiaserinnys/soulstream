@@ -392,5 +392,6 @@
     }
   },
   "intermediateWorkCount": "途中の作業 {{count}}件",
+  "openNamedSession": "{{name}}のセッションを開く",
   "progressCount": "経過{{count}}件"
 }
