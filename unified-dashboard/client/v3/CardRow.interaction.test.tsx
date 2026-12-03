@@ -11,6 +11,6 @@ it("opens the assigned session from a card row when enabled",async()=>{
  localStorage.setItem("soulstream-pas-device:test@example.com",JSON.stringify({openCardAssigneeChat:true}));
  const host=document.createElement("div"),root=createRoot(host),original=useCardNavigation.getState().open,open=vi.fn();
  useCardNavigation.setState({open});
- try { await act(()=>root.render(<CardRow card={reviewCard}/>)); await act(()=>host.querySelector<HTMLButtonElement>(".v3-run-open")!.click()); expect(open).toHaveBeenCalledWith(reviewCard.id,"overlay",null,reviewCard.assigneeSessionId); }
+ try { await act(()=>root.render(<CardRow card={reviewCard}/>)); await act(()=>host.querySelector<HTMLButtonElement>(".v3-run-open")!.click()); expect(open).toHaveBeenCalledWith(reviewCard.id,"overlay",null,reviewCard.assigneeSessionId,true); }
  finally {await act(()=>root.unmount());useCardNavigation.setState({open:original});localStorage.clear();}
 });

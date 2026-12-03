@@ -40,7 +40,7 @@ it("passes the assigned session to Card Home navigation", async () => {
   localStorage.setItem("soulstream-pas-device:test@example.com", JSON.stringify({openCardAssigneeChat:true}));
   await act(()=>root.render(<PostItCard card={reviewCard}/>));
   await act(()=>element.querySelector<HTMLButtonElement>(".v3-postit-open")!.click());
-  expect(open).toHaveBeenCalledWith(reviewCard.id,"overlay",null,reviewCard.assigneeSessionId);
+  expect(open).toHaveBeenCalledWith(reviewCard.id,"overlay",null,reviewCard.assigneeSessionId,true);
 });
 
 it.each(["agent","human",null] as const)("keeps Card Home navigation for %s assignment", async assigneeKind => {

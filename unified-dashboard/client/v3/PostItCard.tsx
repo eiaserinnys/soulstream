@@ -43,7 +43,7 @@ export const PostItCard = memo(function PostItCard({ card, variant = "default", 
   const assignee = useDashboardStore(s => cardAssignee(s.catalog?.sessionList, currentCard.assigneeSessionId));
   const error = useCardStore(s => s.errors[currentCard.id]);
   return <PostItCardView card={currentCard} pendingConfirmations={pendingConfirmations} variant={variant} activity={currentCard.latestActivity ?? null} assignee={assignee}
-    onOpen={() => { const initialSessionId=cardAssigneeSessionToOpen(currentCard,user?.email); initialSessionId ? open(currentCard.id, "overlay", null, initialSessionId) : open(currentCard.id, "overlay"); }}
+    onOpen={() => { const initialSessionId=cardAssigneeSessionToOpen(currentCard,user?.email); initialSessionId ? open(currentCard.id, "overlay", null, initialSessionId, true) : open(currentCard.id, "overlay"); }}
     statusControl={status} statusActivator={statusActivator} error={error}/>;
 });
 

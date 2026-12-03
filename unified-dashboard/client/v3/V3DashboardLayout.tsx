@@ -6,7 +6,7 @@ import { registerConnectionRecovery } from "@seosoyoung/soul-ui/lib/orchestrator
 import { SessionMenuProvider } from "./SessionMenuProvider";
 import { CardWorkspace } from "./CardWorkspace";
 import type { CardSessionSelection } from "./CardSessionHistory";
-import { useCardNavigation } from "./card-navigation";
+import { shouldOpenMobileCardChat, useCardNavigation } from "./card-navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { AskQuestionBanner, DragHandle, FrameLoading, FrameNotice, LiquidGlassCanvas, LiquidGlassProvider, WallpaperLayer, fetchFolderSnapshot, initTheme, useAuth, useDashboardStore, useInitialCatalogLoad, useNotification, useReadPositionSync, useSessionProvider, useAgentPortraitSync, useGlassSurface, useUserPreferencesSync, type CatalogFolder, type InternalLinkTarget, type SessionSummary } from "@seosoyoung/soul-ui";
 import { V3ErrorNotice } from "./V3ErrorNotice";
@@ -541,8 +541,8 @@ function V3DashboardContent() {
     clearSessionPanelFocus();
     activateRunSession(session, { setActiveSessionSummary, setActiveSession, setActiveTab });
     setChatOpen(true);
-    if (selection?.source !== 'automatic' && mobileMode && (selectedFolderId || cardNavigation.cardId)) setMobileTab("chat");
-  }, [cardNavigation.cardId, clearSessionPanelFocus, mobileMode, selectedFolderId, setActiveSession, setActiveSessionSummary, setActiveTab]);
+    if (mobileMode && (selectedFolderId || cardNavigation.cardId) && shouldOpenMobileCardChat(selection?.source, cardNavigation.openChat, cardNavigation.initialSessionId, session.agentSessionId)) setMobileTab("chat");
+  }, [cardNavigation.cardId, cardNavigation.openChat, cardNavigation.initialSessionId, clearSessionPanelFocus, mobileMode, selectedFolderId, setActiveSession, setActiveSessionSummary, setActiveTab]);
   const {
     saveDescription,
     acknowledgeReview,

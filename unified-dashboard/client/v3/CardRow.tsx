@@ -28,7 +28,7 @@ export const CardRow = memo(function CardRow({card,folderLabel,handle,variant="d
  const assignee=useDashboardStore(s=>cardAssignee(s.catalog?.sessionList,currentCard.assigneeSessionId));
  const detail=useCardStore(s=>s.details[currentCard.id]);
  return <CardRowView card={currentCard} pendingConfirmations={pendingConfirmations} folderLabel={folderLabel} handle={handle} assignee={assignee} detail={detail}
-  onOpen={()=>{if(onOpenCard){onOpenCard(currentCard.id);return;} const initialSessionId=cardAssigneeSessionToOpen(currentCard,user?.email); initialSessionId?open(currentCard.id,"overlay",null,initialSessionId):open(currentCard.id,"overlay");}} completion={completion} variant={variant} summaryNumberTemplate={summaryNumberTemplate} summaryRowWrapper={summaryRowWrapper} unread={unread} />;
+  onOpen={()=>{if(onOpenCard){onOpenCard(currentCard.id);return;} const initialSessionId=cardAssigneeSessionToOpen(currentCard,user?.email); initialSessionId?open(currentCard.id,"overlay",null,initialSessionId,true):open(currentCard.id,"overlay");}} completion={completion} variant={variant} summaryNumberTemplate={summaryNumberTemplate} summaryRowWrapper={summaryRowWrapper} unread={unread} />;
 });
 /** Shared row presentation; the operational wrapper owns navigation and completion. */
 export function CardRowView({card,folderLabel,handle,assignee,detail,onOpen,completion,pendingConfirmations=NO_PENDING_CONFIRMATIONS,variant="default",summaryNumberTemplate,summaryRowWrapper,unread=false}: {

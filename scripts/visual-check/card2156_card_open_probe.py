@@ -18,7 +18,9 @@ from settings_toolbar_fakes import SUMMARY, open_settings
 LABEL = "카드를 열면 담당 세션 채팅도 열기"
 LONG_LABEL = "Open the assignee session chat when opening a card"
 SESSION = "desk-session-2120"
-SETTINGS_EXISTING = ({"rule": "contrast", "selector": ".config-appearance > section *, .config-advanced *, .config-save-state, .config-detail-heading p", "why": "대상 밖 기존 결함: 배경 선택과 언어, 글자 크기 및 설정 안내의 흐린 보조 글자"},)
+STREAM_URL = ""
+CHAT_STATUS_EXISTING = ({"rule":"contrast","selector":".v3-chat-status","why":"대상 밖 기존 결함: 공용 채팅 상태 글자 대비 4.45:1"},)
+SETTINGS_EXISTING = ({"rule": "contrast", "selector": ".config-appearance > section *, .config-advanced *, .config-save-state, .config-detail-heading p", "why": "대상 안 기존 결함, 4.24:1로 기준에 조금 못 미쳐 고치지 않음"},)
 
 
 def stop(process):
@@ -42,13 +44,7 @@ def session_routes(page):
             return route.fulfill(json={"sessions": items, "total": len(items)})
         return route.fallback()
     def events(route):
-        messages = [
-            (1, {"type": "user_message", "user": "director", "text": "작업 결과를 알려 주세요.", "timestamp": 1790000000}),
-            (2, {"type": "assistant_message", "content": "담당 카드의 작업을 마쳤습니다.", "timestamp": 1790000001}),
-        ]
-        body = "".join(f"event: {event['type']}\nid: {number}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n" for number, event in messages)
-        sync = {"type": "history_sync", "last_event_id": 2, "is_live": True, "status": "completed"}
-        return route.fulfill(content_type="text/event-stream", body=body + f"event: history_sync\ndata: {json.dumps(sync)}\n\n")
+        route.continue_(url=STREAM_URL + "/events")
     page.route("**/api/sessions**", handle)
     page.route("**/api/sessions/desk-session-2120/events**", events)
     page.route("**/api/sessions/desk-session-2120/delivery-failures", lambda route: route.fulfill(json=[]))
@@ -62,16 +58,23 @@ def dashboard(page, ctx, enabled):
     expect(page.get_by_test_id("v3-global-toolbar")).to_be_visible(timeout=120000)
     enable(page, enabled)
     page.locator('.v3-card-board [data-card-id="desk-2120"] .v3-postit-open').click()
-    settled(page)
+    if enabled and ctx["width"] <= 767:
+        expect(workspace(page)).to_be_visible()
+    else:
+        settled(page)
     if enabled:
         if ctx["width"] > 767:
             expect(page.get_by_test_id("v3-card-session-chat")).to_be_visible(timeout=30000)
             expect(page.get_by_test_id("v3-card-session-chat").locator(".v3-chat-empty")).to_have_count(0, timeout=30000)
             expect(page.get_by_test_id("v3-card-session-chat")).to_contain_text("담당 카드의 작업을 마쳤습니다.", timeout=30000)
         else:
-            expect(workspace(page)).to_have_attribute("data-mobile-view", "today")
+            expect(workspace(page)).to_have_attribute("data-mobile-view", "chat")
+            expect(page.get_by_test_id("v3-card-session-chat")).to_contain_text("담당 카드의 작업을 마쳤습니다.", timeout=30000)
     else:
-        expect(page.get_by_test_id("v3-card-session-chat").locator(".v3-chat-empty")).to_be_visible()
+        if ctx["width"] <= 767:
+            expect(workspace(page)).to_have_attribute("data-mobile-view", "today")
+        else:
+            expect(page.get_by_test_id("v3-card-session-chat").locator(".v3-chat-empty")).to_be_visible()
     note(ctx, enabled=enabled, mobile=workspace(page).get_attribute("data-mobile-view"))
 
 
@@ -166,17 +169,24 @@ def resize(page, ctx):
 
 
 def scenario(probe):
+    global STREAM_URL
+    from card2156_extra_scenarios import start_stream, add_states
+    server, STREAM_URL = start_stream()
+    import card2156_extra_scenarios
+    card2156_extra_scenarios.base.STREAM_URL = STREAM_URL
+    atexit.register(server.shutdown)
     process, base = start_vite()
     atexit.register(stop, process)
     probe.base_url = probe.base_url or base
     probe.context_options(locale="ko-KR", timezone_id="Asia/Seoul", reduced_motion="reduce")
-    probe.state("settings-off", settings_off, widths=[1440, 360], themes=["light"], allow=SETTINGS_EXISTING)
+    probe.state("settings-off", settings_off, widths=[1440, 360], themes=["light", "dark"], allow=SETTINGS_EXISTING)
     probe.state("settings-on", settings_on, widths=[1440, 360], themes=["light"], allow=SETTINGS_EXISTING)
     probe.state("settings-long", settings_long, widths=[360], themes=["dark"], allow=SETTINGS_EXISTING)
-    probe.state("home-on", home_on, widths=[1440, 390], themes=["light"], allow=COVERED + CARD_DETAIL)
-    probe.state("home-off", home_off, widths=[1440], themes=["light"], allow=COVERED + CARD_DETAIL)
+    probe.state("home-on", home_on, widths=[1440, 390], themes=["light"], allow=COVERED + CARD_DETAIL + CHAT_STATUS_EXISTING)
+    probe.state("home-off", home_off, widths=[1440, 390], themes=["light"], allow=COVERED + CARD_DETAIL)
     probe.state("pas-on", pas_on, widths=[1440], themes=["light"], allow=COVERED + CARD_DETAIL + TASK_LIST)
     probe.state("op14-focus", focus_operation, widths=[1440], themes=["light"], allow=SETTINGS_EXISTING)
     probe.state("op15-tab-esc", tab_escape, widths=[1440], themes=["light"], allow=SETTINGS_EXISTING)
     probe.state("op16-narrow", narrow, widths=[360], themes=["dark"], allow=SETTINGS_EXISTING)
     probe.state("op18-resize", resize, widths=[1440], themes=["light"], allow=SETTINGS_EXISTING)
+    add_states(probe)

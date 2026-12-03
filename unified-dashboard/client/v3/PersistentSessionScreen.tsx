@@ -37,6 +37,7 @@ import { useSessionFilesToggle } from './use-session-files-toggle';
 import { useRegisterDashboardLinkOpeners } from './DashboardInternalLinks';
 import { V3_CARD_GAP_PX, V3_PANEL_GAP_PX, V3_OUTER_INSET_PX } from './v3-layout-metrics';
 import './v3-dashboard-styles';
+import { shouldOpenMobileCardChat } from './card-navigation';
 import './persistent-session-screen.css';
 
 const shellStyle = {
@@ -82,7 +83,7 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
   const [, setUsagePreferenceRevision] = useState(0);
   const [characterSeat, setCharacterSeat] = useState<HTMLDivElement | null>(null);
   const [usageHeight, setUsageHeight] = useState(0);
-  const [overlaySessionSelection, setOverlaySessionSelection] = useState<{ cardId: string; sessionId: string } | null>(null);
+  const [overlaySessionSelection, setOverlaySessionSelection] = useState<{ cardId: string; sessionId: string; openChat?: boolean } | null>(null);
   const [resolvedOverlaySession, setResolvedOverlaySession] = useState<SessionSummary | null>(null);
   const catalog = useDashboardStore(state => state.catalog);
   const folders = useDashboardStore(state => state.catalog?.folders);
@@ -235,10 +236,10 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
     const card = membership.cards.find(item => item.id === cardId);
     const initialSessionId = selectAssignee ? cardAssigneeSessionToOpen(card, user?.email) : null;
     setResolvedOverlaySession(null);
-    setOverlaySessionSelection(initialSessionId ? {cardId, sessionId: initialSessionId} : null);
-    setMobileTab('today');
+    setOverlaySessionSelection(initialSessionId ? {cardId, sessionId: initialSessionId, openChat: true} : null);
+    setMobileTab(initialSessionId && mobileMode ? 'chat' : 'today');
     setSelectedCardId(cardId);
-  }, [membership.cards, user?.email]);
+  }, [membership.cards, mobileMode, user?.email]);
   const openTaskCard = useCallback((cardId: string) => {
     setUnreadHeldCardId(null);
     markSeen(cardId);
@@ -266,10 +267,12 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
   }, []);
   const selectOverlaySession = useCallback((summary: SessionSummary, selection?: CardSessionSelection) => {
     if (!selectedCardId) return;
+    const marked = overlaySessionSelection?.cardId === selectedCardId && overlaySessionSelection.openChat === true;
+    const initialSessionId = marked ? overlaySessionSelection.sessionId : null;
     setOverlaySessionSelection({ cardId: selectedCardId, sessionId: summary.agentSessionId });
     setResolvedOverlaySession(summary);
-    if (selection?.source !== 'automatic' && mobileMode) setMobileTab('chat');
-  }, [mobileMode, selectedCardId]);
+    if (mobileMode && shouldOpenMobileCardChat(selection?.source, marked, initialSessionId, summary.agentSessionId)) setMobileTab('chat');
+  }, [mobileMode, selectedCardId, overlaySessionSelection]);
   const continueOverlaySession = useCallback((nextSessionId: string) => {
     if (!selectedCardId) return;
     setOverlaySessionSelection({ cardId: selectedCardId, sessionId: nextSessionId });
