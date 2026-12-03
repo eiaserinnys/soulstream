@@ -3,7 +3,7 @@ import { useFocusEffect, useIsFocused, usePreventRemove } from '@react-navigatio
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useWindowDimensions } from 'react-native';
 import { CardDesk } from '../components/cardDesk/CardDesk';
-import { useOptionalPersistentSessionHost } from './PersistentSessionContext';
+import { useCardDeskVisibility, useOptionalPersistentSessionHost } from './PersistentSessionContext';
 import { createApiClient } from '../api/client';
 import { CardDetailContent } from '../components/planner/CardDetailSheet';
 import { MarkdownDocumentContent } from '../components/planner/MarkdownDocumentContent';
@@ -45,6 +45,7 @@ export function PhoneCardDetail({ route, navigation }: {
   const serverUrl = useSettingsStore((state) => state.serverUrl);
   const api = useMemo(() => serverUrl ? createApiClient(serverUrl) : null, [serverUrl]);
   const visible = useIsFocused();
+  useCardDeskVisibility(!!route.params.cardDesk && visible);
   const host = useOptionalPersistentSessionHost();
   const { width } = useWindowDimensions();
   const [selectedCardId, setSelectedCardId] = useState(route.params.cardId);

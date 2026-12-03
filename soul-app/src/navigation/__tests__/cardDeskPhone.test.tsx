@@ -1,6 +1,6 @@
 jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'), useIsFocused: () => true, useFocusEffect: jest.fn(), usePreventRemove: jest.fn() }));
-jest.mock('../PersistentSessionContext', () => ({ useOptionalPersistentSessionHost: () => ({ cardDesk: mockDesk }) }));
+jest.mock('../PersistentSessionContext', () => ({ useCardDeskVisibility: jest.fn(), useOptionalPersistentSessionHost: () => ({ cardDesk: mockDesk }) }));
 jest.mock('../../components/planner/CardDetailSheet', () => ({ CardDetailContent: ({ cardId, headerLeading }: any) => {
   const { View, Text } = require('react-native');
   return <View>{headerLeading}<Text testID="phone-card-detail">{cardId}</Text></View>;

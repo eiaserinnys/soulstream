@@ -158,10 +158,13 @@ def capture_card_desk(run: Run) -> None:
             expected_column = frame_id == "ipad-landscape"
             run.check(f"desk/{frame_id} 레이아웃", visible(page, column) == expected_column and visible(page, button) != expected_column,
                       {"column": visible(page, column), "button": visible(page, button)})
+            if expected_column:
+                check_desk_selection(run, page, frame_id)
             run.shot(page, "desk-closed", frame_id)
             if not expected_column:
                 button.click()
                 page.get_by_test_id("card-desk-drawer").wait_for(state="visible")
+                check_desk_selection(run, page, frame_id)
                 run.shot(page, "desk-open", frame_id)
                 focus_inside = page.evaluate("() => document.querySelector('[data-testid=card-desk-drawer]')?.contains(document.activeElement)")
                 page.keyboard.press("Tab")
@@ -172,6 +175,7 @@ def capture_card_desk(run: Run) -> None:
                 run.operations.setdefault("desk_focus", {})[frame_id] = {"open": focus_inside, "tab": tab_inside, "restored": restored}
                 run.check(f"desk/{frame_id} 초점과 Escape", focus_inside and tab_inside and restored, run.operations["desk_focus"][frame_id])
                 button.click()
+                page.get_by_test_id("card-desk-row-desk-running").scroll_into_view_if_needed()
                 page.get_by_test_id("card-desk-row-desk-running").click()
                 run.check(f"desk/{frame_id} 선택 뒤 서랍 닫힘", not visible(page, page.get_by_test_id("card-desk-drawer")), {})
                 button.click()
@@ -181,6 +185,17 @@ def capture_card_desk(run: Run) -> None:
             run.check(f"desk/{frame_id} 열기", False, failure(error))
         finally:
             page.context.close()
+
+
+def check_desk_selection(run: Run, page: Page, frame_id: str) -> None:
+    row = page.get_by_test_id("card-desk-row-desk-review")
+    row.wait_for(state="visible")
+    page.wait_for_timeout(500)
+    box = row.bounding_box()
+    viewport = page.get_by_test_id("card-desk-scroll").bounding_box()
+    selected = row.get_attribute("aria-selected") == "true"
+    inside = bool(box and viewport and box["y"] >= viewport["y"] and box["y"] + box["height"] <= viewport["y"] + viewport["height"])
+    run.check(f"desk/{frame_id} 선택 카드 위치", selected and inside, {"selected": selected, "row": box, "viewport": viewport})
 
 
 def failure(error: Exception) -> str:

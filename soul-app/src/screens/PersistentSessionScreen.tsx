@@ -32,7 +32,7 @@ import { PersistentSessionWeeklyUsage } from '../components/persistent/Persisten
 import { useUsageSummary } from '../hooks/useUsageSummary';
 import { useOpenContentLink } from '../hooks/useOpenContentLink';
 import { decodeAuthJwt } from '../auth/jwt-payload';
-import { usePersistentSessionAvatar, usePersistentSessionHost, usePersistentSessionScene } from '../navigation/PersistentSessionContext';
+import { usePersistentSessionAvatar, useCardDeskVisibility, usePersistentSessionHost, usePersistentSessionScene } from '../navigation/PersistentSessionContext';
 import { usePhoneRailMode } from '../navigation/tabContract';
 import { DUO_RAIL_CENTER_FROM_END, DUO_RAIL_END_INSET, DUO_TOP_BAND_RAIL_TOP, DUO_TOP_BAND_STATUS_CENTER_Y, DUO_TOP_BAND_STATUS_RESERVE, getDuoRailTopOffset, splitDuoRailBackAction, useDuoSideBand, useDuoTopBand } from '../navigation/duoSideBand';
 import { RAIL_CAPSULE_WIDTH, railCapsuleLength, RailCapsule, RailCapsuleItem } from '../components/navigation/RailCapsule';
@@ -82,7 +82,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   const { backAction: railBack, mainActions: railMain } = splitDuoRailBackAction(railOverride);
   const insets = useSafeAreaInsets();
   const bottomSafeAreaInset = phone || duoSideBand ? 0 : insets.bottom;
-  const host = usePersistentSessionHost();
+  const host = usePersistentSessionHost(); useCardDeskVisibility(active);
   const session = usePersistentSessionScene(state => state.session);
   const hasMultiplePas = usePersistentSessionScene(state => state.sessions.length > 1);
   const storedScene = usePersistentSessionScene(state => state.scene);
@@ -371,7 +371,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   const taskListContentInset = duoTopBand
     ? { top: usageInColumn ? 0 : rightControlsHeight, bottom: railColumnBottom }
     : undefined;
-  const taskList = <PersistentSessionTaskList api={api} list={host.cardDesk} tracking={active} unreadIds={unread.unreadIds} visible={active && scene === 'cards' && !selectedCardId}
+  const taskList = <PersistentSessionTaskList api={api} list={host.cardDesk} unreadIds={unread.unreadIds} visible={active && scene === 'cards' && !selectedCardId}
     onOpenCard={cardId => { unread.markSeen(cardId); openCard(cardId); }}
     contentInset={taskListContentInset} />;
   const renderRailAction = (item: PhoneRailAction) => {

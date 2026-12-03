@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, useWindowDimensions } from 'react-native';
 import type { ApiClient } from '../../api/client';
-import { CardConversationPane, CardPanelOverlayFrame, DuoTopBandRailScope } from '../planner/FolderWorkspaceReadOverlay';
-import { CardDetailContent } from '../planner/CardDetailSheet';
+import { CardDetailChatPanes, CardPanelOverlayFrame, DuoTopBandRailScope, FolderWorkspaceSinglePanel } from '../planner/FolderWorkspaceReadOverlay';
 import { CardDesk } from '../cardDesk/CardDesk';
-import { getFolderWorkspaceOverlayWidth } from '../../lib/folder-workspace-layout';
+import { getCardDetailPaneWidth, getFolderWorkspaceOverlayWidth, shouldUseSinglePanel } from '../../lib/folder-workspace-layout';
 import { useDeviceType } from '../../theme';
 import { DUO_SIDE_BAND_WIDTH } from '../../navigation/duoSideBand';
 import type { useCardList } from '../../hooks/useCardList';
@@ -32,20 +31,21 @@ export function PersistentSessionCardOverlay({ api, cardId, sessionId, cardDesk,
   }, [cardId, renderedCardId]);
   const onHidden = useCallback(() => { if (cardId === null) setRenderedCardId(null); }, [cardId]);
   if (!renderedCardId || phone) return null;
+  const singlePanel = shouldUseSinglePanel(overlayWidth, phone);
   const chatOpen = chatSessionId !== null;
   const sameSession = Boolean(sessionId && chatSessionId === sessionId);
   return <CardPanelOverlayFrame visible={cardId !== null} width={sheetWidth} sheetRight={sheetRight} onClose={onClose}
-    onHidden={onHidden} testID="persistent-card-overlay" chatPaneMinimumBottomPadding={bottomSafeAreaInset} sheetTop={sheetTop} direction="row">
+    onHidden={onHidden} testID="persistent-card-overlay" chatPaneMinimumBottomPadding={bottomSafeAreaInset} sheetTop={sheetTop} direction={singlePanel ? 'column' : 'row'}>
     <DuoTopBandRailScope enabled={railBand}>
       <CardDesk cards={cardDesk.cards} unreadIds={cardDesk.unreadIds} selectedCardId={renderedCardId}
         onSelect={id => { cardDesk.markSeen(id); onSelectCard(id); }} onMarkAllSeen={cardDesk.markAllSeen}
         loading={cardDesk.loading} error={cardDesk.error} onRetry={cardDesk.refresh} width={sheetWidth} sessionOpen={chatOpen}>
-        {leading => <View style={{ flex: 1, flexDirection: 'row' }}>
-          <View style={{ flex: 1, minWidth: 0 }}><CardDetailContent key={renderedCardId} api={api} cardId={renderedCardId} inline
-            visible={cardId !== null} onClose={onClose} onOpenSession={setChatSessionId} headerLeading={leading} /></View>
-          {chatOpen ? <View style={{ flex: 1, minWidth: 0 }}><CardConversationPane active={cardId !== null} cardChat cardId={renderedCardId}
-            sessionId={chatSessionId} onClose={() => setChatSessionId(null)} ownsSessionConnection={!sameSession} /></View> : null}
-        </View>}
+        {leading => singlePanel ? <FolderWorkspaceSinglePanel key={renderedCardId} api={api} cardId={renderedCardId} pageId={null} sessionId={chatSessionId}
+          active={cardId !== null} initialStep="detail" restoreStep={false} onClose={onClose} onOpenSession={setChatSessionId}
+          onBackToDetail={() => setChatSessionId(null)} ownsSessionConnection={!sameSession} headerLeading={leading} />
+          : <CardDetailChatPanes api={api} cardId={renderedCardId} active={cardId !== null} detailWidth={chatOpen ? getCardDetailPaneWidth(overlayWidth) : undefined}
+            onClose={onClose} onOpenSession={setChatSessionId} sessionId={chatSessionId} onCloseChat={() => setChatSessionId(null)}
+            ownsSessionConnection={!sameSession} headerLeading={leading} showChat={chatOpen} />}
       </CardDesk>
     </DuoTopBandRailScope>
   </CardPanelOverlayFrame>;

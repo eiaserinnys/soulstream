@@ -66,6 +66,10 @@ export function createPersistentFullscreenReviewApi(search: string): ApiClient {
       now: { text: '화면을 검토하고 있습니다', turn: 'user', ask: '이 화면으로 진행해도 될까요?', updatedAt: changedAt, sessionId: 'review-pas-1' },
       nodeId: '검수 노드', modelPreset: '검수 모델', assigneeAgent: { agentId: 'public-agent', nodeId: '검수 노드', agentName: '로젤린', portraitUrl: dialogueImageUrl(), modelLabel: '검수 모델' } },
     { ...persistentReviewCards.summaryCard, id: 'desk-running', number: 2118, status: 'running', statusChangedAt: changedAt },
+    ...(['running', 'blocked', 'awaiting_verification'] as const).flatMap((status, group) => Array.from({ length: 4 }, (_, index) => ({
+      ...persistentReviewCards.summaryCard, id: `desk-${status}-${index}`, number: 2100 + group * 4 + index, status,
+      title: `작업 진행과 화면 연결을 확인하는 카드 ${index + 1}`, statusChangedAt: changedAt,
+    }))),
     { ...persistentReviewCards.summaryCard, id: 'desk-todo', number: 2119, status: 'todo', statusChangedAt: new Date(Date.now() - 7200000).toISOString() },
     { ...persistentReviewCards.summaryCard, id: 'desk-hold', number: 2120, status: 'on_hold', statusChangedAt: new Date().toISOString(), snoozedUntil: new Date(Date.now() + 3600000).toISOString() },
     { ...persistentReviewCards.summaryCard, id: 'desk-done', number: 2121, status: 'done', statusChangedAt: new Date().toISOString(), completedAt: new Date().toISOString() },
