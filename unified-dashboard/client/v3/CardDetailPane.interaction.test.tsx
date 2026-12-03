@@ -103,7 +103,7 @@ it("keeps the reading position when answering a question in the middle of the ti
  Object.defineProperty(scroll,'scrollHeight',{configurable:true,value:1000});
  scroll.scrollTop=350;
  await act(()=>scroll.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,bubbles:true})));
- await act(async()=>{container.querySelector<HTMLButtonElement>('.v3-card-question-choices button')!.click();await Promise.resolve();});
+ await act(async()=>{[...container.querySelectorAll<HTMLButtonElement>('[data-testid="card-decide-bar"] button')].find(node=>node.textContent==="답변")!.click();await Promise.resolve();});
  expect(mutate).toHaveBeenCalled();
  expect(scroll.scrollTop).toBe(350);
 });
@@ -346,7 +346,7 @@ it("does not revive the append target when the answer response lands after the c
  const mutate=vi.fn(()=>new Promise<CardDetail>(resolve=>{settle=resolve;}));
  useCardStore.setState({byId:{inherit:card,other},details:{inherit:withQuestion,other:{...detail,card:other}},mutate});
  await render();
- await act(async()=>{container.querySelector<HTMLButtonElement>('.v3-card-question-choices button')!.click();await Promise.resolve();});
+ await act(async()=>{[...container.querySelectorAll<HTMLButtonElement>('[data-testid="card-decide-bar"] button')].find(node=>node.textContent==="답변")!.click();await Promise.resolve();});
  // 선택 저장 중에 상세를 닫는다. 화면이 내려가면 대상도 함께 지워져야 한다.
  await act(()=>root.render(<CardDetailPane cardId="other" folders={[]} onClose={()=>{}} onOpenSession={()=>{}}/>));
  await act(async()=>{settle(detail);await Promise.resolve();await Promise.resolve();});

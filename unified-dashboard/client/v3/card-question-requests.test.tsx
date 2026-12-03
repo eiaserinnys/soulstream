@@ -99,10 +99,13 @@ describe('card detail question actions', () => {
   let container: HTMLDivElement; let root: Root;
   let mutate: ReturnType<typeof vi.fn>; let addComment: ReturnType<typeof vi.fn>;
   const textarea = () => container.querySelector('textarea')!;
-  const exact = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('button')]
+  const bar = () => container.querySelector<HTMLElement>('[data-testid="card-decide-bar"]')!;
+  const exact = (name: string) => [...bar()?.querySelectorAll<HTMLButtonElement>('button') ?? []]
     .find(node => (node.getAttribute('aria-label') ?? node.textContent) === name)!;
-  const choice = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('button')]
+  const choice = (label: string) => [...bar().querySelectorAll<HTMLButtonElement>('button')]
     .find(node => node.textContent?.startsWith(label))!;
+  const timelineButtons = () => [...container.querySelectorAll<HTMLButtonElement>('.v3-card-timeline button')]
+    .map(node => node.textContent ?? '').filter(text => /파일로 옮기기|그대로 두기|했어|되묻기|다르게 답하기/.test(text));
   const unfold = async () => act(() => container.querySelector<HTMLButtonElement>('[data-card-instruct]')!.click());
   const type = async (value: string) => {
     const input = textarea();
@@ -129,8 +132,25 @@ describe('card detail question actions', () => {
   });
   afterEach(async () => { await act(() => root.unmount()); container.remove(); clearCardQuestionTarget(cardDetailTargetScope('inherit')); useCardStore.getState().reset(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+  it('offers the open choices on the decide bar and leaves the timeline read-only', async () => {
+    await render([question]);
+    const recommended = choice('파일로 옮기기'), other = choice('그대로 두기');
+    expect(recommended.textContent).toContain('권함');
+    expect(recommended.className).toContain('bg-gradient-to-b');
+    expect(other.textContent).not.toContain('권함');
+    expect(other.className).not.toContain('bg-gradient-to-b');
+    expect(timelineButtons()).toEqual([]);
+    const entry = container.querySelector('.v3-card-timeline .v3-card-question-body')!;
+    expect(entry.textContent).toContain('파일로 옮기기');
+    expect(entry.textContent).toContain('파일 위치만 남깁니다.');
+    expect(entry.textContent).toContain('권함');
+  });
+
   it('sends a one-press choice and puts the append target row above the composer', async () => {
     await render([question]);
+    mutate.mockImplementationOnce(async () => {
+      useCardStore.setState({ details: { inherit: detailOf([{ ...question, answer: '파일로 옮기기', selectedOption: '파일로 옮기기', answeredAt: askedAt }]) } });
+    });
     await act(async () => { choice('파일로 옮기기').click(); await Promise.resolve(); });
     expect(mutate).toHaveBeenCalledWith('inherit', '/questions/q/answer', { mode: 'choice', option: '파일로 옮기기' },"POST",expect.any(Function));
     expect(container.querySelector('.v3-card-target-notice')?.textContent).toContain('덧붙이기: 파일로 옮기기');
@@ -168,6 +188,7 @@ describe('card detail question actions', () => {
   it('sends 했어 as a choice without an append target', async () => {
     await render([request]);
     expect(container.querySelector('.v3-card-question-choices')).toBeNull();
+    expect(timelineButtons()).toEqual([]);
     await act(async () => { exact('했어').click(); await Promise.resolve(); });
     expect(mutate).toHaveBeenCalledWith('inherit', '/questions/q-request/answer', { mode: 'choice', option: '했어' },"POST",expect.any(Function));
     expect(container.textContent).not.toContain('덧붙이기');

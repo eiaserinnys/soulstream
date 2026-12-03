@@ -11,9 +11,9 @@ import { CustomViewIframe } from "@seosoyoung/soul-ui/custom-view/CustomViewRend
 import type { ChatMessage } from "@seosoyoung/soul-ui/lib/flatten-tree";
 import { isImagePreviewMimeType, mimeTypeForFileName } from "../../../packages/wire-schema/src/attachments";
 import { attachmentContentUrl, contextualLegacyUrl, type ChatAttachmentItem } from "@seosoyoung/soul-ui/lib/chat-attachment-model";
-import type { CardDetail, CardQuestion, CardReport, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
+import type { CardDetail, CardReport, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { cardRequestMarkdown } from "./card-request-markdown";
-import { CardQuestionActions, CardQuestionBody, cardQuestionDetailView } from "./CardQuestionBlock";
+import { CardQuestionBody, cardQuestionDetailView } from "./CardQuestionBlock";
 import { CardImageViewer, type CardAttachmentStatus } from "./CardImageViewer";
 import { type AttachmentReadContext, attachmentUrlHasContext, cardAttachmentSelectionFromUrl, cardLegacyAttachmentSelectionFromUrl } from "./card-attachment-selection";
 import { failedReference, loadAttachmentAsset, unavailableItem, type AttachmentLoadResult, type AttachmentPlaceholderReference } from "./attachment-asset-loader";
@@ -45,26 +45,20 @@ type TimelineEntry = {
 type SpecialEntry = { id:string; kind:"special"; body:ReactNode };
 type MarkdownSourceLink = NonNullable<ComponentProps<typeof MarkdownContent>["sourceLinkComponent"]>;
 
-export type CardQuestionHandlers={onAskBack(question:CardQuestion):void;onAnswerFreely(question:CardQuestion):void};
 type CardTimelineProps = {
  commentsOnly?:boolean;
- questionHandlers?:CardQuestionHandlers;
- composerVisible?:boolean;
+ detailQuestions?:boolean;
  initialImage?:{src:string;alt:string};
  card:CardRow;detail?:CardDetail;portraitUrl:string|null;userPortraitUrl?:string|null;
- onAnswer(questionId:string,answer:string):boolean|void|Promise<boolean|void>;pending:boolean;
+ onAnswer?(questionId:string,answer:string):boolean|void|Promise<boolean|void>;pending?:boolean;
 };
 export function CardTimeline(props:CardTimelineProps) {
  const linkClick=useInternalLinkClick();
- const callbacks=useRef({onAnswer:props.onAnswer,questionHandlers:props.questionHandlers,linkClick});
- callbacks.current={onAnswer:props.onAnswer,questionHandlers:props.questionHandlers,linkClick};
+ const callbacks=useRef({onAnswer:props.onAnswer,linkClick});
+ callbacks.current={onAnswer:props.onAnswer,linkClick};
  const internalLinkClick=useCallback<React.MouseEventHandler<HTMLAnchorElement>>(event=>callbacks.current.linkClick(event),[]);
- const onAnswer=useCallback<CardTimelineProps["onAnswer"]>((id,answer)=>callbacks.current.onAnswer(id,answer),[]);
- const questionHandlers=useMemo(()=>({
-  onAskBack:(question:CardQuestion)=>callbacks.current.questionHandlers?.onAskBack(question),
-  onAnswerFreely:(question:CardQuestion)=>callbacks.current.questionHandlers?.onAnswerFreely(question),
- }),[]);
- return <MemoTimeline {...props} onAnswer={onAnswer} questionHandlers={props.questionHandlers?questionHandlers:undefined} internalLinkClick={internalLinkClick}/>;
+ const onAnswer=useCallback<NonNullable<CardTimelineProps["onAnswer"]>>((id,answer)=>callbacks.current.onAnswer?.(id,answer),[]);
+ return <MemoTimeline {...props} onAnswer={onAnswer} internalLinkClick={internalLinkClick}/>;
 }
 const MemoTimeline=memo(CardTimelineBody,(a,b)=>{
  const x=a.card,y=b.card;
@@ -72,9 +66,9 @@ const MemoTimeline=memo(CardTimelineBody,(a,b)=>{
  const sameCard=x.id===y.id&&x.title===y.title&&x.request===y.request&&x.createdAt===y.createdAt&&x.attachments===y.attachments&&x.now===y.now&&itemTitles(x.items)===itemTitles(y.items);
  const d=a.detail,e=b.detail;
  const sameDetail=d===e||Boolean(d&&e&&itemTitles(d.card.items)===itemTitles(e.card.items)&&d.reports===e.reports&&d.questions===e.questions&&d.sessions===e.sessions&&d.comments===e.comments&&d.notes===e.notes&&d.nowHistory===e.nowHistory&&d.statusHistory===e.statusHistory&&d.progress===e.progress);
- return sameCard&&sameDetail&&a.portraitUrl===b.portraitUrl&&a.userPortraitUrl===b.userPortraitUrl&&a.pending===b.pending&&a.composerVisible===b.composerVisible&&a.commentsOnly===b.commentsOnly&&a.initialImage===b.initialImage&&Boolean(a.questionHandlers)===Boolean(b.questionHandlers);
+ return sameCard&&sameDetail&&a.portraitUrl===b.portraitUrl&&a.userPortraitUrl===b.userPortraitUrl&&a.pending===b.pending&&a.commentsOnly===b.commentsOnly&&a.initialImage===b.initialImage&&a.detailQuestions===b.detailQuestions;
 });
-function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pending,initialImage,commentsOnly=false,composerVisible=false,questionHandlers,internalLinkClick}:CardTimelineProps & {internalLinkClick:React.MouseEventHandler<HTMLAnchorElement>}) {
+function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pending,initialImage,commentsOnly=false,detailQuestions=false,internalLinkClick}:CardTimelineProps & {onAnswer:NonNullable<CardTimelineProps["onAnswer"]>;internalLinkClick:React.MouseEventHandler<HTMLAnchorElement>}) {
  const {t,i18n}=useTranslation();
  const {chatTypographyStyle}=useChatTypography();
  const timeline=useRef<HTMLDivElement>(null);
@@ -182,14 +176,13 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
    const answerMarkdown=q.answer?contextualizeMarkdownAttachmentUrls(q.answer,card.id,origin):"";
    const answerReferences=markdownAttachmentReferences(answerMarkdown,card.id,origin,t);
    const answerLink=sourceLinkComponent(card.id,origin,answerReferences,openReference,internalLinkClick,t,true);
-   if(questionHandlers){
+   if(detailQuestions){
     const view=cardQuestionDetailView(q,detail?.comments??[],card.title);
     return [
      {id:`q-${q.id}`,at:view.open?"9999-12-31T00:00:00Z":(view.revisedAt??q.askedAt),shownAt:view.revisedAt??q.askedAt,revised:Boolean(view.revisedAt),kind:q.kind==="request"?"ask" as const:"question" as const,role:"assistant" as const,withdrawn,body:<div className="v3-card-question-body">
       {view.title?<h3 className="v3-card-question-title">{view.title}</h3>:null}
-      <CardQuestionBody view={view} portraitUrl={portraitUrl} userPortraitUrl={userPortraitUrl} pending={pending} layout="columns" onChoose={label=>onAnswer(q.id,label)}/>
+      <CardQuestionBody view={view} portraitUrl={portraitUrl} userPortraitUrl={userPortraitUrl} layout="columns" readOnly/>
       {withdrawn&&q.withdrawalReason?<p className="v3-card-question-withdrawal">{q.withdrawalReason}</p>:null}
-      <CardQuestionActions view={view} pending={pending} onAnswerFreely={()=>questionHandlers.onAnswerFreely(q)} onAskBack={()=>questionHandlers.onAskBack(q)} onDone={()=>onAnswer(q.id,"했어" /* i18n-ignore: 부탁을 마쳤음을 나타내는 응답 값. */)} composerVisible={composerVisible}/>
      </div>},
      ...(q.answer?[{id:`a-${q.id}`,at:q.answeredAt??q.askedAt,kind:"answer" as const,role:"user" as const,body:<MarkdownContent content={answerMarkdown} onImageClick={(src:string,alt:string,trigger?:HTMLElement)=>openMarkdownImage(src,alt,answerReferences,trigger)} sourceLinkComponent={answerLink}/>}]:[]),
     ];
@@ -226,7 +219,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   const ids=item.kind==="request"?["request"]:item.kind==="comments"?item.comments.map(comment=>comment.id):item.kind==="report"?[item.report.id]:[`q-${item.question.id}`,`a-${item.question.id}`];
   return ids.flatMap(id=>byId.get(id)??[]);
  });
- },[card,detail,commentsOnly,expanded,overflowingPreviews,pending,onAnswer,openImage,openReference,origin,internalLinkClick,questionHandlers,composerVisible,t]);
+ },[card,detail,commentsOnly,expanded,overflowingPreviews,pending,onAnswer,openImage,openReference,origin,internalLinkClick,detailQuestions,t]);
  const toggle=(id:string)=>setExpanded(current=>{const next=new Set(current);if(next.has(id))next.delete(id);else next.add(id);return next;});
  const viewerStatuses:Record<string,CardAttachmentStatus>={};
  for(const [key,status] of Object.entries(attachmentStates)){
