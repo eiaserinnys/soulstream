@@ -17,6 +17,8 @@
 .pas-rt-progress-entry > div { min-width: 0; overflow-wrap: anywhere; }
 .pas-rt-progress-preview { max-height: 3lh; overflow: hidden; }
 .pas-rt-progress-preview :is([data-markdown-block], li) { margin-block: 0; }
-.pas-rt-progress-entry > div > button { color: color-mix(in srgb, var(--v3-accent) 65%, var(--v3-text-primary)); font: var(--v3-type-meta) var(--v3-font-family); }
+.pas-rt-progress-entry { --pas-rt-progress-link: color-mix(in srgb, var(--v3-accent) 65%, var(--v3-text-primary)); }
+.pas-rt-progress-entry > div > button { color: var(--pas-rt-progress-link); font: var(--v3-type-meta) var(--v3-font-family); }
+.pas-rt-progress-entry [data-slot="chat-body"] a { color: var(--pas-rt-progress-link); }
 .pas-rt-progress-error { display: flex; align-items: center; justify-content: space-between; gap: var(--v3-space-3); padding: var(--v3-space-2); color: var(--v3-text-secondary); font: var(--v3-type-body) var(--v3-font-family); }
 .v3-card-delegate-meta { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--v3-space-2); margin-block-start: var(--v3-space-1); padding-inline-start: var(--v3-space-4); }

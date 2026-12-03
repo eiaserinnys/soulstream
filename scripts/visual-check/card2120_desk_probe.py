@@ -42,6 +42,11 @@ CARD_DETAIL = (contrast("대상 밖 기존 결함: 공용 카드 상세 탭의 �
 FAILED_LIST = ({"rule": "console-error", "selector": "console", "why": "의도한 목록 503 응답의 브라우저 기록"},)
 FOLDED_PROGRESS = ({"rule": "clipped-text", "selector": ".pas-rt-progress-preview",
                     "why": "의도한 접힘: 경과 본문은 세 줄 높이로 감추고 더 보기로 전문을 연다"},)
+CODE_HIGHLIGHT = contrast("대상 밖 기존 결함: packages/soul-ui globals.css의 공용 코드 블록 강조 색(채팅 MarkdownContent와 같은 팔레트)",
+                          '.pas-rt-progress-entry pre[data-slot="codeblock-copy-content"] [class*="hljs-"]')
+PASSING_UNDER_BAR = tuple({"rule": rule, "selector": ".v3-card-evidence-strip button, .v3-card-evidence-strip button *",
+                           "why": "스크롤 중 하단 고정 결재 바 밑을 지나는 증거 띠 단추(고칠 점 남기기, 확인됨 묶음): 끝까지 내리면 바 위로 온전히 드러남을 프로브가 확인한다"}
+                          for rule in ("overlap", "contrast"))
 
 
 def stop(process):
@@ -194,6 +199,7 @@ def progress_markdown(page, ctx, expanded):
     }""")
     assert bounds["total"] > bounds["height"] and bounds["height"] <= bounds["line"] * 3 + 1 and bounds["overflow"] == "hidden" and bounds["list"] == "list-item", bounds
     assert bounds["font"] == bounds["commentFont"] and bounds["line"] == bounds["commentLine"], bounds
+    revealed = None
     if expanded:
         button.click()
         expect(entry.get_by_role("button", name="접기", exact=True)).to_be_visible()
@@ -201,8 +207,16 @@ def progress_markdown(page, ctx, expanded):
           maxHeight:getComputedStyle(element).maxHeight, overflow:getComputedStyle(element).overflow})""")
         assert opened["maxHeight"] == "none" and opened["overflow"] == "visible", opened
         expect(preview.locator("pre")).to_be_visible()
+        revealed = detail(page).locator(".v3-card-panel-scroll").evaluate("""element => {
+          element.scrollTop = element.scrollHeight;
+          const bar = document.querySelector('[data-testid="card-decide-bar"]').getBoundingClientRect();
+          const buttons = [...element.querySelectorAll(".v3-card-evidence-strip button")].map(button => button.getBoundingClientRect())
+            .filter(box => box.width && box.height);
+          return {barTop: bar.top, lowest: Math.max(...buttons.map(box => box.bottom)), count: buttons.length};
+        }""")
+        assert revealed["count"] > 0 and revealed["lowest"] <= revealed["barTop"] + 0.5, revealed
     entry.scroll_into_view_if_needed()
-    note(ctx, folded=bounds, expanded=expanded)
+    note(ctx, folded=bounds, expanded=expanded, revealed_at_bottom=revealed)
 
 
 def progress_collapsed(page, ctx):
@@ -288,7 +302,7 @@ def scenario(probe):
     state("dashboard-detail", dashboard_detail, [1440, 390], COVERED + CARD_DETAIL)
     state("decide-review", decide_review, [1440, 390], COVERED + CARD_DETAIL)
     state("progress-collapsed", progress_collapsed, [1440, 390], COVERED + CARD_DETAIL + FOLDED_PROGRESS)
-    state("progress-expanded", progress_expanded, [1440, 390], COVERED + CARD_DETAIL)
+    state("progress-expanded", progress_expanded, [1440, 390], COVERED + CARD_DETAIL + CODE_HIGHLIGHT + PASSING_UNDER_BAR)
     state("long-selected", long_selected, [1440], COVERED + CARD_DETAIL)
     state("op14-focus", focus_after_press, [1440], TASK_LIST)
     state("op15-tab-esc", tab_and_escape, [1440])
