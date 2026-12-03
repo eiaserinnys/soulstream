@@ -20,10 +20,18 @@ import {
   type NoticeBaseline,
 } from "./session-feed-projection";
 import { createI18n } from "@soulstream/i18n";
+import { buildSessionUpdates } from "./session-stream-helpers";
 
 const ko = createI18n("ko").t;
 
 describe("server-owned session feed v2 fixture", () => {
+  it("carries last activity into a catalog session", () => {
+    const current = toSessionSummary({ agentSessionId: "session-a", status: "running" });
+    const activity = { kind: "thinking" as const, text: "생각 중", at: "2026-09-06T12:00:00.000Z" };
+    const event = { type: "session_updated", agent_session_id: "session-a", last_activity: activity } as SessionUpdatedStreamEvent;
+    expect({ ...current, ...buildSessionUpdates(event), ...applySessionFeedDelta(current, event) }).toMatchObject({ lastActivity: activity });
+    expect(toSessionSummary({ agentSessionId: "session-a", lastActivity: activity })).toMatchObject({ lastActivity: activity });
+  });
   it("hydrates attention/notices as state and applies monotonic attention deltas", () => {
     const raw = wire.sessionListHydration.sessions[0];
     const hydrated = toSessionSummary(raw);

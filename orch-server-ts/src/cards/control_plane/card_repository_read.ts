@@ -192,6 +192,24 @@ export class CardRepositoryRead {
     return await this.sql<Record<string, unknown>[]>`SELECT session_id,card_id,display_name,node_id,agent_id,status,created_at,caller_session_id,updated_at
       FROM sessions WHERE card_id=${cardId} ORDER BY created_at,session_id`;
   }
+  async listDescendantSessions(cardId: string) {
+    return await this.sql<Record<string, unknown>[]>`WITH RECURSIVE tree AS (
+      SELECT s.session_id, 0 AS depth, ARRAY[s.session_id] AS visited
+      FROM sessions s WHERE s.card_id=${cardId}
+        AND NOT EXISTS (SELECT 1 FROM cards other WHERE other.assignee_session_id=s.session_id AND other.id<>${cardId})
+      UNION ALL
+      SELECT child.session_id, parent.depth + 1, parent.visited || child.session_id
+      FROM tree parent JOIN sessions child ON child.caller_session_id=parent.session_id
+      WHERE parent.depth < 64 AND NOT (child.session_id=ANY(parent.visited))
+        AND (child.card_id IS NULL OR child.card_id=${cardId})
+        AND NOT EXISTS (SELECT 1 FROM cards other WHERE other.assignee_session_id=child.session_id
+          AND other.id<>${cardId})
+    )
+    SELECT DISTINCT s.session_id,s.card_id,s.display_name,s.node_id,s.agent_id,s.status,s.created_at,s.caller_session_id,s.updated_at
+    FROM tree JOIN sessions s USING(session_id)
+    WHERE s.card_id IS DISTINCT FROM ${cardId}
+    ORDER BY s.created_at,s.session_id`;
+  }
   async getOperationByIdempotencyKey(key: string): Promise<FolderOperationRow | null> {
     const row=(await this.sql<FolderOperationRow[]>`SELECT * FROM folder_operations WHERE idempotency_key=${key}`)[0];
     return row ? normalizeOperation(row) : null;

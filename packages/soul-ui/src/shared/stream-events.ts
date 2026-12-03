@@ -19,6 +19,7 @@ import type {
 } from "./session-types";
 import type { ReviewState } from "@soulstream/wire-schema/session-review";
 import type { SessionFeedDelta } from "@soulstream/wire-schema/session-feed-contract";
+import type { LastActivity } from "@soulstream/wire-schema/session-feed-contract";
 
 export interface SessionListStreamEvent {
   type: "session_list";
@@ -44,6 +45,7 @@ export interface SessionUpdatedStreamEvent extends SessionFeedDelta {
   status?: SessionStatus;
   updated_at?: string;
   last_message?: LastMessage;
+  last_activity?: LastActivity | null;
   last_event_id?: number;
   last_read_event_id?: number;
   review_required?: boolean;

@@ -47,6 +47,7 @@ export function toSessionSummary(raw: Record<string, unknown>): SessionSummary {
     llmUsage: toLlmUsage(raw.llm_usage ?? raw.llmUsage),
     clientId: (raw.client_id ?? raw.clientId) as string | undefined,
     lastMessage,
+    lastActivity: (raw.last_activity ?? raw.lastActivity ?? null) as SessionSummary["lastActivity"],
     ...(Array.isArray(raw.persistent_report ?? raw.persistentReport)
       ? { persistentReport: (raw.persistent_report ?? raw.persistentReport) as SessionSummary['persistentReport'] }
       : {}),

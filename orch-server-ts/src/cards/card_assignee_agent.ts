@@ -61,12 +61,13 @@ export function createCardAssigneeAgentEnricher(
     },
     async enrichDetail(detail) {
       const card = asRecord(detail.card);
-      const sessions = Array.isArray(detail.sessions)
-        ? detail.sessions.flatMap((session): Record<string, unknown>[] => {
+      const sessions = [detail.sessions, detail.descendantSessions].flatMap((group) =>
+        Array.isArray(group)
+        ? group.flatMap((session): Record<string, unknown>[] => {
             const record = asRecord(session);
             return record === undefined ? [] : [record];
           })
-        : [];
+        : []);
       const displays = await loadDisplays(
         [
           ...sessions.map((session) => text(session.sessionId)),

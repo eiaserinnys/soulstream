@@ -242,6 +242,12 @@ export class PerNodeSessionCache {
     this.storeSession({ ...current, payload: { ...current.payload, persistent_report: entries, persistentReport: entries }, updatedAtMs: nowMs });
   }
 
+  patchLastActivity(agentSessionId: string, activity: import("@soulstream/wire-schema/session-feed-contract").LastActivity): void {
+    const current = this.findSession(agentSessionId);
+    if (!current) return;
+    this.storeSession({ ...current, payload: { ...current.payload, last_activity: activity } });
+  }
+
   patchPersistentReportMachineClosed(agentSessionId: string, cards: unknown[], nowMs = Date.now()): void {
     const current = this.findSession(agentSessionId);
     if (!current) return;
@@ -285,7 +291,7 @@ export class PerNodeSessionCache {
           lastEventId: lastEventIdFromPayload(rawSession),
           fresh: true,
           disconnectedAtMs: undefined,
-          payload: projectSessionPayload(rawSession),
+          payload: projectSessionPayload(rawSession, { last_activity: previous?.get(agentSessionId)?.payload.last_activity }),
           updatedAtMs: params.nowMs,
         }),
       );
@@ -327,7 +333,7 @@ export class PerNodeSessionCache {
         lastEventId: lastEventIdFromPayload(rawSession),
         fresh: true,
         disconnectedAtMs: undefined,
-        payload: projectSessionPayload(rawSession),
+        payload: projectSessionPayload(rawSession, { last_activity: current?.payload.last_activity }),
         updatedAtMs: params.nowMs,
       }));
     }

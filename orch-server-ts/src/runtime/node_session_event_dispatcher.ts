@@ -12,6 +12,7 @@ import type { AgentPortraitUrlResolver } from "../node/agent_portrait_model.js";
 import type { AgentProfileIdentityOverlay } from "../node/agent_profile_lookup.js";
 import { stripUncommittedSessionFeedFields } from
   "../node/session_message_events.js";
+import { SessionLastActivity } from "./session_last_activity.js";
 import {
   projectSessionFeedSummary,
   projectSessionFeedUpdate,
@@ -31,14 +32,15 @@ export function createNodeSessionEventBroadcasterSink(
   agentProfiles: () => readonly AgentProfileIdentityOverlay[] = () => [],
   agentPortraitUrl?: AgentPortraitUrlResolver,
 ): NodeRegistryEventSink {
+  const activity = new SessionLastActivity(broadcaster, registry);
   return (events) => {
-    dispatchNodeRegistryEventsToSessionBroadcaster(
-      events,
-      broadcaster,
-      registry,
-      agentProfiles(),
-      agentPortraitUrl,
-    );
+    const profiles = agentProfiles();
+    for (const event of events) {
+      activity.accept(event);
+      dispatchNodeRegistryEventsToSessionBroadcaster(
+        [event], broadcaster, registry, profiles, agentPortraitUrl,
+      );
+    }
   };
 }
 
