@@ -147,6 +147,19 @@ def chat(page, ctx):
     return None
 
 
+def turn_result(page, ctx):
+    open_review(page, ctx)
+    column = page.get_by_test_id('default-review-column')
+    label = column.locator('[data-slot="complete-caption-label"]').first
+    stats = column.locator('[data-slot="complete-caption-stats"]').first
+    expect(label).to_be_attached()
+    expect(stats).to_be_attached()
+    label.scroll_into_view_if_needed()
+    expect(label).to_be_visible()
+    expect(stats).to_be_visible()
+    page.wait_for_timeout(500)
+
+
 def scenario(probe):
     process, base = start_vite()
     atexit.register(stop, process)
@@ -175,6 +188,7 @@ def scenario(probe):
         ('timeline-middle', timeline(6), '[data-component="ReportTimelineRow"]'),
         ('timeline-end', timeline(12), '[data-component="ReportTimelineRow"]'),
         ('chat-badges', chat, '[data-testid="chat-ui-review-default"]'),
+        ('turn-result', turn_result, '[data-testid="default-review-column"] .chat-tone-success:has([data-slot="complete-caption-label"])'),
     ]
     states += [(f'postit-{index}', postit(index), '[data-testid="postit-card-samples"]') for index in range(8)]
     states += [('postit-queued', postit(16), '[data-testid="postit-card-samples"]'),

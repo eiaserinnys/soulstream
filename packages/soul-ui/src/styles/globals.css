@@ -895,12 +895,12 @@ pre[data-markdown-code-layout="document"] {
   }
 
   .chat-tone-success {
-    color: color-mix(in srgb, var(--success) 62%, var(--foreground));
+    color: var(--success-foreground);
     background: color-mix(in srgb, var(--success) 9%, transparent);
   }
 
   .chat-tone-success-text {
-    color: color-mix(in srgb, var(--success) 62%, var(--foreground));
+    color: var(--success-foreground);
   }
 
   .chat-tone-success-dot {
@@ -908,12 +908,12 @@ pre[data-markdown-code-layout="document"] {
   }
 
   .chat-tone-warning {
-    color: color-mix(in srgb, var(--color-accent-amber) 58%, var(--foreground));
+    color: var(--warning-foreground);
     background: color-mix(in srgb, var(--color-accent-amber) 10%, transparent);
   }
 
   .chat-tone-warning-text {
-    color: color-mix(in srgb, var(--color-accent-amber) 58%, var(--foreground));
+    color: var(--warning-foreground);
   }
 
   .chat-tone-warning-dot {
