@@ -2,8 +2,6 @@ import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, Button } from "@seosoyoung/soul-ui";
 import type { CardDecideMode } from "../../../packages/soul-ui/src/cards/card-decide-mode";
-export { cardDecideMode } from "../../../packages/soul-ui/src/cards/card-decide-mode";
-export type { CardDecideMode } from "../../../packages/soul-ui/src/cards/card-decide-mode";
 import { CARD_COMPLETION_UNDO_MS } from "../../../packages/wire-schema/src/persistent_report";
 import { UndoCountdownRing } from "./UndoCountdownRing";
 import { CardDecideSnooze, type CardDecideSnoozeControl } from "./CardDecideSnooze";

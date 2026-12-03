@@ -112,7 +112,10 @@ export function CardDetailContent(props: CardDetailContentProps) {
   const [composing, setComposing] = useState(false);
   useEffect(() => { setComposing(false); }, [cardId]);
   const unfoldComposer = () => { setComposing(true); requestAnimationFrame(() => composer.current?.focus()); };
-  const chooseAnswer = React.useCallback((answer: string) => composer.current?.chooseAnswer(answer), []);
+  const chooseAnswer = React.useCallback((answer: string) => {
+    setComposing(true);
+    requestAnimationFrame(() => { composer.current?.chooseAnswer(answer); composer.current?.focus(); });
+  }, []);
   const questionTarget = useCardQuestionTarget(cardId);
   useCardQuestionTargetLifetime(cardId);
   const scroll = useRef<ScrollView>(null);
@@ -176,6 +179,16 @@ export function CardDetailContent(props: CardDetailContentProps) {
   const scrollMemory = useContinuityScroll(JSON.stringify(['card', cardId]), y => scroll.current?.scrollTo({ y, animated: false }), !!detail);
   const scrollStamp = useRef(scrollMemory.hasPosition ? timelineStamp : '');
   const initialScroll = useRef(true);
+  const questionPosition = useRef<{ cardId: string; timeline: number | null; question: number | null; pending: boolean }>({ cardId, timeline: null, question: null, pending: false });
+  if (questionPosition.current.cardId !== cardId) { questionPosition.current = { cardId, timeline: null, question: null, pending: false }; initialScroll.current = true; }
+  const positionQuestion = () => {
+    const position = questionPosition.current;
+    if (!position.pending || position.timeline === null || position.question === null) return;
+    scrollMemory.onScrollBeginDrag();
+    followTimeline.current = false;
+    requestAnimationFrame(() => scroll.current?.scrollTo({ y: position.timeline! + position.question!, animated: false }));
+    position.pending = false;
+  };
   useEffect(() => {
     if (detail) continuity?.setViewState(viewKey, { tab, visit: currentVisit, targetItemId: targetItem?.id });
   }, [continuity, viewKey, detail, tab, currentVisit, targetItem]);
@@ -224,12 +237,12 @@ export function CardDetailContent(props: CardDetailContentProps) {
   useEffect(() => {
     if (!visible || dockHeight === 0 || questionFocus !== cardId || detail?.card.id !== cardId) return;
     useUIStore.getState().clearCardQuestionFocus();
-    // 알림으로 들어온 질문이 저장된 탭과 스크롤 위치보다 앞선다.
     initialScroll.current = false;
     scrollStamp.current = '';
     scrollMemory.onScrollBeginDrag();
     setTab('comments');
-    requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }));
+    if (question) { questionPosition.current.pending = true; followTimeline.current = false; requestAnimationFrame(positionQuestion); }
+    else requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }));
   }, [visible, dockHeight, questionFocus, cardId, detail?.card.id]);
   const setItemTarget = (item: CardCheckItem) => {
     setTargetChoice({ cardId, itemId: item.id });
@@ -256,6 +269,14 @@ export function CardDetailContent(props: CardDetailContentProps) {
   }, [cardId, sendNotice]);
   useEffect(() => {
     if (!detail || detail.card.id !== cardId) return;
+    if (tab === 'comments' && questionPosition.current.pending) { followTimeline.current = false; requestAnimationFrame(positionQuestion); return; }
+    if (initialScroll.current && tab === 'comments' && question) {
+      initialScroll.current = false;
+      questionPosition.current.pending = true;
+      followTimeline.current = false;
+      requestAnimationFrame(positionQuestion);
+      return;
+    }
     if (initialScroll.current && scrollMemory.hasPosition) {
       initialScroll.current = false;
       followTimeline.current = false;
@@ -383,16 +404,16 @@ export function CardDetailContent(props: CardDetailContentProps) {
             scrollOffsetRef.current = contentOffset.y;
             if (tab === 'comments') {
               const previous = scrollGeometry.current;
-              if (contentSize.height - layoutMeasurement.height - contentOffset.y <= 1) {
+              if (!questionPosition.current.pending && contentSize.height - layoutMeasurement.height - contentOffset.y <= 1) {
                 if (contentSize.height >= previous.content) followTimeline.current = true;
               } else if (contentSize.height === previous.content && layoutMeasurement.height === previous.viewport && contentOffset.y < previous.offset - 1) followTimeline.current = false;
               scrollGeometry.current = {offset: contentOffset.y, content: contentSize.height, viewport: layoutMeasurement.height};
             }
             scrollMemory.onScroll(event);
-          }} onScrollBeginDrag={scrollMemory.onScrollBeginDrag}
+          }} onScrollBeginDrag={() => { questionPosition.current.pending = false; scrollMemory.onScrollBeginDrag(); }}
           onLayout={event => {
             scrollMemory.onLayout(event);
-            if (tab === 'comments' && followTimeline.current) {
+            if (tab === 'comments' && followTimeline.current && !questionPosition.current.pending) {
               scrollMemory.onScrollBeginDrag();
               requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }));
             }
@@ -400,7 +421,8 @@ export function CardDetailContent(props: CardDetailContentProps) {
           onContentSizeChange={(width, height) => {
             const restored = scrollMemory.onContentSizeChange(width, height);
             if (restored) scrollStamp.current = timelineStamp;
-            if (tab === 'comments' && followTimeline.current) {
+            if (questionPosition.current.pending) positionQuestion();
+            if (tab === 'comments' && followTimeline.current && !questionPosition.current.pending) {
               scrollStamp.current = timelineStamp;
               requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }));
             }
@@ -413,7 +435,8 @@ export function CardDetailContent(props: CardDetailContentProps) {
             onRecentConfirmation={setRecentConfirmation}
             onSetTarget={setItemTarget} paneWidth={frameWidth} /> : null}
           {detail && tab === 'comments' ? <>
-            <CardTimeline detail={detail} onChooseAnswer={chooseAnswer} questionHandlers={questionHandlers} onToggleExpanded={stopFollowing} />
+            <CardTimeline detail={detail} onChooseAnswer={chooseAnswer} questionHandlers={questionHandlers} onToggleExpanded={stopFollowing} focusQuestionId={question?.id}
+              onTimelineLayout={y => { questionPosition.current.timeline = y; positionQuestion(); }} onQuestionLayout={y => { questionPosition.current.question = y; positionQuestion(); }} />
             <CardEvidenceStrip cardId={cardId} items={cardItems} pendingConfirmations={itemActions.pendingConfirmations} onTargetItem={setItemTarget} />
           </> : null}
           {detail && tab === 'notes' ? <CardNotes brief={detail.card.brief} notes={detail.notes ?? []} sessions={detail.sessions} assigneeSessionId={detail.card.assigneeSessionId} /> : null}

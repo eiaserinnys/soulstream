@@ -354,13 +354,32 @@ def capture_round1(run: Run, long_base: str) -> None:
     capture_area(run, "card-detail", FRAMES, lambda page, frame, width: (
         page.get_by_test_id("postit-open-public-review-1").first.click(),
         page.wait_for_timeout(1500)))
-    for scene in ("review", "question", "running", "todo"):
-        capture_area(run, f"card-detail-desk-{scene}", FRAMES, lambda page, frame, width: page.get_by_test_id("card-decide-bar").wait_for(state="visible"), query=f"&scene={scene}", section="section=cardDesk&safeArea=fixture")
+    capture_card_desk(run)
     capture_area(run, "settings", FRAMES, go_settings)
     capture_starred(run)
     capture_starred_error(run)
     capture_resize_chat(run)
     capture_narrow_long(run, long_base)
+
+
+def capture_card_desk(run: Run) -> None:
+    def check_scene(page, frame, width, scene):
+        bar = page.get_by_test_id("card-decide-bar")
+        bar.wait_for(state="visible")
+        if scene != "question":
+            return
+        title = page.get_by_text("검수 화면 표시 순서", exact=True)
+        title.wait_for(state="visible")
+        viewport = page.get_by_test_id("card-detail-scroll").bounding_box()
+        bounds = title.bounding_box()
+        run.check(f"{frame}: question title is within the history viewport", bool(bounds and viewport and bounds["y"] >= viewport["y"] and bounds["y"] + bounds["height"] <= viewport["y"] + viewport["height"]), bounds)
+        for label in ("같은 순서로 적용 · 권함", "추가 검토", "되묻기", "다르게 답하기", "미루기"):
+            button = bar.get_by_label(label, exact=True)
+            box = button.bounding_box()
+            run.check(f"{frame}: {label} is visible", bool(box and button.is_visible() and box["x"] >= 0 and box["x"] + box["width"] <= width and box["y"] >= 0 and box["y"] + box["height"] <= page.viewport_size["height"]), box)
+
+    for scene in ("review", "question", "running", "todo"):
+        capture_area(run, f"card-detail-desk-{scene}", FRAMES, lambda page, frame, width: check_scene(page, frame, width, scene), query=f"&scene={scene}", section="section=cardDesk&safeArea=fixture")
 
 
 def capture_card_history(run: Run, include_items: bool = False) -> None:
@@ -503,7 +522,7 @@ def main() -> int:
     parser.add_argument("--out", required=True, help="캡처와 JSON을 저장할 디렉토리")
     parser.add_argument("--phase", required=True, help="파일 이름 앞머리(before, after 등)")
     parser.add_argument("--pair", help="이 phase(쉼표로 여럿)의 같은 영역 비교 그림을 위에 붙여 전후 그림을 만든다")
-    parser.add_argument("--part", choices=("all", "round1", "round2", "round3", "settings", "settings-header", "card-history", "sessions", "pas-model", "pas-switches"), default="all",
+    parser.add_argument("--part", choices=("all", "round1", "round2", "round3", "settings", "settings-header", "card-history", "card-desk", "sessions", "pas-model", "pas-switches"), default="all",
                         help="한 번에 다 돌면 오래 걸리므로 1, 2, 3회차와 설정 창 묶음 장면을 나눠 돌린다")
     parser.add_argument("--frames", help="--part settings, settings-header에서 찍을 폭 이름(쉼표로 여럿). 한 번 호출 시간을 줄이려 나눠 돌린다")
     args = parser.parse_args()
@@ -540,6 +559,8 @@ def main() -> int:
         try:
             if args.part in ("all", "round1"):
                 capture_round1(run, long_server.base)
+            if args.part == "card-desk":
+                capture_card_desk(run)
             if args.part in ("all", "round1", "card-history"):
                 capture_card_history(run, include_items=args.part == "card-history" and args.phase != "before")
             if args.part in ("all", "round2"):

@@ -42,8 +42,9 @@ export type CardQuestionHandlers = { portraitUri: string | null; onChoose(questi
 const PINNED_AT = '9999-12-31T00:00:00Z';
 const ENTRY_KIND_KEYS: Record<EntryType, string> = { request: 'cards:instructions', question: 'cards:question', answer: 'cards:answer', report: 'cards:report', comment: 'cards:comment' };
 
-export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseAnswer, commentsOnly = false, questionHandlers, onToggleExpanded }: {
+export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseAnswer, commentsOnly = false, questionHandlers, onToggleExpanded, focusQuestionId, onQuestionLayout, onTimelineLayout }: {
   commentsOnly?: boolean; detail: CardDetail; onChooseAnswer(answer: string): void; questionHandlers?: CardQuestionHandlers; onToggleExpanded?(): void;
+  focusQuestionId?: string; onQuestionLayout?(y: number): void; onTimelineLayout?(y: number): void;
 }) {
   useTranslation();
   const catalog = useSessionStore((state) => state.sessions);
@@ -79,13 +80,14 @@ export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseA
   ].sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
   const renderItem = (item: TimelineItem) => {
     const author = catalog[item.sessionId ?? ''] ?? detail.sessions.find((session) => session.agentSessionId === item.sessionId) ?? assigned;
-    return <TimelineMessage key={item.id} id={item.id} type={item.type} source={item.source} author={author}
+    const message = <TimelineMessage key={item.id} id={item.id} type={item.type} source={item.source} author={author}
       cardId={detail.card.id} agentId={detail.card.assigneeAgentId} target={item.type === 'comment' && (item.source as CardComment).itemId != null ? cardItemTargetText((item.source as CardComment).itemId!, detail.card.items?.find(row => row.id === (item.source as CardComment).itemId)?.title) : undefined} onChooseAnswer={onChooseAnswer} questionView={item.questionView} questionHandlers={questionHandlers} collapseComment={!commentsOnly} onToggleExpanded={onToggleExpanded} />;
+    return item.id === `question-${focusQuestionId}` ? <View key={item.id} onLayout={event => onQuestionLayout?.(event.nativeEvent.layout.y)}>{message}</View> : message;
   };
   if (commentsOnly) return <View testID="card-timeline" style={styles.timeline}>{items.filter(item => item.type === 'comment').map(renderItem)}</View>;
   const byId = new Map(items.map(item => [item.id, item]));
   const thread = buildThread(detail);
-  return <View testID="card-timeline" style={styles.timeline}>{thread.flatMap((item, index) => {
+  return <View testID="card-timeline" style={styles.timeline} onLayout={event => onTimelineLayout?.(event.nativeEvent.layout.y)}>{thread.flatMap((item, index) => {
     if (item.kind === 'milestone') return [<CardMilestone key={item.id} item={item} />];
     if (item.kind === 'progress') return [<View key={item.id} style={index > 0 && thread[index - 1].kind === 'milestone' ? { marginTop: -t.uiSpacing.lg } : undefined}><CardProgress entries={item.entries} latest={item.latest} onToggleExpanded={onToggleExpanded} /></View>];
     const ids = item.kind === 'request' ? ['request'] : item.kind === 'comments' ? item.comments.map(comment => `comment-${comment.id}`)

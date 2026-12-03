@@ -164,14 +164,15 @@ export function CardQuestionActions({ view, composerVisible = false, busy = fals
     busy={busy} accessibilityLabel={label} onPress={onPress} style={styles.button}>
     <Text style={[styles.buttonLabel, primary && { color: t.colors.accentText }]}>{label}</Text>
   </GlassButton>;
-  return <View testID="card-question-actions" style={styles.actions}>
+  const actions = <>
     {bar && view.kind === 'choice' ? view.options.map(option => button(`${option.label}${option.recommended ? ` · ${translate('cards:recommended')}` : ''}`, () => onChoose?.(option.label), option.recommended)) : null}
     {bar && view.kind === 'request' ? button(translate('cards:doneResponse'), () => onDone?.(), true) : null}
     {!bar && !composerVisible ? button(translate('cards:answerFreely'), onAnswerFreely) : null}
     {button(translate('cards:askBack'), onAskBack)}
     {bar && !composerVisible ? button(translate('cards:answerFreely'), onAnswerFreely) : null}
     {!bar && view.kind === 'request' ? button(translate('cards:doneResponse'), () => onDone?.(), true) : null}
-  </View>;
+  </>;
+  return bar ? actions : <View testID="card-question-actions" style={styles.actions}>{actions}</View>;
 }
 
 /** 답을 보낸 뒤: 받은 답과 「덧붙이기」. 덧붙인 말은 같은 질문에 이어진 커멘트로 간다. */

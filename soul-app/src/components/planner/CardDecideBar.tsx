@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { cardDecideMode } from '../../../../packages/soul-ui/src/cards/card-decide-mode';
 import { snoozeOptions } from '../../../../packages/soul-ui/src/lib/pas-report-thread-core';
@@ -59,7 +59,7 @@ export const CardDecideBar = forwardRef<CardDecideBarHandle, {
   const snoozeButton = snoozed ? <><Text style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{translate('cards:snoozedUntil', { time: new Date(card.snoozedUntil!).toLocaleString() })}</Text>{button(translate('cards:unsnooze'), () => snooze(null))}</> : button(translate('cards:snooze'), () => setSnoozeOpen(!snoozeOpen));
   const mode = cardDecideMode(card, sessions);
   return <View testID="card-decide-bar" style={{ gap: t.uiSpacing.xs }}>
-    <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.uiSpacing.sm }}>
       {recent ? <><Text style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{translate(recent.target === 'done' ? 'persistent:completion.done' : 'persistent:completion.held')}</Text>
         <GlassButton variant="plain" size="compact" accessibilityLabel={translate('persistent:undo')} onPress={undo}>
           <UndoCountdownRing expiresAt={recent.expiresAt} durationMs={CARD_COMPLETION_UNDO_MS} /><Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{translate('persistent:undo')}</Text>
@@ -68,7 +68,7 @@ export const CardDecideBar = forwardRef<CardDecideBarHandle, {
         </> : mode === 'decide' ? <>{button(translate('persistent:thread.done'), () => decide('done'), true)}{button(translate('persistent:thread.hold'), () => decide('on_hold'))}{button(translate('persistent:thread.instruct'), onInstruct)}{snoozeButton}</>
           : mode === 'idle' ? button(translate('persistent:thread.instruct'), onInstruct)
             : <><Text style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{translate(mode === 'resume' ? 'cards:sessionResumeNeeded' : 'cards:agentWorking')}</Text>{button(translate('persistent:thread.instruct'), onInstruct)}{button(translate('persistent:thread.hold'), () => decide('on_hold'))}</> : null}
-    </ScrollView>
+    </View>
     {snoozeOpen ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.uiSpacing.xs }}>{snoozeOptions(new Date()).map(option => button(translate(`cards:snoozeOption.${option.id}`), () => snooze(new Date(option.at).toISOString())))}</View> : null}
   </View>;
 });
