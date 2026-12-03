@@ -274,6 +274,7 @@ test("review actions align instruction and snooze left, hold and complete right"
   const { pane } = await prepare(page, card("desk-decide-alignment"));
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
+    if (width === 390) await expect(page.getByTestId("v3-card-workspace")).toHaveAttribute("data-mobile-view", /.+/);
     const area = bar(pane);
     const controls = await Promise.all(["지시 적기", "미루기", "보류", "완료"].map(name => barButton(pane, name).boundingBox()));
     const [instruct, snooze, hold, complete] = controls.map(box => box!);

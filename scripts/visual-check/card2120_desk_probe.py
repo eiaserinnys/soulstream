@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from playwright.sync_api import expect
-from card2120_desk_fixtures import LONG_NOW, LONG_TITLE, desk_card, desk_cards
+from card2120_desk_fixtures import LONG_NOW, LONG_TITLE, ago, desk_card, desk_cards
 from card2120_desk_ops import (detail_loading, focus_after_press, inline_layers, list_error, list_retry, narrow_dashboard, narrow_detail,
                                narrow_drawer, narrow_list, tab_and_escape, window_resize)
 from card2120_desk_page import (UNREAD, assert_desk_columns, detail, drawer, note, notice, open_dashboard, open_from_list, open_from_notice, open_pas,
@@ -39,9 +39,11 @@ DRAWER = tuple({"rule": rule, "selector": ".v3-card-workspace-pair > :not(.v3-ca
                for rule in ("overlap", "contrast"))
 CARD_DETAIL = (CHIPS
     + contrast("대상 밖 기존 결함: 공용 카드 상세 탭의 고르지 않은 탭 글자", ".v3-card-detail-tabs")
-    + contrast("대상 밖 기존 결함: 작업 이력 말풍선과 시각의 기존 채팅 색", ".v3-card-timeline")
+    + contrast("대상 밖 기존 결함: 작업 이력 말풍선과 시각의 기존 채팅 색", ".v3-card-timeline > div:not(:has(.pas-rt-notes))")
     + contrast("대상 밖 기존 결함: 확인 항목 번호의 기존 흐린 글자", ".v3-card-check-item-number"))
 FAILED_LIST = ({"rule": "console-error", "selector": "console", "why": "의도한 목록 503 응답의 브라우저 기록"},)
+FOLDED_PROGRESS = ({"rule": "clipped-text", "selector": ".pas-rt-progress-preview",
+                    "why": "의도한 접힘: 경과 본문은 세 줄 높이로 감추고 더 보기로 전문을 연다"},)
 
 
 def stop(process):
@@ -159,6 +161,60 @@ def decide_review(page, ctx):
     note(ctx, **values)
 
 
+def progress_markdown(page, ctx, expanded):
+    open_pas(page, ctx)
+    at = ago(1)
+    milestone = {"id": "markdown-progress", "text": "작업 이력을 확인합니다", "turn": "agent", "ask": None, "at": at}
+    text = ("**굵은 진행 요약**과 `검증 명령`을 확인했습니다.\n\n"
+            "- 첫 번째 작업을 완료했습니다.\n- 두 번째 작업의 화면을 확인했습니다.\n\n"
+            "[작업 기록](https://example.com/progress)을 확인합니다.\n\n"
+            "```ts\nconst result = '완료';\nconsole.log(result);\n```")
+    progress = {"cardId": "desk-2120", "sessionIds": ["desk-session-2120"], "bundles": [{"milestone": milestone,
+        "entries": [{"sessionId": "desk-session-2120", "eventId": 1, "startedAt": at, "at": at, "text": text, "truncated": False}]}]}
+    page.route("**/api/cards/desk-2120/progress", lambda route: route.fulfill(json=progress))
+    open_from_list(page, "desk-2120")
+    entry = detail(page).locator(".pas-rt-progress-entry").first
+    expect(entry).to_be_visible()
+    preview = entry.locator('[data-slot="chat-body"]')
+    expect(preview.locator("strong")).to_contain_text("굵은 진행 요약")
+    expect(preview.locator("li")).to_have_count(2)
+    link = preview.get_by_role("link", name="작업 기록")
+    expect(link).to_have_attribute("href", "https://example.com/progress")
+    expect(link).to_have_attribute("target", "_blank")
+    expect(link).to_have_attribute("rel", "noopener noreferrer")
+    expect(preview.locator("code")).to_have_count(2)
+    button = entry.get_by_role("button", name="더 보기", exact=True)
+    expect(button).to_be_visible()
+    bounds = preview.evaluate("""element => {
+      const style = getComputedStyle(element);
+      const comment = [...document.querySelectorAll('.v3-card-timeline [data-slot="chat-body"]')]
+        .find(node => !node.closest('.pas-rt-progress-entry'));
+      const other = getComputedStyle(comment);
+      return {height:element.clientHeight, total:element.scrollHeight, line:parseFloat(style.lineHeight),
+        font:style.fontSize, commentFont:other.fontSize, commentLine:parseFloat(other.lineHeight),
+        overflow:style.overflow, list:getComputedStyle(element.querySelector('li')).display};
+    }""")
+    assert bounds["total"] > bounds["height"] and bounds["height"] <= bounds["line"] * 3 + 1 and bounds["overflow"] == "hidden" and bounds["list"] == "list-item", bounds
+    assert bounds["font"] == bounds["commentFont"] and bounds["line"] == bounds["commentLine"], bounds
+    if expanded:
+        button.click()
+        expect(entry.get_by_role("button", name="접기", exact=True)).to_be_visible()
+        opened = preview.evaluate("""element => ({height:element.clientHeight, total:element.scrollHeight,
+          maxHeight:getComputedStyle(element).maxHeight, overflow:getComputedStyle(element).overflow})""")
+        assert opened["maxHeight"] == "none" and opened["overflow"] == "visible", opened
+        expect(preview.locator("pre")).to_be_visible()
+    entry.scroll_into_view_if_needed()
+    note(ctx, folded=bounds, expanded=expanded)
+
+
+def progress_collapsed(page, ctx):
+    progress_markdown(page, ctx, False)
+
+
+def progress_expanded(page, ctx):
+    progress_markdown(page, ctx, True)
+
+
 def long_selected(page, ctx):
     cards = [desk_card(3000 + i, "running", i + 1, f"긴 목록 확인 카드 {i + 1}", "진행 상황을 확인하고 있습니다") for i in range(36)]
     open_pas(page, ctx, cards=cards)
@@ -233,6 +289,8 @@ def scenario(probe):
     state("edge-expanded", edge_expanded, [1440], COVERED + CARD_DETAIL)
     state("dashboard-detail", dashboard_detail, [1440, 390], COVERED + CARD_DETAIL)
     state("decide-review", decide_review, [1440, 390], COVERED + CARD_DETAIL)
+    state("progress-collapsed", progress_collapsed, [1440, 390], COVERED + CARD_DETAIL + FOLDED_PROGRESS)
+    state("progress-expanded", progress_expanded, [1440, 390], COVERED + CARD_DETAIL)
     state("long-selected", long_selected, [1440], COVERED + CARD_DETAIL)
     state("op14-focus", focus_after_press, [1440], TASK_LIST)
     state("op15-tab-esc", tab_and_escape, [1440])
