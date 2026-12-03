@@ -236,3 +236,25 @@ it("preserves newer same-version activity and attachments when an older global l
  expect(details.known.card).toEqual(fresh);
  expect(byId["higher-version"]).toEqual(higherVersion);
 });
+
+it("adds the last day's done cards only when the caller asks for them", async () => {
+ vi.setSystemTime(new Date("2026-12-03T12:00:00.000Z"));
+ const requests: URLSearchParams[] = [];
+ vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+  const query = new URL(String(input), "http://soulstream.test").searchParams;
+  requests.push(query);
+  return response(query.get("status") === "done" ? [{ ...row("closed"), status: "done" }] : [row("open"), { ...row("stray"), status: "done" }]);
+ }));
+ function Probe({ recent }: { recent: boolean }) {
+  const membership = useCardMembership(undefined, [], true, recent || undefined);
+  return <output>{membership.cards.map(item => item.id).join(",")}</output>;
+ }
+ await act(async () => root.render(<Probe recent={false}/>));
+ expect(requests.map(query => query.get("status"))).toEqual([null]);
+ expect(element.textContent).toBe("open");
+ requests.length = 0;
+ await act(async () => root.render(<Probe recent/>));
+ const done = requests.find(query => query.get("status") === "done");
+ expect(Object.fromEntries(done ?? [])).toEqual({ status: "done", completedFrom: "2026-12-02T12:00:00.000Z", limit: "100" });
+ expect(element.textContent).toBe("open,stray,closed");
+});

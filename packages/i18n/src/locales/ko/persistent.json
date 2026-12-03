@@ -187,5 +187,15 @@
   "rail": {
     "markAllRead": "모두 읽음",
     "unread": "미확인"
+  },
+  "notice": {
+    "count_one": "새 변경 {{number}}건",
+    "count_other": "새 변경 {{number}}건",
+    "none": "새 변경 없음",
+    "allSeen": "모두 확인됨",
+    "changed": "상태가 「{{status}}」로 바뀌었습니다.",
+    "hint": "누르면 작업대로 이동해 변경 카드에 빨간 점을 표시합니다",
+    "noneDetail": "새로운 카드 상태 변경이 없습니다. 눌러서 카드 작업대를 열 수 있습니다.",
+    "empty": "작업대에 카드가 없습니다."
   }
 }

@@ -92,6 +92,13 @@ export function CardRail({ cards, unreadIds, selectedCardId, onOpenCard, onMarkA
   </section>;
 }
 
+export function cardRailSituation(card: CardRow, t: ReturnType<typeof useTranslation>["t"], language: string) {
+  const now = Date.now();
+  const snoozedUntil = card.snoozedUntil ? Date.parse(card.snoozedUntil) : 0;
+  if (snoozedUntil > now) return t("cards.snoozedUntil", { time: formatSnoozeTime(snoozedUntil, now, t, language) });
+  return !card.now ? "" : card.now.turn === "user" && card.now.ask?.trim() ? card.now.ask : cardNowText(card.now, t);
+}
+
 function CardRailRow({ card, selected, unread, dimmed, onOpen }: { card: CardRow; selected: boolean; unread: boolean; dimmed: boolean; onOpen(): void }) {
   const { t, i18n } = useTranslation();
   const unreadId = useId();
@@ -99,10 +106,7 @@ function CardRailRow({ card, selected, unread, dimmed, onOpen }: { card: CardRow
   const portrait = card.assigneeAgent?.portraitUrl || resolvePortrait(card.assigneeAgent?.agentId ?? card.assigneeAgentId) || null;
   const node = card.assigneeAgent?.nodeId ?? card.nodeId;
   const model = card.assigneeAgent?.modelLabel ?? card.modelPreset;
-  const now = Date.now();
-  const snoozedUntil = card.snoozedUntil ? Date.parse(card.snoozedUntil) : 0;
-  const situation = snoozedUntil > now ? t("cards.snoozedUntil", { time: formatSnoozeTime(snoozedUntil, now, t, i18n.language) })
-    : !card.now ? "" : card.now.turn === "user" && card.now.ask?.trim() ? card.now.ask : cardNowText(card.now, t);
+  const situation = cardRailSituation(card, t, i18n.language);
   return <button type="button" className={`v3-card-rail-row outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring${dimmed ? " opacity-60" : ""}`}
     data-card-id={card.id} aria-current={selected ? "true" : undefined} aria-label={t("cards.openNamedCard", { title: card.title })} aria-describedby={unread ? unreadId : undefined} onClick={onOpen}>
     <span className="v3-card-rail-avatar">

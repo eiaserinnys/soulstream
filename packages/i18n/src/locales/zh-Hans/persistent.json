@@ -187,5 +187,15 @@
   "rail": {
     "markAllRead": "全部标为已读",
     "unread": "未读"
+  },
+  "notice": {
+    "count_one": "{{number}} 项新变更",
+    "count_other": "{{number}} 项新变更",
+    "none": "没有新变更",
+    "allSeen": "已全部查看",
+    "changed": "状态已变为「{{status}}」。",
+    "hint": "点击进入工作台，变更的卡片会显示红点",
+    "noneDetail": "卡片状态没有新变更。点击可打开卡片工作台。",
+    "empty": "工作台上没有卡片。"
   }
 }

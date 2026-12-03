@@ -148,14 +148,15 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
   });
 }
 
-const baseline: Record<number, {main:number[]; bubble:number[]; character:number[]}> = {
-  768:{main:[204,76,360,792],bubble:[204,84,360,166],character:[65,673,122,183]},
-  1024:{main:[262,76,500,792],bubble:[262,84,500,166],character:[79,628,152,228]},
-  1180:{main:[350,76,480,792],bubble:[16,446,318,166],character:[123,628,152,228]},
-  1280:{main:[380,76,520,792],bubble:[46,446,318,166],character:[138,628,152,228]},
-  1440:{main:[460,76,520,792],bubble:[83,398,342,166],character:[162,580,184,276]},
-  1600:{main:[540,76,520,792],bubble:[91,350,406,166],character:[186,532,216,324]},
-  1920:{main:[700,76,520,792],bubble:[153.5,314,441,166],character:[254,496,240,360]},
+// notice is [left, bottom, width] of the card change bubble; below 1180 there is no seat for it.
+const baseline: Record<number, {main:number[]; notice:number[]|null; character:number[]}> = {
+  768:{main:[204,76,360,792],notice:null,character:[65,673,122,183]},
+  1024:{main:[262,76,500,792],notice:null,character:[79,628,152,228]},
+  1180:{main:[350,76,480,792],notice:[16,612,318],character:[123,628,152,228]},
+  1280:{main:[380,76,520,792],notice:[46,612,318],character:[138,628,152,228]},
+  1440:{main:[460,76,520,792],notice:[83,564,342],character:[162,580,184,276]},
+  1600:{main:[540,76,520,792],notice:[91,516,406],character:[186,532,216,324]},
+  1920:{main:[700,76,520,792],notice:[153.5,480,441],character:[254,496,240,360]},
 };
 function values(box: {x:number;y:number;width:number;height:number}|null) { return box && [box.x,box.y,box.width,box.height]; }
 function compare(actual: number[] | null, expected: number[]) { expect(actual).not.toBeNull(); actual!.forEach((value,i)=>expect(value).toBeCloseTo(expected[i]!, 1)); }
@@ -166,10 +167,17 @@ test("PAS layout remains at the measured baseline", async ({ page }) => {
     await page.setViewportSize({width,height:900});
     await page.waitForTimeout(500);
     const main=await page.locator(".persistent-session-main").boundingBox();
-    const bubble=await page.locator("[data-bubble]").first().boundingBox();
     const character=await page.getByTestId("persistent-character").boundingBox();
-    compare(values(main),baseline[width]!.main);compare(values(bubble),baseline[width]!.bubble);compare(values(character),baseline[width]!.character);
-    if(width>=1180) expect(bubble!.x+bubble!.width).toBeLessThanOrEqual(main!.x);
+    compare(values(main),baseline[width]!.main);compare(values(character),baseline[width]!.character);
+    await expect(page.locator("[data-bubble]")).toHaveCount(0);
+    const notice=page.getByTestId("persistent-card-notice");
+    const expected=baseline[width]!.notice;
+    await expect(notice).toHaveCount(expected?1:0);
+    if(expected){
+      const box=(await notice.boundingBox())!;
+      compare([box.x,box.y+box.height,box.width],expected);
+      expect(box.x+box.width).toBeLessThanOrEqual(main!.x);
+    }
     if ([768,1180,1440].includes(width)) await page.screenshot({path:path.join(shots, `after-${width}-light.png`)});
   }
 });
