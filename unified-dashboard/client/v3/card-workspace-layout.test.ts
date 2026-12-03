@@ -47,3 +47,18 @@ it("fits both panels and the gap even when the workspace is smaller than its nor
   expect(value.cardWidth+value.chatWidth+value.gap).toBeLessThanOrEqual(value.totalWidth);
  }
 });
+
+it("clamps the card rail width and restores its saved preference", async()=>{
+ const {cardRailWidth, CARD_RAIL_DEFAULT_WIDTH, CARD_RAIL_MIN_WIDTH, CARD_RAIL_MAX_WIDTH}=await import("./card-workspace-layout");
+ const {readV3CardRailWidth,writeV3CardRailWidth,V3_CARD_RAIL_STORAGE_KEY}=await import("./v3-session-panel-width");
+ expect(CARD_RAIL_DEFAULT_WIDTH).toBe(384);
+ expect(cardRailWidth(null,1200)).toBe(384);
+ expect(cardRailWidth(10,1200)).toBe(CARD_RAIL_MIN_WIDTH);
+ expect(cardRailWidth(1000,1200)).toBe(CARD_RAIL_MAX_WIDTH);
+ expect(cardRailWidth(600,800)).toBe(336);
+ writeV3CardRailWidth(460);
+ expect(readV3CardRailWidth()).toBe(460);
+ writeV3CardRailWidth(null);
+ expect(localStorage.getItem(V3_CARD_RAIL_STORAGE_KEY)).toBeNull();
+ expect(cardRailWidth(readV3CardRailWidth(),1200)).toBe(384);
+});

@@ -152,6 +152,48 @@ def long_selected(page, ctx):
     assert_row_visible(page, "desk-3035")
 
 
+def edge_scene(page, ctx, edge, action):
+    open_pas(page, ctx)
+    open_from_list(page, "desk-2120")
+    handle = page.get_by_test_id("v3-card-workspace-left-divider" if edge == "left" else "v3-card-rail-resizer")
+    box = handle.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    if action in ("dragging", "expanded"):
+        page.mouse.down()
+        page.mouse.move(x + (40 if edge == "rail" else -40), y, steps=4)
+        if action == "expanded":
+            page.mouse.up()
+            page.mouse.move(10, 10)
+    else:
+        page.wait_for_timeout(200)
+    style = handle.evaluate("""element => ({ width: element.getBoundingClientRect().width, cursor: getComputedStyle(element).cursor,
+      background: getComputedStyle(element).backgroundColor, line: getComputedStyle(element, '::after').width,
+      opacity: getComputedStyle(element, '::after').opacity })""")
+    assert style["width"] == 8 and style["cursor"] == "col-resize" and style["background"] == "rgba(0, 0, 0, 0)" and style["line"] == "2px", style
+    if action != "expanded":
+        assert style["opacity"] == "1", style
+    if action == "dragging":
+        assert page.evaluate("() => document.body.style.cursor") == "col-resize"
+    note(ctx, handle=style, rail=rail(page).bounding_box(), detail=detail(page).bounding_box())
+
+
+def edge_left_hover(page, ctx):
+    edge_scene(page, ctx, "left", "hover")
+
+
+def edge_rail_hover(page, ctx):
+    edge_scene(page, ctx, "rail", "hover")
+
+
+def edge_dragging(page, ctx):
+    edge_scene(page, ctx, "rail", "dragging")
+
+
+def edge_expanded(page, ctx):
+    edge_scene(page, ctx, "rail", "expanded")
+
+
 def scenario(probe):
     process, base = start_vite()
     atexit.register(stop, process)
@@ -170,6 +212,10 @@ def scenario(probe):
     state("desk-from-notice", desk_from_notice, [1440, 1100, 1024, 960, 900, 820], COVERED + CARD_DETAIL)
     state("desk-from-list", desk_from_list, [820, 1024], COVERED + CARD_DETAIL)
     state("desk-from-notice-drawer", desk_from_notice, [390], COVERED + DRAWER + CARD_DETAIL)
+    state("edge-left-hover", edge_left_hover, [1440], COVERED + CARD_DETAIL)
+    state("edge-rail-hover", edge_rail_hover, [1440], COVERED + CARD_DETAIL)
+    state("edge-dragging", edge_dragging, [1440], COVERED + CARD_DETAIL)
+    state("edge-expanded", edge_expanded, [1440], COVERED + CARD_DETAIL)
     state("dashboard-detail", dashboard_detail, [1440, 390], COVERED + CARD_DETAIL)
     state("long-selected", long_selected, [1440], COVERED + CARD_DETAIL)
     state("op14-focus", focus_after_press, [1440], TASK_LIST)

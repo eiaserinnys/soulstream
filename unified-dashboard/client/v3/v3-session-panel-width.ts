@@ -46,3 +46,13 @@ export function writeV3CardWorkspaceLayout(value:import("./card-workspace-layout
     // Match the existing panel preference when browser storage is unavailable.
   }
 }
+
+export const V3_CARD_RAIL_STORAGE_KEY = "soulstream-v3-card-rail-width";
+export function readV3CardRailWidth():number|null {
+  try { const raw=window.localStorage.getItem(V3_CARD_RAIL_STORAGE_KEY); const value=raw===null?NaN:Number(raw); return Number.isFinite(value)&&value>0?value:null; }
+  catch { return null; }
+}
+export function writeV3CardRailWidth(value:number|null):void {
+  try { if(value===null)window.localStorage.removeItem(V3_CARD_RAIL_STORAGE_KEY);else window.localStorage.setItem(V3_CARD_RAIL_STORAGE_KEY,String(Math.round(value))); }
+  catch { return; }
+}

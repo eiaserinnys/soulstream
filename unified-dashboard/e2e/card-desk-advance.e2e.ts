@@ -38,7 +38,8 @@ test("completing the first attention card moves on when the undo time ends", asy
   await expect(detailTitle(page)).toContainText(third.title, afterUndoWindow);
   await expect(railRow(page, third.id)).toHaveAttribute("aria-current", "true");
   await expect(railRow(page, third.id)).toBeFocused();
-  await rail(page).getByRole("button", { name: /보관 및 처리됨/ }).click();
+  const archived = rail(page).getByRole("button", { name: /보관 및 처리됨/ });
+  if (await archived.getAttribute("aria-expanded") === "false") await archived.click();
   await expect(railRow(page, cancelled.id)).toBeVisible();
   await expect(railRow(page, first.id).locator(".v3-card-unread-dot")).toHaveCount(0);
 });

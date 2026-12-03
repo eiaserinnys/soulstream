@@ -34,3 +34,12 @@ export function cardWorkspaceLayoutForKey(workspaceWidth:number,current:CardWork
  if(key!=="ArrowLeft"&&key!=="ArrowRight")return undefined;
  return resizeCardWorkspace(workspaceWidth,current,(key==="ArrowLeft"?-1:1)*workspaceWidth*WORKSPACE_SPLIT_STEP/100,edge);
 }
+
+export const CARD_RAIL_DEFAULT_WIDTH = 384;
+export const CARD_RAIL_MIN_WIDTH = 256;
+export const CARD_RAIL_MAX_WIDTH = 600;
+export const CARD_DETAIL_MIN_WIDTH = 448;
+export function cardRailWidth(requested:number|null, sheetWidth:number):number {
+ const maximum=Math.max(CARD_RAIL_MIN_WIDTH,Math.min(CARD_RAIL_MAX_WIDTH,sheetWidth-V3_PANEL_GAP_PX-CARD_DETAIL_MIN_WIDTH));
+ return Math.max(CARD_RAIL_MIN_WIDTH,Math.min(requested??CARD_RAIL_DEFAULT_WIDTH,maximum));
+}

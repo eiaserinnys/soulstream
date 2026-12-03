@@ -1,0 +1,10 @@
+.v3-edge-resizer { position: absolute; inset-block: 0; width: 8px; z-index: var(--v3-layer-panel); cursor: col-resize; touch-action: none; }
+body[data-v3-edge-dragging] * { cursor: col-resize !important; }
+.v3-edge-resizer::after { content: ""; position: absolute; inset-block: 0; left: 3px; width: 2px; background: var(--v3-accent); opacity: 0; transition: opacity 120ms ease; pointer-events: none; }
+.v3-edge-resizer:hover::after, .v3-edge-resizer[data-dragging]::after { opacity: 1; }
+.v3-edge-resizer:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.v3-card-workspace-left-divider { inset-inline-start: -4px; }
+.v3-card-rail-resizer { inset-inline-start: calc(var(--v3-card-rail-width) - 4px); }
+.v3-card-chat-resizer { inset-inline-start: calc(var(--v3-card-chat-edge) - 4px); }
+@media (prefers-reduced-motion: reduce) { .v3-edge-resizer::after { transition: none; } }
+@media (max-width: 760px) { .v3-edge-resizer { display: none; } }

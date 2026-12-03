@@ -32,7 +32,7 @@ ACTIVE = """() => {
   const box = element.getBoundingClientRect();
   const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
   const region = element.matches('.v3-card-workspace-left-divider') ? 'divider'
-    : element.closest('[data-testid="v3-card-rail"]') ? 'rail'
+    : element.matches('.v3-card-rail-resizer') || element.closest('[data-testid="v3-card-rail"]') ? 'rail'
     : element.closest('[data-testid="card-detail"]') ? 'detail' : 'outside';
   return {
     label: element.getAttribute('aria-label') || element.getAttribute('placeholder') ||
