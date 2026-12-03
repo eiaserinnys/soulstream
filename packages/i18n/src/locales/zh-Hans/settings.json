@@ -112,6 +112,7 @@
   "saving": "保存中…",
   "save": "保存更改",
   "openPersistent": "启动时打开常驻会话",
+  "openCardAssigneeChat": "打开卡片时同时打开负责会话聊天",
   "glassDetails": "玻璃效果微调",
   "advanced": "高级",
   "background": "背景",

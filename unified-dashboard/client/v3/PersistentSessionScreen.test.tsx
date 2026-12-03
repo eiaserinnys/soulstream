@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '@seosoyoung/soul-ui/stores/dashboard-store';
 import { useCardStore } from '@seosoyoung/soul-ui/cards/card-store';
-import type { UsageSummaryNode, UsageSummaryProvider, UsageSummarySnapshot } from '@seosoyoung/soul-ui';
+import { useInternalLinkClick, type UsageSummaryNode, type UsageSummaryProvider, type UsageSummarySnapshot } from '@seosoyoung/soul-ui';
 import { PersistentSessionScreen } from './PersistentSessionScreen';
 import { useCardNavigation } from './card-navigation';
 import { DashboardInternalLinks } from './DashboardInternalLinks';
@@ -37,7 +37,8 @@ vi.mock('../hooks/useUsageSummary', async()=>{
 });
 const savedByConfig=vi.hoisted(()=>({value:null as any}));
 vi.mock('../components/ConfigModal',()=>({ConfigModal:(p:any)=>p.open?<div data-testid="config" data-tab={p.initialTab} data-session={p.initialPersistentSessionId??''}><button onClick={()=>p.onPersistentSessionSaved?.(savedByConfig.value)}>설정에서 저장</button><button onClick={()=>p.onOpenChange(false)}>설정 닫기</button></div>:null}));
-vi.mock('./PersistentSessionChatView',()=>({PersistentSessionChatView:(p:any)=><div data-testid="chat" data-session={p.sessionId} data-disabled={String(p.chatInputDisabled)} data-settings-lookup={String(p.loadDisplaySettings)} data-hide-card-status={String(p.hideCardStatusTimelineRows)} data-upload={p.fileUploadUrl} data-history={p.historyEnabled} data-runtime-strips={String(p.showRuntimeStrips)}>{JSON.stringify(useDashboardStore.getState().persistentReports[p.sessionId]??[])}{p.transcriptFallback}</div> }));
+function TestCardLink(){const onClick=useInternalLinkClick();return <a data-testid="test-card-link" href="/?card=card-one" onClick={onClick}>카드 링크</a>;}
+vi.mock('./PersistentSessionChatView',()=>({PersistentSessionChatView:(p:any)=><div data-testid="chat" data-session={p.sessionId} data-disabled={String(p.chatInputDisabled)} data-settings-lookup={String(p.loadDisplaySettings)} data-hide-card-status={String(p.hideCardStatusTimelineRows)} data-upload={p.fileUploadUrl} data-history={p.historyEnabled} data-runtime-strips={String(p.showRuntimeStrips)}>{JSON.stringify(useDashboardStore.getState().persistentReports[p.sessionId]??[])}{p.transcriptFallback}<TestCardLink/></div> }));
 
 let host:HTMLDivElement,root:Root;
 type MediaListener={query:string;listener:(event:{matches:boolean})=>void};
@@ -301,13 +302,40 @@ it('persists the weekly usage toggle and selected node, pauses below 1101px, and
 });
 it('keeps failed lookup distinct from an empty list and rejects non-PAS addresses',async()=>{mocks.list.mockRejectedValue(new Error('offline'));await mount();expect(host.querySelector('[role="alert"]')?.textContent).toContain('offline');expect(host.querySelector('[data-testid="config"]')).toBeNull();mocks.list.mockResolvedValue({sessions:[session('one')]});await act(async()=>host.querySelector<HTMLButtonElement>('[data-testid="persistent-retry"]')?.click());await mount('ordinary');expect(host.querySelector('[role="alert"]')?.textContent).toContain('영구 세션');expect(host.querySelector('[data-testid="chat"]')).toBeNull();});
 vi.mock('./CardDetailPane',()=>({CardDetailPane:(p:any)=><div data-testid="scene-summary" data-card={p.cardId}><button onClick={p.onOpenCard}>카드 열기</button></div>}));
-vi.mock('./CardWorkspace',()=>({CardWorkspace:(p:any)=><div data-testid="scene-overlay" data-session={p.activeSession?.agentSessionId??''} data-has-scope={Boolean(p.storeScope)} data-history={p.historyEnabled} data-load-settings={p.loadDisplaySettings} data-mobile-mode={p.mobileMode} data-mobile-tab={p.mobileTab}><button onClick={p.onClose}>카드 닫기</button><button onClick={()=>p.onOpenSession({agentSessionId:'assigned',nodeId:'node-1',title:'담당 세션'},{source:'user'})}>담당 세션 선택</button><button onClick={p.onCloseChat}>채팅 닫기</button></div>}));
+vi.mock('./CardWorkspace',()=>({CardWorkspace:(p:any)=><div data-testid="scene-overlay" data-initial-session={p.initialSessionId??''} data-session={p.activeSession?.agentSessionId??''} data-has-scope={Boolean(p.storeScope)} data-history={p.historyEnabled} data-load-settings={p.loadDisplaySettings} data-mobile-mode={p.mobileMode} data-mobile-tab={p.mobileTab}><button onClick={p.onClose}>카드 닫기</button><button onClick={()=>p.onOpenSession({agentSessionId:'assigned',nodeId:'node-1',title:'담당 세션'},{source:'user'})}>담당 세션 선택</button><button onClick={p.onCloseChat}>채팅 닫기</button><button data-testid="automatic-selection" onClick={()=>p.onOpenSession({agentSessionId:'assigned',nodeId:'node-1',title:'담당 세션'},{source:'automatic'})}>자동 선택</button></div>}));
 const taskCard=(assigneeSessionId:string|null)=>({id:'card-one',number:1,title:'작업 카드',status:'running',version:1,positionKey:'a',assigneeKind:assigneeSessionId?'session':null,assigneeSessionId,assigneeAgentId:assigneeSessionId?'agent-1':null,nodeId:assigneeSessionId?'node-1':null});
 async function openTaskCard(assigneeSessionId:string|null){
  mocks.list.mockResolvedValue({sessions:[session('one')]});mocks.cardRequest.mockResolvedValue({cards:[taskCard(assigneeSessionId)]});await mount('one');const chat=host.querySelector('[data-testid="chat"]');
  await act(async()=>{host.querySelector<HTMLButtonElement>('[aria-label="작업 목록"]')!.click();await new Promise(resolve=>setTimeout(resolve,0));});const taskScroll=host.querySelector<HTMLElement>('.persistent-session-task-scroll')!;const taskButton=host.querySelector('[data-card-id="card-one"]');expect(taskButton).not.toBeNull();taskScroll.scrollTop=87;
  await act(async()=>{host.querySelector<HTMLButtonElement>('[data-card-id="card-one"]')!.click();await new Promise(resolve=>setTimeout(resolve,0));});return {chat,taskScroll,taskButton};
 }
+it('does not select an assignee from a card link when enabled',async()=>{
+ localStorage.setItem('soulstream-pas-device:test@example.com',JSON.stringify({openCardAssigneeChat:true}));
+ mocks.list.mockResolvedValue({sessions:[session('one')]});mocks.cardRequest.mockResolvedValue({cards:[taskCard('assigned')]});await mount('one');
+ await act(async()=>{host.querySelector<HTMLAnchorElement>('[data-testid="test-card-link"]')!.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,button:0}));await new Promise(resolve=>setTimeout(resolve,0));});
+ expect(host.querySelector('[data-testid="scene-overlay"]')?.getAttribute('data-initial-session')).toBe('');
+});
+it('selects the assignee from the task list when enabled',async()=>{
+ localStorage.setItem('soulstream-pas-device:test@example.com',JSON.stringify({openCardAssigneeChat:true}));
+ await openTaskCard('assigned');
+ expect(host.querySelector('[data-testid="scene-overlay"]')?.getAttribute('data-initial-session')).toBe('assigned');
+});
+it('shows the preference-selected task chat on phones and returns to detail',async()=>{
+ resizeTo(390);localStorage.setItem('soulstream-pas-device:test@example.com',JSON.stringify({openCardAssigneeChat:true}));
+ await openTaskCard('assigned');
+ await act(()=>host.querySelector<HTMLButtonElement>('[data-testid="automatic-selection"]')!.click());
+ expect(host.querySelector('[data-testid="scene-overlay"]')?.getAttribute('data-mobile-tab')).toBe('chat');
+ await act(()=>host.querySelector<HTMLButtonElement>('[data-testid="scene-overlay"] button:nth-child(3)')!.click());
+ expect(host.querySelector('[data-testid="scene-overlay"]')?.getAttribute('data-mobile-tab')).toBe('today');
+});
+it('keeps phone detail when the setting is off or a card link is used',async()=>{
+ resizeTo(390);await openTaskCard('assigned');
+ await act(()=>host.querySelector<HTMLButtonElement>('[data-testid="automatic-selection"]')!.click());
+ expect(host.querySelector('[data-testid="scene-overlay"]')?.getAttribute('data-mobile-tab')).toBe('today');
+ localStorage.setItem('soulstream-pas-device:test@example.com',JSON.stringify({openCardAssigneeChat:true}));
+ await act(()=>host.querySelector<HTMLAnchorElement>('[data-testid="test-card-link"]')!.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,button:0})));
+ expect(host.querySelector('[data-testid="scene-overlay"]')?.getAttribute('data-mobile-tab')).toBe('today');
+});
 it('opens the main two-column card workspace directly and keeps the PAS transcript mounted',async()=>{
  useCardNavigation.getState().open('main-view-card','overlay',null,'main-view-session');
  const {chat,taskScroll,taskButton}=await openTaskCard('one');const overlay=host.querySelector('[data-testid="scene-overlay"]');

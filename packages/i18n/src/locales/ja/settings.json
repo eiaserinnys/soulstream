@@ -112,6 +112,7 @@
   "saving": "保存中…",
   "save": "変更を保存",
   "openPersistent": "起動時に常駐セッションを開く",
+  "openCardAssigneeChat": "カードを開くと担当セッションのチャットも開く",
   "glassDetails": "ガラス効果の詳細設定",
   "advanced": "詳細設定",
   "background": "背景",

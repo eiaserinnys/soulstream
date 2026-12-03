@@ -3,6 +3,7 @@ import { createI18n } from "@soulstream/i18n";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("@seosoyoung/soul-ui", async original => ({...await original<typeof import("@seosoyoung/soul-ui")>(), useAuth:()=>({user:null})}));
 import type { CardDetail, CardQuestion, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { CardRowView } from "./CardRow";

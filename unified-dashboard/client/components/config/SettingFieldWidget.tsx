@@ -48,7 +48,7 @@ function BoolToggle({
       <span
         className={cn(
           "pointer-events-none inline-block h-4 w-4 rounded-full bg-background shadow-sm transition-transform",
-          value ? "translate-x-4" : "translate-x-0",
+          value ? "translate-x-4" : "translate-x-0 dark:bg-muted-foreground",
         )}
       />
     </button>

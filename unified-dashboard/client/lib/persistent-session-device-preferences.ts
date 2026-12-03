@@ -1,4 +1,7 @@
+import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
+
 export type PersistentSessionDevicePreferences = {
+  openCardAssigneeChat: boolean;
   openOnStart: boolean;
   lastSessionId: string | null;
   showWeeklyUsage: boolean;
@@ -13,6 +16,7 @@ export type PersistentSessionWeeklyUsageNodeSelection = {
 type PreferenceStorage = Pick<Storage, "getItem" | "setItem">;
 
 const defaults: PersistentSessionDevicePreferences = {
+  openCardAssigneeChat: false,
   openOnStart: true,
   lastSessionId: null,
   showWeeklyUsage: false,
@@ -35,6 +39,7 @@ export function readPersistentSessionDevicePreferences(
   try {
     const value = JSON.parse(serialized) as Partial<PersistentSessionDevicePreferences>;
     return {
+      openCardAssigneeChat: typeof value.openCardAssigneeChat === "boolean" ? value.openCardAssigneeChat : defaults.openCardAssigneeChat,
       openOnStart: typeof value.openOnStart === "boolean" ? value.openOnStart : defaults.openOnStart,
       lastSessionId: typeof value.lastSessionId === "string" ? value.lastSessionId : defaults.lastSessionId,
       showWeeklyUsage: typeof value.showWeeklyUsage === "boolean" ? value.showWeeklyUsage : defaults.showWeeklyUsage,
@@ -43,6 +48,15 @@ export function readPersistentSessionDevicePreferences(
   } catch {
     return { ...defaults };
   }
+}
+
+export function cardAssigneeSessionToOpen(card: Pick<CardRow, "assigneeKind" | "assigneeSessionId"> | undefined, email: string | null | undefined): string | null {
+  if (!email?.trim() || !card || card.assigneeKind !== "session") return null;
+  return readPersistentSessionDevicePreferences(email).openCardAssigneeChat ? card.assigneeSessionId : null;
+}
+
+export function setOpenCardAssigneeChat(email: string, openCardAssigneeChat: boolean, storage: PreferenceStorage | undefined = localStorageForBrowser()): PersistentSessionDevicePreferences {
+  return write(email, { ...readPersistentSessionDevicePreferences(email, storage), openCardAssigneeChat }, storage);
 }
 
 export function setPersistentSessionOpenOnStart(

@@ -29,3 +29,14 @@ it.each(["secret", "text", "bool"] as const)("preserves the ordinary %s control'
     vi.unstubAllGlobals();
   }
 });
+
+it("distinguishes the unchecked knob in dark mode without changing its light or checked classes",async()=>{
+ vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);const container=document.createElement("div"),root=createRoot(container);
+ const field:SettingField={key:"bool",field_name:"bool",label:"설정",description:"",value:false,value_type:"bool",sensitive:false,hot_reloadable:true,read_only:false};
+ try {
+  await act(()=>root.render(<SettingFieldWidget field={field} value="false" onChange={()=>{}}/>));
+  let knob=container.querySelector('[role="switch"] span')!;expect(knob.classList.contains("bg-background")).toBe(true);expect(knob.classList.contains("dark:bg-muted-foreground")).toBe(true);
+  await act(()=>root.render(<SettingFieldWidget field={field} value="true" onChange={()=>{}}/>));
+  knob=container.querySelector('[role="switch"] span')!;expect(knob.classList.contains("bg-background")).toBe(true);expect(knob.classList.contains("dark:bg-muted-foreground")).toBe(false);
+ } finally {await act(()=>root.unmount());vi.unstubAllGlobals();}
+});

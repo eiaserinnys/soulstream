@@ -272,6 +272,17 @@ describe("ConfigModal layout", () => {
     expect(saveButton).toBeNull();
   });
 
+  it("stores the card assignee chat choice on this device",async()=>{
+    localStorage.clear();({container,root}=renderModal());await settleConfigModal();
+    const rows=[...document.body.querySelectorAll<HTMLElement>("[data-testid=config-field-row]")];
+    const index=rows.findIndex(row=>row.textContent?.includes("시작할 때 영구 세션으로 열기"));
+    const row=rows[index+1];expect(row?.textContent).toContain("카드를 열면 담당 세션 채팅도 열기");
+    const toggle=row.querySelector<HTMLButtonElement>("[role=switch]")!;expect(toggle.getAttribute("aria-checked")).toBe("false");
+    flushSync(()=>toggle.click());
+    expect(JSON.parse(localStorage.getItem("soulstream-pas-device:admin@example.com")!).openCardAssigneeChat).toBe(true);
+    expect(vi.mocked(fetch)).not.toHaveBeenCalledWith("/api/user/preferences",expect.anything());
+  });
+
   it("stores the PAS startup choice immediately under the normalized device key", async () => {
     localStorage.clear();
     ({ container, root } = renderModal());
@@ -287,6 +298,7 @@ describe("ConfigModal layout", () => {
 
     expect(JSON.parse(localStorage.getItem("soulstream-pas-device:admin@example.com") ?? "null"))
       .toEqual({
+        openCardAssigneeChat: false,
         openOnStart: false,
         lastSessionId: null,
         showWeeklyUsage: false,
