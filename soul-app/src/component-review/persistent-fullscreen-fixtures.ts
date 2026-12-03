@@ -63,6 +63,7 @@ export function createPersistentFullscreenReviewApi(search: string): ApiClient {
   const changedAt = new Date(Date.now() - 60000).toISOString();
   const latestChangedAt = new Date(Date.now() - 1000).toISOString();
   const screenCards = async () => {
+    if (query.get('notice') === 'empty') return [];
     const { cards } = await base.listCards();
     return cards.map((card, index) => ({ ...card, assigneeSessionId: 'public-pas-assignee',
       statusChangedAt: index === 0 ? latestChangedAt : index === 1 ? changedAt : '2025-01-01T00:00:00Z',

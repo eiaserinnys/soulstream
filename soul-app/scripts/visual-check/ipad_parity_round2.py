@@ -180,6 +180,16 @@ def capture_notice(run: Run) -> None:
     frame = next(frame for frame in TABLET_FRAMES if frame[0] == "ipad-landscape")
     page = run.open(frame, query="&notice=unread", section=PAS_SCREEN)
     try:
+        page.get_by_test_id("persistent-session-tasks").click()
+        page.get_by_test_id("persistent-task-list").wait_for(state="visible")
+        run.check("notice: 오른쪽 목록에 미확인 표시", visible(page, page.get_by_test_id("card-unread-public-persistent-412")), {})
+        run.shot(page, "notice-task-list", frame[0])
+    except Exception as error:  # noqa: BLE001
+        run.check("notice: 오른쪽 목록 열기", False, str(error).splitlines()[0])
+    finally:
+        page.context.close()
+    page = run.open(frame, query="&notice=unread", section=PAS_SCREEN)
+    try:
         page.get_by_test_id("persistent-card-notice").click()
         page.get_by_test_id("persistent-card-overlay-sheet").wait_for(state="visible")
         dot = page.get_by_test_id("card-desk-unread-public-persistent-412")
