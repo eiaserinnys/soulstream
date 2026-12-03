@@ -82,7 +82,7 @@
 
 ### 워크트리 점유 거절의 고침 (카드 #1266 U5c)
 
-처음 옮겼을 때 제품은 다른 세션이 워크트리를 쥐어 잇기가 거절되면(`worktree_busy`) 다시 될 수 있는 거절로 보고 러너를 거두지 않았다. 그 칸 하나에서 길 13이 624, 길 14가 2,208, 영구 거절 없이 닿는 길 15가 384 나왔다. 설계 design.md:101의 「거둠을 빼면」 숫자와 같다.
+처음 옮겼을 때 제품은 다른 세션이 워크트리를 쥐어 잇기가 거절되면(`worktree_busy`) 다시 될 수 있는 거절로 보고 러너를 거두지 않았다. 그 칸 하나에서 길 13이 624, 길 14가 2,208, 영구 거절 없이 닿는 길 15가 384 나왔다. 설계 design.md의 「거둠을 빼면」 숫자와 같다.
 
 - 약속 14의 최단 경로: 러너가 뜬다, 실행 등록이 서버에 닿는다, 서버와의 연결이 끊긴다, 유예가 지난다, 러너가 실행 명령을 받는다, 다른 세션이 워크트리를 차지한다.
 - 약속 13의 최단 경로: 지시가 온다, 러너가 뜬다, 노드가 재시작한다, 유예가 지난다, 다른 세션이 워크트리를 차지한다.
@@ -99,7 +99,7 @@
 
 같은 사유 분류를 실행 등록도 쓴다. 점유로 거절된 실행 등록은 이제 오류 종료를 올리지 않고 그 시도만 접는다(`abandonRejectedAttempt`). M의 실행 등록 거절(러너만 닫음)과 같다. 같은 워크트리에 활성 세션은 하나뿐이라(`uq_sessions_active_worktree`) 이 거절은 그 세션이 이미 끝난 때만 나온다.
 
-첫 메시지(`first_message`)는 점유로 거절되어도 기존처럼 실행 시도를 잇는다. orch의 `event_session_gate.ts:149-156`은 비-adopt `running_transition`에서도 점유 사실을 읽고, `src/session/state/session_decision_guards.ts:76`은 `worktree_busy`로 거절한다. M에는 첫 메시지 칸이 없으므로 이 호출까지 잇기의 재분류를 넓히지 않는다. 경계 시험 `continues the first message attempt when the worktree is busy`가 운영 진입 함수를 부른다.
+첫 메시지(`first_message`)는 점유로 거절되어도 기존처럼 실행 시도를 잇는다. orch의 `event_session_gate.ts`은 비-adopt `running_transition`에서도 점유 사실을 읽고, `src/session/state/session_decision_guards.ts`은 `worktree_busy`로 거절한다. M에는 첫 메시지 칸이 없으므로 이 호출까지 잇기의 재분류를 넓히지 않는다. 경계 시험 `continues the first message attempt when the worktree is busy`가 운영 진입 함수를 부른다.
 
 중앙 줄 조회 실패도 M에 없는 걸음이다. 모형 대조 세계의 걸음과 수는 유지하고, 경계 시험 `retries after a central read failure, then settles the readable row`에서 조회 오류 뒤 재시도와 읽힌 줄에 따른 종료·완료 통지를 확인한다. 끊김 중단의 근거는 M:239-240, :357-365, :415-417, :310-313이다.
 

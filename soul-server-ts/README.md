@@ -7,7 +7,7 @@ Agents backends, and sends session events back to the orchestrator.
 Durable session state and PostgreSQL access are hosted by the orchestrator. The
 worker does not open a PostgreSQL connection during normal runtime.
 
-Dot ingress, subscriptions, and outbound delivery are owned by the orchestrator. Worker internal MCP registers 119 tools, including the two outbound dot tools, which always forward to the orchestrator. The worker public listener mounts no MCP route. Connector caller metadata source `external-llm` is preserved. See [dot subscriptions](../docs/dot-mcp-events.md).
+Dot ingress, subscriptions, and outbound delivery are owned by the orchestrator. Worker internal MCP registers the tools, including the outbound dot tools, which always forward to the orchestrator. The worker public listener mounts no MCP route. Connector caller metadata source `external-llm` is preserved. See [dot subscriptions](../docs/dot-mcp-events.md).
 
 ## Responsibilities
 
@@ -133,7 +133,7 @@ acknowledges durable persistence.
   contains no migration apply phase and is the cluster worker manifest.
 - [`deploy/release-manifest-worker.json`](../deploy/release-manifest-worker.json)
   gives a standalone release executor migration authority for later releases.
-- [`scripts/verify-migrations.mjs`](scripts/verify-migrations.mjs) is a
+- [`soul-server-ts/scripts/verify-migrations.mjs`](scripts/verify-migrations.mjs) is a
   compatibility verifier. It explicitly skips on credential-free workers; it
   does not transfer migration authority away from the central deployment.
 

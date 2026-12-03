@@ -40,6 +40,11 @@ on:
       - 'deploy/haniel/test_build_core_darwin.py'
       - 'pnpm-workspace.yaml'
       - 'pnpm-lock.yaml'
+      # orch-server-ts chart tests compare these generated documents.
+      - 'docs/sessions/session-state.md'
+      - 'docs/sessions/generated/**'
+      - 'docs/cards/card-state.md'
+      - 'docs/cards/generated/**'
       - '.github/workflows/**'
   pull_request:
     paths:
@@ -76,6 +81,11 @@ on:
       - 'deploy/haniel/test_build_core_darwin.py'
       - 'pnpm-workspace.yaml'
       - 'pnpm-lock.yaml'
+      # orch-server-ts chart tests compare these generated documents.
+      - 'docs/sessions/session-state.md'
+      - 'docs/sessions/generated/**'
+      - 'docs/cards/card-state.md'
+      - 'docs/cards/generated/**'
       - '.github/workflows/**'
   workflow_dispatch:
 
