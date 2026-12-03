@@ -35,3 +35,9 @@ export function nextAttentionCardId(startOrder: readonly string[], cards: readon
   const attention = attentionCardIds(cards, now).filter(id => id !== processedId);
   return startOrder.slice(startOrder.indexOf(processedId) + 1).find(id => attention.includes(id)) ?? attention[0] ?? null;
 }
+
+export function cardRailNotice<T extends CardRailGroupCard>(cards: readonly T[], unreadIds: ReadonlySet<string>, now = Date.now()): { count: number; latest: T | null; openId: string | null } {
+  const listed = groupCardRail(cards, now).flatMap(group => group.cards);
+  const unread = listed.filter(card => unreadIds.has(card.id));
+  return { count: unread.length, latest: sortByStatusChange(unread)[0] ?? null, openId: (unread[0] ?? listed[0])?.id ?? null };
+}

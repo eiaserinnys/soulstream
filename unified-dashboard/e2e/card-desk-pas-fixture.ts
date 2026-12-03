@@ -38,9 +38,9 @@ export const railCards: CardRow[] = [
   railCard("rail-cancelled-old", 410, "cancelled", 30),
 ];
 
-export type PasDesk = { cards: readonly CardRow[]; questions?: Record<string, CardQuestion[]> };
+export type PasDesk = { cards: readonly CardRow[]; questions?: Record<string, CardQuestion[]>; unread?: { baseline?: string; seen?: Record<string, string> } };
 
-/** Opens the PAS screen with its right-hand task list, with every listed card unread. */
+/** Opens the PAS screen with its right-hand task list, with every listed card unread unless the desk says otherwise. */
 export async function installPasRail(page: Page, theme: "light" | "dark", viewport: { width: number; height: number }, desk: PasDesk = { cards: railCards }) {
   const cards = new Map(desk.cards.map(item => [item.id, item]));
   const questions = new Map(Object.entries(desk.questions ?? {}));
@@ -72,7 +72,13 @@ export async function installPasRail(page: Page, theme: "light" | "dark", viewpo
     if (pathname.endsWith("/instructions")) return route.fulfill({ json: { instructions: [] } });
     return route.fulfill({ json: { session } });
   });
-  await page.route(url => url.pathname === "/api/cards", route => route.fulfill({ json: { cards: [...cards.values()].filter(item => item.status !== "done") } }));
+  await page.route(url => url.pathname === "/api/cards", route => {
+    const query = new URL(route.request().url()).searchParams;
+    const completedFrom = Date.parse(query.get("completedFrom") ?? "");
+    return route.fulfill({ json: { cards: [...cards.values()].filter(item => query.get("status") === "done"
+      ? item.status === "done" && Date.parse(item.statusChangedAt ?? item.updatedAt) >= completedFrom
+      : item.status !== "done") } });
+  });
   await page.route(url => /^\/api\/cards\/[^/]+(\/status|\/questions\/[^/]+\/answer)?$/.test(url.pathname), async route => {
     const [id, action, questionId] = new URL(route.request().url()).pathname.slice("/api/cards/".length).split("/").map(decodeURIComponent);
     if (!cards.has(id!)) return route.fulfill({ status: 404, json: { detail: { error: { code: "CARD_NOT_FOUND" } } } });
@@ -84,9 +90,9 @@ export async function installPasRail(page: Page, theme: "light" | "dark", viewpo
     } else if (method === "PATCH") await change(id!, { snoozedUntil: (route.request().postDataJSON() as { snoozedUntil: string | null }).snoozedUntil });
     return route.fulfill({ json: detailOf(id!) });
   });
-  await page.addInitScript(() => {
-    localStorage.setItem("soulstream:card-status-seen:v1:qa@example.test", JSON.stringify({ baseline: "2020-01-01T00:00:00.000Z", seen: {} }));
-  });
+  await page.addInitScript(state => {
+    localStorage.setItem("soulstream:card-status-seen:v1:qa@example.test", JSON.stringify(state));
+  }, { baseline: desk.unread?.baseline ?? "2020-01-01T00:00:00.000Z", seen: desk.unread?.seen ?? {} });
   await page.goto(`/persistent/${chatUiSession}`);
   await expect(page.getByTestId("persistent-session-screen")).toBeVisible();
   await page.getByRole("button", { name: "작업 목록", exact: true }).click();

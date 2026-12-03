@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { groupCardRail, nextAttentionCardId } from "./card-rail-groups";
+import { cardRailNotice, groupCardRail, nextAttentionCardId } from "./card-rail-groups";
 
 const now = Date.parse("2026-12-03T12:00:00.000Z");
 const hoursAgo = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
@@ -49,4 +49,19 @@ it("picks the next attention card behind the processed one, else the first one n
   expect(nextAttentionCardId(["first", "processed", "left", "behind"], cards, "processed", now)).toBe("behind");
   expect(nextAttentionCardId(["first", "left", "processed"], cards, "processed", now)).toBe("first");
   expect(nextAttentionCardId(["processed"], [cards[1]!, cards[2]!], "processed", now)).toBeNull();
+});
+
+it("counts the unread desk cards, names the latest change and picks the card to open", () => {
+  const cards = [
+    card("review", "review", { statusChangedAt: hoursAgo(5) }),
+    card("running", "running", { statusChangedAt: hoursAgo(1) }),
+    card("done", "done", { statusChangedAt: hoursAgo(2) }),
+    card("done-old", "done", { statusChangedAt: hoursAgo(30) }),
+    card("hold", "on_hold", { statusChangedAt: hoursAgo(3) }),
+  ];
+  const notice = cardRailNotice(cards, new Set(["hold", "done", "done-old", "review"]), now);
+  expect([notice.count, notice.latest?.id, notice.openId]).toEqual([3, "done", "review"]);
+  expect(cardRailNotice(cards, new Set(["hold"]), now).openId).toBe("hold");
+  expect(cardRailNotice(cards, new Set(["done-old"]), now)).toEqual({ count: 0, latest: null, openId: "review" });
+  expect(cardRailNotice([cards[3]!], new Set(), now)).toEqual({ count: 0, latest: null, openId: null });
 });

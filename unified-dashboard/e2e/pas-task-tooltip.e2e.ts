@@ -178,15 +178,8 @@ test("PAS task tooltip answer stays open during send, retries failure, and refre
   await expect.poll(() => page.locator(`[data-task-status-group='running'] [data-card-id='${ids[1]}']`).count()).toBe(1);
   await expect(tooltip).not.toBeVisible();
 
-  const reportTitle = page.locator(".pas-report-title").first();
-  const reportBody = page.locator(".pas-report-context").first();
-  await expect(reportTitle).toBeVisible();
-  const reportStyles = await Promise.all([reportTitle, reportBody].map(locator => locator.evaluate(element => {
-    const style = getComputedStyle(element);
-    return { wordBreak: style.wordBreak, overflowWrap: style.overflowWrap };
-  })));
-  expect(reportStyles).toEqual([{ wordBreak: "keep-all", overflowWrap: "anywhere" }, { wordBreak: "keep-all", overflowWrap: "anywhere" }]);
-  await page.screenshot({ path: path.join(output, "report-bubble.png") });
+  await expect(page.getByTestId("persistent-card-notice")).toHaveCount(0);
+  await expect(page.getByTestId("report-deck")).toHaveCount(0);
   expect(unmocked).toEqual([]);
   expect(answerRequests).toHaveLength(3);
 });
@@ -307,7 +300,7 @@ test("question tooltip stays tied to its card across a diagonal pointer path", a
   firstAnswerGate.release();
 });
 
-test("latest open question closes after one answer and long question stays unclamped with report-matching button gaps", async ({ page }) => {
+test("latest open question closes after one answer and long question stays unclamped with its button gaps", async ({ page }) => {
   mkdirSync(output, { recursive: true });
   const { answerRequests, taskIds: ids } = await installPasTooltip(page, "dark");
   const tooltip = page.locator(".v3-persistent-task-tooltip .v3-surface");
@@ -334,16 +327,11 @@ test("latest open question closes after one answer and long question stays uncla
   expect(questionLayout.lineCount).toBeGreaterThan(5);
   expect(questionLayout.scrollHeight).toBeLessThanOrEqual(questionLayout.clientHeight + 1);
 
-  const actionGaps = await page.evaluate(() => {
-    const gaps = (element: Element) => {
-      const style = getComputedStyle(element);
-      return { row: style.rowGap, column: style.columnGap };
-    };
-    return { tooltip: gaps(document.querySelector(".v3-persistent-task-tooltip .pas-report-actions")!),
-      report: gaps(document.querySelector(".pas-report .pas-report-actions")!) };
+  const actionGaps = await tooltip.locator(".pas-report-actions").evaluate(element => {
+    const style = getComputedStyle(element);
+    return { row: style.rowGap, column: style.columnGap };
   });
-  expect(actionGaps.tooltip).toEqual(actionGaps.report);
-  expect(actionGaps.tooltip).toEqual({ row: "4px", column: "8px" });
+  expect(actionGaps).toEqual({ row: "4px", column: "8px" });
 });
 
 test("component-review tooltip samples use the operating 1440 row width", async ({ page }) => {
