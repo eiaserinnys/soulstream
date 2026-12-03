@@ -41,6 +41,7 @@ import { duoRailLayout } from '../navigation/duoRailLayout';
 import { usePasContextMenu } from '../components/persistent/usePasContextMenu';
 import { useAuthStore } from '../store/authStore';
 import { useChatStore } from '../store/chatStore';
+import { useCardStore } from '../store/cardStore';
 import { useSessionStore } from '../store/sessionStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { createSessionVisualRoles, useDeviceType, useTokens } from '../theme';
@@ -49,12 +50,15 @@ import { persistentReportStatusCard } from '../lib/persistent-report-card';
 import { resolvePersistentConversationLeft } from '../lib/persistent-session-column';
 import { cardQuestionChipLabel, renderCardQuestionSurface } from '../components/persistent/cardQuestionSurface';
 import { useCardActions } from '../hooks/useCardActions';
-
+import { useCardList } from '../hooks/useCardList';
+import { useCardUnread } from '../hooks/useCardUnread';
+import { CardUnreadDot } from '../components/persistent/CardUnreadDot';
+import { groupPersistentSessionTasks } from '../lib/persistent-session-tasks';
 export interface PersistentSessionScreenProps {
   active?: boolean;
   chatActive?: boolean;
   onOpenPhoneCard?(cardId: string): void;
-  /** 카드 #1871: 폰은 PAS 화면 스택의 PasReportWindow 화면으로 간다. */
+  selectedPhoneCardId?: string | null;
   onOpenPhoneReportWindow?(startCardId: string | null): void;
   onHome(): void;
 }
@@ -68,7 +72,7 @@ export function PersistentSessionScreen(props: PersistentSessionScreenProps) {
     <PersistentSessionContents {...props} inputComposerRef={inputComposerRef} />
   </ChatUiControllerProvider>;
 }
-function PersistentSessionContents({ active = true, chatActive = active, onOpenPhoneCard, onOpenPhoneReportWindow, onHome, inputComposerRef }: PersistentSessionScreenProps & { inputComposerRef: React.RefObject<ChatInputComposerHandle | null> }) {
+function PersistentSessionContents({ active = true, chatActive = active, onOpenPhoneCard, selectedPhoneCardId, onOpenPhoneReportWindow, onHome, inputComposerRef }: PersistentSessionScreenProps & { inputComposerRef: React.RefObject<ChatInputComposerHandle | null> }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const device = useDeviceType();
@@ -100,6 +104,12 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   const storedUsageNodeId = useSettingsStore(state => state.getPersistentSessionDevicePreference(serverUrl, email).weeklyUsageNodeSelection?.selectedNodeId ?? null);
   const selectedUsageNodeId = usageConfiguredNodeId === session?.node_id ? storedUsageNodeId : null;
   const api = useMemo(() => serverUrl ? createApiClient(serverUrl) : null, [serverUrl]);
+  const inventory = useCardList(api, undefined, active);
+  const selectedUnreadCardId = selectedPhoneCardId ?? selectedCardId;
+  const selectedUnreadCard = useCardStore(state => selectedUnreadCardId ? state.rows[selectedUnreadCardId] : undefined);
+  const watchedCards = useMemo(() => selectedUnreadCard && !inventory.cards.some(card => card.id === selectedUnreadCard.id) ? [...inventory.cards, selectedUnreadCard] : inventory.cards, [inventory.cards, selectedUnreadCard]);
+  const unread = useCardUnread(serverUrl, email, watchedCards, selectedUnreadCardId);
+  const hasUnreadTasks = groupPersistentSessionTasks(inventory.cards).some(group => group.cards.some(card => unread.unreadIds.has(card.id)));
   const { setNotice } = useChatUiActions();
   const pending = useChatStore(state => session ? state.pendingOptimisticBySession[session.session_id] : undefined);
   const completion = usePersistentCardCompletion(api);
@@ -135,7 +145,6 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   }, [reportsListMode, host.store, storedScene]);
   const [reportPressed, setReportPressed] = useState(false);
   const [reportReady, setReportReady] = useState(false);
-  // 판을 다루는 동안: 판 안에서 터치가 시작되면 켜고, 판 밖에서 다음 터치가 시작되면 끈다.
   const [reportHandling, setReportHandling] = useState(false);
   const reportTouch = React.useRef(false);
   const onReportDeckTouch = React.useCallback((active: boolean) => {
@@ -166,11 +175,9 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
       expandedKey: phone ? null : expandedReportKey });
   }, [continuity, pasKey, settingsOpen, phone, expandedReportKey]);
   const [reportSeatHeight, setReportSeatHeight] = useState(0);
-  // 카드 #1871: 태블릿의 보고 창은 이 화면의 겹침이다. 카드 패널은 그 위에 겹쳐 열린다.
   const [reportWindow, setReportWindow] = useState<{ startCardId: string | null } | null>(null);
   const reportWindowRef = React.useRef<PasReportWindowOverlayHandle>(null);
   const openReportWindow = React.useCallback((entry: PersistentReportEntry) => {
-    // 폰은 보고 창이 내비게이터 화면이다. 여는 길이 없으면 겹침 상태를 켜지 않는다(켜 두면 뒤로 가기 한 번이 삼켜진다).
     if (phone) onOpenPhoneReportWindow?.(entry.card_id ?? null);
     else setReportWindow({ startCardId: entry.card_id ?? null });
   }, [onOpenPhoneReportWindow, phone]);
@@ -222,7 +229,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
     ...(session?.node_id ? [{ id: 'usage', kind: 'status' as const, label: translate('persistent:usage.title'),
       menuLabel: showWeeklyUsage ? translate('app-shell:persistentSessionScreen.hideWeeklyUsage') : translate('app-shell:persistentSessionScreen.showWeeklyUsage'), icon: 'speedometer-outline' as const, selected: showWeeklyUsage,
       onPress: () => useSettingsStore.getState().setPersistentSessionShowWeeklyUsage(serverUrl, email, !showWeeklyUsage) }] : []),
-    { id: 'tasks', kind: 'view', selected: scene === 'cards', label: scene === 'cards' ? translate('app-shell:persistentSessionScreen.backToPersistentSessionChat') : translate('app-shell:persistentSessionScreen.viewCardList'), icon: 'list-outline',
+    { id: 'tasks', kind: 'view', dot: hasUnreadTasks, selected: scene === 'cards', label: scene === 'cards' ? translate('app-shell:persistentSessionScreen.backToPersistentSessionChat') : translate('app-shell:persistentSessionScreen.viewCardList'), icon: 'list-outline',
       onPress: () => host.store.getState().toggleCards() },
     { id: 'reports', kind: 'view', label: !hasReports ? translate('app-shell:persistentSessionScreen.noCurrentReport') : reportsScene ? translate('app-shell:persistentSessionScreen.backToPersistentSessionChat') : translate('persistent:report.current'),
       icon: 'chatbubble-ellipses-outline', selected: reportsScene, badgeCount: reportCount, disabled: !hasReports,
@@ -249,8 +256,6 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   const rightColumnVisible = scene === 'cards' || usageInColumn;
   const columnWidth = phone ? Math.max(0, (app?.width ?? 0) - t.foundation.pageInset * 2)
     : duoSideBand && rightColumnVisible ? FRAME.portrait.conversation : widths.conversation;
-  // 카드 장면에서는 우측 카드 패널(tasks)과 겹치지 않도록 대화 열을 왼쪽으로 밀되,
-  // 화면 중앙보다 오른쪽으로는 가지 않는다. 넓은 화면에서는 중앙 배치가 유지된다.
   const columnLeft = app
     ? resolvePersistentConversationLeft({
       appWidth: app.width,
@@ -276,13 +281,10 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   const measureMain = React.useCallback(() => mainRef.current?.measureInWindow((left, top, width, height) => {
     if (width > 0 && height > 0) setMain({ left, top, width, height });
   }), []);
-  // RN 웹은 크기가 같은 열의 x 이동만으로 onLayout을 다시 보내지 않는다.
-  // 열 배치를 바꾼 commit 뒤에도 같은 window 좌표계로 실측한다.
   React.useLayoutEffect(measureMain, [measureMain, columnLeft, columnWidth, headerHeight, app?.height]);
   const composerRoles = createSessionVisualRoles(t).chat.composer;
   const inputRowHeight = Math.max(composerRoles.contentMinHeight,
     t.chatFontSize.body * t.lineHeightRatio * fontScale + composerRoles.inputPaddingVertical * 2);
-  // The composer anchor moves when the inline report grows; keep its cap and portrait line tied to the main column.
   const nextGeometry = app && main && composer ? calculatePersistentSessionLayout({
     app,
     header: { left: app.left, top: app.top, width: app.width, height: headerHeight },
@@ -313,7 +315,6 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
     renderCardStatus={entry => {
       const card = persistentReportStatusCard(entry);
       if (!card) return null;
-      // 계약 3절 7번: 부탁 장의 칩 글은 「카드 부탁」이다. 선택 질문은 웹과 같이 「카드 질문」.
       return <CardStatusChip card={card} detail label={cardQuestionChipLabel(entry, card.blockedKind)} />;
     }}
     renderCardDetails={!phone && !reportsScene
@@ -363,7 +364,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
     <LiquidGlassButton iconOnly variant="plain" size="compact" accessibilityLabel={label}
       accessibilityState={selected === undefined ? undefined : { selected }} aria-pressed={selected}
       onPress={onPress} testID={testID} surfaceTestID={`${testID}-visual`}>
-      <Ionicons name={icon} size={t.iconSize.navigation} color={selected ? t.colors.accent : t.colors.textPrimary} />
+      <View><Ionicons name={icon} size={t.iconSize.navigation} color={selected ? t.colors.accent : t.colors.textPrimary} />{testID === 'persistent-session-tasks' && hasUnreadTasks ? <CardUnreadDot testID="persistent-tasks-unread" /> : null}</View>
     </LiquidGlassButton>;
   const weeklyUsage = <PersistentSessionWeeklyUsage node={usageSummary.node} gauges={usageSummary.gauges}
     loading={usageSummary.loading} loadState={usageSummary.loadState}
@@ -375,18 +376,17 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
       useSettingsStore.getState().setPersistentSessionWeeklyUsageNodeSelection(serverUrl, email,
         { configuredNodeId: session.node_id, selectedNodeId: nextNodeId });
     }} />;
-  // 목록과 상태 화면(로딩·빈 목록·실패)이 같은 위 여백을 쓰도록 한 곳에서 계산한다.
   const taskListContentInset = duoTopBand
     ? { top: usageInColumn ? 0 : rightControlsHeight, bottom: railColumnBottom }
     : undefined;
-  const taskList = <PersistentSessionTaskList api={api} visible={active && !selectedCardId}
-    onOpenCard={openCard}
+  const taskList = <PersistentSessionTaskList api={api} inventory={inventory} unreadIds={unread.unreadIds} visible={active && !selectedCardId}
+    onOpenCard={cardId => { unread.markSeen(cardId); openCard(cardId); }}
     contentInset={taskListContentInset} />;
   const renderRailAction = (item: PhoneRailAction) => {
     const testID = railOverride?.length ? `duo-rail-action-${item.id}` : `persistent-session-duo-${item.id}`;
     return <RailCapsuleItem key={item.id} testID={testID} label={item.label} selected={item.selected}
-      badgeCount={item.badgeCount} dot={item.dot} disabled={item.disabled} onPress={item.onPress}>
-      {color => <Ionicons name={item.icon} size={t.iconSize.standard} color={color} />}
+      badgeCount={item.badgeCount} dot={item.id === 'tasks' ? false : item.dot} disabled={item.disabled} onPress={item.onPress}>
+      {color => <View><Ionicons name={item.icon} size={t.iconSize.standard} color={color} />{item.id === 'tasks' && hasUnreadTasks ? <CardUnreadDot testID="persistent-duo-tasks-unread" /> : null}</View>}
     </RailCapsuleItem>;
   };
   return <SafeAreaView testID="persistent-session-safe-area" edges={phone
@@ -427,7 +427,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
         accessibilityElementsHidden={phoneCardsScene || (phone && reportsScene)} importantForAccessibility={phoneCardsScene || (phone && reportsScene) ? 'no-hide-descendants' : 'auto'}
         style={{ position: 'absolute', top: headerHeight, bottom: 0, left: columnLeft, width: columnWidth,
           opacity: hidePhoneConversation ? 0 : 1 }} onLayout={measureMain}>
-        <ChatBody sessionId={session?.session_id} presentation="manuscript" showSessionAuxiliary={false}
+        <ChatBody sessionId={session?.session_id} hideCardStatusTimelineRows presentation="manuscript" showSessionAuxiliary={false}
           onOpenReportCard={openCard}
           inputComposerRef={inputComposerRef} getReportSendContext={(text, reply) => report.getSendContext(text, reply, !reportsListMode || reportsScene)}
           reportView={reportsListMode ? null : geometry?.reportBubble ? null : phone ? pager : geometry && (report.entries.length > 0 || completion.recent || machineClosed.length > 0)

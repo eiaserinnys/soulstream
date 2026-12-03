@@ -33,6 +33,7 @@ interface Args {
   sessionStatus: string | undefined;
   persistentDisplaySettings?: PersistentDisplayProjectionSettings;
   presentation?: 'default' | 'manuscript';
+  hideCardStatusTimelineRows?: boolean;
   showWorkDetails?: boolean;
   turnUsageMode?: PersistentTurnUsageMode;
 }
@@ -44,6 +45,7 @@ export function useChatRenderItems({
   sessionStatus,
   persistentDisplaySettings,
   presentation = 'default',
+  hideCardStatusTimelineRows = false,
   showWorkDetails,
   turnUsageMode = 'collapsed',
 }: Args): {
@@ -150,10 +152,15 @@ export function useChatRenderItems({
     && (showWorkDetails ?? persistentDisplaySettings?.showWorkDetails ?? true) !== true;
   const presentedItems = useMemo(
     () => {
-      const presented = projectManuscriptActivity(chronologicalItems, presentation === 'manuscript');
+      const visible = hideCardStatusTimelineRows ? chronologicalItems.filter(item => {
+        if (item.kind !== 'event' || item.event.type !== 'report_timeline') return true;
+        const line = item.event.data;
+        return line.card_id == null || line.status === 'question' || line.status === 'report';
+      }) : chronologicalItems;
+      const presented = projectManuscriptActivity(visible, presentation === 'manuscript');
       return hideWorkDetails ? projectPersistentWorkDetails(presented) : presented;
     },
-    [chronologicalItems, hideWorkDetails, presentation],
+    [chronologicalItems, hideWorkDetails, presentation, hideCardStatusTimelineRows],
   );
   const incomingReversedItems = useMemo(
     () => [...presentedItems].reverse(),

@@ -1,4 +1,4 @@
-import { sortByStatusChange, type OrderedCard } from "@seosoyoung/soul-ui/cards/card-order";
+import { sortByStatusChange, type OrderedCard } from "./card-order";
 
 export type CardRailGroupKey = "attention" | "running" | "waiting" | "archived";
 export interface CardRailGroupCard extends OrderedCard { blockedKind?: string | null; snoozedUntil?: string | null }

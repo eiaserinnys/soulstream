@@ -18,11 +18,13 @@ export interface PersistentSessionTaskListProps {
   api: ApiClient | null;
   onOpenCard(cardId: string): void;
   visible?: boolean;
+  unreadIds?: ReadonlySet<string>;
+  inventory?: ReturnType<typeof useCardList>;
   /** 떠 있는 레일 캡슐 뒤로 목록을 잇기 위해 스크롤 내용에 더하는 안쪽 여백. */
   contentInset?: { top?: number; bottom?: number };
 }
 
-export function PersistentSessionTaskList({ api, onOpenCard, visible = true, contentInset }: PersistentSessionTaskListProps) {
+export function PersistentSessionTaskList({ api, onOpenCard, visible = true, contentInset, unreadIds, inventory }: PersistentSessionTaskListProps) {
   const { t: translate, i18n } = useTranslation();
   const t = useTokens();
   const serverUrl = useSettingsStore(state => state.serverUrl);
@@ -30,7 +32,8 @@ export function PersistentSessionTaskList({ api, onOpenCard, visible = true, con
   const email = decodeAuthJwt(jwt)?.email;
   const collapsedTaskGroups = useSettingsStore(state => state.getPersistentSessionDevicePreference(serverUrl, email).collapsedTaskGroups);
   const setCollapsedTaskGroups = useSettingsStore(state => state.setPersistentSessionCollapsedTaskGroups);
-  const { cards, loading, error, refresh } = useCardList(api, undefined, visible);
+  const ownInventory = useCardList(api, undefined, visible && !inventory);
+  const { cards, loading, error, refresh } = inventory ?? ownInventory;
   const groups = useMemo(() => groupPersistentSessionTasks(cards), [cards, i18n.language]);
   const summaryNumberTemplate = useMemo(() => {
     let longest: string | undefined;
@@ -73,7 +76,7 @@ export function PersistentSessionTaskList({ api, onOpenCard, visible = true, con
         onToggle={() => toggleGroup(group.status)} />
       {!collapsedTaskGroups.includes(group.status) ? <View>
         {group.cards.map((card) => <CardRow key={card.id} api={api} card={card} variant="summary"
-          summaryNumberTemplate={summaryNumberTemplate} onOpen={() => onOpenCard(card.id)} />)}
+          summaryNumberTemplate={summaryNumberTemplate} unread={unreadIds?.has(card.id)} onOpen={() => onOpenCard(card.id)} />)}
       </View> : null}
     </View>)}
   </ScrollView>;
