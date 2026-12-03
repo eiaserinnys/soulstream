@@ -32,6 +32,22 @@ it("opens the whole card and never fetches per-card detail on list mount", async
   expect(open).toHaveBeenCalledWith(reviewCard.id,"overlay");
 });
 
+it("passes the assigned session to Card Home navigation", async () => {
+  const open=vi.fn();
+  useCardNavigation.setState({open});
+  await act(()=>root.render(<PostItCard card={reviewCard} openAssignedSession/>));
+  await act(()=>element.querySelector<HTMLButtonElement>(".v3-postit-open")!.click());
+  expect(open).toHaveBeenCalledWith(reviewCard.id,"overlay",null,reviewCard.assigneeSessionId);
+});
+
+it.each(["agent","human",null] as const)("keeps Card Home navigation for %s assignment", async assigneeKind => {
+  const open=vi.fn();
+  useCardNavigation.setState({open});
+  await act(()=>root.render(<PostItCard card={{...reviewCard,assigneeKind,assigneeSessionId:null}} openAssignedSession/>));
+  await act(()=>element.querySelector<HTMLButtonElement>(".v3-postit-open")!.click());
+  expect(open).toHaveBeenCalledWith(reviewCard.id,"overlay");
+});
+
 it("opens the ordered card context menu and routes a selected status through the existing mutation", async () => {
   const writeText=vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText}});

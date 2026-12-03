@@ -31,15 +31,19 @@ export function PostItGrid(props: HTMLAttributes<HTMLDivElement> & { variant?: P
 }
 
 /** List data already carries the latest original activity; mounting never loads detail. */
-export const PostItCard = memo(function PostItCard({ card, variant = "default", statusActivator }: { card: CardRow; variant?: PostItVariant; statusActivator?:CardQueueStatusActivator }) {
+export const PostItCard = memo(function PostItCard({ card, variant = "default", statusActivator, openAssignedSession = false }: {
+  card: CardRow; variant?: PostItVariant; statusActivator?:CardQueueStatusActivator; openAssignedSession?:boolean;
+}) {
   const currentCard=useCardStore(state=>state.byId[card.id]??card);
   const pendingConfirmations=useCardStore(state=>state.pendingItemConfirmations[card.id]??NO_PENDING_CONFIRMATIONS);
   const open = useCardNavigation(s => s.open);
   const status = usePostItStatus(currentCard);
   const assignee = useDashboardStore(s => cardAssignee(s.catalog?.sessionList, currentCard.assigneeSessionId));
   const error = useCardStore(s => s.errors[currentCard.id]);
+  const initialSessionId = openAssignedSession && currentCard.assigneeKind === "session" ? currentCard.assigneeSessionId : null;
   return <PostItCardView card={currentCard} pendingConfirmations={pendingConfirmations} variant={variant} activity={currentCard.latestActivity ?? null} assignee={assignee}
-    onOpen={() => open(currentCard.id, "overlay")} statusControl={status} statusActivator={statusActivator} error={error}/>;
+    onOpen={() => initialSessionId ? open(currentCard.id, "overlay", null, initialSessionId) : open(currentCard.id, "overlay")}
+    statusControl={status} statusActivator={statusActivator} error={error}/>;
 });
 
 export function PostItCardView({ card, activity, assignee, onOpen, statusControl, statusActivator, error, variant = "default", pendingConfirmations=NO_PENDING_CONFIRMATIONS }: {

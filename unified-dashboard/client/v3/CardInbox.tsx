@@ -30,6 +30,6 @@ export function CardInbox({folders,initialBoard=false,actions}:{folders:readonly
   <div className="v3-section-head"><h2>{{attention:t("cards.needsAttention"),running:t("cards.inProgress"),queued:t("cards.queue")}[group]}</h2><span>{groups[group].length}</span></div>
 
   {group==="attention"&&empty?<div className="v3-card-inbox-empty"><strong>{t("cards.inboxEmpty")}</strong><span>{t("cards.inboxEmptyHint")}</span></div>:null}
-  <PostItGrid>{group==="queued"?<CardQueue t={t} layout="grid" activatorMode="status-chip" cards={groups.queued} renderRow={(card,_handle,activator)=><PostItCard card={card} statusActivator={activator}/>}/>:groups[group].map(card=><PostItCard key={card.id} card={card}/>)}</PostItGrid>
- </section>)}{includeCompleted?<CompletedCardCollection browser={completed} heading="section" renderCard={card=><PostItCard card={card}/>}/>:null}</div>;
+  <PostItGrid>{group==="queued"?<CardQueue t={t} layout="grid" activatorMode="status-chip" cards={groups.queued} renderRow={(card,_handle,activator)=><PostItCard card={card} statusActivator={activator} openAssignedSession/>}/>:groups[group].map(card=><PostItCard key={card.id} card={card} openAssignedSession/>)}</PostItGrid>
+ </section>)}{includeCompleted?<CompletedCardCollection browser={completed} heading="section" renderCard={card=><PostItCard card={card} openAssignedSession/>}/>:null}</div>;
 }
