@@ -56,6 +56,17 @@ describe("explicit manual card work", () => {
     expect(await h.sql`SELECT actor_session_id FROM folder_operations WHERE target_id=${id} AND operation_type='start_card_work'`)
       .toMatchObject([{actor_session_id:"owner"}]);
   });
+  it.each(["queued", "todo"])("starts %s for its owner with the version read before assignment", async status => {
+    const id = await make(status);
+    await h.sql`UPDATE cards SET version=version+1 WHERE id=${id}`;
+    await cards.startCardWork(declaration(id, `stale-${status}-owner`));
+    expect((await cards.getCard(id))!.card.status).toBe("running");
+  });
+  it("rejects a stale queued declaration from another session", async () => {
+    const id = await make("queued");
+    await h.sql`UPDATE cards SET version=version+1 WHERE id=${id}`;
+    await expect(cards.startCardWork({ ...declaration(id, "stale-queued-other"), actorSessionId: "other" })).rejects.toBeInstanceOf(CardVersionConflict);
+  });
   it("rejects stale declarations from another session or after cancellation", async () => {
     const id = await make();
     await h.sql`UPDATE cards SET status='running',version=version+1 WHERE id=${id}`;

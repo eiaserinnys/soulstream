@@ -163,7 +163,7 @@ describe("live provider factory boundary", () => {
     expect(resolveReadStorage).not.toHaveBeenCalled();
   });
 
-  it("shares one commit service between user upload, multipart, and agent registration", () => {
+  it("shares one commit service between user upload, multipart, and agent registration", async () => {
     const createCommit = vi.spyOn(
       attachmentCommitServiceModule,
       "createOwnedAttachmentCommitService",
@@ -172,6 +172,7 @@ describe("live provider factory boundary", () => {
       const dependencies = createLiveDependencies();
       const runtimeServices = createRuntimeServices(dependencies);
       const resolveAttachmentStorage = vi.fn(async () => null);
+      const getAsset = vi.spyOn(dependencies.dbCatalogRepository.attachmentReadRepository, "getAsset");
       const bundle = createLiveOrchestratorProviderBundle({
         modelCatalog: catalog,
         nodeCredentials: null,
@@ -181,6 +182,7 @@ describe("live provider factory boundary", () => {
         sessionStatisticsRepositoryProvider: createSessionStatisticsRepositoryProvider(),
         uiEventRepository: createInertUiEventRepository(),
         resolveAttachmentStorage,
+        dbSqlResolver: { resolveSql: async () => { throw new Error("unexpected SQL"); }, close: async () => {} },
         resolveReadStorage: async () => null,
         readPageAttachmentEvidence: async () => null,
         agentAttachmentRegistration: {
@@ -196,6 +198,11 @@ describe("live provider factory boundary", () => {
       expect(routes.assetUpload).toBeDefined();
       expect(routes.multipart?.uploads).toBe(routes.assetUpload);
       expect(createCommit.mock.results[0]?.value).toBe(routes.assetUpload?.commits);
+      const onCommitted = createCommit.mock.calls[0]![0].onCommitted!;
+      await onCommitted({ attachmentId: "attachment-test", mimeType: "image/png" });
+      expect(getAsset).not.toHaveBeenCalled();
+      await onCommitted({ attachmentId: "attachment-test", mimeType: "video/mp4" });
+      expect(getAsset).toHaveBeenCalledOnce();
     } finally {
       createCommit.mockRestore();
     }

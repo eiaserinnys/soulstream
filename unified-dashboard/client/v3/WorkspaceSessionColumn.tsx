@@ -6,6 +6,7 @@ import {
   type SessionProviderConnectionStatus, type SessionReviewAcknowledgeResult,
   type SessionSummary, type ChatSessionStoreScope,
 } from "@seosoyoung/soul-ui";
+import { EdgeResizer } from "./EdgeResizer";
 import { V3_PANEL_GAP_PX } from "./v3-layout-metrics";
 import { SessionPanelHeader } from "./WorkspacePanelHeaders";
 import { V3SessionReviewBanner } from "./V3SessionReviewBanner";
@@ -15,7 +16,7 @@ import { List } from "lucide-react";
 /** The folder board's resize handle and session column, shared with card overlays. */
 export function WorkspaceSessionColumn({
   activeSession, chatClassName, chatTestId, resizeClassName, resizeTestId,
-  onResize, onResizeKeyDown, onClose, chatInputDisabled, fileUploadUrl,
+  onResize, onResizeKeyDown, onResizeReset, onClose, chatInputDisabled, fileUploadUrl,
   historyEnabled, sessionStreamActive, sessionConnectionStatus, reconnectSession,
   onAcknowledgedReview,separatorAria,
   storeScope,onSessionChange,loadDisplaySettings,filesOpen,onToggleFiles,cardSessionCount,cardChat,
@@ -24,7 +25,7 @@ export function WorkspaceSessionColumn({
   chatClassName: string; chatTestId: string;
   resizeClassName: string; resizeTestId: string;
   onResize(deltaPercent: number): void;
-  onResizeKeyDown?: KeyboardEventHandler<HTMLDivElement>;
+  onResizeKeyDown?: KeyboardEventHandler<HTMLDivElement>; onResizeReset?(): void;
   onClose?(): void;
   chatInputDisabled: boolean; fileUploadUrl?: string;
   historyEnabled: boolean; sessionStreamActive: boolean;
@@ -54,10 +55,10 @@ export function WorkspaceSessionColumn({
     onResize((event.key === "ArrowLeft" ? -24 : 24) * 100 / document.documentElement.clientWidth);
   });
   return <>
-    <div className={resizeClassName} data-testid={resizeTestId} role="separator"
+    {isCardChat ? <EdgeResizer className="v3-card-chat-resizer" testId={resizeTestId} label={t("sessions.resizeChat")} values={separatorAria} onDrag={onResize} onKeyDown={resizeKey} onReset={()=>onResizeReset?.()}/> : <div className={resizeClassName} data-testid={resizeTestId} role="separator"
       aria-orientation="vertical" aria-label={t("sessions.resizeChat")} {...separatorAria} tabIndex={0} onKeyDown={resizeKey}>
       <DragHandle onDrag={onResize} widthPx={V3_PANEL_GAP_PX}/>
-    </div>
+    </div>}
     <section ref={chatSurfaceRef}
       className={`v3-chat-pane ${chatClassName} border border-glass-border glass-strong glass-chrome lg-rim`}
       data-liquid-glass-webgl={chatWebglActive ? "true" : undefined}

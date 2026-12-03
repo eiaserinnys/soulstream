@@ -90,4 +90,20 @@ describePostgres("WorktreeRepository.list in PostgreSQL", () => {
       createdAt: "2026-01-02T00:00:00.000Z",
     });
   }, 30_000);
+
+  it("excludes removed worktrees only when requested", async () => {
+    await harness.sql`
+      INSERT INTO worktrees (
+        id, node_id, repo_id, canonical_path, branch, created_from_sha,
+        created_by_session_id, worktree_identity, state
+      ) VALUES
+        ('wt-filter-ready', 'node-filter', 'demo', '/projects/filter-ready', 'filter-ready', ${"a".repeat(40)}, 'actor', 'wt-filter-ready', 'ready'),
+        ('wt-filter-removed', 'node-filter', 'demo', '/projects/filter-removed', 'filter-removed', ${"a".repeat(40)}, 'actor', 'wt-filter-removed', 'removed')
+    `;
+    const input = { actorSessionId: "actor", nodeId: "node-filter" };
+    expect((await repository.list(input)).map(row => row.id).sort())
+      .toEqual(["wt-filter-ready", "wt-filter-removed"]);
+    expect((await repository.list({ ...input, excludeRemoved: true })).map(row => row.id))
+      .toEqual(["wt-filter-ready"]);
+  }, 30_000);
 });

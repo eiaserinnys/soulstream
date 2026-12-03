@@ -54,6 +54,24 @@ async function approve(deployId: string, expectHead = HEAD, budgetMs?: number) {
 const statuses = (result: Record<string, any>) => result.structuredContent.steps.map((step: any) => step.status);
 
 describe("run_tool_sequence script steps", () => {
+  it("keeps the first and last lines of a long seal failure", async () => {
+    const root = mkdtempSync(join(tmpdir(), "tool-sequence-seal-"));
+    roots.push(root);
+    const scripts = join(root, "common", "skills", "seal", "scripts");
+    const spec = join(root, ".local", "tmp", "card1", "unit", "spec.yaml");
+    mkdirSync(scripts, { recursive: true });
+    mkdirSync(join(root, ".projects"), { recursive: true });
+    mkdirSync(join(root, ".local", "tmp", "card1", "unit"), { recursive: true });
+    writeFileSync(spec, "spec");
+    writeFileSync(join(scripts, "seal.py"), `import sys\nfor i in range(7):\n    print("빠진 검사: " + str(i) + " " + "x" * 220)\nprint("마지막 오류")\nsys.exit(1)\n`);
+    vi.stubEnv("AGENT_COMMON_FILES_DIR", join(root, "common"));
+    const runtime = makeRuntime({ taskManager: { listTasks: () => [], getTask: () => ({ resolvedWorkspaceDir: root }) } });
+    const result = await runSequence(runtime, { steps: [{ id: "seal", tool: "seal_spec", args: { spec } }] });
+    const error = result.structuredContent.steps[0].error;
+    expect(error.message).toContain("빠진 검사: 0 " + "x".repeat(220));
+    expect(error.message).toContain("마지막 오류");
+  });
+
   it("fails on a normal refusal exit and leaves later steps unrun", async () => {
     const { result, calls } = await approve("refuse");
     expect(statuses(result)).toEqual(["failed", "not_run"]);

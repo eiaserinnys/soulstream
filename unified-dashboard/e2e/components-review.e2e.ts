@@ -4,9 +4,9 @@ import path from "node:path";
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
 import { waitForStableLayout } from "./layout-stability";
 
-const output = path.resolve("../../../.local/artifacts/20261001-components-full-page");
-const argonOutput = path.resolve("../../../.local/artifacts/20261015-argon385");
-const withdrawalCaptureRoot = path.resolve("../../../.local/artifacts");
+const output = path.resolve("../.local/artifacts/20261001-components-full-page");
+const argonOutput = path.resolve("../.local/artifacts/20261015-argon385");
+const withdrawalCaptureRoot = path.resolve("../.local/artifacts");
 const withdrawalCaptureStamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
 const withdrawalCaptureStage = process.env.CARD_WITHDRAWAL_CAPTURE_STAGE ?? "capture";
 const withdrawalReasonText = "커멘트에서 여러 의견을 비교한 결과 B안으로 정리됐고, 같은 내용을 다시 확인할 필요가 없어 이 질문은 철회합니다.";
@@ -85,7 +85,7 @@ for (const width of [1440, 390]) {
       body: JSON.stringify({ authEnabled: true, devModeEnabled: false }) }));
     await page.route("**/api/auth/status", route => route.fulfill({ contentType: "application/json",
       body: JSON.stringify({ authenticated: true, user: { email: "qa@example.test", name: "QA", isAdmin: true } }) }));
-    const errors: string[] = [], writes: string[] = [], fixtureRequests: string[] = [], dashboardReads: string[] = [];
+    const errors: string[] = [], writes: string[] = [], fixtureRequests: string[] = [], dashboardReads: string[] = [], pasCardReads: string[] = [];
     // 검수 레이아웃과 표본이 마운트 때 여는 대시보드 골격 읽기. 이 밖의 운영 읽기는
     // 여전히 없어야 한다(카드 #1460).
     const bootReads = new Set(["/api/folders", "/api/sessions", "/api/sessions/stream", "/api/nodes/stream"]);
@@ -100,8 +100,19 @@ for (const width of [1440, 390]) {
       // 그 밖의 components- 경로와 대시보드 운영 경로는 읽지 않아야 한다(카드 #1460).
       const sampleSessionRead = /^\/api\/sessions\/components-review-[^/]+(\/|$)/.test(url.pathname);
       if (url.pathname.includes("components-") && !sampleSessionRead) fixtureRequests.push(url.pathname);
+      // 전화면 PAS 견본은 별도 /persistent 프레임에서 실제 카드 목록을 읽는다.
+      // 그 프레임의 두 목록 조회만 허용하고, 다른 카드 읽기는 계속 잡는다.
+      const params = url.searchParams;
+      const pasFrame = request.frame() !== page.mainFrame() && new URL(request.frame().url()).pathname === "/persistent";
+      const pasCardRead = pasFrame && url.pathname === "/api/cards" && (
+        (params.size === 1 && params.get("includeCompleted") === "false") ||
+        (params.size === 3 && params.get("status") === "done" && params.has("completedFrom") && params.get("limit") === "100")
+      );
+      if (pasCardRead) pasCardReads.push(params.get("status") ?? "active");
       if (!sampleSessionRead && (/^\/api\/(planner|sessions|folders|pages|cards|catalog)(\/|$)/.test(url.pathname)
-        || /^\/api\/nodes(\/stream)?$/.test(url.pathname))) dashboardReads.push(url.pathname);
+        || /^\/api\/nodes(\/stream)?$/.test(url.pathname)) && !pasCardRead) {
+        dashboardReads.push(url.pathname);
+      }
     });
     await page.goto("/components");
     const review = page.getByTestId("components-review");
@@ -265,7 +276,8 @@ for (const width of [1440, 390]) {
     await page.keyboard.press("Escape");
     expect(errors).toEqual([]); expect(writes).toEqual([]); expect(fixtureRequests).toEqual([]);
     expect(dashboardReads.filter(path => !bootReads.has(path))).toEqual([]);
-    writeFileSync(path.join(output, `${phase}-${width}-metrics.json`), JSON.stringify({ viewport, initial, multiline, writes, fixtureRequests, dashboardReads }, null, 2));
+    expect(pasCardReads).toEqual(expect.arrayContaining(["active", "done"]));
+    writeFileSync(path.join(output, `${phase}-${width}-metrics.json`), JSON.stringify({ viewport, initial, multiline, writes, fixtureRequests, dashboardReads, pasCardReads }, null, 2));
     await review.getByRole("button", { name: "대시보드로 돌아가기", exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(review).toHaveCount(0);
@@ -287,7 +299,7 @@ for (const width of [1440, 390]) {
     // 자기 작업대(v3-card-workspace) 안에서 찾는다.
     const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");
     await expect(detail).toBeVisible();
-    await detail.getByRole("tab", { name: "커멘트" }).click();
+    await detail.getByRole("tab", { name: "작업 이력" }).click();
     const timeline = detail.locator(".v3-card-timeline");
     const openQuestion = timeline.locator('[data-card-entry="질문"]').filter({ hasText: "내용을 확인했나요?" });
     const withdrawnQuestion = timeline.locator('[data-card-entry="질문"]').filter({ hasText: "어느 안으로 할까요?" });
@@ -295,11 +307,12 @@ for (const width of [1440, 390]) {
     const commentTarget = timeline.locator(".v3-card-comment-target");
     await expect(openQuestion).toBeVisible();
     await expect(withdrawnQuestion).toBeVisible();
-    // 카드 상세의 질문 장은 새 질문 부품으로 그린다. 철회된 질문도 선택지를 보여 주되
-    // 잠그므로, 열린 질문에만 고를 수 있는 단추가 있어야 한다(카드 #1197).
-    await expect(openQuestion.locator(".v3-card-question-choices button")).toHaveCount(1);
+    // 작업 이력의 열린 질문은 읽기 전용이며 답변은 아래 결재 막대에서 고른다.
+    await expect(openQuestion.getByRole("list", { name: "선택지" })).toContainText("확인했습니다");
+    await expect(detail.locator(".v3-card-decide-bar").getByRole("button", { name: "확인했습니다", exact: true })).toBeEnabled();
     await expect(withdrawnQuestion.locator(".v3-card-bubble-kind")).toContainText("철회됨");
     await expect(withdrawalReason).toHaveText(withdrawalReasonText);
+    await expect(withdrawnQuestion.locator(".v3-card-question-choices button")).toHaveCount(2);
     await expect(withdrawnQuestion.locator(".v3-card-question-choices button:not([disabled])")).toHaveCount(0);
     await expect(commentTarget).toHaveCount(1);
     await openQuestion.scrollIntoViewIfNeeded();
@@ -342,7 +355,7 @@ for (const width of [1440, 390]) {
   });
 }
 
-const w13CaptureRoot = path.resolve("../../../.local/artifacts");
+const w13CaptureRoot = path.resolve("../.local/artifacts");
 const w13Now = new Date().toISOString();
 const w13Stamp = `${w13Now.slice(0, 10).replaceAll("-", "")}-${w13Now.slice(11, 16).replace(":", "")}`;
 
@@ -499,11 +512,11 @@ for (const width of [1440, 390]) {
     await agentHeader.click({ position: { x: 4, y: agentHeaderBox.height / 2 } });
     await expect(agentHeader).toHaveAttribute("aria-expanded", "true");
     await expect(collapsedAgent.locator('[data-slot="chat-body"]')).toHaveCount(1);
-    await collapsedAgent.screenshot({ path: path.join(w13CaptureRoot, `${w13Stamp}-w13-agent-expanded-${width}.png`), animations: "disabled" });
+    await page.screenshot({ path: path.join(w13CaptureRoot, `${w13Stamp}-w13-agent-expanded-${width}.png`), animations: "disabled" });
 
     // 표본 첨부(사람 메시지)는 서버 없이 같은 출처의 번들 raster 그림으로 로드된다.
     await defaultChat.getByText("첨부 이미지를 확인해주세요.").scrollIntoViewIfNeeded();
-    const reviewAttachmentImages = defaultChat.locator('img[src*="pas-settings-1"][src$=".png"]');
+    const reviewAttachmentImages = defaultChat.locator('img[src*="pas-settings-1"][src*=".png"]');
     await expect(reviewAttachmentImages.first()).toBeVisible();
     await expect.poll(async () => reviewAttachmentImages.first().evaluate(
       image => (image as HTMLImageElement).naturalWidth,
@@ -512,7 +525,7 @@ for (const width of [1440, 390]) {
     for (const source of await reviewAttachmentImages.evaluateAll(images => images.map(image => (image as HTMLImageElement).getAttribute("src") ?? ""))) {
       const imageUrl = new URL(source, page.url());
       expect(imageUrl.origin).toBe(new URL(page.url()).origin);
-      expect(imageUrl.pathname).toMatch(/^\/assets\/pas-settings-1-[\w-]+\.png$/);
+      expect(imageUrl.pathname).toMatch(/^(?:\/assets\/pas-settings-1-[\w-]+|\/client\/v3\/review-assets\/pas-settings-1)\.png$/);
       expect(source).not.toContain("/api/attachments");
     }
     await expect(defaultChat).not.toContainText("첨부를 찾을 수 없거나");

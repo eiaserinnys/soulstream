@@ -79,7 +79,7 @@ function cardHarness(
   access = { restricted: false, allowedFolderIds: [] as string[] },
 ) {
   const card = { id: "card-1", folder_id: "folder-1", title: "카드", status: "running", version: 3, attachments };
-  const detail = { card, reports: [{ title: "보고" }], questions: [], comments: [{ body: "지시 요점", kind: "spoken" }], sessions: [],notes:[],nowHistory:[] };
+  const detail = { card, reports: [{ title: "보고" }], questions: [], comments: [{ body: "지시 요점", kind: "spoken" }], sessions: [],descendantSessions:[],notes:[],nowHistory:[] };
   const readResult = { card: { id: "card-1", number: 1, title: "카드", status: "running", version: 3,
     items: [{ id: 1, title: "저장 결과", state: "done", result: "현재 결과", evidence: [{ type: "link", url: "https://example.test/evidence", label: "근거" }] }] },
     questions: { items: [{ id: "question-1", text: "미답 질문", answer: null }], nextCursor: null, truncated: false },
@@ -344,7 +344,7 @@ describe("card MCP execution", () => {
       idempotent: false,
     } as typeof h.createdMutation;
     h.service.createCard.mockResolvedValue(mutation);
-    h.service.getCard.mockResolvedValue({ card: { ...cardRow, status: "todo" }, reports: [], questions: [], comments: [], sessions: [], notes: [], nowHistory: [] });
+    h.service.getCard.mockResolvedValue({ card: { ...cardRow, status: "todo" }, reports: [], questions: [], comments: [], sessions: [], descendantSessions: [], notes: [], nowHistory: [] });
     const executionCard = { ...cardRow, status: "running" };
     h.executor.execute.mockResolvedValueOnce({
       card: executionCard,
@@ -404,7 +404,7 @@ describe("card MCP execution", () => {
   });
   it("runs a card through the execution service and waits for registration evidence", async () => {
     const h = cardHarness();
-    h.service.getCard.mockResolvedValue({ card: { ...h.card, status: "todo" }, reports: [], questions: [], comments: [], sessions: [], notes: [], nowHistory: [] });
+    h.service.getCard.mockResolvedValue({ card: { ...h.card, status: "todo" }, reports: [], questions: [], comments: [], sessions: [], descendantSessions: [], notes: [], nowHistory: [] });
     const result = await call(h.options, "run_card", { card_id: "card-1", caller_session_id: "session-1" });
     expect(result.isError).not.toBe(true);
     expect(h.executor.execute).toHaveBeenCalledWith(expect.objectContaining({ actorKind: "agent", actorSessionId: "session-1", cardId: "card-1", expectedVersion: 3 }));
@@ -413,7 +413,7 @@ describe("card MCP execution", () => {
   });
   it("runs a card for an external principal as a sessionless LLM actor", async () => {
     const h = cardHarness();
-    h.service.getCard.mockResolvedValue({ card: { ...h.card, status: "todo" }, reports: [], questions: [], comments: [], sessions: [], notes: [], nowHistory: [] });
+    h.service.getCard.mockResolvedValue({ card: { ...h.card, status: "todo" }, reports: [], questions: [], comments: [], sessions: [], descendantSessions: [], notes: [], nowHistory: [] });
     const result = await call(h.options, "run_card", { card_id: "card-1" }, { ...context, principal: "external", callerSessionId: null });
     expect(result.isError).not.toBe(true);
     expect(h.executor.execute).toHaveBeenCalledWith(expect.objectContaining({ actorKind: "llm", actorSessionId: null, cardId: "card-1", expectedVersion: 3 }));
@@ -422,7 +422,7 @@ describe("card MCP execution", () => {
   });
   it("runs a new card from create_card in the same call and excludes run from the mutation body", async () => {
     const h = cardHarness();
-    h.service.getCard.mockResolvedValue({ card: { ...h.card, status: "todo" }, reports: [], questions: [], comments: [], sessions: [], notes: [], nowHistory: [] });
+    h.service.getCard.mockResolvedValue({ card: { ...h.card, status: "todo" }, reports: [], questions: [], comments: [], sessions: [], descendantSessions: [], notes: [], nowHistory: [] });
     const result = await call(h.options, "create_card", { folder_id: "folder-1", title: "제목", request: "원문", run: true, caller_session_id: "session-1" });
     expect(result.isError).not.toBe(true);
     expect(h.service.createCard).toHaveBeenCalledWith(expect.objectContaining({ folderId: "folder-1", title: "제목", actorKind: "agent", actorSessionId: "session-1" }));
@@ -450,7 +450,7 @@ describe("card MCP execution", () => {
   it("uses the serialized operation target when create_card replay has no card snapshot", async () => {
     const h = cardHarness();
     h.service.createCard.mockResolvedValueOnce({ ...h.createdMutation, snapshot: { ...h.createdMutation.snapshot, card: null }, idempotent: true });
-    h.service.getCard.mockResolvedValue({ card: { ...h.card, status: "todo" }, reports: [], questions: [], comments: [], sessions: [], notes: [], nowHistory: [] });
+    h.service.getCard.mockResolvedValue({ card: { ...h.card, status: "todo" }, reports: [], questions: [], comments: [], sessions: [], descendantSessions: [], notes: [], nowHistory: [] });
     const result = await call(h.options, "create_card", { folder_id: "folder-1", title: "제목", request: "원문", run: true,
       idempotency_key: "create-replay", caller_session_id: "session-1" });
     expect(result.isError).not.toBe(true);
@@ -473,7 +473,7 @@ describe("card MCP execution", () => {
   });
   it("includes the created card ID when create_card execution fails", async () => {
     const h = cardHarness();
-    h.service.getCard.mockResolvedValue({ card: { ...h.card, status: "todo" }, reports: [], questions: [], comments: [], sessions: [], notes: [], nowHistory: [] });
+    h.service.getCard.mockResolvedValue({ card: { ...h.card, status: "todo" }, reports: [], questions: [], comments: [], sessions: [], descendantSessions: [], notes: [], nowHistory: [] });
     h.executor.execute.mockRejectedValue(new Error("실행 설정이 없습니다."));
     const result = await call(h.options, "create_card", { folder_id: "folder-1", title: "제목", request: "원문", run: true, caller_session_id: "session-1" });
     expect(result.isError).toBe(true);
@@ -482,7 +482,7 @@ describe("card MCP execution", () => {
   });
   it("keeps card tool failure text unchanged when the route body carries a screen reason", async () => {
     const h = cardHarness();
-    h.service.getCard.mockResolvedValue({ card: { ...h.card, status: "todo" }, reports: [], questions: [], comments: [], sessions: [], notes: [], nowHistory: [] });
+    h.service.getCard.mockResolvedValue({ card: { ...h.card, status: "todo" }, reports: [], questions: [], comments: [], sessions: [], descendantSessions: [], notes: [], nowHistory: [] });
     const message = "Model preset 'm' is unavailable on node n: 키 미설정";
     const refused = Object.assign(new Error(message), {
       statusCode: 422, code: "CARD_EXECUTION_SETTINGS_REQUIRED", reason: "model_preset_unavailable",
@@ -502,7 +502,7 @@ describe("card MCP execution", () => {
   });
   it("creates and executes a card for an external principal as a sessionless LLM actor", async () => {
     const h = cardHarness();
-    h.service.getCard.mockResolvedValue({ card: { ...h.card, status: "todo" }, reports: [], questions: [], comments: [], sessions: [], notes: [], nowHistory: [] });
+    h.service.getCard.mockResolvedValue({ card: { ...h.card, status: "todo" }, reports: [], questions: [], comments: [], sessions: [], descendantSessions: [], notes: [], nowHistory: [] });
     const result = await call(h.options, "create_card", { folder_id: "folder-1", title: "제목", request: "원문", run: true },
       { ...context, principal: "external", callerSessionId: null });
     expect(result.isError).not.toBe(true);

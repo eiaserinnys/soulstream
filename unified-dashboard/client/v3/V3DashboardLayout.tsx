@@ -4,7 +4,7 @@ import {useQueryClient} from "@tanstack/react-query";
 import {useCardStore} from "@seosoyoung/soul-ui/cards/card-store";
 import { registerConnectionRecovery } from "@seosoyoung/soul-ui/lib/orchestrator-connection";
 import { SessionMenuProvider } from "./SessionMenuProvider";
-import { CardWorkspace } from "./CardWorkspace";
+import { DashboardCardDesk } from "./DashboardCardDesk";
 import type { CardSessionSelection } from "./CardSessionHistory";
 import { useCardNavigation } from "./card-navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -696,7 +696,7 @@ function V3DashboardContent() {
         <DragHandle onDrag={resizeSessionPanel} widthPx={V3_PANEL_GAP_PX} />
       </div>
       <V3SessionPanel ref={sessionPanel.panelRef} sessions={panelSessions} folders={catalog?.folders ?? []} nodeConnectivity={nodeConnectivity} activeSessionId={activeSessionKey} acknowledgedReviewIds={acknowledgedReviewIds} onOpenSession={sessionPanel.openFeedSession} onAcknowledged={acknowledgeReview} />
-      {cardNavigation.cardId ? <CardWorkspace cardId={cardNavigation.cardId} initialSessionId={cardNavigation.initialSessionId} folders={catalog?.folders??[]} onClose={closeCardWorkspace} onCloseChat={() => setMobileTab("today")} onOpenSession={openSession}
+      {cardNavigation.cardId ? <DashboardCardDesk cardId={cardNavigation.cardId} initialSessionId={cardNavigation.initialSessionId} folders={catalog?.folders??[]} onClose={closeCardWorkspace} onCloseChat={() => setMobileTab("today")} onOpenSession={openSession}
         mobileMode={mobileMode} mobileTab={mobileTab} activeSession={chatOpen?activeSession:undefined}
         chatInputDisabled={chatInputDisabled} fileUploadUrl={fileUploadUrl} historyEnabled={historyEnabled}
         sessionStreamActive={detailActive} sessionConnectionStatus={sessionConnectionStatus} reconnectSession={reconnectSession} onAcknowledgedReview={acknowledgeReview}/> : null}

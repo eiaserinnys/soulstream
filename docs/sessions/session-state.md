@@ -857,6 +857,7 @@ state "한도 재개 예약" as sessionReservation {
 
 | 파일 | 비교 | 목록 | SQL | 뜻 |
 | :-- | --: | --: | --: | :-- |
+| src/attachments/attachment_poster_ffmpeg.ts | 0 | 1 | 0 | ffprobe 명령의 error 로그 수준이며 세션 상태가 아니다. |
 | src/cards/card_assignee_error.ts | 1 | 0 | 0 | 담당 세션의 오류 종료를 카드 막힘 대상으로 판정한다. |
 | src/cards/card_capacity.ts | 0 | 0 | 5 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_change_delivery.ts | 1 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
@@ -943,7 +944,7 @@ state "한도 재개 예약" as sessionReservation {
 | src/usage/session_statistics_usage_candidates.ts | 2 | 0 | 0 | 공급자 오류·사용 상태. |
 | src/usage/usage_summary_service.ts | 5 | 0 | 0 | 공급자 오류·사용 상태. |
 
-파일 85개, 비교 91줄, 목록 27줄, SQL 61줄이다.
+파일 86개, 비교 91줄, 목록 28줄, SQL 61줄이다.
 
 ## 다시 만들기
 

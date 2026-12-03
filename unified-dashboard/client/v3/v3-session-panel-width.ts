@@ -46,3 +46,18 @@ export function writeV3CardWorkspaceLayout(value:import("./card-workspace-layout
     // Match the existing panel preference when browser storage is unavailable.
   }
 }
+
+export const V3_CARD_RAIL_STORAGE_KEY = "soulstream-v3-card-rail-width";
+export const V3_CARD_SHEET_STORAGE_KEY = "soulstream-v3-card-sheet-width";
+function readStoredWidth(key:string):number|null {
+  try { const raw=window.localStorage.getItem(key); const value=raw===null?NaN:Number(raw); return Number.isFinite(value)&&value>0?value:null; }
+  catch { return null; }
+}
+function writeStoredWidth(key:string,value:number|null):void {
+  try { if(value===null)window.localStorage.removeItem(key);else window.localStorage.setItem(key,String(Math.round(value))); }
+  catch { return; }
+}
+export const readV3CardRailWidth=()=>readStoredWidth(V3_CARD_RAIL_STORAGE_KEY);
+export const writeV3CardRailWidth=(value:number|null)=>writeStoredWidth(V3_CARD_RAIL_STORAGE_KEY,value);
+export const readV3CardSheetWidth=()=>readStoredWidth(V3_CARD_SHEET_STORAGE_KEY);
+export const writeV3CardSheetWidth=(value:number|null)=>writeStoredWidth(V3_CARD_SHEET_STORAGE_KEY,value);

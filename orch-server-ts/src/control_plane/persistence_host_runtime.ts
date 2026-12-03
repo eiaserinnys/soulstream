@@ -12,7 +12,7 @@ import { SessionHistorySearchRepository } from "./repositories/session_history_s
 import { SessionReadCompositeRepository } from "./repositories/session_read_composite.js";
 import type { SessionDeletionPort } from "../session/session_deletion_service.js";
 import { WorktreeRepository } from "./repositories/worktree_repository.js";
-import { PersistentReportService, type OnPersistentReportPosted, type PublishPersistentReports } from "../session/persistent_report_service.js";
+import { PersistentReportService, type PublishPersistentReports } from "../session/persistent_report_service.js";
 import type { AppendReportTimeline } from "../session/report_timeline_publisher.js";
 import { SessionStatisticsRepository } from "../usage/session_statistics_repository.js";
 
@@ -37,7 +37,6 @@ export function createPersistenceHostRepositoryProvider(
   searchConnectionFactory: LiveSearchDbConnectionFactory,
   onSearchCancelError?: (error: unknown) => void,
   publishReports: PublishPersistentReports = () => undefined,
-  onReportPosted?: OnPersistentReportPosted,
   appendTimeline?: AppendReportTimeline,
 ): () => Promise<PersistenceHostRepositories> {
   const resolver = new FolderContentSqlResolver(sqlResolver);
@@ -55,7 +54,7 @@ export function createPersistenceHostRepositoryProvider(
     );
     repositories = {
       sessionStatistics: new SessionStatisticsRepository(boardYjsSql),
-      persistentReports: new PersistentReportService(await resolver.resolveSql(), publishReports, onReportPosted, appendTimeline),
+      persistentReports: new PersistentReportService(await resolver.resolveSql(), publishReports, appendTimeline),
       deliveries: new SessionDeliveryRepository(sql),
       claudeBackgroundTasks: new ClaudeBackgroundTaskRepository(sql),
       sessionPageBindings: new SessionPageBindingRepository(sql),

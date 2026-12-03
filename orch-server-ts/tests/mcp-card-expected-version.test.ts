@@ -17,7 +17,7 @@ const CASES = [
 
 function harness() {
   const card = { id: "card-1", folder_id: "folder-1", title: "카드", status: "running", version: 3 };
-  const detail = { card, reports: [], questions: [], comments: [], sessions: [], notes: [], nowHistory: [] };
+  const detail = { card, reports: [], questions: [], comments: [], sessions: [], descendantSessions: [], notes: [], nowHistory: [] };
   const mutation = { snapshot: { folder: { id: "folder-1" }, card }, operation: { id: "op-1", target_kind: "card", target_id: "card-1" } };
   const service = {
     getCard: vi.fn().mockResolvedValue(detail), projectCards: vi.fn(async (rows: unknown) => rows),

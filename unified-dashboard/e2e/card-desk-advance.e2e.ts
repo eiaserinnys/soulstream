@@ -35,10 +35,11 @@ test("completing the first attention card moves on when the undo time ends", asy
   await barButton(page, "완료").click();
   await expect(barButton(page, "되돌리기")).toBeVisible();
   await expect(detailTitle(page)).toContainText(first.title);
-  await expect(detailTitle(page)).toContainText(second.title, afterUndoWindow);
-  await expect(railRow(page, second.id)).toHaveAttribute("aria-current", "true");
-  await expect(railRow(page, second.id)).toBeFocused();
-  await rail(page).getByRole("button", { name: /보관 및 처리됨/ }).click();
+  await expect(detailTitle(page)).toContainText(third.title, afterUndoWindow);
+  await expect(railRow(page, third.id)).toHaveAttribute("aria-current", "true");
+  await expect(railRow(page, third.id)).toBeFocused();
+  const archived = rail(page).getByRole("button", { name: /보관 및 처리됨/ });
+  if (await archived.getAttribute("aria-expanded") === "false") await archived.click();
   await expect(railRow(page, cancelled.id)).toBeVisible();
   await expect(railRow(page, first.id).locator(".v3-card-unread-dot")).toHaveCount(0);
 });
@@ -55,14 +56,14 @@ test("undo keeps the completed card open", async ({ page }) => {
 test("answering and snoozing move on at once", async ({ page }) => {
   await openDesk(page, second.id);
   await barButton(page, "이 순서로").click();
-  await expect(detailTitle(page)).toContainText(third.title, beforeUndoWindowEnds);
-  await expect(railRow(page, third.id)).toBeFocused();
+  await expect(detailTitle(page)).toContainText(first.title, beforeUndoWindowEnds);
+  await expect(railRow(page, first.id)).toBeFocused();
   await expect(railRow(page, second.id)).toBeVisible();
   await expect(railRow(page, second.id).locator(".v3-card-unread-dot")).toHaveCount(0);
   await barButton(page, "미루기").click();
   await page.getByRole("menuitem", { name: "1시간 뒤", exact: true }).click();
-  await expect(detailTitle(page)).toContainText(fourth.title, beforeUndoWindowEnds);
-  await expect(railRow(page, fourth.id)).toBeFocused();
+  await expect(detailTitle(page)).toContainText(third.title, beforeUndoWindowEnds);
+  await expect(railRow(page, third.id)).toBeFocused();
 });
 
 test("completing the only attention card stays on it", async ({ page }) => {

@@ -61,12 +61,13 @@ export function createCardAssigneeAgentEnricher(
     },
     async enrichDetail(detail) {
       const card = asRecord(detail.card);
-      const sessions = Array.isArray(detail.sessions)
-        ? detail.sessions.flatMap((session): Record<string, unknown>[] => {
+      const sessions = [detail.sessions, detail.descendantSessions].flatMap((group) =>
+        Array.isArray(group)
+        ? group.flatMap((session): Record<string, unknown>[] => {
             const record = asRecord(session);
             return record === undefined ? [] : [record];
           })
-        : [];
+        : []);
       const displays = await loadDisplays(
         [
           ...sessions.map((session) => text(session.sessionId)),
@@ -76,6 +77,13 @@ export function createCardAssigneeAgentEnricher(
       );
       for (const session of sessions) {
         const display = displays.session(text(session.sessionId));
+        const message = asRecord(display?.lastMessage);
+        const preview = typeof message?.preview === "string"
+          ? Array.from(message.preview.replace(/\s+/gu, " ").trim()).slice(0, 160).join("")
+          : "";
+        session.lastActivity = display?.lastActivity ?? (preview && typeof message?.timestamp === "string"
+          ? { kind: "text", text: preview, at: message.timestamp }
+          : null);
         session.agentName = text(display?.agentName);
         session.agentPortraitUrl = text(display?.agentPortraitUrl);
         session.modelPreset = text(display?.modelPreset);

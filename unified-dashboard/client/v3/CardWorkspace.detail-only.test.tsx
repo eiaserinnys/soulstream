@@ -13,24 +13,20 @@ vi.mock('@seosoyoung/soul-ui',async original=>({...await original<any>(),useAuth
 vi.mock('./PersistentSessionChatView',()=>({PersistentSessionChatView:()=> <div>대화</div>}));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 let host:HTMLDivElement,root:Root;
+const list={cards:[reviewDetail.card],unreadIds:new Set<string>(),selectedCardId:reviewDetail.card.id,onOpenCard:()=>{},onMarkSeen:()=>{},onMarkAllSeen:()=>{}};
 const detail={...reviewDetail,card:{...reviewDetail.card,assigneeKind:'session' as const,assigneeSessionId:reviewSession.agentSessionId},sessions:[{sessionId:reviewSession.agentSessionId}]};
 beforeEach(()=>{useDashboardStore.getState().setActiveSession('pas');host=document.createElement('div');host.className='v3-shell';document.body.append(host);root=createRoot(host);});
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.restoreAllMocks();});
-async function mount(mobileMode=false,onCloseChat?:()=>void){const state=useDashboardStore.getState();const select=vi.fn((session:any)=>{state.setActiveSessionSummary(session);state.setActiveSession(session.agentSessionId);});await act(()=>root.render(<CardWorkspace cardId={detail.card.id} sampleDetail={detail as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={select} mobileMode={mobileMode} onCloseChat={onCloseChat} mobileTab="chat" activeSession={undefined} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}}/>));return select;}
-it('renders the main two-column overlay, linked-session detail, and default empty chat state',async()=>{const select=await mount();expect(host.querySelector('[data-placement="overlay"]')).not.toBeNull();expect(host.querySelector('.v3-card-workspace-pair > [data-testid="v3-card-workspace-left-divider"]')).not.toBeNull();expect(host.querySelector('[data-testid="card-detail"]')).not.toBeNull();expect(host.querySelector('[data-testid="v3-card-session-chat"]')?.textContent).toContain('세션을 선택하세요.');expect([...host.querySelectorAll('[role="tab"]')].map(e=>e.textContent?.replace(/\d/g,'').trim())).toEqual(['작업 이력','확인 항목','세션','노트']);expect(host.querySelector('[data-card-section="sessions"]')).not.toBeNull();expect(select).not.toHaveBeenCalled();});
+async function mount(mobileMode=false,onCloseChat?:()=>void){const state=useDashboardStore.getState();const select=vi.fn((session:any)=>{state.setActiveSessionSummary(session);state.setActiveSession(session.agentSessionId);});await act(()=>root.render(<CardWorkspace cardList={list} cardId={detail.card.id} sampleDetail={detail as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={select} mobileMode={mobileMode} onCloseChat={onCloseChat} mobileTab="chat" activeSession={undefined} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}}/>));return select;}
+it('renders the overlay and linked-session detail before a session opens',async()=>{const select=await mount();expect(host.querySelector('[data-placement="overlay"]')).not.toBeNull();expect(host.querySelector('.v3-card-workspace-pair > [data-testid="v3-card-workspace-left-divider"]')).not.toBeNull();expect(host.querySelector('[data-testid="card-detail"]')).not.toBeNull();expect(host.querySelector('[data-testid="v3-card-session-chat"]')).toBeNull();expect([...host.querySelectorAll('[role="tab"]')].map(e=>e.textContent?.replace(/\d/g,'').trim())).toEqual(['작업 이력','확인 항목','세션','노트']);expect(host.querySelector('[data-card-section="sessions"]')).not.toBeNull();expect(select).not.toHaveBeenCalled();});
 
-it('shows that no session has started when a card has none',async()=>{
- const empty={...reviewDetail,card:{...reviewDetail.card,assigneeKind:null,assigneeSessionId:null},sessions:[]};
- await act(()=>root.render(<CardWorkspace cardId={empty.card.id} sampleDetail={empty as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={()=>{}} mobileMode={false} mobileTab="chat" activeSession={undefined} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}}/>));
- expect(host.querySelector('[data-testid="v3-card-session-chat"]')?.textContent).toContain('아직 시작된 세션이 없습니다.');
-});
-it("returns from phone chat through the title-row close button without closing the card",async()=>{const back=vi.fn();await mount(true,back);const workspace=host.querySelector('[data-testid="v3-card-workspace"]');const button=host.querySelector<HTMLButtonElement>('[aria-label="채팅 닫기"]');expect(button).not.toBeNull();expect(button!.parentElement).toBe(host.querySelector('.v3-chat-session-title')!.parentElement);expect(button!.parentElement!.querySelector('.v3-chat-status')).toBeNull();await act(()=>button!.click());expect(back).toHaveBeenCalledOnce();expect(host.querySelector('[data-testid="v3-card-workspace"]')).toBe(workspace);});
+it("returns from phone chat through the title-row close button without closing the card",async()=>{const back=vi.fn();await act(()=>root.render(<CardWorkspace cardList={list} cardId={detail.card.id} sampleDetail={detail as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={()=>{}} mobileMode onCloseChat={back} mobileTab="chat" initialSessionId={reviewSession.agentSessionId} activeSession={reviewSession} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}}/>));const workspace=host.querySelector('[data-testid="v3-card-workspace"]');const button=host.querySelector<HTMLButtonElement>('[aria-label="채팅 닫기"]');expect(button).not.toBeNull();expect(button!.parentElement).toBe(host.querySelector('.v3-chat-session-title')!.parentElement);expect(button!.parentElement!.querySelector('.v3-chat-status')).toBeNull();await act(()=>button!.click());expect(back).toHaveBeenCalledOnce();expect(host.querySelector('[data-testid="v3-card-workspace"]')).toBe(workspace);});
 it("keeps the wide chat header unchanged",async()=>{await mount(false,vi.fn());expect(host.querySelector('[aria-label="채팅 닫기"]')).toBeNull();});
 
 it('replaces the card detail with files and restores it when closed', async () => {
  const {reviewSessionFiles}=await import('./components-review-fixtures');
  vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify(reviewSessionFiles),{status:200,headers:{'Content-Type':'application/json'}})));
- await act(async()=>root.render(<CardWorkspace cardId={detail.card.id} initialSessionId={reviewSession.agentSessionId} sampleDetail={detail as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={()=>{}} mobileMode={false} mobileTab="chat" activeSession={reviewSession} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}}/>));
+ await act(async()=>root.render(<CardWorkspace cardList={list} cardId={detail.card.id} initialSessionId={reviewSession.agentSessionId} sampleDetail={detail as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={()=>{}} mobileMode={false} mobileTab="chat" activeSession={reviewSession} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}}/>));
  const trigger=[...host.querySelectorAll('button')].find(node=>node.textContent?.trim()==='파일'); expect(trigger).toBeDefined();
  await act(async()=>{trigger!.click();});
  expect(host.querySelector('.v3-session-files-pane')?.textContent).toContain('outbox_retry.ts');
@@ -56,7 +52,7 @@ it('replaces the card detail with files and restores it when closed', async () =
 it('shows the card list beside the detail and swaps it for a drawer button when the session column opens', async () => {
  vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(min-width: 820px)',media:query,addEventListener(){},removeEventListener(){}}));
  const cardList={cards:[detail.card],unreadIds:new Set<string>(),selectedCardId:detail.card.id,onOpenCard:()=>{},onMarkSeen:()=>{},onMarkAllSeen:()=>{}};
- const render=(props:object)=><CardWorkspace cardId={detail.card.id} sampleDetail={detail as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={()=>{}} mobileMode={false} mobileTab="today" activeSession={undefined} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}} {...props}/>;
+ const render=(props:object)=><CardWorkspace cardId={detail.card.id} cardList={cardList} sampleDetail={detail as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={()=>{}} mobileMode={false} mobileTab="today" activeSession={undefined} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}} {...props}/>;
  await act(async()=>root.render(render({cardList})));
  expect(host.querySelector('[data-testid="v3-card-rail"]')).not.toBeNull();
  expect(host.querySelector('[data-card-list-toggle]')).toBeNull();
@@ -64,9 +60,6 @@ it('shows the card list beside the detail and swaps it for a drawer button when 
  expect(host.querySelector('[data-testid="v3-card-session-chat"]')).not.toBeNull();
  expect(host.querySelector('[data-testid="v3-card-rail"]')).toBeNull();
  expect(host.querySelector('[data-card-list-toggle]')).not.toBeNull();
- await act(async()=>root.render(render({})));
- expect(host.querySelector('[data-testid="v3-card-rail"]')).toBeNull();
- expect(host.querySelector('[data-card-list-toggle]')).toBeNull();
  vi.unstubAllGlobals();
 });
 
@@ -84,7 +77,7 @@ it('observes complete events from the matching chat session', async () => {
 it('keeps the chat and open file pane mounted across mobile and desktop', async () => {
  const {reviewSessionFiles}=await import('./components-review-fixtures');
  vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify(reviewSessionFiles),{status:200,headers:{'Content-Type':'application/json'}})));
- const render=(mobileMode:boolean)=><CardWorkspace cardId={detail.card.id} initialSessionId={reviewSession.agentSessionId} sampleDetail={detail as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={()=>{}} mobileMode={mobileMode} mobileTab="chat" activeSession={reviewSession} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}}/>;
+ const render=(mobileMode:boolean)=><CardWorkspace cardList={list} cardId={detail.card.id} initialSessionId={reviewSession.agentSessionId} sampleDetail={detail as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={()=>{}} mobileMode={mobileMode} mobileTab="chat" activeSession={reviewSession} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}}/>;
  await act(async()=>root.render(render(false)));
  await act(async()=>[...host.querySelectorAll('button')].find(node=>node.textContent?.trim()==='파일')!.click());
  const pane=host.querySelector('.v3-session-files-pane'); const chat=host.querySelector('[data-testid="v3-card-session-chat"]');

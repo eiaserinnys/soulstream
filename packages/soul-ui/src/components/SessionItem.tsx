@@ -31,11 +31,11 @@ export interface StatusConfig {
 }
 
 export const STATUS_CONFIG: Record<SessionStatus, StatusConfig> = {
-  running:      { dotClass: "bg-success",          animate: true,  label: dictionaries.ko.ui.session.status.running, chipClass: "bg-success/13 text-success" },
+  running:      { dotClass: "bg-success",          animate: true,  label: dictionaries.ko.ui.session.status.running, chipClass: "bg-success/13 text-success-foreground" },
   completed:    { dotClass: "bg-muted-foreground",  animate: false, label: dictionaries.ko.ui.session.status.completed, chipClass: "bg-muted text-muted-foreground" },
-  error:        { dotClass: "bg-accent-red",        animate: false, label: dictionaries.ko.ui.session.status.error, chipClass: "bg-accent-red/10 text-accent-red" },
-  interrupted:  { dotClass: "bg-accent-amber",      animate: false, label: dictionaries.ko.ui.session.status.interrupted, chipClass: "bg-accent-amber/14 text-accent-amber" },
-  unknown:      { dotClass: "bg-muted-foreground",  animate: false, label: dictionaries.ko.ui.session.status.unknown, chipClass: "bg-accent-amber/14 text-accent-amber" },
+  error:        { dotClass: "bg-accent-red",        animate: false, label: dictionaries.ko.ui.session.status.error, chipClass: "bg-accent-red/10 text-destructive-foreground" },
+  interrupted:  { dotClass: "bg-accent-amber",      animate: false, label: dictionaries.ko.ui.session.status.interrupted, chipClass: "bg-accent-amber/14 text-warning-foreground" },
+  unknown:      { dotClass: "bg-muted-foreground",  animate: false, label: dictionaries.ko.ui.session.status.unknown, chipClass: "bg-accent-amber/14 text-warning-foreground" },
 };
 
 export function getSessionStatusLabel(

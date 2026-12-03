@@ -13,6 +13,12 @@ export type LastChatMessage = {
   readonly timestamp: string;
 };
 
+export type LastActivity = {
+  readonly kind: "text" | "thinking" | "tool";
+  readonly text: string;
+  readonly at: string;
+};
+
 export const PENDING_ATTENTION_KINDS = [
   "input_request",
   "permission",
@@ -109,6 +115,7 @@ export type SessionFeedUpdateWire = SessionFeedDelta & {
   readonly status?: string;
   readonly updated_at?: string;
   readonly last_message?: LastChatMessage;
+  readonly last_activity?: LastActivity | null;
   readonly last_event_id?: number;
   readonly last_read_event_id?: number;
   readonly review_required?: boolean;

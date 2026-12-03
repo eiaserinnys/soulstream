@@ -385,11 +385,6 @@
   },
   "rail": {
     "title": "Card list",
-    "groups": {
-      "attention": "Needs your decision",
-      "running": "In progress",
-      "waiting": "Queued and to do",
-      "archived": "Archived and handled"
-    }
+    "archived": "Archived and handled"
   }
 }

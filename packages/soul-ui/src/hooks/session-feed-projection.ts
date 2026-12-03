@@ -53,6 +53,7 @@ export function applySessionFeedDelta(
   if (current.agentSessionId !== event.agent_session_id) return {};
 
   const patch: Partial<SessionSummary> = {};
+  if (Object.hasOwn(event, "last_activity")) patch.lastActivity = retainEqualValue(current.lastActivity, event.last_activity);
   if (Object.hasOwn(event, "feed_last_event_id")) {
     Object.assign(patch, feedLastEventIdPatch(current, {
       feedLastEventId: event.feed_last_event_id,
