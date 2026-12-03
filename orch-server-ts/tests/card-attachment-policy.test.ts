@@ -191,6 +191,7 @@ describe("requireCardAttachmentTx", () => {
       byteSize: 2048,
       width: 100,
       height: 80,
+      durationSeconds: null,
       checksumSha256: null,
       uploadStatus: "committed",
     });
