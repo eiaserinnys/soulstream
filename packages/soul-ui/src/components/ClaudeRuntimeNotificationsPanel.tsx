@@ -106,7 +106,7 @@ export function ClaudeRuntimeNotificationsPanel({
           </span>
           {signals.hasError ? (
             <span className={`ml-auto rounded-full px-1.5 py-0.5 text-[11px] font-medium ${
-              tone === "calm" ? "chat-tone-danger" : "bg-destructive/10 text-destructive"
+              tone === "calm" ? "chat-tone-danger" : "bg-destructive/10 text-destructive-foreground"
             }`}>
               {t("ui.common.error")} {signals.errorCount}
             </span>

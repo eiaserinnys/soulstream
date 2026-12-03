@@ -890,7 +890,7 @@ pre[data-markdown-code-layout="document"] {
   }
 
   .dashboard-sidebar-count-alert {
-    color: var(--destructive);
+    color: var(--destructive-foreground);
     font-weight: 700;
   }
 
@@ -1263,9 +1263,9 @@ html[data-webgl-glass="off"] [data-slot="select-popup"] {
   --secondary: --alpha(var(--color-black) / 4%);
   --secondary-foreground: var(--color-neutral-800);
   --success: var(--color-emerald-500);
-  --success-foreground: var(--color-emerald-700);
+  --success-foreground: var(--color-emerald-800);
   --warning: var(--color-amber-500);
-  --warning-foreground: var(--color-amber-700);
+  --warning-foreground: var(--color-amber-800);
 
   /* Liquid Glass v2.2 tokens (light) */
   --lg-tint: rgb(255 255 255 / 34%);
