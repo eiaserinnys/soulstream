@@ -33,7 +33,7 @@ export function createAttachmentEndpoints({
   authFetch,
   authHeaders,
   readJson,
-}: ApiRequestContext) {
+}: ApiRequestContext & { authHeaders: () => Record<string, string> }) {
   const readBoundedAttachmentText = async (
     url: string,
     signal?: AbortSignal,

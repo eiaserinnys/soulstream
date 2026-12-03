@@ -7,7 +7,6 @@ import { translate } from '../i18n/appI18n';
 
 export interface ApiRequestContext {
   base: string;
-  authHeaders: () => Record<string, string>;
   authFetch: (
     input: string,
     init?: RequestInit,
