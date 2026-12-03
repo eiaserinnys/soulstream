@@ -13,6 +13,7 @@ import type { ReviewState } from "@soulstream/wire-schema/session-review";
 import type { EventRecord } from "./api-types";
 import type {
   LastChatMessage,
+  LastActivity,
   PendingAttention,
   SessionNotice,
 } from "@soulstream/wire-schema/session-feed-contract";
@@ -93,6 +94,7 @@ export interface SessionSummary extends AgentProfile, UserProfile {
   clientId?: string;
   /** 마지막 readable-event의 메시지 정보 */
   lastMessage?: LastMessage;
+  lastActivity?: LastActivity | null;
   /** Durable compact projection used while detail chat is not mounted. */
   pendingAttentions?: readonly PendingAttention[];
   attentionRevision?: number;

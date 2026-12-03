@@ -116,6 +116,8 @@ export function serializeSessionRow(
     lastMessage: normalizeLastChatMessage(
       firstDefined(row, "last_message", "lastMessage"),
     ),
+    lastActivity: options.registry?.sessionCache.findSession(String(firstNonNullish(row, "session_id", "agent_session_id", "agentSessionId", "sessionId") ?? ""))?.payload.last_activity
+      ?? firstDefined(row, "last_activity", "lastActivity") ?? null,
     clientId: firstDefined(row, "client_id", "clientId"),
     metadata: row.metadata,
     persistentReport: reportProjection(row),

@@ -168,12 +168,13 @@ export class CardControlPlaneService {
   async getCard(cardId: string, allowedFolderIds: readonly string[] | null = null) {
     const card=await this.repo.getCard(cardId);
     if (!card) return null;
-    const [reports,questions,comments,sessions,notes,nowHistory,statusHistory]=await Promise.all([
+    const [reports,questions,comments,sessions,descendantSessions,notes,nowHistory,statusHistory]=await Promise.all([
       this.repo.listReports(cardId),this.repo.listQuestions(cardId),this.repo.listComments(cardId),this.repo.listSessions(cardId),
+      this.repo.listDescendantSessions(cardId),
       this.repo.listAllCardNotes(cardId),this.repo.listCardNowHistory(cardId),
       this.repo.listCardStatusHistory(cardId),
     ]);
-    return { card:(await this.repo.projectCards([card],allowedFolderIds))[0]!,reports,questions,comments,sessions,notes,nowHistory,statusHistory };
+    return { card:(await this.repo.projectCards([card],allowedFolderIds))[0]!,reports,questions,comments,sessions,descendantSessions,notes,nowHistory,statusHistory };
   }
   async getCardSessionMessages(cardId: string, query?: CardSessionMessagesQuery) {
     const detail=await this.getCard(cardId);

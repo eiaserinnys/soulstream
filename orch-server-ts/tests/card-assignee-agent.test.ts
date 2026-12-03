@@ -1,6 +1,7 @@
 import Fastify from "fastify";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InMemoryNodeRegistry } from "../src/node/registry.js";
+import { PerNodeSessionCache } from "../src/node/session_cache.js";
 import { registerCardRoutes } from "../src/cards/card_routes.js";
 import { createCardAssigneeAgentEnricher } from "../src/cards/card_assignee_agent.js";
 import type { FolderRouteOptions } from "../src/folders/folder_routes.js";
@@ -20,6 +21,7 @@ const node = {
   modelPresets: [{ id: "opus", label: "Opus 4.6", backend: "anthropic" }],
 };
 const registry = {
+  sessionCache: new PerNodeSessionCache(),
   getConnectedNode: (nodeId: string) => nodeId === "node-1" ? node : undefined,
   listConnectedNodes: () => [node],
   getConnectedNodeAdvertised: (nodeId: string) => nodeId === "node-1" ? node : undefined,
@@ -99,11 +101,11 @@ const sessionRow = {
   updated_at: createdAt,
 };
 
-function setup() {
+function setup(rows?: Record<string, unknown>[], descendants: Record<string, unknown>[] = []) {
   const loadSessions = vi.fn(async (sessionIds: readonly string[]) =>
-    sessionIds.includes("session-1")
+    rows ?? (sessionIds.includes("session-1")
       ? [{ session_id: "session-1", node_id: "node-1", agent_id: "roselin", model_preset: "opus" }]
-      : []);
+      : []));
   const enricher = createCardAssigneeAgentEnricher({
     loadSessions,
     serializeSessions: (rows) => rows.map((row) => serializeSessionRow(row, {
@@ -118,6 +120,7 @@ function setup() {
     questions: [],
     comments: [],
     sessions: [sessionRow],
+    descendantSessions: descendants,
     notes: [],
     nowHistory: [],
   };
@@ -139,6 +142,32 @@ function setup() {
 }
 
 describe("card assignee agent display", () => {
+  it("includes cached or stored last activity on linked and descendant sessions", async () => {
+    const stored = { type: "assistant_message", preview: `  마지막\n  글 ${"가".repeat(170)}`, timestamp: "2026-11-19T00:00:00.000Z" };
+    const row = (session_id: string, last_message: unknown) => ({ session_id, node_id: "node-1", agent_id: "roselin", last_message });
+    const { app, service } = setup([
+      row("session-1", stored), row("cached", stored), row("empty", null), row("child", stored),
+    ], [{ ...sessionRow, session_id: "child", card_id: null, caller_session_id: "session-1" }]);
+    service.getCard.mockResolvedValueOnce({
+      card: sessionCard, reports: [], questions: [], comments: [], notes: [], nowHistory: [],
+      sessions: [sessionRow, { ...sessionRow, session_id: "cached" }, { ...sessionRow, session_id: "empty" }],
+      descendantSessions: [{ ...sessionRow, session_id: "child", card_id: null, caller_session_id: "session-1" }],
+    });
+    registry.sessionCache.upsertFromSessionCreated({ nodeId: "node-1", connectionId: "test", nowMs: Date.now(), message: { agentSessionId: "cached" } });
+    const cached = { kind: "thinking" as const, text: "생각 중", at: "2026-11-19T00:00:01.000Z" };
+    registry.sessionCache.patchLastActivity("cached", cached);
+    try {
+      const response = await app.inject("/api/cards/card-session");
+      expect(response.statusCode).toBe(200);
+      const body = response.json();
+      const fallback = { kind: "text", text: `마지막 글 ${"가".repeat(154)}`, at: stored.timestamp };
+      expect(body.sessions.map((session: { lastActivity: unknown }) => session.lastActivity)).toEqual([fallback, cached, null]);
+      expect(body.descendantSessions[0].lastActivity).toEqual(fallback);
+    } finally {
+      registry.sessionCache.deleteFromSessionDeleted({ message: { agentSessionId: "cached" } });
+    }
+  });
+
   it("fills the session assignee from its session and the agent assignee from the card", async () => {
     const { app, loadSessions } = setup();
     const response = await app.inject("/api/cards");
