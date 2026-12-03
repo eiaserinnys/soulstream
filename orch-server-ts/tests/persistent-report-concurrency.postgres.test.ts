@@ -61,10 +61,11 @@ describe("PAS report commit and lock ordering on production schema", () => {
       VALUES(${id},${id},'test-node','roselin','running',${sql.json([{type:"persistent_session",value:{enabled:true}}])})`;
     const cards = new CardControlPlaneService(adapted, audit, undefined, undefined, publish);
     const created = await cards.createCard({
-      actorKind: "agent", actorSessionId: id, folderId: id, title: "묶인 카드", request: "",
+      ...human, folderId: id, title: "묶인 카드", request: "",
       assignee: { kind: "session", sessionId: id },
     });
     const cardId = created.operation.target_id;
+    await sql`UPDATE cards SET created_session_id=${id} WHERE id=${cardId}`;
     const reports = new PersistentReportService(adapted, publish);
     await cards.setCardStatus({ ...human, cardId, status: "review" });
     return { cardId, reports };
