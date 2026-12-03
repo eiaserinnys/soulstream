@@ -103,6 +103,7 @@ describe('card detail question actions', () => {
     .find(node => (node.getAttribute('aria-label') ?? node.textContent) === name)!;
   const choice = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('button')]
     .find(node => node.textContent?.startsWith(label))!;
+  const unfold = async () => act(() => container.querySelector<HTMLButtonElement>('[data-card-instruct]')!.click());
   const type = async (value: string) => {
     const input = textarea();
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, value);
@@ -133,6 +134,7 @@ describe('card detail question actions', () => {
     await act(async () => { choice('파일로 옮기기').click(); await Promise.resolve(); });
     expect(mutate).toHaveBeenCalledWith('inherit', '/questions/q/answer', { mode: 'choice', option: '파일로 옮기기' },"POST",expect.any(Function));
     expect(container.querySelector('.v3-card-target-notice')?.textContent).toContain('덧붙이기: 파일로 옮기기');
+    await unfold();
     expect(textarea().getAttribute('placeholder')).toBe('덧붙일 말');
     await type('옮긴 뒤 알려 주세요');
     await send();
@@ -142,6 +144,9 @@ describe('card detail question actions', () => {
   it('sends the open question composer as a text answer', async () => {
     await render([question]);
     expect(container.querySelector('.v3-card-question-title')?.textContent).toBe(question.title);
+    expect(container.querySelector('textarea')).toBeNull();
+    await act(() => exact('다르게 답하기').click());
+    expect(exact('다르게 답하기')).toBeUndefined();
     expect(textarea().getAttribute('placeholder')).toBe('다르게 답하기');
     await type('파일로 옮기기만 빼고 진행');
     await send();

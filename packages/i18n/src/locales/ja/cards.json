@@ -88,6 +88,8 @@
   "clear": "解除",
   "askBack": "聞き返す",
   "sent": "送信しました。",
+  "agentWorking": "エージェントが作業中",
+  "sessionResumeNeeded": "セッションの再開が必要です",
   "viewInComments": "作業履歴で見る",
   "followUpPlaceholder": "質問を入力",
   "appendPlaceholder": "追記を入力",

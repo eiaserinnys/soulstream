@@ -49,6 +49,7 @@ export type CardQuestionHandlers={onAskBack(question:CardQuestion):void;onAnswer
 type CardTimelineProps = {
  commentsOnly?:boolean;
  questionHandlers?:CardQuestionHandlers;
+ composerVisible?:boolean;
  initialImage?:{src:string;alt:string};
  card:CardRow;detail?:CardDetail;portraitUrl:string|null;userPortraitUrl?:string|null;
  onAnswer(questionId:string,answer:string):boolean|void|Promise<boolean|void>;pending:boolean;
@@ -71,9 +72,9 @@ const MemoTimeline=memo(CardTimelineBody,(a,b)=>{
  const sameCard=x.id===y.id&&x.title===y.title&&x.request===y.request&&x.createdAt===y.createdAt&&x.attachments===y.attachments&&x.now===y.now&&itemTitles(x.items)===itemTitles(y.items);
  const d=a.detail,e=b.detail;
  const sameDetail=d===e||Boolean(d&&e&&itemTitles(d.card.items)===itemTitles(e.card.items)&&d.reports===e.reports&&d.questions===e.questions&&d.sessions===e.sessions&&d.comments===e.comments&&d.notes===e.notes&&d.nowHistory===e.nowHistory&&d.statusHistory===e.statusHistory&&d.progress===e.progress);
- return sameCard&&sameDetail&&a.portraitUrl===b.portraitUrl&&a.userPortraitUrl===b.userPortraitUrl&&a.pending===b.pending&&a.commentsOnly===b.commentsOnly&&a.initialImage===b.initialImage&&Boolean(a.questionHandlers)===Boolean(b.questionHandlers);
+ return sameCard&&sameDetail&&a.portraitUrl===b.portraitUrl&&a.userPortraitUrl===b.userPortraitUrl&&a.pending===b.pending&&a.composerVisible===b.composerVisible&&a.commentsOnly===b.commentsOnly&&a.initialImage===b.initialImage&&Boolean(a.questionHandlers)===Boolean(b.questionHandlers);
 });
-function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pending,initialImage,commentsOnly=false,questionHandlers,internalLinkClick}:CardTimelineProps & {internalLinkClick:React.MouseEventHandler<HTMLAnchorElement>}) {
+function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pending,initialImage,commentsOnly=false,composerVisible=false,questionHandlers,internalLinkClick}:CardTimelineProps & {internalLinkClick:React.MouseEventHandler<HTMLAnchorElement>}) {
  const {t,i18n}=useTranslation();
  const {chatTypographyStyle}=useChatTypography();
  const timeline=useRef<HTMLDivElement>(null);
@@ -188,7 +189,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
       {view.title?<h3 className="v3-card-question-title">{view.title}</h3>:null}
       <CardQuestionBody view={view} portraitUrl={portraitUrl} userPortraitUrl={userPortraitUrl} pending={pending} layout="columns" onChoose={label=>onAnswer(q.id,label)}/>
       {withdrawn&&q.withdrawalReason?<p className="v3-card-question-withdrawal">{q.withdrawalReason}</p>:null}
-      <CardQuestionActions view={view} pending={pending} onAnswerFreely={()=>questionHandlers.onAnswerFreely(q)} onAskBack={()=>questionHandlers.onAskBack(q)} onDone={()=>onAnswer(q.id,"했어" /* i18n-ignore: 부탁을 마쳤음을 나타내는 응답 값. */)} composerVisible/>
+      <CardQuestionActions view={view} pending={pending} onAnswerFreely={()=>questionHandlers.onAnswerFreely(q)} onAskBack={()=>questionHandlers.onAskBack(q)} onDone={()=>onAnswer(q.id,"했어" /* i18n-ignore: 부탁을 마쳤음을 나타내는 응답 값. */)} composerVisible={composerVisible}/>
      </div>},
      ...(q.answer?[{id:`a-${q.id}`,at:q.answeredAt??q.askedAt,kind:"answer" as const,role:"user" as const,body:<MarkdownContent content={answerMarkdown} onImageClick={(src:string,alt:string,trigger?:HTMLElement)=>openMarkdownImage(src,alt,answerReferences,trigger)} sourceLinkComponent={answerLink}/>}]:[]),
     ];
@@ -225,7 +226,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   const ids=item.kind==="request"?["request"]:item.kind==="comments"?item.comments.map(comment=>comment.id):item.kind==="report"?[item.report.id]:[`q-${item.question.id}`,`a-${item.question.id}`];
   return ids.flatMap(id=>byId.get(id)??[]);
  });
- },[card,detail,commentsOnly,expanded,overflowingPreviews,pending,onAnswer,openImage,openReference,origin,internalLinkClick,questionHandlers,t]);
+ },[card,detail,commentsOnly,expanded,overflowingPreviews,pending,onAnswer,openImage,openReference,origin,internalLinkClick,questionHandlers,composerVisible,t]);
  const toggle=(id:string)=>setExpanded(current=>{const next=new Set(current);if(next.has(id))next.delete(id);else next.add(id);return next;});
  const viewerStatuses:Record<string,CardAttachmentStatus>={};
  for(const [key,status] of Object.entries(attachmentStates)){

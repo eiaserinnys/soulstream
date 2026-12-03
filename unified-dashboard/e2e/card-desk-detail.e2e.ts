@@ -81,7 +81,7 @@ test("card detail drops the now panel and completes from the header button", asy
   const request = page.waitForRequest(r => r.method() === "POST" && r.url().endsWith(`/api/cards/${value.id}/status`));
   await actions.getByRole("button", { name: "완료", exact: true }).click();
   await request;
-  expect(statuses).toEqual([expect.objectContaining({ status: "done" })]);
+  await expect.poll(() => statuses).toEqual([expect.objectContaining({ status: "done" })]);
 });
 
 test("work history has no check item list while the items tab keeps its rows", async ({ page }) => {

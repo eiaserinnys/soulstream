@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { SessionFilesPane } from "./SessionFilesPanel";
 import { useSessionFilesToggle } from "./use-session-files-toggle";
 import { CardDetailPane } from "./CardDetailPane";
+import type { CardEscapeLayer } from "./CardDecideState";
 import { WorkspaceSessionColumn } from "./WorkspaceSessionColumn";
 import { DragHandle } from "@seosoyoung/soul-ui";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
@@ -27,6 +28,7 @@ export function CardWorkspace({cardId,folders,onClose,onCloseChat,onOpenSession,
  const closeDetail=useCallback(()=>detailCallbacks.current.onClose(),[]);
  const openDetailSession=useCallback< ComponentProps<typeof CardDetailPane>["onOpenSession"]>((session,selection)=>{setChosenSession({cardId:detailCallbacks.current.cardId,sessionId:session.agentSessionId});detailCallbacks.current.onOpenSession(session,selection);},[]);
  const changeSample=useCallback<NonNullable<ComponentProps<typeof CardDetailPane>["onSampleChange"]>>(update=>detailCallbacks.current.onSampleChange?.(update),[]);
+ const composerLayer=useRef<CardEscapeLayer>(null);
  const files=useSessionFilesToggle();
  const storedDetail=useCardStore(s=>s.details[cardId]);
  const cardDetail=sampleDetail??storedDetail;
@@ -71,7 +73,7 @@ export function CardWorkspace({cardId,folders,onClose,onCloseChat,onOpenSession,
   if(next!==undefined)update(next);
  };
  const panes=<>
-  <div className={files.open && activeCardSession ? "v3-files-detail-hidden" : "v3-files-detail-visible"}><CardDetailPane cardId={cardId} folders={folders} onClose={closeDetail} onOpenSession={openDetailSession} initialSessionId={initialSessionId} sampleDetail={sampleDetail} sampleExecution={sampleExecution} onSampleChange={onSampleChange?changeSample:undefined}/></div>
+  <div className={files.open && activeCardSession ? "v3-files-detail-hidden" : "v3-files-detail-visible"}><CardDetailPane cardId={cardId} folders={folders} onClose={closeDetail} onOpenSession={openDetailSession} initialSessionId={initialSessionId} sampleDetail={sampleDetail} sampleExecution={sampleExecution} onSampleChange={onSampleChange?changeSample:undefined} escapeRef={composerLayer}/></div>
   {files.open && activeCardSession && <SessionFilesPane sessionId={activeCardSession.agentSessionId} storeScope={chat.storeScope} onClose={files.close} scrollTop={files.readScroll(activeCardSession.agentSessionId)} onScroll={position=>files.saveScroll(activeCardSession.agentSessionId,position)} initiallyExpanded={files.readExpanded(activeCardSession.agentSessionId)} onExpandedChange={value=>files.saveExpanded(activeCardSession.agentSessionId,value)} initiallySessionOpen={files.readSection(activeCardSession.agentSessionId, "session")} initiallyOtherOpen={files.readSection(activeCardSession.agentSessionId, "other")} onSectionChange={(section,value)=>files.saveSection(activeCardSession.agentSessionId,section,value)}/>}
   <WorkspaceSessionColumn cardChat cardSessionCount={cardSessionCount} filesOpen={files.open} onToggleFiles={files.toggle} {...chat} activeSession={activeCardSession} onClose={mobileMode?onCloseChat:undefined} chatClassName="" chatTestId="v3-card-session-chat" resizeClassName="v3-workspace-divider" resizeTestId="v3-card-workspace-divider" onResize={delta=>drag(delta,"middle")} onResizeKeyDown={event=>key(event,"middle")}
    separatorAria={{"aria-valuenow":resolved.cardWidth,"aria-valuemin":resolved.minimum,"aria-valuemax":resolved.totalWidth-resolved.gap-resolved.minimum,"aria-valuetext":t("cards.splitWidths", {card:Math.round(resolved.cardWidth),chat:Math.round(resolved.chatWidth)})}}/>
@@ -79,7 +81,7 @@ export function CardWorkspace({cardId,folders,onClose,onCloseChat,onOpenSession,
  const content=<div className="v3-workspace-scrim is-chat-open" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}
   onKeyDown={event=>{
    if(event.defaultPrevented)return;
-   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();onClose();}
+   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(!composerLayer.current?.dismiss())onClose();}
    if(event.key==='Tab'){
     const nodes=[...workspace.current!.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex="0"]')].filter(node=>node.getClientRects().length);
     const first=nodes[0],last=nodes.at(-1);

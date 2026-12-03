@@ -88,6 +88,8 @@
   "clear": "清除",
   "askBack": "追问",
   "sent": "已发送。",
+  "agentWorking": "代理正在工作",
+  "sessionResumeNeeded": "需要恢复会话",
   "viewInComments": "在工作记录中查看",
   "followUpPlaceholder": "输入要问的问题",
   "appendPlaceholder": "输入补充内容",
