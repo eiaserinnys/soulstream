@@ -20,7 +20,7 @@ const SEQUENCE_BUDGET_MS = 170_000;
 const DESCRIPTION = "소울스트림 도구 사슬을 한 번에 차례로 실행합니다. 첫 실패나 반영 불명에서 멈추고 단계별 결과를 돌려줍니다. "
   + `steps는 1~10개의 {id, tool, args}이고 tool은 ${STEP_TOOLS.join(", ")} 가운데 하나입니다. `
   + "seal_spec args는 {spec}, haniel_approve args는 {deploy_id, expect_head(머지 SHA 40자리), pr_repo, pr}입니다. "
-  + "카드 단계가 있으면 card_id와 마지막으로 본 card_version을 주고, 단계 args에는 card_id, expected_version, caller_session_id를 넣지 않습니다. "
+  + "카드 단계가 있으면 card_id와 마지막으로 본 card_version을 주고, 그 단계 args에는 card_id, expected_version을 넣지 않습니다. 어느 단계 args에도 caller_session_id를 넣지 않습니다. "
   + "뒤 단계는 {{steps.<id>.<경로>}}로 앞 결과를 씁니다(예: {{steps.wt.worktreeId}}). "
   + "실패하면 retry_steps와 새 card_version으로 다시 보냅니다. 이 도구를 허용하면 단계 목록의 도구도 허용하는 셈입니다.";
 
@@ -60,6 +60,10 @@ async function runToolSequence(
   extra: { signal: AbortSignal },
 ): Promise<CallToolResult> {
   const deadline = Date.now() + (runtime.toolSequenceBudgetMs ?? SEQUENCE_BUDGET_MS);
+  const callerSessionId = resolveEffectiveCallerSessionId(input.caller_session_id);
+  for (const step of input.steps) {
+    if (callerSessionId !== undefined && step.args.caller_session_id === callerSessionId) delete step.args.caller_session_id;
+  }
   const issues = sequenceIssues(input);
   if (issues.length > 0) {
     return errorResult(`SEQUENCE_INVALID: 아무 단계도 돌리지 않았습니다. ${issues.join("; ")}`, { code: "SEQUENCE_INVALID", details: { issues } });
@@ -68,7 +72,7 @@ async function runToolSequence(
     runtime,
     tools,
     cardId: input.card_id,
-    callerSessionId: resolveEffectiveCallerSessionId(input.caller_session_id),
+    callerSessionId,
     sequenceId: randomUUID(),
     limit: () => ({ remainingMs: Math.max(deadline - Date.now(), 0), extra }),
   };
