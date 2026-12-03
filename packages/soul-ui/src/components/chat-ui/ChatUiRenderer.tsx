@@ -37,7 +37,13 @@ export function ChatUiRenderer({ doc, state, onSet, onAction, presentation = 'de
   const visibleNodes = (items: Node[]): Node[] => items.filter(node => isNodeVisible(doc, state, node)).flatMap(node => node.kind === 'group' ? [node, ...visibleNodes(node.children)] : [node]);
   const entitySources = new Set(visibleNodes(doc.body).flatMap(node => node.kind === 'entity' && openEntities[node.id] && node.source ? [node.source] : []));
   const bottomSources = remainingSources.filter(key => !entitySources.has(key));
-  const nodes = (items: Node[], inline = false): ReactNode => {
+  const isButtonOnly = (node: Node): boolean => {
+    if (node.kind !== 'button') return false;
+    if (node.action.type !== 'open_source' || !openSources[node.id]) return true;
+    const source = doc.sources[node.action.source];
+    return source.type !== 'assumption' || !source.note;
+  };
+  const nodes = (items: Node[], inline = false, root = false): ReactNode => {
     const visible = items.filter(node => isNodeVisible(doc, state, node));
     return <>{visible.map(node => {
     const body = (): ReactNode => {
@@ -48,7 +54,11 @@ export function ChatUiRenderer({ doc, state, onSet, onAction, presentation = 'de
         }
         case 'text': return <p>{node.emphasis === 'strong' ? <strong>{renderParts(doc, state, node.parts, t)}</strong> : renderParts(doc, state, node.parts, t)}</p>;
         case 'caption': return <p className="chat-ui-meta">{renderParts(doc, state, node.parts, t)}</p>;
-        case 'group': return <div className={`chat-ui-group chat-ui-${node.layout}`}>{nodes(node.children, node.layout !== 'stack')}</div>;
+        case 'group': {
+          const children = node.children.filter(child => isNodeVisible(doc, state, child));
+          const buttonsOnly = children.length > 0 && children.every(isButtonOnly);
+          return <div className={`chat-ui-group chat-ui-${node.layout}${buttonsOnly ? ' chat-ui-group--buttons' : ''}`}>{nodes(node.children, node.layout !== 'stack')}</div>;
+        }
         case 'slider': {
           const field = doc.fields[node.field];
           if (field.type !== 'number') throw new Error('slider requires a number field');
@@ -72,7 +82,7 @@ export function ChatUiRenderer({ doc, state, onSet, onAction, presentation = 'de
         default: return <ChatUiDisplay node={node} doc={doc} state={state} sessionId={sessionId} imageUrl={imageUrl} />;
       }
     };
-    return <div key={node.id} className="chat-ui-node" data-chat-ui-node={node.id}>{body()}</div>;
+    return <div key={node.id} className={`chat-ui-node${root && isButtonOnly(node) ? ' chat-ui-node--button' : ''}`} data-chat-ui-node={node.id}>{body()}</div>;
     })}{inline && visible.map(node => {
       if (node.kind !== 'button' || node.action.type !== 'open_source' || !openSources[node.id]) return null;
       const source = doc.sources[node.action.source];
@@ -81,7 +91,7 @@ export function ChatUiRenderer({ doc, state, onSet, onAction, presentation = 'de
   };
   return <div className="chat-ui" data-slot="chat-ui">
     {doc.title && <h2>{doc.title}</h2>}
-    {nodes(doc.body)}
+    {nodes(doc.body, false, true)}
     {doc.assumptions.length > 0 && <p className="chat-ui-meta">{t("ui.chatUi.assumptions")} {doc.assumptions.join('; ')}</p>}
     {bottomSources.length > 0 && <div className="chat-ui-field chat-ui-meta">{bottomSources.map(key => <ChatUiSource key={key} source={doc.sources[key]} />)}</div>}
   </div>;

@@ -40,12 +40,12 @@ export const DeliveryFailureBlock = memo(function DeliveryFailureBlock({
       </div>
       <div className="mt-2 flex justify-end gap-2">
         {onRetry && (
-          <Button size="sm" variant="glass" className={buttonClassName} onClick={onRetry}>
+          <Button variant="glass" className={buttonClassName} onClick={onRetry}>
             {t("ui.chat.resend")}
           </Button>
         )}
         {onRestore && (
-          <Button size="sm" variant="glass" className={buttonClassName} onClick={onRestore}>
+          <Button variant="glass" className={buttonClassName} onClick={onRestore}>
             {t("ui.chat.restoreInput")}
           </Button>
         )}

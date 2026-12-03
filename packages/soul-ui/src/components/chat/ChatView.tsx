@@ -213,6 +213,7 @@ function ChatViewContent({
   const handlePendingRestore = useCallback((pending: PendingChatSend) => {
     if (activeSessionKey) {
       pendingSendActionsRef.current?.restore(activeSessionKey, pending);
+      generatedTextActionsRef.current?.focusInput?.();
     }
   }, [activeSessionKey]);
   const handleRetryDelivery = useCallback((message: { text: string; attachmentPaths: readonly string[] }) => {
@@ -223,6 +224,7 @@ function ChatViewContent({
   const handleRestoreDelivery = useCallback((text: string) => {
     if (activeSessionKey) {
       pendingSendActionsRef.current?.restoreDelivery(activeSessionKey, text);
+      generatedTextActionsRef.current?.focusInput?.();
     }
   }, [activeSessionKey]);
   const setFocusEventId = useChatStore((s) => s.setFocusEventId);
