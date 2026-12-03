@@ -40,6 +40,7 @@ CARD_DETAIL = (contrast("대상 밖 기존 결함: 공용 카드 상세 탭의 �
     + contrast("대상 밖 기존 결함: 확인 항목 번호의 기존 흐린 글자", ".v3-card-check-item-number")
     + contrast("대상 밖 기존 결함: packages/soul-ui 공용 Button 기본 변형(파란 바탕 흰 글)", '.v3-card-decide-row > [data-slot="button"]:first-child'))
 FAILED_LIST = ({"rule": "console-error", "selector": "console", "why": "의도한 목록 503 응답의 브라우저 기록"},)
+DIMMED_ARCHIVE = contrast("대상 밖 기존 결함: 보관 행의 흐린 노드와 모델 칩", ".v3-card-rail-row[data-dimmed] .v3-card-rail-chips")
 FOLDED_PROGRESS = ({"rule": "clipped-text", "selector": ".pas-rt-progress-preview",
                     "why": "의도한 접힘: 경과 본문은 세 줄 높이로 감추고 더 보기로 전문을 연다"},)
 CODE_HIGHLIGHT = contrast("대상 밖 기존 결함: packages/soul-ui globals.css의 공용 코드 블록 강조 색(채팅 MarkdownContent와 같은 팔레트)",
@@ -314,7 +315,7 @@ def scenario(probe):
     state("op16-dashboard", narrow_dashboard, [360], COVERED + CARD_DETAIL)
     state("op17-list-error", list_error, [1440], COVERED + CARD_DETAIL + FAILED_LIST)
     state("op17-list-error-drawer", list_error, [390], COVERED + DRAWER + CARD_DETAIL + FAILED_LIST)
-    state("op17-list-retry", list_retry, [1440], COVERED + CARD_DETAIL + FAILED_LIST)
-    state("op17-list-retry-drawer", list_retry, [390], COVERED + DRAWER + CARD_DETAIL + FAILED_LIST + contrast("대상 밖 기존 결함: 보관 행의 흐린 노드와 모델 칩", ".v3-card-rail-row[data-dimmed] .v3-card-rail-chips"))
+    state("op17-list-retry", list_retry, [1440], COVERED + CARD_DETAIL + FAILED_LIST + DIMMED_ARCHIVE)
+    state("op17-list-retry-drawer", list_retry, [390], COVERED + DRAWER + CARD_DETAIL + FAILED_LIST + DIMMED_ARCHIVE)
     state("op18-resize", window_resize, [1440], COVERED + CARD_DETAIL)
     state("detail-loading", detail_loading, [1440, 390], COVERED + CARD_DETAIL)
