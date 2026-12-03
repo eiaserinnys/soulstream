@@ -162,9 +162,12 @@ def failure(page, ctx, operation=None):
         expect(editor).to_have_value("카드 작업 이력 정리 방향: #2163에 합쳐 진행")
         return page.locator('[data-slot="chat-root"]').first
     if operation == "retry":
-        with page.expect_request("**/intervene"):
+        with page.expect_response("**/intervene"):
             retry.click()
         expect(pending).to_be_visible()
+        expect(pending.locator("div").first).to_have_css("opacity", "1")
+        page.evaluate("() => document.fonts.ready")
+        page.wait_for_timeout(300)
         assert len(fake.sends) == 2, fake.sends
     return pending
 
