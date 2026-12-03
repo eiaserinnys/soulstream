@@ -8,6 +8,7 @@ import type {
   AttachmentScope,
 } from "@soulstream/wire-schema/attachments";
 import {
+  effectiveMediaContentType,
   normalizedMimeType,
   parseSingleRange,
   previewInfo,
@@ -79,7 +80,7 @@ export type AttachmentReadRepository = {
 };
 
 export type AttachmentReadObjectStorage = {
-  readonly createPresignedGetUrl?: (input: { readonly storageKey: string; readonly expiresSeconds: number }) => Promise<string> | string;
+  readonly createPresignedGetUrl?: (input: { readonly storageKey: string; readonly expiresSeconds: number; readonly responseContentType?: string; readonly responseContentDisposition?: string }) => Promise<string> | string;
   readonly putObject?: (input: { readonly storageKey: string; readonly mimeType: string; readonly byteSize: number; readonly checksumSha256: string; readonly body: Uint8Array }) => Promise<void>;
   readonly openObject: (input: {
     readonly storageKey: string;
@@ -123,6 +124,7 @@ type AttachmentContentInput = {
 };
 
 export type AttachmentReadService = {
+  readonly playback: (actor: AttachmentReadActor, id: string, context: AttachmentReadContext) => Promise<{ url: string; expires_at: string } | null>;
   readonly metadata: (
     actor: AttachmentReadActor,
     id: string,
@@ -182,6 +184,18 @@ export function createAttachmentReadService(
   options: CreateAttachmentReadServiceOptions,
 ): AttachmentReadService {
   return {
+    async playback(actor, id, context) {
+      const asset = await getReadableAttachment(options.repository, id);
+      await authorize(options, actor, asset, context);
+      if (asset.uploadStatus !== "committed") throw notCommittedError();
+      const contentType = effectiveMediaContentType(asset);
+      if (contentType === null) throw new AttachmentReadError("ATTACHMENT_NOT_MEDIA", "Attachment is not playable media", 415);
+      const binding = await readAssetBinding(options.resolveReadStorage, asset);
+      if (!binding.storage.createPresignedGetUrl) return null;
+      const expires_at = new Date(Date.now() + 3600_000).toISOString();
+      const url = await binding.storage.createPresignedGetUrl({ storageKey: asset.storageKey, expiresSeconds: 3600, responseContentType: contentType, responseContentDisposition: "inline" });
+      return { url, expires_at };
+    },
     async metadata(actor, id, context) {
       const asset = await getReadableAttachment(options.repository, id);
       await authorize(options, actor, asset, context);
@@ -212,18 +226,7 @@ export function createAttachmentReadService(
         ? parseSingleRange(input.range, asset.byteSize)
         : undefined;
       if (range === null) throw rangeError(asset.byteSize);
-      const binding = await readBinding(options.resolveReadStorage);
-      if (
-        asset.storageEndpoint === null || asset.storageBucket === null ||
-        asset.storageEndpoint !== binding.location.endpoint ||
-        asset.storageBucket !== binding.location.bucket
-      ) {
-        throw new AttachmentReadError(
-          "ATTACHMENT_STORAGE_UNAVAILABLE",
-          "Attachment storage is unavailable",
-          503,
-        );
-      }
+      const binding = await readAssetBinding(options.resolveReadStorage, asset);
 
       const readContext = {
         attachmentId: id,
@@ -456,6 +459,14 @@ function projectMetadata(asset: AttachmentAssetRow): AttachmentMetadataResponse 
 
 function normalizeEmail(value: string): string {
   return value.trim().toLowerCase();
+}
+
+async function readAssetBinding(resolve: CreateAttachmentReadServiceOptions["resolveReadStorage"], asset: AttachmentAssetRow): Promise<AttachmentReadStorageBinding> {
+  const binding = await readBinding(resolve);
+  if (asset.storageEndpoint === null || asset.storageBucket === null || asset.storageEndpoint !== binding.location.endpoint || asset.storageBucket !== binding.location.bucket) {
+    throw new AttachmentReadError("ATTACHMENT_STORAGE_UNAVAILABLE", "Attachment storage is unavailable", 503);
+  }
+  return binding;
 }
 
 async function readBinding(

@@ -7,6 +7,7 @@ import { translate } from '../i18n/appI18n';
 
 export interface ApiRequestContext {
   base: string;
+  authHeaders: () => Record<string, string>;
   authFetch: (
     input: string,
     init?: RequestInit,
@@ -45,6 +46,11 @@ export function createApiRequestContext(
   const authPinned = Boolean(pinnedScope)
     || Object.prototype.hasOwnProperty.call(options, 'authToken');
   const pinnedAuthToken = pinnedScope?.jwt ?? options.authToken ?? null;
+
+  function authHeaders(): Record<string, string> {
+    const jwt = authPinned ? pinnedAuthToken : captureAuthScope().jwt;
+    return jwt ? { Authorization: `Bearer ${jwt}` } : {};
+  }
 
   async function authFetch(
     input: string,
@@ -89,7 +95,7 @@ export function createApiRequestContext(
     return res.json() as Promise<T>;
   }
 
-  return { base, authFetch, readJson, requireOk, buildQuery };
+  return { base, authFetch, authHeaders, readJson, requireOk, buildQuery };
 }
 
 function buildQuery(params?: Record<string, unknown>): string {

@@ -49,7 +49,7 @@ export function attachmentMediaFormat(
 export function attachmentMediaSourceUrl(item: ChatAttachmentItem): string | null {
   if (item.previewUrl) return item.previewUrl;
   if (item.source.kind === "asset") {
-    return attachmentContentUrl(item.source.attachmentId, item.source.context, false);
+    return attachmentContentUrl(item.source.attachmentId, item.source.context, false).replace("/content?", "/playback?");
   }
   if (item.source.kind === "legacy") {
     return contextualLegacyUrl(item.source.nodeId, item.source.path, item.source.context, false);
