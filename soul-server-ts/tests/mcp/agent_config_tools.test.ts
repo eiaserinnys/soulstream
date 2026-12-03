@@ -4,7 +4,7 @@ import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { AgentConfigService } from "../../src/agent_config_service.js";
 import { AgentRegistry } from "../../src/agent_registry.js";
@@ -160,7 +160,7 @@ describe("local agent profile patch tools", () => {
 });
 
 describe("central MCP agent bindings", () => {
-  it("shows effective binding and rejects local binding edits", async () => {
+  it("shows, plans and forwards central binding edits", async () => {
     const { McpConfigService } = await import("../../src/mcp_config_service.js");
     const dir = makeTempDirSync("agent-central-");
     const agentsConfigPath = path.join(dir, "agents.yaml");
@@ -169,7 +169,12 @@ describe("central MCP agent bindings", () => {
     const mcpConfigService = new McpConfigService({ agentsConfigPath, modePath: path.join(dir, "marker.json") });
     const snapshot = { registry: { servers: [] }, profiles: { profiles: [{ id: "central" }] }, agent_bindings: { agent: "central" } };
     await mcpConfigService.applyCentralSync({ revision: 5, runtime: snapshot, display: snapshot });
-    const runtime = { agentsConfigPath, agentRegistry: registry, mcpConfigService } as unknown as McpRuntime;
+    const calls: any[] = [];
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      calls.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify({ content: [{ type: "text", text: "ok" }], structuredContent: { status: 200, body: { current_revision: 6, bindings: [] } } }), { status: 200 });
+    });
+    const runtime = { agentsConfigPath, agentRegistry: registry, mcpConfigService, nodeId: "node", orch: { baseUrl: "http://orch", headers: {} } } as unknown as McpRuntime;
     const server = new McpServer({ name: "central-test", version: "1" });
     const client = new Client({ name: "central-client", version: "1" });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -178,11 +183,17 @@ describe("central MCP agent bindings", () => {
       await server.connect(serverTransport); await client.connect(clientTransport);
       const get = await client.callTool({ name: "get_agents_config", arguments: {} });
       expect(get.structuredContent).toMatchObject({ agents: [{ id: "agent", mcp_profile: "central" }], mcp_config: { mode: "central", revision: 5 } });
-      for (const name of ["set_agent_mcp_profile", "plan_agent_mcp_profile_update"]) {
-        const result = await client.callTool({ name, arguments: { agent_id: "agent", mcp_profile: "local" } });
-        expect(result.isError).toBe(true);
-        expect(result.structuredContent).toMatchObject({ code: "MCP_CENTRAL_MODE", error: "중앙 설정을 쓰는 노드입니다. 대시보드 설정 > 에이전트 > MCP에서 바꿉니다." });
+      const plan = await client.callTool({ name: "plan_agent_mcp_profile_update", arguments: { agent_id: "agent", mcp_profile: "local" } });
+      expect(plan.structuredContent).toMatchObject({ ok: true, mode: "central", agent_id: "agent", current: "central", proposed: "local", changed: true });
+      expect(calls).toHaveLength(0);
+      for (const mcp_profile of ["local", null]) {
+        const result = await client.callTool({ name: "set_agent_mcp_profile", arguments: { agent_id: "agent", mcp_profile } });
+        expect(result.structuredContent).toMatchObject({ ok: true, mode: "central", agent_id: "agent", mcp_profile, current_revision: 6 });
+        expect(calls.at(-1).args).toEqual({ method: "PUT", path: "/api/mcp/agents/agent", body: { node_ids: ["node"], mcp_profile_id: mcp_profile } });
       }
-    } finally { await client.close(); await server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+      const updated = await client.callTool({ name: "update_agent_profile", arguments: { profile: { id: "agent", mcp_profile: "local" } } });
+      expect(updated.isError).not.toBe(true);
+      expect(calls.at(-1).args).toEqual({ method: "PUT", path: "/api/mcp/agents/agent", body: { node_ids: ["node"], mcp_profile_id: "local" } });
+    } finally { fetchMock.mockRestore(); await client.close(); await server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
   });
 });

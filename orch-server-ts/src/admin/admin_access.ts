@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 
 export type AdminAccessProvider = {
+  agentActor?: (request: FastifyRequest) => Promise<string | null> | string | null;
   currentEmail: (
     request: FastifyRequest,
   ) => Promise<string | null | undefined> | string | null | undefined;
@@ -12,6 +13,8 @@ export async function requireAdmin(
   reply: FastifyReply,
   provider: AdminAccessProvider,
 ): Promise<string | undefined> {
+  const actor = await provider.agentActor?.(request);
+  if (actor) return actor;
   const email = normalizedEmail(await provider.currentEmail(request));
   if (!email) {
     reply.code(401).send({ detail: "Authentication required" });

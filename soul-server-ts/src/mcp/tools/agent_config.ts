@@ -15,6 +15,7 @@ import { AgentAtomContextSchema, AgentProfilePatchSchema } from "@soulstream/age
 import { McpConfigService } from "../../mcp_config_service.js";
 import { errorResult, jsonResult } from "@soulstream/mcp-contract";
 import type { McpRuntime } from "../runtime.js";
+import { setCentralAgentBinding } from "./central_agent_binding.js";
 
 export function registerAgentConfigTools(
   server: McpServer,
@@ -210,8 +211,10 @@ export function registerAgentConfigTools(
     }) => {
       try {
         const includeTextDiffValue = include_text_diff ?? includeTextDiff ?? true;
+        const central = mcpConfig.configStatus().mode === "central" && profile.mcp_profile !== undefined;
+        const { mcp_profile, ...otherProfile } = profile;
         const updated = await agentConfig.replaceProfile(
-          profile,
+          central ? otherProfile : profile,
           create_if_missing ?? false,
           {
             includeTextDiff: includeTextDiffValue,
@@ -219,6 +222,10 @@ export function registerAgentConfigTools(
               expected_config_checksum ?? expectedConfigChecksum,
           },
         );
+        if (central) {
+          const binding = await setCentralAgentBinding(runtime, profile.id, mcp_profile ?? null);
+          if (binding.isError) return binding;
+        }
         return jsonResult({
           ok: true,
           config_path: runtime.agentsConfigPath,
@@ -247,7 +254,7 @@ export function registerAgentConfigTools(
     "plan_agent_mcp_profile_update",
     {
       description:
-        "agents.yaml 단일 agent.mcp_profile 참조 변경 계획을 생성한다. 파일은 쓰지 않는다.",
+        "에이전트 MCP 연결 변경을 계획한다. 중앙 모드는 중앙 스냅샷, 로컬 모드는 agents.yaml을 기준으로 하며 저장하지 않는다.",
       inputSchema: {
         agent_id: z.string().min(1),
         mcp_profile: z.string().min(1).nullable(),
@@ -256,8 +263,11 @@ export function registerAgentConfigTools(
       },
     },
     async ({ agent_id, mcp_profile, include_text_diff, includeTextDiff }) => {
-      if (mcpConfig.configStatus().mode === "central") return centralModeError();
       try {
+        if (mcpConfig.configStatus().mode === "central") {
+          const current = mcpConfig.centralAgentMcpProfileId(agent_id) ?? null;
+          return jsonResult({ ok: true, mode: "central", agent_id, current, proposed: mcp_profile, changed: current !== mcp_profile });
+        }
         const includeTextDiffValue = include_text_diff ?? includeTextDiff ?? false;
         const plan = await agentConfig.planSetAgentMcpProfile(
           agent_id,
@@ -286,7 +296,7 @@ export function registerAgentConfigTools(
     "set_agent_mcp_profile",
     {
       description:
-        "agents.yaml의 단일 agent.mcp_profile 참조를 설정하거나 null로 제거한다. registry/profile 파일 자체는 수정하지 않는다.",
+        "에이전트 MCP 연결을 설정하거나 null로 제거한다. 중앙 모드는 중앙 설정에, 로컬 모드는 agents.yaml에 저장한다.",
       inputSchema: {
         agent_id: z.string().min(1),
         mcp_profile: z.string().min(1).nullable(),
@@ -304,8 +314,8 @@ export function registerAgentConfigTools(
       expected_config_checksum,
       expectedConfigChecksum,
     }) => {
-      if (mcpConfig.configStatus().mode === "central") return centralModeError();
       try {
+        if (mcpConfig.configStatus().mode === "central") return await setCentralAgentBinding(runtime, agent_id, mcp_profile);
         const includeTextDiffValue = include_text_diff ?? includeTextDiff ?? true;
         const updated = await agentConfig.setAgentMcpProfile(
           agent_id,
@@ -415,8 +425,4 @@ export function registerAgentConfigTools(
       }
     },
   );
-}
-
-function centralModeError() {
-  return errorResult("중앙 설정을 쓰는 노드입니다. 대시보드 설정 > 에이전트 > MCP에서 바꿉니다.", { code: "MCP_CENTRAL_MODE" });
 }

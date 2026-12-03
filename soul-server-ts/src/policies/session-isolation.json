@@ -37,6 +37,9 @@
     "background_claude_tasks": {
       "category": "allow"
     },
+    "call_settings_api": {
+      "category": "deny"
+    },
     "batch_page_operations": {
       "category": "allow"
     },

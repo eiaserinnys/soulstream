@@ -77,3 +77,7 @@ Detailed engineering invariants, wire contracts, and operational runbooks live u
 - [Node and orchestrator wire contract](../../packages/wire-schema/src/README.md): JSON Schema (`upstream.schema.json`) and generated TypeScript definitions.
 - [Database schema and release safety](../../packages/db-schema/README.md): PostgreSQL DDL, migration checksums, and release executor state machine.
 - [Chrome extension](../../chrome-extension/README.md): Manifest V3 unpacked extension setup and API contract.
+
+## Agent access to settings and management
+
+Soulstream is an internal system for one director. Do not introduce admin-only restrictions for settings or management features, or block agents from MCP tools. Calls authenticated with the service credential and an agent session must be allowed. Agents use `call_settings_api` or dedicated tools rather than asking the director to operate the dashboard. Preserve the external login boundary for non-admin browser accounts, protection against exposing secrets, and restricted-session isolation.
