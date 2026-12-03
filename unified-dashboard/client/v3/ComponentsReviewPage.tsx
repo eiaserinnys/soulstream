@@ -59,10 +59,6 @@ import { V3ErrorNotice } from "./V3ErrorNotice";
 import { DashboardIconCapBareReviewSample } from "./DashboardIconCapBareReviewSample";
 import { ChatInputAccessoriesReviewSample, ChatUiMessageReviewSample } from "./ChatUiPartsReviewSample";
 import { ChatUiReviewSample } from './ChatUiReviewSample';
-import { PersistentReportReviewSample } from './PersistentReportReviewSample';
-import { PasReportThreadReviewSample } from './PasReportThreadReviewSample';
-import { MachineCloseReviewSample, type MachineCloseScene } from './MachineCloseReviewSample';
-import { CardQuestionPartsSample, CardQuestionReviewSample, type CardQuestionScene } from './CardQuestionReviewSample';
 import { PersistentSessionWeeklyUsageReviewSample } from './PersistentSessionWeeklyUsageReviewSample';
 import { ReportTimelineRow } from './ReportTimelineRow';
 import type { ReportTimelineRowLine, ReportTimelineRowStatus } from '../../../packages/wire-schema/src/persistent_report';
@@ -79,7 +75,6 @@ const sections = [
   { id: "rows", title: "목록 행", icon: Folder },
   { id: "heads", title: "머리·캡", icon: Layers },
   { id: "bubbles", title: "말풍선", icon: MessageSquare },
-  { id: "question", title: "카드 질문 장", icon: MessageSquare },
   { id: "input", title: "입력창", icon: SendHorizontal },
   { id: "controls", title: "선택·설정", icon: SquarePen },
   { id: "surfaces", title: "패널 표면", icon: SquarePen },
@@ -203,26 +198,6 @@ export function ComponentsReviewPage() {
     <p className="v3-components-label">PersistentSessionWeeklyUsage · Claude 계정 풀 · 가짜 요약</p>
     <ClaudePoolPasReviewSample availableCount={Number(sampleParams.get('count') ?? 2)} />
   </div>;
-  if (sampleParams.get('sample') === 'machine-close') return <div className="v3-detail-pane v3-detail-pane--inline">
-    <MachineCloseReviewSample scene={(sampleParams.get('scene') ?? 'deck') as MachineCloseScene} state={sampleParams.get('state') ?? 'normal'} />
-  </div>;
-  if (sampleParams.get('sample') === 'pas-report-thread') return <PasReportThreadReviewSample defaultOpen empty={sampleParams.get('empty') === '1'} />;
-  if (sampleParams.get('sample') === 'pas-card') return <div className="v3-detail-pane v3-detail-pane--inline"><p className="v3-components-label">PAS 카드 펼친 장</p><PersistentReportReviewSample cardPreview bubble before={sampleParams.get('before') === '1'} /></div>;
-  if (sampleParams.get('sample') === 'card-question') {
-    const scenes: CardQuestionScene[] = ['ga', 'na', 'da', 'ra', 'legacy'];
-    const requested = sampleParams.get('scene') as CardQuestionScene | null;
-    return <div className="v3-detail-pane v3-detail-pane--inline" data-testid="card-question-review">
-      <p className="v3-components-label">카드 질문 장 · {requested ?? 'ga'} · {sampleParams.get('surface') === 'card' ? '카드 상세' : 'PAS 판'}</p>
-      <CardQuestionReviewSample scene={requested && scenes.includes(requested) ? requested : 'ga'}
-        surface={sampleParams.get('surface') === 'card' ? 'card' : 'pas'}
-        bubble={sampleParams.get('bubble') !== '0'} narrow={sampleParams.get('narrow') === '1'} />
-    </div>;
-  }
-  const completionState = sampleParams.get('state');
-  if (sampleParams.get('sample') === 'pas-completion' && ['review', 'blocked', 'undo', 'undo-only'].includes(completionState ?? '')) {
-    return <div className="v3-detail-pane v3-detail-pane--inline"><p className="v3-components-label">PAS 완료·되돌리기 · {completionState}</p>
-      <PersistentReportReviewSample completionScenario={completionState as 'review' | 'blocked' | 'undo' | 'undo-only'} bubble={sampleParams.get('bubble') === '1'} /></div>;
-  }
   return <SessionMenuProvider sessions={[reviewSession]}
     onRename={async()=>open("세션 이름 변경")} onDelete={async()=>open("세션 삭제")}
     onMove={async(_id,target)=>open(`폴더 이동 · ${target.page.title}`)} onCreated={()=>open("세션 승계")}>
@@ -246,7 +221,7 @@ export function ComponentsReviewPage() {
             <Sample name="MobilePlannerTabs" state="360px"><MobilePlannerTabsReviewSample/></Sample>
             <p className="v3-components-label">CardWorkspace / CardDetailPane · 확인 항목·커멘트·세션·노트 탭 · 짧은·긴 대화 · 하단 입력창</p>
             <CardBoardSamples/>
-            <Sample name="CardNowPanel / CardCheckItems / CardNotes" state="실제 항목 상태 · 확인함 묶음 · 상황판 이력 · 노트 접기">
+            <Sample name="CardCheckItems / CardNotes" state="실제 항목 상태 · 확인함 묶음 · 노트 접기">
               <CardCheckItemsSamples/>
             </Sample>
             <Sample name="CardEvidenceStrip / CardTimelineDelegateMeta" state="작업 이력 · 증거 띠 · 확인됨 묶음 · 위임 이정표"><CardEvidenceSamples/></Sample>
@@ -377,17 +352,6 @@ export function ComponentsReviewPage() {
             <div className="v3-detail-section-head"><h3>말풍선과 첨부</h3></div>
             <Sample name="외부 발신자" state="기본과 원고"><ExternalSenderSamples presentation="default" /><ExternalSenderSamples presentation="manuscript" /></Sample>
             <Sample name="전달 실패 말풍선" state="긴 문장 · ??? · 전달됨"><DeliveryFailureSamples /></Sample>
-            <Sample name="PAS 카드 펼친 장" state="카드와 질문"><PersistentReportReviewSample cardPreview bubble /></Sample>
-            <Sample name="PAS 카드 완료" state="검수 대기 · 완료 버튼"><PersistentReportReviewSample completionScenario="review" bubble /></Sample>
-            <Sample name="PAS 막힘 카드" state="확인했어 유지"><PersistentReportReviewSample completionScenario="blocked" bubble /></Sample>
-            <Sample name="PAS 완료 되돌리기" state="완료 후 되돌리기 줄"><PersistentReportReviewSample completionScenario="undo" bubble /></Sample>
-            <Sample name="PAS 결재형 보고 창" state="긴 제목 · 질문 · 검수 · 막힘 · 진행 중 · 미뤄 둠"><PasReportThreadReviewSample /></Sample>
-            <Sample name="PAS 결재형 보고 창" state="빈 판"><PasReportThreadReviewSample empty /></Sample>
-            <Sample name="PAS 완료 되돌리기" state="마지막 장 완료 · 되돌리기 줄만"><PersistentReportReviewSample completionScenario="undo-only" bubble /></Sample>
-            <Sample name="PersistentReportDeck" state="기계 확인으로 끝남 · 볼 것"><MachineCloseReviewSample state="marks" /></Sample>
-            <Sample name="CardCheckItems" state="기계 · 눈 · 취향 등급과 판정 칩"><MachineCloseReviewSample scene="items" state="mixed" /></Sample>
-            <Sample name="PersistentReportDeck" state="PAS 보고 · 넘김 · 답 · 확인했어"><PersistentReportReviewSample /></Sample>
-            <Sample name="PersistentReportDeck" state="PAS 말풍선 · 1440"><PersistentReportReviewSample bubble /></Sample>
             <Sample name="CardTimeline / UserMessage / AssistantMessage" state="보고 · 이미지 확대 · 첨부 열기">
               <CardTimeline card={reviewCard} detail={{ ...reviewDetail, comments }} portraitUrl="/system-portrait.png" userPortraitUrl={null}
                 onAnswer={() => open("질문 응답")} pending={false}/>
@@ -466,22 +430,6 @@ export function ComponentsReviewPage() {
                 </CollapsibleCaption>
               </div>
             </Sample>
-          </section>
-          <section id="components-question" className="v3-detail-section">
-            <div className="v3-detail-section-head"><h3>카드 질문 장</h3></div>
-            <div className="v3-components-samples">
-            <Sample name="CardQuestionBlock / choice 단추 · InputRequestOptionContent" state="새 질문 · 권함 · 볼 것 · 글타래 · 기다림 · 받은 답 · 카드 부탁 했어"><CardQuestionPartsSample/></Sample>
-            <Sample name="PAS 질문 장" state="접힘 → 펼침 · 선택 답 · 다르게 답하기 · 되묻기"><CardQuestionReviewSample scene="ga" surface="pas" bubble/></Sample>
-            <Sample name="PAS 질문 장" state="받은 답 · 덧붙이기 · 대상 줄"><CardQuestionReviewSample scene="na" surface="pas" bubble/></Sample>
-            <Sample name="PAS 질문 장" state="고친 질문 · 답을 기다리는 중"><CardQuestionReviewSample scene="da" surface="pas" bubble/></Sample>
-            <Sample name="PAS 질문 장" state="카드 부탁 · 했어"><CardQuestionReviewSample scene="ra" surface="pas" bubble/></Sample>
-            <Sample name="PAS 질문 장" state="옛 질문 원문 전체"><CardQuestionReviewSample scene="legacy" surface="pas" bubble/></Sample>
-            <Sample name="카드 상세 질문 장" state="가 새 선택 질문 · 볼 것 · 권함"><CardQuestionReviewSample scene="ga" surface="card"/></Sample>
-            <Sample name="카드 상세 질문 장" state="나 받은 답 · 덧붙이기 대상 줄"><CardQuestionReviewSample scene="na" surface="card"/></Sample>
-            <Sample name="카드 상세 질문 장" state="바 고친 질문 · 글타래 · 기다림"><CardQuestionReviewSample scene="da" surface="card"/></Sample>
-            <Sample name="카드 상세 질문 장" state="라 카드 부탁 · 했어 · 되묻기"><CardQuestionReviewSample scene="ra" surface="card"/></Sample>
-            <Sample name="카드 상세 질문 장" state="마 옛 질문 원문 전체"><CardQuestionReviewSample scene="legacy" surface="card"/></Sample>
-            </div>
           </section>
           <section id="components-input" className="v3-detail-section">
             <div className="v3-detail-section-head"><h3>입력창</h3></div>

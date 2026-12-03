@@ -6,7 +6,7 @@ Soulstream organizes ongoing agent work around folders, cards, sessions, and nod
 
 - **Long-lived agent sessions** with live streaming output, follow-up messages, mid-turn intervention, file attachments, and resumable history.
 - **Structured work cards** inside hierarchical folders, tracking the request, check items with evidence, a one-line status (`now`), user questions, and review completion.
-- **Persistent assistant sessions** with a live report board, active task lists, session monitoring, and weekly quota headroom.
+- **Persistent assistant sessions** with card status change notices, active task lists, session monitoring, and weekly quota headroom.
 - **Four execution backends** configured through node-local agent profiles and model presets: Claude, Codex, Antigravity, and OpenCode.
 - **Multi-node routing** where the TypeScript orchestrator (`orch-server-ts`) dispatches authenticated WebSocket commands to TypeScript workers (`soul-server-ts`).
 - **Built-in MCP tools** for service reflection, session search, git worktrees, on-demand skill loading (`load_skill`), recurring jobs, and card or folder management. See [Agents and tools](agents-and-tools.md).
@@ -65,13 +65,13 @@ A session is a durable agent execution stream bound to a specific node, agent pr
 - **Live intervention**: users and parent sessions do not have to wait for a turn to finish. They can send follow-up messages or intervene mid-turn (`send_message_to_session` or the chat input) to steer the running agent.
 - **Durable history**: every turn, tool invocation, and attachment is recorded in PostgreSQL through the orchestrator, allowing sessions to be resumed, searched, or inspected after completion.
 
-## Persistent assistant session and report board
+## Persistent assistant session
 
 The persistent assistant session (PAS) provides a dedicated, always-available coordinator view at `/persistent` and `/persistent/:sessionId` on the web dashboard and in `PersistentSessionScreen` on `soul-app`. When you visit `/` in a new browser, the web dashboard opens this view by default. The dashboard saves this choice per user in that browser, and you can change it in **Settings > Appearance** (`설정 > 화면과 읽기`).
 
 Key surfaces inside the persistent assistant view include:
 
-- **Report board (shown as 지금의 보고 in the UI)**: rendered by `PersistentReportDeck` on the web and `PersistentReportSheet` on mobile. It surfaces active and recently completed cards so the user can expand card reports, review results, and toggle the report window directly alongside the assistant chat.
+- **Card status notice and card desk**: on the web, `PersistentCardNotice` shows the latest card status change next to the assistant, and selecting it opens the card workspace beside the chat. On mobile, `PersistentReportSheet` shows the report board (지금의 보고).
 - **Task list and session controls**: `PersistentSessionTaskList` and task configuration controls track ongoing background work and session settings.
 - **Session monitoring**: `PersistentSessionMonitoring` displays the turn timeline and per-turn token usage.
 - **Weekly usage widget**: `PersistentSessionWeeklyUsage` displays remaining weekly provider quota percentages and reset countdowns for the session's node.

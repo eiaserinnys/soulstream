@@ -4,7 +4,7 @@ import path from "node:path";
 import { expect, test, devices, type Page } from "./test";
 import type { CardDetail, CardQuestion, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { reviewCard } from "../client/v3/components-review-fixtures";
-import { reportReviewEntries } from "../client/v3/persistent-report-review-data";
+import { reportReviewEntries } from "./persistent-report-review-data";
 import { installChatUiRoutes, chatUiSession } from "./chat-ui-fixtures";
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
 

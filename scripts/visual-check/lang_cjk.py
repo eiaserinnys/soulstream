@@ -15,10 +15,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from playwright.sync_api import expect, sync_playwright
 from admin_i18n import AdminFake, choose, usage_fixtures
 from cards_i18n import CardsFake, DETAIL, DETAIL_ID, select_tab
-from persistent_i18n import FIXTURE_MODULE, PersistentFake
 from sessions_i18n import DashboardFixture, FOLDER, PROJECT, RUN, copy_for
 from settings_i18n import LocaleFake, capture, page_for, start_vite
-from settings_toolbar_fakes import SESSION_ID, open_settings
+from settings_toolbar_fakes import open_settings
 
 NAMES = ("한국어", "English", "日本語", "简体中文")
 PHONE_WIDTHS = (360, 375, 390, 414)
@@ -196,24 +195,6 @@ def dashboard(browser, base, out, notes, operations, language, width):
         print(f"{language} {width}px, html lang={page.locator('html').get_attribute('lang')}", flush=True)
         print(page.locator("body").inner_text()[:1800], flush=True)
         raise
-    finally:
-        context.close()
-
-
-def pas(browser, base, out, notes, language):
-    fake = PersistentFake(language)
-    context, page, _ = page_for(browser, base, 1440, language, fake)
-    try:
-        fake.fixture = page.evaluate(
-            "(url) => import(url).then(module => module.buildPasThreadFixture())", FIXTURE_MODULE,
-        )
-        title, sentence = SAMPLES[language]
-        fake.fixture["entries"][0].update(title=title, context=sentence)
-        page.goto(f"{base}/persistent/{SESSION_ID}", wait_until="domcontentloaded")
-        expect(page.locator("html")).to_have_attribute("lang", language)
-        deck = page.get_by_test_id("report-deck")
-        expect(deck).to_have_accessible_name(copy_for(language, "persistent")["report"]["current"])
-        record(page, out, notes, language, "pas-board", 1440, deck)
     finally:
         context.close()
 
@@ -845,8 +826,6 @@ def capture_dashboard(browser, base, out, notes, operations, languages):
         widths = (1440,) if language == "ko" else (1440, 360)
         for width in widths:
             dashboard(browser, base, out, notes, operations, language, width)
-        if language != "ko":
-            pas(browser, base, out, notes, language)
     if "ja" in languages:
         card_recovery(browser, base, out, notes, operations)
 
