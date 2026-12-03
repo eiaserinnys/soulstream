@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "./test";
-import { installPasRail, railCards } from "./card-desk-pas-fixture";
+import { installPasRail, railCard, railCards } from "./card-desk-pas-fixture";
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
 
 const shots = process.env.CARD_DESK_SHOTS ?? ".local/card-desk-shots";
@@ -32,7 +32,7 @@ async function openFromTaskList(page: Page, id: string) {
 test("the PAS card sheet lists cards on its left and keeps the one-line task list", async ({ page }) => {
   await installPasRail(page, "light", { width: 1440, height: 900 });
   await openFromTaskList(page, "rail-review");
-  for (const group of ["결재 필요", "진행 중", "대기 및 할 일", "보관 및 처리됨"]) await expect(rail(page).getByRole("region", { name: group })).toBeVisible();
+  for (const group of ["실행 중", "막힘", "검수 대기", "대기", "드래프트", "보관 및 처리됨"]) await expect(rail(page).getByRole("region", { name: group, exact: true })).toBeVisible();
   const current = railRow(page, "rail-review");
   await expect(current).toHaveAttribute("aria-current", "true");
   for (const text of ["#401", "검수 대기", title("rail-review"), "이 순서로 진행해도 될까요?", "eiaserinnys", "검수 표준 모델"]) await expect(current).toContainText(text);
@@ -104,15 +104,90 @@ for (const width of [390, 800] as const) {
   });
 }
 
-test("a card opened from a folder has neither the list nor the drawer button", async ({ page }) => {
+test("a card opened from a folder shows its selected row in the list", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   const card = { ...railCards[0]!, id: "rail-folder", folderId: "folder-amber" };
+  await page.addInitScript(() => localStorage.setItem("ls.webglGlass", "0"));
   await installV3VisualQaRoutes(page, { unifiedFolderView: true, postitCards: [card] });
   await page.route(`**/api/cards/${card.id}`, route => route.fulfill({ json: { card, reports: [], questions: [], sessions: [], comments: [], notes: [], nowHistory: [] } }));
   await page.goto("/");
+  await page.getByTestId("v3-project-row-folder-amber").getByRole("button", { name: "소울스트림", exact: true }).click();
   await page.locator(`[data-card-id="${card.id}"]`).getByRole("button", { name: /카드 .* 열기/ }).first().click();
   await expect(page.getByTestId("card-detail")).toBeVisible();
-  await expect(rail(page)).toHaveCount(0);
-  await expect(drawerToggle(page)).toHaveCount(0);
+  await expect(rail(page)).toBeVisible();
+  await expect(railRow(page, card.id)).toHaveAttribute("aria-current", "true");
+  await expectRowInRail(page, card.id);
+  await capture(page, "dashboard-card", 1440, "light");
+});
+
+async function expectRowInRail(page: Page, id: string) {
+  await expect.poll(() => railRow(page, id).evaluate(element => {
+    const viewport = element.closest('[data-slot="scroll-area-viewport"]');
+    if (!viewport) return false;
+    const row = element.getBoundingClientRect();
+    const area = viewport.getBoundingClientRect();
+    return row.top >= area.top - 1 && row.bottom <= area.bottom + 1;
+  })).toBe(true);
+}
+
+const longCards = Array.from({ length: 36 }, (_, index) => railCard(`long-${index}`, 500 + index, "running", index + 1));
+
+test("opens a lower PAS task and reveals its selected row", async ({ page }) => {
+  await installPasRail(page, "light", { width: 1440, height: 900 }, { cards: longCards });
+  await openFromTaskList(page, "long-35");
+  await expect(railRow(page, "long-35")).toHaveAttribute("aria-current", "true");
+  await expectRowInRail(page, "long-35");
+  await capture(page, "long-selected", 1440, "light");
+  const viewport = rail(page).locator('[data-slot="scroll-area-viewport"]');
+  await viewport.evaluate(element => { element.scrollTop = 0; });
+  await rail(page).getByRole("button", { name: "모두 읽음", exact: true }).click();
+  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBe(0);
+});
+
+test("opens a collapsed draft and follows a dependency in the PAS desk", async ({ page }) => {
+  const draft = railCard("draft", 600, "todo", 1);
+  const source = railCard("source", 601, "running", 1, { dependsOn: [{ id: draft.id, number: draft.number, title: draft.title, status: draft.status, archived: false, met: false }] });
+  await installPasRail(page, "light", { width: 1440, height: 900 }, { cards: [source, draft] });
+  await openFromTaskList(page, "source");
+  await page.locator(".v3-card-dependency-row").click();
+  await expect(detailTitle(page)).toContainText(draft.title);
+  await expect(railRow(page, draft.id)).toHaveAttribute("aria-current", "true");
+  await expectRowInRail(page, draft.id);
+});
+
+test("opens a lower card from the dashboard and reveals it in the rail", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const cards = longCards.map(card => ({ ...card, folderId: "folder-amber" }));
+  await page.addInitScript(() => localStorage.setItem("ls.webglGlass", "0"));
+  await installV3VisualQaRoutes(page, { unifiedFolderView: true, postitCards: cards });
+  await page.route(/\/api\/cards\/long-\d+$/, route => {
+    const id = route.request().url().split("/").at(-1);
+    const card = cards.find(item => item.id === id);
+    return route.fulfill({ json: { card, reports: [], questions: [], sessions: [], comments: [], notes: [], nowHistory: [] } });
+  });
+  await page.goto("/");
+  await page.locator('[data-card-id="long-35"]').getByRole("button", { name: /카드 .* 열기/ }).first().click();
+  await expect(detailTitle(page)).toContainText(cards[35]!.title);
+  await expect(railRow(page, "long-35")).toHaveAttribute("aria-current", "true");
+  await expectRowInRail(page, "long-35");
+});
+
+test("follows a dependency in the dashboard desk", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const target = { ...railCard("dashboard-target", 701, "running", 2), folderId: "folder-amber" };
+  const source = { ...railCard("dashboard-source", 702, "running", 1, { dependsOn: [{ id: target.id, number: target.number, title: target.title, status: target.status, archived: false, met: false }] }), folderId: "folder-amber" };
+  const cards = [source, target];
+  await page.addInitScript(() => localStorage.setItem("ls.webglGlass", "0"));
+  await installV3VisualQaRoutes(page, { unifiedFolderView: true, postitCards: cards });
+  await page.route(/\/api\/cards\/dashboard-(source|target)$/, route => {
+    const card = cards.find(item => route.request().url().endsWith(item.id));
+    return route.fulfill({ json: { card, reports: [], questions: [], sessions: [], comments: [], notes: [], nowHistory: [] } });
+  });
+  await page.goto("/");
+  await page.locator('[data-card-id="dashboard-source"]').getByRole("button", { name: /카드 .* 열기/ }).first().click();
+  await page.locator(".v3-card-dependency-row").click();
+  await expect(detailTitle(page)).toContainText(target.title);
+  await expect(railRow(page, target.id)).toHaveAttribute("aria-current", "true");
+  await expectRowInRail(page, target.id);
 });

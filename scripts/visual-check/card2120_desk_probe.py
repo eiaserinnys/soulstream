@@ -11,11 +11,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from playwright.sync_api import expect
-from card2120_desk_fixtures import LONG_NOW, LONG_TITLE, desk_cards
+from card2120_desk_fixtures import LONG_NOW, LONG_TITLE, desk_card, desk_cards
 from card2120_desk_ops import (detail_loading, focus_after_press, inline_layers, list_error, list_retry, narrow_dashboard, narrow_detail,
                                narrow_drawer, narrow_list, tab_and_escape, window_resize)
 from card2120_desk_page import (UNREAD, assert_desk_columns, detail, drawer, note, notice, open_dashboard, open_from_list, open_from_notice, open_pas,
-                                open_task_list, rail, resize, row, settled, task_list, toggle, unread_rows)
+                                open_task_list, rail, resize, row, settled, task_list, toggle, unread_rows, assert_row_visible)
 from settings_i18n import start_vite
 
 THEMES = ["light", "dark"]
@@ -112,17 +112,17 @@ def desk_from_notice(page, ctx):
     open_from_notice(page)
     resize(page, ctx["width"])
     settled(page)
-    expect(detail(page).get_by_role("heading", level=1)).to_contain_text("카드 상태 알림 말풍선 정리")
+    expect(detail(page).get_by_role("heading", level=1)).to_contain_text("대시보드 검색 결과에 카드 번호 표시")
     expect(detail(page).get_by_test_id("card-now-panel")).to_have_count(0)
     if ctx["width"] < 820:
         expect(rail(page)).to_have_count(0)
         expect(toggle(page).locator(".v3-card-unread-dot")).to_be_visible()
         toggle(page).click()
         expect(drawer(page)).to_be_visible()
-    expect(row(page, "desk-2120")).to_have_attribute("aria-current", "true")
+    expect(row(page, "desk-2111")).to_have_attribute("aria-current", "true")
     assert unread_rows(rail(page)) == sorted(UNREAD)
-    current = row(page, "desk-2120")
-    for text in ("#2120", "검수 대기", "이 모양으로 확정할까요?", "eiaserinnys"):
+    current = row(page, "desk-2111")
+    for text in ("#2111", "실행 중", "검색 응답에 번호를 싣고 목록 행을 고치고 있습니다", "silent-manari-ts"):
         expect(current).to_contain_text(text)
     parts = [current.locator(name).bounding_box() for name in
              (".v3-card-rail-avatar", ".v3-card-rail-heading", ".v3-card-rail-now", ".v3-card-rail-chips")]
@@ -144,6 +144,14 @@ def dashboard_detail(page, ctx):
     open_dashboard(page, ctx, desk_cards())
 
 
+def long_selected(page, ctx):
+    cards = [desk_card(3000 + i, "running", i + 1, f"긴 목록 확인 카드 {i + 1}", "진행 상황을 확인하고 있습니다") for i in range(36)]
+    open_pas(page, ctx, cards=cards)
+    open_from_list(page, "desk-3035")
+    expect(row(page, "desk-3035")).to_have_attribute("aria-current", "true")
+    assert_row_visible(page, "desk-3035")
+
+
 def scenario(probe):
     process, base = start_vite()
     atexit.register(stop, process)
@@ -163,6 +171,7 @@ def scenario(probe):
     state("desk-from-list", desk_from_list, [820, 1024], COVERED + CARD_DETAIL)
     state("desk-from-notice-drawer", desk_from_notice, [390], COVERED + DRAWER + CARD_DETAIL)
     state("dashboard-detail", dashboard_detail, [1440, 390], COVERED + CARD_DETAIL)
+    state("long-selected", long_selected, [1440], COVERED + CARD_DETAIL)
     state("op14-focus", focus_after_press, [1440], TASK_LIST)
     state("op15-tab-esc", tab_and_escape, [1440])
     state("op15-tab-esc-drawer", tab_and_escape, [390], TASK_LIST + TASK_SHEET)

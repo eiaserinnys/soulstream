@@ -206,7 +206,13 @@ def open_dashboard(page, ctx, cards):
     page.locator('.v3-card-board [data-card-id="desk-2120"] .v3-postit-open').click()
     settled(page)
     expect(detail(page).get_by_test_id("card-now-panel")).to_have_count(0)
-    expect(rail(page)).to_have_count(0)
+    if ctx["width"] < 820:
+        toggle(page).click()
+    expect(rail(page)).to_be_visible()
+    expect(row(page, "desk-2120")).to_have_attribute("aria-current", "true")
+    assert_row_visible(page, "desk-2120")
+    if ctx["width"] < 820:
+        page.keyboard.press("Escape")
     expect(detail(page).get_by_test_id("card-evidence-strip")).to_be_visible()
     bar = detail(page).get_by_test_id("card-decide-bar")
     expect(bar.get_by_role("button", name="완료", exact=True)).to_be_visible()
@@ -214,3 +220,12 @@ def open_dashboard(page, ctx, cards):
     frame, box = detail(page).bounding_box(), bar.bounding_box()
     assert box["x"] >= frame["x"] and box["x"] + box["width"] <= frame["x"] + frame["width"] + 0.5, (frame, box)
     return fake
+
+
+def assert_row_visible(page, card_id):
+    bounds = row(page, card_id).evaluate("""element => {
+      const row = element.getBoundingClientRect();
+      const viewport = element.closest('[data-slot="scroll-area-viewport"]').getBoundingClientRect();
+      return {top: row.top, bottom: row.bottom, viewTop: viewport.top, viewBottom: viewport.bottom};
+    }""")
+    assert bounds["top"] >= bounds["viewTop"] - 1 and bounds["bottom"] <= bounds["viewBottom"] + 1, bounds

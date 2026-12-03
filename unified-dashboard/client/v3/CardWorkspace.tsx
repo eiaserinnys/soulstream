@@ -17,8 +17,7 @@ import { V3_PANEL_GAP_PX } from "./v3-layout-metrics";
 /** Card overlay uses the folder workspace's panel, split and mobile classes. */
 export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpenSession,mobileMode,mobileTab,initialSessionId,sampleDetail,sampleExecution,onSampleChange,...chat}: {
  cardId:string;folders:ComponentProps<typeof CardDetailPane>["folders"];onClose():void;onCloseChat?():void;
- /** 넘기면 상세 왼쪽에 카드 목록을 둔다. 좁거나 세션 칸이 열리면 서랍 단추가 된다. */
- cardList?:CardListControl;
+ cardList:CardListControl;
  onOpenSession:ComponentProps<typeof CardDetailPane>["onOpenSession"];mobileMode:boolean;mobileTab:string;
  initialSessionId?:ComponentProps<typeof CardDetailPane>["initialSessionId"];
  sampleExecution?:ComponentProps<typeof CardDetailPane>["sampleExecution"];
@@ -40,9 +39,9 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
  const chosenId=chosenSession?.cardId===cardId?chosenSession.sessionId:initialSessionId;
  const activeCardSession=chat.activeSession?.agentSessionId===chosenId?chat.activeSession:undefined;
  const columnFits=useCardRailColumnFits();
- const detailOnly=Boolean(cardList)&&!mobileMode&&!activeCardSession;
+ const detailOnly=!activeCardSession;
  const showList=detailOnly&&columnFits;
- const showToggle=Boolean(cardList)&&!showList;
+ const showToggle=!showList;
  const [drawerRequested,setDrawerRequested]=useState(false);
  if(drawerRequested&&!showToggle)setDrawerRequested(false);
  const drawerOpen=drawerRequested&&showToggle;
@@ -50,11 +49,11 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
  const returnFromDrawer=useRef(false);
  const openDrawer=useCallback(()=>setDrawerRequested(true),[]);
  const closeDrawer=(returnFocus:boolean)=>{returnFromDrawer.current=returnFocus;setDrawerRequested(false);};
- const unreadListed=Boolean(cardList?.unreadIds.size);
+ const unreadListed=Boolean(cardList.unreadIds.size);
  const listToggle=useMemo(()=>showToggle?<CardRailToggle unread={unreadListed} expanded={drawerOpen} onOpen={openDrawer}/>:undefined,[showToggle,unreadListed,drawerOpen,openDrawer]);
  const workspace=useRef<HTMLDivElement>(null);
- const liveList=useRef(cardList);
- useLayoutEffect(()=>{liveList.current=cardList;return()=>{liveList.current=undefined;};});
+ const liveList=useRef<CardListControl|null>(cardList);
+ useLayoutEffect(()=>{liveList.current=cardList;return()=>{liveList.current=null;};});
  const advancingTo=useRef<string|null>(null);
  const planAdvance=useCallback((processedId:string)=>{
   const startOrder=attentionCardIds(liveList.current?.cards??[]);
@@ -127,11 +126,11 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
   if(next!==undefined)update(next);
  };
  const panes=<>
-  <div className={files.open && activeCardSession ? "v3-files-detail-hidden" : "v3-files-detail-visible"}><CardDetailPane cardId={cardId} folders={folders} onClose={closeDetail} onOpenSession={openDetailSession} initialSessionId={initialSessionId} sampleDetail={sampleDetail} sampleExecution={sampleExecution} onSampleChange={onSampleChange?changeSample:undefined} escapeRef={composerLayer} leadingAction={listToggle} planAdvance={cardList?planAdvance:undefined}/></div>
+  <div className={files.open && activeCardSession ? "v3-files-detail-hidden" : "v3-files-detail-visible"}><CardDetailPane cardId={cardId} folders={folders} onClose={closeDetail} onOpenSession={openDetailSession} initialSessionId={initialSessionId} sampleDetail={sampleDetail} sampleExecution={sampleExecution} onSampleChange={onSampleChange?changeSample:undefined} escapeRef={composerLayer} leadingAction={listToggle} planAdvance={planAdvance} onOpenCard={cardList.onOpenCard}/></div>
   {files.open && activeCardSession && <SessionFilesPane sessionId={activeCardSession.agentSessionId} storeScope={chat.storeScope} onClose={files.close} scrollTop={files.readScroll(activeCardSession.agentSessionId)} onScroll={position=>files.saveScroll(activeCardSession.agentSessionId,position)} initiallyExpanded={files.readExpanded(activeCardSession.agentSessionId)} onExpandedChange={value=>files.saveExpanded(activeCardSession.agentSessionId,value)} initiallySessionOpen={files.readSection(activeCardSession.agentSessionId, "session")} initiallyOtherOpen={files.readSection(activeCardSession.agentSessionId, "other")} onSectionChange={(section,value)=>files.saveSection(activeCardSession.agentSessionId,section,value)}/>}
   {!detailOnly&&<WorkspaceSessionColumn cardChat cardSessionCount={cardSessionCount} filesOpen={files.open} onToggleFiles={files.toggle} {...chat} activeSession={activeCardSession} onClose={mobileMode?onCloseChat:undefined} chatClassName="" chatTestId="v3-card-session-chat" resizeClassName="v3-workspace-divider" resizeTestId="v3-card-workspace-divider" onResize={delta=>drag(delta,"middle")} onResizeKeyDown={event=>key(event,"middle")}
    separatorAria={{"aria-valuenow":resolved.cardWidth,"aria-valuemin":resolved.minimum,"aria-valuemax":resolved.totalWidth-resolved.gap-resolved.minimum,"aria-valuetext":t("cards.splitWidths", {card:Math.round(resolved.cardWidth),chat:Math.round(resolved.chatWidth)})}}/>}
-  {cardList&&drawerOpen&&<CardRailDrawer {...cardList} drawerRef={drawer} onDismiss={()=>closeDrawer(true)} onOpenCard={nextCardId=>{closeDrawer(true);cardList.onOpenCard(nextCardId);}}/>}
+  {drawerOpen&&<CardRailDrawer {...cardList} drawerRef={drawer} onDismiss={()=>closeDrawer(true)} onOpenCard={nextCardId=>{closeDrawer(true);cardList.onOpenCard(nextCardId);}}/>}
  </>;
  const content=<div className="v3-workspace-scrim is-chat-open" role="presentation" onMouseDown={dismissOutside}
   onKeyDown={event=>{
@@ -151,7 +150,7 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
     <div className="v3-workspace-divider v3-card-workspace-left-divider" data-testid="v3-card-workspace-left-divider" role="separator" aria-orientation="vertical" aria-label={t("cards.cardAndChatWidth")} aria-valuenow={resolved.totalWidth} aria-valuemin={resolved.totalMinimum} aria-valuemax={workspaceWidth} aria-valuetext={t("cards.pixels", {width:Math.round(resolved.totalWidth)})} tabIndex={0} onKeyDown={event=>key(event,"left")}>
      <DragHandle widthPx={V3_PANEL_GAP_PX} onDrag={delta=>drag(showList?delta/resolved.ratio:delta,"left")}/>
     </div>
-    {cardList&&showList&&<CardRail {...cardList}/>}
+    {showList&&<CardRail {...cardList}/>}
     {panes}
    </div>
   </div>

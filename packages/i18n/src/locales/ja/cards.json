@@ -385,11 +385,6 @@
   },
   "rail": {
     "title": "カード一覧",
-    "groups": {
-      "attention": "決裁待ち",
-      "running": "進行中",
-      "waiting": "待機と予定",
-      "archived": "保管と処理済み"
-    }
+    "archived": "保管と処理済み"
   }
 }

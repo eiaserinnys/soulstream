@@ -95,6 +95,7 @@ export function DialoguesOverlaySamples({
     return (
       <CardWorkspace
         cardId={reviewCard.id}
+        cardList={{cards:[reviewCard],unreadIds:new Set(),selectedCardId:reviewCard.id,onOpenCard:()=>{},onMarkSeen:()=>{},onMarkAllSeen:()=>{}}}
         sampleDetail={reviewDetail}
         folders={dialoguesFolders}
         onClose={onClose}
