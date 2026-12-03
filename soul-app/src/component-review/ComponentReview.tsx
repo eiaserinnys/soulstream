@@ -32,6 +32,7 @@ import { ReviewPostItStatus } from './ReviewPostItStatus';
 import { ReviewCardColors } from './ReviewCardColors';
 import { ReviewBoardWorkspace } from './ReviewBoardWorkspace';
 import { ReviewCardHome } from './ReviewCardHome';
+import { ReviewCardDesk } from './ReviewCardDesk';
 import {ReviewFolderWorkspace} from './ReviewFolderWorkspace';
 import { ReviewFolderTabs } from './ReviewFolderTabs';
 import { ReviewEntryShell } from './ReviewEntryShell';
@@ -99,6 +100,7 @@ const sections = [
   { value: 'cardColors', label: '카드 색상' },
   { value: 'boardConnected', label: '보드 연결' },
   { value: 'cardHome', label: '카드 홈' },
+  { value: 'cardDesk', label: '카드 상세 결재' },
   { value: 'cardChecks', label: '카드 확인 항목' },
   { value: 'cardDependencies', label: '선행 카드' },
   { value: 'chatUi', label: '채팅 입력 부품' },
@@ -269,6 +271,7 @@ function Gallery() {
   if (section === 'chatRuntime') return <ReviewChatRuntime />;
   if (section === 'chatUiRenderer') return <View style={{ flex: 1, backgroundColor: t.colors.background }}><ReviewChatUi /></View>;
   if (section === 'chatUi') return <View style={{ flex: 1, backgroundColor: t.colors.background }}><ReviewChatUiPrimitives /></View>;
+  if (section === 'cardDesk') return <View style={{ flex: 1, padding: t.uiSpacing.sm, backgroundColor: t.colors.background }}><ReviewCardDesk /></View>;
   if (section === 'cardHome') return <View style={{ flex: 1, padding: t.uiSpacing.sm, backgroundColor: t.colors.background }}><ReviewCardHome /></View>;
   if (section === 'cardColors') return <ReviewCardColors />;
   if (section === 'boardConnected') return <View style={{flex:1,padding:t.uiSpacing.sm,backgroundColor:t.colors.background}}><ReviewBoardWorkspace/></View>;

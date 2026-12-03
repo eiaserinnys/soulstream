@@ -38,7 +38,7 @@ test('옛 카드에서는 커멘트가 먼저 열리고 타임라인과 탭별 �
   const api = { getCard: jest.fn().mockResolvedValue(detail) };
   const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />);
   await waitFor(() => expect(screen.getByText('지시')).toBeTruthy());
-  expect(screen.getByLabelText('완료')).toBeTruthy();
+  expect(within(screen.getByTestId('card-decide-bar')).getByLabelText('완료')).toBeTruthy();
   for (const label of ['폴더 변경', '담당 변경', '노드 변경', '모델 변경']) expect(screen.queryByLabelText(label)).toBeNull();
   for (const label of ['반려', '맡기기', '빼기', '더보기', '해석과 경과']) expect(screen.queryByLabelText(label) ?? screen.queryByText(label)).toBeNull();
   expect(screen.getAllByTestId('user-message-bubble')).toHaveLength(3);
@@ -49,6 +49,8 @@ test('옛 카드에서는 커멘트가 먼저 열리고 타임라인과 탭별 �
   expect(screen.getAllByTestId(/card-report-thumbnail/)).toHaveLength(2);
   expect(screen.getByTestId('settings-segment-card-detail-comments').props.accessibilityState.selected).toBe(true);
   expect(screen.queryByTestId('card-sessions')).toBeNull();
+  expect(screen.queryByTestId('card-comment-composer')).toBeNull();
+  fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('지시 적기'));
   expect(screen.getByTestId('card-comment-composer')).toBeTruthy();
   fireEvent.press(screen.getByTestId('settings-segment-card-detail-sessions'));
   expect(screen.getByTestId('card-sessions')).toBeTruthy();
@@ -61,6 +63,7 @@ test('커멘트는 즉시 표시하고 API 한 건으로 교체한다', async ()
   const api = { getCard: jest.fn().mockResolvedValue(detail), addCardComment: jest.fn(() => new Promise((done) => { resolve = done; })) };
   const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />);
   await waitFor(() => expect(screen.getByText('지시')).toBeTruthy());
+  fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('지시 적기'));
   fireEvent.changeText(screen.getByTestId('chat-composer-text-input'), '새 커멘트');
   await act(async () => fireEvent.press(screen.getByLabelText('커멘트 보내기')));
   expect(api.addCardComment).toHaveBeenCalledWith(card.id, { body: '새 커멘트', idempotencyKey: expect.any(String) });
@@ -195,6 +198,7 @@ test('보고 미리보기는 HTML과 markdown의 전체 문단을 유지한 채 
   expect(reportSummary(reports[1] as any)).toContain('HTML 두 번째 문단');
   const screen = render(<CardDetailContent api={{ getCard: jest.fn().mockResolvedValue({ ...detail, reports }) } as any} cardId={card.id} onClose={jest.fn()} />);
   await waitFor(() => expect(screen.getByText(/HTML 두 번째 문단/)).toBeTruthy());
+  fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('지시 적기'));
   expect(screen.getByText(/HTML 두 번째 문단/).props.numberOfLines).toBe(3);
   const { result: t } = renderHook(useTokens);
   const { result: dimensions } = renderHook(useWindowDimensions);
