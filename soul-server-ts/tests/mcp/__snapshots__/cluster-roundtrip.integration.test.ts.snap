@@ -1675,11 +1675,11 @@ exports[`cluster MCP roundtrip > preserves settings decision > result 1`] = `
   "content": [
     {
       "type": "text",
-      "text": "403: Verified administrator session required"
+      "text": "403: Decision sessions cannot access card orchestration settings"
     }
   ],
   "structuredContent": {
-    "error": "403: Verified administrator session required"
+    "error": "403: Decision sessions cannot access card orchestration settings"
   },
   "isError": true
 }"
@@ -1732,13 +1732,31 @@ exports[`cluster MCP roundtrip > preserves settings non-admin > result 1`] = `
   "content": [
     {
       "type": "text",
-      "text": "403: Verified administrator session required"
+      "text": "{\\n  \\"settings\\": {\\n    \\"key\\": \\"card_orchestration\\",\\n    \\"policy\\": {\\n      \\"enabled\\": false,\\n      \\"candidates\\": [\\n        {\\n          \\"agentId\\": \\"roselin\\",\\n          \\"nodeId\\": \\"node-a\\",\\n          \\"modelPreset\\": \\"sol\\",\\n          \\"minimumRemainingPercent\\": 15\\n        }\\n      ],\\n      \\"usageMaxAgeMs\\": 300000,\\n      \\"sessionFolderId\\": null,\\n      \\"systemFolderParentId\\": null\\n    },\\n    \\"version\\": 1,\\n    \\"updatedAt\\": \\"<time>\\",\\n    \\"updatedBy\\": \\"owner@example.com\\"\\n  }\\n}"
     }
   ],
   "structuredContent": {
-    "error": "403: Verified administrator session required"
-  },
-  "isError": true
+    "settings": {
+      "key": "card_orchestration",
+      "policy": {
+        "enabled": false,
+        "candidates": [
+          {
+            "agentId": "roselin",
+            "nodeId": "node-a",
+            "modelPreset": "sol",
+            "minimumRemainingPercent": 15
+          }
+        ],
+        "usageMaxAgeMs": 300000,
+        "sessionFolderId": null,
+        "systemFolderParentId": null
+      },
+      "version": 1,
+      "updatedAt": "<time>",
+      "updatedBy": "owner@example.com"
+    }
+  }
 }"
 `;
 
