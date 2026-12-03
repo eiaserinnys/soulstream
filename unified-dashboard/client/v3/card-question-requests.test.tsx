@@ -2,16 +2,11 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { InternalLinkProvider } from '@seosoyoung/soul-ui/components/InternalLinkProvider';
-import { PersistentReportProvider } from '@seosoyoung/soul-ui/components/persistent-report/PersistentReportProvider';
-import type { PersistentReportEntry } from '../../../packages/wire-schema/src/persistent_report';
 import { useDashboardStore } from '@seosoyoung/soul-ui';
 import { useCardStore } from '@seosoyoung/soul-ui/cards/card-store';
 import type { CardComment, CardDetail, CardQuestion } from '@seosoyoung/soul-ui/cards/card-types';
 import { CardDetailPane } from './CardDetailPane';
-import { PersistentReportDeck } from './PersistentReportDeck';
-import { PasCardExpansion, pasCardQuestion } from './PasCardExpansion';
-import { cardDetailTargetScope, clearCardQuestionTarget, pasSheetTargetScope } from './card-question-target';
+import { cardDetailTargetScope, clearCardQuestionTarget } from './card-question-target';
 
 vi.mock('./useCardSessionPages', async original => ({ ...await original<typeof import('./useCardSessionPages')>(), useCardSessionPages: () => ({ sessions: [], loading: false }) }));
 vi.mock('@seosoyoung/soul-ui/cards/CardSessionVirtualList', () => ({ CardSessionVirtualList: ({ data, itemContent }: any) => <div>{data.map((row: any, index: number) => <div key={index}>{itemContent(index, row)}</div>)}</div> }));
@@ -42,20 +37,6 @@ const card = {
 const detailOf = (questions: CardQuestion[], comments: CardComment[] = []): CardDetail => ({
   card, sessions: [], questions, comments, notes: [], nowHistory: [], reports: [],
 });
-const sheetEntry: PersistentReportEntry & { card_id: string; card_status: string; question_id: string } = {
-  key: 'cq_q-1', kind: 'ask', title: '에이전트 접속 비밀값을 숨길까요?', card_numbers: [],
-  context: '배경', action: '', options: [], state: 'open', answer: '', updated_at: '2026-11-12T05:20:00.000Z',
-  card_id: 'card-1', card_status: 'blocked', question_id: 'q-1',
-  question_title: '에이전트 접속 비밀값을 숨길까요?', question_text: '실행 명령에 비밀값 9개가 그대로 적힙니다.',
-  question_kind: 'choice',
-  question_option_details: [
-    { label: '파일로 옮기기', description: '파일 위치만 남깁니다.', recommended: true },
-    { label: '그대로 두기' },
-  ],
-  question_thread: [{ id: 't1', question_id: 'q-1', author_kind: 'user', body: '어떻게 해결 돼?', created_at: askedAt, session_id: null }],
-  question_revision: 2, question_revised_at: '2026-11-12T05:18:00.000Z',
-};
-
 describe('card question request bodies', () => {
   const cardRow = { ...card, id: 'card-1' };
   const savedComment: CardComment = { id: 'c-question', cardId: 'card-1', authorKind: 'user', authorId: 'sample', sessionId: null, kind: 'comment', questionId: 'q-1', body: '되묻습니다', createdAt: askedAt };
@@ -209,194 +190,5 @@ describe('card detail question actions', () => {
     expect(entries).toHaveLength(1);
     expect(entries[0]!.textContent).toContain('실행 명령에 실린 값을 세었습니다.');
     expect(container.querySelector('.v3-card-question-thread')?.textContent).toContain('되묻는 말입니다.');
-  });
-});
-
-describe('PAS deck question actions', () => {
-  let host: HTMLDivElement; let root: Root;
-  let transport: ReturnType<typeof vi.fn>; let mutate: ReturnType<typeof vi.fn>; let addComment: ReturnType<typeof vi.fn>;
-  const cardRow = { ...card, id: 'card-1' };
-  const threadComment: CardComment = { id: 't1', cardId: 'card-1', authorKind: 'user', authorId: 'sample', sessionId: null, kind: 'comment', questionId: 'q-1', body: '어떻게 해결 돼?', createdAt: askedAt };
-  const openDetail = () => detailOf([{ ...question, id: 'q-1', revision: 2, revisedAt: '2026-11-12T05:18:00.000Z' }], [threadComment]);
-  const button = (name: string) => [...host.querySelectorAll<HTMLButtonElement>('button')]
-    .find(node => (node.getAttribute('aria-label') ?? node.textContent) === name)!;
-  const choice = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('button')]
-    .find(node => node.textContent?.startsWith(label))!;
-  const textarea = () => host.querySelector('textarea')!;
-  const render = async (board: PersistentReportEntry[] = [sheetEntry]) => act(async () => root.render(
-    <InternalLinkProvider internalOrigins={['https://example.test']} openTarget={() => {}}>
-      <PersistentReportProvider sessionId="a" entries={board}>
-        <PersistentReportDeck sessionId="a" notify={() => {}} transport={transport} focusInput={() => {}}
-          dismissReport={async () => {}} renderCardStatus={() => null}
-          renderCardDetails={(item, lookupCards) => <PasCardExpansion entry={item} lookupCards={lookupCards} />}
-          renderQuestion={pasCardQuestion} />
-      </PersistentReportProvider>
-    </InternalLinkProvider>,
-  ));
-  const expand = async () => { await act(async () => { button('확대').click(); await Promise.resolve(); }); };
-  const type = async (value: string) => {
-    const input = textarea();
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, value);
-    await act(() => input.dispatchEvent(new Event('input', { bubbles: true })));
-  };
-  const send = async () => act(async () => {
-    textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
-    await Promise.resolve(); await Promise.resolve();
-  });
-  beforeEach(async () => {
-    vi.clearAllMocks();
-    useDashboardStore.getState().setPendingChatSend('a', null);
-    useDashboardStore.setState({ drafts: {} });
-    useCardStore.getState().reset();
-    // 펼친 장은 카드 상세를 실제 부품으로 읽는다: 성공한 변경은 저장된 상세에 반영된다.
-    mutate = vi.fn(async (_id: string, _suffix: string, body: { mode: 'choice' | 'text'; option?: string; answer?: string }) => {
-      const answer = body.mode === 'choice' ? body.option ?? '' : body.answer ?? '';
-      const next = detailOf([{ ...question, id: 'q-1', answer, selectedOption: body.mode === 'choice' ? answer : null, answeredAt: askedAt }]);
-      useCardStore.setState(state => ({ details: { ...state.details, 'card-1': next } }));
-      return next;
-    });
-    addComment = vi.fn(async (_id: string, body: string, _key: string, _itemId?: number, questionId?: string) => {
-      const saved: CardComment = { id: `saved-${body}`, cardId: 'card-1', authorKind: 'user', authorId: '', sessionId: null, kind: 'comment', questionId: questionId ?? null, body, createdAt: askedAt };
-      useCardStore.setState(state => ({ details: { ...state.details, 'card-1': { ...state.details['card-1']!, comments: [...(state.details['card-1']?.comments ?? []), saved] } } }));
-      return saved;
-    });
-    useCardStore.setState({ byId: { 'card-1': cardRow }, details: { 'card-1': openDetail() }, loadCard: vi.fn().mockResolvedValue(openDetail()), mutate, addComment });
-    transport = vi.fn().mockResolvedValue({ ok: true, delivered: true, reason: null, consumeWhen: null });
-    Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) });
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} });
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      return { height: this.classList.contains('pas-report-content') ? 100 : 0 } as DOMRect;
-    });
-    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: function () {} });
-    (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-    host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  });
-  afterEach(async () => {
-    await act(() => root.unmount()); host.remove();
-    clearCardQuestionTarget(pasSheetTargetScope('cq_q-1'));
-    clearCardQuestionTarget(pasSheetTargetScope('cq_q-2'));
-    vi.restoreAllMocks(); vi.unstubAllGlobals();
-  });
-
-  it('keeps a collapsed choice on the existing panel answer path', async () => {
-    await render();
-    await act(async () => { choice('파일로 옮기기').click(); await Promise.resolve(); await Promise.resolve(); });
-    expect(transport).toHaveBeenCalledWith({
-      sessionKey: 'a', language: 'ko', text: '에이전트 접속 비밀값을 숨길까요?: 파일로 옮기기',
-      contextItems: [{ key: 'persistent_report_reply', content: { key: 'cq_q-1', option: '파일로 옮기기' } }],
-    });
-    expect(mutate).not.toHaveBeenCalled();
-    expect(host.textContent).toContain('받은 답');
-    expect(host.textContent).toContain('덧붙이기');
-  });
-
-  it('sends the expanded choice through the card answer route and keeps the answer and append target', async () => {
-    await render();
-    await expand();
-    await act(async () => { choice('파일로 옮기기').click(); await Promise.resolve(); await Promise.resolve(); });
-    expect(mutate).toHaveBeenCalledWith('card-1', '/questions/q-1/answer', { mode: 'choice', option: '파일로 옮기기' });
-    expect(transport).not.toHaveBeenCalled();
-    expect(host.textContent).toContain('받은 답');
-    expect(host.querySelector('.v3-card-target-notice')?.textContent).toContain('덧붙이기: 파일로 옮기기');
-    expect(textarea().getAttribute('placeholder')).toBe('덧붙일 말');
-  });
-
-  it('releases the picked row when the expanded choice fails', async () => {
-    await render();
-    await expand();
-    mutate.mockRejectedValueOnce(new Error('전송 실패'));
-    await act(async () => { choice('파일로 옮기기').click(); await Promise.resolve(); await Promise.resolve(); });
-    expect(host.querySelector('.v3-card-target-notice')).toBeNull();
-    expect(host.textContent).not.toContain('받은 답');
-    const picked = choice('파일로 옮기기');
-    expect(picked.getAttribute('data-selected')).toBeNull();
-    expect(picked.getAttribute('aria-disabled')).toBeNull();
-    await act(async () => { choice('파일로 옮기기').click(); await Promise.resolve(); await Promise.resolve(); });
-    expect(mutate).toHaveBeenCalledTimes(2);
-  });
-
-  // 서버는 답 저장의 afterCommit에서 판을 다시 계산해, cq_ 장을 빼는 판 갱신이 REST 답 응답보다 먼저 온다.
-  it('keeps the expanded sheet through the board update and sets the target after the answer saves', async () => {
-    await render();
-    await expand();
-    let settle!: (value: unknown) => void;
-    mutate.mockImplementationOnce(() => new Promise(resolve => { settle = resolve; }));
-    await act(async () => { choice('파일로 옮기기').click(); await Promise.resolve(); });
-    await render([]);
-    expect(host.textContent).toContain('받은 답');
-    expect(host.querySelector('.v3-card-target-notice')).toBeNull();
-    await act(async () => { settle(undefined); await Promise.resolve(); await Promise.resolve(); });
-    expect(host.textContent).toContain('받은 답');
-    expect(host.querySelector('.v3-card-target-notice')?.textContent).toContain('덧붙이기: 파일로 옮기기');
-    expect(textarea().getAttribute('placeholder')).toBe('덧붙일 말');
-  });
-
-  it('releases the expanded provisional hold when the answer fails after the board update', async () => {
-    await render();
-    await expand();
-    let fail!: (error: Error) => void;
-    mutate.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
-    await act(async () => { choice('파일로 옮기기').click(); await Promise.resolve(); });
-    await render([]);
-    expect(host.textContent).toContain('받은 답');
-    await act(async () => { fail(new Error('전송 실패')); await Promise.resolve(); await Promise.resolve(); });
-    expect(host.textContent).not.toContain('받은 답');
-    expect(host.querySelector('.v3-card-target-notice')).toBeNull();
-  });
-
-  it('does not set the append target when the expanded sheet closes before the answer response', async () => {
-    await render();
-    await expand();
-    let settle!: (value: unknown) => void;
-    mutate.mockImplementationOnce(() => new Promise(resolve => { settle = resolve; }));
-    await act(async () => { choice('파일로 옮기기').click(); await Promise.resolve(); });
-    await act(async () => { button('축소').click(); await Promise.resolve(); });
-    expect(host.querySelector('.pas-report-card-preview')).toBeNull();
-    await act(async () => { settle(undefined); await Promise.resolve(); await Promise.resolve(); });
-    await expand();
-    expect(host.querySelector('.v3-card-target-notice')).toBeNull();
-    expect(textarea().getAttribute('placeholder')).not.toBe('덧붙일 말');
-  });
-
-  it('shows the waiting row from the thread and the revised time', async () => {
-    await render();
-    expect(host.textContent).toContain('답을 기다리는 중');
-    expect(host.textContent).toContain(new Date('2026-11-12T05:18:00.000Z').toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + '에 고침');
-  });
-
-  it('sends a collapsed request 했어 as a choice', async () => {
-    const asked: PersistentReportEntry = { ...sheetEntry, key: 'cq_q-2', question_id: 'q-2', title: '아이폰 앱을 업데이트해 주십시오', question_title: '아이폰 앱을 업데이트해 주십시오', question_kind: 'request', question_option_details: [], question_thread: [] };
-    await render([asked]);
-    await act(async () => { button('했어').click(); await Promise.resolve(); await Promise.resolve(); });
-    expect(transport).toHaveBeenCalledWith(expect.objectContaining({
-      contextItems: [{ key: 'persistent_report_reply', content: { key: 'cq_q-2', option: '했어' } }],
-    }));
-    expect(mutate).not.toHaveBeenCalled();
-  });
-
-  it('uses the real expanded composer for an ask-back and shows the saved thread turn', async () => {
-    await render();
-    await expand();
-    await act(() => button('되묻기').click());
-    expect(host.querySelector('.v3-card-target-notice')?.textContent).toContain('되묻기');
-    expect(textarea().getAttribute('placeholder')).toBe('물어볼 것');
-    await type('이건 무슨 뜻인가요?');
-    await send();
-    expect(addComment).toHaveBeenCalledWith('card-1', '이건 무슨 뜻인가요?', expect.any(String), undefined, 'q-1');
-    expect(host.textContent).toContain('이건 무슨 뜻인가요?');
-    expect(host.querySelector('.v3-card-target-notice')).toBeNull();
-  });
-
-  it('keeps the append target and the typed input when the expanded composer send fails', async () => {
-    await render();
-    await expand();
-    await act(() => button('되묻기').click());
-    await type('이건 무슨 뜻인가요?');
-    addComment.mockRejectedValueOnce(new Error('전송 실패'));
-    await send();
-    expect(host.querySelector('.v3-card-target-notice')?.textContent).toContain('되묻기');
-    expect(textarea().value).toBe('이건 무슨 뜻인가요?');
-    expect(textarea().getAttribute('placeholder')).toBe('물어볼 것');
-    expect(host.querySelector('.v3-card-error')?.textContent).toBe('전송 실패');
   });
 });

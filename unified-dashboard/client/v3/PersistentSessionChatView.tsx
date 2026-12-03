@@ -30,11 +30,9 @@ export function PersistentSessionChatView({ sessionId, storeScope, loadDisplaySe
     let active = true;
     const hasSettings = () => (storeScope?.store.getState() ?? useDashboardStore.getState()).persistentSessionDisplaySettings?.sessionId === sessionId;
     if (!hasSettings()) setDisplaySettings(sessionId, null);
-    const reportBaseline = useDashboardStore.getState().persistentReports[sessionId];
     void api.get(sessionId).then(({ session }) => {
       if (!active) return;
       setDisplaySettings(sessionId, session.persistent ? session.settings : null);
-      if (session.persistent_report !== undefined) useDashboardStore.getState().setPersistentReport(sessionId, session.persistent_report, { current: reportBaseline });
     }).catch(() => {
       if (active && !hasSettings()) setDisplaySettings(sessionId, null);
     });

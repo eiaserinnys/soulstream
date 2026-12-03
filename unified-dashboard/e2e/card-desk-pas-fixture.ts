@@ -1,7 +1,7 @@
 import { expect, type Page } from "./test";
 import type { CardDetail, CardQuestion, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { reviewCard } from "../client/v3/components-review-fixtures";
-import { reportReviewEntries } from "../client/v3/persistent-report-review-data";
+import { reportReviewEntries } from "./persistent-report-review-data";
 import { chatUiSession, installChatUiRoutes } from "./chat-ui-fixtures";
 
 const settings = {

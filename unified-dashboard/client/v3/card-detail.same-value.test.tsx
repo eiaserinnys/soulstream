@@ -5,7 +5,6 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { useCardStore } from '@seosoyoung/soul-ui/cards/card-store';
 import { InternalLinkProvider } from '@seosoyoung/soul-ui/components/InternalLinkProvider';
 import { CardDetailPane } from './CardDetailPane';
-import { PasCardExpansion } from './PasCardExpansion';
 import { reviewCard, reviewCardItems, reviewDetail } from './components-review-fixtures';
 
 const counts = vi.hoisted(() => ({ lists: 0, rows: {} as Record<number, number> }));
@@ -22,21 +21,20 @@ vi.mock('./CardCheckItemRow', async original => {
 const card = { ...reviewCard, id: 'a', number: 1, items: reviewCardItems.slice(0, 3) };
 const other = { ...card, id: 'b', number: 2 };
 const detail = { ...reviewDetail, card };
-const entry = { key: 'card_a', kind: 'see' as const, title: '카드', card_numbers: [1], card_id: 'a', context: '', action: '', options: [], state: 'open' as const, answer: '', updated_at: 'now' };
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => { await cleanup?.(); cleanup = undefined; useCardStore.getState().reset(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-for (const surface of ['detail', 'expansion'] as const) it(`${surface}: equal and unrelated updates do not commit the list; only a changed item renders`, async () => {
+it('detail: equal and unrelated updates do not commit the list; only a changed item renders', async () => {
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} });
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   cleanup = async () => { await act(() => root.unmount()); host.remove(); };
   useCardStore.getState().putCards([card, other]);
   useCardStore.setState({ details: { a: detail }, loadCard: vi.fn().mockResolvedValue(detail) });
-  await act(async () => root.render(<InternalLinkProvider internalOrigins={['http://localhost']} openTarget={vi.fn()}>{surface === 'detail'
-    ? <CardDetailPane cardId="a" folders={[]} onClose={vi.fn()} onOpenSession={vi.fn()}/>
-    : <PasCardExpansion entry={entry} lookupCards={vi.fn().mockResolvedValue(undefined)}/>}</InternalLinkProvider>));
+  await act(async () => root.render(<InternalLinkProvider internalOrigins={['http://localhost']} openTarget={vi.fn()}>
+    <CardDetailPane cardId="a" folders={[]} onClose={vi.fn()} onOpenSession={vi.fn()}/>
+  </InternalLinkProvider>));
   expect(host.querySelectorAll('[data-item-id]').length).toBe(3);
   counts.lists = 0; counts.rows = {};
   await act(() => useCardStore.getState().putCards(clone([card])));

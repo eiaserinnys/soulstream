@@ -14,8 +14,6 @@
     "unified-dashboard/client/v3/guides-api.ts",
     "unified-dashboard/client/v3/dialogues-*",
     "unified-dashboard/client/v3/DialogueGallery.tsx",
-    "unified-dashboard/client/v3/PasCardPreview.tsx",
-    "unified-dashboard/client/v3/pas-report-thread/*fixtures.ts",
     "plugins/chatgpt-card-renderer/src/widget-html.ts"
   ],
   "baseline": "scripts/i18n-literal-baseline.json"

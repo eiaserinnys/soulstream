@@ -17,8 +17,8 @@ vi.mock("@seosoyoung/soul-ui", async () => {
   return {
     ChatView: (props: Record<string, any>) => { chatProps.current = props; return React.createElement("div", { "data-testid": "chat-view" }); },
     ReportTimelineRowProvider: ({ children }: { children: ReactNode }) => React.createElement("div", { "data-testid": "report-timeline-provider" }, children),
-    useDashboardStore: Object.assign((selector: (state: { setPersistentSessionDisplaySettings: typeof setDisplaySettings }) => unknown) => selector({ setPersistentSessionDisplaySettings: setDisplaySettings, persistentReports: {}, persistentReportMachineClosed: {}, persistentSessionDisplaySettings: settingsState.current } as any), {
-      getState: () => ({ persistentReports: {}, persistentReportMachineClosed: {}, persistentSessionDisplaySettings: settingsState.current, setPersistentReport: vi.fn() }),
+    useDashboardStore: Object.assign((selector: (state: { setPersistentSessionDisplaySettings: typeof setDisplaySettings }) => unknown) => selector({ setPersistentSessionDisplaySettings: setDisplaySettings, persistentSessionDisplaySettings: settingsState.current } as any), {
+      getState: () => ({ persistentSessionDisplaySettings: settingsState.current }),
     }),
   };
 });
