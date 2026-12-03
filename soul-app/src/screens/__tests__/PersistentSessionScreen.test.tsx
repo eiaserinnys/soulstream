@@ -784,7 +784,8 @@ test.each([[1180, 820], [1194, 834], [820, 1180], [834, 1194]])('iPad %s×%s 목
   const list = StyleSheet.flatten(view.getByTestId('persistent-session-card-panel').props.style);
   expect(width - list.right - list.paddingHorizontal).toBe(width - 20);
   fireEvent.press(view.getByTestId('choose-card'));
-  expect(StyleSheet.flatten(view.getByTestId('persistent-session-card-panel').props.style)).toEqual(list);
+  expect(view.queryByTestId('persistent-session-card-panel')).toBeNull();
+  expect(StyleSheet.flatten(view.getByTestId('persistent-session-card-panel', { includeHiddenElements: true }).props.style)).toEqual(list);
   expect(view.getByTestId('persistent-card-overlay-mock').props.cardId).toBe('card-1');
   fireEvent.press(view.getByTestId('close-card-overlay'));
   expect(StyleSheet.flatten(view.getByTestId('persistent-session-card-panel').props.style).right).toBe(list.right);

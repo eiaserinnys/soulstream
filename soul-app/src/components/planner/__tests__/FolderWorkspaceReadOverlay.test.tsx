@@ -300,7 +300,8 @@ test('업무 오버레이 배경 닫기도 동일 close coordinator를 거친다
   useUIStore.getState().openFolderOverlay('task-1');
   const screen = render(<FolderWorkspaceReadOverlay />);
 
-  await act(async () => { fireEvent.press(screen.getByTestId('task-workspace-backdrop-close')); });
+  expect(screen.queryByTestId('task-workspace-backdrop-close')).toBeNull();
+  await act(async () => { fireEvent.press(screen.getByTestId('task-workspace-backdrop-close', { includeHiddenElements: true })); });
 
   expect(coordinateFolderWorkspaceClose).toHaveBeenCalledWith('task-1', expect.any(Function));
   expect(useUIStore.getState().folderOverlayVisible).toBe(false);
