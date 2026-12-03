@@ -246,12 +246,16 @@ describe("isolation policy read across an orchestrator restart", () => {
     });
   });
 
-  it("keeps the three-attempt rule when the host never answers", async () => {
+  it("keeps the caller chain through timeouts within the start window", async () => {
     vi.useFakeTimers();
     const { logger, logs } = recordingLogger();
     const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+    let attempts = 0;
     const fetchMock = vi.fn(async () => {
-      throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+      if (++attempts <= 4) {
+        throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+      }
+      return jsonResponse(CHAIN);
     });
     vi.stubGlobal("fetch", fetchMock);
     const client = clientFor(logger);
@@ -259,12 +263,30 @@ describe("isolation policy read across an orchestrator restart", () => {
     const request = client.getSessionCallerChain("s1");
     await driveUntilSettled(request, 30);
 
-    await expect(request).rejects.toBeInstanceOf(SessionDataHostError);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(timeoutSpy.mock.calls.map(([timeoutMs]) => timeoutMs)).toEqual([8_000, 8_000, 8_000]);
+    await expect(request).resolves.toEqual(CHAIN);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(timeoutSpy.mock.calls.map(([timeoutMs]) => timeoutMs)).toEqual(Array(5).fill(8_000));
     const retries = retryLogs(logs);
-    expect(retries.map(entry => entry.fields.failure)).toEqual(["timeout", "timeout"]);
-    expect(retries.map(entry => entry.fields.retryInMs)).toEqual([250, 1_000]);
+    expect(retries.map(entry => entry.fields.failure)).toEqual(Array(4).fill("timeout"));
+    expect(retries.map(entry => entry.fields.retryInMs)).toEqual([250, 1_000, 2_000, 4_000]);
+  });
+
+  it("keeps the short timeout retry budget for the evicted-session read", async () => {
+    vi.useFakeTimers();
+    const { logger } = recordingLogger();
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+    const fetchMock = vi.fn(async () => { throw new DOMException("timeout", "TimeoutError"); });
+    vi.stubGlobal("fetch", fetchMock);
+    const client = clientFor(logger);
+    const request = client.getSession("s1", { restartWindow: true });
+    await driveUntilSettled(request, 5);
+    await expect(request).rejects.toBeInstanceOf(SessionDataHostError);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fetchMock.mockClear();
+    timeoutSpy.mockClear();
+    await expect(client.readEvents("s1", 0, 10)).rejects.toBeInstanceOf(SessionDataHostError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(timeoutSpy.mock.calls.map(([timeoutMs]) => timeoutMs)).toEqual([8_000]);
   });
 
   it("fails immediately on a rejected request", async () => {

@@ -314,13 +314,11 @@ async function collectSessionWorktrees(args: {
   actorSessionId: string;
   taskWorktreeId: string | undefined;
 }): Promise<SessionWorktrees> {
+  if (!args.taskWorktreeId) return { owned: [], attached: [], worktreeIds: [] };
   if (!args.worktreeService) {
-    if (args.taskWorktreeId) {
-      throw new SessionIsolationUnavailableError(
-        "SESSION_ISOLATION_UNAVAILABLE: this turn runs in a worktree but the worktree service is unavailable",
-      );
-    }
-    return { owned: [], attached: [], worktreeIds: [] };
+    throw new SessionIsolationUnavailableError(
+      "SESSION_ISOLATION_UNAVAILABLE: this turn runs in a worktree but the worktree service is unavailable",
+    );
   }
   let rows: Array<Record<string, unknown>>;
   try {

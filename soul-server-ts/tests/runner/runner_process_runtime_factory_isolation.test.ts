@@ -759,6 +759,7 @@ describe("session isolation host preparation", () => {
     };
     const composition = makeComposition({ worktreeService });
 
+    await expect(composition.worktreeAttachmentIds("session-restricted", undefined)).resolves.toEqual([]);
     const { captured, prepared } = await prepareAndCapture(composition, makeTask());
 
     expect(captured.registeredRepositories).toEqual([
@@ -768,5 +769,6 @@ describe("session isolation host preparation", () => {
     expect(captured.ownedWorktrees).toEqual([]);
     expect(captured.attachedWorktrees).toEqual([]);
     expect(prepared.attachedWorktreeIds).toEqual([]);
+    expect(worktreeService.listSessionAttachments).not.toHaveBeenCalled();
   });
 });

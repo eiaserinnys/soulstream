@@ -22,7 +22,7 @@ import {
   createTaskRunnerRuntime,
 } from "../../src/runner/task_runner_runtime.js";
 import type { RunnerRegistration } from "../../src/runner/runner_process_registry.js";
-import { IsolationPreparationPolicyError } from
+import { IsolationPreparationPolicyError, SessionIsolationUnavailableError } from
   "../../src/runner/session_filesystem_errors.js";
 import type { SessionIsolationTurnGate } from
   "../../src/security/session_isolation_turn.js";
@@ -446,7 +446,7 @@ describe("execution preparation failure", () => {
       factory,
       undefined,
       options.queuedTerminalResume,
-      undefined,
+      { resolveExecutionWorkspace: async () => ATTACHED_WORKTREE },
       undefined,
       undefined,
       undefined,
@@ -509,6 +509,20 @@ describe("execution preparation failure", () => {
       .toEqual(["delivery-other"]);
     expect(task.queuedTerminalResumeBlocked).toBe(true);
     expect(queuedTerminalResume).not.toHaveBeenCalled();
+  });
+
+  it("records the worktree inventory gate failure code only once", async () => {
+    const { executor, gate } = makeFailureExecutor({ failure: new Error("unused"), ledger: makeLedger() });
+    vi.mocked(gate.worktreeAttachmentIds).mockRejectedValue(
+      new SessionIsolationUnavailableError("SESSION_ISOLATION_UNAVAILABLE: worktree inventory failed"),
+    );
+    const task = makeTask({ worktreeId: "wt-1", status: "initializing" });
+    const activation = createExecutionActivation();
+    const failure = activation.promise.catch((value: unknown) => value);
+    await executor.startNewExecution(task, restoredAgent, activation);
+    const error = await failure;
+    expect((error as Error).message).toBe("SESSION_ISOLATION_UNAVAILABLE: worktree inventory failed");
+    expect(task.error).toBe("SESSION_ISOLATION_UNAVAILABLE: worktree inventory failed");
   });
 
   it("restores the previous terminal when an ordinary failure rolls back the admission", async () => {

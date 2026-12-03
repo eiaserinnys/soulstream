@@ -1208,6 +1208,19 @@ describe("completion seal summaries", () => {
     );
   });
 
+  it("includes the seal summary when the first event read fails", async () => {
+    const tm = makeTaskManagerStub();
+    const readEvents = vi.fn().mockRejectedValueOnce(new Error("timeout"))
+      .mockResolvedValue([event(line(summary))]);
+    const notifier = new TaskCompletionNotifier(
+      NODE_ID, tm.taskManager, makeAgentRegistry(), vi.fn(), silentLogger, undefined, undefined,
+      { getSession: vi.fn().mockResolvedValue(null), readEvents } as never,
+    );
+    await notifier.notify(makeChild());
+    expect(readEvents).toHaveBeenCalledTimes(2);
+    expect(tm.addIntervention.mock.calls[0]![0].text).toContain("card2108-x review: 기계 통과");
+  });
+
   it("caps the section at 3000 characters", async () => {
     const { text } = await notifyWithEvents([event(line({ ...summary, dir: "/" + "x".repeat(4000) }))]);
     expect(text.slice(text.indexOf("## 봉인 꾸러미")).length).toBe(3000);
