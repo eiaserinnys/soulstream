@@ -123,7 +123,7 @@ describe("card orchestration policy boundary", () => {
     });
     await app.close();
   });
-  it("denies service-only browser calls, unverified owners and purpose decision sessions", async () => {
+  it("denies non-admin browsers and decision sessions while allowing agent callers", async () => {
     for (const overrides of [
       { currentEmail: () => null },
       { isAdminEmail: () => false },
@@ -161,8 +161,10 @@ describe("card orchestration policy boundary", () => {
           isAdmin: true,
         },
       });
-      expect(r.statusCode).toBe(403);
-      expect(put).not.toHaveBeenCalled();
+      const decision = caller?.purpose === "card_orchestration_decision";
+      expect(r.statusCode).toBe(decision ? 403 : 200);
+      if (decision) expect(put).not.toHaveBeenCalled();
+      else expect(put).toHaveBeenCalledWith(expect.objectContaining({ updatedBy: caller?.ownerEmail ?? "session:session" }));
       await app.close();
     }
   });

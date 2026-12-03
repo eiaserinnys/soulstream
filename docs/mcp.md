@@ -204,3 +204,5 @@ One endpoint is also available outside of MCP:
 GET  /cogito/search?q=<query>&top_k=10   — 세션 검색: lexical은 제목 검색, expanded는 제목 검색과 세션 문서 bigram 후보를 Jev로 재판정
 GET  /cogito/briefs                      — aggregate connected TS node reflect_brief snapshots
 ```
+
+- `call_settings_api`: authenticated internal access to orchestrator settings and management APIs.

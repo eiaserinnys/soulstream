@@ -43,6 +43,7 @@ export type AdminUserUpdateInput = {
 };
 
 export type AdminUsersRouteProvider = {
+  agentActor?: AdminAccessProvider["agentActor"];
   currentEmail: AdminAccessProvider["currentEmail"];
   isAdminEmail: AdminAccessProvider["isAdminEmail"];
   listUsers: () => Promise<readonly AdminDashboardUser[]> | readonly AdminDashboardUser[];

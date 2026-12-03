@@ -157,9 +157,9 @@ describe("MCP central change notifications and node status", () => {
 });
 
 describe("MCP central agent identity", () => {
-  it("uses a verified service caller's session owner and retains the admin gate", async () => {
-    const { createMcpCentralAccessProvider } = await import("../src/mcp_central/agent_identity.js");
-    const provider = createMcpCentralAccessProvider({
+  it("accepts authenticated agent sessions and retains the browser admin gate", async () => {
+    const { createAgentAccessProvider } = await import("../src/admin/agent_access.js");
+    const provider = createAgentAccessProvider({
       provider: { currentEmail: () => null, isAdminEmail: email => email === "admin@example.com" },
       auth: { configuredToken: "fake-secret-service", environment: "test", nodeCredentials: null },
       resolveSessionOwner: async id => id === "admin" ? { ownerEmail: "admin@example.com", callerInfo: {} }
@@ -168,7 +168,7 @@ describe("MCP central agent identity", () => {
     const app = createApp({ config, mcpCentralRoutes: { service: fakeService() as never, provider } });
     try {
       for (const [authorization, id, expected] of [
-        ["Bearer fake-secret-service", "admin", 200], ["Bearer fake-secret-service", "user", 403],
+        ["Bearer fake-secret-service", "admin", 200], ["Bearer fake-secret-service", "user", 200], ["Bearer fake-secret-service", "missing", 200],
         ["Bearer fake-secret-service", undefined, 401], ["Bearer fake-secret-wrong", "admin", 401],
       ] as const) {
         const response = await app.inject({ method: "PUT", url: "/api/mcp/managed-nodes/n", headers: { authorization, ...(id ? { "x-soulstream-agent-session-id": id } : {}) } });

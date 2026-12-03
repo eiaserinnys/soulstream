@@ -32,6 +32,7 @@ import { registerChatUiTools } from "./tools/chat_ui.js";
 import { registerPersistentReportTools } from "./tools/persistent_report.js";
 import { registerAttachmentTools } from "./tools/attachments.js";
 import { registerNodePairingTools } from "./tools/node_pairing.js";
+import { registerSettingsApiTools } from "./tools/settings_api.js";
 import { registerWebhookTools } from "./tools/webhooks.js";
 import { registerToolSequenceTool } from "./tools/tool_sequence.js";
 
@@ -65,6 +66,7 @@ export function buildMcpServer(runtime: McpRuntime, access?: McpToolAccess): Mcp
   registerAttachmentTools(inventoryServer, runtime);
   registerNodePairingTools(inventoryServer, runtime);
   registerWebhookTools(inventoryServer, runtime);
+  registerSettingsApiTools(inventoryServer, runtime);
   registerNodeServicesObservationTool(inventoryServer, runtime);
   registerToolSequenceTool(inventoryServer, runtime, registeredTools);
   return server;

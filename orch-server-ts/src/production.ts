@@ -9,7 +9,7 @@ import { McpCentralSyncService } from "./mcp_central/sync_service.js";
 import { createMcpTestPreviewService } from "./mcp_central/test_preview_service.js";
 import { createMcpCentralRepository } from "./mcp_central/repository.js";
 import { buildNodeSnapshot } from "./mcp_central/node_snapshot.js";
-import { createMcpCentralAccessProvider } from "./mcp_central/agent_identity.js";
+import { createAgentAccessProvider } from "./admin/agent_access.js";
 import { createMcpCentralService, type McpCentralService } from "./mcp_central/service.js";
 import { ConversationMessageService } from "./conversation/conversation_messages.js";
 import { HandoverGate, guardMethods } from "./runtime/handover_gate.js";
@@ -920,7 +920,10 @@ export async function createLiveProductionApplication(
       context.warn(warningMessage(`지금의 보고 알림 발송 실패(${sessionId}/${entry.key})`, error));
     }
   };
+  const adminAccess = createAgentAccessProvider({ provider: providers.adminUsersRoutes.provider,
+    auth: { configuredToken: config.auth_bearer_token, environment: config.environment, nodeCredentials: nodeCredentialStore }, resolveSessionOwner });
   const orchestrationAccess = createCardOrchestrationAccess({
+    resolveSessionOwner,
     getSession: async id => (await persistenceRepositoryProvider()).sessionReads.getSession(id),
     listFolders: async () => providers.folderRoutes.provider.listFolders(),
     findUserByEmail: dbCatalogRepository.adminUsersRepository.findUserByEmail,
@@ -1234,8 +1237,7 @@ export async function createLiveProductionApplication(
       }),
     },
     r2SettingsRoutes: {
-      currentEmail: providers.adminUsersRoutes.provider.currentEmail,
-      isAdminEmail: providers.adminUsersRoutes.provider.isAdminEmail,
+      ...adminAccess,
       getSettings: async purpose => readR2Settings(await sqlResolver.resolveSql() as unknown as SqlClient, purpose),
       updateSettings: async (purpose, input) => updateR2Settings(await sqlResolver.resolveSql() as unknown as SqlClient, purpose, input),
       check: createR2StorageResolver(async () => await sqlResolver.resolveSql() as unknown as SqlClient).check,
@@ -1253,13 +1255,13 @@ export async function createLiveProductionApplication(
       profileRepository: providers.agentProfileRoutes.repository,
       bundleRepository: providers.agentProfileRoutes.bundleRepository,
     },
-    persistentDefaultsRoutes: { ...providers.adminUsersRoutes.provider, ...orchestrationAccess, service: persistentDefaults },
-    antigravityBackendRoutes: { ...providers.adminUsersRoutes.provider, service: antigravityBackend },
-    summarySettingsRoutes: { ...providers.adminUsersRoutes.provider, service: summarySettings },
-    cardDispatchSettingsRoutes:cardDispatchRuntime.settingsRoutes,
+    persistentDefaultsRoutes: { ...adminAccess, ...orchestrationAccess, service: persistentDefaults },
+    antigravityBackendRoutes: { ...adminAccess, service: antigravityBackend },
+    summarySettingsRoutes: { ...adminAccess, service: summarySettings },
+    cardDispatchSettingsRoutes: { ...cardDispatchRuntime.settingsRoutes, ...adminAccess },
     cardOrchestrationRoutes: {
-      ...providers.adminUsersRoutes.provider,
       ...cardDispatchRuntime.orchestrationSettingsRoutes,
+      ...adminAccess,
       ...orchestrationAccess,
       authBearerToken: config.auth_bearer_token,environment:config.environment,nodeCredentials: nodeCredentialStore,
     },
@@ -1777,6 +1779,11 @@ export function buildProductionRouteOptions(
   if (defaultExecutionNodeId === undefined) {
     throw new Error("default execution node is required to build production routes");
   }
+  const adminAccess = resolveMcpSessionOwner === undefined ? providers.adminUsersRoutes.provider : createAgentAccessProvider({
+    provider: providers.adminUsersRoutes.provider,
+    auth: { configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials },
+    resolveSessionOwner: resolveMcpSessionOwner,
+  });
   const sessionAccessProvider = providers.sessionCatalogRoutes.accessProvider;
   if (scheduleRepositoryProvider !== undefined && sessionAccessProvider === undefined) {
     throw new Error("session access provider is required for resume-after-limit routes");
@@ -1875,7 +1882,7 @@ export function buildProductionRouteOptions(
       resolveOAuthAccess: providers.authenticatedUserResolvers.resolveOAuthAccess,
       nodeCredentials,
     },
-    adminUsersRoutes: providers.adminUsersRoutes,
+    adminUsersRoutes: { ...providers.adminUsersRoutes, provider: { ...providers.adminUsersRoutes.provider, ...adminAccess } },
     atomRoutes: providers.atomRoutes,
     authRoutes: providers.authRoutes,
     attachmentRoutes: providers.attachmentRoutes,
@@ -1994,12 +2001,12 @@ export function buildProductionRouteOptions(
       registry: runtime.registry,
       bridge: runtime.sessionBridge,
       usageSummary,
-      adminAccess: providers.adminUsersRoutes.provider,
+      adminAccess,
     },
     nodeGitSetupRoutes: {
       registry: runtime.registry,
       bridge: runtime.sessionBridge,
-      adminAccess: providers.adminUsersRoutes.provider,
+      adminAccess,
     },
     nodeSnapshotRoutes: providers.runtime.nodeSnapshotRoutes,
     ...(nodePairing ? { nodePairRoutes: { service: nodePairing } } : {}),
@@ -2115,7 +2122,7 @@ export function buildProductionRouteOptions(
       ? {}
       : {
           runtimeMemoryRoutes: {
-            accessProvider: providers.adminUsersRoutes.provider,
+            accessProvider: adminAccess,
             stats: memoryStats,
           },
         }),
@@ -2127,11 +2134,7 @@ export function buildProductionRouteOptions(
     ...(mcpCentral === undefined ? {} : { mcpCentralRoutes: {
       service: mcpCentral,
       ...(mcpCentralActions ? { actions: mcpCentralActions } : {}),
-      provider: resolveMcpSessionOwner === undefined ? providers.adminUsersRoutes.provider : createMcpCentralAccessProvider({
-        provider: providers.adminUsersRoutes.provider,
-        auth: { configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials },
-        resolveSessionOwner: resolveMcpSessionOwner,
-      }),
+      provider: adminAccess,
       ...(mcpCentralSync === undefined ? {} : {
         onConfigWritten: () => mcpCentralSync.notifyConfigChanged(),
         nodeStatus: (nodeId: string) => mcpCentralSync.nodeStatus(nodeId),

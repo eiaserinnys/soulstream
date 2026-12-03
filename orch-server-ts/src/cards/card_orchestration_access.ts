@@ -4,6 +4,7 @@ import { isBoardFolderAllowed, normalizeBoardAccess } from "../board/board_acces
 import type { FolderRecord } from "../folders/folder_route_access.js";
 import type { DashboardUserRepository } from "../runtime/live_dashboard_access_provider.js";
 export type CardOrchestrationAccessOptions = {
+  resolveSessionOwner: import("../session/session_owner.js").SessionOwnerResolver;
   getSession(sessionId: string): Promise<Record<string, unknown> | null>;
   listFolders(): Promise<readonly (FolderRecord & { archived?: boolean })[]>;
   findUserByEmail: DashboardUserRepository["findUserByEmail"];
@@ -15,7 +16,7 @@ export function createCardOrchestrationAccess(
   return {
     resolveCaller: async (
       sessionId: string,
-    ): Promise<{ ownerEmail: string; purpose: string | null } | null> => {
+    ): Promise<{ ownerEmail: string | null; purpose: string | null } | null> => {
       const session = await options.getSession(sessionId);
       if (!session) return null;
       const metadata = session.metadata;
@@ -25,33 +26,8 @@ export function createCardOrchestrationAccess(
       )
         ? ORCHESTRATION_DECISION_PURPOSE
         : null;
-      let caller: Record<string, unknown> | undefined;
-      for (const entry of entries) {
-        if (entry.type !== "caller_info" || !isRecord(entry.value)) continue;
-        if (
-          ["slack", "browser", "soul-app", "agent"].includes(
-            String(entry.value.source),
-          )
-        )
-          caller = entry.value;
-      }
-      // Retain the pre-array canonical storage shape without trusting top-level request values.
-      if (!Array.isArray(metadata) && isRecord(metadata)) {
-        const legacy = metadata.caller_info ?? metadata.callerInfo;
-        if (
-          isRecord(legacy) &&
-          ["slack", "browser", "soul-app", "agent"].includes(
-            String(legacy.source),
-          )
-        )
-          caller = legacy;
-      }
-      const email =
-        typeof caller?.email === "string"
-          ? caller.email.trim().toLowerCase()
-          : "";
-      if (!email) return null;
-      return { ownerEmail: email, purpose };
+      const owner = await options.resolveSessionOwner(sessionId);
+      return { ownerEmail: owner?.ownerEmail ?? null, purpose };
     },
     validateFolder: async (
       id: string,
