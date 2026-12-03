@@ -38,6 +38,7 @@ import { MobilePlannerTabsReviewSample } from "./MobilePlannerTabsReviewSample";
 import { CardEvidenceSamples } from "./CardEvidenceSamples";
 import { CardDecideSamples } from "./CardDecideSamples";
 import { CardRailSamples } from "./CardRailSamples";
+import { CardQuestionPartsSample } from './CardQuestionPartsReviewSample';
 import { CardCheckItemsSamples } from "./CardCheckItemsSamples";
 import { V3_SESSION_PANEL_DEFAULT_WIDTH_PX } from "./v3-layout-metrics";
 import { PersistentChatDisplayReviewSample } from "./PersistentChatDisplayReviewSample";
@@ -75,6 +76,7 @@ const sections = [
   { id: "rows", title: "목록 행", icon: Folder },
   { id: "heads", title: "머리·캡", icon: Layers },
   { id: "bubbles", title: "말풍선", icon: MessageSquare },
+  { id: "question", title: "카드 질문 장", icon: MessageSquare },
   { id: "input", title: "입력창", icon: SendHorizontal },
   { id: "controls", title: "선택·설정", icon: SquarePen },
   { id: "surfaces", title: "패널 표면", icon: SquarePen },
@@ -430,6 +432,12 @@ export function ComponentsReviewPage() {
                 </CollapsibleCaption>
               </div>
             </Sample>
+          </section>
+          <section id="components-question" className="v3-detail-section">
+            <div className="v3-detail-section-head"><h3>카드 질문 장</h3></div>
+            <div className="v3-components-samples">
+            <Sample name="CardQuestionBlock / choice 단추 · InputRequestOptionContent" state="새 질문 · 권함 · 볼 것 · 글타래 · 기다림 · 받은 답 · 카드 부탁 했어"><CardQuestionPartsSample/></Sample>
+            </div>
           </section>
           <section id="components-input" className="v3-detail-section">
             <div className="v3-detail-section-head"><h3>입력창</h3></div>
