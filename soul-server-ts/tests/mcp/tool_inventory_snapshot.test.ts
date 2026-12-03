@@ -166,10 +166,11 @@ describe("advertised MCP tool inventory", () => {
       "include_logs", "include_pending", "lines", "service",
     ]);
     expect(internal, `${FIX} Update this tool count too.`).toHaveLength(157);
-    await expect(serializeInventory(internal)).toMatchFileSnapshot("./fixtures/tool_inventory.internal.json")
-      .catch((error: Error) => {
-        error.message = `${error.message}\n${FIX}`;
-        throw error;
-      });
+    try {
+      await expect(serializeInventory(internal)).toMatchFileSnapshot("./fixtures/tool_inventory.internal.json");
+    } catch (error) {
+      (error as Error).message += `\n${FIX}`;
+      throw error;
+    }
   });
 });
