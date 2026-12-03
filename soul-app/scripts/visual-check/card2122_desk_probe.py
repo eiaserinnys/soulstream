@@ -1,5 +1,6 @@
 from pathlib import Path
 from io import BytesIO
+import json
 
 from PIL import Image
 from playwright.sync_api import expect
@@ -88,6 +89,23 @@ def detail(page, ctx, scene):
         assert all(buttons) and all(buttons[i]['x'] < buttons[i + 1]['x'] for i in range(3)), buttons
     elif scene == 'question':
         expect(bar.get_by_label('같은 순서로 적용 · 권함', exact=True)).to_be_visible()
+
+
+def chip_underlay(page, ctx):
+    open_desk(page, ctx)
+    page.wait_for_timeout(600)
+    chip = page.get_by_test_id('card-detail-status').bounding_box()
+    image = Image.open(BytesIO(page.screenshot())).convert('RGB')
+    x, y, width, height = (chip[key] for key in ('x', 'y', 'width', 'height'))
+    middle_x, middle_y = round(x + width / 2), round(y + height / 2)
+    sheet = image.getpixel((round(x - 8), middle_y))
+    points = {'left': (round(x - 2), middle_y), 'right': (round(x + width + 2), middle_y),
+              'top': (middle_x, round(y - 2)), 'bottom': (middle_x, round(y + height + 2))}
+    differences = {side: sum(abs(a - b) for a, b in zip(image.getpixel(point), sheet)) for side, point in points.items()}
+    radius = page.get_by_test_id('card-detail-status').evaluate('(el) => getComputedStyle(el).borderRadius')
+    (ctx['out'] / f"chip-underlay-{ctx['width']}-{ctx['theme']}.json").write_text(
+        json.dumps({'chip': chip, 'radius': radius, 'sheet': sheet, 'differences': differences}, ensure_ascii=False, indent=2))
+    assert max(differences.values()) <= 6, f'칩 바깥과 시트 화소 차이 {differences}, 기준 6, 시트 {sheet}'
 
 
 def focus(page, ctx):
@@ -265,6 +283,7 @@ def scenario(probe):
     state('notice-none', lambda page, ctx: notice(page, ctx, 'none'))
     state('notice-empty', empty_notice, [1210])
     state('desk', desk)
+    state('chip-underlay', chip_underlay, [834, 1210])
     for scene in ('review', 'running', 'question'):
         state(f'detail-{scene}', lambda page, ctx, scene=scene: detail(page, ctx, scene))
     state('op14-focus', focus, [390])

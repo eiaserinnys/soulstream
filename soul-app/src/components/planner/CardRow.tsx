@@ -33,7 +33,7 @@ import { AttachmentReadContextProvider } from '../../navigation/ContentLinkConte
 const SHORT_TITLE_STATUSES: ReadonlySet<CardDto['status']> = new Set(['review', 'awaiting_verification', 'cancelled']);
 const SHORT_POSTIT_STATUSES: ReadonlySet<string> = new Set(['blockedQuestion', 'awaiting_verification', 'review']);
 
-export function CardStatusChip({ card, title = false, board = false, postIt = false, detail = false, label, colors, tone, testID, flush = false }: { card: Pick<CardDto, 'id' | 'status' | 'blockedKind'>; testID?: string; title?: boolean; board?: boolean; postIt?: boolean; detail?: boolean; label?: string; colors?: ColorScheme; tone?: 'error'; flush?: boolean }) {
+export function CardStatusChip({ card, title = false, board = false, postIt = false, detail = false, label, colors, tone, surface, testID, flush = false }: { card: Pick<CardDto, 'id' | 'status' | 'blockedKind'>; testID?: string; title?: boolean; board?: boolean; postIt?: boolean; detail?: boolean; label?: string; colors?: ColorScheme; tone?: 'error'; surface?: string; flush?: boolean }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const execution = useSyncExternalStore(subscribeCardWrites, () => cardExecutionState(card.id), () => undefined);
@@ -54,7 +54,7 @@ export function CardStatusChip({ card, title = false, board = false, postIt = fa
             : title && SHORT_TITLE_STATUSES.has(card.status) ? translate(`app-cards:row.status.${card.status}`)
               : translate(`cards:status.${card.status}`)
   );
-  if (detail) return <StatusChip testID={testID} label={text} color={color} tint={capsuleColor} flush={flush} />;
+  if (detail) return <StatusChip testID={testID} label={text} color={color} tint={capsuleColor} surface={surface} flush={flush} />;
   return <Text testID={testID} style={{ ...t.foundation.typography.meta, color,
     ...(title ? { ...t.foundation.typography.cardTitle, marginRight: t.uiSpacing.sm } : {}),
     fontWeight: '700' }} numberOfLines={1}>{text}</Text>;

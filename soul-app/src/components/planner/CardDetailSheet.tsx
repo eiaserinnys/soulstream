@@ -140,7 +140,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
   const assignmentAttempt=useRef<{key:string;value:string}|null>(null);
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
-  const card = detail?.card, statusChip = card ? <CardStatusChip card={card} detail testID="card-detail-status" /> : null;
+  const card = detail?.card;
   const cardItems = itemActions.items;
   const firstVisit = detail?.card.id === cardId ? {
     cardId,
@@ -357,7 +357,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
             onPress={() => setStatusMenuOpen(true)} frameStyle={styles.titleHitFrame} surfaceStyle={styles.titleHitSurface} surfaceTestID="card-detail-title-surface">
             <Text testID="card-detail-title" lineBreakStrategyIOS="hangul-word" numberOfLines={3}
               style={{ ...styles.title, ...(Platform.OS === 'web' ? { wordBreak: 'keep-all' as const } : {}) }}>
-              {card ? <>{inCardDesk ? <Text style={{ backgroundColor: t.persistentSession.paper, borderRadius: t.foundation.radius.capsule }}>{statusChip}</Text> : statusChip}{' '}{card.title}</> : translate('app-cards:detail.card')}
+              {card ? <><CardStatusChip card={card} detail surface={inCardDesk ? t.persistentSession.paper : undefined} testID="card-detail-status" />{' '}{card.title}</> : translate('app-cards:detail.card')}
             </Text>
           </CompactTouchTarget>
           {card ? <View style={styles.headerActions}>
