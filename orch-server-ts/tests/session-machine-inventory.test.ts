@@ -10,6 +10,7 @@ import {
 } from '../src/session/state/session_state_writes.js';
 
 const machineDirectory='src/session/state/';
+const FIX='Update orch-server-ts/src/session/state/session_state_writes.ts, then run `corepack pnpm -C orch-server-ts run gen:session-docs`.';
 
 const sourceCache=new Map<string,string[]>();
 async function sourceLines(file:string): Promise<string[]>{
@@ -42,19 +43,19 @@ it('matches every SQL session writer call by file and count',async()=>{
  if(count)found.push({file,count});
  }
  const expected=[...writer.callSites].sort((a,b)=>a.file.localeCompare(b.file));
- expect(found.sort((a,b)=>a.file.localeCompare(b.file)),writer.name).toEqual(expected);
+ expect(found.sort((a,b)=>a.file.localeCompare(b.file)),`${writer.name}: ${FIX}`).toEqual(expected);
  const pattern=new RegExp(`CREATE OR REPLACE FUNCTION ${writer.name}\\s*\\(`);
  const start=schema.search(pattern);
- expect(start,writer.name).toBeGreaterThanOrEqual(0);
+ expect(start,`${writer.name}: ${FIX}`).toBeGreaterThanOrEqual(0);
  const body=schema.slice(start,schema.indexOf('$$;',start)+3);
  if(writer.writesStatus){
- expect(body,writer.name).toMatch(/\bstatus\b/);
+ expect(body,`${writer.name}: ${FIX}`).toMatch(/\bstatus\b/);
  }else{
- expect(body,writer.name).not.toMatch(/\bstatus\s*=/);
+ expect(body,`${writer.name}: ${FIX}`).not.toMatch(/\bstatus\s*=/);
  }
  }
  const updateStart=schema.search(/CREATE OR REPLACE FUNCTION session_update\s*\(/);
- expect(schema.slice(updateStart,schema.indexOf('$$;',updateStart))).toContain("'status'");
+ expect(schema.slice(updateStart,schema.indexOf('$$;',updateStart)),FIX).toContain("'status'");
 });
 
 it('matches every direct session write in file order and checks its status flag',async()=>{
@@ -71,15 +72,15 @@ it('matches every direct session write in file order and checks its status flag'
  });
  }
  const files=[...new Set(SESSION_DIRECT_WRITES.map(write=>write.file))].sort();
- expect([...found.keys()].sort()).toEqual(files);
+ expect([...found.keys()].sort(),FIX).toEqual(files);
  for(const file of files){
  const writes=SESSION_DIRECT_WRITES.filter(write=>write.file===file);
  const actual=found.get(file)!;
- expect(actual.length,file).toBe(writes.length);
+ expect(actual.length,`${file}: ${FIX}`).toBe(writes.length);
  for(let index=0;index<writes.length;index+=1){
  const write=writes[index]!;
- expect(actual[index]!.line,`${file} #${index+1}`).toContain(write.statement);
- expect(/\bstatus\s*=/.test(actual[index]!.statement),`${file} #${index+1}`).toBe(write.writesStatus);
+ expect(actual[index]!.line,`${file} #${index+1}: ${FIX}`).toContain(write.statement);
+ expect(/\bstatus\s*=/.test(actual[index]!.statement),`${file} #${index+1}: ${FIX}`).toBe(write.writesStatus);
  }
  }
 });
@@ -100,8 +101,8 @@ it('pins every session status literal to the allowlist with its meaning',async()
  }
  }
  const declared=new Map(SESSION_STATUS_LITERAL_ALLOWLIST.map(entry=>[entry.file,{comparisons:entry.comparisons,lists:entry.lists,sql:entry.sql}]));
- expect([...counts.keys()].sort()).toEqual([...declared.keys()].sort());
- for(const [file,row] of counts)expect(row,file).toEqual(declared.get(file));
+ expect([...counts.keys()].sort(),FIX).toEqual([...declared.keys()].sort());
+ for(const [file,row] of counts)expect(row,`${file}: ${FIX}`).toEqual(declared.get(file));
  for(const entry of SESSION_STATUS_LITERAL_ALLOWLIST){
  expect(entry.note.length,entry.file).toBeGreaterThan(0);
  expect(entry.comparisons+entry.lists+entry.sql,entry.file).toBeGreaterThan(0);

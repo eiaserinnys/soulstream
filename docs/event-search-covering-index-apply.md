@@ -4,7 +4,7 @@ This note is for the central database owner applying migrations 101 and 102. Do 
 
 ## Apply behavior
 
-The migration runner applies pending SQL and ledger rows in one transaction under the database migration advisory lock (`packages/db-schema/scripts/migrate.mjs:173-200`). Migration 101 uses ordinary `CREATE INDEX` because the runner is transactional; PostgreSQL does not allow `CREATE INDEX CONCURRENTLY` inside that transaction. The ordinary build blocks table writes until the release transaction ends. The central release stops the database writer services before applying the manifest (`deploy/release-manifest.json`, `deploy/database-release-central.json`).
+The migration runner applies pending SQL and ledger rows in one transaction under the database migration advisory lock (`packages/db-schema/scripts/migrate.mjs`). Migration 101 uses ordinary `CREATE INDEX` because the runner is transactional; PostgreSQL does not allow `CREATE INDEX CONCURRENTLY` inside that transaction. The ordinary build blocks table writes until the release transaction ends. The central release stops the database writer services before applying the manifest (`deploy/release-manifest.json`, `deploy/database-release-central.json`).
 
 The central `apply-migrations-and-board-yjs-residue` command has a 300 second outer timeout. This bounds the entire release apply command; it is not a per-index build budget. The new index's production build duration has not been measured. Check the release window and current disk and WAL headroom immediately before apply. Do not raise this timeout as a substitute for a safe window.
 

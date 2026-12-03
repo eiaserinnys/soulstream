@@ -66,20 +66,20 @@
 
 | 불변식 | 코드 근거 | 보장 불가 이유 |
 |---|---|---|
-| 1~4 | `soul-server-ts/src/task/task_models.ts:384` | 현재 실행은 `runner`, reservation, ownership, terminal fact, recovered identity, promise, activation handoff 등 서로 독립적인 optional 필드 묶음이다. 하나의 discriminated state가 아니므로 불가능한 조합도 표현된다. |
-| 5~9 | `soul-server-ts/src/task/task_executor.ts:365` | `executionPromise`는 Task 필드에 저장되고 그 promise 자체가 settle될 때만 callback이 필드를 비운다. 러너 생사와 연결된 종료 소유자가 없다. |
-| 5·7 | `soul-server-ts/src/runner/runner_process_frame_stream.ts:40` | frame stream은 `finish()` 또는 `fail()` 호출이 없으면 54행의 waiter에서 무기한 기다린다. 프로세스·등록 소멸을 관찰하는 경계가 없다. |
-| 6·14 | `soul-server-ts/src/runner/runner_recovery_coordinator.ts:161` | recovery scan의 입력은 `scanRunnerRegistrations()` 결과뿐이다. 등록이 사라지면 그 세션은 admitted loop에 들어오지 않아 in-memory execution을 회수할 트리거가 소멸한다. |
-| 7·15·16 | `soul-server-ts/src/runner/runner_recovery_coordinator.ts:431` | offline 경로는 `task.runner`와 `task.executionPromise`를 직접 비운 뒤 `detachHost()`를 호출한다. 필드 참조 제거와 실제 stream/promise settlement가 서로 다른 연산이다. |
-| 6 | `soul-server-ts/src/runner/runner_recovery_coordinator.ts:465` | 등록이 보이는 동안에도 `task.runner` 또는 `task.executionPromise`가 있으면 recovery를 건너뛴다. 사고에서 `blockedBy: execution_promise`가 반복된 바로 그 게이트다. |
-| 7·15 | `soul-server-ts/src/task/task_executor.ts:1666` | runner 획득은 `attachRunner()`로 묶였지만 대응하는 단일 release 연산이 없다. 여러 복구 경로가 `task.runner`와 promise를 따로 비운다. `task_runner_recovery.ts:43`과 `task_runner_recovery.ts:85`에도 같은 부분 해제가 있다. |
-| 7~9 | `soul-server-ts/src/runner/runner_process_dispatcher.ts:313` | `close()`는 request와 호스트 자원을 닫지만 active stream terminalization을 명시하지 않는다. `detachHost()`도 370행에서 같은 부분 동작을 한다. |
-| 7~9 | `soul-server-ts/src/runner/runner_process_dispatcher.ts:942` | active stream `fail()`과 active command clear는 reconnect budget 소진 경로에만 함께 있다. 모든 종료 원인이 통과하는 canonical terminal transition이 아니다. |
-| 9 | `soul-server-ts/src/runtime/node_stall_monitor.ts:118`, `soul-server-ts/src/runner/runner_process_dispatcher.ts:1266` | 진단 operation은 dispatcher가 받은 finish callback을 호출해야만 Map에서 삭제된다. 러너 생사나 ownership terminal 상태와 직접 결합되지 않는다. |
-| 3·10 | `soul-server-ts/src/task/task_executor.ts:472` | spawn·attach·prove·activate가 순차 실행되고 proof는 지역 변수로만 유지되다가 activate 성공 후 531행에서야 Task ownership이 된다. 활성화 전 실행을 대표하는 단일 객체가 없다. |
-| 10~12 | `soul-server-ts/src/runner/runner_process_dispatcher.ts:254`, `soul-server-ts/src/runner/runner_process_spawn.ts:337` | dispatcher는 정확한 proof를 갖고도 generic spawner termination으로 넘긴다. spawner는 380행부터 등록·lifecycle·pid 파일을 다시 합성한다. |
-| 12 | `soul-server-ts/src/runner/runner_process_registration.ts:16` | PID 후보가 다르고 하나라도 살아 있으면 30행에서 즉시 `runner pid evidence disagrees`로 실패한다. 따라서 정확히 스폰한 자식 proof가 stale sidecar보다 우선하지 못한다. |
-| 11·13 | `soul-server-ts/src/task/task_executor.ts:574` | rollback 실패는 `RunnerOrphanedSpawnError`로 바뀌고 612행부터 ownership을 orphan으로 투영한 뒤 Task의 runner 참조만 버린다. 살아 있는 자식과 충돌 원인은 남는다. |
+| 1~4 | `soul-server-ts/src/task/task_models.ts` | 현재 실행은 `runner`, reservation, ownership, terminal fact, recovered identity, promise, activation handoff 등 서로 독립적인 optional 필드 묶음이다. 하나의 discriminated state가 아니므로 불가능한 조합도 표현된다. |
+| 5~9 | `soul-server-ts/src/task/task_executor.ts` | `executionPromise`는 Task 필드에 저장되고 그 promise 자체가 settle될 때만 callback이 필드를 비운다. 러너 생사와 연결된 종료 소유자가 없다. |
+| 5·7 | `soul-server-ts/src/runner/runner_process_frame_stream.ts` | frame stream은 `finish()` 또는 `fail()` 호출이 없으면 waiter에서 무기한 기다린다. 프로세스·등록 소멸을 관찰하는 경계가 없다. |
+| 6·14 | `soul-server-ts/src/runner/runner_recovery_coordinator.ts` | recovery scan의 입력은 `scanRunnerRegistrations()` 결과뿐이다. 등록이 사라지면 그 세션은 admitted loop에 들어오지 않아 in-memory execution을 회수할 트리거가 소멸한다. |
+| 7·15·16 | `soul-server-ts/src/runner/runner_recovery_coordinator.ts` | offline 경로는 `task.runner`와 `task.executionPromise`를 직접 비운 뒤 `detachHost()`를 호출한다. 필드 참조 제거와 실제 stream/promise settlement가 서로 다른 연산이다. |
+| 6 | `soul-server-ts/src/runner/runner_recovery_coordinator.ts` | 등록이 보이는 동안에도 `task.runner` 또는 `task.executionPromise`가 있으면 recovery를 건너뛴다. 사고에서 `blockedBy: execution_promise`가 반복된 바로 그 게이트다. |
+| 7·15 | `soul-server-ts/src/task/task_executor.ts` | runner 획득은 `attachRunner()`로 묶였지만 대응하는 단일 release 연산이 없다. 여러 복구 경로가 `task.runner`와 promise를 따로 비운다. `task_runner_recovery.ts`에도 같은 부분 해제가 있다. |
+| 7~9 | `soul-server-ts/src/runner/runner_process_dispatcher.ts` | `close()`는 request와 호스트 자원을 닫지만 active stream terminalization을 명시하지 않는다. `detachHost()`도 같은 부분 동작을 한다. |
+| 7~9 | `soul-server-ts/src/runner/runner_process_dispatcher.ts` | active stream `fail()`과 active command clear는 reconnect budget 소진 경로에만 함께 있다. 모든 종료 원인이 통과하는 canonical terminal transition이 아니다. |
+| 9 | `soul-server-ts/src/runtime/node_stall_monitor.ts`, `soul-server-ts/src/runner/runner_process_dispatcher.ts` | 진단 operation은 dispatcher가 받은 finish callback을 호출해야만 Map에서 삭제된다. 러너 생사나 ownership terminal 상태와 직접 결합되지 않는다. |
+| 3·10 | `soul-server-ts/src/task/task_executor.ts` | spawn·attach·prove·activate가 순차 실행되고 proof는 지역 변수로만 유지되다가 activate 성공 후에야 Task ownership이 된다. 활성화 전 실행을 대표하는 단일 객체가 없다. |
+| 10~12 | `soul-server-ts/src/runner/runner_process_dispatcher.ts`, `soul-server-ts/src/runner/runner_process_spawn.ts` | dispatcher는 정확한 proof를 갖고도 generic spawner termination으로 넘긴다. spawner는 등록·lifecycle·pid 파일을 다시 합성한다. |
+| 12 | `soul-server-ts/src/runner/runner_process_registration.ts` | PID 후보가 다르고 하나라도 살아 있으면 즉시 `runner pid evidence disagrees`로 실패한다. 따라서 정확히 스폰한 자식 proof가 stale sidecar보다 우선하지 못한다. |
+| 11·13 | `soul-server-ts/src/task/task_executor.ts` | rollback 실패는 `RunnerOrphanedSpawnError`로 바뀌고 ownership을 orphan으로 투영한 뒤 Task의 runner 참조만 버린다. 살아 있는 자식과 충돌 원인은 남는다. |
 
 ## 기준 RED 증거
 

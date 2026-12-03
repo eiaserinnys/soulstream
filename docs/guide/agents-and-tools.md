@@ -40,7 +40,7 @@ After running `skill_lint.py --json-out <file>`, an agent uploads the report wit
 
 ## MCP tool groups
 
-Running agent sessions connect to the worker's stateless loopback MCP listener at `http://127.0.0.1:MCP_INTERNAL_PORT/mcp/internal`. See [`docs/mcp.md`](../mcp.md) for the complete tool reference and response schemas.
+Running agent sessions connect to the worker's stateless loopback MCP listener at `http://127.0.0.1:MCP_INTERNAL_PORT/mcp/internal`. See [`docs/mcp.md`](../mcp.md) for the tool list source and response schemas.
 
 Major MCP tool groups include:
 
@@ -72,7 +72,7 @@ The control plane tracks active worktree leases so two concurrent sessions canno
 
 Soulstream provides two document surfaces inside folders:
 
-- **Collaborative pages**: backed by Y.Doc snapshots in PostgreSQL (`packages/page-model`) and projected to structured blocks. Agents read and update pages with `get_page`, `find_page`, `get_page_markdown`, `get_backlinks`, `create_page`, `upsert_page_markdown`, `batch_page_operations`. See [`docs/task-page-invariants.md`](../task-page-invariants.md).
+- **Collaborative pages**: backed by Y.Doc snapshots in PostgreSQL (`packages/page-model`) and projected to structured blocks. Agents read and update pages with `get_page`, `find_page`, `get_page_markdown`, `get_backlinks`, `create_page`, `upsert_page_markdown`, `batch_page_operations`.
 - **Folder markdown documents**: lightweight board documents managed via `create_markdown_document`, `get_markdown_document`, `update_markdown_document`, and `delete_markdown_document`.
 
 ## Recurring jobs
@@ -81,7 +81,7 @@ Trusted sessions with a verified owner email, as well as the web dashboard (`Rec
 
 - Tools: `list_recurring_jobs`, `get_recurring_job`, `preview_recurring_schedule`, `create_recurring_job`, `update_recurring_job`, `run_recurring_job`, `archive_recurring_job`, and `list_recurring_job_runs`.
 - Supports recurring cron expressions (`schedule_expressions` with timezone), one-time scheduled runs (`run_at` in ISO 8601 format with offset), and node-connected event runs (`event_trigger` with `type: "node_connected"`, optional `node_id`, `settle_seconds`, `cooldown_seconds`, `repeat`).
-- Updates use compare-and-swap (`expected_version`) validation. See [`docs/recurring-jobs-deployment.md`](../recurring-jobs-deployment.md).
+- Updates use compare-and-swap (`expected_version`) validation.
 
 ## Custom views
 

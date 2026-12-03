@@ -10,6 +10,8 @@ import type { McpRuntime } from "../../src/mcp/runtime.js";
 import { buildMcpServer } from "../../src/mcp/server.js";
 
 
+const FIX = "If the tool change is intentional, run `corepack pnpm -C soul-server-ts run check:quick -u` to update the snapshot.";
+
 function makeRuntime(): McpRuntime {
   // tests/mcp/external_events_wire.test.ts의 fake runtime 패턴.
   // Discovery only: no handler runs, and no service opens files or connects to a DB.
@@ -163,7 +165,11 @@ describe("advertised MCP tool inventory", () => {
     expect(Object.keys(required(observation!.inputSchema.properties)).sort()).toEqual([
       "include_logs", "include_pending", "lines", "service",
     ]);
-    expect(internal).toHaveLength(157);
-    await expect(serializeInventory(internal)).toMatchFileSnapshot("./fixtures/tool_inventory.internal.json");
+    expect(internal, `${FIX} Update this tool count too.`).toHaveLength(157);
+    await expect(serializeInventory(internal)).toMatchFileSnapshot("./fixtures/tool_inventory.internal.json")
+      .catch((error: Error) => {
+        error.message = `${error.message}\n${FIX}`;
+        throw error;
+      });
   });
 });

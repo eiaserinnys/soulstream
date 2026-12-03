@@ -5,7 +5,7 @@ A read-only MCP Apps card UI, with two modes: an authenticated **live view** ser
 ## Live architecture
 
 1. Call `show_live_card_view` on the existing authenticated Soulstream MCP connection. No card array is needed. Optional `folder_id` scopes the view; omitted means all cards visible through that existing connection. `limit` defaults to 100 and cannot exceed 100.
-2. The thin registration in `soul-server-ts/src/mcp/tools/live_card_view.ts` reads through the same guarded MCP server, caller request context, and `FolderService.listCards` path used by `list_cards`. It neither copies tokens nor creates new permissions.
+2. The tool declared in `packages/mcp-contract/src/live_card_view_tools.ts` is handled by `orch-server-ts/src/mcp/live_card_handlers.ts`, which reads through the card list route body and its access resolver. It neither copies tokens nor creates new permissions.
 3. Soulstream returns the actual card projection and the plugin-owned HTML as `ui://soulstream/live-cards-v4.html`.
 4. The iframe calls `list_live_cards` through the same host MCP bridge for manual and 30-second automatic refresh. It never calls the backend directly and never receives credentials.
 

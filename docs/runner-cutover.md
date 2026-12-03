@@ -51,7 +51,6 @@
 - 스냅샷 startup prewarm: `soul-server-ts/tests/runtime/runner_process_composition.test.ts`
 - node capability 광고: `soul-server-ts/tests/registration.test.ts`
 - orch 등록 조합: `orch-server-ts/tests/node-ws-frame-controller.test.ts`
-- all-on 전구간 스모크: `soul-server-ts/tests/runner/runner_cutover_integration.e2e.test.ts`
 - public LLM + node-local internal stateless 동시 계약: `soul-server-ts/tests/mcp/stateless_restart_recovery.test.ts`
 - release GC fail-closed: `soul-server-ts/tests/runner/runner_release_gc.test.ts`
 - terminal session retention GC: `soul-server-ts/tests/runner/runner_session_gc.test.ts`

@@ -26,3 +26,9 @@ jobs:
 
       - name: Test workflow paths checker
         run: node --test .github/scripts/check-ci-paths.test.mjs
+
+      - name: Check document references
+        run: node scripts/check-doc-refs.mjs
+
+      - name: Test document reference checker
+        run: node --test scripts/check-doc-refs.test.mjs
