@@ -50,6 +50,16 @@ describe("PAS reports on production PostgreSQL schema", () => {
     const cardId=(await cards.createCard({actorKind:'agent',actorSessionId:'pas',folderId:'report-folder',title:'검수',request:'',assignee:{kind:'session',sessionId:'pas'}})).operation.target_id;
     await cards.setCardStatus({...human,cardId,status:'review'});
     const key=`card_${cardId}`;
+    const before=await reports.get('pas');
+    const eventCount=Number((await sql`SELECT COUNT(*) AS n FROM events`)[0]!.n);
+    expect(await reports.remove('normal',key)).toMatchObject({ok:false,code:'NOT_PERSISTENT',entries:[]});
+    await sql`SELECT session_apply_metadata_entry('pas',${JSON.stringify({type:'persistent_report',value:{entries:[]}})},'persistent_report',NOW())`;
+    expect(await reports.syncBoard('pas')).toMatchObject({ok:true,changed:true});
+    expect(Number((await sql`SELECT COUNT(*) AS n FROM events`)[0]!.n)).toBe(eventCount);
+    const metadata=(await sql`SELECT metadata FROM sessions WHERE session_id='pas'`)[0]!.metadata;
+    expect(metadata).toContainEqual({type:'other',value:'유지'});
+    await sql`SELECT session_apply_metadata_entry('pas',${JSON.stringify({type:'persistent_generation',value:{number:2}})},'persistent_generation',NOW())`;
+    expect(await reports.get('pas')).toEqual(before);
     const requireSessionAccess=vi.fn(async ({request}:any)=>{ if(request.headers.authorization!=='Bearer director') throw Object.assign(new Error('인증 필요'),{statusCode:401}); });
     const app=Fastify();
     registerPersistentSessionSettingsRoutes(app,{service:{} as PersistentSessionSettingsService,reports,requireSessionAccess});
@@ -58,6 +68,7 @@ describe("PAS reports on production PostgreSQL schema", () => {
     expect(result.statusCode).toBe(200);
     expect(result.json()).toMatchObject({persistent_report:[]});
     expect(publish.mock.lastCall?.[0][0]).toMatchObject({persistent_report:[]});
+    expect(Number((await sql`SELECT COUNT(*) AS n FROM events`)[0]!.n)).toBe(eventCount);
     await app.close();
   });
   it("syncs the calculated board after every committed card write",async()=>{

@@ -5,6 +5,8 @@ import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.j
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import type { SqlClient, FolderDbPort } from "../src/cards/control_plane/card_types.js";
 import { PersistentReportService, type PublishPersistentReports } from "../src/session/persistent_report_service.js";
+import { PerNodeSessionCache } from "../src/node/session_cache.js";
+import { InMemorySseReplayBroadcaster, type SessionStreamEvent } from "../src/sse/replay_broadcaster.js";
 
 function gate() {
   let resolve!: () => void;
@@ -100,4 +102,48 @@ describe("PAS report commit and lock ordering on production schema", () => {
     expect(await reports.get(id)).toEqual([]);
   });
 
+  it("publishes the committed prune before snapshot waiting; a later question stays latest in SSE, cache and DB", async () => {
+    const id = "pas-publish-order";
+    const cache = new PerNodeSessionCache();
+    cache.upsertFromSessionUpdated({
+      nodeId: "test-node", connectionId: "connection", message: {agent_session_id:id,status:"running"}, nowMs: Date.now(),
+    });
+    const stream = new InMemorySseReplayBroadcaster<SessionStreamEvent>();
+    const boards: string[][] = [];
+    stream.subscribe(event => {
+      const entries = event.payload.persistent_report as Array<{key:string}>;
+      boards.push(entries.map(e => e.key));
+    });
+    const publish: PublishPersistentReports = updates => {
+      for (const update of updates) {
+        cache.patchPersistentReport(update.agent_session_id, update.persistent_report);
+        stream.append({type:"session_updated",agent_session_id:update.agent_session_id,persistent_report:update.persistent_report});
+      }
+    };
+    const { cardId, reports } = await world(id, publish);
+    const setup = new CardControlPlaneService(adapted, audit, undefined, undefined, publish);
+    const questionCard = (await setup.createCard({ ...human, folderId:id, title:"새 질문", request:"" })).operation.target_id;
+    await setup.askQuestion({ ...human, cardId:questionCard, text:"진행?", options:["진행"] });
+    const questionId = String((await setup.getCard(questionCard))!.questions[0]!.id);
+    boards.length = 0;
+    const snapshotWaiting = gate(), releaseSnapshot = gate();
+    const cards = new CardControlPlaneService(observe(adapted, async text => {
+      if (text.startsWith("SELECT * FROM folders")) {
+        snapshotWaiting.resolve();
+        await releaseSnapshot.promise;
+      }
+    }), audit, undefined, undefined, publish);
+    const completion = cards.setCardStatus({ ...human, cardId, status: "done" });
+    await snapshotWaiting.promise;
+    try {
+      expect(await reports.get(id)).toEqual([]);
+      await sql`UPDATE cards SET created_session_id=${id} WHERE id=${questionCard}`;
+      await reports.putQuestion(id, questionId);
+    } finally { releaseSnapshot.resolve(); }
+    await completion;
+    const key = `cq_${questionId}`;
+    expect(boards).toEqual([[], [key]]);
+    expect((cache.findSession(id)!.payload.persistent_report as Array<{key:string}>).map(e=>e.key)).toEqual([key]);
+    expect((await reports.get(id)).map(e=>e.key)).toEqual([key]);
+  });
 });
