@@ -45,6 +45,8 @@ FAILED_LIST = ({"rule": "console-error", "selector": "console", "why": "의도�
 CHAT_EDGE = (contrast("대상 밖 기존 결함: 세션 탭의 공용 세션 행(SessionRunList) 흐린 메타 글자", ".v3-card-session-history")
              + ({"rule": "console-error", "selector": "console",
                  "why": "검수용 가짜 서버에 없는 대화 세션의 부가 조회(PAS 세션 정보, 전달 실패 목록) 응답 500"},))
+DRAFT_SETTINGS = contrast("대상 밖 기존 결함: 드래프트 상세 실행 설정 줄의 장식용 사람 이모지(aria-hidden, CardExecutionSettings)",
+                          ".v3-card-detail .v3-emoji, [data-testid='card-detail'] .v3-emoji")
 DIMMED_ARCHIVE = contrast("대상 밖 기존 결함: 보관 행의 흐린 노드와 모델 칩", ".v3-card-rail-row[data-dimmed] .v3-card-rail-chips")
 FOLDED_PROGRESS = ({"rule": "clipped-text", "selector": ".pas-rt-progress-preview",
                     "why": "의도한 접힘: 경과 본문은 세 줄 높이로 감추고 더 보기로 전문을 연다"},)
@@ -333,5 +335,5 @@ def scenario(probe):
     for edge in ("left", "rail", "chat"):
         for action in ("hover", "dragging", "focus"):
             state(f"edge-line-{edge}-{action}", edge_state(edge, action), [1440], COVERED + CARD_DETAIL + (CHAT_EDGE if edge == "chat" else ()))
-    state("rail-draft-reveal", rail_draft_reveal, [1440], COVERED + CARD_DETAIL)
+    state("rail-draft-reveal", rail_draft_reveal, [1440], COVERED + CARD_DETAIL + DRAFT_SETTINGS)
     state("detail-loading", detail_loading, [1440, 390], COVERED + CARD_DETAIL)
