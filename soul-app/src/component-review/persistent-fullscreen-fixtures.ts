@@ -55,6 +55,7 @@ function createUsageReviewCards(cards: CardDto[]): CardDto[] {
 export function createPersistentFullscreenReviewApi(search: string): ApiClient {
   const query = new URLSearchParams(search);
   const usageSample = query.get('sample') === 'usage';
+  const screenSample = query.get('sample') === 'screen';
   const usageState = query.get('usageState');
   const base = createPersistentReviewApi(query.get('state'));
   const cardOverlaySample = query.get('sample') === 'card-overlay';
@@ -69,7 +70,10 @@ export function createPersistentFullscreenReviewApi(search: string): ApiClient {
     listCards: usageSample ? async () => {
       const { cards } = await base.listCards();
       return { cards: createUsageReviewCards(cards) };
-    } : cardOverlaySample ? async () => ({ cards: [cardOverlayCard] }) : base.listCards,
+    } : cardOverlaySample ? async () => ({ cards: [cardOverlayCard] }) : screenSample ? async () => {
+      const { cards } = await base.listCards();
+      return { cards: cards.map((card, index) => ({ ...card, assigneeSessionId: 'public-pas-assignee', statusChangedAt: index < 2 ? '2026-02-01T00:00:00Z' : '2025-01-01T00:00:00Z' })) };
+    } : base.listCards,
     getCard: async id => {
       if (cardOverlaySample && id === cardOverlayCard.id) {
         const detail = await base.getCard(id);

@@ -23,7 +23,7 @@ import { PersistentSessionChoiceRow, PersistentSessionSwitch } from './Persisten
 import { PersistentSessionTaskList, groupPersistentSessionTasks } from './PersistentSessionTaskList';
 import { useCardMembership } from './use-card-membership';
 import { useCardUnread } from './card-unread-store';
-import { groupCardRail } from './card-rail-groups';
+import { groupCardRail } from '@seosoyoung/soul-ui/cards/card-rail-groups';
 import { PersistentCardNotice } from './PersistentCardNotice';
 import { PersistentSessionWeeklyUsage } from './PersistentSessionWeeklyUsage';
 import { useUsageSummary } from '../hooks/useUsageSummary';

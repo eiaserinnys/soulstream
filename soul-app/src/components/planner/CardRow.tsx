@@ -26,6 +26,7 @@ import { CardReportView } from './CardReportView';
 import { cardAskPreview, cardItemDisplayColor, EMPTY_PENDING_ITEM_CONFIRMATIONS, summarizeCardItems } from '../../lib/card-check-item-summary';
 import { useCardStore } from '../../store/cardStore';
 import { StatusChip } from '../StatusChip';
+import { CardUnreadDot } from '../persistent/CardUnreadDot';
 import { STATUS_DOT_SIZE } from '../chat/StatusDot';
 import { AttachmentReadContextProvider } from '../../navigation/ContentLinkContexts';
 
@@ -70,7 +71,7 @@ type CardRowSharedProps = {
 
 type CardRowProps = CardRowSharedProps & (
   | { variant?: 'default'; summaryNumberTemplate?: never }
-  | { variant: 'summary'; summaryNumberTemplate?: string }
+  | { variant: 'summary'; summaryNumberTemplate?: string; unread?: boolean }
 );
 
 export function CardRow(props: CardRowProps) {
@@ -78,7 +79,7 @@ export function CardRow(props: CardRowProps) {
   return <StandardCardRow {...props} />;
 }
 
-function SummaryCardRow({ card, onOpen, summaryNumberTemplate }: CardRowSharedProps & { summaryNumberTemplate?: string }) {
+function SummaryCardRow({ card, onOpen, summaryNumberTemplate, unread }: CardRowSharedProps & { summaryNumberTemplate?: string; unread?: boolean }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const pressedColor = createPlannerVisualRoles(t).grouped.pressedColor;
@@ -120,6 +121,7 @@ function SummaryCardRow({ card, onOpen, summaryNumberTemplate }: CardRowSharedPr
     <Text testID={`card-${card.id}-summary-title`} style={{ ...t.foundation.typography.body, color: t.colors.textPrimary, flex: 1, minWidth: 0 }} numberOfLines={1}>
       {card.title}
     </Text>
+    {hasAssignee || unread ? <View style={{ position: 'relative' }}>
     {hasAssignee ? uri
       ? <RemoteImage testID={`card-${card.id}-avatar`} source={resolveRemoteImageSource(uri, serverUrl, jwt)}
         style={{ width: t.avatarSize.compact, height: t.avatarSize.compact, borderRadius: t.foundation.radius.capsule, flexShrink: 0 }} />
@@ -128,6 +130,8 @@ function SummaryCardRow({ card, onOpen, summaryNumberTemplate }: CardRowSharedPr
         borderWidth: StyleSheet.hairlineWidth, borderColor: t.persistentSession.line, backgroundColor: t.persistentSession.panel }}>
         <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{fallback}</Text>
       </View> : null}
+    {unread ? <CardUnreadDot testID={`card-unread-${card.id}`} /> : null}
+    </View> : null}
   </Pressable>;
 }
 

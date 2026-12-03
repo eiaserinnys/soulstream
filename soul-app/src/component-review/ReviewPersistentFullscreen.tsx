@@ -5,12 +5,20 @@ import { PersistentSessionStartup } from '../navigation/PersistentSessionStartup
 import { TabletNavigator } from '../navigation/TabletNavigator';
 import { TabNavigator } from '../navigation/TabNavigator';
 import { useDeviceType, useTokens } from '../theme';
+import { useSessionStore } from '../store/sessionStore';
+import { dialogueImageUrl } from './dialogue-fixtures';
 
 const navigation = createNavigationContainerRef<any>();
 function EntryDriver({ ready, phone }: { ready: boolean; phone: boolean }) {
   const host = usePersistentSessionHost();
   useEffect(() => {
     if (!ready || !['screen', 'report', 'usage'].includes(new URLSearchParams(window.location.search).get('sample') ?? '')) return;
+    if (new URLSearchParams(window.location.search).get('sample') === 'screen') {
+      const id = 'public-pas-assignee';
+      useSessionStore.setState(state => ({ sessions: { ...state.sessions, [id]: { agentSessionId: id, nodeId: 'public-node',
+        agentId: 'public-agent', agentName: '로젤린', displayName: '로젤린', agentPortraitUrl: dialogueImageUrl(), status: 'idle',
+        createdAt: '2026-10-06T01:00:00Z', updatedAt: '2026-10-06T01:00:00Z' } } }));
+    }
     void host.requestEntry(() => { navigation.navigate(phone ? 'PersistentTab' : 'PersistentSession'); }, true);
   }, [ready, phone]);
   return null;
