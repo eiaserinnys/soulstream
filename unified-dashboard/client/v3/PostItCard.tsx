@@ -1,7 +1,7 @@
 import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
 import { useTranslation } from "react-i18next";
 import { memo, useEffect, useRef, useState, type HTMLAttributes, type Ref } from "react";
-import { ProfileAvatar, StatusChip, useAgentPortraitUrlResolver, useDashboardStore, type SessionSummary } from "@seosoyoung/soul-ui";
+import { ProfileAvatar, StatusChip, useAuth, useAgentPortraitUrlResolver, useDashboardStore, type SessionSummary } from "@seosoyoung/soul-ui";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardStatus } from "../../../packages/wire-schema/generated/typescript/index";
 import { cardActivityPreview } from "@seosoyoung/soul-ui/cards/card-activity-preview";
@@ -9,6 +9,7 @@ import type { CardActivity, CardRow } from "@seosoyoung/soul-ui/cards/card-types
 import type { CardQueueStatusActivator } from "@seosoyoung/soul-ui/cards/CardQueue";
 import { cardStatusLabel } from "@seosoyoung/soul-ui/cards/card-display";
 import { cardDependencyNotice } from "./CardActions";
+import { cardAssigneeSessionToOpen } from "../lib/persistent-session-device-preferences";
 import { useCardNavigation } from "./card-navigation";
 import { CardStatusPicker, type CardStatusControl, type CardStatusHandle } from "./CardStatusPicker";
 import { usePostItStatus } from "./use-postit-status";
@@ -31,18 +32,18 @@ export function PostItGrid(props: HTMLAttributes<HTMLDivElement> & { variant?: P
 }
 
 /** List data already carries the latest original activity; mounting never loads detail. */
-export const PostItCard = memo(function PostItCard({ card, variant = "default", statusActivator, openAssignedSession = false }: {
-  card: CardRow; variant?: PostItVariant; statusActivator?:CardQueueStatusActivator; openAssignedSession?:boolean;
+export const PostItCard = memo(function PostItCard({ card, variant = "default", statusActivator }: {
+  card: CardRow; variant?: PostItVariant; statusActivator?:CardQueueStatusActivator;
 }) {
+  const {user}=useAuth();
   const currentCard=useCardStore(state=>state.byId[card.id]??card);
   const pendingConfirmations=useCardStore(state=>state.pendingItemConfirmations[card.id]??NO_PENDING_CONFIRMATIONS);
   const open = useCardNavigation(s => s.open);
   const status = usePostItStatus(currentCard);
   const assignee = useDashboardStore(s => cardAssignee(s.catalog?.sessionList, currentCard.assigneeSessionId));
   const error = useCardStore(s => s.errors[currentCard.id]);
-  const initialSessionId = openAssignedSession && currentCard.assigneeKind === "session" ? currentCard.assigneeSessionId : null;
   return <PostItCardView card={currentCard} pendingConfirmations={pendingConfirmations} variant={variant} activity={currentCard.latestActivity ?? null} assignee={assignee}
-    onOpen={() => initialSessionId ? open(currentCard.id, "overlay", null, initialSessionId) : open(currentCard.id, "overlay")}
+    onOpen={() => { const initialSessionId=cardAssigneeSessionToOpen(currentCard,user?.email); initialSessionId ? open(currentCard.id, "overlay", null, initialSessionId) : open(currentCard.id, "overlay"); }}
     statusControl={status} statusActivator={statusActivator} error={error}/>;
 });
 

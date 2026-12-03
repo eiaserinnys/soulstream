@@ -22,5 +22,5 @@ export function CardInboxBoard({actions,draftAction,createdIds=[],completion:con
   if(loading&&noCards)return notice?<FrameNotice>{notice}</FrameNotice>:<FrameLoading label={t("cards.loadingCards")}/>;
   if(error&&noCards)return <FrameNotice>{notice}</FrameNotice>;
   return <>{notice}<CardBoardWorkspace title={t("cards.allCards")} actions={actions} draftAction={draftAction} cards={[...cards,...completed.cards]} completion={completion} completed={completed}
-    renderCard={card=><PostItCard card={card} variant="compact" openAssignedSession/>}/></>;
+    renderCard={card=><PostItCard card={card} variant="compact"/>}/></>;
 }

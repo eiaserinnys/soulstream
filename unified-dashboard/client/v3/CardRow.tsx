@@ -1,12 +1,13 @@
 import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
 import { useTranslation } from "react-i18next";
 import { memo, type ReactElement, type ReactNode, type RefObject, useRef, useId } from "react";
-import { ProfileAvatar, useAgentPortraitUrlResolver, useDashboardStore, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
+import { ProfileAvatar, useAuth, useAgentPortraitUrlResolver, useDashboardStore, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardRow as Card, CardDetail } from "@seosoyoung/soul-ui/cards/card-types";
 import { cardElapsed, cardStatusLabel, cardStatusTone } from "@seosoyoung/soul-ui/cards/card-display";
 import { useCardCompletion, cardDependencyNotice } from "./CardActions";
 import { RunRowFrame } from "./RunRowFrame";
+import { cardAssigneeSessionToOpen } from "../lib/persistent-session-device-preferences";
 import { useCardNavigation } from "./card-navigation";
 import { TASK_TITLE_PREVIEW_LENGTH, singleLinePreview } from "./session-preview";
 import "./v3-run-history.css";
@@ -19,6 +20,7 @@ import { TriangleAlert } from "lucide-react";
 const NO_PENDING_CONFIRMATIONS:Readonly<Record<number,boolean>>={};
 type SummaryRowWrapper = (row: ReactElement, titleRef: RefObject<HTMLSpanElement | null>) => ReactNode;
 export const CardRow = memo(function CardRow({card,folderLabel,handle,variant="default",onOpenCard,summaryNumberTemplate,summaryRowWrapper,unread=false}:{card:Card;folders?:readonly CatalogFolder[];placement?:"inline"|"overlay";handle?:ReactNode;showQueueAction?:boolean;folderLabel?:string;variant?:"default"|"summary";onOpenCard?(cardId:string):void;summaryNumberTemplate?:string;summaryRowWrapper?:SummaryRowWrapper;unread?:boolean}) {
+ const {user}=useAuth();
  const open=useCardNavigation(s=>s.open);
  const currentCard=useCardStore(s=>s.byId[card.id]??card);
  const pendingConfirmations=useCardStore(s=>s.pendingItemConfirmations[card.id]??NO_PENDING_CONFIRMATIONS);
@@ -26,7 +28,7 @@ export const CardRow = memo(function CardRow({card,folderLabel,handle,variant="d
  const assignee=useDashboardStore(s=>cardAssignee(s.catalog?.sessionList,currentCard.assigneeSessionId));
  const detail=useCardStore(s=>s.details[currentCard.id]);
  return <CardRowView card={currentCard} pendingConfirmations={pendingConfirmations} folderLabel={folderLabel} handle={handle} assignee={assignee} detail={detail}
-  onOpen={()=>onOpenCard?onOpenCard(currentCard.id):open(currentCard.id,"overlay")} completion={completion} variant={variant} summaryNumberTemplate={summaryNumberTemplate} summaryRowWrapper={summaryRowWrapper} unread={unread} />;
+  onOpen={()=>{if(onOpenCard){onOpenCard(currentCard.id);return;} const initialSessionId=cardAssigneeSessionToOpen(currentCard,user?.email); initialSessionId?open(currentCard.id,"overlay",null,initialSessionId):open(currentCard.id,"overlay");}} completion={completion} variant={variant} summaryNumberTemplate={summaryNumberTemplate} summaryRowWrapper={summaryRowWrapper} unread={unread} />;
 });
 /** Shared row presentation; the operational wrapper owns navigation and completion. */
 export function CardRowView({card,folderLabel,handle,assignee,detail,onOpen,completion,pendingConfirmations=NO_PENDING_CONFIRMATIONS,variant="default",summaryNumberTemplate,summaryRowWrapper,unread=false}: {

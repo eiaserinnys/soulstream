@@ -52,6 +52,7 @@ import { useConfigSettings } from "../hooks/useConfigSettings";
 import {
   readPersistentSessionDevicePreferences,
   setPersistentSessionOpenOnStart,
+  setOpenCardAssigneeChat,
 } from "../lib/persistent-session-device-preferences";
 import { LiquidGlassTab } from "./LiquidGlassTab";
 import { ChatTypographyTab } from "./ChatTypographyTab";
@@ -116,7 +117,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
   const userEmail = typeof user?.email === "string" ? user.email : null;
   const [pasDevicePreferences, setPasDevicePreferences] = useState(() => userEmail
     ? readPersistentSessionDevicePreferences(userEmail)
-    : { openOnStart: false, lastSessionId: null });
+    : { openOnStart: false, openCardAssigneeChat: false, lastSessionId: null });
   const [mobileIndex, setMobileIndex] = useState(() => !initialTab && narrowSettingsViewport());
   const [discardPrompt, setDiscardPrompt] = useState(false);
   const saveInFlight = useRef(false);
@@ -184,6 +185,15 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                   value={String(pasDevicePreferences.openOnStart)}
                   onChange={(value) => {
                     const next = setPersistentSessionOpenOnStart(userEmail, value === "true");
+                    setPasDevicePreferences(next);
+                  }}
+                /> : null}
+                {userEmail ? <SettingFieldWidget
+                  className="config-pas-open-on-start"
+                  field={{ key: "open_card_assignee_chat", field_name: "open_card_assignee_chat", label: t("settings.openCardAssigneeChat"), description: "", value: pasDevicePreferences.openCardAssigneeChat, value_type: "bool", sensitive: false, hot_reloadable: true, read_only: false }}
+                  value={String(pasDevicePreferences.openCardAssigneeChat)}
+                  onChange={(value) => {
+                    const next = setOpenCardAssigneeChat(userEmail, value === "true");
                     setPasDevicePreferences(next);
                   }}
                 /> : null}

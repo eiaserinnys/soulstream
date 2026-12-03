@@ -3,6 +3,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
+  cardAssigneeSessionToOpen,
+  setOpenCardAssigneeChat,
   persistentSessionDevicePreferenceKey,
   readPersistentSessionDevicePreferences,
   setPersistentSessionLastSessionId,
@@ -14,9 +16,19 @@ import {
 describe("persistent session device preferences", () => {
   beforeEach(() => localStorage.clear());
 
+  it("selects a session only for an enabled device and a present email", () => {
+    const card = {assigneeKind: "session" as const, assigneeSessionId: "assigned"};
+    expect(cardAssigneeSessionToOpen(card, "test@example.com")).toBeNull();
+    setOpenCardAssigneeChat("test@example.com", true);
+    expect(cardAssigneeSessionToOpen(card, "test@example.com")).toBe("assigned");
+    expect(cardAssigneeSessionToOpen(card, " ")).toBeNull();
+    expect(cardAssigneeSessionToOpen({...card, assigneeKind: "agent"}, "test@example.com")).toBeNull();
+  });
+
   it("normalizes the email and stores device-specific PAS choices", () => {
     expect(persistentSessionDevicePreferenceKey("  Admin@Example.com ")).toBe("soulstream-pas-device:admin@example.com");
     expect(readPersistentSessionDevicePreferences("Admin@Example.com")).toEqual({
+      openCardAssigneeChat: false,
       openOnStart: true,
       lastSessionId: null,
       showWeeklyUsage: false,
@@ -27,8 +39,9 @@ describe("persistent session device preferences", () => {
     setPersistentSessionLastSessionId("Admin@Example.com", "session-42");
     setPersistentSessionShowWeeklyUsage("Admin@Example.com", true);
 
-    expect(localStorage.getItem("soulstream-pas-device:admin@example.com")).toBe(JSON.stringify({ openOnStart: false, lastSessionId: "session-42", showWeeklyUsage: true, weeklyUsageNodeSelection: null }));
+    expect(localStorage.getItem("soulstream-pas-device:admin@example.com")).toBe(JSON.stringify({ openCardAssigneeChat: false, openOnStart: false, lastSessionId: "session-42", showWeeklyUsage: true, weeklyUsageNodeSelection: null }));
     expect(readPersistentSessionDevicePreferences("admin@example.com")).toEqual({
+      openCardAssigneeChat: false,
       openOnStart: false,
       lastSessionId: "session-42",
       showWeeklyUsage: true,
@@ -49,6 +62,7 @@ describe("persistent session device preferences", () => {
   it("keeps the default values when stored JSON cannot provide the preference fields", () => {
     localStorage.setItem("soulstream-pas-device:admin@example.com", "not-json");
     expect(readPersistentSessionDevicePreferences("admin@example.com")).toEqual({
+      openCardAssigneeChat: false,
       openOnStart: true,
       lastSessionId: null,
       showWeeklyUsage: false,
@@ -67,6 +81,7 @@ describe("persistent session device preferences", () => {
     });
 
     expect(readPersistentSessionDevicePreferences("admin@example.com")).toEqual({
+      openCardAssigneeChat: false,
       openOnStart: true,
       lastSessionId: "session-42",
       showWeeklyUsage: true,

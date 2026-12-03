@@ -9,11 +9,13 @@ import { PostItCard } from "./PostItCard";
 import { reviewCard, reviewDetail } from "./components-review-fixtures";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT:boolean }).IS_REACT_ACT_ENVIRONMENT=true;
+vi.mock("@seosoyoung/soul-ui", async original => ({...await original<typeof import("@seosoyoung/soul-ui")>(), useAuth:()=>({user:{email:"test@example.com"}})}));
 let element:HTMLDivElement,root:Root;
 const original = { ...useCardStore.getState() };
 const originalOpen = useCardNavigation.getState().open;
 const originalClipboard=Object.getOwnPropertyDescriptor(navigator,"clipboard");
 beforeEach(() => {
+  localStorage.clear();
   vi.stubGlobal("matchMedia",()=>({matches:false,addEventListener:vi.fn(),removeEventListener:vi.fn()}));
   element=document.createElement("div");document.body.append(element);root=createRoot(element);
 });
@@ -35,7 +37,8 @@ it("opens the whole card and never fetches per-card detail on list mount", async
 it("passes the assigned session to Card Home navigation", async () => {
   const open=vi.fn();
   useCardNavigation.setState({open});
-  await act(()=>root.render(<PostItCard card={reviewCard} openAssignedSession/>));
+  localStorage.setItem("soulstream-pas-device:test@example.com", JSON.stringify({openCardAssigneeChat:true}));
+  await act(()=>root.render(<PostItCard card={reviewCard}/>));
   await act(()=>element.querySelector<HTMLButtonElement>(".v3-postit-open")!.click());
   expect(open).toHaveBeenCalledWith(reviewCard.id,"overlay",null,reviewCard.assigneeSessionId);
 });
@@ -43,7 +46,8 @@ it("passes the assigned session to Card Home navigation", async () => {
 it.each(["agent","human",null] as const)("keeps Card Home navigation for %s assignment", async assigneeKind => {
   const open=vi.fn();
   useCardNavigation.setState({open});
-  await act(()=>root.render(<PostItCard card={{...reviewCard,assigneeKind,assigneeSessionId:null}} openAssignedSession/>));
+  localStorage.setItem("soulstream-pas-device:test@example.com", JSON.stringify({openCardAssigneeChat:true}));
+  await act(()=>root.render(<PostItCard card={{...reviewCard,assigneeKind,assigneeSessionId:null}}/>));
   await act(()=>element.querySelector<HTMLButtonElement>(".v3-postit-open")!.click());
   expect(open).toHaveBeenCalledWith(reviewCard.id,"overlay");
 });

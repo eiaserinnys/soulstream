@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useDashboardStore, type SessionSummary } from "@seosoyoung/soul-ui";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardDetail } from "@seosoyoung/soul-ui/cards/card-types";
+import { useCardNavigation } from "./card-navigation";
 import { CardDetailPane } from "./CardDetailPane";
 
 // Reuse the detail interaction tests' real root/store with only the ID provider mocked.
@@ -63,6 +64,13 @@ it.each([
 ] as const)("keeps existing selection for a card without a session assignee ($assigneeKind)",async assignment=>{
   put({...card,...assignment});lookup.sessions=[owner,child];
   const open=vi.fn();await render(open);expect(open).not.toHaveBeenCalled();
+});
+it("does not open an assignee from a dependency button when enabled",async()=>{
+ localStorage.setItem("soulstream-pas-device:test@example.com",JSON.stringify({openCardAssigneeChat:true}));
+ put({...card,dependsOn:[{id:"b",number:2,title:"선행",status:"running",archived:false,met:false}]});
+ const open=vi.fn(),original=useCardNavigation.getState().open;useCardNavigation.setState({open});
+ try {await render(vi.fn());await act(()=>container.querySelector<HTMLButtonElement>(".v3-card-dependency-row")!.click());expect(open).toHaveBeenCalledWith("b","overlay");}
+ finally {useCardNavigation.setState({open:original});localStorage.clear();}
 });
 it("does not open an assignee when navigating directly between cards",async()=>{
   const second=session("second-owner");lookup.sessions=[owner,child,second];

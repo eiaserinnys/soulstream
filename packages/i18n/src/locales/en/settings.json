@@ -112,6 +112,7 @@
   "saving": "Saving…",
   "save": "Save changes",
   "openPersistent": "Open persistent session on startup",
+  "openCardAssigneeChat": "Open the assignee session chat when opening a card",
   "glassDetails": "Adjust glass effect",
   "advanced": "Advanced",
   "background": "Background",
