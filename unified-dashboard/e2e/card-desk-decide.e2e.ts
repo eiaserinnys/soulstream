@@ -139,7 +139,8 @@ test("fix requests and question actions open the composer with focus", async ({ 
   const question: CardQuestion = { id: "desk-decide-question", text: "이대로 마칠까요?", options: ["마침", "보완"], answer: null, askedAt: at, answeredAt: null };
   const { pane } = await prepare(page, card("desk-decide-target", { status: "blocked", blockedKind: "question" }), { questions: [question] });
   await expect(composer(pane)).toHaveCount(0);
-  await pane.getByTestId("card-evidence-strip").getByRole("button", { name: "고칠 점 남기기", exact: true }).click();
+  await pane.getByRole("tab", { name: /확인 항목/ }).click();
+  await pane.locator('[data-item-id="1"]').getByRole("button", { name: "고칠 점 남기기", exact: true }).click();
   await expect(pane.locator(".v3-card-target-notice")).toContainText("대상: 1번");
   await expect(composer(pane)).toBeFocused();
   for (const name of ["되묻기", "다르게 답하기"]) {

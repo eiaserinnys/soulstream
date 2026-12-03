@@ -52,9 +52,7 @@ FOLDED_PROGRESS = ({"rule": "clipped-text", "selector": ".pas-rt-progress-previe
                     "why": "의도한 접힘: 경과 본문은 세 줄 높이로 감추고 더 보기로 전문을 연다"},)
 CODE_HIGHLIGHT = contrast("대상 밖 기존 결함: packages/soul-ui globals.css의 공용 코드 블록 강조 색(채팅 MarkdownContent와 같은 팔레트)",
                           '.pas-rt-progress-entry pre[data-slot="codeblock-copy-content"] [class*="hljs-"]')
-PASSING_UNDER_BAR = tuple({"rule": rule, "selector": ".v3-card-evidence-strip button, .v3-card-evidence-strip button *",
-                           "why": "스크롤 중 하단 고정 결재 바 밑을 지나는 증거 띠 단추(고칠 점 남기기, 확인됨 묶음): 끝까지 내리면 바 위로 온전히 드러남을 프로브가 확인한다"}
-                          for rule in ("overlap", "contrast"))
+
 
 
 def stop(process):
@@ -215,14 +213,15 @@ def progress_markdown(page, ctx, expanded):
           maxHeight:getComputedStyle(element).maxHeight, overflow:getComputedStyle(element).overflow})""")
         assert opened["maxHeight"] == "none" and opened["overflow"] == "visible", opened
         expect(preview.locator("pre")).to_be_visible()
-        revealed = detail(page).locator(".v3-card-panel-scroll").evaluate("""element => {
-          element.scrollTop = element.scrollHeight;
-          const bar = document.querySelector('[data-testid="card-decide-bar"]').getBoundingClientRect();
-          const buttons = [...element.querySelectorAll(".v3-card-evidence-strip button")].map(button => button.getBoundingClientRect())
-            .filter(box => box.width && box.height);
-          return {barTop: bar.top, lowest: Math.max(...buttons.map(box => box.bottom)), count: buttons.length};
+        revealed = detail(page).evaluate("""element => {
+          const scroll = element.querySelector('.v3-card-panel-scroll');
+          scroll.scrollTop = scroll.scrollHeight;
+          const strip = element.querySelector('[data-testid="card-evidence-strip"]');
+          const bar = element.querySelector('[data-testid="card-decide-bar"]');
+          return {insideScroll: scroll.contains(strip), stripBottom: strip.getBoundingClientRect().bottom,
+            barTop: bar.getBoundingClientRect().top, fixButtons: [...strip.querySelectorAll('button')].filter(button => button.textContent.trim() === '고칠 점 남기기').length};
         }""")
-        assert revealed["count"] > 0 and revealed["lowest"] <= revealed["barTop"] + 0.5, revealed
+        assert not revealed["insideScroll"] and revealed["stripBottom"] <= revealed["barTop"] + 1 and revealed["fixButtons"] == 0, revealed
     entry.scroll_into_view_if_needed()
     note(ctx, folded=bounds, expanded=expanded, revealed_at_bottom=revealed)
 
@@ -286,6 +285,58 @@ def edge_expanded(page, ctx):
     edge_scene(page, ctx, "rail", "expanded")
 
 
+def evidence_scene(page, ctx, state):
+    cards = desk_cards()
+    if state == "empty":
+        cards[0] = {**cards[0], "items": []}
+    open_dashboard(page, ctx, cards)
+    strip = detail(page).get_by_test_id("card-evidence-strip")
+    if state == "empty":
+        expect(strip).to_have_count(0)
+        return
+    bar = detail(page).get_by_test_id("card-decide-bar")
+    expect(strip).to_contain_text("증거 10건")
+    assert strip.evaluate("node => !node.closest('.v3-card-panel-scroll') && node.nextElementSibling.matches('[data-testid=card-decide-bar]')")
+    expect(strip.get_by_role("button", name="고칠 점 남기기")).to_have_count(0)
+    if state in ("desktop-folded",):
+        strip.get_by_role("button", name="접기", exact=True).click()
+    if state in ("mobile-expanded", "video", "hover", "focus") and ctx["width"] <= 760:
+        strip.get_by_role("button", name="펼치기", exact=True).click()
+    if state in ("desktop-folded", "mobile-folded"):
+        expect(strip.get_by_role("button", name="펼치기", exact=True)).to_be_visible()
+        expect(strip.locator('[data-evidence-stack] img')).to_have_count(3)
+    if state == "mobile-expanded":
+        scroll = strip.locator('.v3-card-evidence-scroll')
+        scroll.evaluate("element => element.scrollLeft = element.scrollWidth")
+        expect(strip.locator('[data-fade-left]')).to_be_visible()
+    if state == "composer":
+        bar.get_by_role("button", name="지시 적기", exact=True).click()
+        expect(detail(page).locator("textarea")).to_be_visible()
+        assert strip.evaluate("node => node.nextElementSibling.matches('.v3-card-comment-dock')")
+    if state == "poster-failure":
+        expect(strip.locator('a[title="포스터 실패.mp4"]')).to_have_count(1)
+    if state in ("video", "hover", "focus"):
+        video = strip.get_by_role("button", name="영상 하나.mp4", exact=True)
+        video.scroll_into_view_if_needed()
+        if state == "video":
+            video.click()
+            expect(page.get_by_role("dialog").locator("video")).to_be_visible()
+            player = page.get_by_role("dialog").locator("video")
+            assert player.evaluate("node => node.currentSrc.includes('영상') || node.currentSrc.includes('%EC%98%81')")
+            player.evaluate("node => node.play()")
+            page.wait_for_function("() => document.querySelector('video')?.currentTime > 0")
+        elif state == "hover":
+            video.hover()
+        else:
+            video.focus()
+            expect(video).to_be_focused()
+    note(ctx, strip=strip.bounding_box(), bar=bar.bounding_box() if bar.count() else None)
+
+
+def evidence_state(state):
+    return lambda page, ctx: evidence_scene(page, ctx, state)
+
+
 def scenario(probe):
     process, base = start_vite()
     atexit.register(stop, process)
@@ -294,6 +345,12 @@ def scenario(probe):
 
     def state(name, fn, widths, allow=()):
         probe.state(name, fn, widths=widths, themes=THEMES, allow=allow)
+
+    for name, width in (("desktop-expanded",1440),("desktop-folded",1440),("mobile-folded",390),
+                        ("mobile-expanded",390),("empty",1440),("composer",1440),("poster-failure",1440),
+                        ("video",1440),("hover",1440),("focus",1440)):
+        viewer = contrast("대상 밖 기존 결함: 공용 첨부 뷰어의 파일 정보와 페이지 수 글자", ".chat-image-viewer-metadata", ".chat-image-viewer-count") if name == "video" else ()
+        state(f"evidence-{name}", evidence_state(name), [width], COVERED + CARD_DETAIL + viewer)
 
     state("notice-unread", notice_unread, NOTICE_WIDTHS)
     state("notice-seen", notice_seen, NOTICE_WIDTHS)
@@ -311,7 +368,7 @@ def scenario(probe):
     state("dashboard-detail", dashboard_detail, [1440, 390], COVERED + CARD_DETAIL)
     state("decide-review", decide_review, [1440, 390], COVERED + CARD_DETAIL)
     state("progress-collapsed", progress_collapsed, [1440, 390], COVERED + CARD_DETAIL + FOLDED_PROGRESS)
-    state("progress-expanded", progress_expanded, [1440, 390], COVERED + CARD_DETAIL + CODE_HIGHLIGHT + PASSING_UNDER_BAR)
+    state("progress-expanded", progress_expanded, [1440, 390], COVERED + CARD_DETAIL + CODE_HIGHLIGHT)
     state("long-selected", long_selected, [1440], COVERED + CARD_DETAIL)
     state("op14-focus", focus_after_press, [1440], TASK_LIST)
     state("op15-tab-esc", tab_and_escape, [1440])
