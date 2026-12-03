@@ -4,7 +4,7 @@ import { translate } from '../../i18n/appI18n';
 import type { ApiClient } from '../../api/client';
 import { ApiHttpError } from '../../api/clientCore';
 import type { Session } from '../../api/types';
-import type { ReportReplyDraft, ReportSendContext } from '../../lib/persistent-report';
+import type { ReportReplyDraft } from '../../lib/persistent-report';
 import { appendAttachmentPathNotes } from '../../../../packages/wire-schema/src/attachment_path_notes';
 import {
   useChatStore,
@@ -20,7 +20,6 @@ import {
 export const CARD_QUESTION_ANSWERED_REASON = 'card_question_answered';
 
 export interface UseChatSendFlowDeps {
-  getMessageContext?: (text: string) => ReportSendContext;
   /** API 클라이언트. null이면 재시도 가능한 준비 중 오류를 노출한다. */
   api: ApiClient | null;
   /** 현재 세션 ID. undefined면 세션 식별 오류를 노출한다. */
@@ -124,7 +123,6 @@ export function useChatSendFlow(
     scrollToBottom,
     disabled = false,
     onUsageEvent,
-    getMessageContext,
   } = deps;
   const disabledRef = useRef(disabled);
   disabledRef.current = disabled;
@@ -192,7 +190,6 @@ export function useChatSendFlow(
       originalText: text,
       attachmentItems,
       usageFlowId,
-      ...getMessageContext?.(text),
     };
     useChatStore.getState().setPendingOptimistic(sessionId, optimistic, true);
     // 사용자 액션 시점의 정본 snap 트리거 — typing indicator(=session.status='running'이
@@ -250,7 +247,6 @@ export function useChatSendFlow(
       pendingStatus: 'sending',
       originalText: message.text,
       attachmentItems,
-      ...getMessageContext?.(message.text),
     };
     useChatStore.getState().setPendingOptimistic(sessionId, optimistic, true);
     scrollToBottom();

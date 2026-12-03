@@ -1,6 +1,3 @@
-import { useMemo, useState } from 'react';
-import { Text, View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Asset } from 'expo-asset';
 import type { ApiClient } from '../api/client';
 import type { CardStatus } from '../../../packages/wire-schema/generated/typescript/index';
@@ -8,26 +5,7 @@ import type { PersistentReportEntry } from '../../../packages/wire-schema/src/pe
 import type { CardAttachmentAssetEvidence, CardCheckItem, CardComment, CardDetail } from '../api/cardTypes';
 import type { MessageContextItem } from '../api/types';
 import { cardFixture } from '../test-support/cards';
-import { useDeviceType, useTokens } from '../theme';
-import { ContentLinkProvider } from '../navigation/ContentLinkProvider';
-import { ChatUiControllerProvider } from '../components/chat-ui/ChatUiControllerProvider';
-import { PersistentReportPager } from '../components/persistent/PersistentReportPager';
-import { PersistentReportCardExpansion } from '../components/persistent/PersistentReportCardExpansion';
-import { usePersistentReport } from '../components/persistent/usePersistentReport';
-import { usePersistentReportSend } from '../components/persistent/usePersistentReportSend';
-import { usePersistentCardCompletion } from '../components/persistent/usePersistentCardCompletion';
-import { minimumReportBubbleHeight } from '../components/persistent/persistentReportStyles';
-import { calculatePersistentSessionLayout } from '../../../packages/soul-ui/src/lib/persistent-session-layout';
-import { PERSISTENT_SESSION_FRAME as FRAME } from '../components/persistent/persistentSessionFrame';
-import { SwayCharacter } from '../components/persistent/SwayCharacter';
-import { CardStatusChip } from '../components/planner/CardRow';
-import { cardDetailStyles } from '../components/planner/CardDetail.styles';
-import { CardDetailContent } from '../components/planner/CardDetailSheet';
-import { UserMessage } from '../components/events/UserMessage';
-import { AssistantMessage } from '../components/events/AssistantMessage';
-import { ChatComposer } from '../components/chat/ChatComposer';
 import { pendingReportReply } from '../lib/persistent-report';
-import { persistentReportStatusCard } from '../lib/persistent-report-card';
 import { CARD_QUESTION_ANSWERED_REASON } from '../components/chat/useChatSendFlow';
 
 const at = '2026-10-05T08:00:00Z';
@@ -61,11 +39,6 @@ const initialEntries: (PersistentReportEntry & { card_id: string; card_status: s
   { key: 'cq_preview', question_id: 'preview-question', kind: 'ask', title: '입력 위치 확인', context: '추가 커멘트를 장 안에서 바로 쓸까요?\n\n```bash\necho soulstream\n```\n\n[카드](/?card=review-card) · [첨부](/?attachment=review-file&context_type=card&context_id=review-card)', action: '', options: ['장 안에서', '카드에서'], state: 'open', answer: '', card_numbers: [531], card_id: card.id, card_status: 'blocked', updated_at: at },
   { key: 'card_blocked_preview', kind: 'see', title: '외부 권한 확인', context: '외부 권한 확인이 필요해 작업이 멈췄습니다.', action: '', options: [], state: 'open', answer: '', card_numbers: [531], card_id: card.id, card_status: 'blocked', updated_at: at },
 ];
-const noop = () => {};
-function reviewEntries() {
-  return typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('singleCard') === '1'
-    ? [initialEntries[0]] : initialEntries;
-}
 const question = { id: 'preview-question', cardId: card.id, sessionId: 'preview-agent', text: '추가 커멘트를 장 안에서 바로 쓸까요?\n\n```bash\necho soulstream\n```\n\n[카드](/?card=review-card) · [첨부](/?attachment=review-file&context_type=card&context_id=review-card)',
   options: ['장 안에서', '카드에서'], answer: null, askedAt: at };
 export function createReviewCardApi(onStatusChange: (id: string, status: CardStatus) => void = () => {},
@@ -152,61 +125,3 @@ export function createReviewCardApi(onStatusChange: (id: string, status: CardSta
 
 
 /** Proposal only: same app parts and geometry, with local fixtures instead of stores/HTTP. */
-export function ReviewPasCardExpand() {
-  const t = useTokens();
-  const phone = useDeviceType() === 'phone';
-  const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  // 서버 판 목록. 표본의 답 보내기도 운영 경로를 타고, intervene가 이 목록에서 답한 장을 뺀다.
-  const [serverEntries, setServerEntries] = useState<PersistentReportEntry[]>(reviewEntries);
-  const [sheet, setSheet] = useState<PersistentReportEntry | null>(null);
-  const [text, setText] = useState('');
-  const api = useMemo(() => createReviewCardApi((id, status) => {
-    const reviewEntry = initialEntries.find(entry => entry.card_id === id);
-    if (!reviewEntry) return;
-    setServerEntries(saved => {
-      if (status === 'done' || status === 'on_hold') return saved.filter(entry => entry.key !== reviewEntry.key);
-      return saved.some(entry => entry.key === reviewEntry.key) ? saved : [reviewEntry, ...saved];
-    });
-  }, key => setServerEntries(saved => saved.filter(entry => entry.key !== key))), []);
-  const report = usePersistentReport('preview-pas', true, api, serverEntries, undefined);
-  const reportSend = usePersistentReportSend('preview-pas', api, report.entries, report.server, 'completed', noop,
-    { begin: report.beginAnsweredHold, confirm: report.holdAnswered, release: report.releaseAnsweredHold });
-  const completion = usePersistentCardCompletion(api);
-  const styles = useMemo(() => cardDetailStyles(t), [t]);
-  const column = phone ? width - t.foundation.pageInset * 2 : FRAME.landscape.conversation;
-  const left = (width - column) / 2;
-  const layout = calculatePersistentSessionLayout({ app: { left: 0, top: 0, width, height },
-    header: { left: 0, top: 0, width, height: FRAME.header + insets.top },
-    main: { left, top: FRAME.header + insets.top, width: column, height: height - FRAME.header - insets.top },
-    baselineBottom: height - insets.bottom - t.uiSpacing.lg, inputRowHeight: t.hitTarget.min,
-    rowBottomGap: t.spacing.xs, pointerFine: false, showCharacter: true, phoneConfigured: phone,
-    reportBubble: { widthScale: 1, minimumHeight: minimumReportBubbleHeight(t) } });
-  const pager = <PersistentReportPager entries={reportSend.entries} index={report.index} api={api} sessionId="preview-pas" completion={completion}
-    answeredHoldKey={report.answeredHoldKey} onAnsweredHoldExpire={report.expireAnsweredHold}
-    onSelect={report.select} onDismiss={async key => { setServerEntries(saved => saved.filter(item => item.key !== key)); }} onFocusComposer={noop}
-    bubble={Boolean(layout.reportBubble)} maxHeight={layout.reportBubble?.maxHeight ?? layout.reportViewMaxHeight}
-    renderCardStatus={entry => { const statusCard = persistentReportStatusCard(entry); return statusCard ? <CardStatusChip card={statusCard} detail /> : null; }}
-    renderCardDetails={phone ? undefined
-      : (entry, publish) => <PersistentReportCardExpansion key={entry.key} api={api} entry={entry} onQuestionView={publish} />}
-    onOpenCardDetails={phone ? setSheet : undefined}
-    send={reportSend} />;
-  return <ContentLinkProvider><ChatUiControllerProvider sessionId="preview-pas" appendGeneratedText={() => ({ ok: true })}>
-    {phone && sheet ? <View style={{ flex: 1, backgroundColor: t.colors.background }}>
-      <CardDetailContent visible api={api} cardId={sheet.card_id ?? card.id} onClose={() => setSheet(null)} />
-    </View> : <View testID="pas-card-expand-review" style={{ flex: 1, backgroundColor: t.persistentSession.paper, paddingTop: insets.top, paddingBottom: insets.bottom }}>
-      <View style={styles.header}><Text style={styles.heading}>PAS · 카드 펼침 시안</Text></View>
-      <View style={{ flex: 1, minHeight: 0, width: column, alignSelf: 'center', gap: t.uiSpacing.lg }}>
-        <UserMessage event={{ id: 'preview-user', type: 'user_message', data: { text: 'PAS 안에서 결과를 보고 의견도 남기고 싶어요.' } }} />
-        <AssistantMessage event={{ id: 'preview-agent', type: 'assistant_message', data: { text: '시안을 준비했습니다. 장을 눌러 확인해 주세요.' } }} />
-        {phone || !layout.reportBubble ? pager : null}
-      </View>
-      <View style={{ width: column, alignSelf: 'center' }}><ChatComposer input={text} onChangeInput={setText} onSend={() => setText('')} onPickAttachment={noop}
-        uploading={false} sending={false} voiceControls={null} presentation="manuscript" /></View>
-      {layout.body ? <View pointerEvents="none" style={{ position: 'absolute', left: layout.body.left, top: layout.body.top, width: layout.body.width, height: layout.body.height }}>
-        <SwayCharacter width={layout.body.width} height={layout.body.height} shown motionEnabled={false} active={false} />
-      </View> : null}
-      {layout.reportBubble ? <View style={{ position: 'absolute', left: layout.reportBubble.left, bottom: height - layout.reportBubble.bottom, width: layout.reportBubble.width }}>{pager}</View> : null}
-    </View>}
-  </ChatUiControllerProvider></ContentLinkProvider>;
-}

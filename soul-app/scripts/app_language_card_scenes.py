@@ -181,8 +181,6 @@ def testid(value):
     return f'[data-testid="{value}"]'
 
 
-PAS_PHONE = (testid("pas-report-review-phone"),)
-PAS_DRAWER = (testid("pas-report-drawer"),)
 DETAIL = (testid("card-detail-container"),)
 MODAL = (testid("app-modal-viewport"),)
 BOARD = (testid("review-board-frame"), testid("review-board-header"))
@@ -192,29 +190,9 @@ CHECKS = "section=cardChecks&safeArea=fixture&state=normal"
 OPEN_DETAIL = ("postit-open-public-card-checks",)
 
 SCENES = (
-    scene("pas", "pas-report", "section=pasReport", PAS_PHONE, ready="pas-report-title"),
-    scene("pas", "pas-report-question", "section=pasReport&state=question", PAS_PHONE, ready="pas-report-title"),
-    scene("pas", "pas-report-request", "section=pasReport&state=request", PAS_PHONE, ready="pas-report-title"),
-    scene("pas", "pas-report-composer", "section=pasReport&state=blocked", PAS_PHONE,
-          steps=("pas-report-open-composer",), ready="pas-report-title"),
-    scene("pas", "pas-report-snoozed", "section=pasReport&state=snoozed", PAS_PHONE, ready="pas-report-title"),
-    scene("pas", "pas-report-rail", "section=pasReport&state=snoozed", PAS_DRAWER,
-          steps=("pas-report-open-rail",), ready="pas-report-drawer"),
-    scene("pas", "pas-report-running", "section=pasReport&state=running", PAS_PHONE, ready="pas-report-title"),
-    scene("pas", "pas-report-verifying", "section=pasReport&state=verifying", PAS_PHONE, ready="pas-report-title"),
-    scene("pas", "pas-report-processed", "section=pasReport&state=processed", PAS_PHONE, ready="pas-report-title"),
-    scene("pas", "pas-report-cards-error", "section=pasReport&state=cardsError", PAS_DRAWER,
-          steps=("pas-report-open-rail",), ready="pas-report-rail-error"),
-    scene("pas", "pas-report-error", "section=pasReport&state=error", PAS_PHONE),
-    scene("pas", "pas-report-empty", "section=pasReport&state=empty", PAS_PHONE),
-    scene("pas", "pas-report-loading", "section=pasReport&state=loading", PAS_PHONE),
     *(scene("detail", f"card-question-card-{name}", f"section=cardQuestion&surface=card&scene={name}",
             (testid("card-question-card-sample"),), ready="card-detail-title", sample=("카드", "첨부"))
       for name in ("ga", "na", "da", "ra", "ma", "ba")),
-    scene("pas", "card-question-pas-ga", "section=cardQuestion&surface=pas&scene=ga", (testid("card-question-pas-sample"),),
-          sample=("카드", "첨부", "검수 결과", "질문 장에 답하면 이 장이 이어서 뜹니다."), persistent=True),
-    scene("pas", "card-question-pas-na", "section=cardQuestion&surface=pas&scene=na&expanded=1", ("body",),
-          ready="card-detail-title", sample=("카드", "첨부"), persistent=True),
     scene("detail", "card-checks-list", CHECKS, (testid("card-checks-review-entry"),), ready=OPEN_DETAIL[0]),
     scene("detail", "card-detail", CHECKS, DETAIL, steps=OPEN_DETAIL, ready="card-detail-title",
           sample=("A안", "B안", "예", "아니요", "확인했습니다")),
@@ -261,8 +239,4 @@ SCENES = (
           ready="card-dependencies-review"),
     scene("detail", "card-dependencies-detail", "section=cardDependencies&view=detail&scene=wait1", ("body",),
           ready="card-detail-title"),
-    scene("pas", "pas-card-expand", "section=pasCardExpand", (testid("pas-card-expand-review"),),
-          gallery=("PAS · 카드 펼침 시안",), sample=("장 안에서", "카드에서"), outside=("완료", "보류"), persistent=True),
-    scene("pas", "pas-card-expanded", "section=pasCardExpand", ("body",), steps=("report-window-toggle",),
-          ready="card-detail-title", sample=("카드", "첨부"), persistent=True),
 )

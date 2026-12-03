@@ -16,7 +16,7 @@ interface Props {
   sessionIntent?: boolean;
   onOpenPersistent?: () => void;
   onPersistentLeaveReady?: (leave: (() => void) | null) => void;
-  onReportOpenReady?: (open: ((sessionId: string, entryKey: string, onOpen: () => void) => void) | null) => void;
+  onReportOpenReady?: (open: ((sessionId: string, onOpen: () => void) => void) | null) => void;
 }
 
 /**

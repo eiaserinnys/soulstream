@@ -34,7 +34,7 @@ export function ReviewPersistent() {
   return sample === 'desk' ? <ReviewPasCardDesk />
     : sample === 'buttons' ? <ReviewPersistentButtons />
     : sample === 'usage-parts' ? <PersistentSessionWeeklyUsageReviewSample />
-    : sample === 'screen' || sample === 'report' || sample === 'entry' || sample === 'startup' || sample === 'usage' ? <ReviewPersistentFullscreen /> : <PersistentParts />;
+    : sample === 'screen' || sample === 'entry' || sample === 'startup' || sample === 'usage' ? <ReviewPersistentFullscreen /> : <PersistentParts />;
 }
 
 function PersistentParts() {

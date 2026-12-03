@@ -9,30 +9,22 @@ import { calculatePersistentSessionLayout, type PersistentSessionRect } from '..
 import { nextUsageSummaryNodeId } from '../../../packages/soul-ui/src/lib/usage-summary';
 import { createApiClient } from '../api/client';
 import { ChatBody } from '../components/chat/ChatBody';
-import { ChatUiControllerProvider, useChatUiActions } from '../components/chat-ui/ChatUiControllerProvider';
+import { ChatUiControllerProvider } from '../components/chat-ui/ChatUiControllerProvider';
 import type { ChatInputComposerHandle } from '../components/chat/ChatInputComposer';
-import { usePersistentReport } from '../components/persistent/usePersistentReport';
-import { usePersistentMachineClosed } from '../components/persistent/usePersistentMachineClosed';
-import { usePersistentReportSend } from '../components/persistent/usePersistentReportSend';
-import { PersistentReportPager } from '../components/persistent/PersistentReportPager';
-import { usePersistentCardCompletion } from '../components/persistent/usePersistentCardCompletion';
 import { minimumReportBubbleHeight } from '../components/persistent/persistentReportStyles';
+import { PersistentCardNotice } from '../components/persistent/PersistentCardNotice';
 import { LiquidGlassButton } from '../components/LiquidGlassButton';
 import { PersistentSessionCardOverlay } from '../components/persistent/PersistentSessionCardOverlay';
-import { PasReportWindowOverlay, type PasReportWindowOverlayHandle } from '../components/pasReport/PasReportWindowOverlay';
-import { PersistentReportCardExpansion } from '../components/persistent/PersistentReportCardExpansion';
 import { PersistentSessionTaskList } from '../components/persistent/PersistentSessionTaskList';
 import { SwayCharacter } from '../components/persistent/SwayCharacter';
 import { PERSISTENT_SESSION_FRAME as FRAME } from '../components/persistent/persistentSessionFrame';
 import { SettingsModal } from '../components/settings/SettingsModal';
 import { persistentChatDisplaySettings, savePersistentSessionSettings } from '../components/settings/persistentSessionSettingsActions';
 import { useDisplayPreferenceActions } from '../components/settings/useDisplayPreferenceActions';
-import { CardStatusChip } from '../components/planner/CardRow';
 import { PersistentSessionWeeklyUsage } from '../components/persistent/PersistentSessionWeeklyUsage';
 import { useUsageSummary } from '../hooks/useUsageSummary';
-import { useOpenContentLink } from '../hooks/useOpenContentLink';
 import { decodeAuthJwt } from '../auth/jwt-payload';
-import { usePersistentSessionAvatar, useCardDeskVisibility, usePersistentSessionHost, usePersistentSessionScene } from '../navigation/PersistentSessionContext';
+import { useCardDeskVisibility, usePersistentSessionHost, usePersistentSessionScene } from '../navigation/PersistentSessionContext';
 import { usePhoneRailMode } from '../navigation/tabContract';
 import { DUO_RAIL_CENTER_FROM_END, DUO_RAIL_END_INSET, DUO_TOP_BAND_RAIL_TOP, DUO_TOP_BAND_STATUS_CENTER_Y, DUO_TOP_BAND_STATUS_RESERVE, getDuoRailTopOffset, splitDuoRailBackAction, useDuoSideBand, useDuoTopBand } from '../navigation/duoSideBand';
 import { RAIL_CAPSULE_WIDTH, railCapsuleLength, RailCapsule, RailCapsuleItem } from '../components/navigation/RailCapsule';
@@ -41,21 +33,15 @@ import { duoRailLayout } from '../navigation/duoRailLayout';
 import { usePasContextMenu } from '../components/persistent/usePasContextMenu';
 import { useAuthStore } from '../store/authStore';
 import { useChatStore } from '../store/chatStore';
-import { useSessionStore } from '../store/sessionStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { createSessionVisualRoles, useDeviceType, useTokens } from '../theme';
-import type { PersistentReportEntry } from '../../../packages/wire-schema/src/persistent_report';
-import { persistentReportStatusCard } from '../lib/persistent-report-card';
 import { resolvePersistentConversationLeft } from '../lib/persistent-session-column';
-import { cardQuestionChipLabel, renderCardQuestionSurface } from '../components/persistent/cardQuestionSurface';
-import { useCardActions } from '../hooks/useCardActions';
 import { CardUnreadDot } from '../components/persistent/CardUnreadDot';
 import { groupPersistentSessionTasks } from '../lib/persistent-session-tasks';
 export interface PersistentSessionScreenProps {
   active?: boolean;
   chatActive?: boolean;
   onOpenPhoneCard?(cardId: string): void;
-  onOpenPhoneReportWindow?(startCardId: string | null): void;
   onHome(): void;
 }
 
@@ -68,7 +54,7 @@ export function PersistentSessionScreen(props: PersistentSessionScreenProps) {
     <PersistentSessionContents {...props} inputComposerRef={inputComposerRef} />
   </ChatUiControllerProvider>;
 }
-function PersistentSessionContents({ active = true, chatActive = active, onOpenPhoneCard, onOpenPhoneReportWindow, onHome, inputComposerRef }: PersistentSessionScreenProps & { inputComposerRef: React.RefObject<ChatInputComposerHandle | null> }) {
+function PersistentSessionContents({ active = true, chatActive = active, onOpenPhoneCard, onHome, inputComposerRef }: PersistentSessionScreenProps & { inputComposerRef: React.RefObject<ChatInputComposerHandle | null> }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const device = useDeviceType();
@@ -85,13 +71,10 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   const host = usePersistentSessionHost(); useCardDeskVisibility(active);
   const session = usePersistentSessionScene(state => state.session);
   const hasMultiplePas = usePersistentSessionScene(state => state.sessions.length > 1);
-  const storedScene = usePersistentSessionScene(state => state.scene);
-  const reportsListMode = duoSideBand || duoTopBand;
-  const scene = storedScene === 'reports' && !reportsListMode ? 'conversation' : storedScene;
+  const scene = usePersistentSessionScene(state => state.scene);
   const selectedCardId = usePersistentSessionScene(state => state.selectedCardId);
   const phoneCardsScene = phone && scene === 'cards';
-  const reportsScene = reportsListMode && scene === 'reports';
-  const hidePhoneConversation = (phoneCardsScene && !selectedCardId) || (phone && reportsScene);
+  const hidePhoneConversation = phoneCardsScene && !selectedCardId;
   const serverUrl = useSettingsStore(state => state.serverUrl);
   const jwt = useAuthStore(state => state.jwt);
   const email = decodeAuthJwt(jwt)?.email;
@@ -103,102 +86,26 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
   const unread = host.cardDesk;
   const taskCards = unread.cards;
   const hasUnreadTasks = groupPersistentSessionTasks(taskCards).some(group => group.cards.some(card => unread.unreadIds.has(card.id)));
-  const { setNotice } = useChatUiActions();
-  const pending = useChatStore(state => session ? state.pendingOptimisticBySession[session.session_id] : undefined);
-  const completion = usePersistentCardCompletion(api);
-  const pendingReportKey = usePersistentSessionScene(state => state.pendingReportKey);
-  const report = usePersistentReport(session?.session_id, true, api, session?.persistent_report, pending, completion.filterEntries, Boolean(pendingReportKey));
-  const machineClosed = usePersistentMachineClosed(session?.session_id, api);
-  const [revealReportKey, setRevealReportKey] = useState<string | null>(null);
-  React.useEffect(() => {
-    if (!pendingReportKey) return;
-    const index = report.entries.findIndex(entry => entry.key === pendingReportKey);
-    if (index !== -1) {
-      report.select(index);
-      if (reportsListMode) {
-        setRevealReportKey(pendingReportKey);
-        if (host.store.getState().scene !== 'reports') host.store.getState().toggleReports();
-      }
-    }
-    host.store.getState().clearReportFocus();
-  }, [pendingReportKey, report.entries, reportsListMode, host.store]);
-  const status = useSessionStore(state => session ? state.sessions[session.session_id]?.status : undefined);
-  const reportSend = usePersistentReportSend(session?.session_id ?? '', api, report.entries, report.server, status, setNotice,
-    { begin: report.beginAnsweredHold, confirm: report.holdAnswered, release: report.releaseAnsweredHold });
-  const questionActions = useCardActions(api);
-  const questionPortrait = usePersistentSessionAvatar(session ?? null);
-  const reportCount = reportSend.entries.length;
-  const hasReports = reportCount > 0 || !!completion.recent || machineClosed.length > 0;
-  React.useEffect(() => {
-    host.store.getState().setReportAvailability(reportCount, hasReports);
-    if (!hasReports && host.store.getState().scene === 'reports') host.store.getState().toggleReports();
-  }, [host.store, session, reportCount, hasReports]);
-  React.useEffect(() => {
-    if (!reportsListMode && host.store.getState().scene === 'reports') host.store.getState().toggleReports();
-  }, [reportsListMode, host.store, storedScene]);
-  const [reportPressed, setReportPressed] = useState(false); const [reportReady, setReportReady] = useState(false);
-  const [reportHandling, setReportHandling] = useState(false);
-  const reportTouch = React.useRef(false);
-  const onReportDeckTouch = React.useCallback((active: boolean) => {
-    reportTouch.current = active;
-    if (active) setReportHandling(true);
-  }, []);
-  const onScreenTouchStart = React.useCallback(() => {
-    if (!reportTouch.current) setReportHandling(false);
-  }, []);
   const display = useChatStore(state => session?.session_id
     ? state.persistentDisplaySettingsBySession[session.session_id]?.settings ?? null
     : null);
   const { handleAppearanceChange } = useDisplayPreferenceActions();
   const continuity = useOptionalLayoutContinuity();
   const pasKey = JSON.stringify(['pas', session?.session_id]);
-  const savedPas = continuity?.getViewState<{ settingsOpen?: boolean; expandedKey?: string | null }>(pasKey);
+  const savedPas = continuity?.getViewState<{ settingsOpen?: boolean }>(pasKey);
   const settingsOpen = usePersistentSessionScene(state => state.settingsOpen);
   const setSettingsOpen = usePersistentSessionScene(state => state.setSettingsOpen);
   const pasMenu = usePasContextMenu();
   React.useLayoutEffect(() => {
     if (savedPas?.settingsOpen !== undefined) setSettingsOpen(savedPas.settingsOpen);
   }, []);
-  const [reportExpansion, setReportExpansion] = useState<{ sessionId?: string; key: string | null }>({ sessionId: session?.session_id, key: savedPas?.expandedKey ?? null });
-  const expandedReportKey = reportExpansion.sessionId === session?.session_id ? reportExpansion.key : null;
-  const [openClosedSessionId, setOpenClosedSessionId] = useState<string | null>(null);
   React.useEffect(() => {
-    continuity?.setViewState(pasKey, { ...continuity.getViewState<object>(pasKey), settingsOpen,
-      expandedKey: phone ? null : expandedReportKey });
-  }, [continuity, pasKey, settingsOpen, phone, expandedReportKey]);
-  const [reportSeatHeight, setReportSeatHeight] = useState(0);
-  const [reportWindow, setReportWindow] = useState<{ startCardId: string | null } | null>(null);
-  const reportWindowRef = React.useRef<PasReportWindowOverlayHandle>(null);
-  const openReportWindow = React.useCallback((entry: PersistentReportEntry) => {
-    if (phone) onOpenPhoneReportWindow?.(entry.card_id ?? null);
-    else setReportWindow({ startCardId: entry.card_id ?? null });
-  }, [onOpenPhoneReportWindow, phone]);
-  const openContentLink = useOpenContentLink();
+    continuity?.setViewState(pasKey, { ...continuity.getViewState<object>(pasKey), settingsOpen });
+  }, [continuity, pasKey, settingsOpen]);
   const openCard = React.useCallback((cardId: string) => {
     if (phone && onOpenPhoneCard) onOpenPhoneCard(cardId);
     else host.store.getState().selectCard(cardId);
   }, [host.store, onOpenPhoneCard, phone]);
-  const openReportCardDirectly = React.useCallback(async (entry: PersistentReportEntry) => {
-    let cardId = entry.card_id ?? null;
-    if (!cardId && entry.card_numbers.length === 1 && api) {
-      const cardNumber = entry.card_numbers[0];
-      try {
-        const { cards } = await api.listCards(undefined, { includeCompleted: true });
-        cardId = cards.find(card => card.number === cardNumber)?.id ?? null;
-      } catch {
-        setNotice(translate('app-shell:persistentSessionScreen.couldntLoadCardValue1', { value1: cardNumber }));
-        return;
-      }
-      if (!cardId) {
-        setNotice(translate('app-shell:persistentSessionScreen.couldntFindCardValue1', { value1: cardNumber }));
-        return;
-      }
-    }
-    if (!cardId) return;
-    if (onOpenPhoneCard) onOpenPhoneCard(cardId);
-    else if (phone) void openContentLink(`/?card=${encodeURIComponent(cardId)}`);
-    else host.store.getState().selectReportCard(cardId);
-  }, [api, host.store, onOpenPhoneCard, openContentLink, phone, setNotice]);
   const [savingCharacter, setSavingCharacter] = useState(false);
   const appRef = React.useRef<View>(null);
   const mainRef = React.useRef<View>(null);
@@ -223,9 +130,6 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
       onPress: () => useSettingsStore.getState().setPersistentSessionShowWeeklyUsage(serverUrl, email, !showWeeklyUsage) }] : []),
     { id: 'tasks', kind: 'view', dot: hasUnreadTasks, selected: scene === 'cards', label: scene === 'cards' ? translate('app-shell:persistentSessionScreen.backToPersistentSessionChat') : translate('app-shell:persistentSessionScreen.viewCardList'), icon: 'list-outline',
       onPress: () => host.store.getState().toggleCards() },
-    { id: 'reports', kind: 'view', label: !hasReports ? translate('app-shell:persistentSessionScreen.noCurrentReport') : reportsScene ? translate('app-shell:persistentSessionScreen.backToPersistentSessionChat') : translate('persistent:report.current'),
-      icon: 'chatbubble-ellipses-outline', selected: reportsScene, badgeCount: reportCount, disabled: !hasReports,
-      onPress: () => host.store.getState().toggleReports() },
   ];
   const railMenu: PhoneRailAction | null = railOverride?.length
     ? railMain.find(item => item.kind === 'menu') ?? null
@@ -286,61 +190,26 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
     inlineComposerReserve: composer.anchor.height + keyboardOverlap, phoneConfigured: phone || compact,
     reportBubble: { widthScale: 1, minimumHeight: minimumReportBubbleHeight(t) },
   }) : null;
-  const heldGeometry = React.useRef(nextGeometry);
-  const previousSize = React.useRef([app?.width, app?.height]);
-  const resized = previousSize.current[0] !== app?.width || previousSize.current[1] !== app?.height;
-  if (!reportPressed || resized) heldGeometry.current = nextGeometry;
-  previousSize.current = [app?.width, app?.height];
-  const geometry = heldGeometry.current;
-  const pager = geometry ? <PersistentReportPager entries={reportSend.entries} machineClosed={machineClosed} index={report.index} api={api}
-    key={`report-${session?.session_id}`} expandedKey={expandedReportKey}
-    onExpandedKeyChange={key => setReportExpansion({ sessionId: session?.session_id, key })}
-    closedExpanded={!!session && openClosedSessionId === session.session_id}
-    onClosedExpandedChange={open => setOpenClosedSessionId(open ? session?.session_id ?? null : null)}
-    answeredHoldKey={report.answeredHoldKey} onAnsweredHoldExpire={report.expireAnsweredHold}
-    sessionId={session?.session_id} onReady={setReportReady}
-    send={reportSend} completion={completion} bubble={!reportsScene && !!geometry.reportBubble} verticalList={reportsScene}
-    revealKey={reportsScene ? revealReportKey : null} onRevealed={() => setRevealReportKey(null)}
-    maxHeight={reportsScene ? (phone ? Math.max(0, (app?.height ?? 0) - headerHeight - keyboardOverlap) : geometry.reportInlineMaxHeight)
-      : geometry.reportBubble?.maxHeight ?? (phone ? Math.min(geometry.reportViewMaxHeight, geometry.reportInlineMaxHeight) : geometry.reportInlineMaxHeight)}
-    onSelect={report.select} onDismiss={report.dismiss} onInteraction={setReportPressed} onDeckTouch={onReportDeckTouch} handling={reportHandling}
-    renderCardStatus={entry => {
-      const card = persistentReportStatusCard(entry);
-      if (!card) return null;
-      return <CardStatusChip card={card} detail label={cardQuestionChipLabel(entry, card.blockedKind)} />;
-    }}
-    renderCardDetails={!phone && !reportsScene
-      ? (entry, publish) => <PersistentReportCardExpansion key={entry.key} api={api} entry={entry} onQuestionView={publish} />
-      : undefined}
-    renderQuestion={(entry, controls) => renderCardQuestionSurface(entry, controls, {
-      t, api, portraitUri: questionPortrait.uri, questionActions, reportSend,
-      answerHold: { begin: report.beginAnsweredHold, confirm: report.holdAnswered, release: report.releaseAnsweredHold },
-    })}
-    onOpenCardDetails={phone || reportsScene ? openReportCardDirectly : undefined} onOpenReportWindow={openReportWindow}
-    onFocusComposer={() => inputComposerRef.current?.focusAccessibility()} /> : null;
+  const geometry = nextGeometry;
   const back = React.useCallback(() => {
     const state = host.store.getState();
     if (state.selectedCardId) {
       state.closeCard();
       return true;
     }
-    if (reportWindow) {
-      if (!reportWindowRef.current?.back()) setReportWindow(null);
-      return true;
-    }
-    if (state.scene === 'cards' || (reportsListMode && state.scene === 'reports')) {
+    if (state.scene === 'cards') {
       state.swipe('right');
       return true;
     }
     return false;
-  }, [host.store, reportsListMode, reportWindow]);
+  }, [host.store]);
   React.useEffect(() => {
     if (!active) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', back);
     return () => sub.remove();
   }, [active, back]);
   const gestures = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_event, state) => !reportTouch.current && Math.abs(state.dx) > t.hitTarget.min && Math.abs(state.dx) > Math.abs(state.dy),
+    onMoveShouldSetPanResponder: (_event, state) => Math.abs(state.dx) > t.hitTarget.min && Math.abs(state.dx) > Math.abs(state.dy),
     onPanResponderRelease: (_event, state) => host.store.getState().swipe(state.dx < 0 ? 'left' : 'right'),
   }), [host.store, t.hitTarget.min]);
   async function toggleCharacter() {
@@ -386,7 +255,7 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
     : duoTopBand ? ['left', 'right'] : ['top', 'left', 'right']}
     style={{ flex: 1, backgroundColor: t.persistentSession.paper }}>
     {/* Keep native z-index stacking inside PAS so overlays cannot cover the Duo rail. */}
-    <View ref={appRef} testID="persistent-session-screen" style={{ flex: 1, isolation: 'isolate' }} onLayout={measureApp} onTouchStart={onScreenTouchStart} {...(phone ? gestures.panHandlers : {})}>
+    <View ref={appRef} testID="persistent-session-screen" style={{ flex: 1, isolation: 'isolate' }} onLayout={measureApp} {...(phone ? gestures.panHandlers : {})}>
       <View testID="persistent-session-header" style={{ height: headerHeight, flexDirection: 'row', alignItems: 'center',
         paddingTop: topBandInset,
         paddingLeft: t.foundation.pageInset, paddingRight: duoTopBand ? DUO_TOP_BAND_STATUS_RESERVE : t.foundation.pageInset - (t.hitTarget.min - t.foundation.iconFrame.compact) / 2,
@@ -415,25 +284,20 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
         bottom: app.height - geometry.lineY }}>
         {weeklyUsage}
       </View> : null}
-      <View ref={mainRef} testID="persistent-session-conversation" pointerEvents={phoneCardsScene || (phone && reportsScene) ? 'none' : 'auto'}
-        accessibilityElementsHidden={phoneCardsScene || (phone && reportsScene)} importantForAccessibility={phoneCardsScene || (phone && reportsScene) ? 'no-hide-descendants' : 'auto'}
+      <View ref={mainRef} testID="persistent-session-conversation" pointerEvents={phoneCardsScene ? 'none' : 'auto'}
+        accessibilityElementsHidden={phoneCardsScene} importantForAccessibility={phoneCardsScene ? 'no-hide-descendants' : 'auto'}
         style={{ position: 'absolute', top: headerHeight, bottom: 0, left: columnLeft, width: columnWidth,
           opacity: hidePhoneConversation ? 0 : 1 }} onLayout={measureMain}>
         <ChatBody sessionId={session?.session_id} hideCardStatusTimelineRows presentation="manuscript" showSessionAuxiliary={false}
           onOpenReportCard={openCard}
-          inputComposerRef={inputComposerRef} getReportSendContext={(text, reply) => report.getSendContext(text, reply, !reportsListMode || reportsScene)}
-          reportView={reportsListMode ? null : geometry?.reportBubble ? null : phone ? pager : geometry && (report.entries.length > 0 || completion.recent || machineClosed.length > 0)
-            ? <View testID="persistent-session-report-inline-space" style={{ height: reportSeatHeight }} /> : null}
+          inputComposerRef={inputComposerRef}
           active={chatActive} minimumBottomPadding={bottomSafeAreaInset}
           onKeyboardOverlapChange={onKeyboardOverlapChange}
           onComposerLayout={(anchor: LayoutRectangle, box: LayoutRectangle) => {
             if (anchor.width > 0 && anchor.height > 0 && box.width > 0 && box.height > 0) setComposer({ anchor, box });
           }} />
       </View>
-      {phone && reportsScene ? <View testID="persistent-session-reports-panel" style={{ position: 'absolute', top: headerHeight, bottom: keyboardOverlap, left: 0, right: 0,
-        backgroundColor: t.persistentSession.paper, paddingHorizontal: t.foundation.pageInset,
-        paddingTop: t.uiSpacing.sm, paddingBottom: 0, minHeight: 0 }}>{pager}</View> : null}
-      {geometry && !(phone && reportsScene) ? <View testID="persistent-session-baseline" pointerEvents="none" style={{ position: 'absolute',
+      {geometry ? <View testID="persistent-session-baseline" pointerEvents="none" style={{ position: 'absolute',
         left: columnLeft - geometry.lineLeftReach, top: geometry.lineY,
         width: columnWidth + geometry.lineLeftReach, height: StyleSheet.hairlineWidth, backgroundColor: t.persistentSession.line }} /> : null}
       {!phone && geometry?.body ? <View testID="persistent-session-character-seat" pointerEvents="none" style={{ position: 'absolute',
@@ -441,24 +305,18 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
         <SwayCharacter width={geometry.body.width} height={geometry.body.height} shown motionEnabled={display?.animate_character === true}
           active={active && !settingsOpen} />
       </View> : null}
-      {!phone && !reportsListMode && geometry && (report.entries.length > 0 || completion.recent || machineClosed.length > 0) ? <View
-        testID={geometry.reportBubble ? 'persistent-session-report-bubble-seat' : 'persistent-session-report-inline-seat'}
-        pointerEvents={reportReady ? 'auto' : 'none'} accessibilityElementsHidden={!reportReady}
-        onLayout={event => setReportSeatHeight(event.nativeEvent.layout.height)}
-        style={{ position: 'absolute', ...(geometry.reportBubble
-          ? { left: geometry.reportBubble.left, bottom: (app?.height ?? 0) - geometry.reportBubble.bottom,
-            width: geometry.reportBubble.width, maxHeight: geometry.reportBubble.maxHeight }
-          : { left: columnLeft, top: headerHeight, width: columnWidth }), opacity: reportReady ? 1 : 0 }}>
-        {pager}
-        {geometry.reportBubble ? <View testID="report-tail" pointerEvents="none" style={{ position: 'absolute',
+      {!phone && !duoSideBand && !duoTopBand && geometry?.reportBubble ? <View
+        testID="persistent-session-report-bubble-seat" style={{ position: 'absolute',
+          left: geometry.reportBubble.left, bottom: (app?.height ?? 0) - geometry.reportBubble.bottom,
+          width: geometry.reportBubble.width, maxHeight: geometry.reportBubble.maxHeight }}>
+        <PersistentCardNotice cards={host.cardDesk.cards} unreadIds={host.cardDesk.unreadIds}
+          onOpenCard={id => host.store.getState().openNoticeCard(id)} />
+        <View testID="report-tail" pointerEvents="none" style={{ position: 'absolute',
           left: geometry.reportBubble.tailLeft - t.uiSpacing.lg / 2, bottom: -t.uiSpacing.lg / 2,
           width: t.uiSpacing.lg, height: t.uiSpacing.lg, backgroundColor: t.persistentSession.panel,
           borderRightWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: t.persistentSession.line,
-          transform: [{ skewX: geometry.reportBubble.tailDirection === 'left' ? '-45deg' : '45deg' }, { rotate: '45deg' }] }} /> : null}
+          transform: [{ skewX: geometry.reportBubble.tailDirection === 'left' ? '-45deg' : '45deg' }, { rotate: '45deg' }] }} />
       </View> : null}
-      {!phone && reportsScene && geometry ? <View testID="persistent-session-reports-cover" style={{ position: 'absolute',
-        left: columnLeft, width: columnWidth, top: headerHeight, height: geometry.reportInlineMaxHeight, minHeight: 0, overflow: 'hidden',
-        backgroundColor: t.persistentSession.paper }}>{pager}</View> : null}
       {!phone && geometry?.toggle ? <View testID="persistent-session-character-toggle-seat" style={{ position: 'absolute',
         left: geometry.toggle.left + (geometry.toggle.width - t.hitTarget.min) / 2,
         top: geometry.toggle.top + (geometry.toggle.height - t.hitTarget.min) / 2 }}>
@@ -499,9 +357,6 @@ function PersistentSessionContents({ active = true, chatActive = active, onOpenP
         {taskList}
       </View> : null}
       {scene !== 'cards' ? <View style={{ display: 'none' }}>{taskList}</View> : null}
-      {!phone ? <PasReportWindowOverlay ref={reportWindowRef} open={reportWindow} bottomSafeAreaInset={bottomSafeAreaInset}
-        sheetTop={duoTopBand ? headerHeight : 0} railBand={duoTopBand} onClose={() => setReportWindow(null)}
-        onOpenCard={cardId => host.store.getState().openCardOverlay(cardId)} /> : null}
       <PersistentSessionCardOverlay api={api} cardId={selectedCardId}
         sessionId={session?.session_id} cardDesk={host.cardDesk} onSelectCard={id => host.store.getState().openCardOverlay(id)} bottomSafeAreaInset={bottomSafeAreaInset}
         sheetTop={duoTopBand ? headerHeight : 0} railBand={duoTopBand} onClose={() => host.store.getState().closeCard()} />

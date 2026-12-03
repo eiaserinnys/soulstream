@@ -7,7 +7,7 @@ jest.mock('../../components/planner/PlannerMarkdownText', () => ({
 jest.mock('../../components/events/CopyableAssistantMarkdown', () => ({ CopyableAssistantMarkdown: () => null }));
 jest.mock('../../components/menus/AppContextMenu', () => ({ showAppContextMenu: jest.fn() }));
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
-  __esModule: true, default: () => require('../../test-support/pas-report-window-harness').windowDims,
+  __esModule: true, default: () => ({ width: 390, height: 844, scale: 1, fontScale: 1 }),
 }));
 
 import React from 'react';
@@ -26,7 +26,6 @@ import { PostItCard } from '../../components/planner/PostItCard';
 import { CardQuestionActions, CardQuestionAnswered, CardQuestionBody } from '../../components/planner/CardQuestionBlock';
 import { cardQuestionViewFromDetail } from '../../components/planner/card-question-viewmodel';
 import { CardCheckItems } from '../../components/planner/CardCheckItems';
-import { CardNowPanel } from '../../components/planner/CardNowPanel';
 import { CardTimeline } from '../../components/planner/CardTimeline';
 import type { CompletedBrowser } from '../../hooks/useCompletedCards';
 import { useAuthStore } from '../../store/authStore';
@@ -34,8 +33,10 @@ import { useDraftStore } from '../../store/draftStore';
 import { useSessionStore } from '../../store/sessionStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { cardFixture } from '../../test-support/cards';
-import { at, checkItem, comment, detailFixture, fakeServer, openQuestion, reviewCard } from '../../test-support/pas-report';
-import { mount, questionEntry, resetCards, reviewEntry, settle, windowDims } from '../../test-support/pas-report-window-harness';
+import { at, checkItem, comment, detailFixture, fakeServer, openQuestion } from '../../test-support/pas-report';
+import { useCardStore } from '../../store/cardStore';
+
+const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
 
 // 이 단위 밖 부품이 그리는 한글. 첨부 단추(chat/AttachmentPickerButton), 대화 말풍선의 사용자 머리글자(events/UserMessage),
 // 압축 대화상자의 바깥 닫기 영역(AppModalSurface), 실행 대상 자동 선택 글(sheets/newSessionSelection)은 이 단위의 대상 파일이 아니다.
@@ -67,7 +68,6 @@ async function speak(language: Language) {
 }
 
 beforeEach(async () => {
-  windowDims.width = 390;
   await useAuthStore.persist.rehydrate();
   await useSettingsStore.persist.rehydrate();
   await useDraftStore.persist.rehydrate();
@@ -75,7 +75,7 @@ beforeEach(async () => {
   useSettingsStore.setState({ serverUrl: 'https://card.example', nodeId: 'node-1', cardAssignments: {} });
   useDraftStore.setState({ drafts: {} });
   useSessionStore.setState({ sessions: {}, catalog: { sessions: {}, folders: [{ id: 'folder-1', name: 'Sample folder' }] as any } });
-  resetCards();
+  useCardStore.setState({ rows: {}, seq: 0, rowSeq: {}, listTicket: {}, details: {}, pendingItemConfirmations: {} });
 });
 afterEach(async () => {
   await speak('ko');
@@ -228,17 +228,6 @@ describe.each(['en', 'ja'] as const)('%s card screens', language => {
     if (language === 'en') expect(text(screen)).toContain('Request a fix');
   });
 
-  test('card now panel, past update and completion prompt', () => {
-    const screen = render(<CardNowPanel now={sampleCard.now!} history={detail.nowHistory ?? []} />);
-    expect(korean(screen)).toEqual([]);
-    fireEvent.press(screen.getByTestId('card-now-previous-arrow'));
-    expect(korean(screen)).toEqual([]);
-    screen.unmount();
-    const done = render(<CardNowPanel now={sampleCard.now!} history={[]} allConfirmed onComplete={jest.fn()} />);
-    expect(korean(done)).toEqual([]);
-    if (language === 'en') expect(text(done)).toContain('All items confirmed');
-  });
-
   test('card timeline', async () => {
     const screen = render(<CardTimeline detail={detail} onChooseAnswer={jest.fn()}
       questionHandlers={{ portraitUri: null, onChoose: jest.fn(), onAskBack: jest.fn(), onDone: jest.fn() }} />);
@@ -249,40 +238,6 @@ describe.each(['en', 'ja'] as const)('%s card screens', language => {
     expect(korean(plain)).toEqual([]);
   });
 
-  test('PAS report window: rail, decide box and thread', async () => {
-    windowDims.width = 820;
-    const tomorrow = new Date(Date.now() + 24 * 3600_000);
-    tomorrow.setHours(9, 0, 0, 0);
-    const review = reviewCard('a', 1, { title: 'Review card', request: 'Original request body', items: items.slice(0, 2) });
-    const asked = cardFixture({ id: 'q', number: 2, status: 'blocked', blockedKind: 'question', title: 'Question card', request: 'Original request body', assigneeKind: 'session', assigneeSessionId: 's-main' });
-    const snoozed = reviewCard('s', 3, { title: 'Snoozed card', snoozedUntil: tomorrow.toISOString() });
-    const cards = [review, asked, snoozed, cardFixture({ id: 'r', number: 4, status: 'running', title: 'Running card' }),
-      cardFixture({ id: 'h', number: 5, status: 'on_hold', title: 'Held card' })];
-    const { screen } = mount({ cards, width: 820, startCardId: 'a', details: {
-      a: { comments: [comment({ id: 'c1', cardId: 'a', body: 'User note' }), comment({ id: 'c2', cardId: 'a', authorKind: 'agent', body: 'Agent note' }),
-        comment({ id: 'c3', cardId: 'a', kind: 'spoken', body: 'Spoken note' })],
-        statusHistory: [{ status: 'review', at: at(11), actorKind: 'agent', sessionId: 's-main' }],
-        sessions: [{ agentSessionId: 's-other', agentName: 'selaphiel', createdAt: at(5), updatedAt: at(5) } as any],
-        reports: [{ id: 'rp', cardId: 'a', title: 'Report', body: 'Report body', format: 'markdown', createdAt: at(9) }] },
-      q: { questions: [openQuestion({ ...question, id: 'qq', cardId: 'q' })] },
-    }, entries: [reviewEntry('a', 1, { title: 'Review card' }), questionEntry('q', 2, 'qq', { title: 'Question card' }),
-      reviewEntry('s', 3, { title: 'Snoozed card' })] });
-    await waitFor(() => expect(screen.getByTestId('pas-report-request')).toBeTruthy());
-    await settle();
-    expect(korean(screen)).toEqual([]);
-    fireEvent.press(screen.getByTestId('pas-report-snooze-trigger'));
-    expect(korean(screen)).toEqual([]);
-    fireEvent.press(screen.getByTestId('pas-report-open-composer'));
-    await settle();
-    expect(korean(screen)).toEqual([]);
-    fireEvent.press(screen.getByTestId('pas-report-row-q'));
-    await waitFor(() => expect(screen.getByTestId('pas-report-ask-back')).toBeTruthy());
-    expect(korean(screen)).toEqual([]);
-    if (language === 'en') {
-      expect(text(screen)).toContain('Needs a decision');
-      expect(text(screen)).toContain('Tomorrow at 09:00');
-    }
-  });
 });
 
 test.each([
@@ -310,23 +265,9 @@ test('an open card detail sheet redraws when the language changes', async () => 
   expect(korean(screen)).toEqual([]);
 });
 
-test('an open PAS report window redraws when the language changes', async () => {
-  windowDims.width = 820;
-  const { screen } = mount({ cards: [reviewCard('a', 1, { title: 'Review card', request: 'Original request body' })], width: 820, startCardId: 'a',
-    entries: [reviewEntry('a', 1, { title: 'Review card' })] });
-  await waitFor(() => expect(screen.getByTestId('pas-report-request')).toBeTruthy());
-  expect(screen.getByText('결재 대기')).toBeTruthy();
-  expect(screen.getByText('원 요청')).toBeTruthy();
-  await speak('en');
-  expect(screen.queryByText('결재 대기')).toBeNull();
-  expect(screen.getByText('Needs a decision')).toBeTruthy();
-  expect(screen.getByText('Complete')).toBeTruthy();
-  expect(korean(screen)).toEqual([]);
-});
-
 test('a known server error code shows the dictionary text and an unknown one the server text', async () => {
   await speak('en');
-  jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const card = cardFixture({ id: 'q', number: 2, status: 'blocked', blockedKind: 'question', title: 'Question card', assigneeKind: 'session', assigneeSessionId: 's-main' });
   const server = fakeServer([card], { q: { questions: [openQuestion({ ...question, id: 'qq', cardId: 'q' })] } });
   const refusal = (code: string, message: string) =>
@@ -334,10 +275,10 @@ test('a known server error code shows the dictionary text and an unknown one the
   server.api.answerCardQuestion = jest.fn()
     .mockRejectedValueOnce(refusal('CARD_QUESTION_CLOSED', '이미 닫힌 질문입니다'))
     .mockRejectedValueOnce(refusal('SOME_NEW_CODE', 'The server explains itself.'));
-  const { screen } = mount({ cards: [card], server, startCardId: 'q', entries: [questionEntry('q', 2, 'qq', { title: 'Question card' })] });
-  await waitFor(() => expect(screen.getByTestId('pas-report-ask-back')).toBeTruthy());
-  await act(async () => { fireEvent.press(within(screen.getByTestId('pas-report-stamps-primary')).getByText('Left', { exact: false })); });
-  await waitFor(() => expect(screen.getByTestId('pas-report-action-error').props.children).toBe('This question is already closed.'));
-  await act(async () => { fireEvent.press(within(screen.getByTestId('pas-report-stamps-primary')).getByText('Left', { exact: false })); });
-  await waitFor(() => expect(screen.getByTestId('pas-report-action-error').props.children).toBe('The server explains itself.'));
+  const screen = render(<CardDetailContent api={server.api} cardId="q" onClose={jest.fn()} />);
+  await waitFor(() => expect(within(screen.getByTestId('card-decide-bar')).getByLabelText(/^Left/)).toBeTruthy());
+  await act(async () => fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText(/^Left/)));
+  expect(alert).toHaveBeenLastCalledWith(expect.any(String), 'This question is already closed.');
+  await act(async () => fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText(/^Left/)));
+  expect(alert).toHaveBeenLastCalledWith(expect.any(String), 'The server explains itself.');
 });

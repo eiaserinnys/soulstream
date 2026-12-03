@@ -12,7 +12,7 @@ const navigation = createNavigationContainerRef<any>();
 function EntryDriver({ ready, phone }: { ready: boolean; phone: boolean }) {
   const host = usePersistentSessionHost();
   useEffect(() => {
-    if (!ready || !['screen', 'report', 'usage'].includes(new URLSearchParams(window.location.search).get('sample') ?? '')) return;
+    if (!ready || !['screen', 'usage'].includes(new URLSearchParams(window.location.search).get('sample') ?? '')) return;
     if (new URLSearchParams(window.location.search).get('sample') === 'screen') {
       const id = 'public-pas-assignee';
       useSessionStore.setState(state => ({ sessions: { ...state.sessions, [id]: { agentSessionId: id, nodeId: 'public-node',
@@ -50,7 +50,7 @@ export function ReviewPersistentFullscreen() {
       {phone ? <TabNavigator /> : <TabletNavigator />}
     </NavigationContainer>
     {sample === 'card-overlay' || sample === 'pas' || sample === 'desk' ? <CardOverlayEntryDriver ready={ready} phone={phone} />
-      : sample !== 'screen' && sample !== 'report' && sample !== 'usage'
+      : sample !== 'screen' && sample !== 'usage'
         ? <PersistentSessionStartup ready={ready} sessionIntent={false} onOpen={() => { navigation.navigate(phone ? 'PersistentTab' : 'PersistentSession'); }} />
         : <EntryDriver ready={ready} phone={phone} />}
   </PersistentSessionProvider>;

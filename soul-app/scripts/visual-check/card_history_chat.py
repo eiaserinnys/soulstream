@@ -192,18 +192,6 @@ with sync_playwright() as pw, BundleServer(bundle) as server:
             run.check(f"card with {count} sessions shows correct empty state", False, str(error).splitlines()[0])
         finally:
             page.context.close()
-    page = run.open(FRAMES[0], section="section=pasReport&state=review&theme=light&safeArea=fixture")
-    try:
-        page.get_by_label("경과 1건").first.scroll_into_view_if_needed()
-        page.wait_for_timeout(500)
-        run.shot(page, "report-history", "phone")
-        report_rects = page.evaluate(GLYPH_RECTS)
-        report_gaps = pixel_gaps(Image.open(out / "sel-report-history-phone.png").convert("RGB"), report_rects)
-        run.check("report progress grouping remains at least as distinct", report_gaps is not None and report_gaps['outer'] - report_gaps['inner'] >= 7, report_gaps)
-    except Exception as error:  # noqa: BLE001
-        run.check("report progress grouping remains at least as distinct", False, str(error).splitlines()[0])
-    finally:
-        page.context.close()
     browser.close()
     (out / "sel-result.json").write_text(json.dumps({"checks": run.checks, "notes": run.notes, "shots": run.shots, "operations": run.operations}, ensure_ascii=False, indent=2))
     print(json.dumps({"checks": run.checks, "notes": run.notes, "operations": run.operations}, ensure_ascii=False, indent=2)[:6000])

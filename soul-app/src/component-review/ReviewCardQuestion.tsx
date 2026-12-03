@@ -5,9 +5,8 @@
 //   ?section=cardQuestion&surface=pas|card&scene=ga|na|da|ra|ma|ba&expanded=1&fail=1&theme=light|dark
 //   ga 새 선택 질문(그림, 권함) · na 되묻기 뒤 기다림 · da 선택 답 뒤 덧붙이기 대상
 //   ra 부탁 장 · ma 옛 질문 · ba 고친 질문
-import React, { useMemo, useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useMemo } from 'react';
+import { View } from 'react-native';
 import { Asset } from 'expo-asset';
 import type { ApiClient } from '../api/client';
 import type { CardStatus } from '../../../packages/wire-schema/generated/typescript/index';
@@ -17,40 +16,22 @@ import type { MessageContextItem, Session } from '../api/types';
 import { cardFixture } from '../test-support/cards';
 import { useDeviceType, useTokens } from '../theme';
 import { ContentLinkProvider } from '../navigation/ContentLinkProvider';
-import { ChatUiControllerProvider } from '../components/chat-ui/ChatUiControllerProvider';
-import { PersistentReportPager } from '../components/persistent/PersistentReportPager';
-import { PersistentReportCardExpansion } from '../components/persistent/PersistentReportCardExpansion';
-import { usePersistentReport } from '../components/persistent/usePersistentReport';
-import { usePersistentReportSend } from '../components/persistent/usePersistentReportSend';
-import { cardQuestionChipLabel, renderCardQuestionSurface } from '../components/persistent/cardQuestionSurface';
-import { usePersistentCardCompletion } from '../components/persistent/usePersistentCardCompletion';
-import { minimumReportBubbleHeight } from '../components/persistent/persistentReportStyles';
-import { calculatePersistentSessionLayout } from '../../../packages/soul-ui/src/lib/persistent-session-layout';
-import { PERSISTENT_SESSION_FRAME as FRAME } from '../components/persistent/persistentSessionFrame';
-import { SwayCharacter } from '../components/persistent/SwayCharacter';
-import { CardStatusChip } from '../components/planner/CardRow';
 import { CardDetailContent } from '../components/planner/CardDetailSheet';
 import { setCardQuestionTarget } from '../components/planner/CardQuestionBlock';
-import { useCardActions } from '../hooks/useCardActions';
 import { useSessionStore } from '../store/sessionStore';
-import { ChatComposer } from '../components/chat/ChatComposer';
 import { pendingReportReply } from '../lib/persistent-report';
-import { persistentReportStatusCard } from '../lib/persistent-report-card';
 import { CARD_QUESTION_ANSWERED_REASON } from '../components/chat/useChatSendFlow';
-import { CARD_QUESTION_KEY_PREFIX, type PersistentReportEntry } from '../../../packages/wire-schema/src/persistent_report';
+import { CARD_QUESTION_KEY_PREFIX } from '../../../packages/wire-schema/src/persistent_report';
 import { dialogueImageUrl } from './dialogue-fixtures';
 
 const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 type SceneId = 'ga' | 'na' | 'da' | 'ra' | 'ma' | 'ba';
 const SCENES: SceneId[] = ['ga', 'na', 'da', 'ra', 'ma', 'ba'];
 const sceneId: SceneId = SCENES.includes(params.get('scene') as SceneId) ? params.get('scene') as SceneId : 'ga';
-const surface = params.get('surface') === 'card' ? 'card' : 'pas';
-const initialExpanded = params.get('expanded') === '1';
 const failWrites = params.get('fail') === '1';
 const failReads = params.get('fail') === 'read';
 const slowReads = params.get('slow') === '1';
 // 운영의 「캐릭터 표시」 설정. 캐릭터를 숨기면 말풍선 대신 위에 붙은 띠가 된다.
-const showCharacter = params.get('character') !== '0';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 12, 5, minute)).toISOString();
 const asset = (module: number) => new URL(Asset.fromModule(module).uri, window.location.origin).href;
@@ -131,32 +112,6 @@ useSessionStore.setState(state => ({ ...state, sessions: { ...state.sessions, [r
 // da는 선택 답 뒤에 서는 「덧붙이기: 이름」 대상 줄을 그대로 보인다. 초점은 옮기지 않는다(계약 3절 2번).
 if (sceneId === 'da') setCardQuestionTarget(card.id, { kind: 'append', questionId: sample.question.id, label: '파일로 옮기기' });
 
-function sampleEntry(): PersistentReportEntry {
-  const question = sample.question;
-  const thread = sample.comments.filter(comment => comment.questionId === question.id);
-  return {
-    key: `${CARD_QUESTION_KEY_PREFIX}${question.id}`, kind: 'ask', title: sample.entryTitle,
-    card_numbers: [sample.cardNumber], context: question.text, action: '', options: question.options ?? [],
-    question_id: question.id, state: question.answer === null ? 'open' : 'answered', answer: question.answer ?? '',
-    updated_at: at(30), card_id: card.id, card_status: 'blocked',
-    question_title: question.title ?? sample.entryTitle,
-    question_text: question.text,
-    question_kind: question.kind ?? 'choice',
-    question_option_details: question.optionDetails,
-    question_attachments: question.attachments,
-    question_thread: thread.map(comment => ({ id: comment.id, question_id: question.id, author_kind: comment.authorKind,
-      body: comment.body, created_at: comment.createdAt, session_id: comment.sessionId })),
-    question_revision: question.revision ?? 1,
-    question_revised_at: question.revisedAt ?? null,
-  };
-}
-
-/** 표본 판의 이웃 장. 답한 질문 장이 판에서 빠질 때 옆 장이 드러나는지 보이게 한다. */
-function sampleSiblingEntry(): PersistentReportEntry {
-  return { key: 'result', kind: 'see', title: '검수 결과', card_numbers: [], context: '질문 장에 답하면 이 장이 이어서 뜹니다.',
-    action: '', options: [], state: 'open', answer: '', updated_at: at(20) };
-}
-
 function fail(): never {
   throw new Error('공개 예시: 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
 }
@@ -231,79 +186,6 @@ function createSampleApi(onReportAnswered?: (key: string) => void): ApiClient {
   } as unknown as ApiClient;
 }
 
-function PasScene() {
-  const t = useTokens();
-  const phone = useDeviceType() === 'phone';
-  const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  // 서버 판 목록. 표본의 가짜 API는 운영 순서대로 판 갱신(장 빼기)을 먼저 반영하고 응답을 돌려준다.
-  // 잠정 붙들기가 보내기 시작과 함께 서므로, 갱신이 먼저 와도 그 장이 같은 자리에 남는다.
-  const [serverEntries, setServerEntries] = useState<PersistentReportEntry[]>(() => [sampleEntry(), sampleSiblingEntry()]);
-  const [cardSheetOpen, setCardSheetOpen] = useState<boolean>(initialExpanded && phone);
-  const [expandedKey, setExpandedKey] = useState<string | null>(initialExpanded ? serverEntries[0]?.key ?? null : null);
-  const [text, setText] = useState('');
-  // 운영과 같이 판 안에서 터치가 시작되면 다루기를 켜고, 판 밖에서 다음 터치가 시작되면 끈다.
-  const [handling, setHandling] = useState(false);
-  const deckTouch = React.useRef(false);
-  const onDeckTouch = React.useCallback((active: boolean) => {
-    deckTouch.current = active;
-    if (active) setHandling(true);
-  }, []);
-  const onSampleTouchStart = React.useCallback(() => {
-    if (!deckTouch.current) setHandling(false);
-  }, []);
-  const api = useMemo(() => createSampleApi(key => setServerEntries(saved => saved.filter(entry => entry.key !== key))), []);
-  const report = usePersistentReport('review-question-pas', true, api, serverEntries, undefined);
-  const answerHold = { begin: report.beginAnsweredHold, confirm: report.holdAnswered, release: report.releaseAnsweredHold };
-  const reportSend = usePersistentReportSend('review-question-pas', api, report.entries, report.server, 'completed', () => {}, answerHold);
-  const questionActions = useCardActions(api);
-  const completion = usePersistentCardCompletion(api);
-  const column = phone ? width - t.foundation.pageInset * 2 : FRAME.landscape.conversation;
-  const left = (width - column) / 2;
-  const layout = calculatePersistentSessionLayout({ app: { left: 0, top: 0, width, height },
-    header: { left: 0, top: 0, width, height: FRAME.header + insets.top },
-    main: { left, top: FRAME.header + insets.top, width: column, height: height - FRAME.header - insets.top },
-    baselineBottom: height - insets.bottom - t.uiSpacing.lg, inputRowHeight: t.hitTarget.min,
-    rowBottomGap: t.spacing.xs, pointerFine: false, showCharacter, phoneConfigured: phone,
-    reportBubble: { widthScale: 1, minimumHeight: minimumReportBubbleHeight(t) } });
-  const pager = <PersistentReportPager entries={reportSend.entries} index={report.index} api={api} sessionId="review-question-pas"
-    completion={completion} expandedKey={phone ? null : expandedKey} onExpandedKeyChange={setExpandedKey}
-    answeredHoldKey={report.answeredHoldKey} onAnsweredHoldExpire={report.expireAnsweredHold}
-    onSelect={report.select} onDismiss={async key => { setServerEntries(saved => saved.filter(entry => entry.key !== key)); }} onFocusComposer={() => {}}
-    bubble={Boolean(layout.reportBubble)} maxHeight={layout.reportBubble?.maxHeight ?? layout.reportViewMaxHeight}
-    renderCardStatus={entry => {
-      const statusCard = persistentReportStatusCard(entry);
-      if (!statusCard) return null;
-      return <CardStatusChip card={statusCard} detail label={cardQuestionChipLabel(entry, statusCard.blockedKind)} />;
-    }}
-    renderCardDetails={phone ? undefined
-      : (entry, publish) => <PersistentReportCardExpansion key={entry.key} api={api} entry={entry} onQuestionView={publish} />}
-    onOpenCardDetails={phone ? () => setCardSheetOpen(true) : undefined}
-    renderQuestion={(entry, controls) => renderCardQuestionSurface(entry, controls, {
-      t, api, portraitUri: portraitUrl, questionActions, reportSend, answerHold,
-    })}
-    send={reportSend} onDeckTouch={onDeckTouch} handling={handling} />;
-  return <ContentLinkProvider><ChatUiControllerProvider sessionId="review-question-pas" appendGeneratedText={() => ({ ok: true })}>
-    {phone && cardSheetOpen ? <View style={{ flex: 1, backgroundColor: t.colors.background }}>
-      {/* 카드 시트의 REST 선택은 붙들지 않는다(위임자 결정). 가짜 API가 판 갱신을 먼저 반영한다. */}
-      <CardDetailContent visible api={api} cardId={card.id} onClose={() => setCardSheetOpen(false)} />
-    </View> :
-      <View testID="card-question-pas-sample" onTouchStart={onSampleTouchStart} style={{ flex: 1, backgroundColor: t.persistentSession.paper, paddingTop: insets.top, paddingBottom: insets.bottom }}>
-        {/* 운영 순서(ChatBody): 헤더 바로 아래, 채팅 목록 위에 판을 놓는다. */}
-        <View style={{ height: FRAME.header }} />
-        {phone || !layout.reportBubble ? <View style={{ width: column, alignSelf: 'center' }}>{pager}</View> : null}
-        <View testID="card-question-pas-list" style={{ flex: 1, minHeight: 0 }} />
-        <View style={{ width: column, alignSelf: 'center' }}><ChatComposer input={text} onChangeInput={setText} onSend={() => setText('')} onPickAttachment={() => {}}
-          uploading={false} sending={false} voiceControls={null} presentation="manuscript" /></View>
-        {layout.body ? <View pointerEvents="none" style={{ position: 'absolute', left: layout.body.left, top: layout.body.top, width: layout.body.width, height: layout.body.height }}>
-          <SwayCharacter width={layout.body.width} height={layout.body.height} shown motionEnabled={false} active={false} />
-        </View> : null}
-        {layout.reportBubble ? <View testID="card-question-pas-bubble" style={{ position: 'absolute', left: layout.reportBubble.left,
-          bottom: height - layout.reportBubble.bottom, width: layout.reportBubble.width }}>{pager}</View> : null}
-      </View>}
-  </ChatUiControllerProvider></ContentLinkProvider>;
-}
-
 function CardScene() {
   const t = useTokens();
   const phone = useDeviceType() === 'phone';
@@ -314,5 +196,5 @@ function CardScene() {
 }
 
 export function ReviewCardQuestion() {
-  return surface === 'card' ? <CardScene /> : <PasScene />;
+  return <CardScene />;
 }

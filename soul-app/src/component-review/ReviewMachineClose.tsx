@@ -1,27 +1,14 @@
-import { useMemo, useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { useMemo } from 'react';
+import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ApiClient } from '../api/client';
 import type { CardDetail } from '../api/cardTypes';
-import type { PersistentReportEntry } from '../../../packages/wire-schema/src/persistent_report';
-import { calculatePersistentSessionLayout } from '../../../packages/soul-ui/src/lib/persistent-session-layout';
-import { useDeviceType, useTokens } from '../theme';
+import { useTokens } from '../theme';
 import { ContentLinkProvider } from '../navigation/ContentLinkProvider';
 import { ChatUiControllerProvider } from '../components/chat-ui/ChatUiControllerProvider';
-import { PersistentReportPager } from '../components/persistent/PersistentReportPager';
-import { PersistentReportCardExpansion } from '../components/persistent/PersistentReportCardExpansion';
-import { usePersistentReport } from '../components/persistent/usePersistentReport';
-import { usePersistentReportSend } from '../components/persistent/usePersistentReportSend';
-import { usePersistentCardCompletion } from '../components/persistent/usePersistentCardCompletion';
-import { minimumReportBubbleHeight } from '../components/persistent/persistentReportStyles';
-import { PERSISTENT_SESSION_FRAME as FRAME } from '../components/persistent/persistentSessionFrame';
-import { SwayCharacter } from '../components/persistent/SwayCharacter';
-import { CardStatusChip } from '../components/planner/CardRow';
 import { CardDetailContent } from '../components/planner/CardDetailSheet';
 import { CardCreateSheet } from '../components/planner/CardCreateSheet';
-import { ChatComposer } from '../components/chat/ChatComposer';
-import { persistentReportStatusCard } from '../lib/persistent-report-card';
-import { machineCloseCards, machineCloseDecks, machineCloseItemCards, machineCloseQuestion } from './machine-close-fixtures';
+import { machineCloseCards, machineCloseItemCards, machineCloseQuestion } from './machine-close-fixtures';
 
 const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const scene = params.get('scene') ?? 'deck';
@@ -44,50 +31,6 @@ function createMachineCloseApi(): ApiClient {
   return api as unknown as ApiClient;
 }
 
-function DeckScene({ api }: { api: ApiClient }) {
-  const t = useTokens();
-  const phone = useDeviceType() === 'phone';
-  const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const data = machineCloseDecks[state] ?? machineCloseDecks.normal!;
-  const report = usePersistentReport('review-machine-close', true, api, data.entries, undefined);
-  const reportSend = usePersistentReportSend('review-machine-close', api, report.entries, report.server, 'completed', () => {},
-    { begin: report.beginAnsweredHold, confirm: report.holdAnswered, release: report.releaseAnsweredHold });
-  const completion = usePersistentCardCompletion(api);
-  const [sheet, setSheet] = useState<PersistentReportEntry | null>(null);
-  const [closedExpanded, setClosedExpanded] = useState(false);
-  const [text, setText] = useState('');
-  const column = phone ? width - t.foundation.pageInset * 2 : FRAME.landscape.conversation;
-  const left = (width - column) / 2;
-  const layout = calculatePersistentSessionLayout({ app: { left: 0, top: 0, width, height },
-    header: { left: 0, top: 0, width, height: FRAME.header + insets.top },
-    main: { left, top: FRAME.header + insets.top, width: column, height: height - FRAME.header - insets.top },
-    baselineBottom: height - insets.bottom - t.uiSpacing.lg, inputRowHeight: t.hitTarget.min,
-    rowBottomGap: t.spacing.xs, pointerFine: false, showCharacter: true, phoneConfigured: phone,
-    reportBubble: { widthScale: 1, minimumHeight: minimumReportBubbleHeight(t) } });
-  const pager = <PersistentReportPager entries={reportSend.entries} index={report.index} api={api} sessionId="review-machine-close" completion={completion}
-    onSelect={report.select} onDismiss={async () => {}} onFocusComposer={() => {}} machineClosed={data.closed}
-    closedExpanded={closedExpanded} onClosedExpandedChange={setClosedExpanded}
-    bubble={Boolean(layout.reportBubble)} maxHeight={layout.reportBubble?.maxHeight ?? layout.reportViewMaxHeight}
-    renderCardStatus={entry => { const statusCard = persistentReportStatusCard(entry); return statusCard ? <CardStatusChip card={statusCard} detail /> : null; }}
-    renderCardDetails={phone ? undefined : (entry, publish) => <PersistentReportCardExpansion key={entry.key} api={api} entry={entry} onQuestionView={publish} />}
-    onOpenCardDetails={phone ? setSheet : undefined} send={reportSend} />;
-  if (phone && sheet) return <View style={{ flex: 1, backgroundColor: t.colors.background }}>
-    <CardDetailContent visible api={api} cardId={sheet.card_id ?? 'c2047'} onClose={() => setSheet(null)} />
-  </View>;
-  return <View testID="machine-close-deck" style={{ flex: 1, backgroundColor: t.persistentSession.paper, paddingTop: insets.top, paddingBottom: insets.bottom }}>
-    <View style={{ flex: 1, minHeight: 0, width: column, alignSelf: 'center', gap: t.uiSpacing.lg }}>
-      {phone || !layout.reportBubble ? pager : null}
-    </View>
-    <View style={{ width: column, alignSelf: 'center' }}><ChatComposer input={text} onChangeInput={setText} onSend={() => setText('')} onPickAttachment={() => {}}
-      uploading={false} sending={false} voiceControls={null} presentation="manuscript" /></View>
-    {layout.body ? <View pointerEvents="none" style={{ position: 'absolute', left: layout.body.left, top: layout.body.top, width: layout.body.width, height: layout.body.height }}>
-      <SwayCharacter width={layout.body.width} height={layout.body.height} shown motionEnabled={false} active={false} />
-    </View> : null}
-    {layout.reportBubble ? <View style={{ position: 'absolute', left: layout.reportBubble.left, bottom: height - layout.reportBubble.bottom, width: layout.reportBubble.width }}>{pager}</View> : null}
-  </View>;
-}
-
 export function ReviewMachineClose() {
   const t = useTokens();
   const api = useMemo(createMachineCloseApi, []);
@@ -97,6 +40,6 @@ export function ReviewMachineClose() {
       : scene === 'items' ? <View style={{ flex: 1, paddingTop: insets.top, backgroundColor: t.colors.background }}>
         <CardDetailContent visible api={api} cardId={machineCloseItemCards[state] ?? machineCloseItemCards.mixed!} onClose={() => {}} />
       </View>
-        : <DeckScene api={api} />}
+        : null}
   </ChatUiControllerProvider></ContentLinkProvider>;
 }

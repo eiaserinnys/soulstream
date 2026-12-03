@@ -3,7 +3,7 @@ import { useOptionalLayoutContinuity } from '../../navigation/LayoutContinuityCo
 import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AccessibilityInfo, findNodeHandle, Platform, Text, View, type LayoutChangeEvent, type LayoutRectangle, type TextInput } from 'react-native';
-import { isReportReply, type ReportReplyDraft, type ReportSendContext } from '../../lib/persistent-report';
+import { isReportReply, type ReportReplyDraft } from '../../lib/persistent-report';
 import type { ApiClient } from '../../api/client';
 import { ApiHttpError } from '../../api/clientCore';
 import { actionFailureMessage } from '../../../../packages/soul-ui/src/lib/action-failure';
@@ -38,7 +38,6 @@ export interface ChatInputComposerHandle {
   focusAccessibility(): void;
 }
 interface Props {
-  getReportSendContext?: (text: string, reply: ReportReplyDraft | null) => ReportSendContext;
   sessionId: string;
   sessionStatus: Session['status'] | undefined;
   nodeId: Session['nodeId'];
@@ -66,7 +65,7 @@ const ChatVoiceControls = memo(function ChatVoiceControls(props: Omit<React.Comp
 
 export const ChatInputComposer = memo(forwardRef<ChatInputComposerHandle, Props>(function ChatInputComposer({
   sessionId, sessionStatus, nodeId, backend, api, detailedNetworkActive, appForeground, minimumBottomPadding, requestBottomFollow,
-  presentation = 'default', generatedNotice, onComposerClearedForSend, onComposerLayout, getReportSendContext,
+  presentation = 'default', generatedNotice, onComposerClearedForSend, onComposerLayout,
 }, ref) {
   const t = useTokens();
   const { t: translate } = useTranslation();
@@ -285,7 +284,6 @@ export const ChatInputComposer = memo(forwardRef<ChatInputComposerHandle, Props>
     disabled: inputDisabled,
     scrollToBottom: requestBottomFollow,
     onUsageEvent: handleSendUsage,
-    getMessageContext: getReportSendContext ? text => getReportSendContext(text, reportReplyRef.current) : undefined,
   });
 
   const focusInputAtSelection = useCallback((selection: { start: number; end: number }) => {

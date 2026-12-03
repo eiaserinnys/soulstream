@@ -252,28 +252,6 @@ def capture_three_widths(browser, site, output, entry, results):
         context.close()
 
 
-def check_question_footer(browser, site, output, results, failures):
-    entry = next(item for item in SCENES if item["name"] == "card-question-pas-ga")
-    for width, height in ((375, 812), (390, 844), (834, 1210), (1210, 834)):
-        footers = {}
-        for lang in ("ko", "en", "ja"):
-            context, page = open_scene(browser, site, entry, lang, width, height)
-            footers[lang] = page.evaluate(QUESTION_FOOTER)
-            if width in (375, 834):
-                file_name = f"r1-{lang}-card-question-pas-{width}.png"
-                page.screenshot(path=output / file_name, animations="disabled")
-                results["captures"].append(file_name)
-            context.close()
-        results[f"question-footer-{width}"] = footers
-        expected = footers["ko"]
-        for lang in ("en", "ja"):
-            found = footers[lang]
-            same_rows = len(found["pageBelowButton"]) == len(expected["pageBelowButton"]) and all(
-                abs(a - b) <= 1 for a, b in zip(found["pageBelowButton"], expected["pageBelowButton"]))
-            if not same_rows or abs(found["height"] - expected["height"]) > 1:
-                failures.append((f"question-footer-{lang}-{width}", {"ko": expected, lang: found}))
-
-
 def check_create_hints(browser, site, output, results, failures):
     entry = next(item for item in SCENES if item["name"] == "card-create")
     for width, height in ((375, 812), (390, 844)):
@@ -301,8 +279,6 @@ def verify_cards(browser, site, output, results, group=None):
         verify_scene(browser, site, output, entry, results, failures)
         if entry["name"] in ("card-board", "card-detail"):
             capture_three_widths(browser, site, output, entry, results)
-    if group in (None, "pas"):
-        check_question_footer(browser, site, output, results, failures)
     if group in (None, "board"):
         check_create_hints(browser, site, output, results, failures)
     results["failures"] = [name for name, _ in failures]

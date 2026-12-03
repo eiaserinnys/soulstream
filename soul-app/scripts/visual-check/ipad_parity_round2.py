@@ -134,7 +134,13 @@ FOCUS_JS = r"""
 
 
 def capture_all(run: Run) -> None:
-    capture_area(run, "pas", FRAMES, lambda page, frame, width: page.wait_for_timeout(1500), section=PAS_SCREEN)
+    def check_pas(page: Page, frame: str, width: int) -> None:
+        page.wait_for_timeout(1500)
+        if frame in ("phone", "ipad-portrait"):
+            run.check(f"pas/{frame} 알림과 보고 장 없음", visible(page, page.get_by_test_id("persistent-session-screen"))
+                      and not visible(page, page.get_by_test_id("persistent-card-notice")) and page.get_by_test_id("report-deck").count() == 0, {})
+    capture_area(run, "pas", FRAMES, check_pas, section=PAS_SCREEN)
+    capture_notice(run)
     capture_card_desk(run)
     capture_starred_retry(run)
     capture_search_entry(run)
@@ -144,6 +150,31 @@ def capture_all(run: Run) -> None:
     check_card_title(run)
     check_feed_rail(run)
     capture_folder_lists(run)
+
+
+def capture_notice(run: Run) -> None:
+    for state in ("unread", "none"):
+        def check(page: Page, frame: str, width: int) -> None:
+            notice = page.get_by_test_id("persistent-card-notice")
+            expected = "새 변경 없음" if state == "none" else "새 변경 2건"
+            shown = visible(page, notice)
+            content = notice.inner_text() if shown else ""
+            run.check(f"notice/{state}/{frame}", shown and expected in content, content)
+            run.check(f"notice/{state}/{frame} 보고 장 없음", page.get_by_test_id("report-deck").count() == 0, {})
+        capture_area(run, f"notice-{state}", [frame for frame in TABLET_FRAMES if frame[0] == "ipad-landscape"], check, query=f"&notice={state}", section=PAS_SCREEN)
+    frame = next(frame for frame in TABLET_FRAMES if frame[0] == "ipad-landscape")
+    page = run.open(frame, query="&notice=unread", section=PAS_SCREEN)
+    try:
+        page.get_by_test_id("persistent-card-notice").click()
+        page.get_by_test_id("persistent-card-overlay-sheet").wait_for(state="visible")
+        dot = page.get_by_test_id("card-desk-unread-public-persistent-412")
+        run.check("notice: 작업대를 열어도 미확인 유지", visible(page, dot), {})
+        run.shot(page, "notice-open", frame[0])
+    except Exception as error:  # noqa: BLE001
+        run.check("notice: 작업대 열기", False, str(error).splitlines()[0])
+        run.shot(page, "notice-open-error", frame[0])
+    finally:
+        page.context.close()
 
 
 def capture_card_desk(run: Run) -> None:

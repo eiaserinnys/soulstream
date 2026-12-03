@@ -42,7 +42,7 @@ const Context = createContext<PersistentSessionHost | null>(null);
 
 export function PersistentSessionProvider({ children, sessionIntent = false, onLeaveReady, onReportOpenReady }: {
   children: React.ReactNode; sessionIntent?: boolean; onLeaveReady?: (leave: (() => void) | null) => void;
-  onReportOpenReady?: (open: ((sessionId: string, entryKey: string, onOpen: () => void) => void) | null) => void;
+  onReportOpenReady?: (open: ((sessionId: string, onOpen: () => void) => void) | null) => void;
 }) {
   const { t: translate } = useTranslation();
   const [store] = useState(createPersistentSessionScene);
@@ -71,6 +71,7 @@ export function PersistentSessionProvider({ children, sessionIntent = false, onL
   const last = useSettingsStore(state => state.getPersistentSessionDevicePreference(serverUrl, email).lastSessionId);
   const activeSession = useStore(store, state => state.session);
   const selectedCardId = useStore(store, state => state.selectedCardId);
+  const unreadHeldCardId = useStore(store, state => state.unreadHeldCardId);
   const visibleDesks = useRef(new Set<symbol>());
   const [deskVisible, setDeskVisible] = useState(false);
   const setCardDeskVisibility = React.useCallback((token: symbol, visible: boolean) => {
@@ -79,7 +80,7 @@ export function PersistentSessionProvider({ children, sessionIntent = false, onL
   }, []);
   const cardList = useCardList(api, undefined, !!activeSession && deskVisible, { includeRecentDone: true });
   const deskCards = useMemo(() => groupCardDesk(cardList.cards).flatMap(group => group.cards), [cardList.cards]);
-  const unread = useCardUnread(serverUrl, email, deskCards, selectedCardId);
+  const unread = useCardUnread(serverUrl, email, deskCards, selectedCardId === unreadHeldCardId ? null : selectedCardId);
   const cardDesk = { ...cardList, ...unread, cards: deskCards };
   const activeOrLastId = activeSession?.session_id ?? last;
   const portrait = sessions.find(session => session.session_id === activeOrLastId) ?? activeSession ?? sessions[0]
@@ -92,7 +93,7 @@ export function PersistentSessionProvider({ children, sessionIntent = false, onL
     destination.current();
   }
   async function readEntry(onOpen: () => void, mode: 'manual' | 'choose' | 'startup' | 'portrait',
-    options?: { preferredSessionId?: string; reportKey?: string }) {
+    options?: { preferredSessionId?: string }) {
     if (mode !== 'portrait') {
       if (pending.current) return;
       destination.current = onOpen;
@@ -119,7 +120,6 @@ export function PersistentSessionProvider({ children, sessionIntent = false, onL
       const entry = resolvePersistentSessionEntry(result.sessions, preferredId, mode === 'startup', mode === 'choose');
       if (entry.kind === 'open') {
         open(entry.session);
-        if (entry.session.session_id === options?.preferredSessionId && options.reportKey) store.getState().focusReport(options.reportKey);
       }
       else setSheet(entry.kind === 'home' ? null : entry.kind);
     } catch {
@@ -130,8 +130,8 @@ export function PersistentSessionProvider({ children, sessionIntent = false, onL
     } finally { if (mode !== 'portrait') { pending.current = null; setLoading(false); } }
   }
   React.useLayoutEffect(() => {
-    onReportOpenReady?.((sessionId, entryKey, onOpen) => {
-      void readEntry(onOpen, 'manual', { preferredSessionId: sessionId, reportKey: entryKey });
+    onReportOpenReady?.((sessionId, onOpen) => {
+      void readEntry(onOpen, 'manual', { preferredSessionId: sessionId });
     });
     return () => onReportOpenReady?.(null);
   }, [onReportOpenReady, store, api, last, serverUrl, email]);
