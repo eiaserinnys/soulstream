@@ -15,10 +15,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from playwright.sync_api import expect, sync_playwright
 from admin_i18n import AdminFake, choose, usage_fixtures
 from cards_i18n import CardsFake, DETAIL, DETAIL_ID, select_tab
-from persistent_i18n import FIXTURE_MODULE, PersistentFake
 from sessions_i18n import DashboardFixture, FOLDER, PROJECT, RUN, copy_for
 from settings_i18n import LocaleFake, capture, page_for, start_vite
-from settings_toolbar_fakes import SESSION_ID, open_settings
+from settings_toolbar_fakes import open_settings
 
 NAMES = ("한국어", "English", "日本語", "简体中文")
 PHONE_WIDTHS = (360, 375, 390, 414)
@@ -162,7 +161,9 @@ def dashboard(browser, base, out, notes, operations, language, width):
         detail = page.get_by_test_id("card-detail")
         expect(detail.locator(".v3-card-title-button")).to_have_text(SAMPLES[language][0])
         opened_focus = focus_label(page)
+        select_tab(detail, copy["checkItems"])
         expect(detail.get_by_test_id("card-check-items").get_by_text("Confirm the release window")).to_be_visible()
+        select_tab(detail, copy["commentTab"])
         record(page, out, notes, language, "detail", width, detail)
         if language == "ko":
             keep = detail.locator(".v3-card-title-editor h1")
@@ -194,24 +195,6 @@ def dashboard(browser, base, out, notes, operations, language, width):
         print(f"{language} {width}px, html lang={page.locator('html').get_attribute('lang')}", flush=True)
         print(page.locator("body").inner_text()[:1800], flush=True)
         raise
-    finally:
-        context.close()
-
-
-def pas(browser, base, out, notes, language):
-    fake = PersistentFake(language)
-    context, page, _ = page_for(browser, base, 1440, language, fake)
-    try:
-        fake.fixture = page.evaluate(
-            "(url) => import(url).then(module => module.buildPasThreadFixture())", FIXTURE_MODULE,
-        )
-        title, sentence = SAMPLES[language]
-        fake.fixture["entries"][0].update(title=title, context=sentence)
-        page.goto(f"{base}/persistent/{SESSION_ID}", wait_until="domcontentloaded")
-        expect(page.locator("html")).to_have_attribute("lang", language)
-        deck = page.get_by_test_id("report-deck")
-        expect(deck).to_have_accessible_name(copy_for(language, "persistent")["report"]["current"])
-        record(page, out, notes, language, "pas-board", 1440, deck)
     finally:
         context.close()
 
@@ -593,15 +576,13 @@ def folder_header_review(browser, base, out, notes, operations, language, *, sam
 def sweep(browser, base, out, notes, operations, language):
     fake = CjkCards(language)
     fake.preferences["language"] = language
-    fake.detail["card"]["now"]["updatedAt"] = "2026-11-28T04:30:00Z"
     context, page, _ = page_for(browser, base, 360, language, fake)
     try:
         page.locator(f'[data-card-id="{DETAIL_ID}"] .v3-postit-open').click()
         detail = page.get_by_test_id("card-detail")
         cards = copy_for(language, "cards")
-        updated = cards["updatedAt"].replace("{{time}}", "13:30")
-        expect(detail.get_by_test_id("card-now-panel").locator("time")).to_have_text(updated)
-        operations.append(f"- {language} 360px 카드 상황판 갱신 시각 `{updated}` 표시.")
+        expect(detail.get_by_test_id("card-now-panel")).to_have_count(0)
+        operations.append(f"- {language} 360px 카드 상세에 현재 상황 패널 없음.")
         short, full = cards["answerPlaceholder"], cards["answerFreely"]
         label = full if short in full else copy_for(language, "ui")["shortLabelWithFull"].replace("{{short}}", short).replace("{{full}}", full)
         composer = detail.get_by_role("textbox", name=label, exact=True)
@@ -845,8 +826,6 @@ def capture_dashboard(browser, base, out, notes, operations, languages):
         widths = (1440,) if language == "ko" else (1440, 360)
         for width in widths:
             dashboard(browser, base, out, notes, operations, language, width)
-        if language != "ko":
-            pas(browser, base, out, notes, language)
     if "ja" in languages:
         card_recovery(browser, base, out, notes, operations)
 

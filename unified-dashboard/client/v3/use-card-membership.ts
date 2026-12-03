@@ -8,10 +8,11 @@ import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { getV3InvalidationSnapshot, selectV3InvalidationKey, useV3InvalidationKey } from "./v3-live-invalidation-plane";
 import { errorText } from "./v3-dashboard-utils";
 const immediateSources=["folder","catalog","replay"] as const;
+const RECENT_DONE_MS=24*60*60*1000;
 const currentImmediateRevision=()=>selectV3InvalidationKey(getV3InvalidationSnapshot(),immediateSources);
 
 /** Authorized list membership is local to the web scope, independent of cached details. */
-export function useCardMembership(folderId?:string,createdIds:readonly string[]=[],enabled=true) {
+export function useCardMembership(folderId?:string,createdIds:readonly string[]=[],enabled=true,includeRecentDone=false) {
   const {t}=useTranslation();
   const cardRevision=useV3InvalidationKey(["card"]);
   const immediateRevision=useV3InvalidationKey(immediateSources);
@@ -45,7 +46,11 @@ export function useCardMembership(folderId?:string,createdIds:readonly string[]=
         const startedUpdateSeq = getListUpdateSequence();
         try {
           const path=`/api/cards?${new URLSearchParams({includeCompleted:"false",...(folderId?{folderId}:{})})}`;
-          const {cards}=await cardRequest<{cards:CardRow[]}>(path,"GET",undefined,undefined,t);
+          const [{cards},recent]=await Promise.all([
+            cardRequest<{cards:CardRow[]}>(path,"GET",undefined,undefined,t),
+            includeRecentDone ? cardRequest<{cards:CardRow[]}>(`/api/cards?${new URLSearchParams({status:"done",completedFrom:new Date(Date.now()-RECENT_DONE_MS).toISOString(),limit:"100",...(folderId?{folderId}:{})})}`,"GET",undefined,undefined,t) : {cards:[] as CardRow[]},
+          ]);
+          const listed=[...cards,...recent.cards];
           if(!active)break;
           // Card events schedule a follow-up; structural changes invalidate this scope.
           if(startedImmediate!==currentImmediateRevision()){
@@ -53,7 +58,7 @@ export function useCardMembership(folderId?:string,createdIds:readonly string[]=
             dirty=true;continue;
           }
           const store=useCardStore.getState();
-          store.putCards(cards,startedRow);
+          store.putCards(listed,startedRow);
           if (!folderId) {
             const isSynced = startedCard === getV3InvalidationSnapshot().sources.card && startedLocal === store.localRevision;
             store.reconcileGlobalList(cards, {
@@ -61,7 +66,7 @@ export function useCardMembership(folderId?:string,createdIds:readonly string[]=
               scopeRevision: isSynced ? startedImmediate : undefined,
             });
           }
-          setMembership(current=>retainEqualValue(current,{scope:folderId,ids:[...new Set(cards.map(card=>card.id))]}));setError(null);
+          setMembership(current=>retainEqualValue(current,{scope:folderId,ids:[...new Set(listed.map(card=>card.id))]}));setError(null);
           if(startedCard!==getV3InvalidationSnapshot().sources.card&&!dirty)scheduleLoad();
           if(timer!==undefined)break;
         }catch(failure){
@@ -82,7 +87,7 @@ export function useCardMembership(folderId?:string,createdIds:readonly string[]=
     schedule.current=scheduleLoad;
     void load();
     return ()=>{active=false;if(timer!==undefined)clearTimeout(timer);unregister?.();};
-  },[folderId,enabled,t]);
+  },[folderId,enabled,includeRecentDone,t]);
   const previousRevision=useRef({cardRevision,immediateRevision,localRevision});
   useEffect(()=>{
     const previous=previousRevision.current;
@@ -99,6 +104,6 @@ export function useCardMembership(folderId?:string,createdIds:readonly string[]=
   },[createdKey,folderId]);
   const ids=membership&&membership.scope===folderId?membership.ids:null;
   const cards=useCardStore(useShallow(state=>(ids??[]).map(id=>state.byId[id])));
-  return {cards:cards.filter((card):card is CardRow=>Boolean(card)&&card.status!=="done"&&(!folderId||card.folderId===folderId)),
+  return {cards:cards.filter((card):card is CardRow=>Boolean(card)&&(includeRecentDone||card.status!=="done")&&(!folderId||card.folderId===folderId)),
     loading:ids===null,error,retry:()=>refresh.current()};
 }

@@ -6,7 +6,6 @@ import { reviewCard, reviewSession, reviewTitle } from "./components-review-fixt
 import { useEffect, type CSSProperties } from "react";
 import "./v3-persistent-task-list.css";
 import "./persistent-session-screen.css";
-import "./persistent-report.css";
 
 const taskAssignee = { ...reviewSession, agentSessionId: "persistent-task-review-session", agentPortraitUrl: undefined };
 

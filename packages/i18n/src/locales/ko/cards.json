@@ -88,6 +88,22 @@
   "clear": "해제",
   "askBack": "되묻기",
   "sent": "보냈습니다.",
+  "agentWorking": "에이전트 작업 중",
+  "sessionResumeNeeded": "세션 재개가 필요합니다",
+  "snooze": "미루기",
+  "unsnooze": "미루기 해제",
+  "snoozedUntil": "미뤄 둠: {{time}}",
+  "snoozeDuration": "미룰 시간",
+  "snoozeOption": {
+    "hour": "1시간 뒤",
+    "evening": "오늘 저녁",
+    "tomorrow": "내일 아침",
+    "three-days": "사흘 뒤"
+  },
+  "tomorrowAt": "내일 {{time}}",
+  "snoozeFailed": "미루지 못했습니다.",
+  "unsnoozeFailed": "미루기를 해제하지 못했습니다.",
+  "answerFailed": "답을 보내지 못했습니다.",
   "viewInComments": "작업 이력에서 보기",
   "followUpPlaceholder": "물어볼 것",
   "appendPlaceholder": "덧붙일 말",
@@ -232,6 +248,7 @@
   "namedBoard": "{{title}} 보드",
   "toggleItem": "{{number, number}}번 항목 {{action}}",
   "toggleConfirmed": "확인함 {{count, number}}개 {{action}}",
+  "evidenceConfirmed": "확인됨 {{count, number}}건",
   "savedStartError": "저장했지만 시작하지 못했습니다: {{error}}",
   "itemTarget": "대상: {{number, number}}번 {{title}}",
   "appendTo": "덧붙이기: {{answer}}",
@@ -365,5 +382,14 @@
     "new_file": "새 파일",
     "outside_use": "바깥 사용처",
     "image": "그림"
+  },
+  "rail": {
+    "title": "카드 목록",
+    "groups": {
+      "attention": "결재 필요",
+      "running": "진행 중",
+      "waiting": "대기 및 할 일",
+      "archived": "보관 및 처리됨"
+    }
   }
 }

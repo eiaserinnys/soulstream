@@ -4,10 +4,9 @@ import { Check } from "lucide-react";
 import { useInternalLinkClick } from "@seosoyoung/soul-ui";
 import type { CardCheckItem } from "@seosoyoung/soul-ui/cards/card-types";
 import type { ChatAttachmentItem } from "@seosoyoung/soul-ui/lib/chat-attachment-model";
-import { CardImageViewer, type CardImageSelection } from "./CardImageViewer";
+import { useCardEvidenceViewer } from "./CardEvidence";
 import { CardCheckItemRow } from "./CardCheckItemRow";
 import { FoldedGroupToggle } from "./FoldedGroupToggle";
-import { cardAttachmentSelectionFromEvidence } from "./card-attachment-selection";
 import { summarizeCardItems } from "./card-item-summary";
 import "./v3-card-check-items.css";
 
@@ -24,23 +23,13 @@ export function CardCheckItems({items,pendingConfirmations={},onConfirmChange,on
  const [excludedFromGroup,setExcludedFromGroup]=useState<ReadonlySet<number>>(()=>new Set());
  const [expandedIds,setExpandedIds]=useState<ReadonlySet<number>>(()=>new Set(current.filter(isInitiallyExpanded).map(item=>item.id)));
  const [groupExpanded,setGroupExpanded]=useState(false);
- const [image,setImage]=useState<CardImageSelection|null>(null);
- const [imageAttachments,setImageAttachments]=useState<readonly ChatAttachmentItem[]>([]);
- const imageTrigger=useRef<HTMLElement|null>(null);
+ const {open:openEvidence,viewer}=useCardEvidenceViewer();
  const latest=useRef({onConfirmChange,onTargetItem,onOpenImage,expandedIds,internalLinkClick});
  latest.current={onConfirmChange,onTargetItem,onOpenImage,expandedIds,internalLinkClick};
  const openImage=useCallback((item:CardCheckItem,src:string,alt:string,attachment?:ChatAttachmentItem)=>{
-  if(latest.current.onOpenImage){latest.current.onOpenImage(src,alt,attachment);return;}
-  const ordered=[...item.evidence.filter(evidence=>evidence.type==="image"),...item.evidence.filter(evidence=>evidence.type!=="image")];
-  const attachments=ordered.flatMap(evidence=>{const value=cardAttachmentSelectionFromEvidence(evidence);return value?[value]:[];});
-  imageTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
-  setImage({src,alt,...(attachment?{attachment}:{})});
-  setImageAttachments(attachment?attachments:[]);
- },[]);
- const closeImage=()=>{
-  setImage(null);
-  requestAnimationFrame(()=>imageTrigger.current?.focus({preventScroll:true}));
- };
+  if(latest.current.onOpenImage)latest.current.onOpenImage(src,alt,attachment);
+  else openEvidence(item,src,alt,attachment);
+ },[openEvidence]);
  const summary=summarizeCardItems(current,pendingConfirmations);
  useEffect(()=>{
   if(initialized.current||current.length===0)return;
@@ -85,7 +74,7 @@ export function CardCheckItems({items,pendingConfirmations={},onConfirmChange,on
     </section>:null}
    </>}
   </div>
-  <CardImageViewer image={image} attachments={imageAttachments} onClose={closeImage}/>
+  {viewer}
  </>;
 }
 

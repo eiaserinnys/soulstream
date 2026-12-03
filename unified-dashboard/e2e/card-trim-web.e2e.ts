@@ -51,7 +51,7 @@ for(const width of [1440,1920,2560])test(`trim web ${width}`,async({page})=>{
  const initial=await geometry(page),expectedTotal=Math.min(initial.work,1666),expectedCard=Math.round((expectedTotal-16)*750/1650);
  expect(initial.card).toBeCloseTo(expectedCard,0);expect(initial.chat).toBeCloseTo(expectedTotal-16-expectedCard,0);expect(initial.right).toBe(width-16);
  await page.screenshot({path:path.join(output,`${width}-initial.png`)});
- const turn=detail.getByTestId('card-now-panel').locator('.v3-card-now-turn--user');await expect(turn).toHaveAttribute('aria-label','내 차례');await expect(turn).not.toContainText('내 차례');
+ await expect(detail.getByTestId('card-now-panel')).toHaveCount(0);await detail.getByRole('tab',{name:/확인 항목/}).click();
  await expect(detail.locator('.v3-card-check-item-state')).toHaveCount(0);
  await expect(detail.locator('[data-item-id="3"] [role="checkbox"]')).toHaveAttribute('aria-label',/됐다고 보고/);
  await drag(page,'v3-card-workspace-left-divider',120);
@@ -75,13 +75,7 @@ for(const width of [1440,1920,2560])test(`trim web ${width}`,async({page})=>{
  await page.screenshot({path:path.join(output,`${width}-middle-right.png`)});
  await page.getByTestId('v3-card-workspace-left-divider').focus();await page.keyboard.press('Home');
  expect((await geometry(page)).card).toBeCloseTo(initial.card,0);expect(await page.evaluate(()=>localStorage.getItem('soulstream-v3-card-workspace-layout'))).toBeNull();
- const panel=detail.getByTestId('card-now-panel'),current=await panel.boundingBox();
- const itemY=(await detail.getByTestId('card-check-items').boundingBox())!.y;
- await panel.getByRole('button',{name:'이전 상황'}).click();await page.waitForTimeout(1000);
- expect((await panel.boundingBox())!.height).toBeCloseTo(current!.height,0);expect((await detail.getByTestId('card-check-items').boundingBox())!.y).toBeCloseTo(itemY,0);
- await expect(panel).not.toContainText('아래 확인 항목은 지금 상태입니다');await expect(panel.getByRole('button',{name:'최신으로'})).toBeVisible();
- await page.screenshot({path:path.join(output,`${width}-past.png`)});await panel.getByRole('button',{name:'최신으로'}).click();
- await page.screenshot({path:path.join(output,`${width}-user-turn.png`)});
+ await page.screenshot({path:path.join(output,`${width}-items.png`)});
  const caveat=detail.locator('[data-item-id="5"] .v3-card-check-item-caveat');await caveat.scrollIntoViewIfNeeded();
  expect(await caveat.evaluate(el=>el.nextElementSibling?.className)).toBe('v3-card-check-item-evidence');
  await expect(detail.locator('[data-item-id="5"] .v3-card-check-item-foot .v3-card-check-item-meta')).toBeVisible();

@@ -1,0 +1,14 @@
+.persistent-card-notice { --persistent-card-notice-surface: var(--persistent-session-panel); position: absolute; display: flex; flex-direction: column; padding: 0; transform: translateY(-100%); background: var(--persistent-card-notice-surface); border: 1px solid var(--persistent-session-line); border-radius: var(--radius-floor); color: var(--foreground); text-align: start; pointer-events: auto; cursor: pointer; word-break: var(--locale-word-break, keep-all); overflow-wrap: anywhere; }
+.persistent-card-notice:hover:not(:disabled) { --persistent-card-notice-surface: color-mix(in srgb, var(--muted) 72%, var(--persistent-session-panel)); }
+.persistent-card-notice:disabled { cursor: default; }
+.persistent-card-notice-content { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: var(--v3-space-2); overflow: hidden; padding: var(--v3-space-3) var(--v3-space-4) var(--v3-space-4); }
+.persistent-card-notice-content > * { flex: none; min-width: 0; }
+.persistent-card-notice-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--v3-space-2); }
+.persistent-card-notice-heading { min-width: 0; font: var(--v3-type-card) var(--v3-font-family); }
+.persistent-card-notice-meta { flex: none; color: var(--v3-text-secondary); font: var(--v3-type-meta) var(--v3-font-family); white-space: nowrap; }
+.persistent-card-notice-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--v3-type-body) var(--v3-font-family); }
+.persistent-card-notice-change { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--v3-text-secondary); font: var(--v3-type-body) var(--v3-font-family); }
+.persistent-card-notice-text { color: var(--v3-text-secondary); font: var(--v3-type-body) var(--v3-font-family); }
+.persistent-card-notice-hint { color: var(--v3-text-secondary); font: var(--v3-type-meta) var(--v3-font-family); }
+.persistent-card-notice-tail { position: absolute; left: var(--persistent-card-notice-tail-left); top: 100%; width: var(--v3-space-4); height: var(--v3-space-4); background: var(--persistent-card-notice-surface); border-right: 1px solid var(--persistent-session-line); border-bottom: 1px solid var(--persistent-session-line); transform: translate(-50%, -50%) skewX(-45deg) rotate(45deg); pointer-events: none; }
+.persistent-card-notice-tail[data-direction="right"] { transform: translate(-50%, -50%) skewX(45deg) rotate(45deg); }

@@ -81,6 +81,7 @@ it("expands reports by the bubble, keeps images independently clickable, and ren
 
 it("comments inherit chat input, attachment and send controls",async()=>{
   await act(()=>root.render(<CardDetailPane cardId="inherit" folders={[]} onClose={()=>{}} onOpenSession={()=>{}}/>));
+  await act(()=>container.querySelector<HTMLButtonElement>("[data-card-instruct]")!.click());
   expect(container.querySelector('[data-slot="chat-input-composer"]')).not.toBeNull();
   expect(container.querySelector<HTMLTextAreaElement>('textarea[data-slot="chat-input-body"]')?.rows).toBe(1);
   expect(container.querySelector('button[title="파일 첨부"]')).not.toBeNull();

@@ -88,6 +88,22 @@
   "clear": "清除",
   "askBack": "追问",
   "sent": "已发送。",
+  "agentWorking": "代理正在工作",
+  "sessionResumeNeeded": "需要恢复会话",
+  "snooze": "推迟",
+  "unsnooze": "取消推迟",
+  "snoozedUntil": "推迟至：{{time}}",
+  "snoozeDuration": "推迟时长",
+  "snoozeOption": {
+    "hour": "1 小时后",
+    "evening": "今晚",
+    "tomorrow": "明早",
+    "three-days": "3 天后"
+  },
+  "tomorrowAt": "明天 {{time}}",
+  "snoozeFailed": "无法推迟卡片。",
+  "unsnoozeFailed": "无法取消推迟。",
+  "answerFailed": "无法发送回复。",
   "viewInComments": "在工作记录中查看",
   "followUpPlaceholder": "输入要问的问题",
   "appendPlaceholder": "输入补充内容",
@@ -232,6 +248,7 @@
   "namedBoard": "{{title}} 看板",
   "toggleItem": "{{action}} 第 {{number, number}} 项",
   "toggleConfirmed": "{{action}} {{count, number}} 个已确认项",
+  "evidenceConfirmed": "已确认 {{count, number}} 项",
   "savedStartError": "已保存，但无法启动：{{error}}",
   "itemTarget": "对象：第 {{number, number}} 项 {{title}}",
   "appendTo": "补充至：{{answer}}",
@@ -365,5 +382,14 @@
     "new_file": "新文件",
     "outside_use": "外部使用处",
     "image": "图片"
+  },
+  "rail": {
+    "title": "卡片列表",
+    "groups": {
+      "attention": "待你决定",
+      "running": "进行中",
+      "waiting": "排队与待办",
+      "archived": "归档与已处理"
+    }
   }
 }

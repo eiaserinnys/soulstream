@@ -187,5 +187,15 @@
   "rail": {
     "markAllRead": "Mark all read",
     "unread": "Unread"
+  },
+  "notice": {
+    "count_one": "{{number}} new change",
+    "count_other": "{{number}} new changes",
+    "none": "No new changes",
+    "allSeen": "All seen",
+    "changed": "Status changed to “{{status}}”.",
+    "hint": "Open the card desk, where changed cards have a red dot",
+    "noneDetail": "No new card status changes. Press to open the card desk.",
+    "empty": "There are no cards on the desk."
   }
 }

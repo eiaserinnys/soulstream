@@ -53,6 +53,23 @@ it('replaces the card detail with files and restores it when closed', async () =
  vi.unstubAllGlobals();
 });
 
+it('shows the card list beside the detail and swaps it for a drawer button when the session column opens', async () => {
+ vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(min-width: 820px)',media:query,addEventListener(){},removeEventListener(){}}));
+ const cardList={cards:[detail.card],unreadIds:new Set<string>(),selectedCardId:detail.card.id,onOpenCard:()=>{},onMarkSeen:()=>{},onMarkAllSeen:()=>{}};
+ const render=(props:object)=><CardWorkspace cardId={detail.card.id} sampleDetail={detail as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={()=>{}} mobileMode={false} mobileTab="today" activeSession={undefined} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}} {...props}/>;
+ await act(async()=>root.render(render({cardList})));
+ expect(host.querySelector('[data-testid="v3-card-rail"]')).not.toBeNull();
+ expect(host.querySelector('[data-card-list-toggle]')).toBeNull();
+ await act(async()=>root.render(render({cardList,initialSessionId:reviewSession.agentSessionId,activeSession:reviewSession})));
+ expect(host.querySelector('[data-testid="v3-card-session-chat"]')).not.toBeNull();
+ expect(host.querySelector('[data-testid="v3-card-rail"]')).toBeNull();
+ expect(host.querySelector('[data-card-list-toggle]')).not.toBeNull();
+ await act(async()=>root.render(render({})));
+ expect(host.querySelector('[data-testid="v3-card-rail"]')).toBeNull();
+ expect(host.querySelector('[data-card-list-toggle]')).toBeNull();
+ vi.unstubAllGlobals();
+});
+
 it('observes complete events from the matching chat session', async () => {
  const scope=createChatSessionStore('session-one');
  function Harness(){return <span>{useSessionFilesTurn('session-one',scope)}</span>;}

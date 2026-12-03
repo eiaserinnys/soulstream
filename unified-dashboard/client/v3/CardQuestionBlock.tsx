@@ -97,11 +97,12 @@ type BodyProps = {
   pending?: boolean;
   /** 좁은 장(PAS 판, 휴대폰 폭)에서는 선택지 설명을 이름 아래에 쌓는다. */
   layout?: "columns" | "stack";
+  readOnly?: boolean;
   /** 보내는 동안 누른 행을 잠근 채로 두려면 결과를 돌려준다. false면 그 행을 놓는다. */
   onChoose?(label: string): boolean | void | Promise<boolean | void>;
 };
 
-export function CardQuestionBody({ view, portraitUrl, userPortraitUrl, pending = false, layout = "stack", onChoose }: BodyProps) {
+export function CardQuestionBody({ view, portraitUrl, userPortraitUrl, pending = false, layout = "stack", readOnly = false, onChoose }: BodyProps) {
  const {t}=useTranslation();
   const [image, setImage] = useState<{ src: string; alt: string; attachment?: ChatAttachmentItem } | null>(null);
   const internalLinkClick = useInternalLinkClick();
@@ -120,6 +121,9 @@ export function CardQuestionBody({ view, portraitUrl, userPortraitUrl, pending =
   const images = view.attachments.filter(item => item.type === "image");
   const links = view.attachments.filter(item => item.type === "link");
   const choices = view.kind === "request" ? [] : view.options;
+  const optionContent = (choice: CardQuestionView["options"][number]) => <InputRequestOptionContent layout={layout} option={{ label: choice.label, description: choice.description ?? undefined }}
+    descriptionClassName="v3-card-question-effect"
+    labelAccessory={choice.recommended ? <Badge variant="info" size="sm" className="v3-card-question-recommended">{t("cards.recommended")}</Badge> : null} />;
   return <div className="v3-card-question-body" data-question-kind={view.kind} data-open={view.open || undefined}>
     <div className="v3-card-question-background" data-v3-selectable-content="true"><MarkdownContent content={view.background} /></div>
     {images.length ? <div className="v3-card-check-item-evidence" data-evidence-type="image">{images.map((item, index) =>
@@ -148,16 +152,16 @@ export function CardQuestionBody({ view, portraitUrl, userPortraitUrl, pending =
         <div className="v3-card-question-turn"><ThinkingOrb state="working" size={20} theme="auto" aria-hidden="true" /><span className="v3-card-question-meta">{t("cards.waitingForAnswer")}</span></div>
       </li> : null}
     </ol> : null}
-    {choices.length ? <div className="v3-card-question-choices" role="group" aria-label={t("cards.options")}>
+    {choices.length && readOnly && view.open ? <ul className="v3-card-question-options" aria-label={t("cards.options")} data-v3-selectable-content="true">
+      {choices.map(choice => <li key={choice.label}>{optionContent(choice)}</li>)}
+    </ul> : choices.length ? <div className="v3-card-question-choices" role="group" aria-label={t("cards.options")}>
       {choices.map(choice => {
         const chosen = pickedLabel !== null ? pickedLabel === choice.label : !view.open && view.selectedOption === choice.label;
         return <Button key={choice.label} variant="choice" className="w-full px-3 py-2.5" disabled={locked && !chosen}
           aria-disabled={chosen && locked ? true : undefined}
           data-selected={chosen ? "true" : undefined} aria-pressed={chosen || undefined}
           onClick={() => { if (!locked) void choose(choice.label); }}>
-          <InputRequestOptionContent layout={layout} option={{ label: choice.label, description: choice.description ?? undefined }}
-            descriptionClassName="v3-card-question-effect"
-            labelAccessory={choice.recommended ? <Badge variant="info" size="sm" className="v3-card-question-recommended">{t("cards.recommended")}</Badge> : null} />
+          {optionContent(choice)}
         </Button>;
       })}
     </div> : null}
