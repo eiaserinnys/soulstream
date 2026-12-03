@@ -14,7 +14,7 @@ const at = "2026-10-14T10:00:00.000Z";
 const assigneeId = "desk-decide-session";
 
 const item: CardCheckItem = { id: 1, title: "상세 하단에 결재 막대가 보입니다", state: "done", result: "결과를 보고했습니다.",
-  evidence: [{ type: "image", url: "/icon-192.png", label: "결재 화면" }], caveat: null, rev: 1, confirmed: null, fixOpen: 0,
+  evidence: [{ type: "image", url: "/icon-192.png", label: "결재 화면", posterUrl: null, durationMs: null }], caveat: null, rev: 1, confirmed: null, fixOpen: 0,
   reopened: null, from: null, createdAt: at, reportedAt: at, display: "reported" };
 
 function card(id: string, patch: Partial<CardRow> = {}): CardRow {

@@ -16,8 +16,8 @@ const childId = "desk-child-session";
 
 const baseItem: Omit<CardCheckItem, "id" | "title"> = { state: "done", result: "결과를 보고했습니다.", evidence: [], caveat: null, rev: 1,
   confirmed: null, fixOpen: 0, reopened: null, from: null, createdAt: at, reportedAt: at, display: "reported" };
-const image = (label: string) => ({ type: "image" as const, url: "/icon-192.png", label });
-const link = (label: string) => ({ type: "link" as const, url: "/components", label });
+const image = (label: string) => ({ type: "image" as const, url: "/icon-192.png", label, posterUrl: null, durationMs: null });
+const link = (label: string) => ({ type: "link" as const, url: "/components", label, posterUrl: null, durationMs: null });
 const evidenceItems: CardCheckItem[] = [
   { ...baseItem, id: 1, title: "상세 머리 아래의 현재 상황 패널이 사라지고 증거가 작업 이력 아래에 모입니다", evidence: [image("상세 화면")] },
   { ...baseItem, id: 2, title: "설계 설명 링크가 함께 보입니다", evidence: [link("설계 설명")] },

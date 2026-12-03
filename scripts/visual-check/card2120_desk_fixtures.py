@@ -35,7 +35,7 @@ def item(item_id, title, display="reported", evidence=()):
 
 
 def image(label):
-    return {"type": "image", "url": "/image-viewer-screen.png", "label": label}
+    return {"type": "image", "url": "/image-viewer-screen.png", "label": label, "posterUrl": None, "durationMs": None}
 
 
 def attachment(label, mime, poster=None):
@@ -53,7 +53,7 @@ ITEMS = [
     item(3, "상세 머리 아래의 현재 상황 칸이 없습니다", "confirmed", [image("카드 상세")]),
     item(4, "영상과 파일을 확인합니다", evidence=[attachment("영상 하나.mp4", "video/mp4", "/image-viewer-screen.png"),
          attachment("영상 둘.mp4", "video/mp4", "/icon-512.png"), image("추가 화면 하나"), image("추가 화면 둘"),
-         {"type": "link", "url": "https://example.com", "label": "관련 링크"}, attachment("결과.txt", "text/plain"),
+         {"type": "link", "url": "https://example.com", "label": "관련 링크", "posterUrl": None, "durationMs": None}, attachment("결과.txt", "text/plain"),
          attachment("포스터 실패.mp4", "video/mp4", "/api/attachments/poster-failure/content")]),
 ]
 
