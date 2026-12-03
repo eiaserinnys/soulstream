@@ -1248,7 +1248,7 @@ html[data-webgl-glass="off"] [data-slot="select-popup"] {
   --card: var(--color-white);
   --card-foreground: var(--color-neutral-800);
   --destructive: var(--color-red-500);
-  --destructive-foreground: var(--color-red-700);
+  --destructive-foreground: var(--color-red-800);
   --foreground: var(--color-neutral-800);
   --info: var(--color-blue-500);
   --info-foreground: var(--color-blue-700);

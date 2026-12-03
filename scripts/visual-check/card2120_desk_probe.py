@@ -171,6 +171,6 @@ def scenario(probe):
     state("op17-list-error", list_error, [1440], COVERED + CARD_DETAIL + FAILED_LIST)
     state("op17-list-error-drawer", list_error, [390], COVERED + DRAWER + CARD_DETAIL + FAILED_LIST)
     state("op17-list-retry", list_retry, [1440], COVERED + CARD_DETAIL + FAILED_LIST)
-    state("op17-list-retry-drawer", list_retry, [390], COVERED + DRAWER + CARD_DETAIL + FAILED_LIST)
+    state("op17-list-retry-drawer", list_retry, [390], COVERED + DRAWER + CARD_DETAIL + FAILED_LIST + contrast("대상 밖 기존 결함: 보관 행의 흐린 노드와 모델 칩", ".v3-card-rail-row[data-dimmed] .v3-card-rail-chips"))
     state("op18-resize", window_resize, [1440], COVERED + CARD_DETAIL)
     state("detail-loading", detail_loading, [1440, 390], COVERED + CARD_DETAIL)

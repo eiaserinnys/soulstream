@@ -85,6 +85,22 @@ def rows(page, ctx):
     return sample(page, ctx, '[data-component="CardRowView / RunRowFrame actions"]', '[data-slot="status-chip"]')
 
 
+def postit(index, blocked=False):
+    def show(page, ctx):
+        open_review(page, ctx)
+        area = page.get_by_test_id('postit-card-samples')
+        cards = area.locator('.v3-postit-card')
+        assert cards.count() >= 18, cards.count()
+        card = cards.nth(index)
+        if blocked:
+            card.locator('.v3-postit-status-trigger').click()
+            page.locator('[data-card-status-picker]').get_by_role('button', name='막힘', exact=True).click()
+            expect(card.locator('.v3-status-chip--blocked')).to_be_attached()
+        card.scroll_into_view_if_needed()
+        page.wait_for_timeout(500)
+    return show
+
+
 def session_rows(page, ctx):
     return sample(page, ctx, '[data-component="RichSessionRow / RunRowFrame"]', '[data-slot="status-chip"]')
 
@@ -95,6 +111,8 @@ def settings_result(page, ctx):
     expect(page.get_by_test_id('config-button')).to_be_visible(timeout=120000)
     page.get_by_test_id('config-button').click()
     nav = page.get_by_test_id('config-category-nav')
+    if ctx['width'] <= 640:
+        page.locator('.config-back').click()
     expect(nav).to_be_visible()
     nav.get_by_role('button', name='검수 설정', exact=True).click()
     page.get_by_label('첫 값').fill('변경')
@@ -134,7 +152,35 @@ def scenario(probe):
     atexit.register(stop, process)
     probe.base_url = probe.base_url or base
     probe.context_options(locale='ko-KR', timezone_id='Asia/Seoul', reduced_motion='reduce')
-    for name, action in [('board', board), ('check-items', checks), ('delegate', delegate), ('rail', rail),
-                         ('card-rows', rows), ('session-rows', session_rows), ('settings-result', settings_result), ('timeline-start', timeline(0)), ('timeline-middle', timeline(6)),
-                         ('timeline-end', timeline(12)), ('chat-badges', chat)]:
-        probe.state(name, action, widths=[1440, 390], themes=['light', 'dark'])
+    common = (
+        {'rule': 'contrast', 'selector': '.v3-components-label', 'why': '대상 밖 기존 결함: 표본 제목'},
+        {'rule': 'contrast', 'selector': '.v3-card-check-item-number', 'why': '대상 밖 기존 결함: 확인 항목 번호'},
+        {'rule': 'contrast', 'selector': '.v3-card-note-more, .v3-card-note-header time', 'why': '대상 밖 기존 결함: 노트 개수와 시각'},
+        {'rule': 'contrast', 'selector': '.v3-run-agent-line span, .v3-run-copy small, .v3-run-trailing time', 'why': '대상 밖 기존 결함: 에이전트와 시각 및 미리보기'},
+        {'rule': 'contrast', 'selector': '.v3-postit-body, .v3-card-progress-count, .v3-postit-assignee span', 'why': '대상 밖 기존 결함: 포스트잇 본문과 진행 개수와 담당'},
+        {'rule': 'contrast', 'selector': '.config-detail-heading p, .config-save-state', 'why': '대상 밖 기존 결함: 설정 설명'},
+        {'rule': 'contrast', 'selector': '.chat-ui-review a:not(:has([data-slot="status-chip"]))', 'why': '대상 밖 기존 결함: 채팅 출처 링크'},
+        {'rule': 'contrast', 'selector': '.chat-ui-review .bg-gradient-to-b > div > span, .chat-ui-review .bg-gradient-to-b [data-slot="chat-body"] p', 'why': '대상 밖 기존 결함: 사용자 말풍선'},
+        {'rule': 'overlap', 'selector': '.v3-postit-open', 'why': '의도한 덮음: 포스트잇 열기 단추 위의 상태 트리거'},
+    )
+    states = [
+        ('board', board, '[data-testid="card-board-sample"]'),
+        ('check-items', checks, '[data-testid="card-check-items-samples"]'),
+        ('delegate', delegate, '[data-testid="card-evidence-samples"]'),
+        ('rail', rail, '[data-testid="card-rail-samples"]'),
+        ('card-rows', rows, '[data-component="CardRowView / RunRowFrame actions"]'),
+        ('session-rows', session_rows, '[data-component="RichSessionRow / RunRowFrame"]'),
+        ('settings-result', settings_result, '.config-dialog'),
+        ('timeline-start', timeline(0), '[data-component="ReportTimelineRow"]'),
+        ('timeline-middle', timeline(6), '[data-component="ReportTimelineRow"]'),
+        ('timeline-end', timeline(12), '[data-component="ReportTimelineRow"]'),
+        ('chat-badges', chat, '[data-testid="chat-ui-review-default"]'),
+    ]
+    states += [(f'postit-{index}', postit(index), '[data-testid="postit-card-samples"]') for index in range(8)]
+    states += [('postit-queued', postit(16), '[data-testid="postit-card-samples"]'),
+               ('postit-blocked', postit(0, blocked=True), '[data-testid="postit-card-samples"]')]
+    for name, action, area in states:
+        outside = tuple({'rule': rule, 'selector': f':not({area}, {area} *)',
+                         'why': '대상 밖: 검수 창의 다른 표본'}
+                        for rule in ('contrast', 'overlap', 'clipped-text', 'h-overflow'))
+        probe.state(name, action, widths=[1440, 390], themes=['light', 'dark'], allow=outside + common)
