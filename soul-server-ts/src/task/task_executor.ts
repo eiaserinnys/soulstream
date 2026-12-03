@@ -277,23 +277,23 @@ function recoveredRunnerTerminalObservation(
  * 실패 경로는 `error.message`만 저장하므로 코드를 메시지 앞에 붙여 남긴다.
  */
 function isolateGateFailure(error: unknown): Error {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = isolationPreparationFailureDetail(error) ?? (error instanceof Error ? error.message : String(error));
   switch ((error as { code?: unknown } | null)?.code) {
     case ISOLATION_AUTH_UNAVAILABLE:
-      return new IsolationAuthUnavailableError(`${ISOLATION_AUTH_UNAVAILABLE}: ${message}`, error);
+      return new IsolationAuthUnavailableError(message, error);
     case ISOLATION_POLICY_UNAVAILABLE:
       return new IsolationPreparationPolicyError(
-        `${ISOLATION_POLICY_UNAVAILABLE}: ${message}`,
+        message,
         error,
       );
     case ISOLATION_SHARED_DEPENDENCY_INODE:
       return new IsolationSharedDependencyInodeError(
-        `${ISOLATION_SHARED_DEPENDENCY_INODE}: ${message}`,
+        message,
         error,
       );
     case SESSION_ISOLATION_UNAVAILABLE:
       return new SessionIsolationUnavailableError(
-        `${SESSION_ISOLATION_UNAVAILABLE}: ${message}`,
+        message,
         error,
       );
     default:

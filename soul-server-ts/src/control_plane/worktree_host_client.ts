@@ -35,16 +35,17 @@ export class WorktreeHostClient implements WorktreeHost {
       options.restartWindow === true
         ? {
             ...SESSION_START_RESTART_WINDOW,
+            retryTimeouts: true,
             onRetry: (event) => {
               this.logger.warn(
                 { read: "isolation_worktree_list", operation: "list", ...event },
-                "session-start worktree list retrying while the host restarts",
+                "session-start worktree list failed; retrying within the start window",
               );
             },
             onRecovered: (event) => {
               this.logger.info(
                 { read: "isolation_worktree_list", operation: "list", ...event },
-                "session-start worktree list recovered after a host restart",
+                "session-start worktree list recovered after a retry",
               );
             },
           }
@@ -54,7 +55,7 @@ export class WorktreeHostClient implements WorktreeHost {
       "worktrees",
       "list",
       [input],
-      { timeoutMs: 5_000, attempts: 3, retryDelaysMs: [250, 1_000], restartWindow },
+      { timeoutMs: 8_000, attempts: 3, retryDelaysMs: [250, 1_000], restartWindow },
     );
   }
 

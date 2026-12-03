@@ -58,6 +58,7 @@ export class WorktreeRepository {
     nodeId: string;
     repoId?: string;
     worktreeId?: string;
+    excludeRemoved?: boolean;
   }): Promise<Array<Record<string, unknown>>> {
     const rows = await this.sql<WorktreeListRow[]>`
       SELECT w.*,
@@ -70,6 +71,7 @@ export class WorktreeRepository {
       WHERE w.node_id = ${input.nodeId}
         AND (${input.repoId ?? null}::TEXT IS NULL OR w.repo_id = ${input.repoId ?? null})
         AND (${input.worktreeId ?? null}::TEXT IS NULL OR w.id = ${input.worktreeId ?? null})
+        AND (${input.excludeRemoved ?? null}::BOOLEAN IS DISTINCT FROM TRUE OR w.state <> 'removed')
       ORDER BY w.created_at, w.id
     `;
     const ownership = await ownershipForWorktrees(this.sql, input.actorSessionId, rows);
