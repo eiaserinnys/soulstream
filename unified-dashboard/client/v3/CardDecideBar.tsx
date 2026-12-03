@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, Button } from "@seosoyoung/soul-ui";
-import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
+import type { CardDecideMode } from "../../../packages/soul-ui/src/cards/card-decide-mode";
 import { CARD_COMPLETION_UNDO_MS } from "../../../packages/wire-schema/src/persistent_report";
 import { UndoCountdownRing } from "./UndoCountdownRing";
 import { CardDecideSnooze, type CardDecideSnoozeControl } from "./CardDecideSnooze";
@@ -10,19 +10,11 @@ import type { CardCompletionTarget } from "./usePersistentCardCompletion";
 import "./card-question.css";
 import "./v3-card-decide.css";
 
-export type CardDecideMode = "decide" | "working" | "resume" | "idle";
 export type CardDecideRecent = { target: CardCompletionTarget; expiresAt: number };
 export type CardDecideQuestion = { view: CardQuestionView; onChoose(answer: string): void; onAskBack(): void; onAnswerFreely(): void };
 
 const AFTER_ANSWER = "[data-card-instruct], [data-card-ask-back]";
 const SNOOZE = "[data-card-snooze]";
-
-export function cardDecideMode(card: Pick<CardRow, "status" | "blockedKind">, sessions?: CardDetail["sessions"]): CardDecideMode {
-  if (card.status === "review" || card.status === "blocked" && card.blockedKind !== "limit") return "decide";
-  if (card.status === "running") return sessions && !sessions.some(session => session.status === "running") ? "resume" : "working";
-  if (card.status === "awaiting_verification" || card.status === "blocked") return "working";
-  return "idle";
-}
 
 export function CardDecideBar({ mode, question, snooze, composing = false, busy, recent, error, onComplete, onHold, onInstruct, onUndo }: {
   mode: CardDecideMode;

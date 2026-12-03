@@ -25,7 +25,7 @@ import { resolveSessionCardAvatar, resolveSessionAgentLabel } from '../sessionCa
 import { useDeviceType, useTokens } from '../../theme';
 import { GlassButton } from '../GlassSurface';
 import { NavigationContext, NavigationRouteContext } from '@react-navigation/native';
-import { CardCommentComposer, type CardCommentComposerHandle } from './CardCommentComposer';
+import { CardCommentComposer, CardComposerNotice, type CardCommentComposerHandle } from './CardCommentComposer';
 import { makeFolderWorkspaceStyles } from './FolderWorkspace.styles';
 import { AppKeyboardAvoidingView } from '../AppKeyboardAvoidingView';
 import { CompactTouchTarget } from '../CompactTouchTarget';
@@ -40,7 +40,9 @@ import { answerCardQuestionChoice, cardQuestionPlaceholder, setCardQuestionTarge
 import { cardDetailStyles } from './CardDetail.styles';
 import { FrameLoading } from '../FrameLoading';
 import { CardCheckItems } from './CardCheckItems';
-import { CardNowPanel } from './CardNowPanel';
+import { CardDecideBar, type CardDecideBarHandle, type CardDecisionKind } from './CardDecideBar';
+import { CardEvidenceStrip } from './CardEvidenceStrip';
+import { cardQuestionViewFromDetail } from './card-question-viewmodel';
 import { CardDependencies } from './CardDependencies';
 import { CardNotes } from './CardNotes';
 import { SettingsSegmentedControl } from '../settings/SettingsSegmentedControl';
@@ -67,6 +69,7 @@ type CardDetailContentProps = {
   onOpenSession?(id: string): void;
   inline?: boolean;
   visible?: boolean;
+  onProcessed?(kind: CardDecisionKind): void;
 };
 
 export function CardDetailSheet({ api, cardId, onClose, onOpenSession }: {
@@ -84,7 +87,7 @@ export function CardDetailSheet({ api, cardId, onClose, onOpenSession }: {
 }
 
 export function CardDetailContent(props: CardDetailContentProps) {
-  const { api, cardId, onClose: close, onOpenSession, inline = false, visible = true } = props;
+  const { api, cardId, onClose: close, onOpenSession, inline = false, visible = true, onProcessed } = props;
   const duo = useDuoSideBand();
   const t = useTokens();
   const { t: translate } = useTranslation();
@@ -104,8 +107,15 @@ export function CardDetailContent(props: CardDetailContentProps) {
   const [assignmentOpen, setAssignmentOpen] = useState(false);
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const composer = useRef<CardCommentComposerHandle>(null);
+  const decideBar = useRef<CardDecideBarHandle>(null);
   const [composerBusy, setComposerBusy] = useState(false);
-  const chooseAnswer = React.useCallback((answer: string) => composer.current?.chooseAnswer(answer), []);
+  const [composing, setComposing] = useState(false);
+  useEffect(() => { setComposing(false); }, [cardId]);
+  const unfoldComposer = () => { setComposing(true); requestAnimationFrame(() => composer.current?.focus()); };
+  const chooseAnswer = React.useCallback((answer: string) => {
+    setComposing(true);
+    requestAnimationFrame(() => { composer.current?.chooseAnswer(answer); composer.current?.focus(); });
+  }, []);
   const questionTarget = useCardQuestionTarget(cardId);
   useCardQuestionTargetLifetime(cardId);
   const scroll = useRef<ScrollView>(null);
@@ -169,6 +179,16 @@ export function CardDetailContent(props: CardDetailContentProps) {
   const scrollMemory = useContinuityScroll(JSON.stringify(['card', cardId]), y => scroll.current?.scrollTo({ y, animated: false }), !!detail);
   const scrollStamp = useRef(scrollMemory.hasPosition ? timelineStamp : '');
   const initialScroll = useRef(true);
+  const questionPosition = useRef<{ cardId: string; timeline: number | null; question: number | null; pending: boolean }>({ cardId, timeline: null, question: null, pending: false });
+  if (questionPosition.current.cardId !== cardId) { questionPosition.current = { cardId, timeline: null, question: null, pending: false }; initialScroll.current = true; }
+  const positionQuestion = () => {
+    const position = questionPosition.current;
+    if (!position.pending || position.timeline === null || position.question === null) return;
+    scrollMemory.onScrollBeginDrag();
+    followTimeline.current = false;
+    requestAnimationFrame(() => scroll.current?.scrollTo({ y: position.timeline! + position.question!, animated: false }));
+    position.pending = false;
+  };
   useEffect(() => {
     if (detail) continuity?.setViewState(viewKey, { tab, visit: currentVisit, targetItemId: targetItem?.id });
   }, [continuity, viewKey, detail, tab, currentVisit, targetItem]);
@@ -187,13 +207,13 @@ export function CardDetailContent(props: CardDetailContentProps) {
     onChoose: (questionId, label) => {
       if (!api) return;
       void answerCardQuestionChoice(cardId, questionId, label,
-        () => run(() => api.answerCardQuestion(cardId, questionId, { mode: 'choice', option: label, idempotencyKey: cardOperationId() })));
+        () => run(() => api.answerCardQuestion(cardId, questionId, { mode: 'choice', option: label, idempotencyKey: cardOperationId() }))).then(ok => { if (ok) onProcessed?.('answer'); });
     },
     onAskBack: questionId => setCardQuestionTarget(cardId, { kind: 'ask', questionId }, true),
     onDone: questionId => {
       if (!api) return;
       void run(() => api.answerCardQuestion(cardId, questionId, { mode: 'choice', option: CARD_REQUEST_DONE_OPTION, idempotencyKey: cardOperationId() }));
-    } }), [api, avatar.uri, cardId, run]);
+    } }), [api, avatar.uri, cardId, run, onProcessed]);
   const locked = pending || statusAction.pending || comments.pending || composerBusy;
   const question = [...(detail?.questions ?? [])].reverse().find(item => item.answer === null && !item.withdrawnAt);
   // 옆 대화 입력 상자와 같은 식으로 바닥 간격을 정한다(커멘트 상자와 대화 입력의 위아래 끝을 맞춘다).
@@ -217,16 +237,16 @@ export function CardDetailContent(props: CardDetailContentProps) {
   useEffect(() => {
     if (!visible || dockHeight === 0 || questionFocus !== cardId || detail?.card.id !== cardId) return;
     useUIStore.getState().clearCardQuestionFocus();
-    // 알림으로 들어온 질문이 저장된 탭과 스크롤 위치보다 앞선다.
     initialScroll.current = false;
     scrollStamp.current = '';
     scrollMemory.onScrollBeginDrag();
     setTab('comments');
-    requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }));
+    if (question) { questionPosition.current.pending = true; followTimeline.current = false; requestAnimationFrame(positionQuestion); }
+    else requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }));
   }, [visible, dockHeight, questionFocus, cardId, detail?.card.id]);
   const setItemTarget = (item: CardCheckItem) => {
     setTargetChoice({ cardId, itemId: item.id });
-    requestAnimationFrame(() => composer.current?.focus());
+    unfoldComposer();
   };
   const setRecentConfirmation = (itemId: number, confirmed: boolean) => {
     setVisitState((current) => {
@@ -249,6 +269,14 @@ export function CardDetailContent(props: CardDetailContentProps) {
   }, [cardId, sendNotice]);
   useEffect(() => {
     if (!detail || detail.card.id !== cardId) return;
+    if (tab === 'comments' && questionPosition.current.pending) { followTimeline.current = false; requestAnimationFrame(positionQuestion); return; }
+    if (initialScroll.current && tab === 'comments' && question) {
+      initialScroll.current = false;
+      questionPosition.current.pending = true;
+      followTimeline.current = false;
+      requestAnimationFrame(positionQuestion);
+      return;
+    }
     if (initialScroll.current && scrollMemory.hasPosition) {
       initialScroll.current = false;
       followTimeline.current = false;
@@ -342,7 +370,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
             <GlassButton iconOnly size="compact" borderRadius={t.foundation.radius.capsule}
               variant={allConfirmed ? 'primary' : 'secondary'} accessibilityLabel={actionLabel}
               disabled={!api} busy={locked || startPhase === 'pending'} surfaceTestID="card-detail-complete-visual"
-              onPress={() => { void status(startPhase || startable ? 'running' : 'done'); }}>
+              onPress={() => { if (startPhase || startable) void status('running'); else decideBar.current?.complete(); }}>
               <Ionicons name={startPhase || startable ? 'play' : 'checkmark'} size={t.iconSize.standard} color={allConfirmed ? t.colors.accentText : t.colors.textSecondary} />
             </GlassButton>
           </View> : null}
@@ -361,11 +389,6 @@ export function CardDetailContent(props: CardDetailContentProps) {
         {statusAction.execution && statusAction.execution.phase !== 'pending' ? <Text style={styles.error}>{statusAction.execution.phase === 'delayed' ? translate('cards:executionDelayed') : statusAction.execution.message}</Text> : null}
       </View>
       {card?.dependsOn?.length && keyboardOverlap === 0 ? <CardDependencies dependencies={card.dependsOn} onOpenCard={openDependencyCard} /> : null}
-      {card?.now && keyboardOverlap === 0 ? <View testID="card-detail-now" style={styles.nowWrap}>
-        <CardNowPanel now={card.now} history={detail?.nowHistory ?? []} allConfirmed={allConfirmed} hideTurn={card.status === 'done'}
-          surfaceRole={inline ? 'glassCard' : 'panel'} completeDisabled={locked || !api || startPhase === 'pending'}
-          onComplete={() => { void status('done'); }} />
-      </View> : null}
       {!duo ? <View style={styles.tabsWrap}>
         <SettingsSegmentedControl<CardDetailTab> id="card-detail" variant="detail" value={tab} options={tabOptions} onChange={setTab} />
       </View> : null}
@@ -381,16 +404,16 @@ export function CardDetailContent(props: CardDetailContentProps) {
             scrollOffsetRef.current = contentOffset.y;
             if (tab === 'comments') {
               const previous = scrollGeometry.current;
-              if (contentSize.height - layoutMeasurement.height - contentOffset.y <= 1) {
+              if (!questionPosition.current.pending && contentSize.height - layoutMeasurement.height - contentOffset.y <= 1) {
                 if (contentSize.height >= previous.content) followTimeline.current = true;
               } else if (contentSize.height === previous.content && layoutMeasurement.height === previous.viewport && contentOffset.y < previous.offset - 1) followTimeline.current = false;
               scrollGeometry.current = {offset: contentOffset.y, content: contentSize.height, viewport: layoutMeasurement.height};
             }
             scrollMemory.onScroll(event);
-          }} onScrollBeginDrag={scrollMemory.onScrollBeginDrag}
+          }} onScrollBeginDrag={() => { questionPosition.current.pending = false; scrollMemory.onScrollBeginDrag(); }}
           onLayout={event => {
             scrollMemory.onLayout(event);
-            if (tab === 'comments' && followTimeline.current) {
+            if (tab === 'comments' && followTimeline.current && !questionPosition.current.pending) {
               scrollMemory.onScrollBeginDrag();
               requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }));
             }
@@ -398,7 +421,8 @@ export function CardDetailContent(props: CardDetailContentProps) {
           onContentSizeChange={(width, height) => {
             const restored = scrollMemory.onContentSizeChange(width, height);
             if (restored) scrollStamp.current = timelineStamp;
-            if (tab === 'comments' && followTimeline.current) {
+            if (questionPosition.current.pending) positionQuestion();
+            if (tab === 'comments' && followTimeline.current && !questionPosition.current.pending) {
               scrollStamp.current = timelineStamp;
               requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }));
             }
@@ -411,15 +435,9 @@ export function CardDetailContent(props: CardDetailContentProps) {
             onRecentConfirmation={setRecentConfirmation}
             onSetTarget={setItemTarget} paneWidth={frameWidth} /> : null}
           {detail && tab === 'comments' ? <>
-            <CardTimeline detail={detail} onChooseAnswer={chooseAnswer} questionHandlers={questionHandlers} onToggleExpanded={stopFollowing} />
-            {cardItems.length ? <View style={styles.historyItems}>
-              <CardCheckItems key={cardId} cardId={detail.card.id} items={cardItems}
-                pendingConfirmations={itemActions.pendingConfirmations} onConfirm={itemActions.confirm}
-                initiallyConfirmedIds={currentVisit?.initiallyConfirmedIds ?? []}
-                newlyConfirmedIds={currentVisit?.newlyConfirmedIds ?? []}
-                onRecentConfirmation={setRecentConfirmation}
-                onSetTarget={setItemTarget} paneWidth={frameWidth} onToggleExpanded={stopFollowing} />
-            </View> : null}
+            <CardTimeline detail={detail} onChooseAnswer={chooseAnswer} questionHandlers={questionHandlers} onToggleExpanded={stopFollowing} focusQuestionId={question?.id}
+              onTimelineLayout={y => { questionPosition.current.timeline = y; positionQuestion(); }} onQuestionLayout={y => { questionPosition.current.question = y; positionQuestion(); }} />
+            <CardEvidenceStrip cardId={cardId} items={cardItems} pendingConfirmations={itemActions.pendingConfirmations} onTargetItem={setItemTarget} />
           </> : null}
           {detail && tab === 'notes' ? <CardNotes brief={detail.card.brief} notes={detail.notes ?? []} sessions={detail.sessions} assigneeSessionId={detail.card.assigneeSessionId} /> : null}
           {detail && tab === 'items' && cardItems.length === 0 ? <Text style={styles.empty}>{translate('app-cards:detail.noItems')}</Text> : null}
@@ -437,7 +455,13 @@ export function CardDetailContent(props: CardDetailContentProps) {
             <Text style={styles.sendNoticeText}>{translate('cards:sent')}</Text>
             <Text style={styles.link}>{translate('cards:viewInComments')}</Text>
           </CompactTouchTarget> : null}
-          <CardCommentComposer key={cardId} ref={composer} api={api} cardId={cardId} sessionId={card?.assigneeSessionId} nodeId={nodeId}
+          {card ? <CardDecideBar key={cardId} ref={decideBar} api={api} card={card} sessions={detail?.sessions} composing={composing} onProcessed={onProcessed}
+            question={question && detail ? cardQuestionViewFromDetail(question, detail.comments ?? [], card.title) : null}
+            onInstruct={unfoldComposer} onAnswerFreely={unfoldComposer}
+            onAskBack={() => { if (question) setCardQuestionTarget(cardId, { kind: 'ask', questionId: question.id }); unfoldComposer(); }}
+            onChoose={answer => { if (question) questionHandlers.onChoose(question.id, answer); }} /> : null}
+          {composing && !selectedItem && !questionTarget.target ? <CardComposerNotice testID="card-composer-fold" text={translate('persistent:thread.instruct')} onRelease={() => setComposing(false)} /> : null}
+          {composing ? <CardCommentComposer key={cardId} ref={composer} api={api} cardId={cardId} sessionId={card?.assigneeSessionId} nodeId={nodeId}
             question={question} cardLoaded={!!card} locked={locked} sending={comments.pending || pending} onBusyChange={setComposerBusy}
             sendComment={comments.send} runMutation={run} embedded targetItem={selectedItem}
             questionTarget={selectedItem ? null : questionTarget.target} onReleaseQuestionTarget={() => setCardQuestionTarget(cardId, null)}
@@ -446,6 +470,8 @@ export function CardDetailContent(props: CardDetailContentProps) {
             onInputFocusChange={focused => { if (focused && tab === 'comments' && followTimeline.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: true })); }}
             onReleaseTarget={() => setTargetChoice(null)} onTargetSent={() => setTargetChoice(null)}
             onSent={() => {
+              setComposing(false);
+              onProcessed?.(question && !questionTarget.target && !selectedItem ? 'answer' : 'instruction');
               if (tab === 'comments') {
                 followTimeline.current = true;
                 requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: true }));
@@ -453,7 +479,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
                 setUnreadChoice({ cardId, value: true });
                 setNoticeChoice({ cardId, value: true });
               }
-            }} />
+            }} /> : null}
         </View>
       </View>
     </View>

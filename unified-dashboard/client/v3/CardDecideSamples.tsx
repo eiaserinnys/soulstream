@@ -2,7 +2,8 @@ import { useState } from "react";
 import type { CardQuestion } from "@seosoyoung/soul-ui/cards/card-types";
 import { CARD_COMPLETION_UNDO_MS } from "../../../packages/wire-schema/src/persistent_report";
 import { CardCommentInput } from "./CardCommentInput";
-import { CardDecideBar, type CardDecideMode, type CardDecideRecent } from "./CardDecideBar";
+import { CardDecideBar, type CardDecideRecent } from "./CardDecideBar";
+import type { CardDecideMode } from "../../../packages/soul-ui/src/cards/card-decide-mode";
 import { cardQuestionDetailView } from "./CardQuestionBlock";
 
 const modes: readonly [CardDecideMode, string][] = [["decide", "검수 대기"], ["working", "실행 중"], ["resume", "세션 재개 필요"], ["idle", "그 밖"]];
