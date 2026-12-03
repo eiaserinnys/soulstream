@@ -28,17 +28,14 @@ def contrast(why, *selectors):
     return tuple({"rule": "contrast", "selector": f"{item}, {item} *", "why": why} for item in selectors)
 
 
-# 아래 둘은 main에도 있는 공용 색이고, 이 단위는 오른쪽 한 줄 목록의 모양과 packages/soul-ui를 바꾸지 않는다.
 TASK_LIST = contrast("대상 밖 기존 결함: 오른쪽 한 줄 목록의 묶음 개수와 카드 번호의 흐린 글자(목록 모양은 바꾸지 않음)",
                      ".v3-persistent-task-group-count", ".v3-card-summary-number-slot")
-CHIPS = contrast("대상 밖 기존 결함: packages/soul-ui 공용 StatusChip의 상태 색 글자", '[data-slot="status-chip"]')
 TASK_SHEET = ({"rule": "overlap", "selector": ".persistent-session-main, .persistent-session-main *",
                "why": "의도한 덮음: 좁은 폭의 작업 목록은 대화창 위를 덮는 판"},)
 DRAWER = tuple({"rule": rule, "selector": ".v3-card-workspace-pair > :not(.v3-card-rail-drawer-layer), "
                 ".v3-card-workspace-pair > :not(.v3-card-rail-drawer-layer) *", "why": "의도한 덮음: 카드 목록 서랍 밑의 카드 상세"}
                for rule in ("overlap", "contrast"))
-CARD_DETAIL = (CHIPS
-    + contrast("대상 밖 기존 결함: 공용 카드 상세 탭의 고르지 않은 탭 글자", ".v3-card-detail-tabs")
+CARD_DETAIL = (contrast("대상 밖 기존 결함: 공용 카드 상세 탭의 고르지 않은 탭 글자", ".v3-card-detail-tabs")
     + contrast("대상 밖 기존 결함: 작업 이력 말풍선과 시각의 기존 채팅 색", ".v3-card-timeline")
     + contrast("대상 밖 기존 결함: 확인 항목 번호의 기존 흐린 글자", ".v3-card-check-item-number")
     + contrast("대상 밖 기존 결함: packages/soul-ui 공용 Button 기본 변형(파란 바탕 흰 글)", '.v3-card-decide-row > [data-slot="button"]:first-child'))
@@ -168,12 +165,12 @@ def scenario(probe):
     state("op15-tab-esc-drawer", tab_and_escape, [390], TASK_LIST + TASK_SHEET)
     state("op15-layers", inline_layers, [1440], COVERED + CARD_DETAIL)
     state("op16-tasklist", narrow_list, [360], TASK_LIST + TASK_SHEET)
-    state("op16-drawer", narrow_drawer, [360], COVERED + DRAWER + CHIPS)
+    state("op16-drawer", narrow_drawer, [360], COVERED + DRAWER)
     state("op16-detail", narrow_detail, [360], COVERED + CARD_DETAIL)
     state("op16-dashboard", narrow_dashboard, [360], COVERED + CARD_DETAIL)
     state("op17-list-error", list_error, [1440], COVERED + CARD_DETAIL + FAILED_LIST)
     state("op17-list-error-drawer", list_error, [390], COVERED + DRAWER + CARD_DETAIL + FAILED_LIST)
     state("op17-list-retry", list_retry, [1440], COVERED + CARD_DETAIL + FAILED_LIST)
-    state("op17-list-retry-drawer", list_retry, [390], COVERED + DRAWER + CARD_DETAIL + FAILED_LIST)
+    state("op17-list-retry-drawer", list_retry, [390], COVERED + DRAWER + CARD_DETAIL + FAILED_LIST + contrast("대상 밖 기존 결함: 보관 행의 흐린 노드와 모델 칩", ".v3-card-rail-row[data-dimmed] .v3-card-rail-chips"))
     state("op18-resize", window_resize, [1440], COVERED + CARD_DETAIL)
     state("detail-loading", detail_loading, [1440, 390], COVERED + CARD_DETAIL)
