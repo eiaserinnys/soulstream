@@ -211,14 +211,38 @@ LINEBREAKS = r"""el => {
  return {breaks,firstCenter:b.y+b.height/2,dotCenter:e.y+parseFloat(dot.top),wordBreak:getComputedStyle(span).wordBreak};
 }"""
 
+RHYTHM = r"""() => {
+ const items=document.querySelector('.v3-card-work-items'),rows=[];
+ const firstCenter=el=>{const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode())if(n.textContent.trim()){const r=document.createRange(),i=n.textContent.search(/\S/);r.setStart(n,i);r.setEnd(n,i+1);const b=r.getBoundingClientRect();return b.y+b.height/2;}};
+ for(const item of items.children){
+  const milestone=item.querySelector('.pas-rt-milestone'),progress=item.querySelector('.pas-rt-progress-entry'),session=item.querySelector('.v3-card-session-line');
+  if(milestone){const b=milestone.getBoundingClientRect(),dot=milestone.querySelector('.pas-rt-milestone-dot').getBoundingClientRect();rows.push({kind:'milestone',top:b.y,height:b.height,dotY:dot.y+dot.height/2});}
+  if(progress){const b=progress.getBoundingClientRect(),dot=getComputedStyle(progress,'::before');rows.push({kind:'progress',top:b.y,height:b.height,dotY:b.y+parseFloat(dot.top),textY:firstCenter(progress.querySelector('span'))});}
+  if(session){const b=session.querySelector('.v3-card-session-avatar').getBoundingClientRect();rows.push({kind:'session',dotY:b.y+b.height/2});}
+ }
+ return rows;
+}"""
+
 
 def measured(page, ctx):
     pane = opened(page, ctx)
     toggle = pane.get_by_role("button", name="중간 작업 5건")
     toggle.click()
     progress = pane.locator(".pas-rt-progress-entry")
+    folded = page.evaluate(RHYTHM)
+    index = next(i for i, row in enumerate(folded) if row["kind"] == "progress")
+    pitch = folded[1]["dotY"] - folded[0]["dotY"]
+    row = folded[index]
+    center = row["top"] + row["height"] / 2
+    assert abs(row["dotY"] - center) <= 1 and abs(row["textY"] - center) <= 1, ("접힌 경과 줄 중심", folded)
+    assert abs(row["dotY"] - folded[index-1]["dotY"] - pitch) <= 1 and abs(folded[index+1]["dotY"] - row["dotY"] - pitch) <= 1, ("접힌 경과 점 간격", folded)
+    page.screenshot(path=str(ctx["out"] / f"rhythm-folded-{ctx['width']}-{ctx['theme']}.png"), full_page=True)
     progress.click()
+    expanded = page.evaluate(RHYTHM)
+    row = expanded[index]
+    assert abs(row["dotY"] - row["textY"]) <= 1 and abs(row["dotY"] - expanded[index-1]["dotY"] - pitch) <= 1, ("펼친 경과 첫 줄과 앞 점 간격", expanded)
     data = page.evaluate(MEASURE)
+    data["rhythm"] = {"folded": folded, "expanded": expanded, "pitch": pitch}
     data["wrap"] = progress.evaluate(LINEBREAKS)
     assert all(abs(data[key] - data["bubbleX"]) <= 1 for key in ("toggleX", "milestoneX", "progressX")), data
     assert len({(font["size"], font["weight"]) for font in data["fonts"]}) == 1, data["fonts"]
@@ -245,7 +269,20 @@ def selection(page, ctx):
     pane = opened(page, ctx)
     pane.get_by_role("button", name="중간 작업 5건").click()
     progress = pane.locator(".pas-rt-progress-entry")
-    progress.click()
+    body = pane.locator('[data-card-role="assistant"]').last
+    def select_other():
+        body.evaluate("""el => {const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r);}""")
+        assert page.evaluate("() => String(getSelection()).length") > 0
+    select_other()
+    progress.locator("time").click()
+    assert progress.get_attribute("aria-expanded") == "true", "다른 글 선택 중 시각 누름으로 펼치기 실패"
+    select_other()
+    progress.focus()
+    assert page.evaluate("() => String(getSelection()).length") > 0, "Enter 전 다른 글의 선택이 사라짐"
+    page.keyboard.press("Enter")
+    assert progress.get_attribute("aria-expanded") == "false", "다른 글 선택 중 Enter로 접기 실패"
+    progress.locator("time").click()
+    assert progress.get_attribute("aria-expanded") == "true"
     span = progress.locator("span")
     box = span.bounding_box()
     page.mouse.move(box["x"] + 4, box["y"] + 5)
@@ -254,12 +291,16 @@ def selection(page, ctx):
     page.mouse.up()
     selected = page.evaluate("() => String(getSelection())")
     assert selected and progress.get_attribute("aria-expanded") == "true", selected
+    progress.locator("time").click()
+    assert progress.get_attribute("aria-expanded") == "false", "끌어 선택한 뒤 시각 누름으로 접기 실패"
     page.evaluate("() => getSelection().removeAllRanges()")
     progress.click()
-    assert progress.get_attribute("aria-expanded") == "false" and not page.evaluate("() => String(getSelection())")
+    assert progress.get_attribute("aria-expanded") == "true" and not page.evaluate("() => String(getSelection())")
     progress.dblclick()
     assert not page.evaluate("() => String(getSelection())")
-    note(ctx, selected=selected, expandedAfterDrag=True, singleClickSelection="", doubleClickSelection="")
+    progress.locator("time").click()
+    assert progress.get_attribute("aria-expanded") == "false"
+    note(ctx, otherSelectionTimeClick=True, otherSelectionEnter=True, selected=selected, expandedAfterDrag=True, collapsedAfterTimeClick=True, singleClickSelection="", doubleClickSelection="")
 
 
 def inline_keyboard(page, ctx):
