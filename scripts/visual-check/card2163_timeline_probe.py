@@ -23,7 +23,9 @@ EXISTING = (contrast("대상 밖 기존 결함: 상세 탭의 흐린 글자", ".
     + contrast("대상 밖 기존 결함: 공용 기본 완료 단추", '.v3-card-decide-row > [data-slot="button"]:first-child')
     + contrast("시안에서 끝난 세션을 흐리게 표시", '.v3-card-session-line[data-running="false"]'))
 EVIDENCE_OVERLAP = ({"rule": "overlap", "selector": ".v3-card-evidence-strip, .v3-card-evidence-strip *",
-                     "why": "대상 밖 기존 영역: 스크롤 중 하단 고정 결재 막대가 증거를 덮음"},)
+                     "why": "대상 밖 기존 영역: 스크롤 중 하단 고정 결재 막대가 증거를 덮음"},
+                    {"rule": "contrast", "selector": ".v3-card-check-item-target",
+                     "why": "대상 밖 기존 영역: 하단 고정 결재 막대에 가려진 증거 단추"})
 ERROR_CONSOLE = ({"rule": "console-error", "selector": "console", "why": "의도한 카드 상세 503 응답"},)
 
 

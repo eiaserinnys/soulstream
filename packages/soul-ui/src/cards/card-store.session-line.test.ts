@@ -6,7 +6,7 @@ const session = (sessionId: string, callerSessionId: string | null) => ({ sessio
 afterEach(() => { useCardStore.getState().reset(); vi.restoreAllMocks(); vi.useRealTimers(); });
 it("updates a descendant absent from the catalog and coalesces new child refreshes", async () => {
  vi.useFakeTimers();
- const detail = { card: { id: "c", version: 1 }, sessions: [session("owner", null)], descendantSessions: [session("child", "owner")], reports: [], questions: [] } as CardDetail;
+ const detail = { card: { id: "c", version: 1 }, sessions: [session("owner", null)], descendantSessions: [session("child", "owner")], reports: [], questions: [] } as unknown as CardDetail;
  useCardStore.setState({ details: { c: detail } });
  useCardStore.getState().watchCard("c");
  useCardStore.getState().handleSessionUpdated({ type: "session_updated", agent_session_id: "child", status: "running", last_activity: { text: "작업 중", kind: "text", at: "2026-01-01T00:00:00Z" } } as never);

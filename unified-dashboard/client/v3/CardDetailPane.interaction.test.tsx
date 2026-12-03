@@ -61,6 +61,7 @@ it("이정표와 경과를 중간 작업으로 접고 펼친다", async()=>{
  const value={...detail,nowHistory:[a,b],progress:{cardId:card.id,sessionIds:["owner"],bundles:[{milestone:a,entries:[entry(1,a.at)]},{milestone:b,entries:[entry(2,b.at)]}]}};
  useCardStore.setState({byId:{inherit:card},details:{inherit:value}});
  await render();
+ expect(container.querySelectorAll('.pas-rt-notes-toggle')).toHaveLength(1);
  const group=[...container.querySelectorAll<HTMLButtonElement>('.pas-rt-notes-toggle')].find(button=>button.textContent?.includes("중간 작업"))!;
  expect(group.getAttribute('aria-expanded')).toBe('false');
  await act(()=>group.click());expect(group.getAttribute('aria-expanded')).toBe('true');expect(container.textContent).toContain('경과 1');
