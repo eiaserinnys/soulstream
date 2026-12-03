@@ -161,6 +161,7 @@ export type CreateOwnedAttachmentCommitServiceOptions = {
   readonly repository: AttachmentCommitRepository;
   readonly resolveAttachmentBinding: () => Promise<AttachmentStorageBinding | null>;
   readonly now?: () => Date;
+  readonly onCommitted?: (input: { readonly attachmentId: string; readonly mimeType: string }) => void | Promise<void>;
   /** Optional sink for storage outages; receives no credentials, bucket names or object keys. */
   readonly onStorageFailure?: (failure: AttachmentStorageFailure) => void;
 };

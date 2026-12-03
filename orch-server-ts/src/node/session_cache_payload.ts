@@ -14,6 +14,8 @@ const SESSION_CACHE_PAYLOAD_KEYS = [
   "sessionType",
   "last_message",
   "lastMessage",
+  "last_activity",
+  "lastActivity",
   "client_id",
   "clientId",
   "metadata",

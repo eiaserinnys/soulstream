@@ -21,9 +21,7 @@ import { PersistentSessionEmptyState } from './PersistentSessionEmptyState';
 import { V3GlobalToolbar } from './V3GlobalToolbar';
 import { PersistentSessionChoiceRow, PersistentSessionSwitch } from './PersistentSessionEntry';
 import { PersistentSessionTaskList, groupPersistentSessionTasks } from './PersistentSessionTaskList';
-import { useCardMembership } from './use-card-membership';
-import { useCardUnread } from './card-unread-store';
-import { groupCardRail } from '@seosoyoung/soul-ui/cards/card-rail-groups';
+import { useCardDeskList } from './use-card-desk-list';
 import { PersistentCardNotice } from './PersistentCardNotice';
 import { PersistentSessionWeeklyUsage } from './PersistentSessionWeeklyUsage';
 import { useUsageSummary } from '../hooks/useUsageSummary';
@@ -72,13 +70,8 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
   const mobileMode = useMobilePlannerMode();
   const [mobileTab, setMobileTab] = useState<MobilePlannerTab>('today');
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
-  const [unreadHeldCardId, setUnreadHeldCardId] = useState<string | null>(null);
   const unreadToggleId = useId();
   const taskCloseRef = useRef<HTMLButtonElement>(null);
-  const membership = useCardMembership(undefined, [], true, true);
-  const deskCards = groupCardRail(membership.cards).flatMap(group => group.cards);
-  const { unreadIds, markSeen, markAllSeen } = useCardUnread(user?.email, deskCards, selectedCardId === unreadHeldCardId ? null : selectedCardId);
-  const taskListUnread = groupPersistentSessionTasks(membership.cards, t).some(group => group.cards.some(card => unreadIds.has(card.id)));
   const [, setUsagePreferenceRevision] = useState(0);
   const [characterSeat, setCharacterSeat] = useState<HTMLDivElement | null>(null);
   const [usageHeight, setUsageHeight] = useState(0);
@@ -237,15 +230,8 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
     setMobileTab('today');
     setSelectedCardId(cardId);
   }, []);
-  const openTaskCard = useCallback((cardId: string) => {
-    setUnreadHeldCardId(null);
-    markSeen(cardId);
-    showCard(cardId);
-  }, [showCard]);
-  const openNoticeCard = useCallback((cardId: string) => {
-    setUnreadHeldCardId(cardId);
-    showCard(cardId);
-  }, [showCard]);
+  const { membership, unreadIds, markSeen, markAllSeen, openCard: openTaskCard, openNotice: openNoticeCard } = useCardDeskList(user?.email, selectedCardId, showCard);
+  const taskListUnread = groupPersistentSessionTasks(membership.cards, t).some(group => group.cards.some(card => unreadIds.has(card.id)));
   const dashboardLinkOpeners = useMemo(() => ({
     card: (target: import('@seosoyoung/soul-ui').InternalLinkTarget) => {
       if (target.kind !== 'card') return false;

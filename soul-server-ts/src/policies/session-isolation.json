@@ -308,9 +308,6 @@
     "publish_chat_ui": {
       "category": "allow"
     },
-    "put_report_entry": {
-      "category": "allow"
-    },
     "put_skill_lint_report": {
       "category": "allow"
     },
@@ -331,9 +328,6 @@
     },
     "register_existing_mcp_agent": {
       "category": "deny"
-    },
-    "remove_report_entry": {
-      "category": "allow"
     },
     "remove_worktree": {
       "category": "guarded",

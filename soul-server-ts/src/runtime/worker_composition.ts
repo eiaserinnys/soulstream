@@ -17,7 +17,6 @@ import { AncestorPageContextResolver } from "../context/page_context_resolver.js
 import { SessionMutationHostClient } from "../control_plane/persistence_host_clients.js";
 import { EventPersistence } from "../db/event_persistence.js";
 import { SessionDB } from "../db/session_db.js";
-import { PersistentReportHostClient } from "../control_plane/persistent_report_host_client.js";
 import { composeLlmRoute } from "../llm/compose.js";
 import { buildOrchProxyConfig } from "../mcp/orch_proxy.js";
 import type { McpRuntime } from "../mcp/runtime.js";
@@ -343,7 +342,6 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   const llm = composeLlmRoute({ env, db, taskManager, persistence, broadcaster, logger });
   const mcpRuntime: McpRuntime = {
     ...attachmentRuntime.mcpRuntime,
-    persistentReports: new PersistentReportHostClient(orchHostClientDeps),
     nodeId: env.SOULSTREAM_NODE_ID,
     agentsConfigPath: path.resolve(env.AGENTS_CONFIG_PATH),
     db,

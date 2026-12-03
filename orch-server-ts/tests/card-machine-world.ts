@@ -65,19 +65,7 @@ export async function createCardMachineWorld() {
     switch(type) {
       case "PAS_APPEARS":await h.sql`UPDATE sessions SET metadata=${h.sql.json(metadata(true))} WHERE session_id='pas'`;await reports.syncBoard("pas");return;
       case "ACK_CARD":expect((await reports.remove("pas",`card_${cardId}`)).ok).toBe(true);return;
-      case "BOARD_ONE":case "BOARD_FULL":case "BOARD_ROOM":case "BOARD_OTHER_REMOVED":{
-        const target=type==="BOARD_FULL"?12:type==="BOARD_ROOM"?0:11;
-        const isOwn=(e:{card_id?:string})=>e.card_id===cardId;
-        let entries=await reports.get("pas");
-        const others=entries.filter(e=>!isOwn(e));
-        for(const e of others.slice(target))await reports.remove("pas",e.key);
-        entries=await reports.get("pas");
-        let count=entries.filter(e=>!isOwn(e)).length;
-        while(count<target) {
-          expect((await reports.put("pas",{key:`fill${count++}`,kind:"ask",title:"별도 질문",context:"맥락",action:"결정",options:["진행"],card_numbers:[]})).ok).toBe(true);
-        }
-        return;
-      }
+      case "BOARD_ONE":case "BOARD_FULL":case "BOARD_ROOM":case "BOARD_OTHER_REMOVED":await reports.syncBoard("pas");return;
       case "ASSIGN_SESSION":await h.sql`UPDATE sessions SET card_id=${cardId} WHERE session_id='owner'`;await cards.patchCard({...human,cardId,assignee:{kind:"session",sessionId:"owner"}});return;
       case "ASSIGN_AGENT":await cards.updateUnstartedCard({actorKind:"agent",actorSessionId:"other",cardId,agentId:"worker",nodeId:"node",idempotencyKey:`settings-${Date.now()}`},async()=>{});return;
       case "ASSIGN_HUMAN":await cards.patchCard({...human,cardId,assignee:{kind:"human",userId:"director"}});return;

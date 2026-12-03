@@ -112,8 +112,6 @@ const pageBindingOperations = {
 
 /** session-data 호스트 화이트리스트. 시험이 전체 목록을 볼 수 있게 내보낸다. */
 export const sessionDataOperations = {
-  put_report_entry: ["persistentReports", null, "put"],
-  remove_report_entry: ["persistentReports", null, "remove"],
   register_session: ["sessionMutations", null, "registerSession"],
   register_session_with_worktree: ["sessionMutations", null, "registerSessionWithWorktree"],
   transition_session: ["sessionMutations", null, "transitionSession"],
@@ -355,7 +353,6 @@ function readArgs(value: unknown, operation: string): unknown[] | null {
   const args = (value as Record<string, unknown>).args;
   if (!Array.isArray(args)) return null;
   return args.map((child, index) => {
-    if (operation === "put_report_entry" && index === 1) return child;
     return camelCase(child, undefined, OPAQUE_ARGUMENT_KEYS);
   });
 }

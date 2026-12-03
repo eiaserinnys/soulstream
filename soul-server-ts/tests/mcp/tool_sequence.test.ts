@@ -1,12 +1,28 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  accepted, cardAt, firstLine, makeRuntime, refused, runSequence, stubHost,
+  accepted, CALLER, cardAt, firstLine, makeRuntime, refused, runSequence, stubHost,
 } from "./tool_sequence_harness.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("run_tool_sequence card steps", () => {
+  it("accepts a matching step caller and rejects a different caller", async () => {
+    const calls = stubHost((tool) => tool === "get_card" ? cardAt(31) : accepted({ id: "note-1" }));
+    const step = { id: "note", tool: "add_card_note", args: { text: "노트", caller_session_id: CALLER } };
+    const input = { card_id: "card-1", card_version: 31 };
+    const matching = await runSequence(makeRuntime(), { ...input, steps: [step] });
+    expect(matching.isError).not.toBe(true);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.args.caller_session_id).toBe(CALLER);
+
+    const different = await runSequence(makeRuntime(), { ...input, steps: [{ ...step, args: { ...step.args, caller_session_id: "other" } }] });
+    expect(different.isError).toBe(true);
+    expect(different.structuredContent.code).toBe("SEQUENCE_INVALID");
+    expect(different.content[0].text).toContain("caller_session_id는 묶음에만 줍니다");
+    expect(calls).toHaveLength(2);
+  });
+
   it("runs the four closing steps in order and chains the card version", async () => {
     const calls = stubHost((tool) => {
       if (tool === "get_card") return cardAt(31);

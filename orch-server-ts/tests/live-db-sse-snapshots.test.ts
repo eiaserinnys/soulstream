@@ -194,6 +194,7 @@ describe("live DB SSE replay snapshots", () => {
           persistentReport: [],
           persistentReportMachineClosed: [],
           lastMessage: null,
+          lastActivity: null,
           clientId: "client-1",
           displayName: "Display",
           nodeId: "node-a",

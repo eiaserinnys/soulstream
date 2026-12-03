@@ -240,6 +240,7 @@ export class WorktreeService implements WorktreeExecutionResolver {
     const records = await this.options.host.list({
       actorSessionId: input.actorSessionId,
       nodeId: this.options.nodeId,
+      excludeRemoved: true,
     }, { restartWindow: true });
     const related = records.filter((record) =>
       (!record.ownerFolderId && record.createdBySessionId === input.actorSessionId)
@@ -327,6 +328,7 @@ export class WorktreeService implements WorktreeExecutionResolver {
       actorSessionId: input.actorSessionId,
       nodeId: this.options.nodeId,
       repoId: input.repoId,
+      excludeRemoved: true,
     });
     const existing = knownRecords.find(reusable);
     const repoPath = join(this.options.projectsRoot, input.repoId);
@@ -351,6 +353,7 @@ export class WorktreeService implements WorktreeExecutionResolver {
         actorSessionId: input.actorSessionId,
         nodeId: this.options.nodeId,
         repoId: input.repoId,
+        excludeRemoved: true,
       });
       const lockedExisting = currentRecords.find(reusable);
       if (lockedExisting) {

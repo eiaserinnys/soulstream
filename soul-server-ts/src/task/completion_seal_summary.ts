@@ -70,7 +70,16 @@ export async function buildCompletionSealSection(
   db: Pick<SessionDB, "readEvents">,
 ): Promise<string> {
   try {
-    const events = await db.readEvents(sessionId, 0, 300, ["tool_result"], undefined, undefined, "desc");
+    let events: Awaited<ReturnType<SessionDB["readEvents"]>>;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        events = await db.readEvents(sessionId, 0, 300, ["tool_result"], undefined, undefined, "desc");
+        break;
+      } catch (error) {
+        if (attempt === 2) throw error;
+        await new Promise<void>((resolve) => setTimeout(resolve, 250));
+      }
+    }
     const seen = new Set<string>();
     const latest = new Map<string, SealSummary>();
     const errors: string[] = [];

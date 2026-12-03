@@ -19,7 +19,7 @@ import { ConversationService } from "./conversation/conversation_service.js";
 import { ConversationCatalog } from "./conversation/conversation_catalog.js";
 import { verifyServiceBearerAuthorization } from "./auth/service_bearer.js";
 import { SqlOwnedAgentRepository } from "./owned-agents/repository.js";
-import type { OnPersistentReportPosted, PublishPersistentReports } from "./session/persistent_report_service.js";
+import type { PublishPersistentReports } from "./session/persistent_report_service.js";
 import { createReportTimelineAppender, type AppendReportTimeline } from "./session/report_timeline_publisher.js";
 import { OwnedAgentService } from "./owned-agents/service.js";
 import { createSessionOwnerResolver, type SessionOwnerResolver } from "./session/session_owner.js";
@@ -420,7 +420,6 @@ export async function createLiveProductionApplication(
     }),
   });
   let publishPersistentReports: PublishPersistentReports = () => undefined;
-  let notifyPersistentReportPosted: OnPersistentReportPosted = () => undefined;
   let appendReportTimeline: AppendReportTimeline = async () => undefined;
   const persistenceRepositoryProvider = createPersistenceHostRepositoryProvider(
     sqlResolver,
@@ -428,7 +427,6 @@ export async function createLiveProductionApplication(
     searchDbConnectionFactory,
     reportSearchCancelError,
     updates => publishPersistentReports(updates),
-    input => notifyPersistentReportPosted(input),
     (sessionId, event) => appendReportTimeline(sessionId, event),
   );
   const recurringJobRepository = new SqlRecurringJobRepository(sqlResolver);
@@ -908,18 +906,6 @@ export async function createLiveProductionApplication(
     findExternalAgent: ownedAgentService.findAgent,
     findCardExecutionUser: id => cardExecutionOwnerRepository.cardExecutionActorUser(id),
   });
-  notifyPersistentReportPosted = async ({ sessionId, entry }) => {
-    try {
-      const owner = await resolveSessionOwner(sessionId);
-      if (!owner?.ownerEmail) {
-        context.warn(`지금의 보고 알림 생략(${sessionId}/${entry.key}): 소유자를 찾지 못했습니다`);
-        return;
-      }
-      await pushNotifier.notifyPersistentReport({ ownerEmail: owner.ownerEmail, sessionId, entry });
-    } catch (error) {
-      context.warn(warningMessage(`지금의 보고 알림 발송 실패(${sessionId}/${entry.key})`, error));
-    }
-  };
   const adminAccess = createAgentAccessProvider({ provider: providers.adminUsersRoutes.provider,
     auth: { configuredToken: config.auth_bearer_token, environment: config.environment, nodeCredentials: nodeCredentialStore }, resolveSessionOwner });
   const orchestrationAccess = createCardOrchestrationAccess({

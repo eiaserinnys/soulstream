@@ -8,7 +8,7 @@ const card = (id: string, status: string, patch: Record<string, unknown> = {}) =
 const ids = (cards: Parameters<typeof groupCardRail>[0]) =>
   Object.fromEntries(groupCardRail(cards, now).map(group => [group.key, group.cards.map(item => item.id)]));
 
-it("sorts cards into the four rail groups", () => {
+it("sorts cards into status rail groups", () => {
   expect(ids([
     card("review", "review", { statusChangedAt: hoursAgo(1) }),
     card("question", "blocked", { blockedKind: "question", statusChangedAt: hoursAgo(2) }),
@@ -24,10 +24,13 @@ it("sorts cards into the four rail groups", () => {
     card("cancelled-old", "cancelled", { statusChangedAt: hoursAgo(25) }),
     card("done-old", "done", { statusChangedAt: hoursAgo(25) }),
   ])).toEqual({
-    attention: ["review", "question", "silent"],
-    running: ["limit", "running", "verifying"],
-    waiting: ["queued", "todo"],
-    archived: ["snoozed", "cancelled", "hold"],
+    running: ["running"],
+    blocked: ["limit", "question", "silent"],
+    awaiting_verification: ["verifying"],
+    review: ["snoozed", "review"],
+    queued: ["queued"],
+    todo: ["todo"],
+    archived: ["cancelled", "hold"],
   });
 });
 
@@ -62,6 +65,6 @@ it("counts the unread desk cards, names the latest change and picks the card to 
   const notice = cardRailNotice(cards, new Set(["hold", "done", "done-old", "review"]), now);
   expect([notice.count, notice.latest?.id, notice.openId]).toEqual([3, "done", "review"]);
   expect(cardRailNotice(cards, new Set(["hold"]), now).openId).toBe("hold");
-  expect(cardRailNotice(cards, new Set(["done-old"]), now)).toEqual({ count: 0, latest: null, openId: "review" });
+  expect(cardRailNotice(cards, new Set(["done-old"]), now)).toEqual({ count: 0, latest: null, openId: "running" });
   expect(cardRailNotice([cards[3]!], new Set(), now)).toEqual({ count: 0, latest: null, openId: null });
 });

@@ -63,6 +63,7 @@ export interface WorktreeHost {
     nodeId: string;
     repoId?: string;
     worktreeId?: string;
+    excludeRemoved?: boolean;
   }, options?: WorktreeListOptions): Promise<WorktreeRecord[]>;
   register(input: {
     actorSessionId: string;

@@ -25,12 +25,22 @@ beforeEach(async()=>{
 afterAll(async()=>h?.cleanup());
 async function make(){return (await cards.createCard({...agent,folderId:"projection",title:"카드",request:"검증",assignee:{kind:"session",sessionId:"pas"}})).operation.target_id;}
 async function ask(id:string){await cards.askQuestion({...agent,cardId:id,text:"진행?",options:["진행"]});return String((await cards.getCard(id))!.questions[0]!.id);}
-it("keeps calculated entries outside the twelve direct-entry limit",async()=>{
-  for(let i=0;i<12;i++)expect((await reports.put("pas",{key:`manual${i}`,kind:"see",title:"직접",context:"",action:"",card_numbers:[]})).ok).toBe(true);
-  const id=await make();await cards.setCardStatus({...agent,cardId:id,status:"blocked",blockedKind:"no_report"});
-  expect(await reports.get("pas")).toHaveLength(13);
-  await ask(id);expect((await reports.get("pas")).filter(e=>e.key.startsWith("cq_"))).toHaveLength(1);
-  expect(await reports.put("pas",{key:"thirteenth",kind:"see",title:"초과",context:"",action:"",card_numbers:[]})).toMatchObject({ok:false});
+it("clears legacy direct and closed question entries at boot for boards with and without cards",async()=>{
+  await h.sql`INSERT INTO sessions(session_id,agent_id,metadata) VALUES('empty','worker','[{"type":"persistent_session","value":{"enabled":true}}]')`;
+  const id=await make();const q=await ask(id);
+  const stale=(await reports.get("pas")).find(e=>e.key===`cq_${q}`)!;
+  await cards.answerQuestion({actorKind:"user",actorSessionId:null,cardId:id,questionId:q,answer:"진행"});
+  await cards.setCardStatus({actorKind:"user",actorSessionId:null,cardId:id,status:"review"});
+  const direct={key:"todo_login",kind:"ask",title:"로그인",context:"",action:"",options:["했어"],card_numbers:[],state:"open",answer:"",updated_at:new Date().toISOString()};
+  const report={type:"persistent_report",value:{entries:[direct,stale]}};
+  await h.sql`SELECT session_apply_metadata_entry('pas',${JSON.stringify(report)},'persistent_report',NOW())`;
+  await h.sql`SELECT session_apply_metadata_entry('empty',${JSON.stringify(report)},'persistent_report',NOW())`;
+  const warn=vi.fn();await reports.syncActiveBoards(warn);
+  expect((await reports.get("pas")).map(e=>e.key)).toEqual([`card_${id}`]);
+  expect(await reports.get("empty")).toEqual([]);
+  expect(await reports.syncBoard("pas")).toMatchObject({ok:true,changed:false});
+  expect(await reports.syncBoard("empty")).toMatchObject({ok:true,changed:false});
+  expect(warn).not.toHaveBeenCalled();
 });
 it.each(["done","cancelled","on_hold"] as const)("restores questions after reopening %s",async status=>{
   const id=await make();const q=await ask(id);
@@ -53,16 +63,15 @@ it("keeps acknowledged cards down until their status tuple changes",async()=>{
   await cards.setCardStatus({...agent,cardId:id,status:"blocked",blockedKind:"limit"});
   expect((await reports.get("pas")).map(e=>e.key)).toEqual([`card_${id}`]);
 });
-it("rebuilds from current facts on PAS activation and at boot, preserving direct entries",async()=>{
+it("rebuilds from current facts on PAS activation and at boot",async()=>{
   await h.sql`UPDATE sessions SET metadata='[]' WHERE session_id='pas'`;
   const id=await make();const q=await ask(id);
   expect(await reports.get("pas")).toEqual([]);
   await h.sql`UPDATE sessions SET metadata='[{"type":"persistent_session","value":{"enabled":true}}]' WHERE session_id='pas'`;
   await reports.acceptNodeEvents([{type:"node_session_event",nodeId:"node",data:{agentSessionId:"pas",event:{type:"metadata",metadata_type:"persistent_session",value:{enabled:true}}}}]);
   expect((await reports.get("pas")).map(e=>e.key)).toEqual([`cq_${q}`]);
-  await reports.put("pas",{key:"manual",kind:"see",title:"직접",context:"유지",action:"",card_numbers:[]});
   const before=await reports.get("pas");
-  const metadata=[{type:"persistent_session",value:{enabled:true}},{type:"persistent_report",value:{entries:before.filter(e=>e.key==="manual").concat({...before[0]!,key:"cq_stale"})}}];
+  const metadata=[{type:"persistent_session",value:{enabled:true}},{type:"persistent_report",value:{entries:[{...before[0]!,key:"cq_stale"}]}}];
   await h.sql`UPDATE sessions SET metadata=${h.sql.json(metadata as never)} WHERE session_id='pas'`;
   const warn=vi.fn();await reports.syncActiveBoards(warn);
   expect(await reports.get("pas")).toEqual(before);

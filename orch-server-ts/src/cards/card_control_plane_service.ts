@@ -124,7 +124,7 @@ export class CardControlPlaneService {
     private readonly control?: { defaultExecutionNodeId: string }) {
     this.repo=new CardRepository(repoSql, corsAllowedOrigins);
     this.core=new CardMutationCore(db,this.repo,broadcaster);
-    this.reports=onReportsChanged ? new PersistentReportService(repoSql,onReportsChanged,undefined,appendTimeline) : undefined;
+    this.reports=onReportsChanged ? new PersistentReportService(repoSql,onReportsChanged,appendTimeline) : undefined;
     this.mcpRead=new CardMcpReadService(repoSql, corsAllowedOrigins);
     this.maintenance=new CardMaintenanceService({
       sql:repoSql,repo:this.repo,core:this.core,
@@ -168,12 +168,13 @@ export class CardControlPlaneService {
   async getCard(cardId: string, allowedFolderIds: readonly string[] | null = null) {
     const card=await this.repo.getCard(cardId);
     if (!card) return null;
-    const [reports,questions,comments,sessions,notes,nowHistory,statusHistory]=await Promise.all([
+    const [reports,questions,comments,sessions,descendantSessions,notes,nowHistory,statusHistory]=await Promise.all([
       this.repo.listReports(cardId),this.repo.listQuestions(cardId),this.repo.listComments(cardId),this.repo.listSessions(cardId),
+      this.repo.listDescendantSessions(cardId),
       this.repo.listAllCardNotes(cardId),this.repo.listCardNowHistory(cardId),
       this.repo.listCardStatusHistory(cardId),
     ]);
-    return { card:(await this.repo.projectCards([card],allowedFolderIds))[0]!,reports,questions,comments,sessions,notes,nowHistory,statusHistory };
+    return { card:(await this.repo.projectCards([card],allowedFolderIds))[0]!,reports,questions,comments,sessions,descendantSessions,notes,nowHistory,statusHistory };
   }
   async getCardSessionMessages(cardId: string, query?: CardSessionMessagesQuery) {
     const detail=await this.getCard(cardId);
@@ -788,9 +789,9 @@ export class CardControlPlaneService {
     const lockCard=async(sql:RepositorySql)=>{
       const locked=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${card.id} FOR UPDATE`)[0];
       if (!locked) throw Object.assign(new Error("Card not found"),{ statusCode:404 });
-      const ownRunningStart=operationType === "start_card_work" && locked.status === "running" && locked.assignee_kind === "session"
+      const ownStart=operationType === "start_card_work" && (locked.status === "running" || locked.status === "queued" || locked.status === "todo") && locked.assignee_kind === "session"
         && !!locked.assignee_session_id && locked.assignee_session_id === params.actorSessionId;
-      if (params.expectedVersion !== undefined && locked.version !== params.expectedVersion && !ownRunningStart)
+      if (params.expectedVersion !== undefined && locked.version !== params.expectedVersion && !ownStart)
         throw new CardVersionConflict("card",card.id,params.expectedVersion,locked.version,locked.number);
       return locked;
     };

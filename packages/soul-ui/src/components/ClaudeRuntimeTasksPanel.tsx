@@ -274,7 +274,7 @@ export function ClaudeRuntimeTasksPanel({
           ) : null}
           {errorCount > 0 ? (
             <span className={`ml-auto rounded-full px-1.5 py-0.5 text-[11px] font-medium ${
-              tone === "calm" ? "chat-tone-danger" : "bg-destructive/10 text-destructive"
+              tone === "calm" ? "chat-tone-danger" : "bg-destructive/10 text-destructive-foreground"
             }`}>
               {t("ui.common.error")} {errorCount}
             </span>
@@ -344,7 +344,7 @@ function statusClassName(status: ClaudeRuntimeTaskStatus, tone: "default" | "cal
   }
   if (status === "failed" || status === "killed") {
     if (tone === "calm") return `${base} chat-tone-danger`;
-    return `${base} bg-destructive/12 text-destructive`;
+    return `${base} bg-destructive/12 text-destructive-foreground`;
   }
   return `${base} bg-muted text-muted-foreground`;
 }

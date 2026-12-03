@@ -99,7 +99,7 @@ describe("card item evidence attachment ids", () => {
         checksum_sha256: null, width: null, height: null, preview_kind: "image", preview_mime_type: "image/png",
       },
       read_context: { type: "card", id: cardId }, previewUrl: contentUrl,
-      originalUrl: contentUrl + "&download=true",
+      originalUrl: contentUrl + "&download=true", posterUrl: null, durationMs: null,
     });
     expect(detail!.card.attachment_refs).toStrictEqual([{ attachment_id: "img-b" }]);
   });

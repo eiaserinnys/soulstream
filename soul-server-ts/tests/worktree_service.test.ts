@@ -17,7 +17,9 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import pino from "pino";
 
+import { WorktreeHostClient } from "../src/control_plane/worktree_host_client.js";
 import * as dependencyLinks from "../src/worktree/worktree_dependency_links.js";
 import { WorktreeGit, type WorktreeListEntry } from "../src/worktree/worktree_git.js";
 import { RepositoryLock } from "../src/worktree/worktree_repository_lock.js";
@@ -118,6 +120,16 @@ async function captureWorktreeError(operation: Promise<unknown>): Promise<Worktr
 }
 
 describe("WorktreeService", () => {
+  it("excludes removed records from both create inventory reads", async () => {
+    const { service, host } = fixture();
+    const list = vi.spyOn(host, "list");
+    await service.create({ actorSessionId: "owner", repoId: "demo", branch: "filter-test", mode: "new" });
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(list.mock.calls.map(([input]) => input)).toEqual([
+      { actorSessionId: "owner", nodeId: "node-a", repoId: "demo", excludeRemoved: true },
+      { actorSessionId: "owner", nodeId: "node-a", repoId: "demo", excludeRemoved: true },
+    ]);
+  });
   it("calls the create callback once after success and not on failure", async () => {
     const onCreated = vi.fn();
     const { service } = fixture([], { onCreated });
@@ -1670,16 +1682,34 @@ describe("WorktreeService.listSessionAttachments", () => {
   });
 
   it("asks the host inventory for the restart-window schedule", async () => {
-    const { service, host } = attachmentFixture([
+    const { service, host, git } = attachmentFixture([
       record({ id: "wt-a", repoId: "repo-a", createdBySessionId: "session-a" }),
     ]);
 
     await service.listSessionAttachments({ actorSessionId: "session-a" });
 
     expect(host.list).toHaveBeenCalledWith(
-      { actorSessionId: "session-a", nodeId: "node-a" },
+      { actorSessionId: "session-a", nodeId: "node-a", excludeRemoved: true },
       { restartWindow: true },
     );
+    const fetchMock = vi.fn(async (_input: unknown, _init?: RequestInit) => new Response("[]"));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const liveClient = new WorktreeHostClient({
+        orch: { baseUrl: "http://orchestrator.test", headers: {} }, logger: pino({ level: "silent" }),
+      });
+      const wireService = new WorktreeService({
+        nodeId: "node-a", projectsRoot: "/projects", git: git as unknown as WorktreeGit,
+        createTimeoutMs: 5_000, lock: {} as RepositoryLock, host: liveClient, listActiveWorkspaceDirs: () => [],
+      });
+      await wireService.listSessionAttachments({ actorSessionId: "session-a" });
+      const [, init] = fetchMock.mock.calls[0]!;
+      expect(JSON.parse(String(init?.body))).toEqual({
+        args: [{ actor_session_id: "session-a", node_id: "node-a", exclude_removed: true }],
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("returns owned, attached, and task records with list-compatible fields", async () => {

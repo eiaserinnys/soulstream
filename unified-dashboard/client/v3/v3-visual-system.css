@@ -191,11 +191,11 @@
 .v3-status-chip--in_progress,
 .v3-run-status-badge--running,
 .v3-chat-status--running {
-  color: var(--v3-live);
+  color: var(--success-foreground);
 }
 
 .v3-chat-status--error {
-  color: var(--v3-error);
+  color: var(--destructive-foreground);
   background: color-mix(in srgb, var(--v3-error) 14%, transparent);
 }
 
@@ -216,7 +216,7 @@
 .v3-run-status-badge--error,
 .v3-run-status-badge--interrupted,
 .v3-run-status-badge--failed {
-  color: var(--v3-error);
+  color: var(--destructive-foreground);
 }
 
 .v3-nav-list .v3-project-nav-link {
