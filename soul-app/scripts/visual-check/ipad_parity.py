@@ -354,6 +354,8 @@ def capture_round1(run: Run, long_base: str) -> None:
     capture_area(run, "card-detail", FRAMES, lambda page, frame, width: (
         page.get_by_test_id("postit-open-public-review-1").first.click(),
         page.wait_for_timeout(1500)))
+    for scene in ("review", "question", "running", "todo"):
+        capture_area(run, f"card-detail-desk-{scene}", FRAMES, lambda page, frame, width: page.get_by_test_id("card-decide-bar").wait_for(state="visible"), query=f"&scene={scene}", section="section=cardDesk&safeArea=fixture")
     capture_area(run, "settings", FRAMES, go_settings)
     capture_starred(run)
     capture_starred_error(run)

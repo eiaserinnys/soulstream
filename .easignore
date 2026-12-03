@@ -34,6 +34,7 @@
 !/packages/soul-ui/src/cards/card-order.ts
 !/packages/soul-ui/src/cards/completed-cards.ts
 !/packages/soul-ui/src/cards/card-execution-state.ts
+!/packages/soul-ui/src/cards/card-decide-mode.ts
 !/packages/soul-ui/src/cards/card-execution-refusal.ts
 !/packages/soul-ui/src/lib
 /packages/soul-ui/src/lib/*

@@ -23,7 +23,7 @@ import { extractCardBodyLinks } from '../../lib/card-body-attachments';
 import { parseExactAttachmentLink, scopedAttachmentUrl } from '../../lib/attachment-link-view';
 import { useOpenContentLink } from '../../hooks/useOpenContentLink';
 import { AttachmentReadContextProvider } from '../../navigation/ContentLinkContexts';
-import { CardQuestionActions, CardQuestionBody } from './CardQuestionBlock';
+import { CardQuestionBody } from './CardQuestionBlock';
 import { cardQuestionViewFromDetail, type CardQuestionView } from './card-question-viewmodel';
 import { buildThread } from '../../lib/pas-report-thread-model';
 import { CardProgress } from './CardProgress';
@@ -145,10 +145,9 @@ const TimelineMessage = React.memo(function TimelineMessage({ id, type, source, 
   const body = newQuestion && questionHandlers ? <View style={{ gap: t.uiSpacing.md }}>
     {newQuestion.title ? <Text style={{ ...t.foundation.typography.cardTitle, color: t.colors.textPrimary }}>{newQuestion.title}</Text> : null}
     <CardQuestionBody view={newQuestion} cardId={cardId} portraitUri={questionHandlers.portraitUri}
-      onChoose={label => questionHandlers.onChoose(newQuestion.id, label)} />
+      readOnly onChoose={label => questionHandlers.onChoose(newQuestion.id, label)} />
     {entry.question?.withdrawnAt && entry.question.withdrawalReason
       ? <Text testID={`card-question-withdrawal-${entry.id}`} style={styles.withdrawalReason}>{entry.question.withdrawalReason}</Text> : null}
-    <CardQuestionActions view={newQuestion} composerVisible onAnswerFreely={() => {}} onAskBack={() => questionHandlers.onAskBack(newQuestion.id)} onDone={() => questionHandlers.onDone(newQuestion.id)} />
   </View> : <TimelineBody cardId={cardId} target={target} entry={entry} expanded={expanded} onChooseAnswer={onChooseAnswer} measureText={measureText} fold={fold} onOverflow={setOverflowing} />;
   const message = entry.user ? <UserMessage event={event} session={session} messageKind={kind}>{body}</UserMessage>
     : <AssistantMessage rowInset="none" event={event} session={session} messageKind={kind} bubbleWidth={entry.report || newQuestion ? 'fill' : 'content'}>{body}</AssistantMessage>;

@@ -82,8 +82,8 @@ export function cardQuestionPlaceholder(target: CardQuestionTarget | null, open:
 /** 받은 답은 답한 뒤 남은 선택지 행을 흐리게 하는 데 쓴다(기존 흐림 값). */
 const DIMMED_OPACITY = 0.45;
 
-export function CardQuestionBody({ view, cardId, portraitUri, userInitial, onChoose, busy = false, surface = 'card' }: {
-  view: CardQuestionView; cardId: string; portraitUri: string | null; userInitial?: string; onChoose(label: string): void; busy?: boolean;
+export function CardQuestionBody({ view, cardId, portraitUri, userInitial, onChoose, busy = false, readOnly = false, surface = 'card' }: {
+  view: CardQuestionView; cardId: string; portraitUri: string | null; userInitial?: string; onChoose(label: string): void; busy?: boolean; readOnly?: boolean;
   /** 그리는 표면. PAS 장 위에서는 장의 선 색을 쓴다(화면 계약 3절 5번). */
   surface?: 'card' | 'pas';
 }) {
@@ -135,9 +135,9 @@ export function CardQuestionBody({ view, cardId, portraitUri, userInitial, onCho
         const chosen = !view.open && view.selectedOption === option.label;
         return <React.Fragment key={option.label}>
           {index > 0 ? <View style={requestStyles.optionDividerBare} /> : null}
-          <Pressable testID={`card-question-choice-${index}`} accessibilityRole="button" disabled={!view.open || busy}
+          <Pressable testID={`card-question-choice-${index}`} accessibilityRole="button" disabled={!view.open || busy || readOnly}
             accessibilityLabel={[option.label, option.recommended ? translate('cards:recommended') : null, option.description].filter(Boolean).join('. ')}
-            accessibilityState={{ selected: chosen, disabled: !view.open || busy }} onPress={() => onChoose(option.label)}
+            accessibilityState={{ selected: chosen, disabled: !view.open || busy || readOnly }} onPress={() => onChoose(option.label)}
             style={({ pressed }) => [requestStyles.optionRow, styles.choiceRow, !option.description && styles.choiceRowCentered,
               (chosen || pressed) && requestStyles.optionRowActive, !view.open && !chosen && styles.dimmed]}>
             <View style={requestStyles.optionCopy}>
@@ -153,8 +153,8 @@ export function CardQuestionBody({ view, cardId, portraitUri, userInitial, onCho
 }
 
 /** 늘 있는 동작. 아래 입력창이 보이는 자리에서는 입력창이 「다르게 답하기」라 단추를 두지 않는다. */
-export function CardQuestionActions({ view, composerVisible = false, busy = false, onAnswerFreely, onAskBack, onDone }: {
-  view: CardQuestionView; composerVisible?: boolean; busy?: boolean; onAnswerFreely(): void; onAskBack(): void; onDone?(): void;
+export function CardQuestionActions({ view, composerVisible = false, busy = false, bar = false, onAnswerFreely, onAskBack, onDone, onChoose }: {
+  view: CardQuestionView; composerVisible?: boolean; busy?: boolean; bar?: boolean; onAnswerFreely(): void; onAskBack(): void; onDone?(): void; onChoose?(label: string): void;
 }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
@@ -165,9 +165,12 @@ export function CardQuestionActions({ view, composerVisible = false, busy = fals
     <Text style={[styles.buttonLabel, primary && { color: t.colors.accentText }]}>{label}</Text>
   </GlassButton>;
   return <View testID="card-question-actions" style={styles.actions}>
-    {composerVisible ? null : button(translate('cards:answerFreely'), onAnswerFreely)}
+    {bar && view.kind === 'choice' ? view.options.map(option => button(`${option.label}${option.recommended ? ` · ${translate('cards:recommended')}` : ''}`, () => onChoose?.(option.label), option.recommended)) : null}
+    {bar && view.kind === 'request' ? button(translate('cards:doneResponse'), () => onDone?.(), true) : null}
+    {!bar && !composerVisible ? button(translate('cards:answerFreely'), onAnswerFreely) : null}
     {button(translate('cards:askBack'), onAskBack)}
-    {view.kind === 'request' ? button(translate('cards:doneResponse'), () => onDone?.(), true) : null}
+    {bar && !composerVisible ? button(translate('cards:answerFreely'), onAnswerFreely) : null}
+    {!bar && view.kind === 'request' ? button(translate('cards:doneResponse'), () => onDone?.(), true) : null}
   </View>;
 }
 
