@@ -32,20 +32,20 @@ describe("Antigravity workspace policy lifecycle", () => {
   it("writes profile and turn disallowed MCP tools to the gateway config", async () => {
     const { engine, directory } = fixture({
       resolvedMcpServers: [
-        { name: "readkit", type: "stdio", command: "node" },
+        { name: "sample", type: "stdio", command: "node" },
         { name: "another", type: "stdio", command: "node" },
       ],
-      disallowedTools: ["mcp__readkit__batch_search", "mcp__other__x", "Bash(rm:*)"],
+      disallowedTools: ["mcp__sample__find_item", "mcp__other__x", "Bash(rm:*)"],
     });
     const config = join(directory, "state", "antigravity-mcp-gateway.json");
     try {
       await collect(engine, input);
       expect(JSON.parse(readFileSync(config, "utf8")).servers).toEqual([
-        { name: "readkit", upstream: { type: "stdio", command: "node" }, disabled_tools: ["batch_search"] },
+        { name: "sample", upstream: { type: "stdio", command: "node" }, disabled_tools: ["find_item"] },
         { name: "another", upstream: { type: "stdio", command: "node" } },
       ]);
-      await collect(engine, { ...input, disallowedTools: ["mcp__readkit__read_slices"] });
-      expect(JSON.parse(readFileSync(config, "utf8")).servers[0].disabled_tools).toEqual(["read_slices"]);
+      await collect(engine, { ...input, disallowedTools: ["mcp__sample__read_item"] });
+      expect(JSON.parse(readFileSync(config, "utf8")).servers[0].disabled_tools).toEqual(["read_item"]);
     } finally { await engine.close(); }
   });
   it("preserves instructions and refreshes the restricted policy on resume", async () => {

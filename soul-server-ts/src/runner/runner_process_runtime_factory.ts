@@ -56,7 +56,6 @@ import {
 } from "./full_session_credential.js";
 import { applyRestrictedRunnerIsolation, withRecoveredRunnerIsolation, type RunnerIsolationHost } from "./runner_process_isolation.js";
 import type { RunnerIsolationChildConfig } from "./runner_isolation_config.js";
-import { appendReadkitMcpServer } from "../readkit/mcp_config.js";
 import {
   withRunnerRecoveryStorage,
   type RunnerRecoveryStorage,
@@ -82,7 +81,7 @@ type RunnerEnv = Pick<Env,
   | "CLAUDE_ACCOUNTS_DIR"
   | "MCP_INTERNAL_PORT"
   | "MCP_PATH"
-> & Partial<Pick<Env, "OPENCODE_CLI_PATH" | "AUTH_BEARER_TOKEN" | "SOUL_READKIT_MCP">>;
+> & Partial<Pick<Env, "OPENCODE_CLI_PATH" | "AUTH_BEARER_TOKEN">>;
 
 /**
  * 호스트가 restricted(격리) 선택을 부를 때만 쓰는 확장 계약. 이 옵션은
@@ -231,7 +230,7 @@ export function createRunnerProcessRuntimeFactory(
       claudeRuntimeTurnTimeoutMs: options.env.CLAUDE_SESSION_RUNTIME_TURN_TIMEOUT_MS,
       runnerLeaseTimeoutMs: options.env.SOUL_RUNNER_LEASE_TIMEOUT_MS,
       incomingFileDir: options.env.INCOMING_FILE_DIR,
-      ...resolveRuntimeMcpConfig(options, agent, release.runnerModuleRoot),
+      ...resolveRuntimeMcpConfig(options, agent),
       codexHome,
       rolloutRoot: codexHome ? join(codexHome, "sessions") : null,
       childProcessEnv,
@@ -405,13 +404,9 @@ type RunnerRuntimeMcpConfig = Pick<
 function resolveRuntimeMcpConfig(
   options: Pick<RunnerProcessRuntimeFactoryOptions, "env" | "mcpConfigService">,
   agent: import("@soulstream/agent-profile-contract").AgentProfile,
-  runnerModuleRoot: string,
 ): RunnerRuntimeMcpConfig {
-  const profileServers = options.mcpConfigService
+  const resolvedMcpServers = options.mcpConfigService
     .resolveMcpProfile(agent)?.mcp_servers;
-  const resolvedMcpServers = appendReadkitMcpServer(
-    profileServers, options.env.SOUL_READKIT_MCP, join(runnerModuleRoot, "runner_entry.js"),
-  );
   return {
     internalMcpUrl: localInternalMcpUrl(
       options.env.MCP_INTERNAL_PORT,

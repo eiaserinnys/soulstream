@@ -23,7 +23,6 @@ import { RunnerParentOutbox } from "../../src/runner/runner_parent_outbox.js";
 import { createRunnerPhaseObservation } from
   "../../src/runner/runner_phase_observation.js";
 import type { Task } from "../../src/task/task_models.js";
-import * as readkitRg from "../../src/readkit/rg_path.js";
 
 describe("createRunnerProcessRuntimeFactory", () => {
   afterEach(() => {
@@ -715,36 +714,5 @@ describe("applyRunnerHostCall", () => {
       accepted: true,
       claudeBackgroundDelivery: delivery,
     });
-  });
-});
-
-describe("readkit runner spawn", () => {
-  it("adds readkit only for resolved profiles unless disabled", async () => {
-    const resolveRg = vi.spyOn(readkitRg, "hostReadkitRg").mockReturnValue("/host/bin/rg");
-    const capture = async (profile: unknown, setting?: string) => {
-      const spawn = vi.fn(async (_input: SpawnRunnerProcessInput) => { throw new Error("captured readkit spawn"); });
-      const factory = createRunnerProcessRuntimeFactory({
-        env: { ...runnerEnv(), SOUL_READKIT_MCP: setting },
-        logger: pino({ level: "silent" }), pumpMux: {} as never,
-        mcpConfigService: { resolveMcpProfile: vi.fn(() => profile) } as never,
-        releasePool: {
-          resolveCurrentRelease: vi.fn(async () => ({ releaseId: "sha", releaseRoot: "/releases/sha", runnerModuleRoot: "/releases/sha" })),
-          describe: vi.fn(), ensureRelease: vi.fn(async () => undefined),
-        },
-        buildChildProcessEnv: () => ({}), spawner: { adopt: vi.fn(), spawn },
-      });
-      const task = { agentSessionId: "readkit-spawn", prompt: "start", status: "initializing", createdAt: new Date(), lastEventId: 0, lastReadEventId: 0, interventionQueue: [] } as Task;
-      const agent = { id: "agent", name: "Agent", backend: "claude", workspace_dir: "/workspace" } as AgentProfile;
-      await expect(factory(task, agent, "claude").dispatcher.prepareSession("readkit-spawn")).rejects.toThrow("captured readkit spawn");
-      return spawn.mock.calls[0]![0] as { resolvedMcpServers?: unknown[] };
-    };
-    const existing = { type: "stdio", name: "other", command: "other" };
-    const enabled = await capture({ mcp_servers: [existing] });
-    expect(enabled.resolvedMcpServers).toEqual([existing, { type: "stdio", name: "readkit", command: process.execPath, args: ["/releases/sha/runner_entry.js", "--readkit-mcp", "--rg", "/host/bin/rg"] }]);
-    resolveRg.mockReturnValue(undefined);
-    expect((await capture({ mcp_servers: [existing] })).resolvedMcpServers).toEqual([existing, { type: "stdio", name: "readkit", command: process.execPath, args: ["/releases/sha/runner_entry.js", "--readkit-mcp"] }]);
-    expect((await capture(null)).resolvedMcpServers).toBeUndefined();
-    expect((await capture({ mcp_servers: [existing] }, "off")).resolvedMcpServers).toEqual([existing]);
-    resolveRg.mockRestore();
   });
 });

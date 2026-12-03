@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Logger } from "pino";
@@ -18,7 +18,6 @@ import type { McpConfigService, ResolvedMcpServer } from "../mcp_config_service.
 import { localInternalMcpUrl } from "../mcp/endpoint_paths.js";
 import { withFullSessionCredential } from "../runner/full_session_credential.js";
 import { runnerProcessPaths } from "../runner/runner_process_paths.js";
-import { appendReadkitMcpServer, resolveReadkitRunnerEntry } from "../readkit/mcp_config.js";
 import type { EngineFactory } from "../task/task_executor.js";
 import type { ModelCatalogConfig } from "@soulstream/model-catalog";
 
@@ -36,7 +35,7 @@ type EngineFactoryEnv = Pick<
   | "MCP_INTERNAL_PORT"
   | "MCP_PATH"
   | "SOUL_RUNNER_STATE_DIR"
-> & Partial<Pick<Env, "OPENCODE_CLI_PATH" | "SOUL_READKIT_MCP" | "SOUL_RUNNER_ARTIFACT_DIR">>;
+> & Partial<Pick<Env, "OPENCODE_CLI_PATH">>;
 
 export interface CreateEngineFactoryParams {
   env: EngineFactoryEnv;
@@ -76,13 +75,7 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
 
   return (agent, backendOverride, agentSessionId) => {
     const backend = backendOverride ?? agent.backend;
-    const profileServers = mcpConfigService.resolveMcpProfile(agent)?.mcp_servers;
-    const runnerEntry = profileServers && env.SOUL_READKIT_MCP !== "off"
-      ? resolveReadkitRunnerEntry(env.SOUL_RUNNER_ARTIFACT_DIR, import.meta.url)
-      : undefined;
-    const mcpServers = appendReadkitMcpServer(
-      profileServers, env.SOUL_READKIT_MCP, runnerEntry && existsSync(runnerEntry) ? runnerEntry : undefined,
-    );
+    const mcpServers = mcpConfigService.resolveMcpProfile(agent)?.mcp_servers;
     /**
      * in-process 경로는 restricted 판정에서 내려오지 않으므로 여기서 만드는
      * 엔진은 모두 full 세션이다. 러너 경로와 같은 변환 함수로 엔진에 넘기는
