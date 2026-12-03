@@ -102,7 +102,7 @@ function CardDeskRow({ card, selected, unread, dimmed, locale, onPress }: { card
   const node = card.assigneeAgent?.nodeId ?? card.nodeId;
   const model = card.assigneeAgent?.modelLabel ?? card.assigneeAgent?.modelPreset ?? card.modelPreset;
   return <Pressable testID={`card-desk-row-${card.id}`} accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}
-    style={[{ flexDirection: 'row', gap: t.uiSpacing.sm, paddingVertical: t.uiSpacing.sm, paddingHorizontal: t.uiSpacing.xs,
+    style={[{ minHeight: t.hitTarget.min, minWidth: t.hitTarget.min, flexDirection: 'row', gap: t.uiSpacing.sm, paddingVertical: t.uiSpacing.sm, paddingHorizontal: t.uiSpacing.xs,
       borderRadius: t.foundation.radius.floor, backgroundColor: selected ? t.colors.accentTint : 'transparent' }, dimmed && todayCardStyles(t).disabled]}>
     <View style={{ position: 'relative' }}>{portraitUri ? <RemoteImage source={resolveRemoteImageSource(portraitUri, serverUrl, jwt)} fallback={fallback} style={avatarStyle} /> : fallback}
       {unread ? <CardUnreadDot testID={`card-desk-unread-${card.id}`} /> : null}</View>

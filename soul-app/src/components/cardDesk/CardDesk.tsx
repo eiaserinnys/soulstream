@@ -56,7 +56,7 @@ export function CardDesk({ cards, unreadIds, selectedCardId, onSelect, onMarkAll
     {column ? <View testID="card-desk-rail" style={{ width: createSessionVisualRoles(t).chat.attachment.userMaxWidth }}>{list}</View> : null}
     <View style={{ flex: 1, minWidth: 0 }} accessibilityElementsHidden={open} importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}>{children(leading)}</View>
     {open && !column ? <View testID="card-desk-drawer" ref={drawer} style={StyleSheet.absoluteFill} accessibilityViewIsModal onAccessibilityEscape={close}>
-      <Pressable accessibilityRole="button" accessibilityLabel={translate('ui:common.close')} onPress={close} style={[StyleSheet.absoluteFill, { backgroundColor: FOLDER_WORKSPACE_BACKDROP_COLOR }]} />
+      <Pressable accessibilityRole="button" accessibilityLabel={translate('ui:common.close')} onPress={close} style={[StyleSheet.absoluteFill, { minHeight: t.hitTarget.min, minWidth: t.hitTarget.min, backgroundColor: FOLDER_WORKSPACE_BACKDROP_COLOR }]} />
       <Animated.View style={{ width: '82%', height: '100%', transform: [{ translateX: slide }] }}>{list}</Animated.View>
     </View> : null}
   </View>;
