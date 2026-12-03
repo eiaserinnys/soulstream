@@ -47,6 +47,46 @@ ACTIVE = """() => {
 }"""
 
 
+DESK_COLUMNS = """() => {
+  const box = element => element.getBoundingClientRect();
+  const lines = elements => new Set([...elements].map(element => Math.round(box(element).top + box(element).height / 2))).size;
+  const detail = document.querySelector('[data-testid="card-detail"]');
+  const title = detail.querySelector('h1');
+  const chip = title.querySelector('[data-slot="status-chip"]');
+  const owner = chip.closest('button') || chip;
+  const c = box(chip);
+  const covering = [...detail.querySelectorAll('button')].filter(button => button !== owner).filter(button => {
+    const b = box(button);
+    return b.left < c.right - 0.5 && b.right > c.left + 0.5 && b.top < c.bottom - 0.5 && b.bottom > c.top + 0.5;
+  }).map(button => button.getAttribute('aria-label') || button.textContent.trim());
+  const rail = box(document.querySelector('[data-testid="v3-card-rail"]'));
+  const divider = box(document.querySelector('[data-testid="v3-card-workspace-left-divider"]'));
+  const pane = box(detail);
+  return {
+    detail: Math.round(pane.width), title: [title.scrollHeight, title.clientHeight], covering,
+    chipShown: [c.left + 2, c.right - 2].every(x => owner.contains(document.elementFromPoint(x, c.top + c.height / 2))),
+    tabLines: lines(detail.querySelectorAll('[role="tab"]')),
+    decideLines: lines(detail.querySelectorAll('[data-testid="card-decide-bar"] button')),
+    page: [document.documentElement.scrollWidth, innerWidth], margins: [Math.round(rail.left), Math.round(innerWidth - pane.right)],
+    beside: rail.right <= pane.left, divider: [Math.round(divider.left), Math.round(divider.right)],
+  };
+}"""
+
+
+def assert_desk_columns(page, ctx):
+    page.wait_for_timeout(300)
+    seen = page.evaluate(DESK_COLUMNS)
+    note(ctx, **seen)
+    assert seen["title"][0] <= seen["title"][1], ("제목 말줄임", seen)
+    assert not seen["covering"] and seen["chipShown"], ("상태 칩 가림", seen)
+    assert seen["tabLines"] == 1 and seen["decideLines"] == 1, ("탭이나 결재 단추 줄바꿈", seen)
+    assert seen["page"][0] <= seen["page"][1] and seen["beside"], ("가로 넘침", seen)
+    assert seen["divider"][0] >= 0 and seen["divider"][1] <= seen["page"][1], ("폭 손잡이", seen)
+    # 시트가 창을 채우는 820에서만 좌우 여백을 맞춘다. 더 넓으면 1440과 같이 오른쪽에 붙는다.
+    if ctx["width"] == 820:
+        assert abs(seen["margins"][0] - seen["margins"][1]) <= 8, ("바깥 여백", seen)
+
+
 def height_for(width):
     return 844 if width <= 640 else 900
 

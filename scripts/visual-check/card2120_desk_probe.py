@@ -14,7 +14,7 @@ from playwright.sync_api import expect
 from card2120_desk_fixtures import LONG_NOW, LONG_TITLE, desk_cards
 from card2120_desk_ops import (detail_loading, focus_after_press, inline_layers, list_error, list_retry, narrow_dashboard, narrow_detail,
                                narrow_drawer, narrow_list, tab_and_escape, window_resize)
-from card2120_desk_page import (UNREAD, detail, drawer, note, notice, open_dashboard, open_from_notice, open_pas,
+from card2120_desk_page import (UNREAD, assert_desk_columns, detail, drawer, note, notice, open_dashboard, open_from_list, open_from_notice, open_pas,
                                 open_task_list, rail, resize, row, settled, task_list, toggle, unread_rows)
 from settings_i18n import start_vite
 
@@ -129,6 +129,15 @@ def desk_from_notice(page, ctx):
     assert parts[0]["x"] + parts[0]["width"] <= parts[1]["x"], parts
     assert parts[1]["y"] + parts[1]["height"] <= parts[2]["y"] + 0.5 and parts[2]["y"] + parts[2]["height"] <= parts[3]["y"] + 0.5, parts
     page.wait_for_timeout(200)
+    if ctx["width"] >= 820:
+        assert_desk_columns(page, ctx)
+
+
+def desk_from_list(page, ctx):
+    open_pas(page, ctx)
+    open_from_list(page, "desk-2120")
+    expect(row(page, "desk-2120")).to_have_attribute("aria-current", "true")
+    assert_desk_columns(page, ctx)
 
 
 def dashboard_detail(page, ctx):
@@ -150,7 +159,8 @@ def scenario(probe):
     state("notice-worst", notice_worst, [1180])
     state("tasklist-dots", tasklist_dots, [1440], TASK_LIST)
     state("tasklist-dots-sheet", tasklist_dots, [390], TASK_LIST + TASK_SHEET)
-    state("desk-from-notice", desk_from_notice, [1440, 1100, 820], COVERED + CARD_DETAIL)
+    state("desk-from-notice", desk_from_notice, [1440, 1100, 1024, 960, 900, 820], COVERED + CARD_DETAIL)
+    state("desk-from-list", desk_from_list, [820, 1024], COVERED + CARD_DETAIL)
     state("desk-from-notice-drawer", desk_from_notice, [390], COVERED + DRAWER + CARD_DETAIL)
     state("dashboard-detail", dashboard_detail, [1440, 390], COVERED + CARD_DETAIL)
     state("op14-focus", focus_after_press, [1440], TASK_LIST)
