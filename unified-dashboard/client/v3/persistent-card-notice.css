@@ -9,6 +9,6 @@
 .persistent-card-notice-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--v3-type-body) var(--v3-font-family); }
 .persistent-card-notice-change { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--v3-text-secondary); font: var(--v3-type-body) var(--v3-font-family); }
 .persistent-card-notice-text { color: var(--v3-text-secondary); font: var(--v3-type-body) var(--v3-font-family); }
-.persistent-card-notice-hint { color: var(--v3-text-tertiary); font: var(--v3-type-meta) var(--v3-font-family); }
+.persistent-card-notice-hint { color: var(--v3-text-secondary); font: var(--v3-type-meta) var(--v3-font-family); }
 .persistent-card-notice-tail { position: absolute; left: var(--persistent-card-notice-tail-left); top: 100%; width: var(--v3-space-4); height: var(--v3-space-4); background: var(--persistent-card-notice-surface); border-right: 1px solid var(--persistent-session-line); border-bottom: 1px solid var(--persistent-session-line); transform: translate(-50%, -50%) skewX(-45deg) rotate(45deg); pointer-events: none; }
 .persistent-card-notice-tail[data-direction="right"] { transform: translate(-50%, -50%) skewX(45deg) rotate(45deg); }

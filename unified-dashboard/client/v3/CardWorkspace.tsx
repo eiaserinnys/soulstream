@@ -78,11 +78,14 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
  const [workspaceWidth,setWorkspaceWidth]=useState(0);
  const [layout,setLayout]=useState<CardWorkspaceLayout|null>(readV3CardWorkspaceLayout);
  const [host,setHost]=useState<Element|null>(null);
+ const [opener]=useState(()=>document.activeElement as HTMLElement|null);
  useLayoutEffect(()=>{
-  const focus=document.activeElement as HTMLElement|null;
-  // Mount after the board portal in the same shell and existing overlay layer.
   setHost(workspace.current?.closest('.v3-shell')??null);
-  return ()=>{if(focus?.isConnected)focus.focus({preventScroll:true});};
+  return ()=>{
+   if(!opener?.isConnected)return;
+   opener.focus({preventScroll:true});
+   if(document.activeElement!==opener)queueMicrotask(()=>{if(document.activeElement===document.body)opener.focus({preventScroll:true});});
+  };
  },[]);
  useLayoutEffect(()=>{workspace.current?.querySelector<HTMLButtonElement>("[data-card-close]")?.focus({preventScroll:true});},[host]);
  useLayoutEffect(()=>{

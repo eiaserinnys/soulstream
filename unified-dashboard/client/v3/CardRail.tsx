@@ -15,6 +15,8 @@ export interface CardListControl {
   cards: readonly CardRow[];
   unreadIds: ReadonlySet<string>;
   selectedCardId: string;
+  error?: string | null;
+  onRetry?(): void;
   onOpenCard(cardId: string): void;
   onMarkSeen(cardId: string): void;
   onMarkAllSeen(): void;
@@ -51,7 +53,7 @@ function readCollapsed(): CardRailGroupKey[] {
   return ["archived"];
 }
 
-export function CardRail({ cards, unreadIds, selectedCardId, onOpenCard, onMarkAllSeen, surface = "column" }: CardListControl & { surface?: "column" | "drawer" }) {
+export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onOpenCard, onMarkAllSeen, surface = "column" }: CardListControl & { surface?: "column" | "drawer" }) {
   const { t, i18n } = useTranslation();
   const root = useRef<HTMLElement>(null);
   const column = surface === "column";
@@ -65,6 +67,12 @@ export function CardRail({ cards, unreadIds, selectedCardId, onOpenCard, onMarkA
     const key = groupCardRail(cards).find(group => group.cards.some(card => card.id === selectedCardId))?.key;
     if (key) setCollapsed(current => current.includes(key) ? current.filter(item => item !== key) : current);
   }, [selectedCardId]);
+  const retried = useRef(false);
+  useLayoutEffect(() => {
+    if (error || !retried.current) return;
+    retried.current = false;
+    if (document.activeElement === document.body) focusCardRail(root.current?.querySelector<HTMLElement>(".v3-card-rail-groups") ?? null);
+  }, [error]);
   const numbers = new Intl.NumberFormat(i18n.language);
   return <section ref={root} className={column ? "v3-card-rail border border-glass-border glass-strong glass-chrome lg-rim" : "v3-card-rail v3-card-rail--drawer border border-glass-border"}
     data-liquid-glass-webgl={webglActive ? "true" : undefined} data-testid="v3-card-rail" aria-label={t("cards.rail.title")}>
@@ -76,7 +84,10 @@ export function CardRail({ cards, unreadIds, selectedCardId, onOpenCard, onMarkA
     </div>
     <ScrollArea className="v3-card-rail-scroll">
       <div className="v3-card-rail-groups">
-        {groupCardRail(cards).map(group => {
+        {error ? <div className="v3-persistent-task-list-error" role="alert">
+          <span className="v3-card-error">{t("persistent.tasks.loadError")}</span>
+          {onRetry ? <Button size="sm" variant="outline" className="v3-persistent-task-paper-button" onClick={() => { retried.current = true; onRetry(); }}>{t("persistent.retry")}</Button> : null}
+        </div> : groupCardRail(cards).map(group => {
           const collapsible = group.key === "waiting" || group.key === "archived";
           const expanded = !collapsed.includes(group.key) || !collapsible;
           const label = t(`cards.rail.groups.${group.key}`);
@@ -111,8 +122,8 @@ function CardRailRow({ card, selected, unread, dimmed, onOpen }: { card: CardRow
   const node = card.assigneeAgent?.nodeId ?? card.nodeId;
   const model = card.assigneeAgent?.modelLabel ?? card.modelPreset;
   const situation = cardRailSituation(card, t, i18n.language);
-  return <button type="button" className={`v3-card-rail-row outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring${dimmed ? " opacity-60" : ""}`}
-    data-card-id={card.id} aria-current={selected ? "true" : undefined} aria-label={t("cards.openNamedCard", { title: card.title })} aria-describedby={unread ? unreadId : undefined} onClick={onOpen}>
+  return <button type="button" className="v3-card-rail-row outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    data-card-id={card.id} data-dimmed={dimmed ? "true" : undefined} aria-current={selected ? "true" : undefined} aria-label={t("cards.openNamedCard", { title: card.title })} aria-describedby={unread ? unreadId : undefined} onClick={onOpen}>
     <span className="v3-card-rail-avatar">
       <ProfileAvatar role="assistant" shape="circle" hasPortrait={Boolean(portrait)} portraitUrl={portrait} fallbackEmoji={card.assigneeKind === "human" ? "👤" : "🤖"} />
       {unread ? <span id={unreadId} className="v3-card-unread-dot" role="img" aria-label={t("persistent.rail.unread")} /> : null}

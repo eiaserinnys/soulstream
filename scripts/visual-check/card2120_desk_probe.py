@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""카드 #2120 화면 프로브: PAS 알림 말풍선, 카드 작업대, 대시보드 카드 상세.
+
+python3 "$AGENT_COMMON_FILES_DIR/skills/screen-probe/screen_probe.py" run scripts/visual-check/card2120_desk_probe.py --out <폴더>
+"""
+from __future__ import annotations
+
+import atexit
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from playwright.sync_api import expect
+from card2120_desk_fixtures import LONG_NOW, LONG_TITLE, desk_cards
+from card2120_desk_ops import (focus_after_press, inline_layers, list_error, list_retry, narrow_dashboard, narrow_detail,
+                               narrow_drawer, narrow_list, tab_and_escape, window_resize)
+from card2120_desk_page import (UNREAD, detail, drawer, note, notice, open_dashboard, open_from_notice, open_pas,
+                                open_task_list, rail, resize, row, settled, task_list, toggle, unread_rows)
+from settings_i18n import start_vite
+
+THEMES = ["light", "dark"]
+NOTICE_WIDTHS = [1179, 1180, 1440, 1920]
+# 작업대가 열리면 뒤의 PAS 화면과 대시보드는 막(scrim) 밑에 놓인다. 감사는 막 밑의 글과 단추를 겹침과 낮은 대비로 센다.
+BEHIND = ".v3-shell > :not(.v3-workspace-scrim):not(:has(.v3-workspace-scrim))"
+COVERED = tuple({"rule": rule, "selector": f"{BEHIND}, {BEHIND} *", "why": "의도한 덮음: 작업대 막 밑의 바깥 화면"}
+                for rule in ("overlap", "contrast"))
+def contrast(why, *selectors):
+    return tuple({"rule": "contrast", "selector": f"{item}, {item} *", "why": why} for item in selectors)
+
+
+# 아래 둘은 main에도 있는 공용 색이고, 이 단위는 오른쪽 한 줄 목록의 모양과 packages/soul-ui를 바꾸지 않는다.
+TASK_LIST = contrast("대상 밖 기존 결함: 오른쪽 한 줄 목록의 묶음 개수와 카드 번호의 흐린 글자(목록 모양은 바꾸지 않음)",
+                     ".v3-persistent-task-group-count", ".v3-card-summary-number-slot")
+CHIPS = contrast("대상 밖 기존 결함: packages/soul-ui 공용 StatusChip의 상태 색 글자", '[data-slot="status-chip"]')
+TASK_SHEET = ({"rule": "overlap", "selector": ".persistent-session-main, .persistent-session-main *",
+               "why": "의도한 덮음: 좁은 폭의 작업 목록은 대화창 위를 덮는 판"},)
+DRAWER = tuple({"rule": rule, "selector": ".v3-card-workspace-pair > :not(.v3-card-rail-drawer-layer), "
+                ".v3-card-workspace-pair > :not(.v3-card-rail-drawer-layer) *", "why": "의도한 덮음: 카드 목록 서랍 밑의 카드 상세"}
+               for rule in ("overlap", "contrast"))
+CARD_DETAIL = (CHIPS
+    + contrast("대상 밖 기존 결함: 공용 카드 상세 탭의 고르지 않은 탭 글자", ".v3-card-detail-tabs")
+    + contrast("대상 밖 기존 결함: 작업 이력 말풍선과 시각의 기존 채팅 색", ".v3-card-timeline")
+    + contrast("대상 밖 기존 결함: 확인 항목 번호의 기존 흐린 글자", ".v3-card-check-item-number")
+    + contrast("대상 밖 기존 결함: packages/soul-ui 공용 Button 기본 변형(파란 바탕 흰 글)", '.v3-card-decide-row > [data-slot="button"]:first-child'))
+FAILED_LIST = ({"rule": "console-error", "selector": "console", "why": "의도한 목록 503 응답의 브라우저 기록"},)
+
+
+def stop(process):
+    process.terminate()
+    process.wait(timeout=20)
+
+
+def assert_notice(page, ctx, text):
+    if ctx["width"] < 1180:
+        expect(notice(page)).to_have_count(0)
+        note(ctx, notice="없음")
+        return
+    expect(notice(page)).to_contain_text(text)
+    page.wait_for_timeout(300)
+    box = notice(page).bounding_box()
+    main = page.locator(".persistent-session-main").bounding_box()
+    header = page.locator(".persistent-session-header").bounding_box()
+    assert box["x"] >= 0 and box["x"] + box["width"] <= main["x"], (box, main)
+    assert box["y"] >= header["y"] + header["height"], (box, header)
+    note(ctx, notice=box, main=main, gap=main["x"] - box["x"] - box["width"])
+
+
+def notice_unread(page, ctx):
+    open_pas(page, ctx)
+    assert_notice(page, ctx, "새 변경 3건")
+
+
+def notice_seen(page, ctx):
+    open_pas(page, ctx, unread=())
+    assert_notice(page, ctx, "새 변경 없음")
+
+
+def notice_empty(page, ctx):
+    open_pas(page, ctx, cards=[])
+    assert_notice(page, ctx, "작업대에 카드가 없습니다.")
+    if ctx["width"] >= 1180:
+        expect(notice(page)).to_be_disabled()
+
+
+def notice_worst(page, ctx):
+    open_pas(page, ctx, cards=desk_cards(LONG_TITLE, LONG_NOW))
+    assert_notice(page, ctx, "새 변경 3건")
+    lines = notice(page).evaluate("""element => ['.persistent-card-notice-title', '.persistent-card-notice-change'].map(name => {
+      const text = element.querySelector(name);
+      return {rows: Math.round(text.clientHeight / parseFloat(getComputedStyle(text).lineHeight)), width: text.clientWidth,
+        inside: text.getBoundingClientRect().bottom <= element.getBoundingClientRect().bottom};
+    })""")
+    assert [line["rows"] for line in lines] == [1, 2] and all(line["inside"] and line["width"] > 200 for line in lines), lines
+
+
+def tasklist_dots(page, ctx):
+    open_pas(page, ctx)
+    open_task_list(page)
+    expect(task_list(page).locator(".v3-card-unread-dot")).to_have_count(3)
+    assert unread_rows(task_list(page)) == sorted(UNREAD)
+    heights = task_list(page).locator("[data-card-id]").evaluate_all("rows => rows.map(row => row.getBoundingClientRect().height)")
+    assert max(heights) <= 44, heights
+    if ctx["width"] >= 1180:
+        main = page.locator(".persistent-session-main").bounding_box()
+        assert main["x"] + main["width"] <= task_list(page).bounding_box()["x"], main
+
+
+def desk_from_notice(page, ctx):
+    open_pas(page, ctx, width=1440)
+    open_task_list(page)
+    assert unread_rows(task_list(page)) == sorted(UNREAD)
+    open_from_notice(page)
+    resize(page, ctx["width"])
+    settled(page)
+    expect(detail(page).get_by_role("heading", level=1)).to_contain_text("카드 상태 알림 말풍선 정리")
+    expect(detail(page).get_by_test_id("card-now-panel")).to_have_count(0)
+    if ctx["width"] < 820:
+        expect(rail(page)).to_have_count(0)
+        expect(toggle(page).locator(".v3-card-unread-dot")).to_be_visible()
+        toggle(page).click()
+        expect(drawer(page)).to_be_visible()
+    expect(row(page, "desk-2120")).to_have_attribute("aria-current", "true")
+    assert unread_rows(rail(page)) == sorted(UNREAD)
+    current = row(page, "desk-2120")
+    for text in ("#2120", "검수 대기", "이 모양으로 확정할까요?", "eiaserinnys"):
+        expect(current).to_contain_text(text)
+    parts = [current.locator(name).bounding_box() for name in
+             (".v3-card-rail-avatar", ".v3-card-rail-heading", ".v3-card-rail-now", ".v3-card-rail-chips")]
+    assert parts[0]["x"] + parts[0]["width"] <= parts[1]["x"], parts
+    assert parts[1]["y"] + parts[1]["height"] <= parts[2]["y"] + 0.5 and parts[2]["y"] + parts[2]["height"] <= parts[3]["y"] + 0.5, parts
+    page.wait_for_timeout(200)
+
+
+def dashboard_detail(page, ctx):
+    open_dashboard(page, ctx, desk_cards())
+
+
+def scenario(probe):
+    process, base = start_vite()
+    atexit.register(stop, process)
+    probe.base_url = probe.base_url or base
+    probe.context_options(locale="ko-KR", timezone_id="Asia/Seoul", reduced_motion="reduce")
+
+    def state(name, fn, widths, allow=()):
+        probe.state(name, fn, widths=widths, themes=THEMES, allow=allow)
+
+    state("notice-unread", notice_unread, NOTICE_WIDTHS)
+    state("notice-seen", notice_seen, NOTICE_WIDTHS)
+    state("notice-empty", notice_empty, NOTICE_WIDTHS)
+    state("notice-worst", notice_worst, [1180])
+    state("tasklist-dots", tasklist_dots, [1440], TASK_LIST)
+    state("tasklist-dots-sheet", tasklist_dots, [390], TASK_LIST + TASK_SHEET)
+    state("desk-from-notice", desk_from_notice, [1440, 1100, 820], COVERED + CARD_DETAIL)
+    state("desk-from-notice-drawer", desk_from_notice, [390], COVERED + DRAWER + CARD_DETAIL)
+    state("dashboard-detail", dashboard_detail, [1440, 390], COVERED + CARD_DETAIL)
+    state("op14-focus", focus_after_press, [1440], TASK_LIST)
+    state("op15-tab-esc", tab_and_escape, [1440])
+    state("op15-tab-esc-drawer", tab_and_escape, [390], TASK_LIST + TASK_SHEET)
+    state("op15-layers", inline_layers, [1440], COVERED + CARD_DETAIL)
+    state("op16-tasklist", narrow_list, [360], TASK_LIST + TASK_SHEET)
+    state("op16-drawer", narrow_drawer, [360], COVERED + DRAWER + CHIPS)
+    state("op16-detail", narrow_detail, [360], COVERED + CARD_DETAIL)
+    state("op16-dashboard", narrow_dashboard, [360], COVERED + CARD_DETAIL)
+    state("op17-list-error", list_error, [1440], COVERED + CARD_DETAIL + FAILED_LIST)
+    state("op17-list-error-drawer", list_error, [390], COVERED + DRAWER + CARD_DETAIL + FAILED_LIST)
+    state("op17-list-retry", list_retry, [1440], COVERED + CARD_DETAIL + FAILED_LIST)
+    state("op17-list-retry-drawer", list_retry, [390], COVERED + DRAWER + CARD_DETAIL + FAILED_LIST)
+    state("op18-resize", window_resize, [1440], COVERED + CARD_DETAIL)

@@ -392,7 +392,7 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
       <PersistentSessionWeeklyUsage {...usageSummary} onRetry={usageSummary.retry} onNextNode={nextWeeklyUsageNode}/>
     </div>}
     {chatReady && !error && <>
-      {selectedCardId && <CardWorkspace cardId={selectedCardId} cardList={{ cards: membership.cards, unreadIds, selectedCardId, onOpenCard: openTaskCard, onMarkSeen: markSeen, onMarkAllSeen: markAllSeen }} initialSessionId={overlaySessionId} folders={folders ?? []} onClose={closeCardWorkspace} onCloseChat={() => setMobileTab('today')} onOpenSession={selectOverlaySession}
+      {selectedCardId && <CardWorkspace cardId={selectedCardId} cardList={{ cards: membership.cards, unreadIds, selectedCardId, error: membership.error, onRetry: membership.retry, onOpenCard: openTaskCard, onMarkSeen: markSeen, onMarkAllSeen: markAllSeen }} initialSessionId={overlaySessionId} folders={folders ?? []} onClose={closeCardWorkspace} onCloseChat={() => setMobileTab('today')} onOpenSession={selectOverlaySession}
         mobileMode={mobileMode} mobileTab={mobileTab} activeSession={overlayActiveSession} storeScope={overlaySessionId === sessionId ? undefined : overlayStoreScope ?? undefined} onSessionChange={continueOverlaySession}
         chatInputDisabled={overlayChatInputDisabled} fileUploadUrl={!overlayChatInputDisabled && overlayNodeId ? `/api/attachments/sessions?nodeId=${encodeURIComponent(overlayNodeId)}` : undefined}
         historyEnabled={Boolean(overlaySessionId && overlaySessionId !== sessionId && overlayStream.synchronizedSessionKey === overlaySessionId)} loadDisplaySettings={overlaySessionId !== sessionId}
