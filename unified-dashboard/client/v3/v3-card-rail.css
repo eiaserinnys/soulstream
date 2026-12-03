@@ -24,6 +24,7 @@
 span.v3-card-rail-group-head { border: thin solid transparent; }
 .v3-card-rail-group-count { color: var(--v3-text-tertiary); font-variant-numeric: tabular-nums; }
 .v3-card-rail-group-head > svg { flex: none; margin-inline-start: auto; }
+.v3-card-rail-group-head > .v3-card-unread-dot { position: static; flex: none; box-shadow: none; }
 
 .v3-card-rail-row { --ring: var(--muted-foreground); display: flex; width: 100%; min-width: 0; flex: none; align-items: flex-start; gap: var(--v3-space-3); padding: var(--v3-space-2); border: thin solid transparent; border-radius: var(--radius-floor); color: var(--v3-text-primary); background: transparent; text-align: start; cursor: pointer; }
 .v3-card-rail-row:hover { background: color-mix(in srgb, var(--muted) 72%, transparent); }

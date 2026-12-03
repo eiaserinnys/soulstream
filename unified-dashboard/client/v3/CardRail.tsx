@@ -61,6 +61,10 @@ export function CardRail({ cards, unreadIds, selectedCardId, onOpenCard, onMarkA
     try { window.localStorage.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify({ collapsed })); }
     catch { return; }
   }, [collapsed]);
+  useLayoutEffect(() => {
+    const key = groupCardRail(cards).find(group => group.cards.some(card => card.id === selectedCardId))?.key;
+    if (key) setCollapsed(current => current.includes(key) ? current.filter(item => item !== key) : current);
+  }, [selectedCardId]);
   const numbers = new Intl.NumberFormat(i18n.language);
   return <section ref={root} className={column ? "v3-card-rail border border-glass-border glass-strong glass-chrome lg-rim" : "v3-card-rail v3-card-rail--drawer border border-glass-border"}
     data-liquid-glass-webgl={webglActive ? "true" : undefined} data-testid="v3-card-rail" aria-label={t("cards.rail.title")}>
@@ -80,7 +84,7 @@ export function CardRail({ cards, unreadIds, selectedCardId, onOpenCard, onMarkA
           return <section key={group.key} className="v3-card-rail-group" data-rail-group={group.key} aria-label={label}>
             <h3>{collapsible
               ? <Button variant="ghost" className="v3-card-rail-group-head" aria-expanded={expanded} onClick={() => setCollapsed(current => expanded ? [...current, group.key] : current.filter(key => key !== group.key))}>
-                {heading}<DisclosureActionIcon expanded={expanded} className="h-4 w-4" />
+                {heading}{!expanded && group.cards.some(card => unreadIds.has(card.id)) ? <span className="v3-card-unread-dot" role="img" aria-label={t("persistent.rail.unread")} /> : null}<DisclosureActionIcon expanded={expanded} className="h-4 w-4" />
               </Button>
               : <span className="v3-card-rail-group-head">{heading}</span>}</h3>
             {expanded ? group.cards.map(card => <CardRailRow key={card.id} card={card} selected={card.id === selectedCardId} unread={unreadIds.has(card.id)}

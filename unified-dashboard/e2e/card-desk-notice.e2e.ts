@@ -15,6 +15,8 @@ const taskList = (page: Page) => page.getByTestId("persistent-session-task-list"
 const workspace = (page: Page) => page.getByTestId("v3-card-workspace");
 const rail = (page: Page) => page.getByTestId("v3-card-rail");
 const railRow = (page: Page, id: string) => rail(page).locator(`[data-card-id="${id}"]`);
+const archivedHead = (page: Page) => rail(page).getByRole("button", { name: /보관 및 처리됨/ });
+const unreadMark = (page: Page) => archivedHead(page).getByRole("img", { name: "미확인" });
 const detailTitle = (page: Page) => page.getByTestId("card-detail").getByRole("heading", { level: 1 });
 
 async function capture(page: Page, name: string, width: number, theme: string) {
@@ -31,7 +33,7 @@ async function openedSheet(page: Page) {
 
 test("the bubble counts every unread desk card and opens the first one without reading it", async ({ page }) => {
   await installPasRail(page, "light", { width: 1440, height: 900 }, { cards: [...railCards, done], unread: { seen: { "rail-review": railNow.toISOString() } } });
-  for (const text of ["새 변경 9건", "30분 전", "#411 목록 확인 카드 411", `상태가 「완료」로 바뀌었습니다. ${done.now!.text}`, "누르면 작업대로 이동해 변경 카드에 빨간 점을 표시합니다"]) {
+  for (const text of ["새 변경 9건", "30분 전", "#411 목록 확인 카드 411", `「완료」 상태가 되었습니다. ${done.now!.text}`, "누르면 작업대로 이동해 변경 카드에 빨간 점을 표시합니다"]) {
     await expect(notice(page)).toContainText(text);
   }
   await expect(taskList(page).locator('[data-card-id="rail-done"]')).toHaveCount(0);
@@ -40,7 +42,9 @@ test("the bubble counts every unread desk card and opens the first one without r
   await openedSheet(page);
   await expect(detailTitle(page)).toContainText("목록 확인 카드 402");
   await expect(railRow(page, "rail-question")).toHaveAttribute("aria-current", "true");
-  await rail(page).getByRole("button", { name: /보관 및 처리됨/ }).click();
+  await expect(unreadMark(page)).toBeVisible();
+  await archivedHead(page).click();
+  await expect(unreadMark(page)).toHaveCount(0);
   await expect(rail(page).getByRole("region", { name: "보관 및 처리됨" }).locator('[data-card-id="rail-done"]')).toBeVisible();
   await expect(railRow(page, "rail-question").locator(".v3-card-unread-dot")).toBeVisible();
   await expect(rail(page).locator(".v3-card-unread-dot")).toHaveCount(9);
@@ -56,6 +60,24 @@ test("the bubble counts every unread desk card and opens the first one without r
   await page.keyboard.press("Enter");
   await openedSheet(page);
   await expect(detailTitle(page)).toContainText("목록 확인 카드 403");
+});
+
+test("a card the bubble opens inside a folded group unfolds it and stays folded when folded again", async ({ page }) => {
+  const baseline = new Date(railNow.getTime() - 45 * 60_000).toISOString();
+  await installPasRail(page, "light", { width: 1440, height: 900 }, { cards: [...railCards, done], unread: { baseline } });
+  await expect(notice(page)).toContainText("새 변경 1건");
+  await notice(page).click();
+  await openedSheet(page);
+  await expect(archivedHead(page)).toHaveAttribute("aria-expanded", "true");
+  await expect(railRow(page, "rail-done")).toBeVisible();
+  await expect(railRow(page, "rail-done")).toHaveAttribute("aria-current", "true");
+  await expect(railRow(page, "rail-done").locator(".v3-card-unread-dot")).toBeVisible();
+  await expect(unreadMark(page)).toHaveCount(0);
+  await archivedHead(page).click();
+  await expect(archivedHead(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(railRow(page, "rail-done")).toHaveCount(0);
+  await expect(unreadMark(page)).toBeVisible();
+  await capture(page, "notice-folded", 1440, "light");
 });
 
 test("the bubble says nothing changed and still opens the first desk card", async ({ page }) => {
