@@ -290,6 +290,21 @@ presets:
     label: Gemini - 4 Neon
     backend: antigravity
     model: gemini-4-neon
+    persistent_decision:
+      # First-call observations across antigravity gemini-4-neon same-generation turns (n=1,066 across 47 sessions, incl. PAS n=502),
+      # 2026-11-24 04:35 UTC through 2026-12-02 20:09 UTC, from Soulstream PostgreSQL events.
+      # Entries are [upper idle bound, cached input, total input, sample count].
+      first_call_cache_bins:
+        - [60, 31016634, 32205945, 212]
+        - [180, 36112483, 37981567, 183]
+        - [240, 13379691, 14794413, 74]
+        - [300, 12128447, 13044746, 62]
+        - [600, 40373930, 45204967, 215]
+        - [900, 15971077, 19214147, 97]
+        - [1800, 18221054, 20913953, 105]
+        - [3300, 8852969, 11534417, 47]
+        - [3600, 627021, 768882, 5]
+        - [.inf, 4268324, 14156198, 66]
     supported_efforts: [low, medium, high, xhigh]
     default_effort: high
     trusted_execution: true
