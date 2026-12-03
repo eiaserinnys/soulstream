@@ -92,7 +92,8 @@ const itemId = z.number().int().positive();
 const itemEvidence = cardEvidenceSchema;
 const reviewReport = z.string().refine(value => value.trim().length > 0 && [...value.trim()].length <= 2000)
   .describe("일을 마친 결과 보고. 카드 커멘트로 남는다. 2000자까지");
-const reviewInput = { ...scope, ask:z.string().describe("사용자가 볼 것 한 줄. 60자까지, 식별자 없이").optional(), report:reviewReport };
+const knownCardVersion = z.number().int().positive().optional().describe("알면 넣는다. 지금 판과 다르면 CARD_VERSION_CONFLICT");
+const reviewInput = { ...scope, ask:z.string().describe("사용자가 볼 것 한 줄. 60자까지, 식별자 없이").optional(), report:reviewReport, expected_version:knownCardVersion };
 
 export const cardTools = {
   ...cardMaintenanceTools,
@@ -133,7 +134,7 @@ export const cardTools = {
       cursors: z.record(z.string(), id).optional(), since: id.optional() },
   }, audience: "all" },
   update_card_brief: { name: "update_card_brief", config: {
-    description: "다음 세션이 이어받을 담당 카드의 인계 요약을 고쳐 씁니다. 진행의 자세한 기록은 add_card_note에 씁니다. 다른 세션이 담당인 카드에는 담당 세션만 씁니다.", inputSchema: { ...scope, brief: z.string() },
+    description: "다음 세션이 이어받을 담당 카드의 인계 요약을 고쳐 씁니다. 진행의 자세한 기록은 add_card_note에 씁니다. 다른 세션이 담당인 카드에는 담당 세션만 씁니다.", inputSchema: { ...scope, brief: z.string(), expected_version: knownCardVersion },
   }, audience: "all" },
   add_card_report: { name: "add_card_report", config: {
     description: "확인 항목이 없는 옛 카드에 보고를 추가합니다. 확인 항목이 있는 카드의 결과는 report_card_item에 답니다.",
@@ -189,11 +190,11 @@ export const cardTools = {
   }, audience: "internal" },
   report_card_item: { name: "report_card_item", config: {
     description: "담당 항목을 doing, done, dropped로 알립니다. 끝나거나 빼면 result에 결과나 까닭 한 줄(80자까지)을 쓰고 evidence에 캡처와 링크를 넷까지 답니다(설명 40자까지). 못 본 것은 caveat(60자까지)에 적습니다. 사용자가 확인한 항목을 고칠 때는 reopen_reason(80자까지)이 필요합니다. 커밋, 경로, URL 같은 식별자는 노트에 적습니다.",
-    inputSchema: { ...scope,item_id:itemId,state:z.enum(["doing","done","dropped"]),result:z.string().optional(),evidence:z.array(itemEvidence).optional(),caveat:z.string().optional(),reopen_reason:z.string().optional(),check:cardCheckSchema.optional(),verdict:cardVerdictSchema.optional() },
+    inputSchema: { ...scope,item_id:itemId,state:z.enum(["doing","done","dropped"]),result:z.string().optional(),evidence:z.array(itemEvidence).optional(),caveat:z.string().optional(),reopen_reason:z.string().optional(),check:cardCheckSchema.optional(),verdict:cardVerdictSchema.optional(),expected_version:knownCardVersion },
   }, audience: "internal" },
   update_card_now: { name: "update_card_now", config: {
     description: "담당 카드의 지금 한 줄과 누구 차례인지를 고쳐 씁니다. now와 ask는 각각 60자까지이며 식별자를 넣지 않습니다. turn=user면 ask에 사용자가 볼 것을 적으세요. 실행 중에는 턴을 끝내기 전에 현재와 맞춥니다. 검수를 요청했거나 완료, 취소, 보류한 카드는 다시 맞추지 않고 턴을 끝냅니다. 검수 대기 카드에는 ask만 바뀌고 지금 한 줄은 버려지며, 완료·취소·보류 카드에는 거부됩니다.",
-    inputSchema: { ...scope,now:z.string(),turn:z.enum(["agent","user","outside"]),ask:z.string().optional() },
+    inputSchema: { ...scope,now:z.string(),turn:z.enum(["agent","user","outside"]),ask:z.string().optional(),expected_version:knownCardVersion },
   }, audience: "internal" },
   set_card_depends_on: { name: "set_card_depends_on", config: {
     description: "담당 카드의 선행 카드(#12 또는 UUID, 10장까지)를 통째로 바꿉니다. 빈 배열이면 모두 지웁니다. 시작한 카드에도 씁니다. 순환과 취소된 카드는 거부합니다. 선행을 기다리는 동안은 카드를 막힘으로 두세요. 선행이 모두 끝나면 서버가 [선행 카드 완료]를 보냅니다. 시작 전 카드는 update_unstarted_card를 쓰세요.",
@@ -201,7 +202,7 @@ export const cardTools = {
   }, audience: "internal" },
   add_card_note: { name: "add_card_note", config: {
     description: "담당 카드의 진행과 기술 세부를 노트에 기록합니다(4,000자까지). 식별자와 자세한 로그는 여기에 쓰세요. 사용자에게 답하는 글과 항목의 결과는 각 도구에 씁니다.",
-    inputSchema: { ...scope,text:z.string() },
+    inputSchema: { ...scope,text:z.string(),expected_version:knownCardVersion },
   }, audience: "internal" },
   list_card_notes: { name: "list_card_notes", config: {
     description: "카드의 작업 노트를 최신순으로 읽습니다. 다음 목록은 before에 직전 목록의 nextCursor를 넣어 읽으세요.",

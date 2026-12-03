@@ -11,6 +11,7 @@ const attachments=z.array(z.object({nodeId:id,path:id,name:id,mimeType:id}).stri
 const assignee=z.object({ kind:z.enum(["agent","human","session"]).nullable(),agentId:id.nullable().optional(),sessionId:id.nullable().optional(),userId:id.nullable().optional() });
 const mutation=z.object({ expectedVersion:z.number().int().positive(),idempotencyKey:id,reason:z.string().nullable().optional() });
 const append=z.object({ idempotencyKey:id });
+const checkedAppend=append.extend({ expectedVersion:z.number().int().positive().optional() });
 const itemId=z.number().int().positive();
 const evidence=z.array(cardEvidenceSchema);
 /** 공백뿐인 값은 거절하되 옛 꼴의 빈 값 거절 문구는 그대로 둔다. */
@@ -71,12 +72,12 @@ export const cardOperationSchemas={
   answer_card_question:append.extend({ questionId:id,answer:nonBlank("답 내용이 필요합니다") }),
   set_card_items:append.extend({ items:z.array(z.object({title:id,check:cardCheckSchema.optional()}).strict()) }),
   add_card_item:append.extend({ title:id,fromCommentId:id,check:cardCheckSchema.optional() }),
-  report_card_item:append.extend({ itemId,state:z.enum(["doing","done","dropped"]),result:z.string().optional(),evidence:evidence.optional(),caveat:z.string().optional(),reopenReason:z.string().optional(),check:cardCheckSchema.optional(),verdict:cardVerdictSchema.optional() }),
+  report_card_item:checkedAppend.extend({ itemId,state:z.enum(["doing","done","dropped"]),result:z.string().optional(),evidence:evidence.optional(),caveat:z.string().optional(),reopenReason:z.string().optional(),check:cardCheckSchema.optional(),verdict:cardVerdictSchema.optional() }),
   confirm_card_item:append.extend({ itemId,confirmed:z.boolean() }),
-  update_card_now:append.extend({ now:z.string(),turn:z.enum(["agent","user","outside"]),ask:z.string().optional() }),
+  update_card_now:checkedAppend.extend({ now:z.string(),turn:z.enum(["agent","user","outside"]),ask:z.string().optional() }),
   set_card_depends_on:append.extend({ dependsOn:z.array(id).max(10) }),
-  add_card_note:append.extend({ text:z.string() }),
-  request_card_review:append.extend({ ask:z.string().optional(),report:z.string().refine(value=>value.trim().length>0 && [...value.trim()].length<=2000).optional() }),
+  add_card_note:checkedAppend.extend({ text:z.string() }),
+  request_card_review:checkedAppend.extend({ ask:z.string().optional(),report:z.string().refine(value=>value.trim().length>0 && [...value.trim()].length<=2000).optional() }),
 } as const;
 export type CardOperation=keyof typeof cardOperationSchemas;
 /** 답 operation은 mode가 있으면 그 꼴의 엄격 schema로, 없으면 옛 꼴 그대로 읽는다. */

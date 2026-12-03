@@ -76,6 +76,7 @@ test('a claude render adds the card lead and all delegation helpers with localiz
       assert.ok(allowed.includes(`mcp__readkit__${tool}`), tool);
     }
     assert.ok(allowed.includes('mcp__soulstream__create_markdown_document'));
+    assert.ok(allowed.includes('mcp__soulstream__run_tool_sequence'));
     const disallowed = listed(lead, 'disallowed_tools');
     for (const denial of SUBAGENT_DENIALS) assert.ok(disallowed.includes(denial), denial);
     assert.ok(lead.includes(`node_id: ${U.card_lead_root}`));

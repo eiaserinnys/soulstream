@@ -3355,6 +3355,12 @@
           "minLength": 1,
           "type": "string"
         },
+        "expected_version": {
+          "description": "알면 넣는다. 지금 판과 다르면 CARD_VERSION_CONFLICT",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "type": "integer"
+        },
         "report": {
           "description": "일을 마친 결과 보고. 카드 커멘트로 남는다. 2000자까지",
           "type": "string"
@@ -4027,6 +4033,12 @@
         "card_id": {
           "minLength": 1,
           "type": "string"
+        },
+        "expected_version": {
+          "description": "알면 넣는다. 지금 판과 다르면 CARD_VERSION_CONFLICT",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "type": "integer"
         }
       },
       "required": [

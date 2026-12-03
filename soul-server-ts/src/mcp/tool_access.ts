@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { callWithReferenceTranslation, type CallToolResult, errorResult } from "@soulstream/mcp-contract";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { McpRuntime } from "./runtime.js";
@@ -56,6 +56,7 @@ export function createInventoryMcpServer(
   server: McpServer,
   runtime: McpRuntime,
   access?: McpToolAccess,
+  registeredTools?: Map<string, RegisteredTool>,
 ): McpServer {
   const restrictedAccess = restrictedPolicyAccess(access);
   const profileCall = access?.profileCall;
@@ -76,6 +77,7 @@ export function createInventoryMcpServer(
           : translated) as never,
       );
       recordRegisteredTool(runtime, name);
+      registeredTools?.set(name, registered);
       if (access && !isToolAllowed(access, name)) {
         registered.disable();
       }
