@@ -9,10 +9,12 @@ import {
   type AttachmentReadActor,
   type AttachmentReadService,
 } from "./attachment_read_service.js";
+import type { AttachmentStorageLogger } from "./attachment_storage_retry.js";
 
 export type AttachmentReadRouteOptions = {
   readonly resolveActor: (request: FastifyRequest) => Promise<AttachmentReadActor>;
   readonly service: AttachmentReadService;
+  readonly setLogger?: (logger: AttachmentStorageLogger) => void;
 };
 
 type AttachmentReadParams = { attachment_id: string };
@@ -27,6 +29,7 @@ export function registerAttachmentReadRoutes(
   app: FastifyInstance,
   options: AttachmentReadRouteOptions,
 ): void {
+  options.setLogger?.(app.log);
   app.get<{ Params: AttachmentReadParams }>(
     "/api/attachments/:attachment_id",
     async (request, reply) => {

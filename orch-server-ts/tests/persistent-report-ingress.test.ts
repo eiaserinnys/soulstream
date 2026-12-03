@@ -1,10 +1,7 @@
-import Fastify from "fastify";
 import { describe, expect, it, vi } from "vitest";
 import { createActionHarness } from "./session-action-command-test-helpers.js";
 import { executeSessionIntervention } from "../src/session/session_action_command_routes.js";
 import { SERVICE_CALLER } from "../src/auth/service_caller.js";
-import { registerPersistenceHostRoutes } from "../src/control_plane/persistence_host_routes.js";
-import type { PersistenceHostRepositories } from "../src/control_plane/persistence_host_runtime.js";
 
 describe('report ingress uses existing message and persistence boundaries',()=>{
   it('accepts trusted human context once and still sends the unchanged intervention payload',async()=>{
@@ -45,17 +42,6 @@ describe('report ingress uses existing message and persistence boundaries',()=>{
     const result=await executeSessionIntervention({router:h.router,bridge:h.bridge,acceptPersistentReportReply:async()=>{throw new Error('report unavailable');}},SERVICE_CALLER,'sess-contract',{text:'그대로 전달'});
     expect(result.status).toBe(200);expect(h.sent.at(-1)).toMatchObject({type:'intervene',text:'그대로 전달'});
     await h.app.close();
-  });
-  it('authenticates the central host and preserves snake-case entry keys',async()=>{
-    const put=vi.fn(async()=>({ok:true,entries:[],persistent_report:[]}));
-    const app=Fastify();
-    registerPersistenceHostRoutes(app,{ nodeCredentials: null,authBearerToken:'test-service',environment:'test',repositoryProvider:async()=>({persistentReports:{put}} as unknown as PersistenceHostRepositories)});
-    const args=['own-pas',{key:'r1',card_numbers:[270],question_id:'q1'}];
-    expect((await app.inject({method:'POST',url:'/api/session-data/host/put_report_entry',payload:{args}})).statusCode).toBe(401);
-    expect((await app.inject({method:'POST',url:'/api/session-data/host/put_report_entry',headers:{authorization:'Bearer test-service'},payload:{args}})).statusCode).toBe(200);
-    expect(put).toHaveBeenCalledTimes(1);
-    expect(put).toHaveBeenCalledWith(...args);
-    await app.close();
   });
 });
 

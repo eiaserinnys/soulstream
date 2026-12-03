@@ -1,4 +1,4 @@
-import { join, relative, isAbsolute } from "node:path";
+import { join } from "node:path";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { BackendId } from "../engine/protocol.js";
@@ -16,8 +16,6 @@ import { SessionIsolationUnavailableError } from "./session_filesystem_errors.js
 import { runnerIsolationIdentityFromConfig, type RunnerIsolationChildConfig } from "./runner_isolation_config.js";
 import type { SpawnRunnerProcessInput } from "./runner_process_spawn.js";
 import type { TaskRunnerRuntime } from "./task_runner_runtime.js";
-import { READKIT_MCP_FLAG, READKIT_RG_FLAG } from "../readkit/launch.js";
-import { sanitizeStdioServer } from "../security/restricted_mcp_config.js";
 
 /** 저장된 자식 설정의 격리 정체성을 복구 런타임에 보존한다. */
 export function withRecoveredRunnerIsolation(
@@ -187,19 +185,6 @@ export async function applyRestrictedRunnerIsolation(
     agent: context.agent,
     backend,
   });
-  const readkit = base.resolvedMcpServers?.slice().reverse().find((server) => server.name === "readkit"
-    && server.type === "stdio" && server.command === process.execPath
-    && server.args?.[0] === join(base.snapshotPath, "runner_entry.js")
-    && server.args?.[1] === READKIT_MCP_FLAG);
-  const rg = readkit?.type === "stdio" && readkit.args?.[2] === READKIT_RG_FLAG ? readkit.args[3] : undefined;
-  const paths = readkit ? [base.snapshotPath, ...(rg && isAbsolute(rg) ? [rg] : [])] : [];
-  const rebindings = paths.filter((target) => prepared.plan.spec.masks.some((mask) => {
-    const path = relative(mask.path, target);
-    return mask.kind === "directory" && !path.startsWith("..") && !isAbsolute(path);
-  })).map((target) => ({ source: target, destination: target, writable: false }));
-  const spec = rebindings.length
-    ? { ...prepared.plan.spec, bindings: [...prepared.plan.spec.bindings, ...rebindings] }
-    : prepared.plan.spec;
   // 계정 풀은 restricted Claude OAuth에서만 유지한다. 그 경로는 선택 계정의
   // 접근 토큰만 받고 config 디렉터리는 sandbox 설정으로 치환된다. 나머지
   // restricted 경로에서는 풀이 CLAUDE_CONFIG_DIR·토큰을 바꾸지 못하게 끈다.
@@ -208,8 +193,7 @@ export async function applyRestrictedRunnerIsolation(
     && base.claudeAccountPool?.enabled === true;
   return {
     ...base,
-    resolvedMcpServers: [...prepared.plan.sanitizedServers,
-      ...(readkit?.type === "stdio" ? [sanitizeStdioServer(readkit)] : [])],
+    resolvedMcpServers: [...prepared.plan.sanitizedServers],
     claudeAccountPool: keepClaudeAccountPool ? base.claudeAccountPool : undefined,
     childProcessEnv: buildRestrictedRunnerChildEnv({
       baseEnv: base.childProcessEnv ?? {},
@@ -218,7 +202,7 @@ export async function applyRestrictedRunnerIsolation(
       sessionKeys: restrictedSessionEnvKeys(context.task, context.agent),
     }),
     isolation: isolationChildConfigFromPlan({
-      plan: { ...prepared.plan, spec },
+      plan: prepared.plan,
       tools: {
         ...prepared.tools,
         // 헬퍼는 이 러너가 실제로 실행될 릴리스 스냅샷 안에 있다.

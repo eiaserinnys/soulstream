@@ -29,7 +29,6 @@ import { ownedAgentTools } from "@soulstream/mcp-contract";
 import { registerOrchestratorTools } from "./orchestrator_tools.js";
 import { registerExternalLlmTools } from "./tools/external_llm.js";
 import { registerChatUiTools } from "./tools/chat_ui.js";
-import { registerPersistentReportTools } from "./tools/persistent_report.js";
 import { registerAttachmentTools } from "./tools/attachments.js";
 import { registerNodePairingTools } from "./tools/node_pairing.js";
 import { registerSettingsApiTools } from "./tools/settings_api.js";
@@ -62,7 +61,6 @@ export function buildMcpServer(runtime: McpRuntime, access?: McpToolAccess): Mcp
   registerCardOrchestrationTools(inventoryServer, runtime);
   registerExternalLlmTools(inventoryServer, runtime);
   registerChatUiTools(inventoryServer, runtime);
-  registerPersistentReportTools(inventoryServer, runtime);
   registerAttachmentTools(inventoryServer, runtime);
   registerNodePairingTools(inventoryServer, runtime);
   registerWebhookTools(inventoryServer, runtime);

@@ -7,12 +7,20 @@ import type {
 } from "@soulstream/wire-schema/attachments";
 import {
   normalizedMimeType,
-  parseContentLength,
   parseSingleRange,
   previewInfo,
   responseHeaders,
   safeHeader,
 } from "./attachment_read_http.js";
+import {
+  cancelAttachmentBody,
+  failAttachmentStorageResponse,
+  openAttachmentWithRetry,
+  validAttachmentFull,
+  validAttachmentRange,
+  type AttachmentStorageLogger,
+  type AttachmentStorageRetryWait,
+} from "./attachment_storage_retry.js";
 
 export type AttachmentReadActor =
   | { readonly kind: "user"; readonly email: string }
@@ -100,6 +108,14 @@ export type AttachmentMetadataResponse = {
   readonly upload_status: "pending" | "committed";
 };
 
+type AttachmentContentInput = {
+  readonly method: "GET" | "HEAD";
+  readonly range?: string;
+  readonly signal?: AbortSignal;
+  readonly download?: boolean;
+  readonly ifNoneMatch?: string;
+};
+
 export type AttachmentReadService = {
   readonly metadata: (
     actor: AttachmentReadActor,
@@ -110,27 +126,14 @@ export type AttachmentReadService = {
     actor: AttachmentReadActor,
     id: string,
     context: AttachmentReadContext,
-    input: {
-      readonly method: "GET" | "HEAD";
-      readonly range?: string;
-      readonly signal?: AbortSignal;
-      readonly download?: boolean;
-      /** 커밋된 바이트가 바뀌지 않으므로 같은 ETag면 본문 없이 304를 준다. */
-      readonly ifNoneMatch?: string;
-    },
+    input: AttachmentContentInput,
   ) => Promise<Response>;
   readonly legacy: (
     resolveActor: () => Promise<AttachmentReadActor>,
     nodeId: string,
     normalizedPath: string,
     context: AttachmentReadContext | undefined,
-    input: {
-      readonly method: "GET" | "HEAD";
-      readonly range?: string;
-      readonly signal?: AbortSignal;
-      readonly download?: boolean;
-      readonly ifNoneMatch?: string;
-    },
+    input: AttachmentContentInput,
   ) => Promise<{ readonly kind: "unresolved" } | { readonly kind: "response"; readonly response: Response }>;
 };
 
@@ -164,6 +167,8 @@ export type CreateAttachmentReadServiceOptions = {
   readonly access: AttachmentReadAccess;
   readonly resolveReadStorage: () => Promise<AttachmentReadStorageBinding | null>;
   readonly readPageAttachmentEvidence: ReadPageAttachmentEvidence;
+  readonly logger?: AttachmentStorageLogger;
+  readonly retryWait?: AttachmentStorageRetryWait;
 };
 
 export function createAttachmentReadService(
@@ -205,20 +210,28 @@ export function createAttachmentReadService(
         );
       }
 
-      let upstream: Response;
+      const readContext = {
+        attachmentId: id,
+        operation: input.method === "HEAD" ? "head" as const : "get" as const,
+        logger: options.logger,
+        signal: input.signal,
+        retryWait: options.retryWait,
+      };
+      let opened: Awaited<ReturnType<typeof openAttachmentWithRetry>>;
       try {
-        upstream = await binding.storage.openObject({
+        opened = await openAttachmentWithRetry(() => binding.storage.openObject({
           storageKey: asset.storageKey,
           method: input.method,
           ...(range === undefined ? {} : { range: range.header }),
           ...(input.signal === undefined ? {} : { signal: input.signal }),
-        });
+        }), readContext);
       } catch {
         throw storageReadError();
       }
+      const { response: upstream, attempt, startedAt } = opened;
 
       if (upstream.status === 404) {
-        await cancelBody(upstream);
+        await cancelAttachmentBody(upstream);
         throw new AttachmentReadError(
           "ATTACHMENT_OBJECT_NOT_FOUND",
           "Attachment object not found",
@@ -227,10 +240,10 @@ export function createAttachmentReadService(
       }
       if (input.method === "HEAD") {
         if (upstream.status !== 200) {
-          await cancelBody(upstream);
+          await failAttachmentStorageResponse(readContext, attempt, startedAt, upstream, "unexpected_head_status");
           throw storageReadError();
         }
-        await cancelBody(upstream);
+        await cancelAttachmentBody(upstream);
         return new Response(null, {
           status: 200,
           headers: responseHeaders(asset, input.download === true, {
@@ -243,14 +256,8 @@ export function createAttachmentReadService(
 
       if (range !== undefined) {
         const expectedContentRange = `bytes ${range.start}-${range.end}/${asset.byteSize}`;
-        const actualContentRange = upstream.headers.get("content-range");
-        const upstreamLength = parseContentLength(upstream.headers.get("content-length"));
-        if (
-          upstream.status !== 206 || actualContentRange !== expectedContentRange ||
-          upstreamLength !== range.length ||
-          upstream.body === null
-        ) {
-          await cancelBody(upstream);
+        if (!validAttachmentRange(upstream, expectedContentRange, range.length)) {
+          await failAttachmentStorageResponse(readContext, attempt, startedAt, upstream, "invalid_range_response");
           throw storageReadError();
         }
         return new Response(upstream.body, {
@@ -264,19 +271,14 @@ export function createAttachmentReadService(
         });
       }
 
-      const upstreamLength = parseContentLength(upstream.headers.get("content-length"));
-      if (
-        upstream.status !== 200 ||
-        (upstreamLength !== null && upstreamLength !== asset.byteSize) ||
-        (asset.byteSize > 0 && upstream.body === null)
-      ) {
-        await cancelBody(upstream);
+      if (!validAttachmentFull(upstream, asset.byteSize)) {
+        await failAttachmentStorageResponse(readContext, attempt, startedAt, upstream, "invalid_full_response");
         throw storageReadError();
       }
       const storageEtag = safeHeader(upstream.headers.get("etag"));
       const fullEtag = checksumEtag ?? storageEtag;
       if (conditional && checksumEtag === null && storageEtag !== null && etagMatches(input.ifNoneMatch, storageEtag)) {
-        await cancelBody(upstream);
+        await cancelAttachmentBody(upstream);
         return new Response(null, { status: 304, headers: { ETag: storageEtag } });
       }
       return new Response(upstream.body, {
@@ -458,14 +460,6 @@ async function readBinding(
     "Attachment storage is unavailable",
     503,
   );
-}
-
-async function cancelBody(response: Response): Promise<void> {
-  try {
-    await response.body?.cancel();
-  } catch {
-    // Cancellation after HEAD or an invalid upstream response is best effort.
-  }
 }
 
 function accessDeniedError(): AttachmentReadError {

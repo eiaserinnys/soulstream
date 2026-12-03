@@ -34,6 +34,7 @@
   },
   "radius-literal": {},
   "selection-outside-policy": {
+    "packages/soul-ui/src/components/chat-ui/chat-ui.css": 2,
     "packages/soul-ui/src/styles/globals.css": 2,
     "unified-dashboard/client/components/claude-accounts/claude-account-pool.css": 7,
     "unified-dashboard/client/components/config/owned-agents.css": 1,

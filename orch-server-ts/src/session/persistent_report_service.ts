@@ -1,5 +1,5 @@
 import type { NodeRegistryEvent } from "../node/registry_types.js";
-import { cardBoardEntries,cardSituationText,clip,dismissalMatches,isServerBoardKey,machineClosedCards,type BoardCard,type BoardQuestion,type DismissedCard } from "./card_board_entries.js";
+import { cardBoardEntries,cardSituationText,clip,dismissalMatches,machineClosedCards,type BoardCard,type BoardQuestion,type DismissedCard } from "./card_board_entries.js";
 import { readBoardCards,readCardBoardSessions } from "./card_board_connections.js";
 export { readCardBoardSessions } from "./card_board_connections.js";
 export { clip } from "./card_board_entries.js";
@@ -8,20 +8,18 @@ import { cardQuestionOptionLabels, type CardQuestionThreadEntry } from "@soulstr
 import { projectCardQuestionRows } from "../cards/card_attachment_projection.js";
 import { readPersistentEnabled } from "@soulstream/wire-schema/persistent-session-settings";
 import {
-  parsePersistentReportEntry, parsePersistentReportReply, readPersistentReport, readPersistentReportMachineClosed,
+  parsePersistentReportReply, readPersistentReport, readPersistentReportMachineClosed,
   CARD_ENTRY_KEY_PREFIX, CARD_QUESTION_KEY_PREFIX,
-  PERSISTENT_REPORT_KEY, PERSISTENT_REPORT_LIMIT, PERSISTENT_REPORT_METADATA_TYPE, PERSISTENT_REPORT_MACHINE_CLOSED_METADATA_TYPE,
+  PERSISTENT_REPORT_KEY, PERSISTENT_REPORT_METADATA_TYPE, PERSISTENT_REPORT_MACHINE_CLOSED_METADATA_TYPE,
   REPORT_TIMELINE_EVENT_TYPE, REPORT_TIMELINE_QUESTION_CLOSED_EVENT_TYPE,
   type PersistentReportEntry, type PersistentReportIssue, type PersistentReportReplyInput, type PersistentReportResult, type PersistentReportMachineClosed,
   type ReportTimelineLine, type ReportTimelineQuestionClosed, type ReportTimelineStatus,
 } from "@soulstream/wire-schema/persistent-report";
-import { isCardOffBoard, type SqlClient, type RepositorySql } from "../cards/control_plane/card_types.js";
-import type { CardStatus } from "@soulstream/wire-schema";
+import { type SqlClient, type RepositorySql } from "../cards/control_plane/card_types.js";
 import type { AppendReportTimeline } from "./report_timeline_publisher.js";
 
 export type PersistentReportUpdate = { agent_session_id: string; node_id: string | null; persistent_report: PersistentReportEntry[]; persistent_report_machine_closed: PersistentReportMachineClosed[] };
 export type PublishPersistentReports = (updates: PersistentReportUpdate[]) => void | Promise<void>;
-export type OnPersistentReportPosted = (input: { sessionId: string; entry: PersistentReportEntry }) => void | Promise<void>;
 /** 판에서 온 답을 어떻게 처리할지 라우트에 알리는 결정. reject는 사용자에게 그대로 돌려줄 오류다. */
 export type PersistentReportReplyDecision =
   | { action: "none" }
@@ -44,67 +42,11 @@ export class PersistentReportService {
   constructor(
     private readonly sql: SqlClient,
     private readonly publish: PublishPersistentReports,
-    private readonly onPosted?: OnPersistentReportPosted,
     private readonly appendTimeline?: AppendReportTimeline,
   ) {}
   async get(sessionId: string): Promise<PersistentReportEntry[]> {
     const row = (await this.sql<ReportRow[]>`SELECT metadata FROM sessions WHERE session_id=${sessionId}`)[0];
     return readPersistentReport(row?.metadata);
-  }
-  async put(sessionId: string, input: unknown): Promise<PersistentReportResult> {
-    let directChanged=false;
-    const result = await this.mutate(sessionId, async (sql, entries) => {
-      const rawKey = input !== null && typeof input === "object" && "key" in input && typeof (input as { key: unknown }).key === "string"
-        ? (input as { key: string }).key : null;
-      if (rawKey !== null && (rawKey.startsWith(CARD_QUESTION_KEY_PREFIX) || rawKey.startsWith(CARD_ENTRY_KEY_PREFIX)))
-        return [{ path: "key", reason: "서버가 쓰는 key입니다" }];
-      const parsed = parsePersistentReportEntry(input);
-      if (!parsed.ok) return parsed.errors;
-      const cards = parsed.value.card_numbers.length
-        ? await sql<{ id: string }[]>`SELECT id FROM cards WHERE number=ANY(${sql.array(parsed.value.card_numbers)}::integer[])` : [];
-      for (const card of cards) {
-        if (await this.isBoardCard(sql, sessionId, card.id))
-          return [{ path: "card_numbers", reason: "이 카드는 서버가 판에 올립니다. 담당이 상황판과 카드 질문을 쓰게 하세요" }];
-      }
-      const previous=entries.find(entry=>entry.key===parsed.value.key);
-      const errors=await this.upsertEntry(sql, entries, parsed.value);
-      directChanged=errors===null&&(!previous||!sameReportEntry(previous,parsed.value));
-      return errors;
-    });
-    const key = input !== null && typeof input === "object" && "key" in input
-      && typeof (input as { key: unknown }).key === "string"
-      ? (input as { key: string }).key
-      : undefined;
-    if (result.ok && directChanged && key !== undefined) {
-      const entry = result.persistent_report.find(candidate => candidate.key === key && candidate.state === "open");
-      if (entry) {
-        if (this.appendTimeline) {
-          let lineKey = `report:${entry.key}`;
-          let cardId: string | null = null;
-          let cardNumber: number | null = null;
-          if (entry.card_numbers.length === 1) {
-            const number = entry.card_numbers[0]!;
-            const card = (await this.sql<{ id: string }[]>`SELECT id FROM cards WHERE number=${number}`)[0];
-            if (card) {
-              lineKey = `card:${card.id}`;
-              cardId = card.id;
-              cardNumber = number;
-            }
-          }
-          const line: ReportTimelineLine = {
-            line_key: lineKey,
-            status: entry.kind === "ask" ? "question" : "report",
-            title: entry.title,
-            detail: entry.context,
-            card_id: cardId,
-            card_number: cardNumber,
-          };
-          await this.appendTimeline(sessionId, { type: REPORT_TIMELINE_EVENT_TYPE, ...line });
-        }
-        await this.onPosted?.({ sessionId, entry });
-      }
-    }
-    return result;
   }
   /**
    * 담당이 남긴 카드 질문을 그 카드를 시킨 PAS(감독 세션)의 판에만 `cq_<질문ID>` 장으로 올린다.
@@ -134,20 +76,6 @@ export class PersistentReportService {
     const question=(await this.sql<BoardQuestion[]>`SELECT * FROM card_questions WHERE id=${questionId}`)[0];
     if(!question)return {ok:false,code:"INVALID_REPORT",errors:[{path:"question_id",reason:"질문이 없습니다"}],entries:[]};
     return this.mutate(sessionId,async()=>null);
-  }
-  private async upsertEntry(sql: RepositorySql, entries: PersistentReportEntry[], entry: Omit<PersistentReportEntry, "updated_at">): Promise<PersistentReportIssue[] | null> {
-    const cards = entry.card_numbers.length ? await sql<{ number: number; id: string }[]>`SELECT number,id FROM cards WHERE number=ANY(${sql.array(entry.card_numbers)}::integer[])` : [];
-    if (cards.length !== new Set(entry.card_numbers).size) return [{ path: "card_numbers", reason: "없는 카드 번호가 있습니다" }];
-    if (entry.question_id) {
-      const q = (await sql<{ card_id: string }[]>`SELECT card_id FROM card_questions WHERE id=${entry.question_id}`)[0];
-      if (!q || (cards.length > 0 && !cards.some(c => c.id === q.card_id))) return [{ path: "question_id", reason: "질문이 없거나 묶인 카드에 속하지 않습니다" }];
-    }
-    const index = entries.findIndex(e => e.key === entry.key);
-    if (index < 0 && entries.filter(e=>!isServerBoardKey(e.key)).length >= PERSISTENT_REPORT_LIMIT) return [{ path: "entries", reason: "장은 12개까지입니다" }];
-    if (index >= 0 && sameReportEntry(entries[index]!, entry)) return null;
-    const stored = { ...entry, updated_at: new Date().toISOString() };
-    if (index < 0) entries.push(stored); else entries[index] = stored;
-    return null;
   }
   async remove(sessionId: string, key: string): Promise<PersistentReportResult> {
     return this.mutate(sessionId, async (sql, entries, dismissed) => {
@@ -305,27 +233,14 @@ export class PersistentReportService {
     // Acknowledgement records are per board and survive unrelated title/now edits.
     const records=dismissed.filter(d=>cards.some(c=>dismissalMatches(c,d)));
     dismissed.splice(0,dismissed.length,...records);
-    const direct:PersistentReportEntry[]=[];
-    for(const e of entries.filter(e=>!isServerBoardKey(e.key))){
-      const states=e.card_numbers.length?await sql<{number:number;status:string}[]>`SELECT number,status FROM cards WHERE number=ANY(${sql.array(e.card_numbers)}::integer[])`:[];
-      const q=e.question_id?(await sql<BoardQuestion[]>`SELECT * FROM card_questions WHERE id=${e.question_id}`)[0]:undefined;
-      if(q&&(q.answer!==null||q.withdrawn_at!==null))continue;
-      if(e.card_numbers.length&&states.length===new Set(e.card_numbers).size&&states.every(c=>isCardOffBoard(c.status as CardStatus)))continue;
-      if(enabled&&cards.some(c=>c.number!==null&&e.card_numbers.includes(c.number)))continue;
-      direct.push(e);
-    }
     const calculated=cards.flatMap(c=>cardBoardEntries(c,questions,enabled,dismissed,threads))
       .sort((a,b)=>a.updated_at.localeCompare(b.updated_at)||a.key.localeCompare(b.key));
-    entries.splice(0,entries.length,...direct,...calculated);
+    entries.splice(0,entries.length,...calculated);
     return enabled ? machineClosedCards(cards) : [];
   }
   /** 카드 C와 C의 담당 세션이 담당자로 연결된 한 단계 부모 카드에 관여한 영구 세션들. */
   private async connectedSessions(sql: RepositorySql | SqlClient, cardId: string): Promise<Set<string>> {
     return readCardBoardSessions(sql, cardId);
-  }
-  /** 이 세션이 카드 C의 연결 세션인가. 판에 카드 장을 올릴지 판정한다. */
-  private async isBoardCard(sql: RepositorySql, sessionId: string, cardId: string): Promise<boolean> {
-    return (await this.connectedSessions(sql, cardId)).has(sessionId);
   }
   private async mutate(sessionId: string, apply: (sql:RepositorySql, entries:PersistentReportEntry[],dismissed:DismissedCard[])=>Promise<PersistentReportIssue[] | null>, internal=false): Promise<PersistentReportResult> {
     const outcome = await this.sql.begin(async sql => {

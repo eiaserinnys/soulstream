@@ -103,12 +103,12 @@
 .v3-postit-assignee { display: flex; align-items: center; gap: var(--postit-gap-2); min-width: 0; font: var(--postit-assignee-font) var(--v3-font-family); }
 .v3-postit-assignee > span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .v3-postit-assignee > :first-child { width: calc(var(--v3-session-avatar-size) * var(--postit-scale)); height: calc(var(--v3-session-avatar-size) * var(--postit-scale)); flex: none; }
-.v3-shell .v3-postit-footer [data-slot="status-chip"] { flex: none; font: var(--postit-meta-font) var(--v3-font-family); color: var(--postit-muted); background: #ffffffb8; }
-.v3-shell .v3-postit-footer [data-slot="status-chip"]:is(.v3-status-chip--review,.v3-status-chip--question) { color: #866022; background: #fff2d9; }
-.v3-shell .v3-postit-footer .v3-status-chip--blocked { color: #a54d3b; background: #ffede8; }
-.v3-shell .v3-postit-footer .v3-status-chip--running { color: #246e57; background: #e5f4e8; }
-.v3-shell .v3-postit-footer .v3-status-chip--done { color: #326488; background: #e8f0fa; }
-.v3-shell .v3-postit-footer .v3-status-chip--queued { color: #62577b; background: #eee8f6; }
+.v3-shell .v3-postit-footer [data-slot="status-chip"] { flex: none; font: var(--postit-meta-font) var(--v3-font-family); color: var(--postit-ink); background: #ffffffb8; }
+.v3-shell .v3-postit-footer [data-slot="status-chip"]:is(.v3-status-chip--review,.v3-status-chip--question) { color: #5c3d0d; background: #fff2d9; }
+.v3-shell .v3-postit-footer .v3-status-chip--blocked { color: #6b291c; background: #ffede8; }
+.v3-shell .v3-postit-footer .v3-status-chip--running { color: #104532; background: #e5f4e8; }
+.v3-shell .v3-postit-footer .v3-status-chip--done { color: #1b4161; background: #e8f0fa; }
+.v3-shell .v3-postit-footer .v3-status-chip--queued { color: #3d3155; background: #eee8f6; }
 .v3-postit-error { position: absolute; inset-inline: var(--postit-padding); bottom: calc(var(--postit-footer-height) + var(--postit-padding)); background: var(--postit-paper); color: #a54d3b; font: var(--postit-meta-font) var(--v3-font-family); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Shared chip appearance; its trigger keeps the original small action hit area. */

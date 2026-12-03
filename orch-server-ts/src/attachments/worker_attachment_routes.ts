@@ -31,6 +31,7 @@ export function registerWorkerAttachmentRoutes(
   app: FastifyInstance,
   options: WorkerAttachmentRouteOptions,
 ): void {
+  options.service.setLogger?.(app.log);
   void app.register(async (instance) => {
     instance.addHook("onRequest", async (request, reply) => {
       const authorization = verifyServiceBearerAuthorization(
