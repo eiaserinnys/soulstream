@@ -185,8 +185,8 @@ export function ChatBody({
   ownsSessionConnectionRef.current = ownsSessionConnection;
   const localComposerRef = useRef<ChatInputComposerHandle>(null);
   const composerRef = inputComposerRef ?? localComposerRef;
-  const appendGeneratedText = useCallback<AppendGeneratedText>((targetSessionId, text, reportReply) =>
-    composerRef.current?.appendGeneratedText(targetSessionId, text, reportReply) ?? { ok: false, reason: 'not_ready' }, []);
+  const appendGeneratedText = useCallback<AppendGeneratedText>((targetSessionId, text) =>
+    composerRef.current?.appendGeneratedText(targetSessionId, text) ?? { ok: false, reason: 'not_ready' }, []);
   const handleRetryPending = useCallback((eventId: string) => composerRef.current?.retryPending(eventId), []);
   const handleRestorePending = useCallback((eventId: string) => composerRef.current?.restorePending(eventId), []);
   const handleRetryFailedDelivery = useCallback(

@@ -151,9 +151,8 @@ def open_scene(browser, site, entry, lang, width, height=812):
 
 
 def leftover_korean(entry, found):
-    exact = set(card_scenes["OUTSIDE"]) | entry["exact"] | (set(card_scenes["PERSISTENT_CHROME"]) if entry["persistent"] else set())
-    patterns = (*entry["patterns"], *card_scenes["SAMPLE_PATTERNS"],
-                *(card_scenes["PERSISTENT_PATTERNS"] if entry["persistent"] else ()))
+    exact = set(card_scenes["OUTSIDE"]) | entry["exact"]
+    patterns = (*entry["patterns"], *card_scenes["SAMPLE_PATTERNS"])
     leftovers = []
     for kind, value, owner in found:
         if kind == "missing-root":

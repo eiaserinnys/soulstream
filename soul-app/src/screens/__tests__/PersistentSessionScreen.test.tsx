@@ -90,7 +90,7 @@ import { useUsageSummary } from '../../hooks/useUsageSummary';
 import { useTokens } from '../../theme';
 import type { CardDetail } from '../../api/cardTypes';
 import { cardFixture } from '../../test-support/cards';
-import { DuoSideBandContext, DuoTopBandContext } from '../../navigation/tabContract';
+import { DuoSideBandContext, DuoTopBandContext, PhoneRailModeContext } from '../../navigation/tabContract';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import { usePhoneRailActions } from '../../navigation/phoneRailActions';
@@ -846,13 +846,33 @@ test('듀오 안쪽 세로 카드 장면은 목록을 화면 끝까지 잇고 �
     store.getState().open({ session_id: 'pas-top-band-cards', persistent: true } as any);
     view.getByTestId('persistent-session-screen').props.onLayout();
   });
+  expect(StyleSheet.flatten(view.getByTestId('persistent-session-header').props.style))
+    .toMatchObject({ height: 86, paddingTop: 10, paddingRight: 132 });
+  expect(view.getByTestId('persistent-session-safe-area').props.edges)
+    .toEqual({ top: 'off', right: 'additive', bottom: 'off', left: 'additive' });
   fireEvent.press(view.getByTestId('persistent-session-duo-tasks'));
 
   expect(store.getState().scene).toBe('cards');
   const panel = StyleSheet.flatten(view.getByTestId('persistent-session-card-panel').props.style);
   expect(panel).toMatchObject({ top: 86, maxHeight: 865 });
   expect(view.getByTestId('persistent-task-list-mock').props.contentInset).toEqual({ top: 56, bottom: 156 });
+  fireEvent.press(view.getByTestId('choose-card'));
+  expect(view.getByTestId('persistent-card-overlay-mock').props).toMatchObject({ sheetTop: 86, railBand: true });
   view.unmount(); measure.mockRestore(); dimensions.mockRestore();
+});
+
+test('듀오 폰 대화는 레일과 바닥 안전 여백을 중복하지 않는다', () => {
+  mockDevice = 'phone';
+  const view = render(<SafeAreaInsetsContext.Provider value={{ top: 24, bottom: 24, left: 0, right: 84 }}>
+    <DuoSideBandContext.Provider value><PhoneRailModeContext.Provider value>
+      <NavigationContainer><ScreenHarness /></NavigationContainer>
+    </PhoneRailModeContext.Provider></DuoSideBandContext.Provider>
+  </SafeAreaInsetsContext.Provider>);
+  act(() => store.getState().open({ session_id: 'pas-duo-phone', persistent: true } as any));
+  expect(view.getByTestId('persistent-session-safe-area').props.edges)
+    .toEqual({ top: 'additive', bottom: 'off', left: 'additive', right: 'off' });
+  expect(view.getByTestId('persistent-body-probe').props.minimumBottomPadding).toBe(0);
+  view.unmount();
 });
 
 test('듀오 안쪽 세로 주간 사용량 열도 카드 목록을 캡슐 뒤까지 잇는다', () => {

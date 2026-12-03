@@ -1,12 +1,8 @@
 import { Asset } from 'expo-asset';
 import type { ApiClient } from '../api/client';
 import type { CardStatus } from '../../../packages/wire-schema/generated/typescript/index';
-import type { PersistentReportEntry } from '../../../packages/wire-schema/src/persistent_report';
 import type { CardAttachmentAssetEvidence, CardCheckItem, CardComment, CardDetail } from '../api/cardTypes';
-import type { MessageContextItem } from '../api/types';
 import { cardFixture } from '../test-support/cards';
-import { pendingReportReply } from '../lib/persistent-report';
-import { CARD_QUESTION_ANSWERED_REASON } from '../components/chat/useChatSendFlow';
 
 const at = '2026-10-05T08:00:00Z';
 const card = cardFixture({ id: 'preview-pas-card', number: 531, status: 'review',
@@ -33,16 +29,9 @@ function createPreviewItems(): CardCheckItem[] {
     { id: 3, title: '실기기 화면 확인', state: 'todo', result: null, evidence: [], caveat: 'iPhone 실기기에서는 아직 확인하지 못했습니다.', rev: 1, confirmed: null, fixOpen: 0, reopened: null, from: null, createdAt: at, reportedAt: null, display: 'todo' },
   ];
 }
-const initialEntries: (PersistentReportEntry & { card_id: string; card_status: string })[] = [
-  { key: 'card_preview', kind: 'see', title: card.title.slice(0, 24) + '…', context: card.now!.ask!, action: '', options: [], state: 'open', answer: '', card_numbers: [531], card_id: card.id, card_status: 'review', updated_at: at },
-  { key: 'card_preview_2', kind: 'see', title: secondCard.title.slice(0, 24) + '…', context: secondCard.now!.ask!, action: '', options: [], state: 'open', answer: '', card_numbers: [532], card_id: secondCard.id, card_status: 'review', updated_at: at },
-  { key: 'cq_preview', question_id: 'preview-question', kind: 'ask', title: '입력 위치 확인', context: '추가 커멘트를 장 안에서 바로 쓸까요?\n\n```bash\necho soulstream\n```\n\n[카드](/?card=review-card) · [첨부](/?attachment=review-file&context_type=card&context_id=review-card)', action: '', options: ['장 안에서', '카드에서'], state: 'open', answer: '', card_numbers: [531], card_id: card.id, card_status: 'blocked', updated_at: at },
-  { key: 'card_blocked_preview', kind: 'see', title: '외부 권한 확인', context: '외부 권한 확인이 필요해 작업이 멈췄습니다.', action: '', options: [], state: 'open', answer: '', card_numbers: [531], card_id: card.id, card_status: 'blocked', updated_at: at },
-];
 const question = { id: 'preview-question', cardId: card.id, sessionId: 'preview-agent', text: '추가 커멘트를 장 안에서 바로 쓸까요?\n\n```bash\necho soulstream\n```\n\n[카드](/?card=review-card) · [첨부](/?attachment=review-file&context_type=card&context_id=review-card)',
   options: ['장 안에서', '카드에서'], answer: null, askedAt: at };
-export function createReviewCardApi(onStatusChange: (id: string, status: CardStatus) => void = () => {},
-  onReportAnswered?: (key: string) => void): ApiClient {
+export function createReviewCardApi(onStatusChange: (id: string, status: CardStatus) => void = () => {}): ApiClient {
   const items = createPreviewItems();
   let details: Record<string, CardDetail> = {
     [card.id]: { card: { ...card, items }, reports: [], questions: [question], sessions: [], nowHistory: [], comments: [
@@ -53,16 +42,6 @@ export function createReviewCardApi(onStatusChange: (id: string, status: CardSta
   };
   const snapshot = (detail: CardDetail): CardDetail => ({ ...detail, card: { ...detail.card, items: [...(detail.card.items ?? [])] },
     questions: [...detail.questions], comments: [...(detail.comments ?? [])] });
-  // 서버가 판 답 ACK를 줄 때 하는 일: 그 질문에 답을 남긴다.
-  const answerSampleQuestion = (key: string, option: string) => {
-    const entry = initialEntries.find(item => item.key === key);
-    const cardId = entry?.card_id ?? card.id;
-    const questionId = entry?.question_id;
-    const detail = details[cardId];
-    if (!detail || !questionId) return;
-    details = { ...details, [cardId]: { ...detail, questions: detail.questions.map(item => item.id === questionId
-      ? { ...item, answer: option, selectedOption: option, answeredAt: new Date().toISOString() } : item) } };
-  };
   const api: Pick<ApiClient, 'listCards' | 'getCard' | 'setCardStatus' | 'confirmCardItem' | 'addCardComment' | 'answerCardQuestion' | 'intervene'> = {
     listCards: async () => ({ cards: Object.values(details).map(detail => detail.card) }),
     getCard: async id => {
@@ -103,25 +82,9 @@ export function createReviewCardApi(onStatusChange: (id: string, status: CardSta
         ? { ...item, answer, answeredAt: new Date().toISOString(),
           ...(input.mode === 'choice' ? { selectedOption: input.option } : { selectedOption: null }) } : item) };
       details = { ...details, [card.id]: next };
-      // 서버의 판 재계산처럼 답한 cq_ 장을 판 목록에서도 뺀다.
-      const entry = initialEntries.find(item => item.question_id === questionId);
-      if (entry) onReportAnswered?.(entry.key);
       return { folderId: next.card.folderId, card: next.card };
     },
-    // 표본은 운영의 판 답 보내기 경로를 그대로 타고 API 경계에서만 응답을 대신한다.
-    // 판 재계산에서 답한 cq_ 장이 빠지는 서버 동작을 서버 목록을 줄여 흉내 내고,
-    // 판 답 ACK가 카드 상세의 질문에도 답을 남기는 서버 효과를 함께 재현한다.
-    intervene: async (_sessionId: string, _text: string, _paths?: string[], contextItems?: MessageContextItem[]) => {
-      const reply = pendingReportReply(contextItems);
-      if (reply) {
-        onReportAnswered?.(reply.key);
-        answerSampleQuestion(reply.key, reply.option);
-      }
-      return { delivered: true, outcome: 'delivered' as const, ...(reply ? { reason: CARD_QUESTION_ANSWERED_REASON } : {}) };
-    },
+    intervene: async () => ({ delivered: true, outcome: 'delivered' as const }),
   };
   return api as unknown as ApiClient;
 }
-
-
-/** Proposal only: same app parts and geometry, with local fixtures instead of stores/HTTP. */

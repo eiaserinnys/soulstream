@@ -1,9 +1,7 @@
 import { translateShared } from '../../i18n/appI18n';
-import { useOptionalLayoutContinuity } from '../../navigation/LayoutContinuityContext';
 import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AccessibilityInfo, findNodeHandle, Platform, Text, View, type LayoutChangeEvent, type LayoutRectangle, type TextInput } from 'react-native';
-import { isReportReply, type ReportReplyDraft } from '../../lib/persistent-report';
 import type { ApiClient } from '../../api/client';
 import { ApiHttpError } from '../../api/clientCore';
 import { actionFailureMessage } from '../../../../packages/soul-ui/src/lib/action-failure';
@@ -34,7 +32,7 @@ export interface ChatInputComposerHandle {
   retryFailedDelivery(message: { text: string; attachmentPaths: readonly string[] }): void;
   /** 그 말풍선의 글을 입력창으로 옮긴다. */
   restoreFailedDelivery(text: string): void;
-  appendGeneratedText(sessionId: string, text: string, reportReply?: ReportReplyDraft): AppendGeneratedTextResult;
+  appendGeneratedText(sessionId: string, text: string): AppendGeneratedTextResult;
   focusAccessibility(): void;
 }
 interface Props {
@@ -100,13 +98,6 @@ export const ChatInputComposer = memo(forwardRef<ChatInputComposerHandle, Props>
   }) : false);
   const input = inputDraft.value;
   const textInputRef = useRef<TextInput | null>(null);
-  const continuity = useOptionalLayoutContinuity();
-  const replyKey = JSON.stringify(['chat-reply', sessionId]);
-  const reportReplyRef = useRef<ReportReplyDraft | null>(continuity?.getComposerReplyTarget<ReportReplyDraft>(replyKey) ?? null);
-  const setReportReply = useCallback((reply: ReportReplyDraft | null) => {
-    reportReplyRef.current = reply;
-    continuity?.setComposerReplyTarget(replyKey, reply);
-  }, [continuity, replyKey]);
   const [generatedUndo, setGeneratedUndo] = useState<{ before: string; after: string } | null>(null);
   const [generatedSelection, setGeneratedSelection] = useState<{ start: number; end: number } | undefined>();
   const [interrupting, setInterrupting] = useState(false);
@@ -171,17 +162,15 @@ export const ChatInputComposer = memo(forwardRef<ChatInputComposerHandle, Props>
   }, []);
 
   const clearComposerInput = useCallback(() => {
-    setReportReply(null);
     inputRef.current = '';
     composeFlowRef.current = null;
     setGeneratedUndo(null);
     setGeneratedSelection(undefined);
     inputDraft.clear();
     onComposerClearedForSend?.();
-  }, [inputDraft.clear, onComposerClearedForSend, setReportReply]);
+  }, [inputDraft.clear, onComposerClearedForSend]);
 
   const handleInputChange = useCallback((value: string) => {
-    if (!isReportReply(value, reportReplyRef.current)) setReportReply(null);
     const previous = inputRef.current;
     if (previous !== value) {
       setGeneratedUndo(null);
@@ -202,7 +191,7 @@ export const ChatInputComposer = memo(forwardRef<ChatInputComposerHandle, Props>
     if (previous && !value) composeFlowRef.current = null;
     inputRef.current = value;
     inputDraft.setValue(value);
-  }, [sessionId, inputDraft.setValue, setReportReply]);
+  }, [sessionId, inputDraft.setValue]);
 
   const handleSendUsage = useCallback((event: ChatSendUsageEvent) => {
     const flowId = event.flowId === undefined
@@ -298,7 +287,7 @@ export const ChatInputComposer = memo(forwardRef<ChatInputComposerHandle, Props>
     });
   }, []);
 
-  const appendGeneratedText = useCallback((targetSessionId: string, text: string, reportReply?: ReportReplyDraft): AppendGeneratedTextResult => {
+  const appendGeneratedText = useCallback((targetSessionId: string, text: string): AppendGeneratedTextResult => {
     if (targetSessionId !== sessionId) return { ok: false, reason: 'wrong_session' };
     if (!inputDraft.ready) return { ok: false, reason: 'not_ready' };
     if (sending) return { ok: false, reason: 'sending' };
@@ -310,20 +299,18 @@ export const ChatInputComposer = memo(forwardRef<ChatInputComposerHandle, Props>
     if (after.length > CHAT_COMPOSER_MAX_LENGTH) return { ok: false, reason: 'too_long' };
 
     handleInputChange(after);
-    if (reportReply) setReportReply(isReportReply(after, reportReply) ? reportReply : null);
     setGeneratedUndo({ before, after });
     focusInputAtSelection({ start: after.length, end: after.length });
     return { ok: true };
-  }, [focusInputAtSelection, handleInputChange, inputDisabled, inputDraft.ready, sending, sessionId, setReportReply]);
+  }, [focusInputAtSelection, handleInputChange, inputDisabled, inputDraft.ready, sending, sessionId]);
 
   const undoGeneratedText = useCallback(() => {
-    setReportReply(null);
     const undo = generatedUndo;
     if (!undo || inputRef.current !== undo.after) return;
     handleInputChange(undo.before);
     setGeneratedUndo(null);
     focusInputAtSelection({ start: undo.before.length, end: undo.before.length });
-  }, [focusInputAtSelection, generatedUndo, handleInputChange, setReportReply]);
+  }, [focusInputAtSelection, generatedUndo, handleInputChange]);
 
   const handleGeneratedSelectionChange = useCallback(() => {
     setGeneratedSelection(undefined);
@@ -333,7 +320,6 @@ export const ChatInputComposer = memo(forwardRef<ChatInputComposerHandle, Props>
     const restored = restorePendingOptimistic(eventId, inputRef.current);
     if (!restored) return;
     inputRef.current = restored.inputText;
-    setReportReply(isReportReply(restored.inputText, restored.reportReply) ? restored.reportReply : null);
     setGeneratedUndo(null);
     setGeneratedSelection(undefined);
     inputDraft.setValue(restored.inputText);
@@ -353,14 +339,13 @@ export const ChatInputComposer = memo(forwardRef<ChatInputComposerHandle, Props>
       path: attachment.path,
       name: attachment.name ?? attachment.path,
     })));
-  }, [restoreAttachments, restorePendingOptimistic, sessionId, inputDraft.setValue, setReportReply]);
+  }, [restoreAttachments, restorePendingOptimistic, sessionId, inputDraft.setValue]);
 
   const handleRestoreFailedDelivery = useCallback((failedText: string) => {
     if (!failedText) return;
     const restoredText = inputRef.current.length > 0
       ? `${failedText}\n\n${inputRef.current}`
       : failedText;
-    // 일반 입력과 같은 경로를 써서 보고 답장 해제·compose flow 처리를 함께 따른다.
     handleInputChange(restoredText);
   }, [handleInputChange]);
 

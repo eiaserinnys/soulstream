@@ -161,6 +161,21 @@ def capture_notice(run: Run) -> None:
             content = notice.inner_text() if shown else ""
             run.check(f"notice/{state}/{frame}", shown and expected in content, content)
             run.check(f"notice/{state}/{frame} 보고 장 없음", page.get_by_test_id("report-deck").count() == 0, {})
+            hint = "새로운 카드 상태 변경이 없습니다. 눌러서 카드 작업대를 열 수 있습니다." if state == "none" else \
+                "누르면 작업대로 이동해 변경 카드에 빨간 점을 표시합니다"
+            metrics = notice.get_by_text(hint, exact=True).evaluate("""element => {
+              const seat = element.closest('[data-testid="persistent-session-report-bubble-seat"]');
+              const rect = element.getBoundingClientRect();
+              const seatRect = seat.getBoundingClientRect();
+              return { scrollWidth: element.scrollWidth, clientWidth: element.clientWidth,
+                scrollHeight: element.scrollHeight, clientHeight: element.clientHeight,
+                hintBottom: rect.bottom, seatBottom: seatRect.bottom, seatHeight: seatRect.height,
+                maxHeight: parseFloat(getComputedStyle(seat).maxHeight) };
+            }""")
+            run.check(f"notice/{state}/{frame} 안내 전체와 높이", metrics["scrollWidth"] <= metrics["clientWidth"] + 1
+                      and metrics["scrollHeight"] <= metrics["clientHeight"] + 1
+                      and metrics["hintBottom"] <= metrics["seatBottom"] + 1
+                      and metrics["seatHeight"] <= metrics["maxHeight"] + 1, metrics)
         capture_area(run, f"notice-{state}", [frame for frame in TABLET_FRAMES if frame[0] == "ipad-landscape"], check, query=f"&notice={state}", section=PAS_SCREEN)
     frame = next(frame for frame in TABLET_FRAMES if frame[0] == "ipad-landscape")
     page = run.open(frame, query="&notice=unread", section=PAS_SCREEN)

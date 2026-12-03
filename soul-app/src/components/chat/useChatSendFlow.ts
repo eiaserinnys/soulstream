@@ -4,7 +4,6 @@ import { translate } from '../../i18n/appI18n';
 import type { ApiClient } from '../../api/client';
 import { ApiHttpError } from '../../api/clientCore';
 import type { Session } from '../../api/types';
-import type { ReportReplyDraft } from '../../lib/persistent-report';
 import { appendAttachmentPathNotes } from '../../../../packages/wire-schema/src/attachment_path_notes';
 import {
   useChatStore,
@@ -73,7 +72,7 @@ export interface UseChatSendFlowResult {
   restorePendingOptimistic: (
     eventId: string,
     currentText: string,
-  ) => { inputText: string; attachments: PendingOptimisticAttachment[]; reportReply?: ReportReplyDraft } | undefined;
+  ) => { inputText: string; attachments: PendingOptimisticAttachment[] } | undefined;
   /**
    * 사용자가 입력한 텍스트를 송신한다.
    *
@@ -276,7 +275,7 @@ export function useChatSendFlow(
   function restorePendingOptimistic(
     eventId: string,
     currentText: string,
-  ): { inputText: string; attachments: PendingOptimisticAttachment[]; reportReply?: ReportReplyDraft } | undefined {
+  ): { inputText: string; attachments: PendingOptimisticAttachment[] } | undefined {
     if (!sessionId) return undefined;
     const pending = useChatStore.getState().pendingOptimisticBySession[sessionId];
     if (!pending || pending.id !== eventId || pending.pendingStatus !== 'failed') {
@@ -289,7 +288,6 @@ export function useChatSendFlow(
         ? `${originalText}\n\n${currentText}`
         : originalText,
       attachments: pending.attachmentItems ?? [],
-      ...(pending.reportReply ? { reportReply: pending.reportReply } : {}),
     };
   }
 

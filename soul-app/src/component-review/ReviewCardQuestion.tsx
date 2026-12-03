@@ -1,8 +1,8 @@
 // 카드 #1197: 질문 장 「결정 한 장」의 앱 검수 표본. 운영과 같은 부품, 폭, 상태로
-// PAS 판(PersistentReportPager + PersistentReportCardExpansion)과 카드 상세(CardDetailContent)를 그린다.
+// 카드 상세(CardDetailContent)를 그린다.
 // 화면 계약 4절의 새 구성(질문 장 부품, 동그라미 없는 선택지 묶음, 대상 줄, 글타래와 기다림 행, 칩 글)을
-// ?scene으로, 표면을 ?surface로 고른다.
-//   ?section=cardQuestion&surface=pas|card&scene=ga|na|da|ra|ma|ba&expanded=1&fail=1&theme=light|dark
+// ?scene으로 고른다.
+//   ?section=cardQuestion&scene=ga|na|da|ra|ma|ba&fail=1&theme=light|dark
 //   ga 새 선택 질문(그림, 권함) · na 되묻기 뒤 기다림 · da 선택 답 뒤 덧붙이기 대상
 //   ra 부탁 장 · ma 옛 질문 · ba 고친 질문
 import { useMemo } from 'react';
@@ -12,16 +12,13 @@ import type { ApiClient } from '../api/client';
 import type { CardStatus } from '../../../packages/wire-schema/generated/typescript/index';
 import type { CardCheckItem, CardComment, CardDetail, CardQuestion } from '../api/cardTypes';
 import type { CardQuestionOption } from '../../../packages/wire-schema/src/card_questions';
-import type { MessageContextItem, Session } from '../api/types';
+import type { Session } from '../api/types';
 import { cardFixture } from '../test-support/cards';
 import { useDeviceType, useTokens } from '../theme';
 import { ContentLinkProvider } from '../navigation/ContentLinkProvider';
 import { CardDetailContent } from '../components/planner/CardDetailSheet';
 import { setCardQuestionTarget } from '../components/planner/CardQuestionBlock';
 import { useSessionStore } from '../store/sessionStore';
-import { pendingReportReply } from '../lib/persistent-report';
-import { CARD_QUESTION_ANSWERED_REASON } from '../components/chat/useChatSendFlow';
-import { CARD_QUESTION_KEY_PREFIX } from '../../../packages/wire-schema/src/persistent_report';
 import { dialogueImageUrl } from './dialogue-fixtures';
 
 const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
@@ -116,7 +113,7 @@ function fail(): never {
   throw new Error('공개 예시: 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
 }
 
-function createSampleApi(onReportAnswered?: (key: string) => void): ApiClient {
+function createSampleApi(): ApiClient {
   let detail: CardDetail = { card: { ...card }, reports: [], questions: [{ ...sample.question }], sessions: [reviewSession],
     comments: sample.comments.map(comment => ({ ...comment })), nowHistory: [] };
   const snapshot = (): CardDetail => ({ ...detail, card: { ...detail.card, items: [...(detail.card.items ?? [])] },
@@ -163,26 +160,9 @@ function createSampleApi(onReportAnswered?: (key: string) => void): ApiClient {
         ? { ...question, answer, answeredAt: new Date().toISOString(),
           ...(input.mode === 'choice' ? { selectedOption: input.option } : { selectedOption: null }) }
         : question) });
-      // 서버의 판 재계산처럼 답한 cq_ 장을 판 목록에서 먼저 빼고 그다음 REST 응답을 돌려준다.
-      onReportAnswered?.(`${CARD_QUESTION_KEY_PREFIX}${questionId}`);
       return { folderId: detail.card.folderId, card: detail.card };
     },
-    // 표본은 운영의 판 답 보내기 경로를 그대로 타고, API 경계에서만 응답을 대신한다.
-    // 운영 순서대로 판 재계산(서버 목록에서 답한 cq_ 장 빼기)이 먼저 반영되고 ACK가 그 뒤에 돌아온다.
-    // 판 답 ACK가 카드 상세의 질문에도 답을 남기는 서버 효과를 함께 재현한다.
-    intervene: async (_sessionId: string, _text: string, _paths?: string[], contextItems?: MessageContextItem[]) => {
-      const reply = pendingReportReply(contextItems);
-      if (reply) {
-        onReportAnswered?.(reply.key);
-        if (reply.key.startsWith(CARD_QUESTION_KEY_PREFIX)) {
-          const questionId = reply.key.slice(CARD_QUESTION_KEY_PREFIX.length);
-          save({ ...detail, questions: detail.questions.map(question => question.id === questionId
-            ? { ...question, answer: reply.option, selectedOption: reply.option, answeredAt: new Date().toISOString() }
-            : question) });
-        }
-      }
-      return { delivered: true, outcome: 'delivered' as const, ...(reply ? { reason: CARD_QUESTION_ANSWERED_REASON } : {}) };
-    },
+    intervene: async () => ({ delivered: true, outcome: 'delivered' as const }),
   } as unknown as ApiClient;
 }
 

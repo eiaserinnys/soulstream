@@ -158,23 +158,13 @@ OUTSIDE = {
     "자동": "sheets/newSessionSelection",
 }
 
-PERSISTENT_CHROME = {
-    "지금의 보고": "persistent/PersistentReportPager",
-    "카드 질문": "persistent/cardQuestionSurface",
-    "확인했어": "persistent/PersistentReportSheet",
-    "확대": "persistent/PersistentReportSheet",
-    "축소": "persistent/PersistentReportSheet",
-}
-
-PERSISTENT_PATTERNS = (r"카드 \d+번 열기", r"^\d+ / \d+, ", r"(답하실 것|보실 것), ")
 SAMPLE_PATTERNS = (r"완료 카드 \d+", r"인계 노트 \d+의 공개 예시입니다\.")
 POSTIT_COLOR_TITLES = r"(Yellow|Light pink|Mint|Sky blue|Lavender|黄|薄桃|ミント|水色|薄紫|黄色|浅粉|薄荷绿|天蓝|淡紫) 카드"
 
 
-def scene(group, name, query, roots, steps=(), ready=None, gallery=(), sample=(), outside=(), skip=(), patterns=(),
-          persistent=False):
+def scene(group, name, query, roots, steps=(), ready=None, gallery=(), sample=(), outside=(), skip=(), patterns=()):
     return {"group": group, "name": name, "query": query, "roots": roots, "steps": steps, "ready": ready,
-            "exact": {*gallery, *sample, *outside}, "skip": skip, "patterns": patterns, "persistent": persistent}
+            "exact": {*gallery, *sample, *outside}, "skip": skip, "patterns": patterns}
 
 
 def testid(value):

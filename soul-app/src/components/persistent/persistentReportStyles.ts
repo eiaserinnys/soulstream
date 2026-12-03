@@ -1,8 +1,7 @@
 import { StyleSheet } from 'react-native';
 import { type DesignTokens } from '../../theme';
 
-/** Existing tablet rows: 12 + 22 + 8 + 2*22 + 12 + 3*(48+2) + 2*4 + 48 + 8 + 16 + 2 = 330.
- * Title, two body lines, three paper buttons and their gaps, navigation, padding and surface borders. */
+/** 알림 말풍선 자리를 배치할 때 사용하는 최소 높이. */
 export function minimumReportBubbleHeight(t: DesignTokens) {
   return t.uiSpacing.md + t.foundation.typography.cardTitle.lineHeight + t.uiSpacing.sm
     + 2 * t.foundation.typography.body.lineHeight + t.uiSpacing.md

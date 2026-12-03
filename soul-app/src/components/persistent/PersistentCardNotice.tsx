@@ -26,8 +26,8 @@ export function PersistentCardNotice({ cards, unreadIds, onOpenCard }: {
       {latest ? <>
         <Text numberOfLines={1} style={{ ...t.foundation.typography.cardTitle, color: t.colors.textPrimary }}>{latest.number == null ? latest.title : `#${latest.number} ${latest.title}`}</Text>
         <Text numberOfLines={2} style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{[translate('persistent:notice.changed', { status: cardBoardStatusLabel(latest.status, translateShared) }), situation].filter(Boolean).join(' ')}</Text>
-        <Text numberOfLines={1} style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{translate('persistent:notice.hint')}</Text>
-      </> : <Text numberOfLines={1} style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{translate('persistent:notice.noneDetail')}</Text>}
+        <Text numberOfLines={2} style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{translate('persistent:notice.hint')}</Text>
+      </> : <Text numberOfLines={2} style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{translate('persistent:notice.noneDetail')}</Text>}
     </>}
   </Pressable>;
 }
