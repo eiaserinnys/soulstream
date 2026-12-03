@@ -127,6 +127,7 @@ export class AntigravityEngineAdapter implements EnginePort {
       if (params.useMcp !== false) {
         await writeAntigravityMcpGatewayConfig(gatewayConfigPath, antigravityMcpGatewayUpstreams({
           resolvedMcpServers: this.options.resolvedMcpServers, useMcp: params.useMcp, logger: this.logger,
+          disallowedTools: params.disallowedTools ?? this.options.disallowedTools,
         }));
       }
       const effectiveAllowedTools = params.allowedTools ?? this.options.allowedTools;

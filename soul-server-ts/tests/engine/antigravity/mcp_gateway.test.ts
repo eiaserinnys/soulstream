@@ -25,12 +25,48 @@ describe("Antigravity MCP gateway", () => {
       JSON.stringify({ version: 1, servers: [{ name: "a__b", upstream: config.servers[0]!.upstream }] }),
       JSON.stringify({ version: 1, servers: [{ name: "", upstream: config.servers[0]!.upstream }] }),
       JSON.stringify({ version: 1, servers: [{ name: "x", upstream: { type: "stdio" } }] }),
+      JSON.stringify({ version: 1, servers: [{ ...config.servers[0], disabled_tools: [42] }] }),
     ]) expect(() => parseAntigravityMcpGatewayConfig(invalid)).toThrow();
     expect(antigravityGatewayServerName("Test_Agent")).toBe("p-test-ag-9bcb1d");
     expect(antigravityGatewayToolName("alpha", "x__y")).toBe("alpha__x__y");
     expect(splitAntigravityGatewayToolName("alpha__x__y")).toEqual({ server: "alpha", tool: "x__y" });
     for (const invalid of ["x", "__x", "x__"]) expect(splitAntigravityGatewayToolName(invalid)).toBeUndefined();
   });
+
+  it("hides disabled upstream tools and rejects their calls", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "agy-gateway-disabled-"));
+    const fixture = join(directory, "upstream.mjs");
+    const config = join(directory, "gateway.json");
+    const sdkServer = pathToFileURL(require.resolve("@modelcontextprotocol/sdk/server/index.js")).href;
+    const sdkStdio = pathToFileURL(require.resolve("@modelcontextprotocol/sdk/server/stdio.js")).href;
+    const sdkTypes = pathToFileURL(require.resolve("@modelcontextprotocol/sdk/types.js")).href;
+    await writeFile(fixture, `
+import { Server } from ${JSON.stringify(sdkServer)};
+import { StdioServerTransport } from ${JSON.stringify(sdkStdio)};
+import { ListToolsRequestSchema, CallToolRequestSchema } from ${JSON.stringify(sdkTypes)};
+const server = new Server({name:"readkit",version:"1"},{capabilities:{tools:{}}});
+server.setRequestHandler(ListToolsRequestSchema, async () => ({tools:[
+  {name:"batch_search",inputSchema:{type:"object"}},{name:"read_slices",inputSchema:{type:"object"}}
+]}));
+server.setRequestHandler(CallToolRequestSchema, async ({params}) => ({content:[{type:"text",text:params.name}]}));
+await server.connect(new StdioServerTransport());
+`);
+    await writeFile(config, JSON.stringify({ version: 1, servers: [{ name: "readkit", disabled_tools: ["batch_search"],
+      upstream: { type: "stdio", command: process.execPath, args: [fixture] } }] }));
+    const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+    const transport = new StdioClientTransport({ command: process.execPath, args: ["--import", tsx, runner, "--antigravity-mcp-gateway"],
+      env: { ...env, SOULSTREAM_ANTIGRAVITY_MCP_GATEWAY_CONFIG: config }, stderr: "pipe" });
+    const client = new Client({ name: "gateway-disabled-test", version: "1" });
+    try {
+      await client.connect(transport);
+      expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(["readkit__read_slices"]);
+      await expect(client.callTool({ name: "readkit__batch_search" })).rejects.toMatchObject({ code: ErrorCode.InvalidParams });
+      expect(await client.callTool({ name: "readkit__read_slices" })).toMatchObject({ content: [{ type: "text", text: "read_slices" }] });
+    } finally {
+      await client.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   it("keeps short names and deterministically shortens long names within the CLI limit", () => {
     const short = ["utonium", "keke"];

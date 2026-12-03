@@ -61,6 +61,7 @@ export function antigravityMcpServers(options: DefinitionOptions): AntigravityMc
 export function antigravityMcpGatewayUpstreams(options: {
   resolvedMcpServers?: ResolvedMcpServer[];
   useMcp?: boolean;
+  disallowedTools?: readonly string[];
   logger: Pick<Logger, "warn">;
 }): AntigravityMcpGatewayUpstream[] {
   if (options.useMcp === false) return [];
@@ -74,6 +75,12 @@ export function antigravityMcpGatewayUpstreams(options: {
       options.logger.warn({ serverName: name }, "Antigravity skips unsupported SSE MCP server");
       continue;
     }
+    const prefix = `mcp__${name}__`;
+    const disabledTools = (options.disallowedTools ?? [])
+      .filter(tool => tool.startsWith(prefix))
+      .map(tool => tool.slice(prefix.length))
+      .filter(tool => tool.length > 0);
+    const disabled = disabledTools.length ? { disabled_tools: disabledTools } : {};
     if (server.type === "stdio") {
       if (!server.command || server.full_command) throw new Error(`Antigravity MCP server ${name} requires command and args`);
       servers.push({ name, upstream: {
@@ -81,12 +88,12 @@ export function antigravityMcpGatewayUpstreams(options: {
         ...(server.args !== undefined ? { args: server.args } : {}),
         ...(server.env !== undefined ? { env: server.env } : {}),
         ...(server.cwd !== undefined ? { cwd: server.cwd } : {}),
-      } });
+      }, ...disabled });
       continue;
     }
     if (!server.url) throw new Error(`Antigravity MCP server ${name} requires a URL`);
     servers.push({ name, upstream: { type: "streamable_http", url: server.url,
-      ...(server.headers !== undefined ? { headers: server.headers } : {}) } });
+      ...(server.headers !== undefined ? { headers: server.headers } : {}) }, ...disabled });
   }
   return servers;
 }
