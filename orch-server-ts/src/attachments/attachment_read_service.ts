@@ -1,4 +1,6 @@
 import path from "node:path";
+import { readAttachmentPoster } from "./attachment_poster_read.js";
+import type { AttachmentPosterService } from "./attachment_poster_service.js";
 
 import type {
   AttachmentDescriptor,
@@ -45,6 +47,7 @@ export type AttachmentAssetRow = {
   readonly byteSize: number;
   readonly width: number | null;
   readonly height: number | null;
+  readonly durationSeconds?: number | null;
   readonly checksumSha256: string | null;
   readonly uploadStatus: "pending" | "committed";
 };
@@ -76,6 +79,8 @@ export type AttachmentReadRepository = {
 };
 
 export type AttachmentReadObjectStorage = {
+  readonly createPresignedGetUrl?: (input: { readonly storageKey: string; readonly expiresSeconds: number }) => Promise<string> | string;
+  readonly putObject?: (input: { readonly storageKey: string; readonly mimeType: string; readonly byteSize: number; readonly checksumSha256: string; readonly body: Uint8Array }) => Promise<void>;
   readonly openObject: (input: {
     readonly storageKey: string;
     readonly method?: "GET" | "HEAD";
@@ -114,6 +119,7 @@ type AttachmentContentInput = {
   readonly signal?: AbortSignal;
   readonly download?: boolean;
   readonly ifNoneMatch?: string;
+  readonly variant?: "poster";
 };
 
 export type AttachmentReadService = {
@@ -164,6 +170,7 @@ export class AttachmentReadError extends Error {
 
 export type CreateAttachmentReadServiceOptions = {
   readonly repository: AttachmentReadRepository;
+  readonly posterService?: AttachmentPosterService;
   readonly access: AttachmentReadAccess;
   readonly resolveReadStorage: () => Promise<AttachmentReadStorageBinding | null>;
   readonly readPageAttachmentEvidence: ReadPageAttachmentEvidence;
@@ -188,6 +195,14 @@ export function createAttachmentReadService(
       await authorize(options, actor, asset, context);
       if (asset.uploadStatus !== "committed") throw notCommittedError();
 
+      if (input.variant === "poster") {
+        if (!asset.mimeType.toLowerCase().startsWith("video/")) throw new AttachmentReadError("ATTACHMENT_POSTER_NOT_FOUND", "Attachment poster not found", 404);
+        const binding = await readBinding(options.resolveReadStorage);
+        if (asset.storageEndpoint !== binding.location.endpoint || asset.storageBucket !== binding.location.bucket) throw storageReadError();
+        const response = await readAttachmentPoster(asset, binding.storage, options.posterService, input);
+        if (response === null) throw new AttachmentReadError("ATTACHMENT_POSTER_NOT_FOUND", "Attachment poster not found", 404);
+        return response;
+      }
       const checksumEtag = asset.checksumSha256 === null ? null : `"${asset.checksumSha256}"`;
       const conditional = input.range === undefined && input.download !== true;
       if (conditional && checksumEtag !== null && etagMatches(input.ifNoneMatch, checksumEtag)) {

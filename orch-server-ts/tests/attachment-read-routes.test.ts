@@ -149,6 +149,21 @@ describe("authenticated attachment reads", () => {
     expect(metadata).not.toHaveBeenCalled();
   });
 
+  it("passes the poster variant through GET and HEAD and ignores download", async () => {
+    const content = vi.fn(async (_actor, _id, _context, input) => input.method === "HEAD"
+      ? new Response(null, { headers: { "content-type": "image/jpeg" } })
+      : new Response("jpeg", { headers: { "content-type": "image/jpeg" } }));
+    const { app } = makeApp({ content });
+    for (const method of ["GET", "HEAD"] as const) {
+      const response = await app.inject({ method, url: "/api/attachments/attachment-1/content?context_type=card&context_id=card-a&variant=poster&download=true" });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers["content-type"]).toBe("image/jpeg");
+      expect(response.headers["cache-control"]).toBe("private, max-age=31536000, immutable");
+      expect(content).toHaveBeenLastCalledWith(expect.anything(), "attachment-1", { type: "card", id: "card-a" }, expect.objectContaining({ method, variant: "poster" }));
+    }
+    await app.close();
+  });
+
   it("passes GET and HEAD content through as streams and strips unsafe response headers", async () => {
     const content = vi.fn(async (_actor, _id, _context, input) =>
       input.method === "HEAD"

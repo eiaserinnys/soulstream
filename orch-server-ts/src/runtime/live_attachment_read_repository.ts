@@ -18,7 +18,7 @@ export function createLiveAttachmentReadRepository(
       const rows = await sql`
         SELECT id, storage_key, storage_purpose, storage_endpoint, storage_bucket,
                owner_kind, owner_key, registration_scope, source_session_id,
-               original_name, mime_type, byte_size, width, height,
+               original_name, mime_type, byte_size, width, height, duration_seconds,
                checksum_sha256, upload_status
         FROM file_assets
         WHERE id = ${id} AND garbage_collected_at IS NULL
@@ -158,6 +158,7 @@ export function assetFromRow(row: Record<string, unknown>): AttachmentAssetRow {
     byteSize: Number(row.byte_size),
     width: nullableNumber(row.width),
     height: nullableNumber(row.height),
+    durationSeconds: nullableDuration(row.duration_seconds),
     checksumSha256: nullableString(row.checksum_sha256),
     uploadStatus,
   };
@@ -182,6 +183,12 @@ function requiredRowString(value: unknown): string {
 
 function nullableString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
+}
+
+function nullableDuration(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
 }
 
 function nullableNumber(value: unknown): number | null {

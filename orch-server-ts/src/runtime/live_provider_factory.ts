@@ -1,3 +1,4 @@
+import { createAttachmentPosterService } from "../attachments/attachment_poster_service.js";
 // Provider option types and bundle assembly stay together as one runtime wiring boundary.
 import type { FastifyRequest } from "fastify";
 import type { AdminUsersRouteOptions } from "../admin/admin_users_routes.js";
@@ -345,9 +346,17 @@ export function createLiveOrchestratorProviderBundle(
     dashboardAccessProvider,
     sessionResourceAccessProvider,
   });
+  const posterService = options.dbSqlResolver === undefined ? undefined : createAttachmentPosterService({
+    recordDuration: async (id, duration) => {
+      const sql = await options.dbSqlResolver!.resolveSql();
+      await sql`UPDATE file_assets SET duration_seconds = ${duration} WHERE id = ${id} AND storage_purpose = 'attachment'`;
+    },
+    warn: (error, id) => console.warn("Attachment poster generation failed", { attachmentId: id, error }),
+  });
   const attachmentReadOptions = options.resolveReadStorage && options.readPageAttachmentEvidence
     ? createLiveAttachmentReadOptions({
         repository: options.dependencies.dbCatalogRepository.attachmentReadRepository,
+        posterService,
         resolveEmail: authenticatedUserResolvers.resolveEmail,
         resolveReadStorage: options.resolveReadStorage,
         readPageAttachmentEvidence: options.readPageAttachmentEvidence,
@@ -368,6 +377,14 @@ export function createLiveOrchestratorProviderBundle(
     : createOwnedAttachmentCommitService({
         repository: options.dependencies.dbCatalogRepository.attachmentCommitRepository,
         resolveAttachmentBinding: commitBinding,
+        onCommitted: async ({ attachmentId, mimeType }) => {
+          if (!mimeType.toLowerCase().startsWith("video/") || !posterService) return;
+          const asset = await options.dependencies.dbCatalogRepository.attachmentReadRepository.getAsset(attachmentId);
+          const binding = await commitBinding();
+          if (asset && binding && asset.storageEndpoint === binding.location.endpoint && asset.storageBucket === binding.location.bucket) {
+            await posterService.ensure(asset, binding.storage);
+          }
+        },
         ...(options.onAttachmentStorageFailure === undefined
           ? {}
           : { onStorageFailure: options.onAttachmentStorageFailure }),
