@@ -382,5 +382,14 @@
     "new_file": "新文件",
     "outside_use": "外部使用处",
     "image": "图片"
+  },
+  "rail": {
+    "title": "卡片列表",
+    "groups": {
+      "attention": "待你决定",
+      "running": "进行中",
+      "waiting": "排队与待办",
+      "archived": "归档与已处理"
+    }
   }
 }

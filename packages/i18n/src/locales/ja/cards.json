@@ -382,5 +382,14 @@
     "new_file": "新規ファイル",
     "outside_use": "外部の使用箇所",
     "image": "画像"
+  },
+  "rail": {
+    "title": "カード一覧",
+    "groups": {
+      "attention": "決裁待ち",
+      "running": "進行中",
+      "waiting": "待機と予定",
+      "archived": "保管と処理済み"
+    }
   }
 }

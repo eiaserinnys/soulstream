@@ -1,0 +1,147 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useTranslation } from "react-i18next";
+import { Button, DashboardIconCap, DisclosureActionIcon, ProfileAvatar, StatusChip, useAgentPortraitUrlResolver, useGlassSurface } from "@seosoyoung/soul-ui";
+import { ScrollArea } from "@seosoyoung/soul-ui/components/ui/scroll-area";
+import { cardStatusLabel, cardStatusTone } from "@seosoyoung/soul-ui/cards/card-display";
+import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
+import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
+import { CheckCheck, ListTodo } from "lucide-react";
+import { formatSnoozeTime } from "./CardDecideSnooze";
+import { groupCardRail, type CardRailGroupKey } from "./card-rail-groups";
+import "./v3-persistent-task-list.css";
+import "./v3-card-rail.css";
+
+export interface CardListControl {
+  cards: readonly CardRow[];
+  unreadIds: ReadonlySet<string>;
+  selectedCardId: string;
+  onOpenCard(cardId: string): void;
+  onMarkAllSeen(): void;
+}
+
+const COLUMN_QUERY = "(min-width: 820px)";
+const COLLAPSED_STORAGE_KEY = "soulstream:card-rail-groups:v1";
+const CURRENT_ROW = '[aria-current="true"]';
+
+export function useCardRailColumnFits() {
+  const [fits, setFits] = useState(() => window.matchMedia?.(COLUMN_QUERY).matches ?? false);
+  useEffect(() => {
+    const media = window.matchMedia?.(COLUMN_QUERY);
+    if (!media) return;
+    const update = () => setFits(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  return fits;
+}
+
+export function focusCardRail(container: HTMLElement | null) {
+  (container?.querySelector<HTMLElement>(CURRENT_ROW) ?? container?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
+}
+
+function readCollapsed(): CardRailGroupKey[] {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(COLLAPSED_STORAGE_KEY) ?? "null") as { collapsed?: unknown } | null;
+    if (Array.isArray(stored?.collapsed)) return stored.collapsed.filter((key): key is CardRailGroupKey => key === "waiting" || key === "archived");
+  } catch {
+    return ["archived"];
+  }
+  return ["archived"];
+}
+
+export function CardRail({ cards, unreadIds, selectedCardId, onOpenCard, onMarkAllSeen, surface = "column" }: CardListControl & { surface?: "column" | "drawer" }) {
+  const { t, i18n } = useTranslation();
+  const root = useRef<HTMLElement>(null);
+  const column = surface === "column";
+  const webglActive = useGlassSurface(root, { enabled: column });
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  useEffect(() => {
+    try { window.localStorage.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify({ collapsed })); }
+    catch { return; }
+  }, [collapsed]);
+  const numbers = new Intl.NumberFormat(i18n.language);
+  return <section ref={root} className={column ? "v3-card-rail border border-glass-border glass-strong glass-chrome lg-rim" : "v3-card-rail v3-card-rail--drawer border border-glass-border"}
+    data-liquid-glass-webgl={webglActive ? "true" : undefined} data-testid="v3-card-rail" aria-label={t("cards.rail.title")}>
+    <div className="v3-card-rail-head">
+      <h2>{t("cards.rail.title")}</h2>
+      {unreadIds.size > 0 ? <DashboardIconCap appearance="bare" label={t("persistent.rail.markAllRead")} onClick={() => { onMarkAllSeen(); focusCardRail(root.current?.querySelector<HTMLElement>(".v3-card-rail-groups") ?? null); }}>
+        <CheckCheck className="size-5" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
+      </DashboardIconCap> : null}
+    </div>
+    <ScrollArea className="v3-card-rail-scroll">
+      <div className="v3-card-rail-groups">
+        {groupCardRail(cards).map(group => {
+          const collapsible = group.key === "waiting" || group.key === "archived";
+          const expanded = !collapsed.includes(group.key) || !collapsible;
+          const label = t(`cards.rail.groups.${group.key}`);
+          const heading = <><span>{label}</span><span className="v3-card-rail-group-count">{t("persistent.tasks.count", { count: group.cards.length, number: numbers.format(group.cards.length) })}</span></>;
+          return <section key={group.key} className="v3-card-rail-group" data-rail-group={group.key} aria-label={label}>
+            <h3>{collapsible
+              ? <Button variant="ghost" className="v3-card-rail-group-head" aria-expanded={expanded} onClick={() => setCollapsed(current => expanded ? [...current, group.key] : current.filter(key => key !== group.key))}>
+                {heading}<DisclosureActionIcon expanded={expanded} className="h-4 w-4" />
+              </Button>
+              : <span className="v3-card-rail-group-head">{heading}</span>}</h3>
+            {expanded ? group.cards.map(card => <CardRailRow key={card.id} card={card} selected={card.id === selectedCardId} unread={unreadIds.has(card.id)}
+              dimmed={group.key === "archived"} onOpen={() => onOpenCard(card.id)} />) : null}
+          </section>;
+        })}
+      </div>
+    </ScrollArea>
+  </section>;
+}
+
+function CardRailRow({ card, selected, unread, dimmed, onOpen }: { card: CardRow; selected: boolean; unread: boolean; dimmed: boolean; onOpen(): void }) {
+  const { t, i18n } = useTranslation();
+  const unreadId = useId();
+  const resolvePortrait = useAgentPortraitUrlResolver();
+  const portrait = card.assigneeAgent?.portraitUrl || resolvePortrait(card.assigneeAgent?.agentId ?? card.assigneeAgentId) || null;
+  const node = card.assigneeAgent?.nodeId ?? card.nodeId;
+  const model = card.assigneeAgent?.modelLabel ?? card.modelPreset;
+  const now = Date.now();
+  const snoozedUntil = card.snoozedUntil ? Date.parse(card.snoozedUntil) : 0;
+  const situation = snoozedUntil > now ? t("cards.snoozedUntil", { time: formatSnoozeTime(snoozedUntil, now, t, i18n.language) })
+    : !card.now ? "" : card.now.turn === "user" && card.now.ask?.trim() ? card.now.ask : cardNowText(card.now, t);
+  return <button type="button" className={`v3-card-rail-row outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring${dimmed ? " opacity-60" : ""}`}
+    data-card-id={card.id} aria-current={selected ? "true" : undefined} aria-label={t("cards.openNamedCard", { title: card.title })} aria-describedby={unread ? unreadId : undefined} onClick={onOpen}>
+    <span className="v3-card-rail-avatar">
+      <ProfileAvatar role="assistant" shape="circle" hasPortrait={Boolean(portrait)} portraitUrl={portrait} fallbackEmoji={card.assigneeKind === "human" ? "👤" : "🤖"} />
+      {unread ? <span id={unreadId} className="v3-card-unread-dot" role="img" aria-label={t("persistent.rail.unread")} /> : null}
+    </span>
+    <span className="v3-card-rail-text">
+      <span className="v3-card-rail-heading">
+        {card.number == null ? null : <span className="v3-card-rail-number">#{card.number}</span>}
+        <StatusChip label={cardStatusLabel(card, t)} tone={cardStatusTone(card)} />
+        <span className="v3-card-rail-title">{card.title}</span>
+      </span>
+      <span className="v3-card-rail-now">{situation}</span>
+      {node || model ? <span className="v3-card-rail-chips">{node ? <StatusChip label={node} /> : null}{model ? <StatusChip label={model} /> : null}</span> : null}
+    </span>
+  </button>;
+}
+
+export function CardRailToggle({ unread, expanded, onOpen }: { unread: boolean; expanded: boolean; onOpen(): void }) {
+  const { t } = useTranslation();
+  const unreadId = useId();
+  return <DashboardIconCap data-card-list-toggle className="v3-card-rail-toggle" label={t("cards.rail.title")} aria-haspopup="dialog" aria-expanded={expanded} aria-describedby={unread ? unreadId : undefined} onClick={onOpen}>
+    <ListTodo className="h-4 w-4" aria-hidden="true" />
+    {unread ? <span id={unreadId} className="v3-card-unread-dot" role="img" aria-label={t("persistent.rail.unread")} /> : null}
+  </DashboardIconCap>;
+}
+
+export function CardRailDrawer({ drawerRef, onDismiss, ...list }: CardListControl & { drawerRef?: RefObject<HTMLDivElement | null>; onDismiss(): void }) {
+  const { t } = useTranslation();
+  const ownRef = useRef<HTMLDivElement>(null);
+  const panel = drawerRef ?? ownRef;
+  useLayoutEffect(() => { focusCardRail(panel.current?.querySelector<HTMLElement>(".v3-card-rail-groups") ?? null); }, [panel]);
+  return <div className="v3-card-rail-drawer-layer" onMouseDown={event => {
+    if (event.target !== event.currentTarget) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onDismiss();
+  }}>
+    <div ref={panel} className="v3-card-rail-drawer" role="dialog" aria-label={t("cards.rail.title")}>
+      <CardRail {...list} surface="drawer" />
+    </div>
+  </div>;
+}
