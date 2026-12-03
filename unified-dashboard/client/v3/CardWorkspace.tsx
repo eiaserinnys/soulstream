@@ -6,6 +6,7 @@ import { useSessionFilesToggle } from "./use-session-files-toggle";
 import { CardDetailPane } from "./CardDetailPane";
 import type { CardEscapeLayer } from "./CardDecideState";
 import { WorkspaceSessionColumn } from "./WorkspaceSessionColumn";
+import { attentionCardIds, nextAttentionCardId } from "./card-rail-groups";
 import { CardRail, CardRailDrawer, CardRailToggle, focusCardRail, useCardRailColumnFits, type CardListControl } from "./CardRail";
 import { DragHandle } from "@seosoyoung/soul-ui";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
@@ -52,6 +53,27 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
  const unreadListed=Boolean(cardList?.unreadIds.size);
  const listToggle=useMemo(()=>showToggle?<CardRailToggle unread={unreadListed} expanded={drawerOpen} onOpen={openDrawer}/>:undefined,[showToggle,unreadListed,drawerOpen,openDrawer]);
  const workspace=useRef<HTMLDivElement>(null);
+ const liveList=useRef(cardList);
+ useLayoutEffect(()=>{liveList.current=cardList;return()=>{liveList.current=undefined;};});
+ const advancingTo=useRef<string|null>(null);
+ const planAdvance=useCallback((processedId:string)=>{
+  const startOrder=attentionCardIds(liveList.current?.cards??[]);
+  if(!startOrder.includes(processedId))return null;
+  return ()=>{
+   const list=liveList.current;
+   if(list?.selectedCardId!==processedId)return;
+   const nextCardId=nextAttentionCardId(startOrder,list.cards,processedId);
+   if(!nextCardId)return;
+   advancingTo.current=nextCardId;
+   list.onMarkSeen(processedId);
+   list.onOpenCard(nextCardId);
+  };
+ },[]);
+ useLayoutEffect(()=>{
+  if(advancingTo.current!==cardId)return;
+  advancingTo.current=null;
+  if(showList)focusCardRail(workspace.current?.querySelector<HTMLElement>(".v3-card-rail-groups")??null);
+ },[cardId,showList]);
  const workspaceWidthRef=useRef(0);
  const [workspaceWidth,setWorkspaceWidth]=useState(0);
  const [layout,setLayout]=useState<CardWorkspaceLayout|null>(readV3CardWorkspaceLayout);
@@ -102,7 +124,7 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
   if(next!==undefined)update(next);
  };
  const panes=<>
-  <div className={files.open && activeCardSession ? "v3-files-detail-hidden" : "v3-files-detail-visible"}><CardDetailPane cardId={cardId} folders={folders} onClose={closeDetail} onOpenSession={openDetailSession} initialSessionId={initialSessionId} sampleDetail={sampleDetail} sampleExecution={sampleExecution} onSampleChange={onSampleChange?changeSample:undefined} escapeRef={composerLayer} leadingAction={listToggle}/></div>
+  <div className={files.open && activeCardSession ? "v3-files-detail-hidden" : "v3-files-detail-visible"}><CardDetailPane cardId={cardId} folders={folders} onClose={closeDetail} onOpenSession={openDetailSession} initialSessionId={initialSessionId} sampleDetail={sampleDetail} sampleExecution={sampleExecution} onSampleChange={onSampleChange?changeSample:undefined} escapeRef={composerLayer} leadingAction={listToggle} planAdvance={cardList?planAdvance:undefined}/></div>
   {files.open && activeCardSession && <SessionFilesPane sessionId={activeCardSession.agentSessionId} storeScope={chat.storeScope} onClose={files.close} scrollTop={files.readScroll(activeCardSession.agentSessionId)} onScroll={position=>files.saveScroll(activeCardSession.agentSessionId,position)} initiallyExpanded={files.readExpanded(activeCardSession.agentSessionId)} onExpandedChange={value=>files.saveExpanded(activeCardSession.agentSessionId,value)} initiallySessionOpen={files.readSection(activeCardSession.agentSessionId, "session")} initiallyOtherOpen={files.readSection(activeCardSession.agentSessionId, "other")} onSectionChange={(section,value)=>files.saveSection(activeCardSession.agentSessionId,section,value)}/>}
   {!detailOnly&&<WorkspaceSessionColumn cardChat cardSessionCount={cardSessionCount} filesOpen={files.open} onToggleFiles={files.toggle} {...chat} activeSession={activeCardSession} onClose={mobileMode?onCloseChat:undefined} chatClassName="" chatTestId="v3-card-session-chat" resizeClassName="v3-workspace-divider" resizeTestId="v3-card-workspace-divider" onResize={delta=>drag(delta,"middle")} onResizeKeyDown={event=>key(event,"middle")}
    separatorAria={{"aria-valuenow":resolved.cardWidth,"aria-valuemin":resolved.minimum,"aria-valuemax":resolved.totalWidth-resolved.gap-resolved.minimum,"aria-valuetext":t("cards.splitWidths", {card:Math.round(resolved.cardWidth),chat:Math.round(resolved.chatWidth)})}}/>}

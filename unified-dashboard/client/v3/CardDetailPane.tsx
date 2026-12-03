@@ -36,7 +36,9 @@ import { cardDependencyStatus } from "./CardActions";
 import { cardDependencyStopReason } from "../../../packages/wire-schema/src/card_dependency_display";
 const EMPTY_PENDING_CONFIRMATIONS:Readonly<Record<number,boolean>>={};
 export { cardRequestMarkdown } from "./card-request-markdown";
-export type CardDetailPaneProps={cardId:string;folders:readonly CatalogFolder[];onClose():void;onOpenSession(session:SessionSummary,selection?:CardSessionSelection):void;focus?:string|null;initialSessionId?:string|null;sampleDetail?:CardDetail;sampleExecution?:CardExecutionState;onSampleChange?(update:(current:CardDetail)=>CardDetail):void;escapeRef?:Ref<CardEscapeLayer>;leadingAction?:ReactNode};
+export type CardDetailPaneProps={cardId:string;folders:readonly CatalogFolder[];onClose():void;onOpenSession(session:SessionSummary,selection?:CardSessionSelection):void;focus?:string|null;initialSessionId?:string|null;sampleDetail?:CardDetail;sampleExecution?:CardExecutionState;onSampleChange?(update:(current:CardDetail)=>CardDetail):void;escapeRef?:Ref<CardEscapeLayer>;leadingAction?:ReactNode;
+ /** 처리를 시작할 때 부른다. 처리 뒤에 넘어갈 카드가 있을 수 있으면 넘어가는 함수를 낸다. */
+ planAdvance?(cardId:string):(()=>void)|null};
 export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneProps) {
  const {t,i18n}=useTranslation();
  const {cardId,folders,onClose,onOpenSession,initialSessionId,sampleDetail,sampleExecution,onSampleChange}=props;
@@ -93,6 +95,16 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
  const requestFocus=(amount=1)=>setFocusRequest(current=>current.cardId===cardId?{cardId,value:current.value+amount}:{cardId,value:amount});
  const composer=useCardComposerFold({cardId,surface,dock,escapeRef:props.escapeRef,focus:()=>requestFocus()});
  const decision=useCardDecision(cardId,card,sampleDetail?patch=>updateSample(current=>({...current,card:{...current.card,...patch}})):undefined);
+ const composing=useRef(composer.open);composing.current=composer.open;
+ const planAdvance=()=>props.planAdvance?.(cardId);
+ const decide=(target:"done"|"on_hold")=>{
+  const advance=planAdvance();
+  void decision.decide(target,advance?()=>{if(!composing.current)advance();}:undefined);
+ };
+ const snooze=async(until:string|null)=>{
+  const advance=until===null?null:planAdvance();
+  if(await decision.snooze(until))advance?.();
+ };
  const uploadUrl=nodeId&&card?.assigneeSessionId?`/api/attachments/sessions?nodeId=${encodeURIComponent(nodeId)}`:"";
  const upload=useFileUpload({uploadUrl,sessionId:card?.assigneeSessionId??""});
  useEffect(()=>{if(!sampleDetail)void useCardStore.getState().loadCard(cardId,t).catch(()=>undefined);},[cardId,sampleDetail,t]);
@@ -148,9 +160,9 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
   if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;
  };
  const answer=async(questionId:string,text:string)=>{
-  const generation=cardQuestionTargetGeneration(questionScope);
+  const generation=cardQuestionTargetGeneration(questionScope),advance=planAdvance();
   decision.clear();setPending(true);
-  try {await useCardStore.getState().mutate(cardId,`/questions/${encodeURIComponent(questionId)}/answer`,cardQuestionChoiceAnswer(text),"POST",t);if(text!=="했어"&&cardQuestionTargetGeneration(questionScope)===generation)setCardQuestionTarget(questionScope,{kind:"append",questionId,label:text});} // i18n-ignore: 부탁을 마쳤음을 나타내는 응답 값.
+  try {await useCardStore.getState().mutate(cardId,`/questions/${encodeURIComponent(questionId)}/answer`,cardQuestionChoiceAnswer(text),"POST",t);if(text!=="했어"&&cardQuestionTargetGeneration(questionScope)===generation)setCardQuestionTarget(questionScope,{kind:"append",questionId,label:text});advance?.();} // i18n-ignore: 부탁을 마쳤음을 나타내는 응답 값.
   catch {decision.report(t("cards.answerFailed"));} finally {setPending(false);}
  };
  const openQuestion=detail?.questions.find(isOpenCardQuestion);
@@ -167,11 +179,13 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
    followSent();setTargetItemId(null);composer.fold(cardId);setSentNotice(true);setNoticeVersion(value=>value+1);if(tab!=="comments")setUnreadComments(true);return true;
   }
   setPending(true);
+  const advance=itemId===null&&!qTarget&&openQuestion?planAdvance():null;
   try {
    if(itemId===null&&qTarget)await useCardStore.getState().addComment(cardId,comment.trim(),cardMutationKey(),undefined,qTarget.questionId,t);
    else if(itemId===null&&openQuestion)await useCardStore.getState().mutate(cardId,`/questions/${encodeURIComponent(openQuestion.id)}/answer`,cardQuestionTextAnswer(comment.trim()),"POST",t);
    else await useCardStore.getState().addComment(cardId,comment.trim(),cardMutationKey(),itemId??undefined,undefined,t);
    decision.clear();followSent();setTargetItemId(null);composer.fold(cardId);clearCardQuestionTarget(questionScope);setSentNotice(true);setNoticeVersion(value=>value+1);if(tab!=="comments")setUnreadComments(true);
+   advance?.();
    return true;
   } catch {return false;} finally {setPending(false);}
  };
@@ -231,7 +245,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
    <FolderTitleEditor leading={<CardStatusPicker sampleExecution={sampleExecution} ref={statusPicker} card={card} onOpen={()=>{}} control={statusControl}/>} variant="card" title={card.title} headingLevel={1} onRename={async title=>{if(sampleDetail)updateSample(current=>({...current,card:{...current.card,title}}));else await useCardStore.getState().mutate(cardId,"",{title,expectedVersion:card.version},"PATCH",t);}}/>
    <div className="v3-folder-header-actions" data-complete-emphasis={allChecked||undefined}>
     <CardStatusPicker trigger="more" card={card} onOpen={()=>{}} control={statusControl} sampleExecution={sampleExecution}/>
-    <DashboardIconCap size="small" label={actionLabel} disabled={pending||decision.busy||execution?.phase==='pending'||card.status==='done'&&!execution} onClick={()=>{if(!allChecked&&(execution||startable))statusPicker.current?.request('running');else void decision.decide('done');}}>{execution?.phase==='pending'?<LoaderCircle className="h-4 w-4 animate-spin"/>:allChecked?<Check className="h-4 w-4"/>:execution?<RotateCw className="h-4 w-4"/>:startable?<Play className="h-4 w-4"/>:<Check className="h-4 w-4"/>}</DashboardIconCap>
+    <DashboardIconCap size="small" label={actionLabel} disabled={pending||decision.busy||execution?.phase==='pending'||card.status==='done'&&!execution} onClick={()=>{if(!allChecked&&(execution||startable))statusPicker.current?.request('running');else decide('done');}}>{execution?.phase==='pending'?<LoaderCircle className="h-4 w-4 animate-spin"/>:allChecked?<Check className="h-4 w-4"/>:execution?<RotateCw className="h-4 w-4"/>:startable?<Play className="h-4 w-4"/>:<Check className="h-4 w-4"/>}</DashboardIconCap>
    </div>
   </header>
   {!card.assigneeSessionId?<div className="v3-detail-gutter v3-task-detail-content v3-card-context">
@@ -274,8 +288,8 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
    {targetItemId!==null?<div className="v3-card-target-notice" role="status"><span>{t("cards.itemTarget", {number:targetItemId,title:targetItem?.title??t("cards.item")})}</span><button type="button" aria-label={t("cards.clearCommentTarget")} onClick={()=>{setTargetItemId(null);composer.unfold();requestFocus();}}>{t("cards.clear")}</button></div>:null}
    {targetItemId===null&&validTarget?<CardQuestionNotice label={validTarget.kind==="ask"?t("cards.askBack"):t("cards.appendTo", {answer:validTarget.label})} onClear={clearQuestionTarget}/>:null}
    {sentNotice?<div className="v3-card-sent-notice" role="status">{t("cards.sent")} <button type="button" onClick={()=>{followSent();changeTab("comments");}}>{t("cards.viewInComments")}</button></div>:null}
-   {!composer.open||decision.recent||decision.failure?<CardDecideBar mode={cardDecideMode(card,detail?.sessions)} question={decideQuestion} snooze={{until:card.snoozedUntil,menuOpen:composer.menuOpen,onMenuOpenChange:composer.setMenuOpen,onChange:until=>void decision.snooze(until)}} composing={composer.open} busy={pending||decision.busy} recent={decision.recent} error={decision.failure}
-    onComplete={()=>void decision.decide("done")} onHold={()=>void decision.decide("on_hold")} onUndo={()=>void decision.undo()} onInstruct={()=>{composer.unfold();requestFocus();}}/>:null}
+   {!composer.open||decision.recent||decision.failure?<CardDecideBar mode={cardDecideMode(card,detail?.sessions)} question={decideQuestion} snooze={{until:card.snoozedUntil,menuOpen:composer.menuOpen,onMenuOpenChange:composer.setMenuOpen,onChange:until=>void snooze(until)}} composing={composer.open} busy={pending||decision.busy} recent={decision.recent} error={decision.failure}
+    onComplete={()=>decide("done")} onHold={()=>decide("on_hold")} onUndo={()=>void decision.undo()} onInstruct={()=>{composer.unfold();requestFocus();}}/>:null}
    {composer.open?<CardCommentInput uploadController={sampleDetail?sampleUpload:uploadUrl?upload:undefined} key={cardId} cardId={cardId} nodeId={nodeId} sessionId={card.assigneeSessionId} pending={pending} focusRequest={focusRequestForCard+questionTarget.focus} onSend={submit}
     kind={targetItemId===null&&(validTarget||openQuestion)?"answer":"comment"} placeholder={targetItemId!==null?t("cards.comment"):validTarget?.kind==="ask"?t("cards.followUpPlaceholder"):validTarget?.kind==="append"?t("cards.appendPlaceholder"):openQuestion?t("cards.answerPlaceholder"):t("cards.comment")}
     inputLabel={targetItemId===null&&!validTarget&&openQuestion?accessibleShortLabel(t,t("cards.answerPlaceholder"),t("cards.answerFreely")):undefined}/>:null}

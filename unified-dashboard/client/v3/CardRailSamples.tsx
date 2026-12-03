@@ -28,6 +28,7 @@ export function CardRailSamples() {
   const list: CardListControl = {
     cards, unreadIds, selectedCardId,
     onOpenCard: cardId => { setSelectedCardId(cardId); setUnreadIds(current => new Set([...current].filter(id => id !== cardId))); setDrawerOpen(false); },
+    onMarkSeen: cardId => setUnreadIds(current => new Set([...current].filter(id => id !== cardId))),
     onMarkAllSeen: () => setUnreadIds(new Set()),
   };
   return <div className="v3-card-rail-samples" data-testid="card-rail-samples">

@@ -26,3 +26,12 @@ export function groupCardRail<T extends CardRailGroupCard>(cards: readonly T[], 
   const sorted = sortByStatusChange(cards);
   return keys.map(key => ({ key, cards: sorted.filter(card => railGroupKey(card, now) === key) })).filter(group => group.cards.length > 0);
 }
+
+export function attentionCardIds(cards: readonly CardRailGroupCard[], now = Date.now()): string[] {
+  return groupCardRail(cards, now).find(group => group.key === "attention")?.cards.map(card => card.id) ?? [];
+}
+
+export function nextAttentionCardId(startOrder: readonly string[], cards: readonly CardRailGroupCard[], processedId: string, now = Date.now()): string | null {
+  const attention = attentionCardIds(cards, now).filter(id => id !== processedId);
+  return startOrder.slice(startOrder.indexOf(processedId) + 1).find(id => attention.includes(id)) ?? attention[0] ?? null;
+}

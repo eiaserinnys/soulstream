@@ -38,6 +38,7 @@ export function usePersistentCardCompletion(notify: (text: string) => void, card
   const recentRef = useRef(recent);
   recentRef.current = recent;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const afterUndoWindow = useRef<(() => void) | undefined>(undefined);
   const completedByKey = useRef(new Map<string, CompletedRecord>());
   const restoredByKey = useRef(new Map<string, RestoredRecord>());
 
@@ -46,6 +47,14 @@ export function usePersistentCardCompletion(notify: (text: string) => void, card
     timer.current = null;
   }, []);
   useEffect(() => clearTimer, [clearTimer]);
+  const startUndoWindow = useCallback((duration: number) => {
+    timer.current = setTimeout(() => {
+      recentRef.current = null;
+      timer.current = null;
+      setRecent(null);
+      afterUndoWindow.current?.();
+    }, duration);
+  }, []);
 
   const runTransition = useCallback(async (cardId: string, status: CardStatus, expectedStatus: CardStatus, fields: RestoreFields = {}): Promise<RestoreFields> => {
     if (!cardTransition) return transitionCard(cardId, status, expectedStatus, fields);
@@ -54,7 +63,7 @@ export function usePersistentCardCompletion(notify: (text: string) => void, card
   }, [cardTransition]);
 
   /** `onFailure`는 실패 문구를 말풍선 알림 대신 받는다. 말풍선 위로 모달이 떠 있는 보고 창이 자기 안에 보이려고 쓴다. */
-  const complete = useCallback(async (entry: CompletionEntry, currentEntries?: PersistentReportEntry[], target: CardCompletionTarget = 'done', onFailure?: (text: string) => void, from: CardStatus = 'review') => {
+  const complete = useCallback(async (entry: CompletionEntry, currentEntries?: PersistentReportEntry[], target: CardCompletionTarget = 'done', onFailure?: (text: string) => void, from: CardStatus = 'review', onUndoWindowEnd?: () => void) => {
     if (busyRef.current) return false;
     busyRef.current = true;
     setBusy(true);
@@ -75,11 +84,8 @@ export function usePersistentCardCompletion(notify: (text: string) => void, card
       const next = { cardId: entry.card_id, target, number: entry.card_numbers[0], expiresAt, from, restore };
       recentRef.current = next;
       setRecent(next);
-      timer.current = setTimeout(() => {
-        recentRef.current = null;
-        timer.current = null;
-        setRecent(null);
-      }, CARD_COMPLETION_UNDO_MS);
+      afterUndoWindow.current = onUndoWindowEnd;
+      startUndoWindow(CARD_COMPLETION_UNDO_MS);
       bump(value => value + 1);
       return true;
     } catch (error) {
@@ -88,11 +94,7 @@ export function usePersistentCardCompletion(notify: (text: string) => void, card
         if (remaining > 0) {
           recentRef.current = previousRecent;
           setRecent(previousRecent);
-          timer.current = setTimeout(() => {
-            recentRef.current = null;
-            timer.current = null;
-            setRecent(null);
-          }, remaining);
+          startUndoWindow(remaining);
         } else {
           recentRef.current = null;
           setRecent(null);
@@ -104,7 +106,7 @@ export function usePersistentCardCompletion(notify: (text: string) => void, card
       busyRef.current = false;
       setBusy(false);
     }
-  }, [clearTimer, notify, runTransition, t]);
+  }, [clearTimer, notify, runTransition, startUndoWindow, t]);
 
   /** 되돌렸으면 true. 실패하거나 되돌릴 것이 없으면 false다. */
   const undo = useCallback(async (onFailure?: (text: string) => void): Promise<boolean> => {
@@ -113,6 +115,7 @@ export function usePersistentCardCompletion(notify: (text: string) => void, card
     busyRef.current = true;
     setBusy(true);
     clearTimer();
+    afterUndoWindow.current = undefined;
     try {
       await runTransition(current.cardId, current.from, current.target, current.restore);
       const key = `card_${current.cardId}`;
@@ -126,11 +129,7 @@ export function usePersistentCardCompletion(notify: (text: string) => void, card
     } catch (error) {
       const remaining = current.expiresAt - Date.now();
       if (remaining > 0) {
-        timer.current = setTimeout(() => {
-          recentRef.current = null;
-          timer.current = null;
-          setRecent(null);
-        }, remaining);
+        startUndoWindow(remaining);
       } else {
         recentRef.current = null;
         setRecent(null);
@@ -141,7 +140,7 @@ export function usePersistentCardCompletion(notify: (text: string) => void, card
       busyRef.current = false;
       setBusy(false);
     }
-  }, [clearTimer, notify, runTransition, t]);
+  }, [clearTimer, notify, runTransition, startUndoWindow, t]);
 
   /**
    * Projects optimistic completions and restores onto the published deck.
