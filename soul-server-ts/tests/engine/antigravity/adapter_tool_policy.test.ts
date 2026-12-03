@@ -29,6 +29,25 @@ async function collect(engine: AntigravityEngineAdapter, params: Parameters<Anti
 const input = { agentSessionId: "session-restricted", prompt: "요청", systemPrompt: "메인 지시", model: "normal" };
 
 describe("Antigravity workspace policy lifecycle", () => {
+  it("writes profile and turn disallowed MCP tools to the gateway config", async () => {
+    const { engine, directory } = fixture({
+      resolvedMcpServers: [
+        { name: "readkit", type: "stdio", command: "node" },
+        { name: "another", type: "stdio", command: "node" },
+      ],
+      disallowedTools: ["mcp__readkit__batch_search", "mcp__other__x", "Bash(rm:*)"],
+    });
+    const config = join(directory, "state", "antigravity-mcp-gateway.json");
+    try {
+      await collect(engine, input);
+      expect(JSON.parse(readFileSync(config, "utf8")).servers).toEqual([
+        { name: "readkit", upstream: { type: "stdio", command: "node" }, disabled_tools: ["batch_search"] },
+        { name: "another", upstream: { type: "stdio", command: "node" } },
+      ]);
+      await collect(engine, { ...input, disallowedTools: ["mcp__readkit__read_slices"] });
+      expect(JSON.parse(readFileSync(config, "utf8")).servers[0].disabled_tools).toEqual(["read_slices"]);
+    } finally { await engine.close(); }
+  });
   it("preserves instructions and refreshes the restricted policy on resume", async () => {
     const { engine, overlay } = fixture({ allowedTools: UTONIUM_ALLOWED, disallowedTools: UTONIUM_DENIED, claudePermissionMode: "dontAsk" });
     try {
