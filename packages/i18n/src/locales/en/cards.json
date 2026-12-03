@@ -329,6 +329,7 @@
   "noModelShort": "No model",
   "checkItemsTab": "Items",
   "commentTab": "Work history",
+  "progressCount": "Progress ({{count}})",
   "progressError": "Could not load progress.",
   "progressTruncated": "Some content was truncated.",
   "progressCollapse": "Collapse progress",
@@ -384,14 +385,8 @@
   },
   "rail": {
     "title": "Card list",
-    "groups": {
-      "attention": "Needs your decision",
-      "running": "In progress",
-      "waiting": "Queued and to do",
-      "archived": "Archived and handled"
-    }
+    "archived": "Archived and handled"
   },
   "intermediateWorkCount": "{{count}} intermediate activities",
-  "openNamedSession": "Open {{name}} session",
-  "progressCount": "Progress ({{count}})"
+  "openNamedSession": "Open {{name}} session"
 }

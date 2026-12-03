@@ -98,7 +98,8 @@ describe("SessionStoryDisclosure stacking contract", () => {
     for (const surface of ["CardWorkspace"]) {
       expect(readSource(`../../../../unified-dashboard/client/v3/${surface}.tsx`)).toContain("<WorkspaceSessionColumn");
     }
-    expect(readSource("../../../../unified-dashboard/client/v3/V3DashboardLayout.tsx")).toContain("<CardWorkspace");
+    expect(readSource("../../../../unified-dashboard/client/v3/V3DashboardLayout.tsx")).toContain("<DashboardCardDesk");
+    expect(readSource("../../../../unified-dashboard/client/v3/DashboardCardDesk.tsx")).toContain("<CardWorkspace");
     const header = source.match(/<SessionPanelHeader[\s\S]*?\/>/)?.[0];
 
     expect(header).toContain("<SessionPanelHeader");

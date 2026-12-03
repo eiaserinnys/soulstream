@@ -54,7 +54,7 @@ function Scene() {
   if (scene === "d") {
     const card = baseCard("c-empty", "todo", "아직 시작하지 않은 초안 카드");
     const mobile = window.innerWidth < 768;
-    return <CardWorkspace cardId={card.id} sampleDetail={detailOf(card)} folders={folders} onClose={() => undefined} onOpenSession={() => undefined}
+    return <CardWorkspace cardId={card.id} cardList={{cards:[card],unreadIds:new Set(),selectedCardId:card.id,onOpenCard:()=>{},onMarkSeen:()=>{},onMarkAllSeen:()=>{}}} sampleDetail={detailOf(card)} folders={folders} onClose={() => undefined} onOpenSession={() => undefined}
       mobileMode={mobile} mobileTab="chat" activeSession={undefined} chatInputDisabled historyEnabled={false} sessionStreamActive={false}
       sessionConnectionStatus="disconnected" reconnectSession={() => undefined} onAcknowledgedReview={() => undefined} />;
   }

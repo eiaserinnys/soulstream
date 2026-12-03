@@ -96,7 +96,7 @@ function scriptOutcome(tool: ScriptStepTool, step: ScriptStep, run: ScriptRun): 
     };
   }
   if (run.code !== 0) {
-    const detail = [run.stdout, run.stderr].map((text) => text.trim()).filter(Boolean).join("\n").slice(-600);
+    const detail = failureDetail([run.stdout, run.stderr].map((text) => text.trim()).filter(Boolean).join("\n"));
     return {
       status: "failed",
       output: { ...output, stderr: run.stderr },
@@ -108,6 +108,10 @@ function scriptOutcome(tool: ScriptStepTool, step: ScriptStep, run: ScriptRun): 
   return sha256
     ? { status: "ok", output: { sha256, ...output } }
     : { status: "failed", output, error: { code: "SEAL_OUTPUT_INVALID", message: "첫 줄에 sha256이 없습니다" } };
+}
+
+function failureDetail(text: string): string {
+  return text.length <= 1500 ? text : `${text.slice(0, 1000)}\n…\n${text.slice(-400)}`;
 }
 
 function locateSpec(value: unknown): string | undefined {

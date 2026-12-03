@@ -119,8 +119,8 @@ function isConnectionLostCause(cause: FailureCause): boolean {
 
 /**
  * A failure where the peer answered (or refused) but is not up yet: connection
- * refused/lost, 502, 503, 504. Timeouts, 408 and 429 read as a busy host and
- * keep the plain attempt budget; 4xx and non-host errors are fatal.
+ * refused/lost, 502, 503, 504. Timeouts, 408 and 429 are transient;
+ * other 4xx and non-host errors are fatal.
  */
 export function classifyHostFailure(error: unknown): HostFailureKind {
   if (!(error instanceof PersistenceHostRequestError) || !error.retryable) return "fatal";
@@ -163,8 +163,8 @@ export interface RestartWindowRecoveryEvent {
 
 /**
  * Widening retry policy for a read that must outlast an orchestrator restart.
- * Only restart-window failures draw on `totalBudgetMs`; timeouts and other
- * transient failures keep the plain attempt×timeout schedule. The last attempt
+ * Restart-window failures and opted-in timeouts draw on `totalBudgetMs`.
+ * Other transient failures keep the plain schedule. The last attempt
  * starts inside the budget with its timeout reduced to the time that remains.
  */
 export interface RestartWindowRetryPolicy {
@@ -177,6 +177,7 @@ export interface RestartWindowRetryPolicy {
    * attempt.
    */
   attemptTimeoutMs?: number;
+  retryTimeouts?: boolean;
   /** Delays before restart-window retries; the last value repeats. */
   retryDelaysMs: readonly number[];
   onRetry?: (event: RestartWindowRetryEvent) => void;
@@ -252,7 +253,11 @@ export async function requestHostOperationWithRetry<T>(
       lastError = error;
       const kind = classifyHostFailure(error);
       if (options.signal?.aborted || kind === "fatal") break;
-      if (kind === "restart-window" && restartWindow !== undefined) {
+      if (restartWindow !== undefined && (kind === "restart-window" || (
+        restartWindow.retryTimeouts === true && kind === "transient"
+        && error instanceof PersistenceHostRequestError && error.status === undefined
+        && failureCauses(error).some(isTimeoutCause)
+      ))) {
         restartFailures += 1;
         const remainingMs = restartDeadlineMs - Date.now();
         if (remainingMs <= 1) break;

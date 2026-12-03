@@ -211,6 +211,16 @@ LINEBREAKS = r"""el => {
  return {breaks,firstCenter:b.y+b.height/2,dotCenter:e.y+parseFloat(dot.top),wordBreak:getComputedStyle(span).wordBreak};
 }"""
 
+BODY_WRAPPING = r"""el => {
+ const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),breaks=[];let node;
+ while(node=walker.nextNode()){
+  const text=node.textContent;let last=null;
+  for(let i=0;i<text.length;i++){const r=document.createRange();r.setStart(node,i);r.setEnd(node,i+1);const b=r.getBoundingClientRect();if(!b.width)continue;if(last!==null&&b.y>last+2)breaks.push(text.slice(Math.max(0,i-4),i)+'|'+text.slice(i,i+4));last=b.y;}
+ }
+ const text=el.querySelector('p')||el,s=getComputedStyle(text);
+ return {breaks,wordBreak:s.wordBreak,overflowWrap:s.overflowWrap};
+}"""
+
 RHYTHM = r"""() => {
  const items=document.querySelector('.v3-card-work-items'),rows=[];
  const firstCenter=el=>{const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode())if(n.textContent.trim()){const r=document.createRange(),i=n.textContent.search(/\S/);r.setStart(n,i);r.setEnd(n,i+1);const b=r.getBoundingClientRect();return b.y+b.height/2;}};
@@ -244,6 +254,7 @@ def measured(page, ctx):
     data = page.evaluate(MEASURE)
     data["rhythm"] = {"folded": folded, "expanded": expanded, "pitch": pitch}
     data["wrap"] = progress.evaluate(LINEBREAKS)
+    data["bodyWrap"] = pane.locator(".pas-rt-progress-body").evaluate(BODY_WRAPPING)
     assert all(abs(data[key] - data["bubbleX"]) <= 1 for key in ("toggleX", "milestoneX", "progressX")), data
     assert len({(font["size"], font["weight"]) for font in data["fonts"]}) == 1, data["fonts"]
     assert min(data["heights"]) >= 32, data["heights"]
@@ -251,6 +262,7 @@ def measured(page, ctx):
     assert abs(data["railEnd"] - data["lines"][0]["avatarY"]) <= 1, data
     assert abs(data["wrap"]["firstCenter"] - data["wrap"]["dotCenter"]) <= 1, data["wrap"]
     assert not any(__import__("re").search(r"[가-힣]\|[가-힣]", item) for item in data["wrap"]["breaks"]), data["wrap"]
+    assert data["bodyWrap"]["wordBreak"] == "keep-all" and not any(__import__("re").search(r"[가-힣]\|[가-힣]", item) for item in data["bodyWrap"]["breaks"]), data["bodyWrap"]
     line = pane.locator('[data-session-line="running-child"]')
     page.mouse.move(0, 0)
     before = line.evaluate("e => getComputedStyle(e).backgroundColor")
@@ -261,7 +273,14 @@ def measured(page, ctx):
     assert all(name in row["label"] for name, row in zip(names, data["lines"])), data["lines"]
     assert pane.locator('[data-session-line="running-child"] .v3-card-session-activity strong').inner_text() == "Bash"
     assert pane.locator('[data-session-line="running-child"] .v3-card-session-activity svg').count() == 1
-    data["progressTextBox"] = settle_progress(page, progress)
+    settle_progress(page, progress)
+    data["activeVisibility"] = pane.locator('[data-session-line="running-grandchild"]').evaluate("""el => {
+      const scroll=el.closest('.v3-card-panel-scroll'),bar=el.closest('[data-testid="card-detail"]').querySelector('[data-testid="card-decide-bar"]');
+      const row=el.getBoundingClientRect();scroll.scrollTop+=Math.max(0,row.bottom-bar.getBoundingClientRect().top+row.height/4);
+      return {rowBottom:el.getBoundingClientRect().bottom,barTop:bar.getBoundingClientRect().top};
+    }""")
+    assert data["activeVisibility"]["rowBottom"] <= data["activeVisibility"]["barTop"] + 1, data["activeVisibility"]
+    data["progressTextBox"] = progress.locator("span").bounding_box()
     note(ctx, **data, hover={"before": before, "after": after})
 
 
@@ -291,6 +310,16 @@ def selection(page, ctx):
     page.mouse.up()
     selected = page.evaluate("() => String(getSelection())")
     assert selected and progress.get_attribute("aria-expanded") == "true", selected
+    page.evaluate("() => getSelection().removeAllRanges()")
+    body = pane.locator(".pas-rt-progress-body p").first
+    body.scroll_into_view_if_needed()
+    box = body.bounding_box()
+    page.mouse.move(box["x"] + 4, box["y"] + 5)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] - 6, box["y"] + box["height"] - 5, steps=12)
+    page.mouse.up()
+    body_selected = page.evaluate("() => String(getSelection())")
+    assert body_selected and progress.get_attribute("aria-expanded") == "true", body_selected
     progress.locator("time").click()
     assert progress.get_attribute("aria-expanded") == "false", "끌어 선택한 뒤 시각 누름으로 접기 실패"
     page.evaluate("() => getSelection().removeAllRanges()")
@@ -300,7 +329,7 @@ def selection(page, ctx):
     assert not page.evaluate("() => String(getSelection())")
     progress.locator("time").click()
     assert progress.get_attribute("aria-expanded") == "false"
-    note(ctx, otherSelectionTimeClick=True, otherSelectionEnter=True, selected=selected, expandedAfterDrag=True, collapsedAfterTimeClick=True, singleClickSelection="", doubleClickSelection="")
+    note(ctx, otherSelectionTimeClick=True, otherSelectionEnter=True, selected=selected, bodySelected=body_selected, expandedAfterDrag=True, collapsedAfterTimeClick=True, singleClickSelection="", doubleClickSelection="")
 
 
 def inline_keyboard(page, ctx):

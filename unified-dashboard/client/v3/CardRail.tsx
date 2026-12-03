@@ -7,7 +7,7 @@ import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { CheckCheck, ListTodo } from "lucide-react";
 import { formatSnoozeTime } from "./CardDecideSnooze";
-import { groupCardRail, type CardRailGroupKey } from "./card-rail-groups";
+import { groupCardRail, TASK_STATUSES, type CardRailGroupKey } from "./card-rail-groups";
 import "./v3-persistent-task-list.css";
 import "./v3-card-rail.css";
 
@@ -23,7 +23,7 @@ export interface CardListControl {
 }
 
 const COLUMN_QUERY = "(min-width: 820px)";
-const COLLAPSED_STORAGE_KEY = "soulstream:card-rail-groups:v1";
+const COLLAPSED_STORAGE_KEY = "soulstream:card-rail-groups:v2";
 const CURRENT_ROW = '[aria-current="true"]';
 
 export function useCardRailColumnFits() {
@@ -46,16 +46,20 @@ export function focusCardRail(container: HTMLElement | null) {
 function readCollapsed(): CardRailGroupKey[] {
   try {
     const stored = JSON.parse(window.localStorage.getItem(COLLAPSED_STORAGE_KEY) ?? "null") as { collapsed?: unknown } | null;
-    if (Array.isArray(stored?.collapsed)) return stored.collapsed.filter((key): key is CardRailGroupKey => key === "waiting" || key === "archived");
+    if (Array.isArray(stored?.collapsed)) return stored.collapsed.filter((key): key is CardRailGroupKey => key === "archived" || TASK_STATUSES.some(status => status === key));
   } catch {
-    return ["archived"];
+    return ["todo", "archived"];
   }
-  return ["archived"];
+  return ["todo", "archived"];
 }
 
 export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onOpenCard, onMarkAllSeen, surface = "column" }: CardListControl & { surface?: "column" | "drawer" }) {
   const { t, i18n } = useTranslation();
   const root = useRef<HTMLElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const revealed = useRef<string | null>(null);
+  const previousSelection = useRef(selectedCardId);
+  const previousGroup = useRef<CardRailGroupKey | null>(null);
   const column = surface === "column";
   const webglActive = useGlassSurface(root, { enabled: column });
   const [collapsed, setCollapsed] = useState(readCollapsed);
@@ -63,16 +67,45 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onO
     try { window.localStorage.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify({ collapsed })); }
     catch { return; }
   }, [collapsed]);
-  useLayoutEffect(() => {
-    const key = groupCardRail(cards).find(group => group.cards.some(card => card.id === selectedCardId))?.key;
-    if (key) setCollapsed(current => current.includes(key) ? current.filter(item => item !== key) : current);
-  }, [selectedCardId]);
   const retried = useRef(false);
   useLayoutEffect(() => {
+    if (previousSelection.current !== selectedCardId) {
+      previousSelection.current = selectedCardId;
+      revealed.current = null;
+      previousGroup.current = null;
+    }
+    const key = groupCardRail(cards).find(group => group.cards.some(card => card.id === selectedCardId))?.key;
+    if (!key) return;
+    if (previousGroup.current !== key) {
+      previousGroup.current = key;
+      if (retried.current) revealed.current = null;
+      if (collapsed.includes(key)) {
+        setCollapsed(current => current.filter(item => item !== key));
+        return;
+      }
+    }
+    if (revealed.current === selectedCardId) return;
+    if (collapsed.includes(key)) {
+      setCollapsed(current => current.filter(item => item !== key));
+      return;
+    }
+    const area = viewport.current;
+    const row = area?.querySelector<HTMLElement>(CURRENT_ROW);
+    if (!area || !row) return;
+    const listEnd = parseFloat(getComputedStyle(area.querySelector(".v3-card-rail-groups")!).paddingBlockEnd);
+    const view = area.getBoundingClientRect();
+    const bounds = row.getBoundingClientRect();
+    if (bounds.top < view.top + listEnd) area.scrollTop += bounds.top - view.top - listEnd;
+    else if (bounds.bottom > view.bottom - listEnd) area.scrollTop += bounds.bottom - view.bottom + listEnd;
+    revealed.current = selectedCardId;
+  });
+  useLayoutEffect(() => {
     if (error || !retried.current) return;
+    const groups = root.current?.querySelector<HTMLElement>(".v3-card-rail-groups") ?? null;
+    if (groupCardRail(cards).some(group => group.cards.some(card => card.id === selectedCardId)) && !groups?.querySelector(CURRENT_ROW)) return;
     retried.current = false;
-    if (document.activeElement === document.body) focusCardRail(root.current?.querySelector<HTMLElement>(".v3-card-rail-groups") ?? null);
-  }, [error]);
+    if (document.activeElement === document.body) focusCardRail(groups);
+  });
   const numbers = new Intl.NumberFormat(i18n.language);
   return <section ref={root} className={column ? "v3-card-rail border border-glass-border glass-strong glass-chrome lg-rim" : "v3-card-rail v3-card-rail--drawer border border-glass-border"}
     data-liquid-glass-webgl={webglActive ? "true" : undefined} data-testid="v3-card-rail" aria-label={t("cards.rail.title")}>
@@ -82,22 +115,19 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onO
         <CheckCheck className="size-5" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
       </DashboardIconCap> : null}
     </div>
-    <ScrollArea className="v3-card-rail-scroll">
+    <ScrollArea className="v3-card-rail-scroll" viewportRef={viewport}>
       <div className="v3-card-rail-groups">
         {error ? <div className="v3-persistent-task-list-error" role="alert">
           <span className="v3-card-error">{t("persistent.tasks.loadError")}</span>
-          {onRetry ? <Button size="sm" variant="outline" className="v3-persistent-task-paper-button" onClick={() => { retried.current = true; onRetry(); }}>{t("persistent.retry")}</Button> : null}
+          {onRetry ? <Button size="sm" variant="outline" className="v3-persistent-task-paper-button" onClick={() => { retried.current = true; revealed.current = null; onRetry(); }}>{t("persistent.retry")}</Button> : null}
         </div> : groupCardRail(cards).map(group => {
-          const collapsible = group.key === "waiting" || group.key === "archived";
-          const expanded = !collapsed.includes(group.key) || !collapsible;
-          const label = t(`cards.rail.groups.${group.key}`);
+          const expanded = !collapsed.includes(group.key);
+          const label = group.key === "archived" ? t("cards.rail.archived") : t(`persistent.thread.status.${group.key}`);
           const heading = <><span>{label}</span><span className="v3-card-rail-group-count">{t("persistent.tasks.count", { count: group.cards.length, number: numbers.format(group.cards.length) })}</span></>;
           return <section key={group.key} className="v3-card-rail-group" data-rail-group={group.key} aria-label={label}>
-            <h3>{collapsible
-              ? <Button variant="ghost" className="v3-card-rail-group-head" aria-expanded={expanded} onClick={() => setCollapsed(current => expanded ? [...current, group.key] : current.filter(key => key !== group.key))}>
+            <h3><Button variant="ghost" className="v3-card-rail-group-head" aria-expanded={expanded} onClick={() => setCollapsed(current => expanded ? [...current, group.key] : current.filter(key => key !== group.key))}>
                 {heading}{!expanded && group.cards.some(card => unreadIds.has(card.id)) ? <span className="v3-card-unread-dot" role="img" aria-label={t("persistent.rail.unread")} /> : null}<DisclosureActionIcon expanded={expanded} className="h-4 w-4" />
-              </Button>
-              : <span className="v3-card-rail-group-head">{heading}</span>}</h3>
+              </Button></h3>
             {expanded ? group.cards.map(card => <CardRailRow key={card.id} card={card} selected={card.id === selectedCardId} unread={unreadIds.has(card.id)}
               dimmed={group.key === "archived"} onOpen={() => onOpenCard(card.id)} />) : null}
           </section>;

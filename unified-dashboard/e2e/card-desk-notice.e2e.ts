@@ -40,18 +40,18 @@ test("the bubble counts every unread desk card and opens the first one without r
   await capture(page, "notice", 1440, "light");
   await notice(page).click();
   await openedSheet(page);
-  await expect(detailTitle(page)).toContainText("목록 확인 카드 402");
-  await expect(railRow(page, "rail-question")).toHaveAttribute("aria-current", "true");
+  await expect(detailTitle(page)).toContainText("목록 확인 카드 403");
+  await expect(railRow(page, "rail-running")).toHaveAttribute("aria-current", "true");
   await expect(unreadMark(page)).toBeVisible();
   await archivedHead(page).click();
   await expect(unreadMark(page)).toHaveCount(0);
   await expect(rail(page).getByRole("region", { name: "보관 및 처리됨" }).locator('[data-card-id="rail-done"]')).toBeVisible();
-  await expect(railRow(page, "rail-question").locator(".v3-card-unread-dot")).toBeVisible();
+  await expect(railRow(page, "rail-running").locator(".v3-card-unread-dot")).toBeVisible();
   await expect(rail(page).locator(".v3-card-unread-dot")).toHaveCount(9);
   await expect(notice(page)).toContainText("새 변경 9건");
   await capture(page, "notice-open", 1440, "light");
-  await railRow(page, "rail-question").click();
-  await expect(railRow(page, "rail-question").locator(".v3-card-unread-dot")).toHaveCount(0);
+  await railRow(page, "rail-running").click();
+  await expect(railRow(page, "rail-running").locator(".v3-card-unread-dot")).toHaveCount(0);
   await expect(rail(page).locator(".v3-card-unread-dot")).toHaveCount(8);
   await expect(notice(page)).toContainText("새 변경 8건");
   await page.keyboard.press("Escape");
@@ -59,7 +59,7 @@ test("the bubble counts every unread desk card and opens the first one without r
   await expect(notice(page)).toBeFocused();
   await page.keyboard.press("Enter");
   await openedSheet(page);
-  await expect(detailTitle(page)).toContainText("목록 확인 카드 403");
+  await expect(detailTitle(page)).toContainText("목록 확인 카드 402");
 });
 
 test("a card the bubble opens inside a folded group unfolds it and stays folded when folded again", async ({ page }) => {
@@ -86,7 +86,7 @@ test("the bubble says nothing changed and still opens the first desk card", asyn
   await capture(page, "notice-empty", 1920, "light");
   await notice(page).click();
   await openedSheet(page);
-  await expect(detailTitle(page)).toContainText(railCards[0]!.title);
+  await expect(detailTitle(page)).toContainText("목록 확인 카드 403");
 });
 
 test("the bubble clamps long text beside the transcript at 1180", async ({ page }) => {

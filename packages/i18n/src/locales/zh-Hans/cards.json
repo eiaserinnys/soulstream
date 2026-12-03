@@ -329,6 +329,7 @@
   "noModelShort": "未指定模型",
   "checkItemsTab": "检查项",
   "commentTab": "工作记录",
+  "progressCount": "进展 {{count}} 条",
   "progressError": "无法加载进展。",
   "progressTruncated": "部分内容已截断。",
   "progressCollapse": "收起进展",
@@ -384,14 +385,8 @@
   },
   "rail": {
     "title": "卡片列表",
-    "groups": {
-      "attention": "待你决定",
-      "running": "进行中",
-      "waiting": "排队与待办",
-      "archived": "归档与已处理"
-    }
+    "archived": "归档与已处理"
   },
   "intermediateWorkCount": "中间工作 {{count}}项",
-  "openNamedSession": "打开{{name}}的会话",
-  "progressCount": "进展 {{count}} 条"
+  "openNamedSession": "打开{{name}}的会话"
 }

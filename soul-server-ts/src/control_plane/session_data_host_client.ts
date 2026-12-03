@@ -221,9 +221,9 @@ export class SessionDataHostClient implements SessionDataHost {
       args.push(period);
     }
     return this.restartWindowRead("session_events", "event_read_page", args, {
-      timeoutMs: 5_000,
+      timeoutMs: 8_000,
       attempts: 1,
-      attemptTimeoutMs: 5_000,
+      attemptTimeoutMs: 8_000,
     });
   }
 
@@ -347,13 +347,14 @@ export class SessionDataHostClient implements SessionDataHost {
       timeoutMs: 5_000,
       attempts: 3,
       retryDelaysMs: [250, 1_000],
+      retryTimeouts: true,
     });
   }
 
   /**
    * A read a session start cannot do without (card #1350) outlasts an
    * orchestrator restart: refused connections and 502/503/504 widen up to
-   * 90s, while timeouts keep the caller's attempt count. Each attempt gets the
+   * 90s; caller_chain also retries timeouts within that window. Each attempt gets the
    * policy's 8s. `read` names the call site in both retry logs.
    */
   private restartWindowRead<T>(
@@ -364,6 +365,7 @@ export class SessionDataHostClient implements SessionDataHost {
       timeoutMs: number;
       attempts: number;
       retryDelaysMs?: readonly number[];
+      retryTimeouts?: boolean;
       /**
        * Per-attempt limit to keep for this read. The restart-window policy's
        * own attempt timeout replaces the caller's plain timeout, but a read
@@ -374,19 +376,20 @@ export class SessionDataHostClient implements SessionDataHost {
   ): Promise<T> {
     const restartWindow: RestartWindowRetryPolicy = {
       ...SESSION_START_RESTART_WINDOW,
+      retryTimeouts: base.retryTimeouts,
       ...(base.attemptTimeoutMs === undefined
         ? {}
         : { attemptTimeoutMs: base.attemptTimeoutMs }),
       onRetry: (event: RestartWindowRetryEvent) => {
         this.logger.warn(
           { read, operation, ...event },
-          "session-start read retrying while the host restarts",
+          "session-start read failed; retrying within the start window",
         );
       },
       onRecovered: (event: RestartWindowRecoveryEvent) => {
         this.logger.info(
           { read, operation, ...event },
-          "session-start read recovered after a host restart",
+          "session-start read recovered after a retry",
         );
       },
     };
