@@ -1,4 +1,5 @@
 import type { Logger } from "pino";
+import { recordContextInjection, shouldInjectContextItem } from "./context_injection_fingerprints.js";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import {
@@ -233,18 +234,20 @@ export class TaskTurnInputBuilder {
       inputId: inputUuid ?? null,
     });
     if (includeFullContext) task.needsFullContextReinjection = false;
-    if (ctx) this.recordFollowupContextInjection(task, currentCallerInfo, ctx);
     const preparedInterventions = await this.prepareInterventionCopies(task, interventions);
+    const interventionItems = preparedInterventions.flatMap((message) => message.context ?? []);
     const composed = composeInterventionTurnPrompt(preparedInterventions.map((message) => ({
       ...message,
-      context: message.context?.filter((item) => item.key !== "assigned_cards"),
+      context: message.context?.filter((item) => item.key !== "assigned_cards"
+        && shouldInjectContextItem(task, item, includeFullContext)),
     })));
     const contextItems = ctx?.contextItems ?? [];
     const selectedContext = selectAlignedInputMaterialItems(
       contextItems,
       ctx?.inputMaterialBreakdown?.contextParts,
-      (item) => !isCacheKeepaliveInput(firstIntervention)
-        || (item.key !== "assigned_cards" && item.key !== "node_resources"),
+      (item) => (!isCacheKeepaliveInput(firstIntervention)
+        || (item.key !== "assigned_cards" && item.key !== "node_resources"))
+        && shouldInjectContextItem(task, item, includeFullContext),
     );
     const formattedContext = formatContextItemsWithMaterial(
       selectedContext.items,
@@ -270,6 +273,17 @@ export class TaskTurnInputBuilder {
     const systemParts = includeFullContext && systemPrompt
       ? systemPromptMaterialParts(ctx?.inputMaterialBreakdown?.systemParts, systemPrompt)
       : [];
+    if (ctx) {
+      this.recordFollowupContextInjection(task, currentCallerInfo, ctx);
+      recordContextInjection(task, [...contextItems, ...interventionItems.filter((item) => item.key !== "assigned_cards")], {
+        full: includeFullContext,
+        ...(isCacheKeepaliveInput(firstIntervention) ? { preserve: ["assigned_cards", "node_resources"] as const } : {}),
+      });
+    } else {
+      recordContextInjection(task, interventionItems.filter((item) => item.key !== "assigned_cards"), {
+        preserve: ["assigned_cards", "node_resources", "card_assignee_replacement"],
+      });
+    }
     const runnerInterventionIds = interventions
       .map(instructionNumberOf)
       .filter((id): id is string => id !== undefined);
@@ -341,6 +355,14 @@ export class TaskTurnInputBuilder {
           "system prompt",
         )
       : undefined;
+    const rolloverItems = [
+      ...ctx.contextItems,
+      ...(failedInput.interventions ?? []).flatMap((message) => message.context ?? []).filter((item) => item.key !== "assigned_cards"),
+    ];
+    recordContextInjection(task, rolloverItems.filter((item) => {
+      const block = formatContextItemsWithMaterial([item]).text;
+      return block.length > 0 && prompt.includes(block.slice("<context>\n".length, -"\n</context>".length));
+    }), { full: true });
     const inputMaterialParts = backendRolloverInputMaterialParts(prompt, systemPrompt);
     return {
       prompt,
@@ -568,9 +590,8 @@ export class TaskTurnInputBuilder {
     task: Task,
     ctx: PreparedContext | undefined,
   ): void {
-    if (task.codexThreadId) {
-      task.lastInjectedClaudeSessionId = task.codexThreadId;
-    }
+    recordContextInjection(task, ctx?.combinedContextItems ?? [], { full: true });
+    task.lastInjectedClaudeSessionId = task.codexThreadId;
     if (task.callerInfo) {
       task.lastInjectedCallerInfo = task.callerInfo;
     }
@@ -584,9 +605,7 @@ export class TaskTurnInputBuilder {
     currentCallerInfo: Task["callerInfo"],
     ctx: FollowupContext,
   ): void {
-    if (task.codexThreadId) {
-      task.lastInjectedClaudeSessionId = task.codexThreadId;
-    }
+    task.lastInjectedClaudeSessionId = task.codexThreadId;
     if (currentCallerInfo) {
       task.lastInjectedCallerInfo = currentCallerInfo;
     }

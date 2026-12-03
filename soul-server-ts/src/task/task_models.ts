@@ -612,6 +612,7 @@ export interface Task {
   /** 현재 엔진 turn에 native-delivered 개입을 합류시키는 기존 receipt 경계. */
   activeDeliveryTurnReceipt?: ActiveDeliveryTurnReceipt;
 
+  lastInjectedContextFingerprints?: Partial<Record<"assigned_cards" | "node_resources" | "card_assignee_replacement" | "persistent_report_visible", string>>;
   /** 후속 턴에 claude_session_id delta를 한 번만 주입하기 위한 런타임 마커. */
   lastInjectedClaudeSessionId?: string;
 
