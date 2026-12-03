@@ -1,3 +1,4 @@
+import { recordContextInjection } from "./context_injection_fingerprints.js";
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { InputMaterialPartV1 } from "@soulstream/wire-schema";
 import {
@@ -257,7 +258,11 @@ export function prepareGenerationTurnInput(
     : [];
 
   task.needsFullContextReinjection = false;
-  if (task.codexThreadId) task.lastInjectedClaudeSessionId = task.codexThreadId;
+  recordContextInjection(task, [
+    ...context.combinedContextItems,
+    ...interventions.flatMap((message) => message.context ?? []).filter((item) => item.key !== "assigned_cards"),
+  ], { full: true });
+  task.lastInjectedClaudeSessionId = task.codexThreadId;
   if (currentCallerInfo) task.lastInjectedCallerInfo = currentCallerInfo;
   if (context.runningSessionsMarkerUpdate) {
     task.lastInjectedRunningSessions = context.runningSessionsMarkerUpdate.marker;

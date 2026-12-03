@@ -4,7 +4,7 @@
  * 한 transport(=session)마다 본 함수로 새 McpServer 인스턴스를 생성하여 connect한다.
  * SDK 예제(`simpleStreamableHttp.ts`) 패턴과 동일.
  */
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer, type RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import type { McpRuntime } from "./runtime.js";
 import { createInventoryMcpServer, type McpToolAccess } from "./tool_access.js";
@@ -33,13 +33,15 @@ import { registerPersistentReportTools } from "./tools/persistent_report.js";
 import { registerAttachmentTools } from "./tools/attachments.js";
 import { registerNodePairingTools } from "./tools/node_pairing.js";
 import { registerWebhookTools } from "./tools/webhooks.js";
+import { registerToolSequenceTool } from "./tools/tool_sequence.js";
 
 export function buildMcpServer(runtime: McpRuntime, access?: McpToolAccess): McpServer {
   const server = new McpServer({
     name: "soul-server-ts",
     version: "0.0.1",
   });
-  const inventoryServer = createInventoryMcpServer(server, runtime, access);
+  const registeredTools = new Map<string, RegisteredTool>();
+  const inventoryServer = createInventoryMcpServer(server, runtime, access, registeredTools);
   registerReflectTools(inventoryServer, runtime);
   registerSessionQueryTools(inventoryServer, runtime);
   registerSessionMgmtTools(inventoryServer, runtime);
@@ -64,5 +66,6 @@ export function buildMcpServer(runtime: McpRuntime, access?: McpToolAccess): Mcp
   registerNodePairingTools(inventoryServer, runtime);
   registerWebhookTools(inventoryServer, runtime);
   registerNodeServicesObservationTool(inventoryServer, runtime);
+  registerToolSequenceTool(inventoryServer, runtime, registeredTools);
   return server;
 }

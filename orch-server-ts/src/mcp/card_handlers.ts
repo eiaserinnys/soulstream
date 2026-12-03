@@ -73,7 +73,7 @@ export const cardHandlers = {
     const result = await service.mcpRead.getCard(cardId, getReadInput({ ...a, include }), allowedFolderIds);
     return withEvidence ? result : summarizeItemsEvidence(result);
   })),
-  update_card_brief: (o, a, c) => append(o.cards, "update_card_brief", a, c, { brief: a.brief }, true),
+  update_card_brief: (o, a, c) => append(o.cards, "update_card_brief", a, c, { brief: a.brief, expectedVersion: a.expected_version }, true),
   add_card_report: (o, a, c) => append(o.cards, "add_card_report", a, c, { title: a.title, format: a.format, body: a.body }),
   add_card_comment: (o, a, c) => run(async () => {
     if (a.mode === "reply") matchingHeader(a, c);
@@ -157,7 +157,7 @@ export const cardHandlers = {
       expectedVersion: a.expected_version, idempotencyKey: a.idempotency_key, reason: a.reason, execution: c.execution,
     }, actor));
   }),
-  request_card_review: (o, a, c) => append(o.cards, "request_card_review", a, c, { ask:a.ask, report:a.report }),
+  request_card_review: (o, a, c) => append(o.cards, "request_card_review", a, c, { ask:a.ask, report:a.report, expectedVersion:a.expected_version }),
   ask_card_question: (o, a, c) => append(o.cards, "ask_card_question", a, c, {
     text: a.text,
     ...(a.title !== undefined ? { title: a.title } : {}),
@@ -176,11 +176,11 @@ export const cardHandlers = {
     result => ({ ...compactMutation(result), items: compactItems(result) })),
   add_card_item: (o,a,c) => internalAppend(o.cards,"add_card_item",a,c,{title:a.title,fromCommentId:a.from_comment_id,check:a.check},
     result => ({ ...compactMutation(result), ...compactItemResult(result) })),
-  report_card_item: (o,a,c) => internalAppend(o.cards,"report_card_item",a,c,{itemId:a.item_id,state:a.state,result:a.result,evidence:a.evidence,caveat:a.caveat,reopenReason:a.reopen_reason,check:a.check,verdict:a.verdict},
+  report_card_item: (o,a,c) => internalAppend(o.cards,"report_card_item",a,c,{itemId:a.item_id,state:a.state,result:a.result,evidence:a.evidence,caveat:a.caveat,reopenReason:a.reopen_reason,check:a.check,verdict:a.verdict,expectedVersion:a.expected_version},
     result => ({ ...compactMutation(result), ...compactItemResult(result, a.item_id) })),
-  update_card_now: (o,a,c) => internalAppend(o.cards,"update_card_now",a,c,{now:a.now,turn:a.turn,ask:a.ask}),
+  update_card_now: (o,a,c) => internalAppend(o.cards,"update_card_now",a,c,{now:a.now,turn:a.turn,ask:a.ask,expectedVersion:a.expected_version}),
   set_card_depends_on: (o,a,c) => internalAppend(o.cards,"set_card_depends_on",a,c,{dependsOn:a.depends_on}),
-  add_card_note: (o,a,c) => internalAppend(o.cards,"add_card_note",a,c,{text:a.text},compactNote),
+  add_card_note: (o,a,c) => internalAppend(o.cards,"add_card_note",a,c,{text:a.text,expectedVersion:a.expected_version},compactNote),
   list_card_notes: (o,a,c) => run(async () => {
     requireInternal(c);
     matchingHeader(a,c);
@@ -267,7 +267,7 @@ function requireInternal(context:McpCallContext) {
   if(context.principal==="external") throw Object.assign(new Error("card mutation requires an agent session"),{statusCode:403});
 }
 async function appendMutation(options: Options, operation: CardOperation, args: Args, actor: ReturnType<typeof agent>, body: Args, cas = false) {
-  const expected = cas ? { expectedVersion: ((await read(options, String(args.card_id))) as { card: { version: number } }).card.version } : {};
+  const expected = cas && body.expectedVersion === undefined ? { expectedVersion: ((await read(options, String(args.card_id))) as { card: { version: number } }).card.version } : {};
   return mutation(options, operation, String(args.card_id), { ...body, ...expected, idempotencyKey: randomUUID() }, actor);
 }
 async function mutation(options: Options, operation: CardOperation, cardId: string | undefined, body: Args, actor: ReturnType<typeof agent>) {

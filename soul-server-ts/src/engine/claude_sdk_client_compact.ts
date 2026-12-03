@@ -80,13 +80,9 @@ export async function compactClaudeSdkSession(
 
   const controller = new AbortController();
   const output = createEventQueue<ClaudeClientEvent>();
+  const compactOptions = buildClaudeCompactRunOptions(previousOptions, workspaceDir, sessionId, env);
   const queryOptions = buildClaudeSdkOptions({
-    options: buildClaudeCompactRunOptions(
-      previousOptions,
-      workspaceDir,
-      sessionId,
-      env,
-    ),
+    options: compactOptions,
     abortController: controller,
     output,
     logger: context.logger,
@@ -100,7 +96,7 @@ export async function compactClaudeSdkSession(
   });
   let query: ClaudeSdkQuery;
   try {
-    query = context.queryFn({ prompt: "/compact", options: queryOptions });
+    query = context.queryFn({ prompt: compactOptions.prompt, options: queryOptions });
   } catch (error) {
     throw context.normalizeExecutionError(error, queryOptions.pathToClaudeCodeExecutable);
   }
