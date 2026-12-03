@@ -62,6 +62,7 @@ async function prepare(page: Page, value: CardRow, options: Options = {}) {
   await page.locator(`[data-card-id="${value.id}"]`).getByRole("button", { name: /카드 .* 열기/ }).first().click();
   const pane = page.getByTestId("card-detail");
   await expect(pane).toBeVisible();
+  await expect(page.getByTestId("v3-card-workspace")).not.toHaveAttribute("data-card-width-px", "0");
   await expect(pane.locator(".v3-card-timeline .pas-rt-milestone").first()).toBeVisible();
   return { pane, statuses };
 }
@@ -142,7 +143,8 @@ test("fix requests and question actions open the composer with focus", async ({ 
   for (const name of ["되묻기", "다르게 답하기"]) {
     await page.keyboard.press("Escape");
     await expect(composer(pane)).toHaveCount(0);
-    await pane.locator(".v3-card-question-actions").getByRole("button", { name, exact: true }).click();
+    await expect(pane.locator(".v3-card-timeline").getByRole("button", { name, exact: true })).toHaveCount(0);
+    await barButton(pane, name).click();
     await expect(composer(pane)).toBeFocused();
   }
 });
@@ -185,4 +187,83 @@ test("header complete shows the same undo row and keeps the detail open", async 
   await expect(barButton(pane, "되돌리기")).toBeVisible();
   await expect(pane).toBeVisible();
   expect(statuses).toEqual(["done"]);
+});
+
+const recommendedQuestion: CardQuestion = { id: "desk-decide-choice", title: "실행 설정을 어디에 둘까요?", text: "실행 명령에 설정이 그대로 적힙니다.",
+  kind: "choice", options: ["파일로 옮기기", "그대로 두기", "환경 변수로 바꾸기"],
+  optionDetails: [{ label: "파일로 옮기기", description: "파일 위치만 남깁니다.", recommended: true }, { label: "그대로 두기" }, { label: "환경 변수로 바꾸기" }],
+  answer: null, askedAt: at, answeredAt: null };
+const requestQuestion: CardQuestion = { id: "desk-decide-request", title: "휴대폰 앱을 업데이트해 주십시오", text: "새 판을 설치한 뒤 알려 주십시오.",
+  kind: "request", options: ["했어"], answer: null, askedAt: at, answeredAt: null };
+const blocked = { status: "blocked" as const, blockedKind: "question" as const };
+const menu = (page: Page) => page.getByRole("menu");
+
+async function expectInside(page: Page, pane: Locator) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  const frame = (await pane.boundingBox())!;
+  for (const button of await bar(pane).getByRole("button").all()) {
+    const box = (await button.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(frame.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(frame.y + frame.height);
+    expect(await button.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  }
+}
+
+test("Escape closes the snooze menu before the detail and returns focus to its trigger", async ({ page }) => {
+  const { pane } = await prepare(page, card("desk-decide-snooze-escape"));
+  await barButton(pane, "미루기").click();
+  await expect(page.getByRole("menu", { name: "미룰 시간" })).toBeVisible();
+  await page.keyboard.press("c");
+  await expect(composer(pane)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(menu(page)).toHaveCount(0);
+  await expect(barButton(pane, "미루기")).toBeFocused();
+  await expect(pane).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(pane).toHaveCount(0);
+});
+
+test("question bar with a recommended choice at 1440 in light", async ({ page }) => {
+  const { pane } = await prepare(page, card("desk-decide-question", blocked), { questions: [recommendedQuestion] });
+  await expect(bar(pane).getByRole("button", { name: /파일로 옮기기.*권함/ })).toBeVisible();
+  await expect(barButton(pane, "그대로 두기")).toBeVisible();
+  for (const name of ["되묻기", "다르게 답하기", "미루기"]) await expect(barButton(pane, name)).toBeVisible();
+  await expectInside(page, pane);
+  await capture(page, "card-decide-question", 1440, "light");
+});
+
+test("question bar with a recommended choice wraps inside the detail at 390 in light", async ({ page }) => {
+  const { pane } = await prepare(page, card("desk-decide-question-narrow", blocked), { width: 390, questions: [recommendedQuestion] });
+  await expect(barButton(pane, "미루기")).toBeVisible();
+  await expectInside(page, pane);
+  await capture(page, "card-decide-question", 390, "light");
+});
+
+test("request bar at 390 in dark", async ({ page }) => {
+  const { pane } = await prepare(page, card("desk-decide-request", blocked), { width: 390, theme: "dark", questions: [requestQuestion] });
+  await expect(barButton(pane, "했어")).toBeVisible();
+  await expectInside(page, pane);
+  await capture(page, "card-decide-request", 390, "dark");
+});
+
+for (const [width, theme] of [[1440, "dark"], [390, "light"]] as const) test(`snooze menu stays on screen at ${width} in ${theme}`, async ({ page }) => {
+  const { pane } = await prepare(page, card("desk-decide-snooze-menu"), { width, theme });
+  await barButton(pane, "미루기").click();
+  await expect(menu(page).getByRole("menuitem", { name: "1시간 뒤", exact: true })).toBeVisible();
+  const box = (await menu(page).boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(width);
+  expect(box.y + box.height).toBeLessThanOrEqual(900);
+  await capture(page, "card-decide-snooze-menu", width, theme);
+});
+
+test("snoozed card shows the return time and release at 390 in light", async ({ page }) => {
+  const { pane } = await prepare(page, card("desk-decide-snoozed", { snoozedUntil: "2026-10-15T00:00:00.000Z" }), { width: 390 });
+  await expect(bar(pane)).toContainText("미뤄 둠");
+  await expect(barButton(pane, "미루기 해제")).toBeVisible();
+  await expect(barButton(pane, "미루기")).toHaveCount(0);
+  await expectInside(page, pane);
+  await capture(page, "card-decide-snoozed", 390, "light");
 });
