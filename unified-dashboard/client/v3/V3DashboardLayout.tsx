@@ -541,9 +541,8 @@ function V3DashboardContent() {
     clearSessionPanelFocus();
     activateRunSession(session, { setActiveSessionSummary, setActiveSession, setActiveTab });
     setChatOpen(true);
-    if (mobileMode && (selectedFolderId || cardNavigation.cardId) &&
-      (selection?.source !== 'automatic' || cardNavigation.revealInitialSessionOnMobile)) setMobileTab("chat");
-  }, [cardNavigation.cardId, cardNavigation.revealInitialSessionOnMobile, clearSessionPanelFocus, mobileMode, selectedFolderId, setActiveSession, setActiveSessionSummary, setActiveTab]);
+    if (selection?.source !== 'automatic' && mobileMode && (selectedFolderId || cardNavigation.cardId)) setMobileTab("chat");
+  }, [cardNavigation.cardId, clearSessionPanelFocus, mobileMode, selectedFolderId, setActiveSession, setActiveSessionSummary, setActiveTab]);
   const {
     saveDescription,
     acknowledgeReview,

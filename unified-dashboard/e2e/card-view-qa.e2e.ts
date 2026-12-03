@@ -37,10 +37,23 @@ for (const width of [1440, 390]) test(`card opens its assignee conversation ${wi
     else await detail.getByRole("button",{name:"카드 닫기",exact:true}).click();
     await expect(workspace).toHaveCount(0);
   };
+  const showOnPhone=async(sessionId:string)=>{
+    await expect(detail).toBeVisible();
+    await expect(chat).toBeHidden();
+    await detail.getByRole("tab",{name:/^세션/}).click();
+    const row=detail.locator(`[data-session-id="${sessionId}"]`);
+    await expect(row).toHaveClass(/\bis-active\b/);
+    await row.getByRole("button").click();
+  };
   await open("assignee-a");
-  await expect(chat.locator(".v3-chat-session-title")).toHaveText("밀도 기준 정리");await expect(chat).toBeVisible();
+  await expect(chat.locator(".v3-chat-session-title")).toHaveText("밀도 기준 정리");
+  if(width<760){
+    await expect(detail).toBeVisible();
+    await page.screenshot({path:path.join(output,"after-assignee-card-390.png"),animations:"disabled"});
+    await showOnPhone("run-alpha-1");
+  }
+  await expect(chat).toBeVisible();
   await expect(chat.getByText("담당 세션의 대화 본문입니다. run-alpha-1",{exact:true})).toBeVisible();
-  if(width<760)await expect(workspace).toHaveAttribute("data-mobile-view","chat");
   await page.screenshot({path:path.join(output,`after-assignee-a-${width}.png`),animations:"disabled"});
   if(width>=760){
     await detail.getByRole("tab",{name:/^세션/}).click();
@@ -59,6 +72,7 @@ for (const width of [1440, 390]) test(`card opens its assignee conversation ${wi
   await home.getByRole("button",{name:"일반 보기",exact:true}).click();
   await open("assignee-b");
   await expect(chat.locator(".v3-chat-session-title")).toHaveText("모바일 탭 구현");
+  if(width<760)await showOnPhone("run-beta-1");
   await expect(chat.getByText("담당 세션의 대화 본문입니다. run-beta-1",{exact:true})).toBeVisible();
   await page.screenshot({path:path.join(output,`after-assignee-b-${width}.png`),animations:"disabled"});
   await close();await open("assignee-none");
@@ -66,7 +80,7 @@ for (const width of [1440, 390]) test(`card opens its assignee conversation ${wi
   await page.screenshot({path:path.join(output,`after-assignee-none-${width}.png`),animations:"disabled"});
   writeFileSync(path.join(output,`after-assignee-${width}.json`),JSON.stringify({width,
     initial:"run-alpha-1",manualAfterRefresh:width>=760?"run-alpha-child":"verified by desktop and unit tests; existing narrow tabs close the card",sameCardReopened:"run-alpha-1",
-    nextCard:"run-beta-1",unassigned:"선택된 세션 없음",mobileEntry:width<760?"existing chat tab":"existing right column"},null,2));
+    nextCard:"run-beta-1",unassigned:"선택된 세션 없음",mobileEntry:width<760?"card stays visible with its run selected":"existing right column"},null,2));
 });
 test("card assignee review sample selects the same right conversation",async({page})=>{
   await page.setViewportSize({width:1440,height:1000});
