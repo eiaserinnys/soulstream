@@ -99,7 +99,7 @@ export function CardDeskList({ cards, unreadIds, selectedCardId, onSelect, onMar
       {groups.map(group => {
         const expanded = !collapsed.includes(group.key);
         return <View key={group.key} testID={`card-desk-group-container-${group.key}`} onLayout={event => { groupY.current[group.key] = event.nativeEvent.layout.y; scrollSelected(); }}>
-          <PlannerSectionHeader testID={`card-desk-group-${group.key}`} title={group.key === 'archived' ? translate('cards:rail.groups.archived') : group.label} count={group.cards.length}
+          <PlannerSectionHeader testID={`card-desk-group-${group.key}`} title={group.key === 'archived' ? translate('cards:rail.archived') : group.label} count={group.cards.length}
             countText={translate('cards:count', { count: group.cards.length })} countTestID={`card-desk-count-${group.key}`} expanded={expanded}
             countAccessory={!expanded && group.cards.some(card => unreadIds.has(card.id)) ? <CardUnreadDot inline testID={`card-desk-group-unread-${group.key}`} /> : null}
             onToggle={() => setCollapsed(current => expanded ? [...current, group.key] : current.filter(key => key !== group.key))} />
