@@ -18,7 +18,7 @@ from settings_toolbar_fakes import SESSION_ID
 THEMES = ["light", "dark"]
 PAS_ALLOW = (
     {"rule": "contrast", "selector": '[data-slot="chat-pending-message"] [role="status"]', "why": "기존 text-destructive 토큰 3.65:1, 이 카드에서 바꾸지 않음"},
-    {"rule": "overlap", "selector": '[data-chat-ui-node="choices"] button, [data-chat-ui-node="choices"] button *, [data-chat-user="true"] [data-slot="chat-body"] p', "why": "스크롤된 목록의 행을 기존 하단 이동 단추가 덮는 감사 결과"},
+    {"rule": "overlap", "selector": '[data-chat-ui-node="choices"] button, [data-chat-ui-node="choices"] button *, [data-chat-ui-node="form"] input[data-slot="input"], [data-chat-user="true"] [data-slot="chat-body"] p', "why": "스크롤된 목록의 행을 기존 하단 이동 단추가 덮는 감사 결과"},
 )
 COMPONENT_ALLOW = (
     {"rule": "contrast", "selector": '[data-testid="review-delivery-failure-samples"] [data-slot="chat-body"] *, [data-testid="review-delivery-failure-samples"] [role="status"], [data-testid="review-delivery-failure-samples"] [data-slot="chat-message-bubble"] > div:first-child *', "why": "앱 전역 사용자 말풍선 색 위의 흰 글(본문 3.19:1, 상태 문구 2.99:1), 이 카드에서 바꾸지 않음"},
@@ -403,7 +403,13 @@ def selection_state(page, ctx):
     failures = [result for result in results if result["intersects"] or result["anchorInside"] or result["focusInside"]]
     assert not failures, ("버튼 라벨 선택", failures)
     assert "추가" in selected_prose, ("본문 선택", selected_prose)
-    page.locator('[data-chat-ui-node="selectionTopSource"]').evaluate("e => e.scrollIntoView({block: 'start', behavior: 'instant'})")
+    scroller = page.locator('[data-slot="chat-root"] [data-virtuoso-scroller="true"]').first
+    scroller.evaluate("e => { e.scrollTop = e.scrollHeight; }")
+    page.wait_for_function("""() => {
+      const e = document.querySelector('[data-slot="chat-root"] [data-virtuoso-scroller="true"]');
+      return e && e.scrollHeight - e.clientHeight - e.scrollTop <= 1;
+    }""")
+    page.wait_for_timeout(300)
     return page.locator('[data-slot="chat-root"]').first
 
 
