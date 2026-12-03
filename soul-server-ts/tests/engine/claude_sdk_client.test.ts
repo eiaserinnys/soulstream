@@ -1,3 +1,4 @@
+import { CLAUDE_COMPACT_INSTRUCTIONS } from "../../src/engine/claude_compact_instructions.js";
 import {
   SYSTEM_PROMPT_DYNAMIC_BOUNDARY,
   type PermissionResult,
@@ -3813,7 +3814,7 @@ describe("ClaudeSdkClient", () => {
         "folder prompt",
       ],
     });
-    expect(captured[1]?.prompt).toBe("/compact");
+    expect(captured[1]?.prompt).toBe(`/compact ${CLAUDE_COMPACT_INSTRUCTIONS}`);
   });
 
   it("compact rejects a result that has no compact boundary", async () => {

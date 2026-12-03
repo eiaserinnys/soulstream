@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { CLAUDE_COMPACT_INSTRUCTIONS } from "./claude_compact_instructions.js";
 
 import type { Options as ClaudeSdkOptions } from "@anthropic-ai/claude-agent-sdk";
 import type { Logger } from "pino";
@@ -67,7 +68,7 @@ export function buildClaudeSdkHooks(params: {
             const trigger = asString(record?.trigger) ?? "auto";
             eventMapper.recordCompactHookTrigger(trigger);
             eventMapper.recordTranscriptPath(asString(record?.transcript_path));
-            return {};
+            return { systemMessage: CLAUDE_COMPACT_INSTRUCTIONS };
           },
         ],
       },
