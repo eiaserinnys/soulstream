@@ -314,12 +314,10 @@ export class PersistenceHostTransport {
     options: {
       timeoutMs?: number;
       signal?: AbortSignal;
-      opaqueArgumentIndexes?: readonly number[];
       opaqueArgumentKeys?: readonly string[];
     } = {},
   ): Promise<T> {
-    const { opaqueArgumentIndexes = [], opaqueArgumentKeys = [], ...requestOptions } = options;
-    const opaqueIndexes = new Set(opaqueArgumentIndexes);
+    const { opaqueArgumentKeys = [], ...requestOptions } = options;
     const opaqueKeys = opaqueArgumentKeys.length === 0
       ? OPAQUE_ARGUMENT_KEYS
       : new Set([...OPAQUE_ARGUMENT_KEYS, ...opaqueArgumentKeys]);
@@ -330,9 +328,7 @@ export class PersistenceHostTransport {
     let requestBody = "";
     try {
       const body = {
-        args: args.map((argument, index) => opaqueIndexes.has(index)
-          ? argument
-          : snakeCase(argument, opaqueKeys)),
+        args: args.map(argument => snakeCase(argument, opaqueKeys)),
       };
       requestBody = JSON.stringify(body);
       response = await this.send(

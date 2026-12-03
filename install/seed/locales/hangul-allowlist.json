@@ -65,21 +65,6 @@
     "source": "orch-server-ts/src/cards/card_status_reminder.ts:51"
   },
   {
-    "text": "답을 취소합니다",
-    "reason": "The dashboard sends this response to the assignee.",
-    "source": "unified-dashboard/client/v3/usePersistentReportSend.ts:17"
-  },
-  {
-    "text": "확인했어",
-    "reason": "The dashboard sends this response to the assignee.",
-    "source": "unified-dashboard/client/v3/usePersistentReportSend.ts:17"
-  },
-  {
-    "text": "지금의 보고 (N장)",
-    "reason": "The server uses this heading in the persistent report context. N represents the number of entries.",
-    "source": "soul-server-ts/src/context/persistent_report_context.ts:6"
-  },
-  {
     "text": "링크: call",
     "reason": "The skill compiler emits this text when it expands a link block.",
     "source": "orch-server-ts/src/skills/skill_compile.ts:217"

@@ -44,7 +44,7 @@ describe("PAS report timeline on production PostgreSQL schema", () => {
 
   afterAll(async () => { await database?.cleanup(); });
 
-  const service = (append = appender) => new PersistentReportService(adapted, () => undefined, undefined, append);
+  const service = (append = appender) => new PersistentReportService(adapted, () => undefined, append);
   const cardService = (append = appender) => new CardControlPlaneService(
     adapted, dbPort, undefined, undefined, () => undefined, undefined, undefined, undefined, append,
   );
@@ -134,17 +134,6 @@ describe("PAS report timeline on production PostgreSQL schema", () => {
     const before = await timelineForCard(cardId);
     await cards.answerQuestion({ actorKind: "user", actorSessionId: null, actorUserId: "director@example.com", cardId, questionId, answer: "진행" });
     expect((await timelineForCard(cardId)).slice(0, before.length)).toEqual(before);
-  });
-
-  it("records changed open PAS puts once and ignores answered entries", async () => {
-    const reports = service();
-    const ask = { key: "timeline-ask", kind: "ask", title: "확인", card_numbers: [], context: "질문 내용", action: "", options: ["네"] };
-    expect(await reports.put("pas", ask)).toMatchObject({ ok: true, changed: true });
-    expect(await reports.put("pas", ask)).toMatchObject({ ok: true, changed: false });
-    expect(await reports.put("pas", { ...ask, state: "answered", answer: "네" })).toMatchObject({ ok: true, changed: true });
-    const rows = await sql<{payload:Record<string,unknown>}[]>`SELECT payload FROM events WHERE session_id='pas' AND event_type='report_timeline' AND payload->>'line_key'='report:timeline-ask'`;
-    expect(rows).toHaveLength(1);
-    expect(rows[0]!.payload).toMatchObject({ status: "question", title: "확인", detail: "질문 내용", card_id: null, card_number: null });
   });
 
   it("records one answered closure with the question row slot when the director answers", async () => {

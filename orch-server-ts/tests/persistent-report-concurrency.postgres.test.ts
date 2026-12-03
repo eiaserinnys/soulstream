@@ -5,8 +5,6 @@ import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.j
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import type { SqlClient, FolderDbPort } from "../src/cards/control_plane/card_types.js";
 import { PersistentReportService, type PublishPersistentReports } from "../src/session/persistent_report_service.js";
-import { PerNodeSessionCache } from "../src/node/session_cache.js";
-import { InMemorySseReplayBroadcaster, type SessionStreamEvent } from "../src/sse/replay_broadcaster.js";
 
 function gate() {
   let resolve!: () => void;
@@ -43,9 +41,6 @@ const audit: FolderDbPort = {
   },
 };
 const human = { actorKind: "user" as const, actorSessionId: null, actorUserId: "director@example.com" };
-const entry = (key: string, card_numbers: number[] = []) => ({
-  key, kind: "ask" as const, title: key, card_numbers, context: "맥락", action: "결정", options: ["진행"],
-});
 
 describe("PAS report commit and lock ordering on production schema", () => {
   let sql: ReturnType<typeof postgres>;
@@ -66,13 +61,12 @@ describe("PAS report commit and lock ordering on production schema", () => {
       VALUES(${id},${id},'test-node','roselin','running',${sql.json([{type:"persistent_session",value:{enabled:true}}])})`;
     const cards = new CardControlPlaneService(adapted, audit, undefined, undefined, publish);
     const created = await cards.createCard({
-      ...human, folderId: id, title: "묶인 카드", request: "",
+      actorKind: "agent", actorSessionId: id, folderId: id, title: "묶인 카드", request: "",
       assignee: { kind: "session", sessionId: id },
     });
     const cardId = created.operation.target_id;
-    const number = Number((await sql`SELECT number FROM cards WHERE id=${cardId}`)[0]!.number);
     const reports = new PersistentReportService(adapted, publish);
-    await reports.put(id, entry("old", [number]));
+    await cards.setCardStatus({ ...human, cardId, status: "review" });
     return { cardId, reports };
   }
 
@@ -105,43 +99,4 @@ describe("PAS report commit and lock ordering on production schema", () => {
     expect(await reports.get(id)).toEqual([]);
   });
 
-  it("publishes the committed prune before snapshot waiting; a later put stays latest in SSE, cache and DB", async () => {
-    const id = "pas-publish-order";
-    const cache = new PerNodeSessionCache();
-    cache.upsertFromSessionUpdated({
-      nodeId: "test-node", connectionId: "connection", message: {agent_session_id:id,status:"running"}, nowMs: Date.now(),
-    });
-    const stream = new InMemorySseReplayBroadcaster<SessionStreamEvent>();
-    const boards: string[][] = [];
-    stream.subscribe(event => {
-      const entries = event.payload.persistent_report as Array<{key:string}>;
-      boards.push(entries.map(e => e.key));
-    });
-    const publish: PublishPersistentReports = updates => {
-      for (const update of updates) {
-        cache.patchPersistentReport(update.agent_session_id, update.persistent_report);
-        stream.append({type:"session_updated",agent_session_id:update.agent_session_id,persistent_report:update.persistent_report});
-      }
-    };
-    const { cardId, reports } = await world(id, publish);
-    boards.length = 0;
-    const snapshotWaiting = gate(), releaseSnapshot = gate();
-    const cards = new CardControlPlaneService(observe(adapted, async text => {
-      if (text.startsWith("SELECT * FROM folders")) {
-        snapshotWaiting.resolve();
-        await releaseSnapshot.promise;
-      }
-    }), audit, undefined, undefined, publish);
-    const completion = cards.setCardStatus({ ...human, cardId, status: "done" });
-    await snapshotWaiting.promise;
-    try {
-      // The pruning transaction has committed before this snapshot starts.
-      expect(await reports.get(id)).toEqual([]);
-      await reports.put(id, entry("new"));
-    } finally { releaseSnapshot.resolve(); }
-    await completion;
-    expect(boards).toEqual([[], ["new"]]);
-    expect((cache.findSession(id)!.payload.persistent_report as Array<{key:string}>).map(e=>e.key)).toEqual(["new"]);
-    expect((await reports.get(id)).map(e=>e.key)).toEqual(["new"]);
-  });
 });
