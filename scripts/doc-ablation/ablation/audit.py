@@ -19,7 +19,7 @@ HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?^\s*\2\s*$", re.M | re
 
 
 def segments(command):
-    """Split a shell command into simple command token lists."""
+    """Split a shell command into simple command token lists; "(" and ")" mark subshells."""
     command = HEREDOC.sub(r"\3", command).replace("\\\n", " ")
     try:
         lexer = shlex.shlex(command, posix=True, punctuation_chars="();<>|&\n")
@@ -35,6 +35,7 @@ def segments(command):
             if current:
                 yield current
             current = []
+            yield from ([char] for char in token if char in "()")
         else:
             current.append(token)
     if current:
@@ -71,6 +72,7 @@ class Audit:
         self.network = []
         self.scratch = set()
         self.searches = {}
+        self.cwd = self.root
 
     def resolve(self, path, cwd):
         if path.startswith("$HOME"):
@@ -128,8 +130,14 @@ class Audit:
             self.network.append(f"{name} {data.get('url') or data.get('query') or ''}".strip())
 
     def bash(self, identifier, command):
-        cwd = self.root
+        cwd, outer = self.cwd, []
         for tokens in segments(command):
+            if tokens == ["("]:
+                outer.append(cwd)
+                continue
+            if tokens == [")"]:
+                cwd = outer.pop() if outer else cwd
+                continue
             program, arguments = program_of(tokens)
             text = " ".join(tokens)
             if program == "cd":
@@ -143,12 +151,16 @@ class Audit:
                     self.history.append(text)
                 if subcommand in REMOTE_COMMANDS:
                     self.network.append(text)
+                if subcommand == "grep":
+                    self.searches.setdefault(identifier, [self.root]).insert(0, cwd)
             urls = [token for token in tokens if re.match(r"^[a-z+]+://", token)]
             if (program in ("curl", "wget") and any(not LOCAL_URL.match(url) for url in urls)) or program == "gh":
                 self.network.append(text)
             if program in SEARCHING:
                 self.searches.setdefault(identifier, [self.root]).insert(0, cwd)
             self.paths(program, arguments, cwd)
+        # The agent shell returns to the workspace when a command leaves it.
+        self.cwd = cwd if cwd == self.root or self.relative(cwd) is not None else self.root
 
     def paths(self, program, arguments, cwd):
         writing = False

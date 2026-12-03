@@ -1,5 +1,5 @@
 """Automatic scoring of a result tree: hidden tests, probe tests, package tests, checks and typecheck."""
-import json
+import os
 import random
 import re
 import secrets
@@ -15,6 +15,13 @@ COMMAND_TIMEOUT = 1800
 
 def copy_tree(source, destination):
     shutil.copytree(source, destination, symlinks=True, ignore=shutil.ignore_patterns("node_modules"))
+
+
+def remove_installed_modules(tree):
+    for folder, directories, _ in os.walk(tree):
+        if "node_modules" in directories:
+            directories.remove("node_modules")
+            shutil.rmtree(Path(folder) / "node_modules", ignore_errors=True)
 
 
 def test_run(task, tree, folder, name, environment, files=(), extra=()):
@@ -95,9 +102,7 @@ def automatic_score(repo, task, prereg, record, source, destination):
         "checks": points["checks"] if checks else 0,
     }
     shutil.rmtree(destination / "home", ignore_errors=True)
-    for modules in sorted(tree.rglob("node_modules"), key=lambda path: len(path.parts)):
-        if modules.is_dir() and not modules.is_symlink():
-            shutil.rmtree(modules, ignore_errors=True)
+    remove_installed_modules(tree)
     return {
         "items": items, "total": sum(items.values()),
         "hidden": [hidden_passed, hidden_total], "probes": [probe_passed, probe_total],
@@ -113,11 +118,11 @@ def blind_markers(out, runs, record):
     return markers
 
 
-def grade(out, judge_bin, judge_model, codex_auth, repo=None):
+def grade(out, judge_bin, judge_model, codex_auth):
     out = Path(out).resolve()
     matrix = read_json(out / "matrix.json")
     prereg = read_json(out / "prereg.json")
-    repo = repo or matrix["settings"]["repo"]
+    repo = matrix["settings"]["repo"]
     write_json(out / "judge.json", {"model": judge_model, "version": cli_version(judge_bin)})
     runs = [read_json(path) for path in sorted((out / "runs").glob("*/run.json"))]
     grades_path = out / "private" / "grades.json"

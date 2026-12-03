@@ -4,6 +4,26 @@ import re
 from .fixture import FixtureCase
 
 
+class SingleRunTest(FixtureCase):
+    def test_run_audit_and_smoke_with_a_fake_agent(self):
+        out = self.fx.root / "single"
+        agent = ("--eval-ref", "HEAD", "--model", "run-model", "--agent-bin", self.fx.agent,
+                 "--credentials", self.fx.credentials)
+        self.fx.cli("run", "--task", "widget", "--condition", "B", "--out", out, *agent)
+        attempt = out / "runs" / "widget-B-r1" / "attempt-1"
+        self.assertIn("pkg/src/widget.txt", (attempt / "result.patch").read_text())
+        audited = self.fx.cli("audit", "--attempt", attempt)
+        self.assertIn("leaked: False", audited.stdout)
+        smoke = self.fx.cli("smoke", "--task", "widget", "--out", self.fx.root / "smoke", *agent)
+        self.assertNotIn("FAIL", smoke.stdout)
+
+        (self.fx.root / "CLAUDE.md").write_text("ancestor\n")
+        refused = self.fx.cli("run", "--task", "widget", "--condition", "C", "--out", self.fx.root / "no", *agent,
+                              check=False)
+        self.assertEqual(1, refused.returncode)
+        self.assertIn("would leak", refused.stderr)
+
+
 class PipelineTest(FixtureCase):
     def test_matrix_grade_report_with_blind_judge_input(self):
         out = self.fx.root / "out"

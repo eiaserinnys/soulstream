@@ -27,13 +27,22 @@ class AuditTest(unittest.TestCase):
             use("2", "Bash", command="cd docs && sed -n 1,20p b.md | head"),
             use("3", "Grep", pattern="x", path="docs", output_mode="content"),
             result("3", "docs/c.md:3:x"),
-            use("4", "Bash", command="ls docs/never.md; grep -rn '/api/v1' docs/d.md > /tmp/out.log; cat /tmp/out.log"),
+            use("4", "Bash", command="cd .. && ls docs/never.md; grep -rn '/api/v1' docs/d.md > /tmp/out.log; cat /tmp/out.log"),
             use("5", "Glob", pattern="docs/*.md"),
         )
         self.assertEqual(["docs/a.md", "docs/b.md", "docs/c.md", "docs/d.md"], report["opened_texts"])
         self.assertEqual(["CLAUDE.md"], report["system_prompt_texts"])
         self.assertEqual([], report["outside_access"])
         self.assertFalse(report["leaked"])
+
+    def test_shell_folder_carries_over_between_calls_but_not_out_of_subshells(self):
+        report = self.audit(
+            use("1", "Bash", command="cd docs && ls"),
+            use("2", "Bash", command="cat ../AGENTS.md"),
+            use("3", "Bash", command="(cd generated && ls) && cat a.md"),
+        )
+        self.assertEqual(["AGENTS.md", "docs/a.md"], report["opened_texts"])
+        self.assertEqual([], report["outside_access"])
 
     def test_outside_paths_history_and_network_are_reported(self):
         report = self.audit(

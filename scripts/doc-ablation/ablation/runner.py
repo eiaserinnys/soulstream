@@ -76,7 +76,7 @@ def run_replicate(settings, task, prereg, condition, replicate, out):
     for number in range(1, prereg["leak_policy"]["retries"] + 2):
         attempts.append(attempt(settings, task, prereg, condition, folder / f"attempt-{number}", out,
                                 task_prompt(task, prereg)))
-        if not attempts[-1]["leaked"] or attempts[-1]["status"] == "failed":
+        if not attempts[-1]["leaked"]:
             break
     final = attempts[-1]
     run = {"key": key, "task": task["id"], "condition": condition, "replicate": replicate,

@@ -44,7 +44,6 @@ def parser():
     single.add_argument("--task", required=True)
     single.add_argument("--condition", required=True)
     single.add_argument("--replicate", type=int, default=1)
-    single.add_argument("--seed", type=int, default=0, help=argparse.SUPPRESS)
     all_runs = add("matrix", evaluation, agent, help="run every task, condition and replicate")
     all_runs.add_argument("--tasks", nargs="+")
     all_runs.add_argument("--concurrency", type=int, default=2)
@@ -81,7 +80,7 @@ def execute(args):
         return 0
     if args.command == "run":
         prereg, task = load_prereg(args.config_dir), load_task(args.config_dir, args.task)
-        out = matrix.start_output(args, prereg, [(args.task, args.condition, args.replicate)], args.seed)
+        out = matrix.start_output(args, prereg, [(args.task, args.condition, args.replicate)], seed=0)
         settings = read_json(out / "matrix.json")["settings"]
         result = run_replicate(settings, task, prereg, args.condition, args.replicate, out)
         print(f"{result['key']}: {result['status']}, leaked {result['leaked']}")
