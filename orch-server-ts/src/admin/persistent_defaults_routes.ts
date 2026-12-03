@@ -4,7 +4,7 @@ import { PersistentDefaultsError, type PersistentDefaultsSettings } from "../set
 
 export type PersistentDefaultsRoutes = AdminAccessProvider & {
   service: Pick<PersistentDefaultsSettings, "get" | "put">;
-  resolveCaller(sessionId: string): Promise<{ ownerEmail: string; purpose?: string | null } | null>;
+  resolveCaller(sessionId: string): Promise<{ ownerEmail: string | null; purpose?: string | null } | null>;
 };
 export const persistentDefaultsRouteAuthRequirements = {
   "GET /api/admin/settings/persistent-defaults": true,

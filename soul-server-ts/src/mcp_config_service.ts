@@ -158,6 +158,10 @@ export class McpConfigService {
 
   assertCentralReady(): void { this.central.assertReady(); }
 
+  centralAgentMcpProfileId(agentId: string): string | undefined {
+    return this.central.current("runtime")?.agent_bindings[agentId];
+  }
+
   effectiveAgentMcpProfileId(profile: AgentProfile): string | undefined {
     const central = this.central.current("runtime");
     return central ? central.agent_bindings[profile.id] : profile.mcp_profile;

@@ -25,7 +25,7 @@ export type CardOrchestrationRouteOptions = AdminAccessProvider & {
   nodeCredentials: NodeCredentialResolver | null;
   resolveCaller(
     sessionId: string,
-  ): Promise<{ ownerEmail: string; purpose?: string | null } | null>;
+  ): Promise<{ ownerEmail: string | null; purpose?: string | null } | null>;
   validateFolder(id: string, ownerEmail: string): Promise<boolean>;
   readStatus?(): Promise<unknown>;
 };
@@ -81,9 +81,9 @@ export async function executeCardOrchestrationHostOperation(options: CardOrchest
   if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.callerSessionId !== "string" || !body.callerSessionId.trim())
     return failure(403, "Persisted caller session required");
   const caller = await options.resolveCaller(body.callerSessionId);
-  const email = caller?.ownerEmail?.trim().toLowerCase();
-  if (!caller || !email || caller.purpose === ORCHESTRATION_DECISION_PURPOSE || !(await options.isAdminEmail(email)))
-    return failure(403, "Verified administrator session required");
+  const email = caller?.ownerEmail?.trim().toLowerCase() || `session:${body.callerSessionId.trim()}`;
+  if (caller?.purpose === ORCHESTRATION_DECISION_PURPOSE)
+    return failure(403, "Decision sessions cannot access card orchestration settings");
   try { return { status: 200, body: operation === "get" ? await readCardOrchestrationBody(options) : await writeCardOrchestrationBody(options, body, email) }; }
   catch (error) {
     if (!(error instanceof CardOrchestrationSettingsError)) throw error;

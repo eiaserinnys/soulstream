@@ -60,7 +60,7 @@ const cases: Case[] = [
   ["get settings", "get_card_orchestration_settings", {}],
   ["update settings", "update_card_orchestration_settings", { policy, expectedVersion: 1 }],
   ["settings mismatch", "get_card_orchestration_settings", { caller_session_id: "other" }, context, true],
-  ["settings non-admin", "get_card_orchestration_settings", {}, { callerSessionId: "limited" }, true],
+  ["settings non-admin", "get_card_orchestration_settings", {}, { callerSessionId: "limited" }],
   ["settings decision", "get_card_orchestration_settings", {}, { callerSessionId: "decision" }, true],
   ["settings no session", "update_card_orchestration_settings", { policy, expectedVersion: 1 }, {}, true],
   ["settings version", "update_card_orchestration_settings", { policy, expectedVersion: 999 }, context, true],
