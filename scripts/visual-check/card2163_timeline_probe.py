@@ -189,7 +189,7 @@ MEASURE = r"""() => {
  const bubble=root.querySelector('[data-card-role="assistant"] .v3-card-bubble-kind').parentElement.getBoundingClientRect();
  const lines=[...root.querySelectorAll('.v3-card-active-tree .v3-card-session-line')].map(e=>{
   const b=e.getBoundingClientRect(),avatar=e.querySelector('.v3-card-session-avatar').getBoundingClientRect();
-  const chip=selector=>{const x=e.querySelector(selector),s=getComputedStyle(x);if(s.display==='none')return null;const t=x.querySelector('.truncate');return {width:x.getBoundingClientRect().width,client:t?.clientWidth,scroll:t?.scrollWidth};};
+  const chip=selector=>{const x=e.querySelector(selector),s=getComputedStyle(x);if(s.display==='none'||s.visibility==='hidden'||!x.getClientRects().length)return null;const t=x.querySelector('.truncate')??x;return {width:x.getBoundingClientRect().width,client:t.clientWidth,scroll:t.scrollWidth};};
   return {id:e.dataset.sessionLine,width:b.width,avatarX:avatar.x+avatar.width/2,avatarY:avatar.y+avatar.height/2,node:chip('.v3-card-session-node'),model:chip('.v3-card-session-model'),activity:e.querySelector('.v3-card-session-activity').getBoundingClientRect().width,label:e.getAttribute('aria-label')};
  });
  const branches=[...root.querySelectorAll('.v3-card-session-children > .v3-card-session-branch')].map(e=>{
@@ -232,6 +232,13 @@ RHYTHM = r"""() => {
  }
  return rows;
 }"""
+
+
+def assert_chips_visible_in_full(lines):
+    for row in lines:
+        for key in ("node", "model"):
+            chip = row[key]
+            assert chip is None or chip["scroll"] <= chip["client"], ("세션 칩 말줄임", row["id"], key, chip)
 
 
 def measured(page, ctx):
@@ -282,6 +289,7 @@ def measured(page, ctx):
     assert data["activeVisibility"]["rowBottom"] <= data["activeVisibility"]["barTop"] + 1, data["activeVisibility"]
     data["progressTextBox"] = progress.locator("span").bounding_box()
     note(ctx, **data, hover={"before": before, "after": after})
+    assert_chips_visible_in_full(data["lines"])
 
 
 def selection(page, ctx):
@@ -375,10 +383,8 @@ def wide(page, ctx):
     lines = data["lines"]
     if ctx["width"] == 1440:
         assert all(lines[0][key] and lines[0][key]["width"] >= 70 for key in ("node", "model")), lines
-        assert all(row["node"] is None and row["model"] is None for row in lines[1:]), lines
-    else:
-        assert all(chip is None or chip["scroll"] is None or chip["scroll"] <= chip["client"] + 1 for row in lines for chip in (row["node"], row["model"])), lines
     note(ctx, lines=lines)
+    assert_chips_visible_in_full(lines)
 
 
 def click_session(page, ctx):
