@@ -269,3 +269,23 @@ test("snoozed card shows the return time and release at 390 in light", async ({ 
   await expectInside(page, pane);
   await capture(page, "card-decide-snoozed", 390, "light");
 });
+
+test("review actions align instruction and snooze left, hold and complete right", async ({ page }) => {
+  const { pane } = await prepare(page, card("desk-decide-alignment"));
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const area = bar(pane);
+    const controls = await Promise.all(["지시 적기", "미루기", "보류", "완료"].map(name => barButton(pane, name).boundingBox()));
+    const [instruct, snooze, hold, complete] = controls.map(box => box!);
+    const frame = (await area.boundingBox())!;
+    expect(instruct.x).toBeLessThan(hold.x);
+    expect(snooze.x).toBeLessThan(hold.x);
+    expect(hold.x).toBeLessThan(complete.x);
+    expect(Math.abs(complete.x + complete.width - (frame.x + frame.width))).toBeLessThanOrEqual(2);
+    await expect(area.locator(".v3-card-decide-divider")).toHaveCount(0);
+    for (const box of controls.map(box => box!)) {
+      expect(box.x).toBeGreaterThanOrEqual(frame.x - 1);
+      expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width + 1);
+    }
+  }
+});

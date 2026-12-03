@@ -40,8 +40,7 @@ DRAWER = tuple({"rule": rule, "selector": ".v3-card-workspace-pair > :not(.v3-ca
 CARD_DETAIL = (CHIPS
     + contrast("대상 밖 기존 결함: 공용 카드 상세 탭의 고르지 않은 탭 글자", ".v3-card-detail-tabs")
     + contrast("대상 밖 기존 결함: 작업 이력 말풍선과 시각의 기존 채팅 색", ".v3-card-timeline")
-    + contrast("대상 밖 기존 결함: 확인 항목 번호의 기존 흐린 글자", ".v3-card-check-item-number")
-    + contrast("대상 밖 기존 결함: packages/soul-ui 공용 Button 기본 변형(파란 바탕 흰 글)", '.v3-card-decide-row > [data-slot="button"]:first-child'))
+    + contrast("대상 밖 기존 결함: 확인 항목 번호의 기존 흐린 글자", ".v3-card-check-item-number"))
 FAILED_LIST = ({"rule": "console-error", "selector": "console", "why": "의도한 목록 503 응답의 브라우저 기록"},)
 
 
@@ -144,6 +143,22 @@ def dashboard_detail(page, ctx):
     open_dashboard(page, ctx, desk_cards())
 
 
+def decide_review(page, ctx):
+    open_dashboard(page, ctx, desk_cards())
+    bar = detail(page).get_by_test_id("card-decide-bar")
+    values = bar.evaluate("""element => {
+      const rect = node => { const r = node.getBoundingClientRect(); return {left:r.left, right:r.right}; };
+      const buttons = [...element.querySelectorAll('button')];
+      return {bar:rect(element), buttons:buttons.map(button => ({text:button.textContent.trim(), ...rect(button)})),
+        dividers:element.querySelectorAll('.v3-card-decide-divider').length};
+    }""")
+    buttons = {button["text"]: button for button in values["buttons"]}
+    assert buttons["지시 적기"]["left"] < buttons["보류"]["left"] < buttons["완료"]["left"], values
+    assert abs(values["bar"]["right"] - buttons["완료"]["right"]) <= 2 and values["dividers"] == 0, values
+    assert all(button["left"] >= values["bar"]["left"] - 1 and button["right"] <= values["bar"]["right"] + 1 for button in values["buttons"]), values
+    note(ctx, **values)
+
+
 def long_selected(page, ctx):
     cards = [desk_card(3000 + i, "running", i + 1, f"긴 목록 확인 카드 {i + 1}", "진행 상황을 확인하고 있습니다") for i in range(36)]
     open_pas(page, ctx, cards=cards)
@@ -217,6 +232,7 @@ def scenario(probe):
     state("edge-dragging", edge_dragging, [1440], COVERED + CARD_DETAIL)
     state("edge-expanded", edge_expanded, [1440], COVERED + CARD_DETAIL)
     state("dashboard-detail", dashboard_detail, [1440, 390], COVERED + CARD_DETAIL)
+    state("decide-review", decide_review, [1440, 390], COVERED + CARD_DETAIL)
     state("long-selected", long_selected, [1440], COVERED + CARD_DETAIL)
     state("op14-focus", focus_after_press, [1440], TASK_LIST)
     state("op15-tab-esc", tab_and_escape, [1440])

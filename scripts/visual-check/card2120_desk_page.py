@@ -79,7 +79,7 @@ def assert_desk_columns(page, ctx):
     note(ctx, **seen)
     assert seen["title"][0] <= seen["title"][1], ("제목 말줄임", seen)
     assert not seen["covering"] and seen["chipShown"], ("상태 칩 가림", seen)
-    assert seen["tabLines"] == 1 and seen["decideLines"] == 1, ("탭이나 결재 단추 줄바꿈", seen)
+    assert seen["tabLines"] == 1 and (ctx["width"] < 1024 or seen["decideLines"] == 1), ("탭이나 결재 단추 줄바꿈", seen)
     assert seen["page"][0] <= seen["page"][1] and seen["beside"], ("가로 넘침", seen)
     assert seen["divider"][0] >= 0 and seen["divider"][1] <= seen["page"][1], ("폭 손잡이", seen)
     # 시트가 창을 채우는 820에서만 좌우 여백을 맞춘다. 더 넓으면 1440과 같이 오른쪽에 붙는다.

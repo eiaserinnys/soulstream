@@ -206,6 +206,7 @@ def fail_list(page, ctx):
     expect(alert).to_contain_text(LOAD_ERROR, timeout=10000)
     expect(rail(page).locator("[data-card-id]")).to_have_count(0)
     expect(alert.get_by_role("button", name=RETRY, exact=True)).to_be_visible()
+    expect(detail(page).get_by_test_id("card-decide-bar").get_by_role("button", name="되돌리기", exact=True)).to_have_count(0, timeout=10000)
     return fake
 
 
