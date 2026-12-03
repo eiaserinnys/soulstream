@@ -88,6 +88,8 @@
   "clear": "Clear",
   "askBack": "Ask a follow-up",
   "sent": "Sent.",
+  "agentWorking": "Agent is working",
+  "sessionResumeNeeded": "The session needs to be resumed",
   "viewInComments": "View in work history",
   "followUpPlaceholder": "What would you like to ask?",
   "appendPlaceholder": "Add to your answer",

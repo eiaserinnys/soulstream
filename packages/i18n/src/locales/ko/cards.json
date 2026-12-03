@@ -88,6 +88,8 @@
   "clear": "해제",
   "askBack": "되묻기",
   "sent": "보냈습니다.",
+  "agentWorking": "에이전트 작업 중",
+  "sessionResumeNeeded": "세션 재개가 필요합니다",
   "viewInComments": "작업 이력에서 보기",
   "followUpPlaceholder": "물어볼 것",
   "appendPlaceholder": "덧붙일 말",

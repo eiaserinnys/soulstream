@@ -36,6 +36,7 @@ import { SummarySettingsReviewSample } from "./SummarySettingsReviewSample";
 import { CardBoardSamples } from "./CardBoardSamples";
 import { MobilePlannerTabsReviewSample } from "./MobilePlannerTabsReviewSample";
 import { CardEvidenceSamples } from "./CardEvidenceSamples";
+import { CardDecideSamples } from "./CardDecideSamples";
 import { CardCheckItemsSamples } from "./CardCheckItemsSamples";
 import { V3_SESSION_PANEL_DEFAULT_WIDTH_PX } from "./v3-layout-metrics";
 import { PersistentChatDisplayReviewSample } from "./PersistentChatDisplayReviewSample";
@@ -248,6 +249,7 @@ export function ComponentsReviewPage() {
               <CardCheckItemsSamples/>
             </Sample>
             <Sample name="CardEvidenceStrip / CardTimelineDelegateMeta" state="작업 이력 · 증거 띠 · 확인됨 묶음 · 위임 이정표"><CardEvidenceSamples/></Sample>
+            <Sample name="CardDecideBar / CardCommentInput" state="검수 대기 · 실행 중 · 세션 재개 필요 · 그 밖 · 되돌리기 줄 · 펼친 입력창"><CardDecideSamples/></Sample>
           </section>
           <section id="components-rows" className="v3-detail-section">
             <div className="v3-detail-section-head"><h3>목록 행</h3></div>

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
+import { useDashboardStore } from "@seosoyoung/soul-ui";
 import { CardTimeline } from "./CardTimeline";
 import { CardSessionHistory } from "./CardSessionHistory";
 import { CardDetailPane, cardRequestMarkdown } from "./CardDetailPane";
@@ -27,7 +28,10 @@ describe("card final UX",()=>{
   expect(html.indexOf("옛 보고")).toBeLessThan(html.indexOf("새 보고"));
   expect(html).not.toContain('sandbox="allow-scripts"');
   expect(html).not.toContain('data-report-id="new" open');
+  expect(renderPane()).not.toContain('<textarea');
+  useDashboardStore.setState({drafts:{"composer:card-comment:c":"펼쳐 둔 초안"}});
   expect(renderPane()).toContain('aria-label="커멘트"');
+  useDashboardStore.setState({drafts:{}});
   expect(html).not.toContain('aria-label="카드 섹션"');
 
  });
