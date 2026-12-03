@@ -2,6 +2,7 @@
 import { act, Profiler } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+vi.mock("@seosoyoung/soul-ui", async original => ({...await original<typeof import("@seosoyoung/soul-ui")>(), useAuth:()=>({user:null})}));
 import { dispatchSessionStreamEvent } from "../../../packages/soul-ui/src/hooks/session-stream-dispatch";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";

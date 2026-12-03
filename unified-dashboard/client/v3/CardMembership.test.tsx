@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+vi.mock("@seosoyoung/soul-ui", async original => ({...await original<typeof import("@seosoyoung/soul-ui")>(), useAuth:()=>({user:null})}));
 import { CardInboxBoard } from "./CardInboxBoard";
 import { FolderCardSection } from "./FolderCardSection";
 import { V3SessionPanel } from "./V3SessionPanel";
