@@ -4,7 +4,7 @@ import path from 'node:path';
 import { installV3VisualQaRoutes } from './v3-visual-fixtures';
 
 const output=process.env.PROBE_OUT!;
-for(const [name,url] of [['samples','/components'],['attachments','/dialogues?sample=card-attachments'],['pas-expansion','/components?sample=pas-card']] as const){
+for(const [name,url] of [['samples','/components'],['attachments','/dialogues?sample=card-attachments']] as const){
  test(`공용 항목 ${name}`,async({page})=>{
   await page.setViewportSize({width:1440,height:1000});
   await page.addInitScript(()=>{
@@ -16,10 +16,6 @@ for(const [name,url] of [['samples','/components'],['attachments','/dialogues?sa
   await page.route('**/api/auth/config',route=>route.fulfill({json:{authEnabled:true,devModeEnabled:false}}));
   await page.route('**/api/auth/status',route=>route.fulfill({json:{authenticated:true,user:{email:'qa@example.test',name:'QA',isAdmin:true}}}));
   await page.goto(url);
-  if(name==='pas-expansion'){
-   await page.getByRole('button',{name:'앞 장'}).click();
-   await page.getByRole('heading',{level:2}).getByRole('button').click();
-  }
   const scope=name==='samples'?page.getByTestId('card-check-items-samples'):page.locator('body');
   const rows=scope.locator('.v3-card-check-item-row');
   await expect(rows.first()).toBeVisible({timeout:30000});

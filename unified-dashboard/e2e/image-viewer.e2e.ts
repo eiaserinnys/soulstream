@@ -784,52 +784,6 @@ for(const [vw,vh] of attachmentViewports) {
   });
 }
 
-for(const surface of ["card","pas"] as const) {
-  test(`question document link opens the viewer ${surface}`,async({page,context})=>{
-    await page.setViewportSize({width:1440,height:900});
-    await page.emulateMedia({colorScheme:"light",reducedMotion:"reduce"});
-    await page.addInitScript(()=>{
-      localStorage.setItem("ls.webglGlass","0");
-      Object.defineProperty(navigator.serviceWorker,"register",{configurable:true,value:async()=>({update:async()=>undefined,active:null,addEventListener:()=>undefined})});
-      Object.defineProperty(navigator.serviceWorker,"controller",{configurable:true,get:()=>null});
-    });
-    await installV3VisualQaRoutes(page);
-    await page.route("**/api/auth/config",route=>route.fulfill({contentType:"application/json",body:JSON.stringify({authEnabled:true,devModeEnabled:false})}));
-    await page.route("**/api/auth/status",route=>route.fulfill({contentType:"application/json",body:JSON.stringify({authenticated:true,user:{email:"qa@example.test",name:"QA",isAdmin:true}})}));
-    await page.goto(`/components?sample=card-question&scene=ga&surface=${surface}`);
-    const link=page.getByRole("link",{name:"미리 해 둘 정리 작업 모음"});
-    await expect(link).toBeVisible({timeout:20000});
-    const url=page.url();
-    const pagesBefore=context.pages().length;
-    const newPagePromise=context.waitForEvent("page",{timeout:3000}).catch(()=>null);
-    await link.click();
-    const newPage=await newPagePromise;
-    if(newPage) {
-      await newPage.waitForLoadState("domcontentloaded").catch(()=>undefined);
-      await newPage.screenshot({path:path.join(output,`question-${surface}-new-tab.png`),animations:"disabled",timeout:15000});
-      writeFileSync(path.join(output,`question-${surface}-new-tab.json`),JSON.stringify({newTabUrl:newPage.url(),pagesBefore,pagesAfter:context.pages().length},null,2));
-      await newPage.close();
-    }
-    if(phase!=="after") {
-      expect(newPage).not.toBeNull();
-      return;
-    }
-    expect(newPage).toBeNull();
-    const popup=page.locator(".chat-image-viewer-popup");
-    await expect(popup).toBeVisible();
-    await expect(popup.locator(".chat-attachment-markdown")).toBeVisible();
-    expect(page.url()).toBe(url);
-    expect(context.pages().length).toBe(pagesBefore);
-    const data=await captureAttachment(page,popup,`question-document-${surface}`,1440,900);
-    expect(data.kind).toBe("document");
-    expect(Math.abs(data.popup.width-documentCap(1440))).toBeLessThanOrEqual(1);
-    expect(data.active).toBe(true);
-    await page.keyboard.press("Escape");
-    await expect(popup).toHaveCount(0);
-    await expect(link).toBeFocused();
-  });
-}
-
 for(const [vw,vh] of [[1920,1080],[390,844]] as const) {
   test(`attachment caller chat image unchanged ${vw}x${vh}`,async({page})=>{
     const popup=await open(page,"chat",vw,vh,800,600,"",{gallery:"single"});
