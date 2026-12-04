@@ -17,7 +17,7 @@ import { cardWorkspaceLayout, cardWorkspaceLayoutForKey, resizeCardWorkspace, ca
 import { readV3CardWorkspaceLayout, writeV3CardWorkspaceLayout, readV3CardRailWidth, writeV3CardRailWidth, readV3CardSheetWidth, writeV3CardSheetWidth } from "./v3-session-panel-width";
 import { V3_PANEL_GAP_PX } from "./v3-layout-metrics";
 import { MessageSquare } from "lucide-react";
-import { CARD_CHAT_COVER_BELOW, CARD_CHAT_DEFAULT_WIDTH, useCardChatColumn } from "./useCardChatColumn";
+import { CARD_CHAT_COVER_BELOW, CARD_CHAT_DEFAULT_WIDTH, useCardChatColumn, useStoredPreference } from "./useCardChatColumn";
 
 /** Card overlay uses the folder workspace's panel, split and mobile classes. */
 export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpenSession,onExpandSession,mobileMode,mobileTab,initialSessionId,sampleDetail,sampleExecution,onSampleChange,...chat}: {
@@ -59,16 +59,17 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
  },[t,selectSession]);
  const workspaceWidthRef=useRef(0);
  const [workspaceWidth,setWorkspaceWidth]=useState(0);
- const [layout,setLayout]=useState<CardWorkspaceLayout|null>(readV3CardWorkspaceLayout);
- const [railPreference,setRailPreference]=useState<number|null>(readV3CardRailWidth);
- const [sheetPreference,setSheetPreference]=useState<number|null>(readV3CardSheetWidth);
+ const [layout,latestLayout,update]=useStoredPreference<CardWorkspaceLayout|null>(readV3CardWorkspaceLayout,writeV3CardWorkspaceLayout);
+ const [railPreference,latestRail,setRail]=useStoredPreference<number|null>(readV3CardRailWidth,writeV3CardRailWidth);
+ const [sheetPreference,latestSheet,setSheet]=useStoredPreference<number|null>(readV3CardSheetWidth,writeV3CardSheetWidth);
  const columnFits=useCardRailColumnFits();
  const detailOnly=!chatColumn.open;
  const clientWidthNow=chatColumn.viewport;
  const cover=!detailOnly&&!mobileMode&&clientWidthNow<CARD_CHAT_COVER_BELOW;
  const three=!detailOnly&&!mobileMode&&!cover;
  const available=Math.max(0,clientWidthNow-2*V3_PANEL_GAP_PX);
- const requestedChatPx=Math.max(CARD_DETAIL_MIN_WIDTH,Math.min(chatColumn.preference??CARD_CHAT_DEFAULT_WIDTH,available-V3_PANEL_GAP_PX-CARD_DETAIL_MIN_WIDTH));
+ const requestedChatWidth=(preference:number|null)=>Math.max(CARD_DETAIL_MIN_WIDTH,Math.min(preference??CARD_CHAT_DEFAULT_WIDTH,available-V3_PANEL_GAP_PX-CARD_DETAIL_MIN_WIDTH));
+ const requestedChatPx=requestedChatWidth(chatColumn.preference);
  const railFor3=cardRailWidth(railPreference,cardSheetWidth(sheetPreference,clientWidthNow,workspaceWidth,railPreference));
  const railFits3=available>=railFor3+CARD_DETAIL_MIN_WIDTH+requestedChatPx+2*V3_PANEL_GAP_PX;
  const showList=columnFits&&(detailOnly||cover||(three&&railFits3));
@@ -147,29 +148,34 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
  const railWidth=cardRailWidth(railPreference,sheetWidth);
  const threeWidth=showList?Math.min(available,sheetWidth+V3_PANEL_GAP_PX+CARD_CHAT_DEFAULT_WIDTH):available;
  const chatMaximum=threeWidth-CARD_DETAIL_MIN_WIDTH-V3_PANEL_GAP_PX-(showList?railWidth+V3_PANEL_GAP_PX:0);
- const chatPx=Math.max(CARD_DETAIL_MIN_WIDTH,Math.min(requestedChatPx,chatMaximum));
- const setRail=(value:number|null)=>{setRailPreference(value);writeV3CardRailWidth(value);};
- const setSheet=(value:number|null)=>{setSheetPreference(value);writeV3CardSheetWidth(value);};
- const moveRailEdge=(deltaPx:number)=>setRail(cardRailWidth(railWidth+deltaPx,sheetWidth));
- const moveSheetEdge=(deltaPx:number)=>setSheet(cardSheetWidth(sheetWidth-deltaPx,clientWidth,workspaceWidth,railPreference));
+ const fitChatWidth=(width:number)=>Math.max(CARD_DETAIL_MIN_WIDTH,Math.min(width,chatMaximum));
+ const chatPx=fitChatWidth(requestedChatPx);
+ const moveRailEdge=(deltaPx:number)=>{
+  const sheet=cardSheetWidth(latestSheet.current,clientWidth,workspaceWidth,latestRail.current);
+  setRail(cardRailWidth(cardRailWidth(latestRail.current,sheet)+deltaPx,sheet));
+ };
+ const moveSheetEdge=(deltaPx:number)=>{
+  const sheet=cardSheetWidth(latestSheet.current,clientWidth,workspaceWidth,latestRail.current);
+  const shownSheet=three&&showList?Math.min(sheet,available-V3_PANEL_GAP_PX-CARD_CHAT_DEFAULT_WIDTH):sheet;
+  setSheet(cardSheetWidth(shownSheet-deltaPx,clientWidth,workspaceWidth,latestRail.current));
+ };
  const listEdgeKey=(event:import("react").KeyboardEvent<HTMLDivElement>,move:(deltaPx:number)=>void,reset:()=>void)=>{
   if(event.key==="Home"){event.preventDefault();reset();}
   else if(event.key==="ArrowLeft"||event.key==="ArrowRight"){event.preventDefault();move(event.key==="ArrowLeft"?-CARD_LIST_KEY_STEP:CARD_LIST_KEY_STEP);}
  };
- const update=(next:CardWorkspaceLayout|null)=>{setLayout(next);writeV3CardWorkspaceLayout(next);};
  const drag=(delta:number,edge:"left"|"middle")=>{
   const width=workspaceWidthRef.current;
   if(width<=0)return;
-  const next=resizeCardWorkspace(width,layout,delta*clientWidth/100,edge);
+  const next=resizeCardWorkspace(width,latestLayout.current,delta*clientWidth/100,edge);
   if(next!==undefined)update(next);
  };
  const key=(event:import("react").KeyboardEvent<HTMLDivElement>,edge:"left"|"middle")=>{
   if(!["Home","ArrowLeft","ArrowRight"].includes(event.key))return;
   event.preventDefault();
-  const next=cardWorkspaceLayoutForKey(workspaceWidthRef.current,layout,event.key,edge);
+  const next=cardWorkspaceLayoutForKey(workspaceWidthRef.current,latestLayout.current,event.key,edge);
   if(next!==undefined)update(next);
  };
- const resizeChat=(deltaPx:number)=>chatColumn.setWidth(Math.max(CARD_DETAIL_MIN_WIDTH,Math.min(chatPx-deltaPx,chatMaximum)));
+ const resizeChat=(deltaPx:number)=>chatColumn.setWidth(fitChatWidth(fitChatWidth(requestedChatWidth(chatColumn.latestPreference.current))-deltaPx));
  const panes=<>
   <div inert={cover||undefined} className={files.open && activeCardSession ? "v3-files-detail-hidden" : "v3-files-detail-visible"}>{sessionError?.cardId===cardId?<p role="alert" className="v3-card-error">{sessionError.message}</p>:null}<CardDetailPane cardId={cardId} folders={folders} onClose={closeDetail} onOpenSession={chatColumn.select} onOpenSessionById={openDetailSessionById} initialSessionId={initialSessionId} sampleDetail={sampleDetail} sampleExecution={sampleExecution} onSampleChange={onSampleChange?changeSample:undefined} escapeRef={composerLayer} leadingAction={listToggle} trailingAction={!mobileMode&&chatColumn.availableId&&!chatColumn.open?<DashboardIconCap data-card-chat-toggle label={t("sessions.sessionChat")} onClick={chatColumn.show}><MessageSquare className="h-4 w-4" aria-hidden="true"/></DashboardIconCap>:undefined} planAdvance={planAdvance} onOpenCard={cardList.onOpenCard}/></div>
   {files.open && activeCardSession && <div className={cover?"v3-card-files-cover":"v3-files-detail-visible"}><SessionFilesPane sessionId={activeCardSession.agentSessionId} storeScope={chat.storeScope} onClose={files.close} scrollTop={files.readScroll(activeCardSession.agentSessionId)} onScroll={position=>files.saveScroll(activeCardSession.agentSessionId,position)} initiallyExpanded={files.readExpanded(activeCardSession.agentSessionId)} onExpandedChange={value=>files.saveExpanded(activeCardSession.agentSessionId,value)} initiallySessionOpen={files.readSection(activeCardSession.agentSessionId, "session")} initiallyOtherOpen={files.readSection(activeCardSession.agentSessionId, "other")} onSectionChange={(section,value)=>files.saveSection(activeCardSession.agentSessionId,section,value)}/></div>}
