@@ -105,7 +105,7 @@ export function AgentLoginSheetReviewSamples() {
   return <div className="space-y-3" data-testid="agent-login-sheet-review">
     {AGENT_LOGIN_REVIEW_SCENES.map((scene) => <div key={scene.id} data-review-scene={scene.id}>
       <p className="v3-components-label">{scene.label}</p>
-      <AgentLoginSheet nodeId="sample-node-a" provider={scene.provider} request={sheetRequest(scene.flow())} onClose={noop} onDone={noop} />
+      <AgentLoginSheet nodeId="sample-node-a" provider={scene.provider} request={sheetRequest(scene.flow())} onClose={noop} onDone={noop} scrollOnStepChange={false} />
     </div>)}
   </div>;
 }
