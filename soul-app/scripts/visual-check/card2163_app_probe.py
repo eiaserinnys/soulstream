@@ -37,6 +37,7 @@ DESK_BACKGROUND = (
     '[data-testid="postit-footer-desk-review"] button[aria-label$="담당 상세"] div, '
     '[data-testid="postit-footer-desk-hold"] button[aria-label$="담당 상세"] div, '
     '[data-testid="card-folder-chip"], [data-testid="card-execution-chip"], '
+    '[data-testid="card-composer-chips"] :is([data-testid="card-folder-chip"], [data-testid="card-execution-chip"]) div, '
     '[data-testid="chat-composer-text-input"][aria-label="세션 첫 메시지"], '
     '[data-testid="home-session-composer-panel"] :is([data-testid="chat-composer-attach-button"], [data-testid="chat-composer-attach-visual"], [data-testid="chat-composer-send-button"], [data-testid="chat-composer-send-visual"]), '
     '[data-testid="home-session-composer-panel"] :is([data-testid="chat-composer-attach-visual"], [data-testid="chat-composer-send-visual"]) div'
