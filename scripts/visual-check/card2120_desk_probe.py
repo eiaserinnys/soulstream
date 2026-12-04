@@ -19,6 +19,7 @@ from card2120_desk_ops import (detail_loading, focus_after_press, inline_layers,
 from card2120_desk_page import (UNREAD, assert_desk_columns, detail, drawer, note, notice, open_dashboard, open_from_list, open_from_notice, open_pas,
                                 open_task_list, rail, resize, row, settled, task_list, toggle, unread_rows, assert_row_visible)
 from settings_i18n import start_vite
+from card2120_desk_evidence import assert_evidence_chips, evidence_drag, evidence_end, evidence_focus, evidence_return_focus, evidence_touch
 
 THEMES = ["light", "dark"]
 NOTICE_WIDTHS = [1179, 1180, 1440, 1920]
@@ -305,10 +306,12 @@ def evidence_scene(page, ctx, state):
     if state in ("desktop-folded", "mobile-folded"):
         expect(strip.get_by_role("button", name="펼치기", exact=True)).to_be_visible()
         expect(strip.locator('[data-evidence-stack] img')).to_have_count(3)
-    if state == "mobile-expanded":
+    if state in ("mobile-expanded", "poster-failure"):
         scroll = strip.locator('.v3-card-evidence-scroll')
         scroll.evaluate("element => element.scrollLeft = element.scrollWidth")
+        page.wait_for_timeout(200)
         expect(strip.locator('[data-fade-left]')).to_be_visible()
+        assert_evidence_chips(strip, bar, ctx)
     if state == "composer":
         bar.get_by_role("button", name="지시 적기", exact=True).click()
         expect(detail(page).locator("textarea")).to_be_visible()
@@ -351,6 +354,14 @@ def scenario(probe):
                         ("video",1440),("hover",1440),("focus",1440)):
         viewer = contrast("대상 밖 기존 결함: 공용 첨부 뷰어의 파일 정보와 페이지 수 글자", ".chat-image-viewer-metadata", ".chat-image-viewer-count") if name == "video" else ()
         state(f"evidence-{name}", evidence_state(name), [width], COVERED + CARD_DETAIL + viewer)
+
+    state("evidence-desktop-end", lambda page, ctx: evidence_end(page, ctx), [1440], COVERED + CARD_DETAIL)
+    state("evidence-many-chips", lambda page, ctx: evidence_end(page, ctx, True), [1440], COVERED + CARD_DETAIL)
+    state("evidence-scrollbar-drag", evidence_drag, [1440], COVERED + CARD_DETAIL)
+    state("evidence-thumb-focus", lambda page, ctx: evidence_focus(page, ctx, "thumb"), [1440], COVERED + CARD_DETAIL)
+    state("evidence-chip-focus", lambda page, ctx: evidence_focus(page, ctx, "chip"), [1440], COVERED + CARD_DETAIL)
+    state("evidence-return-focus", evidence_return_focus, [1440], COVERED + CARD_DETAIL)
+    state("evidence-touch", evidence_touch, [390], COVERED + CARD_DETAIL)
 
     state("notice-unread", notice_unread, NOTICE_WIDTHS)
     state("notice-seen", notice_seen, NOTICE_WIDTHS)

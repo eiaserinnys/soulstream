@@ -80,21 +80,24 @@
 .v3-card-evidence-viewport::before, .v3-card-evidence-viewport::after { position: absolute; z-index: 1; top: 0; bottom: 0; width: var(--v3-space-6); content: ""; pointer-events: none; }
 .v3-card-evidence-viewport[data-fade-left]::before { left: 0; background: linear-gradient(to right,var(--control-surface),transparent); }
 .v3-card-evidence-viewport[data-fade-right]::after { right: 0; background: linear-gradient(to left,var(--control-surface),transparent); }
-.v3-card-evidence-scroll { display: flex; align-items: center; gap: var(--v3-space-2); overflow-x: auto; padding: var(--v3-space-1) var(--v3-detail-inline-inset, var(--v3-space-4)) var(--v3-space-2); scrollbar-width: none; }
-.v3-card-evidence-scroll::-webkit-scrollbar { display: none; }
+.v3-card-evidence-area { width: 100%; height: auto; }
+.v3-card-evidence-scroll { overflow-x: auto; overflow-y: hidden; scroll-padding-inline: var(--v3-space-1); }
+.v3-card-evidence-row { display: flex; width: max-content; min-width: 100%; box-sizing: border-box; align-items: center; gap: var(--v3-space-2); padding: var(--v3-space-1) var(--v3-detail-inline-inset, var(--v3-space-4)) var(--v3-space-2); }
+.v3-card-evidence-thumb, .v3-card-evidence-chips a { scroll-margin-inline: var(--v3-space-1); }
 .v3-card-evidence-thumb { position: relative; width: 112px; height: 72px; flex: none; overflow: hidden; border: 0; border-radius: var(--radius-floor); padding: 0; background: var(--input); cursor: pointer; }
 .v3-card-evidence-thumb[data-kind="video"] { width: 72px; }
 .v3-card-evidence-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .v3-card-evidence-thumb::after { position: absolute; inset: 0; border-radius: inherit; content: ""; pointer-events: none; }
 .v3-card-evidence-thumb:hover::after { background: color-mix(in srgb,var(--color-black) 16%,transparent); }
 .v3-card-evidence-thumb:active::after { background: color-mix(in srgb,var(--color-black) 32%,transparent); }
-.v3-card-evidence-thumb:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.v3-card-evidence-thumb:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; box-shadow: none; }
 .v3-card-evidence-play, .v3-card-evidence-duration { position: absolute; display: grid; place-items: center; background: color-mix(in srgb,var(--color-black) 65%,transparent); color: var(--color-white); }
 .v3-card-evidence-play { inset: 50% auto auto 50%; width: 32px; height: 32px; border-radius: 50%; transform: translate(-50%,-50%); }
 .v3-card-evidence-play svg { width: 16px; height: 16px; }
 .v3-card-evidence-duration { right: var(--v3-space-1); bottom: var(--v3-space-1); border-radius: var(--radius-pill); padding-inline: var(--v3-space-1); font: var(--v3-type-meta) var(--v3-font-family); }
-.v3-card-evidence-chips { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, 32px); gap: var(--v3-space-2); }
+.v3-card-evidence-chips { display: grid; flex: none; grid-auto-flow: column; grid-template-rows: repeat(2, 32px); gap: var(--v3-space-2); }
 .v3-card-evidence-chips a { display: flex; min-width: 0; max-width: 200px; align-items: center; gap: var(--v3-space-2); border: thin solid var(--v3-stroke-default); border-radius: var(--radius-pill); padding-inline: var(--v3-space-3); background: var(--input); color: var(--v3-text-primary); font: var(--v3-type-body) var(--v3-font-family); text-decoration: none; }
+.v3-card-evidence-chips a:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); }
 .v3-card-evidence-chips a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(.v3-shell, .pas-rt-rail) .v3-folded-toggle { display: grid; grid-template-columns: var(--v3-action-size) minmax(0, 1fr) var(--v3-action-size); min-height: var(--v3-action-size); align-items: center; border: 0; padding: 0; background: transparent; color: var(--v3-text-secondary); font: var(--v3-type-side-title) var(--v3-font-family); text-align: left; cursor: pointer; }
 .v3-card-confirmed-icon { display: grid; place-items: center; color: var(--v3-complete); }

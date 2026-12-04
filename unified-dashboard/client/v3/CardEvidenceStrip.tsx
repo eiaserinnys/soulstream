@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronUp, ExternalLink, FileText, Image, Link, Play, SquarePlay } from "lucide-react";
 import { useInternalLinkClick } from "@seosoyoung/soul-ui";
 import { isPlainLeftClick } from "@seosoyoung/soul-ui/components/InternalLinkProvider";
+import { ScrollArea } from "@seosoyoung/soul-ui/components/ui/scroll-area";
 import type { CardCheckItem, CardItemEvidence } from "@seosoyoung/soul-ui/cards/card-types";
 import type { ChatAttachmentItem } from "@seosoyoung/soul-ui/lib/chat-attachment-model";
 import { CardImageViewer, type CardImageSelection } from "./CardImageViewer";
@@ -80,7 +81,8 @@ export function CardEvidenceStrip({items,pendingConfirmations={}}: {
    <button type="button" className="v3-card-evidence-toggle" aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}>{t(expanded?"cards.collapse":"cards.expand")}{expanded?<ChevronDown aria-hidden="true"/>:<ChevronUp aria-hidden="true"/>}</button>
   </div>
   {expanded?<div className="v3-card-evidence-viewport" data-fade-left={scrollEdges.left||undefined} data-fade-right={scrollEdges.right||undefined}>
-   <div className="v3-card-evidence-scroll" onScroll={event=>updateEdges(event.currentTarget)} ref={scroll}>
+   <ScrollArea className="v3-card-evidence-area" viewportClassName="v3-card-evidence-scroll" viewportRef={scroll} viewportProps={{onScroll:event=>updateEdges(event.currentTarget)}}>
+    <div className="v3-card-evidence-row" onFocus={event=>event.target.scrollIntoView({block:"nearest",inline:"nearest"})}>
     {media.map((entry,index)=><button type="button" className="v3-card-evidence-thumb" data-kind={mediaKind(entry)} key={`${entry.url}:${index}`} aria-label={entry.label} title={entry.label} onClick={()=>open(entry,media)}>
      <img src={source(entry)!} alt={entry.label} onError={()=>markFailed(entry)}/>
      {mediaKind(entry)==="video"?<><span className="v3-card-evidence-play" data-evidence-play><Play aria-hidden="true" fill="currentColor"/></span>{entry.durationMs!=null?<span className="v3-card-evidence-duration">{duration(entry.durationMs)}</span>:null}</>:null}
@@ -92,7 +94,8 @@ export function CardEvidenceStrip({items,pendingConfirmations={}}: {
       <Icon aria-hidden="true"/><span>{entry.label}</span>{!isFile?<ExternalLink aria-hidden="true"/>:null}
      </a>;
     })}</div>:null}
-   </div>
+    </div>
+   </ScrollArea>
   </div>:null}
   <CardImageViewer image={image} attachments={attachments} returnFocus={trigger.current} onClose={()=>setImage(null)}/>
  </section>;
