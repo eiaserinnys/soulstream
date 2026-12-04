@@ -26,7 +26,7 @@ function sqlWithEvents(rows: EventRow[]) {
 }
 
 function detailOf(card: Record<string, unknown>, sessions: Array<Record<string, unknown>> = []) {
-  return { card, sessions } as unknown as CardDetail;
+  return { card, sessions, descendantSessions: [] } as unknown as CardDetail;
 }
 
 type ConversationData = {
@@ -235,6 +235,27 @@ it("serves the card conversation of the linked session", async () => {
   expect(response.statusCode).toBe(200);
   expect(response.json()).toEqual(messages);
   expect(getCardSessionMessages).toHaveBeenCalledWith("card", { sessionId: "assignee-session", limit: "5" });
+});
+
+it("serves a delegated descendant conversation and rejects an unrelated session", async () => {
+  const detail = {
+    ...detailOf({ id: "card", folder_id: "source", assignee_session_id: "owner" }, [
+      { session_id: "owner" }, { session_id: "member", caller_session_id: "owner" },
+    ]),
+    descendantSessions: [{ session_id: "child", card_id: null, caller_session_id: "member", display_name: "위임받은 세션" }],
+  };
+  const sql = sqlWithEvents(events).sql;
+  const { app } = setup("owner@example.test", ["source"], {
+    cardServiceProvider: async () => ({
+      getCard: async () => detail,
+      getCardSessionMessages: async (_cardId: string, query: Parameters<typeof readCardSessionMessages>[2]) => readCardSessionMessages(sql, detail, query),
+    }) as never,
+  });
+  const response = await app.inject("/api/cards/card/messages?sessionId=child");
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toMatchObject({ sessionId: "child", session: { sessionId: "child", displayName: "위임받은 세션" } });
+  const unrelated = await app.inject("/api/cards/card/messages?sessionId=other");
+  expect(unrelated.statusCode).toBe(422);
 });
 
 it("checks folder access and the card before reading messages", async () => {
