@@ -4,7 +4,7 @@ import { Alert, Linking } from 'react-native';
 
 const mockAuthenticatedProps = jest.fn();
 const mockLeavePersistent = jest.fn();
-const mockOpenPersistentReport = jest.fn((_sessionId: string, _entryKey: string, onOpen: () => void) => onOpen());
+const mockOpenPersistentReport = jest.fn((_sessionId: string, onOpen: () => void) => onOpen());
 jest.mock('expo-notifications', () => ({
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
   getLastNotificationResponseAsync: jest.fn(async () => null),
@@ -176,7 +176,7 @@ test.each(notificationCases.flatMap(([kind, data, target]) =>
   expect(mockAuthenticatedProps.mock.calls.some(([props]) => props.sessionIntent === true)).toBe(true);
   expect(recordUiUsageEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'notification_open', target }));
   if (kind === 'report') {
-    expect(mockOpenPersistentReport).toHaveBeenCalledWith('pas-report', 'entry', expect.any(Function));
+    expect(mockOpenPersistentReport).toHaveBeenCalledWith('pas-report', expect.any(Function));
     expect(navigationRef.navigate).toHaveBeenCalledWith(...(device === 'phone'
       ? ['PersistentTab', { screen: 'PersistentSession', pop: true }]
       : ['PersistentSession']));

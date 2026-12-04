@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
-import { cardRailNotice, groupCardRail, nextAttentionCardId, attentionCardIds } from "./card-rail-groups";
+import { cardRailNotice, groupCardRail, nextAttentionCardId, attentionCardIds } from "@seosoyoung/soul-ui/cards/card-rail-groups";
 import { groupPersistentSessionTasks } from "./PersistentSessionTaskList";
 
 const now = Date.parse("2026-12-03T12:00:00.000Z");

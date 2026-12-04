@@ -68,7 +68,7 @@ export function RootNavigator({
   const device = useDeviceType();
   const leavePersistent = useRef<(() => void) | null>(null);
   const onPersistentLeaveReady = useCallback((leave: (() => void) | null) => { leavePersistent.current = leave; }, []);
-  const openPersistentReport = useRef<((sessionId: string, entryKey: string, onOpen: () => void) => void) | null>(null);
+  const openPersistentReport = useRef<((sessionId: string, onOpen: () => void) => void) | null>(null);
   const onReportOpenReady = useCallback((open: typeof openPersistentReport.current) => { openPersistentReport.current = open; }, []);
   const serverUrl = useSettingsStore((s) => s.serverUrl);
   const wallpaper = useSettingsStore((s) => s.wallpaper);
@@ -322,7 +322,7 @@ export function RootNavigator({
         openPhoneCard(navigationRef, target.cardId);
       } else openTabletCardFromRoot(navigationRef, leavePersistent.current, target.cardId);
     } else {
-      openPersistentReport.current?.(target.sessionId, target.entryKey, () => {
+      openPersistentReport.current?.(target.sessionId, () => {
         if (device === 'phone') navigationRef.navigate('PersistentTab', { screen: 'PersistentSession', pop: true });
         else (navigationRef as any).navigate('PersistentSession');
       });

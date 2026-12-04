@@ -14,15 +14,10 @@ results = {}
 with BundleServer(bundle) as server, sync_playwright() as playwright:
     browser = playwright.chromium.launch(headless=True)
     run = Run(browser, server.base, out, 'surface')
-    for name, section in [('pas-report', 'section=pasReport&state=review'),
-                          ('pas-expansion', 'section=pasCardExpand&singleCard=1'),
-                          ('card-images', 'section=cardImages')]:
+    for name, section in [('card-images', 'section=cardImages')]:
         page = run.open(('phone', 390, 844), section=section)
         try:
             rows = page.locator('[data-testid^="card-check-item-"][data-testid$="-title"]')
-            if not rows.count() and name == 'pas-expansion':
-                page.get_by_test_id('report-window-toggle').first.click()
-                page.wait_for_timeout(800)
             rows = page.locator('[data-testid^="card-check-item-"][data-testid$="-title"]')
             if rows.count():
                 rows.first.scroll_into_view_if_needed()

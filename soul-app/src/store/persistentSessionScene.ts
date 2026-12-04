@@ -4,26 +4,20 @@ import type { PersistentSessionResource } from '../api/persistentSessionEndpoint
 export interface PersistentSessionScene {
   session: PersistentSessionResource | null;
   sessions: PersistentSessionResource[];
-  scene: 'conversation' | 'cards' | 'reports';
-  reportCount: number;
-  hasReports: boolean;
+  scene: 'conversation' | 'cards';
   selectedCardId: string | null;
-  pendingReportKey: string | null;
+  unreadHeldCardId: string | null;
   visible: boolean;
   settingsOpen: boolean;
   setSettingsOpen: (open: boolean) => void;
   setSessions: (sessions: PersistentSessionResource[]) => void;
   leave: () => void;
   open: (session: PersistentSessionResource) => void;
-  focusReport: (key: string) => void;
-  clearReportFocus: () => void;
   toggleScene: () => void;
   toggleCards: () => void;
-  toggleReports: () => void;
-  setReportAvailability: (count: number, available: boolean) => void;
   selectCard: (cardId: string | null) => void;
-  selectReportCard: (selectedCardId: string) => void;
   openCardOverlay: (selectedCardId: string) => void;
+  openNoticeCard: (selectedCardId: string) => void;
   closeCard: () => void;
   swipe: (direction: 'left' | 'right') => void;
 }
@@ -34,35 +28,28 @@ export function createPersistentSessionScene() {
     session: null,
     sessions: [],
     scene: 'conversation',
-    reportCount: 0,
-    hasReports: false,
     selectedCardId: null,
-    pendingReportKey: null,
+    unreadHeldCardId: null,
     visible: false,
     settingsOpen: false,
     setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
     setSessions: (sessions) => set({ sessions }),
     leave: () => set({ visible: false }),
-    open: (session) => set({ session, scene: 'conversation', selectedCardId: null, pendingReportKey: null, reportCount: 0, hasReports: false, visible: true }),
-    focusReport: (pendingReportKey) => set({ pendingReportKey }),
-    clearReportFocus: () => set({ pendingReportKey: null }),
+    open: (session) => set({ session, scene: 'conversation', selectedCardId: null, unreadHeldCardId: null, visible: true }),
     toggleScene: () => set((state) => ({
       scene: state.scene === 'conversation' ? 'cards' : 'conversation',
       selectedCardId: null,
     })),
     toggleCards: () => set((state) => ({ scene: state.scene === 'cards' ? 'conversation' : 'cards', selectedCardId: null })),
-    toggleReports: () => set((state) => ({ scene: state.scene === 'reports' ? 'conversation' : 'reports', selectedCardId: null })),
-    setReportAvailability: (reportCount, hasReports) => set((state) =>
-      state.reportCount === reportCount && state.hasReports === hasReports ? state : { reportCount, hasReports }),
-    selectCard: (selectedCardId) => set({ scene: 'cards', selectedCardId }),
-    selectReportCard: (selectedCardId) => set({ scene: 'reports', selectedCardId }),
-    openCardOverlay: (selectedCardId) => set({ selectedCardId }),
-    closeCard: () => set({ selectedCardId: null }),
+    selectCard: (selectedCardId) => set({ scene: 'cards', selectedCardId, unreadHeldCardId: null }),
+    openCardOverlay: (selectedCardId) => set({ selectedCardId, unreadHeldCardId: null }),
+    openNoticeCard: (selectedCardId) => set({ selectedCardId, unreadHeldCardId: selectedCardId }),
+    closeCard: () => set({ selectedCardId: null, unreadHeldCardId: null }),
     swipe: (direction) => {
       const state = get();
       if (direction === 'right' && state.scene === 'cards' && state.selectedCardId) {
         state.selectCard(null);
-      } else if ((direction === 'right' && (state.scene === 'cards' || state.scene === 'reports'))
+      } else if ((direction === 'right' && state.scene === 'cards')
         || (direction === 'left' && state.scene === 'conversation')) {
         state.toggleScene();
       }

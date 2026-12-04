@@ -26,21 +26,22 @@ import { CardReportView } from './CardReportView';
 import { cardAskPreview, cardItemDisplayColor, EMPTY_PENDING_ITEM_CONFIRMATIONS, summarizeCardItems } from '../../lib/card-check-item-summary';
 import { useCardStore } from '../../store/cardStore';
 import { StatusChip } from '../StatusChip';
+import { CardUnreadDot } from '../persistent/CardUnreadDot';
 import { STATUS_DOT_SIZE } from '../chat/StatusDot';
 import { AttachmentReadContextProvider } from '../../navigation/ContentLinkContexts';
 
 const SHORT_TITLE_STATUSES: ReadonlySet<CardDto['status']> = new Set(['review', 'awaiting_verification', 'cancelled']);
 const SHORT_POSTIT_STATUSES: ReadonlySet<string> = new Set(['blockedQuestion', 'awaiting_verification', 'review']);
 
-export function CardStatusChip({ card, title = false, board = false, postIt = false, detail = false, label, colors, tone, testID, flush = false }: { card: Pick<CardDto, 'id' | 'status' | 'blockedKind'>; testID?: string; title?: boolean; board?: boolean; postIt?: boolean; detail?: boolean; label?: string; colors?: ColorScheme; tone?: 'error'; flush?: boolean }) {
+export function CardStatusChip({ card, title = false, board = false, postIt = false, detail = false, label, colors, tone, surface, testID, flush = false }: { card: Pick<CardDto, 'id' | 'status' | 'blockedKind'>; testID?: string; title?: boolean; board?: boolean; postIt?: boolean; detail?: boolean; label?: string; colors?: ColorScheme; tone?: 'error'; surface?: string; flush?: boolean }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const execution = useSyncExternalStore(subscribeCardWrites, () => cardExecutionState(card.id), () => undefined);
   const palette = colors ?? t.colors;
   const color = tone === 'error' ? palette.errorText : colors ? card.status === 'review' ? palette.warningText : card.status === 'running' ? palette.successText
     : card.status === 'blocked' ? palette.warningText : palette.textMuted
-    : card.status === 'review' ? t.colors.warningText : card.status === 'running' ? t.colors.success
-    : card.status === 'blocked' ? t.colors.warning : t.colors.textMuted;
+    : card.status === 'review' ? t.colors.warningText : card.status === 'running' ? t.colors.successText
+    : card.status === 'blocked' ? t.colors.warningText : t.colors.textMuted;
   const capsuleColor = tone === 'error' ? t.colors.error : card.status === 'running' ? t.colors.statusRunning : card.status === 'review' ? t.colors.warning : card.status === 'done'
     ? t.colors.statusCompleted : card.status === 'blocked' ? t.colors.warning : t.colors.statusIdle;
   const postItStatus = card.status === 'blocked' && card.blockedKind === 'question' ? 'blockedQuestion' : card.status;
@@ -53,7 +54,7 @@ export function CardStatusChip({ card, title = false, board = false, postIt = fa
             : title && SHORT_TITLE_STATUSES.has(card.status) ? translate(`app-cards:row.status.${card.status}`)
               : translate(`cards:status.${card.status}`)
   );
-  if (detail) return <StatusChip testID={testID} label={text} color={color} tint={capsuleColor} flush={flush} />;
+  if (detail) return <StatusChip testID={testID} label={text} color={color} tint={capsuleColor} surface={surface} flush={flush} />;
   return <Text testID={testID} style={{ ...t.foundation.typography.meta, color,
     ...(title ? { ...t.foundation.typography.cardTitle, marginRight: t.uiSpacing.sm } : {}),
     fontWeight: '700' }} numberOfLines={1}>{text}</Text>;
@@ -70,7 +71,7 @@ type CardRowSharedProps = {
 
 type CardRowProps = CardRowSharedProps & (
   | { variant?: 'default'; summaryNumberTemplate?: never }
-  | { variant: 'summary'; summaryNumberTemplate?: string }
+  | { variant: 'summary'; summaryNumberTemplate?: string; unread?: boolean }
 );
 
 export function CardRow(props: CardRowProps) {
@@ -78,7 +79,7 @@ export function CardRow(props: CardRowProps) {
   return <StandardCardRow {...props} />;
 }
 
-function SummaryCardRow({ card, onOpen, summaryNumberTemplate }: CardRowSharedProps & { summaryNumberTemplate?: string }) {
+function SummaryCardRow({ card, onOpen, summaryNumberTemplate, unread }: CardRowSharedProps & { summaryNumberTemplate?: string; unread?: boolean }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const pressedColor = createPlannerVisualRoles(t).grouped.pressedColor;
@@ -120,6 +121,7 @@ function SummaryCardRow({ card, onOpen, summaryNumberTemplate }: CardRowSharedPr
     <Text testID={`card-${card.id}-summary-title`} style={{ ...t.foundation.typography.body, color: t.colors.textPrimary, flex: 1, minWidth: 0 }} numberOfLines={1}>
       {card.title}
     </Text>
+    {hasAssignee || unread ? <View style={{ position: 'relative' }}>
     {hasAssignee ? uri
       ? <RemoteImage testID={`card-${card.id}-avatar`} source={resolveRemoteImageSource(uri, serverUrl, jwt)}
         style={{ width: t.avatarSize.compact, height: t.avatarSize.compact, borderRadius: t.foundation.radius.capsule, flexShrink: 0 }} />
@@ -128,6 +130,8 @@ function SummaryCardRow({ card, onOpen, summaryNumberTemplate }: CardRowSharedPr
         borderWidth: StyleSheet.hairlineWidth, borderColor: t.persistentSession.line, backgroundColor: t.persistentSession.panel }}>
         <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{fallback}</Text>
       </View> : null}
+    {unread ? <CardUnreadDot testID={`card-unread-${card.id}`} /> : null}
+    </View> : null}
   </Pressable>;
 }
 

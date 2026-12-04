@@ -134,7 +134,14 @@ FOCUS_JS = r"""
 
 
 def capture_all(run: Run) -> None:
-    capture_area(run, "pas", FRAMES, lambda page, frame, width: page.wait_for_timeout(1500), section=PAS_SCREEN)
+    def check_pas(page: Page, frame: str, width: int) -> None:
+        page.wait_for_timeout(1500)
+        if frame in ("phone", "ipad-portrait"):
+            run.check(f"pas/{frame} 알림과 보고 장 없음", visible(page, page.get_by_test_id("persistent-session-screen"))
+                      and not visible(page, page.get_by_test_id("persistent-card-notice")) and page.get_by_test_id("report-deck").count() == 0, {})
+    capture_area(run, "pas", FRAMES, check_pas, section=PAS_SCREEN)
+    capture_notice(run)
+    capture_card_desk(run)
     capture_starred_retry(run)
     capture_search_entry(run)
     capture_board_title(run)
@@ -143,6 +150,107 @@ def capture_all(run: Run) -> None:
     check_card_title(run)
     check_feed_rail(run)
     capture_folder_lists(run)
+
+
+def capture_notice(run: Run) -> None:
+    for state in ("unread", "none"):
+        def check(page: Page, frame: str, width: int) -> None:
+            notice = page.get_by_test_id("persistent-card-notice")
+            expected = "새 변경 없음" if state == "none" else "새 변경 2건"
+            shown = visible(page, notice)
+            content = notice.inner_text() if shown else ""
+            run.check(f"notice/{state}/{frame}", shown and expected in content, content)
+            run.check(f"notice/{state}/{frame} 보고 장 없음", page.get_by_test_id("report-deck").count() == 0, {})
+            run.check(f"notice/{state}/{frame} 화면 안내 제거", "누르면 작업대로 이동해 변경 카드에 빨간 점을 표시합니다" not in content, content)
+            metrics = notice.evaluate("""element => {
+              const seat = element.closest('[data-testid="persistent-session-report-bubble-seat"]');
+              const rect = element.getBoundingClientRect();
+              const seatRect = seat.getBoundingClientRect();
+              return { scrollWidth: element.scrollWidth, clientWidth: element.clientWidth,
+                scrollHeight: element.scrollHeight, clientHeight: element.clientHeight,
+                hintBottom: rect.bottom, seatBottom: seatRect.bottom, seatHeight: seatRect.height,
+                maxHeight: parseFloat(getComputedStyle(seat).maxHeight) };
+            }""")
+            run.check(f"notice/{state}/{frame} 내용 전체와 높이", metrics["scrollWidth"] <= metrics["clientWidth"] + 1
+                      and metrics["scrollHeight"] <= metrics["clientHeight"] + 1
+                      and metrics["hintBottom"] <= metrics["seatBottom"] + 1
+                      and metrics["seatHeight"] <= metrics["maxHeight"] + 1, metrics)
+        capture_area(run, f"notice-{state}", [frame for frame in TABLET_FRAMES if frame[0] == "ipad-landscape"], check, query=f"&notice={state}", section=PAS_SCREEN)
+    frame = next(frame for frame in TABLET_FRAMES if frame[0] == "ipad-landscape")
+    page = run.open(frame, query="&notice=unread", section=PAS_SCREEN)
+    try:
+        page.get_by_test_id("persistent-session-tasks").click()
+        page.get_by_test_id("persistent-task-list").wait_for(state="visible")
+        run.check("notice: 오른쪽 목록에 미확인 표시", visible(page, page.get_by_test_id("card-unread-public-persistent-412")), {})
+        run.shot(page, "notice-task-list", frame[0])
+    except Exception as error:  # noqa: BLE001
+        run.check("notice: 오른쪽 목록 열기", False, str(error).splitlines()[0])
+    finally:
+        page.context.close()
+    page = run.open(frame, query="&notice=unread", section=PAS_SCREEN)
+    try:
+        page.get_by_test_id("persistent-card-notice").click()
+        page.get_by_test_id("persistent-card-overlay-sheet").wait_for(state="visible")
+        dot = page.get_by_test_id("card-desk-unread-public-persistent-412")
+        run.check("notice: 작업대를 열어도 미확인 유지", visible(page, dot), {})
+        run.shot(page, "notice-open", frame[0])
+    except Exception as error:  # noqa: BLE001
+        run.check("notice: 작업대 열기", False, str(error).splitlines()[0])
+        run.shot(page, "notice-open-error", frame[0])
+    finally:
+        page.context.close()
+
+
+def capture_card_desk(run: Run) -> None:
+    for frame in FRAMES:
+        frame_id, width, _ = frame
+        page = run.open(frame, section="section=persistent&sample=desk&safeArea=fixture")
+        try:
+            page.get_by_test_id("card-row-desk-review-summary").click()
+            page.get_by_test_id("card-detail-header").wait_for(state="visible")
+            column = page.get_by_test_id("card-desk-rail")
+            button = page.get_by_test_id("card-desk-drawer-button")
+            expected_column = frame_id == "ipad-landscape"
+            run.check(f"desk/{frame_id} 레이아웃", visible(page, column) == expected_column and visible(page, button) != expected_column,
+                      {"column": visible(page, column), "button": visible(page, button)})
+            if expected_column:
+                check_desk_selection(run, page, frame_id)
+            run.shot(page, "desk-closed", frame_id)
+            if not expected_column:
+                button.click()
+                page.get_by_test_id("card-desk-drawer").wait_for(state="visible")
+                check_desk_selection(run, page, frame_id)
+                run.shot(page, "desk-open", frame_id)
+                focus_inside = page.evaluate("() => document.querySelector('[data-testid=card-desk-drawer]')?.contains(document.activeElement)")
+                page.keyboard.press("Tab")
+                tab_inside = page.evaluate("() => document.querySelector('[data-testid=card-desk-drawer]')?.contains(document.activeElement)")
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(150)
+                restored = page.evaluate("() => document.activeElement?.getAttribute('data-testid') === 'card-desk-drawer-button'")
+                run.operations.setdefault("desk_focus", {})[frame_id] = {"open": focus_inside, "tab": tab_inside, "restored": restored}
+                run.check(f"desk/{frame_id} 초점과 Escape", focus_inside and tab_inside and restored, run.operations["desk_focus"][frame_id])
+                button.click()
+                page.get_by_test_id("card-desk-row-desk-running").scroll_into_view_if_needed()
+                page.get_by_test_id("card-desk-row-desk-running").click()
+                run.check(f"desk/{frame_id} 선택 뒤 서랍 닫힘", not visible(page, page.get_by_test_id("card-desk-drawer")), {})
+                button.click()
+                run.check(f"desk/{frame_id} 선택 카드 읽음", not visible(page, page.get_by_test_id("card-desk-unread-desk-running")), {})
+        except Exception as error:  # noqa: BLE001
+            run.missing("desk-closed", frame_id, failure(error))
+            run.check(f"desk/{frame_id} 열기", False, failure(error))
+        finally:
+            page.context.close()
+
+
+def check_desk_selection(run: Run, page: Page, frame_id: str) -> None:
+    row = page.get_by_test_id("card-desk-row-desk-review")
+    row.wait_for(state="visible")
+    page.wait_for_timeout(500)
+    box = row.bounding_box()
+    viewport = page.get_by_test_id("card-desk-scroll").bounding_box()
+    selected = row.get_attribute("aria-selected") == "true"
+    inside = bool(box and viewport and box["y"] >= viewport["y"] and box["y"] + box["height"] <= viewport["y"] + viewport["height"])
+    run.check(f"desk/{frame_id} 선택 카드 위치", selected and inside, {"selected": selected, "row": box, "viewport": viewport})
 
 
 def failure(error: Exception) -> str:
