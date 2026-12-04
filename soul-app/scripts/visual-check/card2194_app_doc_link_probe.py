@@ -7,7 +7,8 @@ from playwright.sync_api import expect
 ROOT = Path(__file__).resolve().parents[3]
 WIDTHS = [390, 834, 1210]
 THEMES = ['light', 'dark']
-EXISTING = ({'rule': 'contrast', 'selector': '[data-testid="card-timeline-kind-request"]', 'why': '대상 밖 기존 결함: 작업 이력 지시 라벨 대비'},)
+EXISTING = ({'rule': 'contrast', 'selector': '[data-testid="card-timeline-kind-request"]', 'why': '대상 밖 기존 결함: 작업 이력 지시 라벨 대비'},
+            {'rule': 'contrast', 'selector': '[data-testid="card-timeline-kind-comment"]', 'why': '대상 밖 기존 결함: 작업 이력 커멘트 라벨 대비'})
 OPEN_VIEWER = EXISTING + (
     {'rule': 'overlap', 'selector': '[data-testid="chat-image-viewer-backdrop"]', 'why': '의도: 바깥을 눌러 닫는 바탕이 뷰어 면 뒤에 깔림'},
     {'rule': 'overlap', 'selector': '#root, #root *', 'why': '의도: 열린 뷰어가 덮은 뒤 화면'},
@@ -78,6 +79,50 @@ def expect_document(page, log, session, path):
     expect(dialog(page).get_by_text('돈이 부족해 병원 대신', exact=False)).to_be_visible()
     assert log['reads'][-1] == (session, path), log['reads']
     assert page.evaluate('window.__opened') == []
+
+
+def open_short(page, ctx):
+    page.goto(f"{ctx['base_url']}/assets/ios-components/index.html?section=docLinks&safeArea=fixture&theme={ctx['theme']}",
+              wait_until='load')
+    for name in ['원본 요청서', '짧은 메모', '검토 메모']:
+        expect(link(page, name)).to_be_visible()
+
+
+def frames(page):
+    return page.evaluate('''() => new Promise(done => { const seen = []; const step = () => {
+      seen.push(JSON.stringify([...document.querySelectorAll('[role="link"], a')].map(e => { const r = e.getBoundingClientRect();
+        return [e.textContent, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; })));
+      if (seen.length < 40) requestAnimationFrame(step); else done([...new Set(seen)]); }; requestAnimationFrame(step); })''')
+
+
+def short_layout(page, ctx):
+    prepare(page)
+    open_short(page, ctx)
+    page.wait_for_timeout(500)
+    seen = frames(page)
+    assert len(seen) == 1, seen[:3]
+    expect(page.get_by_label('경과 더 보기')).to_have_count(1)
+    for name in ['원본 요청서', '짧은 메모', '검토 메모']:
+        expect(link(page, name)).to_have_count(1)
+        assert link(page, name).evaluate('e => e.getClientRects().length') == 1, name
+    raw = page.evaluate('''() => [...document.querySelectorAll('div, span')].filter(e => !e.closest('[data-testid="card-text-measure"], [data-testid="card-text-width"]')
+      && [...e.childNodes].some(n => n.nodeType === 3 && /\\]\\(docs\\/(request|short-note|review-note)\\.md\\)/.test(n.textContent)))
+      .map(e => e.textContent)''')
+    assert raw == [], raw
+    no_overflow(page)
+
+
+def short_viewer(page, ctx):
+    log = prepare(page)
+    open_short(page, ctx)
+    for name, session, path in [('원본 요청서', 'review-assignee', 'docs/request.md'),
+                                ('검토 메모', 'review-commenter', 'docs/review-note.md'),
+                                ('짧은 메모', 'review-short', 'docs/short-note.md')]:
+        if dialog(page).count():
+            close_button(page).click()
+            expect(dialog(page)).to_have_count(0)
+        link(page, name).click()
+        expect_document(page, log, session, path)
 
 
 def progress_viewer(page, ctx):
@@ -233,9 +278,11 @@ def scenario(probe):
         context.route('**/api/auth/status', lambda route: route.fulfill(json={'authenticated': True}))
 
     probe.before_page(setup)
-    for name, fn in [('external-link', external), ('op14-focus', focus_return), ('op15-keyboard', keyboard)]:
+    for name, fn in [('external-link', external), ('op14-focus', focus_return), ('op15-keyboard', keyboard),
+                     ('short-text', short_layout)]:
         probe.state(name, fn, widths=WIDTHS, themes=THEMES, allow=EXISTING)
-    for name, fn in [('progress-viewer', progress_viewer), ('chat-viewer', chat_viewer), ('op13-loading', loading),
+    for name, fn in [('progress-viewer', progress_viewer), ('chat-viewer', chat_viewer), ('short-viewer', short_viewer),
+                     ('op13-loading', loading),
                      ('session-files-regression', session_files)]:
         probe.state(name, fn, widths=WIDTHS, themes=THEMES, allow=OPEN_VIEWER)
     for name, label, path, code, message in [('op17-missing', '없는 파일', 'docs/missing.md', 404, '찾을 수 없음'),

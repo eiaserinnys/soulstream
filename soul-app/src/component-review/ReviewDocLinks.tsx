@@ -9,10 +9,16 @@ import { useTokens } from '../theme';
 export function ReviewDocLinks() {
   const t = useTokens();
   const at = '2026-12-05T01:52:00Z';
-  const card = cardFixture({ id: 'review-doc-links', request: '대본을 다시 짜 주세요.', status: 'running',
+  const card = cardFixture({ id: 'review-doc-links', request: '[원본 요청서](docs/request.md)대로 다시 짜 주세요.', status: 'running',
     assigneeSessionId: 'review-assignee', assigneeAgentId: null, createdAt: at });
-  const detail: CardDetail = { card, sessions: [], reports: [], questions: [], comments: [], progress: {
-    cardId: card.id, sessionIds: ['review-writer'], bundles: [{ milestone: null, entries: [{
+  const detail: CardDetail = { card, sessions: [], reports: [], questions: [], comments: [{
+    id: 'review-comment', cardId: card.id, authorKind: 'agent', authorId: null, sessionId: 'review-commenter', kind: 'comment',
+    body: '[검토 메모](docs/review-note.md)를 남겼습니다.', createdAt: at,
+  }], progress: {
+    cardId: card.id, sessionIds: ['review-writer', 'review-short'], bundles: [{ milestone: null, entries: [{
+      sessionId: 'review-short', eventId: 2, startedAt: at, at, truncated: false,
+      text: '[짧은 메모](docs/short-note.md)를 덧붙였습니다.',
+    }, {
       sessionId: 'review-writer', eventId: 1, startedAt: at, at, truncated: false,
       text: '두 시청자 세션의 비판을 받아들여 [script_v3.md](/home/eias/workspace/.local/artifacts/script_v3.md)로 대본을 전면 개편했습니다.\n\n'
         + '[없는 파일](docs/missing.md) · [권한 없는 파일](docs/denied.md) · [다시 읽을 파일](docs/retry.md)\n\n'

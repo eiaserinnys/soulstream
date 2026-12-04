@@ -41,6 +41,20 @@ it('shows progress and retry controls in the selected app language', async () =>
   }
 });
 
+it('opens a file link in progress text of three lines or fewer without show more', () => {
+  useSettingsStore.setState({ serverUrl: 'https://soulstream.test' });
+  const openAttachment = jest.fn();
+  const screen = render(<ContentLinkImageContext.Provider value={{ openImage: jest.fn(), openAttachment, closeAttachment: jest.fn() }}>
+    <CardProgress latest entries={[
+      { sessionId: 'writer-session', eventId: 1, startedAt: '2026-01-01T00:00:00Z', at: '2026-01-01T00:00:00Z', text: '[짧은 글](docs/short.md)', truncated: false },
+    ]} />
+  </ContentLinkImageContext.Provider>);
+  fireEvent(screen.getByTestId('card-text-measure', { includeHiddenElements: true }), 'textLayout', { nativeEvent: { lines: [{}] } });
+  expect(screen.queryByLabelText('경과 더 보기')).toBeNull();
+  act(() => { screen.getByTestId('markdown').props.onLinkPress({ url: 'docs/short.md' }); });
+  expect(openAttachment.mock.calls.map(([view]) => [view.name, view.readContext.id])).toEqual([['short.md', 'writer-session']]);
+});
+
 it('opens a progress file link in the writing session, or the assignee session when the entry has none', () => {
   useSettingsStore.setState({ serverUrl: 'https://soulstream.test' });
   const openAttachment = jest.fn();

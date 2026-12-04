@@ -28,11 +28,11 @@ function ProgressEntry({ entry, onToggleExpanded }: { entry: CardProgressEntry; 
   const t = useTokens();
   const { t: translate } = useTranslation();
   const [expanded, setExpanded] = useState(false);
-  const [overflowing, setOverflowing] = useState(false);
+  const [overflowing, setOverflowing] = useState<boolean>();
   return <View style={{ gap: t.uiSpacing.xs, paddingLeft: t.uiSpacing.lg }}>
     <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{formatCardTime(entry.at)}</Text>
     <View><CardTextMeasure text={entry.text} onOverflow={setOverflowing} paused={expanded} />
-      <LinkSessionProvider sessionId={entry.sessionId}><CardRequestView request={entry.text} numberOfLines={expanded ? undefined : 3} /></LinkSessionProvider>
+      <LinkSessionProvider sessionId={entry.sessionId}><CardRequestView request={entry.text} numberOfLines={expanded || overflowing === false ? undefined : 3} /></LinkSessionProvider>
     </View>
     {overflowing ? <Pressable accessibilityRole="button" accessibilityLabel={translate(expanded ? 'cards:progressCollapse' : 'cards:progressShowMore')} onPress={() => { onToggleExpanded?.(); setExpanded(value => !value); }}
       style={{ minWidth: t.hitTarget.min, minHeight: t.hitTarget.min, alignSelf: 'flex-start', justifyContent: 'center' }}>

@@ -140,9 +140,9 @@ const TimelineMessage = React.memo(function TimelineMessage({ id, type, source, 
     {entry.spoken ? <Text style={styles.meta}>{translate('cards:fromChat')}</Text> : null}{entry.withdrawn ? <Text style={styles.meta}>{translate('cards:withdrawn')}</Text> : null}
     {newQuestion?.revisedAt ? <Text style={styles.meta}>{`${translate('cards:revised')} ${formatCardTime(newQuestion.revisedAt)}`}</Text> : <Text style={styles.meta}>{formatCardTime(entry.at)}</Text>}</View>;
   const [expanded, setExpanded] = useState(false);
-  const [overflowing, setOverflowing] = useState(false);
+  const [overflowing, setOverflowing] = useState<boolean>();
   const measureText = type === 'request' || (collapseComment && type === 'comment');
-  const fold = !!entry.report || (measureText && overflowing);
+  const fold = !!entry.report || (measureText && overflowing === true);
   const label = translate(expanded ? 'cards:collapse' : entry.report ? 'cards:viewDetails' : 'cards:showMore');
   const body = newQuestion && questionHandlers ? <View style={{ gap: t.uiSpacing.md }}>
     {newQuestion.title ? <Text style={{ ...t.foundation.typography.cardTitle, color: t.colors.textPrimary }}>{newQuestion.title}</Text> : null}
@@ -150,14 +150,14 @@ const TimelineMessage = React.memo(function TimelineMessage({ id, type, source, 
       readOnly onChoose={label => questionHandlers.onChoose(newQuestion.id, label)} />
     {entry.question?.withdrawnAt && entry.question.withdrawalReason
       ? <Text testID={`card-question-withdrawal-${entry.id}`} style={styles.withdrawalReason}>{entry.question.withdrawalReason}</Text> : null}
-  </View> : <TimelineBody cardId={cardId} target={target} entry={entry} expanded={expanded} onChooseAnswer={onChooseAnswer} measureText={measureText} fold={fold} onOverflow={setOverflowing} />;
+  </View> : <TimelineBody cardId={cardId} target={target} entry={entry} expanded={expanded} onChooseAnswer={onChooseAnswer} measureText={measureText} fits={overflowing === false} fold={fold} onOverflow={setOverflowing} />;
   const message = entry.user ? <UserMessage event={event} session={session} messageKind={kind}>{body}</UserMessage>
     : <AssistantMessage rowInset="none" event={event} session={session} messageKind={kind} bubbleWidth={entry.report || newQuestion ? 'fill' : 'content'}>{body}</AssistantMessage>;
   return fold ? <TouchableWithoutFeedback testID={`card-fold-${entry.id}`} accessibilityRole="button" accessibilityLabel={`${entry.id} ${label}`}
     onPress={() => { onToggleExpanded?.(); setExpanded((old) => !old); }}><View>{message}</View></TouchableWithoutFeedback> : message;
 });
 
-function TimelineBody({ cardId, entry, target, expanded, onChooseAnswer, measureText, fold, onOverflow }: { cardId: string; entry: Entry; target?: string; expanded: boolean; onChooseAnswer(answer: string): void; measureText: boolean; fold: boolean; onOverflow(value: boolean): void }) {
+function TimelineBody({ cardId, entry, target, expanded, onChooseAnswer, measureText, fits, fold, onOverflow }: { cardId: string; entry: Entry; target?: string; expanded: boolean; onChooseAnswer(answer: string): void; measureText: boolean; fits: boolean; fold: boolean; onOverflow(value: boolean): void }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => cardDetailStyles(t), [t]);
@@ -173,9 +173,9 @@ function TimelineBody({ cardId, entry, target, expanded, onChooseAnswer, measure
   const expandedMarkdown = expanded && report?.format === 'markdown';
   return <AttachmentReadContextProvider context={{ type: 'card', id: cardId }}><LinkSessionProvider sessionId={entry.kind === 'comment' ? entry.sessionId : null}><View style={styles.bodyStack}>
     {target ? <Text testID={`card-comment-item-target-${entry.id}`} numberOfLines={1} style={styles.commentTarget}>{target}</Text> : null}
-    {measureText ? <CardTextMeasure text={entry.body} onOverflow={onOverflow} paused={expanded} /> : null}
+    {measureText ? <CardTextMeasure text={entry.body} onOverflow={onOverflow} paused={expanded} keepWidth={fits} /> : null}
     {measureText
-      ? <CardRequestView request={entry.body} attachments={entry.attachments} numberOfLines={expanded ? undefined : 3} />
+      ? <CardRequestView request={entry.body} attachments={entry.attachments} numberOfLines={expanded || fits ? undefined : 3} />
       : !fold ? <CardRequestView request={entry.body} attachments={entry.attachments} />
       : !expandedMarkdown ? <Text style={styles.body} numberOfLines={fold && !expanded ? 3 : undefined}>{preview}</Text> : null}
     {entry.question?.withdrawnAt && entry.question.withdrawalReason ? <Text testID={`card-question-withdrawal-${entry.id}`} style={styles.withdrawalReason}>{entry.question.withdrawalReason}</Text> : null}
