@@ -260,10 +260,13 @@ def cover_files(page, ctx):
     expect(editor).to_have_value("입력 중인 글")
     expect(scroller).to_have_js_property("scrollTop", scroll)
     button.click()
+    expect(files_pane(page).get_by_role("button", name="다시 읽기")).to_be_focused()
     page.keyboard.press("Escape")
+    expect(button).to_be_focused()
     page.keyboard.press("Escape")
     expect(chat(page)).to_have_count(0)
     expect(toggle(page)).to_be_visible()
+    expect(toggle(page)).to_be_focused()
     page.keyboard.press("Escape")
     expect(page.get_by_test_id("v3-card-workspace")).to_have_count(0)
     note(ctx, first_frame=first, scroll=scroll, draft="입력 중인 글", return_focus="파일",
