@@ -63,6 +63,8 @@ function createGuardedApp() {
   });
   app.get("/api/health", async () => ({ ok: true }));
   app.get("/api/agent-profiles", async () => ({ profiles: [] }));
+  app.get("/api/agent-profiles/runtime", async () => ({ profiles: [] }));
+  app.put("/api/agent-profiles/:agent_id", async () => ({ ok: true }));
   app.post("/api/execute", async () => ({ ok: true }));
   app.post("/api/card-orchestration/host/:operation", async () => ({ ok: true }));
   app.post("/api/sessions/:session_id/intervene", async () => ({
@@ -83,6 +85,12 @@ describe("node credential route allowlist", () => {
         method: "GET",
         url: "/api/agent-profiles",
         headers: { authorization: "Bearer node-token" },
+      }),
+      app.inject({
+        method: "PUT",
+        url: "/api/agent-profiles/runtime",
+        headers: { authorization: "Bearer node-token" },
+        payload: {},
       }),
       app.inject({
         method: "POST",
@@ -127,10 +135,16 @@ describe("node credential route allowlist", () => {
       url: "/api/nodes/node-1/model-presets",
       headers: { authorization: "Bearer node-token" },
     });
+    const runtimeProfiles = await app.inject({
+      method: "GET",
+      url: "/api/agent-profiles/runtime",
+      headers: { authorization: "Bearer node-token" },
+    });
 
     expect(intervene.statusCode).toBe(200);
     expect(mcpHost.statusCode).toBe(200);
     expect(modelPresets.statusCode).toBe(200);
+    expect(runtimeProfiles.statusCode).toBe(200);
 
     await app.close();
   });
@@ -152,20 +166,30 @@ describe("node credential route allowlist", () => {
     });
     expect(health.statusCode).toBe(200);
 
-    const invalid = await app.inject({
+    const missing = await app.inject({
       method: "GET",
-      url: "/api/agent-profiles",
-      headers: { authorization: "Bearer unknown-token" },
+      url: "/api/agent-profiles/runtime",
     });
-    expect(invalid.statusCode).toBe(401);
+    expect(missing.statusCode).toBe(401);
+
+    for (const url of ["/api/agent-profiles", "/api/agent-profiles/runtime"]) {
+      const invalid = await app.inject({
+        method: "GET",
+        url,
+        headers: { authorization: "Bearer unknown-token" },
+      });
+      expect(invalid.statusCode).toBe(401);
+    }
 
     credentials.revoke();
-    const revoked = await app.inject({
-      method: "GET",
-      url: "/api/agent-profiles",
-      headers: { authorization: "Bearer node-token" },
-    });
-    expect(revoked.statusCode).toBe(401);
+    for (const url of ["/api/agent-profiles", "/api/agent-profiles/runtime"]) {
+      const revoked = await app.inject({
+        method: "GET",
+        url,
+        headers: { authorization: "Bearer node-token" },
+      });
+      expect(revoked.statusCode).toBe(401);
+    }
 
     await app.close();
   });
