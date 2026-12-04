@@ -55,13 +55,7 @@ import { CARD_REQUEST_DONE_OPTION } from '../../lib/card-request-done';
 import { useDuoSideBand } from '../../navigation/duoSideBand';
 import { useOptionalPersistentSessionHost } from '../../navigation/PersistentSessionContext';
 import { useRegisterDuoRailOverride, type PhoneRailAction } from '../../navigation/phoneRailActions';
-type CardDetailTab = 'items' | 'comments' | 'sessions' | 'notes';
-type CardDetailVisitState = {
-  cardId: string;
-  initialTab: CardDetailTab;
-  initiallyConfirmedIds: number[];
-  newlyConfirmedIds: number[];
-};
+import type { CardDetailTab, CardDetailVisitState } from './CardDetail.types';
 type CardDetailContentProps = {
   api: ApiClient | null;
   cardId: string;
@@ -69,7 +63,8 @@ type CardDetailContentProps = {
   onOpenSession?(id: string): void;
   inline?: boolean;
   visible?: boolean;
-  headerLeading?: React.ReactNode; timelineSurface?: string;
+  headerLeading?: React.ReactNode;
+  timelineSurface?: string;
   onProcessed?(kind: CardDecisionKind): void;
 };
 export function CardDetailSheet({ api, cardId, onClose, onOpenSession }: {
@@ -84,7 +79,9 @@ export function CardDetailSheet({ api, cardId, onClose, onOpenSession }: {
     onClose();
   }, [tablet, cardId, navigation, onClose]);
   return null;
-}export function CardDetailContent(props: CardDetailContentProps) {
+}
+
+export function CardDetailContent(props: CardDetailContentProps) {
   const { api, cardId, onClose: close, onOpenSession, inline = false, visible = true, onProcessed } = props;
   const duo = useDuoSideBand();
   const t = useTokens();

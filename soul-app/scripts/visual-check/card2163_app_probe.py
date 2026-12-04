@@ -64,9 +64,14 @@ def folded(page, ctx, desk=False):
     expect(group).to_have_attribute('aria-expanded', 'false')
     expect(page.get_by_test_id('card-timeline-kind-comment')).to_have_count(0)
     expect(page.get_by_text('경과 3건')).to_have_count(0)
-    expect(page.get_by_role('button', name='이전 작업 4건')).to_have_attribute('aria-expanded', 'false')
-    for number in (3, 4, 5):
-        expect(page.get_by_text(f'마지막 작업 {number}', exact=False)).to_have_count(1)
+    expect(page.get_by_role('button', name='이전 작업 2건')).to_have_attribute('aria-expanded', 'false')
+    latest = page.get_by_test_id('card-progress-entry-5')
+    expect(latest.get_by_role('paragraph').filter(has_text='가장 최근 경과를 기록했습니다.')).to_be_visible()
+    latest_bottom = latest.bounding_box()['y'] + latest.bounding_box()['height']
+    for number in (2, 3, 4, 5):
+        milestone = page.get_by_text(f'마지막 작업 {number}', exact=False)
+        expect(milestone).to_have_count(1)
+        assert milestone.bounding_box()['y'] > latest_bottom
     lines = page.locator('[data-testid^="card-active-session-"]')
     assert lines.count() == 3
     assert lines.evaluate_all("els => els.map(el => el.dataset.testid)") == ['card-active-session-history-main', 'card-active-session-history-child', 'card-active-session-history-grandchild']
@@ -124,11 +129,21 @@ def expanded(page, ctx):
     expect(short.get_by_role('button')).to_have_count(0)
     short_link.click()
     expect(short.get_by_role('button')).to_have_count(0)
+    notice = page.get_by_test_id('card-progress-body-1').get_by_text('일부가 잘렸습니다.', exact=True)
+    expect(notice).to_have_count(0)
     toggle, body = expand_progress(page, 1)
-    body.get_by_role('link', name='검수 자료', exact=True).click()
+    link = body.get_by_role('link', name='검수 자료', exact=True)
+    expect(notice).to_be_visible()
+    timestamp = page.get_by_test_id('card-progress-row-1').get_by_text('09:08', exact=True)
+    typography = '(el) => { const s = getComputedStyle(el); return [s.fontSize, s.color]; }'
+    assert notice.evaluate(typography) == timestamp.evaluate(typography)
+    paragraph = link.locator('xpath=ancestor::p[1]').bounding_box()
+    assert notice.bounding_box()['y'] >= paragraph['y'] + paragraph['height'] - 1
+    link.click()
     expect(toggle).to_have_attribute('aria-expanded', 'true')
     toggle.click()
     expect(toggle).to_have_attribute('aria-expanded', 'false')
+    expect(notice).to_have_count(0)
     preview_height(body)
     toggle.click()
     body.scroll_into_view_if_needed()
@@ -136,7 +151,7 @@ def expanded(page, ctx):
 
 def earlier_expanded(page, ctx):
     open_detail(page, ctx)
-    group = page.get_by_role('button', name='이전 작업 4건')
+    group = page.get_by_role('button', name='이전 작업 2건')
     expect(group).to_have_attribute('aria-expanded', 'false')
     expect(page.get_by_test_id('card-progress-body-4')).to_have_count(0)
     group.click()
@@ -145,7 +160,7 @@ def earlier_expanded(page, ctx):
     expect(page.get_by_test_id('card-progress-toggle-4')).to_have_attribute('aria-expanded', 'false')
     preview_height(body)
     short = page.get_by_test_id('card-progress-entry-5')
-    expect(short.get_by_role('paragraph').filter(has_text='마지막 경과를 기록했습니다.')).to_be_visible()
+    expect(short.get_by_role('paragraph').filter(has_text='가장 최근 경과를 기록했습니다.')).to_be_visible()
     expect(short.get_by_role('button')).to_have_count(0)
     group.scroll_into_view_if_needed()
 
@@ -162,10 +177,21 @@ def alignment(page, ctx):
     expect(group).to_have_attribute('aria-expanded', 'true')
     expect(group).to_be_focused()
     page.keyboard.press('Tab')
-    expect(page.get_by_role('button', name='세라피엘 세션 열기', exact=True)).to_be_focused()
+    session = page.get_by_role('button', name='세라피엘 세션 열기', exact=True)
+    expect(session).to_be_focused()
+    focus_style = '''el => {
+        const s = getComputedStyle(el);
+        return { drawn: (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none',
+                 radius: parseFloat(s.borderTopLeftRadius) };
+    }'''
+    session_focus = session.evaluate(focus_style)
     progress = page.get_by_test_id('card-progress-toggle-1')
     expect(progress).to_have_attribute('aria-expanded', 'false')
     progress.focus()
+    expect(progress).to_be_focused()
+    progress_focus = progress.evaluate(focus_style)
+    if progress_focus['drawn']:
+        assert progress_focus['radius'] > 0 and progress_focus['radius'] == session_focus['radius'], (progress_focus, session_focus)
     page.keyboard.press('Enter')
     expect(progress).to_have_attribute('aria-expanded', 'true')
     expect(progress).to_be_focused()

@@ -33,9 +33,9 @@ export function card2163Progress(cardId: string) {
     '[검수 자료](https://example.com)를 열어 원문과 대조했습니다.',
   ].join('\n\n');
   const texts = [longProgress, '[짧은 검수 자료](https://example.com)를 확인했습니다.', '진행 상황을 기록했습니다.',
-    longProgress, '마지막 경과를 기록했습니다.'];
+    longProgress, '가장 최근 경과를 기록했습니다.'];
   return { cardId, sessionIds: ['history-main'], bundles: [{ milestone, entries: ['08', '09', '10', '13', '15'].map((minute, index) => ({
     sessionId: 'history-main', eventId: index + 1, startedAt: at(minute), at: at(minute),
-    text: texts[index]!, truncated: false,
+    text: texts[index]!, truncated: index === 0,
   })) }] };
 }
