@@ -83,6 +83,15 @@ async function sse(type: string, data: Record<string, unknown>, id?: string) {
   const callback = jest.mocked(useSSEStream).mock.calls.at(-1)![0].onEvent;
   await act(async () => callback(type, { ...data, session_id: 'one', ...(id ? { _event_id: Number(id) } : {}) }, id ?? ''));
 }
+test('PAS 입력은 보고 상태가 있어도 보고 맥락 없이 보낸다', async () => {
+  useSessionStore.getState().applyPersistentReport('one', [{ key: 'ask-one', kind: 'ask', title: '보고', card_numbers: [],
+    context: '확인', action: '', options: [], state: 'open', answer: '', updated_at: '2026-10-13T00:00:00Z' }]);
+  mockApi.intervene.mockResolvedValue({ delivered: true, outcome: 'delivered' });
+  const screen = await open('manuscript');
+  fireEvent.changeText(screen.getByTestId('chat-composer-text-input'), '확인했습니다');
+  await act(async () => fireEvent.press(screen.getByTestId('chat-composer-send-button')));
+  expect(mockApi.intervene).toHaveBeenCalledWith('one', '확인했습니다', undefined);
+});
 function edit(screen: Awaited<ReturnType<typeof open>>) {
   fireEvent.changeText(screen.getByLabelText('인원수'), '12');
   fireEvent.press(screen.getByLabelText('연간 결제 (20% 할인)'));

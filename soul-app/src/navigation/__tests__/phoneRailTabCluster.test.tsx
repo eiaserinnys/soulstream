@@ -507,7 +507,7 @@ test('PAS 메뉴는 듀오 띠에서 PAS 탭이 활성일 때만 보인다', () 
     <PhoneRailTabCluster active="PersistentTab" onSelect={onSelect} duoSideBand />
   </NavigationContainer>);
   expect(screen.getByTestId('phone-rail-pas-menu')).toBeTruthy();
-  expect(screen.getByTestId('phone-rail-pas-reports')).toBeTruthy();
+  expect(screen.queryByTestId('phone-rail-pas-reports')).toBeNull();
   expect(screen.getByLabelText('PAS 메뉴')).toBeTruthy();
   fireEvent.press(screen.getByLabelText('PAS 메뉴'));
   expect(mockShowMenu).toHaveBeenCalledWith(expect.arrayContaining([

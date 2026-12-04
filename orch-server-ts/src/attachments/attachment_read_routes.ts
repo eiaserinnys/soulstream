@@ -21,6 +21,7 @@ type AttachmentReadParams = { attachment_id: string };
 
 export const attachmentReadRouteAuthRequirements = {
   "GET /api/attachments/:attachment_id": true,
+  "GET /api/attachments/:attachment_id/playback": true,
   "GET /api/attachments/:attachment_id/content": true,
   "HEAD /api/attachments/:attachment_id/content": true,
 } as const;
@@ -30,6 +31,24 @@ export function registerAttachmentReadRoutes(
   options: AttachmentReadRouteOptions,
 ): void {
   options.setLogger?.(app.log);
+  app.get<{ Params: AttachmentReadParams }>("/api/attachments/:attachment_id/playback", async (request, reply) => {
+    setPrivateReadHeaders(reply);
+    const query = readQuery(request);
+    if (!query.ok) return badRequest(reply, query.error);
+    try {
+      const context = attachmentReadContext(query.value.contextType, query.value.contextId);
+      const actor = await options.resolveActor(request);
+      const playback = await options.service.playback(actor, request.params.attachment_id, context);
+      const wantsJson = request.headers.accept?.toLowerCase().includes("application/json") ?? false;
+      if (playback === null) {
+        if (wantsJson) return reply.code(501).send({ detail: "Playback URL is unavailable" });
+        return reply.redirect(request.raw.url!.replace(/\/playback(?=\?|$)/, "/content"), 302);
+      }
+      return wantsJson ? reply.send(playback) : reply.redirect(playback.url, 302);
+    } catch (error) {
+      return sendAttachmentReadError(reply, error);
+    }
+  });
   app.get<{ Params: AttachmentReadParams }>(
     "/api/attachments/:attachment_id",
     async (request, reply) => {

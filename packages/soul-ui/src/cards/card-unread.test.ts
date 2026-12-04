@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createCardUnread, isCardUnread, markCardSeen, markAllCardsSeen } from "./card-unread";
+import { createCardUnread, parseCardUnread, isCardUnread, markCardSeen, markAllCardsSeen } from "./card-unread";
 
 describe("card status unread", () => {
   it("starts with a baseline, tracks individual opens, and clears all", () => {
@@ -15,4 +15,12 @@ describe("card status unread", () => {
     expect(isCardUnread(b, state)).toBe(false);
     expect(state.seen).toEqual({});
   });
+});
+
+it('깨진 저장값은 새 기준을 쓰고 기준 이전 확인값은 버린다', () => {
+  const now = '2026-12-03T00:00:00.000Z';
+  expect(parseCardUnread('{깨짐', now)).toEqual(createCardUnread(now));
+  expect(parseCardUnread(JSON.stringify({ baseline: '2026-01-01T00:00:00Z', seen: {
+    old: '2025-01-01T00:00:00Z', current: '2026-02-01T00:00:00Z', bad: 123,
+  } }), now)).toEqual({ baseline: '2026-01-01T00:00:00Z', seen: { current: '2026-02-01T00:00:00Z' } });
 });

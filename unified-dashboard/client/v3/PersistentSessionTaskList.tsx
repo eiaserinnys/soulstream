@@ -13,7 +13,7 @@ import { V3_CARD_GAP_PX } from "./v3-layout-metrics";
 import "./v3-persistent-task-list.css";
 import { cardDependencyDisplay } from "../../../packages/wire-schema/src/card_dependency_display";
 
-import { TASK_STATUSES, type TaskStatus } from "./card-rail-groups";
+import { TASK_STATUSES, type TaskStatus } from "@seosoyoung/soul-ui/cards/card-rail-groups";
 const TASK_GROUPS_STORAGE_KEY = "soulstream:pas-task-groups:v1";
 export interface PersistentSessionTaskGroup { status: TaskStatus; label: string; cards: CardRow[] }
 export interface PersistentTaskTooltipContent { title?: string; now?: string; ask?: string; dependency?: string }

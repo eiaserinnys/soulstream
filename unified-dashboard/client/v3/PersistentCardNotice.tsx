@@ -5,7 +5,7 @@ import { cardElapsed, cardStatusLabel } from "@seosoyoung/soul-ui/cards/card-dis
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import type { PersistentSessionRect, PersistentSessionReportBubbleLayout } from "@seosoyoung/soul-ui/lib/persistent-session-layout";
 import { cardRailSituation } from "./CardRail";
-import { cardRailNotice } from "./card-rail-groups";
+import { cardRailNotice } from "@seosoyoung/soul-ui/cards/card-rail-groups";
 import "./persistent-card-notice.css";
 
 export function PersistentCardNotice({ target, body, layout, cards, unreadIds, disabled, onOpenCard }: {

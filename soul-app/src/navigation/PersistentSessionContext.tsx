@@ -24,10 +24,15 @@ import { useAppNoticeStore } from '../store/appNoticeStore';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { useDuoSideBand } from './duoSideBand';
+import { useCardList } from '../hooks/useCardList';
+import { useCardUnread } from '../hooks/useCardUnread';
+import { groupCardDesk } from '../components/cardDesk/cardDeskGroups';
 import { DuoRailOverride } from '../components/navigation/DuoRailOverride';
 
 interface PersistentSessionHost {
   store: StoreApi<PersistentSessionScene>;
+  cardDesk: ReturnType<typeof useCardList> & ReturnType<typeof useCardUnread>;
+  setCardDeskVisibility(token: symbol, visible: boolean): void;
   portrait: Pick<PersistentSessionResource, 'session_id' | 'node_id' | 'agent_id' | 'agent_name'> | null;
   loading: boolean;
   requestEntry(onOpen: () => void, startup?: boolean, choose?: boolean): Promise<void>;
@@ -37,7 +42,7 @@ const Context = createContext<PersistentSessionHost | null>(null);
 
 export function PersistentSessionProvider({ children, sessionIntent = false, onLeaveReady, onReportOpenReady }: {
   children: React.ReactNode; sessionIntent?: boolean; onLeaveReady?: (leave: (() => void) | null) => void;
-  onReportOpenReady?: (open: ((sessionId: string, entryKey: string, onOpen: () => void) => void) | null) => void;
+  onReportOpenReady?: (open: ((sessionId: string, onOpen: () => void) => void) | null) => void;
 }) {
   const { t: translate } = useTranslation();
   const [store] = useState(createPersistentSessionScene);
@@ -65,6 +70,18 @@ export function PersistentSessionProvider({ children, sessionIntent = false, onL
   }, [store, onLeaveReady]);
   const last = useSettingsStore(state => state.getPersistentSessionDevicePreference(serverUrl, email).lastSessionId);
   const activeSession = useStore(store, state => state.session);
+  const selectedCardId = useStore(store, state => state.selectedCardId);
+  const unreadHeldCardId = useStore(store, state => state.unreadHeldCardId);
+  const visibleDesks = useRef(new Set<symbol>());
+  const [deskVisible, setDeskVisible] = useState(false);
+  const setCardDeskVisibility = React.useCallback((token: symbol, visible: boolean) => {
+    if (visible) visibleDesks.current.add(token); else visibleDesks.current.delete(token);
+    setDeskVisible(visibleDesks.current.size > 0);
+  }, []);
+  const cardList = useCardList(api, undefined, !!activeSession && deskVisible, { includeRecentDone: true });
+  const deskCards = useMemo(() => groupCardDesk(cardList.cards).flatMap(group => group.cards), [cardList.cards]);
+  const unread = useCardUnread(serverUrl, email, deskCards, selectedCardId === unreadHeldCardId ? null : selectedCardId);
+  const cardDesk = { ...cardList, ...unread, cards: deskCards };
   const activeOrLastId = activeSession?.session_id ?? last;
   const portrait = sessions.find(session => session.session_id === activeOrLastId) ?? activeSession ?? sessions[0]
     ?? (defaults ? { session_id: '', node_id: defaults.node_id, agent_id: defaults.preferred_agent_id, agent_name: null } : null);
@@ -76,7 +93,7 @@ export function PersistentSessionProvider({ children, sessionIntent = false, onL
     destination.current();
   }
   async function readEntry(onOpen: () => void, mode: 'manual' | 'choose' | 'startup' | 'portrait',
-    options?: { preferredSessionId?: string; reportKey?: string }) {
+    options?: { preferredSessionId?: string }) {
     if (mode !== 'portrait') {
       if (pending.current) return;
       destination.current = onOpen;
@@ -103,7 +120,6 @@ export function PersistentSessionProvider({ children, sessionIntent = false, onL
       const entry = resolvePersistentSessionEntry(result.sessions, preferredId, mode === 'startup', mode === 'choose');
       if (entry.kind === 'open') {
         open(entry.session);
-        if (entry.session.session_id === options?.preferredSessionId && options.reportKey) store.getState().focusReport(options.reportKey);
       }
       else setSheet(entry.kind === 'home' ? null : entry.kind);
     } catch {
@@ -114,8 +130,8 @@ export function PersistentSessionProvider({ children, sessionIntent = false, onL
     } finally { if (mode !== 'portrait') { pending.current = null; setLoading(false); } }
   }
   React.useLayoutEffect(() => {
-    onReportOpenReady?.((sessionId, entryKey, onOpen) => {
-      void readEntry(onOpen, 'manual', { preferredSessionId: sessionId, reportKey: entryKey });
+    onReportOpenReady?.((sessionId, onOpen) => {
+      void readEntry(onOpen, 'manual', { preferredSessionId: sessionId });
     });
     return () => onReportOpenReady?.(null);
   }, [onReportOpenReady, store, api, last, serverUrl, email]);
@@ -126,7 +142,7 @@ export function PersistentSessionProvider({ children, sessionIntent = false, onL
   };
   const initialize = (onOpen: () => void, openOnStart: boolean) => readEntry(onOpen, openOnStart ? 'startup' : 'portrait');
   const closeAdd = useRef<() => void>(() => setSheet(null));
-  return <Context.Provider value={{ store, portrait, loading, requestEntry, initialize }}>
+  return <Context.Provider value={{ store, cardDesk, setCardDeskVisibility, portrait, loading, requestEntry, initialize }}>
     {children}
     {sheet ? <AppModalSurface visible variant="expanded" presentationStyle="pageSheet" modalId="modal_settings" surfaceTestID="persistent-entry-sheet"
       sideBand={duo && sheet === 'add' ? <ThemeProvider value={t.mode === 'dark' ? DarkTheme : DefaultTheme}><DuoRailOverride /></ThemeProvider> : undefined}
@@ -201,4 +217,15 @@ export function PersistentSessionPortrait({ session, size }: {
   return avatar.uri
     ? <RemoteImage source={resolveRemoteImageSource(avatar.uri, serverUrl, jwt)} fallback={fallback} style={style} />
     : fallback;
+}
+
+export function useCardDeskVisibility(visible: boolean) {
+  const host = useOptionalPersistentSessionHost();
+  const token = useRef(Symbol('card-desk'));
+  const setVisibility = host?.setCardDeskVisibility;
+  React.useEffect(() => {
+    if (!visible || !setVisibility) return;
+    setVisibility(token.current, true);
+    return () => setVisibility(token.current, false);
+  }, [visible, setVisibility]);
 }

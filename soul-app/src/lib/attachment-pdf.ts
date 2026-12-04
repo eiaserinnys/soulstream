@@ -59,10 +59,21 @@ export async function attachmentPdfViewerUri({
     if (blob.size === 0) throw new AttachmentReadFailure('preview-failed');
     return URL.createObjectURL(blob);
   }
+  return downloadAttachmentFile({ uri, headers, cacheKey, cache, signal, extension: 'pdf' });
+}
+
+export async function downloadAttachmentFile({ uri, headers, cacheKey, cache = 'persistent', signal, extension }: {
+  uri: string;
+  headers?: Record<string, string>;
+  cacheKey: string;
+  cache?: 'persistent' | 'none';
+  signal?: AbortSignal;
+  extension: string;
+}): Promise<string> {
   if (/^file:/i.test(uri)) return uri;
   const directory = new Directory(Paths.cache, PDF_CACHE_DIRECTORY);
   if (!directory.exists) directory.create({ idempotent: true, intermediates: true });
-  const file = new File(directory, `${pdfCacheName(cacheKey)}${cache === 'none' ? `-${Date.now()}-${temporarySequence++}` : ''}.pdf`);
+  const file = new File(directory, `${pdfCacheName(cacheKey)}${cache === 'none' ? `-${Date.now()}-${temporarySequence++}` : ''}.${extension}`);
   if (cache === 'persistent' && file.exists) return file.uri;
   try {
     const downloaded = await File.downloadFileAsync(uri, file, {
@@ -72,7 +83,7 @@ export async function attachmentPdfViewerUri({
     });
     return downloaded.uri;
   } catch (error) {
-    if (signal.aborted) throw error;
+    if (signal?.aborted) throw error;
     throw new AttachmentReadFailure(pdfFailureKindForStatus(pdfStatusFromError(error)));
   }
 }
@@ -107,11 +118,11 @@ export function pdfCacheName(cacheKey: string): string {
   return `${readable || 'attachment'}-${(hash >>> 0).toString(16)}`;
 }
 
-export function releaseTemporaryPdf(uri: string): void {
+export function releaseTemporaryAttachmentFile(uri: string): void {
   try {
     const file = new File(uri);
     if (file.exists) file.delete();
   } catch (error) {
-    console.warn('Failed to remove temporary PDF', error);
+    console.warn('Failed to remove temporary attachment', error);
   }
 }

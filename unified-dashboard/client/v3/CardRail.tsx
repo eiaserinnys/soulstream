@@ -7,7 +7,7 @@ import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { CheckCheck, ListTodo } from "lucide-react";
 import { formatSnoozeTime } from "./CardDecideSnooze";
-import { groupCardRail, TASK_STATUSES, type CardRailGroupKey } from "./card-rail-groups";
+import { groupCardRail, TASK_STATUSES, type CardRailGroupKey } from "@seosoyoung/soul-ui/cards/card-rail-groups";
 import "./v3-persistent-task-list.css";
 import "./v3-card-rail.css";
 

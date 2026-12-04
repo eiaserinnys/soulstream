@@ -6,7 +6,7 @@ import { useSessionFilesToggle } from "./use-session-files-toggle";
 import { CardDetailPane } from "./CardDetailPane";
 import type { CardEscapeLayer } from "./CardDecideState";
 import { WorkspaceSessionColumn } from "./WorkspaceSessionColumn";
-import { attentionCardIds, nextAttentionCardId } from "./card-rail-groups";
+import { attentionCardIds, nextAttentionCardId } from "@seosoyoung/soul-ui/cards/card-rail-groups";
 import { CardRail, CardRailDrawer, CardRailToggle, focusCardRail, useCardRailColumnFits, type CardListControl } from "./CardRail";
 import { useDashboardStore } from "@seosoyoung/soul-ui";
 import { orchestratorSessionProvider } from "../providers";

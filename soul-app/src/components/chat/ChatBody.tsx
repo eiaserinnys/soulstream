@@ -40,12 +40,9 @@ import type { ChatInputComposerHandle } from './ChatInputComposer';
 import { useEnsureSessionCached } from '../../hooks/useEnsureSessionCached';
 import { ChatUiControllerProvider, type AppendGeneratedText } from '../chat-ui/ChatUiControllerProvider';
 import { ChatUiInputComposer } from '../chat-ui/ChatUiInputComposer';
-import type { ReportReplyDraft, ReportSendContext } from '../../lib/persistent-report';
 
 interface Props {
-  reportView?: React.ReactNode;
   inputComposerRef?: React.RefObject<ChatInputComposerHandle | null>;
-  getReportSendContext?: (text: string, reply: ReportReplyDraft | null) => ReportSendContext;
   /** 표시할 세션 ID. undefined면 빈 상태 패널을 그린다. */
   sessionId: string | undefined;
   /** 실제 화면에 표시되는 동안만 상세 REST/SSE를 연다. mount된 UI state는 보존한다. */
@@ -54,7 +51,6 @@ interface Props {
   ownsSessionConnection?: boolean;
   /** inputRow가 보장할 최소 paddingBottom. iPad 패널 내부 home-indicator 보호에 사용한다. */
   minimumBottomPadding?: number;
-  /** Task Tree row navigation anchor. */
   focusEventId?: number | null;
   /** 검색 결과에서 기존 세션 스토리 패널을 펼치는 일회성 요청. */
   storyOpenRequestId?: number | null;
@@ -65,10 +61,9 @@ interface Props {
   onStoryOpenRequestHandled?: () => void;
   /** 같은 채팅 부품을 원고형으로 표시한다. 기본 채팅은 기존 모양을 유지한다. */
   presentation?: 'default' | 'manuscript';
+  hideCardStatusTimelineRows?: boolean;
   showWorkDetails?: boolean;
-  /** 세션 스토리를 표시한다. 일반 대화의 기본값은 유지한다. */
   showSessionAuxiliary?: boolean;
-  /** 입력 줄과 대기 첨부를 감싼 묶음의 ChatBody 기준 배치. */
   onComposerLayout?: (anchorLayout: LayoutRectangle, composerBox: LayoutRectangle) => void;
   /** 키보드가 이 채팅 열과 겹치는 높이. */
   onKeyboardOverlapChange?: (overlap: number) => void;
@@ -112,11 +107,12 @@ export function ChatBody({
   onFocusEventHandled,
   onStoryOpenRequestHandled,
   presentation = 'default',
+  hideCardStatusTimelineRows,
   showWorkDetails,
   showSessionAuxiliary = true,
   onComposerLayout, onKeyboardOverlapChange,
   onOpenReportCard,
-  reportView, inputComposerRef, getReportSendContext,
+  inputComposerRef,
 }: Props) {
   const t = useTokens();
   const { t: translate } = useTranslation();
@@ -189,8 +185,8 @@ export function ChatBody({
   ownsSessionConnectionRef.current = ownsSessionConnection;
   const localComposerRef = useRef<ChatInputComposerHandle>(null);
   const composerRef = inputComposerRef ?? localComposerRef;
-  const appendGeneratedText = useCallback<AppendGeneratedText>((targetSessionId, text, reportReply) =>
-    composerRef.current?.appendGeneratedText(targetSessionId, text, reportReply) ?? { ok: false, reason: 'not_ready' }, []);
+  const appendGeneratedText = useCallback<AppendGeneratedText>((targetSessionId, text) =>
+    composerRef.current?.appendGeneratedText(targetSessionId, text) ?? { ok: false, reason: 'not_ready' }, []);
   const handleRetryPending = useCallback((eventId: string) => composerRef.current?.retryPending(eventId), []);
   const handleRestorePending = useCallback((eventId: string) => composerRef.current?.restorePending(eventId), []);
   const handleRetryFailedDelivery = useCallback(
@@ -403,6 +399,7 @@ export function ChatBody({
     sessionStatus: session?.status,
     persistentDisplaySettings,
     presentation,
+    hideCardStatusTimelineRows,
     showWorkDetails,
     turnUsageMode,
   });
@@ -539,7 +536,6 @@ export function ChatBody({
         </Text>
       ) : null}
 
-      {reportView}
       <ChatEventList
         flatListRef={flatListRef}
         items={reversedItems}
@@ -584,7 +580,6 @@ export function ChatBody({
         requestBottomFollow={requestBottomFollow}
         presentation={presentation}
         onComposerLayout={onComposerLayout}
-        getReportSendContext={getReportSendContext}
       />
       </ChatUiControllerProvider>
     </AppKeyboardAvoidingView>

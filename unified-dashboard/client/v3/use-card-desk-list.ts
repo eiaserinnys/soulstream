@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { useCardMembership } from "./use-card-membership";
 import { useCardUnread } from "./card-unread-store";
-import { groupCardRail } from "./card-rail-groups";
+import { groupCardRail } from "@seosoyoung/soul-ui/cards/card-rail-groups";
 
 export function useCardDeskList(email: string | null | undefined, selectedCardId: string | null, onSelect: (id: string) => void) {
   const [unreadHeldCardId, setUnreadHeldCardId] = useState<string | null>(null);
