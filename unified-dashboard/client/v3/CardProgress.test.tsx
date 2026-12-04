@@ -17,6 +17,23 @@ it("opens and closes each progress entry in place", () => {
  flushSync(()=>root.unmount());
 });
 
+it("shows the progress text only in the expanded body and restores the collapsed preview", () => {
+ const container=document.createElement("div"); document.body.append(container); const root=createRoot(container);
+ const text="중복 없이 보이는 경과 문장";
+ const entry={sessionId:"s",eventId:1,startedAt:"2026-01-01T00:00:00Z",at:"2026-01-01T00:00:00Z",text,truncated:false};
+ flushSync(()=>root.render(<CardProgress entries={[entry]} markdownForEntry={markdownForEntry}/>));
+ const button=container.querySelector<HTMLButtonElement>(".pas-rt-progress-entry")!;
+ expect(button.textContent).toContain(text);
+ flushSync(()=>button.click());
+ expect(button.textContent).not.toContain(text);
+ expect(button.nextElementSibling?.textContent).toBe(text);
+ expect(container.textContent?.split(text)).toHaveLength(2);
+ flushSync(()=>button.click());
+ expect(button.textContent).toContain(text);
+ expect(button.nextElementSibling).toBeNull();
+ flushSync(()=>root.unmount());
+});
+
 it("offers a one-line disclosure for both short and long progress", () => {
  const container=document.createElement("div"); document.body.append(container); const root=createRoot(container);
  const base={sessionId:"s",startedAt:"2026-01-01T00:00:00Z",at:"2026-01-01T00:00:00Z",truncated:false};

@@ -31,8 +31,6 @@ EVIDENCE_OVERLAP = ({"rule": "overlap", "selector": ".v3-card-evidence-strip, .v
                     {"rule": "contrast", "selector": ".v3-card-check-item-target",
                      "why": "대상 밖 기존 영역: 하단 고정 결재 막대에 가려진 증거 단추"})
 ERROR_CONSOLE = ({"rule": "console-error", "selector": "console", "why": "의도한 카드 상세 503 응답"},)
-PROGRESS_CONTRAST = ({"rule": "contrast", "selector": '.pas-rt-progress-entry[aria-expanded="true"] > span[data-v3-selectable-content="true"]',
-                      "why": "측정기 오판: 스크롤 창의 펼친 글에서 합성 캔버스가 글 화소를 잘못 읽음. 화면 화소 대비는 operations.md 참조"},)
 
 
 def timeline_detail(card):
@@ -107,7 +105,27 @@ def settle_progress(page, progress):
       await document.fonts.ready;
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }""")
-    return progress.locator("span").bounding_box()
+    return progress.locator("time").bounding_box()
+
+
+def assert_expanded_progress(progress):
+    body = progress.locator("xpath=following-sibling::*[1]")
+    time = progress.locator("time")
+    assert progress.inner_text() == time.inner_text(), "펼친 단추에 시각 외의 글이 남음"
+    assert progress.locator(".pas-rt-progress-text").count() == 0
+    assert body.inner_text().count("경과 전문을 눌러 펼쳐 볼 수 있습니다.") == 1
+    geometry = progress.evaluate("""el => {
+      const time=el.querySelector('time').getBoundingClientRect(),button=el.getBoundingClientRect(),body=el.nextElementSibling;
+      const walker=document.createTreeWalker(body,NodeFilter.SHOW_TEXT);let node;
+      while(node=walker.nextNode())if(node.textContent.trim())break;
+      const range=document.createRange(),i=node.textContent.search(/\\S/);range.setStart(node,i);range.setEnd(node,i+1);
+      const first=range.getBoundingClientRect(),dot=getComputedStyle(el,'::before');
+      return {timeX:time.x,bodyX:first.x,timeCenter:time.y+time.height/2,dotCenter:button.y+parseFloat(dot.top),buttonBottom:button.bottom,bodyTop:body.getBoundingClientRect().top};
+    }""")
+    assert abs(geometry["timeX"] - geometry["bodyX"]) <= 1, geometry
+    assert abs(geometry["timeCenter"] - geometry["dotCenter"]) <= 1, geometry
+    assert geometry["buttonBottom"] <= geometry["bodyTop"] + 1, geometry
+    return geometry
 
 
 def expanded(page, ctx):
@@ -121,8 +139,9 @@ def expanded(page, ctx):
     expect(progress).to_have_attribute("aria-expanded", "false")
     progress.click()
     expect(progress).to_have_attribute("aria-expanded", "true")
+    geometry = assert_expanded_progress(progress)
     box = settle_progress(page, progress)
-    note(ctx, lines=inspect_lines(page), progressTextBox=box)
+    note(ctx, lines=inspect_lines(page), progressTimeBox=box, progressGeometry=geometry)
 
 
 def focus(page, ctx):
@@ -211,12 +230,12 @@ MEASURE = r"""() => {
  });
  const last=root.lastElementChild,rail=getComputedStyle(last,'::before'),lastBox=last.getBoundingClientRect();
  return {bubbleX:bubble.x-base.x,toggleX:textX(toggle),milestoneX:textX(milestone.querySelector('.pas-rt-milestone-text')),progressX:textX(progress.querySelector('time')),
-  fonts:[font(toggle),font(milestone.querySelector('.pas-rt-milestone-text')),font(progress.querySelector('span'))],
+  fonts:[font(toggle),font(milestone.querySelector('.pas-rt-milestone-text')),font(progress.querySelector('time'))],
   heights:[toggle.offsetHeight,milestone.offsetHeight,progress.offsetHeight],lines,branches,railEnd:lastBox.y+parseFloat(rail.height)};
 }"""
 
 LINEBREAKS = r"""el => {
- const span=el.querySelector('span'),walker=document.createTreeWalker(span,NodeFilter.SHOW_TEXT),n=walker.nextNode(),text=n.textContent;
+ const span=el.querySelector('time'),walker=document.createTreeWalker(span,NodeFilter.SHOW_TEXT),n=walker.nextNode(),text=n.textContent;
  let last=null;const breaks=[];
  for(let i=0;i<text.length;i++){const r=document.createRange();r.setStart(n,i);r.setEnd(n,i+1);const b=r.getBoundingClientRect();if(!b.width)continue;if(last!==null&&b.y>last+2)breaks.push(text.slice(Math.max(0,i-4),i)+'|'+text.slice(i,i+4));last=b.y;}
  const first=document.createRange();first.setStart(n,0);first.setEnd(n,1);const b=first.getBoundingClientRect(),e=el.getBoundingClientRect(),dot=getComputedStyle(el,'::before');
@@ -239,7 +258,7 @@ RHYTHM = r"""() => {
  for(const item of items.children){
   const milestone=item.querySelector('.pas-rt-milestone'),progress=item.querySelector('.pas-rt-progress-entry'),session=item.querySelector('.v3-card-session-line');
   if(milestone){const b=milestone.getBoundingClientRect(),dot=milestone.querySelector('.pas-rt-milestone-dot').getBoundingClientRect();rows.push({kind:'milestone',top:b.y,height:b.height,dotY:dot.y+dot.height/2});}
-  if(progress){const b=progress.getBoundingClientRect(),dot=getComputedStyle(progress,'::before');rows.push({kind:'progress',top:b.y,height:b.height,dotY:b.y+parseFloat(dot.top),textY:firstCenter(progress.querySelector('span'))});}
+  if(progress){const b=progress.getBoundingClientRect(),dot=getComputedStyle(progress,'::before'),text=progress.getAttribute('aria-expanded')==='true'?progress.querySelector('time'):progress.querySelector('span');rows.push({kind:'progress',top:b.y,height:b.height,dotY:b.y+parseFloat(dot.top),textY:firstCenter(text)});}
   if(session){const b=session.querySelector('.v3-card-session-avatar').getBoundingClientRect();rows.push({kind:'session',dotY:b.y+b.height/2});}
  }
  return rows;
@@ -271,6 +290,7 @@ def measured(page, ctx):
     row = expanded[index]
     assert abs(row["dotY"] - row["textY"]) <= 1 and abs(row["dotY"] - expanded[index-1]["dotY"] - pitch) <= 1, ("펼친 경과 첫 줄과 앞 점 간격", expanded)
     data = page.evaluate(MEASURE)
+    data["progressGeometry"] = assert_expanded_progress(progress)
     data["activityWidths"] = inspect_lines(page, ".v3-card-active-tree [data-session-line]")
     assert_activity_width(data["activityWidths"])
     data["rhythm"] = {"folded": folded, "expanded": expanded, "pitch": pitch}
@@ -301,7 +321,7 @@ def measured(page, ctx):
       return {rowBottom:el.getBoundingClientRect().bottom,barTop:bar.getBoundingClientRect().top};
     }""")
     assert data["activeVisibility"]["rowBottom"] <= data["activeVisibility"]["barTop"] + 1, data["activeVisibility"]
-    data["progressTextBox"] = progress.locator("span").bounding_box()
+    data["progressTimeBox"] = progress.locator("time").bounding_box()
     note(ctx, **data, hover={"before": before, "after": after})
     assert_chips_visible_in_full(data["lines"])
 
@@ -322,8 +342,6 @@ def selection(page, ctx):
     assert page.evaluate("() => String(getSelection()).length") > 0, "Enter 전 다른 글의 선택이 사라짐"
     page.keyboard.press("Enter")
     assert progress.get_attribute("aria-expanded") == "false", "다른 글 선택 중 Enter로 접기 실패"
-    progress.locator("time").click()
-    assert progress.get_attribute("aria-expanded") == "true"
     span = progress.locator("span")
     box = span.bounding_box()
     page.mouse.move(box["x"] + 4, box["y"] + 5)
@@ -331,10 +349,14 @@ def selection(page, ctx):
     page.mouse.move(box["x"] + box["width"] - 6, box["y"] + box["height"] - 5, steps=12)
     page.mouse.up()
     selected = page.evaluate("() => String(getSelection())")
-    assert selected and progress.get_attribute("aria-expanded") == "true", selected
+    assert selected and progress.get_attribute("aria-expanded") == "false", selected
+    progress.locator("time").click()
+    assert progress.get_attribute("aria-expanded") == "true", "접힌 글 끌기 뒤 시각 누름으로 펼치기 실패"
     page.evaluate("() => getSelection().removeAllRanges()")
     body = pane.locator(".pas-rt-progress-body p").first
     body.scroll_into_view_if_needed()
+    body.click()
+    assert progress.get_attribute("aria-expanded") == "true", "전문 누름으로 경과가 접힘"
     box = body.bounding_box()
     page.mouse.move(box["x"] + 4, box["y"] + 5)
     page.mouse.down()
@@ -351,7 +373,7 @@ def selection(page, ctx):
     assert not page.evaluate("() => String(getSelection())")
     progress.locator("time").click()
     assert progress.get_attribute("aria-expanded") == "false"
-    note(ctx, otherSelectionTimeClick=True, otherSelectionEnter=True, selected=selected, bodySelected=body_selected, expandedAfterDrag=True, collapsedAfterTimeClick=True, singleClickSelection="", doubleClickSelection="")
+    note(ctx, otherSelectionTimeClick=True, otherSelectionEnter=True, selected=selected, bodySelected=body_selected, collapsedAfterPreviewDrag=True, expandedAfterBodyDrag=True, collapsedAfterTimeClick=True, singleClickSelection="", doubleClickSelection="")
 
 
 def inline_keyboard(page, ctx):
@@ -366,9 +388,13 @@ def inline_keyboard(page, ctx):
     page.keyboard.press("Enter")
     expect(progress).to_be_focused()
     expect(progress).to_have_attribute("aria-expanded", "true")
+    page.keyboard.press("Space")
+    expect(progress).to_have_attribute("aria-expanded", "false")
+    page.keyboard.press("Space")
+    expect(progress).to_have_attribute("aria-expanded", "true")
     page.keyboard.press("Escape")
     expect(detail(page)).to_have_count(0)
-    note(ctx, toggleFocus=True, toggleEnter=True, progressFocus=True, progressEnter=True, escape="카드 상세 닫힘")
+    note(ctx, toggleFocus=True, toggleEnter=True, progressFocus=True, progressEnter=True, progressSpace=True, escape="카드 상세 닫힘")
 
 
 def progress_link(page, ctx):
@@ -459,4 +485,4 @@ def scenario(probe):
                              ("progress-link", progress_link, [1440, 390]),
                              ("wide", wide, [1440, 1920]), ("click-session", click_session, [1440, 390]),
                              ("error-spacing", error_spacing, [1440, 390])]:
-        probe.state(name, fn, widths=widths, themes=["light", "dark"], allow=COVERED + EXISTING + EVIDENCE_OVERLAP + (PROGRESS_CONTRAST if name in ("expanded", "measure") else ()) + (ERROR_CONSOLE if name in ("op17-error", "op17-retry", "error-spacing") else ()))
+        probe.state(name, fn, widths=widths, themes=["light", "dark"], allow=COVERED + EXISTING + EVIDENCE_OVERLAP + (ERROR_CONSOLE if name in ("op17-error", "op17-retry", "error-spacing") else ()))

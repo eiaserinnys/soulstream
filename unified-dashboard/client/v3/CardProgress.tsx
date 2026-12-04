@@ -18,7 +18,7 @@ function ProgressEntry({entry,markdownForEntry}:{entry:CardProgressEntry;markdow
  const preview=useMemo(()=>cardActivityPreview({format:"markdown",body:entry.text},true),[entry.text]);
  return <div>
   <button type="button" className="pas-rt-progress-entry" aria-expanded={expanded} onPointerDown={event=>{pointerStart.current={x:event.clientX,y:event.clientY};}} onMouseDown={event=>{if(event.detail>1)event.preventDefault();}} onClick={event=>{const start=pointerStart.current;pointerStart.current=null;if(event.detail!==0&&start&&Math.hypot(event.clientX-start.x,event.clientY-start.y)>4)return;setExpanded(value=>!value);}}>
-   <time dateTime={entry.at}>{formatTime(entry.at,i18n.language)}</time><span data-v3-selectable-content="true" className="pas-rt-progress-text">{preview}{entry.truncated?` ${t("cards.progressTruncated")}`:null}</span>
+   <time dateTime={entry.at}>{formatTime(entry.at,i18n.language)}</time>{!expanded?<span data-v3-selectable-content="true" className="pas-rt-progress-text">{preview}{entry.truncated?` ${t("cards.progressTruncated")}`:null}</span>:null}
   </button>
   {expanded?<div className="pas-rt-progress-body" data-slot="chat-body" data-v3-selectable-content="true"><MarkdownContent {...markdownForEntry(entry.text)}/></div>:null}
  </div>;
