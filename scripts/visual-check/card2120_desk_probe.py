@@ -49,7 +49,7 @@ CHAT_EDGE = (contrast("대상 밖 기존 결함: 세션 탭의 공용 세션 행
 DRAFT_SETTINGS = contrast("대상 밖 기존 결함: 드래프트 상세 실행 설정 줄의 장식용 사람 이모지(aria-hidden, CardExecutionSettings)",
                           ".v3-card-detail .v3-emoji, [data-testid='card-detail'] .v3-emoji")
 DIMMED_ARCHIVE = contrast("대상 밖 기존 결함: 보관 행의 흐린 노드와 모델 칩", ".v3-card-rail-row[data-dimmed] .v3-card-rail-chips")
-FOLDED_PROGRESS = ({"rule": "clipped-text", "selector": ".pas-rt-progress-preview",
+FOLDED_PROGRESS = ({"rule": "clipped-text", "selector": ".pas-rt-progress-body .v3-card-three-lines, .pas-rt-progress-body .v3-card-three-lines *",
                     "why": "의도한 접힘: 경과 본문은 세 줄 높이로 감추고 더 보기로 전문을 연다"},)
 CODE_HIGHLIGHT = contrast("대상 밖 기존 결함: packages/soul-ui globals.css의 공용 코드 블록 강조 색(채팅 MarkdownContent와 같은 팔레트)",
                           '.pas-rt-progress-body pre[data-slot="codeblock-copy-content"] [class*="hljs-"]')
@@ -204,17 +204,17 @@ def progress_markdown(page, ctx, expanded):
     expect(group).to_contain_text("중간 작업")
     expect(group).to_have_attribute("aria-expanded", "false")
     group.click()
-    entry = detail(page).locator(".pas-rt-progress-entry").first
+    entry = detail(page).locator(".pas-rt-progress > div").first
     expect(entry).to_be_visible()
     expect(entry).to_have_attribute("aria-expanded", "false")
-    preview = entry.locator(".pas-rt-progress-text")
+    preview = entry.locator(".v3-card-three-lines")
     expect(preview).to_contain_text("굵은 진행 요약")
-    expect(detail(page).locator(".pas-rt-progress-body")).to_have_count(0)
+    expect(entry.locator(".pas-rt-progress-body")).to_be_visible()
     bounds = preview.evaluate("""element => {
       const style = getComputedStyle(element);
-      return {width:element.clientWidth, overflow:style.overflow, whiteSpace:style.whiteSpace, textOverflow:style.textOverflow};
+      return {height:element.clientHeight, total:element.scrollHeight, line:parseFloat(style.lineHeight), overflow:style.overflow};
     }""")
-    assert bounds["width"] > 0 and bounds["overflow"] == "hidden" and bounds["whiteSpace"] == "nowrap" and bounds["textOverflow"] == "ellipsis", bounds
+    assert bounds["height"] <= bounds["line"] * 3 + 1 and bounds["total"] > bounds["height"] and bounds["overflow"] == "hidden", bounds
     revealed = None
     if expanded:
         entry.click()
