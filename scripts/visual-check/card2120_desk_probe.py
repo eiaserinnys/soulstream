@@ -19,7 +19,7 @@ from card2120_desk_ops import (detail_loading, focus_after_press, inline_layers,
 from card2120_desk_page import (UNREAD, assert_desk_columns, detail, drawer, note, notice, open_dashboard, open_from_list, open_from_notice, open_pas,
                                 open_task_list, rail, resize, row, settled, task_list, toggle, unread_rows, assert_row_visible)
 from settings_i18n import start_vite
-from card2120_desk_evidence import assert_evidence_chips, evidence_drag, evidence_end, evidence_focus, evidence_return_focus, evidence_touch
+from card2120_desk_evidence import assert_evidence_chips, evidence_drag, evidence_end, evidence_focus, evidence_return_focus, evidence_touch, evidence_mouse_drag
 
 THEMES = ["light", "dark"]
 NOTICE_WIDTHS = [1179, 1180, 1440, 1920]
@@ -362,6 +362,9 @@ def scenario(probe):
     state("evidence-chip-focus", lambda page, ctx: evidence_focus(page, ctx, "chip"), [1440], COVERED + CARD_DETAIL)
     state("evidence-return-focus", evidence_return_focus, [1440], COVERED + CARD_DETAIL)
     state("evidence-touch", evidence_touch, [390], COVERED + CARD_DETAIL)
+    state("evidence-mouse-dragging", lambda page, ctx: evidence_mouse_drag(page, ctx, False), [1440], COVERED + CARD_DETAIL)
+    state("evidence-mouse-drag", lambda page, ctx: evidence_mouse_drag(page, ctx, True), [1440], COVERED + CARD_DETAIL +
+          contrast("대상 밖 기존 결함: 공용 첨부 뷰어의 파일 정보와 페이지 수 글자", ".chat-image-viewer-metadata", ".chat-image-viewer-count"))
 
     state("notice-unread", notice_unread, NOTICE_WIDTHS)
     state("notice-seen", notice_seen, NOTICE_WIDTHS)

@@ -83,6 +83,8 @@
 .v3-card-evidence-area { width: 100%; height: auto; }
 .v3-card-evidence-scroll { overflow-x: auto; overflow-y: hidden; scroll-padding-inline: var(--v3-space-1); }
 .v3-card-evidence-row { display: flex; width: max-content; min-width: 100%; box-sizing: border-box; align-items: center; gap: var(--v3-space-2); padding: var(--v3-space-1) var(--v3-detail-inline-inset, var(--v3-space-4)) var(--v3-space-2); }
+.v3-card-evidence-row[data-draggable] :is(button, a), .v3-card-evidence-row[data-draggable] { cursor: grab; }
+.v3-card-evidence-row[data-dragging] :is(button, a), .v3-card-evidence-row[data-dragging] { cursor: grabbing; }
 .v3-card-evidence-thumb, .v3-card-evidence-chips a { scroll-margin-inline: var(--v3-space-1); }
 .v3-card-evidence-thumb { position: relative; width: 112px; height: 72px; flex: none; overflow: hidden; border: 0; border-radius: var(--radius-floor); padding: 0; background: var(--input); cursor: pointer; }
 .v3-card-evidence-thumb[data-kind="video"] { width: 72px; }

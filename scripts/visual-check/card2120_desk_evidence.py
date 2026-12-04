@@ -137,3 +137,32 @@ def evidence_touch(page, ctx):
     position = scroll.evaluate("e => e.scrollLeft")
     assert position > 0, position
     note(ctx, scrollLeft=position)
+
+
+def evidence_mouse_drag(page, ctx, release):
+    open_dashboard(page, ctx, desk_cards())
+    strip = detail(page).get_by_test_id("card-evidence-strip")
+    scroll = strip.locator('.v3-card-evidence-scroll')
+    thumbnail = strip.get_by_role("button", name="1440 PAS 화면", exact=True)
+    box = thumbnail.bounding_box()
+    x, y = box["x"] + box["width"] - 8, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    cursor = thumbnail.evaluate("e => getComputedStyle(e).cursor")
+    assert cursor == "grab", f"넘치는 썸네일 커서: {cursor}"
+    page.mouse.down()
+    page.mouse.move(x - 120, y, steps=10)
+    cursor_drag = page.evaluate("""() => {
+      const hit = document.elementFromPoint(window.__dragX, window.__dragY);
+      return getComputedStyle(hit).cursor;
+    }""".replace("window.__dragX", str(x - 120)).replace("window.__dragY", str(y)))
+    assert cursor_drag == "grabbing", f"끄는 중 커서: {cursor_drag}"
+    position = scroll.evaluate("e => e.scrollLeft")
+    assert position > 0, f"끌기 뒤 scrollLeft={position}"
+    if release:
+        page.mouse.up()
+        page.wait_for_timeout(200)
+        expect(page.locator('.image-viewer-popup')).to_have_count(0)
+        thumbnail.scroll_into_view_if_needed()
+        thumbnail.click()
+        expect(page.locator('.image-viewer-popup')).to_be_visible()
+    note(ctx, before=cursor, dragging=cursor_drag, scrollLeft=position, released=release)

@@ -9,6 +9,7 @@ import type { ChatAttachmentItem } from "@seosoyoung/soul-ui/lib/chat-attachment
 import { CardImageViewer, type CardImageSelection } from "./CardImageViewer";
 import { cardAttachmentSelectionFromEvidence } from "./card-attachment-selection";
 import { useMobilePlannerMode } from "./MobilePlannerTabs";
+import { useCardEvidenceDrag } from "./card-evidence-drag";
 import "./v3-card-check-items.css";
 
 function mediaKind(entry:CardItemEvidence):"image"|"video"|"link" {
@@ -54,6 +55,7 @@ export function CardEvidenceStrip({items,pendingConfirmations={}}: {
  const shown=(items??[]).filter(item=>item.display!=="dropped"&&item.evidence.length);
  const confirmed=(item:CardCheckItem)=>pendingConfirmations[item.id]??item.display==="confirmed";
  const evidence=[...shown.filter(item=>!confirmed(item)),...shown.filter(confirmed)].flatMap(item=>item.evidence);
+ const drag=useCardEvidenceDrag(scroll,expanded,evidence.length,failed.size);
  if(!evidence.length)return null;
  const media=evidence.filter(entry=>mediaKind(entry)!=="link"&&source(entry)&&!entry.availability&&!failed.has(entry));
  const chips=evidence.filter(entry=>!media.includes(entry));
@@ -72,7 +74,7 @@ export function CardEvidenceStrip({items,pendingConfirmations={}}: {
  return <section className="v3-card-evidence-strip" data-testid="card-evidence-strip">
   <div className="v3-card-evidence-head">
    <strong>{t("cards.evidenceCount",{count:evidence.length})}</strong>
-   {!expanded&&stack.length?<span className="v3-card-evidence-stack" data-evidence-stack>{stack.map((entry,index)=><img key={`${entry.url}:${index}`} src={source(entry)!} alt="" onError={()=>markFailed(entry)}/>)}</span>:null}
+   {!expanded&&stack.length?<span className="v3-card-evidence-stack" data-evidence-stack>{stack.map((entry,index)=><img key={`${entry.url}:${index}`} src={source(entry)!} alt="" draggable={false} onError={()=>markFailed(entry)}/>)}</span>:null}
    <div className="v3-card-evidence-counts">
     {counts.image?<span aria-label={t("cards.evidenceImages",{count:counts.image})}><Image aria-hidden="true"/>{counts.image}</span>:null}
     {counts.video?<span aria-label={t("cards.evidenceVideos",{count:counts.video})}><SquarePlay aria-hidden="true"/>{counts.video}</span>:null}
@@ -82,9 +84,12 @@ export function CardEvidenceStrip({items,pendingConfirmations={}}: {
   </div>
   {expanded?<div className="v3-card-evidence-viewport" data-fade-left={scrollEdges.left||undefined} data-fade-right={scrollEdges.right||undefined}>
    <ScrollArea className="v3-card-evidence-area" viewportClassName="v3-card-evidence-scroll" viewportRef={scroll} viewportProps={{onScroll:event=>updateEdges(event.currentTarget)}}>
-    <div className="v3-card-evidence-row" onFocus={event=>event.target.scrollIntoView({block:"nearest",inline:"nearest"})}>
+    <div className="v3-card-evidence-row" ref={drag.row} data-draggable={drag.overflow||undefined} data-dragging={drag.dragging||undefined}
+     style={drag.dragging?{userSelect:"none"}:undefined} onPointerDown={drag.onPointerDown} onPointerMove={drag.onPointerMove}
+     onPointerUp={drag.onPointerUp} onPointerCancel={drag.onPointerCancel} onClickCapture={drag.onClickCapture} onDragStart={event=>event.preventDefault()}
+     onFocus={event=>event.target.scrollIntoView({block:"nearest",inline:"nearest"})}>
     {media.map((entry,index)=><button type="button" className="v3-card-evidence-thumb" data-kind={mediaKind(entry)} key={`${entry.url}:${index}`} aria-label={entry.label} title={entry.label} onClick={()=>open(entry,media)}>
-     <img src={source(entry)!} alt={entry.label} onError={()=>markFailed(entry)}/>
+     <img src={source(entry)!} alt={entry.label} draggable={false} onError={()=>markFailed(entry)}/>
      {mediaKind(entry)==="video"?<><span className="v3-card-evidence-play" data-evidence-play><Play aria-hidden="true" fill="currentColor"/></span>{entry.durationMs!=null?<span className="v3-card-evidence-duration">{duration(entry.durationMs)}</span>:null}</>:null}
     </button>)}
     {chips.length?<div className="v3-card-evidence-chips">{chips.map((entry,index)=>{
