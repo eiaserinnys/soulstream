@@ -1,6 +1,7 @@
 from pathlib import Path
 from statistics import median
 
+from .audit import audit_transcript
 from .common import read_json, write_json
 from .rules import evaluate
 
@@ -15,7 +16,7 @@ def failed_items(grade, prereg):
     return failed
 
 
-def collect(out, matrix, prereg):
+def collect(out, matrix, prereg, reaudit):
     grades_path = out / "private" / "grades.json"
     grades = read_json(grades_path) if grades_path.is_file() else {}
     tasks, texts, missing, leaks = {}, set(), [], []
@@ -23,22 +24,33 @@ def collect(out, matrix, prereg):
         key = f"{item['task']}-{item['condition']}-r{item['replicate']}"
         task = tasks.setdefault(item["task"], {"conditions": {}, "domain": set(), "item_failures": {}})
         cell = task["conditions"].setdefault(item["condition"], {
-            "replicates": [], "scores": [], "opened_texts": set(), "system_prompt_texts": set()})
+            "replicates": [], "scores": [], "kept_texts": set(), "opened_texts": set(),
+            "surfaced_texts": set(), "system_prompt_texts": set()})
         run_path = out / "runs" / key / "run.json"
         if not run_path.is_file():
             missing.append(f"{key}: not run")
             continue
         run = read_json(run_path)
         folder = out / "runs" / key / run["final"]
-        record, audit = read_json(folder / "build.json"), read_json(folder / "audit.json")
+        record = read_json(folder / "build.json")
+        audits = {}
+        for attempt in run["attempts"]:
+            attempt_folder = out / "runs" / key / attempt["folder"]
+            audits[attempt["folder"]] = (audit_transcript(attempt_folder / "transcript.jsonl",
+                                                          read_json(attempt_folder / "build.json"), prereg)
+                                          if reaudit else read_json(attempt_folder / "audit.json"))
+        audit = audits[run["final"]]
         texts.update(record["texts"])
         task["domain"].update(record["domain"])
+        cell["kept_texts"].update(record["kept"])
         cell["opened_texts"].update(audit["opened_texts"])
+        cell["surfaced_texts"].update(audit.get("surfaced_texts", []))
         cell["system_prompt_texts"].update(audit["system_prompt_texts"])
         for attempt in run["attempts"]:
-            seen = read_json(out / "runs" / key / attempt["folder"] / "audit.json")
-            if attempt["leaked"] or seen["git_history"]:
-                leaks.append({"run": key, "attempt": attempt["folder"], "leaked": attempt["leaked"],
+            seen = audits[attempt["folder"]]
+            leaked = seen["leaked"] if reaudit else attempt["leaked"]
+            if leaked or seen["git_history"]:
+                leaks.append({"run": key, "attempt": attempt["folder"], "leaked": leaked,
                               "scored": attempt["folder"] == run["final"],
                               "outside_access": seen["outside_access"], "network_fetch": seen["network_fetch"],
                               "git_history": seen["git_history"]})
@@ -52,16 +64,16 @@ def collect(out, matrix, prereg):
         cell["scores"].append(grade["total"])
         cell["replicates"].append({
             "replicate": item["replicate"], "score": grade["total"], "status": run["status"],
-            "leaked": run["leaked"], "automatic": grade["automatic"]["items"],
+            "leaked": audit["leaked"] if reaudit else run["leaked"], "automatic": grade["automatic"]["items"],
             "judge": grade["judge"]["items"], "failed_items": failures})
     return tasks, texts, missing, leaks
 
 
-def report(out):
+def report(out, reaudit=False, dest=None):
     out = Path(out).resolve()
     matrix, prereg = read_json(out / "matrix.json"), read_json(out / "prereg.json")
     judge = read_json(out / "judge.json") if (out / "judge.json").is_file() else {}
-    tasks, texts, missing, leaks = collect(out, matrix, prereg)
+    tasks, texts, missing, leaks = collect(out, matrix, prereg, reaudit)
     verdict = None
     if not missing:
         verdict = evaluate(prereg, {name: {
@@ -71,12 +83,18 @@ def report(out):
             "item_failures": task["item_failures"],
         } for name, task in tasks.items()}, texts)
 
-    opened = set()
+    opened, surfaced, kept = set(), set(), set()
     for task in tasks.values():
         task["domain"] = sorted(task["domain"])
         for cell in task["conditions"].values():
             opened.update(cell["opened_texts"])
+            surfaced.update(cell["surfaced_texts"])
+            kept.update(cell["kept_texts"])
+            cell["never_opened"] = sorted(cell["kept_texts"] - cell["opened_texts"] - cell["surfaced_texts"])
+            cell["search_only"] = sorted(cell["surfaced_texts"] - cell["opened_texts"])
+            cell["kept_texts"] = sorted(cell["kept_texts"])
             cell["opened_texts"] = sorted(cell["opened_texts"])
+            cell["surfaced_texts"] = sorted(cell["surfaced_texts"])
             cell["system_prompt_texts"] = sorted(cell["system_prompt_texts"])
             cell["median"] = median(cell["scores"]) if cell["scores"] else None
     card = {
@@ -84,13 +102,16 @@ def report(out):
         "eval_commit": matrix["settings"]["eval_commit"],
         "versions": {"agent": matrix["settings"]["agent_version"], "judge": judge.get("version")},
         "models": {"run": matrix["settings"]["model"], "judge": judge.get("model")},
-        "tasks": tasks, "verdict": verdict, "never_opened": sorted(texts - opened), "leaks": leaks,
+        "tasks": tasks, "verdict": verdict, "reaudited": reaudit,
+        "never_opened": sorted(kept - opened - surfaced), "leaks": leaks,
     }
-    write_json(out / "scorecard.json", card)
-    (out / "scorecard.md").write_text(markdown(card), encoding="utf-8")
+    dest = Path(dest).resolve() if dest else out
+    dest.mkdir(parents=True, exist_ok=True)
+    write_json(dest / "scorecard.json", card)
+    (dest / "scorecard.md").write_text(markdown(card), encoding="utf-8")
     prune = verdict["prune"] if verdict else []
-    (out / "prune-list.txt").write_text("".join(f"{path}\n" for path in prune), encoding="utf-8")
-    print(f"report written to {out / 'scorecard.md'}; {len(prune)} texts to prune")
+    (dest / "prune-list.txt").write_text("".join(f"{path}\n" for path in prune), encoding="utf-8")
+    print(f"report written to {dest / 'scorecard.md'}; {len(prune)} texts to prune")
     if missing:
         print("incomplete: the prune rule was not applied")
     return 1 if missing else 0
@@ -100,7 +121,10 @@ def markdown(card):
     def listing(values):
         return [f"- {value}" for value in values] or ["- 없음"]
 
-    lines = ["# 문서 ablation 점수표", "",
+    lines = ["# 문서 ablation 점수표", ""]
+    if card["reaudited"]:
+        lines += ["기록된 transcript와 작업 공간 목록으로 감사를 다시 계산했다.", ""]
+    lines += [
              f"- 평가 커밋: {card['eval_commit']}", f"- 순서 씨앗: {card['seed']}",
              f"- 실행: {card['models']['run']} ({card['versions']['agent']})",
              f"- 판정: {card['models']['judge']} ({card['versions']['judge']})",
@@ -130,6 +154,9 @@ def markdown(card):
         for condition, cell in sorted(task["conditions"].items()):
             lines.append(f"- {name} {condition} 연 글: {', '.join(cell['opened_texts']) or '없음'} "
                          f"(시스템 프롬프트: {', '.join(cell['system_prompt_texts']) or '없음'})")
+            lines.append(f"- {name} {condition} 검색에 걸린 글: {', '.join(cell['surfaced_texts']) or '없음'}")
+            lines.append(f"- {name} {condition} 한 번도 안 열린 글: {', '.join(cell['never_opened']) or '없음'}")
+            lines.append(f"- {name} {condition} 검색에만 걸린 글: {', '.join(cell['search_only']) or '없음'}")
     lines += ["", "## 한 번도 안 열린 글", "", *listing(card["never_opened"]), "", "## 누수와 이력 조회", ""]
     lines += listing(
         f"{item['run']} {item['attempt']}: {'누수' if item['leaked'] else '이력 조회'}"

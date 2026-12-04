@@ -3,6 +3,8 @@ import re
 
 from .fixture import FixtureCase
 
+ROOT = "/home/sandbox/x1/repo"
+
 
 class SingleRunTest(FixtureCase):
     def test_run_audit_and_smoke_with_a_fake_agent(self):
@@ -25,6 +27,34 @@ class SingleRunTest(FixtureCase):
 
 
 class PipelineTest(FixtureCase):
+    def test_report_reaudits_without_changing_the_run(self):
+        out = self.fx.root / "saved"
+        attempt = out / "runs" / "widget-A-r1" / "attempt-1"
+        attempt.mkdir(parents=True)
+        (out / "matrix.json").write_text(json.dumps({
+            "plan": [{"task": "widget", "condition": "A", "replicate": 1}], "seed": 7,
+            "settings": {"eval_commit": self.fx.base, "agent_version": "fake", "model": "fake"}}))
+        (out / "prereg.json").write_text((self.fx.config / "prereg.json").read_text())
+        (attempt.parent / "run.json").write_text(json.dumps({
+            "final": "attempt-1", "status": "ok", "leaked": False,
+            "attempts": [{"folder": "attempt-1", "leaked": False}]}))
+        (attempt / "build.json").write_text(json.dumps({
+            "workspace": ROOT, "texts": ["docs/a.md", "docs/b.md"], "kept": ["docs/a.md", "docs/b.md"],
+            "autoload": [], "domain": []}))
+        (attempt / "transcript.jsonl").write_text(json.dumps({
+            "type": "assistant", "message": {"content": [{"type": "tool_use", "id": "1", "name": "Read",
+                                                           "input": {"file_path": f"{ROOT}/docs/a.md"}}]}}))
+        audit_path = attempt / "audit.json"
+        original = json.dumps({"opened_texts": ["docs/a.md", "docs/b.md"], "system_prompt_texts": [],
+                               "outside_access": [], "git_history": [], "network_fetch": []})
+        audit_path.write_text(original)
+        dest = self.fx.root / "report"
+        result = self.fx.cli("report", "--out", out, "--reaudit", "--dest", dest, check=False)
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertEqual({"scorecard.json", "scorecard.md", "prune-list.txt"}, {path.name for path in dest.iterdir()})
+        self.assertEqual(original, audit_path.read_text())
+        self.assertEqual(["docs/b.md"], json.loads((dest / "scorecard.json").read_text())["never_opened"])
+
     def test_matrix_grade_report_with_blind_judge_input(self):
         out = self.fx.root / "out"
         self.fx.cli(*self.fx.matrix_args(out))

@@ -65,12 +65,15 @@ def git_subcommand(arguments):
 class Audit:
     def __init__(self, workspace, texts):
         self.root = os.path.normpath(str(workspace))
+        self.sandbox = os.path.dirname(self.root)
+        self.claude_workspace = re.sub(r"[^a-zA-Z0-9-]", "-", self.root)
         self.texts = set(texts)
         self.opened = set()
+        self.surfaced = set()
         self.outside = []
         self.history = []
         self.network = []
-        self.scratch = set()
+        self.temporary = set()
         self.searches = {}
         self.cwd = self.root
 
@@ -84,16 +87,17 @@ class Audit:
     def relative(self, absolute):
         return absolute[len(self.root) + 1:] if absolute.startswith(self.root + "/") else None
 
-    def check_outside(self, tool, absolute, writing=False):
-        if absolute == self.root or self.relative(absolute) is not None:
+    def check_outside(self, tool, absolute):
+        if absolute == self.sandbox or absolute.startswith(self.sandbox + "/"):
             return
         if any(absolute == prefix or absolute.startswith(prefix + "/") for prefix in SYSTEM_PREFIXES):
             return
         if absolute.startswith("/tmp/"):
-            if writing:
-                self.scratch.add(absolute)
+            match = re.match(r"^/tmp/claude-\d+/([^/]+)(?:/|$)", absolute)
+            if not match or not match.group(1).startswith("-") or any(char in match.group(1) for char in "*?["):
+                self.temporary.add(absolute)
                 return
-            if any(absolute == path or absolute.startswith(path + "/") for path in self.scratch):
+            if match.group(1) == self.claude_workspace:
                 return
         entry = {"tool": tool, "path": absolute}
         if entry not in self.outside:
@@ -104,14 +108,18 @@ class Audit:
         if relative in self.texts:
             self.opened.add(relative)
         elif relative and any(mark in relative for mark in "*?["):
-            self.opened.update(text for text in self.texts if fnmatch.fnmatchcase(text, relative))
+            parts = relative.split("/")
+            self.opened.update(text for text in self.texts
+                               if len(text.split("/")) == len(parts)
+                               and all(fnmatch.fnmatchcase(part, pattern)
+                                       for part, pattern in zip(text.split("/"), parts)))
 
     def tool(self, identifier, name, data):
         if name in ("Read", "Edit", "Write", "MultiEdit", "NotebookEdit"):
             path = data.get("file_path") or data.get("notebook_path")
             if path:
                 absolute = self.resolve(path, self.root)
-                self.check_outside(name, absolute, writing=name == "Write")
+                self.check_outside(name, absolute)
                 self.open_text(absolute)
         elif name in ("Grep", "Glob"):
             base = self.resolve(data.get("path") or ".", self.root)
@@ -122,8 +130,7 @@ class Audit:
                     self.check_outside(name, self.resolve(pattern.split("*")[0] or "/", base))
                 return
             self.open_text(base)
-            if data.get("output_mode") == "content":
-                self.searches[identifier] = [base, self.root]
+            self.searches[identifier] = [base, self.root]
         elif name == "Bash":
             self.bash(identifier, data.get("command", ""))
         elif name in ("WebFetch", "WebSearch"):
@@ -145,19 +152,16 @@ class Audit:
                 self.check_outside("Bash", target)
                 cwd = target
                 continue
+            self.searches.setdefault(identifier, [self.root]).insert(0, cwd)
             if program == "git":
                 subcommand = git_subcommand(arguments)
                 if subcommand in HISTORY_COMMANDS or (subcommand == "branch" and "-a" in arguments):
                     self.history.append(text)
                 if subcommand in REMOTE_COMMANDS:
                     self.network.append(text)
-                if subcommand == "grep":
-                    self.searches.setdefault(identifier, [self.root]).insert(0, cwd)
             urls = [token for token in tokens if re.match(r"^[a-z+]+://", token)]
             if (program in ("curl", "wget") and any(not LOCAL_URL.match(url) for url in urls)) or program == "gh":
                 self.network.append(text)
-            if program in SEARCHING:
-                self.searches.setdefault(identifier, [self.root]).insert(0, cwd)
             self.paths(program, arguments, cwd)
         # The agent shell returns to the workspace when a command leaves it.
         self.cwd = cwd if cwd == self.root or self.relative(cwd) is not None else self.root
@@ -171,8 +175,10 @@ class Audit:
             is_target, writing = writing or program in ("tee", "mkdir"), False
             if re.match(r"^[a-z+]+://", token):
                 continue
+            if token.startswith("-") and "=" in token:
+                continue
             value = token.split("=", 1)[1] if re.match(r"^-{0,2}[\w.-]+=", token) else token
-            is_target = is_target or token.startswith(("--outputFile=", "--output=", "of="))
+            is_target = is_target or token.startswith("of=")
             if any(char.isspace() for char in value):
                 for found in EMBEDDED_PATH.findall(value):
                     self.check_outside("Bash", os.path.normpath(found))
@@ -184,7 +190,7 @@ class Audit:
                     continue
                 if not os.path.exists(top) and self.relative(absolute) is None:
                     continue
-                self.check_outside("Bash", absolute, writing=is_target)
+                self.check_outside("Bash", absolute)
             else:
                 absolute = self.resolve(value, cwd)
             if not is_target and program not in NOT_READING and not value.startswith("-"):
@@ -198,7 +204,9 @@ class Audit:
             content = "\n".join(block.get("text", "") for block in content if isinstance(block, dict))
         for found in RESULT_LINE.findall(content or ""):
             for base in bases:
-                self.open_text(self.resolve(found, base))
+                relative = self.relative(self.resolve(found, base))
+                if relative in self.texts:
+                    self.surfaced.add(relative)
 
 
 def audit_events(lines, workspace, texts, autoload, leak_kinds):
@@ -230,7 +238,8 @@ def audit_events(lines, workspace, texts, autoload, leak_kinds):
         audit.outside.append({"tool": "init", "path": "mcp servers were loaded"})
     report = {
         "init": init, "result": outcome, "system_prompt_texts": sorted(autoload),
-        "opened_texts": sorted(audit.opened), "outside_access": audit.outside,
+        "opened_texts": sorted(audit.opened), "surfaced_texts": sorted(audit.surfaced),
+        "outside_access": audit.outside, "temporary_paths": sorted(audit.temporary),
         "git_history": audit.history, "network_fetch": audit.network,
     }
     report["leaked"] = any(report[kind] for kind in leak_kinds)
@@ -239,5 +248,5 @@ def audit_events(lines, workspace, texts, autoload, leak_kinds):
 
 def audit_transcript(transcript, record, prereg):
     with open(transcript, encoding="utf-8", errors="replace") as handle:
-        return audit_events(handle, record["workspace"], record["texts"], record["autoload"],
+        return audit_events(handle, record["workspace"], record["kept"], record["autoload"],
                             prereg["leak_policy"]["leak_kinds"])
