@@ -29,6 +29,7 @@ export function CardSessionLine({ session, onOpenSession }: { session: Session; 
   const activity = session.lastActivity;
   const tool = activity?.kind === 'tool' ? activity.text.match(/^(\S+)(?:\s+([\s\S]*))?$/) : null;
   const detailStyles = cardDetailStyles(t);
+  const chipTextStyle = [detailStyles.chipText, inactive && { color: t.colors.textPrimary }];
   const styles = useMemo(() => StyleSheet.create({ row: { minHeight: t.hitTarget.min, minWidth: t.hitTarget.min, flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm } }), [t]);
   const avatarStyle = { width: t.avatarSize.message, height: t.avatarSize.message, borderRadius: t.foundation.radius.capsule };
   return <Pressable testID={`card-session-line-${session.agentSessionId}`} accessibilityRole="button" accessibilityLabel={translate('cards:openNamedSession', { name })}
@@ -38,9 +39,12 @@ export function CardSessionLine({ session, onOpenSession }: { session: Session; 
       {avatar.uri ? <RemoteImage source={resolveRemoteImageSource(avatar.uri, serverUrl, jwt)} style={avatarStyle} /> : <Text style={{ color: t.colors.textSecondary }}>{avatar.fallbackChar}</Text>}
     </View>
     {width >= 640 ? <Text numberOfLines={1} style={{ ...t.foundation.typography.body, fontWeight: '700', color: inactive ? t.colors.textSecondary : t.colors.textPrimary }}>{name}</Text> : null}
-    {width >= 448 && session.nodeId ? <View style={[detailStyles.chip, { opacity: inactive ? 0.6 : 1 }]}><Text style={detailStyles.chipText}>{session.nodeId}</Text></View> : null}
-    {width >= 448 && model ? <View style={[detailStyles.chip, { opacity: inactive ? 0.6 : 1 }]}><Text style={detailStyles.chipText}>{model}</Text></View> : null}
-    <View style={{ opacity: inactive ? 0.6 : 1 }}><StatusChip label={status.label} color={status.color} tint={status.color} flush /></View>
+    {width >= 448 && session.nodeId ? <View style={[detailStyles.chip, { opacity: inactive ? 0.6 : 1 }]}><Text style={chipTextStyle}>{session.nodeId}</Text></View> : null}
+    {width >= 448 && model ? <View style={[detailStyles.chip, { opacity: inactive ? 0.6 : 1 }]}><Text style={chipTextStyle}>{model}</Text></View> : null}
+    <View style={{ opacity: inactive ? 0.6 : 1 }}>
+      <StatusChip label={status.label} color={inactive ? t.colors.textPrimary : t.colors.successText}
+        tint={status.color} surface={t.colors.background} flush />
+    </View>
     <Text numberOfLines={1} style={{ ...t.foundation.typography.body, flex: 1, minWidth: 0, color: inactive ? t.colors.textSecondary : t.colors.textPrimary }}>
       {tool ? <><Ionicons name="construct-outline" size={t.foundation.typography.body.fontSize} /><Text style={{ fontWeight: '700' }}>{` ${tool[1]}`}</Text>{tool[2] ? ` ${tool[2]}` : ''}</> : activity?.text ?? ''}
     </Text>
