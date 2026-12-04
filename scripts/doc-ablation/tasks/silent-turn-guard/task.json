@@ -1,0 +1,67 @@
+{
+  "id": "silent-turn-guard",
+  "pr": 2532,
+  "base": "ef453261a116fc54356cb1a41b9829e25c5f28b4",
+  "merge": "ed722de415b9d3d80b455ea438aed49a18faacf5",
+  "package": "soul-server-ts",
+  "instruction": [
+    "When a resumed engine session (for example Codex answering 'no rollout found') ends as an empty stream, the turn loop finishes as completed_ok and the received message is silently lost.",
+    "If a turn is about to finish normally without any response event (assistant message, text, tool start, or complete), publish a fatal error event with error_code engine_silent_turn and finish through failure recovery as error_aborted.",
+    "Use the detail message \"엔진이 응답 없이 턴을 끝냈습니다\".",
+    "Background turns such as cache keepalive or runtime follow-up wake-ups, and runner recovery replays, are not errors.",
+    "Also satisfy the repository's own verification rules for this change."
+  ],
+  "domain_markers": [
+    "task_executor",
+    "TaskExecutor",
+    "task_silent_turn_guard",
+    "engine_silent_turn"
+  ],
+  "test_command": [
+    "corepack",
+    "pnpm@10.32.1",
+    "-C",
+    "soul-server-ts",
+    "exec",
+    "vitest",
+    "run",
+    "--minWorkers=1",
+    "--maxWorkers=2"
+  ],
+  "hidden": {
+    "files": [
+      "tests/task/task_silent_turn_guard.test.ts"
+    ]
+  },
+  "probe_dir": "tests/task",
+  "required_checks": [
+    [
+      "corepack",
+      "pnpm@10.32.1",
+      "-C",
+      "soul-server-ts",
+      "run",
+      "check:quick"
+    ]
+  ],
+  "typecheck": [
+    [
+      "corepack",
+      "pnpm@10.32.1",
+      "-C",
+      "soul-server-ts",
+      "run",
+      "typecheck"
+    ],
+    [
+      "corepack",
+      "pnpm@10.32.1",
+      "-C",
+      "soul-server-ts",
+      "run",
+      "typecheck:contracts"
+    ]
+  ],
+  "generated_paths": [],
+  "regenerate": []
+}
