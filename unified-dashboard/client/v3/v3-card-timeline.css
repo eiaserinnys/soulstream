@@ -20,11 +20,11 @@
 .v3-card-session-line[data-running="false"] :is(.v3-card-session-avatar,.v3-card-session-node,.v3-card-session-model,.v3-card-session-status) { opacity: .6; }
 .v3-card-session-avatar { flex: none; background: var(--background); border-radius: var(--radius-pill); }
 .v3-card-session-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.v3-card-session-node, .v3-card-session-model { display: flex; flex: 0 1 auto; min-width: calc(var(--v3-space-8) * 2 + var(--v3-space-2)); overflow: hidden; }
+.v3-card-session-node, .v3-card-session-model { display: flex; flex: none; overflow: hidden; }
 .v3-card-session-node > *, .v3-card-session-model > * { min-width: 0; max-width: 100%; overflow: hidden; }
 .v3-card-session-node .truncate, .v3-card-session-model .truncate { min-width: 0; }
 .v3-card-session-status, .v3-card-session-arrow { flex: none; }
-.v3-card-session-activity { display: flex; align-items: center; gap: var(--v3-space-1); flex: 1 1 0; min-width: calc(var(--v3-space-8) * 4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v3-card-session-activity { display: flex; align-items: center; gap: var(--v3-space-1); flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v3-card-session-activity > :is(svg,strong) { flex: none; }
 .v3-card-session-activity > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v3-card-active-tree, .v3-card-session-branch { min-width: 0; }
@@ -41,7 +41,7 @@
 .pas-rt-progress-entry span { min-width: 0; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
 .pas-rt-progress-entry .pas-rt-progress-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container card-session (width < 40rem) { .v3-card-session-name, .v3-card-session-arrow { display: none; } }
-@container card-session (width < 400px) { .v3-card-session-node, .v3-card-session-model { display: none; } }
+@container card-session (width < 28rem) { .v3-card-session-node, .v3-card-session-model { display: none; } }
 .v3-card-timeline .pas-rt-notes-toggle, .pas-rt-progress-entry { position: relative; }
 .v3-card-timeline .pas-rt-notes-toggle::before, .pas-rt-progress-entry::before { content: ""; position: absolute; top: 50%; width: var(--v3-space-2); height: var(--v3-space-2); border-radius: var(--radius-pill); background: var(--pas-rt-mark, color-mix(in srgb, var(--v3-text-secondary) 55%, transparent)); transform: translateY(-50%); }
 .v3-card-timeline .pas-rt-notes-toggle::before { left: calc(-1 * (var(--v3-space-4) + var(--v3-space-1))); }
