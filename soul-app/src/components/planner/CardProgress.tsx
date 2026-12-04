@@ -31,7 +31,7 @@ function ProgressEntry({ entry, onToggleExpanded }: { entry: CardProgressEntry; 
       {expanded && entry.truncated && <Text style={styles.meta}>{translate('cards:progressTruncated')}</Text>}
       {overflowing && <Pressable testID={`card-progress-toggle-${entry.eventId}`} accessibilityRole="button" accessibilityLabel={label}
         accessibilityState={{ expanded }} aria-expanded={expanded} onPress={() => { onToggleExpanded?.(); setExpanded(value => !value); }}
-        style={expanded ? { minHeight: t.hitTarget.min, minWidth: t.hitTarget.min, alignSelf: 'flex-start', justifyContent: 'center' } : undefined}>
+        style={[styles.timelineFocusRing, expanded && { minHeight: t.hitTarget.min, minWidth: t.hitTarget.min, alignSelf: 'flex-start', justifyContent: 'center' }]}>
         {!expanded && <CardRequestView request={entry.text} numberOfLines={3} />}
         <Text style={styles.meta}>{label}</Text>
       </Pressable>}

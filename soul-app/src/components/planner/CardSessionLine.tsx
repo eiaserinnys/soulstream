@@ -35,7 +35,7 @@ export function CardSessionLine({ session, surfaceColor, onOpenSession }: { sess
   const avatarStyle = { width: t.avatarSize.message, height: t.avatarSize.message, borderRadius: t.foundation.radius.capsule };
   return <Pressable testID={`card-session-line-${session.agentSessionId}`} accessibilityRole="button" accessibilityLabel={translate('cards:openNamedSession', { name })}
     onLayout={event => setWidth(event.nativeEvent.layout.width)} onPress={() => onOpenSession?.(session.agentSessionId)}
-    style={styles.timelineRow}>
+    style={[styles.timelineRow, styles.timelineFocusRing]}>
     <View style={[avatarStyle, { backgroundColor: surfaceColor }]}>
       {avatar.uri ? <RemoteImage source={resolveRemoteImageSource(avatar.uri, serverUrl, jwt)} style={[avatarStyle, dimmed]} />
         : <View style={[avatarStyle, styles.timelineChipSurface, { alignItems: 'center', justifyContent: 'center' }, dimmed]}>

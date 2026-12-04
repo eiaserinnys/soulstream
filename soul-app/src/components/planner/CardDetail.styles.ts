@@ -40,6 +40,7 @@ export function cardDetailStyles(t: DesignTokens) {
     sessions: { gap: t.cardLayout.gap },
     timeline: { gap: s.sm },
     timelineRow: { minHeight: t.hitTarget.min, minWidth: t.hitTarget.min, flexDirection: 'row', alignItems: 'center', gap: s.sm },
+    timelineFocusRing: { borderRadius: t.radius.floor },
     kindRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: s.sm, marginBottom: s.xs },
     kind: { ...type.meta, fontWeight: '700' },
     meta: { ...type.meta, color: t.colors.textSecondary },
