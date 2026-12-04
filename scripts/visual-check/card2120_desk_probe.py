@@ -52,7 +52,7 @@ DIMMED_ARCHIVE = contrast("대상 밖 기존 결함: 보관 행의 흐린 노드
 FOLDED_PROGRESS = ({"rule": "clipped-text", "selector": ".pas-rt-progress-preview",
                     "why": "의도한 접힘: 경과 본문은 세 줄 높이로 감추고 더 보기로 전문을 연다"},)
 CODE_HIGHLIGHT = contrast("대상 밖 기존 결함: packages/soul-ui globals.css의 공용 코드 블록 강조 색(채팅 MarkdownContent와 같은 팔레트)",
-                          '.pas-rt-progress-entry pre[data-slot="codeblock-copy-content"] [class*="hljs-"]')
+                          '.pas-rt-progress-body pre[data-slot="codeblock-copy-content"] [class*="hljs-"]')
 
 
 
@@ -200,37 +200,38 @@ def progress_markdown(page, ctx, expanded):
         "entries": [{"sessionId": "desk-session-2120", "eventId": 1, "startedAt": at, "at": at, "text": text, "truncated": False}]}]}
     page.route("**/api/cards/desk-2120/progress", lambda route: route.fulfill(json=progress))
     open_from_list(page, "desk-2120")
+    group = detail(page).locator(".pas-rt-notes-toggle").first
+    expect(group).to_contain_text("중간 작업")
+    expect(group).to_have_attribute("aria-expanded", "false")
+    group.click()
     entry = detail(page).locator(".pas-rt-progress-entry").first
     expect(entry).to_be_visible()
-    preview = entry.locator('[data-slot="chat-body"]')
-    expect(preview.locator("strong")).to_contain_text("굵은 진행 요약")
-    expect(preview.locator("li")).to_have_count(2)
-    link = preview.get_by_role("link", name="작업 기록")
-    expect(link).to_have_attribute("href", "https://example.com/progress")
-    expect(link).to_have_attribute("target", "_blank")
-    expect(link).to_have_attribute("rel", "noopener noreferrer")
-    expect(preview.locator("code")).to_have_count(2)
-    button = entry.get_by_role("button", name="더 보기", exact=True)
-    expect(button).to_be_visible()
+    expect(entry).to_have_attribute("aria-expanded", "false")
+    preview = entry.locator(".pas-rt-progress-text")
+    expect(preview).to_contain_text("굵은 진행 요약")
+    expect(detail(page).locator(".pas-rt-progress-body")).to_have_count(0)
     bounds = preview.evaluate("""element => {
       const style = getComputedStyle(element);
-      const comment = [...document.querySelectorAll('.v3-card-timeline [data-slot="chat-body"]')]
-        .find(node => !node.closest('.pas-rt-progress-entry'));
-      const other = getComputedStyle(comment);
-      return {height:element.clientHeight, total:element.scrollHeight, line:parseFloat(style.lineHeight),
-        font:style.fontSize, commentFont:other.fontSize, commentLine:parseFloat(other.lineHeight),
-        overflow:style.overflow, list:getComputedStyle(element.querySelector('li')).display};
+      return {width:element.clientWidth, overflow:style.overflow, whiteSpace:style.whiteSpace, textOverflow:style.textOverflow};
     }""")
-    assert bounds["total"] > bounds["height"] and bounds["height"] <= bounds["line"] * 3 + 1 and bounds["overflow"] == "hidden" and bounds["list"] == "list-item", bounds
-    assert bounds["font"] == bounds["commentFont"] and bounds["line"] == bounds["commentLine"], bounds
+    assert bounds["width"] > 0 and bounds["overflow"] == "hidden" and bounds["whiteSpace"] == "nowrap" and bounds["textOverflow"] == "ellipsis", bounds
     revealed = None
     if expanded:
-        button.click()
-        expect(entry.get_by_role("button", name="접기", exact=True)).to_be_visible()
-        opened = preview.evaluate("""element => ({height:element.clientHeight, total:element.scrollHeight,
+        entry.click()
+        expect(entry).to_have_attribute("aria-expanded", "true")
+        body = detail(page).locator('.pas-rt-progress-body[data-slot="chat-body"]').first
+        expect(body).to_be_visible()
+        expect(body.locator("strong")).to_contain_text("굵은 진행 요약")
+        expect(body.locator("li")).to_have_count(2)
+        link = body.get_by_role("link", name="작업 기록")
+        expect(link).to_have_attribute("href", "https://example.com/progress")
+        expect(link).to_have_attribute("target", "_blank")
+        expect(link).to_have_attribute("rel", "noopener noreferrer")
+        expect(body.locator("code")).to_have_count(2)
+        opened = body.evaluate("""element => ({height:element.clientHeight, total:element.scrollHeight,
           maxHeight:getComputedStyle(element).maxHeight, overflow:getComputedStyle(element).overflow})""")
         assert opened["maxHeight"] == "none" and opened["overflow"] == "visible", opened
-        expect(preview.locator("pre")).to_be_visible()
+        expect(body.locator("pre")).to_be_visible()
         revealed = detail(page).evaluate("""element => {
           const scroll = element.querySelector('.v3-card-panel-scroll');
           scroll.scrollTop = scroll.scrollHeight;

@@ -150,7 +150,7 @@ class DeskFake(CardsFake):
             return route.continue_()
         if path == "/api/attachments/poster-failure/content":
             return route.fulfill(body=b"not an image", content_type="image/png")
-        if path.startswith("/api/attachments/") and path.endswith("/content"):
+        if path.startswith("/api/attachments/") and path.endswith(("/content", "/playback")):
             if "결과.txt" in path:
                 return route.fulfill(body="확인한 결과", content_type="text/plain")
             return route.fulfill(body=(ROOT / "orch-server-ts/tests/fixtures/attachments/sample-clip.mp4").read_bytes(), content_type="video/mp4")
