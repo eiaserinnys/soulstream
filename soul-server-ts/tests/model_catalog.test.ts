@@ -409,6 +409,7 @@ it("advertises the Antigravity usage provider for all four account presets", () 
 
 describe("model preset trusted execution", () => {
   const trustedPresetIds = [
+    "claude-sonnet-trusted",
     "claude-opus",
     "claude-opus-lean",
     "claude-fable",
@@ -423,7 +424,7 @@ describe("model preset trusted execution", () => {
     "gemini-4-neon",
   ];
 
-  it("marks exactly the twelve trusted presets in the repository catalog", () => {
+  it("marks exactly the thirteen trusted presets in the repository catalog", () => {
     const catalog = openRepositoryCatalog();
     expect(
       catalog.list()
