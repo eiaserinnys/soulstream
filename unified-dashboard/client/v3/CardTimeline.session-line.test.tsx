@@ -74,3 +74,33 @@ it.each([5, 4])("shows the most recent activities in a final group of %i", async
   }
  } finally { await act(() => root.unmount()); host.remove(); }
 });
+
+it("shows the latest progress before later milestones without opening a group", async () => {
+ (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+ const card = { id:"c", title:"제목", request:"요청", createdAt:"2026-01-01T00:00:00Z", items:[] } as unknown as CardRow;
+ const milestone = { id:"m0", text:"시작", at:"2026-01-01T00:01:00Z" };
+ const entry = { sessionId:"s", eventId:1, startedAt:milestone.at, at:"2026-01-01T00:02:00Z", text:"최근 경과 본문", truncated:false };
+ const nowHistory = [milestone,...Array.from({length:5},(_,i)=>({id:`m${i+1}`,text:`나중 ${i+1}`,at:`2026-01-01T00:0${i+3}:00Z`}))];
+ const detail = {card,sessions:[],reports:[],questions:[],comments:[],nowHistory,progress:{cardId:"c",sessionIds:["s"],bundles:[{milestone,entries:[entry]}]}} as unknown as CardDetail;
+ const host=document.createElement("div"); document.body.append(host); const root=createRoot(host);
+ try {
+  await act(()=>root.render(<CardTimeline card={card} detail={detail} portraitUrl={null}/>));
+  expect(host.querySelector(".pas-rt-progress-body")?.textContent).toContain("최근 경과 본문");
+  expect(host.querySelector(".pas-rt-progress-body")?.closest('[aria-expanded="false"]')).toBeNull();
+ } finally { await act(()=>root.unmount()); host.remove(); }
+});
+
+it("shows the Markdown body when intermediate work is opened", async () => {
+ (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+ const card = {id:"c",title:"제목",request:"요청",createdAt:"2026-01-01T00:00:00Z",items:[]} as unknown as CardRow;
+ const milestone = {id:"m",text:"중간 상태",at:"2026-01-01T00:01:00Z"};
+ const entry = {sessionId:"s",eventId:1,startedAt:milestone.at,at:"2026-01-01T00:02:00Z",text:"**묶음 안 경과**",truncated:false};
+ const detail = {card,sessions:[],reports:[],questions:[],nowHistory:[milestone],comments:[{id:"comment",body:"뒤 커멘트",authorKind:"user",kind:"comment",createdAt:"2026-01-01T00:03:00Z"}],progress:{cardId:"c",sessionIds:["s"],bundles:[{milestone,entries:[entry]}]}} as unknown as CardDetail;
+ const host=document.createElement("div"); document.body.append(host); const root=createRoot(host);
+ try {
+  await act(()=>root.render(<CardTimeline card={card} detail={detail} portraitUrl={null}/>));
+  const toggle=[...host.querySelectorAll("button")].find(button=>button.textContent?.includes("중간 작업 2건"))!;
+  await act(()=>toggle.click());
+  expect(host.querySelector(".pas-rt-progress-body strong")?.textContent).toBe("묶음 안 경과");
+ } finally { await act(()=>root.unmount()); host.remove(); }
+});

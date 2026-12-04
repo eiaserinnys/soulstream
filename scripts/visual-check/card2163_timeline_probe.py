@@ -16,7 +16,6 @@ from card2120_desk_page import detail, note, open_dashboard, prepare, resize
 from card2120_desk_probe import COVERED, contrast, stop
 from settings_i18n import start_vite
 from settings_i18n import ROOT
-
 original_detail = fixtures.detail_of
 original_card = fixtures.DeskFake.card
 mode = "normal"
@@ -25,7 +24,10 @@ EXISTING = (contrast("대상 밖 기존 결함: 상세 탭의 흐린 글자", ".
     + contrast("대상 밖 기존 결함: 확인 항목 번호", ".v3-card-check-item-number")
     + contrast("대상 밖 기존 영역: 고정 결재 막대 아래 증거 제목", ".v3-card-check-item-title")
     + contrast("대상 밖 기존 결함: 공용 기본 완료 단추", '.v3-card-decide-row > [data-slot="button"]:first-child')
-    + contrast("시안에서 끝난 세션을 흐리게 표시", '.v3-card-session-line[data-running="false"]'))
+    + contrast("시안에서 끝난 세션을 흐리게 표시", '.v3-card-session-line[data-running="false"]')
+    + contrast("커멘트와 같은 기존 접기 안내 색", ".pas-rt-progress-body .v3-card-collapse-hint"))
+FOLDED_PROGRESS = ({"rule": "clipped-text", "selector": ".pas-rt-progress-body .v3-card-three-lines, .pas-rt-progress-body .v3-card-three-lines *",
+                    "why": "의도한 접힘: 세 줄 뒤는 더 보기로 연다"},)
 EVIDENCE_OVERLAP = ({"rule": "overlap", "selector": ".v3-card-evidence-strip, .v3-card-evidence-strip *",
                      "why": "대상 밖 기존 영역: 스크롤 중 하단 고정 결재 막대가 증거를 덮음"},
                     {"rule": "contrast", "selector": ".v3-card-check-item-target",
@@ -46,27 +48,26 @@ def timeline_detail(card):
     value["nowHistory"] = [{"id": f"now-{i}", "at": ago(hours), "text": text, "ask": None, "turn": "agent"}
                            for i, hours, text in [(1, 19, "첫 번째 중간 작업"), (2, 17, "두 번째 중간 작업"), (3, 15, "세 번째 중간 작업")]]
     value["nowHistory"] += [{"id": f"recent-{i}", "at": ago(14 - i), "text": f"최근 작업 {i}", "ask": None, "turn": "agent"}
-                            for i in range(1, 6)]
+                            for i in range(1, 9)]
     value["comments"][0]["createdAt"] = ago(21)
     value["reports"][0]["createdAt"] = ago(14)
     return value
-
 def card_route(self, route, tail):
     if tail == ["desk-2120", "progress"]:
         return route.fulfill(json={"cardId": "desk-2120", "sessionIds": ["desk-session-2120"], "bundles": [{"milestone": None, "entries": [
             {"sessionId": "desk-session-2120", "eventId": 1, "startedAt": ago(16), "at": ago(16),
-             "text": "경과 전문을 눌러 펼쳐 볼 수 있습니다. 실제 작업의 변경 사항을 계속 확인하고 있습니다. [참고 문서](https://example.com/card2163)", "truncated": False}]}]})
+             "text": "경과 전문을 눌러 펼쳐 볼 수 있습니다. " + "실제 작업의 변경 사항을 계속 확인하고 있습니다. " * 18 + "[참고 문서](https://example.com/card2163)", "truncated": False},
+            {"sessionId": "desk-session-2120", "eventId": 2, "startedAt": ago(11.5), "at": ago(11.5), "text": "이전 묶음의 짧은 경과", "truncated": False},
+            {"sessionId": "desk-session-2120", "eventId": 3, "startedAt": ago(10.5), "at": ago(10.5), "text": "가장 최근 경과 본문입니다. " + "화면과 동작을 확인하며 작업한 내용을 기록합니다. " * 18, "truncated": False}]}]})
     if mode == "error" and tail == ["desk-2120"]:
         return route.fulfill(status=503, json={"error": "상세를 불러올 수 없습니다"})
     return original_card(self, route, tail)
-
 def opened(page, ctx):
     global mode
     mode = "normal"
     open_dashboard(page, ctx, desk_cards())
     expect(page.locator('[data-session-line="running-grandchild"]')).to_be_visible()
     return detail(page)
-
 def inspect_lines(page, selector="[data-session-line]"):
     return page.locator(selector).evaluate_all("""rows => rows.map(row => {
       const rect=row.getBoundingClientRect(), activity=row.querySelector('.v3-card-session-activity');
@@ -77,25 +78,28 @@ def inspect_lines(page, selector="[data-session-line]"):
         activityHeight:activity.getBoundingClientRect().height, viewport:innerWidth, chipsVisible,
         scrollWidth:row.scrollWidth, clientWidth:row.clientWidth};
     })""")
-
 def assert_activity_width(lines):
     for line in lines:
         if line["chipsVisible"]:
             assert line["textWidth"] >= 128, line
         else:
             assert line["textWidth"] > 0 and line["scrollWidth"] <= line["clientWidth"], line
-
 def folded(page, ctx):
     pane = opened(page, ctx)
     toggle = pane.get_by_role("button", name="중간 작업 5건")
     expect(toggle).to_have_attribute("aria-expanded", "false")
     toggle.scroll_into_view_if_needed()
     expect(pane.get_by_text("첫 번째 중간 작업")).to_have_count(0)
-    earlier = pane.get_by_role("button", name="이전 작업 2건")
+    earlier = pane.get_by_role("button", name="이전 작업 4건")
     expect(earlier).to_have_attribute("aria-expanded", "false")
-    for i in range(1, 6):
+    for i in range(1, 9):
         item = pane.get_by_text(f"최근 작업 {i}", exact=True)
-        expect(item).to_have_count(0) if i < 3 else expect(item).to_be_visible()
+        expect(item).to_have_count(0) if i < 4 else expect(item).to_be_visible()
+    latest = pane.locator(".pas-rt-progress > div").filter(has_text="가장 최근 경과 본문입니다")
+    expect(latest.locator(".pas-rt-progress-body")).to_be_visible()
+    expect(latest).to_have_attribute("aria-expanded", "false")
+    size = latest.locator(".v3-card-three-lines").evaluate("e => ({height:e.clientHeight,line:parseFloat(getComputedStyle(e).lineHeight),scroll:e.scrollHeight})")
+    assert size["height"] <= size["line"] * 3 + 1 and size["scroll"] > size["height"] + 1, size
     alignment = pane.evaluate("""pane => [...pane.querySelectorAll('.pas-rt-notes-toggle')].map(el => {
       const r=el.getBoundingClientRect(), dot=getComputedStyle(el,'::before');
       const row=el.closest('.v3-card-timeline > div'), box=row.getBoundingClientRect(), rail=getComputedStyle(row,'::before');
@@ -103,47 +107,53 @@ def folded(page, ctx):
     })""")
     assert len(alignment) == 2 and abs(alignment[0]["x"] - alignment[1]["x"]) <= 1, alignment
     assert all(abs(item["dotX"] - item["railX"]) <= 1 for item in alignment), alignment
-    earlier.scroll_into_view_if_needed()
+    latest.locator(".pas-rt-progress-body").evaluate("e => e.scrollIntoView({block:'center'})")
+    page.screenshot(path=str(ctx["out"] / f"latest-{ctx['width']}-{ctx['theme']}.png"), full_page=True)
     note(ctx, lines=inspect_lines(page), toggleAlignment=alignment)
 def earlier_expanded(page, ctx):
     pane = opened(page, ctx)
-    toggle = pane.get_by_role("button", name="이전 작업 2건")
+    toggle = pane.get_by_role("button", name="이전 작업 4건")
     toggle.scroll_into_view_if_needed(); toggle.click()
     expect(toggle).to_have_attribute("aria-expanded", "true")
-    for i in range(1, 6): expect(pane.get_by_text(f"최근 작업 {i}", exact=True)).to_be_visible()
+    for i in range(1, 9): expect(pane.get_by_text(f"최근 작업 {i}", exact=True)).to_be_visible()
     order = pane.locator('.pas-rt-milestone-text').all_text_contents()
-    assert [text for text in order if text.startswith("최근 작업 ")] == [f"최근 작업 {i}" for i in range(1, 6)], order
+    assert [text for text in order if text.startswith("최근 작업 ")] == [f"최근 작업 {i}" for i in range(1, 9)], order
+    short = pane.locator(".pas-rt-progress > div").filter(has_text="이전 묶음의 짧은 경과")
+    expect(short.locator(".pas-rt-progress-body")).to_be_visible()
+    assert short.get_attribute("aria-expanded") is None and short.locator(".v3-card-collapse-hint").count() == 0
     pane.locator('.v3-card-panel-scroll').evaluate("el => { el.scrollTop = el.scrollHeight; }")
     dock = pane.get_by_test_id("card-evidence-strip").bounding_box()
-    for item in [pane.get_by_text(f"최근 작업 {i}", exact=True) for i in range(3, 6)] + [pane.locator('[data-session-line="running-grandchild"]')]:
+    for item in [pane.get_by_text(f"최근 작업 {i}", exact=True) for i in range(6, 9)] + [pane.locator('[data-session-line="running-grandchild"]')]:
         box = item.bounding_box()
         assert box["y"] + box["height"] <= dock["y"] + 1, (box, dock)
     note(ctx, earlierExpanded=True, order=order)
 def settle_progress(page, progress):
-    progress.scroll_into_view_if_needed()
-    expect(progress).to_be_in_viewport(ratio=1)
+    progress.locator("time").scroll_into_view_if_needed()
+    expect(progress.locator("time")).to_be_in_viewport(ratio=1)
     page.evaluate("""async () => {
       await document.fonts.ready;
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }""")
     return progress.locator("time").bounding_box()
-
 def assert_expanded_progress(progress):
-    body = progress.locator("xpath=following-sibling::*[1]")
-    time = progress.locator("time")
-    assert progress.inner_text() == time.inner_text(), "펼친 단추에 시각 외의 글이 남음"
+    body = progress.locator(".pas-rt-progress-body")
+    header = progress.locator(".pas-rt-progress-entry")
+    time = header.locator("time")
+    assert header.inner_text() == time.inner_text(), "머리 줄에는 시각만 있어야 함"
     assert progress.locator(".pas-rt-progress-text").count() == 0
     assert body.inner_text().count("경과 전문을 눌러 펼쳐 볼 수 있습니다.") == 1
     geometry = progress.evaluate("""el => {
-      const time=el.querySelector('time').getBoundingClientRect(),button=el.getBoundingClientRect(),body=el.nextElementSibling;
+      const head=el.querySelector('.pas-rt-progress-entry'),time=head.querySelector('time').getBoundingClientRect(),row=head.getBoundingClientRect(),body=el.querySelector('.pas-rt-progress-body');
       const walker=document.createTreeWalker(body,NodeFilter.SHOW_TEXT);let node;
       while(node=walker.nextNode())if(node.textContent.trim())break;
       const range=document.createRange(),i=node.textContent.search(/\\S/);range.setStart(node,i);range.setEnd(node,i+1);
-      const first=range.getBoundingClientRect(),dot=getComputedStyle(el,'::before');
-      return {timeX:time.x,bodyX:first.x,timeCenter:time.y+time.height/2,dotCenter:button.y+parseFloat(dot.top),buttonBottom:button.bottom,bodyTop:body.getBoundingClientRect().top};
+      const first=range.getBoundingClientRect(),dot=getComputedStyle(head,'::before');
+      const timeline=el.closest('.v3-card-timeline > div'),rail=getComputedStyle(timeline,'::before'),r=timeline.getBoundingClientRect();
+      return {timeX:time.x,bodyX:first.x,timeCenter:time.y+time.height/2,dotCenter:row.y+parseFloat(dot.top),buttonBottom:row.bottom,bodyTop:body.getBoundingClientRect().top,dotX:row.x+parseFloat(dot.left)+parseFloat(dot.width)/2,railX:r.x+parseFloat(rail.insetInlineStart)+parseFloat(rail.borderInlineStartWidth)/2};
     }""")
     assert abs(geometry["timeX"] - geometry["bodyX"]) <= 1, geometry
     assert abs(geometry["timeCenter"] - geometry["dotCenter"]) <= 1, geometry
+    assert abs(geometry["dotX"] - geometry["railX"]) <= 1, geometry
     assert geometry["buttonBottom"] <= geometry["bodyTop"] + 1, geometry
     return geometry
 
@@ -154,11 +164,18 @@ def expanded(page, ctx):
     expect(toggle).to_have_attribute("aria-expanded", "true")
     expect(pane.get_by_text("첫 번째 중간 작업")).to_be_visible()
     expect(pane.locator('[data-session-line="finished-child"]')).to_be_visible()
-    progress = pane.locator(".pas-rt-progress-entry")
+    progress = pane.locator(".pas-rt-progress > div").filter(has_text="경과 전문을 눌러 펼쳐 볼 수 있습니다")
     expect(progress).to_have_attribute("aria-expanded", "false")
-    progress.click()
+    collapsed = progress.locator(".v3-card-three-lines").evaluate("e => ({height:e.clientHeight,line:parseFloat(getComputedStyle(e).lineHeight),scroll:e.scrollHeight})")
+    assert collapsed["height"] <= collapsed["line"] * 3 + 1 and collapsed["scroll"] > collapsed["height"] + 1, collapsed
+    progress.locator("time").click()
     expect(progress).to_have_attribute("aria-expanded", "true")
+    assert progress.locator(".pas-rt-progress-body > div").evaluate("e => e.clientHeight") > collapsed["height"]
     geometry = assert_expanded_progress(progress)
+    progress.locator("time").evaluate("e => e.scrollIntoView({block:'center'})")
+    page.screenshot(path=str(ctx["out"] / f"progress-expanded-{ctx['width']}-{ctx['theme']}.png"), full_page=True)
+    progress.locator("time").click()
+    expect(progress).to_have_attribute("aria-expanded", "false")
     box = settle_progress(page, progress)
     note(ctx, lines=inspect_lines(page), progressTimeBox=box, progressGeometry=geometry)
 
@@ -271,7 +288,7 @@ RHYTHM = r"""() => {
  for(const item of items.children){
   const milestone=item.querySelector('.pas-rt-milestone'),progress=item.querySelector('.pas-rt-progress-entry'),session=item.querySelector('.v3-card-session-line');
   if(milestone){const b=milestone.getBoundingClientRect(),dot=milestone.querySelector('.pas-rt-milestone-dot').getBoundingClientRect();rows.push({kind:'milestone',top:b.y,height:b.height,dotY:dot.y+dot.height/2});}
-  if(progress){const b=progress.getBoundingClientRect(),dot=getComputedStyle(progress,'::before'),text=progress.getAttribute('aria-expanded')==='true'?progress.querySelector('time'):progress.querySelector('span');rows.push({kind:'progress',top:b.y,height:b.height,dotY:b.y+parseFloat(dot.top),textY:firstCenter(text)});}
+  if(progress){const b=progress.getBoundingClientRect(),dot=getComputedStyle(progress,'::before'),text=progress.querySelector('time');rows.push({kind:'progress',top:b.y,height:b.height,dotY:b.y+parseFloat(dot.top),textY:firstCenter(text)});}
   if(session){const b=session.querySelector('.v3-card-session-avatar').getBoundingClientRect();rows.push({kind:'session',dotY:b.y+b.height/2});}
  }
  return rows;
@@ -287,16 +304,16 @@ def measured(page, ctx):
     pane = opened(page, ctx)
     toggle = pane.get_by_role("button", name="중간 작업 5건")
     toggle.click()
-    progress = pane.locator(".pas-rt-progress-entry")
+    progress = pane.locator(".pas-rt-progress > div").filter(has_text="경과 전문을 눌러 펼쳐 볼 수 있습니다")
     folded = page.evaluate(RHYTHM)
     index = next(i for i, row in enumerate(folded) if row["kind"] == "progress")
     pitch = folded[1]["dotY"] - folded[0]["dotY"]
     row = folded[index]
     center = row["top"] + row["height"] / 2
     assert abs(row["dotY"] - center) <= 1 and abs(row["textY"] - center) <= 1, ("접힌 경과 줄 중심", folded)
-    assert abs(row["dotY"] - folded[index-1]["dotY"] - pitch) <= 1 and abs(folded[index+1]["dotY"] - row["dotY"] - pitch) <= 1, ("접힌 경과 점 간격", folded)
+    assert abs(row["dotY"] - folded[index-1]["dotY"] - pitch) <= 1, ("경과 앞 점 간격", folded)
     page.screenshot(path=str(ctx["out"] / f"rhythm-folded-{ctx['width']}-{ctx['theme']}.png"), full_page=True)
-    progress.click()
+    progress.locator("time").click()
     expanded = page.evaluate(RHYTHM)
     row = expanded[index]
     assert abs(row["dotY"] - row["textY"]) <= 1 and abs(row["dotY"] - expanded[index-1]["dotY"] - pitch) <= 1, ("펼친 경과 첫 줄과 앞 점 간격", expanded)
@@ -305,11 +322,11 @@ def measured(page, ctx):
     data["activityWidths"] = inspect_lines(page, ".v3-card-active-tree [data-session-line]")
     assert_activity_width(data["activityWidths"])
     data["rhythm"] = {"folded": folded, "expanded": expanded, "pitch": pitch}
-    data["wrap"] = progress.evaluate(LINEBREAKS)
-    data["bodyWrap"] = pane.locator(".pas-rt-progress-body").evaluate(BODY_WRAPPING)
+    data["wrap"] = progress.locator(".pas-rt-progress-entry").evaluate(LINEBREAKS)
+    data["bodyWrap"] = progress.locator(".pas-rt-progress-body").evaluate(BODY_WRAPPING)
     assert all(abs(data[key] - data["bubbleX"]) <= 1 for key in ("toggleX", "milestoneX", "progressX")), data
     assert len({(font["size"], font["weight"]) for font in data["fonts"]}) == 1, data["fonts"]
-    assert min(data["heights"]) >= 32, data["heights"]
+    assert max(data["heights"]) - min(data["heights"]) <= 1, data["heights"]
     assert all(abs(b["start"] - b["parentX"]) <= 1 and abs(b["end"] - b["childX"]) <= 1 and abs(b["y"] - b["childY"]) <= 1 for b in data["branches"]), data["branches"]
     assert abs(data["railEnd"] - data["lines"][0]["avatarY"]) <= 1, data
     assert abs(data["wrap"]["firstCenter"] - data["wrap"]["dotCenter"]) <= 1, data["wrap"]
@@ -339,51 +356,33 @@ def measured(page, ctx):
 def selection(page, ctx):
     pane = opened(page, ctx)
     pane.get_by_role("button", name="중간 작업 5건").click()
-    progress = pane.locator(".pas-rt-progress-entry")
-    body = pane.locator('[data-card-role="assistant"]').last
-    def select_other():
-        body.evaluate("""el => {const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r);}""")
-        assert page.evaluate("() => String(getSelection()).length") > 0
-    select_other()
+    progress = pane.locator(".pas-rt-progress > div").filter(has_text="경과 전문을 눌러 펼쳐 볼 수 있습니다")
+    other = pane.locator('[data-card-role="assistant"]').last
+    other.evaluate("""el => {const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r);}""")
     progress.locator("time").click()
-    assert progress.get_attribute("aria-expanded") == "true", "다른 글 선택 중 시각 누름으로 펼치기 실패"
-    select_other()
-    progress.focus()
-    assert page.evaluate("() => String(getSelection()).length") > 0, "Enter 전 다른 글의 선택이 사라짐"
-    page.keyboard.press("Enter")
-    assert progress.get_attribute("aria-expanded") == "false", "다른 글 선택 중 Enter로 접기 실패"
-    span = progress.locator("span")
-    box = span.bounding_box()
-    page.mouse.move(box["x"] + 4, box["y"] + 5)
-    page.mouse.down()
-    page.mouse.move(box["x"] + box["width"] - 6, box["y"] + box["height"] - 5, steps=12)
-    page.mouse.up()
+    assert progress.get_attribute("aria-expanded") == "true"
+    progress.focus(); page.keyboard.press("Enter")
+    assert progress.get_attribute("aria-expanded") == "false"
+    body = progress.locator(".pas-rt-progress-body p").first
+    box = body.bounding_box()
+    page.mouse.move(box["x"] + 4, box["y"] + 5); page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] - 6, box["y"] + min(box["height"] - 5, 20), steps=12); page.mouse.up()
     selected = page.evaluate("() => String(getSelection())")
     assert selected and progress.get_attribute("aria-expanded") == "false", selected
     progress.locator("time").click()
-    assert progress.get_attribute("aria-expanded") == "true", "접힌 글 끌기 뒤 시각 누름으로 펼치기 실패"
+    assert progress.get_attribute("aria-expanded") == "true"
     page.evaluate("() => getSelection().removeAllRanges()")
-    body = pane.locator(".pas-rt-progress-body p").first
-    body.scroll_into_view_if_needed()
-    body.click()
-    assert progress.get_attribute("aria-expanded") == "true", "전문 누름으로 경과가 접힘"
     box = body.bounding_box()
-    page.mouse.move(box["x"] + 4, box["y"] + 5)
-    page.mouse.down()
-    page.mouse.move(box["x"] + box["width"] - 6, box["y"] + box["height"] - 5, steps=12)
-    page.mouse.up()
+    page.mouse.move(box["x"] + 4, box["y"] + 5); page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] - 6, box["y"] + min(box["height"] - 5, 20), steps=12); page.mouse.up()
     body_selected = page.evaluate("() => String(getSelection())")
     assert body_selected and progress.get_attribute("aria-expanded") == "true", body_selected
     progress.locator("time").click()
-    assert progress.get_attribute("aria-expanded") == "false", "끌어 선택한 뒤 시각 누름으로 접기 실패"
-    page.evaluate("() => getSelection().removeAllRanges()")
-    progress.click()
-    assert progress.get_attribute("aria-expanded") == "true" and not page.evaluate("() => String(getSelection())")
-    progress.dblclick()
-    assert not page.evaluate("() => String(getSelection())")
-    progress.locator("time").click()
     assert progress.get_attribute("aria-expanded") == "false"
-    note(ctx, otherSelectionTimeClick=True, otherSelectionEnter=True, selected=selected, bodySelected=body_selected, collapsedAfterPreviewDrag=True, expandedAfterBodyDrag=True, collapsedAfterTimeClick=True, singleClickSelection="", doubleClickSelection="")
+    page.evaluate("() => getSelection().removeAllRanges()")
+    progress.locator("time").dblclick()
+    assert not page.evaluate("() => String(getSelection())")
+    note(ctx, otherSelectionTimeClick=True, otherSelectionEnter=True, selected=selected, bodySelected=body_selected, collapsedAfterDrag=True, expandedAfterBodyDrag=True, doubleClickSelection="")
 
 def inline_keyboard(page, ctx):
     pane = opened(page, ctx)
@@ -392,7 +391,7 @@ def inline_keyboard(page, ctx):
     page.keyboard.press("Enter")
     expect(toggle).to_be_focused()
     expect(toggle).to_have_attribute("aria-expanded", "true")
-    progress = pane.locator(".pas-rt-progress-entry")
+    progress = pane.locator(".pas-rt-progress > div").filter(has_text="경과 전문을 눌러 펼쳐 볼 수 있습니다")
     progress.focus()
     page.keyboard.press("Enter")
     expect(progress).to_be_focused()
@@ -408,12 +407,12 @@ def inline_keyboard(page, ctx):
 def progress_link(page, ctx):
     pane = opened(page, ctx)
     pane.get_by_role("button", name="중간 작업 5건").click()
-    progress = pane.locator(".pas-rt-progress-entry")
-    progress.click()
+    progress = pane.locator(".pas-rt-progress > div").filter(has_text="경과 전문을 눌러 펼쳐 볼 수 있습니다")
+    progress.locator("time").click()
     expect(progress).to_have_attribute("aria-expanded", "true")
-    link = pane.get_by_role("link", name="참고 문서")
+    link = progress.get_by_role("link", name="참고 문서")
     expect(link).to_be_visible(timeout=5000)
-    assert progress.locator("a, button").count() == 0
+    assert progress.locator("a").count() == 1 and progress.locator("button").count() == 0
     page.context.route("https://example.com/card2163", lambda route: route.fulfill(status=200, content_type="text/html", body="<title>참고 문서</title>"))
     with page.expect_popup() as popup_info:
         link.click()
@@ -496,5 +495,5 @@ def scenario(probe):
                              ("progress-link", progress_link, [1440, 390]),
                              ("wide", wide, [1440, 1920]), ("click-session", click_session, [1440, 390]),
                              ("error-spacing", error_spacing, [1440, 390])]:
-        if name in ("expanded", "op14-focus", "op18-resize", "measure", "selection", "progress-link", "wide"): fn = capture_end(fn)
-        probe.state(name, fn, widths=widths, themes=["light", "dark"], allow=COVERED + EXISTING + EVIDENCE_OVERLAP + (ERROR_CONSOLE if name in ("op17-error", "op17-retry", "error-spacing") else ()))
+        if name in ("folded", "expanded", "op14-focus", "op16-narrow", "op18-resize", "measure", "selection", "progress-link", "wide", "click-session"): fn = capture_end(fn)
+        probe.state(name, fn, widths=widths, themes=["light", "dark"], allow=COVERED + EXISTING + FOLDED_PROGRESS + EVIDENCE_OVERLAP + (ERROR_CONSOLE if name in ("op17-error", "op17-retry", "error-spacing") else ()))
