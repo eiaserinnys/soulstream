@@ -30,7 +30,7 @@ export function ReviewCardDesk() {
     return { ...base, setCardStatus: async (_id: string, next: CardStatus) => { card = { ...card, status: next, version: card.version + 1 }; return { folderId: card.folderId, card }; },
       updateCard: async (_id: string, patch: CardPatch) => { card = { ...card, ...patch, version: card.version + 1 }; return { folderId: card.folderId, card }; },
       answerCardQuestion: async () => { open = false; return { folderId: card.folderId, card }; },
-      getCardProgress: async id => historySample ? card2163Progress(id) : base.getCardProgress(id),
+      getCardProgress: async (id: string) => historySample ? card2163Progress(id) : base.getCardProgress(id),
       getCard: async () => historySample ? card2163Detail(card) : ({ card, reports: [], comments: [], sessions: scene === 'running' ? [{ agentSessionId: 'desk-session', status: 'running', displayName: '담당 세션', createdAt: '', updatedAt: '' }] : [], questions: open ? [{ id: 'desk-question', cardId: card.id, sessionId: 's1', title: '검수 화면 표시 순서', text: '검수 화면의 표시 순서를 웹과 같은 구성으로 적용할까요?', options: ['같은 순서로 적용', '추가 검토'], optionDetails: [{ label: '같은 순서로 적용', recommended: true }, { label: '추가 검토' }], answer: null, askedAt: '2026-12-03T10:00:00Z' }] : [] }) };
   }, [scene]);
   return <View style={{ flex: 1, gap: t.uiSpacing.sm }}>

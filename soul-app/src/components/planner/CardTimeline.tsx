@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, TouchableWithoutFeedback, Text, View } from 'react-native';
+import { Pressable, StyleSheet, TouchableWithoutFeedback, Text, View } from 'react-native';
 import type { CardComment, CardDetail, CardQuestion, CardReport } from '../../api/cardTypes';
 import type { CardAttachment } from '../../../../packages/wire-schema/src/card_attachments';
 import type { Session, SessionEvent } from '../../api/types';
@@ -109,11 +109,11 @@ export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseA
   const grouped = groupTimelineWork(expanded, activeIds);
   return <View testID="card-timeline" style={styles.timeline} onLayout={event => onTimelineLayout?.(event.nativeEvent.layout.y)}>
     <View style={{ gap: t.uiSpacing.sm }}>
-      <View pointerEvents="none" testID="card-timeline-rail" style={{ position: 'absolute', left: t.avatarSize.message / 2, top: 0, bottom: tree.length ? -t.uiSpacing.sm - t.avatarSize.message / 2 : 0, width: 1, backgroundColor: t.colors.textMuted }} />
+      <View pointerEvents="none" testID="card-timeline-rail" style={{ position: 'absolute', left: t.avatarSize.message / 2, top: 0, bottom: tree.length ? -t.uiSpacing.sm - t.hitTarget.min / 2 : 0, width: 1, backgroundColor: t.colors.textMuted }} />
       {grouped.map(item => item.kind === 'work-group' ? <CardWorkGroup key={item.id} count={item.items.length} onToggleExpanded={onToggleExpanded}>{item.items.map(child => <React.Fragment key={child.id}>{renderThreadItem(child)}</React.Fragment>)}</CardWorkGroup> : <React.Fragment key={item.id}>{renderThreadItem(item)}</React.Fragment>)}
     </View>
     {tree.map(({ session, depth }) => <View key={session.sessionId} testID={`card-active-session-${session.sessionId}`} style={{ marginLeft: depth * (t.avatarSize.message + t.uiSpacing.sm) }}>
-      {depth > 0 ? <View pointerEvents="none" style={{ position: 'absolute', left: -t.avatarSize.message / 2 - t.uiSpacing.sm, top: -t.uiSpacing.sm, width: t.avatarSize.message / 2 + t.uiSpacing.sm, height: t.avatarSize.message / 2 + t.uiSpacing.sm, borderLeftWidth: 1, borderBottomWidth: 1, borderColor: t.colors.textMuted }} /> : null}
+      {depth > 0 ? <View pointerEvents="none" style={{ position: 'absolute', left: -t.avatarSize.message / 2 - t.uiSpacing.sm, top: -t.uiSpacing.sm - t.hitTarget.min / 2, width: t.avatarSize.message / 2 + t.uiSpacing.sm, height: t.hitTarget.min + t.uiSpacing.sm, borderLeftWidth: 1, borderBottomWidth: 1, borderColor: t.colors.textMuted }} /> : null}
       <CardSessionLine session={session} onOpenSession={onOpenSession} />
     </View>)}
   </View>;
@@ -125,8 +125,9 @@ function CardWorkGroup({ count, children, onToggleExpanded }: { count: number; c
   const { t: translate } = useTranslation();
   const [open, setOpen] = useState(false);
   const label = translate('cards:intermediateWorkCount', { count });
+  const styles = useMemo(() => StyleSheet.create({ row: { minHeight: t.hitTarget.min, minWidth: t.hitTarget.min, flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm } }), [t]);
   return <View style={{ gap: t.uiSpacing.sm }}>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} onPress={() => { onToggleExpanded?.(); setOpen(value => !value); }} style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} aria-expanded={open} onPress={() => { onToggleExpanded?.(); setOpen(value => !value); }} style={styles.row}>
       <View style={{ width: t.avatarSize.message, alignItems: 'center' }}><View style={{ width: t.uiSpacing.sm, height: t.uiSpacing.sm, borderRadius: t.uiSpacing.sm / 2, backgroundColor: t.colors.textMuted }} /></View>
       <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{label}</Text><DisclosureIcon expanded={open} size={t.foundation.typography.meta.fontSize} color={t.colors.textSecondary} />
     </Pressable>

@@ -289,6 +289,7 @@ test('이정표와 경과는 중간 작업 하나로 접고 펼친다', async ()
   const group = screen.getByLabelText('중간 작업 2건');
   expect(group.props.accessibilityState.expanded).toBe(false);
   fireEvent.press(group);
+  expect(screen.getByLabelText('중간 작업 2건').props.accessibilityState.expanded).toBe(true);
   expect(screen.getByTestId('card-progress-row-1')).toBeTruthy();
 });
 
@@ -1047,6 +1048,8 @@ describe('선행 카드 묶음', () => {
     const screen = render(<CardDetailContent api={{ getCard: jest.fn().mockResolvedValue(current) } as any} cardId={card.id} onClose={jest.fn()} />);
     await waitFor(() => expect(screen.getByTestId('card-dependencies')).toBeTruthy());
     expect(screen.getByTestId('card-dependencies-count').props.children).toBe('1/2');
+    const workGroup = screen.queryByLabelText(/중간 작업 \d+건/);
+    if (workGroup) fireEvent.press(workGroup);
     const [header, group, now] = childrenOrder(screen, ['card-detail-header', 'card-dependencies"', '상황판']);
     expect(header).toBeLessThan(group);
     expect(group).toBeLessThan(now);
