@@ -66,14 +66,6 @@ const DELIVERY_SOURCE_FILES = [
   "soul-server-ts/src/task/task_models.ts",
 ] as const;
 
-const DELIVERY_PATHMAPS = [
-  "docs/pathmaps/delivery-ledger.md",
-  "docs/pathmaps/message-to-terminal.md",
-  "docs/pathmaps/restart-recovery.md",
-  "docs/pathmaps/timers-inventory.md",
-  "docs/notification-outbox-recovery.md",
-] as const;
-
 const RETIRED_DELIVERY_TERMS = [
   "DEFAULT_NOTIFICATION_LEASE_MS",
   "TRANSCRIPT_LEASE_MS",
@@ -142,10 +134,6 @@ describe("Wave 4 delivery attempt terminology", () => {
       ...readSources(join(REPOSITORY_ROOT, "soul-server-ts/src")),
       ...readSources(join(REPOSITORY_ROOT, "soul-server-ts/tests")),
       ...readSources(join(REPOSITORY_ROOT, "scripts/lab-node")),
-      ...DELIVERY_PATHMAPS.map((path) => ({
-        path: join(REPOSITORY_ROOT, path),
-        source: readFileSync(join(REPOSITORY_ROOT, path), "utf8"),
-      })),
     ];
     const retiredViolations = broadSources.flatMap(({ path, source }) =>
       findTerms(source, RETIRED_DELIVERY_TERMS).map((term) => ({ path, term }))

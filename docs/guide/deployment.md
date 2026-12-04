@@ -32,8 +32,6 @@ node packages/db-schema/scripts/migrate.mjs fresh-install
    The `preflight` result reports `pending_count` (planned migrations plus required subphases) and `pending_additive_only`. A nonempty upgrade classified as additive can apply without a stop receipt, allowing overlap and restart filters when supported by Haniel. Unknown or mixed SQL, bootstrap work, required subphases, and older journals retain the quiescence requirement. An empty upgrade skips the migration run and must still pass `verify`. Additive classification does not measure lock duration or resource cost.
 4. **Post-start verification and backups**: after migrations succeed and services start, Haniel runs the manifest's post-start readiness checks (including orchestrator `/api/health` and worker `/health` and internal MCP checks). Database backups (such as scheduled `pg_dump` jobs) are operated independently from code deployments.
 
-For full details on migration IDs, writer provenance checks (`deploy/generate_haniel_writer_projection.py` and `deploy/update_database_release_writer_sources.py`), and stored procedure tests, see [`packages/db-schema/README.md`](../../packages/db-schema/README.md).
-
 ## Promoting the verified `beta` channel
 
 The one-line Linux installer installs the `beta` branch of both the Soulstream and atom repositories unless `--ref` and `--atom-ref` are given. Move `beta` forward only to a pair of commits that passed the checks below on disposable Debian 13 (`x86_64`) VMs of at least 2 vCPU, 4 GB RAM, and 40 GB disk. Run the VMs one at a time.

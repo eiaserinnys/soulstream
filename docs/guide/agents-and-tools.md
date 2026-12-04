@@ -88,14 +88,14 @@ Trusted sessions with a verified owner email, as well as the web dashboard (`Rec
 Agents can create sandboxed HTML widgets on folder boards using `create_custom_view`, `patch_custom_view`, `get_custom_view`, and `list_custom_views`.
 
 - Custom views run inside an `allow-scripts` sandbox without `allow-same-origin`.
-- External pages published to allowlisted origins (`CUSTOM_VIEW_FRAME_ORIGINS`) can be embedded via `<iframe>`, and live session or task fields can be bound declaratively using `<soul-bind>`. See [`docs/custom-views.md`](../custom-views.md).
+- External pages published to allowlisted origins (`CUSTOM_VIEW_FRAME_ORIGINS`) can be embedded via `<iframe>`, and live session or task fields can be bound declaratively using `<soul-bind>`.
 
 ## External LLM ingress
 
 `orch-server-ts` hosts authenticated routes for bots and external LLM connectors:
 
 - **Bot and ephemeral LLM API**: REST and SSE endpoints for creating, observing, and continuing sessions, plus `list_external_llm_recipients` and `send_to_external_llm`. See [`docs/bot-client-api.md`](../bot-client-api.md).
-- **Credential-bound external MCP ingress**: when `MCP_EXTERNAL_INGRESS_ENABLED=true`, external connectors connect to the orchestrator's dedicated MCP ingress route, which owns tool filtering, event subscriptions, and outbound webhook delivery. See [`docs/external-llm-ingress-rollout.md`](../external-llm-ingress-rollout.md) and [`docs/dot-mcp-events.md`](../dot-mcp-events.md).
+- **Credential-bound external MCP ingress**: when `MCP_EXTERNAL_INGRESS_ENABLED=true`, external connectors connect to the orchestrator's dedicated MCP ingress route, which owns tool filtering, event subscriptions, and outbound webhook delivery.
 
 ## Attachments
 

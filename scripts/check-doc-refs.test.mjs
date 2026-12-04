@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,11 +26,23 @@ function run(files) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), contents);
   }
-  for (const args of [['init', '--quiet'], ['add', '--all']]) {
+  for (const args of [['init', '--quiet'], ['add', '--all', '--force']]) {
     assert.equal(spawnSync('git', args, { cwd: root }).status, 0);
   }
   return spawnSync(process.execPath, [checker], { cwd: root, encoding: 'utf8' });
 }
+
+test('실제 설정은 패키지 문서를 검사하고 공개 자산과 node_modules를 제외한다', () => {
+  const result = run({
+    'scripts/doc-refs.config.json': readFileSync(new URL('./doc-refs.config.json', import.meta.url), 'utf8'),
+    'packages/x/README.md': '`packages/x/missing.ts`\n',
+    'packages/x/node_modules/dep/README.md': '`packages/x/missing.ts`\n',
+    'unified-dashboard/public/test.md': '`packages/x/missing.ts`\n',
+  });
+  violates(result, 'packages/x/README\\.md:1', 'missing-path');
+  assert.match(result.stdout, /packages\/x\/missing\.ts/);
+  assert.equal(result.stdout.trim().split('\n').length, 1, result.stdout);
+});
 
 function violates(result, location, rule) {
   assert.equal(result.status, 1, result.stdout + result.stderr);

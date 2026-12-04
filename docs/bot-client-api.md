@@ -78,8 +78,6 @@ named event types, and control frames (`stream_meta`, `replay_gap`,
 `usage_summary` snapshots and `session_statistics_updated` refetch hints.
 `conversations` authorizes the conversation provider routes documented below.
 OAuth tokens do not authorize the legacy session intervention or MCP routes.
-See the [OAuth authentication path map](pathmaps/oauth-authentication.md) for
-the server-side flow and caller identity fields.
 
 ## Typical bot flow
 
