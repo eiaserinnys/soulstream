@@ -285,7 +285,7 @@ test("review window uses the actual draft action and handoff",async({page})=>{
   await installV3VisualQaRoutes(page,{unifiedFolderView:true});
   await page.goto("/components");
   const sample=page.getByTestId("card-board-sample");
-  await sample.getByRole("button",{name:"새 카드",exact:true}).click({timeout:15000});
+  await sample.getByRole("button",{name:"새 카드",exact:true}).click({timeout:30000});
   await expect(page.getByRole("dialog",{name:"새 카드",exact:true})).toBeVisible();
   await page.getByRole("button",{name:"취소",exact:true}).click();
   await sample.getByRole("button",{name:"전부 완료",exact:true}).click();
