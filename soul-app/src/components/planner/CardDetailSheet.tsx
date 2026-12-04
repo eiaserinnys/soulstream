@@ -69,7 +69,7 @@ type CardDetailContentProps = {
   onOpenSession?(id: string): void;
   inline?: boolean;
   visible?: boolean;
-  headerLeading?: React.ReactNode;
+  headerLeading?: React.ReactNode; timelineSurface?: string;
   onProcessed?(kind: CardDecisionKind): void;
 };
 export function CardDetailSheet({ api, cardId, onClose, onOpenSession }: {
@@ -434,7 +434,7 @@ export function CardDetailSheet({ api, cardId, onClose, onOpenSession }: {
             onRecentConfirmation={setRecentConfirmation}
             onSetTarget={setItemTarget} paneWidth={frameWidth} /> : null}
           {detail && tab === 'comments' ? <>
-            <CardTimeline detail={detail} onOpenSession={openSession} onChooseAnswer={chooseAnswer} questionHandlers={questionHandlers} onToggleExpanded={stopFollowing} focusQuestionId={question?.id}
+            <CardTimeline detail={detail} surfaceColor={props.timelineSurface} onOpenSession={openSession} onChooseAnswer={chooseAnswer} questionHandlers={questionHandlers} onToggleExpanded={stopFollowing} focusQuestionId={question?.id}
               onTimelineLayout={y => { questionPosition.current.timeline = y; positionQuestion(); }} onQuestionLayout={y => { questionPosition.current.question = y; positionQuestion(); }} />
             <CardEvidenceStrip cardId={cardId} items={cardItems} pendingConfirmations={itemActions.pendingConfirmations} onTargetItem={setItemTarget} />
           </> : null}

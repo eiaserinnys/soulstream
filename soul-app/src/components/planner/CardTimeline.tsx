@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, TouchableWithoutFeedback, Text, View } from 'react-native';
+import { Pressable, TouchableWithoutFeedback, Text, View } from 'react-native';
 import type { CardComment, CardDetail, CardQuestion, CardReport } from '../../api/cardTypes';
 import type { CardAttachment } from '../../../../packages/wire-schema/src/card_attachments';
 import type { Session, SessionEvent } from '../../api/types';
@@ -45,13 +45,14 @@ export type CardQuestionHandlers = { portraitUri: string | null; onChoose(questi
 const PINNED_AT = '9999-12-31T00:00:00Z';
 const ENTRY_KIND_KEYS: Record<EntryType, string> = { request: 'cards:instructions', question: 'cards:question', answer: 'cards:answer', report: 'cards:report', comment: 'cards:comment' };
 
-export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseAnswer, commentsOnly = false, questionHandlers, onToggleExpanded, focusQuestionId, onQuestionLayout, onTimelineLayout, onOpenSession }: {
-  commentsOnly?: boolean; detail: CardDetail; onChooseAnswer(answer: string): void; questionHandlers?: CardQuestionHandlers; onToggleExpanded?(): void;
+export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseAnswer, commentsOnly = false, surfaceColor, questionHandlers, onToggleExpanded, focusQuestionId, onQuestionLayout, onTimelineLayout, onOpenSession }: {
+  commentsOnly?: boolean; surfaceColor?: string; detail: CardDetail; onChooseAnswer(answer: string): void; questionHandlers?: CardQuestionHandlers; onToggleExpanded?(): void;
   onOpenSession?(id: string): void; focusQuestionId?: string; onQuestionLayout?(y: number): void; onTimelineLayout?(y: number): void;
 }) {
   useTranslation();
   const catalog = useSessionStore((state) => state.sessions);
   const t = useTokens();
+  const avatarBacking = surfaceColor ?? t.colors.background;
   const styles = useMemo(() => cardDetailStyles(t), [t]);
   const assigned = catalog[detail.card.assigneeSessionId ?? ''] ?? detail.sessions.find((session) => session.agentSessionId === detail.card.assigneeSessionId);
   const request = useMemo(() => ({ request: detail.card.request, createdAt: detail.card.createdAt, attachments: detail.card.attachments }),
@@ -99,7 +100,7 @@ export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseA
   const renderThreadItem = (item: Item): React.ReactNode => {
     if (item.kind === 'milestone') {
       const delegated = sessions.find(session => item.id === `session:${session.agentSessionId}`);
-      return delegated ? <CardSessionLine key={item.id} session={delegated} onOpenSession={onOpenSession} /> : <CardMilestone key={item.id} item={item} />;
+      return delegated ? <CardSessionLine key={item.id} session={delegated} surfaceColor={avatarBacking} onOpenSession={onOpenSession} /> : <CardMilestone key={item.id} item={item} />;
     }
     if (item.kind === 'progress') return <AttachmentReadContextProvider key={item.id} context={{ type: 'card', id: detail.card.id }}><CardProgress entries={item.entries} onToggleExpanded={onToggleExpanded} /></AttachmentReadContextProvider>;
     const ids = item.kind === 'request' ? ['request'] : item.kind === 'comments' ? item.comments.map(comment => `comment-${comment.id}`)
@@ -114,7 +115,7 @@ export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseA
     </View>
     {tree.map(({ session, depth }) => <View key={session.sessionId} testID={`card-active-session-${session.sessionId}`} style={{ marginLeft: depth * (t.avatarSize.message + t.uiSpacing.sm) }}>
       {depth > 0 ? <View pointerEvents="none" style={{ position: 'absolute', left: -t.avatarSize.message / 2 - t.uiSpacing.sm, top: -t.uiSpacing.sm - t.hitTarget.min / 2, width: t.avatarSize.message / 2 + t.uiSpacing.sm, height: t.hitTarget.min + t.uiSpacing.sm, borderLeftWidth: 1, borderBottomWidth: 1, borderColor: t.colors.textMuted }} /> : null}
-      <CardSessionLine session={session} onOpenSession={onOpenSession} />
+      <CardSessionLine session={session} surfaceColor={avatarBacking} onOpenSession={onOpenSession} />
     </View>)}
   </View>;
 
@@ -125,9 +126,9 @@ function CardWorkGroup({ count, children, onToggleExpanded }: { count: number; c
   const { t: translate } = useTranslation();
   const [open, setOpen] = useState(false);
   const label = translate('cards:intermediateWorkCount', { count });
-  const styles = useMemo(() => StyleSheet.create({ row: { minHeight: t.hitTarget.min, minWidth: t.hitTarget.min, flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm } }), [t]);
+  const styles = useMemo(() => cardDetailStyles(t), [t]);
   return <View style={{ gap: t.uiSpacing.sm }}>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} aria-expanded={open} onPress={() => { onToggleExpanded?.(); setOpen(value => !value); }} style={styles.row}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} aria-expanded={open} onPress={() => { onToggleExpanded?.(); setOpen(value => !value); }} style={styles.timelineRow}>
       <View style={{ width: t.avatarSize.message, alignItems: 'center' }}><View style={{ width: t.uiSpacing.sm, height: t.uiSpacing.sm, borderRadius: t.uiSpacing.sm / 2, backgroundColor: t.colors.textMuted }} /></View>
       <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{label}</Text><DisclosureIcon expanded={open} size={t.foundation.typography.meta.fontSize} color={t.colors.textSecondary} />
     </Pressable>

@@ -1,6 +1,9 @@
+from collections import Counter
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from PIL import Image
 from playwright.sync_api import expect
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -129,6 +132,155 @@ def alignment(page, ctx):
     page.keyboard.press('Enter')
 
 
+def open_work_group(page):
+    group = page.get_by_role('button', name='중간 작업 6건')
+    group.scroll_into_view_if_needed()
+    group.click()
+    expect(group).to_have_attribute('aria-expanded', 'true')
+    return group
+
+
+def screenshot_pixels(page):
+    return Image.open(BytesIO(page.screenshot())).convert('RGB')
+
+
+def luminance(rgb):
+    channels = [v / 255 for v in rgb]
+    linear = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in channels]
+    return sum(a * b for a, b in zip(linear, (.2126, .7152, .0722)))
+
+
+def pixel_contrast(pixels, box):
+    left, top, width, height = (box[key] for key in ('x', 'y', 'width', 'height'))
+    assert top >= 0 and top + height <= pixels.height, box
+    crop = pixels.crop((round(left), round(top), round(left + width), round(top + height)))
+    colors = Counter(crop.getdata())
+    bg = luminance(colors.most_common(1)[0][0])
+    lo, hi = sorted((bg, max(map(luminance, colors), key=lambda x: abs(x - bg))))
+    return (hi + .05) / (lo + .05)
+
+
+def expanded_session_pixels(page, ended, running, ctx, desk):
+    if desk:
+        for row in (ended, running):
+            img = row.locator('img').first
+            expect(img).to_be_visible()
+            page.wait_for_function('(img) => img.complete && img.naturalWidth > 0', arg=img.element_handle())
+    pixels = screenshot_pixels(page)
+    rail = page.get_by_test_id('card-timeline-rail')
+    rail_box = rail.bounding_box()
+    rail.evaluate("(el) => { el.style.visibility = 'hidden'; }")
+    without_rail = screenshot_pixels(page)
+    rail.evaluate("(el) => { el.style.visibility = ''; }")
+    x = int(rail_box['x'])
+    findings = []
+    for row in (ended, running):
+        avatar = row.locator(':scope > div').first.bounding_box()
+        center = round(avatar['y'] + avatar['height'] / 2)
+        if any(pixels.getpixel((x, y)) != without_rail.getpixel((x, y)) for y in range(center - 8, center + 9)):
+            findings.append(f"초상 안 시간선 노출 {row.get_attribute('data-testid')}")
+        for y in (round(avatar['y']) - 2, round(avatar['y'] + avatar['height']) + 2):
+            assert pixels.getpixel((x, y)) != without_rail.getpixel((x, y)), ('초상 밖 시간선 누락', x, y)
+    ended_activity = ended.get_by_text('휴대폰 폭에서 두 검증 표를 확인했습니다.', exact=True)
+    running_activity = running.get_by_text('별도 작업 중입니다.', exact=True)
+    labels = [ended_activity, ended.get_by_text('완료', exact=False)]
+    for label in ('세라피엘', 'eiaserinnys', 'Codex - 6.2 Sol'):
+        node = ended.get_by_text(label, exact=True)
+        if node.count():
+            labels.append(node)
+    if not desk:
+        labels.append(ended.get_by_text('세', exact=True))
+    for label in labels:
+        ratio = pixel_contrast(pixels, label.bounding_box())
+        if ratio < 4.5:
+            findings.append(f'{label.inner_text().strip()} 대비 {ratio:.2f}:1')
+    dim = pixel_contrast(pixels, ended_activity.bounding_box())
+    live = pixel_contrast(pixels, running_activity.bounding_box())
+    if dim > live * .55:
+        findings.append(f'끝난 활동의 밝기 차 부족 {dim:.2f}:1 / {live:.2f}:1')
+    if ctx['theme'] == 'dark':
+        background = pixels.getpixel((x + 25, round(running.bounding_box()['y']) + 2))
+        for label in ('eiaserinnys', 'Codex - 6.2 Sol'):
+            chip = running.get_by_text(label, exact=True)
+            if chip.count():
+                box = chip.bounding_box()
+                fill = pixels.getpixel((round(box['x']), round(box['y'])))
+                if abs(luminance(fill) - luminance(background)) < .004:
+                    findings.append(f'{label} 칩 바탕이 시간선 바탕과 섞임 {fill} / {background}')
+                ratio = pixel_contrast(pixels, box)
+                if ratio < 4.5:
+                    findings.append(f'{label} 대비 {ratio:.2f}:1')
+    return findings
+
+
+def expanded_layout(page, ctx, desk=False):
+    open_detail(page, ctx, desk)
+    group = page.get_by_role('button', name='중간 작업 6건')
+    group.scroll_into_view_if_needed()
+    report = page.get_by_test_id('card-fold-report-history-report')
+    folded_top = report.evaluate('(el) => el.offsetTop')
+    open_work_group(page)
+    ended = page.get_by_role('button', name='세라피엘 세션 열기', exact=True)
+    running = page.get_by_role('button', name='독립 세션 세션 열기', exact=True)
+    ended.scroll_into_view_if_needed()
+    running.scroll_into_view_if_needed()
+    rows = [ended, running, page.locator('[data-testid^="pas-report-milestone-"]'),
+            *(page.get_by_test_id(f'card-progress-row-{n}') for n in (1, 2, 3))]
+    boxes = [row.bounding_box() for row in rows]
+    centers = [box['y'] + box['height'] / 2 for box in boxes]
+    gaps = [round(b - a, 1) for a, b in zip(centers, centers[1:])]
+    height = 44 if ctx['width'] == 390 else 48
+    findings = []
+    if any(abs(box['height'] - height) > 1 for box in boxes) or max(gaps) - min(gaps) > 1:
+        findings.append(f"펼침 행 높이 {[box['height'] for box in boxes]}, 중심 간격 {gaps}")
+    for row, box, center in zip(rows[:2], boxes, centers):
+        if box['width'] >= 640:
+            chevron = row.locator(':scope > :last-child')
+            icon = chevron.bounding_box()
+            if (chevron.evaluate('(el) => getComputedStyle(el).fontSize') != '14px'
+                    or abs(icon['y'] + icon['height'] / 2 - center) > 1
+                    or abs(icon['x'] + icon['width'] - box['x'] - box['width']) > 1):
+                findings.append(f'꺾쇠 크기 또는 정렬 불일치 {icon}')
+    findings += expanded_session_pixels(page, ended, running, ctx, desk)
+    progress = rows[3]
+    progress.click()
+    link = page.get_by_role('link', name='검수 자료')
+    expect(link).to_be_visible()
+    body = progress.locator('xpath=following-sibling::div[1]')
+    body_box, before, after = body.bounding_box(), progress.bounding_box(), rows[4].bounding_box()
+    spacing = [body_box['y'] - before['y'] - before['height'],
+               after['y'] - body_box['y'] - body_box['height']]
+    gap = centers[1] - centers[0] - height
+    if any(abs(value - gap) > 1 for value in spacing):
+        findings.append(f'경과 전문 위아래 간격 {spacing}, 묶음 간격 {gap}')
+    progress.click()
+    group.click()
+    expect(group).to_have_attribute('aria-expanded', 'false')
+    assert abs(report.evaluate('(el) => el.offsetTop') - folded_top) <= 1
+    group.click()
+    assert not findings, ' | '.join(findings)
+
+
+def resize(page, ctx):
+    open_detail(page, ctx)
+    group = open_work_group(page)
+    progress = page.get_by_test_id('card-progress-row-1')
+    progress.click()
+    row = page.get_by_role('button', name='세라피엘 세션 열기', exact=True)
+    scroll = page.get_by_test_id('card-detail-scroll')
+    offset = scroll.evaluate('(el) => el.scrollTop')
+    for width in (1210, 390, 834, 1210):
+        page.set_viewport_size({'width': width, 'height': 1000})
+        expect(row.get_by_text('eiaserinnys', exact=True)).to_have_count(0 if width == 390 else 1)
+        expect(row.get_by_text('세라피엘', exact=True)).to_have_count(0 if width == 390 else 1)
+        expect(group).to_have_attribute('aria-expanded', 'true')
+        expect(progress).to_have_attribute('aria-expanded', 'true')
+        assert page.evaluate('document.documentElement.scrollWidth') == width
+        assert abs(scroll.evaluate('(el) => el.scrollTop') - offset) <= 1
+        if width != 1210:
+            page.screenshot(path=str(ctx['out'] / f"resize-mid-{width}-{ctx['theme']}.png"))
+
+
 def portrait(route):
     agent = unquote(urlsplit(route.request.url).path.split('/')[-2])
     asset = 'characters/seosoyoung/still.png' if agent == 'history-main' else 'favicon.png'
@@ -151,3 +303,7 @@ def scenario(probe):
                 allow=LEGACY_DETAIL_CONTRAST)
     probe.state('expanded-progress-link', expanded, widths=WIDTHS, themes=THEMES, allow=LEGACY_DETAIL_CONTRAST)
     probe.state('op14-op15-keyboard-alignment', alignment, widths=WIDTHS, themes=THEMES, allow=LEGACY_DETAIL_CONTRAST)
+    probe.state('detail-expanded-layout', expanded_layout, widths=WIDTHS, themes=THEMES, allow=LEGACY_DETAIL_CONTRAST)
+    probe.state('desk-expanded-layout', lambda page, ctx: expanded_layout(page, ctx, True),
+                widths=[834, 1210], themes=THEMES, allow=LEGACY_DETAIL_CONTRAST)
+    probe.state('op18-resize', resize, widths=[1210], themes=THEMES, allow=LEGACY_DETAIL_CONTRAST)
