@@ -64,6 +64,7 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
   const [conversation,setConversation]=useState<"short"|"long">("short");
   const [selected,setSelected]=useState<string|null>(null);
   const [selectedSession,setSelectedSession]=useState<SessionSummary>();
+  const [chatColumnSample,setChatColumnSample]=useState(false);
   const [mobileTab,setMobileTab]=useState<MobilePlannerTab>("projects");
   const [adding,setAdding]=useState(false);
   const mobileMode=useMobilePlannerMode();
@@ -95,7 +96,7 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
       queryClient.setQueryData(["sessions","ids",null,[reviewSession.agentSessionId],"card-history"],{
         pages:[{sessions:[assignmentSession],total:1}],pageParams:[0],
       });
-      setSelectedSession(undefined);setMobileTab("projects");setSelected(card.id);
+      setChatColumnSample(false);setSelectedSession(undefined);setMobileTab("projects");setSelected(card.id);
     }}
     statusControl={{pending:false,folders:reviewFolders,assignment:dialoguesAssignment,
       saveSettings:async(value)=>{const saved={...card,folderId:value.folderId,nodeId:value.nodeId,assigneeAgentId:value.agentId,modelPreset:value.modelPreset,version:card.version+1};setSettings(previous=>({...previous,[card.id]:saved}));return saved;},load:async()=>({card,reports:card.status==="todo"?[]:[{id:"sample-report",title:"보고",body:"보고",format:"markdown",createdAt:card.createdAt,sessionId:null}],
@@ -136,6 +137,7 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
     </div>
     <div className="v3-detail-section-head">{(['unassigned','partial','agent','assigned','live'] as const).map(value=><Button key={value} size="sm" variant="ghost" aria-pressed={assignmentScenario===value} onClick={()=>{setSelected(null);setSettings({});setSampleDetails({});setAssignmentScenario(value);}}>{{unassigned:'담당 없음',partial:'부분 설정',agent:'에이전트 지정',assigned:'담당 연결',live:'실행 중'}[value]}</Button>)}</div>
     <div className="v3-detail-section-head">{(['normal','todo','queued','pending'] as const).map(value=><Button key={value} size="sm" variant="ghost" aria-pressed={startExample===value} onClick={()=>{setStartExample(value);setSelected(comparison.id);}}>{{normal:'기본 상세',todo:'드래프트 상세',queued:'대기 상세',pending:'시작 확인 중'}[value]}</Button>)}</div>
+    <div className="v3-detail-section-head"><Button size="sm" variant="ghost" onClick={()=>{queryClient.setQueryData(["sessions","ids",null,[reviewSession.agentSessionId],"card-history"],{pages:[{sessions:[assignmentSession],total:1}],pageParams:[0]});setAssignmentScenario('assigned');setStartExample('normal');setChatColumnSample(true);setSelectedSession(assignmentSession);setSelected(comparison.id);}}>3열 채팅</Button></div>
     <div className="v3-detail-section-head" data-testid="card-check-scenarios">{(["full","agent","outside","no-now-complete","two-confirmed","question-only","many-sessions","long-caption","no-evidence"] as const).map(value=><Button key={value} size="sm" variant="ghost" aria-pressed={checkScenario===value} onClick={()=>{setSelected(null);setSampleDetails({});setCheckScenario(value);}}>{{full:"일곱 상태",agent:"에이전트 차례 띠",outside:"바깥 대기 띠","no-now-complete":"상황판 없이 모두 확인","two-confirmed":"확인함 두 개","question-only":"질문만 있는 카드","many-sessions":"많은 세션","long-caption":"긴 이미지 설명","no-evidence":"캡처 없는 보고"}[value]}</Button>)}</div>
     <div className="v3-detail-section-head">{(["short","long"] as const).map(value=><Button key={value} size="sm" variant="ghost" aria-pressed={conversation===value} onClick={()=>setConversation(value)}>{value==="short"?"짧은 커멘트":"긴 커멘트"}</Button>)}</div>
     <div className="v3-detail-section-head">{(["normal","loading","error"] as const).map(value=><Button key={value} size="sm" variant="ghost" aria-pressed={folderState===value} onClick={()=>setFolderState(value)}>{{normal:"일반 상태",loading:"폴더 로딩",error:"폴더 조회 실패"}[value]}</Button>)}</div>
@@ -149,7 +151,7 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
         actions={<DashboardIconCap size="small" label="일반 보기" onClick={()=>setMode("grid")}><List className="h-4 w-4"/></DashboardIconCap>}/>
     </div>}
     </>}
-    {selectedCard?<CardWorkspace cardId={selectedCard.id} cardList={{cards:[...cards.filter(card=>card.id!==selectedCard.id),selectedCard],unreadIds:new Set(),selectedCardId:selectedCard.id,onOpenCard:setSelected,onMarkSeen:()=>{},onMarkAllSeen:()=>{}}} sampleExecution={startExample==='pending'?{phase:'pending',message:'시작 중…'}:undefined} sampleDetail={selectedCardDetail}
+    {selectedCard?<CardWorkspace cardId={selectedCard.id} initialSessionId={chatColumnSample?reviewSession.agentSessionId:undefined} cardList={{cards:[...cards.filter(card=>card.id!==selectedCard.id),selectedCard],unreadIds:new Set(),selectedCardId:selectedCard.id,onOpenCard:setSelected,onMarkSeen:()=>{},onMarkAllSeen:()=>{}}} sampleExecution={startExample==='pending'?{phase:'pending',message:'시작 중…'}:undefined} sampleDetail={selectedCardDetail}
       onSampleChange={update=>setSampleDetails(previous=>({...previous,[selectedCard.id]:update(previous[selectedCard.id]??selectedCardDetail!)}))}
       folders={reviewFolders} onClose={()=>setSelected(null)} onCloseChat={()=>setMobileTab("today")} onOpenSession={(session,selection)=>{
         activateRunSession(session,useDashboardStore.getState());setSelectedSession(session);if(selection?.source!=='automatic')setMobileTab("chat");

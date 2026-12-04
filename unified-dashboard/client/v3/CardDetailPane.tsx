@@ -36,7 +36,7 @@ import { cardDependencyStatus } from "./CardActions";
 import { cardDependencyStopReason } from "../../../packages/wire-schema/src/card_dependency_display";
 const EMPTY_PENDING_CONFIRMATIONS:Readonly<Record<number,boolean>>={};
 export { cardRequestMarkdown } from "./card-request-markdown";
-export type CardDetailPaneProps={cardId:string;folders:readonly CatalogFolder[];onClose():void;onOpenSession(session:SessionSummary,selection?:CardSessionSelection):void;onOpenSessionById?(sessionId:string):void;onOpenCard?(cardId:string):void;focus?:string|null;initialSessionId?:string|null;sampleDetail?:CardDetail;sampleExecution?:CardExecutionState;onSampleChange?(update:(current:CardDetail)=>CardDetail):void;escapeRef?:Ref<CardEscapeLayer>;leadingAction?:ReactNode;
+export type CardDetailPaneProps={cardId:string;folders:readonly CatalogFolder[];onClose():void;onOpenSession(session:SessionSummary,selection?:CardSessionSelection):void;onOpenSessionById?(sessionId:string):void;onOpenCard?(cardId:string):void;focus?:string|null;initialSessionId?:string|null;sampleDetail?:CardDetail;sampleExecution?:CardExecutionState;onSampleChange?(update:(current:CardDetail)=>CardDetail):void;escapeRef?:Ref<CardEscapeLayer>;leadingAction?:ReactNode;trailingAction?:ReactNode;
  /** 처리를 시작할 때 부른다. 처리 뒤에 넘어갈 카드가 있을 수 있으면 넘어가는 함수를 낸다. */
  planAdvance?(cardId:string):(()=>void)|null};
 export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneProps) {
@@ -247,6 +247,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
     <CardStatusPicker trigger="more" card={card} onOpen={()=>{}} control={statusControl} sampleExecution={sampleExecution}/>
     <DashboardIconCap size="small" label={actionLabel} disabled={pending||decision.busy||execution?.phase==='pending'||card.status==='done'&&!execution} onClick={()=>{if(!allChecked&&(execution||startable))statusPicker.current?.request('running');else decide('done');}}>{execution?.phase==='pending'?<LoaderCircle className="h-4 w-4 animate-spin"/>:allChecked?<Check className="h-4 w-4"/>:execution?<RotateCw className="h-4 w-4"/>:startable?<Play className="h-4 w-4"/>:<Check className="h-4 w-4"/>}</DashboardIconCap>
    </div>
+   {props.trailingAction}
   </header>
   {!card.assigneeSessionId?<div className="v3-detail-gutter v3-task-detail-content v3-card-context">
    <section className="v3-detail-section"><CardExecutionSettings assignment={sampleDetail?dialoguesAssignment:undefined} card={card} folders={folders} onSave={sampleDetail?async(value)=>{const saved={...card,folderId:value.folderId,nodeId:value.nodeId,assigneeAgentId:value.agentId,modelPreset:value.modelPreset,version:card.version+1};updateSample(current=>({...current,card:saved}));return saved;}:undefined}/></section>

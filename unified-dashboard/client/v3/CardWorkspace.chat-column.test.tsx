@@ -1,0 +1,36 @@
+/** @vitest-environment jsdom */
+import { act, useState } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { CardWorkspace } from './CardWorkspace';
+import { reviewDetail, reviewFolders, reviewSession } from './components-review-fixtures';
+
+const session2={...reviewSession,agentSessionId:'session-two',title:'두 번째 세션'};
+const sessions=[reviewSession,session2];
+vi.mock('./useCardSessionPages',async original=>({...await original<any>(),useCardSessionPages:()=>({sessions,loading:false,hasMore:false,loadMore:()=>{}})}));
+vi.mock('@seosoyoung/soul-ui/cards/CardSessionVirtualList',()=>({CardSessionVirtualList:({data,itemContent}:any)=><div>{data.map((row:any,i:number)=><div key={i}>{itemContent(i,row)}</div>)}</div>}));
+vi.mock('@seosoyoung/soul-ui',async original=>({...await original<any>(),useAuth:()=>({user:null})}));
+vi.mock('./PersistentSessionChatView',()=>({PersistentSessionChatView:({sessionId}:any)=><div data-session={sessionId}><textarea /></div>}));
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
+let host:HTMLDivElement,root:Root;
+const details=[reviewSession.agentSessionId,session2.agentSessionId,null].map((id,i)=>({...reviewDetail,card:{...reviewDetail.card,id:`card-${i}`,title:`카드 ${i}`,assigneeKind:'session' as const,assigneeSessionId:id},sessions:id?[{sessionId:id}]:[]}));
+let close:ReturnType<typeof vi.fn>;
+function Harness(){
+ const [index,setIndex]=useState(0);
+ const [active,setActive]=useState<typeof reviewSession|undefined>();
+ const detail=details[index]!;
+ return <><button data-choice="0" onClick={()=>setIndex(0)}>카드 0</button><button data-choice="1" onClick={()=>setIndex(1)}>카드 1</button><button data-choice="2" onClick={()=>setIndex(2)}>카드 2</button><CardWorkspace cardId={detail.card.id} cardList={{cards:details.map(item=>item.card),unreadIds:new Set(),selectedCardId:detail.card.id,onOpenCard:id=>setIndex(details.findIndex(item=>item.card.id===id)),onMarkSeen:()=>{},onMarkAllSeen:()=>{}}} sampleDetail={detail as any} folders={reviewFolders} onClose={close} onOpenSession={setActive} mobileMode={false} mobileTab="today" activeSession={active} chatInputDisabled={false} historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}}/></>;
+}
+function width(value:number){Object.defineProperty(document.documentElement,'clientWidth',{configurable:true,value});Object.defineProperty(window,'innerWidth',{configurable:true,value});}
+const button=(selector:string)=>host.querySelector<HTMLButtonElement>(selector)!;
+const chat=()=>host.querySelector('[data-testid="v3-card-session-chat"]');
+async function click(selector:string){expect(button(selector)).toBeTruthy();await act(async()=>button(selector).click());}
+async function open(){await click('[data-card-chat-toggle]');}
+beforeEach(async()=>{width(1440);vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(min-width: 820px)',media:query,addEventListener(){},removeEventListener(){}}));window.localStorage.clear();close=vi.fn();host=document.createElement('div');host.className='v3-shell';document.body.append(host);root=createRoot(host);await act(async()=>root.render(<Harness/>));});
+afterEach(()=>{act(()=>root.unmount());host.remove();vi.unstubAllGlobals();});
+it('keeps the list and opens the chat when a session is selected',async()=>{await act(async()=>{[...host.querySelectorAll<HTMLButtonElement>('[role=tab]')].find(item=>item.textContent?.includes('세션'))!.click();});await act(async()=>{const row=host.querySelector<HTMLButtonElement>('[data-card-section="sessions"] [data-session-id] .v3-run-open');expect(row).toBeTruthy();row!.click();});expect(host.querySelector('[data-testid="v3-card-rail"]')).not.toBeNull();expect(chat()).not.toBeNull();});
+it('closes only chat and reopens the same session',async()=>{await open();expect(chat()?.querySelector(`[data-session="${reviewSession.agentSessionId}"]`)).not.toBeNull();await click('[aria-label="채팅 닫기"]');expect(chat()).toBeNull();expect(host.querySelector('[data-card-chat-toggle]')).not.toBeNull();await open();expect(chat()?.querySelector(`[data-session="${reviewSession.agentSessionId}"]`)).not.toBeNull();});
+it('closes the chat before the workspace on Escape',async()=>{await open();await act(async()=>chat()!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));expect(chat()).toBeNull();expect(close).not.toHaveBeenCalled();await act(async()=>host.querySelector('[data-testid="v3-card-workspace"]')!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));expect(close).toHaveBeenCalledOnce();});
+it('offers the assigned session before selection and no toggle without an assignee',async()=>{expect(host.querySelector('[data-card-chat-toggle]')).not.toBeNull();await open();expect(chat()?.querySelector(`[data-session="${reviewSession.agentSessionId}"]`)).not.toBeNull();await click('[data-choice="2"]');expect(chat()).toBeNull();expect(host.querySelector('[data-card-chat-toggle]')).toBeNull();});
+it('follows assigned sessions across cards and restores the open intention',async()=>{await open();await click('[data-choice="1"]');expect(chat()?.querySelector('[data-session="session-two"]')).not.toBeNull();await click('[data-choice="2"]');expect(chat()).toBeNull();await click('[data-choice="0"]');expect(chat()?.querySelector(`[data-session="${reviewSession.agentSessionId}"]`)).not.toBeNull();});
+it('collapses the list at 1200 and covers inert underlying columns at 960',async()=>{width(1200);await act(async()=>window.dispatchEvent(new Event('resize')));await open();expect(host.querySelector('[data-testid="v3-card-rail"]')).toBeNull();expect(host.querySelector('[data-card-list-toggle]')).not.toBeNull();width(960);await act(async()=>window.dispatchEvent(new Event('resize')));expect(host.querySelector('[data-card-chat="cover"]')).not.toBeNull();expect(host.querySelector('[data-testid="card-detail"]')?.closest('[inert]')).not.toBeNull();});

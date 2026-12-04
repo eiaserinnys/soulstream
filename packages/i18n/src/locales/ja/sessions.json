@@ -195,6 +195,7 @@
   "uploading": "アップロード中…",
   "useDefault": "既定値を使用",
   "viewFull": "すべて表示",
+  "viewFullscreen": "全画面で表示",
   "weeklyUsage": "週間使用量",
   "workspaceDeleted": "作業フォルダーが削除されたため、このセッションで修正した内容のみ表示できます。",
   "workspaceFolderLoadFailed": "所属フォルダーを読み込めませんでした。",

@@ -195,6 +195,7 @@
   "uploading": "Uploading…",
   "useDefault": "Use default",
   "viewFull": "View full file",
+  "viewFullscreen": "View fullscreen",
   "weeklyUsage": "Weekly usage",
   "workspaceDeleted": "The working directory was deleted. Only this session’s changes are available.",
   "workspaceFolderLoadFailed": "Couldn't load the session's folder.",

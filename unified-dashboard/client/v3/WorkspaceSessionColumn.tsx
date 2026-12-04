@@ -16,7 +16,7 @@ import { List } from "lucide-react";
 /** The folder board's resize handle and session column, shared with card overlays. */
 export function WorkspaceSessionColumn({
   activeSession, chatClassName, chatTestId, resizeClassName, resizeTestId,
-  onResize, onResizeKeyDown, onResizeReset, onClose, chatInputDisabled, fileUploadUrl,
+  onResize, onResizeKeyDown, onResizeReset, onClose, onExpand, chatInputDisabled, fileUploadUrl,
   historyEnabled, sessionStreamActive, sessionConnectionStatus, reconnectSession,
   onAcknowledgedReview,separatorAria,
   storeScope,onSessionChange,loadDisplaySettings,filesOpen,onToggleFiles,cardSessionCount,cardChat,
@@ -27,6 +27,7 @@ export function WorkspaceSessionColumn({
   onResize(deltaPercent: number): void;
   onResizeKeyDown?: KeyboardEventHandler<HTMLDivElement>; onResizeReset?(): void;
   onClose?(): void;
+  onExpand?(): void;
   chatInputDisabled: boolean; fileUploadUrl?: string;
   historyEnabled: boolean; sessionStreamActive: boolean;
   sessionConnectionStatus: SessionProviderConnectionStatus;
@@ -64,7 +65,7 @@ export function WorkspaceSessionColumn({
       data-liquid-glass-webgl={chatWebglActive ? "true" : undefined}
       data-testid={chatTestId} aria-label={t("sessions.sessionChat")}>
       <SessionPanelHeader session={activeSession} streamActive={sessionStreamActive}
-        connectionStatus={sessionConnectionStatus} reconnect={reconnectSession} onClose={onClose} filesOpen={filesOpen} onToggleFiles={onToggleFiles}
+        connectionStatus={sessionConnectionStatus} reconnect={reconnectSession} onClose={onClose} onExpand={onExpand} filesOpen={filesOpen} onToggleFiles={onToggleFiles}
         workDetails={workDetails} hideEmptyStatus={isCardChat}/>
       {activeSession ? <V3SessionReviewBanner session={activeSession} onAcknowledged={onAcknowledgedReview}/> : null}
       <div className="v3-chat-content">
