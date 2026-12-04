@@ -49,3 +49,24 @@ it.each([4, 5])('마지막 작업 %i건은 앞부분만 이전 작업으로 접�
     expect(visible()).toEqual(nowHistory.map(item => item.text));
   }
 });
+
+it('가장 최근 경과 뒤에 이정표가 네 건 있어도 토글을 열기 전에 경과 전문이 보인다', () => {
+  const at = (minute: number) => `2026-12-04T00:0${minute}:00Z`;
+  const detail = {
+    card: cardFixture({ id: 'card', createdAt: at(0) }),
+    sessions: [], reports: [], questions: [],
+    nowHistory: [1, 2, 4, 5, 6, 7].map(minute => ({
+      id: `m${minute}`, text: `이정표 ${minute}`, at: at(minute), ask: null, turn: 'agent' as const,
+    })),
+    progress: { cardId: 'card', sessionIds: ['s'], bundles: [{
+      milestone: null, entries: [{
+        sessionId: 's', eventId: 1, startedAt: at(3), at: at(3), text: '최근 경과 전문', truncated: false,
+      }],
+    }] },
+  };
+  const screen = render(<CardTimeline detail={detail} onChooseAnswer={() => {}} />);
+  expect(screen.getByText('최근 경과 전문')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '이전 작업 2건' }).props.accessibilityState.expanded).toBe(false);
+  expect(screen.queryByText(/이정표 2$/)).toBeNull();
+  expect(screen.getByText(/이정표 7$/)).toBeTruthy();
+});
