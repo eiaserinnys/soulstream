@@ -129,7 +129,7 @@ class Fixture:
         self.repo.mkdir()
         git(self.repo, "init", "-q", "-b", "main")
         write(self.repo, {
-            "AGENTS.md": "# agents\n", "CLAUDE.md": "# claude\n", "README.md": "# root\n",
+            "AGENTS.md": "# agents\n", "CLAUDE.md": "@AGENTS.md\n", "README.md": "# root\n",
             "docs/pathmaps/flow.md": "widget_service flows here\n",
             "docs/pathmaps/other.md": "unrelated\n",
             "docs/design.md": "unrelated\n",

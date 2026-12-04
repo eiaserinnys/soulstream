@@ -30,3 +30,4 @@ class BuildTest(FixtureCase):
             record = json.loads((out / "build.json").read_text())
             self.assertEqual(sorted(TEXTS), record["texts"])
             self.assertEqual(["docs/pathmaps/flow.md", "pkg/README.md"], record["domain"])
+            self.assertEqual(["AGENTS.md", "CLAUDE.md"], record["autoload"])

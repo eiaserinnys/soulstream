@@ -238,7 +238,6 @@ def audit_events(lines, workspace, texts, autoload, leak_kinds):
 
 
 def audit_transcript(transcript, record, prereg):
-    autoload = [path for path in record["kept"] if path == "CLAUDE.md"]
     with open(transcript, encoding="utf-8", errors="replace") as handle:
-        return audit_events(handle, record["workspace"], record["texts"], autoload,
+        return audit_events(handle, record["workspace"], record["texts"], record["autoload"],
                             prereg["leak_policy"]["leak_kinds"])

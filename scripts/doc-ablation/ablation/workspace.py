@@ -115,6 +115,20 @@ def domain_texts(workspace, texts, task, corpus):
     return [path for path in texts if path not in corpus["root"] and belongs(path)]
 
 
+def autoloaded_texts(workspace, kept):
+    """CLAUDE.md and the texts it pulls in with @path lines are in the system prompt from the start."""
+    loaded, queue = set(), ["CLAUDE.md"]
+    while queue:
+        path = queue.pop()
+        if path in loaded or path not in kept:
+            continue
+        loaded.add(path)
+        body = (Path(workspace) / path).read_text(encoding="utf-8", errors="replace")
+        queue.extend(os.path.normpath(os.path.join(os.path.dirname(path), found))
+                     for found in re.findall(r"(?m)^@(\S+)\s*$", body))
+    return sorted(loaded)
+
+
 def build(repo, eval_ref, task, prereg, condition, workspace, log, with_install=True):
     """Create a single-commit workspace that differs between conditions only in the text under test."""
     if condition not in prereg["conditions"]:
@@ -158,6 +172,7 @@ def build(repo, eval_ref, task, prereg, condition, workspace, log, with_install=
         "task": task["id"], "condition": condition, "eval_commit": commit,
         "workspace": str(workspace), "base_commit": local_git(workspace, "rev-parse", "HEAD").strip(),
         "texts": texts, "domain": domain, "kept": kept, "removed": removed,
+        "autoload": autoloaded_texts(workspace, kept),
         "regenerated": needs_regeneration and with_install,
     }
 
