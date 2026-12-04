@@ -5,6 +5,7 @@ import type { CatalogFolder, Session, SessionEvent } from '../api/types';
 import type { PlannerFolder } from '../api/plannerTypes';
 import { reviewSessionEventsUrl } from './chat-fixtures';
 import { exhaustiveList } from '../../../packages/soul-ui/src/shared/exhaustive';
+import { buildAttachmentReviewApi } from './attachment-review-api';
 
 const time = '2026-10-01T00:00:00Z';
 const rejectedTodayResetAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
@@ -367,8 +368,11 @@ export function createReviewApi(state: FixtureState = 'normal', options: { assig
         reason: 'env_unresolved', reason_label: '키 미설정', resets_at: null, usage_warning: false },
     ] }),
   };
-  // Existing injected API contracts accept ApiClient. This object implements
-  // only the methods the samples use and has no transport or fallback client.
+  const query = typeof window === 'undefined' ? null : new URLSearchParams(window.location?.search ?? '');
+  if (query?.get('section') === 'cardDesk' && query.has('evidence')) {
+    const attachments = buildAttachmentReviewApi(api as ApiClient);
+    return { ...api, readAttachmentMedia: (_id: string, context: Parameters<ApiClient['readAttachmentMedia']>[1]) => attachments.readAttachmentMedia('review-attachment-video', context) } as ApiClient;
+  }
   return api as ApiClient;
 }
 export function message(type: SessionEvent['type'], text: string): SessionEvent {

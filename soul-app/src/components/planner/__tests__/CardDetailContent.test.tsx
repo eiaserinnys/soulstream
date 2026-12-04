@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { CardDetailContent } from '../CardDetailSheet';
 
 jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
@@ -17,7 +17,10 @@ test('검수 대기 상세에 결재와 증거만 표시한다', async () => {
   expect(screen.getByText('완료')).toBeTruthy();
   expect(screen.getByText('보류')).toBeTruthy();
   expect(screen.queryByTestId('card-detail-now')).toBeNull();
-  expect(screen.getByTestId('card-evidence-item-1')).toBeTruthy();
-  expect(screen.queryByTestId('card-evidence-item-2')).toBeNull();
-  expect(screen.queryByTestId('card-evidence-item-3')).toBeNull();
+  const dock = screen.getByTestId('card-detail-dock');
+  expect(within(dock).getByTestId('card-evidence-strip')).toBeTruthy();
+  expect(within(screen.getByTestId('card-detail-scroll')).queryByTestId('card-evidence-strip')).toBeNull();
+  expect(within(dock).getByTestId('card-decide-bar')).toBeTruthy();
+  fireEvent.press(screen.getByTestId('settings-segment-card-detail-items'));
+  expect(screen.queryByTestId('card-evidence-strip')).toBeNull();
 });

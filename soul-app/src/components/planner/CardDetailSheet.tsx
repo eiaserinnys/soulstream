@@ -436,7 +436,6 @@ export function CardDetailContent(props: CardDetailContentProps) {
           {detail && tab === 'comments' ? <>
             <CardTimeline detail={detail} onChooseAnswer={chooseAnswer} questionHandlers={questionHandlers} onToggleExpanded={stopFollowing} focusQuestionId={question?.id}
               onTimelineLayout={y => { questionPosition.current.timeline = y; positionQuestion(); }} onQuestionLayout={y => { questionPosition.current.question = y; positionQuestion(); }} />
-            <CardEvidenceStrip cardId={cardId} items={cardItems} pendingConfirmations={itemActions.pendingConfirmations} onTargetItem={setItemTarget} />
           </> : null}
           {detail && tab === 'notes' ? <CardNotes brief={detail.card.brief} notes={detail.notes ?? []} sessions={detail.sessions} assigneeSessionId={detail.card.assigneeSessionId} /> : null}
           {detail && tab === 'items' && cardItems.length === 0 ? <Text style={styles.empty}>{translate('app-cards:detail.noItems')}</Text> : null}
@@ -454,6 +453,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
             <Text style={styles.sendNoticeText}>{translate('cards:sent')}</Text>
             <Text style={styles.link}>{translate('cards:viewInComments')}</Text>
           </CompactTouchTarget> : null}
+          {detail && tab === 'comments' && keyboardOverlap === 0 ? <CardEvidenceStrip cardId={cardId} items={cardItems} pendingConfirmations={itemActions.pendingConfirmations} tablet={tablet} /> : null}
           {card ? <CardDecideBar key={cardId} ref={decideBar} api={api} card={card} sessions={detail?.sessions} composing={composing} onProcessed={onProcessed} planAdvance={planAdvance}
             question={question && detail ? cardQuestionViewFromDetail(question, detail.comments ?? [], card.title) : null}
             onInstruct={unfoldComposer} onAnswerFreely={unfoldComposer}
