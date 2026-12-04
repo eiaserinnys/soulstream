@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import pino from "pino";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openModelCatalogFile } from "@soulstream/model-catalog/file-loader";
 import type { SessionDB } from "../../src/db/session_db.js";
@@ -17,6 +18,8 @@ import {
 import { decidePersistentGeneration } from "../../src/task/persistent_decision.js";
 import { buildPersistentDecisionInput } from "../../src/task/persistent_decision_input.js";
 import { DEFAULT_CONFIG } from "../../src/task/persistent_decision_config.js";
+import { SessionDataHostClient } from "../../src/control_plane/session_data_host_client.js";
+import { buildPersistentGenerationMetadataEntry } from "../../src/task/task_metadata.js";
 
 const now = new Date("2026-10-06T00:00:00.000Z");
 
@@ -76,6 +79,7 @@ function makeUsage(weeklyUsedPercent: number, shortUsedPercent: number, weeklyWi
 
 describe("buildPersistentDecisionInput", () => {
   beforeEach(() => resetProviderUsageObservationMemo());
+  afterEach(() => vi.unstubAllGlobals());
 
   it("collects context, generation checkpoints and keepalive count from the recent persisted window", async () => {
     const task = makeTask();
@@ -910,6 +914,72 @@ describe("buildPersistentDecisionInput", () => {
 
     expect(input.fallback_models).toEqual(["claude-opus", "codex-6.2-sol"]);
     expect(input.preset_providers).toMatchObject({ "codex-6.2-sol": "codex" });
+  });
+
+  it("uses the previous generation read through the host when the current bootstrap is unavailable", async () => {
+    const task = makeTask();
+    task.modelPreset = "gemini-4-neon";
+    task.claudeContextUsage = { usedTokens: 305_704, maxTokens: 1_000_000 };
+    task.metadata = [
+      { type: "persistent_settings", value: { default_model: { model_preset: task.modelPreset }, fallback_models: [] } },
+      { type: "persistent_generation_growth", value: { presets: {
+        "gemini-4-neon": { model: "gemini-4-neon", tokens: 17_443_783, samples: 2_713 },
+      } } },
+    ];
+    const previous: NonNullable<Task["persistentGeneration"]> = {
+      number: 656,
+      firstCall: {
+        generation: 656, inputTokens: 52_211, cachedInputTokens: 0,
+        modelPreset: task.modelPreset, model: task.modelPreset,
+        measuredAt: "2026-10-05T12:01:00.000Z", contextReset: false,
+      },
+      bootstrap: {
+        generation: 656, backendSessionId: "native-656", modelPreset: task.modelPreset,
+        model: task.modelPreset, contextReset: false, status: "complete",
+        firstCall: { inputTokens: 52_211, cachedInputTokens: 0 }, firstTurnContextTokens: 112_548,
+        initInputTokens: 164_702, initCachedTokens: 51_333, initOutputTokens: 3_118,
+        initReasoningTokens: 1_525, modelCallCount: 5, growthTokens: 59_197, growthSamples: 4,
+        startedAt: "2026-10-05T12:00:00.000Z", completedAt: "2026-10-05T12:02:00.000Z",
+        sourceCompleteEventId: 200, priceVersion: "previous",
+      },
+    };
+    task.persistentGeneration = {
+      number: 657,
+      bootstrap: { ...previous.bootstrap!, generation: 657, status: "unavailable" },
+    };
+    const event = {
+      id: 200, session_id: task.agentSessionId, event_type: "metadata",
+      payload: { metadata_type: "persistent_generation", value: buildPersistentGenerationMetadataEntry(previous).value },
+      searchable_text: "", created_at: "2026-10-05T12:03:00.000Z",
+    };
+    const fetchMock = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      const { args } = JSON.parse(String(init?.body)) as { args: unknown[] };
+      return new Response(JSON.stringify(args[3] ? [event] : []), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new SessionDataHostClient({
+      orch: { baseUrl: "http://orchestrator.test", headers: {} }, logger: pino({ level: "silent" }),
+    });
+    const catalog = new ModelCatalog(openModelCatalogFile({
+      path: fileURLToPath(new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
+    }));
+    rememberProviderUsageObservation("antigravity", makeUsage(35, 20), now.toISOString());
+
+    const input = await buildPersistentDecisionInput({
+      task, trigger: "arrival", now, lastCallEndedAt: new Date(now.getTime() - 631_000).toISOString(),
+    }, {
+      db: client, modelCatalog: catalog,
+      providerUsage: { fetchUsage: vi.fn() } as unknown as ProviderUsageCommandHandler,
+      logger: { warn: vi.fn() },
+    });
+    const decision = decidePersistentGeneration(input);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(input.generation_cost_by_preset?.[task.modelPreset]).toMatchObject({
+      baselineTokens: 112_548, source: "session-bootstrap",
+    });
+    expect(decision.inputs_snapshot.arrival_threshold_tokens).not.toBe(920_000);
+    expect(decision).toMatchObject({ action: "new_generation", rule: "arrival.cost.over_threshold" });
   });
 
   it("prices the latest valid bootstrap and uses its growth when aggregate metadata is absent", async () => {
