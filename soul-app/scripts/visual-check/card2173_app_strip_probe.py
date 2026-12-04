@@ -1,0 +1,165 @@
+from pathlib import Path
+from playwright.sync_api import expect
+
+ROOT = Path(__file__).resolve().parents[3]
+WIDTHS = [375, 390, 834, 1210]
+THEMES = ['light', 'dark']
+EXISTING = ({'rule': 'contrast', 'selector': '[data-testid="card-timeline-kind-request"], [data-testid="settings-segment-card-detail-items-count"]', 'why': '대상 밖 기존 결함: 작업 이력 지시 라벨과 확인 항목 숫자 배지'},)
+
+
+def open_scene(page, ctx, count=17):
+    phone = '&phoneDetail=1' if ctx['width'] < 600 else ''
+    page.goto(f"{ctx['base_url']}/assets/ios-components/index.html?section=cardDesk&safeArea=fixture&scene=review&evidence={count}{phone}&theme={ctx['theme']}", wait_until='load')
+    page.wait_for_timeout(1500)
+    expect(page.get_by_test_id('card-detail-frame')).to_be_visible()
+
+
+def position(page, ctx):
+    open_scene(page, ctx, 10)
+    strip = page.get_by_test_id('card-evidence-strip')
+    bar = page.get_by_test_id('card-decide-bar')
+    frame = page.get_by_test_id('card-detail-frame')
+    a, b, f = strip.bounding_box(), bar.bounding_box(), frame.bounding_box()
+    assert abs(a['x'] - f['x']) <= 1 and abs(a['x'] + a['width'] - f['x'] - f['width']) <= 1, (a, f)
+    assert 0 <= b['y'] - a['y'] - a['height'] <= 8, (a, b)
+    assert strip.evaluate("el => el.nextElementSibling?.dataset.testid") == 'card-decide-bar'
+    assert '·' not in strip.inner_text() and '—' not in strip.inner_text()
+    if ctx['width'] < 600:
+        expect(strip.get_by_label('펼치기')).to_be_visible()
+        expect(page.get_by_test_id('card-evidence-row')).to_have_count(0)
+        expect(page.get_by_test_id('card-evidence-stack')).to_be_visible()
+        head = page.get_by_test_id('card-evidence-head').bounding_box()
+        assert head['height'] == 44, head
+        assert strip.get_by_label('펼치기').evaluate('el => el.scrollWidth <= el.clientWidth')
+        assert abs(head['x'] + head['width'] - 20 - b['x'] - b['width']) <= 1, (head, b)
+    else:
+        expect(strip.get_by_label('접기')).to_be_visible()
+        expect(page.get_by_test_id('card-evidence-row')).to_be_visible()
+
+
+def empty(page, ctx):
+    open_scene(page, ctx, 0)
+    expect(page.get_by_test_id('card-evidence-strip')).to_have_count(0)
+
+
+def expanded(page, ctx):
+    open_scene(page, ctx)
+    if ctx['width'] < 600:
+        expect(page.get_by_test_id('card-evidence-stack')).to_be_visible()
+        page.get_by_label('펼치기').click()
+    row = page.get_by_test_id('card-evidence-row')
+    expect(row).to_be_visible()
+    image = page.get_by_test_id('card-evidence-thumb-화면 1').bounding_box()
+    video = page.get_by_test_id('card-evidence-thumb-영상 1').bounding_box()
+    assert (image['width'], image['height']) == (112, 72), image
+    assert (video['width'], video['height']) == (72, 72), video
+    expect(page.get_by_text('0:59', exact=True)).to_be_attached()
+    expect(page.get_by_text('1:02:03', exact=True)).to_be_attached()
+    expect(page.get_by_test_id('card-evidence-thumb-영상 3').get_by_test_id('card-evidence-duration')).to_have_count(0)
+    expect(page.get_by_test_id('card-evidence-chip-포스터 없는 영상')).to_be_attached()
+    assert page.get_by_test_id('card-evidence-chip-검수 링크').bounding_box()['height'] >= (44 if ctx['width'] < 600 else 48)
+    order = row.locator('[data-testid^="card-evidence-thumb-"], [data-testid^="card-evidence-chip-"]').evaluate_all('els => els.map(e => e.dataset.testid)')
+    assert all('thumb' in x for x in order[:4]) and all('chip' in x for x in order[-3:]), order
+    expect(page.get_by_test_id('card-evidence-fade-right')).to_be_visible()
+    expect(page.get_by_test_id('card-evidence-fade-left')).to_have_count(0)
+    page.screenshot(path=str(ctx['out'] / f"expanded-start-{ctx['width']}-{ctx['theme']}.png"))
+    row.evaluate('(el) => { el.scrollLeft = el.scrollWidth; el.dispatchEvent(new Event("scroll", {bubbles:true})); }')
+    expect(page.get_by_test_id('card-evidence-fade-left')).to_be_visible()
+    expect(page.get_by_test_id('card-evidence-fade-right')).to_have_count(0)
+
+
+def swipe(page, ctx):
+    open_scene(page, ctx)
+    if ctx['width'] < 600:
+        page.get_by_label('펼치기').click()
+    row = page.get_by_test_id('card-evidence-row')
+    thumb = page.get_by_test_id('card-evidence-thumb-화면 1')
+    box = thumb.bounding_box()
+    x, y = box['x'] + box['width'] - 8, box['y'] + box['height'] / 2
+    client = page.context.new_cdp_session(page)
+    client.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
+    for delta in range(20, 121, 20):
+        client.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': x - delta, 'y': y}]})
+        page.wait_for_timeout(30)
+    client.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+    page.wait_for_timeout(500)
+    assert row.evaluate('el => el.scrollLeft') > 0
+    expect(page.get_by_test_id('attachment-preview-modal')).to_have_count(0)
+    page.screenshot(path=str(ctx['out'] / f"touch-scrolled-{ctx['width']}-{ctx['theme']}.png"))
+    row.evaluate('(el) => { el.scrollLeft = 0; el.dispatchEvent(new Event("scroll", {bubbles:true})); }')
+    thumb.scroll_into_view_if_needed()
+    page.wait_for_timeout(1000)
+    thumb.tap()
+    expect(page.get_by_role('dialog')).to_be_visible()
+    page.get_by_label('첨부 미리보기 닫기').click()
+    expect(page.get_by_role('dialog')).to_have_count(0)
+
+
+def focus(page, ctx):
+    open_scene(page, ctx, 10)
+    button = page.get_by_test_id('card-evidence-head')
+    button.focus()
+    button.press('Enter')
+    expect(button).to_be_focused()
+
+
+def keyboard(page, ctx):
+    open_scene(page, ctx, 10)
+    if ctx['width'] < 600:
+        page.get_by_label('펼치기').click()
+    thumb = page.get_by_label('화면 1', exact=True)
+    thumb.focus()
+    thumb.press('Enter')
+    expect(page.get_by_role('dialog')).to_be_visible()
+    page.keyboard.press('Tab')
+    assert page.get_by_role('dialog').evaluate('el => el.contains(document.activeElement)')
+    page.keyboard.press('Escape')
+    expect(page.get_by_role('dialog')).to_have_count(0)
+    expect(thumb).to_be_focused()
+
+
+def image_failure(page, ctx):
+    page.route('**/card-desk-evidence.*.png*', lambda route: route.fulfill(status=200, content_type='image/png', body=b'invalid image'))
+    open_scene(page, ctx, 10)
+    if ctx['width'] < 600:
+        page.get_by_label('펼치기').click()
+    expect(page.get_by_test_id('card-evidence-chip-영상 1')).to_be_attached()
+
+
+def mixed_preview(page, ctx):
+    open_scene(page, ctx, 10)
+    if ctx['width'] < 600:
+        page.get_by_label('펼치기').click()
+    page.get_by_label('화면 1', exact=True).click()
+    expect(page.get_by_role('dialog')).to_be_visible()
+    page.get_by_label('다음 첨부').click()
+    expect(page.locator('video')).to_be_attached()
+    page.get_by_label('첨부 미리보기 닫기').click()
+    expect(page.get_by_role('dialog')).to_have_count(0)
+
+
+def narrow(page, ctx):
+    position(page, ctx)
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+
+
+def resize(page, ctx):
+    open_scene(page, ctx, 10)
+    page.set_viewport_size({'width': 390, 'height': 1000})
+    expect(page.get_by_test_id('card-evidence-strip')).to_be_visible()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+
+
+def scenario(probe):
+    probe.serve(ROOT / 'unified-dashboard/dist')
+    probe.context_options(locale='ko-KR', timezone_id='Asia/Seoul', reduced_motion='reduce', has_touch=True)
+    def setup(context, ctx):
+        context.add_cookies([{'name': 'review', 'value': 'fixture', 'url': ctx['base_url']}])
+        context.route('**/api/auth/status', lambda route: route.fulfill(json={'authenticated': True}))
+    probe.before_page(setup)
+    for name, fn, widths in [('position', position, WIDTHS), ('empty', empty, WIDTHS), ('expanded', expanded, WIDTHS),
+                              ('touch', swipe, [390, 834]), ('op14-focus', focus, [390, 834]),
+                              ('op15-keyboard', keyboard, [390, 834]), ('op16-narrow', narrow, [375]),
+                              ('op17-image-failure', image_failure, [390, 834]), ('mixed-preview', mixed_preview, [390, 834]),
+                              ('op18-resize', resize, [834])]:
+        probe.state(name, fn, widths=widths, themes=THEMES, allow=EXISTING)

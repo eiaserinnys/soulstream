@@ -18,6 +18,8 @@ export type CardAttachmentAssetEvidence =
     read_context: { type: 'card'; id: string };
     previewUrl: string | null;
     originalUrl: string;
+    posterUrl?: string | null;
+    durationMs?: number | null;
   }
   | {
     type: 'image' | 'link';
