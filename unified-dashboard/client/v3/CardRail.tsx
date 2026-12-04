@@ -53,7 +53,7 @@ function readCollapsed(): CardRailGroupKey[] {
   return ["todo", "archived"];
 }
 
-export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onOpenCard, onMarkAllSeen, surface = "column" }: CardListControl & { surface?: "column" | "drawer" }) {
+export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onOpenCard, onMarkAllSeen, surface = "column", inert }: CardListControl & { surface?: "column" | "drawer"; inert?:boolean }) {
   const { t, i18n } = useTranslation();
   const root = useRef<HTMLElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -107,7 +107,7 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onO
     if (document.activeElement === document.body) focusCardRail(groups);
   });
   const numbers = new Intl.NumberFormat(i18n.language);
-  return <section ref={root} className={column ? "v3-card-rail border border-glass-border glass-strong glass-chrome lg-rim" : "v3-card-rail v3-card-rail--drawer border border-glass-border"}
+  return <section ref={root} inert={inert||undefined} className={column ? "v3-card-rail border border-glass-border glass-strong glass-chrome lg-rim" : "v3-card-rail v3-card-rail--drawer border border-glass-border"}
     data-liquid-glass-webgl={webglActive ? "true" : undefined} data-testid="v3-card-rail" aria-label={t("cards.rail.title")}>
     <div className="v3-card-rail-head">
       <h2>{t("cards.rail.title")}</h2>

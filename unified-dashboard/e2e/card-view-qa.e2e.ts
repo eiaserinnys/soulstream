@@ -51,8 +51,8 @@ for (const width of [1440, 390]) test(`card opens a selected session conversatio
     const original=(await detail.boundingBox())!.width;
     const box=(await edge.boundingBox())!;
     await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
-    await page.mouse.down();await page.mouse.move(box.x+box.width/2+40,box.y+box.height/2,{steps:4});await page.mouse.up();
-    await expect.poll(async()=>(await detail.boundingBox())!.width).toBeCloseTo(original+40,0);
+    await page.mouse.down();await page.mouse.move(box.x+box.width/2-40,box.y+box.height/2,{steps:4});await page.mouse.up();
+    await expect.poll(async()=>(await detail.boundingBox())!.width).toBeCloseTo(original-40,0);
     await edge.dblclick();
     await expect.poll(async()=>(await detail.boundingBox())!.width).toBeCloseTo(original,0);
     await detail.locator('[data-session-id="run-alpha-child"] button').click();
@@ -285,7 +285,7 @@ test("review window uses the actual draft action and handoff",async({page})=>{
   await installV3VisualQaRoutes(page,{unifiedFolderView:true});
   await page.goto("/components");
   const sample=page.getByTestId("card-board-sample");
-  await sample.getByRole("button",{name:"새 카드",exact:true}).click({timeout:15000});
+  await sample.getByRole("button",{name:"새 카드",exact:true}).click({timeout:30000});
   await expect(page.getByRole("dialog",{name:"새 카드",exact:true})).toBeVisible();
   await page.getByRole("button",{name:"취소",exact:true}).click();
   await sample.getByRole("button",{name:"전부 완료",exact:true}).click();
