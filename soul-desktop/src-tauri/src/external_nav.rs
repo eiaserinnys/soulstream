@@ -10,7 +10,6 @@ use url::Url;
 
 const DASHBOARD_GOOGLE_AUTH_START_PATH: &str = "/api/auth/google";
 const DASHBOARD_GOOGLE_AUTH_CALLBACK_PATH: &str = "/api/auth/google/callback";
-const GOOGLE_ACCOUNTS_HOST: &str = "accounts.google.com";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NavigationAction {
@@ -174,7 +173,26 @@ fn is_dashboard_origin(url: &Url, allowed_origins: &[Url]) -> bool {
 }
 
 fn is_google_oauth_provider_url(url: &Url) -> bool {
-    url.scheme() == "https" && url.host_str() == Some(GOOGLE_ACCOUNTS_HOST)
+    if url.scheme() != "https" {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    if host == "google.com"
+        || host.ends_with(".google.com")
+        || matches!(host, "accounts.youtube.com" | "accounts.googleusercontent.com")
+    {
+        return true;
+    }
+    let Some(country_domain) = host.strip_prefix("accounts.google.") else {
+        return false;
+    };
+    let country_code = country_domain
+        .strip_prefix("co.")
+        .or_else(|| country_domain.strip_prefix("com."))
+        .unwrap_or(country_domain);
+    country_code.len() == 2 && country_code.bytes().all(|byte| byte.is_ascii_lowercase())
 }
 
 fn matches_path(url: &Url, expected: &str) -> bool {
@@ -296,6 +314,61 @@ mod tests {
         assert_eq!(
             classify_navigation(&provider, &allowed, true).action,
             NavigationAction::Allow,
+        );
+    }
+
+    #[test]
+    fn youtube_sso_navigation_stays_internal_during_auth_flow() {
+        let allowed = vec![url("https://soul.example.me")];
+        let sso = url("https://accounts.youtube.com/accounts/SetSID?continue=example");
+        assert_eq!(
+            classify_navigation(&sso, &allowed, true).action,
+            NavigationAction::Allow,
+        );
+    }
+
+    #[test]
+    fn country_google_sso_navigation_stays_internal_during_auth_flow() {
+        let allowed = vec![url("https://soul.example.me")];
+        let sso = url("https://accounts.google.co.kr/accounts/SetSID?continue=example");
+        assert_eq!(
+            classify_navigation(&sso, &allowed, true).action,
+            NavigationAction::Allow,
+        );
+    }
+
+    #[test]
+    fn google_guidance_navigation_stays_internal_during_auth_flow() {
+        let allowed = vec![url("https://soul.example.me")];
+        let guidance = url("https://gds.google.com/web/chip?continue=example");
+        assert_eq!(
+            classify_navigation(&guidance, &allowed, true).action,
+            NavigationAction::Allow,
+        );
+    }
+
+    #[test]
+    fn disguised_google_hosts_open_externally_during_auth_flow() {
+        let allowed = vec![url("https://soul.example.me")];
+        for host in [
+            "https://accounts.google.com.evil.example/",
+            "https://accounts.youtube.com.evil.example/",
+            "https://evilgoogle.com/",
+        ] {
+            assert_eq!(
+                classify_navigation(&url(host), &allowed, true).action,
+                NavigationAction::OpenExternal,
+            );
+        }
+    }
+
+    #[test]
+    fn youtube_sso_navigation_opens_externally_outside_auth_flow() {
+        let allowed = vec![url("https://soul.example.me")];
+        let sso = url("https://accounts.youtube.com/accounts/SetSID?continue=example");
+        assert_eq!(
+            classify_navigation(&sso, &allowed, false).action,
+            NavigationAction::OpenExternal,
         );
     }
 
