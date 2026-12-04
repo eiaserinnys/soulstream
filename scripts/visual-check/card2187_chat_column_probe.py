@@ -321,11 +321,12 @@ def normal_header(page, ctx):
     session = enter_fullscreen(page, ctx)
     if ctx["name"] == "normal-header-wide":
         divider = page.locator(".v3-workspace .v3-workspace-divider")
-        box = divider.bounding_box()
-        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        page.mouse.down()
-        page.mouse.move(box["x"] - 160, box["y"] + box["height"] / 2, steps=8)
-        page.mouse.up()
+        original_width = session.bounding_box()["width"]
+        expect(session.locator("textarea")).to_be_focused()
+        divider.focus()
+        for _ in range(8):
+            page.keyboard.press("ArrowLeft")
+        assert session.bounding_box()["width"] >= original_width + 100
     header = session.locator(".v3-chat-header")
     page.screenshot(path=str(ctx["out"] / f"{ctx['name']}-before-check-{ctx['width']}-{ctx['theme']}.png"))
     geometry = header.evaluate("""el => {
