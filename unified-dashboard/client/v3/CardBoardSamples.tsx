@@ -153,7 +153,7 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
     </>}
     {selectedCard?<CardWorkspace cardId={selectedCard.id} initialSessionId={chatColumnSample?reviewSession.agentSessionId:undefined} cardList={{cards:[...cards.filter(card=>card.id!==selectedCard.id),selectedCard],unreadIds:new Set(),selectedCardId:selectedCard.id,onOpenCard:setSelected,onMarkSeen:()=>{},onMarkAllSeen:()=>{}}} sampleExecution={startExample==='pending'?{phase:'pending',message:'시작 중…'}:undefined} sampleDetail={selectedCardDetail}
       onSampleChange={update=>setSampleDetails(previous=>({...previous,[selectedCard.id]:update(previous[selectedCard.id]??selectedCardDetail!)}))}
-      folders={reviewFolders} onClose={()=>setSelected(null)} onCloseChat={()=>setMobileTab("today")} onOpenSession={(session,selection)=>{
+      folders={reviewFolders} onClose={()=>setSelected(null)} onCloseChat={()=>setMobileTab("today")} onExpandSession={session=>{setSelected(null);setSelectedSession(session);}} onOpenSession={(session,selection)=>{
         activateRunSession(session,useDashboardStore.getState());setSelectedSession(session);if(selection?.source!=='automatic')setMobileTab("chat");
       }}
       mobileMode={mobileMode} mobileTab={mobileTab} activeSession={selectedSession} chatInputDisabled={!filesReview} historyEnabled={filesReview} sessionStreamActive={false}

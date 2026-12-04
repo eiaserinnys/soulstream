@@ -51,8 +51,8 @@ for (const width of [1440, 390]) test(`card opens a selected session conversatio
     const original=(await detail.boundingBox())!.width;
     const box=(await edge.boundingBox())!;
     await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
-    await page.mouse.down();await page.mouse.move(box.x+box.width/2+40,box.y+box.height/2,{steps:4});await page.mouse.up();
-    await expect.poll(async()=>(await detail.boundingBox())!.width).toBeCloseTo(original+40,0);
+    await page.mouse.down();await page.mouse.move(box.x+box.width/2-40,box.y+box.height/2,{steps:4});await page.mouse.up();
+    await expect.poll(async()=>(await detail.boundingBox())!.width).toBeCloseTo(original-40,0);
     await edge.dblclick();
     await expect.poll(async()=>(await detail.boundingBox())!.width).toBeCloseTo(original,0);
     await detail.locator('[data-session-id="run-alpha-child"] button').click();

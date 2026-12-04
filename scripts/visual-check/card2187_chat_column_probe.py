@@ -15,6 +15,13 @@ from card2120_desk_page import UNREAD, detail, note, prepare, settled
 from card2120_desk_probe import CARD_DETAIL, CHAT_EDGE, COVERED, DRAWER, stop
 from settings_i18n import start_vite
 
+FULLSCREEN_CHAT = (
+    {"rule": "contrast", "selector": '[data-testid="v3-standalone-session-chat"] [data-slot="chat-message-row"], [data-testid="v3-standalone-session-chat"] [data-slot="chat-message-row"] *',
+     "why": "대상 밖 기존 결함: 일반 세션 채팅 말풍선과 메타 글자의 기존 대비"},
+    {"rule": "overlap", "selector": '[data-testid="v3-standalone-session-chat"] [data-slot="chat-follow-toggle"]',
+     "why": "대상 밖 기존 결함: 일반 세션 채팅의 자동 스크롤 단추가 마지막 말풍선 위에 뜸"},
+)
+
 
 def route_sessions(page, cards, fail=False):
     failure_pending = [fail]
@@ -80,6 +87,18 @@ def three(page, ctx):
     open_chat(page)
     expect(page.get_by_test_id("v3-card-rail")).to_be_visible()
     assert detail(page).bounding_box()["x"] < chat(page).bounding_box()["x"]
+
+
+def fullscreen(page, ctx):
+    three(page, ctx)
+    title = chat(page).locator(".v3-chat-session-title").inner_text()
+    chat(page).get_by_role("button", name="전체 화면으로 보기").click()
+    expect(page.get_by_test_id("v3-card-workspace")).to_have_count(0)
+    session = page.locator(".v3-workspace .v3-chat-pane")
+    expect(session).to_be_visible()
+    expect(session.locator(".v3-chat-session-title")).to_have_text(title)
+    expect(session).to_contain_text("작업을 확인했습니다.", timeout=30000)
+    note(ctx, session_title=title, card_workspace="닫힘")
 
 
 def closed(page, ctx):
@@ -241,6 +260,7 @@ def scenario(probe):
     base_allow = COVERED + CARD_DETAIL + CHAT_EDGE
     for name, fn, widths, themes, allow in [
         ("three", three, [1440], ["light", "dark"], base_allow),
+        ("fullscreen", fullscreen, [1440], ["light"], base_allow + FULLSCREEN_CHAT),
         ("closed", closed, [1440], ["light"], base_allow),
         ("assigned", assigned, [1440, 1200, 960], ["light"], base_allow),
         ("no-assignee", no_assignee, [1440], ["light"], base_allow),
