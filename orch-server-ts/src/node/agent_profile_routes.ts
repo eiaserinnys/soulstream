@@ -124,13 +124,14 @@ export function registerAgentProfileRoutes(
     return reply.send({ profiles: profiles.map((profile) => projectProfile(profile, bundlesById)) });
   });
 
-  app.get("/api/agent-profiles/runtime", async (_request, reply) => {
+  app.get("/api/agent-profiles/runtime", async (request, reply) => {
+    const includePortrait = request.nodeCredentialPrincipal == null;
     const [profiles, bundlesById] = await Promise.all([
       options.repository.list(),
       loadBundlesById(),
     ]);
     return reply.send({
-      profiles: profiles.map((profile) => projectRuntimeProfile(profile, bundlesById)),
+      profiles: profiles.map((profile) => projectRuntimeProfile(profile, bundlesById, includePortrait)),
     });
   });
 
@@ -233,13 +234,22 @@ function projectProfile(
 function projectRuntimeProfile(
   profile: AgentProfileRecord,
   bundlesById: ReadonlyMap<string, ContextBundleRecord>,
+  includePortrait: boolean,
 ): Record<string, unknown> {
-  const projected = projectProfile(profile, bundlesById);
-  projected.atom_contexts = expandAtomContexts(profile, bundlesById);
-  delete projected.context_bundles;
-  delete projected.effective_atom_contexts;
-  delete projected.created_at;
-  return projected;
+  return {
+    agent_id: profile.agentId,
+    name: profile.name,
+    atom_contexts: expandAtomContexts(profile, bundlesById),
+    default_preset: profile.defaultPreset,
+    aliases: profile.aliases,
+    allowed_tools: profile.allowedTools,
+    disallowed_tools: profile.disallowedTools,
+    claude_permission_mode: profile.claudePermissionMode,
+    has_portrait: profile.hasPortrait,
+    ...(includePortrait ? { portrait: profile.portrait } : {}),
+    version: profile.version,
+    updated_at: profile.updatedAt,
+  };
 }
 
 /** 펼친 소스가 어디서 왔는가. 번들 이름은 번들 ID다. */
