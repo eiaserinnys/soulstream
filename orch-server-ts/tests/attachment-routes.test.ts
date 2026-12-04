@@ -437,6 +437,36 @@ describe("attachment route harness", () => {
     await app.close();
   });
 
+  it.each([
+    ["0123456789", "bytes=0-0", 206, "bytes 0-0/10", "0"],
+    ["0123456789", "bytes=0-9", 206, "bytes 0-9/10", "0123456789"],
+    ["", "bytes=0-0", 416, "bytes */0", null],
+    ["0123456789", undefined, 200, undefined, "0123456789"],
+  ])("serves a node-read file %j with Range %s as %i", async (content, range, statusCode, contentRange, body) => {
+    const { app } = createHarness({
+      downloadAttachment: vi.fn(async (): Promise<AttachmentDownloadResult> => ({
+        content_b64: Buffer.from(content).toString("base64"),
+        filename: "notes.md",
+        content_type: "text/markdown",
+      })),
+    });
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/attachments/files?nodeId=node-1&path=/incoming/session-abc/notes.md",
+      headers: range === undefined ? {} : { range },
+    });
+
+    expect(response.statusCode).toBe(statusCode);
+    expect(response.headers["content-range"]).toBe(contentRange);
+    if (body !== null) {
+      expect(response.headers["content-length"]).toBe(String(body.length));
+      expect(response.payload).toBe(body);
+    }
+
+    await app.close();
+  });
+
   it("encodes non-ascii download filenames instead of crashing the header write", async () => {
     const { app } = createHarness({
       downloadAttachment: vi.fn(async (): Promise<AttachmentDownloadResult> => ({

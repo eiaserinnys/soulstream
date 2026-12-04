@@ -9,6 +9,7 @@ import {
   attachmentReadRouteAuthRequirements,
   type AttachmentReadRouteOptions,
 } from "./attachment_read_routes.js";
+import { parseSingleRange } from "./attachment_read_http.js";
 import {
   normalizeAttachmentLegacyPath,
 } from "./attachment_read_service.js";
@@ -287,11 +288,24 @@ export function registerAttachmentRoutes(
       const result = await options.transport.downloadAttachment(node.value, path.value);
       const projected = projectDownloadResult(result);
       if (!projected.ok) return attachmentError(reply, projected.error);
+      const { content, filename, contentType } = projected.value;
+      const range = request.method === "GET" && typeof request.headers.range === "string"
+        ? parseSingleRange(request.headers.range, content.length)
+        : undefined;
+      if (range === null) {
+        return reply.code(416).header("Content-Range", `bytes */${content.length}`)
+          .send({ detail: "Requested range is not satisfiable" });
+      }
+      if (range) {
+        reply.code(206)
+          .header("Content-Range", `bytes ${range.start}-${range.end}/${content.length}`)
+          .header("Accept-Ranges", "bytes");
+      }
       return reply
-        .header("Content-Disposition", contentDispositionHeader(projected.value.filename))
+        .header("Content-Disposition", contentDispositionHeader(filename))
         .header("Cache-Control", "private, max-age=3600")
-        .type(projected.value.contentType)
-        .send(projected.value.content);
+        .type(contentType)
+        .send(range ? content.subarray(range.start, range.end + 1) : content);
     } catch (error) {
       return downloadError(reply, error);
     }
