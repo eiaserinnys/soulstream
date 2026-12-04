@@ -105,7 +105,6 @@ def folded(page, ctx):
     assert all(abs(item["dotX"] - item["railX"]) <= 1 for item in alignment), alignment
     earlier.scroll_into_view_if_needed()
     note(ctx, lines=inspect_lines(page), toggleAlignment=alignment)
-
 def earlier_expanded(page, ctx):
     pane = opened(page, ctx)
     toggle = pane.get_by_role("button", name="이전 작업 2건")
@@ -114,12 +113,12 @@ def earlier_expanded(page, ctx):
     for i in range(1, 6): expect(pane.get_by_text(f"최근 작업 {i}", exact=True)).to_be_visible()
     order = pane.locator('.pas-rt-milestone-text').all_text_contents()
     assert [text for text in order if text.startswith("최근 작업 ")] == [f"최근 작업 {i}" for i in range(1, 6)], order
-    pane.locator('[data-session-line="running-grandchild"]').evaluate("""el => {
-      const scroll=el.closest('.v3-card-panel-scroll'), bar=el.closest('[data-testid="card-detail"]').querySelector('[data-testid="card-decide-bar"]');
-      scroll.scrollTop+=Math.max(0,el.getBoundingClientRect().bottom-bar.getBoundingClientRect().top+el.getBoundingClientRect().height/4);
-    }""")
+    pane.locator('.v3-card-panel-scroll').evaluate("el => { el.scrollTop = el.scrollHeight; }")
+    dock = pane.get_by_test_id("card-evidence-strip").bounding_box()
+    for item in [pane.get_by_text(f"최근 작업 {i}", exact=True) for i in range(3, 6)] + [pane.locator('[data-session-line="running-grandchild"]')]:
+        box = item.bounding_box()
+        assert box["y"] + box["height"] <= dock["y"] + 1, (box, dock)
     note(ctx, earlierExpanded=True, order=order)
-
 def settle_progress(page, progress):
     progress.scroll_into_view_if_needed()
     expect(progress).to_be_in_viewport(ratio=1)
@@ -473,6 +472,12 @@ def error_spacing(page, ctx):
     data = detail(page).get_by_role("alert").evaluate("""e => {const button=e.querySelector('button').getBoundingClientRect();const r=document.createRange();r.selectNodeContents(e.firstChild);const text=r.getBoundingClientRect();return {gap:button.left-text.right,center:Math.abs((button.top+button.bottom-text.top-text.bottom)/2),token:parseFloat(getComputedStyle(e).gap)};}""")
     assert data["gap"] >= data["token"] - 1 and data["center"] <= 1, data
     note(ctx, **data)
+def capture_end(fn):
+    def run(page, ctx):
+        result = fn(page, ctx)
+        detail(page).locator('.v3-card-panel-scroll').evaluate("el => { el.scrollTop = el.scrollHeight; }")
+        return result
+    return run
 
 def scenario(probe):
     fixtures.detail_of = timeline_detail
@@ -491,4 +496,5 @@ def scenario(probe):
                              ("progress-link", progress_link, [1440, 390]),
                              ("wide", wide, [1440, 1920]), ("click-session", click_session, [1440, 390]),
                              ("error-spacing", error_spacing, [1440, 390])]:
+        if name in ("expanded", "op14-focus", "op18-resize", "measure", "selection", "progress-link", "wide"): fn = capture_end(fn)
         probe.state(name, fn, widths=widths, themes=["light", "dark"], allow=COVERED + EXISTING + EVIDENCE_OVERLAP + (ERROR_CONSOLE if name in ("op17-error", "op17-retry", "error-spacing") else ()))

@@ -59,7 +59,7 @@ it("이정표와 경과를 중간 작업으로 접고 펼친다", async()=>{
  const milestone=(id:string,at:string)=>({id,at,text:id,ask:null,turn:"agent" as const});
  const a=milestone("이전 이정표","2026-10-01T01:00:00Z"),b=milestone("최근 이정표","2026-10-01T02:00:00Z");
  const entry=(id:number,at:string)=>({sessionId:"owner",eventId:id,startedAt:at,at,text:`경과 ${id}`,truncated:false});
- const value={...detail,nowHistory:[a,b],progress:{cardId:card.id,sessionIds:["owner"],bundles:[{milestone:a,entries:[entry(1,a.at)]},{milestone:b,entries:[entry(2,b.at)]}]}};
+ const value={...detail,comments:[...detail.comments!,{...detail.comments![0],id:"after-work",createdAt:"2026-10-01T03:00:00Z"}],nowHistory:[a,b],progress:{cardId:card.id,sessionIds:["owner"],bundles:[{milestone:a,entries:[entry(1,a.at)]},{milestone:b,entries:[entry(2,b.at)]}]}};
  useCardStore.setState({byId:{inherit:card},details:{inherit:value}});
  await render();
  expect(container.querySelectorAll('.pas-rt-notes-toggle')).toHaveLength(1);
