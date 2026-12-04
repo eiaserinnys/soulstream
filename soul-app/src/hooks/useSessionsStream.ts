@@ -14,7 +14,7 @@ import { useChatStore } from '../store/chatStore';
 import { useSSEStream, CATALOG_STREAM_EVENTS } from './useSSEStream';
 import { plannerSourceForStreamEvent } from '../lib/planner-invalidation';
 import { usePlannerStore } from '../store/plannerStore';
-import { refreshCard, useCardStore } from '../store/cardStore';
+import { refreshCard, useCardStore, updateCardSession, refreshCardForNewSession } from '../store/cardStore';
 import {
   captureAuthScope,
   isAuthScopeCurrent,
@@ -267,6 +267,7 @@ export function useSessionsStream() {
     const sessionId = (data.agentSessionId ?? data.agent_session_id) as string | undefined;
     if (typeof sessionId !== 'string' || !sessionId) return;
     const updates = applySessionUpdatedPayload(data);
+    updateCardSession(sessionId, updates);
     const attention = attentionDeltaFrom(data);
     const store = useSessionStore.getState();
     const membership = store.feedMembership[sessionId];
@@ -311,6 +312,7 @@ export function useSessionsStream() {
         if (raw) {
           const row = toSession(raw);
           if (row.agentSessionId) {
+            if (api) refreshCardForNewSession(api, row);
             if (row.persistentReport !== undefined) useSessionStore.getState().applyPersistentReport(row.agentSessionId, row.persistentReport);
             if (row.persistentReportMachineClosed !== undefined) useSessionStore.getState().applyPersistentMachineClosed(row.agentSessionId, row.persistentReportMachineClosed);
             useSessionStore.getState().upsertSession(row, { feedEvent: true });

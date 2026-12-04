@@ -45,7 +45,10 @@ test('옛 카드에서는 커멘트가 먼저 열리고 타임라인과 탭별 �
   expect(screen.getAllByTestId('assistant-message-bubble')).toHaveLength(2);
   expect(screen.getByText('대화에서')).toBeTruthy();
   expect(screen.queryByText(card.brief)).toBeNull();
-  expect(screen.getByTestId('card-timeline').props.children.map((child: any) => child.key)).toEqual(['request', 'question-q1', 'answer-q1', 'report-r1', 'comment-c1']);
+  const timeline = within(screen.getByTestId('card-timeline'));
+  expect(timeline.getAllByTestId(/^(user|assistant)-message-bubble$/).map(bubble =>
+    within(bubble).getByText(/^(요청 원문|질문 내용|답 내용|결론|말로 한 지시)$/).props.children,
+  )).toEqual(['요청 원문', '질문 내용', '답 내용', '결론', '말로 한 지시']);
   expect(screen.getAllByTestId(/card-report-thumbnail/)).toHaveLength(2);
   expect(screen.getByTestId('settings-segment-card-detail-comments').props.accessibilityState.selected).toBe(true);
   expect(screen.queryByTestId('card-sessions')).toBeNull();

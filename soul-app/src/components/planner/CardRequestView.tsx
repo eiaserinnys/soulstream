@@ -16,6 +16,7 @@ import { segmentCardReportImages } from '../../lib/card-report-images';
 import { extractCardBodyLinks, withCardBodyReferences } from '../../lib/card-body-attachments';
 import { parseExactAttachmentLink, scopedAttachmentUrl } from '../../lib/attachment-link-view';
 import { PlannerMarkdownText } from './PlannerMarkdownText';
+import { cardPreviewText } from './cardPreviewText';
 import type { AttachmentReadContext } from '../../../../packages/wire-schema/src/attachments';
 
 /** Card messages use the same image surface as chat; file names remain links. */
@@ -32,12 +33,14 @@ export function CardRequestView({ request, attachments: files = [], bodyStyle, n
   const jwt = useAuthStore((state) => state.jwt);
   const serverUrl = useSettingsStore((state) => state.serverUrl);
   const { text, attachments: legacy } = parseCardRequest(request, serverUrl);
-  const displayText = collapseBlankLines ? text.replace(/(?:\r?\n[ \t]*){2,}/g, '\n') : text;
+  const renderMarkdown = numberOfLines === undefined;
+  const displayText = renderMarkdown
+    ? (collapseBlankLines ? text.replace(/(?:\r?\n[ \t]*){2,}/g, '\n') : text)
+    : cardPreviewText(text, collapseBlankLines);
   const attachments = [...legacy.map((item) => ({ ...item, mimeType: undefined as string | undefined })),
     ...files.map((file) => ({ name: file.name,
       url: cardAttachmentUrl(serverUrl, file.nodeId, file.path), image: file.mimeType.startsWith('image/'), mimeType: file.mimeType }))];
   const bodyLinks = extractCardBodyLinks(text);
-  const renderMarkdown = numberOfLines === undefined;
   const links = [...bodyLinks, ...attachments.map(({ url: href, name: label }) => ({ href, label }))];
   const openContentLink = useOpenContentLink(context, links);
   const internal = (url: string) => !!parseExactAttachmentLink(url, serverUrl);

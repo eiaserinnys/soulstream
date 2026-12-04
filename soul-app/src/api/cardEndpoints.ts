@@ -10,6 +10,11 @@ export type CardQuestionAnswerInput =
 
 export type CardCommentInput = { body: string; itemId?: number; questionId?: string; idempotencyKey: string };
 
+export const mapCardSession = (session: CardDetailWire['sessions'][number]) => ({
+  ...session, agentSessionId: session.sessionId, nodeId: session.nodeId ?? undefined,
+  updatedAt: session.updatedAt ?? session.createdAt,
+});
+
 export function createCardEndpoints({ base, authFetch, readJson }: ApiRequestContext) {
   const path = (id: string) => `${base}/api/cards/${encodeURIComponent(id)}`;
   const write = (url: string, body: unknown, method = 'POST') => authFetch(url, {
@@ -22,10 +27,8 @@ export function createCardEndpoints({ base, authFetch, readJson }: ApiRequestCon
       .then(response=>readJson<{cards:CardDto[];nextCursor:string|null}>(response,'listCompletedCards')),
     getCard: (id: string) => authFetch(path(id)).then((response) => readJson<CardDetailWire>(response, 'getCard'))
       .then((raw): CardDetail => ({ ...raw, card: { ...raw.card, attachments: raw.card.attachments ?? [], items: raw.card.items ?? [], now: raw.card.now ?? null },
-        notes: raw.notes ?? [], nowHistory: raw.nowHistory ?? [], sessions: raw.sessions.map((session) => ({
-        ...session, agentSessionId: session.sessionId, nodeId: session.nodeId ?? undefined,
-        updatedAt: session.updatedAt ?? session.createdAt,
-      })) })),
+        notes: raw.notes ?? [], nowHistory: raw.nowHistory ?? [], sessions: raw.sessions.map(mapCardSession),
+        descendantSessions: (raw.descendantSessions ?? []).map(mapCardSession) })),
     getCardProgress: (id: string) => authFetch(`${path(id)}/progress`)
       .then(response => readJson<import('../../../packages/soul-ui/src/lib/pas-report-thread-core').CardProgress>(response, 'getCardProgress')),
     confirmCardItem: (id: string, itemId: number, confirmed: boolean) =>

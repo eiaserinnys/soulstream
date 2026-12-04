@@ -216,7 +216,7 @@ test('작업 이력 끝에서 경과 묶음이나 경과 더 보기를 눌러도
   const withProgress = { ...detail, nowHistory: [a, b], progress: { cardId: card.id, sessionIds: ['s1'],
     bundles: [{ milestone: a, entries: [1, 2, 3, 4, 5, 6].map(id => entry(id, a.at)) }, { milestone: b, entries: [entry(7, b.at)] }] } };
   const screen = render(<CardDetailContent api={{ getCard: jest.fn().mockResolvedValue(withProgress) } as any} cardId={card.id} onClose={jest.fn()} />);
-  await waitFor(() => expect(screen.getByLabelText('경과 6건')).toBeTruthy());
+  await waitFor(() => expect(screen.getByLabelText('이전 작업 6건')).toBeTruthy());
   const scroll = screen.getByTestId('card-detail-scroll');
   const atEnd = (content: number) => act(() => scroll.props.onScroll({ nativeEvent: { contentOffset: { x: 0, y: content - 600 }, contentSize: { width: 390, height: content }, layoutMeasurement: { width: 390, height: 600 } } }));
   const grow = async (content: number) => {
@@ -229,13 +229,14 @@ test('작업 이력 끝에서 경과 묶음이나 경과 더 보기를 눌러도
   act(() => scroll.props.onContentSizeChange(390, 1200));
   act(() => scroll.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 600 } } }));
   atEnd(1200);
-  fireEvent.press(screen.getByLabelText('경과 6건'));
+  fireEvent.press(screen.getByLabelText('이전 작업 6건'));
   await grow(1600);
   expect(scrollToEnd).not.toHaveBeenCalled();
   expect(scrollTo).not.toHaveBeenCalled();
   atEnd(1600);
-  for (const measure of screen.getAllByTestId('card-text-measure', { includeHiddenElements: true })) fireEvent(measure, 'textLayout', { nativeEvent: { lines: [{}, {}, {}, {}] } });
-  fireEvent.press(screen.getAllByLabelText('경과 더 보기')[0]);
+  const firstProgress = within(screen.getByTestId('card-progress-entry-1'));
+  fireEvent(firstProgress.getByTestId('card-text-measure', { includeHiddenElements: true }), 'textLayout', { nativeEvent: { lines: [{}, {}, {}, {}] } });
+  fireEvent.press(firstProgress.getByRole('button', { name: '더 보기' }));
   await grow(1700);
   expect(scrollToEnd).not.toHaveBeenCalled();
   screen.unmount();
@@ -283,18 +284,15 @@ test('같은 방문의 배치 변경에는 탭을 유지하고 닫고 다시 열
   expect(screen.getByTestId('settings-segment-card-detail-comments').props.accessibilityState.selected).toBe(true);
 });
 
-test('이정표 아래 경과는 최근 묶음만 열고 예전 묶음도 펼칠 수 있다', async () => {
-  const milestone = (id: string, at: string) => ({ id, at, text: id, ask: null, turn: 'agent' as const });
-  const a = milestone('이전 이정표', '2026-10-01T01:00:00Z'), b = milestone('최근 이정표', '2026-10-01T02:00:00Z');
-  const entry = (id: number, at: string) => ({ sessionId: 's1', eventId: id, startedAt: at, at, text: `경과 ${id}`, truncated: false });
-  const withProgress = { ...detail, nowHistory: [a, b], progress: { cardId: card.id, sessionIds: ['s1'], bundles: [{ milestone: a, entries: [entry(1, a.at)] }, { milestone: b, entries: [entry(2, b.at)] }] } };
-  useCardStore.getState().putDetail(withProgress);
+test('마지막 두 작업은 바로 보이고 각각의 행을 유지한다', async () => {
+  const milestone = { id: 'm', at: '2026-10-01T01:00:00Z', text: '이정표', ask: null, turn: 'agent' as const };
+  const entry = { sessionId: 's1', eventId: 1, startedAt: milestone.at, at: milestone.at, text: '경과', truncated: false };
+  useCardStore.getState().putDetail({ ...detail, nowHistory: [milestone], progress: { cardId: card.id, sessionIds: ['s1'], bundles: [{ milestone, entries: [entry] }] } });
   const screen = render(<CardDetailContent api={null} cardId={card.id} onClose={jest.fn()} />);
-  const groups = screen.getAllByLabelText('경과 1건');
-  expect(groups[0].props.accessibilityState.expanded).toBe(false);
-  expect(groups[1].props.accessibilityState.expanded).toBe(true);
-  fireEvent.press(groups[0]);
-  expect(screen.getAllByLabelText('경과 1건')[0].props.accessibilityState.expanded).toBe(true);
+  expect(screen.queryByRole('button', { name: /이전 작업|중간 작업/ })).toBeNull();
+  expect(screen.getByText(/이정표$/)).toBeTruthy();
+  expect(screen.getByText('경과')).toBeTruthy();
+  expect(screen.getByTestId('card-progress-row-1')).toBeTruthy();
 });
 
 test('가로 카드 상세는 데이터를 받기 전 탭 개수를 숨기고 받은 빈 개수는 표시한다', async () => {
@@ -1052,6 +1050,8 @@ describe('선행 카드 묶음', () => {
     const screen = render(<CardDetailContent api={{ getCard: jest.fn().mockResolvedValue(current) } as any} cardId={card.id} onClose={jest.fn()} />);
     await waitFor(() => expect(screen.getByTestId('card-dependencies')).toBeTruthy());
     expect(screen.getByTestId('card-dependencies-count').props.children).toBe('1/2');
+    const workGroup = screen.queryByLabelText(/중간 작업 \d+건/);
+    if (workGroup) fireEvent.press(workGroup);
     const [header, group, now] = childrenOrder(screen, ['card-detail-header', 'card-dependencies"', '상황판']);
     expect(header).toBeLessThan(group);
     expect(group).toBeLessThan(now);

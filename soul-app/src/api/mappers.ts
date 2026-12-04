@@ -156,6 +156,8 @@ export function applySessionUpdated(
   raw: Record<string, unknown>,
 ): Partial<Session> {
   const updates: Partial<Session> = {};
+  const activity = pick<Session['lastActivity']>(raw, 'lastActivity', 'last_activity');
+  if (activity !== undefined) updates.lastActivity = activity;
   const report = pick<Session['persistentReport']>(raw, 'persistentReport', 'persistent_report');
   if (Array.isArray(report)) updates.persistentReport = report;
   const machineClosed = pick<Session['persistentReportMachineClosed']>(raw, 'persistentReportMachineClosed', 'persistent_report_machine_closed');
