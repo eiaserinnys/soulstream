@@ -1,3 +1,4 @@
+import { card2163Detail, card2163Progress } from './card2163-fixture';
 import type { ApiClient } from '../api/client';
 import type { CardDto } from '../api/cardTypes';
 import type { Session } from '../api/types';
@@ -96,7 +97,9 @@ export function createPersistentFullscreenReviewApi(search: string): ApiClient {
       return { cards: createUsageReviewCards(cards) };
     } : cardOverlaySample ? async () => ({ cards: [cardOverlayCard] }) : screenSample ? async () => ({ cards: await screenCards() }) : base.listCards,
     listCompletedCards: deskSample ? async () => ({ cards: deskCards.filter(card => card.status === 'done'), nextCursor: null }) : base.listCompletedCards,
+    getCardProgress: async id => deskSample && query.get('history') === '2163' ? card2163Progress(id) : base.getCardProgress(id),
     getCard: async id => {
+      if (deskSample && query.get('history') === '2163') return card2163Detail(deskCards.find(card => card.id === id) ?? deskCards[0]);
       if (deskSample) { const detail = await base.getCard(id); return { ...detail, card: deskCards.find(card => card.id === id) ?? detail.card }; }
       if (screenSample) {
         const detail = await base.getCard(id);

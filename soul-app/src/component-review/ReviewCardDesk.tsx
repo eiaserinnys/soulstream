@@ -8,6 +8,7 @@ import { SettingsSegmentedControl } from '../components/settings/SettingsSegment
 import { useCardStore } from '../store/cardStore';
 import { useTokens } from '../theme';
 import { createReviewApi, makeCard } from './fixtures';
+import { card2163Detail, card2163Progress } from './card2163-fixture';
 import { cardDeskEvidence } from './cardDeskEvidence';
 
 type Scene = 'review' | 'question' | 'running' | 'todo';
@@ -16,6 +17,7 @@ export function ReviewCardDesk() {
   const selected = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('scene');
   const query = typeof window === 'undefined' ? new URLSearchParams() : new URLSearchParams(window.location.search);
   const sample = query.get('evidence');
+  const historySample = query.get('history') === '2163';
   const phoneDetail = query.get('phoneDetail') === '1';
   const [scene, setScene] = useState<Scene>(selected === 'question' || selected === 'running' || selected === 'todo' ? selected : 'review');
   const api = useMemo(() => {
@@ -33,8 +35,9 @@ export function ReviewCardDesk() {
     return { ...base, setCardStatus: async (_id: string, next: CardStatus) => { card = { ...card, status: next, version: card.version + 1 }; return { folderId: card.folderId, card }; },
       updateCard: async (_id: string, patch: CardPatch) => { card = { ...card, ...patch, version: card.version + 1 }; return { folderId: card.folderId, card }; },
       answerCardQuestion: async () => { open = false; return { folderId: card.folderId, card }; },
-      getCard: async () => ({ card, reports: [], comments: [], sessions: scene === 'running' ? [{ agentSessionId: 'desk-session', status: 'running', displayName: '담당 세션', createdAt: '', updatedAt: '' }] : [], questions: open ? [{ id: 'desk-question', cardId: card.id, sessionId: 's1', title: '검수 화면 표시 순서', text: '검수 화면의 표시 순서를 웹과 같은 구성으로 적용할까요?', options: ['같은 순서로 적용', '추가 검토'], optionDetails: [{ label: '같은 순서로 적용', recommended: true }, { label: '추가 검토' }], answer: null, askedAt: '2026-12-03T10:00:00Z' }] : [] }) };
-  }, [scene, sample]);
+      getCardProgress: async (id: string) => historySample ? card2163Progress(id) : base.getCardProgress(id),
+      getCard: async () => historySample ? card2163Detail(card) : ({ card, reports: [], comments: [], sessions: scene === 'running' ? [{ agentSessionId: 'desk-session', status: 'running', displayName: '담당 세션', createdAt: '', updatedAt: '' }] : [], questions: open ? [{ id: 'desk-question', cardId: card.id, sessionId: 's1', title: '검수 화면 표시 순서', text: '검수 화면의 표시 순서를 웹과 같은 구성으로 적용할까요?', options: ['같은 순서로 적용', '추가 검토'], optionDetails: [{ label: '같은 순서로 적용', recommended: true }, { label: '추가 검토' }], answer: null, askedAt: '2026-12-03T10:00:00Z' }] : [] }) };
+  }, [scene, sample, historySample]);
   return <View style={{ flex: 1, gap: t.uiSpacing.sm }}>
     <SettingsSegmentedControl<Scene> id="card-desk-scene" value={scene} onChange={next => { useCardStore.setState({ rows: {}, details: {} }); setScene(next); }}
       options={[{ value: 'review', label: '검수 대기' }, { value: 'question', label: '열린 질문' }, { value: 'running', label: '실행 중' }, { value: 'todo', label: '대기' }]} />

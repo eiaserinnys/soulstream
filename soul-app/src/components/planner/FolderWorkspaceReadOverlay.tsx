@@ -73,7 +73,7 @@ export function CardDetailPane({ api, cardId, detailWidth, hideRightBorder = fal
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   return <View testID="task-workspace-task-pane" style={[styles.folderPane, detailWidth === undefined ? { flex: 1, borderRightWidth: 0 } : { width: detailWidth }, hideRightBorder ? { borderRightWidth: 0 } : null]}>
-    <CardDetailContent key={cardId} api={api} cardId={cardId} inline visible={active} onClose={onClose} onOpenSession={onOpenSession} headerLeading={headerLeading} />
+    <CardDetailContent key={cardId} api={api} cardId={cardId} inline visible={active} onClose={onClose} onOpenSession={onOpenSession} headerLeading={headerLeading} timelineSurface={createSurfaceRoles(t).glassCard.fallbackColor} />
   </View>;
 }
 

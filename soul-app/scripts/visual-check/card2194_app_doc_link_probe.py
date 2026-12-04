@@ -7,8 +7,7 @@ from playwright.sync_api import expect
 ROOT = Path(__file__).resolve().parents[3]
 WIDTHS = [390, 834, 1210]
 THEMES = ['light', 'dark']
-EXISTING = ({'rule': 'contrast', 'selector': '[data-testid="card-timeline-kind-request"]', 'why': '대상 밖 기존 결함: 작업 이력 지시 라벨 대비'},
-            {'rule': 'contrast', 'selector': '[data-testid="card-timeline-kind-comment"]', 'why': '대상 밖 기존 결함: 작업 이력 커멘트 라벨 대비'})
+EXISTING = ({'rule': 'contrast', 'selector': '[data-testid="card-timeline-kind-request"]', 'why': '대상 밖 기존 결함: 작업 이력 지시 라벨 대비'},)
 OPEN_VIEWER = EXISTING + (
     {'rule': 'overlap', 'selector': '[data-testid="chat-image-viewer-backdrop"]', 'why': '의도: 바깥을 눌러 닫는 바탕이 뷰어 면 뒤에 깔림'},
     {'rule': 'overlap', 'selector': '#root, #root *', 'why': '의도: 열린 뷰어가 덮은 뒤 화면'},
@@ -50,7 +49,7 @@ def open_scene(page, ctx, section='docLinks'):
               wait_until='load')
     if section == 'docLinks':
         expect(page.get_by_test_id('doc-link-review')).to_be_visible()
-        page.get_by_label('경과 더 보기').click()
+        page.get_by_test_id('card-progress-toggle-1').click()
         expect(link(page, 'script_v3.md')).to_be_visible()
 
 
@@ -120,7 +119,8 @@ def bubble_gaps(page):
 def short_layout(page, ctx):
     prepare(page)
     open_short(page, ctx)
-    assert folded(page) == ['경과 더 보기'], f'짧은 요청, 커멘트가 접힘: {folded(page)}'
+    assert folded(page) == ['더 보기'], f'짧은 요청, 커멘트가 접힘: {folded(page)}'
+    expect(page.get_by_test_id('card-progress-toggle-1')).to_have_count(1)
     gaps = bubble_gaps(page)
     assert len(gaps) == 3 and all(g['empty'] <= g['char'] for g in gaps), f'말풍선 오른쪽 빈자리: {gaps}'
     seen = frames(page)

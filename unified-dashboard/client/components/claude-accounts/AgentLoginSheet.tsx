@@ -22,6 +22,7 @@ type Props = {
   provider: AgentLoginProvider;
   request: typeof fetch;
   onClose: () => void;
+  scrollOnStepChange?: boolean;
   /** 로그인이 끝나(done) 사용량 요약을 다시 읽을 때가 되었다. 한 번만 부른다. */
   onDone: () => void;
 };
@@ -33,7 +34,7 @@ const POLL_INTERVAL_MS = 1000;
  * 열면 로그인을 시작하고, 끝나기 전에는 1초마다 상태를 읽으며, 닫거나 사라지면 진행 중인 로그인을 취소한다.
  * 일회용 코드, 인증 주소, 붙여 넣은 코드는 화면 밖(콘솔, 로그, 오류 보고)에 내보내지 않는다.
  */
-export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone }: Props) {
+export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone, scrollOnStepChange = true }: Props) {
   const { t } = useTranslation();
   const label = AGENT_LOGIN_PROVIDER_LABEL[provider];
   const [flow, setFlow] = useState<AgentLoginFlow | null>(null);
@@ -186,10 +187,11 @@ export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone }: 
       : focusKey.startsWith("url_ready") ? root.querySelector<HTMLElement>("a[href]")
         : focusKey === "error" || focusKey.startsWith("failed") || focusKey.startsWith("cancelled") ? root.querySelector<HTMLElement>("[data-retry]")
           : null;
-    // 단계가 바뀌면 시트의 키가 달라진다(주소와 코드가 오면 커진다). 초점만으로는 첫 동작만 보이므로 시트 전체를 스크롤 영역 안으로 가져온다.
     (target ?? root).focus({ preventScroll: true });
-    root.scrollIntoView?.({ block: "nearest" });
-  }, [focusKey]);
+    // 단계가 바뀌면 시트의 키가 달라진다(주소와 코드가 오면 커진다). 초점만으로는 첫 동작만 보이므로 시트 전체를 스크롤 영역 안으로 가져온다.
+    // 견본처럼 시트를 여러 개 늘어놓는 곳은 scrollOnStepChange=false로 끈다.
+    if (scrollOnStepChange) root.scrollIntoView?.({ block: "nearest" });
+  }, [focusKey, scrollOnStepChange]);
 
   const authUrl = safeAuthUrl(flow?.auth_url ?? null);
   const terminal = flow !== null && isTerminalAgentLoginState(flow.state);

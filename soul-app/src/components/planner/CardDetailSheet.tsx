@@ -13,6 +13,7 @@ import { cardOperationId, useCardActions } from '../../hooks/useCardActions';
 import { useCardTransition } from '../../hooks/useCardTransition';
 import { useCardComments } from '../../hooks/useCardComments';
 import { useCardDetail } from '../../hooks/useCardDetail';
+import { watchCard } from '../../store/cardStore';
 import { useCardItems } from '../../hooks/useCardItems';
 import { useUIStore } from '../../store/uiStore';
 import { useSessionStore } from '../../store/sessionStore';
@@ -54,14 +55,7 @@ import { CARD_REQUEST_DONE_OPTION } from '../../lib/card-request-done';
 import { useDuoSideBand } from '../../navigation/duoSideBand';
 import { useOptionalPersistentSessionHost } from '../../navigation/PersistentSessionContext';
 import { useRegisterDuoRailOverride, type PhoneRailAction } from '../../navigation/phoneRailActions';
-
-type CardDetailTab = 'items' | 'comments' | 'sessions' | 'notes';
-type CardDetailVisitState = {
-  cardId: string;
-  initialTab: CardDetailTab;
-  initiallyConfirmedIds: number[];
-  newlyConfirmedIds: number[];
-};
+import type { CardDetailTab, CardDetailVisitState } from './CardDetail.types';
 type CardDetailContentProps = {
   api: ApiClient | null;
   cardId: string;
@@ -70,6 +64,7 @@ type CardDetailContentProps = {
   inline?: boolean;
   visible?: boolean;
   headerLeading?: React.ReactNode;
+  timelineSurface?: string;
   onProcessed?(kind: CardDecisionKind): void;
 };
 export function CardDetailSheet({ api, cardId, onClose, onOpenSession }: {
@@ -85,6 +80,7 @@ export function CardDetailSheet({ api, cardId, onClose, onOpenSession }: {
   }, [tablet, cardId, navigation, onClose]);
   return null;
 }
+
 export function CardDetailContent(props: CardDetailContentProps) {
   const { api, cardId, onClose: close, onOpenSession, inline = false, visible = true, onProcessed } = props;
   const duo = useDuoSideBand();
@@ -111,6 +107,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
   const [composing, setComposing] = useState(false);
   const { planAdvance, composingRef, answerAdvance, inCardDesk } = useDetailDeskAdvance(cardId, composing);
   useEffect(() => { setComposing(false); }, [cardId]);
+  useEffect(() => visible ? watchCard(cardId) : undefined, [cardId, visible]);
   const unfoldComposer = () => { setComposing(true); requestAnimationFrame(() => composer.current?.focus()); };
   const chooseAnswer = React.useCallback((answer: string) => {
     setComposing(true);
@@ -434,7 +431,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
             onRecentConfirmation={setRecentConfirmation}
             onSetTarget={setItemTarget} paneWidth={frameWidth} /> : null}
           {detail && tab === 'comments' ? <>
-            <CardTimeline detail={detail} onChooseAnswer={chooseAnswer} questionHandlers={questionHandlers} onToggleExpanded={stopFollowing} focusQuestionId={question?.id}
+            <CardTimeline detail={detail} surfaceColor={props.timelineSurface} onOpenSession={openSession} onChooseAnswer={chooseAnswer} questionHandlers={questionHandlers} onToggleExpanded={stopFollowing} focusQuestionId={question?.id}
               onTimelineLayout={y => { questionPosition.current.timeline = y; positionQuestion(); }} onQuestionLayout={y => { questionPosition.current.question = y; positionQuestion(); }} />
           </> : null}
           {detail && tab === 'notes' ? <CardNotes brief={detail.card.brief} notes={detail.notes ?? []} sessions={detail.sessions} assigneeSessionId={detail.card.assigneeSessionId} /> : null}

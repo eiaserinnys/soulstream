@@ -315,6 +315,30 @@ describe("AgentLoginSheet", () => {
   describe("focus", () => {
     const sheet = () => host.querySelector<HTMLElement>('[data-testid="agent-login-sheet"]')!;
 
+    afterEach(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); });
+
+    it.each([true, false])("preserves focus while step scrolling is %s", async (scrollOnStepChange) => {
+      const scrollIntoView = vi.fn();
+      Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scrollIntoView });
+      let release: (response: Response) => void = () => undefined;
+      const server = fakeServer({ get: [flow("url_ready", "codex", { auth_url: AUTH_URL, user_code: USER_CODE })] });
+      const slow = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if ((init?.method ?? "GET") === "POST") return new Promise<Response>((resolve) => { release = resolve; });
+        return server.request(input, init);
+      }) as typeof fetch;
+      const scrollProps = scrollOnStepChange ? {} : { scrollOnStepChange: false };
+      await act(async () => root.render(<AgentLoginSheet nodeId="node 1" provider="codex" request={slow} onClose={vi.fn()} onDone={vi.fn()} {...scrollProps} />));
+      expect(document.activeElement).toBe(sheet());
+      expect(scrollIntoView).toHaveBeenCalledTimes(scrollOnStepChange ? 1 : 0);
+      await act(async () => { release(Response.json(flow("url_ready", "codex", { auth_url: AUTH_URL, user_code: USER_CODE }))); });
+      expect(document.activeElement).toBe(host.querySelector("a[href]"));
+      expect(scrollIntoView).toHaveBeenCalledTimes(scrollOnStepChange ? 2 : 0);
+      if (scrollOnStepChange) {
+        expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "nearest" });
+        expect(scrollIntoView.mock.contexts).toEqual([sheet(), sheet()]);
+      }
+    });
+
     it("holds focus on the sheet while the login starts, then moves it to the address button", async () => {
       let release: (response: Response) => void = () => undefined;
       const server = fakeServer({ get: [flow("url_ready", "codex", { auth_url: AUTH_URL, user_code: USER_CODE })], del: [flow("cancelled", "codex")] });

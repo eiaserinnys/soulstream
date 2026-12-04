@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from "./test";
+import { expect, test, type Locator, type Page } from "./test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
@@ -8,6 +8,13 @@ const output = path.resolve("../.local/artifacts/20261004-web-card-view-qa");
 const phase = process.env.WEB_CARD_QA_PHASE ?? "after";
 const preset = { id: "codex-6.1-sol", label: "Codex - 6.1 Sol", backend: "codex", available: true,
   reason: "quota_exhausted", reason_label: "7일 사용량 제한", resets_at: null, usage_warning: false };
+async function reduceTransparency(page: Page) {
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setEmulatedMedia", { features: [
+    { name: "prefers-reduced-motion", value: "reduce" },
+    { name: "prefers-reduced-transparency", value: "reduce" },
+  ] });
+}
 mkdirSync(output, { recursive: true });
 for (const width of [1440, 390]) test(`card opens a selected session conversation ${width}`, async ({ page }) => {
   await page.setViewportSize({width,height:1000});
@@ -123,9 +130,11 @@ test("card review sample opens the selected conversation",async({page})=>{
   test.setTimeout(120_000);
   await page.setViewportSize({width:1440,height:1000});
   await page.emulateMedia({reducedMotion:"reduce"});
+  await reduceTransparency(page);
   await page.addInitScript(()=>localStorage.setItem("ls.webglGlass","0"));
   await installV3VisualQaRoutes(page,{unifiedFolderView:true});
   await page.goto("/components");
+  expect(await page.evaluate(() => [matchMedia("(prefers-reduced-transparency: reduce)").matches, matchMedia("(prefers-reduced-motion: reduce)").matches])).toEqual([true, true]);
   await page.getByTestId("card-board-sample").locator('[data-card-id="board-size-comparison"] .v3-postit-open').first().click({timeout:45000});
   const workspace=page.getByTestId("v3-card-workspace");
   await workspace.getByTestId("card-detail").getByRole("tab",{name:/세션/}).click();
@@ -319,9 +328,11 @@ test("default comment composer opens from the decision bar",async({page})=>{
 test("review window uses the actual draft action and handoff",async({page})=>{
   await page.setViewportSize({width:1440,height:1000});
   await page.emulateMedia({reducedMotion:"reduce"});
+  await reduceTransparency(page);
   await page.addInitScript(()=>localStorage.setItem("ls.webglGlass","0"));
   await installV3VisualQaRoutes(page,{unifiedFolderView:true});
   await page.goto("/components");
+  expect(await page.evaluate(() => [matchMedia("(prefers-reduced-transparency: reduce)").matches, matchMedia("(prefers-reduced-motion: reduce)").matches])).toEqual([true, true]);
   const sample=page.getByTestId("card-board-sample");
   await sample.getByRole("button",{name:"새 카드",exact:true}).click({timeout:30000});
   await expect(page.getByRole("dialog",{name:"새 카드",exact:true})).toBeVisible();

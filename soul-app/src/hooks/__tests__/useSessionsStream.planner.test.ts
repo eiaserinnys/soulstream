@@ -7,6 +7,7 @@ var mockCardRows: Record<string, unknown>;
 var mockCardDetails: Record<string, unknown>;
 jest.mock('../../store/cardStore', () => ({
   refreshCard: (...args: unknown[]) => mockRefreshCard(...args),
+  updateCardSession: jest.fn(), refreshCardForNewSession: jest.fn(),
   useCardStore: { getState: () => ({ rows: mockCardRows, details: mockCardDetails }) },
 }));
 const mockUpdateSession = jest.fn(() => callOrder.push('session-store'));

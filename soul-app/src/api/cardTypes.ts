@@ -177,15 +177,16 @@ export interface CardDetail {
   comments?: CardComment[];
   questions: CardQuestion[];
   sessions: Session[];
+  descendantSessions?: Session[];
   notes?: CardComment[];
   nowHistory?: CardNowHistoryEntry[];
   /** Omitted by older server responses. */
   statusHistory?: CardStatusHistoryEntry[];
 }
-export interface CardDetailWire extends Omit<CardDetail, 'sessions'> {
-  sessions: Array<{ sessionId: string; cardId: string | null; displayName: string | null;
-    nodeId: string | null; agentId: string | null; status: string; createdAt: string;
-    updatedAt?: string; callerSessionId?: string | null }>;
+type CardSessionWire = Omit<Session, 'agentSessionId' | 'nodeId' | 'updatedAt'> & { sessionId: string; nodeId: string | null; updatedAt?: string };
+export interface CardDetailWire extends Omit<CardDetail, 'sessions' | 'descendantSessions'> {
+  sessions: CardSessionWire[];
+  descendantSessions?: CardSessionWire[];
 }
 export interface FolderSnapshot { folder: CatalogFolder; cards: CardDto[] }
 export interface CardMutationResult { folderId: string; card: CardDto | null }

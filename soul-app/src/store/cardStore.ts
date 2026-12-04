@@ -149,3 +149,43 @@ export function mergeCardRows(
   }
   return [...rows.values()].filter((card) => !card.archived);
 }
+
+const openCards = new Map<string, number>();
+const sessionRefreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+export function watchCard(id: string) {
+  openCards.set(id, (openCards.get(id) ?? 0) + 1);
+  return () => {
+    const count = (openCards.get(id) ?? 1) - 1;
+    if (count) openCards.set(id, count);
+    else openCards.delete(id);
+  };
+}
+
+export function updateCardSession(id: string, updates: Partial<import('../api/types').Session>) {
+  if (updates.status === undefined && updates.lastActivity === undefined) return;
+  useCardStore.setState(state => {
+    let details = state.details;
+    for (const [cardId, detail] of Object.entries(state.details)) {
+      const update = (sessions: import('../api/types').Session[]) => sessions.map(session => session.agentSessionId === id
+        ? { ...session, ...(updates.status === undefined ? {} : { status: updates.status }), ...(updates.lastActivity === undefined ? {} : { lastActivity: updates.lastActivity }) } : session);
+      if (![...detail.sessions, ...(detail.descendantSessions ?? [])].some(session => session.agentSessionId === id)) continue;
+      if (details === state.details) details = { ...details };
+      details[cardId] = { ...detail, sessions: update(detail.sessions), descendantSessions: update(detail.descendantSessions ?? []) };
+    }
+    return details === state.details ? state : { details };
+  });
+}
+
+export function refreshCardForNewSession(api: Parameters<typeof refreshCard>[0], session: import('../api/types').Session) {
+  if (!session.callerSessionId) return;
+  for (const [id, detail] of Object.entries(useCardStore.getState().details)) {
+    const sessions = [...detail.sessions, ...(detail.descendantSessions ?? [])];
+    if (!openCards.has(id) || sessionRefreshTimers.has(id) || !sessions.some(row => row.agentSessionId === session.callerSessionId)
+      || sessions.some(row => row.agentSessionId === session.agentSessionId)) continue;
+    sessionRefreshTimers.set(id, setTimeout(() => {
+      sessionRefreshTimers.delete(id);
+      if (openCards.has(id)) void refreshCard(api, id).catch(error => console.warn('[cards] card refresh failed', error));
+    }, 100));
+  }
+}

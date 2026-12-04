@@ -3,11 +3,14 @@ import { Platform, Text, View, type NativeSyntheticEvent, type TextLayoutEventDa
 import { useTokens } from '../../theme';
 import { parseCardRequest } from '../../lib/card-attachments';
 import { useSettingsStore } from '../../store/settingsStore';
+import { cardPreviewText } from './cardPreviewText';
 
-export function CardTextMeasure({ text, onOverflow, paused = false, keepWidth = false }: { text: string; onOverflow(value: boolean): void; paused?: boolean; keepWidth?: boolean }) {
+export function CardTextMeasure({ text, onOverflow, paused = false, keepWidth = false, collapseBlankLines = false }: {
+  text: string; onOverflow(value: boolean): void; paused?: boolean; keepWidth?: boolean; collapseBlankLines?: boolean;
+}) {
   const t = useTokens();
   const serverUrl = useSettingsStore(state => state.serverUrl);
-  const body = parseCardRequest(text, serverUrl).text.replace(/(!?)\[([^\]]*)\]\([^)]*\)/g, (link, image, name) => image ? link : name);
+  const body = cardPreviewText(parseCardRequest(text, serverUrl).text, collapseBlankLines);
   const ref = useRef<Text>(null);
   const lineHeight = t.chatFontSize.body * t.lineHeightRatio;
   useEffect(() => {
