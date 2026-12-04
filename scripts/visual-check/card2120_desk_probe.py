@@ -135,6 +135,23 @@ def desk_from_notice(page, ctx):
     current = row(page, "desk-2111")
     for text in ("#2111", "실행 중", "검색 응답에 번호를 싣고 목록 행을 고치고 있습니다", "silent-manari-ts"):
         expect(current).to_contain_text(text)
+    current.evaluate("""async element => {
+      const selectors = ['.v3-card-rail-avatar', '.v3-card-rail-heading'];
+      const measure = () => selectors.flatMap(selector => {
+        const r = element.querySelector(selector).getBoundingClientRect();
+        return [r.x, r.y, r.width, r.height];
+      });
+      let previous = null, stable = 0;
+      const deadline = performance.now() + 5000;
+      while (performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        const current = measure();
+        stable = previous && current.every((value, index) => Math.abs(value - previous[index]) < 0.1) ? stable + 1 : 0;
+        if (stable >= 3) return;
+        previous = current;
+      }
+      throw new Error('카드 목록 행 좌표가 안정되지 않았습니다');
+    }""")
     parts = [current.locator(name).bounding_box() for name in
              (".v3-card-rail-avatar", ".v3-card-rail-heading", ".v3-card-rail-now", ".v3-card-rail-chips")]
     assert parts[0]["x"] + parts[0]["width"] <= parts[1]["x"], parts
@@ -355,8 +372,7 @@ def scenario(probe):
         viewer = contrast("대상 밖 기존 결함: 공용 첨부 뷰어의 파일 정보와 페이지 수 글자", ".chat-image-viewer-metadata", ".chat-image-viewer-count") if name == "video" else ()
         state(f"evidence-{name}", evidence_state(name), [width], COVERED + CARD_DETAIL + viewer)
 
-    samples_allow = ({"rule":"contrast", "selector":"*", "why":"대상 밖 기존 결함: 검토 페이지의 다른 견본 대비"},
-                     {"rule":"overlap", "selector":"*", "why":"대상 밖 기존 결함: 검토 페이지의 다른 견본 겹침"},
+    samples_allow = ({"rule":"contrast", "selector":'*:not([data-testid="card-evidence-strip"]):not([data-testid="card-evidence-strip"] *)', "why":"대상 밖 기존 결함: 검토 페이지의 다른 견본 대비"},
                      {"rule":"console-error", "selector":"console", "why":"검토 페이지 가짜 서버 부가 조회"})
     state("evidence-samples", evidence_samples, [1440, 390], samples_allow)
     state("evidence-desktop-end", lambda page, ctx: evidence_end(page, ctx), [1440], COVERED + CARD_DETAIL)
