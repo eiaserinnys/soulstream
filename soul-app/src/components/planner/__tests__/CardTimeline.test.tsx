@@ -28,3 +28,24 @@ it('중간 작업을 접고 담당에 닿는 실행 세션만 아래 트리에 �
   expect(screen.getByText(/이정표/)).toBeTruthy();
   expect(screen.getByText('경과 0')).toBeTruthy();
 });
+
+it.each([4, 5])('마지막 작업 %i건은 앞부분만 이전 작업으로 접는다', count => {
+  const nowHistory = Array.from({ length: count }, (_, i) => ({
+    id: `m${i}`, text: `마지막 작업 ${i + 1}`, at: `2026-12-04T00:0${i + 1}:00Z`,
+  }));
+  const detail = { card: cardFixture({ createdAt: '2026-12-04T00:00:00Z' }), nowHistory,
+    sessions: [], reports: [], questions: [] } as any;
+  const screen = render(<CardTimeline detail={detail} onChooseAnswer={() => {}} />);
+  const visible = () => screen.getAllByText(/마지막 작업 \d/).map(node => String(node.props.children.at(-1)));
+  if (count === 4) {
+    expect(screen.queryByRole('button', { name: /이전 작업|중간 작업/ })).toBeNull();
+    expect(visible()).toEqual(nowHistory.map(item => item.text));
+  } else {
+    const toggle = screen.getByRole('button', { name: '이전 작업 2건' });
+    expect(toggle.props.accessibilityState.expanded).toBe(false);
+    expect(visible()).toEqual(nowHistory.slice(2).map(item => item.text));
+    fireEvent.press(toggle);
+    expect(screen.getByRole('button', { name: '이전 작업 2건' }).props.accessibilityState.expanded).toBe(true);
+    expect(visible()).toEqual(nowHistory.map(item => item.text));
+  }
+});

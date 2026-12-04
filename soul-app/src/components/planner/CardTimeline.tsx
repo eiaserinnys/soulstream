@@ -111,7 +111,7 @@ export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseA
   return <View testID="card-timeline" style={styles.timeline} onLayout={event => onTimelineLayout?.(event.nativeEvent.layout.y)}>
     <View style={{ gap: t.uiSpacing.sm }}>
       <View pointerEvents="none" testID="card-timeline-rail" style={{ position: 'absolute', left: t.avatarSize.message / 2, top: 0, bottom: tree.length ? -t.uiSpacing.sm - t.hitTarget.min / 2 : 0, width: 1, backgroundColor: t.colors.textMuted }} />
-      {grouped.map(item => item.kind === 'work-group' ? <CardWorkGroup key={item.id} count={item.items.length} onToggleExpanded={onToggleExpanded}>{item.items.map(child => <React.Fragment key={child.id}>{renderThreadItem(child)}</React.Fragment>)}</CardWorkGroup> : <React.Fragment key={item.id}>{renderThreadItem(item)}</React.Fragment>)}
+      {grouped.map(item => item.kind === 'work-group' ? <CardWorkGroup key={item.id} count={item.items.length} earlier={item.earlier} onToggleExpanded={onToggleExpanded}>{item.items.map(child => <React.Fragment key={child.id}>{renderThreadItem(child)}</React.Fragment>)}</CardWorkGroup> : <React.Fragment key={item.id}>{renderThreadItem(item)}</React.Fragment>)}
     </View>
     {tree.map(({ session, depth }) => <View key={session.sessionId} testID={`card-active-session-${session.sessionId}`} style={{ marginLeft: depth * (t.avatarSize.message + t.uiSpacing.sm) }}>
       {depth > 0 ? <View pointerEvents="none" style={{ position: 'absolute', left: -t.avatarSize.message / 2 - t.uiSpacing.sm, top: -t.uiSpacing.sm - t.hitTarget.min / 2, width: t.avatarSize.message / 2 + t.uiSpacing.sm, height: t.hitTarget.min + t.uiSpacing.sm, borderLeftWidth: 1, borderBottomWidth: 1, borderColor: t.colors.textMuted }} /> : null}
@@ -121,11 +121,11 @@ export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseA
 
 });
 
-function CardWorkGroup({ count, children, onToggleExpanded }: { count: number; children: React.ReactNode; onToggleExpanded?(): void }) {
+function CardWorkGroup({ count, earlier, children, onToggleExpanded }: { count: number; earlier?: boolean; children: React.ReactNode; onToggleExpanded?(): void }) {
   const t = useTokens();
   const { t: translate } = useTranslation();
   const [open, setOpen] = useState(false);
-  const label = translate('cards:intermediateWorkCount', { count });
+  const label = translate(earlier ? 'cards:earlierWorkCount' : 'cards:intermediateWorkCount', { count });
   const styles = useMemo(() => cardDetailStyles(t), [t]);
   return <View style={{ gap: t.uiSpacing.sm }}>
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} aria-expanded={open} onPress={() => { onToggleExpanded?.(); setOpen(value => !value); }} style={styles.timelineRow}>

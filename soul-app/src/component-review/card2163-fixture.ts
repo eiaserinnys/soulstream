@@ -18,13 +18,24 @@ export function card2163Detail(card: CardDto): CardDetail {
     sessions: [assigned, done, child], descendantSessions: [grandchild, orphan], questions: [],
     comments: [{ id: 'history-comment', cardId: card.id, authorKind: 'user', authorId: 'user', sessionId: null, kind: 'comment', body: '보고서를 확인하고 다시 살펴봐 주세요.', createdAt: at('02') }],
     reports: [{ id: 'history-report', cardId: card.id, title: '작업 결과', format: 'markdown', body: '화면과 동작을 확인했습니다.', createdAt: at('12') }],
-    nowHistory: [milestone], progress: card2163Progress(card.id) };
+    nowHistory: [milestone, ...['14', '16', '17', '18', '19'].map((minute, index) => ({
+      ...milestone, id: `tail-${minute}`, text: `마지막 작업 ${index + 1}`, at: at(minute),
+    }))], progress: card2163Progress(card.id) };
 }
 
 export function card2163Progress(cardId: string) {
   const milestone = { id: 'history-milestone', text: '고친 내용을 다시 확인하는 중', ask: null, turn: 'agent' as const, at: at('07') };
-  return { cardId, sessionIds: ['history-main'], bundles: [{ milestone, entries: ['08', '09', '10'].map((minute, index) => ({
+  const longProgress = [
+    '첫 화면에서 작업 이력을 열고 중간 작업을 펼쳤습니다.',
+    '폰과 태블릿에서 각각 작업 이력과 시간선을 확인했습니다.',
+    '경과 미리보기에 세 줄까지 표시되는지 확인했습니다.',
+    '전문을 펼친 채 다른 글과 링크를 차례로 읽었습니다.',
+    '[검수 자료](https://example.com)를 열어 원문과 대조했습니다.',
+  ].join('\n\n');
+  const texts = [longProgress, '[짧은 검수 자료](https://example.com)를 확인했습니다.', '진행 상황을 기록했습니다.',
+    longProgress, '마지막 경과를 기록했습니다.'];
+  return { cardId, sessionIds: ['history-main'], bundles: [{ milestone, entries: ['08', '09', '10', '13', '15'].map((minute, index) => ({
     sessionId: 'history-main', eventId: index + 1, startedAt: at(minute), at: at(minute),
-    text: index === 0 ? '[검수 자료](https://example.com)를 확인하고 있습니다.' : `진행 상황 ${index + 1}을 확인합니다.`, truncated: false,
+    text: texts[index]!, truncated: false,
   })) }] };
 }

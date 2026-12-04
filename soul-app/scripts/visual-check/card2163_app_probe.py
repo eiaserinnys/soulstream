@@ -62,6 +62,9 @@ def folded(page, ctx, desk=False):
     expect(group).to_have_attribute('aria-expanded', 'false')
     expect(page.get_by_test_id('card-timeline-kind-comment')).to_have_count(0)
     expect(page.get_by_text('경과 3건')).to_have_count(0)
+    expect(page.get_by_role('button', name='이전 작업 4건')).to_have_attribute('aria-expanded', 'false')
+    for number in (3, 4, 5):
+        expect(page.get_by_text(f'마지막 작업 {number}', exact=False)).to_have_count(1)
     lines = page.locator('[data-testid^="card-active-session-"]')
     assert lines.count() == 3
     assert lines.evaluate_all("els => els.map(el => el.dataset.testid)") == ['card-active-session-history-main', 'card-active-session-history-child', 'card-active-session-history-grandchild']
@@ -88,24 +91,61 @@ def folded(page, ctx, desk=False):
     assert abs(rail['y'] + rail['height'] - (box['y'] + box['height'] / 2)) <= 1, (rail, box)
 
 
+def preview_height(body):
+    measured = body.evaluate('''el => {
+        const preview = [...el.querySelectorAll('*')].find(node => getComputedStyle(node).webkitLineClamp === '3');
+        if (!preview) return null;
+        return [preview.getBoundingClientRect().height, parseFloat(getComputedStyle(preview).lineHeight)];
+    }''')
+    assert measured and measured[0] <= measured[1] * 3 + 1, measured
+    return body.bounding_box()['height']
+
+
+def expand_progress(page, event_id):
+    body = page.get_by_test_id(f'card-progress-body-{event_id}')
+    toggle = page.get_by_test_id(f'card-progress-toggle-{event_id}')
+    expect(toggle).to_have_attribute('aria-expanded', 'false')
+    collapsed = preview_height(body)
+    toggle.click()
+    expect(toggle).to_have_attribute('aria-expanded', 'true')
+    assert body.bounding_box()['height'] > collapsed
+    return toggle, body
+
+
 def expanded(page, ctx):
     open_detail(page, ctx)
-    group = page.get_by_role('button', name='중간 작업 6건')
-    group.scroll_into_view_if_needed()
+    open_work_group(page)
+    expect(page.get_by_role('button', name='독립 세션 세션 열기')).to_be_visible()
+    short = page.get_by_test_id('card-progress-entry-2')
+    short_link = short.get_by_role('link', name='짧은 검수 자료')
+    expect(short_link).to_be_visible()
+    expect(short.get_by_role('button')).to_have_count(0)
+    short_link.click()
+    expect(short.get_by_role('button')).to_have_count(0)
+    toggle, body = expand_progress(page, 1)
+    body.get_by_role('link', name='검수 자료', exact=True).click()
+    expect(toggle).to_have_attribute('aria-expanded', 'true')
+    toggle.click()
+    expect(toggle).to_have_attribute('aria-expanded', 'false')
+    preview_height(body)
+    toggle.click()
+    body.scroll_into_view_if_needed()
+
+
+def earlier_expanded(page, ctx):
+    open_detail(page, ctx)
+    group = page.get_by_role('button', name='이전 작업 4건')
+    expect(group).to_have_attribute('aria-expanded', 'false')
+    expect(page.get_by_test_id('card-progress-body-4')).to_have_count(0)
     group.click()
     expect(group).to_have_attribute('aria-expanded', 'true')
-    expect(page.get_by_role('button', name='독립 세션 세션 열기')).to_be_visible()
-    progress = page.get_by_test_id('card-progress-row-1')
-    progress.scroll_into_view_if_needed()
-    expect(page.get_by_test_id('card-progress-preview-1')).to_be_visible()
-    progress.click()
-    expect(page.get_by_test_id('card-progress-preview-1')).to_have_count(0)
-    expect(page.get_by_role('link', name='검수 자료')).to_be_visible()
-    progress.click()
-    expect(page.get_by_test_id('card-progress-preview-1')).to_be_visible()
-    progress.click()
-    page.get_by_role('link', name='검수 자료').click()
-    expect(page.get_by_test_id('card-progress-preview-1')).to_have_count(0)
+    body = page.get_by_test_id('card-progress-body-4')
+    expect(page.get_by_test_id('card-progress-toggle-4')).to_have_attribute('aria-expanded', 'false')
+    preview_height(body)
+    short = page.get_by_test_id('card-progress-entry-5')
+    expect(short.get_by_text('마지막 경과를 기록했습니다.', exact=True)).to_be_visible()
+    expect(short.get_by_role('button')).to_have_count(0)
+    group.scroll_into_view_if_needed()
 
 
 def alignment(page, ctx):
@@ -121,7 +161,8 @@ def alignment(page, ctx):
     expect(group).to_be_focused()
     page.keyboard.press('Tab')
     expect(page.get_by_role('button', name='세라피엘 세션 열기', exact=True)).to_be_focused()
-    progress = page.get_by_test_id('card-progress-row-1')
+    progress = page.get_by_test_id('card-progress-toggle-1')
+    expect(progress).to_have_attribute('aria-expanded', 'false')
     progress.focus()
     page.keyboard.press('Enter')
     expect(progress).to_have_attribute('aria-expanded', 'true')
@@ -224,11 +265,11 @@ def expanded_layout(page, ctx, desk=False):
     running = page.get_by_role('button', name='독립 세션 세션 열기', exact=True)
     ended.scroll_into_view_if_needed()
     running.scroll_into_view_if_needed()
-    rows = [ended, running, page.locator('[data-testid^="pas-report-milestone-"]'),
+    rows = [ended, running, page.get_by_text('고친 내용을 다시 확인하는 중', exact=False).locator('xpath=..'),
             *(page.get_by_test_id(f'card-progress-row-{n}') for n in (1, 2, 3))]
     boxes = [row.bounding_box() for row in rows]
     centers = [box['y'] + box['height'] / 2 for box in boxes]
-    gaps = [round(b - a, 1) for a, b in zip(centers, centers[1:])]
+    gaps = [round(b - a, 1) for a, b in zip(centers[:3], centers[1:4])]
     height = 44 if ctx['width'] == 390 else 48
     findings = []
     if any(abs(box['height'] - height) > 1 for box in boxes) or max(gaps) - min(gaps) > 1:
@@ -242,18 +283,20 @@ def expanded_layout(page, ctx, desk=False):
                     or abs(icon['x'] + icon['width'] - box['x'] - box['width']) > 1):
                 findings.append(f'꺾쇠 크기 또는 정렬 불일치 {icon}')
     findings += expanded_session_pixels(page, ended, running, ctx, desk)
-    progress = rows[3]
-    progress.click()
-    link = page.get_by_role('link', name='검수 자료')
+    toggle, _ = expand_progress(page, 1)
+    entry = page.get_by_test_id('card-progress-entry-1')
+    body = page.get_by_test_id('card-progress-body-1')
+    link = body.get_by_role('link', name='검수 자료', exact=True)
     expect(link).to_be_visible()
-    body = progress.locator('xpath=following-sibling::div[1]')
-    body_box, before, after = body.bounding_box(), progress.bounding_box(), rows[4].bounding_box()
+    body_box, before, after = body.bounding_box(), rows[3].bounding_box(), rows[4].bounding_box()
     spacing = [body_box['y'] - before['y'] - before['height'],
                after['y'] - body_box['y'] - body_box['height']]
     gap = centers[1] - centers[0] - height
     if any(abs(value - gap) > 1 for value in spacing):
         findings.append(f'경과 전문 위아래 간격 {spacing}, 묶음 간격 {gap}')
-    progress.click()
+    time = entry.get_by_text('09:08', exact=True).bounding_box()
+    assert abs(time['x'] - body_box['x']) <= 1, (time, body_box)
+    toggle.click()
     group.click()
     expect(group).to_have_attribute('aria-expanded', 'false')
     assert abs(report.evaluate('(el) => el.offsetTop') - folded_top) <= 1
@@ -264,8 +307,7 @@ def expanded_layout(page, ctx, desk=False):
 def resize(page, ctx):
     open_detail(page, ctx)
     group = open_work_group(page)
-    progress = page.get_by_test_id('card-progress-row-1')
-    progress.click()
+    progress, _ = expand_progress(page, 1)
     row = page.get_by_role('button', name='세라피엘 세션 열기', exact=True)
     scroll = page.get_by_test_id('card-detail-scroll')
     offset = scroll.evaluate('(el) => el.scrollTop')
@@ -301,6 +343,7 @@ def scenario(probe):
                 allow=LEGACY_DETAIL_CONTRAST + DESK_BACKGROUND_ALLOW)
     probe.state('desk-folded', lambda page, ctx: folded(page, ctx, True), widths=[834, 1210], themes=THEMES,
                 allow=LEGACY_DETAIL_CONTRAST)
+    probe.state('earlier-expanded-progress', earlier_expanded, widths=WIDTHS, themes=THEMES, allow=LEGACY_DETAIL_CONTRAST)
     probe.state('expanded-progress-link', expanded, widths=WIDTHS, themes=THEMES, allow=LEGACY_DETAIL_CONTRAST)
     probe.state('op14-op15-keyboard-alignment', alignment, widths=WIDTHS, themes=THEMES, allow=LEGACY_DETAIL_CONTRAST)
     probe.state('detail-expanded-layout', expanded_layout, widths=WIDTHS, themes=THEMES, allow=LEGACY_DETAIL_CONTRAST)

@@ -216,7 +216,7 @@ test('작업 이력 끝에서 경과 묶음이나 경과 더 보기를 눌러도
   const withProgress = { ...detail, nowHistory: [a, b], progress: { cardId: card.id, sessionIds: ['s1'],
     bundles: [{ milestone: a, entries: [1, 2, 3, 4, 5, 6].map(id => entry(id, a.at)) }, { milestone: b, entries: [entry(7, b.at)] }] } };
   const screen = render(<CardDetailContent api={{ getCard: jest.fn().mockResolvedValue(withProgress) } as any} cardId={card.id} onClose={jest.fn()} />);
-  await waitFor(() => expect(screen.getByLabelText('중간 작업 9건')).toBeTruthy());
+  await waitFor(() => expect(screen.getByLabelText('이전 작업 6건')).toBeTruthy());
   const scroll = screen.getByTestId('card-detail-scroll');
   const atEnd = (content: number) => act(() => scroll.props.onScroll({ nativeEvent: { contentOffset: { x: 0, y: content - 600 }, contentSize: { width: 390, height: content }, layoutMeasurement: { width: 390, height: 600 } } }));
   const grow = async (content: number) => {
@@ -229,12 +229,14 @@ test('작업 이력 끝에서 경과 묶음이나 경과 더 보기를 눌러도
   act(() => scroll.props.onContentSizeChange(390, 1200));
   act(() => scroll.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 600 } } }));
   atEnd(1200);
-  fireEvent.press(screen.getByLabelText('중간 작업 9건'));
+  fireEvent.press(screen.getByLabelText('이전 작업 6건'));
   await grow(1600);
   expect(scrollToEnd).not.toHaveBeenCalled();
   expect(scrollTo).not.toHaveBeenCalled();
   atEnd(1600);
-  fireEvent.press(screen.getByTestId('card-progress-row-1'));
+  const firstProgress = within(screen.getByTestId('card-progress-entry-1'));
+  fireEvent(firstProgress.getByTestId('card-text-measure', { includeHiddenElements: true }), 'textLayout', { nativeEvent: { lines: [{}, {}, {}, {}] } });
+  fireEvent.press(firstProgress.getByRole('button', { name: '더 보기' }));
   await grow(1700);
   expect(scrollToEnd).not.toHaveBeenCalled();
   screen.unmount();
@@ -282,15 +284,14 @@ test('같은 방문의 배치 변경에는 탭을 유지하고 닫고 다시 열
   expect(screen.getByTestId('settings-segment-card-detail-comments').props.accessibilityState.selected).toBe(true);
 });
 
-test('이정표와 경과는 중간 작업 하나로 접고 펼친다', async () => {
+test('마지막 두 작업은 바로 보이고 각각의 행을 유지한다', async () => {
   const milestone = { id: 'm', at: '2026-10-01T01:00:00Z', text: '이정표', ask: null, turn: 'agent' as const };
   const entry = { sessionId: 's1', eventId: 1, startedAt: milestone.at, at: milestone.at, text: '경과', truncated: false };
   useCardStore.getState().putDetail({ ...detail, nowHistory: [milestone], progress: { cardId: card.id, sessionIds: ['s1'], bundles: [{ milestone, entries: [entry] }] } });
   const screen = render(<CardDetailContent api={null} cardId={card.id} onClose={jest.fn()} />);
-  const group = screen.getByLabelText('중간 작업 2건');
-  expect(group.props.accessibilityState.expanded).toBe(false);
-  fireEvent.press(group);
-  expect(screen.getByLabelText('중간 작업 2건').props.accessibilityState.expanded).toBe(true);
+  expect(screen.queryByRole('button', { name: /이전 작업|중간 작업/ })).toBeNull();
+  expect(screen.getByText(/이정표$/)).toBeTruthy();
+  expect(screen.getByText('경과')).toBeTruthy();
   expect(screen.getByTestId('card-progress-row-1')).toBeTruthy();
 });
 
