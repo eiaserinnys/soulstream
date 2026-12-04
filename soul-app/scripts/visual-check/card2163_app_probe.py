@@ -1,6 +1,7 @@
 from collections import Counter
 from io import BytesIO
 from pathlib import Path
+import re
 from urllib.parse import unquote, urlsplit
 
 from PIL import Image
@@ -108,11 +109,36 @@ def preview_height(body):
     return body.bounding_box()['height']
 
 
+def assert_markdown_preview(body):
+    preview_height(body)
+    text, measured, lines = body.evaluate('''el => {
+        const preview = [...el.querySelectorAll('*')].find(node => getComputedStyle(node).webkitLineClamp === '3');
+        const box = preview.getBoundingClientRect();
+        const lineHeight = parseFloat(getComputedStyle(preview).lineHeight);
+        const lines = Array.from({length: Math.round(box.height / lineHeight)}, () => '');
+        const node = preview.firstChild;
+        const range = document.createRange();
+        for (let i = 0; i < node.length; i++) {
+            range.setStart(node, i);
+            range.setEnd(node, i + 1);
+            const rect = range.getBoundingClientRect();
+            const line = Math.floor((rect.top + rect.height / 2 - box.top) / lineHeight);
+            if (rect.width > 0 && line >= 0 && line < lines.length) lines[line] += node.data[i];
+        }
+        return [preview.textContent, el.querySelector('[data-testid="card-text-measure"]').textContent, lines];
+    }''')
+    assert not re.search(r'\*\*|__|`|\]\(|^\s*(?:[#>]|[-*] |\d+\. )', text, re.M), text
+    assert '검수 범위' in text and 'nl_내러티브' in text and 'https://' not in text, text
+    assert measured == text, (measured, text)
+    assert len(lines) == 3 and all(line.strip(' …\t\n') for line in lines), lines
+
+
 def expand_progress(page, event_id):
     body = page.get_by_test_id(f'card-progress-body-{event_id}')
     toggle = page.get_by_test_id(f'card-progress-toggle-{event_id}')
     expect(toggle).to_have_attribute('aria-expanded', 'false')
-    collapsed = preview_height(body)
+    assert_markdown_preview(body)
+    collapsed = body.bounding_box()['height']
     toggle.click()
     expect(toggle).to_have_attribute('aria-expanded', 'true')
     assert body.bounding_box()['height'] > collapsed
@@ -149,8 +175,8 @@ def expanded(page, ctx):
     body.scroll_into_view_if_needed()
 
 
-def earlier_expanded(page, ctx):
-    open_detail(page, ctx)
+def earlier_expanded(page, ctx, desk=False):
+    open_detail(page, ctx, desk)
     group = page.get_by_role('button', name='이전 작업 2건')
     expect(group).to_have_attribute('aria-expanded', 'false')
     expect(page.get_by_test_id('card-progress-body-4')).to_have_count(0)
@@ -158,11 +184,11 @@ def earlier_expanded(page, ctx):
     expect(group).to_have_attribute('aria-expanded', 'true')
     body = page.get_by_test_id('card-progress-body-4')
     expect(page.get_by_test_id('card-progress-toggle-4')).to_have_attribute('aria-expanded', 'false')
-    preview_height(body)
+    assert_markdown_preview(body)
+    body.scroll_into_view_if_needed()
     short = page.get_by_test_id('card-progress-entry-5')
     expect(short.get_by_role('paragraph').filter(has_text='가장 최근 경과를 기록했습니다.')).to_be_visible()
     expect(short.get_by_role('button')).to_have_count(0)
-    group.scroll_into_view_if_needed()
 
 
 def alignment(page, ctx):
@@ -372,6 +398,10 @@ def scenario(probe):
     probe.state('desk-folded', lambda page, ctx: folded(page, ctx, True), widths=[834, 1210], themes=THEMES,
                 allow=LEGACY_DETAIL_CONTRAST)
     probe.state('earlier-expanded-progress', earlier_expanded, widths=WIDTHS, themes=THEMES, allow=LEGACY_DETAIL_CONTRAST)
+    probe.state('phone-desk-markdown-preview', lambda page, ctx: earlier_expanded(page, ctx, True),
+                widths=[390], themes=THEMES, allow=LEGACY_DETAIL_CONTRAST + DESK_BACKGROUND_ALLOW)
+    probe.state('desk-markdown-preview', lambda page, ctx: earlier_expanded(page, ctx, True),
+                widths=[834, 1210], themes=THEMES, allow=LEGACY_DETAIL_CONTRAST)
     probe.state('expanded-progress-link', expanded, widths=WIDTHS, themes=THEMES, allow=LEGACY_DETAIL_CONTRAST)
     probe.state('op14-op15-keyboard-alignment', alignment, widths=WIDTHS, themes=THEMES, allow=LEGACY_DETAIL_CONTRAST)
     probe.state('detail-expanded-layout', expanded_layout, widths=WIDTHS, themes=THEMES, allow=LEGACY_DETAIL_CONTRAST)

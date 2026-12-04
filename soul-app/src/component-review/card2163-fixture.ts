@@ -26,9 +26,8 @@ export function card2163Detail(card: CardDto): CardDetail {
 export function card2163Progress(cardId: string) {
   const milestone = { id: 'history-milestone', text: '고친 내용을 다시 확인하는 중', ask: null, turn: 'agent' as const, at: at('07') };
   const longProgress = [
-    '첫 화면에서 작업 이력을 열고 중간 작업을 펼쳤습니다.',
-    '폰과 태블릿에서 각각 작업 이력과 시간선을 확인했습니다.',
-    '경과 미리보기에 세 줄까지 표시되는지 확인했습니다.',
+    '# **통과야.** 작업 이력을 확인했습니다.',
+    '- __대상:__ PR `2612`\n- [검수 범위](https://example.com)와 nl_내러티브\n1. 폰과 태블릿 경과 미리보기',
     '전문을 펼친 채 다른 글과 링크를 차례로 읽었습니다.',
     '[검수 자료](https://example.com)를 열어 원문과 대조했습니다.',
   ].join('\n\n');

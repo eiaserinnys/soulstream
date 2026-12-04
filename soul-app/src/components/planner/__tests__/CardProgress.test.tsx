@@ -38,7 +38,7 @@ it('긴 경과는 3줄과 전문을 오가고 전문 링크를 눌러도 접히�
   const toggle = () => screen.getByTestId('card-progress-toggle-7');
   const body = () => within(screen.getByTestId('card-progress-body-7'));
   expect(toggle().props.accessibilityState.expanded).toBe(false);
-  expect(body().getByText(text).props.numberOfLines).toBe(3);
+  expect(body().getByText('첫 줄\n둘째 줄\n셋째 줄\n검수 자료를 확인했습니다.').props.numberOfLines).toBe(3);
   expect(screen.getByText('더 보기')).toBeTruthy();
   fireEvent.press(toggle());
   expect(toggle().props.accessibilityState.expanded).toBe(true);
@@ -50,8 +50,21 @@ it('긴 경과는 3줄과 전문을 오가고 전문 링크를 눌러도 접히�
   expect(toggle().props.accessibilityState.expanded).toBe(true);
   fireEvent.press(toggle());
   expect(toggle().props.accessibilityState.expanded).toBe(false);
-  expect(body().getByText(text).props.numberOfLines).toBe(3);
+  expect(body().getByText('첫 줄\n둘째 줄\n셋째 줄\n검수 자료를 확인했습니다.').props.numberOfLines).toBe(3);
   expect(scroll).toHaveBeenCalledTimes(2);
+});
+
+it('접힌 경과는 마크다운 기호와 빈 줄 없이 표시하고 같은 평문으로 잰다', () => {
+  const text = `# **통과야.**\n\n- __대상:__ PR \`2612\`\n* [검수 자료](${url})와 nl_내러티브, snake_case, a*b*c\n1. 목록 항목\n> 인용\n그림 ![캡처](${url}image.png) 확인`;
+  const screen = render(<CardProgress entries={[entry(text)]} />);
+  measure(screen, 6);
+  const preview = within(screen.getByTestId('card-progress-toggle-7')).getByText(/통과야/);
+  expect(preview.props.children).toBe('통과야.\n대상: PR 2612\n검수 자료와 nl_내러티브, snake_case, a*b*c\n목록 항목\n인용\n그림 캡처 확인');
+  expect(screen.getByTestId('card-text-measure', { includeHiddenElements: true }).props.children).toBe(preview.props.children);
+  expect(preview.props.numberOfLines).toBe(3);
+  measure(screen, 3);
+  expect(screen.queryByTestId('card-progress-toggle-7')).toBeNull();
+  expect(screen.UNSAFE_getAllByType(EnrichedMarkdownText)[0].props.markdown).toContain('# **통과야.**');
 });
 
 it('경과 오류의 재시도 단추를 표시한다', () => {

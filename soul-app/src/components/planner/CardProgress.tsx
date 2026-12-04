@@ -26,13 +26,13 @@ function ProgressEntry({ entry, onToggleExpanded }: { entry: CardProgressEntry; 
       <Text style={styles.meta}>{formatCardTime(entry.at)}</Text>
     </View>
     <View testID={`card-progress-body-${entry.eventId}`} style={{ marginLeft: t.avatarSize.message + t.uiSpacing.sm }}>
-      <CardTextMeasure text={entry.text} onOverflow={setOverflowing} paused={expanded} />
+      <CardTextMeasure text={entry.text} onOverflow={setOverflowing} paused={expanded} collapseBlankLines />
       {(!overflowing || expanded) && <CardRequestView request={entry.text} />}
       {expanded && entry.truncated && <Text style={styles.meta}>{translate('cards:progressTruncated')}</Text>}
       {overflowing && <Pressable testID={`card-progress-toggle-${entry.eventId}`} accessibilityRole="button" accessibilityLabel={label}
         accessibilityState={{ expanded }} aria-expanded={expanded} onPress={() => { onToggleExpanded?.(); setExpanded(value => !value); }}
         style={[styles.timelineFocusRing, expanded && { minHeight: t.hitTarget.min, minWidth: t.hitTarget.min, alignSelf: 'flex-start', justifyContent: 'center' }]}>
-        {!expanded && <CardRequestView request={entry.text} numberOfLines={3} />}
+        {!expanded && <CardRequestView request={entry.text} numberOfLines={3} collapseBlankLines />}
         <Text style={styles.meta}>{label}</Text>
       </Pressable>}
     </View>
