@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 from playwright.sync_api import expect
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -138,6 +139,66 @@ def mixed_preview(page, ctx):
     expect(page.get_by_role('dialog')).to_have_count(0)
 
 
+def dialog_operations(page, ctx, kind, test_id):
+    open_scene(page, ctx, 10)
+    if ctx['width'] < 600:
+        page.get_by_label('펼치기').click()
+    trigger = page.get_by_test_id(test_id)
+    trigger.scroll_into_view_if_needed()
+    trigger.tap()
+    dialog = page.get_by_role('dialog')
+    expect(dialog).to_be_visible()
+    first_focus = page.evaluate('''() => {
+      const el = document.activeElement;
+      return {tag: el.tagName, role: el.getAttribute('role'), label: el.getAttribute('aria-label'),
+        testId: el.getAttribute('data-testid'), inDialog: !!el.closest('[role="dialog"]')};
+    }''')
+    page.keyboard.press('Enter')
+    page.wait_for_timeout(200)
+    initial_enter = 'closed' if dialog.count() == 0 else 'open'
+    if initial_enter == 'open':
+        close = page.get_by_label('첨부 미리보기 닫기')
+        close.focus()
+        close.press('Enter')
+    expect(dialog).to_have_count(0)
+    expect(trigger).to_be_focused()
+    trigger.press('Enter')
+    expect(dialog).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(dialog).to_have_count(0)
+    expect(trigger).to_be_focused()
+    (ctx['out'] / f"dialog-{kind}-{ctx['width']}-{ctx['theme']}.json").write_text(
+        json.dumps({'first_focus': first_focus, 'initial_enter': initial_enter,
+                    'close_button_enter': 'closed' if initial_enter == 'open' else 'not needed',
+                    'keyboard_open': 'opened', 'escape': 'closed', 'return_focus': test_id}, ensure_ascii=False, indent=2))
+    page.get_by_test_id('card-evidence-row').evaluate('(el) => { el.scrollLeft = 0; el.dispatchEvent(new Event("scroll", {bubbles:true})); }')
+    page.get_by_test_id('card-evidence-head').focus()
+
+
+def external_link(page, ctx):
+    page.add_init_script("window.__evidenceLinks = []; window.open = (url, target) => { window.__evidenceLinks.push({url, target}); return null; };")
+    open_scene(page, ctx, 10)
+    if ctx['width'] < 600:
+        page.get_by_label('펼치기').click()
+    link = page.get_by_test_id('card-evidence-chip-검수 링크')
+    link.scroll_into_view_if_needed()
+    link.tap()
+    page.wait_for_function('window.__evidenceLinks.length === 1')
+    link.focus()
+    link.press('Enter')
+    page.wait_for_function('window.__evidenceLinks.length === 2')
+    assert page.evaluate('window.__evidenceLinks.every(item => item.url === "https://example.com" && item.target === "_blank")')
+    expect(page.get_by_role('dialog')).to_have_count(0)
+    expect(link).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(link).to_be_focused()
+    (ctx['out'] / f"dialog-link-{ctx['width']}-{ctx['theme']}.json").write_text(
+        json.dumps({'tap': 'external', 'keyboard_enter': 'external', 'target': '_blank',
+                    'escape': 'no dialog', 'return_focus': 'card-evidence-chip-검수 링크'}, ensure_ascii=False, indent=2))
+    page.get_by_test_id('card-evidence-row').evaluate('(el) => { el.scrollLeft = 0; el.dispatchEvent(new Event("scroll", {bubbles:true})); }')
+    page.get_by_test_id('card-evidence-head').focus()
+
+
 def narrow(page, ctx):
     position(page, ctx)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
@@ -163,3 +224,6 @@ def scenario(probe):
                               ('op17-image-failure', image_failure, [390, 834]), ('mixed-preview', mixed_preview, [390, 834]),
                               ('op18-resize', resize, [834])]:
         probe.state(name, fn, widths=widths, themes=THEMES, allow=EXISTING)
+    for kind, test_id in [('image', 'card-evidence-thumb-화면 1'), ('video', 'card-evidence-thumb-영상 1'), ('file', 'card-evidence-chip-검수 노트.pdf')]:
+        probe.state(f'operations-{kind}', lambda page, ctx, kind=kind, test_id=test_id: dialog_operations(page, ctx, kind, test_id), widths=[390, 834], themes=THEMES, allow=EXISTING)
+    probe.state('operations-link', external_link, widths=[390, 834], themes=THEMES, allow=EXISTING)
