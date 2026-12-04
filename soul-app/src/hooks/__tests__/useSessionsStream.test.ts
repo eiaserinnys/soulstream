@@ -430,3 +430,25 @@ test('report updates arrive without a cached session and explicit empty clears w
   expect(requested.searchParams.getAll('session_id')).toEqual(['pas']);
   expect((useSessionStore.getState() as any).persistentReportsBySession?.pas?.entries).toEqual([]);
 });
+
+test('카드 후손 활동을 반영하고 새 하위 세션 연속 생성은 한 번 재조회한다', async () => {
+  jest.useFakeTimers();
+  const { useCardStore } = require('../../store/cardStore');
+  const { cardFixture } = require('../../test-support/cards');
+  const main = session('main', { status: 'running' });
+  const child = session('child', { callerSessionId: 'main', status: 'running' });
+  const detail = { card: cardFixture({ id: 'card', assigneeSessionId: 'main' }), reports: [], questions: [], sessions: [main], descendantSessions: [child] };
+  useCardStore.setState({ details: { card: detail }, rows: { card: detail.card } });
+  (global.fetch as jest.Mock).mockResolvedValue(jsonResponse(detail));
+  const unwatch = require('../../store/cardStore').watchCard('card');
+  const hook = renderHook(() => useSessionsStream());
+  emit('session_updated', { agent_session_id: 'child', last_activity: { kind: 'thinking', text: '생각', at: '2026-12-04T00:00:00Z' } });
+  expect(useCardStore.getState().details.card.descendantSessions[0].lastActivity.text).toBe('생각');
+  emit('session_created', { session: { agent_session_id: 'new-1', callerSessionId: 'main' } });
+  emit('session_created', { session: { agent_session_id: 'new-2', callerSessionId: 'main' } });
+  await act(async () => { jest.advanceTimersByTime(200); await Promise.resolve(); });
+  expect((global.fetch as jest.Mock).mock.calls.filter(([url]: [string]) => String(url).endsWith('/api/cards/card'))).toHaveLength(1);
+  hook.unmount();
+  unwatch();
+  jest.useRealTimers();
+});

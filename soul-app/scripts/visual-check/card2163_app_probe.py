@@ -1,0 +1,95 @@
+from pathlib import Path
+from playwright.sync_api import expect
+
+ROOT = Path(__file__).resolve().parents[3]
+WIDTHS = [390, 834, 1210]
+THEMES = ['light', 'dark']
+
+
+def open_detail(page, ctx, desk=False):
+    theme = '&theme=dark' if ctx['theme'] == 'dark' else ''
+    query = 'section=persistent&sample=desk' if desk else 'section=cardDesk&scene=running'
+    page.goto(f"{ctx['base_url']}/assets/ios-components/index.html?{query}&safeArea=fixture&history=2163{theme}", wait_until='load')
+    page.wait_for_timeout(2500)
+    if desk:
+        page.get_by_test_id('card-row-desk-review-summary').click()
+    expect(page.get_by_test_id('card-timeline')).to_be_visible()
+    page.evaluate('async () => { await document.fonts.ready; }')
+
+
+def folded(page, ctx, desk=False):
+    open_detail(page, ctx, desk)
+    group = page.get_by_role('button', name='중간 작업 6건')
+    expect(group).to_have_attribute('aria-expanded', 'false')
+    expect(page.get_by_test_id('card-timeline-kind-comment')).to_have_count(0)
+    expect(page.get_by_text('경과 3건')).to_have_count(0)
+    lines = page.locator('[data-testid^="card-active-session-"]')
+    assert lines.count() == 3
+    assert lines.evaluate_all("els => els.map(el => el.dataset.testid)") == ['card-active-session-history-main', 'card-active-session-history-child', 'card-active-session-history-grandchild']
+    row = page.get_by_role('button', name='서소영 세션 열기')
+    row.scroll_into_view_if_needed()
+    assert row.get_attribute('role') == 'button'
+    box = row.bounding_box()
+    activity = row.get_by_text('원문 대사와 화면을 다시 대조하고 있습니다.')
+    assert activity.evaluate('(el) => el.getClientRects().length') == 1
+    assert box['height'] <= 60
+    if ctx['width'] == 390:
+        expect(row.get_by_text('eiaserinnys')).to_have_count(0)
+        expect(row.get_by_text('Codex - 6.2 Sol')).to_have_count(0)
+    else:
+        width = box['width']
+        if width >= 448:
+            expect(row.get_by_text('eiaserinnys')).to_be_visible()
+            expect(row.get_by_text('Codex - 6.2 Sol')).to_be_visible()
+    rail = page.get_by_test_id('card-timeline-rail').bounding_box()
+    assert abs(rail['y'] + rail['height'] - (box['y'] + box['height'] / 2)) <= 1, (rail, box)
+
+
+def expanded(page, ctx):
+    open_detail(page, ctx)
+    group = page.get_by_role('button', name='중간 작업 6건')
+    group.scroll_into_view_if_needed()
+    group.click()
+    expect(group).to_have_attribute('aria-expanded', 'true')
+    expect(page.get_by_role('button', name='독립 세션 세션 열기')).to_be_visible()
+    progress = page.get_by_test_id('card-progress-row-1')
+    progress.scroll_into_view_if_needed()
+    expect(page.get_by_test_id('card-progress-preview-1')).to_be_visible()
+    progress.click()
+    expect(page.get_by_test_id('card-progress-preview-1')).to_have_count(0)
+    expect(page.get_by_role('link', name='검수 자료')).to_be_visible()
+    progress.click()
+    expect(page.get_by_test_id('card-progress-preview-1')).to_be_visible()
+    progress.click()
+    page.get_by_role('link', name='검수 자료').click()
+    expect(page.get_by_test_id('card-progress-preview-1')).to_have_count(0)
+
+
+def alignment(page, ctx):
+    open_detail(page, ctx)
+    group = page.get_by_role('button', name='중간 작업 6건')
+    group.scroll_into_view_if_needed()
+    rail = page.get_by_test_id('card-timeline-rail').bounding_box()
+    dot = group.locator('div').first.bounding_box()
+    assert abs((dot['x'] + dot['width'] / 2) - (rail['x'] + rail['width'] / 2)) <= 1, (dot, rail)
+    group.focus()
+    page.keyboard.press('Enter')
+    expect(group).to_have_attribute('aria-expanded', 'true')
+    progress = page.get_by_test_id('card-progress-row-1')
+    progress.focus()
+    page.keyboard.press('Enter')
+    expect(progress).to_have_attribute('aria-expanded', 'true')
+
+
+def scenario(probe):
+    probe.serve(ROOT / 'unified-dashboard/dist')
+    probe.context_options(locale='ko-KR', timezone_id='Asia/Seoul', reduced_motion='reduce')
+    def setup(context, ctx):
+        context.add_cookies([{'name': 'review', 'value': 'fixture', 'url': ctx['base_url']}])
+        context.route('**/api/auth/status', lambda route: route.fulfill(json={'authenticated': True}))
+        context.route('https://example.com/**', lambda route: route.fulfill(status=204))
+    probe.before_page(setup)
+    probe.state('detail-folded', folded, widths=WIDTHS, themes=THEMES)
+    probe.state('desk-folded', lambda page, ctx: folded(page, ctx, True), widths=WIDTHS, themes=THEMES)
+    probe.state('expanded-progress-link', expanded, widths=WIDTHS, themes=THEMES)
+    probe.state('op14-op15-keyboard-alignment', alignment, widths=WIDTHS, themes=THEMES)

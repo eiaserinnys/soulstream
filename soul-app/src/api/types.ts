@@ -62,6 +62,7 @@ export interface LiveTextEventMetadata {
 
 export interface Session {
   /** REST/summary snapshot; live report projection is owned by sessionStore. */
+  lastActivity?: { kind: 'text' | 'thinking' | 'tool'; text: string; at: string } | null;
   persistentReport?: PersistentReportEntry[];
   persistentReportMachineClosed?: PersistentReportMachineClosed[];
   cardId?: string | null;

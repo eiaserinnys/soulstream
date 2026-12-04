@@ -165,3 +165,10 @@ test('항목 커멘트는 itemId만 추가하고 기존 idempotency 계약을 �
     body: '확인할 부분', itemId: 4, idempotencyKey: 'item-comment',
   });
 });
+
+test('후손 세션과 마지막 활동을 앱 세션으로 매핑한다', async () => {
+  const lastActivity = { kind: 'thinking', text: '생각 중', at: '2026-12-04T00:00:00Z' };
+  jest.spyOn(global, 'fetch').mockResolvedValue(response({ ...detail, descendantSessions: [{ ...session, sessionId: 'child', callerSessionId: 'session-1', lastActivity }] }));
+  const result = await createApiClient('https://cards.test').getCard('card/1');
+  expect(result.descendantSessions![0]).toMatchObject({ agentSessionId: 'child', callerSessionId: 'session-1', lastActivity });
+});
