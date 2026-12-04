@@ -2,7 +2,7 @@
 
 > 범위 주석: 플랫폼 무관 payload를 만드는 빌드·pack 경로, GitHub Actions가 그 묶음을 Release로 올리는 경로, 워커가 그 묶음을 받아 노드에서 검증하고 `ReleaseManifestV1`을 쓰는 bind·소비 경로를 다룬다. orch `current` 응답과 판 전환은 P7의 몫이며 이 지도에 없다. 판 파일은 배포 훅 `deploy/haniel/build-core.sh`가 빌드와 산출물 확인을 마친 뒤 `PORTABLE_NODE_RELEASES_DIR`가 설정된 호스트에서만 `deploy/haniel/pack_portable_node_release.sh`로 만들고, 이 스크립트는 배포 커밋의 깨끗한 공유 클론을 pack해 `<판 폴더>/<커밋>/`에 원자적으로 게시하며 최근 3개 커밋 폴더만 남긴다. pack이 실패하면 한 줄 경고만 남기고 배포는 성공으로 끝난다.
 
-> 경계 주석: 기존 `pnpm run build`(`dist/` + `dist/release-manifest.json` + `verify:bundle`)와 기존 기동 검증(`main.ts` → `release_runtime.ts` → `release_manifest.ts`)은 이 경로 때문에 바뀌지 않는다. payload는 별도 출력(`dist-portable/`)에서 만들고, 노드가 스스로 manifest를 쓰기 전에는 기동하지 않는다.
+> 경계 주석: 기존 `pnpm --dir soul-server-ts run build`(`dist/` + `dist/release-manifest.json` + `verify:bundle`)와 기존 기동 검증(`main.ts` → `release_runtime.ts` → `release_manifest.ts`)은 이 경로 때문에 바뀌지 않는다. payload는 별도 출력(`dist-portable/`)에서 만들고, 노드가 스스로 manifest를 쓰기 전에는 기동하지 않는다.
 
 | 단계 | 파일:심볼 | 이 단계가 소유한 사실 | 거부/분기 조건 |
 | --- | --- | --- | --- |

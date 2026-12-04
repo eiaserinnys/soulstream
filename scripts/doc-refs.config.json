@@ -1,0 +1,20 @@
+{
+  "include": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "docs/**/*.md",
+    "orch-server-ts/README.md",
+    "soul-server-ts/README.md",
+    "scripts/**/*.md",
+    "plugins/**/*.md"
+  ],
+  "exclude": [
+    "docs/{sessions,cards,nodes,runners}/*-state.md",
+    "docs/{sessions,cards,nodes,runners}/generated/**"
+  ],
+  "allowedPaths": [
+    "*/dist",
+    "*/dist/**",
+    "soul-server-ts/config/agents.yaml"
+  ]
+}
