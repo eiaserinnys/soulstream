@@ -27,7 +27,7 @@ export function useCardChatColumn({cardId,assigneeId,initialSessionId,activeSess
  const active=activeSession?.agentSessionId===chosenId?activeSession:undefined;
  const target=choice?.cardId===cardId?(last.current.get(cardId)??owner):owner;
  const availableId=choice?.cardId===cardId?choice.id:(last.current.get(cardId)?.agentSessionId??assigneeId);
- const open=Boolean(intent&&active);
+ const open=mobileMode?Boolean(intent&&active):Boolean(intent&&(chosenId||assigneeId===undefined));
  useEffect(()=>{
   const resize=()=>setViewport(document.documentElement.clientWidth);
   window.addEventListener("resize",resize);
@@ -39,13 +39,25 @@ export function useCardChatColumn({cardId,assigneeId,initialSessionId,activeSess
  },[mobileMode,intent,chosenId,active,target,onOpenSession]);
  useLayoutEffect(()=>{
   if(focus.current==="input"&&open){
-   const input=workspace.current?.querySelector<HTMLTextAreaElement>('[data-testid="v3-card-session-chat"] textarea:not(:disabled)');
-   if(input){input.focus({preventScroll:true});focus.current=null;}
+   const element=workspace.current;
+   if(!element)return;
+   const focusInput=()=>{
+    const input=element.querySelector<HTMLTextAreaElement>('[data-testid="v3-card-session-chat"] textarea:not(:disabled)');
+    if(!input)return false;
+    input.focus({preventScroll:true});
+    if(document.activeElement!==input)return false;
+    focus.current=null;
+    return true;
+   };
+   if(focusInput())return;
+   const observer=new MutationObserver(()=>{if(focusInput())observer.disconnect();});
+   observer.observe(element,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled"]});
+   return ()=>observer.disconnect();
   } else if(focus.current==="toggle"&&!open){
    const toggle=workspace.current?.querySelector<HTMLButtonElement>("[data-card-chat-toggle]");
    if(toggle){toggle.focus({preventScroll:true});focus.current=null;}
   }
- },[open,workspace,cardId]);
+ },[open,workspace,cardId,active]);
  const select=useCallback((session:SessionSummary,selection?:CardSessionSelection)=>{
   last.current.set(cardId,session);
   setChoice({cardId,id:session.agentSessionId});

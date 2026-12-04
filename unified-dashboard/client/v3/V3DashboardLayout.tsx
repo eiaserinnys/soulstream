@@ -89,6 +89,22 @@ function V3DashboardContent() {
   const [mobileTab, setMobileTab] = useState<MobilePlannerTab>("today");
   const [selectedFolderSnapshot, setSelectedFolderSnapshot] = useState<PlannerFolder | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const [focusExpandedChat, setFocusExpandedChat] = useState(false);
+  useEffect(() => {
+    if (!focusExpandedChat || cardNavigation.cardId) return;
+    const focusInput = () => {
+      const input = document.querySelector<HTMLTextAreaElement>(".v3-workspace .v3-chat-pane textarea:not(:disabled)");
+      if (!input) return false;
+      input.focus({ preventScroll: true });
+      if (document.activeElement !== input) return false;
+      setFocusExpandedChat(false);
+      return true;
+    };
+    if (focusInput()) return;
+    const observer = new MutationObserver(() => { if (focusInput()) observer.disconnect(); });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
+    return () => observer.disconnect();
+  }, [focusExpandedChat, cardNavigation.cardId]);
   const closeCardWorkspace = useCallback(() => {
     cardNavigation.close();
     setChatOpen(false);
@@ -696,7 +712,7 @@ function V3DashboardContent() {
         <DragHandle onDrag={resizeSessionPanel} widthPx={V3_PANEL_GAP_PX} />
       </div>
       <V3SessionPanel ref={sessionPanel.panelRef} sessions={panelSessions} folders={catalog?.folders ?? []} nodeConnectivity={nodeConnectivity} activeSessionId={activeSessionKey} acknowledgedReviewIds={acknowledgedReviewIds} onOpenSession={sessionPanel.openFeedSession} onAcknowledged={acknowledgeReview} />
-      {cardNavigation.cardId ? <DashboardCardDesk cardId={cardNavigation.cardId} initialSessionId={cardNavigation.initialSessionId} folders={catalog?.folders??[]} onClose={closeCardWorkspace} onCloseChat={() => setMobileTab("today")} onOpenSession={openSession} onExpandSession={session=>{cardNavigation.close();openSession(session);}}
+      {cardNavigation.cardId ? <DashboardCardDesk cardId={cardNavigation.cardId} initialSessionId={cardNavigation.initialSessionId} folders={catalog?.folders??[]} onClose={closeCardWorkspace} onCloseChat={() => setMobileTab("today")} onOpenSession={openSession} onExpandSession={session=>{cardNavigation.close();openSession(session);setFocusExpandedChat(true);}}
         mobileMode={mobileMode} mobileTab={mobileTab} activeSession={chatOpen?activeSession:undefined}
         chatInputDisabled={chatInputDisabled} fileUploadUrl={fileUploadUrl} historyEnabled={historyEnabled}
         sessionStreamActive={detailActive} sessionConnectionStatus={sessionConnectionStatus} reconnectSession={reconnectSession} onAcknowledgedReview={acknowledgeReview}/> : null}
