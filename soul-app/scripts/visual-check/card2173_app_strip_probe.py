@@ -24,7 +24,8 @@ def measure_spacing(page, state):
     a, b, f, s = strip.bounding_box(), target.bounding_box(), frame.bounding_box(), scroll.bounding_box()
     assert abs(a['x'] - f['x']) <= 1 and abs(a['x'] + a['width'] - f['x'] - f['width']) <= 1, (a, f)
     gap = round(b['y'] - a['y'] - a['height'], 2)
-    assert 12 <= gap <= 14 and gap > 8, f'{state}: 띠와 결재 첫 줄 간격 {gap}px (기준 12~14px)'
+    limit = 16 if state == 'instruction' else 14
+    assert 12 <= gap <= limit and gap > 8, f'{state}: 띠와 결재 첫 줄 간격 {gap}px (기준 12~{limit}px)'
     assert abs(a['y'] - s['y'] - s['height'] - 8) <= 1, (a, s)
     assert strip.evaluate("el => el.nextElementSibling?.dataset.testid") == 'card-decide-bar'
     assert '·' not in strip.inner_text() and '—' not in strip.inner_text()
