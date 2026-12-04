@@ -1,3 +1,5 @@
+import { WORKSPACE_FILE_ROUTE } from "./internal-link";
+
 export class AttachmentDownloadError extends Error {
   readonly code = "ATTACHMENT_DOWNLOAD_UNAVAILABLE";
 
@@ -43,7 +45,7 @@ export function downloadLocalAttachmentOriginal(file: File): void {
   }
 }
 
-type DownloadTarget = { kind: "asset" | "legacy"; url: URL };
+type DownloadTarget = { kind: "asset" | "legacy" | "workspace"; url: URL };
 
 function validatedInternalAttachmentUrl(value: string): DownloadTarget {
   const origin = currentOrigin();
@@ -55,6 +57,13 @@ function validatedInternalAttachmentUrl(value: string): DownloadTarget {
   }
   if (url.origin !== origin || url.username || url.password || url.hash) {
     throw new AttachmentDownloadError();
+  }
+
+  if (WORKSPACE_FILE_ROUTE.test(url.pathname)) {
+    if (!nonEmptyParam(url, "path") || [...url.searchParams.keys()].some(key => key !== "path" && key !== "download")) {
+      throw new AttachmentDownloadError();
+    }
+    return { kind: "workspace", url };
   }
 
   const allowed = url.pathname === "/api/attachments/files"

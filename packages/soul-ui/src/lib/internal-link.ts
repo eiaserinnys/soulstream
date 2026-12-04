@@ -91,7 +91,7 @@ function isImagePath(path: string): boolean {
   return mimeType !== null && isImagePreviewMimeType(mimeType);
 }
 
-const WORKSPACE_FILE_ROUTE = /^\/api\/sessions\/([^/]+)\/workspace\/file$/;
+export const WORKSPACE_FILE_ROUTE = /^\/api\/sessions\/([^/]+)\/workspace\/file$/;
 const FILE_URL = /^file:\/\/(?:localhost(?=\/))?(\/.*)$/i;
 const DRIVE_PATH = /^[a-z]:(?:[\\/]|%5c)/i;
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;

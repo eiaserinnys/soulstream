@@ -6,17 +6,16 @@ python3 "$AGENT_COMMON_FILES_DIR/skills/screen-probe/screen_probe.py" run script
 from __future__ import annotations
 
 import atexit
-import re
 import sys
 from pathlib import Path
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import quote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from playwright.sync_api import expect
 from card2120_desk_fixtures import ago, desk_cards
 from card2120_desk_page import IMAGES_READY, UNREAD, detail, note, prepare, resize, settled
 from card2120_desk_probe import CARD_DETAIL, COVERED, FOLDED_PROGRESS
-from settings_i18n import start_vite
+from card2194_file_fixture import Files, start_download_server, start_vite, stop_vite
 from settings_toolbar_fakes import SESSION_ID
 
 THEMES = ["light", "dark"]
@@ -51,75 +50,51 @@ CHAT = (f"대본을 새로 썼습니다. [script_v3.md](file://{SCRIPT})를 확�
         f"- [긴 이름 대본]({LONG})\n- [점검표]({RELATIVE})\n- [첨부 메모]({FILES_LINK})\n- [바깥 글](https://example.com/a.md)")
 
 
-def stop(process):
-    process.terminate()
-    process.wait(timeout=20)
-
-
-class Files:
-    """세션 작업 폴더 파일 API와 첨부 경로 API의 대역."""
-
-    def __init__(self, *failures, hold=False):
-        self.failures = list(failures)
-        self.hold = hold
-        self.held = []
-        self.requests = []
-
-    def handle(self, route):
-        url = urlsplit(route.request.url)
-        self.requests.append((url.path, parse_qs(url.query)))
-        if self.hold:
-            return self.held.append(route)
-        if self.failures:
-            return route.fulfill(status=self.failures.pop(0), json={"detail": "refused"})
-        data = DOCUMENT.encode()
-        start, end = map(int, re.match(r"bytes=(\d+)-(\d+)", route.request.headers["range"]).groups())
-        part = data[start:end + 1]
-        return route.fulfill(status=206, body=part, headers={
-            "Content-Type": "text/markdown; charset=utf-8", "Accept-Ranges": "bytes",
-            "Content-Range": f"bytes {start}-{start + len(part) - 1}/{len(data)}", "Content-Length": str(len(part))})
-
-
-def progress_route(route):
+def progress_route(route, text=PROGRESS):
     at = ago(0.1)
     milestone = {"id": "doc-progress", "text": "대본을 다시 썼습니다", "turn": "agent", "ask": None, "at": at}
-    entry = {"sessionId": CARD_SESSION, "eventId": 1, "startedAt": at, "at": at, "text": PROGRESS, "truncated": False}
+    entry = {"sessionId": CARD_SESSION, "eventId": 1, "startedAt": at, "at": at, "text": text, "truncated": False}
     route.fulfill(json={"cardId": "desk-2120", "sessionIds": [CARD_SESSION],
                         "bundles": [{"milestone": milestone, "entries": [entry]}]})
 
 
-def chat_route(route):
+def chat_route(route, body=CHAT):
     messages = [{"id": event_id, "parent_event_id": None, "event_type": kind, "created_at": ago(1 - event_id / 10),
-                 "payload": {"content": body, "text": body, "timestamp": event_id}}
-                for event_id, kind, body in ((2, "assistant_message", CHAT), (1, "user_message", "지금 대본 상황을 알려 줘."))]
+                 "payload": {"content": text, "text": text, "timestamp": event_id}}
+                for event_id, kind, text in ((2, "assistant_message", body), (1, "user_message", "지금 대본 상황을 알려 줘."))]
     route.fulfill(json={"messages": messages, "next_cursor": None})
 
 
-def prepare_files(page, ctx, files):
+def prepare_files(page, ctx, files, progress=PROGRESS, chat=CHAT):
     prepare(page, ctx, desk_cards(), UNREAD, ctx["width"])
+    files.document = DOCUMENT.encode()
     page.route("**/api/sessions/*/workspace/file**", files.handle)
     page.route("**/api/attachments/files**", files.handle)
-    page.route("**/api/cards/desk-2120/progress", progress_route)
-    page.route(f"**/api/sessions/{SESSION_ID}/timeline**", chat_route)
+    page.route("**/api/cards/desk-2120/progress", lambda route: progress_route(route, progress))
+    page.route(f"**/api/sessions/{SESSION_ID}/timeline**", lambda route: chat_route(route, chat))
     popups = []
     page.context.on("page", lambda popup: popups.append(popup))
     return popups
 
 
-def open_card(page, ctx, files):
-    popups = prepare_files(page, ctx, files)
+def open_card_panel(page, ctx):
     page.goto(f"{ctx['base_url']}/", wait_until="domcontentloaded")
     expect(page.get_by_test_id("v3-global-toolbar")).to_be_visible(timeout=120000)
     page.locator('.v3-card-board [data-card-id="desk-2120"] .v3-postit-open').click()
     settled(page)
-    link = detail(page).locator(".pas-rt-progress-body").get_by_role("link", name="script_v3.md")
+
+
+def open_card(page, ctx, files, name="script_v3.md", progress=PROGRESS):
+    popups = prepare_files(page, ctx, files, progress)
+    open_card_panel(page, ctx)
+    link = detail(page).locator(".pas-rt-progress-body").get_by_role("link", name=name)
     expect(link).to_be_visible()
     link.scroll_into_view_if_needed()
     return popups, link
 
 
-def open_chat(page, ctx, files):
-    popups = prepare_files(page, ctx, files)
+def open_chat(page, ctx, files, chat=CHAT):
+    popups = prepare_files(page, ctx, files, chat=chat)
     page.goto(f"{ctx['base_url']}/persistent/{SESSION_ID}", wait_until="domcontentloaded")
     link = page.locator('[data-slot="chat-body"]').get_by_role("link", name="script_v3.md")
     expect(link).to_be_visible(timeout=120000)
@@ -328,10 +303,16 @@ CHAT_LINK = ({"rule": "contrast", "selector": '[data-slot="chat-body"] a',
 
 
 def scenario(probe):
-    process, base = start_vite()
-    atexit.register(stop, process)
+    from card2194_file_operations import register_file_operations
+
+    server, downloads = start_download_server(DOCUMENT.encode())
+    atexit.register(server.server_close)
+    atexit.register(server.shutdown)
+    process, base = start_vite(f"http://127.0.0.1:{server.server_port}")
+    atexit.register(stop_vite, process)
     probe.base_url = probe.base_url or base
-    probe.context_options(locale="ko-KR", timezone_id="Asia/Seoul", reduced_motion="reduce")
+    probe.context_options(locale="ko-KR", timezone_id="Asia/Seoul", reduced_motion="reduce", accept_downloads=True)
+    probe.before_page(lambda _context, ctx: ctx.update(downloads=downloads))
 
     def state(name, fn, widths, allow=(), behind=BEHIND + SHARED_VIEWER):
         probe.state(name, fn, widths=widths, themes=THEMES, allow=behind + allow)
@@ -352,3 +333,4 @@ def scenario(probe):
     state("op17-offline", failure(503, "첨부를 불러오지 못했습니다.", True), [1440, 360], REFUSED + VIEWER_STATE)
     state("op17-retry", retry, [1440], REFUSED)
     state("op18-resize", window_resize, [1440])
+    register_file_operations(state, closed_card)
