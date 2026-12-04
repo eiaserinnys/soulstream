@@ -106,7 +106,10 @@ def inline_layers(page, ctx):
     open_pas(page, ctx, unread=("desk-2120",))
     open_from_notice(page)
     result = {}
-    thumbnail = detail(page).get_by_test_id("card-evidence-strip").get_by_role("button", name="1440 PAS 화면", exact=True)
+    strip = detail(page).get_by_test_id("card-evidence-strip")
+    if strip.get_by_role("button", name="펼치기", exact=True).count():
+        strip.get_by_role("button", name="펼치기", exact=True).click()
+    thumbnail = strip.get_by_role("button", name="1440 PAS 화면", exact=True)
     thumbnail.focus()
     page.keyboard.press("Enter")
     viewer = page.get_by_role("dialog")

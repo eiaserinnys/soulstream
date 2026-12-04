@@ -58,10 +58,11 @@ export function MobilePlannerTabs({
 
 export function useMobilePlannerMode(): boolean {
   const [matches, setMatches] = useState(() => (
-    typeof window !== "undefined" && window.matchMedia(MOBILE_PLANNER_QUERY).matches
+    typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(MOBILE_PLANNER_QUERY).matches
   ));
 
   useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
     const query = window.matchMedia(MOBILE_PLANNER_QUERY);
     const update = () => setMatches(query.matches);
     query.addEventListener("change", update);

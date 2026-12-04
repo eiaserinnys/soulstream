@@ -1,10 +1,14 @@
-import { useState } from "react";
 import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { reviewCard, reviewCardItems, reviewSession } from "./components-review-fixtures";
 import { CardEvidenceStrip } from "./CardEvidenceStrip";
 import { CardTimeline } from "./CardTimeline";
 
-const items=[reviewCardItems[2]!,reviewCardItems[3]!,{...reviewCardItems[5]!,evidence:[{type:"image" as const,url:"/icon-512.png",label:"확인한 화면"}]}];
+const items=[{...reviewCardItems[2]!,evidence:[...reviewCardItems[2]!.evidence,
+ {type:"link" as const,url:"/sample-video.mp4",label:"영상",attachment_id:"sample-video",read_context:{type:"card" as const,id:"components-review"},
+ descriptor:{attachment_id:"sample-video",name:"sample-video.mp4",mime_type:"video/mp4",byte_size:512,checksum_sha256:null,width:null,height:null,preview_kind:"info" as const,preview_mime_type:null},posterUrl:"/image-viewer-screen.png",durationMs:59400},
+ {type:"link" as const,url:"https://example.com",label:"관련 링크"},
+ {type:"link" as const,url:"/sample.txt",label:"결과 파일",attachment_id:"sample-file",read_context:{type:"card" as const,id:"components-review"},
+ descriptor:{attachment_id:"sample-file",name:"sample.txt",mime_type:"text/plain",byte_size:512,checksum_sha256:null,width:null,height:null,preview_kind:"info" as const,preview_mime_type:null}}]},reviewCardItems[3]!,{...reviewCardItems[5]!,evidence:[{type:"image" as const,url:"/icon-512.png",label:"확인한 화면"}]}].map(item=>({...item,evidence:item.evidence.map(entry=>({posterUrl:null,durationMs:null,...entry}))}));
 const delegateCard:CardRow={...reviewCard,id:"components-delegate",request:"작업 이력을 정리해 주세요.",items:[],assigneeSessionId:"components-owner"};
 const baseSession={cardId:delegateCard.id,displayName:null,nodeId:reviewCard.nodeId!,agentId:reviewCard.assigneeAgentId!,agentPortraitUrl:reviewSession.agentPortraitUrl,
  modelLabel:reviewSession.modelLabel,createdAt:delegateCard.createdAt,updatedAt:delegateCard.updatedAt};
@@ -17,10 +21,8 @@ const delegateDetail:CardDetail={card:delegateCard,reports:[],questions:[],sessi
  comments:[{id:"sample-comment",cardId:delegateCard.id,authorKind:"user",authorId:"review",sessionId:null,kind:"comment",body:"진행 상황을 알려 주세요.",createdAt:delegateCard.updatedAt}]};
 
 export function CardEvidenceSamples() {
- const [target,setTarget]=useState<number|null>(null);
  return <div className="v3-card-check-items-samples" data-testid="card-evidence-samples">
-  <CardEvidenceStrip items={items} onTargetItem={setTarget}/>
-  {target!==null?<p role="status" className="v3-components-label">{target}번 항목이 커멘트 입력 대상으로 선택됐습니다.</p>:null}
+  <CardEvidenceStrip items={items}/>
   <CardTimeline card={delegateCard} detail={delegateDetail} portraitUrl={null} pending={false} onAnswer={()=>{}}/>
  </div>;
 }

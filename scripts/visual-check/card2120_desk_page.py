@@ -213,7 +213,11 @@ def open_dashboard(page, ctx, cards):
     assert_row_visible(page, "desk-2120")
     if ctx["width"] < 820:
         page.keyboard.press("Escape")
-    expect(detail(page).get_by_test_id("card-evidence-strip")).to_be_visible()
+    strip = detail(page).get_by_test_id("card-evidence-strip")
+    if any(item["evidence"] for item in cards[0].get("items", [])):
+        expect(strip).to_be_visible()
+    else:
+        expect(strip).to_have_count(0)
     bar = detail(page).get_by_test_id("card-decide-bar")
     expect(bar.get_by_role("button", name="완료", exact=True)).to_be_visible()
     page.wait_for_timeout(300)

@@ -18,6 +18,8 @@ export interface CardItemEvidence {
   descriptor?: AttachmentDescriptor;
   read_context?: { type: "card"; id: string };
   previewUrl?: string | null;
+  posterUrl?: string | null;
+  durationMs?: number | null;
   originalUrl?: string;
   availability?: "missing" | "unavailable";
 }
