@@ -15,7 +15,7 @@
 .v3-card-timeline > div:last-child::before { bottom: auto; height: calc(var(--v3-space-8) / 2); }
 .v3-card-session-line { display: flex; align-items: center; gap: var(--v3-space-2); width: 100%; min-width: 0; height: var(--v3-space-8); border: 0; border-radius: var(--radius-floor); padding: 0 0 0 var(--v3-space-3); text-align: left; color: var(--v3-text-primary); font: var(--v3-type-body) var(--v3-font-family); background: transparent; cursor: pointer; white-space: nowrap; container: card-session / inline-size; }
 .v3-card-session-line:hover { background: color-mix(in srgb, var(--muted) 60%, transparent); }
-.v3-card-session-line:focus-visible { outline: calc(var(--v3-space-1) / 2) solid transparent; box-shadow: 0 0 0 var(--v3-space-1) var(--ring); }
+.v3-card-session-line:focus-visible, .pas-rt-progress > [role="button"]:focus-visible { outline: calc(var(--v3-space-1) / 2) solid transparent; box-shadow: 0 0 0 var(--v3-space-1) var(--ring); }
 .v3-card-session-line[data-running="false"] { color: var(--v3-text-tertiary); }
 .v3-card-session-line[data-running="false"] :is(.v3-card-session-avatar,.v3-card-session-node,.v3-card-session-model,.v3-card-session-status) { opacity: .6; }
 .v3-card-session-avatar { flex: none; background: var(--background); border-radius: var(--radius-pill); }
@@ -37,9 +37,9 @@
 .v3-card-timeline button.pas-rt-notes-toggle { margin-inline-start: calc(var(--v3-space-3) + var(--v3-space-4) * 2); min-height: var(--v3-space-8); font: var(--v3-type-meta) var(--v3-font-family); }
 .v3-card-work-items { display: flex; flex-direction: column; gap: var(--v3-space-2); }
 .pas-rt-progress { min-width: 0; }
-.v3-card-timeline button.pas-rt-progress-entry { display: flex; align-items: baseline; gap: var(--v3-space-2); width: 100%; min-width: 0; min-height: var(--v3-space-8); border: 0; padding: 0 0 0 calc(var(--v3-space-8) + var(--v3-space-3) + var(--v3-space-2)); padding-block: calc((var(--v3-space-8) - 1lh) / 2); background: none; color: var(--v3-text-secondary); font: var(--v3-type-meta) var(--v3-font-family); text-align: left; cursor: pointer; }
-.pas-rt-progress-entry span { min-width: 0; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
-.pas-rt-progress-entry .pas-rt-progress-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pas-rt-progress > [role="button"] { border-radius: var(--radius-floor); cursor: pointer; }
+.pas-rt-progress-truncated { display: block; color: var(--v3-text-secondary); font: var(--v3-type-meta) var(--v3-font-family); }
+.v3-card-timeline .pas-rt-progress-entry { display: flex; align-items: baseline; min-width: 0; min-height: var(--v3-space-8); padding-inline-start: calc(var(--v3-space-8) + var(--v3-space-3) + var(--v3-space-2)); padding-block: calc((var(--v3-space-8) - 1lh) / 2); color: var(--v3-text-secondary); font: var(--v3-type-meta) var(--v3-font-family); }
 @container card-session (width < 40rem) { .v3-card-session-name, .v3-card-session-arrow { display: none; } }
 @container card-session (width < 28rem) { .v3-card-session-node, .v3-card-session-model { display: none; } }
 .v3-card-timeline .pas-rt-notes-toggle, .pas-rt-progress-entry { position: relative; }

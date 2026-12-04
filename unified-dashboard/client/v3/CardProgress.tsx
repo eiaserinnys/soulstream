@@ -1,7 +1,6 @@
-import { useMemo, useRef, useState, type ComponentProps } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { MarkdownContent } from "@seosoyoung/soul-ui";
-import { cardActivityPreview } from "@seosoyoung/soul-ui/cards/card-activity-preview";
 import type { CardProgressEntry } from "@seosoyoung/soul-ui/lib/pas-report-thread-core";
 import { formatTime } from "./CardCheckItemRow";
 import "./v3-card-timeline.css";
@@ -14,12 +13,28 @@ export function CardProgress({entries,markdownForEntry}:{entries:CardProgressEnt
 function ProgressEntry({entry,markdownForEntry}:{entry:CardProgressEntry;markdownForEntry(text:string):ProgressMarkdown}) {
  const {t,i18n}=useTranslation();
  const [expanded,setExpanded]=useState(false);
+ const [overflowing,setOverflowing]=useState(false);
+ const body=useRef<HTMLDivElement>(null);
  const pointerStart=useRef<{x:number;y:number}|null>(null);
- const preview=useMemo(()=>cardActivityPreview({format:"markdown",body:entry.text},true),[entry.text]);
- return <div>
-  <button type="button" className="pas-rt-progress-entry" aria-expanded={expanded} onPointerDown={event=>{pointerStart.current={x:event.clientX,y:event.clientY};}} onMouseDown={event=>{if(event.detail>1)event.preventDefault();}} onClick={event=>{const start=pointerStart.current;pointerStart.current=null;if(event.detail!==0&&start&&Math.hypot(event.clientX-start.x,event.clientY-start.y)>4)return;setExpanded(value=>!value);}}>
-   <time dateTime={entry.at}>{formatTime(entry.at,i18n.language)}</time>{!expanded?<span data-v3-selectable-content="true" className="pas-rt-progress-text">{preview}{entry.truncated?` ${t("cards.progressTruncated")}`:null}</span>:null}
-  </button>
-  {expanded?<div className="pas-rt-progress-body" data-slot="chat-body" data-v3-selectable-content="true"><MarkdownContent {...markdownForEntry(entry.text)}/></div>:null}
+ useLayoutEffect(()=>{
+  const element=body.current;
+  if(!element||expanded)return;
+  const measure=()=>setOverflowing(element.scrollHeight>element.clientHeight+1);
+  measure();
+  if(typeof ResizeObserver==="undefined")return;
+  const observer=new ResizeObserver(measure);
+  observer.observe(element);
+  return ()=>observer.disconnect();
+ },[entry.text,entry.truncated,expanded]);
+ return <div {...(overflowing?{role:"button",tabIndex:0,"aria-expanded":expanded}:undefined)}
+  onPointerDown={event=>{pointerStart.current={x:event.clientX,y:event.clientY};}}
+  onMouseDown={event=>{if(overflowing&&event.detail>1)event.preventDefault();}}
+  onClick={event=>{const start=pointerStart.current;pointerStart.current=null;if(!overflowing||(event.target as Element).closest("a,button,input,iframe")||(event.detail!==0&&start&&Math.hypot(event.clientX-start.x,event.clientY-start.y)>4))return;setExpanded(value=>!value);}}
+  onKeyDown={event=>{if(overflowing&&event.currentTarget===event.target&&(event.key==="Enter"||event.key===" ")){event.preventDefault();setExpanded(value=>!value);}}}>
+  <div className="pas-rt-progress-entry"><time dateTime={entry.at}>{formatTime(entry.at,i18n.language)}</time></div>
+  <div className="pas-rt-progress-body" data-slot="chat-body" data-v3-selectable-content="true">
+   <div ref={body} className={expanded?undefined:"v3-card-three-lines"}><MarkdownContent {...markdownForEntry(entry.text)}/>{entry.truncated?<span className="pas-rt-progress-truncated">{t("cards.progressTruncated")}</span>:null}</div>
+   {overflowing?<span className="v3-card-collapse-hint">{expanded?t("cards.collapse"):t("cards.showMore")}</span>:null}
+  </div>
  </div>;
 }

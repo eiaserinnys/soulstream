@@ -110,8 +110,13 @@ export function groupTimelineWork<T extends { id: string; kind: string }>(items:
     else { flush(); result.push(item); }
   }
   if (pending.length >= 5) {
-    result.push({ id: `work:${pending[0].id}`, kind: "work-group", items: pending.slice(0, -3), earlier: true });
-    result.push(...pending.slice(-3));
+    let lastProgress = -1;
+    for (let i = pending.length - 1; i >= 0; i--) if (pending[i].kind === "progress") { lastProgress = i; break; }
+    const tailStart = lastProgress < 0 ? pending.length - 3 : Math.min(pending.length - 3, lastProgress);
+    const front = pending.slice(0, tailStart);
+    if (front.length === 1) result.push(front[0]);
+    else if (front.length > 1) result.push({ id: `work:${front[0].id}`, kind: "work-group", items: front, earlier: true });
+    result.push(...pending.slice(tailStart));
   } else result.push(...pending);
   return result;
 }
