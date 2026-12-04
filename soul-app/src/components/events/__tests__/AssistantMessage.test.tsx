@@ -54,6 +54,9 @@ import {
   extractText,
   shouldRenderAsPlainStreamingText,
 } from '../AssistantMessage';
+import { EventRenderer } from '../EventRenderer';
+import { ContentLinkImageContext } from '../../../navigation/ContentLinkContexts';
+import { useSettingsStore } from '../../../store/settingsStore';
 import type { Session, SessionEvent } from '../../../api/types';
 import { LIGHT_COLORS } from '../../../theme/colors';
 import { PHONE_CHAT_TYPOGRAPHY, PHONE_FOUNDATION } from '../../../theme';
@@ -396,4 +399,17 @@ test('structured children inherit the ordinary row inset; timeline callers expli
   expect(row().marginHorizontal).toBe(ordinary);
   screen.rerender(<AssistantMessage event={event} rowInset="none"><Text>타임라인 내용</Text></AssistantMessage>);
   expect(row().marginHorizontal).toBe(0);
+});
+
+test('채팅 본문의 파일 링크는 그 대화 세션의 작업 폴더 파일로 연다', () => {
+  useSettingsStore.setState({ serverUrl: 'https://soulstream.test' });
+  const openAttachment = jest.fn();
+  const screen = render(<ContentLinkImageContext.Provider value={{ openImage: jest.fn(), openAttachment, closeAttachment: jest.fn() }}>
+    <EventRenderer sessionId="chat-session" event={ev('assistant_message', { text: '[대본](docs/script_v3.md)' })} />
+  </ContentLinkImageContext.Provider>);
+
+  fireEvent(screen.getByTestId('assistant-markdown'), 'linkPress', { url: 'docs/script_v3.md' });
+
+  expect(openAttachment).toHaveBeenCalledTimes(1);
+  expect(openAttachment.mock.calls[0][0]).toMatchObject({ name: 'script_v3.md', readContext: { type: 'session', id: 'chat-session' } });
 });

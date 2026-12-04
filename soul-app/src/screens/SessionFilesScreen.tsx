@@ -19,7 +19,8 @@ import { GroupedGlassRow, GroupedGlassSheet } from '../components/planner/Groupe
 import { DisclosureIcon } from '../components/DisclosureIcon';
 import { FrameLoading } from '../components/FrameLoading';
 import { AttachmentPreviewModal } from '../components/AttachmentPreviewModal';
-import { isLegacyAttachmentImage, type AttachmentView } from '../lib/attachment-view';
+import type { AttachmentView } from '../lib/attachment-view';
+import { sessionWorkspaceAttachment } from '../lib/session-workspace-attachment';
 import { TabletPaneHeader } from '../components/split/TabletPaneHeader';
 import { formatCardTime } from '../lib/card-check-item-summary';
 
@@ -150,18 +151,12 @@ export function SessionFilesView({ data, error, refreshing, onRefresh, onPullRef
   const reads = data?.read_only ?? [];
   const items: AttachmentView[] = useMemo(() => {
     const visible = [...groupFiles(data?.files ?? []).flatMap(([, files]) => files), ...(expanded ? data?.read_only ?? [] : [])];
-    return visible.map(file => {
-      const url = `/api/sessions/${encodeURIComponent(sessionId)}/workspace/file?path=${encodeURIComponent(file.path)}`;
-      const name = file.path.split('/').pop() || file.path;
-      const image = isLegacyAttachmentImage(name);
-      return { key: file.path, name, byteSize: file.size, mimeType: image ? null : 'text/plain', previewKind: image ? 'image' : 'text',
-        revision: JSON.stringify('wrote' in file
-          ? [file.size, file.added, file.deleted, file.git_status, file.last_activity_at, data?.snapshot?.observed_at]
-          : [file.size, file.last_read_at, data?.snapshot?.observed_at]),
-        pdfCache: 'none', readContext: { type: 'session', id: sessionId }, source: { kind: 'ready', attachmentId: file.path, previewUrl: image ? url : null, originalUrl: `${url}&download=true` },
-        loadText: signal => api.readSessionWorkspaceText(sessionId, file.path, signal),
-        loadMedia: signal => api.readSessionWorkspaceMedia(sessionId, file.path, signal, { name }) };
-    });
+    return visible.map(file => sessionWorkspaceAttachment(api, sessionId, file.path, {
+      byteSize: file.size,
+      revision: JSON.stringify('wrote' in file
+        ? [file.size, file.added, file.deleted, file.git_status, file.last_activity_at, data?.snapshot?.observed_at]
+        : [file.size, file.last_read_at, data?.snapshot?.observed_at]),
+    }));
   }, [data?.files, data?.read_only, data?.snapshot?.observed_at, expanded, sessionId, api]);
   const index = items.findIndex(item => item.key === selected);
   const message = error ? translate('cards:fileLoadError') : data?.node.status === 'unsupported' ? translate('app-shell:sessionFilesScreen.thisNodeDoesntSupportViewingFiles')

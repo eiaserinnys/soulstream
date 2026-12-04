@@ -56,7 +56,8 @@ function makeApi(overrides: Record<string, unknown> = {}) {
       upload_status: 'committed',
     }),
     ...overrides,
-  } as unknown as Pick<ApiClient, 'getCard' | 'getPlannerFolder' | 'getPage' | 'getMarkdownDocument' | 'getAttachmentMetadata' | 'readLegacyAttachmentText'>;
+  } as unknown as Pick<ApiClient, 'getCard' | 'getPlannerFolder' | 'getPage' | 'getMarkdownDocument' | 'getAttachmentMetadata' | 'readLegacyAttachmentText'
+    | 'readSessionWorkspaceText' | 'readSessionWorkspaceMedia'>;
 }
 
 function deps(href: string, overrides: Record<string, unknown> = {}) {
@@ -582,4 +583,57 @@ test('내비게이션 문맥 밖의 세션 링크는 창을 닫고 기기별 루
   const tablet = deps('/?session=session-2', { navigation: null, rootNavigation: root, closePreview, device: 'tabletLandscape' });
   await openContentLinkNavigation(tablet.input);
   expect(openTabletSessionFromRoot).toHaveBeenCalledWith(root, null, 'session-2', undefined, undefined, 'nav');
+});
+
+describe('작업 폴더 파일 링크', () => {
+  const route = (sessionId: string, path: string) =>
+    `/api/sessions/${sessionId}/workspace/file?path=${encodeURIComponent(path)}`;
+
+  async function openedFile(href: string, overrides: Record<string, unknown> = {}) {
+    const api = makeApi({ readSessionWorkspaceText: jest.fn().mockResolvedValue({ text: '# 대본', truncated: false }) });
+    const state = deps(href, { api, ...overrides });
+    await openContentLinkNavigation(state.input);
+    expect(state.openExternal).not.toHaveBeenCalled();
+    expect(state.openAttachment).toHaveBeenCalledTimes(1);
+    return { api, view: state.openAttachment.mock.calls[0][0] };
+  }
+
+  test.each([
+    ['/home/eias/workspace/.local/artifacts/script_v3.md', '/home/eias/workspace/.local/artifacts/script_v3.md'],
+    ['docs/script_v3.md', 'docs/script_v3.md'],
+  ])('링크 세션이 있으면 그 세션의 작업 폴더 파일을 앱 뷰어로 연다 (%s)', async (href, path) => {
+    const { api, view } = await openedFile(href, { linkSessionId: 'session-1' });
+
+    expect(view).toMatchObject({
+      name: 'script_v3.md', readContext: { type: 'session', id: 'session-1' },
+      source: { kind: 'ready', originalUrl: `${route('session-1', path)}&download=true` },
+    });
+    const signal = new AbortController().signal;
+    await view.loadText(signal);
+    expect(api.readSessionWorkspaceText).toHaveBeenCalledWith('session-1', path, signal);
+  });
+
+  test.each([undefined, 'session-1'])('workspace/file 주소는 주소의 세션으로 연다 (링크 세션 %s)', async (linkSessionId) => {
+    const { view } = await openedFile(`https://soulstream.test${route('other-session', 'docs/a.md')}`, { linkSessionId });
+
+    expect(view).toMatchObject({ name: 'a.md', readContext: { type: 'session', id: 'other-session' } });
+  });
+
+  test('링크 세션이 없으면 파일 경로는 지금처럼 브라우저로 넘긴다', async () => {
+    const state = deps('/home/eias/workspace/script_v3.md');
+
+    await openContentLinkNavigation(state.input);
+
+    expect(state.openExternal).toHaveBeenCalledWith('https://soulstream.test/home/eias/workspace/script_v3.md');
+    expect(state.openAttachment).not.toHaveBeenCalled();
+  });
+
+  test('링크 세션이 있어도 바깥 https 주소는 브라우저로 연다', async () => {
+    const state = deps('https://outside.test/docs/a.md', { linkSessionId: 'session-1' });
+
+    await openContentLinkNavigation(state.input);
+
+    expect(state.openExternal).toHaveBeenCalledWith('https://outside.test/docs/a.md');
+    expect(state.openAttachment).not.toHaveBeenCalled();
+  });
 });

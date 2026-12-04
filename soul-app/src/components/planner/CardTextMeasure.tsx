@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { Platform, Text, type NativeSyntheticEvent, type TextLayoutEventData } from 'react-native';
+import { Platform, Text, View, type NativeSyntheticEvent, type TextLayoutEventData } from 'react-native';
 import { useTokens } from '../../theme';
 import { parseCardRequest } from '../../lib/card-attachments';
 import { useSettingsStore } from '../../store/settingsStore';
 import { cardPreviewText } from './cardPreviewText';
 
-export function CardTextMeasure({ text, onOverflow, paused = false, collapseBlankLines = false }: {
-  text: string; onOverflow(value: boolean): void; paused?: boolean; collapseBlankLines?: boolean;
+export function CardTextMeasure({ text, onOverflow, paused = false, keepWidth = false, collapseBlankLines = false }: {
+  text: string; onOverflow(value: boolean): void; paused?: boolean; keepWidth?: boolean; collapseBlankLines?: boolean;
 }) {
   const t = useTokens();
   const serverUrl = useSettingsStore(state => state.serverUrl);
@@ -24,7 +24,11 @@ export function CardTextMeasure({ text, onOverflow, paused = false, collapseBlan
     return () => observer?.disconnect();
   }, [body, lineHeight, onOverflow, paused]);
   const onTextLayout = (event: NativeSyntheticEvent<TextLayoutEventData>) => { if (!paused) onOverflow(event.nativeEvent.lines.length > 3); };
-  return <Text ref={ref} testID="card-text-measure" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-    pointerEvents="none" onTextLayout={onTextLayout} style={{ position: 'absolute', left: 0, right: 0, opacity: 0,
-      fontSize: t.chatFontSize.body, lineHeight }}>{body}</Text>;
+  const hidden = { opacity: 0, fontSize: t.chatFontSize.body, lineHeight };
+  return <>
+    {keepWidth ? <View testID="card-text-width" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none"
+      style={{ height: 0, overflow: 'hidden' }}><Text selectable={false} style={hidden}>{body}</Text></View> : null}
+    <Text ref={ref} testID="card-text-measure" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      pointerEvents="none" onTextLayout={onTextLayout} style={{ position: 'absolute', left: 0, right: 0, ...hidden }}>{body}</Text>
+  </>;
 }

@@ -6,6 +6,7 @@ import { useTokens } from '../../theme';
 import { CardRequestView } from './CardRequestView';
 import { CardTextMeasure } from './CardTextMeasure';
 import { formatCardTime } from '../../lib/card-check-item-summary';
+import { LinkSessionProvider } from '../../navigation/ContentLinkContexts';
 import { cardDetailStyles } from './CardDetail.styles';
 
 export function CardProgress({ entries, onToggleExpanded }: { entries: CardProgressEntry[]; onToggleExpanded?(): void }) {
@@ -25,7 +26,7 @@ function ProgressEntry({ entry, onToggleExpanded }: { entry: CardProgressEntry; 
       <View style={{ width: t.avatarSize.message, alignItems: 'center' }}><View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: t.colors.textMuted }} /></View>
       <Text style={styles.meta}>{formatCardTime(entry.at)}</Text>
     </View>
-    <View testID={`card-progress-body-${entry.eventId}`} style={{ marginLeft: t.avatarSize.message + t.uiSpacing.sm }}>
+    <LinkSessionProvider sessionId={entry.sessionId}><View testID={`card-progress-body-${entry.eventId}`} style={{ marginLeft: t.avatarSize.message + t.uiSpacing.sm }}>
       <CardTextMeasure text={entry.text} onOverflow={setOverflowing} paused={expanded} collapseBlankLines />
       {(!overflowing || expanded) && <CardRequestView request={entry.text} />}
       {expanded && entry.truncated && <Text style={styles.meta}>{translate('cards:progressTruncated')}</Text>}
@@ -35,6 +36,6 @@ function ProgressEntry({ entry, onToggleExpanded }: { entry: CardProgressEntry; 
         {!expanded && <CardRequestView request={entry.text} numberOfLines={3} collapseBlankLines />}
         <Text style={styles.meta}>{label}</Text>
       </Pressable>}
-    </View>
+    </View></LinkSessionProvider>
   </View>;
 }
