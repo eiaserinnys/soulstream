@@ -160,7 +160,7 @@ export function DashboardInternalLinks({ children }: { children: ReactNode }) {
   useEffect(() => () => attachmentRequest.current?.abort(), []);
 
   const openTarget = useCallback(async (target: InternalLinkTarget, href: string, label?: string): Promise<boolean> => {
-    if (target.kind !== "document" && target.kind !== "attachment_asset" && !(target.kind === "attachment" && target.isImage)) closeDocument();
+    if (target.kind !== "document" && target.kind !== "attachment_asset" && target.kind !== "attachment" && target.kind !== "workspace_file") closeDocument();
     const registered = [...registrations.current.values()].reverse();
     const opener = registered
       .map((candidate) => candidate[target.kind])

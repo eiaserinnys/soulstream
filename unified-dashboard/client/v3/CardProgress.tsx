@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
-import { MarkdownContent } from "@seosoyoung/soul-ui";
+import { LinkSessionProvider, MarkdownContent } from "@seosoyoung/soul-ui";
 import type { CardProgressEntry } from "@seosoyoung/soul-ui/lib/pas-report-thread-core";
 import { formatTime } from "./CardCheckItemRow";
 import "./v3-card-timeline.css";
@@ -33,7 +33,7 @@ function ProgressEntry({entry,markdownForEntry}:{entry:CardProgressEntry;markdow
   onKeyDown={event=>{if(overflowing&&event.currentTarget===event.target&&(event.key==="Enter"||event.key===" ")){event.preventDefault();setExpanded(value=>!value);}}}>
   <div className="pas-rt-progress-entry"><time dateTime={entry.at}>{formatTime(entry.at,i18n.language)}</time></div>
   <div className="pas-rt-progress-body" data-slot="chat-body" data-v3-selectable-content="true">
-   <div ref={body} className={expanded?undefined:"v3-card-three-lines"}><MarkdownContent {...markdownForEntry(entry.text)}/>{entry.truncated?<span className="pas-rt-progress-truncated">{t("cards.progressTruncated")}</span>:null}</div>
+   <div ref={body} className={expanded?undefined:"v3-card-three-lines"}><LinkSessionProvider sessionId={entry.sessionId}><MarkdownContent {...markdownForEntry(entry.text)}/></LinkSessionProvider>{entry.truncated?<span className="pas-rt-progress-truncated">{t("cards.progressTruncated")}</span>:null}</div>
    {overflowing?<span className="v3-card-collapse-hint">{expanded?t("cards.collapse"):t("cards.showMore")}</span>:null}
   </div>
  </div>;

@@ -3,7 +3,7 @@ import { formatTime } from "./CardCheckItemRow";
 import { useTranslation } from "react-i18next";
 import { useChatTypography } from "@seosoyoung/soul-ui/components/chat/useChatTypography";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type HTMLAttributes, type ReactNode } from "react";
-import { Button, MarkdownContent, useInternalLinkClick } from "@seosoyoung/soul-ui";
+import { Button, MarkdownContent, LinkSessionProvider, useInternalLinkClick, useWorkspaceFileHref } from "@seosoyoung/soul-ui";
 import { UserMessage } from "@seosoyoung/soul-ui/components/chat/UserMessage";
 import { AssistantMessage } from "@seosoyoung/soul-ui/components/chat/AssistantMessage";
 import { MarkdownImage } from "@seosoyoung/soul-ui/components/MarkdownImage";
@@ -198,7 +198,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
    const markdownBody=report.format==="markdown"?contextualizeMarkdownAttachmentUrls(report.body,card.id,origin):report.body;
    const references=markdownAttachmentReferences(markdownBody,card.id,origin,t);
    const linkComponent=sourceLinkComponent(card.id,origin,references,openReference,internalLinkClick,t);
-   return {id:report.id,at:report.createdAt,kind:"report" as const,role:"assistant" as const,collapsible:true,body:<ReportPreview report={report} markdownBody={markdownBody} expanded={expanded.has(report.id)} references={references} linkComponent={linkComponent} onImageClick={(src:string,alt:string,trigger?:HTMLElement)=>openMarkdownImage(src,alt,references,trigger)}/>};
+   return {id:report.id,at:report.createdAt,kind:"report" as const,role:"assistant" as const,collapsible:true,body:<LinkSessionProvider sessionId={report.sessionId}><ReportPreview report={report} markdownBody={markdownBody} expanded={expanded.has(report.id)} references={references} linkComponent={linkComponent} onImageClick={(src:string,alt:string,trigger?:HTMLElement)=>openMarkdownImage(src,alt,references,trigger)}/></LinkSessionProvider>};
   }),
   ...(detail?.comments??[]).filter(comment=>comment.kind!=="note"&&comment.questionId==null).map(comment=>{
    const target=comment.itemId===undefined||comment.itemId===null?undefined:(detail?.card.items??card.items)?.find(item=>item.id===comment.itemId);
@@ -206,7 +206,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
    const references=markdownAttachmentReferences(commentMarkdown,card.id,origin,t);
    const linkComponent=sourceLinkComponent(card.id,origin,references,openReference,internalLinkClick,t,comment.authorKind!=="agent");
    return {id:comment.id,at:comment.createdAt,kind:"comment" as const,spoken:comment.kind==="spoken",collapsible:overflowingPreviews.has(comment.id),role:comment.authorKind==="agent"?"assistant" as const:"user" as const,
-    body:<>{comment.itemId!==undefined&&comment.itemId!==null?<p className="v3-card-comment-target">{t("cards.itemTarget", {number:comment.itemId,title:target?.title??t("cards.item")})}</p>:null}<div data-fold-preview={comment.id} className={!expanded.has(comment.id)?"v3-card-three-lines":undefined}><MarkdownContent content={commentMarkdown} onImageClick={(src:string,alt:string,trigger?:HTMLElement)=>openMarkdownImage(src,alt,references,trigger)} sourceLinkComponent={linkComponent}/></div>{overflowingPreviews.has(comment.id)?<span className="v3-card-collapse-hint">{expanded.has(comment.id)?t("cards.collapse"):t("cards.showMore")}</span>:null}</>};
+    body:<>{comment.itemId!==undefined&&comment.itemId!==null?<p className="v3-card-comment-target">{t("cards.itemTarget", {number:comment.itemId,title:target?.title??t("cards.item")})}</p>:null}<div data-fold-preview={comment.id} className={!expanded.has(comment.id)?"v3-card-three-lines":undefined}><LinkSessionProvider sessionId={comment.sessionId}><MarkdownContent content={commentMarkdown} onImageClick={(src:string,alt:string,trigger?:HTMLElement)=>openMarkdownImage(src,alt,references,trigger)} sourceLinkComponent={linkComponent}/></LinkSessionProvider></div>{overflowingPreviews.has(comment.id)?<span className="v3-card-collapse-hint">{expanded.has(comment.id)?t("cards.collapse"):t("cards.showMore")}</span>:null}</>};
   }),
  ];
  if(commentsOnly)return entries.filter(entry=>entry.kind==="comment").sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
@@ -243,7 +243,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  for(const [key,status] of Object.entries(attachmentStates)){
   if(status)viewerStatuses[key]={message:status.message,...(status.retryable?{onRetry:()=>void retryReference(key)}:{})};
  }
- return <><div ref={timeline} className="v3-card-timeline v3-chat-surface" style={chatTypographyStyle}>{entries.map(entry=>{
+ return <><LinkSessionProvider sessionId={card.assigneeSessionId}><div ref={timeline} className="v3-card-timeline v3-chat-surface" style={chatTypographyStyle}>{entries.map(entry=>{
   if(entry.kind==="special")return <div key={entry.id}>{entry.body}</div>;
   const msg:ChatMessage={id:entry.id,treeNodeId:entry.id,treeNodeType:"card",role:entry.role,content:""};
   const labelKey=timelineLabels[entry.kind];
@@ -256,7 +256,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   return <div key={entry.id} data-card-entry={dictionaries.ko.cards[labelKey]} data-card-role={entry.role}>
    {entry.role==="user"?<UserMessage msg={msg} header={header} portraitUrl={userPortraitUrl} bubbleProps={bubbleProps}>{entry.body}</UserMessage>:<AssistantMessage msg={msg} header={header} portraitUrl={portraitUrl} bubbleProps={bubbleProps}>{entry.body}</AssistantMessage>}
   </div>;
- })}</div><CardImageViewer image={image} attachments={imageAttachments} attachmentStatus={viewerStatuses} returnFocus={imageTrigger.current} onClose={closeImage}/></>;
+ })}</div></LinkSessionProvider><CardImageViewer image={image} attachments={imageAttachments} attachmentStatus={viewerStatuses} returnFocus={imageTrigger.current} onClose={closeImage}/></>;
 }
 
 function CardWorkGroup({count,earlier,children}:{count:number;earlier?:boolean;children:ReactNode}) {
@@ -288,9 +288,10 @@ function ReportPreview({report,markdownBody,expanded,references,linkComponent,on
 
 function sourceLinkComponent(cardId:string,origin:string,references:readonly CardAttachmentReference[],onOpen:(reference:CardAttachmentReference,references:readonly CardAttachmentReference[],trigger?:HTMLElement)=>Promise<void>,internalLinkClick:(event:React.MouseEvent<HTMLAnchorElement>)=>void,t:ReturnType<typeof useTranslation>["t"],onUserBubble=false):MarkdownSourceLink {
  const SourceLink:MarkdownSourceLink=({href,children,onClick,node,...props})=>{
+  const fileHref=useWorkspaceFileHref(href);
   const candidate=href?referenceFromUrl(href,cardId,origin,String(children??t("cards.attachment")),"link",[],t):null;
   const reference=candidate?(references.find(item=>item.kind==="link"&&item.key.startsWith(`${candidate.key}:markdown:`)&&item.position===node?.position?.start.offset)??referenceFromUrl(href!,cardId,origin,String(children??t("cards.attachment")),"link",references,t)):null;
-  return <a className={onUserBubble?"text-white underline decoration-white/70 underline-offset-2 hover:decoration-white":"text-accent-blue hover:underline"} target="_blank" rel="noopener noreferrer" {...props} href={href}
+  return <a className={onUserBubble?"text-white underline decoration-white/70 underline-offset-2 hover:decoration-white":"text-accent-blue hover:underline"} target="_blank" rel="noopener noreferrer" {...props} href={fileHref}
    onClick={event=>{onClick?.(event);if(reference){event.preventDefault();void onOpen(reference,ensureReference(references,reference),event.currentTarget);}else internalLinkClick(event);}}>{children}</a>;
  };
  return SourceLink;

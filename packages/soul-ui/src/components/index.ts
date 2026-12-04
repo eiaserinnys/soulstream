@@ -24,6 +24,7 @@ export type { FrameNoticeProps } from "./FrameNotice";
 export { MarkdownDeleteDialog } from "./MarkdownDeleteDialog";
 export type { MarkdownDeleteDialogProps } from "./MarkdownDeleteDialog";
 export { MarkdownContent } from "./MarkdownContent";
+export { LinkSessionProvider, useWorkspaceFileHref } from "./link-session";
 export { InternalLinkProvider, useInternalLinkClick } from "./InternalLinkProvider";
 export type { InternalLinkOpenTarget } from "./InternalLinkProvider";
 export { SwayCharacter } from "./SwayCharacter";

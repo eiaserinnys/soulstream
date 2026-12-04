@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type HTMLAttributes } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform, type Components, type UrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
 import rehypeHighlight from "rehype-highlight";
@@ -19,6 +19,7 @@ import { MarkdownImage } from "./MarkdownImage";
 import { ChatImageAttachments, ChatImageViewer } from "./chat/ChatImageAttachments";
 import type { AttachmentReadContext } from "@soulstream/wire-schema/attachments";
 import type { ChatAttachmentItem } from "../lib/chat-attachment-model";
+import { isLocalFileHref } from "../lib/internal-link";
 import {
   buildStructuredChatImageItems,
   createChatMarkdownImageModel,
@@ -27,6 +28,9 @@ import {
   type ChatImageMetadata,
   type ChatImageRole,
 } from "../lib/chat-markdown-images";
+
+const keepLocalFileLinks: UrlTransform = (url, key) =>
+  key === "href" && isLocalFileHref(url) ? url : defaultUrlTransform(url);
 
 interface MarkdownRenderContext {
   readContext?: AttachmentReadContext;
@@ -168,6 +172,7 @@ export function MarkdownContent({
         remarkPlugins={remarkPlugins}
         rehypePlugins={[rehypeHighlight]}
         components={selectedComponents}
+        urlTransform={keepLocalFileLinks}
       >
         {content}
       </ReactMarkdown>
