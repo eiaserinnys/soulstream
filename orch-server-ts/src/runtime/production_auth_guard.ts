@@ -12,6 +12,12 @@ import { isExternalAccessRequestPath } from "../external_access/external_access_
 import { isNodeCredentialRouteAllowed } from "./node_credential_route_allowlist.js";
 import { requestLogPath, setAuthenticatedLogNodeId } from "./production_logging.js";
 
+declare module "fastify" {
+  interface FastifyRequest {
+    nodeCredentialPrincipal?: NodePrincipal | null;
+  }
+}
+
 export type ProductionAuthGuardOptions = {
   readonly resolveTokenAccess: AuthTokenResolver;
   readonly resolveOAuthAccess?: (request: FastifyRequest) => Promise<OAuthResourceAccess | null>;
@@ -37,6 +43,7 @@ export function registerProductionAuthGuard(
   app: FastifyInstance,
   options: ProductionAuthGuardOptions,
 ): void {
+  app.decorateRequest("nodeCredentialPrincipal", null);
   app.addHook("onRequest", async (request, reply) => {
     const routeUrl = request.routeOptions.url;
     if (options.externalMcpPath !== undefined && routeUrl === options.externalMcpPath) return;
@@ -65,6 +72,7 @@ export function registerProductionAuthGuard(
     // inline (card orchestration, MCP host, attachments, host transports) are
     // covered too.
     const nodePrincipal = resolveNodeCredentialPrincipal(request, options);
+    request.nodeCredentialPrincipal = nodePrincipal;
     if (nodePrincipal !== null) setAuthenticatedLogNodeId(request, nodePrincipal.node_id);
     if (
       nodePrincipal !== null &&

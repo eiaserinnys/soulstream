@@ -7,6 +7,7 @@ import {
   AgentProfileVersionConflictError,
   agentProfileRouteAuthRequirements,
   registerAgentProfileRoutes,
+  registerProductionAuthGuard,
   resolveProductionRouteAuthRequirement,
   type ContextBundleRecord,
   type ContextBundleRepository,
@@ -118,6 +119,49 @@ describe("agent profile DB routes", () => {
     expect(response.json().profiles[0]).not.toHaveProperty("context_bundles");
     expect(response.json().profiles[0]).not.toHaveProperty("effective_atom_contexts");
     await app.close();
+  });
+
+  it("keeps portrait metadata out of paired-node runtime responses", async () => {
+    const app = Fastify();
+    const portrait = { mime: "image/png", size: 8, sha256: "a".repeat(64) } as const;
+    registerProductionAuthGuard(app, {
+      resolveTokenAccess: async () => ({ ok: true }),
+      nodeCredentials: {
+        resolve: (token) => token === "paired-node" ? {
+          credential_id: "test-credential",
+          node_id: "portable",
+          company_pc: false,
+        } : null,
+        onRevoked: () => () => {},
+      },
+    });
+    registerRoutes(app, repository({
+      list: async () => [{ ...profile, hasPortrait: true, portrait }],
+    }));
+
+    try {
+      const url = "/api/agent-profiles/runtime";
+      const node = await app.inject({ url, headers: { authorization: "Bearer paired-node" } });
+      const service = await app.inject({ url, headers: { authorization: "Bearer service-token" } });
+      expect(node.statusCode).toBe(200);
+      expect(service.statusCode).toBe(200);
+      expect(node.json().profiles[0]).toEqual({
+        agent_id: profile.agentId,
+        name: profile.name,
+        atom_contexts: profile.atomContexts,
+        default_preset: profile.defaultPreset,
+        aliases: profile.aliases,
+        allowed_tools: null,
+        disallowed_tools: null,
+        claude_permission_mode: null,
+        has_portrait: true,
+        version: profile.version,
+        updated_at: profile.updatedAt,
+      });
+      expect(service.json().profiles[0].portrait).toEqual(portrait);
+    } finally {
+      await app.close();
+    }
   });
 
   it("returns raw and effective contexts on profile reads", async () => {
