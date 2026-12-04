@@ -13,6 +13,7 @@ import { resolveSessionCardAvatar, resolveSessionAgentLabel } from '../sessionCa
 import { useTokens, type DesignTokens } from '../../theme';
 import { PlannerSectionHeader } from './PlannerSectionHeader';
 import { PlannerMarkdownText } from './PlannerMarkdownText';
+import { LinkSessionProvider } from '../../navigation/ContentLinkContexts';
 
 export function CardNotes({ brief, notes, sessions, assigneeSessionId }: {
   assigneeSessionId?: string | null;
@@ -30,7 +31,7 @@ export function CardNotes({ brief, notes, sessions, assigneeSessionId }: {
   const recent = ordered.slice(splitAt);
 
   return (
-    <View testID="card-notes" style={styles.container}>
+    <LinkSessionProvider sessionId={assigneeSessionId}><View testID="card-notes" style={styles.container}>
       <View style={styles.brief}>
         <Text style={styles.sectionTitle}>{translate('cards:handoffSummary')}</Text>
         <View testID="card-brief-frame" style={styles.recordFrame}>
@@ -51,7 +52,7 @@ export function CardNotes({ brief, notes, sessions, assigneeSessionId }: {
         </View>
       ) : null}
       {recent.map((note) => <NoteMessage key={note.id} note={note} sessions={sessions} assigneeSessionId={assigneeSessionId} />)}
-    </View>
+    </View></LinkSessionProvider>
   );
 }
 

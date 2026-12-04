@@ -501,7 +501,7 @@ export function createApiClient(baseUrl = ''): ApiClient {
     const state = value === 'loading' || value === 'slow' || value === 'error' ? value : 'ready';
     return createContentLinkReviewApi(state);
   }
-  if (section === 'cardChecks') return { ...cardChecksApi, ...fileEndpoints } as ApiClient;
+  if (section === 'cardChecks' || section === 'docLinks') return { ...cardChecksApi, ...fileEndpoints } as ApiClient;
   if (section === 'folderTabs') {
     const empty = new URLSearchParams(window.location.search).get('state') === 'empty';
     return { ...api, getCatalog: async () => ({ folders: empty ? [] : folderTabReviewFolders, sessions: {}, sessionList: [], total: 0 }),

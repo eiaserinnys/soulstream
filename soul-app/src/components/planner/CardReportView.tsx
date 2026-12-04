@@ -17,11 +17,13 @@ import { cardDetailStyles } from './CardDetail.styles';
 import { extractCardBodyLinks, withCardBodyReferences } from '../../lib/card-body-attachments';
 import { parseExactAttachmentLink, scopedAttachmentUrl } from '../../lib/attachment-link-view';
 import { useOpenContentLink } from '../../hooks/useOpenContentLink';
-import { AttachmentBlockProvider, AttachmentReadContextProvider } from '../../navigation/ContentLinkContexts';
+import { AttachmentBlockProvider, AttachmentReadContextProvider, LinkSessionProvider } from '../../navigation/ContentLinkContexts';
 
 export function CardReportView({ report }: { report: CardReport }) {
   return <AttachmentReadContextProvider context={{ type: 'card', id: report.cardId }}>
-    <AttachmentBlockProvider links={extractCardBodyLinks(report.body)}><CardReportContent report={report} /></AttachmentBlockProvider>
+    <LinkSessionProvider sessionId={report.sessionId}>
+      <AttachmentBlockProvider links={extractCardBodyLinks(report.body)}><CardReportContent report={report} /></AttachmentBlockProvider>
+    </LinkSessionProvider>
   </AttachmentReadContextProvider>;
 }
 

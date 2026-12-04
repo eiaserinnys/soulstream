@@ -1,0 +1,31 @@
+import { ScrollView, View } from 'react-native';
+import type { CardDetail } from '../api/cardTypes';
+import { EventRenderer } from '../components/events/EventRenderer';
+import { CardTimeline } from '../components/planner/CardTimeline';
+import { ContentLinkProvider } from '../navigation/ContentLinkProvider';
+import { cardFixture } from '../test-support/cards';
+import { useTokens } from '../theme';
+
+export function ReviewDocLinks() {
+  const t = useTokens();
+  const at = '2026-12-05T01:52:00Z';
+  const card = cardFixture({ id: 'review-doc-links', request: '대본을 다시 짜 주세요.', status: 'running',
+    assigneeSessionId: 'review-assignee', assigneeAgentId: null, createdAt: at });
+  const detail: CardDetail = { card, sessions: [], reports: [], questions: [], comments: [], progress: {
+    cardId: card.id, sessionIds: ['review-writer'], bundles: [{ milestone: null, entries: [{
+      sessionId: 'review-writer', eventId: 1, startedAt: at, at, truncated: false,
+      text: '두 시청자 세션의 비판을 받아들여 [script_v3.md](/home/eias/workspace/.local/artifacts/script_v3.md)로 대본을 전면 개편했습니다.\n\n'
+        + '[없는 파일](docs/missing.md) · [권한 없는 파일](docs/denied.md) · [다시 읽을 파일](docs/retry.md)\n\n'
+        + '[시청자 반응을 모두 반영해 처음부터 다시 짠 마흔여덟 초 분량의 타이트한 대본 최종 검토본](docs/viewer-feedback-complete-rewrite-forty-eight-seconds-tight-script-final-review-candidate.md) · [바깥 문서](https://example.com/docs)',
+    }] }],
+  } };
+  return <ContentLinkProvider><View style={{ flex: 1, backgroundColor: t.colors.background }}>
+    <ScrollView testID="doc-link-review" contentContainerStyle={{ padding: t.foundation.pageInset, gap: t.uiSpacing.lg }}>
+      <CardTimeline detail={detail} onChooseAnswer={() => {}} />
+      <View testID="doc-link-review-chat">
+        <EventRenderer sessionId="review-chat" event={{ id: 'review-chat-reply', type: 'assistant_message',
+          data: { text: '정리한 내용은 [대화 대본](docs/chat-script.md)에 있습니다.' } }} />
+      </View>
+    </ScrollView>
+  </View></ContentLinkProvider>;
+}

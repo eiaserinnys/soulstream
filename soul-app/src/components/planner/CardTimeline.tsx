@@ -22,7 +22,7 @@ import { useSettingsStore } from '../../store/settingsStore';
 import { extractCardBodyLinks } from '../../lib/card-body-attachments';
 import { parseExactAttachmentLink, scopedAttachmentUrl } from '../../lib/attachment-link-view';
 import { useOpenContentLink } from '../../hooks/useOpenContentLink';
-import { AttachmentReadContextProvider } from '../../navigation/ContentLinkContexts';
+import { AttachmentReadContextProvider, LinkSessionProvider } from '../../navigation/ContentLinkContexts';
 import { CardQuestionBody } from './CardQuestionBlock';
 import { cardQuestionViewFromDetail, type CardQuestionView } from './card-question-viewmodel';
 import { buildThread } from '../../lib/pas-report-thread-model';
@@ -84,16 +84,16 @@ export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseA
       cardId={detail.card.id} agentId={detail.card.assigneeAgentId} target={item.type === 'comment' && (item.source as CardComment).itemId != null ? cardItemTargetText((item.source as CardComment).itemId!, detail.card.items?.find(row => row.id === (item.source as CardComment).itemId)?.title) : undefined} onChooseAnswer={onChooseAnswer} questionView={item.questionView} questionHandlers={questionHandlers} collapseComment={!commentsOnly} onToggleExpanded={onToggleExpanded} />;
     return item.id === `question-${focusQuestionId}` ? <View key={item.id} onLayout={event => onQuestionLayout?.(event.nativeEvent.layout.y)}>{message}</View> : message;
   };
-  if (commentsOnly) return <View testID="card-timeline" style={styles.timeline}>{items.filter(item => item.type === 'comment').map(renderItem)}</View>;
+  if (commentsOnly) return <LinkSessionProvider sessionId={detail.card.assigneeSessionId}><View testID="card-timeline" style={styles.timeline}>{items.filter(item => item.type === 'comment').map(renderItem)}</View></LinkSessionProvider>;
   const byId = new Map(items.map(item => [item.id, item]));
   const thread = buildThread(detail);
-  return <View testID="card-timeline" style={styles.timeline} onLayout={event => onTimelineLayout?.(event.nativeEvent.layout.y)}>{thread.flatMap((item, index) => {
+  return <LinkSessionProvider sessionId={detail.card.assigneeSessionId}><View testID="card-timeline" style={styles.timeline} onLayout={event => onTimelineLayout?.(event.nativeEvent.layout.y)}>{thread.flatMap((item, index) => {
     if (item.kind === 'milestone') return [<CardMilestone key={item.id} item={item} />];
     if (item.kind === 'progress') return [<View key={item.id} style={index > 0 && thread[index - 1].kind === 'milestone' ? { marginTop: -t.uiSpacing.lg } : undefined}><CardProgress entries={item.entries} latest={item.latest} onToggleExpanded={onToggleExpanded} /></View>];
     const ids = item.kind === 'request' ? ['request'] : item.kind === 'comments' ? item.comments.map(comment => `comment-${comment.id}`)
       : item.kind === 'report' ? [`report-${item.report.id}`] : [`question-${item.question.id}`, `answer-${item.question.id}`];
     return ids.flatMap(id => { const entry = byId.get(id); return entry ? [renderItem(entry)] : []; });
-  })}</View>;
+  })}</View></LinkSessionProvider>;
 });
 
 function makeEntry(id: string, type: EntryType, source: Source): Entry {
@@ -171,7 +171,7 @@ function TimelineBody({ cardId, entry, target, expanded, onChooseAnswer, measure
   const gallery = imageUrls.map(uri => cardImageSource(scopedAttachmentUrl(uri, serverUrl, { type: 'card', id: cardId }), serverUrl, jwt));
   const images = gallery.slice(0, 2);
   const expandedMarkdown = expanded && report?.format === 'markdown';
-  return <AttachmentReadContextProvider context={{ type: 'card', id: cardId }}><View style={styles.bodyStack}>
+  return <AttachmentReadContextProvider context={{ type: 'card', id: cardId }}><LinkSessionProvider sessionId={entry.kind === 'comment' ? entry.sessionId : null}><View style={styles.bodyStack}>
     {target ? <Text testID={`card-comment-item-target-${entry.id}`} numberOfLines={1} style={styles.commentTarget}>{target}</Text> : null}
     {measureText ? <CardTextMeasure text={entry.body} onOverflow={onOverflow} paused={expanded} /> : null}
     {measureText
@@ -185,7 +185,7 @@ function TimelineBody({ cardId, entry, target, expanded, onChooseAnswer, measure
     {expanded && report ? <CardReportView report={report} /> : null}
     {entry.question?.answer === null && !entry.withdrawn ? entry.question.options?.map((option) => <CompactTouchTarget key={option}
       accessibilityRole="button" accessibilityLabel={option} surfaceStyle={styles.option} onPress={() => onChooseAnswer(option)}><Text style={styles.link}>{option}</Text></CompactTouchTarget>) : null}
-  </View></AttachmentReadContextProvider>;
+  </View></LinkSessionProvider></AttachmentReadContextProvider>;
 }
 
 export function reportImages(report: CardReport): string[] {

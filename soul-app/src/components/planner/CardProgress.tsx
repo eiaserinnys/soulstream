@@ -7,6 +7,7 @@ import { CardRequestView } from './CardRequestView';
 import { DisclosureIcon } from '../DisclosureIcon';
 import { CardTextMeasure } from './CardTextMeasure';
 import { formatCardTime } from '../../lib/card-check-item-summary';
+import { LinkSessionProvider } from '../../navigation/ContentLinkContexts';
 
 export function CardProgress({ entries, latest, onToggleExpanded }: { entries: CardProgressEntry[]; latest: boolean; onToggleExpanded?(): void }) {
   const t = useTokens();
@@ -31,7 +32,7 @@ function ProgressEntry({ entry, onToggleExpanded }: { entry: CardProgressEntry; 
   return <View style={{ gap: t.uiSpacing.xs, paddingLeft: t.uiSpacing.lg }}>
     <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{formatCardTime(entry.at)}</Text>
     <View><CardTextMeasure text={entry.text} onOverflow={setOverflowing} paused={expanded} />
-      <CardRequestView request={entry.text} numberOfLines={expanded ? undefined : 3} />
+      <LinkSessionProvider sessionId={entry.sessionId}><CardRequestView request={entry.text} numberOfLines={expanded ? undefined : 3} /></LinkSessionProvider>
     </View>
     {overflowing ? <Pressable accessibilityRole="button" accessibilityLabel={translate(expanded ? 'cards:progressCollapse' : 'cards:progressShowMore')} onPress={() => { onToggleExpanded?.(); setExpanded(value => !value); }}
       style={{ minWidth: t.hitTarget.min, minHeight: t.hitTarget.min, alignSelf: 'flex-start', justifyContent: 'center' }}>

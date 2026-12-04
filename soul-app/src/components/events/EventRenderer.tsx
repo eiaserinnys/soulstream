@@ -13,7 +13,7 @@ import { extractUserText } from './eventActions';
 import { removeGeneratedAttachmentPathNotes } from '../../lib/attachment-message-match';
 import { getMessageAttachmentSignals, useMessageAttachments } from '../../hooks/useMessageAttachments';
 import { MessageAttachments } from '../MessageAttachments';
-import { AttachmentReadContextProvider } from '../../navigation/ContentLinkContexts';
+import { AttachmentReadContextProvider, LinkSessionProvider } from '../../navigation/ContentLinkContexts';
 
 export type ChatMessageSession = Pick<Session,
   'agentSessionId' | 'nodeId' | 'agentName' | 'agentPortraitUrl' | 'displayName' | 'userName' | 'userPortraitUrl'>;
@@ -36,7 +36,7 @@ interface Props {
 
 export function EventRenderer(props: Props) {
   return <AttachmentReadContextProvider context={{ type: 'session', id: props.sessionId }}>
-    <EventMessage {...props} />
+    <LinkSessionProvider sessionId={props.sessionId}><EventMessage {...props} /></LinkSessionProvider>
   </AttachmentReadContextProvider>;
 }
 
