@@ -71,13 +71,24 @@ def opened(page, ctx):
     return detail(page)
 
 
-def inspect_lines(page):
-    return page.locator("[data-session-line]").evaluate_all("""rows => rows.map(row => {
+def inspect_lines(page, selector="[data-session-line]"):
+    return page.locator(selector).evaluate_all("""rows => rows.map(row => {
       const rect=row.getBoundingClientRect(), activity=row.querySelector('.v3-card-session-activity');
+      const chipsVisible=[...row.querySelectorAll('.v3-card-session-node, .v3-card-session-model')]
+        .some(chip=>getComputedStyle(chip).display!=='none' && getComputedStyle(chip).visibility!=='hidden' && chip.getClientRects().length);
       return {id:row.dataset.sessionLine, x:rect.x, right:rect.right, height:rect.height,
         nowrap:getComputedStyle(row).whiteSpace, textWidth:activity.getBoundingClientRect().width,
-        activityHeight:activity.getBoundingClientRect().height, viewport:innerWidth};
+        activityHeight:activity.getBoundingClientRect().height, viewport:innerWidth, chipsVisible,
+        scrollWidth:row.scrollWidth, clientWidth:row.clientWidth};
     })""")
+
+
+def assert_activity_width(lines):
+    for line in lines:
+        if line["chipsVisible"]:
+            assert line["textWidth"] >= 128, line
+        else:
+            assert line["textWidth"] > 0 and line["scrollWidth"] <= line["clientWidth"], line
 
 
 def folded(page, ctx):
@@ -141,7 +152,8 @@ def narrow(page, ctx):
     pane = opened(page, ctx)
     pane.get_by_role("button", name="중간 작업 5건").scroll_into_view_if_needed()
     lines = inspect_lines(page)
-    assert len(lines) == 3 and all(line["nowrap"] == "nowrap" and line["x"] >= 0 and line["right"] <= line["viewport"] + .5 and line["textWidth"] >= 128 for line in lines), lines
+    assert len(lines) == 3 and all(line["nowrap"] == "nowrap" and line["x"] >= 0 and line["right"] <= line["viewport"] + .5 for line in lines), lines
+    assert_activity_width(lines)
     assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
     note(ctx, lines=lines)
 
@@ -259,6 +271,8 @@ def measured(page, ctx):
     row = expanded[index]
     assert abs(row["dotY"] - row["textY"]) <= 1 and abs(row["dotY"] - expanded[index-1]["dotY"] - pitch) <= 1, ("펼친 경과 첫 줄과 앞 점 간격", expanded)
     data = page.evaluate(MEASURE)
+    data["activityWidths"] = inspect_lines(page, ".v3-card-active-tree [data-session-line]")
+    assert_activity_width(data["activityWidths"])
     data["rhythm"] = {"folded": folded, "expanded": expanded, "pitch": pitch}
     data["wrap"] = progress.evaluate(LINEBREAKS)
     data["bodyWrap"] = pane.locator(".pas-rt-progress-body").evaluate(BODY_WRAPPING)
@@ -383,7 +397,9 @@ def wide(page, ctx):
     lines = data["lines"]
     if ctx["width"] == 1440:
         assert all(lines[0][key] and lines[0][key]["width"] >= 70 for key in ("node", "model")), lines
-    note(ctx, lines=lines)
+    activity_widths = inspect_lines(page, ".v3-card-active-tree [data-session-line]")
+    assert_activity_width(activity_widths)
+    note(ctx, lines=lines, activityWidths=activity_widths)
     assert_chips_visible_in_full(lines)
 
 
