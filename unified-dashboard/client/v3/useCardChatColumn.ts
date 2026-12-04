@@ -7,6 +7,13 @@ import { readV3CardChatWidth, writeV3CardChatWidth } from "./v3-session-panel-wi
 export const CARD_CHAT_DEFAULT_WIDTH = 460;
 export const CARD_CHAT_COVER_BELOW = 1024;
 
+export function useStoredPreference<T>(read:()=>T,write:(value:T)=>void){
+ const [value,setValue]=useState(read);
+ const latest=useRef(value);
+ const set=(next:T)=>{latest.current=next;setValue(next);write(next);};
+ return [value,latest,set] as const;
+}
+
 export function useCardChatColumn({cardId,assigneeId,initialSessionId,activeSession,mobileMode,onOpenSession,workspace}: {
  cardId:string;assigneeId:string|null|undefined;initialSessionId?:string|null;activeSession?:SessionSummary;
  mobileMode:boolean;onOpenSession(session:SessionSummary,selection?:CardSessionSelection):void;workspace:RefObject<HTMLDivElement|null>;
@@ -15,7 +22,7 @@ export function useCardChatColumn({cardId,assigneeId,initialSessionId,activeSess
  const [currentCard,setCurrentCard]=useState(cardId);
  const [choice,setChoice]=useState<{cardId:string;id:string}|null>(()=>initialSessionId?{cardId,id:initialSessionId}:null);
  if(currentCard!==cardId){setCurrentCard(cardId);setChoice(null);}
- const [preference,setPreference]=useState<number|null>(readV3CardChatWidth);
+ const [preference,latestPreference,setWidth]=useStoredPreference<number|null>(readV3CardChatWidth,writeV3CardChatWidth);
  const [viewport,setViewport]=useState(()=>document.documentElement.clientWidth);
  const last=useRef(new Map<string,SessionSummary>());
  const focus=useRef<"input"|"toggle"|null>(null);
@@ -75,6 +82,5 @@ export function useCardChatColumn({cardId,assigneeId,initialSessionId,activeSess
   if(session&&activeSession?.agentSessionId!==id)onOpenSession(session,{source:"automatic"});
  };
  const close=()=>{focus.current="toggle";setIntent(false);};
- const setWidth=(width:number|null)=>{setPreference(width);writeV3CardChatWidth(width);};
- return {open,active,availableId,viewport,preference,select,show,close,setWidth};
+ return {open,active,availableId,viewport,preference,latestPreference,select,show,close,setWidth};
 }
