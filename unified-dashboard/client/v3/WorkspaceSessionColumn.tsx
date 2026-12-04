@@ -67,7 +67,7 @@ export function WorkspaceSessionColumn({
       data-liquid-glass-webgl={chatWebglActive ? "true" : undefined}
       data-testid={chatTestId} aria-label={t("sessions.sessionChat")}>
       <SessionPanelHeader session={activeSession} streamActive={sessionStreamActive}
-        emptyTitle={loading ? t("sessions.loading") : undefined}
+        emptyTitle={loading ? "" : undefined}
         connectionStatus={sessionConnectionStatus} reconnect={reconnectSession} onClose={onClose} onExpand={onExpand} filesOpen={filesOpen} onToggleFiles={onToggleFiles}
         workDetails={workDetails} hideEmptyStatus={isCardChat}/>
       {activeSession ? <V3SessionReviewBanner session={activeSession} onAcknowledged={onAcknowledgedReview}/> : null}

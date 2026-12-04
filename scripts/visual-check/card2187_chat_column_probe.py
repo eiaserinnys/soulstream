@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import atexit
-import json
 import sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -14,8 +13,11 @@ from card2120_desk_fixtures import LONG_TITLE, ago, desk_cards
 from card2120_desk_page import UNREAD, detail, note, open_from_list, open_pas, prepare, settled
 from card2120_desk_probe import CHAT_EDGE, COVERED, DRAWER, stop
 from card2187_review_fixtures import (DETAIL_ALLOW, FILES_ALLOW, FILES_FIRST_FRAME, RECORD_COLUMNS, UNCACHED_FIRST_FRAME,
-                                      assert_columns, assert_files_on_top, files_fixture, files_pane, release_detail)
+                                      assert_columns, assert_files_on_top, files_fixture, files_pane, release_detail,
+                                      route_sessions, scroll_chat_up)
 from settings_i18n import start_vite
+
+LOADING_CHAT = {"title": "", "labels": 1, "empty": False}
 
 FULLSCREEN_CHAT = (
     {"rule": "contrast", "selector": '[data-testid="v3-standalone-session-chat"] [data-slot="chat-message-row"], [data-testid="v3-standalone-session-chat"] [data-slot="chat-message-row"] *',
@@ -23,36 +25,8 @@ FULLSCREEN_CHAT = (
     {"rule": "overlap", "selector": '[data-testid="v3-standalone-session-chat"] [data-slot="chat-follow-toggle"]',
      "why": "대상 밖 기존 결함: 일반 세션 채팅의 자동 스크롤 단추가 마지막 말풍선 위에 뜸"},
 )
-def route_sessions(page, cards, fail=False):
-    failure_pending = [fail]
 
-    def timeline(route):
-        if failure_pending[0]:
-            failure_pending[0] = False
-            return route.fulfill(status=503, json={"error": "불러오기 실패"})
-        turns = [("user_message", "카드 작업대와 알림 말풍선을 함께 정리해 주세요."),
-                 ("assistant_message", "목록과 상세를 유지하고 세션 채팅을 오른쪽에 표시했습니다. 좁은 화면에서도 선택한 카드를 유지합니다."),
-                 ("user_message", "세 화면 폭에서 동작을 확인해 주세요."),
-                 ("assistant_message", "작업을 확인했습니다. 넓은 화면과 좁은 화면의 배치와 입력을 확인했습니다.")]
-        messages = [{"id": index + 1, "parent_event_id": None, "event_type": kind, "created_at": ago(2 - index / 4),
-                     "payload": {"content": body, "text": body}} for index, (kind, body) in enumerate(turns)]
-        return route.fulfill(json={"messages": messages, "next_cursor": None})
-
-    sessions = [{"agentSessionId": card["assigneeSessionId"], "displayName": card["title"], "status": "completed",
-                 "eventCount": 2, "createdAt": ago(30), "updatedAt": ago(1), "nodeId": card["nodeId"],
-                 "agentId": "seosoyoung", "agentName": "서소영", "folderId": "desk-folder"}
-                for card in cards if card.get("assigneeSessionId")]
-    path = lambda url: urlsplit(url).path
-    page.route(lambda url: path(url) == "/api/sessions", lambda route: route.fulfill(json={"sessions": sessions, "total": len(sessions)}))
-    page.route(lambda url: path(url) == "/api/sessions/stream", lambda route: route.fulfill(content_type="text/event-stream", body="event: session_list\ndata: " + json.dumps({"type": "session_list", "sessions": sessions, "total": len(sessions)}, ensure_ascii=False) + "\n\n"))
-    for session in sessions:
-        sid = session["agentSessionId"]
-        page.route(lambda url, target=f"/api/sessions/{sid}": path(url) == target, lambda route, row=session: route.fulfill(json={"session": row, **row}))
-        page.route(lambda url, target=f"/api/sessions/{sid}/timeline": path(url) == target,
-                   timeline)
-
-
-def open_desk(page, ctx, card="desk-2120", long=False, fail=False):
+def open_desk(page, ctx, card="desk-2120", long=False, fail=False, long_history=False):
     cards = desk_cards(LONG_TITLE if long else None)
     fake = prepare(page, ctx, cards, UNREAD, ctx["width"])
     page.add_init_script("""document.addEventListener('DOMContentLoaded', () => {
@@ -60,7 +34,7 @@ def open_desk(page, ctx, card="desk-2120", long=False, fail=False):
       style.textContent = '[data-testid="v3-session-stream-retry"] { display: none !important; }';
       document.head.append(style);
     });""")
-    route_sessions(page, cards, fail)
+    route_sessions(page, cards, fail, long_history)
     files_fixture(page)
     page.goto(f"{ctx['base_url']}/", wait_until="domcontentloaded")
     expect(page.get_by_test_id("v3-global-toolbar")).to_be_visible(timeout=120000)
@@ -175,7 +149,11 @@ def begin_change(page, ctx, target):
     frames = page.evaluate("() => window.__card2187frames")
     assert_columns(frames, ctx["width"])
     expect(chat(page).get_by_role("status", name="대화를 불러오는 중")).to_be_visible()
-    expect(chat(page).locator(".v3-chat-session-title")).not_to_have_text("선택된 세션 없음")
+    loading = [frame["loading"] for frame in frames if frame["loading"] is not None]
+    assert loading, "로딩 중인 채팅 프레임 없음"
+    for state in loading:
+        assert state == LOADING_CHAT, state
+    expect(chat(page)).not_to_contain_text("선택된 세션 없음")
     return fake, frames
 
 
@@ -205,7 +183,7 @@ def switch_no_assignee(page, ctx):
     release_detail(fake)
     expect(chat(page)).to_have_count(0)
     expect(detail(page)).to_contain_text("첨부 이미지 보기")
-    page.wait_for_timeout(100)
+    page.wait_for_function("() => window.__card2187frames.at(-1)?.mode === null")
     modes = page.evaluate("() => window.__card2187frames.map(frame => frame.mode)")
     assert "column" in modes and None in modes and modes == sorted(modes, key=lambda mode: mode is None), modes
     note(ctx, frames=frames, modes=modes, final="담당 없음 확인 뒤 2패널로 한 번 전환")
@@ -240,7 +218,7 @@ def uncached(page, ctx):
     toggle(page).click()
     page.wait_for_function("() => !!window.__uncachedFirstFrame")
     first = page.evaluate("() => window.__uncachedFirstFrame")
-    assert first == {"mode": "column", "loading": True, "toggle": False}, first
+    assert first == {"mode": "column", "loading": LOADING_CHAT, "toggle": False}, first
     page.screenshot(path=str(ctx["out"] / f"uncached-loading-{ctx['width']}-{ctx['theme']}.png"))
     expect(page.locator('[data-card-chat="column"]')).to_be_visible()
     expect(chat(page).get_by_role("status", name="대화를 불러오는 중")).to_be_visible()
@@ -254,39 +232,57 @@ def uncached(page, ctx):
 
 
 def cover_files(page, ctx):
-    open_desk(page, ctx)
+    open_desk(page, ctx, long_history=True)
     open_chat(page)
+    editor = chat(page).locator("textarea")
+    editor.fill("입력 중인 글")
+    scroller = scroll_chat_up(page, chat(page))
+    scroll = scroller.evaluate("el => el.scrollTop")
     button = chat(page).get_by_role("button", name="파일", exact=True)
     button.evaluate(FILES_FIRST_FRAME)
     button.click()
-    page.wait_for_function("() => typeof window.__filesFirstFrame === 'boolean'")
-    assert page.evaluate("() => window.__filesFirstFrame"), "파일 판의 첫 프레임이 덮여 있음"
+    page.wait_for_function("() => !!window.__filesFirstFrame")
+    first = page.evaluate("() => window.__filesFirstFrame")
     page.screenshot(path=str(ctx["out"] / f"files-open-{ctx['width']}-{ctx['theme']}.png"))
+    assert first == {"filesOnTop": True, "chatVisibility": "hidden"}, first
     assert_files_on_top(page)
     page.keyboard.press("Escape")
     expect(files_pane(page)).to_have_count(0)
     expect(chat(page)).to_be_visible()
-    chat(page).get_by_role("button", name="파일", exact=True).click()
+    expect(button).to_be_focused()
+    expect(editor).to_have_value("입력 중인 글")
+    expect(scroller).to_have_js_property("scrollTop", scroll)
+    button.click()
     assert_files_on_top(page)
     files_pane(page).get_by_role("button", name="파일 닫기").click()
     expect(chat(page)).to_be_visible()
-    chat(page).get_by_role("button", name="파일", exact=True).click()
+    expect(button).to_be_focused()
+    expect(editor).to_have_value("입력 중인 글")
+    expect(scroller).to_have_js_property("scrollTop", scroll)
+    button.click()
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     expect(chat(page)).to_have_count(0)
     expect(toggle(page)).to_be_visible()
     page.keyboard.press("Escape")
     expect(page.get_by_test_id("v3-card-workspace")).to_have_count(0)
-    note(ctx, hit="파일 판", escape="파일 → 채팅 → 작업대", close="덮기 채팅으로 복귀")
+    note(ctx, first_frame=first, scroll=scroll, draft="입력 중인 글", return_focus="파일",
+         escape="파일 → 채팅 → 작업대", close="덮기 채팅으로 복귀")
 
 
 def files_resize(page, ctx):
     three(page, ctx)
     chat(page).get_by_role("button", name="파일", exact=True).click()
     expect(files_pane(page)).to_be_visible()
-    page.set_viewport_size({"width": 960, "height": 1000})
-    expect(page.locator('[data-card-chat="cover"]')).to_be_visible()
-    assert_files_on_top(page)
+    expect(chat(page)).to_have_css("visibility", "visible")
+    for width, mode, visibility in [(960, "cover", "hidden"), (1024, "column", "visible"), (1440, "column", "visible")]:
+        page.set_viewport_size({"width": width, "height": 900})
+        expect(page.locator(f'[data-card-chat="{mode}"]')).to_be_visible()
+        expect(chat(page)).to_have_css("visibility", visibility)
+        assert_files_on_top(page)
+        if mode == "cover":
+            page.screenshot(path=str(ctx["out"] / f"files-resized-{width}-{ctx['theme']}.png"))
+    note(ctx, widths=[1440, 960, 1024, 1440], visibility=["visible", "hidden", "visible", "visible"])
 
 
 def enter_fullscreen(page, ctx, keyboard=False):
