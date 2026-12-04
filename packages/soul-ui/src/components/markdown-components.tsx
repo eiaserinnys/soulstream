@@ -7,6 +7,7 @@ import "highlight.js/styles/github-dark.css";
 import { DashboardIconCap } from "./DashboardIconCap";
 import { MarkdownImage } from "./MarkdownImage";
 import { useInternalLinkClick } from "./InternalLinkProvider";
+import { useWorkspaceFileHref } from "./link-session";
 import type { AttachmentReadContext } from "@soulstream/wire-schema/attachments";
 import { contextualizeChatMarkdownImageSrc } from "../lib/chat-markdown-images";
 import {
@@ -46,13 +47,14 @@ export { defaultAnchorClass, markdownBlock, userBubbleAnchorClass };
 export const createAnchorComponent = (className: string, readContext?: AttachmentReadContext): NonNullable<Components["a"]> => {
   const AnchorComponent: NonNullable<Components["a"]> = ({ children, onClick, href, ...props }) => {
     const internalLinkClick = useInternalLinkClick();
+    const fileHref = useWorkspaceFileHref(href);
     return (
       <a
         className={className}
         target="_blank"
         rel="noopener noreferrer"
         {...props}
-        href={href ? contextualizeChatMarkdownImageSrc(href, readContext) : href}
+        href={fileHref ? contextualizeChatMarkdownImageSrc(fileHref, readContext) : fileHref}
         onClick={(event) => {
           onClick?.(event);
           internalLinkClick(event);

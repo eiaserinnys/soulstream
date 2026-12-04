@@ -64,6 +64,7 @@ function failureMessage(target: InternalLinkTarget): string | null {
     case 'page': return translate('app-planner:link.pageFailed');
     case 'attachment_asset': return translate('app-planner:link.attachmentFailed');
     case 'attachment': return translate('app-planner:link.imageFailed');
+    case 'workspace_file': return null;
   }
 }
 
@@ -205,7 +206,7 @@ export async function openContentLinkNavigation({
     return;
   }
 
-  if (!target || (target.kind === 'attachment' && !target.isImage)) {
+  if (!target || target.kind === 'workspace_file' || (target.kind === 'attachment' && !target.isImage)) {
     await openExternal(absoluteHref);
     return;
   }

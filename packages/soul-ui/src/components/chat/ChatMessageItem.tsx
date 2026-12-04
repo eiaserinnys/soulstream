@@ -6,6 +6,7 @@ import type { ChatMessage } from "../../lib/flatten-tree";
 import type { ChatAttachmentItem } from "../../lib/chat-attachment-model";
 import { useChatAttachments } from "../../hooks/useChatAttachments";
 import { AttachmentViewer } from "../AttachmentViewer";
+import { LinkSessionProvider } from "../link-session";
 import { Button } from "../ui/button";
 import { ChatAttachments } from "./ChatAttachments";
 import type { LlmContext } from "./hooks";
@@ -205,7 +206,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({ msg, llmContext, 
 
   const animate = shouldAnimateEnter(msg.id);
   return <div className={animate ? "message-enter" : undefined} data-slot={presentation === "manuscript" ? "chat-manuscript-message" : undefined} data-chat-presentation={presentation === "manuscript" ? "manuscript" : undefined}>
-    {body}
+    <LinkSessionProvider sessionId={sessionId}>{body}</LinkSessionProvider>
     <AttachmentViewer
       items={attachmentItems}
       index={viewer?.index ?? null}

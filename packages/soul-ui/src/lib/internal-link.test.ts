@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   classifyInternalLink,
   internalLinkPath,
+  workspaceFileLinkPath,
   type InternalLinkTarget,
 } from "./internal-link";
 
@@ -188,5 +189,30 @@ describe("internalLinkPath", () => {
     const path = internalLinkPath(target);
     expect(path).not.toBeNull();
     expect(classifyInternalLink(path!, [])).toEqual(target);
+  });
+});
+
+describe("workspace file links", () => {
+  it.each<[string, string | null]>([
+    ["file:///home/a/b.md", "/home/a/b.md"],
+    ["file:///C:/x/y.md", "C:/x/y.md"],
+    ["C:\\x\\y.md", "C:\\x\\y.md"],
+    ["/home/a/b.md", "/home/a/b.md"],
+    ["script_v3.md", "script_v3.md"],
+    ["docs/a.md#L12", "docs/a.md"],
+    ["https://example.com/a.md", null],
+    ["/sw.js", null],
+    ["/api/attachments/x/content", null],
+    ["/?card=1", null],
+    ["#sec", null],
+    ["mailto:a@b", null],
+  ])("reads %s as workspace file path %s", (href, path) => {
+    expect(workspaceFileLinkPath(href)).toBe(path);
+  });
+
+  it("classifies the workspace file address as its own kind and leaves downloads alone", () => {
+    const address = "/api/sessions/S/workspace/file?path=%2Fhome%2Fa%2Fb.md";
+    expect(classifyInternalLink(address, [])).toEqual({ kind: "workspace_file", sessionId: "S", path: "/home/a/b.md" });
+    expect(classifyInternalLink(`${address}&download=true`, [])).toBeNull();
   });
 });

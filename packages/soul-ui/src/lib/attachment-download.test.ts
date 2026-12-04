@@ -69,6 +69,35 @@ describe("attachment original download", () => {
     expect(click).not.toHaveBeenCalled();
   });
 
+  it("starts one workspace file download with the same path", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const clicked: HTMLAnchorElement[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this);
+    });
+
+    await downloadAttachmentOriginal({
+      url: "/api/sessions/s1/workspace/file?path=docs%2Fa.md",
+      filename: "a.md",
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(clicked).toHaveLength(1);
+    expect(new URL(clicked[0]!.href).pathname).toBe("/api/sessions/s1/workspace/file");
+    expect(new URL(clicked[0]!.href).search).toBe("?path=docs%2Fa.md&download=true");
+  });
+
+  it("rejects workspace file URLs with unexpected query parameters", async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    await expect(downloadAttachmentOriginal({
+      url: "/api/sessions/s1/workspace/file?path=docs%2Fa.md&download=true&context_type=owner",
+      filename: "a.md",
+    })).rejects.toBeInstanceOf(AttachmentDownloadError);
+    expect(click).not.toHaveBeenCalled();
+  });
+
   it("reports a failed asset HEAD check and does not start the browser download", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 403 })));
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});

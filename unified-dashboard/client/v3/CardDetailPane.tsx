@@ -10,7 +10,7 @@ import { useFileUpload } from "@seosoyoung/soul-ui/hooks/useFileUpload";
 import { CardDecideBar } from "./CardDecideBar";
 import { cardDecideMode } from "../../../packages/soul-ui/src/cards/card-decide-mode";
 import { useCardComposerFold, useCardDecision, type CardEscapeLayer } from "./CardDecideState";
-import { Button, DashboardIconCap, FrameLoading, StatusChip, useAuth, useAgentPortraitUrlResolver, useDashboardStore, useGlassSurface, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
+import { Button, DashboardIconCap, FrameLoading, LinkSessionProvider, StatusChip, useAuth, useAgentPortraitUrlResolver, useDashboardStore, useGlassSurface, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
 import { ArrowLeft, Check, Play, LoaderCircle, RotateCw, ChevronRight } from "lucide-react";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { cardMutationKey, cardQuestionChoiceAnswer, cardQuestionTextAnswer } from "@seosoyoung/soul-ui/cards/card-api";
@@ -279,7 +279,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
      <CardSessionHistory key={`${cardId}:${initialSessionId??""}`} sessionIds={sessionIds} linkedSessions={detail?.sessions} assigneeSessionId={card.assigneeKind==="session"?card.assigneeSessionId:null} initialSessionId={initialSessionId} onOpenSession={onOpenSession}/>
     </section>
     <section className="v3-detail-section v3-description-content" data-card-tab-panel="notes" hidden={tab!=="notes"}>
-     <CardNotes key={cardId} brief={card.brief??""} notes={detail?.notes??[]} sessions={detail?.sessions??[]} portraitUrl={portrait} userPortraitUrl={user?.picture??""}/>
+     <LinkSessionProvider sessionId={card.assigneeSessionId}><CardNotes key={cardId} brief={card.brief??""} notes={detail?.notes??[]} sessions={detail?.sessions??[]} portraitUrl={portrait} userPortraitUrl={user?.picture??""}/></LinkSessionProvider>
     </section>
    </div>
   </div>
