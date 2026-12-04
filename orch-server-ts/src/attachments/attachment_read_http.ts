@@ -107,14 +107,8 @@ export function responseHeaders(
     readonly lastModified?: string | null;
   },
 ): Headers {
-  const baseMimeType = normalizedMimeType(asset.mimeType);
-  const inferredMimeType = baseMimeType === "" || baseMimeType === "application/octet-stream"
-    ? inferMediaMimeTypeFromName(asset.originalName)
-    : null;
-  const effectiveBaseMimeType = inferredMimeType ?? baseMimeType;
-  const contentType = inferredMimeType ?? responseMimeType(asset.mimeType);
-  // Rasters, HEIC/HEIF and media open inline. SVG stays `attachment`: opening a
-  // fresh tab downloads it instead of running the document as a page.
+  const contentType = effectiveContentType(asset);
+  const effectiveBaseMimeType = normalizedMimeType(contentType);
   const inlineImage = effectiveBaseMimeType !== "image/svg+xml" &&
     IMAGE_PREVIEW_MIME_TYPES.has(effectiveBaseMimeType);
   const inline = !download && (
@@ -133,6 +127,18 @@ export function responseHeaders(
   if (input.etag) headers.set("ETag", input.etag);
   if (input.lastModified) headers.set("Last-Modified", input.lastModified);
   return headers;
+}
+
+export function effectiveMediaContentType(asset: { readonly originalName: string; readonly mimeType: string }): string | null {
+  const contentType = effectiveContentType(asset);
+  return SAFE_INLINE_MEDIA_MIME_TYPES.has(normalizedMimeType(contentType)) ? contentType : null;
+}
+
+function effectiveContentType(asset: { readonly originalName: string; readonly mimeType: string }): string {
+  const baseMimeType = normalizedMimeType(asset.mimeType);
+  const inferred = baseMimeType === "" || baseMimeType === "application/octet-stream"
+    ? inferMediaMimeTypeFromName(asset.originalName) : null;
+  return inferred ?? responseMimeType(asset.mimeType);
 }
 
 function inferMediaMimeTypeFromName(originalName: string): string | null {

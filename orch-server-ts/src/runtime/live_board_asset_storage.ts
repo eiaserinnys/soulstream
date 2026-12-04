@@ -45,6 +45,8 @@ export type LiveBoardAssetStorage = {
   readonly createPresignedGetUrl: (input: {
     readonly storageKey: string;
     readonly expiresSeconds: number;
+    readonly responseContentType?: string;
+    readonly responseContentDisposition?: string;
   }) => Promise<string> | string;
 };
 
@@ -221,6 +223,10 @@ export function createR2BoardAssetStorage(
         method: "GET",
         storageKey: input.storageKey,
         expiresSeconds: input.expiresSeconds,
+        query: {
+          ...(input.responseContentType === undefined ? {} : { "response-content-type": input.responseContentType }),
+          ...(input.responseContentDisposition === undefined ? {} : { "response-content-disposition": input.responseContentDisposition }),
+        },
       });
     },
   };

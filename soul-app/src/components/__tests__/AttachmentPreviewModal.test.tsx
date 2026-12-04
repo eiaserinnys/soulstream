@@ -76,7 +76,7 @@ beforeEach(() => {
   mockReadAttachmentText.mockReset();
   mockReadAttachmentText.mockResolvedValue({ text: '<b>plain text</b> **not markdown**', truncated: false });
   mockReadAttachmentMedia.mockReset();
-  mockReadAttachmentMedia.mockResolvedValue({ uri: 'data:video/mp4;base64,AAAA', mimeType: 'video/mp4' });
+  mockReadAttachmentMedia.mockResolvedValue({ uri: 'https://r2.test/signed', mimeType: 'video/mp4' });
   const { File } = require('expo-file-system') as { File: { downloadFileAsync: jest.Mock } };
   File.downloadFileAsync.mockClear();
   useSettingsStore.setState({ serverUrl: 'https://soul.test' });
@@ -345,7 +345,7 @@ test.each([
     previewKind: 'info',
   });
   mockReadAttachmentMedia.mockResolvedValueOnce({
-    uri: `data:${expectedMimeType};base64,AAAA`,
+    uri: 'https://r2.test/signed',
     mimeType: expectedMimeType,
   });
   const screen = render(<AttachmentPreviewModal item={item} onClose={jest.fn()} />);
@@ -358,9 +358,31 @@ test.each([
     expect.any(AbortSignal),
     { mimeType, name },
   );
-  expect(player.props.source.html).toContain(`<${mediaKind} controls`);
-  expect(player.props.source.html).toContain(`type="${expectedMimeType}"`);
-  expect(player.props.source.html).toContain(`src="data:${expectedMimeType};base64,AAAA"`);
+  expect(player.props.source.uri).toBe('https://r2.test/signed');
+});
+
+test('A2 workspace media opens the downloaded cache file', async () => {
+  const { File } = require('expo-file-system');
+  const { createApiClient } = jest.requireActual('../../api/client');
+  const api = createApiClient('https://soul.test', { authToken: 'test-jwt' });
+  const loadMedia = (signal: AbortSignal) => api.readSessionWorkspaceMedia('session-1', '/clip.mp4', signal, { name: 'clip.mp4' });
+  const screen = render(<AttachmentPreviewModal item={makeView({ name: 'clip.mp4', mimeType: 'video/mp4', previewKind: 'info', loadMedia })} onClose={jest.fn()} />);
+  const player = await waitFor(() => screen.getByTestId('attachment-preview-video'));
+  expect(File.downloadFileAsync).toHaveBeenCalledWith('https://soul.test/api/sessions/session-1/workspace/file?path=%2Fclip.mp4', expect.anything(), expect.objectContaining({ headers: { Authorization: 'Bearer test-jwt' } }));
+  expect(player.props.source.uri).toMatch(/^file:\/\/\/mock\/cache\/.+\.mp4$/);
+});
+
+test('A3 a failed media request shows the existing error', async () => {
+  mockReadAttachmentMedia.mockRejectedValueOnce(new AttachmentReadError('retryable'));
+  const screen = render(<AttachmentPreviewModal item={makeView({ name: 'clip.mp4', mimeType: 'video/mp4', previewKind: 'info' })} onClose={jest.fn()} />);
+  await waitFor(() => expect(screen.getByText('미리보기를 불러오지 못했습니다.')).toBeTruthy());
+});
+
+test('A3 a failed WebView load shows the existing error', async () => {
+  const screen = render(<AttachmentPreviewModal item={makeView({ name: 'clip.mp4', mimeType: 'video/mp4', previewKind: 'info' })} onClose={jest.fn()} />);
+  const player = await waitFor(() => screen.getByTestId('attachment-preview-video'));
+  fireEvent(player, 'error');
+  await waitFor(() => expect(screen.getByText('미리보기를 불러오지 못했습니다.')).toBeTruthy());
 });
 
 test.each([
@@ -495,7 +517,7 @@ test('media 403 failures have no retry and 503 failures can be retried', async (
     key: 'retryable-media', name: 'retryable.mp3', mimeType: 'audio/mpeg', previewKind: 'info',
   })} onClose={jest.fn()} />);
   await waitFor(() => expect(retryable.getByText('미리보기를 불러오지 못했습니다.')).toBeTruthy());
-  mockReadAttachmentMedia.mockResolvedValueOnce({ uri: 'data:audio/mpeg;base64,AAAA', mimeType: 'audio/mpeg' });
+  mockReadAttachmentMedia.mockResolvedValueOnce({ uri: 'https://r2.test/audio', mimeType: 'audio/mpeg' });
   fireEvent.press(retryable.getByText('다시 시도'));
   await waitFor(() => expect(mockReadAttachmentMedia).toHaveBeenCalledTimes(3));
   expect(retryable.getByTestId('attachment-preview-audio')).toBeTruthy();

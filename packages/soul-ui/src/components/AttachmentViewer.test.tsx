@@ -357,11 +357,11 @@ describe("AttachmentViewer", () => {
   it("renders remote video and audio from info-kind attachments", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    const videoItem = remoteMedia("clip.mp4", "video/mp4");
+    const videoItem = { ...remoteMedia("clip.mp4", "video/mp4"), source: { kind: "asset" as const, attachmentId: "clip.mp4", context: { type: "card" as const, id: "card-1" } } };
     await act(async () => root.render(<ViewerHarness items={[videoItem]} />));
 
     const video = document.body.querySelector<HTMLVideoElement>("video.chat-attachment-video-player");
-    expect(video?.getAttribute("src")).toBe("/api/attachments/clip.mp4/content?context_type=session&context_id=sample");
+    expect(video?.getAttribute("src")).toBe("/api/attachments/clip.mp4/playback?context_type=card&context_id=card-1");
     expect(video?.controls).toBe(true);
     expect(video?.playsInline).toBe(true);
     expect(document.body.querySelector(".chat-attachment-media-frame")).not.toBeNull();
@@ -376,7 +376,7 @@ describe("AttachmentViewer", () => {
     await act(async () => root.render(<ViewerHarness items={[remoteMedia(name, mimeType)]} />));
 
     const audio = document.body.querySelector<HTMLAudioElement>("audio.chat-attachment-audio-player");
-    expect(audio?.getAttribute("src")).toBe(`/api/attachments/${encodeURIComponent(name)}/content?context_type=session&context_id=sample`);
+    expect(audio?.getAttribute("src")).toBe(`/api/attachments/${encodeURIComponent(name)}/playback?context_type=session&context_id=sample`);
     expect(audio?.controls).toBe(true);
     expect(audio?.preload).toBe("metadata");
   });

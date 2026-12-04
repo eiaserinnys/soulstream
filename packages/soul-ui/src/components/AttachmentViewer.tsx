@@ -199,7 +199,9 @@ export function AttachmentViewer({
       mediaFailureKey !== previewKey || !mediaSource || mediaSource.startsWith("blob:") || emptyMedia
     ) return;
     const controller = new AbortController();
-    void fetch(mediaSource, { method: "HEAD", credentials: "same-origin", signal: controller.signal })
+    const diagnosticSource = item?.source.kind === "asset" && !item.previewUrl
+      ? mediaSource.replace("/playback?", "/content?") : mediaSource;
+    void fetch(diagnosticSource, { method: "HEAD", credentials: "same-origin", signal: controller.signal })
       .then(async response => {
         if (!controller.signal.aborted) {
           const failure = mediaError(response.status);
@@ -215,7 +217,7 @@ export function AttachmentViewer({
         }
       });
     return () => controller.abort();
-  }, [mediaFailureKey, mediaSource, previewKey, emptyMedia]);
+  }, [mediaFailureKey, mediaSource, previewKey, emptyMedia, item]);
 
   useEffect(() => {
     setMediaFailureKey(null);
