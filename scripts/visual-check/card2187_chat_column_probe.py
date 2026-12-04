@@ -175,6 +175,7 @@ def begin_change(page, ctx, target):
     frames = page.evaluate("() => window.__card2187frames")
     assert_columns(frames, ctx["width"])
     expect(chat(page).get_by_role("status", name="대화를 불러오는 중")).to_be_visible()
+    expect(chat(page).locator(".v3-chat-session-title")).not_to_have_text("선택된 세션 없음")
     return fake, frames
 
 
