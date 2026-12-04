@@ -39,7 +39,7 @@ export class ApiHttpError extends Error {
 export function createApiRequestContext(
   baseUrl: string,
   options: ApiRequestContextOptions = {},
-): ApiRequestContext {
+): ApiRequestContext & { authHeaders: () => Record<string, string> } {
   const base = baseUrl.replace(/\/$/, '');
   const pinnedScope = options.authScope;
   const authPinned = Boolean(pinnedScope)

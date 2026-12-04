@@ -176,6 +176,7 @@ export const tsOnlyRouteKeys = [
   "POST /api/attachments/agent-output/validate",
   "GET /api/attachments/{attachment_id}",
   "GET /api/attachments/{attachment_id}/content",
+  "GET /api/attachments/{attachment_id}/playback",
   "HEAD /api/attachments/{attachment_id}/content",
   "GET /api/attachments/worker/{attachment_id}/metadata",
   "GET /api/attachments/worker/{attachment_id}/content",
