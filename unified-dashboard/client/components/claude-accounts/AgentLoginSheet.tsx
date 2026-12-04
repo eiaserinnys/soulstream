@@ -177,6 +177,8 @@ export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone, sc
     }
   }
 
+  // 초점은 시트가 지금 기다리는 첫 동작으로 간다. 열 때는 시트 자신(연결 단추가 비활성이 되어도 초점이 사라지지 않게),
+  // 주소가 오면 「주소 열기」(Antigravity는 코드 입력칸), 실패하면 「다시 시도」.
   const focusKey = flow ? `${flow.state}:${flow.expects_code ? "code" : "open"}` : requestError ? "error" : "starting";
   useEffect(() => {
     const root = sheetRef.current;
@@ -186,6 +188,8 @@ export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone, sc
         : focusKey === "error" || focusKey.startsWith("failed") || focusKey.startsWith("cancelled") ? root.querySelector<HTMLElement>("[data-retry]")
           : null;
     (target ?? root).focus({ preventScroll: true });
+    // 단계가 바뀌면 시트의 키가 달라진다(주소와 코드가 오면 커진다). 초점만으로는 첫 동작만 보이므로 시트 전체를 스크롤 영역 안으로 가져온다.
+    // 견본처럼 시트를 여러 개 늘어놓는 곳은 scrollOnStepChange=false로 끈다.
     if (scrollOnStepChange) root.scrollIntoView?.({ block: "nearest" });
   }, [focusKey, scrollOnStepChange]);
 
