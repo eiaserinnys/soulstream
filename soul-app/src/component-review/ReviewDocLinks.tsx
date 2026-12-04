@@ -9,11 +9,15 @@ import { useTokens } from '../theme';
 export function ReviewDocLinks() {
   const t = useTokens();
   const at = '2026-12-05T01:52:00Z';
-  const card = cardFixture({ id: 'review-doc-links', request: '[원본 요청서](docs/request.md)대로 다시 짜 주세요.', status: 'running',
+  const unit = '/home/eias/haniel-root/workspace/.local/tmp/card2189/card2189-script-rewrite';
+  const card = cardFixture({ id: 'review-doc-links', request: `[원본 요청서](${unit}/request.md)대로 다시 짜 주세요.`, status: 'running',
     assigneeSessionId: 'review-assignee', assigneeAgentId: null, createdAt: at });
   const detail: CardDetail = { card, sessions: [], reports: [], questions: [], comments: [{
     id: 'review-comment', cardId: card.id, authorKind: 'agent', authorId: null, sessionId: 'review-commenter', kind: 'comment',
     body: '[검토 메모](docs/review-note.md)를 남겼습니다.', createdAt: at,
+  }, {
+    id: 'review-comment-path', cardId: card.id, authorKind: 'agent', authorId: null, sessionId: 'review-path-commenter', kind: 'comment',
+    body: `[감수 기록](${unit}/review-note.md)을 남겼습니다.`, createdAt: at,
   }], progress: {
     cardId: card.id, sessionIds: ['review-writer', 'review-short'], bundles: [{ milestone: null, entries: [{
       sessionId: 'review-short', eventId: 2, startedAt: at, at, truncated: false,

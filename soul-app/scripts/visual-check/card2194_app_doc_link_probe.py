@@ -16,6 +16,11 @@ OPEN_VIEWER = EXISTING + (
 )
 SCRIPT = '/home/eias/workspace/.local/artifacts/script_v3.md'
 LONG = '시청자 반응을 모두 반영해 처음부터 다시 짠 마흔여덟 초 분량의 타이트한 대본 최종 검토본'
+UNIT = '/home/eias/haniel-root/workspace/.local/tmp/card2189/card2189-script-rewrite'
+SHORT = [('원본 요청서', 'review-assignee', f'{UNIT}/request.md'),
+         ('감수 기록', 'review-path-commenter', f'{UNIT}/review-note.md'),
+         ('검토 메모', 'review-commenter', 'docs/review-note.md'),
+         ('짧은 메모', 'review-short', 'docs/short-note.md')]
 DOCUMENT = '# 대본 v3\n\n돈이 부족해 병원 대신 AI에게 기댄 하루를 첫 문장으로 엽니다.\n\n- 길이 48.7초\n- 린트 0건\n'
 
 
@@ -84,29 +89,47 @@ def expect_document(page, log, session, path):
 def open_short(page, ctx):
     page.goto(f"{ctx['base_url']}/assets/ios-components/index.html?section=docLinks&safeArea=fixture&theme={ctx['theme']}",
               wait_until='load')
-    for name in ['원본 요청서', '짧은 메모', '검토 메모']:
-        expect(link(page, name)).to_be_visible()
+    expect(link(page, '짧은 메모')).to_be_visible()
+    page.wait_for_timeout(500)
+
+
+def folded(page):
+    return page.evaluate('''() => [...document.querySelectorAll('[aria-label$="더 보기"]')].map(e => e.getAttribute('aria-label'))''')
 
 
 def frames(page):
     return page.evaluate('''() => new Promise(done => { const seen = []; const step = () => {
-      seen.push(JSON.stringify([...document.querySelectorAll('[role="link"], a')].map(e => { const r = e.getBoundingClientRect();
-        return [e.textContent, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; })));
+      seen.push(JSON.stringify([...document.querySelectorAll('[role="link"], a, [data-testid$="message-bubble"]')].map(e => {
+        const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; })));
       if (seen.length < 40) requestAnimationFrame(step); else done([...new Set(seen)]); }; requestAnimationFrame(step); })''')
+
+
+def bubble_gaps(page):
+    return page.evaluate('''() => [...document.querySelectorAll('[data-testid="card-timeline"] [data-testid$="message-bubble"]')].map(b => {
+      const walker = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); let right = 0, n;
+      while ((n = walker.nextNode())) {
+        if (n.parentElement.closest('[data-testid="card-text-measure"], [data-testid="card-text-width"]') || !n.textContent.trim()) continue;
+        const range = document.createRange(); range.selectNodeContents(n);
+        for (const r of range.getClientRects()) right = Math.max(right, r.right);
+      }
+      const a = b.querySelector('a, [role="link"]');
+      return {text: b.innerText.slice(0, 60), empty: Math.round(b.getBoundingClientRect().right - parseFloat(getComputedStyle(b).paddingRight) - right),
+        char: a ? parseFloat(getComputedStyle(a).fontSize) : 0}; })''')
 
 
 def short_layout(page, ctx):
     prepare(page)
     open_short(page, ctx)
-    page.wait_for_timeout(500)
+    assert folded(page) == ['경과 더 보기'], f'짧은 요청, 커멘트가 접힘: {folded(page)}'
+    gaps = bubble_gaps(page)
+    assert len(gaps) == 3 and all(g['empty'] <= g['char'] for g in gaps), f'말풍선 오른쪽 빈자리: {gaps}'
     seen = frames(page)
     assert len(seen) == 1, seen[:3]
-    expect(page.get_by_label('경과 더 보기')).to_have_count(1)
-    for name in ['원본 요청서', '짧은 메모', '검토 메모']:
+    for name, _, _ in SHORT:
         expect(link(page, name)).to_have_count(1)
         assert link(page, name).evaluate('e => e.getClientRects().length') == 1, name
     raw = page.evaluate('''() => [...document.querySelectorAll('div, span')].filter(e => !e.closest('[data-testid="card-text-measure"], [data-testid="card-text-width"]')
-      && [...e.childNodes].some(n => n.nodeType === 3 && /\\]\\(docs\\/(request|short-note|review-note)\\.md\\)/.test(n.textContent)))
+      && [...e.childNodes].some(n => n.nodeType === 3 && /\\]\\([^)]*(card2189-script-rewrite|short-note|docs\\/review-note)/.test(n.textContent)))
       .map(e => e.textContent)''')
     assert raw == [], raw
     no_overflow(page)
@@ -115,9 +138,7 @@ def short_layout(page, ctx):
 def short_viewer(page, ctx):
     log = prepare(page)
     open_short(page, ctx)
-    for name, session, path in [('원본 요청서', 'review-assignee', 'docs/request.md'),
-                                ('검토 메모', 'review-commenter', 'docs/review-note.md'),
-                                ('짧은 메모', 'review-short', 'docs/short-note.md')]:
+    for name, session, path in SHORT:
         if dialog(page).count():
             close_button(page).click()
             expect(dialog(page)).to_have_count(0)
