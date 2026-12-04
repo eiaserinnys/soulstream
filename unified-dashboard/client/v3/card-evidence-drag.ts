@@ -17,8 +17,8 @@ export function useCardEvidenceDrag(scroll:RefObject<HTMLDivElement|null>,expand
   return()=>observer.disconnect();
  },[scroll,expanded,count,failures]);
  const onPointerDown=(event:PointerEvent<HTMLDivElement>)=>{
-  if(event.pointerType!=="mouse"||event.button!==0||!overflow||!scroll.current)return;
   suppressClick.current=false;
+  if(event.pointerType!=="mouse"||event.button!==0||!overflow||!scroll.current)return;
   pointer.current={id:event.pointerId,startX:event.clientX,scrollLeft:scroll.current.scrollLeft,dragging:false};
  };
  const onPointerMove=(event:PointerEvent<HTMLDivElement>)=>{
@@ -45,7 +45,7 @@ export function useCardEvidenceDrag(scroll:RefObject<HTMLDivElement|null>,expand
  };
  const onPointerCancel=()=>{pointer.current=null;suppressClick.current=false;setDragging(false);};
  const onClickCapture=(event:MouseEvent<HTMLDivElement>)=>{
-  if(!suppressClick.current)return;
+  if(!suppressClick.current||event.detail===0)return;
   suppressClick.current=false;
   event.preventDefault();event.stopPropagation();
  };

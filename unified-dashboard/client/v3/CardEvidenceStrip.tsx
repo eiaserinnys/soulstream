@@ -87,7 +87,7 @@ export function CardEvidenceStrip({items,pendingConfirmations={}}: {
     <div className="v3-card-evidence-row" ref={drag.row} data-draggable={drag.overflow||undefined} data-dragging={drag.dragging||undefined}
      style={drag.dragging?{userSelect:"none"}:undefined} onPointerDown={drag.onPointerDown} onPointerMove={drag.onPointerMove}
      onPointerUp={drag.onPointerUp} onPointerCancel={drag.onPointerCancel} onClickCapture={drag.onClickCapture} onDragStart={event=>event.preventDefault()}
-     onFocus={event=>event.target.scrollIntoView({block:"nearest",inline:"nearest"})}>
+     onFocus={event=>{if(event.target.matches(":focus-visible"))event.target.scrollIntoView({block:"nearest",inline:"nearest"});}}>
     {media.map((entry,index)=><button type="button" className="v3-card-evidence-thumb" data-kind={mediaKind(entry)} key={`${entry.url}:${index}`} aria-label={entry.label} title={entry.label} onClick={()=>open(entry,media)}>
      <img src={source(entry)!} alt={entry.label} draggable={false} onError={()=>markFailed(entry)}/>
      {mediaKind(entry)==="video"?<><span className="v3-card-evidence-play" data-evidence-play><Play aria-hidden="true" fill="currentColor"/></span>{entry.durationMs!=null?<span className="v3-card-evidence-duration">{duration(entry.durationMs)}</span>:null}</>:null}

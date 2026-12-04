@@ -166,3 +166,85 @@ def evidence_mouse_drag(page, ctx, release):
         thumbnail.click()
         expect(page.locator('.image-viewer-popup')).to_be_visible()
     note(ctx, before=cursor, dragging=cursor_drag, scrollLeft=position, released=release)
+
+
+def evidence_edge_press(page, ctx, side, kind="thumb", still=False):
+    open_dashboard(page, ctx, desk_cards())
+    strip = detail(page).get_by_test_id("card-evidence-strip")
+    scroll = strip.locator('.v3-card-evidence-scroll')
+    if kind == "chip":
+        scroll.evaluate("""e => {const v=e.getBoundingClientRect(), r=e.querySelector('.v3-card-evidence-chips a').getBoundingClientRect();
+          e.scrollLeft += r.right - v.right + 35;}""")
+    else:
+        scroll.evaluate("(e, value) => e.scrollLeft = value", 0 if side == "right" else 300)
+    page.wait_for_timeout(200)
+    target = scroll.evaluate("""(view, args) => {const v=view.getBoundingClientRect(), selector=args.kind==='chip'?'.v3-card-evidence-chips a':'.v3-card-evidence-thumb';
+      const hit=[...view.querySelectorAll(selector)].find(e=>{const r=e.getBoundingClientRect();return args.side==='right' ? r.left<v.right-24&&r.right>v.right+2 : r.right>v.left+24&&r.left<v.left-2;});
+      if(!hit)return null;const r=hit.getBoundingClientRect();return {left:v.left,right:v.right,y:r.top+r.height/2,label:hit.getAttribute('aria-label')||hit.title};
+    }""", {"side":side, "kind":kind})
+    assert target, (side, kind)
+    x = target["right"] - 14 if side == "right" else target["left"] + 14
+    y = target["y"]
+    before = scroll.evaluate("e => e.scrollLeft")
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.wait_for_timeout(100)
+    down = scroll.evaluate("e => e.scrollLeft")
+    assert down == before, f"누를 때 scrollLeft {before} → {down} ({target['label']})"
+    sequence = [before, down]
+    if not still:
+        direction = -1 if side == "right" else 1
+        for amount in range(2, 14, 2):
+            page.mouse.move(x + direction * amount, y)
+            value = scroll.evaluate("e => e.scrollLeft")
+            expected = before if amount <= 6 else before - direction * amount
+            assert abs(value - expected) <= 1, (amount, value, expected, sequence)
+            sequence.append(value)
+    page.mouse.up()
+    page.wait_for_timeout(200)
+    if still:
+        expect(page.locator('.image-viewer-popup')).to_be_visible()
+        assert scroll.evaluate("e => e.scrollLeft") == before
+    else:
+        expect(page.locator('.image-viewer-popup')).to_have_count(0)
+    note(ctx, target=target, sequence=sequence, still=still)
+
+
+def evidence_narrow_head(page, ctx, count):
+    from card2120_desk_fixtures import image
+    cards = desk_cards()
+    if count == 17:
+        entries = list(cards[0]["items"][-1]["evidence"]) + [image(f"추가 그림 {i}") for i in range(7)]
+        cards[0] = {**cards[0], "items":[*cards[0]["items"][:-1], {**cards[0]["items"][-1], "evidence":entries}]}
+    open_dashboard(page, ctx, cards)
+    strip = detail(page).get_by_test_id("card-evidence-strip")
+    head = strip.locator('.v3-card-evidence-head')
+    toggle = strip.get_by_role("button", name="펼치기", exact=True)
+    bar = detail(page).get_by_test_id("card-decide-bar")
+    metrics = head.evaluate("""e => {const stack=e.querySelector('.v3-card-evidence-stack'), h=e.getBoundingClientRect(),
+      t=e.querySelector('.v3-card-evidence-toggle').getBoundingClientRect(), s=stack?.getBoundingClientRect();
+      return {width:e.clientWidth, scrollWidth:e.scrollWidth, toggleRight:t.right, headRight:h.right,
+        stackVisible:!!s&&s.width>0&&s.height>0, stackInside:!s||s.width===0||(s.left>=h.left&&s.right<=h.right)};}""")
+    bar_box = bar.bounding_box()
+    assert abs(metrics["toggleRight"] - (bar_box["x"] + bar_box["width"])) <= 1, metrics
+    assert metrics["scrollWidth"] == metrics["width"] and metrics["stackInside"], metrics
+    if ctx["width"] == 390 and count == 10:
+        assert metrics["stackVisible"], metrics
+    note(ctx, count=count, head=metrics, bar=bar_box)
+
+
+def evidence_samples(page, ctx):
+    from card2155_status_chips import open_review
+    open_review(page, ctx)
+    area = page.get_by_test_id("card-evidence-samples")
+    expect(area).to_be_attached()
+    area.scroll_into_view_if_needed(timeout=30000)
+    strip = area.get_by_test_id("card-evidence-strip")
+    if strip.get_by_role("button", name="펼치기", exact=True).count():
+        strip.get_by_role("button", name="펼치기", exact=True).click()
+    expect(strip.locator('.v3-card-evidence-thumb').first).to_be_visible()
+    info = strip.evaluate("""e => ({width:e.getBoundingClientRect().width, chips:[...e.querySelectorAll('.v3-card-evidence-chips a')]
+      .map(a=>({title:a.title, textWidth:a.querySelector('span').getBoundingClientRect().width}))})""")
+    assert all(chip["textWidth"] > 0 for chip in info["chips"]), info
+    strip.scroll_into_view_if_needed()
+    note(ctx, sample=info)

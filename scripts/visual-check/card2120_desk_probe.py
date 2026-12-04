@@ -19,7 +19,7 @@ from card2120_desk_ops import (detail_loading, focus_after_press, inline_layers,
 from card2120_desk_page import (UNREAD, assert_desk_columns, detail, drawer, note, notice, open_dashboard, open_from_list, open_from_notice, open_pas,
                                 open_task_list, rail, resize, row, settled, task_list, toggle, unread_rows, assert_row_visible)
 from settings_i18n import start_vite
-from card2120_desk_evidence import assert_evidence_chips, evidence_drag, evidence_end, evidence_focus, evidence_return_focus, evidence_touch, evidence_mouse_drag
+from card2120_desk_evidence import assert_evidence_chips, evidence_drag, evidence_end, evidence_focus, evidence_return_focus, evidence_touch, evidence_mouse_drag, evidence_edge_press, evidence_narrow_head, evidence_samples
 
 THEMES = ["light", "dark"]
 NOTICE_WIDTHS = [1179, 1180, 1440, 1920]
@@ -355,6 +355,10 @@ def scenario(probe):
         viewer = contrast("대상 밖 기존 결함: 공용 첨부 뷰어의 파일 정보와 페이지 수 글자", ".chat-image-viewer-metadata", ".chat-image-viewer-count") if name == "video" else ()
         state(f"evidence-{name}", evidence_state(name), [width], COVERED + CARD_DETAIL + viewer)
 
+    samples_allow = ({"rule":"contrast", "selector":"*", "why":"대상 밖 기존 결함: 검토 페이지의 다른 견본 대비"},
+                     {"rule":"overlap", "selector":"*", "why":"대상 밖 기존 결함: 검토 페이지의 다른 견본 겹침"},
+                     {"rule":"console-error", "selector":"console", "why":"검토 페이지 가짜 서버 부가 조회"})
+    state("evidence-samples", evidence_samples, [1440, 390], samples_allow)
     state("evidence-desktop-end", lambda page, ctx: evidence_end(page, ctx), [1440], COVERED + CARD_DETAIL)
     state("evidence-many-chips", lambda page, ctx: evidence_end(page, ctx, True), [1440], COVERED + CARD_DETAIL)
     state("evidence-scrollbar-drag", evidence_drag, [1440], COVERED + CARD_DETAIL)
@@ -362,6 +366,12 @@ def scenario(probe):
     state("evidence-chip-focus", lambda page, ctx: evidence_focus(page, ctx, "chip"), [1440], COVERED + CARD_DETAIL)
     state("evidence-return-focus", evidence_return_focus, [1440], COVERED + CARD_DETAIL)
     state("evidence-touch", evidence_touch, [390], COVERED + CARD_DETAIL)
+    for side in ("right", "left"):
+        state(f"evidence-edge-{side}", lambda page, ctx, side=side: evidence_edge_press(page, ctx, side), [1440], COVERED + CARD_DETAIL)
+    state("evidence-edge-chip", lambda page, ctx: evidence_edge_press(page, ctx, "right", "chip"), [1440], COVERED + CARD_DETAIL + contrast("의도한 페이드: 스크롤 끝에 걸친 칩", ".v3-card-evidence-chips a"))
+    state("evidence-edge-still", lambda page, ctx: evidence_edge_press(page, ctx, "right", still=True), [1440], COVERED + CARD_DETAIL + contrast("대상 밖 기존 결함: 공용 첨부 뷰어", ".chat-image-viewer-metadata", ".chat-image-viewer-count"))
+    for count in (10, 17):
+        state(f"evidence-head-{count}", lambda page, ctx, count=count: evidence_narrow_head(page, ctx, count), [360, 383, 384, 390], COVERED + CARD_DETAIL)
     state("evidence-mouse-dragging", lambda page, ctx: evidence_mouse_drag(page, ctx, False), [1440], COVERED + CARD_DETAIL)
     state("evidence-mouse-drag", lambda page, ctx: evidence_mouse_drag(page, ctx, True), [1440], COVERED + CARD_DETAIL +
           contrast("대상 밖 기존 결함: 공용 첨부 뷰어의 파일 정보와 페이지 수 글자", ".chat-image-viewer-metadata", ".chat-image-viewer-count"))
