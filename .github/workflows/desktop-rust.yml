@@ -1,0 +1,31 @@
+name: Desktop Rust
+
+on:
+  pull_request:
+    paths:
+      - 'soul-desktop/src-tauri/**'
+      - '.github/workflows/desktop-rust.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'soul-desktop/src-tauri/**'
+      - '.github/workflows/desktop-rust.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install Tauri dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: soul-desktop/src-tauri
+      - name: Prepare frontend assets directory
+        run: mkdir -p soul-desktop/dist
+      - name: Test
+        run: cargo test --manifest-path soul-desktop/src-tauri/Cargo.toml --locked
