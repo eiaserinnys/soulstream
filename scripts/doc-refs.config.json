@@ -2,19 +2,32 @@
   "include": [
     "AGENTS.md",
     "CLAUDE.md",
+    "README.md",
     "docs/**/*.md",
     "orch-server-ts/README.md",
     "soul-server-ts/README.md",
     "scripts/**/*.md",
-    "plugins/**/*.md"
+    "plugins/**/*.md",
+    "packages/**/*.md",
+    "soul-app/**/*.md",
+    "unified-dashboard/**/*.md",
+    "chrome-extension/**/*.md",
+    "deploy/**/*.md",
+    "portable-node/**/*.md"
   ],
   "exclude": [
     "docs/{sessions,cards,nodes,runners}/*-state.md",
-    "docs/{sessions,cards,nodes,runners}/generated/**"
+    "docs/{sessions,cards,nodes,runners}/generated/**",
+    "**/node_modules/**",
+    "unified-dashboard/e2e/evidence/**",
+    "unified-dashboard/public/**"
   ],
   "allowedPaths": [
     "*/dist",
     "*/dist/**",
+    "portable-node/.state",
+    "portable-node/.state/**",
+    "soul-app/node_modules",
     "soul-server-ts/config/agents.yaml"
   ]
 }

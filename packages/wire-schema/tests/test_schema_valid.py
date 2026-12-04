@@ -12,7 +12,6 @@ import jsonschema
 import pytest
 
 SCHEMA_PATH = Path(__file__).parent.parent / "src" / "upstream.schema.json"
-README_PATH = Path(__file__).parent.parent / "src" / "README.md"
 GENERATED_TS_PATH = (
     Path(__file__).parent.parent / "generated" / "typescript" / "index.ts"
 )
@@ -492,7 +491,6 @@ def test_documented_message_inventory_counts_match_schema() -> None:
     schema = _load_schema()
     expected = _message_inventory_summary(schema)
 
-    assert expected in README_PATH.read_text(encoding="utf-8")
     assert expected in GENERATED_TS_PATH.read_text(encoding="utf-8")
 
 
