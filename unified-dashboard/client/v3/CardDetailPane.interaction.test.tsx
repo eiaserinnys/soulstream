@@ -30,23 +30,24 @@ const render=async(onClose=vi.fn())=>{await act(()=>root.render(<CardDetailPane 
 const unfold=async()=>{await act(()=>container.querySelector<HTMLButtonElement>("[data-card-instruct]")!.click());return container.querySelector("textarea")!;};
 const tab=async(name:string)=>{await act(()=>[...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(el=>el.textContent?.includes(name))!.click());};
 const item=(id:number,display:"todo"|"doing"|"reported"|"changed"|"fix"|"confirmed"|"dropped")=>({id,title:`확인 항목 ${id}`,state:display==="confirmed"?"done" as const:display==="dropped"?"dropped" as const:display==="doing"||display==="fix"?"doing" as const:display==="reported"||display==="changed"?"done" as const:"todo" as const,result:display==="dropped"?"제외한 까닭":`항목 ${id} 결과`,evidence:[],caveat:null,rev:1,confirmed:display==="confirmed"?{at:card.createdAt,rev:1}:null,fixOpen:display==="fix"?2:0,reopened:display==="changed"?"변경 뒤 다시 확인":null,from:null,createdAt:card.createdAt,reportedAt:card.createdAt,display});
-it("shows and confirms item evidence after the timeline in work history",async()=>{
- const reported={...item(8,"reported"),evidence:[{type:"image" as const,url:"/capture.png",label:"검수 화면"}]};
+it("places evidence in the dock only for work history and omits an empty strip",async()=>{
+ const reported={...item(8,"reported"),evidence:[{type:"image" as const,url:"/capture.png",label:"검수 화면",posterUrl:null,durationMs:null}]};
  const current={...card,items:[reported]};
- const confirmItem=vi.fn().mockResolvedValue(undefined);
- useCardStore.setState({byId:{inherit:current},details:{inherit:{...detail,card:current}},confirmItem});
+ useCardStore.setState({byId:{inherit:current},details:{inherit:{...detail,card:current}}});
  await render();
- const panel=container.querySelector<HTMLElement>('[data-card-tab-panel="comments"]')!;
- const strip=panel.querySelector<HTMLElement>('[data-testid="card-evidence-strip"]')!;
- expect(panel.querySelector('[data-testid="card-check-items"]')).toBeNull();
- expect(strip.querySelector('[data-evidence-item="8"] [data-evidence-type="image"] img')).not.toBeNull();
- expect(panel.lastElementChild).toBe(strip);
- expect(panel.textContent!.indexOf("커멘트 본문")).toBeLessThan(panel.textContent!.indexOf("확인 항목 8"));
- await tab("확인 항목");
- const items=container.querySelector<HTMLElement>('[data-card-tab-panel="items"]')!;
- expect(items.textContent).toContain("항목 8 결과");
- await act(()=>items.querySelector<HTMLElement>('[data-item-id="8"] [role="checkbox"]')!.click());
- expect(confirmItem).toHaveBeenCalledWith("inherit",8,true,expect.any(Function));
+ const scroll=container.querySelector<HTMLElement>('.v3-card-panel-scroll')!;
+ const strip=container.querySelector<HTMLElement>('[data-testid="card-evidence-strip"]')!;
+ const dock=container.querySelector<HTMLElement>('.v3-card-composer-slot')!;
+ expect(scroll.contains(strip)).toBe(false);
+ expect(strip.parentElement).toBe(dock);
+ expect(strip.nextElementSibling?.getAttribute("data-testid")).toBe("card-decide-bar");
+ await tab("확인 항목");expect(container.querySelector('[data-testid="card-evidence-strip"]')).toBeNull();
+ await tab("노트");expect(container.querySelector('[data-testid="card-evidence-strip"]')).toBeNull();
+ await tab("세션");expect(container.querySelector('[data-testid="card-evidence-strip"]')).toBeNull();
+ await tab("작업 이력");
+ const empty={...card,items:[]};
+ await act(()=>useCardStore.setState({byId:{inherit:empty},details:{inherit:{...detail,card:empty}}}));
+ expect(container.querySelector('[data-testid="card-evidence-strip"]')).toBeNull();
 });
 it("항목이 있는 카드도 작업 이력부터 연다", async()=>{
  const withItems={...card,items:[item(1,"doing")]};
@@ -58,7 +59,7 @@ it("이정표와 경과를 중간 작업으로 접고 펼친다", async()=>{
  const milestone=(id:string,at:string)=>({id,at,text:id,ask:null,turn:"agent" as const});
  const a=milestone("이전 이정표","2026-10-01T01:00:00Z"),b=milestone("최근 이정표","2026-10-01T02:00:00Z");
  const entry=(id:number,at:string)=>({sessionId:"owner",eventId:id,startedAt:at,at,text:`경과 ${id}`,truncated:false});
- const value={...detail,nowHistory:[a,b],progress:{cardId:card.id,sessionIds:["owner"],bundles:[{milestone:a,entries:[entry(1,a.at)]},{milestone:b,entries:[entry(2,b.at)]}]}};
+ const value={...detail,comments:[...detail.comments!,{...detail.comments![0],id:"after-work",createdAt:"2026-10-01T03:00:00Z"}],nowHistory:[a,b],progress:{cardId:card.id,sessionIds:["owner"],bundles:[{milestone:a,entries:[entry(1,a.at)]},{milestone:b,entries:[entry(2,b.at)]}]}};
  useCardStore.setState({byId:{inherit:card},details:{inherit:value}});
  await render();
  expect(container.querySelectorAll('.pas-rt-notes-toggle')).toHaveLength(1);

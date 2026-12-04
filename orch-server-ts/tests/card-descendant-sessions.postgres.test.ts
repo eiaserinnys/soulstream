@@ -41,6 +41,11 @@ it("returns descendants separately, stops at other cards and terminates cycles",
     expect(detail.sessions.map((s: { sessionId: string }) => s.sessionId)).toEqual(["root", "member"]);
     expect(detail.descendantSessions.map((s: { sessionId: string; callerSessionId: string }) => [s.sessionId, s.callerSessionId])).toEqual([["child", "member"], ["grandchild", "child"]]);
     expect(detail.descendantSessions[0]).toMatchObject({ cardId: null, agentName: "이름", agentPortraitUrl: "/portrait", modelPreset: "preset" });
+    const descendant = await app.inject("/api/cards/a/messages?sessionId=grandchild");
+    expect(descendant.statusCode).toBe(200);
+    expect(descendant.json()).toMatchObject({ sessionId: "grandchild" });
+    const unrelated = await app.inject("/api/cards/a/messages?sessionId=other-child");
+    expect(unrelated.statusCode).toBe(422);
   } finally { await app.close(); }
 });
 

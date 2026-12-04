@@ -37,7 +37,7 @@ it('shows that no session has started when a card has none',async()=>{
 });
 it("returns from the opened phone chat through the title-row close button",async()=>{const back=vi.fn();await mount(true,back,true);const workspace=host.querySelector('[data-testid="v3-card-workspace"]');const button=host.querySelector<HTMLButtonElement>('[aria-label="채팅 닫기"]');expect(button).not.toBeNull();expect(button!.parentElement).toBe(host.querySelector('.v3-chat-session-title')!.parentElement);expect(button!.parentElement!.querySelector('.v3-chat-status')).toBeNull();await act(()=>button!.click());expect(back).toHaveBeenCalledOnce();expect(host.querySelector('[data-testid="v3-card-workspace"]')).toBe(workspace);});
 it("returns from phone chat through the title-row close button without closing the card",async()=>{const back=vi.fn();await act(()=>root.render(<CardWorkspace cardList={list} cardId={detail.card.id} sampleDetail={detail as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={()=>{}} mobileMode onCloseChat={back} mobileTab="chat" initialSessionId={reviewSession.agentSessionId} activeSession={reviewSession} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}}/>));const workspace=host.querySelector('[data-testid="v3-card-workspace"]');const button=host.querySelector<HTMLButtonElement>('[aria-label="채팅 닫기"]');expect(button).not.toBeNull();expect(button!.parentElement).toBe(host.querySelector('.v3-chat-session-title')!.parentElement);expect(button!.parentElement!.querySelector('.v3-chat-status')).toBeNull();await act(()=>button!.click());expect(back).toHaveBeenCalledOnce();expect(host.querySelector('[data-testid="v3-card-workspace"]')).toBe(workspace);});
-it("keeps the wide chat header unchanged",async()=>{await mount(false,vi.fn());expect(host.querySelector('[aria-label="채팅 닫기"]')).toBeNull();});
+it("shows the wide chat close button",async()=>{await act(()=>root.render(<CardWorkspace cardList={list} cardId={detail.card.id} sampleDetail={detail as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={()=>{}} mobileMode={false} mobileTab="chat" initialSessionId={reviewSession.agentSessionId} activeSession={reviewSession} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}}/>));expect(host.querySelector('[aria-label="채팅 닫기"]')).not.toBeNull();});
 
 it('replaces the card detail with files and restores it when closed', async () => {
  const {reviewSessionFiles}=await import('./components-review-fixtures');
@@ -65,7 +65,9 @@ it('replaces the card detail with files and restores it when closed', async () =
  vi.unstubAllGlobals();
 });
 
-it('shows the card list beside the detail and swaps it for a drawer button when the session column opens', async () => {
+it('keeps the card list beside the detail when the session column opens at wide width', async () => {
+ const width=Object.getOwnPropertyDescriptor(document.documentElement,'clientWidth');
+ Object.defineProperty(document.documentElement,'clientWidth',{configurable:true,value:1440});
  vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(min-width: 820px)',media:query,addEventListener(){},removeEventListener(){}}));
  const cardList={cards:[detail.card],unreadIds:new Set<string>(),selectedCardId:detail.card.id,onOpenCard:()=>{},onMarkSeen:()=>{},onMarkAllSeen:()=>{}};
  const render=(props:object)=><CardWorkspace cardId={detail.card.id} cardList={cardList} sampleDetail={detail as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={()=>{}} mobileMode={false} mobileTab="today" activeSession={undefined} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}} {...props}/>;
@@ -74,8 +76,9 @@ it('shows the card list beside the detail and swaps it for a drawer button when 
  expect(host.querySelector('[data-card-list-toggle]')).toBeNull();
  await act(async()=>root.render(render({cardList,initialSessionId:reviewSession.agentSessionId,activeSession:reviewSession})));
  expect(host.querySelector('[data-testid="v3-card-session-chat"]')).not.toBeNull();
- expect(host.querySelector('[data-testid="v3-card-rail"]')).toBeNull();
- expect(host.querySelector('[data-card-list-toggle]')).not.toBeNull();
+ expect(host.querySelector('[data-testid="v3-card-rail"]')).not.toBeNull();
+ expect(host.querySelector('[data-card-list-toggle]')).toBeNull();
+ if(width)Object.defineProperty(document.documentElement,'clientWidth',width);else delete (document.documentElement as any).clientWidth;
  vi.unstubAllGlobals();
 });
 

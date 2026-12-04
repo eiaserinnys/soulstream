@@ -35,13 +35,26 @@ def item(item_id, title, display="reported", evidence=()):
 
 
 def image(label):
-    return {"type": "image", "url": "/image-viewer-screen.png", "label": label}
+    return {"type": "image", "url": "/image-viewer-screen.png", "label": label, "posterUrl": None, "durationMs": None}
+
+
+def attachment(label, mime, poster=None):
+    identifier = label.replace(" ", "-")
+    url = f"/api/attachments/{identifier}/content?context_type=card&context_id=desk-2120"
+    return {"type": "link", "label": label, "attachment_id": identifier, "read_context": {"type": "card", "id": "desk-2120"},
+            "descriptor": {"attachment_id": identifier, "name": label, "mime_type": mime, "byte_size": 1441, "checksum_sha256": None,
+                           "width": None, "height": None, "preview_kind": "info", "preview_mime_type": None},
+            "url": url, "originalUrl": url, "previewUrl": None, "posterUrl": poster, "durationMs": 59400 if mime.startswith("video/") else None}
 
 
 ITEMS = [
     item(1, "알림 말풍선이 어느 폭에서도 대화창을 가리지 않습니다", evidence=[image("1440 PAS 화면")]),
     item(2, "작업대 왼쪽 목록이 번호, 상태, 제목, 현재 상황, 노드와 모델을 세 줄로 보여 줍니다", evidence=[image("작업대 목록")]),
     item(3, "상세 머리 아래의 현재 상황 칸이 없습니다", "confirmed", [image("카드 상세")]),
+    item(4, "영상과 파일을 확인합니다", evidence=[attachment("영상 하나.mp4", "video/mp4", "/image-viewer-screen.png"),
+         attachment("영상 둘.mp4", "video/mp4", "/icon-512.png"), image("추가 화면 하나"), image("추가 화면 둘"),
+         {"type": "link", "url": "https://example.com", "label": "관련 링크", "posterUrl": None, "durationMs": None}, attachment("결과.txt", "text/plain"),
+         attachment("포스터 실패.mp4", "video/mp4", "/api/attachments/poster-failure/content")]),
 ]
 
 
@@ -135,6 +148,12 @@ class DeskFake(CardsFake):
         path = url.path
         if not path.startswith(("/api/", "/cogito/")):
             return route.continue_()
+        if path == "/api/attachments/poster-failure/content":
+            return route.fulfill(body=b"not an image", content_type="image/png")
+        if path.startswith("/api/attachments/") and path.endswith(("/content", "/playback")):
+            if "결과.txt" in path:
+                return route.fulfill(body="확인한 결과", content_type="text/plain")
+            return route.fulfill(body=(ROOT / "orch-server-ts/tests/fixtures/attachments/sample-clip.mp4").read_bytes(), content_type="video/mp4")
         if path == "/api/agent-portraits":
             return route.fulfill(json={"portraits": [{"agent_id": AGENT_ID, "sha256": "0" * 64, "mime": "image/png",
                                                      "byte_size": len(PORTRAIT), "updated_at": ago(1),

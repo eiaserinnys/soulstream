@@ -460,6 +460,33 @@ describe("SessionDataHostClient", () => {
     );
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+  it("keeps event payload timestamps as strings while reviving the row's own date", async () => {
+    const payload = {
+      metadata_type: "persistent_generation",
+      value: {
+        bootstrap: {
+          started_at: "2026-10-05T12:00:00.000Z",
+          completed_at: "2026-10-05T12:02:00.000Z",
+        },
+        first_call: { measured_at: "2026-10-05T12:01:00.000Z" },
+      },
+    };
+    const event = {
+      id: 1, session_id: "session-a", event_type: "metadata", payload,
+      searchable_text: "", created_at: "2026-10-05T12:03:00.000Z",
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([event]), { status: 200 })));
+    const client = new SessionDataHostClient({
+      orch: { baseUrl: "http://orchestrator.test", headers: {} }, logger,
+    });
+
+    const [row] = await client.readEvents("session-a", 0, 10);
+
+    expect(row?.payload).toEqual(payload);
+    expect(row?.created_at).toEqual(new Date(event.created_at));
+    expect(row?.created_at).toBeInstanceOf(Date);
+  });
+
   describe("persisted session metadata", () => {
     // `sessions.metadata` is persisted JSON. Task hydration and the metadata
     // extractors read its timestamps as the strings they were written as, so the

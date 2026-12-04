@@ -248,6 +248,10 @@
   "namedBoard": "{{title}} 看板",
   "toggleItem": "{{action}} 第 {{number, number}} 项",
   "toggleConfirmed": "{{action}} {{count, number}} 个已确认项",
+  "evidenceCount": "证据 {{count, number}}项",
+  "evidenceImages": "图片 {{count, number}}",
+  "evidenceVideos": "视频 {{count, number}}",
+  "evidenceLinks": "链接 {{count, number}}",
   "evidenceConfirmed": "已确认 {{count, number}} 项",
   "savedStartError": "已保存，但无法启动：{{error}}",
   "itemTarget": "对象：第 {{number, number}} 项 {{title}}",
@@ -385,5 +389,6 @@
     "archived": "归档与已处理"
   },
   "intermediateWorkCount": "中间工作 {{count}}项",
+  "earlierWorkCount": "之前的工作 {{count}}项",
   "openNamedSession": "打开{{name}}的会话"
 }

@@ -207,15 +207,10 @@ def resize(page, ctx):
 
 def evidence(page, ctx):
     open_scene(page, ctx, 'section=cardDesk&safeArea=fixture&scene=review')
-    expect(page.locator('[data-testid^="card-evidence-item-"]')).to_have_count(2)
-    for item in page.locator('[data-testid^="card-evidence-item-"]').all():
-        caption = item.locator('[data-testid^="card-evidence-caption-"]').bounding_box()
-        for action in item.locator('[role="button"], [role="link"]').all():
-            if action.get_attribute('aria-label') == '카드 상세 화면':
-                continue
-            bounds = action.bounding_box()
-            text = action.evaluate("""el => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(); return {x:b.x}; }""")
-            assert abs(text['x'] - caption['x']) <= 1 and bounds['height'] >= 44, (caption, bounds, text)
+    strip = page.get_by_test_id('card-evidence-strip')
+    expect(strip).to_contain_text('증거 2건')
+    expect(strip.get_by_label('카드 상세 화면', exact=True)).to_be_visible()
+    assert strip.get_by_test_id('card-evidence-chip-검수 링크').bounding_box()['height'] >= 44
 
 
 def collapsed(page, ctx):

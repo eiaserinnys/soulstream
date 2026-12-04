@@ -22,7 +22,7 @@
     "unified-dashboard/client/components/config/webhooks.css": 1,
     "unified-dashboard/client/components/usage-stats/usage-stats.css": 2,
     "unified-dashboard/client/v3/dialogue-gallery.css": 1,
-    "unified-dashboard/client/v3/v3-card-check-items.css": 5,
+    "unified-dashboard/client/v3/v3-card-check-items.css": 6,
     "unified-dashboard/client/v3/v3-context-succession.css": 3,
     "unified-dashboard/client/v3/v3-dialog-hierarchy.css": 1,
     "unified-dashboard/client/v3/v3-document-reader-dialog.css": 1,

@@ -255,7 +255,8 @@ test('작업 이력에서 항목 결과와 그림을 보고 확인한다', async
     }),
   };
   const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />);
-  expect(screen.getByTestId('card-evidence-item-8')).toBeTruthy();
+  expect(screen.getByTestId('card-evidence-strip')).toBeTruthy();
+  fireEvent.press(screen.getByLabelText('펼치기'));
   expect(screen.getByLabelText('검수 화면')).toBeTruthy();
   fireEvent.press(screen.getByTestId('settings-segment-card-detail-items'));
   expect(screen.getByText('작업 결과')).toBeTruthy();

@@ -213,7 +213,8 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  const byId=new Map(entries.map(entry=>[entry.id,entry]));
  const model=buildThread(detail?{...detail,card}:{card,reports:[],questions:[],sessions:[]},t);
  const sessions=[...(detail?.sessions??[]),...(detail?.descendantSessions??[])];
- const activeIds=new Set(sessions.filter(session=>session.status==="running").map(session=>`session:${session.sessionId}`));
+ const active=activeSessionTree(sessions,card.assigneeSessionId);
+ const activeIds=new Set(active.filter(({session})=>session.status==="running").map(({session})=>`session:${session.sessionId}`));
  const expandedModel=model.flatMap<(typeof model)[number]>(item=>item.kind==="progress"?item.entries.map(entry=>({...item,id:`${item.id}:${entry.sessionId}:${entry.eventId}`,at:Date.parse(entry.at)||0,entries:[entry]})):item.kind==="comments"?item.comments.map(comment=>({...item,id:`comments:${comment.id}`,at:Date.parse(comment.createdAt)||0,comments:[comment]})):[item]).sort((a,b)=>a.at-b.at);
  const grouped=groupTimelineWork(expandedModel,activeIds);
  const renderItem=(item:typeof expandedModel[number]):(TimelineEntry|SpecialEntry)[]=>{
@@ -233,8 +234,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   const ids=item.kind==="request"?["request"]:item.kind==="comments"?item.comments.map(comment=>comment.id):item.kind==="report"?[item.report.id]:[`q-${item.question.id}`,`a-${item.question.id}`];
   return ids.flatMap(id=>byId.get(id)??[]);
  };
- const result=grouped.flatMap<TimelineEntry|SpecialEntry>(item=>item.kind==="work-group"?[{id:item.id,kind:"special",body:<CardWorkGroup count={item.items.length}>{item.items.flatMap(renderItem).map(entry=><div key={entry.id}>{entry.kind==="special"?entry.body:null}</div>)}</CardWorkGroup>}]:renderItem(item));
- const active=activeSessionTree(sessions,card.assigneeSessionId);
+ const result=grouped.flatMap<TimelineEntry|SpecialEntry>(item=>item.kind==="work-group"?[{id:item.id,kind:"special",body:<CardWorkGroup count={item.items.length} earlier={item.earlier}>{item.items.flatMap(renderItem).map(entry=><div key={entry.id}>{entry.kind==="special"?entry.body:null}</div>)}</CardWorkGroup>}]:renderItem(item));
  if(active.length)result.push({id:"active-sessions",kind:"special",body:<CardSessionTree sessions={active} onOpen={onOpenSessionById}/>});
  return result;
  },[card,detail,commentsOnly,expanded,overflowingPreviews,pending,onAnswer,openImage,openReference,origin,internalLinkClick,detailQuestions,t,onOpenSessionById]);
@@ -259,10 +259,10 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  })}</div><CardImageViewer image={image} attachments={imageAttachments} attachmentStatus={viewerStatuses} returnFocus={imageTrigger.current} onClose={closeImage}/></>;
 }
 
-function CardWorkGroup({count,children}:{count:number;children:ReactNode}) {
+function CardWorkGroup({count,earlier,children}:{count:number;earlier?:boolean;children:ReactNode}) {
  const {t}=useTranslation();
  const [open,setOpen]=useState(false);
- return <div className="pas-rt-notes"><button type="button" className="pas-rt-notes-toggle" aria-expanded={open} onClick={()=>setOpen(value=>!value)}>{t("cards.intermediateWorkCount",{count})}{open?<ChevronUp className="size-4" aria-hidden="true"/>:<ChevronDown className="size-4" aria-hidden="true"/>}</button>{open?<div className="v3-card-work-items">{children}</div>:null}</div>;
+ return <div className="pas-rt-notes"><button type="button" className="pas-rt-notes-toggle" aria-expanded={open} onClick={()=>setOpen(value=>!value)}>{t(earlier?"cards.earlierWorkCount":"cards.intermediateWorkCount",{count})}{open?<ChevronUp className="size-4" aria-hidden="true"/>:<ChevronDown className="size-4" aria-hidden="true"/>}</button>{open?<div className="v3-card-work-items">{children}</div>:null}</div>;
 }
 
 function RequestPreview({markdown,attachments,expanded,overflowing,linkComponent,onImageClick,onOpenAttachment}:{markdown:string;attachments:readonly CardAttachmentReference[];expanded:boolean;overflowing:boolean;linkComponent:MarkdownSourceLink;onImageClick(src:string,alt:string,trigger?:HTMLElement):void;onOpenAttachment(reference:CardAttachmentReference,trigger:HTMLElement):void}) {

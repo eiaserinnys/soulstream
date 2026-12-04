@@ -16,8 +16,8 @@ const childId = "desk-child-session";
 
 const baseItem: Omit<CardCheckItem, "id" | "title"> = { state: "done", result: "결과를 보고했습니다.", evidence: [], caveat: null, rev: 1,
   confirmed: null, fixOpen: 0, reopened: null, from: null, createdAt: at, reportedAt: at, display: "reported" };
-const image = (label: string) => ({ type: "image" as const, url: "/icon-192.png", label });
-const link = (label: string) => ({ type: "link" as const, url: "/components", label });
+const image = (label: string) => ({ type: "image" as const, url: "/icon-192.png", label, posterUrl: null, durationMs: null });
+const link = (label: string) => ({ type: "link" as const, url: "/components", label, posterUrl: null, durationMs: null });
 const evidenceItems: CardCheckItem[] = [
   { ...baseItem, id: 1, title: "상세 머리 아래의 현재 상황 패널이 사라지고 증거가 작업 이력 아래에 모입니다", evidence: [image("상세 화면")] },
   { ...baseItem, id: 2, title: "설계 설명 링크가 함께 보입니다", evidence: [link("설계 설명")] },
@@ -93,22 +93,17 @@ test("work history has no check item list while the items tab keeps its rows", a
   await expect(pane.locator('[data-card-tab-panel="items"] [data-item-id]')).toHaveCount(5);
 });
 
-test("evidence strip shows unconfirmed evidence and folds confirmed evidence", async ({ page }) => {
+test("evidence strip groups all evidence in the dock", async ({ page }) => {
   const pane = await prepare(page, "light", 1440, card("desk-strip", evidenceItems));
   const strip = pane.getByTestId("card-evidence-strip");
-  const cells = strip.locator("[data-evidence-item]");
-  await expect(cells).toHaveCount(2);
-  await expect(cells.nth(0)).toContainText("상세 머리 아래의 현재 상황 패널이");
-  await expect(cells.nth(0).getByRole("button", { name: "상세 화면", exact: true })).toBeVisible();
-  await expect(cells.nth(1)).toContainText("설계 설명 링크가 함께 보입니다");
-  await expect(cells.nth(1).getByRole("link", { name: "설계 설명", exact: true })).toBeVisible();
-  await expect(strip).not.toContainText("증거가 없는 항목");
-  await expect(strip).not.toContainText("요청에서 뺀 항목");
-  const folded = strip.getByRole("button", { name: "확인됨 1건", exact: true });
-  await expect(folded).toHaveAttribute("aria-expanded", "false");
-  await folded.click();
-  await expect(cells).toHaveCount(3);
-  await expect(strip.locator('[data-evidence-item="3"]').getByRole("button", { name: "확인한 화면", exact: true })).toBeVisible();
+  await expect(strip).toContainText("증거 3건");
+  await expect(strip.getByRole("button", { name: "상세 화면", exact: true })).toBeVisible();
+  await expect(strip.getByRole("button", { name: "확인한 화면", exact: true })).toBeVisible();
+  await expect(strip.getByRole("link", { name: /설계 설명/ })).toBeVisible();
+  await expect(strip.getByRole("button", { name: "고칠 점 남기기" })).toHaveCount(0);
+  await expect(pane.locator('.v3-card-panel-scroll [data-testid="card-evidence-strip"]')).toHaveCount(0);
+  await strip.getByRole("button", { name: "접기" }).click();
+  await expect(strip.getByRole("button", { name: "펼치기" })).toBeVisible();
 });
 
 test("a card without evidence has no strip", async ({ page }) => {
@@ -116,10 +111,9 @@ test("a card without evidence has no strip", async ({ page }) => {
   await expect(pane.getByTestId("card-evidence-strip")).toHaveCount(0);
 });
 
-test("evidence strip opens the viewer and targets the item for a fix", async ({ page }) => {
+test("evidence strip opens the viewer and restores focus", async ({ page }) => {
   const pane = await prepare(page, "light", 1440, card("desk-actions", evidenceItems));
-  const cell = pane.getByTestId("card-evidence-strip").locator('[data-evidence-item="1"]');
-  const thumbnail = cell.getByRole("button", { name: "상세 화면", exact: true });
+  const thumbnail = pane.getByTestId("card-evidence-strip").getByRole("button", { name: "상세 화면", exact: true });
   await thumbnail.focus();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog");
@@ -127,9 +121,6 @@ test("evidence strip opens the viewer and targets the item for a fix", async ({ 
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(thumbnail).toBeFocused();
-  await cell.getByRole("button", { name: "고칠 점 남기기", exact: true }).click();
-  await expect(pane.locator(".v3-card-target-notice")).toContainText("대상: 1번 상세 머리 아래의");
-  await expect(pane.getByPlaceholder("커멘트", { exact: true })).toBeFocused();
 });
 
 test("delegation milestone shows the child session portrait, node, model and status", async ({ page }) => {
@@ -149,11 +140,11 @@ for (const theme of themes) for (const width of widths) {
   test(`card detail has no page overflow at ${width} in ${theme}`, async ({ page }) => {
     const pane = await prepare(page, theme, width, card("desk-width", wideItems));
     const strip = pane.getByTestId("card-evidence-strip");
-    await strip.scrollIntoViewIfNeeded();
+    if (width <= 760) await strip.getByRole("button", { name: "펼치기" }).click();
     await expect(pane.locator("[data-delegate-session]")).toBeVisible();
-    await expect.poll(() => strip.locator(".v3-card-evidence-image").first().evaluate(el => (el as HTMLImageElement).complete)).toBe(true);
+    await expect.poll(() => strip.locator(".v3-card-evidence-thumb img").first().evaluate(el => (el as HTMLImageElement).complete)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-    const viewport = strip.locator('[data-slot="scroll-area-viewport"]').first();
+    const viewport = strip.locator(".v3-card-evidence-scroll");
     expect(await viewport.evaluate(el => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
     const frame = (await pane.boundingBox())!, box = (await strip.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(frame.x);

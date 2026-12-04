@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useRef, useState, type KeyboardEventHandler, type AriaAttributes } from "react";
 import {
-  DragHandle, SessionHeaderPill,
+  DragHandle, FrameLoading, SessionHeaderPill,
   useGlassSurface,
   type SessionProviderConnectionStatus, type SessionReviewAcknowledgeResult,
   type SessionSummary, type ChatSessionStoreScope,
@@ -16,10 +16,10 @@ import { List } from "lucide-react";
 /** The folder board's resize handle and session column, shared with card overlays. */
 export function WorkspaceSessionColumn({
   activeSession, chatClassName, chatTestId, resizeClassName, resizeTestId,
-  onResize, onResizeKeyDown, onResizeReset, onClose, chatInputDisabled, fileUploadUrl,
+  onResize, onResizeKeyDown, onResizeReset, onClose, onExpand, chatInputDisabled, fileUploadUrl,
   historyEnabled, sessionStreamActive, sessionConnectionStatus, reconnectSession,
   onAcknowledgedReview,separatorAria,
-  storeScope,onSessionChange,loadDisplaySettings,filesOpen,onToggleFiles,cardSessionCount,cardChat,
+  storeScope,onSessionChange,loadDisplaySettings,filesOpen,onToggleFiles,cardSessionCount,cardChat,loading,inert,
 }: {
   activeSession: SessionSummary | undefined;
   chatClassName: string; chatTestId: string;
@@ -27,6 +27,7 @@ export function WorkspaceSessionColumn({
   onResize(deltaPercent: number): void;
   onResizeKeyDown?: KeyboardEventHandler<HTMLDivElement>; onResizeReset?(): void;
   onClose?(): void;
+  onExpand?(): void;
   chatInputDisabled: boolean; fileUploadUrl?: string;
   historyEnabled: boolean; sessionStreamActive: boolean;
   sessionConnectionStatus: SessionProviderConnectionStatus;
@@ -39,6 +40,7 @@ export function WorkspaceSessionColumn({
   /** 카드 화면에서만 넘긴다. 0이면 세션이 아직 하나도 없는 카드다. */
   cardSessionCount?: number;
   cardChat?: boolean;
+  loading?: boolean; inert?: boolean;
   separatorAria?:Pick<AriaAttributes,"aria-valuenow"|"aria-valuemin"|"aria-valuemax"|"aria-valuetext">;
 }) {
   const { t } = useTranslation();
@@ -61,14 +63,16 @@ export function WorkspaceSessionColumn({
     </div>}
     <section ref={chatSurfaceRef}
       className={`v3-chat-pane ${chatClassName} border border-glass-border glass-strong glass-chrome lg-rim`}
+      inert={inert || undefined}
       data-liquid-glass-webgl={chatWebglActive ? "true" : undefined}
       data-testid={chatTestId} aria-label={t("sessions.sessionChat")}>
       <SessionPanelHeader session={activeSession} streamActive={sessionStreamActive}
-        connectionStatus={sessionConnectionStatus} reconnect={reconnectSession} onClose={onClose} filesOpen={filesOpen} onToggleFiles={onToggleFiles}
+        emptyTitle={loading ? "" : undefined}
+        connectionStatus={sessionConnectionStatus} reconnect={reconnectSession} onClose={onClose} onExpand={onExpand} filesOpen={filesOpen} onToggleFiles={onToggleFiles}
         workDetails={workDetails} hideEmptyStatus={isCardChat}/>
       {activeSession ? <V3SessionReviewBanner session={activeSession} onAcknowledged={onAcknowledgedReview}/> : null}
       <div className="v3-chat-content">
-        {activeSession ? <PersistentSessionChatView sessionId={activeSession.agentSessionId} storeScope={storeScope} onSessionChange={onSessionChange} loadDisplaySettings={loadDisplaySettings} chatInputDisabled={chatInputDisabled} fileUploadUrl={fileUploadUrl} historyEnabled={historyEnabled} presentation={isCardChat?"manuscript":undefined} transcriptFallbackLayout={isCardChat?"fill":undefined} showWorkDetails={isCardChat?showDetails:undefined}/> :
+        {activeSession ? <PersistentSessionChatView sessionId={activeSession.agentSessionId} storeScope={storeScope} onSessionChange={onSessionChange} loadDisplaySettings={loadDisplaySettings} chatInputDisabled={chatInputDisabled} fileUploadUrl={fileUploadUrl} historyEnabled={historyEnabled} presentation={isCardChat?"manuscript":undefined} transcriptFallbackLayout={isCardChat?"fill":undefined} showWorkDetails={isCardChat?showDetails:undefined}/> : loading ? <FrameLoading label={t("ui.chat.loading")}/> :
           <div className="v3-chat-empty"><span className="v3-emoji" aria-hidden="true">💬</span><strong>{isCardChat?t(cardSessionCount===0?"sessions.noStartedSessions":"sessions.chooseSession"):t("sessions.chooseDelegatedSession")}</strong>{!isCardChat?<p>{t("sessions.chatPersistent")}</p>:null}</div>}
       </div>
     </section>

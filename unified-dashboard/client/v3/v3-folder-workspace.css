@@ -495,6 +495,7 @@
 }
 
 .v3-chat-header > .v3-chat-title-row { display: contents; }
+.v3-chat-pane > .v3-chat-header > div.v3-chat-title-row { display: flex; flex-basis: 100%; flex-direction: row; align-items: center; gap: inherit; }
 .v3-chat-title-row > .dashboard-icon-cap { order: 1; }
 
 .v3-chat-header small {

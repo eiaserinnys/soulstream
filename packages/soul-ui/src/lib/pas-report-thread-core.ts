@@ -95,7 +95,7 @@ export interface SnoozeUndo { cardId: string; number: number | null; expiresAt: 
 export type ThreadLoad = "loading" | "ready" | "error";
 export type SendMode = "comment" | "ask" | "answer";
 
-export type TimelineWorkGroup<T> = T | { id: string; kind: "work-group"; items: T[] };
+export type TimelineWorkGroup<T> = T | { id: string; kind: "work-group"; items: T[]; earlier?: boolean };
 export function groupTimelineWork<T extends { id: string; kind: string }>(items: readonly T[], activeIds: ReadonlySet<string>): TimelineWorkGroup<T>[] {
   const result: TimelineWorkGroup<T>[] = [];
   let pending: T[] = [];
@@ -109,7 +109,10 @@ export function groupTimelineWork<T extends { id: string; kind: string }>(items:
     if (item.kind === "milestone" || item.kind === "progress") pending.push(item);
     else { flush(); result.push(item); }
   }
-  flush();
+  if (pending.length >= 5) {
+    result.push({ id: `work:${pending[0].id}`, kind: "work-group", items: pending.slice(0, -3), earlier: true });
+    result.push(...pending.slice(-3));
+  } else result.push(...pending);
   return result;
 }
 

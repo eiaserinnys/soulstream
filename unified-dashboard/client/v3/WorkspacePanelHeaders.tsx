@@ -4,7 +4,7 @@ import {
   useSessionMenu, DashboardIconCap, SessionModelPresetBadge, SessionStoryDisclosure, SessionHeaderPill, getSessionStatusLabel,
   type SessionProviderConnectionStatus, type SessionSummary,
 } from "@seosoyoung/soul-ui";
-import { ArrowLeft, FolderOpen, X } from "lucide-react";
+import { ArrowLeft, FolderOpen, Maximize2, X } from "lucide-react";
 import { FolderTitleEditor } from "./FolderTitleEditor";
 import { SessionStreamStatus } from "./SessionStreamStatus";
 import { sessionPanelTitle } from "./v3-session-panel-model";
@@ -23,10 +23,10 @@ export function FolderPanelHeader({ title, onRename, backLabel, onBack, inline, 
   </header>;
 }
 
-export function SessionPanelHeader({ session, emptyTitle, streamActive, connectionStatus, reconnect, onClose, filesOpen, onToggleFiles, workDetails, hideEmptyStatus }: {
+export function SessionPanelHeader({ session, emptyTitle, streamActive, connectionStatus, reconnect, onClose, onExpand, filesOpen, onToggleFiles, workDetails, hideEmptyStatus }: {
   session: SessionSummary | undefined; emptyTitle?: string;
   streamActive: boolean; connectionStatus: SessionProviderConnectionStatus;
-  reconnect(): void; onClose?(): void; filesOpen?: boolean; onToggleFiles?(): void; workDetails?: ReactNode; hideEmptyStatus?: boolean;
+  reconnect(): void; onClose?(): void; onExpand?(): void; filesOpen?: boolean; onToggleFiles?(): void; workDetails?: ReactNode; hideEmptyStatus?: boolean;
 }) {
   const { t } = useTranslation();
   const openMenu = useSessionMenu();
@@ -34,6 +34,7 @@ export function SessionPanelHeader({ session, emptyTitle, streamActive, connecti
     onContextMenu={event=>{if(session)openMenu(session.agentSessionId,event);}}>
     <div className="v3-chat-title-row">
       <div className="v3-chat-session-title"><strong>{session ? sessionPanelTitle(session, t) : emptyTitle ?? t("sessions.noSelectedSession")}</strong></div>
+      {onExpand ? <DashboardIconCap label={t("sessions.viewFullscreen")} onClick={onExpand}><Maximize2 className="h-4 w-4" aria-hidden="true"/></DashboardIconCap> : null}
       {onClose ? <DashboardIconCap label={t("sessions.closeChat")} onClick={onClose}><X className="h-4 w-4" aria-hidden="true"/></DashboardIconCap> : null}
     </div>
     <SessionModelPresetBadge session={session}/>
