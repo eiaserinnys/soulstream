@@ -9,7 +9,7 @@ from pathlib import Path
 SYSTEM_PREFIXES = ("/dev", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/proc", "/etc")
 HISTORY_COMMANDS = {"log", "show", "reflog", "blame", "rev-list", "cat-file", "for-each-ref", "whatchanged"}
 REMOTE_COMMANDS = {"clone", "fetch", "pull", "ls-remote"}
-NOT_READING = {"ls", "find", "stat", "test", "[", "echo", "printf", "mkdir", "rm", "touch", "git", "cd"}
+NOT_READING = {"ls", "find", "stat", "test", "[", "echo", "printf", "mkdir", "rm", "touch", "git", "cd", "wc", "du", "tree"}
 SEARCHING = {"grep", "egrep", "fgrep", "rg"}
 REDIRECTS = {">", ">>", "&>", ">|"}
 LOCAL_URL = re.compile(r"^[a-z]+://(localhost|127\.|0\.0\.0\.0|\[::1\])")
@@ -193,7 +193,8 @@ class Audit:
                 self.check_outside("Bash", absolute)
             else:
                 absolute = self.resolve(value, cwd)
-            if not is_target and program not in NOT_READING and not value.startswith("-"):
+            if (not is_target and program not in NOT_READING and not value.startswith("-")
+                    and not (program in SEARCHING and any(mark in value for mark in "*?["))):
                 self.open_text(absolute)
 
     def result(self, identifier, content):

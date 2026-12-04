@@ -43,6 +43,13 @@ class AuditTest(unittest.TestCase):
         second = audit_events(lines, ROOT, texts, [], ["outside_access"])
         self.assertEqual(texts, second["opened_texts"])
 
+    def test_search_and_count_globs_do_not_open_texts(self):
+        search = self.audit(use("1", "Bash", command="grep -n x docs/*.md"), result("1", "docs/a.md:3:x"))
+        self.assertEqual([], search["opened_texts"])
+        self.assertEqual(["docs/a.md"], search["surfaced_texts"])
+        count = self.audit(use("2", "Bash", command="wc -l docs/*.md"))
+        self.assertEqual([], count["opened_texts"])
+
     def test_sandbox_and_temporary_paths_are_classified(self):
         own = "/tmp/claude-1000/-home-sandbox-x1-repo/session/tasks/x.output"
         other = "/tmp/claude-1000/-home-sandbox-x2-repo/session/tasks/x.output"
