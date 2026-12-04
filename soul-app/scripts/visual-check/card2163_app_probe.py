@@ -27,7 +27,9 @@ DESK_BACKGROUND = (
     '[data-testid="card-board-lane-heading-on_hold"], '
     '[data-testid="postit-title-desk-review"], [data-testid="postit-activity-chip-desk-review"], '
     '[data-testid="postit-body-desk-review"], [data-testid="postit-body-desk-hold"], '
-    '[data-testid="postit-status-desk-review"] div, '
+    '[data-testid="postit-desk-review-item-summary"] > [aria-label="볼 것 7"], '
+    '[data-testid="postit-status-desk-review"], [data-testid="postit-status-desk-review"] div, '
+    '[data-testid="postit-footer-desk-review"] > button[aria-label="완료"], '
     '[data-testid="postit-complete-desk-review"], [data-testid="postit-complete-desk-review"] div, '
     '[data-testid="postit-footer-desk-review"] button[aria-label$="담당 상세"], '
     '[data-testid="postit-footer-desk-hold"] button[aria-label$="담당 상세"], '
@@ -143,7 +145,7 @@ def earlier_expanded(page, ctx):
     expect(page.get_by_test_id('card-progress-toggle-4')).to_have_attribute('aria-expanded', 'false')
     preview_height(body)
     short = page.get_by_test_id('card-progress-entry-5')
-    expect(short.get_by_text('마지막 경과를 기록했습니다.', exact=True)).to_be_visible()
+    expect(short.get_by_role('paragraph').filter(has_text='마지막 경과를 기록했습니다.')).to_be_visible()
     expect(short.get_by_role('button')).to_have_count(0)
     group.scroll_into_view_if_needed()
 
