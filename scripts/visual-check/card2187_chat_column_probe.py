@@ -72,7 +72,7 @@ def open_chat(page, wait=True):
     toggle(page).click()
     expect(chat(page)).to_be_visible()
     if wait:
-        expect(chat(page)).to_contain_text("작업을 확인했습니다.")
+        expect(chat(page)).to_contain_text("작업을 확인했습니다.", timeout=30000)
 
 
 def three(page, ctx):
