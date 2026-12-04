@@ -126,6 +126,7 @@ def earlier_expanded(page, ctx):
     for item in [pane.get_by_text(f"최근 작업 {i}", exact=True) for i in range(6, 9)] + [pane.locator('[data-session-line="running-grandchild"]')]:
         box = item.bounding_box()
         assert box["y"] + box["height"] <= dock["y"] + 1, (box, dock)
+    short.locator(".pas-rt-progress-body").evaluate("e => e.scrollIntoView({block:'center'})")
     note(ctx, earlierExpanded=True, order=order)
 def settle_progress(page, progress):
     progress.locator("time").scroll_into_view_if_needed()
