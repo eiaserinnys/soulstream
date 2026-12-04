@@ -744,6 +744,7 @@ describe("agent profile backend boundary", () => {
     ["T3 응답 없는 요청을 30초에 중단", "hang"],
   ] as const)("create_agent_session %s", async (_name, mode) => {
     const { source, firstAttempt, attempts } = await createSourceWithOutage(mode);
+    const resolveForNewSession = vi.spyOn(source, "resolveForNewSession");
     const runtime = makeRuntime(queuedIntervention, undefined, [codexAgent]);
     runtime.agentProfileSource = source;
     const client = await createClient(runtime);
@@ -751,8 +752,18 @@ describe("agent profile backend boundary", () => {
     try {
       const started = Date.now();
       const creating = client.callTool({ name: "create_agent_session", arguments: { agent_id: "codex-default", prompt: "hi" } });
+      // Cleanup can close the pending call if a deadline assertion fails.
+      void creating.catch(() => {});
       await firstAttempt;
-      await advanceUntilSettled(creating, { mode });
+      if (mode === "hang") {
+        // Check the server deadline before waiting for the real HTTP response.
+        await vi.advanceTimersByTimeAsync(29_999);
+        expect(resolveForNewSession.mock.settledResults).toHaveLength(0);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(resolveForNewSession.mock.settledResults).toMatchObject([{ type: "rejected" }]);
+      } else {
+        await advanceUntilSettled(creating, { mode });
+      }
       const result = await creating;
       if (mode === "recover") {
         expect(attempts()).toBe(3);
