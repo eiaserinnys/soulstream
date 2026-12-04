@@ -392,5 +392,6 @@
     "archived": "Archived and handled"
   },
   "intermediateWorkCount": "{{count}} intermediate activities",
+  "earlierWorkCount": "{{count}} earlier activities",
   "openNamedSession": "Open {{name}} session"
 }

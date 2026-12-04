@@ -50,3 +50,27 @@ it("keeps an unreachable running session at its creation time and reachable ones
   expect(host.querySelector('.v3-card-active-tree [data-session-line="unreachable"]')).toBeNull();
  } finally { await act(() => root.unmount()); host.remove(); }
 });
+
+it.each([5, 4])("shows the most recent activities in a final group of %i", async count => {
+ (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+ const card = { id: "c", title: "제목", request: "요청", createdAt: "2026-01-01T00:00:00Z", items: [] } as unknown as CardRow;
+ const nowHistory = Array.from({ length: count }, (_, index) => ({ id: `m${index}`, text: `작업 ${index + 1}`, at: `2026-01-01T00:0${index + 1}:00Z` }));
+ const detail = { card, sessions: [], reports: [], questions: [], comments: [], nowHistory } as unknown as CardDetail;
+ const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+ try {
+  await act(() => root.render(<CardTimeline card={card} detail={detail} portraitUrl={null}/>));
+  const toggles = [...host.querySelectorAll("button")].filter(button => button.textContent?.includes("이전 작업"));
+  expect(toggles).toHaveLength(count >= 5 ? 1 : 0);
+  for (const item of nowHistory.slice(count >= 5 ? -3 : 0)) expect(host.textContent).toContain(item.text);
+  if (count >= 5) {
+   const toggle = toggles[0];
+   expect(toggle.textContent).toContain("이전 작업 2건");
+   expect(toggle.getAttribute("aria-expanded")).toBe("false");
+   expect(host.textContent).not.toContain(nowHistory[0].text);
+   await act(() => toggle.click());
+   expect(toggle.getAttribute("aria-expanded")).toBe("true");
+   const rows = [...host.querySelectorAll(".pas-rt-milestone-text")].map(row => row.textContent);
+   expect(rows).toEqual(nowHistory.map(item => item.text));
+  }
+ } finally { await act(() => root.unmount()); host.remove(); }
+});

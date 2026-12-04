@@ -32,7 +32,6 @@ EVIDENCE_OVERLAP = ({"rule": "overlap", "selector": ".v3-card-evidence-strip, .v
                      "why": "대상 밖 기존 영역: 하단 고정 결재 막대에 가려진 증거 단추"})
 ERROR_CONSOLE = ({"rule": "console-error", "selector": "console", "why": "의도한 카드 상세 503 응답"},)
 
-
 def timeline_detail(card):
     value = original_detail(card)
     owner = value["sessions"][0]
@@ -46,10 +45,11 @@ def timeline_detail(card):
     value["descendantSessions"] = [child("running-grandchild", "running-child", "running", "하위 세션의 위임", 0.5)]
     value["nowHistory"] = [{"id": f"now-{i}", "at": ago(hours), "text": text, "ask": None, "turn": "agent"}
                            for i, hours, text in [(1, 19, "첫 번째 중간 작업"), (2, 17, "두 번째 중간 작업"), (3, 15, "세 번째 중간 작업")]]
+    value["nowHistory"] += [{"id": f"recent-{i}", "at": ago(14 - i), "text": f"최근 작업 {i}", "ask": None, "turn": "agent"}
+                            for i in range(1, 6)]
     value["comments"][0]["createdAt"] = ago(21)
     value["reports"][0]["createdAt"] = ago(14)
     return value
-
 
 def card_route(self, route, tail):
     if tail == ["desk-2120", "progress"]:
@@ -60,14 +60,12 @@ def card_route(self, route, tail):
         return route.fulfill(status=503, json={"error": "상세를 불러올 수 없습니다"})
     return original_card(self, route, tail)
 
-
 def opened(page, ctx):
     global mode
     mode = "normal"
     open_dashboard(page, ctx, desk_cards())
     expect(page.locator('[data-session-line="running-grandchild"]')).to_be_visible()
     return detail(page)
-
 
 def inspect_lines(page, selector="[data-session-line]"):
     return page.locator(selector).evaluate_all("""rows => rows.map(row => {
@@ -80,7 +78,6 @@ def inspect_lines(page, selector="[data-session-line]"):
         scrollWidth:row.scrollWidth, clientWidth:row.clientWidth};
     })""")
 
-
 def assert_activity_width(lines):
     for line in lines:
         if line["chipsVisible"]:
@@ -88,16 +85,40 @@ def assert_activity_width(lines):
         else:
             assert line["textWidth"] > 0 and line["scrollWidth"] <= line["clientWidth"], line
 
-
 def folded(page, ctx):
     pane = opened(page, ctx)
     toggle = pane.get_by_role("button", name="중간 작업 5건")
     expect(toggle).to_have_attribute("aria-expanded", "false")
     toggle.scroll_into_view_if_needed()
     expect(pane.get_by_text("첫 번째 중간 작업")).to_have_count(0)
-    note(ctx, lines=inspect_lines(page))
-
-
+    earlier = pane.get_by_role("button", name="이전 작업 2건")
+    expect(earlier).to_have_attribute("aria-expanded", "false")
+    for i in range(1, 6):
+        item = pane.get_by_text(f"최근 작업 {i}", exact=True)
+        expect(item).to_have_count(0) if i < 3 else expect(item).to_be_visible()
+    alignment = pane.evaluate("""pane => [...pane.querySelectorAll('.pas-rt-notes-toggle')].map(el => {
+      const r=el.getBoundingClientRect(), dot=getComputedStyle(el,'::before');
+      const row=el.closest('.v3-card-timeline > div'), box=row.getBoundingClientRect(), rail=getComputedStyle(row,'::before');
+      return {x:r.x, dotX:r.x+parseFloat(dot.left)+parseFloat(dot.width)/2, railX:box.x+parseFloat(rail.insetInlineStart)+parseFloat(rail.borderInlineStartWidth)/2};
+    })""")
+    assert len(alignment) == 2 and abs(alignment[0]["x"] - alignment[1]["x"]) <= 1, alignment
+    assert all(abs(item["dotX"] - item["railX"]) <= 1 for item in alignment), alignment
+    earlier.scroll_into_view_if_needed()
+    note(ctx, lines=inspect_lines(page), toggleAlignment=alignment)
+def earlier_expanded(page, ctx):
+    pane = opened(page, ctx)
+    toggle = pane.get_by_role("button", name="이전 작업 2건")
+    toggle.scroll_into_view_if_needed(); toggle.click()
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    for i in range(1, 6): expect(pane.get_by_text(f"최근 작업 {i}", exact=True)).to_be_visible()
+    order = pane.locator('.pas-rt-milestone-text').all_text_contents()
+    assert [text for text in order if text.startswith("최근 작업 ")] == [f"최근 작업 {i}" for i in range(1, 6)], order
+    pane.locator('.v3-card-panel-scroll').evaluate("el => { el.scrollTop = el.scrollHeight; }")
+    dock = pane.get_by_test_id("card-evidence-strip").bounding_box()
+    for item in [pane.get_by_text(f"최근 작업 {i}", exact=True) for i in range(3, 6)] + [pane.locator('[data-session-line="running-grandchild"]')]:
+        box = item.bounding_box()
+        assert box["y"] + box["height"] <= dock["y"] + 1, (box, dock)
+    note(ctx, earlierExpanded=True, order=order)
 def settle_progress(page, progress):
     progress.scroll_into_view_if_needed()
     expect(progress).to_be_in_viewport(ratio=1)
@@ -106,7 +127,6 @@ def settle_progress(page, progress):
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }""")
     return progress.locator("time").bounding_box()
-
 
 def assert_expanded_progress(progress):
     body = progress.locator("xpath=following-sibling::*[1]")
@@ -127,7 +147,6 @@ def assert_expanded_progress(progress):
     assert geometry["buttonBottom"] <= geometry["bodyTop"] + 1, geometry
     return geometry
 
-
 def expanded(page, ctx):
     pane = opened(page, ctx)
     toggle = pane.get_by_role("button", name="중간 작업 5건")
@@ -143,7 +162,6 @@ def expanded(page, ctx):
     box = settle_progress(page, progress)
     note(ctx, lines=inspect_lines(page), progressTimeBox=box, progressGeometry=geometry)
 
-
 def focus(page, ctx):
     pane = opened(page, ctx)
     toggle = pane.get_by_role("button", name="중간 작업 5건")
@@ -152,7 +170,6 @@ def focus(page, ctx):
     expect(toggle).to_be_focused()
     expect(toggle).to_have_attribute("aria-expanded", "true")
     note(ctx, focused="중간 작업 5건", expanded=True)
-
 
 def keyboard(page, ctx):
     pane = opened(page, ctx)
@@ -166,7 +183,6 @@ def keyboard(page, ctx):
     expect(detail(page)).to_have_count(0)
     note(ctx, next=active, escape="카드 상세 닫힘")
 
-
 def narrow(page, ctx):
     pane = opened(page, ctx)
     pane.get_by_role("button", name="중간 작업 5건").scroll_into_view_if_needed()
@@ -175,7 +191,6 @@ def narrow(page, ctx):
     assert_activity_width(lines)
     assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
     note(ctx, lines=lines)
-
 
 def error(page, ctx):
     global mode
@@ -189,13 +204,11 @@ def error(page, ctx):
     note(ctx, error=detail(page).get_by_role("alert").inner_text())
     mode = "normal"
 
-
 def retry(page, ctx):
     error(page, ctx)
     detail(page).get_by_role("alert").get_by_role("button").click()
     expect(page.locator('[data-session-line="running-grandchild"]')).to_be_visible()
     note(ctx, retry="카드 상세 재조회 성공")
-
 
 def resizing(page, ctx):
     pane = opened(page, ctx)
@@ -264,13 +277,11 @@ RHYTHM = r"""() => {
  return rows;
 }"""
 
-
 def assert_chips_visible_in_full(lines):
     for row in lines:
         for key in ("node", "model"):
             chip = row[key]
             assert chip is None or chip["scroll"] <= chip["client"], ("세션 칩 말줄임", row["id"], key, chip)
-
 
 def measured(page, ctx):
     pane = opened(page, ctx)
@@ -325,7 +336,6 @@ def measured(page, ctx):
     note(ctx, **data, hover={"before": before, "after": after})
     assert_chips_visible_in_full(data["lines"])
 
-
 def selection(page, ctx):
     pane = opened(page, ctx)
     pane.get_by_role("button", name="중간 작업 5건").click()
@@ -375,7 +385,6 @@ def selection(page, ctx):
     assert progress.get_attribute("aria-expanded") == "false"
     note(ctx, otherSelectionTimeClick=True, otherSelectionEnter=True, selected=selected, bodySelected=body_selected, collapsedAfterPreviewDrag=True, expandedAfterBodyDrag=True, collapsedAfterTimeClick=True, singleClickSelection="", doubleClickSelection="")
 
-
 def inline_keyboard(page, ctx):
     pane = opened(page, ctx)
     toggle = pane.get_by_role("button", name="중간 작업 5건")
@@ -396,7 +405,6 @@ def inline_keyboard(page, ctx):
     expect(detail(page)).to_have_count(0)
     note(ctx, toggleFocus=True, toggleEnter=True, progressFocus=True, progressEnter=True, progressSpace=True, escape="카드 상세 닫힘")
 
-
 def progress_link(page, ctx):
     pane = opened(page, ctx)
     pane.get_by_role("button", name="중간 작업 5건").click()
@@ -415,7 +423,6 @@ def progress_link(page, ctx):
     popup.close()
     note(ctx, opened="https://example.com/card2163", expanded=True, linkInsideButton=False)
 
-
 def wide(page, ctx):
     pane = opened(page, ctx)
     pane.get_by_role("button", name="중간 작업 5건").click()
@@ -427,7 +434,6 @@ def wide(page, ctx):
     assert_activity_width(activity_widths)
     note(ctx, lines=lines, activityWidths=activity_widths)
     assert_chips_visible_in_full(lines)
-
 
 def click_session(page, ctx):
     pane = opened(page, ctx)
@@ -461,13 +467,17 @@ def click_session(page, ctx):
     expect(detail(page)).to_be_visible()
     note(ctx, cardVisible=True, session="running-child", returned=ctx["width"] < 640)
 
-
 def error_spacing(page, ctx):
     error(page, ctx)
     data = detail(page).get_by_role("alert").evaluate("""e => {const button=e.querySelector('button').getBoundingClientRect();const r=document.createRange();r.selectNodeContents(e.firstChild);const text=r.getBoundingClientRect();return {gap:button.left-text.right,center:Math.abs((button.top+button.bottom-text.top-text.bottom)/2),token:parseFloat(getComputedStyle(e).gap)};}""")
     assert data["gap"] >= data["token"] - 1 and data["center"] <= 1, data
     note(ctx, **data)
-
+def capture_end(fn):
+    def run(page, ctx):
+        result = fn(page, ctx)
+        detail(page).locator('.v3-card-panel-scroll').evaluate("el => { el.scrollTop = el.scrollHeight; }")
+        return result
+    return run
 
 def scenario(probe):
     fixtures.detail_of = timeline_detail
@@ -477,6 +487,7 @@ def scenario(probe):
     probe.base_url = probe.base_url or base
     probe.context_options(locale="ko-KR", timezone_id="Asia/Seoul", reduced_motion="reduce")
     for name, fn, widths in [("folded", folded, [1440, 390, 360]), ("expanded", expanded, [1440]),
+                             ("earlier-expanded", earlier_expanded, [1440]),
                              ("op14-focus", focus, [1440]), ("op15-keyboard", keyboard, [1440]),
                              ("op16-narrow", narrow, [360]), ("op17-error", error, [1440]), ("op17-retry", retry, [1440]),
                              ("op18-resize", resizing, [1440]), ("detail-loading", detail_loading, [1440, 390]),
@@ -485,4 +496,5 @@ def scenario(probe):
                              ("progress-link", progress_link, [1440, 390]),
                              ("wide", wide, [1440, 1920]), ("click-session", click_session, [1440, 390]),
                              ("error-spacing", error_spacing, [1440, 390])]:
+        if name in ("expanded", "op14-focus", "op18-resize", "measure", "selection", "progress-link", "wide"): fn = capture_end(fn)
         probe.state(name, fn, widths=widths, themes=["light", "dark"], allow=COVERED + EXISTING + EVIDENCE_OVERLAP + (ERROR_CONSOLE if name in ("op17-error", "op17-retry", "error-spacing") else ()))
