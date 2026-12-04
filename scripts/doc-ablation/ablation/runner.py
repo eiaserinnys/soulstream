@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from .audit import audit_transcript
-from .common import clean_environment, isolated_home, write_json
+from .common import clean_environment, write_json
 from .workspace import build, local_git
 
 AGENT_FLAGS = [
@@ -24,10 +24,13 @@ def task_prompt(task, prereg):
 
 def run_agent(settings, prompt, workspace, home, folder):
     """Run one headless agent; returns (exit code, timed out)."""
-    isolated_home(home, ".claude/.credentials.json", settings["credentials"])
+    # The CLI replaces the credential file on token refresh and locks its folder, so it gets the real folder:
+    # a link inside the isolated HOME would be overwritten and the original left with a stale token.
+    environment = dict(clean_environment(home),
+                       CLAUDE_SECURESTORAGE_CONFIG_DIR=str(Path(settings["credentials"]).parent))
     command = [settings["agent_bin"], *AGENT_FLAGS, "--model", settings["model"]]
     with open(folder / "transcript.jsonl", "wb") as output, open(folder / "stderr.log", "wb") as errors:
-        process = subprocess.Popen(command, cwd=workspace, env=clean_environment(home), stdin=subprocess.PIPE,
+        process = subprocess.Popen(command, cwd=workspace, env=environment, stdin=subprocess.PIPE,
                                    stdout=output, stderr=errors, start_new_session=True)
         try:
             process.communicate(prompt.encode(), timeout=settings["time_limit_seconds"])

@@ -13,11 +13,18 @@ python3 $A calibrate --task <과제> --eval-ref HEAD --out <폴더>        # 모
 python3 $A smoke  --eval-ref HEAD --out <폴더> --model <실행 모델>     # 자격, 격리, 기록, 감사 확인
 python3 $A matrix --eval-ref HEAD --out <결과> --model <실행 모델> --detach
 python3 $A wait   --out <결과>                                          # 0 끝, 3 도는 중, 1 실패
-python3 $A grade  --out <결과> --judge-model <판정 모델>
+python3 $A grade  --out <결과> --judge-model <판정 모델> --detach
+python3 $A wait   --out <결과> --stage grade                            # 종료 코드는 위와 같다
 python3 $A report --out <결과>                                          # scorecard.json, scorecard.md, prune-list.txt
 ```
 
 한 복제만 돌릴 때는 `run`, 작업 공간만 만들 때는 `build`, 기록을 다시 감사할 때는 `audit --attempt <결과>/runs/<키>/attempt-1`을 쓴다. 자격 파일 위치는 `--credentials`, `--codex-auth`, 실행 파일은 `--agent-bin`, `--judge-bin`으로 바꾼다.
+
+`matrix`와 `grade`는 길어서 `--detach`로 떼어 돌리고 `wait`로 기다린다. 로그와 PID는 결과 폴더에 남고, 병렬 수는 `--concurrency`로 정한다. `grade`를 다시 부르면 채점한 복제는 건너뛴다.
+
+## 자격
+
+실행 에이전트의 격리 HOME에는 자격 파일을 복사하지도 링크하지도 않는다. `--credentials`로 준 `.credentials.json`이 든 폴더를 `CLAUDE_SECURESTORAGE_CONFIG_DIR`로 에이전트 실행 환경에만 넘겨, 토큰 갱신과 저장 잠금이 원본 자리에서 일어나게 한다. 판정 쪽은 격리한 `CODEX_HOME`에 `auth.json`을 링크한다.
 
 `<결과>/private/key.json`은 블라인드 ID와 실행의 대응이다.
 

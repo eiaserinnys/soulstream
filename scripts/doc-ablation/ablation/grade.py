@@ -4,8 +4,10 @@ import random
 import re
 import secrets
 import shutil
+import threading
 from pathlib import Path
 
+from .background import detach, new_state, run_stage, state_path
 from .common import clean_environment, cli_version, load_task, read_json, write_json
 from .judge import judge_change
 from .workspace import install, restore_file, run_logged, test_files
@@ -118,23 +120,33 @@ def blind_markers(out, runs, record):
     return markers
 
 
-def grade(out, judge_bin, judge_model, codex_auth):
+def grading_plan(out):
+    """All runs, those still to grade, and those that cannot be graded because the agent run failed."""
+    runs = [read_json(path) for path in sorted((out / "runs").glob("*/run.json"))]
+    grades_path = out / "private" / "grades.json"
+    grades = read_json(grades_path) if grades_path.is_file() else {}
+    pending = [run for run in runs if run["status"] != "failed" and run["key"] not in grades]
+    return runs, pending, sorted(run["key"] for run in runs if run["status"] == "failed")
+
+
+def grade(out, judge_bin, judge_model, codex_auth, concurrency):
     out = Path(out).resolve()
     matrix = read_json(out / "matrix.json")
     prereg = read_json(out / "prereg.json")
     repo = matrix["settings"]["repo"]
     write_json(out / "judge.json", {"model": judge_model, "version": cli_version(judge_bin)})
-    runs = [read_json(path) for path in sorted((out / "runs").glob("*/run.json"))]
+    runs, pending, ungraded = grading_plan(out)
     grades_path = out / "private" / "grades.json"
     key_path = out / "private" / "key.json"
     grades = read_json(grades_path) if grades_path.is_file() else {}
     key = read_json(key_path) if key_path.is_file() else {}
-    pending = [run for run in runs if run["status"] != "failed" and run["key"] not in grades]
-    random.SystemRandom().shuffle(pending)
-    for index, run in enumerate(pending, 1):
+    writing = threading.Lock()
+
+    def one(run):
         blind = secrets.token_hex(8)
-        key[blind] = run["key"]
-        write_json(key_path, key)
+        with writing:
+            key[blind] = run["key"]
+            write_json(key_path, key)
         task = load_task(matrix["config_dir"], run["task"])
         folder = out / "runs" / run["key"] / run["final"]
         record = read_json(folder / "build.json")
@@ -143,13 +155,25 @@ def grade(out, judge_bin, judge_model, codex_auth):
         markers = blind_markers(out, runs, record) + [task["base"], task["merge"]]
         patch = (folder / "result.patch").read_text(encoding="utf-8")
         verdict = judge_change(judge_bin, judge_model, codex_auth, task, prereg, patch, markers, destination)
-        grades[run["key"]] = {
-            "blind_id": blind, "automatic": automatic, "judge": verdict,
-            "total": automatic["total"] + sum(verdict["items"].values()),
-        }
-        write_json(grades_path, grades)
-        print(f"graded {index}/{len(pending)}: {blind}", flush=True)
-    failed = [run["key"] for run in runs if run["status"] == "failed"]
-    if failed:
-        print(f"not graded because the agent run failed: {', '.join(sorted(failed))}")
-    return 1 if failed else 0
+        with writing:
+            grades[run["key"]] = {
+                "blind_id": blind, "automatic": automatic, "judge": verdict,
+                "total": automatic["total"] + sum(verdict["items"].values()),
+            }
+            write_json(grades_path, grades)
+        print(f"graded {blind}", flush=True)
+
+    if ungraded:
+        print(f"not graded because the agent run failed: {', '.join(ungraded)}", flush=True)
+    random.SystemRandom().shuffle(pending)
+    state = new_state(len(pending))
+    state["failed"] = len(ungraded)
+    return run_stage(out, "grade", state, pending, one, concurrency)
+
+
+def grade_detached(out, judge_bin, judge_model, codex_auth, concurrency):
+    out = Path(out).resolve()
+    _, pending, _ = grading_plan(out)
+    write_json(state_path(out, "grade"), new_state(len(pending)))
+    return detach(out, "grade", ["grade", "--out", out, "--judge-model", judge_model, "--judge-bin", judge_bin,
+                                 "--codex-auth", codex_auth, "--concurrency", concurrency])

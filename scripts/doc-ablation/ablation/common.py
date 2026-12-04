@@ -82,6 +82,14 @@ def isolated_home(home, relative_link, credentials):
     link.symlink_to(credentials)
 
 
+def claude_credentials(path):
+    """The agent CLI finds its credential store by folder, so only the real file under its own name works."""
+    path = Path(path).expanduser().resolve()
+    if path.name != ".credentials.json" or not path.is_file():
+        raise HarnessError(f"--credentials must be a regular file named .credentials.json: {path}")
+    return path
+
+
 def reset_directory(path):
     """Empty and recreate an output folder this harness owns."""
     path = Path(path).resolve()

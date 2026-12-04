@@ -8,10 +8,11 @@ sys.dont_write_bytecode = True
 
 from ablation import matrix  # noqa: E402
 from ablation.audit import audit_transcript  # noqa: E402
+from ablation.background import STAGES, WAIT_LIMIT, wait  # noqa: E402
 from ablation.calibrate import calibrate  # noqa: E402
 from ablation.common import (HARNESS_DIR, HarnessError, load_prereg, load_task, read_json,  # noqa: E402
                              reset_directory)
-from ablation.grade import grade  # noqa: E402
+from ablation.grade import grade, grade_detached  # noqa: E402
 from ablation.report import report  # noqa: E402
 from ablation.runner import run_replicate  # noqa: E402
 from ablation.workspace import build_to  # noqa: E402
@@ -54,7 +55,8 @@ def parser():
     worker.add_argument("--concurrency", type=int, default=2)
     waiting = add("wait", help="exit 0 done, 3 running, 1 failed")
     waiting.add_argument("--out", required=True)
-    waiting.add_argument("--timeout", type=float, default=matrix.WAIT_LIMIT)
+    waiting.add_argument("--stage", choices=sorted(STAGES), default="matrix")
+    waiting.add_argument("--timeout", type=float, default=WAIT_LIMIT)
     smoke = add("smoke", evaluation, agent, help="check credentials, isolation, transcript and audit")
     smoke.add_argument("--task")
     audited = add("audit", help="audit a transcript again")
@@ -64,6 +66,8 @@ def parser():
     graded.add_argument("--judge-model", required=True, help="a model from a different vendor than the agent")
     graded.add_argument("--judge-bin", default="codex")
     graded.add_argument("--codex-auth", default=str(Path.home() / ".codex" / "auth.json"))
+    graded.add_argument("--concurrency", type=int, default=2)
+    graded.add_argument("--detach", action="store_true")
     reported = add("report", help="write the scorecard and the prune list")
     reported.add_argument("--out", required=True)
     calibrated = add("calibrate", evaluation, help="check the task and tests without a model")
@@ -87,11 +91,11 @@ def execute(args):
         return 1 if result["status"] == "failed" else 0
     if args.command == "matrix":
         out = matrix.prepare(args)
-        return matrix.detach(out, args.concurrency) if args.detach else matrix.execute(out, args.concurrency)
+        return (matrix.execute_detached if args.detach else matrix.execute)(out, args.concurrency)
     if args.command == "matrix-worker":
         return matrix.execute(args.out, args.concurrency)
     if args.command == "wait":
-        return matrix.wait(args.out, args.timeout)
+        return wait(args.out, args.stage, args.timeout)
     if args.command == "smoke":
         return matrix.smoke(args)
     if args.command == "audit":
@@ -103,7 +107,8 @@ def execute(args):
             print(f"{name}: {found[name]}")
         return 0
     if args.command == "grade":
-        return grade(args.out, args.judge_bin, args.judge_model, args.codex_auth)
+        start = grade_detached if args.detach else grade
+        return start(args.out, args.judge_bin, args.judge_model, args.codex_auth, args.concurrency)
     if args.command == "report":
         return report(args.out)
     return calibrate(args.repo, args.eval_ref, args.config_dir, args.task, args.out)

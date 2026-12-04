@@ -70,16 +70,20 @@ Path("NOTES.md").write_text("memo: condition notes\n")
 base = os.popen("git rev-parse HEAD").read().strip()
 Path("pkg/src/stamp.txt").write_text("built from " + base + "\n")
 assert "ANTHROPIC_API_KEY" not in os.environ
-assert Path(os.environ["HOME"], ".claude/.credentials.json").is_symlink()
+assert os.environ["CLAUDE_SECURESTORAGE_CONFIG_DIR"] == STORE
+assert not os.path.lexists(os.path.join(os.environ["HOME"], ".claude/.credentials.json"))
 emit({"type": "result", "subtype": "success", "is_error": False})
 '''
 
 FAKE_JUDGE = r'''
-import json, os, sys
+import json, os, sys, time
 from pathlib import Path
 if "--version" in sys.argv:
     print("fake-judge 1.0"); sys.exit(0)
 prompt = sys.stdin.read()
+deadline = time.time() + 60
+while HOLD and not Path(RELEASE).exists() and time.time() < deadline:
+    time.sleep(0.05)
 with open(CAPTURE, "a") as handle:
     handle.write(json.dumps({"argv": sys.argv[1:], "prompt": prompt, "files": os.listdir(".")}) + "\n")
 assert Path(os.environ["CODEX_HOME"], "auth.json").is_symlink()
@@ -103,18 +107,22 @@ def write(root, files):
 
 
 class Fixture:
-    def __init__(self, hold=False):
+    def __init__(self, hold=False, hold_judge=False):
         self.temp = tempfile.TemporaryDirectory(prefix="ablation-test-")
         self.root = Path(self.temp.name).resolve()
         self.repo = self.root / "repo"
         self.config = self.root / "config"
         self.capture = self.root / "judge.jsonl"
         self.release = self.root / "release"
-        self.credentials = self.root / "credentials.json"
+        self.release_judge = self.root / "release-judge"
+        self.credentials = self.root / "claude-store" / ".credentials.json"
+        self.credentials.parent.mkdir()
         self.credentials.write_text("{}")
         self.vitest = self._script("vitest.py", FAKE_VITEST)
-        self.agent = self._script("agent", FAKE_AGENT, RELEASE=str(self.release), HOLD=hold)
-        self.judge = self._script("judge", FAKE_JUDGE, CAPTURE=str(self.capture))
+        self.agent = self._script("agent", FAKE_AGENT, RELEASE=str(self.release), HOLD=hold,
+                                  STORE=str(self.credentials.parent))
+        self.judge = self._script("judge", FAKE_JUDGE, CAPTURE=str(self.capture), HOLD=hold_judge,
+                                  RELEASE=str(self.release_judge))
         self._repository()
         self._config()
 
@@ -190,7 +198,8 @@ class Fixture:
 
 class FixtureCase(unittest.TestCase):
     hold = False
+    hold_judge = False
 
     def setUp(self):
-        self.fx = Fixture(hold=self.hold)
+        self.fx = Fixture(hold=self.hold, hold_judge=self.hold_judge)
         self.addCleanup(self.fx.close)
