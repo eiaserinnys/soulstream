@@ -386,5 +386,7 @@
   "rail": {
     "title": "카드 목록",
     "archived": "보관 및 처리됨"
-  }
+  },
+  "intermediateWorkCount": "중간 작업 {{count}}건",
+  "openNamedSession": "{{name}} 세션 열기"
 }

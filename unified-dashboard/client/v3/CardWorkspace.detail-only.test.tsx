@@ -6,6 +6,7 @@ import { useDashboardStore } from '@seosoyoung/soul-ui/stores/dashboard-store';
 import { CardWorkspace } from './CardWorkspace';
 import { createChatSessionStore } from '@seosoyoung/soul-ui';
 import { useSessionFilesTurn } from './use-session-files-turn';
+import { orchestratorSessionProvider } from '../providers';
 import { reviewDetail, reviewFolders, reviewSession } from './components-review-fixtures';
 vi.mock('./useCardSessionPages',async original=>({...await original<any>(),useCardSessionPages:()=>({sessions:[reviewSession],loading:false})}));
 vi.mock('@seosoyoung/soul-ui/cards/CardSessionVirtualList',()=>({CardSessionVirtualList:({data,itemContent}:any)=><div>{data.map((row:any,i:number)=><div key={i}>{itemContent(i,row)}</div>)}</div>}));
@@ -14,12 +15,27 @@ vi.mock('./PersistentSessionChatView',()=>({PersistentSessionChatView:()=> <div>
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 let host:HTMLDivElement,root:Root;
 const list={cards:[reviewDetail.card],unreadIds:new Set<string>(),selectedCardId:reviewDetail.card.id,onOpenCard:()=>{},onMarkSeen:()=>{},onMarkAllSeen:()=>{}};
-const detail={...reviewDetail,card:{...reviewDetail.card,assigneeKind:'session' as const,assigneeSessionId:reviewSession.agentSessionId},sessions:[{sessionId:reviewSession.agentSessionId}]};
+const detail={...reviewDetail,card:{...reviewDetail.card,assigneeKind:'session' as const,assigneeSessionId:reviewSession.agentSessionId},sessions:[{...reviewSession,sessionId:reviewSession.agentSessionId,cardId:reviewDetail.card.id,callerSessionId:null}]};
 beforeEach(()=>{useDashboardStore.getState().setActiveSession('pas');host=document.createElement('div');host.className='v3-shell';document.body.append(host);root=createRoot(host);});
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.restoreAllMocks();});
-async function mount(mobileMode=false,onCloseChat?:()=>void){const state=useDashboardStore.getState();const select=vi.fn((session:any)=>{state.setActiveSessionSummary(session);state.setActiveSession(session.agentSessionId);});await act(()=>root.render(<CardWorkspace cardList={list} cardId={detail.card.id} sampleDetail={detail as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={select} mobileMode={mobileMode} onCloseChat={onCloseChat} mobileTab="chat" activeSession={undefined} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}}/>));return select;}
+async function mount(mobileMode=false,onCloseChat?:()=>void,opened=false){const state=useDashboardStore.getState();const select=vi.fn((session:any)=>{state.setActiveSessionSummary(session);state.setActiveSession(session.agentSessionId);});await act(()=>root.render(<CardWorkspace cardList={list} cardId={detail.card.id} sampleDetail={detail as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={select} mobileMode={mobileMode} onCloseChat={onCloseChat} mobileTab="chat" initialSessionId={opened?reviewSession.agentSessionId:undefined} activeSession={opened?reviewSession:undefined} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}}/>));return select;}
 it('renders the overlay and linked-session detail before a session opens',async()=>{const select=await mount();expect(host.querySelector('[data-placement="overlay"]')).not.toBeNull();expect(host.querySelector('.v3-card-workspace-pair > [data-testid="v3-card-workspace-left-divider"]')).not.toBeNull();expect(host.querySelector('[data-testid="card-detail"]')).not.toBeNull();expect(host.querySelector('[data-testid="v3-card-session-chat"]')).toBeNull();expect([...host.querySelectorAll('[role="tab"]')].map(e=>e.textContent?.replace(/\d/g,'').trim())).toEqual(['작업 이력','확인 항목','세션','노트']);expect(host.querySelector('[data-card-section="sessions"]')).not.toBeNull();expect(select).not.toHaveBeenCalled();});
 
+it('opens a timeline session in the persistent workspace by resolving its id',async()=>{
+ const fetch=vi.spyOn(orchestratorSessionProvider,'fetchSessions').mockResolvedValue({sessions:[reviewSession]} as any);
+ const select=await mount();
+ await act(async()=>{host.querySelector<HTMLButtonElement>(`[data-session-line="${reviewSession.agentSessionId}"]`)!.click();await Promise.resolve();});
+ expect(fetch).toHaveBeenCalledWith({sessionIds:[reviewSession.agentSessionId]});
+ expect(select).toHaveBeenCalledWith(reviewSession,undefined);
+});
+
+it('shows that no session has started when a card has none',async()=>{
+ const empty={...reviewDetail,card:{...reviewDetail.card,assigneeKind:null,assigneeSessionId:null},sessions:[]};
+ await act(()=>root.render(<CardWorkspace cardList={list} cardId={empty.card.id} sampleDetail={empty as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={()=>{}} mobileMode={false} mobileTab="chat" activeSession={undefined} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}}/>));
+ expect(host.querySelector('[data-testid="card-detail"]')).not.toBeNull();
+ expect(host.querySelector('[data-testid="v3-card-session-chat"]')).toBeNull();
+});
+it("returns from the opened phone chat through the title-row close button",async()=>{const back=vi.fn();await mount(true,back,true);const workspace=host.querySelector('[data-testid="v3-card-workspace"]');const button=host.querySelector<HTMLButtonElement>('[aria-label="채팅 닫기"]');expect(button).not.toBeNull();expect(button!.parentElement).toBe(host.querySelector('.v3-chat-session-title')!.parentElement);expect(button!.parentElement!.querySelector('.v3-chat-status')).toBeNull();await act(()=>button!.click());expect(back).toHaveBeenCalledOnce();expect(host.querySelector('[data-testid="v3-card-workspace"]')).toBe(workspace);});
 it("returns from phone chat through the title-row close button without closing the card",async()=>{const back=vi.fn();await act(()=>root.render(<CardWorkspace cardList={list} cardId={detail.card.id} sampleDetail={detail as any} folders={reviewFolders} onClose={()=>{}} onOpenSession={()=>{}} mobileMode onCloseChat={back} mobileTab="chat" initialSessionId={reviewSession.agentSessionId} activeSession={reviewSession} chatInputDisabled historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}}/>));const workspace=host.querySelector('[data-testid="v3-card-workspace"]');const button=host.querySelector<HTMLButtonElement>('[aria-label="채팅 닫기"]');expect(button).not.toBeNull();expect(button!.parentElement).toBe(host.querySelector('.v3-chat-session-title')!.parentElement);expect(button!.parentElement!.querySelector('.v3-chat-status')).toBeNull();await act(()=>button!.click());expect(back).toHaveBeenCalledOnce();expect(host.querySelector('[data-testid="v3-card-workspace"]')).toBe(workspace);});
 it("keeps the wide chat header unchanged",async()=>{await mount(false,vi.fn());expect(host.querySelector('[aria-label="채팅 닫기"]')).toBeNull();});
 

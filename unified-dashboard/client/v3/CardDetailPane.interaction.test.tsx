@@ -54,16 +54,17 @@ it("항목이 있는 카드도 작업 이력부터 연다", async()=>{
  await render();
  expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("작업 이력");
 });
-it("이정표 아래 경과는 최근 묶음만 열고 예전 묶음도 펼칠 수 있다", async()=>{
+it("이정표와 경과를 중간 작업으로 접고 펼친다", async()=>{
  const milestone=(id:string,at:string)=>({id,at,text:id,ask:null,turn:"agent" as const});
  const a=milestone("이전 이정표","2026-10-01T01:00:00Z"),b=milestone("최근 이정표","2026-10-01T02:00:00Z");
  const entry=(id:number,at:string)=>({sessionId:"owner",eventId:id,startedAt:at,at,text:`경과 ${id}`,truncated:false});
  const value={...detail,nowHistory:[a,b],progress:{cardId:card.id,sessionIds:["owner"],bundles:[{milestone:a,entries:[entry(1,a.at)]},{milestone:b,entries:[entry(2,b.at)]}]}};
  useCardStore.setState({byId:{inherit:card},details:{inherit:value}});
  await render();
- const groups=[...container.querySelectorAll<HTMLButtonElement>('[data-card-progress-toggle]')];
- expect(groups).toHaveLength(2);expect(groups[0].getAttribute('aria-expanded')).toBe('false');expect(groups[1].getAttribute('aria-expanded')).toBe('true');
- await act(()=>groups[0].click());expect(groups[0].getAttribute('aria-expanded')).toBe('true');
+ expect(container.querySelectorAll('.pas-rt-notes-toggle')).toHaveLength(1);
+ const group=[...container.querySelectorAll<HTMLButtonElement>('.pas-rt-notes-toggle')].find(button=>button.textContent?.includes("중간 작업"))!;
+ expect(group.getAttribute('aria-expanded')).toBe('false');
+ await act(()=>group.click());expect(group.getAttribute('aria-expanded')).toBe('true');expect(container.textContent).toContain('경과 1');
 });
 it("preserves the comments scroll on unrelated card updates and follows a new comment",async()=>{
  await render();

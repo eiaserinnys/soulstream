@@ -3,7 +3,11 @@ import { create } from "zustand";
 import { retainEqualValue } from "../lib/structural-sharing";
 import { cardRequest, cardPath, cardMutationKey, confirmCardItem, fetchCards, type CardTranslate } from "./card-api";
 import type { CardComment, CardDetail, CardRow } from "./card-types";
+import { toSessionSummary } from "../shared/mappers";
+import type { SessionCreatedStreamEvent, SessionUpdatedStreamEvent } from "../shared/stream-events";
 import type { CardProgress } from "../lib/pas-report-thread-core";
+const openCards=new Map<string,number>();
+const sessionRefreshTimers=new Map<string,ReturnType<typeof setTimeout>>();
 let globalLists=0;
 const pendingListUpdates=new Map<string,number>();
 const staleCards=new Map<string,number>();
@@ -29,6 +33,9 @@ interface CardState {
   confirmItem(id:string,itemId:number,confirmed:boolean,t?:CardTranslate):Promise<CardRow>;
   addComment(id: string, body: string, idempotencyKey: string, itemId?:number, questionId?: string,t?:CardTranslate): Promise<CardComment>;
   create(body: object,t?:CardTranslate): Promise<CardRow>;
+  watchCard(id: string): () => void;
+  handleSessionUpdated(event: SessionUpdatedStreamEvent): void;
+  handleSessionCreated(event: SessionCreatedStreamEvent): void;
   handleCardUpdated(event: {cardId: string; folderId: string}): Promise<CardDetail | undefined>;
   registerGlobalList(): () => void;
   reconcileGlobalList(cards: readonly CardRow[], options?: { startedUpdateSeq?: number; scopeRevision?: number }): void;
@@ -169,6 +176,35 @@ export const useCardStore = create<CardState>((set,get) => ({
     get().markLocalChange(result.card.id);
     return result.card;
   },
+  watchCard(id) {
+    openCards.set(id,(openCards.get(id)??0)+1);
+    return ()=>{const count=(openCards.get(id)??1)-1;if(count)openCards.set(id,count);else openCards.delete(id);};
+  },
+  handleSessionUpdated(event) {
+    if(event.status===undefined&&event.last_activity===undefined)return;
+    set(state=>{
+      let details=state.details;
+      for(const [id,detail] of Object.entries(state.details)) {
+        const update=(sessions:typeof detail.sessions)=>retainEqualValue(sessions,sessions.map(session=>session.sessionId===event.agent_session_id
+          ? {...session,...(event.status===undefined?{}:{status:event.status}),...(event.last_activity===undefined?{}:{lastActivity:event.last_activity})} : session));
+        const sessions=update(detail.sessions),descendantSessions=detail.descendantSessions&&update(detail.descendantSessions);
+        if(sessions===detail.sessions&&descendantSessions===detail.descendantSessions)continue;
+        if(details===state.details)details={...details};
+        details[id]={...detail,sessions,...(descendantSessions?{descendantSessions}:{})};
+      }
+      return details===state.details?state:{details};
+    });
+  },
+  handleSessionCreated(event) {
+    const session=toSessionSummary(event.session as unknown as Record<string,unknown>);
+    if(!session.callerSessionId)return;
+    for(const [id,detail] of Object.entries(get().details)) {
+      const sessions=[...detail.sessions,...(detail.descendantSessions??[])];
+      if(!openCards.has(id))continue;
+      if(!sessions.some(item=>item.sessionId===session.callerSessionId)||sessions.some(item=>item.sessionId===session.agentSessionId)||sessionRefreshTimers.has(id))continue;
+      sessionRefreshTimers.set(id,setTimeout(()=>{sessionRefreshTimers.delete(id);void get().loadCard(id).catch(()=>undefined);},100));
+    }
+  },
   async handleCardUpdated(event) {
     const revision=++updateSequence;
     globalMembership=null;
@@ -211,5 +247,5 @@ export const useCardStore = create<CardState>((set,get) => ({
     observedReplay=revision;
     for(const id of Object.keys(get().byId))staleCards.set(id,++updateSequence);
   },
-  reset(){resetCardExecutions();pendingListUpdates.clear();staleCards.clear();rowSequences.clear();rowClock=0;globalMembership=null;observedReplay=0;set({byId:{},details:{},errors:{},pendingItemConfirmations:{},folderIds:{},localRevision:0});},
+  reset(){openCards.clear();for(const timer of sessionRefreshTimers.values())clearTimeout(timer);sessionRefreshTimers.clear();resetCardExecutions();pendingListUpdates.clear();staleCards.clear();rowSequences.clear();rowClock=0;globalMembership=null;observedReplay=0;set({byId:{},details:{},errors:{},pendingItemConfirmations:{},folderIds:{},localRevision:0});},
 }));

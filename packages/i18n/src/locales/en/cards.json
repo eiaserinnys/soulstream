@@ -386,5 +386,7 @@
   "rail": {
     "title": "Card list",
     "archived": "Archived and handled"
-  }
+  },
+  "intermediateWorkCount": "{{count}} intermediate activities",
+  "openNamedSession": "Open {{name}} session"
 }
