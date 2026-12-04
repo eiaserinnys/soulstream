@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CardWorkspace } from './CardWorkspace';
 import { reviewDetail, reviewFolders, reviewSession } from './components-review-fixtures';
+import { orchestratorSessionProvider } from '../providers';
 
 const session2={...reviewSession,agentSessionId:'session-two',title:'두 번째 세션'};
 const sessions=[reviewSession,session2];
@@ -13,7 +14,7 @@ vi.mock('@seosoyoung/soul-ui',async original=>({...await original<any>(),useAuth
 vi.mock('./PersistentSessionChatView',()=>({PersistentSessionChatView:({sessionId}:any)=><div data-session={sessionId}><textarea /></div>}));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 let host:HTMLDivElement,root:Root;
-const details=[reviewSession.agentSessionId,session2.agentSessionId,null].map((id,i)=>({...reviewDetail,card:{...reviewDetail.card,id:`card-${i}`,title:`카드 ${i}`,assigneeKind:'session' as const,assigneeSessionId:id},sessions:id?[{sessionId:id}]:[]}));
+const details=[reviewSession.agentSessionId,session2.agentSessionId,null].map((id,i)=>({...reviewDetail,card:{...reviewDetail.card,id:`card-${i}`,title:`카드 ${i}`,assigneeKind:'session' as const,assigneeSessionId:id},sessions:id?[{...sessions[i],sessionId:id,cardId:`card-${i}`,callerSessionId:null}]:[]}));
 let close:ReturnType<typeof vi.fn>;
 function Harness({onExpandSession}:{onExpandSession?:(session:typeof reviewSession)=>void}={}){
  const [index,setIndex]=useState(0);
@@ -27,8 +28,9 @@ const chat=()=>host.querySelector('[data-testid="v3-card-session-chat"]');
 async function click(selector:string){expect(button(selector)).toBeTruthy();await act(async()=>button(selector).click());}
 async function open(){await click('[data-card-chat-toggle]');}
 beforeEach(async()=>{width(1440);vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(min-width: 820px)',media:query,addEventListener(){},removeEventListener(){}}));window.localStorage.clear();close=vi.fn();host=document.createElement('div');host.className='v3-shell';document.body.append(host);root=createRoot(host);await act(async()=>root.render(<Harness/>));});
-afterEach(()=>{act(()=>root.unmount());host.remove();vi.unstubAllGlobals();});
+afterEach(()=>{act(()=>root.unmount());host.remove();vi.unstubAllGlobals();vi.restoreAllMocks();});
 it('keeps the list and opens the chat when a session is selected',async()=>{await act(async()=>{[...host.querySelectorAll<HTMLButtonElement>('[role=tab]')].find(item=>item.textContent?.includes('세션'))!.click();});await act(async()=>{const row=host.querySelector<HTMLButtonElement>('[data-card-section="sessions"] [data-session-id] .v3-run-open');expect(row).toBeTruthy();row!.click();});expect(host.querySelector('[data-testid="v3-card-rail"]')).not.toBeNull();expect(chat()).not.toBeNull();});
+it('opens a timeline session in the third column',async()=>{vi.spyOn(orchestratorSessionProvider,'fetchSessions').mockResolvedValue({sessions:[reviewSession]} as any);await act(async()=>{button(`[data-session-line="${reviewSession.agentSessionId}"]`).click();await Promise.resolve();});expect(host.querySelector('[data-testid="v3-card-rail"]')).not.toBeNull();expect(chat()?.querySelector(`[data-session="${reviewSession.agentSessionId}"]`)).not.toBeNull();});
 it('closes only chat and reopens the same session',async()=>{await open();expect(chat()?.querySelector(`[data-session="${reviewSession.agentSessionId}"]`)).not.toBeNull();await click('[aria-label="채팅 닫기"]');expect(chat()).toBeNull();expect(host.querySelector('[data-card-chat-toggle]')).not.toBeNull();await open();expect(chat()?.querySelector(`[data-session="${reviewSession.agentSessionId}"]`)).not.toBeNull();});
 it('closes the chat before the workspace on Escape',async()=>{await open();await act(async()=>chat()!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));expect(chat()).toBeNull();expect(close).not.toHaveBeenCalled();await act(async()=>host.querySelector('[data-testid="v3-card-workspace"]')!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));expect(close).toHaveBeenCalledOnce();});
 it('offers the assigned session before selection and no toggle without an assignee',async()=>{expect(host.querySelector('[data-card-chat-toggle]')).not.toBeNull();await open();expect(chat()?.querySelector(`[data-session="${reviewSession.agentSessionId}"]`)).not.toBeNull();await click('[data-choice="2"]');expect(chat()).toBeNull();expect(host.querySelector('[data-card-chat-toggle]')).toBeNull();});

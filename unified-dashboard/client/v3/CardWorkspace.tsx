@@ -8,7 +8,7 @@ import type { CardEscapeLayer } from "./CardDecideState";
 import { WorkspaceSessionColumn } from "./WorkspaceSessionColumn";
 import { attentionCardIds, nextAttentionCardId } from "@seosoyoung/soul-ui/cards/card-rail-groups";
 import { CardRail, CardRailDrawer, CardRailToggle, focusCardRail, useCardRailColumnFits, type CardListControl } from "./CardRail";
-import { useDashboardStore } from "@seosoyoung/soul-ui";
+import { DashboardIconCap, useDashboardStore, type SessionSummary } from "@seosoyoung/soul-ui";
 import { orchestratorSessionProvider } from "../providers";
 import { resolveSessionForOpen } from "./v3-session-workspace";
 import { EdgeResizer } from "./EdgeResizer";
@@ -16,7 +16,6 @@ import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { cardWorkspaceLayout, cardWorkspaceLayoutForKey, resizeCardWorkspace, cardRailWidth, cardSheetBounds, cardSheetWidth, CARD_LIST_KEY_STEP, CARD_RAIL_MIN_WIDTH, CARD_RAIL_MAX_WIDTH, CARD_DETAIL_MIN_WIDTH, type CardWorkspaceLayout } from "./card-workspace-layout";
 import { readV3CardWorkspaceLayout, writeV3CardWorkspaceLayout, readV3CardRailWidth, writeV3CardRailWidth, readV3CardSheetWidth, writeV3CardSheetWidth } from "./v3-session-panel-width";
 import { V3_PANEL_GAP_PX } from "./v3-layout-metrics";
-import { DashboardIconCap, type SessionSummary } from "@seosoyoung/soul-ui";
 import { MessageSquare } from "lucide-react";
 import { CARD_CHAT_COVER_BELOW, CARD_CHAT_DEFAULT_WIDTH, useCardChatColumn } from "./useCardChatColumn";
 
