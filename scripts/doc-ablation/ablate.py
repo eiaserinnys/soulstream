@@ -70,6 +70,8 @@ def parser():
     graded.add_argument("--detach", action="store_true")
     reported = add("report", help="write the scorecard and the prune list")
     reported.add_argument("--out", required=True)
+    reported.add_argument("--reaudit", action="store_true", help="recalculate every attempt from its transcript")
+    reported.add_argument("--dest", help="write report files to this folder")
     calibrated = add("calibrate", evaluation, help="check the task and tests without a model")
     calibrated.add_argument("--task", required=True)
     return top
@@ -102,7 +104,7 @@ def execute(args):
         folder = Path(args.attempt)
         found = audit_transcript(folder / "transcript.jsonl", read_json(folder / "build.json"),
                                  load_prereg(args.config_dir))
-        for name in ("system_prompt_texts", "opened_texts", "outside_access", "git_history", "network_fetch",
+        for name in ("system_prompt_texts", "opened_texts", "surfaced_texts", "outside_access", "temporary_paths", "git_history", "network_fetch",
                      "leaked"):
             print(f"{name}: {found[name]}")
         return 0
@@ -110,7 +112,7 @@ def execute(args):
         start = grade_detached if args.detach else grade
         return start(args.out, args.judge_bin, args.judge_model, args.codex_auth, args.concurrency)
     if args.command == "report":
-        return report(args.out)
+        return report(args.out, args.reaudit, args.dest)
     return calibrate(args.repo, args.eval_ref, args.config_dir, args.task, args.out)
 
 

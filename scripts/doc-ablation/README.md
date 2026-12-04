@@ -22,6 +22,10 @@ python3 $A report --out <결과>                                          # scor
 
 `matrix`와 `grade`는 길어서 `--detach`로 떼어 돌리고 `wait`로 기다린다. 로그와 PID는 결과 폴더에 남고, 병렬 수는 `--concurrency`로 정한다. `grade`를 다시 부르면 채점한 복제는 건너뛴다.
 
+세션 샌드박스에서 `--detach`로 시작한 실행은 세션이 끝나면 함께 종료된다. 완료될 때까지 같은 세션에서 `wait`를 반복한다.
+
+기존 실행 기록을 수정하지 않고 모든 시도를 다시 감사해 별도 폴더에 점수표를 쓰려면 `python3 $A report --out <결과> --reaudit --dest <보고 폴더>`를 쓴다.
+
 ## 자격
 
 실행 에이전트의 격리 HOME에는 자격 파일을 복사하지도 링크하지도 않는다. `--credentials`로 준 `.credentials.json`이 든 폴더를 `CLAUDE_SECURESTORAGE_CONFIG_DIR`로 에이전트 실행 환경에만 넘겨, 토큰 갱신과 저장 잠금이 원본 자리에서 일어나게 한다. 판정 쪽은 격리한 `CODEX_HOME`에 `auth.json`을 링크한다.
