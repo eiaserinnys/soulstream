@@ -27,7 +27,7 @@ export function NodeBadge({ nodeId, className }: NodeBadgeProps) {
       className={cn("text-xs px-1 py-0", className)}
       style={{ backgroundColor: bg, color }}
     >
-      {nodeId}
+      <span className="truncate">{nodeId}</span>
     </Badge>
   );
 }

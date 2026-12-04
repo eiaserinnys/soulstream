@@ -69,7 +69,7 @@ test('전체 목록 조회 실패에서 기존 새로고침 동작으로 다시 
   const listCards = jest.fn().mockRejectedValueOnce(new Error('일시적인 조회 실패')).mockResolvedValue({ cards: [running] });
   const screen = render(<PersistentSessionTaskList api={{ listCards } as any} onOpenCard={jest.fn()} />);
 
-  await waitFor(() => expect(screen.getByText('일시적인 조회 실패')).toBeTruthy());
+  await waitFor(() => expect(screen.getByText('작업 목록을 불러오지 못했습니다.')).toBeTruthy());
   const tokens = renderHook(() => useTokens()).result.current;
   expect(StyleSheet.flatten(screen.getByTestId('persistent-task-list-error-state').props.style)).toMatchObject({
     paddingVertical: tokens.foundation.pageInset,

@@ -7,7 +7,8 @@ import {CardExecutionSettings} from "./CardExecutionSettings";
 import {useLocalDialogueUpload} from "./use-local-dialogue-upload";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type Ref } from "react";
 import { useFileUpload } from "@seosoyoung/soul-ui/hooks/useFileUpload";
-import { CardDecideBar, cardDecideMode } from "./CardDecideBar";
+import { CardDecideBar } from "./CardDecideBar";
+import { cardDecideMode } from "../../../packages/soul-ui/src/cards/card-decide-mode";
 import { useCardComposerFold, useCardDecision, type CardEscapeLayer } from "./CardDecideState";
 import { Button, DashboardIconCap, FrameLoading, StatusChip, useAuth, useAgentPortraitUrlResolver, useDashboardStore, useGlassSurface, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
 import { ArrowLeft, Check, Play, LoaderCircle, RotateCw, ChevronRight } from "lucide-react";
@@ -35,7 +36,7 @@ import { cardDependencyStatus } from "./CardActions";
 import { cardDependencyStopReason } from "../../../packages/wire-schema/src/card_dependency_display";
 const EMPTY_PENDING_CONFIRMATIONS:Readonly<Record<number,boolean>>={};
 export { cardRequestMarkdown } from "./card-request-markdown";
-export type CardDetailPaneProps={cardId:string;folders:readonly CatalogFolder[];onClose():void;onOpenSession(session:SessionSummary,selection?:CardSessionSelection):void;onOpenCard?(cardId:string):void;focus?:string|null;initialSessionId?:string|null;sampleDetail?:CardDetail;sampleExecution?:CardExecutionState;onSampleChange?(update:(current:CardDetail)=>CardDetail):void;escapeRef?:Ref<CardEscapeLayer>;leadingAction?:ReactNode;
+export type CardDetailPaneProps={cardId:string;folders:readonly CatalogFolder[];onClose():void;onOpenSession(session:SessionSummary,selection?:CardSessionSelection):void;onOpenSessionById?(sessionId:string):void;onOpenCard?(cardId:string):void;focus?:string|null;initialSessionId?:string|null;sampleDetail?:CardDetail;sampleExecution?:CardExecutionState;onSampleChange?(update:(current:CardDetail)=>CardDetail):void;escapeRef?:Ref<CardEscapeLayer>;leadingAction?:ReactNode;
  /** 처리를 시작할 때 부른다. 처리 뒤에 넘어갈 카드가 있을 수 있으면 넘어가는 함수를 낸다. */
  planAdvance?(cardId:string):(()=>void)|null};
 export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneProps) {
@@ -105,6 +106,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
  };
  const uploadUrl=nodeId&&card?.assigneeSessionId?`/api/attachments/sessions?nodeId=${encodeURIComponent(nodeId)}`:"";
  const upload=useFileUpload({uploadUrl,sessionId:card?.assigneeSessionId??""});
+ useEffect(()=>sampleDetail?undefined:useCardStore.getState().watchCard(cardId),[cardId,sampleDetail]);
  useEffect(()=>{if(!sampleDetail)void useCardStore.getState().loadCard(cardId,t).catch(()=>undefined);},[cardId,sampleDetail,t]);
  // 되묻기·덧붙이기 대상은 이 카드 상세가 살아 있는 동안만 산다.
  useEffect(()=>()=>clearCardQuestionTarget(questionScope),[questionScope]);
@@ -207,7 +209,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
   }
   await useCardStore.getState().confirmItem(cardId,itemId,confirmed,t);
  };
- if(!card)return error ? <div className="v3-detail-section" role="alert">{error}</div>
+ if(!card)return error ? <div className="v3-detail-section v3-card-detail-error" role="alert">{error}<Button variant="outline" onClick={()=>void useCardStore.getState().loadCard(cardId,t).catch(()=>undefined)}>{t("cards.retry")}</Button></div>
   : <div className="v3-detail-pane v3-card-detail border border-glass-border glass-strong glass-chrome lg-rim"><FrameLoading label={t("cards.loadingCards")}/></div>;
  const decideQuestion=openQuestion?{
   view:cardQuestionDetailView(openQuestion,detail?.comments??[],card.title),
@@ -254,7 +256,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
    {card.dependsOn.length>3?<ScrollArea className="v3-card-dependency-scroll" viewportClassName="v3-card-dependency-viewport">{dependencyList}</ScrollArea>:dependencyList}</section></div>:null}
   <div className="v3-detail-gutter v3-card-tabs"><DetailTabs id={tabId} label={t("cards.viewCard")} panelId={`${tabId}-panel`} variant="card" tabs={tabs} value={tab} onChange={changeTab}/></div>
   {execution && execution.phase!=="pending"?<p role={execution.phase==="error"?"alert":"status"} className="v3-card-error" data-v3-selectable-content="true">{execution.message}</p>:null}
-  {error?<p role="alert" className="v3-card-error" data-v3-selectable-content="true">{error}</p>:null}
+  {error?<div role="alert" className="v3-card-error v3-card-detail-error" data-v3-selectable-content="true">{error}{!detail?<Button variant="outline" onClick={()=>void useCardStore.getState().loadCard(cardId,t).catch(()=>undefined)}>{t("cards.retry")}</Button>:null}</div>:null}
   <div className="v3-detail-scroll v3-card-panel-scroll v3-detail-gutter" data-card-active-tab={tab} ref={scroll} style={dockStyle} role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${tab}`} onScroll={event=>{
    if(tab!=="comments")return;
    const el=event.currentTarget,previous=scrollGeometry.current;
@@ -270,7 +272,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
      <CardCheckItems key={cardId} items={card.items} pendingConfirmations={pendingConfirmations} onConfirmChange={confirmItem} onTargetItem={chooseTargetItem}/>
     </section>
     <section className="v3-detail-section" data-card-tab-panel="comments" hidden={tab!=="comments"}>
-     <CardTimeline key={cardId} card={card} detail={detail} portraitUrl={portrait} userPortraitUrl={user?.picture??""} detailQuestions/>
+     <CardTimeline key={cardId} card={card} detail={detail} portraitUrl={portrait} userPortraitUrl={user?.picture??""} onOpenSessionById={props.onOpenSessionById} detailQuestions/>
     </section>
     <section className="v3-detail-section v3-card-session-history" data-card-section="sessions" data-card-tab-panel="sessions" hidden={tab!=="sessions"}>
      <CardSessionHistory key={`${cardId}:${initialSessionId??""}`} sessionIds={sessionIds} linkedSessions={detail?.sessions} assigneeSessionId={card.assigneeKind==="session"?card.assigneeSessionId:null} initialSessionId={initialSessionId} onOpenSession={onOpenSession}/>

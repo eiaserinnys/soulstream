@@ -47,24 +47,7 @@ test('입구의 0/1/복수와 시작의 마지막 선택 규칙을 구분한다'
   expect(resolvePersistentSessionEntry(sessions, 'removed', true)).toEqual({ kind: 'choose' });
 });
 
-test('보고와 목록 버튼, PAS 탭과 오른쪽 밀기는 각각 정해진 장면으로 이동한다', () => {
-  const store = createPersistentSessionScene();
-  store.getState().open(session('pas-1'));
-  store.getState().setReportAvailability(2, true);
-  store.getState().toggleReports();
-  expect(store.getState().scene).toBe('reports');
-  store.getState().toggleCards();
-  expect(store.getState().scene).toBe('cards');
-  store.getState().toggleReports();
-  store.getState().toggleScene();
-  expect(store.getState().scene).toBe('conversation');
-  store.getState().toggleReports();
-  store.getState().swipe('right');
-  expect(store.getState().scene).toBe('conversation');
-  store.getState().toggleReports();
-  store.getState().toggleReports();
-  expect(store.getState().scene).toBe('conversation');
-});
+
 
 test('PAS 카드 오버레이는 장면을 바꾸지 않고 열고 닫는다', () => {
   const store = createPersistentSessionScene();
@@ -73,14 +56,4 @@ test('PAS 카드 오버레이는 장면을 바꾸지 않고 열고 닫는다', (
   expect(store.getState()).toMatchObject({ scene: 'conversation', selectedCardId: 'card-1' });
   store.getState().closeCard();
   expect(store.getState()).toMatchObject({ scene: 'conversation', selectedCardId: null });
-});
-
-test('보고 카드 상세를 닫으면 reports 장면의 목록으로 돌아온다', () => {
-  const store = createPersistentSessionScene();
-  store.getState().open(session('pas-1'));
-  store.getState().toggleReports();
-  store.getState().selectReportCard('card-531');
-  expect(store.getState()).toMatchObject({ scene: 'reports', selectedCardId: 'card-531' });
-  store.getState().closeCard();
-  expect(store.getState()).toMatchObject({ scene: 'reports', selectedCardId: null });
 });

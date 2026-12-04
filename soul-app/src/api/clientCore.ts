@@ -39,12 +39,17 @@ export class ApiHttpError extends Error {
 export function createApiRequestContext(
   baseUrl: string,
   options: ApiRequestContextOptions = {},
-): ApiRequestContext {
+): ApiRequestContext & { authHeaders: () => Record<string, string> } {
   const base = baseUrl.replace(/\/$/, '');
   const pinnedScope = options.authScope;
   const authPinned = Boolean(pinnedScope)
     || Object.prototype.hasOwnProperty.call(options, 'authToken');
   const pinnedAuthToken = pinnedScope?.jwt ?? options.authToken ?? null;
+
+  function authHeaders(): Record<string, string> {
+    const jwt = authPinned ? pinnedAuthToken : captureAuthScope().jwt;
+    return jwt ? { Authorization: `Bearer ${jwt}` } : {};
+  }
 
   async function authFetch(
     input: string,
@@ -89,7 +94,7 @@ export function createApiRequestContext(
     return res.json() as Promise<T>;
   }
 
-  return { base, authFetch, readJson, requireOk, buildQuery };
+  return { base, authFetch, authHeaders, readJson, requireOk, buildQuery };
 }
 
 function buildQuery(params?: Record<string, unknown>): string {

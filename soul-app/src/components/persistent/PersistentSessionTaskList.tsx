@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { ApiClient } from '../../api/client';
+import type { CardDto } from '../../api/cardTypes';
 import type { CardStatus } from '../../../../packages/wire-schema/generated/typescript/index';
 import { decodeAuthJwt } from '../../auth/jwt-payload';
 import { useCardList } from '../../hooks/useCardList';
@@ -18,11 +19,22 @@ export interface PersistentSessionTaskListProps {
   api: ApiClient | null;
   onOpenCard(cardId: string): void;
   visible?: boolean;
+  unreadIds?: ReadonlySet<string>;
+  tracking?: boolean;
+  onCardsChange?(cards: CardDto[]): void;
+  list?: ReturnType<typeof useCardList>;
   /** 떠 있는 레일 캡슐 뒤로 목록을 잇기 위해 스크롤 내용에 더하는 안쪽 여백. */
   contentInset?: { top?: number; bottom?: number };
 }
 
-export function PersistentSessionTaskList({ api, onOpenCard, visible = true, contentInset }: PersistentSessionTaskListProps) {
+export function PersistentSessionTaskList(props: PersistentSessionTaskListProps) {
+  return props.list ? <TaskListContent {...props} list={props.list} /> : <TaskListWithOwnData {...props} />;
+}
+function TaskListWithOwnData(props: PersistentSessionTaskListProps) {
+  const list = useCardList(props.api, undefined, props.tracking ?? props.visible ?? true);
+  return <TaskListContent {...props} list={list} />;
+}
+function TaskListContent({ api, onOpenCard, visible = true, contentInset, unreadIds, onCardsChange, list }: PersistentSessionTaskListProps & { list: ReturnType<typeof useCardList> }) {
   const { t: translate, i18n } = useTranslation();
   const t = useTokens();
   const serverUrl = useSettingsStore(state => state.serverUrl);
@@ -30,7 +42,8 @@ export function PersistentSessionTaskList({ api, onOpenCard, visible = true, con
   const email = decodeAuthJwt(jwt)?.email;
   const collapsedTaskGroups = useSettingsStore(state => state.getPersistentSessionDevicePreference(serverUrl, email).collapsedTaskGroups);
   const setCollapsedTaskGroups = useSettingsStore(state => state.setPersistentSessionCollapsedTaskGroups);
-  const { cards, loading, error, refresh } = useCardList(api, undefined, visible);
+  const { cards, loading, error, refresh } = list;
+  useEffect(() => { onCardsChange?.(cards); }, [cards, onCardsChange]);
   const groups = useMemo(() => groupPersistentSessionTasks(cards), [cards, i18n.language]);
   const summaryNumberTemplate = useMemo(() => {
     let longest: string | undefined;
@@ -54,7 +67,7 @@ export function PersistentSessionTaskList({ api, onOpenCard, visible = true, con
     <FrameLoading />
   </View>;
   if (error && cards.length === 0) return <View testID="persistent-task-list-error-state" style={{ paddingVertical: t.foundation.pageInset, paddingTop: contentInset?.top, gap: t.uiSpacing.sm, ...hiddenStyle }}>
-    <Text testID="persistent-task-list-error" style={{ ...t.foundation.typography.body, color: t.colors.errorText }}>{error}</Text>
+    <Text testID="persistent-task-list-error" style={{ ...t.foundation.typography.body, color: t.colors.errorText }}>{translate('persistent:tasks.loadError')}</Text>
     <GlassButton variant="paper" accessibilityLabel={translate('app-sessions:taskList.reload')} onPress={refresh}>
       <Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{translate('persistent:retry')}</Text>
     </GlassButton>
@@ -73,7 +86,7 @@ export function PersistentSessionTaskList({ api, onOpenCard, visible = true, con
         onToggle={() => toggleGroup(group.status)} />
       {!collapsedTaskGroups.includes(group.status) ? <View>
         {group.cards.map((card) => <CardRow key={card.id} api={api} card={card} variant="summary"
-          summaryNumberTemplate={summaryNumberTemplate} onOpen={() => onOpenCard(card.id)} />)}
+          summaryNumberTemplate={summaryNumberTemplate} unread={unreadIds?.has(card.id)} onOpen={() => onOpenCard(card.id)} />)}
       </View> : null}
     </View>)}
   </ScrollView>;

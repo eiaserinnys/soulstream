@@ -226,7 +226,7 @@ export function ComponentsReviewPage() {
             <Sample name="CardCheckItems / CardNotes" state="실제 항목 상태 · 확인함 묶음 · 노트 접기">
               <CardCheckItemsSamples/>
             </Sample>
-            <Sample name="CardEvidenceStrip / CardTimelineDelegateMeta" state="작업 이력 · 증거 띠 · 확인됨 묶음 · 위임 이정표"><CardEvidenceSamples/></Sample>
+            <Sample name="CardEvidenceStrip / CardSessionLine" state="작업 이력 · 증거 띠 · 확인됨 묶음 · 세션 줄"><CardEvidenceSamples/></Sample>
             <Sample name="CardDecideBar / CardCommentInput" state="검수 대기 · 실행 중 · 세션 재개 필요 · 그 밖 · 질문 · 부탁 · 미루기 메뉴 · 미뤄 둠 · 되돌리기 줄 · 펼친 입력창"><CardDecideSamples/></Sample>
             <Sample name="CardRail / CardRailDrawer" state="4묶음 · 안 읽음 · 미뤄 둠 · 보류 · 서랍 단추와 서랍"><CardRailSamples/></Sample>
           </section>

@@ -101,6 +101,7 @@ test('커멘트 입력은 ChatComposer이고 업로드 URL을 본문으로 전�
   jest.mocked(DocumentPicker.getDocumentAsync).mockResolvedValue({ canceled: false, assets: [{ uri: 'file://one.png', name: '사진.png', mimeType: 'image/png' }] } as any);
   const api = { getCard: jest.fn().mockResolvedValue(detail), uploadAttachment: jest.fn().mockResolvedValue({ path: '/tmp/사진.png' }), addCardComment: jest.fn().mockResolvedValue({ id: 'saved', body: '본문', authorKind: 'user', createdAt: '' }) };
   const screen = await content(api);
+  fireEvent.press(screen.getByLabelText('지시 적기'));
   expect(screen.UNSAFE_getByType(ChatComposer).props.placeholder).toBe('커멘트');
   const contentRow = screen.getByTestId('chat-composer-content-row');
   expect(StyleSheet.flatten(contentRow.props.style)).toMatchObject({ flexDirection: 'row', flexWrap: 'nowrap' });
@@ -118,6 +119,7 @@ test('커멘트 입력은 ChatComposer이고 업로드 URL을 본문으로 전�
 test('담당 세션이 없으면 첨부 캡은 곧 지원 안내를 연다', async () => {
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const screen = await content({ getCard: jest.fn().mockResolvedValue({ ...detail, card: { ...card, assigneeSessionId: null } }) });
+  fireEvent.press(screen.getByLabelText('지시 적기'));
   fireEvent.press(screen.getByTestId('chat-composer-attach-button'));
   expect(Alert.alert).toHaveBeenCalledWith('곧 지원', expect.any(String));
 });

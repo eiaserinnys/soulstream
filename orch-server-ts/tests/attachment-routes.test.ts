@@ -179,6 +179,7 @@ describe("attachment route harness", () => {
       "POST /api/attachments/sessions/multipart/complete": true,
       "POST /api/attachments/sessions/multipart/abort": true,
       "GET /api/attachments/:attachment_id": true,
+      "GET /api/attachments/:attachment_id/playback": true,
       "GET /api/attachments/:attachment_id/content": true,
       "HEAD /api/attachments/:attachment_id/content": true,
       "POST /api/attachments/sessions": true,

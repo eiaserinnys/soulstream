@@ -1,4 +1,17 @@
 import { createApiClient } from '../client';
+
+test('A1 card media requests a signed playback URL with JSON and bearer authentication', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(new Response(JSON.stringify({ url: 'https://r2.test/signed', expires_at: '2026-12-04T01:00:00Z' }), {
+    status: 200, headers: { 'Content-Type': 'application/json' },
+  }));
+  const api = createApiClient('https://soul.test', { authToken: 'test-jwt' });
+  const result = await api.readAttachmentMedia('asset/1', { type: 'card', id: 'card/1' }, undefined, { name: 'clip.mp4', mimeType: 'video/mp4' });
+  expect(result.uri).toBe('https://r2.test/signed');
+  expect(fetchMock.mock.calls[0][0]).toBe('https://soul.test/api/attachments/asset%2F1/playback?context_type=card&context_id=card%2F1');
+  const headers = new Headers(fetchMock.mock.calls[0][1]?.headers);
+  expect(headers.get('Accept')).toBe('application/json');
+  expect(headers.get('Authorization')).toBe('Bearer test-jwt');
+});
 import { MAX_ATTACHMENT_TEXT_BYTES } from '../../lib/attachment-view';
 
 const BASE = 'https://attachments.test';

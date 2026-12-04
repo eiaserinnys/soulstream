@@ -390,5 +390,7 @@
   "rail": {
     "title": "カード一覧",
     "archived": "保管と処理済み"
-  }
+  },
+  "intermediateWorkCount": "途中の作業 {{count}}件",
+  "openNamedSession": "{{name}}のセッションを開く"
 }

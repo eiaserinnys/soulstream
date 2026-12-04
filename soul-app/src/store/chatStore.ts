@@ -1,8 +1,7 @@
 // Size exception: one Zustand store keeps its atomic state/action transitions together.
 // splitting the remaining single-use transitions would create shallow pass-through modules.
 import { create } from 'zustand';
-import type { ReportSendContext } from '../lib/persistent-report';
-import type { SessionEvent } from '../api/types';
+import type { MessageContextItem, SessionEvent } from '../api/types';
 import type {
   ClaudeRuntimeSchedulesResponse,
   ClaudeRuntimeTasksResponse,
@@ -31,16 +30,15 @@ export interface PendingOptimisticAttachment {
   path: string;
   name?: string;
 }
-export interface PendingOptimisticEvent extends SessionEvent, ReportSendContext {
+export interface PendingOptimisticEvent extends SessionEvent {
   /** 일반 초기 프롬프트 낙관 이벤트는 이 값이 없다. */
   pendingStatus?: PendingOptimisticStatus;
   originalText?: string;
   attachmentItems?: PendingOptimisticAttachment[];
+  contextItems?: MessageContextItem[];
   failureReason?: string;
   /** 입력창을 비운 뒤에도 해당 전송의 사용 로그 결과를 연결한다. */
   usageFlowId?: string | null;
-  /** Local cancellation identity survives the ordinary failed-message retry path. */
-  reportCancellation?: { key: string; updated_at: string };
 }
 
 export type StreamingSlotKind = 'assistant' | 'thinking';

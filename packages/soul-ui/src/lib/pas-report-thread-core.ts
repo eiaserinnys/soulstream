@@ -94,3 +94,46 @@ export interface ProcessedAgenda<A> { agenda: A; label: string }
 export interface SnoozeUndo { cardId: string; number: number | null; expiresAt: number }
 export type ThreadLoad = "loading" | "ready" | "error";
 export type SendMode = "comment" | "ask" | "answer";
+
+export type TimelineWorkGroup<T> = T | { id: string; kind: "work-group"; items: T[] };
+export function groupTimelineWork<T extends { id: string; kind: string }>(items: readonly T[], activeIds: ReadonlySet<string>): TimelineWorkGroup<T>[] {
+  const result: TimelineWorkGroup<T>[] = [];
+  let pending: T[] = [];
+  const flush = () => {
+    if (pending.length === 1) result.push(pending[0]);
+    else if (pending.length > 1) result.push({ id: `work:${pending[0].id}`, kind: "work-group", items: pending });
+    pending = [];
+  };
+  for (const item of items) {
+    if (activeIds.has(item.id)) continue;
+    if (item.kind === "milestone" || item.kind === "progress") pending.push(item);
+    else { flush(); result.push(item); }
+  }
+  flush();
+  return result;
+}
+
+export function activeSessionTree<T extends { sessionId: string; callerSessionId: string | null; status: string }>(sessions: readonly T[], assigneeId: string | null | undefined): { session: T; depth: number }[] {
+  const byId = new Map(sessions.map(session => [session.sessionId, session]));
+  const included = new Set<string>();
+  if (assigneeId && byId.has(assigneeId)) included.add(assigneeId);
+  for (const session of sessions) {
+    if (session.status !== "running") continue;
+    let current: T | undefined = session;
+    const path = new Set<string>();
+    while (current && !path.has(current.sessionId)) {
+      path.add(current.sessionId);
+      if (current.sessionId === assigneeId) { for (const id of path) included.add(id); break; }
+      current = current.callerSessionId ? byId.get(current.callerSessionId) : undefined;
+    }
+  }
+  const result: { session: T; depth: number }[] = [];
+  const visit = (id: string, depth: number) => {
+    const session = byId.get(id);
+    if (!session || !included.has(id)) return;
+    result.push({ session, depth });
+    for (const child of sessions) if (child.callerSessionId === id && child.sessionId !== id) visit(child.sessionId, depth + 1);
+  };
+  if (assigneeId) visit(assigneeId, 0);
+  return result;
+}

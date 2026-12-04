@@ -99,7 +99,7 @@ describe("chat attachment model", () => {
       })],
     });
     expect(attachmentMediaSourceUrl({ ...asset!, previewUrl: null })).toBe(
-      attachmentContentUrl("media-a", sessionContext),
+      "/api/attachments/media-a/playback?context_type=session&context_id=session-a",
     );
 
     const legacy: ChatAttachmentItem = {

@@ -4,14 +4,15 @@ import { useTokens } from '../theme';
 import { withAlphaColor } from './StatusPulseDecoration';
 import { STATUS_DOT_SIZE } from './chat/StatusDot';
 import { CompactTouchTarget } from './CompactTouchTarget';
+import { mixColor } from './chat-ui/chatUiDisplayStyle';
 
-export function StatusChip({ label, color, tint, testID, flush = false, onPress, expanded, accessibilityLabel }: {
-  label: string; color: string; tint: string; testID?: string; flush?: boolean;
+export function StatusChip({ label, color, tint, surface, testID, flush = false, onPress, expanded, accessibilityLabel }: {
+  label: string; color: string; tint: string; surface?: string; testID?: string; flush?: boolean;
   onPress?(): void; expanded?: boolean; accessibilityLabel?: string;
 }) {
   const t = useTokens();
   const chip = <Text testID={onPress ? undefined : testID} numberOfLines={1} selectable={false} style={{ ...t.foundation.typography.meta, color,
-    backgroundColor: withAlphaColor(tint, 0.12), borderRadius: t.foundation.radius.capsule,
+    backgroundColor: surface ? mixColor(tint, surface, 0.12) : withAlphaColor(tint, 0.12), borderRadius: t.foundation.radius.capsule,
     paddingHorizontal: t.uiSpacing.xs, marginRight: flush || onPress ? 0 : t.uiSpacing.xs, fontWeight: '700',
     ...(onPress ? { paddingVertical: t.uiSpacing.xxs - StyleSheet.hairlineWidth, borderWidth: StyleSheet.hairlineWidth, borderColor: expanded ? color : 'transparent' }
       : { paddingVertical: t.uiSpacing.xxs }) }}>

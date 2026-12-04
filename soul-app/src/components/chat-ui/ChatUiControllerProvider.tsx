@@ -5,9 +5,8 @@ import { composeText, initialState, reduce, renderText, type Action, type ChatUi
 import { useOpenContentLink } from '../../hooks/useOpenContentLink';
 import { translate as translateText } from '../../i18n/appI18n';
 import { type ChatUiRichPublication, readChatUiPublication } from './chatUiPublication';
-import type { ReportReplyDraft } from '../../lib/persistent-report';
 
-export type AppendGeneratedText = (sessionId: string, text: string, reportReply?: ReportReplyDraft) =>
+export type AppendGeneratedText = (sessionId: string, text: string) =>
   | { ok: true }
   | { ok: false; reason: 'wrong_session' | 'not_ready' | 'sending' | 'disabled' | 'too_long' };
 type Entry = { state: ChatUiState; expanded: Record<string, boolean>; resetEpoch: number };
@@ -47,9 +46,8 @@ function SessionController({ sessionId, appendGeneratedText, children }: Props) 
     setState(current => current.entries === entries
       ? { ...current, notice: '', noticeLineOpen: false } : current);
   }, [entries]);
-  const appendWithNotice = useCallback<AppendGeneratedText>((targetSessionId, text, reportReply) => {
-    const result = reportReply === undefined ? appendGeneratedText(targetSessionId, text)
-      : appendGeneratedText(targetSessionId, text, reportReply);
+  const appendWithNotice = useCallback<AppendGeneratedText>((targetSessionId, text) => {
+    const result = appendGeneratedText(targetSessionId, text);
     setNotice(result.ok ? '' : result.reason === 'too_long'
       ? translateText('app-chat:chatUi.composerFull') : translateText('ui:chatUi.appendUnavailable'));
     return result;

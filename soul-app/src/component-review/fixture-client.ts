@@ -35,7 +35,6 @@ import { createOwnedAgentsReviewApi } from './ReviewOwnedAgents';
 import { createPersistentFullscreenReviewApi, persistentWeeklyUsageReviewSummary } from './persistent-fullscreen-fixtures';
 import { contentLinkReviewSessionEventsUrl } from './chat-fixtures';
 import { createChatUiFlowReviewApi } from './chat-ui-flow-client';
-import { createPersistentReportReviewApi } from './persistent-report-fixtures';
 import { createUsageStatsReviewApi } from './usage-stats-review-api';
 import { createReviewCardApi } from './ReviewPasCardExpand';
 import { reviewWorkspace } from './session-files-fixtures';
@@ -585,8 +584,7 @@ export function createApiClient(baseUrl = ''): ApiClient {
   }
   if (section === 'persistent') {
     const api = createPersistentFullscreenReviewApi(window.location.search);
-    return new URLSearchParams(window.location.search).get('sample') === 'report'
-      ? createPersistentReportReviewApi(api, window.location.search) : api;
+    return api;
   }
   if (section === 'dialogues' && new URLSearchParams(window.location.search).get('sample') === 'persistent-select') return nativeSettingsApi;
   if (section === 'entryShell') return entryShellApi as unknown as ApiClient;

@@ -38,21 +38,16 @@ card_control_plane_service.ts는 카드 commit 뒤, 스냅샷 조회 전에 pers
 | Host `/api/folders/host/:operation` | `folder_control_plane_host_route.ts` | snake_case 입력을 검증하고 같은 service를 호출한다. `list_child_folders(folder_id:null)`은 최상위를 조회한다. |
 | 폴더 생성·이동·이름·보관·상태 | `folder_project_identity_service.ts`, `folder_project_identity_repository.ts` | 폴더, project page, board subfolder, 감사 작업을 한 트랜잭션에 저장한다. 보관은 숨김이며 내용과 부모 관계를 보존한다. |
 | 부모 mount | `folder_parent_mounts.ts` | identity 트랜잭션에서 부모 page에 자식 page mount를 만든다. 이동하면 옛 mount를 제거하고 새 부모에 생성한다. 최상위에는 mount가 없다. 사용자 작성 하위 블록은 보존한다. |
-| 부모 보드 identity 적용 | `src/board-yjs/board_yjs_service.ts`, `board_yjs_folder_identity.ts` | 이전 부모와 새 부모의 보드 문서를 identity 잠금과 문서 mutation gate 아래에서 갱신한다. 두 부모가 모두 null인 최상위 생성과 수정은 identity 잠금 아래에서 `persist([])`로 저장한다. 최상위로 이동할 때는 이전 부모 보드를 gate 아래에서 제거한다. 문서 mutation gate는 빈 이름 목록을 허용하지 않는다. |
 | 카드 HTTP와 저장 | `src/cards/card_routes.ts`, `card_operations.ts`, `card_control_plane_service.ts`, `control_plane/card_mutation_core.ts` | `/api/cards`와 `/:id`의 상태·이동·대기열·확인 항목·상황판·노트 경로. `cards.folder_id`가 소속이며 `folder_operations`가 감사 정본이다. request는 생성 후 고정, brief는 수정 가능, 보고는 추가만 한다. 사용자 확인은 `POST /api/cards/:id/items/:itemId/confirm`으로 카드 version 없이 저장하고 담당 세션을 깨우지 않는다. 비페이지 `GET /api/cards`는 listCards의 order=status_changed로 status_changed_at, id 내림차순을 주고, 페이지 목록은 상태 묶음 순서 안에서 status_changed_at 내림차순이며 커서 시각도 같은 칸이다. get_folder 스냅샷은 folder_id, position_key, id 순서를 유지한다. |
 | 카드 변경 응답 | `orch-server-ts/src/mcp/card_handlers.ts`, `orch-server-ts/src/cards/card_routes.ts` | MCP 카드 변경 도구는 `card_handlers.ts`에서 바뀐 조각만 남기고, REST는 `card_routes.ts`의 전체 응답 본문을 그대로 돌려준다. |
 | 세션과 카드 연결 | `sessions.card_id` | ON DELETE SET NULL. 카드 상세 세션 목록과 세션 DTO cardId가 같은 열을 읽는다. 보드와 페이지 바인딩에 카드 연결 복제는 없다. |
-| 보드 여섯 종류 | `src/board-yjs/board_yjs_repository.ts` | session, markdown, subfolder, asset, frame, custom_view 모두 `folder_id` 하나로 소속한다. 문서명은 `board-folder:<id>`. |
-| 세션 트리와 담당 카드 이동 | `src/session/session_board_move_service.ts` → `src/board-yjs/board_yjs_move_repository.ts` | 루트와 모든 자식을 함께 이동한다. `sessions.folder_id`와 `cards.assignee_session_id`로 연결된 카드의 `folder_id`는 DB가 정본이다. `sessions.card_id`로 소속된 카드를 담당 카드로 간주하지 않는다. |
-| 같은 폴더 이동 생략 | `src/board-yjs/board_yjs_move.ts:readSessionMoveNoop` | 기존 이동의 문서 mutation gate 안에서 DB의 세션·담당 카드 폴더, 대상 live Y.Doc의 primary 항목·명시 좌표, 기존 DB/cache 합집합의 다른 폴더 primary 부재를 확인한다. 모두 같으면 문서 복제·인코딩·병합·전체 투영·이동 저장과 이동 자체 알림을 생략하고 기존 성공 DTO를 반환한다. 하나라도 다르면 기존 이동을 수행한다. 호출자가 성공 뒤 내는 catalog 알림은 유지한다. |
+| 세션 트리와 담당 카드 이동 | `src/session/session_folder_move_service.ts` → `src/session/session_folder_move_repository.ts` | 루트와 모든 자식을 함께 이동한다. `sessions.folder_id`와 `cards.assignee_session_id`로 연결된 카드의 `folder_id`는 DB가 정본이다. `sessions.card_id`로 소속된 카드를 담당 카드로 간주하지 않는다. |
 | 오늘·별표·폴더 상세 | `src/planner/planner_repository.ts` | 오늘은 attention(review, blocked 전체: question/no_report/limit), running, queued 카드 목록을 포함한다. 대기열 순서는 queue_position_key의 C 정렬이고 같은 키 안과 attention, running은 status_changed_at 내림차순이다. 폴더 상세는 cards를 읽고 섹션은 없다. 폴더와 project page를 조합한다. 별표 순서는 `planner_starred_page_order`가 저장한다. 시스템 폴더 claude와 llm은 제외한다. |
 | 구독 갱신 | card/folder service → `card_updated` / `folder_updated` | 카드 변경은 `{cardId,folderId}`, 폴더 변경은 `{folderId}`로 해당 객체를 재조회한다. 폴더 헤더 변경은 catalog도 갱신한다. page mount 변경은 부모 page 구독자에게 알린다. |
 
 ## 한 번의 배포 이관
 
 `packages/db-schema/sql/migrations/108_unify_folders.sql`이 기존 폴더 id를 보존하고 체크리스트, 감사, 세션 소속, binding, 반복 실행, worktree 참조를 옮긴다. 보드의 중복 scope 열과 checklist projection outbox는 제거한다. `110_drop_checklist_enabled.sql`은 이전 표시 토글 열을 삭제한다.
-
-당시 중앙 `deploy/release-manifest.json`은 `orch-server-ts/scripts/apply-folder-storage.mjs`를 실행했다. SQL 적용 직후 `folder_storage_documents` 하위 단계에서 `folder_storage_migration_cli`가 Y.Doc 이름과 참조를 변환하고 투영과 부모 mount를 갱신했다. 세 노드 배포와 문서 변환을 확인한 뒤 이 일회성 연결과 변환기는 제거했다.
 
 현재 중앙 배포는 `release-executor.mjs apply`로 SQL migration만 적용하며 필수 하위 단계는 없다. migration 108과 manifest 기록은 적용 이력으로 남는다.
 

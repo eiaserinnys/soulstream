@@ -44,7 +44,7 @@ import { createSurfaceRoles } from '../theme/surfaceRoles';
 import { openPhoneChat, openPhoneSearchSession } from './phoneSessionNavigation';
 import { useSearchStore } from '../store/searchStore';
 import { LiquidGlassButton } from '../components/LiquidGlassButton';
-import { PhoneCardDetail, PhoneMarkdownDocument, PhonePasReportWindow, type MarkdownDocumentRouteParams, type PasReportWindowRouteParams } from './PhoneContentScreens';
+import { PhoneCardDetail, PhonePersistentCardDetail, PhoneMarkdownDocument, type MarkdownDocumentRouteParams } from './PhoneContentScreens';
 import { getDefaultTabBarStyle } from './tabBarStyle';
 import { PhonePersistentSession, PersistentPhoneTabIcon } from './PhonePersistentSession';
 import { usePersistentSessionHost, usePersistentSessionScene } from './PersistentSessionContext';
@@ -89,8 +89,6 @@ export function PhoneRailTabCluster({ active, onSelect, duoSideBand = false, com
   const scene = usePersistentSessionScene(state => state.scene);
   const hasMultiplePas = usePersistentSessionScene(state => state.sessions.length > 1);
   const selectedCardId = usePersistentSessionScene(state => state.selectedCardId);
-  const reportCount = usePersistentSessionScene(state => state.reportCount);
-  const hasReports = usePersistentSessionScene(state => state.hasReports);
   const host = usePersistentSessionHost();
   const pasMenu = usePasContextMenu(false);
   const actions = usePhoneRailActions(state => state.actions);
@@ -132,9 +130,6 @@ export function PhoneRailTabCluster({ active, onSelect, duoSideBand = false, com
     : active === 'PersistentTab' ? [
       { id: 'pas-menu', kind: 'menu', label: translate('app-shell:tabNavigation.persistentSessionMenu'), icon: 'ellipsis-horizontal', onPress: pasMenu.show,
         menuItems: pasMenu.items, menuTitle: pasMenu.title },
-      { id: 'pas-reports', kind: 'view', label: !hasReports ? translate('app-shell:tabNavigation.noCurrentReport') : scene === 'reports' ? translate('app-shell:tabNavigation.backToPersistentSessionChat') : translate('persistent:report.current'),
-        icon: 'chatbubble-ellipses-outline', selected: scene === 'reports', badgeCount: reportCount, disabled: !hasReports,
-        onPress: () => host.store.getState().toggleReports() },
     ] : active === 'DailyTab' || active === 'FolderTab' || active === 'FeedTab' ? actions[active] ?? [] : [];
   const showPasSwitcher = hasMultiplePas && !override?.length;
   const navigationNames = DUO_RAIL_TAB_ORDER.filter(name => name !== active || (name === 'PersistentTab' && showPasSwitcher));
@@ -150,7 +145,7 @@ export function PhoneRailTabCluster({ active, onSelect, duoSideBand = false, com
   const renderAction = (item: PhoneRailAction) => {
     const isTab = navigationNames.some(name => name === item.id);
     const testID = isTab ? `phone-tab-${item.id}` : item.id === 'pas-menu' ? 'phone-rail-pas-menu'
-      : item.id === 'pas-reports' ? 'phone-rail-pas-reports' : `phone-rail-action-${item.id}`;
+ : `phone-rail-action-${item.id}`;
     return <RailCapsuleItem key={item.id} testID={testID} role={isTab ? 'tab' : 'button'} label={item.label}
       selected={item.selected} badgeCount={item.badgeCount} dot={item.dot} disabled={item.disabled} onPress={item.onPress}>
       {color => item.id === 'PersistentTab' ? <PersistentPhoneTabIcon color={color} size={t.iconSize.standard} active={!!item.selected} />
@@ -190,7 +185,7 @@ function PhoneRailTabBar({ state, descriptors, navigation, insets, duoSideBand }
   );
   const showHeaderCap = !duoSideBand && !rootWithoutHeader
     && (active === 'DailyTab' || active === 'FolderTab' || active === 'FeedTab')
-    && nestedRouteName !== 'CardDetail' && nestedRouteName !== 'MarkdownDocument' && nestedRouteName !== 'PasReportWindow';
+    && nestedRouteName !== 'CardDetail' && nestedRouteName !== 'MarkdownDocument';
   const compact = duoSideBand && windowWidth > windowHeight;
   // 하위 화면이 탭바를 숨기면 레일 열 폭은 유지하고 캡슐만 감춘다.
   const hidden = !duoSideBand && StyleSheet.flatten(
@@ -306,7 +301,6 @@ export type PersistentStackParamList = {
   PersistentSession: undefined;
   CardDetail: { cardId: string };
   MarkdownDocument: MarkdownDocumentRouteParams;
-  PasReportWindow: PasReportWindowRouteParams;
 };
 export type SettingsStackParamList = {
   Settings: undefined;
@@ -566,9 +560,8 @@ function PersistentNavigator() {
   const t = useTokens();
   return <PersistentStack.Navigator screenOptions={{ ...stackScreenOptions(t), headerShown: false }}>
     <PersistentStack.Screen name="PersistentSession" component={PhonePersistentSession} />
-    <PersistentStack.Screen name="CardDetail" component={PhoneCardDetail} />
+    <PersistentStack.Screen name="CardDetail" component={PhonePersistentCardDetail} />
     <PersistentStack.Screen name="MarkdownDocument" component={PhoneMarkdownDocument} />
-    <PersistentStack.Screen name="PasReportWindow" component={PhonePasReportWindow} />
   </PersistentStack.Navigator>;
 }
 

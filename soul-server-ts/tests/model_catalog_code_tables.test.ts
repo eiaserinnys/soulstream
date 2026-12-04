@@ -128,7 +128,9 @@ describe("model catalog code tables", () => {
     for (const entry of ALLOWLIST) {
       if (!contents.has(entry.file)) failures.push(`${entry.file}: stale allowance ${JSON.stringify(entry.name)} (file not scanned)`);
     }
-    expect(failures, failures.join("\n")).toEqual([]);
+    const fix = "Read model names from the model catalog and global settings. Fable limit handling is the only exception: "
+      + "list it in FABLE_LIMIT_ALLOWLIST in soul-server-ts/tests/model_catalog_code_tables.test.ts.";
+    expect(failures, [...failures, fix].join("\n")).toEqual([]);
   });
 });
 

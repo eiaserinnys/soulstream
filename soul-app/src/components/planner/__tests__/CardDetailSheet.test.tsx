@@ -15,9 +15,10 @@ jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 import React from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { act, fireEvent, render, renderHook, userEvent, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, userEvent, waitFor, within } from '@testing-library/react-native';
 import { ActionSheetIOS, Alert, FlatList, ScrollView, StyleSheet } from 'react-native';
 import type { CardCheckItem, CardDetail, CardDto } from '../../../api/cardTypes';
+import { CARD_COMPLETION_UNDO_MS } from '../../../../../packages/wire-schema/src/persistent_report';
 import { useCardStore } from '../../../store/cardStore';
 import { useSessionStore } from '../../../store/sessionStore';
 import { useNodeConnectivityStore } from '../../../store/nodeConnectivityStore';
@@ -37,6 +38,8 @@ jest.mock('../../useSessionCardAnimation', () => ({ useSessionCardAnimation: () 
 jest.mock('../CardAssignmentSheet', () => ({ CardAssignmentSheet: () => null }));
 import { CardCreateSheet } from '../CardCreateSheet';
 import { CardDetailContent } from '../CardDetailSheet';
+import { PersistentSessionCardOverlay } from '../../persistent/PersistentSessionCardOverlay';
+import { cardFixture } from '../../../test-support/cards';
 import { DuoSideBandContext } from '../../../navigation/tabContract';
 import { AppKeyboardAvoidingView } from '../../AppKeyboardAvoidingView';
 import { usePhoneRailActions } from '../../../navigation/phoneRailActions';
@@ -47,6 +50,7 @@ import { NavigationContext, NavigationRouteContext } from '@react-navigation/nat
 // Updates left by the last step (VirtualizedList cell batches, debounce timers, mocked native
 // promises) must settle inside act before RNTL's cleanup yields to the event loop.
 const settleTimers = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
+const openComposer = (screen: ReturnType<typeof render>, question = false) => fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText(question ? '다르게 답하기' : '지시 적기'));
 
 // Count the real component boundaries without memoizing the test wrappers.
 const mockRenders = { detail: 0, timeline: 0, sessions: 0, images: 0, rows: [] as string[] };
@@ -100,6 +104,42 @@ const detail: CardDetail = { card, reports: [
   { id: 'older', cardId: card.id, title: '이전 보고', body: '이전 본문', format: 'markdown', createdAt: '2026-09-29' },
 ], questions: [{ id: 'question-1', cardId: card.id, sessionId: 's1', text: '어떤 색?', options: ['파랑', '빨강'], answer: null, askedAt: '' }],
   sessions: [{ agentSessionId: 's1', displayName: '실행 세션', status: 'idle', createdAt: '', updatedAt: '' }] };
+
+test('아이패드 작업대에서 되돌리기와 지시는 머물고 완료 성공은 다음 카드로 이동한다', async () => {
+  mockDevice = 'tabletLandscape';
+  mockDimensions = { width: 1210, height: 834, scale: 1, fontScale: 1 };
+  const first = cardFixture({ id: 'review-1', title: '첫 검수', status: 'review', statusChangedAt: '2026-12-03T11:00:00Z' });
+  const second = cardFixture({ id: 'review-2', title: '다음 검수', status: 'review', statusChangedAt: '2026-12-03T10:00:00Z' });
+  const details = (id: string) => ({ card: id === first.id ? first : second, questions: [], reports: [], sessions: [] });
+  const api = { getCard: jest.fn(async (id: string) => details(id)),
+    setCardStatus: jest.fn(async () => ({ card: { ...first, status: 'done' as const } })) };
+  const markSeen = jest.fn();
+  const desk = { cards: [first, second], unreadIds: new Set([first.id, second.id]), markSeen, markAllSeen: jest.fn(), ready: true, loading: false, error: null, refresh: jest.fn() };
+  function Workspace() {
+    const [selected, setSelected] = React.useState<string | null>(first.id);
+    return <PersistentSessionCardOverlay api={api as any} cardId={selected} sessionId="pas" cardDesk={desk as any}
+      onSelectCard={setSelected} onClose={() => setSelected(null)} bottomSafeAreaInset={0} />;
+  }
+  const screen = render(<Workspace />);
+  await waitFor(() => expect(within(screen.getByTestId('card-decide-bar')).getByLabelText('완료')).toBeTruthy());
+  jest.useFakeTimers();
+  fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('완료'));
+  fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('되돌리기'));
+  await act(async () => { jest.advanceTimersByTime(CARD_COMPLETION_UNDO_MS); });
+  expect(api.setCardStatus).not.toHaveBeenCalled();
+  expect(within(screen.getByTestId('card-detail-header')).getByText(/첫 검수/)).toBeTruthy();
+  fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('지시 적기'));
+  expect(screen.getByTestId('card-comment-composer')).toBeTruthy();
+  expect(within(screen.getByTestId('card-detail-header')).getByText(/첫 검수/)).toBeTruthy();
+  fireEvent.press(within(screen.getByTestId('card-composer-fold')).getByText('해제'));
+  fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('완료'));
+  await act(async () => { jest.advanceTimersByTime(CARD_COMPLETION_UNDO_MS); });
+  expect(api.setCardStatus).toHaveBeenCalledTimes(1);
+  expect(markSeen).toHaveBeenCalledWith(first.id);
+  expect(markSeen).toHaveBeenCalledWith(second.id);
+  await waitFor(() => expect(within(screen.getByTestId('card-detail-header')).getByText(/다음 검수/)).toBeTruthy());
+  jest.useRealTimers();
+});
 function checkItem(id: number, display: CardCheckItem['display']): CardCheckItem {
   return {
     id, title: `항목 ${id}`, state: display === 'confirmed' || display === 'reported' ? 'done' : 'todo',
@@ -137,7 +177,7 @@ test('항목이 있는 카드도 작업 이력부터 연다', async () => {
 test('작업 이력 끝에서 보고나 항목을 펼치면 끝으로 끌려가지 않는다', async () => {
   const scrollToEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd').mockImplementation(() => {});
   const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
-  const withItems = { ...detail, card: { ...card, items: [checkItem(1, 'confirmed')] } };
+  const withItems = { ...detail, questions: [], card: { ...card, items: [checkItem(1, 'confirmed')] } };
   const screen = render(<CardDetailContent api={{ getCard: jest.fn().mockResolvedValue(withItems) } as any} cardId={card.id} onClose={jest.fn()} />);
   await waitFor(() => expect(screen.getByTestId('card-fold-report-older')).toBeTruthy());
   const scroll = screen.getByTestId('card-detail-scroll');
@@ -160,6 +200,7 @@ test('작업 이력 끝에서 보고나 항목을 펼치면 끝으로 끌려가�
   expect(scrollToEnd).not.toHaveBeenCalled();
   expect(scrollTo).not.toHaveBeenCalled();
   atEnd(2400);
+  fireEvent.press(screen.getByTestId('settings-segment-card-detail-items'));
   fireEvent.press(screen.getByTestId('card-check-item-1-expand'));
   await grow(2800);
   expect(scrollToEnd).not.toHaveBeenCalled();
@@ -215,9 +256,11 @@ test('작업 이력에서 항목 결과와 그림을 보고 확인한다', async
     }),
   };
   const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />);
+  expect(screen.getByTestId('card-evidence-item-8')).toBeTruthy();
+  expect(screen.getByLabelText('검수 화면')).toBeTruthy();
+  fireEvent.press(screen.getByTestId('settings-segment-card-detail-items'));
   expect(screen.getByText('작업 결과')).toBeTruthy();
   expect(screen.getByTestId('card-check-item-8-evidence-images')).toBeTruthy();
-  expect(screen.getByLabelText('검수 화면')).toBeTruthy();
   expect(screen.queryByTestId('card-item-checkbox-8-checkmark')).toBeNull();
   await act(async () => fireEvent.press(screen.getByLabelText('8 항목 8 확인')));
   expect(api.confirmCardItem).toHaveBeenCalledWith(card.id, 8, true);
@@ -289,11 +332,11 @@ test.each([false, true])('질문 알림은 항목이 있는 카드의 커멘트�
   await waitFor(() => expect(screen.getByTestId('card-timeline')).toBeTruthy());
   expect(screen.getByTestId('settings-segment-card-detail-comments').props.accessibilityState.selected).toBe(true);
   expect(screen.getByText('어떤 색?')).toBeTruthy();
-  expect(screen.getByLabelText('파랑')).toBeTruthy();
-  expect(screen.getByLabelText('빨강')).toBeTruthy();
+  expect(within(screen.getByTestId('card-decide-bar')).getByLabelText('파랑')).toBeTruthy();
+  expect(within(screen.getByTestId('card-decide-bar')).getByLabelText('빨강')).toBeTruthy();
   expect(useUIStore.getState().pendingCardQuestionFocus).toBeNull();
   act(() => screen.getByTestId('card-detail-scroll').props.onContentSizeChange(390, 1200));
-  expect(scrollToEnd).toHaveBeenCalledWith({ animated: false });
+  expect(scrollToEnd).not.toHaveBeenCalled();
   screen.unmount();
 });
 
@@ -363,19 +406,20 @@ test('두 줄 제목도 첫 줄이 오른쪽 동작 단추와 같은 자리에�
   expect(titleSurface.paddingVertical).toBeCloseTo(
     (tokens.hitTarget.min - tokens.foundation.typography.section.lineHeight) / 2);
 });
-test('키보드가 열리면 상황판을 숨기고 커멘트 입력에 필요한 공간을 확보한다', async () => {
+test('키보드가 열려도 현재 상황 칸 없이 입력 공간을 확보한다', async () => {
   const scrollToEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd').mockImplementation(() => {});
   const withNow = { ...detail, card: { ...card, now: { text: '상황판', turn: 'user' as const, ask: '확인', updatedAt: card.updatedAt, sessionId: 's1' } } };
   const screen = render(<CardDetailContent api={{ getCard: jest.fn().mockResolvedValue(withNow) } as any} cardId={card.id} onClose={jest.fn()} />);
-  await waitFor(() => expect(screen.getByTestId('card-detail-now')).toBeTruthy());
+  await waitFor(() => expect(screen.getByTestId('card-decide-bar')).toBeTruthy());
+  expect(screen.queryByTestId('card-detail-now')).toBeNull();
   scrollToEnd.mockClear();
   const avoider = screen.UNSAFE_getByType(AppKeyboardAvoidingView);
   act(() => avoider.props.onOverlapChange(220));
   expect(screen.queryByTestId('card-detail-now')).toBeNull();
   expect(screen.getByTestId('card-detail-scroll')).toBeTruthy();
-  await waitFor(() => expect(scrollToEnd).toHaveBeenCalledWith({ animated: false }));
+  expect(scrollToEnd).not.toHaveBeenCalled();
   act(() => avoider.props.onOverlapChange(0));
-  expect(screen.getByTestId('card-detail-now')).toBeTruthy();
+  expect(screen.queryByTestId('card-detail-now')).toBeNull();
 });
 test.each(['phone', 'tabletLandscape'])('%s 듀오 카드 상세 레일은 현재 탭만 숨기고 나머지 탭으로 이동한다', async (device) => {
   mockDevice = device;
@@ -461,9 +505,10 @@ test('질문 선택지는 누르면 바로 답을 보내고 덧붙이기 대상�
   expect(screen.queryByTestId('card-report-html-latest')).toBeNull();
   fireEvent.press(screen.getByLabelText('report-latest 자세히'));
   expect(screen.getByTestId('card-report-html-latest')).toBeTruthy();
-  await act(async () => fireEvent.press(screen.getByText('파랑')));
+  await act(async () => fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('파랑')));
   expect(api.answerCardQuestion).toHaveBeenCalledWith(card.id, 'question-1',
     { mode: 'choice', option: '파랑', idempotencyKey: expect.any(String) });
+  openComposer(screen, true);
   expect(screen.getByTestId('card-question-target')).toBeTruthy();
   expect(screen.getByText('덧붙이기: 파랑')).toBeTruthy();
   expect(screen.getByTestId('settings-segment-card-detail-comments').props.accessibilityState.selected).toBe(true);
@@ -484,8 +529,9 @@ test('철회 질문을 표시하고 답 선택에서 건너뛴다', async () => 
   expect(screen.getByTestId('card-question-withdrawal-question-question-withdrawn').props.children).toBe(withdrawn.withdrawalReason);
   expect(screen.getByLabelText('A안').props.accessibilityState).toMatchObject({ disabled: true });
   expect(screen.getByLabelText('B안').props.accessibilityState).toMatchObject({ disabled: true });
-  expect(screen.getByLabelText('파랑')).toBeTruthy();
+  expect(within(screen.getByTestId('card-decide-bar')).getByLabelText('파랑')).toBeTruthy();
 
+  openComposer(screen, true);
   fireEvent.changeText(screen.getByPlaceholderText('다르게 답하기'), '선택한 답');
   await act(async () => fireEvent.press(screen.getByLabelText('답 보내기')));
   expect(api.answerCardQuestion).toHaveBeenCalledWith(card.id, 'question-1',
@@ -500,6 +546,7 @@ test('탭 밖에서 보낸 뒤 안내는 불투명한 알약 표면으로 목록
   const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />);
   await waitFor(() => expect(screen.getByText('원문')).toBeTruthy());
   fireEvent.press(screen.getByTestId('settings-segment-card-detail-sessions'));
+  openComposer(screen);
   fireEvent.changeText(screen.getByPlaceholderText('커멘트'), '보낸 커멘트');
   await act(async () => fireEvent.press(screen.getByLabelText('커멘트 보내기')));
   expect(api.addCardComment).toHaveBeenCalled();
@@ -551,22 +598,29 @@ test('항목이 없는 카드의 커멘트 탭은 뒤늦게 항목이 와도 선
   expect(screen.getByTestId('settings-segment-card-detail-comments').props.accessibilityState.selected).toBe(true);
   expect(screen.getByTestId('settings-segment-card-detail-items').props.accessibilityState.selected).toBe(false);
   expect(screen.getByTestId('card-timeline')).toBeTruthy();
+  expect(screen.queryByTestId('card-check-items')).toBeNull();
+  fireEvent.press(screen.getByTestId('settings-segment-card-detail-items'));
   expect(screen.getByTestId('card-check-items')).toBeTruthy();
 });
 
-test.each([{}, { inline: true }])('상세 완료 성공은 store를 갱신한 뒤 기존 닫기로 복귀한다 %s', async (presentation) => {
+test.each([{}, { inline: true }])('상세 완료는 되돌리기 시간이 지난 뒤 store를 갱신한다 %s', async (presentation) => {
   const reviewing = { ...detail, questions: [], card: { ...card, status: 'review' as const } };
   const done = { ...card, status: 'done' as const, version: card.version + 1 };
   const api = { getCard: jest.fn().mockResolvedValueOnce(reviewing).mockResolvedValueOnce(reviewing).mockResolvedValue({ ...reviewing, card: done }),
     setCardStatus: jest.fn().mockResolvedValue({ card: done, folderId: card.folderId }) };
-  const onClose = jest.fn(() => expect(useCardStore.getState().rows[card.id].status).toBe('done'));
+  const onClose = jest.fn();
   const screen = render(<CardDetailContent {...presentation} api={api as any} cardId={card.id} onClose={onClose} />);
   await waitFor(() => expect(screen.getByText('원문')).toBeTruthy());
   expect(screen.getByLabelText('상태 변경')).toBeTruthy();
   expect(screen.getByText('검수 대기')).toBeTruthy();
-  await act(async () => fireEvent.press(screen.getByLabelText('완료')));
+  jest.useFakeTimers();
+  await act(async () => fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('완료')));
+  expect(api.setCardStatus).not.toHaveBeenCalled();
+  await act(async () => { await jest.advanceTimersByTimeAsync(CARD_COMPLETION_UNDO_MS); });
   expect(api.setCardStatus).toHaveBeenCalledWith(card.id, 'done', card.version, expect.any(String), undefined);
-  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(useCardStore.getState().rows[card.id].status).toBe('done');
+  expect(onClose).not.toHaveBeenCalled();
+  jest.useRealTimers();
 });
 
 test('완료 저장 중·실패 시 상세를 유지하고 중복 저장을 막는다', async () => {
@@ -576,15 +630,17 @@ test('완료 저장 중·실패 시 상세를 유지하고 중복 저장을 막�
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const onClose = jest.fn();
   const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={onClose} />);
-  await waitFor(() => expect(screen.getByLabelText('완료')).toBeTruthy());
-  await act(async () => { fireEvent.press(screen.getByLabelText('완료')); });
+  await waitFor(() => expect(within(screen.getByTestId('card-decide-bar')).getByLabelText('완료')).toBeTruthy());
+  jest.useFakeTimers();
+  await act(async () => { fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('완료')); });
   expect(onClose).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByLabelText('완료'));
+  await act(async () => { await jest.advanceTimersByTimeAsync(CARD_COMPLETION_UNDO_MS); });
   expect(api.setCardStatus).toHaveBeenCalledTimes(1);
   await act(async () => reject(new Error('저장 실패')));
   expect(onClose).not.toHaveBeenCalled();
   expect(screen.getByTestId('card-detail-container')).toBeTruthy();
   expect(alert).toHaveBeenCalledWith('카드 변경 실패', '저장 실패');
+  jest.useRealTimers();
 });
 
 test('카드의 루트 1개·자식 33개를 폴더 정본 컴포넌트로 hydrate하고 트리·탐색을 보존한다', async () => {
@@ -633,11 +689,14 @@ test('커멘트 초안은 실패와 상세 닫기 후 복원되고 성공할 때
   const props = { api: api as any, cardId: card.id, onClose: jest.fn() };
   const screen = render(<CardDetailContent {...props} />);
   await waitFor(() => expect(screen.getByText('원문')).toBeTruthy());
+  openComposer(screen);
   fireEvent.changeText(screen.getByPlaceholderText('커멘트'), '나중에 이어 쓸 내용');
   await act(async () => fireEvent.press(screen.getByLabelText('커멘트 보내기')));
   expect(Object.values(useDraftStore.getState().drafts)).toContain('나중에 이어 쓸 내용');
   screen.unmount();
   const reopened = render(<CardDetailContent {...props} />);
+  await waitFor(() => expect(reopened.getByTestId('card-decide-bar')).toBeTruthy());
+  openComposer(reopened);
   await waitFor(() => expect(reopened.getByDisplayValue('나중에 이어 쓸 내용')).toBeTruthy());
   await act(async () => fireEvent.press(reopened.getByLabelText('커멘트 보내기')));
   expect(useDraftStore.getState().drafts).toEqual({});
@@ -690,7 +749,8 @@ test('assigned settings disappear while native status/complete and sessions rema
  const screen=render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()}/>);
  await waitFor(()=>expect(screen.getByText('원문')).toBeTruthy());
  for(const label of ['폴더 변경','담당 변경','노드 변경','모델 변경'])expect(screen.queryByLabelText(label)).toBeNull();
- expect(screen.getByLabelText('상태 변경')).toBeTruthy();expect(screen.getByLabelText('완료')).toBeTruthy();expect(screen.getByTestId('card-comment-composer')).toBeTruthy();
+ expect(screen.getByLabelText('상태 변경')).toBeTruthy();expect(screen.getByLabelText('완료')).toBeTruthy();expect(screen.queryByTestId('card-comment-composer')).toBeNull();
+ openComposer(screen, true); expect(screen.getByTestId('card-comment-composer')).toBeTruthy();
  fireEvent.press(screen.getByTestId('settings-segment-card-detail-sessions'));
  expect(screen.getByTestId('card-sessions')).toBeTruthy();
  await settleTimers();
@@ -739,6 +799,7 @@ test.each([10, 50, 100])('커멘트 %i개에서 입력·줄바꿈·삭제는 상
   const api = { getCard: jest.fn().mockResolvedValue(current) };
   const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />);
   await waitFor(() => expect(screen.getByText('내용 1')).toBeTruthy());
+  openComposer(screen);
   resetRenders();
   const input = screen.getByPlaceholderText('커멘트');
   for (const text of ['글', '글을 입력합니다\n두 번째 줄입니다', '']) fireEvent.changeText(input, text);
@@ -750,6 +811,7 @@ test('커멘트 접수 때 비우고 추가·저장 교체는 해당 항목만 �
   const api = { getCard: jest.fn().mockResolvedValue(current), addCardComment: jest.fn(() => saved.promise) };
   const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />);
   await waitFor(() => expect(screen.getByText('내용 1')).toBeTruthy());
+  openComposer(screen);
   fireEvent.changeText(screen.getByPlaceholderText('커멘트'), '새 커멘트');
   resetRenders();
   await act(async () => fireEvent.press(screen.getByLabelText('커멘트 보내기')));
@@ -761,6 +823,7 @@ test('커멘트 접수 때 비우고 추가·저장 교체는 해당 항목만 �
   resetRenders();
   await act(async () => saved.resolve({ ...current.comments![0], id: 'saved', body: '새 커멘트' }));
   expect([...new Set(mockRenders.rows)]).toEqual(['comment-saved']);
+  openComposer(screen);
   expect(screen.getByPlaceholderText('커멘트').props.value).toBe('');
 });
 
@@ -768,8 +831,8 @@ test('선택지 답변은 누르면 바로 저장하고 저장이 끝난 뒤에�
   const save = deferred<any>(), refresh = deferred<CardDetail>();
   const api = { getCard: jest.fn().mockResolvedValueOnce(detail).mockImplementation(() => refresh.promise), answerCardQuestion: jest.fn(() => save.promise) };
   const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />);
-  await waitFor(() => expect(screen.getByText('파랑')).toBeTruthy());
-  await act(async () => fireEvent.press(screen.getByText('파랑')));
+  await waitFor(() => expect(within(screen.getByTestId('card-decide-bar')).getByLabelText('파랑')).toBeTruthy());
+  await act(async () => fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('파랑')));
   expect(api.answerCardQuestion).toHaveBeenCalledWith(card.id, 'question-1',
     { mode: 'choice', option: '파랑', idempotencyKey: expect.any(String) });
   // 저장 결과를 받기 전에는 대상이 서지 않는다.
@@ -781,6 +844,7 @@ test('선택지 답변은 누르면 바로 저장하고 저장이 끝난 뒤에�
   updated.card.version = 5;
   updated.questions[0].answer = '파랑'; updated.questions[0].answeredAt = '2026-10-05';
   await act(async () => refresh.resolve(updated));
+  openComposer(screen);
   expect(screen.getByTestId('card-question-target')).toBeTruthy();
   expect(screen.getByText('덧붙이기: 파랑')).toBeTruthy();
   expect([...new Set(mockRenders.rows)].sort()).toEqual(['answer-question-1', 'question-question-1']);
@@ -791,8 +855,8 @@ test('선택 저장이 실패하면 덧붙이기 대상이 서지 않고 알림�
   const api = { getCard: jest.fn().mockResolvedValue(detail),
     answerCardQuestion: jest.fn().mockRejectedValue(new Error('연결 실패')) };
   const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />);
-  await waitFor(() => expect(screen.getByText('파랑')).toBeTruthy());
-  await act(async () => fireEvent.press(screen.getByText('파랑')));
+  await waitFor(() => expect(within(screen.getByTestId('card-decide-bar')).getByLabelText('파랑')).toBeTruthy());
+  await act(async () => fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('파랑')));
   expect(api.answerCardQuestion).toHaveBeenCalledTimes(1);
   expect(alert).toHaveBeenCalledWith('카드 변경 실패', '연결 실패');
   expect(screen.queryByTestId('card-question-target')).toBeNull();
@@ -803,6 +867,7 @@ test.each([false, true])('전송 실패는 원문을 복원하고 새 글이 있
   const api = { getCard: jest.fn().mockResolvedValue(commentDetail(10)), addCardComment: jest.fn(() => saved.promise) };
   const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />);
   await waitFor(() => expect(screen.getByText('내용 1')).toBeTruthy());
+  openComposer(screen);
   fireEvent.changeText(screen.getByPlaceholderText('커멘트'), '보낸 원문');
   await act(async () => fireEvent.press(screen.getByLabelText('커멘트 보내기')));
   expect(screen.getByPlaceholderText('커멘트').props.value).toBe('');
@@ -844,6 +909,7 @@ test.each([false, true])('첨부 업로드·삭제·실패 복원은 입력창 �
   await waitFor(() => expect(screen.getByText('원문')).toBeTruthy());
   const placeholder = question ? '다르게 답하기' : '커멘트';
   const sendLabel = question ? '답 보내기' : '커멘트 보내기';
+  openComposer(screen, question);
   await act(async () => fireEvent.press(screen.getByTestId('chat-composer-attach-button')));
   expect(screen.getByPlaceholderText(placeholder).props.editable).toBe(false);
   await act(async () => selection.resolve(picked));
@@ -865,22 +931,18 @@ test.each([false, true])('첨부 업로드·삭제·실패 복원은 입력창 �
 });
 
 
-test('카드 로딩 중 입력은 유지하고 보내기만 막으며 첨부 안내를 띄우지 않는다', async () => {
+test('카드 로딩 뒤 입력을 열고 첨부 안내를 표시한다', async () => {
   const load = deferred<CardDetail>();
   const api = { getCard: jest.fn(() => load.promise), addCardComment: jest.fn() };
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />);
-  expect(screen.getByPlaceholderText('커멘트').props.editable).toBe(true);
-  resetRenders();
-  fireEvent.changeText(screen.getByPlaceholderText('커멘트'), '받아오는 동안 친 글');
-  expect(screen.getByPlaceholderText('커멘트').props.value).toBe('받아오는 동안 친 글');
-  expect(mockRenders).toEqual({ detail: 0, timeline: 0, sessions: 0, images: 0, rows: [] });
-  expect(screen.getByLabelText('커멘트 보내기').props.accessibilityState.disabled).toBe(true);
-  fireEvent.press(screen.getByLabelText('커멘트 보내기'));
-  fireEvent.press(screen.getByTestId('chat-composer-attach-button'));
+  expect(screen.queryByTestId('card-comment-composer')).toBeNull();
   expect(api.addCardComment).not.toHaveBeenCalled();
   expect(alert).not.toHaveBeenCalled();
   await act(async () => load.resolve(commentDetail(10)));
+  openComposer(screen);
+  expect(screen.getByPlaceholderText('커멘트').props.editable).toBe(true);
+  fireEvent.changeText(screen.getByPlaceholderText('커멘트'), '받아오는 동안 친 글');
   expect(screen.getByPlaceholderText('커멘트').props.value).toBe('받아오는 동안 친 글');
   expect(screen.getByLabelText('커멘트 보내기').props.accessibilityState.disabled).toBe(false);
   resetRenders();
@@ -894,6 +956,7 @@ test('준비된 초안으로 상세를 열면 첫 렌더부터 머리 버튼과 
   useCardStore.getState().putDetail(commentDetail(10));
   const load = deferred<CardDetail>();
   const screen = render(<CardDetailContent api={{ getCard: () => load.promise } as any} cardId={card.id} onClose={jest.fn()} />);
+  openComposer(screen);
   expect(mockControlLocks.input.length).toBeGreaterThan(0);
   expect(mockControlLocks.header.length).toBeGreaterThan(0);
   expect(mockControlLocks.input.every(locked => !locked)).toBe(true);
@@ -907,6 +970,7 @@ test('초안 저장소 준비 전에는 입력창 자체 busy가 입력과 전�
   const load = deferred<CardDetail>();
   const api = { getCard: () => load.promise, addCardComment: jest.fn() };
   const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />);
+  openComposer(screen);
   expect(screen.getByPlaceholderText('커멘트').props.editable).toBe(false);
   fireEvent.changeText(screen.getByPlaceholderText('커멘트'), '저장소 준비 전 글');
   fireEvent.press(screen.getByLabelText('커멘트 보내기'));
@@ -929,7 +993,7 @@ test('커멘트의 대상 줄은 사용자와 답 모두에 나오고 사라진 
 });
 
 
-test('모두 확인 띠와 머리 완료는 저장 중 함께 잠기고 띠의 저장 성공도 닫기로 복귀한다', async () => {
+test('머리 완료와 결재 바는 되돌리기와 저장을 함께 사용한다', async () => {
   const reviewing = { ...detail, questions: [], card: { ...card, status: 'review' as const,
     now: { text: '확인 끝', turn: 'user' as const, ask: '봐 주세요', updatedAt: card.updatedAt, sessionId: 's1' },
     items: [checkItem(1, 'confirmed')] } };
@@ -937,14 +1001,16 @@ test('모두 확인 띠와 머리 완료는 저장 중 함께 잠기고 띠의 �
   const api = { getCard: jest.fn().mockResolvedValue(reviewing), setCardStatus: jest.fn(() => saved.promise) };
   const onClose = jest.fn();
   const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={onClose} />);
-  await waitFor(() => expect(screen.getByTestId('card-now-complete')).toBeTruthy());
-  await act(async () => fireEvent.press(screen.getByTestId('card-now-complete')));
-  expect(screen.getByTestId('card-now-complete').props.accessibilityState.disabled).toBe(true);
-  expect(screen.getAllByLabelText('완료').filter(button => button.props.accessibilityState.busy)).toHaveLength(1);
-  fireEvent.press(screen.getByTestId('card-now-complete'));
+  await waitFor(() => expect(screen.getByTestId('card-decide-bar')).toBeTruthy());
+  jest.useFakeTimers();
+  await act(async () => fireEvent.press(screen.getAllByLabelText('완료')[0]));
+  expect(within(screen.getByTestId('card-decide-bar')).getByLabelText('되돌리기')).toBeTruthy();
+  expect(api.setCardStatus).not.toHaveBeenCalled();
+  await act(async () => { await jest.advanceTimersByTimeAsync(CARD_COMPLETION_UNDO_MS); });
   expect(api.setCardStatus).toHaveBeenCalledTimes(1);
   await act(async () => saved.resolve({ card: { ...reviewing.card, status: 'done', version: card.version + 1 }, folderId: card.folderId }));
-  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(onClose).not.toHaveBeenCalled();
+  jest.useRealTimers();
 });
 
 test('PAS 위에서 기본 카드 상세와 연결 세션 탭을 읽어도 활성 세션·표시 설정·채팅 이벤트를 바꾸지 않는다', async () => {

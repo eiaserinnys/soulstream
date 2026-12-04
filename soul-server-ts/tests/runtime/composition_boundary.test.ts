@@ -294,7 +294,7 @@ describe("worker composition boundary", () => {
 
     for (const file of files) {
       const lineCount = source(file).split("\n").length;
-      expect(lineCount, file).toBeLessThanOrEqual(500);
+      expect(lineCount, `${file} is over 500 lines; split it into modules along a knowledge boundary.`).toBeLessThanOrEqual(500);
     }
   });
 });

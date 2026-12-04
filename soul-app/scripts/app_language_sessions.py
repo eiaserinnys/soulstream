@@ -249,19 +249,6 @@ def toggle_focus(browser, site, results, lang):
                                         "focus": page.evaluate(planner["FOCUS"]),
                                         "tab": planner["tab_sequence"](page, 3)}
     context.close()
-    context, page = planner["open_page"](browser, site, data["PAS_CARD"], lang, 1210, 834)
-    data["report_page"](0)(page, lang)
-    page.wait_for_timeout(500)
-    expand = page.get_by_test_id("report-window-toggle").first
-    expand.click(timeout=20000)
-    expect(page.get_by_test_id("persistent-report-card-open").first).to_be_visible(timeout=20000)
-    opened = page.evaluate(planner["FOCUS"])
-    page.keyboard.press("Enter")
-    page.wait_for_timeout(800)
-    results[f"{lang}-report-expand"] = {"focus": opened, "tab": planner["tab_sequence"](page, 3),
-                                        "enterAgain": "open" if page.get_by_test_id("persistent-report-card-open")
-                                        .filter(visible=True).count() else "closed"}
-    context.close()
 
 
 def operations(browser, site, results, languages):
