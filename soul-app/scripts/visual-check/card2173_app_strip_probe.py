@@ -8,23 +8,33 @@ THEMES = ['light', 'dark']
 EXISTING = ({'rule': 'contrast', 'selector': '[data-testid="card-timeline-kind-request"], [data-testid="settings-segment-card-detail-items-count"]', 'why': '대상 밖 기존 결함: 작업 이력 지시 라벨과 확인 항목 숫자 배지'},)
 
 
-def open_scene(page, ctx, count=17):
+def open_scene(page, ctx, count=17, scene='review'):
     phone = '&phoneDetail=1' if ctx['width'] < 600 else ''
-    page.goto(f"{ctx['base_url']}/assets/ios-components/index.html?section=cardDesk&safeArea=fixture&scene=review&evidence={count}{phone}&theme={ctx['theme']}", wait_until='load')
+    page.goto(f"{ctx['base_url']}/assets/ios-components/index.html?section=cardDesk&safeArea=fixture&scene={scene}&evidence={count}{phone}&theme={ctx['theme']}", wait_until='load')
     page.wait_for_timeout(1500)
     expect(page.get_by_test_id('card-detail-frame')).to_be_visible()
 
 
-def position(page, ctx):
-    open_scene(page, ctx, 10)
+def measure_spacing(page, state):
     strip = page.get_by_test_id('card-evidence-strip')
     bar = page.get_by_test_id('card-decide-bar')
     frame = page.get_by_test_id('card-detail-frame')
-    a, b, f = strip.bounding_box(), bar.bounding_box(), frame.bounding_box()
+    scroll = page.get_by_test_id('card-detail-scroll')
+    target = page.get_by_test_id('card-composer-fold') if state == 'instruction' else bar.get_by_role('button').first
+    a, b, f, s = strip.bounding_box(), target.bounding_box(), frame.bounding_box(), scroll.bounding_box()
     assert abs(a['x'] - f['x']) <= 1 and abs(a['x'] + a['width'] - f['x'] - f['width']) <= 1, (a, f)
-    assert 0 <= b['y'] - a['y'] - a['height'] <= 8, (a, b)
+    gap = round(b['y'] - a['y'] - a['height'], 2)
+    assert 12 <= gap <= 14 and gap > 8, f'{state}: 띠와 결재 첫 줄 간격 {gap}px (기준 12~14px)'
+    assert abs(a['y'] - s['y'] - s['height'] - 8) <= 1, (a, s)
     assert strip.evaluate("el => el.nextElementSibling?.dataset.testid") == 'card-decide-bar'
     assert '·' not in strip.inner_text() and '—' not in strip.inner_text()
+    return bar.bounding_box()
+
+
+def position(page, ctx):
+    open_scene(page, ctx, 10)
+    b = measure_spacing(page, 'review')
+    strip = page.get_by_test_id('card-evidence-strip')
     if ctx['width'] < 600:
         expect(strip.get_by_label('펼치기')).to_be_visible()
         expect(page.get_by_test_id('card-evidence-row')).to_have_count(0)
@@ -41,6 +51,23 @@ def position(page, ctx):
 def empty(page, ctx):
     open_scene(page, ctx, 0)
     expect(page.get_by_test_id('card-evidence-strip')).to_have_count(0)
+    empty_bar = page.get_by_test_id('card-decide-bar').bounding_box()
+    open_scene(page, ctx, 10)
+    full_bar = page.get_by_test_id('card-decide-bar').bounding_box()
+    assert abs((empty_bar['y'] + empty_bar['height']) - (full_bar['y'] + full_bar['height'])) <= 1, (empty_bar, full_bar)
+
+
+def decision_spacing(page, ctx, state, folded):
+    open_scene(page, ctx, 10, 'question' if state == 'question' else 'review')
+    if state == 'snooze':
+        page.get_by_test_id('card-decide-bar').get_by_label('미루기', exact=True).click()
+    elif state == 'instruction':
+        page.get_by_test_id('card-decide-bar').get_by_label('지시 적기', exact=True).click()
+    head = page.get_by_test_id('card-evidence-head')
+    if (head.get_attribute('aria-label') == '펼치기') != folded:
+        head.click()
+    page.screenshot(path=str(ctx['out'] / f"spacing-{state}-{'folded' if folded else 'expanded'}-{ctx['width']}-{ctx['theme']}.png"))
+    measure_spacing(page, state)
 
 
 def expanded(page, ctx):
@@ -52,6 +79,7 @@ def expanded(page, ctx):
     expect(row).to_be_visible()
     image = page.get_by_test_id('card-evidence-thumb-화면 1').bounding_box()
     video = page.get_by_test_id('card-evidence-thumb-영상 1').bounding_box()
+    assert round(video['x'] - image['x'] - image['width'], 2) == 8
     assert (image['width'], image['height']) == (112, 72), image
     assert (video['width'], video['height']) == (72, 72), video
     expect(page.get_by_text('0:59', exact=True)).to_be_attached()
@@ -227,3 +255,8 @@ def scenario(probe):
     for kind, test_id in [('image', 'card-evidence-thumb-화면 1'), ('video', 'card-evidence-thumb-영상 1'), ('file', 'card-evidence-chip-검수 노트.pdf')]:
         probe.state(f'operations-{kind}', lambda page, ctx, kind=kind, test_id=test_id: dialog_operations(page, ctx, kind, test_id), widths=[390, 834], themes=THEMES, allow=EXISTING)
     probe.state('operations-link', external_link, widths=[390, 834], themes=THEMES, allow=EXISTING)
+    for state in ('review', 'question', 'snooze', 'instruction'):
+        for folded in (True, False):
+            probe.state(f'spacing-{state}-{ "folded" if folded else "expanded" }',
+                        lambda page, ctx, state=state, folded=folded: decision_spacing(page, ctx, state, folded),
+                        widths=[390, 834], themes=THEMES, allow=EXISTING)
