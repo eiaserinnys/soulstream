@@ -58,7 +58,7 @@ def card_route(self, route, tail):
             {"sessionId": "desk-session-2120", "eventId": 1, "startedAt": ago(16), "at": ago(16),
              "text": "경과 전문을 눌러 펼쳐 볼 수 있습니다. " + "실제 작업의 변경 사항을 계속 확인하고 있습니다. " * 18 + "[참고 문서](https://example.com/card2163)", "truncated": False},
             {"sessionId": "desk-session-2120", "eventId": 2, "startedAt": ago(11.5), "at": ago(11.5), "text": "이전 묶음의 짧은 경과", "truncated": False},
-            {"sessionId": "desk-session-2120", "eventId": 3, "startedAt": ago(10.5), "at": ago(10.5), "text": "가장 최근 경과 본문입니다. " + "화면과 동작을 확인하며 작업한 내용을 기록합니다. " * 18, "truncated": False}]}]})
+            {"sessionId": "desk-session-2120", "eventId": 3, "startedAt": ago(10.5), "at": ago(10.5), "text": "가장 최근 경과 본문입니다. " + "화면과 동작을 확인하며 작업한 내용을 기록합니다. " * 18, "truncated": True}]}]})
     if mode == "error" and tail == ["desk-2120"]:
         return route.fulfill(status=503, json={"error": "상세를 불러올 수 없습니다"})
     return original_card(self, route, tail)
@@ -87,8 +87,7 @@ def assert_activity_width(lines):
 def folded(page, ctx):
     pane = opened(page, ctx)
     toggle = pane.get_by_role("button", name="중간 작업 5건")
-    expect(toggle).to_have_attribute("aria-expanded", "false")
-    toggle.scroll_into_view_if_needed()
+    expect(toggle).to_have_attribute("aria-expanded", "false"); toggle.scroll_into_view_if_needed()
     expect(pane.get_by_text("첫 번째 중간 작업")).to_have_count(0)
     earlier = pane.get_by_role("button", name="이전 작업 4건")
     expect(earlier).to_have_attribute("aria-expanded", "false")
@@ -109,7 +108,11 @@ def folded(page, ctx):
     assert all(abs(item["dotX"] - item["railX"]) <= 1 for item in alignment), alignment
     latest.locator(".pas-rt-progress-body").evaluate("e => e.scrollIntoView({block:'center'})")
     page.screenshot(path=str(ctx["out"] / f"latest-{ctx['width']}-{ctx['theme']}.png"), full_page=True)
-    note(ctx, lines=inspect_lines(page), toggleAlignment=alignment)
+    latest.locator("time").click(); expect(latest).to_have_attribute("aria-expanded", "true")
+    meta = [item.evaluate("e => [getComputedStyle(e).fontSize, getComputedStyle(e).color]") for item in (latest.locator("time"), latest.get_by_text("일부가 잘렸습니다.", exact=True))]
+    assert meta[0] == meta[1], ("잘림 안내는 시각과 같은 글자와 색", meta)
+    latest.locator("time").click(); expect(latest).to_have_attribute("aria-expanded", "false")
+    note(ctx, lines=inspect_lines(page), toggleAlignment=alignment, truncatedMeta=meta)
 def earlier_expanded(page, ctx):
     pane = opened(page, ctx)
     toggle = pane.get_by_role("button", name="이전 작업 4건")
@@ -388,21 +391,18 @@ def selection(page, ctx):
 def inline_keyboard(page, ctx):
     pane = opened(page, ctx)
     toggle = pane.get_by_role("button", name="중간 작업 5건")
-    toggle.focus()
-    page.keyboard.press("Enter")
+    toggle.focus(); page.keyboard.press("Enter")
     expect(toggle).to_be_focused()
     expect(toggle).to_have_attribute("aria-expanded", "true")
     progress = pane.locator(".pas-rt-progress > div").filter(has_text="경과 전문을 눌러 펼쳐 볼 수 있습니다")
-    progress.focus()
-    page.keyboard.press("Enter")
+    progress.focus(); page.keyboard.press("Enter")
     expect(progress).to_be_focused()
     expect(progress).to_have_attribute("aria-expanded", "true")
-    page.keyboard.press("Space")
-    expect(progress).to_have_attribute("aria-expanded", "false")
-    page.keyboard.press("Space")
-    expect(progress).to_have_attribute("aria-expanded", "true")
-    page.keyboard.press("Escape")
-    expect(detail(page)).to_have_count(0)
+    radius = [item.evaluate("e => getComputedStyle(e).borderRadius") for item in (progress, pane.locator("[data-session-line]").first)]
+    assert radius[0] == radius[1] and radius[0] != "0px", ("경과와 세션 줄 초점 반경", radius)
+    page.keyboard.press("Space"); expect(progress).to_have_attribute("aria-expanded", "false")
+    page.keyboard.press("Space"); expect(progress).to_have_attribute("aria-expanded", "true")
+    page.keyboard.press("Escape"); expect(detail(page)).to_have_count(0)
     note(ctx, toggleFocus=True, toggleEnter=True, progressFocus=True, progressEnter=True, progressSpace=True, escape="카드 상세 닫힘")
 
 def progress_link(page, ctx):

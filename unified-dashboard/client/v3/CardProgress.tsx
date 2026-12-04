@@ -27,14 +27,13 @@ function ProgressEntry({entry,markdownForEntry}:{entry:CardProgressEntry;markdow
   return ()=>observer.disconnect();
  },[entry.text,entry.truncated,expanded]);
  return <div {...(overflowing?{role:"button",tabIndex:0,"aria-expanded":expanded}:undefined)}
-  className={overflowing?"outline-none focus-visible:ring-2 focus-visible:ring-ring":undefined}
   onPointerDown={event=>{pointerStart.current={x:event.clientX,y:event.clientY};}}
   onMouseDown={event=>{if(overflowing&&event.detail>1)event.preventDefault();}}
   onClick={event=>{const start=pointerStart.current;pointerStart.current=null;if(!overflowing||(event.target as Element).closest("a,button,input,iframe")||(event.detail!==0&&start&&Math.hypot(event.clientX-start.x,event.clientY-start.y)>4))return;setExpanded(value=>!value);}}
   onKeyDown={event=>{if(overflowing&&event.currentTarget===event.target&&(event.key==="Enter"||event.key===" ")){event.preventDefault();setExpanded(value=>!value);}}}>
   <div className="pas-rt-progress-entry"><time dateTime={entry.at}>{formatTime(entry.at,i18n.language)}</time></div>
   <div className="pas-rt-progress-body" data-slot="chat-body" data-v3-selectable-content="true">
-   <div ref={body} className={expanded?undefined:"v3-card-three-lines"}><MarkdownContent {...markdownForEntry(entry.text)}/>{entry.truncated?<span>{t("cards.progressTruncated")}</span>:null}</div>
+   <div ref={body} className={expanded?undefined:"v3-card-three-lines"}><MarkdownContent {...markdownForEntry(entry.text)}/>{entry.truncated?<span className="pas-rt-progress-truncated">{t("cards.progressTruncated")}</span>:null}</div>
    {overflowing?<span className="v3-card-collapse-hint">{expanded?t("cards.collapse"):t("cards.showMore")}</span>:null}
   </div>
  </div>;
