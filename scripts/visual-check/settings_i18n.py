@@ -104,7 +104,7 @@ def scroll_to_typography(page):
 
 def clipped_tabs(page):
     labels = page.locator(".config-category-item > span")
-    expect(labels).to_have_count(20)
+    expect(labels).to_have_count(21)
     expect(labels.first).to_be_visible()
     page.evaluate("() => document.fonts.ready")
     return labels.evaluate_all("""labels => labels.flatMap(label => {
