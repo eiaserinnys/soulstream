@@ -71,7 +71,7 @@ async function createSession(
   const response = await app.inject({
     method: "POST",
     url: "/api/sessions",
-    payload: { profile: "claude-roselin", ...requestPayload },
+    payload: { profile: "claude-agent-q", ...requestPayload },
   });
   return { response, command };
 }

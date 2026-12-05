@@ -37,11 +37,11 @@
             "type": "caller_info",
             "value": {
               "source": "agent",
-              "display_name": "서소영",
-              "avatar_url": "/api/nodes/node-parent/agents/seosoyoung/portrait",
+              "display_name": "새마음",
+              "avatar_url": "/api/nodes/node-parent/agents/agent-s/portrait",
               "agent_node": "node-parent",
-              "agent_id": "seosoyoung-opus",
-              "agent_name": "서소영"
+              "agent_id": "agent-s-opus",
+              "agent_name": "새마음"
             }
           }
         ],
@@ -52,7 +52,7 @@
         "last_read_event_id": 7,
         "caller_session_id": "sess-parent-1",
         "agent_id": "codex-contract",
-        "model_preset": "codex-5.6-sol",
+        "model_preset": "codex-5.6-quebec",
         "model": "gpt-5.6-sol"
       },
       "nodeTask": {
@@ -65,7 +65,7 @@
         "lastEventId": 12,
         "lastReadEventId": 7,
         "profileId": "codex-contract",
-        "modelPreset": "codex-5.6-sol",
+        "modelPreset": "codex-5.6-quebec",
         "model": "gpt-5.6-sol",
         "callerSessionId": "sess-parent-1",
         "metadata": [
@@ -73,21 +73,21 @@
             "type": "caller_info",
             "value": {
               "source": "agent",
-              "display_name": "서소영",
-              "avatar_url": "/api/nodes/node-parent/agents/seosoyoung/portrait",
+              "display_name": "새마음",
+              "avatar_url": "/api/nodes/node-parent/agents/agent-s/portrait",
               "agent_node": "node-parent",
-              "agent_id": "seosoyoung-opus",
-              "agent_name": "서소영"
+              "agent_id": "agent-s-opus",
+              "agent_name": "새마음"
             }
           }
         ],
         "callerInfo": {
           "source": "agent",
-          "display_name": "서소영",
-          "avatar_url": "/api/nodes/node-parent/agents/seosoyoung/portrait",
+          "display_name": "새마음",
+          "avatar_url": "/api/nodes/node-parent/agents/agent-s/portrait",
           "agent_node": "node-parent",
-          "agent_id": "seosoyoung-opus",
-          "agent_name": "서소영"
+          "agent_id": "agent-s-opus",
+          "agent_name": "새마음"
         }
       },
       "expectedOrchResponse": {
@@ -111,11 +111,11 @@
             "type": "caller_info",
             "value": {
               "source": "agent",
-              "display_name": "서소영",
-              "avatar_url": "/api/nodes/node-parent/agents/seosoyoung/portrait",
+              "display_name": "새마음",
+              "avatar_url": "/api/nodes/node-parent/agents/agent-s/portrait",
               "agent_node": "node-parent",
-              "agent_id": "seosoyoung-opus",
-              "agent_name": "서소영"
+              "agent_id": "agent-s-opus",
+              "agent_name": "새마음"
             }
           }
         ],
@@ -129,11 +129,11 @@
         "agentName": "Codex Contract",
         "agentPortraitUrl": null,
         "backend": "codex",
-        "modelPreset": "codex-5.6-sol",
-        "modelLabel": "Codex - 5.6 Sol",
+        "modelPreset": "codex-5.6-quebec",
+        "modelLabel": "Codex - 5.6 Quebec",
         "model": "gpt-5.6-sol",
-        "userName": "서소영",
-        "userPortraitUrl": "/api/nodes/node-parent/agents/seosoyoung/portrait"
+        "userName": "새마음",
+        "userPortraitUrl": "/api/nodes/node-parent/agents/agent-s/portrait"
       },
       "expectedNodeSessionInfo": {
         "agent_session_id": "sess-contract-1",
@@ -152,11 +152,11 @@
             "type": "caller_info",
             "value": {
               "source": "agent",
-              "display_name": "서소영",
-              "avatar_url": "/api/nodes/node-parent/agents/seosoyoung/portrait",
+              "display_name": "새마음",
+              "avatar_url": "/api/nodes/node-parent/agents/agent-s/portrait",
               "agent_node": "node-parent",
-              "agent_id": "seosoyoung-opus",
-              "agent_name": "서소영"
+              "agent_id": "agent-s-opus",
+              "agent_name": "새마음"
             }
           }
         ],
@@ -171,10 +171,10 @@
         "agentName": "Codex Contract",
         "agentPortraitUrl": null,
         "backend": "codex",
-        "model_preset": "codex-5.6-sol",
+        "model_preset": "codex-5.6-quebec",
         "model": "gpt-5.6-sol",
-        "userName": "서소영",
-        "userPortraitUrl": "/api/nodes/node-parent/agents/seosoyoung/portrait",
+        "userName": "새마음",
+        "userPortraitUrl": "/api/nodes/node-parent/agents/agent-s/portrait",
         "folder_id": "folder-contract",
         "folderId": "folder-contract"
       },
@@ -193,11 +193,11 @@
             "type": "caller_info",
             "value": {
               "source": "agent",
-              "display_name": "서소영",
-              "avatar_url": "/api/nodes/node-parent/agents/seosoyoung/portrait",
+              "display_name": "새마음",
+              "avatar_url": "/api/nodes/node-parent/agents/agent-s/portrait",
               "agent_node": "node-parent",
-              "agent_id": "seosoyoung-opus",
-              "agent_name": "서소영"
+              "agent_id": "agent-s-opus",
+              "agent_name": "새마음"
             }
           }
         ],
@@ -209,10 +209,10 @@
         "agentName": "Codex Contract",
         "agentPortraitUrl": null,
         "backend": "codex",
-        "modelPreset": "codex-5.6-sol",
+        "modelPreset": "codex-5.6-quebec",
         "model": "gpt-5.6-sol",
-        "userName": "서소영",
-        "userPortraitUrl": "/api/nodes/node-parent/agents/seosoyoung/portrait",
+        "userName": "새마음",
+        "userPortraitUrl": "/api/nodes/node-parent/agents/agent-s/portrait",
         "callerSessionId": "sess-parent-1"
       },
       "expectedSoulUiSummaryFromOrch": {
@@ -238,11 +238,11 @@
             "type": "caller_info",
             "value": {
               "source": "agent",
-              "display_name": "서소영",
-              "avatar_url": "/api/nodes/node-parent/agents/seosoyoung/portrait",
+              "display_name": "새마음",
+              "avatar_url": "/api/nodes/node-parent/agents/agent-s/portrait",
               "agent_node": "node-parent",
-              "agent_id": "seosoyoung-opus",
-              "agent_name": "서소영"
+              "agent_id": "agent-s-opus",
+              "agent_name": "새마음"
             }
           }
         ],
@@ -255,11 +255,11 @@
         "agentName": "Codex Contract",
         "agentPortraitUrl": null,
         "backend": "codex",
-        "modelPreset": "codex-5.6-sol",
-        "modelLabel": "Codex - 5.6 Sol",
+        "modelPreset": "codex-5.6-quebec",
+        "modelLabel": "Codex - 5.6 Quebec",
         "model": "gpt-5.6-sol",
-        "userName": "서소영",
-        "userPortraitUrl": "/api/nodes/node-parent/agents/seosoyoung/portrait",
+        "userName": "새마음",
+        "userPortraitUrl": "/api/nodes/node-parent/agents/agent-s/portrait",
         "callerSessionId": "sess-parent-1"
       },
       "expectedUnifiedDashboardSession": {
@@ -286,11 +286,11 @@
             "type": "caller_info",
             "value": {
               "source": "agent",
-              "display_name": "서소영",
-              "avatar_url": "/api/nodes/node-parent/agents/seosoyoung/portrait",
+              "display_name": "새마음",
+              "avatar_url": "/api/nodes/node-parent/agents/agent-s/portrait",
               "agent_node": "node-parent",
-              "agent_id": "seosoyoung-opus",
-              "agent_name": "서소영"
+              "agent_id": "agent-s-opus",
+              "agent_name": "새마음"
             }
           }
         ],
@@ -301,11 +301,11 @@
         "agentName": "Codex Contract",
         "agentPortraitUrl": null,
         "backend": "codex",
-        "modelPreset": "codex-5.6-sol",
-        "modelLabel": "Codex - 5.6 Sol",
+        "modelPreset": "codex-5.6-quebec",
+        "modelLabel": "Codex - 5.6 Quebec",
         "model": "gpt-5.6-sol",
-        "userName": "서소영",
-        "userPortraitUrl": "/api/nodes/node-parent/agents/seosoyoung/portrait",
+        "userName": "새마음",
+        "userPortraitUrl": "/api/nodes/node-parent/agents/agent-s/portrait",
         "callerSessionId": "sess-parent-1"
       }
     }

@@ -556,7 +556,7 @@ def test_usage_execution_context_events_are_durable_and_not_timeline_events() ->
         "schema_version": 1,
         "backend": "opencode",
         "provider": "deepseek",
-        "preset_id": "opencode-deepseek-v4.1-flash-free",
+        "preset_id": "opencode-uniform-free",
         "requested_model": "opencode/deepseek-v4.1-flash-free",
         "provider_attribution": "configured_alias",
     }
@@ -956,7 +956,7 @@ def test_generation_started_event_contract() -> None:
         "generation": 2,
         "reason": "weekly_headroom",
         "context_reset": True,
-        "previous": {"model_preset": "claude-opus", "backend": "claude"},
+        "previous": {"model_preset": "claude-sigma", "backend": "claude"},
         "current": {
             "model_preset": "codex-sol",
             "backend": "codex",
@@ -1039,13 +1039,13 @@ def test_event_ingress_rejection_codes_are_schema_generated() -> None:
 def test_antigravity_backend_node_registration() -> None:
     schema = json.loads(SCHEMA_PATH.read_text())
     validator = jsonschema.Draft202012Validator(schema["$defs"]["NodeRegister"]["properties"]["model_presets"]["items"])
-    validator.validate({"id": "gemini-3.8-flash", "label": "Gemini - 3.8 Flash", "backend": "antigravity", "available": True, "usage_provider": None})
+    validator.validate({"id": "gemini-3.8-uniform", "label": "Gemini - 3.8 Flash", "backend": "antigravity", "available": True, "usage_provider": None})
     assert list(validator.iter_errors({"id": "x", "label": "x", "backend": "unknown", "available": True, "usage_provider": None}))
 
 def test_opencode_backend_node_registration() -> None:
     schema = json.loads(SCHEMA_PATH.read_text())
     validator = jsonschema.Draft202012Validator(schema["$defs"]["NodeRegister"]["properties"]["model_presets"]["items"])
-    validator.validate({"id": "opencode-deepseek-v4.1-flash-free", "label": "OpenCode - DeepSeek V4.1 Flash Free", "backend": "opencode", "available": True, "usage_provider": None})
+    validator.validate({"id": "opencode-uniform-free", "label": "OpenCode - DeepSeek V4.1 Flash Free", "backend": "opencode", "available": True, "usage_provider": None})
     assert '"opencode"' in GENERATED_TS_PATH.read_text(encoding="utf-8").split("backend:", 1)[1].split(";", 1)[0]
 
 def test_antigravity_usage_provider_is_advertised():

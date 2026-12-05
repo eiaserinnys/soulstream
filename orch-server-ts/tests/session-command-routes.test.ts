@@ -91,7 +91,7 @@ describe("session command HTTP route harness", () => {
     const app = createApp({ config, sessionCommandRoutes: { nodeCredentials: null, router, bridge } });
     try {
       const result = await app.inject({ method: "POST", url: "/api/sessions", payload: {
-        initial_instruction: "첨부를 확인해줘", profile: "claude-roselin", [key]: ["/node-b/draft/image.png"],
+        initial_instruction: "첨부를 확인해줘", profile: "claude-agent-q", [key]: ["/node-b/draft/image.png"],
       } });
       expect(result.statusCode).toBe(201);
       expect(sent[0]!.attachment_paths).toEqual(["/node-b/draft/image.png"]);
@@ -136,7 +136,7 @@ describe("session command HTTP route harness", () => {
       return async (caller, input) => { calls.push({ caller, input }); return result; };
     }
 
-    const profile = "claude-roselin";
+    const profile = "claude-agent-q";
 
     it("admits ID-only input on the selected node and sends only the new keys to the worker", async () => {
       const calls: Array<{ caller: unknown; input: AdmitInput }> = [];
@@ -386,14 +386,14 @@ describe("session command HTTP route harness", () => {
     const legacy = await app.inject({
       method: "POST",
       url: "/api/sessions",
-      payload: { prompt: "   ", profile: "claude-roselin" },
+      payload: { prompt: "   ", profile: "claude-agent-q" },
     });
     const anchored = await app.inject({
       method: "POST",
       url: "/api/sessions",
       payload: {
         prompt: "   ",
-        profile: "claude-roselin",
+        profile: "claude-agent-q",
         pageAnchor: { pageId: "page-a", blockId: "block-a", expectedVersion: 7 },
       },
     });
@@ -427,7 +427,7 @@ describe("session command HTTP route harness", () => {
     expect((await app.inject({
       method: "POST",
       url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-roselin", pageAnchor: { pageId: "page-a" } },
+      payload: { prompt: "hello", profile: "claude-agent-q", pageAnchor: { pageId: "page-a" } },
     })).statusCode).toBe(400);
     for (const pageAnchor of [
       { pageId: "", blockId: "block-a", expectedVersion: 7 },
@@ -438,7 +438,7 @@ describe("session command HTTP route harness", () => {
       expect((await app.inject({
         method: "POST",
         url: "/api/sessions",
-        payload: { prompt: "hello", profile: "claude-roselin", pageAnchor },
+        payload: { prompt: "hello", profile: "claude-agent-q", pageAnchor },
       })).statusCode).toBe(400);
     }
     expect(send).not.toHaveBeenCalled();
@@ -450,26 +450,26 @@ describe("session command HTTP route harness", () => {
       type: "node_register",
       node_id: "preset-node",
       agents: [{
-        id: "roselin",
+        id: "agent-q",
         backend: "claude",
-        default_preset: "claude-fable",
+        default_preset: "claude-mike",
       }],
       supported_backends: ["claude"],
       model_presets: [
         {
-          id: "claude-fable",
-          label: "Claude - Fable",
+          id: "claude-mike",
+          label: "Claude - Mike",
           backend: "claude",
           available: true,
           usage_provider: "claude",
-          usage_model_id: "fable",
+          usage_model_id: "mike",
         },
       ],
     });
     const requireAvailable = vi.fn(() => {
       throw new ModelPresetAvailabilityError(
         "MODEL_PRESET_UNAVAILABLE",
-        "Model preset 'claude-fable' is unavailable on node preset-node: 5h 사용량 제한",
+        "Model preset 'claude-mike' is unavailable on node preset-node: 5h 사용량 제한",
       );
     });
     const app = createApp({
@@ -488,7 +488,7 @@ describe("session command HTTP route harness", () => {
       payload: {
         prompt: "hello",
         nodeId: "preset-node",
-        profile: "roselin",
+        profile: "agent-q",
       },
     });
 
@@ -497,12 +497,12 @@ describe("session command HTTP route harness", () => {
       error: {
         code: "MODEL_PRESET_UNAVAILABLE",
         message:
-          "Model preset 'claude-fable' is unavailable on node preset-node: 5h 사용량 제한",
+          "Model preset 'claude-mike' is unavailable on node preset-node: 5h 사용량 제한",
       },
     });
     expect(requireAvailable).toHaveBeenCalledWith(
       "preset-node",
-      "claude-fable",
+      "claude-mike",
     );
     expect(registry.getStats().pendingCommands).toBe(0);
   });
@@ -513,12 +513,12 @@ describe("session command HTTP route harness", () => {
       const connectionId = registry.registerNode({
         type: "node_register",
         node_id: "preset-node",
-        agents: [{ id: "roselin", backend: "claude", default_preset: "gemini-4-argon" }],
+        agents: [{ id: "agent-q", backend: "claude", default_preset: "gemini-4-argon" }],
         supported_backends: ["claude"],
         model_presets: [
           { id: "gemini-4-argon", label: "Argon", backend: "claude", available: true },
-          { id: "claude-opus", label: "Opus", backend: "claude", available: true },
-          { id: "codex-6.1-sol", label: "Sol", backend: "claude", available: true },
+          { id: "claude-sigma", label: "Opus", backend: "claude", available: true },
+          { id: "codex-6.1-quebec", label: "Quebec", backend: "claude", available: true },
         ],
       }).node.connectionId;
       const sent: Array<Record<string, unknown>> = [];
@@ -548,29 +548,29 @@ describe("session command HTTP route harness", () => {
     }
 
     it("selects the first usable fallback and forwards the declared order", async () => {
-      const chooseUsablePreset = vi.fn(() => "claude-opus");
+      const chooseUsablePreset = vi.fn(() => "claude-sigma");
       const { app, sent, requireAvailable } = createFallbackHarness(chooseUsablePreset);
       try {
         const response = await app.inject({ method: "POST", url: "/api/sessions", payload: {
           prompt: "hello",
           nodeId: "preset-node",
-          profile: "roselin",
+          profile: "agent-q",
           model_preset: "gemini-4-argon",
-          model_preset_fallbacks: ["claude-opus", "codex-6.1-sol"],
+          model_preset_fallbacks: ["claude-sigma", "codex-6.1-quebec"],
           reasoningEffort: "high",
         } });
 
         expect(response.statusCode).toBe(201);
         expect(chooseUsablePreset).toHaveBeenCalledWith(
           "preset-node",
-          ["gemini-4-argon", "claude-opus", "codex-6.1-sol"],
+          ["gemini-4-argon", "claude-sigma", "codex-6.1-quebec"],
         );
-        expect(requireAvailable).toHaveBeenCalledWith("preset-node", "claude-opus");
+        expect(requireAvailable).toHaveBeenCalledWith("preset-node", "claude-sigma");
         expect(sent[0]).toMatchObject({
           type: "create_session",
-          model_preset: "claude-opus",
+          model_preset: "claude-sigma",
           initial_model_preset: "gemini-4-argon",
-          model_preset_fallbacks: ["claude-opus", "codex-6.1-sol"],
+          model_preset_fallbacks: ["claude-sigma", "codex-6.1-quebec"],
         });
         expect(sent[0]).not.toHaveProperty("reasoningEffort");
       } finally { await app.close(); }
@@ -583,9 +583,9 @@ describe("session command HTTP route harness", () => {
         const response = await app.inject({ method: "POST", url: "/api/sessions", payload: {
           prompt: "hello",
           nodeId: "preset-node",
-          profile: "roselin",
+          profile: "agent-q",
           model_preset: "gemini-4-argon",
-          model_preset_fallbacks: ["claude-opus"],
+          model_preset_fallbacks: ["claude-sigma"],
           reasoningEffort: "high",
         } });
 
@@ -594,20 +594,20 @@ describe("session command HTTP route harness", () => {
         expect(sent[0]).toMatchObject({
           model_preset: "gemini-4-argon",
           initial_model_preset: "gemini-4-argon",
-          model_preset_fallbacks: ["claude-opus"],
+          model_preset_fallbacks: ["claude-sigma"],
           reasoningEffort: "high",
         });
       } finally { await app.close(); }
     });
 
     it("leaves the create unchanged when the fallback list is empty", async () => {
-      const chooseUsablePreset = vi.fn(() => "claude-opus");
+      const chooseUsablePreset = vi.fn(() => "claude-sigma");
       const { app, sent } = createFallbackHarness(chooseUsablePreset);
       try {
         const response = await app.inject({ method: "POST", url: "/api/sessions", payload: {
           prompt: "hello",
           nodeId: "preset-node",
-          profile: "roselin",
+          profile: "agent-q",
           model_preset: "gemini-4-argon",
           model_preset_fallbacks: [],
         } });
@@ -621,13 +621,13 @@ describe("session command HTTP route harness", () => {
     });
 
     it("rejects fallback entries that are not non-blank strings", async () => {
-      for (const modelPresetFallbacks of [["claude-opus", " "], "claude-opus", ["claude-opus", 7]]) {
+      for (const modelPresetFallbacks of [["claude-sigma", " "], "claude-sigma", ["claude-sigma", 7]]) {
         const { registry, router, bridge } = createHarness();
         registerNode(registry);
         const app = createApp({ config, sessionCommandRoutes: { router, bridge, nodeCredentials: null } });
         try {
           const response = await app.inject({ method: "POST", url: "/api/sessions", payload: {
-            prompt: "hello", profile: "claude-roselin", model_preset_fallbacks: modelPresetFallbacks,
+            prompt: "hello", profile: "claude-agent-q", model_preset_fallbacks: modelPresetFallbacks,
           } });
           expect(response.statusCode).toBe(400);
           expect(response.json()).toMatchObject({ error: { code: "INVALID_REQUEST" } });
@@ -668,7 +668,7 @@ describe("session command HTTP route harness", () => {
       url: "/api/sessions",
       payload: {
         prompt: "hello",
-        profile: "claude-roselin",
+        profile: "claude-agent-q",
         folderId: "folder-1",
         agentSessionId: "client-selected-session",
         attachmentPaths: ["/incoming/pending/large.zip"],
@@ -685,7 +685,7 @@ describe("session command HTTP route harness", () => {
     expect(sent[0]).toMatchObject({
       type: "create_session",
       prompt: "hello",
-      profile: "claude-roselin",
+      profile: "claude-agent-q",
       folderId: "folder-1",
       agentSessionId: expect.stringMatching(
         /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
@@ -729,7 +729,7 @@ describe("session command HTTP route harness", () => {
       payload: {
         agentSessionId: recoveryId,
         prompt: "hello",
-        profile: "claude-roselin",
+        profile: "claude-agent-q",
         pageAnchor: { pageId: "page-a", blockId: "block-a", expectedVersion: 7 },
       },
     });
@@ -773,7 +773,7 @@ describe("session command HTTP route harness", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-roselin" },
+      payload: { prompt: "hello", profile: "claude-agent-q" },
     });
 
     expect(response.statusCode).toBe(503);
@@ -823,7 +823,7 @@ describe("session command HTTP route harness", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-roselin" },
+      payload: { prompt: "hello", profile: "claude-agent-q" },
     });
 
     expect(response.statusCode).toBe(201);
@@ -854,7 +854,7 @@ describe("session command HTTP route harness", () => {
               requestId: message.requestId,
               command_type: "create_session",
               code: "UNSUPPORTED_REASONING_EFFORT",
-              message: 'Reasoning effort "ultra" is not supported by model preset "claude-opus".',
+              message: 'Reasoning effort "ultra" is not supported by model preset "claude-sigma".',
             },
           );
         },
@@ -867,14 +867,14 @@ describe("session command HTTP route harness", () => {
       url: "/api/sessions",
       payload: {
         prompt: "hello",
-        profile: "claude-roselin",
+        profile: "claude-agent-q",
         reasoningEffort: "ultra",
       },
     });
 
     expect(response.statusCode).toBe(422);
     expect(response.json().error.code).toBe("UNSUPPORTED_REASONING_EFFORT");
-    expect(response.json().error.message).toContain("claude-opus");
+    expect(response.json().error.message).toContain("claude-sigma");
   });
 
   it("keeps 503 for node failures that are not input errors", async () => {
@@ -904,7 +904,7 @@ describe("session command HTTP route harness", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-roselin" },
+      payload: { prompt: "hello", profile: "claude-agent-q" },
     });
 
     expect(response.statusCode).toBe(503);
@@ -941,7 +941,7 @@ describe("session command HTTP route harness", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-roselin" },
+      payload: { prompt: "hello", profile: "claude-agent-q" },
     });
 
     expect(response.statusCode).toBe(503);
@@ -985,7 +985,7 @@ describe("session command HTTP route harness", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-roselin" },
+      payload: { prompt: "hello", profile: "claude-agent-q" },
     });
 
     expect(response.statusCode).toBe(201);
@@ -1028,7 +1028,7 @@ describe("session command HTTP route harness", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-roselin" },
+      payload: { prompt: "hello", profile: "claude-agent-q" },
     });
 
     expect(response.statusCode).toBe(201);
@@ -1072,7 +1072,7 @@ describe("session command HTTP route harness", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-roselin" },
+      payload: { prompt: "hello", profile: "claude-agent-q" },
     });
 
     expect(response.statusCode).toBe(503);
@@ -1118,7 +1118,7 @@ describe("session command HTTP route harness", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-roselin" },
+      payload: { prompt: "hello", profile: "claude-agent-q" },
     });
 
     expect(response.statusCode).toBe(503);
@@ -1165,7 +1165,7 @@ describe("session command HTTP route harness", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-roselin" },
+      payload: { prompt: "hello", profile: "claude-agent-q" },
     });
 
     expect(response.statusCode).toBe(503);

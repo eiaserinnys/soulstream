@@ -9,9 +9,18 @@ import {
   type LiveDbSqlResolver,
   type LivePostgresSql,
 } from "../src/index.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { syntheticModelCatalog } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const baseCatalog = syntheticModelCatalog();
+const catalog = {
+  snapshot: () => ({
+    ...baseCatalog,
+    presets: [
+      ...baseCatalog.presets,
+      { id: "codex-5.6-quebec", label: "Codex - 5.6 Quebec", backend: "codex" as const, model: "gpt-5.6-codex" },
+    ],
+  }),
+};
 
 type TestWebSocket = {
   send: (data: string) => void;
@@ -44,13 +53,13 @@ const CLIENT_SESSION_FIELDS = {
   agentSessionId: SESSION_ID,
   displayName: "🔷 오케스트레이터 TS화 컷오버 게이트",
   nodeId: "node-a",
-  agentId: "seosoyoung",
-  agentName: "서소영",
-  agentPortraitUrl: `/api/agent-portraits/seosoyoung?v=${"9".repeat(64)}`,
+  agentId: "agent-s",
+  agentName: "새마음",
+  agentPortraitUrl: `/api/agent-portraits/agent-s?v=${"9".repeat(64)}`,
   backend: "codex",
-  modelPreset: "codex-5.6-sol",
+  modelPreset: "codex-5.6-quebec",
   modelLabel: SESSION_CONTRACT_CASE.expectedOrchResponse.modelLabel,
-  userName: "서소영",
+  userName: "새마음",
   userPortraitUrl: "/api/nodes/node-a/user/portrait",
 } as const;
 
@@ -83,15 +92,15 @@ describe("production session serialization parity", () => {
         type: "node_register",
         node_id: "node-a",
         agents: [{
-          id: "seosoyoung",
-          name: "서소영",
+          id: "agent-s",
+          name: "새마음",
           backend: "codex",
-          portrait_url: "/api/agents/seosoyoung/portrait",
+          portrait_url: "/api/agents/agent-s/portrait",
         }],
-        user: { name: "서소영", hasPortrait: true },
+        user: { name: "새마음", hasPortrait: true },
         model_presets: [{
-          id: "codex-5.6-sol",
-          label: "Codex - 5.6 Sol",
+          id: "codex-5.6-quebec",
+          label: "Codex - 5.6 Quebec",
           backend: "codex",
           available: true,
         }],
@@ -173,8 +182,8 @@ function sessionRow(): Record<string, unknown> {
     last_event_id: 41,
     last_read_event_id: 41,
     caller_session_id: null,
-    agent_id: "seosoyoung",
-    model_preset: "codex-5.6-sol",
+    agent_id: "agent-s",
+    model_preset: "codex-5.6-quebec",
     model: "gpt-5.6-codex",
   };
 }
@@ -184,7 +193,7 @@ function createFakeSql(row: Record<string, unknown>): { sql: LivePostgresSql } {
     const text = strings.join("?");
     if (text.includes("FROM agent_portraits")) {
       return [{
-        agent_id: "seosoyoung",
+        agent_id: "agent-s",
         portrait_mime: "image/png",
         portrait_sha256: "9".repeat(64),
         byte_size: 4,
