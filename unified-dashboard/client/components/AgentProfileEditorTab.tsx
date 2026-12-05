@@ -27,6 +27,7 @@ import { useExecNode } from "../lib/skill-guides";
 import { AgentMcpConnectionPane } from "./mcp/AgentMcpConnectionPane";
 import { AgentProfileExecutionFields, executionFrom, type AgentProfileExecution } from "./AgentProfileExecutionFields";
 import { AgentProfileNodeBindingsFields, type AgentProfileNodeBinding } from "./AgentProfileNodeBindingsFields";
+import { AgentProfilePortraitField } from "./AgentProfilePortraitField";
 
 type AgentAlias = string | { id: string; default_preset?: string };
 
@@ -439,11 +440,12 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
             {pane === "edit" ? (
               <div className="min-h-0 flex-1 space-y-5 overflow-y-auto">
                 <section>
-                  <PortraitField
+                  <AgentProfilePortraitField
                     name={selectedNodeProfile.name}
                     previewUrl={portraitPreviewUrl}
                     savedUrl={savedPortraitUrl(selectedNodeProfile.id, Boolean(selectedNodeProfile.portraitUrl))}
                     removePortrait={removePortrait}
+                fileName={portraitFile?.name ?? null}
                     onFile={(event) => choosePortrait(event, setPortraitFile, setRemovePortrait)}
                     onRemoveChange={(remove) => {
                       setRemovePortrait(remove);
@@ -509,11 +511,12 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
                 placeholder={t("agents.unassigned")}
                 onChange={(value) => setDraft({ ...draft, default_preset: value || null })}
               />
-              <PortraitField
+              <AgentProfilePortraitField
                 name={draft.name}
                 previewUrl={portraitPreviewUrl}
                 savedUrl={savedPortraitUrl(draft.agent_id, draft.has_portrait)}
                 removePortrait={removePortrait}
+                fileName={portraitFile?.name ?? null}
                 onFile={(event) => choosePortrait(event, setPortraitFile, setRemovePortrait)}
                 onRemoveChange={(remove) => {
                   setRemovePortrait(remove);
@@ -638,54 +641,6 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
       </div>
     </div>
       )}
-    </div>
-  );
-}
-
-function PortraitField({ name, previewUrl, savedUrl, removePortrait, onFile, onRemoveChange }: {
-  name: string;
-  previewUrl: string | null;
-  savedUrl: string;
-  removePortrait: boolean;
-  onFile(event: ChangeEvent<HTMLInputElement>): void;
-  onRemoveChange(remove: boolean): void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div>
-      <label className="mb-1 block text-xs font-medium">{t("agents.portrait.label")}</label>
-      <div className="flex items-start gap-3">
-        {!removePortrait && (previewUrl || savedUrl) ? (
-          <img
-            src={previewUrl ?? savedUrl}
-            alt={name}
-            className="h-24 w-24 shrink-0 rounded-full object-cover"
-          />
-        ) : (
-          <span data-testid="profile-portrait-placeholder" className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full bg-muted text-2xl font-medium text-muted-foreground" aria-hidden="true">
-            {name.charAt(0) || "?"}
-          </span>
-        )}
-        <div className="min-w-0 flex-1">
-          <input
-            aria-label={t("agents.portrait.label")}
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            className="block w-full text-xs"
-            onChange={onFile}
-          />
-          {savedUrl && (
-            <label className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={removePortrait}
-                onChange={(event) => onRemoveChange(event.target.checked)}
-              />
-              {t("agents.portrait.remove")}
-            </label>
-          )}
-        </div>
-      </div>
     </div>
   );
 }

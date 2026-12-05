@@ -61,7 +61,8 @@
       "choose": "选择节点",
       "nodeRequired": "请选择节点",
       "workspaceRequired": "请输入工作目录",
-      "remove": "删除节点绑定 {{number}}"
+      "remove": "删除节点绑定 {{number}}",
+      "workspaceLabel": "工作目录"
     }
   },
   "portrait": {
@@ -72,7 +73,8 @@
     "invalidFormat": "头像仅支持 PNG、JPEG、WebP 和 GIF。",
     "saveError": "头像保存失败。",
     "deleteError": "头像删除失败。",
-    "readError": "无法读取头像文件。"
+    "readError": "无法读取头像文件。",
+    "chooseFile": "选择文件"
   },
   "assignment": {
     "executionNode": "执行节点",

@@ -572,7 +572,10 @@ export function createDialoguesApi() {
           settings: { ...orchestration.settings, policy: body.policy, version: orchestration.settings.version + 1 },
         };
       value = orchestration;
-    } else if (path === "/api/agent-profiles") value = { profiles: [profile, { ...profile, agent_id: "empty-sample", name: "소스 없는 프로필", context_bundles: [], atom_contexts: [], effective_atom_contexts: [] }] };
+    } else if (path === "/api/agent-profiles") {
+      if (new URLSearchParams(window.location.search).get("profileList") === "loading") await new Promise((resolve) => setTimeout(resolve, 5000));
+      value = { profiles: [profile, { ...profile, agent_id: "empty-sample", name: "소스 없는 프로필", context_bundles: [], atom_contexts: [], effective_atom_contexts: [] }] };
+    }
     else if (path.startsWith("/api/agent-profiles/")) {
       if (method !== "GET" && new URLSearchParams(window.location.search).get("profileSave") === "failure") {
         return Response.json({ detail: "프로필을 저장하지 못했습니다. 잠시 뒤 다시 시도하세요." }, { status: 500 });

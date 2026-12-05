@@ -61,7 +61,8 @@
       "choose": "Choose node",
       "nodeRequired": "Choose a node",
       "workspaceRequired": "Enter a workspace",
-      "remove": "Delete node binding {{number}}"
+      "remove": "Delete node binding {{number}}",
+      "workspaceLabel": "Workspace"
     }
   },
   "portrait": {
@@ -72,7 +73,8 @@
     "invalidFormat": "Use PNG, JPEG, WebP, or GIF for portraits.",
     "saveError": "Couldn't save the portrait.",
     "deleteError": "Couldn't delete the portrait.",
-    "readError": "Couldn't read the portrait file."
+    "readError": "Couldn't read the portrait file.",
+    "chooseFile": "Choose file"
   },
   "assignment": {
     "executionNode": "Run node",

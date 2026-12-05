@@ -1,0 +1,26 @@
+.agent-profile-binding-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--v3-space-2);
+}
+.agent-profile-binding-field { position: relative; min-width: 0; padding-bottom: var(--v3-space-5); }
+.agent-profile-binding-label { display: block; height: var(--v3-space-8); }
+.agent-profile-binding-error {
+  position: absolute;
+  top: calc(100% - var(--v3-space-5));
+  left: 0;
+  color: var(--destructive-foreground);
+  font: var(--v3-type-meta) var(--v3-font-family);
+}
+.agent-profile-binding-delete { position: absolute; inset-inline-end: 0; top: 0; }
+@media (min-width: 1024px) {
+  .agent-profile-binding-row {
+    grid-template-columns: calc(50% - var(--v3-space-3) / 2) minmax(0, 1fr) var(--v3-space-8);
+    column-gap: var(--v3-space-3);
+    row-gap: 0;
+  }
+  .agent-profile-binding-label { height: auto; }
+  .agent-profile-binding-delete { position: static; margin-top: var(--v3-space-1); }
+  .agent-profile-binding-delete-first { margin-top: var(--v3-space-5); }
+}

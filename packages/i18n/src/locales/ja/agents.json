@@ -61,7 +61,8 @@
       "choose": "ノードを選択",
       "nodeRequired": "ノードを選択してください",
       "workspaceRequired": "作業フォルダーを入力してください",
-      "remove": "ノード接続 {{number}} を削除"
+      "remove": "ノード接続 {{number}} を削除",
+      "workspaceLabel": "作業フォルダー"
     }
   },
   "portrait": {
@@ -72,7 +73,8 @@
     "invalidFormat": "アイコン画像はPNG、JPEG、WebP、GIFに対応しています。",
     "saveError": "アイコン画像を保存できませんでした。",
     "deleteError": "アイコン画像を削除できませんでした。",
-    "readError": "アイコン画像のファイルを読み込めませんでした。"
+    "readError": "アイコン画像のファイルを読み込めませんでした。",
+    "chooseFile": "ファイルを選択"
   },
   "assignment": {
     "executionNode": "実行ノード",

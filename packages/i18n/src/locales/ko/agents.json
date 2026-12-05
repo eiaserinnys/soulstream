@@ -61,7 +61,8 @@
       "choose": "노드 선택",
       "nodeRequired": "노드를 선택하세요",
       "workspaceRequired": "작업 폴더를 입력하세요",
-      "remove": "노드 연결 {{number}} 삭제"
+      "remove": "노드 연결 {{number}} 삭제",
+      "workspaceLabel": "작업 폴더"
     }
   },
   "portrait": {
@@ -72,7 +73,8 @@
     "invalidFormat": "초상화는 PNG, JPEG, WebP, GIF만 지원합니다.",
     "saveError": "초상화 저장에 실패했습니다.",
     "deleteError": "초상화 삭제에 실패했습니다.",
-    "readError": "초상화 파일을 읽지 못했습니다."
+    "readError": "초상화 파일을 읽지 못했습니다.",
+    "chooseFile": "파일 선택"
   },
   "assignment": {
     "executionNode": "실행 노드",

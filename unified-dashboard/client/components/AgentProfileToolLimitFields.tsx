@@ -40,7 +40,7 @@ export function AgentProfileToolLimitFields({ value, onChange }: {
   const followNode = t("agents.profile.toolLimit.followNode");
   return (
     <div className="space-y-3">
-      <p className="break-keep text-xs text-muted-foreground [overflow-wrap:anywhere]">{t("agents.profile.toolLimit.scope")}</p>
+      <p className="break-keep text-xs text-foreground [overflow-wrap:anywhere]">{t("agents.profile.toolLimit.scope")}</p>
       <ToolListField
         label={t("agents.profile.toolLimit.allowed")}
         items={value.allowed_tools}
