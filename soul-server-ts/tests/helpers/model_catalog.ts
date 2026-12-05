@@ -23,7 +23,7 @@ export function sampleModelCatalog() {
     price_snapshot: { price_version: "price-a", rate_compatible_price_versions: ["price-older"], as_of: "2025-01-01", checked_at: "2025-01-01", currency: "USD", unit: "per-million", model_mapping_version: "mapping-a", refreshed_model_rows: {}, sources: {}, assumptions: [] },
     persistent_defaults: { model_preset: "preset-a", fallback_models: [{ model_preset: "preset-c", reasoning_effort: "high" }] },
     summary_defaults: { turn: { model_presets: ["preset-a", "preset-c"] }, session: { model_presets: ["preset-b", "preset-d"] } },
-    task_defaults: { turn_summary: { model_preset: "preset-a" }, turn_story: { model_preset: "preset-b" }, instruction_extraction: { model_preset: "preset-c" } },
+    task_defaults: { turn_summary: { model_preset: "preset-c" }, turn_story: { model_preset: "preset-c" }, instruction_extraction: { model_preset: "preset-c" } },
     providers: [{ id: "claude", label: "Provider A" }, { id: "codex", label: "Provider B" }, { id: "antigravity", label: "Provider C" }, { id: "deepseek", label: "Provider D" }],
     provider_model_prefixes: [{ prefix: "claude-", provider: "claude" }, { prefix: "codex-", provider: "codex" }, { prefix: "antigravity-", provider: "antigravity" }, { prefix: "deepseek-", provider: "deepseek" }],
   });
