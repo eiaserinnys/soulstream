@@ -97,13 +97,13 @@ it("충돌하면 초안을 지킨 채 저장을 끄고 다시 불러오면 풀�
 });
 
 it("값 오류는 경로와 문구 목록으로 보이고 초안을 지킨다", async () => {
-  const issues = [{ path: ["presets", "0", "label"], message: "label required" }, { path: [], message: "Expected an object" }];
+  const issues = [{ path: ["price_snapshot", "sources", "a"], message: "source required" }, { path: [], message: "Expected an object" }];
   await mount(stub({ put: () => failure(422, "MODEL_CATALOG_INVALID", issues) }));
   relabel();
   const draft = editor().value;
   await click(t("jobs.common.save"));
   expect(Array.from(document.querySelectorAll('[role="alert"] li'), item => item.textContent))
-    .toEqual(["presets.0.label: label required", "Expected an object"]);
+    .toEqual(["price_snapshot.sources.a: source required", "Expected an object"]);
   expect(editor().value).toBe(draft);
 });
 

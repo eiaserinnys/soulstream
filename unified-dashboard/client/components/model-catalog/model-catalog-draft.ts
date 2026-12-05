@@ -1,7 +1,19 @@
 import { isRecord } from "../../../../packages/wire-schema/src/json_record";
 import { createKeptDraft } from "../config/json-document-draft";
 
-export const { read: readKeptDraft, keep: keepDraft, clear: clearKeptDraft } = createKeptDraft();
+const kept = createKeptDraft();
+export const { read: readKeptDraft, keep: keepDraft } = kept;
+
+export type AddedRows = { presets: number; models: number };
+
+let addedRows: AddedRows = { presets: 0, models: 0 };
+export const readAddedRows = () => addedRows;
+export const keepAddedRows = (next: AddedRows) => { addedRows = next; };
+
+export function clearKeptDraft() {
+  kept.clear();
+  addedRows = { presets: 0, models: 0 };
+}
 
 export const emptyCatalog = () => ({
   schema_version: 1,
