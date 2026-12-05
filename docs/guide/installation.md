@@ -227,7 +227,7 @@ The installer follows the `main` channel of Soulstream and atom.
 
 What it installs:
 
-- Missing tools through `winget`: Node.js 22.5 or newer, Git, Python 3.11 or newer, and pnpm `10.32.1`.
+- Missing tools through `winget`: Node.js 22.5 or newer and older than 26 (installs Node.js 22 if missing), Git, Python 3.11 or newer, and pnpm `10.32.1`.
 - PostgreSQL 17. An existing `postgresql-x64-17` service is used and set to start automatically. If there is none, the installer installs it on `localhost` only and keeps the superuser password in `<InstallRoot>\.postgres-superuser-password`. The password is passed to the PostgreSQL installer in a temporary file, never on the `winget` command line, and the installer log copy in `<InstallRoot>\logs` has it masked. An existing installation without `-PostgresPassword` reads the password from that file, then from `%USERPROFILE%\.soulstream-postgres-superuser-password` (see the removal below).
 - The `soulstream` and `atom` databases and the `soulstream` role.
 - Soulstream and atom under `<InstallRoot>\soulstream` and `<InstallRoot>\atom`, built from source. The agent workspace is `<InstallRoot>\workspace`.

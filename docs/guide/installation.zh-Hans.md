@@ -238,7 +238,7 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/instal
 
 安装程序会配置以下内容。
 
-- 通过 `winget` 安装缺少的工具：Node.js 22.5 或更高版本、Git、Python 3.11 或更高版本，以及 pnpm `10.32.1`。
+- 通过 `winget` 安装缺少的工具：Node.js 22.5 及以上但低于 26（缺少时安装 Node.js 22）、Git、Python 3.11 或更高版本，以及 pnpm `10.32.1`。
 - PostgreSQL 17。如果已有 `postgresql-x64-17` 服务，就使用该服务并将其设为自动启动。否则安装只在 `localhost` 上监听的服务，并将超级用户密码存到 `<InstallRoot>\.postgres-superuser-password`。密码通过临时文件而不是 `winget` 命令行传给 PostgreSQL 安装程序，`<InstallRoot>\logs` 中的安装程序日志副本会将其遮蔽。在已有安装上不带 `-PostgresPassword` 重新安装时，会依次从该文件和 `%USERPROFILE%\.soulstream-postgres-superuser-password`（见下文卸载）读取密码。
 - `soulstream` 和 `atom` 数据库，以及 `soulstream` 角色。
 - 从源码构建的 Soulstream 和 atom，分别位于 `<InstallRoot>\soulstream` 和 `<InstallRoot>\atom`。智能体工作区为 `<InstallRoot>\workspace`。

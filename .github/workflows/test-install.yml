@@ -594,6 +594,29 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Refuse Node.js 26 before cloning
+        shell: powershell
+        run: |
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Restricted -Force
+          function global:node.exe { "v26.14.0" }
+          $root = Join-Path $env:RUNNER_TEMP "node-version-refusal"
+          try {
+            $installer = Get-Content -Raw -Encoding UTF8 .\install\install-windows.ps1
+            $message = $null
+            try {
+              & ([scriptblock]::Create($installer)) -NonInteractive -InstallRoot $root
+            } catch {
+              $message = $_.Exception.Message
+              Write-Host "Installer error: $message"
+            }
+            if (-not $message -or -not $message.Contains("Node.js version is too new.") -or -not $message.Contains("26.14.0")) {
+              throw "The installer did not reject Node.js 26 with the expected error."
+            }
+            if (Test-Path -LiteralPath (Join-Path $root "soulstream")) { throw "The installer cloned Soulstream before rejecting Node.js 26." }
+          } finally {
+            Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
       # The folder name is built from code points so no Korean text has to survive the workflow file.
       - name: Choose an install folder with Korean letters and spaces
         shell: pwsh

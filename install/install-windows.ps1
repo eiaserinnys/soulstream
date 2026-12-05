@@ -34,6 +34,7 @@ $TASK_NAME = "SoulstreamServer"
 $INSTALL_MARKER = ".soulstream-windows-install"
 $PNPM_VERSION = "10.32.1"
 $MINIMUM_NODE_VERSION = [version]"22.5.0"
+$MAXIMUM_NODE_VERSION = [version]"26.0.0"
 $HANIEL_COMMIT = "d143f0d8f7afffa4656f4ed10349a376cef585a1"
 $PG_SERVICE = "postgresql-x64-17"
 $PG_PORT = 5432
@@ -184,18 +185,24 @@ Write-Ok "Ports 5200, 4200, $WorkerPort and $($WorkerPort + 1) are free."
 
 # ---- 2. tools ----
 Write-Step "Checking tools"
+function Get-NodeVersion { [version]((Get-NativeOutput "node.exe" @("--version")) -replace "v", "") }
+$nodeVersion = if (Test-CommandExists "node.exe") { Get-NodeVersion } else { $null }
+if ($null -ne $nodeVersion -and $nodeVersion -ge $MAXIMUM_NODE_VERSION) {
+    throw "Node.js version is too new. Detected $nodeVersion; Node.js 22.5 or newer and older than 26 is required. Uninstall this Node.js version and run this script again."
+}
 if (-not (Test-CommandExists "git")) { Write-Host "   Installing Git..."; Install-WithWinget "Git.Git" }
 if (-not (Test-CommandExists "git")) { throw "Git was installed but is not on PATH. Open a new elevated PowerShell and run this script again." }
 if (-not (Test-CommandExists "gh")) {
     Write-Host "   Installing GitHub CLI..."
     try { Install-WithWinget "GitHub.cli" } catch { Write-Warn "GitHub CLI was not installed ($($_.Exception.Message)). Install it later with: winget install --source winget --id GitHub.cli" }
 }
-# npm, pnpm and codex also install .ps1 shims, which Restricted execution policy blocks; call the .cmd files.
-function Get-NodeVersion { [version]((Get-NativeOutput "node.exe" @("--version")) -replace "v", "") }
-$nodeOk = (Test-CommandExists "node.exe") -and ((Get-NodeVersion) -ge $MINIMUM_NODE_VERSION)
-if (-not $nodeOk) { Write-Host "   Installing Node.js..."; Install-WithWinget "OpenJS.NodeJS.LTS" }
-if (-not (Test-CommandExists "node.exe") -or ((Get-NodeVersion) -lt $MINIMUM_NODE_VERSION)) {
-    throw "Node.js 22.5 or newer is required."
+if ($null -eq $nodeVersion -or $nodeVersion -lt $MINIMUM_NODE_VERSION) {
+    Write-Host "   Installing Node.js..."
+    Install-WithWinget "OpenJS.NodeJS.22"
+}
+$nodeVersion = if (Test-CommandExists "node.exe") { Get-NodeVersion } else { $null }
+if ($null -eq $nodeVersion -or $nodeVersion -lt $MINIMUM_NODE_VERSION -or $nodeVersion -ge $MAXIMUM_NODE_VERSION) {
+    throw "Node.js 22.5 or newer and older than 26 is required."
 }
 $pythonCmd = Find-Python
 if ($null -eq $pythonCmd) { Write-Host "   Installing Python..."; Install-WithWinget "Python.Python.3.12"; $pythonCmd = Find-Python }
