@@ -345,7 +345,7 @@ test.each([
     previewKind: 'info',
   });
   mockReadAttachmentMedia.mockResolvedValueOnce({
-    uri: 'https://r2.test/signed',
+    uri: 'https://r2.test/signed?token=one&expires=two',
     mimeType: expectedMimeType,
   });
   const screen = render(<AttachmentPreviewModal item={item} onClose={jest.fn()} />);
@@ -358,7 +358,14 @@ test.each([
     expect.any(AbortSignal),
     { mimeType, name },
   );
-  expect(player.props.source.uri).toBe('https://r2.test/signed');
+  expect(player.props.source.uri).toBeUndefined();
+  expect(player.props.source.html).toContain(`<${mediaKind}`);
+  expect(player.props.source.html).toContain('https://r2.test/signed?token=one&amp;expires=two');
+  expect(player.props.source.baseUrl).toBe('https://r2.test/');
+  if (mediaKind === 'video') {
+    expect(player.props.source.html).toContain('object-fit:contain');
+    expect(player.props.source.html).toContain('<meta name="viewport" content="width=device-width,initial-scale=1">');
+  }
 });
 
 test('A2 workspace media opens the downloaded cache file', async () => {
@@ -369,7 +376,10 @@ test('A2 workspace media opens the downloaded cache file', async () => {
   const screen = render(<AttachmentPreviewModal item={makeView({ name: 'clip.mp4', mimeType: 'video/mp4', previewKind: 'info', loadMedia })} onClose={jest.fn()} />);
   const player = await waitFor(() => screen.getByTestId('attachment-preview-video'));
   expect(File.downloadFileAsync).toHaveBeenCalledWith('https://soul.test/api/sessions/session-1/workspace/file?path=%2Fclip.mp4', expect.anything(), expect.objectContaining({ headers: { Authorization: 'Bearer test-jwt' } }));
-  expect(player.props.source.uri).toMatch(/^file:\/\/\/mock\/cache\/.+\.mp4$/);
+  const cachedUri = File.downloadFileAsync.mock.calls[0][1].uri;
+  expect(player.props.source.uri).toBeUndefined();
+  expect(player.props.source.html).toContain(cachedUri);
+  expect(player.props.source.baseUrl).toBe('file:///mock/cache/attachment-pdf/');
 });
 
 test('A3 a failed media request shows the existing error', async () => {
