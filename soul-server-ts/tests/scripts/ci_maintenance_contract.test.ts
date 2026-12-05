@@ -189,23 +189,39 @@ describe("CI maintenance contract", () => {
     expect([...observedActions].sort()).toEqual([...allowedReleaseActions].sort());
   });
 
-  it("keeps the Node 22.5 and pnpm 10.32.1 support contract aligned", () => {
+  it("keeps Node 24 and pnpm 10.32.1 aligned, except Node 22 for the old Windows upgrade install", () => {
     const readme = readFileSync(readmePath, "utf8");
-    expect(readme).toContain("Node.js 22.5 or newer");
+    expect(readme).toContain("Node.js 24 or newer");
     expect(readme).toContain("pnpm 10.32.1");
 
     const installer = readFileSync(installerPath, "utf8");
-    expect(installer).toContain('$MINIMUM_NODE_VERSION = [version]"22.5.0"');
+    expect(installer).toContain('$MINIMUM_NODE_VERSION = [version]"24.0.0"');
     expect(installer).toContain('$PNPM_VERSION = "10.32.1"');
 
     const soulServerPackage = JSON.parse(readFileSync(soulServerPackagePath, "utf8"));
-    expect(soulServerPackage.engines.node).toBe(">=22.5");
+    expect(soulServerPackage.engines.node).toBe(">=24");
 
+    let oldInstallSteps = 0;
+    let node22Versions = 0;
     for (const filename of readdirSync(workflowsDirectory)
       .filter((name) => name.endsWith(".yml") || name.endsWith(".yaml"))) {
       const source = readFileSync(`${workflowsDirectory}/${filename}`, "utf8");
       for (const match of source.matchAll(/node-version:\s*['"]?(\d+)/g)) {
-        expect(match[1], `${filename} must use Node 22`).toBe("22");
+        if (filename === "test-install.yml" && match[1] === "22") {
+          node22Versions++;
+        } else {
+          expect(match[1], `${filename} must use Node 24`).toBe("24");
+        }
+      }
+      const workflow = parse(source) as Workflow;
+      for (const [jobName, job] of Object.entries(workflow.jobs ?? {})) {
+        for (const step of job.steps ?? []) {
+          if (!step.uses?.startsWith("actions/setup-node@")) continue;
+          const oldInstall = filename === "test-install.yml" && jobName === "windows-upgrade-install";
+          if (oldInstall) oldInstallSteps++;
+          expect(String(step.with?.["node-version"]), `${filename}/${jobName} Node version`)
+            .toBe(oldInstall ? "22" : "24");
+        }
       }
       if (source.includes("pnpm/action-setup")) {
         expect(source, `${filename} must pin pnpm 10.32.1`).toMatch(
@@ -218,5 +234,7 @@ describe("CI maintenance contract", () => {
         );
       }
     }
+    expect(oldInstallSteps).toBe(1);
+    expect(node22Versions).toBe(1);
   });
 });

@@ -202,7 +202,7 @@ Linuxインストーラーは、事前の承認なしでコーディングエー
 <a id="requirements"></a>
 ## 動作要件
 
-- **Node.js** 22.5以降（`>=22.5`）。
+- **Node.js** 24以降（`>=24`）。
 - **pnpm** `10.32.1`（`corepack enable`で管理）。
 - **PostgreSQL**は`orch-server-ts`が正本データを保存するために必要です。実行ワーカー（`soul-server-ts`）はPostgreSQLに接続しません。
 - **Python** 3.11以降（Windowsのワーカーインストーラーが確認します）。
@@ -238,7 +238,7 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/instal
 
 次の項目をインストールします。
 
-- `winget`で不足しているツールをインストールします。対象はNode.js 22.5以上26未満（ない場合はNode.js 22をインストール）、Git、Python 3.11以降、pnpm `10.32.1`です。
+- `winget`で不足しているツールをインストールします。対象はNode.js 24以上26未満（ない場合はNode.js 24をインストール）、Git、Python 3.11以降、pnpm `10.32.1`です。
 - PostgreSQL 17。既存の`postgresql-x64-17`サービスがあれば使い、自動起動を設定します。なければ`localhost`でのみ接続を受け付ける構成でインストールし、スーパーユーザーパスワードを`<InstallRoot>\.postgres-superuser-password`に保存します。パスワードは`winget`のコマンドラインではなく一時ファイルでPostgreSQLインストーラーに渡し、`<InstallRoot>\logs`のインストーラーログの控えでは伏せ字にします。`-PostgresPassword`なしで既存の環境に再インストールすると、このファイル、次に`%USERPROFILE%\.soulstream-postgres-superuser-password`（下のアンインストール参照）の順でパスワードを読み取ります。
 - `soulstream`と`atom`データベース、および`soulstream`ロール。
 - `<InstallRoot>\soulstream`と`<InstallRoot>\atom`に、ソースからビルドしたSoulstreamとatom。エージェントのワークスペースは`<InstallRoot>\workspace`です。
@@ -270,7 +270,7 @@ Windowsではセッションを隔離せず、ワーカープロセス内で実�
 
 PowerShellインストーラー（[`install/install.ps1`](../../install/install.ps1)）は、Windowsの`soul-server-ts`ワーカーを既存のリモート`orch-server-ts`制御プレーンに登録します。このスクリプトが実行するのはワーカーのセットアップです。オーケストレーターのインストールとデータベース移行はリモート側で管理します。
 
-スクリプトは事前にPython 3.11以降とNode.js 22.5以降を確認します。Claude Code CLI、[Haniel](https://github.com/eiaserinnys/haniel)、pnpm `10.32.1`がなければインストールします。`haniel.yaml`と`.env.soul-server-ts`を生成し、`soul-server-ts`をビルドしてワーカーサービスを起動します。
+スクリプトは事前にPython 3.11以降とNode.js 24以降を確認します。Claude Code CLI、[Haniel](https://github.com/eiaserinnys/haniel)、pnpm `10.32.1`がなければインストールします。`haniel.yaml`と`.env.soul-server-ts`を生成し、`soul-server-ts`をビルドしてワーカーサービスを起動します。
 
 対話型インストールでは次を実行してください。
 

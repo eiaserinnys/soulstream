@@ -23,7 +23,7 @@ source "$INSTALL_SH"
 RECEIPT_FILE=$R_FILE
 USR_LOCAL=$R_LOCAL
 STAFF_MARKER=$STAFF_MARKER_FILE
-NODE_VERSION=\${R_NODE_VERSION:-v22.23.5}
+NODE_VERSION=\${R_NODE_VERSION:-v24.23.0}
 curl() {
   local url= out=
   while (($#)); do case "$1" in -o) out=$2; shift ;; http*) url=$1 ;; esac; shift; done
@@ -72,7 +72,7 @@ test('a first install on an empty /usr/local records Node.js, its version and th
   try {
     const result = await t.run('install_node');
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(t.read(), { schema: 1, node_tarball_installed: true, node_version: 'v22.23.5', corepack_shims_created: ['pnpm', 'pnpx', 'yarn', 'yarnpkg'], codex_npm_global_installed: false });
+    assert.deepEqual(t.read(), { schema: 1, node_tarball_installed: true, node_version: 'v24.23.0', corepack_shims_created: ['pnpm', 'pnpx', 'yarn', 'yarnpkg'], codex_npm_global_installed: false });
     assert.equal(modeOf(t.receipt), 0o600);
     assert.equal(modeOf(join(t.receipt, '..')), 0o700);
     assert.deepEqual(Object.keys(t.read()).sort(), RECEIPT_KEYS);
@@ -110,15 +110,15 @@ test('a rerun keeps what the first run recorded, and a later Node.js version rep
     assert.deepEqual(t.read(), first);
     assert.equal(t.sandbox.calls().filter((line) => line.startsWith('tar ')).length, 1);
     // A newer Node.js that this installer unpacks over its own.
-    result = await t.run('install_node', { R_NODE_VERSION: 'v22.30.0' });
+    result = await t.run('install_node', { R_NODE_VERSION: 'v24.30.0' });
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(t.read(), { ...first, node_version: 'v22.30.0' });
+    assert.deepEqual(t.read(), { ...first, node_version: 'v24.30.0' });
     assert.equal(t.sandbox.calls().filter((line) => line.startsWith('tar ')).length, 2);
   } finally { t.sandbox.cleanup(); }
 });
 
 test('a Node.js that was already there stays out of the receipt, whichever version is unpacked over it', async () => {
-  for (const existing of ['v20.0.0', 'v22.23.5']) {
+  for (const existing of ['v22.23.5', 'v24.23.0']) {
     const t = setup();
     try {
       writeFile(join(t.local, 'bin', 'node'), `#!/usr/bin/env bash\nprintf '%s\\n' '${existing}'\n`, 0o755);

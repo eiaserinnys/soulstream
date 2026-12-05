@@ -118,7 +118,7 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 <a id="other-options"></a>
 ### 其他安装方式
 
-要在 Windows 上无需 Docker 运行整套服务，请在以管理员身份启动的 PowerShell 中运行 `irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1 | iex`。详情见 [Windows 完整安装程序](docs/guide/installation.zh-Hans.md#windows-full-installer)。要在 Windows 上添加工作进程，请参阅 [Windows 工作进程安装程序](docs/guide/installation.zh-Hans.md#windows-worker-installer)。要用 Node.js 22.5 或更高版本、pnpm 10.32.1 和 PostgreSQL 从源码运行，请参阅[从源码运行](docs/guide/installation.zh-Hans.md#running-from-source)。
+要在 Windows 上无需 Docker 运行整套服务，请在以管理员身份启动的 PowerShell 中运行 `irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1 | iex`。详情见 [Windows 完整安装程序](docs/guide/installation.zh-Hans.md#windows-full-installer)。要在 Windows 上添加工作进程，请参阅 [Windows 工作进程安装程序](docs/guide/installation.zh-Hans.md#windows-worker-installer)。要用 Node.js 24 或更高版本、pnpm 10.32.1 和 PostgreSQL 从源码运行，请参阅[从源码运行](docs/guide/installation.zh-Hans.md#running-from-source)。
 
 <a id="documentation"></a>
 ## 文档

@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
       - name: 실행기 계약 시험(가짜 오케스트레이터·로컬 bare 리포)
         run: node --test --test-concurrency=2 "portable-node/tests/*.test.mjs"
 

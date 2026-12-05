@@ -9,7 +9,7 @@ export default defineConfig({
   ],
   format: ["esm"],
   outDir: process.env.SOUL_DIST_DIR ?? "dist",
-  target: "node22",
+  target: "node24",
   clean: true,
   sourcemap: true,
   // Workspace packages export raw TypeScript and must never remain as runtime imports.

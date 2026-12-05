@@ -71,7 +71,7 @@ check_python() {
 check_node() {
   local version
   if ! command -v node >/dev/null 2>&1; then
-    fail "node: not found in PATH (22.12 or newer is required)"
+    fail "node: not found in PATH (24.0 or newer is required)"
     return
   fi
   version="$(node --version 2>/dev/null)"
@@ -80,8 +80,8 @@ check_node() {
     fail "node: could not read the runtime version"
     return
   fi
-  if ! version_at_least "$version" "22.12"; then
-    fail "node: $version found, 22.12 or newer is required"
+  if ! version_at_least "$version" "24.0"; then
+    fail "node: $version found, 24.0 or newer is required"
     return
   fi
   if node -e "require('node:sqlite')" >/dev/null 2>&1; then

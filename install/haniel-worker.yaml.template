@@ -41,7 +41,7 @@ services:
 install:
   requirements:
     python: ">=3.11"
-    node: ">=20"
+    node: ">=24"
   directories:
     - __INSTALL_DIR__/cache
     - __WORKSPACE_DIR__

@@ -95,10 +95,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Setup Python 3.11
         uses: actions/setup-python@v6
@@ -168,10 +168,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Install repository dependencies
         shell: bash
@@ -219,10 +219,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Install repository dependencies
         shell: bash
@@ -314,10 +314,10 @@ jobs:
           python -m pip install --force-reinstall `
             git+https://github.com/eiaserinnys/Haniel.git@d143f0d8f7afffa4656f4ed10349a376cef585a1
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Install repository dependencies
         shell: pwsh
@@ -589,10 +589,10 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Refuse Node.js 26 before cloning
         shell: powershell
@@ -934,6 +934,17 @@ jobs:
           if (Get-Service -Name $service -ErrorAction SilentlyContinue) { throw "$service is still registered." }
           if (Test-Path -LiteralPath $base) { throw "$base is still there." }
 
+      - name: Setup Node.js 22 for the earlier installation
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Verify the earlier Node.js version
+        shell: pwsh
+        run: |
+          $version = node --version
+          if ($LASTEXITCODE -ne 0 -or -not $version.StartsWith('v22.')) { throw "Expected Node.js 22, found $version" }
+
       - name: Install the earlier version with its own installer
         shell: powershell
         run: |
@@ -960,6 +971,14 @@ jobs:
           Set-ExecutionPolicy -Scope Process -ExecutionPolicy Restricted -Force
           $installer = Get-Content -Raw -Encoding UTF8 .\install\install-windows.ps1
           & ([scriptblock]::Create($installer)) -NonInteractive -Backends claude -Ref $env:INSTALL_REF -AtomRef main -InstallRoot $env:SOULSTREAM_TEST_ROOT
+
+      - name: Verify the upgraded Node.js from the registry PATH
+        shell: pwsh
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+          $version = node --version
+          if ($LASTEXITCODE -ne 0 -or -not $version.StartsWith('v24.')) { throw "Expected Node.js 24 after upgrade, found $version" }
+          Write-Host "Node.js after upgrade: $version"
 
       - name: Check the upgrade
         shell: pwsh

@@ -35,10 +35,10 @@ jobs:
           ref: ${{ github.event.inputs.sha || github.sha }}
           fetch-depth: 1
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Install repository dependencies
         shell: bash

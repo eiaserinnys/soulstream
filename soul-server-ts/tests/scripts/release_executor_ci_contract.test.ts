@@ -52,13 +52,13 @@ describe("database release CI contract", () => {
     );
   });
 
-  it("pins the Node 22 baseline and a fixed pnpm instead of moving Corepack latest", () => {
+  it("pins the Node 24 baseline and a fixed pnpm instead of moving Corepack latest", () => {
     const workflowText = readFileSync(workflowPath, "utf8");
     const workflow = parse(workflowText);
     expect(workflow.env.PNPM_VERSION).toBe("10.32.1");
     expect(workflowText.match(/corepack prepare pnpm@\$\{\{ env\.PNPM_VERSION \}\} --activate/g))
       .toHaveLength(4);
-    expect(workflowText.match(/node-version: '22'/g)).toHaveLength(5);
+    expect(workflowText.match(/node-version: '24'/g)).toHaveLength(5);
     const allWorkflowSources = readdirSync(workflowsDirectory)
       .filter((name) => name.endsWith(".yml") || name.endsWith(".yaml"))
       .map((name) => readFileSync(`${workflowsDirectory}/${name}`, "utf8"))
@@ -66,18 +66,18 @@ describe("database release CI contract", () => {
     expect(allWorkflowSources).not.toContain("node-version: '20'");
   });
 
-  it("aligns server build targets, Node types, and runtime floor on Node 22", () => {
+  it("aligns server build targets and runtime floor on Node 24 while retaining Node types", () => {
     const soulServerPackage = JSON.parse(readFileSync(soulServerPackagePath, "utf8"));
     const orchServerPackage = JSON.parse(readFileSync(orchServerPackagePath, "utf8"));
     const pageModelPackage = JSON.parse(readFileSync(pageModelPackagePath, "utf8"));
 
-    expect(soulServerPackage.engines).toEqual({ node: ">=22.5" });
-    expect(soulServerPackage.scripts.build).toContain("--target node22");
+    expect(soulServerPackage.engines).toEqual({ node: ">=24" });
+    expect(soulServerPackage.scripts.build).toContain("--target node24");
     expect(soulServerPackage.devDependencies["@types/node"]).toMatch(/^\^22\./);
     expect(orchServerPackage.devDependencies["@types/node"]).toMatch(/^\^22\./);
     expect(pageModelPackage.devDependencies["@types/node"]).toMatch(/^\^22\./);
-    expect(readFileSync(soulServerTsupPath, "utf8")).toContain('target: "node22"');
-    expect(readFileSync(orchServerTsupPath, "utf8")).toContain('target: "node22"');
+    expect(readFileSync(soulServerTsupPath, "utf8")).toContain('target: "node24"');
+    expect(readFileSync(orchServerTsupPath, "utf8")).toContain('target: "node24"');
   });
 
   it("parses and triggers for every executor contract surface", () => {

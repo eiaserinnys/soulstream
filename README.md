@@ -112,7 +112,7 @@ Run the same install command again to [update](docs/guide/installation.md#updati
 
 ### Other options
 
-To run the whole stack on Windows without Docker, run `irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1 | iex` in an elevated PowerShell; see the [Windows full installer](docs/guide/installation.md#windows-full-installer). To add a worker on Windows, see the [Windows worker installer](docs/guide/installation.md#windows-worker-installer). To run from source (Node.js 22.5 or newer, pnpm 10.32.1, and PostgreSQL), see [Running from source](docs/guide/installation.md#running-from-source).
+To run the whole stack on Windows without Docker, run `irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1 | iex` in an elevated PowerShell; see the [Windows full installer](docs/guide/installation.md#windows-full-installer). To add a worker on Windows, see the [Windows worker installer](docs/guide/installation.md#windows-worker-installer). To run from source (Node.js 24 or newer, pnpm 10.32.1, and PostgreSQL), see [Running from source](docs/guide/installation.md#running-from-source).
 
 ## Documentation
 

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const defaultPackageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-export async function buildDist({ packageRoot = defaultPackageRoot, run = runNode, target = "node22" } = {}) {
+export async function buildDist({ packageRoot = defaultPackageRoot, run = runNode, target = "node24" } = {}) {
   const dist = join(packageRoot, "dist");
   const next = join(packageRoot, "dist.next");
   const old = join(packageRoot, "dist.old");
