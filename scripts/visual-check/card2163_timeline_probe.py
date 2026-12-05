@@ -37,7 +37,7 @@ ERROR_CONSOLE = ({"rule": "console-error", "selector": "console", "why": "의도
 def timeline_detail(card):
     value = original_detail(card)
     owner = value["sessions"][0]
-    owner.update(status="running", agentName="서소영", lastActivity={"kind": "thinking", "text": "디렉터의 요청을 확인하고 작업하고 있습니다.", "at": ago(0)})
+    owner.update(status="running", agentName="새마음", lastActivity={"kind": "thinking", "text": "디렉터의 요청을 확인하고 작업하고 있습니다.", "at": ago(0)})
     def child(session_id, parent, status, name, hours):
         return {**owner, "sessionId": session_id, "callerSessionId": parent, "status": status, "agentName": name,
                 "createdAt": ago(hours), "lastActivity": {"kind": "text", "text": "긴 마지막 활동을 확인하면서 수정한 화면과 연결된 동작을 점검하고 있습니다.", "at": ago(0)}}
@@ -342,7 +342,7 @@ def measured(page, ctx):
     line.hover()
     after = line.evaluate("e => getComputedStyle(e).backgroundColor")
     assert before != after, (before, after)
-    names = ["서소영", "긴 이름을 가진 하위 구현 세션", "하위 세션의 위임"]
+    names = ["새마음", "긴 이름을 가진 하위 구현 세션", "하위 세션의 위임"]
     assert all(name in row["label"] for name, row in zip(names, data["lines"])), data["lines"]
     assert pane.locator('[data-session-line="running-child"] .v3-card-session-activity strong').inner_text() == "Bash"
     assert pane.locator('[data-session-line="running-child"] .v3-card-session-activity svg').count() == 1
@@ -443,7 +443,7 @@ def click_session(page, ctx):
         ids = parse_qs(urlsplit(route.request.url).query).get("session_id", [])
         if not ids:
             return route.fallback()
-        return route.fulfill(json={"sessions": [{**contract, "agentSessionId": sid, "displayName": f"열린 세션 {sid}", "nodeId": "eiaserinnys", "folderId": folder["id"], "callerSessionId": None} for sid in ids], "total": len(ids)})
+        return route.fulfill(json={"sessions": [{**contract, "agentSessionId": sid, "displayName": f"열린 세션 {sid}", "nodeId": "node-m", "folderId": folder["id"], "callerSessionId": None} for sid in ids], "total": len(ids)})
     def planner(route):
         return route.fulfill(json={"folder": folder, "page": {"id": "desk-page", "title": folder["name"], "version": 1, "metadata": {}}, "blocks": [], "sections": [], "cards": [], "subfolders": {"items": [], "nextCursor": None}, "sessions": {"items": [], "nextCursor": None}})
     page.route("**/api/sessions?*", sessions)

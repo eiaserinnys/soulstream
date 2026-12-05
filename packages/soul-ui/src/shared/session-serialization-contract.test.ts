@@ -57,7 +57,7 @@ describe("session serialization contract fixture", () => {
     expect(toSessionSummary({
       agentSessionId: "session-camel",
       status: "running",
-      modelLabel: "Codex - 5.6 Sol",
-    }).modelLabel).toBe("Codex - 5.6 Sol");
+      modelLabel: "Codex - 5.6 Quebec",
+    }).modelLabel).toBe("Codex - 5.6 Quebec");
   });
 });

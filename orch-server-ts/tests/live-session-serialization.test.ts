@@ -65,8 +65,8 @@ describe("serializeSessionRow predecessor contract", () => {
       agents: [{ id: "agent-a", name: "Agent A", backend: "claude" }],
       supported_backends: ["claude", "codex"],
       model_presets: [{
-        id: "codex-5.6-sol",
-        label: "Codex - 5.6 Sol",
+        id: "codex-5.6-quebec",
+        label: "Codex - 5.6 Quebec",
         backend: "codex",
         available: true,
       }],
@@ -76,13 +76,13 @@ describe("serializeSessionRow predecessor contract", () => {
       session_id: "sess-a",
       node_id: "node-a",
       agent_id: "agent-a",
-      model_preset: "codex-5.6-sol",
+      model_preset: "codex-5.6-quebec",
       model: "gpt-5.6-codex",
       created_at: new Date("2026-07-14T00:00:00.000Z"),
       updated_at: new Date("2026-07-14T00:00:00.000Z"),
     }, { registry })).toMatchObject({
-      modelPreset: "codex-5.6-sol",
-      modelLabel: "Codex - 5.6 Sol",
+      modelPreset: "codex-5.6-quebec",
+      modelLabel: "Codex - 5.6 Quebec",
       model: "gpt-5.6-codex",
       backend: "codex",
     });
@@ -94,11 +94,11 @@ describe("serializeSessionRow predecessor contract", () => {
       type: "node_register",
       node_id: "node-a",
       agents: [{
-        id: "seosoyoung",
-        name: "서소영",
+        id: "agent-s",
+        name: "새마음",
         backend: "codex",
-        portrait_url: "/api/agents/seosoyoung/portrait",
-        aliases: [{ id: "seosoyoung-opus", default_preset: "claude-opus" }],
+        portrait_url: "/api/agents/agent-s/portrait",
+        aliases: [{ id: "agent-s-opus", default_preset: "claude-sigma" }],
       }],
       supported_backends: ["claude", "codex"],
     });
@@ -106,16 +106,16 @@ describe("serializeSessionRow predecessor contract", () => {
     expect(serializeSessionRow({
       session_id: "sess-legacy",
       node_id: "node-a",
-      agent_id: "seosoyoung-opus",
+      agent_id: "agent-s-opus",
       created_at: new Date("2026-07-14T00:00:00.000Z"),
       updated_at: new Date("2026-07-14T00:00:00.000Z"),
     }, {
       registry,
-      agentPortraitUrl: (agentId) => agentId === "seosoyoung" ? `/api/agent-portraits/seosoyoung?v=${"b".repeat(64)}` : "",
+      agentPortraitUrl: (agentId) => agentId === "agent-s" ? `/api/agent-portraits/agent-s?v=${"b".repeat(64)}` : "",
     })).toMatchObject({
-      agentId: "seosoyoung",
-      agentName: "서소영",
-      agentPortraitUrl: `/api/agent-portraits/seosoyoung?v=${"b".repeat(64)}`,
+      agentId: "agent-s",
+      agentName: "새마음",
+      agentPortraitUrl: `/api/agent-portraits/agent-s?v=${"b".repeat(64)}`,
       backend: "codex",
     });
   });
@@ -164,11 +164,11 @@ describe("serializeSessionRow predecessor contract", () => {
       registry.registerNode({
         type: "node_register",
         node_id: nodeId,
-        agents: [{ id: "blossom", name: "Blossom", backend: "claude" }],
+        agents: [{ id: "agent-l", name: "Blair", backend: "claude" }],
         supported_backends: ["claude"],
       });
     }
-    const agentPortraitUrl = (agentId: string) => agentId === "blossom" ? `/api/agent-portraits/blossom?v=${"d".repeat(64)}` : "";
+    const agentPortraitUrl = (agentId: string) => agentId === "agent-l" ? `/api/agent-portraits/agent-l?v=${"d".repeat(64)}` : "";
     const row = (nodeId: string, agentId: string) => serializeSessionRow({
       session_id: `s-${nodeId}-${agentId}`,
       node_id: nodeId,
@@ -178,8 +178,8 @@ describe("serializeSessionRow predecessor contract", () => {
       updated_at: new Date("2026-11-25T00:00:00.000Z"),
     }, { registry, agentPortraitUrl });
 
-    expect(row("node-a", "blossom").agentPortraitUrl).toBe(`/api/agent-portraits/blossom?v=${"d".repeat(64)}`);
-    expect(row("node-b", "blossom").agentPortraitUrl).toBe(`/api/agent-portraits/blossom?v=${"d".repeat(64)}`);
+    expect(row("node-a", "agent-l").agentPortraitUrl).toBe(`/api/agent-portraits/agent-l?v=${"d".repeat(64)}`);
+    expect(row("node-b", "agent-l").agentPortraitUrl).toBe(`/api/agent-portraits/agent-l?v=${"d".repeat(64)}`);
     // 중앙에 초상이 없는 에이전트는 행이 가진 값을 그대로 둔다.
     expect(serializeSessionRow({
       session_id: "s-none", node_id: "node-a", agent_id: "nobody",
