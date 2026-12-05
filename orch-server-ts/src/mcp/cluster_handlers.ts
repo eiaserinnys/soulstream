@@ -1,3 +1,4 @@
+import { projectProfileExecution } from "../node/agent_profile_execution.js";
 import { withVerifiedSessionOwner } from "../session/session_owner.js";
 import { STATUS_CODES } from "node:http";
 import { clusterTools, errorResult, jsonResult, readOrchErrorEnvelopeText, type CallToolResult } from "@soulstream/mcp-contract";
@@ -93,6 +94,7 @@ function projectCentralAgentProfile(profile: AgentProfileRecord): Record<string,
     allowed_tools: profile.allowedTools,
     disallowed_tools: profile.disallowedTools,
     claude_permission_mode: profile.claudePermissionMode,
+    ...projectProfileExecution(profile),
     has_portrait: profile.hasPortrait,
     version: profile.version,
     created_at: profile.createdAt,
