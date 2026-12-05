@@ -40,9 +40,9 @@ const pasSession = (init: PasInit): PersistentSessionResource => ({
 });
 const pasStore = new Map<string, PersistentSessionResource>([
   pasSession({ id: 'review-pas-1', name: '공개 예시 관제 세션', agentId: 'public-agent', preset: 'public-model' }),
-  pasSession({ id: 'review-pas-2', name: '공개 예시 두 번째 영구 세션', agentId: 'public-other-agent', preset: 'claude-opus', current: 'claude-opus', fallbackModels: [
+  pasSession({ id: 'review-pas-2', name: '공개 예시 두 번째 영구 세션', agentId: 'public-other-agent', preset: 'claude-sigma', current: 'claude-sigma', fallbackModels: [
     { model_preset: 'gemini-4-argon', reasoning_effort: 'high' },
-    { model_preset: 'codex-6.1-sol', reasoning_effort: 'high' },
+    { model_preset: 'codex-6.1-quebec', reasoning_effort: 'high' },
   ] }),
   pasSession({ id: 'review-pas-3', name: '공개 예시 세 번째 영구 세션 이름이 길어지면 줄바꿈되거나 말줄임으로 끊깁니다', agentId: 'public-agent', preset: 'public-exhausted-model', current: 'public-model' }),
 ].map(item => [item.session_id, item]));
@@ -62,27 +62,27 @@ const pasFailure = (status: number, code: string, message: string, extra: object
 const requirePas = (id: string) => { const found = id === pasOwnerless.session_id ? pasOwnerless : pasStore.get(id); if (!found) throw pasFailure(404, 'SESSION_NOT_FOUND', '영구 에이전트 세션을 찾을 수 없습니다.'); return found; };
 const sameEffort = (a: string | null | undefined, b: string | null | undefined) => (a ?? null) === (b ?? null);
 const operational = () => state() === 'pas-operational';
-const operationalNodes = ['eiaserinnys', 'eias-linegames-wsl', 'silent-manari-ts'];
+const operationalNodes = ['node-m', 'node-k-wsl', 'node-n-ts'];
 const operationalPreset = (id: string, label: string, supported_efforts: string[], default_effort?: string) => ({
   id, label, backend: 'claude', supported_efforts, ...(default_effort ? { default_effort } : {}), available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
 });
 const operationalPresets = [
-  operationalPreset('claude-opus', 'Claude - Opus', ['low', 'medium', 'high', 'xhigh', 'max'], 'xhigh'),
-  operationalPreset('codex-6.2-sol', 'Codex - 6.2 Sol', ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'], 'high'),
-  operationalPreset('gemini-4-neon', 'Gemini - 4 Neon', ['low', 'medium', 'high', 'xhigh'], 'high'),
+  operationalPreset('claude-sigma', 'Claude - Opus', ['low', 'medium', 'high', 'xhigh', 'max'], 'xhigh'),
+  operationalPreset('codex-6.2-quebec', 'Codex - 6.2 Quebec', ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'], 'high'),
+  operationalPreset('gemini-4-papa', 'Gemini - 4 Papa', ['low', 'medium', 'high', 'xhigh'], 'high'),
   operationalPreset('opencode-flash-free', 'OpenCode - DeepSeek V4.1 Flash Free', []),
 ];
 const asOperational = (item: PersistentSessionResource): PersistentSessionResource => operational() ? {
   ...item, node_id: operationalNodes[0],
-  settings: { ...item.settings, default_model: { model_preset: 'claude-opus', reasoning_effort: 'xhigh' } },
-  runtime: { current_model: { model_preset: 'claude-opus', reasoning_effort: 'xhigh', model: 'claude-opus-5-5' }, pending: null },
+  settings: { ...item.settings, default_model: { model_preset: 'claude-sigma', reasoning_effort: 'xhigh' } },
+  runtime: { current_model: { model_preset: 'claude-sigma', reasoning_effort: 'xhigh', model: 'claude-opus-5-5' }, pending: null },
 } : item;
 const persistentSessionFixtures = {
   listPersistentSessions: async () => {
     if (state() === 'persistent-error') throw pasFailure(503, 'NODE_UNAVAILABLE', '영구 에이전트 세션을 불러오지 못했습니다.');
     const sessions = state() === 'empty' ? [] : [...pasStore.values(), ...(state() === 'persistent-owner-missing' ? [pasOwnerless] : [])].filter(item => item.persistent);
     return { sessions: sessions.map(asOperational), total: sessions.length,
-      create_defaults: operational() ? { ...pasCreateDefaults, node_id: operationalNodes[0], settings: pasSettings('codex-6.2-sol', null) } : pasCreateDefaults };
+      create_defaults: operational() ? { ...pasCreateDefaults, node_id: operationalNodes[0], settings: pasSettings('codex-6.2-quebec', null) } : pasCreateDefaults };
   },
   getPersistentSession: async (id: string) => {
     if (state() === 'persistent-load-error') throw pasFailure(503, 'NODE_UNAVAILABLE', '세션을 불러오지 못했습니다.');
@@ -201,7 +201,7 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
           quota_label: '7일',
         },
       })), {
-        id: 'claude-opus',
+        id: 'claude-sigma',
         label: 'Claude Opus',
         backend: 'claude',
         supported_efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
@@ -221,8 +221,8 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
           quota_label: state() === 'pas-headroom-name' ? 'Model A' : '7일',
         },
       }, {
-        id: 'codex-6.1-sol',
-        label: 'Codex 6.1 Sol',
+        id: 'codex-6.1-quebec',
+        label: 'Codex 6.1 Quebec',
         backend: 'codex',
         supported_efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
         default_effort: 'high',

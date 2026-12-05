@@ -36,7 +36,7 @@
 
 실행 방법
 ---------
-1. 번들을 만든다(eiaserinnys는 heavy_verify runner 경유):
+1. 번들을 만든다(node-m는 heavy_verify runner 경유):
        node soul-app/scripts/export-components.mjs
    출력: unified-dashboard/dist/assets/ios-components
 2. 사용자 site-packages의 Playwright와 Pillow로 실행한다:

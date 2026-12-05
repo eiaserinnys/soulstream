@@ -1,4 +1,4 @@
-// Reuses Selaphiel's preserved fixture server and measurements at the requested viewport sizes.
+// Reuses Sage's preserved fixture server and measurements at the requested viewport sizes.
 // Run under heavy_verify with APP_ROOT and NODE_ENV=development.
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');

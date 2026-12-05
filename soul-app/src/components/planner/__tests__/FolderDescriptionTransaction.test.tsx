@@ -328,12 +328,12 @@ test('description 실패 복원과 targeted read는 비설명 task 필드를 보
       id: folderA.folderId, title: '동시 변경 제목',
       status: 'in_progress', archived: false, version: 3,
       itemCounts: { pending: 2, completed: 1 }, itemTotal: 3, completedItemCount: 1,
-      assignee: 'roselin',
+      assignee: 'agent-q',
     },
-    status: 'in_progress', assignee: 'roselin', contextCount: 1,
+    status: 'in_progress', assignee: 'agent-q', contextCount: 1,
     sessions: [{
       agentSessionId: 'session-new', folderId: null, displayName: '동시 세션',
-      nodeId: 'node-a', sessionType: 'interactive', status: 'running', agentId: 'roselin',
+      nodeId: 'node-a', sessionType: 'interactive', status: 'running', agentId: 'agent-q',
       predecessorSessionId: null, reviewState: 'not_required',
       createdAt: '', updatedAt: '',
     }],
@@ -354,7 +354,7 @@ test('description 실패 복원과 targeted read는 비설명 task 필드를 보
   for (const restored of [selected, listed]) {
     expect(restored.page).toMatchObject({ title: '동시 변경 제목', version: 2, updatedAt: 'server' });
     expect(restored).toMatchObject({
-      status: 'in_progress', assignee: 'roselin', contextCount: 1,
+      status: 'in_progress', assignee: 'agent-q', contextCount: 1,
       sessionIds: ['session-new'],
       sessions: [expect.objectContaining({ agentSessionId: 'session-new' })],
       folderSummary: expect.objectContaining({ itemTotal: 3, completedItemCount: 1 }),

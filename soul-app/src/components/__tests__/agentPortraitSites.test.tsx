@@ -23,12 +23,12 @@ import { useSessionStore } from '../../store/sessionStore';
 const SERVER = 'https://soul.test';
 const JWT = 'portrait-test-jwt';
 const AUTH = { Authorization: `Bearer ${JWT}` };
-const VERSIONED = `${SERVER}/api/agent-portraits/roselin?v=sha-new`;
+const VERSIONED = `${SERVER}/api/agent-portraits/agent-q?v=sha-new`;
 
 function readyDictionary() {
   act(() => useAgentPortraitStore.setState({
     dictionary: buildAgentPortraitDictionary({ portraits: [{
-      agent_id: 'roselin', sha256: 'sha-new', mime: 'image/png', byte_size: 1, updated_at: 't', url: '/api/agent-portraits/roselin?v=sha-new',
+      agent_id: 'agent-q', sha256: 'sha-new', mime: 'image/png', byte_size: 1, updated_at: 't', url: '/api/agent-portraits/agent-q?v=sha-new',
     }] }),
     ready: true,
   }));
@@ -45,14 +45,14 @@ const sources = (screen: ReturnType<typeof render>) =>
   screen.UNSAFE_queryAllByType(Image).map(({ props }) => props.source);
 
 describe('손으로 만들던 초상 주소', () => {
-  const pas = { session_id: 'pas-1', node_id: 'node-1', agent_id: 'roselin', agent_name: '로젤린' } as any;
+  const pas = { session_id: 'pas-1', node_id: 'node-1', agent_id: 'agent-q', agent_name: '라온빈' } as any;
 
   test.each([
-    ['PostItCard', () => <PostItCard api={null} card={cardFixture({ nodeId: 'node-1', assigneeAgentId: 'roselin' })} onOpen={() => {}} />],
+    ['PostItCard', () => <PostItCard api={null} card={cardFixture({ nodeId: 'node-1', assigneeAgentId: 'agent-q' })} onOpen={() => {}} />],
     ['PersistentSessionPortrait', () => <PersistentSessionPortrait session={pas} size={32} />],
   ])('%s는 준비 전에는 노드 id 없는 에이전트 주소를, 준비 뒤에는 사전의 버전 주소를 낸다', (_name, element) => {
     const screen = render(element());
-    expect(sources(screen)).toEqual([{ uri: `${SERVER}/api/agents/roselin/portrait`, headers: AUTH }]);
+    expect(sources(screen)).toEqual([{ uri: `${SERVER}/api/agents/agent-q/portrait`, headers: AUTH }]);
     expect(screen.UNSAFE_getAllByType(Image)[0].props.cachePolicy).toBe('memory');
 
     readyDictionary();
@@ -70,9 +70,9 @@ describe('손으로 만들던 초상 주소', () => {
   });
 
   test('세션 행에 저장된 옛 노드 주소는 준비 뒤 버전 주소로 바뀐다', () => {
-    useSessionStore.setState({ sessions: { 'pas-1': { agentSessionId: 'pas-1', nodeId: 'node-1', agentId: 'roselin', agentPortraitUrl: '/api/nodes/node-1/agents/roselin/portrait' } as any } });
+    useSessionStore.setState({ sessions: { 'pas-1': { agentSessionId: 'pas-1', nodeId: 'node-1', agentId: 'agent-q', agentPortraitUrl: '/api/nodes/node-1/agents/agent-q/portrait' } as any } });
     const screen = render(<PersistentSessionPortrait session={pas} size={32} />);
-    expect(sources(screen)).toEqual([{ uri: `${SERVER}/api/nodes/node-1/agents/roselin/portrait`, headers: AUTH }]);
+    expect(sources(screen)).toEqual([{ uri: `${SERVER}/api/nodes/node-1/agents/agent-q/portrait`, headers: AUTH }]);
     readyDictionary();
     screen.rerender(<PersistentSessionPortrait session={pas} size={32} />);
     expect(sources(screen)).toEqual([{ uri: VERSIONED, headers: AUTH }]);
@@ -82,12 +82,12 @@ describe('손으로 만들던 초상 주소', () => {
 describe('노드 이벤트의 옛 avatar_url', () => {
   const event = {
     id: 'a1', type: 'assistant_message',
-    data: { text: '안녕', caller_info: { source: 'agent', agent_id: 'roselin', agent_name: '로젤린', avatar_url: '/api/nodes/node-2/agents/roselin/portrait' } },
+    data: { text: '안녕', caller_info: { source: 'agent', agent_id: 'agent-q', agent_name: '라온빈', avatar_url: '/api/nodes/node-2/agents/agent-q/portrait' } },
   } as any;
 
   test('준비 전에는 그대로, 준비 뒤에는 사전의 버전 주소로 바뀐다', () => {
     const screen = render(<AssistantMessage event={event} />);
-    expect(sources(screen)).toEqual([{ uri: `${SERVER}/api/nodes/node-2/agents/roselin/portrait`, headers: AUTH }]);
+    expect(sources(screen)).toEqual([{ uri: `${SERVER}/api/nodes/node-2/agents/agent-q/portrait`, headers: AUTH }]);
     readyDictionary();
     screen.rerender(<AssistantMessage event={event} />);
     expect(sources(screen)).toEqual([{ uri: VERSIONED, headers: AUTH }]);
@@ -105,10 +105,10 @@ describe('노드 이벤트의 옛 avatar_url', () => {
 describe('ExecutionSelectionSheet', () => {
   const api = {
     listNodes: jest.fn().mockResolvedValue({ nodes: [{ nodeId: 'node-1' }] }),
-    listNodeAgents: jest.fn().mockResolvedValue({ agents: [{ id: 'roselin', name: '로젤린', default_preset: 'sol', portraitUrl: '/api/agent-portraits/roselin?v=sha-new' }] }),
-    listModelPresets: jest.fn().mockResolvedValue({ model_presets: [{ id: 'sol', label: 'Sol', available: true }] }),
+    listNodeAgents: jest.fn().mockResolvedValue({ agents: [{ id: 'agent-q', name: '라온빈', default_preset: 'sol', portraitUrl: '/api/agent-portraits/agent-q?v=sha-new' }] }),
+    listModelPresets: jest.fn().mockResolvedValue({ model_presets: [{ id: 'sol', label: 'Quebec', available: true }] }),
   };
-  const value = { folderId: 'folder-1', nodeId: 'node-1', agentId: 'roselin', modelPreset: 'sol' } as any;
+  const value = { folderId: 'folder-1', nodeId: 'node-1', agentId: 'agent-q', modelPreset: 'sol' } as any;
 
   test('중앙 초상 주소에 서버 출처와 같은 출처 Bearer 머리를 붙인다', async () => {
     const screen = render(<ExecutionSelectionSheet api={api as any} value={value} onSave={jest.fn()} onClose={jest.fn()} />);

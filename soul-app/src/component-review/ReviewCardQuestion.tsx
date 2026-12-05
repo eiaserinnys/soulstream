@@ -112,10 +112,10 @@ const sample = buildSample(sceneId);
 const request = sample.question.kind === 'request';
 const card = cardFixture({ id: sample.question.cardId, number: sample.cardNumber, status: 'blocked', blockedKind: 'question',
   title: sample.cardTitle, request: request ? '새 판에서 질문 장을 직접 보시면 마무리합니다.' : '에이전트 세션을 띄우는 실행 명령에 접속 비밀값이 그대로 실리는지 확인하고 막을 길을 정한다.',
-  assigneeKind: 'session', assigneeAgentId: 'seosoyoung', assigneeSessionId: AGENT_SESSION, nodeId: 'eiaserinnys',
+  assigneeKind: 'session', assigneeAgentId: 'agent-s', assigneeSessionId: AGENT_SESSION, nodeId: 'node-m',
   now: { text: request ? '새 판에서 질문 장을 직접 보시면 마무리합니다.' : '비밀값을 어디에 둘지 정해 주시면 바로 진행합니다.', turn: 'user', ask: null, updatedAt: at(10), sessionId: AGENT_SESSION } });
-const reviewSession = { agentSessionId: AGENT_SESSION, displayName: '서소영', status: 'idle', createdAt: at(0), updatedAt: at(0),
-  agentId: 'seosoyoung', agentName: '서소영', agentPortraitUrl: portraitUrl, nodeId: 'eiaserinnys' } as unknown as Session;
+const reviewSession = { agentSessionId: AGENT_SESSION, displayName: '새마음', status: 'idle', createdAt: at(0), updatedAt: at(0),
+  agentId: 'agent-s', agentName: '새마음', agentPortraitUrl: portraitUrl, nodeId: 'node-m' } as unknown as Session;
 useSessionStore.setState(state => ({ ...state, sessions: { ...state.sessions, [reviewSession.agentSessionId]: reviewSession } }));
 
 // da는 선택 답 뒤에 서는 「덧붙이기: 이름」 대상 줄을 그대로 보인다. 초점은 옮기지 않는다(계약 3절 2번).

@@ -146,7 +146,7 @@ test("all lab shell scripts pass bash syntax validation", () => {
 
 test("the lab identity is explicit and production ports are guarded", () => {
   const envExample = readFileSync(join(directory, ".env.example"), "utf8");
-  assert.match(envExample, /LAB_REPO=\/home\/eias\/services\/soulstream-lab\/repo/);
+  assert.match(envExample, /LAB_REPO=\/home\/user\/services\/soulstream-lab\/repo/);
   assert.match(envExample, /LAB_ORCH_PORT=5300/);
   assert.match(envExample, /LAB_NODE_PORT=3116/);
   assert.match(envExample, /LAB_POSTGRES_PORT=5437/);

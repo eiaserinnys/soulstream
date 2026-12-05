@@ -22,7 +22,7 @@ function account(id: string, priority: number | null, overrides: Partial<ClaudeA
     usage: {
       five_hour: { used_percent: 24, resets_at: reset },
       seven_day: { used_percent: 13, resets_at: reset },
-      scoped: [{ key: 'fable', label: 'Fable', used_percent: 18, resets_at: reset }],
+      scoped: [{ key: 'mike', label: 'Mike', used_percent: 18, resets_at: reset }],
     },
     observed_at: '2026-10-28T09:10:00.000Z',
     blocked: null,

@@ -18,7 +18,7 @@
 2. 리포 루트에서 이 스크립트를 실행한다(사용자 site-packages의 Playwright 사용):
        python3 -P soul-app/scripts/capture-duo-unfolded-drawers.py \
            --bundle unified-dashboard/dist/assets/ios-components \
-           --out /home/eias/workspace/.local/artifacts/card-1089-visual
+           --out /home/user/workspace/.local/artifacts/card-1089-visual
 
 스크립트는 로컬 HTTP 서버로 번들만 제공하며 외부 네트워크를 호출하지 않는다.
 API 응답은 component-review 공개 fixture(`/api/auth/status`)만 흉내 낸다.

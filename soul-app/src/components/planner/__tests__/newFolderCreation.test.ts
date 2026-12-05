@@ -21,7 +21,7 @@ test('제목·설명·프로젝트를 생성 계약으로 만든다', () => {
   const initialContext = {
     guidance: '업무 지침',
     atomReferences: [],
-    sessionDefaults: { agentId: 'roselin_codex', nodeId: 'eiaserinnys' },
+    sessionDefaults: { agentId: 'agent-q_codex', nodeId: 'node-m' },
   };
   expect(buildNewFolderSubmission({
     title: ' 새 업무 ',

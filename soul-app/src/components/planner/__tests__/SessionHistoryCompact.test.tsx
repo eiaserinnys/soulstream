@@ -10,7 +10,7 @@ jest.mock('../../useSessionCardAnimation', () => ({ useSessionCardAnimation: () 
 } }));
 beforeEach(() => {
   useNodeConnectivityStore.getState().reset();
-  const root = { agentSessionId: 'root', displayName: '담당 세션', status: 'idle', agentName: '로젤린', createdAt: '', updatedAt: '' };
+  const root = { agentSessionId: 'root', displayName: '담당 세션', status: 'idle', agentName: '라온빈', createdAt: '', updatedAt: '' };
   useSessionStore.setState({ sessions: { root, child: { ...root, agentSessionId: 'child', displayName: '작업 세션', callerSessionId: 'root' } } });
 });
 test('폴더 기본 세션 목록 렌더는 보완 전과 같다', () => {

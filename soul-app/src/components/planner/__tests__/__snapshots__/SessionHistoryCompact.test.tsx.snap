@@ -48,7 +48,7 @@ exports[`폴더 기본 세션 목록 렌더는 보완 전과 같다 1`] = `
       testID="task-run-surface-root"
     >
       <View
-        accessibilityLabel="담당 세션, 대기, 로젤린, NaN일 전"
+        accessibilityLabel="담당 세션, 대기, 라온빈, NaN일 전"
         accessibilityRole="button"
         accessibilityState={
           {
@@ -131,7 +131,7 @@ exports[`폴더 기본 세션 목록 렌더는 보완 전과 같다 1`] = `
               }
             }
           >
-            로
+            라
           </Text>
         </View>
         <View
@@ -206,7 +206,7 @@ exports[`폴더 기본 세션 목록 렌더는 보완 전과 같다 1`] = `
                 }
                 testID="session-card-identity"
               >
-                로젤린
+                라온빈
               </Text>
             </View>
             <View
@@ -340,7 +340,7 @@ exports[`폴더 기본 세션 목록 렌더는 보완 전과 같다 1`] = `
       testID="task-run-surface-child"
     >
       <View
-        accessibilityLabel="작업 세션, 대기, 로젤린, NaN일 전"
+        accessibilityLabel="작업 세션, 대기, 라온빈, NaN일 전"
         accessibilityRole="button"
         accessibilityState={
           {
@@ -423,7 +423,7 @@ exports[`폴더 기본 세션 목록 렌더는 보완 전과 같다 1`] = `
               }
             }
           >
-            로
+            라
           </Text>
         </View>
         <View
@@ -498,7 +498,7 @@ exports[`폴더 기본 세션 목록 렌더는 보완 전과 같다 1`] = `
                 }
                 testID="session-card-identity"
               >
-                로젤린
+                라온빈
               </Text>
             </View>
             <View

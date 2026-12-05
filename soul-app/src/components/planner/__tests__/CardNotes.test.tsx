@@ -11,7 +11,7 @@ jest.mock('../../events/CopyableAssistantMarkdown', () => ({ CopyableAssistantMa
   require('react').createElement(require('react-native').Text, null, markdown) }));
 
 const notes: CardComment[] = Array.from({ length: 7 }, (_, index) => ({ id: `note-${index + 1}`, cardId: 'card-1',
-  authorKind: 'agent', authorId: 'roselin', sessionId: null, kind: 'note', body: `노트 ${index + 1}`,
+  authorKind: 'agent', authorId: 'agent-q', sessionId: null, kind: 'note', body: `노트 ${index + 1}`,
   createdAt: `2026-10-0${index + 1}T00:00:00Z` }));
 
 test('인계 요약을 먼저 보이고 최근 다섯 노트와 앞선 노트를 시간순으로 접는다', () => {
@@ -28,9 +28,9 @@ test('인계 요약을 먼저 보이고 최근 다섯 노트와 앞선 노트를
 
 test('기록 줄은 작성자와 담당, HH:MM을 보이고 담당 세션이 비어 있으면 담당 꼬리표를 만들지 않는다', () => {
   const note = { ...notes[0], sessionId: 's1', createdAt: '2026-10-04T06:58:00' };
-  const sessions = [{ agentSessionId: 's1', agentName: '로젤린', displayName: null, status: 'idle', createdAt: '', updatedAt: '' }];
+  const sessions = [{ agentSessionId: 's1', agentName: '라온빈', displayName: null, status: 'idle', createdAt: '', updatedAt: '' }];
   const screen = render(<CardNotes brief="인계" notes={[note]} sessions={sessions} assigneeSessionId="s1" />);
-  expect(screen.getByText('로젤린')).toBeTruthy();
+  expect(screen.getByText('라온빈')).toBeTruthy();
   expect(screen.getByText('담당')).toBeTruthy();
   expect(screen.getByText('06:58')).toBeTruthy();
   screen.rerender(<CardNotes brief="인계" notes={[{ ...note, sessionId: null }]} sessions={sessions} assigneeSessionId={null} />);

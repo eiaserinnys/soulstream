@@ -3,7 +3,7 @@ import { render, waitFor } from '@testing-library/react-native';
 import { chatImageSource } from '../../../lib/chat-image-source';
 import { useChatImageMetadata, type ChatRefinedGalleryItem } from '../../AttachmentImage';
 
-const serverUrl = 'https://soulstream.eiaserinnys.me';
+const serverUrl = 'https://soulstream.op.example';
 const fetchMock = jest.fn();
 const originalFetch = global.fetch;
 

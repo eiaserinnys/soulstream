@@ -8,7 +8,7 @@ import { CardRow } from '../CardRow';
 
 test('요약 행은 번호, 한 줄 제목, 담당 초상만 보이고 전체 행을 연다', () => {
   const onOpen = jest.fn();
-  const card = cardFixture({ id: 'summary-card', number: 412, title: '긴 제목 '.repeat(12), assigneeAgentId: '로젤린' });
+  const card = cardFixture({ id: 'summary-card', number: 412, title: '긴 제목 '.repeat(12), assigneeAgentId: '라온빈' });
   const screen = render(<CardRow api={null} card={card} variant="summary" onOpen={onOpen} />);
 
   expect(screen.getByText('#412')).toBeTruthy();

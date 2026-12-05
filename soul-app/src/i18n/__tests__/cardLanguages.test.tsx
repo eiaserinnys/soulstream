@@ -116,7 +116,7 @@ const detail: CardDetail = detailFixture(sampleCard, {
     comment({ id: 'cm3', cardId: 'c1', kind: 'spoken', body: 'Spoken note', createdAt: at(23) }),
     comment({ id: 'cm4', cardId: 'c1', questionId: 'q-open', body: 'Can you say more?', createdAt: at(24) }),
   ],
-  notes: Array.from({ length: 7 }, (_, index) => comment({ id: `n${index}`, cardId: 'c1', kind: 'note', sessionId: 's1', authorId: 'roselin',
+  notes: Array.from({ length: 7 }, (_, index) => comment({ id: `n${index}`, cardId: 'c1', kind: 'note', sessionId: 's1', authorId: 'agent-q',
     body: `Note ${index}`, createdAt: at(30 + index) })),
   nowHistory: [
     { id: 'now-1', text: 'Reading the code', turn: 'agent', ask: null, at: at(2) },
@@ -156,8 +156,8 @@ describe.each(['en', 'ja'] as const)('%s card screens', language => {
   test('card create sheet', async () => {
     const api = {
       listNodes: jest.fn().mockResolvedValue({ nodes: [{ nodeId: 'node-1' }] }),
-      listNodeAgents: jest.fn().mockResolvedValue({ agents: [{ id: 'roselin', name: 'roselin', default_preset: 'sol' }] }),
-      listModelPresets: jest.fn().mockResolvedValue({ model_presets: [{ id: 'sol', label: 'Sol', available: true }] }),
+      listNodeAgents: jest.fn().mockResolvedValue({ agents: [{ id: 'agent-q', name: 'agent-q', default_preset: 'sol' }] }),
+      listModelPresets: jest.fn().mockResolvedValue({ model_presets: [{ id: 'sol', label: 'Quebec', available: true }] }),
       createCard: jest.fn().mockRejectedValue(new Error('storage is full')),
     } as any;
     const screen = render(<CardCreateSheet api={api} folderId="folder-1" onClose={jest.fn()} />);

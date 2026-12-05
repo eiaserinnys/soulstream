@@ -320,11 +320,11 @@ describe('SessionCard', () => {
         session={makeSession({
           agentSessionId: 'sess-2',
           displayName: '메타 있음',
-          agentName: '로젤린',
-          nodeId: 'eiaserinnys',
+          agentName: '라온빈',
+          nodeId: 'node-m',
           backend: 'codex',
           callerSessionId: 'caller-1',
-          userName: '서소영',
+          userName: '새마음',
         })}
         onPress={jest.fn()}
       />,
@@ -340,8 +340,8 @@ describe('SessionCard', () => {
     expect(plain.getByTestId('session-card-context-row')).toBeTruthy();
     expect(plain.queryByTestId('session-card-caller-row')).toBeNull();
     expect(decorated.queryByTestId('session-card-caller-row')).toBeNull();
-    expect(decorated.getByText('로젤린 · Codex · 요청 서소영')).toBeTruthy();
-    expect(decorated.getByText('eiaserinnys')).toBeTruthy();
+    expect(decorated.getByText('라온빈 · Codex · 요청 새마음')).toBeTruthy();
+    expect(decorated.getByText('node-m')).toBeTruthy();
     expect(decorated.getByText('대기')).toBeTruthy();
   });
 
@@ -368,18 +368,18 @@ describe('SessionCard', () => {
           session={makeSession({
             displayName: '위임 처리 중',
             callerSessionId: 'sess-caller-1',
-            userName: '서소영',
-            userPortraitUrl: '/api/nodes/eias-shopping/agents/seosoyoung/portrait',
+            userName: '새마음',
+            userPortraitUrl: '/api/nodes/node-l/agents/agent-s/portrait',
           })}
           onPress={jest.fn()}
         />,
       );
       await findByText('위임 처리 중');
-      expect(await findByText('요청 서소영', { exact: false })).toBeTruthy();
+      expect(await findByText('요청 새마음', { exact: false })).toBeTruthy();
       expect(queryByTestId('session-card-caller-row')).toBeNull();
       expect(queryByTestId('session-card-caller-portrait')).toBeNull();
       expect(getByTestId('session-card-pressable').props.accessibilityLabel)
-        .toContain('요청 서소영');
+        .toContain('요청 새마음');
     });
 
     it('portrait-only caller도 익명 보조 행 대신 피위임 요청 의미를 보존한다', async () => {
@@ -389,7 +389,7 @@ describe('SessionCard', () => {
             displayName: '위임 처리 중',
             callerSessionId: 'sess-caller-3',
             userName: null,
-            userPortraitUrl: '/api/nodes/eias-shopping/agents/anon/portrait',
+            userPortraitUrl: '/api/nodes/node-l/agents/anon/portrait',
           })}
           onPress={jest.fn()}
         />,
@@ -424,18 +424,18 @@ describe('SessionCard', () => {
         <SessionCard
           session={makeSession({
             displayName: 'codex 세션',
-            agentName: '로젤린',
+            agentName: '라온빈',
             backend: 'codex',
-            modelLabel: 'Codex - 5.6 Sol',
+            modelLabel: 'Codex - 5.6 Quebec',
           })}
           onPress={jest.fn()}
         />,
       );
       await findByText('codex 세션');
       expect(getByTestId('session-card-identity').props.children)
-        .toBe('로젤린 · Codex - 5.6 Sol');
+        .toBe('라온빈 · Codex - 5.6 Quebec');
       expect(getByTestId('session-card-pressable').props.accessibilityLabel)
-        .toContain('Codex - 5.6 Sol');
+        .toContain('Codex - 5.6 Quebec');
       expect(queryByTestId('session-card-backend-badge')).toBeNull();
     });
 
@@ -445,25 +445,25 @@ describe('SessionCard', () => {
     ])('modelLabel이 없으면 backend %s를 %s로 표시한다', async (backend, label) => {
       const { findByText, getByTestId, queryByTestId } = render(
         <SessionCard
-          session={makeSession({ displayName: '서버 전환 중', agentName: '로젤린', backend })}
+          session={makeSession({ displayName: '서버 전환 중', agentName: '라온빈', backend })}
           onPress={jest.fn()}
         />,
       );
       await findByText('서버 전환 중');
       expect(getByTestId('session-card-identity').props.children)
-        .toBe(`로젤린 · ${label}`);
+        .toBe(`라온빈 · ${label}`);
       expect(queryByTestId('session-card-backend-badge')).toBeNull();
     });
 
     it('modelLabel과 backend가 모두 없으면 빈 구분자 없이 모델 요소를 생략한다', async () => {
       const { getByTestId, queryByTestId, findByText } = render(
         <SessionCard
-          session={makeSession({ displayName: '모델 정보 없음', agentName: '로젤린' })}
+          session={makeSession({ displayName: '모델 정보 없음', agentName: '라온빈' })}
           onPress={jest.fn()}
         />,
       );
       await findByText('모델 정보 없음');
-      expect(getByTestId('session-card-identity').props.children).toBe('로젤린');
+      expect(getByTestId('session-card-identity').props.children).toBe('라온빈');
       expect(queryByTestId('session-card-backend-badge')).toBeNull();
     });
   });

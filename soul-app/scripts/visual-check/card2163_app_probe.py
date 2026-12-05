@@ -77,7 +77,7 @@ def folded(page, ctx, desk=False):
     lines = page.locator('[data-testid^="card-active-session-"]')
     assert lines.count() == 3
     assert lines.evaluate_all("els => els.map(el => el.dataset.testid)") == ['card-active-session-history-main', 'card-active-session-history-child', 'card-active-session-history-grandchild']
-    row = page.get_by_role('button', name='서소영 세션 열기')
+    row = page.get_by_role('button', name='새마음 세션 열기')
     row.scroll_into_view_if_needed()
     assert row.get_attribute('role') == 'button'
     if desk:
@@ -89,13 +89,13 @@ def folded(page, ctx, desk=False):
     assert activity.evaluate('(el) => el.getClientRects().length') == 1
     assert box['height'] <= 60
     if ctx['width'] == 390:
-        expect(row.get_by_text('eiaserinnys')).to_have_count(0)
-        expect(row.get_by_text('Codex - 6.2 Sol')).to_have_count(0)
+        expect(row.get_by_text('node-m')).to_have_count(0)
+        expect(row.get_by_text('Codex - 6.2 Quebec')).to_have_count(0)
     else:
         width = box['width']
         if width >= 448:
-            expect(row.get_by_text('eiaserinnys')).to_be_visible()
-            expect(row.get_by_text('Codex - 6.2 Sol')).to_be_visible()
+            expect(row.get_by_text('node-m')).to_be_visible()
+            expect(row.get_by_text('Codex - 6.2 Quebec')).to_be_visible()
     rail = page.get_by_test_id('card-timeline-rail').bounding_box()
     assert abs(rail['y'] + rail['height'] - (box['y'] + box['height'] / 2)) <= 1, (rail, box)
 
@@ -204,7 +204,7 @@ def alignment(page, ctx):
     expect(group).to_have_attribute('aria-expanded', 'true')
     expect(group).to_be_focused()
     page.keyboard.press('Tab')
-    session = page.get_by_role('button', name='세라피엘 세션 열기', exact=True)
+    session = page.get_by_role('button', name='소나기별 세션 열기', exact=True)
     expect(session).to_be_focused()
     focus_style = '''el => {
         const s = getComputedStyle(el);
@@ -281,7 +281,7 @@ def expanded_session_pixels(page, ended, running, ctx, desk):
     ended_activity = ended.get_by_text('휴대폰 폭에서 두 검증 표를 확인했습니다.', exact=True)
     running_activity = running.get_by_text('별도 작업 중입니다.', exact=True)
     labels = [ended_activity, ended.get_by_text('완료', exact=False)]
-    for label in ('세라피엘', 'eiaserinnys', 'Codex - 6.2 Sol'):
+    for label in ('소나기별', 'node-m', 'Codex - 6.2 Quebec'):
         node = ended.get_by_text(label, exact=True)
         if node.count():
             labels.append(node)
@@ -297,7 +297,7 @@ def expanded_session_pixels(page, ended, running, ctx, desk):
         findings.append(f'끝난 활동의 밝기 차 부족 {dim:.2f}:1 / {live:.2f}:1')
     if ctx['theme'] == 'dark':
         background = pixels.getpixel((x + 25, round(running.bounding_box()['y']) + 2))
-        for label in ('eiaserinnys', 'Codex - 6.2 Sol'):
+        for label in ('node-m', 'Codex - 6.2 Quebec'):
             chip = running.get_by_text(label, exact=True)
             if chip.count():
                 box = chip.bounding_box()
@@ -317,7 +317,7 @@ def expanded_layout(page, ctx, desk=False):
     report = page.get_by_test_id('card-fold-report-history-report')
     folded_top = report.evaluate('(el) => el.offsetTop')
     open_work_group(page)
-    ended = page.get_by_role('button', name='세라피엘 세션 열기', exact=True)
+    ended = page.get_by_role('button', name='소나기별 세션 열기', exact=True)
     running = page.get_by_role('button', name='독립 세션 세션 열기', exact=True)
     ended.scroll_into_view_if_needed()
     running.scroll_into_view_if_needed()
@@ -364,13 +364,13 @@ def resize(page, ctx):
     open_detail(page, ctx)
     group = open_work_group(page)
     progress, _ = expand_progress(page, 1)
-    row = page.get_by_role('button', name='세라피엘 세션 열기', exact=True)
+    row = page.get_by_role('button', name='소나기별 세션 열기', exact=True)
     scroll = page.get_by_test_id('card-detail-scroll')
     offset = scroll.evaluate('(el) => el.scrollTop')
     for width in (1210, 390, 834, 1210):
         page.set_viewport_size({'width': width, 'height': 1000})
-        expect(row.get_by_text('eiaserinnys', exact=True)).to_have_count(0 if width == 390 else 1)
-        expect(row.get_by_text('세라피엘', exact=True)).to_have_count(0 if width == 390 else 1)
+        expect(row.get_by_text('node-m', exact=True)).to_have_count(0 if width == 390 else 1)
+        expect(row.get_by_text('소나기별', exact=True)).to_have_count(0 if width == 390 else 1)
         expect(group).to_have_attribute('aria-expanded', 'true')
         expect(progress).to_have_attribute('aria-expanded', 'true')
         assert page.evaluate('document.documentElement.scrollWidth') == width
@@ -381,7 +381,8 @@ def resize(page, ctx):
 
 def portrait(route):
     agent = unquote(urlsplit(route.request.url).path.split('/')[-2])
-    asset = 'characters/seosoyoung/still.png' if agent == 'history-main' else 'favicon.png'
+    character = next(PORTRAITS.glob('characters/*/still.png')).relative_to(PORTRAITS)
+    asset = character if agent == 'history-main' else 'favicon.png'
     route.fulfill(path=PORTRAITS / asset, headers={'access-control-allow-origin': '*'})
 
 

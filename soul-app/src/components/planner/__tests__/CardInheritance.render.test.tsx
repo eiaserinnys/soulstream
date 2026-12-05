@@ -7,7 +7,7 @@ jest.mock('../../events/CopyableAssistantMarkdown', () => ({ CopyableAssistantMa
 jest.mock('../PlannerMarkdownText', () => ({ PlannerMarkdownText: ({ markdown }: any) => require('react').createElement(require('react-native').Text, null, markdown) }));
 jest.mock('../CardAssignmentSheet', () => ({ CardAssignmentSheet: () => null }));
 jest.mock('../../../hooks/usePlannerReads', () => ({ usePlannerFolderSessions: () => ({ data: null, loading: false, error: null }) }));
-jest.mock('../../sheets/useNewSessionSelection', () => ({ useNewSessionSelection: () => ({ selectedAgentName: '로젤린', selectedNodeName: '', selectedModelPresetName: '자동 선택', agents: [] }) }));
+jest.mock('../../sheets/useNewSessionSelection', () => ({ useNewSessionSelection: () => ({ selectedAgentName: '라온빈', selectedNodeName: '', selectedModelPresetName: '자동 선택', agents: [] }) }));
 jest.mock('../../useSessionCardAnimation', () => ({ useSessionCardAnimation: () => {
   const { Animated } = require('react-native');
   return { pulse: new Animated.Value(0), shimmer: new Animated.Value(0), reducedMotion: true, appActive: true, animationEnabled: false };
@@ -33,12 +33,12 @@ import { useNodeConnectivityStore } from '../../../store/nodeConnectivityStore';
 // promises) must settle inside act before RNTL's cleanup yields to the event loop.
 const settleTimers = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
 const card = cardFixture({ status: 'review', assigneeSessionId: 'root', nodeId: 'node-1' });
-const root = { agentSessionId: 'root', displayName: '담당 세션', agentId: 'roselin', nodeId: 'node-1', modelPreset: 'sol', status: 'idle', createdAt: '', updatedAt: '' };
+const root = { agentSessionId: 'root', displayName: '담당 세션', agentId: 'agent-q', nodeId: 'node-1', modelPreset: 'sol', status: 'idle', createdAt: '', updatedAt: '' };
 const child = { ...root, agentSessionId: 'child', displayName: '작업 세션', callerSessionId: 'root' };
 const detail = { card, sessions: [root, child], questions: [], comments: [], reports: [{ id: 'r', cardId: card.id, title: '보고', body: '결론\n![사진](https://test/one.png)\n![사진2](https://test/two.png)', format: 'markdown', createdAt: '' }] };
 beforeEach(() => {
   jest.mocked(useDeviceType).mockReturnValue('phone');
-  useSettingsStore.setState({ serverUrl: 'https://cards.test', nodeId: 'node-1', cardAssignments: { 'https://cards.test': { folderId: card.folderId, nodeId: null, agentId: 'roselin', modelPreset: null } } });
+  useSettingsStore.setState({ serverUrl: 'https://cards.test', nodeId: 'node-1', cardAssignments: { 'https://cards.test': { folderId: card.folderId, nodeId: null, agentId: 'agent-q', modelPreset: null } } });
   useNodeConnectivityStore.getState().reset();
   useCardStore.setState({ rows: {}, details: {} });
   useSessionStore.setState({ sessions: { root, child }, catalog: { sessions: {}, folders: [{ id: card.folderId, name: '폴더' }] as any } });
@@ -143,7 +143,7 @@ test('오늘 입력은 ChatComposer의 한 줄 시작·폰트·버튼을 상속�
   expect(flat(input.props.style).minHeight).toBe(Math.max(composer.contentMinHeight, lineHeight + composer.inputPaddingVertical * 2));
   expect(flat(input.props.style).height).toBe(flat(input.props.style).minHeight);
   expect(input.props.textAlignVertical).toBe('center');
-  expect(screen.getByText(/로젤린 · node-1 · 자동 선택/)).toBeTruthy();
+  expect(screen.getByText(/라온빈 · node-1 · 자동 선택/)).toBeTruthy();
   expect(screen.getAllByTestId('chat-composer-send-button')).toHaveLength(1);
 });
 test('말풍선 전체 탭으로 접고 펼치며 별도 더 보기 터치 프레임이 없다', async () => {

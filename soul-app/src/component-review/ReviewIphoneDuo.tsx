@@ -161,13 +161,13 @@ function DuoPasCardOverlayStage({ onOpenPhoneCard }: {
     const params = new URLSearchParams(window.location.search);
     if (params.get('count') === '2' || params.get('multiPas') === '1') {
       host.store.getState().setSessions([
-        { session_id: 'review-pas-1', display_name: '로젤린', node_id: 'public-node', agent_id: 'roselin', agent_name: '로젤린', persistent: true },
-        { session_id: 'review-pas-2', display_name: '서소영', node_id: 'public-node', agent_id: 'seosoyoung', agent_name: '서소영', persistent: true },
+        { session_id: 'review-pas-1', display_name: '라온빈', node_id: 'public-node', agent_id: 'agent-q', agent_name: '라온빈', persistent: true },
+        { session_id: 'review-pas-2', display_name: '새마음', node_id: 'public-node', agent_id: 'agent-s', agent_name: '새마음', persistent: true },
       ] as any);
     }
     host.store.getState().open({
       session_id: sessionId, display_name: '영구 관제 세션', node_id: 'public-node',
-      folder_id: null, agent_id: 'public-agent', agent_name: '로젤린', persistent: true,
+      folder_id: null, agent_id: 'public-agent', agent_name: '라온빈', persistent: true,
       settings: {},
       runtime: { current_model: { model_preset: null, reasoning_effort: null, model: null }, pending: null },
     } as any);

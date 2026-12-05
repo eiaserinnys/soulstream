@@ -7,12 +7,12 @@ import type { CardAttachmentAssetEvidence, CardAttachmentEvidence } from '../car
 export const cardFixture = {
   id: 'card/1', folderId: 'folder-1', title: '앱 카드', request: '요청 원문', brief: '# 경과',
   status: 'review', positionKey: 'a0', queuePositionKey: null,
-  blockedKind: null, blockedDetail: null, assigneeKind: 'agent', assigneeAgentId: 'roselin',
+  blockedKind: null, blockedDetail: null, assigneeKind: 'agent', assigneeAgentId: 'agent-q',
   assigneeSessionId: null, assigneeUserId: null, nodeId: 'node-1', modelPreset: 'sol',
   archived: false, version: 3, createdAt: '2026-09-30T00:00:00Z', updatedAt: '2026-09-30T01:00:00Z',
 };
 const session = { sessionId: 'session-1', cardId: 'card/1', displayName: '실행 세션',
-  nodeId: 'node-1', agentId: 'roselin', status: 'completed', createdAt: '' };
+  nodeId: 'node-1', agentId: 'agent-q', status: 'completed', createdAt: '' };
 const detail = { card: cardFixture,
   reports: [{ id: 'report-1', cardId: 'card/1', title: '완료 보고', format: 'html', body: '<p>보고</p>', createdAt: '' }],
   questions: [{ id: 'question/1', cardId: 'card/1', sessionId: 'session-1', text: '확인?', options: ['네'], answer: null, askedAt: '' }],
@@ -111,14 +111,14 @@ test('생성·완료·반려·대기·빼기·취소·이동·순서·담당·�
   const fetch = jest.spyOn(global, 'fetch').mockResolvedValue(response({ card: cardFixture, folderId: 'folder-1' }));
   const api = createApiClient('https://cards.test');
   await api.createCard({ folderId: 'folder-1', title: '요청', request: '요청', queue: true,
-    assignee: { kind: 'agent', agentId: 'roselin' }, nodeId: 'node-1', modelPreset: 'sol', idempotencyKey: 'create',
+    assignee: { kind: 'agent', agentId: 'agent-q' }, nodeId: 'node-1', modelPreset: 'sol', idempotencyKey: 'create',
     attachments: [{ nodeId: 'node-1', path: '/uploaded/사진.png', name: '사진.png', mimeType: 'image/png' }] });
   for (const status of ['done', 'running', 'queued', 'todo', 'cancelled'] as const) {
     await api.setCardStatus('card/1', status, 3, `status-${status}`, status === 'running' ? '반려 사유' : undefined);
   }
   await api.moveCard('card/1', 'folder-2', 3, 'move');
   await api.reorderCardQueue('card/1', null, 3, 'order');
-  await api.updateCard('card/1', { assignee: { kind: 'agent', agentId: 'ariella' }, nodeId: 'node-2', modelPreset: null, color: 'lavender' }, 3, 'assignment');
+  await api.updateCard('card/1', { assignee: { kind: 'agent', agentId: 'agent-k' }, nodeId: 'node-2', modelPreset: null, color: 'lavender' }, 3, 'assignment');
   await api.answerCardQuestion('card/1', 'question/1', { mode: 'choice', option: '네', idempotencyKey: 'answer' });
   const calls = fetch.mock.calls.map(([url, init]) => ({ url, method: init?.method, body: JSON.parse(init?.body as string) }));
   expect(calls[0]).toMatchObject({ method: 'POST', body: { queue: true, folderId: 'folder-1', nodeId: 'node-1' } });
@@ -127,7 +127,7 @@ test('생성·완료·반려·대기·빼기·취소·이동·순서·담당·�
   expect(calls[2].body).toEqual({ status: 'running', expectedVersion: 3, idempotencyKey: 'status-running', reason: '반려 사유' });
   expect(calls[6].body).toEqual({ folderId: 'folder-2', expectedVersion: 3, idempotencyKey: 'move' });
   expect(calls[7]).toMatchObject({ url: 'https://cards.test/api/cards/card%2F1/queue-position', body: { afterCardId: null, expectedVersion: 3 } });
-  expect(calls[8]).toMatchObject({ method: 'PATCH', body: { modelPreset: null, color: 'lavender', expectedVersion: 3, idempotencyKey: 'assignment', assignee: { agentId: 'ariella' } } });
+  expect(calls[8]).toMatchObject({ method: 'PATCH', body: { modelPreset: null, color: 'lavender', expectedVersion: 3, idempotencyKey: 'assignment', assignee: { agentId: 'agent-k' } } });
   expect(calls[9]).toEqual({ url: 'https://cards.test/api/cards/card%2F1/questions/question%2F1/answer', method: 'POST', body: { mode: 'choice', option: '네', idempotencyKey: 'answer' } });
 });
 

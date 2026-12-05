@@ -57,7 +57,7 @@ export const providerPanelClaudeReviewList: ClaudeAccountList = {
 const centralReviewAccounts: ClaudeAccount[] = [
   {
     id: '3f5c2f5e-9f43-4c61-9d0e-0c2a4c8b1a01',
-    email: 'seosoyoung.workspace+central-primary@example.invalid',
+    email: 'agent-s.workspace+central-primary@example.invalid',
     plan: 'Max 20x', enabled: true, priority: 1, auth_state: 'ok', source: 'central',
     usage: {
       five_hour: { used_percent: 18, resets_at: reviewResetSoon },

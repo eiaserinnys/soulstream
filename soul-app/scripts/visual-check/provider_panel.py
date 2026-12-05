@@ -293,7 +293,7 @@ RECEIVE_STATES = [
     ("receive-failure", "receive-failure"),
     ("receive-settings-error", "receive-settings-error"),
 ]
-LONG_CENTRAL_EMAIL = "seosoyoung.workspace+central-primary@example.invalid"
+LONG_CENTRAL_EMAIL = "agent-s.workspace+central-primary@example.invalid"
 
 CENTRAL_METRICS_SCRIPT = r"""
 () => {

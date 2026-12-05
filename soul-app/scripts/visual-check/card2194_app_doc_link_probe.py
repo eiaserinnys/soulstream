@@ -13,9 +13,9 @@ OPEN_VIEWER = EXISTING + (
     {'rule': 'overlap', 'selector': '#root, #root *', 'why': '의도: 열린 뷰어가 덮은 뒤 화면'},
     {'rule': 'contrast', 'selector': '#root, #root *', 'why': '의도: 뷰어 바탕막에 가린 뒤 화면'},
 )
-SCRIPT = '/home/eias/workspace/.local/artifacts/script_v3.md'
+SCRIPT = '/home/user/workspace/.local/artifacts/script_v3.md'
 LONG = '시청자 반응을 모두 반영해 처음부터 다시 짠 마흔여덟 초 분량의 타이트한 대본 최종 검토본'
-UNIT = '/home/eias/haniel-root/workspace/.local/tmp/card2189/card2189-script-rewrite'
+UNIT = '/home/user/service-root/workspace/.local/tmp/card2189/card2189-script-rewrite'
 SHORT = [('원본 요청서', 'review-assignee', f'{UNIT}/request.md'),
          ('감수 기록', 'review-path-commenter', f'{UNIT}/review-note.md'),
          ('검토 메모', 'review-commenter', 'docs/review-note.md'),

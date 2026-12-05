@@ -19,7 +19,7 @@ const folder: PlannerFolder = {
   folderId: 'task-id',
   folderSummary: null,
   status: 'in_progress',
-  assignee: '로젤린',
+  assignee: '라온빈',
   contextCount: 3,
   progress: 40,
   projectPageId: 'project',

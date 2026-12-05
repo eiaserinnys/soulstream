@@ -50,11 +50,11 @@ describe('buildThread', () => {
     const thread = buildThread(detail({
       nowHistory: [{ id: 'now', text: '조사 중', turn: 'agent', ask: null, at: '2026-11-25T01:30:00.000Z' }],
       statusHistory: [{ status: 'review', at: '2026-11-25T01:45:00.000Z', actorKind: 'agent', sessionId: 's-main' }],
-      sessions: [session('s-main', 'roselin', '2026-11-25T01:10:00.000Z'), session('s-sub', 'selaphiel', '2026-11-25T01:20:00.000Z', '세라피엘')],
+      sessions: [session('s-main', 'agent-q', '2026-11-25T01:10:00.000Z'), session('s-sub', 'agent-r', '2026-11-25T01:20:00.000Z', '소나기별')],
       comments: [comment({ id: 'm1', createdAt: '2026-11-25T01:50:00.000Z' })],
     }));
     expect(thread.map(item => item.kind === 'milestone' ? `milestone:${item.text}` : item.kind)).toEqual([
-      'request', 'milestone:위임: 세라피엘', 'milestone:조사 중', 'milestone:상태: 검수 대기', 'comments',
+      'request', 'milestone:위임: 소나기별', 'milestone:조사 중', 'milestone:상태: 검수 대기', 'comments',
     ]);
   });
   it('statusHistory가 없는 응답은 그 이정표만 뺀다', () => {

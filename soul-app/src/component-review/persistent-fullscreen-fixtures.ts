@@ -74,7 +74,7 @@ export function createPersistentFullscreenReviewApi(search: string): ApiClient {
   const deskCards: CardDto[] = [
     { ...persistentReviewCards.realisticCard, id: 'desk-review', number: 2122, status: 'review', title: '소울앱 카드 작업대에서 긴 제목과 현재 상황을 함께 확인합니다', statusChangedAt: changedAt,
       now: { text: '화면을 검토하고 있습니다', turn: 'user', ask: '이 화면으로 진행해도 될까요?', updatedAt: changedAt, sessionId: 'review-pas-1' },
-      nodeId: '검수 노드', modelPreset: '검수 모델', assigneeAgent: { agentId: 'public-agent', nodeId: '검수 노드', agentName: '로젤린', portraitUrl: dialogueImageUrl(), modelLabel: '검수 모델' },
+      nodeId: '검수 노드', modelPreset: '검수 모델', assigneeAgent: { agentId: 'public-agent', nodeId: '검수 노드', agentName: '라온빈', portraitUrl: dialogueImageUrl(), modelLabel: '검수 모델' },
       ...(query.get('panel') === '2234' ? { now: { text: '긴 현재 상황을 읽는 동안 행이 잘리는지 확인합니다', turn: 'agent' as const, ask: null, updatedAt: changedAt, sessionId: 'sample-session' },
         assigneeAgent: { agentId: 'public-agent', nodeId: '아주 긴 예시 노드 이름', agentName: '예시 에이전트', portraitUrl: dialogueImageUrl(), modelLabel: '아주 긴 예시 모델 이름' } } : {}) },
     { ...persistentReviewCards.summaryCard, id: 'desk-running', number: 2118, status: 'running', statusChangedAt: changedAt },
@@ -110,8 +110,8 @@ export function createPersistentFullscreenReviewApi(search: string): ApiClient {
       }
       if (cardOverlaySample && id === cardOverlayCard.id) {
         const detail = await base.getCard(id);
-        const assignedSession: Session = { agentSessionId: 'review-pas-2', displayName: '로젤린', status: 'idle',
-          nodeId: 'public-node', agentId: 'public-agent', agentName: '로젤린', agentPortraitUrl: dialogueImageUrl(),
+        const assignedSession: Session = { agentSessionId: 'review-pas-2', displayName: '라온빈', status: 'idle',
+          nodeId: 'public-node', agentId: 'public-agent', agentName: '라온빈', agentPortraitUrl: dialogueImageUrl(),
           sessionType: 'interactive', createdAt: '2026-10-06T01:00:00Z', updatedAt: '2026-10-06T01:00:00Z' };
         return { ...detail, card: cardOverlayCard, sessions: [assignedSession] };
       }
@@ -124,14 +124,14 @@ export function createPersistentFullscreenReviewApi(search: string): ApiClient {
       const count = query.get('count');
       const listed = count === null ? result.sessions.slice(0, 1) : result.sessions.slice(0, Number(count));
       const sessions = usageSample ? listed.map((session, index) => index === 0
-        ? { ...session, node_id: 'node-a', agent_name: '서소영 (PAS)' }
+        ? { ...session, node_id: 'node-a', agent_name: '새마음 (PAS)' }
         : session) : listed;
       return { ...result, sessions, total: sessions.length };
     },
     getPersistentSession: async (id: string) => {
       const result = await nativeSettingsReviewApi.getPersistentSession(id);
       return usageSample && id === 'review-pas-1'
-        ? { ...result, session: { ...result.session, node_id: 'node-a', agent_name: '서소영 (PAS)' } }
+        ? { ...result, session: { ...result.session, node_id: 'node-a', agent_name: '새마음 (PAS)' } }
         : result;
     },
     getUsageSummary: async () => {

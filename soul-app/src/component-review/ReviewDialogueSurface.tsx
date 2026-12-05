@@ -40,7 +40,7 @@ const baseApi = contextFail ? withFailingFolderContext(dialogueApi) : withOfflin
 const startCard = { ...makeCard('todo'), nodeId: 'public-node', modelPreset: 'public-model' };
 const reasonApi: typeof baseApi = reasonSample === 'model' ? { ...baseApi, listModelPresets: async (nodeId: string) => ({
   model_presets: (await baseApi.listModelPresets(nodeId)).model_presets.map(preset => preset.id !== 'public-model' ? preset : {
-    ...preset, label: 'Codex - 6.1 Sol', reason: 'quota_exhausted', reason_window: 'seven_day' as const, quota_label: 'Model A', reason_label: '7일 (Model A) 사용량 제한',
+    ...preset, label: 'Codex - 6.1 Quebec', reason: 'quota_exhausted', reason_window: 'seven_day' as const, quota_label: 'Model A', reason_label: '7일 (Model A) 사용량 제한',
     resets_at: new Date(2030, 10, 28, 12, 20).toISOString() }) }) } : baseApi;
 const effortSample = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('effortSample') === '1';
 const api: typeof baseApi = effortSample ? { ...reasonApi, listModelPresets: async (nodeId: string) => ({

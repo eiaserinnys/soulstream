@@ -225,10 +225,10 @@ test('복수 PAS가 열린 태블릿은 머리줄에서 다른 영구 세션을 
   mockDevice = 'tabletLandscape';
   useSettingsStore.setState({ serverUrl: 'https://screen.example' });
   const sessions = [
-    { session_id: 'pas-one', display_name: '로젤린', agent_name: '로젤린', agent_id: 'roselin', node_id: 'node-a', persistent: true },
-    { session_id: 'pas-two', display_name: '서소영', agent_name: '서소영', agent_id: 'seosoyoung', node_id: 'node-a', persistent: true },
+    { session_id: 'pas-one', display_name: '라온빈', agent_name: '라온빈', agent_id: 'agent-q', node_id: 'node-a', persistent: true },
+    { session_id: 'pas-two', display_name: '새마음', agent_name: '새마음', agent_id: 'agent-s', node_id: 'node-a', persistent: true },
   ];
-  mockApi.listPersistentSessions.mockResolvedValue({ sessions, create_defaults: { node_id: 'node-a', preferred_agent_id: 'roselin' } });
+  mockApi.listPersistentSessions.mockResolvedValue({ sessions, create_defaults: { node_id: 'node-a', preferred_agent_id: 'agent-q' } });
   const view = render(<PersistentSessionProvider><Capture /><PersistentSessionScreen onHome={jest.fn()} /></PersistentSessionProvider>);
   act(() => {
     store.getState().setSessions(sessions as any);
@@ -431,13 +431,13 @@ test.each([
     node: { nodeId: 'node-a', fetchedAt: '2026-10-13T08:00:00Z' } as any,
     gauges: [
       { id: 'claude', label: 'Claude', remainingPercent: 73, resetAt: 1_900_000_000 },
-      { id: 'scoped', label: 'Fable', remainingPercent: 41, resetAt: 1_900_000_000 },
+      { id: 'scoped', label: 'Mike', remainingPercent: 41, resetAt: 1_900_000_000 },
       { id: 'codex', label: 'Codex', remainingPercent: 28, resetAt: 1_900_000_000 },
     ],
     loading: false, loadState: 'ready', evaluatedAtMs: 1_800_000_000_000, retry: jest.fn(),
   });
   const view = render(<ScreenHarness />);
-  act(() => store.getState().open({ session_id: 'pas-usage', node_id: 'node-a', agent_name: '서소영 (PAS)', display_name: '관제', persistent: true } as any));
+  act(() => store.getState().open({ session_id: 'pas-usage', node_id: 'node-a', agent_name: '새마음 (PAS)', display_name: '관제', persistent: true } as any));
   const toggle = view.getByTestId('persistent-session-weekly-usage-toggle');
   expect(toggle.props.accessibilityState?.selected).toBe(false);
   expect(jest.mocked(useUsageSummary).mock.calls.at(-1)?.[0]).toMatchObject({ enabled: false, nodeId: 'node-a', selectedNodeId: null });
@@ -461,7 +461,7 @@ test.each([
   expect(usageStyle.bottom).toBe(appHeight - lineY);
   expect(StyleSheet.flatten(view.getByTestId('persistent-session-conversation').props.style).top).toBe(frame.header);
   expect(view.getByText('소울스트림')).toBeTruthy();
-  expect(view.getByText('서소영 (PAS)')).toBeTruthy();
+  expect(view.getByText('새마음 (PAS)')).toBeTruthy();
   act(() => usageSeat.props.onLayout({ nativeEvent: { layout: { height: 138 } } }));
   fireEvent.press(view.getByTestId('persistent-session-tasks'));
   const panel = StyleSheet.flatten(view.getByTestId('persistent-session-card-panel').props.style);
@@ -493,7 +493,7 @@ test('phone hides saved weekly usage and passes a disabled request gate', () => 
   useSettingsStore.getState().setPersistentSessionWeeklyUsageNodeSelection('https://usage.example', 'usage@example.com',
     { configuredNodeId: 'node-a', selectedNodeId: 'node-b' });
   const view = render(<ScreenHarness />);
-  act(() => store.getState().open({ session_id: 'pas-usage', node_id: 'node-a', agent_name: '서소영 (PAS)', display_name: '관제', persistent: true } as any));
+  act(() => store.getState().open({ session_id: 'pas-usage', node_id: 'node-a', agent_name: '새마음 (PAS)', display_name: '관제', persistent: true } as any));
   expect(view.queryByTestId('persistent-session-weekly-usage-toggle')).toBeNull();
   expect(view.queryByTestId('persistent-session-weekly-usage-seat')).toBeNull();
   expect(view.queryByTestId('persistent-session-weekly-usage')).toBeNull();
@@ -501,7 +501,7 @@ test('phone hides saved weekly usage and passes a disabled request gate', () => 
   expect(useSettingsStore.getState().getPersistentSessionDevicePreference('https://usage.example', 'usage@example.com').showWeeklyUsage).toBe(true);
   expect(useSettingsStore.getState().getPersistentSessionDevicePreference('https://usage.example', 'usage@example.com').weeklyUsageNodeSelection)
     .toEqual({ configuredNodeId: 'node-a', selectedNodeId: 'node-b' });
-  expect(view.getByText('서소영 (PAS)')).toBeTruthy();
+  expect(view.getByText('새마음 (PAS)')).toBeTruthy();
   expect(view.queryByText('소울스트림')).toBeNull();
   view.unmount();
   useSettingsStore.setState({ serverUrl: '', persistentSessionDevicePrefs: {} } as never);
@@ -543,10 +543,10 @@ test('듀오 태블릿은 에이전트 머리줄과 띠 캡슐을 쓰고 설정 
   const view = render(<SafeAreaInsetsContext.Provider value={{ top: 24, bottom: 24, left: 0, right: 84 }}>
     <DuoSideBandContext.Provider value={true}><NavigationContainer><ScreenHarness /></NavigationContainer></DuoSideBandContext.Provider>
   </SafeAreaInsetsContext.Provider>);
-  act(() => store.getState().open({ session_id: 'pas-duo', node_id: 'node-a', agent_name: '서소영', persistent: true } as any));
+  act(() => store.getState().open({ session_id: 'pas-duo', node_id: 'node-a', agent_name: '새마음', persistent: true } as any));
   act(() => view.getByTestId('persistent-session-screen').props.onLayout());
   const header = view.getByTestId('persistent-session-header');
-  expect(view.getByText('서소영')).toBeTruthy();
+  expect(view.getByText('새마음')).toBeTruthy();
   expect(StyleSheet.flatten(header.props.style).height).toBe(56);
   for (const testID of ['persistent-session-home', 'persistent-session-appearance', 'persistent-session-weekly-usage-toggle',
     'persistent-session-settings', 'persistent-session-tasks']) {
@@ -585,7 +585,7 @@ test.each(['phone', 'tabletLandscape'])('%s: 영구 세션 설정 단추와 PAS 
   const view = render(<NavigationContainer><PersistentSessionProvider><Capture />
     <PersistentSessionScreen active onHome={jest.fn()} /><PasMenuProbe />
   </PersistentSessionProvider></NavigationContainer>);
-  act(() => store.getState().open({ session_id: 'pas-settings', node_id: 'node-a', agent_name: '서소영', persistent: true } as any));
+  act(() => store.getState().open({ session_id: 'pas-settings', node_id: 'node-a', agent_name: '새마음', persistent: true } as any));
   expect(view.queryByTestId('settings-modal-mock')).toBeNull();
 
   fireEvent.press(view.getByTestId('persistent-session-settings'));
@@ -715,10 +715,10 @@ test.each([
   mockDevice = device;
   const onHome = jest.fn();
   const view = render(<PersistentSessionProvider><Capture /><PersistentSessionScreen onHome={onHome} /></PersistentSessionProvider>);
-  act(() => store.getState().open({ session_id: 'pas-minimal', display_name: '세션 제목', agent_name: '로젤린', persistent: true } as any));
+  act(() => store.getState().open({ session_id: 'pas-minimal', display_name: '세션 제목', agent_name: '라온빈', persistent: true } as any));
 
   const header = view.getByTestId('persistent-session-header');
-  expect(view.getByText('로젤린')).toBeTruthy();
+  expect(view.getByText('라온빈')).toBeTruthy();
   expect(header).toBeTruthy();
   if (showsHome) {
     const home = view.getByLabelText('홈으로 돌아가기');

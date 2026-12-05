@@ -7,6 +7,8 @@ const appSourceRoot = path.join(repoRoot, 'soul-app', 'src');
 const appEntryFile = path.join(repoRoot, 'soul-app', 'App.tsx');
 const packagesRoot = path.join(repoRoot, 'packages');
 const chatUiRoot = path.join(packagesRoot, 'chat-ui');
+const soulUiPackageName: string = require(path.join(packagesRoot, 'soul-ui', 'package.json')).name;
+const sharedScopePrefixes = ['@soulstream/', `${soulUiPackageName.split('/')[0]}/`];
 const chatUiSourceFiles = [
   'canonical.ts',
   'controller.ts',
@@ -54,7 +56,7 @@ function collectPackageClosure(includeTypeOnly: boolean): PackageClosure {
     for (const specifier of moduleSpecifiers(importer, undefined, includeTypeOnly)) {
       if (
         importerPath.startsWith('packages/')
-        && (specifier.startsWith('@soulstream/') || specifier.startsWith('@seosoyoung/'))
+        && sharedScopePrefixes.some((prefix) => specifier.startsWith(prefix))
       ) {
         packageNameImports.push({ file: importerPath, specifier });
       }

@@ -84,7 +84,7 @@ def session_chips(page, ctx):
     measurements = {}
     for level in ('main', 'child', 'grandchild'):
         row = page.get_by_test_id(f'card-session-line-history-{level}')
-        labels = [row.get_by_text(label, exact=True) for label in ('eiaserinnys', 'Codex - 6.2 Sol')]
+        labels = [row.get_by_text(label, exact=True) for label in ('node-m', 'Codex - 6.2 Quebec')]
         chips = [label.locator('xpath=..') for label in labels]
         chips.append(row.get_by_text('실행 중', exact=False))
         boxes = [chip.bounding_box() for chip in chips]
@@ -151,7 +151,7 @@ def detail(page, ctx):
     (ctx['out'] / f"activity-{ctx['width']}-{ctx['theme']}.json").write_text(json.dumps(measurement, ensure_ascii=False, indent=2))
     if ctx['width'] in (834, 1210):
         assert measurement['activity']['width'] >= {834: 403.75, 1210: 779.75}[ctx['width']], measurement
-    for label in ('eiaserinnys', 'Codex - 6.2 Sol'):
+    for label in ('node-m', 'Codex - 6.2 Quebec'):
         chip = row.get_by_text(label, exact=True)
         if chip.count():
             assert typography(chip)[:2] == ['12px', '16px'], typography(chip)

@@ -13,7 +13,7 @@ beforeEach(() => useAuthStore.setState({ jwt: 'planner-jwt' }));
 afterEach(() => jest.restoreAllMocks());
 
 test('기본 실행 환경의 물려받은 값은 서버 session-defaults 해석을 그대로 읽는다', async () => {
-  const resolved = { agentId: 'roselin', nodeId: 'eiaserinnys', modelPreset: null, sourcePageId: 'root-page', sourceBlockId: 'b1' };
+  const resolved = { agentId: 'agent-q', nodeId: 'node-m', modelPreset: null, sourcePageId: 'root-page', sourceBlockId: 'b1' };
   const fetchMock = jest.spyOn(global, 'fetch')
     .mockResolvedValueOnce(response(resolved))
     .mockResolvedValueOnce(response(null));

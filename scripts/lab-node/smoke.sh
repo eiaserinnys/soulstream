@@ -6,6 +6,7 @@ SCRIPT_DIR="$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
 source "$SCRIPT_DIR/common.sh"
 
 load_lab_env
+require_value LAB_MODEL_PRESET
 wait_for_node_registration
 
 api_base="http://127.0.0.1:$LAB_ORCH_PORT"
@@ -19,7 +20,7 @@ timeout_seconds="${LAB_SMOKE_TIMEOUT_SECONDS:-$LAB_INTERVENTION_ACCEPTANCE_SECON
 curl -fsS \
   -H "Authorization: Bearer $LAB_AUTH_BEARER_TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"profile":"lab-claude","model_preset":"claude-sonnet","prompt":"Reply with exactly LAB_TURN_1_OK."}' \
+  -d '{"profile":"lab-claude","model_preset":"'"$LAB_MODEL_PRESET"'","prompt":"Reply with exactly LAB_TURN_1_OK."}' \
   "$api_base/api/sessions" >"$create_response"
 
 session_id="$(node -e '

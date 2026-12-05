@@ -26,13 +26,13 @@ describe('decodeAuthJwt', () => {
     const jwt = makeJwt({
       sub: 'user@example.com',
       email: 'user@example.com',
-      name: '서소영',
+      name: '새마음',
       picture: 'https://lh3.googleusercontent.com/a/abc',
       exp: 9999999999,
     });
     expect(decodeAuthJwt(jwt)).toEqual({
       email: 'user@example.com',
-      name: '서소영',
+      name: '새마음',
       picture: 'https://lh3.googleusercontent.com/a/abc',
     });
   });
@@ -51,7 +51,7 @@ describe('decodeAuthJwt', () => {
   });
 
   it('payload에 email이 없으면 null을 반환한다 (정상 프로필 아님)', () => {
-    const jwt = makeJwt({ name: '소영', picture: 'https://...', exp: 1 });
+    const jwt = makeJwt({ name: '마음', picture: 'https://...', exp: 1 });
     expect(decodeAuthJwt(jwt)).toBeNull();
   });
 

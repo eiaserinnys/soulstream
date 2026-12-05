@@ -10,11 +10,11 @@ jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 const mockUseNewSessionSelection = jest.fn((_input?: unknown) => ({
   selectedFolderId: null,
   setSelectedFolderId: jest.fn(),
-  selectedNodeId: 'eiaserinnys',
+  selectedNodeId: 'node-m',
   setSelectedNodeId: jest.fn(),
-  nodes: [{ nodeId: 'eiaserinnys' }],
-  agents: [{ id: 'seosoyoung_codex', name: '서소영 (codex)' }],
-  agentId: 'seosoyoung_codex',
+  nodes: [{ nodeId: 'node-m' }],
+  agents: [{ id: 'agent-s_codex', name: '새마음 (codex)' }],
+  agentId: 'agent-s_codex',
   setAgentId: jest.fn(),
   modelPresets: [],
   selectedModelPresetId: null,
@@ -23,11 +23,11 @@ const mockUseNewSessionSelection = jest.fn((_input?: unknown) => ({
   selectedModelPresetName: '자동 선택',
   selectedModelPresetUsageWarning: false,
   modelPresetSelectionInvalid: false,
-  effectiveNodeId: 'eiaserinnys',
+  effectiveNodeId: 'node-m',
   sortedFolders: [],
   selectedFolderName: '폴더 미지정',
-  selectedAgentName: '서소영 (codex)',
-  selectedNodeName: 'eiaserinnys',
+  selectedAgentName: '새마음 (codex)',
+  selectedNodeName: 'node-m',
 }));
 
 jest.mock('expo-constants', () => ({
@@ -175,12 +175,12 @@ test('진단 버튼은 업무 anchor와 구조화 진단 context를 실제 생�
   const input = mockCreateFolderSession.mock.calls[0][0];
   expect(input).toMatchObject({
     folder: affectedFolder(),
-    nodeId: 'eiaserinnys',
-    agentId: 'seosoyoung_codex',
+    nodeId: 'node-m',
+    agentId: 'agent-s_codex',
     needsPageAnchor: true,
     extraContextItems: [{
       key: 'planner-folder',
-      label: '서소영 온디바이스 앱',
+      label: '새마음 온디바이스 앱',
       content: {
         pageId: '05e70c70-578c-47e8-844e-5c436c78cd64',
         folderId: '05e70c70-578c-47e8-844e-5c436c78cd64',
@@ -216,8 +216,8 @@ test('진단 버튼은 업무 anchor와 구조화 진단 context를 실제 생�
           folderBlockCount: 2,
           folderSessionCount: 0,
           targetSource: 'task-defaults',
-          targetNodeId: 'eiaserinnys',
-          targetAgentId: 'seosoyoung_codex',
+          targetNodeId: 'node-m',
+          targetAgentId: 'agent-s_codex',
           settingsNodeId: null,
         },
       },
@@ -266,8 +266,8 @@ test('정상 경로는 추가 지침 없이 초기 지시 첨부와 기본 담�
   mockBuildPlannerContextPresentation.mockReturnValue({
     contexts: [],
     assignment: {
-      agentId: 'seosoyoung_codex',
-      nodeId: 'eiaserinnys',
+      agentId: 'agent-s_codex',
+      nodeId: 'node-m',
       blockId: 'defaults',
       sourceLabel: '직접 지정',
     },
@@ -282,8 +282,8 @@ test('정상 경로는 추가 지침 없이 초기 지시 첨부와 기본 담�
   expect(screen.getByTestId('succession-attachment-button')).toBeTruthy();
   expect(screen.queryByTestId('succession-diagnostic-fallback')).toBeNull();
   expect(mockUseNewSessionSelection).toHaveBeenLastCalledWith(expect.objectContaining({
-    defaultNodeId: 'eiaserinnys',
-    defaultAgentId: 'seosoyoung_codex',
+    defaultNodeId: 'node-m',
+    defaultAgentId: 'agent-s_codex',
   }));
 });
 
@@ -348,7 +348,7 @@ function affectedFolder(): PlannerFolder {
   return {
     page: {
       id: '05e70c70-578c-47e8-844e-5c436c78cd64',
-      title: '서소영 온디바이스 앱',
+      title: '새마음 온디바이스 앱',
       version: 19,
       archived: false,
       metadata: {},
@@ -358,8 +358,8 @@ function affectedFolder(): PlannerFolder {
     blocks: [
       block('description', 'paragraph', '온디바이스 LLM 앱 업무'),
       block('defaults', 'session_defaults', '', {
-        agentId: 'seosoyoung_codex',
-        nodeId: 'eiaserinnys',
+        agentId: 'agent-s_codex',
+        nodeId: 'node-m',
         scope: 'session',
       }),
     ],

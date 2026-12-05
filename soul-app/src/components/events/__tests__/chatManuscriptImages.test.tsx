@@ -10,9 +10,9 @@ import { useAuthStore } from '../../../store/authStore';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { createSessionVisualRoles, useTokens } from '../../../theme';
 
-const serverUrl = 'https://soulstream.eiaserinnys.me';
-const firstImage = `${serverUrl}/api/attachments/files?nodeId=eiaserinnys&path=%2Fhome%2Feias%2Fmigration%2Fnetcup-core-bootstrap%2Fprod-state%2Fincoming%2F60668e34-f8b1-4e53-9a8e-c5ff304337e1%2F2026-10-08T15-42-19.069Z-pas247-preview-iphone-light-story-settings-0d5b93a9cf014a8d9a9c76a4d203d60e.png`;
-const secondImage = `${serverUrl}/api/attachments/files?nodeId=eiaserinnys&path=%2Fhome%2Feias%2Fmigration%2Fnetcup-core-bootstrap%2Fprod-state%2Fincoming%2F60668e34-f8b1-4e53-9a8e-c5ff304337e1%2F2026-10-08T15-42-19.585Z-pas247-preview-iphone-light-story-settings-fe37869a1a9841dc92f8db2ff4186d61.png`;
+const serverUrl = 'https://soulstream.op.example';
+const firstImage = `${serverUrl}/api/attachments/files?nodeId=node-m&path=%2Fhome%2Fuser%2Fmigration%2Fsample-bootstrap%2Fprod-state%2Fincoming%2F60668e34-f8b1-4e53-9a8e-c5ff304337e1%2F2026-10-08T15-42-19.069Z-pas247-preview-iphone-light-story-settings-0d5b93a9cf014a8d9a9c76a4d203d60e.png`;
+const secondImage = `${serverUrl}/api/attachments/files?nodeId=node-m&path=%2Fhome%2Fuser%2Fmigration%2Fsample-bootstrap%2Fprod-state%2Fincoming%2F60668e34-f8b1-4e53-9a8e-c5ff304337e1%2F2026-10-08T15-42-19.585Z-pas247-preview-iphone-light-story-settings-fe37869a1a9841dc92f8db2ff4186d61.png`;
 const originalFetch = global.fetch;
 const fetchMock = jest.fn().mockResolvedValue({ ok: false, headers: { get: () => null } });
 
@@ -86,7 +86,7 @@ test('PAS event 8309 keeps both images at their prose positions and opens one tw
 test('원고형 사용자 메시지는 이미지 첨부만 본문 뒤에 원래 순서로 놓고 함께 탐색한다', async () => {
   const screen = render(<SafeAreaProvider><UserMessage
     presentation="manuscript"
-    session={{ nodeId: 'eiaserinnys' }}
+    session={{ nodeId: 'node-m' }}
     event={{ id: 'structured-images', type: 'user_message', data: {
       text: '첨부 세 장을 확인해주세요.',
       attachments: ['/incoming/first.png', '/incoming/notes.txt', '/incoming/second.webp'],
@@ -131,7 +131,7 @@ test('원고형 사용자 메시지는 이미지 첨부만 본문 뒤에 원래 
 
   const singleUser = render(<SafeAreaProvider><UserMessage
     presentation="manuscript"
-    session={{ nodeId: 'eiaserinnys' }}
+    session={{ nodeId: 'node-m' }}
     event={{ id: 'single-image', type: 'user_message', data: {
       text: '첨부 이미지 하나입니다.',
       attachments: ['/incoming/single.png'],
@@ -215,7 +215,7 @@ test.each([
 ])('원고형 이미지의 가용 너비는 본문과 칩 유무에 의존하지 않는다: %j', async (...attachments) => {
   const layout = async (text: string) => {
     const screen = render(<SafeAreaProvider><UserMessage presentation="manuscript"
-      session={{ nodeId: 'eiaserinnys' }}
+      session={{ nodeId: 'node-m' }}
       event={{ id: 'image-width', type: 'user_message', data: { text, attachments } }}
     /></SafeAreaProvider>);
     await act(async () => { await Promise.resolve(); });
@@ -244,7 +244,7 @@ test.each([
 
 test.each(['default', 'manuscript'] as const)('%s legacy HEIC keeps main’s two thumbnails and opens the second image', async presentation => {
   const screen = render(<SafeAreaProvider><UserMessage presentation={presentation}
-    session={{ nodeId: 'eiaserinnys' }} event={{ id: 'legacy-heic', type: 'user_message', data: {
+    session={{ nodeId: 'node-m' }} event={{ id: 'legacy-heic', type: 'user_message', data: {
       text: '사진 두 장', attachments: ['/review/one.png', '/review/IMG_0001.heic'],
     } }} /></SafeAreaProvider>);
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });

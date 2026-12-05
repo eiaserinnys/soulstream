@@ -18,8 +18,8 @@ test('guidance·atom 옵션·기본 담당을 서버 snake_case 계약으로 직
       titlesOnly: true,
     }],
     sessionDefaults: {
-      agentId: ' roselin_codex ',
-      nodeId: ' eiaserinnys ',
+      agentId: ' agent-q_codex ',
+      nodeId: ' node-m ',
       modelPreset: ' server-preset ',
     },
   })).toEqual({
@@ -32,8 +32,8 @@ test('guidance·atom 옵션·기본 담당을 서버 snake_case 계약으로 직
       titles_only: true,
     }],
     session_defaults: {
-      agent_id: 'roselin_codex',
-      node_id: 'eiaserinnys',
+      agent_id: 'agent-q_codex',
+      node_id: 'node-m',
       model_preset: 'server-preset',
     },
   });
@@ -43,6 +43,6 @@ test('기본 담당은 agent와 node가 모두 있을 때만 전송한다', () =
   expect(() => serializeInitialFolderContext({
     guidance: '',
     atomReferences: [],
-    sessionDefaults: { agentId: 'roselin_codex', nodeId: ' ' },
+    sessionDefaults: { agentId: 'agent-q_codex', nodeId: ' ' },
   })).toThrow('기본 담당은 에이전트와 노드를 모두 선택해야 합니다.');
 });
