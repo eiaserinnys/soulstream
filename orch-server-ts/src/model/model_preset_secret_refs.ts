@@ -1,5 +1,5 @@
 import { SECRET_NAME_PATTERN } from "../mcp_central/secret_refs.js";
-import type { ModelCatalogSource } from "./model_catalog_source.js";
+import { knownModelPresets, type ModelCatalogSource } from "./model_catalog_source.js";
 
 export type ModelPresetSecretReference = {
   readonly presetId: string;
@@ -24,7 +24,7 @@ export function modelPresetSecretReferences(
 /** 카탈로그가 아직 설정되지 않은 설치에는 프리셋 참조가 없다. */
 function configuredPresets(source: ModelCatalogSource | undefined) {
   try {
-    return source?.snapshot().presets ?? [];
+    return source ? knownModelPresets(source) : [];
   } catch {
     return [];
   }
