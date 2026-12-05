@@ -419,7 +419,7 @@ def test_schema_has_all_message_types() -> None:
         "ControlResultAck",
         "ControlAckMetric",
     }
-    assert len(wire_types) == 104
+    assert len(wire_types) == 105
 
     sse_types = {
         "SSEEventInit",

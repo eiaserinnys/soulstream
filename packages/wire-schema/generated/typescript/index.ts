@@ -1,7 +1,7 @@
 /* AUTO-GENERATED — do not edit. Run packages/wire-schema/scripts/generate.sh */
 
 /**
- * 노드 ↔ 오케스트레이터 WebSocket 메시지 정본. 227개 $defs (top-level wire 114 + supporting/SSE 113). 출처: soul-server-ts/src/upstream/* · packages/wire-schema generated SSE types.
+ * 노드 ↔ 오케스트레이터 WebSocket 메시지 정본. 228개 $defs (top-level wire 115 + supporting/SSE 113). 출처: soul-server-ts/src/upstream/* · packages/wire-schema generated SSE types.
  */
 export type SoulstreamUpstreamProtocol =
   | NodeRegister
