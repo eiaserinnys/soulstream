@@ -1,3 +1,4 @@
+import { ModelCatalogSettings } from "./settings/model_catalog_settings.js";
 import { isDirectHumanSessionInput, recordDirectHumanSessionInput } from "./cards/card_human_session_input.js";
 import { warnWhenProductionHasNoLogin } from "./auth/first_login_access.js";
 import { SkillLintReportStore } from "./skills/skill_lint_report_store.js";
@@ -227,14 +228,13 @@ export type ProductionApplicationFactory = (
 
 export type LiveProductionApplicationOverrides = {
   readonly sqlResolver?: LiveDbSqlResolver;
-  /** Opened once by the entrypoint; every consumer reads the same file-backed store. */
-  readonly modelCatalog: ModelCatalogSource;
+  readonly modelCatalog?: ModelCatalogSource;
   readonly pageGate?: HandoverGate;
 } & LiveTurnSummaryProductionOverrides;
 
 export type CreateProductionOrchestratorOptions = {
   readonly config: OrchServerEnvironmentConfig;
-  readonly modelCatalog: ModelCatalogSource;
+  readonly modelCatalog?: ModelCatalogSource;
   readonly applicationFactory?: ProductionApplicationFactory;
   readonly warn?: (message: string) => void;
   readonly onShutdownStage?: ShutdownStageReporter;
@@ -373,13 +373,17 @@ export async function createLiveProductionApplication(
   const configProvider = createEnvironmentConfigProvider(config);
   const sqlResolver = overrides.sqlResolver ??
     createLiveDbSqlResolver({ databaseUrl: config.database_url });
+  const modelCatalog = new ModelCatalogSettings(
+    async () => await sqlResolver.resolveSql() as unknown as SqlClient, overrides.modelCatalog, context.warn,
+  );
+  await modelCatalog.start();
   const antigravityBackend = new AntigravityBackendSettings(
     async () => await sqlResolver.resolveSql() as unknown as SqlClient, context.warn,
   );
   try {
     await seedAntigravityBackend(
       await sqlResolver.resolveSql() as unknown as SqlClient,
-      overrides.modelCatalog.snapshot().presets.filter(preset => preset.backend === "antigravity").map(preset => preset.id),
+      modelCatalog.snapshot().presets.filter(preset => preset.backend === "antigravity").map(preset => preset.id),
       message => context.warn(message),
     );
   } catch (error) {
@@ -387,7 +391,7 @@ export async function createLiveProductionApplication(
   }
   await antigravityBackend.start();
   const persistentDefaults = new PersistentDefaultsSettings(
-    async () => await sqlResolver.resolveSql() as unknown as SqlClient, overrides.modelCatalog, context.warn,
+    async () => await sqlResolver.resolveSql() as unknown as SqlClient, modelCatalog, context.warn,
     () => antigravityBackend.enabled(),
   );
   await persistentDefaults.start();
@@ -428,6 +432,7 @@ export async function createLiveProductionApplication(
     reportSearchCancelError,
     updates => publishPersistentReports(updates),
     (sessionId, event) => appendReportTimeline(sessionId, event),
+    persistentDefaults,
   );
   const recurringJobRepository = new SqlRecurringJobRepository(sqlResolver);
   const registry = new InMemoryNodeRegistry({ antigravityEnabled: () => antigravityBackend.enabled() });
@@ -1242,6 +1247,7 @@ export async function createLiveProductionApplication(
       bundleRepository: providers.agentProfileRoutes.bundleRepository,
     },
     persistentDefaultsRoutes: { ...adminAccess, ...orchestrationAccess, service: persistentDefaults },
+    modelCatalogRoutes: { ...adminAccess, service: modelCatalog },
     antigravityBackendRoutes: { ...adminAccess, service: antigravityBackend },
     summarySettingsRoutes: { ...adminAccess, service: summarySettings },
     cardDispatchSettingsRoutes: { ...cardDispatchRuntime.settingsRoutes, ...adminAccess },
@@ -1539,6 +1545,7 @@ export async function createLiveProductionApplication(
     }
     summarySettings.close();
     persistentDefaults.close();
+    modelCatalog.close();
     antigravityBackend.close();
     await runShutdownStep("push_notifier_close", () => pushNotifier.close());
     await runShutdownStep("db_catalog_close", () => dbCatalogRepository.close());

@@ -501,7 +501,7 @@ describe("computeSessionSubagentRollups", () => {
     expect(rollups.size).toBe(0);
   });
 
-  it("reprices a non-Claude subagent bucket from the repository catalogue instead of the CLI cost residue", () => {
+  it("reprices a non-Claude subagent bucket from the supplied catalogue instead of the CLI cost residue", () => {
     const rollups = computeSessionSubagentRollups([
       turn({
         event_id: 1,
@@ -517,7 +517,7 @@ describe("computeSessionSubagentRollups", () => {
           },
         },
       }),
-    ]);
+    ], DEEPSEEK_CATALOG);
 
     expect(rollups.get(1)).toEqual({
       subagent_input_tokens: 1_000_000,

@@ -1,3 +1,4 @@
+import type { ModelCatalogSource } from "../model/model_catalog_source.js";
 import { FolderContentSqlResolver } from "../board/folder_content_sql.js";
 import type { LiveDbSqlResolver, LiveSearchDbConnectionFactory } from "../runtime/live_db_sql.js";
 import type { SqlClient } from "./control_plane_types.js";
@@ -38,6 +39,7 @@ export function createPersistenceHostRepositoryProvider(
   onSearchCancelError?: (error: unknown) => void,
   publishReports: PublishPersistentReports = () => undefined,
   appendTimeline?: AppendReportTimeline,
+  modelCatalog?: ModelCatalogSource,
 ): () => Promise<PersistenceHostRepositories> {
   const resolver = new FolderContentSqlResolver(sqlResolver);
   let repositories: PersistenceHostRepositories | undefined;
@@ -46,14 +48,14 @@ export function createPersistenceHostRepositoryProvider(
     const boardYjsSql = await resolver.resolveSql();
     const sql = boardYjsSql as unknown as SqlClient;
     const sessionReads = new SessionReadRepository(sql);
-    const eventReads = new EventReadRepository(sql, searchConnectionFactory, onSearchCancelError);
+    const eventReads = new EventReadRepository(sql, searchConnectionFactory, onSearchCancelError, modelCatalog);
     const storyReads = new SessionStoryReadRepository(
       sql,
       searchConnectionFactory,
       onSearchCancelError,
     );
     repositories = {
-      sessionStatistics: new SessionStatisticsRepository(boardYjsSql),
+      sessionStatistics: new SessionStatisticsRepository(boardYjsSql, modelCatalog),
       persistentReports: new PersistentReportService(await resolver.resolveSql(), publishReports, appendTimeline),
       deliveries: new SessionDeliveryRepository(sql),
       claudeBackgroundTasks: new ClaudeBackgroundTaskRepository(sql),

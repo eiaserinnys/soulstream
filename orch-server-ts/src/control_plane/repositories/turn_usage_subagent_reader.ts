@@ -1,3 +1,4 @@
+import type { ModelCatalogSource } from "../../model/model_catalog_source.js";
 import type { SqlClient } from "../control_plane_types.js";
 import { asNumber, normalizedInputTokens, numberField } from "./turn_usage_sql_fields.js";
 import {
@@ -31,6 +32,7 @@ export async function readSubagentUsage(
   sessionIds: readonly string[],
   scope: { since?: Date; until: Date },
   path: "list" | "summary" = "summary",
+  catalog?: ModelCatalogSource,
 ): Promise<Map<string, SessionSubagentUsage>> {
   const uniqueSessionIds = [...new Set(sessionIds)];
   if (uniqueSessionIds.length === 0) return new Map();
@@ -92,9 +94,10 @@ export async function readSubagentUsage(
   }
 
   const result = new Map<string, SessionSubagentUsage>();
+  const currentCatalog = turnsBySession.size ? catalog?.snapshot() : undefined;
   for (const [sessionId, turns] of turnsBySession) {
     result.set(sessionId, {
-      rollups: computeSessionSubagentRollups(turns),
+      rollups: computeSessionSubagentRollups(turns, currentCatalog),
       anchorEventIds: anchorIdsBySession.get(sessionId) ?? new Set<number>(),
     });
   }

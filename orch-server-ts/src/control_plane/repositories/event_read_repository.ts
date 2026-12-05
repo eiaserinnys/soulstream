@@ -1,3 +1,4 @@
+import type { ModelCatalogSource } from "../../model/model_catalog_source.js";
 import type { SqlClient } from "../control_plane_types.js";
 import type {
   SessionEventDetailRow,
@@ -99,6 +100,7 @@ export class EventReadRepository {
     private readonly sql: SqlClient,
     private readonly searchConnectionFactory?: LiveSearchDbConnectionFactory,
     private readonly onSearchCancelError?: (error: unknown) => void,
+    private readonly modelCatalog?: ModelCatalogSource,
   ) {}
 
   async countEvents(sessionId: string, signal?: AbortSignal): Promise<number> {
@@ -342,11 +344,11 @@ export class EventReadRepository {
   }
 
   listTurnUsage(query: TurnUsageQuery) {
-    return readTurnUsagePage(this.sql, query);
+    return readTurnUsagePage(this.sql, query, this.modelCatalog);
   }
 
   summarizeTurnUsage(query: TurnUsageSummaryQuery) {
-    return readTurnUsageSummary(this.sql, query);
+    return readTurnUsageSummary(this.sql, query, this.modelCatalog);
   }
 
   async readRecentEvents(
