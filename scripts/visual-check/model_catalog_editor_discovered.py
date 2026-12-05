@@ -21,7 +21,7 @@ def discovered_add(page, ctx):
     presets = section(tab, "presets")
     expect(field(presets, "ID")).to_have_value("auto-b")
     expect(field(presets, "ID")).to_be_focused()
-    expect(rows(tab, "presets").last.locator(".." )).to_have_attribute("data-selected", "true")
+    expect(rows(tab, "presets").last.locator("..")).to_have_attribute("data-selected", "true")
     expect(found.get_by_text("Auto B")).to_have_count(0)
     assert draft(tab)["presets"][-1]["model"] == "model-b"
     capture(page, ctx, "discovered-added", presets)
