@@ -12,7 +12,6 @@ on:
       - 'soul-server-ts/package.json'
       - 'soul-server-ts/tsconfig*.json'
       - 'soul-server-ts/vitest.config.ts'
-      # soul-server-ts/tests/model_catalog_code_tables.test.ts scans these production inputs.
       - 'soul-app/src/**'
       - 'soul-app/targets/**'
       - 'soul-server-ts/config/**'
@@ -51,7 +50,6 @@ on:
       - 'soul-server-ts/package.json'
       - 'soul-server-ts/tsconfig*.json'
       - 'soul-server-ts/vitest.config.ts'
-      # soul-server-ts/tests/model_catalog_code_tables.test.ts scans these production inputs.
       - 'soul-app/src/**'
       - 'soul-app/targets/**'
       - 'soul-server-ts/config/**'
