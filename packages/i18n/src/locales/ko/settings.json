@@ -70,6 +70,11 @@
       "label": "노드",
       "description": "작업을 실행할 기기와 연결 상태를 확인합니다."
     },
+    "node_placement": {
+      "label": "노드 배치와 격리",
+      "shortLabel": "노드 배치와 격리",
+      "description": "기본 실행 노드와 제한 세션 격리 문서를 관리합니다."
+    },
     "usage_stats": {
       "label": "세션 통계",
       "description": "기간별 토큰과 정가 환산을 봅니다."

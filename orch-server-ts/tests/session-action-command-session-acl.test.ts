@@ -214,7 +214,7 @@ function createEmailAclApp(cardServiceProvider?: () => Promise<unknown>) {
     undefined,
     undefined,
     undefined,
-    "test-node",
+    () => "node-a",
   );
   const app = createApp({
     config,
@@ -395,7 +395,7 @@ describe("session folder ACL on session action, background, and respond routes",
       undefined,
       undefined,
       undefined,
-      "test-node",
+      () => "node-a",
     );
 
     const guard = options.sessionActionCommandRoutes?.accessProvider;

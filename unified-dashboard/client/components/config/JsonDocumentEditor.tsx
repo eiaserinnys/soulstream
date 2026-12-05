@@ -1,7 +1,7 @@
 import { useId, type Ref } from "react";
 import { inputControlClassName, inputFieldClassName } from "../../../../packages/soul-ui/src/components/ui/input";
 
-export function ModelCatalogJsonEditor({ label, value, error, readOnly, textareaRef, onChange }: {
+export function JsonDocumentEditor({ label, value, error, readOnly, textareaRef, onChange }: {
   label: string;
   value: string;
   error: string | null;
@@ -14,7 +14,8 @@ export function ModelCatalogJsonEditor({ label, value, error, readOnly, textarea
     <span className={inputControlClassName} data-slot="input-control">
       <textarea
         ref={textareaRef}
-        className={`${inputFieldClassName} block resize-none py-2 font-mono break-words [word-break:normal]`}
+        className={`${inputFieldClassName} block resize-none py-2 font-mono whitespace-pre [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-corner]:bg-transparent`}
+        wrap="off"
         rows={20}
         spellCheck={false}
         autoCapitalize="off"

@@ -26,8 +26,8 @@ describe("external MCP card writes", () => {
     const sql = createFolderContentSqlAdapter(h.liveSql);
     cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx }, undefined,
       change => dispatcher.acceptMutation(change),
-      undefined, undefined, undefined, undefined, undefined, undefined, { defaultExecutionNodeId: "eiaserinnys" });
-    dispatcher = new CardDispatcher({ defaultNodeId:"eiaserinnys", deliveryExists: async () => false, abandonDelivery: async () => {}, repository: new CardDispatchRepository(async () => sql), cards: async () => cards,
+      undefined, undefined, undefined, undefined, undefined, undefined, { defaultExecutionNodeId: ()=>"node-a" });
+    dispatcher = new CardDispatcher({ defaultNodeId:()=>"node-a", deliveryExists: async () => false, abandonDelivery: async () => {}, repository: new CardDispatchRepository(async () => sql), cards: async () => cards,
       resolveTarget: () => ({ nodeId: "node", agentId: "roselin", modelPreset: null, available: true, reason: null }),
       launch: async () => {}, sendMessage: messages, notify, warn: warnings });
     executionOptions = { ...unusedClusterDependencies, board: undefined as never,

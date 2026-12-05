@@ -19,7 +19,7 @@ beforeAll(async()=>{
   await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/152_card_limit_resume.sql",import.meta.url),"utf8"));
   await h.sql`INSERT INTO folders(id,name) VALUES('reservation','한도 예약')`;
   cards=new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql),{appendEventTx:appendCardEventTx},
-    undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,{defaultExecutionNodeId:"eiaserinnys"});
+    undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,{defaultExecutionNodeId:()=>"node-a"});
 },60000);
 beforeEach(async()=>{
   await h.sql`DELETE FROM folder_operations`;await h.sql`DELETE FROM cards`;await h.sql`DELETE FROM sessions`;

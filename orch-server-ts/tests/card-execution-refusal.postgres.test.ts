@@ -28,7 +28,7 @@ describe("card execution refusal reasons", () => {
     await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/113_card_orchestration.sql", import.meta.url), "utf8"));
     await h.sql`INSERT INTO folders(id,name) VALUES('work','작업')`;
     cards = new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql), { appendEventTx: appendCardEventTx },
-      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { defaultExecutionNodeId: "eiaserinnys" });
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { defaultExecutionNodeId: ()=>"node-a" });
   }, 60_000);
   afterAll(async () => h?.cleanup());
 
@@ -130,7 +130,7 @@ describe("card execution refusal reasons", () => {
   );
 
   async function settingsRefusal(router: unknown, modelPreset: string | null) {
-    const runtime = await createCardDispatchRuntime({ defaultExecutionNodeId: "eiaserinnys",
+    const runtime = await createCardDispatchRuntime({ defaultExecutionNodeId: ()=>"node-a",
       sqlResolver: { resolveSql: async () => h.liveSql, close: async () => undefined },
       router, bridge: {}, availability, notifier: {}, admin: {}, broadcaster: { append: () => undefined }, warn: vi.fn(),
       onFolderHeaderUpdated: async () => undefined, usageSnapshot: () => ({}), ensureSystemFolder: async () => undefined,

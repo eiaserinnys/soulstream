@@ -70,6 +70,11 @@
       "label": "Nodes",
       "description": "Check devices and their connection status."
     },
+    "node_placement": {
+      "label": "Node placement and isolation",
+      "shortLabel": "Node placement",
+      "description": "Manage the default execution node and the restricted session isolation document."
+    },
     "usage_stats": {
       "label": "Session statistics",
       "description": "View tokens and estimated list prices by period."

@@ -33,7 +33,7 @@ describe("start prompt version at the three launch boundaries", () => {
     await h.sql`UPDATE system_settings SET value=jsonb_set(value,'{enabled}','true') WHERE setting_key='card_orchestration'`;
     await h.sql`INSERT INTO folders(id,name) VALUES('prompt-start','작업')`;
     const sql = createFolderContentSqlAdapter(h.liveSql);
-    cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { defaultExecutionNodeId: "node" });
+    cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { defaultExecutionNodeId: ()=>"node" });
     dispatch = new CardDispatchRepository(async () => sql);
   }, 60000);
   beforeEach(async () => { await h.sql`UPDATE cards SET archived=TRUE`; });
@@ -51,7 +51,7 @@ describe("start prompt version at the three launch boundaries", () => {
     await h.sql`UPDATE system_settings SET value=jsonb_set(value,'{enabled}','false') WHERE setting_key='card_orchestration'`;
     const id = await make(true);
     let sent: { sessionId: string; prompt: string } | undefined;
-    const dispatcher = new CardDispatcher({ defaultNodeId: "node", repository: dispatch, cards: async () => cards,
+    const dispatcher = new CardDispatcher({ defaultNodeId: ()=>"node", repository: dispatch, cards: async () => cards,
       resolveTarget: () => ({ nodeId: "node", agentId: "worker", modelPreset: "model", available: true, reason: null }),
       launch: async input => { sent = input; await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,card_id,model_preset) VALUES(${input.sessionId},'node','worker','running',${id},'model')`; await recordWorkReceipt(h, input.sessionId, "running", proof); },
       sendMessage: async () => {}, notify: async () => {}, deliveryExists: async () => false, abandonDelivery: async () => {}, warn: vi.fn() });
@@ -66,7 +66,7 @@ describe("start prompt version at the three launch boundaries", () => {
     const createSession = vi.fn((payload: any) => ({ node: { nodeId: "node" }, command: { payload }, modelPresetId: "model" }));
     const owner = createSessionOwnerResolver({ getSession: async sid => (await h.sql`SELECT * FROM sessions WHERE session_id=${sid}`)[0] ?? null,
       findUserByEmail: async () => null, findExternalAgent: async () => null });
-    const runtime = await createCardDispatchRuntime({ defaultExecutionNodeId: "node", sqlResolver: { resolveSql: async () => h.liveSql, close: async () => {} },
+    const runtime = await createCardDispatchRuntime({ defaultExecutionNodeId: ()=>"node", sqlResolver: { resolveSql: async () => h.liveSql, close: async () => {} },
       router: { selectNodeForCreate: () => ({ nodeId: "node", profileId: "worker", modelPresetId: "model" }), createSession, waitForCreatedSession: async () => true } as any,
       bridge: { sendPendingCommand: async (routed: any) => { const p = routed.command.payload; await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,card_id,model_preset) VALUES(${p.agentSessionId},'node','worker','initializing',${id},'model')`; await recordWorkReceipt(h,p.agentSessionId,"running",proof); return { type: "session_created", agentSessionId: p.agentSessionId, status: "ok" }; } } as any,
       availability: { resolveForNode: () => ({ available: true }), requireAvailable: () => undefined } as any,

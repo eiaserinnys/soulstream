@@ -256,5 +256,26 @@
     "syntaxError": "JSON 문법 오류: {{detail}}",
     "loadError": "모델 카탈로그를 불러오지 못했습니다.",
     "saveError": "모델 카탈로그를 저장하지 못했습니다."
+  },
+  "nodePlacement": {
+    "defaultNode": {
+      "title": "기본 실행 노드",
+      "description": "노드를 정하지 않은 카드와 새 영구 세션이 이 노드에서 실행됩니다.",
+      "unset": "정해지지 않음",
+      "unsetHelp": "정하기 전에는 시작되지 않습니다.",
+      "disconnectedMark": "(연결 안 됨)",
+      "loadError": "기본 실행 노드를 불러오지 못했습니다.",
+      "saveError": "기본 실행 노드를 저장하지 못했습니다."
+    },
+    "isolation": {
+      "title": "제한 세션 격리",
+      "description": "제한 세션의 민감 경로와 MCP 사용 범위를 정합니다.",
+      "editor": "격리 문서(JSON)",
+      "empty": "저장된 문서가 없습니다.",
+      "create": "새 문서 만들기",
+      "syntaxError": "JSON 문법 오류: {{detail}}",
+      "loadError": "격리 문서를 불러오지 못했습니다.",
+      "saveError": "격리 문서를 저장하지 못했습니다."
+    }
   }
 }

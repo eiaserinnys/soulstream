@@ -30,7 +30,7 @@ describe("dependencies of started cards", () => {
     await h.sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES ('card_dispatch','{"nodeConcurrency":{"default":0}}','test')`;
     const sql = createFolderContentSqlAdapter(h.liveSql);
     cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx }, undefined, change => dispatcher.acceptMutation(change));
-    dispatcher = new CardDispatcher({ repository: new CardDispatchRepository(async () => sql), cards: async () => cards, defaultNodeId: "node",
+    dispatcher = new CardDispatcher({ repository: new CardDispatchRepository(async () => sql), cards: async () => cards, defaultNodeId: ()=>"node",
       resolveTarget: card => ({ nodeId: "node", agentId: card.assignee_agent_id ?? "dev", modelPreset: "test", available: true, reason: null }),
       launch: async () => {}, sendMessage, deliveryExists: async () => false, abandonDelivery: async () => {}, notify: async () => {}, warn });
   }, 60_000);

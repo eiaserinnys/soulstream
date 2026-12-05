@@ -59,6 +59,7 @@ import type { OrchestrationCandidate } from "@soulstream/wire-schema/card-orches
 import { CardWorkDispatchService, type DispatchWorkActor } from "./card_work_dispatch_service.js";
 import { canonicalWorkErrorDeliveryId, recordConfirmedErrorTx } from "./card_work_error_delivery.js";
 import type { RepositorySql } from "./control_plane/card_types.js";
+import { DEFAULT_EXECUTION_NODE_UNSET_MESSAGE, type DefaultExecutionNodeLookup } from "../settings/default_execution_node_settings.js";
 import type { PublishPersistentReports } from "../session/persistent_report_service.js";
 
 function systemCallerInfo(ownerEmail:string|null) {
@@ -73,8 +74,7 @@ export async function createCardDispatchRuntime(options: {
   notifier: PushNotifier;
   admin: AdminAccessProvider;
   broadcaster: InMemorySseReplayBroadcaster<SessionStreamEvent>;
-  /** Node for cards that name none; the orchestrator injects its configured value. */
-  defaultExecutionNodeId: string;
+  defaultExecutionNodeId: DefaultExecutionNodeLookup;
   warn: (message: string) => void;
   onReportsChanged?: PublishPersistentReports;
   appendTimeline?: AppendReportTimeline;
@@ -215,9 +215,13 @@ export async function createCardDispatchRuntime(options: {
     warn: options.warn,
     resolveTarget: (card, modelPreset) => {
       // Central agent identities have no default-node field; the configured card node wins, then the install default.
-      const nodeId = card.node_id ?? options.defaultExecutionNodeId;
+      const nodeId = card.node_id ?? options.defaultExecutionNodeId();
       const agentId = card.assignee_agent_id!;
       const preset = modelPreset ?? card.model_preset;
+      if (!nodeId) {
+        options.warn(`card ${card.id} dispatch refused: ${DEFAULT_EXECUTION_NODE_UNSET_MESSAGE}`);
+        return { nodeId: "", agentId, modelPreset: preset ?? null, available: false, reason: DEFAULT_EXECUTION_NODE_UNSET_MESSAGE };
+      }
       try {
         const selection = options.router.selectNodeForCreate({
           nodeId,

@@ -256,5 +256,26 @@
     "syntaxError": "JSONの構文エラー: {{detail}}",
     "loadError": "モデルカタログを読み込めませんでした。",
     "saveError": "モデルカタログを保存できませんでした。"
+  },
+  "nodePlacement": {
+    "defaultNode": {
+      "title": "既定の実行ノード",
+      "description": "ノードを指定していないカードと新しい常駐セッションはこのノードで実行されます。",
+      "unset": "未設定",
+      "unsetHelp": "設定するまで開始されません。",
+      "disconnectedMark": "（未接続）",
+      "loadError": "既定の実行ノードを読み込めませんでした。",
+      "saveError": "既定の実行ノードを保存できませんでした。"
+    },
+    "isolation": {
+      "title": "制限セッションの分離",
+      "description": "制限セッションの機密パスとMCPの利用範囲を定めます。",
+      "editor": "分離ドキュメント（JSON）",
+      "empty": "保存されたドキュメントはありません。",
+      "create": "新しいドキュメントを作成",
+      "syntaxError": "JSONの構文エラー: {{detail}}",
+      "loadError": "分離ドキュメントを読み込めませんでした。",
+      "saveError": "分離ドキュメントを保存できませんでした。"
+    }
   }
 }

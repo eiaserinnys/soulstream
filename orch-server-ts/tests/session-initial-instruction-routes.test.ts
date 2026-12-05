@@ -149,7 +149,7 @@ describe("POST /api/sessions initial_instruction contract", () => {
     const catalog = repositoryModelCatalog();
     const service = new PersistentSessionSettingsService({
       installLanguage: language,
-      defaultExecutionNodeId: "fake-node",
+      defaultExecutionNodeId: ()=>"fake-node",
       connectedNodeIds: () => ["fake-node"],
       modelCatalog: catalog,
       profiles: { listAgentProfiles: async () => undefined },

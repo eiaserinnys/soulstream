@@ -201,7 +201,7 @@ describe("card dependencies", () => {
       await h.sql`INSERT INTO sessions(session_id,card_id,node_id,agent_id,status,model_preset)
         VALUES(${input.sessionId},${input.cardId},${input.nodeId},${input.agentId},'running',${input.modelPreset})`;
     });
-    dispatcher = new CardDispatcher({repository:scoped,cards:async()=>liveCards,defaultNodeId:"node",
+    dispatcher = new CardDispatcher({repository:scoped,cards:async()=>liveCards,defaultNodeId:()=>"node",
       resolveTarget:card=>({nodeId:"node",agentId:card.assignee_agent_id!,modelPreset:"test",available:true,reason:null}),
       launch,sendMessage:async()=>{},deliveryExists:async()=>false,abandonDelivery:async()=>{},notify:async()=>{},warn:message=>{throw new Error(message);} });
     const make = async (title:string,dependsOn?:string[]) => (await liveCards.createCard({...actor,folderId:"dependencies",title,request:"",
@@ -272,7 +272,7 @@ describe("card dependencies", () => {
         await recordWorkReceipt(db,payload.agentSessionId,"running",{registrationId:`reg-${payload.agentSessionId}`,executionCommandId:`cmd-${payload.agentSessionId}`});
         return {type:"session_created",agentSessionId:payload.agentSessionId,status:"ok"};
       }};
-      runtime = await createCardDispatchRuntime({defaultExecutionNodeId:"node",sqlResolver:{resolveSql:async()=>db.liveSql,close:async()=>{}},
+      runtime = await createCardDispatchRuntime({defaultExecutionNodeId:()=>"node",sqlResolver:{resolveSql:async()=>db.liveSql,close:async()=>{}},
         router:{selectNodeForCreate:()=>({nodeId:"node",profileId:"dev",modelPresetId:"test"}),createSession,
           routeExistingSessionPendingCommand:async()=>({}),waitForCreatedSession:async()=>true} as any,
         bridge:bridge as any,availability:{resolveForNode:()=>({available:true}),requireAvailable:()=>{}} as any,
@@ -301,7 +301,7 @@ describe("card dependencies", () => {
       await h.sql`INSERT INTO sessions(session_id,card_id,node_id,agent_id,status,model_preset)
         VALUES(${input.sessionId},${input.cardId},${input.nodeId},${input.agentId},'running',${input.modelPreset})`;
     });
-    dispatcher = new CardDispatcher({ repository: queue, cards: async () => liveCards, defaultNodeId: "node",
+    dispatcher = new CardDispatcher({ repository: queue, cards: async () => liveCards, defaultNodeId: ()=>"node",
       resolveTarget: card => ({ nodeId: "node", agentId: card.assignee_agent_id!, modelPreset: "test", available: true, reason: null }),
       launch, sendMessage: async () => {}, deliveryExists: async () => false, abandonDelivery: async () => {},
       notify: async () => {}, warn: message => { throw new Error(message); },

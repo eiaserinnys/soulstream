@@ -43,7 +43,7 @@ function buildApp(options: {
   const sentSettings: Json[] = [];
   const rows = new Map<string, Json>();
   let created = 0;
-  const service = new PersistentSessionSettingsService({ defaultExecutionNodeId:CONFIGURED_DEFAULT_NODE,
+  const service = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>CONFIGURED_DEFAULT_NODE,
     connectedNodeIds: () => options.connectedNodes ?? [CONFIGURED_DEFAULT_NODE],
     reads: async () => ({
       getSession: async (sessionId: string) => rows.get(sessionId) ?? null,

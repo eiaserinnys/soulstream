@@ -74,9 +74,18 @@ def save(tab):
 def no_overflow(page):
     sizes = page.evaluate("""selectors => selectors.flatMap(selector => [...document.querySelectorAll(selector)]
       .filter(el => el.scrollWidth > el.clientWidth).map(el => [selector, el.scrollWidth, el.clientWidth]))""",
-        [DIALOG, ".config-detail", TAB, f"{TAB} textarea"])
+        [DIALOG, ".config-detail", TAB])
     assert not sizes, sizes
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def no_wrap(page, tab_selector):
+    for field in page.locator(f"{tab_selector} textarea").all():
+        metrics = field.evaluate("""el => { const s = getComputedStyle(el);
+          return { wrap: el.getAttribute('wrap'), space: s.whiteSpace, scroll: el.scrollHeight, client: el.clientHeight,
+            content: el.value.split('\\n').length * parseFloat(s.lineHeight) + parseFloat(s.paddingTop) + parseFloat(s.paddingBottom) }; }""")
+        assert metrics["wrap"] == "off" and metrics["space"] == "pre", metrics
+        assert abs(metrics["scroll"] - max(metrics["content"], metrics["client"])) <= 1, metrics
 
 
 def aligned(tab):
@@ -92,13 +101,14 @@ def aligned(tab):
 
 def shot(page, ctx, name, last=None):
     no_overflow(page)
+    no_wrap(page, TAB)
     aligned(page.locator(TAB))
     path = ctx["out"].parent
-    page.screenshot(path=str(path / f"{name}-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    page.screenshot(path=str(path / f"model-catalog-{name}-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
     if last is not None and not last.evaluate("""el => { const a = el.getBoundingClientRect(), b = el.closest('.config-detail').getBoundingClientRect();
       return a.top >= b.top && a.bottom <= b.bottom; }"""):
         last.scroll_into_view_if_needed()
-        page.screenshot(path=str(path / f"{name}-end-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+        page.screenshot(path=str(path / f"model-catalog-{name}-end-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
         page.locator(".config-detail").evaluate("el => { el.scrollTop = 0; }")
     return page.locator(DIALOG)
 
@@ -205,7 +215,7 @@ def loading(page, ctx):
     expect(tab.locator('[data-slot="frame-loading"]')).to_be_visible()
     expect(page.locator(".config-detail-heading h2")).to_have_text("모델 카탈로그")
     no_overflow(page)
-    page.screenshot(path=str(ctx["out"].parent / f"loading-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    page.screenshot(path=str(ctx["out"].parent / f"model-catalog-loading-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
     return page.locator(DIALOG)
 
 
@@ -275,6 +285,18 @@ def resize(page, ctx):
     return page.locator(DIALOG)
 
 
+def long_lines(page, ctx):
+    tab = open_tab(page, ctx, "&modelCatalogSave=invalid")
+    expect(editor(tab)).to_have_value(re.compile("아주 긴 프리셋 이름"))
+    assert len(editor(tab).input_value().split("\n")) > 20
+    no_wrap(page, TAB)
+    no_overflow(page)
+    assert editor(tab).evaluate("el => el.scrollWidth > el.clientWidth") or ctx["width"] > 640
+    editor(tab).scroll_into_view_if_needed()
+    page.screenshot(path=str(ctx["out"].parent / f"model-catalog-long-lines-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    return page.locator(DIALOG)
+
+
 def kept(page, ctx, tab, draft, name):
     expect(editor(tab)).to_have_value(draft)
     expect(button(tab, "저장")).to_be_enabled()
@@ -337,5 +359,6 @@ def scenario(probe):
         ("resize-18", resize, [1440], ["light"]),
         ("draft-away", draft_away, [1440, 360], ["light"]),
         ("draft-reopen", draft_reopen, [1440, 360], ["light"]),
+        ("nowrap", long_lines, [1440, 390, 360], both),
     ]:
         probe.state(name, fn, widths=widths, themes=themes, allow=allow)

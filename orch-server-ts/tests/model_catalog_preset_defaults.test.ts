@@ -129,7 +129,7 @@ function settingsService(
     usage_provider: "claude" as const,
     default_effort: "high" as const,
   }));
-  const service = new PersistentSessionSettingsService({ defaultExecutionNodeId:"eiaserinnys", connectedNodeIds: () => ["eiaserinnys"],
+  const service = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>"node-a", connectedNodeIds: () => ["eiaserinnys"],
     reads: async () => ({
       getSession: async () => row as never,
       listPersistentSessions: async () => [row] as never,

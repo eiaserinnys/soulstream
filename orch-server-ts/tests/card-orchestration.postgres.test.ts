@@ -53,7 +53,7 @@ describe("durable card orchestration admissions", () => {
     repo = new CardOrchestrationRepository(async () => sql);
     cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx },
       undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-      { defaultExecutionNodeId: "eiaserinnys" });
+      { defaultExecutionNodeId: () => target.nodeId });
   }, 60000);
   afterAll(async () => h?.cleanup());
   beforeEach(async () => {

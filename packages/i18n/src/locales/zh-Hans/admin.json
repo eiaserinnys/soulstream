@@ -256,5 +256,26 @@
     "syntaxError": "JSON 语法错误：{{detail}}",
     "loadError": "无法加载模型目录。",
     "saveError": "无法保存模型目录。"
+  },
+  "nodePlacement": {
+    "defaultNode": {
+      "title": "默认执行节点",
+      "description": "未指定节点的卡片和新的常驻会话在此节点上运行。",
+      "unset": "未设置",
+      "unsetHelp": "设置之前不会启动。",
+      "disconnectedMark": "（未连接）",
+      "loadError": "无法加载默认执行节点。",
+      "saveError": "无法保存默认执行节点。"
+    },
+    "isolation": {
+      "title": "受限会话隔离",
+      "description": "设定受限会话的敏感路径和 MCP 使用范围。",
+      "editor": "隔离文档（JSON）",
+      "empty": "没有已保存的文档。",
+      "create": "新建文档",
+      "syntaxError": "JSON 语法错误：{{detail}}",
+      "loadError": "无法加载隔离文档。",
+      "saveError": "无法保存隔离文档。"
+    }
   }
 }

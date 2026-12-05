@@ -28,7 +28,7 @@ export type OrchServerTsConfig = Omit<
 
 export type OrchServerEnvironmentConfig = Partial<ExternalIngressEnvironmentConfig> & {
   readonly node_name: string | null;
-  readonly default_execution_node_id: string;
+  readonly default_execution_node_id: string | null;
   readonly default_pas_agent_id: string | null;
   readonly persistent_session_bootstrap: boolean;
   readonly host: string;
@@ -131,13 +131,6 @@ export type EnvironmentConfigProvider = {
   readonly requireConfig: (key: string) => Promise<unknown>;
 };
 
-/**
- * Node that runs cards, conversations, and persistent sessions that name no node.
- * It is separate from NODE_NAME, which labels the external MCP ingress caller.
- * This is the only place the legacy central node value lives in the orchestrator.
- */
-export const DEFAULT_EXECUTION_NODE_ID = "eiaserinnys";
-
 export const DEFAULT_ORCH_SERVER_PORT = 5200;
 export const DEFAULT_USAGE_SUMMARY_POLL_INTERVAL_SECONDS = 300;
 export const DEFAULT_SOUL_RUNNER_LEASE_TIMEOUT_MS = 1_800_000;
@@ -190,8 +183,7 @@ export function loadOrchServerEnvironment(
   return {
     ...loadExternalIngressEnvironment(env),
     node_name: optionalString(env.NODE_NAME),
-    default_execution_node_id:
-      (env.DEFAULT_EXECUTION_NODE_ID?.trim() ?? "") || DEFAULT_EXECUTION_NODE_ID,
+    default_execution_node_id: optionalNonEmptyString(env.DEFAULT_EXECUTION_NODE_ID),
     default_pas_agent_id: optionalNonEmptyString(env.DEFAULT_PAS_AGENT_ID),
     persistent_session_bootstrap: parseBoolean(
       env.PERSISTENT_SESSION_BOOTSTRAP, "PERSISTENT_SESSION_BOOTSTRAP", false),
