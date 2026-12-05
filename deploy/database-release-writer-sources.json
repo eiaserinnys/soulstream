@@ -11,7 +11,7 @@
     },
     "standalone": {
       "path": "install/haniel-worker.yaml.template",
-      "sha256": "fd8e7e9ab23cd4092e8859e188d5272bb3387064aaf9b63f69e15ac69170584c"
+      "sha256": "23bbd0140757a8605128d464859e33c94051a47eb51fc79a12355ae1c2b2e1e7"
     }
   }
 }
