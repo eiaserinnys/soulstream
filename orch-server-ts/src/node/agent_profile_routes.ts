@@ -130,12 +130,15 @@ export function registerAgentProfileRoutes(
 
   app.get("/api/agent-profiles/runtime", async (request, reply) => {
     const includePortrait = request.nodeCredentialPrincipal == null;
+    const headerNodeId = request.headers["x-soulstream-node-id"];
+    const nodeId = request.nodeCredentialPrincipal?.node_id
+      ?? (typeof headerNodeId === "string" ? headerNodeId.trim() || undefined : undefined);
     const [profiles, bundlesById] = await Promise.all([
       options.repository.list(),
       loadBundlesById(),
     ]);
     return reply.send({
-      profiles: profiles.map((profile) => projectRuntimeProfile(profile, bundlesById, includePortrait, request.nodeCredentialPrincipal?.node_id)),
+      profiles: profiles.map((profile) => projectRuntimeProfile(profile, bundlesById, includePortrait, nodeId)),
     });
   });
 

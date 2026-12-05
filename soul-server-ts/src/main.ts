@@ -286,6 +286,7 @@ async function main(): Promise<void> {
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, "Shutdown signal received");
+    agentProfileSource.close();
     if (runtime.claudeRuntimeStartupRecovery) {
       const startupRecoveryDrain =
         await runtime.claudeRuntimeStartupRecovery.stop(5_000);

@@ -44,6 +44,22 @@ function setup() {
 }
 
 describe("central execution fields and node bindings", () => {
+  it("uses the service node header unless a node credential identifies the caller", async () => {
+    const f = setup();
+    await f.put({ name: "Agent A", expected_version: null, node_bindings: bindings });
+    for (const [authorization, nodeHeader, binding] of [
+      ["Bearer service", "node-a", { workspace_dir: "/workspace/a" }],
+      ["Bearer service", undefined, null],
+      ["Bearer node-b", "node-a", { workspace_dir: "/workspace/b" }],
+    ] as const) {
+      const response = await f.app.inject({ url: "/api/agent-profiles/runtime", headers: {
+        authorization, ...(nodeHeader ? { "x-soulstream-node-id": nodeHeader } : {}),
+      } });
+      expect(response.statusCode).toBe(200);
+      expect(response.json().profiles[0].node_binding).toEqual(binding);
+    }
+    await f.app.close();
+  });
   it("round trips fields, preserves omitted values and clears null", async () => {
     const f = setup();
     expect((await f.put({ name: "Agent A", expected_version: null, ...fields })).statusCode).toBe(200);
