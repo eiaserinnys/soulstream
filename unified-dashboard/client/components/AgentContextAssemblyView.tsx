@@ -240,7 +240,7 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
           </div>
         )}
       </div>
-      <p className="pt-1 text-xs text-muted-foreground">{t("agents.assembly.profileOnly")}</p>
+      <p className="pt-1 text-xs text-foreground">{t("agents.assembly.profileOnly")}</p>
       </>)}
     </div>
   );
@@ -359,7 +359,7 @@ function SkillOriginal({ nodeId, request, atomBaseUrl, skillNodeId, name, parent
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="agent-context-skill-original">
       <DetailHeader title={name} meta={<><span className="max-w-full min-w-0 truncate">{parentTitle} · {t("agents.assembly.skillOriginal")}{markdown && parentRow.status !== "filtered" ? " · " : ""}</span>{markdown && parentRow.status !== "filtered" && <span className="shrink-0 whitespace-nowrap">{formatChars(markdown.length, t, i18n.resolvedLanguage)}</span>}</>} copyText={parentRow.status === "filtered" ? null : markdown} atomUrl={atomBaseUrl ? `${atomBaseUrl}/#${skillNodeId}` : null} onBack={onBack} backLabel={t("agents.assembly.backToSource")} />
       {parentState.status === "loading" ? <FrameLoading label={t("agents.assembly.loading")} /> : parentState.status === "error" ? <FrameNotice><div className="flex flex-col items-center gap-3"><p role="alert" className="text-sm text-destructive-foreground">{parentState.message ?? t("agents.assembly.error")}</p><Button type="button" size="sm" variant="outline" onClick={onRetryParent}>{t("agents.retry")}</Button></div></FrameNotice>
-        : parentRow.status === "filtered" ? <FrameNotice><p className="text-sm text-muted-foreground">{t("agents.assembly.filteredDetail", { condition: conditionSummary(parentRow.context.applies_when) })}</p></FrameNotice>
+        : parentRow.status === "filtered" ? <FrameNotice><p className="text-sm text-foreground">{t("agents.assembly.filteredDetail", { condition: conditionSummary(parentRow.context.applies_when) })}</p></FrameNotice>
         : state.status === "loading" ? <FrameLoading label={t("agents.assembly.loadingOriginal")} />
         : state.status === "error" ? (
           <FrameNotice>

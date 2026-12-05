@@ -14,13 +14,15 @@
 }
 
 .v3-folder-picker-tabs [aria-selected="true"] {
-  color: var(--v3-accent);
+  color: var(--foreground);
   background: var(--accent);
 }
 
 .v3-folder-picker-tabs [role="tab"] {
   font: var(--v3-type-meta) var(--v3-font-family);
 }
+
+.v3-folder-picker-tabs [role="tab"][aria-selected="true"] { font-weight: 700; }
 
 .v3-folder-picker-scroll {
   max-height: 45dvh;

@@ -10,6 +10,7 @@ import { DetailTabs } from "../v3/DetailTabs";
 import {
   AgentAtomContextFields,
   LabeledInput,
+  SectionHeading,
   inputClassName,
   type AgentAtomContext,
 } from "./AgentAtomContextFields";
@@ -24,10 +25,14 @@ import { ContextBundleEditor, type ContextBundle } from "./ContextBundleEditor";
 import { ProfileOverviewMatrix } from "./guides/ProfileOverviewMatrix";
 import { useExecNode } from "../lib/skill-guides";
 import { AgentMcpConnectionPane } from "./mcp/AgentMcpConnectionPane";
+import { AgentProfileExecutionFields, executionFrom, type AgentProfileExecution } from "./AgentProfileExecutionFields";
+import { AgentProfileNodeBindingsFields, type AgentProfileNodeBinding } from "./AgentProfileNodeBindingsFields";
+import { AgentProfilePortraitField } from "./AgentProfilePortraitField";
 
 type AgentAlias = string | { id: string; default_preset?: string };
 
-interface AgentProfile extends AgentProfileToolLimits {
+interface AgentProfile extends AgentProfileToolLimits, AgentProfileExecution {
+  node_bindings: AgentProfileNodeBinding[];
   agent_id: string;
   name: string;
   context_bundles: string[];
@@ -73,6 +78,7 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
   const [selectedBundleToAdd, setSelectedBundleToAdd] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [validateBindings, setValidateBindings] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | VersionConflictError | null>(null);
   const errorText = error instanceof VersionConflictError ? t("agents.profile.conflict") : error;
@@ -171,6 +177,7 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
       const preferred = nextProfiles.find((profile) => profile.agent_id === preferredAgentId);
       const selected = preferred ?? (initialMcpTarget && preferredAgentId === initialMcpTarget.agentId ? null : nextProfiles[0] ?? null);
       setDraft(selected ? profileDraft(selected) : null);
+      setValidateBindings(false);
       if (initialMcpTarget && preferredAgentId === initialMcpTarget.agentId) setNodeProfileId(preferred ? null : initialMcpTarget.agentId);
       setSelectedBundleToAdd("");
       setPortraitFile(null);
@@ -201,6 +208,7 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
 
   const selectProfile = (profile: AgentProfile) => {
     setDraft(profileDraft(profile));
+    setValidateBindings(false);
     setNodeProfileId(null);
     setSelectedBundleToAdd("");
     setMessage(null);
@@ -211,6 +219,7 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
 
   const startProfile = () => {
     const now = new Date().toISOString();
+    setValidateBindings(false);
     setDraft({
       agent_id: "",
       name: "",
@@ -220,6 +229,7 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
       default_preset: null,
       aliases: [],
       ...toolLimitsFrom({}),
+      ...executionFrom({}), node_bindings: [],
       has_portrait: false,
       portrait: null,
       version: 0,
@@ -240,9 +250,12 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
       setError(t("agents.profile.required"));
       return;
     }
-    setSaving(true);
     setError(null);
     setMessage(null);
+    setValidateBindings(true);
+    if (draft.node_bindings.some(({ node_id, workspace_dir }) => !node_id.trim() || !workspace_dir.trim())) return;
+    setValidateBindings(false);
+    setSaving(true);
     try {
       let current = await putProfile(draft, request, t);
       setDraft(profileDraft(current));
@@ -427,11 +440,12 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
             {pane === "edit" ? (
               <div className="min-h-0 flex-1 space-y-5 overflow-y-auto">
                 <section>
-                  <PortraitField
+                  <AgentProfilePortraitField
                     name={selectedNodeProfile.name}
                     previewUrl={portraitPreviewUrl}
                     savedUrl={savedPortraitUrl(selectedNodeProfile.id, Boolean(selectedNodeProfile.portraitUrl))}
                     removePortrait={removePortrait}
+                    fileName={portraitFile?.name ?? null}
                     onFile={(event) => choosePortrait(event, setPortraitFile, setRemovePortrait)}
                     onRemoveChange={(remove) => {
                       setRemovePortrait(remove);
@@ -497,11 +511,12 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
                 placeholder={t("agents.unassigned")}
                 onChange={(value) => setDraft({ ...draft, default_preset: value || null })}
               />
-              <PortraitField
+              <AgentProfilePortraitField
                 name={draft.name}
                 previewUrl={portraitPreviewUrl}
                 savedUrl={savedPortraitUrl(draft.agent_id, draft.has_portrait)}
                 removePortrait={removePortrait}
+                fileName={portraitFile?.name ?? null}
                 onFile={(event) => choosePortrait(event, setPortraitFile, setRemovePortrait)}
                 onRemoveChange={(remove) => {
                   setRemovePortrait(remove);
@@ -509,6 +524,14 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
                 }}
               />
             </section>
+
+            <section>
+              <SectionHeading title={t("agents.profile.execution.title")} />
+              <AgentProfileExecutionFields value={draft} onChange={(next) => setDraft({ ...draft, ...next })} />
+            </section>
+            <AgentProfileNodeBindingsFields value={draft.node_bindings} nodeIds={connectedNodeIds}
+              savedNodeIds={profiles.find((profile) => profile.agent_id === draft.agent_id)?.node_bindings?.map(({ node_id }) => node_id) ?? []} validate={validateBindings}
+              onChange={(node_bindings) => setDraft({ ...draft, node_bindings })} />
 
             <section>
               <SectionHeading title={t("agents.bundle.title")} />
@@ -546,7 +569,7 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
                       ))}
                     </select>
                   </label>
-                  <Button type="button" size="sm" variant="outline" disabled={!selectedBundleToAdd} onClick={() => {
+                  <Button type="button" variant="outline" disabled={!selectedBundleToAdd} onClick={() => {
                     setDraft({ ...draft, context_bundles: [...draft.context_bundles, selectedBundleToAdd] });
                     setSelectedBundleToAdd("");
                   }}>{t("agents.bundle.add")}</Button>
@@ -588,7 +611,7 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
                   <div key={index} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2">
                     <LabeledInput label={t("agents.profile.aliasId")} value={alias.id} onChange={(value) => updateAlias(draft, setDraft, index, { ...alias, id: value })} />
                     <LabeledInput label={t("agents.profile.aliasPreset")} value={alias.default_preset} placeholder={t("agents.profile.inheritPreset")} onChange={(value) => updateAlias(draft, setDraft, index, { ...alias, default_preset: value })} />
-                    <Button type="button" size="sm" variant="ghost" className="mt-5" onClick={() => setDraft({ ...draft, aliases: draft.aliases.filter((_, current) => current !== index) })}>{t("agents.delete")}</Button>
+                    <Button type="button" variant="ghost" className="self-end" onClick={() => setDraft({ ...draft, aliases: draft.aliases.filter((_, current) => current !== index) })}>{t("agents.delete")}</Button>
                   </div>
                 ))}
               </div>
@@ -622,67 +645,12 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
   );
 }
 
-function PortraitField({ name, previewUrl, savedUrl, removePortrait, onFile, onRemoveChange }: {
-  name: string;
-  previewUrl: string | null;
-  savedUrl: string;
-  removePortrait: boolean;
-  onFile(event: ChangeEvent<HTMLInputElement>): void;
-  onRemoveChange(remove: boolean): void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div>
-      <label className="mb-1 block text-xs font-medium">{t("agents.portrait.label")}</label>
-      <div className="flex items-start gap-3">
-        {!removePortrait && (previewUrl || savedUrl) ? (
-          <img
-            src={previewUrl ?? savedUrl}
-            alt={name}
-            className="h-24 w-24 shrink-0 rounded-full object-cover"
-          />
-        ) : (
-          <span data-testid="profile-portrait-placeholder" className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full bg-muted text-2xl font-medium text-muted-foreground" aria-hidden="true">
-            {name.charAt(0) || "?"}
-          </span>
-        )}
-        <div className="min-w-0 flex-1">
-          <input
-            aria-label={t("agents.portrait.label")}
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            className="block w-full text-xs"
-            onChange={onFile}
-          />
-          {savedUrl && (
-            <label className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={removePortrait}
-                onChange={(event) => onRemoveChange(event.target.checked)}
-              />
-              {t("agents.portrait.remove")}
-            </label>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function SectionHeading({ title, actionLabel, onAction }: { title: string; actionLabel?: string; onAction?: () => void }) {
-  return (
-    <div className="mb-2 flex items-center justify-between">
-      <h3 className="text-sm font-semibold">{title}</h3>
-      {actionLabel && <Button type="button" size="sm" variant="outline" onClick={onAction}>{actionLabel}</Button>}
-    </div>
-  );
-}
-
 function profileDraft(profile: AgentProfile): ProfileDraft {
   return {
     ...structuredClone(profile),
     ...toolLimitsFrom(profile),
+    ...executionFrom(profile),
+    node_bindings: structuredClone(profile.node_bindings ?? []),
     aliases: profile.aliases.map((alias) => typeof alias === "string"
       ? { id: alias, default_preset: "" }
       : { id: alias.id, default_preset: alias.default_preset ?? "" }),
@@ -724,6 +692,8 @@ async function putProfile(draft: ProfileDraft, request: typeof fetch, t: Transla
         ? { id: alias.id.trim(), default_preset: alias.default_preset }
         : alias.id.trim()),
       ...toolLimitsBody(draft),
+      ...executionFrom(draft),
+      node_bindings: draft.node_bindings.map(({ node_id, workspace_dir }) => ({ node_id: node_id.trim(), workspace_dir: workspace_dir.trim() })),
       expected_version: draft.version || null,
     }),
   });

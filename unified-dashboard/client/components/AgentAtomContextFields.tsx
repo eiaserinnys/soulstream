@@ -24,16 +24,27 @@ const CONDITION_FIELDS: ReadonlyArray<{ field: AppliesWhenField; label: string }
   { field: "card_role", label: "agents.context.cardRole" },
 ];
 
-export const inputClassName = "mt-1 h-8 w-full rounded-floor border border-border bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background";
+export const inputClassName = "mt-1 h-9 w-full rounded-floor border border-border bg-background px-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background sm:h-8 sm:text-sm";
 
-export function LabeledInput({ label, value, onChange, ...props }: {
+export function SectionHeading({ title, actionLabel, onAction }: { title: string; actionLabel?: string; onAction?: () => void }) {
+  return (
+    <div className="mb-2 flex items-center justify-between">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      {actionLabel && <Button type="button" size="sm" variant="outline" onClick={onAction}>{actionLabel}</Button>}
+    </div>
+  );
+}
+
+export function LabeledInput({ label, value, onChange, labelClassName = "", labelTextClassName = "", ...props }: {
   label: string;
+  labelClassName?: string;
+  labelTextClassName?: string;
   value: string;
   onChange: (value: string) => void;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
   return (
-    <label className="text-xs font-medium">
-      {label}
+    <label className={`block text-xs font-medium ${labelClassName}`}>
+      <span className={labelTextClassName}>{label}</span>
       <input aria-label={label} className={inputClassName} value={value} onChange={(event) => onChange(event.target.value)} {...props} />
     </label>
   );
@@ -77,7 +88,7 @@ export function AgentAtomContextFields({ context, index, onChange, onRemove }: {
             onChange(value === "" ? withoutDepth : { ...context, depth: Number(value) });
           }}
         />
-        <Button type="button" size="sm" variant="ghost" className="mt-5" onClick={onRemove}>{t("agents.delete")}</Button>
+        <Button type="button" variant="ghost" className="self-end" onClick={onRemove}>{t("agents.delete")}</Button>
       </div>
       <div className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-3">
         {CONDITION_FIELDS.map(({ field, label }) => (

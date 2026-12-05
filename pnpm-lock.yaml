@@ -564,6 +564,9 @@ importers:
       '@seosoyoung/soul-ui':
         specifier: workspace:*
         version: link:../packages/soul-ui
+      '@soulstream/agent-profile-contract':
+        specifier: workspace:*
+        version: link:../packages/agent-profile-contract
       '@soulstream/chat-ui':
         specifier: workspace:*
         version: link:../packages/chat-ui
