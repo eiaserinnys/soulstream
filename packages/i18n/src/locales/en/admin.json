@@ -247,5 +247,14 @@
     "saving": "Saving edits…",
     "retry": "Retry",
     "savePending": "Edits are still saving. Try again shortly."
+  },
+  "modelCatalog": {
+    "fileSource": "These values come from the repository file. Saving moves them to central settings, and every node will use them.",
+    "empty": "No saved document.",
+    "create": "Create document",
+    "editor": "Model catalog document (JSON)",
+    "syntaxError": "JSON syntax error: {{detail}}",
+    "loadError": "Could not load the model catalog.",
+    "saveError": "Could not save the model catalog."
   }
 }
