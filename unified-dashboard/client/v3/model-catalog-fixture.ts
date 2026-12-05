@@ -8,8 +8,12 @@ const sampleDocument = () => ({
   schema_version: 1,
   groups: ["group-a"],
   presets: [
-    { id: "preset-a", label: "Preset A", backend: "claude", model: "model-a", group: "group-a" },
+    {
+      id: "preset-a", label: "Preset A", backend: "claude", model: "model-a", provider: "provider-a", group: "group-a",
+      supported_efforts: ["low", "medium", "high"], default_effort: "medium", trusted_execution: true, context_window: 200000,
+    },
     { id: "preset-b", label: `아주 긴 프리셋 이름 ${"가상 모델 ".repeat(12).trim()}`, backend: "codex", model: longToken },
+    ...["c", "d", "e", "f", "g", "h"].map(suffix => ({ id: `preset-${suffix}`, label: `Preset ${suffix.toUpperCase()}`, backend: "claude", model: "model-a" })),
   ],
   models: [
     { provider: "provider-a", model: "model-a", aliases: [], display_name: "Model A", rates: { input: 2, cache_read: 1, cache_write_5m: 3, cache_write_1h: 4, output: 5 } },
@@ -44,8 +48,11 @@ export function createModelCatalogFixture(search: string): typeof fetch {
     }
     if (save === "conflict") return errorResponse(409, "MODEL_CATALOG_CONFLICT", "Model catalog changed; reload before saving");
     if (save === "invalid") return errorResponse(422, "MODEL_CATALOG_INVALID", "Invalid model catalog", [
-      { path: ["presets", "0", "label"], message: "model preset label required" },
+      { path: ["presets", "1", "label"], message: "model preset label required" },
+      { path: ["presets", "1", "default_effort"], message: "default_effort requires supported_efforts" },
       { path: ["models", "1", "source"], message: `Unknown source ${longToken}` },
+      { path: ["price_snapshot", "currency"], message: "currency is not supported" },
+      { path: ["price_snapshot", "sources", "sample"], message: `Unknown source ${longToken}` },
     ]);
     current = { value: JSON.parse(String(init.body)).value, version: current.version + 1, source: "settings" };
     return Response.json(current);

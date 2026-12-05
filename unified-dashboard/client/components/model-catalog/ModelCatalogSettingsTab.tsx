@@ -5,11 +5,24 @@ import { Button } from "../../../../packages/soul-ui/src/components/ui/button";
 import { ServerHttpError } from "../../../../packages/soul-ui/src/lib/server-http-error";
 import { busyButtonClassName } from "../config/busy-button";
 import { JsonDocumentEditor } from "../config/JsonDocumentEditor";
-import { draftOf, issueLines, type Draft } from "../config/json-document-draft";
+import { draftOf, type Draft } from "../config/json-document-draft";
 import { readModelCatalog, writeModelCatalog, type ModelCatalogPayload } from "./model-catalog-api";
-import { clearKeptDraft, emptyCatalog, keepDraft, readKeptDraft, withoutServerPriceFields } from "./model-catalog-draft";
+import { clearKeptDraft, emptyCatalog, keepAddedRows, keepDraft, readAddedRows, readKeptDraft, withoutServerPriceFields } from "./model-catalog-draft";
+import {
+  errorRows, isNewRow, list, readDocument, rowsOf, splitIssues, withoutFieldErrors, writeDocument,
+  type CatalogDocument, type CatalogForm, type CatalogList, type CatalogView, type FieldErrors,
+} from "./model-catalog-document";
+import { ModelCatalogDefaultsSection } from "./ModelCatalogDefaultsSection";
+import { ModelCatalogPresetsSection } from "./ModelCatalogPresetsSection";
+import { ModelCatalogPricesSection } from "./ModelCatalogPricesSection";
 
-type SaveFailure = { syntax: string } | { issues: string[] } | { message: string };
+type SaveFailure = { syntax: string } | { fields: FieldErrors; lines: string[] } | { message: string };
+type FocusTarget = "editor" | "reload" | "invalid" | { selector: string };
+
+const noErrors: FieldErrors = new Map();
+const firstView: CatalogView = { preset: 0, model: 0, query: "" };
+const viewKey = { presets: "preset", models: "model" } as const;
+const sectionName = { presets: "presets", models: "prices" } as const;
 
 export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof fetch }) {
   const { t } = useTranslation();
@@ -22,7 +35,12 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [conflict, setConflict] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [focusTarget, setFocusTarget] = useState<"editor" | "reload" | null>(null);
+  const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
+  const [view, setViewState] = useState(firstView);
+  const [added, setAddedState] = useState(readAddedRows);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const lastDocument = useRef<CatalogDocument | null>(null);
+  const issuesRef = useRef<HTMLUListElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const reloadRef = useRef<HTMLButtonElement>(null);
   const saveRef = useRef<HTMLButtonElement>(null);
@@ -33,9 +51,13 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
 
   async function load() {
     setLoading(true); setPayload(null); setDraft(null); setLoadError(null); setFailure(null); setConflict(false); setSaved(false);
+    lastDocument.current = null;
     try {
       const next = await readModelCatalog(request);
-      setPayload(next); setDraft(readKeptDraft() ?? (next.value === null ? null : draftOf(next.value, next.version)));
+      const kept = readKeptDraft();
+      setPayload(next); setDraft(kept ?? (next.value === null ? null : draftOf(next.value, next.version)));
+      setAddedState(readAddedRows());
+      setAdvancedOpen(open => open || Boolean(kept && !readDocument(kept.text)));
     } catch (error) {
       setLoadError(serverMessage(error, t("admin.modelCatalog.loadError")));
     } finally { setLoading(false); setLoadedOnce(true); }
@@ -44,10 +66,15 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
 
   useLayoutEffect(() => {
     if (!focusTarget || loading || pending) return;
+    const form = formRef.current;
     const active = document.activeElement;
-    // 누른 단추가 사라지거나 꺼지면 초점은 body나 대화상자 틀(폼의 조상)로 밀린다. 사용자가 다른 곳으로 옮긴 초점은 건드리지 않는다.
-    if (!active || active === saveRef.current || active === reloadRef.current || active.contains(formRef.current)) {
-      (focusTarget === "editor" ? editorRef.current ?? reloadRef.current : reloadRef.current)?.focus();
+    const lost = !active || active.contains(form) || active === saveRef.current || active === reloadRef.current;
+    if (typeof focusTarget === "object") {
+      form?.querySelector<HTMLElement>(focusTarget.selector)?.focus();
+    } else if (focusTarget === "invalid") {
+      if (lost || form?.contains(active)) (form?.querySelector<HTMLElement>('fieldset [aria-invalid="true"]') ?? issuesRef.current ?? editorRef.current)?.focus();
+    } else if (lost) {
+      (focusTarget === "editor" && advancedOpen ? editorRef.current ?? reloadRef.current : reloadRef.current)?.focus();
     }
     setFocusTarget(null);
   }, [focusTarget, loading, pending]);
@@ -62,22 +89,32 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
       value = JSON.parse(draft.text);
     } catch (error) {
       setFailure({ syntax: t("admin.modelCatalog.syntaxError", { detail: (error as Error).message }) });
+      setAdvancedOpen(true);
       setFocusTarget("editor");
       return;
     }
     setPending(true);
-    let next: "editor" | "reload" = "editor";
+    let next: FocusTarget = "editor";
     try {
       const result = await writeModelCatalog(request, { value: withoutServerPriceFields(value), expectedVersion: draft.version });
-      clearKeptDraft();
+      clearKeptDraft(); setAddedState(readAddedRows());
       setPayload(result); setDraft(draftOf(result.value, result.version)); setSaved(true);
     } catch (error) {
       if (error instanceof ServerHttpError && error.status === 409) {
         setConflict(true);
         next = "reload";
       } else {
-        const issues = error instanceof ServerHttpError && error.status === 422 ? issueLines(error.failure.issues ?? []) : [];
-        setFailure(issues.length ? { issues } : { message: serverMessage(error, t("admin.modelCatalog.saveError")) });
+        const issues = error instanceof ServerHttpError && error.status === 422 ? error.failure.issues ?? [] : [];
+        const split = splitIssues(issues, readDocument(draft.text) ?? {});
+        if (split.fields.size || split.lines.length) {
+          setFailure(split);
+          const [preset] = errorRows(split.fields, "presets");
+          const [model] = errorRows(split.fields, "models");
+          setViewState(current => ({ preset: preset ?? current.preset, model: model ?? current.model, query: "" }));
+          next = "invalid";
+        } else {
+          setFailure({ message: serverMessage(error, t("admin.modelCatalog.saveError")) });
+        }
       }
     } finally {
       setPending(false);
@@ -85,39 +122,98 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
     }
   }
 
-  function edit(text: string) {
+  function edit(text: string, remaining: (current: SaveFailure | null) => SaveFailure | null = () => null) {
     if (!draft) return;
     const next = { ...draft, text };
-    keepDraft(next); setDraft(next); setFailure(null); setSaved(false);
+    keepDraft(next); setDraft(next); setFailure(remaining); setSaved(false);
+  }
+
+  function setAdded(name: CatalogList, delta: number) {
+    const next = { ...added, [name]: added[name] + delta };
+    keepAddedRows(next); setAddedState(next);
+  }
+
+  function rewrite(mutate: (document: CatalogDocument) => void, remaining?: (current: SaveFailure | null) => SaveFailure | null) {
+    const next = draft && !pending ? readDocument(draft.text) : null;
+    if (!draft || !next) return;
+    mutate(next);
+    edit(writeDocument(next, draft.text), remaining);
+  }
+
+  const change = (fieldKey: string, mutate: (document: CatalogDocument) => void) => rewrite(mutate, current =>
+    current && "fields" in current ? { ...current, fields: withoutFieldErrors(current.fields, fieldKey) } : null);
+
+  const setView = (patch: Partial<CatalogView>) => setViewState(current => ({ ...current, ...patch }));
+
+  function addRow(name: CatalogList, row: Record<string, unknown>) {
+    const current = draft && !pending ? readDocument(draft.text) : null;
+    if (!current) return;
+    const index = list(current[name]).length;
+    rewrite(next => { next[name] = [...list(next[name]), row]; });
+    setAdded(name, 1);
+    setView({ [viewKey[name]]: index, query: "" });
+    setFocusTarget({ selector: `[id="model-catalog-${name}.${index}.${name === "presets" ? "id" : "model"}"]` });
+  }
+
+  function removeRow(name: CatalogList, index: number) {
+    const current = draft && !pending ? readDocument(draft.text) : null;
+    if (!current) return;
+    const length = rowsOf(current, name).length;
+    rewrite(next => { next[name] = list(next[name]).filter((_, at) => at !== index); });
+    if (isNewRow(index, length, added[name])) setAdded(name, -1);
+    setView({ [viewKey[name]]: Math.max(0, Math.min(index, length - 2)), query: "" });
+    const section = `[data-catalog-section="${sectionName[name]}"]`;
+    setFocusTarget({ selector: length > 1 ? `${section} [data-selected] button` : `${section} button` });
   }
 
   function reload() {
     if (loading || pending) return;
     if (draft) clearKeptDraft();
+    setViewState(firstView);
     setFocusTarget("editor");
     void load();
   }
 
-  return <form ref={formRef} className="space-y-4" data-testid="model-catalog-tab" aria-label={t("settings.tabs.model_catalog.label")} aria-busy={loading || pending} onSubmit={event => { event.preventDefault(); void save(); }}>
+  const parsed = draft ? readDocument(draft.text) : null;
+  if (parsed) lastDocument.current = parsed;
+  const form: CatalogForm = {
+    document: parsed ?? lastDocument.current ?? (draft ? readDocument(draft.base) : null) ?? {},
+    errors: failure && "fields" in failure ? failure.fields : noErrors,
+    disabled: !parsed,
+    added, view, setView, change, addRow, removeRow,
+  };
+
+  return <form ref={formRef} className="space-y-4 break-keep wrap-anywhere" data-testid="model-catalog-tab" aria-label={t("settings.tabs.model_catalog.label")} aria-busy={loading || pending} onSubmit={event => { event.preventDefault(); void save(); }}>
     {loading ? <FrameLoading inline label={t("jobs.common.loading")} /> : null}
     {loadError ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground">{loadError}</p> : null}
     {payload && payload.value !== null && payload.source === "file" ? <p className="text-muted-foreground">{t("admin.modelCatalog.fileSource")}</p> : null}
     {payload && !draft ? <p>{t("admin.modelCatalog.empty")}</p> : null}
-    {draft ? <JsonDocumentEditor
-      textareaRef={editorRef}
-      label={t("admin.modelCatalog.editor")}
-      value={draft.text}
-      error={failure && "syntax" in failure ? failure.syntax : null}
-      readOnly={pending}
-      onChange={edit}
-    /> : null}
+    {failure && "lines" in failure && failure.lines.length ? <ul ref={issuesRef} tabIndex={-1} role="alert" data-v3-selectable-content="true" className="rounded-floor text-destructive-foreground break-words outline-none focus-visible:ring-2 focus-visible:ring-ring">{failure.lines.map((line, index) => <li key={index}>{line}</li>)}</ul> : null}
+    {draft ? <>
+      {parsed ? null : <p role="status">{t("admin.modelCatalog.formLocked")}</p>}
+      <fieldset disabled={!parsed} className="min-w-0 space-y-6">
+        <ModelCatalogPresetsSection form={form} />
+        <ModelCatalogPricesSection form={form} />
+        <ModelCatalogDefaultsSection form={form} />
+      </fieldset>
+      <details className="config-advanced [&:not([open])>div]:hidden" open={advancedOpen} onToggle={event => setAdvancedOpen(event.currentTarget.open)}>
+        <summary>{t("admin.modelCatalog.editor")}<span>{t("settings.advanced")}</span></summary>
+        <JsonDocumentEditor
+          textareaRef={editorRef}
+          label={t("admin.modelCatalog.editor")}
+          value={draft.text}
+          error={failure && "syntax" in failure ? failure.syntax : null}
+          readOnly={pending}
+          onChange={edit}
+        />
+      </details>
+    </> : null}
     {conflict ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground">{t("jobs.common.conflict")}</p> : null}
-    {failure && "issues" in failure ? <ul role="alert" data-v3-selectable-content="true" className="text-destructive-foreground break-words">{failure.issues.map((line, index) => <li key={index}>{line}</li>)}</ul> : null}
     {failure && "message" in failure ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground break-words">{failure.message}</p> : null}
     {saved ? <p role="status">{t("jobs.common.saved")}</p> : null}
     {loadedOnce ? <div className="flex flex-wrap justify-end gap-2">
       <Button ref={reloadRef} type="button" size="sm" variant="outline" className={busyButtonClassName} aria-disabled={loading || pending || undefined} onClick={reload}>{t("jobs.common.reload")}</Button>
-      {payload && !draft ? <Button key="create" type="button" size="sm" onClick={() => { setDraft(draftOf(emptyCatalog(), payload.version)); setFocusTarget("editor"); }}>{t("admin.modelCatalog.create")}</Button> : null}
+      {payload && !draft ? <Button key="create" type="button" size="sm" onClick={() => { setDraft(draftOf(emptyCatalog(), payload.version)); setFocusTarget({ selector: '[data-catalog-section="presets"] button' }); }}>{t("admin.modelCatalog.create")}</Button> : null}
       {draft ? <Button key="save" ref={saveRef} type="submit" size="sm" className={busyButtonClassName} disabled={!pending && (!changed || conflict)} aria-disabled={pending || undefined}>{pending ? t("jobs.common.saving") : t("jobs.common.save")}</Button> : null}
     </div> : null}
   </form>;
