@@ -1196,6 +1196,8 @@ install_node() {
     curl -fsSL "https://nodejs.org/dist/$version/SHASUMS256.txt" -o "$dir/SHASUMS256.txt"
     (cd "$dir" && grep "  $archive$" SHASUMS256.txt | sha256sum -c -)
     # As root, GNU tar would otherwise give the files the owner recorded in the archive and rewrite the owner of directories that already exist.
+    # Files left only in an older npm version can break the new npm.
+    rm -rf "$USR_LOCAL/lib/node_modules/npm" "$USR_LOCAL/lib/node_modules/corepack"
     tar -xzf "$dir/$archive" -C "$USR_LOCAL" --strip-components=1 --no-same-owner --no-overwrite-dir
     rm -rf "$dir"
     # A node that was already there stays out of the receipt; one this installer put there follows later versions.
