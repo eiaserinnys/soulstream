@@ -48,6 +48,7 @@ export const clusterTools = {
         disallowed_tools: z.array(z.string()).nullable().optional(),
         claude_permission_mode: z.enum(CLAUDE_PERMISSION_MODES).nullable().optional(),
         ...AgentProfileExecutionFields,
+        agents_sdk: z.record(z.string(), z.unknown()).nullable().optional().describe("형식 검사는 서버가 한다"),
         node_bindings: AgentProfileNodeBindingsSchema.optional(),
       },
     } },
