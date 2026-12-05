@@ -3,6 +3,7 @@ import { sampleCogitoBriefs } from "../components/CogitoNodeHealthSample";
 import { accessLinkSessions, createAccessLinksFixture } from "./access-links-fixture";
 import { createWebhooksFixture } from "./webhooks-fixture";
 import { createOwnedAgentsFixture } from "./owned-agents-fixture";
+import { createModelCatalogFixture } from "./model-catalog-fixture";
 import { useOrchestratorStore } from "../store/orchestrator-store";
 import { assemblyAgents, assemblyBundles, assemblyContexts, assemblyPreview, assemblyToolLimits } from "./agent-profile-assembly-fixture";
 import { assemblyPreviewDocuments, guidesSampleRoute } from "./guides-api";
@@ -409,6 +410,7 @@ export function createDialoguesApi() {
   const accessLinks = createAccessLinksFixture();
   const webhooks = createWebhooksFixture();
   const ownedAgents = createOwnedAgentsFixture(new URLSearchParams(window.location.search).get('ownedState') ?? 'normal');
+  const modelCatalog = createModelCatalogFixture(window.location.search);
   const sample = new URLSearchParams(window.location.search).get("sample");
   const persistentState = new URLSearchParams(window.location.search).get("persistentState") ?? (
     sample === "persistent-settings-window-saving" ? "display-save-delayed"
@@ -450,6 +452,7 @@ export function createDialoguesApi() {
       return accessLinks(input, init);
     }
     if (path.startsWith('/api/owned-agents')) return ownedAgents(input, init);
+    if (path === "/api/admin/settings/model-catalog") return modelCatalog(input, init);
     if (path.startsWith("/api/persistent-sessions")) return persistentSessions(input, init);
     if (method === "GET" && /^\/api\/sessions\/[^/]+\/story$/.test(path) && sample?.startsWith("persistent-settings-window")) {
       persistentStoryRequestCount += 1;

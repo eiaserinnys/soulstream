@@ -33,7 +33,7 @@ export function buildCardBlockedNotice(
 }
 
 export function buildCardQuestionNotice(card: NoticeCard, text: string, options: string[], questionId?: string): string {
-  return `${CARD_NOTICE_TAGS[1]}${CARD_NOTICE_LEAD}${card.number} 「${card.title}」(${card.id})에 담당이 질문을 열었습니다. 질문${questionId ? ` ${questionId}` : ""}: ${text} 선택지: ${options.length ? options.join(" / ") : "없음"}. 디렉터 판에 질문 장이 올라 있습니다.`;
+  return `${CARD_NOTICE_TAGS[1]}${CARD_NOTICE_LEAD}${card.number} 「${card.title}」(${card.id})에 담당이 질문을 열었습니다. 질문${questionId ? ` ${questionId}` : ""}: ${text} 선택지: ${options.length ? options.join(" / ") : "없음"}. 사용자 판에 질문 장이 올라 있습니다.`;
 }
 
 export function buildCardReviewNotice(card: NoticeCard & Pick<CardRow, "now" | "items">): string {

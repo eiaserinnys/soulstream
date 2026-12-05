@@ -26,6 +26,22 @@ export function validateNodeId(nodeId) {
   return nodeId;
 }
 
+export function validateUpstream(value) {
+  const text = typeof value === "string" ? value.trim() : "";
+  const url = URL.canParse(text) ? new URL(text) : null;
+  if (!url || (url.protocol !== "https:" && url.protocol !== "http:")) {
+    throw new PairingError(
+      "중앙 주소는 https:// 또는 http://로 시작해야 합니다. PORTABLE_NODE_ANSWERS를 쓰면 upstream에 넣으십시오.",
+      "INVALID_UPSTREAM",
+    );
+  }
+  return url.origin;
+}
+
+export function nodeWsUrlFor(upstream) {
+  return `${upstream.replace(/^http/, "ws")}/ws/node`;
+}
+
 export function defaultNodeId(hostname) {
   const slug = String(hostname ?? "")
     .toLowerCase()

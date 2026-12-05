@@ -1,29 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { TOKEN, makeScenario, startLauncher } from "./helpers.mjs";
-
-async function seedNode(stateDir, upstream) {
-  await mkdir(stateDir, { recursive: true });
-  await writeFile(
-    join(stateDir, "node.json"),
-    `${JSON.stringify(
-      {
-        schema_version: 1,
-        node_id: "portable-test-node",
-        company_pc: false,
-        token: TOKEN,
-        upstream,
-        node_ws_url: `${upstream.replace(/^http/, "ws")}/ws/node`,
-        ports: {},
-      },
-      null,
-      2,
-    )}\n`,
-  );
-}
+import { makeScenario, seedNode, startLauncher } from "./helpers.mjs";
 
 test("참여 코드가 만료되면 알리고 끝낸다(자동 재참여 없음)", async (t) => {
   const scenario = await makeScenario("pairing-expiry");

@@ -37,7 +37,7 @@ function makeRow(overrides: Row): Row {
 
 const SEOSOYOUNG_PAS = makeRow({
   session_id: "20e4dae9-8a2b-4c3d-8e4f-556677889900",
-  display_name: "서소영 영구 세션",
+  display_name: "도우미 영구 세션",
   agent_id: "seosoyoung-pas",
   folder_id: "folder-1",
   status: "completed",
@@ -85,7 +85,7 @@ function setup() {
     presets: {} as never,
     profiles: {
       listAgentProfiles: async () => ({
-        "seosoyoung-pas": { name: "서소영 (PAS)" },
+        "seosoyoung-pas": { name: "도우미 (PAS)" },
         "work-pas": { name: "키키 (PAS)" },
       }),
     },
@@ -126,9 +126,9 @@ describe("list_persistent_sessions MCP tool", () => {
         },
         {
           session_id: "20e4dae9-8a2b-4c3d-8e4f-556677889900",
-          display_name: "서소영 영구 세션",
+          display_name: "도우미 영구 세션",
           agent_id: "seosoyoung-pas",
-          agent_name: "서소영 (PAS)",
+          agent_name: "도우미 (PAS)",
           node_id: "eiaserinnys",
           status: "completed",
           last_activity_at: "2026-11-09T10:00:00.000Z",
@@ -148,13 +148,13 @@ describe("list_persistent_sessions MCP tool", () => {
   it("matches the query against display name, agent name, agent id and session id", async () => {
     const h = setup();
 
-    expect(sessionIds(await h.call({ query: "서소영" }))).toEqual(["20e4dae9-8a2b-4c3d-8e4f-556677889900"]);
+    expect(sessionIds(await h.call({ query: "도우미" }))).toEqual(["20e4dae9-8a2b-4c3d-8e4f-556677889900"]);
     expect(sessionIds(await h.call({ query: "개밥먹기" }))).toEqual(["aaaa1111-2222-4333-8444-555566667777"]);
     expect(sessionIds(await h.call({ query: "20e4dae9" }))).toEqual(["20e4dae9-8a2b-4c3d-8e4f-556677889900"]);
     expect(sessionIds(await h.call({ query: "seosoyoung-pas" }))).toEqual(["20e4dae9-8a2b-4c3d-8e4f-556677889900"]);
-    // Words match independently: the agent is 「서소영 (PAS)」, the display name has no 「PAS」.
-    expect(sessionIds(await h.call({ query: "서소영 PAS" }))).toEqual(["20e4dae9-8a2b-4c3d-8e4f-556677889900"]);
-    expect(sessionIds(await h.call({ query: "서소영 개밥먹기" }))).toEqual([]);
+    // Words match independently: the agent is 「도우미 (PAS)」, the display name has no 「PAS」.
+    expect(sessionIds(await h.call({ query: "도우미 PAS" }))).toEqual(["20e4dae9-8a2b-4c3d-8e4f-556677889900"]);
+    expect(sessionIds(await h.call({ query: "도우미 개밥먹기" }))).toEqual([]);
   });
 
   it("treats a blank query as no filter", async () => {
@@ -201,7 +201,7 @@ describe("list_persistent_sessions MCP tool", () => {
 
     const input = z.object(definition.config.inputSchema).strict();
     expect(input.safeParse({}).success).toBe(true);
-    expect(input.safeParse({ query: "서소영" }).success).toBe(true);
+    expect(input.safeParse({ query: "도우미" }).success).toBe(true);
     // Exact agent and node filters invited guessed ids that hid the main PAS (카드 #1150 실측).
     expect(input.safeParse({ agent_id: "seosoyoung" }).success).toBe(false);
     expect(input.safeParse({ caller_session_id: "forged" }).success).toBe(false);

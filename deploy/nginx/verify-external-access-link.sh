@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Verify that deploy/nginx/external-access-link.conf and
-# deploy/nginx/external-access-link-http.conf keep the external access link
-# key out of every nginx log, without root and without touching the running
-# nginx.
+# Verify that the snippets rendered from deploy/nginx/external-access-link.conf
+# and deploy/nginx/external-access-link-http.conf with values.example.json keep
+# the external access link key out of every nginx log, without root and without
+# touching the running nginx.
 #
 # The system nginx binary runs with a temporary prefix on free loopback
 # ports, in front of a small fake upstream started with python3. /etc/nginx,
@@ -17,8 +17,7 @@
 set -euo pipefail
 
 src_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-snippet_https="$src_dir/external-access-link.conf"
-snippet_http="$src_dir/external-access-link-http.conf"
+values="$src_dir/values.example.json"
 
 fail() {
     printf 'FAIL: %s\n' "$*" >&2
@@ -28,10 +27,6 @@ fail() {
 for tool in nginx python3 curl; do
     command -v "$tool" >/dev/null 2>&1 || fail "$tool not found"
 done
-for file in "$snippet_https" "$snippet_http"; do
-    [[ -f "$file" ]] || fail "missing snippet: $file"
-done
-
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/verify-external-access-link.XXXXXX")"
 logs="$tmp/logs"
 conf="$tmp/conf"
@@ -50,6 +45,17 @@ cleanup() {
     rm -rf "$tmp"
 }
 trap cleanup EXIT
+
+python3 "$src_dir/render.py" --values "$values" --out "$tmp/rendered" || fail "could not render the snippets"
+snippet_https="$tmp/rendered/external-access-link.conf"
+snippet_http="$tmp/rendered/external-access-link-http.conf"
+
+read_value() {
+    python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf8"))[sys.argv[2]])' "$values" "$1"
+}
+server_name="$(read_value server_name)"
+upstream_name="$(read_value upstream_name)"
+proxy_snippet="$(read_value proxy_snippet)"
 
 # ---- synthetic key: ssxl_<22 base64url>_<43 base64url> --------------------
 base64url() { base64 | tr '+/' '-_' | tr -d '=\n'; }
@@ -124,27 +130,27 @@ ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
 PY
 
 # ---- test configuration, same shape as the operational one ---------------
-# The snippet keeps its include of /etc/nginx/snippets/netcup-core-proxy.conf;
-# the temporary copy rewrites only that path, the original file is untouched.
-cat > "$conf/netcup-core-proxy.conf" <<'EOF'
-# Test copy of the operational /etc/nginx/snippets/netcup-core-proxy.conf.
+# The rendered snippet includes the proxy snippet from the values file; the
+# temporary copy rewrites only that path.
+cat > "$conf/proxy.conf" <<'EOF'
+# Test stand-in for the shared proxy snippet.
 proxy_http_version 1.1;
 proxy_set_header Host $host;
 proxy_set_header X-Real-IP $remote_addr;
 proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 proxy_set_header X-Forwarded-Proto https;
 proxy_set_header Upgrade $http_upgrade;
-proxy_set_header Connection $netcup_core_connection_upgrade;
+proxy_set_header Connection $connection_upgrade;
 proxy_connect_timeout 5s;
 proxy_send_timeout 3600s;
 proxy_read_timeout 3600s;
 proxy_buffering off;
 EOF
 
-sed "s|include /etc/nginx/snippets/netcup-core-proxy.conf;|include $conf/netcup-core-proxy.conf;|" \
+sed "s|include $proxy_snippet;|include $conf/proxy.conf;|" \
     "$snippet_https" > "$conf/external-access-link.conf"
-grep -qF "include $conf/netcup-core-proxy.conf;" "$conf/external-access-link.conf" \
-    || fail "external-access-link.conf no longer includes /etc/nginx/snippets/netcup-core-proxy.conf; update this verifier"
+grep -qF "include $conf/proxy.conf;" "$conf/external-access-link.conf" \
+    || fail "external-access-link.conf no longer includes the proxy snippet; update this verifier"
 cp "$snippet_http" "$conf/external-access-link-http.conf"
 
 cat > "$conf/nginx.conf.in" <<'EOF'
@@ -165,21 +171,21 @@ http {
     # http-level combined access log, as in /etc/nginx/nginx.conf.
     access_log @TMP@/logs/access.log;
 
-    map $http_upgrade $netcup_core_connection_upgrade {
+    map $http_upgrade $connection_upgrade {
         default upgrade;
         ''      close;
     }
 
-    upstream netcup_core_soulstream_orchestrator {
+    upstream @UPSTREAM@ {
         server 127.0.0.1:@UP@;
         keepalive 16;
         keepalive_requests 1;
     }
 
-    # Shape of the soulstream.eiaserinnys.me HTTPS server block.
+    # Shape of the dashboard HTTPS server block.
     server {
         listen 127.0.0.1:@A@;
-        server_name soulstream.eiaserinnys.me;
+        server_name @SERVER_NAME@;
 
         access_log @TMP@/logs/soulstream-diagnostic.log soulstream_diagnostic;
         # The operational server-level log replaces the http-level combined
@@ -198,19 +204,19 @@ http {
             return 200 "dashboard-index\n";
         }
         location / {
-            proxy_pass http://netcup_core_soulstream_orchestrator;
-            include @TMP@/conf/netcup-core-proxy.conf;
+            proxy_pass http://@UPSTREAM@;
+            include @TMP@/conf/proxy.conf;
             proxy_intercept_errors on;
             error_page 502 503 504 =200 /__dashboard_connection_index;
         }
     }
 
-    # Shape of the soulstream.eiaserinnys.me HTTP (port 80) server block after
+    # Shape of the dashboard HTTP (port 80) server block after
     # installing external-access-link-http.conf: the server-level return moved
     # into `location /`.
     server {
         listen 127.0.0.1:@B@;
-        server_name soulstream.eiaserinnys.me;
+        server_name @SERVER_NAME@;
 
         access_log @TMP@/logs/soulstream-diagnostic-http.log soulstream_diagnostic;
         large_client_header_buffers 4 16k;
@@ -228,6 +234,8 @@ sed -e "s|@TMP@|$tmp|g" \
     -e "s|@UP@|$up_port|g" \
     -e "s|@A@|$https_port|g" \
     -e "s|@B@|$http_port|g" \
+    -e "s|@UPSTREAM@|$upstream_name|g" \
+    -e "s|@SERVER_NAME@|$server_name|g" \
     "$conf/nginx.conf.in" > "$conf/nginx.conf"
 
 # ---- start the fake upstream and nginx -----------------------------------
@@ -295,9 +303,9 @@ expect_code 200 "GET /control/probe" GET "$base_https/control/probe"
 
 # HTTP (port 80) block keeps its redirect and drops the log for /x/.
 expect_code 301 "GET /x/<key> on the HTTP block" GET "$base_http/x/$key" \
-    -H 'Host: soulstream.eiaserinnys.me'
+    -H "Host: $server_name"
 expect_code 301 "GET /control-http on the HTTP block" GET "$base_http/control-http" \
-    -H 'Host: soulstream.eiaserinnys.me'
+    -H "Host: $server_name"
 
 # ---- upstream failure: /x must stay 502, other paths still get the index --
 kill "$up_pid" >/dev/null 2>&1 || true

@@ -26,7 +26,7 @@ describe("conversation adoptable candidates", () => {
       preset: string | null, agent: string | null, at: string) => db.sql`
       INSERT INTO sessions(session_id,folder_id,display_name,node_id,model_preset,agent_id,created_at,updated_at,metadata)
       VALUES (${id},${folder},${display},${node},${preset},${agent},${at},${at},${db.sql.json(persistent)})`;
-    await session("thread-1", "서소영 PAS", "folder-ok", "node-b", "preset-a", "profile-a", "2026-11-08T12:00:00Z");
+    await session("thread-1", "도우미 PAS", "folder-ok", "node-b", "preset-a", "profile-a", "2026-11-08T12:00:00Z");
     await session("sess-next", "이전 실행", "folder-ok", "node-b", "preset-a", "profile-a", "2026-11-07T20:00:00Z");
     await session("session-2", null, "folder-ok", null, null, null, "2026-11-07T09:00:00Z");
     await session("sess-secret", "비밀", "folder-secret", "node-b", "preset-a", "profile-a", "2026-11-08T13:00:00Z");
@@ -98,7 +98,7 @@ describe("conversation adoptable candidates", () => {
     expect(threads).toHaveLength(1);
     expect(threads[0]).toEqual({
       id: "thread-1",
-      title: "서소영 PAS",
+      title: "도우미 PAS",
       profile: { id: "profile-a", label: "Profile A" },
       model: { id: "n1:node-b:preset-a", label: "Preset A", group: { id: "node-b", label: "node-b" } },
       updated_at: "2026-11-08T12:00:00.000Z",

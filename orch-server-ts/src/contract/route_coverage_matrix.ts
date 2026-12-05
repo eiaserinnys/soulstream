@@ -1,6 +1,7 @@
 import { modelCatalogRouteAuthRequirements } from "../admin/model_catalog_routes.js";
 import { persistentDefaultsRouteAuthRequirements } from "../admin/persistent_defaults_routes.js";
 import { antigravityBackendRouteAuthRequirements } from "../admin/antigravity_backend_routes.js";
+import { sessionIsolationRouteAuthRequirements } from "../admin/session_isolation_routes.js";
 import { summarySettingsRouteAuthRequirements } from "../admin/summary_settings_routes.js";
 import { mcpCentralRouteAuthRequirements } from "../mcp_central/routes.js";
 import { conversationRouteAuthRequirements } from "../conversation/conversation_routes.js";
@@ -86,6 +87,7 @@ export const routeCoverageOwners = [
   {owner:"admin.persistent-defaults",authRequirements:persistentDefaultsRouteAuthRequirements},
   {owner:"admin.model-catalog",authRequirements:modelCatalogRouteAuthRequirements},
   {owner:"admin.antigravity-backend",authRequirements:antigravityBackendRouteAuthRequirements},
+  {owner:"admin.session-isolation",authRequirements:sessionIsolationRouteAuthRequirements},
   {owner:"admin.summary-settings",authRequirements:summarySettingsRouteAuthRequirements},
   {owner:"cards.settings",authRequirements:cardDispatchSettingsRouteAuthRequirements},
   {owner:"cards.orchestration",authRequirements:{...cardOrchestrationRouteAuthRequirements,...cardOrchestrationDecisionRouteAuthRequirements}},
@@ -234,6 +236,9 @@ export const tsOnlyRouteKeys = [
   "PUT /api/admin/settings/persistent-defaults",
   "GET /api/admin/settings/antigravity-backend",
   "PUT /api/admin/settings/antigravity-backend",
+  "GET /api/admin/settings/session-isolation",
+  "GET /api/session-isolation/runtime",
+  "PUT /api/admin/settings/session-isolation",
   "GET /api/admin/settings/summaries",
   "PUT /api/admin/settings/summaries",
   "GET /api/admin/settings/session-review-policy",

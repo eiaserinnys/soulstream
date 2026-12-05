@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# macOS has no GNU realpath/flock/free/timeout and no fixed /home/eias account,
-# so a Darwin build hook hands the whole pipeline to a Python runner instead.
+# macOS has no GNU realpath/flock/free/timeout, so a Darwin build hook hands
+# the whole pipeline to a Python runner instead.
 if [[ "$(uname -s)" == "Darwin" ]]; then
   script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
   exec python3 "$script_dir/build_core_darwin.py"
 fi
 
 script_dir="$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")"
-# Haniel may call this from a node-specific checkout; the account paths below
-# intentionally match the host that owns this build hook.
 app_dir="$(realpath -- "$script_dir/../..")"
 deploy_lock_file=/tmp/soulstream-heavy-verify.deploy.lock
 deploy_lock_wait_seconds=300
@@ -43,11 +41,11 @@ run_heavy_command() {
     cd "$app_dir"
     timeout 900 \
       env -i \
-      HOME=/home/eias \
-      USER=eias \
-      LOGNAME=eias \
+      HOME="${HOME:?}" \
+      USER="$(id -un)" \
+      LOGNAME="$(id -un)" \
       SHELL=/bin/bash \
-      PATH="${SOULSTREAM_NODE_BIN_DIR:+${SOULSTREAM_NODE_BIN_DIR}:}/home/eias/.local/bin:/home/eias/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
+      PATH="${SOULSTREAM_NODE_BIN_DIR:+${SOULSTREAM_NODE_BIN_DIR}:}$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
       NODE_ENV=production \
       COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
       "$@"

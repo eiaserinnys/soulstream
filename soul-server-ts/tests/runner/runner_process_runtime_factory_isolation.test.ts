@@ -559,6 +559,12 @@ describe("runner process factory full session recovery", () => {
   });
 });
 
+const emptyCentralDocument = {
+  additionalSensitiveRoots: [], writableSensitiveRoots: [], readOnlyReexposedPaths: [],
+  node: { additionalSensitiveRoots: [], writableSensitiveRoots: [], readOnlyReexposedPaths: [] },
+  localMcp: [], excludedMcpServerNames: [],
+};
+
 describe("session isolation composition switch", () => {
   it("returns nothing for off without parsing isolation settings", () => {
     // off 분기는 설정 파서를 부르지 않으므로 불완전한 env로도 예외가 없다.
@@ -566,6 +572,7 @@ describe("session isolation composition switch", () => {
     expect(composeSessionIsolation({
       env: offEnv,
       mcpConfigService: { resolveMcpProfile: vi.fn(() => null) } as never,
+      centralDocument: () => emptyCentralDocument,
     })).toBeUndefined();
   });
 
@@ -578,6 +585,7 @@ describe("session isolation composition switch", () => {
     const composition = composeSessionIsolation({
       env: enforceEnv,
       mcpConfigService: { resolveMcpProfile: vi.fn(() => null) } as never,
+      centralDocument: () => emptyCentralDocument,
     });
     expect(composition?.runtime.mode).toBe("enforce");
     expect(composition?.host.prepare).toBeTypeOf("function");
@@ -595,6 +603,7 @@ describe("session isolation composition switch", () => {
       env: enforceEnv,
       worktreeService: worktreeService as never,
       mcpConfigService: { resolveMcpProfile: vi.fn(() => null) } as never,
+      centralDocument: () => emptyCentralDocument,
     });
     await expect(composition!.host.prepare({
       task: makeTask({
@@ -648,6 +657,7 @@ describe("session isolation host preparation", () => {
         ? { worktreeService: options.worktreeService as never }
         : {}),
       mcpConfigService: { resolveMcpProfile: vi.fn(() => null) } as never,
+      centralDocument: () => emptyCentralDocument,
     });
     expect(composition).toBeDefined();
     return composition!;

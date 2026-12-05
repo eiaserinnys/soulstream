@@ -105,7 +105,7 @@ launchctl print gui/$(id -u)/com.haniel.runner | head -40
 
 ## 4. 빌드 훅
 
-`build-core.sh`는 `set -euo pipefail` 직후 `uname -s`가 `Darwin`이면 `build_core_darwin.py`로 `exec`한다. Linux 훅은 GNU `realpath`, `flock`, `free`, GNU `timeout`과 `/home/eias` 고정 계정에 의존하므로 macOS에서 그대로 돌지 않는다.
+`build-core.sh`는 `set -euo pipefail` 직후 `uname -s`가 `Darwin`이면 `build_core_darwin.py`로 `exec`한다. Linux 훅은 GNU `realpath`, `flock`, `free`, GNU `timeout`과 Linux 계정 배치에 의존하므로 macOS에서 그대로 돌지 않는다.
 
 Python 실행기는 Linux 훅과 같은 일을 한다.
 

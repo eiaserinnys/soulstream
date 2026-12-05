@@ -4,6 +4,7 @@ import { warnWhenProductionHasNoLogin } from "./auth/first_login_access.js";
 import { SkillLintReportStore } from "./skills/skill_lint_report_store.js";
 import { PersistentDefaultsSettings } from "./settings/persistent_defaults_settings.js";
 import { AntigravityBackendSettings, seedAntigravityBackend } from "./settings/antigravity_backend_settings.js";
+import { SessionIsolationSettings } from "./settings/session_isolation_settings.js";
 import { SummarySettings, seedSummarySettings } from "./settings/summary_settings.js";
 import { readSummarySettingsSeed } from "./turn-summary/turn_summary_config.js";
 import { McpCentralSyncService } from "./mcp_central/sync_service.js";
@@ -390,6 +391,10 @@ export async function createLiveProductionApplication(
     context.warn(`Failed to seed Antigravity backend setting: ${String(error)}`);
   }
   await antigravityBackend.start();
+  const sessionIsolationSettings = new SessionIsolationSettings(
+    async () => await sqlResolver.resolveSql() as unknown as SqlClient, context.warn,
+  );
+  await sessionIsolationSettings.start();
   const persistentDefaults = new PersistentDefaultsSettings(
     async () => await sqlResolver.resolveSql() as unknown as SqlClient, modelCatalog, context.warn,
     () => antigravityBackend.enabled(),
@@ -1249,6 +1254,7 @@ export async function createLiveProductionApplication(
     persistentDefaultsRoutes: { ...adminAccess, ...orchestrationAccess, service: persistentDefaults },
     modelCatalogRoutes: { ...adminAccess, service: modelCatalog },
     antigravityBackendRoutes: { ...adminAccess, service: antigravityBackend },
+    sessionIsolationRoutes: { ...adminAccess, service: sessionIsolationSettings },
     summarySettingsRoutes: { ...adminAccess, service: summarySettings },
     cardDispatchSettingsRoutes: { ...cardDispatchRuntime.settingsRoutes, ...adminAccess },
     cardOrchestrationRoutes: {
@@ -1547,6 +1553,7 @@ export async function createLiveProductionApplication(
     persistentDefaults.close();
     modelCatalog.close();
     antigravityBackend.close();
+    sessionIsolationSettings.close();
     await runShutdownStep("push_notifier_close", () => pushNotifier.close());
     await runShutdownStep("db_catalog_close", () => dbCatalogRepository.close());
   };

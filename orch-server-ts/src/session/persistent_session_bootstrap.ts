@@ -41,7 +41,7 @@ export function parseBootstrapBody(input: unknown): void {
   }
 }
 
-/** 「ソ・ソヨン(PAS)」 becomes 「ソ・ソヨン」. A profile without a usable name becomes 「PAS」. */
+/** 「도우미(PAS)」 becomes 「도우미」. A profile without a usable name becomes 「PAS」. */
 export function bootstrapDisplayName(profileName: unknown): string {
   if (typeof profileName !== "string") return FALLBACK_DISPLAY_NAME;
   const name = profileName.trim().replace(/\s*\(PAS\)$/, "");

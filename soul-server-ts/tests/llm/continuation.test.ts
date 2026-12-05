@@ -14,7 +14,7 @@ type Harness = ReturnType<typeof makeLlmHarness>;
 const browser: CallerInfo = {
   source: "browser",
   user_id: "u1",
-  display_name: "디렉터",
+  display_name: "사용자",
 };
 
 function mockAdapter(harness: Harness): MockLlmAdapter {

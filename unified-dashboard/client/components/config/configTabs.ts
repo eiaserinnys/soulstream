@@ -1,6 +1,7 @@
 import {
   Activity,
   Bot,
+  Boxes,
   CalendarClock,
   ChartNoAxesColumnIncreasing,
   GitBranch,
@@ -58,6 +59,7 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
   { id: "agents", label: "settings.tabs.agents.label", shortLabel: "settings.tabs.agents.shortLabel", description: "settings.tabs.agents.description", group: "agents", adminOnly: true, icon: Bot },
   { id: "mcp", label: "settings.tabs.mcp.label", description: "settings.tabs.mcp.description", group: "agents", adminOnly: true, icon: Plug },
   { id: "skills", label: "settings.tabs.skills.label", description: "settings.tabs.skills.description", group: "agents", adminOnly: true, icon: Library },
+  { id: "model_catalog", label: "settings.tabs.model_catalog.label", description: "settings.tabs.model_catalog.description", group: "agents", adminOnly: true, icon: Boxes },
   { id: "coding_agents", label: "settings.tabs.coding_agents.label", shortLabel: "settings.tabs.coding_agents.shortLabel", description: "settings.tabs.coding_agents.description", group: "agents", adminOnly: true, icon: TerminalSquare },
   { id: "git_repos", label: "settings.tabs.git_repos.label", description: "settings.tabs.git_repos.description", group: "agents", adminOnly: true, icon: GitBranch },
   { id: "nodes", label: "settings.tabs.nodes.label", description: "settings.tabs.nodes.description", group: "agents", adminOnly: false, icon: Server },

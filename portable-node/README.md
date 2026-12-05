@@ -12,9 +12,17 @@ cd soulstream
 
 Windows에서는 `portable-node\start.cmd`를 실행합니다. Git과 OS 기본 도구(curl·tar, Windows PowerShell·tar)만 미리 있으면 됩니다.
 
+첫 실행 때 노드 이름과 함께 중앙(오케스트레이터) 주소를 묻습니다. 터미널에서 답할 수 없으면 환경변수로 줍니다.
+
+```sh
+PORTABLE_NODE_ANSWERS='{"node_id":"example-node","upstream":"https://soulstream.example.invalid"}' ./portable-node/start.sh
+```
+
+받은 주소는 `portable-node/.state/node.json`에 남으며, 참여한 뒤에는 다시 묻지 않습니다.
+
 ## 처음 한 번
 
-1. 노드 이름(기본 호스트명)만 묻습니다. 노드 이름은 영문 소문자와 숫자, `-`만 쓴 2~63자여야 하고 첫 글자는 영문 소문자나 숫자여야 합니다.
+1. 노드 이름(기본 호스트명)과 중앙 주소(`https://…`)를 묻습니다. 노드 이름은 영문 소문자와 숫자, `-`만 쓴 2~63자여야 하고 첫 글자는 영문 소문자나 숫자여야 합니다.
 2. 화면에 나온 참여 코드를 관리자에게 알려 승인을 받습니다.
 3. Codex 로그인이 안 되어 있으면 기기 인증으로 안내합니다.
 4. Claude 계정은 실행기가 로그인하지 않습니다. 기존 대시보드에서 이 노드의 계정 로그인 위치를 열어 등록합니다.

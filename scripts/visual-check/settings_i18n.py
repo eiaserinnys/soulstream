@@ -104,7 +104,7 @@ def scroll_to_typography(page):
 
 def clipped_tabs(page):
     labels = page.locator(".config-category-item > span")
-    expect(labels).to_have_count(20)
+    expect(labels).to_have_count(21)
     expect(labels.first).to_be_visible()
     page.evaluate("() => document.fonts.ready")
     return labels.evaluate_all("""labels => labels.flatMap(label => {
@@ -164,7 +164,7 @@ def main():
                         if width <= 640:
                             page.get_by_role("button", name="All settings", exact=True).click()
                         clipped = clipped_tabs(page)
-                        observations.append(f"영어 {width}px 탭 이름 잘림: {len(clipped)}/20")
+                        observations.append(f"영어 {width}px 탭 이름 잘림: {len(clipped)}/21")
                         if clipped:
                             visual_failures.append(f"영어 {width}px: {clipped}")
                         capture(page, out, f"en-tabs-{width}.png")

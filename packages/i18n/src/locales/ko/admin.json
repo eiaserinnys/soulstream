@@ -247,5 +247,14 @@
     "saving": "편집 저장 중…",
     "retry": "다시 시도",
     "savePending": "편집 저장이 아직 끝나지 않았습니다. 잠시 후 다시 시도하세요."
+  },
+  "modelCatalog": {
+    "fileSource": "리포 파일 값입니다. 저장하면 중앙 설정으로 옮겨져 모든 노드가 이 값을 씁니다.",
+    "empty": "저장된 문서가 없습니다.",
+    "create": "새 문서 만들기",
+    "editor": "모델 카탈로그 문서(JSON)",
+    "syntaxError": "JSON 문법 오류: {{detail}}",
+    "loadError": "모델 카탈로그를 불러오지 못했습니다.",
+    "saveError": "모델 카탈로그를 저장하지 못했습니다."
   }
 }

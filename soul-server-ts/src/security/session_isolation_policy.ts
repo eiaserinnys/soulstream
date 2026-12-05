@@ -12,8 +12,8 @@ import { ISOLATION_POLICY_UNAVAILABLE } from "./session_execution_policy.js";
 /**
  * restricted 실행 정책의 정본 loader.
  *
- * 정본은 리포 추적 `src/policies/session-isolation.json` 하나이며 노드별 복사본을
- * 두지 않는다. 기본 provider는 그 JSON을 빌드 산출물(main.js)에 말아 넣어 읽고,
+ * 일반 규칙은 리포 추적 `src/policies/session-isolation.json`이고 설치별 값은
+ * 중앙 격리 문서에서 받는다. 기본 provider는 그 JSON을 빌드 산출물(main.js)에 말아 넣어 읽고,
  * 경로를 준 provider만 파일을 읽는다(시험용). 로드·검증 실패는 restricted 시작만
  * 거부하고 full 서버는 그대로 동작한다. 빈 정책으로 fallback하지 않는다.
  */
@@ -53,6 +53,7 @@ const localMcpSchema = z.object({
     port: z.number().int().min(1).max(65535),
     envExports: z.array(localMcpEnvExportSchema).default([]),
   }).strict()),
+  excludedServerNames: z.array(z.string().min(1)).default([]),
 }).strict();
 
 const filesystemSchema = z.object({

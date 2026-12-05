@@ -241,6 +241,12 @@ async function flushDrain(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve));
 }
 
+const emptyCentralDocument = {
+  additionalSensitiveRoots: [], writableSensitiveRoots: [], readOnlyReexposedPaths: [],
+  node: { additionalSensitiveRoots: [], writableSensitiveRoots: [], readOnlyReexposedPaths: [] },
+  localMcp: [], excludedMcpServerNames: [],
+};
+
 describe("recovered isolated execution workspace", () => {
   it.each([
     { name: "user message", runtimeFollowup: false },
@@ -265,6 +271,7 @@ describe("recovered isolated execution workspace", () => {
         env: makeEnv(),
         worktreeService: makeWorktreeService() as never,
         mcpConfigService: { resolveMcpProfile: vi.fn(() => null) } as never,
+        centralDocument: () => emptyCentralDocument,
       });
       expect(isolation).toBeDefined();
       const preparations: Array<Promise<unknown>> = [];
