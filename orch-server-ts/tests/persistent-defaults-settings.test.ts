@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Fastify from "fastify";
-import { ModelCatalogSchema } from "@soulstream/model-catalog";
+import { modelCatalogReferenceIssues } from "@soulstream/model-catalog";
 import { PERSISTENT_FALLBACK_MODELS_MAX } from "@soulstream/wire-schema/persistent-session-settings";
 import { repositoryModelCatalog } from "./helpers/model_catalog.js";
 import { PersistentDefaultsSettings } from "../src/settings/persistent_defaults_settings.js";
@@ -181,7 +181,7 @@ describe("persistent global defaults", () => {
       { model_preset: ids[0], fallback_models: Array.from({ length: 9 }, () => ({ model_preset: ids[1], reasoning_effort: null })) },
     ]) {
       await expect(h.service.put({ value: invalid, expectedVersion: 0, updatedBy: "admin" })).rejects.toMatchObject({ statusCode: 422 });
-      expect(ModelCatalogSchema.safeParse({ ...original, persistent_defaults: invalid }).success).toBe(false);
+      expect(modelCatalogReferenceIssues({ ...original, persistent_defaults: invalid } as typeof original, original.presets)).not.toEqual([]);
     }
     await h.service.put({ value, expectedVersion: 0, updatedBy: "admin" });
     h.setCatalog({ ...original, presets: original.presets.filter(p => p.id !== ids[0]) });

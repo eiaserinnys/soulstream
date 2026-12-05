@@ -8,6 +8,7 @@ import {
   ModelCatalogSchema,
   findModelProvider,
   findModelRow,
+  modelCatalogReferenceIssues,
   modelDisplayName,
   parseModelCatalogGroups,
   parseModelCatalogYaml,
@@ -32,6 +33,10 @@ const REPOSITORY_CATALOG_YAML = fs.readFileSync(
   "utf-8",
 );
 const catalog = parseModelCatalogYaml(REPOSITORY_CATALOG_YAML);
+function referenceMessages(yaml: string): string[] {
+  const document = parseModelCatalogYaml(yaml);
+  return modelCatalogReferenceIssues(document, document.presets).map((issue) => issue.message);
+}
 
 const PRESET_IDS = [
   "claude-haiku",
@@ -741,7 +746,7 @@ describe("model catalogue schema validation", () => {
     expect(catalog.task_defaults.turn_summary.model_preset).toBe("codex-5.6-terra");
     for (const [task, preset] of [["turn_summary", "codex-5.6-terra"], ["turn_story", "codex-5.6-terra"], ["instruction_extraction", "codex-6.2-sol"]]) {
       const missing = REPOSITORY_CATALOG_YAML.replace(`${task}: {model_preset: ${preset}}`, `${task}: {model_preset: missing}`);
-      expect(() => parseModelCatalogYaml(missing)).toThrow(new RegExp(`${task}.*missing`));
+      expect(referenceMessages(missing)).toEqual([expect.stringMatching(new RegExp(`${task}.*missing`))]);
     }
   });
 
@@ -778,14 +783,14 @@ describe("model catalogue schema validation", () => {
 
   it("rejects persistent defaults that name a missing preset", () => {
     const missing = BASE_CATALOG_YAML.replace("  model_preset: p1", "  model_preset: nope");
-    expect(() => parseModelCatalogYaml(missing))
-      .toThrow(/persistent_defaults\.model_preset .*nope.* is not a known model preset/);
+    expect(referenceMessages(missing))
+      .toEqual([expect.stringMatching(/persistent_defaults\.model_preset .*nope.* is not a known model preset/)]);
     const missingFallback = BASE_CATALOG_YAML.replace(
       "    - model_preset: p2",
       "    - model_preset: nope",
     );
-    expect(() => parseModelCatalogYaml(missingFallback))
-      .toThrow(/persistent_defaults\.fallback_models\[0\] .*nope.* is not a known model preset/);
+    expect(referenceMessages(missingFallback))
+      .toEqual([expect.stringMatching(/persistent_defaults\.fallback_models\[0\] .*nope.* is not a known model preset/)]);
   });
 
   it("rejects a blank persistent default agent id", () => {
@@ -967,7 +972,9 @@ describe("persistent handoff defaults", () => {
     }
   });
   it("rejects unknown preset ids", () => {
-    expect(() => ModelCatalogSchema.parse({ ...catalog, task_defaults: { ...catalog.task_defaults,
-      persistent_handoff_summary: { claude: "missing-preset" } } })).toThrow();
+    const document = ModelCatalogSchema.parse({ ...catalog, task_defaults: { ...catalog.task_defaults,
+      persistent_handoff_summary: { claude: "missing-preset" } } });
+    expect(modelCatalogReferenceIssues(document, document.presets))
+      .toEqual([{ path: ["task_defaults", "persistent_handoff_summary", "claude"], message: "Unknown handoff preset: missing-preset" }]);
   });
 });

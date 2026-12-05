@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ModelCatalogSchema,
+  modelCatalogReferenceIssues,
   parseModelCatalogYaml,
   resolveModelPreset,
   UnknownModelPresetError,
@@ -55,9 +56,9 @@ describe("shared model catalog contract", () => {
     for (const section of ["turn", "session"] as const) {
       const defaults = { turn: { model_presets: ["p1"] }, session: { model_presets: ["p1"] } };
       defaults[section].model_presets = ["missing"];
-      const result = ModelCatalogSchema.safeParse({ ...base, summary_defaults: defaults });
-      expect(result.success).toBe(false);
-      if (!result.success) expect(result.error.issues[0]?.path).toEqual(["summary_defaults", section, "model_presets", 0]);
+      const document = ModelCatalogSchema.parse({ ...base, summary_defaults: defaults });
+      expect(modelCatalogReferenceIssues(document, document.presets)[0]?.path)
+        .toEqual(["summary_defaults", section, "model_presets", 0]);
     }
   });
 

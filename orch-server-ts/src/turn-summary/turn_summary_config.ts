@@ -4,7 +4,7 @@ import { basename, dirname, extname, join } from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
 import { resolveModelPreset, type ModelPreset } from "@soulstream/model-catalog";
-import type { ModelCatalogSource } from "../model/model_catalog_source.js";
+import { knownModelCatalog, type ModelCatalogSource } from "../model/model_catalog_source.js";
 import {
   isSelectableSummaryPreset,
   type SummarySettingsReader,
@@ -192,11 +192,11 @@ function loadFileConfig(configPath: string, modelCatalog: ModelCatalogSource): L
       parse(readFileSync(localConfigPath, "utf8")),
     )
     : {};
-  const catalog = modelCatalog.snapshot();
+  const catalog = knownModelCatalog(modelCatalog);
   const provider = overlay.provider ?? base.provider;
   const resolveTaskModel = (presetId: string | undefined, expectedBackend: typeof provider): string | undefined => {
-    if (presetId === undefined) return undefined;
-    const preset = resolveModelPreset(catalog, presetId);
+    const preset = catalog.presets.find((entry) => entry.id === presetId);
+    if (preset === undefined) return undefined;
     if (preset.backend !== expectedBackend) {
       throw new Error(`Task model preset backend ${preset.backend} does not match provider ${expectedBackend}`);
     }
@@ -236,7 +236,7 @@ export class TurnSummaryConfigService {
     const { config: fileConfig, missing } = this.readFileConfig();
     this.warnMissingDefaults(missing);
     const settings = this.summarySettings.current();
-    const catalog = this.modelCatalog.snapshot();
+    const catalog = knownModelCatalog(this.modelCatalog);
     return {
       ...fileConfig,
       turnEnabled: settings.turn.enabled && !missing.turn,

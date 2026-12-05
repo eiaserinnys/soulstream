@@ -18,7 +18,7 @@ import {
 import { executeCogitoBriefRoute } from "../cogito/cogito_routes.js";
 import { executeCreateSessionRoute } from "../session/session_command_routes.js";
 import { projectModelPresets } from "./model_preset_projection.js";
-import type { ModelCatalogSource } from "../model/model_catalog_source.js";
+import { knownModelPresets, type ModelCatalogSource } from "../model/model_catalog_source.js";
 import type {
   EventIngressDeadLetterListInput,
   EventIngressDeadLetterListState,
@@ -112,7 +112,7 @@ function centralProfileConflict(agentId: string, current: AgentProfileRecord | n
 
 /** 호출자가 이번에 보낸 default_preset id만 카탈로그와 견준다. 기존 행의 낡은 값은 건드리지 않는다. */
 function unknownPresetIds(patch: AgentProfilePatch, modelCatalog: ModelCatalogSource): string[] {
-  const known = new Set(modelCatalog.snapshot().presets.map((preset) => preset.id));
+  const known = new Set(knownModelPresets(modelCatalog).map((preset) => preset.id));
   const supplied = [
     ...(typeof patch.defaultPreset === "string" ? [patch.defaultPreset] : []),
     ...(patch.aliases ?? []).flatMap((alias) =>

@@ -1,4 +1,4 @@
-import type { ModelCatalogSource } from "../model/model_catalog_source.js";
+import { knownModelCatalog, type ModelCatalogSource } from "../model/model_catalog_source.js";
 import { makePersistentSummaryConfig } from "./persistent_summary_config.js";
 import type { NodeRegistryEvent } from "../node/registry.js";
 import {
@@ -147,7 +147,7 @@ export class TurnSummaryPipeline {
     const persistentSession = readPersistentEnabled(turn.metadata);
     if (!settings.turnEnabled && !persistentSession) return { status: "skipped", reason: "disabled" };
     const handoffConfig = persistentSession && (!settings.turnEnabled || !settings.sessionEnabled)
-      ? makePersistentSummaryConfig(settings, turn.modelPreset, this.deps.modelCatalog.snapshot())
+      ? makePersistentSummaryConfig(settings, turn.modelPreset, knownModelCatalog(this.deps.modelCatalog))
       : settings;
     const config = settings.turnEnabled ? settings : handoffConfig;
     if (isCacheKeepaliveTurn(turn)) {

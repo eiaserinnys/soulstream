@@ -475,7 +475,7 @@ function staticPresets(node: NodeConnectionSnapshot): StaticModelPreset[] {
   });
 }
 
-function parseStaticPreset(value: unknown): StaticModelPreset | undefined {
+export function parseStaticPreset(value: unknown): StaticModelPreset | undefined {
   if (!isRecord(value)) return undefined;
   if (
     typeof value.id !== "string"
