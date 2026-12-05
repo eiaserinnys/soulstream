@@ -13,7 +13,7 @@ import re
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect
 
@@ -148,6 +148,15 @@ class Fake:
         path = urlsplit(request.url).path
         method = request.method
         self.calls.append((method, path))
+        if path == "/api/admin/settings/model-catalog/discovered":
+            state = parse_qs(urlsplit(request.frame.url).query).get("discovered", [""])[0]
+            if state == "failure":
+                return route.fulfill(status=503, json={"error": "unavailable"})
+            models = [] if state == "empty" else [
+                {"id": "auto-b", "label": "Auto B", "backend": "codex", "model": "model-b", "supported_efforts": ["low", "high"], "default_effort": "high", "nodes": ["node-a", "node-b"]},
+                {"id": "auto-c", "label": "Auto C", "backend": "claude", "model": "model-c", "nodes": ["node-a"]},
+            ]
+            return route.fulfill(json={"models": models})
         if path == "/api/health":
             return route.fulfill(json={"healthy": True, "ready": True, "draining": False, "build_id": "dev"})
         if path == "/api/status":

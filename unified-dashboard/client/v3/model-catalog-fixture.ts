@@ -40,7 +40,15 @@ export function createModelCatalogFixture(search: string): typeof fetch {
     version: state === "settings" ? 3 : 0,
     source: state === "settings" ? "settings" : "file",
   };
-  return async (_input, init) => {
+  return async (input, init) => {
+    if (String(input).endsWith("/discovered")) {
+      const discovered = query.get("discovered");
+      if (discovered === "failure") return errorResponse(503, "DISCOVERY_UNAVAILABLE", "Unavailable");
+      return Response.json({ models: discovered === "empty" ? [] : [
+        { id: "auto-b", label: "Auto B", backend: "codex", model: "model-b", supported_efforts: ["low", "high"], default_effort: "high", nodes: ["node-a", "node-b"] },
+        { id: "auto-c", label: "Auto C", backend: "claude", model: "model-c", nodes: ["node-a"] },
+      ] });
+    }
     if (init?.method !== "PUT") {
       if (state === "loading") return new Promise<Response>(() => {});
       if (state === "failure") return errorResponse(503, "MODEL_CATALOG_UNAVAILABLE", "모델 카탈로그 저장소에 연결하지 못했습니다.");

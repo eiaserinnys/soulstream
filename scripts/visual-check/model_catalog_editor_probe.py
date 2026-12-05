@@ -17,6 +17,7 @@ from model_catalog_editor_form_states import (
     preset_detail, preset_new, price_detail, price_unpriced, defaults_select, syntax_locked, invalid_fields,
     group_row, unpriced_back, edit_after_invalid,
 )
+from model_catalog_editor_discovered import discovered_list, discovered_add, discovered_empty, discovered_failure
 
 EMPTY = "저장된 문서가 없습니다."
 CONFLICT = "다른 곳에서 먼저 바뀌었습니다"
@@ -301,6 +302,10 @@ def scenario(probe):
     every = [1440, 800, 360]
     both = ["light", "dark"]
     for name, fn, widths, themes in [
+        ("discovered-list", discovered_list, every, both),
+        ("discovered-add", discovered_add, [1440, 360], ["light"]),
+        ("discovered-empty", discovered_empty, [1440, 360], ["light"]),
+        ("discovered-failure", discovered_failure, [1440, 360], ["light"]),
         ("file", file_source, every, both),
         ("preset-detail", preset_detail, every, both),
         ("preset-new", preset_new, every, ["light"]),
