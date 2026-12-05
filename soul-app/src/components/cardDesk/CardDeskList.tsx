@@ -139,16 +139,16 @@ function CardDeskRow({ card, selected, unread, dimmed, spaced, locale, onPress, 
       borderRadius: t.foundation.radius.floor, backgroundColor: selected ? t.colors.accentTint : 'transparent' }, dimmed && todayCardStyles(t).disabled]}>
     <View style={{ position: 'relative' }}>{portraitUri ? <RemoteImage source={resolveRemoteImageSource(portraitUri, serverUrl, jwt)} fallback={fallback} style={avatarStyle} /> : fallback}
       {unread ? <CardUnreadDot testID={`card-desk-unread-${card.id}`} /> : null}</View>
-    <View style={{ flex: 1, minWidth: 0, gap: t.uiSpacing.xs }}>
+    <View testID={`card-desk-content-${card.id}`} style={{ flex: 1, minWidth: 0, gap: t.uiSpacing.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xs }}>
         {card.number == null ? null : <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{`#${card.number}`}</Text>}
         <CardStatusChip card={card} label={card.status === 'blocked' && card.blockedKind === 'question' ? translateShared('cards.question') : card.status === 'blocked' && card.blockedKind === 'limit' ? translateShared('cards.quotaWait') : cardBoardStatusLabel(card.status, translateShared)} testID={`card-desk-status-${card.status}-${card.id}`} />
         <Text numberOfLines={1} style={{ ...t.foundation.typography.body, fontWeight: '600', color: t.colors.textPrimary, flex: 1 }}>{card.title}</Text>
       </View>
-      <Text numberOfLines={1} style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{situation || ' '}</Text>
+      <Text testID={`card-desk-situation-${card.id}`} numberOfLines={1} style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{situation || ' '}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'nowrap' }}>
-        {node ? <View style={{ flexShrink: 1, minWidth: 0 }}><StatusChip size="small" label={node} color={t.colors.textSecondary} tint={t.colors.textSecondary} /></View> : null}
-        {model ? <View style={{ flexShrink: 1, minWidth: 0 }}><StatusChip size="small" label={model} color={t.colors.textSecondary} tint={t.colors.textSecondary} /></View> : null}
+        {node ? <View style={{ flexShrink: 1, minWidth: 0 }}><StatusChip testID={`card-desk-node-${card.id}`} size="small" label={node} color={t.colors.textSecondary} tint={t.colors.textSecondary} /></View> : null}
+        {model ? <View style={{ flexShrink: 1, minWidth: 0 }}><StatusChip testID={`card-desk-model-${card.id}`} size="small" label={model} color={t.colors.textSecondary} tint={t.colors.textSecondary} /></View> : null}
       </View>
     </View>
   </Pressable>;

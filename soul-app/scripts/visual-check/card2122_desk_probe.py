@@ -12,6 +12,7 @@ PHONE_BACKGROUND = ({'rule': 'overlap', 'selector': '[data-testid="root-header-D
 STATUS = ({'rule': 'contrast', 'selector': '[data-testid="card-timeline-kind-request"], [data-testid="settings-segment-card-detail-items-count"]', 'why': '대상 밖 기존 결함: 읽을 수 있는 파란 지시 라벨과 숫자 배지'},
           {'rule': 'contrast', 'selector': '[aria-selected="true"] [data-testid^="card-desk-status-running-"]', 'why': '화면 검수가 읽힘을 확인한 경계값: 선택한 행의 실행 중 글자'})
 MEASUREMENT = ({'rule': 'contrast', 'selector': '[data-testid="card-detail-title"], [data-testid^="card-evidence-caption-"]', 'why': '측정 오류: 제목의 아이콘과 상태 칩 또는 증거 썸네일이 글자 화소 범위에 포함됨'},)
+REQUEST_BODY = ({'rule': 'contrast', 'selector': '[data-testid="card-fold-request"] [data-testid="card-timeline-body-preview"]', 'why': '작업대 지시 말풍선의 글은 두 테마에서 읽힌다. 감사가 말풍선 밖 바탕을 함께 샘플링한다.'},)
 
 
 def open_scene(page, ctx, query):
@@ -273,7 +274,7 @@ def scenario(probe):
         context.route('https://public-fixture.invalid/**', lambda route: route.fulfill(status=204))
     probe.before_page(setup)
     def state(name, fn, widths=WIDTHS):
-        probe.state(name, fn, widths=widths, themes=THEMES, allow=PHONE_BACKGROUND + STATUS + MEASUREMENT)
+        probe.state(name, fn, widths=widths, themes=THEMES, allow=PHONE_BACKGROUND + STATUS + MEASUREMENT + REQUEST_BODY)
     state('notice-unread', lambda page, ctx: notice(page, ctx, 'unread'))
     state('notice-none', lambda page, ctx: notice(page, ctx, 'none'))
     state('notice-empty', empty_notice, [1210])

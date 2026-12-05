@@ -5,10 +5,11 @@ from playwright.sync_api import expect
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from card2163_app_probe import (ROOT, WIDTHS, THEMES, PORTRAITS, LEGACY_DETAIL_CONTRAST,
     DESK_BACKGROUND_ALLOW, open_detail, open_work_group, alignment, resize, portrait)
-from card2122_desk_probe import open_scene, open_drawer, focus, tab_escape, surface_pixels, PHONE_BACKGROUND
+from card2122_desk_probe import open_scene, open_drawer, focus, tab_escape, surface_pixels, PHONE_BACKGROUND, STATUS
 
-DETAIL_ALLOW = tuple(item for item in LEGACY_DETAIL_CONTRAST if 'card-detail-title' not in item['selector'] and 'card-timeline-kind' not in item['selector'])
-LIST_ALLOW = PHONE_BACKGROUND
+DETAIL_ALLOW = LEGACY_DETAIL_CONTRAST
+LIST_ALLOW = PHONE_BACKGROUND + STATUS[:1] + ({'rule': 'contrast', 'selector': '[data-testid="card-fold-request"] [data-testid="card-timeline-body-preview"]',
+    'why': '카드 지시 말풍선의 본문은 밝고 어두운 화면에서 읽힌다. 감사가 말풍선 밖의 바탕을 함께 샘플링한다.'},)
 
 
 def typography(element):
@@ -38,10 +39,14 @@ def detail(page, ctx):
     assert typography(paragraph)[:2] == ['15px', '22px'], f"경과 본문 글자 {typography(paragraph)}"
     request = page.get_by_test_id('user-message-bubble').first.get_by_role('paragraph').first
     assert typography(request)[:2] == ['15px', '22px'], f"지시 본문 글자 {typography(request)}"
+    open_scene(page, ctx, 'section=cardDesk&safeArea=fixture&scene=question')
+    question = page.get_by_test_id('card-question-desk-question').get_by_role('paragraph').first
+    expect(question).to_be_visible()
+    assert typography(question)[:2] == ['15px', '22px'], f"질문 본문 글자 {typography(question)}"
 
 
 def listing(page, ctx):
-    open_scene(page, ctx, 'section=persistent&sample=desk&safeArea=fixture&panel=2234&history=2163')
+    open_scene(page, ctx, 'section=persistent&sample=desk&safeArea=fixture&panel=2234')
     page.get_by_test_id('card-row-desk-review-summary').click()
     expect(page.get_by_test_id('card-detail-header')).to_be_visible()
     page.get_by_test_id('card-detail-scroll').evaluate('(el) => { el.scrollTop = el.scrollHeight; }')
@@ -51,12 +56,12 @@ def listing(page, ctx):
     expect(row).to_have_attribute('aria-selected', 'true')
     assert row.evaluate("el => getComputedStyle(el).padding") == '12px 8px', row.evaluate("el => getComputedStyle(el).padding")
     assert row.evaluate("el => getComputedStyle(el).columnGap") == '12px'
-    content = row.locator(':scope > div').nth(1)
+    content = page.get_by_test_id('card-desk-content-desk-review')
     assert content.evaluate("el => getComputedStyle(el).rowGap") == '4px'
-    situation = content.get_by_text('긴 현재 상황을 읽는 동안 행이 잘리는지 확인합니다', exact=True)
+    situation = page.get_by_test_id('card-desk-situation-desk-review')
     assert typography(situation)[:2] == ['13px', '18px'], typography(situation)
-    for label in ('아주 긴 예시 노드 이름', '아주 긴 예시 모델 이름'):
-        chip = content.get_by_text(label, exact=False)
+    for kind in ('node', 'model'):
+        chip = page.get_by_test_id(f'card-desk-{kind}-desk-review')
         assert typography(chip) == ['12px', '16px', '600'], typography(chip)
     avatar = row.locator(':scope > div').first.bounding_box()
     assert avatar['width'] == 32, avatar

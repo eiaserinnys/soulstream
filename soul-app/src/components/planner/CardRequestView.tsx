@@ -54,7 +54,7 @@ export function CardRequestView({ request, attachments: files = [], bodyStyle, n
     {displayText && renderMarkdown ? segmentCardReportImages(displayText).map((part, index) => part.kind === 'markdown'
       ? part.markdown.trim() ? <PlannerMarkdownText key={index} markdown={withCardBodyReferences(part.markdown, displayText)} variant={timeline ? 'timeline' : 'card'} textAlign="left" readContext={context} /> : null
       : <AttachmentImage key={index} testID={`card-request-body-image-${index}`} source={source(part.url)} accessibilityLabel={part.alt || translate('ui:attachment.image')}
-        onOpen={internal(part.url) ? restoreFocus => { void openContentLink(part.url, part.alt, restoreFocus); } : undefined} />) : displayText ? <Text style={[styles.body, timeline && t.foundation.typography.body, bodyStyle]} numberOfLines={numberOfLines} ellipsizeMode="tail" selectable>{displayText}</Text> : null}
+        onOpen={internal(part.url) ? restoreFocus => { void openContentLink(part.url, part.alt, restoreFocus); } : undefined} />) : displayText ? <Text testID={timeline ? 'card-timeline-body-preview' : undefined} style={[styles.body, timeline && t.foundation.typography.body, bodyStyle]} numberOfLines={numberOfLines} ellipsizeMode="tail" selectable>{displayText}</Text> : null}
     {attachments.map((attachment, index) => attachment.image
       ? <AttachmentImage key={`${attachment.url}-${index}`} testID={`card-request-image-${index}`} accessibilityLabel={attachment.name}
         onOpen={internal(attachment.url) ? restoreFocus => { void openContentLink(attachment.url, attachment.name, restoreFocus); } : undefined}
