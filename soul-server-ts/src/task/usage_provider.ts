@@ -30,18 +30,12 @@ export function usageProviderForExecution(
   return backendDefaultProvider(backend) ?? UNKNOWN_MODEL_PROVIDER;
 }
 
-/**
- * Pool targeting follows the resolved provider and endpoint, not the model
- * spelling: official presets can use aliases that the usage provider classifier
- * reports as `unknown`. Other providers and any ANTHROPIC_BASE_URL override stay
- * on their env path.
- */
 export function isClaudeAccountPoolTarget(
   backend: AgentProfile["backend"],
   provider: string,
   profileEnv: Record<string, string> | undefined,
 ): boolean {
   return backend === "claude"
-    && (provider === backendDefaultProvider("claude") || provider === UNKNOWN_MODEL_PROVIDER)
+    && provider !== "kimi"
     && profileEnv?.ANTHROPIC_BASE_URL === undefined;
 }
