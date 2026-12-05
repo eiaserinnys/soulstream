@@ -261,9 +261,8 @@
     "defaultNode": {
       "title": "기본 실행 노드",
       "description": "노드를 정하지 않은 카드와 새 영구 세션이 이 노드에서 실행됩니다.",
-      "field": "노드",
       "unset": "정해지지 않음",
-      "unsetHelp": "정해지기 전에는 노드를 정하지 않은 카드와 새 영구 세션이 시작되지 않습니다.",
+      "unsetHelp": "정하기 전에는 시작되지 않습니다.",
       "disconnectedMark": "(연결 안 됨)",
       "loadError": "기본 실행 노드를 불러오지 못했습니다.",
       "saveError": "기본 실행 노드를 저장하지 못했습니다."

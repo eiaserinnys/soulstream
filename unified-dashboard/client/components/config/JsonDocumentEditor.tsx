@@ -14,7 +14,8 @@ export function JsonDocumentEditor({ label, value, error, readOnly, textareaRef,
     <span className={inputControlClassName} data-slot="input-control">
       <textarea
         ref={textareaRef}
-        className={`${inputFieldClassName} block resize-none py-2 font-mono break-words [word-break:normal]`}
+        className={`${inputFieldClassName} block resize-none py-2 font-mono whitespace-pre [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-corner]:bg-transparent`}
+        wrap="off"
         rows={20}
         spellCheck={false}
         autoCapitalize="off"

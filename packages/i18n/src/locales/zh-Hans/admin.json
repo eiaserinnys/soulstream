@@ -261,9 +261,8 @@
     "defaultNode": {
       "title": "默认执行节点",
       "description": "未指定节点的卡片和新的常驻会话在此节点上运行。",
-      "field": "节点",
       "unset": "未设置",
-      "unsetHelp": "设置之前，未指定节点的卡片和新的常驻会话不会启动。",
+      "unsetHelp": "设置之前不会启动。",
       "disconnectedMark": "（未连接）",
       "loadError": "无法加载默认执行节点。",
       "saveError": "无法保存默认执行节点。"

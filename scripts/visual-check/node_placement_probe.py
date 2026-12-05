@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import atexit
+import io
 import re
 import sys
 from pathlib import Path
 
+from PIL import Image
 from playwright.sync_api import expect
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from model_catalog_editor_probe import no_wrap
 from settings_i18n import start_vite
 from settings_toolbar_fakes import Fake
 
@@ -18,9 +21,15 @@ TAB = '[data-testid="node-placement-tab"]'
 DIALOG = '[data-slot="dialog-popup"]'
 CONFLICT = "다른 곳에서 먼저 바뀌었습니다"
 SAVED = "저장했습니다."
-UNSET_HELP = "정해지기 전에는"
+UNSET_HELP = "정하기 전에는 시작되지 않습니다."
 EMPTY = "저장된 문서가 없습니다."
 MARK = "(연결 안 됨)"
+LOCALES = {
+    "ko": ("노드 배치와 격리", "노드 배치와 격리"),
+    "en": ("Node placement", "Node placement and isolation"),
+    "ja": ("ノード配置と分離", "ノード配置と分離"),
+    "zh-Hans": ("节点部署与隔离", "节点部署与隔离"),
+}
 
 
 def stop(process):
@@ -28,24 +37,25 @@ def stop(process):
     process.wait(timeout=20)
 
 
-def open_tab(page, ctx, query=""):
+def open_tab(page, ctx, query="", language="ko"):
     fake = Fake(user_prefs={"wallpaper": {"mode": "bokeh"}, "uploaded": False})
     page.route("**/api/**", fake.handle)
     page.route("**/cogito/**", fake.handle)
-    page.add_init_script("""localStorage.setItem('soul-language', 'ko'); localStorage.setItem('ls.webglGlass', '0');
+    page.add_init_script(f"localStorage.setItem('soul-language', '{language}')")
+    page.add_init_script("""localStorage.setItem('ls.webglGlass', '0');
       Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
         addEventListener() {}, removeEventListener() {}, register: async () => ({ update: async () => {}, addEventListener() {} })
       }});""")
     page.add_init_script(f"localStorage.setItem('soul-dashboard-theme', '{ctx['theme']}')")
     page.goto(f"{ctx['base_url']}/dialogues?sample=settings{query}", wait_until="domcontentloaded")
     expect(page.get_by_test_id("config-category-nav")).to_be_visible(timeout=30000)
-    return select_tab(page)
+    return select_tab(page, LOCALES[language][1])
 
 
 def select_tab(page, name=TAB_NAME):
     page.get_by_test_id("config-category-nav").get_by_role("button", name=name, exact=True).click()
     tab = page.locator(TAB)
-    expect(tab).to_have_count(1 if name == TAB_NAME else 0)
+    expect(tab).to_have_count(0 if name == "스킬과 카탈로그" else 1)
     return tab
 
 
@@ -63,7 +73,7 @@ def isolation_part(tab):
 
 
 def node_field(tab):
-    return node_part(tab).get_by_role("combobox", name="노드", exact=True)
+    return node_part(tab).get_by_role("combobox", name="기본 실행 노드", exact=True)
 
 
 def editor(tab):
@@ -89,7 +99,7 @@ def edit(tab):
 def no_overflow(page):
     sizes = page.evaluate("""selectors => selectors.flatMap(selector => [...document.querySelectorAll(selector)]
       .filter(el => el.scrollWidth > el.clientWidth || el.clientWidth === 0).map(el => [selector, el.scrollWidth, el.clientWidth]))""",
-        [DIALOG, ".config-detail", TAB, f"{TAB} section", f"{TAB} textarea"])
+        [DIALOG, ".config-detail", TAB, f"{TAB} section"])
     assert not sizes, sizes
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
@@ -104,8 +114,20 @@ def aligned(tab):
         assert abs(item.bounding_box()["x"] - box["x"]) <= 1, (item.bounding_box(), box)
 
 
+def gap(above, below):
+    top, bottom = above.bounding_box(), below.bounding_box()
+    return bottom["y"] - top["y"] - top["height"]
+
+
+def no_field_label(tab, rows):
+    expect(node_part(tab).locator("label")).to_have_count(0)
+    for above, below in zip(rows, rows[1:]):
+        assert abs(gap(above, below) - 16) <= 1, gap(above, below)
+
+
 def shot(page, ctx, name):
     no_overflow(page)
+    no_wrap(page, TAB)
     aligned(page.locator(TAB))
     breaks = page.locator(f"{TAB} section p").evaluate_all("items => items.map(el => getComputedStyle(el).wordBreak)")
     assert breaks and set(breaks) == {"keep-all"}, breaks
@@ -126,13 +148,15 @@ def value_set(page, ctx):
     expect(editor(tab)).to_have_value(re.compile("server-a"))
     expect(button(node_part(tab), "저장")).to_be_disabled()
     expect(button(isolation_part(tab), "저장")).to_be_disabled()
+    no_field_label(tab, [node_part(tab).locator("h3 + p"), node_field(tab)])
     return shot(page, ctx, "set")
 
 
 def no_value(page, ctx):
     tab = open_tab(page, ctx, "&defaultNode=none&isolationDocument=absent")
     expect(node_field(tab)).to_have_text("정해지지 않음")
-    expect(node_part(tab)).to_contain_text(UNSET_HELP)
+    help_line = node_part(tab).get_by_text(UNSET_HELP, exact=True)
+    no_field_label(tab, [node_part(tab).locator("h3 + p"), help_line, node_field(tab)])
     expect(isolation_part(tab)).to_contain_text(EMPTY)
     expect(editor(tab)).to_have_count(0)
     expect(button(node_part(tab), "저장")).to_be_disabled()
@@ -374,6 +398,66 @@ def draft_away(page, ctx):
     return shot(page, ctx, "draft-away")
 
 
+def long_lines(page, ctx):
+    tab = open_tab(page, ctx)
+    expect(editor(tab)).to_have_value(re.compile("server-a"))
+    assert len(editor(tab).input_value().split("\n")) > 20
+    no_wrap(page, TAB)
+    no_overflow(page)
+    assert editor(tab).evaluate("el => el.scrollWidth > el.clientWidth")
+    editor(tab).evaluate("el => { el.scrollLeft = 120; }")
+    assert editor(tab).evaluate("el => el.scrollLeft") > 0
+    editor(tab).scroll_into_view_if_needed()
+    page.screenshot(path=str(ctx["out"].parent / f"long-lines-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    return page.locator(DIALOG)
+
+
+def scrollbar(page, ctx):
+    """기본 헤드리스는 스크롤바를 숨기므로 막대를 그리는 브라우저를 따로 띄워 잰다."""
+    open_tab(page, ctx)
+    browser = page.context.browser.browser_type.launch(ignore_default_args=["--hide-scrollbars"])
+    try:
+        context = browser.new_context(viewport={"width": ctx["width"], "height": 1000}, color_scheme=ctx["theme"],
+                                      locale="ko-KR", reduced_motion="reduce", service_workers="block")
+        tab = open_tab(context.new_page(), ctx)
+        field = editor(tab)
+        expect(field).to_have_value(re.compile("server-a"))
+        field.scroll_into_view_if_needed()
+        sizes = field.evaluate("""el => { const s = getComputedStyle(el);
+          return [el.offsetWidth - el.clientWidth - parseFloat(s.borderLeftWidth) - parseFloat(s.borderRightWidth),
+            el.offsetHeight - el.clientHeight - parseFloat(s.borderTopWidth) - parseFloat(s.borderBottomWidth)]; }""")
+        assert sizes == [6, 6], sizes
+        image = Image.open(io.BytesIO(field.screenshot(animations="disabled"))).convert("RGB")
+        corner = image.getpixel((image.width - 3, image.height - 3))
+        surface = image.getpixel((3, image.height // 2))
+        assert max(abs(a - b) for a, b in zip(corner, surface)) <= 40, (corner, surface)
+        image.crop((0, image.height - 80, image.width, image.height)).save(
+            ctx["out"].parent / f"scrollbar-{ctx['width']}-{ctx['theme']}.png")
+    finally:
+        browser.close()
+    return page.locator(DIALOG)
+
+
+def locales(page, ctx):
+    for language, (short, full) in LOCALES.items():
+        view = page.context.new_page()
+        tab = open_tab(view, ctx, "&defaultNode=none", language)
+        expect(view.locator(".config-detail-heading h2")).to_have_text(full)
+        if ctx["width"] > 640:
+            label = view.get_by_test_id("config-category-nav").get_by_role("button", name=full, exact=True).locator("span")
+            expect(label).to_have_text(short)
+            assert label.evaluate("el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth"), language
+        help_line = tab.locator("section").first.locator("form > p")
+        expect(help_line).to_be_visible()
+        lines = help_line.evaluate("el => { const r = document.createRange(); r.selectNodeContents(el); return r.getClientRects().length; }")
+        assert lines == 1, (language, lines)
+        no_overflow(view)
+        view.screenshot(path=str(ctx["out"].parent / f"locale-{language}-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+        view.close()
+    open_tab(page, ctx)
+    return page.locator(DIALOG)
+
+
 def scenario(probe):
     process, base = start_vite()
     atexit.register(stop, process)
@@ -408,5 +492,8 @@ def scenario(probe):
         ("load-failure-17", load_failure, ends, both),
         ("resize-18", resize, [1440], ["light"]),
         ("draft-away", draft_away, ends, ["light"]),
+        ("nowrap", long_lines, [1440, 390, 360], both),
+        ("scrollbar", scrollbar, [1440, 390], both),
+        ("locales", locales, [1440, 390], ["light"]),
     ]:
         probe.state(name, fn, widths=widths, themes=themes, allow=allow)

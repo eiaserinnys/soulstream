@@ -261,9 +261,8 @@
     "defaultNode": {
       "title": "Default execution node",
       "description": "Cards without a node and new persistent sessions run on this node.",
-      "field": "Node",
       "unset": "Not set",
-      "unsetHelp": "Until it is set, cards without a node and new persistent sessions do not start.",
+      "unsetHelp": "They do not start until it is set.",
       "disconnectedMark": "(not connected)",
       "loadError": "Could not load the default execution node.",
       "saveError": "Could not save the default execution node."

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FrameLoading } from "../../../../packages/soul-ui/src/components/FrameLoading";
 import { Button } from "../../../../packages/soul-ui/src/components/ui/button";
@@ -11,6 +11,7 @@ import { useRequestFocus } from "./useRequestFocus";
 
 export function DefaultExecutionNodeSection({ request }: { request: typeof fetch }) {
   const { t } = useTranslation();
+  const fieldId = useId();
   const nodes = useOrchestratorStore(state => state.nodes);
   const [payload, setPayload] = useState<DefaultNodePayload | null>(null);
   const [selected, setSelected] = useState("");
@@ -84,10 +85,9 @@ export function DefaultExecutionNodeSection({ request }: { request: typeof fetch
       {loadError ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground break-words">{loadError}</p> : null}
       {payload && !payload.value ? <p className="text-sm">{t("admin.nodePlacement.defaultNode.unsetHelp")}</p> : null}
       {payload ? <CatalogSelectionField
-        className="space-y-1"
-        labelClassName="text-sm"
-        label={t("admin.nodePlacement.defaultNode.field")}
-        ariaLabel={t("admin.nodePlacement.defaultNode.field")}
+        triggerId={fieldId}
+        label={title}
+        ariaLabel={title}
         value={selected}
         selectedLabel={selectedLabel}
         options={options}

@@ -72,6 +72,7 @@
     },
     "node_placement": {
       "label": "ノード配置と分離",
+      "shortLabel": "ノード配置と分離",
       "description": "既定の実行ノードと制限セッションの分離ドキュメントを管理します。"
     },
     "usage_stats": {

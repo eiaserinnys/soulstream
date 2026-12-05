@@ -72,6 +72,7 @@
     },
     "node_placement": {
       "label": "노드 배치와 격리",
+      "shortLabel": "노드 배치와 격리",
       "description": "기본 실행 노드와 제한 세션 격리 문서를 관리합니다."
     },
     "usage_stats": {

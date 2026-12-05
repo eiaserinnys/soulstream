@@ -55,7 +55,7 @@ const nodeSection = () => section(t("admin.nodePlacement.defaultNode.title"));
 const isolationSection = () => section(t("admin.nodePlacement.isolation.title"));
 const button = (scope: Element, text: string) => { const found = [...scope.querySelectorAll("button")].find(item => item.textContent === text); expect(found, text).toBeDefined(); return found!; };
 const click = async (scope: Element, text: string) => { flushSync(() => button(scope, text).click()); await settle(); };
-const select = () => { const found = nodeSection().querySelector("select"); expect(found).toBeTruthy(); return found!; };
+const select = () => { const found = nodeSection().querySelector<HTMLSelectElement>(`select[aria-label="${t("admin.nodePlacement.defaultNode.title")}"]`); expect(found).toBeTruthy(); return found!; };
 const editor = () => { const found = isolationSection().querySelector("textarea"); expect(found).toBeTruthy(); return found!; };
 function type(text: string) {
   const area = editor();

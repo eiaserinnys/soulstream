@@ -72,6 +72,7 @@
     },
     "node_placement": {
       "label": "节点部署与隔离",
+      "shortLabel": "节点部署与隔离",
       "description": "管理默认执行节点和受限会话隔离文档。"
     },
     "usage_stats": {
