@@ -178,7 +178,7 @@ it.each(["review","queued","blocked","on_hold","done","cancelled","running"])("s
       launch:async()=>{},sendMessage:async()=>{},notify:async()=>{},warn:m=>{throw new Error(m);},
       orchestration:{enabled:async()=>true,ownsSession:async()=>false,kick:async()=>{}}});
     const pending=(on:boolean)=>h.sql`UPDATE sessions SET metadata=${h.sql.json(on
-      ? [{type:"persistent_generation",value:{pending:{reason:"session_model_fallback",targetModelPreset:"claude-opus"}}}] : [])} WHERE session_id='owner'`;
+      ? [{type:"persistent_generation",value:{pending:{reason:"session_model_fallback",targetModelPreset:"claude-sigma"}}}] : [])} WHERE session_id='owner'`;
     const status=async()=>(await cards.getCard(id))!.card;
     // Argon 한도: 대체 세대가 예약돼 있으면 막지 않는다.
     await pending(true);

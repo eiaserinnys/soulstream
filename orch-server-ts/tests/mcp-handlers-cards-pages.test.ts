@@ -129,9 +129,9 @@ describe("card MCP execution", () => {
     const h = cardHarness();
     for (const [name, input, method, expected] of [
       ["create_card", { folder_id: "folder-1", title: "제목", request: "원문", attachments, queue: true,
-        assignee: { kind: "agent", agent_id: "roselin" }, node_id: "node", model_preset: "sol" }, "createCard",
+        assignee: { kind: "agent", agent_id: "agent-q" }, node_id: "node", model_preset: "sol" }, "createCard",
         { folderId: "folder-1", title: "제목", request: "원문", attachments, queue: true,
-          assignee: { kind: "agent", agentId: "roselin" }, nodeId: "node", modelPreset: "sol" }],
+          assignee: { kind: "agent", agentId: "agent-q" }, nodeId: "node", modelPreset: "sol" }],
       ["list_cards", { folder_id: "folder-1", status: "running" }, "listCards", { folder_id: "folder-1", status: "running" }],
       ["get_card", { card_id: "card-1" }, "getCard", "card-1"],
       ["update_card_brief", { card_id: "card-1", brief: "경과" }, "updateCardBrief", { brief: "경과", expectedVersion: 3 }],
@@ -774,8 +774,8 @@ applies_to:
 provides_input: [member_name]
 `;
 
-const bindingCatalogMarkdown = `## seosoyoung-canon <!-- node:55555555-5555-4555-8555-555555555555 -->
-description: Seosoyoung character reference catalog.
+const bindingCatalogMarkdown = `## agent-s-canon <!-- node:55555555-5555-4555-8555-555555555555 -->
+description: Sam character reference catalog.
 body_node_id: eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee
 axis: [subject.identity]
 composition: bundle
@@ -1066,12 +1066,12 @@ describe("match_skill_catalogs MCP execution", () => {
       "bbbbbbbb-1111-4111-8111-111111111111",
       "typesafe-test-key",
       catalogsNodeId,
-      { "seosoyoung-canon": 3, "character-acting": 3, "psychedelic-maid-canon": 2 },
+      { "agent-s-canon": 3, "character-acting": 3, "psychedelic-maid-canon": 2 },
       bindingCatalogMarkdown,
     );
 
     const result = await call(h.options, "match_skill_catalogs", {
-      intent: "Create an expressive portrait of Seosoyoung",
+      intent: "Create an expressive portrait of Sam",
       skill_name: "unknown-skill",
       limit: 5,
     });
@@ -1079,7 +1079,7 @@ describe("match_skill_catalogs MCP execution", () => {
     expect(result.isError).not.toBe(true);
     expect(result.structuredContent).toMatchObject({
       matches: [
-        { name: "seosoyoung-canon", composition: "bundle", axis: ["subject.identity"] },
+        { name: "agent-s-canon", composition: "bundle", axis: ["subject.identity"] },
         {
           name: "character-acting",
           composition: "orthogonal",
@@ -1097,7 +1097,7 @@ describe("match_skill_catalogs MCP execution", () => {
         },
       ],
       active_bindings: [{
-        source_catalog: "seosoyoung-canon",
+        source_catalog: "agent-s-canon",
         target_catalog: "character-acting",
         target_axis: "subject.expression",
         sheet_template: "references/facs/{style}-facs-12.png",

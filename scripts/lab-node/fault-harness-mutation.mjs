@@ -45,7 +45,7 @@ const MUTATIONS = [
       const sessionId = context.id("unanswered");
       await context.sql(`
         INSERT INTO sessions (session_id, status, node_id, session_type, created_at, updated_at)
-        VALUES ('${sessionId}', 'completed', 'eias-lab', 'claude', NOW(), NOW())
+        VALUES ('${sessionId}', 'completed', 'soulstream-lab', 'claude', NOW(), NOW())
       `);
       await context.sql(`
         INSERT INTO events (session_id, id, event_type, payload, created_at)
@@ -70,7 +70,7 @@ const MUTATIONS = [
         const sessionId = context.id("covered-control");
         await context.sql(`
           INSERT INTO sessions (session_id, status, node_id, session_type, created_at, updated_at)
-          VALUES ('${sessionId}', 'completed', 'eias-lab', 'claude', NOW(), NOW())
+          VALUES ('${sessionId}', 'completed', 'soulstream-lab', 'claude', NOW(), NOW())
         `);
         await context.sql(`
           INSERT INTO events (session_id, id, event_type, payload, created_at) VALUES
@@ -103,7 +103,7 @@ const MUTATIONS = [
       const sessionId = context.id("covered");
       await context.sql(`
         INSERT INTO sessions (session_id, status, node_id, session_type, created_at, updated_at)
-        VALUES ('${sessionId}', 'completed', 'eias-lab', 'claude', NOW(), NOW())
+        VALUES ('${sessionId}', 'completed', 'soulstream-lab', 'claude', NOW(), NOW())
       `);
       await context.sql(`
         INSERT INTO events (session_id, id, event_type, payload, created_at) VALUES
@@ -146,7 +146,7 @@ const MUTATIONS = [
       const sessionId = context.id("unregistered");
       await context.sql(`
         INSERT INTO sessions (session_id, status, node_id, session_type, created_at, updated_at)
-        VALUES ('${sessionId}', 'running', 'eias-lab', 'claude', NOW(), NOW())
+        VALUES ('${sessionId}', 'running', 'soulstream-lab', 'claude', NOW(), NOW())
       `);
       return { sessionId };
     },
@@ -166,7 +166,7 @@ const MUTATIONS = [
           execution_registration_id, execution_command_id,
           created_at, updated_at
         ) VALUES (
-          '${sessionId}', 'running', 'eias-lab', 'claude',
+          '${sessionId}', 'running', 'soulstream-lab', 'claude',
           'registration-${PREFIX}', 'command-${PREFIX}',
           NOW(), NOW()
         )
@@ -252,7 +252,7 @@ const MUTATIONS = [
           source_commit, prewarmed_at, activated_at, verification,
           registration_idempotency_key
         )
-        VALUES ('eias-lab',
+        VALUES ('soulstream-lab',
           'sha256-${PREFIX}-not-the-running-release', 'sha256-${PREFIX}-cohort',
           '${PREFIX}-commit', NOW(), NOW(), jsonb_build_object('host','verified','runner','verified','env','verified','executable','verified'), '${key}')
       `);

@@ -130,7 +130,7 @@ describe("UsageSummaryService", () => {
       mode: "pool",
       accounts: [account],
       pool,
-      scoped_pools: { fable: { ...pool, best_weekly_remaining_percent: 72 } },
+      scoped_pools: { mike: { ...pool, best_weekly_remaining_percent: 72 } },
     });
     const service = new UsageSummaryService({
       registry,
@@ -145,7 +145,7 @@ describe("UsageSummaryService", () => {
       mode: "pool",
       accounts: [account],
       pool,
-      scoped_pools: { fable: { ...pool, best_weekly_remaining_percent: 72 } },
+      scoped_pools: { mike: { ...pool, best_weekly_remaining_percent: 72 } },
     });
   });
 
@@ -205,13 +205,13 @@ describe("UsageSummaryService", () => {
       ...poolAccount(nullObservationId),
       usage: { five_hour: { used_percent: 20, resets_at: null }, seven_day: null, scoped: [] },
       observed_at: "2026-10-28T03:15:00.000Z",
-      blocked: { until: "2026-10-28T06:00:00.000Z", scope: "fable" as const },
+      blocked: { until: "2026-10-28T06:00:00.000Z", scope: "mike" as const },
     };
     const nullObservationPeerAccount = {
       ...poolAccount(nullObservationId),
       usage: { five_hour: { used_percent: 99, resets_at: null }, seven_day: null, scoped: [] },
       observed_at: null,
-      blocked: { until: "2026-10-28T08:00:00.000Z", scope: "fable" as const },
+      blocked: { until: "2026-10-28T08:00:00.000Z", scope: "mike" as const },
     };
     const registry = fakeRegistry(["pool-a", "pool-b", "legacy-node"]);
     registry.getConnectedNode("pool-a")!.capabilities = { claude_account_pool_v1: true };
@@ -276,7 +276,7 @@ describe("UsageSummaryService", () => {
       ]);
     expect(correlated.map((account) => account.id)).not.toContain(siblingOnlyAccount.id);
     expect(correlated[2]?.peer_blocks).toEqual([
-      { scope: "fable", until: "2026-10-28T08:00:00.000Z" },
+      { scope: "mike", until: "2026-10-28T08:00:00.000Z" },
     ]);
   });
 
@@ -342,7 +342,7 @@ describe("UsageSummaryService", () => {
     expect(correlated).toHaveLength(2);
   });
 
-  it("retains a later Fable peer block alongside an earlier all-scope local block", () => {
+  it("retains a later Mike peer block alongside an earlier all-scope local block", () => {
     const accountId = "11111111-1111-4111-8111-111111111111";
     const local = {
       ...poolAccount(accountId),
@@ -351,12 +351,12 @@ describe("UsageSummaryService", () => {
     const peer = {
       ...poolAccount(accountId),
       observed_at: null,
-      blocked: { scope: "fable" as const, until: "2026-10-28T07:00:00.000Z" },
+      blocked: { scope: "mike" as const, until: "2026-10-28T07:00:00.000Z" },
     };
 
     expect(mergeClaudePoolObservations([local], [[peer]])[0]).toMatchObject({
-      blocked: { scope: "fable", until: "2026-10-28T07:00:00.000Z" },
-      peer_blocks: [{ scope: "fable", until: "2026-10-28T07:00:00.000Z" }],
+      blocked: { scope: "mike", until: "2026-10-28T07:00:00.000Z" },
+      peer_blocks: [{ scope: "mike", until: "2026-10-28T07:00:00.000Z" }],
     });
   });
 
@@ -426,7 +426,7 @@ describe("UsageSummaryService", () => {
           mode: "pool",
           accounts: [poolAccount("account-a")],
           pool: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 84, best_weekly_resets_at: null, earliest_available_at: null },
-          scoped_pools: { fable: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 84, best_weekly_resets_at: null, earliest_available_at: null } },
+          scoped_pools: { mike: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 84, best_weekly_resets_at: null, earliest_available_at: null } },
         });
         return command.message.provider === "claude"
           ? providerSuccessResponse("claude", 16)
@@ -470,7 +470,7 @@ describe("UsageSummaryService", () => {
       mode: "pool",
       accounts: [poolAccount("account-a")],
       pool: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 84, best_weekly_resets_at: null, earliest_available_at: null },
-      scoped_pools: { fable: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 84, best_weekly_resets_at: null, earliest_available_at: null } },
+      scoped_pools: { mike: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 84, best_weekly_resets_at: null, earliest_available_at: null } },
     });
     const service = new UsageSummaryService({
       registry,
@@ -497,10 +497,10 @@ describe("UsageSummaryService", () => {
       quotas: [{
         source: null,
         purpose: "other",
-        id: "claude:weekly_scoped:fable",
-        label: "fable",
+        id: "claude:weekly_scoped:mike",
+        label: "mike",
         window: "weekly_scoped",
-        model: "fable",
+        model: "mike",
         remainingPercent: 84,
         resetAt: 1_753_100_000,
       }],
@@ -623,7 +623,7 @@ describe("UsageSummaryService", () => {
             claude: {
               weeklyRemainingPercent: 84,
               shortRemainingPercent: 70,
-              quotas: [{ model: "fable", remainingPercent: 84 }],
+              quotas: [{ model: "mike", remainingPercent: 84 }],
             },
             codex: { weeklyRemainingPercent: 20 },
           },
@@ -779,7 +779,7 @@ describe("UsageSummaryService", () => {
       .toBe("Usage summary collection failed for node node-a (claude: status error)");
     const availability = resolvePresetAvailability(
       "node-a",
-      { id: "claude-sonnet", label: "Sonnet", backend: "claude", available: true, usage_provider: "claude" },
+      { id: "claude-tango", label: "Sonnet", backend: "claude", available: true, usage_provider: "claude" },
       summary,
       now,
     );
@@ -864,7 +864,7 @@ describe("UsageSummaryService", () => {
         claude: {
           status: "auto",
           weeklyRemainingPercent: 84,
-          quotas: [expect.objectContaining({ id: "claude:weekly_scoped:fable", remainingPercent: 84 })],
+          quotas: [expect.objectContaining({ id: "claude:weekly_scoped:mike", remainingPercent: 84 })],
           stale: false,
           fetchedAt: "2026-07-20T10:00:00.000Z",
         },
@@ -962,7 +962,7 @@ describe("UsageSummaryService", () => {
     const registry = fakeRegistry(["go-node", "plain-node"]);
     registry.getConnectedNode("go-node")!.modelPresets = [
       {
-        id: "deepseek-flash-4.1",
+        id: "deepseek-uniform-4.1",
         label: "DeepSeek - Flash 4.1",
         backend: "claude",
         available: true,
@@ -1331,10 +1331,10 @@ function successResponse(
       generatedAt: "2026-07-20T09:59:59.000Z",
       providers: {
         claude: limits(claudeWeeklyUsedPercent, 30, [{
-          id: "claude:weekly_scoped:fable",
-          label: "fable",
+          id: "claude:weekly_scoped:mike",
+          label: "mike",
           window: "weekly_scoped",
-          model: "fable",
+          model: "mike",
           remainingPercent: 84,
           resetAt: 1_753_100_000,
         }]),

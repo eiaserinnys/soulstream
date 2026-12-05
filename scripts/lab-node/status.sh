@@ -51,22 +51,22 @@ if api_get_to_file /api/nodes "$nodes_file" 2>/dev/null; then
     const fs = require("node:fs");
     const body = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
     const count = Array.isArray(body.nodes)
-      ? body.nodes.filter((node) => node && node.nodeId === "eias-lab").length
+      ? body.nodes.filter((node) => node && node.nodeId === "soulstream-lab").length
       : 0;
     process.stdout.write(String(count));
   ' "$nodes_file")"
-  printf 'eias-lab registry count: %s\n' "$node_count"
+  printf 'soulstream-lab registry count: %s\n' "$node_count"
   [[ "$node_count" == "1" ]] || status=1
 else
-  printf 'eias-lab registry count: unavailable\n'
+  printf 'soulstream-lab registry count: unavailable\n'
   status=1
 fi
 
 if docker container inspect "$LAB_POSTGRES_CONTAINER" >/dev/null 2>&1 \
   && postgres_container_is_owned; then
   heartbeat_count="$(lab_psql -Atc \
-    "SELECT COUNT(*) FROM soulstream_node_heartbeats WHERE node_id = 'eias-lab'" 2>/dev/null || true)"
-  printf 'eias-lab heartbeat count: %s\n' "${heartbeat_count:-unavailable}"
+    "SELECT COUNT(*) FROM soulstream_node_heartbeats WHERE node_id = 'soulstream-lab'" 2>/dev/null || true)"
+  printf 'soulstream-lab heartbeat count: %s\n' "${heartbeat_count:-unavailable}"
   [[ "$heartbeat_count" == "1" ]] || status=1
 fi
 

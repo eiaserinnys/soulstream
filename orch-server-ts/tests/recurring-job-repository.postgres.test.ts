@@ -368,7 +368,7 @@ describe("SqlRecurringJobRepository PostgreSQL integration", () => {
         'shape job', 'shape prompt', ${harness.sql.json(scheduleExpressions)},
         ${scheduleKind}, ${runAt},
         ${eventTrigger == null ? null : harness.sql.json(eventTrigger as JsonLiteral)},
-        'Asia/Seoul', 'node-a', 'roselin', null, 'folder-a', TRUE, null, 1800, null,
+        'Asia/Seoul', 'node-a', 'agent-q', null, 'folder-a', TRUE, null, 1800, null,
         1, ${`${jobId}-key`}, 'owner@example.com', 'owner@example.com',
         '2026-09-20T00:00:00.000Z', '2026-09-20T00:00:00.000Z'
       )
@@ -565,7 +565,7 @@ function job(overrides: Partial<RecurringJob> = {}): RecurringJob {
     eventLastFiredAt: null,
     timezone: "Asia/Seoul",
     nodeId: "node-a",
-    agentId: "roselin",
+    agentId: "agent-q",
     modelPreset: null,
     modelPresetFallbacks: [],
 
@@ -598,7 +598,7 @@ function run(overrides: Partial<RecurringJobRun> = {}): RecurringJobRun {
       timezone: "Asia/Seoul",
       scheduleExpressions: ["0 9 * * 1-5"],
       nodeId: "node-a",
-      agentId: "roselin",
+      agentId: "agent-q",
       modelPreset: null,
 
       folderId: "folder-a",

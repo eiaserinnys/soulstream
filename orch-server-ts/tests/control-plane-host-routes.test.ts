@@ -741,7 +741,7 @@ describe("control-plane host routes", () => {
       user: "agent",
       caller_info: {
         source: "agent",
-        display_name: "로젤린",
+        display_name: "라온빈",
         mixedCaseProof: "preserved",
       },
       source: "session-a",

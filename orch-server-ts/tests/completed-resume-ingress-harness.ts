@@ -216,7 +216,7 @@ export async function observeCompletedResumeIngress(
     logger,
     persistence: persistence.persistence,
     agentRegistry: {
-      get: vi.fn(() => ({ id: "seosoyoung", backend: "claude" })),
+      get: vi.fn(() => ({ id: "agent-s", backend: "claude" })),
     } as never,
   });
   const route = new TaskInterventionRoute({
@@ -265,7 +265,7 @@ export async function observeCompletedResumeIngress(
   const registered = registry.registerNode({ ...registration, node_id: NODE_ID });
   const connectionId = registered.node.connectionId;
   const agentRegistry = {
-    get: vi.fn(() => ({ id: "seosoyoung", backend: "claude" })),
+    get: vi.fn(() => ({ id: "agent-s", backend: "claude" })),
     list: vi.fn(() => []),
   };
   const taskManager = {

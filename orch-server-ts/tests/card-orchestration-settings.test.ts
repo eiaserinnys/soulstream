@@ -13,9 +13,9 @@ const policy = {
   enabled: true,
   candidates: [
     {
-      agentId: "ariella-orchestrator",
-      nodeId: "eiaserinnys",
-      modelPreset: "claude-opus",
+      agentId: "agent-k-orchestrator",
+      nodeId: "node-m",
+      modelPreset: "claude-sigma",
       minimumRemainingPercent: 15,
     },
   ],

@@ -31,7 +31,7 @@ describe("durable card status reminders", () => {
     await dispatcher?.drain();
     await h.sql`TRUNCATE sessions,folder_operations,session_delivery_relation_consumptions RESTART IDENTITY CASCADE`;
     await h.sql`DELETE FROM cards`;
-    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status) VALUES ('root','node','roselin','running'),('child','node','roselin','running'),('grand','node','roselin','running')`;
+    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status) VALUES ('root','node','agent-q','running'),('child','node','agent-q','running'),('grand','node','agent-q','running')`;
     now = origin; warn.mockReset(); kick.mockClear(); messages.mockReset();
     messages.mockImplementation(async (sessionId, _text, _admission, delivery) => {
       expect(delivery).toMatchObject({ actorKind: "system", actorSessionId: null });
@@ -175,7 +175,7 @@ describe("durable card status reminders", () => {
   });
   it("uses the latest eligible unclaimed root and never wakes a same-card child", async () => {
     const id = await seed("review", "running");
-    await cards.patchCard({ ...human, cardId: id, assignee: { kind: "agent", agentId: "roselin" } });
+    await cards.patchCard({ ...human, cardId: id, assignee: { kind: "agent", agentId: "agent-q" } });
     await h.sql`UPDATE sessions SET card_id=${id} WHERE session_id IN ('root','child')`;
     await dispatcher.sessionEnded("child"); expect(messages).not.toHaveBeenCalled();
     await dispatcher.sessionEnded("root"); expect(messages.mock.calls[0]![0]).toBe("root"); await unchanged(id, "review");
@@ -335,7 +335,7 @@ describe("durable card status reminders", () => {
   it("blocks the card without report and sends the board notice when the woken owner stays silent", async () => {
     const changes: CardMutationChange[] = [];
     cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx }, undefined, change => changes.push(change));
-    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,metadata) VALUES ('pas','node','roselin','completed',${h.sql.json([{ type: "persistent_session", value: { enabled: true } }])})`;
+    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,metadata) VALUES ('pas','node','agent-q','completed',${h.sql.json([{ type: "persistent_session", value: { enabled: true } }])})`;
     const id = (await cards.createCard({ actorKind: "agent", actorSessionId: "pas", actorUserId: null, folderId: "f", title: "원문", request: "요청", assignee: { kind: "session", sessionId: "root" } })).operation.target_id;
     await h.sql`UPDATE cards SET status='running',status_changed_at=${new Date(now - 3600000)} WHERE id=${id}`;
     await receipt("root", "completed", 60000);

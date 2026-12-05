@@ -4,8 +4,8 @@ import { bootstrapDisplayName } from "../src/session/persistent_session_bootstra
 
 it.each([
   ["ソ・ソヨン(PAS)", "ソ・ソヨン"],
-  ["서소영 (PAS)", "서소영"],
-  ["Seo Soyoung (PAS)", "Seo Soyoung"],
+  ["새마음 (PAS)", "새마음"],
+  ["Sam Doe (PAS)", "Sam Doe"],
   ["(PAS)", "PAS"],
   ["ワークスペース", "ワークスペース"],
   [undefined, "PAS"],

@@ -14,7 +14,7 @@ describe("Jev session reranker", () => {
       context: "소울스트림은 사용자가 AI 에이전트와 진행한 작업 세션을 기록하는 시스템이다. 사용자가 예전에 진행한 세션을 다시 찾으려고 검색어를 입력했다. candidates는 후보 세션 카드다. title은 세션 제목, request는 첫 요청, summary는 진행 요약, date는 시작일, agent는 담당 에이전트다.",
       rule: "각 질문은 지정한 ref의 후보 세션이 검색어가 가리키는 작업이나 대화를 한 세션인지 묻는다.",
       query: "하니엘 계약 구조",
-      candidates: [{ ref: "c0", title: "제목", request: "첫 요청", summary: "요약", date: "2026-09-29", agent: "roselin" }],
+      candidates: [{ ref: "c0", title: "제목", request: "첫 요청", summary: "요약", date: "2026-09-29", agent: "agent-q" }],
     });
     expect(built.payload.questions).toEqual({
       c0: {
@@ -92,7 +92,7 @@ function candidate(sessionId: string, text = "요약"): JevSessionCandidate {
       request: "첫 요청",
       summary: text,
       date: "2026-09-29",
-      agent: "roselin",
+      agent: "agent-q",
     },
   };
 }

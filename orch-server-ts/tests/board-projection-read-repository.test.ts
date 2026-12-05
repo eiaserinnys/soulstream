@@ -53,7 +53,7 @@ describe("FolderContentRepository.listFolderItems", () => {
       session_caller_session_id: "parent",
       session_predecessor_session_id: null,
       session_node_id: "node-a",
-      session_agent_id: "roselin_codex",
+      session_agent_id: "agent-q_codex",
       session_last_event_id: 2,
       session_last_read_event_id: 1,
       session_last_user_preview: "최신 사용자 발화",
@@ -125,7 +125,7 @@ describe("FolderContentRepository.listFolderItems", () => {
         session: expect.objectContaining({
           agentSessionId: "session-1",
           lastUserMessagePreview: "최신 사용자 발화",
-          agentId: "roselin_codex",
+          agentId: "agent-q_codex",
           eventCount: 2,
         }),
       }),

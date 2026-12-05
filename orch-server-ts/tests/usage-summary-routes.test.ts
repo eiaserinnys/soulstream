@@ -27,7 +27,7 @@ describe("usage summary route", () => {
       generatedAt: "2026-07-20T10:00:01.000Z",
       collectedAt: "2026-07-20T10:00:00.000Z",
       nodes: [{
-        nodeId: "eiaserinnys",
+        nodeId: "node-m",
         fetchedAt: "2026-07-20T10:00:00.000Z",
         stale: false,
         staleSince: null,

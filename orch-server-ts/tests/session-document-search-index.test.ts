@@ -39,7 +39,7 @@ describe("session document search index", () => {
       last_assistant_text: null,
       summary: "요약 😀".repeat(80),
       created_at: "2026-09-28T16:00:00.000Z",
-      agent_id: "roselin",
+      agent_id: "agent-q",
     });
 
     expect(document.title).toBe("제목");
@@ -54,7 +54,7 @@ describe("session document search index", () => {
     expect("text" in document).toBe(false);
     expect(Array.from(document.card.summary ?? "")).toHaveLength(300);
     expect(document.card.date).toBe("2026-09-29");
-    expect(document.card.agent).toBe("roselin");
+    expect(document.card.agent).toBe("agent-q");
   });
 
   it("keeps the last assistant answer out of bigram text and the Jev card", () => {
@@ -377,7 +377,7 @@ function record(
     last_assistant_text,
     summary,
     created_at: "2026-09-29T00:00:00.000Z",
-    agent_id: "roselin",
+    agent_id: "agent-q",
   };
 }
 

@@ -38,7 +38,7 @@ function database(initial: { row?: Row; sessionPresets?: string[]; profilePreset
   return { sql: sql as never, state };
 }
 
-const agyPresets = ["gemini-4-neon", "gemini-4-carbon"];
+const agyPresets = ["gemini-4-papa", "gemini-4-lima"];
 
 describe("startup seed of the Antigravity switch", () => {
   it("starts off on an empty database", async () => {
@@ -54,8 +54,8 @@ describe("startup seed of the Antigravity switch", () => {
   });
 
   it.each([
-    ["a session", { sessionPresets: ["gemini-4-neon"] }],
-    ["an agent profile", { profilePresets: ["gemini-4-carbon"] }],
+    ["a session", { sessionPresets: ["gemini-4-papa"] }],
+    ["an agent profile", { profilePresets: ["gemini-4-lima"] }],
   ])("starts on when %s already uses an Antigravity preset", async (_name, existing) => {
     const db = database(existing);
     await seedAntigravityBackend(db.sql, agyPresets, vi.fn());
@@ -66,7 +66,7 @@ describe("startup seed of the Antigravity switch", () => {
   });
 
   it("leaves an existing row alone", async () => {
-    const db = database({ row: { value: { enabled: false }, version: 4 }, sessionPresets: ["gemini-4-neon"] });
+    const db = database({ row: { value: { enabled: false }, version: 4 }, sessionPresets: ["gemini-4-papa"] });
     const info = vi.fn();
     await seedAntigravityBackend(db.sql, agyPresets, info);
     expect(db.state.row).toEqual({ value: { enabled: false }, version: 4 });

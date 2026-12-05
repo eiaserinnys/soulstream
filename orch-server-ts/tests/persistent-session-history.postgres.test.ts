@@ -66,7 +66,7 @@ describePostgres("persistent session history event query", () => {
       input_id: "canonical-before-period", text: "중복 재표현", caller_info: { source: "agent" },
     } });
     await seedEvent({ sessionId, id: 7, type: "intervention_sent", at: "2026-10-04T15:03:00Z", payload: {
-      input_id: "agent-only", text: "개입", caller_info: { source: "agent", agent_id: "seosoyoung" }, purpose: "cache_keepalive",
+      input_id: "agent-only", text: "개입", caller_info: { source: "agent", agent_id: "agent-s" }, purpose: "cache_keepalive",
     } });
     await seedEvent({ sessionId, id: 8, type: "user_message", at: "2026-10-04T15:04:00Z", payload: {
       input_id: "human-2", text: "same final", caller_info: { source: "api" },
@@ -78,8 +78,8 @@ describePostgres("persistent session history event query", () => {
       source: "completion_notifier", delivery_id: "delivery-1", delivery_intent: "completion_notification", text: "완료",
     } });
     await seedEvent({ sessionId, id: 11, type: "generation_started", at: "2026-10-04T15:07:00Z", payload: {
-      generation: 3, reason: "model_change", previous: { model_preset: "claude-opus", backend: "claude", model: "opus-4" },
-      current: { model_preset: "codex-6.1-sol", backend: "codex", model: "gpt-6-sol" }, context_reset: true,
+      generation: 3, reason: "model_change", previous: { model_preset: "claude-sigma", backend: "claude", model: "opus-4" },
+      current: { model_preset: "codex-6.1-quebec", backend: "codex", model: "gpt-6-sol" }, context_reset: true,
     } });
     await seedEvent({ sessionId, id: 12, type: "assistant_message", at: "2026-10-04T15:08:00Z", payload: { content: "새 세대 답변" } });
     await seedEvent({ sessionId, id: 13, type: "user_message", at: "2026-10-05T15:00:00Z", payload: { text: "끝 제외" } });

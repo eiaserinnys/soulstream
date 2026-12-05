@@ -58,7 +58,7 @@ describe("orch-server-ts config scaffold", () => {
   it("maps the supported environment surface and tracks the ignored folder setting", async () => {
     const config = loadOrchServerEnvironment({
       NODE_NAME: "orch-primary",
-      DEFAULT_EXECUTION_NODE_ID: "eias-linegames",
+      DEFAULT_EXECUTION_NODE_ID: "node-k",
       SOULSTREAM_PUBLIC_URL: "https://dashboard.example.test",
       HOST: "127.0.0.1",
       PORT: "5300",
@@ -90,7 +90,7 @@ describe("orch-server-ts config scaffold", () => {
       CLAUDE_OAUTH_CALLBACK_URL: "https://example.com/claude/callback",
       TURN_SUMMARY_OPENAI_KEY: "turn-summary-key",
       USAGE_SUMMARY_SHARED_ACCOUNTS:
-        "claude:eias-linegames-wsl,eiaserinnys;codex:eias-linegames,eias-linegames-wsl,eiaserinnys",
+        "claude:node-k-wsl,node-m;codex:node-k,node-k-wsl,node-m",
       SOUL_RUNNER_PROCESS_ENABLED: "true",
       SOUL_RUNNER_LEASE_TIMEOUT_MS: "120000",
     });
@@ -101,7 +101,7 @@ describe("orch-server-ts config scaffold", () => {
       mcp_external_ingress_bearer_token: undefined, mcp_external_events_state_file: undefined,
       mcp_allowed_hosts: ["localhost", "127.0.0.1"],
       node_name: "orch-primary",
-      default_execution_node_id: "eias-linegames",
+      default_execution_node_id: "node-k",
       default_pas_agent_id: "claude-default", persistent_session_bootstrap: false,
       host: "127.0.0.1",
       port: 5300,
@@ -138,11 +138,11 @@ describe("orch-server-ts config scaffold", () => {
       usage_summary_shared_accounts: [
         {
           provider: "claude",
-          nodeIds: ["eias-linegames-wsl", "eiaserinnys"],
+          nodeIds: ["node-k-wsl", "node-m"],
         },
         {
           provider: "codex",
-          nodeIds: ["eias-linegames", "eias-linegames-wsl", "eiaserinnys"],
+          nodeIds: ["node-k", "node-k-wsl", "node-m"],
         },
       ],
       soul_runner_process_enabled: true,

@@ -331,9 +331,9 @@ describe("orch PageRepository", () => {
           position_key: "a",
           properties: {
             scope: "run",
-            agentId: "roselin",
+            agentId: "agent-q",
             nodeId: "node-a",
-            modelPreset: "claude-fable",
+            modelPreset: "claude-mike",
           },
         }];
       }
@@ -350,9 +350,9 @@ describe("orch PageRepository", () => {
     });
 
     await expect(repository.resolvePageSessionDefaults("work-page")).resolves.toEqual({
-      agentId: "roselin",
+      agentId: "agent-q",
       nodeId: "node-a",
-      modelPreset: "claude-fable",
+      modelPreset: "claude-mike",
       sourcePageId: "project-page",
       sourceBlockId: "defaults-parent",
     });

@@ -110,7 +110,7 @@ describe("legacy card attachment references against PostgreSQL", () => {
     await prepareCardWorkSchema(h);
     await h.sql`INSERT INTO folders(id,name) VALUES (${folderId},'레거시 첨부')`;
     await h.sql`INSERT INTO sessions(session_id,folder_id,status,agent_id,node_id,model_preset)
-      VALUES ('legacy-session',${folderId},'running','roselin','eiaserinnys','codex-6-luna')`;
+      VALUES ('legacy-session',${folderId},'running','agent-q','node-m','codex-6-oscar')`;
     sql = createFolderContentSqlAdapter(h.liveSql);
     const db = {
       appendEventTx: async (tx: RepositorySql, p: {

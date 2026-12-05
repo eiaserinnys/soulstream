@@ -32,11 +32,11 @@ function createProvider(overrides: Partial<NodeAgentProfileProvider> = {}) {
           name: "Alpha",
           portrait_url: "/api/agents/agent-a/portrait",
           max_turns: 8,
-          default_preset: "claude-opus",
+          default_preset: "claude-sigma",
           aliases: [
             {
               id: "alpha-opus",
-              default_preset: "claude-opus",
+              default_preset: "claude-sigma",
             },
           ],
         },
@@ -144,7 +144,7 @@ describe("node agent/profile route harness", () => {
           portraitUrl: `/api/agent-portraits/agent-a?v=${"a".repeat(64)}`,
           max_turns: 8,
           backend: "claude",
-          default_preset: "claude-opus",
+          default_preset: "claude-sigma",
           source: "yaml",
         },
         {
@@ -184,8 +184,8 @@ describe("node agent/profile route harness", () => {
               ? undefined
               : [
                   {
-                    id: "claude-fable",
-                    label: "Claude - Fable",
+                    id: "claude-mike",
+                    label: "Claude - Mike",
                     backend: "claude",
                     available: true,
                     reason: "quota_exhausted",
@@ -216,8 +216,8 @@ describe("node agent/profile route harness", () => {
     expect(response.json()).toEqual({
       model_presets: [
         {
-          id: "claude-fable",
-          label: "Claude - Fable",
+          id: "claude-mike",
+          label: "Claude - Mike",
           backend: "claude",
           available: true,
           reason: "quota_exhausted",
@@ -284,7 +284,7 @@ describe("node agent/profile route harness", () => {
       session: {
         source: "browser",
         folder_id: "folder-a",
-        agent: "seosoyoung",
+        agent: "agent-s",
       },
     };
 

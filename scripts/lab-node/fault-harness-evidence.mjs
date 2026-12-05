@@ -265,7 +265,7 @@ async function sampleInvariantsImpl(runtime, since) {
         SELECT row_to_json(receipt) FROM (
           SELECT manifest_id, release_cohort_id, source_commit
           FROM node_release_activation_receipts
-          WHERE node_id = 'eias-lab'
+          WHERE node_id = 'soulstream-lab'
           ORDER BY activation_generation DESC LIMIT 1
         ) AS receipt
       )

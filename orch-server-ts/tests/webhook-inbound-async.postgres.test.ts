@@ -158,8 +158,8 @@ describe("inbound admission answers before the session delivery", () => {
     `;
     await db.sql`
       INSERT INTO sessions (session_id, display_name, agent_id, status)
-      VALUES (${TARGET_SESSION}, '비동기 대상', 'roselin', 'running'),
-             (${OTHER_SESSION}, '다른 대상', 'roselin', 'running')
+      VALUES (${TARGET_SESSION}, '비동기 대상', 'agent-q', 'running'),
+             (${OTHER_SESSION}, '다른 대상', 'agent-q', 'running')
     `;
   });
 

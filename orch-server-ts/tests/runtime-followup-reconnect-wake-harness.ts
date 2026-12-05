@@ -444,7 +444,7 @@ function makeTask(): RuntimeTask {
     agentSessionId: SESSION_ID,
     prompt: "foreground turn with runtime background tasks",
     status: "running",
-    profileId: "roselin",
+    profileId: "agent-q",
     createdAt: new Date("2026-08-28T10:00:00.000Z"),
     lastEventId: 9000,
     lastReadEventId: 9000,

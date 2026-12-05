@@ -36,7 +36,7 @@ describe("card comments HTTP, storage, and delivery", () => {
     dispatcher = new CardDispatcher({ defaultNodeId:()=>"node-a", deliveryExists: async () => false, abandonDelivery: async () => {},
       repository: new CardDispatchRepository(async () => sql),
       cards: async () => cards,
-      resolveTarget: () => ({ nodeId: "eiaserinnys", agentId: "roselin", modelPreset: null, available: true, reason: null }),
+      resolveTarget: () => ({ nodeId: "node-m", agentId: "agent-q", modelPreset: null, available: true, reason: null }),
       launch: async () => {},
       sendMessage: messages,
       notify,

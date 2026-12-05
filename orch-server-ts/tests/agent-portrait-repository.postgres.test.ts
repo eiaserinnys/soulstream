@@ -38,7 +38,7 @@ describePostgres("central agent portrait store (PostgreSQL)", () => {
   it("moves agent_profiles portrait bytes once and leaves existing rows alone", async () => {
     await harness.sql`
       INSERT INTO agent_profiles (agent_id, name, portrait_blob, portrait_mime, portrait_sha256)
-      VALUES ('roselin', 'r', ${png}, 'image/png', ${sha}),
+      VALUES ('agent-q', 'r', ${png}, 'image/png', ${sha}),
              ('keke', 'k', ${png}, 'image/png', ${sha}),
              ('remiel', 'm', NULL, NULL, NULL)`;
     await harness.sql`
@@ -47,38 +47,38 @@ describePostgres("central agent portrait store (PostgreSQL)", () => {
     const first = create();
     await first.ready();
 
-    expect(first.summary("roselin")).toMatchObject({ sha256: sha, byteSize: png.length });
+    expect(first.summary("agent-q")).toMatchObject({ sha256: sha, byteSize: png.length });
     expect(first.summary("keke")).toBeNull();
     expect(first.hasRecord("keke")).toBe(true);
     expect(first.hasRecord("remiel")).toBe(false);
     const rows = await harness.sql`SELECT agent_id, source FROM agent_portraits ORDER BY agent_id`;
-    expect(rows.map((row) => [row.agent_id, row.source])).toEqual([["keke", "upload"], ["roselin", "profile"]]);
+    expect(rows.map((row) => [row.agent_id, row.source])).toEqual([["agent-q", "profile"], ["keke", "upload"]]);
 
     const second = create();
     await second.ready();
     const again = await harness.sql`SELECT count(*)::int AS count FROM agent_portraits`;
     expect(again[0]?.count).toBe(2);
-    expect((await second.get("roselin"))?.body.equals(png)).toBe(true);
+    expect((await second.get("agent-q"))?.body.equals(png)).toBe(true);
   });
 
   it("seeds only when no row exists, and upload overwrites a deletion marker", async () => {
     const store = create();
     await store.ready();
 
-    expect(await store.seedFromNode(write("blossom"))).toBe(true);
-    expect(await store.seedFromNode(write("blossom", Buffer.concat([png, Buffer.from("2")])))).toBe(false);
-    expect((await store.get("blossom"))?.byteSize).toBe(png.length);
+    expect(await store.seedFromNode(write("agent-l"))).toBe(true);
+    expect(await store.seedFromNode(write("agent-l", Buffer.concat([png, Buffer.from("2")])))).toBe(false);
+    expect((await store.get("agent-l"))?.byteSize).toBe(png.length);
 
-    await store.remove("blossom");
-    expect(store.summary("blossom")).toBeNull();
-    expect(await store.seedFromNode(write("blossom"))).toBe(false);
-    const marker = await harness.sql`SELECT portrait_blob IS NULL AS empty, byte_size FROM agent_portraits WHERE agent_id = 'blossom'`;
+    await store.remove("agent-l");
+    expect(store.summary("agent-l")).toBeNull();
+    expect(await store.seedFromNode(write("agent-l"))).toBe(false);
+    const marker = await harness.sql`SELECT portrait_blob IS NULL AS empty, byte_size FROM agent_portraits WHERE agent_id = 'agent-l'`;
     expect(marker[0]).toMatchObject({ empty: true, byte_size: null });
 
-    await store.put(write("blossom"));
-    expect(store.summary("blossom")).toMatchObject({ byteSize: png.length });
+    await store.put(write("agent-l"));
+    expect(store.summary("agent-l")).toMatchObject({ byteSize: png.length });
     const reloaded = create();
     await reloaded.ready();
-    expect(reloaded.list().map((entry) => entry.agentId)).toEqual(["blossom"]);
+    expect(reloaded.list().map((entry) => entry.agentId)).toEqual(["agent-l"]);
   });
 });

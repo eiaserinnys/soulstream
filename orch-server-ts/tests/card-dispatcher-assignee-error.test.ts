@@ -5,7 +5,7 @@ const SESSION_ID = "session-1";
 const CARD_ID = "card-1";
 const pendingFallback = [{ type: "persistent_generation", value: { number: 1, pending: {
   number: 2, reason: "session_model_fallback", requested_at: "2026-11-10T00:00:00.000Z",
-  target_model_preset: "codex-6.1-sol", reset_context: false, keep_instructions: true,
+  target_model_preset: "codex-6.1-quebec", reset_context: false, keep_instructions: true,
 } } }];
 
 type Options = {

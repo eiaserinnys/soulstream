@@ -23,13 +23,13 @@ describe("single card ownership", () => {
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
     await h.sql`INSERT INTO folders(id,name) VALUES ('f','폴더'),('g','다른 폴더')`;
     await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,model_preset,status,execution_registration_id,execution_command_id)
-      VALUES ('owner','node','roselin','sol','running','reg','cmd'),('peer','node','roselin','sol','running','reg2','cmd2'),('wrong','node','other','luna','running','reg3','cmd3')`;
+      VALUES ('owner','node','agent-q','sol','running','reg','cmd'),('peer','node','agent-q','sol','running','reg2','cmd2'),('wrong','node','other','luna','running','reg3','cmd3')`;
     cards = new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql), { appendEventTx: appendCardEventTx });
   }, 60000);
   beforeEach(async () => { await h.sql`DELETE FROM folder_operations`; await h.sql`DELETE FROM cards`; await h.sql`DELETE FROM events`; await h.sql`UPDATE sessions SET card_id=NULL,caller_session_id=NULL`; });
   afterAll(async () => h?.cleanup());
   const actor = (id = "owner") => ({ actorKind: "agent" as const, actorSessionId: id });
-  async function make(assignee: Parameters<typeof cards.createCard>[0]["assignee"] = { kind: "agent", agentId: "roselin" }) {
+  async function make(assignee: Parameters<typeof cards.createCard>[0]["assignee"] = { kind: "agent", agentId: "agent-q" }) {
     return (await cards.createCard({ ...human, folderId: "f", title: "요청", request: "원문", assignee })).operation.target_id;
   }
   it.each(["status", "work", "reply"])("claims an agent-owned card atomically during %s", async method => {
@@ -83,7 +83,7 @@ describe("single card ownership", () => {
     for (let i = 0; i < 2; i++) expect((await cardHandlers.create_card(options, parsed, context)).isError).not.toBe(true);
     const rows = await h.sql`SELECT * FROM cards`;
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ assignee_kind: "agent", assignee_agent_id: "roselin", assignee_session_id: null, node_id: "node", model_preset: "sol", brief: "인계 내용", status: "queued" });
+    expect(rows[0]).toMatchObject({ assignee_kind: "agent", assignee_agent_id: "agent-q", assignee_session_id: null, node_id: "node", model_preset: "sol", brief: "인계 내용", status: "queued" });
     const explicit = await cards.createCard({ ...actor(), folderId: "f", title: "명시", request: "", assignee: null });
     expect((await cards.getCard(explicit.operation.target_id))!.card).toMatchObject({ assignee_kind: null, node_id: null, model_preset: null });
   });

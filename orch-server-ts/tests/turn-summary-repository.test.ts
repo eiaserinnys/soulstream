@@ -14,7 +14,7 @@ describe("TurnSummaryRepository", () => {
     const { repository, calls } = repositoryWithResponses([
       [{
         folder_id: "folder-a",
-        model_preset: "claude-opus",
+        model_preset: "claude-sigma",
         metadata: [{ type: "caller_info", value: { source: "browser" } }],
       }],
       [
@@ -27,7 +27,7 @@ describe("TurnSummaryRepository", () => {
     await expect(repository.loadTurn("session-a", 20)).resolves.toEqual({
       sessionId: "session-a",
       folderId: "folder-a",
-      modelPreset: "claude-opus",
+      modelPreset: "claude-sigma",
       metadata: [{ type: "caller_info", value: { source: "browser" } }],
       turnStartEventId: 10,
       finalResponseEventId: 19,
@@ -80,8 +80,8 @@ describe("TurnSummaryRepository", () => {
         row(1226, "complete", {}),
       ],
       [{
-        agent_id: "roselin",
-        node_id: "eiaserinnys",
+        agent_id: "agent-q",
+        node_id: "node-m",
       }],
       [{
         id: 1291,
@@ -89,8 +89,8 @@ describe("TurnSummaryRepository", () => {
         payload: { status: "completed" },
       }],
     ], ({ agentId, nodeId }) =>
-      agentId === "roselin" && nodeId === "eiaserinnys"
-        ? "로젤린"
+      agentId === "agent-q" && nodeId === "node-m"
+        ? "라온빈"
         : undefined
     );
 
@@ -99,7 +99,7 @@ describe("TurnSummaryRepository", () => {
         speaker: {
           kind: "delegated_session",
           childSessionId: "6c958db1-f792-445e-b355-6c5537b0c5c1",
-          agentName: "로젤린",
+          agentName: "라온빈",
         },
         startEvidence: {
           kind: "completion_notification",
@@ -141,7 +141,7 @@ describe("TurnSummaryRepository", () => {
         row(1730, "assistant_message", { content: "현재 완료" }),
         row(1740, "complete", {}),
       ],
-      [{ agent_id: "roselin", node_id: "eiaserinnys" }],
+      [{ agent_id: "agent-q", node_id: "node-m" }],
       [
         row(381, "session_ended", { status: "completed" }),
         row(1203, "session_ended", { status: "completed" }),
@@ -184,7 +184,7 @@ describe("TurnSummaryRepository", () => {
         row(21, "assistant_message", { content: "현재 처리" }),
         row(22, "complete", {}),
       ],
-      [{ agent_id: "roselin", node_id: "eiaserinnys" }],
+      [{ agent_id: "agent-q", node_id: "node-m" }],
       [row(1038, "session_ended", { status: "completed" })],
     ]);
 

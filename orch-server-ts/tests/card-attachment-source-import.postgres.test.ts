@@ -12,7 +12,7 @@ import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page
 const OWNER = "card-owner@example.test";
 const SOURCE_NODE = "sourceA";
 const TARGET_NODE = "targetB";
-const REMOTE_IMAGE = "D:\\haniel-root\\workspace\\.local\\tmp\\cardq\\mock.png";
+const REMOTE_IMAGE = "D:\\service-root\\workspace\\.local\\tmp\\cardq\\mock.png";
 const REMOTE_BYTES = Buffer.from("png-bytes");
 
 describe("card attachment source import", () => {

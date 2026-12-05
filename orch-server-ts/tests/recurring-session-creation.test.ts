@@ -17,7 +17,7 @@ describe("recurring session creation", () => {
   it.each(["preset-b", "preset-a"])("sends the ordered policy when the selected preset is %s", async (chosen) => {
     const requireAvailable = vi.fn();
     const chooseUsablePreset = vi.fn(() => chosen);
-    const selectNodeForCreate = vi.fn(() => ({ node: { nodeId: "node-a" }, profileId: "roselin", modelPresetId: "preset-a" }));
+    const selectNodeForCreate = vi.fn(() => ({ node: { nodeId: "node-a" }, profileId: "agent-q", modelPresetId: "preset-a" }));
     const createSession = vi.fn((payload: any, options: any) => {
       options.beforeCreateCommand({ node: { nodeId: "node-a" }, modelPresetId: payload.model_preset });
       return { node: { nodeId: "node-a" }, command: payload, modelPresetId: payload.model_preset };
@@ -38,7 +38,7 @@ describe("recurring session creation", () => {
     const chooseUsablePreset = vi.fn();
     const createSession = vi.fn((_payload: unknown) => ({ node: { nodeId: "node-a" }, command: {}, modelPresetId: undefined }));
     await createRecurringSession({
-      router: { selectNodeForCreate: () => ({ node: { nodeId: "node-a" }, profileId: "roselin" }), createSession, waitForCreatedSession: async () => true } as unknown as SessionCommandRouter,
+      router: { selectNodeForCreate: () => ({ node: { nodeId: "node-a" }, profileId: "agent-q" }), createSession, waitForCreatedSession: async () => true } as unknown as SessionCommandRouter,
       bridge: { sendPendingCommand: async () => ({ type: "session_created", agentSessionId: sessionId }) } as unknown as SessionCommandTransportBridge,
       modelPresetAvailability: { chooseUsablePreset, requireAvailable: vi.fn() },
     }, { ...input(), modelPreset: null, modelPresetFallbacks: ["preset-b"] });
@@ -101,7 +101,7 @@ describe("recurring session creation", () => {
       type: "create_session",
       agentSessionId: sessionId,
       nodeId: "node-a",
-      profile: "roselin",
+      profile: "agent-q",
       cardId: "card-1",
     }), expect.any(Object));
     expect(createSession.mock.calls[0]![0]).not.toHaveProperty("initial_model_preset");
@@ -259,7 +259,7 @@ function input() {
     sessionId,
     prompt: "Run the durable recurring job.",
     nodeId: "node-a",
-    agentId: "roselin",
+    agentId: "agent-q",
     modelPreset: "preset-a",
     folderId: "folder-a",
     container: { kind: "folder" as const, id: "folder-a" },

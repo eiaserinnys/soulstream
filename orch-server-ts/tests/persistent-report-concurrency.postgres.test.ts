@@ -60,7 +60,7 @@ describe("PAS report commit and lock ordering on production schema", () => {
   async function world(id: string, publish: PublishPersistentReports) {
     await sql`INSERT INTO folders(id,name) VALUES(${id},'보고 실행 계약')`;
     await sql`INSERT INTO sessions(session_id,folder_id,node_id,agent_id,status,metadata)
-      VALUES(${id},${id},'test-node','roselin','running',${sql.json([{type:"persistent_session",value:{enabled:true}}])})`;
+      VALUES(${id},${id},'test-node','agent-q','running',${sql.json([{type:"persistent_session",value:{enabled:true}}])})`;
     const cards = new CardControlPlaneService(adapted, audit, undefined, undefined, publish);
     const created = await cards.createCard({
       ...human, folderId: id, title: "묶인 카드", request: "",

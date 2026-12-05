@@ -17,7 +17,7 @@ it("remote delegation keeps actual agent labels and user_id while verifying huma
     findExternalAgent: async id => id === "dot-agent" ? { id, ownerEmail } : null });
   const create = vi.spyOn(sessionRoutes, "executeCreateSessionRoute").mockResolvedValue({ status: 201, body: {} });
   const options = { resolveSessionOwner, cluster: { sessions: {}, logger: { warn: vi.fn() } } } as unknown as McpHostOptions;
-  const sender = { source: "agent", agent_id: "roselin", user_id: "roselin", agent_name: "로젤린", display_name: "로젤린",
+  const sender = { source: "agent", agent_id: "agent-q", user_id: "agent-q", agent_name: "라온빈", display_name: "라온빈",
     avatar_url: "/portrait", agent_node: "node", email: "untrusted@example.test" };
   for (const callerSessionId of ["child", "dotChild", "unknown"]) {
     const result = await executeMcpTool(options, "create_remote_agent_session", { prompt: "delegate", node_id: "node", folder_id: "folder" },
@@ -31,7 +31,7 @@ it("remote delegation keeps actual agent labels and user_id while verifying huma
     if (callerSessionId === "dotChild") expect(body.caller_info.external_agent_id).toBe("dot-agent");
     rows[`new-${callerSessionId}`] = { caller_session_id: callerSessionId, metadata: [{ type: "caller_info", value: body.caller_info }] };
     if (callerSessionId !== "unknown") expect(await resolveSessionOwner(`new-${callerSessionId}`)).toMatchObject({ ownerEmail,
-      callerInfo: { source: "agent", user_id: "roselin", agent_id: "roselin" } });
+      callerInfo: { source: "agent", user_id: "agent-q", agent_id: "agent-q" } });
     else expect(await resolveSessionOwner(`new-${callerSessionId}`)).toBeNull();
   }
 });

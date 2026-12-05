@@ -14,7 +14,7 @@ import {
 const USAGE_BODY = {
   five_hour: { utilization: 12.5, resets_at: "2026-11-19T05:00:00.000Z" },
   seven_day: { utilization: 47, resets_at: "2026-11-25T03:00:00.000Z" },
-  limits: [{ kind: "weekly_scoped", scope: { model: { display_name: "Fable" } }, percent: 8 }],
+  limits: [{ kind: "weekly_scoped", scope: { model: { display_name: "Mike" } }, percent: 8 }],
 };
 
 type RefreshAccountFake = (

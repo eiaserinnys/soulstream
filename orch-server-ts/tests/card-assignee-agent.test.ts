@@ -13,10 +13,10 @@ afterEach(async () => { await Promise.all(apps.splice(0).map((app) => app.close(
 const node = {
   nodeId: "node-1",
   agents: [{
-    id: "roselin",
-    name: "로젤린",
+    id: "agent-q",
+    name: "라온빈",
     backend: "claude",
-    portrait_url: "https://example.test/roselin.png",
+    portrait_url: "https://example.test/agent-q.png",
   }],
   modelPresets: [{ id: "opus", label: "Opus 4.6", backend: "anthropic" }],
 };
@@ -83,7 +83,7 @@ const sessionCard = cardRow({
 const agentCard = cardRow({
   id: "card-agent",
   assignee_kind: "agent",
-  assignee_agent_id: "roselin",
+  assignee_agent_id: "agent-q",
   node_id: "node-1",
   model_preset: "opus",
 });
@@ -94,7 +94,7 @@ const sessionRow = {
   card_id: "card-session",
   display_name: "담당 세션",
   node_id: "node-1",
-  agent_id: "roselin",
+  agent_id: "agent-q",
   status: "running",
   created_at: createdAt,
   caller_session_id: null,
@@ -104,14 +104,14 @@ const sessionRow = {
 function setup(rows?: Record<string, unknown>[], descendants: Record<string, unknown>[] = []) {
   const loadSessions = vi.fn(async (sessionIds: readonly string[]) =>
     rows ?? (sessionIds.includes("session-1")
-      ? [{ session_id: "session-1", node_id: "node-1", agent_id: "roselin", model_preset: "opus" }]
+      ? [{ session_id: "session-1", node_id: "node-1", agent_id: "agent-q", model_preset: "opus" }]
       : []));
   const enricher = createCardAssigneeAgentEnricher({
     loadSessions,
     serializeSessions: (rows) => rows.map((row) => serializeSessionRow(row, {
       registry,
       agentProfiles: [],
-      agentPortraitUrl: (agentId) => agentId === "roselin" ? `/api/agent-portraits/roselin?v=${"e".repeat(64)}` : "",
+      agentPortraitUrl: (agentId) => agentId === "agent-q" ? `/api/agent-portraits/agent-q?v=${"e".repeat(64)}` : "",
     })),
   });
   const detail = {
@@ -144,7 +144,7 @@ function setup(rows?: Record<string, unknown>[], descendants: Record<string, unk
 describe("card assignee agent display", () => {
   it("includes cached or stored last activity on linked and descendant sessions", async () => {
     const stored = { type: "assistant_message", preview: `  마지막\n  글 ${"가".repeat(170)}`, timestamp: "2026-11-19T00:00:00.000Z" };
-    const row = (session_id: string, last_message: unknown) => ({ session_id, node_id: "node-1", agent_id: "roselin", last_message });
+    const row = (session_id: string, last_message: unknown) => ({ session_id, node_id: "node-1", agent_id: "agent-q", last_message });
     const { app, service } = setup([
       row("session-1", stored), row("cached", stored), row("empty", null), row("child", stored),
     ], [{ ...sessionRow, session_id: "child", card_id: null, caller_session_id: "session-1" }]);
@@ -175,18 +175,18 @@ describe("card assignee agent display", () => {
     const cards = response.json().cards as Array<Record<string, unknown>>;
     const byId = new Map(cards.map((card) => [card.id, card]));
     expect(byId.get("card-session")?.assigneeAgent).toEqual({
-      agentId: "roselin",
+      agentId: "agent-q",
       nodeId: "node-1",
-      agentName: "로젤린",
-      portraitUrl: `/api/agent-portraits/roselin?v=${"e".repeat(64)}`,
+      agentName: "라온빈",
+      portraitUrl: `/api/agent-portraits/agent-q?v=${"e".repeat(64)}`,
       modelPreset: "opus",
       modelLabel: "Opus 4.6",
     });
     expect(byId.get("card-agent")?.assigneeAgent).toEqual({
-      agentId: "roselin",
+      agentId: "agent-q",
       nodeId: "node-1",
-      agentName: "로젤린",
-      portraitUrl: `/api/agent-portraits/roselin?v=${"e".repeat(64)}`,
+      agentName: "라온빈",
+      portraitUrl: `/api/agent-portraits/agent-q?v=${"e".repeat(64)}`,
       modelPreset: "opus",
       modelLabel: "Opus 4.6",
     });
@@ -204,17 +204,17 @@ describe("card assignee agent display", () => {
       sessions: Array<Record<string, unknown>>;
     };
     expect(body.card.assigneeAgent).toEqual({
-      agentId: "roselin",
+      agentId: "agent-q",
       nodeId: "node-1",
-      agentName: "로젤린",
-      portraitUrl: `/api/agent-portraits/roselin?v=${"e".repeat(64)}`,
+      agentName: "라온빈",
+      portraitUrl: `/api/agent-portraits/agent-q?v=${"e".repeat(64)}`,
       modelPreset: "opus",
       modelLabel: "Opus 4.6",
     });
     expect(body.sessions[0]).toMatchObject({
       sessionId: "session-1",
-      agentName: "로젤린",
-      agentPortraitUrl: `/api/agent-portraits/roselin?v=${"e".repeat(64)}`,
+      agentName: "라온빈",
+      agentPortraitUrl: `/api/agent-portraits/agent-q?v=${"e".repeat(64)}`,
       modelPreset: "opus",
       modelLabel: "Opus 4.6",
       backend: "anthropic",

@@ -1332,7 +1332,7 @@ const SCENARIOS = {
         "F7 dead letter had no reason",
       );
     } finally {
-      await runtime.updateSessionNode(parentId, "eias-lab");
+      await runtime.updateSessionNode(parentId, "soulstream-lab");
       try { await runtime.assertReady(); } catch { await runtime.startStack(); }
     }
     const controlChildId = await runtime.createSession(`Reply with exactly F7_CONTROL_CHILD_${seed}.`, {

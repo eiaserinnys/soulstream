@@ -1,6 +1,6 @@
 export const RUNTIME_FOLLOWUP_SESSION_ID =
   "eb6b0000-0000-4000-8000-000000000001";
-export const RUNTIME_FOLLOWUP_NODE_ID = "eiaserinnys-fixture";
+export const RUNTIME_FOLLOWUP_NODE_ID = "node-m-fixture";
 
 export const RECONNECT_PENDING_DELIVERY_IDS = [
   "51700000-0000-4000-8000-000000000001",
@@ -136,7 +136,7 @@ export function runtimeFollowupSessionSnapshot(): Record<string, unknown> {
     node_id: RUNTIME_FOLLOWUP_NODE_ID,
     nodeId: RUNTIME_FOLLOWUP_NODE_ID,
     status: "running",
-    agent_id: "roselin",
+    agent_id: "agent-q",
     display_name: "runtime follow-up reconnect fixture",
     created_at: new Date("2026-08-28T10:00:00.000Z"),
     updated_at: new Date("2026-08-28T10:05:00.000Z"),

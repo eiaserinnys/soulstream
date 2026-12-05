@@ -47,8 +47,8 @@ describe("durable session owner", () => {
     });
   });
   it("keeps actual agent identity while attaching verified human and external ownership", async () => {
-    const sender = { source: "agent", agent_id: "roselin", user_id: "roselin", agent_name: "로젤린",
-      display_name: "로젤린", avatar_url: "/portrait", agent_node: "node", email: "unverified" };
+    const sender = { source: "agent", agent_id: "agent-q", user_id: "agent-q", agent_name: "라온빈",
+      display_name: "라온빈", avatar_url: "/portrait", agent_node: "node", email: "unverified" };
     const owner = { ownerEmail: user.email, callerInfo: { source: "browser", email: user.email } };
     expect(withVerifiedSessionOwner(sender, owner)).toEqual({ ...sender, email: user.email });
     const { email: _email, ...unownedSender } = sender;
@@ -57,6 +57,6 @@ describe("durable session owner", () => {
     expect(inherited).toEqual({ ...sender, email: user.email, external_agent_id: "dot" });
     const resolve = resolver({ child: { metadata: [{ type: "caller_info", value: inherited }] },
       successor: { predecessor_session_id: "child" } });
-    expect(await resolve("successor")).toMatchObject({ ownerEmail: user.email, callerInfo: { source: "agent", agent_id: "roselin", user_id: "roselin", external_agent_id: "dot" } });
+    expect(await resolve("successor")).toMatchObject({ ownerEmail: user.email, callerInfo: { source: "agent", agent_id: "agent-q", user_id: "agent-q", external_agent_id: "dot" } });
   });
 });

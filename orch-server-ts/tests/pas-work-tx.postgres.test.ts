@@ -27,7 +27,7 @@ describe("PAS work transaction storage", () => {
     await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/113_card_orchestration.sql", import.meta.url), "utf8"));
     await h.sql`INSERT INTO folders(id,name) VALUES (${folderId},'PAS 작업')`;
     await h.sql`INSERT INTO sessions(session_id,folder_id,status,agent_id,node_id,model_preset)
-      VALUES ('pas-agent',${folderId},'running','roselin','eiaserinnys','codex-6-luna')`;
+      VALUES ('pas-agent',${folderId},'running','agent-q','node-m','codex-6-oscar')`;
     sql = createFolderContentSqlAdapter(h.liveSql);
     const db = {
       appendEventTx: async (tx: RepositorySql, p: {
@@ -43,7 +43,7 @@ describe("PAS work transaction storage", () => {
     execution = new CardExecutionService({
       sql,
       cards,
-      validate: async card => ({ nodeId: card.node_id ?? "eiaserinnys", agentId: "roselin", modelPreset: card.model_preset }),
+      validate: async card => ({ nodeId: card.node_id ?? "node-m", agentId: "agent-q", modelPreset: card.model_preset }),
       launch: async () => {},
       ensure: async () => ({ state: "started", execution: { registrationId: "registration", executionCommandId: "command" } }),
     });

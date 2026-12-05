@@ -61,7 +61,7 @@ describe("card dispatch and session lifecycle", () => {
                 return rows[0]!.id;
             } }, undefined, change => { changes.push(change); dispatcher.acceptMutation(change); });
         dispatcher = new CardDispatcher({ defaultNodeId:()=>"node-a", deliveryExists: async id => deliveries.has(id), abandonDelivery: async () => {}, repository: repo, cards: async () => cards,
-            resolveTarget: card => ({ nodeId: card.node_id ?? 'eiaserinnys', agentId: card.assignee_agent_id!, modelPreset: card.model_preset ?? 'default-model',
+            resolveTarget: card => ({ nodeId: card.node_id ?? 'node-m', agentId: card.assignee_agent_id!, modelPreset: card.model_preset ?? 'default-model',
                 available, reason: available ? null : '사용량 제한' }), launch, sendMessage: messages, notify, warn });
     }, 60000);
     afterAll(async () => { await dispatcher?.drain(); await h?.cleanup(); });
@@ -83,7 +83,7 @@ describe("card dispatch and session lifecycle", () => {
     });
     async function make(title: string, queue = false) {
         const result = await cards.createCard({ ...human, folderId: 'dispatch-folder', title, request: '수행', queue,
-            assignee: { kind: 'agent', agentId: 'roselin' }, idempotencyKey: key() });
+            assignee: { kind: 'agent', agentId: 'agent-q' }, idempotencyKey: key() });
         await dispatcher.drain();
         return result.operation.target_id;
     }
@@ -91,7 +91,7 @@ describe("card dispatch and session lifecycle", () => {
     async function makeNoticeCard(connected = true) {
         await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,model_preset,metadata) VALUES
           ('pas','pas-node','supervisor','running','pas-model',${h.sql.json([{type:'persistent_session',value:{enabled:true}}])}),
-          ('worker','worker-node','roselin','running','worker-model','[]')`;
+          ('worker','worker-node','agent-q','running','worker-model','[]')`;
         const actor = connected ? {actorKind:'agent' as const, actorSessionId:'pas'} : human;
         const id = (await cards.createCard({...actor,folderId:'dispatch-folder',title:'맡긴 작업',request:'수행',
             assignee:{kind:'session',sessionId:'worker'},nodeId:'card-node',modelPreset:'card-model'})).operation.target_id;
@@ -107,7 +107,7 @@ describe("card dispatch and session lifecycle", () => {
         await dispatcher.drain();
         const card = (await cards.getCard(id))!.card;
         const change = changes.find(item => item.result.operation.id === result.operation.id)!;
-        expect(blockedNotices()).toEqual([['pas',`[카드 막힘] 맡긴 카드 #${card.number} 「맡긴 작업」(${id})가 막혔습니다. 사유: 실행 중단(${kind}). 담당 세션 worker, 노드 worker-node, 에이전트 roselin, 모델 worker-model. 담당이 이어 가지 못하는 막힘입니다. 다른 모델이나 노드로 담당을 바꿔 이어 가려면 dispatch_work에 card_id와 replace_assignee=true를 보내세요.`,undefined,
+        expect(blockedNotices()).toEqual([['pas',`[카드 막힘] 맡긴 카드 #${card.number} 「맡긴 작업」(${id})가 막혔습니다. 사유: 실행 중단(${kind}). 담당 세션 worker, 노드 worker-node, 에이전트 agent-q, 모델 worker-model. 담당이 이어 가지 못하는 막힘입니다. 다른 모델이나 노드로 담당을 바꿔 이어 가려면 dispatch_work에 card_id와 replace_assignee=true를 보내세요.`,undefined,
             {deliveryId:`card-blocked:${id}:${result.operation.id}:pas`,actorKind:'system',actorSessionId:null}]]);
         dispatcher.acceptMutation(change);
         await dispatcher.drain();
@@ -199,7 +199,7 @@ describe("card dispatch and session lifecycle", () => {
     async function makeRuntime(createSession: any, routeExisting: any, send: any) {
         return createCardDispatchRuntime({ defaultExecutionNodeId:()=>"node-a",
             sqlResolver:{resolveSql:async()=>h.liveSql,close:async()=>{}},
-            router:{selectNodeForCreate:()=>({nodeId:'eiaserinnys',profileId:'roselin',modelPresetId:'sol'}),createSession,
+            router:{selectNodeForCreate:()=>({nodeId:'node-m',profileId:'agent-q',modelPresetId:'sol'}),createSession,
                 waitForCreatedSession:async()=>true,routeExistingSessionPendingCommand:routeExisting} as any,
             bridge:{sendPendingCommand:send} as any,
             availability:{resolveForNode:()=>({available:true}),requireAvailable:()=>undefined} as any,
@@ -210,11 +210,11 @@ describe("card dispatch and session lifecycle", () => {
         });
     }
     it("stores structured attachments over HTTP, reads them and launches then resumes with paths", async () => {
-        const attachments=[{nodeId:"eiaserinnys",path:"/incoming/upload/image.png",name:"그림.png",mimeType:"image/png"}];
+        const attachments=[{nodeId:"node-m",path:"/incoming/upload/image.png",name:"그림.png",mimeType:"image/png"}];
         const app=Fastify();
         registerCardRoutes(app,{ nodeCredentials: null,cardServiceProvider:async()=>cards,provider:{listFolders:()=>[{id:"dispatch-folder"}],listSessionAssignments:()=>({})},accessProvider:{resolveAccess:()=>({restricted:false,allowedFolderIds:[]})},resolveDashboardUserId:()=>human.actorUserId,environment:"test"});
         try {
-            const made=await app.inject({method:"POST",url:"/api/cards",payload:{folderId:"dispatch-folder",title:"첨부",request:"원문",queue:true,attachments,assignee:{kind:"agent",agentId:"roselin"},idempotencyKey:key()}});
+            const made=await app.inject({method:"POST",url:"/api/cards",payload:{folderId:"dispatch-folder",title:"첨부",request:"원문",queue:true,attachments,assignee:{kind:"agent",agentId:"agent-q"},idempotencyKey:key()}});
             expect(made.statusCode).toBe(201);const id=made.json().card.id;
             await dispatcher.drain();
             expect((await cards.getCard(id))!.card).toMatchObject({request:"원문",attachments});
@@ -229,28 +229,28 @@ describe("card dispatch and session lifecycle", () => {
     it("launches only the first of two queued cards at node concurrency one", async () => {
         const first = await make('첫');
         const second = await make('둘째');
-        await h.sql `INSERT INTO sessions(session_id,card_id,node_id,status) VALUES ('human-session',${first},'eiaserinnys','running')`;
+        await h.sql `INSERT INTO sessions(session_id,card_id,node_id,status) VALUES ('human-session',${first},'node-m','running')`;
         await cards.setCardStatus({ ...human, cardId: first, status: 'queued', idempotencyKey: key() });
         await cards.setCardStatus({ ...human, cardId: second, status: 'queued', idempotencyKey: key() });
         await dispatcher.drain();
         expect(launch).toHaveBeenCalledTimes(1);
-        expect(launch.mock.calls[0]![0]).toMatchObject({ cardId: first, agentId: 'roselin', nodeId: 'eiaserinnys' });
+        expect(launch.mock.calls[0]![0]).toMatchObject({ cardId: first, agentId: 'agent-q', nodeId: 'node-m' });
         expect((await cards.getCard(first))!.card.status).toBe('running');
         expect((await cards.getCard(second))!.card.status).toBe('queued');
     });
     it("passes stored attachments through the actual runtime create and intervene node commands",async()=>{
-        const attachments=[{nodeId:"eiaserinnys",path:"/incoming/upload/image.png",name:"image.png",mimeType:"image/png"}];
-        const createSession=vi.fn((payload:any)=>({node:{nodeId:"eiaserinnys"},command:{payload},modelPresetId:"sol"}));
-        const routeExisting=vi.fn(async(payload:any)=>({node:{nodeId:"eiaserinnys"},command:{payload}}));
+        const attachments=[{nodeId:"node-m",path:"/incoming/upload/image.png",name:"image.png",mimeType:"image/png"}];
+        const createSession=vi.fn((payload:any)=>({node:{nodeId:"node-m"},command:{payload},modelPresetId:"sol"}));
+        const routeExisting=vi.fn(async(payload:any)=>({node:{nodeId:"node-m"},command:{payload}}));
         const send=vi.fn(async(routed:any)=>{
             const p=routed.command.payload;
-            if(p.type==='create_session')await h.sql`INSERT INTO sessions(session_id,card_id,node_id,agent_id,status,model_preset) VALUES(${p.agentSessionId},${p.cardId},'eiaserinnys','roselin','running','sol')`;
+            if(p.type==='create_session')await h.sql`INSERT INTO sessions(session_id,card_id,node_id,agent_id,status,model_preset) VALUES(${p.agentSessionId},${p.cardId},'node-m','agent-q','running','sol')`;
             return {type:'session_created',agentSessionId:p.agentSessionId,status:'ok'};
         });
         const runtime=await makeRuntime(createSession,routeExisting,send);
         try {
             const service=await runtime.serviceProvider();
-            const created=await service.createCard({...human,folderId:'dispatch-folder',title:'실제 경계',request:'原文',attachments,queue:true,assignee:{kind:'agent',agentId:'roselin'},nodeId:'eiaserinnys',modelPreset:'sol',idempotencyKey:key()});
+            const created=await service.createCard({...human,folderId:'dispatch-folder',title:'실제 경계',request:'原文',attachments,queue:true,assignee:{kind:'agent',agentId:'agent-q'},nodeId:'node-m',modelPreset:'sol',idempotencyKey:key()});
             await runtime.dispatcher.drain();
             expect(createSession).toHaveBeenCalledWith(expect.objectContaining({attachment_paths:[attachments[0]!.path]}),expect.anything());
             expect(createSession).toHaveBeenCalledWith(expect.objectContaining({caller_info:{source:'system',email:human.actorUserId,card_launch:true}}),expect.anything());
@@ -266,20 +266,20 @@ describe("card dispatch and session lifecycle", () => {
     it("carries a queued card creator session's verified owner to the dispatched session",async()=>{
         const email=human.actorUserId!;
         await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,metadata)
-          VALUES('queue-creator','eiaserinnys','roselin','running',${h.sql.json([{type:'caller_info',value:{source:'browser',email}}])})`;
-        const createSession=vi.fn((payload:any)=>({node:{nodeId:'eiaserinnys'},command:{payload},modelPresetId:'sol'}));
-        const routeExisting=vi.fn(async(payload:any)=>({node:{nodeId:'eiaserinnys'},command:{payload}}));
+          VALUES('queue-creator','node-m','agent-q','running',${h.sql.json([{type:'caller_info',value:{source:'browser',email}}])})`;
+        const createSession=vi.fn((payload:any)=>({node:{nodeId:'node-m'},command:{payload},modelPresetId:'sol'}));
+        const routeExisting=vi.fn(async(payload:any)=>({node:{nodeId:'node-m'},command:{payload}}));
         const send=vi.fn(async(routed:any)=>{
             const payload=routed.command.payload;
             if(payload.type==='create_session') await h.sql`INSERT INTO sessions(session_id,card_id,node_id,agent_id,status,model_preset)
-              VALUES(${payload.agentSessionId},${payload.cardId},'eiaserinnys','roselin','running','sol')`;
+              VALUES(${payload.agentSessionId},${payload.cardId},'node-m','agent-q','running','sol')`;
             return {type:'session_created',agentSessionId:payload.agentSessionId,status:'ok'};
         });
         const runtime=await makeRuntime(createSession,routeExisting,send);
         try {
             const service=await runtime.serviceProvider();
             await service.createCard({actorKind:'agent',actorSessionId:'queue-creator',actorUserId:null,folderId:'dispatch-folder',
-                title:'대기열 주인',request:'실행',queue:true,assignee:{kind:'agent',agentId:'roselin'},nodeId:'eiaserinnys',modelPreset:'sol',idempotencyKey:key()});
+                title:'대기열 주인',request:'실행',queue:true,assignee:{kind:'agent',agentId:'agent-q'},nodeId:'node-m',modelPreset:'sol',idempotencyKey:key()});
             await runtime.dispatcher.drain();
             expect(createSession).toHaveBeenCalledWith(expect.objectContaining({caller_info:{source:'system',email,card_launch:true}}),expect.anything());
         }finally{await runtime.dispatcher.drain();}
@@ -315,7 +315,7 @@ describe("card dispatch and session lifecycle", () => {
         await dispatcher.drain();
         const next = await make('다음 작업', true);
         expect((await cards.getCard(next))!.card.status).toBe('running');
-        expect(await repo.occupancy()).toEqual({ eiaserinnys: 2 });
+        expect(await repo.occupancy()).toEqual({ "node-m": 2 });
     });
     it("does not send a legacy card push when a question is asked", async () => {
         const { id, sessionId } = await start();
@@ -386,7 +386,7 @@ describe("card dispatch and session lifecycle", () => {
         await cards.askQuestion({actorKind:'agent',actorSessionId:sessionId,cardId:id,text:'뒤늦은 질문',options:['진행'],idempotencyKey:key()});
         await dispatcher.drain();
         await cards.setCardStatus({...human,cardId:id,status:'done',idempotencyKey:key()});await dispatcher.drain();
-        const attachments=[{nodeId:'eiaserinnys',path:'/incoming/upload/answer.png',name:'답변.png',mimeType:'image/png'}];
+        const attachments=[{nodeId:'node-m',path:'/incoming/upload/answer.png',name:'답변.png',mimeType:'image/png'}];
         await h.sql`UPDATE cards SET attachments=${h.sql.json(attachments)} WHERE id=${id}`;
         const detail=(await cards.getCard(id))!;messages.mockClear();
         await cards.answerQuestion({...human,cardId:id,questionId:String(detail.questions[0]!.id),answer:'저장할 답',idempotencyKey:key()});await dispatcher.drain();
@@ -451,7 +451,7 @@ describe("card dispatch and session lifecycle", () => {
         await dispatcher.drain();
         expect((await cards.getCard(id))!.card).toMatchObject({ status: 'queued', blocked_detail: '담당 에이전트 없음' });
         expect(launch).not.toHaveBeenCalled();
-        await h.sql `UPDATE system_settings SET value='{"nodeConcurrency":{"default":1,"eiaserinnys":0}}'`;
+        await h.sql `UPDATE system_settings SET value='{"nodeConcurrency":{"default":1,"node-m":0}}'`;
         const next = await make('상한', true);
         expect((await cards.getCard(next))!.card.status).toBe('queued');
     });

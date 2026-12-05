@@ -124,7 +124,7 @@ describe("persistent report shared contract", () => {
   });
   it("accepts three links with long digest addresses without counting their URLs", () => {
     const action = ["첫 글", "둘째 글", "셋째 글"]
-      .map((label, i) => `[${label}](https://pages.eiaserinnys.me/d/${"a".repeat(55)}${i})`).join(" ");
+      .map((label, i) => `[${label}](https://pages.op.example/d/${"a".repeat(55)}${i})`).join(" ");
     expect(Array.from(action).length).toBeGreaterThan(100);
     expect(parsePersistentReportEntry({ ...entry, action })).toMatchObject({ok:true,value:{action}});
   });

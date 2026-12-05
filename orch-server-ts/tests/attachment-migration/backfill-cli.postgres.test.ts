@@ -10,7 +10,7 @@ import { INVENTORY_SCHEMA_VERSION } from "../../scripts/attachment-migration/inv
 import { createPagePostgresHarness, type PagePostgresHarness } from "../page/page_postgres_harness.js";
 import { createLiveTestAttachmentService } from "./live_attachment_access_fixture.js";
 
-const origin = "https://soulstream.eiaserinnys.me";
+const origin = "https://soulstream.op.example";
 const folder = "backfill-cli-folder";
 
 describe("attachment ref backfill CLI PostgreSQL contract", () => {

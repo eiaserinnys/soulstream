@@ -140,7 +140,7 @@ function createApp(
 ): FastifyInstance {
   const app = Fastify();
   registerExternalAccessPublicRoutes(app, {
-    sql: (async () => [{ display_name: "링크 대상", agent_id: "roselin" }]) as never,
+    sql: (async () => [{ display_name: "링크 대상", agent_id: "agent-q" }]) as never,
     publicUrl: `${PUBLIC_URL}/`,
     grants: {
       resolveGrant: state.resolveGrant as never,

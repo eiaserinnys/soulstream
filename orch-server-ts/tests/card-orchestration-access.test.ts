@@ -88,7 +88,7 @@ it("requires service bearer and exact run identity before one-shot server author
     sessionId: id,
     runId: id,
     executionToken: id,
-    nodeId: "eiaserinnys",
+    nodeId: "node-m",
   };
   expect(
     (
@@ -150,7 +150,7 @@ it("authorizes a worker only with service bearer and exact admitted card identit
     sessionId: id,
     runId: id,
     executionToken: id,
-    nodeId: "eiaserinnys",
+    nodeId: "node-m",
     cardId: id,
   };
   const request = {
