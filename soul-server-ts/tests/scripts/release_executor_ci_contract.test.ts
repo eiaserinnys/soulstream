@@ -48,7 +48,7 @@ describe("database release CI contract", () => {
     expect(attributes).toContain("packages/db-schema/scripts/*.mjs text eol=lf");
     expect(attributes).toContain("install/haniel-worker.yaml.template text eol=lf");
     expect(attributes).toContain(
-      "soul-server-ts/tests/fixtures/eiaserinnys-haniel-services.yaml text eol=lf",
+      "soul-server-ts/tests/fixtures/example-haniel-services.yaml text eol=lf",
     );
   });
 

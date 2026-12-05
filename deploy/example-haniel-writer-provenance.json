@@ -1,0 +1,59 @@
+{
+  "fixture_sha256": "7265bf3bc25157efaba7c9ac97f51415f4b006d5d482e921a51769c34febca61",
+  "generator": "deploy/generate_haniel_writer_projection.py",
+  "schema_version": "soulstream.haniel-writer-provenance.v1",
+  "source_locator": "example:services/haniel/haniel.yaml",
+  "source_sha256": "7265bf3bc25157efaba7c9ac97f51415f4b006d5d482e921a51769c34febca61",
+  "writer_graph": {
+    "repos": {
+      "example-api": {
+        "branch": "main"
+      },
+      "example-pages": {
+        "branch": "main"
+      },
+      "example-worker": {
+        "branch": "main"
+      },
+      "soulstream": {
+        "branch": "main",
+        "release_manifest": "deploy/release-manifest.json"
+      }
+    },
+    "services": {
+      "example-api": {
+        "after": [],
+        "enabled": true,
+        "repo": "example-api"
+      },
+      "example-pages": {
+        "after": [],
+        "enabled": false,
+        "repo": "example-pages"
+      },
+      "example-tunnel": {
+        "after": [],
+        "enabled": true
+      },
+      "example-worker": {
+        "after": [
+          "example-api"
+        ],
+        "enabled": true,
+        "repo": "example-worker"
+      },
+      "soulstream-orch-server": {
+        "after": [],
+        "enabled": true,
+        "repo": "soulstream"
+      },
+      "soulstream-soul-server-ts": {
+        "after": [
+          "soulstream-orch-server"
+        ],
+        "enabled": true,
+        "repo": "soulstream"
+      }
+    }
+  }
+}

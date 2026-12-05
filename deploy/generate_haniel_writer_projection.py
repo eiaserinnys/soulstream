@@ -20,7 +20,6 @@ import yaml
 
 
 PROVENANCE_SCHEMA = "soulstream.haniel-writer-provenance.v1"
-SOURCE_LOCATOR = "eiaserinnys:services/haniel/haniel.yaml"
 GENERATOR_PATH = "deploy/generate_haniel_writer_projection.py"
 
 
@@ -127,13 +126,16 @@ def render_haniel_projection(graph: object) -> str:
     )
 
 
-def build_provenance(source_bytes: bytes) -> tuple[dict[str, object], bytes]:
+def build_provenance(
+    source_bytes: bytes,
+    source_locator: str,
+) -> tuple[dict[str, object], bytes]:
     source = yaml.safe_load(source_bytes)
     graph = extract_writer_graph(source)
     fixture = render_haniel_projection(graph).encode("utf8")
     provenance = {
         "schema_version": PROVENANCE_SCHEMA,
-        "source_locator": SOURCE_LOCATOR,
+        "source_locator": source_locator,
         "source_sha256": hashlib.sha256(source_bytes).hexdigest(),
         "generator": GENERATOR_PATH,
         "writer_graph": graph,
@@ -168,7 +170,10 @@ def verify_committed_projection(
     live_state = "not_requested"
     if live_source is not None:
         live_bytes = live_source.read_bytes()
-        live_provenance, live_fixture = build_provenance(live_bytes)
+        live_provenance, live_fixture = build_provenance(
+            live_bytes,
+            provenance["source_locator"],
+        )
         if live_provenance != provenance or live_fixture != fixture:
             raise AssertionError("live Haniel writer graph differs from committed provenance")
         live_state = "verified"
@@ -195,8 +200,13 @@ def _atomic_write(path: Path, value: bytes) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def generate(source_path: Path, fixture_path: Path, provenance_path: Path) -> None:
-    provenance, fixture = build_provenance(source_path.read_bytes())
+def generate(
+    source_path: Path,
+    fixture_path: Path,
+    provenance_path: Path,
+    source_locator: str,
+) -> None:
+    provenance, fixture = build_provenance(source_path.read_bytes(), source_locator)
     _atomic_write(fixture_path, fixture)
     _atomic_write(
         provenance_path,
@@ -208,19 +218,20 @@ def generate(source_path: Path, fixture_path: Path, provenance_path: Path) -> No
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--source-locator", required=True)
     parser.add_argument("--fixture", type=Path, required=True)
     parser.add_argument("--provenance", type=Path, required=True)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     if args.check:
         source_bytes = args.source.read_bytes()
-        provenance, fixture = build_provenance(source_bytes)
+        provenance, fixture = build_provenance(source_bytes, args.source_locator)
         if args.fixture.read_bytes() != fixture:
             raise SystemExit("HANIEL_WRITER_SOURCE_DRIFT: fixture differs")
         if json.loads(args.provenance.read_text(encoding="utf8")) != provenance:
             raise SystemExit("HANIEL_WRITER_SOURCE_DRIFT: provenance differs")
         return 0
-    generate(args.source, args.fixture, args.provenance)
+    generate(args.source, args.fixture, args.provenance, args.source_locator)
     return 0
 
 

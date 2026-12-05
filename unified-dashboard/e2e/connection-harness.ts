@@ -98,15 +98,13 @@ let snippet = await readFile(
   "utf8",
 );
 snippet = snippet
-  .replaceAll(
-    "/home/eias/migration/netcup-core-bootstrap/production-staging/repo/unified-dashboard/dist",
-    dist,
-  )
-  .replaceAll("/etc/nginx/snippets/netcup-core-proxy.conf", proxy);
+  .replaceAll("@DASHBOARD_DIST@", dist)
+  .replaceAll("@UPSTREAM_NAME@", "upstream-a")
+  .replaceAll("@PROXY_SNIPPET@", proxy);
 const config = join(temp, "nginx.conf");
 await writeFile(
   config,
-  `pid ${temp}/nginx.pid; error_log stderr; events {} http { include /etc/nginx/mime.types; access_log off; upstream netcup_core_soulstream_orchestrator {server 127.0.0.1:${serverPort};} server { listen 127.0.0.1:${nginxPort}; ${snippet} location = /sw.js { proxy_pass http://127.0.0.1:${controlPort}/sw.js; add_header Cache-Control "no-cache"; } } }`,
+  `pid ${temp}/nginx.pid; error_log stderr; events {} http { include /etc/nginx/mime.types; access_log off; upstream upstream-a {server 127.0.0.1:${serverPort};} server { listen 127.0.0.1:${nginxPort}; ${snippet} location = /sw.js { proxy_pass http://127.0.0.1:${controlPort}/sw.js; add_header Cache-Control "no-cache"; } } }`,
 );
 const nginx = spawn(
   "/usr/sbin/nginx",
