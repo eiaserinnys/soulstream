@@ -202,16 +202,16 @@ Install on a dedicated server or VM that holds no other data, and do not put cre
 The PowerShell installer ([`install/install-windows.ps1`](../../install/install-windows.ps1)) installs the whole stack natively on one Windows machine, with no Docker and no WSL: the orchestrator, a local worker, atom, and the dashboard. It needs Windows 10 or 11 on x64 and an elevated PowerShell (Run as administrator); Windows PowerShell 5.1 and PowerShell 7 both work, under any execution policy. Allow about 4 GB of free RAM and 10 GB of disk.
 
 ```powershell
-irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1 | iex
+irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1 | iex
 ```
 
 To pass options, run the script as a script block:
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1'))) -WorkerPort 4305
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1'))) -WorkerPort 4305
 ```
 
-The installer follows the `main` channel of Soulstream and atom.
+Without `-Ref` or `-AtomRef`, both Soulstream and atom install from the verified `origin/beta` branch. For the latest development commits, pass `-Ref main -AtomRef main` together.
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
@@ -219,7 +219,7 @@ The installer follows the `main` channel of Soulstream and atom.
 | `-WorkerPort` | `4205` | Worker port. The internal MCP port is the next one |
 | `-Backends` | `claude,codex` | Coding agents to set up. Antigravity is not supported on Windows |
 | `-PublicUrl`, `-AtomPublicUrl` | `http://127.0.0.1:5200`, `http://127.0.0.1:4200` | Addresses the browser opens the dashboard and atom at, when they differ from the defaults (a reverse proxy you set up yourself, for example). Each is an `http://` or `https://` origin without a path. The servers still listen on `5200` and `4200` |
-| `-Ref`, `-AtomRef` | `main` | Branch, tag, or commit of Soulstream and atom |
+| `-Ref`, `-AtomRef` | `beta` | Branch, tag, or commit of Soulstream and atom |
 | `-PostgresPassword` | none | Superuser password of PostgreSQL 17. With an existing service, the installer signs in with it. When the installer installs PostgreSQL itself, it sets this value (one line of printable ASCII; anything else stops the install before it starts). Without it, a random password is generated |
 | `-AdminPasswordFile` | none | Single-line file with the administrator password. Without it, one is generated |
 | `-Lang` | Saved or detected language | [Installer language](#installer-language) for the full installation |
@@ -247,7 +247,7 @@ Limits on Windows: session isolation is off, and sessions run in the worker proc
 To remove it, run this in an elevated PowerShell. Add `-InstallRoot <folder>` if you installed somewhere else, and `-PostgresPassword <password>` if the installer did not install PostgreSQL itself (otherwise it asks):
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/uninstall-windows.ps1')))
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/uninstall-windows.ps1')))
 ```
 
 This stops and deletes the task and its processes, drops the `soulstream` and `atom` databases and the `soulstream` role, and deletes the install folder. PostgreSQL and the coding agent CLIs stay installed. Before the folder goes, the uninstaller moves the PostgreSQL superuser password file to `%USERPROFILE%\.soulstream-postgres-superuser-password` (readable only by you) and prints that path, not the password; the next install reads it from there. The installer marks its folder with a `.soulstream-windows-install` file; without that file the uninstaller removes nothing, so the Soulstream desktop app in `%LOCALAPPDATA%\Soulstream` is never touched.

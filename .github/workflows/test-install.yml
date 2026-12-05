@@ -711,7 +711,7 @@ jobs:
           $env:TMP = $temp
           Write-Host "TEMP and TMP: $temp (ANSI code page $([Text.Encoding]::Default.CodePage))"
           $installer = Get-Content -Raw -Encoding UTF8 .\install\install-windows.ps1
-          & ([scriptblock]::Create($installer)) -NonInteractive -Lang ko -Ref $env:INSTALL_REF -InstallRoot $env:SOULSTREAM_TEST_ROOT -PostgresPassword $env:SOULSTREAM_TEST_PG_PASSWORD *>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP "install-output.txt")
+          & ([scriptblock]::Create($installer)) -NonInteractive -Lang ko -Ref $env:INSTALL_REF -AtomRef main -InstallRoot $env:SOULSTREAM_TEST_ROOT -PostgresPassword $env:SOULSTREAM_TEST_PG_PASSWORD *>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP "install-output.txt")
 
       - name: Check that the PostgreSQL password stayed off the screen, out of winget and out of the logs
         shell: pwsh
@@ -959,7 +959,7 @@ jobs:
         run: |
           Set-ExecutionPolicy -Scope Process -ExecutionPolicy Restricted -Force
           $installer = Get-Content -Raw -Encoding UTF8 .\install\install-windows.ps1
-          & ([scriptblock]::Create($installer)) -NonInteractive -Backends claude -Ref $env:INSTALL_REF -InstallRoot $env:SOULSTREAM_TEST_ROOT
+          & ([scriptblock]::Create($installer)) -NonInteractive -Backends claude -Ref $env:INSTALL_REF -AtomRef main -InstallRoot $env:SOULSTREAM_TEST_ROOT
 
       - name: Check the upgrade
         shell: pwsh
@@ -984,6 +984,25 @@ jobs:
             $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 10
             if ($response.StatusCode -ne 200) { throw "$url answered $($response.StatusCode)" }
           }
+
+      - name: Refuse to move the installation back to beta (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $soul = Join-Path $env:SOULSTREAM_TEST_ROOT "soulstream"
+          $before = git -C $soul rev-parse HEAD
+          $ErrorActionPreference = "Continue"
+          $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install\install-windows.ps1 -NonInteractive -Backends claude -InstallRoot $env:SOULSTREAM_TEST_ROOT 2>&1 | ForEach-Object { "$_" }
+          $code = $LASTEXITCODE
+          $ErrorActionPreference = "Stop"
+          $output | Write-Host
+          if ($code -eq 0) { throw "The installer without -Ref succeeded over a checkout that is ahead of beta." }
+          # Windows PowerShell wraps error text at the console width, so the lines are joined before the search.
+          if (-not (($output -join "") -replace "\s", "").Contains("-Refmain")) { throw "The installer did not name -Ref main." }
+          $after = git -C $soul rev-parse HEAD
+          if ($after -ne $before) { throw "The checkout moved from $before to $after." }
+          $response = Invoke-WebRequest -Uri "http://127.0.0.1:5200/api/health" -UseBasicParsing -TimeoutSec 10
+          if ($response.StatusCode -ne 200) { throw "The orchestrator answered $($response.StatusCode)" }
+          Write-Host "Refused with exit code $code; HEAD stays at $after and the orchestrator is still running."
 
       - name: Dump logs on failure
         if: failure()
