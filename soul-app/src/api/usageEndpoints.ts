@@ -12,7 +12,7 @@ export type AppUsageSummaryProvider = UsageSummaryProvider & {
   readonly mode?: 'legacy' | 'pool';
   readonly accounts?: readonly ClaudeAccount[];
   readonly pool?: ClaudeAccountPool | null;
-  readonly fable_pool?: ClaudeAccountPool | null;
+  readonly scoped_pools?: Record<string, ClaudeAccountPool>;
 };
 
 export type AppUsageSummaryNode = Omit<UsageSummaryNode, 'providers'> & {

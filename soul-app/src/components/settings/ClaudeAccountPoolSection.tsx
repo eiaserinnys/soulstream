@@ -12,13 +12,14 @@ import {
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as WebBrowser from 'expo-web-browser';
 import type { ClaudeAccount, ClaudeAccountList, ClaudeAccountPool, ClaudeAuthLoginFlow } from '../../../../packages/wire-schema/generated/typescript/index';
+import { scopedWindowLabel } from '../../../../packages/wire-schema/src/claude_account_usage';
 import type { ApiClient } from '../../api/client';
 import { useDeviceType, useTokens } from '../../theme';
 import { makeClaudePoolStyles } from './claudeAccountPoolStyles';
 import { ClaudeAccountLoginFlowPanel } from './ClaudeAccountLoginFlowPanel';
 import { ClaudeCentralReceiveRow, type ClaudeCentralSettingsApi } from './ClaudeCentralReceiveRow';
 import { GlassButton } from '../GlassSurface';
-import { ProviderQuotaGrid, type QuotaGridCell } from './ProviderQuotaGrid';
+import { ProviderQuotaGrid, accountQuotaCells } from './ProviderQuotaGrid';
 import { SettingsDivider } from './SettingsSection';
 
 export type ClaudeAccountPoolApi = Pick<ApiClient,
@@ -605,11 +606,7 @@ function AccountRow({
   const compact = useDeviceType() === 'phone';
   const styles = useMemo(() => makeClaudePoolStyles(t), [t]);
   const statusLabel = authStateLabel(account);
-  const quotaCells: (QuotaGridCell | null)[] = [
-    account.usage.five_hour ? { label: translate('accounts:quota.short'), usedPercent: account.usage.five_hour.used_percent, resetAt: account.usage.five_hour.resets_at, short: true, kind: 'short', sevenDay: false } : null,
-    account.usage.seven_day ? { label: translate('accounts:quota.weekly'), usedPercent: account.usage.seven_day.used_percent, resetAt: account.usage.seven_day.resets_at, short: false, kind: 'weekly', sevenDay: true } : null,
-    account.usage.fable_weekly ? { label: 'Fable', usedPercent: account.usage.fable_weekly.used_percent, resetAt: account.usage.fable_weekly.resets_at, short: false, kind: 'fable', sevenDay: true } : null,
-  ];
+  const quotaCells = accountQuotaCells(account);
   const dotColor = !account.enabled ? t.colors.textMuted
     : account.auth_state === 'needs_relogin' ? t.colors.error
       : account.blocked ? t.colors.warning
@@ -623,7 +620,7 @@ function AccountRow({
         {account.plan ? <Text numberOfLines={1} style={styles.planBadge}>{account.plan}</Text> : null}
         {totalCount > 1 && account.enabled ? <Text numberOfLines={1} style={styles.rankBadge}>{index + 1}{translate('app-settings:claudeAccountPoolSection.priority')}</Text> : null}
         {account.active_sessions > 0 ? <Text numberOfLines={1} style={styles.sessionText}>{translate('folders:common.session')} {account.active_sessions}</Text> : null}
-        {account.blocked ? <Text numberOfLines={1} style={styles.blockedBadge}>{account.blocked.scope === 'fable' ? translate('app-settings:claudeAccountPoolSection.fableResetsValue1', { value1: localClock(account.blocked.until) ?? '' }) : translate('app-settings:claudeAccountPoolSection.resetsValue1', { value1: localClock(account.blocked.until) ?? '' })}</Text> : null}
+        {account.blocked ? <Text numberOfLines={1} style={styles.blockedBadge}>{account.blocked.scope === 'all' ? translate('app-settings:claudeAccountPoolSection.resetsValue1', { value1: localClock(account.blocked.until) ?? '' }) : translate('app-settings:claudeAccountPoolSection.scopedResetsValue1', { label: scopedWindowLabel(account.usage, account.blocked.scope), value1: localClock(account.blocked.until) ?? '' })}</Text> : null}
         {statusLabel ? <Text numberOfLines={1} style={[styles.statusBadge, account.auth_state === 'needs_relogin' && styles.dangerBadge]}>{statusLabel}</Text> : null}
       </View>
       <View style={[styles.controls, compact && styles.compactControls]}>

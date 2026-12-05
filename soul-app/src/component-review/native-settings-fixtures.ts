@@ -218,7 +218,7 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
           window_remaining_percent: 50,
           resets_at: '2026-10-09T01:00:00Z',
           observed_at: '2026-10-06T01:00:00Z',
-          quota_label: state() === 'pas-headroom-name' ? 'Fable' : '7일',
+          quota_label: state() === 'pas-headroom-name' ? 'Model A' : '7일',
         },
       }, {
         id: 'codex-6.1-sol',
@@ -276,7 +276,7 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
   },
   // The backends screen mounts the legacy Claude provider section, which asks
   // for the account list and auth state before it can render any provider.
-  getClaudeAuthAccounts: async () => ({ mode: 'legacy', accounts: [], pool: null, fable_pool: null }),
+  getClaudeAuthAccounts: async () => ({ mode: 'legacy', accounts: [], pool: null, scoped_pools: {} }),
   getClaudeAuthStatus: async () => ({ has_token: false }),
   getClaudeProfile: async () => null,
   startClaudeAuth: async () => { throw new Error('공개 예시에서는 실제 계정 로그인을 시작하지 않습니다.'); },

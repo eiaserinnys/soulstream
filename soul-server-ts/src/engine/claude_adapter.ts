@@ -58,7 +58,7 @@ import {
 } from "./claude_transient_rate_limit_retry.js";
 import { CLAUDE_GATEWAY_USAGE_LIMIT_ERROR_CODE } from "./usage_limit_stop.js";
 import {
-  assertClaudeAccountPoolOverrides,
+  accountScopeForRateLimit, accountSelectionModel, assertClaudeAccountPoolOverrides,
   buildClaudeAccountPoolEnvironment,
   type ClaudeAccountTurnPort,
   type ClaudeAccountTurnStatePort,
@@ -72,10 +72,8 @@ import type { ClaudeSessionClientRegistry } from "./claude_session_client_regist
 import type { ClaudePersistentRuntimeActivity } from "./claude_session_runtime.js";
 import { toClaudeSdkEffort } from "./effort_boundary.js";
 import { withScratchWorkspaceEnv } from "./scratch_workspace_env.js";
-import { isFableModel } from "../claude_accounts/selector.js";
 import { centralTokenFingerprint } from "../claude_accounts/central_pool.js";
 import type {
-  ClaudeAccountScope,
   ClaudeAccountSelectionExhausted,
   ClaudeAccountSelectionResponse,
   ClaudeAccountSelectionResult,
@@ -87,11 +85,6 @@ const ACCOUNT_SWITCH_CONTINUATION_PROMPT =
   "계정 한도로 직전 응답이 끊겼습니다. 이미 끝낸 도구 작업은 반복하지 말고 남은 작업을 이어서 하세요.";
 const CLAUDE_ACCOUNTS_RELOGIN_MESSAGE =
   "All Claude accounts on this node need to sign in again. Sign in again from the account pool screen.";
-
-function accountScopeForRateLimit(info: RateLimitStopInfo, model: string): ClaudeAccountScope {
-  if (info.rateLimitType === "five_hour" || info.rateLimitType === "seven_day") return "all";
-  return isFableModel(model) ? "fable" : "all";
-}
 
 function isAccountPoolExhausted(
   selection: ClaudeAccountSelectionResponse,
@@ -414,6 +407,7 @@ export class ClaudeEngineAdapter
         if (options.env && Object.hasOwn(options.env, "ANTHROPIC_BASE_URL")) {
           throw new Error("Claude account pool does not allow ANTHROPIC_BASE_URL");
         }
+        const selectionModel = accountSelectionModel(model, params.claudeUsageModelId);
         accountClient = await this.resolveClient(sessionId, true);
         this.activeClient = accountClient;
         if (controller.signal.aborted || this.closed) return;
@@ -431,7 +425,7 @@ export class ClaudeEngineAdapter
         const initialSelection = await accountPort.select({
           session_id: sessionId,
           turn_id: accountTurnId,
-          model,
+          ...selectionModel,
           exclude_ids: [...attemptedAccountIds],
         });
         if (isAccountPoolExhausted(initialSelection)) {
@@ -526,7 +520,7 @@ export class ClaudeEngineAdapter
             if (!failedAccount) throw new Error("Claude account rate limit has no selected account");
             await accountPort.reject({
               account_id: failedAccount.account_id,
-              scope: accountScopeForRateLimit(request.info, model),
+              scope: accountScopeForRateLimit(request.info, failedAccount.scope_key),
               resets_at: request.info.resetsAt ?? null,
               observed_at: new Date().toISOString(),
               session_id: sessionId,
@@ -603,7 +597,7 @@ export class ClaudeEngineAdapter
           const nextAccount = await accountPort.select({
             session_id: sessionId,
             turn_id: accountTurnId!,
-            model,
+            ...selectionModel,
             exclude_ids: [...attemptedAccountIds].filter(
               (accountId) => !authFailedAccountIds.has(accountId),
             ),
@@ -1078,7 +1072,7 @@ export class ClaudeEngineAdapter
     const account = await accountPort.select({
       session_id: sessionId,
       turn_id: turnId,
-      model,
+      ...accountSelectionModel(model, params.claudeUsageModelId),
       exclude_ids: [],
     });
     if (isAccountPoolExhausted(account)) {

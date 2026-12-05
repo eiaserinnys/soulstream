@@ -78,7 +78,7 @@ describe("ClaudeCentralReceiveRow", () => {
   it("draws the node's saved receive value and writes only that node through the central settings PUT", async () => {
     const initial = settings(true);
     const next = settings(false);
-    const accountList: ClaudeAccountList = { mode: "pool", accounts: [], pool: null, fable_pool: null };
+    const accountList: ClaudeAccountList = { mode: "pool", accounts: [], pool: null, scoped_pools: {} };
     const request = vi.fn<typeof fetch>(async (_input, init) => {
       if (init?.method === "PUT") return data(next);
       return data(initial);

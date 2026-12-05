@@ -6,12 +6,13 @@ import type {
 import {
   effectiveWindowUsedPercent,
   isUsageExhaustedForScope,
+  parseClaudeScopedWindows,
+  scopedWindowsOf,
   usageExhaustionResetMs,
 } from "@soulstream/wire-schema/claude-account-usage";
-import { isRecord } from "@soulstream/wire-schema/json-record";
 
 export function emptyCentralUsage(): ClaudeAccountUsage {
-  return { five_hour: null, seven_day: null, fable_weekly: null };
+  return { five_hour: null, seven_day: null, scoped: [] };
 }
 
 function normalizeResetIso(raw: unknown): string | null {
@@ -49,42 +50,13 @@ function parseWindowNode(node: unknown): ClaudeAccountUsageWindow | null {
   };
 }
 
-function findScopedFableWindow(obj: Record<string, unknown>): ClaudeAccountUsageWindow | null {
-  if (!Array.isArray(obj.limits)) return null;
-  for (const item of obj.limits) {
-    if (!item || typeof item !== "object") continue;
-    const entry = item as Record<string, unknown>;
-    const scope = isRecord(entry.scope) ? entry.scope : null;
-    const scopeModel = scope && isRecord(scope.model) ? scope.model : null;
-    const directModel = isRecord(entry.model) ? entry.model : null;
-    const label = String(
-      scopeModel?.display_name ??
-        scopeModel?.id ??
-        directModel?.display_name ??
-        directModel?.name ??
-        directModel?.id ??
-        entry.type ??
-        entry.scope ??
-        "",
-    ).toLowerCase();
-    if (label.includes("fable")) {
-      const parsed = parseWindowNode(entry);
-      if (parsed) return parsed;
-    }
-  }
-  return null;
-}
-
 export function parseCentralUsagePayload(payload: unknown): ClaudeAccountUsage {
   if (!payload || typeof payload !== "object") return emptyCentralUsage();
   const obj = payload as Record<string, unknown>;
   return {
     five_hour: parseWindowNode(obj.five_hour ?? obj.fiveHour),
     seven_day: parseWindowNode(obj.seven_day ?? obj.sevenDay),
-    fable_weekly:
-      parseWindowNode(
-        obj.seven_day_fable ?? obj.sevenDayFable ?? obj.fable_weekly ?? obj.fableWeekly,
-      ) ?? findScopedFableWindow(obj),
+    scoped: parseClaudeScopedWindows(payload),
   };
 }
 
@@ -102,7 +74,7 @@ function clampPercent(value: number): number {
 
 function accountAvailableForScope(
   account: ClaudeCentralSummaryAccount,
-  scope: "all" | "fable",
+  scope: string,
   nowMs: number,
 ): boolean {
   if (!account.enabled) return false;
@@ -112,7 +84,7 @@ function accountAvailableForScope(
 
 function weeklyRemainingForScope(
   account: ClaudeCentralSummaryAccount,
-  scope: "all" | "fable",
+  scope: string,
   nowMs: number,
 ): { remainingPercent: number; resetsAt: string | null } | null {
   if (account.auth_state !== "ok") return null;
@@ -122,12 +94,10 @@ function weeklyRemainingForScope(
   if (sevenUsed !== null && sevenDay) {
     candidates.push({ remaining: clampPercent(100 - sevenUsed), resetsAt: sevenDay.resets_at });
   }
-  if (scope === "fable") {
-    const fableWeekly = account.usage.fable_weekly;
-    const fableUsed = effectiveWindowUsedPercent(fableWeekly, nowMs);
-    if (fableUsed !== null && fableWeekly) {
-      candidates.push({ remaining: clampPercent(100 - fableUsed), resetsAt: fableWeekly.resets_at });
-    }
+  const scoped = scopedWindowsOf(account.usage).find((window) => window.key === scope);
+  const scopedUsed = effectiveWindowUsedPercent(scoped, nowMs);
+  if (scopedUsed !== null && scoped) {
+    candidates.push({ remaining: clampPercent(100 - scopedUsed), resetsAt: scoped.resets_at });
   }
   if (candidates.length === 0) return null;
   let bottleneck = candidates[0]!;
@@ -139,14 +109,14 @@ function weeklyRemainingForScope(
   }
   return {
     remainingPercent: bottleneck.remaining,
-    resetsAt: bottleneck.resetsAt ?? account.usage.fable_weekly?.resets_at
+    resetsAt: bottleneck.resetsAt ?? scoped?.resets_at
       ?? account.usage.seven_day?.resets_at ?? null,
   };
 }
 
 function earliestAvailableAt(
   accounts: readonly ClaudeCentralSummaryAccount[],
-  scope: "all" | "fable",
+  scope: string,
   nowMs: number,
 ): string | null {
   let earliestMs = Number.POSITIVE_INFINITY;
@@ -166,7 +136,7 @@ function earliestAvailableAt(
 
 export function computeCentralPoolSummary(
   accounts: readonly ClaudeCentralSummaryAccount[],
-  scope: "all" | "fable",
+  scope: string,
   nowMs: number,
 ): ClaudeAccountPool {
   const enabledAccounts = accounts.filter((account) => account.enabled);
@@ -190,4 +160,13 @@ export function computeCentralPoolSummary(
       ? earliestAvailableAt(accounts, scope, nowMs)
       : null,
   };
+}
+
+export function computeCentralScopedPools(
+  accounts: readonly ClaudeCentralSummaryAccount[],
+  nowMs: number,
+): Record<string, ClaudeAccountPool> {
+  const keys = accounts.flatMap((account) => scopedWindowsOf(account.usage).map((window) => window.key));
+  return Object.fromEntries([...new Set(keys)].map((key) =>
+    [key, computeCentralPoolSummary(accounts, key, nowMs)]));
 }

@@ -10,6 +10,15 @@ import {
   adoptClaudeAccountProfile,
 } from "../../src/claude_accounts/index.js";
 
+function modelAWindow(percent: number, resetsAt: string) {
+  return {
+    kind: "weekly_scoped",
+    percent,
+    resets_at: resetsAt,
+    scope: { model: { id: null, display_name: "Model A" } },
+  };
+}
+
 const ACC_A = "11111111-1111-4111-8111-111111111111";
 const ACC_B = "22222222-2222-4222-8222-222222222222";
 const ACC_C = "33333333-3333-4333-8333-333333333333";
@@ -94,17 +103,17 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
     return svc;
   }
 
-  it("uses the earlier applicable weekly reset before usage and Fable headroom", async () => {
+  it("uses the earlier applicable weekly reset before usage and scoped window headroom", async () => {
     const svc = await createSelectorService({
       [`tok-${ACC_A}`]: {
         five_hour: { utilization: 20, resets_at: "2026-10-28T02:00:00.000Z" },
         seven_day: { utilization: 65, resets_at: "2026-10-29T00:00:00.000Z" },
-        seven_day_fable: { utilization: 10, resets_at: "2026-11-03T00:00:00.000Z" },
+        limits: [modelAWindow(10, "2026-11-03T00:00:00.000Z")],
       },
       [`tok-${ACC_B}`]: {
         five_hour: { utilization: 15, resets_at: "2026-10-28T02:00:00.000Z" },
         seven_day: { utilization: 15, resets_at: "2026-11-03T00:00:00.000Z" },
-        seven_day_fable: { utilization: 80, resets_at: "2026-10-28T23:00:00.000Z" },
+        limits: [modelAWindow(80, "2026-10-28T23:00:00.000Z")],
       },
     });
 
@@ -116,13 +125,13 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
 
     expect(selected).toMatchObject({ account_id: ACC_A });
 
-    const selectedFable = await svc.select({
-      session_id: "session-weekly-reset-fable",
+    const selectedScoped = await svc.select({
+      session_id: "session-weekly-reset-scoped",
       turn_id: "turn-1",
-      model: "claude-fable-5-1",
+      model: "model-a-1",
     });
 
-    expect(selectedFable).toMatchObject({ account_id: ACC_B });
+    expect(selectedScoped).toMatchObject({ account_id: ACC_B });
   });
 
   it("uses the earlier five-hour reset when weekly resets are tied", async () => {
@@ -130,12 +139,12 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
       [`tok-${ACC_A}`]: {
         five_hour: { utilization: 75, resets_at: "2026-10-28T02:00:00.000Z" },
         seven_day: { utilization: 15, resets_at: "2026-10-29T00:00:00.000Z" },
-        seven_day_fable: { utilization: 20, resets_at: "2026-11-03T00:00:00.000Z" },
+        limits: [modelAWindow(20, "2026-11-03T00:00:00.000Z")],
       },
       [`tok-${ACC_B}`]: {
         five_hour: { utilization: 10, resets_at: "2026-10-28T03:00:00.000Z" },
         seven_day: { utilization: 15, resets_at: "2026-10-29T00:00:00.000Z" },
-        seven_day_fable: { utilization: 20, resets_at: "2026-11-03T00:00:00.000Z" },
+        limits: [modelAWindow(20, "2026-11-03T00:00:00.000Z")],
       },
     });
 
@@ -153,12 +162,12 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
       [`tok-${ACC_A}`]: {
         five_hour: { utilization: 5, resets_at: "2026-10-28T02:00:00.000Z" },
         seven_day: { utilization: 5, resets_at: "2026-10-27T00:00:00.000Z" },
-        seven_day_fable: { utilization: 0, resets_at: "2026-11-03T00:00:00.000Z" },
+        limits: [modelAWindow(0, "2026-11-03T00:00:00.000Z")],
       },
       [`tok-${ACC_B}`]: {
         five_hour: { utilization: 80, resets_at: "2026-10-28T02:00:00.000Z" },
         seven_day: { utilization: 80, resets_at: "2026-10-29T00:00:00.000Z" },
-        seven_day_fable: { utilization: 0, resets_at: "2026-11-03T00:00:00.000Z" },
+        limits: [modelAWindow(0, "2026-11-03T00:00:00.000Z")],
       },
     });
 
@@ -171,22 +180,22 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
     expect(selected).toMatchObject({ account_id: ACC_B });
   });
 
-  it("keeps Fable protection and lower usage tie-breakers when resets are tied", async () => {
+  it("keeps scoped window protection and lower usage tie-breakers when resets are tied", async () => {
     const svc = await createSelectorService({
       [`tok-${ACC_A}`]: {
         five_hour: { utilization: 20, resets_at: "2026-10-29T00:00:00.000Z" },
         seven_day: { utilization: 20, resets_at: "2026-10-29T00:00:00.000Z" },
-        seven_day_fable: { utilization: 5, resets_at: "2026-10-29T00:00:00.000Z" },
+        limits: [modelAWindow(5, "2026-10-29T00:00:00.000Z")],
       },
       [`tok-${ACC_B}`]: {
         five_hour: { utilization: 10, resets_at: "2026-10-29T00:00:00.000Z" },
         seven_day: { utilization: 65, resets_at: "2026-10-29T00:00:00.000Z" },
-        seven_day_fable: { utilization: 70, resets_at: "2026-10-29T00:00:00.000Z" },
+        limits: [modelAWindow(70, "2026-10-29T00:00:00.000Z")],
       },
       [`tok-${ACC_C}`]: {
         five_hour: { utilization: 25, resets_at: "2026-10-29T00:00:00.000Z" },
         seven_day: { utilization: 55, resets_at: "2026-10-29T00:00:00.000Z" },
-        seven_day_fable: { utilization: 70, resets_at: "2026-10-29T00:00:00.000Z" },
+        limits: [modelAWindow(70, "2026-10-29T00:00:00.000Z")],
       },
     }, [ACC_A, ACC_B, ACC_C]);
 
@@ -279,22 +288,22 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
     expect(fs.existsSync(markerFile)).toBe(true);
   });
 
-  it("selects accounts with 98% soft preference, same-turn idempotency, stale 98% non-avoidance, priority order, idle eligibility, and Fable headroom reservation", async () => {
+  it("selects accounts with 98% soft preference, same-turn idempotency, stale 98% non-avoidance, priority order, idle eligibility, and scoped window headroom reservation", async () => {
     const usageMap: Record<string, unknown> = {
       [`tok-${ACC_A}`]: {
         five_hour: { utilization: 20, resets_at: "2026-10-28T05:00:00.000Z" },
         seven_day: { utilization: 30, resets_at: "2026-11-01T00:00:00.000Z" },
-        seven_day_fable: { utilization: 10, resets_at: "2026-11-01T00:00:00.000Z" },
+        limits: [modelAWindow(10, "2026-11-01T00:00:00.000Z")],
       },
       [`tok-${ACC_B}`]: {
         five_hour: { utilization: 25, resets_at: "2026-10-28T05:00:00.000Z" },
         seven_day: { utilization: 35, resets_at: "2026-11-01T00:00:00.000Z" },
-        seven_day_fable: { utilization: 70, resets_at: "2026-11-01T00:00:00.000Z" },
+        limits: [modelAWindow(70, "2026-11-01T00:00:00.000Z")],
       },
       [`tok-${ACC_C}`]: {
         five_hour: { utilization: 98, resets_at: "2026-10-28T05:00:00.000Z" },
         seven_day: { utilization: 40, resets_at: "2026-11-01T00:00:00.000Z" },
-        seven_day_fable: { utilization: 5, resets_at: "2026-11-01T00:00:00.000Z" },
+        limits: [modelAWindow(5, "2026-11-01T00:00:00.000Z")],
       },
     };
     const statusMap: Record<string, number> = {};
@@ -333,28 +342,28 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
 
     await svc.getAccountList({ forceRefresh: true });
 
-    // Non-Fable model: ACC_C is >= 98% so <98% candidates are ACC_A (fable 10%) and ACC_B (fable 70%).
-    // Non-Fable prefers higher Fable usage first to preserve Fable headroom on ACC_A!
-    const selNonFable = await svc.select({
-      session_id: "sess-non-fable",
+    // Unscoped model: ACC_C is >= 98% so <98% candidates are ACC_A (scoped 10%) and ACC_B (scoped 70%).
+    // Unscoped models prefer higher scoped usage first to preserve scoped headroom on ACC_A!
+    const selUnscoped = await svc.select({
+      session_id: "sess-unscoped",
       turn_id: "turn-1",
       model: "claude-sonnet-4-6",
     });
-    expect(selNonFable).toMatchObject({ account_id: ACC_B });
+    expect(selUnscoped).toMatchObject({ account_id: ACC_B });
 
     // Same-turn idempotency: if ACC_B becomes >= 98% AND ACC_A gets higher priority (1 < null) mid-turn,
     // repeating select with the SAME turn_id ("turn-1") keeps ACC_B!
     usageMap[`tok-${ACC_B}`] = {
       five_hour: { utilization: 99, resets_at: "2026-10-28T06:00:00.000Z" },
       seven_day: { utilization: 35, resets_at: "2026-11-01T00:00:00.000Z" },
-      seven_day_fable: { utilization: 70, resets_at: "2026-11-01T00:00:00.000Z" },
+      limits: [modelAWindow(70, "2026-11-01T00:00:00.000Z")],
     };
     await svc.updateAccount(ACC_A, { priority: 1 });
     nowMs += 6 * 60_000;
     await svc.getAccountList({ forceRefresh: true });
 
     const selSameTurnAfter99 = await svc.select({
-      session_id: "sess-non-fable",
+      session_id: "sess-unscoped",
       turn_id: "turn-1",
       model: "claude-sonnet-4-6",
     });
@@ -363,7 +372,7 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
 
     // On the NEXT turn ("turn-2"), 98% soft preference switches away from ACC_B (99%) to ACC_A (<98%)
     const selMovedNextTurn = await svc.select({
-      session_id: "sess-non-fable",
+      session_id: "sess-unscoped",
       turn_id: "turn-2",
       model: "claude-sonnet-4-6",
     });
@@ -374,13 +383,13 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
     usageMap[`tok-${ACC_B}`] = {
       five_hour: { utilization: 25, resets_at: "2026-10-28T06:00:00.000Z" },
       seven_day: { utilization: 35, resets_at: "2026-11-01T00:00:00.000Z" },
-      seven_day_fable: { utilization: 70, resets_at: "2026-11-01T00:00:00.000Z" },
+      limits: [modelAWindow(70, "2026-11-01T00:00:00.000Z")],
     };
     nowMs += 6 * 60_000;
     await svc.getAccountList({ forceRefresh: true });
 
     const selSameTurnExcluded = await svc.select({
-      session_id: "sess-non-fable",
+      session_id: "sess-unscoped",
       turn_id: "turn-2",
       model: "claude-sonnet-4-6",
       exclude_ids: [ACC_A],
@@ -412,7 +421,7 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
     usageMap[`tok-${ACC_B}`] = {
       five_hour: { utilization: 25, resets_at: "2026-10-28T06:00:00.000Z" },
       seven_day: { utilization: 35, resets_at: "2026-11-01T00:00:00.000Z" },
-      seven_day_fable: { utilization: 10, resets_at: "2026-11-01T00:00:00.000Z" },
+      limits: [modelAWindow(10, "2026-11-01T00:00:00.000Z")],
     };
     await svc.updateAccount(ACC_A, { priority: 5 });
     await svc.updateAccount(ACC_B, { priority: 1 });
@@ -422,13 +431,13 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
     const selPriorityOrder = await svc.select({
       session_id: "sess-priority",
       turn_id: "turn-1",
-      model: "claude-fable-5-1",
+      model: "model-a-1",
     });
     expect(selPriorityOrder).toMatchObject({ account_id: ACC_B });
     const selSecondPriority = await svc.select({
       session_id: "sess-priority-2",
       turn_id: "turn-1",
-      model: "claude-fable-5-1",
+      model: "model-a-1",
       exclude_ids: [ACC_B],
     });
     expect(selSecondPriority).toMatchObject({ account_id: ACC_A });
@@ -526,8 +535,7 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
   });
 
   it("selects idle accounts, excludes disabled accounts from selection and total_count, and computes real service pool summary", async () => {
-    // Use existing Fable weekly_scoped fixture format (from provider_usage_service.test.ts:639-647) on ACC_A
-    const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+        const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
       const auth = (init?.headers as Record<string, string>)?.Authorization ?? "";
       const token = auth.replace(/^Bearer\s+/i, "");
       if (token === `tok-${ACC_A}`) {
@@ -551,7 +559,7 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
                 scope: {
                   model: {
                     id: null,
-                    display_name: "Fable",
+                    display_name: "Model A",
                   },
                   surface: null,
                 },
@@ -572,7 +580,7 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
       fetchImpl: fetchImpl as unknown as typeof fetch,
     });
 
-    // ACC_A: ok with Fable weekly_scoped fixture
+    // ACC_A: ok with a weekly_scoped fixture
     const pDirA = await svc.createPendingDir("login-a");
     writeCredentials(pDirA, { accessToken: `tok-${ACC_A}`, expiresAt: nowMs + 7200_000 });
     await svc.registerFromPending({
@@ -609,8 +617,8 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
     expect(unmeasuredList.pool.available_count).toBe(2);
     expect(unmeasuredList.pool.best_weekly_remaining_percent).toBeNull();
     expect(unmeasuredList.pool.best_weekly_resets_at).toBeNull();
-    expect(unmeasuredList.fable_pool?.best_weekly_remaining_percent).toBeNull();
-    expect(unmeasuredList.fable_pool?.best_weekly_resets_at).toBeNull();
+    expect(unmeasuredList.scoped_pools?.["model%20a"]?.best_weekly_remaining_percent).toBeNull();
+    expect(unmeasuredList.scoped_pools?.["model%20a"]?.best_weekly_resets_at).toBeNull();
 
     // Idle account ACC_B is actually selected when ACC_A is disabled!
     const idleSelected = await svc.select({
@@ -632,11 +640,11 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
     const accBView = listWithStates.accounts.find((a) => a.id === ACC_B)!;
     expect(accBView.auth_state).toBe("logging_in");
     expect(accBView.login_expires_at).toBe(loginExpiresAt);
-    // Verify Fable weekly_scoped fixture was parsed into fable_weekly
+    // Verify the weekly_scoped fixture was parsed into scoped
     expect(accAView.usage).toEqual({
       five_hour: { used_percent: 37, resets_at: "2026-10-28T14:20:00.212584+00:00" },
       seven_day: { used_percent: 18, resets_at: "2026-11-03T22:00:00.212608+00:00" },
-      fable_weekly: { used_percent: 16, resets_at: "2026-11-03T22:00:00.248331+00:00" },
+      scoped: [{ key: "model%20a", label: "Model A", used_percent: 16, resets_at: "2026-11-03T22:00:00.248331+00:00" }],
     });
 
     // Pool calculation on real service:
@@ -649,7 +657,7 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
       best_weekly_resets_at: "2026-11-03T22:00:00.212608+00:00",
       earliest_available_at: null,
     });
-    expect(listWithStates.fable_pool).toEqual({
+    expect(listWithStates.scoped_pools?.["model%20a"]).toEqual({
       available_count: 1,
       total_count: 3,
       best_weekly_remaining_percent: 82,
@@ -662,7 +670,7 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
     expect(updatedC.enabled).toBe(false);
     const afterDisableC = await svc.getAccountList();
     expect(afterDisableC.pool.total_count).toBe(2);
-    expect(afterDisableC.fable_pool?.total_count).toBe(2);
+    expect(afterDisableC.scoped_pools?.["model%20a"]?.total_count).toBe(2);
     const selAfterDisableC = await svc.select({
       session_id: "sess-exclude-disabled-c",
       turn_id: "turn-1",
@@ -695,13 +703,13 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
     expect(mixedBlockedList.pool.earliest_available_at).toBe("2026-10-28T04:00:00.000Z");
   });
 
-  it("isolates per-account/per-scope reject blocks, projects public blocked priority (all > fable), and computes earliest_available_at", async () => {
+  it("isolates per-account/per-scope reject blocks, projects public blocked priority (all > model scoped), and computes earliest_available_at", async () => {
     const fetchImpl = vi.fn(async () => {
       return new Response(
         JSON.stringify({
           five_hour: { utilization: 40, resets_at: "2026-10-28T05:00:00.000Z" },
           seven_day: { utilization: 50, resets_at: "2026-11-01T00:00:00.000Z" },
-          seven_day_fable: { utilization: 60, resets_at: "2026-11-01T00:00:00.000Z" },
+          limits: [modelAWindow(60, "2026-11-01T00:00:00.000Z")],
         }),
         { status: 200, headers: { "content-type": "application/json" } },
       );
@@ -727,32 +735,32 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
 
     await svc.getAccountList({ forceRefresh: true });
 
-    // Reject ACC_A with scope "fable" until 06:00Z
+    // Reject ACC_A with the scoped window key until 06:00Z
     await svc.reject({
       account_id: ACC_A,
-      scope: "fable",
+      scope: "model%20a",
       resets_at: "2026-10-28T06:00:00.000Z",
       observed_at: new Date(nowMs).toISOString(),
     });
 
-    // Fable model cannot select ACC_A -> selects ACC_B
-    const fablePick = await svc.select({
-      session_id: "s-fable",
+    // The scoped model cannot select ACC_A -> selects ACC_B
+    const scopedPick = await svc.select({
+      session_id: "s-scoped",
       turn_id: "t1",
-      model: "claude-fable-5-1",
+      model: "model-a-1",
     });
-    expect(fablePick).toMatchObject({ account_id: ACC_B });
+    expect(scopedPick).toMatchObject({ account_id: ACC_B });
 
-    // Non-Fable model CAN still select ACC_A (when ACC_B is excluded)
-    const nonFablePick = await svc.select({
-      session_id: "s-non-fable",
+    // Another model CAN still select ACC_A (when ACC_B is excluded)
+    const unscopedPick = await svc.select({
+      session_id: "s-unscoped",
       turn_id: "t1",
       model: "claude-sonnet-4-6",
       exclude_ids: [ACC_B],
     });
-    expect(nonFablePick).toMatchObject({ account_id: ACC_A });
+    expect(unscopedPick).toMatchObject({ account_id: ACC_A });
 
-    // Also add "all" block on ACC_A until 03:00Z (shorter than fable 06:00Z)
+    // Also add "all" block on ACC_A until 03:00Z (shorter than the scoped 06:00Z)
     await svc.reject({
       account_id: ACC_A,
       scope: "all",
@@ -779,20 +787,20 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
     list = await svc.getAccountList();
     expect(list.pool.available_count).toBe(0);
     expect(list.pool.earliest_available_at).toBe("2026-10-28T03:00:00.000Z");
-    expect(list.fable_pool?.available_count).toBe(0);
-    expect(list.fable_pool?.earliest_available_at).toBe("2026-10-28T04:00:00.000Z");
+    expect(list.scoped_pools?.["model%20a"]?.available_count).toBe(0);
+    expect(list.scoped_pools?.["model%20a"]?.earliest_available_at).toBe("2026-10-28T04:00:00.000Z");
 
-    // Advance time to 03:30Z: ACC_A's "all" block expired, but "fable" block (06:00Z) remains active!
+    // Advance time to 03:30Z: ACC_A's "all" block expired, but the scoped block (06:00Z) remains active!
     nowMs = Date.parse("2026-10-28T03:30:00.000Z");
     list = await svc.getAccountList();
     accAView = list.accounts.find((a) => a.id === ACC_A)!;
     expect(accAView.blocked).toEqual({
       until: "2026-10-28T06:00:00.000Z",
-      scope: "fable",
+      scope: "model%20a",
     });
     expect(list.pool.available_count).toBe(1);
-    expect(list.fable_pool?.available_count).toBe(0);
-    expect(list.fable_pool?.earliest_available_at).toBe("2026-10-28T04:00:00.000Z");
+    expect(list.scoped_pools?.["model%20a"]?.available_count).toBe(0);
+    expect(list.scoped_pools?.["model%20a"]?.earliest_available_at).toBe("2026-10-28T04:00:00.000Z");
   });
 
   it("handles deferred delete on active session release without deleting shared symlink targets", async () => {
@@ -931,7 +939,7 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
     }]);
     vi.spyOn(svc.usageCollector, "getCachedObservation").mockReturnValue({
       auth_state: "idle", stale: false, observed_at: null, lastPolledAtMs: nowMs,
-      usage: { five_hour: null, seven_day: null, fable_weekly: null },
+      usage: { five_hour: null, seven_day: null, scoped: [] },
     });
     const select = (turn_id: string) => svc.select({
       session_id: "session-successor", turn_id, model: "claude-sonnet-4-6",
@@ -1065,7 +1073,7 @@ describe("ClaudeAccountService (P2 account pool store, selector, usage, port, ad
     const accA3 = list.accounts.find((a) => a.id === ACC_A)!;
     expect(accA3.auth_state).toBe("needs_relogin");
     expect(accA3.observed_at).toBeNull();
-    expect(accA3.usage).toEqual({ five_hour: null, seven_day: null, fable_weekly: null });
+    expect(accA3.usage).toEqual({ five_hour: null, seven_day: null, scoped: [] });
     expect(fs.readFileSync(credPathA, "utf8")).toBe(credBefore);
 
     status = 200;

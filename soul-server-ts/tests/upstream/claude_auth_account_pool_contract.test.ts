@@ -70,7 +70,7 @@ describe("Claude account pool wire contract", () => {
 
     expect(accountList.properties?.mode?.enum).toEqual(["legacy", "pool"]);
     expect(Object.keys(accountList.properties ?? {}).sort()).toEqual([
-      "accounts", "fable_pool", "mode", "pool",
+      "accounts", "mode", "pool", "scoped_pools",
     ]);
     expect(Object.keys(account.properties ?? {}).sort()).toEqual([
       "active_sessions", "auth_state", "blocked", "email", "enabled", "id",
@@ -80,7 +80,7 @@ describe("Claude account pool wire contract", () => {
     expect(account.required ?? []).not.toContain("login_expires_at");
     expect(account.properties?.usage?.$ref).toBe("#/$defs/ClaudeAccountUsage");
     expect(Object.keys(usage.properties ?? {}).sort()).toEqual([
-      "fable_weekly", "five_hour", "seven_day",
+      "five_hour", "scoped", "seven_day",
     ]);
     expect(account.properties?.auth_state?.enum).toEqual([
       "ok", "idle", "needs_relogin", "logging_in",

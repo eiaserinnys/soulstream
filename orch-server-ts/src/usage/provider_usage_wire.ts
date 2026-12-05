@@ -1,3 +1,5 @@
+import type { ClaudeAccountScopedWindow } from "@soulstream/wire-schema";
+
 import type {
   UsageSummaryProviderName,
   UsageSummaryQuota,
@@ -15,10 +17,10 @@ export type UsageSummaryClaudeAccount = {
   readonly usage: {
     readonly five_hour: unknown;
     readonly seven_day: unknown;
-    readonly fable_weekly: unknown;
+    readonly scoped?: readonly ClaudeAccountScopedWindow[];
   };
   readonly observed_at: string | null;
-  readonly blocked: { readonly until: string | null; readonly scope: "all" | "fable" } | null;
+  readonly blocked: { readonly until: string | null; readonly scope: string } | null;
   readonly active_sessions: number;
 };
 
@@ -43,7 +45,7 @@ export type ProviderLimits = {
   readonly mode?: "legacy" | "pool";
   readonly accounts?: readonly UsageSummaryClaudeAccount[];
   readonly pool?: UsageSummaryClaudeAccountPool | null;
-  readonly fable_pool?: UsageSummaryClaudeAccountPool | null;
+  readonly scoped_pools?: Readonly<Record<string, UsageSummaryClaudeAccountPool>>;
 };
 
 export type ProviderUsageSnapshot = {
@@ -100,9 +102,9 @@ export function parseProviderLimits(value: unknown, provider: string): ProviderL
 
 function parseClaudeAccountFields(record: Record<string, unknown>): Pick<
   ProviderLimits,
-  "mode" | "accounts" | "pool" | "fable_pool"
+  "mode" | "accounts" | "pool" | "scoped_pools"
 > | Record<string, never> {
-  const keys = ["mode", "accounts", "pool", "fable_pool"] as const;
+  const keys = ["mode", "accounts", "pool", "scoped_pools"] as const;
   if (!keys.some((key) => Object.hasOwn(record, key))) return {};
   if (record.mode !== "legacy" && record.mode !== "pool") {
     throw new Error("claude account pool mode is invalid");
@@ -112,7 +114,7 @@ function parseClaudeAccountFields(record: Record<string, unknown>): Pick<
     mode: record.mode,
     accounts: record.accounts.map(parseClaudeAccount),
     pool: parseAccountPool(record.pool, "claude pool"),
-    fable_pool: parseAccountPool(record.fable_pool, "claude fable_pool"),
+    scoped_pools: parseScopedPools(record.scoped_pools),
   };
 }
 
@@ -125,14 +127,34 @@ function parseClaudeAccount(value: unknown): UsageSummaryClaudeAccount {
   ) throw new Error("claude account auth_state is invalid");
   if (record.blocked !== null) {
     const blocked = requiredRecord(record.blocked, "claude account blocked");
-    if (blocked.scope !== "all" && blocked.scope !== "fable") {
+    if (typeof blocked.scope !== "string" || blocked.scope === "") {
       throw new Error("claude account blocked scope is invalid");
     }
     if (blocked.until !== null && typeof blocked.until !== "string") {
       throw new Error("claude account blocked until is invalid");
     }
   }
-  return record as unknown as UsageSummaryClaudeAccount;
+  return withScopedUsage(record) as unknown as UsageSummaryClaudeAccount;
+}
+
+/** 모르는 사용량 칸은 버린다. scoped를 보내지 않는 워커는 빈 목록이다. */
+function withScopedUsage(account: Record<string, unknown>): Record<string, unknown> {
+  const usage = account.usage;
+  if (typeof usage !== "object" || usage === null) return account;
+  const { five_hour, seven_day, scoped } = usage as Record<string, unknown>;
+  return {
+    ...account,
+    usage: { five_hour, seven_day, scoped: Array.isArray(scoped) ? scoped : [] },
+  };
+}
+
+function parseScopedPools(value: unknown): Record<string, UsageSummaryClaudeAccountPool> {
+  if (value === undefined || value === null) return {};
+  const record = requiredRecord(value, "claude scoped_pools");
+  return Object.fromEntries(Object.entries(record).flatMap(([key, entry]) => {
+    const pool = parseAccountPool(entry, `claude scoped_pools.${key}`);
+    return pool === null ? [] : [[key, pool]];
+  }));
 }
 
 function parseAccountPool(

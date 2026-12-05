@@ -62,7 +62,7 @@
     "couldntCancelSignInTryAgain": "인증을 취소하지 못했습니다. 다시 시도해 주세요.",
     "addClaudeAccount": "Claude 계정 추가",
     "priority": "순위",
-    "fableResetsValue1": "Fable {{value1}} 해제",
+    "scopedResetsValue1": "{{label}} {{value1}} 해제",
     "resetsValue1": "{{value1}} 해제",
     "value1Usage": "{{value1}} 사용",
     "cancelDeletion": "삭제 취소",

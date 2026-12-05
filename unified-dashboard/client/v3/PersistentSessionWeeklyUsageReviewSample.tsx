@@ -25,7 +25,7 @@ function reviewNode(nodeId: string, providers: UsageSummaryNode['providers']): U
 }
 
 const threeGauges = reviewNode('node-a', {
-  claude: provider(73, [{ id: 'claude:weekly_scoped:fable', label: 'Fable', window: '7d', model: 'Fable', remainingPercent: 41, resetAt }]),
+  claude: provider(73, [{ id: 'claude:weekly_scoped:model-a', label: 'Model A', window: '7d', model: 'Model A', remainingPercent: 41, resetAt }]),
   codex: provider(18),
   antigravity: null,
   opencode_go: null,

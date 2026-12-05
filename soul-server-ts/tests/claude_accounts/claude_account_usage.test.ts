@@ -13,7 +13,7 @@ const FUTURE_B = "2026-12-01T00:00:00.000Z";
 const PAST = "2026-11-25T00:00:00.000Z";
 
 function usage(overrides: Partial<ClaudeAccountUsage>): ClaudeAccountUsage {
-  return { five_hour: null, seven_day: null, fable_weekly: null, ...overrides };
+  return { five_hour: null, seven_day: null, scoped: [], ...overrides };
 }
 
 describe("shared Claude account usage judgement", () => {
@@ -30,10 +30,10 @@ describe("shared Claude account usage judgement", () => {
     expect(effectiveWindowResetMs({ used_percent: 10, resets_at: null }, NOW)).toBeNull();
   });
 
-  it("counts the Fable weekly window only for the fable scope", () => {
-    const fableFull = usage({ fable_weekly: { used_percent: 100, resets_at: FUTURE_A } });
-    expect(isUsageExhaustedForScope(fableFull, "all", NOW)).toBe(false);
-    expect(isUsageExhaustedForScope(fableFull, "fable", NOW)).toBe(true);
+  it("counts a model scoped window only for its own scope key", () => {
+    const scopedFull = usage({ scoped: [{ key: "model-a", label: "Model A", used_percent: 100, resets_at: FUTURE_A }] });
+    expect(isUsageExhaustedForScope(scopedFull, "all", NOW)).toBe(false);
+    expect(isUsageExhaustedForScope(scopedFull, "model-a", NOW)).toBe(true);
   });
 
   it("treats exactly 100 percent as exhausted and ignores a window that already reset", () => {

@@ -11,7 +11,7 @@ import { PersistentSessionWeeklyUsage } from '../PersistentSessionWeeklyUsage';
 const node = { nodeId: 'node-a', fetchedAt: '2026-10-13T08:00:00.000Z' } as UsageSummaryNode;
 const gauges: UsageSummaryGauge[] = [
   { id: 'claude', label: 'Claude', remainingPercent: 73, resetAt: 1_800_352_800 },
-  { id: 'fable', label: 'Fable', remainingPercent: 41, resetAt: 1_800_352_800 },
+  { id: 'scoped', label: 'Fable', remainingPercent: 41, resetAt: 1_800_352_800 },
   { id: 'codex', label: 'Codex', remainingPercent: 18, resetAt: 1_800_352_800 },
 ];
 const base = {

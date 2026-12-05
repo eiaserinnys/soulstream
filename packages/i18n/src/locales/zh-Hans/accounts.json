@@ -129,7 +129,7 @@
   },
   "quota": {
     "unknownReset": "配额恢复时间未定",
-    "modelReset": "Fable 将于 {{value}} 恢复",
+    "modelReset": "{{label}} 将于 {{value}} 恢复",
     "resets": "{{value}} 恢复",
     "resetAt": "{{time}} 恢复",
     "short": "5 小时",

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button, DashboardIconCap, Switch } from "@seosoyoung/soul-ui";
 import { ArrowDown, ArrowUp, RotateCcw, Trash2 } from "lucide-react";
 import type { ClaudeAccount, ClaudeAccountUsageWindow } from "../../../../packages/wire-schema/generated/typescript/index";
+import { mostUsedScopedWindow, scopedWindowLabel, scopedWindowsOf } from "../../../../packages/wire-schema/src/claude_account_usage";
 import { accountClockLabel, ProviderQuotaGrid, type QuotaWindow } from "./ProviderQuotaGrid";
 
 type Props = {
@@ -33,7 +34,7 @@ function windowSlot(
     kind,
     usedPercent: Math.min(100, Math.max(0, window.used_percent)),
     resetAt: Number.isFinite(reset) ? Math.floor(reset / 1000) : null,
-    sevenDay: kind === "weekly" || kind === "fable",
+    sevenDay: kind === "weekly" || kind === "scoped",
   };
 }
 
@@ -56,7 +57,9 @@ function accountStatus(account: ClaudeAccount, nowMs: number, t: ReturnType<type
   if (account.auth_state === "idle") return t("accounts.claude.idle");
   if (account.blocked) {
     const until = accountClockLabel(account.blocked.until, locale) ?? t("accounts.quota.unknownReset");
-    return account.blocked.scope === "fable" ? t("accounts.quota.modelReset", { value: until }) : t("accounts.quota.resets", { value: until });
+    return account.blocked.scope === "all"
+      ? t("accounts.quota.resets", { value: until })
+      : t("accounts.quota.modelReset", { label: scopedWindowLabel(account.usage, account.blocked.scope), value: until });
   }
   return null;
 }
@@ -82,13 +85,15 @@ export function ClaudeAccountRow({
   const locale = i18n.resolvedLanguage;
   const status = accountStatus(account, nowMs, t, locale);
   const rowState = account.auth_state === "needs_relogin" ? "needs_relogin" : account.blocked ? "blocked" : "normal";
-  const hasUsage = account.usage.five_hour !== null || account.usage.seven_day !== null || account.usage.fable_weekly !== null;
+  const hasUsage = account.usage.five_hour !== null || account.usage.seven_day !== null || scopedWindowsOf(account.usage).length > 0;
   const observed = account.observed_at ? accountClockLabel(account.observed_at, locale) : null;
   const showPriority = enabledCount > 1 && account.enabled;
+  const scoped = mostUsedScopedWindow(account.usage);
+  const scopedSlot = windowSlot("scoped", scoped);
   const slots = [
     windowSlot("short", account.usage.five_hour),
     windowSlot("weekly", account.usage.seven_day),
-    windowSlot("fable", account.usage.fable_weekly),
+    scopedSlot && { ...scopedSlot, label: scoped?.label },
   ];
 
   return <div

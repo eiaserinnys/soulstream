@@ -362,7 +362,7 @@ export function createReviewApi(state: FixtureState = 'normal', options: { assig
         reason: 'quota_exhausted', reason_window: 'seven_day', quota_label: '7일', reason_label: '7일 사용량 제한', resets_at: new Date(2030, 10, 28, 12, 20).toISOString(), usage_warning: false },
       { id: 'public-rejected-model', label: '거부 중 예시 모델', backend: 'codex', available: false,
         reason: 'limit_rejected', reason_window: 'five_hour', reason_label: '5시간 한도 거부 중', resets_at: rejectedTodayResetAt, usage_warning: false },
-      { id: 'public-rejected-weekly-model', label: 'Claude - Fable', backend: 'claude', available: false,
+      { id: 'public-rejected-weekly-model', label: 'Claude - Model A', backend: 'claude', available: false,
         reason: 'limit_rejected', reason_window: 'seven_day', reason_label: '7일 한도 거부 중', resets_at: '2030-01-02T03:04:00.000Z', usage_warning: false },
       { id: 'public-unavailable-model', label: '사용 불가 예시 모델', backend: 'codex', available: false,
         reason: 'env_unresolved', reason_label: '키 미설정', resets_at: null, usage_warning: false },

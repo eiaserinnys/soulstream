@@ -53,7 +53,7 @@ export function usageFixtureProvider(
 const usageFixtureClaudeQuotas = (): UsageSummaryQuota[] => [
   usageFixtureQuota("claude:5h", "5시간", "5h", 76, usageFixtureResetSoon),
   usageFixtureQuota("claude:weekly", "7일", "7d", 87, usageFixtureResetWeek),
-  usageFixtureQuota("claude:weekly_scoped:fable", "Fable", "7d", 82, usageFixtureResetWeek),
+  usageFixtureQuota("claude:weekly_scoped:model-a", "Model A", "7d", 82, usageFixtureResetWeek),
 ];
 
 const usageFixtureOpencodeQuotas = (): UsageSummaryQuota[] => [
@@ -84,7 +84,7 @@ const usageFixturePoolAccounts: ClaudeAccount[] = [
     usage: {
       five_hour: { used_percent: 24, resets_at: usageFixtureIso(usageFixtureResetSoon) },
       seven_day: { used_percent: 13, resets_at: usageFixtureIso(usageFixtureResetWeek) },
-      fable_weekly: { used_percent: 18, resets_at: usageFixtureIso(usageFixtureResetWeek) },
+      scoped: [{ key: "model-a", label: "Model A", used_percent: 18, resets_at: usageFixtureIso(usageFixtureResetWeek) }],
     },
     observed_at: usageFixtureIso(usageFixtureNowSeconds - 6 * usageFixtureHour),
     blocked: null,
@@ -101,7 +101,7 @@ const usageFixturePoolAccounts: ClaudeAccount[] = [
     usage: {
       five_hour: { used_percent: 100, resets_at: usageFixtureIso(usageFixtureResetSoon) },
       seven_day: { used_percent: 68, resets_at: usageFixtureIso(usageFixtureResetWeek) },
-      fable_weekly: { used_percent: 82, resets_at: usageFixtureIso(usageFixtureResetWeek) },
+      scoped: [{ key: "model-a", label: "Model A", used_percent: 82, resets_at: usageFixtureIso(usageFixtureResetWeek) }],
     },
     observed_at: usageFixtureIso(usageFixtureNowSeconds - 8 * usageFixtureHour),
     blocked: { until: usageFixtureIso(usageFixtureResetSoon), scope: "all" },
@@ -117,7 +117,7 @@ function usageSummaryFixture(refreshed: boolean): UsageSummarySnapshot {
     best_weekly_remaining_percent: 87,
     best_weekly_resets_at: usageFixtureIso(usageFixtureResetWeek),
     earliest_available_at: usageFixtureIso(usageFixtureResetSoon),
-  }, fable_pool: null };
+  }, scoped_pools: {} };
   return {
     generatedAt: new Date().toISOString(),
     collectedAt: usageFixtureIso(usageFixtureNowSeconds - 4 * 60),
@@ -158,8 +158,8 @@ function usageSummaryFixture(refreshed: boolean): UsageSummarySnapshot {
 }
 
 const usageFixtureAccountLists: Record<string, ClaudeAccountList> = {
-  "sample-node": { mode: "pool", accounts: usageFixturePoolAccounts, pool: usageSummaryFixture(false).nodes[0]!.providers.claude?.pool ?? null, fable_pool: null },
-  "sample-usage-node": { mode: "legacy", accounts: [], pool: null, fable_pool: null },
+  "sample-node": { mode: "pool", accounts: usageFixturePoolAccounts, pool: usageSummaryFixture(false).nodes[0]!.providers.claude?.pool ?? null, scoped_pools: {} },
+  "sample-usage-node": { mode: "legacy", accounts: [], pool: null, scoped_pools: {} },
 };
 export const persistentSettingsTimeline = [
   { id: 106, event_type: "complete", payload: { usage: { input_tokens: 14320, output_tokens: 2840 }, turn_cost_usd: 0.62 }, created_at: "2026-10-06T03:40:12.418Z" },
@@ -623,7 +623,7 @@ export function createDialoguesApi() {
     else if (path.includes("/claude-auth/")) {
       const authNodeId = path.match(/^\/api\/nodes\/([^/]+)\/claude-auth\//)?.[1] ?? "";
       value = path.endsWith("/accounts")
-        ? usageFixtureAccountLists[authNodeId] ?? { mode: "legacy", accounts: [], pool: null, fable_pool: null }
+        ? usageFixtureAccountLists[authNodeId] ?? { mode: "legacy", accounts: [], pool: null, scoped_pools: {} }
         : path.endsWith("/headless/start")
           ? { authUrl: "/dialogues#sample-auth" }
           : path.endsWith("/profile")

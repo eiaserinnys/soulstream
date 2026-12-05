@@ -27,11 +27,11 @@ function writeWipedCredentials(dir: string): void {
   }));
 }
 
-function usage(sevenDay: number | null = null, fable: number | null = null): ClaudeAccountUsage {
+function usage(sevenDay: number | null = null, scoped: number | null = null): ClaudeAccountUsage {
   return {
     five_hour: null,
     seven_day: sevenDay === null ? null : { used_percent: sevenDay, resets_at: reset },
-    fable_weekly: fable === null ? null : { used_percent: fable, resets_at: reset },
+    scoped: scoped === null ? [] : [{ key: "model-a", label: "Model A", used_percent: scoped, resets_at: reset }],
   };
 }
 
@@ -220,15 +220,15 @@ describe("standby account usage", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
-  it("excludes exhausted windows even when stale, restores them after reset, and scopes Fable", () => {
+  it("excludes exhausted windows even when stale, restores them after reset, and keeps model scoped windows to their model", () => {
     const exhausted = { ...account(ID, usage(100)), stale: true };
     const params = { candidates: [exhausted], model: "sonnet", nowMs: now };
     expect(selectBestCandidate(params)).toBeNull();
     expect(countSelectableCandidates(params)).toBe(0);
     expect(selectBestCandidate({ ...params, nowMs: Date.parse(reset) })).toMatchObject({ id: ID });
-    const fable = { ...account(ID, usage(30, 100)), stale: true };
-    expect(countSelectableCandidates({ ...params, candidates: [fable] })).toBe(1);
-    expect(selectBestCandidate({ ...params, candidates: [fable], model: "fable" })).toBeNull();
+    const scoped = { ...account(ID, usage(30, 100)), stale: true };
+    expect(countSelectableCandidates({ ...params, candidates: [scoped] })).toBe(1);
+    expect(selectBestCandidate({ ...params, candidates: [scoped], model: "model-a" })).toBeNull();
   });
 
   it("calculates availability and the earliest of each account's latest release", () => {

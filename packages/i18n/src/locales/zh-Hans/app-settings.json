@@ -62,7 +62,7 @@
     "couldntCancelSignInTryAgain": "无法取消认证，请重试。",
     "addClaudeAccount": "添加 Claude 账号",
     "priority": "优先级",
-    "fableResetsValue1": "Fable 于 {{value1}} 恢复",
+    "scopedResetsValue1": "{{label}} 于 {{value1}} 恢复",
     "resetsValue1": "{{value1}} 恢复",
     "value1Usage": "{{value1}} 用量",
     "cancelDeletion": "取消删除",

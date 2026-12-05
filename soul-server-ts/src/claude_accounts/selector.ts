@@ -6,6 +6,9 @@ import {
   effectiveWindowResetMs,
   effectiveWindowUsedPercent,
   isUsageExhaustedForScope,
+  scopeAppliesToModel,
+  scopedKeysForModel,
+  scopedWindowsOf,
 } from "@soulstream/wire-schema/claude-account-usage";
 import type {
   ClaudeAccountAuthState,
@@ -15,10 +18,6 @@ import type {
 } from "./types.js";
 
 export const SOFT_USAGE_CAP_PERCENT = 98;
-
-export function isFableModel(model: string | null | undefined): boolean {
-  return typeof model === "string" && model.toLowerCase().includes("fable");
-}
 
 export function isScopeBlockActive(
   entry: ClaudeScopeBlockEntry | undefined,
@@ -37,29 +36,17 @@ export function isScopeBlockActive(
   return resetMs > nowMs;
 }
 
+/** scope는 "all"이거나 모델 범위 창 key(들)다. "all" 차단은 어느 scope에도 걸린다. */
 export function isBlockedForScope(
   blocks: ClaudeAccountBlocksRecord | undefined,
-  targetScope: "all" | "fable",
+  scope: string | readonly string[],
   nowMs: number,
 ): boolean {
   if (!blocks) {
     return false;
   }
-  if (isScopeBlockActive(blocks.all, nowMs)) {
-    return true;
-  }
-  if (targetScope === "fable" && isScopeBlockActive(blocks.fable, nowMs)) {
-    return true;
-  }
-  return false;
-}
-
-export function isBlockedForModel(
-  blocks: ClaudeAccountBlocksRecord | undefined,
-  model: string,
-  nowMs: number,
-): boolean {
-  return isBlockedForScope(blocks, isFableModel(model) ? "fable" : "all", nowMs);
+  const keys = typeof scope === "string" ? [scope] : scope;
+  return ["all", ...keys].some((key) => isScopeBlockActive(blocks[key], nowMs));
 }
 
 export function projectPublicBlockView(
@@ -69,61 +56,41 @@ export function projectPublicBlockView(
   if (!blocks) {
     return null;
   }
-  if (isScopeBlockActive(blocks.all, nowMs)) {
-    return {
-      until: blocks.all!.resets_at,
-      scope: "all",
-    };
-  }
-  if (isScopeBlockActive(blocks.fable, nowMs)) {
-    return {
-      until: blocks.fable!.resets_at,
-      scope: "fable",
-    };
-  }
-  return null;
+  const scope = ["all", ...Object.keys(blocks)]
+    .find((key) => isScopeBlockActive(blocks[key], nowMs));
+  return scope === undefined ? null : { until: blocks[scope]!.resets_at, scope };
+}
+
+function matchedWindows(usage: ClaudeAccountUsage, scopeKeys: readonly string[]) {
+  return scopedWindowsOf(usage).filter((window) => scopeKeys.includes(window.key));
 }
 
 export function relevantWeeklyResetMs(
   usage: ClaudeAccountUsage,
-  fableModel: boolean,
+  scopeKeys: readonly string[],
   nowMs: number,
 ): number | null {
-  const sevenDayReset = effectiveWindowResetMs(usage.seven_day, nowMs);
-  if (!fableModel) {
-    return sevenDayReset;
-  }
-  const fableReset = effectiveWindowResetMs(usage.fable_weekly, nowMs);
-  if (sevenDayReset !== null && fableReset !== null) {
-    return Math.min(sevenDayReset, fableReset);
-  }
-  return fableReset ?? sevenDayReset;
+  const resets = [usage.seven_day, ...matchedWindows(usage, scopeKeys)]
+    .map((window) => effectiveWindowResetMs(window, nowMs))
+    .filter((reset): reset is number => reset !== null);
+  return resets.length === 0 ? null : Math.min(...resets);
 }
 
 export function relevantMaxUsedPercent(
   usage: ClaudeAccountUsage,
-  fableModel: boolean,
+  scopeKeys: readonly string[],
   nowMs: number,
 ): number | null {
-  const values: number[] = [];
-  const fiveHour = effectiveWindowUsedPercent(usage.five_hour, nowMs);
-  if (fiveHour !== null) {
-    values.push(fiveHour);
-  }
-  const sevenDay = effectiveWindowUsedPercent(usage.seven_day, nowMs);
-  if (sevenDay !== null) {
-    values.push(sevenDay);
-  }
-  if (fableModel) {
-    const fableWeekly = effectiveWindowUsedPercent(usage.fable_weekly, nowMs);
-    if (fableWeekly !== null) {
-      values.push(fableWeekly);
-    }
-  }
-  if (values.length === 0) {
-    return null;
-  }
-  return Math.max(...values);
+  const values = [usage.five_hour, usage.seven_day, ...matchedWindows(usage, scopeKeys)]
+    .map((window) => effectiveWindowUsedPercent(window, nowMs))
+    .filter((value): value is number => value !== null);
+  return values.length === 0 ? null : Math.max(...values);
+}
+
+/** 전용 창이 없는 모델에서 남겨 둘 전용 창 여유를 비교하는 값. 없으면 -1. */
+function scopedUsedPercent(usage: ClaudeAccountUsage, nowMs: number): number {
+  return Math.max(-1, ...scopedWindowsOf(usage)
+    .map((window) => effectiveWindowUsedPercent(window, nowMs) ?? -1));
 }
 
 export interface SelectableAccountCandidate {
@@ -142,6 +109,8 @@ export interface SelectableAccountCandidate {
 export interface SelectCandidateParams {
   candidates: SelectableAccountCandidate[];
   model: string;
+  /** 프리셋의 usage_model_id. 없으면 model로 창을 맞춘다. */
+  usageModelId?: string | undefined;
   boundAccountId?: string | null;
   boundTurnId?: string | null;
   turnId?: string | null;
@@ -179,15 +148,36 @@ function compareOptionalAscending(a: number | null, b: number | null): number {
   return a! - b!;
 }
 
+/** 이 모델에 걸리는 모델 범위 창 key. 후보들의 창과 차단 기록을 함께 본다. */
+export function selectionScopeKeys(params: SelectCandidateParams): string[] {
+  const model = params.usageModelId ?? params.model;
+  const windows = params.candidates.flatMap((candidate) => scopedWindowsOf(candidate.usage));
+  const blockKeys = params.candidates
+    .flatMap((candidate) => Object.keys(candidate.blocks ?? {}))
+    .filter((key) => key !== "all" && scopeAppliesToModel(key, model, windows));
+  return [...new Set([...scopedKeysForModel(windows, model), ...blockKeys])];
+}
+
+/** 고른 계정에서 모델 범위 한도 거부를 기록할 scope. 맞는 창이 없으면 비운다. */
+export function selectionScopeKey(
+  params: SelectCandidateParams,
+  chosen: SelectableAccountCandidate,
+): { scope_key?: string } {
+  const keys = selectionScopeKeys(params);
+  const own = matchedWindows(chosen.usage, keys)[0]?.key ?? keys[0];
+  return own === undefined ? {} : { scope_key: own };
+}
+
 function getEligibleCandidates(params: SelectCandidateParams): SelectableAccountCandidate[] {
-  const { candidates, model, nowMs } = params;
+  const { candidates, nowMs } = params;
+  const scopeKeys = selectionScopeKeys(params);
   const excludeSet = new Set(params.excludeIds ?? []);
   return candidates.filter((candidate) =>
     candidate.enabled
     && (candidate.auth_state === "ok" || candidate.auth_state === "idle")
     && !excludeSet.has(candidate.id)
-    && !isBlockedForModel(candidate.blocks, model, nowMs)
-    && !isUsageExhaustedForScope(candidate.usage, isFableModel(model) ? "fable" : "all", nowMs)
+    && !isBlockedForScope(candidate.blocks, scopeKeys, nowMs)
+    && !isUsageExhaustedForScope(candidate.usage, scopeKeys, nowMs)
   );
 }
 
@@ -204,11 +194,12 @@ export function getCredentialEligibleCandidates(
   params: SelectCandidateParams,
 ): SelectableAccountCandidate[] {
   const excludeSet = new Set(params.excludeIds ?? []);
+  const scopeKeys = selectionScopeKeys(params);
   return params.candidates.filter((candidate) =>
     candidate.enabled
     && (candidate.auth_state === "ok" || candidate.auth_state === "idle")
     && !excludeSet.has(candidate.id)
-    && !isBlockedForModel(candidate.blocks, params.model, params.nowMs));
+    && !isBlockedForScope(candidate.blocks, scopeKeys, params.nowMs));
 }
 
 /**
@@ -232,8 +223,9 @@ function underCapAffinityAccountId(
 export function selectBestCandidate(
   params: SelectCandidateParams,
 ): SelectableAccountCandidate | null {
-  const { model, boundAccountId, boundTurnId, turnId, nowMs } = params;
-  const fableModel = isFableModel(model);
+  const { boundAccountId, boundTurnId, turnId, nowMs } = params;
+  const scopeKeys = selectionScopeKeys(params);
+  const hasScopedWindow = scopeKeys.length > 0;
   const eligible = getEligibleCandidates(params);
 
   if (eligible.length === 0) {
@@ -254,7 +246,7 @@ export function selectBestCandidate(
   for (const candidate of eligible) {
     const maxUsed = candidate.stale
       ? null
-      : relevantMaxUsedPercent(candidate.usage, fableModel, nowMs);
+      : relevantMaxUsedPercent(candidate.usage, scopeKeys, nowMs);
     if (maxUsed !== null && maxUsed >= SOFT_USAGE_CAP_PERCENT) {
       atOrAboveSoftCap.push(candidate);
     } else {
@@ -285,10 +277,10 @@ export function selectBestCandidate(
   //   4. 같은 출처 안에서 priority 오름차순(null은 맨 뒤).
   //   5. 측정값이 있는 후보가 재지 못한 후보보다 먼저.
   //   6. 주간 리셋이 이른 순, 7. 5시간 리셋이 이른 순.
-  //   8. Fable이 아닌 모델이면 Fable 사용률이 높은 계정 먼저(Fable 여유를 아낀다).
+  //   8. 전용 창이 없는 모델이면 전용 창 사용률이 높은 계정 먼저(전용 창 여유를 아낀다).
   //   9. 최대 사용률이 낮은 순, 10. active_sessions가 적은 순, 11. id 오름차순.
   // 98% 미만 층이 비면 98% 이상 층에서 최대 사용률이 낮은 순으로 고른다. 이 층은 출처를 보지
-  // 않는다(사용률, affinity, priority, Fable, active_sessions, id 순).
+  // 않는다(사용률, affinity, priority, 전용 창, active_sessions, id 순).
   // 로컬이 98%에 닿거나 막히거나 exclude되면 위 규칙대로 중앙이 골라진다. 로컬이 풀리면 다음
   // 선택에서 로컬이 다시 이긴다. 이미 중앙에 묶인 세션도 1번의 예외로 다음 턴에 돌아온다.
   if (underSoftCap.length > 0) {
@@ -323,8 +315,8 @@ export function selectBestCandidate(
       }
 
       // 5. Measured <98% observations precede unmeasured idle/stale candidates
-      const maxA = a.stale ? null : relevantMaxUsedPercent(a.usage, fableModel, nowMs);
-      const maxB = b.stale ? null : relevantMaxUsedPercent(b.usage, fableModel, nowMs);
+      const maxA = a.stale ? null : relevantMaxUsedPercent(a.usage, scopeKeys, nowMs);
+      const maxB = b.stale ? null : relevantMaxUsedPercent(b.usage, scopeKeys, nowMs);
       const measuredA = maxA !== null ? 0 : 1;
       const measuredB = maxB !== null ? 0 : 1;
       if (measuredA !== measuredB) {
@@ -332,8 +324,8 @@ export function selectBestCandidate(
       }
 
       // 6. Earliest relevant weekly reset first
-      const weeklyResetA = a.stale ? null : relevantWeeklyResetMs(a.usage, fableModel, nowMs);
-      const weeklyResetB = b.stale ? null : relevantWeeklyResetMs(b.usage, fableModel, nowMs);
+      const weeklyResetA = a.stale ? null : relevantWeeklyResetMs(a.usage, scopeKeys, nowMs);
+      const weeklyResetB = b.stale ? null : relevantWeeklyResetMs(b.usage, scopeKeys, nowMs);
       const weeklyResetDiff = compareOptionalAscending(weeklyResetA, weeklyResetB);
       if (weeklyResetDiff !== 0) {
         return weeklyResetDiff;
@@ -347,16 +339,12 @@ export function selectBestCandidate(
         return fiveHourResetDiff;
       }
 
-      // 8. For non-Fable models: prefer higher active Fable usage first to preserve Fable headroom
-      if (!fableModel) {
-        const fableA = a.stale
-          ? -1
-          : (effectiveWindowUsedPercent(a.usage.fable_weekly, nowMs) ?? -1);
-        const fableB = b.stale
-          ? -1
-          : (effectiveWindowUsedPercent(b.usage.fable_weekly, nowMs) ?? -1);
-        if (fableA !== fableB) {
-          return fableB - fableA;
+      // 8. 전용 창이 없는 모델: 전용 창 사용률이 높은 계정 먼저(전용 창 여유를 아낀다)
+      if (!hasScopedWindow) {
+        const scopedA = a.stale ? -1 : scopedUsedPercent(a.usage, nowMs);
+        const scopedB = b.stale ? -1 : scopedUsedPercent(b.usage, nowMs);
+        if (scopedA !== scopedB) {
+          return scopedB - scopedA;
         }
       }
 
@@ -380,8 +368,8 @@ export function selectBestCandidate(
 
   // All candidates are >= 98% (and not rejected/blocked): pick the one with the most headroom (lowest max usage)
   atOrAboveSoftCap.sort((a, b) => {
-    const maxA = relevantMaxUsedPercent(a.usage, fableModel, nowMs) ?? 100;
-    const maxB = relevantMaxUsedPercent(b.usage, fableModel, nowMs) ?? 100;
+    const maxA = relevantMaxUsedPercent(a.usage, scopeKeys, nowMs) ?? 100;
+    const maxB = relevantMaxUsedPercent(b.usage, scopeKeys, nowMs) ?? 100;
     if (maxA !== maxB) {
       return maxA - maxB;
     }
@@ -397,11 +385,11 @@ export function selectBestCandidate(
       return priDiff;
     }
 
-    if (!fableModel) {
-      const fableA = effectiveWindowUsedPercent(a.usage.fable_weekly, nowMs) ?? -1;
-      const fableB = effectiveWindowUsedPercent(b.usage.fable_weekly, nowMs) ?? -1;
-      if (fableA !== fableB) {
-        return fableB - fableA;
+    if (!hasScopedWindow) {
+      const scopedA = scopedUsedPercent(a.usage, nowMs);
+      const scopedB = scopedUsedPercent(b.usage, nowMs);
+      if (scopedA !== scopedB) {
+        return scopedB - scopedA;
       }
     }
 

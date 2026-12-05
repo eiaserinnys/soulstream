@@ -212,6 +212,7 @@ export interface EngineExecuteParams {
   scheduleToolUseEnabled?: boolean;
   /** Resolved official Claude provider/model target for account pool selection. */
   claudeAccountPoolTarget?: boolean;
+  claudeUsageModelId?: string;
 }
 
 /**

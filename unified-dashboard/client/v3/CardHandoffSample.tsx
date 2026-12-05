@@ -18,7 +18,7 @@ const catalog:NodeModelPresetCatalog={nodeId,status:"ready",presets:[
  {id:"sol",label:"Sol",backend:"codex",available:true,reason:null,reason_label:null,resets_at:null,usage_warning:false},
  {id:"exhausted-sol",label:"Sol (사용량 소진 예시)",backend:"codex",available:true,reason:"quota_exhausted",reason_label:"7일 사용량 제한",resets_at:null,usage_warning:false},
  {id:"rejected-opus",label:"Claude - Opus",backend:"claude",available:false,reason:"limit_rejected",reason_label:"5시간 한도 거부 중",resets_at:"2030-01-02T03:04:00.000Z",usage_warning:false},
- {id:"rejected-weekly-fable",label:"Claude - Fable",backend:"claude",available:false,reason:"limit_rejected",reason_label:"7일 한도 거부 중",resets_at:"2030-01-02T03:04:00.000Z",usage_warning:false},
+ {id:"rejected-weekly-model-a",label:"Claude - Model A",backend:"claude",available:false,reason:"limit_rejected",reason_label:"7일 한도 거부 중",resets_at:"2030-01-02T03:04:00.000Z",usage_warning:false},
  {id:"unavailable-astra",label:"Codex - 6 Astra",backend:"codex",available:false,reason:"not_authenticated",reason_label:"미인증",resets_at:null,usage_warning:false},
 ]};
 

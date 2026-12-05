@@ -16,7 +16,7 @@ export function ReviewClaudePoolPas() {
     accounts: claudePoolReviewList.accounts.map(account => account.id === 'review-old'
       ? account : { ...account, enabled: true, auth_state: 'ok', blocked: null }),
     pool: { ...claudePoolReviewList.pool!, available_count: 3 },
-    fable_pool: { ...claudePoolReviewList.fable_pool!, available_count: 3 },
+    scoped_pools: { "model-a": { ...claudePoolReviewList.scoped_pools!["model-a"]!, available_count: 3 } },
   };
   const samples = state === 'blocked'
     ? [{ title: '전원 차단', list: allBlockedReviewAccountList() }]
@@ -31,8 +31,8 @@ export function ReviewClaudePoolPas() {
       claude: {
         status: 'auto', source: null, sourceKind: 'unknown', observedAt: '2026-10-28T09:10:00.000Z',
         weeklyRemainingPercent: 87, weeklyResetAt: 1_793_318_400, shortRemainingPercent: 76, shortResetAt: null, quotas: [
-          { id: 'claude:weekly_scoped:fable', label: 'Fable', window: '7d', model: 'Fable', remainingPercent: 82, resetAt: 1_793_318_400 },
-        ], mode: 'pool', accounts: list.accounts, pool: list.pool, fable_pool: list.fable_pool,
+          { id: 'claude:weekly_scoped:model-a', label: 'Model A', window: '7d', model: 'Model A', remainingPercent: 82, resetAt: 1_793_318_400 },
+        ], mode: 'pool', accounts: list.accounts, pool: list.pool, scoped_pools: list.scoped_pools,
       },
       codex: { status: 'auto', weeklyRemainingPercent: 44, weeklyResetAt: 1_793_318_400, shortRemainingPercent: null, shortResetAt: null, quotas: [] },
       antigravity: null,

@@ -250,7 +250,7 @@ describe("claude auth command boundary", () => {
       usage: {
         five_hour: { used_percent: 10, resets_at: "2026-10-28T05:00:00.000Z" },
         seven_day: { used_percent: 20, resets_at: "2026-11-03T00:00:00.000Z" },
-        fable_weekly: null,
+        scoped: [],
       },
     };
     const samplePool = {
@@ -266,7 +266,7 @@ describe("claude auth command boundary", () => {
         mode: "pool" as const,
         accounts: [sampleAccount],
         pool: samplePool,
-        fable_pool: samplePool,
+        scoped_pools: { "model-a": samplePool },
       })),
       updateAccount: vi.fn(async () => ({
         ...sampleAccount,
@@ -283,13 +283,13 @@ describe("claude auth command boundary", () => {
           best_weekly_resets_at: null,
           earliest_available_at: null,
         },
-        fable_pool: {
+        scoped_pools: { "model-a": {
           total_count: 0,
           available_count: 0,
           best_weekly_remaining_percent: null,
           best_weekly_resets_at: null,
           earliest_available_at: null,
-        },
+        } },
       })),
     };
 
@@ -324,7 +324,7 @@ describe("claude auth command boundary", () => {
           },
         ],
         pool: samplePool,
-        fable_pool: samplePool,
+        scoped_pools: { "model-a": samplePool },
       },
     });
 
@@ -389,7 +389,7 @@ describe("claude auth command boundary", () => {
       blocked: null,
       stale: false,
       observed_at: null,
-      usage: { five_hour: null, seven_day: null, fable_weekly: null },
+      usage: { five_hour: null, seven_day: null, scoped: [] },
     };
     const pool = {
       total_count: 2,
@@ -418,7 +418,7 @@ describe("claude auth command boundary", () => {
             },
           ],
           pool,
-          fable_pool: null,
+          scoped_pools: {},
         }),
         updateAccount: async () => {
           throw new Error("not used");

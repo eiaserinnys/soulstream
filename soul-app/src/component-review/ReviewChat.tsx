@@ -618,7 +618,7 @@ export function ReviewChat() {
       <SystemEvent event={{ id: 'public-complete', type: 'complete', data: { result: finalReply } }} />
       <SystemEvent event={{ id: 'public-complete-usage', type: 'complete', data: {
         result: finalReply,
-        model: 'claude-fable-5-1',
+        model: 'model-a-1',
         usage: {
           input_tokens: 6, output_tokens: 6139,
           cache_read_input_tokens: 637594, cache_creation_input_tokens: 7767,
@@ -633,7 +633,7 @@ export function ReviewChat() {
       } }} />
       <SystemEvent event={{ id: 'public-complete-partial', type: 'complete', data: {
         result: finalReply,
-        model: 'claude-fable-5-1',
+        model: 'model-a-1',
         usage: {
           input_tokens: 6, output_tokens: 6139,
           cache_read_input_tokens: 637594, cache_creation_input_tokens: 7767,

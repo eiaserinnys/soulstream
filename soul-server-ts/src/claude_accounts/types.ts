@@ -44,7 +44,8 @@ export interface ClaudeScopeBlockEntry {
 
 export interface ClaudeAccountBlocksRecord {
   all?: ClaudeScopeBlockEntry;
-  fable?: ClaudeScopeBlockEntry;
+  /** 모델 범위 창 key별 차단. */
+  [scope: string]: ClaudeScopeBlockEntry | undefined;
 }
 
 export type ClaudeAccountReloginReason =
@@ -93,6 +94,8 @@ export interface ClaudeAccountSelectionInput {
   session_id: string;
   turn_id: string;
   model: string;
+  /** 프리셋의 usage_model_id. 없으면 model로 모델 범위 창을 맞춘다. */
+  usage_model_id?: string;
   exclude_ids?: string[];
   /** 중앙 계정 후보에서 뺄 (계정 id, 토큰 지문) 쌍. 로컬 계정에는 쓰지 않는다. */
   exclude_credentials?: ClaudeExcludedCredential[];
@@ -108,6 +111,8 @@ export interface ClaudeAccountSelectionResult {
   config_dir: string;
   /** 중앙 계정을 골랐을 때만 붙는다. 없으면 노드 로컬 계정이다. */
   source?: ClaudeAccountSource;
+  /** 이 모델의 모델 범위 창 key. 한도 거부의 scope로 쓴다. */
+  scope_key?: string;
   /** Accounts still assignable for this model after `exclude_ids` is applied. */
   available_count: number;
 }

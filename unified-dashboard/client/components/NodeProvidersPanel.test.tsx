@@ -113,7 +113,7 @@ function data(body: unknown, status = 200) {
   } as Response;
 }
 
-const LEGACY_ACCOUNTS = { mode: "legacy" as const, accounts: [], pool: null, fable_pool: null };
+const LEGACY_ACCOUNTS = { mode: "legacy" as const, accounts: [], pool: null, scoped_pools: {} };
 
 function legacyRequest(overrides: (path: string) => Response | null = () => null) {
   return vi.fn(async (input: RequestInfo | URL) => {
@@ -328,7 +328,7 @@ describe("NodeProvidersPanel", () => {
           { id: "acc-1", email: "main@example.invalid", priority: 1, disabled: false, plan: "Max 20x", usage: null, session_count: 2, last_seen_at: null, needs_relogin: false },
         ],
         pool: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 88, best_weekly_resets_at: null, earliest_available_at: null },
-        fable_pool: null,
+        scoped_pools: {},
       })
       : null);
     await mount(summaryNode({ claude: provider(CLAUDE_QUOTAS) }), request);

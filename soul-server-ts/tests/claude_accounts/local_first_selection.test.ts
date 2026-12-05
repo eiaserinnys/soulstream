@@ -14,7 +14,7 @@ function usage(usedPercent: number | null): ClaudeAccountUsage {
   return {
     five_hour: usedPercent === null ? null : { used_percent: usedPercent, resets_at: null },
     seven_day: null,
-    fable_weekly: null,
+    scoped: [],
   };
 }
 

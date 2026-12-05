@@ -62,10 +62,10 @@ describe("usage summary projection", () => {
         best_weekly_resets_at: null,
         earliest_available_at: null,
       },
-      fable_pool: null,
+      scoped_pools: {},
     };
 
-    expect(provider).toMatchObject({ mode: "pool", accounts: [], pool: { total_count: 0 }, fable_pool: null });
+    expect(provider).toMatchObject({ mode: "pool", accounts: [], pool: { total_count: 0 }, scoped_pools: {} });
   });
 
   it("matches only the PAS node and never chooses a fallback", () => {
@@ -130,7 +130,7 @@ describe("usage summary projection", () => {
     expect(weeklyUsageGauges(twoGauges)).toHaveLength(2);
   });
 
-  it("uses Claude, the first matching Fable scoped quota, then Codex while preserving zero", () => {
+  it("uses Claude, the least remaining 7-day scoped quota, then Codex while preserving zero", () => {
     const firstFable = {
       id: "claude:weekly_scoped:fable-first",
       label: "First Fable",
@@ -159,6 +159,7 @@ describe("usage summary projection", () => {
     const legacyProviders = { ...providers, gemini: { ...emptyProvider, weeklyRemainingPercent: 99 } };
     expect(weeklyUsageGauges(node("pas-node", legacyProviders))).toEqual([
       { id: "claude", label: "Claude", remainingPercent: 0, resetAt: 100 },
+      { id: "scoped", label: "First Fable", remainingPercent: 45, resetAt: 800 },
       { id: "codex", label: "Codex", remainingPercent: 73, resetAt: 300 },
     ]);
   });
@@ -225,7 +226,7 @@ describe("provider quota slots", () => {
     ]))).toEqual([
       { kind: "short", usedPercent: 26, resetAt: 1_200, sevenDay: false },
       { kind: "weekly", usedPercent: 48, resetAt: 2_400, sevenDay: true },
-      { kind: "fable", usedPercent: 69, resetAt: 3_600, sevenDay: true },
+      { kind: "scoped", label: "Fable", usedPercent: 69, resetAt: 3_600, sevenDay: true },
     ]);
   });
 
@@ -325,7 +326,7 @@ it("appends Antigravity after Claude, Fable and Codex using the weekly window, i
     codex: providers,
     antigravity: { ...providers, weeklyRemainingPercent: 0, shortRemainingPercent: 72, shortResetAt: 200 },
   });
-  expect(weeklyUsageGauges(all).map(gauge => gauge.id)).toEqual(['claude', 'fable', 'codex', 'antigravity']);
+  expect(weeklyUsageGauges(all).map(gauge => gauge.id)).toEqual(['claude', 'scoped', 'codex', 'antigravity']);
   expect(weeklyUsageGauges(all).at(-1)).toEqual({ id: 'antigravity', label: 'Antigravity', remainingPercent: 0, resetAt: 1792500000 });
   expect(weeklyUsageGauges(node('missing', { antigravity: emptyProvider }))).toEqual([]);
 });

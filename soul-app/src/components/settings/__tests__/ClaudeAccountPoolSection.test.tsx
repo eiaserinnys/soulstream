@@ -19,7 +19,7 @@ function account(id: string, priority: number | null, enabled = true): ClaudeAcc
     usage: {
       five_hour: { used_percent: 24, resets_at: '2026-10-28T12:00:00.000Z' },
       seven_day: { used_percent: 13, resets_at: '2026-10-29T12:00:00.000Z' },
-      fable_weekly: { used_percent: 18, resets_at: '2026-10-29T12:00:00.000Z' },
+      scoped: [{ key: 'fable', label: 'Fable', used_percent: 18, resets_at: '2026-10-29T12:00:00.000Z' }],
     },
     observed_at: '2026-10-28T09:10:00.000Z',
     blocked: null,
@@ -31,7 +31,7 @@ const initial: ClaudeAccountList = {
   mode: 'pool',
   accounts: [{ ...account('one', 1), active_sessions: 2 }, account('two', 2), account('three', 3)],
   pool: { available_count: 2, total_count: 3, best_weekly_remaining_percent: 87, best_weekly_resets_at: null, earliest_available_at: null },
-  fable_pool: { available_count: 2, total_count: 3, best_weekly_remaining_percent: 82, best_weekly_resets_at: null, earliest_available_at: null },
+  scoped_pools: { fable: { available_count: 2, total_count: 3, best_weekly_remaining_percent: 82, best_weekly_resets_at: null, earliest_available_at: null } },
 };
 
 const loginFlow: ClaudeAuthLoginFlow = {
@@ -176,7 +176,7 @@ test('DELETE reloads the complete account list and uses its latest pool summarie
     ...initial,
     accounts: initial.accounts.filter(entry => entry.id !== 'two'),
     pool: { ...initial.pool!, available_count: 1, total_count: 2, best_weekly_remaining_percent: 74 },
-    fable_pool: { ...initial.fable_pool!, available_count: 0, total_count: 2, best_weekly_remaining_percent: 12 },
+    scoped_pools: { fable: { ...initial.scoped_pools!.fable!, available_count: 0, total_count: 2, best_weekly_remaining_percent: 12 } },
   };
   api.deleteClaudeAuthAccount.mockResolvedValueOnce({
     deferred: false,
@@ -421,8 +421,8 @@ test('reset weekdays are Korean, blocked five-hour quota shows its reset clock, 
         ...account('blocked', 1).usage,
         five_hour: { used_percent: 100, resets_at: resetAt },
       } },
-      { ...account('idle-today', 2), auth_state: 'idle', usage: { five_hour: null, seven_day: null, fable_weekly: null }, observed_at: sameDayObserved },
-      { ...account('idle-yesterday', 3), auth_state: 'idle', usage: { five_hour: null, seven_day: null, fable_weekly: null }, observed_at: previousDayObserved },
+      { ...account('idle-today', 2), auth_state: 'idle', usage: { five_hour: null, seven_day: null, scoped: [] }, observed_at: sameDayObserved },
+      { ...account('idle-yesterday', 3), auth_state: 'idle', usage: { five_hour: null, seven_day: null, scoped: [] }, observed_at: previousDayObserved },
     ],
   };
   const { view } = renderPool(createApi(), list);

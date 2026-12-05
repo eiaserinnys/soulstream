@@ -109,7 +109,7 @@ describe("UsageSummaryService", () => {
     expect(claude).not.toHaveProperty("mode");
     expect(claude).not.toHaveProperty("accounts");
     expect(claude).not.toHaveProperty("pool");
-    expect(claude).not.toHaveProperty("fable_pool");
+    expect(claude).not.toHaveProperty("scoped_pools");
     expect(onCollected).toHaveBeenCalledOnce();
     expect(onCollected.mock.calls[0]?.[0].collectedAt).toBe("2026-07-20T10:00:00.000Z");
   });
@@ -130,7 +130,7 @@ describe("UsageSummaryService", () => {
       mode: "pool",
       accounts: [account],
       pool,
-      fable_pool: { ...pool, best_weekly_remaining_percent: 72 },
+      scoped_pools: { fable: { ...pool, best_weekly_remaining_percent: 72 } },
     });
     const service = new UsageSummaryService({
       registry,
@@ -145,7 +145,7 @@ describe("UsageSummaryService", () => {
       mode: "pool",
       accounts: [account],
       pool,
-      fable_pool: { ...pool, best_weekly_remaining_percent: 72 },
+      scoped_pools: { fable: { ...pool, best_weekly_remaining_percent: 72 } },
     });
   });
 
@@ -160,7 +160,7 @@ describe("UsageSummaryService", () => {
             mode: "pool",
             accounts: [poolAccount("pool-account")],
             pool: null,
-            fable_pool: null,
+            scoped_pools: {},
           });
         }
         return response;
@@ -188,13 +188,13 @@ describe("UsageSummaryService", () => {
     const accountId = "11111111-1111-4111-8111-111111111111";
     const localAccount = {
       ...poolAccount(accountId),
-      usage: { five_hour: { used_percent: 30, resets_at: null }, seven_day: null, fable_weekly: null },
+      usage: { five_hour: { used_percent: 30, resets_at: null }, seven_day: null, scoped: [] },
       observed_at: "2026-10-28T03:00:00.000Z",
       blocked: { until: "2026-10-28T05:00:00.000Z", scope: "all" as const },
     };
     const newerAccount = {
       ...poolAccount(accountId),
-      usage: { five_hour: { used_percent: 85, resets_at: null }, seven_day: null, fable_weekly: null },
+      usage: { five_hour: { used_percent: 85, resets_at: null }, seven_day: null, scoped: [] },
       observed_at: "2026-10-28T03:30:00.000Z",
       blocked: null,
     };
@@ -203,13 +203,13 @@ describe("UsageSummaryService", () => {
     const nullObservationId = "44444444-4444-4444-8444-444444444444";
     const localNullObservationAccount = {
       ...poolAccount(nullObservationId),
-      usage: { five_hour: { used_percent: 20, resets_at: null }, seven_day: null, fable_weekly: null },
+      usage: { five_hour: { used_percent: 20, resets_at: null }, seven_day: null, scoped: [] },
       observed_at: "2026-10-28T03:15:00.000Z",
       blocked: { until: "2026-10-28T06:00:00.000Z", scope: "fable" as const },
     };
     const nullObservationPeerAccount = {
       ...poolAccount(nullObservationId),
-      usage: { five_hour: { used_percent: 99, resets_at: null }, seven_day: null, fable_weekly: null },
+      usage: { five_hour: { used_percent: 99, resets_at: null }, seven_day: null, scoped: [] },
       observed_at: null,
       blocked: { until: "2026-10-28T08:00:00.000Z", scope: "fable" as const },
     };
@@ -226,7 +226,7 @@ describe("UsageSummaryService", () => {
               ? [localAccount, localOnlyAccount, localNullObservationAccount]
               : [newerAccount, siblingOnlyAccount, nullObservationPeerAccount],
             pool: null,
-            fable_pool: null,
+            scoped_pools: {},
           });
         }
         return response;
@@ -286,23 +286,23 @@ describe("UsageSummaryService", () => {
     const centralLocal = {
       ...poolAccount(centralId),
       source: "central" as const,
-      usage: { five_hour: { used_percent: 10, resets_at: null }, seven_day: null, fable_weekly: null },
+      usage: { five_hour: { used_percent: 10, resets_at: null }, seven_day: null, scoped: [] },
       observed_at: "2026-10-28T03:00:00.000Z",
     };
     const localOnly = {
       ...poolAccount(localOnlyId),
-      usage: { five_hour: { used_percent: 40, resets_at: null }, seven_day: null, fable_weekly: null },
+      usage: { five_hour: { used_percent: 40, resets_at: null }, seven_day: null, scoped: [] },
       observed_at: "2026-10-28T03:00:00.000Z",
     };
     const centralFresh = {
       ...poolAccount(centralId),
       source: "central" as const,
-      usage: { five_hour: { used_percent: 90, resets_at: null }, seven_day: null, fable_weekly: null },
+      usage: { five_hour: { used_percent: 90, resets_at: null }, seven_day: null, scoped: [] },
       observed_at: "2026-10-28T03:30:00.000Z",
     };
     const sameLocalIdOnPeer = {
       ...poolAccount(localOnlyId),
-      usage: { five_hour: { used_percent: 99, resets_at: null }, seven_day: null, fable_weekly: null },
+      usage: { five_hour: { used_percent: 99, resets_at: null }, seven_day: null, scoped: [] },
       observed_at: "2026-10-28T03:30:00.000Z",
     };
     const registry = fakeRegistry(["pool-a", "pool-b"]);
@@ -317,7 +317,7 @@ describe("UsageSummaryService", () => {
             ? [centralLocal, localOnly]
             : [centralFresh, sameLocalIdOnPeer],
           pool: null,
-          fable_pool: null,
+          scoped_pools: {},
         });
         return response;
       }),
@@ -375,7 +375,7 @@ describe("UsageSummaryService", () => {
             mode: "pool",
             accounts: refreshedAccounts,
             pool: null,
-            fable_pool: null,
+            scoped_pools: {},
           });
           return response;
         }
@@ -426,7 +426,7 @@ describe("UsageSummaryService", () => {
           mode: "pool",
           accounts: [poolAccount("account-a")],
           pool: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 84, best_weekly_resets_at: null, earliest_available_at: null },
-          fable_pool: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 84, best_weekly_resets_at: null, earliest_available_at: null },
+          scoped_pools: { fable: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 84, best_weekly_resets_at: null, earliest_available_at: null } },
         });
         return command.message.provider === "claude"
           ? providerSuccessResponse("claude", 16)
@@ -470,7 +470,7 @@ describe("UsageSummaryService", () => {
       mode: "pool",
       accounts: [poolAccount("account-a")],
       pool: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 84, best_weekly_resets_at: null, earliest_available_at: null },
-      fable_pool: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 84, best_weekly_resets_at: null, earliest_available_at: null },
+      scoped_pools: { fable: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 84, best_weekly_resets_at: null, earliest_available_at: null } },
     });
     const service = new UsageSummaryService({
       registry,
@@ -510,7 +510,7 @@ describe("UsageSummaryService", () => {
     expect(legacy).not.toHaveProperty("mode");
     expect(legacy).not.toHaveProperty("accounts");
     expect(legacy).not.toHaveProperty("pool");
-    expect(legacy).not.toHaveProperty("fable_pool");
+    expect(legacy).not.toHaveProperty("scoped_pools");
   });
 
   it("shares durable rejection memory by configured provider account across collections", async () => {
@@ -1353,7 +1353,7 @@ function poolAccount(id: string) {
     enabled: true,
     priority: null,
     auth_state: "ok",
-    usage: { five_hour: null, seven_day: null, fable_weekly: null },
+    usage: { five_hour: null, seven_day: null, scoped: [] },
     observed_at: null,
     blocked: null,
     active_sessions: 0,

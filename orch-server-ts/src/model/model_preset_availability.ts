@@ -19,10 +19,13 @@ import type { UsageSummaryClaudeAccount } from "../usage/provider_usage_wire.js"
 import {
   buildAccountPool,
   limitRejectionReason,
+  presetPool,
+  presetPoolScope,
   resolveClaudePoolAvailability,
   type ModelPresetAccountPool,
   type PoolAccountRejection,
 } from "./claude_account_pool_availability.js";
+import { modelIdentityMatches, normalizeModelIdentity } from "@soulstream/wire-schema/claude-account-usage";
 import type { ClaudePoolAvailabilityAccount } from "../usage/claude_account_pool_observation.js";
 import type {
   ProviderLimitProvider,
@@ -91,7 +94,7 @@ export type ModelPresetUsageSummary = {
     nodeId: string,
     provider: ProviderLimitProvider,
     accountId?: string,
-    scope?: "all" | "fable",
+    scope?: string,
   ): ProviderLimitRejection | null;
   getClaudePoolAccountsForAvailability(
     nodeId: string,
@@ -247,9 +250,7 @@ export class ModelPresetAvailabilityService {
         nodeId,
         providerUsage.accounts ?? [],
       );
-      const scopes: readonly ("all" | "fable")[] = isFablePreset(preset)
-        ? ["all", "fable"]
-        : ["all"];
+      const scopes = ["all", ...presetPoolScope(preset.usage_model_id ?? preset.model, accounts, providerUsage.scoped_pools).keys];
       const poolRejections = accounts.flatMap((account) => [
         ...(account.peer_blocks ?? []).map((block) => ({
           accountId: account.id,
@@ -353,20 +354,20 @@ export function resolvePresetAvailability(
   if (preset.usage_provider === null) return availablePreset(base, false);
 
   if (preset.usage_provider === "claude" && useClaudePool && provider?.mode === "pool") {
-    const fablePreset = isFablePreset(preset);
     const accounts = poolAccounts ?? provider.accounts ?? [];
-    const pool = fablePreset ? provider.fable_pool : provider.pool;
+    const scope = presetPoolScope(preset.usage_model_id ?? preset.model, accounts, provider.scoped_pools);
+    const pool = presetPool(provider, scope);
     return {
       ...resolveClaudePoolAvailability(
         base,
-        fablePreset,
+        scope,
         usageStale,
         accounts,
         pool,
         poolRejections,
         now,
       ),
-      account_pool: buildAccountPool(accounts, pool, poolRejections, fablePreset, now),
+      account_pool: buildAccountPool(accounts, pool, poolRejections, scope, now),
     };
   }
 
@@ -420,11 +421,6 @@ export function resolvePresetAvailability(
         : new Date(exhausted.resetAt * 1_000).toISOString(),
     usage_warning: false,
   };
-}
-
-function isFablePreset(preset: StaticModelPreset): boolean {
-  return [preset.usage_model_id, preset.id, preset.label]
-    .some((value) => typeof value === "string" && normalizeModelIdentity(value).includes("fable"));
 }
 
 function publicPreset(
@@ -575,18 +571,6 @@ function quotaWindow(window: string | null): "five_hour" | "seven_day" | null {
 
 function hasWindowLabel(label: string): boolean {
   return label.includes("5시간") || label.includes("7일");
-}
-
-function normalizeModelIdentity(value: string): string {
-  return value
-    .toLocaleLowerCase()
-    .replace(/\[[^\]]+\]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
-function modelIdentityMatches(left: string, right: string): boolean {
-  return left === right || left.startsWith(`${right}-`) || right.startsWith(`${left}-`);
 }
 
 function isBackend(

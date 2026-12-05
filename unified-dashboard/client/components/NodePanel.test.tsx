@@ -227,7 +227,7 @@ describe("NodePanel", () => {
   });
 
   it("keeps the account data and marks the failure when only the account refetch fails", async () => {
-    const accounts = { mode: "legacy", accounts: [], pool: null, fable_pool: null };
+    const accounts = { mode: "legacy", accounts: [], pool: null, scoped_pools: {} };
     client.setQueryData(["claude-auth-accounts", "node-a"], accounts);
     let failAccounts = false;
     const request = vi.fn(async (input: RequestInfo | URL) => {

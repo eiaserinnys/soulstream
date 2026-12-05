@@ -62,7 +62,7 @@
     "couldntCancelSignInTryAgain": "認証をキャンセルできませんでした。もう一度お試しください。",
     "addClaudeAccount": "Claude アカウントを追加",
     "priority": "優先順位",
-    "fableResetsValue1": "Fable は {{value1}} に解除",
+    "scopedResetsValue1": "{{label}} は {{value1}} に解除",
     "resetsValue1": "{{value1}} に解除",
     "value1Usage": "{{value1}} の使用量",
     "cancelDeletion": "削除を取り消す",

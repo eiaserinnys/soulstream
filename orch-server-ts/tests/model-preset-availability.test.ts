@@ -210,7 +210,7 @@ describe("resolvePresetAvailability", () => {
     const account = poolAccount("account-a", { until: "2026-07-28T05:00:00.000Z", scope: "all" });
     const usage = summary(poolProvider([account], {
       pool: poolAggregate(0, 1, "2026-07-28T05:00:00.000Z"),
-      fable_pool: poolAggregate(0, 1, "2026-07-28T07:00:00.000Z"),
+      scoped_pools: { fable: poolAggregate(0, 1, "2026-07-28T07:00:00.000Z") },
     }));
     const allScopeEvent = [{
       accountId: account.id,
@@ -255,7 +255,7 @@ describe("resolvePresetAvailability", () => {
       preset,
       summary(poolProvider([poolAccount("account-a")], {
         pool: poolAggregate(0, 1, "2026-07-28T05:00:00.000Z"),
-        fable_pool: poolAggregate(0, 1, "2026-07-28T07:00:00.000Z"),
+        scoped_pools: { fable: poolAggregate(0, 1, "2026-07-28T07:00:00.000Z") },
       }), true),
       now,
     )).toMatchObject({
@@ -743,7 +743,7 @@ describe("resolvePresetAvailability", () => {
       usage: {
         five_hour: null,
         seven_day: { used_percent: 40, resets_at: "2026-07-29T03:00:00.000Z" },
-        fable_weekly: { used_percent: 20, resets_at: "2026-07-30T03:00:00.000Z" },
+        scoped: [{ key: "fable", label: "Fable", used_percent: 20, resets_at: "2026-07-30T03:00:00.000Z" }],
       },
     };
     const accountB = {
@@ -751,16 +751,16 @@ describe("resolvePresetAvailability", () => {
       usage: {
         five_hour: null,
         seven_day: { used_percent: 110, resets_at: 123 },
-        fable_weekly: "unknown",
+        scoped: "unknown" as unknown as [],
       },
     };
     const accountC = {
       ...poolAccount("account-c", { until: null, scope: "all" }),
-      usage: { five_hour: null, seven_day: null, fable_weekly: null },
+      usage: { five_hour: null, seven_day: null, scoped: [] },
     };
     const usage = summary(poolProvider([accountA, accountB, accountC], {
       pool: poolAggregate(1, 3, null),
-      fable_pool: poolAggregate(0, 3, "2026-07-28T06:00:00.000Z"),
+      scoped_pools: { fable: poolAggregate(0, 3, "2026-07-28T06:00:00.000Z") },
     }));
     const rejections = [
       { accountId: "account-a", scope: "all" as const, rejection: rejection("2026-07-28T05:00:00.000Z", "five_hour") },
@@ -1022,7 +1022,7 @@ describe("ModelPresetAvailabilityService limit rejection", () => {
           poolAccount("account-a", { until: "2026-07-28T07:00:00.000Z", scope: "all" }),
         ], {
           pool: poolAggregate(0, 1, "2026-07-28T07:00:00.000Z"),
-          fable_pool: poolAggregate(0, 1, "2026-07-28T07:00:00.000Z"),
+          scoped_pools: { fable: poolAggregate(0, 1, "2026-07-28T07:00:00.000Z") },
         })),
         getLimitRejection: () => null,
         getClaudePoolAccountsForAvailability,
@@ -1225,14 +1225,14 @@ function poolProvider(
   accounts: readonly UsageSummaryClaudeAccount[],
   overrides: {
     pool?: NonNullable<UsageSummaryProvider["pool"]>;
-    fable_pool?: UsageSummaryProvider["fable_pool"];
+    scoped_pools?: UsageSummaryProvider["scoped_pools"];
   } = {},
 ): UsageSummaryProvider {
   return provider({
     mode: "pool",
     accounts,
     pool: overrides.pool ?? poolAggregateForAccounts(accounts, "all"),
-    fable_pool: overrides.fable_pool ?? poolAggregateForAccounts(accounts, "fable"),
+    scoped_pools: overrides.scoped_pools ?? { fable: poolAggregateForAccounts(accounts, "fable") },
   });
 }
 
@@ -1282,7 +1282,7 @@ function poolAccount(
     enabled,
     priority: null,
     auth_state,
-    usage: { five_hour: null, seven_day: null, fable_weekly: null },
+    usage: { five_hour: null, seven_day: null, scoped: [] },
     observed_at: null,
     blocked,
     active_sessions: 0,

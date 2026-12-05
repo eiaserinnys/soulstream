@@ -129,7 +129,7 @@
   },
   "quota": {
     "unknownReset": "at an unknown time",
-    "modelReset": "Fable resets {{value}}",
+    "modelReset": "{{label}} resets {{value}}",
     "resets": "Resets {{value}}",
     "resetAt": "At {{time}}",
     "short": "5 hr",

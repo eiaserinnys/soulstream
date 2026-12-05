@@ -39,3 +39,24 @@ export function isClaudeAccountPoolTarget(
     && provider !== "kimi"
     && profileEnv?.ANTHROPIC_BASE_URL === undefined;
 }
+
+export function usageModelIdForExecution(
+  presetId: string | null | undefined,
+  catalog: ModelCatalogConfig | undefined,
+): string | undefined {
+  const preset = catalog?.presets.find((candidate) => candidate.id === presetId);
+  return preset?.usage_model_id ?? preset?.model;
+}
+
+export function claudeAccountPoolParams(
+  poolTarget: boolean,
+  presetId: string | null | undefined,
+  catalog: ModelCatalogConfig | undefined,
+): { claudeAccountPoolTarget?: true; claudeUsageModelId?: string } {
+  if (!poolTarget) return {};
+  const usageModelId = usageModelIdForExecution(presetId, catalog);
+  return {
+    claudeAccountPoolTarget: true,
+    ...(usageModelId ? { claudeUsageModelId: usageModelId } : {}),
+  };
+}

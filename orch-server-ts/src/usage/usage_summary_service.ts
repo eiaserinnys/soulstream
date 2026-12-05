@@ -58,7 +58,7 @@ export type UsageSummaryProvider = {
   readonly mode?: "legacy" | "pool";
   readonly accounts?: readonly UsageSummaryClaudeAccount[];
   readonly pool?: UsageSummaryClaudeAccountPool | null;
-  readonly fable_pool?: UsageSummaryClaudeAccountPool | null;
+  readonly scoped_pools?: Readonly<Record<string, UsageSummaryClaudeAccountPool>>;
   /** codex와 antigravity에만 채운다. 그 노드가 agent_login_v1을 알렸는지다. */
   readonly login_supported?: boolean;
   readonly source?: string | null;
@@ -291,7 +291,7 @@ export class UsageSummaryService {
     nodeId: string,
     provider: ProviderLimitProvider,
     accountId?: string,
-    scope?: "all" | "fable",
+    scope?: string,
   ): ProviderLimitRejection | null {
     return getProviderLimitRejection({
       memory: this.providerLimitRejections,
@@ -490,7 +490,7 @@ export class UsageSummaryService {
       mode: _mode,
       accounts: _accounts,
       pool: _pool,
-      fable_pool: _fablePool,
+      scoped_pools: _scopedPools,
       ...legacyClaude
     } = summary.providers.claude;
     return {
@@ -671,7 +671,7 @@ function summarizeProvider(
       mode: limits.mode,
       accounts: limits.accounts,
       pool: limits.pool,
-      fable_pool: limits.fable_pool,
+      scoped_pools: limits.scoped_pools,
     }),
     source: limits.source ?? null,
     sourceKind: limits.sourceKind ?? "unknown",

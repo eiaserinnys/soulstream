@@ -3,10 +3,12 @@ import type {
   ClaudeAccountAuthFailureInput,
   ClaudeAccountRejectInput,
   ClaudeAccountReleaseInput,
+  ClaudeAccountScope,
   ClaudeAccountSelectionExhausted,
   ClaudeAccountSelectionInput,
   ClaudeAccountSelectionResult,
 } from "../claude_accounts/types.js";
+import type { RateLimitStopInfo } from "./claude_sdk_rate_limit_stop_failure.js";
 
 /**
  * 격리 러너는 선택 응답에 접근 토큰을 받는다. 이 값은 엔진 안에서만 쓰고
@@ -43,6 +45,21 @@ export interface ClaudeAccountTurnStatePort {
   write(state: ClaudeAccountTurnState): Promise<void>;
   clear(turnId: string): Promise<void>;
   close?(): void;
+}
+
+export function accountScopeForRateLimit(
+  info: RateLimitStopInfo,
+  scopeKey: string | undefined,
+): ClaudeAccountScope {
+  if (info.rateLimitType === "five_hour" || info.rateLimitType === "seven_day") return "all";
+  return scopeKey ?? "all";
+}
+
+export function accountSelectionModel(
+  model: string,
+  usageModelId: string | undefined,
+): Pick<ClaudeAccountSelectionInput, "model" | "usage_model_id"> {
+  return { model, ...(usageModelId ? { usage_model_id: usageModelId } : {}) };
 }
 
 const CREDENTIAL_ENV_KEYS = [

@@ -34,7 +34,7 @@ export type UsageSummaryProvider = {
   readonly mode?: "legacy" | "pool";
   readonly accounts?: readonly ClaudeAccount[];
   readonly pool?: ClaudeAccountPool | null;
-  readonly fable_pool?: ClaudeAccountPool | null;
+  readonly scoped_pools?: Record<string, ClaudeAccountPool>;
   readonly source?: string | null;
   readonly sourceKind?: "remote" | "rollout" | "unknown";
   readonly observedAt?: string | null;
@@ -109,7 +109,7 @@ export function usageSummaryLoadState(outcome: UsageSummaryRequestOutcome, hasNo
 }
 
 export type UsageSummaryGauge = {
-  readonly id: "claude" | "fable" | "codex" | "antigravity";
+  readonly id: "claude" | "scoped" | "codex" | "antigravity";
   readonly label: string;
   readonly remainingPercent: number;
   readonly resetAt: number | null;
@@ -145,15 +145,19 @@ export function nextUsageSummaryNodeId(
   return summary.nodes[(startIndex + 1) % summary.nodes.length].nodeId;
 }
 
-export function findFableWeeklyQuota(
+/** 모델 범위 7일 창 가운데 남은 비율이 가장 낮은 것. 이름은 공급사가 준 label이다. */
+export function findTightestScopedWeeklyQuota(
   quotas: readonly UsageSummaryQuota[],
-): UsageSummaryQuota | null {
-  return quotas.find((quota) => {
-    const identity = [quota.id, quota.label, quota.model ?? ""].join(" ").toLowerCase();
-    return quota.window === "7d"
+): (UsageSummaryQuota & { readonly remainingPercent: number }) | null {
+  return quotas.reduce<(UsageSummaryQuota & { readonly remainingPercent: number }) | null>(
+    (tightest, quota) => quota.window === "7d"
       && quota.id.startsWith("claude:weekly_scoped:")
-      && identity.includes("fable");
-  }) ?? null;
+      && quota.remainingPercent !== null
+      && (tightest === null || quota.remainingPercent < tightest.remainingPercent)
+      ? { ...quota, remainingPercent: quota.remainingPercent }
+      : tightest,
+    null,
+  );
 }
 
 export function weeklyUsageGauges(node: UsageSummaryNode | null): UsageSummaryGauge[] {
@@ -170,13 +174,13 @@ export function weeklyUsageGauges(node: UsageSummaryNode | null): UsageSummaryGa
     });
   }
 
-  const fableQuota = claude ? findFableWeeklyQuota(claude.quotas) : null;
-  if (fableQuota?.remainingPercent !== null && fableQuota?.remainingPercent !== undefined) {
+  const scoped = claude ? findTightestScopedWeeklyQuota(claude.quotas) : null;
+  if (scoped !== null) {
     gauges.push({
-      id: "fable",
-      label: fableQuota.model ?? fableQuota.label,
-      remainingPercent: fableQuota.remainingPercent,
-      resetAt: fableQuota.resetAt,
+      id: "scoped",
+      label: scoped.label,
+      remainingPercent: scoped.remainingPercent,
+      resetAt: scoped.resetAt,
     });
   }
 
@@ -203,12 +207,12 @@ export function weeklyUsageGauges(node: UsageSummaryNode | null): UsageSummaryGa
   return gauges;
 }
 
-export type ProviderQuotaSlotKind = "short" | "weekly" | "monthly" | "fable";
-
-export const FABLE_QUOTA_LABEL = "Fable";
+export type ProviderQuotaSlotKind = "short" | "weekly" | "monthly" | "scoped";
 
 export type ProviderQuotaSlot = {
   readonly kind: ProviderQuotaSlotKind;
+  /** 모델 범위 칸의 이름. 다른 칸의 이름은 화면 문구가 정한다. */
+  readonly label?: string;
   readonly usedPercent: number;
   readonly resetAt: number | null;
   /** 7일 창이면 바를 7칸으로 나누고 지난 자리 커서를 그린다. 5시간과 월간은 아니다(카드 #1510). */
@@ -230,13 +234,12 @@ export function providerQuotaSlots(provider: UsageSummaryProvider | null): Provi
     quota.model === null
     && (quotaWindow(quota) === "7d" || quotaWindow(quota) === "168h")) ?? null;
   const monthly = quotas.find((quota) => quotaWindow(quota) === "monthly") ?? null;
-  const fable = monthly === null ? findFableWeeklyQuota(quotas) : null;
-  const fableRemaining = fable?.remainingPercent ?? null;
+  const scoped = monthly === null ? findTightestScopedWeeklyQuota(quotas) : null;
   const thirdSlot = monthly !== null
     ? quotaSlot("monthly", monthly)
-    : fable === null || fableRemaining === null
+    : scoped === null
       ? null
-      : quotaSlot("fable", { remainingPercent: fableRemaining, resetAt: fable.resetAt });
+      : { ...quotaSlot("scoped", scoped), label: scoped.label };
 
   return [
     short === null ? null : quotaSlot("short", short),
@@ -264,8 +267,8 @@ function quotaSlot(
     kind,
     usedPercent: Math.min(100, Math.max(0, 100 - quota.remainingPercent)),
     resetAt: quota.resetAt,
-    // 7일 창을 weekly 칸이 받고(7d·168h), Fable 스코프 창도 7일이다.
-    sevenDay: kind === "weekly" || kind === "fable",
+    // 7일 창을 weekly 칸이 받고(7d·168h), 모델 범위 창도 7일이다.
+    sevenDay: kind === "weekly" || kind === "scoped",
   };
 }
 
