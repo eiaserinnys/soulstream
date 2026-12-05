@@ -39,6 +39,29 @@
       "addTo": "{{list}}: ツールを追加",
       "item": "{{list}} {{number}}",
       "deleteItem": "{{item}}を削除"
+    },
+    "execution": {
+      "title": "実行設定",
+      "followNode": "ノード設定に従う",
+      "backend": "バックエンド",
+      "model": "モデル",
+      "maxTurns": "最大ターン",
+      "contextScope": "コンテキスト範囲",
+      "dedicatedPurpose": "専用目的",
+      "autoMemory": "自動メモリ",
+      "trustedExecution": "信頼された実行が必要",
+      "on": "オン",
+      "off": "オフ"
+    },
+    "binding": {
+      "title": "ノード接続",
+      "add": "ノード接続を追加",
+      "node": "ノード {{number}}",
+      "workspace": "作業フォルダー {{number}}",
+      "choose": "ノードを選択",
+      "nodeRequired": "ノードを選択してください",
+      "workspaceRequired": "作業フォルダーを入力してください",
+      "remove": "ノード接続 {{number}} を削除"
     }
   },
   "portrait": {

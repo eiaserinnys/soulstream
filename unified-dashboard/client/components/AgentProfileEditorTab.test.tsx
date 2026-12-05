@@ -790,6 +790,72 @@ describe("AgentProfileEditorTab", () => {
     expect(document.body.textContent).toContain("Claude는 세 칸이 모두 걸립니다. Gemini는 권한 모드가 dontAsk일 때만 걸리고, Codex는 MCP 도구 금지와 Bash 항목만, OpenCode는 소울스트림 MCP 도구 금지만 걸립니다. 노드 설정 따름이면 각 노드의 agents.yaml 값이 걸립니다. 바꾼 값은 새 세션부터 걸립니다.");
   });
 
+  const executionProfile = {
+    agent_id: "agent-a", name: "Agent A", context_bundles: [], atom_contexts: [], effective_atom_contexts: [],
+    default_preset: "preset-a", aliases: [], has_portrait: false, portrait: null, version: 7,
+    created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
+    backend: "claude", model: "model-a", max_turns: 12, context_scope: "full",
+    dedicated_purpose: "card_orchestration_decision", claude_auto_memory_enabled: true,
+    requires_trusted_execution: false,
+    node_bindings: [{ node_id: "node-a", workspace_dir: "/workspace/a" }, { node_id: "node-b", workspace_dir: "/workspace/b" }],
+    env: { KEY: "value" }, mcp_profile: "profile-a", agents_sdk: { entry_agent: "agent-a" },
+  };
+
+  it("edits execution fields and preserves both node bindings in a versioned PUT", async () => {
+    const writes = stubProfiles([executionProfile]);
+    await renderEditor();
+    expect(choiceText("백엔드")).toBe("claude");
+    expect(choiceText("컨텍스트 범위")).toBe("full");
+    expect(choiceText("전용 목적")).toBe("card_orchestration_decision");
+    expect(choiceText("자동 메모리")).toBe("켬");
+    expect(choiceText("신뢰 실행 필요")).toBe("끔");
+    expect((document.querySelector('input[aria-label="모델"]') as HTMLInputElement).value).toBe("model-a");
+    expect((document.querySelector('input[aria-label="최대 턴"]') as HTMLInputElement).value).toBe("12");
+    expect(choiceText("노드 1")).toBe("node-a");
+    expect(choiceText("노드 2")).toBe("node-b");
+    expect((document.querySelector('input[aria-label="작업 폴더 2"]') as HTMLInputElement).value).toBe("/workspace/b");
+    await chooseOption("백엔드", "codex");
+    await chooseOption("컨텍스트 범위", "focused");
+    setInput("작업 폴더 1", "/workspace/changed");
+    clickButton("프로필 저장");
+    await settle();
+    expect(writes[0]).toMatchObject({ backend: "codex", model: "model-a", max_turns: 12, context_scope: "focused",
+      dedicated_purpose: "card_orchestration_decision", claude_auto_memory_enabled: true, requires_trusted_execution: false,
+      node_bindings: [{ node_id: "node-a", workspace_dir: "/workspace/changed" }, { node_id: "node-b", workspace_dir: "/workspace/b" }], expected_version: 7 });
+    for (const key of ["env", "mcp_profile", "agents_sdk"]) expect(writes[0]).not.toHaveProperty(key);
+  });
+
+  it("sends null when an execution field returns to following the node", async () => {
+    const writes = stubProfiles([executionProfile]);
+    await renderEditor();
+    await chooseOption("백엔드", "노드 설정 따름");
+    setInput("모델", "");
+    await chooseOption("자동 메모리", "노드 설정 따름");
+    clickButton("프로필 저장");
+    await settle();
+    expect(writes[0]).toMatchObject({ backend: null, model: null, claude_auto_memory_enabled: null });
+  });
+
+  it("removes one binding, preserves the disconnected one, and blocks incomplete rows", async () => {
+    const writes = stubProfiles([executionProfile]);
+    await renderEditor();
+    clickButtonByLabel("노드 연결 1 삭제");
+    clickButton("프로필 저장");
+    await settle();
+    expect(writes[0]).toMatchObject({ node_bindings: [{ node_id: "node-b", workspace_dir: "/workspace/b" }] });
+    clickButton("노드 연결 추가");
+    clickButton("프로필 저장");
+    await settle();
+    expect(writes).toHaveLength(1);
+    expect(document.body.textContent).toContain("노드를 선택하세요");
+    expect(document.body.textContent).toContain("작업 폴더를 입력하세요");
+    await chooseOption("노드 2", "node-a");
+    clickButton("프로필 저장");
+    await settle();
+    expect(writes).toHaveLength(1);
+    expect(document.body.textContent).toContain("작업 폴더를 입력하세요");
+  });
+
   async function renderEditor(edit = true) {
     container = document.createElement("div");
     document.body.appendChild(container);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AgentBackendSchema } from "@soulstream/model-catalog";
+export { AgentBackendSchema } from "@soulstream/model-catalog";
 export const CLAUDE_PERMISSION_MODES = [
   "default",
   "acceptEdits",
@@ -222,6 +223,7 @@ const AgentAliasSchema = z.union([
  */
 export const ORCHESTRATION_PURPOSE_TYPE = "card_orchestration_decision" as const;
 export const DedicatedPurposeSchema = z.enum([ORCHESTRATION_PURPOSE_TYPE]);
+export const ContextScopeSchema = z.enum(["full", "focused", "minimal"]);
 
 export const AgentProfileSchema = z.object({
   id: z.string().min(1, "agent.id required"),
@@ -248,7 +250,7 @@ export const AgentProfileSchema = z.object({
    * predecessor 요약, 위임자가 직접 준 자료(task.contextItems와 session_atom_context),
    * 폴더 프롬프트는 그대로 남는다.
    */
-  context_scope: z.enum(["full", "focused", "minimal"]).optional(),
+  context_scope: ContextScopeSchema.optional(),
   dedicated_purpose: DedicatedPurposeSchema.nullable().optional(),
   /** Claude 전용. false면 자동 기억(MEMORY.md)을 읽지도 쓰지도 않는다. 없으면 SDK 기본. */
   claude_auto_memory_enabled: z.boolean().optional(),

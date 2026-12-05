@@ -39,6 +39,29 @@
       "addTo": "{{list}}: Add tool",
       "item": "{{list}} {{number}}",
       "deleteItem": "Delete {{item}}"
+    },
+    "execution": {
+      "title": "Execution settings",
+      "followNode": "Follow node settings",
+      "backend": "Backend",
+      "model": "Model",
+      "maxTurns": "Max turns",
+      "contextScope": "Context scope",
+      "dedicatedPurpose": "Dedicated purpose",
+      "autoMemory": "Auto memory",
+      "trustedExecution": "Trusted execution required",
+      "on": "On",
+      "off": "Off"
+    },
+    "binding": {
+      "title": "Node bindings",
+      "add": "Add node binding",
+      "node": "Node {{number}}",
+      "workspace": "Workspace {{number}}",
+      "choose": "Choose node",
+      "nodeRequired": "Choose a node",
+      "workspaceRequired": "Enter a workspace",
+      "remove": "Delete node binding {{number}}"
     }
   },
   "portrait": {

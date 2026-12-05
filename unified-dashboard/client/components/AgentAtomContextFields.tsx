@@ -26,6 +26,15 @@ const CONDITION_FIELDS: ReadonlyArray<{ field: AppliesWhenField; label: string }
 
 export const inputClassName = "mt-1 h-8 w-full rounded-floor border border-border bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background";
 
+export function SectionHeading({ title, actionLabel, onAction }: { title: string; actionLabel?: string; onAction?: () => void }) {
+  return (
+    <div className="mb-2 flex items-center justify-between">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      {actionLabel && <Button type="button" size="sm" variant="outline" onClick={onAction}>{actionLabel}</Button>}
+    </div>
+  );
+}
+
 export function LabeledInput({ label, value, onChange, ...props }: {
   label: string;
   value: string;

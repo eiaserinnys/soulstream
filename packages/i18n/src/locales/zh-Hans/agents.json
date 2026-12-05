@@ -39,6 +39,29 @@
       "addTo": "{{list}}：添加工具",
       "item": "{{list}} {{number}}",
       "deleteItem": "删除{{item}}"
+    },
+    "execution": {
+      "title": "执行设置",
+      "followNode": "遵循节点设置",
+      "backend": "后端",
+      "model": "模型",
+      "maxTurns": "最大轮数",
+      "contextScope": "上下文范围",
+      "dedicatedPurpose": "专用目的",
+      "autoMemory": "自动记忆",
+      "trustedExecution": "需要可信执行",
+      "on": "开启",
+      "off": "关闭"
+    },
+    "binding": {
+      "title": "节点绑定",
+      "add": "添加节点绑定",
+      "node": "节点 {{number}}",
+      "workspace": "工作目录 {{number}}",
+      "choose": "选择节点",
+      "nodeRequired": "请选择节点",
+      "workspaceRequired": "请输入工作目录",
+      "remove": "删除节点绑定 {{number}}"
     }
   },
   "portrait": {
