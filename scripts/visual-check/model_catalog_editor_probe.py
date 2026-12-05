@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""설정 창 「모델 목록」 탭의 상태와 조작을 검수 견본(/dialogues?sample=settings)에서 잰다."""
+"""설정 창 「모델 카탈로그」 탭의 상태와 조작을 검수 견본(/dialogues?sample=settings)에서 잰다."""
 from __future__ import annotations
 
 import atexit
@@ -35,11 +35,17 @@ def open_tab(page, ctx, query=""):
       }});""")
     page.add_init_script(f"localStorage.setItem('soul-dashboard-theme', '{ctx['theme']}')")
     page.goto(f"{ctx['base_url']}/dialogues?sample=settings{query}", wait_until="domcontentloaded")
-    nav = page.get_by_test_id("config-category-nav")
-    expect(nav).to_be_visible(timeout=30000)
-    nav.get_by_role("button", name="모델 목록", exact=True).click()
+    expect(page.get_by_test_id("config-category-nav")).to_be_visible(timeout=30000)
+    return select_tab(page)
+
+
+def select_tab(page, name="모델 카탈로그"):
+    page.get_by_test_id("config-category-nav").get_by_role("button", name=name, exact=True).click()
     tab = page.locator(TAB)
-    expect(tab).to_be_visible()
+    if name == "모델 카탈로그":
+        expect(tab).to_be_visible()
+    else:
+        expect(tab).to_have_count(0)
     return tab
 
 
@@ -49,7 +55,7 @@ def settled(page):
 
 
 def editor(tab):
-    return tab.get_by_label("모델 목록 문서(JSON)", exact=True)
+    return tab.get_by_label("모델 카탈로그 문서(JSON)", exact=True)
 
 
 def button(tab, name):
@@ -76,7 +82,7 @@ def no_overflow(page):
 def aligned(tab):
     box = tab.bounding_box()
     right = box["x"] + box["width"]
-    for item in (tab.locator('[data-slot="input-control"]'), button(tab, "저장")):
+    for item in (tab.locator('[data-slot="input-control"]'), button(tab, "저장"), button(tab, "새 문서 만들기")):
         if item.count():
             rect = item.bounding_box()
             assert abs(rect["x"] + rect["width"] - right) <= 1, (rect, box)
@@ -128,6 +134,12 @@ def empty(page, ctx):
     tab = open_tab(page, ctx, "&modelCatalog=empty")
     expect(tab.get_by_text(EMPTY)).to_be_visible()
     expect(editor(tab)).to_have_count(0)
+    expect(button(tab, "저장")).to_have_count(0)
+    note = tab.get_by_text(EMPTY).bounding_box()
+    reload_box = button(tab, "다시 불러오기").bounding_box()
+    create_box = button(tab, "새 문서 만들기").bounding_box()
+    assert reload_box["y"] == create_box["y"] and reload_box["x"] < create_box["x"], (reload_box, create_box)
+    assert abs(reload_box["y"] - note["y"] - note["height"] - 16) <= 1, (note, reload_box)
     return shot(page, ctx, "empty")
 
 
@@ -138,6 +150,8 @@ def create(page, ctx):
     settled(page)
     expect(editor(tab)).to_be_focused()
     expect(tab.get_by_text(EMPTY)).to_have_count(0)
+    expect(button(tab, "새 문서 만들기")).to_have_count(0)
+    expect(button(tab, "저장")).to_be_disabled()
     return shot(page, ctx, "create")
 
 
@@ -189,7 +203,7 @@ def load_failure(page, ctx):
 def loading(page, ctx):
     tab = open_tab(page, ctx, "&modelCatalog=loading")
     expect(tab.locator('[data-slot="frame-loading"]')).to_be_visible()
-    expect(page.locator(".config-detail-heading h2")).to_have_text("모델 목록")
+    expect(page.locator(".config-detail-heading h2")).to_have_text("모델 카탈로그")
     no_overflow(page)
     page.screenshot(path=str(ctx["out"].parent / f"loading-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
     return page.locator(DIALOG)
@@ -261,6 +275,35 @@ def resize(page, ctx):
     return page.locator(DIALOG)
 
 
+def kept(page, ctx, tab, draft, name):
+    expect(editor(tab)).to_have_value(draft)
+    expect(button(tab, "저장")).to_be_enabled()
+    print("DRAFT_KEPT", name, ctx["width"], "text=same save=enabled", flush=True)
+    return shot(page, ctx, name, button(tab, "저장"))
+
+
+def draft_away(page, ctx):
+    tab = open_tab(page, ctx)
+    relabel(tab)
+    draft = editor(tab).input_value()
+    if ctx["width"] <= 640:
+        page.get_by_role("button", name="모든 설정", exact=True).click()
+    select_tab(page, "스킬과 카탈로그")
+    if ctx["width"] <= 640:
+        page.get_by_role("button", name="모든 설정", exact=True).click()
+    return kept(page, ctx, select_tab(page), draft, "draft-away")
+
+
+def draft_reopen(page, ctx):
+    tab = open_tab(page, ctx)
+    relabel(tab)
+    draft = editor(tab).input_value()
+    page.keyboard.press("Escape")
+    expect(page.locator(DIALOG)).to_have_count(0)
+    page.get_by_role("button", name="다시 열기", exact=True).click()
+    return kept(page, ctx, select_tab(page), draft, "draft-reopen")
+
+
 def scenario(probe):
     process, base = start_vite()
     atexit.register(stop, process)
@@ -272,6 +315,8 @@ def scenario(probe):
         {"rule": "contrast", "selector": "aside p, aside button.text-muted-foreground span", "why": outside},
         {"rule": "contrast", "selector": ".config-save-state", "why": "대상 밖 기존 결함: 설정 창 아래 안내 줄의 대비"},
         {"rule": "contrast", "selector": f"{TAB} button[type=submit]", "why": "대상 밖 기존 결함: 공용 단추(주 단추와 비활성 모양)의 대비"},
+        {"rule": "contrast", "selector": f"{TAB} > div:last-child > button[type=button]:nth-child(2)", "why": "대상 밖 기존 결함: 공용 주 단추의 대비"},
+        {"rule": "contrast", "selector": f"{TAB} > p.text-muted-foreground", "why": "이웃 원천 줄과 같은 토큰을 쓰라는 기준본 지시(밝음 4.24:1)"},
     ]
     every = [1440, 800, 360]
     both = ["light", "dark"]
@@ -290,5 +335,7 @@ def scenario(probe):
         ("keyboard-15", keyboard, [1440], ["light"]),
         ("overflow-16", overflow, [360], ["light"]),
         ("resize-18", resize, [1440], ["light"]),
+        ("draft-away", draft_away, [1440, 360], ["light"]),
+        ("draft-reopen", draft_reopen, [1440, 360], ["light"]),
     ]:
         probe.state(name, fn, widths=widths, themes=themes, allow=allow)

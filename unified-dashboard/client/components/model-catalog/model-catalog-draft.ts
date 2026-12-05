@@ -1,6 +1,18 @@
 import { isRecord } from "../../../../packages/wire-schema/src/json_record";
 
+export type Draft = { base: string; text: string; version: number };
+
 export const catalogText = (value: unknown) => JSON.stringify(value, null, 2);
+
+export const draftOf = (value: unknown, version: number): Draft => {
+  const text = catalogText(value);
+  return { base: text, text, version };
+};
+
+let keptDraft: Draft | null = null;
+export const readKeptDraft = () => keptDraft;
+export const keepDraft = (draft: Draft) => { keptDraft = draft.text === draft.base ? null : draft; };
+export const clearKeptDraft = () => { keptDraft = null; };
 
 export const emptyCatalog = () => ({
   schema_version: 1,

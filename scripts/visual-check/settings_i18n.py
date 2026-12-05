@@ -164,7 +164,7 @@ def main():
                         if width <= 640:
                             page.get_by_role("button", name="All settings", exact=True).click()
                         clipped = clipped_tabs(page)
-                        observations.append(f"영어 {width}px 탭 이름 잘림: {len(clipped)}/20")
+                        observations.append(f"영어 {width}px 탭 이름 잘림: {len(clipped)}/21")
                         if clipped:
                             visual_failures.append(f"영어 {width}px: {clipped}")
                         capture(page, out, f"en-tabs-{width}.png")

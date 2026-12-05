@@ -6,6 +6,7 @@ import { createI18n } from "@soulstream/i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, it, vi } from "vitest";
 import { ModelCatalogSettingsTab } from "./ModelCatalogSettingsTab";
+import { clearKeptDraft } from "./model-catalog-draft";
 
 const document_ = {
   schema_version: 1,
@@ -54,7 +55,7 @@ function type(text: string) {
 const puts = (request: ReturnType<typeof stub>) => request.mock.calls.filter(([, init]) => init?.method === "PUT");
 const putBody = (request: ReturnType<typeof stub>) => JSON.parse(String(puts(request)[0]![1]!.body));
 const relabel = () => type(editor().value.replace("Preset A", "Preset B"));
-afterEach(() => { if (root) flushSync(() => root.unmount()); document.body.innerHTML = ""; });
+afterEach(() => { if (root) flushSync(() => root.unmount()); document.body.innerHTML = ""; clearKeptDraft(); });
 
 it("파일 원천은 안내와 문서 글을 보이고 중앙 설정 원천은 안내를 두지 않는다", async () => {
   await mount(stub());
@@ -137,4 +138,33 @@ it("JSON 문법 오류는 요청을 보내지 않고 편집기 아래에 보인�
   const error = document.getElementById(editor().getAttribute("aria-describedby")!);
   expect(error?.getAttribute("role")).toBe("alert");
   expect(editor().compareDocumentPosition(error!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+const unmount = () => { flushSync(() => root.unmount()); document.body.innerHTML = ""; };
+
+it("초안을 고친 뒤 탭 본문을 내렸다 다시 올리면 고친 글과 저장 켜짐이 남는다", async () => {
+  const request = stub({ source: "settings", version: 3 });
+  await mount(request);
+  relabel();
+  const draft = editor().value;
+  unmount();
+  await mount(request);
+  expect(editor().value).toBe(draft);
+  expect(button(t("jobs.common.save")).disabled).toBe(false);
+});
+
+it("남은 초안은 다시 불러오기를 누르면 버려지고 저장이 꺼진다", async () => {
+  const request = stub({ source: "settings", version: 3 });
+  await mount(request);
+  const loaded = editor().value;
+  relabel();
+  unmount();
+  await mount(request);
+  expect(editor().value).not.toBe(loaded);
+  await click(t("jobs.common.reload"));
+  expect(editor().value).toBe(loaded);
+  expect(button(t("jobs.common.save")).disabled).toBe(true);
+  unmount();
+  await mount(request);
+  expect(editor().value).toBe(loaded);
 });

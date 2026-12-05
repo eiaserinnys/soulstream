@@ -252,9 +252,9 @@
     "fileSource": "当前为仓库文件中的值。保存后将转为中央设置，所有节点都会使用该值。",
     "empty": "没有已保存的文档。",
     "create": "新建文档",
-    "editor": "模型列表文档（JSON）",
+    "editor": "模型目录文档（JSON）",
     "syntaxError": "JSON 语法错误：{{detail}}",
-    "loadError": "无法加载模型列表。",
-    "saveError": "无法保存模型列表。"
+    "loadError": "无法加载模型目录。",
+    "saveError": "无法保存模型目录。"
   }
 }

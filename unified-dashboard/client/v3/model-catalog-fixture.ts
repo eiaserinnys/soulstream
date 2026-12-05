@@ -1,5 +1,5 @@
 /**
- * 검수 창의 설정 창 「모델 목록」 탭 견본. 저장은 이 전송 안에서만 일어난다.
+ * 검수 창의 설정 창 「모델 카탈로그」 탭 견본. 저장은 이 전송 안에서만 일어난다.
  * `modelCatalog`: file(기본), settings, empty, loading, failure. `modelCatalogSave`: success(기본), conflict, invalid.
  */
 const longToken = "model-a-".repeat(24);
@@ -39,7 +39,7 @@ export function createModelCatalogFixture(search: string): typeof fetch {
   return async (_input, init) => {
     if (init?.method !== "PUT") {
       if (state === "loading") return new Promise<Response>(() => {});
-      if (state === "failure") return errorResponse(503, "MODEL_CATALOG_UNAVAILABLE", "모델 목록 저장소에 연결하지 못했습니다.");
+      if (state === "failure") return errorResponse(503, "MODEL_CATALOG_UNAVAILABLE", "모델 카탈로그 저장소에 연결하지 못했습니다.");
       return Response.json(current);
     }
     if (save === "conflict") return errorResponse(409, "MODEL_CATALOG_CONFLICT", "Model catalog changed; reload before saving");

@@ -6,15 +6,9 @@ import { ServerHttpError } from "../../../../packages/soul-ui/src/lib/server-htt
 import { busyButtonClassName } from "../config/busy-button";
 import { ModelCatalogJsonEditor } from "./ModelCatalogJsonEditor";
 import { readModelCatalog, writeModelCatalog, type ModelCatalogPayload } from "./model-catalog-api";
-import { catalogText, emptyCatalog, issueLines, withoutServerPriceFields } from "./model-catalog-draft";
+import { clearKeptDraft, draftOf, emptyCatalog, issueLines, keepDraft, readKeptDraft, withoutServerPriceFields, type Draft } from "./model-catalog-draft";
 
-type Draft = { base: string; text: string };
 type SaveFailure = { syntax: string } | { issues: string[] } | { message: string };
-
-const draftOf = (value: unknown): Draft => {
-  const text = catalogText(value);
-  return { base: text, text };
-};
 
 export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof fetch }) {
   const { t } = useTranslation();
@@ -40,7 +34,7 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
     setLoading(true); setPayload(null); setDraft(null); setLoadError(null); setFailure(null); setConflict(false); setSaved(false);
     try {
       const next = await readModelCatalog(request);
-      setPayload(next); setDraft(next.value === null ? null : draftOf(next.value));
+      setPayload(next); setDraft(readKeptDraft() ?? (next.value === null ? null : draftOf(next.value, next.version)));
     } catch (error) {
       setLoadError(serverMessage(error, t("admin.modelCatalog.loadError")));
     } finally { setLoading(false); setLoadedOnce(true); }
@@ -60,7 +54,7 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
   const changed = Boolean(draft && draft.text !== draft.base);
 
   async function save() {
-    if (!draft || !payload || !changed || pending || conflict) return;
+    if (!draft || !changed || pending || conflict) return;
     setFailure(null); setSaved(false);
     let value: unknown;
     try {
@@ -73,8 +67,9 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
     setPending(true);
     let next: "editor" | "reload" = "editor";
     try {
-      const result = await writeModelCatalog(request, { value: withoutServerPriceFields(value), expectedVersion: payload.version });
-      setPayload(result); setDraft(draftOf(result.value)); setSaved(true);
+      const result = await writeModelCatalog(request, { value: withoutServerPriceFields(value), expectedVersion: draft.version });
+      clearKeptDraft();
+      setPayload(result); setDraft(draftOf(result.value, result.version)); setSaved(true);
     } catch (error) {
       if (error instanceof ServerHttpError && error.status === 409) {
         setConflict(true);
@@ -89,29 +84,40 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
     }
   }
 
+  function edit(text: string) {
+    if (!draft) return;
+    const next = { ...draft, text };
+    keepDraft(next); setDraft(next); setFailure(null); setSaved(false);
+  }
+
+  function reload() {
+    if (loading || pending) return;
+    if (draft) clearKeptDraft();
+    setFocusTarget("editor");
+    void load();
+  }
+
   return <form ref={formRef} className="space-y-4" data-testid="model-catalog-tab" aria-label={t("settings.tabs.model_catalog.label")} aria-busy={loading || pending} onSubmit={event => { event.preventDefault(); void save(); }}>
     {loading ? <FrameLoading inline label={t("jobs.common.loading")} /> : null}
     {loadError ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground">{loadError}</p> : null}
-    {payload && payload.value !== null && payload.source === "file" ? <p>{t("admin.modelCatalog.fileSource")}</p> : null}
-    {payload && !draft ? <div className="flex flex-wrap items-center justify-between gap-2">
-      <p>{t("admin.modelCatalog.empty")}</p>
-      <Button type="button" size="sm" variant="outline" onClick={() => { setDraft(draftOf(emptyCatalog())); setFocusTarget("editor"); }}>{t("admin.modelCatalog.create")}</Button>
-    </div> : null}
+    {payload && payload.value !== null && payload.source === "file" ? <p className="text-muted-foreground">{t("admin.modelCatalog.fileSource")}</p> : null}
+    {payload && !draft ? <p>{t("admin.modelCatalog.empty")}</p> : null}
     {draft ? <ModelCatalogJsonEditor
       textareaRef={editorRef}
       label={t("admin.modelCatalog.editor")}
       value={draft.text}
       error={failure && "syntax" in failure ? failure.syntax : null}
       readOnly={pending}
-      onChange={text => { setDraft({ ...draft, text }); setFailure(null); setSaved(false); }}
+      onChange={edit}
     /> : null}
     {conflict ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground">{t("jobs.common.conflict")}</p> : null}
     {failure && "issues" in failure ? <ul role="alert" data-v3-selectable-content="true" className="text-destructive-foreground break-words">{failure.issues.map((line, index) => <li key={index}>{line}</li>)}</ul> : null}
     {failure && "message" in failure ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground break-words">{failure.message}</p> : null}
     {saved ? <p role="status">{t("jobs.common.saved")}</p> : null}
     {loadedOnce ? <div className="flex flex-wrap justify-end gap-2">
-      <Button ref={reloadRef} type="button" size="sm" variant="outline" className={busyButtonClassName} aria-disabled={loading || pending || undefined} onClick={() => { if (loading || pending) return; setFocusTarget("editor"); void load(); }}>{t("jobs.common.reload")}</Button>
-      <Button ref={saveRef} type="submit" size="sm" className={busyButtonClassName} disabled={!pending && (!changed || conflict)} aria-disabled={pending || undefined}>{pending ? t("jobs.common.saving") : t("jobs.common.save")}</Button>
+      <Button ref={reloadRef} type="button" size="sm" variant="outline" className={busyButtonClassName} aria-disabled={loading || pending || undefined} onClick={reload}>{t("jobs.common.reload")}</Button>
+      {payload && !draft ? <Button key="create" type="button" size="sm" onClick={() => { setDraft(draftOf(emptyCatalog(), payload.version)); setFocusTarget("editor"); }}>{t("admin.modelCatalog.create")}</Button> : null}
+      {draft ? <Button key="save" ref={saveRef} type="submit" size="sm" className={busyButtonClassName} disabled={!pending && (!changed || conflict)} aria-disabled={pending || undefined}>{pending ? t("jobs.common.saving") : t("jobs.common.save")}</Button> : null}
     </div> : null}
   </form>;
 }
