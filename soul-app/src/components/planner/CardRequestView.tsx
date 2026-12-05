@@ -21,9 +21,9 @@ import type { AttachmentReadContext } from '../../../../packages/wire-schema/src
 
 /** Card messages use the same image surface as chat; file names remain links. */
 export function CardRequestView({ request, attachments: files = [], bodyStyle, numberOfLines, collapseBlankLines = false,
-  attachmentImageVariant = 'default', readContext }: {
+  attachmentImageVariant = 'default', readContext, timeline = false }: {
   request: string; attachments?: readonly CardAttachment[]; bodyStyle?: TextStyle; numberOfLines?: number;
-  collapseBlankLines?: boolean; attachmentImageVariant?: 'default' | 'cardCheckItem'; readContext?: AttachmentReadContext;
+  collapseBlankLines?: boolean; attachmentImageVariant?: 'default' | 'cardCheckItem'; readContext?: AttachmentReadContext; timeline?: boolean;
 }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
@@ -52,9 +52,9 @@ export function CardRequestView({ request, attachments: files = [], bodyStyle, n
   const webClickBoundary = ownsBodyTouches && Platform.OS === 'web' ? { onClick: (event: { stopPropagation(): void }) => event.stopPropagation() } : {};
   return <AttachmentBlockProvider links={links}><View style={styles.bodyStack} {...webClickBoundary} onStartShouldSetResponder={() => ownsBodyTouches} onResponderTerminationRequest={() => true}>
     {displayText && renderMarkdown ? segmentCardReportImages(displayText).map((part, index) => part.kind === 'markdown'
-      ? part.markdown.trim() ? <PlannerMarkdownText key={index} markdown={withCardBodyReferences(part.markdown, displayText)} variant="card" textAlign="left" readContext={context} /> : null
+      ? part.markdown.trim() ? <PlannerMarkdownText key={index} markdown={withCardBodyReferences(part.markdown, displayText)} variant={timeline ? 'timeline' : 'card'} textAlign="left" readContext={context} /> : null
       : <AttachmentImage key={index} testID={`card-request-body-image-${index}`} source={source(part.url)} accessibilityLabel={part.alt || translate('ui:attachment.image')}
-        onOpen={internal(part.url) ? restoreFocus => { void openContentLink(part.url, part.alt, restoreFocus); } : undefined} />) : displayText ? <Text style={[styles.body, bodyStyle]} numberOfLines={numberOfLines} ellipsizeMode="tail" selectable>{displayText}</Text> : null}
+        onOpen={internal(part.url) ? restoreFocus => { void openContentLink(part.url, part.alt, restoreFocus); } : undefined} />) : displayText ? <Text testID={timeline ? 'card-timeline-body-preview' : undefined} style={[styles.body, timeline && t.foundation.typography.body, bodyStyle]} numberOfLines={numberOfLines} ellipsizeMode="tail" selectable>{displayText}</Text> : null}
     {attachments.map((attachment, index) => attachment.image
       ? <AttachmentImage key={`${attachment.url}-${index}`} testID={`card-request-image-${index}`} accessibilityLabel={attachment.name}
         onOpen={internal(attachment.url) ? restoreFocus => { void openContentLink(attachment.url, attachment.name, restoreFocus); } : undefined}
@@ -63,7 +63,7 @@ export function CardRequestView({ request, attachments: files = [], bodyStyle, n
         source={source(attachment.url)} sources={sources} index={images.indexOf(attachment)} variant={attachmentImageVariant} />
       : <CompactTouchTarget key={`${attachment.url}-${index}`} accessibilityRole="link" accessibilityLabel={attachment.name}
         frameStyle={{ alignSelf: 'flex-start' }} onPress={() => { void openContentLink(attachment.url, attachment.name); }}>
-        <Text style={[styles.body, bodyStyle, { color: t.colors.link }]}>{attachment.name}</Text>
+        <Text style={[styles.body, timeline && t.foundation.typography.body, bodyStyle, { color: t.colors.link }]}>{attachment.name}</Text>
       </CompactTouchTarget>)}
   </View></AttachmentBlockProvider>;
 }

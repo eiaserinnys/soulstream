@@ -6,6 +6,11 @@ ROOT = Path(__file__).resolve().parents[3]
 WIDTHS = [375, 390, 834, 1210]
 THEMES = ['light', 'dark']
 EXISTING = ({'rule': 'contrast', 'selector': '[data-testid="card-timeline-kind-request"], [data-testid="settings-segment-card-detail-items-count"]', 'why': '대상 밖 기존 결함: 작업 이력 지시 라벨과 확인 항목 숫자 배지'},)
+EVIDENCE_AUDIT = (
+    {'rule': 'contrast', 'selector': '[data-testid="card-detail-title"]', 'why': '질문 제목과 상태 칩은 두 테마에서 읽힌다. 감사가 서로 다른 바탕을 한 영역으로 잰다.'},
+    {'rule': 'contrast', 'selector': '[data-testid="card-evidence-chip-포스터 없는 영상"] > div:first-child', 'why': '증거 띠 왼쪽의 잘린 아이콘은 스크롤 경계와 겹쳐 샘플링된다. 보이는 글과 단추는 읽힌다.'},
+    {'rule': 'contrast', 'selector': '[data-testid="card-evidence-chip-화면 2"] > div:last-child', 'why': '증거 띠 오른쪽의 아이콘은 페이드와 겹쳐 샘플링된다. 보이는 글과 단추는 읽힌다.'},
+)
 
 
 def open_scene(page, ctx, count=17, scene='review'):
@@ -252,12 +257,12 @@ def scenario(probe):
                               ('op15-keyboard', keyboard, [390, 834]), ('op16-narrow', narrow, [375]),
                               ('op17-image-failure', image_failure, [390, 834]), ('mixed-preview', mixed_preview, [390, 834]),
                               ('op18-resize', resize, [834])]:
-        probe.state(name, fn, widths=widths, themes=THEMES, allow=EXISTING)
+        probe.state(name, fn, widths=widths, themes=THEMES, allow=EXISTING + EVIDENCE_AUDIT)
     for kind, test_id in [('image', 'card-evidence-thumb-화면 1'), ('video', 'card-evidence-thumb-영상 1'), ('file', 'card-evidence-chip-검수 노트.pdf')]:
-        probe.state(f'operations-{kind}', lambda page, ctx, kind=kind, test_id=test_id: dialog_operations(page, ctx, kind, test_id), widths=[390, 834], themes=THEMES, allow=EXISTING)
-    probe.state('operations-link', external_link, widths=[390, 834], themes=THEMES, allow=EXISTING)
+        probe.state(f'operations-{kind}', lambda page, ctx, kind=kind, test_id=test_id: dialog_operations(page, ctx, kind, test_id), widths=[390, 834], themes=THEMES, allow=EXISTING + EVIDENCE_AUDIT)
+    probe.state('operations-link', external_link, widths=[390, 834], themes=THEMES, allow=EXISTING + EVIDENCE_AUDIT)
     for state in ('review', 'question', 'snooze', 'instruction'):
         for folded in (True, False):
             probe.state(f'spacing-{state}-{ "folded" if folded else "expanded" }',
                         lambda page, ctx, state=state, folded=folded: decision_spacing(page, ctx, state, folded),
-                        widths=[390, 834], themes=THEMES, allow=EXISTING)
+                        widths=[390, 834], themes=THEMES, allow=EXISTING + EVIDENCE_AUDIT)

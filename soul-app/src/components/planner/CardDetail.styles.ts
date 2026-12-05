@@ -6,22 +6,23 @@ export function cardDetailStyles(t: DesignTokens) {
   const s = t.uiSpacing;
   const iconOverhang = (t.hitTarget.min - t.foundation.iconFrame.compact) / 2;
   const sendNoticeSurfaceHeight = t.controlHeight.chip + s.xs + s.xxs;
-  const titlePaddingVertical = (t.hitTarget.min - type.section.lineHeight) / 2;
+  const titlePaddingVertical = (t.hitTarget.min - type.navigation.lineHeight) / 2;
   return StyleSheet.create({
     container: { flex: 1 },
     frame: { flex: 1, minHeight: 0 },
-    header: { paddingHorizontal: t.foundation.pageInset, paddingVertical: s.md, gap: s.sm },
-    headerRow: { flexDirection: 'row', alignItems: 'center', gap: s.sm },
-    titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: s.sm },
+    header: { paddingHorizontal: t.foundation.pageInset, paddingTop: s.lg, paddingBottom: s.md, gap: s.md },
+    headerRow: { flexDirection: 'row', alignItems: 'center', gap: s.md },
+    titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: s.md },
     headerActions: { flexDirection: 'row', alignItems: 'center', marginRight: -iconOverhang },
     backFrame: { marginLeft: -iconOverhang },
     titleHitFrame: { flex: 1, minWidth: 0, alignSelf: 'stretch', alignItems: 'stretch', justifyContent: 'center' },
     titleHitSurface: { flex: 1, minWidth: 0, width: '100%', alignSelf: 'stretch', alignItems: 'flex-start', justifyContent: 'center', paddingVertical: titlePaddingVertical },
     heading: { flex: 1, minWidth: 0, ...type.section, color: t.colors.textPrimary },
-    title: { minWidth: 0, maxWidth: '100%', ...type.section, color: t.colors.textPrimary },
+    title: { minWidth: 0, maxWidth: '100%', ...type.navigation, fontWeight: '700', color: t.colors.textPrimary },
     chips: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: s.xs },
     chip: { minHeight: t.controlHeight.chip, paddingHorizontal: s.sm, borderRadius: t.foundation.radius.capsule, backgroundColor: t.colors.surfaceCode, flexDirection: 'row', alignItems: 'center', gap: s.xs, maxWidth: '100%' },
     timelineChipSurface: { backgroundColor: t.mode === 'dark' ? t.colors.surface : t.colors.surfaceCode },
+    timelineMetadataChip: { maxWidth: '100%', paddingHorizontal: s.sm, paddingVertical: s.xxs, borderRadius: t.foundation.radius.capsule },
     chipAvatar: { width: t.avatarSize.compact, height: t.avatarSize.compact, borderRadius: t.foundation.radius.capsule },
     chipText: { ...type.meta, color: t.colors.textSecondary, flexShrink: 1, fontWeight: '600' },
     nowWrap: { paddingHorizontal: t.foundation.pageInset, marginBottom: s.sm },
@@ -40,6 +41,8 @@ export function cardDetailStyles(t: DesignTokens) {
     sessions: { gap: t.cardLayout.gap },
     timeline: { gap: s.sm },
     timelineRow: { minHeight: t.hitTarget.min, minWidth: t.hitTarget.min, flexDirection: 'row', alignItems: 'center', gap: s.sm },
+    timelineProgress: { marginTop: s.sm, gap: s.xs },
+    timelineProgressTime: { minHeight: t.controlHeight.chip },
     timelineFocusRing: { borderRadius: t.radius.floor },
     kindRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: s.sm, marginBottom: s.xs },
     kind: { ...type.meta, fontWeight: '700' },

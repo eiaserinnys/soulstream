@@ -12,7 +12,7 @@ export function CardTextMeasure({ text, onOverflow, paused = false, keepWidth = 
   const serverUrl = useSettingsStore(state => state.serverUrl);
   const body = cardPreviewText(parseCardRequest(text, serverUrl).text, collapseBlankLines);
   const ref = useRef<Text>(null);
-  const lineHeight = t.chatFontSize.body * t.lineHeightRatio;
+  const lineHeight = t.foundation.typography.body.lineHeight;
   useEffect(() => {
     if (Platform.OS !== 'web' || paused) return;
     const element = ref.current as unknown as HTMLElement | null;
@@ -24,7 +24,7 @@ export function CardTextMeasure({ text, onOverflow, paused = false, keepWidth = 
     return () => observer?.disconnect();
   }, [body, lineHeight, onOverflow, paused]);
   const onTextLayout = (event: NativeSyntheticEvent<TextLayoutEventData>) => { if (!paused) onOverflow(event.nativeEvent.lines.length > 3); };
-  const hidden = { opacity: 0, fontSize: t.chatFontSize.body, lineHeight };
+  const hidden = { opacity: 0, ...t.foundation.typography.body };
   return <>
     {keepWidth ? <View testID="card-text-width" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none"
       style={{ height: 0, overflow: 'hidden' }}><Text selectable={false} style={hidden}>{body}</Text></View> : null}

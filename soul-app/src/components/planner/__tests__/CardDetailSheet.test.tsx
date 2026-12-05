@@ -401,9 +401,9 @@ test('두 줄 제목도 첫 줄이 오른쪽 동작 단추와 같은 자리에�
   if (typeof rowChild === 'string') throw new Error('머리 첫 자식이 제목 줄이 아니다');
   const titleRow = StyleSheet.flatten(rowChild.props.style);
   const titleSurface = StyleSheet.flatten(screen.getByTestId('card-detail-title-surface').props.style);
-  expect(titleRow).toMatchObject({ flexDirection: 'row', alignItems: 'flex-start', gap: tokens.uiSpacing.sm });
+  expect(titleRow).toMatchObject({ flexDirection: 'row', alignItems: 'flex-start', gap: tokens.uiSpacing.md });
   expect(titleSurface.paddingVertical).toBeCloseTo(
-    (tokens.hitTarget.min - tokens.foundation.typography.section.lineHeight) / 2);
+    (tokens.hitTarget.min - tokens.foundation.typography.navigation.lineHeight) / 2);
 });
 test('키보드가 열려도 현재 상황 칸 없이 입력 공간을 확보한다', async () => {
   const scrollToEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd').mockImplementation(() => {});

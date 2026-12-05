@@ -97,24 +97,33 @@ export const CardTimeline = React.memo(function CardTimeline({ detail, onChooseA
   const expanded = buildThread(detail).flatMap<Item>(item => item.kind === 'progress'
     ? item.entries.map(entry => ({ ...item, id: `${item.id}:${entry.sessionId}:${entry.eventId}`, at: Date.parse(entry.at) || 0, entries: [entry] }))
     : item.kind === 'comments' ? item.comments.map(comment => ({ ...item, id: `comments:${comment.id}`, at: Date.parse(comment.createdAt) || 0, comments: [comment] })) : [item]).sort((a, b) => a.at - b.at);
-  const renderThreadItem = (item: Item): React.ReactNode => {
+  const renderThreadItem = (item: Item, hasFollowing: boolean): React.ReactNode => {
     if (item.kind === 'milestone') {
       const delegated = sessions.find(session => item.id === `session:${session.agentSessionId}`);
       return delegated ? <CardSessionLine key={item.id} session={delegated} surfaceColor={avatarBacking} onOpenSession={onOpenSession} /> : <CardMilestone key={item.id} item={item} />;
     }
-    if (item.kind === 'progress') return <AttachmentReadContextProvider key={item.id} context={{ type: 'card', id: detail.card.id }}><CardProgress entries={item.entries} onToggleExpanded={onToggleExpanded} /></AttachmentReadContextProvider>;
+    const gapAfter = { marginBottom: hasFollowing ? t.uiSpacing.lg : 0 };
+    if (item.kind === 'progress') return <AttachmentReadContextProvider key={item.id} context={{ type: 'card', id: detail.card.id }}><View style={gapAfter}><CardProgress entries={item.entries} onToggleExpanded={onToggleExpanded} /></View></AttachmentReadContextProvider>;
     const ids = item.kind === 'request' ? ['request'] : item.kind === 'comments' ? item.comments.map(comment => `comment-${comment.id}`)
       : item.kind === 'report' ? [`report-${item.report.id}`] : [`question-${item.question.id}`, `answer-${item.question.id}`];
-    return ids.flatMap(id => { const entry = byId.get(id); return entry ? [renderItem(entry)] : []; });
+    const messages = ids.flatMap(id => { const entry = byId.get(id); return entry ? [entry] : []; });
+    return messages.map((entry, index) => <View key={entry.id} style={index < messages.length - 1 ? { marginBottom: t.uiSpacing.lg } : gapAfter}>{renderItem(entry)}</View>);
   };
   const grouped = groupTimelineWork(expanded, activeIds);
-  return <LinkSessionProvider sessionId={detail.card.assigneeSessionId}><View testID="card-timeline" style={styles.timeline} onLayout={event => onTimelineLayout?.(event.nativeEvent.layout.y)}>
-    <View style={{ gap: t.uiSpacing.sm }}>
-      <View pointerEvents="none" testID="card-timeline-rail" style={{ position: 'absolute', left: t.avatarSize.message / 2, top: 0, bottom: tree.length ? -t.uiSpacing.sm - t.hitTarget.min / 2 : 0, width: 1, backgroundColor: t.colors.textMuted }} />
-      {grouped.map(item => item.kind === 'work-group' ? <CardWorkGroup key={item.id} count={item.items.length} earlier={item.earlier} onToggleExpanded={onToggleExpanded}>{item.items.map(child => <React.Fragment key={child.id}>{renderThreadItem(child)}</React.Fragment>)}</CardWorkGroup> : <React.Fragment key={item.id}>{renderThreadItem(item)}</React.Fragment>)}
+  return <LinkSessionProvider sessionId={detail.card.assigneeSessionId}><View testID="card-timeline" onLayout={event => onTimelineLayout?.(event.nativeEvent.layout.y)}>
+    <View>
+      <View pointerEvents="none" testID="card-timeline-rail" style={{ position: 'absolute', left: t.avatarSize.message / 2, top: 0, bottom: tree.length ? -t.hitTarget.min / 2 : 0, width: 1, backgroundColor: t.colors.textMuted }} />
+      {grouped.map((item, index) => {
+        const hasFollowing = index < grouped.length - 1 || tree.length > 0;
+        return item.kind === 'work-group'
+          ? <CardWorkGroup key={item.id} count={item.items.length} earlier={item.earlier} onToggleExpanded={onToggleExpanded}>
+            {item.items.map((child, childIndex) => <React.Fragment key={child.id}>{renderThreadItem(child, hasFollowing || childIndex < item.items.length - 1)}</React.Fragment>)}
+          </CardWorkGroup>
+          : <React.Fragment key={item.id}>{renderThreadItem(item, hasFollowing)}</React.Fragment>;
+      })}
     </View>
     {tree.map(({ session, depth }) => <View key={session.sessionId} testID={`card-active-session-${session.sessionId}`} style={{ marginLeft: depth * (t.avatarSize.message + t.uiSpacing.sm) }}>
-      {depth > 0 ? <View pointerEvents="none" style={{ position: 'absolute', left: -t.avatarSize.message / 2 - t.uiSpacing.sm, top: -t.uiSpacing.sm - t.hitTarget.min / 2, width: t.avatarSize.message / 2 + t.uiSpacing.sm, height: t.hitTarget.min + t.uiSpacing.sm, borderLeftWidth: 1, borderBottomWidth: 1, borderColor: t.colors.textMuted }} /> : null}
+      {depth > 0 ? <View pointerEvents="none" style={{ position: 'absolute', left: -t.avatarSize.message / 2 - t.uiSpacing.sm, top: -t.hitTarget.min / 2, width: t.avatarSize.message / 2 + t.uiSpacing.sm, height: t.hitTarget.min, borderLeftWidth: 1, borderBottomWidth: 1, borderColor: t.colors.textMuted }} /> : null}
       <CardSessionLine session={session} surfaceColor={avatarBacking} onOpenSession={onOpenSession} />
     </View>)}
   </View></LinkSessionProvider>;
@@ -126,7 +135,7 @@ function CardWorkGroup({ count, earlier, children, onToggleExpanded }: { count: 
   const [open, setOpen] = useState(false);
   const label = translate(earlier ? 'cards:earlierWorkCount' : 'cards:intermediateWorkCount', { count });
   const styles = useMemo(() => cardDetailStyles(t), [t]);
-  return <View style={{ gap: t.uiSpacing.sm }}>
+  return <View>
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} aria-expanded={open} onPress={() => { onToggleExpanded?.(); setOpen(value => !value); }} style={styles.timelineRow}>
       <View style={{ width: t.avatarSize.message, alignItems: 'center' }}><View style={{ width: t.uiSpacing.sm, height: t.uiSpacing.sm, borderRadius: t.uiSpacing.sm / 2, backgroundColor: t.colors.textMuted }} /></View>
       <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{label}</Text><DisclosureIcon expanded={open} size={t.foundation.typography.meta.fontSize} color={t.colors.textSecondary} />
@@ -214,14 +223,14 @@ function TimelineBody({ cardId, entry, target, expanded, onChooseAnswer, measure
     {target ? <Text testID={`card-comment-item-target-${entry.id}`} numberOfLines={1} style={styles.commentTarget}>{target}</Text> : null}
     {measureText ? <CardTextMeasure text={entry.body} onOverflow={onOverflow} paused={expanded} keepWidth={fits} /> : null}
     {measureText
-      ? <CardRequestView request={entry.body} attachments={entry.attachments} numberOfLines={expanded || fits ? undefined : 3} />
-      : !fold ? <CardRequestView request={entry.body} attachments={entry.attachments} />
-      : !expandedMarkdown ? <Text style={styles.body} numberOfLines={fold && !expanded ? 3 : undefined}>{preview}</Text> : null}
+      ? <CardRequestView timeline request={entry.body} attachments={entry.attachments} numberOfLines={expanded || fits ? undefined : 3} />
+      : !fold ? <CardRequestView timeline request={entry.body} attachments={entry.attachments} />
+      : !expandedMarkdown ? <Text style={[styles.body, t.foundation.typography.body]} numberOfLines={fold && !expanded ? 3 : undefined}>{preview}</Text> : null}
     {entry.question?.withdrawnAt && entry.question.withdrawalReason ? <Text testID={`card-question-withdrawal-${entry.id}`} style={styles.withdrawalReason}>{entry.question.withdrawalReason}</Text> : null}
     {images.length && !expandedMarkdown ? <View style={styles.thumbnails}>{images.map((source, index) => <AttachmentImage key={source.uri}
       testID={`card-report-thumbnail-${report!.id}-${index}`} onOpen={parseExactAttachmentLink(imageUrls[index], serverUrl) ? restoreFocus => { void openContentLink(imageUrls[index], undefined, restoreFocus); } : undefined} source={source} sources={gallery} index={index} accessibilityLabel={translate('app-cards:report.capture', { index: index + 1 })} />)}</View> : null}
     {fold ? <Text style={styles.meta}>{translate(expanded ? 'cards:collapse' : report ? 'cards:viewDetails' : 'cards:showMore')}</Text> : null}
-    {expanded && report ? <CardReportView report={report} /> : null}
+    {expanded && report ? <CardReportView timeline report={report} /> : null}
     {entry.question?.answer === null && !entry.withdrawn ? entry.question.options?.map((option) => <CompactTouchTarget key={option}
       accessibilityRole="button" accessibilityLabel={option} surfaceStyle={styles.option} onPress={() => onChooseAnswer(option)}><Text style={styles.link}>{option}</Text></CompactTouchTarget>) : null}
   </View></LinkSessionProvider></AttachmentReadContextProvider>;

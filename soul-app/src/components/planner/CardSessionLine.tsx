@@ -30,8 +30,8 @@ export function CardSessionLine({ session, surfaceColor, onOpenSession }: { sess
   const tool = activity?.kind === 'tool' ? activity.text.match(/^(\S+)(?:\s+([\s\S]*))?$/) : null;
   const styles = useMemo(() => cardDetailStyles(t), [t]);
   const dimmed = inactive ? { opacity: 0.6 } : undefined;
-  const chip = [styles.chip, styles.timelineChipSurface, dimmed];
-  const chipText = [styles.chipText, inactive && { color: t.colors.textPrimary }];
+  const chip = [styles.timelineMetadataChip, styles.timelineChipSurface, dimmed];
+  const chipText = [styles.chipText, t.foundation.typography.label, inactive && { color: t.colors.textPrimary }];
   const avatarStyle = { width: t.avatarSize.message, height: t.avatarSize.message, borderRadius: t.foundation.radius.capsule };
   return <Pressable testID={`card-session-line-${session.agentSessionId}`} accessibilityRole="button" accessibilityLabel={translate('cards:openNamedSession', { name })}
     onLayout={event => setWidth(event.nativeEvent.layout.width)} onPress={() => onOpenSession?.(session.agentSessionId)}
@@ -46,7 +46,7 @@ export function CardSessionLine({ session, surfaceColor, onOpenSession }: { sess
     {width >= 448 && session.nodeId ? <View style={chip}><Text style={chipText}>{session.nodeId}</Text></View> : null}
     {width >= 448 && model ? <View style={chip}><Text style={chipText}>{model}</Text></View> : null}
     <View style={dimmed}>
-      <StatusChip label={status.label} color={inactive ? t.colors.textPrimary : t.colors.successText}
+      <StatusChip size="small" label={status.label} color={inactive ? t.colors.textPrimary : t.colors.successText}
         tint={status.color} surface={t.colors.background} flush />
     </View>
     <Text numberOfLines={1} style={[t.foundation.typography.body, { flex: 1, minWidth: 0, color: t.colors.textPrimary }, dimmed]}>
