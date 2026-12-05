@@ -133,8 +133,8 @@ const TurnSummaryFileConfigSchema = TurnSummaryConfigFileSchema
     catchUpWindowHours: value.catch_up_window_hours,
     catchUpMaxJobsPerRound: value.catch_up_max_jobs_per_round,
     provider: value.provider,
-    model: value.model!,
-    storyModel: value.story_model ?? value.model!,
+    model: value.model ?? "",
+    storyModel: value.story_model ?? value.model ?? "",
     reasoningEffort: value.reasoning_effort,
     instructionExtractionReasoningEffort:
       value.instruction_extraction_reasoning_effort,
@@ -165,6 +165,13 @@ export type TurnSummaryConfig = Omit<TurnSummaryFileConfig, "enabled" | "storyMo
   readonly sessionEnabled: boolean;
   readonly turnStages: readonly TurnSummaryStage[];
   readonly sessionStages: readonly TurnSummaryStage[];
+  readonly instructionExtractionSkipped?: true;
+};
+
+type MissingTaskDefaults = {
+  readonly turn: boolean;
+  readonly session: boolean;
+  readonly extraction: boolean;
 };
 
 type Catalog = ReturnType<ModelCatalogSource["snapshot"]>;
@@ -173,6 +180,7 @@ type LoadedFileConfig = {
   readonly file: TurnSummaryFileConfig;
   readonly preferredPresetIds: readonly string[];
   readonly catalog: Catalog;
+  readonly missing: MissingTaskDefaults;
 };
 
 function loadFileConfig(configPath: string, modelCatalog: ModelCatalogSource): LoadedFileConfig {
@@ -186,7 +194,8 @@ function loadFileConfig(configPath: string, modelCatalog: ModelCatalogSource): L
     : {};
   const catalog = modelCatalog.snapshot();
   const provider = overlay.provider ?? base.provider;
-  const resolveTaskModel = (presetId: string, expectedBackend: typeof provider): string => {
+  const resolveTaskModel = (presetId: string | undefined, expectedBackend: typeof provider): string | undefined => {
+    if (presetId === undefined) return undefined;
     const preset = resolveModelPreset(catalog, presetId);
     if (preset.backend !== expectedBackend) {
       throw new Error(`Task model preset backend ${preset.backend} does not match provider ${expectedBackend}`);
@@ -195,20 +204,25 @@ function loadFileConfig(configPath: string, modelCatalog: ModelCatalogSource): L
   };
   const defaults = catalog.task_defaults;
   const merged = { ...base, ...overlay };
-  const file = TurnSummaryFileConfigSchema.parse({
-    ...merged,
-    model: merged.model ?? resolveTaskModel(defaults.turn_summary.model_preset, provider),
-    story_model: merged.story_model ?? (base.model === undefined
-      ? resolveTaskModel(defaults.turn_story.model_preset, "codex") : merged.model),
-  });
+  const model = merged.model ?? resolveTaskModel(defaults.turn_summary.model_preset, provider);
+  const storyModel = merged.story_model ?? (base.model === undefined
+    ? resolveTaskModel(defaults.turn_story.model_preset, "codex") : merged.model);
+  const file = TurnSummaryFileConfigSchema.parse({ ...merged, model, story_model: storyModel });
   const preferredPresetIds = merged.preferred_model_presets
     ?? defaults.turn_summary_preferred?.model_presets
     ?? [];
-  return { file, preferredPresetIds, catalog };
+  const missing = {
+    turn: model === undefined,
+    session: storyModel === undefined,
+    extraction: merged.instruction_extraction_model === undefined
+      && defaults.instruction_extraction.model_preset === undefined,
+  };
+  return { file, preferredPresetIds, catalog, missing };
 }
 
 export class TurnSummaryConfigService {
-  private lastSuccessful: Omit<TurnSummaryConfig, "turnEnabled" | "sessionEnabled" | "turnStages" | "sessionStages"> | undefined;
+  private lastSuccessful: ReturnType<TurnSummaryConfigService["loadSettings"]> | undefined;
+  private warnedMissingDefaults = false;
   private readonly warnedPresets = new Set<string>();
 
   constructor(
@@ -219,24 +233,36 @@ export class TurnSummaryConfigService {
   ) {}
 
   read(): TurnSummaryConfig {
-    const fileConfig = this.readFileConfig();
+    const { config: fileConfig, missing } = this.readFileConfig();
+    this.warnMissingDefaults(missing);
     const settings = this.summarySettings.current();
     const catalog = this.modelCatalog.snapshot();
     return {
       ...fileConfig,
-      turnEnabled: settings.turn.enabled,
-      sessionEnabled: settings.session.enabled,
+      turnEnabled: settings.turn.enabled && !missing.turn,
+      sessionEnabled: settings.session.enabled && !missing.session,
+      ...(missing.extraction ? { instructionExtractionSkipped: true as const } : {}),
       turnStages: resolveStages(catalog, settings.turn.model_presets, this.logger, this.warnedPresets),
       sessionStages: resolveStages(catalog, settings.session.model_presets, this.logger, this.warnedPresets),
     };
   }
 
+  private warnMissingDefaults(missing: MissingTaskDefaults): void {
+    if (this.warnedMissingDefaults || !Object.values(missing).includes(true)) return;
+    this.warnedMissingDefaults = true;
+    this.logger.warn({ missing }, "Model catalog has no default preset for some summary tasks; skipping them");
+  }
+
+  private loadSettings() {
+    const { file, missing } = loadFileConfig(this.configPath, this.modelCatalog);
+    const { enabled: _enabled, storyModel: _storyModel, ...config } = file;
+    return { config, missing };
+  }
+
   private readFileConfig() {
     try {
-      const { file } = loadFileConfig(this.configPath, this.modelCatalog);
-      const { enabled: _enabled, storyModel: _storyModel, ...config } = file;
-      this.lastSuccessful = config;
-      return config;
+      this.lastSuccessful = this.loadSettings();
+      return this.lastSuccessful;
     } catch (error) {
       if (this.lastSuccessful === undefined) throw error;
       this.logger.warn(
@@ -276,13 +302,14 @@ export function readSummarySettingsSeed(
   modelCatalog: ModelCatalogSource,
 ): SummarySettingsValue | undefined {
   const { file, preferredPresetIds, catalog } = loadFileConfig(configPath, modelCatalog);
-  if (!file.enabled) return undefined;
+  const { turn_summary: turnDefault, turn_story: storyDefault } = catalog.task_defaults;
+  if (!file.enabled || turnDefault.model_preset === undefined || storyDefault.model_preset === undefined) return undefined;
   const codexPresetFor = (model: string, taskPresetId: string): string =>
     catalog.presets.find((preset: ModelPreset) => preset.backend === "codex" && preset.model === model)?.id
       ?? taskPresetId;
   const preferred = preferredPresetIds.map((presetId) => resolveModelPreset(catalog, presetId));
-  const turnCodex = codexPresetFor(file.model, catalog.task_defaults.turn_summary.model_preset);
-  const sessionCodex = codexPresetFor(file.storyModel, catalog.task_defaults.turn_story.model_preset);
+  const turnCodex = codexPresetFor(file.model, turnDefault.model_preset);
+  const sessionCodex = codexPresetFor(file.storyModel, storyDefault.model_preset);
   return {
     turn: { enabled: true, model_presets: [...preferred.map((preset) => preset.id), turnCodex] },
     session: {

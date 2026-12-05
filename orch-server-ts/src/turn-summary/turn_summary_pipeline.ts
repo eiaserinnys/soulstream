@@ -193,7 +193,7 @@ export class TurnSummaryPipeline {
         config.historyLimit,
       );
     const shouldExtractInstructions =
-      persistentSession && turn.speaker?.kind === "user";
+      persistentSession && turn.speaker?.kind === "user" && !config.instructionExtractionSkipped;
     const summaryInput = {
       userText: turn.userText,
       assistantText: turn.assistantText,

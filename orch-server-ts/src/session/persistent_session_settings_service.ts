@@ -56,6 +56,7 @@ import {
 } from "../settings/default_execution_node_settings.js";
 
 const NO_CONNECTED_NODE_MESSAGE = "연결된 노드가 없습니다. 노드를 연결한 뒤 다시 만드세요.";
+const NO_DEFAULT_MODEL_MESSAGE = "기본 모델이 정해지지 않았습니다. 모델을 고르거나 모델 설정에서 기본 모델을 정하세요.";
 
 type PersistentCreateReason =
   | { code: "model_missing"; values: { model: string; node: string } }
@@ -305,6 +306,9 @@ export class PersistentSessionSettingsService {
     } | null = null;
     let defaultModel: PersistentModelSelection | null;
     if (body.default_model === undefined) {
+      if (this.catalogCandidates().length === 0) {
+        throw new PersistentSessionApiError(422, "INVALID_MODEL_PRESET", NO_DEFAULT_MODEL_MESSAGE, { reason: "no_default_model" });
+      }
       catalogModels = this.resolveCatalogModels(nodeId, []);
       defaultModel = catalogModels.default_model;
     } else {
@@ -615,7 +619,8 @@ export class PersistentSessionSettingsService {
   private catalogCandidates(): PersistentModelSelection[] {
     const defaults = this.deps.modelCatalog.snapshot().persistent_defaults;
     return [
-      { model_preset: defaults.model_preset, reasoning_effort: defaults.reasoning_effort ?? null },
+      ...(defaults.model_preset === undefined ? []
+        : [{ model_preset: defaults.model_preset, reasoning_effort: defaults.reasoning_effort ?? null }]),
       ...defaults.fallback_models.map((model) => ({
         model_preset: model.model_preset,
         reasoning_effort: model.reasoning_effort ?? null,

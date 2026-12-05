@@ -170,15 +170,19 @@ export const PersistentDefaultsSchema = z.object({
 }).strict();
 export type PersistentDefaults = z.infer<typeof PersistentDefaultsSchema>;
 
+/** Defaults as a catalogue may state them: the first-choice model can be left unset. */
+export type CatalogDefaultChoice = Omit<PersistentDefaults, "model_preset"> & { model_preset?: string };
+
 /** Shared cross-field rules for catalogue defaults and administrator settings. */
 export function persistentDefaultsIssues(
-  defaults: PersistentDefaults,
+  defaults: CatalogDefaultChoice,
   presets: readonly ModelPreset[],
 ): Array<{ path: (string | number)[]; message: string }> {
   const issues: Array<{ path: (string | number)[]; message: string }> = [];
   const seen = new Set<string>();
   const candidates = [{ model_preset: defaults.model_preset, reasoning_effort: defaults.reasoning_effort ?? null }, ...defaults.fallback_models];
   for (const [index, candidate] of candidates.entries()) {
+    if (candidate.model_preset === undefined) continue;
     const path = index === 0 ? ["model_preset"] : ["fallback_models", index - 1, "model_preset"];
     const preset = presets.find((entry) => entry.id === candidate.model_preset);
     if (!preset) {
@@ -197,7 +201,7 @@ export function persistentDefaultsIssues(
 
 export const PersistentCatalogDefaultsSchema = z.object({
   agent_id: z.string().trim().min(1).optional(),
-  model_preset: z.string().trim().min(1),
+  model_preset: z.string().trim().min(1).optional(),
   reasoning_effort: PersistentDefaultsSchema.shape.reasoning_effort,
   fallback_models: z.array(PersistentModelDefaultSchema).default([]),
 });
@@ -211,6 +215,8 @@ const InstallDefaultsSchema = z.object({
   }),
   profiles: z.object({ "card-orchestrator": z.string().trim().min(1) }),
 });
+
+const TaskDefaultSchema = z.object({ model_preset: z.string().trim().min(1).optional() });
 
 export const ModelCatalogSchema = z.object({
   schema_version: z.literal(1),
@@ -226,9 +232,9 @@ export const ModelCatalogSchema = z.object({
   }).optional(),
 
   task_defaults: z.object({
-    turn_summary: z.object({ model_preset: z.string().trim().min(1) }),
-    turn_story: z.object({ model_preset: z.string().trim().min(1) }),
-    instruction_extraction: z.object({ model_preset: z.string().trim().min(1) }),
+    turn_summary: TaskDefaultSchema,
+    turn_story: TaskDefaultSchema,
+    instruction_extraction: TaskDefaultSchema,
     persistent_handoff_summary: z.record(ModelProviderIdSchema, z.string().trim().min(1)).optional(),
     turn_summary_preferred: z.object({ model_presets: z.array(z.string().trim().min(1)) }).optional(),
   }),
@@ -317,7 +323,7 @@ export const ModelCatalogSchema = z.object({
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["task_defaults", "persistent_handoff_summary", provider], message: "Unknown handoff preset: " + presetId });
   }
   for (const [task, value] of Object.entries(singlePresetTasks)) {
-    if (presetIds.has(value.model_preset)) continue;
+    if (value.model_preset === undefined || presetIds.has(value.model_preset)) continue;
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["task_defaults", task, "model_preset"],
@@ -331,6 +337,21 @@ export const ModelCatalogSchema = z.object({
 
 export type ModelCatalogConfig = z.infer<typeof ModelCatalogSchema>;
 export type SummaryDefaults = NonNullable<ModelCatalogConfig["summary_defaults"]>;
+
+/** What consumers read while no catalogue is configured. */
+export const EMPTY_MODEL_CATALOG: ModelCatalogConfig = ModelCatalogSchema.parse({
+  schema_version: 1,
+  groups: [],
+  presets: [],
+  models: [],
+  price_snapshot: {
+    price_version: "unset", as_of: "unset", checked_at: "unset", currency: "USD", unit: "per_1m_tokens",
+    model_mapping_version: "unset", refreshed_model_rows: {}, sources: {}, assumptions: [],
+  },
+  persistent_defaults: { fallback_models: [] },
+  task_defaults: { turn_summary: {}, turn_story: {}, instruction_extraction: {} },
+  provider_model_prefixes: [],
+});
 
 export class UnknownModelPresetError extends Error {
   constructor(readonly presetId: string) {
@@ -382,6 +403,7 @@ export function parseModelCatalogGroups(
     .map((name) => name.trim())
     .filter((name) => name.length > 0);
   const unique = [...new Set(requested)];
+  if (catalog.presets.length === 0 && catalog.groups.length === 0) return unique;
   const declared = new Set(catalog.groups);
   const unknown = unique.filter((name) => !declared.has(name));
   if (unknown.length > 0) {

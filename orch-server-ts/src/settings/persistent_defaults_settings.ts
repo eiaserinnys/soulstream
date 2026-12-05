@@ -2,6 +2,7 @@ import {
   PersistentDefaultsSchema,
   PersistentModelDefaultSchema,
   persistentDefaultsIssues,
+  type CatalogDefaultChoice,
   type PersistentDefaults,
 } from "@soulstream/model-catalog";
 import { PERSISTENT_FALLBACK_MODELS_MAX } from "@soulstream/wire-schema/persistent-session-settings";
@@ -30,18 +31,18 @@ function antigravityPresetIds(catalog: Catalog): Set<string> {
  * When nothing else is left, the catalogue defaults stand in, themselves stripped of Antigravity.
  */
 function withoutAntigravity(
-  defaults: PersistentDefaults,
+  defaults: CatalogDefaultChoice,
   antigravity: ReadonlySet<string>,
-  catalogDefaults?: PersistentDefaults,
-): PersistentDefaults {
+  catalogDefaults?: CatalogDefaultChoice,
+): CatalogDefaultChoice {
   const fallback_models = defaults.fallback_models.filter(entry => !antigravity.has(entry.model_preset));
-  if (!antigravity.has(defaults.model_preset)) return { ...defaults, fallback_models };
+  if (defaults.model_preset === undefined || !antigravity.has(defaults.model_preset)) return { ...defaults, fallback_models };
   const [first, ...rest] = fallback_models;
   if (first) return { ...defaults, model_preset: first.model_preset, reasoning_effort: first.reasoning_effort, fallback_models: rest };
   if (!catalogDefaults) return defaults;
   const stripped = withoutAntigravity(catalogDefaults, antigravity);
   // Catalogue defaults may omit the effort; name it so a spread over the stored value cannot keep the hidden model's effort.
-  return antigravity.has(stripped.model_preset) ? defaults : { ...stripped, reasoning_effort: stripped.reasoning_effort ?? null };
+  return stripped.model_preset === undefined || antigravity.has(stripped.model_preset) ? defaults : { ...stripped, reasoning_effort: stripped.reasoning_effort ?? null };
 }
 
 export class PersistentDefaultsError extends Error {
@@ -121,9 +122,12 @@ export class PersistentDefaultsSettings implements ModelCatalogSource {
   }
 
   async get(): Promise<PersistentDefaultsResult> {
-    const visible = (value: PersistentDefaults) => this.antigravityEnabled()
-      ? value
-      : withoutAntigravity(value, antigravityPresetIds(this.catalog.snapshot()), this.catalog.snapshot().persistent_defaults);
+    const visible = (value: CatalogDefaultChoice): PersistentDefaults => {
+      const shown = this.antigravityEnabled()
+        ? value
+        : withoutAntigravity(value, antigravityPresetIds(this.catalog.snapshot()), this.catalog.snapshot().persistent_defaults);
+      return { ...shown, model_preset: shown.model_preset ?? "" };
+    };
     if (!this.cached) {
       const { model_preset, reasoning_effort, fallback_models } = this.catalog.snapshot().persistent_defaults;
       return { value: visible({ model_preset, reasoning_effort: reasoning_effort ?? null, fallback_models }), version: 0, source: "catalog" };

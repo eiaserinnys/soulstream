@@ -94,6 +94,7 @@ export class ConversationCatalog {
     const defaults = this.options.modelCatalog.snapshot().persistent_defaults;
     return [defaults.model_preset, ...defaults.fallback_models.map(model => model.model_preset)]
       .flatMap(presetId => {
+        if (presetId === undefined) return [];
         const id = this.idFor(this.options.defaultNodeId, presetId);
         const model = models.find(item => item.id === id);
         return model ? [model] : [];
