@@ -52,7 +52,7 @@ describePostgres("central agent portrait store (PostgreSQL)", () => {
     expect(first.hasRecord("keke")).toBe(true);
     expect(first.hasRecord("remiel")).toBe(false);
     const rows = await harness.sql`SELECT agent_id, source FROM agent_portraits ORDER BY agent_id`;
-    expect(rows.map((row) => [row.agent_id, row.source])).toEqual([["keke", "upload"], ["agent-q", "profile"]]);
+    expect(rows.map((row) => [row.agent_id, row.source])).toEqual([["agent-q", "profile"], ["keke", "upload"]]);
 
     const second = create();
     await second.ready();

@@ -51,7 +51,7 @@ describe("conversation thread API", () => {
       requireSessionAccess: async ({sessionId}: {sessionId:string}) => { if (deny || denySession === sessionId) throw Object.assign(new Error("denied"), { statusCode: 403 }); },
     };
     const presetSets = {
-      node-m: [
+      "node-m": [
         { id: "argon", label: "Argon", available: false, reason_label: "quota" },
         { id: "opus", label: "Opus", available: true },
         { id: "sol", label: "Quebec", available: true },
@@ -74,8 +74,8 @@ describe("conversation thread API", () => {
         usage_warning: false, weekly_headroom: null,
       })),
       listAgentProfiles: async (nodeId): Promise<Record<string, { name?: unknown }> | undefined> => {
-        if (nodeId === "node-m") return { agent-s: { name: "새마음" } };
-        if (nodeId === "node-b") return { agent-s: { name: "새마음" }, agent-q: { name: "라온빈" } };
+        if (nodeId === "node-m") return { "agent-s": { name: "새마음" } };
+        if (nodeId === "node-b") return { "agent-s": { name: "새마음" }, "agent-q": { name: "라온빈" } };
         return undefined;
       },
     });

@@ -315,7 +315,7 @@ describe("card dispatch and session lifecycle", () => {
         await dispatcher.drain();
         const next = await make('다음 작업', true);
         expect((await cards.getCard(next))!.card.status).toBe('running');
-        expect(await repo.occupancy()).toEqual({ node-m: 2 });
+        expect(await repo.occupancy()).toEqual({ "node-m": 2 });
     });
     it("does not send a legacy card push when a question is asked", async () => {
         const { id, sessionId } = await start();
