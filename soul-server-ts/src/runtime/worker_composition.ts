@@ -47,7 +47,7 @@ import { createDetachedClaudeEventBridge } from "./detached_claude_event_bridge.
 import { createEngineFactory } from "./engine_factory.js";
 import { backgroundLifecycleObserver, composeRunnerOrphanReaper, composeRunnerProcessRuntime, composeRunnerRecoveryCoordinator } from "./runner_process_composition.js";
 import { invalidateEnvMaskScanRoot } from "../runner/session_filesystem_masks.js";
-import { composeSessionIsolation } from "./session_isolation_composition.js"; import { composeCompletionSettlement } from "./completion_settlement_composition.js";
+import { composeCentralSessionIsolation } from "./session_isolation_central_composition.js"; import { composeCompletionSettlement } from "./completion_settlement_composition.js";
 import { configureWorkerPersistenceHosts } from "./persistence_host_composition.js";
 import { resolveNodeServicesObservation } from "../mcp/node_services_observation_config.js";
 import type { WorkerComposition, WorkerCompositionParams } from "./worker_composition_types.js";
@@ -247,7 +247,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     () => { const projectsRoot = env.WORKTREE_PROJECTS_ROOT; if (projectsRoot) invalidateEnvMaskScanRoot(projectsRoot); });
   const worktreeSweeper = composeWorktreeSweeper(worktreeService, logger, env.WORKTREE_PROJECTS_ROOT,
     () => agentRegistry.list().map(profile => profile.workspace_dir), orchHostClientDeps);
-  const sessionIsolation = composeSessionIsolation({ env, worktreeService, mcpConfigService, codexCliPath, agentRegistry });
+  const sessionIsolation = await composeCentralSessionIsolation({ env, logger, worktreeService, mcpConfigService, codexCliPath, agentRegistry });
   const nodeServicesObservation = resolveNodeServicesObservation(env);
   db.configureScheduleHost(new ScheduleHostClient(orchHostClientDeps));
   const scheduleService = new SoulstreamScheduleService(db.schedules(), broadcaster, persistence, logger);

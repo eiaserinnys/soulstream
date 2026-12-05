@@ -8,8 +8,13 @@ import type {
   IsolationPolicy,
 } from "./session_isolation_contract.js";
 import {
+  applyCentralIsolationDocument,
+  type SessionIsolationCentralDocument,
+} from "./session_isolation_central_source.js";
+import {
   computeIsolationPolicyDigest,
   createIsolationPolicyProvider,
+  IsolationPolicyFileError,
   type IsolationPolicyProvider,
   type LoadedIsolationPolicy,
 } from "./session_isolation_policy.js";
@@ -195,7 +200,7 @@ function assertPair(
 }
 
 /**
- * 유효 정책 = 정책 파일 + 노드 env 병합. digest는 병합 결과로 계산한다.
+ * 유효 정책 = 정책 파일 + 중앙 문서 + 노드 env 병합. digest는 병합 결과로 계산한다.
  * 더할 것이 없으면 파일 정책 객체를 그대로 돌려주어 digest도 같다.
  */
 export function applyNodeIsolationPolicy(
@@ -241,6 +246,8 @@ export interface SessionIsolationPolicySourceDeps {
   provider?: IsolationPolicyProvider;
   path?: string;
   readFile?: (path: string) => string;
+  /** 주면 중앙 문서가 있어야 정책이 나온다. */
+  centralDocument?: () => SessionIsolationCentralDocument | null;
 }
 
 export function createSessionIsolationPolicySource(
@@ -254,14 +261,21 @@ export function createSessionIsolationPolicySource(
       : (deps.readFile ? { readFile: deps.readFile } : {}),
   );
   let cached: LoadedIsolationPolicy | undefined;
+  let cachedDocument: SessionIsolationCentralDocument | undefined;
   return {
     get(): LoadedIsolationPolicy {
-      if (cached) return cached;
+      const document = deps.centralDocument?.();
+      if (document === null) {
+        throw new IsolationPolicyFileError("central session isolation settings are not available");
+      }
+      if (cached && cachedDocument === document) return cached;
       const base = provider.get();
-      const policy = applyNodeIsolationPolicy(base.policy, settings, nodeId);
+      const merged = document ? applyCentralIsolationDocument(base.policy, document) : base.policy;
+      const policy = applyNodeIsolationPolicy(merged, settings, nodeId);
       cached = policy === base.policy
         ? base
         : { policy, digest: computeIsolationPolicyDigest(policy) };
+      cachedDocument = document;
       return cached;
     },
   };
@@ -337,6 +351,7 @@ export interface CreateSessionIsolationRuntimeOptions {
   policySource?: SessionIsolationPolicySource;
   policyPath?: string;
   readPolicyFile?: (path: string) => string;
+  centralDocument?: () => SessionIsolationCentralDocument | null;
   platform?: NodeJS.Platform;
 }
 
@@ -347,6 +362,7 @@ export function createSessionIsolationRuntime(
     ?? createSessionIsolationPolicySource(options.settings, options.nodeId, {
       ...(options.policyPath !== undefined ? { path: options.policyPath } : {}),
       ...(options.readPolicyFile ? { readFile: options.readPolicyFile } : {}),
+      ...(options.centralDocument ? { centralDocument: options.centralDocument } : {}),
     });
   const runtime: SessionIsolationRuntime = {
     mode: options.settings.mode,
