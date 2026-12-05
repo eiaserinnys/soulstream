@@ -53,6 +53,10 @@
       "label": "技能与目录",
       "description": "查看技能与目录的关联、使用位置和验证结果。"
     },
+    "model_catalog": {
+      "label": "模型列表",
+      "description": "管理模型预设、单价和默认值。"
+    },
     "coding_agents": {
       "label": "连接编程智能体",
       "shortLabel": "连接编程智能体",

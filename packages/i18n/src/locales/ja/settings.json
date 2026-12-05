@@ -53,6 +53,10 @@
       "label": "スキルとカタログ",
       "description": "スキルとカタログのつながり、利用箇所、検証結果を表示します。"
     },
+    "model_catalog": {
+      "label": "モデル一覧",
+      "description": "モデルのプリセット、単価、既定値を管理します。"
+    },
     "coding_agents": {
       "label": "コーディングエージェントの接続",
       "shortLabel": "エージェント接続",

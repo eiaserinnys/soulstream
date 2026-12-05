@@ -53,6 +53,10 @@
       "label": "스킬과 카탈로그",
       "description": "스킬과 카탈로그의 연결, 쓰이는 곳, 검증 결과를 봅니다."
     },
+    "model_catalog": {
+      "label": "모델 목록",
+      "description": "모델 프리셋, 단가, 기본값을 관리합니다."
+    },
     "coding_agents": {
       "label": "코딩 에이전트 연결",
       "shortLabel": "코딩 에이전트 연결",

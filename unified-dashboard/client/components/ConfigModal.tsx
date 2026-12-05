@@ -6,6 +6,7 @@ import { FileStorageTab } from "./FileStorageTab";
 import { CardDispatchTab } from "./CardDispatchTab";
 import { PersistentDefaultsSettingsForm } from "./PersistentDefaultsSettingsForm";
 import { SummarySettingsForm } from "./SummarySettingsForm";
+import { ModelCatalogSettingsTab } from "./model-catalog/ModelCatalogSettingsTab";
 /**
  * ConfigModal - 설정 모달 (unified-dashboard)
  *
@@ -215,6 +216,8 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                 <PersistentDefaultsSettingsForm />
               ) : selectedDefinition?.id === "summaries" ? (
                 <SummarySettingsForm />
+              ) : selectedDefinition?.id === "model_catalog" ? (
+                <ModelCatalogSettingsTab request={api?.request} />
               ) : selectedDefinition?.id === "mcp" ? (
                 open && !mobileIndex ? <McpSettingsTab request={api?.request} initialProfileId={mcpProfileTarget} onOpenAgent={(agentId, nodeId) => { setAgentMcpTarget({ agentId, nodeId }); setSelectedTab("agents"); setMobileIndex(false); }} /> : null
               ) : selectedDefinition?.id === "agents" ? (
