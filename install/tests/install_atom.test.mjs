@@ -86,6 +86,7 @@ ${PAS_DISALLOWED_TOOLS.map((tool) => `      - ${tool}\n`).join('')}    context_s
 ${ctx('common_rules', 5)}${backendRules(first)}${ctx('seosoyoung_general', 0)}${ctx('seosoyoung_rules_pas', 5)}${idx('seosoyoung_rules_extra_pas')}${ctx('seosoyoung_skills_pas', 1)}`;
   if (backends.includes('claude')) {
     text += `  - id: card-orchestrator
+    dedicated_purpose: card_orchestration_decision
     name: 카드 오케스트레이터
     backend: claude
     default_preset: ${DEFAULTS.profiles['card-orchestrator']}

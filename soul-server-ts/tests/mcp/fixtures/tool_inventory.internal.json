@@ -1036,9 +1036,30 @@
                 {
                   "enum": [
                     "full",
+                    "focused",
                     "minimal"
                   ],
                   "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dedicated_purpose": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "card_orchestration_decision"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 {
                   "type": "null"
@@ -5667,9 +5688,30 @@
                 {
                   "enum": [
                     "full",
+                    "focused",
                     "minimal"
                   ],
                   "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dedicated_purpose": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "card_orchestration_decision"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 {
                   "type": "null"
@@ -6657,9 +6699,30 @@
                 {
                   "enum": [
                     "full",
+                    "focused",
                     "minimal"
                   ],
                   "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dedicated_purpose": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "card_orchestration_decision"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 {
                   "type": "null"
@@ -9416,9 +9479,30 @@
                 {
                   "enum": [
                     "full",
+                    "focused",
                     "minimal"
                   ],
                   "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dedicated_purpose": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "card_orchestration_decision"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 {
                   "type": "null"
@@ -9903,7 +9987,21 @@
             {
               "enum": [
                 "full",
+                "focused",
                 "minimal"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dedicated_purpose": {
+          "anyOf": [
+            {
+              "enum": [
+                "card_orchestration_decision"
               ],
               "type": "string"
             },

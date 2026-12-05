@@ -14,6 +14,7 @@ export function resolveProfileExecution(patch: AgentProfileExecutionPatch, curre
     model: patch.model === undefined ? current?.model ?? null : patch.model,
     max_turns: patch.max_turns === undefined ? current?.max_turns ?? null : patch.max_turns,
     context_scope: patch.context_scope === undefined ? current?.context_scope ?? null : patch.context_scope,
+    dedicated_purpose: patch.dedicated_purpose === undefined ? current?.dedicated_purpose ?? null : patch.dedicated_purpose,
     claude_auto_memory_enabled: patch.claude_auto_memory_enabled === undefined ? current?.claude_auto_memory_enabled ?? null : patch.claude_auto_memory_enabled,
     requires_trusted_execution: patch.requires_trusted_execution === undefined ? current?.requires_trusted_execution ?? null : patch.requires_trusted_execution,
     env: patch.env === undefined ? current?.env ?? null : patch.env,

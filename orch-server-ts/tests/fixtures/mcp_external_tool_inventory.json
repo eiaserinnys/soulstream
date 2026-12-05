@@ -728,7 +728,10 @@
         "close_when": {
           "default": "review",
           "description": "review(기본)는 디렉터가 보고 닫는다. machine은 확인 항목이 모두 기계 등급이고 봉인 판정이 깨끗하면 담당이 검수 없이 닫는다. 디렉터가 시험 통과하면 닫으라고 하면 machine을 준다.",
-          "enum": ["review", "machine"],
+          "enum": [
+            "review",
+            "machine"
+          ],
           "type": "string"
         },
         "folder_id": {
@@ -3131,9 +3134,30 @@
                 {
                   "enum": [
                     "full",
+                    "focused",
                     "minimal"
                   ],
                   "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dedicated_purpose": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "card_orchestration_decision"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 {
                   "type": "null"

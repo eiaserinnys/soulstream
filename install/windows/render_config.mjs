@@ -122,6 +122,7 @@ ${PAS_DISALLOWED_TOOLS.map((tool) => `      - ${tool}\n`).join('')}    context_s
   out += atomContexts(nodes, ['common_rules:5', rules, 'seosoyoung_general:0', 'seosoyoung_rules_pas:5', 'seosoyoung_rules_extra_pas:index', 'seosoyoung_skills_pas:1'].filter(Boolean));
   if (backends.includes('claude')) {
     out += `  - id: card-orchestrator
+    dedicated_purpose: card_orchestration_decision
     name: ${name('card-orchestrator')}
     backend: claude
     default_preset: ${defaults.profiles['card-orchestrator']}

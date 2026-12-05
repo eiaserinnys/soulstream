@@ -154,7 +154,7 @@ describe("agent profile DB routes", () => {
         allowed_tools: null,
         disallowed_tools: null,
         claude_permission_mode: null,
-        backend: null, model: null, max_turns: null, context_scope: null,
+        backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null,
         claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null,
         mcp_profile: null, agents_sdk: null, node_binding: null,
         has_portrait: true,

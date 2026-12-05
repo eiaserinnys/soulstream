@@ -2836,7 +2836,7 @@ describe("ExecutionContextBuilder — context_scope minimal", () => {
     globalThis.fetch = originalFetch;
   });
 
-  function makeScopeFixture(contextScope?: "full" | "minimal", agentId?: string) {
+  function makeScopeFixture(contextScope?: "full" | "focused" | "minimal", agentId?: string) {
     const folderSettings = {
       folderPrompt: "legacy folder prompt",
       atomContextNode: { nodeId: FOLDER_ATOM, depth: 2 },
@@ -2943,7 +2943,7 @@ describe("ExecutionContextBuilder — context_scope minimal", () => {
   }
 
   it("minimal drops the five folder-inherited blocks on the first turn and keeps the rest", async () => {
-    const full = makeScopeFixture();
+    const full = makeScopeFixture("full", "agent-c");
     const fullKeys = (await full.builder.build(full.task, full.agent))
       .combinedContextItems.map((item) => item.key);
     for (const key of FIVE_BLOCKS) expect(fullKeys).toContain(key);
@@ -3011,10 +3011,10 @@ describe("ExecutionContextBuilder — context_scope minimal", () => {
     expect(keys).toContain("assigned_cards");
   });
 
-  it("selaphiel keeps page and folder atom context but drops workspace lists on first and follow-up turns", async () => {
+  it.each(["agent-a", "agent-b"])("focused profile %s keeps page and folder atom context but drops workspace lists", async (id) => {
     const { agent, builder, task, resolve, listRunningSessionsSummary } =
-      makeScopeFixture(undefined, "selaphiel");
-    expect(agent.context_scope).toBeUndefined();
+      makeScopeFixture("focused", id);
+    expect(agent.context_scope).toBe("focused");
 
     const ctx = await builder.build(task, agent);
     const keys = ctx.combinedContextItems.map((item) => item.key);

@@ -758,6 +758,7 @@ YAML
   if has_backend claude; then
     cat <<YAML
   - id: card-orchestrator
+    dedicated_purpose: card_orchestration_decision
     name: ${localized_names[2]}
     backend: claude
     default_preset: $(jq -er '.profiles["card-orchestrator"]' <<< "$INSTALL_DEFAULTS")

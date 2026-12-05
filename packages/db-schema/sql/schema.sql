@@ -46,6 +46,7 @@ ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS backend TEXT;
 ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS model TEXT;
 ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS max_turns INTEGER;
 ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS context_scope TEXT;
+ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS dedicated_purpose TEXT CHECK (dedicated_purpose IN ('card_orchestration_decision'));
 ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS claude_auto_memory_enabled BOOLEAN;
 ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS requires_trusted_execution BOOLEAN;
 ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS env JSONB;

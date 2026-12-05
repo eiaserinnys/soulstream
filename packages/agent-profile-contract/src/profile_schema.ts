@@ -220,6 +220,9 @@ const AgentAliasSchema = z.union([
 /**
  * yaml의 단일 agent 엔트리 schema. Python `AgentProfile` dataclass와 키 호환.
  */
+export const ORCHESTRATION_PURPOSE_TYPE = "card_orchestration_decision" as const;
+export const DedicatedPurposeSchema = z.enum([ORCHESTRATION_PURPOSE_TYPE]);
+
 export const AgentProfileSchema = z.object({
   id: z.string().min(1, "agent.id required"),
   name: z.string().min(1, "agent.name required"),
@@ -245,7 +248,8 @@ export const AgentProfileSchema = z.object({
    * predecessor 요약, 위임자가 직접 준 자료(task.contextItems와 session_atom_context),
    * 폴더 프롬프트는 그대로 남는다.
    */
-  context_scope: z.enum(["full", "minimal"]).optional(),
+  context_scope: z.enum(["full", "focused", "minimal"]).optional(),
+  dedicated_purpose: DedicatedPurposeSchema.nullable().optional(),
   /** Claude 전용. false면 자동 기억(MEMORY.md)을 읽지도 쓰지도 않는다. 없으면 SDK 기본. */
   claude_auto_memory_enabled: z.boolean().optional(),
   /** true면 Linux에서 상자 밖(trusted_execution) 프리셋으로만 세션을 만든다. 하니엘과 볼트 토큰을 읽어야 하는 프로필(배달원)용. */
@@ -286,6 +290,7 @@ export const AgentProfileExecutionFields = {
   model: AgentProfileSchema.shape.model.unwrap().nullable().optional(),
   max_turns: AgentProfileSchema.shape.max_turns.unwrap().nullable().optional(),
   context_scope: AgentProfileSchema.shape.context_scope.unwrap().nullable().optional(),
+  dedicated_purpose: DedicatedPurposeSchema.nullable().optional(),
   claude_auto_memory_enabled: AgentProfileSchema.shape.claude_auto_memory_enabled.unwrap().nullable().optional(),
   requires_trusted_execution: AgentProfileSchema.shape.requires_trusted_execution.unwrap().nullable().optional(),
   env: AgentProfileSchema.shape.env.unwrap().nullable().optional(),

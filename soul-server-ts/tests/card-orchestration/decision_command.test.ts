@@ -10,8 +10,8 @@ describe('dedicated decision command authority', () => {
     const createSession = vi.fn(); const send = vi.fn();
     const family = createSessionCommandFamily({ send, logger: pino({ level: 'silent' }), taskManager: {} as never,
       taskRuntimeCommands: { prepareDecisionSession, createSession } as unknown as TaskRuntimeCommands, sessionListCommands: {} as never });
-    await family.prepare_card_orchestration_decision!(({ type: 'prepare_card_orchestration_decision', requestId: 'req', profile: 'ariella-orchestrator', model_preset: 'opus' } as CommandLike));
-    expect(prepareDecisionSession).toHaveBeenCalledWith({ profileId: 'ariella-orchestrator', modelPreset: 'opus' });
+    await family.prepare_card_orchestration_decision!(({ type: 'prepare_card_orchestration_decision', requestId: 'req', profile: 'decider-a', model_preset: 'preset-a' } as CommandLike));
+    expect(prepareDecisionSession).toHaveBeenCalledWith({ profileId: 'decider-a', modelPreset: 'preset-a' });
     expect(send).toHaveBeenCalledWith({ type: 'card_orchestration_decision_prepared', requestId: 'req', status: 'ready', instructionsRevision: 'sha256:revision' });
     expect(createSession).not.toHaveBeenCalled();
   });
@@ -23,11 +23,11 @@ describe('dedicated decision command authority', () => {
     const family = createSessionCommandFamily({ send, logger: pino({ level: 'silent' }), taskManager: {} as never,
       taskRuntimeCommands: { createDecisionSession, createSession } as unknown as TaskRuntimeCommands, sessionListCommands: {} as never });
     await family.create_card_orchestration_decision!(({ type: 'create_card_orchestration_decision', requestId: 'req',
-      agentSessionId: 'visible', runId: 'run', leaseToken: 'fence', profile: 'ariella-orchestrator', model_preset: 'opus', folderId: 'system-folder',
+      agentSessionId: 'visible', runId: 'run', leaseToken: 'fence', profile: 'decider-a', model_preset: 'preset-a', folderId: 'system-folder',
       prompt: 'snapshot', instructionsRevision: 'revision', outputSchema: { type: 'object' },
       allowedTools: ['Bash'], useMcp: true, oauth_token: 'spoofed', systemPrompt: 'spoofed', attachment_paths: ['/host/secret'] } as CommandLike));
-    expect(createDecisionSession).toHaveBeenCalledWith({ agentSessionId: 'visible', runId: 'run', leaseToken: 'fence', profileId: 'ariella-orchestrator',
-      modelPreset: 'opus', folderId: 'system-folder', prompt: 'snapshot', instructionsRevision: 'revision', outputSchema: { type: 'object' } });
+    expect(createDecisionSession).toHaveBeenCalledWith({ agentSessionId: 'visible', runId: 'run', leaseToken: 'fence', profileId: 'decider-a',
+      modelPreset: 'preset-a', folderId: 'system-folder', prompt: 'snapshot', instructionsRevision: 'revision', outputSchema: { type: 'object' } });
     expect(createSession).not.toHaveBeenCalled();
     expect(send).toHaveBeenCalledWith({ type: 'session_created', requestId: 'req', agentSessionId: 'visible' });
   });
