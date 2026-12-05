@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -104,6 +105,27 @@ def no_overflow(page):
     assert not outside, outside
 
 
+def no_wrap(page, tab_selector):
+    for item in page.locator(f"{tab_selector} textarea").all():
+        metrics = item.evaluate("""el => { const s = getComputedStyle(el);
+          return { wrap: el.getAttribute('wrap'), space: s.whiteSpace, scroll: el.scrollHeight, client: el.clientHeight,
+            content: el.value.split('\\n').length * parseFloat(s.lineHeight) + parseFloat(s.paddingTop) + parseFloat(s.paddingBottom) }; }""")
+        assert metrics["wrap"] == "off" and metrics["space"] == "pre", metrics
+        assert abs(metrics["scroll"] - max(metrics["content"], metrics["client"])) <= 1, metrics
+
+
+def right_of(box):
+    return box["x"] + box["width"]
+
+
+def middle_of(box):
+    return box["y"] + box["height"] / 2
+
+
+def columns(controls):
+    return sorted({round(control.bounding_box()["x"]) for control in controls})
+
+
 def aligned(tab):
     box = tab.bounding_box()
     right = box["x"] + box["width"]
@@ -128,7 +150,9 @@ def aligned(tab):
 def capture(page, ctx, name, target=None):
     if target is not None:
         target.evaluate("el => el.scrollIntoView({ block: 'start' })")
-    page.screenshot(path=str(ctx["out"].parent / f"{name}-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    path = ctx["out"] / f"{name}-{ctx['width']}-{ctx['theme']}.png"
+    page.screenshot(path=str(path), animations="disabled")
+    shutil.copyfile(path, ctx["out"].parent / path.name)
 
 
 def shot(page, ctx, name, target=None):

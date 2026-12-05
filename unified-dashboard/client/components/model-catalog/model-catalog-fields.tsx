@@ -122,12 +122,11 @@ export function ToggleField({ fieldKey, label, checked, kind, errors, disabled, 
   disabled: boolean;
   onChange(checked: boolean): void;
 }) {
-  const Control = kind === "switch" ? Switch : Checkbox;
+  const control = { id: fieldId(fieldKey), checked, disabled, onCheckedChange: onChange, ...fieldAria(fieldKey, errors) };
   return <div className="min-w-0">
-    <label className="inline-flex select-none items-center gap-2 text-sm">
-      <Control id={fieldId(fieldKey)} checked={checked} disabled={disabled} onCheckedChange={onChange} {...fieldAria(fieldKey, errors)} />
-      {label}
-    </label>
+    {kind === "switch"
+      ? <label className="flex select-none items-center justify-between gap-4 text-sm"><span>{label}</span><Switch {...control} /></label>
+      : <label className="inline-flex select-none items-center gap-2 text-sm"><Checkbox {...control} />{label}</label>}
     <FieldError fieldKey={fieldKey} errors={errors} />
   </div>;
 }

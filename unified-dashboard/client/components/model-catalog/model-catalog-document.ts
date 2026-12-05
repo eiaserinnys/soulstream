@@ -14,7 +14,7 @@ export type CatalogForm = {
   added: AddedRows;
   view: CatalogView;
   setView(patch: Partial<CatalogView>): void;
-  change(mutate: (draft: CatalogDocument) => void): void;
+  change(fieldKey: string, mutate: (draft: CatalogDocument) => void): void;
   addRow(list: CatalogList, row: Record<string, unknown>): void;
   removeRow(list: CatalogList, index: number): void;
 };
@@ -96,6 +96,10 @@ export function splitIssues(issues: readonly unknown[], document: CatalogDocumen
     else unmatched.push(issue);
   }
   return { fields, lines: issueLines(unmatched) };
+}
+
+export function withoutFieldErrors(errors: FieldErrors, fieldKey: string): FieldErrors {
+  return new Map([...errors].filter(([key]) => key !== fieldKey && !key.startsWith(`${fieldKey}.`)));
 }
 
 export function errorRows(errors: FieldErrors, name: CatalogList): number[] {

@@ -11,10 +11,11 @@ from playwright.sync_api import expect
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from settings_i18n import start_vite
 from model_catalog_editor_common import (
-    TAB, DIALOG, FILE_NOTE, stop, open_tab, select_tab, settled, section, rows, field, button, advanced, draft, relabel, save, no_overflow, aligned, capture, shot,
+    TAB, DIALOG, FILE_NOTE, stop, open_tab, select_tab, settled, section, rows, field, button, advanced, draft, relabel, save, no_overflow, no_wrap, aligned, capture, shot,
 )
 from model_catalog_editor_form_states import (
     preset_detail, preset_new, price_detail, price_unpriced, defaults_select, syntax_locked, invalid_fields,
+    group_row, unpriced_back, edit_after_invalid,
 )
 
 EMPTY = "저장된 문서가 없습니다."
@@ -121,11 +122,11 @@ def focus_after_action(page, ctx):
     settled(page)
     expect(rows(tab, "presets")).to_have_count(8)
     expect(rows(tab, "presets").nth(7)).to_be_focused()
-    group = field(presets, "그룹 목록")
+    group = field(presets, "새 그룹")
     group.fill("group-new")
     button(presets, "추가").click()
     expect(group).to_be_focused()
-    expect(presets.get_by_text("group-a, group-new")).to_be_visible()
+    expect(presets.get_by_text("있는 그룹: group-a, group-new")).to_be_visible()
     group.fill("group-more")
     group.press("Enter")
     expect(presets.get_by_text("group-a, group-new, group-more")).to_be_visible()
@@ -200,6 +201,7 @@ def overflow(page, ctx):
         assert rect["x"] >= 0 and rect["x"] + rect["width"] <= ctx["width"], rect
     advanced(tab)
     no_overflow(page)
+    section(tab, "prices").get_by_role("group", name="단가 기준", exact=True).evaluate("el => el.scrollIntoView({ block: 'center' })")
     return page.locator(DIALOG)
 
 
@@ -242,9 +244,9 @@ def long_lines(page, ctx):
     tab = open_tab(page, ctx)
     editor = advanced(tab)
     metrics = editor.evaluate("""el => { const s = getComputedStyle(el);
-      return { wrap: el.getAttribute('wrap'), space: s.whiteSpace, font: s.fontFamily, resize: s.resize, size: parseFloat(s.fontSize) }; }""")
-    assert metrics["wrap"] == "off" and metrics["space"] == "pre" and "monospace" in metrics["font"], metrics
-    assert metrics["resize"] == "none" and metrics["size"] >= 13, metrics
+      return { font: s.fontFamily, resize: s.resize, size: parseFloat(s.fontSize) }; }""")
+    assert "monospace" in metrics["font"] and metrics["resize"] == "none" and metrics["size"] >= 13, metrics
+    no_wrap(page, TAB)
     assert editor.evaluate("el => el.scrollWidth > el.clientWidth") or ctx["width"] > 640
     no_overflow(page)
     return shot(page, ctx, "advanced", tab.locator("details.config-advanced"))
@@ -285,13 +287,14 @@ def scenario(probe):
     outside = "대상 밖 기존 결함: 설정 창 머리글과 왼쪽 목록의 대비"
     allow = [
         {"rule": "contrast", "selector": "header p", "why": outside},
-        {"rule": "contrast", "selector": "aside p, aside button.text-muted-foreground span", "why": outside},
+        {"rule": "contrast", "selector": "aside p, aside button.text-muted-foreground span",
+         "why": "대상 밖 기존 결함: 설정 창 왼쪽 목록의 대비. `aside p`가 함께 덮는 이 탭의 빈 목록 글은 대상 안, 공용 토큰"},
         {"rule": "contrast", "selector": ".config-save-state", "why": "대상 밖 기존 결함: 설정 창 아래 안내 줄의 대비"},
         {"rule": "contrast", "selector": f"{TAB} button[type=submit]", "why": "대상 밖 기존 결함: 공용 단추(주 단추와 비활성 모양)의 대비"},
         {"rule": "contrast", "selector": f"{TAB} > div:last-child > button[type=button]:nth-child(2)", "why": "대상 밖 기존 결함: 공용 주 단추의 대비"},
         {"rule": "contrast", "selector": f"{TAB} > p.text-muted-foreground", "why": "이웃 원천 줄과 같은 토큰을 쓰라는 기준본 지시(밝음 4.24:1)"},
-        {"rule": "contrast", "selector": f"{TAB} [data-settings-list-row] .text-muted-foreground", "why": "대상 밖 기존 결함: 공용 목록 행 부제 토큰의 대비"},
-        {"rule": "contrast", "selector": f"{TAB} aside p", "why": "대상 밖 기존 결함: 공용 목록 빈 안내 토큰의 대비"},
+        {"rule": "contrast", "selector": f"{TAB} [data-settings-list-row] .text-muted-foreground", "why": "대상 안, 공용 토큰: 목록 행 부제의 대비"},
+        {"rule": "contrast", "selector": f"{TAB} aside p", "why": "대상 안, 공용 토큰: 빈 목록 글의 대비"},
         {"rule": "contrast", "selector": f"{TAB} details.config-advanced > summary > span", "why": "대상 밖 기존 결함: 공용 접는 묶음 표시 글(.config-advanced summary span)의 대비"},
     ]
     every = [1440, 800, 360]
@@ -303,6 +306,9 @@ def scenario(probe):
         ("price-detail", price_detail, every, ["light"]),
         ("price-unpriced", price_unpriced, every, ["light"]),
         ("defaults", defaults_select, every, both),
+        ("group-row", group_row, every, both),
+        ("unpriced-back", unpriced_back, [1440, 360], ["light"]),
+        ("edit-after-422", edit_after_invalid, [1440, 360], ["light"]),
         ("saved", saved, [1440, 360], ["light"]),
         ("empty", empty, every, both),
         ("create", create, every, ["light"]),

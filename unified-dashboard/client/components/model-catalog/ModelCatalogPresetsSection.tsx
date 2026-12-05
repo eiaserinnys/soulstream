@@ -5,7 +5,7 @@ import { DashboardIconCap } from "../../../../packages/soul-ui/src/components/Da
 import { Button } from "../../../../packages/soul-ui/src/components/ui/button";
 import { Input } from "../../../../packages/soul-ui/src/components/ui/input";
 import { MODEL_BACKENDS, MODEL_REASONING_EFFORTS } from "../../../../packages/model-catalog/src/index";
-import { SectionHeading } from "../AgentAtomContextFields";
+import { LabeledInput, SectionHeading } from "../AgentAtomContextFields";
 import { SettingsDetailHeader, SettingsListDetailFrame } from "../config/SettingsListDetail";
 import { errorRows, isNewRow, list, rowAt, rowsOf, setKey, strings, text, unique, type CatalogForm } from "./model-catalog-document";
 import { CheckGroupField, parseNumber, ParsedField, SelectField, TextField, ToggleField } from "./model-catalog-fields";
@@ -27,7 +27,7 @@ export function ModelCatalogPresetsSection({ form }: { form: CatalogForm }) {
     .filter(row => !query || row.haystack.toLocaleLowerCase().includes(query));
 
   const key = (field: string) => `presets.${selected}.${field}`;
-  const set = (field: string, value: unknown) => form.change(draft => setKey(rowAt(draft, "presets", selected), field, value));
+  const set = (field: string, value: unknown) => form.change(key(field), draft => setKey(rowAt(draft, "presets", selected), field, value));
   const field = (name: string) => ({ fieldKey: key(name), errors, disabled });
   const textField = (name: string, label: string, readOnly = false) => <TextField key={name} fieldKey={key(name)} errors={errors} label={label} value={text(preset?.[name])} readOnly={readOnly} onChange={value => set(name, value)} />;
   const efforts = strings(preset?.supported_efforts);
@@ -74,24 +74,23 @@ export function ModelCatalogPresetsSection({ form }: { form: CatalogForm }) {
 function GroupAdder({ form }: { form: CatalogForm }) {
   const { t } = useTranslation();
   const [name, setName] = useState("");
-  const input = useRef<HTMLInputElement>(null);
+  const row = useRef<HTMLDivElement>(null);
   const groups = strings(form.document.groups);
   const next = name.trim();
   const addable = Boolean(next) && !groups.includes(next);
   function add() {
     if (!addable) return;
-    form.change(draft => { draft.groups = [...list(draft.groups), next]; });
+    form.change("groups", draft => { draft.groups = [...list(draft.groups), next]; });
     setName("");
-    input.current?.focus();
+    row.current?.querySelector("input")?.focus();
   }
   return <div className="min-w-0 text-sm">
-    <label htmlFor="model-catalog-new-group" className="block text-xs font-medium">{t("admin.modelCatalog.groups")}</label>
-    {groups.length ? <p data-v3-selectable-content="true">{groups.join(", ")}</p> : null}
-    <div className="mt-1 flex items-center gap-2">
-      <Input ref={input} id="model-catalog-new-group" className="min-w-0 max-w-xs" placeholder={t("admin.modelCatalog.newGroup")} value={name}
-        onChange={event => setName(event.target.value)}
+    {groups.length ? <p data-v3-selectable-content="true" className="mb-1">{t("admin.modelCatalog.currentGroups", { names: groups.join(", ") })}</p> : null}
+    <div ref={row} className="flex items-end gap-2">
+      <LabeledInput labelClassName="min-w-0 flex-1" id="model-catalog-new-group" label={t("admin.modelCatalog.newGroup")} spellCheck={false} value={name}
+        onChange={setName}
         onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); add(); } }} />
-      <Button type="button" size="sm" variant="outline" className="shrink-0" disabled={!addable} onClick={add}>{t("admin.modelCatalog.addGroup")}</Button>
+      <Button type="button" variant="outline" className="shrink-0" disabled={!addable} onClick={add}>{t("admin.modelCatalog.addGroup")}</Button>
     </div>
   </div>;
 }

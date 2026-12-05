@@ -51,6 +51,7 @@ export function createModelCatalogFixture(search: string): typeof fetch {
       { path: ["presets", "1", "label"], message: "model preset label required" },
       { path: ["presets", "1", "default_effort"], message: "default_effort requires supported_efforts" },
       { path: ["models", "1", "source"], message: `Unknown source ${longToken}` },
+      { path: ["price_snapshot", "currency"], message: "currency is not supported" },
       { path: ["price_snapshot", "sources", "sample"], message: `Unknown source ${longToken}` },
     ]);
     current = { value: JSON.parse(String(init.body)).value, version: current.version + 1, source: "settings" };

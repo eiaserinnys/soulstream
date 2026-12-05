@@ -9,7 +9,7 @@ import { draftOf, type Draft } from "../config/json-document-draft";
 import { readModelCatalog, writeModelCatalog, type ModelCatalogPayload } from "./model-catalog-api";
 import { clearKeptDraft, emptyCatalog, keepAddedRows, keepDraft, readAddedRows, readKeptDraft, withoutServerPriceFields } from "./model-catalog-draft";
 import {
-  errorRows, isNewRow, list, readDocument, rowsOf, splitIssues, writeDocument,
+  errorRows, isNewRow, list, readDocument, rowsOf, splitIssues, withoutFieldErrors, writeDocument,
   type CatalogDocument, type CatalogForm, type CatalogList, type CatalogView, type FieldErrors,
 } from "./model-catalog-document";
 import { ModelCatalogDefaultsSection } from "./ModelCatalogDefaultsSection";
@@ -122,10 +122,10 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
     }
   }
 
-  function edit(text: string) {
+  function edit(text: string, remaining: (current: SaveFailure | null) => SaveFailure | null = () => null) {
     if (!draft) return;
     const next = { ...draft, text };
-    keepDraft(next); setDraft(next); setFailure(null); setSaved(false);
+    keepDraft(next); setDraft(next); setFailure(remaining); setSaved(false);
   }
 
   function setAdded(name: CatalogList, delta: number) {
@@ -133,12 +133,15 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
     keepAddedRows(next); setAddedState(next);
   }
 
-  function change(mutate: (document: CatalogDocument) => void) {
+  function rewrite(mutate: (document: CatalogDocument) => void, remaining?: (current: SaveFailure | null) => SaveFailure | null) {
     const next = draft && !pending ? readDocument(draft.text) : null;
     if (!draft || !next) return;
     mutate(next);
-    edit(writeDocument(next, draft.text));
+    edit(writeDocument(next, draft.text), remaining);
   }
+
+  const change = (fieldKey: string, mutate: (document: CatalogDocument) => void) => rewrite(mutate, current =>
+    current && "fields" in current ? { ...current, fields: withoutFieldErrors(current.fields, fieldKey) } : null);
 
   const setView = (patch: Partial<CatalogView>) => setViewState(current => ({ ...current, ...patch }));
 
@@ -146,7 +149,7 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
     const current = draft && !pending ? readDocument(draft.text) : null;
     if (!current) return;
     const index = list(current[name]).length;
-    change(next => { next[name] = [...list(next[name]), row]; });
+    rewrite(next => { next[name] = [...list(next[name]), row]; });
     setAdded(name, 1);
     setView({ [viewKey[name]]: index, query: "" });
     setFocusTarget({ selector: `[id="model-catalog-${name}.${index}.${name === "presets" ? "id" : "model"}"]` });
@@ -156,7 +159,7 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
     const current = draft && !pending ? readDocument(draft.text) : null;
     if (!current) return;
     const length = rowsOf(current, name).length;
-    change(next => { next[name] = list(next[name]).filter((_, at) => at !== index); });
+    rewrite(next => { next[name] = list(next[name]).filter((_, at) => at !== index); });
     if (isNewRow(index, length, added[name])) setAdded(name, -1);
     setView({ [viewKey[name]]: Math.max(0, Math.min(index, length - 2)), query: "" });
     const section = `[data-catalog-section="${sectionName[name]}"]`;

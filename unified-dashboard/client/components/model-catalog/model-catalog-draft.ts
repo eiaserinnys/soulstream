@@ -10,8 +10,13 @@ let addedRows: AddedRows = { presets: 0, models: 0 };
 export const readAddedRows = () => addedRows;
 export const keepAddedRows = (next: AddedRows) => { addedRows = next; };
 
+const heldRates = new Map<string, unknown>();
+export const readHeldRates = (row: string) => heldRates.get(row);
+export const holdRates = (row: string, rates: unknown) => { heldRates.set(row, rates); };
+
 export function clearKeptDraft() {
   kept.clear();
+  heldRates.clear();
   addedRows = { presets: 0, models: 0 };
 }
 
