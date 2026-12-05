@@ -16,7 +16,7 @@ function EntryDriver({ ready, phone }: { ready: boolean; phone: boolean }) {
     if (new URLSearchParams(window.location.search).get('sample') === 'screen') {
       const id = 'public-pas-assignee';
       useSessionStore.setState(state => ({ sessions: { ...state.sessions, [id]: { agentSessionId: id, nodeId: 'public-node',
-        agentId: 'public-agent', agentName: '로젤린', displayName: '로젤린', agentPortraitUrl: dialogueImageUrl(), status: 'idle',
+        agentId: 'public-agent', agentName: '라온빈', displayName: '라온빈', agentPortraitUrl: dialogueImageUrl(), status: 'idle',
         createdAt: '2026-10-06T01:00:00Z', updatedAt: '2026-10-06T01:00:00Z' } } }));
     }
     void host.requestEntry(() => { navigation.navigate(phone ? 'PersistentTab' : 'PersistentSession'); }, true);
@@ -30,7 +30,7 @@ function CardOverlayEntryDriver({ ready, phone }: { ready: boolean; phone: boole
     const sample = new URLSearchParams(window.location.search).get('sample');
     if (!ready || (sample !== 'card-overlay' && sample !== 'pas' && sample !== 'desk')) return;
     host.store.getState().open({ session_id: 'review-pas-1', display_name: '영구 관제 세션', node_id: 'public-node',
-      folder_id: null, agent_id: 'public-agent', agent_name: '로젤린', persistent: true, settings: {},
+      folder_id: null, agent_id: 'public-agent', agent_name: '라온빈', persistent: true, settings: {},
       runtime: { current_model: { model_preset: null, reasoning_effort: null, model: null }, pending: null } } as any);
     host.store.getState().toggleScene();
     navigation.navigate(phone ? 'PersistentTab' : 'PersistentSession');

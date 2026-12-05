@@ -42,7 +42,7 @@ const folderBlocks: PlannerBlock[] = [
   block('folder-page', 'g1', 'guidance', '첫 지침', { enabled: true, scope: 'folder' }),
   block('folder-page', 'g2', 'guidance', '둘째 지침', { enabled: true, scope: 'project' }),
   block('folder-page', 'a1', 'atom_ref', '', { instance: 'atom', nodeId: 'n1', nodeTitle: '프론트엔드', depth: 2, titlesOnly: true, limit: 9, mode: 'index' }),
-  block('folder-page', 'd1', 'session_defaults', '', { scope: 'session', agentId: 'roselin', nodeId: 'eiaserinnys' }),
+  block('folder-page', 'd1', 'session_defaults', '', { scope: 'session', agentId: 'agent-q', nodeId: 'node-m' }),
 ];
 const pages: Record<string, PlannerBlock[]> = {
   'root-page': [block('root-page', 'root-atom', 'atom_ref', '', { instance: 'atom', nodeId: 'n-root', nodeTitle: 'soulstream', depth: 5, titlesOnly: false })],
@@ -61,11 +61,11 @@ beforeEach(() => {
       blocks: pages[pageId] ?? [], stateVector: 'sv',
     })),
     getPageSessionDefaults: jest.fn(async (pageId: string) => pageId === 'parent-page'
-      ? { agentId: 'utonium', nodeId: 'eiaserinnys', modelPreset: null, sourcePageId: 'root-page', sourceBlockId: 'b' }
+      ? { agentId: 'agent-u', nodeId: 'node-m', modelPreset: null, sourcePageId: 'root-page', sourceBlockId: 'b' }
       : null),
     applyPageOperations: jest.fn().mockResolvedValue({}),
-    listNodes: jest.fn().mockResolvedValue({ nodes: [{ nodeId: 'eiaserinnys' }] }),
-    listNodeAgents: jest.fn().mockResolvedValue({ agents: [{ id: 'roselin', name: '로젤린' }, { id: 'utonium', name: '서소영' }] }),
+    listNodes: jest.fn().mockResolvedValue({ nodes: [{ nodeId: 'node-m' }] }),
+    listNodeAgents: jest.fn().mockResolvedValue({ agents: [{ id: 'agent-q', name: '라온빈' }, { id: 'agent-u', name: '새마음' }] }),
     listModelPresets: jest.fn().mockResolvedValue({ model_presets: [] }),
     listAtomRootNodes: jest.fn().mockResolvedValue({ nodes: [{ id: 'n2', title: 'UI 디자인 기준' }] }),
     listAtomNodeChildren: jest.fn().mockResolvedValue({ children: [] }),
@@ -84,7 +84,7 @@ const operations = () => api.applyPageOperations.mock.calls[0]?.[1].operations;
 test('물려받는 기본 실행 환경은 이름 조회가 끝나면 완성된 줄을 보여 준다', async () => {
   let releaseNodes!: () => void;
   const waiting = new Promise((resolve) => {
-    releaseNodes = () => resolve({ nodes: [{ nodeId: 'eiaserinnys' }] });
+    releaseNodes = () => resolve({ nodes: [{ nodeId: 'node-m' }] });
   });
   (api.listNodes as jest.Mock).mockReturnValue(waiting);
   const screen = render(<Harness target={{ kind: 'create', parentProjectPageId: 'parent-page' }} />);
@@ -96,7 +96,7 @@ test('물려받는 기본 실행 환경은 이름 조회가 끝나면 완성된 
   await act(async () => { releaseNodes(); });
   await settle();
   expect(screen.queryByTestId('folder-settings-inherited-defaults-loading')).toBeNull();
-  expect(screen.getByTestId('folder-settings-inherited-defaults')).toHaveTextContent(/서소영 · eiaserinnys/);
+  expect(screen.getByTestId('folder-settings-inherited-defaults')).toHaveTextContent(/새마음 · node-m/);
 });
 
 test('지침 블록이 여럿인 폴더를 열면 글 상자 하나에 이어 보이고, 저장하면 project 블록 하나로 바뀐다', async () => {
@@ -122,7 +122,7 @@ test('물려받기로 저장하면 지침과 기본 실행 환경 블록을 모�
   await settle();
   expect(screen.getByText('상위 폴더의 지침')).toBeTruthy();
   expect(api.getPageSessionDefaults).toHaveBeenCalledWith('parent-page');
-  expect(screen.getByText('서소영 · eiaserinnys')).toBeTruthy();
+  expect(screen.getByText('새마음 · node-m')).toBeTruthy();
   expect(within(screen.getByTestId('folder-settings-inherited-defaults')).getByText('최상위')).toBeTruthy();
   expect(within(screen.getByTestId('folder-settings-inherited-guidance')).getByText('상위')).toBeTruthy();
   expect(screen.getByTestId('folder-reference-inherited-n-root')).toBeTruthy();
@@ -204,7 +204,7 @@ test('아이패드 사이드바의 새 프로젝트는 Alert.prompt 대신 새 �
 
 test('폴더 화면 맥락은 물려받은 값까지 표시 이름으로 요약하고, 실패하면 같은 틀에서 다시 시도한다', async () => {
   const openSettings = jest.fn();
-  api.getPageSessionDefaults.mockResolvedValue({ agentId: 'roselin', nodeId: 'eiaserinnys', modelPreset: null, sourcePageId: 'folder-page', sourceBlockId: 'd1' });
+  api.getPageSessionDefaults.mockResolvedValue({ agentId: 'agent-q', nodeId: 'node-m', modelPreset: null, sourcePageId: 'folder-page', sourceBlockId: 'd1' });
   const getPage = api.getPage as jest.Mock;
   const original = getPage.getMockImplementation()!;
   getPage.mockRejectedValueOnce(new Error('일시 실패'));
@@ -217,8 +217,8 @@ test('폴더 화면 맥락은 물려받은 값까지 표시 이름으로 요약�
   await settle();
   expect(screen.getByTestId('folder-context-guidance')).toHaveTextContent(/첫 지침\s+둘째 지침/);
   expect(screen.getByTestId('folder-context-references')).toHaveTextContent(/soulstream · 프론트엔드$/);
-  expect(screen.getByTestId('folder-context-defaults')).toHaveTextContent(/로젤린 · eiaserinnys$/);
-  expect(screen.queryByText('roselin')).toBeNull();
+  expect(screen.getByTestId('folder-context-defaults')).toHaveTextContent(/라온빈 · node-m$/);
+  expect(screen.queryByText('agent-q')).toBeNull();
   fireEvent.press(screen.getByText('설정'));
   expect(openSettings).toHaveBeenCalledTimes(1);
 });
@@ -242,34 +242,34 @@ test('기본 실행 환경을 고른 뒤 참고 자료를 더해도 값이 남�
   await settle();
   fireEvent.press(screen.getByTestId('folder-defaults-agent'));
   await settle();
-  expect(within(screen.getByTestId('folder-defaults-agent')).getByText('서소영')).toBeTruthy();
+  expect(within(screen.getByTestId('folder-defaults-agent')).getByText('새마음')).toBeTruthy();
   fireEvent.press(screen.getByTestId('folder-reference-add'));
   await settle();
   fireEvent.press(screen.getByTestId('atom-picker-select-n2'));
   fireEvent.press(screen.getByText('추가'));
   await settle();
-  expect(within(screen.getByTestId('folder-defaults-agent')).getByText('서소영')).toBeTruthy();
+  expect(within(screen.getByTestId('folder-defaults-agent')).getByText('새마음')).toBeTruthy();
   expect(screen.getByTestId('new-task-submit')).toBeEnabled();
   await act(async () => { fireEvent.press(screen.getByText('저장')); });
   expect(operations()).toContainEqual({
     op: 'update_block_type_and_properties', block_id: 'd1', block_type: 'session_defaults',
-    properties: { agentId: 'utonium', nodeId: 'eiaserinnys', scope: 'session' },
+    properties: { agentId: 'agent-u', nodeId: 'node-m', scope: 'session' },
   });
   jest.restoreAllMocks();
 });
 
 test.each([
-  ['꺼진 노드', false, 'roselin'],
-  ['노드 목록만 실패', true, '로젤린'],
+  ['꺼진 노드', false, 'agent-q'],
+  ['노드 목록만 실패', true, '라온빈'],
 ] as const)('%s에서 폴더 요약과 편집 행에 에이전트를 표시한다', async (_scenario, agentsAvailable, agentLabel) => {
   const nodeId = 'offline-node';
   const folder = plannerFolder();
   const target = { kind: 'edit' as const, folder: { ...folder, blocks: folder.blocks.map((item) =>
     item.id === 'd1' ? { ...item, properties: { ...item.properties, nodeId } } : item) } };
-  api.getPageSessionDefaults.mockResolvedValue({ agentId: 'roselin', nodeId, modelPreset: null, sourcePageId: 'folder-page', sourceBlockId: 'd1' });
+  api.getPageSessionDefaults.mockResolvedValue({ agentId: 'agent-q', nodeId, modelPreset: null, sourcePageId: 'folder-page', sourceBlockId: 'd1' });
   let finishList!: () => void;
   const nodeList = new Promise<Awaited<ReturnType<ApiClient['listNodes']>>>((resolve, reject) => {
-    finishList = () => agentsAvailable ? reject(new Error('노드 목록 조회 실패')) : resolve({ nodes: [{ nodeId: 'eiaserinnys' }] });
+    finishList = () => agentsAvailable ? reject(new Error('노드 목록 조회 실패')) : resolve({ nodes: [{ nodeId: 'node-m' }] });
   });
   (api.listNodes as jest.Mock).mockReturnValue(nodeList);
   if (!agentsAvailable) {
@@ -392,19 +392,19 @@ test('인증 범위가 바뀌면 열린 폴더 설정의 초안을 버린다', a
 });
 
 test('직접 정하기로 바꾸면 이 폴더 값이 없을 때 물려받은 기본 실행 환경으로 채운다', async () => {
-  (api.listNodes as jest.Mock).mockResolvedValue({ nodes: [{ nodeId: 'eiaserinnys', displayName: '공유 서버' }] });
+  (api.listNodes as jest.Mock).mockResolvedValue({ nodes: [{ nodeId: 'node-m', displayName: '공유 서버' }] });
   const folder = { ...plannerFolder(), blocks: folderBlocks.filter((item) => item.blockType !== 'session_defaults') };
   const screen = render(<Harness target={{ kind: 'edit', folder }} />);
   await settle();
-  expect(screen.getByTestId('folder-settings-inherited-defaults')).toHaveTextContent(/서소영 · 공유 서버/);
+  expect(screen.getByTestId('folder-settings-inherited-defaults')).toHaveTextContent(/새마음 · 공유 서버/);
   fireEvent.press(screen.getByTestId('settings-segment-folder-defaults-own'));
   await settle();
   expect(within(screen.getByTestId('folder-defaults-node')).getByText('공유 서버')).toBeTruthy();
-  expect(within(screen.getByTestId('folder-defaults-agent')).getByText('서소영')).toBeTruthy();
+  expect(within(screen.getByTestId('folder-defaults-agent')).getByText('새마음')).toBeTruthy();
   expect(screen.getByTestId('new-task-submit')).toBeEnabled();
   await act(async () => { fireEvent.press(screen.getByText('저장')); });
   expect(operations()).toContainEqual(expect.objectContaining({ block_type: 'session_defaults',
-    properties: { agentId: 'utonium', nodeId: 'eiaserinnys', scope: 'session' } }));
+    properties: { agentId: 'agent-u', nodeId: 'node-m', scope: 'session' } }));
 });
 
 test('물려받는 값을 불러오지 못하면 자리마다 실패와 다시 시도를 두고 없다고 말하지 않는다', async () => {
@@ -424,7 +424,7 @@ test('물려받는 값을 불러오지 못하면 자리마다 실패와 다시 �
   await settle();
   expect(screen.queryByTestId('folder-settings-guidance-failed')).toBeNull();
   expect(screen.getByText('상위 폴더의 지침')).toBeTruthy();
-  expect(screen.getByTestId('folder-settings-inherited-defaults')).toHaveTextContent(/서소영 · eiaserinnys/);
+  expect(screen.getByTestId('folder-settings-inherited-defaults')).toHaveTextContent(/새마음 · node-m/);
 });
 
 test('지침 글 상자를 비우고 저장하면 물려받기로 저장하고 저장 단추는 꺼지지 않는다', async () => {

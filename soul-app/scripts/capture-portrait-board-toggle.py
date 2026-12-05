@@ -28,7 +28,7 @@
 2. 사용자 site-packages의 Playwright로 실행한다:
        python3 -P soul-app/scripts/capture-portrait-board-toggle.py \
            --bundle unified-dashboard/dist/assets/ios-components \
-           --out /home/eias/workspace/.local/artifacts/card-1120/after-a
+           --out /home/user/workspace/.local/artifacts/card-1120/after-a
 
 스크립트는 로컬 HTTP 서버로 번들만 제공하며 외부 네트워크를 호출하지 않는다.
 API 응답은 component-review 공개 fixture(`/api/auth/status`)만 흉내 낸다.

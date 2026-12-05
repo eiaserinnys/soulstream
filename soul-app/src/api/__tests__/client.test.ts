@@ -900,7 +900,7 @@ describe('client.createSession', () => {
     const jwt = makeJwt({
       sub: 'user@example.com',
       email: 'user@example.com',
-      name: '서소영',
+      name: '새마음',
       picture: 'https://lh3.googleusercontent.com/a/abc',
       exp: 9999999999,
     });
@@ -919,7 +919,7 @@ describe('client.createSession', () => {
       folderId: 'f1',
       caller_info: {
         source: 'soul-app',
-        display_name: '서소영',
+        display_name: '새마음',
         user_id: 'user@example.com', // 통합 스키마 v1: email = user_id
         avatar_url: 'https://lh3.googleusercontent.com/a/abc',
         email: 'user@example.com',
@@ -1323,7 +1323,7 @@ describe('client recurring job endpoints', () => {
       timezone: 'Asia/Seoul',
       schedule_expressions: ['0 9,12 * * 1-5'],
       node_id: 'node-a',
-      agent_id: 'seosoyoung',
+      agent_id: 'agent-s',
       model_preset: null,
       container: { kind: 'folder' as const, id: 'folder-a' },
       folder_id: 'folder-a',

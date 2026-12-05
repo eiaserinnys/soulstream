@@ -198,7 +198,7 @@ function createContentLinkDocuments(origin: string) {
     '| 응답 하나의 길이 | 중앙값 106~109자 | 중앙값 181자 | 글 하나가 길어지고 개수는 줄었습니다 |',
     '| 응답이 쌓이는 정도 | 사람 발화 사이에 평균 5.4~10.1개, 상위 10%는 16~23개 | 평균 4.1개, 상위 10%는 8개 | 줄었지만 여전히 쌓입니다. 누적을 다룰 필요는 남아 있습니다 |',
     '| 판단 요청 | 실질 응답 300건 중 3건 | 33건 중 14건 | UI가 가장 쓸모 있는 자리가 드러났습니다 |',
-    '| PAS의 모델 | Sol 6.1 high | 기본 Sonnet medium, 한도 때 Sol 6.1 high | 모델이 큰 구조 문서를 직접 쓰는 전제입니다 |',
+    '| PAS의 모델 | Quebec 6.1 high | 기본 Sonnet medium, 한도 때 Quebec 6.1 high | 모델이 큰 구조 문서를 직접 쓰는 전제입니다 |',
     '| 코드 | main 49cdd4c5 | main 92285dee | 명세의 코드 근거는 유효합니다 |',
     '',
     '## 유지할 것',
@@ -559,9 +559,9 @@ export function createApiClient(baseUrl = ''): ApiClient {
           const result = await nativeSettingsApi.listPersistentSessions();
           const sessions = result.sessions.slice(0, 2).map((session, index) => ({
             ...session,
-            display_name: index === 0 ? '로젤린' : '서소영',
-            agent_id: index === 0 ? 'roselin' : 'seosoyoung',
-            agent_name: index === 0 ? '로젤린' : '서소영',
+            display_name: index === 0 ? '라온빈' : '새마음',
+            agent_id: index === 0 ? 'agent-q' : 'agent-s',
+            agent_name: index === 0 ? '라온빈' : '새마음',
           }));
           return { ...result, sessions, total: sessions.length };
         } } : {}),

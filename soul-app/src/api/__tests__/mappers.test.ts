@@ -20,19 +20,19 @@ describe('toSession — Phase A-bis camelCase 정본', () => {
       },
       clientId: 'c-1',
       metadata: [],
-      nodeId: 'eias-shopping',
+      nodeId: 'node-l',
       folderId: 'f-1',
       lastEventId: 100,
       lastReadEventId: 80,
       callerSessionId: null,
-      agentId: 'roselin',
-      agentName: '로젤린',
-      agentPortraitUrl: '/api/nodes/eias-shopping/agents/roselin/portrait',
+      agentId: 'agent-q',
+      agentName: '라온빈',
+      agentPortraitUrl: '/api/nodes/node-l/agents/agent-q/portrait',
       backend: 'claude',
       modelPreset: 'server-preset',
       modelLabel: 'Claude - Opus',
-      userName: '서소영',
-      userPortraitUrl: '/api/nodes/eias-shopping/users/portrait',
+      userName: '새마음',
+      userPortraitUrl: '/api/nodes/node-l/users/portrait',
     };
     const s = toSession(raw);
     expect(s.agentSessionId).toBe('sess-1');
@@ -41,15 +41,15 @@ describe('toSession — Phase A-bis camelCase 정본', () => {
     expect(s.createdAt).toBe('2026-05-16T00:00:00Z');
     expect(s.updatedAt).toBe('2026-05-16T01:00:00Z');
     expect(s.sessionType).toBe('claude');
-    expect(s.nodeId).toBe('eias-shopping');
+    expect(s.nodeId).toBe('node-l');
     expect(s.folderId).toBe('f-1');
-    expect(s.agentId).toBe('roselin');
-    expect(s.agentName).toBe('로젤린');
+    expect(s.agentId).toBe('agent-q');
+    expect(s.agentName).toBe('라온빈');
     expect(s.backend).toBe('claude');
     expect(s.modelPreset).toBe('server-preset');
     expect(s.modelLabel).toBe('Claude - Opus');
-    expect(s.userName).toBe('서소영');
-    expect(s.userPortraitUrl).toBe('/api/nodes/eias-shopping/users/portrait');
+    expect(s.userName).toBe('새마음');
+    expect(s.userPortraitUrl).toBe('/api/nodes/node-l/users/portrait');
     expect(s.lastMessage?.preview).toBe('안녕');
     expect(s.reviewRequired).toBe(false);
     expect(s.reviewState).toBe('not_required');
@@ -69,27 +69,27 @@ describe('toSession — Phase A-bis camelCase 정본', () => {
       metadata: null,
       last_event_id: 5,
       last_read_event_id: 5,
-      node_id: 'eias-shopping',
-      agentId: 'roselin',
-      agentName: '로젤린',
-      agentPortraitUrl: '/api/nodes/eias-shopping/agents/roselin/portrait',
+      node_id: 'node-l',
+      agentId: 'agent-q',
+      agentName: '라온빈',
+      agentPortraitUrl: '/api/nodes/node-l/agents/agent-q/portrait',
       backend: 'codex',
       model_preset: 'server-preset-snake',
-      model_label: 'Codex - 5.6 Sol',
-      userName: '서소영',
-      userPortraitUrl: '/api/nodes/eias-shopping/users/portrait',
+      model_label: 'Codex - 5.6 Quebec',
+      userName: '새마음',
+      userPortraitUrl: '/api/nodes/node-l/users/portrait',
     };
     const s = toSession(raw);
     expect(s.agentSessionId).toBe('sess-2');
     expect(s.createdAt).toBe('2026-05-16T00:00:00Z');
     expect(s.updatedAt).toBe('2026-05-16T01:00:00Z');
     expect(s.sessionType).toBe('claude');
-    expect(s.nodeId).toBe('eias-shopping');
-    expect(s.agentName).toBe('로젤린');
+    expect(s.nodeId).toBe('node-l');
+    expect(s.agentName).toBe('라온빈');
     expect(s.backend).toBe('codex');
     expect(s.modelPreset).toBe('server-preset-snake');
-    expect(s.modelLabel).toBe('Codex - 5.6 Sol');
-    expect(s.userName).toBe('서소영');
+    expect(s.modelLabel).toBe('Codex - 5.6 Quebec');
+    expect(s.userName).toBe('새마음');
   });
 
   test('빈 raw → 빈 Session 객체 반환 (agentSessionId="" — 호출자가 skip)', () => {
@@ -261,30 +261,30 @@ describe('applySessionUpdated — SSE delta → Partial<Session>', () => {
       last_assistant_text: '응답',
       session_type: 'claude',
       caller_source: 'soul-app',
-      userName: '서소영',
+      userName: '새마음',
       userPortraitUrl: '/api/u',
       folder_id: 'f-1',
       node_id: 'node-1',
-      agent_id: 'roselin',
-      agent_name: '로젤린',
+      agent_id: 'agent-q',
+      agent_name: '라온빈',
       agent_portrait_url: '/api/a',
       backend: 'codex',
-      model_label: 'Codex - 5.6 Sol',
+      model_label: 'Codex - 5.6 Quebec',
     });
     expect(updates.status).toBe('completed');
     expect(updates.terminationReason).toBe('completed_ok');
     expect(updates.terminationDetail).toBe('turn finished');
     expect(updates.lastEventId).toBe(123);
     expect(updates.updatedAt).toBe('2026-05-16T02:00:00Z');
-    expect(updates.userName).toBe('서소영');
+    expect(updates.userName).toBe('새마음');
     expect(updates.userPortraitUrl).toBe('/api/u');
     expect(updates.folderId).toBe('f-1');
     expect(updates.nodeId).toBe('node-1');
-    expect(updates.agentId).toBe('roselin');
-    expect(updates.agentName).toBe('로젤린');
+    expect(updates.agentId).toBe('agent-q');
+    expect(updates.agentName).toBe('라온빈');
     expect(updates.agentPortraitUrl).toBe('/api/a');
     expect(updates.backend).toBe('codex');
-    expect(updates.modelLabel).toBe('Codex - 5.6 Sol');
+    expect(updates.modelLabel).toBe('Codex - 5.6 Quebec');
     expect(updates.sessionType).toBe('claude');
     expect(Object.keys(updates).sort()).toEqual(
       [

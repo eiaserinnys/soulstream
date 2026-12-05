@@ -1,4 +1,4 @@
-// Targeted state measurements using the preserved Selaphiel fixture server.
+// Targeted state measurements using the preserved Sage fixture server.
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const assert = require('node:assert/strict');

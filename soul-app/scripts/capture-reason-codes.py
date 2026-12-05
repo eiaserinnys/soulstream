@@ -13,10 +13,10 @@ from playwright.sync_api import expect, sync_playwright
 PREFIX = "/assets/ios-components/"
 HANGUL = re.compile(r"[가-힣]")
 EXPECTED = {
-    "session-model": ["7-day Fable used up"],
+    "session-model": ["7-day Mike used up"],
     "model-reasons": ["7-day limit used up", "Rejected by 5-hour limit", "Rejected by 7-day limit", "Key not set"],
     "start-refused": ["Couldn’t start the card. Run it again in the same assignee session."],
-    "headroom": ["Fable has 12.5% left", "7 days has 12.5% left"],
+    "headroom": ["Mike has 12.5% left", "7 days has 12.5% left"],
 }
 SCENES = {
     "session-model": "sample=session-create&reasonSample=model",

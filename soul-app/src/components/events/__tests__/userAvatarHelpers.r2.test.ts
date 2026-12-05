@@ -20,8 +20,8 @@ import type { SessionEvent } from '../../../api/types';
 const SERVER = 'https://soul.example.com';
 
 const PROFILE: GoogleProfile = {
-  email: 'eiaserinnys@gmail.com',
-  name: 'Jubok Kim',
+  email: 'operator@example.com',
+  name: 'Jane Doe',
   picture: 'https://lh3.googleusercontent.com/a/SELF',
 };
 

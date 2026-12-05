@@ -21,14 +21,14 @@ describe('resolveSessionCardAvatar', () => {
     expect(
       resolveSessionCardAvatar(
         session({
-          agentName: '로젤린',
-          agentPortraitUrl: 'https://cdn.example.com/agents/roselin.png',
+          agentName: '라온빈',
+          agentPortraitUrl: 'https://cdn.example.com/agents/agent-q.png',
         }),
         'https://soul.example.com',
       ),
     ).toEqual({
-      uri: 'https://cdn.example.com/agents/roselin.png',
-      fallbackChar: '로',
+      uri: 'https://cdn.example.com/agents/agent-q.png',
+      fallbackChar: '라',
     });
   });
 
@@ -36,13 +36,13 @@ describe('resolveSessionCardAvatar', () => {
     expect(
       resolveSessionCardAvatar(
         session({
-          agentName: 'Roselin',
-          agentPortraitUrl: '/api/nodes/eias/agents/roselin/portrait',
+          agentName: 'Rowan',
+          agentPortraitUrl: '/api/nodes/node-j/agents/agent-q/portrait',
         }),
         'https://soul.example.com/',
       ),
     ).toEqual({
-      uri: 'https://soul.example.com/api/nodes/eias/agents/roselin/portrait',
+      uri: 'https://soul.example.com/api/nodes/node-j/agents/agent-q/portrait',
       fallbackChar: 'R',
     });
   });
@@ -50,10 +50,10 @@ describe('resolveSessionCardAvatar', () => {
   it('falls back to agent id then shortened session id when no portrait is resolvable', () => {
     expect(
       resolveSessionCardAvatar(
-        session({ agentName: null, agentId: 'roselin_codex', agentPortraitUrl: null }),
+        session({ agentName: null, agentId: 'agent-q_codex', agentPortraitUrl: null }),
         'https://soul.example.com',
       ),
-    ).toEqual({ uri: null, fallbackChar: 'r' });
+    ).toEqual({ uri: null, fallbackChar: 'a' });
 
     expect(
       resolveSessionCardAvatar(
@@ -67,9 +67,9 @@ describe('resolveSessionCardAvatar', () => {
 describe('resolveSessionModelLabel', () => {
   it('uses and trims the server model-catalog label before any backend fallback', () => {
     expect(resolveSessionModelLabel(session({
-      modelLabel: '  Codex - 5.6 Sol  ',
+      modelLabel: '  Codex - 5.6 Quebec  ',
       backend: 'claude',
-    }))).toBe('Codex - 5.6 Sol');
+    }))).toBe('Codex - 5.6 Quebec');
   });
 
   it.each([
@@ -93,8 +93,8 @@ describe('resolveSessionCardCaller', () => {
       resolveSessionCardCaller(
         session({
           callerSessionId: null,
-          userName: '서소영',
-          userPortraitUrl: '/api/nodes/eias/agents/seosoyoung/portrait',
+          userName: '새마음',
+          userPortraitUrl: '/api/nodes/node-j/agents/agent-s/portrait',
         }),
         'https://soul.example.com',
       ),
@@ -110,15 +110,15 @@ describe('resolveSessionCardCaller', () => {
       resolveSessionCardCaller(
         session({
           callerSessionId: 'sess-caller',
-          userName: '서소영',
-          userPortraitUrl: '/api/nodes/eias/agents/seosoyoung/portrait',
+          userName: '새마음',
+          userPortraitUrl: '/api/nodes/node-j/agents/agent-s/portrait',
         }),
         'https://soul.example.com/',
       ),
     ).toEqual({
       showIdentity: true,
-      requestLabel: '요청 서소영',
-      accessibilityLabel: '요청 서소영',
+      requestLabel: '요청 새마음',
+      accessibilityLabel: '요청 새마음',
     });
   });
 
@@ -145,7 +145,7 @@ describe('resolveSessionCardCaller', () => {
         session({
           callerSessionId: 'sess-caller',
           userName: null,
-          userPortraitUrl: '/api/nodes/eias/agents/anon/portrait',
+          userPortraitUrl: '/api/nodes/node-j/agents/anon/portrait',
         }),
         null,
       ),

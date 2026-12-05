@@ -3,7 +3,7 @@ from playwright.sync_api import sync_playwright
 from parity_harness import BundleServer, FRAMES, Run, compose
 
 ROOT = Path(__file__).resolve().parents[3]
-OUT = Path('/home/eias/haniel-root/workspace/.local/tmp/card2173/card2173-app-strip/shots')
+OUT = ROOT.parents[1] / '.local/tmp/card2173/card2173-app-strip/shots'
 
 
 def main():

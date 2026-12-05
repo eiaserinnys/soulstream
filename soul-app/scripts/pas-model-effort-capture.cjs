@@ -108,7 +108,7 @@ async function main() {
       await createPage.getByTestId('settings-category-persistent').click();
       await createPage.getByTestId('persistent-session-create').click();
       await createPage.getByTestId('persistent-session-editor').waitFor();
-      await chooseModel(createPage, 'Codex 6.1 Sol');
+      await chooseModel(createPage, 'Codex 6.1 Quebec');
       await createPage.getByText('추론 강도', { exact: true }).first().waitFor();
       assert.ok(await createPage.getByText('High', { exact: true }).count(), 'Codex 예시의 기본값 High가 보여야 합니다.');
       await createPage.evaluate(() => document.fonts.ready);

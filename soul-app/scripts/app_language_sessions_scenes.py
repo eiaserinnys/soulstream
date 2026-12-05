@@ -68,7 +68,7 @@ def tasks(name, state, ready, captures=()):
 
 def usage(name, state, ready, captures=()):
     return entry(name, "usage", "section=persistent&sample=usage&safeArea=fixture" + state, ready, viewports=(COLUMN,),
-                 captures=captures, roots=SCREEN, samples=REPORT_SAMPLES, names=("node-a", "Claude", "Fable", "Codex", "Antigravity"))
+                 captures=captures, roots=SCREEN, samples=REPORT_SAMPLES, names=("node-a", "Claude", "Mike", "Codex", "Antigravity"))
 
 
 def search(name, steps, ready, captures=(), viewports=PHONE, rows=(), outside=()):
@@ -85,13 +85,13 @@ SCENES = (
     tasks("persistent-tasks-error", "&state=list-error", "persistent-task-list-error-state", captures=captured(375, ("en",))),
     entry("usage-pool", "usage", "section=claudePoolPas&safeArea=fixture", "persistent-session-weekly-usage",
           captures=captured(375, TWO), roots=('[data-testid="claude-pool-pas-review"]',), samples=USAGE_SAMPLES,
-          names=("Claude", "Fable", "Codex")),
+          names=("Claude", "Mike", "Codex")),
     usage("usage-tablet", "", "persistent-session-weekly-usage", captures=captured(1210, ("en",))),
     usage("usage-error", "&usageState=error", "persistent-session-weekly-usage-retry", captures=captured(1210, ("en",))),
     entry("new-session", "sheet", NEW_SESSION, "succession-selection-effort", (tap("succession-execution-disclosure"),),
           captures=captured(375, ALL) + captured(320, TWO), roots=('[data-testid="succession-safe-area"]',),
           samples=SHEET_SAMPLES, edges=("succession-header", "succession-initial-instruction", "succession-execution-disclosure"),
-          names=("public-node", "Codex - 6.1 Sol"), translated=("7일 (Fable) 사용량 제한",),
+          names=("public-node", "Codex - 6.1 Quebec"), translated=("7일 (Mike) 사용량 제한",),
           outside=("names-en-new-session-375", "names-ja-new-session-375"), outside_texts=("Reasoning effort",)),
     search("search", (search_for("sample"),), "search-message-result", captures=captured(375, ALL) + captured(320, TWO),
            rows=(SCOPES, SCOPE_TOGGLES)),

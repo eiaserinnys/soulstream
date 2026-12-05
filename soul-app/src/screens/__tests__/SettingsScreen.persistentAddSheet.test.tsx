@@ -10,7 +10,7 @@ jest.mock('../../theme/useDeviceType', () => ({
 jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../api/client', () => ({
   createApiClient: () => new Proxy({
-    listPersistentSessions: async () => ({ sessions: [], create_defaults: { node_id: 'test', preferred_agent_id: 'roselin' } }),
+    listPersistentSessions: async () => ({ sessions: [], create_defaults: { node_id: 'test', preferred_agent_id: 'agent-q' } }),
   }, { get: (target, key) => (target as Record<PropertyKey, unknown>)[key] ?? (() => new Promise(() => undefined)) }),
 }));
 jest.mock('../../components/settings/PersistentSessionViews', () => {

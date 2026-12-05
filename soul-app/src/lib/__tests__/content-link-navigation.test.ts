@@ -599,7 +599,7 @@ describe('작업 폴더 파일 링크', () => {
   }
 
   test.each([
-    ['/home/eias/workspace/.local/artifacts/script_v3.md', '/home/eias/workspace/.local/artifacts/script_v3.md'],
+    ['/home/user/workspace/.local/artifacts/script_v3.md', '/home/user/workspace/.local/artifacts/script_v3.md'],
     ['docs/script_v3.md', 'docs/script_v3.md'],
   ])('링크 세션이 있으면 그 세션의 작업 폴더 파일을 앱 뷰어로 연다 (%s)', async (href, path) => {
     const { api, view } = await openedFile(href, { linkSessionId: 'session-1' });
@@ -620,11 +620,11 @@ describe('작업 폴더 파일 링크', () => {
   });
 
   test('링크 세션이 없으면 파일 경로는 지금처럼 브라우저로 넘긴다', async () => {
-    const state = deps('/home/eias/workspace/script_v3.md');
+    const state = deps('/home/user/workspace/script_v3.md');
 
     await openContentLinkNavigation(state.input);
 
-    expect(state.openExternal).toHaveBeenCalledWith('https://soulstream.test/home/eias/workspace/script_v3.md');
+    expect(state.openExternal).toHaveBeenCalledWith('https://soulstream.test/home/user/workspace/script_v3.md');
     expect(state.openAttachment).not.toHaveBeenCalled();
   });
 

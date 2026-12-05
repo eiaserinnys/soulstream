@@ -85,7 +85,7 @@ test('running이 아닌 전환은 선행이 있어도 묻지 않는다', async (
 
 test('실행 설정을 입력받는 길은 시작 확인 뒤에만 열리고 저장 뒤 다시 묻지 않는다', async () => {
   const card = fresh({ assigneeSessionId: null, nodeId: null, modelPreset: null });
-  const value = { folderId: card.folderId, nodeId: 'node-1', agentId: 'roselin', modelPreset: 'sol' };
+  const value = { folderId: card.folderId, nodeId: 'node-1', agentId: 'agent-q', modelPreset: 'sol' };
   const saved = { ...card, nodeId: 'node-1', modelPreset: 'sol', version: 2 };
   const { api, hook } = setup(card);
   api.saveCardExecutionSettings.mockImplementation(async () => { api.getCard.mockResolvedValue({ card: saved, reports: [], questions: [], sessions: [] }); return { card: saved }; });

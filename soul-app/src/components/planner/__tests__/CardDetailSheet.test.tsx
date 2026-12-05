@@ -96,7 +96,7 @@ jest.mock('../../CompactTouchTarget', () => {
 function resetRenders() { mockRenders.detail = mockRenders.timeline = mockRenders.sessions = mockRenders.images = 0; mockRenders.rows = []; }
 
 const card: CardDto = { id: 'card-1', folderId: 'folder-1', title: '요청 제목', request: '원문', brief: '# 경과',
-  status: 'blocked', blockedKind: 'question', blockedDetail: '선택 필요', assigneeKind: 'agent', assigneeAgentId: 'roselin',
+  status: 'blocked', blockedKind: 'question', blockedDetail: '선택 필요', assigneeKind: 'agent', assigneeAgentId: 'agent-q',
   assigneeSessionId: null, assigneeUserId: null, nodeId: 'node-1', modelPreset: 'sol',
   positionKey: 'a', queuePositionKey: null, archived: false, version: 4, createdAt: '', updatedAt: '' };
 const detail: CardDetail = { card, reports: [
@@ -704,12 +704,12 @@ test('커멘트 초안은 실패와 상세 닫기 후 복원되고 성공할 때
 
 test('카드 생성은 요청 본문만 복원하고 제목은 기존 빈 값으로 시작한다', async () => {
   useSettingsStore.setState({ nodeId: 'node-1', cardAssignments: {
-    'https://card.example': { folderId: card.folderId, nodeId: 'node-1', agentId: 'roselin', modelPreset: 'sol' },
+    'https://card.example': { folderId: card.folderId, nodeId: 'node-1', agentId: 'agent-q', modelPreset: 'sol' },
   } });
   const api = {
     listNodes: jest.fn().mockResolvedValue({ nodes: [{ nodeId: 'node-1' }] }),
-    listNodeAgents: jest.fn().mockResolvedValue({ agents: [{ id: 'roselin', name: '로젤린', default_preset: 'sol' }] }),
-    listModelPresets: jest.fn().mockResolvedValue({ model_presets: [{ id: 'sol', label: 'Sol', available: true }] }),
+    listNodeAgents: jest.fn().mockResolvedValue({ agents: [{ id: 'agent-q', name: '라온빈', default_preset: 'sol' }] }),
+    listModelPresets: jest.fn().mockResolvedValue({ model_presets: [{ id: 'sol', label: 'Quebec', available: true }] }),
     createCard: jest.fn().mockResolvedValue({ card, folderId: card.folderId }), getCard: jest.fn().mockResolvedValue(detail),
   };
   const props = { api: api as any, folderId: card.folderId, onClose: jest.fn() };
@@ -725,7 +725,7 @@ test('카드 생성은 요청 본문만 복원하고 제목은 기존 빈 값으
   await waitFor(() => expect(next.getByLabelText('카드 저장')).toBeEnabled());
   await act(async () => fireEvent.press(next.getByLabelText('카드 저장')));
   expect(api.createCard).toHaveBeenCalledWith(expect.objectContaining({ title: '제출 제목', request: '이어 쓸 긴 요청',
-    nodeId: 'node-1', assignee: { kind: 'agent', agentId: 'roselin' }, modelPreset: 'sol', queue: false, attachments: [] }));
+    nodeId: 'node-1', assignee: { kind: 'agent', agentId: 'agent-q' }, modelPreset: 'sol', queue: false, attachments: [] }));
   expect(useDraftStore.getState().drafts).toEqual({});
 });
 

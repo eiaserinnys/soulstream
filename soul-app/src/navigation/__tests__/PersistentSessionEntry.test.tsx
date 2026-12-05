@@ -27,8 +27,8 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 let host: ReturnType<typeof usePersistentSessionHost>;
 let store: StoreApi<PersistentSessionScene>;
 function Probe() { host = usePersistentSessionHost(); store = host.store; return null; }
-const pas = (id: string) => ({ session_id: id, persistent: true, display_name: id, agent_id: 'roselin', node_id: 'test' });
-const defaults = { node_id: 'test', preferred_agent_id: 'roselin' };
+const pas = (id: string) => ({ session_id: id, persistent: true, display_name: id, agent_id: 'agent-q', node_id: 'test' });
+const defaults = { node_id: 'test', preferred_agent_id: 'agent-q' };
 beforeEach(() => {
   mockList.mockReset();
   mockSideBandWidth.mockClear();
@@ -63,7 +63,7 @@ test('시작 토글 끔은 초상만 읽고, 0개의 수동 입구는 기존 추
   const view = render(<PersistentSessionProvider><Probe /></PersistentSessionProvider>);
   const open = jest.fn();
   await act(async () => { await host.initialize(open, false); });
-  expect(host.portrait).toMatchObject({ agent_id: 'roselin' });
+  expect(host.portrait).toMatchObject({ agent_id: 'agent-q' });
   expect(open).not.toHaveBeenCalled();
   expect(view.queryByTestId('persistent-entry-loading')).toBeNull();
   await act(async () => { await host.requestEntry(open); });
@@ -168,13 +168,13 @@ test.each(['choose', 'error'] as const)('듀오 PAS 선택 %s 시트는 84pt 시
 });
 
 test('초상화 이미지 로드 실패 시 세션 이니셜 원형을 표시한다', () => {
-  const view = render(<PersistentSessionPortrait session={{ ...pas('one'), agent_name: '로젤린' } as any} size={32} />);
+  const view = render(<PersistentSessionPortrait session={{ ...pas('one'), agent_name: '라온빈' } as any} size={32} />);
   const image = view.UNSAFE_getByType(Image);
 
   fireEvent(image, 'error');
 
   expect(view.UNSAFE_queryByType(Image)).toBeNull();
-  expect(view.getByText('로')).toBeTruthy();
+  expect(view.getByText('라')).toBeTruthy();
 });
 test('시작 실패는 홈 안내, 수동 실패는 오류와 같은 입구 재시도이며 0개로 처리하지 않는다', async () => {
   mockList.mockRejectedValue(new Error('offline'));

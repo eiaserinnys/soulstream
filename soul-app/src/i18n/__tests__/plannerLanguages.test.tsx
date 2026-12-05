@@ -108,12 +108,12 @@ const pageBlocks: Record<string, ReturnType<typeof block>[]> = {
     block('page-1', 'own-atom', 'atom_ref', '', { instance: 'atom', nodeId: 'n-own', nodeTitle: 'Design notes', depth: 2, titlesOnly: true }),
   ],
 };
-const presets = [{ id: 'sol', label: 'Sol', backend: 'codex', available: true, reason: null, reason_label: null, resets_at: null,
+const presets = [{ id: 'sol', label: 'Quebec', backend: 'codex', available: true, reason: null, reason_label: null, resets_at: null,
   usage_warning: true, supported_efforts: ['low', 'high'], default_effort: 'high' }];
 
 const mockApi: any = {
   getPage: jest.fn(async (pageId: string) => ({ page: page(pageId, 'Sample folder'), blocks: pageBlocks[pageId] ?? [], stateVector: 'sv' })),
-  getPageSessionDefaults: jest.fn(async () => ({ agentId: 'roselin', nodeId: 'node-1', modelPreset: 'sol', sourcePageId: 'parent-page', sourceBlockId: 'b' })),
+  getPageSessionDefaults: jest.fn(async () => ({ agentId: 'agent-q', nodeId: 'node-1', modelPreset: 'sol', sourcePageId: 'parent-page', sourceBlockId: 'b' })),
   getPlannerFolder: jest.fn(async (folderId: string) => ({
     folder: catalog.find(folder => folder.id === folderId), page: page('page-1', 'Sample folder'), blocks: pageBlocks['page-1'], cards: [],
     subfolders: { items: [catalog[2]], nextCursor: 'more' }, sessions: { items: [], nextCursor: null },
@@ -124,7 +124,7 @@ const mockApi: any = {
   listCards: jest.fn(async () => ({ cards: [] })),
   listCompletedCards: jest.fn(async () => ({ cards: [], nextCursor: null })),
   listNodes: jest.fn(async () => ({ nodes: [{ nodeId: 'node-1' }] })),
-  listNodeAgents: jest.fn(async () => ({ agents: [{ id: 'roselin', name: 'Roselin', default_preset: 'sol' }] })),
+  listNodeAgents: jest.fn(async () => ({ agents: [{ id: 'agent-q', name: 'Rowan', default_preset: 'sol' }] })),
   listModelPresets: jest.fn(async () => ({ model_presets: presets })),
   listAtomRootNodes: jest.fn(async () => ({ nodes: [{ id: 'n-root', title: 'soulstream' }] })),
   listAtomNodeChildren: jest.fn(async () => ({ children: [] })),
@@ -132,7 +132,7 @@ const mockApi: any = {
 };
 
 const session = (id: string, displayName: string) => ({ agentSessionId: id, folderId: 'folder-1', displayName, nodeId: 'node-1',
-  sessionType: 'interactive', status: 'completed', agentId: 'roselin', modelPreset: 'sol', reasoningEffort: 'max',
+  sessionType: 'interactive', status: 'completed', agentId: 'agent-q', modelPreset: 'sol', reasoningEffort: 'max',
   predecessorSessionId: null, reviewState: 'not_required', createdAt: '', updatedAt: '' });
 const plannerFolder: PlannerFolder = {
   page: page('page-1', 'Sample folder'), blocks: pageBlocks['page-1'] as any, folderId: 'folder-1', folderSummary: null,

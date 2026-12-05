@@ -194,7 +194,7 @@ describe('useNewSessionSelection', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     const onLoadError = jest.fn();
     const api: NewSessionSelectionApi = {
-      listNodes: jest.fn().mockResolvedValue({ nodes: [{ nodeId: 'eiaserinnys' }] }),
+      listNodes: jest.fn().mockResolvedValue({ nodes: [{ nodeId: 'node-m' }] }),
       listNodeAgents: jest.fn(() => { throw failure; }),
       listModelPresets: jest.fn().mockResolvedValue({ model_presets: [] }),
     };
@@ -206,17 +206,17 @@ describe('useNewSessionSelection', () => {
         api,
         folders: [],
         defaultFolderId: null,
-        settingsNodeId: 'eiaserinnys',
-        defaultNodeId: 'eiaserinnys',
-        defaultAgentId: 'seosoyoung_codex',
+        settingsNodeId: 'node-m',
+        defaultNodeId: 'node-m',
+        defaultAgentId: 'agent-s_codex',
         onLoadError,
       });
       return null;
     }
 
     expect(() => render(<Probe />)).not.toThrow();
-    await waitFor(() => expect(api.listNodeAgents).toHaveBeenCalledWith('eiaserinnys'));
-    expect(latest.agentId).toBe('seosoyoung_codex');
+    await waitFor(() => expect(api.listNodeAgents).toHaveBeenCalledWith('node-m'));
+    expect(latest.agentId).toBe('agent-s_codex');
     expect(warn).toHaveBeenCalledWith(
       '[NewSessionSheet] agent list fetch failed:',
       failure,

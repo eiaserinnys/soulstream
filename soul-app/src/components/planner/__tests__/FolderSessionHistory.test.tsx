@@ -75,8 +75,8 @@ beforeEach(() => {
       'display-session': {
         agentSessionId: 'display-session',
         displayName: '표시 이름',
-        agentName: '로젤린',
-        nodeId: 'eiaserinnys',
+        agentName: '라온빈',
+        nodeId: 'node-m',
         status: 'running',
         createdAt: '2026-07-18T00:00:00.000Z',
         updatedAt: '2026-07-18T00:01:00.000Z',
@@ -107,7 +107,7 @@ test('offline running row만 숨기고 source를 보존하며 reconnect에 즉�
   expect(screen.queryByTestId('task-run-row-display-session')).toBeNull();
   expect(useSessionStore.getState().sessions['display-session']).toBeDefined();
 
-  act(() => useNodeConnectivityStore.getState().upsert({ nodeId: 'eiaserinnys' }));
+  act(() => useNodeConnectivityStore.getState().upsert({ nodeId: 'node-m' }));
   expect(screen.getByTestId('task-run-row-display-session')).toBeTruthy();
 });
 
@@ -353,8 +353,8 @@ test('실행 이력 기본 표면에 아바타·상태·시간·에이전트·�
 
   expect(screen.getByTestId('task-run-avatar-display-session')).toBeTruthy();
   expect(screen.getByText('실행 중')).toBeTruthy();
-  expect(screen.getByText('로젤린')).toBeTruthy();
-  expect(screen.getByText('eiaserinnys')).toBeTruthy();
+  expect(screen.getByText('라온빈')).toBeTruthy();
+  expect(screen.getByText('node-m')).toBeTruthy();
   expect(screen.getByTestId('task-run-time-display-session')).toBeTruthy();
   const rowStyle = StyleSheet.flatten(
     screen.getByTestId('task-run-row-display-session').props.style,

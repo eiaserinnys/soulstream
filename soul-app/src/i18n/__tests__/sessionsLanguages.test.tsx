@@ -103,15 +103,15 @@ function Cards({ cards }: { cards: Array<Record<string, unknown>> }) {
     review={{ acknowledge: jest.fn(async () => undefined), inFlight: false }} />)}</>;
 }
 
-const preset = (overrides: Partial<ModelPresetAvailability>): ModelPresetAvailability => ({ id: 'sol', label: 'Sol',
+const preset = (overrides: Partial<ModelPresetAvailability>): ModelPresetAvailability => ({ id: 'sol', label: 'Quebec',
   backend: 'codex', available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, ...overrides });
 const resetsAt = new Date(2030, 10, 28, 12, 20).toISOString();
 const presets = [
   preset({ reason: 'quota_exhausted', reason_window: 'seven_day', quota_label: '7일', reason_label: '7일 사용량 제한',
     resets_at: resetsAt, supported_efforts: ['low', 'high'] }),
-  preset({ id: 'luna', label: 'Luna', available: false, reason: 'limit_rejected', reason_window: 'five_hour',
+  preset({ id: 'luna', label: 'Oscar', available: false, reason: 'limit_rejected', reason_window: 'five_hour',
     reason_label: '5시간 한도 거부 중', resets_at: resetsAt }),
-  preset({ id: 'terra', label: 'Terra', usage_warning: true }),
+  preset({ id: 'terra', label: 'Romeo', usage_warning: true }),
 ];
 const successionApi: any = {
   getPage: jest.fn(async (pageId: string) => ({ page: { id: pageId, title: 'Sample folder', version: 1, archived: false,

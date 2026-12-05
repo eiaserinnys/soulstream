@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -142,14 +142,15 @@ test("lab verdict refuses a bundle built from a different checkout", () => {
 
 test("intervention acceptance uses the explicit 60 second deadline", async () => {
   const runtime = new LabRuntime({
-    LAB_ROOT: "/home/eias/services/soulstream-lab",
-    LAB_REPO: "/home/eias/services/soulstream-lab/repo",
+    LAB_ROOT: join(homedir(), "services", "soulstream-lab"),
+    LAB_REPO: join(homedir(), "services", "soulstream-lab", "repo"),
     LAB_ORCH_PORT: "5300",
     LAB_NODE_PORT: "3116",
     LAB_POSTGRES_CONTAINER: "soulstream-lab-postgres",
     LAB_POSTGRES_DB: "soulstream_lab",
     LAB_POSTGRES_USER: "soulstream_lab",
     LAB_AUTH_BEARER_TOKEN: "test-token",
+    LAB_MODEL_PRESET: "claude-tango",
     LAB_INTERVENTION_ACCEPTANCE_TIMEOUT_MS: "60000",
   });
   runtime.postJson = async (...args) => args;

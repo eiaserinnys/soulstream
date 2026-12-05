@@ -54,7 +54,7 @@ beforeEach(() => {
   mockDimensions = { width: 1024, height: 1366, scale: 2, fontScale: 1 };
   useAuthStore.getState().setJwt('ipad-user');
   resetAuthScopeForTest();
-  useSettingsStore.setState({ nodeId: 'eiaserinnys' });
+  useSettingsStore.setState({ nodeId: 'node-m' });
   jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation(() => undefined);
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -76,13 +76,13 @@ test.each([
   mockDimensions = dimensions;
   const api = {
     listNodes: jest.fn().mockResolvedValue({
-      nodes: [{ nodeId: 'eiaserinnys', status: 'online', sessionCount: 12 }],
+      nodes: [{ nodeId: 'node-m', status: 'online', sessionCount: 12 }],
     }),
     listNodeAgents: jest.fn().mockResolvedValue({
       agents: [{
-        id: 'seosoyoung-opus',
+        id: 'agent-s-opus',
         name: null,
-        portraitUrl: '/api/agents/seosoyoung-opus/portrait',
+        portraitUrl: '/api/agents/agent-s-opus/portrait',
         max_turns: null,
         backend: 'server-backend',
         default_preset: 'server-limited',
@@ -148,8 +148,8 @@ test.each([
     fontSize: chatBodyFontSize,
     lineHeight: chatBodyFontSize * 1.3,
   }));
-  await waitFor(() => expect(api.listNodeAgents).toHaveBeenCalledWith('eiaserinnys'));
-  await waitFor(() => expect(api.listModelPresets).toHaveBeenCalledWith('eiaserinnys'));
+  await waitFor(() => expect(api.listNodeAgents).toHaveBeenCalledWith('node-m'));
+  await waitFor(() => expect(api.listModelPresets).toHaveBeenCalledWith('node-m'));
 
   fireEvent.press(screen.getByTestId('succession-selection-agent'));
   expect(ActionSheetIOS.showActionSheetWithOptions).toHaveBeenLastCalledWith(
@@ -203,10 +203,10 @@ function affectedFolder(): PlannerFolder {
       itemCounts: {},
       itemTotal: 0,
       completedItemCount: 0,
-      assignee: 'seosoyoung-opus',
+      assignee: 'agent-s-opus',
     },
     status: 'open',
-    assignee: 'seosoyoung-opus',
+    assignee: 'agent-s-opus',
     contextCount: 0,
     progress: null,
     projectPageId: null,

@@ -938,7 +938,7 @@ async function runPersistentTaskCaptures(browser, base) {
       }
       if (!scenario.state && scenario.cardCase === 'session-named') {
         assert.equal(await page.getByTestId('card-read-summary-assignee').count(), 1);
-        assert.equal(await page.getByText('로젤린', { exact: true }).count(), 1);
+        assert.equal(await page.getByText('라온빈', { exact: true }).count(), 1);
       }
       if (!scenario.state && scenario.cardCase === 'two-images') {
         const images = [page.getByTestId('card-request-image-0'), page.getByTestId('card-request-image-1')];

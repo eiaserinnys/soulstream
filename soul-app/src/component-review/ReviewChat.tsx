@@ -167,7 +167,7 @@ export const persistentChatEvents: SessionEvent[] = [
     input_id: 'thumbnail-review',
     text: '세로와 가로 원본 세 장입니다.',
     attachments: [pasImagePaths[0], ...pas251LandscapeImagePaths],
-    node_id: 'eiaserinnys',
+    node_id: 'node-m',
   } },
   { id: '929', type: 'assistant_message', data: {
     text: `![정사각 썸네일](${reviewImageUris[0]})`,
@@ -191,7 +191,7 @@ export const persistentChatEvents: SessionEvent[] = [
     text: '위임 에이전트 검수 보고입니다.',
     caller_info: {
       source: 'agent',
-      agent_node: 'eiaserinnys',
+      agent_node: 'node-m',
       agent_id: 'review-agent',
       agent_name: '검수 에이전트',
     },
@@ -200,7 +200,7 @@ export const persistentChatEvents: SessionEvent[] = [
     input_id: PAS_REVIEW_HUMAN_INPUT_ID,
     text: '첨부 이미지를 확인해주세요.',
     attachments: [pasImagePaths[0]],
-    node_id: 'eiaserinnys',
+    node_id: 'node-m',
     caller_info: { source: 'browser', display_name: '디렉터님' },
   } },
   { id: '934', type: 'assistant_message', data: { text: PAS_REVIEW_ASSISTANT_RESPONSE } },
@@ -232,7 +232,7 @@ export const persistentChatEvents: SessionEvent[] = [
   } },
   { id: '951', type: 'user_message', data: {
     input_id: 'timeline-agent-hidden', text: '위임 에이전트 보고',
-    caller_info: { source: 'agent', agent_node: 'eiaserinnys', agent_id: 'review-agent', agent_name: '검수 에이전트' },
+    caller_info: { source: 'agent', agent_node: 'node-m', agent_id: 'review-agent', agent_name: '검수 에이전트' },
   } },
   { id: '952', type: 'report_timeline', data: {
     line_key: 'card-930', status: 'done', title: '#930 보고 완료', detail: '', card_id: 'card-930', card_number: 930,
@@ -493,7 +493,7 @@ function DeliveryFailureSamples() {
 function ExternalSenderSamples({ presentation }: { presentation: 'default' | 'manuscript' }) {
   const callers = [
     { source: 'browser', display_name: '디렉터' },
-    { source: 'agent', display_name: '로젤린' },
+    { source: 'agent', display_name: '라온빈' },
     { source: 'external', transport: 'access_link', display_name: '외부 작업자' },
     { source: 'external', transport: 'webhook', display_name: '알림 서비스' },
     { source: 'external', transport: 'access_link', display_name: '가'.repeat(80) },
@@ -717,7 +717,7 @@ function ReviewChatPasImageSample() {
     '',
     `![정사각 앱 아이콘](${reviewImageUris[0]})`,
   ].join('\n');
-  const session = { ...sessions[0], nodeId: 'eiaserinnys' };
+  const session = { ...sessions[0], nodeId: 'node-m' };
   return <ScrollView testID="review-pas-chat-images" style={{ flex: 1, backgroundColor: t.colors.background }}
     contentContainerStyle={{ padding: t.foundation.pageInset, gap: t.spacing.lg }} showsVerticalScrollIndicator={false}>
     <ReviewSection title="응답 · event 8309">
@@ -740,14 +740,14 @@ function ReviewChatPasImageSample() {
       <View testID="review-pas-structured-user-images">
         <UserMessage presentation="manuscript" session={session} event={{
           id: 'review-pas-user-images', type: 'user_message', data: {
-            text: '첨부한 두 화면을 확인해주세요.', attachments: pasImagePaths, node_id: 'eiaserinnys',
+            text: '첨부한 두 화면을 확인해주세요.', attachments: pasImagePaths, node_id: 'node-m',
           },
         }} />
       </View>
       <View testID="review-pas-single-image">
         <UserMessage presentation="manuscript" session={session} event={{
           id: 'review-pas-user-single-image', type: 'user_message', data: {
-            text: '이 화면 하나만 확인해주세요.', attachments: [pasImagePaths[0]], node_id: 'eiaserinnys',
+            text: '이 화면 하나만 확인해주세요.', attachments: [pasImagePaths[0]], node_id: 'node-m',
           },
         }} />
       </View>
@@ -758,7 +758,7 @@ function ReviewChatPasImageSample() {
           id: 'review-pas-user-three-images', type: 'user_message', data: {
             text: '첨부 이미지 세 장을 확인해주세요.',
             attachments: [pasImagePaths[0], ...pas251LandscapeImagePaths],
-            node_id: 'eiaserinnys',
+            node_id: 'node-m',
           },
         }} />
       </View>

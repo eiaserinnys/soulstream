@@ -11,7 +11,7 @@ import { useCardStore } from '../../../store/cardStore';
 import { useDraftStore } from '../../../store/draftStore';
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-jest.mock('../../sheets/useNewSessionSelection', () => ({ useNewSessionSelection: () => ({ selectedAgentName: '로젤린', selectedModelPresetName: 'Sol 6.1', agents: [] }) }));
+jest.mock('../../sheets/useNewSessionSelection', () => ({ useNewSessionSelection: () => ({ selectedAgentName: '라온빈', selectedModelPresetName: 'Quebec 6.1', agents: [] }) }));
 jest.mock('../CardAssignmentSheet', () => ({ CardAssignmentSheet: () => null }));
 import { CardComposer } from '../CardComposer';
 import { ChatComposer } from '../../chat/ChatComposer';
@@ -21,7 +21,7 @@ beforeEach(() => {
   useAuthStore.setState({ jwt: null });
   useDraftStore.setState({ drafts: {} });
   useSettingsStore.setState({ serverUrl: 'https://cards.test', cardAssignments: {
-    'https://cards.test': { folderId: 'folder-1', nodeId: 'node-1', agentId: 'roselin', modelPreset: 'sol' },
+    'https://cards.test': { folderId: 'folder-1', nodeId: 'node-1', agentId: 'agent-q', modelPreset: 'sol' },
   } });
 });
 afterEach(() => jest.restoreAllMocks());
@@ -47,7 +47,7 @@ test('마지막 조합으로 원문을 보존해 대기열에 맡기고 저장 �
   fireEvent.changeText(screen.getByLabelText('맡길 일'), '  한 줄 요청  ');
   await act(async () => fireEvent.press(screen.getByLabelText('카드 맡기기')));
   expect(api.createCard).toHaveBeenCalledWith(expect.objectContaining({ title: '한 줄 요청', request: '  한 줄 요청  ',
-    queue: true, folderId: 'folder-1', nodeId: 'node-1', modelPreset: 'sol', assignee: { kind: 'agent', agentId: 'roselin' } }));
+    queue: true, folderId: 'folder-1', nodeId: 'node-1', modelPreset: 'sol', assignee: { kind: 'agent', agentId: 'agent-q' } }));
   expect(screen.getByLabelText('맡길 일').props.value).toBe('');
 });
 
