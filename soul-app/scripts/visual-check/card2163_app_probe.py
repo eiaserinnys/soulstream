@@ -321,11 +321,10 @@ def expanded_layout(page, ctx, desk=False):
     running = page.get_by_role('button', name='독립 세션 세션 열기', exact=True)
     ended.scroll_into_view_if_needed()
     running.scroll_into_view_if_needed()
-    rows = [ended, running, page.get_by_text('고친 내용을 다시 확인하는 중', exact=False).locator('xpath=..'),
-            *(page.get_by_test_id(f'card-progress-row-{n}') for n in (1, 2, 3))]
+    rows = [ended, running, page.get_by_text('고친 내용을 다시 확인하는 중', exact=False).locator('xpath=..')]
     boxes = [row.bounding_box() for row in rows]
     centers = [box['y'] + box['height'] / 2 for box in boxes]
-    gaps = [round(b - a, 1) for a, b in zip(centers[:3], centers[1:4])]
+    gaps = [round(b - a, 1) for a, b in zip(centers, centers[1:])]
     height = 44 if ctx['width'] == 390 else 48
     findings = []
     if any(abs(box['height'] - height) > 1 for box in boxes) or any(abs(gap - height) > 1 for gap in gaps):
@@ -344,11 +343,13 @@ def expanded_layout(page, ctx, desk=False):
     body = page.get_by_test_id('card-progress-body-1')
     link = body.get_by_role('link', name='검수 자료', exact=True)
     expect(link).to_be_visible()
-    body_box, before, after = body.bounding_box(), rows[3].bounding_box(), rows[4].bounding_box()
+    body_box = body.bounding_box()
+    before = page.get_by_test_id('card-progress-row-1').bounding_box()
+    after = page.get_by_test_id('card-progress-entry-2').bounding_box()
     spacing = [body_box['y'] - before['y'] - before['height'],
                after['y'] - body_box['y'] - body_box['height']]
-    if abs(spacing[0] - 8) > 1 or abs(spacing[1] - 16) > 1:
-        findings.append(f'경과 전문 위아래 간격 {spacing}, 기준 [8, 16]')
+    if abs(spacing[0] - 4) > 1 or abs(spacing[1] - 24) > 1:
+        findings.append(f'경과 전문 위아래 간격 {spacing}, 기준 [4, 24]')
     time = entry.get_by_text('09:08', exact=True).bounding_box()
     assert abs(time['x'] - body_box['x']) <= 1, (time, body_box)
     toggle.click()

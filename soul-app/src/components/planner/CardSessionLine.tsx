@@ -30,7 +30,7 @@ export function CardSessionLine({ session, surfaceColor, onOpenSession }: { sess
   const tool = activity?.kind === 'tool' ? activity.text.match(/^(\S+)(?:\s+([\s\S]*))?$/) : null;
   const styles = useMemo(() => cardDetailStyles(t), [t]);
   const dimmed = inactive ? { opacity: 0.6 } : undefined;
-  const chip = [styles.chip, styles.timelineChipSurface, dimmed];
+  const chip = [styles.timelineMetadataChip, styles.timelineChipSurface, dimmed];
   const chipText = [styles.chipText, t.foundation.typography.label, inactive && { color: t.colors.textPrimary }];
   const avatarStyle = { width: t.avatarSize.message, height: t.avatarSize.message, borderRadius: t.foundation.radius.capsule };
   return <Pressable testID={`card-session-line-${session.agentSessionId}`} accessibilityRole="button" accessibilityLabel={translate('cards:openNamedSession', { name })}

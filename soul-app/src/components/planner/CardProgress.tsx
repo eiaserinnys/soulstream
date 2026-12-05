@@ -21,8 +21,8 @@ function ProgressEntry({ entry, onToggleExpanded }: { entry: CardProgressEntry; 
   const dot = t.uiSpacing.sm;
   const styles = useMemo(() => cardDetailStyles(t), [t]);
   const label = translate(expanded ? 'cards:collapse' : 'cards:showMore');
-  return <View testID={`card-progress-entry-${entry.eventId}`} style={styles.timeline}>
-    <View testID={`card-progress-row-${entry.eventId}`} style={styles.timelineRow}>
+  return <View testID={`card-progress-entry-${entry.eventId}`} style={styles.timelineProgress}>
+    <View testID={`card-progress-row-${entry.eventId}`} style={[styles.timelineRow, styles.timelineProgressTime]}>
       <View style={{ width: t.avatarSize.message, alignItems: 'center' }}><View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: t.colors.textMuted }} /></View>
       <Text style={styles.meta}>{formatCardTime(entry.at)}</Text>
     </View>
