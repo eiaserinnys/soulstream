@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
+import { reviewCard } from "../client/v3/components-review-fixtures";
 
 const outputRoot = path.resolve(process.env.CARD_FOLDER_CAPTURE_OUTPUT ?? ".local/artifacts/cards-p1-folder-captures");
 const baseUrl = process.env.FOLDER_CHAT_BASE_URL ?? "http://127.0.0.1:4173";
@@ -19,7 +20,18 @@ test("folder card section appears with cards and keeps add action when empty", a
     });
     Object.defineProperty(navigator.serviceWorker, "controller", { configurable: true, get: () => null });
   });
-  await installV3VisualQaRoutes(page, { unifiedFolderView: true });
+  const cards = [{ ...reviewCard, folderId: "folder-amber", title: "P1 카드 표시" }];
+  await installV3VisualQaRoutes(page, { unifiedFolderView: true, postitCards: cards });
+  await page.route("**/api/cards", async route => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const { folderId, title } = route.request().postDataJSON();
+    const card = {
+      ...reviewCard, id: "empty-folder-new-card", folderId, title, status: "todo" as const,
+      request: "", assigneeKind: null, assigneeAgentId: null, assigneeSessionId: null, nodeId: null, modelPreset: null,
+    };
+    cards.push(card);
+    await route.fulfill({ status: 201, json: { card } });
+  });
 
   await openFolder(page, "가상 프로젝트");
   const section = page.getByTestId("folder-card-section");
@@ -33,9 +45,24 @@ test("folder card section appears with cards and keeps add action when empty", a
   const emptySection = page.getByTestId("folder-card-section");
   await expect(emptySection).toBeVisible();
   await expect(emptySection.getByRole("heading", { name: "카드" })).toBeVisible();
-  await expect(emptySection.getByRole("button", { name: "카드 추가" })).toBeVisible();
-  await expect(emptySection.locator(".v3-run-list").locator("[data-card-id]")).toHaveCount(0);
+  const addCard = emptySection.getByRole("button", { name: "새 카드", exact: true });
+  await expect(addCard).toBeVisible();
+  await expect(emptySection.getByText("카드가 없습니다", { exact: true })).toBeVisible();
   await emptySection.screenshot({ path: path.join(outputRoot, "folder-without-cards.png"), animations: "disabled" });
+
+  await addCard.click();
+  const dialog = page.getByRole("dialog", { name: "새 카드", exact: true });
+  await expect(dialog.getByRole("button", { name: "폴더 선택", exact: true })).toHaveText("Soulstream 운영");
+  const title = "빈 폴더에서 추가한 카드";
+  await dialog.getByRole("textbox", { name: "카드 제목", exact: true }).fill(title);
+  const [request] = await Promise.all([
+    page.waitForRequest(req => req.method() === "POST" && new URL(req.url()).pathname === "/api/cards"),
+    dialog.getByRole("button", { name: "카드 저장", exact: true }).click(),
+  ]);
+  expect(request.postDataJSON()).toMatchObject({ folderId: "folder-ops", title });
+  await expect(dialog).toBeHidden();
+  await expect(emptySection.getByText(title, { exact: true })).toBeVisible();
+  await emptySection.screenshot({ path: path.join(outputRoot, "folder-after-adding-card.png"), animations: "disabled" });
 });
 
 async function openFolder(page: Page, name: string) {
