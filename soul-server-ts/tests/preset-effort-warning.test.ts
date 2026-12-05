@@ -1,20 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  modelCatalogPathForRepository,
-  openModelCatalogFile,
-  repositoryRootFromEntryUrl,
-} from "@soulstream/model-catalog/file-loader";
-
 import { ModelCatalog } from "../src/model_catalog.js";
-
-const REPOSITORY_CATALOG_PATH = modelCatalogPathForRepository(
-  repositoryRootFromEntryUrl(import.meta.url),
-);
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
 describe("preset effort warning", () => {
   it("summarizes every narrowed preset in one line and does not repeat it", () => {
-    const store = openModelCatalogFile({ path: REPOSITORY_CATALOG_PATH });
+    const store = sampleModelCatalogStore();
     const narrowedIds = new ModelCatalog(store).list()
       .filter((preset) => preset.backend === "claude"
         && preset.supported_efforts?.some((effort) => effort !== "low"))
