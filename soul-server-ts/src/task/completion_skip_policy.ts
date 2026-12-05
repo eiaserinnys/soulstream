@@ -8,7 +8,7 @@ import type { Task } from "./task_models.js";
 
 /**
  * 완료 전달을 만들지 않아도 되는 까닭이다. 사람의 멈춤은 여기에 없다: 멈춤 버튼도 부른
- * 세션에 알린다(261112 디렉터 결정).
+ * 세션에 알린다(261112 설계 결정).
  */
 export type CompletionSkipReason =
   | "notify_completion_off"

@@ -443,7 +443,7 @@ export class TaskLifecycleTransition {
         );
       }
 
-      // 디렉터 결정(261112): 멈춤 버튼도 부른 세션에 알린다. 통지 등록이 끝난 뒤에
+      // 설계 결정(261112): 멈춤 버튼도 부른 세션에 알린다. 통지 등록이 끝난 뒤에
       // 러너를 닫아야 삭제 경로가 등록을 잃지 않는다.
       const notified = await this.notifyCompletionIfApplied(task, persistence, {
         requireRegistration: forDelete,

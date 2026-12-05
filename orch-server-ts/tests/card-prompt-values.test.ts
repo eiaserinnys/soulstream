@@ -20,8 +20,8 @@ describe("card prompt decision values", () => {
     const prompt = buildCardPrompt({ ...base, detail } as never);
     expect(prompt).toContain("판 번호: 17");
     expect(prompt).toContain("지금: 검토 중 (차례: agent)");
-    expect(prompt).toContain("1. [done / eye] 첫 항목 (디렉터 확인: 예)");
-    expect(prompt).toContain("2. [doing / machine] 둘째 항목 (디렉터 확인: 아니오, 고칠 커멘트: 1)");
+    expect(prompt).toContain("1. [done / eye] 첫 항목 (사용자 확인: 예)");
+    expect(prompt).toContain("2. [doing / machine] 둘째 항목 (사용자 확인: 아니오, 고칠 커멘트: 1)");
     expect(prompt).toContain("open-id: 열린 질문");
     expect(prompt).not.toContain("질문 본문");
     expect(prompt).not.toContain("answered-id");

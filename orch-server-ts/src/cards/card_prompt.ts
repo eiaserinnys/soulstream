@@ -11,7 +11,7 @@ type CardPromptDetail = {
 };
 export function buildCardStatus(detail: CardPromptDetail): string {
     const { card, questions } = detail;
-    const items = card.items.map(item => `- ${item.id}. [${item.state} / ${item.check ?? "없음"}] ${item.title} (디렉터 확인: ${item.confirmed ? "예" : "아니오"}${item.fixOpen > 0 ? `, 고칠 커멘트: ${item.fixOpen}` : ""})`);
+    const items = card.items.map(item => `- ${item.id}. [${item.state} / ${item.check ?? "없음"}] ${item.title} (사용자 확인: ${item.confirmed ? "예" : "아니오"}${item.fixOpen > 0 ? `, 고칠 커멘트: ${item.fixOpen}` : ""})`);
     const open = questions.filter(q => q.answer === null && q.withdrawn_at === null)
         .map(q => `- ${String(q.id)}: ${String(q.title ?? "(제목 없음)")}`);
     return `## 카드 현황\n판 번호: ${card.version}${card.now ? `\n지금: ${card.now.text} (차례: ${card.now.turn})` : ""}\n${items.length ? `확인 항목:\n${items.join("\n")}` : "확인 항목: 없음"}\n${open.length ? `미답 질문:\n${open.join("\n")}` : "미답 질문: 없음"}\n요청, 인계 요약, 커멘트와 위 현황이 실려 있다. 노트와 연결 세션이 필요할 때만 get_card를 부른다. start_card_work는 위 판 번호로 부른다.`;
