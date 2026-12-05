@@ -36,7 +36,7 @@ const DECLARED_ENV = {
  * No credentials, no agent runtime paths, no Codex arg0 shims.
  */
 const CLEAN_BUILD_AMBIENT: NodeJS.ProcessEnv = {
-  HOME: "/home/eias",
+  HOME: "/home/user",
   PATH: "/usr/local/bin:/usr/bin:/bin",
   NODE_ENV: "production",
 };
@@ -46,11 +46,11 @@ const CLEAN_BUILD_AMBIENT: NodeJS.ProcessEnv = {
  * Haniel injects credentials and paths that the deployment document never declares.
  */
 const LIVE_SERVICE_AMBIENT: NodeJS.ProcessEnv = {
-  HOME: "/home/eias",
-  PATH: "/home/eias/.codex/tmp/arg0/codex-arg0yoEWax:/home/eias/.npm-global/bin:/usr/bin:/bin",
+  HOME: "/home/user",
+  PATH: "/home/user/.codex/tmp/arg0/codex-arg0yoEWax:/home/user/.npm-global/bin:/usr/bin:/bin",
   PATHEXT: ".COM;.EXE",
-  APPDATA: "C:/Users/eias/AppData/Roaming",
-  USERPROFILE: "C:/Users/eias",
+  APPDATA: "C:/Users/user/AppData/Roaming",
+  USERPROFILE: "C:/Users/user",
   SOUL_RUNNER_OWNER: "123:linux-proc-456",
   JWT_SECRET: "runtime-injected",
   GOOGLE_CLIENT_ID: "runtime-injected-client",
@@ -99,7 +99,7 @@ describe("deployment env identity", () => {
   it("ignores ambient machine state that changes on every boot", () => {
     const rebooted = startupSideIdentity({ ...DECLARED_ENV }, {
       ...LIVE_SERVICE_AMBIENT,
-      PATH: "/home/eias/.codex/tmp/arg0/codex-arg0PVWtdS:/usr/bin",
+      PATH: "/home/user/.codex/tmp/arg0/codex-arg0PVWtdS:/usr/bin",
       HOME: "/home/someone-else",
       APPDATA: "D:/Other/AppData",
       USERPROFILE: "D:/Other",

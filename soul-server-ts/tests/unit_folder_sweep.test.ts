@@ -21,7 +21,7 @@ describe("unit folder sweep", () => {
     const workspace = join(root, "workspace"), projects = join(root, "other", ".projects");
     const first = join(workspace, ".local", "tmp"), second = join(root, "other", ".local", "tmp");
     await mkdir(first, { recursive: true }); await mkdir(second, { recursive: true });
-    for (const name of ["card100", "card101", "card102", "card103", "card104", "card105", "card107", "card-108", "selaphiel"]) {
+    for (const name of ["card100", "card101", "card102", "card103", "card104", "card105", "card107", "card-108", "agent-r"]) {
       await mkdir(join(first, name));
     }
     await mkdir(join(second, "card106"));
@@ -38,7 +38,7 @@ describe("unit folder sweep", () => {
 
     expect(fetchCards).toHaveBeenCalledOnce();
     expect(fetchCards.mock.calls[0]![0].sort((a, b) => a - b)).toEqual([100, 101, 102, 103, 104, 105, 106, 107]);
-    expect((await readdir(first)).sort()).toEqual(["card-108", "card101", "card102", "card103", "card104", "card105", "card107", "card109", "selaphiel"].sort());
+    expect((await readdir(first)).sort()).toEqual(["card-108", "card101", "card102", "card103", "card104", "card105", "card107", "card109", "agent-r"].sort());
     expect(await readdir(second)).toEqual([]);
   });
 

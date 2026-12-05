@@ -33,10 +33,10 @@ const codexAgent: AgentProfile = {
 };
 
 const claudeAgent: AgentProfile = {
-  id: "claude-roselin",
-  name: "로젤린",
+  id: "claude-agent-q",
+  name: "라온빈",
   backend: "claude",
-  workspace_dir: "/tmp/claude-roselin",
+  workspace_dir: "/tmp/claude-agent-q",
 };
 
 function createDispatcher(opts: {
@@ -120,7 +120,7 @@ function createDispatcher(opts: {
   const dispatcher = new CommandDispatcher({
     send,
     logger: opts.logger ?? silentLogger,
-    nodeId: opts.nodeId ?? "eias-shopping-ts",
+    nodeId: opts.nodeId ?? "node-l-ts",
     agentRegistry: registry,
     taskManager: tm,
     taskExecutor: te,
@@ -179,7 +179,7 @@ describe("CommandDispatcher.health_check", () => {
     expect(sent[0]).toEqual({
       type: "health_status",
       runners: { max_concurrent: 1, active: 1 },
-      node_id: "eias-shopping-ts",
+      node_id: "node-l-ts",
       requestId: "req-1",
     });
   });
@@ -592,7 +592,7 @@ describe("CommandDispatcher.create_session", () => {
       type: "create_session",
       agentSessionId: "sess-oauth",
       prompt: "use claude token",
-      profile: "claude-roselin",
+      profile: "claude-agent-q",
       oauth_token: "task-oauth-token",
     });
     expect(createdTasks[0]!.oauthToken).toBe("task-oauth-token");
@@ -662,7 +662,7 @@ describe("CommandDispatcher.create_session", () => {
       type: "create_session",
       agentSessionId: "sess-claude",
       prompt: "hi",
-      profile: "claude-roselin",
+      profile: "claude-agent-q",
       requestId: "r1",
     });
 
@@ -897,10 +897,10 @@ describe("CommandDispatcher.intervene (B-4)", () => {
     const sessionId = "c23ddf98-3c2d-4e22-baa7-aa1e6d226b03";
     const claudeSessionId = "736ddf46-4c72-4b02-a44a-fab3e5e58fe5";
     const prodClaudeAgent: AgentProfile = {
-      id: "seosoyoung",
-      name: "서소영",
+      id: "agent-s",
+      name: "새마음",
       backend: "claude",
-      workspace_dir: "/home/eias/seosoyoung-workspace/seosoyoung",
+      workspace_dir: "/home/user/agent-s-workspace/agent-s",
     };
     const registry = new AgentRegistry([prodClaudeAgent]);
     const sent: unknown[] = [];
@@ -913,7 +913,7 @@ describe("CommandDispatcher.intervene (B-4)", () => {
             session_id: sessionId,
             folder_id: "8dff6b9c-60a8-4c66-961c-b5c347fa9c0a",
             display_name: "완료된 claude 세션",
-            node_id: "eiaserinnys",
+            node_id: "node-m",
             session_type: "claude",
             status: "completed",
             prompt: "previous turn",
@@ -954,7 +954,7 @@ describe("CommandDispatcher.intervene (B-4)", () => {
       acknowledgeReview: vi.fn(),
     };
     const taskManager = new TaskManager(
-      "eiaserinnys",
+      "node-m",
       db,
       broadcaster,
       silentLogger,
@@ -983,7 +983,7 @@ describe("CommandDispatcher.intervene (B-4)", () => {
     const dispatcher = new CommandDispatcher({
       send,
       logger: silentLogger,
-      nodeId: "eiaserinnys",
+      nodeId: "node-m",
       agentRegistry: registry,
       taskManager,
       taskExecutor: { startNewExecution } as unknown as TaskExecutor,
@@ -1213,7 +1213,7 @@ describe("CommandDispatcher.set_persistent_session_settings", () => {
     const { dispatcher, sent } = createDispatcher({
       taskManager: { persistentSessions: { applySettings } } as unknown as Partial<TaskManager>,
     });
-    const settings = { default_model: { model_preset: "claude-opus", reasoning_effort: null } };
+    const settings = { default_model: { model_preset: "claude-sigma", reasoning_effort: null } };
 
     await dispatcher.dispatch({
       type: "set_persistent_session_settings",
@@ -2032,7 +2032,7 @@ describe("CommandDispatcher.list_sessions (Python parity)", () => {
     expect(listSessionsForUpstreamDump).toHaveBeenCalledWith({
       limit: 10_000,
       offset: 0,
-      nodeId: "eias-shopping-ts",
+      nodeId: "node-l-ts",
     });
     expect(sent).toHaveLength(1);
     const reply = sent[0] as { type: string; sessions: unknown[]; total: number; requestId: string };

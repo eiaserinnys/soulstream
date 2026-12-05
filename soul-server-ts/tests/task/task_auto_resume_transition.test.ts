@@ -187,7 +187,7 @@ describe("AutoResumeTransition", () => {
           number: 2,
           reason: "requested",
           requestedAt: "2026-10-05T18:00:00.000Z",
-          targetModelPreset: "claude-opus",
+          targetModelPreset: "claude-sigma",
         },
       },
     });

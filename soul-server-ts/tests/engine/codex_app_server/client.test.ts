@@ -101,7 +101,7 @@ describe("CodexAppServerClient typed methods", () => {
       id: "req-1",
       result: {
         userAgent: "codex-cli/0.133.0",
-        codexHome: "/home/eias/.codex",
+        codexHome: "/home/user/.codex",
         platformFamily: "unix",
         platformOs: "linux",
       },

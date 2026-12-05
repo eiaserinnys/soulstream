@@ -32,10 +32,10 @@ import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.
 const silentLogger = pino({ level: "silent" });
 
 const claudeAgent: AgentProfile = {
-  id: "claude-roselin",
-  name: "Roselin",
+  id: "claude-agent-q",
+  name: "Rowan",
   backend: "claude",
-  workspace_dir: "/tmp/claude-roselin",
+  workspace_dir: "/tmp/claude-agent-q",
 };
 
 function makeTask(overrides: Partial<Task> = {}): Task {
@@ -71,7 +71,7 @@ function makeEngine(
 ): EnginePort {
   return {
     backendId: "claude",
-    workspaceDir: "/tmp/claude-roselin",
+    workspaceDir: "/tmp/claude-agent-q",
     async *execute(params): AsyncIterable<SSEEventPayload> {
       turns.push(params);
       onExecute?.();
@@ -436,16 +436,16 @@ describe("TaskExecutor turn isolation gate", () => {
       tier: "full",
       policyVersion: 1,
       reason: "trusted",
-      presetId: "claude-opus",
+      presetId: "claude-sigma",
     });
     const executor = makeExecutor(makeEngine(turns), gate);
-    const task = makeTask({ modelPreset: "claude-opus", modelPresetBackend: "claude" });
+    const task = makeTask({ modelPreset: "claude-sigma", modelPresetBackend: "claude" });
 
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
 
     expect(gate.resolveDecision).toHaveBeenCalledTimes(1);
-    expect(gate.resolveDecision).toHaveBeenCalledWith("sess-1", "claude-opus");
+    expect(gate.resolveDecision).toHaveBeenCalledWith("sess-1", "claude-sigma");
     expect(task.executionSecurity).toMatchObject({ tier: "full" });
     expect(turns).toHaveLength(1);
     expect(turns[0]?.executionSecurity).toMatchObject({ tier: "full" });
@@ -478,10 +478,10 @@ describe("TaskExecutor turn isolation gate", () => {
       tier: "restricted",
       policyVersion: 1,
       reason: "untrusted-preset",
-      presetId: "deepseek-flash-4.1",
+      presetId: "deepseek-uniform-4.1",
     });
     const executor = makeExecutor(makeEngine(turns), gate);
-    const task = makeTask({ modelPreset: "deepseek-flash-4.1", modelPresetBackend: "claude" });
+    const task = makeTask({ modelPreset: "deepseek-uniform-4.1", modelPresetBackend: "claude" });
 
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -503,7 +503,7 @@ describe("TaskExecutor turn isolation gate", () => {
       worktreeAttachmentIds: vi.fn().mockResolvedValue([]),
     } as unknown as SessionIsolationTurnGate;
     const executor = makeExecutor(makeEngine(turns), gate);
-    const task = makeTask({ modelPreset: "claude-opus", modelPresetBackend: "claude" });
+    const task = makeTask({ modelPreset: "claude-sigma", modelPresetBackend: "claude" });
 
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -519,7 +519,7 @@ describe("TaskExecutor turn isolation gate", () => {
       tier: "restricted",
       policyVersion: 1,
       reason: "untrusted-preset",
-      presetId: "deepseek-flash-4.1",
+      presetId: "deepseek-uniform-4.1",
     });
     let factoryCalls = 0;
     const factory = (() => {
@@ -527,7 +527,7 @@ describe("TaskExecutor turn isolation gate", () => {
       return createInProcessTaskRunnerRuntime(makeEngine(turns));
     }) as RunnerProcessRuntimeFactory;
     const executor = makeExecutor(makeEngine(turns), gate, factory);
-    const task = makeTask({ modelPreset: "deepseek-flash-4.1", modelPresetBackend: "claude" });
+    const task = makeTask({ modelPreset: "deepseek-uniform-4.1", modelPresetBackend: "claude" });
 
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -545,7 +545,7 @@ describe("TaskExecutor turn isolation gate", () => {
       tier: "restricted",
       policyVersion: 1,
       reason: "untrusted-preset",
-      presetId: "deepseek-flash-4.1",
+      presetId: "deepseek-uniform-4.1",
     }, ["wt-a"]);
     let factoryCalls = 0;
     const factory = (() => {
@@ -555,7 +555,7 @@ describe("TaskExecutor turn isolation gate", () => {
     factory.isolationSupported = true;
     const executor = makeExecutor(makeEngine([]), gate, factory);
     const task = makeTask({
-      modelPreset: "deepseek-flash-4.1",
+      modelPreset: "deepseek-uniform-4.1",
       modelPresetBackend: "claude",
       runner: retained,
       runnerRetainedForDetachedWork: true,
@@ -578,7 +578,7 @@ describe("TaskExecutor turn isolation gate", () => {
       tier: "restricted",
       policyVersion: 1,
       reason: "untrusted-preset",
-      presetId: "deepseek-flash-4.1",
+      presetId: "deepseek-uniform-4.1",
     }, ["wt-a", "wt-b"]);
     let factoryCalls = 0;
     const factory = (() => {
@@ -588,7 +588,7 @@ describe("TaskExecutor turn isolation gate", () => {
     factory.isolationSupported = true;
     const executor = makeExecutor(makeEngine([]), gate, factory);
     const task = makeTask({
-      modelPreset: "deepseek-flash-4.1",
+      modelPreset: "deepseek-uniform-4.1",
       modelPresetBackend: "claude",
       runner: retained,
       runnerRetainedForDetachedWork: true,

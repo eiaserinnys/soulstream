@@ -82,7 +82,7 @@ function fakeHaniel(options: {
     }
     if (path === "/api/orch/nodes") {
       return Response.json({ nodes: [{
-        node_id: "eiaserinnys", hostname: "host", connected: 1,
+        node_id: "node-m", hostname: "host", connected: 1,
         services: [
           { name: "alpha", process_status: "running", health_status: "ready", ready: true, pid: 42, port: 3000, role: "app", enabled: true, uptime_ms: 12000, deps: ["beta"] },
           { name: "beta", process_status: "stopped", health_status: "stopped", ready: false },
@@ -181,7 +181,7 @@ describe("observe_node_services configuration", () => {
     expect(calls.map((call) => call.url)).toEqual([`${ORCH_URL}/api/orch/nodes`]);
     expect(result.structuredContent).toMatchObject({
       dashboard: { code: NODE_SERVICES_OBSERVATION_NOT_CONFIGURED },
-      orch: { nodes: { nodes: [{ node_id: "eiaserinnys", services: [{ name: "alpha" }] }] } },
+      orch: { nodes: { nodes: [{ node_id: "node-m", services: [{ name: "alpha" }] }] } },
     });
   });
 });
@@ -211,7 +211,7 @@ describe("observe_node_services fixed GET client", () => {
           repos: { app: { pending_changes_count: 2 }, other: { pending_changes_count: 0 } },
         },
       },
-      orch: { nodes: { nodes: [{ node_id: "eiaserinnys", services: expect.arrayContaining([
+      orch: { nodes: { nodes: [{ node_id: "node-m", services: expect.arrayContaining([
         expect.objectContaining({ name: "alpha", process_status: "running" }),
         expect.objectContaining({ name: "beta", process_status: "stopped" }),
       ]) }] } },

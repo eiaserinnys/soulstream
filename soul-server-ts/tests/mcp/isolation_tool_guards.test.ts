@@ -165,10 +165,10 @@ describe("argument-shaping guards", () => {
   it("create-local-session forces the authenticated caller session id", async () => {
     const decision = await runIsolationToolGuard(
       "create-local-session",
-      { caller_session_id: OTHER, agent_id: "roselin" },
+      { caller_session_id: OTHER, agent_id: "agent-q" },
       context(),
     );
-    expect(decision).toEqual({ ok: true, args: { caller_session_id: ME, agent_id: "roselin" } });
+    expect(decision).toEqual({ ok: true, args: { caller_session_id: ME, agent_id: "agent-q" } });
   });
 });
 

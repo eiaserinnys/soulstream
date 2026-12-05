@@ -113,7 +113,7 @@ describe("stdio app-server transport", () => {
     const commands: string[] = [];
 
     const transport = createStdioAppServerTransport({
-      command: "/home/eias/.npm-global/bin/codex",
+      command: "/home/user/.npm-global/bin/codex",
       spawnProcess: (command, args) => {
         commands.push(command);
         expect(args).toEqual(["app-server", "--listen", "stdio://"]);
@@ -123,7 +123,7 @@ describe("stdio app-server transport", () => {
 
     await transport.send({ id: "req-1", method: "initialize", params: {} });
 
-    expect(commands).toEqual(["/home/eias/.npm-global/bin/codex"]);
+    expect(commands).toEqual(["/home/user/.npm-global/bin/codex"]);
   });
 
   it("uses shell mode for Windows .cmd command shims", async () => {

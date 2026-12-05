@@ -26,10 +26,10 @@ const COMPLETION_ID =
   "completion:6d9ee252b5d7127e22fa24a53e44dead5d456d9fb7c7384378bf755e6bc469de";
 
 const agent: AgentProfile = {
-  id: "claude-roselin",
-  name: "로젤린",
+  id: "claude-agent-q",
+  name: "라온빈",
   backend: "claude",
-  workspace_dir: "/tmp/claude-roselin",
+  workspace_dir: "/tmp/claude-agent-q",
 };
 
 class DeliveryRepositoryDouble {

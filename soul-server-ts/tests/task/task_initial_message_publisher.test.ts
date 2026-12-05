@@ -84,8 +84,8 @@ describe("TaskInitialMessagePublisher", () => {
     const task = makeTask({
       callerInfo: {
         source: "agent",
-        user_id: "roselin",
-        display_name: "로젤린",
+        user_id: "agent-q",
+        display_name: "라온빈",
       },
       attachmentPaths: ["/tmp/incoming/sess/a.png"],
     });
@@ -115,7 +115,7 @@ describe("TaskInitialMessagePublisher", () => {
     });
     expect(enqueueEvent.mock.calls[1]![1]).toEqual({
       type: "user_message",
-      user: "로젤린",
+      user: "라온빈",
       text: "사용자 요청",
       timestamp: 1779505200,
       input_id: "initial-input-id",

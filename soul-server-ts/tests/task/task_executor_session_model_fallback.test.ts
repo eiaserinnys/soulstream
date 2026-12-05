@@ -59,7 +59,7 @@ function makeTask(modelPreset = "gemini-4-argon"): Task {
     modelPresetBackend: backend,
     modelPresetEnv: {},
     metadata: [
-      buildModelPresetFallbackMetadataEntry("gemini-4-argon", ["claude-opus", "codex-6.1-sol"]),
+      buildModelPresetFallbackMetadataEntry("gemini-4-argon", ["claude-sigma", "codex-6.1-quebec"]),
     ],
     createdAt: new Date(),
     lastEventId: 0,
@@ -93,8 +93,8 @@ function stubAdvertisedPresets(): void {
     JSON.stringify({
       model_presets: [
         { id: "gemini-4-argon", available: false, weekly_headroom: null },
-        { id: "claude-opus", available: true, weekly_headroom: { remaining_percent: 60 } },
-        { id: "codex-6.1-sol", available: true, weekly_headroom: { remaining_percent: 80 } },
+        { id: "claude-sigma", available: true, weekly_headroom: { remaining_percent: 60 } },
+        { id: "codex-6.1-quebec", available: true, weekly_headroom: { remaining_percent: 80 } },
       ],
     }),
     { status: 200, headers: { "content-type": "application/json" } },
@@ -294,7 +294,7 @@ function makeHarness(task: Task) {
     undefined,
     {
       chooseTarget: (current) => chooseSessionModelFallbackTarget(current, {
-        nodeId: "eiaserinnys",
+        nodeId: "node-m",
         orch,
         modelCatalog,
         logger,
@@ -331,7 +331,7 @@ afterEach(() => {
 
 describe("TaskExecutor session model fallback flow", () => {
   it("cancels an unapplied fallback and reports a limit stop without scheduling another resume", async () => {
-    const task = makeTask("codex-6.1-sol");
+    const task = makeTask("codex-6.1-quebec");
     task.codexThreadId = "native-old";
     task.persistentGeneration = {
       number: 1,
@@ -340,7 +340,7 @@ describe("TaskExecutor session model fallback flow", () => {
         number: 2,
         reason: SESSION_MODEL_FALLBACK_REASON,
         requestedAt: "2026-10-05T13:51:56.916Z",
-        targetModelPreset: "claude-opus",
+        targetModelPreset: "claude-sigma",
         targetReasoningEffort: "high",
       },
     };
@@ -365,7 +365,7 @@ describe("TaskExecutor session model fallback flow", () => {
     expect(task.terminationReason).toBe("limit_hit");
     expect(task.persistentGeneration?.pending).toMatchObject({
       reason: SESSION_MODEL_FALLBACK_REASON,
-      targetModelPreset: "claude-opus",
+      targetModelPreset: "claude-sigma",
     });
     const metadataCalls = harness.persistenceDouble.enqueueMetadataEffect.mock;
     const pendingCallIndex = metadataCalls.calls.findIndex((call) =>
@@ -388,7 +388,7 @@ describe("TaskExecutor session model fallback flow", () => {
     // 재개 예약이 바로 깨어나 같은 세션에 이어가기 입력을 넣는다.
     const addIntervention = vi.fn(async () => ({ autoResumed: true }));
     const dispatcher = new ScheduleDispatcher(
-      { nodeId: "eiaserinnys", startedAt: new Date(0) },
+      { nodeId: "node-m", startedAt: new Date(0) },
       harness.resumeSchedule.service,
       {
         getTask: vi.fn(() => undefined),
@@ -410,7 +410,7 @@ describe("TaskExecutor session model fallback flow", () => {
     await run(harness, task);
 
     expect(harness.requestedBackends).toEqual(["antigravity", "claude"]);
-    expect(task.modelPreset).toBe("claude-opus");
+    expect(task.modelPreset).toBe("claude-sigma");
     expect(task.persistentGeneration?.pending).toBeUndefined();
     expect(harness.contextBuilder.buildGenerationContext).toHaveBeenCalledOnce();
     expect(enqueuedEvents(harness)).toContainEqual(
@@ -422,8 +422,8 @@ describe("TaskExecutor session model fallback flow", () => {
 
   it("ends normally when no fallback candidate remains after the current preset", async () => {
     stubAdvertisedPresets();
-    // 마지막 후보(Sol)에서 한도가 나면 이어 갈 모델이 없다.
-    const task = makeTask("codex-6.1-sol");
+    // 마지막 후보(Quebec)에서 한도가 나면 이어 갈 모델이 없다.
+    const task = makeTask("codex-6.1-quebec");
     const harness = makeHarness(task);
 
     await run(harness, task);

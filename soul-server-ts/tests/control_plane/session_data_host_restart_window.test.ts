@@ -47,9 +47,9 @@ const CHAIN = {
   root: {
     session_id: "s1",
     caller_session_id: null,
-    model_preset: "claude-opus",
+    model_preset: "claude-sigma",
     model: null,
-    agent_id: "roselin",
+    agent_id: "agent-q",
   },
   ancestors: [],
 };
@@ -66,7 +66,7 @@ function policyPorts(client: SessionDataHostClient): ExecutionSecurityPolicyPort
     platform: "linux",
     readSession: (sessionId) => client.getSessionCallerChain(sessionId),
     readNodePreset: () => null,
-    isTrustedPreset: (presetId) => presetId === "claude-opus",
+    isTrustedPreset: (presetId) => presetId === "claude-sigma",
   };
 }
 
@@ -118,7 +118,7 @@ describe("isolation policy read across an orchestrator restart", () => {
     vi.stubGlobal("fetch", fetchMock);
     const client = clientFor(logger);
 
-    const decision = resolveExecutionSecurityDecision("s1", "claude-opus", policyPorts(client));
+    const decision = resolveExecutionSecurityDecision("s1", "claude-sigma", policyPorts(client));
     await driveUntilSettled(decision, 40);
 
     await expect(decision).resolves.toMatchObject({ tier: "full", reason: "trusted" });
@@ -223,7 +223,7 @@ describe("isolation policy read across an orchestrator restart", () => {
     vi.stubGlobal("fetch", fetchMock);
     const client = clientFor(logger);
 
-    const decision = resolveExecutionSecurityDecision("s1", "claude-opus", policyPorts(client));
+    const decision = resolveExecutionSecurityDecision("s1", "claude-sigma", policyPorts(client));
     await driveUntilSettled(decision, 100);
 
     const failure = await decision.catch((error: unknown) => error);

@@ -99,7 +99,7 @@ describe("launchIsolatedSession startup sequence", () => {
     expect(payload.nftRuleset).toContain("elements = { 2001:db8::5 };");
     expect(payload.nftRuleset).toContain("set testdb_ports { type inet_service; elements = { 15432 }; }");
     expect(payload.hostNetnsInode).toBe(4026532499);
-    expect(payload.launch.cwd).toBe("/home/eias/workspace");
+    expect(payload.launch.cwd).toBe("/home/user/workspace");
     expect(payload.launch.env).toEqual(input.env);
 
     const argv = payload.launch.argv;

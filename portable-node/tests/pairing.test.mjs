@@ -17,7 +17,7 @@ test("기본 노드 이름은 어떤 호스트 이름에서도 규칙을 만족�
   const hostnames = [
     "My-PC",
     "DESKTOP-1234",
-    "eiaserinnys",
+    "node-m",
     "x",
     "",
     "!!!",

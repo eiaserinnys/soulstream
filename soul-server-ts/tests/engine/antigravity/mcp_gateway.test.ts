@@ -69,8 +69,8 @@ await server.connect(new StdioServerTransport());
   }, 60_000);
 
   it("keeps short names and deterministically shortens long names within the CLI limit", () => {
-    const short = ["utonium", "keke"];
-    const long = ["seosoyoung", "seosoyoung-pas", "writer-seosoyoung-lite", "roselin-reader", "selaphiel"];
+    const short = ["agent-u", "keke"];
+    const long = ["agent-s-long", "agent-s-pas", "writer-agent-s-lite", "agent-q-reader", "agent-r-long"];
     for (const id of short) expect(antigravityGatewayServerName(id)).toBe(`profile-${id}`);
     const names = long.map(antigravityGatewayServerName);
     expect(new Set(names).size).toBe(long.length);

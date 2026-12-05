@@ -59,10 +59,10 @@ describe("effective-backend prompt containment full slice", () => {
     globalThis.fetch = originalFetch;
   });
 
-  it("filters seosoyoung_codex through the preview contract using its effective Codex backend", async () => {
+  it("filters agent-s_codex through the preview contract using its effective Codex backend", async () => {
     const app = Fastify();
     registerContextPreviewRoute(app, {
-      nodeId: "eiaserinnys",
+      nodeId: "node-m",
       atom: atomConfig,
       auth: {
         authBearerToken: "",
@@ -84,7 +84,7 @@ describe("effective-backend prompt containment full slice", () => {
           }],
           session: {
             source: "agent",
-            agent: "seosoyoung",
+            agent: "agent-s",
             backend: "codex",
           },
         },
@@ -105,7 +105,7 @@ describe("effective-backend prompt containment full slice", () => {
   it("filters context preview against the worker host OS", async () => {
     const app = Fastify();
     registerContextPreviewRoute(app, {
-      nodeId: "eiaserinnys",
+      nodeId: "node-m",
       atom: atomConfig,
       auth: {
         authBearerToken: "",
@@ -142,15 +142,15 @@ describe("effective-backend prompt containment full slice", () => {
     }
   });
 
-  it("filters ariella-system2-sol when the compiler receives its effective Codex backend", async () => {
+  it("filters agent-k-system2-sol when the compiler receives its effective Codex backend", async () => {
     const compiled = await compileContexts(
       atomConfig,
       [backgroundSource()],
       logger,
       {
         source: "agent",
-        node_id: "eiaserinnys",
-        agent: "ariella-system2",
+        node_id: "node-m",
+        agent: "agent-k-system2",
         backend: "codex",
       },
     );
@@ -160,10 +160,10 @@ describe("effective-backend prompt containment full slice", () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
-  it("includes roselin_kimi from the preset-resolved Claude backend rather than profile.backend", async () => {
+  it("includes agent-q_kimi from the preset-resolved Claude backend rather than profile.backend", async () => {
     const agent = {
-      id: "roselin",
-      name: "로젤린",
+      id: "agent-q",
+      name: "라온빈",
       backend: "codex",
       workspace_dir: "/workspace",
     } satisfies AgentProfile;
@@ -174,7 +174,7 @@ describe("effective-backend prompt containment full slice", () => {
     const parameters = buildContextFilterParameters({
       task,
       agent,
-      nodeId: "eiaserinnys",
+      nodeId: "node-m",
       primaryFolder: null,
     });
 
@@ -191,8 +191,8 @@ describe("effective-backend prompt containment full slice", () => {
 
   it("normalizes the host OS in context filter parameters", () => {
     const agent = {
-      id: "roselin",
-      name: "로젤린",
+      id: "agent-q",
+      name: "라온빈",
       backend: "codex",
       workspace_dir: "/workspace",
     } satisfies AgentProfile;
@@ -203,7 +203,7 @@ describe("effective-backend prompt containment full slice", () => {
     const parameters = buildContextFilterParameters({
       task,
       agent,
-      nodeId: "eiaserinnys",
+      nodeId: "node-m",
       primaryFolder: null,
     }, "Windows_NT");
 
@@ -211,15 +211,15 @@ describe("effective-backend prompt containment full slice", () => {
   });
 
   it.each([
-    ["seosoyoung", "claude", 1],
-    ["seosoyoung-opus", "claude", 1],
-    ["roselin", "codex", 0],
-    ["roselin_codex", "codex", 0],
+    ["agent-s", "claude", 1],
+    ["agent-s-opus", "claude", 1],
+    ["agent-q", "codex", 0],
+    ["agent-q_codex", "codex", 0],
     ["remiel", "claude", 1],
-    ["writer-seosoyoung", "claude", 1],
-    ["writer-seosoyoung-opus", "claude", 1],
+    ["writer-agent-s", "claude", 1],
+    ["writer-agent-s-opus", "claude", 1],
     ["zombie-labyrinth-bot", "codex", 0],
-    ["ariella-system2", "claude", 1],
+    ["agent-k-system2", "claude", 1],
     ["keke", "claude", 1],
     ["keke-opus", "claude", 1],
   ] as const)(

@@ -30,7 +30,7 @@ describe("preflightModelPreset", () => {
   it("orch 목록 조회가 성공했는데 없는 Antigravity 프리셋은 거부하고, 조회 실패면 통과시킨다", async () => {
     const isAntigravityPreset = (id: string) => id === "gemini-4-argon";
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
-      model_presets: [{ id: "claude-opus", available: true, reason: null }],
+      model_presets: [{ id: "claude-sigma", available: true, reason: null }],
     }));
     vi.stubGlobal("fetch", fetchMock);
     const input = { nodeId: "node-one", orch, logger: makeLogger(), isAntigravityPreset };
@@ -38,7 +38,7 @@ describe("preflightModelPreset", () => {
     const rejected = await preflightModelPreset({ ...input, selectedPresetId: "gemini-4-argon" });
     expect(rejected).toContain("gemini-4-argon");
     expect(rejected).toContain("Antigravity");
-    await expect(preflightModelPreset({ ...input, selectedPresetId: "claude-opus" })).resolves.toBeNull();
+    await expect(preflightModelPreset({ ...input, selectedPresetId: "claude-sigma" })).resolves.toBeNull();
     await expect(preflightModelPreset({ ...input, selectedPresetId: "unlisted-claude" })).resolves.toBeNull();
 
     fetchMock.mockRejectedValue(new Error("orch down"));
@@ -48,7 +48,7 @@ describe("preflightModelPreset", () => {
   it("limit_rejected preset은 사유와 해제 시각을 포함한 오류를 돌려준다", async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       model_presets: [{
-        id: "claude-opus",
+        id: "claude-sigma",
         available: false,
         reason: "limit_rejected",
         reason_label: "5시간 한도 거부 중",
@@ -62,9 +62,9 @@ describe("preflightModelPreset", () => {
       nodeId: "node / one",
       orch,
       logger,
-      selectedPresetId: "claude-opus",
+      selectedPresetId: "claude-sigma",
     })).resolves.toBe(
-      "Model preset 'claude-opus' is unavailable on node node / one: 5시간 한도 거부 중 (resets_at: 2026-10-12T04:00:00.000Z)",
+      "Model preset 'claude-sigma' is unavailable on node node / one: 5시간 한도 거부 중 (resets_at: 2026-10-12T04:00:00.000Z)",
     );
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -244,8 +244,8 @@ describe("preflightModelPresetFallbacks", () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       model_presets: [
         availability("gemini-4-argon", false, null, "limit_rejected"),
-        availability("claude-opus", true, 50),
-        availability("codex-6.1-sol", true, 70),
+        availability("claude-sigma", true, 50),
+        availability("codex-6.1-quebec", true, 70),
       ],
     }));
     vi.stubGlobal("fetch", fetchMock);
@@ -256,8 +256,8 @@ describe("preflightModelPresetFallbacks", () => {
       orch,
       logger,
       initialPresetId: "gemini-4-argon",
-      fallbackPresetIds: ["claude-opus", "codex-6.1-sol"],
-    })).resolves.toEqual({ chosenPresetId: "claude-opus", error: null });
+      fallbackPresetIds: ["claude-sigma", "codex-6.1-quebec"],
+    })).resolves.toEqual({ chosenPresetId: "claude-sigma", error: null });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(logger.warn).not.toHaveBeenCalled();
@@ -267,7 +267,7 @@ describe("preflightModelPresetFallbacks", () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       model_presets: [
         availability("gemini-4-argon", true, 0.33),
-        availability("claude-opus", true, 40),
+        availability("claude-sigma", true, 40),
       ],
     }));
     vi.stubGlobal("fetch", fetchMock);
@@ -277,15 +277,15 @@ describe("preflightModelPresetFallbacks", () => {
       orch,
       logger: makeLogger(),
       initialPresetId: "gemini-4-argon",
-      fallbackPresetIds: ["claude-opus"],
-    })).resolves.toEqual({ chosenPresetId: "claude-opus", error: null });
+      fallbackPresetIds: ["claude-sigma"],
+    })).resolves.toEqual({ chosenPresetId: "claude-sigma", error: null });
   });
 
   it("primary preset을 쓸 수 있으면 그대로 유지한다", async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       model_presets: [
         availability("gemini-4-argon", true, 50),
-        availability("claude-opus", true, 60),
+        availability("claude-sigma", true, 60),
       ],
     }));
     vi.stubGlobal("fetch", fetchMock);
@@ -295,14 +295,14 @@ describe("preflightModelPresetFallbacks", () => {
       orch,
       logger: makeLogger(),
       initialPresetId: "gemini-4-argon",
-      fallbackPresetIds: ["claude-opus"],
+      fallbackPresetIds: ["claude-sigma"],
     })).resolves.toEqual({ chosenPresetId: "gemini-4-argon", error: null });
   });
 
   it("고른 preset이 limit_rejected면 기존과 같은 형식의 오류를 돌려준다", async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       model_presets: [
-        availability("claude-opus", false, null, "limit_rejected"),
+        availability("claude-sigma", false, null, "limit_rejected"),
       ],
     }));
     vi.stubGlobal("fetch", fetchMock);
@@ -311,11 +311,11 @@ describe("preflightModelPresetFallbacks", () => {
       nodeId: "node one",
       orch,
       logger: makeLogger(),
-      initialPresetId: "claude-opus",
+      initialPresetId: "claude-sigma",
       fallbackPresetIds: ["unadvertised-preset"],
     })).resolves.toEqual({
-      chosenPresetId: "claude-opus",
-      error: "Model preset 'claude-opus' is unavailable on node node one: 5시간 한도 거부 중 (resets_at: 2026-10-12T04:00:00.000Z)",
+      chosenPresetId: "claude-sigma",
+      error: "Model preset 'claude-sigma' is unavailable on node node one: 5시간 한도 거부 중 (resets_at: 2026-10-12T04:00:00.000Z)",
     });
   });
 
@@ -331,7 +331,7 @@ describe("preflightModelPresetFallbacks", () => {
       orch,
       logger,
       initialPresetId: "gemini-4-argon",
-      fallbackPresetIds: ["claude-opus"],
+      fallbackPresetIds: ["claude-sigma"],
     })).resolves.toEqual({ chosenPresetId: "gemini-4-argon", error: null });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -350,7 +350,7 @@ describe("preflightModelPresetFallbacks", () => {
       orch,
       logger,
       initialPresetId: undefined,
-      fallbackPresetIds: ["claude-opus"],
+      fallbackPresetIds: ["claude-sigma"],
     })).resolves.toEqual({ chosenPresetId: undefined, error: null });
 
     expect(fetchMock).not.toHaveBeenCalled();
@@ -360,12 +360,12 @@ describe("preflightModelPresetFallbacks", () => {
   it("꺼진 Antigravity가 주 모델이고 대체가 모두 쓸 수 없으면 거부하고, 대체가 쓸 수 있으면 대체를 고르며, 조회 실패면 통과시킨다", async () => {
     const isAntigravityPreset = (id: string) => id === "gemini-4-argon";
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
-      model_presets: [availability("claude-opus", false, null, "limit_rejected")],
+      model_presets: [availability("claude-sigma", false, null, "limit_rejected")],
     }));
     vi.stubGlobal("fetch", fetchMock);
     const input = {
       nodeId: "node-one", orch, logger: makeLogger(), initialPresetId: "gemini-4-argon",
-      fallbackPresetIds: ["claude-opus"], isAntigravityPreset,
+      fallbackPresetIds: ["claude-sigma"], isAntigravityPreset,
     };
 
     const rejected = await preflightModelPresetFallbacks(input);
@@ -373,8 +373,8 @@ describe("preflightModelPresetFallbacks", () => {
     expect(rejected.error).toContain("gemini-4-argon");
     expect(rejected.error).toContain("Antigravity");
 
-    fetchMock.mockResolvedValue(jsonResponse({ model_presets: [availability("claude-opus", true, 50)] }));
-    await expect(preflightModelPresetFallbacks(input)).resolves.toEqual({ chosenPresetId: "claude-opus", error: null });
+    fetchMock.mockResolvedValue(jsonResponse({ model_presets: [availability("claude-sigma", true, 50)] }));
+    await expect(preflightModelPresetFallbacks(input)).resolves.toEqual({ chosenPresetId: "claude-sigma", error: null });
 
     fetchMock.mockRejectedValue(new Error("orch down"));
     await expect(preflightModelPresetFallbacks(input)).resolves.toEqual({ chosenPresetId: "gemini-4-argon", error: null });

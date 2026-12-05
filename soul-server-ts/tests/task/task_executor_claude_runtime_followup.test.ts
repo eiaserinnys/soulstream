@@ -31,10 +31,10 @@ const unsupportedEngineIntervention = async () => ({
 const silentLogger = pino({ level: "silent" });
 
 const claudeAgent: AgentProfile = {
-  id: "claude-roselin",
-  name: "로젤린",
+  id: "claude-agent-q",
+  name: "라온빈",
   backend: "claude",
-  workspace_dir: "/tmp/claude-roselin",
+  workspace_dir: "/tmp/claude-agent-q",
 };
 
 function makeTask(): Task {
@@ -147,7 +147,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       const collect = vi.spyOn(controller, "collect");
       let turns = 0;
       const engine: EnginePort = {
-        backendId: "claude", workspaceDir: "/tmp/claude-roselin",
+        backendId: "claude", workspaceDir: "/tmp/claude-agent-q",
         async *execute(params) {
           turns++;
           if (turns === 1) {
@@ -224,7 +224,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         capturedPrompts.push(params.prompt);
         capturedOrigins.push(params.turnOrigin);
@@ -320,7 +320,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         prompts.push(params.prompt);
         turnCount += 1;
@@ -412,7 +412,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         prompts.push(params.prompt);
         turnCount += 1;
@@ -494,7 +494,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         deliveredInputUuids.push(params.inputUuid);
         turnCount += 1;
@@ -561,7 +561,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(): AsyncIterable<SSEEventPayload> {
         turnCount += 1;
         return;
@@ -623,7 +623,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         prompts.push(params.prompt);
         deliveredInputUuids.push(params.inputUuid);
@@ -695,7 +695,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         prompts.push(params.prompt);
         turnCount += 1;
@@ -762,7 +762,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(): AsyncIterable<SSEEventPayload> {
         yield {
           type: "claude_runtime_task_notification",
@@ -832,7 +832,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         prompts.push(params.prompt);
         if (turnCount === 0) {
@@ -942,7 +942,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       const engine: EnginePort = {
         backendId: "claude",
         intervene: unsupportedEngineIntervention,
-        workspaceDir: "/tmp/claude-roselin",
+        workspaceDir: "/tmp/claude-agent-q",
         async *execute(params): AsyncIterable<SSEEventPayload> {
           prompts.push(params.prompt);
           if (turnCount === 0) {
@@ -1032,7 +1032,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         if (turnCount === 0) {
           turnCount += 1;
@@ -1137,7 +1137,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(): AsyncIterable<SSEEventPayload> {
         yield { type: "text_delta", text: "foreground done" } as SSEEventPayload;
       },
@@ -1183,7 +1183,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(): AsyncIterable<SSEEventPayload> {
         yield { type: "complete", result: "first", timestamp: 1 } as SSEEventPayload;
       },

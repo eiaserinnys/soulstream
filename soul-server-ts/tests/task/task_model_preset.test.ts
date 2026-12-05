@@ -21,18 +21,18 @@ import {
 import type { Task } from "../../src/task/task_models.js";
 
 const agent: AgentProfile = {
-  id: "roselin",
-  name: "로젤린",
+  id: "agent-q",
+  name: "라온빈",
   backend: "codex",
-  workspace_dir: "/tmp/roselin",
+  workspace_dir: "/tmp/agent-q",
   default_preset: "codex-sol",
 };
 
 describe("trusted execution profile", () => {
   const presets: ModelPreset[] = [
-    { id: "claude-sonnet", label: "Sonnet", backend: "claude", model: "sonnet" },
-    { id: "codex-6.2-sol", label: "Sol", backend: "codex", model: "sol", trusted_execution: true },
-    { id: "claude-opus", label: "Opus", backend: "claude", model: "opus", trusted_execution: true },
+    { id: "claude-tango", label: "Sonnet", backend: "claude", model: "sonnet" },
+    { id: "codex-6.2-quebec", label: "Quebec", backend: "codex", model: "sol", trusted_execution: true },
+    { id: "claude-sigma", label: "Opus", backend: "claude", model: "opus", trusted_execution: true },
   ];
   const modelCatalog = {
     resolve: (id: string) => {
@@ -45,7 +45,7 @@ describe("trusted execution profile", () => {
   const requiredAgent = { ...agent, requires_trusted_execution: true };
   const input = {
     agent: requiredAgent,
-    presetId: "claude-sonnet",
+    presetId: "claude-tango",
     fallbackPresetIds: [],
     platform: "linux" as const,
     modelCatalog,
@@ -53,18 +53,18 @@ describe("trusted execution profile", () => {
 
   it("rejects an untrusted preset and lists trusted choices", () => {
     expect(() => assertTrustedExecutionPresets(input)).toThrow(UntrustedExecutionPresetError);
-    expect(() => assertTrustedExecutionPresets(input)).toThrow(/claude-sonnet.*codex-6\.2-sol.*claude-opus/);
+    expect(() => assertTrustedExecutionPresets(input)).toThrow(/claude-tango.*codex-6\.2-quebec.*claude-sigma/);
   });
 
   it("accepts a trusted preset and trusted fallback", () => {
     expect(() => assertTrustedExecutionPresets({
-      ...input, presetId: "codex-6.2-sol", fallbackPresetIds: ["claude-opus"],
+      ...input, presetId: "codex-6.2-quebec", fallbackPresetIds: ["claude-sigma"],
     })).not.toThrow();
   });
 
   it("rejects an untrusted fallback", () => {
     expect(() => assertTrustedExecutionPresets({
-      ...input, presetId: "codex-6.2-sol", fallbackPresetIds: ["claude-sonnet"],
+      ...input, presetId: "codex-6.2-quebec", fallbackPresetIds: ["claude-tango"],
     })).toThrow(UntrustedExecutionPresetError);
   });
 
@@ -91,7 +91,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 }
 
 const kimiPreset: ModelPreset = {
-  id: "kimi-2",
+  id: "kimi-victor",
   label: "Kimi - 2",
   backend: "claude",
   model: "kimi-for-coding",
@@ -120,7 +120,7 @@ describe("task model preset runtime", () => {
       label: "OpenCode Test",
       backend: "opencode",
       model: "opencode/test",
-      mcp_tool_allowlist: { roselin: allowlist, other: { soulstream: ["list_sessions"] } },
+      mcp_tool_allowlist: { "agent-q": allowlist, other: { soulstream: ["list_sessions"] } },
     } satisfies ModelPreset);
     const catalog = { resolve };
     const task = makeTask({ modelPreset: "opencode-test", modelPresetBackend: "opencode" });
@@ -159,16 +159,16 @@ describe("task model preset runtime", () => {
 
   it("restores backend and env from a persisted preset while preserving the persisted model", () => {
     const task = makeTask({
-      modelPreset: "kimi-2",
+      modelPreset: "kimi-victor",
       model: "persisted-kimi-model",
     });
     const resolve = vi.fn().mockReturnValue(kimiPreset);
 
     applyModelPresetRuntime(task, agent, { resolve });
 
-    expect(resolve).toHaveBeenCalledWith("kimi-2");
+    expect(resolve).toHaveBeenCalledWith("kimi-victor");
     expect(task).toMatchObject({
-      modelPreset: "kimi-2",
+      modelPreset: "kimi-victor",
       model: "persisted-kimi-model",
       modelPresetBackend: "claude",
       modelPresetEnv: kimiPreset.env,
@@ -179,7 +179,7 @@ describe("task model preset runtime", () => {
   it("resolves the agent default only when no legacy task model was specified", () => {
     const defaultPreset: ModelPreset = {
       id: "codex-sol",
-      label: "Codex - 5.6 Sol",
+      label: "Codex - 5.6 Quebec",
       backend: "codex",
       model: "gpt-5.6-sol",
     };
@@ -203,12 +203,12 @@ describe("task model preset runtime", () => {
   it("restores an alias-specific preset for a legacy session without model_preset", () => {
     const aliasAgent = new AgentRegistry([{
       ...agent,
-      aliases: [{ id: "roselin-opus", default_preset: "claude-opus" }],
-    }]).get("roselin-opus");
+      aliases: [{ id: "agent-q-opus", default_preset: "claude-sigma" }],
+    }]).get("agent-q-opus");
     expect(aliasAgent).toBeDefined();
-    const task = makeTask({ profileId: "roselin-opus", modelPreset: null });
+    const task = makeTask({ profileId: "agent-q-opus", modelPreset: null });
     const resolve = vi.fn().mockReturnValue({
-      id: "claude-opus",
+      id: "claude-sigma",
       label: "Claude Opus",
       backend: "claude",
       model: "claude-opus-4-6",
@@ -216,10 +216,10 @@ describe("task model preset runtime", () => {
 
     applyModelPresetRuntime(task, aliasAgent!, { resolve });
 
-    expect(resolve).toHaveBeenCalledWith("claude-opus");
+    expect(resolve).toHaveBeenCalledWith("claude-sigma");
     expect(task).toMatchObject({
-      profileId: "roselin-opus",
-      modelPreset: "claude-opus",
+      profileId: "agent-q-opus",
+      modelPreset: "claude-sigma",
       model: "claude-opus-4-6",
       modelPresetBackend: "claude",
     });
@@ -248,47 +248,47 @@ describe("task model preset runtime", () => {
 
 describe("effective turn preset", () => {
   const claudeOpus: ModelPreset = {
-    id: "claude-opus",
+    id: "claude-sigma",
     label: "Claude - Opus",
     backend: "claude",
     model: "opus",
     trusted_execution: true,
   };
   const codex61: ModelPreset = {
-    id: "codex-6.1-sol",
-    label: "Codex - 6.1 Sol",
+    id: "codex-6.1-quebec",
+    label: "Codex - 6.1 Quebec",
     backend: "codex",
     model: "gpt-6.1-sol",
     trusted_execution: true,
   };
   const deepseek: ModelPreset = {
-    id: "deepseek-flash-4.1",
+    id: "deepseek-uniform-4.1",
     label: "DeepSeek - Flash 4.1",
     backend: "claude",
     model: "deepseek-v4.1-flash",
   };
   const presets: Record<string, ModelPreset> = {
-    "claude-opus": claudeOpus,
-    "codex-6.1-sol": codex61,
-    "deepseek-flash-4.1": deepseek,
+    "claude-sigma": claudeOpus,
+    "codex-6.1-quebec": codex61,
+    "deepseek-uniform-4.1": deepseek,
     "codex-sol": {
       id: "codex-sol",
-      label: "Codex - 5.6 Sol",
+      label: "Codex - 5.6 Quebec",
       backend: "codex",
       model: "gpt-5.6-sol",
     },
   };
   const catalog = { resolve: (id: string) => presets[id]! };
-  const seosoyoung: AgentProfile = {
+  const agentS: AgentProfile = {
     ...agent,
-    id: "seosoyoung",
-    name: "서소영",
+    id: "agent-s",
+    name: "새마음",
     backend: "claude",
-    default_preset: "claude-opus",
+    default_preset: "claude-sigma",
   };
 
   it("returns the same preset as the existing execution path for an explicit request", () => {
-    const request = { model: null, modelPreset: "codex-6.1-sol" };
+    const request = { model: null, modelPreset: "codex-6.1-quebec" };
 
     expect(resolveEffectiveTurnPreset({ request }, agent, catalog)).toEqual(
       resolveModelPresetSelection(request, agent, catalog),
@@ -296,29 +296,29 @@ describe("effective turn preset", () => {
   });
 
   it("uses the stored preset when the request omits a selection", () => {
-    const stored = { model: "gpt-6.1-sol", modelPreset: "codex-6.1-sol" };
+    const stored = { model: "gpt-6.1-sol", modelPreset: "codex-6.1-quebec" };
 
     expect(
       resolveEffectiveTurnPreset({ stored }, agent, catalog),
     ).toEqual(resolveModelPresetSelection(stored, agent, catalog));
   });
 
-  it("keeps the seosoyoung claude-opus default path when nothing is selected", () => {
+  it("keeps the agent-s claude-sigma default path when nothing is selected", () => {
     expect(
       resolveEffectiveTurnPreset(
         { request: { model: null, modelPreset: null }, stored: { model: null, modelPreset: null } },
-        seosoyoung,
+        agentS,
         catalog,
       )?.id,
-    ).toBe("claude-opus");
-    expect(resolveEffectiveTurnPreset({}, seosoyoung, catalog)?.id).toBe("claude-opus");
+    ).toBe("claude-sigma");
+    expect(resolveEffectiveTurnPreset({}, agentS, catalog)?.id).toBe("claude-sigma");
   });
 
   it("does not treat a stored raw model as a preset selection", () => {
     expect(
       resolveEffectiveTurnPreset(
         { stored: { model: "opus", modelPreset: null } },
-        seosoyoung,
+        agentS,
         catalog,
       ),
     ).toBeUndefined();
@@ -329,7 +329,7 @@ describe("effective turn preset", () => {
       resolveEffectiveTurnPreset(
         {
           request: { model: "raw-model", modelPreset: null },
-          stored: { model: "gpt-6.1-sol", modelPreset: "codex-6.1-sol" },
+          stored: { model: "gpt-6.1-sol", modelPreset: "codex-6.1-quebec" },
         },
         agent,
         catalog,
@@ -375,13 +375,13 @@ describe("effective turn preset", () => {
     ).toBeUndefined();
   });
 
-  it("judges the seosoyoung default claude-opus path full", async () => {
+  it("judges the agent-s default claude-sigma path full", async () => {
     const preset = resolveEffectiveTurnPreset(
       {
         request: { model: null, modelPreset: null },
         stored: { model: null, modelPreset: null },
       },
-      seosoyoung,
+      agentS,
       catalog,
     );
 
@@ -409,7 +409,7 @@ describe("effective turn preset", () => {
     expect(decision).toMatchObject({
       tier: "full",
       reason: "trusted",
-      presetId: "claude-opus",
+      presetId: "claude-sigma",
     });
   });
 });

@@ -181,7 +181,7 @@ function makeTaskManagerDeps(persistence: ReturnType<typeof makeEventPersistence
     broadcaster,
     db,
     manager: new TaskManager(
-      "eiaserinnys",
+      "node-m",
       db,
       broadcaster as never,
       silentLogger,

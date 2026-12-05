@@ -26,8 +26,8 @@ describe("cluster MCP contract availability", () => {
 });
 
 const context: McpRequestContext = { callerSessionId: "caller" };
-const create = { name: "새 작업", prompt: "수행", timezone: "Asia/Seoul", schedule_expressions: ["0 9 * * *"], idempotency_key: "create-key", node_id: "node-a", agent_id: "roselin", model_preset: null, folder_id: "allowed-folder" };
-const remote = { node_id: "node-a", agent_id: "roselin", model_preset: "sol", prompt: "수행" };
+const create = { name: "새 작업", prompt: "수행", timezone: "Asia/Seoul", schedule_expressions: ["0 9 * * *"], idempotency_key: "create-key", node_id: "node-a", agent_id: "agent-q", model_preset: null, folder_id: "allowed-folder" };
+const remote = { node_id: "node-a", agent_id: "agent-q", model_preset: "sol", prompt: "수행" };
 type Case = readonly [label: string, name: string, args: Record<string, unknown>, context?: McpRequestContext, fails?: boolean, offline?: boolean];
 const cases: Case[] = [
   ["list recurring", "list_recurring_jobs", {}],
@@ -104,7 +104,7 @@ describe("cluster MCP roundtrip", () => {
   it("creates a session with the source session's folder through the HTTP route", async () => {
     fixture.seed();
     const response = await fixture.app.inject({ method: "POST", url: "/api/sessions", headers: { authorization: "Bearer service-token" }, payload: {
-      nodeId: "node-a", profile: "roselin", prompt: "수행", sourceSessionId: "caller",
+      nodeId: "node-a", profile: "agent-q", prompt: "수행", sourceSessionId: "caller",
     } });
     expect(response.statusCode, response.body).toBe(201);
     expect(fixture.sent[0]).toMatchObject({ type: "create_session", folderId: "inherited-folder" });

@@ -33,7 +33,7 @@ const cases = [
   ["list_folder_operations", { folder_id: folderId }],
   ["create_folder", { name: "문맥", idempotency_key: "tool-context", initial_context: {
     guidance: "지시", atom_references: [{ instance: "atom", node_id: "reference", node_title: "제목", depth: 1, titles_only: false }],
-    session_defaults: { agent_id: "roselin", node_id: "test-node", model_preset: "sol" },
+    session_defaults: { agent_id: "agent-q", node_id: "test-node", model_preset: "sol" },
   } }],
   ["rename_folder", { ...mutation, name: "충돌", expected_version: 999 }],
   ["get_folder", { folder_id: "missing" }],

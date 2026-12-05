@@ -12,7 +12,7 @@ import {
   type ExecutionSecurityPolicyPorts,
 } from "../../src/security/session_execution_policy.js";
 
-const TRUSTED = new Set(["claude-opus", "codex-6.1-sol", "claude-fable"]);
+const TRUSTED = new Set(["claude-sigma", "codex-6.1-quebec", "claude-mike"]);
 
 function row(
   overrides: Partial<SessionExecutionChainRow> & { session_id: string },
@@ -60,13 +60,13 @@ describe("session execution policy", () => {
     const ports = makePorts();
 
     await expect(
-      resolveExecutionSecurityDecision("s1", "claude-opus", ports),
+      resolveExecutionSecurityDecision("s1", "claude-sigma", ports),
     ).resolves.toEqual({
       sessionId: "s1",
       tier: "full",
       policyVersion: 1,
       reason: "trusted",
-      presetId: "claude-opus",
+      presetId: "claude-sigma",
     });
     expect(ports.readSession).toHaveBeenCalledTimes(1);
     expect(ports.readSession).toHaveBeenCalledWith("s1");
@@ -76,11 +76,11 @@ describe("session execution policy", () => {
     const ports = makePorts();
 
     await expect(
-      resolveExecutionSecurityDecision("s1", "deepseek-flash-4.1", ports),
+      resolveExecutionSecurityDecision("s1", "deepseek-uniform-4.1", ports),
     ).resolves.toMatchObject({
       tier: "restricted",
       reason: "untrusted-preset",
-      presetId: "deepseek-flash-4.1",
+      presetId: "deepseek-uniform-4.1",
     });
   });
 
@@ -88,11 +88,11 @@ describe("session execution policy", () => {
     const ports = makePorts();
 
     await expect(
-      resolveExecutionSecurityDecision("s1", "claude-sonnet", ports),
+      resolveExecutionSecurityDecision("s1", "claude-tango", ports),
     ).resolves.toMatchObject({
       tier: "restricted",
       reason: "untrusted-preset",
-      presetId: "claude-sonnet",
+      presetId: "claude-tango",
     });
   });
 
@@ -112,16 +112,16 @@ describe("session execution policy", () => {
     const ports = makePorts({
       readSession: vi.fn(async () => chain(
         row({ session_id: "s1", caller_session_id: "caller" }),
-        [row({ session_id: "caller", model_preset: "deepseek-flash-4.1" })],
+        [row({ session_id: "caller", model_preset: "deepseek-uniform-4.1" })],
       )),
     });
 
     await expect(
-      resolveExecutionSecurityDecision("s1", "claude-opus", ports),
+      resolveExecutionSecurityDecision("s1", "claude-sigma", ports),
     ).resolves.toMatchObject({
       tier: "restricted",
       reason: "inherited",
-      presetId: "claude-opus",
+      presetId: "claude-sigma",
     });
   });
 
@@ -129,13 +129,13 @@ describe("session execution policy", () => {
     const ports = makePorts({
       readSession: vi.fn(async () => chain(
         row({ session_id: "s1", caller_session_id: "caller" }),
-        [row({ session_id: "caller", model_preset: "codex-6.1-sol", caller_session_id: "root" }),
-          row({ session_id: "root", model_preset: "claude-fable" })],
+        [row({ session_id: "caller", model_preset: "codex-6.1-quebec", caller_session_id: "root" }),
+          row({ session_id: "root", model_preset: "claude-mike" })],
       )),
     });
 
     await expect(
-      resolveExecutionSecurityDecision("s1", "claude-opus", ports),
+      resolveExecutionSecurityDecision("s1", "claude-sigma", ports),
     ).resolves.toMatchObject({ tier: "full", reason: "trusted" });
     expect(ports.readSession).toHaveBeenCalledTimes(1);
   });
@@ -144,29 +144,29 @@ describe("session execution policy", () => {
     const ports = makePorts({
       readSession: vi.fn(async () => chain(
         row({ session_id: "s1", caller_session_id: "caller" }),
-        [row({ session_id: "caller", agent_id: "seosoyoung" })],
+        [row({ session_id: "caller", agent_id: "agent-s" })],
       )),
       readNodePreset: vi.fn((agentId: string | null) =>
-        agentId === "seosoyoung" ? "claude-opus" : null),
+        agentId === "agent-s" ? "claude-sigma" : null),
     });
 
     await expect(
-      resolveExecutionSecurityDecision("s1", "claude-opus", ports),
+      resolveExecutionSecurityDecision("s1", "claude-sigma", ports),
     ).resolves.toMatchObject({ tier: "full", reason: "trusted" });
-    expect(ports.readNodePreset).toHaveBeenCalledWith("seosoyoung");
+    expect(ports.readNodePreset).toHaveBeenCalledWith("agent-s");
   });
 
   it("restricts a raw-model-only caller", async () => {
     const ports = makePorts({
       readSession: vi.fn(async () => chain(
         row({ session_id: "s1", caller_session_id: "caller" }),
-        [row({ session_id: "caller", model: "opus", agent_id: "seosoyoung" })],
+        [row({ session_id: "caller", model: "opus", agent_id: "agent-s" })],
       )),
-      readNodePreset: vi.fn(() => "claude-opus"),
+      readNodePreset: vi.fn(() => "claude-sigma"),
     });
 
     await expect(
-      resolveExecutionSecurityDecision("s1", "claude-opus", ports),
+      resolveExecutionSecurityDecision("s1", "claude-sigma", ports),
     ).resolves.toMatchObject({ tier: "restricted", reason: "inherited" });
     expect(ports.readNodePreset).not.toHaveBeenCalled();
   });
@@ -179,7 +179,7 @@ describe("session execution policy", () => {
     });
 
     await expect(
-      resolveExecutionSecurityDecision("s1", "claude-opus", ports),
+      resolveExecutionSecurityDecision("s1", "claude-sigma", ports),
     ).resolves.toMatchObject({ tier: "restricted", reason: "unresolved-ancestry" });
   });
 
@@ -187,12 +187,12 @@ describe("session execution policy", () => {
     const ports = makePorts({
       readSession: vi.fn(async () => chain(
         row({ session_id: "s1", caller_session_id: "a" }),
-        [row({ session_id: "a", caller_session_id: "a", model_preset: "claude-opus" })],
+        [row({ session_id: "a", caller_session_id: "a", model_preset: "claude-sigma" })],
       )),
     });
 
     await expect(
-      resolveExecutionSecurityDecision("s1", "claude-opus", ports),
+      resolveExecutionSecurityDecision("s1", "claude-sigma", ports),
     ).resolves.toMatchObject({ tier: "restricted", reason: "unresolved-ancestry" });
   });
 
@@ -200,12 +200,12 @@ describe("session execution policy", () => {
     const ports = makePorts({
       readSession: vi.fn(async () => chain(
         row({ session_id: "s1", caller_session_id: "a" }),
-        [row({ session_id: "a", caller_session_id: "b", model_preset: "claude-opus" })],
+        [row({ session_id: "a", caller_session_id: "b", model_preset: "claude-sigma" })],
       )),
     });
 
     await expect(
-      resolveExecutionSecurityDecision("s1", "claude-opus", ports),
+      resolveExecutionSecurityDecision("s1", "claude-sigma", ports),
     ).resolves.toMatchObject({ tier: "restricted", reason: "unresolved-ancestry" });
   });
 
@@ -218,7 +218,7 @@ describe("session execution policy", () => {
     });
 
     await expect(
-      resolveExecutionSecurityDecision("s1", "claude-opus", ports),
+      resolveExecutionSecurityDecision("s1", "claude-sigma", ports),
     ).rejects.toMatchObject({
       name: "IsolationPolicyUnavailableError",
       code: ISOLATION_POLICY_UNAVAILABLE,
@@ -231,13 +231,13 @@ describe("session execution policy", () => {
     const ports = makePorts({ platform: "win32" });
 
     await expect(
-      resolveExecutionSecurityDecision("s1", "deepseek-flash-4.1", ports),
+      resolveExecutionSecurityDecision("s1", "deepseek-uniform-4.1", ports),
     ).resolves.toEqual({
       sessionId: "s1",
       tier: "full",
       policyVersion: 1,
       reason: "windows",
-      presetId: "deepseek-flash-4.1",
+      presetId: "deepseek-uniform-4.1",
     });
     expect(ports.readSession).not.toHaveBeenCalled();
   });
@@ -247,16 +247,16 @@ describe("session execution policy", () => {
       readSession: vi.fn(async () => chain(
         row({ session_id: "s1", caller_session_id: "a" }),
         [
-          row({ session_id: "a", caller_session_id: "b", model_preset: "codex-6.1-sol" }),
-          row({ session_id: "b", model_preset: "codex-6.1-sol" }),
+          row({ session_id: "a", caller_session_id: "b", model_preset: "codex-6.1-quebec" }),
+          row({ session_id: "b", model_preset: "codex-6.1-quebec" }),
         ],
       )),
     });
 
-    await resolveExecutionSecurityDecision("s1", "claude-opus", ports);
+    await resolveExecutionSecurityDecision("s1", "claude-sigma", ports);
 
     expect(
-      ports.isTrustedPreset.mock.calls.filter(([id]) => id === "codex-6.1-sol"),
+      ports.isTrustedPreset.mock.calls.filter(([id]) => id === "codex-6.1-quebec"),
     ).toHaveLength(1);
   });
 
@@ -266,7 +266,7 @@ describe("session execution policy", () => {
     });
 
     await expect(
-      resolveExecutionSecurityDecision("s1", "claude-opus", ports),
+      resolveExecutionSecurityDecision("s1", "claude-sigma", ports),
     ).resolves.toMatchObject({
       tier: "restricted",
       reason: "unresolved-ancestry",
@@ -290,7 +290,7 @@ describe("session execution policy", () => {
     });
     const ports = makePorts({ readSession: vi.fn(async () => { throw hostTimeout; }) });
 
-    const failure = await resolveExecutionSecurityDecision("s1", "claude-opus", ports)
+    const failure = await resolveExecutionSecurityDecision("s1", "claude-sigma", ports)
       .catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(IsolationPolicyUnavailableError);

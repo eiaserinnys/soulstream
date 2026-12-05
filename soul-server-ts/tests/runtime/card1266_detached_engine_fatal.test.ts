@@ -143,7 +143,7 @@ describe("card #1266 U4 (stuck session 16): an engine that dies with no turn in 
   });
 
   it("ends an adopted execution that has no foreground as an error, with one termination event", async () => {
-    const agent = { id: "claude-roselin", name: "Roselin", backend: "claude", workspace_dir: "/tmp/claude-roselin" } as AgentProfile;
+    const agent = { id: "claude-agent-q", name: "Rowan", backend: "claude", workspace_dir: "/tmp/claude-agent-q" } as AgentProfile;
     const never = new Promise<never>(() => undefined);
     async function* silentFrames() { await never; }
     const dispatcher = {
@@ -163,7 +163,7 @@ describe("card #1266 U4 (stuck session 16): an engine that dies with no turn in 
     };
     const factory = (() => { throw new Error("unused"); }) as unknown as RunnerProcessRuntimeFactory;
     factory.recover = vi.fn(() => ({
-      engine: { backendId: "claude", workspaceDir: "/tmp/claude-roselin" } as never,
+      engine: { backendId: "claude", workspaceDir: "/tmp/claude-agent-q" } as never,
       dispatcher: dispatcher as never,
       eventPersistence: "runner" as const,
     }));

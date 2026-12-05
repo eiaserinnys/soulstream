@@ -656,7 +656,7 @@ describe("EventPersistence durable ingress", () => {
       type: "generation_started",
       generation: 2,
       reason: "weekly_headroom",
-      previous: { model_preset: "claude-opus", backend: "claude" },
+      previous: { model_preset: "claude-sigma", backend: "claude" },
       current: {
         model_preset: "codex-sol",
         backend: "codex",

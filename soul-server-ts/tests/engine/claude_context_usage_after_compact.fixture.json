@@ -1688,7 +1688,7 @@
     "model": "claude-sonnet-5-5",
     "memoryFiles": [
       {
-        "path": "/home/eias/workspace/CLAUDE.md",
+        "path": "/home/user/workspace/CLAUDE.md",
         "type": "Project",
         "tokens": 887
       }
@@ -3602,7 +3602,7 @@
     "model": "claude-sonnet-5-5",
     "memoryFiles": [
       {
-        "path": "/home/eias/workspace/CLAUDE.md",
+        "path": "/home/user/workspace/CLAUDE.md",
         "type": "Project",
         "tokens": 887
       }

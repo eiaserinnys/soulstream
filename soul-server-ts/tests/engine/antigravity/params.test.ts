@@ -4,8 +4,8 @@ import { antigravityEnvironment } from "../../../src/engine/antigravity_env.js";
 
 describe("Antigravity launch inputs", () => {
   it("uses one model and separated effort, explicit log, no timeout or positional user text", () => {
-    const args = antigravityArguments({ prompt: "비밀", model: "gemini-3.8-flash", reasoningEffort: "low" }, "/state/agy.log", { name: "soulstream-test" });
-    expect(args).toEqual(["--output-format", "stream-json", "--input-format", "stream-json", "--dangerously-skip-permissions", "--log-file", "/state/agy.log", "--model", "gemini-3.8-flash", "--effort", "low", "--agent", "soulstream-test"]);
+    const args = antigravityArguments({ prompt: "비밀", model: "gemini-3.8-uniform", reasoningEffort: "low" }, "/state/agy.log", { name: "soulstream-test" });
+    expect(args).toEqual(["--output-format", "stream-json", "--input-format", "stream-json", "--dangerously-skip-permissions", "--log-file", "/state/agy.log", "--model", "gemini-3.8-uniform", "--effort", "low", "--agent", "soulstream-test"]);
     expect(antigravityUserMessage("한글\n둘째 줄")).toBe('{"event":"user","message":{"content":"한글\\n둘째 줄"}}\n');
   });
   it("resumes using the native ID without an agent definition", () => {

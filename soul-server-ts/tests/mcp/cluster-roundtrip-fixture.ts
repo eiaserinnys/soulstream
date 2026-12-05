@@ -21,7 +21,7 @@ import { createLiveDashboardAccessProvider } from "../../../orch-server-ts/src/r
 import { createLiveAuthenticatedUserResolvers } from "../../../orch-server-ts/src/runtime/live_authenticated_user_resolver.js";
 import type { McpRuntime } from "../../src/mcp/runtime.js";
 
-export const policy = { enabled: false, candidates: [{ agentId: "roselin", nodeId: "node-a", modelPreset: "sol", minimumRemainingPercent: 15 }],
+export const policy = { enabled: false, candidates: [{ agentId: "agent-q", nodeId: "node-a", modelPreset: "sol", minimumRemainingPercent: 15 }],
   usageMaxAgeMs: 300000 as const, sessionFolderId: null, systemFolderParentId: null };
 const now = "2026-10-02T00:00:00.000Z";
 const callerEmail = (id: string) => id === "limited" ? "limited@example.com" : id === "no-email" || id === "missing-session" ? undefined : "owner@example.com";
@@ -62,7 +62,7 @@ function recurringFixture() {
     sequence = 0; jobs.clear(); runs.clear(); validateTarget.mockClear(); changeWarn.mockClear();
     const job: RecurringJob = { jobId: "job-1", ownerEmail: "owner@example.com", executionCaller: { source: "agent", email: "owner@example.com" },
       name: "정기 작업", prompt: "확인", timezone: "Asia/Seoul", scheduleKind: "recurring", runAt: null, scheduleExpressions: ["0 9 * * *"],
-      nodeId: "node-a", agentId: "roselin", modelPreset: null, modelPresetFallbacks: [], folderId: "allowed-folder", enabled: true, archivedAt: null,
+      nodeId: "node-a", agentId: "agent-q", modelPreset: null, modelPresetFallbacks: [], folderId: "allowed-folder", enabled: true, archivedAt: null,
       lateRunWindowSeconds: 1800, nextRunAt: "2026-10-03T00:00:00.000Z", version: 1, createdIdempotencyKey: "seed", createdBy: "caller", updatedBy: "caller", createdAt: now, updatedAt: now };
     jobs.set(job.jobId, job);
     const otherJob = { ...job, jobId: "job-other", ownerEmail: "other@example.com",
@@ -80,8 +80,8 @@ function recurringFixture() {
 export async function createClusterRoundtripFixture() {
   const registry = new InMemoryNodeRegistry({ nowMs: () => Date.parse(now), requestIdGenerator: ({ commandType }) => `fixed-${commandType}` });
   const registration = { type: "node_register" as const, node_id: "node-a", host: "127.0.0.1", port: 4105,
-    agents: [{ id: "roselin", name: "로젤린", backend: "codex", default_preset: "sol" }], supported_backends: ["codex"],
-    capabilities: { reflect_brief: true }, model_presets: [{ id: "sol", label: "Sol", backend: "codex", available: true }] };
+    agents: [{ id: "agent-q", name: "라온빈", backend: "codex", default_preset: "sol" }], supported_backends: ["codex"],
+    capabilities: { reflect_brief: true }, model_presets: [{ id: "sol", label: "Quebec", backend: "codex", available: true }] };
   const connectionId = registry.registerNode(registration).node.connectionId;
   registry.receiveNodeMessage("node-a", { type: "runner_inventory", running_session_ids: [] });
   const sent: Record<string, unknown>[] = [];
@@ -155,8 +155,8 @@ export async function createClusterRoundtripFixture() {
   registerMcpHostRoutes(app, executionOptions);
   const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
   const runtime = { nodeId: "worker-node", orch: { baseUrl, headers: { authorization: "Bearer service-token" } }, logger: app.log,
-    taskManager: { getTask: (id: string) => ({ profileId: "roselin", callerInfo: { email: callerEmail(id) } }) },
-    agentRegistry: { get: () => ({ id: "roselin", name: "로젤린", portrait_path: "portrait.png" }) },
+    taskManager: { getTask: (id: string) => ({ profileId: "agent-q", callerInfo: { email: callerEmail(id) } }) },
+    agentRegistry: { get: () => ({ id: "agent-q", name: "라온빈", portrait_path: "portrait.png" }) },
     db: { getSession: readSession } } as unknown as McpRuntime;
   const seed = (missingTransport = false) => {
     recurring.seed(); settings = { key: "card_orchestration", policy, version: 1, updatedAt: now, updatedBy: "owner@example.com" };

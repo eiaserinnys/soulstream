@@ -115,7 +115,7 @@ describe("card #1266 U5c combined sweep (lengths 2 and 1)", () => {
 
 describe("card #1266 U5c product against the hand model", () => {
   it("reproduces the model numbers of the third proposal", () => {
-    // R/fable_r3_results.jsonl 12줄과 14줄(셋째 판의 안, 길이 2와 1)이다.
+    // R/mike_r3_results.jsonl 12줄과 14줄(셋째 판의 안, 길이 2와 1)이다.
     const product = sweep(PRODUCT);
     expect(product.configs).toBe(108_500);
     expect(counts(product)).toMatchObject({

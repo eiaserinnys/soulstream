@@ -32,8 +32,8 @@ const SESSION_ID = "892c0435-7e36-453a-98e3-6adf54c26535";
 const OLD_NATIVE_ID = "8583c0ee-cf1c-483c-a06b-9840d790d484";
 
 const AGENT: AgentProfile = {
-  id: "seosoyoung-lite",
-  name: "Seosoyoung Lite",
+  id: "agent-s-lite",
+  name: "Sam Lite",
   backend: "claude",
   workspace_dir: "/tmp/persistent-generation-flow",
 };
@@ -65,7 +65,7 @@ function productionSessionRow(): SessionRow {
             reason: "manual",
             requested_at: "2026-10-05T13:51:56.916Z",
             applying_from: null,
-            target_model_preset: "claude-opus",
+            target_model_preset: "claude-sigma",
             target_reasoning_effort: "xhigh",
           },
           first_call: null,
@@ -78,7 +78,7 @@ function productionSessionRow(): SessionRow {
     was_running_at_shutdown: false,
     last_event_id: 65,
     last_read_event_id: 0,
-    node_id: "eiaserinnys",
+    node_id: "node-m",
     created_at: new Date("2026-10-05T12:18:01.309Z"),
     updated_at: new Date("2026-10-05T12:21:09.517Z"),
     agent_id: AGENT.id,
@@ -90,7 +90,7 @@ function productionSessionRow(): SessionRow {
     review_required: false,
     review_state: "acknowledged",
     predecessor_session_id: null,
-    model_preset: "claude-opus",
+    model_preset: "claude-sigma",
     model: "opus",
     termination_event_id: 64,
     last_assistant_text: "done",
@@ -266,7 +266,7 @@ function makeFixture(
   const runnerProcessFactory = runnerProcessFactorySpy as unknown as RunnerProcessRuntimeFactory;
 
   const taskManager = new TaskManager(
-    "eiaserinnys",
+    "node-m",
     db,
     broadcaster,
     logger,
@@ -410,13 +410,13 @@ describe("persistent generation rollover through the production resume path", ()
       {
         agentSessionId: SESSION_ID,
         text: "continue",
-        user: "seosoyoung",
+        user: "agent-s",
         source: "user_message",
         deliveryId,
         deliveryIntent: "human_live_steer",
         completionId: `message:${deliveryId}`,
         relationKey: `user_message:${SESSION_ID}:${deliveryId}`,
-        callerInfo: { source: "agent", agent_id: "seosoyoung" },
+        callerInfo: { source: "agent", agent_id: "agent-s" },
       },
       fixture.onResume,
     );
@@ -494,7 +494,7 @@ describe("persistent generation rollover through the production resume path", ()
     expect(task.persistentGeneration?.bootstrap).toMatchObject({ status: "complete", sourceCompleteEventId: 1001 });
     expect(task.metadata).toContainEqual({
       type: "persistent_generation_growth",
-      value: { presets: { "claude-opus": { model: "opus", tokens: 90000, samples: 32, last_event_id: 1001 } } },
+      value: { presets: { "claude-sigma": { model: "opus", tokens: 90000, samples: 32, last_event_id: 1001 } } },
     });
   });
 });
@@ -507,10 +507,10 @@ async function resume(
 ) {
   const deliveryId = crypto.randomUUID();
   await fixture.taskManager.addIntervention({
-    agentSessionId: SESSION_ID, text, user: "seosoyoung", source: "user_message",
+    agentSessionId: SESSION_ID, text, user: "agent-s", source: "user_message",
     deliveryId, deliveryIntent: "human_live_steer", completionId: `message:${deliveryId}`,
     relationKey: `user_message:${SESSION_ID}:${deliveryId}`,
-    callerInfo: { source: "agent", agent_id: "seosoyoung" },
+    callerInfo: { source: "agent", agent_id: "agent-s" },
   }, onResume);
   const task = fixture.taskManager.getTask(SESSION_ID)!;
   if (waitForExecution) await task.executionPromise;
@@ -540,7 +540,7 @@ function retainRunnerForPreset(
     pending: {
       ...generation.pending!,
       applyingFrom: options.applyingFrom,
-      previousModelPreset: "claude-opus",
+      previousModelPreset: "claude-sigma",
       previousBackend: "claude",
       targetModelPreset: options.modelPreset,
       targetReasoningEffort: options.reasoningEffort,
@@ -749,7 +749,7 @@ describe("retained runner backend selection after persistent rollover", () => {
     const start = startWithRetainedRunner(fixture, {
       nativeSessionId: OLD_NATIVE_ID,
       applyingFrom: OLD_NATIVE_ID,
-      modelPreset: "claude-opus",
+      modelPreset: "claude-sigma",
       backend: "claude",
       reasoningEffort: "xhigh",
     });
@@ -841,11 +841,11 @@ describe("persistent generation recovery after a rejected first turn", () => {
     // Stored shape of bad1b464: the backend rotated before the failed turn,
     // but generation completion was missed and a later setting request merged.
     task.codexThreadId = "native-new";
-    task.modelPreset = "claude-sonnet";
+    task.modelPreset = "claude-tango";
     task.reasoningEffort = "medium";
     task.persistentGeneration!.pending = {
       ...task.persistentGeneration!.pending!, reason: "model change",
-      targetModelPreset: "codex-6.1-sol", targetReasoningEffort: "high",
+      targetModelPreset: "codex-6.1-quebec", targetReasoningEffort: "high",
       resetContext: true, keepInstructions: false,
     };
     fixture.runnerFailure.error = undefined;
@@ -858,7 +858,7 @@ describe("persistent generation recovery after a rejected first turn", () => {
         && (call[1].value as { pending?: { number: number } }).pending?.number === 3);
     expect(reconciled?.[1]).toMatchObject({ value: {
       number: 2, backend_session_id: "native-new", pending: {
-        number: 3, reason: "model change", target_model_preset: "codex-6.1-sol",
+        number: 3, reason: "model change", target_model_preset: "codex-6.1-quebec",
         target_reasoning_effort: "high", applying_from: null,
         reset_context: true, keep_instructions: false,
       },
@@ -869,7 +869,7 @@ describe("persistent generation recovery after a rejected first turn", () => {
     expect(reconciled?.[2]).toMatchObject({ replaceExistingType: "persistent_generation", waitForAck: true });
     expect(fixture.executed[1]).toMatchObject({ backendSessionRolloverFrom: "native-new", reasoningEffort: "high" });
     expect(fixture.sessionMutations.setModelSelection).toHaveBeenLastCalledWith(
-      SESSION_ID, expect.objectContaining({ modelPreset: "codex-6.1-sol", reasoningEffort: "high" }), expect.any(String));
+      SESSION_ID, expect.objectContaining({ modelPreset: "codex-6.1-quebec", reasoningEffort: "high" }), expect.any(String));
     expect(task.persistentGeneration?.number).toBe(3);
   });
 });

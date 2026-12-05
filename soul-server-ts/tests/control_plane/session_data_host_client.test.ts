@@ -568,16 +568,16 @@ describe("SessionDataHostClient", () => {
       root: {
         session_id: "session-a",
         caller_session_id: "session-b",
-        model_preset: "deepseek-flash-4.1",
+        model_preset: "deepseek-uniform-4.1",
         model: null,
-        agent_id: "roselin",
+        agent_id: "agent-q",
       },
       ancestors: [{
         session_id: "session-b",
         caller_session_id: null,
         model_preset: null,
         model: null,
-        agent_id: "seosoyoung",
+        agent_id: "agent-s",
       }],
     }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
@@ -588,7 +588,7 @@ describe("SessionDataHostClient", () => {
 
     const chain = await client.getSessionCallerChain("session-a");
 
-    expect(chain.root?.model_preset).toBe("deepseek-flash-4.1");
+    expect(chain.root?.model_preset).toBe("deepseek-uniform-4.1");
     expect(chain.ancestors).toHaveLength(1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]![0])).toContain("/caller_chain");

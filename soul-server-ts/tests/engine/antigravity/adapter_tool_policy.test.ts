@@ -4,7 +4,7 @@ import pino from "pino";
 import { describe, expect, it } from "vitest";
 import { AntigravityEngineAdapter } from "../../../src/engine/antigravity/adapter.js";
 import { makeTempDirSync } from "../../helpers/temp_dir.js";
-import { UTONIUM_ALLOWED, UTONIUM_DENIED } from "./utonium_policy_fixture.js";
+import { AGENT_U_ALLOWED, AGENT_U_DENIED } from "./agent_u_policy_fixture.js";
 
 function fixture(options: Partial<ConstructorParameters<typeof AntigravityEngineAdapter>[0]> = {}) {
   const directory = makeTempDirSync("agy-policy-adapter-");
@@ -19,7 +19,7 @@ console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:'�
   const agents = join(workspace, ".claude", "agents");
   mkdirSync(agents, { recursive: true });
   writeFileSync(join(agents, "eye.md"), "---\nname: eye\ndescription: 관찰과 검증\ntools: Read, Grep, Glob, Bash\n---\n눈의 본문입니다.\n");
-  const engine = new AntigravityEngineAdapter({ workspaceDir: workspace, agentId: "utonium", sessionDirectory: join(directory, "state"),
+  const engine = new AntigravityEngineAdapter({ workspaceDir: workspace, agentId: "agent-u", sessionDirectory: join(directory, "state"),
     executablePath: executable, processEnv: process.env, profileWorkspaceDir: workspace, ...options }, pino({ level: "silent" }));
   return { directory, engine, overlay: join(directory, "state", "antigravity-workspace") };
 }
@@ -49,7 +49,7 @@ describe("Antigravity workspace policy lifecycle", () => {
     } finally { await engine.close(); }
   });
   it("preserves instructions and refreshes the restricted policy on resume", async () => {
-    const { engine, overlay } = fixture({ allowedTools: UTONIUM_ALLOWED, disallowedTools: UTONIUM_DENIED, claudePermissionMode: "dontAsk" });
+    const { engine, overlay } = fixture({ allowedTools: AGENT_U_ALLOWED, disallowedTools: AGENT_U_DENIED, claudePermissionMode: "dontAsk" });
     try {
       expect((await collect(engine, input)).find(event => event.type === "complete")).toBeDefined();
       const instructions = readFileSync(join(overlay, "instructions", "chunk-000000.txt"), "utf8");

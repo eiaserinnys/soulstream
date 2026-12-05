@@ -59,7 +59,7 @@ describe("UpstreamAdapter initial reconciliation retry", () => {
     expect(orch.sockets).toHaveLength(1);
     expect(orch.receivedMessages.some(isRunnerInventory)).toBe(false);
     expect(logError).toHaveBeenCalledWith(
-      expect.objectContaining({ attempts: 5, nodeId: "eias-shopping-ts" }),
+      expect.objectContaining({ attempts: 5, nodeId: "node-l-ts" }),
       "initial runner inventory retry limit exhausted",
     );
     await adapter.shutdown();
@@ -86,7 +86,7 @@ function createAdapter(
   return new UpstreamAdapter(
     {
       url: orch.url,
-      nodeId: "eias-shopping-ts",
+      nodeId: "node-l-ts",
       host: "127.0.0.1",
       port: 4205,
       authBearerToken: "",

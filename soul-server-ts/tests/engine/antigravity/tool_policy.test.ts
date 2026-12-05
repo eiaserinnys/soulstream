@@ -4,17 +4,17 @@ import {
   computeAntigravityToolPolicy,
 } from "../../../src/engine/antigravity/tool_policy.js";
 import {
-  UTONIUM_ALLOWED,
-  UTONIUM_DENIED,
-  UTONIUM_SEAL_SCRIPTS,
-} from "./utonium_policy_fixture.js";
+  AGENT_U_ALLOWED,
+  AGENT_U_DENIED,
+  AGENT_U_SEAL_SCRIPTS,
+} from "./agent_u_policy_fixture.js";
 
 describe("Antigravity restricted tool policy", () => {
-  it("computes utonium's definition tools from the allow and deny lists", () => {
+  it("computes agent-u's definition tools from the allow and deny lists", () => {
     const policy = computeAntigravityToolPolicy({
-      allowedTools: UTONIUM_ALLOWED,
-      disallowedTools: UTONIUM_DENIED,
-      agentId: "utonium",
+      allowedTools: AGENT_U_ALLOWED,
+      disallowedTools: AGENT_U_DENIED,
+      agentId: "agent-u",
     });
 
     expect(policy.definitionTools).toEqual([
@@ -36,28 +36,28 @@ describe("Antigravity restricted tool policy", () => {
 
   it("carries path, command, and MCP rules into the gate policy", () => {
     const policy = computeAntigravityToolPolicy({
-      allowedTools: UTONIUM_ALLOWED,
-      disallowedTools: UTONIUM_DENIED,
-      agentId: "utonium",
+      allowedTools: AGENT_U_ALLOWED,
+      disallowedTools: AGENT_U_DENIED,
+      agentId: "agent-u",
     });
 
     expect(policy.gate.write).toEqual({
       all: false,
-      paths: [{ path: "/home/eias/workspace/.local/tmp", subtree: true }],
+      paths: [{ path: "/home/user/workspace/.local/tmp", subtree: true }],
     });
     expect(policy.gate.edit).toEqual({
       all: false,
-      paths: [{ path: "/home/eias/workspace/.local/tmp", subtree: true }],
+      paths: [{ path: "/home/user/workspace/.local/tmp", subtree: true }],
     });
     expect(policy.gate.command).toEqual({
       all: false,
       exact: [],
       prefixes: [
-        `python3 ${UTONIUM_SEAL_SCRIPTS}/seal.py spec`,
-        `python3 ${UTONIUM_SEAL_SCRIPTS}/haniel_approve.py`,
+        `python3 ${AGENT_U_SEAL_SCRIPTS}/seal.py spec`,
+        `python3 ${AGENT_U_SEAL_SCRIPTS}/haniel_approve.py`,
       ],
     });
-    expect(policy.gate.mcp.gatewayServer).toBe("profile-utonium");
+    expect(policy.gate.mcp.gatewayServer).toBe("profile-agent-u");
     expect(policy.gate.mcp.toolSeparator).toBe("__");
     expect(policy.gate.mcp.allow).toEqual([
       "mcp__soulstream__get_card",

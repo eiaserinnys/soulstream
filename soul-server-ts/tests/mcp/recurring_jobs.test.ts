@@ -190,11 +190,11 @@ function runtime(): McpRuntime {
     taskManager: {
       getTask(sessionId: string) {
         return sessionId === "caller-session"
-          ? { profileId: "roselin", callerInfo: { email: "owner@example.com" } }
+          ? { profileId: "agent-q", callerInfo: { email: "owner@example.com" } }
           : undefined;
       },
     },
-    agentRegistry: { get: () => ({ id: "roselin", name: "Roselin" }) },
+    agentRegistry: { get: () => ({ id: "agent-q", name: "Rowan" }) },
     logger: { warn: vi.fn() },
     orch: { baseUrl: "http://orch.test", headers: { authorization: "Bearer token" } },
   } as unknown as McpRuntime;
@@ -208,7 +208,7 @@ function createInput() {
     timezone: "Asia/Seoul",
     schedule_expressions: ["0 9,12 * * 1-5"],
     node_id: "node-a",
-    agent_id: "roselin",
+    agent_id: "agent-q",
     model_preset: null,
     folder_id: "folder-a",
     enabled: false,

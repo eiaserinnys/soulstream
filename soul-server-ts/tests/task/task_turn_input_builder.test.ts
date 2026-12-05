@@ -422,7 +422,7 @@ describe("TaskTurnInputBuilder", () => {
         user: "u",
         deliveryId: "delivery-generation-1",
         runnerInterventionId: "runner-intervention-1",
-        callerInfo: { source: "browser", display_name: "서소영" },
+        callerInfo: { source: "browser", display_name: "새마음" },
         context: [
           { key: "assigned_cards", label: "stale", content: "stale assigned cards" },
           { key: "delivery_context", label: "Delivery", content: "delivery facts" },
@@ -940,13 +940,13 @@ describe("TaskTurnInputBuilder", () => {
   it("does not duplicate the user_message already persisted when auto-resume was accepted", async () => {
     const callerInfo = {
       source: "agent",
-      display_name: "서소영",
-      agent_id: "seosoyoung",
+      display_name: "새마음",
+      agent_id: "agent-s",
     };
     const context = [{ key: "handover", label: "Handover", content: "done" }];
     const intervention = {
       text: "후속 확인",
-      user: "seosoyoung",
+      user: "agent-s",
       callerInfo,
       attachmentPaths: ["/tmp/incoming/sess/screen.png"],
       context,
@@ -1408,8 +1408,8 @@ describe("TaskTurnInputBuilder", () => {
   it("passes caller_info delta to follow-up context and records the injected caller", async () => {
     const nextCaller = {
       source: "agent",
-      display_name: "서소영",
-      agent_id: "seosoyoung",
+      display_name: "새마음",
+      agent_id: "agent-s",
     };
     const task = makeTask({
       lastInjectedCallerInfo: { source: "browser", display_name: "Alice" },

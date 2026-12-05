@@ -9,10 +9,10 @@ import { buildRegistrationMsg } from "../../src/upstream/registration.js";
 const catalogPath = "/clone/packages/model-catalog/data/model-catalog.yaml";
 
 const agent = {
-  id: "roselin",
-  name: "로젤린",
+  id: "agent-q",
+  name: "라온빈",
   backend: "claude" as const,
-  workspace_dir: "/tmp/roselin",
+  workspace_dir: "/tmp/agent-q",
 };
 
 function buildFrame(withCatalogPath: boolean) {
@@ -41,7 +41,7 @@ function buildFrame(withCatalogPath: boolean) {
     executable: "verified",
   });
   const msg = buildRegistrationMsg({
-    nodeId: "eias-shopping-ts",
+    nodeId: "node-l-ts",
     host: "127.0.0.1",
     port: 4205,
     userName: "",

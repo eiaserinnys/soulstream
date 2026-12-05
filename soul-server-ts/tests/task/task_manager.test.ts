@@ -189,12 +189,12 @@ describe("TaskManager model preset defaults", () => {
     const mocks = makeMocks();
     const agentRegistry = {
       get: vi.fn(() => ({
-        id: "bubbles", name: "배달원", backend: "claude", workspace_dir: "/tmp/bubbles",
+        id: "agent-m", name: "배달원", backend: "claude", workspace_dir: "/tmp/agent-m",
         requires_trusted_execution: true,
       })),
     } as unknown as AgentRegistry;
     const modelCatalog = {
-      resolve: vi.fn(() => ({ id: "claude-sonnet", label: "Sonnet", backend: "claude" as const, model: "sonnet" })),
+      resolve: vi.fn(() => ({ id: "claude-tango", label: "Sonnet", backend: "claude" as const, model: "sonnet" })),
       snapshot: () => ({ presets: [] }) as never,
     };
     const tm = new TaskManager(
@@ -205,8 +205,8 @@ describe("TaskManager model preset defaults", () => {
     await expect(tm.createTask({
       agentSessionId: "sess-trusted-profile",
       prompt: "inspect",
-      profileId: "bubbles",
-      modelPreset: "claude-sonnet",
+      profileId: "agent-m",
+      modelPreset: "claude-tango",
     })).rejects.toThrow(/상자 밖 프리셋/);
     expect(mocks.registerSession).not.toHaveBeenCalled();
     expect(tm.getTask("sess-trusted-profile")).toBeUndefined();
@@ -216,17 +216,17 @@ describe("TaskManager model preset defaults", () => {
     const mocks = makeMocks();
     const agentRegistry = {
       get: vi.fn(() => ({
-        id: "roselin",
-        name: "로젤린",
+        id: "agent-q",
+        name: "라온빈",
         backend: "claude",
-        default_preset: "codex-5.6-sol",
-        workspace_dir: "/tmp/roselin",
+        default_preset: "codex-5.6-quebec",
+        workspace_dir: "/tmp/agent-q",
       })),
     } as unknown as AgentRegistry;
     const modelCatalog = {
       resolve: vi.fn(() => ({
-        id: "codex-5.6-sol",
-        label: "Codex - 5.6 Sol",
+        id: "codex-5.6-quebec",
+        label: "Codex - 5.6 Quebec",
         backend: "codex" as const,
         model: "gpt-5.6-sol",
       })),
@@ -246,8 +246,8 @@ describe("TaskManager model preset defaults", () => {
           sources: {},
           assumptions: [],
         },
-        persistent_defaults: { model_preset: "claude-opus", fallback_models: [] },
-        task_defaults: { turn_summary: { model_preset: "claude-opus" }, turn_story: { model_preset: "claude-opus" }, instruction_extraction: { model_preset: "claude-opus" } },
+        persistent_defaults: { model_preset: "claude-sigma", fallback_models: [] },
+        task_defaults: { turn_summary: { model_preset: "claude-sigma" }, turn_story: { model_preset: "claude-sigma" }, instruction_extraction: { model_preset: "claude-sigma" } },
         provider_model_prefixes: [],
       }),
     };
@@ -269,17 +269,17 @@ describe("TaskManager model preset defaults", () => {
     const task = await tm.createTask({
       agentSessionId: "sess-default-preset",
       prompt: "inspect",
-      profileId: "roselin",
+      profileId: "agent-q",
     });
 
     expect(task).toMatchObject({
-      modelPreset: "codex-5.6-sol",
+      modelPreset: "codex-5.6-quebec",
       model: "gpt-5.6-sol",
       modelPresetBackend: "codex",
     });
     expect(mocks.registerSession).toHaveBeenCalledWith(
       expect.objectContaining({
-        modelPreset: "codex-5.6-sol",
+        modelPreset: "codex-5.6-quebec",
         model: "gpt-5.6-sol",
       }),
     );
@@ -289,20 +289,20 @@ describe("TaskManager model preset defaults", () => {
     const mocks = makeMocks();
     const agentRegistry = {
       get: vi.fn((id: string) =>
-        id === "roselin-opus"
+        id === "agent-q-opus"
           ? {
-              id: "roselin",
-              name: "로젤린",
+              id: "agent-q",
+              name: "라온빈",
               backend: "claude",
-              default_preset: "claude-opus",
-              workspace_dir: "/tmp/roselin",
+              default_preset: "claude-sigma",
+              workspace_dir: "/tmp/agent-q",
             }
           : undefined,
       ),
     } as unknown as AgentRegistry;
     const modelCatalog = {
       resolve: vi.fn(() => ({
-        id: "claude-opus",
+        id: "claude-sigma",
         label: "Claude Opus",
         backend: "claude" as const,
         model: "claude-opus-4-6",
@@ -323,8 +323,8 @@ describe("TaskManager model preset defaults", () => {
           sources: {},
           assumptions: [],
         },
-        persistent_defaults: { model_preset: "claude-opus", fallback_models: [] },
-        task_defaults: { turn_summary: { model_preset: "claude-opus" }, turn_story: { model_preset: "claude-opus" }, instruction_extraction: { model_preset: "claude-opus" } },
+        persistent_defaults: { model_preset: "claude-sigma", fallback_models: [] },
+        task_defaults: { turn_summary: { model_preset: "claude-sigma" }, turn_story: { model_preset: "claude-sigma" }, instruction_extraction: { model_preset: "claude-sigma" } },
         provider_model_prefixes: [],
       }),
     };
@@ -346,19 +346,19 @@ describe("TaskManager model preset defaults", () => {
     const task = await tm.createTask({
       agentSessionId: "sess-alias-preset",
       prompt: "inspect",
-      profileId: "roselin-opus",
+      profileId: "agent-q-opus",
     });
 
     expect(task).toMatchObject({
-      profileId: "roselin",
-      modelPreset: "claude-opus",
+      profileId: "agent-q",
+      modelPreset: "claude-sigma",
       model: "claude-opus-4-6",
       modelPresetBackend: "claude",
     });
     expect(mocks.registerSession).toHaveBeenCalledWith(
       expect.objectContaining({
-        agentId: "roselin",
-        modelPreset: "claude-opus",
+        agentId: "agent-q",
+        modelPreset: "claude-sigma",
       }),
     );
   });
@@ -416,8 +416,8 @@ describe("TaskManager model preset defaults", () => {
           sources: {},
           assumptions: [],
         },
-        persistent_defaults: { model_preset: "claude-opus", fallback_models: [] },
-        task_defaults: { turn_summary: { model_preset: "claude-opus" }, turn_story: { model_preset: "claude-opus" }, instruction_extraction: { model_preset: "claude-opus" } },
+        persistent_defaults: { model_preset: "claude-sigma", fallback_models: [] },
+        task_defaults: { turn_summary: { model_preset: "claude-sigma" }, turn_story: { model_preset: "claude-sigma" }, instruction_extraction: { model_preset: "claude-sigma" } },
         provider_model_prefixes: [],
       }),
     };
@@ -572,7 +572,7 @@ describe("TaskManager.createTask", () => {
       emitSessionCreated,
     } = makeMocks();
     const tm = new TaskManager(
-      "eias-shopping-ts",
+      "node-l-ts",
       db,
       broadcaster,
       silentLogger,
@@ -595,7 +595,7 @@ describe("TaskManager.createTask", () => {
     expect(registerSession).toHaveBeenCalledTimes(1);
     const regArg = registerSession.mock.calls[0]![0];
     expect(regArg.sessionId).toBe("sess-1");
-    expect(regArg.nodeId).toBe("eias-shopping-ts");
+    expect(regArg.nodeId).toBe("node-l-ts");
     expect(regArg.agentId).toBe("codex-default");
     expect(regArg.sessionType).toBe("claude");
     expect(regArg.status).toBe("initializing");
@@ -1109,7 +1109,7 @@ describe("TaskManager.deliverInputResponse", () => {
     const task = await tm.createTask({
       agentSessionId: "sess-ask",
       prompt: "p",
-      profileId: "claude-roselin",
+      profileId: "claude-agent-q",
     });
     task.status = "running";
     markDurablyRunning(task);
@@ -1155,7 +1155,7 @@ describe("TaskManager.deliverInputResponse", () => {
       handleSideEffects: vi.fn().mockResolvedValue(undefined),
     } as unknown as import("../../src/db/event_persistence.js").EventPersistence;
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger, persistence);
-    const task = await tm.createTask({ agentSessionId: "sess-ask", prompt: "p", profileId: "claude-roselin" });
+    const task = await tm.createTask({ agentSessionId: "sess-ask", prompt: "p", profileId: "claude-agent-q" });
     task.status = "running";
     task.runner = createInProcessTaskRunnerRuntime({
       backendId: "claude",
@@ -1194,7 +1194,7 @@ describe("TaskManager.deliverInputResponse", () => {
   it.each(["completed", "error", "interrupted"] as const)("%s task → session_not_running", async (status) => {
     const mocks = makeMocks();
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger, mocks.persistence);
-    const task = await tm.createTask({ agentSessionId: "sess-ask", prompt: "p", profileId: "claude-roselin" });
+    const task = await tm.createTask({ agentSessionId: "sess-ask", prompt: "p", profileId: "claude-agent-q" });
     task.status = status;
 
     await expect(tm.deliverInputResponse({
@@ -1255,7 +1255,7 @@ describe("TaskManager.deliverInputResponse", () => {
     const task = await tm.createTask({
       agentSessionId: "sess-gate-off",
       prompt: "done",
-      profileId: "claude-roselin",
+      profileId: "claude-agent-q",
     });
     task.status = "completed";
 
@@ -1306,7 +1306,7 @@ describe("TaskManager.deliverInputResponse", () => {
     const task = await tm.createTask({
       agentSessionId: "sess-gate-on",
       prompt: "done",
-      profileId: "claude-roselin",
+      profileId: "claude-agent-q",
     });
     task.status = "completed";
 
@@ -2610,7 +2610,7 @@ describe("TaskManager.addIntervention — 메모리 비어 있을 때 DB hydrati
       last_read_event_id: 580,
       created_at: new Date("2026-06-07T16:00:00Z"),
       updated_at: new Date("2026-06-07T16:15:00Z"),
-      agent_id: "claude-roselin",
+      agent_id: "claude-agent-q",
       caller_session_id: null,
       away_summary: null,
     });
@@ -2627,7 +2627,7 @@ describe("TaskManager.addIntervention — 메모리 비어 있을 때 DB hydrati
     const memTask = tm.getTask("sess-evicted-claude");
     expect(memTask).toBeDefined();
     expect(memTask!.status).toBe("running");
-    expect(memTask!.profileId).toBe("claude-roselin");
+    expect(memTask!.profileId).toBe("claude-agent-q");
     expect(memTask!.sessionType).toBe("claude");
     expect(memTask!.codexThreadId).toBe("736ddf46-4c72-4b02-a44a-fab3e5e58fe5");
     expect(memTask!.lastEventId).toBe(581);
@@ -2880,7 +2880,7 @@ describe("TaskManager.addIntervention — 메모리 비어 있을 때 DB hydrati
       client_id: null,
       last_message: null,
       metadata: [
-        { type: "caller_info", value: { source: "agent", agent_id: "roselin" } },  // 신원 박힘 (source가 IDENTITY_BEARING)
+        { type: "caller_info", value: { source: "agent", agent_id: "agent-q" } },  // 신원 박힘 (source가 IDENTITY_BEARING)
         { type: "caller_info", value: { source: "browser" } },  // browser는 IDENTITY_BEARING 아님 + 필드 비어 신원 없음
       ],
       was_running_at_shutdown: false,
@@ -2893,7 +2893,7 @@ describe("TaskManager.addIntervention — 메모리 비어 있을 때 DB hydrati
     );
     const task = tm.getTask("sess-agent")!;
     // 정책 1 (마지막 신원 박힌 entry) → agent entry. browser는 신원 없음으로 제외.
-    expect(task.callerInfo).toEqual({ source: "agent", agent_id: "roselin" });
+    expect(task.callerInfo).toEqual({ source: "agent", agent_id: "agent-q" });
   });
 
   it("hydrate된 task의 첫 turn이 queue dequeue로 진입 (PR #54 P0 fix와 정합)", async () => {
@@ -2957,7 +2957,7 @@ describe("TaskManager.resolveExecutionSecurity", () => {
     }).getSessionCallerChain = getSessionCallerChain;
     const catalog = {
       resolve: (id: string) => {
-        if (id === "claude-opus") {
+        if (id === "claude-sigma") {
           return {
             id,
             label: "Claude - Opus",
@@ -2966,7 +2966,7 @@ describe("TaskManager.resolveExecutionSecurity", () => {
             trusted_execution: true,
           };
         }
-        if (id === "deepseek-flash-4.1") {
+        if (id === "deepseek-uniform-4.1") {
           return {
             id,
             label: "DeepSeek - Flash 4.1",
@@ -2978,10 +2978,10 @@ describe("TaskManager.resolveExecutionSecurity", () => {
       },
     };
     const agentRegistry = new AgentRegistry([{
-      id: "seosoyoung",
-      name: "서소영",
+      id: "agent-s",
+      name: "새마음",
       backend: "claude",
-      workspace_dir: "/tmp/seosoyoung",
+      workspace_dir: "/tmp/agent-s",
       default_preset: options.defaultPreset ?? undefined,
     }]);
     const tm = new TaskManager(
@@ -3006,12 +3006,12 @@ describe("TaskManager.resolveExecutionSecurity", () => {
     await tm.createTask({
       agentSessionId: "sess-llm",
       prompt: "x",
-      profileId: "seosoyoung",
+      profileId: "agent-s",
       sessionType: "llm",
     });
 
     await expect(
-      tm.resolveExecutionSecurity("sess-llm", "deepseek-flash-4.1"),
+      tm.resolveExecutionSecurity("sess-llm", "deepseek-uniform-4.1"),
     ).resolves.toBeNull();
     expect(getSessionCallerChain).not.toHaveBeenCalled();
   });
@@ -3022,9 +3022,9 @@ describe("TaskManager.resolveExecutionSecurity", () => {
         root: {
           session_id: "sess-cli",
           caller_session_id: null,
-          model_preset: "claude-opus",
+          model_preset: "claude-sigma",
           model: "opus",
-          agent_id: "seosoyoung",
+          agent_id: "agent-s",
         },
         ancestors: [],
       },
@@ -3032,19 +3032,19 @@ describe("TaskManager.resolveExecutionSecurity", () => {
     await tm.createTask({
       agentSessionId: "sess-cli",
       prompt: "x",
-      profileId: "seosoyoung",
+      profileId: "agent-s",
       sessionType: "claude",
-      modelPreset: "claude-opus",
+      modelPreset: "claude-sigma",
     });
 
     await expect(
-      tm.resolveExecutionSecurity("sess-cli", "claude-opus"),
+      tm.resolveExecutionSecurity("sess-cli", "claude-sigma"),
     ).resolves.toEqual({
       sessionId: "sess-cli",
       tier: "full",
       policyVersion: 1,
       reason: "trusted",
-      presetId: "claude-opus",
+      presetId: "claude-sigma",
     });
     expect(getSessionCallerChain).toHaveBeenCalledTimes(1);
     expect(getSessionCallerChain).toHaveBeenCalledWith("sess-cli");
@@ -3056,60 +3056,60 @@ describe("TaskManager.resolveExecutionSecurity", () => {
         root: {
           session_id: "sess-cli",
           caller_session_id: "caller-weak",
-          model_preset: "claude-opus",
+          model_preset: "claude-sigma",
           model: "opus",
-          agent_id: "seosoyoung",
+          agent_id: "agent-s",
         },
         ancestors: [{
           session_id: "caller-weak",
           caller_session_id: null,
-          model_preset: "deepseek-flash-4.1",
+          model_preset: "deepseek-uniform-4.1",
           model: null,
-          agent_id: "roselin",
+          agent_id: "agent-q",
         }],
       },
     });
     await tm.createTask({
       agentSessionId: "sess-cli",
       prompt: "x",
-      profileId: "seosoyoung",
-      modelPreset: "claude-opus",
+      profileId: "agent-s",
+      modelPreset: "claude-sigma",
     });
 
     await expect(
-      tm.resolveExecutionSecurity("sess-cli", "claude-opus"),
+      tm.resolveExecutionSecurity("sess-cli", "claude-sigma"),
     ).resolves.toMatchObject({ tier: "restricted", reason: "inherited" });
   });
 
   it("resolves an unselected caller through the agent profile default", async () => {
     const { tm } = makeSecurityManager({
-      defaultPreset: "claude-opus",
+      defaultPreset: "claude-sigma",
       chain: {
         root: {
           session_id: "sess-cli",
           caller_session_id: "caller-unselected",
-          model_preset: "claude-opus",
+          model_preset: "claude-sigma",
           model: "opus",
-          agent_id: "seosoyoung",
+          agent_id: "agent-s",
         },
         ancestors: [{
           session_id: "caller-unselected",
           caller_session_id: null,
           model_preset: null,
           model: null,
-          agent_id: "seosoyoung",
+          agent_id: "agent-s",
         }],
       },
     });
     await tm.createTask({
       agentSessionId: "sess-cli",
       prompt: "x",
-      profileId: "seosoyoung",
-      modelPreset: "claude-opus",
+      profileId: "agent-s",
+      modelPreset: "claude-sigma",
     });
 
     await expect(
-      tm.resolveExecutionSecurity("sess-cli", "claude-opus"),
+      tm.resolveExecutionSecurity("sess-cli", "claude-sigma"),
     ).resolves.toMatchObject({ tier: "full", reason: "trusted" });
   });
 
@@ -3119,12 +3119,12 @@ describe("TaskManager.resolveExecutionSecurity", () => {
     await tm.createTask({
       agentSessionId: "sess-cli",
       prompt: "x",
-      profileId: "seosoyoung",
-      modelPreset: "claude-opus",
+      profileId: "agent-s",
+      modelPreset: "claude-sigma",
     });
 
     await expect(
-      tm.resolveExecutionSecurity("sess-cli", "claude-opus"),
+      tm.resolveExecutionSecurity("sess-cli", "claude-sigma"),
     ).rejects.toMatchObject({
       name: "IsolationPolicyUnavailableError",
       code: ISOLATION_POLICY_UNAVAILABLE,
@@ -3137,7 +3137,7 @@ describe("TaskManager.resolveExecutionSecurity", () => {
     const { tm, getSessionCallerChain } = makeSecurityManager();
 
     await expect(
-      tm.resolveExecutionSecurity("sess-missing", "claude-opus"),
+      tm.resolveExecutionSecurity("sess-missing", "claude-sigma"),
     ).rejects.toMatchObject({
       code: ISOLATION_POLICY_UNAVAILABLE,
       sessionId: "sess-missing",

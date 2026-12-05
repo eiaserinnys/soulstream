@@ -38,7 +38,7 @@ const policy: IsolationPolicy = {
     credentialRelativeDirectory: ".local/share/soulstream/credentials/codex",
     isolatedCacheRelativeRoot: ".local/share/soulstream/isolated-cache",
     writableWorkspaceRelativeDirectories: [".local/tmp", ".local/artifacts"],
-    additionalSensitiveRoots: ["/home/eias/.ssh"],
+    additionalSensitiveRoots: ["/home/user/.ssh"],
     writableSensitiveRoots: [],
     readOnlyReexposedPaths: [],
   },
@@ -56,14 +56,14 @@ const spec: SessionIsolationSpec = {
   enabled: true,
   sessionId: "s1",
   backend: "claude",
-  workspaceDir: "/home/eias/workspace",
-  scratchWorkspaceDir: "/home/eias/workspace/.local",
+  workspaceDir: "/home/user/workspace",
+  scratchWorkspaceDir: "/home/user/workspace/.local",
   sandboxDirectory: "/run/soulstream/isolated/s1",
-  sessionWorktreeRoot: "/home/eias/workspace/.projects/.isolated",
+  sessionWorktreeRoot: "/home/user/workspace/.projects/.isolated",
   authKind: "claude-oauth-token",
   policyDigest: "digest-1",
-  bindings: [{ source: "/home/eias/workspace", destination: "/home/eias/workspace", writable: true }],
-  masks: [{ path: "/home/eias/workspace/.env", kind: "file" }],
+  bindings: [{ source: "/home/user/workspace", destination: "/home/user/workspace", writable: true }],
+  masks: [{ path: "/home/user/workspace/.env", kind: "file" }],
   heavyWorkLockBindings: [
     "/tmp/soulstream-heavy-verify.lock",
     "/tmp/soulstream-heavy-verify.lock.slot-1",
@@ -112,14 +112,14 @@ describe("session isolation contract", () => {
         tier: "restricted",
         policyVersion: 1,
         reason: "untrusted-preset",
-        presetId: "deepseek-flash-4.1",
+        presetId: "deepseek-uniform-4.1",
       },
       backend: "claude",
-      workspaceDir: "/home/eias/workspace",
-      sessionDirectory: "/home/eias/workspace/.local/share/soulstream/sessions/s1",
-      hostWorkspaceRoot: "/home/eias/workspace",
-      incomingRoot: "/home/eias/workspace/.local/incoming",
-      homeDirectory: "/home/eias",
+      workspaceDir: "/home/user/workspace",
+      sessionDirectory: "/home/user/workspace/.local/share/soulstream/sessions/s1",
+      hostWorkspaceRoot: "/home/user/workspace",
+      incomingRoot: "/home/user/workspace/.local/incoming",
+      homeDirectory: "/home/user",
       uid: 1000,
       policy,
       policyDigest: "digest-1",
@@ -127,18 +127,18 @@ describe("session isolation contract", () => {
       actualInternalMcpUrl: "http://127.0.0.1:3115/mcp/internal",
       ownedWorktrees: [{
         id: "wt-1",
-        canonicalPath: "/home/eias/workspace/.projects/soulstream--s1",
+        canonicalPath: "/home/user/workspace/.projects/soulstream--s1",
         repoId: "soulstream",
-        commonDir: "/home/eias/workspace/.projects/soulstream/.git",
+        commonDir: "/home/user/workspace/.projects/soulstream/.git",
       }],
       attachedWorktrees: [],
       registeredRepositories: [{
         repoId: "soulstream",
-        canonicalPath: "/home/eias/workspace/.projects/soulstream",
+        canonicalPath: "/home/user/workspace/.projects/soulstream",
       }],
       authPreparation: { kind: "claude-oauth-token" },
       testDatabaseUrl: "postgres://test:test@127.0.0.1:15432/test_db",
-      scratchWorkspaceDir: "/home/eias/workspace/.local",
+      scratchWorkspaceDir: "/home/user/workspace/.local",
     };
 
     const prepareIsolationPlan: PrepareIsolationPlan = async (preparation, ports) => {
@@ -172,8 +172,8 @@ describe("session isolation contract", () => {
   });
 
   it("keeps the writable mask flag through the runner child config schema", () => {
-    const wrangler = "/home/eias/.config/.wrangler";
-    const rclone = "/home/eias/.config/rclone";
+    const wrangler = "/home/user/.config/.wrangler";
+    const rclone = "/home/user/.config/rclone";
     const parsed = SessionIsolationSpecSchema.parse({
       ...spec,
       masks: [
@@ -224,7 +224,7 @@ describe("session isolation contract", () => {
       original,
       plan: spec,
       resolvConfPath: "/run/soulstream/isolated/s1/resolv.conf",
-      cwd: "/home/eias/workspace",
+      cwd: "/home/user/workspace",
       env: {},
       stdio: ["ignore", "pipe", "pipe"],
       tools: {
@@ -233,7 +233,7 @@ describe("session isolation contract", () => {
         unshare: "/usr/bin/unshare",
         setpriv: "/usr/bin/setpriv",
         nft: "/usr/sbin/nft",
-        netnsHelper: "/home/eias/workspace/runner/session-netns-helper.py",
+        netnsHelper: "/home/user/workspace/runner/session-netns-helper.py",
       },
     };
 

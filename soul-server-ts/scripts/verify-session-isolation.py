@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""카드 #1111 restricted 실행 통합 하네스 (eiaserinnys).
+"""카드 #1111 restricted 실행 통합 하네스.
 
 운영 코드의 prepare·argv·policy를 그대로 쓰고, CLI 대신 payload만 바꿔
 `composeSessionIsolation` → `applyRestrictedRunnerIsolation` →
@@ -12,7 +12,9 @@
 - background 실행, `pgrep -f` 대기 루프, `cd`를 쓰지 않는다.
 - 무거운 명령은 heavy_verify.py로만 돌린다(Playwright·pnpm install 구간).
 
-사용: python3 verify-session-isolation.py [--axis 1,5 | --axis signal --acknowledge-signal-axis]
+사용: python3 verify-session-isolation.py --node-id <노드 id> --service-dir <배포 루트>/production-staging/repo
+      --workspace <워크스페이스 경로> --pasta <pasta 실행 파일>
+      [--axis 1,5 | --axis signal --acknowledge-signal-axis]
 """
 
 from __future__ import annotations
@@ -53,10 +55,7 @@ from isolation_harness_axis_signal import (  # noqa: E402
 )
 from isolation_harness_context import (  # noqa: E402
     NODE,
-    PASTA,
-    SERVICE_DIR,
     TSX_LOADER,
-    WORKSPACE,
     DummyListener,
     HarnessSafetyError,
     OwnedChildren,
@@ -66,6 +65,7 @@ from isolation_harness_context import (  # noqa: E402
     emit,
     free_port,
     host_facts,
+    masked_paths,
 )
 
 AXES = {
@@ -158,15 +158,22 @@ def main() -> int:
                         help=argparse.SUPPRESS)
     parser.add_argument("--host-pidns-inode", type=int, default=None,
                         help=argparse.SUPPRESS)
-    parser.add_argument("--node-id", default="eiaserinnys",
+    parser.add_argument("--node-id",
                         help="드라이버의 SOULSTREAM_NODE_ID")
-    parser.add_argument("--service-dir", default=SERVICE_DIR,
-                        help="드라이버 실행 cwd(운영 체크아웃)")
-    parser.add_argument("--workspace", default=str(WORKSPACE),
+    parser.add_argument("--service-dir",
+                        help="드라이버 실행 cwd(<배포 루트>/production-staging/repo 운영 체크아웃)")
+    parser.add_argument("--workspace",
                         help="run_root 기준 디렉터리; payload 경로를 그대로 넘기므로 상자에서 보이는 이 워크스페이스 아래 체크아웃에서 실행")
-    parser.add_argument("--pasta", default=PASTA, help="pasta 실행 경로")
+    parser.add_argument("--pasta", help="pasta 실행 경로")
     parser.add_argument("--keep", action="store_true", help="시험 루트를 남긴다")
     args = parser.parse_args()
+    missing = [flag for flag, value in (
+        ("--node-id", args.node_id), ("--service-dir", args.service_dir),
+        ("--workspace", args.workspace), ("--pasta", args.pasta),
+    ) if not value]
+    if missing:
+        emit("REFUSED", reason=f"필수 인자를 넘겨야 합니다: {' '.join(missing)}")
+        return 2
 
     selection = args.axis.strip()
     if selection == "all":
@@ -206,7 +213,8 @@ def main() -> int:
 
     ctx = build_context(run_root)
     ctx.update(node_id=args.node_id, service_dir=args.service_dir,
-               workspace=args.workspace, pasta=args.pasta, signal_dry_run=args.signal_dry_run)
+               workspace=args.workspace, pasta=args.pasta, signal_dry_run=args.signal_dry_run,
+               masked=masked_paths(args.service_dir))
     emit("START", run_root=str(run_root), host=ctx["host"], axes=names,
          node=os.uname().nodename, uid=os.getuid(), payload=sys.executable,
          driver_cwd=args.service_dir, driver_node=NODE, tsx_loader=str(TSX_LOADER))

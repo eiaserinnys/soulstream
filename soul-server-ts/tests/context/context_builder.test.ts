@@ -522,14 +522,14 @@ describe("ExecutionContextBuilder.build — 기본 흐름", () => {
     const getSession = vi.fn().mockResolvedValue({ folder_id: "f-1" });
     const getFolderById = vi.fn().mockResolvedValue({
       id: "f-1",
-      name: "✨ 소울스트림",
+      name: "✨ 가상 프로젝트",
       sort_order: 0,
       settings: { folderPrompt: "폴더 페르소나 지시문" },
     });
     const cb = makeBuilder({ getSession, getFolderById } as Partial<SessionDB>);
     const ctx = await cb.build(makeTask(), codexAgent);
     expect(ctx.effectiveSystemPrompt).toBe("폴더 페르소나 지시문");
-    expect(ctx.folderName).toBe("✨ 소울스트림");
+    expect(ctx.folderName).toBe("✨ 가상 프로젝트");
   });
 
   it("folder.folderPrompt + task.systemPrompt → 둘 다 \\n\\n으로 연결", async () => {
@@ -985,7 +985,7 @@ describe("ExecutionContextBuilder.build — atom_context fetch", () => {
     );
 
     const ctx = await cb.build(makeTask({
-      callerInfo: { source: "agent", agent_id: "seosoyoung" },
+      callerInfo: { source: "agent", agent_id: "agent-s" },
     }), agent);
 
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
@@ -1810,7 +1810,7 @@ describe("ExecutionContextBuilder.buildResumeContextItems — legacy follow-up w
     const items = await cb.buildResumeContextItems(
       makeTask({
         codexThreadId: "claude-session-1",
-        callerInfo: { source: "agent", display_name: "서소영", agent_id: "seosoyoung" },
+        callerInfo: { source: "agent", display_name: "새마음", agent_id: "agent-s" },
       }),
       codexAgent,
     );
@@ -1833,7 +1833,7 @@ describe("ExecutionContextBuilder.buildFollowupContext — turn별 동적 contex
         display_name: "다른 세션",
         node_id: "node-A",
         folder_id: "folder-1",
-        folder_name: "✨ 소울스트림",
+        folder_name: "✨ 가상 프로젝트",
         updated_at: new Date("2026-07-13T00:00:00Z"),
       }],
       total: 1,
@@ -1848,8 +1848,8 @@ describe("ExecutionContextBuilder.buildFollowupContext — turn별 동적 contex
         previousCallerInfo: { source: "browser", display_name: "Alice" },
         currentCallerInfo: {
           source: "agent",
-          display_name: "서소영",
-          agent_id: "seosoyoung",
+          display_name: "새마음",
+          agent_id: "agent-s",
         },
       },
     );
@@ -1872,8 +1872,8 @@ describe("ExecutionContextBuilder.buildFollowupContext — turn별 동적 contex
       previous_caller_info: { source: "browser", display_name: "Alice" },
       current_caller_info: {
         source: "agent",
-        display_name: "서소영",
-        agent_id: "seosoyoung",
+        display_name: "새마음",
+        agent_id: "agent-s",
       },
     });
     expect(ctx.contextItems.at(-1)?.key).toBe("assigned_cards");
@@ -1973,7 +1973,7 @@ describe("ExecutionContextBuilder.buildFollowupContext — turn별 동적 contex
     const getSession = vi.fn().mockResolvedValue({ folder_id: "f-1" });
     const getFolderById = vi.fn().mockResolvedValue({
       id: "f-1",
-      name: "✨ 소울스트림",
+      name: "✨ 가상 프로젝트",
       sort_order: 0,
       settings: { folderPrompt: "폴더 프롬프트" },
     });
@@ -2007,7 +2007,7 @@ describe("ExecutionContextBuilder — 후속 턴 running_sessions delta", () => 
     display_name: title,
     node_id: "node-A",
     folder_id: "folder-1",
-    folder_name: "✨ 소울스트림",
+    folder_name: "✨ 가상 프로젝트",
     updated_at: new Date("2026-07-13T00:00:00Z"),
   });
 
@@ -2036,7 +2036,7 @@ describe("ExecutionContextBuilder — 후속 턴 running_sessions delta", () => 
           title: "Title session-new",
           node_id: "node-A",
           folder_id: "folder-1",
-          folder_name: "✨ 소울스트림",
+          folder_name: "✨ 가상 프로젝트",
         }],
       },
     });
@@ -2074,7 +2074,7 @@ describe("ExecutionContextBuilder — 후속 턴 running_sessions delta", () => 
           title: "Title session-new",
           node_id: "node-A",
           folder_id: "folder-1",
-          folder_name: "✨ 소울스트림",
+          folder_name: "✨ 가상 프로젝트",
         }],
         ended: [{ agent_session_id: "session-ended", title: "Ended title" }],
         message:
@@ -2752,8 +2752,8 @@ describe("generation checkpoint context", () => {
       childSessions: [{
         sessionId: "8a13f280-86be-4bd5-a2e4-9199f82aa63c",
         displayName: "카드 번호 구현",
-        agentId: "roselin",
-        modelPreset: "claude-sonnet",
+        agentId: "agent-q",
+        modelPreset: "claude-tango",
         status: "running",
         cardId: "61954137-8402-4ca3-947e-4105bf7a8139",
         reference: "#412.s2",
@@ -2771,7 +2771,7 @@ describe("generation checkpoint context", () => {
         title: "영구 관제 세션",
         status: "running",
         blockedKind: null,
-        assignee: { kind: "session", agentId: "roselin", sessionId: ownSessionIdForContextTest },
+        assignee: { kind: "session", agentId: "agent-q", sessionId: ownSessionIdForContextTest },
       }],
       openQuestions: [],
       openQuestionTotal: 0,
@@ -2790,7 +2790,7 @@ describe("generation checkpoint context", () => {
     const checkpoint = String(context.combinedContextItems.find((item) => item.key === "persistent_checkpoint")?.content);
 
     expect(checkpoint).toContain("- #412 「영구 관제 세션」 실행 중 · 담당 이 세션");
-    expect(checkpoint).toContain("- #412.s2 「카드 번호 구현」 · roselin / claude-sonnet\n");
+    expect(checkpoint).toContain("- #412.s2 「카드 번호 구현」 · agent-q / claude-tango\n");
     expect(checkpoint).not.toContain("7349e4a2-d679-4702-83b4-fe7c3b1f2511 「");
   });
 });
@@ -2995,7 +2995,7 @@ describe("ExecutionContextBuilder — context_scope minimal", () => {
       {
         includeClaudeSessionIdUpdate: true,
         previousCallerInfo: { source: "browser", display_name: "Alice" },
-        currentCallerInfo: { source: "agent", display_name: "서소영", agent_id: "seosoyoung" },
+        currentCallerInfo: { source: "agent", display_name: "새마음", agent_id: "agent-s" },
       },
     );
     expect(followup.contextItems.map((item) => item.key)).toEqual([

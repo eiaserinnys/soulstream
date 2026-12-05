@@ -313,7 +313,7 @@ describe("request_session_generation_rollover MCP tool", () => {
       generation: 1,
       input_tokens: 246708,
       cached_input_tokens: 245563,
-      model_preset: "claude-opus",
+      model_preset: "claude-sigma",
       model: "claude-opus-4-6",
       measured_at: "2026-10-05T09:00:00.000Z",
     };
@@ -322,7 +322,7 @@ describe("request_session_generation_rollover MCP tool", () => {
       termination_reason: null,
       termination_event_id: null,
       claude_session_id: "native-current",
-      model_preset: "claude-opus",
+      model_preset: "claude-sigma",
       model: "claude-opus-4-6",
       metadata: [
         { type: "persistent_session", value: { enabled: true, updated_at: "old" } },
@@ -352,8 +352,8 @@ describe("request_session_generation_rollover MCP tool", () => {
       ],
     });
     const presets: Record<string, Record<string, unknown>> = {
-      "claude-opus": {
-        id: "claude-opus",
+      "claude-sigma": {
+        id: "claude-sigma",
         model: "claude-opus-4-6",
         backend: "claude",
         env: {},

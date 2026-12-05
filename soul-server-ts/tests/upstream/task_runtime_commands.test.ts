@@ -43,17 +43,17 @@ const codexAgent: AgentProfile = {
 };
 
 const claudeAgent: AgentProfile = {
-  id: "claude-roselin",
-  name: "Claude Roselin",
+  id: "claude-agent-q",
+  name: "Claude Rowan",
   backend: "claude",
-  workspace_dir: "/tmp/claude-roselin",
+  workspace_dir: "/tmp/claude-agent-q",
 };
 
 const writerOpusAgent: AgentProfile = {
-  id: "writer-seosoyoung-opus",
-  name: "Writer Seosoyoung Opus",
+  id: "writer-agent-s-opus",
+  name: "Writer Sam Opus",
   backend: "claude",
-  workspace_dir: "/tmp/writer-seosoyoung-opus",
+  workspace_dir: "/tmp/writer-agent-s-opus",
 };
 
 function makeTask(params: Partial<Task> = {}): Task {
@@ -253,12 +253,12 @@ describe("TaskRuntimeCommands.createSession", () => {
       prompt: "use the fallback order",
       profileId: codexAgent.id,
       initialModelPreset: "gemini-4-argon",
-      modelPresetFallbacks: ["claude-opus", "codex-6.1-sol"],
+      modelPresetFallbacks: ["claude-sigma", "codex-6.1-quebec"],
     });
 
     expect(taskManager.createTask).toHaveBeenCalledWith(expect.objectContaining({
       initialModelPreset: "gemini-4-argon",
-      modelPresetFallbacks: ["claude-opus", "codex-6.1-sol"],
+      modelPresetFallbacks: ["claude-sigma", "codex-6.1-quebec"],
     }));
     expect(taskExecutor.startNewExecution).toHaveBeenCalledWith(task, codexAgent);
   });
@@ -275,24 +275,24 @@ describe("TaskRuntimeCommands.createSession", () => {
     });
 
     expect(taskManager.createTask).toHaveBeenCalledWith(
-      expect.objectContaining({ profileId: "writer-seosoyoung-opus" }),
+      expect.objectContaining({ profileId: "writer-agent-s-opus" }),
     );
     expect(taskExecutor.startNewExecution).toHaveBeenCalledWith(task, writerOpusAgent);
   });
 
   it("resolves an alias to canonical storage while preserving its historical preset", async () => {
     const registry = new AgentRegistry([{
-      id: "seosoyoung",
-      name: "서소영",
+      id: "agent-s",
+      name: "새마음",
       backend: "codex",
-      workspace_dir: "/tmp/seosoyoung",
+      workspace_dir: "/tmp/agent-s",
       default_preset: "codex-sol",
-      aliases: [{ id: "seosoyoung-opus", default_preset: "claude-opus" }],
+      aliases: [{ id: "agent-s-opus", default_preset: "claude-sigma" }],
     }]);
     const { runtime, taskManager, taskExecutor } = createRuntime({
       agentRegistry: registry,
       presets: [{
-        id: "claude-opus",
+        id: "claude-sigma",
         label: "Claude - Opus",
         backend: "claude",
         model: "claude-opus-4-1",
@@ -303,19 +303,19 @@ describe("TaskRuntimeCommands.createSession", () => {
     const task = await runtime.createSession({
       agentSessionId: "sess-alias",
       prompt: "resume old identity",
-      profileId: "seosoyoung-opus",
+      profileId: "agent-s-opus",
     });
 
     expect(taskManager.createTask).toHaveBeenCalledWith(expect.objectContaining({
-      profileId: "seosoyoung",
-      modelPreset: "claude-opus",
+      profileId: "agent-s",
+      modelPreset: "claude-sigma",
       model: "claude-opus-4-1",
     }));
     expect(taskExecutor.startNewExecution).toHaveBeenCalledWith(
       task,
       expect.objectContaining({
-        id: "seosoyoung",
-        default_preset: "claude-opus",
+        id: "agent-s",
+        default_preset: "claude-sigma",
       }),
     );
   });
@@ -373,7 +373,7 @@ describe("TaskRuntimeCommands.createSession", () => {
   it("resolves an explicit preset into the persisted model, backend, and env bundle", async () => {
     const { runtime, taskManager } = createRuntime({
       presets: [{
-        id: "kimi-2",
+        id: "kimi-victor",
         label: "Kimi - 2",
         backend: "claude",
         model: "kimi-for-coding",
@@ -388,14 +388,14 @@ describe("TaskRuntimeCommands.createSession", () => {
       agentSessionId: "sess-kimi",
       prompt: "inspect",
       profileId: codexAgent.id,
-      modelPreset: "kimi-2",
+      modelPreset: "kimi-victor",
       model: "literal-model-is-ignored",
       oauthToken: "claude-token",
     });
 
     expect(taskManager.createTask).toHaveBeenCalledWith(
       expect.objectContaining({
-        modelPreset: "kimi-2",
+        modelPreset: "kimi-victor",
         modelPresetBackend: "claude",
         modelPresetEnv: {
           ANTHROPIC_BASE_URL: "https://api.kimi.com/coding/",
@@ -417,8 +417,8 @@ describe("TaskRuntimeCommands.createSession", () => {
     const { runtime, taskManager } = createRuntime({
       agents: [claudeAgent],
       presets: [{
-        id: "codex-5.6-sol",
-        label: "Codex - 5.6 Sol",
+        id: "codex-5.6-quebec",
+        label: "Codex - 5.6 Quebec",
         backend: "codex",
         model: "gpt-5.6-sol",
       }],
@@ -428,13 +428,13 @@ describe("TaskRuntimeCommands.createSession", () => {
       agentSessionId: "sess-codex-preset",
       prompt: "inspect",
       profileId: claudeAgent.id,
-      modelPreset: "codex-5.6-sol",
+      modelPreset: "codex-5.6-quebec",
       oauthToken: "claude-token",
     });
 
     expect(taskManager.createTask).toHaveBeenCalledWith(
       expect.objectContaining({
-        modelPreset: "codex-5.6-sol",
+        modelPreset: "codex-5.6-quebec",
         modelPresetBackend: "codex",
         oauthToken: undefined,
       }),
@@ -444,13 +444,13 @@ describe("TaskRuntimeCommands.createSession", () => {
   it("uses agent.default_preset only when neither preset nor legacy model is explicit", async () => {
     const defaultedAgent: AgentProfile = {
       ...codexAgent,
-      default_preset: "codex-5.6-sol",
+      default_preset: "codex-5.6-quebec",
     };
     const { runtime, taskManager } = createRuntime({
       agents: [defaultedAgent],
       presets: [{
-        id: "codex-5.6-sol",
-        label: "Codex - 5.6 Sol",
+        id: "codex-5.6-quebec",
+        label: "Codex - 5.6 Quebec",
         backend: "codex",
         model: "gpt-5.6-sol",
       }],
@@ -471,7 +471,7 @@ describe("TaskRuntimeCommands.createSession", () => {
     expect(taskManager.createTask).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
-        modelPreset: "codex-5.6-sol",
+        modelPreset: "codex-5.6-quebec",
         model: "gpt-5.6-sol",
       }),
     );
@@ -773,12 +773,12 @@ describe("upstream command families accept attachment-only input", () => {
       prompt: "hello",
       profile: codexAgent.id,
       initial_model_preset: "gemini-4-argon",
-      model_preset_fallbacks: ["claude-opus", "codex-6.1-sol"],
+      model_preset_fallbacks: ["claude-sigma", "codex-6.1-quebec"],
     } as never);
 
     expect(taskManager.createTask).toHaveBeenCalledWith(expect.objectContaining({
       initialModelPreset: "gemini-4-argon",
-      modelPresetFallbacks: ["claude-opus", "codex-6.1-sol"],
+      modelPresetFallbacks: ["claude-sigma", "codex-6.1-quebec"],
     }));
   });
 

@@ -45,8 +45,8 @@ const claudeAgent: AgentProfile = {
 const attachmentIds = [IMAGE_ID, TEXT_ID];
 const attachmentPaths = [LEGACY_IMAGE_PATH, LEGACY_TEXT_PATH];
 const attachmentBindings = [
-  { attachment_id: IMAGE_ID, node_id: "eiaserinnys", path: LEGACY_IMAGE_PATH },
-  { attachment_id: TEXT_ID, node_id: "eiaserinnys", path: LEGACY_TEXT_PATH },
+  { attachment_id: IMAGE_ID, node_id: "node-m", path: LEGACY_IMAGE_PATH },
+  { attachment_id: TEXT_ID, node_id: "node-m", path: LEGACY_TEXT_PATH },
 ];
 const imageBytes = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jz1sAAAAASUVORK5CYII=",
@@ -100,7 +100,7 @@ function makeAttachmentFixture() {
   });
   const materializer = createAttachmentMaterializer({
     incomingDir: CACHE_ROOT,
-    nodeId: "eiaserinnys",
+    nodeId: "node-m",
     orch: { baseUrl: "http://orch.test", headers: {} },
     fetch,
   });
@@ -301,7 +301,7 @@ describe("attachment model input boundary", () => {
   it("does not call the engine when attachment preparation fails", async () => {
     const materializer = createAttachmentMaterializer({
       incomingDir: CACHE_ROOT,
-      nodeId: "eiaserinnys",
+      nodeId: "node-m",
       orch: { baseUrl: "http://orch.test", headers: {} },
       fetch: vi.fn<typeof globalThis.fetch>(async () => {
         throw new Error("central attachment unavailable");

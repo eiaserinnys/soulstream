@@ -17,20 +17,20 @@ function isolationSpec(overrides: Partial<SessionIsolationSpec> = {}): SessionIs
     enabled: true,
     sessionId: "s1",
     backend: "claude",
-    workspaceDir: "/home/eias/workspace",
-    scratchWorkspaceDir: "/home/eias/workspace/.local",
+    workspaceDir: "/home/user/workspace",
+    scratchWorkspaceDir: "/home/user/workspace/.local",
     sandboxDirectory: "/run/soulstream/isolated/s1",
-    sessionWorktreeRoot: "/home/eias/workspace/.projects/.isolated",
+    sessionWorktreeRoot: "/home/user/workspace/.projects/.isolated",
     authKind: "claude-oauth-token",
     policyDigest: "digest-1",
     bindings: [
-      { source: "/home/eias/workspace", destination: "/home/eias/workspace", writable: true },
-      { source: "/home/eias/.ssh", destination: "/home/eias/.ssh", writable: false },
+      { source: "/home/user/workspace", destination: "/home/user/workspace", writable: true },
+      { source: "/home/user/.ssh", destination: "/home/user/.ssh", writable: false },
     ],
     masks: [
-      { path: "/home/eias/workspace/.local", kind: "directory" },
-      { path: "/home/eias/workspace/.env", kind: "file" },
-      { path: "/home/eias/.ssh/id_ed25519", kind: "file" },
+      { path: "/home/user/workspace/.local", kind: "directory" },
+      { path: "/home/user/workspace/.env", kind: "file" },
+      { path: "/home/user/.ssh/id_ed25519", kind: "file" },
     ],
     heavyWorkLockBindings: [
       "/tmp/soulstream-heavy-verify.lock",
@@ -121,10 +121,10 @@ describe("wrapSessionCommand", () => {
 
   it("orders ancestor binds before descendant masks and file masks before chdir", () => {
     const args = buildBwrapFlags(isolationSpec());
-    const workspaceBind = indexOfPair(args, "--bind", "/home/eias/workspace");
-    const directoryMask = indexOfPair(args, "--tmpfs", "/home/eias/workspace/.local");
-    const fileMask = args.indexOf("/home/eias/workspace/.env");
-    const chdir = indexOfPair(args, "--chdir", "/home/eias/workspace");
+    const workspaceBind = indexOfPair(args, "--bind", "/home/user/workspace");
+    const directoryMask = indexOfPair(args, "--tmpfs", "/home/user/workspace/.local");
+    const fileMask = args.indexOf("/home/user/workspace/.env");
+    const chdir = indexOfPair(args, "--chdir", "/home/user/workspace");
     expect(workspaceBind).toBeGreaterThan(-1);
     expect(directoryMask).toBeGreaterThan(workspaceBind);
     expect(fileMask).toBeGreaterThan(directoryMask);
@@ -132,7 +132,7 @@ describe("wrapSessionCommand", () => {
   });
 
   it("mounts all file masks after sorted mounts and before directory remounts", () => {
-    const root = "/home/eias/haniel-root";
+    const root = "/home/user/service-root";
     const workspace = `${root}/workspace`;
     const nestedFile = `${root}/services/soulstream/.env.local`;
     const workspaceFile = `${workspace}/.env`;
@@ -164,7 +164,7 @@ describe("wrapSessionCommand", () => {
   });
 
   it("mounts the own incoming folder bind after the incoming root tmpfs", () => {
-    const root = "/home/eias/haniel-root";
+    const root = "/home/user/service-root";
     const incomingRoot = `${root}/services/soulstream/.local/incoming`;
     const own = `${incomingRoot}/s1`;
     const args = buildBwrapFlags(isolationSpec({
@@ -218,7 +218,7 @@ describe("wrapSessionCommand", () => {
   });
 
   it("keeps masks under a read-only bind instead of letting the bind hide them", () => {
-    const workspace = "/home/eias/workspace";
+    const workspace = "/home/user/workspace";
     const args = buildBwrapFlags(isolationSpec({
       bindings: [{ source: workspace, destination: workspace, writable: false }],
       masks: [
@@ -244,21 +244,21 @@ describe("wrapSessionCommand", () => {
 
   it("masks a directory with a tmpfs and remounts it read-only after the binds", () => {
     const args = buildBwrapFlags(isolationSpec());
-    expect(indexOfPair(args, "--tmpfs", "/home/eias/workspace/.local")).toBeGreaterThan(-1);
-    const remount = indexOfPair(args, "--remount-ro", "/home/eias/workspace/.local");
-    expect(remount).toBeGreaterThan(indexOfPair(args, "--bind", "/home/eias/workspace"));
-    const fileIndex = args.indexOf("/home/eias/workspace/.env");
+    expect(indexOfPair(args, "--tmpfs", "/home/user/workspace/.local")).toBeGreaterThan(-1);
+    const remount = indexOfPair(args, "--remount-ro", "/home/user/workspace/.local");
+    expect(remount).toBeGreaterThan(indexOfPair(args, "--bind", "/home/user/workspace"));
+    const fileIndex = args.indexOf("/home/user/workspace/.env");
     expect(remount).toBeGreaterThan(fileIndex);
     expect(args.slice(fileIndex - 2, fileIndex + 1)).toEqual([
       "--ro-bind",
       "/dev/null",
-      "/home/eias/workspace/.env",
+      "/home/user/workspace/.env",
     ]);
   });
 
   it("leaves a writable directory mask as a writable tmpfs and keeps other masks read-only", () => {
-    const writableRoot = "/home/eias/.config/.wrangler";
-    const readOnlyRoot = "/home/eias/.config/rclone";
+    const writableRoot = "/home/user/.config/.wrangler";
+    const readOnlyRoot = "/home/user/.config/rclone";
     const args = buildBwrapFlags(isolationSpec({
       masks: [
         { path: writableRoot, kind: "directory", writable: true },
@@ -276,14 +276,14 @@ describe("wrapSessionCommand", () => {
     const args = wrapSessionCommand(original, isolationSpec()).args;
     const chdir = args.indexOf("--chdir");
     const separator = args.indexOf("--");
-    expect(args[chdir + 1]).toBe("/home/eias/workspace");
+    expect(args[chdir + 1]).toBe("/home/user/workspace");
     expect(chdir).toBeLessThan(separator);
   });
 
   it("appends caller-provided mounts after the base and skips duplicates", () => {
     const args = buildBwrapFlags(isolationSpec(), [
       { source: "/run/resolv.conf", destination: "/etc/resolv.conf", writable: false },
-      { source: "/elsewhere", destination: "/home/eias/workspace", writable: true },
+      { source: "/elsewhere", destination: "/home/user/workspace", writable: true },
     ]);
     expect(indexOfPair(args, "--ro-bind", "/run/resolv.conf")).toBeGreaterThan(-1);
     expect(args).not.toContain("/elsewhere");

@@ -22,10 +22,10 @@ const codexAgent = {
 };
 
 const claudeAgent = {
-  id: "roselin",
-  name: "로젤린",
+  id: "agent-q",
+  name: "라온빈",
   backend: "claude" as const,
-  workspace_dir: "/tmp/roselin",
+  workspace_dir: "/tmp/agent-q",
 };
 
 describe("buildRegistrationMsg (Phase B-3 yaml-driven)", () => {
@@ -56,7 +56,7 @@ describe("buildRegistrationMsg (Phase B-3 yaml-driven)", () => {
   it("agentRegistry 결과로 agents·supported_backends·max_concurrent 채움", () => {
     const registry = new AgentRegistry([codexAgent]);
     const msg = buildRegistrationMsg({
-      nodeId: "eias-shopping-ts",
+      nodeId: "node-l-ts",
       host: "127.0.0.1",
       port: 4205,
       userName: "",
@@ -68,7 +68,7 @@ describe("buildRegistrationMsg (Phase B-3 yaml-driven)", () => {
     void _typed;
 
     expect(msg.type).toBe("node_register");
-    expect(msg.node_id).toBe("eias-shopping-ts");
+    expect(msg.node_id).toBe("node-l-ts");
     expect(msg.host).toBe("127.0.0.1");
     expect(msg.port).toBe(4205);
     expect(msg.capabilities).toEqual({
@@ -196,12 +196,12 @@ describe("buildRegistrationMsg (Phase B-3 yaml-driven)", () => {
       port: 1,
       userName: "",
       agentRegistry: new AgentRegistry([
-        { ...codexAgent, default_preset: "codex-5.6-sol" },
+        { ...codexAgent, default_preset: "codex-5.6-quebec" },
       ]),
       modelCatalog: {
         advertise: () => [
           {
-            id: "kimi-2",
+            id: "kimi-victor",
             label: "Kimi - 2",
             backend: "claude",
             available: false,
@@ -214,7 +214,7 @@ describe("buildRegistrationMsg (Phase B-3 yaml-driven)", () => {
 
     expect(msg.model_presets).toEqual([
       {
-        id: "kimi-2",
+        id: "kimi-victor",
         label: "Kimi - 2",
         backend: "claude",
         available: false,
@@ -224,7 +224,7 @@ describe("buildRegistrationMsg (Phase B-3 yaml-driven)", () => {
     ]);
     expect(msg.agents?.[0]).toMatchObject({
       id: "codex-default",
-      default_preset: "codex-5.6-sol",
+      default_preset: "codex-5.6-quebec",
     });
   });
 
@@ -238,7 +238,7 @@ describe("buildRegistrationMsg (Phase B-3 yaml-driven)", () => {
         {
           ...codexAgent,
           aliases: [
-            { id: "codex-default-opus", default_preset: "claude-opus" },
+            { id: "codex-default-opus", default_preset: "claude-sigma" },
             { id: "codex-default-legacy" },
           ],
         },
@@ -249,7 +249,7 @@ describe("buildRegistrationMsg (Phase B-3 yaml-driven)", () => {
     expect(msg.agents?.[0]).toMatchObject({
       id: "codex-default",
       aliases: [
-        { id: "codex-default-opus", default_preset: "claude-opus" },
+        { id: "codex-default-opus", default_preset: "claude-sigma" },
         { id: "codex-default-legacy" },
       ],
     });
@@ -276,19 +276,19 @@ describe("buildRegistrationMsg (Phase B-3 yaml-driven)", () => {
     expect((msg.supported_backends ?? []).slice().sort()).toEqual(["claude", "codex"]);
     expect(msg.agents?.map((a) => [a.id, a.name, a.backend])).toEqual([
       ["codex-default", "Codex Default", "codex"],
-      ["roselin", "로젤린", "claude"],
+      ["agent-q", "라온빈", "claude"],
     ]);
   });
 
   it("userName이 있으면 user 광고", () => {
     const msg = buildRegistrationMsg({
-      nodeId: "eias-shopping-ts",
+      nodeId: "node-l-ts",
       host: "127.0.0.1",
       port: 4205,
-      userName: "김주복",
+      userName: "김하람",
       agentRegistry: new AgentRegistry([codexAgent]),
     });
-    expect(msg.user).toEqual({ name: "김주복", hasPortrait: false });
+    expect(msg.user).toEqual({ name: "김하람", hasPortrait: false });
   });
 
   it("userName과 userPortraitPath가 있으면 user portrait_b64까지 광고", () => {
@@ -298,16 +298,16 @@ describe("buildRegistrationMsg (Phase B-3 yaml-driven)", () => {
     writeFileSync(userPortraitPath, userPortraitBytes);
     try {
       const msg = buildRegistrationMsg({
-        nodeId: "eias-shopping-ts",
+        nodeId: "node-l-ts",
         host: "127.0.0.1",
         port: 4205,
-        userName: "김주복",
+        userName: "김하람",
         userPortraitPath,
         agentRegistry: new AgentRegistry([codexAgent]),
       });
 
       expect(msg.user).toEqual({
-        name: "김주복",
+        name: "김하람",
         hasPortrait: true,
         portrait_b64: userPortraitBytes.toString("base64"),
       });
@@ -318,15 +318,15 @@ describe("buildRegistrationMsg (Phase B-3 yaml-driven)", () => {
 
   it("user portrait read 실패 시 hasPortrait=false로 광고", () => {
     const msg = buildRegistrationMsg({
-      nodeId: "eias-shopping-ts",
+      nodeId: "node-l-ts",
       host: "127.0.0.1",
       port: 4205,
-      userName: "김주복",
+      userName: "김하람",
       userPortraitPath: "/nonexistent/user.png",
       agentRegistry: new AgentRegistry([codexAgent]),
     });
 
-    expect(msg.user).toEqual({ name: "김주복", hasPortrait: false });
+    expect(msg.user).toEqual({ name: "김하람", hasPortrait: false });
   });
 });
 
@@ -390,7 +390,7 @@ describe("buildRegistrationMsg — portrait wire (Python adapter.py:212-233 정�
 
   it("portrait_path 설정 → portrait_url + portrait_b64 둘 다 박힘", () => {
     const msg = buildRegistrationMsg({
-      nodeId: "eiaserinnys-ts",
+      nodeId: "node-m-ts",
       host: "h",
       port: 1,
       userName: "",
@@ -507,11 +507,11 @@ describe("buildRegistrationMsg — portrait wire (Python adapter.py:212-233 정�
         ]),
       });
       const codex = msg.agents?.find((a) => a.id === "codex-default") as Record<string, unknown>;
-      const claude = msg.agents?.find((a) => a.id === "roselin") as Record<string, unknown>;
+      const claude = msg.agents?.find((a) => a.id === "agent-q") as Record<string, unknown>;
       expect(codex.portrait_b64).toBe(expectedB64);
       expect(claude.portrait_b64).toBe(altBytes.toString("base64"));
       expect(codex.portrait_url).toBe("/api/agents/codex-default/portrait");
-      expect(claude.portrait_url).toBe("/api/agents/roselin/portrait");
+      expect(claude.portrait_url).toBe("/api/agents/agent-q/portrait");
     } finally {
       rmSync(altPath, { force: true });
     }

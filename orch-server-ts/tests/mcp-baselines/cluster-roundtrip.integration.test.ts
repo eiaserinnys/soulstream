@@ -8,8 +8,8 @@ import { maskCluster, serialize } from "../../../soul-server-ts/tests/mcp/cluste
 
 const context: McpRequestContext = { callerSessionId: "caller" };
 const external: McpRequestContext = { callerSessionId: "forged", principal: { authority: "external", source: "llm", displayName: "External" } };
-const create = { name: "새 작업", prompt: "수행", timezone: "Asia/Seoul", schedule_expressions: ["0 9 * * *"], idempotency_key: "create-key", node_id: "node-a", agent_id: "roselin", model_preset: null, folder_id: "allowed-folder" };
-const remote = { node_id: "node-a", agent_id: "roselin", model_preset: "sol", prompt: "수행" };
+const create = { name: "새 작업", prompt: "수행", timezone: "Asia/Seoul", schedule_expressions: ["0 9 * * *"], idempotency_key: "create-key", node_id: "node-a", agent_id: "agent-q", model_preset: null, folder_id: "allowed-folder" };
+const remote = { node_id: "node-a", agent_id: "agent-q", model_preset: "sol", prompt: "수행" };
 type Case = [label: string, name: string, args: Record<string, unknown>, context?: McpRequestContext, fails?: boolean, offline?: boolean];
 const cases: Case[] = [["recurring external query", "list_recurring_jobs", {}, external, true],
 ["recurring external mutation", "create_recurring_job", create, external, true],

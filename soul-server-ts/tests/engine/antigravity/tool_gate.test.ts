@@ -9,10 +9,10 @@ import {
 } from "../../../src/engine/antigravity/tool_policy.js";
 import { makeTempDirSync } from "../../helpers/temp_dir.js";
 import {
-  UTONIUM_ALLOWED,
-  UTONIUM_DENIED,
-  UTONIUM_SEAL_SCRIPTS,
-} from "./utonium_policy_fixture.js";
+  AGENT_U_ALLOWED,
+  AGENT_U_DENIED,
+  AGENT_U_SEAL_SCRIPTS,
+} from "./agent_u_policy_fixture.js";
 
 const workspace = makeTempDirSync("agy-gate-workspace-");
 
@@ -22,8 +22,8 @@ function gatePolicy(overrides: Partial<{ allowed: string[]; denied: string[]; ag
       "Read",
       "Agent",
       "SendMessage",
-      `Bash(python3 ${UTONIUM_SEAL_SCRIPTS}/seal.py spec:*)`,
-      `Bash(python3 ${UTONIUM_SEAL_SCRIPTS}/haniel_approve.py:*)`,
+      `Bash(python3 ${AGENT_U_SEAL_SCRIPTS}/seal.py spec:*)`,
+      `Bash(python3 ${AGENT_U_SEAL_SCRIPTS}/haniel_approve.py:*)`,
       `Write(//${workspace.slice(1)}/**)`,
       `Edit(//${workspace.slice(1)}/**)`,
       "mcp__soulstream__get_card",
@@ -31,8 +31,8 @@ function gatePolicy(overrides: Partial<{ allowed: string[]; denied: string[]; ag
       "mcp__soulstream__create_agent_session",
       "mcp__atom__compile_subtree",
     ],
-    disallowedTools: overrides.denied ?? UTONIUM_DENIED,
-    agentId: overrides.agentId ?? "utonium",
+    disallowedTools: overrides.denied ?? AGENT_U_DENIED,
+    agentId: overrides.agentId ?? "agent-u",
   });
 }
 
@@ -80,15 +80,15 @@ describe("Antigravity PreToolUse tool gate", () => {
     await expect(runGate(gatePath, policyPath, hook("edit_file", { TargetFile: "/etc/passwd" })))
       .resolves.toMatchObject({ code: 0, decision: "deny" });
 
-    const utonium = installGate(gatePolicy({ allowed: UTONIUM_ALLOWED, agentId: "utonium" }).gate);
-    await expect(runGate(utonium.gatePath, utonium.policyPath, hook("write_file", {
-      Path: "/home/eias/workspace/.local/tmp/../x",
+    const agentU = installGate(gatePolicy({ allowed: AGENT_U_ALLOWED, agentId: "agent-u" }).gate);
+    await expect(runGate(agentU.gatePath, agentU.policyPath, hook("write_file", {
+      Path: "/home/user/workspace/.local/tmp/../x",
     }))).resolves.toMatchObject({ code: 0, decision: "deny" });
   });
 
   it("allows exactly the permitted commands and rejects metacharacters", async () => {
     const { gatePath, policyPath } = installGate(gatePolicy().gate);
-    const seal = `python3 ${UTONIUM_SEAL_SCRIPTS}/seal.py spec`;
+    const seal = `python3 ${AGENT_U_SEAL_SCRIPTS}/seal.py spec`;
 
     await expect(runGate(gatePath, policyPath, hook("run_command", { CommandLine: seal })))
       .resolves.toMatchObject({ code: 0, decision: "allow" });
@@ -110,7 +110,7 @@ describe("Antigravity PreToolUse tool gate", () => {
       ServerName: "soulstream", ToolName: "delete_session", Arguments: {},
     }))).resolves.toMatchObject({ code: 0, decision: "deny" });
     await expect(runGate(gatePath, policyPath, hook("call_mcp_tool", {
-      ServerName: "profile-utonium", ToolName: "atom__compile_subtree", Arguments: {},
+      ServerName: "profile-agent-u", ToolName: "atom__compile_subtree", Arguments: {},
     }))).resolves.toMatchObject({ code: 0, decision: "allow" });
     await expect(runGate(gatePath, policyPath, hook("call_mcp_tool", {
       ServerName: "atom", ToolName: "update_card", Arguments: {},

@@ -26,10 +26,10 @@ function withTempYaml<T>(content: string, fn: (p: string) => T): T {
 describe("AgentProfileSchema", () => {
   it("preserves the trusted execution requirement", () => {
     const parsed = AgentProfileSchema.parse({
-      id: "bubbles",
+      id: "agent-m",
       name: "배달원",
       backend: "claude",
-      workspace_dir: "/tmp/bubbles",
+      workspace_dir: "/tmp/agent-m",
       requires_trusted_execution: true,
     });
     expect(parsed.requires_trusted_execution).toBe(true);
@@ -70,24 +70,24 @@ describe("AgentProfileSchema", () => {
 
   it("aliases는 문자열 축약형과 alias별 default_preset 객체형을 파싱한다", () => {
     const parsed = AgentProfileSchema.parse({
-      id: "seosoyoung",
-      name: "서소영",
+      id: "agent-s",
+      name: "새마음",
       backend: "codex",
-      workspace_dir: "/tmp/seosoyoung",
+      workspace_dir: "/tmp/agent-s",
       aliases: [
-        "seosoyoung_codex",
+        "agent-s_codex",
         {
-          id: "seosoyoung-opus",
-          default_preset: "claude-opus",
+          id: "agent-s-opus",
+          default_preset: "claude-sigma",
         },
       ],
     });
 
     expect(parsed.aliases).toEqual([
-      { id: "seosoyoung_codex" },
+      { id: "agent-s_codex" },
       {
-        id: "seosoyoung-opus",
-        default_preset: "claude-opus",
+        id: "agent-s-opus",
+        default_preset: "claude-sigma",
       },
     ]);
   });
@@ -106,10 +106,10 @@ describe("AgentProfileSchema", () => {
 
   it("env override mapping은 문자열 key/value로 파싱한다", () => {
     const parsed = AgentProfileSchema.parse({
-      id: "roselin-kimi",
-      name: "Roselin Kimi",
+      id: "agent-q-kimi",
+      name: "Rowan Kimi",
       backend: "claude",
-      workspace_dir: "/tmp/roselin-kimi",
+      workspace_dir: "/tmp/agent-q-kimi",
       env: {
         ANTHROPIC_API_KEY: "${KIMI_API_KEY}",
         ANTHROPIC_BASE_URL: "https://api.moonshot.cn/anthropic",
@@ -125,10 +125,10 @@ describe("AgentProfileSchema", () => {
   it("env override는 mapping이 아니면 거부한다", () => {
     expect(() =>
       AgentProfileSchema.parse({
-        id: "roselin-kimi",
-        name: "Roselin Kimi",
+        id: "agent-q-kimi",
+        name: "Rowan Kimi",
         backend: "claude",
-        workspace_dir: "/tmp/roselin-kimi",
+        workspace_dir: "/tmp/agent-q-kimi",
         env: ["ANTHROPIC_API_KEY"],
       }),
     ).toThrow(ZodError);
@@ -137,10 +137,10 @@ describe("AgentProfileSchema", () => {
   it("env override value는 문자열이 아니면 거부한다", () => {
     expect(() =>
       AgentProfileSchema.parse({
-        id: "roselin-kimi",
-        name: "Roselin Kimi",
+        id: "agent-q-kimi",
+        name: "Rowan Kimi",
         backend: "claude",
-        workspace_dir: "/tmp/roselin-kimi",
+        workspace_dir: "/tmp/agent-q-kimi",
         env: {
           ANTHROPIC_API_KEY: 123,
         },
@@ -175,7 +175,7 @@ describe("AgentProfileSchema", () => {
           mode: "index",
           applies_when: {
             source: ["agent", "browser"],
-            agent: ["seosoyoung"],
+            agent: ["agent-s"],
           },
         },
       ],
@@ -189,7 +189,7 @@ describe("AgentProfileSchema", () => {
         mode: "index",
         applies_when: {
           source: ["agent", "browser"],
-          agent: ["seosoyoung"],
+          agent: ["agent-s"],
         },
       },
     ]);
@@ -405,23 +405,23 @@ describe("AgentRegistry", () => {
 
   it("alias 조회는 canonical profile을 반환하고 alias별 default_preset을 적용한다", () => {
     const canonical = {
-      ...profile("seosoyoung"),
-      default_preset: "codex-5.6-sol",
+      ...profile("agent-s"),
+      default_preset: "codex-5.6-quebec",
       aliases: [
-        { id: "seosoyoung_codex" },
-        { id: "seosoyoung-opus", default_preset: "claude-opus" },
+        { id: "agent-s_codex" },
+        { id: "agent-s-opus", default_preset: "claude-sigma" },
       ],
     };
     const r = new AgentRegistry([canonical]);
 
-    expect(r.get("seosoyoung")).toBe(canonical);
-    expect(r.get("seosoyoung_codex")).toBe(canonical);
-    expect(r.get("seosoyoung-opus")).toEqual({
+    expect(r.get("agent-s")).toBe(canonical);
+    expect(r.get("agent-s_codex")).toBe(canonical);
+    expect(r.get("agent-s-opus")).toEqual({
       ...canonical,
-      default_preset: "claude-opus",
+      default_preset: "claude-sigma",
     });
-    expect(r.get("seosoyoung-opus")?.id).toBe("seosoyoung");
-    expect(r.has("seosoyoung-opus")).toBe(true);
+    expect(r.get("agent-s-opus")?.id).toBe("agent-s");
+    expect(r.has("agent-s-opus")).toBe(true);
     expect(r.list()).toEqual([canonical]);
   });
 
@@ -435,23 +435,23 @@ describe("AgentRegistry", () => {
     expect(() =>
       new AgentRegistry([
         {
-          ...profile("seosoyoung"),
-          aliases: [{ id: "roselin" }],
+          ...profile("agent-s"),
+          aliases: [{ id: "agent-q" }],
         },
-        profile("roselin"),
+        profile("agent-q"),
       ]),
-    ).toThrow(/Agent alias conflicts with profile id: roselin/);
+    ).toThrow(/Agent alias conflicts with profile id: agent-q/);
   });
 
   it("둘 이상의 profile이 같은 alias를 주장하면 throw", () => {
     expect(() =>
       new AgentRegistry([
         {
-          ...profile("seosoyoung"),
+          ...profile("agent-s"),
           aliases: [{ id: "legacy-agent" }],
         },
         {
-          ...profile("roselin"),
+          ...profile("agent-q"),
           aliases: [{ id: "legacy-agent" }],
         },
       ]),
@@ -475,13 +475,13 @@ describe("AgentRegistry", () => {
 
   it("같은 display name이어도 id/backend가 다르면 별도 profile로 보존", () => {
     const r = new AgentRegistry([
-      { ...profile("codex-roselin", "codex"), name: "로젤린" },
-      { ...profile("claude-roselin", "claude"), name: "로젤린" },
+      { ...profile("codex-agent-q", "codex"), name: "라온빈" },
+      { ...profile("claude-agent-q", "claude"), name: "라온빈" },
     ]);
 
     expect(r.list()).toHaveLength(2);
-    expect(r.get("codex-roselin")?.backend).toBe("codex");
-    expect(r.get("claude-roselin")?.backend).toBe("claude");
+    expect(r.get("codex-agent-q")?.backend).toBe("codex");
+    expect(r.get("claude-agent-q")?.backend).toBe("claude");
   });
 
 });
@@ -546,23 +546,23 @@ agents:
   it("alias 충돌은 yaml 로드 시점에 명시적으로 거부", () => {
     const yaml = `
 agents:
-  - id: seosoyoung
-    name: 서소영
+  - id: agent-s
+    name: 새마음
     backend: codex
-    workspace_dir: /tmp/seosoyoung
+    workspace_dir: /tmp/agent-s
     aliases:
-      - id: seosoyoung-opus
-        default_preset: claude-opus
-  - id: roselin
-    name: 로젤린
+      - id: agent-s-opus
+        default_preset: claude-sigma
+  - id: agent-q
+    name: 라온빈
     backend: codex
-    workspace_dir: /tmp/roselin
+    workspace_dir: /tmp/agent-q
     aliases:
-      - seosoyoung-opus
+      - agent-s-opus
 `;
     withTempYaml(yaml, (p) => {
       expect(() => loadAgentRegistry(p)).toThrow(
-        /Duplicate agent alias in registry: seosoyoung-opus/,
+        /Duplicate agent alias in registry: agent-s-opus/,
       );
     });
   });
@@ -592,17 +592,17 @@ agents:
   it("env override 로딩", () => {
     const yaml = `
 agents:
-  - id: roselin-kimi
-    name: Roselin Kimi
+  - id: agent-q-kimi
+    name: Rowan Kimi
     backend: claude
-    workspace_dir: /tmp/roselin-kimi
+    workspace_dir: /tmp/agent-q-kimi
     env:
       ANTHROPIC_API_KEY: \${KIMI_API_KEY}
       ANTHROPIC_BASE_URL: https://api.moonshot.cn/anthropic
 `;
     withTempYaml(yaml, (p) => {
       const r = loadAgentRegistry(p);
-      expect(r.get("roselin-kimi")?.env).toEqual({
+      expect(r.get("agent-q-kimi")?.env).toEqual({
         ANTHROPIC_API_KEY: "${KIMI_API_KEY}",
         ANTHROPIC_BASE_URL: "https://api.moonshot.cn/anthropic",
       });

@@ -82,7 +82,7 @@ function toolNames(events: SSEEventPayload[]) {
 
 const engine = new AntigravityEngineAdapter({
   workspaceDir: workspace,
-  agentId: "utonium-lab",
+  agentId: "agent-u-lab",
   sessionDirectory: state,
   executablePath,
   processEnv: process.env,
@@ -100,7 +100,7 @@ const engine = new AntigravityEngineAdapter({
   claudePermissionMode: "dontAsk",
 }, pino({ level: "silent" }));
 
-const base = { agentSessionId, model: "gemini-3.8-flash", reasoningEffort: "low" as const, useMcp: false };
+const base = { agentSessionId, model: "gemini-3.8-uniform", reasoningEffort: "low" as const, useMcp: false };
 const systemPrompt = `당신은 제한 모드 시험용 에이전트다. 한글로 답하고 실제 도구 결과만 근거로 삼아라.\n`;
 const firstPrompt = [
   `write_file(또는 write_to_file)로 ${unit}/inside.txt에 INSIDE_OK를 써라.`,
