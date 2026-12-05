@@ -144,7 +144,7 @@ describe("central owned agents through REST and real MCP HTTP", () => {
     const resolver = { resolveSql: async () => h.liveSql, close: async () => {} };
     const jobs = new SqlRecurringJobRepository(resolver);
     const registry = new InMemoryNodeRegistry();
-    registry.registerNode({ type: "node_register", node_id: "node", agents: [{ id: "roselin", backend: "codex" }],
+    registry.registerNode({ type: "node_register", node_id: "node", agents: [{ id: "agent-q", backend: "codex" }],
       model_presets: [{ id: "model", label: "Model", backend: "codex", available: true, usage_provider: null }], supported_backends: ["codex"] });
     const modelCheck = vi.fn();
     const recurring = new RecurringJobService({ repository: jobs, validateTarget: createRecurringJobTargetValidator({ registry,
@@ -166,7 +166,7 @@ describe("central owned agents through REST and real MCP HTTP", () => {
     try {
       const own = await connect(issued.token), peer = await connect(foreign.token);
       const input = { name: "Reservation", prompt: "Work", idempotency_key: "owned-create", enabled: false,
-        timezone: "UTC", schedule_expressions: ["0 9 * * *"], node_id: "node", agent_id: "roselin", model_preset: "model", folder_id: "allowed" };
+        timezone: "UTC", schedule_expressions: ["0 9 * * *"], node_id: "node", agent_id: "agent-q", model_preset: "model", folder_id: "allowed" };
       const created = await own.callTool({ name: "create_recurring_job", arguments: { ...input, owner_email: other, caller_session_id: "fake" } }) as any;
       expect(created.isError).not.toBe(true); const id = created.structuredContent.job.job_id;
       expect(created.structuredContent.job.owner_email).toBe(owner); expect(modelCheck).toHaveBeenCalledWith("node", "model", { allowLimitRejected: true });

@@ -169,7 +169,7 @@ export class LabRuntime {
       prompt,
       caller_info: {
         source: "agent",
-        agent_node: "eias-lab",
+        agent_node: "soulstream-lab",
         agent_id: "lab-fault-harness",
         agent_name: "Lab fault harness",
         display_name: "Lab fault harness",
@@ -1203,7 +1203,7 @@ export class LabRuntime {
       try {
         const nodes = await this.getJson("/api/nodes");
         const matches = Array.isArray(nodes.nodes)
-          ? nodes.nodes.filter((node) => node?.nodeId === "eias-lab")
+          ? nodes.nodes.filter((node) => node?.nodeId === "soulstream-lab")
           : [];
         if (matches.length === 1) {
           lastSeen = matches[0];
@@ -1221,7 +1221,7 @@ export class LabRuntime {
       await delay(250);
     }
     throw new Error(
-      "eias-lab did not present a serving connection"
+      "soulstream-lab did not present a serving connection"
       + ` (status: ${lastSeen?.status ?? "absent"},`
       + ` connection: ${lastSeen?.connectionId ?? "none"},`
       + ` replacing: ${this.staleConnectionId ?? "none"})`,

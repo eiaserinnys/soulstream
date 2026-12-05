@@ -85,25 +85,25 @@ describe("turn reconstruction", () => {
     [
       {
         source: "browser",
-        display_name: "Jubok Kim",
-        user_id: "eiaserinnys@gmail.com",
+        display_name: "Jane Doe",
+        user_id: "operator@example.com",
       },
       {
         kind: "user",
-        displayName: "Jubok Kim",
+        displayName: "Jane Doe",
         source: "browser",
-        userId: "eiaserinnys@gmail.com",
+        userId: "operator@example.com",
       },
     ],
     [
       {
         source: "agent",
-        agent_name: "로젤린",
-        agent_id: "roselin",
+        agent_name: "라온빈",
+        agent_id: "agent-q",
       },
       {
         kind: "agent",
-        agentName: "로젤린",
+        agentName: "라온빈",
       },
     ],
     [
@@ -134,17 +134,17 @@ describe("turn reconstruction", () => {
         text: "개입 요청",
         caller_info: {
           source: "browser",
-          display_name: "Jubok Kim",
-          user_id: "eiaserinnys@gmail.com",
+          display_name: "Jane Doe",
+          user_id: "operator@example.com",
         },
       }),
       event(11, "assistant_message", { content: "응답" }),
       event(12, "complete", {}),
     ], 12)?.speaker).toEqual({
       kind: "user",
-      displayName: "Jubok Kim",
+      displayName: "Jane Doe",
       source: "browser",
-      userId: "eiaserinnys@gmail.com",
+      userId: "operator@example.com",
     });
   });
 

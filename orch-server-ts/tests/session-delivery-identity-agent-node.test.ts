@@ -24,7 +24,7 @@ describe("deliveryPayloadsMatchIgnoringCallerAgentNode", () => {
   it("treats payloads that differ only by caller_info.agent_node as the same", () => {
     expect(deliveryPayloadsMatchIgnoringCallerAgentNode(
       { text: "점검 알림", caller_info: { source: "agent", agent_node: "" } },
-      { text: "점검 알림", caller_info: { source: "agent", agent_node: "eiaserinnys" } },
+      { text: "점검 알림", caller_info: { source: "agent", agent_node: "node-m" } },
     )).toBe(true);
   });
 
@@ -77,7 +77,7 @@ describe("session delivery identity with caller_info.agent_node", () => {
       intent: "human_live_steer",
       source: "user_message",
       payloadHash: "hash-with-node-agent-node",
-      payload: { text: "점검 알림", caller_info: { source: "agent", agent_node: "eiaserinnys" } },
+      payload: { text: "점검 알림", caller_info: { source: "agent", agent_node: "node-m" } },
     });
 
     expect(result).toMatchObject({ inserted: false, conflict: false });
@@ -110,7 +110,7 @@ describe("session delivery identity with caller_info.agent_node", () => {
       intent: "human_live_steer",
       source: "user_message",
       payloadHash: "hash-other-body",
-      payload: { text: "다른 본문", caller_info: { source: "agent", agent_node: "eiaserinnys" } },
+      payload: { text: "다른 본문", caller_info: { source: "agent", agent_node: "node-m" } },
     });
 
     expect(result).toMatchObject({ inserted: false, conflict: true });
@@ -145,7 +145,7 @@ describe("session delivery identity with caller_info.agent_node", () => {
       payload: {
         followup_key: "key-1",
         followup_attempt: 1,
-        caller_info: { source: "agent", agent_node: "eiaserinnys" },
+        caller_info: { source: "agent", agent_node: "node-m" },
       },
     });
 
@@ -188,7 +188,7 @@ describe("session delivery identity with caller_info.agent_node", () => {
       payload: {
         followup_key: "key-1",
         followup_attempt: 2,
-        caller_info: { source: "agent", agent_node: "eiaserinnys" },
+        caller_info: { source: "agent", agent_node: "node-m" },
       },
     });
 

@@ -50,11 +50,11 @@ describe("session activity period repositories", () => {
     `);
 
     for (const session of [
-      { id: "a-tool-only", node: "eiaserinnys", updatedAt: "2026-10-06T10:00:00Z" },
-      { id: "b-node-two", node: "eias-linegames", updatedAt: "2026-10-06T12:00:00Z" },
-      { id: "m-no-summary", node: "eias-linegames-wsl", updatedAt: "2026-10-06T12:00:00Z" },
-      { id: "n-until-only", node: "eiaserinnys", updatedAt: "2026-10-06T13:00:00Z" },
-      { id: "z-old", node: "eiaserinnys", updatedAt: "2026-10-06T14:00:00Z" },
+      { id: "a-tool-only", node: "node-m", updatedAt: "2026-10-06T10:00:00Z" },
+      { id: "b-node-two", node: "node-k", updatedAt: "2026-10-06T12:00:00Z" },
+      { id: "m-no-summary", node: "node-k-wsl", updatedAt: "2026-10-06T12:00:00Z" },
+      { id: "n-until-only", node: "node-m", updatedAt: "2026-10-06T13:00:00Z" },
+      { id: "z-old", node: "node-m", updatedAt: "2026-10-06T14:00:00Z" },
     ]) {
       await sql`
         INSERT INTO sessions (session_id, display_name, node_id, status, session_type, updated_at)

@@ -82,7 +82,7 @@ describe("child session check against postgres", () => {
         session_id, node_id, display_name, agent_id, model_preset, status, caller_session_id,
         notify_completion, created_at, updated_at
       ) VALUES (
-        ${seed.id}, 'node-a', ${`세션 ${seed.id}`}, 'roselin', 'deepseek-v4.1-flash',
+        ${seed.id}, 'node-a', ${`세션 ${seed.id}`}, 'agent-q', 'deepseek-v4.1-flash',
         ${seed.status ?? "running"}, ${seed.caller === undefined ? "root" : seed.caller}, ${seed.notify ?? true},
         ${new Date(seed.createdAt ?? now - 60 * 60_000)}, ${new Date(seed.createdAt ?? now - 60 * 60_000)}
       )`;
@@ -112,7 +112,7 @@ describe("child session check against postgres", () => {
     expect(targets[0]).toMatchObject({
       callerSessionId: "root",
       displayName: "세션 target",
-      agentId: "roselin",
+      agentId: "agent-q",
       modelPreset: "deepseek-v4.1-flash",
       nodeId: "node-a",
       lastValidEventId: null,

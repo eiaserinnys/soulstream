@@ -17,7 +17,7 @@ const reportUrl = legacyUrl("report.png");
 const commentUrl = legacyUrl("comment.png");
 const noteUrl = legacyUrl("note.png");
 const historyUrl = legacyUrl("history.png");
-const approvedOrigin = "https://soulstream.eiaserinnys.me";
+const approvedOrigin = "https://soulstream.op.example";
 const requestBody = `요청 ![첨부](${requestUrl})`;
 const resultBody = `결과 ![첨부](${resultUrl})`;
 const reportBody = `<p><img src="${reportUrl.replace(/&/g, "&amp;")}"></p>`;

@@ -141,7 +141,7 @@ describe("live DB SSE replay snapshots", () => {
                 type: "caller_info",
                 value: {
                   source: "slack",
-                  display_name: "서소영",
+                  display_name: "새마음",
                   avatar_url: "/avatar.png",
                 },
               },
@@ -213,7 +213,7 @@ describe("live DB SSE replay snapshots", () => {
           agentName: "Agent A",
           agentPortraitUrl: `/api/agent-portraits/agent-a?v=${"f".repeat(64)}`,
           backend: "codex",
-          userName: "서소영",
+          userName: "새마음",
           userPortraitUrl: "/avatar.png",
           terminationReason: null,
           terminationDetail: null,

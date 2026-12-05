@@ -59,10 +59,10 @@ const events: EventRow[] = [
 it("projects the linked session conversation with the card agent label", async () => {
   const { sql, statements, parameters, unsafe } = sqlWithEvents(events);
   const result = await readCardSessionMessages(sql, detailOf(
-    { assignee_session_id: "session-1", assignee_agent_id: "roselin" },
-    [{ session_id: "session-1", display_name: "서소영", agent_id: "seosoyoung" }],
+    { assignee_session_id: "session-1", assignee_agent_id: "agent-q" },
+    [{ session_id: "session-1", display_name: "새마음", agent_id: "agent-s" }],
   ));
-  expect(result).toMatchObject({ sessionId: "session-1", session: { sessionId: "session-1", displayName: "서소영" }, busy: false, tool: null });
+  expect(result).toMatchObject({ sessionId: "session-1", session: { sessionId: "session-1", displayName: "새마음" }, busy: false, tool: null });
   expect(unsafe).toHaveBeenCalledWith(expect.stringContaining("CASE"));
   expect(parameters[0]).toContain(unsafe.mock.results[0]?.value);
   expect(statements[0]).toContain("SELECT id,event_type,?,created_at FROM events");
@@ -70,7 +70,7 @@ it("projects the linked session conversation with the card agent label", async (
   expect(statements.some(statement => statement.includes("jsonb_array_elements(uploads)"))).toBe(false);
   expect(result.items).toEqual([
     expect.objectContaining({ id: "1", kind: "user", role: "user", author: "사용자", text: "카드 앱에 탭을 붙여 주세요." }),
-    expect.objectContaining({ id: "3", kind: "assistant", role: "assistant", author: "서소영", text: "확인했습니다." }),
+    expect.objectContaining({ id: "3", kind: "assistant", role: "assistant", author: "새마음", text: "확인했습니다." }),
   ]);
   expect(result.items[0]?.at).toBe("2026-11-07T10:00:00.000Z");
 });
@@ -97,10 +97,10 @@ it("labels external inputs with the grant label and carries the sender", async (
 it("falls back to the card assignee agent id when the session row has no name", async () => {
   const { sql } = sqlWithEvents(events);
   const result = await readCardSessionMessages(sql, detailOf(
-    { assignee_session_id: "session-1", assignee_agent_id: "roselin" },
+    { assignee_session_id: "session-1", assignee_agent_id: "agent-q" },
     [{ session_id: "session-1", display_name: null, agent_id: null }],
   ));
-  expect(result.items.at(-1)).toMatchObject({ author: "roselin" });
+  expect(result.items.at(-1)).toMatchObject({ author: "agent-q" });
 });
 
 it("returns an empty state when the card has no linked session and clamps the limit to the newest items", async () => {

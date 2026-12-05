@@ -118,7 +118,7 @@ describe("session action command HTTP route harness", () => {
         user: "operator",
         attachment_paths: ["/tmp/a.png"],
         contextItems: [{ type: "note", text: "extra" }],
-        caller_info: { source: "browser", display_name: "서소영" },
+        caller_info: { source: "browser", display_name: "새마음" },
         delivery_id: "delivery-1",
         delivery_intent: "completion_notification",
         source: "completion_notifier",
@@ -145,7 +145,7 @@ describe("session action command HTTP route harness", () => {
       user: "operator",
       attachment_paths: ["/tmp/a.png"],
       extra_context_items: [{ type: "note", text: "extra" }],
-      caller_info: { source: "browser", display_name: "서소영" },
+      caller_info: { source: "browser", display_name: "새마음" },
       delivery_id: "delivery-1",
       delivery_intent: "completion_notification",
       source: "completion_notifier",
@@ -397,16 +397,16 @@ describe("session action command HTTP route harness", () => {
   it("resolves caller_info per intervention across user → relay → user", async () => {
     const browserCaller = {
       source: "browser",
-      display_name: "서소영",
-      user_id: "eiaserinnys@gmail.com",
+      display_name: "새마음",
+      user_id: "operator@example.com",
       avatar_url: "https://example.test/user.png",
     };
     const relayCaller = {
       source: "agent",
-      display_name: "로젤린 (codex)",
-      user_id: "roselin_codex",
-      agent_id: "roselin_codex",
-      agent_node: "eiaserinnys",
+      display_name: "라온빈 (codex)",
+      user_id: "agent-q_codex",
+      agent_id: "agent-q_codex",
+      agent_node: "node-m",
     };
     const resolveCallerInfo = vi.fn(
       async (
@@ -1045,7 +1045,7 @@ it.each([
   [{ source: 'browser', user_id: 'a@b' }, true],
   [{ source: 'soul-app', user_id: 'a@b' }, true],
   [{ source: 'browser' }, false],
-  [{ source: 'agent', user_id: 'seosoyoung-pas' }, false],
+  [{ source: 'agent', user_id: 'agent-s-pas' }, false],
   [{ source: 'system' }, false],
   [{ source: 'browser', user_id: '' }, false],
 ])('classifies direct input %j as %s', (callerInfo, expected) => {

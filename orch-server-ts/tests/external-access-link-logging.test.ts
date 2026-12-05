@@ -110,7 +110,7 @@ type Behavior = {
 function createPublicRouteOptions(behavior: Behavior): ExternalAccessPublicRouteOptions {
   const grant = linkGrant(["send", "read_own", "read_history"]);
   return {
-    sql: (async () => [{ display_name: "로그 대상", agent_id: "roselin" }]) as never,
+    sql: (async () => [{ display_name: "로그 대상", agent_id: "agent-q" }]) as never,
     publicUrl: "https://soulstream.example.test",
     grants: {
       resolveGrant: async (rawKey: string) => {

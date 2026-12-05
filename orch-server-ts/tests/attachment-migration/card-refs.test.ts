@@ -4,7 +4,7 @@ import { parseCardBackfillArgs } from "../../scripts/attachment-migration/backfi
 
 describe("card attachment ref backfill arguments", () => {
   it("defaults to dry-run and requires the approved manifest hash for writes", () => {
-    const allowedOrigins = ["--allowed-origins", JSON.stringify(["https://soulstream.eiaserinnys.me"])];
+    const allowedOrigins = ["--allowed-origins", JSON.stringify(["https://soulstream.op.example"])];
     const dryRun = parseCardBackfillArgs([
       "--manifest", "manifest.jsonl", "--output", "report.jsonl", ...allowedOrigins,
     ]);

@@ -12,7 +12,7 @@ describe("SessionMutationRepository", () => {
   it("persists the optional camelCase cardId during session registration", async () => {
     const now=new Date("2026-09-30T00:00:00.000Z");
     const {sql,calls}=fakeSql(()=>[]);
-    await new SessionMutationRepository(sql).registerSession({idempotencyKey:'card-session',sessionId:'session-card',nodeId:'node-a',agentId:'roselin',
+    await new SessionMutationRepository(sql).registerSession({idempotencyKey:'card-session',sessionId:'session-card',nodeId:'node-a',agentId:'agent-q',
       claudeSessionId:null,sessionType:'agent',prompt:'실행',clientId:null,status:'running',createdAt:now,updatedAt:now,
       callerSessionId:null,predecessorSessionId:null,cardId:'card-a'});
     expect(calls.find(c=>c.text.includes('UPDATE sessions SET card_id'))?.values).toEqual(['card-a','session-card']);
@@ -150,7 +150,7 @@ describe("SessionMutationRepository", () => {
       idempotencyKey: "register-1",
       sessionId: "session-a",
       nodeId: "node-a",
-      agentId: "roselin",
+      agentId: "agent-q",
       claudeSessionId: null,
       sessionType: "claude",
       prompt: "inspect",
@@ -163,7 +163,7 @@ describe("SessionMutationRepository", () => {
       notifyCompletion: true,
       reviewRequired: true,
       reviewState: "not_required" as const,
-      modelPreset: "claude-opus",
+      modelPreset: "claude-sigma",
       model: "claude-opus-4-6",
     });
 
@@ -171,9 +171,9 @@ describe("SessionMutationRepository", () => {
       call.text.includes("session_register_with_model_preset"),
     );
     expect(mutation?.values).toEqual([
-      "session-a", "node-a", "roselin", null, "claude", "inspect", null,
+      "session-a", "node-a", "agent-q", null, "claude", "inspect", null,
       "running", now, now, null, true, true, "not_required", null,
-      "claude-opus", "claude-opus-4-6",
+      "claude-sigma", "claude-opus-4-6",
       // Appended last so pre-existing 17-argument callers keep resolving.
       null,
     ]);
@@ -530,7 +530,7 @@ describe("SessionMutationRepository", () => {
       idempotencyKey: "register-sanitize",
       sessionId: "session-a",
       nodeId: "node-a",
-      agentId: "roselin",
+      agentId: "agent-q",
       claudeSessionId: null,
       sessionType: "claude",
       prompt: "inspect\u0000\ud800",
@@ -590,7 +590,7 @@ describe("SessionMutationRepository", () => {
       idempotencyKey: "register-retry",
       sessionId: "session-a",
       nodeId: "node-a",
-      agentId: "roselin",
+      agentId: "agent-q",
       claudeSessionId: null,
       sessionType: "claude",
       prompt: "inspect",

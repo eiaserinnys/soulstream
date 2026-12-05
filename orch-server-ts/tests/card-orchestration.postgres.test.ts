@@ -22,9 +22,9 @@ describe("durable card orchestration admissions", () => {
     cards: CardControlPlaneService,
     settingsSql: ReturnType<typeof createFolderContentSqlAdapter>;
   const target = {
-    agentId: "ariella-orchestrator",
-    nodeId: "eiaserinnys",
-    modelPreset: "claude-opus",
+    agentId: "agent-k-orchestrator",
+    nodeId: "node-m",
+    modelPreset: "claude-sigma",
     minimumRemainingPercent: 15,
   };
   const actor = {
@@ -74,7 +74,7 @@ describe("durable card orchestration admissions", () => {
         title: "작업",
         request: "실행",
         queue: true,
-        assignee: { kind: "agent", agentId: "roselin" },
+        assignee: { kind: "agent", agentId: "agent-q" },
       })
     ).operation.target_id;
   }
@@ -111,12 +111,12 @@ describe("durable card orchestration admissions", () => {
       runId: r.id,
       leaseToken: r.lease_token,
       workerInput: {
-        agentId: "roselin",
+        agentId: "agent-q",
         modelPreset: "worker-model",
         configuredModelPreset: null,
         folderId: "orchestration-folder",
         cardId: id,
-        nodeId: "eiaserinnys",
+        nodeId: "node-m",
       },
     };
   }
@@ -334,11 +334,11 @@ describe("durable card orchestration admissions", () => {
         cardId: id,
       }),
     ).toBe(true);
-    await h.sql`INSERT INTO sessions(session_id,card_id,node_id,agent_id,model_preset,status) VALUES(${sid},${id},${target.nodeId},'roselin','worker-model','running')`;
+    await h.sql`INSERT INTO sessions(session_id,card_id,node_id,agent_id,model_preset,status) VALUES(${sid},${id},${target.nodeId},'agent-q','worker-model','running')`;
     const execution={registrationId:"first",executionCommandId:"first-command"};
     await recordWorkReceipt(h,sid,"running",execution);
     // A different live worker with the same profile/preset has no right to consume this admission.
-    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,model_preset,status) VALUES('wrong-worker',${target.nodeId},'roselin','worker-model','running')`;
+    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,model_preset,status) VALUES('wrong-worker',${target.nodeId},'agent-q','worker-model','running')`;
     const wrong={registrationId:"wrong",executionCommandId:"wrong-command"};
     await recordWorkReceipt(h,"wrong-worker","running",wrong);
     await expect(cards.startCardWork({actorKind:"agent",actorSessionId:"wrong-worker",cardId:id,expectedVersion:2,idempotencyKey:"wrong-start",execution:wrong})).rejects.toThrow("assignee");
@@ -438,7 +438,7 @@ describe("durable card orchestration admissions", () => {
       expired: true,
       launch_accepted: false,
     });
-    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,model_preset,status) VALUES(${sid},${target.nodeId},'roselin','worker-model','running')`;
+    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,model_preset,status) VALUES(${sid},${target.nodeId},'agent-q','worker-model','running')`;
     const execution={registrationId:"expired-worker",executionCommandId:"expired-command"};
     await recordWorkReceipt(h,sid,"running",execution);
     await expect(cards.startCardWork({actorKind:"agent",actorSessionId:sid,cardId:id,expectedVersion:2,idempotencyKey:"expired-start",execution})).rejects.toThrow("배정 승인");

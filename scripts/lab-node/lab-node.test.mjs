@@ -201,8 +201,8 @@ test("bootstrap initializes only after dependencies and builds exist", () => {
 test("status checks both volatile registry and durable node heartbeat", () => {
   const status = readFileSync(join(directory, "status.sh"), "utf8");
   assert.match(status, /api_get_to_file \/api\/nodes/);
-  assert.match(status, /node\.nodeId === "eias-lab"/);
-  assert.match(status, /soulstream_node_heartbeats WHERE node_id = 'eias-lab'/);
+  assert.match(status, /node\.nodeId === "soulstream-lab"/);
+  assert.match(status, /soulstream_node_heartbeats WHERE node_id = 'soulstream-lab'/);
 });
 
 test("smoke validation fixes both turns to one session and restarts only the node", () => {

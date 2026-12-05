@@ -35,7 +35,7 @@ describe("usage reported by an older worker", () => {
               fable_weekly: { used_percent: 100, resets_at: null },
               later_field: 1,
             },
-            blocked: { until: null, scope: "fable" },
+            blocked: { until: null, scope: "mike" },
           }],
           pool,
           fable_pool: pool,
@@ -46,7 +46,7 @@ describe("usage reported by an older worker", () => {
 
     const claude = snapshot.providers.claude;
     expect(claude.accounts?.[0]?.usage).toEqual({ five_hour: null, seven_day: null, scoped: [] });
-    expect(claude.accounts?.[0]?.blocked).toEqual({ until: null, scope: "fable" });
+    expect(claude.accounts?.[0]?.blocked).toEqual({ until: null, scope: "mike" });
     expect(claude.scoped_pools).toEqual({});
     expect(claude).not.toHaveProperty("fable_pool");
   });

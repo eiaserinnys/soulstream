@@ -75,7 +75,7 @@ describe("card create path attachment import against PostgreSQL", () => {
     await prepareCardWorkSchema(h);
     await h.sql`INSERT INTO folders(id,name) VALUES (${folderId},'카드 생성 첨부')`;
     await h.sql`INSERT INTO sessions(session_id,folder_id,status,agent_id,node_id,model_preset)
-      VALUES (${SESSION},${folderId},'running','roselin','eiaserinnys','codex-6-luna')`;
+      VALUES (${SESSION},${folderId},'running','agent-q','node-m','codex-6-oscar')`;
     sql = createFolderContentSqlAdapter(h.liveSql);
     const db = {
       appendEventTx: async (tx: RepositorySql, p: {
@@ -256,7 +256,7 @@ describe("card create path attachment import against PostgreSQL", () => {
     const other = "sharing-session";
     await h.sql`UPDATE sessions SET card_id=${cardId} WHERE session_id=${SESSION}`;
     await h.sql`INSERT INTO sessions(session_id,folder_id,status,agent_id,node_id,model_preset,card_id)
-      VALUES (${other},${folderId},'running','roselin','eiaserinnys','codex-6-luna',${cardId})`;
+      VALUES (${other},${folderId},'running','agent-q','node-m','codex-6-oscar',${cardId})`;
     await insertAsset("shared", { ownerKey: other, scope: { type: "session", id: other } });
     await alias("shared", "media/shared.png");
     const created = await createCard(attachment("media/shared.png"));

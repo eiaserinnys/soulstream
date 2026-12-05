@@ -383,7 +383,7 @@ start_orch() {
     lab-orch "$LAB_ROOT/state/orch.pid" "$LAB_ROOT/logs/orch.log" "$entrypoint" \
     env -i \
       HOME="$HOME" USER="${USER:-$(id -un)}" LOGNAME="${LOGNAME:-$(id -un)}" PATH="$PATH" \
-      NODE_ENV=production ENVIRONMENT=production NODE_NAME=eias-lab-orch \
+      NODE_ENV=production ENVIRONMENT=production NODE_NAME=soulstream-lab-orch \
       HOST=127.0.0.1 PORT="$LAB_ORCH_PORT" DATABASE_URL="$(lab_database_url)" \
       SOULSTREAM_PUBLIC_URL="http://127.0.0.1:$LAB_ORCH_PORT" \
       AUTH_BEARER_TOKEN="$LAB_AUTH_BEARER_TOKEN" \
@@ -440,7 +440,7 @@ wait_for_node_registration() {
         const fs = require("node:fs");
         const body = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
         const count = Array.isArray(body.nodes)
-          ? body.nodes.filter((node) => node && node.nodeId === "eias-lab").length
+          ? body.nodes.filter((node) => node && node.nodeId === "soulstream-lab").length
           : 0;
         process.exit(count === 1 ? 0 : 1);
       ' "$response"; then
@@ -448,5 +448,5 @@ wait_for_node_registration() {
     fi
     sleep 1
   done
-  fail "eias-lab did not register within 60 seconds"
+  fail "soulstream-lab did not register within 60 seconds"
 }

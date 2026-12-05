@@ -12,7 +12,7 @@ const portraitBody = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 
 function centralPortraits() {
   return createFakeAgentPortraits([
-    { agentId: "roselin", body: portraitBody, mime: "image/png", sha256: "a".repeat(64) },
+    { agentId: "agent-q", body: portraitBody, mime: "image/png", sha256: "a".repeat(64) },
   ]);
 }
 
@@ -33,12 +33,12 @@ function harness(responses: Array<readonly Record<string, unknown>[]>, portraits
 }
 
 const row = {
-  agent_id: "roselin",
-  name: "로젤린",
+  agent_id: "agent-q",
+  name: "라온빈",
   context_bundles: ["people", "general"],
   atom_contexts: [{ node_id: "11111111-2222-3333-4444-555555555555" }],
   default_preset: "codex-sol",
-  aliases: [{ id: "roselin_codex" }],
+  aliases: [{ id: "agent-q_codex" }],
   version: 2,
   created_at: new Date("2026-08-07T00:00:00.000Z"),
   updated_at: new Date("2026-08-07T01:00:00.000Z"),
@@ -49,12 +49,12 @@ describe("live agent profile repository", () => {
     const { repository } = harness([[row]]);
 
     await expect(repository.list()).resolves.toEqual([{
-      agentId: "roselin",
-      name: "로젤린",
+      agentId: "agent-q",
+      name: "라온빈",
       contextBundles: ["people", "general"],
       atomContexts: row.atom_contexts,
       defaultPreset: "codex-sol",
-      aliases: [{ id: "roselin_codex" }],
+      aliases: [{ id: "agent-q_codex" }],
       allowedTools: null,
       disallowedTools: null,
       claudePermissionMode: null,
@@ -66,18 +66,18 @@ describe("live agent profile repository", () => {
       updatedAt: "2026-08-07T01:00:00.000Z",
     }]);
     expect(repository.snapshot()).toEqual([
-      expect.objectContaining({ agentId: "roselin", version: 2 }),
+      expect.objectContaining({ agentId: "agent-q", version: 2 }),
     ]);
   });
 
   it("keeps the synchronous routing snapshot current across writes and deletes", async () => {
     const created = { ...row, version: 1 };
-    const updated = { ...row, name: "로젤린 DB", version: 2 };
-    const { repository } = harness([[created], [updated], [{ agent_id: "roselin" }]]);
+    const updated = { ...row, name: "라온빈 DB", version: 2 };
+    const { repository } = harness([[created], [updated], [{ agent_id: "agent-q" }]]);
 
     await repository.put({
-      agentId: "roselin",
-      name: "로젤린",
+      agentId: "agent-q",
+      name: "라온빈",
       contextBundles: [],
       atomContexts: [],
       defaultPreset: null,
@@ -89,12 +89,12 @@ describe("live agent profile repository", () => {
       expectedVersion: null,
     });
     expect(repository.snapshot()).toEqual([
-      expect.objectContaining({ agentId: "roselin", version: 1 }),
+      expect.objectContaining({ agentId: "agent-q", version: 1 }),
     ]);
 
     await repository.put({
-      agentId: "roselin",
-      name: "로젤린 DB",
+      agentId: "agent-q",
+      name: "라온빈 DB",
       contextBundles: ["people"],
       atomContexts: [],
       defaultPreset: "codex-sol",
@@ -106,18 +106,18 @@ describe("live agent profile repository", () => {
       expectedVersion: 1,
     });
     expect(repository.snapshot()).toEqual([
-      expect.objectContaining({ name: "로젤린 DB", version: 2 }),
+      expect.objectContaining({ name: "라온빈 DB", version: 2 }),
     ]);
 
-    await expect(repository.delete("roselin", 2)).resolves.toBe(true);
+    await expect(repository.delete("agent-q", 2)).resolves.toBe(true);
     expect(repository.snapshot()).toEqual([]);
   });
 
   it("requires null expectedVersion for create and exact version for update", async () => {
     const create = harness([[{ ...row, version: 1 }]]);
     await expect(create.repository.put({
-      agentId: "roselin",
-      name: "로젤린",
+      agentId: "agent-q",
+      name: "라온빈",
       contextBundles: [],
       atomContexts: [],
       defaultPreset: null,
@@ -132,8 +132,8 @@ describe("live agent profile repository", () => {
 
     const conflict = harness([[]]);
     await expect(conflict.repository.put({
-      agentId: "roselin",
-      name: "로젤린",
+      agentId: "agent-q",
+      name: "라온빈",
       contextBundles: [],
       atomContexts: [],
       defaultPreset: null,
@@ -157,9 +157,9 @@ describe("live agent profile repository", () => {
         portrait: { mime: "image/png", size: 4, sha256: "a".repeat(64) },
       }),
     ]);
-    await portraits.remove("roselin");
+    await portraits.remove("agent-q");
     expect(repository.snapshot()).toEqual([
-      expect.objectContaining({ agentId: "roselin", hasPortrait: false, portrait: null }),
+      expect.objectContaining({ agentId: "agent-q", hasPortrait: false, portrait: null }),
     ]);
     await expect(repository.get("keke")).resolves.toMatchObject({ hasPortrait: false, portrait: null });
   });
@@ -174,7 +174,7 @@ describe("live agent profile repository", () => {
     }, createFakeAgentPortraits());
 
     await expect(repository.list()).resolves.toEqual([]);
-    await expect(repository.get("roselin")).resolves.toBeNull();
+    await expect(repository.get("agent-q")).resolves.toBeNull();
   });
 });
 

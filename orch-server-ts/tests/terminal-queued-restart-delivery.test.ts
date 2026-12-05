@@ -92,8 +92,8 @@ describe("terminal queued delivery across node restart", () => {
       emitSessionUpdated: vi.fn(async () => undefined),
     } as unknown as SessionBroadcaster;
     const agent: AgentProfile = {
-      id: "seosoyoung",
-      name: "서소영",
+      id: "agent-s",
+      name: "새마음",
       backend: "codex",
       workspace_dir: "/workspace/terminal-queued-restart",
     };

@@ -178,15 +178,15 @@ describe("projectPersistentSessionHistoryEntry", () => {
     const generation = projectPersistentSessionHistoryEntry(row("generation_started", {
       generation: 2,
       reason: "model_change",
-      previous: { model_preset: "claude-opus", backend: "claude", model: "opus-4", backend_session_id: "private" },
-      current: { model_preset: "codex-6.1-sol", backend: "codex", model: "gpt-6-sol", backend_session_id: "private" },
+      previous: { model_preset: "claude-sigma", backend: "claude", model: "opus-4", backend_session_id: "private" },
+      current: { model_preset: "codex-6.1-quebec", backend: "codex", model: "gpt-6-sol", backend_session_id: "private" },
       context_reset: true,
       checkpoint: { private: true },
     }), 2000);
     expect(generation).toMatchObject({
       kind: "generation", generation: 2, text: "세대 2 시작", reason: "model_change",
-      previous: { model_preset: "claude-opus", backend: "claude", model: "opus-4" },
-      current: { model_preset: "codex-6.1-sol", backend: "codex", model: "gpt-6-sol" },
+      previous: { model_preset: "claude-sigma", backend: "claude", model: "opus-4" },
+      current: { model_preset: "codex-6.1-quebec", backend: "codex", model: "gpt-6-sol" },
       context_reset: true,
     });
     expect(JSON.stringify(generation)).not.toContain("backend_session_id");

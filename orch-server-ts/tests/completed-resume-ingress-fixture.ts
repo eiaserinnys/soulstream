@@ -218,7 +218,7 @@ export function completedSessionRow(scenario: CompletedResumeScenario) {
     last_read_event_id: scenario.lastEventId,
     created_at: new Date("2026-08-28T03:17:41.000Z"),
     updated_at: new Date("2026-08-28T03:25:56.165Z"),
-    agent_id: "seosoyoung",
+    agent_id: "agent-s",
     caller_session_id: null,
     away_summary: null,
     termination_reason: "completed_ok",

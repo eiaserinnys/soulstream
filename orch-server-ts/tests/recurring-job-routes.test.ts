@@ -244,7 +244,7 @@ describe("recurring job routes", () => {
         job: {
           owner_email: agentActor.ownerEmail,
           node_id: "node-a",
-          agent_id: "roselin",
+          agent_id: "agent-q",
           model_preset_fallbacks: ["fallback"],
           version: 1,
         },
@@ -421,7 +421,7 @@ function createBody(idempotencyKey: string) {
     timezone: "Asia/Seoul",
     schedule_expressions: ["0 9,12 * * 1-5"],
     node_id: "node-a",
-    agent_id: "roselin",
+    agent_id: "agent-q",
     model_preset: null,
 
     folder_id: "folder-a",
@@ -434,7 +434,7 @@ function job(): RecurringJob {
     jobId: "job-1", ownerEmail: "owner@example.com", executionCaller: {},
     name: "music recommendation", prompt: "recommend music", timezone: "Asia/Seoul",
     scheduleKind: "recurring", runAt: null, eventTrigger: null, eventLastFiredAt: null,
-    scheduleExpressions: ["0 9,12 * * 1-5"], nodeId: "node-a", agentId: "roselin",
+    scheduleExpressions: ["0 9,12 * * 1-5"], nodeId: "node-a", agentId: "agent-q",
     modelPreset: null, modelPresetFallbacks: [], folderId: "folder-a",
     enabled: true, archivedAt: null, lateRunWindowSeconds: 1800, nextRunAt: "2026-09-22T00:00:00.000Z",
     version: 1, createdIdempotencyKey: "create", createdBy: "owner", updatedBy: "owner",

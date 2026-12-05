@@ -25,16 +25,16 @@ describe("session caller chain on real PostgreSQL", () => {
     repository = new SessionReadRepository(createFolderContentSqlAdapter(h.sql as unknown as LivePostgresSql) as unknown as SqlClient);
     await h.sql`INSERT INTO sessions(session_id,status,caller_session_id,model_preset,model,agent_id) VALUES
       ('lone-session','running',NULL,NULL,NULL,NULL),
-      ('leaf-session','running','middle-session','claude-opus',NULL,'seosoyoung'),
-      ('middle-session','running','top-session','claude-opus','opus','roselin'),
-      ('top-session','completed',NULL,NULL,NULL,'seosoyoung'),
-      ('cycle-a','running','cycle-b','claude-opus',NULL,NULL),
-      ('cycle-b','running','cycle-a','claude-opus',NULL,NULL),
+      ('leaf-session','running','middle-session','claude-sigma',NULL,'agent-s'),
+      ('middle-session','running','top-session','claude-sigma','opus','agent-q'),
+      ('top-session','completed',NULL,NULL,NULL,'agent-s'),
+      ('cycle-a','running','cycle-b','claude-sigma',NULL,NULL),
+      ('cycle-b','running','cycle-a','claude-sigma',NULL,NULL),
       ('orphan-session','running','ghost-session',NULL,NULL,NULL)`;
     await h.sql`INSERT INTO sessions(session_id,status,caller_session_id,model_preset)
       SELECT 'depth-' || i, 'running',
              CASE WHEN i < 66 THEN 'depth-' || (i + 1) ELSE NULL END,
-             'claude-opus'
+             'claude-sigma'
       FROM generate_series(0, 66) AS i`;
   }, 60_000);
 
@@ -59,17 +59,17 @@ describe("session caller chain on real PostgreSQL", () => {
     expect(chain.root).toEqual({
       session_id: "leaf-session",
       caller_session_id: "middle-session",
-      model_preset: "claude-opus",
+      model_preset: "claude-sigma",
       model: null,
-      agent_id: "seosoyoung",
+      agent_id: "agent-s",
     });
     expect(chain.ancestors.map((row) => row.session_id)).toEqual(["middle-session", "top-session"]);
     expect(chain.ancestors[0]).toEqual({
       session_id: "middle-session",
       caller_session_id: "top-session",
-      model_preset: "claude-opus",
+      model_preset: "claude-sigma",
       model: "opus",
-      agent_id: "roselin",
+      agent_id: "agent-q",
     });
     expect(chain.ancestors.at(-1)?.caller_session_id).toBeNull();
   });
@@ -109,11 +109,11 @@ describe("session caller chain on real PostgreSQL", () => {
 
   it("feeds the stored chain into the execution security decision", async () => {
     const decide = (sessionId: string, chain: HostSessionExecutionChain) =>
-      resolveExecutionSecurityDecision(sessionId, "claude-opus", {
+      resolveExecutionSecurityDecision(sessionId, "claude-sigma", {
         platform: "linux",
         readSession: async () => chain,
-        readNodePreset: (agentId) => (agentId === "seosoyoung" ? "claude-opus" : null),
-        isTrustedPreset: (presetId) => presetId === "claude-opus",
+        readNodePreset: (agentId) => (agentId === "agent-s" ? "claude-sigma" : null),
+        isTrustedPreset: (presetId) => presetId === "claude-sigma",
       } satisfies ExecutionSecurityPolicyPorts);
 
     await expect(

@@ -19,7 +19,7 @@ const fallbackPendingMetadata = [{
       number: 2,
       reason: "session_model_fallback",
       requested_at: "2026-11-10T00:00:00.000Z",
-      target_model_preset: "codex-6.1-sol",
+      target_model_preset: "codex-6.1-quebec",
       reset_context: false,
       keep_instructions: true,
     },

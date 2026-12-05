@@ -220,7 +220,7 @@ function entry(value = bytes): CopyPlanEntry {
   return {
     identity_key: "identity-a",
     proposed_asset_id: "legacy-identity-a",
-    legacy_node_id: "eiaserinnys",
+    legacy_node_id: "node-m",
     normalized_path: "/incoming/a.png",
     name: "a.png",
     inferred_mime: "image/png",

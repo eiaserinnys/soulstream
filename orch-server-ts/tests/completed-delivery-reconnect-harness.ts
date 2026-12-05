@@ -268,8 +268,8 @@ export async function observeCompletedDeliveryReconnect(
 
   const agentRegistry = {
     get: vi.fn(() => ({
-      id: "seosoyoung",
-      name: "서소영",
+      id: "agent-s",
+      name: "새마음",
       backend: "codex",
       workspace_dir: "/workspace/completed-reconnect-red",
     })),
@@ -306,7 +306,7 @@ export async function observeCompletedDeliveryReconnect(
     tasks.set(SESSION_ID, {
       agentSessionId: SESSION_ID,
       status: "running",
-      profileId: "seosoyoung",
+      profileId: "agent-s",
       lastEventId: 308,
       executionRegistration: {
         registrationId: "active-control-registration",

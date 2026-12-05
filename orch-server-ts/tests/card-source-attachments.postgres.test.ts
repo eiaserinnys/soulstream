@@ -78,8 +78,8 @@ describe("card source attachment references against PostgreSQL", () => {
     await prepareCardWorkSchema(h);
     await h.sql`INSERT INTO folders(id,name) VALUES (${folderId},'소스 첨부')`;
     await h.sql`INSERT INTO sessions(session_id,folder_id,status,agent_id,node_id,model_preset)
-      VALUES ('source-session',${folderId},'running','roselin','eiaserinnys','codex-6-luna'),
-             ('second-session',${folderId},'running','roselin','eiaserinnys','codex-6-luna')`;
+      VALUES ('source-session',${folderId},'running','agent-q','node-m','codex-6-oscar'),
+             ('second-session',${folderId},'running','agent-q','node-m','codex-6-oscar')`;
     sql = createFolderContentSqlAdapter(h.liveSql);
     const db = {
       appendEventTx: async (tx: RepositorySql, p: {

@@ -17,7 +17,7 @@ describe("session create node load selection", () => {
     reportRunningSessions(registry, "node-history-heavy", 1);
     reportRunningSessions(registry, "node-history-light", 2);
 
-    expect(selectNodeForSessionCreate(registry, { profileId: "roselin" }).node.nodeId)
+    expect(selectNodeForSessionCreate(registry, { profileId: "agent-q" }).node.nodeId)
       .toBe("node-history-heavy");
   });
 
@@ -31,7 +31,7 @@ describe("session create node load selection", () => {
     reportRunningSessions(registry, "node-just-reconnected", 1);
     reportRunningSessions(registry, "node-past-terminal-sweep", 2);
 
-    expect(selectNodeForSessionCreate(registry, { profileId: "roselin" }).node.nodeId)
+    expect(selectNodeForSessionCreate(registry, { profileId: "agent-q" }).node.nodeId)
       .toBe("node-just-reconnected");
   });
 
@@ -43,7 +43,7 @@ describe("session create node load selection", () => {
     reportRunningSessions(registry, "node-capacity-7", 6);
     reportRunningSessions(registry, "node-capacity-8", 6);
 
-    expect(selectNodeForSessionCreate(registry, { profileId: "roselin" }).node.nodeId)
+    expect(selectNodeForSessionCreate(registry, { profileId: "agent-q" }).node.nodeId)
       .toBe("node-capacity-8");
   });
 
@@ -54,7 +54,7 @@ describe("session create node load selection", () => {
     ]);
     reportRunningSessions(registry, "node-reported", 7);
 
-    expect(selectNodeForSessionCreate(registry, { profileId: "roselin" }).node.nodeId)
+    expect(selectNodeForSessionCreate(registry, { profileId: "agent-q" }).node.nodeId)
       .toBe("node-reported");
   });
 
@@ -64,7 +64,7 @@ describe("session create node load selection", () => {
       { nodeId: "node-b", maxConcurrent: 8 },
     ]);
 
-    expect(() => selectNodeForSessionCreate(registry, { profileId: "roselin" }))
+    expect(() => selectNodeForSessionCreate(registry, { profileId: "agent-q" }))
       .toThrowError(expect.objectContaining<Partial<SessionCreateNodeSelectionError>>({
         code: "NO_AVAILABLE_NODE",
         statusCode: 503,
@@ -146,7 +146,7 @@ function registerNode(
   registry.registerNode({
     type: "node_register",
     node_id: node.nodeId,
-    agents: [{ id: "roselin", backend: "codex" }],
+    agents: [{ id: "agent-q", backend: "codex" }],
     capabilities: {
       max_concurrent: node.maxConcurrent,
       runner_inventory_v1: node.runnerInventoryV1,

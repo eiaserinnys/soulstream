@@ -35,12 +35,12 @@ describe("message attachment ref backfill", () => {
   });
 
   it("defaults to dry-run and requires both apply and the approved manifest hash for writes", () => {
-    const origins = JSON.stringify(["https://soulstream.eiaserinnys.me"]);
+    const origins = JSON.stringify(["https://soulstream.op.example"]);
     const dryRun = parseMessageBackfillArgs(["--manifest", "manifest.jsonl", "--output", "report.jsonl", "--allowed-origins", origins]);
     expect(dryRun.apply).toBe(false);
     expect(dryRun.limit).toBeUndefined();
     expect(dryRun.only).toBeUndefined();
-    expect(dryRun.allowedOrigins).toEqual(["https://soulstream.eiaserinnys.me"]);
+    expect(dryRun.allowedOrigins).toEqual(["https://soulstream.op.example"]);
     expect(() => parseMessageBackfillArgs([
       "--manifest", "manifest.jsonl", "--output", "report.jsonl", "--allowed-origins", origins, "--apply",
     ])).toThrow(expect.objectContaining({ code: "APPROVAL_REQUIRED" }));
@@ -49,6 +49,6 @@ describe("message attachment ref backfill", () => {
       "--manifest", "manifest.jsonl", "--output", "report.jsonl", "--allowed-origins", origins, "--apply",
       "--approved-manifest-sha256", "a".repeat(64), "--limit", "2", "--only", "identity-a",
     ]);
-    expect(apply).toMatchObject({ apply: true, allowedOrigins: ["https://soulstream.eiaserinnys.me"], approvedManifestSha256: "a".repeat(64), limit: 2, only: "identity-a" });
+    expect(apply).toMatchObject({ apply: true, allowedOrigins: ["https://soulstream.op.example"], approvedManifestSha256: "a".repeat(64), limit: 2, only: "identity-a" });
   });
 });

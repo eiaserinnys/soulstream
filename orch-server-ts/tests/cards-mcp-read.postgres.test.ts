@@ -50,8 +50,8 @@ describe("Card MCP read storage contract", () => {
     );
     await h.sql.unsafe(
       "INSERT INTO sessions(session_id,folder_id,display_name,node_id,agent_id,status,created_at,updated_at) " +
-      "VALUES ('read-session-a','pas-a','세션 A','eiaserinnys','seosoyoung-pas','running','2026-10-08 06:00:00.000001+00','2026-10-08 06:00:00.000001+00')," +
-      "('read-session-b','pas-a','세션 B','eiaserinnys','seosoyoung-pas','completed','2026-10-08 06:00:00.000002+00','2026-10-08 06:00:00.000002+00')",
+      "VALUES ('read-session-a','pas-a','세션 A','node-m','agent-s-pas','running','2026-10-08 06:00:00.000001+00','2026-10-08 06:00:00.000001+00')," +
+      "('read-session-b','pas-a','세션 B','node-m','agent-s-pas','completed','2026-10-08 06:00:00.000002+00','2026-10-08 06:00:00.000002+00')",
     );
   }, 60_000);
 
@@ -81,7 +81,7 @@ describe("Card MCP read storage contract", () => {
       title: "PAS 조회",
       request: "요청 원문",
       brief: "인계 원문",
-      attachments: [{ nodeId: "eiaserinnys", path: "/incoming/upload/read-summary.txt", name: "기록", mimeType: "text/plain" }],
+      attachments: [{ nodeId: "node-m", path: "/incoming/upload/read-summary.txt", name: "기록", mimeType: "text/plain" }],
       items: [item],
       now: { text: "현재 확인 중", turn: "agent", ask: null, updatedAt: "2026-10-08T06:02:00.000Z", sessionId: "read-session-a" },
       status: "blocked",
@@ -150,8 +150,8 @@ describe("Card MCP read storage contract", () => {
       request: "한글😀원문전체",
       brief: "인계😀본문",
       attachments: [
-        { nodeId: "eiaserinnys", path: "/incoming/upload/first.txt", name: "첫 첨부", mimeType: "text/plain" },
-        { nodeId: "eiaserinnys", path: "/incoming/upload/second.txt", name: "둘 첨부", mimeType: "text/plain" },
+        { nodeId: "node-m", path: "/incoming/upload/first.txt", name: "첫 첨부", mimeType: "text/plain" },
+        { nodeId: "node-m", path: "/incoming/upload/second.txt", name: "둘 첨부", mimeType: "text/plain" },
       ],
     });
     await h.sql.unsafe(
@@ -178,8 +178,8 @@ describe("Card MCP read storage contract", () => {
     );
     await h.sql.unsafe(
       "INSERT INTO sessions(session_id,folder_id,display_name,node_id,agent_id,status,card_id,created_at,updated_at) VALUES " +
-      "('pages-session-old','pas-a','이전 세션','eiaserinnys','pas','completed','read-pages','2026-10-08 06:00:00.123455+00','2026-10-08 06:00:00.123455+00')," +
-      "('pages-session-new','pas-a','최근 세션','eiaserinnys','pas','running','read-pages','2026-10-08 06:00:00.123456+00','2026-10-08 06:00:00.123456+00')",
+      "('pages-session-old','pas-a','이전 세션','node-m','pas','completed','read-pages','2026-10-08 06:00:00.123455+00','2026-10-08 06:00:00.123455+00')," +
+      "('pages-session-new','pas-a','최근 세션','node-m','pas','running','read-pages','2026-10-08 06:00:00.123456+00','2026-10-08 06:00:00.123456+00')",
     );
 
     const firstText = await reader.getCard("read-pages", { include: ["request"], text_limit: 4 }, null);
@@ -261,7 +261,7 @@ describe("Card MCP read storage contract", () => {
     await seedCard({ id: "read-token", request: "request-v1", brief: "brief-v1" });
     await h.sql.unsafe(
       "INSERT INTO sessions(session_id,folder_id,display_name,node_id,agent_id,status,card_id,created_at,updated_at) " +
-      "VALUES ('token-session','pas-a','세션 전','eiaserinnys','pas','running','read-token','2026-10-08 06:00:00.000001+00','2026-10-08 06:00:00.000001+00')",
+      "VALUES ('token-session','pas-a','세션 전','node-m','pas','running','read-token','2026-10-08 06:00:00.000001+00','2026-10-08 06:00:00.000001+00')",
     );
     await h.sql.unsafe(
       "INSERT INTO card_questions(id,card_id,text,asked_at) VALUES " +

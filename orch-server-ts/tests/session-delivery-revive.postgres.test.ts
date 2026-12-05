@@ -33,7 +33,7 @@ describe("session delivery revival over PostgreSQL", () => {
     await harness.sql`DELETE FROM sessions`;
     await harness.sql`
       INSERT INTO sessions (session_id, session_type, status, agent_id)
-      VALUES ('caller-1', 'claude', 'completed', 'ariella'),
+      VALUES ('caller-1', 'claude', 'completed', 'agent-k'),
              ('child-1', 'claude', 'completed', 'worker')
     `;
     // beginDispatch는 완료 알림의 producer_terminal_revision이 부른 쪽이 본 종료

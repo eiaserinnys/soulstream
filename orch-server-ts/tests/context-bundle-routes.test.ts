@@ -25,8 +25,8 @@ const bundle: ContextBundleRecord = {
   updatedAt: now,
 };
 const profile: AgentProfileRecord = {
-  agentId: "roselin",
-  name: "로젤린",
+  agentId: "agent-q",
+  name: "라온빈",
   atomContexts: [],
   contextBundles: ["people"],
   defaultPreset: null,
@@ -139,7 +139,7 @@ describe("context bundle routes", () => {
   it("rejects deleting a bundle referenced by profiles and reports each profile", async () => {
     const remove = vi.fn(async () => true);
     const profileRepository = profiles({
-      list: vi.fn(async () => [profile, { ...profile, agentId: "ariella" }]),
+      list: vi.fn(async () => [profile, { ...profile, agentId: "agent-k" }]),
     });
     const app = Fastify();
     registerContextBundleRoutes(app, {
@@ -154,7 +154,7 @@ describe("context bundle routes", () => {
     });
 
     expect(response.statusCode).toBe(409);
-    expect(response.json().referenced_by).toEqual(["ariella", "roselin"]);
+    expect(response.json().referenced_by).toEqual(["agent-k", "agent-q"]);
     expect(remove).not.toHaveBeenCalled();
     expect(profileRepository.list).toHaveBeenCalledTimes(1);
     await app.close();

@@ -24,7 +24,7 @@ describe("readSupervisedCardContext", () => {
     await harness.sql.unsafe(`
       INSERT INTO cards(id, folder_id, position_key, queue_position_key, title, status, blocked_kind, assignee_kind, assignee_agent_id, assignee_session_id, assignee_user_id, status_changed_at, archived)
       VALUES
-        ('run-1', 'folder-a', 'a', NULL, '실행 중', 'running', NULL, 'agent', 'roselin', NULL, NULL, NOW(), FALSE),
+        ('run-1', 'folder-a', 'a', NULL, '실행 중', 'running', NULL, 'agent', 'agent-q', NULL, NULL, NOW(), FALSE),
         ('blocked-queued', 'folder-a', 'b', 'a', '한도 막힘', 'blocked', 'limit', 'session', NULL, 'assigned-session', NULL, NOW() - INTERVAL '1 minute', FALSE),
         ('blocked-question', 'folder-a', 'c', NULL, '질문 막힘', 'blocked', 'question', 'human', NULL, NULL, 'user-1', NOW(), FALSE),
         ('review-1', 'folder-a', 'd', NULL, '검수 대기', 'review', NULL, NULL, NULL, NULL, NULL, NOW(), FALSE),

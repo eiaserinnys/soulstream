@@ -74,7 +74,7 @@ async function main() {
         node_id, manifest_id, release_cohort_id, source_commit,
         prewarmed_at, activated_at, verification, registration_idempotency_key
       ) VALUES (
-        'eias-lab', '${FIXTURE_MANIFEST.manifestId}', '${FIXTURE_MANIFEST.releaseCohortId}',
+        'soulstream-lab', '${FIXTURE_MANIFEST.manifestId}', '${FIXTURE_MANIFEST.releaseCohortId}',
         '${FIXTURE_MANIFEST.sourceCommit}', NOW(), NOW(),
         jsonb_build_object('host','verified','runner','verified','env','verified','executable','verified'),
         'ci-fixture-receipt'

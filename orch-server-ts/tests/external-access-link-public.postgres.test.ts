@@ -69,7 +69,7 @@ describe("external access public link routes (postgres)", () => {
     `;
     await db.sql`
       INSERT INTO sessions (session_id, display_name, agent_id, status)
-      VALUES (${TARGET_SESSION}, '링크 대상 세션', 'roselin', 'running')
+      VALUES (${TARGET_SESSION}, '링크 대상 세션', 'agent-q', 'running')
     `;
   });
 

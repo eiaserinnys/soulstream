@@ -13,13 +13,13 @@ function registryWithPreset(): InMemoryNodeRegistry {
     node_id: "node-a",
     agents: [
       {
-        id: "roselin",
+        id: "agent-q",
         backend: "claude",
         default_preset: "codex-sol",
         aliases: [
           {
-            id: "roselin-opus",
-            default_preset: "claude-opus",
+            id: "agent-q-opus",
+            default_preset: "claude-sigma",
           },
         ],
       },
@@ -28,14 +28,14 @@ function registryWithPreset(): InMemoryNodeRegistry {
     model_presets: [
       {
         id: "codex-sol",
-        label: "Codex - 5.6 Sol",
+        label: "Codex - 5.6 Quebec",
         backend: "codex",
         available: true,
         usage_provider: "codex",
         usage_model_id: "gpt-5.6-sol",
       },
       {
-        id: "claude-opus",
+        id: "claude-sigma",
         label: "Claude - Opus",
         backend: "claude",
         available: true,
@@ -51,7 +51,7 @@ describe("session create node selection with model presets", () => {
   it("selects the explicit preset backend instead of the profile backend", () => {
     const selected = selectNodeForSessionCreate(registryWithPreset(), {
       nodeId: "node-a",
-      profileId: "roselin",
+      profileId: "agent-q",
       modelPresetId: "codex-sol",
     });
 
@@ -63,14 +63,14 @@ describe("session create node selection with model presets", () => {
 
     expect(selectNodeForSessionCreate(registry, {
       nodeId: "node-a",
-      profileId: "roselin",
+      profileId: "agent-q",
     })).toMatchObject({
       backend: "codex",
       modelPresetId: "codex-sol",
     });
     expect(selectNodeForSessionCreate(registry, {
       nodeId: "node-a",
-      profileId: "roselin",
+      profileId: "agent-q",
       legacyModelSpecified: true,
     }).backend).toBe("claude");
   });
@@ -78,11 +78,11 @@ describe("session create node selection with model presets", () => {
   it("alias 조회는 canonical profile id와 alias별 default preset을 선택한다", () => {
     expect(selectNodeForSessionCreate(registryWithPreset(), {
       nodeId: "node-a",
-      profileId: "roselin-opus",
+      profileId: "agent-q-opus",
     })).toMatchObject({
-      profileId: "roselin",
+      profileId: "agent-q",
       backend: "claude",
-      modelPresetId: "claude-opus",
+      modelPresetId: "claude-sigma",
     });
   });
 
@@ -90,7 +90,7 @@ describe("session create node selection with model presets", () => {
     try {
       selectNodeForSessionCreate(registryWithPreset(), {
         nodeId: "node-a",
-        profileId: "roselin",
+        profileId: "agent-q",
         modelPresetId: "missing",
       });
       throw new Error("expected selection to fail");

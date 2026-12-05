@@ -12,7 +12,7 @@ it("accepts structured card attachments without changing the request", () => {
 it("forwards attachments to the actual create_session command", async () => {
   const createSession=vi.fn(()=>({node:{nodeId:"node"},modelPresetId:"sol"}));
   await createRecurringSession({router:{createSession,waitForCreatedSession:async()=>false} as any,bridge:{sendPendingCommand:async()=>({status:"ok"})} as any},
-    {sessionId:"81d61f13-b99b-4c58-9830-55487618e4dc",prompt:"原文",nodeId:"node",agentId:"roselin",modelPreset:"sol",folderId:"f",callerInfo:{},attachmentPaths:attachments.map(a=>a.path)});
+    {sessionId:"81d61f13-b99b-4c58-9830-55487618e4dc",prompt:"原文",nodeId:"node",agentId:"agent-q",modelPreset:"sol",folderId:"f",callerInfo:{},attachmentPaths:attachments.map(a=>a.path)});
   expect(createSession).toHaveBeenCalledWith(expect.objectContaining({attachment_paths:attachments.map(a=>a.path)}),expect.anything());
 });
 it.each(["existingSession","resume"])("passes structured attachments when %s is resumed",async flag=>{

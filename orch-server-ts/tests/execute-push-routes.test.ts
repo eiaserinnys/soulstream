@@ -141,7 +141,7 @@ describe("Execute proxy and push route harnesses", () => {
         folder_id: "folder-a",
         system_prompt: "system",
         model: "gpt-5",
-        model_preset: "codex-5.6-sol",
+        model_preset: "codex-5.6-quebec",
         reasoningEffort: "high",
         caller_info: callerInfo,
         context_items: contextItems,
@@ -171,7 +171,7 @@ describe("Execute proxy and push route harnesses", () => {
       folderId: "folder-a",
       system_prompt: "system",
       model: "gpt-5",
-      model_preset: "codex-5.6-sol",
+      model_preset: "codex-5.6-quebec",
       reasoningEffort: "high",
       caller_info: callerInfo,
       extra_context_items: contextItems,
@@ -181,7 +181,7 @@ describe("Execute proxy and push route harnesses", () => {
     await app.close();
   });
 
-  it.each(["", "   ", 123, { id: "codex-5.6-sol" }])(
+  it.each(["", "   ", 123, { id: "codex-5.6-quebec" }])(
     "rejects invalid new-session model_preset %#",
     async (modelPreset) => {
       const provider = createExecuteProvider();
@@ -338,7 +338,7 @@ describe("Execute proxy and push route harnesses", () => {
         source: "claude_runtime_followup",
         relation_key: "runtime_task:task-1:done",
         delivery_attempt_token: "runtime:node-a",
-        model_preset: "codex-5.6-sol",
+        model_preset: "codex-5.6-quebec",
       },
     });
 

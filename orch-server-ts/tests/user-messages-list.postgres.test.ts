@@ -43,7 +43,7 @@ describe("EventReadRepository.listUserMessages (real Postgres)", () => {
     h = await createPagePostgresHarness();
     repository = new EventReadRepository(h.sql);
     await h.sql`INSERT INTO sessions(session_id, display_name, node_id, agent_id)
-      VALUES ('sess-a', '세션 A', 'eiaserinnys', 'roselin'), ('sess-b', NULL, 'session-b-node', NULL)`;
+      VALUES ('sess-a', '세션 A', 'node-m', 'agent-q'), ('sess-b', NULL, 'session-b-node', NULL)`;
     const longText = "가".repeat(150);
     const emojiText = `${"가".repeat(99)}😀나`;
     // 기본 조회에 나와야 하는 메시지
@@ -175,7 +175,7 @@ describe("EventReadRepository.listUserMessages (real Postgres)", () => {
     const a1 = rows.find((r) => r.session_id === "sess-a" && r.event_id === 1)!;
     expect(a1).toMatchObject({
       source: "browser", email: "u@example.com", user_id: "u1", display_name: "사용자",
-      session_title: "세션 A", node_id: "eiaserinnys", agent_id: "roselin",
+      session_title: "세션 A", node_id: "node-m", agent_id: "agent-q",
     });
     expect(a1.created_at).toEqual(SINCE);
     const b1 = rows.find((r) => r.session_id === "sess-b" && r.event_id === 1)!;
@@ -188,7 +188,7 @@ describe("EventReadRepository.listUserMessages (real Postgres)", () => {
 
   it("uses stored attachment counts only when they fit normalized references", async () => {
     await h.sql`INSERT INTO sessions(session_id, display_name, node_id, agent_id)
-      VALUES ('sess-attachment-count', 'Attachment count', 'eiaserinnys', 'roselin')`;
+      VALUES ('sess-attachment-count', 'Attachment count', 'node-m', 'agent-q')`;
     await put("sess-attachment-count", 20, "user_message", at("03:00:00.000"), {
       ...message("browser", ""),
       attachment_ids: ["asset-id-only"],
