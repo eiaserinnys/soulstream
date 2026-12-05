@@ -7,7 +7,7 @@ import {
   type EventIngressSql,
   type EventIngressSqlProvider,
 } from "../../../orch-server-ts/src/node/event_ingress_repository.js";
-import { repositoryModelCatalog } from "../../../orch-server-ts/tests/helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./model_catalog.js";
 import type { EventAppendBatch } from "../../../orch-server-ts/src/node/event_ingress_types.js";
 import type { EventOutbox, EventOutboxBatch } from "../../src/upstream/event_outbox.js";
 import {
@@ -121,7 +121,7 @@ export class EventIngressTestHarness {
     this.provider,
     undefined,
     undefined,
-    { modelCatalog: repositoryModelCatalog() },
+    { modelCatalog: sampleModelCatalogStore() },
   );
   readonly rawBroadcastEventIds: number[] = [];
   readonly displayedEventIds = new Set<number>();

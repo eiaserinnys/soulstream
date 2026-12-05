@@ -6,7 +6,7 @@ import { buildReleaseManifest } from "../../src/release/release_manifest.js";
 import { WIRE_RELEASE_MANIFEST_KEYS } from "../../src/release/wire_release_manifest.js";
 import { buildRegistrationMsg } from "../../src/upstream/registration.js";
 
-const catalogPath = "/clone/packages/model-catalog/data/model-catalog.yaml";
+const catalogPath = "/clone/fixtures/catalog.json";
 
 const agent = {
   id: "agent-q",

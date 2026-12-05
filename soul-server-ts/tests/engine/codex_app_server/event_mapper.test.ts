@@ -1,8 +1,6 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { sampleModelCatalog } from "../../helpers/model_catalog.js";
 
 import { describe, expect, it, vi } from "vitest";
-import { parseModelCatalogYaml } from "@soulstream/model-catalog";
 
 import { mapAppServerNotification } from "../../../src/engine/codex_app_server/event_mapper.js";
 import type {
@@ -11,10 +9,7 @@ import type {
   AppServerTurn,
 } from "../../../src/engine/codex_app_server/protocol.js";
 
-const MODEL_CATALOG = parseModelCatalogYaml(readFileSync(
-  fileURLToPath(new URL("../../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
-  "utf8",
-));
+const MODEL_CATALOG = sampleModelCatalog();
 
 function turn(
   id: string,
@@ -144,7 +139,7 @@ describe("Codex app-server notification mapper", () => {
       },
       undefined,
       {
-        model: "gpt-6.1-sol",
+        model: "codex-model-c",
         catalog: MODEL_CATALOG,
         tokenUsage: {
           first: {
@@ -202,8 +197,8 @@ describe("Codex app-server notification mapper", () => {
         output_tokens: 5,
         reasoning_output_tokens: 0,
       },
-      model: "gpt-6.1-sol",
-      turn_cost_usd: 0.004951,
+      model: "codex-model-c",
+      turn_cost_usd: 0.00799,
       first_call: { input_tokens: 14_124, cached_input_tokens: 12_288 },
     });
   });
@@ -271,7 +266,7 @@ describe("Codex app-server notification mapper", () => {
       },
       undefined,
       {
-        model: "gpt-6.1-sol",
+        model: "codex-model-c",
         tokenUsage: {
           first: null,
           baseline: {
@@ -376,7 +371,7 @@ describe("Codex app-server notification mapper", () => {
       },
       undefined,
       {
-        model: "gpt-6.1-sol",
+        model: "codex-model-c",
         catalog: MODEL_CATALOG,
         tokenUsage: {
           first: { totalTokens: 14_129, inputTokens: 14_124, cachedInputTokens: 12_288,
@@ -417,14 +412,14 @@ describe("Codex app-server notification mapper", () => {
       usage: { input_tokens: 14_124, cached_input_tokens: 12_288, output_tokens: 5,
         reasoning_output_tokens: 0 },
       first_call: { input_tokens: 14_124, cached_input_tokens: 12_288 },
-      model: "gpt-6.1-sol", turn_cost_usd: 0.004951,
+      model: "codex-model-c", turn_cost_usd: 0.00799,
     });
   });
 
   it("omits usage fields on a failed turn without token usage", () => {
     const out = mapAppServerNotification({ method: "turn/completed", params: {
       threadId: "thread-1", turn: turn("turn-1", "failed", { message: "turn failed" }),
-    } }, undefined, { model: "gpt-6.1-sol" });
+    } }, undefined, { model: "codex-model-c" });
     expect(out.map(event => event.type)).toEqual(["error"]);
     for (const key of ["usage", "first_call", "model", "turn_cost_usd"]) {
       expect(out[0]).not.toHaveProperty(key);

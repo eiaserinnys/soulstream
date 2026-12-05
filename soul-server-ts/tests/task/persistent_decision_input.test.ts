@@ -1,9 +1,8 @@
-import { fileURLToPath } from "node:url";
 
 import pino from "pino";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { openModelCatalogFile } from "@soulstream/model-catalog/file-loader";
+import { sampleModelCatalogStore } from "../helpers/model_catalog.js";
 import type { SessionDB } from "../../src/db/session_db.js";
 import { ModelCatalog } from "../../src/model_catalog.js";
 import type { Task } from "../../src/task/task_models.js";
@@ -29,13 +28,13 @@ function makeTask(): Task {
     prompt: "hello",
     status: "running",
     persistent: true,
-    modelPreset: "claude-opus",
+    modelPreset: "claude-sigma",
     persistentGeneration: { number: 3 },
     metadata: [{
       type: "persistent_settings",
       value: {
-        default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
-        fallback_models: [{ model_preset: "codex-6.1-sol", reasoning_effort: "high" }],
+        default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
+        fallback_models: [{ model_preset: "codex-6.1-quebec", reasoning_effort: "high" }],
       },
     }],
     createdAt: new Date("2026-10-05T00:00:00.000Z"),
@@ -100,7 +99,7 @@ describe("buildPersistentDecisionInput", () => {
           metadata_type: "persistent_generation",
           value: {
             first_call: {
-              model_preset: "codex-6.1-sol",
+              model_preset: "codex-6.1-quebec",
               input_tokens: 28_000,
             },
           },
@@ -186,11 +185,11 @@ describe("buildPersistentDecisionInput", () => {
       context_estimated: true,
       last_call_ended_at: "2026-10-05T23:55:00.000Z",
       keepalive_count: 1,
-      current_preset: "claude-opus",
-      default_model: "claude-opus",
-      fallback_models: ["codex-6.1-sol"],
-      preset_providers: { "claude-opus": "claude", "codex-6.1-sol": "codex" },
-      checkpoint_tokens_by_preset: { "codex-6.1-sol": 28_000 },
+      current_preset: "claude-sigma",
+      default_model: "claude-sigma",
+      fallback_models: ["codex-6.1-quebec"],
+      preset_providers: { "claude-sigma": "claude", "codex-6.1-quebec": "codex" },
+      checkpoint_tokens_by_preset: { "codex-6.1-quebec": 28_000 },
       accounts: {
         claude: { short_remaining_percent: 80 },
         codex: { short_remaining_percent: 85 },
@@ -208,11 +207,11 @@ describe("buildPersistentDecisionInput", () => {
     task.metadata = [{
       type: "persistent_settings",
       value: {
-        default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
+        default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
         fallback_models: [
           { model_preset: "gemini-4-argon", reasoning_effort: "high" },
           { model_preset: "opencode-unsupported", reasoning_effort: "high" },
-          { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
+          { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
         ],
       },
     }];
@@ -243,11 +242,11 @@ describe("buildPersistentDecisionInput", () => {
       },
     );
 
-    expect(input.fallback_models).toEqual(["gemini-4-argon", "codex-6.1-sol"]);
+    expect(input.fallback_models).toEqual(["gemini-4-argon", "codex-6.1-quebec"]);
     expect(input.preset_providers).toMatchObject({
-      "claude-opus": "claude",
+      "claude-sigma": "claude",
       "gemini-4-argon": "antigravity",
-      "codex-6.1-sol": "codex",
+      "codex-6.1-quebec": "codex",
     });
     expect(input.preset_providers).not.toHaveProperty("opencode-unsupported");
     expect(input.accounts.antigravity?.short_remaining_percent).toBe(70);
@@ -265,7 +264,7 @@ describe("buildPersistentDecisionInput", () => {
       task.metadata = [{
         type: "persistent_settings",
         value: {
-          default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
+          default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
           fallback_models: [{ model_preset: fallback, reasoning_effort: "high" }],
         },
       }];
@@ -282,7 +281,7 @@ describe("buildPersistentDecisionInput", () => {
         },
       );
     };
-    await build("codex-6.1-sol");
+    await build("codex-6.1-quebec");
     expect(fetchUsage.mock.calls.map((call) => call[2]).sort()).toEqual(["claude", "codex"]);
     fetchUsage.mockClear();
     await build("gemini-4-argon");
@@ -294,10 +293,10 @@ describe("buildPersistentDecisionInput", () => {
     task.metadata = [{
       type: "persistent_settings",
       value: {
-        default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
+        default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
         fallback_models: [
           { model_preset: "gemini-4-argon", reasoning_effort: "high" },
-          { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
+          { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
         ],
       },
     }];
@@ -455,7 +454,7 @@ describe("buildPersistentDecisionInput", () => {
     expect(input.accounts.codex?.weekly_remaining_percent).toBe(80);
     expect(decision).toMatchObject({
       action: "new_generation",
-      target_preset: "codex-6.1-sol",
+      target_preset: "codex-6.1-quebec",
       rule: "limit_hit.switch",
     });
   });
@@ -507,7 +506,7 @@ describe("buildPersistentDecisionInput", () => {
           number: 2,
           first_call: {
             generation: 2,
-            model_preset: "codex-6.1-sol",
+            model_preset: "codex-6.1-quebec",
             input_tokens: 28_000,
           },
         },
@@ -539,7 +538,7 @@ describe("buildPersistentDecisionInput", () => {
       },
     );
 
-    expect(input.checkpoint_tokens_by_preset).toEqual({ "codex-6.1-sol": 28_000 });
+    expect(input.checkpoint_tokens_by_preset).toEqual({ "codex-6.1-quebec": 28_000 });
     expect(readEvents).toHaveBeenCalledWith(
       task.agentSessionId,
       0,
@@ -563,7 +562,7 @@ describe("buildPersistentDecisionInput", () => {
           number: generation,
           first_call: {
             generation,
-            model_preset: "claude-opus",
+            model_preset: "claude-sigma",
             input_tokens: inputTokens,
             context_reset: contextReset,
           },
@@ -609,7 +608,7 @@ describe("buildPersistentDecisionInput", () => {
       ["persistent_generation"],
       "desc",
     );
-    expect(input.checkpoint_tokens_by_preset).toEqual({ "claude-opus": 55_000 });
+    expect(input.checkpoint_tokens_by_preset).toEqual({ "claude-sigma": 55_000 });
   });
 
   it("uses the latest non-reset measurement when a newer reset measurement exists", async () => {
@@ -620,7 +619,7 @@ describe("buildPersistentDecisionInput", () => {
         generation: 3,
         inputTokens: 4_000,
         cachedInputTokens: 0,
-        modelPreset: "claude-opus",
+        modelPreset: "claude-sigma",
         model: "claude-opus-model",
         measuredAt: now.toISOString(),
         contextReset: true,
@@ -636,7 +635,7 @@ describe("buildPersistentDecisionInput", () => {
           value: {
             first_call: {
               generation: 2,
-              model_preset: "claude-opus",
+              model_preset: "claude-sigma",
               input_tokens: 72_000,
               context_reset: false,
             },
@@ -654,7 +653,7 @@ describe("buildPersistentDecisionInput", () => {
           value: {
             first_call: {
               generation: 3,
-              model_preset: "claude-opus",
+              model_preset: "claude-sigma",
               input_tokens: 4_000,
               context_reset: true,
             },
@@ -680,7 +679,7 @@ describe("buildPersistentDecisionInput", () => {
       },
     );
 
-    expect(input.checkpoint_tokens_by_preset).toEqual({ "claude-opus": 72_000 });
+    expect(input.checkpoint_tokens_by_preset).toEqual({ "claude-sigma": 72_000 });
   });
 
   it("uses the preset default when reset measurements are the only samples", async () => {
@@ -691,7 +690,7 @@ describe("buildPersistentDecisionInput", () => {
         generation: 3,
         inputTokens: 4_000,
         cachedInputTokens: 0,
-        modelPreset: "claude-opus",
+        modelPreset: "claude-sigma",
         model: "claude-opus-model",
         measuredAt: now.toISOString(),
         contextReset: true,
@@ -706,7 +705,7 @@ describe("buildPersistentDecisionInput", () => {
         value: {
           first_call: {
             generation: 3,
-            model_preset: "claude-opus",
+            model_preset: "claude-sigma",
             input_tokens: 4_000,
             context_reset: true,
           },
@@ -891,13 +890,10 @@ describe("buildPersistentDecisionInput", () => {
 
   it("reads the catalogue fallback models when legacy metadata stores no settings", async () => {
     const task = makeTask();
+    task.modelPreset = "preset-a";
     task.metadata = [{ type: "persistent_session", value: { enabled: true } }];
     const catalog = new ModelCatalog(
-      openModelCatalogFile({
-        path: fileURLToPath(
-          new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url),
-        ),
-      }),
+      sampleModelCatalogStore(),
     );
 
     const input = await buildPersistentDecisionInput(
@@ -912,30 +908,30 @@ describe("buildPersistentDecisionInput", () => {
       },
     );
 
-    expect(input.fallback_models).toEqual(["claude-opus", "codex-6.2-sol"]);
-    expect(input.preset_providers).toMatchObject({ "codex-6.2-sol": "codex" });
+    expect(input.fallback_models).toEqual(["preset-c"]);
+    expect(input.preset_providers).toMatchObject({ "preset-c": "codex" });
   });
 
   it("uses the previous generation read through the host when the current bootstrap is unavailable", async () => {
     const task = makeTask();
-    task.modelPreset = "gemini-4-neon";
+    task.modelPreset = "preset-d";
     task.claudeContextUsage = { usedTokens: 305_704, maxTokens: 1_000_000 };
     task.metadata = [
       { type: "persistent_settings", value: { default_model: { model_preset: task.modelPreset }, fallback_models: [] } },
       { type: "persistent_generation_growth", value: { presets: {
-        "gemini-4-neon": { model: "gemini-4-neon", tokens: 17_443_783, samples: 2_713 },
+        "preset-d": { model: "antigravity-model-d", tokens: 17_443_783, samples: 2_713 },
       } } },
     ];
     const previous: NonNullable<Task["persistentGeneration"]> = {
       number: 656,
       firstCall: {
         generation: 656, inputTokens: 52_211, cachedInputTokens: 0,
-        modelPreset: task.modelPreset, model: task.modelPreset,
+        modelPreset: task.modelPreset, model: "antigravity-model-d",
         measuredAt: "2026-10-05T12:01:00.000Z", contextReset: false,
       },
       bootstrap: {
         generation: 656, backendSessionId: "native-656", modelPreset: task.modelPreset,
-        model: task.modelPreset, contextReset: false, status: "complete",
+        model: "antigravity-model-d", contextReset: false, status: "complete",
         firstCall: { inputTokens: 52_211, cachedInputTokens: 0 }, firstTurnContextTokens: 112_548,
         initInputTokens: 164_702, initCachedTokens: 51_333, initOutputTokens: 3_118,
         initReasoningTokens: 1_525, modelCallCount: 5, growthTokens: 59_197, growthSamples: 4,
@@ -960,9 +956,7 @@ describe("buildPersistentDecisionInput", () => {
     const client = new SessionDataHostClient({
       orch: { baseUrl: "http://orchestrator.test", headers: {} }, logger: pino({ level: "silent" }),
     });
-    const catalog = new ModelCatalog(openModelCatalogFile({
-      path: fileURLToPath(new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
-    }));
+    const catalog = new ModelCatalog(sampleModelCatalogStore());
     rememberProviderUsageObservation("antigravity", makeUsage(35, 20), now.toISOString());
 
     const input = await buildPersistentDecisionInput({
@@ -984,12 +978,12 @@ describe("buildPersistentDecisionInput", () => {
 
   it("prices the latest valid bootstrap and uses its growth when aggregate metadata is absent", async () => {
     const task = makeTask();
-    task.modelPreset = "gemini-4-hydrogen";
+    task.modelPreset = "preset-d";
     task.metadata = [{ type: "persistent_session", value: { enabled: true } }];
     task.persistentGeneration = {
       number: 297, bootstrap: {
-        generation: 297, backendSessionId: "native-297", modelPreset: "gemini-4-hydrogen",
-        model: "gemini-4-hydrogen", contextReset: false, status: "complete",
+        generation: 297, backendSessionId: "native-297", modelPreset: "preset-d",
+        model: "antigravity-model-d", contextReset: false, status: "complete",
         firstCall: { inputTokens: 35891, cachedInputTokens: 0 }, firstTurnContextTokens: 146765,
         initInputTokens: 846767, initCachedTokens: 700384, initOutputTokens: 11446,
         initReasoningTokens: 6790, modelCallCount: 34, growthTokens: 12000, growthSamples: 4,
@@ -997,28 +991,24 @@ describe("buildPersistentDecisionInput", () => {
         priceVersion: "previous",
       },
     };
-    const catalog = new ModelCatalog(openModelCatalogFile({
-      path: fileURLToPath(new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
-    }));
+    const catalog = new ModelCatalog(sampleModelCatalogStore());
     const result = await buildPersistentDecisionInput({ task, trigger: "arrival", now }, {
       db: { readEvents: vi.fn(async () => []) } as unknown as Pick<SessionDB, "readEvents">,
       modelCatalog: catalog, providerUsage: { fetchUsage: vi.fn(async () => ({ success: false })) } as unknown as ProviderUsageCommandHandler,
       logger: { warn: vi.fn() },
     });
-    expect(result.generation_cost_by_preset?.["gemini-4-hydrogen"]).toMatchObject({
+    expect(result.generation_cost_by_preset?.["preset-d"]).toMatchObject({
       baselineTokens: 146765,
       growthTokensPerCall: 3000, source: "session-bootstrap",
     });
-    expect(result.generation_cost_by_preset?.["gemini-4-hydrogen"]?.initEquivalentInputTokens).toBeCloseTo(272582.2);
+    expect(result.generation_cost_by_preset?.["preset-d"]?.initEquivalentInputTokens).toBeCloseTo(272582.2);
   });
 
   it("uses the current catalog snapshot for cache samples and generation cost seeds", async () => {
     const task = makeTask();
-    task.modelPreset = "gemini-4-hydrogen";
+    task.modelPreset = "preset-d";
     task.metadata = [{ type: "persistent_session", value: { enabled: true } }];
-    const catalog = new ModelCatalog(openModelCatalogFile({
-      path: fileURLToPath(new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
-    }));
+    const catalog = new ModelCatalog(sampleModelCatalogStore());
     const snapshot = catalog.snapshot();
     const presets = snapshot.presets.map((entry) => entry.id === task.modelPreset ? {
       ...entry,
@@ -1065,9 +1055,9 @@ describe("buildPersistentDecisionInput", () => {
       searchable_text: "",
       created_at: new Date("2026-10-05T00:00:00.000Z"),
     });
-    const cachedBeforeWindow = generationMetadata(17, 2, "codex-6.1-sol", 28_000);
-    const arrivedInWindow = generationMetadata(512, 3, "claude-opus", 45_000);
-    const arrivedAfterWindow = generationMetadata(701, 4, "codex-6.1-sol", 33_000);
+    const cachedBeforeWindow = generationMetadata(17, 2, "codex-6.1-quebec", 28_000);
+    const arrivedInWindow = generationMetadata(512, 3, "claude-sigma", 45_000);
+    const arrivedAfterWindow = generationMetadata(701, 4, "codex-6.1-quebec", 33_000);
     const readEvents = vi.fn(async (
       _sessionId: string,
       afterId: number,
@@ -1092,7 +1082,7 @@ describe("buildPersistentDecisionInput", () => {
     };
 
     const first = await buildPersistentDecisionInput({ task, trigger: "arrival", now }, deps);
-    expect(first.checkpoint_tokens_by_preset).toEqual({ "codex-6.1-sol": 28_000 });
+    expect(first.checkpoint_tokens_by_preset).toEqual({ "codex-6.1-quebec": 28_000 });
     expect(readEvents.mock.calls.map((call) => [call[1], call[3] !== undefined])).toEqual([
       [300, false],
       [0, true],
@@ -1101,8 +1091,8 @@ describe("buildPersistentDecisionInput", () => {
     task.lastEventId = 520;
     const second = await buildPersistentDecisionInput({ task, trigger: "arrival", now }, deps);
     expect(second.checkpoint_tokens_by_preset).toEqual({
-      "codex-6.1-sol": 28_000,
-      "claude-opus": 45_000,
+      "codex-6.1-quebec": 28_000,
+      "claude-sigma": 45_000,
     });
     expect(readEvents.mock.calls.map((call) => [call[1], call[3] !== undefined])).toEqual([
       [300, false],
@@ -1113,8 +1103,8 @@ describe("buildPersistentDecisionInput", () => {
     task.lastEventId = 800;
     const third = await buildPersistentDecisionInput({ task, trigger: "arrival", now }, deps);
     expect(third.checkpoint_tokens_by_preset).toEqual({
-      "codex-6.1-sol": 33_000,
-      "claude-opus": 45_000,
+      "codex-6.1-quebec": 33_000,
+      "claude-sigma": 45_000,
     });
     expect(readEvents.mock.calls.map((call) => [call[1], call[3] !== undefined])).toEqual([
       [300, false],

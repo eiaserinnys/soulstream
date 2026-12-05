@@ -177,7 +177,7 @@ persistent_defaults:
   function catalogFrom(presets: string, options: ModelCatalogOptions = {}): ModelCatalog {
     const path = join(
       mkdtempSync(join(tmpdir(), "effort-catalog-")),
-      "model-catalog.yaml",
+      "catalog.fixture",
     );
     writeFileSync(path, catalogYaml(presets), "utf-8");
     return openCatalog(path, options);

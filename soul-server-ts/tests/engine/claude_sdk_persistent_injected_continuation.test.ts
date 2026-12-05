@@ -1,9 +1,7 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { sampleModelCatalog } from "../helpers/model_catalog.js";
 import pino from "pino";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it, vi } from "vitest";
-import { parseModelCatalogYaml } from "@soulstream/model-catalog";
 
 import { ClaudeSdkClient } from "../../src/engine/claude_adapter.js";
 import type { ClaudeClientEvent } from "../../src/engine/claude_client_event.js";
@@ -20,10 +18,7 @@ import {
 } from "./claude_sdk_persistent_test_harness.js";
 
 const silentLogger = pino({ level: "silent" });
-const MODEL_CATALOG = parseModelCatalogYaml(readFileSync(
-  fileURLToPath(new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
-  "utf8",
-));
+const MODEL_CATALOG = sampleModelCatalog();
 
 /**
  * CLI 2.1.288 frame orders measured with the real CLI (SDK 0.3.218). A machine
@@ -107,7 +102,7 @@ describe("persistent Claude session: injected input the CLI runs as a following 
     harness.push(sdkCommandLifecycle("INJ", "queued"));
     harness.push({
       ...sdkAssistantText("a-first", "first turn text"),
-      message: { model: "claude-opus-5-5", role: "assistant", content: [{ type: "text", text: "first turn text" }],
+      message: { model: "claude-model-a", role: "assistant", content: [{ type: "text", text: "first turn text" }],
         usage: { input_tokens: 100, cache_read_input_tokens: 30 } },
     } as unknown as SDKMessage);
     harness.push({ ...sdkResult("sdk-session", "U1", "first turn done"),
@@ -118,7 +113,7 @@ describe("persistent Claude session: injected input the CLI runs as a following 
     harness.push(sdkInit("sdk-session"));
     harness.push({
       ...sdkAssistantText("a-follow", "following turn text"),
-      message: { model: "claude-opus-5-5", role: "assistant", content: [{ type: "text", text: "following turn text" }],
+      message: { model: "claude-model-a", role: "assistant", content: [{ type: "text", text: "following turn text" }],
         usage: { input_tokens: 200, cache_read_input_tokens: 60 } },
     } as unknown as SDKMessage);
     harness.push({ ...sdkResult("sdk-session", "INJ", "following turn done"),
@@ -144,7 +139,7 @@ describe("persistent Claude session: injected input the CLI runs as a following 
     expect(completes(foreground.events)[0]).toMatchObject({
       usage: { input_tokens: 300, output_tokens: 30, cache_read_input_tokens: 90 },
       firstCall: { inputTokens: 130, cachedInputTokens: 30 },
-      turnCostUsd: 0.001818,
+      turnCostUsd: 0.00084,
     });
     expect(foreground.events.find(event => event.type === "result")).toMatchObject({
       usage: { input_tokens: 300, output_tokens: 30, cache_read_input_tokens: 90 },

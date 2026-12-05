@@ -1,8 +1,6 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { sampleModelCatalog } from "../helpers/model_catalog.js";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseModelCatalogYaml } from "@soulstream/model-catalog";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type {
@@ -36,10 +34,8 @@ const unsupportedEngineIntervention = async () => ({
 
 type TurnRunnerCatalog = Pick<ModelCatalog, "resolve" | "snapshot">;
 
-const REPOSITORY_CATALOG = parseModelCatalogYaml(readFileSync(
-  fileURLToPath(new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
-  "utf8",
-));
+const REPOSITORY_CATALOG = sampleModelCatalog();
+REPOSITORY_CATALOG.models.push({ provider: "kimi", model: "kimi-model-a", aliases: ["kimi-alias-a"], rates: null });
 
 const agent: AgentProfile = {
   id: "agent-1",
@@ -131,7 +127,7 @@ describe("TaskEngineTurnRunner", () => {
     const executeFrames = vi.spyOn(runtime.dispatcher, "executeFrames");
 
     await drain(runner.executeTurn({
-      task: makeTask({ modelPreset: "gemini-4-hydrogen" }),
+      task: makeTask({ modelPreset: "gemini-4-november" }),
       agent,
       runner: runtime,
       input: { prompt: "turn" },
@@ -168,7 +164,7 @@ describe("TaskEngineTurnRunner", () => {
     let kimiParams: EngineExecuteParams | undefined;
     await drain(runner.executeTurn({
       task: makeTask({
-        model: "kimi-for-coding",
+        model: "kimi-model-a",
         oauthToken: "legacy-task-oauth",
       }),
       agent,
@@ -183,7 +179,7 @@ describe("TaskEngineTurnRunner", () => {
 
   it("marks official Claude alias models such as opus and haiku for pool selection", async () => {
     const { runner } = makeSubject(undefined, true);
-    for (const model of ["opus", "sonnet", "haiku", "claude-fable-5-1[1m]"]) {
+    for (const model of ["opus", "sonnet", "haiku", "claude-mike-5-1[1m]"]) {
       let captured: EngineExecuteParams | undefined;
       await drain(runner.executeTurn({
         task: makeTask({ model, oauthToken: "legacy-task-oauth" }),
@@ -251,12 +247,12 @@ describe("TaskEngineTurnRunner", () => {
         label: "OpenCode Test",
         backend: "opencode",
         model: "opencode/test",
-        mcp_tool_allowlist: { roselin: allowlist },
+        mcp_tool_allowlist: { "agent-q": allowlist },
       }),
       snapshot: () => REPOSITORY_CATALOG,
     };
 
-    async function capturedAllowlist(backend: AgentProfile["backend"], agentId = "roselin") {
+    async function capturedAllowlist(backend: AgentProfile["backend"], agentId = "agent-q") {
       const task = makeTask({
         modelPreset: "opencode-test",
         modelPresetBackend: backend,
@@ -881,7 +877,7 @@ describe("TaskEngineTurnRunner", () => {
 
   it("uses native OAuth without inheriting legacy profile env when a preset has no env bundle", async () => {
     const task = makeTask({
-      modelPreset: "claude-opus",
+      modelPreset: "claude-sigma",
       modelPresetBackend: "claude",
       oauthToken: "oauth-token",
     });
@@ -1108,9 +1104,9 @@ describe("TaskEngineTurnRunner", () => {
     ["observed empty material", [], []],
   ] as const)("builds execution context for %s parts", async (_label, parts, extraReasons) => {
     const task = makeTask({
-      modelPreset: "kimi-coding",
+      modelPreset: "preset-kimi",
       modelPresetBackend: "claude",
-      model: "kimi-for-coding",
+      model: "kimi-model-a",
     });
     let captured: EngineExecuteParams | undefined;
     const engine = makeEngine((params) => { captured = params; });
@@ -1131,8 +1127,8 @@ describe("TaskEngineTurnRunner", () => {
       schema_version: 1,
       backend: "claude",
       provider: "kimi",
-      preset_id: "kimi-coding",
-      requested_model: "kimi-for-coding",
+      preset_id: "preset-kimi",
+      requested_model: "kimi-model-a",
       provider_attribution: "configured_alias",
     });
     expect(params.execution_input).toMatchObject({
@@ -1155,18 +1151,11 @@ describe("TaskEngineTurnRunner", () => {
   });
 
   it.each([
-    ["Codex", "codex", "codex-6.1-sol", "gpt-6.1-sol", "codex"],
-    ["Antigravity", "antigravity", "gemini-4-argon", "gemini-4-argon", "antigravity"],
-    ["Kimi K3", "claude", "kimi-3", "k3", "kimi"],
-    ["Claude", "claude", "claude-sonnet", "sonnet", "claude"],
-    ["DeepSeek Go", "claude", "deepseek-flash-4.1", "deepseek-v4.1-flash", "deepseek"],
-    [
-      "DeepSeek OpenCode",
-      "opencode",
-      "opencode-deepseek-v4.1-flash-free",
-      "opencode/deepseek-v4.1-flash-free",
-      "deepseek",
-    ],
+    ["Codex", "codex", "preset-c", "codex-model-c", "codex"],
+    ["Antigravity", "antigravity", "preset-d", "antigravity-model-d", "antigravity"],
+    ["Kimi alias", "claude", "preset-kimi", "kimi-alias-a", "kimi"],
+    ["Claude", "claude", "preset-a", "claude-model-a", "claude"],
+    ["DeepSeek", "claude", "preset-e", "deepseek-model-e", "deepseek"],
     ["unmapped model", "claude", "selected-preset", "custom-model", "unknown"],
   ] as const)(
     "maps %s to its catalogue usage provider",

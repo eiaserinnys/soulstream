@@ -1,9 +1,8 @@
-import { fileURLToPath } from "node:url";
 
 import { describe, expect, it, vi } from "vitest";
 
 import { parsePersistentSettingsPatch, readStoredPersistentSettings } from "@soulstream/wire-schema/persistent-session-settings";
-import { openModelCatalogFile } from "@soulstream/model-catalog/file-loader";
+import { sampleModelCatalogStore } from "../helpers/model_catalog.js";
 import type { EventPersistence } from "../../src/db/event_persistence.js";
 import { ModelCatalog } from "../../src/model_catalog.js";
 import { UnknownModelPresetError } from "@soulstream/model-catalog";
@@ -512,18 +511,14 @@ describe("PersistentSessionControl.applySettings", () => {
   it("validates a remote default from the unfiltered catalogue when a group filter hides it", async () => {
     const task = makeRolloverTask();
     const catalog = new ModelCatalog(
-      openModelCatalogFile({
-        path: fileURLToPath(
-          new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url),
-        ),
-      }),
+      sampleModelCatalogStore(),
       { enabledGroups: [] },
     );
-    expect(() => catalog.resolve("kimi-3.1-pro")).toThrow("Unknown model preset: kimi-3.1-pro");
+    expect(() => catalog.resolve("preset-e")).toThrow("Unknown model preset: preset-e");
 
     const { control, enqueueMetadataEffect } = makeRolloverControl(task, { modelCatalog: catalog });
     const remoteSelection = {
-      model_preset: "kimi-3.1-pro",
+      model_preset: "preset-e",
       reasoning_effort: null,
       node_id: "worker-remote",
     };

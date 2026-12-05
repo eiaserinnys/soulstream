@@ -1,14 +1,13 @@
+import { sampleModelCatalog } from "../helpers/model_catalog.js";
 /**
  * in-process 엔진 경로(SOUL_RUNNER_PROCESS_ENABLED=false)의 full 세션 자격.
  *
  * 러너 경로와 같은 변환 함수를 써서 엔진에 넘기는 env와 soulstream 내부 대상
  * MCP 헤더를 그 세션의 ssf1로 바꾸고, 호스트 서비스 토큰 값을 남기지 않는다.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-import { parseModelCatalogYaml } from "@soulstream/model-catalog";
 import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
@@ -39,10 +38,7 @@ vi.mock("@openai/codex-sdk", () => ({
 }));
 
 const logger = pino({ level: "silent" });
-const MODEL_CATALOG = parseModelCatalogYaml(readFileSync(
-  fileURLToPath(new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
-  "utf-8",
-));
+const MODEL_CATALOG = sampleModelCatalog();
 const getModelCatalog = () => MODEL_CATALOG;
 const factoryEnv = {
   CODEX_ADAPTER_MODE: "sdk" as const,

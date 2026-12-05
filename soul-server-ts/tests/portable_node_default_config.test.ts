@@ -28,10 +28,7 @@ describe("portable node default config", () => {
     expect(fs.existsSync(agentsConfigPath)).toBe(false);
     expect(readAgentsConfig(agentsConfigPath).agents).toEqual([]);
 
-    expect(
-      fs.existsSync(path.join(configDir, "model-catalog.yaml")),
-      "모델 카탈로그는 portable 템플릿이 아니라 리포 정본 파일입니다.",
-    ).toBe(false);
+    expect(fs.readdirSync(configDir).sort()).toEqual(["mcp-profiles.yaml", "mcp-registry.yaml"]);
 
     const service = new McpConfigService({
       agentsConfigPath,
