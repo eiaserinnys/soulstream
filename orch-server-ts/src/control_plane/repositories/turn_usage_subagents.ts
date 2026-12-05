@@ -1,13 +1,7 @@
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
 import {
   findModelRow,
-  parseModelCatalogYaml,
   type ModelCatalogConfig,
 } from "@soulstream/model-catalog";
-import { modelCatalogPathForRepository } from "@soulstream/model-catalog/file-loader";
 import { priceInferenceUsage } from "@soulstream/model-catalog/inference-pricing";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 
@@ -63,36 +57,9 @@ interface ModelBucket {
 
 const COST_EPSILON = 0.000005;
 const TOKEN_EPSILON = 1e-6;
-/** Ancestor levels searched from this module for the repository catalogue. */
-const MAX_CATALOG_ANCESTOR_STEPS = 8;
-
-/** `null` means the catalogue was searched for and not found. */
-let defaultModelCatalog: ModelCatalogConfig | null | undefined;
-
-/**
- * The repository catalogue, resolved from this module's location so it works
- * both from `src/` (tests, tsx) and from the bundled `dist/` entries.
- */
-function loadDefaultModelCatalog(): ModelCatalogConfig | undefined {
-  if (defaultModelCatalog !== undefined) return defaultModelCatalog ?? undefined;
-  let directory = path.dirname(fileURLToPath(import.meta.url));
-  for (let step = 0; step <= MAX_CATALOG_ANCESTOR_STEPS; step += 1) {
-    const candidate = modelCatalogPathForRepository(directory);
-    if (fs.existsSync(candidate)) {
-      defaultModelCatalog = parseModelCatalogYaml(fs.readFileSync(candidate, "utf8"));
-      return defaultModelCatalog;
-    }
-    const parent = path.dirname(directory);
-    if (parent === directory) break;
-    directory = parent;
-  }
-  defaultModelCatalog = null;
-  return undefined;
-}
-
 export function computeSessionSubagentRollups(
   turns: readonly TurnSubagentUsageTurn[],
-  catalog: ModelCatalogConfig | undefined = loadDefaultModelCatalog(),
+  catalog?: ModelCatalogConfig,
 ): Map<number, TurnSubagentRollup> {
   const rollups = new Map<number, TurnSubagentRollup>();
   let previous: ModelUsageSnapshot | null = null;

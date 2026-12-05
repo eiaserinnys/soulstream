@@ -27,6 +27,7 @@ function setup() {
   const opts = { authBearerToken: "token", nodeCredentials: null, environment: "test", resolveSessionOwner, ownedAgents,
     persistentDefaults: { resolveCaller, isAdminEmail: () => false, service: { get: async () => ({}), put: putDefaults } },
     cardOrchestration: { ...provider, resolveCaller, get: async () => ({}), put: putPolicy, validateFolder: async () => true } } as unknown as McpHostOptions;
+  app.get("/api/admin/settings/model-catalog", async () => ({ allowed: true }));
   registerMcpHostRoutes(app, opts);
   const call = async (name: string, args: object, caller_session_id: string | null = "user") => (await app.inject({ method: "POST", url: `/api/mcp/host/${name}`,
     headers: { authorization: "Bearer token" }, payload: { args, context: { principal: "internal", caller_session_id, node_id: "node" } } })).json();
@@ -54,6 +55,8 @@ describe("agent settings access", () => {
       }
       expect((await call("call_settings_api", { method: "GET", path: "/api/settings/card-dispatch" }, null)).isError).toBe(true);
       expect((await call("call_settings_api", { method: "GET", path: "/api/settings/card-orchestration" }, "decision")).isError).toBe(true);
+      expect((await call("call_settings_api", { method: "GET", path: "/api/admin/settings/model-catalog" })).isError).not.toBe(true);
+      expect((await call("call_settings_api", { method: "GET", path: "/api/admin/settings/model-catalog" }, "decision")).isError).toBe(true);
     } finally { await app.close(); }
   });
   it("permits the existing internal tools for a non-admin owner", async () => {

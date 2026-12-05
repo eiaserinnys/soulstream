@@ -60,7 +60,7 @@ describe("production orchestrator entrypoint", () => {
           created_at: new Date("2026-07-10T00:00:00.000Z"),
         }];
       }
-      if (statement.includes("FROM system_settings") && statement.includes("persistent_defaults")) return [];
+      if (statement.includes("FROM system_settings") && (statement.includes("persistent_defaults") || statement.includes("model_catalog"))) return [];
       if (statement.includes("FROM system_settings")) {
         return [{
           value: {
@@ -124,8 +124,8 @@ describe("production orchestrator entrypoint", () => {
     expect(nodeCredentialQueries).toHaveLength(1);
     expect(nodeCredentialQueries[0]).toContain("WHERE revoked_at IS NULL");
     // The defaults cache, the Antigravity switch (seed and cache), the summary settings cache and the node credential store load during composition.
-    expect(sqlResolver.resolveSql).toHaveBeenCalledTimes(11);
-    expect(schemaQuery).toHaveBeenCalledTimes(6);
+    expect(sqlResolver.resolveSql).toHaveBeenCalledTimes(12);
+    expect(schemaQuery).toHaveBeenCalledTimes(7);
     expect(schemaQuery.mock.calls.some(([strings]) => strings.join("?").includes("persistent_defaults"))).toBe(true);
     expect(application.app.hasRoute({
       method: "GET",

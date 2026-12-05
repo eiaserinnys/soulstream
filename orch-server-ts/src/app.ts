@@ -1,3 +1,4 @@
+import { registerModelCatalogRoutes, type ModelCatalogRoutes } from "./admin/model_catalog_routes.js";
 import { registerNodeGitSetupRoutes, type NodeGitSetupRouteOptions } from "./node/node_git_setup_routes.js";
 import { registerAgentContextOverviewRoutes, type AgentContextOverviewRouteOptions } from "./node/agent_context_overview_routes.js";
 import { registerSkillGuidesRoutes, type SkillGuidesRouteOptions } from "./skills/skill_guides_routes.js";
@@ -239,6 +240,7 @@ export type CreateAppOptions = {
   workerAttachmentRoutes?: WorkerAttachmentRouteOptions;
   folderRoutes?: FolderRouteOptions;
   persistentDefaultsRoutes?: PersistentDefaultsRoutes;
+  modelCatalogRoutes?: ModelCatalogRoutes;
   antigravityBackendRoutes?: AntigravityBackendRoutes;
   summarySettingsRoutes?: SummarySettingsRoutes;
   cardDispatchSettingsRoutes?:CardDispatchSettingsRouteOptions;
@@ -499,6 +501,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     registerUserPreferencesRoutes(app, options.userPreferencesRoutes);
   }
   if (options.persistentDefaultsRoutes) registerPersistentDefaultsRoutes(app, options.persistentDefaultsRoutes);
+  if (options.modelCatalogRoutes) registerModelCatalogRoutes(app, options.modelCatalogRoutes);
   if (options.antigravityBackendRoutes) registerAntigravityBackendRoutes(app, options.antigravityBackendRoutes);
   if (options.summarySettingsRoutes) registerSummarySettingsRoutes(app, options.summarySettingsRoutes);
   if (options.cardDispatchSettingsRoutes) registerCardDispatchSettingsRoutes(app,options.cardDispatchSettingsRoutes);

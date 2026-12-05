@@ -1,3 +1,4 @@
+import type { ModelCatalogSource } from "../model/model_catalog_source.js";
 import { SessionStatisticsDailyRepository } from "./session_statistics_daily_repository.js";
 import type { UsageStatsOverview } from "@soulstream/wire-schema/session-statistics";
 import type { FolderContentQuerySql, FolderContentSql } from "../board/folder_content_sql.js";
@@ -60,7 +61,7 @@ type CostSource = {
 
 export class SessionStatisticsRepository implements SessionStatisticsRepositoryPort {
   readonly daily: SessionStatisticsDailyRepository;
-  constructor(private readonly sql: FolderContentSql) {
+  constructor(private readonly sql: FolderContentSql, private readonly modelCatalog?: ModelCatalogSource) {
     this.daily = new SessionStatisticsDailyRepository(sql);
   }
 
@@ -159,7 +160,7 @@ export class SessionStatisticsRepository implements SessionStatisticsRepositoryP
           .map(row => row.session_id))];
         subagentUsage = await readSubagentUsage(transaction as unknown as SqlClient, usageSessionIds, {
           since: new Date(period.recordedAtFrom), until: new Date(period.recordedAtBefore),
-        }, "list");
+        }, "list", this.modelCatalog);
       }
 
       return {

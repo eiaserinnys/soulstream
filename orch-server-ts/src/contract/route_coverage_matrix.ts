@@ -1,3 +1,4 @@
+import { modelCatalogRouteAuthRequirements } from "../admin/model_catalog_routes.js";
 import { persistentDefaultsRouteAuthRequirements } from "../admin/persistent_defaults_routes.js";
 import { antigravityBackendRouteAuthRequirements } from "../admin/antigravity_backend_routes.js";
 import { summarySettingsRouteAuthRequirements } from "../admin/summary_settings_routes.js";
@@ -83,6 +84,7 @@ export const routeCoverageOwners = [
   { owner: "mcp.central", authRequirements: mcpCentralRouteAuthRequirements },
   { owner: "schedule.host", authRequirements: scheduleHostRouteAuthRequirements },
   {owner:"admin.persistent-defaults",authRequirements:persistentDefaultsRouteAuthRequirements},
+  {owner:"admin.model-catalog",authRequirements:modelCatalogRouteAuthRequirements},
   {owner:"admin.antigravity-backend",authRequirements:antigravityBackendRouteAuthRequirements},
   {owner:"admin.summary-settings",authRequirements:summarySettingsRouteAuthRequirements},
   {owner:"cards.settings",authRequirements:cardDispatchSettingsRouteAuthRequirements},
@@ -225,6 +227,8 @@ export const tsOnlyRouteKeys = [
   "POST /api/nodes/{node_id}/git/clones",
   "GET /api/nodes/{node_id}/git/clones/{clone_id}",
   "GET /api/usage/stream",
+  "GET /api/admin/settings/model-catalog",
+  "PUT /api/admin/settings/model-catalog",
   "GET /api/admin/settings/persistent-defaults",
   "PUT /api/admin/settings/persistent-defaults",
   "GET /api/admin/settings/antigravity-backend",
