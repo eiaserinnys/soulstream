@@ -52,10 +52,14 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
   const serverMessage = (error: unknown, fallback: string) =>
     error instanceof ServerHttpError ? error.failure.message ?? fallback : fallback;
 
+  function loadDiscovered() {
+    void readDiscoveredModels(request).then(models => { setDiscovered(models); setDiscoveredFailed(false); }, () => setDiscoveredFailed(true));
+  }
+
   async function load() {
     setLoading(true); setPayload(null); setDraft(null); setLoadError(null); setFailure(null); setConflict(false); setSaved(false);
     setDiscovered(null); setDiscoveredFailed(false);
-    void readDiscoveredModels(request).then(setDiscovered, () => setDiscoveredFailed(true));
+    loadDiscovered();
     lastDocument.current = null;
     try {
       const next = await readModelCatalog(request);
@@ -198,7 +202,7 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
       {parsed ? null : <p role="status">{t("admin.modelCatalog.formLocked")}</p>}
       <fieldset disabled={!parsed} className="min-w-0 space-y-6">
         <ModelCatalogPresetsSection form={form} />
-        <ModelCatalogDiscoveredSection form={form} models={discovered} failed={discoveredFailed} disabled={!parsed || pending || conflict} />
+        <ModelCatalogDiscoveredSection form={form} models={discovered} failed={discoveredFailed} disabled={!parsed || pending || conflict} retry={loadDiscovered} />
         <ModelCatalogPricesSection form={form} />
         <ModelCatalogDefaultsSection form={form} />
       </fieldset>

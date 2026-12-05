@@ -35,6 +35,7 @@ export function createModelCatalogFixture(search: string): typeof fetch {
   const query = new URLSearchParams(search);
   const state = query.get("modelCatalog") ?? "file";
   const save = query.get("modelCatalogSave") ?? "success";
+  let discoveryFailed = false;
   let current: { value: unknown; version: number; source: "file" | "settings" } = {
     value: state === "empty" ? null : sampleDocument(),
     version: state === "settings" ? 3 : 0,
@@ -43,7 +44,12 @@ export function createModelCatalogFixture(search: string): typeof fetch {
   return async (input, init) => {
     if (String(input).endsWith("/discovered")) {
       const discovered = query.get("discovered");
-      if (discovered === "failure") return errorResponse(503, "DISCOVERY_UNAVAILABLE", "Unavailable");
+      if (discovered === "failure" || (discovered === "failure-once" && !discoveryFailed)) {
+        setTimeout(() => { discoveryFailed = true; }, 0);
+        return errorResponse(503, "DISCOVERY_UNAVAILABLE", "Unavailable");
+      }
+      if (discovered === "long") return Response.json({ models: [{ id: "auto-long", label: `긴 모델 이름 ${"가상 모델 ".repeat(10)}`,
+        backend: "codex", model: `${"model-b-".repeat(20)}end`, nodes: ["node-a-long-identifier", "node-b-long-identifier", "node-c", "node-d-long-identifier"] }] });
       return Response.json({ models: discovered === "empty" ? [] : [
         { id: "auto-b", label: "Auto B", backend: "codex", model: "model-b", supported_efforts: ["low", "high"], default_effort: "high", nodes: ["node-a", "node-b"] },
         { id: "auto-c", label: "Auto C", backend: "claude", model: "model-c", nodes: ["node-a"] },
