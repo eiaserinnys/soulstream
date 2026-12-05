@@ -1,5 +1,6 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import type { Logger } from "pino";
 import { z } from "zod";
@@ -10,57 +11,20 @@ import {
   AgentsConfigSchema,
   readAgentsConfig,
 } from "./agent_registry.js";
-import {
-  AgentAtomContextSchema,
-  CLAUDE_PERMISSION_MODES,
-  type AgentProfile,
-} from "@soulstream/agent-profile-contract";
-
-const RemoteAtomContextSchema = z.object({
-  node_id: z.string(),
-  depth: z.number().int().min(0).optional(),
-  titles_only: z.boolean().optional(),
-  include_ids: z.boolean().optional(),
-  mode: z.string().optional(),
-  applies_when: z.record(z.string(), z.unknown()).optional(),
-});
-
-const RemoteAliasSchema = z.union([
-  z.string().min(1),
-  z.object({
-    id: z.string().min(1),
-    default_preset: z.string().min(1).optional(),
-  }),
-]);
-
-export const RemoteAgentProfileSchema = z.object({
-  agent_id: z.string().min(1),
-  name: z.string().min(1),
-  atom_contexts: z.array(RemoteAtomContextSchema),
-  default_preset: z.string().min(1).nullable(),
-  aliases: z.array(RemoteAliasSchema),
-  // 옛 orch 응답과 옛 캐시에는 없다. null이거나 없으면 agents.yaml 값을 쓴다.
-  allowed_tools: z.array(z.string()).nullable().optional(),
-  disallowed_tools: z.array(z.string()).nullable().optional(),
-  claude_permission_mode: z.enum(CLAUDE_PERMISSION_MODES).nullable().optional(),
-  has_portrait: z.boolean(),
-  portrait: z.object({
-    mime: z.enum(["image/png", "image/jpeg", "image/webp", "image/gif"]),
-    size: z.number().int().nonnegative(),
-    sha256: z.string().regex(/^[0-9a-f]{64}$/),
-  }).nullable().optional(),
-  version: z.number().int().positive(),
-  updated_at: z.string(),
-});
+import type { AgentProfile } from "@soulstream/agent-profile-contract";
+import { RuntimeAgentProfileSchema, type RuntimeAgentProfile } from "./agent_profile_schema.js";
+import { mergeProfiles } from "./agent_profile_merge.js";
+export { RemoteAgentProfileSchema } from "./agent_profile_schema.js";
+export type { RemoteAgentProfile } from "./agent_profile_schema.js";
 
 const RuntimeResponseSchema = z.object({
-  profiles: z.array(RemoteAgentProfileSchema),
+  profiles: z.array(RuntimeAgentProfileSchema),
 });
 
 const CacheSchema = z.object({
   schema_version: z.literal(1),
   fetched_at: z.string(),
-  profiles: z.array(RemoteAgentProfileSchema),
+  profiles: z.array(RuntimeAgentProfileSchema),
 });
 
 const PROFILE_SOURCE_REFRESH_TTL_MS = 5_000;
@@ -81,8 +45,6 @@ export class AgentProfileUnavailableError extends Error {
 }
 
 export type ToolRestrictionField = (typeof TOOL_RESTRICTION_FIELDS)[number];
-
-export type RemoteAgentProfile = z.infer<typeof RemoteAgentProfileSchema>;
 
 export type AgentProfileSourceState = {
   readonly stale: boolean;
@@ -109,6 +71,7 @@ export interface NewSessionAgentProfileSource {
   readonly list: () => Promise<readonly AgentProfileResolution[]>;
   readonly state: () => AgentProfileSourceState;
   readonly rebuild?: () => void;
+  readonly subscribe?: (listener: () => void) => () => void;
   readonly isDbIdentityOwnedProfile?: (profileId: string) => boolean;
   readonly centralToolRestrictionFields?: (profileId: string) => readonly ToolRestrictionField[];
 }
@@ -123,11 +86,12 @@ export type AgentProfileSourceOptions = {
   readonly agentRegistry?: AgentRegistry;
   readonly fetchRuntime?: (signal?: AbortSignal) => Promise<unknown>;
   readonly fetchTimeoutMs?: number;
+  readonly refreshIntervalMs?: number;
   readonly now?: () => Date;
 };
 
 export class AgentProfileSource implements NewSessionAgentProfileSource {
-  private overlays: RemoteAgentProfile[] = [];
+  private overlays: RuntimeAgentProfile[] = [];
   private currentState: AgentProfileSourceState = {
     stale: true,
     checkedAt: null,
@@ -137,13 +101,33 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
   private refreshInFlight: Promise<boolean> | null = null;
   private lastRefreshAttemptAtMs: number | null = null;
   private cachedSnapshot: ProfileSnapshot | null = null;
-  private readonly loggedOverrideVersions = new Map<string, RemoteAgentProfile["version"]>();
+  private hasLastGood = false;
+  private refreshTimer: NodeJS.Timeout | null = null;
+  private readonly listeners = new Set<() => void>();
+  private readonly loggedOverrideVersions = new Map<string, RuntimeAgentProfile["version"]>();
 
   constructor(private readonly options: AgentProfileSourceOptions) {}
 
   async initialize(): Promise<void> {
     await this.refresh();
     this.buildSnapshot();
+    if (!this.refreshTimer) {
+      this.refreshTimer = setInterval(() => {
+        if (!this.refreshInFlight) void this.startRefresh();
+      }, this.options.refreshIntervalMs ?? 30_000);
+      this.refreshTimer.unref();
+    }
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  close(): void {
+    if (this.refreshTimer) clearInterval(this.refreshTimer);
+    this.refreshTimer = null;
+    this.listeners.clear();
   }
 
   async resolve(profileId: string): Promise<AgentProfileResolution | undefined> {
@@ -221,7 +205,7 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
     return snapshot;
   }
 
-  private createSnapshot(overlays: readonly RemoteAgentProfile[]): ProfileSnapshot {
+  private createSnapshot(overlays: readonly RuntimeAgentProfile[]): ProfileSnapshot {
     const yamlProfiles = readAgentsConfig(this.options.agentsConfigPath).agents;
     const merged = mergeProfiles(
       yamlProfiles,
@@ -330,9 +314,11 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
             signal,
           );
       const response = RuntimeResponseSchema.parse(payload);
+      const previous = this.cachedSnapshot?.registry.list() ?? this.options.agentRegistry?.list() ?? [];
       const snapshot = this.createSnapshot(response.profiles);
       this.overlays = response.profiles;
       this.cachedSnapshot = snapshot;
+      this.hasLastGood = true;
       try {
         await writeCache(this.options.cachePath, checkedAt, response.profiles);
       } catch (cacheError) {
@@ -348,16 +334,24 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
         counts: this.currentState.counts,
       };
       this.buildSnapshot();
+      if (!isDeepStrictEqual(previous, snapshot.registry.list())) {
+        for (const listener of this.listeners) {
+          try { listener(); } catch (error) {
+            this.options.logger.warn({ error: errorMessage(error) }, "Agent profile change listener failed");
+          }
+        }
+      }
       return true;
     } catch (error) {
       const message = errorMessage(error);
-      const cached = await readCache(this.options.cachePath);
+      const cached = this.hasLastGood ? null : await readCache(this.options.cachePath);
       let cacheHit = false;
-      let snapshot: ProfileSnapshot | null = null;
+      let snapshot: ProfileSnapshot | null = this.hasLastGood ? this.cachedSnapshot : null;
       if (cached) {
         try {
           snapshot = this.createSnapshot(cached.profiles);
           this.overlays = cached.profiles;
+          this.hasLastGood = true;
           cacheHit = true;
         } catch (cacheError) {
           this.overlays = [];
@@ -366,7 +360,7 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
             "Last-known-good agent profile cache is not executable with the current YAML base",
           );
         }
-      } else {
+      } else if (!this.hasLastGood) {
         this.overlays = [];
       }
       this.currentState = {
@@ -393,65 +387,6 @@ type ProfileSnapshot = {
   readonly unresolvedProfileIds: ReadonlySet<string>;
 };
 
-function mergeProfiles(
-  yamlProfiles: readonly AgentProfile[],
-  overlays: readonly RemoteAgentProfile[],
-  logger: Pick<Logger, "info" | "warn">,
-  loggedOverrideVersions: Map<string, RemoteAgentProfile["version"]>,
-): {
-  profiles: AgentProfile[];
-  dbIds: Set<string>;
-  portraits: Map<string, boolean>;
-} {
-  const yamlIds = new Set(yamlProfiles.map((profile) => profile.id));
-  const overlayById = new Map(overlays.map((profile) => [profile.agent_id, profile]));
-  const dbIds = new Set<string>();
-  const portraits = new Map<string, boolean>();
-  for (const overlay of overlays) {
-    if (!yamlIds.has(overlay.agent_id)) {
-      logger.warn(
-        { agentId: overlay.agent_id },
-        "DB-only agent profile is CRUD-visible but not executable without a YAML base",
-      );
-    }
-  }
-  const profiles = yamlProfiles.map((profile) => {
-    const overlay = overlayById.get(profile.id);
-    if (!overlay) return profile;
-    dbIds.add(profile.id);
-    portraits.set(profile.id, overlay.has_portrait);
-    if (loggedOverrideVersions.get(profile.id) !== overlay.version) {
-      loggedOverrideVersions.set(profile.id, overlay.version);
-      logger.info(
-        { agentId: profile.id, version: overlay.version },
-        "DB agent profile overrides YAML-owned identity fields",
-      );
-    }
-    const aliases = overlay.aliases.map((alias) =>
-      typeof alias === "string" ? { id: alias } : alias);
-    const { default_preset: _yamlDefaultPreset, ...base } = profile;
-    const merged = {
-      ...base,
-      name: overlay.name,
-      atom_contexts: overlay.atom_contexts.map((context) =>
-        AgentAtomContextSchema.parse(context)),
-      aliases,
-      ...(overlay.allowed_tools != null ? { allowed_tools: overlay.allowed_tools } : {}),
-      ...(overlay.disallowed_tools != null ? { disallowed_tools: overlay.disallowed_tools } : {}),
-      ...(overlay.claude_permission_mode != null
-        ? { claude_permission_mode: overlay.claude_permission_mode }
-        : {}),
-    };
-    return overlay.default_preset === null
-      ? merged
-      : { ...merged, default_preset: overlay.default_preset };
-  });
-  for (const agentId of loggedOverrideVersions.keys()) {
-    if (!dbIds.has(agentId)) loggedOverrideVersions.delete(agentId);
-  }
-  return { profiles, dbIds, portraits };
-}
-
 async function fetchRuntime(
   url: string,
   headers: Readonly<Record<string, string>> | undefined,
@@ -469,7 +404,7 @@ async function fetchRuntime(
 async function writeCache(
   path: string,
   fetchedAt: string,
-  profiles: readonly RemoteAgentProfile[],
+  profiles: readonly RuntimeAgentProfile[],
 ): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   await writeFileAtomically(path, JSON.stringify({

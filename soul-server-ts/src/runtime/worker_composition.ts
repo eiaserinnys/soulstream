@@ -434,6 +434,11 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
           timeoutMs: env.CARD_DECISION_TIMEOUT_MS },
       }),
     });
+    agentProfileSource?.subscribe?.(() => {
+      void upstreamAdapter?.reannounceAgentCatalog().catch((err: unknown) => {
+        logger.warn({ err }, "Agent profile catalog reannounce failed");
+      });
+    });
     // First poll waits for the adapter so reloads reannounce against a live registration.
     params.modelCatalogStore?.start();
     return upstreamAdapter;

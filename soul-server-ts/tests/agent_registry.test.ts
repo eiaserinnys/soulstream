@@ -515,8 +515,8 @@ agents:
     });
   });
 
-  it("ENOENT — 파일 부재 시 throw (Haniel 미적용 상태 가드)", () => {
-    expect(() => loadAgentRegistry("/nonexistent/agents.yaml")).toThrow(/ENOENT/);
+  it("ENOENT — 파일 부재 시 빈 registry", () => {
+    expect(loadAgentRegistry("/nonexistent/agents.yaml").list()).toEqual([]);
   });
 
   it("schema 위반 → ZodError", () => {

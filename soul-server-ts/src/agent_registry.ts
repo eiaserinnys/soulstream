@@ -139,7 +139,13 @@ function buildRegistryMaps(profiles: AgentProfile[]): {
 }
 
 export function readAgentsConfig(configPath: string): AgentsConfig {
-  const raw = fs.readFileSync(configPath, "utf-8");
+  let raw: string;
+  try {
+    raw = fs.readFileSync(configPath, "utf-8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return AgentsConfigSchema.parse({});
+    throw error;
+  }
   const parsed: unknown = parseYaml(raw) ?? {};
   return AgentsConfigSchema.parse(parsed);
 }
@@ -147,7 +153,7 @@ export function readAgentsConfig(configPath: string): AgentsConfig {
 /**
  * yaml 파일에서 AgentRegistry를 로딩한다.
  *
- * - 파일 부재: ENOENT throw — 호출자(main.ts)가 catch하여 명확한 stderr 후 exit(1)
+ * - 파일 부재: 빈 registry 반환
  * - yaml 파싱 오류: YAMLParseError throw
  * - schema 위반: ZodError throw
  * - 중복 agent id: Error throw (`AgentRegistry` constructor)
