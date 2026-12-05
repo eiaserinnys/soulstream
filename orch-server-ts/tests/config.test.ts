@@ -175,7 +175,7 @@ describe("orch-server-ts config scaffold", () => {
   it("preserves Python defaults while giving the TS listener port 5200", () => {
     expect(loadOrchServerEnvironment(minimalEnvironment())).toMatchObject({
       node_name: null,
-      default_execution_node_id: "eiaserinnys",
+      default_execution_node_id: null,
       default_pas_agent_id: null, persistent_session_bootstrap: false,
       port: 5200,
       trusted_proxy: "loopback",
@@ -240,7 +240,7 @@ describe("orch-server-ts config scaffold", () => {
   });
 
   it("separates the default execution node from the external ingress node label", () => {
-    expect(loadOrchServerEnvironment(minimalEnvironment()).default_execution_node_id).toBe("eiaserinnys");
+    expect(loadOrchServerEnvironment(minimalEnvironment()).default_execution_node_id).toBeNull();
     expect(loadOrchServerEnvironment({
       ...minimalEnvironment(),
       DEFAULT_EXECUTION_NODE_ID: " worker-node ",
@@ -248,7 +248,7 @@ describe("orch-server-ts config scaffold", () => {
     expect(loadOrchServerEnvironment({
       ...minimalEnvironment(),
       DEFAULT_EXECUTION_NODE_ID: "  ",
-    }).default_execution_node_id).toBe("eiaserinnys");
+    }).default_execution_node_id).toBeNull();
     const config = loadOrchServerEnvironment({
       ...minimalEnvironment(),
       NODE_NAME: "central-mcp",

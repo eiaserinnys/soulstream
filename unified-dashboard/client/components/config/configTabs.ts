@@ -18,6 +18,7 @@ import {
   Sparkles,
   TerminalSquare,
   Users,
+  Waypoints,
   Webhook,
   Workflow,
   type LucideIcon,
@@ -63,6 +64,7 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
   { id: "coding_agents", label: "settings.tabs.coding_agents.label", shortLabel: "settings.tabs.coding_agents.shortLabel", description: "settings.tabs.coding_agents.description", group: "agents", adminOnly: true, icon: TerminalSquare },
   { id: "git_repos", label: "settings.tabs.git_repos.label", description: "settings.tabs.git_repos.description", group: "agents", adminOnly: true, icon: GitBranch },
   { id: "nodes", label: "settings.tabs.nodes.label", description: "settings.tabs.nodes.description", group: "agents", adminOnly: false, icon: Server },
+  { id: "node_placement", label: "settings.tabs.node_placement.label", description: "settings.tabs.node_placement.description", group: "agents", adminOnly: true, icon: Waypoints },
 
   { id: "usage_stats", label: "settings.tabs.usage_stats.label", description: "settings.tabs.usage_stats.description", group: "records", adminOnly: false, icon: ChartNoAxesColumnIncreasing },
   { id: "usage_log", label: "settings.tabs.usage_log.label", description: "settings.tabs.usage_log.description", group: "records", adminOnly: false, icon: Activity },

@@ -1,4 +1,5 @@
 import { FolderContentSqlResolver } from "../board/folder_content_sql.js";
+import type { DefaultExecutionNodeLookup } from "../settings/default_execution_node_settings.js";
 import type { CardAttachmentSourceStoreDeps } from "../attachments/card_attachment_source_import.js";
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 import type { InMemorySseReplayBroadcaster, SessionStreamEvent } from "../sse/replay_broadcaster.js";
@@ -9,8 +10,7 @@ import type { AppendReportTimeline } from "../session/report_timeline_publisher.
 export function createCardControlPlaneServiceProvider(options: {
   sqlResolver: LiveDbSqlResolver;
   broadcaster: InMemorySseReplayBroadcaster<SessionStreamEvent>;
-  /** Node for cards that name none; injected by the card runtime assembly. */
-  defaultExecutionNodeId: string;
+  defaultExecutionNodeId: DefaultExecutionNodeLookup;
   onFolderHeaderUpdated?: () => Promise<void>;
   warn: (message: string) => void;
   onMutation?: (change:CardMutationChange)=>void;

@@ -52,7 +52,7 @@ function makeDispatcher(options: Options = {}) {
     settings: vi.fn(async () => ({ nodeConcurrency: { default: 1 } })),
     queued: vi.fn(async () => []),
   };
-  const dispatcher = new CardDispatcher({ defaultNodeId: "node", repository: repository as never,
+  const dispatcher = new CardDispatcher({ defaultNodeId: ()=>"node", repository: repository as never,
     cards: async () => ({ getCard, setCardStatus, updateCardNow, blockCardForLimit }) as never,
     resolveTarget: vi.fn() as never, launch: vi.fn(async () => {}), sendMessage,
     deliveryExists: vi.fn(async () => false), abandonDelivery: vi.fn(async () => {}),

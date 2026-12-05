@@ -463,7 +463,7 @@ for (const lang of completeLanguages) {
     const tabs = [...source.matchAll(/\{ id: "(\w+)", label: "([^"]+)",[^\n]*?group: "(\w+)", adminOnly: (true|false)/g)]
       .map(([, id, , group, admin]) => ({ label: dictionary.tabs[id].label, group, adminOnly: admin === 'true' }));
     const groups = [...source.matchAll(/\{ id: "(\w+)", label: "([^"]+)" \}/g)].map(([, id]) => dictionary.groups[id]);
-    assert.equal(tabs.length, 21, 'expected 21 CONFIG_TABS labels');
+    assert.equal(tabs.length, 22, 'expected 22 CONFIG_TABS labels');
     assert.equal(groups.length, 4, 'expected 4 CONFIG_TAB_GROUPS labels');
     const settings = seed.entries.find((entry) => entry.key === 'common.soulstream_guide.settings').content;
     for (const group of groups) assert.ok(settings.includes(`## ${group}\n`), `settings is missing the group heading ${group}`);

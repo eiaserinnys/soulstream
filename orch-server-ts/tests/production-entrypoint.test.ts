@@ -123,9 +123,9 @@ describe("production orchestrator entrypoint", () => {
     // composition, through the shared resolver.
     expect(nodeCredentialQueries).toHaveLength(1);
     expect(nodeCredentialQueries[0]).toContain("WHERE revoked_at IS NULL");
-    // The defaults cache, the Antigravity switch (seed and cache), the summary settings cache, the session isolation settings cache and the node credential store load during composition.
-    expect(sqlResolver.resolveSql).toHaveBeenCalledTimes(13);
-    expect(schemaQuery).toHaveBeenCalledTimes(8);
+    // The defaults cache, the Antigravity switch (seed and cache), the summary settings cache, the session isolation settings cache, the default execution node settings cache and the node credential store load during composition.
+    expect(sqlResolver.resolveSql).toHaveBeenCalledTimes(14);
+    expect(schemaQuery).toHaveBeenCalledTimes(9);
     expect(schemaQuery.mock.calls.some(([strings]) => strings.join("?").includes("persistent_defaults"))).toBe(true);
     expect(application.app.hasRoute({
       method: "GET",

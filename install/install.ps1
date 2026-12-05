@@ -249,7 +249,7 @@ if ($NonInteractive) {
 }
 
 # Port selection with conflict detection
-$defaultPort = if ($Port -gt 0) { $Port } else { 3105 }
+$defaultPort = if ($Port -gt 0) { $Port } else { 4205 }
 $portInUse = Test-PortOpen $defaultPort
 if ($portInUse) {
     $suggestedPort = Find-FreePort -StartPort ($defaultPort + 1)

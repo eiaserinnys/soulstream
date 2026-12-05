@@ -214,6 +214,13 @@ const TYPESCRIPT_ADDITIVE_ROUTES: readonly TypeScriptAdditiveRoute[] = [
     family: "control_plane",
   },
   {
+    methods: ["GET", "PUT"],
+    path: "/api/admin/settings/default-execution-node",
+    name: "admin_default_execution_node_settings",
+    authRequired: true,
+    family: "control_plane",
+  },
+  {
     methods: ["DELETE", "GET", "PUT"],
     path: "/api/agent-profiles/{agent_id}",
     name: "agent_profile_crud",

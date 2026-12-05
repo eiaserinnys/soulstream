@@ -70,6 +70,10 @@
       "label": "ノード",
       "description": "作業を実行する端末と接続状態を確認できます。"
     },
+    "node_placement": {
+      "label": "ノード配置と分離",
+      "description": "既定の実行ノードと制限セッションの分離ドキュメントを管理します。"
+    },
     "usage_stats": {
       "label": "セッション統計",
       "description": "期間ごとのトークン数と定価換算額を表示します。"

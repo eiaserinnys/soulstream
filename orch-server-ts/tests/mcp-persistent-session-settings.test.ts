@@ -57,7 +57,7 @@ function setup(modelCatalog: { snapshot: () => typeof CATALOG } = catalog) {
       buildPersistentSettingsMetadataEntry(currentSettings),
     ],
   });
-  const service = new PersistentSessionSettingsService({ defaultExecutionNodeId:"eiaserinnys", connectedNodeIds: () => ["eiaserinnys"],
+  const service = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>"node-a", connectedNodeIds: () => ["eiaserinnys"],
     reads: async () => ({
       getSession: async (id: string) => rows.get(id) ?? null,
       listPersistentSessions: async () => [],

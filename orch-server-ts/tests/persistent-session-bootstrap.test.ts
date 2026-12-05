@@ -71,7 +71,7 @@ function buildApp(options: Options = {}): {
   let created = 0;
   let callerIdCalls = 0;
   const service = new PersistentSessionSettingsService({
-    defaultExecutionNodeId: NODE,
+    defaultExecutionNodeId: () => NODE,
     connectedNodeIds: () => [NODE],
     defaultPasAgentId: PAS_AGENT,
     ...(options.enabled === undefined ? {} : { bootstrapEnabled: options.enabled }),

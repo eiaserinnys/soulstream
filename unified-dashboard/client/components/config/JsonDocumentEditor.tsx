@@ -1,7 +1,7 @@
 import { useId, type Ref } from "react";
 import { inputControlClassName, inputFieldClassName } from "../../../../packages/soul-ui/src/components/ui/input";
 
-export function ModelCatalogJsonEditor({ label, value, error, readOnly, textareaRef, onChange }: {
+export function JsonDocumentEditor({ label, value, error, readOnly, textareaRef, onChange }: {
   label: string;
   value: string;
   error: string | null;

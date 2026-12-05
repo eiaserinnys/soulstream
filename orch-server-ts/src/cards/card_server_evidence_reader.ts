@@ -1,4 +1,5 @@
 import type { CardRow, FolderActorParams, RepositorySql } from './control_plane/card_types.js';
+import { DefaultExecutionNodeUnsetError, type DefaultExecutionNodeLookup } from '../settings/default_execution_node_settings.js';
 import { claimableCardSessions } from './card_assignee.js';
 import { readWorkExecution, readQueuedWork } from './card_work_lifecycle.js';
 import { readPolicyAdmission } from './card_orchestration_repository.js';
@@ -9,9 +10,9 @@ import { CARD_SERVER_EVIDENCE_STAGES, type ServerCardCommand, type ServerEvidenc
 import type { CardBindingValues } from './state/card_write_intent.js';
 
 /** Readers contain IO and SQL fences only. The machine alone chooses which reader runs next.
- * `defaultNodeId` is the install default for cards that name no node; it is separate from
+ * `defaultNode` gives the current default for cards that name no node; it is separate from
  * the candidate node in the admission comparison. */
-export function cardServerEvidenceReader(sql:RepositorySql,card:CardRow,command:ServerCardCommand,actor:FolderActorParams,defaultNodeId?:string) {
+export function cardServerEvidenceReader(sql:RepositorySql,card:CardRow,command:ServerCardCommand,actor:FolderActorParams,defaultNode?:DefaultExecutionNodeLookup) {
  const loaded:ServerEvidenceStage[]=[];
  const input:ServerFenceEvidence={loaded,actorSessionId:actor.actorSessionId};
  const readers:Partial<Record<ServerEvidenceStage,()=>Promise<void>>>={
@@ -37,9 +38,11 @@ export function cardServerEvidenceReader(sql:RepositorySql,card:CardRow,command:
  }
  case 'DISPATCH':case 'RESUME_LONG_LIMIT':{
   readers.admission=async()=>{
-   if(defaultNodeId===undefined)throw new Error('기본 실행 노드(DEFAULT_EXECUTION_NODE_ID)가 없어 카드 승인 대조를 할 수 없습니다');
+   const fallback=defaultNode?.()??null;
+   const nodeId=command.nodeId??card.node_id??fallback;
+   if(!nodeId||(card.assignee_kind==='agent'&&!card.node_id&&!fallback))throw new DefaultExecutionNodeUnsetError();
    const result=await readPolicyAdmission(sql,{cardId:card.id,cardVersion:command.expectedVersion,sessionId:command.sessionId,
-    nodeId:command.nodeId??card.node_id??defaultNodeId,defaultNodeId,...command.admission!});
+    nodeId,defaultNodeId:fallback??'',...command.admission!});
    input.admission=result.result;commit=result.commit;
   };
   break;

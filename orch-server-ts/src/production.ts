@@ -5,6 +5,7 @@ import { SkillLintReportStore } from "./skills/skill_lint_report_store.js";
 import { PersistentDefaultsSettings } from "./settings/persistent_defaults_settings.js";
 import { AntigravityBackendSettings, seedAntigravityBackend } from "./settings/antigravity_backend_settings.js";
 import { SessionIsolationSettings } from "./settings/session_isolation_settings.js";
+import { DefaultExecutionNodeSettings, type DefaultExecutionNodeLookup } from "./settings/default_execution_node_settings.js";
 import { SummarySettings, seedSummarySettings } from "./settings/summary_settings.js";
 import { readSummarySettingsSeed } from "./turn-summary/turn_summary_config.js";
 import { McpCentralSyncService } from "./mcp_central/sync_service.js";
@@ -395,6 +396,10 @@ export async function createLiveProductionApplication(
     async () => await sqlResolver.resolveSql() as unknown as SqlClient, context.warn,
   );
   await sessionIsolationSettings.start();
+  const defaultExecutionNode = new DefaultExecutionNodeSettings(
+    async () => await sqlResolver.resolveSql() as unknown as SqlClient, context.warn, config.default_execution_node_id,
+  );
+  await defaultExecutionNode.start();
   const persistentDefaults = new PersistentDefaultsSettings(
     async () => await sqlResolver.resolveSql() as unknown as SqlClient, modelCatalog, context.warn,
     () => antigravityBackend.enabled(),
@@ -926,7 +931,7 @@ export async function createLiveProductionApplication(
   });
   cardDispatchRuntime=await createCardDispatchRuntime({sqlResolver,router:runtimeServices.sessionRouter,bridge:runtimeServices.sessionBridge,
     availability:providers.modelPresetAvailability,notifier:pushNotifier,admin:providers.adminUsersRoutes.provider,
-    broadcaster:runtimeServices.sessionBroadcaster,defaultExecutionNodeId:config.default_execution_node_id,warn:context.warn,
+    broadcaster:runtimeServices.sessionBroadcaster,defaultExecutionNodeId:defaultExecutionNode.current,warn:context.warn,
     corsAllowedOrigins: config.cors_allowed_origins,
     onReportsChanged: updates => publishPersistentReports(updates),
     appendTimeline: (sessionId, event) => appendReportTimeline(sessionId, event),
@@ -1183,7 +1188,7 @@ export async function createLiveProductionApplication(
       productionSql,
       deadLetterStore,
       externalAccessReplySignal,
-      config.default_execution_node_id,
+      defaultExecutionNode.current,
       {
         ...(inboundWebhookManagement === undefined ? {} : { inbound: inboundWebhookManagement }),
         outbound: outboundWebhookManagement,
@@ -1255,6 +1260,7 @@ export async function createLiveProductionApplication(
     modelCatalogRoutes: { ...adminAccess, service: modelCatalog },
     antigravityBackendRoutes: { ...adminAccess, service: antigravityBackend },
     sessionIsolationRoutes: { ...adminAccess, service: sessionIsolationSettings },
+    defaultExecutionNodeRoutes: { ...adminAccess, service: defaultExecutionNode },
     summarySettingsRoutes: { ...adminAccess, service: summarySettings },
     cardDispatchSettingsRoutes: { ...cardDispatchRuntime.settingsRoutes, ...adminAccess },
     cardOrchestrationRoutes: {
@@ -1554,6 +1560,7 @@ export async function createLiveProductionApplication(
     modelCatalog.close();
     antigravityBackend.close();
     sessionIsolationSettings.close();
+    defaultExecutionNode.close();
     await runShutdownStep("push_notifier_close", () => pushNotifier.close());
     await runShutdownStep("db_catalog_close", () => dbCatalogRepository.close());
   };
@@ -1766,7 +1773,7 @@ export function buildProductionRouteOptions(
   conversationSql?: SqlClient,
   deadLetterStore?: Pick<FileEventIngressDeadLetterStore, "list">,
   externalAccessReplySignal?: ExternalReplySignal,
-  defaultExecutionNodeId?: string,
+  defaultExecutionNodeId: DefaultExecutionNodeLookup = () => null,
   webhooks?: McpHostOptions["webhooks"],
   claudeCentral?: ClaudeCentralService,
   defaultPasAgentId?: string | null,
@@ -1776,9 +1783,6 @@ export function buildProductionRouteOptions(
   persistentSessionBootstrap?: boolean,
   mcpCentralActions?: ReturnType<typeof createMcpTestPreviewService>,
 ): CreateAppOptions {
-  if (defaultExecutionNodeId === undefined) {
-    throw new Error("default execution node is required to build production routes");
-  }
   const adminAccess = resolveMcpSessionOwner === undefined ? providers.adminUsersRoutes.provider : createAgentAccessProvider({
     provider: providers.adminUsersRoutes.provider,
     auth: { configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials },
@@ -1835,7 +1839,7 @@ export function buildProductionRouteOptions(
     sql: conversationSql, access: sessionAccessProvider, persistent: persistentSessionSettingsService,
     reads: async () => (await persistenceRepositoryProvider()).sessionReads,
     catalog: new ConversationCatalog({
-      defaultNodeId: defaultExecutionNodeId,
+      get defaultNodeId() { return defaultExecutionNodeId() ?? ""; },
       modelCatalog: providers.modelCatalog,
       listNodes: () => runtime.registry.listAllNodes().map(node => ({ nodeId: node.nodeId, connected: node.connected })),
       listKnownForNode: nodeId => providers.modelPresetAvailability.listKnownForNode(nodeId),

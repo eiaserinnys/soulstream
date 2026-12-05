@@ -60,7 +60,7 @@ describe("card attachment dispatch input", () => {
       }
       return { type: "ack", status: "ok" };
     });
-    runtime = await createCardDispatchRuntime({ defaultExecutionNodeId:"eiaserinnys",
+    runtime = await createCardDispatchRuntime({ defaultExecutionNodeId:()=>"node-a",
       sqlResolver: { resolveSql: async () => h.liveSql, close: async () => undefined },
       router: {
         selectNodeForCreate: ({ nodeId, profileId, modelPresetId }: { nodeId: string; profileId: string; modelPresetId?: string }) => ({

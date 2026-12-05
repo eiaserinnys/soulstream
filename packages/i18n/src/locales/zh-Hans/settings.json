@@ -70,6 +70,10 @@
       "label": "节点",
       "description": "查看运行任务的设备及连接状态。"
     },
+    "node_placement": {
+      "label": "节点部署与隔离",
+      "description": "管理默认执行节点和受限会话隔离文档。"
+    },
     "usage_stats": {
       "label": "会话统计",
       "description": "按时段查看令牌用量和按标价估算的费用。"

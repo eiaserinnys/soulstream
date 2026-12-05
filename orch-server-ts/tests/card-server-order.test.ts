@@ -44,7 +44,7 @@ function harness(status='queued',options:{pending?:boolean;enabled?:boolean;lock
   Object.assign(service,{repo:{getCard:async()=>structuredClone(card)},repoSql:sql,
     core:{mutate:async(p:FolderMutateParams)=>{await p.apply(sql,1);return {idempotent:false,operation:{payload_json:p.payload}};}},
     patch:async(_sql:unknown,_row:unknown,fields:Record<string,unknown>)=>{Object.assign(card,fields);},
-    control:{defaultExecutionNodeId:'node'},
+    control:{defaultExecutionNodeId:()=>"node"},
   });
   return {service,queries,params,card};
 }

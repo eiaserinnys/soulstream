@@ -4,9 +4,10 @@ import { FrameLoading } from "../../../../packages/soul-ui/src/components/FrameL
 import { Button } from "../../../../packages/soul-ui/src/components/ui/button";
 import { ServerHttpError } from "../../../../packages/soul-ui/src/lib/server-http-error";
 import { busyButtonClassName } from "../config/busy-button";
-import { ModelCatalogJsonEditor } from "./ModelCatalogJsonEditor";
+import { JsonDocumentEditor } from "../config/JsonDocumentEditor";
+import { draftOf, issueLines, type Draft } from "../config/json-document-draft";
 import { readModelCatalog, writeModelCatalog, type ModelCatalogPayload } from "./model-catalog-api";
-import { clearKeptDraft, draftOf, emptyCatalog, issueLines, keepDraft, readKeptDraft, withoutServerPriceFields, type Draft } from "./model-catalog-draft";
+import { clearKeptDraft, emptyCatalog, keepDraft, readKeptDraft, withoutServerPriceFields } from "./model-catalog-draft";
 
 type SaveFailure = { syntax: string } | { issues: string[] } | { message: string };
 
@@ -102,7 +103,7 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
     {loadError ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground">{loadError}</p> : null}
     {payload && payload.value !== null && payload.source === "file" ? <p className="text-muted-foreground">{t("admin.modelCatalog.fileSource")}</p> : null}
     {payload && !draft ? <p>{t("admin.modelCatalog.empty")}</p> : null}
-    {draft ? <ModelCatalogJsonEditor
+    {draft ? <JsonDocumentEditor
       textareaRef={editorRef}
       label={t("admin.modelCatalog.editor")}
       value={draft.text}

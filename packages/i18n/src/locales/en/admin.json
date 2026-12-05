@@ -256,5 +256,27 @@
     "syntaxError": "JSON syntax error: {{detail}}",
     "loadError": "Could not load the model catalog.",
     "saveError": "Could not save the model catalog."
+  },
+  "nodePlacement": {
+    "defaultNode": {
+      "title": "Default execution node",
+      "description": "Cards without a node and new persistent sessions run on this node.",
+      "field": "Node",
+      "unset": "Not set",
+      "unsetHelp": "Until it is set, cards without a node and new persistent sessions do not start.",
+      "disconnectedMark": "(not connected)",
+      "loadError": "Could not load the default execution node.",
+      "saveError": "Could not save the default execution node."
+    },
+    "isolation": {
+      "title": "Restricted session isolation",
+      "description": "Set the sensitive paths and MCP scope for restricted sessions.",
+      "editor": "Isolation document (JSON)",
+      "empty": "No saved document.",
+      "create": "Create document",
+      "syntaxError": "JSON syntax error: {{detail}}",
+      "loadError": "Could not load the isolation document.",
+      "saveError": "Could not save the isolation document."
+    }
   }
 }

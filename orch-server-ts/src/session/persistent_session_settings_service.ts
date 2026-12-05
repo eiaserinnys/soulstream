@@ -49,13 +49,20 @@ import {
   requireObjectBody,
 } from "./persistent_session_instructions_service.js";
 
+import {
+  DEFAULT_EXECUTION_NODE_UNSET_MESSAGE,
+  DefaultExecutionNodeUnsetError,
+  type DefaultExecutionNodeLookup,
+} from "../settings/default_execution_node_settings.js";
+
 const NO_CONNECTED_NODE_MESSAGE = "연결된 노드가 없습니다. 노드를 연결한 뒤 다시 만드세요.";
 
 type PersistentCreateReason =
   | { code: "model_missing"; values: { model: string; node: string } }
   | { code: "model_unavailable"; values: { model: string } }
   | { code: "profiles_unreachable"; values: { node: string } }
-  | { code: "profile_missing"; values: { profile: string; node: string } };
+  | { code: "profile_missing"; values: { profile: string; node: string } }
+  | { code: "default_node_unset"; values: Record<string, never> };
 
 type PersistentCreateIssue = PersistentCreateReason & { message: string };
 
@@ -86,8 +93,7 @@ export type PersistentSessionSettingsServiceDeps = {
   presets: Pick<ModelPresetAvailabilityService, "resolveStaticForNode" | "requireAvailable">;
   profiles: { listAgentProfiles(nodeId: string): Promise<Record<string, { name?: unknown }> | undefined> };
   modelCatalog: ModelCatalogSource;
-  /** Node for a new PAS that names none; the orchestrator injects its configured value. */
-  defaultExecutionNodeId: string;
+  defaultExecutionNodeId: DefaultExecutionNodeLookup;
   /** Nodes connected right now; the create form's default node must be one of them. */
   connectedNodeIds: () => readonly string[];
   /** Installer-chosen agent; null falls back to the catalog persistent default. */
@@ -280,6 +286,7 @@ export class PersistentSessionSettingsService {
     const nodeId = this.createDefaultsNodeId();
     if (nodeId === "") {
       parseCreateBody(input);
+      if (this.deps.defaultExecutionNodeId() === null) throw new DefaultExecutionNodeUnsetError();
       throw new PersistentSessionApiError(422, "INVALID_MODEL_PRESET", NO_CONNECTED_NODE_MESSAGE, { reason: "no_connected_node" });
     }
     return this.createOnNode(nodeId, request, input, logger);
@@ -397,7 +404,7 @@ export class PersistentSessionSettingsService {
     logger: Pick<FastifyRequest["log"], "warn">,
   ): Promise<{ status: number; body: Record<string, unknown> }> {
     const { sessions } = await this.listVisible(request);
-    const defaults = await this.createDefaults(this.deps.defaultExecutionNodeId);
+    const defaults = await this.createDefaults(this.deps.defaultExecutionNodeId() ?? "");
     const existing = sessions[0];
     if (existing !== undefined) return { status: 200, body: { created: false, session_id: existing.session_id } };
     const refusal = bootstrapRefusal(defaults);
@@ -664,12 +671,11 @@ export class PersistentSessionSettingsService {
       .filter((model) => model.model_preset !== excludePreset);
   }
 
-  /** The configured node while it is connected, else the first connected node, else none. */
   private createDefaultsNodeId(): string {
+    const configured = this.deps.defaultExecutionNodeId();
+    if (configured === null) return "";
     const connected = this.deps.connectedNodeIds();
-    return connected.includes(this.deps.defaultExecutionNodeId)
-      ? this.deps.defaultExecutionNodeId
-      : connected[0] ?? "";
+    return connected.includes(configured) ? configured : connected[0] ?? "";
   }
 
   async createDefaults(nodeId: string = this.createDefaultsNodeId()): Promise<PersistentCreateDefaults> {
@@ -677,6 +683,9 @@ export class PersistentSessionSettingsService {
     const persistedDefaults = this.deps.modelCatalog.snapshot().persistent_defaults;
     const agentId = this.deps.defaultPasAgentId ?? persistedDefaults.agent_id;
     let preferredAgentId: string | null = null;
+    if (nodeId === "" && this.deps.defaultExecutionNodeId() === null) {
+      reasons.push({ code: "default_node_unset", values: {}, message: DEFAULT_EXECUTION_NODE_UNSET_MESSAGE });
+    }
     if (agentId !== undefined && nodeId !== "") {
       const profiles = await this.deps.profiles.listAgentProfiles(nodeId);
       if (profiles === undefined) {
