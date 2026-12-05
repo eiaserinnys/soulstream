@@ -108,6 +108,7 @@ describe("orch-server-ts config scaffold", () => {
       trusted_proxy: "loopback",
       database_url: "postgres://orch@localhost/orch",
       dashboard_dir: "/srv/dashboard",
+      agent_characters_dir: null,
       soulstream_public_url: "https://dashboard.example.test",
       dashboard_user_folder_access_configured: true,
       atom_enabled: true,

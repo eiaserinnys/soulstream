@@ -65,11 +65,23 @@ const usageNode=(nodeId:string,claude:number|null,codex:number|null,fable=false)
  },
 });
 const usageSummaryFixture:UsageSummarySnapshot={generatedAt:'2026-10-13T08:00:00.000Z',collectedAt:null,nodes:[usageNode('node-1',73,38,true),usageNode('node-2',61,42),usageNode('node-3',null,null)]};
-const session=(id:string)=>({session_id:id,display_name:id,persistent:true,node_id:'node-1',settings:{default_model:{model_preset:null},show_character:true}});
+const session=(id:string)=>({session_id:id,display_name:id,persistent:true,node_id:'node-1',agent_id:'agent-a',settings:{default_model:{model_preset:null},show_character:true}});
 const currentProviderOptions=()=>mocks.provider.mock.calls.slice(-2).map(([options]:any[])=>options as any);
-beforeEach(()=>{vi.clearAllMocks();mocks.sync=true;mocks.streamStatus='connected';resizeTo(1024);mediaListeners=[];vi.stubGlobal('matchMedia',(query:string)=>({get matches(){return mediaMatches(query);},media:query,addEventListener:(_event:string,listener:(event:{matches:boolean})=>void)=>mediaListeners.push({query,listener}),removeEventListener:(_event:string,listener:(event:{matches:boolean})=>void)=>{mediaListeners=mediaListeners.filter(item=>item.listener!==listener);}}));localStorage.clear();mocks.admin=false;mocks.email='test@example.com';mocks.usageSummary=usageSummaryFixture;useDashboardStore.getState().setActiveSession(null);useCardStore.getState().reset();useCardNavigation.getState().close();host=document.createElement('div');document.body.append(host);root=createRoot(host);mocks.fetchSessions.mockImplementation(async(o:any)=>({sessions:o.sessionIds.map((id:string)=>({agentSessionId:id,nodeId:'node-1',title:id}))}));});
+beforeEach(()=>{vi.clearAllMocks();mocks.sync=true;mocks.streamStatus='connected';resizeTo(1024);mediaListeners=[];vi.stubGlobal('matchMedia',(query:string)=>({get matches(){return mediaMatches(query);},media:query,addEventListener:(_event:string,listener:(event:{matches:boolean})=>void)=>mediaListeners.push({query,listener}),removeEventListener:(_event:string,listener:(event:{matches:boolean})=>void)=>{mediaListeners=mediaListeners.filter(item=>item.listener!==listener);}}));vi.stubGlobal('fetch',vi.fn(async()=>Response.json({characters:[{agent_id:'agent-a',base_url:'/api/agent-characters/agent-a',motion:false}]})));localStorage.clear();mocks.admin=false;mocks.email='test@example.com';mocks.usageSummary=usageSummaryFixture;useDashboardStore.getState().setActiveSession(null);useCardStore.getState().reset();useCardNavigation.getState().close();host=document.createElement('div');document.body.append(host);root=createRoot(host);mocks.fetchSessions.mockImplementation(async(o:any)=>({sessions:o.sessionIds.map((id:string)=>({agentSessionId:id,nodeId:'node-1',title:id}))}));});
 afterEach(()=>{act(()=>root.unmount());host.remove();geometry.value=null;vi.unstubAllGlobals();});
 async function mount(id?:string){await act(async()=>{root.render(<DashboardInternalLinks><PersistentSessionScreen sessionId={id}/></DashboardInternalLinks>);});}
+it('shows the assigned still character without a motion iframe',async()=>{
+ geometry.value={reportBubble:null,body:{left:0,top:200,width:100,height:100},toggle:null,lineY:0,lineLeftReach:0};
+ mocks.list.mockResolvedValue({sessions:[{...session('one'),settings:{...session('one').settings,animate_character:true}}]});await mount('one');
+ expect(host.querySelector<HTMLImageElement>('[data-testid="persistent-character"] img')?.getAttribute('src')).toContain('/api/agent-characters/agent-a/still.png');
+ expect(host.querySelector('[data-testid="persistent-character"] iframe')).toBeNull();
+});
+it('hides the character seat and visibility toggle when no bundle exists',async()=>{
+ geometry.value={reportBubble:null,body:{left:0,top:200,width:100,height:100},toggle:{left:0,top:0,width:30,height:30},lineY:0,lineLeftReach:0};
+ mocks.list.mockResolvedValue({sessions:[{...session('one'),agent_id:'agent-b'}]});await mount('one');
+ expect(host.querySelector('[data-testid="persistent-character"]')).toBeNull();
+ expect(host.querySelector('.persistent-session-character-toggle')).toBeNull();
+});
 it('keeps the target frame isolated while list and session summary load in sequence',async()=>{
  const one=session('one'),two=session('two');mocks.list.mockResolvedValue({sessions:[one,two]});await mount('one');
  act(()=>useDashboardStore.setState({tree:{id:'old-tree'} as any,persistentReports:{one:[{title:'old-report'}]} as any}));

@@ -44,7 +44,7 @@ describe("SwayCharacter", () => {
       shown: true,
       motionEnabled: true,
       active: true,
-      assetBaseUrl: "/characters/seosoyoung",
+      assetBaseUrl: "/characters/agent-a",
       ...props,
     })));
   }
@@ -54,9 +54,9 @@ describe("SwayCharacter", () => {
 
     const still = container?.querySelector<HTMLImageElement>("img");
     const frame = container?.querySelector<HTMLIFrameElement>("iframe");
-    expect(still?.getAttribute("src")).toBe("/characters/seosoyoung/still.png");
+    expect(still?.getAttribute("src")).toBe("/characters/agent-a/still.png");
     expect(still?.hidden).toBe(false);
-    expect(frame?.getAttribute("src")).toBe("/characters/seosoyoung/index.html");
+    expect(frame?.getAttribute("src")).toBe("/characters/agent-a/index.html");
 
     flushSync(() => window.dispatchEvent(new MessageEvent("message", {
       origin: window.location.origin,
