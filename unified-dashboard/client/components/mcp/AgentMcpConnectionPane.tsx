@@ -102,7 +102,7 @@ export function AgentMcpConnectionPane({ agentId, nodeId, request = fetch, onEdi
     {managed ? <SettingsGroupBox title={t("mcp.agentConnection", { node: nodeId })}>
       <div className="space-y-3">
         <div className="flex flex-wrap items-end gap-2">
-          <div className="min-w-40 flex-1 [&>label>span]:whitespace-nowrap"><SettingsField label={t("mcp.mcpProfile")}><select ref={profileSelect} className={inputClassName.replace("h-8", "h-9 sm:h-8")} value={profileId} onChange={event => { setPreview(null); setLoadingPreview(true); setProfileId(event.target.value); setSuccess(""); }}>
+          <div className="min-w-40 flex-1 [&>label>span]:whitespace-nowrap"><SettingsField label={t("mcp.mcpProfile")}><select ref={profileSelect} className={inputClassName} value={profileId} onChange={event => { setPreview(null); setLoadingPreview(true); setProfileId(event.target.value); setSuccess(""); }}>
             <option value="">{t("mcp.noConnection")}</option>{config.profiles.map(item => <option key={item.id} value={item.id}>{item.name && config.profiles.filter(other => other.name === item.name).length > 1 ? item.id : item.name || item.id}</option>)}
           </select></SettingsField></div>
           <Button ref={saveButton} type="button" disabled={busy} onClick={() => void save()}>{t("mcp.saveConnection")}</Button>

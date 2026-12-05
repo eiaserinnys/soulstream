@@ -16,7 +16,6 @@
 .v3-folder-picker-tabs [aria-selected="true"] {
   color: var(--foreground);
   background: var(--accent);
-  font-weight: 700;
 }
 
 .v3-folder-picker-tabs [role="tab"] {

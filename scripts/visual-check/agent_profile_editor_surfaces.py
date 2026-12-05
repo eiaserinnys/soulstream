@@ -87,6 +87,28 @@ def components(browser, base, output, theme, results):
         context.close()
 
 
+def mcp_connection(browser, base, output, theme, results):
+    context = browser.new_context(viewport={"width": 1440, "height": 1000}, color_scheme=theme, reduced_motion="reduce", service_workers="block")
+    page = context.new_page()
+    fake = Fake(user_prefs={"wallpaper": {"mode": "bokeh"}, "uploaded": False})
+    page.route("**/api/**", fake.handle)
+    page.route("**/cogito/**", fake.handle)
+    page.add_init_script(f"localStorage.setItem('soul-dashboard-theme', '{theme}'); localStorage.setItem('ls.webglGlass', '0');")
+    try:
+        page.goto(base + "/components?sample=mcp", wait_until="domcontentloaded")
+        select = page.locator("select").last
+        expect(select).to_be_visible(timeout=30000)
+        metrics = select.evaluate("""el => ({
+          height: el.getBoundingClientRect().height,
+          responsive: el.className.split(/\s+/).filter(name => /^sm:h-/.test(name))
+        })""")
+        assert metrics["height"] == 32 and metrics["responsive"] == ["sm:h-8"], metrics
+        page.screenshot(path=str(output / f"mcp-connection-{theme}.png"), animations="disabled")
+        results.append({"surface": "mcp-connection", "theme": theme, "result": "captured", **metrics})
+    finally:
+        context.close()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True)
@@ -101,6 +123,7 @@ def main():
             for theme in ("light", "dark"):
                 settings(browser, base, output, theme, results)
                 components(browser, base, output, theme, results)
+                mcp_connection(browser, base, output, theme, results)
             browser.close()
     finally:
         stop(process)

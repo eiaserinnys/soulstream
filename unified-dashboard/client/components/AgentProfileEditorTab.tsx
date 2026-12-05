@@ -445,7 +445,7 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
                     previewUrl={portraitPreviewUrl}
                     savedUrl={savedPortraitUrl(selectedNodeProfile.id, Boolean(selectedNodeProfile.portraitUrl))}
                     removePortrait={removePortrait}
-                fileName={portraitFile?.name ?? null}
+                    fileName={portraitFile?.name ?? null}
                     onFile={(event) => choosePortrait(event, setPortraitFile, setRemovePortrait)}
                     onRemoveChange={(remove) => {
                       setRemovePortrait(remove);
