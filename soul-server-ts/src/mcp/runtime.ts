@@ -6,7 +6,6 @@
  */
 import type { Logger } from "pino";
 
-import type { AgentConfigService } from "../agent_config_service.js";
 import type { NewSessionAgentProfileSource } from "../agent_profile_source.js";
 import type { AgentRegistry } from "../agent_registry.js";
 import type { CatalogService } from "../catalog/catalog_service.js";
@@ -56,7 +55,6 @@ export interface McpRuntime {
   >;
   agentRegistry: AgentRegistry;
   agentProfileSource?: NewSessionAgentProfileSource;
-  agentConfigService?: AgentConfigService;
   mcpConfigService?: McpConfigService;
   catalogService: CatalogService;
   /** This node's model catalogue, for backend lookups that must not go through the task manager. */

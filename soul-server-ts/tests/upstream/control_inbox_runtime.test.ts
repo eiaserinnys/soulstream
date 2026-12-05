@@ -262,9 +262,9 @@ describe("ControlInboxRuntime", () => {
     runtime.initialize();
     await runtime.connect(async (frame) => { frames.push(frame); });
     const command = {
-      type: "rollback_agents_config",
-      requestId: "req-rollback-agents-config",
-      snapshotId: "snapshot-1",
+      type: "delete_session_attachments",
+      requestId: "req-delete-attachments",
+      sessionId: "session-1",
     };
 
     await runtime.handleCommand(command);
@@ -273,7 +273,7 @@ describe("ControlInboxRuntime", () => {
     expect(work[0]).toMatchObject({ durable: true });
 
     await runtime.handleDomainResult(work[0]!.workId, {
-      type: "rollback_agents_config",
+      type: "delete_session_attachments",
       ok: true,
     });
     await runtime.handleCommand(command);
@@ -281,7 +281,7 @@ describe("ControlInboxRuntime", () => {
     expect(work).toHaveLength(1);
     expect(frames).toContainEqual(expect.objectContaining({
       type: "control_result",
-      requestId: "req-rollback-agents-config",
+      requestId: "req-delete-attachments",
     }));
     store.close();
   });

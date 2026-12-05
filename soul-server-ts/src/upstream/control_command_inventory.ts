@@ -12,7 +12,6 @@ export type ControlCommandFamily =
   | "workspace"
   | "auth/provider-usage"
   | "reflection"
-  | "agent-config"
   | "node-git"
   | "mcp-config";
 
@@ -90,10 +89,6 @@ export const CONTROL_COMMAND_INVENTORY = [
   entry("preview_agent_mcp", "mcp-config", "bounded_result"),
   entry("provider_usage_get", "auth/provider-usage", "bounded_result"),
   entry("reflect_brief", "reflection", "bounded_result"),
-  entry("plan_agent_profile_update", "agent-config", "bounded_result"),
-  entry("apply_agent_profile_update", "agent-config", "durable_mutation"),
-  entry("list_agents_config_snapshots", "agent-config", "bounded_result"),
-  entry("rollback_agents_config", "agent-config", "durable_mutation"),
   entry("node_git_status", "node-git", "bounded_result"),
   entry("node_git_identity_set", "node-git", "bounded_result"),
   entry("node_git_ssh_key_create", "node-git", "bounded_result"),

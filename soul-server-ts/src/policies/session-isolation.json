@@ -16,9 +16,6 @@
     "add_persistent_instruction": {
       "category": "deny"
     },
-    "apply_remote_agent_profile_update": {
-      "category": "deny"
-    },
     "approve_node_pairing": {
       "category": "deny"
     },
@@ -116,9 +113,6 @@
     "find_page": {
       "category": "allow"
     },
-    "get_agents_config": {
-      "category": "deny"
-    },
     "get_backlinks": {
       "category": "allow"
     },
@@ -177,9 +171,6 @@
       "category": "allow"
     },
     "get_session_turn_summaries": {
-      "category": "allow"
-    },
-    "list_agents_config_snapshots": {
       "category": "allow"
     },
     "list_card_notes": {
@@ -245,9 +236,6 @@
     "list_recurring_jobs": {
       "category": "allow"
     },
-    "list_remote_agents_config_snapshots": {
-      "category": "allow"
-    },
     "list_session_events": {
       "category": "allow"
     },
@@ -292,15 +280,6 @@
     },
     "patch_custom_view": {
       "category": "allow"
-    },
-    "plan_agent_mcp_profile_update": {
-      "category": "deny"
-    },
-    "plan_agent_profile_update": {
-      "category": "deny"
-    },
-    "plan_remote_agent_profile_update": {
-      "category": "deny"
     },
     "preview_recurring_schedule": {
       "category": "allow"
@@ -357,12 +336,6 @@
     "revoke_node_credential": {
       "category": "deny"
     },
-    "rollback_agents_config": {
-      "category": "deny"
-    },
-    "rollback_remote_agents_config": {
-      "category": "deny"
-    },
     "run_card": {
       "category": "deny"
     },
@@ -393,12 +366,6 @@
     },
     "send_to_external_llm": {
       "category": "allow"
-    },
-    "set_agent_atom_contexts": {
-      "category": "deny"
-    },
-    "set_agent_mcp_profile": {
-      "category": "deny"
     },
     "set_card_depends_on": {
       "category": "allow"
@@ -439,9 +406,6 @@
     },
     "unarchive_folder": {
       "category": "allow"
-    },
-    "update_agent_profile": {
-      "category": "deny"
     },
     "update_card_brief": {
       "category": "allow"

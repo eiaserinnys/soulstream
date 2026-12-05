@@ -1,7 +1,6 @@
 import path from "node:path";
 import { antigravityEnvironment } from "../engine/antigravity_env.js";
 import { composeAgentLoginService } from "../agent_login/index.js";
-import { AgentConfigService } from "../agent_config_service.js";
 import { FileAttachmentStore } from "../attachments/file_manager.js";
 import { codexHomeDir, ProviderUsageService } from "../auth/provider_usage.js";
 import { CatalogService } from "../catalog/catalog_service.js";
@@ -65,20 +64,6 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   if (params.modelCatalogStore) {
     subscribeModelCatalogReannounce({ store: params.modelCatalogStore, logger, currentAdapter: () => upstreamAdapter });
   }
-  const agentConfigService = new AgentConfigService({
-    configPath: env.AGENTS_CONFIG_PATH,
-    agentRegistry,
-    profileSource: agentProfileSource,
-    profileResolver: (profiles) => mcpConfigService.resolveProfilesIsolated(profiles, logger),
-    isDbIdentityOwnedProfile: agentProfileSource?.isDbIdentityOwnedProfile?.bind(agentProfileSource),
-    onAfterRegistryReplace: async () => {
-      if (!upstreamAdapter) {
-        logger.warn({ nodeId: env.SOULSTREAM_NODE_ID }, "Agent catalog reannounce skipped — UpstreamAdapter not ready");
-        return;
-      }
-      await upstreamAdapter.reannounceAgentCatalog();
-    },
-  });
   const { claudeAuth, claudeAccounts } = composeClaudeAccountServices(env, logger);
   if (claudeAccounts) await seedLegacyClaudeAccount({ env, accounts: claudeAccounts, claudeAuth, logger });
   const claudeLoginService = claudeAccounts ? composeClaudeLoginService({ accounts: claudeAccounts, claudeAuth, logger }) : undefined;
@@ -354,7 +339,6 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
       : {}),
     agentRegistry,
     ...(agentProfileSource ? { agentProfileSource } : {}),
-    agentConfigService,
     mcpConfigService,
     catalogService,
     modelCatalog,
@@ -415,7 +399,6 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
       agentLoginService,
       sessionDb: db,
       realtimeBroker,
-      agentConfigService,
       reflectionRuntime: mcpRuntime,
       scheduleCommands: scheduleService,
       modelCatalog,
@@ -457,7 +440,6 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     ...(claudeLoginService ? { claudeLoginService } : {}),
     agentLoginService, providerUsage,
     realtimeBroker,
-    agentConfigService,
     mcpRuntime,
     scheduleService,
     sessionPageBindingService,

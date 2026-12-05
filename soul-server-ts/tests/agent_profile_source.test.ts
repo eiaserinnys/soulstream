@@ -6,7 +6,6 @@ import pino from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AgentRegistry, readAgentsConfig } from "../src/agent_registry.js";
-import { AgentConfigService } from "../src/agent_config_service.js";
 import { AgentProfileSource } from "../src/agent_profile_source.js";
 import * as profileSource from "../src/agent_profile_source.js";
 
@@ -136,41 +135,6 @@ describe("AgentProfileSource", () => {
     await source.resolve("roselin");
     await vi.waitFor(() => expect(overrideLogs()).toHaveLength(2));
     expect(overrideLogs()[1]![0]).toEqual({ agentId: "roselin", version: 4 });
-  });
-
-  it("rebuilds DB overlays after an unrelated YAML profile apply", async () => {
-    const files = await fixture();
-    const yaml = await readFile(files.agentsConfigPath, "utf8");
-    await writeFile(files.agentsConfigPath, `${yaml}  - id: codex-default\n    name: Codex\n    backend: codex\n    workspace_dir: /tmp/codex\n`, "utf8");
-    const agentRegistry = new AgentRegistry(readAgentsConfig(files.agentsConfigPath).agents);
-    const source = new AgentProfileSource({
-      ...files,
-      runtimeUrl: "http://orch/api/agent-profiles/runtime",
-      logger,
-      fetchRuntime: async () => ({ profiles: [remote()] }),
-      agentRegistry,
-    });
-    await source.initialize();
-
-    const service = new AgentConfigService({
-      configPath: files.agentsConfigPath,
-      agentRegistry,
-      profileSource: source,
-      isDbIdentityOwnedProfile: source.isDbIdentityOwnedProfile.bind(source),
-    });
-    await service.replaceProfile({
-      id: "codex-default",
-      name: "Codex Updated",
-      backend: "codex",
-      workspace_dir: "/tmp/codex",
-    });
-
-    expect(agentRegistry.get("roselin")).toMatchObject({
-      name: "DB Roselin",
-      default_preset: "db-preset",
-      aliases: [{ id: "db-alias" }],
-    });
-    expect(agentRegistry.get("codex-default")?.name).toBe("Codex Updated");
   });
 
   it("updates the shared registry so resumed sessions keep the DB overlay", async () => {

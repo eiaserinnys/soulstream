@@ -373,10 +373,6 @@ def test_schema_has_all_message_types() -> None:
         "DeleteSessionAttachments",
         "DownloadAttachment",
         "ReadAttachmentSource",
-        "PlanAgentProfileUpdate",
-        "ApplyAgentProfileUpdate",
-        "ListAgentsConfigSnapshots",
-        "RollbackAgentsConfig",
         "HealthCheck",
         "SubscribeEvents",
         "ClaudeAuthStatus",
@@ -419,7 +415,7 @@ def test_schema_has_all_message_types() -> None:
         "ControlResultAck",
         "ControlAckMetric",
     }
-    assert len(wire_types) == 105
+    assert len(wire_types) == 101
 
     sse_types = {
         "SSEEventInit",
@@ -816,10 +812,6 @@ def test_oneof_covers_all_wire_messages() -> None:
         "DeleteSessionAttachments",
         "DownloadAttachment",
         "ReadAttachmentSource",
-        "PlanAgentProfileUpdate",
-        "ApplyAgentProfileUpdate",
-        "ListAgentsConfigSnapshots",
-        "RollbackAgentsConfig",
         "HealthCheck",
         "SubscribeEvents",
         "ClaudeAuthStatus",
@@ -873,26 +865,6 @@ def test_oneof_covers_all_wire_messages() -> None:
         "ControlAckMetric",
     }
     assert oneof_refs == wire_types
-
-
-def test_plan_agent_profile_update_is_read_only_command() -> None:
-    schema = _load_schema()
-    command = schema["$defs"]["PlanAgentProfileUpdate"]
-    assert command["properties"]["type"]["const"] == "plan_agent_profile_update"
-    assert "profile" in command["required"]
-    props = command["properties"]
-    assert "snapshot_path" not in props
-    assert props["include_text_diff"]["default"] is False
-    assert props["includeTextDiff"]["default"] is False
-    assert "semantic_changes" in props
-    assert props["semantic_changes"]["items"]["properties"]["op"]["enum"] == [
-        "add_agent",
-        "replace_agent",
-        "update_agent_atom_contexts",
-        "no_change",
-    ]
-    assert props["text_diff_included"]["type"] == "boolean"
-    assert props["comment_preservation"]["enum"] == ["not_preserved"]
 
 
 def test_known_sse_event_types_completeness() -> None:

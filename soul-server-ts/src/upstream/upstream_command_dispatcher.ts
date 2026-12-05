@@ -28,7 +28,6 @@ export function createUpstreamCommandDispatcher(input: {
     claudeAccountPoolEnabled: deps.claudeAccountPoolEnabled,
     sessionDb: deps.sessionDb,
     realtimeBroker: deps.realtimeBroker,
-    agentConfigService: deps.agentConfigService,
     reflectionRuntime: deps.reflectionRuntime,
     scheduleCommands: deps.scheduleCommands,
     modelCatalog: deps.modelCatalog,

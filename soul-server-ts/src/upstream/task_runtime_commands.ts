@@ -6,7 +6,6 @@ import type { ContextItem } from "@soulstream/wire-schema";
 import type { AgentRegistry } from "../agent_registry.js";
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { ModelCatalog } from "../model_catalog.js";
-import { normalizeOptionalString } from "../agent_config_service.js";
 import type {
   ClaudePermissionMode,
   EngineInterventionFailureReason,
@@ -471,4 +470,8 @@ export function buildInterveneAck(params: {
   }
   const exhaustive: never = result;
   throw new Error(`Unknown intervention result: ${JSON.stringify(exhaustive)}`);
+}
+
+function normalizeOptionalString(value: string | null | undefined): string | undefined {
+  return value?.trim() || undefined;
 }

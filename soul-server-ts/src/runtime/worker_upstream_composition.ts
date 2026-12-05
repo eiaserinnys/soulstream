@@ -7,7 +7,6 @@ import type { AgentLoginCommandHandler } from "../upstream/agent_login_commands.
 import { NodeGitService } from "../node_git/node_git_service.js";
 import { runBoundedProcess } from "../worktree/worktree_process.js";
 import type { AuthorizeOrchestrationWorker } from "../upstream/task_runtime_commands.js";
-import type { AgentConfigService } from "../agent_config_service.js";
 import type { FileAttachmentStore } from "../attachments/file_manager.js";
 import type { ClaudeAuthService } from "../auth/claude_auth.js";
 import type { ProviderUsageCommandHandler } from "../auth/provider_usage.js";
@@ -83,7 +82,6 @@ interface WorkerUpstreamCompositionParams {
   providerUsage: ProviderUsageCommandHandler;
   sessionDb: SessionDB;
   realtimeBroker: RealtimeBroker;
-  agentConfigService: AgentConfigService;
   reflectionRuntime: McpRuntime;
   scheduleCommands: SoulstreamScheduleService;
   modelCatalog: ModelCatalog;
@@ -108,7 +106,6 @@ export function composeWorkerUpstreamAdapter({
   providerUsage,
   sessionDb,
   realtimeBroker,
-  agentConfigService,
   reflectionRuntime,
   scheduleCommands,
   modelCatalog,
@@ -161,7 +158,6 @@ export function composeWorkerUpstreamAdapter({
       providerUsage,
       sessionDb,
       realtimeBroker,
-      agentConfigService,
       reflectionRuntime,
       mcpPreviewContext: { nodeId: env.SOULSTREAM_NODE_ID, codexMode: env.CODEX_ADAPTER_MODE,
         isolationEnabled: sessionIsolation !== undefined,

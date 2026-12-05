@@ -1,5 +1,4 @@
 import type { AgentLoginService } from "../agent_login/service.js";
-import type { AgentConfigService } from "../agent_config_service.js";
 import type { AgentRegistry } from "../agent_registry.js";
 import type { NewSessionAgentProfileSource } from "../agent_profile_source.js";
 import type { FileAttachmentStore } from "../attachments/file_manager.js";
@@ -68,7 +67,6 @@ export interface WorkerComposition extends TaskRuntimeComposition {
   agentLoginService?: AgentLoginService;
   providerUsage: ProviderUsageService;
   realtimeBroker: RealtimeBroker;
-  agentConfigService: AgentConfigService;
   mcpRuntime: McpRuntime;
   scheduleService: SoulstreamScheduleService;
   sessionPageBindingService: SessionPageBindingService;

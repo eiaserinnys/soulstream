@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpToolDefinition } from "./tool_definitions.js";
-import { AgentProfilePatchSchema, AgentProfileExecutionFields, AgentProfileNodeBindingsSchema, CLAUDE_PERMISSION_MODES } from "@soulstream/agent-profile-contract";
+import { AgentProfileExecutionFields, AgentProfileNodeBindingsSchema, CLAUDE_PERMISSION_MODES } from "@soulstream/agent-profile-contract";
 import { MODEL_REASONING_EFFORTS } from "@soulstream/model-catalog";
 const ReasoningEffortToolSchema = z.enum(MODEL_REASONING_EFFORTS);
 const AgentAliasToolSchema = z.union([
@@ -96,46 +96,6 @@ export const clusterTools = {
         node_id: z.string().min(1).optional(),
       },
       annotations: { readOnlyHint: true },
-    } },
-  plan_remote_agent_profile_update: { name: "plan_remote_agent_profile_update", audience: "all", timeoutMs: 35000, config: {
-      description:
-        "오케스트레이터를 통해 대상 노드에 agent profile 변경 계획(diff)만 요청한다. 넘긴 최상위 필드만 바꾸고 생략한 필드는 보존하며 null은 삭제한다. 중첩 객체는 통째로 교체한다. 파일 쓰기와 snapshot 생성은 하지 않는다.",
-      inputSchema: {
-        node_id: z.string().min(1),
-        profile: AgentProfilePatchSchema,
-        create_if_missing: z.boolean().default(false),
-        include_text_diff: z.boolean().optional(),
-        includeTextDiff: z.boolean().optional(),
-      },
-    } },
-  apply_remote_agent_profile_update: { name: "apply_remote_agent_profile_update", audience: "internal", timeoutMs: 35000, config: {
-      description:
-        "오케스트레이터를 통해 대상 노드에 agent profile 변경을 적용한다. 넘긴 최상위 필드만 바꾸고 생략한 필드는 보존하며 null은 삭제한다. 중첩 객체는 통째로 교체한다. 파일 write/snapshot/reload는 대상 노드에서 수행한다.",
-      inputSchema: {
-        node_id: z.string().min(1),
-        profile: AgentProfilePatchSchema,
-        create_if_missing: z.boolean().default(false),
-        include_text_diff: z.boolean().optional(),
-        includeTextDiff: z.boolean().optional(),
-        expected_config_checksum: z.string().optional(),
-        expectedConfigChecksum: z.string().optional(),
-      },
-    } },
-  list_remote_agents_config_snapshots: { name: "list_remote_agents_config_snapshots", audience: "all", config: {
-      description:
-        "오케스트레이터를 통해 대상 노드의 agents.yaml snapshot 목록을 조회한다.",
-      inputSchema: { node_id: z.string().min(1) },
-    } },
-  rollback_remote_agents_config: { name: "rollback_remote_agents_config", audience: "internal", timeoutMs: 35000, config: {
-      description:
-        "오케스트레이터를 통해 대상 노드의 agents.yaml을 snapshot path 또는 snapshot id로 rollback한다.",
-      inputSchema: {
-        node_id: z.string().min(1),
-        snapshot_path: z.string().optional(),
-        snapshot_id: z.string().optional(),
-        include_text_diff: z.boolean().optional(),
-        includeTextDiff: z.boolean().optional(),
-      },
     } },
   create_remote_agent_session: { name: "create_remote_agent_session", audience: "all", timeoutMs: 45000, config: {
       description:

@@ -24,18 +24,6 @@ describe("node agent profile route proxy headers", () => {
         calls.push(options ?? {});
         return { status: "missing" };
       },
-      async planAgentProfileUpdate() {
-        return {};
-      },
-      async applyAgentProfileUpdate() {
-        return {};
-      },
-      async listAgentsConfigSnapshots() {
-        return {};
-      },
-      async rollbackAgentsConfig() {
-        return {};
-      },
       async previewAgentContext(_nodeId, _input, options) {
         calls.push(options ?? {});
         return { manifest: { sources: [] } };

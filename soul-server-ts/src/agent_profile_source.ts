@@ -31,7 +31,6 @@ const PROFILE_SOURCE_REFRESH_TTL_MS = 5_000;
 // Orch restarts took 3–6 seconds; 5 seconds of MCP sync plus 15 seconds leaves room under its 30-second command timeout.
 export const LOCAL_NEW_SESSION_PROFILE_WAIT_MS = 30_000;
 export const ORCH_NEW_SESSION_PROFILE_WAIT_MS = 15_000;
-const TOOL_RESTRICTION_FIELDS = ["allowed_tools", "disallowed_tools", "claude_permission_mode"] as const;
 
 export class AgentProfileUnavailableError extends Error {
   readonly code = "AGENT_PROFILE_UNAVAILABLE";
@@ -43,8 +42,6 @@ export class AgentProfileUnavailableError extends Error {
     this.details = { retryable: true, waited_ms: waitMs, attempts, last_error: lastError.replace(/[\r\n]+/g, " ") };
   }
 }
-
-export type ToolRestrictionField = (typeof TOOL_RESTRICTION_FIELDS)[number];
 
 export type AgentProfileSourceState = {
   readonly stale: boolean;
@@ -72,8 +69,6 @@ export interface NewSessionAgentProfileSource {
   readonly state: () => AgentProfileSourceState;
   readonly rebuild?: () => void;
   readonly subscribe?: (listener: () => void) => () => void;
-  readonly isDbIdentityOwnedProfile?: (profileId: string) => boolean;
-  readonly centralToolRestrictionFields?: (profileId: string) => readonly ToolRestrictionField[];
 }
 
 export type AgentProfileSourceOptions = {
@@ -172,15 +167,6 @@ export class AgentProfileSource implements NewSessionAgentProfileSource {
   rebuild(): void {
     this.cachedSnapshot = null;
     this.buildSnapshot();
-  }
-
-  isDbIdentityOwnedProfile(profileId: string): boolean {
-    return this.overlays.some((profile) => profile.agent_id === profileId);
-  }
-
-  centralToolRestrictionFields(profileId: string): readonly ToolRestrictionField[] {
-    const overlay = this.overlays.find((profile) => profile.agent_id === profileId);
-    return overlay ? TOOL_RESTRICTION_FIELDS.filter((field) => overlay[field] != null) : [];
   }
 
   private async snapshot(): Promise<ProfileSnapshot> {

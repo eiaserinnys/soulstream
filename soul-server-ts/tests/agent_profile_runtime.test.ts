@@ -3,8 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pino from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { mergeProfiles } from "../src/agent_profile_merge.js";
 import { AgentProfileSource } from "../src/agent_profile_source.js";
 import { loadAgentRegistry } from "../src/agent_registry.js";
+import { RuntimeAgentProfileSchema } from "../src/agent_profile_schema.js";
 
 const directories: string[] = [];
 const sources: AgentProfileSource[] = [];
@@ -54,6 +56,20 @@ describe("central profile execution", () => {
     const f = await fixture([remote({ node_binding: null }), remote({ agent_id: "agent-b", backend: null })]);
     await f.source.initialize();
     expect(f.agentRegistry.list()).toEqual([]);
+  });
+
+  it("skips a central-only profile bound to no node here without a warning", () => {
+    const logger = { info: vi.fn(), warn: vi.fn() };
+    const merged = mergeProfiles([], [RuntimeAgentProfileSchema.parse(remote({ node_binding: null }))], logger, new Map());
+    expect(merged.profiles).toEqual([]);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it("warns about a bound central-only profile that has no backend", () => {
+    const logger = { info: vi.fn(), warn: vi.fn() };
+    const merged = mergeProfiles([], [RuntimeAgentProfileSchema.parse(remote({ backend: null }))], logger, new Map());
+    expect(merged.profiles).toEqual([]);
+    expect(logger.warn).toHaveBeenCalledWith({ agentId: "agent-a" }, expect.any(String));
   });
 
   it("overlays execution fields and keeps YAML for null fields", async () => {

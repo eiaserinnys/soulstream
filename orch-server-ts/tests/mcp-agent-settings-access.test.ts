@@ -28,10 +28,14 @@ function setup() {
     persistentDefaults: { resolveCaller, isAdminEmail: () => false, service: { get: async () => ({}), put: putDefaults } },
     cardOrchestration: { ...provider, resolveCaller, get: async () => ({}), put: putPolicy, validateFolder: async () => true } } as unknown as McpHostOptions;
   app.get("/api/admin/settings/model-catalog", async () => ({ allowed: true }));
+  const getProfile = vi.fn(async () => ({ agent_id: "agent-a" }));
+  const putProfile = vi.fn(async (body: unknown) => body);
+  app.get("/api/agent-profiles/:agent_id", getProfile);
+  app.put("/api/agent-profiles/:agent_id", async request => putProfile(request.body));
   registerMcpHostRoutes(app, opts);
   const call = async (name: string, args: object, caller_session_id: string | null = "user") => (await app.inject({ method: "POST", url: `/api/mcp/host/${name}`,
     headers: { authorization: "Bearer token" }, payload: { args, context: { principal: "internal", caller_session_id, node_id: "node" } } })).json();
-  return { app, call, setAgentBindings, putDefaults, putPolicy, repo };
+  return { app, call, setAgentBindings, putDefaults, putPolicy, repo, getProfile, putProfile };
 }
 describe("agent settings access", () => {
   it("writes and reads settings for an ownerless session while denying a non-admin browser", async () => {
@@ -57,6 +61,20 @@ describe("agent settings access", () => {
       expect((await call("call_settings_api", { method: "GET", path: "/api/settings/card-orchestration" }, "decision")).isError).toBe(true);
       expect((await call("call_settings_api", { method: "GET", path: "/api/admin/settings/model-catalog" })).isError).not.toBe(true);
       expect((await call("call_settings_api", { method: "GET", path: "/api/admin/settings/model-catalog" }, "decision")).isError).toBe(true);
+    } finally { await app.close(); }
+  });
+  it("forwards central agent profile reads and writes to the app", async () => {
+    const { app, call, getProfile, putProfile } = setup();
+    try {
+      expect(await call("call_settings_api", { method: "GET", path: "/api/agent-profiles/agent-a" }))
+        .toMatchObject({ structuredContent: { status: 200, body: { agent_id: "agent-a" } } });
+      expect(await call("call_settings_api", { method: "PUT", path: "/api/agent-profiles/agent-a", body: { name: "Agent A" } }))
+        .toMatchObject({ structuredContent: { status: 200, body: { name: "Agent A" } } });
+      expect(getProfile).toHaveBeenCalledTimes(1);
+      expect(putProfile).toHaveBeenCalledWith({ name: "Agent A" });
+      for (const path of ["/api/sessions", "/api/agent-profiles-other", "/api/agent-profiles/../sessions"]) {
+        expect((await call("call_settings_api", { method: "GET", path })).isError).toBe(true);
+      }
     } finally { await app.close(); }
   });
   it("permits the existing internal tools for a non-admin owner", async () => {
