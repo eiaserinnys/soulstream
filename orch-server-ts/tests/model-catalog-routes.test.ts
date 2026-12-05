@@ -1,6 +1,7 @@
 import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
 import { registerModelCatalogRoutes } from "../src/admin/model_catalog_routes.js";
+import { registerProductionAuthGuard } from "../src/index.js";
 import { ModelCatalogSettings } from "../src/settings/model_catalog_settings.js";
 import { sessionStatisticsSourceKey } from "../src/usage/session_statistics_aggregate.js";
 import { buildOverview } from "../src/usage/session_statistics_service.js";
@@ -8,6 +9,39 @@ import { fact, read, usageRow } from "./fixtures/session_statistics_aggregation.
 import { modelCatalogSqlHarness, syntheticModelCatalog } from "./helpers/model_catalog.js";
 
 describe("model catalog routes", () => {
+  it("does not report an absent row when the initial settings query fails", async () => {
+    const app = Fastify();
+    const service = new ModelCatalogSettings(async () => { throw new Error("database unavailable"); }, { snapshot: syntheticModelCatalog }, () => {});
+    await service.start();
+    registerModelCatalogRoutes(app, { service, currentEmail: () => null, isAdminEmail: () => false });
+    expect((await app.inject({ method: "GET", url: "/api/model-catalog/runtime" })).statusCode).toBe(500);
+    service.close();
+    await app.close();
+  });
+  it("serves only the stored catalog to a node credential", async () => {
+    const app = Fastify();
+    const sql = modelCatalogSqlHarness();
+    const service = new ModelCatalogSettings(async () => sql as never, { snapshot: syntheticModelCatalog }, () => {});
+    await service.start();
+    registerProductionAuthGuard(app, {
+      resolveTokenAccess: async () => ({ ok: true as const }),
+      nodeCredentials: {
+        resolve: (token) => token === "node-token" ? { credential_id: "credential-a", node_id: "node-a", company_pc: false } : null,
+        onRevoked: () => () => {},
+      },
+    });
+    registerModelCatalogRoutes(app, { service, currentEmail: () => null, isAdminEmail: () => false });
+    const get = () => app.inject({ method: "GET", url: "/api/model-catalog/runtime", headers: { authorization: "Bearer node-token" } });
+    const absent = await get();
+    expect(absent.statusCode).toBe(200);
+    expect(absent.json()).toEqual({ value: null, version: 0 });
+    const saved = await service.put({ value: syntheticModelCatalog(), expectedVersion: 0, updatedBy: "tester@example.test" });
+    const present = await get();
+    expect(present.statusCode).toBe(200);
+    expect(present.json()).toEqual({ value: saved.value, version: saved.version });
+    service.close();
+    await app.close();
+  });
   it("round-trips a complete catalog from an empty service", async () => {
     const app = Fastify();
     const sql = modelCatalogSqlHarness();

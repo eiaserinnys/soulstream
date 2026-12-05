@@ -13,6 +13,7 @@ export class ModelCatalogSettingsError extends Error {
 export class ModelCatalogSettings implements ModelCatalogSource {
   private cached: { value: ModelCatalogConfig; version: number } | null = null;
   private revision = 0;
+  private loaded = false;
   private timer?: ReturnType<typeof setInterval>;
 
   constructor(private readonly sql: () => Promise<SqlClient>, private readonly file: ModelCatalogSource | undefined,
@@ -34,11 +35,16 @@ export class ModelCatalogSettings implements ModelCatalogSource {
       if (revision === this.revision && (!row || this.cached?.version !== Number(row.version))) {
         this.cached = row && value ? { value, version: Number(row.version) } : null;
       }
+      this.loaded = true;
     } catch (error) { this.warn(`Failed to refresh model catalog: ${String(error)}`); }
   }
   async get(): Promise<ModelCatalogResult> {
     return this.cached ? { ...this.cached, source: "settings" }
       : { value: this.file?.snapshot() ?? null, version: 0, source: "file" };
+  }
+  runtime(): { value: ModelCatalogConfig | null; version: number } {
+    if (!this.loaded) throw new Error("Model catalog settings have not been loaded");
+    return this.cached ?? { value: null, version: 0 };
   }
   snapshot(): ModelCatalogConfig {
     const value = this.cached?.value ?? this.file?.snapshot();
@@ -74,6 +80,7 @@ export class ModelCatalogSettings implements ModelCatalogSource {
       throw new ModelCatalogSettingsError(409, "MODEL_CATALOG_CONFLICT", "Model catalog changed; reload before saving");
     }
     this.revision++;
+    this.loaded = true;
     this.cached = { value, version: Number(rows[0].version) };
     return { ...this.cached, source: "settings" };
   }

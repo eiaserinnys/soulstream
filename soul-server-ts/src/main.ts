@@ -1,11 +1,12 @@
 import { isPortableMcpNode, resolveMcpCentralModePath } from "./mcp_central/state.js";
 import dotenv from "dotenv";
 import { ZodError } from "zod";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { loadAgentRegistry } from "./agent_registry.js";
 import { AgentProfileSource } from "./agent_profile_source.js";
+import { ModelCatalogCentralSource } from "./model_catalog_central_source.js";
 import { parseEnv } from "./config.js";
 import { resolveAntigravityCliPath, resolveCodexCliPath } from "@soulstream/executable-path";
 import { createLogger } from "./logger.js";
@@ -86,11 +87,19 @@ async function main(): Promise<void> {
 
   // Portable bind records the catalogue absolute path it was bound with; a
   // repository checkout derives it from the entry module location.
-  const modelCatalogPath = modelCatalogPathForStartup(releaseManifest, import.meta.url);
+  const modelCatalogSourcePath = modelCatalogPathForStartup(releaseManifest, import.meta.url);
+  const modelCatalogPath = join(dirname(resolve(env.AGENT_PROFILE_CACHE_PATH)), "model-catalog.json");
+  const orchProxyConfig = buildOrchProxyConfig(env);
   const effortCapabilities = nodeEffortCapabilities(env.CODEX_ADAPTER_MODE);
+  const modelCatalogSource = new ModelCatalogCentralSource({
+    sourcePath: modelCatalogSourcePath, effectivePath: modelCatalogPath,
+    runtimeUrl: `${orchProxyConfig.baseUrl}/api/model-catalog/runtime`, headers: orchProxyConfig.headers,
+    enabledGroups: env.MODEL_CATALOG_GROUPS, effortCapabilities, logger,
+  });
   let modelCatalogStore: ModelCatalogFileStore;
   let modelCatalog: ModelCatalog;
   try {
+    await modelCatalogSource.initialize();
     modelCatalogStore = openModelCatalogFile({
       path: modelCatalogPath,
       logger,
@@ -145,7 +154,6 @@ async function main(): Promise<void> {
       );
     }
   }
-  const orchProxyConfig = buildOrchProxyConfig(env);
   const agentProfileSource = new AgentProfileSource({
     agentsConfigPath: env.AGENTS_CONFIG_PATH,
     cachePath: env.AGENT_PROFILE_CACHE_PATH,
@@ -287,6 +295,7 @@ async function main(): Promise<void> {
   const shutdown = async (signal: string) => {
     logger.info({ signal }, "Shutdown signal received");
     agentProfileSource.close();
+    modelCatalogSource.close();
     if (runtime.claudeRuntimeStartupRecovery) {
       const startupRecoveryDrain =
         await runtime.claudeRuntimeStartupRecovery.stop(5_000);

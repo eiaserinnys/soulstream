@@ -200,6 +200,13 @@ const TYPESCRIPT_ADDITIVE_ROUTES: readonly TypeScriptAdditiveRoute[] = [
     beforePath: "/api/agent-profiles/{agent_id}",
   },
   {
+    methods: ["GET"],
+    path: "/api/model-catalog/runtime",
+    name: "get_model_catalog_runtime",
+    authRequired: true,
+    family: "control_plane",
+  },
+  {
     methods: ["DELETE", "GET", "PUT"],
     path: "/api/agent-profiles/{agent_id}",
     name: "agent_profile_crud",

@@ -250,6 +250,7 @@ function createRouteInventoryApp() {
     config,
     oauthRoutes: { issuer: "https://dashboard.example.test", sql: inert as never },
     agentProfileRoutes: inert,
+    modelCatalogRoutes: inert as never,
     ownedAgentRoutes: inert,
     accessLinkRoutes: inert,
     persistentSessionRoutes: { service: inert, reports: inert, requireSessionAccess: async () => undefined },

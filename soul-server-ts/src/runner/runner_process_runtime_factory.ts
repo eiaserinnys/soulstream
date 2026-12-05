@@ -261,7 +261,7 @@ export function createRunnerProcessRuntimeFactory(
     const config = registration.config;
     const spawnInput = spawnInputFromConfig(
       stateDirectory,
-      config,
+      { ...config, modelCatalogPath: options.modelCatalogPath },
       options.env.SOUL_RUNNER_LEASE_TIMEOUT_MS,
       options.releasePool,
       storedRuntimeMcpConfig(config),
