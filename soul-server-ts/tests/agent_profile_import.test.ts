@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { AgentProfileSchema } from "@soulstream/agent-profile-contract";
+import { AgentProfileSchema, type AgentProfile } from "@soulstream/agent-profile-contract";
 import {
   buildAgentProfileImportPlan,
   assertAgentProfileImportApproval,
@@ -20,6 +20,11 @@ function syntheticPng(size: number): Buffer {
 }
 
 const directories: string[] = [];
+const planFor = (profile: AgentProfile) => buildAgentProfileImportPlan({
+  nodeId: "node-a",
+  profiles: [profile],
+  central: { overlays: [], rows: new Map(), portraitIds: new Set() },
+});
 afterEach(async () => Promise.all(directories.splice(0).map((path) => rm(path, { recursive: true, force: true }))));
 
 describe("agent profile import planner", () => {
@@ -39,13 +44,13 @@ describe("agent profile import planner", () => {
       atom_contexts: [],
     });
 
-    const plan = await buildAgentProfileImportPlan([profile], []);
+    const plan = await planFor(profile);
     const dryRun = projectAgentProfileImportDryRun(plan);
 
     expect(dryRun).toMatchObject({
       mode: "dry-run",
       fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/),
-      summary: { create: 1, update: 0, unchanged: 0 },
+      summary: { create: 1, update: 0, unchanged: 0, mismatched: 0 },
       profiles: [{
         agent_id: "roselin",
         action: "create",
@@ -83,9 +88,9 @@ describe("agent profile import planner", () => {
       atom_contexts: [],
     });
 
-    await expect(buildAgentProfileImportPlan([input(atLimitPath)], [])).resolves.toMatchObject({
+    await expect(planFor(input(atLimitPath))).resolves.toMatchObject({
       entries: [{ portrait: { size: EXPECTED_PORTRAIT_MAX_BYTES } }],
     });
-    await expect(buildAgentProfileImportPlan([input(overLimitPath)], [])).rejects.toThrow("5MiB");
+    await expect(planFor(input(overLimitPath))).rejects.toThrow("5MiB");
   });
 });

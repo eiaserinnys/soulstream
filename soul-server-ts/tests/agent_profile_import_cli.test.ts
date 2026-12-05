@@ -37,8 +37,13 @@ describe("agent profile importer CLI", () => {
     const requests: Array<{ method: string; url: string }> = [];
     const server = createServer((request, response) => {
       requests.push({ method: request.method ?? "", url: request.url ?? "" });
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ profiles: [] }));
+      if (request.url === "/api/agent-profiles/runtime") {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ profiles: [] }));
+        return;
+      }
+      response.writeHead(request.url?.endsWith("/portrait") ? 204 : 404);
+      response.end();
     });
     await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
 
@@ -55,11 +60,15 @@ describe("agent profile importer CLI", () => {
         "--apply",
         "--approved-fingerprint",
         "unused-because-planning-must-fail",
-      ]);
+      ], { ...process.env, SOULSTREAM_NODE_ID: "node-a" });
 
       expect(result.code).not.toBe(0);
       expect(result.stderr).toContain("5MiB");
-      expect(requests).toEqual([{ method: "GET", url: "/api/agent-profiles/runtime" }]);
+      expect(requests).toEqual([
+        { method: "GET", url: "/api/agent-profiles/runtime" },
+        { method: "GET", url: "/api/agent-profiles/oversize-agent" },
+        { method: "GET", url: "/api/agent-profiles/oversize-agent/portrait" },
+      ]);
     } finally {
       await new Promise<void>((resolveClose, rejectClose) => server.close((error) => {
         if (error) rejectClose(error);
@@ -69,9 +78,13 @@ describe("agent profile importer CLI", () => {
   }, 30_000);
 });
 
-async function run(command: string, args: string[]): Promise<{ code: number | null; stderr: string }> {
+async function run(
+  command: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
+): Promise<{ code: number | null; stderr: string }> {
   return new Promise((resolveRun, rejectRun) => {
-    const child = spawn(command, args, { stdio: ["ignore", "ignore", "pipe"] });
+    const child = spawn(command, args, { env, stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "";
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk: string) => { stderr += chunk; });
