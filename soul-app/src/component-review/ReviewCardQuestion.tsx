@@ -81,6 +81,18 @@ function buildSample(scene: SceneId): Sample {
       return { cardTitle: '카드 질문 장 고치기: 선택지 설명, 다르게 답하기, 되묻기', cardNumber: 1197, entryTitle: '아이폰 앱을 업데이트해 주십시오',
         question: { ...base, id: 'q-request', kind: 'request', title: '아이폰 앱을 업데이트해 주십시오',
           text: '질문 장이 바뀐 판이 TestFlight에 올라왔습니다.\n\n1. 아이폰에서 TestFlight를 엽니다.\n2. 소울스트림 옆의 「업데이트」를 누릅니다.\n3. 앱을 다시 열어 PAS 판의 질문 장을 봅니다.',
+          attachments: [
+            { type: 'image', label: '질문 이미지', url: evidenceUrl, attachment_id: 'review-image',
+              read_context: { type: 'card', id: cardId }, previewUrl: evidenceUrl,
+              originalUrl: `/api/attachments/review-image/content?context_type=card&context_id=${cardId}&download=true`,
+              descriptor: { attachment_id: 'review-image', name: 'question.png', mime_type: 'image/png', byte_size: 1200,
+                checksum_sha256: null, width: null, height: null, preview_kind: 'image', preview_mime_type: 'image/png' } },
+            { type: 'link', label: '질문 파일', url: '/api/attachments/review-file/content', attachment_id: 'review-file',
+              read_context: { type: 'card', id: cardId }, previewUrl: null,
+              originalUrl: `/api/attachments/review-file/content?context_type=card&context_id=${cardId}&download=true`,
+              descriptor: { attachment_id: 'review-file', name: 'question.zip', mime_type: 'application/zip', byte_size: 2400,
+                checksum_sha256: null, width: null, height: null, preview_kind: 'info', preview_mime_type: null } },
+          ],
           options: null, answer: null, askedAt: at(30) }, comments: [] };
     case 'ma':
       return { cardTitle: 'MCP 인증 헤더를 설정 파일로 옮기는 후속 카드', cardNumber: 1131, entryTitle: 'MCP 인증 헤더를 설정 파일로 옮길까요?',
