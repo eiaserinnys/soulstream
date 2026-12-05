@@ -202,7 +202,7 @@ Linux 설치기는 서버에서 매번 허락을 묻지 않고 파일을 편집�
 <a id="requirements"></a>
 ## 요구 사항
 
-- **Node.js** 22.5 이상 (`>=22.5`).
+- **Node.js** 24 이상 (`>=24`).
 - **pnpm** `10.32.1` (`corepack enable`로 관리).
 - **PostgreSQL**은 `orch-server-ts`의 원본 데이터 저장에 필요합니다. 실행 워커 (`soul-server-ts`)는 PostgreSQL에 연결하지 않습니다.
 - **Python** 3.11 이상 (Windows 워커 설치기가 확인).
@@ -238,7 +238,7 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/instal
 
 설치 항목은 다음과 같습니다.
 
-- `winget`으로 설치하는 누락 도구. Node.js 22.5 이상 26 미만(없으면 Node.js 22 설치), Git, Python 3.11 이상, pnpm `10.32.1`입니다.
+- `winget`으로 설치하는 누락 도구. Node.js 24 이상 26 미만(없으면 Node.js 24 설치), Git, Python 3.11 이상, pnpm `10.32.1`입니다.
 - PostgreSQL 17. 기존 `postgresql-x64-17` 서비스가 있으면 사용하고 자동 시작을 설정합니다. 없으면 `localhost`에서만 연결을 받도록 설치하고 슈퍼유저 비밀번호를 `<InstallRoot>\.postgres-superuser-password`에 저장합니다. 비밀번호는 `winget` 명령줄이 아니라 임시 파일로 PostgreSQL 설치기에 전달하며, `<InstallRoot>\logs`의 설치기 로그 사본에서는 가립니다. `-PostgresPassword` 없이 기존 설치를 다시 설치하면 이 파일, 그다음 `%USERPROFILE%\.soulstream-postgres-superuser-password`(아래 제거 참고) 순으로 비밀번호를 읽습니다.
 - `soulstream`과 `atom` 데이터베이스 및 `soulstream` 역할.
 - `<InstallRoot>\soulstream`과 `<InstallRoot>\atom`에 소스에서 빌드한 Soulstream과 atom. 에이전트 작업 공간은 `<InstallRoot>\workspace`입니다.
@@ -270,7 +270,7 @@ Windows에서는 세션 격리가 꺼져 있으며 세션은 별도 러너가 �
 
 PowerShell 설치기 ([`install/install.ps1`](../../install/install.ps1))는 Windows의 `soul-server-ts` 워커를 기존 원격 `orch-server-ts` 제어 서버에 등록합니다. 이 스크립트는 워커를 설정합니다. 오케스트레이터 설치와 데이터베이스 마이그레이션은 원격 서버에서 관리합니다.
 
-설치 전에 Python 3.11 이상과 Node.js 22.5 이상을 확인합니다. Claude Code CLI, [Haniel](https://github.com/eiaserinnys/haniel), pnpm `10.32.1`이 없으면 설치합니다. `haniel.yaml`과 `.env.soul-server-ts`를 만들고 `soul-server-ts`를 빌드한 뒤 워커 서비스를 시작합니다.
+설치 전에 Python 3.11 이상과 Node.js 24 이상을 확인합니다. Claude Code CLI, [Haniel](https://github.com/eiaserinnys/haniel), pnpm `10.32.1`이 없으면 설치합니다. `haniel.yaml`과 `.env.soul-server-ts`를 만들고 `soul-server-ts`를 빌드한 뒤 워커 서비스를 시작합니다.
 
 대화형 설치는 다음 명령을 실행하세요.
 

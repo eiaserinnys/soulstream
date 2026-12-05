@@ -34,7 +34,7 @@ $OutputEncoding = [System.Text.Encoding]::UTF8
 $TASK_NAME = "SoulstreamServer"
 $INSTALL_MARKER = ".soulstream-windows-install"
 $PNPM_VERSION = "10.32.1"
-$MINIMUM_NODE_VERSION = [version]"22.5.0"
+$MINIMUM_NODE_VERSION = [version]"24.0.0"
 $MAXIMUM_NODE_VERSION = [version]"26.0.0"
 $HANIEL_COMMIT = "d143f0d8f7afffa4656f4ed10349a376cef585a1"
 $PG_SERVICE = "postgresql-x64-17"
@@ -201,7 +201,7 @@ Write-Step "Checking tools"
 function Get-NodeVersion { [version]((Get-NativeOutput "node.exe" @("--version")) -replace "v", "") }
 $nodeVersion = if (Test-CommandExists "node.exe") { Get-NodeVersion } else { $null }
 if ($null -ne $nodeVersion -and $nodeVersion -ge $MAXIMUM_NODE_VERSION) {
-    throw "Node.js version is too new. Detected $nodeVersion; Node.js 22.5 or newer and older than 26 is required. Uninstall this Node.js version and run this script again."
+    throw "Node.js version is too new. Detected $nodeVersion; Node.js 24 or newer and older than 26 is required. Uninstall this Node.js version and run this script again."
 }
 if (-not (Test-CommandExists "git")) { Write-Host "   Installing Git..."; Install-WithWinget "Git.Git" }
 if (-not (Test-CommandExists "git")) { throw "Git was installed but is not on PATH. Open a new elevated PowerShell and run this script again." }
@@ -211,11 +211,11 @@ if (-not (Test-CommandExists "gh")) {
 }
 if ($null -eq $nodeVersion -or $nodeVersion -lt $MINIMUM_NODE_VERSION) {
     Write-Host "   Installing Node.js..."
-    Install-WithWinget "OpenJS.NodeJS.22"
+    Install-WithWinget "OpenJS.NodeJS.24"
 }
 $nodeVersion = if (Test-CommandExists "node.exe") { Get-NodeVersion } else { $null }
 if ($null -eq $nodeVersion -or $nodeVersion -lt $MINIMUM_NODE_VERSION -or $nodeVersion -ge $MAXIMUM_NODE_VERSION) {
-    throw "Node.js 22.5 or newer and older than 26 is required."
+    throw "Node.js 24 or newer and older than 26 is required."
 }
 $pythonCmd = Find-Python
 if ($null -eq $pythonCmd) { Write-Host "   Installing Python..."; Install-WithWinget "Python.Python.3.12"; $pythonCmd = Find-Python }

@@ -33,7 +33,7 @@ STAFF_MARKER=/etc/staff-group-for-usr-local
 USR_LOCAL_DIRS='. bin lib include share share/man share/man/man1 share/doc lib/node_modules'
 # What the Node.js tarball puts in /usr/local, the same set as NODE_BUNDLE in uninstall.sh plus bin/node.
 NODE_TARBALL_PATHS='bin/node bin/npm bin/npx bin/corepack lib/node_modules/npm lib/node_modules/corepack include/node share/doc/node share/man/man1/node.1 CHANGELOG.md LICENSE README.md'
-NODE_VERSION=v22.23.5
+NODE_VERSION=v24.23.0
 # Stopped in this order when maintenance starts and after a failure during it.
 SERVICE_UNITS='soulstream-worker.service soulstream-orch.service soulstream-atom.service'
 MAINTENANCE_ENTERED=false

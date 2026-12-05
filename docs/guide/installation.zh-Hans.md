@@ -202,7 +202,7 @@ Linux 安装程序会配置个人自动化环境，编程智能体可以直接�
 <a id="requirements"></a>
 ## 运行要求
 
-- **Node.js** 22.5 或更高版本 (`>=22.5`)。
+- **Node.js** 24 或更高版本 (`>=24`)。
 - **pnpm** `10.32.1`（通过 `corepack enable` 管理）。
 - **PostgreSQL** 用于 `orch-server-ts` 的权威数据存储。执行工作进程 (`soul-server-ts`) 不连接 PostgreSQL。
 - **Python** 3.11 或更高版本（Windows 工作进程安装程序会检查）。
@@ -238,7 +238,7 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/instal
 
 安装程序会配置以下内容。
 
-- 通过 `winget` 安装缺少的工具：Node.js 22.5 及以上但低于 26（缺少时安装 Node.js 22）、Git、Python 3.11 或更高版本，以及 pnpm `10.32.1`。
+- 通过 `winget` 安装缺少的工具：Node.js 24 及以上但低于 26（缺少时安装 Node.js 24）、Git、Python 3.11 或更高版本，以及 pnpm `10.32.1`。
 - PostgreSQL 17。如果已有 `postgresql-x64-17` 服务，就使用该服务并将其设为自动启动。否则安装只在 `localhost` 上监听的服务，并将超级用户密码存到 `<InstallRoot>\.postgres-superuser-password`。密码通过临时文件而不是 `winget` 命令行传给 PostgreSQL 安装程序，`<InstallRoot>\logs` 中的安装程序日志副本会将其遮蔽。在已有安装上不带 `-PostgresPassword` 重新安装时，会依次从该文件和 `%USERPROFILE%\.soulstream-postgres-superuser-password`（见下文卸载）读取密码。
 - `soulstream` 和 `atom` 数据库，以及 `soulstream` 角色。
 - 从源码构建的 Soulstream 和 atom，分别位于 `<InstallRoot>\soulstream` 和 `<InstallRoot>\atom`。智能体工作区为 `<InstallRoot>\workspace`。
@@ -270,7 +270,7 @@ Windows 默认关闭会话隔离，会话直接在工作进程内运行。Antigr
 
 PowerShell 安装程序 ([`install/install.ps1`](../../install/install.ps1)) 将 Windows 上的 `soul-server-ts` 工作进程注册到已有的远程 `orch-server-ts` 控制平面。此脚本只注册工作进程。编排服务器的安装和数据库迁移由远程端负责。
 
-脚本在安装前检查 Python 是否为 3.11 或更高版本，以及 Node.js 是否为 22.5 或更高版本。如果缺少 Claude Code CLI、[Haniel](https://github.com/eiaserinnys/haniel) 或 pnpm `10.32.1`，脚本会安装它们。随后生成 `haniel.yaml` 和 `.env.soul-server-ts`、构建 `soul-server-ts` 并启动工作进程服务。
+脚本在安装前检查 Python 是否为 3.11 或更高版本，以及 Node.js 是否为 24 或更高版本。如果缺少 Claude Code CLI、[Haniel](https://github.com/eiaserinnys/haniel) 或 pnpm `10.32.1`，脚本会安装它们。随后生成 `haniel.yaml` 和 `.env.soul-server-ts`、构建 `soul-server-ts` 并启动工作进程服务。
 
 交互式安装使用以下命令。
 

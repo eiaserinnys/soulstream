@@ -192,7 +192,7 @@ Install on a dedicated server or VM that holds no other data, and do not put cre
 
 ## Requirements
 
-- **Node.js**: 22.5 or newer (`>=22.5`).
+- **Node.js**: 24 or newer (`>=24`).
 - **pnpm**: `10.32.1` (managed via `corepack enable`).
 - **PostgreSQL**: required by `orch-server-ts` for canonical persistence. Execution workers (`soul-server-ts`) do not connect to PostgreSQL.
 - **Python**: 3.11 or newer (checked by the Windows worker installer).
@@ -227,7 +227,7 @@ Without `-Ref` or `-AtomRef`, both Soulstream and atom install from the verified
 
 What it installs:
 
-- Missing tools through `winget`: Node.js 22.5 or newer and older than 26 (installs Node.js 22 if missing), Git, Python 3.11 or newer, and pnpm `10.32.1`.
+- Missing tools through `winget`: Node.js 24 or newer and older than 26 (installs Node.js 24 if missing), Git, Python 3.11 or newer, and pnpm `10.32.1`.
 - PostgreSQL 17. An existing `postgresql-x64-17` service is used and set to start automatically. If there is none, the installer installs it on `localhost` only and keeps the superuser password in `<InstallRoot>\.postgres-superuser-password`. The password is passed to the PostgreSQL installer in a temporary file, never on the `winget` command line, and the installer log copy in `<InstallRoot>\logs` has it masked. An existing installation without `-PostgresPassword` reads the password from that file, then from `%USERPROFILE%\.soulstream-postgres-superuser-password` (see the removal below).
 - The `soulstream` and `atom` databases and the `soulstream` role.
 - Soulstream and atom under `<InstallRoot>\soulstream` and `<InstallRoot>\atom`, built from source. The agent workspace is `<InstallRoot>\workspace`.
@@ -258,7 +258,7 @@ Logs are in `<InstallRoot>\logs`: `haniel.log`, `haniel.out.log`, `haniel.err.lo
 
 The PowerShell installer ([`install/install.ps1`](../../install/install.ps1)) registers a `soul-server-ts` worker on Windows with an existing remote `orch-server-ts` control plane. It does not install an orchestrator or run database migrations.
 
-Before installing, the script verifies Python 3.11+ and Node.js 22.5+, installs the Claude Code CLI, [Haniel](https://github.com/eiaserinnys/haniel), and pnpm `10.32.1` if missing, generates `haniel.yaml` and `.env.soul-server-ts`, builds `soul-server-ts`, and starts the worker service.
+Before installing, the script verifies Python 3.11+ and Node.js 24+, installs the Claude Code CLI, [Haniel](https://github.com/eiaserinnys/haniel), and pnpm `10.32.1` if missing, generates `haniel.yaml` and `.env.soul-server-ts`, builds `soul-server-ts`, and starts the worker service.
 
 Interactive install:
 

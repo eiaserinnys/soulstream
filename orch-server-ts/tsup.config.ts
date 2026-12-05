@@ -6,7 +6,7 @@ export default defineConfig({
     production_main: "src/production_main.ts",
   },
   format: ["esm"],
-  target: "node22",
+  target: "node24",
   dts: true,
   clean: true,
   // Workspace packages export raw TypeScript and must never remain as runtime imports.
