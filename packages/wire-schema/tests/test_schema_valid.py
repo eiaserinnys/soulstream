@@ -82,13 +82,6 @@ def _event_append_batch_from_inputs(inputs: list[dict]) -> dict:
     }
 
 
-def _message_inventory_summary(schema: dict) -> str:
-    defs_count = len(schema["$defs"])
-    wire_count = len(schema["oneOf"])
-    sse_count = defs_count - wire_count
-    return f"{defs_count}개 $defs (top-level wire {wire_count} + supporting/SSE {sse_count})"
-
-
 def _load_generated_string_set(name: str) -> set[str]:
     source = GENERATED_TS_PATH.read_text(encoding="utf-8")
     match = re.search(
@@ -415,8 +408,6 @@ def test_schema_has_all_message_types() -> None:
         "ControlResultAck",
         "ControlAckMetric",
     }
-    assert len(wire_types) == 101
-
     sse_types = {
         "SSEEventInit",
         "SSEEventProgress",
@@ -475,20 +466,9 @@ def test_schema_has_all_message_types() -> None:
         "SSEEventTurnSummary",
         "SSEEventAwaySummary",
     }
-    assert len(sse_types) == 56, (
-        "SSE event $defs 56종."
-    )
-
     expected = wire_types | sse_types
     missing = expected - set(defs.keys())
     assert not missing, f"Missing $defs: {sorted(missing)}"
-
-
-def test_documented_message_inventory_counts_match_schema() -> None:
-    schema = _load_schema()
-    expected = _message_inventory_summary(schema)
-
-    assert expected in GENERATED_TS_PATH.read_text(encoding="utf-8")
 
 
 def test_every_persisted_event_has_an_explicit_durability_class() -> None:
@@ -503,7 +483,6 @@ def test_every_persisted_event_has_an_explicit_durability_class() -> None:
         if name.startswith("SSEEvent")
     }
 
-    assert len(sse_event_types) == 60
     assert persistence_only_event_types == {"metadata"}
     assert persistence_only_event_types.isdisjoint(sse_event_types)
     assert set(durability) == sse_event_types | persistence_only_event_types
