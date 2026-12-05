@@ -1,7 +1,7 @@
 // 카드 #1197: 질문 장 「결정 한 장」의 앱 부품. PAS 판 장과 카드 상세 커멘트 탭이 같이 쓴다.
 // 선택지는 앱의 AskUserQuestion(ChatInputRequest) 선택지 묶음(옅은 선으로 나눈 행)을 그대로 쓰되,
 // 누르면 바로 가므로 동그라미 표시는 두지 않는다.
-import React, { useMemo, useSyncExternalStore } from 'react';
+import React, { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -14,9 +14,11 @@ import { useTokens, type DesignTokens } from '../../theme';
 import { capsuleRadius } from '../../theme/tokens';
 import { cardImageSource } from '../../lib/card-image-source';
 import { scopedAttachmentUrl } from '../../lib/attachment-link-view';
+import { toCardAttachmentView, type AttachmentView } from '../../lib/attachment-view';
 import { useOpenContentLink } from '../../hooks/useOpenContentLink';
 import { makeChatInputRequestStyles as makeRequestStyles } from '../chat/ChatInputRequest.styles';
 import { AttachmentImage } from '../AttachmentImage';
+import { AttachmentPreviewModal } from '../AttachmentPreviewModal';
 import { CompactTouchTarget } from '../CompactTouchTarget';
 import { GlassButton } from '../GlassSurface';
 import { PlannerMarkdownText } from './PlannerMarkdownText';
@@ -96,6 +98,36 @@ export function CardQuestionBody({ view, cardId, portraitUri, userInitial, onCho
   const openContentLink = useOpenContentLink({ type: 'card', id: cardId });
   const images = view.attachments.filter(item => item.type === 'image');
   const links = view.attachments.filter(item => item.type === 'link');
+  const ordered = [...images, ...links];
+  const entries = ordered.map(item => {
+    if (!item.attachment_id) return null;
+    const readContext = { type: 'card' as const, id: cardId };
+    let attachment: AttachmentView;
+    if (item.availability && item.read_context) {
+      attachment = toCardAttachmentView({ type: item.type, label: item.label, url: '', attachment_id: item.attachment_id,
+        read_context: item.read_context, availability: item.availability, previewUrl: null, originalUrl: '' });
+    } else if (item.descriptor && item.read_context) {
+      attachment = toCardAttachmentView({ type: item.type, label: item.label, url: item.url, attachment_id: item.attachment_id,
+        read_context: item.read_context, descriptor: item.descriptor, previewUrl: item.previewUrl ?? null, originalUrl: item.originalUrl ?? '' });
+    } else {
+      attachment = { key: item.attachment_id, name: item.label, mimeType: null, byteSize: null,
+        previewKind: item.type === 'image' ? 'image' : 'info', readContext,
+        source: { kind: 'unavailable', availability: 'unresolved' } };
+    }
+    return item.read_context?.id === cardId ? attachment : {
+      ...attachment, readContext, source: { kind: 'unavailable' as const, availability: 'unavailable' as const },
+    };
+  });
+  const attachmentItems = entries.filter((entry): entry is AttachmentView => entry !== null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const restoreFocus = useRef<(() => void) | undefined>(undefined);
+  const openAttachment = (item: typeof ordered[number], restore?: () => void) => {
+    const attachment = entries[ordered.indexOf(item)];
+    if (attachment) {
+      restoreFocus.current = restore;
+      setSelected(attachmentItems.indexOf(attachment));
+    } else void openContentLink(item.url, item.label);
+  };
   const imageSources = images.map(item => cardImageSource(
     scopedAttachmentUrl(item.previewUrl ?? item.originalUrl ?? item.url, serverUrl, { type: 'card', id: cardId }),
     serverUrl, jwt));
@@ -106,8 +138,10 @@ export function CardQuestionBody({ view, cardId, portraitUri, userInitial, onCho
   return <View testID={`card-question-${view.id}`} style={styles.body}>
     <PlannerMarkdownText markdown={view.background} readContext={{ type: 'card', id: cardId }} />
     {images.length ? <View style={styles.evidence}>{images.map((item, index) => <View key={`${item.attachment_id ?? item.url}-${index}`} style={styles.imageEvidence}>
-      <AttachmentImage accessibilityLabel={item.label || translate('app-cards:question.attachment', { index: index + 1 })} onOpen={undefined}
-        unavailableMessage={item.availability === 'missing' ? translate('ui:attachment.missing') : item.availability ? translate('ui:attachment.loadFailed') : undefined}
+      <AttachmentImage accessibilityLabel={item.label || translate('app-cards:question.attachment', { index: index + 1 })}
+        onOpen={item.attachment_id ? restore => openAttachment(item, restore) : undefined}
+        unavailableMessage={entries[index]?.source.kind === 'unavailable'
+          ? translate(entries[index]?.source.availability === 'missing' ? 'ui:attachment.missing' : 'ui:attachment.loadFailed') : undefined}
         source={imageSources[index]} sources={imageSources} captions={images.map(image => image.label)}
         mimeType={item.descriptor?.mime_type} filename={item.descriptor?.name ?? item.label}
         mimeTypes={images.map(image => image.descriptor?.mime_type)}
@@ -115,12 +149,14 @@ export function CardQuestionBody({ view, cardId, portraitUri, userInitial, onCho
     </View>)}</View> : null}
     {links.length ? <View style={styles.evidenceLinks}>{links.map((item, index) => <CompactTouchTarget
       key={`${item.attachment_id ?? item.url}-${index}`} accessibilityRole="link" accessibilityLabel={item.label || item.url}
-      frameStyle={styles.linkFrame} surfaceStyle={styles.linkSurface} onPress={() => void openContentLink(item.url, item.label)}>
+      frameStyle={styles.linkFrame} surfaceStyle={styles.linkSurface} onPress={() => openAttachment(item)}>
       <View style={styles.linkContent}>
         <Ionicons name="open-outline" size={t.foundation.typography.meta.fontSize} color={t.colors.link} />
         <Text numberOfLines={1} style={styles.linkText}>{item.label || item.url}</Text>
       </View>
     </CompactTouchTarget>)}</View> : null}
+    {selected !== null ? <AttachmentPreviewModal item={attachmentItems[selected]} items={attachmentItems} initialIndex={selected}
+      onClose={() => { setSelected(null); restoreFocus.current?.(); }} /> : null}
     {view.thread.length ? <View testID={`card-question-thread-${view.id}`} style={styles.thread}>
       {view.thread.map(turn => <View key={turn.id} style={styles.turn}>{avatar(turn.author)}
         <View style={styles.turnText}><PlannerMarkdownText markdown={turn.body} readContext={{ type: 'card', id: cardId }} /></View></View>)}
