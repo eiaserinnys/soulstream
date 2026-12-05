@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -349,9 +349,11 @@ describeWithTestDatabase.sequential("database release canonical PostgreSQL inven
       const upgrade = installerRun(sql, root, "2b".repeat(20), async () => (
         "LoadState=loaded\nActiveState=inactive\nSubState=dead\nMainPID=0\n"
       ));
+      const manifest = JSON.parse(readFileSync(new URL("../../../packages/db-schema/migration-manifest.json", import.meta.url), "utf8")) as { migrations: { id: string }[] };
+      const pendingCount = manifest.migrations.filter((migration) => migration.id >= DROP_MIGRATION).length;
       await expect(upgrade.phase("preflight")).resolves.toMatchObject({
         operation: "upgrade",
-        pending_count: 8,
+        pending_count: pendingCount,
         pending_additive_only: false,
         status: "preflight_complete",
       });

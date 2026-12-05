@@ -19,10 +19,12 @@ function centralPortraits() {
 function harness(responses: Array<readonly Record<string, unknown>[]>, portraits = centralPortraits()) {
   const queries: string[] = [];
   const sql = ((strings: TemplateStringsArray, ..._values: unknown[]) => {
-    queries.push(strings.join("?"));
+    const query = strings.join("?");
+    queries.push(query);
+    if (/^\s*(DELETE FROM|INSERT INTO) agent_profile_node_bindings/.test(query)) return Promise.resolve([]);
     return Promise.resolve(responses.shift() ?? []);
   }) as LivePostgresSql;
-  Object.assign(sql, { json: (value: unknown) => value });
+  Object.assign(sql, { json: (value: unknown) => value, begin: async (fn: (tx: LivePostgresSql) => Promise<unknown>) => fn(sql) });
   const resolver: LiveDbSqlResolver = {
     resolveSql: async () => sql,
     close: async () => undefined,
@@ -56,6 +58,7 @@ describe("live agent profile repository", () => {
       allowedTools: null,
       disallowedTools: null,
       claudePermissionMode: null,
+      backend: null, model: null, max_turns: null, context_scope: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, node_bindings: [],
       hasPortrait: true,
       portrait: { mime: "image/png", size: 4, sha256: "a".repeat(64) },
       version: 2,
@@ -82,6 +85,7 @@ describe("live agent profile repository", () => {
       allowedTools: null,
       disallowedTools: null,
       claudePermissionMode: null,
+      backend: null, model: null, max_turns: null, context_scope: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, node_bindings: [],
       expectedVersion: null,
     });
     expect(repository.snapshot()).toEqual([
@@ -98,6 +102,7 @@ describe("live agent profile repository", () => {
       allowedTools: null,
       disallowedTools: null,
       claudePermissionMode: null,
+      backend: null, model: null, max_turns: null, context_scope: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, node_bindings: [],
       expectedVersion: 1,
     });
     expect(repository.snapshot()).toEqual([
@@ -120,6 +125,7 @@ describe("live agent profile repository", () => {
       allowedTools: null,
       disallowedTools: null,
       claudePermissionMode: null,
+      backend: null, model: null, max_turns: null, context_scope: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, node_bindings: [],
       expectedVersion: null,
     })).resolves.toMatchObject({ version: 1 });
     expect(create.queries[0]).toContain("INSERT INTO agent_profiles");
@@ -135,6 +141,7 @@ describe("live agent profile repository", () => {
       allowedTools: null,
       disallowedTools: null,
       claudePermissionMode: null,
+      backend: null, model: null, max_turns: null, context_scope: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, node_bindings: [],
       expectedVersion: 4,
     })).rejects.toBeInstanceOf(AgentProfileVersionConflictError);
     expect(conflict.queries[0]).toContain("AND version =");
@@ -175,6 +182,7 @@ function storingSql() {
   let stored: Record<string, unknown> = {};
   const sql = ((strings: TemplateStringsArray, ...values: unknown[]) => {
     const query = strings.join("?");
+    if (/^\s*(DELETE FROM|INSERT INTO) agent_profile_node_bindings/.test(query)) return Promise.resolve([]);
     const inserted = /INSERT INTO agent_profiles \(([^)]*)\)/.exec(query)?.[1]?.split(",").map((name) => name.trim());
     const assigned = inserted ?? (query.includes("UPDATE agent_profiles")
       ? [...query.matchAll(/(\w+) = \?/g)].map((match) => match[1]!)
@@ -190,7 +198,7 @@ function storingSql() {
     }
     return Promise.resolve([stored]);
   }) as LivePostgresSql;
-  Object.assign(sql, { json: (value: unknown) => JSON.stringify(value) });
+  Object.assign(sql, { json: (value: unknown) => JSON.stringify(value), begin: async (fn: (tx: LivePostgresSql) => Promise<unknown>) => fn(sql) });
   return { sql, stored: () => stored };
 }
 
@@ -202,6 +210,7 @@ describe("live agent profile repository tool restriction fields", () => {
       createFakeAgentPortraits(),
     );
     const write = {
+      backend: null, model: null, max_turns: null, context_scope: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, node_bindings: [],
       agentId: "roselin", name: "로젤린", contextBundles: [], atomContexts: [], defaultPreset: null, aliases: [],
     };
     const empty = { allowedTools: [], disallowedTools: null, claudePermissionMode: null };

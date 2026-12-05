@@ -5,6 +5,8 @@ import {
   AGENT_PROFILE_PORTRAIT_MAX_BYTES,
   AGENT_PROFILE_PORTRAIT_UPLOAD_BODY_LIMIT_BYTES,
   CLAUDE_PERMISSION_MODES,
+  type AgentProfileExecution,
+  type AgentProfileExecutionPatch,
 } from "@soulstream/agent-profile-contract";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -12,6 +14,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ContextBundleRecord, ContextBundleRepository } from "./context_bundle_routes.js";
 import { projectAgentPortrait, type AgentPortraitRepository } from "./agent_portrait_model.js";
 import { parseAtomContexts, type AgentAtomContext, type AtomContextsParse } from "./atom_contexts.js";
+
+import { parseProfileExecution, projectProfileExecution, projectRuntimeExecution, resolveProfileExecution } from "./agent_profile_execution.js";
 
 export type { AgentAtomContext } from "./atom_contexts.js";
 
@@ -29,7 +33,7 @@ export type AgentToolRestrictions = {
   readonly claudePermissionMode: ClaudePermissionMode | null;
 };
 
-export type AgentProfileRecord = AgentToolRestrictions & {
+export type AgentProfileRecord = AgentToolRestrictions & Partial<AgentProfileExecution> & {
   readonly agentId: string;
   readonly name: string;
   readonly contextBundles: readonly string[];
@@ -47,7 +51,7 @@ export type AgentProfileRecord = AgentToolRestrictions & {
   readonly updatedAt: string;
 };
 
-export type AgentProfileWrite = AgentToolRestrictions & {
+export type AgentProfileWrite = AgentToolRestrictions & AgentProfileExecution & {
   readonly agentId: string;
   readonly name: string;
   readonly contextBundles: readonly string[];
@@ -58,7 +62,7 @@ export type AgentProfileWrite = AgentToolRestrictions & {
 };
 
 /** 입력에 실제로 담긴 칸만 담는다. 빠진 칸은 기존 행 값을 유지한다. */
-export type AgentProfilePatch = Partial<AgentToolRestrictions> & {
+export type AgentProfilePatch = Partial<AgentToolRestrictions> & AgentProfileExecutionPatch & {
   readonly name?: string;
   readonly contextBundles?: readonly string[];
   readonly atomContexts?: readonly AgentAtomContext[];
@@ -131,7 +135,7 @@ export function registerAgentProfileRoutes(
       loadBundlesById(),
     ]);
     return reply.send({
-      profiles: profiles.map((profile) => projectRuntimeProfile(profile, bundlesById, includePortrait)),
+      profiles: profiles.map((profile) => projectRuntimeProfile(profile, bundlesById, includePortrait, request.nodeCredentialPrincipal?.node_id)),
     });
   });
 
@@ -144,7 +148,7 @@ export function registerAgentProfileRoutes(
   app.put<{ Params: AgentParams }>("/api/agent-profiles/:agent_id", async (request, reply) => {
     const toolRestrictions = parseToolRestrictions(request.body);
     if (!toolRestrictions.ok) return reply.code(400).send({ detail: toolRestrictions.error });
-    const patch = parseProfilePut(request.body);
+    const patch = parseAgentProfilePatch(request.body);
     if (!patch.ok) return reply.code(422).send({ detail: patch.error });
     const current = patch.value.expectedVersion === null ? null : await options.repository.get(agentId(request));
     const parsed = resolveAgentProfileWrite(agentId(request), patch.value, current);
@@ -223,6 +227,7 @@ function projectProfile(
     allowed_tools: profile.allowedTools,
     disallowed_tools: profile.disallowedTools,
     claude_permission_mode: profile.claudePermissionMode,
+    ...projectProfileExecution(profile),
     has_portrait: profile.hasPortrait,
     portrait: profile.portrait,
     version: profile.version,
@@ -235,6 +240,7 @@ function projectRuntimeProfile(
   profile: AgentProfileRecord,
   bundlesById: ReadonlyMap<string, ContextBundleRecord>,
   includePortrait: boolean,
+  nodeId: string | undefined,
 ): Record<string, unknown> {
   return {
     agent_id: profile.agentId,
@@ -245,6 +251,7 @@ function projectRuntimeProfile(
     allowed_tools: profile.allowedTools,
     disallowed_tools: profile.disallowedTools,
     claude_permission_mode: profile.claudePermissionMode,
+    ...projectRuntimeExecution(profile, nodeId),
     has_portrait: profile.hasPortrait,
     ...(includePortrait ? { portrait: profile.portrait } : {}),
     version: profile.version,
@@ -306,10 +313,13 @@ export function parseAgentProfilePatch(body: unknown): AtomContextsParse<AgentPr
   }
   const toolRestrictions = parseToolRestrictions(body);
   if (!toolRestrictions.ok) return toolRestrictions;
+  const execution = parseProfileExecution(body);
+  if (!execution.ok) return execution;
   const version = nullableExpectedVersion(body.expected_version);
   if (!version.ok) return version;
   return { ok: true, value: {
     ...toolRestrictions.value,
+    ...execution.value,
     ...(typeof body.name === "string" ? { name: body.name } : {}),
     ...(contexts !== undefined && contexts.ok ? { atomContexts: contexts.value } : {}),
     ...(contextBundles !== undefined && contextBundles.ok ? { contextBundles: contextBundles.value } : {}),
@@ -332,6 +342,7 @@ export function resolveAgentProfileWrite(
   return { ok: true, value: {
     agentId,
     name,
+    ...resolveProfileExecution(patch, current),
     contextBundles: patch.contextBundles ?? current?.contextBundles ?? [],
     atomContexts: patch.atomContexts ?? current?.atomContexts ?? [],
     defaultPreset: patch.defaultPreset === undefined ? current?.defaultPreset ?? null : patch.defaultPreset,
@@ -343,16 +354,6 @@ export function resolveAgentProfileWrite(
       : patch.claudePermissionMode,
     expectedVersion: patch.expectedVersion,
   } };
-}
-
-function parseProfilePut(body: unknown): AtomContextsParse<AgentProfilePatch> {
-  const patch = parseAgentProfilePatch(body);
-  if (!patch.ok) return patch;
-  if (patch.value.name === undefined) return invalid("name is required");
-  // MCP 갱신 도구와 달리 PUT은 이 두 칸을 빠짐없이 받는다. 나머지 빠진 칸은 지금 값을 유지한다.
-  if (patch.value.atomContexts === undefined) return invalid("atom_contexts must be an array");
-  if (patch.value.aliases === undefined) return invalid("aliases must be an array");
-  return patch;
 }
 
 function parseToolRestrictions(body: unknown): AtomContextsParse<Partial<AgentToolRestrictions>> {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpToolDefinition } from "./tool_definitions.js";
-import { AgentProfilePatchSchema, CLAUDE_PERMISSION_MODES } from "@soulstream/agent-profile-contract";
+import { AgentProfilePatchSchema, AgentProfileExecutionFields, AgentProfileNodeBindingsSchema, CLAUDE_PERMISSION_MODES } from "@soulstream/agent-profile-contract";
 import { MODEL_REASONING_EFFORTS } from "@soulstream/model-catalog";
 const ReasoningEffortToolSchema = z.enum(MODEL_REASONING_EFFORTS);
 const AgentAliasToolSchema = z.union([
@@ -30,12 +30,12 @@ export const clusterTools = {
     } },
   get_central_agent_profile: { name: "get_central_agent_profile", audience: "internal", config: {
       description:
-        "오케스트레이터 DB의 중앙 에이전트 프로필을 조회한다. 행이 있으면 그 값이 노드 agents.yaml의 같은 칸(name, aliases, default_preset, context_bundles, atom_contexts, allowed_tools, disallowed_tools, claude_permission_mode)을 덮는다. 단 allowed_tools, disallowed_tools, claude_permission_mode는 null이면 덮지 않고 agents.yaml 값을 쓴다. agent_id를 빼면 모든 행의 요약을 돌려준다.",
+        "오케스트레이터 DB의 중앙 에이전트 프로필을 조회한다. 실행 설정과 노드별 작업 폴더는 중앙 저장 값이며 노드 적용은 별도다. agent_id를 빼면 모든 행의 요약을 돌려준다.",
       inputSchema: { agent_id: z.string().min(1).optional() },
     } },
   update_central_agent_profile: { name: "update_central_agent_profile", audience: "internal", config: {
       description:
-        "오케스트레이터 DB의 중앙 에이전트 프로필을 갱신한다. 받은 칸만 덮어쓴다. expected_version이 null이면 새 행을 만든다(이때 name 필수). 행이 있으면 이 값이 노드 agents.yaml의 같은 칸을 덮는다. allowed_tools, disallowed_tools, claude_permission_mode는 빼면 유지, null이면 비워서 agents.yaml 값을 쓰고, 빈 배열은 빈 목록으로 덮는다.",
+        "오케스트레이터 DB의 중앙 에이전트 프로필을 갱신한다. 받은 칸만 덮어쓴다. 실행 설정은 중앙에 저장하며 노드 적용은 별도다. node_bindings는 배열 전체를 교체한다. expected_version이 null이면 새 행을 만든다(이때 name 필수). 기존 프로필 칸은 노드 agents.yaml의 같은 칸을 덮는다. allowed_tools, disallowed_tools, claude_permission_mode는 빼면 유지, null이면 비워서 agents.yaml 값을 쓰고, 빈 배열은 빈 목록으로 덮는다.",
       inputSchema: {
         agent_id: z.string().min(1),
         expected_version: z.number().int().positive().nullable(),
@@ -47,6 +47,9 @@ export const clusterTools = {
         allowed_tools: z.array(z.string()).nullable().optional(),
         disallowed_tools: z.array(z.string()).nullable().optional(),
         claude_permission_mode: z.enum(CLAUDE_PERMISSION_MODES).nullable().optional(),
+        ...AgentProfileExecutionFields,
+        agents_sdk: z.record(z.string(), z.unknown()).nullable().optional().describe("형식 검사는 서버가 한다"),
+        node_bindings: AgentProfileNodeBindingsSchema.optional(),
       },
     } },
   delete_central_agent_profile: { name: "delete_central_agent_profile", audience: "internal", config: {

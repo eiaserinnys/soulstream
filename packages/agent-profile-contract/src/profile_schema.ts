@@ -280,3 +280,29 @@ export const AgentProfilePatchSchema = z.object({
   ...patchFields,
 }).strict();
 export type AgentProfilePatch = z.infer<typeof AgentProfilePatchSchema>;
+
+export const AgentProfileExecutionFields = {
+  backend: AgentProfileSchema.shape.backend.nullable().optional(),
+  model: AgentProfileSchema.shape.model.unwrap().nullable().optional(),
+  max_turns: AgentProfileSchema.shape.max_turns.unwrap().nullable().optional(),
+  context_scope: AgentProfileSchema.shape.context_scope.unwrap().nullable().optional(),
+  claude_auto_memory_enabled: AgentProfileSchema.shape.claude_auto_memory_enabled.unwrap().nullable().optional(),
+  requires_trusted_execution: AgentProfileSchema.shape.requires_trusted_execution.unwrap().nullable().optional(),
+  env: AgentProfileSchema.shape.env.unwrap().nullable().optional(),
+  mcp_profile: AgentProfileSchema.shape.mcp_profile.unwrap().nullable().optional(),
+  agents_sdk: AgentProfileSchema.shape.agents_sdk.unwrap().nullable().optional(),
+};
+
+export const AgentProfileNodeBindingsSchema = z.array(z.object({
+  node_id: z.string().min(1),
+  workspace_dir: z.string().min(1),
+})).refine((bindings) => new Set(bindings.map((binding) => binding.node_id)).size === bindings.length, {
+  message: "node_bindings must have unique node_id values",
+});
+
+export const AgentProfileExecutionPatchSchema = z.object({
+  ...AgentProfileExecutionFields,
+  node_bindings: AgentProfileNodeBindingsSchema.optional(),
+});
+export type AgentProfileExecutionPatch = z.infer<typeof AgentProfileExecutionPatchSchema>;
+export type AgentProfileExecution = { [K in keyof AgentProfileExecutionPatch]-?: Exclude<AgentProfileExecutionPatch[K], undefined> };
