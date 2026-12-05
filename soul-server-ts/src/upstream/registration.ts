@@ -19,7 +19,7 @@ export interface RegistrationParams {
   userName: string;
   userPortraitPath?: string;
   agentRegistry: AgentRegistry;
-  modelCatalog?: Pick<ModelCatalog, "advertise">;
+  modelCatalog?: Pick<ModelCatalog, "advertise"> & Partial<Pick<ModelCatalog, "presetSecrets">>;
   runnerProcessEnabled?: boolean;
   worktreeMcpEnabled?: boolean;
   claudeAccountPoolEnabled?: boolean;
@@ -121,6 +121,7 @@ export function buildRegistrationMsg(params: RegistrationParams): NodeRegister {
       ...(params.claudeAccountPoolEnabled ? { claude_account_pool_v1: true } : {}),
       ...(supportsAgentLogin(supportedBackends) ? { agent_login_v1: true } : {}),
       node_git_setup_v1: true,
+      ...(params.modelCatalog?.presetSecrets ? { model_preset_secrets_v1: true } : {}),
       ...(params.controlChannelEnabled ? { control_channel_v1: true } : {}),
       ...(params.runnerProcessEnabled === undefined
         ? {}

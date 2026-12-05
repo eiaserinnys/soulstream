@@ -13,6 +13,7 @@ import { createMcpCentralRepository } from "./mcp_central/repository.js";
 import { buildNodeSnapshot } from "./mcp_central/node_snapshot.js";
 import { createAgentAccessProvider } from "./admin/agent_access.js";
 import { createMcpCentralService, type McpCentralService } from "./mcp_central/service.js";
+import { ModelPresetSecretSyncService } from "./model/model_preset_secret_sync_service.js";
 import { ConversationMessageService } from "./conversation/conversation_messages.js";
 import { HandoverGate, guardMethods } from "./runtime/handover_gate.js";
 import { closeNodeSocketsForHandover } from "./websocket_plugin.js";
@@ -543,6 +544,7 @@ export async function createLiveProductionApplication(
   // 노드 등록 이벤트 싱크가 런타임 서비스 생성 전에 조립되므로 먼저 선언하고 뒤에서 채운다.
   let claudeCentralService: ClaudeCentralService | undefined;
   let mcpCentralSync: McpCentralSyncService | undefined;
+  let modelPresetSecretSync: ModelPresetSecretSyncService | undefined;
   let publishReconciledSessionUpdate:
     NonNullable<Parameters<typeof createSessionReconciliationSink>[0]["publishSessionUpdate"]>
       = () => undefined;
@@ -651,6 +653,7 @@ export async function createLiveProductionApplication(
       (events) => { if (backgroundActive) outboundWebhookService?.accept(events); },
       (events) => { if (backgroundActive) claudeCentralService?.acceptNodeEvents(events); },
       (events) => { if (backgroundActive) mcpCentralSync?.acceptNodeEvents(events); },
+      (events) => { if (backgroundActive) modelPresetSecretSync?.acceptNodeEvents(events); },
       createAgentPortraitSeedSink({
         portraits: dbCatalogRepository.agentPortraitRepository,
         registry,
@@ -725,7 +728,12 @@ export async function createLiveProductionApplication(
     }];
     runtimeServices.routeOptions.nodeWsRoute.eventSink?.(events);
   };
-  const mcpCentralService = createMcpCentralService({ resolveSql: () => sqlResolver.resolveSql() });
+  const mcpCentralService = createMcpCentralService({ resolveSql: () => sqlResolver.resolveSql(), modelCatalog });
+  modelPresetSecretSync = new ModelPresetSecretSyncService({
+    registry, bridge: runtimeServices.sessionBridge, modelCatalog,
+    resolveSql: () => sqlResolver.resolveSql(),
+    onWarning: message => context.warn(message),
+  });
   const mcpRepository = createMcpCentralRepository({ resolveSql: () => sqlResolver.resolveSql() });
   mcpCentralSync = new McpCentralSyncService({
     registry, bridge: runtimeServices.sessionBridge,
@@ -1195,6 +1203,7 @@ export async function createLiveProductionApplication(
       resolveSessionOwner,
       config.persistent_session_bootstrap,
       mcpCentralActions,
+      modelPresetSecretSync,
     ),
     agentCharacterRoutes: { directory: config.agent_characters_dir }, nodeReleaseRoutes: {
       authBearerToken: config.auth_bearer_token,
@@ -1252,7 +1261,7 @@ export async function createLiveProductionApplication(
       bundleRepository: providers.agentProfileRoutes.bundleRepository,
     },
     persistentDefaultsRoutes: { ...adminAccess, ...orchestrationAccess, service: persistentDefaults },
-    modelCatalogRoutes: { ...adminAccess, service: modelCatalog },
+    modelCatalogRoutes: { ...adminAccess, service: modelCatalog, onSaved: () => { void modelPresetSecretSync?.sendAll(); } },
     antigravityBackendRoutes: { ...adminAccess, service: antigravityBackend },
     sessionIsolationRoutes: { ...adminAccess, service: sessionIsolationSettings },
     summarySettingsRoutes: { ...adminAccess, service: summarySettings },
@@ -1775,6 +1784,7 @@ export function buildProductionRouteOptions(
   resolveMcpSessionOwner?: SessionOwnerResolver,
   persistentSessionBootstrap?: boolean,
   mcpCentralActions?: ReturnType<typeof createMcpTestPreviewService>,
+  modelPresetSecretSync?: ModelPresetSecretSyncService,
 ): CreateAppOptions {
   if (defaultExecutionNodeId === undefined) {
     throw new Error("default execution node is required to build production routes");
@@ -2136,7 +2146,10 @@ export function buildProductionRouteOptions(
       ...(mcpCentralActions ? { actions: mcpCentralActions } : {}),
       provider: adminAccess,
       ...(mcpCentralSync === undefined ? {} : {
-        onConfigWritten: () => mcpCentralSync.notifyConfigChanged(),
+        onConfigWritten: () => {
+          mcpCentralSync.notifyConfigChanged();
+          void modelPresetSecretSync?.sendAll();
+        },
         nodeStatus: (nodeId: string) => mcpCentralSync.nodeStatus(nodeId),
       }),
     } }),

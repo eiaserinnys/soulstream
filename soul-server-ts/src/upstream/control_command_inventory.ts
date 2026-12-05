@@ -84,6 +84,7 @@ export const CONTROL_COMMAND_INVENTORY = [
   entry("agent_login_submit_code", "auth/provider-usage", "bounded_result"),
   entry("agent_login_cancel", "auth/provider-usage", "bounded_result"),
   entry("claude_central_pool_sync", "auth/provider-usage", "bounded_result"),
+  entry("model_preset_secrets_sync", "auth/provider-usage", "bounded_result"),
   entry("mcp_central_sync", "mcp-config", "bounded_result"),
   entry("test_mcp_server", "mcp-config", "bounded_result"),
   entry("preview_agent_mcp", "mcp-config", "bounded_result"),

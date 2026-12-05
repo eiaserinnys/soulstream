@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { isRecord } from "@soulstream/wire-schema/json-record";
 
+import type { ModelCatalogSource } from "../model/model_catalog_source.js";
+import { modelPresetSecretReferences } from "../model/model_preset_secret_refs.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 import { conflict, invalidInput, notFound } from "./errors.js";
 import { parseIconUpload, validateIcon } from "./icon_validation.js";
@@ -39,6 +41,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 export type McpCentralServiceOptions = {
   readonly resolveSql: () => Promise<LivePostgresSql>;
+  readonly modelCatalog?: ModelCatalogSource;
 };
 
 export type McpCentralService = ReturnType<typeof createMcpCentralService>;
@@ -200,12 +203,14 @@ export function createMcpCentralService(options: McpCentralServiceOptions) {
       if (!secretRows.some((row) => row.name === name)) {
         throw notFound("MCP_SECRET_NOT_FOUND", `secret not found: ${name}`);
       }
-      const references = secretReferences(servers, profiles).get(name);
+      const presets = modelPresetSecretReferences(options.modelCatalog);
+      const references = secretReferences(servers, profiles, presets).get(name);
       if (references !== undefined) {
         throw conflict(
           "MCP_SECRET_INUSE",
           `secret is referenced by servers ${[...references.servers].join(", ")}`
-            + ` and profiles ${[...references.profiles].join(", ")}`,
+            + ` and profiles ${[...references.profiles].join(", ")}`
+            + (references.presets.size === 0 ? "" : ` and model presets ${[...references.presets].join(", ")}`),
         );
       }
       await repository.deleteSecretRow(tx, name);

@@ -45,7 +45,7 @@ export interface TaskEngineTurnInput {
 
 export interface TaskEngineTurnRunnerDeps {
   scheduleToolHandler?: ScheduleToolUseHandler;
-  modelCatalog?: Pick<ModelCatalog, "resolve" | "snapshot">;
+  modelCatalog?: Pick<ModelCatalog, "resolve" | "snapshot"> & Partial<Pick<ModelCatalog, "presetSecrets">>;
   claudeAccountPoolEnabled?: boolean;
 }
 
@@ -54,25 +54,6 @@ export interface TaskEngineTurnRunnerParams {
   agent: AgentProfile;
   runner: TaskRunnerRuntime;
   input: TaskEngineTurnInput;
-}
-
-function buildClaudeExtraEnv(params: {
-  profileEnv?: Record<string, string>;
-  oauthToken?: string;
-  processEnv?: NodeJS.ProcessEnv | Record<string, string | undefined>;
-  sourceLabel?: string;
-}): Record<string, string> | undefined {
-  const extraEnv: Record<string, string> = {
-    ...(resolveModelPresetEnv(
-      params.profileEnv,
-      params.processEnv ?? process.env,
-      params.sourceLabel,
-    ) ?? {}),
-  };
-  if (params.oauthToken && !(ANTHROPIC_API_KEY_ENV in extraEnv)) {
-    extraEnv[CLAUDE_OAUTH_TOKEN_ENV] = params.oauthToken;
-  }
-  return Object.keys(extraEnv).length > 0 ? extraEnv : undefined;
 }
 
 /**
@@ -133,10 +114,12 @@ export class TaskEngineTurnRunner {
     );
     const hasResolvedPreset = task.modelPresetBackend !== undefined;
     const claudeProfileEnv = engineBackendId === "claude"
-      ? buildClaudeExtraEnv({
-          profileEnv: hasResolvedPreset ? (task.modelPresetEnv ?? {}) : agent.env,
-          sourceLabel: hasResolvedPreset ? "model preset" : "agents.yaml",
-        })
+      ? resolveModelPresetEnv(
+          hasResolvedPreset ? (task.modelPresetEnv ?? {}) : agent.env,
+          process.env,
+          hasResolvedPreset ? "model preset" : "agents.yaml",
+          this.deps.modelCatalog?.presetSecrets,
+        )
       : undefined;
     const claudeAccountPoolTarget = this.deps.claudeAccountPoolEnabled === true
       && isClaudeAccountPoolTarget(backend, provider, claudeProfileEnv);

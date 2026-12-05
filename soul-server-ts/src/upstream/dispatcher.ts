@@ -40,6 +40,7 @@ import {
   type ClaudeLoginCommandHandler,
 } from "./claude_auth_commands.js";
 import { createAuthCommandFamily } from "./auth_command_family.js";
+import { createModelPresetSecretCommandFamily } from "./model_preset_secret_command_family.js";
 import {
   ClaudeRuntimeCommands,
   type ClaudeRuntimeScheduleCommands,
@@ -96,7 +97,7 @@ export interface CommandDispatcherOptions {
   agentConfigService?: AgentConfigCommandHandler;
   reflectionRuntime?: McpRuntime;
   scheduleCommands?: ClaudeRuntimeScheduleCommands;
-  modelCatalog?: Pick<ModelCatalog, "resolve" | "list">;
+  modelCatalog?: Pick<ModelCatalog, "resolve" | "list"> & Partial<Pick<ModelCatalog, "presetSecrets">>;
   agentProfileSource?: NewSessionAgentProfileSource;
   listRunningSessionIds?: () => Promise<string[]>;
   decisionRunner?: Pick<PurposeDecisionRunner, "create" | "cancel" | "prepare">;
@@ -224,6 +225,7 @@ export class CommandDispatcher {
         agentLoginCommands: new AgentLoginCommands({ agentLoginService }),
         providerUsageCommands,
       }),
+      ...createModelPresetSecretCommandFamily({ send, store: modelCatalog?.presetSecrets }),
       ...createNodeGitCommandFamily({ send, nodeGitCommands: new NodeGitCommands({ nodeGitService }) }),
       ...createMcpConfigCommandFamily({ send, commands: new McpConfigCommands(
         reflectionRuntime?.mcpConfigService,

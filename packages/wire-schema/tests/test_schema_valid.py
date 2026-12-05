@@ -392,6 +392,7 @@ def test_schema_has_all_message_types() -> None:
         "ClaudeAuthLoginSubmitCode",
         "ClaudeAuthLoginCancel",
         "ClaudeCentralPoolSync",
+        "ModelPresetSecretsSync",
         "McpCentralSync",
         "McpTestServer",
         "McpPreviewAgent",
@@ -418,7 +419,7 @@ def test_schema_has_all_message_types() -> None:
         "ControlResultAck",
         "ControlAckMetric",
     }
-    assert len(wire_types) == 104
+    assert len(wire_types) == 105
 
     sse_types = {
         "SSEEventInit",
@@ -844,6 +845,7 @@ def test_oneof_covers_all_wire_messages() -> None:
         "NodeGitCloneStart",
         "NodeGitCloneStatus",
         "ClaudeCentralPoolSync",
+        "ModelPresetSecretsSync",
         "McpCentralSync",
         "McpTestServer",
         "McpPreviewAgent",
