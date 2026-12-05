@@ -102,7 +102,7 @@ describe("usage summary route", () => {
             mode: "pool",
             accounts: [],
             pool: null,
-            fable_pool: null,
+            scoped_pools: {},
           },
           codex: null,
           antigravity: null,
@@ -123,7 +123,7 @@ describe("usage summary route", () => {
     expect(response.headers["content-type"]).toContain("text/event-stream");
     expect(response.body).toContain("event: usage_summary");
     expect(response.body).toContain('"type":"usage_summary"');
-    expect(response.body).toContain('"fable_pool":null');
+    expect(response.body).toContain('"scoped_pools":{}');
     expect(service.getSummary).toHaveBeenCalledOnce();
     expect(usageSummaryRouteAuthRequirements).toEqual({
       "GET /api/usage/summary": true,

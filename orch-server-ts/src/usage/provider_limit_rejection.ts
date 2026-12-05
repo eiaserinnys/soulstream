@@ -89,7 +89,7 @@ export function getProviderLimitRejection(input: {
   readonly nodeId: string;
   readonly provider: ProviderLimitProvider;
   readonly accountId?: string;
-  readonly scope?: "all" | "fable";
+  readonly scope?: string;
   readonly poolNode?: boolean;
   readonly now: Date;
 }): ProviderLimitRejection | null {
@@ -184,7 +184,7 @@ function observePoolClaudeExecution(
 function getPoolAccountRejection(
   memory: ReadonlyMap<string, ProviderLimitRejection>,
   accountId: string,
-  scope: "all" | "fable",
+  scope: string,
   now: Date,
 ): ProviderLimitRejection | null {
   const prefix = poolRejectionPrefix(accountId, scope);
@@ -247,18 +247,18 @@ function accountKey(
 
 function poolRejectionKey(
   accountId: string,
-  scope: "all" | "fable",
+  scope: string,
   rateLimitType: string | null,
 ): string {
   return `${poolRejectionPrefix(accountId, scope)}${rateLimitType ?? "unknown"}`;
 }
 
-function poolRejectionPrefix(accountId: string, scope: "all" | "fable"): string {
+function poolRejectionPrefix(accountId: string, scope: string): string {
   return `claude\u0000pool\u0000${accountId}\u0000${scope}\u0000`;
 }
 
-function poolScope(value: unknown): "all" | "fable" | null {
-  return value === "all" || value === "fable" ? value : null;
+function poolScope(value: unknown): string | null {
+  return stringValue(value);
 }
 
 function stringValue(value: unknown): string | null {

@@ -549,7 +549,7 @@ describe("Claude account-pool REST routes", () => {
       enabled: true,
       priority: null,
       auth_state: "ok" as const,
-      usage: { five_hour: null, seven_day: null, fable_weekly: null },
+      usage: { five_hour: null, seven_day: null, scoped: [] },
       observed_at: null,
       blocked: null,
       active_sessions: 0,
@@ -558,7 +558,7 @@ describe("Claude account-pool REST routes", () => {
       mode: "pool" as const,
       accounts: [account],
       pool: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 80, best_weekly_resets_at: null, earliest_available_at: null },
-      fable_pool: null,
+      scoped_pools: {},
     };
     const refreshedSummary: UsageSummarySnapshot = {
       generatedAt: "2026-10-12T03:00:00.000Z",

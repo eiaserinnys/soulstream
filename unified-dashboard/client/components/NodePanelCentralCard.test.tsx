@@ -43,7 +43,7 @@ function account(id: string, priority: number): ClaudeAccount {
     usage: {
       five_hour: { used_percent: 10, resets_at: reset },
       seven_day: { used_percent: 20, resets_at: reset },
-      fable_weekly: { used_percent: 30, resets_at: reset },
+      scoped: [{ key: "fable", label: "Fable", used_percent: 30, resets_at: reset }],
     },
     observed_at: null,
     blocked: null,
@@ -62,7 +62,7 @@ function list(accounts: ClaudeAccount[]): ClaudeAccountList {
       best_weekly_resets_at: reset,
       earliest_available_at: null,
     },
-    fable_pool: null,
+    scoped_pools: {},
   };
 }
 

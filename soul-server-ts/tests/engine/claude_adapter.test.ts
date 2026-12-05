@@ -548,7 +548,7 @@ describe("ClaudeEngineAdapter options parity", () => {
       "2026-10-28T15:00:00.000Z",
     ];
     const earliestAvailableAt = "2026-10-28T09:00:00.000Z";
-    const rateLimitTypes = ["five_hour", "fable_weekly", "fable_weekly"];
+    const rateLimitTypes = ["five_hour", "seven_day_scoped", "seven_day_scoped"];
     const accountIds = ["account-a", "account-b", "account-c"];
     const attempts: ClaudeRunOptions[] = [];
     const finalClientEvents: ClaudeClientEvent[] = [];
@@ -596,6 +596,7 @@ describe("ClaudeEngineAdapter options parity", () => {
           account_id: accountId,
           config_dir: `/accounts/${accountId}`,
           available_count: accountIds.filter((id) => !input.exclude_ids.includes(id)).length,
+          scope_key: "model-a",
         };
         return account;
       }),
@@ -639,7 +640,7 @@ describe("ClaudeEngineAdapter options parity", () => {
         agentSessionId: "account-session",
         inputUuid: "p5-turn",
         prompt: "original user input",
-        model: "claude-fable-4",
+        model: "model-a",
         claudeAccountPoolTarget: true,
       })) frames.push(frame);
     } catch (error) {
@@ -654,7 +655,7 @@ describe("ClaudeEngineAdapter options parity", () => {
       [], ["account-a"], ["account-a", "account-b"], ["account-a", "account-b", "account-c"],
     ]);
     expect(accountTurnPort.reject.mock.calls.map(([input]) => [input.account_id, input.scope]))
-      .toEqual([["account-a", "all"], ["account-b", "fable"], ["account-c", "fable"]]);
+      .toEqual([["account-a", "all"], ["account-b", "model-a"], ["account-c", "model-a"]]);
     expect(accountTurnPort.reject.mock.calls.map(([input]) => input.resets_at)).toEqual(resetTimes);
     expect(attempts.map((attempt) => attempt.prompt)).toEqual([
       "original user input",
@@ -669,7 +670,7 @@ describe("ClaudeEngineAdapter options parity", () => {
     ]);
     expect(state.write.mock.calls.filter(([next]) => next.continuation_sent)).toHaveLength(2);
     expect(finalClientEvents[0]).toMatchObject({
-      rateLimitType: "fable_weekly",
+      rateLimitType: "seven_day_scoped",
       resetsAt: earliestAvailableAt,
     });
     expect(accountTurnPort.release).toHaveBeenCalledOnce();

@@ -1,3 +1,10 @@
+import {
+  mostUsedScopedWindow,
+  scopeAppliesToModel,
+  scopedKeysForModel,
+  scopedWindowsOf,
+} from "@soulstream/wire-schema/claude-account-usage";
+
 import type { ModelPresetAvailability } from "./model_preset_availability.js";
 import type { ProviderLimitRejection } from "../usage/provider_limit_rejection.js";
 import type {
@@ -13,7 +20,7 @@ type AvailabilityBase = Pick<
 
 export type PoolAccountRejection = {
   readonly accountId: string;
-  readonly scope: "all" | "fable";
+  readonly scope: string;
   readonly rejection: Pick<ProviderLimitRejection, "rejectedUntil" | "rateLimitType">;
 };
 
@@ -36,9 +43,48 @@ export type ModelPresetAccountPool = {
   readonly accounts: readonly ModelPresetPoolAccount[];
 };
 
+/** 프리셋 모델에 걸리는 모델 범위 창 key와, 차단·거부 scope의 적용 여부. */
+export type PresetPoolScope = {
+  readonly keys: readonly string[];
+  readonly applies: (scope: string) => boolean;
+};
+
+export function presetPoolScope(
+  model: string | undefined,
+  accounts: readonly UsageSummaryClaudeAccount[],
+  scopedPools: Readonly<Record<string, unknown>> | undefined,
+): PresetPoolScope {
+  const windows = accounts.flatMap((account) => scopedWindows(account));
+  const applies = (scope: string) => scopeAppliesToModel(scope, model, windows);
+  const recordedKeys = [
+    ...Object.keys(scopedPools ?? {}),
+    ...accounts.flatMap((account) => account.blocked?.scope ?? []),
+  ].filter((key) => key !== "all" && applies(key));
+  return {
+    keys: [...new Set([...scopedKeysForModel(windows, model), ...recordedKeys])],
+    applies,
+  };
+}
+
+function scopedWindows(account: UsageSummaryClaudeAccount) {
+  return scopedWindowsOf(account.usage as Parameters<typeof scopedWindowsOf>[0]);
+}
+
+/** 맞는 창이 여럿이면 가용 계정이 가장 적은 풀, 없으면 공통 풀. */
+export function presetPool(
+  provider: {
+    readonly pool?: UsageSummaryClaudeAccountPool | null;
+    readonly scoped_pools?: Readonly<Record<string, UsageSummaryClaudeAccountPool>>;
+  },
+  scope: PresetPoolScope,
+): UsageSummaryClaudeAccountPool | null | undefined {
+  const scoped = scope.keys.flatMap((key) => provider.scoped_pools?.[key] ?? []);
+  return scoped.sort((left, right) => left.available_count - right.available_count)[0] ?? provider.pool;
+}
+
 export function resolveClaudePoolAvailability(
   base: AvailabilityBase,
-  fablePreset: boolean,
+  scope: PresetPoolScope,
   stale: boolean,
   accounts: readonly UsageSummaryClaudeAccount[],
   pool: UsageSummaryClaudeAccountPool | null | undefined,
@@ -62,7 +108,7 @@ export function resolveClaudePoolAvailability(
   const memoryBlocks = candidates.map((account) => ({
     blocks: rejections.filter((item) =>
       item.accountId === account.id
-      && (item.scope === "all" || fablePreset)
+      && scope.applies(item.scope)
       && isLiveRejection(item.rejection, now),
     ),
   }));
@@ -111,21 +157,27 @@ export function buildAccountPool(
   accounts: readonly ClaudePoolAvailabilityAccount[],
   pool: UsageSummaryClaudeAccountPool | null | undefined,
   rejections: readonly PoolAccountRejection[],
-  fablePreset: boolean,
+  scope: PresetPoolScope,
   now: Date,
 ): ModelPresetAccountPool {
   return {
     available_count: pool === null || pool === undefined ? null : pool.available_count,
     total_count: pool === null || pool === undefined ? accounts.length : pool.total_count,
     accounts: accounts.map((account) => {
-      const usage = usageWindow(fablePreset ? account.usage.fable_weekly : account.usage.seven_day);
+      const usage = usageWindow(scope.keys.length === 0
+        ? account.usage.seven_day
+        : mostUsedScopedWindow({
+          five_hour: null,
+          seven_day: null,
+          scoped: scopedWindows(account).filter((window) => scope.keys.includes(window.key)),
+        }));
       const block = account.blocked !== null
-        && (account.blocked.scope === "all" || fablePreset)
+        && scope.applies(account.blocked.scope)
         ? account.blocked
         : null;
       const liveRejections = rejections.filter((item) =>
         item.accountId === account.id
-        && (item.scope === "all" || fablePreset)
+        && scope.applies(item.scope)
         && isLiveRejection(item.rejection, now),
       );
       const ends = [

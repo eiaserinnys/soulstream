@@ -4,12 +4,13 @@ import { getAppLanguage, getAppLocale, translate } from '../../i18n/appI18n';
 import { useMemo, useState } from 'react';
 import { Text, View, type LayoutChangeEvent } from 'react-native';
 import {
-  FABLE_QUOTA_LABEL,
   providerQuotaSlots,
   sevenDayElapsedFraction,
   type ProviderQuotaSlotKind,
   type UsageSummaryProvider,
 } from '../../../../packages/soul-ui/src/lib/usage-summary';
+import type { ClaudeAccount } from '../../../../packages/wire-schema/generated/typescript/index';
+import { mostUsedScopedWindow } from '../../../../packages/wire-schema/src/claude_account_usage';
 import { useDeviceType, useTokens } from '../../theme';
 import { makeClaudePoolStyles } from './claudeAccountPoolStyles';
 
@@ -70,13 +71,23 @@ export function quotaResetLabel(
 
 export function providerQuotaCells(provider: UsageSummaryProvider | null): (QuotaGridCell | null)[] {
   return providerQuotaSlots(provider).map(slot => slot === null ? null : {
-    label: slot.kind === 'fable' ? FABLE_QUOTA_LABEL : translate(`accounts:quota.${slot.kind}`),
+    label: slot.label ?? translate(`accounts:quota.${slot.kind}`),
     usedPercent: slot.usedPercent,
     resetAt: slot.resetAt,
     short: slot.kind === 'short',
     kind: slot.kind,
     sevenDay: slot.sevenDay,
   });
+}
+
+export function accountQuotaCells(account: ClaudeAccount): (QuotaGridCell | null)[] {
+  const { five_hour: short, seven_day: weekly } = account.usage;
+  const scoped = mostUsedScopedWindow(account.usage);
+  return [
+    short ? { label: translate('accounts:quota.short'), usedPercent: short.used_percent, resetAt: short.resets_at, short: true, kind: 'short', sevenDay: false } : null,
+    weekly ? { label: translate('accounts:quota.weekly'), usedPercent: weekly.used_percent, resetAt: weekly.resets_at, short: false, kind: 'weekly', sevenDay: true } : null,
+    scoped ? { label: scoped.label, usedPercent: scoped.used_percent, resetAt: scoped.resets_at, short: false, kind: 'scoped', sevenDay: true } : null,
+  ];
 }
 
 // 창 768(격자 454)은 이름표와 값을 한 줄에 다 담고, 704(격자 390)부터 이름표가 잘린다.

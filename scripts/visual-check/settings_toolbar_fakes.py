@@ -204,13 +204,13 @@ class Fake:
         if path == "/api/config/settings":
             return route.fulfill(json={"categories": []})
         if path.endswith("/claude-auth/accounts"):
-            return route.fulfill(json={"mode": "legacy", "accounts": [], "pool": None, "fable_pool": None})
+            return route.fulfill(json={"mode": "legacy", "accounts": [], "pool": None, "scoped_pools": {}})
         if path.endswith("/claude-auth/status"):
             return route.fulfill(json={"has_token": True})
         if path.endswith("/claude-auth/profile"):
             return route.fulfill(json={"account": {"email": "qa@example.test", "display_name": "QA", "has_claude_max": True}})
         if path.startswith("/api/claude-auth/central"):
-            return route.fulfill(json={"mode": "pool", "accounts": [], "pool": None, "fable_pool": None, "default_receive": True, "nodes": {}, "effective": []})
+            return route.fulfill(json={"mode": "pool", "accounts": [], "pool": None, "scoped_pools": {}, "default_receive": True, "nodes": {}, "effective": []})
         if path == "/api/admin/settings/antigravity-backend":
             return self.antigravity_backend(route, method, request)
         if path == "/cogito/briefs":

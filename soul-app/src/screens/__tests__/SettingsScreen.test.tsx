@@ -66,7 +66,7 @@ beforeEach(() => {
     mode: 'legacy',
     accounts: [],
     pool: null,
-    fable_pool: null,
+    scoped_pools: {},
   });
   mockApi.getClaudeAuthStatus.mockResolvedValue({ has_token: false });
   mockApi.getClaudeProfile.mockResolvedValue(null);

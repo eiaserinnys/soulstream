@@ -1041,7 +1041,7 @@ describe("ClaudeSdkClient persistent runtime", () => {
     }]);
     vi.spyOn(accounts.usageCollector, "getCachedObservation").mockReturnValue({
       auth_state: "idle", stale: false, observed_at: null, lastPolledAtMs: 0,
-      usage: { five_hour: null, seven_day: null, fable_weekly: null },
+      usage: { five_hour: null, seven_day: null, scoped: [] },
     });
     vi.spyOn(accounts.usageCollector, "collectAll").mockResolvedValue(new Map());
     const harnesses = [makeHarness(), makeHarness()];

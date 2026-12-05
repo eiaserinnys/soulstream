@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { sevenDayElapsedFraction, type ProviderQuotaSlot } from "@seosoyoung/soul-ui";
 
-export type QuotaWindow = Omit<ProviderQuotaSlot, "label">;
+export type QuotaWindow = ProviderQuotaSlot;
 const SEVEN_DAYS_MS = 7 * 86_400_000;
 
 function clockText(date: Date, locale: string | undefined): string {
@@ -62,7 +62,7 @@ function ProviderQuotaCell({ slot }: { slot: QuotaWindow }) {
   </div>;
   return <div className="c724-quota-cell">
     <div className="c724-quota-label-row">
-      <span className="c724-quota-name">{slot.kind === "fable" ? "Fable" : t(`accounts.quota.${slot.kind}`)}</span>
+      <span className="c724-quota-name">{slot.label ?? t(`accounts.quota.${slot.kind}`)}</span>
       <span data-v3-selectable-content="true" className="c724-quota-pct">{percent.format(Math.round(slot.usedPercent) / 100)}</span>
       <span data-v3-selectable-content="true" className="c724-quota-reset">{formatQuotaResetLabel(slot.resetAt, slot.usedPercent, slot.kind, t, locale)}</span>
     </div>

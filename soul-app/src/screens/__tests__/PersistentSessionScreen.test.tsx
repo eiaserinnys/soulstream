@@ -431,7 +431,7 @@ test.each([
     node: { nodeId: 'node-a', fetchedAt: '2026-10-13T08:00:00Z' } as any,
     gauges: [
       { id: 'claude', label: 'Claude', remainingPercent: 73, resetAt: 1_900_000_000 },
-      { id: 'fable', label: 'Fable', remainingPercent: 41, resetAt: 1_900_000_000 },
+      { id: 'scoped', label: 'Fable', remainingPercent: 41, resetAt: 1_900_000_000 },
       { id: 'codex', label: 'Codex', remainingPercent: 28, resetAt: 1_900_000_000 },
     ],
     loading: false, loadState: 'ready', evaluatedAtMs: 1_800_000_000_000, retry: jest.fn(),

@@ -52,7 +52,7 @@ const agentNode = (nodeId: string, providers: { codex: UsageSummaryProvider; ant
 });
 const claudeLegacyRequest: typeof fetch = async (input) => {
   const path = String(input);
-  if (path.endsWith("/claude-auth/accounts")) return Response.json({ mode: "legacy", accounts: [], pool: null, fable_pool: null });
+  if (path.endsWith("/claude-auth/accounts")) return Response.json({ mode: "legacy", accounts: [], pool: null, scoped_pools: {} });
   if (path.endsWith("/claude-auth/profile")) return Response.json({ account: { email: "sample@example.invalid", display_name: "검수 계정", has_claude_max: true } });
   return Response.json({ has_token: true });
 };

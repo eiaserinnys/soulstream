@@ -10,7 +10,7 @@ import { ProviderQuotaGrid, ProviderQuotaSkeleton, formatQuotaResetLabel as quot
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function slot(kind: ProviderQuotaSlot["kind"], usedPercent: number, resetAt: number | null = null): ProviderQuotaSlot {
-  return { kind, usedPercent, resetAt, sevenDay: kind === "weekly" || kind === "fable" };
+  return { kind, usedPercent, resetAt, sevenDay: kind === "weekly" || kind === "scoped", ...(kind === "scoped" ? { label: "Fable" } : {}) };
 }
 
 const releaseTime = (epochSeconds: number) => new Intl.DateTimeFormat("ko-KR", {
@@ -105,7 +105,7 @@ describe("ProviderQuotaGrid", () => {
     const nowSeconds = Math.floor(Date.now() / 1000);
     await mount([
       slot("weekly", 35, null),
-      slot("fable", 46, nowSeconds - 60),
+      slot("scoped", 46, nowSeconds - 60),
       null,
     ]);
 

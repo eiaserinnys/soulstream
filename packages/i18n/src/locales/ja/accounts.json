@@ -129,7 +129,7 @@
   },
   "quota": {
     "unknownReset": "時刻未定",
-    "modelReset": "Fableの制限解除（{{value}}）",
+    "modelReset": "{{label}}の制限解除（{{value}}）",
     "resets": "制限解除（{{value}}）",
     "resetAt": "{{time}}解除",
     "short": "5時間",

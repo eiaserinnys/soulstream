@@ -92,6 +92,7 @@
 !/packages/wire-schema/src/card_dependency_display.ts
 !/packages/wire-schema/src/card_questions.ts
 !/packages/wire-schema/src/catalog.ts
+!/packages/wire-schema/src/claude_account_usage.ts
 !/packages/wire-schema/src/card_colors.ts
 !/packages/wire-schema/src/card_status_labels.ts
 !/packages/wire-schema/src/conversation_visibility.ts

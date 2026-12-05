@@ -44,7 +44,7 @@ beforeEach(() => {
   api.listNodes.mockReset();
   api.getClaudeAuthStatus.mockReset().mockResolvedValue({ has_token: false });
   api.getClaudeProfile.mockReset().mockResolvedValue(null);
-  api.getClaudeAuthAccounts.mockReset().mockResolvedValue({ mode: 'legacy', accounts: [], pool: null, fable_pool: null });
+  api.getClaudeAuthAccounts.mockReset().mockResolvedValue({ mode: 'legacy', accounts: [], pool: null, scoped_pools: {} });
   api.getProviderUsage.mockReset();
   api.getUsageSummary.mockReset().mockResolvedValue({ generatedAt: '2026-11-07T05:00:00.000Z', collectedAt: null, nodes: [] });
   api.refreshUsageSummary.mockReset().mockResolvedValue({ generatedAt: '2026-11-07T05:00:00.000Z', collectedAt: null, nodes: [] });

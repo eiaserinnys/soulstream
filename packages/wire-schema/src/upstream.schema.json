@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://soulstream.eiaserinnys.me/schemas/upstream.json",
   "title": "Soulstream Upstream Protocol",
-  "description": "노드 ↔ 오케스트레이터 WebSocket 메시지 정본. 226개 $defs (top-level wire 114 + supporting/SSE 112). 출처: soul-server-ts/src/upstream/* · packages/wire-schema generated SSE types.",
+  "description": "노드 ↔ 오케스트레이터 WebSocket 메시지 정본. 227개 $defs (top-level wire 114 + supporting/SSE 113). 출처: soul-server-ts/src/upstream/* · packages/wire-schema generated SSE types.",
   "x-soulstream-control-command-types": [
     "health_check",
     "create_session",
@@ -2808,9 +2808,21 @@
         }
       }
     },
+    "ClaudeAccountScopedWindow": {
+      "type": "object",
+      "description": "모델 범위 주간 창. key는 공급사 model id(없으면 display_name)를 소문자로 URI 인코딩한 값, label은 공급사 표시값.",
+      "required": ["key", "label", "used_percent", "resets_at"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "used_percent": { "type": "number", "minimum": 0, "maximum": 100 },
+        "resets_at": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
     "ClaudeAccountUsage": {
       "type": "object",
-      "required": ["five_hour", "seven_day", "fable_weekly"],
+      "required": ["five_hour", "seven_day"],
       "additionalProperties": false,
       "properties": {
         "five_hour": {
@@ -2825,11 +2837,9 @@
             { "type": "null" }
           ]
         },
-        "fable_weekly": {
-          "anyOf": [
-            { "$ref": "#/$defs/ClaudeAccountUsageWindow" },
-            { "type": "null" }
-          ]
+        "scoped": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ClaudeAccountScopedWindow" }
         }
       }
     },
@@ -2839,7 +2849,7 @@
       "additionalProperties": false,
       "properties": {
         "until": { "type": ["string", "null"], "format": "date-time" },
-        "scope": { "type": "string", "enum": ["all", "fable"] }
+        "scope": { "type": "string", "minLength": 1, "description": "all 또는 모델 범위 창 key." }
       }
     },
     "ClaudeAccount": {
@@ -2906,7 +2916,7 @@
     },
     "ClaudeAccountList": {
       "type": "object",
-      "required": ["mode", "accounts", "pool", "fable_pool"],
+      "required": ["mode", "accounts", "pool"],
       "additionalProperties": false,
       "properties": {
         "mode": { "type": "string", "enum": ["legacy", "pool"] },
@@ -2917,11 +2927,10 @@
             { "type": "null" }
           ]
         },
-        "fable_pool": {
-          "anyOf": [
-            { "$ref": "#/$defs/ClaudeAccountPool" },
-            { "type": "null" }
-          ]
+        "scoped_pools": {
+          "type": "object",
+          "description": "모델 범위 창 key별 풀 요약.",
+          "additionalProperties": { "$ref": "#/$defs/ClaudeAccountPool" }
         }
       }
     },

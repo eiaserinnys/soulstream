@@ -24,7 +24,7 @@ function accountList(): ClaudeCentralAccountList {
       enabled: true,
       priority: 0,
       auth_state: "ok",
-      usage: { five_hour: null, seven_day: null, fable_weekly: null },
+      usage: { five_hour: null, seven_day: null, scoped: [] },
       observed_at: null,
       blocked: null,
       active_sessions: 0,
@@ -36,7 +36,7 @@ function accountList(): ClaudeCentralAccountList {
       best_weekly_resets_at: null,
       earliest_available_at: null,
     },
-    fable_pool: null,
+    scoped_pools: {},
   };
 }
 

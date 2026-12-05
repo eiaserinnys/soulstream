@@ -62,7 +62,7 @@
     "couldntCancelSignInTryAgain": "Couldn’t cancel sign-in. Try again.",
     "addClaudeAccount": "Add Claude account",
     "priority": "Priority",
-    "fableResetsValue1": "Fable resets {{value1}}",
+    "scopedResetsValue1": "{{label}} resets {{value1}}",
     "resetsValue1": "Resets {{value1}}",
     "value1Usage": "{{value1}} usage",
     "cancelDeletion": "Cancel deletion",

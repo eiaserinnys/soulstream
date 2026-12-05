@@ -1,7 +1,7 @@
 /* AUTO-GENERATED — do not edit. Run packages/wire-schema/scripts/generate.sh */
 
 /**
- * 노드 ↔ 오케스트레이터 WebSocket 메시지 정본. 226개 $defs (top-level wire 114 + supporting/SSE 112). 출처: soul-server-ts/src/upstream/* · packages/wire-schema generated SSE types.
+ * 노드 ↔ 오케스트레이터 WebSocket 메시지 정본. 227개 $defs (top-level wire 114 + supporting/SSE 113). 출처: soul-server-ts/src/upstream/* · packages/wire-schema generated SSE types.
  */
 export type SoulstreamUpstreamProtocol =
   | NodeRegister
@@ -3237,7 +3237,12 @@ export interface ClaudeAccountList {
   mode: "legacy" | "pool";
   accounts: ClaudeAccount[];
   pool: ClaudeAccountPool | null;
-  fable_pool: ClaudeAccountPool | null;
+  /**
+   * 모델 범위 창 key별 풀 요약.
+   */
+  scoped_pools?: {
+    [k: string]: ClaudeAccountPool;
+  };
 }
 /**
  * 비밀값을 포함하지 않는 Claude 계정 메타데이터.
@@ -3268,7 +3273,7 @@ export interface ClaudeAccount {
 export interface ClaudeAccountUsage {
   five_hour: ClaudeAccountUsageWindow | null;
   seven_day: ClaudeAccountUsageWindow | null;
-  fable_weekly: ClaudeAccountUsageWindow | null;
+  scoped?: ClaudeAccountScopedWindow[];
 }
 /**
  * Claude 계정 사용 창. 시각은 UTC ISO 8601.
@@ -3280,9 +3285,21 @@ export interface ClaudeAccountUsageWindow {
    */
   resets_at: string | null;
 }
+/**
+ * 모델 범위 주간 창. key는 공급사 model id(없으면 display_name)를 소문자로 URI 인코딩한 값, label은 공급사 표시값.
+ */
+export interface ClaudeAccountScopedWindow {
+  key: string;
+  label: string;
+  used_percent: number;
+  resets_at: string | null;
+}
 export interface ClaudeAccountBlocked {
   until: string | null;
-  scope: "all" | "fable";
+  /**
+   * all 또는 모델 범위 창 key.
+   */
+  scope: string;
 }
 export interface ClaudeAccountPool {
   available_count: number;

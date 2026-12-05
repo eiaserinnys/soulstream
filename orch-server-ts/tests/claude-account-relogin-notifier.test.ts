@@ -18,7 +18,7 @@ function snapshot(
     enabled: options.enabled ?? true,
     priority: null,
     auth_state: state,
-    usage: { five_hour: null, seven_day: null, fable_weekly: null },
+    usage: { five_hour: null, seven_day: null, scoped: [] },
     observed_at: null,
     blocked: null,
     active_sessions: 0,

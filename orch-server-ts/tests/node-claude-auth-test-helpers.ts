@@ -268,7 +268,7 @@ function defaultAckFor(message: Record<string, unknown>): Record<string, unknown
 }
 
 function accountList() {
-  return { mode: "pool", accounts: [], pool: null, fable_pool: null };
+  return { mode: "pool", accounts: [], pool: null, scoped_pools: {} };
 }
 
 function loginFlow(state: "done" | "url_ready") {

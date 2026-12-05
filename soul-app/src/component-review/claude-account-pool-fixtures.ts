@@ -17,7 +17,7 @@ export const claudePoolReviewList: ClaudeAccountList = {
       auth_state: 'ok', source: 'local', usage: {
         five_hour: { used_percent: 24, resets_at: reviewResetSoon },
         seven_day: { used_percent: 72, resets_at: reviewResetHalf },
-        fable_weekly: { used_percent: 20, resets_at: reviewResetSixty },
+        scoped: [{ key: "model-a", label: "Model A", used_percent: 20, resets_at: reviewResetSixty }],
       }, observed_at: '2026-10-28T09:10:00.000Z', blocked: null, active_sessions: 2,
     },
     {
@@ -25,23 +25,23 @@ export const claudePoolReviewList: ClaudeAccountList = {
       auth_state: 'ok', source: 'local', usage: {
         five_hour: { used_percent: 100, resets_at: reviewResetSoon },
         seven_day: { used_percent: 48, resets_at: reviewResetHalf },
-        fable_weekly: { used_percent: 46, resets_at: null },
+        scoped: [{ key: "model-a", label: "Model A", used_percent: 46, resets_at: null }],
       }, observed_at: '2026-10-28T09:08:00.000Z',
       blocked: { until: reviewResetSoon, scope: 'all' }, active_sessions: 0,
     },
     {
       id: 'review-three', email: 'reserve@example.invalid', plan: 'Pro', enabled: true, priority: 3,
-      auth_state: 'idle', source: 'local', usage: { five_hour: null, seven_day: null, fable_weekly: null },
+      auth_state: 'idle', source: 'local', usage: { five_hour: null, seven_day: null, scoped: [] },
       observed_at: '2026-10-27T23:10:00.000Z', blocked: null, active_sessions: 0,
     },
     {
       id: 'review-old', email: 'expired@example.invalid', plan: 'Pro', enabled: false, priority: null,
-      auth_state: 'needs_relogin', source: 'local', usage: { five_hour: null, seven_day: null, fable_weekly: null },
+      auth_state: 'needs_relogin', source: 'local', usage: { five_hour: null, seven_day: null, scoped: [] },
       observed_at: '2026-10-26T23:10:00.000Z', blocked: null, active_sessions: 0,
     },
   ],
   pool: { available_count: 2, total_count: 3, best_weekly_remaining_percent: 87, best_weekly_resets_at: '2026-10-30T12:00:00.000Z', earliest_available_at: '2026-10-28T14:30:00.000Z' },
-  fable_pool: { available_count: 2, total_count: 3, best_weekly_remaining_percent: 82, best_weekly_resets_at: '2026-10-30T12:00:00.000Z', earliest_available_at: '2026-10-28T14:30:00.000Z' },
+  scoped_pools: { "model-a": { available_count: 2, total_count: 3, best_weekly_remaining_percent: 82, best_weekly_resets_at: '2026-10-30T12:00:00.000Z', earliest_available_at: '2026-10-28T14:30:00.000Z' } },
 };
 
 // Provider panel capture uses the three accounts the design calls out: a normal
@@ -51,7 +51,7 @@ export const providerPanelClaudeReviewList: ClaudeAccountList = {
   ...claudePoolReviewList,
   accounts: claudePoolReviewList.accounts.filter(account => account.id !== 'review-old'),
   pool: { ...claudePoolReviewList.pool!, available_count: 2, total_count: 3 },
-  fable_pool: { ...claudePoolReviewList.fable_pool!, available_count: 2, total_count: 3 },
+  scoped_pools: { "model-a": { ...claudePoolReviewList.scoped_pools!["model-a"]!, available_count: 2, total_count: 3 } },
 };
 
 const centralReviewAccounts: ClaudeAccount[] = [
@@ -62,7 +62,7 @@ const centralReviewAccounts: ClaudeAccount[] = [
     usage: {
       five_hour: { used_percent: 18, resets_at: reviewResetSoon },
       seven_day: { used_percent: 64, resets_at: reviewResetHalf },
-      fable_weekly: { used_percent: 26, resets_at: reviewResetSixty },
+      scoped: [{ key: "model-a", label: "Model A", used_percent: 26, resets_at: reviewResetSixty }],
     },
     observed_at: '2026-10-28T09:10:00.000Z', blocked: null, active_sessions: 0,
   },
@@ -73,7 +73,7 @@ const centralReviewAccounts: ClaudeAccount[] = [
     usage: {
       five_hour: { used_percent: 100, resets_at: reviewResetSoon },
       seven_day: { used_percent: 48, resets_at: reviewResetHalf },
-      fable_weekly: { used_percent: 46, resets_at: reviewResetSixty },
+      scoped: [{ key: "model-a", label: "Model A", used_percent: 46, resets_at: reviewResetSixty }],
     },
     observed_at: '2026-10-28T09:08:00.000Z', blocked: null, active_sessions: 0,
   },
@@ -81,7 +81,7 @@ const centralReviewAccounts: ClaudeAccount[] = [
     id: 'c47a0d19-6b3e-4a82-8f3d-1e9b2c0a7d03',
     email: 'central-reserve@example.invalid',
     plan: 'Pro', enabled: true, priority: 3, auth_state: 'needs_relogin', source: 'central',
-    usage: { five_hour: null, seven_day: null, fable_weekly: null },
+    usage: { five_hour: null, seven_day: null, scoped: [] },
     observed_at: null, blocked: null, active_sessions: 0,
   },
 ];
@@ -97,7 +97,7 @@ function centralReviewList(accounts: ClaudeAccount[], available = accounts.filte
       best_weekly_resets_at: accounts.length ? reviewResetHalf : null,
       earliest_available_at: null,
     },
-    fable_pool: null,
+    scoped_pools: {},
   };
 }
 
@@ -121,7 +121,7 @@ function receiveSettingsState(state: string | null | undefined): boolean | null 
 export function createClaudePoolReviewApi(state?: string | null): NodeProviderSectionsApi {
   const legacy = state === 'legacy' || state === 'legacy-stale';
   let current: ClaudeAccountList = legacy
-    ? { mode: 'legacy', accounts: [], pool: null, fable_pool: null }
+    ? { mode: 'legacy', accounts: [], pool: null, scoped_pools: {} }
     : providerPanelClaudeReviewList;
   let flow: ClaudeAuthLoginFlow | null = null;
   return {
@@ -248,6 +248,6 @@ export function allBlockedReviewAccountList(): ClaudeAccountList {
     ...claudePoolReviewList,
     accounts,
     pool: { ...claudePoolReviewList.pool!, available_count: 0 },
-    fable_pool: { ...claudePoolReviewList.fable_pool!, available_count: 0 },
+    scoped_pools: { "model-a": { ...claudePoolReviewList.scoped_pools!["model-a"]!, available_count: 0 } },
   };
 }

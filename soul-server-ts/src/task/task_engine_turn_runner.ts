@@ -27,7 +27,7 @@ import {
   resolveOpenCodeMcpToolAllowlist,
 } from "./task_model_preset.js";
 import { resolveTurnReasoningEffort } from "./session_effort_storage.js";
-import { isClaudeAccountPoolTarget, usageProviderForExecution } from "./usage_provider.js";
+import { claudeAccountPoolParams, isClaudeAccountPoolTarget, usageProviderForExecution } from "./usage_provider.js";
 
 export interface TaskEngineTurnInput {
   prompt: string;
@@ -222,7 +222,7 @@ export class TaskEngineTurnRunner {
       ...(this.deps.scheduleToolHandler !== undefined
         ? { scheduleToolUseEnabled: true }
         : {}),
-      ...(policy.claudeAccountPoolTarget ? { claudeAccountPoolTarget: true } : {}),
+      ...claudeAccountPoolParams(policy.claudeAccountPoolTarget, task.modelPreset, this.deps.modelCatalog?.snapshot()),
     };
   }
 
@@ -315,7 +315,7 @@ export class TaskEngineTurnRunner {
       ...(this.deps.scheduleToolHandler !== undefined
         ? { scheduleToolUseEnabled: true }
         : {}),
-      ...(claudeAccountPoolTarget ? { claudeAccountPoolTarget: true } : {}),
+      ...claudeAccountPoolParams(claudeAccountPoolTarget, task.modelPreset, this.deps.modelCatalog?.snapshot()),
     };
     const usageSnapshot: UsageSnapshotV1 = {
       schema_version: 1,

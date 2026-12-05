@@ -37,7 +37,7 @@ function provider(
 const claudeQuotas = [
   quota('claude:5h', '5시간', '5h', 76, nowSeconds + 3 * 60 * 60),
   quota('claude:7d', '7일', '7d', 87, nowSeconds + 4 * 24 * 60 * 60),
-  quota('claude:weekly_scoped:fable', 'Fable', '7d', 82, nowSeconds + 4 * 24 * 60 * 60, 'Fable'),
+  quota('claude:weekly_scoped:model-a', 'Model A', '7d', 82, nowSeconds + 4 * 24 * 60 * 60, 'Model A'),
 ];
 
 const opencodeGoQuotas = [

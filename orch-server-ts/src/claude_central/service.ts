@@ -26,6 +26,7 @@ import type {
 import { ClaudeCentralUsageService } from "./usage_service.js";
 import {
   computeCentralPoolSummary,
+  computeCentralScopedPools,
   emptyCentralUsage,
   parseCentralUsagePayload,
 } from "./usage_projection.js";
@@ -152,7 +153,7 @@ export class ClaudeCentralService {
       mode: "pool",
       accounts,
       pool: computeCentralPoolSummary(summaryAccounts, "all", nowMs),
-      fable_pool: computeCentralPoolSummary(summaryAccounts, "fable", nowMs),
+      scoped_pools: computeCentralScopedPools(summaryAccounts, nowMs),
     };
   }
 
