@@ -20,7 +20,7 @@ import {
 } from '../lib/attachment-view';
 import { attachmentPdfViewerUri, releaseTemporaryAttachmentFile } from '../lib/attachment-pdf';
 import { captureAuthScope } from '../lib/auth-scope';
-import { buildCustomViewBindings, renderDocumentHtml } from '../lib/custom-view-renderer';
+import { buildCustomViewBindings, escapeHtml, renderDocumentHtml } from '../lib/custom-view-renderer';
 import { LIGHT_COLORS } from '../theme/colors';
 import { createSessionVisualRoles, useTokens } from '../theme';
 import { GlassButton } from './GlassSurface';
@@ -300,9 +300,15 @@ function AttachmentPreviewContent({ item, textContent }: { item: AttachmentView;
       }
       return <WebView
         testID={current.mediaKind === 'video' ? 'attachment-preview-video' : 'attachment-preview-audio'}
-        source={{ uri: current.uri }}
+        source={{
+          html: buildMediaPreviewHtml(current.mediaKind, current.uri, current.mimeType, item.name),
+          baseUrl: current.uri.startsWith('file:')
+            ? current.uri.slice(0, current.uri.lastIndexOf('/') + 1)
+            : `${new URL(current.uri).origin}/`,
+        }}
         originWhitelist={['*']}
         javaScriptEnabled={false}
+        allowFileAccess
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction={false}
         scrollEnabled={false}
@@ -397,4 +403,21 @@ function readFailureState(error: unknown): PreviewState {
 function fileExtension(name: string): string {
   const extension = name.split('.').pop() ?? '';
   return extension && extension !== name ? extension.toUpperCase() : '';
+}
+
+function buildMediaPreviewHtml(
+  mediaKind: AttachmentMediaKind,
+  uri: string,
+  mimeType: string | null,
+  name: string,
+): string {
+  const tag = mediaKind === 'video' ? 'video' : 'audio';
+  const source = escapeHtml(uri);
+  const label = escapeHtml(name);
+  const mediaType = escapeHtml(mimeType ?? '');
+  const inlinePlayback = mediaKind === 'video' ? ' playsinline' : '';
+  const sizeStyle = mediaKind === 'video'
+    ? 'width:100%;height:100%;max-width:100%;object-fit:contain;'
+    : 'width:100%;max-width:420px;max-height:100%;';
+  return `<!doctype html><html lang="ko"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{width:100%;height:100%;margin:0;background:transparent;overflow:hidden}body{display:flex;align-items:center;justify-content:center}${tag}{${sizeStyle}}</style></head><body><${tag} controls${inlinePlayback} preload="metadata" src="${source}" aria-label="${label}" data-mime-type="${mediaType}"></${tag}></body></html>`;
 }
