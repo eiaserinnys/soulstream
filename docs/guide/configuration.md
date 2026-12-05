@@ -148,44 +148,25 @@ agents:
 - `allowed_tools`, `disallowed_tools`, and `claude_permission_mode` can also be set on the central agent profile (`update_central_agent_profile`). During the transition each field is decided on its own: a central value (an empty list included) overrides `agents.yaml`, and a central `null` keeps the node's `agents.yaml` value. A new session retries fetching the central profile for up to 30 seconds through local MCP or 15 seconds through an orchestrator command. If the profile remains unavailable, creation fails with the retryable `AGENT_PROFILE_UNAVAILABLE` error.
 - For Claude sessions, the runner always adds `Monitor` to `disallowed_tools` to block this background task entry point.
 
-### Profiles created by the Linux installer
+### Default agents created by the installers
 
-The installer writes `config/agents.yaml` with these profiles, in this order (a file you edited is kept; see [Files the Linux installer manages](#files-the-linux-installer-manages)). "First backend" is the first value of `--backends`; its preset comes from the corresponding entry in the catalog's `install_defaults.backends`.
+The Linux and Windows installers do not write `config/agents.yaml`. Once the services are up, they create one central agent profile per selected backend with `PUT /api/agent-profiles/<backend>-default`:
 
-| Profile | Backend and preset | Other settings |
-|---|---|---|
-| `seosoyoung` (서소영) | first backend | `mcp_profile: default`, `claude_auto_memory_enabled: false`, a short `disallowed_tools` list, `portrait_path` under `install/assets/portraits/` |
-| `seosoyoung-pas` (서소영 (PAS)) | first backend | `mcp_profile: pas`, `context_scope: minimal`, `claude_auto_memory_enabled: false`, the PAS `disallowed_tools` list, its own portrait; set as the orchestrator's `DEFAULT_PAS_AGENT_ID` |
-| `card-orchestrator` (카드 오케스트레이터) | `claude`, with the preset from the catalog's `install_defaults.profiles.card-orchestrator`; only when `claude` is selected | `context_scope: minimal`; card orchestration itself stays disabled until it is turned on in the dashboard |
-| `card-lead` (서한설 (카드 담당)) | `claude`, with the preset from the catalog's `install_defaults.backends.claude`; only when `claude` is selected | the card lead; `workspace_dir` is its own folder, `.local/agent-workspaces/card-lead` under the Soulstream checkout; `allowed_tools` and `disallowed_tools` lists, `claude_permission_mode: dontAsk`, `context_scope: minimal`, `claude_auto_memory_enabled: false`, `mcp_profile: default`, its own portrait |
-| `researcher` (유리 (조사원)), `builder` (흑요 (구현원)), `delivery` (진주 (배달원)) | first backend | delegation profiles; `mcp_profile: default`, `claude_auto_memory_enabled: false`, a short `disallowed_tools` list, a portrait each |
-| `<backend>-default` (Claude, Codex, Antigravity) | each selected backend in `--backends` order | `mcp_profile: default` |
+- `name`: Claude, Codex, or Antigravity; `backend`: the selected backend; `mcp_profile: default`; no `default_preset`.
+- `node_bindings`: node `local` with the installation workspace as `workspace_dir`.
+- `atom_contexts` from the nodes loaded with the default instructions: common rules (5), common extra rules (index), coding rules (5), coding extra rules (0), and the Claude rules (5) for `claude` or the Codex rules (5) for `codex`; `antigravity` has none. A node missing from the seed map is left out.
 
-`card-lead`, `researcher`, `builder`, and `delivery` are written only when the loaded instructions include the shared delegation rules and the profile's own rules. Installations seeded before those existed do not get them.
-
-Each profile receives `atom_contexts` from the nodes loaded with the default instructions (depth in parentheses; "index" entries use `mode: index` with depth 1):
-
-| Profile | `atom_contexts` |
-|---|---|
-| `seosoyoung` | common rules (5), common extra rules (index), backend rules (5), 서소영 rules (5), 서소영 skills (1) |
-| `seosoyoung-pas` | common rules (5), backend rules (5), 서소영 general rules (0), PAS rules (5), PAS extra rules (index), PAS skills (1) |
-| `card-orchestrator` | card orchestrator rules (5) |
-| `card-lead` | common rules (5), delegation shared rules (5), card lead rules (5) |
-| `researcher` | common rules (5), common extra rules (index), backend rules (5), delegation shared rules (5), researcher rules (5) |
-| `builder`, `delivery` | common rules (5), common extra rules (index), coding rules (5), coding extra rules (0), backend rules (5), delegation shared rules (5), builder rules (5) or delivery rules (5) |
-| `<backend>-default` | common rules (5), common extra rules (index), coding rules (5), coding extra rules (0), backend rules (5) |
-
-Backend rules are the Claude rules for `claude` and the Codex rules for `codex`; `antigravity` has none. A node missing from the seed map is left out, and a profile with no remaining node has no `atom_contexts`.
+An existing profile is not overwritten, and another refusal only prints a warning: create the agent in the dashboard settings. An installation that already has `config/agents.yaml` gets no central profile, and the file is left as it is. `DEFAULT_PAS_AGENT_ID` is the first backend's `<backend>-default`. Edit agents in the dashboard settings afterwards.
 
 ## MCP servers (`mcp-registry.yaml`, `mcp-profiles.yaml`)
 
-The Linux installer registers two MCP servers in `config/mcp-registry.yaml`: `soulstream` (`http://127.0.0.1:4205/mcp`, `Authorization` from `PORTABLE_LOCAL_MCP_AUTHORIZATION`) and `atom` (`http://127.0.0.1:4200/mcp`, `x-api-key` from `ATOM_API_KEY`). `config/mcp-profiles.yaml` defines `default` and `pas` (named `PAS`), and both use `mcp_servers: [soulstream, atom]`.
+The Linux installer registers two MCP servers in `config/mcp-registry.yaml`: `soulstream` (`http://127.0.0.1:4205/mcp`, `Authorization` from `PORTABLE_LOCAL_MCP_AUTHORIZATION`) and `atom` (`http://127.0.0.1:4200/mcp`, `x-api-key` from `ATOM_API_KEY`). `config/mcp-profiles.yaml` defines `default`, which uses `mcp_servers: [soulstream, atom]`.
 
 Portable nodes use `SOULSTREAM_PORTABLE_NODE=1`. For older launchers, a node is also portable when the local MCP authorization variable is present and the release manifest contains `model_catalog_path`.
 
 ## Files the Linux installer manages
 
-The installer manages `config/agents.yaml`, `config/mcp-registry.yaml`, `config/mcp-profiles.yaml`, and `/home/soulstream/workspace/AGENTS.md` (`CLAUDE.md` links to it). `config/.installer-managed.sha256` records, in `sha256sum` format, the SHA-256 of each file as the installer last wrote it. A rerun replaces a file only when it is missing, still has the recorded hash, or has no record line and is exactly what the first-stage installer (before atom support) wrote; a file already identical to the new version is left as it is. Any other file is treated as yours: it is kept unchanged, the installer's new version is written next to it as `<file>.installer-new`, the finish message lists it under `Configuration:`, and its record line is not updated, so later reruns keep it too. To take the new version, move `<file>.installer-new` over the file and run the same command again; the record then follows the file. A `CLAUDE.md` that is a regular file or links somewhere else is also kept.
+The installer manages `config/mcp-registry.yaml`, `config/mcp-profiles.yaml`, and `/home/soulstream/workspace/AGENTS.md` (`CLAUDE.md` links to it). `config/.installer-managed.sha256` records, in `sha256sum` format, the SHA-256 of each file as the installer last wrote it. A rerun replaces a file only when it is missing, still has the recorded hash, or has no record line and is exactly what the first-stage installer (before atom support) wrote; a file already identical to the new version is left as it is. Any other file is treated as yours: it is kept unchanged, the installer's new version is written next to it as `<file>.installer-new`, the finish message lists it under `Configuration:`, and its record line is not updated, so later reruns keep it too. To take the new version, move `<file>.installer-new` over the file and run the same command again; the record then follows the file. A `CLAUDE.md` that is a regular file or links somewhere else is also kept.
 
 ## Atom (`/home/soulstream/atom/.env`)
 

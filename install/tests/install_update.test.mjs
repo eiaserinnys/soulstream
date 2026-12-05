@@ -27,16 +27,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { completeLanguages } from '../seed/locales/languages.mjs';
 import { createFakeCommands, runBash } from './support/fake_commands.mjs';
-import { copyCatalog, copyCommonFiles } from './support/catalog.mjs';
+import { copyCommonFiles } from './support/common_files.mjs';
 
 const script = resolve('install/install.sh');
 const fixtures = resolve('install/tests/fixtures/stage1');
-const stage1Presets = resolve('install/stage1-managed-presets.json');
 // Git ignores the host configuration, so no URL rewrite or credential helper applies.
 const GIT_ENV = {
   GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
@@ -619,7 +618,6 @@ check_repositories "$ROOT" "$ATOM_ROOT"
   } finally { t.cleanup(); }
 });
 
-// The four managed configuration files, rendered as in the PR-1 tests (prepare_secrets, seed map, fake key).
 const API_KEY = 'test-atom-key_0123456789abcdef';
 const MAP = { common_rules: '00000000-aaaa-4bbb-8ccc-000000000001', seosoyoung_rules: '00000000-aaaa-4bbb-8ccc-000000000002' };
 const EXPECTED_REGISTRY = `servers:
@@ -640,9 +638,6 @@ const EXPECTED_PROFILES = `profiles:
   - id: default
     name: Default
     mcp_servers: [soulstream, atom]
-  - id: pas
-    name: PAS
-    mcp_servers: [soulstream, atom]
 `;
 const EXPECTED_AGENTS_MD = `# Soulstream workspace
 
@@ -653,27 +648,25 @@ The \`soulstream\` MCP server provides session and workspace tools.
 The \`atom\` MCP server holds your instructions and skills. Rules live under \`에이전트 > 공통 > rules\` and skills under \`에이전트 > 공통 > skills\`.
 Find skills with \`search_skills\` and read them with \`load_skill\`. Read any other atom node with \`compile_subtree\`.
 `;
-const KINDS = { agents: 'agents.yaml', 'mcp-registry': 'mcp-registry.yaml', 'mcp-profiles': 'mcp-profiles.yaml', 'agents-md': 'AGENTS.md' };
+const KINDS = { 'mcp-registry': 'mcp-registry.yaml', 'mcp-profiles': 'mcp-profiles.yaml', 'agents-md': 'AGENTS.md' };
 const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
-const ids = (text) => [...text.matchAll(/^ {2}- id: (.+)$/gm)].map((m) => m[1]);
 
 function configSetup() {
   const dir = mkdtempSync(join(tmpdir(), 'install-managed-'));
   const home = join(dir, 'home'), root = join(home, 'soulstream'), atomRoot = join(home, 'atom');
   mkdirSync(join(root, 'config'), { recursive: true });
   mkdirSync(atomRoot);
-  copyCatalog(root);
   mkdirSync(join(root, 'install'), { recursive: true });
   copyCommonFiles(root);
-  copyFileSync(stage1Presets, join(root, 'install/stage1-managed-presets.json'));
   writeFileSync(join(root, 'config', '.atom-seed-map.json'), JSON.stringify(MAP));
   writeFileSync(join(root, '.atom-api-key'), `${API_KEY}\n`);
   const fake = createFakeCommands(dir);
   const files = {
-    agents: join(root, 'config', 'agents.yaml'), 'mcp-registry': join(root, 'config', 'mcp-registry.yaml'),
+    'mcp-registry': join(root, 'config', 'mcp-registry.yaml'),
     'mcp-profiles': join(root, 'config', 'mcp-profiles.yaml'), 'agents-md': join(home, 'workspace', 'AGENTS.md'),
   };
   const record = join(root, 'config', '.installer-managed.sha256');
+  const agentsFile = join(root, 'config', 'agents.yaml');
   const render = async (backends, tail = '', expectFailure = false) => {
     const result = await runBash(`set -Eeuo pipefail
 source "$INSTALL_SH"
@@ -693,88 +686,93 @@ ${tail}`, [], { env: fake.env({ INSTALL_SH: script, HOME_DIR: home, ROOT: root, 
     const start = result.stdout.indexOf('WARNINGS<') + 9;
     return { ...result, warnings: result.stdout.slice(start, result.stdout.indexOf('>\n', start)) };
   };
-  // Record lines by path.
   const recorded = () => Object.fromEntries(readFileSync(record, 'utf8').split('\n').filter(Boolean).map((line) => [line.slice(66), line.slice(0, 64)]));
   const verifyRecord = () => execFileSync('sha256sum', ['-c', record], { encoding: 'utf8' });
   const read = (kind) => readFileSync(files[kind], 'utf8');
-  // Places the first-stage output for a home of this test, as d785f798 left it.
   const placeStage1 = (backends) => {
     mkdirSync(join(home, 'workspace'), { recursive: true });
-    for (const [kind, name] of Object.entries(KINDS)) {
-      writeFileSync(files[kind], readFileSync(join(fixtures, backends.replaceAll(',', '-'), name), 'utf8').replaceAll('/home/soulstream', home));
-    }
+    const stage1 = (name) => readFileSync(join(fixtures, backends.replaceAll(',', '-'), name), 'utf8').replaceAll('/home/soulstream', home);
+    for (const [kind, name] of Object.entries(KINDS)) writeFileSync(files[kind], stage1(name));
+    writeFileSync(agentsFile, stage1('agents.yaml'));
     symlinkSync('AGENTS.md', join(home, 'workspace', 'CLAUDE.md'));
     writeFileSync(join(root, '.env.soul-server-ts'), `SOULSTREAM_BACKENDS=${backends}\n`);
   };
   const kept = (file) => `Kept your ${file}; the installer's version is in ${file}.installer-new.`;
-  return { dir, home, root, files, record, render, recorded, verifyRecord, read, placeStage1, kept, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  return { dir, home, root, files, agentsFile, record, render, recorded, verifyRecord, read, placeStage1, kept, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-test('a first render writes the four files and a record that sha256sum accepts', async () => {
+test('a first render writes the three files and a record that sha256sum accepts, and no agents.yaml', async () => {
   const t = configSetup();
   try {
     const result = await t.render('claude,codex');
     assert.equal(result.warnings, '');
     for (const file of Object.values(t.files)) assert.ok(statSync(file).isFile(), file);
+    assert.ok(!existsSync(t.agentsFile));
     assert.equal(statSync(t.record).mode & 0o777, 0o644);
     assert.deepEqual(Object.keys(t.recorded()), Object.values(t.files));
-    assert.equal(t.verifyRecord().split('\n').filter((line) => line.endsWith(': OK')).length, 4);
+    assert.equal(t.verifyRecord().split('\n').filter((line) => line.endsWith(': OK')).length, 3);
     assert.equal(readlinkSync(join(t.home, 'workspace', 'CLAUDE.md')), 'AGENTS.md');
   } finally { t.cleanup(); }
 });
 
-test('files the installer wrote follow a backend change and their record lines change', async () => {
+const writeEarlierProfiles = (t) => {
+  writeFileSync(t.files['mcp-profiles'], 'profiles:\n  - id: default\n    name: Default\n    mcp_servers: [soulstream]\n');
+  writeFileSync(t.record, readFileSync(t.record, 'utf8').replace(/^[0-9a-f]{64}(?=  .*mcp-profiles\.yaml$)/m, sha256(t.files['mcp-profiles'])));
+};
+
+test('a file the installer wrote earlier is updated and its record line changes', async () => {
   const t = configSetup();
   try {
     await t.render('claude,codex');
+    writeEarlierProfiles(t);
     const before = t.recorded();
     const result = await t.render('codex');
     assert.equal(result.warnings, '');
-    assert.deepEqual(ids(t.read('agents')), ['seosoyoung', 'seosoyoung-pas', 'codex-default']);
+    assert.equal(t.read('mcp-profiles'), EXPECTED_PROFILES);
     const after = t.recorded();
-    assert.notEqual(after[t.files.agents], before[t.files.agents]);
-    assert.equal(after[t.files.agents], sha256(t.files.agents));
+    assert.notEqual(after[t.files['mcp-profiles']], before[t.files['mcp-profiles']]);
+    assert.equal(after[t.files['mcp-profiles']], sha256(t.files['mcp-profiles']));
     t.verifyRecord();
-    assert.ok(!existsSync(`${t.files.agents}.installer-new`));
+    assert.ok(!existsSync(`${t.files['mcp-profiles']}.installer-new`));
   } finally { t.cleanup(); }
 });
 
-test('an edited agents.yaml is kept, the new version goes beside it, and its record line stays', async () => {
+test('an edited mcp-registry.yaml is kept, the new version goes beside it, and its record line stays', async () => {
   const t = configSetup();
   try {
     await t.render('claude,codex');
-    appendFileSync(t.files.agents, '# my own profile notes\n');
-    const edited = readFileSync(t.files.agents);
-    // An earlier installer version wrote this mcp-profiles.yaml; its record line matches, so it is updated.
-    writeFileSync(t.files['mcp-profiles'], 'profiles:\n  - id: default\n    name: Default\n    mcp_servers: [soulstream]\n');
-    writeFileSync(t.record, readFileSync(t.record, 'utf8').replace(/^[0-9a-f]{64}(?=  .*mcp-profiles\.yaml$)/m, sha256(t.files['mcp-profiles'])));
+    const registry = t.files['mcp-registry'];
+    appendFileSync(registry, '# my own server\n');
+    const edited = readFileSync(registry);
+    writeEarlierProfiles(t);
     const before = t.recorded();
     const result = await t.render('codex', 'finish_message "$ROOT"\n');
-    assert.ok(readFileSync(t.files.agents).equals(edited));
-    assert.deepEqual(ids(readFileSync(`${t.files.agents}.installer-new`, 'utf8')), ['seosoyoung', 'seosoyoung-pas', 'codex-default']);
-    assert.equal(result.warnings, `${t.kept(t.files.agents)}\n`);
-    assert.ok(result.stdout.includes(`\nConfiguration:\n  ${t.kept(t.files.agents)}\n`), result.stdout);
+    assert.ok(readFileSync(registry).equals(edited));
+    assert.equal(readFileSync(`${registry}.installer-new`, 'utf8'), EXPECTED_REGISTRY);
+    assert.equal(result.warnings, `${t.kept(registry)}\n`);
+    assert.ok(result.stdout.includes(`\nConfiguration:\n  ${t.kept(registry)}\n`), result.stdout);
     const after = t.recorded();
-    assert.equal(after[t.files.agents], before[t.files.agents]);
+    assert.equal(after[registry], before[registry]);
     assert.equal(t.read('mcp-profiles'), EXPECTED_PROFILES);
-    assert.equal(t.read('mcp-registry'), EXPECTED_REGISTRY);
     assert.equal(t.read('agents-md'), EXPECTED_AGENTS_MD);
-    for (const kind of ['mcp-registry', 'mcp-profiles', 'agents-md']) assert.equal(after[t.files[kind]], sha256(t.files[kind]), kind);
+    for (const kind of ['mcp-profiles', 'agents-md']) assert.equal(after[t.files[kind]], sha256(t.files[kind]), kind);
 
     const again = await t.render('codex');
-    assert.ok(readFileSync(t.files.agents).equals(edited));
-    assert.equal(again.warnings, `${t.kept(t.files.agents)}\n`);
-    assert.equal(t.recorded()[t.files.agents], before[t.files.agents]);
+    assert.ok(readFileSync(registry).equals(edited));
+    assert.equal(again.warnings, `${t.kept(registry)}\n`);
+    assert.equal(t.recorded()[registry], before[registry]);
   } finally { t.cleanup(); }
 });
 
-test('the unedited first-stage files are replaced using the backends of the existing installation', async () => {
+test('the unedited first-stage files are replaced and an existing agents.yaml stays', async () => {
   const t = configSetup();
   try {
     t.placeStage1('claude,codex');
+    const agents = readFileSync(t.agentsFile);
     const result = await t.render('codex');
     assert.equal(result.warnings, '');
-    assert.deepEqual(ids(t.read('agents')), ['seosoyoung', 'seosoyoung-pas', 'codex-default']);
+    assert.ok(readFileSync(t.agentsFile).equals(agents));
+    assert.ok(!existsSync(`${t.agentsFile}.installer-new`));
     assert.equal(t.read('mcp-registry'), EXPECTED_REGISTRY);
     assert.equal(t.read('mcp-profiles'), EXPECTED_PROFILES);
     assert.equal(t.read('agents-md'), EXPECTED_AGENTS_MD);
@@ -784,36 +782,7 @@ test('the unedited first-stage files are replaced using the backends of the exis
   } finally { t.cleanup(); }
 });
 
-test('first-stage files are recognized after the current catalog defaults change', async () => {
-  const t = configSetup();
-  try {
-    t.placeStage1('claude,codex');
-    const catalog = join(t.root, 'packages/model-catalog/data/model-catalog.yaml');
-    const raw = readFileSync(catalog, 'utf8');
-    const defaults = { backends: { claude: 'new-claude', codex: 'new-codex', antigravity: 'new-antigravity' }, profiles: { 'card-orchestrator': 'new-orchestrator' } };
-    writeFileSync(catalog, raw.replace(/^install_defaults: .*$/m, `install_defaults: ${JSON.stringify(defaults)}`));
-    const result = await t.render('claude,codex');
-    assert.equal(result.warnings, '');
-    assert.ok(t.read('agents').includes('default_preset: new-claude'));
-    assert.ok(t.read('agents').includes('default_preset: new-codex'));
-    assert.ok(!existsSync(`${t.files.agents}.installer-new`));
-    t.verifyRecord();
-  } finally { t.cleanup(); }
-});
-
-test('a missing first-stage preset record stops configuration instead of treating it as an edit', async () => {
-  const t = configSetup();
-  try {
-    t.placeStage1('claude,codex');
-    const original = readFileSync(t.files.agents);
-    unlinkSync(join(t.root, 'install/stage1-managed-presets.json'));
-    await t.render('claude,codex', '', true);
-    assert.ok(readFileSync(t.files.agents).equals(original));
-    assert.ok(!existsSync(`${t.files.agents}.installer-new`));
-  } finally { t.cleanup(); }
-});
-
-test('an edited first-stage AGENTS.md is kept while the other three are replaced', async () => {
+test('an edited first-stage AGENTS.md is kept while the other two are replaced', async () => {
   const t = configSetup();
   try {
     t.placeStage1('claude,codex');
@@ -823,10 +792,9 @@ test('an edited first-stage AGENTS.md is kept while the other three are replaced
     assert.ok(readFileSync(t.files['agents-md']).equals(edited));
     assert.equal(readFileSync(`${t.files['agents-md']}.installer-new`, 'utf8'), EXPECTED_AGENTS_MD);
     assert.equal(result.warnings, `${t.kept(t.files['agents-md'])}\n`);
-    assert.deepEqual(ids(t.read('agents')), ['seosoyoung', 'seosoyoung-pas', 'card-orchestrator', 'claude-default', 'codex-default']);
     assert.equal(t.read('mcp-registry'), EXPECTED_REGISTRY);
     assert.equal(t.read('mcp-profiles'), EXPECTED_PROFILES);
-    assert.deepEqual(Object.keys(t.recorded()), [t.files.agents, t.files['mcp-registry'], t.files['mcp-profiles']]);
+    assert.deepEqual(Object.keys(t.recorded()), [t.files['mcp-registry'], t.files['mcp-profiles']]);
   } finally { t.cleanup(); }
 });
 
@@ -888,7 +856,7 @@ test('edited mcp-registry.yaml and mcp-profiles.yaml and a CLAUDE.md link to ano
 test('the first-stage output function matches the files the first-stage installer wrote', () => {
   for (const backends of ['claude,codex', 'codex', 'claude,codex,antigravity']) {
     for (const [kind, name] of Object.entries(KINDS)) {
-      const output = execFileSync('bash', ['-c', 'source "$1"; stage1_managed_output "$2" /home/soulstream "$3" "$4"', 'bash', script, kind, backends, stage1Presets]);
+      const output = execFileSync('bash', ['-c', 'source "$1"; stage1_managed_output "$2"', 'bash', script, kind]);
       assert.ok(output.equals(readFileSync(join(fixtures, backends.replaceAll(',', '-'), name))), `${backends} ${kind}`);
     }
   }

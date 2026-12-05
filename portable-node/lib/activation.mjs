@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { writeConfigGeneration } from "./config.mjs";
-import { modelCatalogPathForRepoRoot, prepareRelease } from "./environment.mjs";
+import { prepareRelease } from "./environment.mjs";
 import { ensureRuntime, installRelease, releaseMarkerPath, runtimeInstallDir } from "./release.mjs";
 import { ChildSupervisor } from "./supervisor.mjs";
 import { writeStateFile } from "./state.mjs";
@@ -57,10 +57,8 @@ export async function prepareCandidate({
 }) {
   const configGeneration = await writeConfigGeneration({
     templatesDir,
-    stateRoot,
     configRoot: join(stateRoot, "config"),
     hostPort: ports.mcp,
-    catalogPath: modelCatalogPathForRepoRoot(repoRoot),
   });
   const installed = await installRelease({
     stateRoot,
@@ -123,10 +121,8 @@ export async function rollbackToPrevious({
   try {
     const configGeneration = await writeConfigGeneration({
       templatesDir,
-      stateRoot,
       configRoot: join(stateRoot, "config"),
       hostPort: ports.mcp,
-      catalogPath: modelCatalogPathForRepoRoot(repoRoot),
     });
     const prepared = await prepareRelease({
       stateRoot,

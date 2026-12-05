@@ -1,17 +1,4 @@
 {
-  "profiles": {
-    "seosoyoung": "Seo Soyoung",
-    "seosoyoung-pas": "Seo Soyoung (PAS)",
-    "card-orchestrator": "卡片编排器",
-    "card-lead": "Seo Hanseol (卡片负责人)",
-    "researcher": "Yuri (调研员)",
-    "builder": "Heugyo (实现员)",
-    "delivery": "Jinju (交付员)"
-  },
-  "dailyReview": {
-    "name": "每日整理",
-    "prompt": "运行 daily-review 技能，整理过去一天的工作。"
-  },
   "workspaceFolder": "工作区",
   "codingAgentsPath": "设置 → 连接编程智能体",
   "finish": {
@@ -20,7 +7,7 @@
     "atom": "Atom: {url}",
     "atomApiOnly": "(仅提供 API，atom 仪表盘未能构建)",
     "password": "管理员密码(两者相同)已保存在 {path}。",
-    "pas": "PAS: 连接编程智能体后，仪表盘会创建默认的常驻会话 {name}。",
+    "pas": "PAS: 连接编程智能体后，仪表盘会创建默认的常驻会话。",
     "notes": "说明:",
     "login": "登录: 请在仪表盘的 {path} 中连接 Claude 和 Codex。",
     "presetsConfirmed": "模型预设已确认。",
@@ -28,7 +15,7 @@
     "presetAttempt": "预设刷新第 {attempt} 次尝试: {state}",
     "presetStateConfirmed": "已确认",
     "presetStatePending": "待定",
-    "dailyReviewFailed": "未能注册每日整理定时任务(HTTP {status})。请稍后在定时任务设置标签页中创建。",
+    "defaultAgentFailed": "无法创建默认智能体 {agent}(HTTP {status})。请在设置页面中创建。",
     "remove": "要卸载，请在以管理员身份启动的 PowerShell 中运行:"
   }
 }

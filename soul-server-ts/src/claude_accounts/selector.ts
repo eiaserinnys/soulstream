@@ -109,8 +109,7 @@ export interface SelectableAccountCandidate {
 
 export interface SelectCandidateParams {
   candidates: SelectableAccountCandidate[];
-  model: string;
-  /** 프리셋의 usage_model_id. 없으면 model로 창을 맞춘다. */
+  model?: string | undefined;
   usageModelId?: string | undefined;
   boundAccountId?: string | null;
   boundTurnId?: string | null;
@@ -149,7 +148,6 @@ function compareOptionalAscending(a: number | null, b: number | null): number {
   return a! - b!;
 }
 
-/** 이 모델에 걸리는 모델 범위 창 key. 후보들의 창과 차단 기록을 함께 본다. */
 export function selectionScopeKeys(params: SelectCandidateParams): string[] {
   const model = params.usageModelId ?? params.model;
   const windows = params.candidates.flatMap((candidate) => scopedWindowsOf(candidate.usage));
@@ -164,9 +162,10 @@ export function selectionScopeKey(
   chosen: SelectableAccountCandidate,
 ): { scope_key?: string } {
   const keys = selectionScopeKeys(params);
+  const model = params.usageModelId ?? params.model;
   const own = matchedWindows(chosen.usage, keys)[0]?.key
     ?? keys[0]
-    ?? normalizeModelIdentity(params.usageModelId ?? params.model);
+    ?? (model ? normalizeModelIdentity(model) : undefined);
   return own ? { scope_key: own } : {};
 }
 
@@ -227,7 +226,7 @@ export function selectBestCandidate(
 ): SelectableAccountCandidate | null {
   const { boundAccountId, boundTurnId, turnId, nowMs } = params;
   const scopeKeys = selectionScopeKeys(params);
-  const hasScopedWindow = scopeKeys.length > 0;
+  const savesScopedWindows = Boolean(params.usageModelId ?? params.model) && scopeKeys.length === 0;
   const eligible = getEligibleCandidates(params);
 
   if (eligible.length === 0) {
@@ -341,8 +340,7 @@ export function selectBestCandidate(
         return fiveHourResetDiff;
       }
 
-      // 8. 전용 창이 없는 모델: 전용 창 사용률이 높은 계정 먼저(전용 창 여유를 아낀다)
-      if (!hasScopedWindow) {
+      if (savesScopedWindows) {
         const scopedA = a.stale ? -1 : scopedUsedPercent(a.usage, nowMs);
         const scopedB = b.stale ? -1 : scopedUsedPercent(b.usage, nowMs);
         if (scopedA !== scopedB) {
@@ -387,7 +385,7 @@ export function selectBestCandidate(
       return priDiff;
     }
 
-    if (!hasScopedWindow) {
+    if (savesScopedWindows) {
       const scopedA = scopedUsedPercent(a.usage, nowMs);
       const scopedB = scopedUsedPercent(b.usage, nowMs);
       if (scopedA !== scopedB) {

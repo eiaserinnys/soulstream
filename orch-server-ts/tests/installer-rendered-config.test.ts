@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseEnv } from "node:util";
@@ -22,9 +22,6 @@ function renderOrchEnv(prefix: string, backends: string, map: Record<string, str
   const dir = mkdtempSync(join(tmpdir(), prefix));
   const home = join(dir, "home"), root = join(home, "soulstream");
   mkdirSync(join(root, "config"), { recursive: true });
-  const catalogDir = join(root, "packages/model-catalog/data");
-  mkdirSync(catalogDir, { recursive: true });
-  copyFileSync(resolve("../packages/model-catalog/data/model-catalog.yaml"), join(catalogDir, "model-catalog.yaml"));
   cpSync(resolve("../install/common-files"), join(root, "install/common-files"), { recursive: true });
   writeFileSync(join(root, "config", ".atom-seed-map.json"), JSON.stringify(map));
   writeFileSync(join(root, ".atom-api-key"), `${API_KEY}\n`);
@@ -46,7 +43,7 @@ describe("installer orchestrator configuration", () => {
     expect(toOrchServerTsConfig(env)).toBeDefined();
     expect(resolveDashboardLoginMode(env)).toBe("password");
     expect(env.default_execution_node_id).toBe("local");
-    expect(env.default_pas_agent_id).toBe("seosoyoung-pas");
+    expect(env.default_pas_agent_id).toBe(`${backends.split(",")[0]}-default`);
     expect(env.atom_enabled).toBe(true);
     expect(env.atom_server_url).toBe("http://127.0.0.1:4200");
     expect(env.skill_catalog_node_id).toBe(FULL_MAP.skill_catalog);

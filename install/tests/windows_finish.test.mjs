@@ -8,11 +8,12 @@ import { installSummary, waitAndCreateWorkspace } from '../windows/finish.mjs';
 import { readInstallerText } from '../seed/locales/installer-text.mjs';
 
 const COOKIE = 'soul_dashboard_auth=fake-finish-session';
+const SEED_NODE = '00000000-aaaa-4bbb-8ccc-000000000001';
 
-async function startFakeOrch({ jobStatus = 201 } = {}) {
+async function startFakeOrch({ profileStatus } = {}) {
   const requests = [];
   const folders = [];
-  const jobs = new Map();
+  const profiles = new Map();
   const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -28,56 +29,72 @@ async function startFakeOrch({ jobStatus = 201 } = {}) {
       if (req.method === 'POST') { folders.push({ id: 'folder-work-1', name: '작업실' }); return send(201, {}); }
       return send(200, { folders });
     }
-    if (path === '/api/recurring-jobs' && req.method === 'POST') {
-      if (jobStatus >= 300) return send(jobStatus, {});
-      const job = JSON.parse(body);
-      if (!jobs.has(job.idempotencyKey)) jobs.set(job.idempotencyKey, job);
-      return send(jobStatus, { job: jobs.get(job.idempotencyKey) });
+    if (path.startsWith('/api/agent-profiles/') && req.method === 'PUT') {
+      if (profileStatus) return send(profileStatus, {});
+      const id = path.slice('/api/agent-profiles/'.length);
+      if (profiles.has(id)) return send(409, { code: 'agent_profile_version_conflict' });
+      profiles.set(id, JSON.parse(body));
+      return send(201, {});
     }
     return send(404, {});
   });
   await new Promise((resolvePromise) => server.listen(0, '127.0.0.1', resolvePromise));
-  return { port: server.address().port, requests, jobs, close: () => new Promise((resolvePromise) => server.close(resolvePromise)) };
+  return { port: server.address().port, requests, profiles, close: () => new Promise((resolvePromise) => server.close(resolvePromise)) };
 }
 
 function context(dir, port) {
   const soulDir = join(dir, 'soulstream');
-  mkdirSync(soulDir, { recursive: true });
+  mkdirSync(join(soulDir, 'config'), { recursive: true });
+  writeFileSync(join(soulDir, 'config', '.atom-seed-map.json'), JSON.stringify({ common_rules: SEED_NODE }));
   mkdirSync(join(dir, 'logs'), { recursive: true });
   writeFileSync(join(soulDir, '.admin-password'), 'adminpass1\n');
   writeFileSync(join(soulDir, '.env.orch'), 'AUTH_BEARER_TOKEN=bearer\n');
-  return { soulDir, logsDir: join(dir, 'logs'), ports: { orch: port, worker: port } };
+  return { soulDir, logsDir: join(dir, 'logs'), backends: ['claude', 'codex'], workspace: join(dir, 'workspace'), ports: { orch: port, worker: port } };
 }
 
-test('finish creates the workspace folder and registers the paused daily review job once per key', async () => {
+const writes = (orch) => orch.requests.filter((request) => request.method !== 'GET' && /^\/api\/(agent-profiles|recurring-jobs)/.test(request.path));
+
+test('finish creates the workspace folder and one default agent per backend, and a rerun writes nothing over them', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'windows-finish-'));
   const orch = await startFakeOrch();
   try {
     const ctx = context(dir, orch.port);
     await waitAndCreateWorkspace(ctx);
+    const expected = (backend, name) => ({
+      method: 'PUT',
+      path: `/api/agent-profiles/${backend}-default`,
+      body: {
+        expected_version: null, name, backend, mcp_profile: 'default',
+        node_bindings: [{ node_id: 'local', workspace_dir: ctx.workspace }],
+        atom_contexts: [{ node_id: SEED_NODE, depth: 5, titles_only: false, include_ids: false }],
+      },
+    });
+    assert.deepEqual(writes(orch).map(({ method, path, body }) => ({ method, path, body: JSON.parse(body) })),
+      [expected('claude', 'Claude'), expected('codex', 'Codex')]);
     await waitAndCreateWorkspace(ctx);
-    const posts = orch.requests.filter((request) => request.method === 'POST' && request.path === '/api/recurring-jobs');
-    assert.equal(posts.length, 2);
-    const job = JSON.parse(posts[0].body);
-    assert.equal(job.idempotencyKey, 'clean-install-daily-review');
-    assert.equal(job.name, '일간 정리');
-    assert.equal(job.prompt, 'daily-review 스킬을 발동하여 지난 하루의 작업을 정리한다.');
-    assert.equal(job.enabled, false);
-    assert.equal(job.agentId, 'seosoyoung');
-    assert.equal(job.nodeId, 'local');
-    assert.equal(job.folderId, 'folder-work-1');
-    assert.equal(job.modelPreset, null);
-    assert.deepEqual(job.scheduleExpressions, ['0 9 * * *']);
-    assert.equal(orch.jobs.size, 1);
+    assert.equal(writes(orch).length, 4);
+    assert.equal(orch.profiles.size, 2);
   } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('finish keeps going when the server refuses the daily review job', async () => {
+test('finish keeps going when the server refuses a default agent', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'windows-finish-'));
-  const orch = await startFakeOrch({ jobStatus: 422 });
+  const orch = await startFakeOrch({ profileStatus: 422 });
   try {
     await waitAndCreateWorkspace(context(dir, orch.port));
-    assert.equal(orch.jobs.size, 0);
+    assert.equal(writes(orch).length, 2);
+    assert.equal(orch.profiles.size, 0);
+  } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('finish leaves an installation with agents.yaml without a central agent', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'windows-finish-'));
+  const orch = await startFakeOrch();
+  try {
+    const ctx = context(dir, orch.port);
+    writeFileSync(join(ctx.soulDir, 'config', 'agents.yaml'), 'agents:\n  - id: agent-a\n');
+    await waitAndCreateWorkspace(ctx);
+    assert.deepEqual(writes(orch), []);
   } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 

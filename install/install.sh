@@ -14,7 +14,7 @@ ATOM_SEED_WARNINGS=
 INSTALL_LANG=ko
 INSTALL_SOURCE=
 # Exported seed names that configuration reads from config/.atom-seed-map.json.
-ATOM_SEED_NAMES='skill_catalog domain_catalog common_rules common_rules_extra codex_rules claude_common_rules coding_common_rules coding_common_rules_extra seosoyoung_rules seosoyoung_general seosoyoung_skills seosoyoung_rules_pas seosoyoung_skills_pas seosoyoung_rules_extra_pas card_orchestrator_root delegation_shared_rules card_lead_root researcher_root builder_root delivery_root'
+ATOM_SEED_NAMES='skill_catalog domain_catalog common_rules common_rules_extra codex_rules claude_common_rules coding_common_rules coding_common_rules_extra'
 # Tests reassign these three after sourcing.
 SOULSTREAM_REPO_URL=https://github.com/eiaserinnys/soulstream.git
 ATOM_REPO_URL=https://github.com/eiaserinnys/atom.git
@@ -498,21 +498,6 @@ read_atom_api_key() {
   printf '%s' "$key"
 }
 
-# install_defaults is a JSON flow mapping in the YAML catalog; jq is installed
-# before configuration and does not require the project's node_modules.
-load_install_defaults() {
-  local catalog=$1 defaults
-  defaults=$(awk '/^install_defaults: / { sub(/^install_defaults: /, ""); print; found=1; exit } END { if (!found) exit 1 }' "$catalog") || {
-    printf 'Cannot read install_defaults from model-catalog: %s\n' "$catalog" >&2; return 1;
-  }
-  if ! jq -e '(.backends | [.claude, .codex, .antigravity]) + [.profiles["card-orchestrator"]] | all(.[]; type == "string" and length > 0)' <<< "$defaults" >/dev/null; then
-    printf 'Invalid install_defaults in model-catalog: %s\n' "$catalog" >&2; return 1
-  fi
-  INSTALL_DEFAULTS=$defaults
-}
-
-backend_preset() { jq -er --arg backend "$1" '.backends[$backend]' <<< "$INSTALL_DEFAULTS"; }
-
 # Backend rules attached to profiles that run on the given backend.
 backend_rules_context() {
   case "$1" in
@@ -521,301 +506,24 @@ backend_rules_context() {
   esac
 }
 
-# Print atom_contexts for name:depth or name:index items; absent names are skipped.
-atom_contexts_yaml() {
-  local item name depth node out=
+atom_contexts_json() {
+  local item name depth node
   for item in "$@"; do
     name=${item%%:*}; depth=${item#*:}
     node=${ATOM_NODES[$name]:-}
     [[ -n "$node" ]] || continue
     if [[ "$depth" == index ]]; then
-      out+="      - node_id: ${node}"$'\n'"        depth: 1"$'\n'"        titles_only: false"$'\n'"        mode: index"$'\n'
+      jq -cn --arg node "$node" '{node_id: $node, depth: 1, titles_only: false, mode: "index"}'
     else
-      out+="      - node_id: ${node}"$'\n'"        depth: ${depth}"$'\n'"        titles_only: false"$'\n'"        include_ids: false"$'\n'
+      jq -cn --arg node "$node" --argjson depth "$depth" '{node_id: $node, depth: $depth, titles_only: false, include_ids: false}'
     fi
-  done
-  [[ -z "$out" ]] || printf '    atom_contexts:\n%s' "$out"
-}
-
-base_disallowed_tools_yaml() {
-  cat <<'YAML'
-      - Workflow
-      - ScheduleWakeup
-      - AskUserQuestion
-      - Skill
-      - ReportFindings
-      - ListAgents
-YAML
-}
-
-# The card lead reads, delegates and asks through its own tools; its only shell command checks a spec.
-card_lead_allowed_tools_yaml() {
-  local home=$1 tool
-  printf '      - %s\n' Read Agent SendMessage 'Bash(python3 common-files/skills/seal/scripts/seal.py spec:*)' \
-    "Write(/${home}/workspace/.local/tmp/**)" "Edit(/${home}/workspace/.local/tmp/**)"
-  for tool in get_card set_card_items add_card_item report_card_item update_card_now set_card_depends_on add_card_note \
-    update_card_brief request_card_review ask_card_question withdraw_card_question add_card_comment set_card_status \
-    start_card_work register_attachment create_agent_session send_message_to_session set_session_name get_session_name \
-    create_worktree create_markdown_document list_persistent_sessions list_node_model_presets list_local_agents run_tool_sequence; do
-    printf '      - mcp__soulstream__%s\n' "$tool"
-  done
-  printf '      - mcp__atom__compile_subtree\n'
-}
-
-card_lead_disallowed_tools_yaml() {
-  base_disallowed_tools_yaml
-  printf '      - %s\n' NotebookEdit WebSearch WebFetch EnterPlanMode ExitPlanMode EnterWorktree ExitWorktree CronCreate CronDelete \
-    CronList DesignSync Monitor PushNotification RemoteTrigger SendToProject SendToProjectContext TaskStop ListMcpResourcesTool \
-    ReadMcpResourceTool ReadMcpResourceDirTool Glob Grep TodoWrite 'Agent(general-purpose)' 'Agent(Explore)' 'Agent(Plan)' \
-    'Agent(claude)' 'Agent(statusline-setup)'
-}
-
-# A delegation profile is rendered only when the seed map has the shared delegation rules and its own root,
-# so no agent starts without its rules. Installations seeded before these names existed get none of them.
-has_seed_nodes() {
-  local name
-  for name in "$@"; do [[ -n "${ATOM_NODES[$name]:-}" ]] || return 1; done
-}
-
-card_lead_enabled() { has_backend claude && has_seed_nodes delegation_shared_rules card_lead_root; }
-
-pas_disallowed_tools_yaml() {
-  cat <<'YAML'
-      - Agent
-      - AskUserQuestion
-      - Bash
-      - Edit
-      - Write
-      - NotebookEdit
-      - Glob
-      - Grep
-      - ListAgents
-      - ReportFindings
-      - ScheduleWakeup
-      - Skill
-      - Workflow
-      - CronCreate
-      - CronDelete
-      - CronList
-      - DesignSync
-      - EnterPlanMode
-      - ExitPlanMode
-      - EnterWorktree
-      - ExitWorktree
-      - ListMcpResourcesTool
-      - ReadMcpResourceTool
-      - ReadMcpResourceDirTool
-      - Monitor
-      - PushNotification
-      - RemoteTrigger
-      - SendMessage
-      - TaskStop
-      - mcp__soulstream__add_card_comment
-      - mcp__soulstream__add_card_report
-      - mcp__soulstream__ask_card_question
-      - mcp__soulstream__request_card_review
-      - mcp__soulstream__update_card_brief
-      - mcp__soulstream__start_card_work
-      - mcp__soulstream__transfer_card_assignee
-      - mcp__soulstream__update_card_orchestration_settings
-      - mcp__soulstream__add_card_item
-      - mcp__soulstream__add_card_note
-      - mcp__soulstream__report_card_item
-      - mcp__soulstream__set_card_items
-      - mcp__soulstream__update_card_now
-      - mcp__soulstream__delete_session
-      - mcp__soulstream__move_sessions_to_folder
-      - mcp__soulstream__set_session_name
-      - mcp__soulstream__set_session_persistent
-      - mcp__soulstream__download_session_history
-      - mcp__soulstream__create_folder
-      - mcp__soulstream__delete_folder
-      - mcp__soulstream__move_folder
-      - mcp__soulstream__rename_folder
-      - mcp__soulstream__archive_folder
-      - mcp__soulstream__unarchive_folder
-      - mcp__soulstream__set_folder_status
-      - mcp__soulstream__set_folder_system_prompt
-      - mcp__soulstream__create_markdown_document
-      - mcp__soulstream__update_markdown_document
-      - mcp__soulstream__delete_markdown_document
-      - mcp__soulstream__create_page
-      - mcp__soulstream__upsert_page_markdown
-      - mcp__soulstream__batch_page_operations
-      - mcp__soulstream__move_board_item_to_folder
-      - mcp__soulstream__update_board_item_position
-      - mcp__soulstream__create_custom_view
-      - mcp__soulstream__patch_custom_view
-      - mcp__soulstream__get_custom_view
-      - mcp__soulstream__list_custom_views
-      - mcp__soulstream__create_worktree
-      - mcp__soulstream__remove_worktree
-      - mcp__soulstream__delete_worktree_branch
-      - mcp__soulstream__list_worktrees
-      - mcp__soulstream__plan_agent_profile_update
-      - mcp__soulstream__update_agent_profile
-      - mcp__soulstream__plan_remote_agent_profile_update
-      - mcp__soulstream__apply_remote_agent_profile_update
-      - mcp__soulstream__plan_agent_mcp_profile_update
-      - mcp__soulstream__set_agent_mcp_profile
-      - mcp__soulstream__set_agent_atom_contexts
-      - mcp__soulstream__register_existing_mcp_agent
-      - mcp__soulstream__rollback_agents_config
-      - mcp__soulstream__rollback_remote_agents_config
-      - mcp__soulstream__list_agents_config_snapshots
-      - mcp__soulstream__list_remote_agents_config_snapshots
-      - mcp__soulstream__list_mcp_profiles
-      - mcp__soulstream__list_mcp_registry
-      - mcp__soulstream__create_recurring_job
-      - mcp__soulstream__update_recurring_job
-      - mcp__soulstream__archive_recurring_job
-      - mcp__soulstream__reflect_brief
-      - mcp__soulstream__reflect_cluster_brief
-      - mcp__soulstream__reflect_service
-      - mcp__soulstream__reflect_refresh
-      - mcp__soulstream__background_claude_tasks
-      - mcp__soulstream__list_claude_background_tasks
-      - mcp__soulstream__get_claude_background_task_output
-      - mcp__soulstream__stop_claude_background_task
-      - mcp__atom__batch_op
-      - mcp__atom__create_card
-      - mcp__atom__create_symlink
-      - mcp__atom__delete_card
-      - mcp__atom__delete_node
-      - mcp__atom__move_node
-      - mcp__atom__update_card
-      - mcp__atom__update_node
-YAML
+  done | jq -sc .
 }
 
 installer_text_path() {
   local install_dir=$INSTALL_SOURCE
   if [[ -z "$install_dir" ]]; then install_dir=$(dirname -- "${BASH_SOURCE[0]}") || return 1; fi
   printf '%s/seed/locales/%s/installer.json' "$install_dir" "$INSTALL_LANG"
-}
-
-# The researcher, builder, and delivery agent run on the first backend in the shared workspace.
-delegation_helper_yaml() {
-  local id=$1 name=$2 home=$3 root=$4 backend=$5
-  cat <<YAML
-  - id: ${id}
-    name: ${name}
-    backend: ${backend}
-    default_preset: $(backend_preset "$backend")
-    workspace_dir: ${home}/workspace
-    disallowed_tools:
-YAML
-  base_disallowed_tools_yaml
-  cat <<YAML
-    claude_auto_memory_enabled: false
-    mcp_profile: default
-    portrait_path: ${root}/install/assets/portraits/${id}.png
-YAML
-}
-
-render_agents() {
-  local home=$1 root=$2 first=${BACKENDS%%,*} backend name rules
-  local profile_names
-  profile_names=$(jq -er --arg lang "$INSTALL_LANG" '
-    .profiles | [.seosoyoung, ."seosoyoung-pas", ."card-orchestrator", ."card-lead", .researcher, .builder, .delivery] |
-    .[] | if $lang == "ko" then . else tojson end
-  ' "$(installer_text_path)") || return 1
-  local -a localized_names
-  mapfile -t localized_names <<< "$profile_names"
-  rules=$(backend_rules_context "$first")
-  printf 'agents:\n'
-  cat <<YAML
-  - id: seosoyoung
-    name: ${localized_names[0]}
-    backend: ${first}
-    default_preset: $(backend_preset "$first")
-    workspace_dir: ${home}/workspace
-    disallowed_tools:
-YAML
-  base_disallowed_tools_yaml
-  cat <<YAML
-    claude_auto_memory_enabled: false
-    mcp_profile: default
-    portrait_path: ${root}/install/assets/portraits/seosoyoung.png
-YAML
-  atom_contexts_yaml common_rules:5 common_rules_extra:index $rules seosoyoung_rules:5 seosoyoung_skills:1
-  cat <<YAML
-  - id: seosoyoung-pas
-    name: ${localized_names[1]}
-    backend: ${first}
-    default_preset: $(backend_preset "$first")
-    workspace_dir: ${home}/workspace
-    disallowed_tools:
-YAML
-  pas_disallowed_tools_yaml
-  cat <<YAML
-    context_scope: minimal
-    claude_auto_memory_enabled: false
-    mcp_profile: pas
-    portrait_path: ${root}/install/assets/portraits/seosoyoung-pas.png
-YAML
-  atom_contexts_yaml common_rules:5 $rules seosoyoung_general:0 seosoyoung_rules_pas:5 seosoyoung_rules_extra_pas:index seosoyoung_skills_pas:1
-  if has_backend claude; then
-    cat <<YAML
-  - id: card-orchestrator
-    dedicated_purpose: card_orchestration_decision
-    name: ${localized_names[2]}
-    backend: claude
-    default_preset: $(jq -er '.profiles["card-orchestrator"]' <<< "$INSTALL_DEFAULTS")
-    workspace_dir: ${home}/workspace
-    context_scope: minimal
-YAML
-    atom_contexts_yaml card_orchestrator_root:5
-  fi
-  if card_lead_enabled; then
-    cat <<YAML
-  - id: card-lead
-    name: ${localized_names[3]}
-    backend: claude
-    default_preset: $(backend_preset claude)
-    workspace_dir: ${root}/.local/agent-workspaces/card-lead
-    allowed_tools:
-YAML
-    card_lead_allowed_tools_yaml "$home"
-    printf '    disallowed_tools:\n'
-    card_lead_disallowed_tools_yaml
-    cat <<YAML
-    claude_permission_mode: dontAsk
-    context_scope: minimal
-    claude_auto_memory_enabled: false
-    mcp_profile: default
-    portrait_path: ${root}/install/assets/portraits/card-lead.png
-YAML
-    atom_contexts_yaml common_rules:5 delegation_shared_rules:5 card_lead_root:5
-  fi
-  if has_seed_nodes delegation_shared_rules researcher_root; then
-    delegation_helper_yaml researcher "${localized_names[4]}" "$home" "$root" "$first"
-    atom_contexts_yaml common_rules:5 common_rules_extra:index $rules delegation_shared_rules:5 researcher_root:5
-  fi
-  if has_seed_nodes delegation_shared_rules builder_root; then
-    delegation_helper_yaml builder "${localized_names[5]}" "$home" "$root" "$first"
-    atom_contexts_yaml common_rules:5 common_rules_extra:index coding_common_rules:5 coding_common_rules_extra:0 $rules delegation_shared_rules:5 builder_root:5
-  fi
-  if has_seed_nodes delegation_shared_rules delivery_root; then
-    delegation_helper_yaml delivery "${localized_names[6]}" "$home" "$root" "$first"
-    atom_contexts_yaml common_rules:5 common_rules_extra:index coding_common_rules:5 coding_common_rules_extra:0 $rules delegation_shared_rules:5 delivery_root:5
-  fi
-  for backend in ${BACKENDS//,/ }; do
-    case "$backend" in
-      claude) name=Claude ;;
-      codex) name=Codex ;;
-      antigravity) name=Antigravity ;;
-    esac
-    cat <<YAML
-  - id: ${backend}-default
-    name: ${name}
-    backend: ${backend}
-    default_preset: $(backend_preset "$backend")
-    workspace_dir: ${home}/workspace
-    mcp_profile: default
-YAML
-    atom_contexts_yaml common_rules:5 common_rules_extra:index coding_common_rules:5 coding_common_rules_extra:0 $(backend_rules_context "$backend")
-  done
 }
 
 # Copies the bundled skill scripts into the shared folder. Files the user added there are kept; files with the same
@@ -849,12 +557,8 @@ resolve_public_urls() {
 
 # Uses the secrets chosen by setup_secrets and the database password from it.
 render_config() {
-  local home=$1 root=$2 fresh_orch fresh_worker atom_api_key previous_backends work claude
+  local home=$1 root=$2 fresh_orch fresh_worker atom_api_key work claude
   local -A ATOM_NODES=()
-  load_install_defaults "$root/packages/model-catalog/data/model-catalog.yaml" || return 1
-  # The backends of the installation being updated, read before the env files are rewritten.
-  previous_backends=$(read_env_value "$root/.env.soul-server-ts" SOULSTREAM_BACKENDS)
-  [[ -n "$previous_backends" ]] || previous_backends=$BACKENDS
   resolve_worker_port "$root" || return 1
   resolve_public_urls "$root" || return 1
   MANAGED_CONFIG_WARNINGS=
@@ -873,7 +577,7 @@ ENVIRONMENT=production
 HOST=127.0.0.1
 PORT=5200
 DEFAULT_EXECUTION_NODE_ID=local
-DEFAULT_PAS_AGENT_ID=seosoyoung-pas
+DEFAULT_PAS_AGENT_ID=${BACKENDS%%,*}-default
 PERSISTENT_SESSION_BOOTSTRAP=true
 SOULSTREAM_INSTALL_LANGUAGE=${INSTALL_LANG}
 DATABASE_URL=postgresql://soulstream:${DB_PASSWORD}@127.0.0.1:5432/soulstream
@@ -945,13 +649,6 @@ ENV
   fi
   rm -f "$fresh_orch" "$fresh_worker"
   work=$(mktemp -d)
-  render_agents "$home" "$root" > "$work/agents" || { rm -rf "$work"; return 1; }
-  local lead=$root/.local/agent-workspaces/card-lead
-  local -a lead_files=()
-  if card_lead_enabled; then
-    prepare_card_lead_workspace "$home" "$root" "$work" || { rm -rf "$work"; return 1; }
-    lead_files=("card-lead-settings=$lead/.claude/settings.json" "card-lead-eye=$lead/.claude/agents/eye.md")
-  fi
   cat > "$work/mcp-registry" <<YAML
 servers:
   - id: soulstream
@@ -972,9 +669,6 @@ profiles:
   - id: default
     name: Default
     mcp_servers: [soulstream, atom]
-  - id: pas
-    name: PAS
-    mcp_servers: [soulstream, atom]
 YAML
   cat > "$work/agents-md" <<'MARKDOWN'
 # Soulstream workspace
@@ -986,7 +680,7 @@ The `soulstream` MCP server provides session and workspace tools.
 The `atom` MCP server holds your instructions and skills. Rules live under `에이전트 > 공통 > rules` and skills under `에이전트 > 공통 > skills`.
 Find skills with `search_skills` and read them with `load_skill`. Read any other atom node with `compile_subtree`.
 MARKDOWN
-  write_managed_configs "$home" "$root" "$work" "$previous_backends" "${lead_files[@]}" || return 1
+  write_managed_configs "$home" "$root" "$work" || return 1
   rm -rf "$work"
   claude=$home/workspace/CLAUDE.md
   if [[ ! -e "$claude" && ! -L "$claude" ]] || { [[ -L "$claude" ]] && [[ "$(readlink "$claude")" == AGENTS.md || "$(readlink "$claude")" == "$home/workspace/AGENTS.md" ]]; }; then
@@ -996,45 +690,9 @@ MARKDOWN
   fi
 }
 
-# Fills the card lead's folder: its Claude settings and eye subagent go to <work> for write_managed_configs, and
-# common-files links the shared folder its relative seal rule runs from. A path you replaced with a real file is kept.
-prepare_card_lead_workspace() {
-  local home=$1 root=$2 work=$3 template=$2/install/agent-workspaces/card-lead lead=$2/.local/agent-workspaces/card-lead
-  mkdir -p "$lead/.claude/agents" || return 1
-  render_workspace_template "$template/.claude/settings.json" "$home" "$root" > "$work/card-lead-settings" || return 1
-  render_workspace_template "$template/.claude/agents/eye.md" "$home" "$root" > "$work/card-lead-eye" || return 1
-  if [[ -L "$lead/common-files" || ! -e "$lead/common-files" ]]; then ln -sfn "$root/.local/agent-common" "$lead/common-files" || return 1; fi
-}
-
-render_workspace_template() {
-  local text
-  text=$(<"$1") || return 1
-  text=${text//@HOME@/"$2"}
-  printf '%s\n' "${text//@ROOT@/"$3"}"
-}
-
-# The four managed files as the first-stage installer (d785f798, before atom support) wrote them, byte for byte.
 stage1_managed_output() {
-  local kind=$1 home=$2 backends=$3 preset_file=$4 backend name= preset= IFS=,
+  local kind=$1
   case "$kind" in
-    agents)
-      printf 'agents:\n'
-      for backend in $backends; do
-        case "$backend" in
-          claude) name=Claude ;;
-          codex) name=Codex ;;
-          antigravity) name=Antigravity ;;
-        esac
-        preset=$(jq -er --arg backend "$backend" '.[$backend] | select(type == "string" and length > 0)' "$preset_file") || return 1
-        cat <<YAML
-  - id: ${backend}-default
-    name: ${name}
-    backend: ${backend}
-    default_preset: ${preset}
-    workspace_dir: ${home}/workspace
-    mcp_profile: default
-YAML
-      done ;;
     mcp-registry)
       cat <<'YAML'
 servers:
@@ -1068,16 +726,14 @@ MARKDOWN
 
 # Writes the new content from <work>/<kind> unless you edited the file, then records the hashes.
 # An edited file is kept and the new content goes to <file>.installer-new; its record line stays as it was.
-# Arguments after the fourth add <kind>=<file> pairs to the four configuration files.
 write_managed_configs() {
-  local home=$1 root=$2 work=$3 previous_backends=$4 record=$2/config/.installer-managed.sha256 lines= item kind file recorded current temp
-  shift 4
-  for item in "agents=$root/config/agents.yaml" "mcp-registry=$root/config/mcp-registry.yaml" "mcp-profiles=$root/config/mcp-profiles.yaml" "agents-md=$home/workspace/AGENTS.md" "$@"; do
+  local home=$1 root=$2 work=$3 record=$2/config/.installer-managed.sha256 lines= item kind file recorded current temp
+  for item in "mcp-registry=$root/config/mcp-registry.yaml" "mcp-profiles=$root/config/mcp-profiles.yaml" "agents-md=$home/workspace/AGENTS.md"; do
     kind=${item%%=*}; file=${item#*=}; recorded=; current=
     if [[ -f "$record" ]]; then recorded=$(awk -v path="$file" 'substr($0, 67) == path { print substr($0, 1, 64) }' "$record") || return 1; fi
     if [[ -e "$file" ]]; then current=$(sha256sum < "$file") || return 1; current=${current%% *}; fi
     if [[ -e "$file" && -z "$recorded" ]] && ! cmp -s "$file" "$work/$kind"; then
-      stage1_managed_output "$kind" "$home" "$previous_backends" "$root/install/stage1-managed-presets.json" > "$work/stage1" || return 1
+      stage1_managed_output "$kind" > "$work/stage1" || return 1
     fi
     if [[ ! -e "$file" ]] || cmp -s "$file" "$work/$kind" || [[ -n "$recorded" && "$current" == "$recorded" ]] ||
        { [[ -z "$recorded" ]] && cmp -s "$work/stage1" "$file"; }; then
@@ -1739,19 +1395,28 @@ UNIT
   systemctl enable soulstream-orch.service soulstream-worker.service
   systemctl restart soulstream-orch.service soulstream-worker.service
 }
-# Registers the paused daily review job once. The server returns the existing job for a repeated key, so a reinstall
-# never overwrites what the user switched on or edited. A refusal (for example no signed-in backend yet) only warns:
-# the job can be created later from the recurring jobs tab.
-register_daily_review_job() {
-  local workspace_folder=$1
+register_default_agents() {
+  local root=$1
   shift
-  local folder_id body status
-  folder_id=$(curl -fsS "$@" http://127.0.0.1:5200/api/folders | jq -r --arg name "$workspace_folder" '[.folders[] | select(.name==$name)][0].id') || return 1
-  body=$(jq --arg folder "$folder_id" '{idempotencyKey: "clean-install-daily-review", name: .dailyReview.name, prompt: .dailyReview.prompt, timezone: "UTC", scheduleExpressions: ["0 9 * * *"], nodeId: "local", agentId: "seosoyoung", modelPreset: null, folderId: $folder, enabled: false}' "$(installer_text_path)") || return 1
-  status=$(curl -s -o /dev/null -w '%{http_code}' "$@" -X POST -H 'Content-Type: application/json' --data "$body" http://127.0.0.1:5200/api/recurring-jobs)
-  if [[ "$status" != 200 && "$status" != 201 ]]; then
-    printf 'Could not register the daily review recurring job (HTTP %s). Create it later in the recurring jobs settings tab.\n' "$status" >&2
-  fi
+  [[ ! -e "$root/config/agents.yaml" ]] || return 0
+  local -A ATOM_NODES=()
+  local ATOM_SEED_WARNINGS= projects backend name contexts body status
+  read_atom_seed_map "$root/config/.atom-seed-map.json" || return 1
+  projects=$(read_env_value "$root/.env.soul-server-ts" WORKTREE_PROJECTS_ROOT) || return 1
+  for backend in ${BACKENDS//,/ }; do
+    case "$backend" in
+      claude) name=Claude ;;
+      codex) name=Codex ;;
+      antigravity) name=Antigravity ;;
+    esac
+    contexts=$(atom_contexts_json common_rules:5 common_rules_extra:index coding_common_rules:5 coding_common_rules_extra:0 $(backend_rules_context "$backend")) || return 1
+    body=$(jq -cn --arg name "$name" --arg backend "$backend" --arg workspace "${projects%/.projects}" --argjson contexts "$contexts" \
+      '{expected_version: null, name: $name, backend: $backend, mcp_profile: "default", node_bindings: [{node_id: "local", workspace_dir: $workspace}], atom_contexts: $contexts}') || return 1
+    status=$(curl -s -o /dev/null -w '%{http_code}' "$@" -X PUT -H 'Content-Type: application/json' --data "$body" "http://127.0.0.1:5200/api/agent-profiles/${backend}-default")
+    if [[ "$status" != 200 && "$status" != 201 && "$status" != 409 ]]; then
+      printf 'Could not create the default agent %s (HTTP %s). Create it in the dashboard settings.\n' "${backend}-default" "$status" >&2
+    fi
+  done
   return 0
 }
 wait_and_create_workspace() {
@@ -1777,7 +1442,7 @@ wait_and_create_workspace() {
       curl -fsS -H "@$cookie" -X POST -H 'Content-Type: application/json' --data "$workspace_body" http://127.0.0.1:5200/api/folders >/dev/null
     fi
     curl -fsS -H "@$cookie" http://127.0.0.1:5200/api/folders | jq -e --arg name "$workspace_folder" '[.folders[] | select(.name==$name)] | length == 1' >/dev/null
-    register_daily_review_job "$workspace_folder" -H "@$cookie" || { rm -f "$header" "$cookie"; return 1; }
+    register_default_agents "$root" -H "@$cookie" || { rm -f "$header" "$cookie"; return 1; }
     status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5200/api/folders)
     [[ "$status" == 401 ]]
     status=$(curl -s -o /dev/null -w '%{http_code}' -H "@$cookie" -H 'Tailscale-Funnel-Request: ?1' http://127.0.0.1:5200/api/folders)
@@ -1799,7 +1464,7 @@ wait_and_create_workspace() {
     curl -fsS -b "$cookie" -X POST -H 'Content-Type: application/json' --data "$workspace_body" http://127.0.0.1:5200/api/folders >/dev/null
   fi
   curl -fsS -b "$cookie" http://127.0.0.1:5200/api/folders | jq -e --arg name "$workspace_folder" '[.folders[] | select(.name==$name)] | length == 1' >/dev/null
-  register_daily_review_job "$workspace_folder" -b "$cookie" || { rm -f "$header" "$cookie"; return 1; }
+  register_default_agents "$root" -b "$cookie" || { rm -f "$header" "$cookie"; return 1; }
   status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5200/api/folders)
   rm -f "$header" "$cookie"
   [[ "$status" == 401 ]]
@@ -1913,10 +1578,9 @@ finish_message() {
     printf 'Generated administrator password (for Soulstream and atom): %s\n' "$ADMIN_PASSWORD" >&4
     exec 4>&-
   fi
-  local pas_name coding_agents_path
-  pas_name=$(jq -er '.profiles."seosoyoung-pas"' "$(installer_text_path)") || return 1
+  local coding_agents_path
   coding_agents_path=$(jq -er '.codingAgentsPath' "$(installer_text_path)") || return 1
-  printf 'PAS: once you connect a coding agent, the dashboard creates a default %s persistent session.\n' "$pas_name"
+  printf 'PAS: once you connect a coding agent, the dashboard creates a default persistent session.\n'
   if [[ -n "${ATOM_SEED_WARNINGS:-}" ]]; then
     printf 'Atom instructions:\n'
     while IFS= read -r line; do

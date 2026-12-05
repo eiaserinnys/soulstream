@@ -1,10 +1,16 @@
-import { describe, expect, it } from "vitest";
+import pino from "pino";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   buildClaudeAccountPoolEnvironment,
   assertClaudeAccountPoolOverrides,
   type ClaudeAccountPoolTurn,
 } from "../../src/engine/claude_account_pool.js";
+import {
+  ClaudeEngineAdapter,
+  type ClaudeClient,
+  type ClaudeRunOptions,
+} from "../../src/engine/claude_adapter.js";
 
 describe("Claude account pool environment", () => {
   it("uses the selected profile and removes inherited credentials", () => {
@@ -61,5 +67,54 @@ describe("Claude account pool environment", () => {
     };
     expect(buildClaudeAccountPoolEnvironment({}, binding).CLAUDE_CONFIG_DIR)
       .toBe("/accounts/a");
+  });
+});
+
+describe("Claude account pool without a model", () => {
+  it("selects an account for the turn and compact and passes no model to the SDK", async () => {
+    const captured: Array<ClaudeRunOptions | undefined> = [];
+    async function* complete(options: ClaudeRunOptions) {
+      captured.push(options);
+      yield { type: "complete" as const, result: "done" };
+    }
+    const client: ClaudeClient = {
+      run: complete,
+      runPersistent: complete,
+      async compact(_sessionId, options) {
+        captured.push(options);
+        return undefined;
+      },
+      async close() {},
+    };
+    const accountPort = {
+      select: vi.fn(async () => ({ account_id: "account-a", config_dir: "/accounts/a", available_count: 1 })),
+      reject: vi.fn(async () => undefined),
+      reportAuthFailure: vi.fn(async () => undefined),
+      release: vi.fn(async () => undefined),
+    };
+    const createEngine = () => new ClaudeEngineAdapter({
+      workspaceDir: "/tmp/claude-work",
+      client,
+      processEnv: {},
+      claudeAccountPoolEnabled: true,
+      claudeAccountTurnPort: accountPort,
+      persistentSessionRegistry: { acquire: () => client, close: vi.fn(), release: vi.fn(), reserve: vi.fn() } as never,
+    }, pino({ level: "silent" }));
+    const params = { agentSessionId: "session-a", prompt: "hello", claudeAccountPoolTarget: true };
+
+    for await (const _ of createEngine().execute({ ...params, inputUuid: "turn-a" })) {
+      // drain
+    }
+    await createEngine().compact("backend-session", { ...params, inputUuid: "turn-b" });
+
+    expect(accountPort.select.mock.calls).toEqual([
+      [{ session_id: "session-a", turn_id: "turn-a", exclude_ids: [] }],
+      [{ session_id: "session-a", turn_id: "turn-b", exclude_ids: [] }],
+    ]);
+    expect(captured).toHaveLength(2);
+    for (const options of captured) {
+      expect(options).not.toHaveProperty("model");
+      expect(options?.env?.CLAUDE_CONFIG_DIR).toBe("/accounts/a");
+    }
   });
 });

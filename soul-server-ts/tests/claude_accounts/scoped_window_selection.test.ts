@@ -59,6 +59,22 @@ describe("account selection with a model scoped window", () => {
   });
 });
 
+describe("account selection without a model", () => {
+  it("ignores model scoped windows and keeps the account wide limits", () => {
+    const scopedFull = account("scoped-full", 100, 1);
+    const shortFull = account("short-full", 0, 0);
+    shortFull.usage.five_hour = { used_percent: 100, resets_at: RESET };
+    const weeklyFull = account("weekly-full", 0, 0);
+    weeklyFull.usage.seven_day = { used_percent: 100, resets_at: RESET };
+    const params = { candidates: [shortFull, weeklyFull, scopedFull], nowMs: NOW_MS };
+
+    expect(selectBestCandidate(params)?.id).toBe("scoped-full");
+    expect(countSelectableCandidates(params)).toBe(1);
+    expect(selectionScopeKey(params, scopedFull)).toEqual({});
+    expect(selectBestCandidate({ ...params, model: "model-a" })).toBeNull();
+  });
+});
+
 describe("model scoped rejection before any window is observed", () => {
   it("blocks the account only for the rejected usage model", () => {
     const unobserved = account("only", 0, 0);
