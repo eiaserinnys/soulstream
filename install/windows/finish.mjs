@@ -97,7 +97,7 @@ export function removeCommand(installRoot, env = process.env) {
   const defaultRoot = env.LOCALAPPDATA ? win32.join(env.LOCALAPPDATA, 'SoulstreamServer') : '';
   const quoted = `'${installRoot.replaceAll("'", "''")}'`;
   const rest = installRoot.toLowerCase() === defaultRoot.toLowerCase() ? '' : ` -InstallRoot ${quoted}`;
-  return `& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/uninstall-windows.ps1')))${rest}`;
+  return `& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/uninstall-windows.ps1')))${rest}`;
 }
 
 // The lines printed when the install is done, in the installation language. Secret values are never part of it:

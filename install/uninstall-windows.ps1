@@ -3,7 +3,7 @@
 # Only a folder with the installer's marker file is touched; anything else stops before a change.
 #
 # Usage, from an elevated PowerShell:
-#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/uninstall-windows.ps1)))
+#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/uninstall-windows.ps1)))
 #   options: [-InstallRoot <folder>] [-PostgresPassword <password>] [-NonInteractive]
 
 param(

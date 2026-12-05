@@ -172,6 +172,18 @@ New-Item -ItemType Directory -Force -Path $InstallRoot, $logsDir | Out-Null
 if (-not (Test-Path -LiteralPath $marker)) { Set-Content -LiteralPath $marker -Value "Soulstream server installed by install-windows.ps1" -Encoding ASCII }
 Write-Ok "Install folder: $InstallRoot"
 
+# A run without -Ref or -AtomRef follows beta, and never moves an existing checkout back to an older commit: the database
+# may already be ahead of that code. Checked before anything is stopped or checked out; a given ref is the user's choice.
+function Assert-NotBehind {
+    param([string]$Directory, [string]$Revision)
+    if (-not (Test-Path (Join-Path $Directory ".git"))) { return }
+    Invoke-Native "git" @("-C", $Directory, "fetch", "--tags", "origin", $Revision)
+    $null = Get-NativeOutput "git" @("-C", $Directory, "merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD")
+    if ($LASTEXITCODE -ne 0) { throw "The current HEAD of $Directory is not an ancestor of origin/$Revision. Pass -Ref main -AtomRef main to keep tracking main." }
+}
+if (-not ($PSBoundParameters.Keys -contains "Ref")) { Assert-NotBehind -Directory $soulDir -Revision $Ref }
+if (-not ($PSBoundParameters.Keys -contains "AtomRef")) { Assert-NotBehind -Directory $atomDir -Revision $AtomRef }
+
 # ---- 1. what a previous run left running ----
 Write-Step "Stopping a previous installation"
 Stop-Soulstream -Root $InstallRoot
