@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AgentRegistry } from "../../src/agent_registry.js";
+import * as sequenceInvoke from "../../src/mcp/tools/tool_sequence_invoke.js";
 import { loadIsolationPolicyFile } from "../../src/security/session_isolation_policy.js";
 import { accepted, cardAt, makeRuntime, runSequence, stubHost } from "./tool_sequence_harness.js";
 
@@ -14,6 +15,7 @@ const WORKTREE_ID = "44444444-4444-4444-8444-444444444444";
 const roots: string[] = [];
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
@@ -32,6 +34,30 @@ function sealWorkspace() {
 }
 
 describe("run_tool_sequence dispatch steps", () => {
+  it.each([
+    { label: "inherits the sequence card", stepArgs: {}, expectedCard: "card-A" },
+    { label: "preserves the step card", stepArgs: { card_id: "card-B" }, expectedCard: "card-B" },
+  ])("$label when creating an agent session", async ({ stepArgs, expectedCard }) => {
+    const invoke = vi.spyOn(sequenceInvoke, "callRegisteredTool");
+    const createTask = vi.fn(async (params: any) => ({ agentSessionId: params.agentSessionId, status: "running" }));
+    const runtime = makeRuntime({
+      agentRegistry: new AgentRegistry([{ id: "agent-test", name: "Test agent", backend: "claude", workspace_dir: tmpdir() }]),
+      db: { getSession: vi.fn(async () => ({ folder_id: "folder-1" })) },
+      taskManager: { listTasks: () => [], getTask: () => undefined, createTask },
+      taskExecutor: { startNewExecution: vi.fn() },
+    });
+    const result = await runSequence(runtime, {
+      card_id: "card-A",
+      steps: [{ id: "session", tool: "create_agent_session", args: { agent_id: "agent-test", prompt: "작업", ...stepArgs } }],
+    });
+
+    expect(result.isError, result.content[0].text).not.toBe(true);
+    const dispatched = invoke.mock.calls.find((call) => call[1] === "create_agent_session")?.[2];
+    expect(dispatched).toMatchObject({ card_id: expectedCard });
+    expect(dispatched).not.toHaveProperty("expected_version");
+    expect(createTask).toHaveBeenCalledWith(expect.objectContaining({ cardId: expectedCard }));
+  });
+
   it("feeds the seal hash and the worktree into the new agent session", async () => {
     const { root, spec } = sealWorkspace();
     const calls = stubHost(() => accepted({}));

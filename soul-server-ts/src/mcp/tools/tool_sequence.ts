@@ -21,6 +21,7 @@ const DESCRIPTION = "소울스트림 도구 사슬을 한 번에 차례로 실�
   + `steps는 1~10개의 {id, tool, args}이고 tool은 ${STEP_TOOLS.join(", ")} 가운데 하나입니다. `
   + "seal_spec args는 {spec}, haniel_approve args는 {deploy_id, expect_head(머지 SHA 40자리), pr_repo, pr}입니다. "
   + "카드 단계가 있으면 card_id와 마지막으로 본 card_version을 주고, 그 단계 args에는 card_id, expected_version을 넣지 않습니다. 어느 단계 args에도 caller_session_id를 넣지 않습니다. "
+  + "create_agent_session 단계는 묶음 card_id를 물려받습니다. "
   + "뒤 단계는 {{steps.<id>.<경로>}}로 앞 결과를 씁니다(예: {{steps.wt.worktreeId}}). "
   + "실패하면 retry_steps와 새 card_version으로 다시 보냅니다. 이 도구를 허용하면 단계 목록의 도구도 허용하는 셈입니다.";
 
@@ -137,6 +138,7 @@ async function runStep(
       callerSessionId: context.callerSessionId, remainingMs, signal: extra.signal,
     });
   }
+  if (step.tool === "create_agent_session" && args.card_id === undefined && context.cardId !== undefined) args.card_id = context.cardId;
   const isCard = isCardStepTool(step.tool);
   if (isCard) Object.assign(args, { card_id: context.cardId, expected_version: cardVersion });
   if (step.tool === "set_card_status") args.idempotency_key ??= `${context.sequenceId}:${step.id}`;
