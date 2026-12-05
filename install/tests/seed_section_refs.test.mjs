@@ -31,9 +31,6 @@ const unresolvedTargets = {
   'skill.statechart.body': {
     'diagram-autolayout': 'The diagram layout skill is outside this seed.',
   },
-  'skill.skill_link_blocks.body': {
-    rules: 'The agent-specific rule name is an example of a link include.',
-  },
   'catalog.ui_practice.shard.scroll_overflow': {
     macOS: 'The quoted title is a system setting.',
     'app-specific': 'The quoted text describes a button label.',
@@ -49,15 +46,6 @@ const unresolvedTargets = {
   },
   'skill.daily_review.body': {
     atom: 'The project name denotes an Atom tree item.',
-  },
-  'seosoyoung.rules_pas.pas_role': {
-    options: 'The quoted text is a choice label.',
-  },
-  'seosoyoung.rules_pas.persistent_report': {
-    title: 'The quoted text is an example report title.',
-    context: 'The quoted text is example report context.',
-    action: 'The quoted text is example report action copy.',
-    options: 'The quoted text is a choice label.',
   },
 };
 
