@@ -45,7 +45,7 @@ export interface RegistrationParams {
  * **Python 정본과 base64 내용물 차이 (의도된 부채)**: Python은 PIL로 64×64 RGBA PNG로
  * 리사이즈한 후 base64 (`portrait_utils.py:91-100`). TS는 raw bytes 그대로 base64. 운영
  * agents.yaml의 portrait가 *이미 적정 해상도 PNG*로 사전 처리된 경우에만 wire 페이로드가
- * 합리적. 본 PR 머지 시점 정본 점검: 운영 `seosoyoung_codex/portrait/agent.png` = 512x512 PNG
+ * 합리적. 본 PR 머지 시점 정본 점검: 운영 에이전트 초상 한 장 = 512x512 PNG
  * 332KB → base64 ~443KB. 별 카드(sharp 등 리사이즈 등가 라이브러리)에서 정합.
  *
  * 실패는 graceful — 경로가 없거나 파일이 읽히지 않으면 null + logger.warn으로 통지. wire에

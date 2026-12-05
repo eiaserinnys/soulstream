@@ -159,7 +159,7 @@ export class PersistentSessionSettingsService {
     const rows = await (await this.deps.reads()).listPersistentSessions();
     const visible = await this.accessibleRows(SERVICE_CALLER, rows, accessEmail);
     const names = await this.agentNames(visible);
-    // Every word must appear in some field, so 「서소영 PAS」 finds the agent named 「서소영 (PAS)」.
+    // Every word must appear in some field, so 「도우미 PAS」 finds the agent named 「도우미 (PAS)」.
     const words = (filter.query ?? "").toLowerCase().split(/\s+/).filter((word) => word.length > 0);
     const sessions = visible
       .filter((row) => {

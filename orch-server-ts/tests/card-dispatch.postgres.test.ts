@@ -132,7 +132,7 @@ describe("card dispatch and session lifecycle", () => {
         await dispatcher.drain();
         const detail = (await cards.getCard(id))!;
         const notice = messages.mock.calls.filter(call => call[1].startsWith('[카드 질문]'));
-        expect(notice).toEqual([['pas',`[카드 질문] 맡긴 카드 #${detail.card.number} 「맡긴 작업」(${id})에 담당이 질문을 열었습니다. 질문 ${detail.questions[0]!.id}: 어느 방향? 선택지: 진행 / 중단. 디렉터 판에 질문 장이 올라 있습니다.`,undefined,
+        expect(notice).toEqual([['pas',`[카드 질문] 맡긴 카드 #${detail.card.number} 「맡긴 작업」(${id})에 담당이 질문을 열었습니다. 질문 ${detail.questions[0]!.id}: 어느 방향? 선택지: 진행 / 중단. 사용자 판에 질문 장이 올라 있습니다.`,undefined,
             {deliveryId:`card-question:${id}:${result.operation.id}:pas`,actorKind:'system',actorSessionId:null}]]);
         dispatcher.acceptMutation(changes.find(change => change.result.operation.id === result.operation.id)!);
         await dispatcher.drain();

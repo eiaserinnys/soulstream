@@ -17,7 +17,7 @@ export const cardMaintenanceTools = {
       title: id.optional(),
       request: z.string().optional(),
       brief: z.string().optional(),
-      close_when: cardCloseWhenSchema.optional().describe("review(기본)는 디렉터가 보고 닫는다. machine은 모든 항목이 기계 등급이고 봉인이 깨끗하면 담당이 닫는다. 시험 통과하면 닫으라는 지시에는 machine을 준다."),
+      close_when: cardCloseWhenSchema.optional().describe("review(기본)는 사용자가 보고 닫는다. machine은 모든 항목이 기계 등급이고 봉인이 깨끗하면 담당이 닫는다. 시험 통과하면 닫으라는 지시에는 machine을 준다."),
       agent_id: id.optional(),
       model_preset: id.optional(),
       node_id: id.optional(),
