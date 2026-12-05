@@ -238,7 +238,7 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/instal
 
 설치 항목은 다음과 같습니다.
 
-- `winget`으로 설치하는 누락 도구. Node.js 22.5 이상, Git, Python 3.11 이상, pnpm `10.32.1`입니다.
+- `winget`으로 설치하는 누락 도구. Node.js 22.5 이상 26 미만(없으면 Node.js 22 설치), Git, Python 3.11 이상, pnpm `10.32.1`입니다.
 - PostgreSQL 17. 기존 `postgresql-x64-17` 서비스가 있으면 사용하고 자동 시작을 설정합니다. 없으면 `localhost`에서만 연결을 받도록 설치하고 슈퍼유저 비밀번호를 `<InstallRoot>\.postgres-superuser-password`에 저장합니다. 비밀번호는 `winget` 명령줄이 아니라 임시 파일로 PostgreSQL 설치기에 전달하며, `<InstallRoot>\logs`의 설치기 로그 사본에서는 가립니다. `-PostgresPassword` 없이 기존 설치를 다시 설치하면 이 파일, 그다음 `%USERPROFILE%\.soulstream-postgres-superuser-password`(아래 제거 참고) 순으로 비밀번호를 읽습니다.
 - `soulstream`과 `atom` 데이터베이스 및 `soulstream` 역할.
 - `<InstallRoot>\soulstream`과 `<InstallRoot>\atom`에 소스에서 빌드한 Soulstream과 atom. 에이전트 작업 공간은 `<InstallRoot>\workspace`입니다.

@@ -238,7 +238,7 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/instal
 
 次の項目をインストールします。
 
-- `winget`で不足しているツールをインストールします。対象はNode.js 22.5以降、Git、Python 3.11以降、pnpm `10.32.1`です。
+- `winget`で不足しているツールをインストールします。対象はNode.js 22.5以上26未満（ない場合はNode.js 22をインストール）、Git、Python 3.11以降、pnpm `10.32.1`です。
 - PostgreSQL 17。既存の`postgresql-x64-17`サービスがあれば使い、自動起動を設定します。なければ`localhost`でのみ接続を受け付ける構成でインストールし、スーパーユーザーパスワードを`<InstallRoot>\.postgres-superuser-password`に保存します。パスワードは`winget`のコマンドラインではなく一時ファイルでPostgreSQLインストーラーに渡し、`<InstallRoot>\logs`のインストーラーログの控えでは伏せ字にします。`-PostgresPassword`なしで既存の環境に再インストールすると、このファイル、次に`%USERPROFILE%\.soulstream-postgres-superuser-password`（下のアンインストール参照）の順でパスワードを読み取ります。
 - `soulstream`と`atom`データベース、および`soulstream`ロール。
 - `<InstallRoot>\soulstream`と`<InstallRoot>\atom`に、ソースからビルドしたSoulstreamとatom。エージェントのワークスペースは`<InstallRoot>\workspace`です。
