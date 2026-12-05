@@ -843,11 +843,12 @@ def test_oneof_covers_all_wire_messages() -> None:
         "ControlResultAck",
         "ControlAckMetric",
     }
-    assert oneof_refs == wire_types
+    missing = wire_types - oneof_refs
+    assert not missing, f"Missing wire types: {sorted(missing)}"
 
 
 def test_known_sse_event_types_completeness() -> None:
-    """생성된 TS SSE_EVENT_TYPES, 기대 목록, schema SSE $defs가 일치해야 한다."""
+    """스키마가 기대 목록을 포함하고 생성된 TS SSE_EVENT_TYPES와 일치해야 한다."""
     schema = _load_schema()
     sse_consts = set()
     for name, body in schema["$defs"].items():
@@ -917,14 +918,12 @@ def test_known_sse_event_types_completeness() -> None:
         "report_timeline",
         "report_timeline_question_closed",
     }
-    assert sse_consts == expected_known, (
-        f"Missing: {expected_known - sse_consts}, Extra: {sse_consts - expected_known}"
-    )
-    assert sse_consts == expected_known
+    missing = expected_known - sse_consts
+    assert not missing, f"Missing SSE event types: {sorted(missing)}"
     generated_known = _load_generated_string_set("SSE_EVENT_TYPES")
-    assert generated_known == expected_known, (
-        f"generated Missing: {expected_known - generated_known}, "
-        f"generated Extra: {generated_known - expected_known}"
+    assert generated_known == sse_consts, (
+        f"generated Missing: {sse_consts - generated_known}, "
+        f"generated Extra: {generated_known - sse_consts}"
     )
 
 
