@@ -1,5 +1,4 @@
-export const ORCHESTRATION_PROFILE_ID = "ariella-orchestrator";
-export const ORCHESTRATION_PURPOSE_TYPE = "card_orchestration_decision";
+import { ORCHESTRATION_PURPOSE_TYPE, type AgentProfile } from "@soulstream/agent-profile-contract";
 
 /** Server-owned authority marker. Never forwarded from generic session input. */
 export type OrchestrationPurpose = {
@@ -9,7 +8,7 @@ export type OrchestrationPurpose = {
   readonly instructionsRevision: string;
 };
 type PurposeTask = {
-  readonly profileId?: string;
+  readonly agentProfileSnapshot?: AgentProfile;
   readonly orchestrationPurpose?: OrchestrationPurpose;
   readonly metadata?: readonly Record<string, unknown>[];
 };
@@ -19,21 +18,25 @@ export function validOrchestrationPurpose(value: unknown): value is Orchestratio
   return [record.runId, record.leaseToken, record.instructionsRevision]
     .every(field => typeof field === "string" && field.trim().length > 0);
 }
-export function isOrchestrationDecisionTask(task: PurposeTask): boolean {
-  return task.profileId === ORCHESTRATION_PROFILE_ID || task.orchestrationPurpose !== undefined
+type PurposeProfile = Pick<AgentProfile, "dedicated_purpose">;
+function hasPurposeMarker(task: PurposeTask): boolean {
+  return task.orchestrationPurpose !== undefined
     || task.metadata?.some(entry => entry?.type === ORCHESTRATION_PURPOSE_TYPE) === true;
 }
-export function assertGenericTaskExecution(task: PurposeTask, agentId?: string): void {
-  if (isOrchestrationDecisionTask(task) || agentId === ORCHESTRATION_PROFILE_ID) {
+export function isOrchestrationRestrictedTask(task: PurposeTask, profile?: PurposeProfile): boolean {
+  return hasPurposeMarker(task) || !!(task.agentProfileSnapshot ?? profile)?.dedicated_purpose;
+}
+export function assertGenericTaskExecution(task: PurposeTask, profile?: PurposeProfile): void {
+  if (isOrchestrationRestrictedTask(task, profile)) {
     throw new Error("card orchestration decision sessions require the dedicated isolated executor");
   }
 }
-export function assertOrchestrationCreation(params: PurposeTask & { sessionType?: string }): void {
+export function assertOrchestrationCreation(params: PurposeTask & { sessionType?: string }, profile?: PurposeProfile): void {
   if (params.orchestrationPurpose !== undefined) {
     if (!validOrchestrationPurpose(params.orchestrationPurpose) || params.sessionType !== "llm") {
       throw new Error("card orchestration purpose requires a valid server marker and llm session");
     }
-  } else if (params.profileId === ORCHESTRATION_PROFILE_ID) {
+  } else if ((params.agentProfileSnapshot ?? profile)?.dedicated_purpose) {
     throw new Error("card orchestration profile requires a server-owned purpose marker");
   }
 }

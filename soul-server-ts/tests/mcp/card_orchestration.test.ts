@@ -8,9 +8,9 @@ const policy = {
   enabled: false,
   candidates: [
     {
-      agentId: "ariella-orchestrator",
-      nodeId: "eiaserinnys",
-      modelPreset: "claude-opus",
+      agentId: "decider-a",
+      nodeId: "node-a",
+      modelPreset: "preset-a",
       minimumRemainingPercent: 15,
     },
   ],
@@ -29,11 +29,11 @@ function register() {
     nodeId: "node",
     taskManager: {
       getTask: () => ({
-        profileId: "ariella",
+        profileId: "agent-a",
         callerInfo: { email: "admin@example.com" },
       }),
     },
-    agentRegistry: { get: () => ({ id: "ariella", name: "아리엘라" }) },
+    agentRegistry: { get: () => ({ id: "agent-a", name: "Agent A" }) },
     logger: { warn: vi.fn() },
     orch: {
       baseUrl: "http://orch.test",

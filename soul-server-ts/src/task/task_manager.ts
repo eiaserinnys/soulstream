@@ -16,7 +16,7 @@ import {
   type SessionMutationHost,
 } from "../control_plane/persistence_host_clients.js";
 
-import { assertGenericTaskExecution, assertOrchestrationCreation, isOrchestrationDecisionTask } from "./task_orchestration_purpose.js";
+import { assertGenericTaskExecution, assertOrchestrationCreation, isOrchestrationRestrictedTask } from "./task_orchestration_purpose.js";
 import { isTerminalTaskStatus, type Task } from "./task_models.js";
 import { AutoResumeTransition } from "./task_auto_resume_transition.js";
 import type { LlmContinuation } from "./task_llm_continuation.js";
@@ -133,7 +133,7 @@ export class TaskManager {
     prepareAttachmentInput?: PrepareAttachmentInput,
   ) {
     this.sessionMutations = sessionMutations ?? createMissingSessionMutationHost();
-    const loadEvictedTask = createEvictedTaskLoader({ db, logger, nodeId });
+    const loadEvictedTask = createEvictedTaskLoader({ db, logger, nodeId, agentRegistry });
     this.readStoredTask = loadEvictedTask;
     this.loadEvictedTask = (sessionId) => {
       const activeLoad = this.taskLoads.get(sessionId);
@@ -340,7 +340,7 @@ export class TaskManager {
     const canonicalParams = agent && resolvedParams.profileId !== agent.id
       ? { ...resolvedParams, profileId: agent.id }
       : resolvedParams;
-    assertOrchestrationCreation(canonicalParams);
+    assertOrchestrationCreation(canonicalParams, agent);
     // Reasoning effort is decided exactly once, here, so every creation entry
     // point (REST, cross-node WS, local MCP, remote MCP) shares one validator.
     // Callers must not pre-resolve or pre-validate it.
@@ -433,12 +433,12 @@ export class TaskManager {
    */
   async resolveScheduleResumeTask(sessionId: string): Promise<Task | null> {
     const task = await this.resolveNotificationTask(sessionId);
-    return task && isOrchestrationDecisionTask(task) ? null : task;
+    return task && isOrchestrationRestrictedTask(task, task.profileId ? this.agentRegistry?.get(task.profileId) : undefined) ? null : task;
   }
 
   async hydrateRunnerRecoveryTask(sessionId: string): Promise<Task | null> {
     const task = await this.runnerRecovery.hydrate(sessionId);
-    return task && isOrchestrationDecisionTask(task) ? null : task;
+    return task && isOrchestrationRestrictedTask(task, task.profileId ? this.agentRegistry?.get(task.profileId) : undefined) ? null : task;
   }
 
   async listExistingSessionIds(sessionIds: string[]): Promise<string[]> {
@@ -486,7 +486,7 @@ export class TaskManager {
     task: Task,
     onResume: StartExecutionCallback,
   ): Promise<boolean> {
-    if (isOrchestrationDecisionTask(task)) return false;
+    if (isOrchestrationRestrictedTask(task, task.profileId ? this.agentRegistry?.get(task.profileId) : undefined)) return false;
     return await this.autoResumeTransition.resumeQueuedAfterTerminal(task, onResume);
   }
 
@@ -698,13 +698,13 @@ export class TaskManager {
     onResume: StartExecutionCallback,
   ): Promise<AddInterventionResult> {
     const task = await this.resolveNotificationTask(params.agentSessionId);
-    if (task) assertGenericTaskExecution(task);
+    if (task) assertGenericTaskExecution(task, task.profileId ? this.agentRegistry?.get(task.profileId) : undefined);
     return await this.interventionRoute.addIntervention(params, onResume);
   }
 
   async ensureRunning(params: AddInterventionParams, onResume: StartExecutionCallback) {
     const task = await this.resolveNotificationTask(params.agentSessionId);
-    if (task) assertGenericTaskExecution(task);
+    if (task) assertGenericTaskExecution(task, task.profileId ? this.agentRegistry?.get(task.profileId) : undefined);
     return this.interventionRoute.ensureRunning(params, onResume);
   }
 

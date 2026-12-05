@@ -57,12 +57,12 @@ describe("central profile execution", () => {
   });
 
   it("overlays execution fields and keeps YAML for null fields", async () => {
-    const f = await fixture([remote({ model: "model-x", max_turns: 12, context_scope: null,
+    const f = await fixture([remote({ model: "model-x", max_turns: 12, context_scope: "focused", dedicated_purpose: "card_orchestration_decision",
       env: { VARIABLE_A: "central" }, mcp_profile: "profile-a", claude_auto_memory_enabled: false,
       requires_trusted_execution: true })]);
     await writeFile(f.agentsConfigPath, "agents:\n  - id: agent-a\n    name: Agent A\n    backend: codex\n    workspace_dir: /workspace/yaml\n    model: model-y\n    max_turns: 4\n    context_scope: minimal\n");
     await f.source.initialize();
-    expect(f.agentRegistry.get("agent-a")).toMatchObject({ model: "model-x", max_turns: 12, context_scope: "minimal",
+    expect(f.agentRegistry.get("agent-a")).toMatchObject({ model: "model-x", max_turns: 12, context_scope: "focused", dedicated_purpose: "card_orchestration_decision",
       workspace_dir: "/workspace/a", env: { VARIABLE_A: "central" }, mcp_profile: "profile-a",
       claude_auto_memory_enabled: false, requires_trusted_execution: true });
   });

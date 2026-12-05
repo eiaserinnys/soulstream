@@ -32,12 +32,12 @@ import {
 } from "./task_creation_hook.js";
 import { initialSessionReview } from "./session_review.js";
 import { resolveStructuralCallerSessionId } from "./delegation_relationship.js";
-import type { AgentProfile } from "@soulstream/agent-profile-contract";
+import { ORCHESTRATION_PURPOSE_TYPE, type AgentProfile } from "@soulstream/agent-profile-contract";
 import { toStoredReasoningEffort } from "./session_effort_storage.js";
 import { registerTaskSession } from "./task_creation_registration.js";
 import { fillCardAttachmentIds } from "./task_creation_card_attachments.js";
 
-import { assertOrchestrationCreation, ORCHESTRATION_PURPOSE_TYPE, type OrchestrationPurpose } from "./task_orchestration_purpose.js";
+import { assertOrchestrationCreation, type OrchestrationPurpose } from "./task_orchestration_purpose.js";
 
 export interface CreateTaskParams {
   agentSessionId: string;

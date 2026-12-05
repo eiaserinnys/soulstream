@@ -60,6 +60,7 @@ describe("installer configuration", () => {
       for (const agent of agents) {
         if (agent.id === "card-orchestrator") {
           expect(agent.mcp_profile).toBeUndefined();
+          expect(agent.dedicated_purpose).toBe("card_orchestration_decision");
           continue;
         }
         const servers = mcp.resolveMcpProfile(agent)?.mcp_servers;

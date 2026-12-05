@@ -728,6 +728,10 @@
     {
       "id": "180_agent_profile_execution.sql",
       "sha256": "1f35e15d5e0a1b1c3a5ccb7191a9d9ca479f6f86b5d3b6754fd3db7b6f71b48f"
+    },
+    {
+      "id": "181_agent_profile_dedicated_purpose.sql",
+      "sha256": "8e5ab58cc813ce5bede9e812a4f0f99d06f957d3d4c0794ef1391b706e61905a"
     }
   ]
 }
