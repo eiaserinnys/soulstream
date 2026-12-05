@@ -206,7 +206,7 @@ describe("AgentNodeAssignmentFields", () => {
           nodeId: "node-a",
           presets: [{
             id: "preset-sol",
-            label: "Codex - 5.6 Sol",
+            label: "Codex - 5.6 Quebec",
             backend: "codex",
             available: true,
             reason: null,
@@ -221,7 +221,7 @@ describe("AgentNodeAssignmentFields", () => {
       }));
     });
 
-    await waitFor(() => expect(modelTrigger().textContent).toContain("Codex - 5.6 Sol"));
+    await waitFor(() => expect(modelTrigger().textContent).toContain("Codex - 5.6 Quebec"));
     expect(fetchMock.mock.calls.every(([input]) => !String(input).includes("model-presets"))).toBe(true);
   });
 

@@ -221,8 +221,8 @@ describe("catalog sessionList helpers", () => {
     const summary = makeSession("folder-session", {
       folderId: "folder-a",
       displayName: "Pinned title",
-      agentName: "Roselin",
-      agentPortraitUrl: "/api/nodes/eias/agents/roselin_codex/portrait",
+      agentName: "Rowan",
+      agentPortraitUrl: "/api/nodes/node-j/agents/agent-q_codex/portrait",
       backend: "codex",
     });
 
@@ -234,8 +234,8 @@ describe("catalog sessionList helpers", () => {
     });
     expect(result.sessionList?.[0]).toMatchObject({
       agentSessionId: "folder-session",
-      agentName: "Roselin",
-      agentPortraitUrl: "/api/nodes/eias/agents/roselin_codex/portrait",
+      agentName: "Rowan",
+      agentPortraitUrl: "/api/nodes/node-j/agents/agent-q_codex/portrait",
       backend: "codex",
     });
   });
@@ -297,7 +297,7 @@ describe("applySessionCreated", () => {
     } as Partial<SessionSummary>);
     const created = makeSession("s1", {
       status: "running",
-      userName: "Jubok Kim",
+      userName: "Jane Doe",
       userPortraitUrl: "https://example.com/avatar.png",
       lastEventId: 7,
     } as Partial<SessionSummary>);
@@ -309,7 +309,7 @@ describe("applySessionCreated", () => {
     expect(result.pages[0].total).toBe(1);
     const merged = result.pages[0].sessions[0] as unknown as Record<string, unknown>;
     expect(merged.prompt).toBe("hello");
-    expect(merged.userName).toBe("Jubok Kim");
+    expect(merged.userName).toBe("Jane Doe");
     expect(merged.userPortraitUrl).toBe("https://example.com/avatar.png");
     expect(merged.lastEventId).toBe(7);
   });
@@ -371,12 +371,12 @@ describe("mergeSessionCreatedSummary", () => {
     } as Partial<SessionSummary>);
     const incoming = makeSession("s1", {
       prompt: undefined,
-      userName: "Jubok Kim",
+      userName: "Jane Doe",
       agentPortraitUrl: undefined,
     } as Partial<SessionSummary>);
     const result = mergeSessionCreatedSummary(current, incoming);
     expect(result.prompt).toBe("hello");
-    expect(result.userName).toBe("Jubok Kim");
+    expect(result.userName).toBe("Jane Doe");
     expect(result.agentPortraitUrl).toBe("/agent.png");
   });
 });

@@ -56,9 +56,9 @@ describe("NodePanel layout", () => {
 
   beforeEach(() => {
     useOrchestratorStore.getState().setNodes([
-      node("eiaserinnys"),
-      node("eias-linegames"),
-      node("eias-linegames-wsl"),
+      node("node-m"),
+      node("node-k"),
+      node("node-k-wsl"),
     ]);
     container = document.createElement("div");
     document.body.appendChild(container);

@@ -16,7 +16,7 @@ vi.mock("@seosoyoung/soul-ui", async original => ({
 
 const at = "2026-10-01T00:00:00Z";
 const base = { id: "snooze", folderId: "f", number: 7, title: "미루기 카드", request: "요청", brief: "", status: "review", blockedKind: null, version: 3,
-  attachments: [], createdAt: at, updatedAt: at, nodeId: "node", assigneeKind: "session", assigneeSessionId: "owner", assigneeAgentId: "roselin", modelPreset: "sol" } as unknown as CardRow;
+  attachments: [], createdAt: at, updatedAt: at, nodeId: "node", assigneeKind: "session", assigneeSessionId: "owner", assigneeAgentId: "agent-q", modelPreset: "sol" } as unknown as CardRow;
 
 let container: HTMLDivElement, root: Root;
 let current: CardRow;

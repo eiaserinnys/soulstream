@@ -46,8 +46,8 @@ function recurringJob(jobId: string, name: string, expressions: string[], patch:
     schedule_kind: "recurring",
     run_at: null,
     schedule_expressions: expressions,
-    node_id: "eiaserinnys",
-    agent_id: "roselin",
+    node_id: "node-m",
+    agent_id: "agent-q",
     model_preset: null,
     folderId: "folder-amber",
     enabled: true,
@@ -602,9 +602,9 @@ for (const width of [1440, 360]) {
           await tab.getByLabel("작업 이름").fill("키보드로 만든 작업");
           await tab.getByLabel("작업 내용").fill("보고서를 작성합니다.");
           await tab.getByLabel("노드 선택").click();
-          await page.getByRole("option", { name: "eiaserinnys", exact: true }).click();
+          await page.getByRole("option", { name: "node-m", exact: true }).click();
           await tab.getByLabel("에이전트 선택").click();
-          await page.getByRole("option", { name: "로젤린", exact: true }).click();
+          await page.getByRole("option", { name: "라온빈", exact: true }).click();
           await tab.getByRole("combobox").filter({ hasText: "폴더를 선택하세요" }).click();
           await page.getByTestId("new-session-folder-option-folder-amber").click();
         }

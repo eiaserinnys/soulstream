@@ -8,8 +8,8 @@ const baseline = Boolean(process.env.TODAY_BASELINE);
 const now = "2026-09-30T07:00:00.000Z";
 const card = (id: string, status: CardRow["status"], title: string, extra = {}): CardRow => ({
  id, status, title, request: "요청 원문", brief: "", folderId: "folder-amber", blockedKind: null, blockedDetail: null,
- positionKey: id, queuePositionKey: id, assigneeKind: "agent", assigneeAgentId: "roselin_codex", assigneeUserId: null,
- assigneeSessionId: null, nodeId: "eiaserinnys", modelPreset: "qa-standard", version: 1, archived: false, createdAt: now, updatedAt: now, ...extra,
+ positionKey: id, queuePositionKey: id, assigneeKind: "agent", assigneeAgentId: "agent-q_codex", assigneeUserId: null,
+ assigneeSessionId: null, nodeId: "node-m", modelPreset: "qa-standard", version: 1, archived: false, createdAt: now, updatedAt: now, ...extra,
 });
 for (const viewport of [{width:1440,height:900},{width:2148,height:1222},{width:390,height:844}]) {
  for (const populated of [false, true]) {
@@ -17,7 +17,7 @@ for (const viewport of [{width:1440,height:900},{width:2148,height:1222},{width:
   await page.setViewportSize(viewport); await page.emulateMedia({colorScheme:"dark",reducedMotion:"reduce"});
   await page.addInitScript(() => {
    localStorage.setItem("soul-dashboard-theme", "dark");localStorage.setItem("ls.webglGlass", "0");
-   localStorage.setItem("cards-p1-handoff",JSON.stringify({folderId:"folder-amber",nodeId:"eiaserinnys",agentId:"roselin_codex",modelPreset:"qa-standard"}));
+   localStorage.setItem("cards-p1-handoff",JSON.stringify({folderId:"folder-amber",nodeId:"node-m",agentId:"agent-q_codex",modelPreset:"qa-standard"}));
    Object.defineProperty(navigator.serviceWorker,"register",{configurable:true,value:async()=>({update:async()=>undefined,active:null,addEventListener:()=>undefined})});
    Object.defineProperty(navigator.serviceWorker,"controller",{configurable:true,get:()=>null});
   });
@@ -30,7 +30,7 @@ for (const viewport of [{width:1440,height:900},{width:2148,height:1222},{width:
    if(url.pathname==="/api/auth/status")return json({authenticated:true,user:{email:"qa@example.test",name:"QA",isAdmin:true}});
    if(url.pathname==="/api/planner/today")return json({daily:{page:{id:"daily",title:"오늘",version:1,metadata:{},archived:false},blocks:[],state_vector:""},folders:[],memoBlocks:[],reviewSessionIds:[],attention:rows.filter(c=>["review","blocked"].includes(c.status)),running:rows.filter(c=>c.status==="running"),queued:rows.filter(c=>c.status==="queued")});
    if(url.pathname==="/api/attachments/sessions") {
-    expect(url.searchParams.get("nodeId")).toBe("eiaserinnys");expect(req.postDataBuffer()?.toString()).toContain('filename="참고.png"');
+    expect(url.searchParams.get("nodeId")).toBe("node-m");expect(req.postDataBuffer()?.toString()).toContain('filename="참고.png"');
     return json({path:"/incoming/qa/참고.png"});
    }
    if(url.pathname==="/api/attachments/files")return route.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=","base64")});
@@ -82,7 +82,7 @@ for (const viewport of [{width:1440,height:900},{width:2148,height:1222},{width:
    await page.keyboard.press("Escape");
    await input.fill("첨부를 확인해 주세요");await page.getByRole("button",{name:"맡기기",exact:true}).click();
    await expect(page.getByRole("button",{name:"카드 첨부를 확인해 주세요 열기"})).toBeVisible();
-   expect(payload.request).toContain("첨부: 참고.png(");expect(payload.request).toContain("/api/attachments/files?nodeId=eiaserinnys&path=");
+   expect(payload.request).toContain("첨부: 참고.png(");expect(payload.request).toContain("/api/attachments/files?nodeId=node-m&path=");
    expect(payload.nodeId).toBe("qa-node");
    await page.getByRole("button",{name:"카드 첨부를 확인해 주세요 열기"}).click();
    await expect(page.locator('[data-card-section=request] img')).toHaveAttribute("src",/attachments\/files/);

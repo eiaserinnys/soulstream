@@ -42,9 +42,9 @@ export function createPersistentSessionsFixture({ scenario = "normal", nodeId, f
       pending: null,
     },
   });
-  const first = build("sample-pas-1", "서소영 관제", "roselin", "로젤린", "sample-a", "sample-sol");
+  const first = build("sample-pas-1", "새마음 관제", "agent-q", "라온빈", "sample-a", "sample-sol");
   first.runtime.pending = { target_model_preset: "sample-a", target_reasoning_effort: null };
-  const sessions: PersistentSession[] = [first, build("sample-pas-2", "리뷰 관제", "roselin", "로젤린", "sample-sol", "sample-sol")];
+  const sessions: PersistentSession[] = [first, build("sample-pas-2", "리뷰 관제", "agent-q", "라온빈", "sample-sol", "sample-sol")];
   type FixtureInstruction = PersistentInstruction & { status?: "removed" };
   const instructions = new Map<string, FixtureInstruction[]>([[first.session_id, [{
     id: "sample-instruction-1",
@@ -62,7 +62,7 @@ export function createPersistentSessionsFixture({ scenario = "normal", nodeId, f
   }
   const defaults: PersistentCreateDefaults = {
     node_id: nodeId,
-    preferred_agent_id: "roselin",
+    preferred_agent_id: "agent-q",
     settings: settings("sample-sol"),
     initial_instruction: "새 영구 에이전트 세션입니다. 도구를 쓰지 말고 짧게 인사한 뒤 다음 지시를 기다려 주십시오.",
     unavailable_reason: null,
@@ -98,7 +98,7 @@ export function createPersistentSessionsFixture({ scenario = "normal", nodeId, f
       created += 1;
       // 지정한 추론 수준은 그대로 저장하고, 비우면 프리셋의 기본 수준을 쓴다.
       const effort = requested.reasoning_effort ?? defaultEffort[preset] ?? null;
-      const session = build(`sample-pas-new-${created}`, body.display_name, body.agent_id, "로젤린", preset, preset, effort);
+      const session = build(`sample-pas-new-${created}`, body.display_name, body.agent_id, "라온빈", preset, preset, effort);
       session.runtime.current_model.reasoning_effort = effort;
       session.folder_id = body.folder_id;
       session.persistent = false;

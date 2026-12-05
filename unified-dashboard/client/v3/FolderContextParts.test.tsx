@@ -12,12 +12,12 @@ import type { ProjectPageDetails } from "./project-page-details";
 const details = (modelPreset: string): ProjectPageDetails => ({
   guidance: [],
   atomReferences: [],
-  sessionDefaults: [{ blockId: "d", scope: "session", agentId: "roselin", nodeId: "qa-node", modelPreset }],
+  sessionDefaults: [{ blockId: "d", scope: "session", agentId: "agent-q", nodeId: "qa-node", modelPreset }],
 });
 
 function stubFetch(presets: () => Promise<Response>) {
   vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => String(input).includes("/agents")
-    ? Promise.resolve(Response.json({ agents: [{ id: "roselin", name: "로젤린" }] }))
+    ? Promise.resolve(Response.json({ agents: [{ id: "agent-q", name: "라온빈" }] }))
     : presets()));
 }
 
@@ -60,7 +60,7 @@ describe("execution environment line without a known model", () => {
     stubFetch(() => Promise.resolve(Response.json({ model_presets: [] })));
     render("retired-preset");
     await vi.waitFor(() => expect(environment()).toContain("이 노드 목록에 없음"));
-    expect(environment()).toContain("로젤린 · qa-node");
+    expect(environment()).toContain("라온빈 · qa-node");
     expect(environment()).not.toContain("retired-preset");
   });
 });

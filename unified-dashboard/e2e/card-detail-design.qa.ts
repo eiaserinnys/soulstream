@@ -36,7 +36,7 @@ for(const width of [1440,390]){
    if(p==="/api/sessions"&&url.searchParams.has("session_id"))return json({sessions:sessions.filter((s:any)=>url.searchParams.getAll("session_id").includes(s.agentSessionId)),total:sessions.length});
    if(p==="/api/planner/folders/folder-amber/sessions")return json({items:sessions,nextCursor:null});
    if(p==="/api/planner/folders/folder-amber"){
-    return json({cards:[],folder:{id:"folder-amber",name:"소울스트림",projectPageId:"project-amber",parentFolderId:null,sortOrder:0,settings:{},status:"open",version:1,archived:false},page:{id:"project-amber",title:"소울스트림",version:1,metadata:{},archived:false},blocks:[{id:'checklist-description',page_id:'project-amber',block_type:'paragraph',text:checklist,parent_id:null,position_key:'A',properties:{},collapsed:false}],subfolders:{items:[],nextCursor:null},sessions:{items:sessions,nextCursor:null}});
+    return json({cards:[],folder:{id:"folder-amber",name:"가상 프로젝트",projectPageId:"project-amber",parentFolderId:null,sortOrder:0,settings:{},status:"open",version:1,archived:false},page:{id:"project-amber",title:"가상 프로젝트",version:1,metadata:{},archived:false},blocks:[{id:'checklist-description',page_id:'project-amber',block_type:'paragraph',text:checklist,parent_id:null,position_key:'A',properties:{},collapsed:false}],subfolders:{items:[],nextCursor:null},sessions:{items:sessions,nextCursor:null}});
    }
    return route.fallback();
   });
@@ -74,8 +74,8 @@ for(const width of [1440,390]){
    await page.screenshot({path:path.join(output,`after-${width}-status-error.png`)});
   }
   await page.getByRole("button",{name:"카드 닫기"}).click();
-  if(width<760){await page.getByTestId("v3-mobile-tab-projects").click();await page.getByTestId("v3-mobile-project-list").getByRole("button",{name:"소울스트림",exact:true}).click();}
-  else await page.getByTestId("v3-all-projects").getByRole("button",{name:"소울스트림",exact:true}).click();
+  if(width<760){await page.getByTestId("v3-mobile-tab-projects").click();await page.getByTestId("v3-mobile-project-list").getByRole("button",{name:"가상 프로젝트",exact:true}).click();}
+  else await page.getByTestId("v3-all-projects").getByRole("button",{name:"가상 프로젝트",exact:true}).click();
   const folderSection=page.locator('[data-task-section="sessions"]');await expect(folderSection.locator(".v3-run-row")).toHaveCount(34);
   await folderSection.evaluate(el=>el.scrollIntoView({block:"start"}));await page.evaluate(()=>document.fonts.ready);
   await page.screenshot({path:path.join(output,`${phase}-${width}-folder-sessions.png`)});

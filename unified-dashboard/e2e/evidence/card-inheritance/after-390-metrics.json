@@ -853,7 +853,7 @@
   },
   "writes": [
     {
-      "body": "추가 지시\n\n![evidence.png](/api/attachments/files?nodeId=eiaserinnys&path=%2Fuploads%2Frun-alpha-1%2Fevidence.png)",
+      "body": "추가 지시\n\n![evidence.png](/api/attachments/files?nodeId=node-m&path=%2Fuploads%2Frun-alpha-1%2Fevidence.png)",
       "idempotencyKey": "card-web:041d1cea-857f-4094-89f4-06ac9712e8a9"
     }
   ]

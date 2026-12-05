@@ -175,7 +175,7 @@ export const persistentSettingsTimeline = [
 export const persistentSettingsModelPresets = [
   { id: "sample-a", label: "Sample A", backend: "claude", available: true, reason: null, reason_label: null, resets_at: "2026-10-08T00:00:00.000Z", usage_warning: false,
     weekly_headroom: { status: "ok", headroom: 12.5, remaining_percent: 72.5, window_remaining_percent: 60, resets_at: "2026-10-08T00:00:00.000Z", observed_at: "2026-10-06T02:00:00.000Z", quota_label: "7일" } },
-  { id: "sample-sol", label: "Sol", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
+  { id: "sample-sol", label: "Quebec", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
     weekly_headroom: { status: "ok", headroom: -56.6, remaining_percent: 21, window_remaining_percent: 77.6, resets_at: null, observed_at: "2026-10-06T02:01:00.000Z", quota_label: "7일" } },
 ];
 export const persistentSettingsStory: SessionStory = {
@@ -212,8 +212,8 @@ export const dialoguesAssignment: AssignmentData = {
   nodes: [{ nodeId: "sample-node", status: "connected" }],
   agents: [
     {
-      id: "roselin",
-      name: "로젤린",
+      id: "agent-q",
+      name: "라온빈",
       backend: "codex",
       default_preset: "sample-sol",
       portraitUrl: "/system-portrait.png",
@@ -225,7 +225,7 @@ export const dialoguesAssignment: AssignmentData = {
     presets: [
       {
         id: "sample-sol",
-        label: "Sol",
+        label: "Quebec",
         backend: "codex",
         available: true,
         default_effort: "high",
@@ -263,7 +263,7 @@ export function createDialoguesApi() {
   let blocks: Array<Record<string, unknown>> = [
     contextBlock("sample-guidance", "guidance", "결정은 실제 근거와 함께 기록하고, 구현 뒤 다크와 라이트 화면을 모두 검증한다.", { enabled: true, scope: "project" }),
     contextBlock("sample-atom-block", "atom_ref", "", { instance: "atom", nodeId: "sample-atom", nodeTitle: "검수 지식", depth: 2, titlesOnly: true, limit: 10, mode: "index" }),
-    contextBlock("sample-defaults", "session_defaults", "", { nodeId: "sample-node", agentId: "roselin", modelPreset: "sample-sol", scope: "session" }),
+    contextBlock("sample-defaults", "session_defaults", "", { nodeId: "sample-node", agentId: "agent-q", modelPreset: "sample-sol", scope: "session" }),
   ];
   let users = [
     {
@@ -276,7 +276,7 @@ export function createDialoguesApi() {
     },
   ];
   let profile = {
-    agent_id: "roselin",
+    agent_id: "agent-q",
     name: "검수 프로필",
     context_bundles: assemblyBundles.map((bundle) => bundle.bundle_id),
     atom_contexts: assemblyContexts,
@@ -325,7 +325,7 @@ export function createDialoguesApi() {
       policy: {
         enabled: false,
         candidates: [
-          { agentId: "roselin", nodeId: "sample-node", modelPreset: "sample-sol", minimumRemainingPercent: 15 },
+          { agentId: "agent-q", nodeId: "sample-node", modelPreset: "sample-sol", minimumRemainingPercent: 15 },
         ],
         usageMaxAgeMs: 300000,
         sessionFolderId: null,
@@ -346,7 +346,7 @@ export function createDialoguesApi() {
       run_at: null,
       schedule_expressions: ["0 9 * * *"],
       node_id: "sample-node",
-      agent_id: "roselin",
+      agent_id: "agent-q",
       model_preset: "sample-sol",
       folderId: dialoguesFolders[0]!.id,
       enabled: true,

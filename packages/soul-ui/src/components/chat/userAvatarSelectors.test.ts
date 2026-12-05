@@ -13,10 +13,10 @@ describe("extractCallerAvatarUrl", () => {
         type: "caller_info",
         value: {
           source: "browser",
-          display_name: "Jubok Kim",
-          user_id: "eiaserinnys@gmail.com",
+          display_name: "Jane Doe",
+          user_id: "operator@example.com",
           avatar_url: "https://lh3.googleusercontent.com/a/ABC123",
-          email: "eiaserinnys@gmail.com",
+          email: "operator@example.com",
         },
       },
     ];
@@ -52,7 +52,7 @@ describe("extractCallerAvatarUrl", () => {
           display_name: "shay",
           user_id: "shay",
           avatar_url: "/api/agents/shay/portrait",
-          agent_node: "eiaserinnys",
+          agent_node: "node-m",
           agent_id: "shay",
         },
       },
@@ -66,10 +66,10 @@ describe("extractCallerAvatarUrl", () => {
         type: "caller_info",
         value: {
           source: "soul-app",
-          display_name: "Jubok Kim",
-          user_id: "eiaserinnys@gmail.com",
+          display_name: "Jane Doe",
+          user_id: "operator@example.com",
           avatar_url: "https://lh3.googleusercontent.com/a/RN-PIC",
-          email: "eiaserinnys@gmail.com",
+          email: "operator@example.com",
         },
       },
     ];
@@ -194,7 +194,7 @@ describe("pickMessageAvatarUrl", () => {
       source: "agent",
       display_name: "shay",
       avatar_url: "/api/agents/shay/portrait",
-      agent_node: "eias",
+      agent_node: "node-j",
       agent_id: "shay",
     };
     expect(pickMessageAvatarUrl(msgCi, null)).toBe("/api/agents/shay/portrait");

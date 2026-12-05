@@ -41,7 +41,7 @@ const minimalToolbar = (onToggleUsage = vi.fn()) => (
     variant="minimal"
     appearance="bare"
     sessionName="대화 제목"
-    agentName="서소영 (PAS)"
+    agentName="새마음 (PAS)"
     agentOnly={false}
     sessionSwitch={<button aria-label="영구 세션 바꾸기" />}
     showWeeklyUsage
@@ -57,7 +57,7 @@ it("uses the actual agent name in the minimal PAS header and keeps a stable usag
 
   const brand = host.querySelector(".persistent-session-brand")!;
   expect(brand.textContent).toContain("소울스트림");
-  expect(brand.textContent).toContain("서소영 (PAS)");
+  expect(brand.textContent).toContain("새마음 (PAS)");
   expect(brand.textContent).not.toContain("대화 제목");
   expect(actionLabels()).toEqual(["영구 세션 바꾸기", "홈", "테마 전환", "주간 사용량", "설정"]);
 

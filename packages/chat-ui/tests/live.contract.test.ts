@@ -22,7 +22,7 @@ describe('실시간 묶음 계약', () => {
     expect(paths(document([{ id: 'x', kind: 'list', live }]))).toEqual([]);
   });
   it('수치 타일이 노드 묶음을 받는다', () => {
-    expect(paths(document([{ id: 'x', kind: 'stats', live: { source: 'node', node_id: 'eiaserinnys' } }]))).toEqual([]);
+    expect(paths(document([{ id: 'x', kind: 'stats', live: { source: 'node', node_id: 'node-m' } }]))).toEqual([]);
   });
   it.each([
     [{ id: 'x', kind: 'list', items: [], live: { source: 'node' } }, 'body[0].items'],
@@ -50,6 +50,6 @@ describe('실시간 묶음 계약', () => {
     const result = validateChatUiDocument(liveDocuments.nodeStats);
     if (!result.ok) throw Error(JSON.stringify(result.errors));
     expect(canonicalJson(result.document)).not.toContain('usagePercent');
-    expect(canonicalJson(result.document)).toContain('"live":{"node_id":"eiaserinnys","source":"node"}');
+    expect(canonicalJson(result.document)).toContain('"live":{"node_id":"node-m","source":"node"}');
   });
 });

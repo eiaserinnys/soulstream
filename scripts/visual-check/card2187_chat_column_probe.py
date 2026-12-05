@@ -195,7 +195,7 @@ def uncached(page, ctx):
     route_sessions(page, cards)
     files_fixture(page)
     rows = {card["assigneeSessionId"]: {"agentSessionId": card["assigneeSessionId"], "displayName": card["title"], "status": "completed", "eventCount": 2,
-            "createdAt": ago(30), "updatedAt": ago(1), "nodeId": card["nodeId"], "agentId": "seosoyoung", "agentName": "서소영", "folderId": "desk-folder"}
+            "createdAt": ago(30), "updatedAt": ago(1), "nodeId": card["nodeId"], "agentId": "agent-s", "agentName": "새마음", "folderId": "desk-folder"}
             for card in cards if card.get("assigneeSessionId")}
     held = []
     def sessions(route):

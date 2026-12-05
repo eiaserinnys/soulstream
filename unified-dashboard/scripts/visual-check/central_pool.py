@@ -58,7 +58,7 @@ AUTH_STATUS = {
 }
 HEALTH = {"healthy": True, "ready": True, "draining": False, "build_id": "dev"}
 NODES = [{
-    "nodeId": "eiaserinnys",
+    "nodeId": "node-m",
     "host": "localhost",
     "port": 3105,
     "status": "connected",
@@ -86,7 +86,7 @@ SCENES: tuple[tuple[str, str, str], ...] = (
     ("collapsed-cards", "accounts", "collapsed"),
 )
 
-LONG_EMAIL = "eiaserinnys.central.archive.long.address@example.invalid"
+LONG_EMAIL = "operator.central.archive.long.address@example.invalid"
 
 INIT_SCRIPT = """
 localStorage.setItem('soul-dashboard-theme', '__THEME__');

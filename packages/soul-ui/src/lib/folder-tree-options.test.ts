@@ -31,7 +31,7 @@ describe("folder name presentation", () => {
 describe("getFolderNameSortKey", () => {
   it("skips leading emoji clusters and following spaces", () => {
     expect(getFolderNameSortKey("📋 보드뷰")).toBe("보드뷰");
-    expect(getFolderNameSortKey("👧🏻 서소영")).toBe("서소영");
+    expect(getFolderNameSortKey("👧🏻 새마음")).toBe("새마음");
     expect(getFolderNameSortKey("🗯️ 채널 개입")).toBe("채널 개입");
     expect(getFolderNameSortKey("👩‍💻 Development")).toBe("Development");
     expect(getFolderNameSortKey("📋🤖  Agents")).toBe("Agents");

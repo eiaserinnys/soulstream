@@ -98,7 +98,7 @@ describe("manuscript review isolation", () => {
         role: "user",
         callerInfo: { source: "browser" },
         attachmentPaths: ["/srv/soulstream/incoming/review-sample/pas-settings-1.png"],
-        attachmentNodeId: "eiaserinnys",
+        attachmentNodeId: "node-m",
       });
       expect(defaultColumn?.textContent).toContain("PAS 완료 알림입니다.");
       expect(defaultColumn?.textContent).toContain("PAS 런타임 후속 알림입니다.");

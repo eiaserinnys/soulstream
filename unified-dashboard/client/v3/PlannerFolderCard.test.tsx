@@ -85,7 +85,7 @@ describe("PlannerFolderCard node connectivity", () => {
           folderId: "rb-running",
           sessionIds: ["session-b"],
           status: "in_progress",
-          assignee: "로젤린",
+          assignee: "라온빈",
           contextCount: 1,
           progress: 20,
           parentFolderId: null,
@@ -106,7 +106,7 @@ describe("PlannerFolderCard node connectivity", () => {
       />,
     );
 
-    expect(html).toContain("로젤린");
+    expect(html).toContain("라온빈");
     expect(html).toContain("세션 #1 실행 중");
     expect(html).not.toContain("컨텍스트 1");
   });
@@ -119,7 +119,7 @@ describe("PlannerFolderCard node connectivity", () => {
           folderId: "rb-node-offline",
           sessionIds: ["session-a"],
           status: "in_progress",
-          assignee: "로젤린",
+          assignee: "라온빈",
           contextCount: 0,
           progress: 50,
           parentFolderId: null,
@@ -152,7 +152,7 @@ describe("PlannerFolderCard node connectivity", () => {
           folderId: "rb-complete",
           sessionIds: [],
           status: "completed",
-          assignee: "로젤린",
+          assignee: "라온빈",
           contextCount: 0,
           progress: 100,
           parentFolderId: null,

@@ -31,8 +31,8 @@ describe("project form model", () => {
       sessionDefaults: [{
         blockId: "d-1",
         scope: "project",
-        agentId: "roselin_codex",
-        nodeId: "eiaserinnys",
+        agentId: "agent-q_codex",
+        nodeId: "node-m",
         modelPreset: "preset-a",
       }],
     })).toMatchObject({
@@ -40,7 +40,7 @@ describe("project form model", () => {
       description: "설명",
       guidance: { source: "own", text: "지침" },
       atomReferences: [{ blockId: "a-1", nodeId: "node-1", mode: "index", limit: 3 }],
-      sessionDefaults: { source: "own", agentId: "roselin_codex", nodeId: "eiaserinnys", modelPreset: "preset-a" },
+      sessionDefaults: { source: "own", agentId: "agent-q_codex", nodeId: "node-m", modelPreset: "preset-a" },
     });
   });
 

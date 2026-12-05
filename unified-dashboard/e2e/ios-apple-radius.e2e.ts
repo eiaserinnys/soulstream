@@ -216,7 +216,7 @@ test("다이얼로그 검수 창도 같은 검수 번들을 같은 곡률로 띄
   await page.screenshot({ path: path.join(output, "dialogues-ios-page.png") });
 });
 
-// 세라피엘 화면 검수 반려(8167a407)가 지목한 여섯 자리. 고치기 전 머리 29553be7에서 실패하는 것을 남기고 고친다.
+// 소나기별 화면 검수 반려(8167a407)가 지목한 여섯 자리. 고치기 전 머리 29553be7에서 실패하는 것을 남기고 고친다.
 test("반려된 여섯 자리가 요소 역할대로 알약·틀·동심을 따른다", async ({ page }) => {
   await prepare(page, { width: 430, height: 1400 });
 

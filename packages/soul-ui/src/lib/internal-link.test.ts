@@ -6,11 +6,11 @@ import {
   type InternalLinkTarget,
 } from "./internal-link";
 
-const INTERNAL_ORIGINS = ["https://soulstream.eiaserinnys.me"];
+const INTERNAL_ORIGINS = ["https://soulstream.op.example"];
 
 const classificationCases: Array<[string, InternalLinkTarget | null]> = [
   [
-    "https://soulstream.eiaserinnys.me/api/markdown-documents/15fb44b0-bd32-46b7-a051-e8e2bd718be8",
+    "https://soulstream.op.example/api/markdown-documents/15fb44b0-bd32-46b7-a051-e8e2bd718be8",
     { kind: "document", documentId: "15fb44b0-bd32-46b7-a051-e8e2bd718be8" },
   ],
   [
@@ -18,7 +18,7 @@ const classificationCases: Array<[string, InternalLinkTarget | null]> = [
     { kind: "document", documentId: "15fb44b0-bd32-46b7-a051-e8e2bd718be8" },
   ],
   [
-    "https://soulstream.eiaserinnys.me/?session=892c0435-7e36-453a-98e3-6adf54c26535",
+    "https://soulstream.op.example/?session=892c0435-7e36-453a-98e3-6adf54c26535",
     { kind: "session", sessionId: "892c0435-7e36-453a-98e3-6adf54c26535" },
   ],
   [
@@ -30,7 +30,7 @@ const classificationCases: Array<[string, InternalLinkTarget | null]> = [
     { kind: "session", sessionId: "892c0435-7e36-453a-98e3-6adf54c26535" },
   ],
   [
-    "https://SoulStream.eiaserinnys.me/?card=2cd85ec5-acc6-44eb-8248-ca01dfda3d49",
+    "https://SoulStream.op.example/?card=2cd85ec5-acc6-44eb-8248-ca01dfda3d49",
     { kind: "card", cardId: "2cd85ec5-acc6-44eb-8248-ca01dfda3d49" },
   ],
   ["/?document=15fb44b0-bd32-46b7-a051-e8e2bd718be8", { kind: "document", documentId: "15fb44b0-bd32-46b7-a051-e8e2bd718be8" }],
@@ -42,7 +42,7 @@ const classificationCases: Array<[string, InternalLinkTarget | null]> = [
     { kind: "attachment_asset", attachmentId: "asset-1", context: { type: "session", id: "session-1" } },
   ],
   [
-    "https://soulstream.eiaserinnys.me/api/attachments/asset-2/content?context_type=owner",
+    "https://soulstream.op.example/api/attachments/asset-2/content?context_type=owner",
     { kind: "attachment_asset", attachmentId: "asset-2", context: { type: "owner" } },
   ],
   [
@@ -54,14 +54,14 @@ const classificationCases: Array<[string, InternalLinkTarget | null]> = [
     { kind: "attachment_asset", attachmentId: "asset-4", context: { type: "board_item", id: "item-1" } },
   ],
   [
-    "/api/attachments/files?nodeId=eiaserinnys&path=%2Fhome%2Feias%2Fa%20b%2Fshot.PNG",
-    { kind: "attachment", nodeId: "eiaserinnys", path: "/home/eias/a b/shot.PNG", isImage: true },
+    "/api/attachments/files?nodeId=node-m&path=%2Fhome%2Fuser%2Fa%20b%2Fshot.PNG",
+    { kind: "attachment", nodeId: "node-m", path: "/home/user/a b/shot.PNG", isImage: true },
   ],
   [
-    "/api/attachments/files?nodeId=eiaserinnys&path=%2Ftmp%2Fnote.md",
-    { kind: "attachment", nodeId: "eiaserinnys", path: "/tmp/note.md", isImage: false },
+    "/api/attachments/files?nodeId=node-m&path=%2Ftmp%2Fnote.md",
+    { kind: "attachment", nodeId: "node-m", path: "/tmp/note.md", isImage: false },
   ],
-  ["/api/attachments/files?nodeId=eiaserinnys", null],
+  ["/api/attachments/files?nodeId=node-m", null],
   ["/api/attachments/worker/asset-1/content", null],
   ["/api/attachments/asset-1/content?download=true", null],
   ["/api/attachments/asset-1%2Fother/content", null],
@@ -70,7 +70,7 @@ const classificationCases: Array<[string, InternalLinkTarget | null]> = [
   ["/api/attachments/asset-1/content?context_type=owner&context_id=one", null],
   ["/?attachment=bad%20id", null],
   ["https://example.com/api/attachments/asset-1/content", null],
-  ["https://soulstream.eiaserinnys.me/browser/", null],
+  ["https://soulstream.op.example/browser/", null],
   ["/dialogues", null],
   ["/persistent/abc", null],
   ["/api/health", null],
@@ -79,9 +79,9 @@ const classificationCases: Array<[string, InternalLinkTarget | null]> = [
   ["/api/markdown-documents/", null],
   ["/api/markdown-documents/a/b", null],
   ["https://github.com/eiaserinnys/soulstream/pull/1", null],
-  ["https://pages.eiaserinnys.me/d/x", null],
-  ["https://soulstream.eiaserinnys.me.evil.example/?card=1", null],
-  ["https://evil.example@soulstream.eiaserinnys.me/?card=1", null],
+  ["https://pages.op.example/d/x", null],
+  ["https://soulstream.op.example.evil.example/?card=1", null],
+  ["https://evil.example@soulstream.op.example/?card=1", null],
   ["//evil.example/?card=1", null],
   ["javascript:alert(1)", null],
   ["", null],
@@ -95,8 +95,8 @@ describe("classifyInternalLink", () => {
   it("normalizes the configured origin's case and trailing slash", () => {
     expect(
       classifyInternalLink(
-        "https://soulstream.eiaserinnys.me/api/markdown-documents/doc-1",
-        ["https://soulstream.eiaserinnys.me/"],
+        "https://soulstream.op.example/api/markdown-documents/doc-1",
+        ["https://soulstream.op.example/"],
       ),
     ).toEqual({ kind: "document", documentId: "doc-1" });
   });
@@ -104,7 +104,7 @@ describe("classifyInternalLink", () => {
   it("accepts relative targets when no internal origins are configured", () => {
     expect(classifyInternalLink("/?card=x1", [])).toEqual({ kind: "card", cardId: "x1" });
     expect(
-      classifyInternalLink("https://soulstream.eiaserinnys.me/?card=x1", []),
+      classifyInternalLink("https://soulstream.op.example/?card=x1", []),
     ).toBeNull();
   });
 
@@ -139,17 +139,17 @@ describe("classifyInternalLink", () => {
   it("decodes plus signs as spaces in query keys and values", () => {
     expect(
       classifyInternalLink(
-        "/api/attachments/files?nodeId=eiaserinnys&path=%2Fhome%2Fmy+files%2Fnote.md",
+        "/api/attachments/files?nodeId=node-m&path=%2Fhome%2Fmy+files%2Fnote.md",
         INTERNAL_ORIGINS,
       ),
-    ).toEqual({ kind: "attachment", nodeId: "eiaserinnys", path: "/home/my files/note.md", isImage: false });
+    ).toEqual({ kind: "attachment", nodeId: "node-m", path: "/home/my files/note.md", isImage: false });
   });
 
   it("requires attachment node IDs and paths and classifies only the final image extension", () => {
     expect(classifyInternalLink("/api/attachments/files?nodeId=&path=%2Ftmp%2Fimage.png", INTERNAL_ORIGINS)).toBeNull();
-    expect(classifyInternalLink("/api/attachments/files?nodeId=eiaserinnys&path=", INTERNAL_ORIGINS)).toBeNull();
-    expect(classifyInternalLink("/api/attachments/files?nodeId=eiaserinnys&path=%2Ftmp%2Fimage.png%2Fnote", INTERNAL_ORIGINS))
-      .toEqual({ kind: "attachment", nodeId: "eiaserinnys", path: "/tmp/image.png/note", isImage: false });
+    expect(classifyInternalLink("/api/attachments/files?nodeId=node-m&path=", INTERNAL_ORIGINS)).toBeNull();
+    expect(classifyInternalLink("/api/attachments/files?nodeId=node-m&path=%2Ftmp%2Fimage.png%2Fnote", INTERNAL_ORIGINS))
+      .toEqual({ kind: "attachment", nodeId: "node-m", path: "/tmp/image.png/note", isImage: false });
   });
 
   it("decodes and validates document path identifiers", () => {

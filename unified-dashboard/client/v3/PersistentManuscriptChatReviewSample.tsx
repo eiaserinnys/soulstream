@@ -173,7 +173,7 @@ function ManuscriptColumn() {
     store.setActiveSession(REVIEW_SESSION);
     store.setActiveSessionSummary({
       agentSessionId: REVIEW_SESSION, status: "completed", sessionType: "claude", backend: "claude", eventCount: 10,
-      nodeId: "eiaserinnys",
+      nodeId: "node-m",
       createdAt: "2026-10-06T00:00:00Z", updatedAt: "2026-10-06T00:00:00Z",
     });
     useDashboardStore.setState({ claudeRuntime: REVIEW_RUNTIME });
@@ -209,7 +209,7 @@ function ManuscriptColumn() {
         user: "User",
         text: "구조화 이미지 첨부입니다.\n\n${PAS_8309_ATTACHMENT_PATHS[0]}\n${PAS_251_LANDSCAPE_ATTACHMENT_PATHS[0]}\n${PAS_251_LANDSCAPE_ATTACHMENT_PATHS[1]}\n/notes/review.txt",
         attachments: [PAS_8309_ATTACHMENT_PATHS[0], ...PAS_251_LANDSCAPE_ATTACHMENT_PATHS, "/notes/review.txt"],
-        node_id: "eiaserinnys",
+        node_id: "node-m",
       },
       { type: "user_message", user: "User", text: "첨부 이미지와 파일 링크입니다.\n\n- 첫째 메모\n- 둘째 메모\n\n```ts\nconst manuscript = true;\n```\n\n| 항목 | 값 |\n| --- | --- |\n| 모양 | 원고형 |\n\n![샘플 이미지](/icon-192.png)\n\n[검수 메모.pdf](https://example.com/review-note.pdf)", context: [{ key: "review-context", label: "검수 컨텍스트", content: "카드 #526 작업 세부 표시 확인" }] },
       { type: "assistant_message", content: "마지막 문장 아래에도 여유가 있습니다." },
@@ -248,14 +248,14 @@ function ManuscriptColumn() {
           },
         },
       },
-      { type: "user_message", text: "다른 세션의 첫 위임 보고입니다.", caller_info: { source: "agent", agent_node: "eiaserinnys", agent_id: "roselin", agent_name: "로젤린" } },
-      { type: "intervention_sent", user: "roselin", text: "다른 세션이 보낸 개입입니다.", caller_info: { source: "agent", agent_node: "eiaserinnys", agent_id: "roselin", agent_name: "로젤린" } },
-      { type: "user_message", text: "다른 세션의 세 번째 메시지입니다.", caller_info: { source: "agent", agent_node: "eiaserinnys", agent_id: "roselin", agent_name: "로젤린" } },
+      { type: "user_message", text: "다른 세션의 첫 위임 보고입니다.", caller_info: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" } },
+      { type: "intervention_sent", user: "agent-q", text: "다른 세션이 보낸 개입입니다.", caller_info: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" } },
+      { type: "user_message", text: "다른 세션의 세 번째 메시지입니다.", caller_info: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" } },
       { type: "user_message", text: "사람이 보낸 발언은 그대로 보입니다.", caller_info: { source: "browser", display_name: "디렉터님" } },
-      { type: "assistant_message", content: "서소영 응답도 지금처럼 보입니다." },
+      { type: "assistant_message", content: "새마음 응답도 지금처럼 보입니다." },
       { type: "intervention_sent", user: "Soulstream", text: "시스템 개입은 지금처럼 보입니다.", caller_info: { source: "system", display_name: "Soulstream" } },
-      { type: "intervention_sent", user: "roselin", text: "마지막 agent 묶음의 첫 메시지입니다.", caller_info: { source: "agent", agent_node: "eiaserinnys", agent_id: "roselin", agent_name: "로젤린" } },
-      { type: "user_message", text: "마지막 agent 묶음의 두 번째 메시지입니다.", caller_info: { source: "agent", agent_node: "eiaserinnys", agent_id: "roselin", agent_name: "로젤린" } },
+      { type: "intervention_sent", user: "agent-q", text: "마지막 agent 묶음의 첫 메시지입니다.", caller_info: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" } },
+      { type: "user_message", text: "마지막 agent 묶음의 두 번째 메시지입니다.", caller_info: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" } },
       {
         type: "session_notification",
         delivery_id: PAS_REVIEW_COMPLETION_DELIVERY_ID,
@@ -281,7 +281,7 @@ function ManuscriptColumn() {
         text: "위임 에이전트 검수 보고입니다.",
         caller_info: {
           source: "agent",
-          agent_node: "eiaserinnys",
+          agent_node: "node-m",
           agent_id: "review-agent",
           agent_name: "검수 에이전트",
         },
@@ -292,7 +292,7 @@ function ManuscriptColumn() {
         user: "User",
         text: "첨부 이미지를 확인해주세요.",
         attachments: [PAS_8309_ATTACHMENT_PATHS[0]],
-        node_id: "eiaserinnys",
+        node_id: "node-m",
         caller_info: { source: "browser", display_name: "디렉터님" },
       },
       { type: "assistant_message", content: PAS_REVIEW_ASSISTANT_RESPONSE },

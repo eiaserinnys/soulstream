@@ -33,7 +33,7 @@ for (const viewport of [
     const manage = child.locator('button[aria-label$="관리 메뉴"]');
     await expect(section.locator(".v3-task-list > div").first()).toHaveAttribute("data-testid", "v3-parent-folder-folder-amber");
     await expect(parent.getByText("상위 폴더")).toBeVisible();
-    await expect(parent.getByRole("heading", { name: "소울스트림" })).toBeVisible();
+    await expect(parent.getByRole("heading", { name: "가상 프로젝트" })).toBeVisible();
     await expect(child).toBeVisible();
     if (viewport.name === "mobile") {
       await section.evaluate((element) => element.scrollIntoView({ block: "start" }));
@@ -78,10 +78,10 @@ for (const viewport of [
 async function openNestedFolder(page: Page, viewport: "desktop" | "mobile") {
   if (viewport === "mobile") {
     await page.getByTestId("v3-mobile-tab-projects").click();
-    await page.getByTestId("v3-mobile-project-list").getByRole("button", { name: "소울스트림" }).click();
+    await page.getByTestId("v3-mobile-project-list").getByRole("button", { name: "가상 프로젝트" }).click();
     await page.getByTestId("v3-child-folder-folder-dashboard").click();
   } else {
-    await page.getByRole("button", { name: "소울스트림 펼치기" }).click();
+    await page.getByRole("button", { name: "가상 프로젝트 펼치기" }).click();
     await page.getByTestId("v3-project-row-folder-dashboard").click();
   }
   await expect(page.getByTestId("v3-project-row-folder-dashboard")).toHaveAttribute("data-selected", "true");

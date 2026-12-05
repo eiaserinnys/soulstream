@@ -24,7 +24,7 @@ export function CardCheckItemsSamples() {
      <Button size="sm" variant="ghost" onClick={()=>setTarget(null)}>대상 해제</Button></div>:null}
    </div>
    <div className="v3-card-check-items-sample-notes"><CardNotes brief="첫 문단의 인계 요약입니다.\n\n내부 식별자와 기술 경로는 실제 값 그대로 표시합니다." notes={reviewNotes}
-    sessions={[{sessionId:reviewSession.agentSessionId,cardId:"components-card",displayName:reviewSession.displayName??"로젤린",nodeId:"eiaserinnys",agentId:"roselin",status:"completed",createdAt:reviewNow.updatedAt,updatedAt:reviewNow.updatedAt,callerSessionId:null}]}/></div>
+    sessions={[{sessionId:reviewSession.agentSessionId,cardId:"components-card",displayName:reviewSession.displayName??"라온빈",nodeId:"node-m",agentId:"agent-q",status:"completed",createdAt:reviewNow.updatedAt,updatedAt:reviewNow.updatedAt,callerSessionId:null}]}/></div>
   </div>
   <p className="v3-components-label">활성 항목 {activeCount}개 · 항목 ID {comments.join(", ")}</p>
  </div>;

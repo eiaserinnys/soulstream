@@ -22,24 +22,24 @@ expect.set_options(timeout=15000)
 
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / 'unified-dashboard' / 'dist'
-NODES = ['eiaserinnys', 'eias-linegames', 'eias-linegames-wsl']
-NAMES = ['arbor', 'atom', 'atom-nl', 'chrome-devtools', 'clipper', 'cloistermont', 'corksheet', 'dorothy-memory', 'eb-index', 'exa', 'haniel', 'example-mcp', 'mbti-mcp', 'ms-todo', 'nnow', 'openaiDeveloperDocs', 'opgg', 'outline', 'seosoyoung-mcp', 'serendipity', 'shay', 'slack', 'slides', 'soulstream', 'soulstream-cogito', 'trello']
+NODES = ['node-m', 'node-k', 'node-k-wsl']
+NAMES = ['arbor', 'atom', 'mcp-k', 'chrome-devtools', 'clipper', 'cloistermont', 'corksheet', 'dorothy-memory', 'eb-index', 'exa', 'haniel', 'example-mcp', 'mbti-mcp', 'ms-todo', 'nnow', 'openaiDeveloperDocs', 'opgg', 'outline', 'agent-s-mcp', 'serendipity', 'shay', 'slack', 'slides', 'soulstream', 'soulstream-cogito', 'trello']
 IMAGE_BUFFER = io.BytesIO()
 Image.new('RGB', (24, 24), 'blue').save(IMAGE_BUFFER, format='PNG')
 FAKE_IMAGE = IMAGE_BUFFER.getvalue()
-PROFILES = ['seosoyoung', 'ariella-system1', 'ariella-system2', 'keke', 'writer-seosoyoung', 'roselin', 'remiel', 'galiliel', 'utonium', 'seosoyoung-intervene'] + [f'{name}-{node}' for name in ['roselin', 'keke', 'utonium', 'seosoyoung', 'writer-seosoyoung'] for node in NODES[1:]]
+PROFILES = ['agent-s', 'agent-k-system1', 'agent-k-system2', 'keke', 'writer-agent-s', 'agent-q', 'remiel', 'galiliel', 'agent-u', 'agent-s-intervene'] + [f'{name}-{node}' for name in ['agent-q', 'keke', 'agent-u', 'agent-s', 'writer-agent-s'] for node in NODES[1:]]
 
 def fixture():
     servers = []
     for i, name in enumerate(NAMES):
-        kind = 'stdio' if name == 'chrome-devtools' else 'sse' if name == 'seosoyoung-mcp' else 'streamable_http'
+        kind = 'stdio' if name == 'chrome-devtools' else 'sse' if name == 'agent-s-mcp' else 'streamable_http'
         config = {'command': 'fake-tool', 'args': ['--example'], 'env': {'EXAMPLE': '{{secret:srv-chrome-devtools-env-EXAMPLE}}'}} if kind == 'stdio' else {'url': f'https://{name.lower()}.example.invalid/mcp', 'headers': {'Authorization': f'Bearer {{{{secret:srv-{name}-hdr-example}}}}'}, 'timeout': 30}
         if i >= 14: config.pop('headers', None)
         if name == 'exa': config['url'] += '?first=%7B%7Bsecret%3Asrv-exa-qry-first%7D%7D&second=%7B%7Benv%3AEXAMPLE_VAR%7D%7D'
         icon = {'kind': 'brand', 'slug': 'github', 'hex': '#181717'} if i == 0 else {'kind': 'symbol', 'name': 'plug', 'color': 'node-user'} if i == 1 else None
         overrides = {NODES[1]: {'type': kind, 'config': copy.deepcopy(config)}} if i < 11 else {}
         servers.append({'id': name, 'name': name, 'type': kind, 'config': config, 'node_scope': [] if i == 25 else NODES[:], 'node_overrides': overrides if i != 25 else {}, 'icon': icon, 'version': 1})
-    profiles = [{'id': name, 'name': name, 'description': '가짜 검수 프로필', 'mcp_servers': [] if name == 'seosoyoung-intervene' else NAMES[:(i % 8 + 1)], 'hosted_tools': [], 'node_scope': NODES[:1], 'version': 1} for i, name in enumerate(PROFILES)]
+    profiles = [{'id': name, 'name': name, 'description': '가짜 검수 프로필', 'mcp_servers': [] if name == 'agent-s-intervene' else NAMES[:(i % 8 + 1)], 'hosted_tools': [], 'node_scope': NODES[:1], 'version': 1} for i, name in enumerate(PROFILES)]
     profiles[0]['hosted_tools'] = [{'type': 'web_search'}]
     secrets = [{'name': f'srv-{name}-hdr-example', 'updated_at': '2026-11-23T00:00:00Z', 'servers': [name], 'profiles': [PROFILES[0]]} for name in NAMES[:14]]
     secrets.append({'name': 'srv-chrome-devtools-env-EXAMPLE', 'updated_at': '2026-11-23T00:00:00Z', 'servers': ['chrome-devtools'], 'profiles': []})
@@ -223,9 +223,9 @@ def run(browser, base, out):
         page.get_by_label('인증 방식').select_option('bearer'); page.get_by_role('button', name='줄 더하기').click(); page.locator('.config-dialog').get_by_label('참조 이름').fill('fake-bearer'); page.get_by_role('button', name='값 교체').click(); page.get_by_label('새 값').fill('obviously-fake-value'); page.keyboard.press('Enter'); page.keyboard.press('Escape'); expect(page.get_by_role('button', name='값 교체')).to_be_focused(); page.get_by_role('button', name='값 교체').click(); page.get_by_label('새 값').fill('obviously-fake-value')
         page.set_viewport_size({'width': 360 if width > 360 else 1440, 'height': 800}); assert page.get_by_label('서버 ID').input_value() == 'fake-new-server'; page.set_viewport_size({'width': width, 'height': 900 if width > 360 else 800})
         page.get_by_role('button', name='저장', exact=True).click(); expect(page.get_by_text('어느 프로필에 바로 추가할까요?')).to_be_visible(); assert page.evaluate("document.activeElement?.textContent.includes('어느 프로필에 바로 추가할까요?')")
-        page.get_by_label('전송 이름').fill('저장 뒤 작성 중'); expect(page.get_by_text('eiaserinnys 판 15', exact=False)).to_be_visible(timeout=12000); assert page.get_by_label('전송 이름').input_value() == '저장 뒤 작성 중'
+        page.get_by_label('전송 이름').fill('저장 뒤 작성 중'); expect(page.get_by_text('node-m 판 15', exact=False)).to_be_visible(timeout=12000); assert page.get_by_label('전송 이름').input_value() == '저장 뒤 작성 중'
         page.get_by_text('어느 프로필에 바로 추가할까요?').scroll_into_view_if_needed(); capture(page, out, f'add-profile-{width}-{theme}')
-        checkbox = page.get_by_text('seosoyoung', exact=True).last.locator('..').get_by_role('checkbox'); checkbox.focus(); expect(checkbox).not_to_be_checked(); page.keyboard.press('Enter'); expect(checkbox).to_be_checked(); page.keyboard.press('Space'); expect(checkbox).not_to_be_checked(); page.keyboard.press('Space'); expect(checkbox).to_be_checked(); page.get_by_role('button', name='선택한 프로필에 추가').click(); expect(page.get_by_text('어느 프로필에 바로 추가할까요?')).to_have_count(0); expect(page.get_by_role('button', name='아이콘 고르기', exact=True)).to_be_focused(); assert 'fake-new-server' in data['profiles'][0]['mcp_servers']
+        checkbox = page.get_by_text('agent-s', exact=True).last.locator('..').get_by_role('checkbox'); checkbox.focus(); expect(checkbox).not_to_be_checked(); page.keyboard.press('Enter'); expect(checkbox).to_be_checked(); page.keyboard.press('Space'); expect(checkbox).not_to_be_checked(); page.keyboard.press('Space'); expect(checkbox).to_be_checked(); page.get_by_role('button', name='선택한 프로필에 추가').click(); expect(page.get_by_text('어느 프로필에 바로 추가할까요?')).to_have_count(0); expect(page.get_by_role('button', name='아이콘 고르기', exact=True)).to_be_focused(); assert 'fake-new-server' in data['profiles'][0]['mcp_servers']
         overflow = page.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'); assert not overflow and not req['external']; assert_controls_fit(page)
         records.append(f"| {width}px / {theme} | 왼쪽 정렬: {alignment}; GitHub 대비 {github_contrast}:1, Linear 대비 {linear_contrast}:1(캡처 화소); 입력 초점과 폭 변경 뒤 입력 보존 |")
         context.close()
@@ -246,12 +246,12 @@ def run(browser, base, out):
         item = copy.deepcopy(data['servers'][0]); item.update(id=f'fake-extra-{i}', name=f'fake-extra-{i}', icon=None, node_overrides={}); data['servers'].append(item)
     data['profiles'][0]['mcp_servers'] = [server['id'] for server in data['servers']]
     install(page, base, data, {'index': 0, 'external': []}, theme='dark'); open_panel(page, base); page.get_by_role('tab', name='프로필', exact=True).click()
-    expect(page.get_by_text('seosoyoung', exact=True).first).to_be_visible(); capture(page, out, 'profile-40-360-dark')
+    expect(page.get_by_text('agent-s', exact=True).first).to_be_visible(); capture(page, out, 'profile-40-360-dark')
     assert not page.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'); assert_controls_fit(page); context.close()
     out.joinpath('operations.md').write_text('# 조작 결과\n\n| 항목 | 결과 | 근거 |\n|---|---|---|\n| 14 초점 | 통과 | 브랜드·새 값 입력에 초점, Esc 뒤 연 단추로 복귀 |\n| 15 Tab·Esc | 통과 | 되돌리기 창 안에 초점 유지, Esc로 닫힘 |\n| 16 최소 폭 | 통과 | 360px 문서 가로 넘침 없음 |\n| 17 오류 | 통과 | 실패 안내·재시도, 삭제 409 안내 |\n| 18 창 크기 | 통과 | 1440 ↔ 360px 변경 뒤 입력 보존 |\n| 노드 적용 판 | 통과 | 저장 뒤 ACK 재조회와 작성 중 입력 보존 |\n\n| 폭과 테마 | 실측 |\n|---|---|\n' + '\n'.join(records) + '\n\n| 대상 | 여는 법 | 첫 초점 | Enter | Esc | 닫은 뒤 초점 |\n|---|---|---|---|---|---|\n| 되돌리기 목록 | 되돌리기 단추 | 닫기 단추 | 닫기 단추 실행 | 창 닫힘 | 연 단추 |\n| 삭제 확인 | 삭제 단추 | 취소 단추 | 취소 단추 실행 | 창 닫힘 | 삭제 단추 |\n| 아이콘 고르기 | 아이콘 고르기 | 브랜드 검색 또는 고른 꼴 | 검색 입력 유지, 꼴 선택 | 편집 접힘 | 연 단추 |\n| 비밀값 교체 | 값 교체 | 빈 새 값 입력 | 입력 유지 | 편집 취소 | 연 단추 |\n| 서버 값 교체 | 값 교체 | 빈 새 값 입력 | 입력 유지 | 편집 취소 | 연 단추 |\n| 프로필 바로 추가 | 새 서버 저장 | 안내 묶음 | 체크박스에서 선택 전환, Space도 전환 | 해당 없음(화면 안 편집) | 아이콘 고르기 |\n\n실행: `python3 -P scripts/visual-check/mcp_settings_panel.py --output <shots> --baseline-dist <기준 dist>`\n', encoding='utf8')
 
 def run_r1(browser, base, out):
-    """세라피엘의 긴 데이터·선택·스크롤 시나리오를 실제 설정 창에서 잰다."""
+    """소나기별의 긴 데이터·선택·스크롤 시나리오를 실제 설정 창에서 잰다."""
     results = []
     def check(label, callback):
         try:
@@ -300,7 +300,7 @@ def run_r1(browser, base, out):
         page = context.new_page(); page.set_default_timeout(8000); page.on('pageerror', lambda error: browser_errors.append(str(error)))
         page.add_init_script(f"localStorage.setItem('soul-dashboard-theme','{theme}'); localStorage.setItem('ls.webglGlass','0');")
         data = fixture(); requests = {'index': 0, 'external': []}
-        long_ref = 'srv-arbor-ovr-eias-linegames-hdr-authorization'
+        long_ref = 'srv-arbor-ovr-node-k-hdr-authorization'
         data['servers'][0]['node_overrides'][NODES[1]]['config']['headers']['Authorization'] = '{{secret:' + long_ref + '}}'
         data['secrets'].append({'name': long_ref, 'updated_at': None, 'servers': ['arbor'], 'profiles': []})
         long_server = copy.deepcopy(data['servers'][1]); long_server.update(id='fake-server-with-a-very-long-name-and-node-suffix', name='fake-server-with-a-very-long-name-and-node-suffix', icon=None)
@@ -418,7 +418,7 @@ def run_r1(browser, base, out):
         box.focus(); page.keyboard.press('Tab'); box.focus()
         box.scroll_into_view_if_needed(); capture(page, out, f'r1-checkbox-{tag}')
         summary = page.locator('summary', has_text='노드별 덮어쓰기')
-        check(f'7 접힌 덮어쓰기 상태 {tag}', lambda: ('eias-linegames' in summary.inner_text(), summary.inner_text()))
+        check(f'7 접힌 덮어쓰기 상태 {tag}', lambda: ('node-k' in summary.inner_text(), summary.inner_text()))
         summary.focus(); page.keyboard.press('Tab'); summary.focus(); summary.scroll_into_view_if_needed(); capture(page, out, f'r1-summary-{tag}')
         page.get_by_role('button', name='삭제', exact=True).first.click()
         dialog = page.get_by_role('dialog', name='삭제')
@@ -565,7 +565,7 @@ def run_r2(browser, base, out):
         errors = []; page.on('pageerror', lambda error: errors.append(str(error)))
         page.add_init_script(f"localStorage.setItem('soul-dashboard-theme','{theme}'); localStorage.setItem('ls.webglGlass','0');")
         data = fixture(); requests = {'index': 0, 'external': []}
-        long_ref = 'fake-ovr-eias-linegames-hdr-authorization'
+        long_ref = 'fake-ovr-node-k-hdr-authorization'
         data['servers'][0]['config']['headers']['Authorization'] = '{{secret:' + long_ref + '}}'
         data['servers'][0]['node_overrides'][NODES[1]]['config']['headers']['Authorization'] = '{{secret:' + long_ref + '}}'
         data['secrets'].append({'name': long_ref, 'updated_at': None, 'servers': ['arbor'], 'profiles': []})
@@ -657,7 +657,7 @@ def run_r2(browser, base, out):
         page.get_by_role('button', name='저장', exact=True).evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
         capture(page, out, f'r2-secret-edited-{tag}')
         page.get_by_role('button', name='취소', exact=True).click()
-        for tab, kind, item in [('서버', 'servers', 'cloistermont'), ('프로필', 'profiles', 'ariella-system1'), ('비밀값', 'secrets', 'srv-atom-hdr-example')]:
+        for tab, kind, item in [('서버', 'servers', 'cloistermont'), ('프로필', 'profiles', 'agent-k-system1'), ('비밀값', 'secrets', 'srv-atom-hdr-example')]:
             page.get_by_role('tab', name=tab, exact=True).click(); row(item).click()
             page.get_by_role('button', name='삭제', exact=True).first.click()
             dialog = page.get_by_role('dialog', name='삭제'); dialog.get_by_role('button', name='삭제', exact=True).click()
@@ -669,7 +669,7 @@ def run_r2(browser, base, out):
             done = status('삭제했습니다'); expect(done).to_be_visible(); text = done.inner_text()
             check(f'C {tab} 삭제 대상 {tag}', item in text, text)
             capture(page, out, f'r2-delete-success-{kind}-{tag}')
-        for tab, slug, item in [('서버', 'server', 'arbor'), ('프로필', 'profile', 'ariella-system2')]:
+        for tab, slug, item in [('서버', 'server', 'arbor'), ('프로필', 'profile', 'agent-k-system2')]:
             page.get_by_role('tab', name=tab, exact=True).click(); row(item).click()
             page.get_by_role('button', name='되돌리기', exact=True).click()
             dialog = page.get_by_role('dialog', name='되돌리기')
@@ -746,7 +746,7 @@ def run_r4(browser, base, out):
 
     data = fixture()
     data['profiles'].append({**data['profiles'][0], 'id': 'fake-profile-with-a-very-long-name-and-node-suffix', 'name': 'fake-profile-with-a-very-long-name-and-node-suffix'})
-    data['secrets'].append({'name': 'fake-arbor-ovr-eias-linegames-hdr-authorization', 'updated_at': None, 'servers': [], 'profiles': []})
+    data['secrets'].append({'name': 'fake-arbor-ovr-node-k-hdr-authorization', 'updated_at': None, 'servers': [], 'profiles': []})
     ids = sorted({s['id'] for s in data['servers']} | {p['id'] for p in data['profiles']} | {s['name'] for s in data['secrets']})
     texts = [text for item_id in ids for text in (f'“{item_id}” 항목은 이미 삭제되었습니다.', f'“{item_id}” 항목을 삭제했습니다.')]
     context = browser.new_context(viewport={'width': 360, 'height': 800}, color_scheme='dark', reduced_motion='reduce', service_workers='block')

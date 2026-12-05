@@ -23,9 +23,9 @@ export const displayDocuments = {
       { label: '메모리', points: Array.from({ length: 13 }, (_, i) => ({ x: kst(i * 5), y: [61, 62, 63, 64, 65, 67, 68, 69, 71, 73, 76, 78, 79][i] })) },
     ] },
     { id: 'q_bars', kind: 'bars', label: '노드별 CPU와 메모리', unit: 'pct', series: [{ key: 'cpu', label: 'CPU' }, { key: 'mem', label: '메모리' }], items: [
-      { label: 'eiaserinnys', value: [38, 79] },
-      { label: 'eias-linegames-wsl', value: [22, 41] },
-      { label: 'silent-manari-ts', value: [12, 35], excluded: true },
+      { label: 'node-m', value: [38, 79] },
+      { label: 'node-k-wsl', value: [22, 41] },
+      { label: 'node-n-ts', value: [12, 35], excluded: true },
     ] },
   ] },
   qDiagrams: { schema_version: 1, body: [
@@ -51,15 +51,15 @@ export const displayDocuments = {
   ] },
   qLists: { schema_version: 1, body: [
     { id: 'q_intro3', kind: 'text', parts: ['#2412 반영 중입니다. 세 노드 가운데 하나가 남았습니다.'] },
-    { id: 'q_list', kind: 'list', numbered: true, label: '소울스트림', items: [
-      { id: 'a', title: '#1961 소울스트림과 atom 영어, 일본어, 중국어 지원', note: '로젤린 silent-manari-ts 12분 전', badge: { label: '질문', tone: 'warn' }, value: '2/6', url: 'https://example.com/card/1961' },
-      { id: 'b', title: '#1963 카드 기록 파편화 구조 해결 토론', note: '서소영 eiaserinnys 40분 전', badge: { label: '검수 대기', tone: 'warn' }, value: '4/4', url: 'https://example.com/card/1963' },
-      { id: 'c', url: 'https://example.com/card/1964', title: '#1964 채팅 답변 동적 UI 조립과 라이브 카드 보기 통합', note: '서소영 eiaserinnys 방금', badge: { label: '실행 중', tone: 'good' }, value: '3/8' },
+    { id: 'q_list', kind: 'list', numbered: true, label: '가상 프로젝트', items: [
+      { id: 'a', title: '#1961 소울스트림과 atom 영어, 일본어, 중국어 지원', note: '라온빈 node-n-ts 12분 전', badge: { label: '질문', tone: 'warn' }, value: '2/6', url: 'https://example.com/card/1961' },
+      { id: 'b', title: '#1963 카드 기록 파편화 구조 해결 토론', note: '새마음 node-m 40분 전', badge: { label: '검수 대기', tone: 'warn' }, value: '4/4', url: 'https://example.com/card/1963' },
+      { id: 'c', url: 'https://example.com/card/1964', title: '#1964 채팅 답변 동적 UI 조립과 라이브 카드 보기 통합', note: '새마음 node-m 방금', badge: { label: '실행 중', tone: 'good' }, value: '3/8' },
     ] },
     { id: 'q_steps', kind: 'steps', items: [
       { title: '머지', state: 'done', note: 'MCP 응답을 판단 칸만 담게 줄인다', time: '13:51' },
       { title: '빌드', state: 'done', note: '6분 12초', time: '13:52' },
-      { title: '노드 반영', state: 'failed', note: 'silent-manari-ts 연결 끊김', time: '14:02' },
+      { title: '노드 반영', state: 'failed', note: 'node-n-ts 연결 끊김', time: '14:02' },
       { title: '동작 확인', state: 'pending', note: '세 노드 health와 채팅 화면' },
     ] },
     { id: 'q_table', kind: 'table', label: '구현 비교', columns: [
@@ -82,7 +82,7 @@ export const displayMediaDocument = {
   ],
 };
 
-const longName = 'eias-linegames-wsl-render-farm-node-without-any-spaces';
+const longName = 'node-k-wsl-render-farm-node-without-any-spaces';
 export const displayWorstDocuments = {
   qOverflow: { schema_version: 1, units, body: [
     { id: 'w_intro', kind: 'text', parts: ['한도를 넘긴 노드와 긴 이름을 그대로 보여 줍니다.'] },
@@ -111,8 +111,8 @@ export const displayWorstDocuments = {
       { key: 'link', label: '근거', type: 'link' },
     ], rows: [
       { node: longName, region: 'ap-northeast-2-seoul-zone-a', cpu: 120, mem: 15.8, slots: 3, state: { label: '초과', tone: 'bad' }, note: '메모리 한도를 넘겨 무거운 검증을 받지 않습니다', link: { label: '노드 로그', url: 'https://example.com/log/1' } },
-      { node: 'eiaserinnys', region: 'eu-central-1-frankfurt', cpu: 38, mem: 12.6, slots: 2, state: { label: '정상', tone: 'good' }, note: '여유 있음', link: null },
-      { node: 'silent-manari-ts', region: 'home-office', cpu: 4, mem: 3.1, slots: 0, state: { label: '끊김', tone: 'neutral' }, note: null, link: { label: '연결 기록', url: 'https://example.com/log/3' } },
+      { node: 'node-m', region: 'eu-central-1-frankfurt', cpu: 38, mem: 12.6, slots: 2, state: { label: '정상', tone: 'good' }, note: '여유 있음', link: null },
+      { node: 'node-n-ts', region: 'home-office', cpu: 4, mem: 3.1, slots: 0, state: { label: '끊김', tone: 'neutral' }, note: null, link: { label: '연결 기록', url: 'https://example.com/log/3' } },
     ] },
     { id: 'w_flow', kind: 'flow', nodes: [
       { id: 'in', title: '요청', col: 1, row: 1 },
@@ -125,7 +125,7 @@ export const displayWorstDocuments = {
   qMixed: { schema_version: 1, units, body: [
     { id: 'm_intro', kind: 'text', parts: ['지금 값을 보여 주고 복사할 수 있게 둡니다.'] },
     { id: 'm_stats', kind: 'stats', tiles: [{ label: 'CPU', value: 38, unit: 'pct' }, { label: '메모리', value: 12.6, unit: 'gib', tone: 'warn' }] },
-    { id: 'm_table', kind: 'table', columns: [{ key: 'name', label: '노드' }, { key: 'cpu', label: 'CPU', type: 'number', unit: 'pct' }], rows: [{ name: 'eiaserinnys', cpu: 38 }] },
+    { id: 'm_table', kind: 'table', columns: [{ key: 'name', label: '노드' }, { key: 'cpu', label: 'CPU', type: 'number', unit: 'pct' }], rows: [{ name: 'node-m', cpu: 38 }] },
     { id: 'm_badge', kind: 'badge', label: '검수 대기', tone: 'warn' },
     { id: 'm_copy', kind: 'button', label: '값 복사', action: { type: 'copy' } },
   ] },

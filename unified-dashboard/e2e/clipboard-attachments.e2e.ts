@@ -13,10 +13,10 @@ async function setup(page: Page, width: number) {
   await page.addInitScript(() => {
     localStorage.setItem("soul-dashboard-theme", "dark");
     localStorage.setItem("ls.webglGlass", "0");
-    localStorage.setItem("cards-p1-handoff", JSON.stringify({ folderId: "folder-amber", nodeId: "eiaserinnys", agentId: "roselin_codex", modelPreset: "qa-standard" }));
+    localStorage.setItem("cards-p1-handoff", JSON.stringify({ folderId: "folder-amber", nodeId: "node-m", agentId: "agent-q_codex", modelPreset: "qa-standard" }));
     Object.defineProperty(navigator.serviceWorker, "register", { configurable: true, value: async () => ({ update: async () => {}, active: null, addEventListener: () => {} }) });
   });
-  const card = { ...reviewCard, id: "paste-card", title: "붙여넣기 검증", folderId: "folder-amber", status: "running" as const, assigneeSessionId: "run-alpha-2", nodeId: "eiaserinnys", assigneeAgentId: "roselin_codex" };
+  const card = { ...reviewCard, id: "paste-card", title: "붙여넣기 검증", folderId: "folder-amber", status: "running" as const, assigneeSessionId: "run-alpha-2", nodeId: "node-m", assigneeAgentId: "agent-q_codex" };
   const creates: Record<string, unknown>[] = [], comments: Record<string, unknown>[] = [], interventions: Record<string, unknown>[] = [];
   const uploads: Array<{ node: string; body: string }> = [];
   let releaseB: (() => void) | undefined;
@@ -27,8 +27,8 @@ async function setup(page: Page, width: number) {
     const json = (body: unknown) => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
     if (url.pathname === "/api/auth/config") return json({ authEnabled: true, devModeEnabled: false });
     if (url.pathname === "/api/auth/status") return json({ authenticated: true, user: { email: "qa@example.test", name: "QA", isAdmin: true } });
-    if (url.pathname === "/api/nodes/qa-node/agents") return json({ agents: [{ id: "roselin_codex", name: "로젤린", backend: "codex", default_preset: "qa-standard", portraitUrl: null }] });
-    if (url.pathname === "/api/pages/project-ops/session-defaults") return json({ nodeId: "qa-node", agentId: "roselin_codex", modelPreset: "qa-standard" });
+    if (url.pathname === "/api/nodes/qa-node/agents") return json({ agents: [{ id: "agent-q_codex", name: "라온빈", backend: "codex", default_preset: "qa-standard", portraitUrl: null }] });
+    if (url.pathname === "/api/pages/project-ops/session-defaults") return json({ nodeId: "qa-node", agentId: "agent-q_codex", modelPreset: "qa-standard" });
     if (url.pathname === "/api/attachments/sessions") {
       const node = url.searchParams.get("nodeId")!;
       const body = request.postDataBuffer()!.toString();
@@ -59,8 +59,8 @@ async function capture(page: Page, name: string) {
   await page.screenshot({ path: path.join(output, `${name}.png`), animations: "disabled" });
 }
 async function folder(page: Page, width: number) {
-  if (width < 760) { await page.getByTestId("v3-mobile-tab-projects").click(); await page.getByTestId("v3-mobile-project-list").getByRole("button", { name: "소울스트림", exact: true }).click(); }
-  else await page.getByTestId("v3-all-projects").getByRole("button", { name: "소울스트림", exact: true }).click();
+  if (width < 760) { await page.getByTestId("v3-mobile-tab-projects").click(); await page.getByTestId("v3-mobile-project-list").getByRole("button", { name: "가상 프로젝트", exact: true }).click(); }
+  else await page.getByTestId("v3-all-projects").getByRole("button", { name: "가상 프로젝트", exact: true }).click();
 }
 
 for (const width of [1440, 390]) {
@@ -109,7 +109,7 @@ for (const width of [1440, 390]) {
     await composer.getByTestId("send-button").click();
     await expect.poll(() => state.creates.length).toBe(1);
     expect(state.creates[0]).toMatchObject({ nodeId: "qa-node", folderId: source === "folder" ? "folder-ops" : "folder-amber", attachmentPaths: ["/qa-node/clipboard.png"] });
-    expect(state.creates[0].initial_instruction).not.toContain("/eiaserinnys/clipboard.png");
+    expect(state.creates[0].initial_instruction).not.toContain("/node-m/clipboard.png");
     await expect(input).toHaveValue("");
     writeFileSync(path.join(output, `main-${source}-${width}.json`), JSON.stringify({ creates: state.creates, uploads: state.uploads.map(upload => upload.node) }, null, 2));
   });
@@ -119,10 +119,10 @@ for (const width of [1440, 390]) {
     const dialog = page.getByRole("dialog", { name: "새 세션", exact: true });
     await dialog.locator("summary").filter({ hasText: "실행 환경" }).click();
     await dialog.getByLabel("노드 선택", { exact: true }).click();
-    await page.getByRole("option", { name: "eiaserinnys", exact: true }).click();
+    await page.getByRole("option", { name: "node-m", exact: true }).click();
     // Existing soulstream-e2e Base UI Select interaction: select only the open popup.
     await dialog.getByLabel("에이전트 선택", { exact: true }).click();
-    await page.locator('[data-slot="select-positioner"]:not([hidden]) [data-slot="select-item"]').filter({ hasText: "로젤린" }).first().click();
+    await page.locator('[data-slot="select-positioner"]:not([hidden]) [data-slot="select-item"]').filter({ hasText: "라온빈" }).first().click();
     await dialog.locator("textarea").fill("이미지를 확인합니다"); await paste(dialog.locator("textarea"));
     await expect.poll(() => state.uploads.length).toBe(1);
     await expect(dialog.locator(".v3-succession-footer button:last-child")).toBeEnabled();
@@ -135,7 +135,7 @@ for (const width of [1440, 390]) {
     await dialog.locator(".v3-succession-footer button:last-child").click();
     await expect.poll(() => state.creates.length).toBe(1);
     expect(state.creates[0]).toMatchObject({ nodeId: "qa-node", attachmentPaths: ["/qa-node/clipboard.png"] });
-    expect(state.creates[0].initial_instruction).not.toContain("/eiaserinnys/clipboard.png");
+    expect(state.creates[0].initial_instruction).not.toContain("/node-m/clipboard.png");
     writeFileSync(path.join(output, `new-conversation-${width}.json`), JSON.stringify({ creates: state.creates, uploads: state.uploads.map(upload => upload.node) }, null, 2));
   });
   test(`comment and session paste at ${width}`, async ({ page }) => {
@@ -147,7 +147,7 @@ for (const width of [1440, 390]) {
     await expect(detail.locator('[data-testid="card-composer"] img')).toBeVisible();
     await capture(page, `comment-${width}`);
     await detail.getByRole("button", { name: "커멘트 전송", exact: true }).click();
-    await expect.poll(() => state.comments.length).toBe(1); expect(JSON.stringify(state.comments)).toContain("%2Feiaserinnys%2Fclipboard.png");
+    await expect.poll(() => state.comments.length).toBe(1); expect(JSON.stringify(state.comments)).toContain("%2Fnode-m%2Fclipboard.png");
     await detail.getByRole("button", { name: "카드 닫기", exact: true }).click();
     await folder(page, width);
     await page.locator('[data-task-section="sessions"] .v3-run-open').first().click();
@@ -156,6 +156,6 @@ for (const width of [1440, 390]) {
     await paste(input); await expect(page.locator('.v3-chat-pane [data-chat-attachment-chip-view][title^="clipboard-"]')).toBeVisible();
     await capture(page, `session-${width}`); await input.press("Control+Enter");
     await expect.poll(() => state.interventions.length).toBe(1);
-    expect(state.interventions[0]).toMatchObject({ attachmentPaths: ["/eiaserinnys/clipboard.png"] });
+    expect(state.interventions[0]).toMatchObject({ attachmentPaths: ["/node-m/clipboard.png"] });
   });
 }

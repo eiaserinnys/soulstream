@@ -355,9 +355,9 @@ async function emitSessionCreated(page: Page) {
       createdAt: "2026-07-14T01:35:00.000Z",
       updatedAt: "2026-07-14T01:35:00.000Z",
       displayName: "새 실시간 세션",
-      nodeId: "eiaserinnys",
-      agentId: "roselin_codex",
-      agentName: "로젤린",
+      nodeId: "node-m",
+      agentId: "agent-q_codex",
+      agentName: "라온빈",
     },
   });
 }
@@ -367,7 +367,7 @@ async function emitCatalogUpdated(page: Page) {
     type: "catalog_updated",
     catalog: {
       folders: [
-        { id: "folder-amber", name: "소울스트림", sortOrder: 0, parentFolderId: null, projectPageId: "project-amber" },
+        { id: "folder-amber", name: "가상 프로젝트", sortOrder: 0, parentFolderId: null, projectPageId: "project-amber" },
         { id: "folder-dashboard", name: "대시보드", sortOrder: 1, parentFolderId: "folder-amber", projectPageId: "project-dashboard" },
         { id: "folder-ops", name: "Soulstream 운영", sortOrder: 2, parentFolderId: null, projectPageId: "project-ops" },
         { id: "rb-alpha", name: fixtureTitles.primaryTask, sortOrder: 3, parentFolderId: "folder-amber", projectPageId: "task-alpha" },

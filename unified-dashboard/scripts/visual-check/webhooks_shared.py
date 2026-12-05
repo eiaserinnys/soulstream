@@ -5,8 +5,8 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse
 
 SESSIONS = [
-    {'session_id': f'00000000-0000-4000-8000-{i + 1:012}', 'display_name': name, 'agent_name': '로젤린'}
-    for i, name in enumerate(['✨ 서소영 관제', '🌿 로젤린 작업', '🔍 조사 세션', '📝 글쓰기', '🎨 디자인 검수', '🧭 프로젝트 안내', '📚 자료 정리', '🤖 아주 긴 영구 에이전트 세션 이름'])
+    {'session_id': f'00000000-0000-4000-8000-{i + 1:012}', 'display_name': name, 'agent_name': '라온빈'}
+    for i, name in enumerate(['✨ 새마음 관제', '🌿 라온빈 작업', '🔍 조사 세션', '📝 글쓰기', '🎨 디자인 검수', '🧭 프로젝트 안내', '📚 자료 정리', '🤖 아주 긴 영구 에이전트 세션 이름'])
 ]
 LONG_SENDER = ('아주 긴 이름을 가진 외부 수집 서비스 ' * 6)[:80]
 FAKE_KEY = 'fake-inbound-secret-' + 'F' * 20

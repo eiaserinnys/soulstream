@@ -40,7 +40,7 @@ const isNativeConfirm = (id: DialogueId) => nativeConfirmIds.includes(id);
 
 function openNativeConfirm(id: DialogueId) {
   if (id === "confirm-user") return confirmUserRemoval("sample@example.invalid");
-  if (id === "confirm-persistent-session-release") return confirmPersistentSessionRelease("서소영 관제");
+  if (id === "confirm-persistent-session-release") return confirmPersistentSessionRelease("새마음 관제");
   return confirmRecurringArchive("검수 반복 작업");
 }
 

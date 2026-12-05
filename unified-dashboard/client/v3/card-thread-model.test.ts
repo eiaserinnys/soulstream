@@ -5,7 +5,7 @@ import { buildThread as buildLocalizedThread } from "./card-thread-model";
 
 const card = (patch: Partial<CardRow> & { id: string }): CardRow => ({
   number: 1, folderId: "f", title: "제목", request: "요청", brief: "", attachments: [], status: "review", blockedKind: null, blockedDetail: null,
-  positionKey: "a", queuePositionKey: null, assigneeKind: "agent", assigneeAgentId: "roselin", assigneeUserId: null, assigneeSessionId: "s-main",
+  positionKey: "a", queuePositionKey: null, assigneeKind: "agent", assigneeAgentId: "agent-q", assigneeUserId: null, assigneeSessionId: "s-main",
   nodeId: null, modelPreset: null, version: 1, archived: false, createdAt: "2026-11-25T01:00:00.000Z", updatedAt: "2026-11-25T02:00:00.000Z", ...patch,
 }) as CardRow;
 const comment = (patch: Partial<CardComment> & { id: string; createdAt: string }): CardComment => ({
@@ -48,13 +48,13 @@ describe("buildThread", () => {
       nowHistory: [{ id: "now", text: "조사 중", turn: "agent", ask: null, at: "2026-11-25T01:30:00.000Z" }],
       statusHistory: [{ status: "review", at: "2026-11-25T01:45:00.000Z", actorKind: "agent", sessionId: "s-main" }],
       sessions: [
-        { sessionId: "s-main", cardId: "c1", displayName: null, nodeId: "n", agentId: "roselin", status: "running", createdAt: "2026-11-25T01:10:00.000Z", callerSessionId: null, updatedAt: "" },
-        { sessionId: "s-sub", cardId: "c1", displayName: null, nodeId: "n", agentId: "selaphiel", agentName: "세라피엘", status: "running", createdAt: "2026-11-25T01:20:00.000Z", callerSessionId: "s-main", updatedAt: "" },
+        { sessionId: "s-main", cardId: "c1", displayName: null, nodeId: "n", agentId: "agent-q", status: "running", createdAt: "2026-11-25T01:10:00.000Z", callerSessionId: null, updatedAt: "" },
+        { sessionId: "s-sub", cardId: "c1", displayName: null, nodeId: "n", agentId: "agent-r", agentName: "소나기별", status: "running", createdAt: "2026-11-25T01:20:00.000Z", callerSessionId: "s-main", updatedAt: "" },
       ],
       comments: [comment({ id: "m1", createdAt: "2026-11-25T01:50:00.000Z" })],
     }));
     expect(thread.map(item => item.kind === "milestone" ? `milestone:${item.text}` : item.kind)).toEqual([
-      "request", "milestone:위임: 세라피엘", "milestone:조사 중", "milestone:상태: 검수 대기", "comments",
+      "request", "milestone:위임: 소나기별", "milestone:조사 중", "milestone:상태: 검수 대기", "comments",
     ]);
   });
   it("statusHistory가 없는 응답은 그 이정표만 뺀다", () => {

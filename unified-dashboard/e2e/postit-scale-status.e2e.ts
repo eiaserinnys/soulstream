@@ -85,8 +85,8 @@ for(const width of [390,1440])for(const fontSize of [14,17,18] as const)test(`ma
  expect(()=>assertScale({...main[0],bodyFont:99},fontSize)).toThrow();
  await capture(page,`main-${width}-${fontSize}`);await page.reload();await expect(first).toBeVisible();await expect(first.locator(".v3-postit-body")).toHaveCSS("font-size",`${fontSize}px`);
  expect((await metrics(page)).map(item=>item.transform)).toEqual(main.map(item=>item.transform));
- if(width===390){await page.getByTestId("v3-mobile-tab-projects").click();await page.getByTestId("v3-mobile-project-list").getByRole("button",{name:"소울스트림",exact:true}).click();}
- else await page.getByTestId("v3-all-projects").getByRole("button",{name:"소울스트림",exact:true}).click();
+ if(width===390){await page.getByTestId("v3-mobile-tab-projects").click();await page.getByTestId("v3-mobile-project-list").getByRole("button",{name:"가상 프로젝트",exact:true}).click();}
+ else await page.getByTestId("v3-all-projects").getByRole("button",{name:"가상 프로젝트",exact:true}).click();
  const folder=page.getByTestId("folder-card-section");await expect(folder).toBeVisible();await folder.scrollIntoViewIfNeeded();(await metrics(page)).forEach(item=>assertScale(item,fontSize));await capture(page,`folder-${width}-${fontSize}`);
  await page.goto("/components");const samples=page.locator('[data-component="PostItCardView / PostItGrid"]');await expect(samples.locator(".v3-postit-card")).toHaveCount(14);
  await expect(samples.locator(".v3-postit-body").first()).toHaveCSS("font-size",`${fontSize}px`);

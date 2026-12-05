@@ -25,7 +25,7 @@ const snapshot = (id: string, details: Partial<ProjectPageSnapshot> = {}): Proje
   page: page(id), blocks: [], stateVector: "", guidance: [], atomReferences: [], sessionDefaults: [], ...details,
 });
 
-const parent: CatalogFolder = { status: "open", version: 1, archived: false, id: "parent", name: "소울스트림", sortOrder: 0, projectPageId: "parent-page" };
+const parent: CatalogFolder = { status: "open", version: 1, archived: false, id: "parent", name: "가상 프로젝트", sortOrder: 0, projectPageId: "parent-page" };
 const child: CatalogFolder = { status: "open", version: 1, archived: false, id: "child", name: "대시보드", sortOrder: 0, parentFolderId: "parent", projectPageId: "child-page" };
 const folders = [parent, child];
 
@@ -39,7 +39,7 @@ describe("ProjectDialog folder settings form", () => {
       "parent-page": snapshot("parent-page", {
         guidance: [{ blockId: "pg", text: "부모 지침", scope: "project" }],
         atomReferences: [{ blockId: "pa", instance: "atom", nodeId: "soulstream", nodeTitle: "soulstream", depth: 5, titlesOnly: false }],
-        sessionDefaults: [{ blockId: "pd", scope: "session", agentId: "roselin", nodeId: "sample-node", modelPreset: "sample-sol" }],
+        sessionDefaults: [{ blockId: "pd", scope: "session", agentId: "agent-q", nodeId: "sample-node", modelPreset: "sample-sol" }],
       }),
       "child-page": snapshot("child-page"),
     };
@@ -57,7 +57,7 @@ describe("ProjectDialog folder settings form", () => {
   });
 
   it("uses one form for new folders and settings, in the order name, description, instructions, references, environment", async () => {
-    render({ mode: "create", parentFolderId: "parent", parentName: "소울스트림" });
+    render({ mode: "create", parentFolderId: "parent", parentName: "가상 프로젝트" });
     expect(document.body.querySelectorAll('[data-testid="v3-project-dialog-form"]')).toHaveLength(1);
     expect(fieldOrder()).toEqual(["상위 폴더", "이름", "설명", "지침", "참고 자료", "기본 실행 환경"]);
     expect(title()).toBe("새 폴더");
@@ -88,11 +88,11 @@ describe("ProjectDialog folder settings form", () => {
     const onSaveContext = vi.fn().mockResolvedValue(undefined);
     render({ mode: "edit", folder: child }, { onSaveContext });
     await vi.waitFor(() => expect(section("guidance").textContent).toContain("부모 지침"));
-    expect(section("guidance").textContent).toContain("소울스트림");
+    expect(section("guidance").textContent).toContain("가상 프로젝트");
     expect(pressed(section("guidance"))).toBe("물려받기");
     expect(section("references").textContent).toContain("soulstream");
     expect(section("references").querySelector('button[aria-label="soulstream 빼기"]')).toBeNull();
-    await vi.waitFor(() => expect(section("defaults").textContent).toContain("로젤린 · sample-node · Sol"));
+    await vi.waitFor(() => expect(section("defaults").textContent).toContain("라온빈 · sample-node · Quebec"));
     flushSync(() => button("저장").click());
     await vi.waitFor(() => expect(onSaveContext).toHaveBeenCalled());
     expect(onSaveContext.mock.calls[0][2].guidance.source).toBe("inherit");
@@ -101,13 +101,13 @@ describe("ProjectDialog folder settings form", () => {
 
   it("orders the environment fields node, agent, model and fills them from the inherited value", async () => {
     render({ mode: "edit", folder: child });
-    await vi.waitFor(() => expect(section("defaults").textContent).toContain("로젤린"));
+    await vi.waitFor(() => expect(section("defaults").textContent).toContain("라온빈"));
     flushSync(() => sectionButton("defaults", "직접 정하기").click());
     const labels = [...section("defaults").querySelectorAll("label")].map((label) => label.firstChild?.textContent?.trim());
     expect(labels).toEqual(["노드", "에이전트", "모델"]);
     expect(section("defaults").textContent).toContain("sample-node");
-    expect(section("defaults").textContent).toContain("로젤린");
-    expect(section("defaults").textContent).toContain("Sol");
+    expect(section("defaults").textContent).toContain("라온빈");
+    expect(section("defaults").textContent).toContain("Quebec");
   });
 
   it("does not expose stale settings when loading fails and loads again from the notice", async () => {
@@ -177,7 +177,7 @@ describe("ProjectDialog folder settings form", () => {
   });
 
   it("blocks saving while a saved model is unavailable", async () => {
-    pages["child-page"] = snapshot("child-page", { sessionDefaults: [{ blockId: "d", scope: "session", agentId: "roselin", nodeId: "sample-node", modelPreset: "missing" }] });
+    pages["child-page"] = snapshot("child-page", { sessionDefaults: [{ blockId: "d", scope: "session", agentId: "agent-q", nodeId: "sample-node", modelPreset: "missing" }] });
     render({ mode: "edit", folder: child });
     await vi.waitFor(() => expect(pressed(section("defaults"))).toBe("직접 정하기"));
     await vi.waitFor(() => expect(button("저장").disabled).toBe(true));

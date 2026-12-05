@@ -2,7 +2,7 @@
 export const liveFolders = { open: 'folder-live', locked: 'folder-locked', empty: 'folder-empty', flaky: 'folder-flaky' } as const;
 export const liveDeletedCardId = 'card-gone';
 export const liveMissingCardId = '3f9c2a71-5b8e-4d6a-9c1f-0e7b2d4a8c56';
-export const liveNodeId = 'eiaserinnys';
+export const liveNodeId = 'node-m';
 
 export const liveDocuments = {
   cardList: { schema_version: 1, body: [
@@ -23,7 +23,7 @@ export const liveDocuments = {
     ] },
   ] },
   nodeStats: { schema_version: 1, body: [
-    { id: 'intro', kind: 'text', parts: ['eiaserinnys 자원을 실시간으로 보여 줄게.'] },
+    { id: 'intro', kind: 'text', parts: ['node-m 자원을 실시간으로 보여 줄게.'] },
     { id: 'resources', kind: 'stats', label: liveNodeId, live: { source: 'node', node_id: liveNodeId } },
   ] },
   locked: { schema_version: 1, body: [
@@ -54,15 +54,15 @@ const card = (now: number, id: string, number: number, title: string, status: st
 /** Card titles a viewer may only see with access; the publishing agent's text never contains them. */
 export function liveCardRows(now: number) {
   return [
-    card(now, 'card-1961', 1961, '소울스트림과 atom 영어, 일본어, 중국어 지원', 'blocked', 'question', '로젤린', 'silent-manari-ts', 12, 2, 6),
-    card(now, 'card-1963', 1963, '카드 기록 파편화 구조 해결 토론', 'review', null, '서소영', liveNodeId, 40, 4, 4),
-    card(now, 'card-1966', 1966, '채팅 답변 실시간 묶음 화면 검수', 'review', null, '세라피엘', 'eias-linegames-wsl', 12, 3, 4),
-    card(now, 'card-1964', 1964, '채팅 답변 동적 UI 조립과 라이브 카드 보기 통합 — 좁은 화면에서 긴 제목과 배지를 함께 확인하는 작업', 'running', null, '로젤린', liveNodeId, 3, 1, 5),
+    card(now, 'card-1961', 1961, '소울스트림과 atom 영어, 일본어, 중국어 지원', 'blocked', 'question', '라온빈', 'node-n-ts', 12, 2, 6),
+    card(now, 'card-1963', 1963, '카드 기록 파편화 구조 해결 토론', 'review', null, '새마음', liveNodeId, 40, 4, 4),
+    card(now, 'card-1966', 1966, '채팅 답변 실시간 묶음 화면 검수', 'review', null, '소나기별', 'node-k-wsl', 12, 3, 4),
+    card(now, 'card-1964', 1964, '채팅 답변 동적 UI 조립과 라이브 카드 보기 통합 — 좁은 화면에서 긴 제목과 배지를 함께 확인하는 작업', 'running', null, '라온빈', liveNodeId, 3, 1, 5),
   ];
 }
 
 export function liveDeletedCardRow(now: number) {
-  return card(now, liveDeletedCardId, 1958, '지난주 배포 점검 기록 정리', 'running', null, '서소영', liveNodeId, 90, 1, 3);
+  return card(now, liveDeletedCardId, 1958, '지난주 배포 점검 기록 정리', 'running', null, '새마음', liveNodeId, 90, 1, 3);
 }
 
 export function liveSessionRows(now: number) {
@@ -72,8 +72,8 @@ export function liveSessionRows(now: number) {
     updatedAt: minutesAgo(now, minutes), updated_at: minutesAgo(now, minutes), sessionType: 'claude', session_type: 'claude',
   });
   return [
-    row('session-live-1', '🔨 #1964 채팅 답변 실시간 묶음 구현', '로젤린', liveNodeId, 'running', 1),
-    row('session-live-2', null, '서소영', 'silent-manari-ts', 'completed', 35),
+    row('session-live-1', '🔨 #1964 채팅 답변 실시간 묶음 구현', '라온빈', liveNodeId, 'running', 1),
+    row('session-live-2', null, '새마음', 'node-n-ts', 'completed', 35),
   ];
 }
 
@@ -91,8 +91,8 @@ export function liveNodeRows(now: number) {
   });
   return [
     node(liveNodeId, 'v2202609419556520961', true, 12, resources(91, 8, 14.2, 16, 22.5)),
-    node('eias-linegames-wsl', 'eias-linegames', true, 4, resources(18, 16, 9.1, 32, 210)),
-    node('silent-manari-ts', 'silent-manari', false, 0),
+    node('node-k-wsl', 'node-k', true, 4, resources(18, 16, 9.1, 32, 210)),
+    node('node-n-ts', 'node-n', false, 0),
   ];
 }
 

@@ -37,8 +37,8 @@ for(const width of [1440,1210,390])test(`main and folder board ${width}`,async({
   expect(new Set(mainMetrics.headerY).size).toBe(1);await capture("after-main-board");
   await globalBoard.evaluate(element=>element.scrollLeft=element.scrollWidth);await capture("after-main-board-end");
   await inbox.getByRole("button",{name:"일반 보기",exact:true}).click();await expect(inbox.locator(".v3-postit-card")).toHaveCount(generalCount);
-  if(width===390){await page.getByTestId("v3-mobile-tab-projects").click();await page.getByTestId("v3-mobile-project-list").getByRole("button",{name:"소울스트림",exact:true}).click();}
-  else await page.getByTestId("v3-all-projects").getByRole("button",{name:"소울스트림",exact:true}).click();
+  if(width===390){await page.getByTestId("v3-mobile-tab-projects").click();await page.getByTestId("v3-mobile-project-list").getByRole("button",{name:"가상 프로젝트",exact:true}).click();}
+  else await page.getByTestId("v3-all-projects").getByRole("button",{name:"가상 프로젝트",exact:true}).click();
   const folder=page.getByTestId("folder-card-section");await expect(folder).toBeVisible();await folder.scrollIntoViewIfNeeded();
   await expect(folder.locator('[data-card-status="done"]')).toHaveCount(0);await expect(folder).toContainText("완료 1개 숨김");
   expect(reads).toContain("/api/cards?folderId=folder-amber");await folder.locator(".v3-folder-card-head").scrollIntoViewIfNeeded();await capture("after-folder-general-off");

@@ -23,7 +23,7 @@ const requestQuestion: CardQuestion = {
 };
 const threadComments: CardComment[] = [
     { id: 't1', cardId: 'card-da', authorKind: 'user', authorId: 'sample', sessionId: null, kind: 'comment', questionId: 'q-secret', body: '파일로 옮기면 어떻게 해결 돼?', createdAt: at(12) },
-    { id: 't2', cardId: 'card-da', authorKind: 'agent', authorId: 'roselin', sessionId: null, kind: 'comment', questionId: 'q-secret', body: '지금은 비밀값이 실행 명령 안에 들어 있어서, 같은 서버의 다른 프로그램이 명령 목록만 봐도 읽힙니다. 파일로 옮기면 명령에는 파일 위치만 남고, 그 파일은 에이전트 계정만 열 수 있습니다.', createdAt: at(18) },
+    { id: 't2', cardId: 'card-da', authorKind: 'agent', authorId: 'agent-q', sessionId: null, kind: 'comment', questionId: 'q-secret', body: '지금은 비밀값이 실행 명령 안에 들어 있어서, 같은 서버의 다른 프로그램이 명령 목록만 봐도 읽힙니다. 파일로 옮기면 명령에는 파일 위치만 남고, 그 파일은 에이전트 계정만 열 수 있습니다.', createdAt: at(18) },
     { id: 't3', cardId: 'card-da', authorKind: 'user', authorId: 'sample', sessionId: null, kind: 'comment', questionId: 'q-secret', body: '이전부터 있던 문제지?', createdAt: at(20) },
 ];
 

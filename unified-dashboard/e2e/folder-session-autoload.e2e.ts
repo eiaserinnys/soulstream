@@ -4,8 +4,8 @@ import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
 // Only HTTP data is replaced. Scrolling, layout and IntersectionObserver are Chromium's.
 function session(folderId: string, index: number) {
   return { agentSessionId: `${folderId}-auto-${index}`, folderId, displayName: `자동 세션 ${index}`,
-    status: "completed", eventCount: 0, nodeId: "eiaserinnys", agentId: "roselin_codex",
-    agentName: "로젤린", createdAt: new Date(Date.parse("2026-07-14T01:30:00Z") - index * 60_000).toISOString(), updatedAt: "2026-07-14T01:30:00Z" };
+    status: "completed", eventCount: 0, nodeId: "node-m", agentId: "agent-q_codex",
+    agentName: "라온빈", createdAt: new Date(Date.parse("2026-07-14T01:30:00Z") - index * 60_000).toISOString(), updatedAt: "2026-07-14T01:30:00Z" };
 }
 async function setup(page: Page, { first = 30, total = 70, fail = false, delayed = false, delayTargeted = false } = {}) {
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
@@ -41,7 +41,7 @@ async function setup(page: Page, { first = 30, total = 70, fail = false, delayed
     const folderId = url.pathname.split("/").at(-1)!;
     if (!["folder-amber", "folder-ops"].includes(folderId)) return route.fallback();
     aggregateReads++;
-    const name = folderId === "folder-amber" ? "소울스트림" : "Soulstream 운영";
+    const name = folderId === "folder-amber" ? "가상 프로젝트" : "Soulstream 운영";
     const pageId = folderId === "folder-amber" ? "project-amber" : "project-ops";
     const count = folderId === "folder-amber" ? first : 1;
     await route.fulfill({ json: {
@@ -73,8 +73,8 @@ async function setup(page: Page, { first = 30, total = 70, fail = false, delayed
 }
 async function open(page: Page) {
   await page.goto("/v3", { waitUntil: "domcontentloaded" });
-  await page.getByTestId("v3-all-projects").getByRole("button", { name: "소울스트림", exact: true }).click();
-  await expect(page.locator(".v3-task-title-button")).toHaveText("소울스트림");
+  await page.getByTestId("v3-all-projects").getByRole("button", { name: "가상 프로젝트", exact: true }).click();
+  await expect(page.locator(".v3-task-title-button")).toHaveText("가상 프로젝트");
   return page.locator(".v3-planner-scroll");
 }
 async function wheel(page: Page, delta = 10000) {

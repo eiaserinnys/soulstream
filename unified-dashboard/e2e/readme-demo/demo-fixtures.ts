@@ -74,7 +74,7 @@ function card({
     assigneeAgentId: status === "running" ? "nova" : status === "review" ? "sage" : status === "blocked" ? "lyra" : null,
     assigneeUserId: null, assigneeSessionId: status === "review" ? sessionIds.review : status === "running" ? sessionIds.running : status === "blocked" ? sessionIds.writing : null,
     nodeId: status === "running" ? "build-linux" : status === "review" || status === "blocked" ? "studio-mac" : null,
-    modelPreset: status === "running" || status === "blocked" ? "codex-6-luna" : status === "review" ? "codex-6.1-sol" : null,
+    modelPreset: status === "running" || status === "blocked" ? "codex-6-oscar" : status === "review" ? "codex-6.1-quebec" : null,
     version: 1, archived: false, createdAt, updatedAt,
     ...(status === "done" ? { completedAt: updatedAt } : {}),
     items, now,
@@ -122,7 +122,7 @@ const sessions: SessionSummary[] = [
     agentSessionId: sessionIds.running, status: "running", eventCount: 6, createdAt, updatedAt,
     displayName: "🔨 위젯 강수 확률 구현", folderId, nodeId: "build-linux", agentId: "nova", agentName: "노바",
     sessionType: "llm", llmProvider: "openai", llmModel: "Codex", backend: "codex",
-    modelPreset: "codex-6-luna", reasoningEffort: "max", prompt: "위젯에 시간대별 강수 확률을 보여 주세요.",
+    modelPreset: "codex-6-oscar", reasoningEffort: "max", prompt: "위젯에 시간대별 강수 확률을 보여 주세요.",
     reviewRequired: false, reviewState: "not_required", lastEventId: 6, lastReadEventId: 0, cardId: null,
     lastMessage: { type: "assistant_message", preview: "위젯 폭에 맞춰 두 시간대씩 묶어 표시했습니다.", timestamp: updatedAt },
   },
@@ -130,7 +130,7 @@ const sessions: SessionSummary[] = [
     agentSessionId: sessionIds.review, status: "completed", eventCount: 10, createdAt, updatedAt, completedAt: updatedAt,
     displayName: "🔍 오프라인 캐시 검수", folderId, nodeId: "studio-mac", agentId: "sage", agentName: "세이지",
     sessionType: "llm", llmProvider: "openai", llmModel: "Codex", backend: "codex",
-    modelPreset: "codex-6.1-sol", prompt: "오프라인 예보 복구 흐름을 확인해 주세요.",
+    modelPreset: "codex-6.1-quebec", prompt: "오프라인 예보 복구 흐름을 확인해 주세요.",
     reviewRequired: true, reviewState: "needs_review", lastEventId: 10, lastReadEventId: 0,
     lastMessage: { type: "assistant_message", preview: "저장된 예보와 갱신 시각을 확인했습니다.", timestamp: updatedAt },
   },
@@ -138,7 +138,7 @@ const sessions: SessionSummary[] = [
     agentSessionId: sessionIds.writing, status: "completed", eventCount: 4, createdAt, updatedAt, completedAt: updatedAt,
     displayName: "✍️ 알림 문구 초안", folderId, nodeId: "studio-mac", agentId: "lyra", agentName: "리라",
     sessionType: "llm", llmProvider: "openai", llmModel: "Codex", backend: "codex",
-    modelPreset: "codex-6-luna", prompt: "아침 알림 문구를 짧게 다듬어 주세요.",
+    modelPreset: "codex-6-oscar", prompt: "아침 알림 문구를 짧게 다듬어 주세요.",
     reviewRequired: false, reviewState: "not_required", lastEventId: 4, lastReadEventId: 0,
     lastMessage: { type: "assistant_message", preview: "오늘의 하늘을 먼저 살피고, 우산이 필요하면 알려 드릴게요.", timestamp: updatedAt },
   },
@@ -162,11 +162,11 @@ const persistentSession: PersistentSession = {
   session_id: sessionIds.persistent, display_name: "비서", node_id: "studio-mac",
   folder_id: folderId, agent_id: "lyra", agent_name: "리라", persistent: true,
   settings: {
-    default_model: { model_preset: "codex-6-luna", reasoning_effort: "max" }, fallback_models: [],
+    default_model: { model_preset: "codex-6-oscar", reasoning_effort: "max" }, fallback_models: [],
     show_generation_separator: true, show_character: false, show_jev_candidates: false,
     show_work_details: true, animate_character: false, turn_usage_mode: "collapsed", show_turn_usage: true,
   },
-  runtime: { current_model: { model_preset: "codex-6-luna", reasoning_effort: "max", model: "Codex" }, pending: null },
+  runtime: { current_model: { model_preset: "codex-6-oscar", reasoning_effort: "max", model: "Codex" }, pending: null },
   persistent_report: persistentReports,
 };
 
@@ -176,7 +176,7 @@ const persistentSessionSummary: SessionSummary = {
   agentSessionId: sessionIds.persistent, status: "completed", eventCount: 6, createdAt, updatedAt, completedAt: updatedAt,
   displayName: "비서", folderId, nodeId: "studio-mac", agentId: "lyra", agentName: "리라",
   sessionType: "llm", llmProvider: "openai", llmModel: "Codex", backend: "codex",
-  modelPreset: "codex-6-luna", reasoningEffort: "max", prompt: "오늘 작업을 간결하게 정리합니다.",
+  modelPreset: "codex-6-oscar", reasoningEffort: "max", prompt: "오늘 작업을 간결하게 정리합니다.",
   reviewRequired: false, reviewState: "not_required", lastEventId: 6, lastReadEventId: 0, cardId: null,
   persistentReport: persistentReports,
   lastMessage: { type: "assistant_message", preview: advisorSummary, timestamp: updatedAt },
@@ -276,8 +276,8 @@ export async function installReadmeDemoRoutes(page: Page, diagnostics: DemoFixtu
     if (path === "/api/config/settings") return json({ categories: [] });
     if (/^\/api\/sessions\/[^/]+\/read-position$/.test(path) && method === "PUT") return json({ ok: true });
     if (/^\/api\/nodes\/[^/]+\/model-presets$/.test(path)) return json({ model_presets: [
-      { id: "codex-6-luna", label: "Codex", backend: "codex", available: true },
-      { id: "codex-6.1-sol", label: "Codex", backend: "codex", available: true },
+      { id: "codex-6-oscar", label: "Codex", backend: "codex", available: true },
+      { id: "codex-6.1-quebec", label: "Codex", backend: "codex", available: true },
     ] });
     if (path === "/api/folders" && method === "GET") {
       return json({ folders: folders.filter((folder) => !folder.archived), sessions: {} });
@@ -291,9 +291,9 @@ export async function installReadmeDemoRoutes(page: Page, diagnostics: DemoFixtu
     if (path === "/api/nodes/stream") return stream(sse("snapshot", nodes));
     if (/^\/api\/nodes\/[^/]+\/agents$/.test(path)) {
       return json({ agents: [
-        { id: "nova", name: "노바", backend: "codex", default_preset: "codex-6-luna", portraitUrl: null },
-        { id: "lyra", name: "리라", backend: "codex", default_preset: "codex-6-luna", portraitUrl: null },
-        { id: "sage", name: "세이지", backend: "codex", default_preset: "codex-6.1-sol", portraitUrl: null },
+        { id: "nova", name: "노바", backend: "codex", default_preset: "codex-6-oscar", portraitUrl: null },
+        { id: "lyra", name: "리라", backend: "codex", default_preset: "codex-6-oscar", portraitUrl: null },
+        { id: "sage", name: "세이지", backend: "codex", default_preset: "codex-6.1-quebec", portraitUrl: null },
       ] });
     }
     const portraitMatch = path.match(/^\/api\/nodes\/[^/]+\/agents\/([^/]+)\/portrait$/);
@@ -357,7 +357,7 @@ export async function installReadmeDemoRoutes(page: Page, diagnostics: DemoFixtu
     }
     if (/^\/api\/pages\/[^/]+\/session-defaults$/.test(path) && method === "GET") {
       const sourcePageId = decodeURIComponent(path.split("/")[3] ?? "");
-      return json({ agentId: "nova", nodeId: "build-linux", modelPreset: "codex-6-luna", sourcePageId, sourceBlockId: "session-defaults-demo" });
+      return json({ agentId: "nova", nodeId: "build-linux", modelPreset: "codex-6-oscar", sourcePageId, sourceBlockId: "session-defaults-demo" });
     }
     if (path === "/api/pages" && method === "GET") {
       return json({ items: folders.map((folder) => pageDto(folder.projectPageId!, folder.name)), next_cursor: null });

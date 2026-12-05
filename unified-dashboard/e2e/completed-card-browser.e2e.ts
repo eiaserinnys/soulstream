@@ -57,8 +57,8 @@ for(const width of [390,1440])test(`web home/folder/expanded/regular/gallery ${w
  await expanded.getByLabel('제목 또는 요청 검색').fill('결과가 없는 제목');await expect(expanded.getByText('선택한 기간에 완료 카드가 없습니다')).toBeVisible();await capture(page,`web-empty-${width}`);await expanded.getByLabel('제목 또는 요청 검색').fill('검색');await expect(expanded.locator('[data-card-status=done]').first()).toBeVisible();await expanded.getByRole('button',{name:'확대 닫기'}).click();
  await expect(home.getByLabel('제목 또는 요청 검색')).toHaveValue('검색');await expect(home.getByRole('switch',{name:'완료·취소 숨김'})).not.toBeChecked();
  await home.getByRole('button',{name:'일반 보기'}).click();await expect(home.getByTestId('completed-viewport')).toBeVisible();await capture(page,`web-regular-${width}`);
- if(width===390){await page.getByTestId('v3-mobile-tab-projects').click();await page.getByTestId('v3-mobile-project-list').getByRole('button',{name:'소울스트림',exact:true}).click();}
- else await page.getByTestId('v3-all-projects').getByRole('button',{name:'소울스트림',exact:true}).click();
+ if(width===390){await page.getByTestId('v3-mobile-tab-projects').click();await page.getByTestId('v3-mobile-project-list').getByRole('button',{name:'가상 프로젝트',exact:true}).click();}
+ else await page.getByTestId('v3-all-projects').getByRole('button',{name:'가상 프로젝트',exact:true}).click();
  const folder=page.getByTestId('folder-card-section');await folder.scrollIntoViewIfNeeded();await expect(folder.getByRole('switch',{name:'완료·취소 숨김'})).toBeChecked();
  await folder.getByRole('switch',{name:'완료·취소 숨김'}).click();await folder.locator('.v3-card-board').evaluate(node=>{node.scrollLeft=node.scrollWidth;});await expect(folder.locator('[data-card-status=done]').first()).toBeVisible();
  expect(state.requests.filter(url=>new URL(url).pathname.startsWith('/api/planner/folders/')&&!/\/(sessions|subfolders)$/.test(new URL(url).pathname)).every(url=>new URL(url).searchParams.get('includeCompleted')==='false')).toBe(true);

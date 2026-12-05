@@ -66,7 +66,7 @@ function connectedProjection(eventId: number, sessionId: string): SessionEventAt
       connectedAsset("review-user-archive", "자료.zip", "application/zip", "info", sessionId),
       {
         kind: "legacy",
-        node_id: "eiaserinnys",
+        node_id: "node-m",
         path: "/incoming/참고.txt",
         name: "참고.txt",
         mime_type: "text/plain",
@@ -299,7 +299,7 @@ export function ChatAttachmentReviewSamples() {
     {
       id: "connected-default-user",
       role: "user",
-      content: "일반 채팅의 첨부입니다.\n\n[보고서](/api/attachments/review-chat-markdown/content?context_type=session&context_id=attachment-review-connected)\n\n![첨부 행과 같은 이미지](/api/attachments/review-user-image/content?context_type=session&context_id=attachment-review-connected)\n\n본문 설명 ![외부 이미지](https://images.example/ordinary.png) 뒤 설명\n\n![이전 경로](/api/attachments/files?nodeId=eiaserinnys&path=%2Fincoming%2Finline-only.png)",
+      content: "일반 채팅의 첨부입니다.\n\n[보고서](/api/attachments/review-chat-markdown/content?context_type=session&context_id=attachment-review-connected)\n\n![첨부 행과 같은 이미지](/api/attachments/review-user-image/content?context_type=session&context_id=attachment-review-connected)\n\n본문 설명 ![외부 이미지](https://images.example/ordinary.png) 뒤 설명\n\n![이전 경로](/api/attachments/files?nodeId=node-m&path=%2Fincoming%2Finline-only.png)",
       treeNodeId: "connected-default-user",
       treeNodeType: "user_message",
       eventId: 201,

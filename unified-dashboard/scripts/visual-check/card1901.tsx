@@ -19,7 +19,7 @@ import { CardWorkspace } from "../../client/v3/CardWorkspace";
 const scene = new URLSearchParams(location.search).get("scene") ?? "a";
 const now = "2026-11-26T09:00:00Z";
 const folders: CatalogFolder[] = [
-  { id: "f-soulstream", name: "소울스트림", parentFolderId: null, sortOrder: 0, status: "open", version: 1, archived: false },
+  { id: "f-soulstream", name: "가상 프로젝트", parentFolderId: null, sortOrder: 0, status: "open", version: 1, archived: false },
   { id: "f-dashboard", name: "대시보드 표기 정리", parentFolderId: "f-soulstream", sortOrder: 1, status: "open", version: 1, archived: false },
   { id: "f-docs", name: "문서", parentFolderId: null, sortOrder: 2, status: "open", version: 1, archived: false },
 ];

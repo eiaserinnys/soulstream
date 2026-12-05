@@ -24,13 +24,13 @@ describe("schema helpers", () => {
     expect(mergeConfig({
       baseUrl: " https://soulstream.example.com/ ",
       nodeId: " node-a ",
-      profile: " roselin_codex ",
+      profile: " agent-q_codex ",
       bodyCharLimit: "999999",
       reasoningEffort: "xhigh",
     })).toMatchObject({
       baseUrl: "https://soulstream.example.com/",
       nodeId: "node-a",
-      profile: "roselin_codex",
+      profile: "agent-q_codex",
       bodyCharLimit: 50_000,
       reasoningEffort: "xhigh",
     });
@@ -85,7 +85,7 @@ describe("catalog-driven reasoning effort", () => {
   });
 
   it("offers only what the resolved preset advertises, ordered canonically", () => {
-    const agents = [{ id: "roselin", name: "roselin", default_preset: "b" }];
+    const agents = [{ id: "agent-q", name: "agent-q", default_preset: "b" }];
     const presets = [
       { id: "a", label: "A", supported_efforts: ["high", "low"] as const },
       { id: "b", label: "B", supported_efforts: ["ultra", "low", "max"] as const },
@@ -93,12 +93,12 @@ describe("catalog-driven reasoning effort", () => {
     // Deliberately not the union across the node: the picker must never offer a
     // level the profile's own preset would reject at creation time.
     expect(
-      effortsForPreset(resolveProfilePreset(agents, presets, "roselin")),
+      effortsForPreset(resolveProfilePreset(agents, presets, "agent-q")),
     ).toEqual(["low", "max", "ultra"]);
   });
 
   it("offers nothing when the preset advertises no efforts (auto state)", () => {
-    expect(effortsForPreset({ id: "kimi-2", label: "Kimi - 2" })).toEqual([]);
+    expect(effortsForPreset({ id: "kimi-victor", label: "Kimi - 2" })).toEqual([]);
     expect(effortsForPreset(undefined)).toEqual([]);
   });
 
@@ -121,26 +121,26 @@ describe("catalog-driven reasoning effort", () => {
   });
 
   it("builds the node model-presets endpoint", () => {
-    expect(buildModelPresetsEndpoint("https://s.example.com/", "eiaserinnys")).toBe(
-      "https://s.example.com/api/nodes/eiaserinnys/model-presets",
+    expect(buildModelPresetsEndpoint("https://s.example.com/", "node-m")).toBe(
+      "https://s.example.com/api/nodes/node-m/model-presets",
     );
   });
 });
 
 describe("profile-scoped reasoning effort", () => {
   const presets = [
-    { id: "claude-opus", label: "Opus", supported_efforts: ["low", "high", "xhigh", "max"] },
-    { id: "codex-6-astra", label: "Astra", supported_efforts: ["low", "medium", "ultra"] },
+    { id: "claude-sigma", label: "Opus", supported_efforts: ["low", "high", "xhigh", "max"] },
+    { id: "codex-6-kilo", label: "Kilo", supported_efforts: ["low", "medium", "ultra"] },
   ];
   const agents = [
-    { id: "roselin", default_preset: "claude-opus" },
-    { id: "cody", default_preset: "codex-6-astra" },
+    { id: "agent-q", default_preset: "claude-sigma" },
+    { id: "cody", default_preset: "codex-6-kilo" },
   ];
 
   it("offers only the efforts of the profile's own preset", () => {
     // The node-wide union would offer `ultra` to a Claude profile, which the
     // node then rejects at creation time.
-    expect(effortsForPreset(resolveProfilePreset(agents, presets, "roselin")))
+    expect(effortsForPreset(resolveProfilePreset(agents, presets, "agent-q")))
       .toEqual(["low", "high", "xhigh", "max"]);
     expect(effortsForPreset(resolveProfilePreset(agents, presets, "cody")))
       .toEqual(["low", "medium", "ultra"]);
@@ -152,8 +152,8 @@ describe("profile-scoped reasoning effort", () => {
   });
 
   it("builds the node agents endpoint", () => {
-    expect(buildAgentsEndpoint("https://s.example.com/", "eiaserinnys")).toBe(
-      "https://s.example.com/api/nodes/eiaserinnys/agents",
+    expect(buildAgentsEndpoint("https://s.example.com/", "node-m")).toBe(
+      "https://s.example.com/api/nodes/node-m/agents",
     );
   });
 });

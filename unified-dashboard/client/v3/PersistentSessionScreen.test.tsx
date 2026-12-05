@@ -54,10 +54,10 @@ const resizeTo=(width:number)=>{
 };
 const emptyUsageProvider:UsageSummaryProvider={status:'auto',weeklyRemainingPercent:null,weeklyResetAt:null,shortRemainingPercent:null,shortResetAt:null,quotas:[]};
 const usageProvider=(weeklyRemainingPercent:number|null,quotas:UsageSummaryProvider['quotas']=[]):UsageSummaryProvider=>({...emptyUsageProvider,weeklyRemainingPercent,quotas});
-const usageNode=(nodeId:string,claude:number|null,codex:number|null,fable=false):UsageSummaryNode=>({
+const usageNode=(nodeId:string,claude:number|null,codex:number|null,mike=false):UsageSummaryNode=>({
  nodeId,fetchedAt:'2026-10-13T08:00:00.000Z',stale:false,staleSince:null,
  providers:{
-  claude:claude!==null||fable?usageProvider(claude,fable?[{id:'claude:weekly_scoped:fable',label:'Fable',window:'7d',model:null,remainingPercent:41,resetAt:1_900_000_000}]:[]):null,
+  claude:claude!==null||mike?usageProvider(claude,mike?[{id:'claude:weekly_scoped:mike',label:'Mike',window:'7d',model:null,remainingPercent:41,resetAt:1_900_000_000}]:[]):null,
   codex:codex===null?null:usageProvider(codex),
 
   antigravity:null,
@@ -262,15 +262,15 @@ it('routes one PAS immediately and lets multiple PAS be selected in API order',a
 it('resolves an explicit PAS before mounting chat and scopes its single stream and uploads',async()=>{mocks.list.mockResolvedValue({sessions:[session('one'),session('two')]});await mount('two');expect(mocks.fetchSessions).toHaveBeenCalledWith({sessionIds:['two']});expect(useDashboardStore.getState().activeSessionKey).toBe('two');expect(host.querySelector('[data-testid="chat"]')?.getAttribute('data-session')).toBe('two');expect(host.querySelector('[data-testid="chat"]')?.getAttribute('data-upload')).toBe('/api/attachments/sessions?nodeId=node-1');expect(currentProviderOptions().find(options=>options.sessionKey==='two')).toMatchObject({sessionKey:'two',active:true,cursorScope:'http://localhost:3000|test@example.com'});expect(host.querySelector('[data-testid="persistent-character"]')).toBeNull();});
 it('uses the agent-only toolbar, keeps the home button reachable, and hides runtime strips on mobile PAS while keeping the conversation mounted',async()=>{
  Object.defineProperty(window,'innerWidth',{configurable:true,value:390});
- mocks.list.mockResolvedValue({sessions:[{...session('one'),display_name:'세션 제목',agent_name:'로젤린'}]});
+ mocks.list.mockResolvedValue({sessions:[{...session('one'),display_name:'세션 제목',agent_name:'라온빈'}]});
  await mount('one');
  const toolbar=host.querySelector('[data-testid="v3-global-toolbar"]');
  expect(toolbar?.getAttribute('data-agent-only')).toBe('true');
  expect(toolbar?.getAttribute('data-show-home')).toBe('true');
- expect(toolbar?.getAttribute('data-agent-name')).toBe('로젤린');
+ expect(toolbar?.getAttribute('data-agent-name')).toBe('라온빈');
  await act(async()=>host.querySelector<HTMLButtonElement>('[aria-label="홈"]')!.click());
  expect(mocks.navigate).toHaveBeenCalledWith('/');
- expect(host.querySelector('[data-testid="scene-title"]')?.textContent).toBe('로젤린');
+ expect(host.querySelector('[data-testid="scene-title"]')?.textContent).toBe('라온빈');
  expect(host.querySelector('[data-testid="chat"]')?.getAttribute('data-runtime-strips')).toBe('false');
 });
 it('persists the weekly usage toggle and selected node, pauses below 1101px, and resumes without replacing chat',async()=>{

@@ -24,13 +24,13 @@ from settings_toolbar_fakes import CHECKS, DIST, Fake, check, new_page, open_set
 
 WORKSPACE = Path(__file__).resolve().parents[4]
 WORKSPACE_PORTRAITS = [
-    WORKSPACE / "seosoyoung/portrait/agent.png",
-    WORKSPACE / "roselin_codex/portrait/agent.png",
+    WORKSPACE / "agent-s/portrait/agent.png",
+    WORKSPACE / "agent-q_codex/portrait/agent.png",
     WORKSPACE / "keke/portrait/agent.png",
-    WORKSPACE / "seosoyoung/portrait/user.png",
+    WORKSPACE / "agent-s/portrait/user.png",
 ]
 FALLBACK_COLORS = ["#c0617a", "#4a7bd0", "#58a37a", "#c9a24b"]
-NODE_A, NODE_B = "silent-manari-ts", "eiaserinnys"
+NODE_A, NODE_B = "node-n-ts", "node-m"
 INDEX: list[tuple[str, int, str]] = []
 OPEN_DASHBOARD = {"openOnStart": False, "lastSessionId": None, "showWeeklyUsage": False, "weeklyUsageNodeSelection": None}
 
@@ -49,14 +49,14 @@ def portrait_bytes(slot: int) -> bytes:
 
 # agent_id -> (이름, 중앙 프로필 행 여부, 초상 칸, 노드 A가 가진 사본 여부)
 AGENTS = {
-    "seosoyoung": ("서소영", True, 0, True),
-    "roselin": ("로젤린", True, 1, True),
+    "agent-s": ("새마음", True, 0, True),
+    "agent-q": ("라온빈", True, 1, True),
     "keke": ("키키", True, 2, True),
     "remiel": ("레미엘", True, None, True),
-    "blossom": ("블로썸", False, 3, False),
-    "bubbles": ("버블", False, 1, False),
-    "buttercup": ("버터컵", False, None, False),
-    "utonium": ("유토니움", False, 0, False),
+    "agent-l": ("보리솜", False, 3, False),
+    "agent-m": ("바다새", False, 1, False),
+    "agent-n": ("바람꽃", False, None, False),
+    "agent-u": ("유자잼", False, 0, False),
 }
 BYTES = {agent: portrait_bytes(slot) for agent, (_n, _c, slot, _a) in AGENTS.items() if slot is not None}
 SHA = {agent: hashlib.sha256(body).hexdigest() for agent, body in BYTES.items()}
@@ -109,12 +109,12 @@ class PortraitFake(Fake):
 
     def session_rows(self) -> list[dict]:
         return [
-            self.session_row("s-blossom", "blossom", NODE_A, "조사 꾸러미 정리"),
-            self.session_row("s-bubbles", "bubbles", NODE_A, "배포 확인"),
+            self.session_row("s-agent-l", "agent-l", NODE_A, "조사 꾸러미 정리"),
+            self.session_row("s-agent-m", "agent-m", NODE_A, "배포 확인"),
             self.session_row("s-keke", "keke", NODE_A, "키키와 점심 메뉴"),
-            self.session_row("s-buttercup", "buttercup", NODE_A, "수습 작업"),
-            self.session_row("s-utonium", "utonium", NODE_A, "카드 담당 회의"),
-            self.session_row("s-roselin", "roselin", NODE_B, "구현 위임"),
+            self.session_row("s-agent-n", "agent-n", NODE_A, "수습 작업"),
+            self.session_row("s-agent-u", "agent-u", NODE_A, "카드 담당 회의"),
+            self.session_row("s-agent-q", "agent-q", NODE_B, "구현 위임"),
         ]
 
     def handle(self, route):
@@ -174,7 +174,7 @@ class PortraitFake(Fake):
         if path.endswith("/agents/context-preview"):
             return route.fulfill(json={"manifest": {"sources": []}, "sections": [], "assembled": "", "atom_base_url": None})
         if path == "/api/folders":
-            folder = {"id": "folder-1", "name": "✨ 소울스트림", "sortOrder": 0, "status": "open", "version": 1, "archived": False}
+            folder = {"id": "folder-1", "name": "✨ 가상 프로젝트", "sortOrder": 0, "status": "open", "version": 1, "archived": False}
             return route.fulfill(json={"folders": [folder], "sessions": {row["agentSessionId"]: {"folderId": "folder-1", "displayName": row["displayName"]} for row in self.session_rows()}})
         if path == "/api/cards":
             return route.fulfill(json={"cards": []})
@@ -222,14 +222,14 @@ def capture_settings(browser, base, out: Path, prefix: str, after: bool):
         expect(page.get_by_test_id("v3-global-toolbar")).to_be_visible(timeout=20000)
         open_agents_tab(page)
         dialog = page.locator('[data-slot="dialog-popup"]')
-        pick_node_agent(page, "블로썸")
-        shot(page, out, f"{prefix}settings-yaml-agent-{width}.png", width, "설정창 에이전트 탭, 노드 설정 전용 에이전트(블로썸)를 고른 화면", dialog if width > 600 else None)
+        pick_node_agent(page, "보리솜")
+        shot(page, out, f"{prefix}settings-yaml-agent-{width}.png", width, "설정창 에이전트 탭, 노드 설정 전용 에이전트(보리솜)를 고른 화면", dialog if width > 600 else None)
         if after:
             page.get_by_role("tab", name="편집", exact=True).click()
             expect(page.get_by_role("tab", name="편집", exact=True)).to_have_attribute("aria-selected", "true")
             page.wait_for_timeout(300)
             check(f"노드 설정 전용 에이전트의 편집 탭에 초상 칸이 보임 {width}px", page.get_by_label("초상화", exact=True).count() == 1, width)
-            check(f"블로썸의 초상이 중앙 버전 주소로 보임 {width}px", page.locator('[data-testid="agent-profile-editor"] img').first.get_attribute("src") == fake.central_url("blossom"), width)
+            check(f"보리솜의 초상이 중앙 버전 주소로 보임 {width}px", page.locator('[data-testid="agent-profile-editor"] img').first.get_attribute("src") == fake.central_url("agent-l"), width)
             shot(page, out, f"{prefix}settings-yaml-agent-portrait-{width}.png", width, "같은 에이전트의 편집 탭: 초상을 올리고 지우는 칸", dialog if width > 600 else None)
             if width == 1440:
                 # 운영처럼 파일을 골라 올리고 목록과 미리보기가 새 버전 주소로 바뀌는지 본다.
@@ -237,9 +237,9 @@ def capture_settings(browser, base, out: Path, prefix: str, after: bool):
                 page.get_by_label("초상화", exact=True).set_input_files({"name": "new.png", "mimeType": "image/png", "buffer": replacement})
                 page.get_by_role("button", name="초상화 저장").click()
                 expect(page.locator('[data-testid="agent-profile-editor"] [role="status"]')).to_contain_text("초상화를 저장했습니다.", timeout=10000)
-                new_url = f"/api/agent-portraits/blossom?v={hashlib.sha256(replacement).hexdigest()}"
+                new_url = f"/api/agent-portraits/agent-l?v={hashlib.sha256(replacement).hexdigest()}"
                 expect(page.locator('[data-testid="agent-profile-editor"] img').first).to_have_attribute("src", new_url, timeout=10000)
-                expect(page.locator("aside button", has_text="블로썸").locator("img")).to_have_attribute("src", new_url, timeout=10000)
+                expect(page.locator("aside button", has_text="보리솜").locator("img")).to_have_attribute("src", new_url, timeout=10000)
                 check("올린 뒤 미리보기와 목록이 새 버전 주소로 바뀜", True, new_url)
         context.close()
 
@@ -251,7 +251,7 @@ def capture_session_list(browser, base, out: Path, prefix: str, after: bool):
     page.goto(base + "/", wait_until="domcontentloaded")
     expect(page.get_by_test_id("v3-global-toolbar")).to_be_visible(timeout=20000)
     page.wait_for_timeout(1500)
-    shot(page, out, f"{prefix}session-list-{width}.png", width, "세션 목록: 노드 silent-manari-ts의 YAML 전용 에이전트 세션들")
+    shot(page, out, f"{prefix}session-list-{width}.png", width, "세션 목록: 노드 node-n-ts의 YAML 전용 에이전트 세션들")
     images = page.locator("main img, [data-testid] img").evaluate_all("els => els.map(e => ({src: e.getAttribute('src'), w: e.naturalWidth}))")
     INDEX.append((f"{prefix}session-list-images.json", width, json.dumps(images, ensure_ascii=False)))
     context.close()

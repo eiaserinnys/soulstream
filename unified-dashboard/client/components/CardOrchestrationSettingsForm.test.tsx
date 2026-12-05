@@ -8,15 +8,15 @@ const policy = {
   enabled: false,
   candidates: [
     {
-      agentId: "ariella-orchestrator",
-      nodeId: "eiaserinnys",
-      modelPreset: "claude-opus",
+      agentId: "agent-k-orchestrator",
+      nodeId: "node-m",
+      modelPreset: "claude-sigma",
       minimumRemainingPercent: 15,
     },
     {
-      agentId: "ariella-orchestrator",
-      nodeId: "eiaserinnys",
-      modelPreset: "codex-6-astra",
+      agentId: "agent-k-orchestrator",
+      nodeId: "node-m",
+      modelPreset: "codex-6-kilo",
       minimumRemainingPercent: 15,
     },
   ],

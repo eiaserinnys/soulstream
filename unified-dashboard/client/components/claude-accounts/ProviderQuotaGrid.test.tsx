@@ -10,7 +10,7 @@ import { ProviderQuotaGrid, ProviderQuotaSkeleton, formatQuotaResetLabel as quot
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function slot(kind: ProviderQuotaSlot["kind"], usedPercent: number, resetAt: number | null = null): ProviderQuotaSlot {
-  return { kind, usedPercent, resetAt, sevenDay: kind === "weekly" || kind === "scoped", ...(kind === "scoped" ? { label: "Fable" } : {}) };
+  return { kind, usedPercent, resetAt, sevenDay: kind === "weekly" || kind === "scoped", ...(kind === "scoped" ? { label: "Mike" } : {}) };
 }
 
 const releaseTime = (epochSeconds: number) => new Intl.DateTimeFormat("ko-KR", {

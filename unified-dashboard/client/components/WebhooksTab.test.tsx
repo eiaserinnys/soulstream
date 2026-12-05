@@ -50,7 +50,7 @@ const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Prom
   const url = new URL(String(input), 'https://sample.invalid');
   const path = url.pathname;
   const method = init?.method ?? 'GET';
-  if (path === '/api/persistent-sessions') return sessionFail ? Response.json({}, { status: 503 }) : Response.json({ sessions: [{ session_id: sessionId, display_name: '✨ 영구 세션', agent_name: '로젤린' }] });
+  if (path === '/api/persistent-sessions') return sessionFail ? Response.json({}, { status: 503 }) : Response.json({ sessions: [{ session_id: sessionId, display_name: '✨ 영구 세션', agent_name: '라온빈' }] });
   if (path === '/api/webhooks/inbound') {
     if (method === 'POST') {
       if (pendingIssue) return new Promise<Response>(resolve => { pendingIssue = resolve; });

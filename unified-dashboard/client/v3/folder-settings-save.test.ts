@@ -82,8 +82,8 @@ describe("folder settings guidance", () => {
 
 describe("folder settings execution defaults", () => {
   const defaultsBlocks = () => [
-    block("d1", "session_defaults", "", { agentId: "utonium", nodeId: "eiaserinnys", scope: "project" }),
-    block("d2", "session_defaults", "", { agentId: "roselin", nodeId: "silent", scope: "session" }),
+    block("d1", "session_defaults", "", { agentId: "agent-u", nodeId: "node-m", scope: "project" }),
+    block("d2", "session_defaults", "", { agentId: "agent-q", nodeId: "silent", scope: "session" }),
   ];
 
   it("saves the defaults as one session-scoped block", async () => {
@@ -91,18 +91,18 @@ describe("folder settings execution defaults", () => {
     const page = fakePage(initial);
     await save(page, initial, {
       ...loaded(initial),
-      sessionDefaults: { source: "own", nodeId: "eiaserinnys", agentId: "roselin", modelPreset: "sol" },
+      sessionDefaults: { source: "own", nodeId: "node-m", agentId: "agent-q", modelPreset: "sol" },
     });
     const defaults = page.blocks.filter((item) => item.block_type === "session_defaults");
     expect(defaults).toHaveLength(1);
-    expect(defaults[0].properties).toEqual({ agentId: "roselin", nodeId: "eiaserinnys", modelPreset: "sol", scope: "session" });
+    expect(defaults[0].properties).toEqual({ agentId: "agent-q", nodeId: "node-m", modelPreset: "sol", scope: "session" });
   });
 
   it("creates a session-scoped block for a folder that had none", async () => {
     const page = fakePage([]);
-    await save(page, [], { ...loaded([]), sessionDefaults: { source: "own", nodeId: "eiaserinnys", agentId: "roselin", modelPreset: "" } });
+    await save(page, [], { ...loaded([]), sessionDefaults: { source: "own", nodeId: "node-m", agentId: "agent-q", modelPreset: "" } });
     expect(page.blocks).toEqual([expect.objectContaining({
-      block_type: "session_defaults", properties: { agentId: "roselin", nodeId: "eiaserinnys", scope: "session" },
+      block_type: "session_defaults", properties: { agentId: "agent-q", nodeId: "node-m", scope: "session" },
     })]);
   });
 
@@ -117,7 +117,7 @@ describe("folder settings execution defaults", () => {
 describe("folder settings left empty", () => {
   it("saves empty own instructions and an environment without a node as no block", async () => {
     const initial = [block("g", "guidance", "지침", { enabled: true, scope: "project" }),
-      block("d", "session_defaults", "", { agentId: "roselin", nodeId: "eiaserinnys", scope: "session" })];
+      block("d", "session_defaults", "", { agentId: "agent-q", nodeId: "node-m", scope: "session" })];
     const page = fakePage(initial);
     await save(page, initial, {
       ...loaded(initial),
@@ -162,7 +162,7 @@ describe("folder settings references", () => {
 
   it("writes nothing when the loaded folder is saved unchanged", async () => {
     const initial = [atom(), block("g", "guidance", "지침", { enabled: true, scope: "project" }),
-      block("d", "session_defaults", "", { agentId: "roselin", nodeId: "eiaserinnys", scope: "session" })];
+      block("d", "session_defaults", "", { agentId: "agent-q", nodeId: "node-m", scope: "session" })];
     const page = fakePage(initial);
     await save(page, initial, loaded(initial));
     expect(page.applyOperations).not.toHaveBeenCalled();

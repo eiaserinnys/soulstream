@@ -34,7 +34,7 @@ def route_sessions(page, cards, fail=False, long_history=False):
 
     sessions = [{"agentSessionId": card["assigneeSessionId"], "displayName": card["title"], "status": "completed",
                  "eventCount": 2, "createdAt": ago(30), "updatedAt": ago(1), "nodeId": card["nodeId"],
-                 "agentId": "seosoyoung", "agentName": "서소영", "folderId": "desk-folder"}
+                 "agentId": "agent-s", "agentName": "새마음", "folderId": "desk-folder"}
                 for card in cards if card.get("assigneeSessionId")]
     path = lambda url: urlsplit(url).path
     page.route(lambda url: path(url) == "/api/sessions", lambda route: route.fulfill(json={"sessions": sessions, "total": len(sessions)}))
@@ -49,7 +49,7 @@ def route_sessions(page, cards, fail=False, long_history=False):
 def files_fixture(page):
     def respond(route):
         session_id = urlsplit(route.request.url).path.split("/")[3]
-        route.fulfill(json={"session_id": session_id, "root": "/workspace/card2187", "node": {"id": "eiaserinnys", "status": "ok"},
+        route.fulfill(json={"session_id": session_id, "root": "/workspace/card2187", "node": {"id": "node-m", "status": "ok"},
                             "snapshot": {"state": "ready", "observed_at": ago(1), "refreshing": False, "branch": "card2187-chat-column", "head": "abc123", "upstream": "origin/main", "ahead": 1, "behind": 0, "truncated": False},
                             "attribution": "partial", "files": [{"path": "client/CardWorkspace.tsx", "git_status": "modified", "orig_path": None, "added": 3, "deleted": 1, "session_added": None, "session_deleted": None, "size": 24, "wrote": True, "read": True, "committed": False, "last_activity_at": None}], "read_only": []})
     page.route(lambda url: urlsplit(url).path.startswith("/api/sessions/") and urlsplit(url).path.endswith("/workspace"), respond)

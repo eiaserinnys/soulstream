@@ -41,7 +41,7 @@ export async function verifyHandoffLayout(page: Page, output: string, name: stri
     expect(field.right).toBeLessThanOrEqual(initial.column.right + 1);
     expect(field.x).toBeGreaterThanOrEqual(initial.column.x - 1);
     // Only the folder chip is intentionally capped and ellipsized.
-    if (field.text !== "소울스트림") expect(field.scrollWidth).toBeLessThanOrEqual(field.clientWidth + 1);
+    if (field.text !== "가상 프로젝트") expect(field.scrollWidth).toBeLessThanOrEqual(field.clientWidth + 1);
   }
   await page.screenshot({ path: path.join(dir, "today.png") });
   await input.fill("첫째 줄");

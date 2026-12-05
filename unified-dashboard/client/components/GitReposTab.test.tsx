@@ -16,11 +16,11 @@ const nodes = (...list: OrchestratorNode[]) => new Map(list.map((item) => [item.
 
 const PUBLIC_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyExampleKeyExampleKeyExample soulstream@n1";
 const snapshot = (patch: Partial<NodeGitSetupSnapshot> = {}): NodeGitSetupSnapshot => ({
-  identity: { name: "소영", email: "soyoung@example.com" },
-  ssh: { state: "ready", key_path: "/home/eias/.ssh/id_ed25519", public_key: PUBLIC_KEY },
+  identity: { name: "마음", email: "sam@example.com" },
+  ssh: { state: "ready", key_path: "/home/user/.ssh/id_ed25519", public_key: PUBLIC_KEY },
   projects: {
     state: "ready",
-    root: "/home/eias/workspace/.projects",
+    root: "/home/user/workspace/.projects",
     repos: [
       { name: "soulstream", origin_url: "git@github.com:eiaserinnys/soulstream.git", branch: "main", dirty: true },
       { name: "atom", origin_url: null, branch: null, dirty: false },
@@ -83,8 +83,8 @@ describe("GitReposTab", () => {
     expect([...host.querySelectorAll("aside button")].map((row) => row.textContent)).toEqual(["down연결 끊김", "n1연결됨"]);
     expect(calls).toEqual([{ method: "GET", path: "/api/nodes/n1/git", body: undefined }]);
     expect(text()).toContain("Git 사용자");
-    expect(input("이름").value).toBe("소영");
-    expect(input("이메일").value).toBe("soyoung@example.com");
+    expect(input("이름").value).toBe("마음");
+    expect(input("이메일").value).toBe("sam@example.com");
   });
 
   it("shows only a notice and sends no request for a disconnected node", async () => {
@@ -140,7 +140,7 @@ describe("GitReposTab", () => {
 
   it("lists repositories with origin, branch and the changed marker", async () => {
     await render(nodes(node("n1")));
-    expect(text()).toContain("/home/eias/workspace/.projects");
+    expect(text()).toContain("/home/user/workspace/.projects");
     const rows = [...host.querySelectorAll("li")];
     expect(rows.map((row) => row.textContent)).toEqual([
       "soulstreammain변경 있음git@github.com:eiaserinnys/soulstream.git",
@@ -164,7 +164,7 @@ describe("GitReposTab", () => {
   });
 
   it("creates a missing SSH key and moves focus to the copy button", async () => {
-    responder = () => json(snapshot({ ssh: { state: "missing", key_path: "/home/eias/.ssh/id_ed25519", public_key: null } }));
+    responder = () => json(snapshot({ ssh: { state: "missing", key_path: "/home/user/.ssh/id_ed25519", public_key: null } }));
     await render(nodes(node("n1")));
     expect(host.textContent).not.toContain(PUBLIC_KEY);
     responder = () => json(snapshot(), 201);
@@ -176,7 +176,7 @@ describe("GitReposTab", () => {
   });
 
   it("offers no create button when only the public key file is missing", async () => {
-    responder = () => json(snapshot({ ssh: { state: "public_missing", key_path: "/home/eias/.ssh/id_ed25519", public_key: null } }));
+    responder = () => json(snapshot({ ssh: { state: "public_missing", key_path: "/home/user/.ssh/id_ed25519", public_key: null } }));
     await render(nodes(node("n1")));
     expect(text()).toContain("공개키 파일(id_ed25519.pub)이 없습니다.");
     expect(button("SSH 키 만들기")).toBeUndefined();
@@ -195,19 +195,19 @@ describe("GitReposTab", () => {
   it("checks the connection and shows a short status with the raw output folded away, or the failure with its detail", async () => {
     await render(nodes(node("n1")));
     expect(input("호스트").value).toBe("github.com");
-    responder = () => json({ host: "github.com", ok: true, reason: "connected", output: "Hi soyoung! You've successfully authenticated" });
+    responder = () => json({ host: "github.com", ok: true, reason: "connected", output: "Hi sam! You've successfully authenticated" });
     await press("연결 확인");
     expect(calls.at(-1)).toEqual({ method: "POST", path: "/api/nodes/n1/git/ssh-check", body: { host: "github.com" } });
     expect(host.querySelector('[role="status"]')?.textContent?.trim()).toBe("연결됨");
     expect(host.querySelector("details summary")?.textContent).toBe("기술 상세");
     expect(host.querySelector("details")?.hasAttribute("open")).toBe(false);
-    expect(host.querySelector("details pre")?.textContent).toBe("Hi soyoung! You've successfully authenticated");
-    expect(host.querySelector('[role="status"]')?.textContent).not.toContain("Hi soyoung!");
+    expect(host.querySelector("details pre")?.textContent).toBe("Hi sam! You've successfully authenticated");
+    expect(host.querySelector('[role="status"]')?.textContent).not.toContain("Hi sam!");
     responder = () => json({ host: "github.com", ok: false, reason: "auth_failed", output: "git@github.com: Permission denied (publickey)." });
     await press("연결 확인");
     expect(text()).toContain("공개키가 저장소 서비스에 등록되어 있지 않습니다.");
     expect(host.querySelector(".v3-error-notice pre")?.textContent).toBe("git@github.com: Permission denied (publickey).");
-    expect(text()).not.toContain("Hi soyoung!");
+    expect(text()).not.toContain("Hi sam!");
     expect(host.querySelector('[role="status"]')).toBeNull();
   });
 

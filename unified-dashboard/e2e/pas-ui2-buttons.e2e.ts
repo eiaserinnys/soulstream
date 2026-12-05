@@ -19,10 +19,10 @@ const settings = {
 const session = {
   session_id: sessionId,
   display_name: "PAS 버튼 검수",
-  node_id: "eiaserinnys",
+  node_id: "node-m",
   folder_id: "folder-amber",
-  agent_id: "roselin_codex",
-  agent_name: "로젤린",
+  agent_id: "agent-q_codex",
+  agent_name: "라온빈",
   persistent: true,
   settings,
   runtime: {
@@ -31,8 +31,8 @@ const session = {
   },
 };
 const createDefaults = {
-  node_id: "eiaserinnys",
-  preferred_agent_id: "roselin_codex",
+  node_id: "node-m",
+  preferred_agent_id: "agent-q_codex",
   settings,
   initial_instruction: "PAS UI 버튼 검수",
   unavailable_reason: null,
@@ -144,7 +144,7 @@ async function prepare(page: Page, width: number) {
   if (width < 768) {
     await expect(page.getByRole("button", { name: "홈", exact: true })).toHaveCount(0);
     await expect(brand).toHaveAttribute("data-agent-only", "true");
-    await expect(brand).toHaveText("로젤린");
+    await expect(brand).toHaveText("라온빈");
     await expect(screen.getByTestId("session-story-trigger")).toHaveCount(0);
     await expect(screen.getByTestId("runtime-tasks-strip")).toHaveCount(0);
     await expect(screen.getByTestId("runtime-schedules-strip")).toHaveCount(0);

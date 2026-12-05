@@ -63,7 +63,7 @@ describe("ChatMessageItem output attachment rows", () => {
         asset("only-duplicate", "only-duplicate.zip"),
         {
           kind: "legacy",
-          node_id: "eiaserinnys",
+          node_id: "node-m",
           path: "/incoming/legacy.txt",
           name: "legacy.txt",
           mime_type: "text/plain",

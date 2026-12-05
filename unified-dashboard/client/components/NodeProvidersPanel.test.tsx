@@ -96,7 +96,7 @@ function summaryNode(providers: Partial<Record<string, UsageSummaryProvider>>): 
 const CLAUDE_QUOTAS = [
   quota({ id: "claude:short", label: "5시간", window: "5h", remainingPercent: 60 }),
   quota({ id: "claude:weekly", label: "7일", window: "7d", remainingPercent: 40 }),
-  quota({ id: "claude:weekly_scoped:fable", label: "Fable", window: "7d", remainingPercent: 90 }),
+  quota({ id: "claude:weekly_scoped:mike", label: "Mike", window: "7d", remainingPercent: 90 }),
 ];
 
 const OPENCODE_QUOTAS = [
@@ -283,7 +283,7 @@ describe("NodeProvidersPanel", () => {
     await mount(summaryNode({ claude: provider(CLAUDE_QUOTAS) }), legacyRequest());
 
     const cells = rowCells(rowOf("claude"));
-    expect(cells.map((cell) => cell?.name)).toEqual(["5시간", "7일", "Fable"]);
+    expect(cells.map((cell) => cell?.name)).toEqual(["5시간", "7일", "Mike"]);
     expect(cells.map((cell) => cell?.percent)).toEqual(["40%", "60%", "10%"]);
   });
 
@@ -338,7 +338,7 @@ describe("NodeProvidersPanel", () => {
     expect(row.querySelector(".c724-pool-summary")?.textContent).toBe("1/1 가용");
     expect(row.textContent).toContain("계정 1");
     expect(row.textContent).not.toContain("Anthropic 인증");
-    expect(rowCells(row).map((cell) => cell?.name)).toEqual(["5시간", "7일", "Fable"]);
+    expect(rowCells(row).map((cell) => cell?.name)).toEqual(["5시간", "7일", "Mike"]);
   });
 
   it("falls back to the legacy Claude row when the pool accounts API is missing", async () => {

@@ -30,12 +30,12 @@ const wideItems: CardCheckItem[] = [...evidenceItems, ...[6, 7, 8].map(id => ({ 
 
 function card(id: string, items: CardCheckItem[], patch: Partial<CardRow> = {}): CardRow {
   return { ...reviewCard, id, folderId: "folder-amber", title: "작업대 상세 정리", status: "running", request: "상세를 정리합니다.",
-    items, assigneeKind: "session", assigneeAgentId: "roselin_codex", assigneeSessionId: assigneeId,
+    items, assigneeKind: "session", assigneeAgentId: "agent-q_codex", assigneeSessionId: assigneeId,
     now: { text: "구현 결과를 확인하고 있습니다", turn: "user", ask: "확인해 주세요", updatedAt: at, sessionId: assigneeId }, ...patch };
 }
 
 function session(sessionId: string, cardId: string, patch: Partial<CardLinkedSession> = {}): CardLinkedSession {
-  return { sessionId, cardId, displayName: sessionId, nodeId: "eiaserinnys", agentId: "roselin_codex", agentName: "로젤린",
+  return { sessionId, cardId, displayName: sessionId, nodeId: "node-m", agentId: "agent-q_codex", agentName: "라온빈",
     agentPortraitUrl: "/system-portrait.png", modelPreset: "qa-standard", modelLabel: null,
     status: "completed", createdAt: at, updatedAt: at, callerSessionId: null, ...patch };
 }
@@ -131,7 +131,7 @@ test("delegation milestone shows the child session portrait, node, model and sta
   await expect(meta).toHaveCount(1);
   await expect(meta).toHaveAttribute("data-delegate-session", childId);
   await expect(meta.locator("img")).toBeVisible();
-  await expect(meta).toContainText("eiaserinnys");
+  await expect(meta).toContainText("node-m");
   await expect(meta).toContainText("QA 표준 모델");
   await expect(meta.locator('[data-slot="status-chip"]')).toHaveText("턴 종료");
 });

@@ -193,13 +193,13 @@ describe("createNodeFromEvent", () => {
         user: "alice",
         text: "첨부 이미지",
         attachments: ["/incoming/first.png", "/incoming/readme.txt"],
-        node_id: "eiaserinnys",
+        node_id: "node-m",
       } as unknown as UserMessageEvent;
 
       const node = createNodeFromEvent(event, 201) as UserMessageNode;
 
       expect(node.attachmentPaths).toEqual(["/incoming/first.png", "/incoming/readme.txt"]);
-      expect(node.attachmentNodeId).toBe("eiaserinnys");
+      expect(node.attachmentNodeId).toBe("node-m");
     });
 
     it("preserves attachment event signals for user, intervention, assistant, and complete", () => {
@@ -209,7 +209,7 @@ describe("createNodeFromEvent", () => {
         attachment_ids: attachmentIds,
         attachment_count: 2,
         attachments,
-        node_id: "eiaserinnys",
+        node_id: "node-m",
       };
       const events = [
         { type: "user_message", text: "", ...signals },
@@ -225,7 +225,7 @@ describe("createNodeFromEvent", () => {
           attachmentIds,
           attachmentCount: 2,
           attachmentPaths: attachments,
-          attachmentNodeId: "eiaserinnys",
+          attachmentNodeId: "node-m",
         });
         expect((node as unknown as { attachmentIds: string[] }).attachmentIds).toBe(attachmentIds);
         expect((node as unknown as { attachmentPaths: string[] }).attachmentPaths).toBe(attachments);
@@ -382,7 +382,7 @@ describe("createNodeFromEvent", () => {
           display_name: "shay",
           user_id: "shay",
           avatar_url: "/api/agents/shay/portrait",
-          agent_node: "eiaserinnys",
+          agent_node: "node-m",
           agent_id: "shay",
           agent_name: "Shay",
         },
@@ -394,7 +394,7 @@ describe("createNodeFromEvent", () => {
       const u = node as UserMessageNode;
       expect(u.agentInfo).toEqual({
         source: "agent",
-        agent_node: "eiaserinnys",
+        agent_node: "node-m",
         agent_id: "shay",
         agent_name: "Shay",
       });
@@ -409,7 +409,7 @@ describe("createNodeFromEvent", () => {
         text: "google user prompt",
         caller_info: {
           source: "browser",
-          display_name: "Jubok",
+          display_name: "Jane",
           avatar_url: "https://lh3.googleusercontent.com/a/X",
         },
       } as unknown as UserMessageEvent;
@@ -546,8 +546,8 @@ describe("createNodeFromEvent", () => {
           source: "agent",
           agent_node: "node-a",
           agent_id: "agent-x",
-          agent_name: "Roselin",
-          display_name: "Roselin",
+          agent_name: "Rowan",
+          display_name: "Rowan",
           avatar_url: "/api/nodes/node-a/agents/agent-x/portrait",
         },
       };
@@ -559,7 +559,7 @@ describe("createNodeFromEvent", () => {
         source: "agent",
         agent_node: "node-a",
         agent_id: "agent-x",
-        agent_name: "Roselin",
+        agent_name: "Rowan",
       });
     });
 
@@ -716,7 +716,7 @@ describe("createNodeFromEvent", () => {
           reasoning_output_tokens: 10,
         },
         total_cost_usd: 0.0042,
-        model: "claude-fable-5-1",
+        model: "claude-mike-5-1",
         turn_cost_usd: 0.004951,
         session_cost_usd: 0.12,
         session_cost_partial: true,

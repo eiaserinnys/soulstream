@@ -36,7 +36,7 @@ LINE = """element => {
 }"""
 
 CHAT_SESSION = {"agentSessionId": "desk-session-2120", "displayName": "PAS 카드 작업대와 카드 상태 알림 말풍선 정리", "status": "completed",
-                "eventCount": 2, "createdAt": ago(30), "updatedAt": ago(1), "nodeId": "eiaserinnys", "agentId": "seosoyoung"}
+                "eventCount": 2, "createdAt": ago(30), "updatedAt": ago(1), "nodeId": "node-m", "agentId": "agent-s"}
 
 
 def near(value, target, tolerance=0.5):

@@ -17,7 +17,7 @@ test("session move waits for confirmation", async ({ page }) => {
     await route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, boardItem: { id: "session:run-alpha-1", folderId: body.folderId } }) });
   });
   await page.goto(`${baseUrl}/v3`, { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "소울스트림 펼치기" }).click();
+  await page.getByRole("button", { name: "가상 프로젝트 펼치기" }).click();
   await page.getByTestId("v3-starred-tasks").getByRole("button", { name: fixtureTitles.primaryTask, exact: true }).click();
   const session = page.locator('.v3-detail-scroll [data-session-id="run-alpha-1"]');
   await session.click({ button: "right" });
@@ -49,8 +49,8 @@ test("parent move disables current parent, self and descendants", async ({ page 
     }, idempotent: false }) });
   });
   await page.goto(`${baseUrl}/v3`, { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "소울스트림 펼치기" }).click();
-  await page.getByTestId("v3-project-row-folder-amber").getByRole("button", { name: "소울스트림", exact: true }).click();
+  await page.getByRole("button", { name: "가상 프로젝트 펼치기" }).click();
+  await page.getByTestId("v3-project-row-folder-amber").getByRole("button", { name: "가상 프로젝트", exact: true }).click();
   const child = page.getByTestId("v3-child-folder-folder-dashboard");
   await child.locator('button[aria-label$="관리 메뉴"]').click();
   await page.getByRole("menuitem", { name: "다른 폴더로 이동" }).click();
@@ -58,8 +58,8 @@ test("parent move disables current parent, self and descendants", async ({ page 
   await verifyPicker(page, dialog, "parent");
   if (before) return;
   await dialog.getByRole("tab", { name: "전체", exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "소울스트림", exact: true })).toBeDisabled();
-  await dialog.getByRole("button", { name: "소울스트림 펼치기", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "가상 프로젝트", exact: true })).toBeDisabled();
+  await dialog.getByRole("button", { name: "가상 프로젝트 펼치기", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "대시보드", exact: true })).toBeDisabled();
   await dialog.getByRole("button", { name: "대시보드 펼치기", exact: true }).click();
   await expect(dialog.getByRole("button", { name: fixtureTitles.secondaryTask, exact: true })).toBeDisabled();
@@ -102,7 +102,7 @@ async function verifyPicker(page: Page, dialog: Locator, kind: string) {
   await page.screenshot({ path: path.join(output, `${kind}-all-collapsed-wide.png`), animations: "disabled" });
   await dialog.getByRole("searchbox").fill("대시보드");
   await expect(dialog.getByRole("treeitem")).toHaveCount(2);
-  await expect(dialog.getByRole("button", { name: "소울스트림 접기" })).toHaveAttribute("aria-expanded", "true");
+  await expect(dialog.getByRole("button", { name: "가상 프로젝트 접기" })).toHaveAttribute("aria-expanded", "true");
   await page.screenshot({ path: path.join(output, `${kind}-search-wide.png`), animations: "disabled" });
   const metrics = await page.evaluate(() => {
     const rect = (element: Element) => { const r = element.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, bottom: r.bottom, right: r.right }; };

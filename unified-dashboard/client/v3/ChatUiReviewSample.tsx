@@ -23,7 +23,7 @@ import './chat-ui-review-sample.css';
 
 type Example = 'pas' | 'normal' | 'gallery' | 'sonnet' | 'sol' | 'long' | 'displayCards' | 'displayResources' | 'displayDeploy' | 'displayResearch' | 'displayLargeTable' | 'displayFlow' | 'displayMedia' | 'live';
 type Mode = 'rich' | 'error' | 'unsupported' | 'invalid';
-const baseExamples: [Example, string][] = [['pas', '카드'], ['normal', '요금'], ['gallery', '갤러리'], ['long', '긴 이름'], ['sonnet', 'Sonnet 발행본'], ['sol', 'Sol 발행본']];
+const baseExamples: [Example, string][] = [['pas', '카드'], ['normal', '요금'], ['gallery', '갤러리'], ['long', '긴 이름'], ['sonnet', 'Sonnet 발행본'], ['sol', 'Quebec 발행본']];
 const modes: [Mode, string][] = [['rich', '화면'], ['error', '렌더 오류'], ['unsupported', '미지원 버전'], ['invalid', '손상 문서']];
 const reviewImageUrl = new URL('./review-assets/img-0168.png?no-inline', import.meta.url).href;
 

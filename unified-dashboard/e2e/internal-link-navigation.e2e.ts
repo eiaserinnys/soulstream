@@ -13,7 +13,7 @@ const messageMarkdown = [
   "[긴 문서](/api/markdown-documents/long-doc)",
   "[분류 없는 문서](/api/markdown-documents/orphan-doc)",
   "[없는 문서](/api/markdown-documents/missing-doc)",
-  "[이미지 링크](/api/attachments/files?nodeId=eiaserinnys&path=%2Fcapture.png)",
+  "[이미지 링크](/api/attachments/files?nodeId=node-m&path=%2Fcapture.png)",
   "[세션 링크](/?session=run-alpha-2&event=1)",
   "[카드 링크](/?card=link-card)",
   "[폴더 링크](/?folder=rb-alpha)",
@@ -33,10 +33,10 @@ const settings = {
 const persistentSession = {
   session_id: sessionId,
   display_name: "내부 링크 검수",
-  node_id: "eiaserinnys",
+  node_id: "node-m",
   folder_id: "rb-alpha",
-  agent_id: "roselin_codex",
-  agent_name: "로젤린",
+  agent_id: "agent-q_codex",
+  agent_name: "라온빈",
   persistent: true,
   settings,
   runtime: { current_model: { model_preset: null, reasoning_effort: null, model: null }, pending: null },
@@ -104,7 +104,7 @@ async function prepare(page: Page, width: number, contentByEventId: Record<numbe
         title: id === "doc-1" || id === "long-doc" ? "내부 링크 문서" : "분류 없는 내부 문서",
         body: id === "long-doc" ? "# 내부 링크 문서\n\n" + Array.from({length: 80}, (_, i) => `문단 ${i+1}. 화면보다 긴 본문을 다이얼로그 안에서 읽습니다. 긴 문서의 각 문단을 끝까지 읽을 수 있어야 합니다.`).join("\n\n") + "\n\n마지막 줄 확인"
           : id === "doc-1"
-          ? "# 내부 링크 문서\n\n본문 확인\n\n문서 링크를 눌러 겹쳐 보았습니다.\n\n[같은 문서](/api/markdown-documents/doc-1)\n\n[다른 문서](/api/markdown-documents/orphan-doc)\n\n[본문 이미지](/api/attachments/files?nodeId=eiaserinnys&path=%2Fcapture.png)\n\n[본문 카드](/?card=link-card)"
+          ? "# 내부 링크 문서\n\n본문 확인\n\n문서 링크를 눌러 겹쳐 보았습니다.\n\n[같은 문서](/api/markdown-documents/doc-1)\n\n[다른 문서](/api/markdown-documents/orphan-doc)\n\n[본문 이미지](/api/attachments/files?nodeId=node-m&path=%2Fcapture.png)\n\n[본문 카드](/?card=link-card)"
           : "# 본문 확인\n\n폴더 경로가 없는 문서입니다.",
         version: 1,
         folderId: id === "doc-1" ? "rb-alpha" : "missing-folder",
@@ -456,7 +456,7 @@ test("opens V3 card, folder, page and session targets through actual chat links"
   await openV3Chat(page);
   await page.getByRole("link", { name: "페이지 링크", exact: true }).click();
   await expect(page.getByTestId("v3-folder-cards-section")).toBeVisible();
-  await expect(page.getByRole("button", { name: "폴더 제목 편집", exact: true })).toHaveText("소울스트림");
+  await expect(page.getByRole("button", { name: "폴더 제목 편집", exact: true })).toHaveText("가상 프로젝트");
   await openV3Chat(page);
   await page.getByRole("link", { name: "세션 링크", exact: true }).click();
   // 이벤트 강조는 기존 session-search-intent.e2e.ts가 맡으며 그 시나리오는 이 변경 전부터 실패한다.
@@ -479,7 +479,7 @@ test("consumes direct card, folder and page intents before automatic PAS startup
   await expect.poll(() => `${new URL(page.url()).pathname}${new URL(page.url()).search}`).toBe("/");
   await page.goto(`${baseUrl}/?page=project-amber`, { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("v3-folder-cards-section")).toBeVisible();
-  await expect(page.getByRole("button", { name: "폴더 제목 편집", exact: true })).toHaveText("소울스트림");
+  await expect(page.getByRole("button", { name: "폴더 제목 편집", exact: true })).toHaveText("가상 프로젝트");
   await expect.poll(() => `${new URL(page.url()).pathname}${new URL(page.url()).search}`).toBe("/");
 });
 

@@ -144,7 +144,7 @@ it.each([
   await settle();
   const persistedNameInput = [...document.body.querySelectorAll<HTMLInputElement>("input")].find((input) => input.closest("[data-testid=config-field-row]")?.textContent?.includes("세션 이름"));
   expect(persistedNameInput?.value).toBe("보존할 이름 초안");
-  expect(document.body.querySelector('[aria-label="기본 모델"]')?.textContent).toContain("Sol");
+  expect(document.body.querySelector('[aria-label="기본 모델"]')?.textContent).toContain("Quebec");
   click("변경 저장");
   await settle();
   expect(calls.filter((call) => call.method === "PUT").map((call) => call.body)).toEqual([
@@ -167,7 +167,7 @@ it("shows server-calculated weekly headroom for session providers and omits rema
     if (url.pathname === "/api/nodes/sample-node/model-presets") return Response.json({ model_presets: [
       { id: "sample-opus", label: "Opus", backend: "claude", available: true, reason: null, reason_label: null, resets_at: "2026-10-08T00:00:00.000Z", usage_warning: false,
         weekly_headroom: { status: "ok", headroom: 12.5, remaining_percent: 72.5, window_remaining_percent: 60, resets_at: "2026-10-08T00:00:00.000Z", observed_at: "2026-10-06T02:00:00.000Z", quota_label: "7일" } },
-      { id: "sample-sol", label: "Sol", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
+      { id: "sample-sol", label: "Quebec", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
         weekly_headroom: { status: "ok", headroom: -56.6, remaining_percent: 21, window_remaining_percent: 77.6, resets_at: null, observed_at: "2026-10-06T02:01:00.000Z", quota_label: "7일" } },
     ] });
     throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${url.pathname}`);
@@ -186,7 +186,7 @@ it("omits weekly headroom when the server has no usable value", () => {
   const resource = makeSession();
   const rows = persistentSessionQuotaRows(resource, [
     { id: "sample-opus", label: "Opus", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, weekly_headroom: null },
-    { id: "sample-sol", label: "Sol", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
+    { id: "sample-sol", label: "Quebec", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
       weekly_headroom: { status: "unavailable", headroom: null, remaining_percent: 0, window_remaining_percent: 0, resets_at: null, observed_at: null, quota_label: "7일" } },
   ]);
   expect(rows).toEqual([]);
@@ -201,7 +201,7 @@ it("shows ordered fallback ranks and keeps current/default grouped", () => {
       default_model: { model_preset: "sample-opus", reasoning_effort: null },
       fallback_models: [
         { model_preset: "gemini-4-argon", reasoning_effort: "high" },
-        { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
+        { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
       ],
     },
     runtime: { ...resource.runtime, current_model: { ...resource.runtime.current_model, model_preset: "sample-opus" } },
@@ -211,7 +211,7 @@ it("shows ordered fallback ranks and keeps current/default grouped", () => {
       weekly_headroom: { status: "ok" as const, headroom: 12.5, remaining_percent: 72.5, window_remaining_percent: 60, resets_at: null, observed_at: null, quota_label: "7일" } },
     { id: "gemini-4-argon", label: "Argon", backend: "antigravity", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
       weekly_headroom: { status: "ok" as const, headroom: 1.4, remaining_percent: 99.7, window_remaining_percent: 98.3, resets_at: null, observed_at: null, quota_label: "7일" } },
-    { id: "codex-6.1-sol", label: "Sol 6.1", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
+    { id: "codex-6.1-quebec", label: "Quebec 6.1", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
       weekly_headroom: { status: "ok" as const, headroom: 20, remaining_percent: 80, window_remaining_percent: 80, resets_at: null, observed_at: null, quota_label: "7일" } },
   ]);
 
@@ -236,7 +236,7 @@ it("labels a single fallback without a rank number", () => {
   const rows = persistentSessionQuotaRows(singleFallbackResource, [
     { id: "sample-opus", label: "Opus", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
       weekly_headroom: { status: "ok" as const, headroom: 12.5, remaining_percent: 72.5, window_remaining_percent: 60, resets_at: null, observed_at: null, quota_label: "7일" } },
-    { id: "sample-sol", label: "Sol", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
+    { id: "sample-sol", label: "Quebec", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
       weekly_headroom: { status: "ok" as const, headroom: 20, remaining_percent: 80, window_remaining_percent: 80, resets_at: null, observed_at: null, quota_label: "7일" } },
   ]);
 
@@ -249,11 +249,11 @@ it("names weekly headroom by the provider quota name and replaces the server's K
     weekly_headroom: { status: "ok" as const, headroom: 12.5, remaining_percent: 72.5, window_remaining_percent: 60,
       resets_at: null, observed_at: null, quota_label: quotaLabel } });
   const rows = (language: Language) => persistentSessionQuotaRows(makeSession(),
-    [preset("sample-sol", "codex", "7일"), preset("sample-opus", "claude", "Fable")], createI18n(language).t, language)
+    [preset("sample-sol", "codex", "7일"), preset("sample-opus", "claude", "Mike")], createI18n(language).t, language)
     .map((row) => row.value);
 
-  expect(rows("en")).toEqual(["7-day headroom 12.5%", "Fable headroom 12.5%"]);
-  expect(rows("ko")).toEqual(["7일 여유 12.5%", "Fable 여유 12.5%"]);
+  expect(rows("en")).toEqual(["7-day headroom 12.5%", "Mike headroom 12.5%"]);
+  expect(rows("ko")).toEqual(["7일 여유 12.5%", "Mike 여유 12.5%"]);
 });
 
 it("uses the shared account detail draft and save action", async () => {
@@ -520,7 +520,7 @@ it("names the selected session and displays the read-only agent value without re
   expect(document.querySelector("[data-testid=persistent-sessions-tab] h3.text-base")?.textContent).toBe("검수 세션");
   const accountRows = [...document.body.querySelectorAll<HTMLElement>("[data-testid=config-field-row]")];
   const agentRow = accountRows.find((row) => row.textContent?.includes("에이전트"));
-  expect(agentRow?.querySelector('[data-testid="config-field-value"]')?.textContent).toBe("로젤린");
+  expect(agentRow?.querySelector('[data-testid="config-field-value"]')?.textContent).toBe("라온빈");
   expect(agentRow?.querySelector("input")).toBeNull();
   expect(agentRow?.textContent).not.toContain("만든 뒤에는 바꿀 수 없습니다.");
   expect(document.body.textContent).not.toContain("만든 뒤에는 바꿀 수 없습니다.");
@@ -620,8 +620,8 @@ function makeSession(): PersistentSession {
   display_name: "검수 세션",
   node_id: "sample-node",
   folder_id: "sample-folder",
-  agent_id: "roselin",
-  agent_name: "로젤린",
+  agent_id: "agent-q",
+  agent_name: "라온빈",
   persistent: true,
   settings: {
     default_model: { model_preset: "sample-opus", reasoning_effort: null },
@@ -645,7 +645,7 @@ const modelPresetCatalog = {
   nodeId: "sample-node",
   presets: [
     { id: "sample-opus", label: "Opus", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false },
-    { id: "sample-sol", label: "Sol", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false },
+    { id: "sample-sol", label: "Quebec", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false },
   ],
 };
 
@@ -663,7 +663,7 @@ function listed(inner: typeof fetch, resource: PersistentSession): typeof fetch 
       return Response.json({
         sessions: [resource],
         total: 1,
-        create_defaults: { node_id: "sample-node", preferred_agent_id: "roselin", settings: resource.settings, initial_instruction: "", unavailable_reason: null },
+        create_defaults: { node_id: "sample-node", preferred_agent_id: "agent-q", settings: resource.settings, initial_instruction: "", unavailable_reason: null },
       });
     }
     try {

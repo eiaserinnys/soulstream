@@ -51,13 +51,13 @@ async function verifyTheme(browser: Browser, theme: "dark" | "light") {
     await projects.waitFor({ state: "visible" });
 
     assert(await projectRow(page, "대시보드").count() === 0, "자식 프로젝트가 기본 펼침으로 노출됐습니다.");
-    await page.getByRole("button", { name: "소울스트림 펼치기" }).click();
+    await page.getByRole("button", { name: "가상 프로젝트 펼치기" }).click();
     await projectRow(page, "대시보드").waitFor({ state: "visible" });
     assert(await page.evaluate(() => localStorage.getItem("soulstream:folder-tree:expanded:v1:folder-amber")) === "true", "v1 열림 상태 정본에 저장되지 않았습니다.");
     await page.reload({ waitUntil: "domcontentloaded" });
     await projectRow(page, "대시보드").waitFor({ state: "visible" });
 
-    const amber = projectRow(page, "소울스트림");
+    const amber = projectRow(page, "가상 프로젝트");
     const amberBox = await amber.boundingBox();
     if (!amberBox) throw new Error("프로젝트 행을 측정하지 못했습니다.");
     await amber.click({ button: "right", position: { x: 120, y: 14 } });
@@ -78,9 +78,9 @@ async function verifyTheme(browser: Browser, theme: "dark" | "light") {
     // 현행 폼 정본(client/v3/ProjectDialog.tsx 243·259·269줄 fieldset legend).
     assert(await formSections(settingsForm) === "작업 지침|참고 자료|기본 에이전트", "설정 창 폼 구성이 다릅니다.");
     const settingsName = settingsForm.getByLabel("폴더 이름");
-    await settingsName.fill("소울스트림 개선");
+    await settingsName.fill("가상 프로젝트 개선");
     await page.getByRole("button", { name: "저장", exact: true }).click();
-    await projectRow(page, "소울스트림 개선").waitFor({ state: "visible" });
+    await projectRow(page, "가상 프로젝트 개선").waitFor({ state: "visible" });
 
     // 생성 진입점은 탐색의 「새 폴더」 캡이다(client/v3/V3Navigation.tsx 297줄).
     await page.getByTestId("v3-all-projects").getByRole("button", { name: "새 폴더", exact: true }).click();
@@ -91,7 +91,7 @@ async function verifyTheme(browser: Browser, theme: "dark" | "light") {
     await page.getByRole("button", { name: "만들기", exact: true }).click();
     await projectRow(page, "신규 프로젝트").waitFor({ state: "visible" });
 
-    const renamed = projectRow(page, "소울스트림 개선");
+    const renamed = projectRow(page, "가상 프로젝트 개선");
     await renamed.click({ button: "right" });
     await page.getByRole("menuitem", { name: "새 폴더" }).click();
     await page.getByTestId("v3-project-dialog-form").getByLabel("폴더 이름").fill("하위 신규");
@@ -147,7 +147,7 @@ function createProjectCrudFixture() {
     archived: boolean;
   };
   let folders: FixtureFolder[] = [
-    { id: "folder-amber", name: "소울스트림", sortOrder: 0, parentFolderId: null, projectPageId: "project-amber", version: 1, archived: false },
+    { id: "folder-amber", name: "가상 프로젝트", sortOrder: 0, parentFolderId: null, projectPageId: "project-amber", version: 1, archived: false },
     { id: "folder-dashboard", name: "대시보드", sortOrder: 0, parentFolderId: "folder-amber", projectPageId: "project-dashboard", version: 1, archived: false },
     { id: "folder-ops", name: "Soulstream 운영", sortOrder: 1, parentFolderId: null, projectPageId: "project-ops", version: 1, archived: false },
   ];

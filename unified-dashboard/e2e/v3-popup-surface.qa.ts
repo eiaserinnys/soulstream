@@ -236,7 +236,7 @@ async function captureDocument(browser: Browser, theme: string, glass: string, w
   await page.route("**/api/auth/status", r => r.fulfill({ json: { authenticated: true, user: { email: "qa@example.com", name: "QA" } } }));
   await page.route("**/api/markdown-documents/doc-1", r => r.fulfill({ json: { id: "doc-1", title: "주간 운영 점검 보고", body: "# 주간 운영 점검 보고\n\n이번 주 예약 작업은 모두 끝났습니다.\n\n마지막 문단입니다.", version: 1, folderId: "rb-alpha" } }));
   const settings = { default_model: { model_preset: null, reasoning_effort: null }, fallback_models: [], show_generation_separator: true, show_character: false, animate_character: false, show_jev_candidates: true, turn_usage_mode: "collapsed", show_turn_usage: true };
-  const session = { session_id: "run-alpha-2", display_name: "내부 링크 검수", node_id: "eiaserinnys", folder_id: "rb-alpha", agent_id: "roselin_codex", agent_name: "로젤린", persistent: true, settings, runtime: { current_model: { model_preset: null, reasoning_effort: null, model: null }, pending: null } };
+  const session = { session_id: "run-alpha-2", display_name: "내부 링크 검수", node_id: "node-m", folder_id: "rb-alpha", agent_id: "agent-q_codex", agent_name: "라온빈", persistent: true, settings, runtime: { current_model: { model_preset: null, reasoning_effort: null, model: null }, pending: null } };
   await page.route("**/api/persistent-sessions**", route => {
     const url = new URL(route.request().url());
     if (route.request().method() === "GET" && url.pathname === "/api/persistent-sessions") return route.fulfill({ json: { sessions: [session], total: 1, create_defaults: null } });

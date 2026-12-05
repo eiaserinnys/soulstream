@@ -40,7 +40,7 @@ describe("summarizeCogitoHealth", () => {
                       data: {
                         process: {
                           pid: 12345,
-                          cwd: "/home/eias/services/soulstream",
+                          cwd: "/home/user/services/soulstream",
                           exec_path: "/usr/local/bin/node",
                           uptime_seconds: 3661,
                           memory: {
@@ -99,7 +99,7 @@ describe("summarizeCogitoHealth", () => {
       },
     });
     const renderedPayload = JSON.stringify(summary);
-    expect(renderedPayload).not.toContain("/home/eias");
+    expect(renderedPayload).not.toContain("/home/user");
     expect(renderedPayload).not.toContain("/usr/local/bin/node");
     expect(renderedPayload).not.toContain("secret.example");
     expect(renderedPayload).not.toContain("12345");
@@ -118,7 +118,7 @@ describe("summarizeCogitoHealth", () => {
             {
               code: "node_timeout",
               message:
-                "timeout with Bearer secret-token at /home/eias/services/soulstream/server.js",
+                "timeout with Bearer secret-token at /home/user/services/soulstream/server.js",
             },
           ],
         },

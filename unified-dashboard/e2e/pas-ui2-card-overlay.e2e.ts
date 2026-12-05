@@ -62,7 +62,7 @@ test.describe('card stability running bottom', () => {
       await installV3VisualQaRoutes(page, { unifiedFolderView: true, timelineEventCount: 1, liveEventText: '배경 PAS 대화 메시지' });
       await page.route(url => url.pathname === '/api/auth/config', route => route.fulfill({ json: { authEnabled: true, devModeEnabled: false } }));
       await page.route(url => url.pathname === '/api/auth/status', route => route.fulfill({ json: { authenticated: true, user: { email: 'qa@example.test', name: 'QA', isAdmin: true } } }));
-      await page.route(url => url.pathname === '/api/persistent-sessions', route => route.fulfill({ json: { sessions: [persistentSession], total: 1, create_defaults: { node_id: 'eiaserinnys', preferred_agent_id: 'roselin_codex', settings, initial_instruction: '', unavailable_reason: null } } }));
+      await page.route(url => url.pathname === '/api/persistent-sessions', route => route.fulfill({ json: { sessions: [persistentSession], total: 1, create_defaults: { node_id: 'node-m', preferred_agent_id: 'agent-q_codex', settings, initial_instruction: '', unavailable_reason: null } } }));
       await page.route(url => url.pathname === '/api/persistent-sessions/pas-main', route => route.fulfill({ json: { session: persistentSession } }));
       await page.route(url => url.pathname === '/api/sessions/stream', route => route.fulfill({ contentType: 'text/event-stream', body: `event: session_list\ndata: ${JSON.stringify({ type: 'session_list', sessions: [session], total: 1 })}\n\n` }));
       await page.route(url => url.pathname === '/api/sessions', route => route.fulfill({ json: { sessions: [session], total: 1 } }));
@@ -135,10 +135,10 @@ const settings = {
 const persistentSession = {
   session_id: "pas-main",
   display_name: "PAS 대화",
-  node_id: "eiaserinnys",
+  node_id: "node-m",
   folder_id: null,
-  agent_id: "roselin_codex",
-  agent_name: "로젤린",
+  agent_id: "agent-q_codex",
+  agent_name: "라온빈",
   persistent: true,
   settings,
   runtime: { current_model: { model_preset: null, reasoning_effort: null, model: null }, pending: null },
@@ -150,9 +150,9 @@ const session = {
   eventCount: 1,
   createdAt: "2026-10-06T10:00:00.000Z",
   updatedAt: "2026-10-07T10:00:00.000Z",
-  nodeId: "eiaserinnys",
-  agentId: "roselin_codex",
-  agentName: "로젤린",
+  nodeId: "node-m",
+  agentId: "agent-q_codex",
+  agentName: "라온빈",
   backend: "codex",
   prompt: "검수용 PAS 대화",
 };
@@ -162,9 +162,9 @@ const assigned = {
   folderId: "folder-amber",
   title: "담당 PAS 카드",
   assigneeSessionId: "pas-main",
-  assigneeAgentId: "roselin_codex",
+  assigneeAgentId: "agent-q_codex",
   assigneeKind: "session" as const,
-  nodeId: "eiaserinnys",
+  nodeId: "node-m",
 };
 const unassigned = {
   ...assigned,
@@ -201,7 +201,7 @@ for (const width of [1440, 820, 390]) {
     await page.route(url => url.pathname === "/api/auth/config", route => route.fulfill({ json: { authEnabled: true, devModeEnabled: false } }));
     await page.route(url => url.pathname === "/api/auth/status", route => route.fulfill({ json: { authenticated: true, user: { email: "qa@example.test", name: "QA", isAdmin: true } } }));
     await page.route(url => url.pathname === "/api/persistent-sessions", route => route.fulfill({
-      json: { sessions: [persistentSession], total: 1, create_defaults: { node_id: "eiaserinnys", preferred_agent_id: "roselin_codex", settings, initial_instruction: "", unavailable_reason: null } },
+      json: { sessions: [persistentSession], total: 1, create_defaults: { node_id: "node-m", preferred_agent_id: "agent-q_codex", settings, initial_instruction: "", unavailable_reason: null } },
     }));
     await page.route(url => url.pathname === "/api/persistent-sessions/pas-main", route => route.fulfill({ json: { session: persistentSession } }));
     await page.route(url => url.pathname === "/api/sessions/stream", route => route.fulfill({
@@ -332,7 +332,7 @@ test('main phone card session returns to the same detail', async ({ page }) => {
   await installV3VisualQaRoutes(page, { unifiedFolderView: true, postitCards: [card], timelineEventCount: 1 });
   await page.route('**/api/auth/config', route => route.fulfill({ json: { authEnabled: true, devModeEnabled: false } }));
   await page.route('**/api/auth/status', route => route.fulfill({ json: { authenticated: true, user: { email: 'qa@example.test', name: 'QA', isAdmin: true } } }));
-  await page.route(url => url.pathname === '/api/cards/w6-phone-main', route => route.fulfill({ json: { ...reviewDetail, card, sessions: [{ sessionId: 'run-alpha-2', cardId: card.id, displayName: '시각 QA 순회', nodeId: 'eiaserinnys', agentId: 'roselin_codex', status: 'running', createdAt: card.createdAt, updatedAt: card.updatedAt, callerSessionId: null }] } }));
+  await page.route(url => url.pathname === '/api/cards/w6-phone-main', route => route.fulfill({ json: { ...reviewDetail, card, sessions: [{ sessionId: 'run-alpha-2', cardId: card.id, displayName: '시각 QA 순회', nodeId: 'node-m', agentId: 'agent-q_codex', status: 'running', createdAt: card.createdAt, updatedAt: card.updatedAt, callerSessionId: null }] } }));
   await page.goto('/');
   await page.locator('[data-card-id="w6-phone-main"]').first().click();
   const workspace = page.getByTestId('v3-card-workspace');
@@ -394,7 +394,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await installV3VisualQaRoutes(page, { unifiedFolderView: true, timelineEventCount: 1, liveEventText: '배경 PAS 대화 메시지' });
     await page.route(url => url.pathname === '/api/auth/config', route => route.fulfill({ json: { authEnabled: true, devModeEnabled: false } }));
     await page.route(url => url.pathname === '/api/auth/status', route => route.fulfill({ json: { authenticated: true, user: { email: 'qa@example.test', name: 'QA', isAdmin: true } } }));
-    await page.route(url => url.pathname === '/api/persistent-sessions', route => route.fulfill({ json: { sessions: [persistentSession], total: 1, create_defaults: { node_id: 'eiaserinnys', preferred_agent_id: 'roselin_codex', settings, initial_instruction: '', unavailable_reason: null } } }));
+    await page.route(url => url.pathname === '/api/persistent-sessions', route => route.fulfill({ json: { sessions: [persistentSession], total: 1, create_defaults: { node_id: 'node-m', preferred_agent_id: 'agent-q_codex', settings, initial_instruction: '', unavailable_reason: null } } }));
     await page.route(url => url.pathname === '/api/persistent-sessions/pas-main', route => route.fulfill({ json: { session: persistentSession } }));
     await page.route(url => url.pathname === '/api/sessions/stream', route => route.fulfill({ contentType: 'text/event-stream', body: `event: session_list\ndata: ${JSON.stringify({ type: 'session_list', sessions: [session], total: 1 })}\n\n` }));
     await page.route(url => url.pathname === '/api/sessions', route => route.fulfill({ json: { sessions: [session], total: 1 } }));
@@ -408,7 +408,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await expect(pane.getByTestId('card-check-items')).toBeVisible();
     await expect(pane.locator('[data-item-id]')).toHaveCount(14);
     await page.waitForTimeout(8000);
-    const shots = '/home/eias/haniel-root/workspace/.local/tmp/card1996/card1996-web-cards/shots';
+    const shots = '/home/user/service-root/workspace/.local/tmp/card1996/card1996-web-cards/shots';
     mkdirSync(shots, { recursive: true });
     await page.screenshot({ path: path.join(shots, `card-${width}-${process.env.CARD_STABILITY_PHASE ?? 'after'}.png`), animations: 'disabled' });
     await pane.locator('.v3-card-panel-scroll').evaluate(el => { el.scrollTop = el.scrollHeight; });

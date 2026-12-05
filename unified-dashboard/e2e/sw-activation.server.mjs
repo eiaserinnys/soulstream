@@ -31,7 +31,7 @@ createServer(async (request, response) => {
       : path === '/api/auth/status' ? { authenticated: true, user: { email: 'sw-fixture@example.test', name: 'SW fixture', isAdmin: true } }
       : path === '/api/user/preferences' ? { preferences: { chatFontSize: 17, glass: { enabled: false } }, hasBackground: false }
       : path === '/api/persistent-sessions' ? { sessions: [], total: 0, create_defaults: {
-        node_id: 'eiaserinnys', preferred_agent_id: null, initial_instruction: '', unavailable_reason: null,
+        node_id: 'node-m', preferred_agent_id: null, initial_instruction: '', unavailable_reason: null,
         settings: { default_model: { model_preset: null, reasoning_effort: null }, fallback_models: [], show_generation_separator: true, show_character: true, animate_character: true, show_jev_candidates: true, show_turn_usage: true, turn_usage_mode: 'collapsed' },
       } }
       : path === '/api/folders' ? { folders: [], sessions: {} }

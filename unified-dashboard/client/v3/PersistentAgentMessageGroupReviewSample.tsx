@@ -9,8 +9,8 @@ const messages: ChatMessage[] = [
     content: "첫 번째 위임 보고입니다.",
     treeNodeId: "review-agent-report-1",
     treeNodeType: "user_message",
-    callerInfo: { source: "agent", agent_node: "eiaserinnys", agent_id: "roselin", agent_name: "로젤린" },
-    agentInfo: { source: "agent", agent_node: "eiaserinnys", agent_id: "roselin", agent_name: "로젤린" },
+    callerInfo: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" },
+    agentInfo: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" },
   },
   {
     id: "review-agent-intervention",
@@ -18,8 +18,8 @@ const messages: ChatMessage[] = [
     content: "두 번째 메시지는 개입 전달입니다.",
     treeNodeId: "review-agent-intervention",
     treeNodeType: "intervention",
-    callerInfo: { source: "agent", agent_node: "eiaserinnys", agent_id: "roselin", agent_name: "로젤린" },
-    agentInfo: { source: "agent", agent_node: "eiaserinnys", agent_id: "roselin", agent_name: "로젤린" },
+    callerInfo: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" },
+    agentInfo: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" },
   },
   {
     id: "review-agent-report-3",
@@ -27,8 +27,8 @@ const messages: ChatMessage[] = [
     content: "세 번째 위임 보고입니다.",
     treeNodeId: "review-agent-report-3",
     treeNodeType: "user_message",
-    callerInfo: { source: "agent", agent_node: "eiaserinnys", agent_id: "roselin", agent_name: "로젤린" },
-    agentInfo: { source: "agent", agent_node: "eiaserinnys", agent_id: "roselin", agent_name: "로젤린" },
+    callerInfo: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" },
+    agentInfo: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" },
   },
 ];
 

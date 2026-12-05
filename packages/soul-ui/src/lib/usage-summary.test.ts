@@ -97,8 +97,8 @@ describe("usage summary projection", () => {
 
   it("cycles in response order, including stale nodes without gauges", () => {
     const fableQuota = {
-      id: "claude:weekly_scoped:fable",
-      label: "Fable",
+      id: "claude:weekly_scoped:mike",
+      label: "Mike",
       window: "7d",
       model: null,
       remainingPercent: 55,
@@ -132,8 +132,8 @@ describe("usage summary projection", () => {
 
   it("uses Claude, the least remaining 7-day scoped quota, then Codex while preserving zero", () => {
     const firstFable = {
-      id: "claude:weekly_scoped:fable-first",
-      label: "First Fable",
+      id: "claude:weekly_scoped:mike-first",
+      label: "First Mike",
       window: "7d",
       model: null,
       remainingPercent: null,
@@ -146,9 +146,9 @@ describe("usage summary projection", () => {
         weeklyResetAt: 100,
         quotas: [
           firstFable,
-          { ...firstFable, id: "claude:weekly_scoped:fable-second", remainingPercent: 45 },
+          { ...firstFable, id: "claude:weekly_scoped:mike-second", remainingPercent: 45 },
           { ...firstFable, id: "claude:weekly_scoped:other", label: "Other", remainingPercent: 91 },
-          { ...firstFable, id: "claude:weekly_scoped:fable-short", window: "5h", remainingPercent: 92 },
+          { ...firstFable, id: "claude:weekly_scoped:mike-short", window: "5h", remainingPercent: 92 },
         ],
       },
       codex: { ...emptyProvider, weeklyRemainingPercent: 73, weeklyResetAt: 300 },
@@ -159,7 +159,7 @@ describe("usage summary projection", () => {
     const legacyProviders = { ...providers, gemini: { ...emptyProvider, weeklyRemainingPercent: 99 } };
     expect(weeklyUsageGauges(node("pas-node", legacyProviders))).toEqual([
       { id: "claude", label: "Claude", remainingPercent: 0, resetAt: 100 },
-      { id: "scoped", label: "First Fable", remainingPercent: 45, resetAt: 800 },
+      { id: "scoped", label: "First Mike", remainingPercent: 45, resetAt: 800 },
       { id: "codex", label: "Codex", remainingPercent: 73, resetAt: 300 },
     ]);
   });
@@ -218,15 +218,15 @@ function provider(
 }
 
 describe("provider quota slots", () => {
-  it("lays out the Claude account pool as short, weekly and Fable", () => {
+  it("lays out the Claude account pool as short, weekly and Mike", () => {
     expect(providerQuotaSlots(provider([
       quota("claude:five_hour", "5시간", "5h", null, 74, 1_200),
       quota("claude:seven_day", "7일", "7d", null, 52, 2_400),
-      quota("claude:weekly_scoped:fable", "Fable", "7d", "fable", 31, 3_600),
+      quota("claude:weekly_scoped:mike", "Mike", "7d", "mike", 31, 3_600),
     ]))).toEqual([
       { kind: "short", usedPercent: 26, resetAt: 1_200, sevenDay: false },
       { kind: "weekly", usedPercent: 48, resetAt: 2_400, sevenDay: true },
-      { kind: "scoped", label: "Fable", usedPercent: 69, resetAt: 3_600, sevenDay: true },
+      { kind: "scoped", label: "Mike", usedPercent: 69, resetAt: 3_600, sevenDay: true },
     ]);
   });
 
@@ -319,10 +319,10 @@ describe("sevenDayElapsedFraction", () => {
   });
 });
 
-it("appends Antigravity after Claude, Fable and Codex using the weekly window, including zero", () => {
+it("appends Antigravity after Claude, Mike and Codex using the weekly window, including zero", () => {
   const providers = { ...emptyProvider, weeklyRemainingPercent: 99, weeklyResetAt: 1792500000 };
   const all = node("all", {
-    claude: { ...providers, quotas: [{ id: 'claude:weekly_scoped:fable', label: 'Fable', window: '7d', model: null, remainingPercent: 80, resetAt: 100 }] },
+    claude: { ...providers, quotas: [{ id: 'claude:weekly_scoped:mike', label: 'Mike', window: '7d', model: null, remainingPercent: 80, resetAt: 100 }] },
     codex: providers,
     antigravity: { ...providers, weeklyRemainingPercent: 0, shortRemainingPercent: 72, shortResetAt: 200 },
   });

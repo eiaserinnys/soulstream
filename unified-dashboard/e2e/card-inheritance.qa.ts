@@ -11,13 +11,13 @@ for(const width of [1440,390])test(`existing components ${width} ${phase}`,async
  await page.clock.install({time:new Date(now)});
  await page.addInitScript(()=>{
   localStorage.setItem('soul-dashboard-theme','dark');localStorage.setItem('ls.webglGlass','0');localStorage.setItem('soul-user-preferences:qa@example.test',JSON.stringify({chatFontSize:17}));
-  localStorage.setItem('cards-p1-handoff',JSON.stringify({folderId:'folder-amber',nodeId:'eiaserinnys',agentId:'roselin_codex',modelPreset:'qa-standard'}));
+  localStorage.setItem('cards-p1-handoff',JSON.stringify({folderId:'folder-amber',nodeId:'node-m',agentId:'agent-q_codex',modelPreset:'qa-standard'}));
   Object.defineProperty(navigator.serviceWorker,'register',{configurable:true,value:async()=>({update:async()=>undefined,active:null,addEventListener:()=>undefined})});
   Object.defineProperty(navigator.serviceWorker,'controller',{configurable:true,get:()=>null});
  });
  await installV3VisualQaRoutes(page,{unifiedFolderView:true,timelineEventCount:1,liveEventText:'채팅 말풍선의 기준 본문입니다.'});
- const card={id:'inherit',folderId:'other',title:'기존 요소를 상속하는 긴 카드 제목을 말줄임으로 확인합니다',request:'지시 첫 줄\n둘째 줄\n셋째 줄\n넷째 줄',brief:'접힌 내부 정보',status:'running',blockedKind:null,positionKey:'a',queuePositionKey:null,assigneeKind:'session',assigneeSessionId:'run-alpha-1',nodeId:'eiaserinnys',assigneeAgentId:'roselin_codex',modelPreset:'qa-standard',version:1,archived:false,createdAt:now,updatedAt:now};
- const sessions=Array.from({length:4},(_,i)=>({sessionId:`run-alpha-${i+1}`,agentSessionId:`run-alpha-${i+1}`,callerSessionId:i?'run-alpha-1':null,folderId:'folder-amber',displayName:`세션 ${i+1}`,status:'completed',agentName:'로젤린',agentId:'roselin_codex',nodeId:'eiaserinnys',modelLabel:'Sol',eventCount:1,prompt:'세션의 기존 미리보기',createdAt:now,updatedAt:now}));
+ const card={id:'inherit',folderId:'other',title:'기존 요소를 상속하는 긴 카드 제목을 말줄임으로 확인합니다',request:'지시 첫 줄\n둘째 줄\n셋째 줄\n넷째 줄',brief:'접힌 내부 정보',status:'running',blockedKind:null,positionKey:'a',queuePositionKey:null,assigneeKind:'session',assigneeSessionId:'run-alpha-1',nodeId:'node-m',assigneeAgentId:'agent-q_codex',modelPreset:'qa-standard',version:1,archived:false,createdAt:now,updatedAt:now};
+ const sessions=Array.from({length:4},(_,i)=>({sessionId:`run-alpha-${i+1}`,agentSessionId:`run-alpha-${i+1}`,callerSessionId:i?'run-alpha-1':null,folderId:'folder-amber',displayName:`세션 ${i+1}`,status:'completed',agentName:'라온빈',agentId:'agent-q_codex',nodeId:'node-m',modelLabel:'Quebec',eventCount:1,prompt:'세션의 기존 미리보기',createdAt:now,updatedAt:now}));
  const reports=[{id:'report',title:'최신 보고 제목',body:'보고 첫 줄\n둘째 줄\n셋째 줄\n넷째 줄\n\n![보고 캡처](https://example.test/capture.svg)',format:'markdown',createdAt:now,sessionId:'run-alpha-1'}];
  const comments:any[]=[],writes:any[]=[];let showFolderCards=false;
  const folderCards=Array.from({length:6},(_,i)=>({...card,id:i?`folder-card-${i}`:card.id,folderId:"folder-amber",positionKey:String(i)}));
@@ -36,7 +36,7 @@ for(const width of [1440,390])test(`existing components ${width} ${phase}`,async
   if(p==='/api/attachments/files')return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 120"><rect width="200" height="120" fill="#4373aa"/></svg>'});
   if(p==='/api/sessions'&&url.searchParams.has('session_id'))return json({sessions:sessions.filter(s=>url.searchParams.getAll('session_id').includes(s.agentSessionId)),total:sessions.length});
   if(p==='/api/planner/folders/folder-amber/sessions')return json({items:sessions,nextCursor:null});
-  if(p==='/api/planner/folders/folder-amber')return json({cards:[],folder:{id:'folder-amber',name:'소울스트림',projectPageId:'project-amber',parentFolderId:null,sortOrder:0,settings:{},status:'open',version:1,archived:false},page:{id:'project-amber',title:'소울스트림',version:1,metadata:{},archived:false},blocks:[],subfolders:{items:[],nextCursor:null},sessions:{items:sessions,nextCursor:null}});
+  if(p==='/api/planner/folders/folder-amber')return json({cards:[],folder:{id:'folder-amber',name:'가상 프로젝트',projectPageId:'project-amber',parentFolderId:null,sortOrder:0,settings:{},status:'open',version:1,archived:false},page:{id:'project-amber',title:'가상 프로젝트',version:1,metadata:{},archived:false},blocks:[],subfolders:{items:[],nextCursor:null},sessions:{items:sessions,nextCursor:null}});
   return route.fallback();
  });
  await page.route('https://example.test/capture.svg',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 120"><rect width="200" height="120" fill="#4373aa"/></svg>'}));
@@ -83,7 +83,7 @@ for(const width of [1440,390])test(`existing components ${width} ${phase}`,async
   await detail.locator('input[type=file]').setInputFiles({name:'evidence.png',mimeType:'image/png',buffer:Buffer.from('fixture')});
   await expect(detail.locator('[title="evidence.png"]')).toBeVisible();
   await detail.getByPlaceholder('커멘트',{exact:true}).fill('추가 지시');await detail.getByPlaceholder('커멘트',{exact:true}).press('Enter');await expect(detail.getByPlaceholder('커멘트',{exact:true})).toHaveValue('추가 지시\n');expect(writes).toHaveLength(0);await detail.getByPlaceholder('커멘트',{exact:true}).press('Control+Enter');
-  await expect.poll(()=>writes.length).toBe(1);expect(writes[0].body).toContain('![evidence.png](/api/attachments/files?nodeId=eiaserinnys&path=%2Fuploads%2Frun-alpha-1%2Fevidence.png)');
+  await expect.poll(()=>writes.length).toBe(1);expect(writes[0].body).toContain('![evidence.png](/api/attachments/files?nodeId=node-m&path=%2Fuploads%2Frun-alpha-1%2Fevidence.png)');
  }
  let selectedGeometry=cardGeometry;
  if(phase==='after'){
@@ -94,8 +94,8 @@ for(const width of [1440,390])test(`existing components ${width} ${phase}`,async
  if(width<760&&phase==='after')await page.keyboard.press('Escape');
  else await page.getByRole('button',{name:'카드 닫기',exact:true}).click();
  await expect(page.getByTestId('v3-card-workspace')).toHaveCount(0);
- if(width<760){await page.getByTestId('v3-mobile-tab-projects').click();await page.getByTestId('v3-mobile-project-list').getByRole('button',{name:'소울스트림',exact:true}).click();}
- else await page.getByTestId('v3-all-projects').getByRole('button',{name:'소울스트림',exact:true}).click();
+ if(width<760){await page.getByTestId('v3-mobile-tab-projects').click();await page.getByTestId('v3-mobile-project-list').getByRole('button',{name:'가상 프로젝트',exact:true}).click();}
+ else await page.getByTestId('v3-all-projects').getByRole('button',{name:'가상 프로젝트',exact:true}).click();
  const folder=page.locator('[data-task-section=sessions]');await expect(folder.locator('.v3-run-row')).toHaveCount(4);
  await folder.scrollIntoViewIfNeeded();await capture('folder');const folderRow=await measure('[data-task-section=sessions] .v3-run-row');
  const folderIndent=await folder.locator('.v3-run-children').first().evaluate(el=>({marginLeft:getComputedStyle(el).marginLeft,paddingLeft:getComputedStyle(el).paddingLeft}));
@@ -120,8 +120,8 @@ for(const width of [1440,390])test(`existing components ${width} ${phase}`,async
   for(const input of [handoff,commentInput]){expect(input.body!.h).toBeCloseTo(chatInput.body!.h,0);expect(input.body!.fontSize).toBe(chatInput.body!.fontSize);expect(input.body!.padding).toBe(chatInput.body!.padding);expect(input.body!.outline).toBe('none');expect(input.send!.h).toBe(chatInput.send!.h);}
   await page.keyboard.press('Escape');showFolderCards=true;
   await page.reload();
-  if(width<760){await page.getByTestId('v3-mobile-tab-projects').click();await page.getByTestId('v3-mobile-project-list').getByRole('button',{name:'소울스트림',exact:true}).click();}
-  else await page.getByTestId('v3-all-projects').getByRole('button',{name:'소울스트림',exact:true}).click();
+  if(width<760){await page.getByTestId('v3-mobile-tab-projects').click();await page.getByTestId('v3-mobile-project-list').getByRole('button',{name:'가상 프로젝트',exact:true}).click();}
+  else await page.getByTestId('v3-all-projects').getByRole('button',{name:'가상 프로젝트',exact:true}).click();
   const cards=page.getByTestId('folder-card-section');await expect(cards.locator('[data-card-id]')).toHaveCount(6);
   await cards.evaluate(el=>el.scrollIntoView({block:'start'}));await capture('folder-cards');
   const overlap=await page.evaluate(()=>{

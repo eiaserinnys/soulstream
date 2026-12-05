@@ -316,7 +316,7 @@ async def test_session_model_preset_registration_and_summary_round_trip(test_db)
         """,
         "sess-model-preset",
         "node-1",
-        "roselin",
+        "agent-q",
         None,
         "claude",
         "prompt",
@@ -329,7 +329,7 @@ async def test_session_model_preset_registration_and_summary_round_trip(test_db)
         False,
         "not_required",
         None,
-        "codex-5.6-sol",
+        "codex-5.6-quebec",
         "gpt-5.6-sol",
     )
 
@@ -341,7 +341,7 @@ async def test_session_model_preset_registration_and_summary_round_trip(test_db)
         """
     )
     assert dict(row) == {
-        "model_preset": "codex-5.6-sol",
+        "model_preset": "codex-5.6-quebec",
         "model": "gpt-5.6-sol",
     }
 

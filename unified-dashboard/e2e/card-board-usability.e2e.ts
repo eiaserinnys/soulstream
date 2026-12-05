@@ -68,7 +68,7 @@ test('real touch swipes browse main folder and fullscreen while taps and menus r
     const after=await board.evaluate(el=>el.scrollLeft);expect(after).toBeGreaterThan(before+40);return {before,after};
   }
   const main=await swipe(s.board);await capture(page,'touch-main-1210');await expect(page.getByTestId('card-detail')).toHaveCount(0);expect(s.writes).toHaveLength(0);
-  await page.getByTestId('v3-all-projects').getByRole('button',{name:'소울스트림',exact:true}).click();
+  await page.getByTestId('v3-all-projects').getByRole('button',{name:'가상 프로젝트',exact:true}).click();
   const folder=page.getByTestId('folder-card-section');await folder.scrollIntoViewIfNeeded();const inline=folder.locator('.v3-card-board');
   const folderMouse=await pan(page,inline);expect(folderMouse.after).toBeGreaterThan(40);
   await inline.evaluate(el=>el.scrollLeft=0);const folderTouch=await swipe(inline);await capture(page,'folder-1210');
@@ -85,7 +85,7 @@ test('wide board without overflow never claims pointer browsing',async({page})=>
 
 for (const [width,scope] of [[390,'main'],[1440,'main'],[1210,'folder']] as const) test(`expanded detail ${scope} ${width} owns the top layer and Escape returns to the same board`,async({page})=>{
   await page.setViewportSize({width,height:width===390?844:1000});const s=await fixture(page);
-  if(scope==='folder')await page.getByTestId('v3-all-projects').getByRole('button',{name:'소울스트림',exact:true}).click();
+  if(scope==='folder')await page.getByTestId('v3-all-projects').getByRole('button',{name:'가상 프로젝트',exact:true}).click();
   await page.getByRole('button',{name:'보드 확대',exact:true}).click();
   const expanded=page.getByRole('dialog',{name:scope==='folder'?'현재 폴더 카드 보드':'전체 카드 보드'}),board=expanded.locator('.v3-card-board');
   await board.evaluate(el=>el.scrollLeft=150);

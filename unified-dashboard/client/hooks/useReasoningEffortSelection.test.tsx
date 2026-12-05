@@ -40,7 +40,7 @@ afterEach(() => {
 
 /** Renders the hook inside a real component so effects actually run. */
 function Harness({ initialEffort }: { initialEffort?: string | null }) {
-  const [presetKey, setPresetKey] = useState<string | null>("nodeA::claude-opus");
+  const [presetKey, setPresetKey] = useState<string | null>("nodeA::claude-sigma");
   const [preset, setPreset] = useState<EffortPreset | null>(null);
   const effort = useReasoningEffortSelection({
     presetKey,
@@ -65,14 +65,14 @@ function Harness({ initialEffort }: { initialEffort?: string | null }) {
     createElement("button", {
       "data-testid": "to-astra",
       onClick: () => {
-        setPresetKey("nodeA::codex-6-astra");
+        setPresetKey("nodeA::codex-6-kilo");
         setPreset(ASTRA);
       },
     }),
     createElement("button", {
       "data-testid": "same-preset-other-node",
       onClick: () => {
-        setPresetKey("nodeB::claude-opus");
+        setPresetKey("nodeB::claude-sigma");
         setPreset(OPUS_ON_OTHER_NODE);
       },
     }),
@@ -140,7 +140,7 @@ describe("useReasoningEffortSelection", () => {
 
     click("to-astra");
     await settle();
-    // Astra also advertises `low`, so "still supported" is not the trigger —
+    // Kilo also advertises `low`, so "still supported" is not the trigger —
     // a different preset simply owns a different default.
     expect(text("effective")).toBe("medium");
     expect(text("submit")).toBe("");

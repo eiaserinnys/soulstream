@@ -1,4 +1,4 @@
-// 카드 #1735 화면 검수 반려(세라피엘 1차) 재현·판정.
+// 카드 #1735 화면 검수 반려(소나기별 1차) 재현·판정.
 // - 390 /dialogues?sample=session-sheet|v3-sheet 와 1440·390 폴더 완료 알림에서
 //   틀과 .glass, 테두리 빛의 네 모서리 계산 곡률이 같은지 단언한다.
 // - 1440 폴더 화면에서 세션 카드와 하위 폴더 행 왼쪽 위 모서리를 WebGL 켬/끔으로 찍어
@@ -75,7 +75,7 @@ async function mountAlertSample(page: Page) {
 }
 
 async function openFolderView(page: Page) {
-  // /v3 CardHome → 전체 프로젝트의 소울스트림(folder-amber) 행 → 폴더 화면.
+  // /v3 CardHome → 전체 프로젝트의 가상 프로젝트(folder-amber) 행 → 폴더 화면.
   // 루트(/) 첫 화면은 카탈로그 로딩이 느린 날 폴더 목록이 비어 진입하지 못하므로
   // 다른 v3 시각 QA와 같은 /v3 진입을 쓴다. 공유 호스트 부하로 첫 카탈로그 요청이
   // 끊기면 다시 열어 본다.

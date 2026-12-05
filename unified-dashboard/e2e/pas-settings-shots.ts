@@ -13,18 +13,18 @@ export function shotsDir(fallback: string): string {
   return output;
 }
 
-export const shotNodes = ["eiaserinnys", "eias-linegames-wsl", "silent-manari-ts"] as const;
+export const shotNodes = ["node-m", "node-k-wsl", "node-n-ts"] as const;
 export const longModelLabel = "OpenCode - DeepSeek V4.1 Flash Free";
-export const longSessionName = "영구 에이전트 관제와 야간 회고를 함께 맡는 서소영 세션 (eias-linegames-wsl 이관 시험)";
+export const longSessionName = "영구 에이전트 관제와 야간 회고를 함께 맡는 새마음 세션 (node-k-wsl 이관 시험)";
 
 const preset = (id: string, label: string, supported_efforts: string[], default_effort?: string) => ({
   id, label, backend: "sample", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
   supported_efforts, ...(default_effort ? { default_effort } : {}),
 });
 export const shotPresets = [
-  preset("claude-opus", "Claude - Opus", ["low", "medium", "high", "xhigh", "max"], "xhigh"),
-  preset("codex-6.2-sol", "Codex - 6.2 Sol", ["low", "medium", "high", "xhigh", "max", "ultra"], "high"),
-  preset("gemini-4-neon", "Gemini - 4 Neon", ["low", "medium", "high", "xhigh"], "high"),
+  preset("claude-sigma", "Claude - Opus", ["low", "medium", "high", "xhigh", "max"], "xhigh"),
+  preset("codex-6.2-quebec", "Codex - 6.2 Quebec", ["low", "medium", "high", "xhigh", "max", "ultra"], "high"),
+  preset("gemini-4-papa", "Gemini - 4 Papa", ["low", "medium", "high", "xhigh"], "high"),
   preset("opencode-flash-free", longModelLabel, []),
 ];
 
@@ -47,13 +47,13 @@ export async function routeShotSessions(page: Page, options: {
   effort?: string | null;
   profileNodes?: readonly string[];
 } = {}) {
-  const { displayName = "서소영", modelPreset = "claude-opus", effort = "xhigh", profileNodes = shotNodes } = options;
+  const { displayName = "새마음", modelPreset = "claude-sigma", effort = "xhigh", profileNodes = shotNodes } = options;
   const settings = {
     default_model: { model_preset: modelPreset, reasoning_effort: effort }, fallback_models: [], show_generation_separator: true,
     show_character: true, animate_character: true, show_jev_candidates: true, show_work_details: false, turn_usage_mode: "collapsed", show_turn_usage: true,
   };
   const session = {
-    session_id: "pas-1", display_name: displayName, node_id: shotNodes[0], folder_id: "folder-amber", agent_id: "seosoyoung", agent_name: "서소영",
+    session_id: "pas-1", display_name: displayName, node_id: shotNodes[0], folder_id: "folder-amber", agent_id: "agent-s", agent_name: "새마음",
     persistent: true, settings, runtime: { current_model: { model_preset: modelPreset, reasoning_effort: effort, model: "claude-opus-5-5" }, pending: null },
   };
   await page.route("**/api/nodes/stream", route => route.fulfill({
@@ -64,12 +64,12 @@ export async function routeShotSessions(page: Page, options: {
   }));
   await page.route("**/api/nodes/*/agents", route => {
     const nodeId = new URL(route.request().url()).pathname.split("/")[3]!;
-    return route.fulfill({ json: { agents: profileNodes.includes(nodeId) ? [{ id: "seosoyoung", name: "서소영", backend: "claude" }] : [] } });
+    return route.fulfill({ json: { agents: profileNodes.includes(nodeId) ? [{ id: "agent-s", name: "새마음", backend: "claude" }] : [] } });
   });
   await page.route("**/api/persistent-sessions/pas-1/instructions", route => route.fulfill({ json: { instructions: [] } }));
   await page.route("**/api/persistent-sessions", route => route.fulfill({ json: {
     sessions: [session], total: 1,
-    create_defaults: { node_id: shotNodes[0], preferred_agent_id: "seosoyoung", settings, initial_instruction: "검수용 영구 세션", unavailable_reason: null },
+    create_defaults: { node_id: shotNodes[0], preferred_agent_id: "agent-s", settings, initial_instruction: "검수용 영구 세션", unavailable_reason: null },
   } }));
   await page.route("**/api/persistent-sessions/pas-1", route => route.fulfill({ json: { session } }));
 }

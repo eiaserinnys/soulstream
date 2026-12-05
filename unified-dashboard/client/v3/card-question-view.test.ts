@@ -23,7 +23,7 @@ const question: CardQuestion = {
 };
 
 const comment = (id: string, createdAt: string, authorKind: "user" | "agent", body: string, questionId?: string): CardComment => ({
-  id, cardId: "card-1", authorKind, authorId: authorKind === "user" ? "sample" : "roselin",
+  id, cardId: "card-1", authorKind, authorId: authorKind === "user" ? "sample" : "agent-q",
   sessionId: null, kind: "comment", body, createdAt, ...(questionId === undefined ? {} : { questionId }),
 });
 

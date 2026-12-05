@@ -27,7 +27,7 @@ it.each(["todo","doing","reported","changed","fix","confirmed","dropped"] as con
  expect(html.includes("캡처 없음")).toBe(display==="reported"||display==="changed");
 });
 it("keeps the notes heading without repeating its tab count",()=>{
- const html=renderToStaticMarkup(<CardNotes brief="요약" notes={[{id:"n",cardId:"c",authorKind:"agent",authorId:"roselin",sessionId:null,kind:"note",body:"노트",createdAt:"2026-10-05"}]}/>);
+ const html=renderToStaticMarkup(<CardNotes brief="요약" notes={[{id:"n",cardId:"c",authorKind:"agent",authorId:"agent-q",sessionId:null,kind:"note",body:"노트",createdAt:"2026-10-05"}]}/>);
  const node=document.createElement("div");node.innerHTML=html;
  expect(node.querySelector(".v3-detail-section-head")?.textContent).toBe("노트");
 });
@@ -110,7 +110,7 @@ it("puts the image description below the opened image",async()=>{
  expect(document.querySelector('[role="dialog"] figcaption')?.textContent).toBe("확인 캡션");
 });
 it("frames the handoff and each note separately from the section titles",()=>{
- const html=renderToStaticMarkup(<CardNotes brief="인계 본문" notes={[{id:"n",cardId:"c",authorKind:"agent",authorId:"roselin",sessionId:null,kind:"note",body:"노트 본문",createdAt:"2026-10-05"}]}/>);
+ const html=renderToStaticMarkup(<CardNotes brief="인계 본문" notes={[{id:"n",cardId:"c",authorKind:"agent",authorId:"agent-q",sessionId:null,kind:"note",body:"노트 본문",createdAt:"2026-10-05"}]}/>);
  expect(html).toContain('class="v3-card-note-frame"');
  expect(html).toContain('class="v3-card-note-row v3-card-note-frame"');
 });

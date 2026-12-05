@@ -63,7 +63,7 @@ describe("useInternalLinkClick", () => {
     const onParentClick = vi.fn();
     const link = <TestLink href={options.href} onParentClick={onParentClick} />;
     await act(async () => root!.render(options.withProvider
-      ? <InternalLinkProvider internalOrigins={["https://soulstream.eiaserinnys.me"]} openTarget={options.openTarget ?? vi.fn()}>
+      ? <InternalLinkProvider internalOrigins={["https://soulstream.op.example"]} openTarget={options.openTarget ?? vi.fn()}>
           {link}
         </InternalLinkProvider>
       : link));
@@ -77,7 +77,7 @@ describe("useInternalLinkClick", () => {
   }
 
   it.each([
-    ["session", "https://soulstream.eiaserinnys.me/?session=session-1&event=7", { kind: "session", sessionId: "session-1", eventId: "7" }],
+    ["session", "https://soulstream.op.example/?session=session-1&event=7", { kind: "session", sessionId: "session-1", eventId: "7" }],
     ["card", "/?card=card-1", { kind: "card", cardId: "card-1" }],
     ["document", "/api/markdown-documents/doc-1", { kind: "document", documentId: "doc-1" }],
     ["folder", "/?folder=folder-1", { kind: "folder", folderId: "folder-1" }],
@@ -98,7 +98,7 @@ describe("useInternalLinkClick", () => {
   });
 
   it.each([
-    ["provider missing", "https://soulstream.eiaserinnys.me/?card=card-1", false, {}],
+    ["provider missing", "https://soulstream.op.example/?card=card-1", false, {}],
     ["external address", "https://example.com/?card=card-1", true, {}],
     ["unclassified route", "/api/custom-views/view-1", true, {}],
     ["non-image attachment", "/api/attachments/files?nodeId=node-1&path=%2Freport.pdf", true, {}],

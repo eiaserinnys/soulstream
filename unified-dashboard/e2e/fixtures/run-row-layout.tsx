@@ -8,7 +8,7 @@ function ManagedFolderFixture() {
   const [starred, setStarred] = useState(false);
   return <PlannerFolderCardView
     task={reviewFolder("카드 밀도와 계층 최종 QA · 좁은 행의 정보와 액션을 확인하는 긴 제목", "components-managed-long")}
-    sessions={[reviewSession]} nodeConnectivity={{ready:true,connectedNodeIds:new Set(["eiaserinnys"])}}
+    sessions={[reviewSession]} nodeConnectivity={{ready:true,connectedNodeIds:new Set(["node-m"])}}
     isInToday={false} folderStar={{starred,pending:false,error:null,toggle:async()=>setStarred(value=>!value)}}
     onOpen={()=>undefined} onComplete={async()=>undefined} onToggleToday={async()=>undefined}
     onMoveToParent={()=>undefined} onRename={()=>undefined}/>

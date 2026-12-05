@@ -1,9 +1,9 @@
 import type { AccessLink, AccessLinkIssue } from '../lib/access-links-api';
 
-const names = ['✨ 서소영 관제', '🌿 로젤린 작업', '🔍 조사 세션', '📝 글쓰기', '🎨 디자인 검수', '🧭 프로젝트 안내', '📚 자료 정리', '🤖 긴 이름을 가진 영구 에이전트 세션'];
+const names = ['✨ 새마음 관제', '🌿 라온빈 작업', '🔍 조사 세션', '📝 글쓰기', '🎨 디자인 검수', '🧭 프로젝트 안내', '📚 자료 정리', '🤖 긴 이름을 가진 영구 에이전트 세션'];
 export const accessLinkSessions = names.map((display_name, index) => ({
   session_id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
-  display_name, agent_name: '로젤린',
+  display_name, agent_name: '라온빈',
 }));
 export function createAccessLinksFixture() {
   const now = Date.now();

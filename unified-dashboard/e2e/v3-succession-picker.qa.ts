@@ -231,7 +231,7 @@ async function verifyTheme(browser: Browser, theme: "dark" | "light") {
     await modal.getByRole("button", { name: "추가 참고 자료", exact: true }).filter({ hasText: "atom에서 추가" }).click();
     await page.getByRole("button", { name: "QA atom 컨텍스트", exact: true }).click();
     await modal.getByRole("button", { name: "자료 추가", exact: true }).click();
-    await expectTriggerText(page.getByRole("combobox", { name: "에이전트 선택" }), "로젤린");
+    await expectTriggerText(page.getByRole("combobox", { name: "에이전트 선택" }), "라온빈");
     await installMutationCounters(page);
     const agentRequestsBeforeObservation = agentRequests.length;
     const sessionRequestsBeforeObservation = sessionListRequests;

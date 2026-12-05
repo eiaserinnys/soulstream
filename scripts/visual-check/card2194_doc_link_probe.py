@@ -20,11 +20,11 @@ from settings_toolbar_fakes import SESSION_ID
 
 THEMES = ["light", "dark"]
 CARD_SESSION = "desk-session-2120"
-SCRIPT = "/home/eias/workspace/.local/artifacts/c2189-chatgpt-memory-shorts/script_v3.md"
+SCRIPT = "/home/user/workspace/.local/artifacts/c2189-chatgpt-memory-shorts/script_v3.md"
 LONG_NAME = "대본_v3_메모리_끄기_반박_선제_대응과_본명_추출_장면_최종본_낭독_검사_반영_세_번째_회차.md"
-LONG = f"/home/eias/haniel-root/workspace/.local/artifacts/c2189-chatgpt-memory-shorts-final-review-round-3/{LONG_NAME}"
+LONG = f"/home/user/service-root/workspace/.local/artifacts/c2189-chatgpt-memory-shorts-final-review-round-3/{LONG_NAME}"
 RELATIVE = "docs/review/memory-shorts-checklist.md"
-FILES_LINK = "/api/attachments/files?nodeId=eiaserinnys&path=%2Fhome%2Feias%2Fincoming%2Fnotes.md"
+FILES_LINK = "/api/attachments/files?nodeId=node-m&path=%2Fhome%2Fuser%2Fincoming%2Fnotes.md"
 DOCUMENT = """# 대본 v3
 
 48.7초(310음절) 타이트 대본입니다.
@@ -41,7 +41,7 @@ DOCUMENT = """# 대본 v3
 | 첨부 이력서 본명 추출 | 12.4초 | 린트 0건 |
 | 속마음 기록 97% | 9.1초 | 낭독 검사 중 |
 
-`/home/eias/workspace/.local/artifacts/c2189-chatgpt-memory-shorts/script_v3.md`
+`/home/user/workspace/.local/artifacts/c2189-chatgpt-memory-shorts/script_v3.md`
 """ + "".join(f"\n## {index}. 장면\n\n메모리를 끄면 되잖아라는 반박을 먼저 꺼내고, 원문 대조 결과를 이어서 읽습니다.\n" for index in range(3, 14))
 PROGRESS = (f"두 시청자 세션의 비판을 받아들여 [script_v3.md](file://{SCRIPT})로 대본을 전면 개편했습니다.\n\n"
             f"[{LONG_NAME}](file://{quote(LONG)}) 와 [점검표]({RELATIVE}#L12)도 함께 남겼습니다. "
@@ -170,7 +170,7 @@ def chat_other_links(page, ctx):
     expect(outside).to_have_attribute("target", "_blank")
     expected = [("긴 이름 대본", f"/api/sessions/{SESSION_ID}/workspace/file", LONG),
                 ("점검표", f"/api/sessions/{SESSION_ID}/workspace/file", RELATIVE),
-                ("첨부 메모", "/api/attachments/files", "/home/eias/incoming/notes.md")]
+                ("첨부 메모", "/api/attachments/files", "/home/user/incoming/notes.md")]
     for index, (name, route_path, path) in enumerate(expected):
         files.requests.clear()
         link = body.get_by_role("link", name=name)

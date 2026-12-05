@@ -57,7 +57,7 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
   const [sampleDetails,setSampleDetails]=useState<Record<string,CardDetail>>({});
   const assignmentCard=assignmentScenario==='assigned'||assignmentScenario==='live'
     ?{assigneeKind:'session' as const,assigneeSessionId:reviewSession.agentSessionId,nodeId:'sample-node',assigneeAgentId:null,modelPreset:'sample-sol'}
-    :{assigneeKind:assignmentScenario==='agent'?'agent' as const:null,assigneeSessionId:null,nodeId:assignmentScenario==='partial'?'sample-node':null,assigneeAgentId:assignmentScenario==='agent'?'roselin':null,modelPreset:null};
+    :{assigneeKind:assignmentScenario==='agent'?'agent' as const:null,assigneeSessionId:null,nodeId:assignmentScenario==='partial'?'sample-node':null,assigneeAgentId:assignmentScenario==='agent'?'agent-q':null,modelPreset:null};
   const [includeCompleted,onChange]=useState(false);
   const [statuses,setStatuses]=useState<Record<string,CardStatus>>({});
   const [startExample,setStartExample]=useState<'normal'|'todo'|'queued'|'pending'>('normal');

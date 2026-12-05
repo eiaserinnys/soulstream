@@ -17,15 +17,15 @@ describe("RichSessionRow model label", () => {
     expect([...line.querySelectorAll("span")].map((span) => span.textContent)).toEqual([
       "키키",
       "Claude - Opus",
-      "eias-linegames",
+      "node-k",
     ]);
   });
 
   it("falls back to a human-readable backend and omits an empty separator", () => {
     expect([...renderAgentLine(session({ backend: "codex" })).querySelectorAll("span")]
-      .map((span) => span.textContent)).toEqual(["키키", "Codex", "eias-linegames"]);
+      .map((span) => span.textContent)).toEqual(["키키", "Codex", "node-k"]);
     expect([...renderAgentLine(session({ backend: undefined })).querySelectorAll("span")]
-      .map((span) => span.textContent)).toEqual(["키키", "eias-linegames"]);
+      .map((span) => span.textContent)).toEqual(["키키", "node-k"]);
   });
 });
 
@@ -89,7 +89,7 @@ function session(overrides: Partial<SessionSummary>): SessionSummary {
     eventCount: 1,
     agentId: "keke",
     agentName: "키키",
-    nodeId: "eias-linegames",
+    nodeId: "node-k",
     createdAt: "2026-08-04T00:00:00.000Z",
     ...overrides,
   };

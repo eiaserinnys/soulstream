@@ -809,10 +809,10 @@ describe("dashboard-store", () => {
 
     it("should include nodeId when provided", () => {
       const qc = makeTestQueryClient();
-      useDashboardStore.getState().addOptimisticSession(qc, "sess-node", "hi", null, "silent-manari");
+      useDashboardStore.getState().addOptimisticSession(qc, "sess-node", "hi", null, "node-n");
 
       expect(useDashboardStore.getState().activeSessionSummary?.agentSessionId).toBe("sess-node");
-      expect(useDashboardStore.getState().activeSessionSummary?.nodeId).toBe("silent-manari");
+      expect(useDashboardStore.getState().activeSessionSummary?.nodeId).toBe("node-n");
     });
 
     it("should include agent backend when provided", () => {

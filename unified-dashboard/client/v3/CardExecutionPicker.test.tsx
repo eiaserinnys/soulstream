@@ -9,7 +9,7 @@ import { CardExecutionPickerView, useCardExecutionPicker } from "./CardExecution
 const preset = (id: string, label: string, backend: string, extra: Record<string, unknown> = {}) =>
   ({ id, label, backend, available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, ...extra });
 const agents = [
-  { id: "roselin", name: "로젤린", backend: "claude", default_preset: "opus" },
+  { id: "agent-q", name: "라온빈", backend: "claude", default_preset: "opus" },
   { id: "codex-default", name: "Codex Default", backend: "codex", default_preset: "" },
   { id: "plain", name: "백엔드 없음", default_preset: "" },
 ];
@@ -17,7 +17,7 @@ const catalogs: Record<string, unknown[]> = {
   "main-node": [
     preset("opus", "Opus", "claude"),
     preset("gpt-5", "GPT 5", "codex"),
-    preset("sol", "Sol", "codex", { reason: "quota_exhausted", reason_label: "7일 사용량 제한", resets_at: new Date(2030, 10, 28, 3, 20).toISOString() }),
+    preset("sol", "Quebec", "codex", { reason: "quota_exhausted", reason_label: "7일 사용량 제한", resets_at: new Date(2030, 10, 28, 3, 20).toISOString() }),
     preset("flash", "Flash", "antigravity"),
   ],
   "bare-node": [
@@ -66,13 +66,13 @@ const confirm = () => [...container.querySelectorAll<HTMLButtonElement>(".v3-car
 const modelNames = () => [...section("모델").querySelectorAll("button")].map(button => button.querySelector(".v3-card-execution-name")?.textContent ?? button.textContent);
 
 it("한도를 다 쓴 모델에 사유와 해제 시각을 붙이고 선택은 막지 않는다", async () => {
-  await mount({ agentId: "roselin", nodeId: "main-node", modelPreset: "opus" });
+  await mount({ agentId: "agent-q", nodeId: "main-node", modelPreset: "opus" });
 
-  const sol = [...section("모델").querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.includes("Sol"))!;
-  expect(sol.querySelector(".v3-card-execution-name")?.textContent).toBe("Sol");
+  const sol = [...section("모델").querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.includes("Quebec"))!;
+  expect(sol.querySelector(".v3-card-execution-name")?.textContent).toBe("Quebec");
   expect(sol.querySelector(".v3-card-execution-reason")?.textContent).toBe("7일 사용량 제한 · 11. 28. 03:20 해제");
   expect(sol.disabled).toBe(false);
-  await press("모델", "Sol");
+  await press("모델", "Quebec");
   expect(sol.getAttribute("aria-pressed")).toBe("true");
   expect(confirm().disabled).toBe(false);
 });
@@ -86,7 +86,7 @@ it("모델을 고르기 전에는 확인 단추가 꺼지고 사용할 수 있�
 });
 
 it("노드를 바꾸면 모델이 비워져 확인이 다시 꺼진다", async () => {
-  await mount({ agentId: "roselin", nodeId: "main-node", modelPreset: "opus" });
+  await mount({ agentId: "agent-q", nodeId: "main-node", modelPreset: "opus" });
   expect(confirm().disabled).toBe(false);
 
   await press("노드", "bare-node");
@@ -94,7 +94,7 @@ it("노드를 바꾸면 모델이 비워져 확인이 다시 꺼진다", async (
 });
 
 it("고른 노드에 쓸 수 있는 모델이 없으면 안내 문구를 보인다", async () => {
-  await mount({ agentId: "roselin", nodeId: "bare-node", modelPreset: "" });
+  await mount({ agentId: "agent-q", nodeId: "bare-node", modelPreset: "" });
 
   const guide = [...section("모델").querySelectorAll("p")].map(node => node.textContent);
   expect(guide).toEqual(["쓸 수 있는 모델이 없습니다. 설정의 「코딩 에이전트 연결」에서 이 노드의 로그인을 확인하세요."]);
@@ -102,19 +102,19 @@ it("고른 노드에 쓸 수 있는 모델이 없으면 안내 문구를 보인�
 });
 
 it("쓸 수 있는 모델이 하나라도 있으면 안내 문구를 보이지 않는다", async () => {
-  await mount({ agentId: "roselin", nodeId: "main-node", modelPreset: "opus" });
+  await mount({ agentId: "agent-q", nodeId: "main-node", modelPreset: "opus" });
   expect(section("모델").querySelector("p")).toBeNull();
 });
 
 it("고른 에이전트의 backend 모델을 앞에 두고 나머지는 카탈로그 순서로 둔다", async () => {
   await mount({ agentId: "codex-default", nodeId: "main-node", modelPreset: "" });
-  expect(modelNames()).toEqual(["GPT 5", "Sol", "Opus", "Flash"]);
+  expect(modelNames()).toEqual(["GPT 5", "Quebec", "Opus", "Flash"]);
 
-  await press("에이전트", "로젤린");
-  expect(modelNames()).toEqual(["Opus", "GPT 5", "Sol", "Flash"]);
+  await press("에이전트", "라온빈");
+  expect(modelNames()).toEqual(["Opus", "GPT 5", "Quebec", "Flash"]);
 });
 
 it("에이전트에 backend가 없으면 카탈로그 순서를 그대로 둔다", async () => {
   await mount({ agentId: "plain", nodeId: "main-node", modelPreset: "" });
-  expect(modelNames()).toEqual(["Opus", "GPT 5", "Sol", "Flash"]);
+  expect(modelNames()).toEqual(["Opus", "GPT 5", "Quebec", "Flash"]);
 });

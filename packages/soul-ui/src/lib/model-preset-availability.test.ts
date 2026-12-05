@@ -16,10 +16,10 @@ const SERVER_CASES: [Partial<Reason>, string][] = [
   [{ reason: "limit_rejected", reason_window: "seven_day", quota_label: null }, "7일 한도 거부 중"],
   [{ reason: "limit_rejected", reason_window: null, quota_label: null }, "한도 거부 중"],
   [{ reason: "quota_exhausted", reason_window: "five_hour", quota_label: "5시간" }, "5시간 사용량 제한"],
-  [{ reason: "quota_exhausted", reason_window: "seven_day", quota_label: "Fable" }, "7일 (Fable) 사용량 제한"],
-  [{ reason: "quota_exhausted", reason_window: "seven_day", quota_label: "7일 (Fable)" }, "7일 (Fable) 사용량 제한"],
+  [{ reason: "quota_exhausted", reason_window: "seven_day", quota_label: "Mike" }, "7일 (Mike) 사용량 제한"],
+  [{ reason: "quota_exhausted", reason_window: "seven_day", quota_label: "7일 (Mike)" }, "7일 (Mike) 사용량 제한"],
   [{ reason: "quota_exhausted", reason_window: null, quota_label: "월간 추가 사용량" }, "월간 추가 사용량 사용량 제한"],
-  [{ reason: "quota_exhausted", reason_window: null, quota_label: "Fable" }, "Fable 사용량 제한"],
+  [{ reason: "quota_exhausted", reason_window: null, quota_label: "Mike" }, "Mike 사용량 제한"],
 ];
 
 it.each(SERVER_CASES)("한국어 글은 서버 사유 이름표와 같다 (%j)", (value, label) => {
@@ -41,8 +41,8 @@ it.each([
 
 it("창이 있는 영어 사유는 창과 한도 이름을 담는다", () => {
   expect(modelPresetReasonLabel(preset({ reason: "limit_rejected", reason_window: "five_hour" }), en, "en")).toMatch(/5-hour/);
-  expect(modelPresetReasonLabel(preset({ reason: "quota_exhausted", reason_window: "seven_day", quota_label: "Fable" }), en, "en"))
-    .toMatch(/7-day.*Fable/);
+  expect(modelPresetReasonLabel(preset({ reason: "quota_exhausted", reason_window: "seven_day", quota_label: "Mike" }), en, "en"))
+    .toMatch(/7-day.*Mike/);
 });
 
 it("새 필드가 없는 옛 응답은 창 없는 일반 사유다", () => {
@@ -62,8 +62,8 @@ it("해제 시각 서식을 주면 사유 뒤에 붙인다", () => {
 });
 
 const SERVER_LABELS: [Partial<Reason>, string][] = [
-  [{ reason: "quota_exhausted" }, "7일 (Fable) 사용량 제한"],
-  [{ reason: "quota_exhausted", reason_window: "seven_day", quota_label: "Fable" }, "7일 (Fable) 사용량 제한"],
+  [{ reason: "quota_exhausted" }, "7일 (Mike) 사용량 제한"],
+  [{ reason: "quota_exhausted", reason_window: "seven_day", quota_label: "Mike" }, "7일 (Mike) 사용량 제한"],
   [{ reason: "quota_exhausted", reason_window: "seven_day", quota_label: "리뷰" }, "7일 (리뷰) 사용량 제한"],
   [{ reason: "quota_exhausted", reason_window: "seven_day", quota_label: null }, "7일 (7d) 사용량 제한"],
   [{ reason: "limit_rejected" }, "5시간 한도 거부 중"],
@@ -83,6 +83,6 @@ it("서버 사유 글 뒤에도 해제 시각이 붙고 영어 화면은 코드�
 
 it("서버의 한국어 기본값은 한도 이름이 아니고 공급자 이름은 이름이다", () => {
   expect(providerQuotaName("7일")).toBeNull();
-  expect(providerQuotaName("Fable")).toBe("Fable");
+  expect(providerQuotaName("Mike")).toBe("Mike");
   expect(providerQuotaName(null)).toBeNull();
 });

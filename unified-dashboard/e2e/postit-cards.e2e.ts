@@ -149,8 +149,8 @@ for(const width of [390,1440,1920]) test(`main and folder at ${width}`,async({pa
       await page.keyboard.press("Escape");await expect(statusPopup).toHaveCount(0);
     }
   }
-  if(width<760){await page.getByTestId("v3-mobile-tab-projects").click();await page.getByTestId("v3-mobile-project-list").getByRole("button",{name:"소울스트림",exact:true}).click();}
-  else await page.getByTestId("v3-all-projects").getByRole("button",{name:"소울스트림",exact:true}).click();
+  if(width<760){await page.getByTestId("v3-mobile-tab-projects").click();await page.getByTestId("v3-mobile-project-list").getByRole("button",{name:"가상 프로젝트",exact:true}).click();}
+  else await page.getByTestId("v3-all-projects").getByRole("button",{name:"가상 프로젝트",exact:true}).click();
   const folder=page.getByTestId("folder-card-section");await expect(folder).toBeVisible();await folder.scrollIntoViewIfNeeded();
   if(folderOnly)expect(state.mutations).toHaveLength(0);
   await capture(page,`folder-${width}`);

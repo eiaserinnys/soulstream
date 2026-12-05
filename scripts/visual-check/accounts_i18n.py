@@ -18,7 +18,7 @@ from settings_toolbar_fakes import flow, open_settings, provider, quota, soon
 DETAIL = ".config-detail"
 DICT = ROOT / "packages/i18n/src/locales"
 EMAIL = "engineering-team-account@example.test"
-GIT_PATH = "/api/nodes/eiaserinnys/git"
+GIT_PATH = "/api/nodes/node-m/git"
 IDENTITY = {"name": "Example Engineering", "email": "engineering@example.test"}
 REPO = "internal-dashboard-and-release-automation"
 GIT = {

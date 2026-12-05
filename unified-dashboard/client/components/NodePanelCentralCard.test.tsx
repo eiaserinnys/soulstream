@@ -43,7 +43,7 @@ function account(id: string, priority: number): ClaudeAccount {
     usage: {
       five_hour: { used_percent: 10, resets_at: reset },
       seven_day: { used_percent: 20, resets_at: reset },
-      scoped: [{ key: "fable", label: "Fable", used_percent: 30, resets_at: reset }],
+      scoped: [{ key: "mike", label: "Mike", used_percent: 30, resets_at: reset }],
     },
     observed_at: null,
     blocked: null,

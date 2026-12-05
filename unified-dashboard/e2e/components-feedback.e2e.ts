@@ -111,8 +111,8 @@ for (const width of [1440, 390]) {
 
     const controls = page.getByTestId("components-review-controls");
     await controls.getByRole("combobox", { name: "에이전트 선택", exact: true }).click();
-    await page.getByRole("option", { name: "서소영", exact: true }).click();
-    await expect(controls.getByRole("combobox", { name: "에이전트 선택", exact: true })).toContainText("서소영");
+    await page.getByRole("option", { name: "새마음", exact: true }).click();
+    await expect(controls.getByRole("combobox", { name: "에이전트 선택", exact: true })).toContainText("새마음");
     await expect(controls.getByLabel("기본 실행 에이전트")).toBeDisabled();
     await controls.getByRole("combobox", { name: "모델 선택" }).click();
     await expect(page.getByRole("option", { name: /사용 불가 샘플/ })).toHaveAttribute("aria-disabled", "true");
@@ -235,7 +235,7 @@ for (const width of [1440, 1024]) {
       expect.soft(row.linkY).toBeLessThanOrEqual(row.iconY);
       expect.soft(row.linkY + row.linkHeight).toBeGreaterThan(row.iconY);
       expect.soft(row.linkRight).toBeCloseTo(row.rowRight, 0);
-      if (row.name === "소울스트림") expect.soft(row.labelClientWidth).toBeGreaterThanOrEqual(row.labelScrollWidth);
+      if (row.name === "가상 프로젝트") expect.soft(row.labelClientWidth).toBeGreaterThanOrEqual(row.labelScrollWidth);
     }
   });
 }

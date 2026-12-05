@@ -14,20 +14,20 @@ const hoursAgo = (hours: number) => new Date(railNow.getTime() - hours * 3_600_0
 const LONG_TITLE = "카드 상세 왼쪽에 놓는 목록 행이 긴 제목을 한 줄 말줄임으로 끊는지 확인하는 카드";
 
 function agent(nodeId: string): CardRow["assigneeAgent"] {
-  return { agentId: "roselin", nodeId, agentName: "로젤린", portraitUrl: "/icon-192.png", modelPreset: "qa-standard", modelLabel: "검수 표준 모델" };
+  return { agentId: "agent-q", nodeId, agentName: "라온빈", portraitUrl: "/icon-192.png", modelPreset: "qa-standard", modelLabel: "검수 표준 모델" };
 }
 
 export function railCard(id: string, number: number, status: CardRow["status"], hours: number, patch: Partial<CardRow> = {}): CardRow {
   return { ...reviewCard, id, number, folderId: "rb-alpha", title: `목록 확인 카드 ${number}`, status, blockedKind: null, blockedDetail: null,
-    statusChangedAt: hoursAgo(hours), updatedAt: hoursAgo(hours), assigneeKind: "agent", assigneeAgentId: "roselin", assigneeSessionId: null,
-    assigneeAgent: agent("eiaserinnys"), nodeId: "eiaserinnys", modelPreset: "qa-standard", positionKey: String(number), queuePositionKey: null, snoozedUntil: null,
+    statusChangedAt: hoursAgo(hours), updatedAt: hoursAgo(hours), assigneeKind: "agent", assigneeAgentId: "agent-q", assigneeSessionId: null,
+    assigneeAgent: agent("node-m"), nodeId: "node-m", modelPreset: "qa-standard", positionKey: String(number), queuePositionKey: null, snoozedUntil: null,
     items: [], now: { text: `${number}번 카드의 지금 상황입니다`, turn: "agent", ask: null, updatedAt: hoursAgo(hours), sessionId: null }, ...patch };
 }
 
 export const railCards: CardRow[] = [
   railCard("rail-review", 401, "review", 1, { title: LONG_TITLE,
     now: { text: "결과를 보고했습니다", turn: "user", ask: "이 순서로 진행해도 될까요?", updatedAt: hoursAgo(1), sessionId: null } }),
-  railCard("rail-question", 402, "blocked", 2, { blockedKind: "question", assigneeAgent: agent("eias-linegames-wsl-long-node-name") }),
+  railCard("rail-question", 402, "blocked", 2, { blockedKind: "question", assigneeAgent: agent("node-k-wsl-long-node-name") }),
   railCard("rail-running", 403, "running", 1),
   railCard("rail-limit", 404, "blocked", 3, { blockedKind: "limit" }),
   railCard("rail-queued", 405, "queued", 4),
@@ -61,8 +61,8 @@ export async function installPasRail(page: Page, theme: "light" | "dark", viewpo
   await page.route("**/api/sessions/*/timeline?*", route => route.fulfill({ json: { messages: [], next_cursor: null } }));
   await page.route("**/api/user/preferences", route => route.fulfill({ json: { preferences: { appearance: theme }, hasBackground: false } }));
   const session = {
-    session_id: chatUiSession, display_name: "서소영 영구 세션", node_id: "eiaserinnys", folder_id: "rb-alpha",
-    agent_id: "seosoyoung-pas", agent_name: "서소영 (PAS)", persistent: true, persistent_report: reportReviewEntries, settings,
+    session_id: chatUiSession, display_name: "새마음 영구 세션", node_id: "node-m", folder_id: "rb-alpha",
+    agent_id: "agent-s-pas", agent_name: "새마음 (PAS)", persistent: true, persistent_report: reportReviewEntries, settings,
     runtime: { current_model: { model_preset: null, reasoning_effort: null, model: "codex" }, pending: null },
   };
   await page.route("**/api/persistent-sessions**", route => {

@@ -13,20 +13,20 @@ const preset = (id: string, label: string, backend: string, supported_efforts?: 
   ...(supported_efforts ? { supported_efforts } : {}),
 });
 const presets = [
-  preset("claude-haiku", "Claude - Haiku", "claude"),
-  preset("claude-sonnet", "Claude - Sonnet", "claude", ["low", "medium", "high", "xhigh", "max"]),
-  preset("claude-opus", "Claude - Opus", "claude", ["low", "medium", "high", "xhigh", "max"]),
-  preset("kimi-2", "Kimi - 2", "claude"),
-  preset("codex-5.6-luna", "Codex - 5.6 Luna", "codex", ["low", "medium", "high", "xhigh", "max"]),
-  preset("codex-5.6-terra", "Codex - 5.6 Terra", "codex", ["low", "medium", "high", "xhigh", "max", "ultra"]),
-  preset("gemini-4-hydrogen", "Gemini - 4 Hydrogen", "antigravity", ["low", "medium", "high", "xhigh"]),
-  preset("opencode-deepseek-v4.1-flash-free", "OpenCode - DeepSeek V4.1 Flash Free", "opencode"),
+  preset("claude-nova", "Claude - Haiku", "claude"),
+  preset("claude-tango", "Claude - Sonnet", "claude", ["low", "medium", "high", "xhigh", "max"]),
+  preset("claude-sigma", "Claude - Opus", "claude", ["low", "medium", "high", "xhigh", "max"]),
+  preset("kimi-victor", "Kimi - 2", "claude"),
+  preset("codex-5.6-oscar", "Codex - 5.6 Oscar", "codex", ["low", "medium", "high", "xhigh", "max"]),
+  preset("codex-5.6-romeo", "Codex - 5.6 Romeo", "codex", ["low", "medium", "high", "xhigh", "max", "ultra"]),
+  preset("gemini-4-november", "Gemini - 4 November", "antigravity", ["low", "medium", "high", "xhigh"]),
+  preset("opencode-uniform-free", "OpenCode - DeepSeek V4.1 Flash Free", "opencode"),
 ];
-const selectable_preset_ids = ["claude-haiku", "claude-sonnet", "claude-opus", "codex-5.6-luna", "codex-5.6-terra", "gemini-4-hydrogen"];
+const selectable_preset_ids = ["claude-nova", "claude-tango", "claude-sigma", "codex-5.6-oscar", "codex-5.6-romeo", "gemini-4-november"];
 const OFF = { turn: { enabled: false, model_presets: [] as string[] }, session: { enabled: false, model_presets: [] as string[] } };
 const OPERATING = {
-  turn: { enabled: true, model_presets: ["claude-sonnet", "gemini-4-hydrogen", "codex-5.6-luna"] },
-  session: { enabled: true, model_presets: ["claude-sonnet", "codex-5.6-terra"] },
+  turn: { enabled: true, model_presets: ["claude-tango", "gemini-4-november", "codex-5.6-oscar"] },
+  session: { enabled: true, model_presets: ["claude-tango", "codex-5.6-romeo"] },
 };
 type Value = typeof OFF;
 
@@ -117,7 +117,7 @@ test("운영 기대값: 순서를 읽고, 바꾸고, 저장하고, 충돌과 서
     get: async () => ({ status: 200, json: payload(value, version) }),
     put: (next, expected) => {
       if (mode === "conflict") return { status: 409, json: { detail: { error: { message: "Summary settings changed; reload before saving" } } } };
-      if (mode === "invalid") return { status: 400, json: { detail: { error: { code: "SUMMARY_SETTINGS_INVALID", message: "턴 요약: 같은 모델을 두 번 넣을 수 없습니다 (claude-sonnet)." } } } };
+      if (mode === "invalid") return { status: 400, json: { detail: { error: { code: "SUMMARY_SETTINGS_INVALID", message: "턴 요약: 같은 모델을 두 번 넣을 수 없습니다 (claude-tango)." } } } };
       value = next; version = expected + 1;
       return { status: 200, json: payload(value, version) };
     },
@@ -125,10 +125,10 @@ test("운영 기대값: 순서를 읽고, 바꾸고, 저장하고, 충돌과 서
   const form = page.getByRole("form", { name: "요약" });
   await expect(form.getByRole("switch", { name: "턴 요약 사용" })).toHaveAttribute("aria-checked", "true");
   await expect(form.getByRole("combobox", { name: "턴 요약 1번째 모델" })).toContainText("Claude - Sonnet");
-  await expect(form.getByRole("combobox", { name: "턴 요약 2번째 모델" })).toContainText("Gemini - 4 Hydrogen");
-  await expect(form.getByRole("combobox", { name: "턴 요약 3번째 모델" })).toContainText("Codex - 5.6 Luna");
+  await expect(form.getByRole("combobox", { name: "턴 요약 2번째 모델" })).toContainText("Gemini - 4 November");
+  await expect(form.getByRole("combobox", { name: "턴 요약 3번째 모델" })).toContainText("Codex - 5.6 Oscar");
   await expect(form.getByRole("combobox", { name: "세션 요약 1번째 모델" })).toContainText("Claude - Sonnet");
-  await expect(form.getByRole("combobox", { name: "세션 요약 2번째 모델" })).toContainText("Codex - 5.6 Terra");
+  await expect(form.getByRole("combobox", { name: "세션 요약 2번째 모델" })).toContainText("Codex - 5.6 Romeo");
   await expect(form.locator("fieldset")).toHaveCount(5);
   await shot(page, "summary-settings-operating.png", true);
 
@@ -148,7 +148,7 @@ test("운영 기대값: 순서를 읽고, 바꾸고, 저장하고, 충돌과 서
   await form.getByRole("button", { name: "저장", exact: true }).click();
   await expect(form.getByRole("button", { name: "저장", exact: true })).toBeDisabled();
   await expect(form.getByRole("status")).toHaveText("저장했습니다.");
-  expect(value.turn.model_presets).toEqual(["claude-sonnet", "codex-5.6-luna", "gemini-4-hydrogen"]);
+  expect(value.turn.model_presets).toEqual(["claude-tango", "codex-5.6-oscar", "gemini-4-november"]);
   expect(value.session.enabled).toBe(false);
   expect(version).toBe(5);
 
@@ -161,7 +161,7 @@ test("운영 기대값: 순서를 읽고, 바꾸고, 저장하고, 충돌과 서
   mode = "invalid";
   await form.getByRole("switch", { name: "세션 요약 사용" }).click();
   await form.getByRole("button", { name: "저장", exact: true }).click();
-  await expect(form.getByRole("alert")).toContainText("턴 요약: 같은 모델을 두 번 넣을 수 없습니다 (claude-sonnet).");
+  await expect(form.getByRole("alert")).toContainText("턴 요약: 같은 모델을 두 번 넣을 수 없습니다 (claude-tango).");
   await shot(page, "summary-settings-rejected.png");
 
   mode = "conflict";
@@ -170,7 +170,7 @@ test("운영 기대값: 순서를 읽고, 바꾸고, 저장하고, 충돌과 서
   mode = "ok";
   await form.getByRole("button", { name: "다시 불러오기" }).click();
   await expect(form.getByRole("alert")).toHaveCount(0);
-  await expect(form.getByRole("combobox", { name: "턴 요약 2번째 모델" })).toContainText("Codex - 5.6 Luna");
+  await expect(form.getByRole("combobox", { name: "턴 요약 2번째 모델" })).toContainText("Codex - 5.6 Oscar");
 });
 
 test("좁은 폭과 폭 바꾸기에서도 틀 밖으로 넘치지 않고 입력이 남는다", async ({ page }) => {
@@ -200,14 +200,14 @@ test("화면 캡처: 요약 탭의 모델 순서 행", async ({ browser }) => {
     await page.route("**/api/persistent-sessions", route => route.fulfill({ json: { sessions: [], total: 0, create_defaults: { node_id: shotNodes[0] } } }));
     await page.route("**/api/admin/settings/summaries", route => route.fulfill({ json: {
       value: {
-        turn: { enabled: true, model_presets: ["gemini-4-neon", "codex-6.2-sol", "opencode-flash-free"] },
-        session: { enabled: true, model_presets: ["claude-opus"] },
+        turn: { enabled: true, model_presets: ["gemini-4-papa", "codex-6.2-quebec", "opencode-flash-free"] },
+        session: { enabled: true, model_presets: ["claude-sigma"] },
       },
       version: 4, source: "settings", updated_at: "2026-11-27T09:00:00.000Z", updated_by: "admin@example.com",
       selectable_preset_ids: shotPresets.map(preset => preset.id),
     } }));
     const dialog = await openSettings(page, "요약");
-    await expect(dialog.getByRole("combobox", { name: "턴 요약 1번째 모델" })).toContainText("Gemini - 4 Neon");
+    await expect(dialog.getByRole("combobox", { name: "턴 요약 1번째 모델" })).toContainText("Gemini - 4 Papa");
     await shootDialog(page, output, `summary-${width}-${theme}`, { full: true });
     await context.close();
   }
@@ -232,8 +232,8 @@ test("모델 순서 행은 기본 모델 탭과 같은 행 끝 아이콘 단추�
 
 const sceneSummary = {
   value: {
-    turn: { enabled: true, model_presets: ["gemini-4-neon", "codex-6.2-sol", "opencode-flash-free"] },
-    session: { enabled: true, model_presets: ["claude-opus"] },
+    turn: { enabled: true, model_presets: ["gemini-4-papa", "codex-6.2-quebec", "opencode-flash-free"] },
+    session: { enabled: true, model_presets: ["claude-sigma"] },
   },
   version: 4, source: "settings", updated_at: "2026-11-27T09:00:00.000Z", updated_by: "admin@example.com",
   selectable_preset_ids: shotPresets.map(preset => preset.id),
@@ -266,7 +266,7 @@ test("오류 문구는 끌어 선택되고 행 이름과 단추는 선택되지 
   const rejections = [
     { name: "conflict", status: 409, json: { detail: { error: { message: "Summary settings changed" } } }, text: "다른 곳에서 먼저 바뀌었습니다" },
     { name: "rejected", status: 400, json: { detail: { error: { message: "턴 요약: 같은 모델을 두 번 넣을 수 없습니다." } } }, text: "같은 모델을 두 번" },
-    { name: "rejected-list", status: 400, json: { detail: { error: { code: "SUMMARY_SETTINGS_INVALID", message: "invalid", issues: [{ code: "model_duplicate", params: { section: "turn", model: "claude-opus" } }] } } }, text: "claude-opus" },
+    { name: "rejected-list", status: 400, json: { detail: { error: { code: "SUMMARY_SETTINGS_INVALID", message: "invalid", issues: [{ code: "model_duplicate", params: { section: "turn", model: "claude-sigma" } }] } } }, text: "claude-sigma" },
   ];
   for (const width of [1440, 360]) {
     const context = await browser.newContext({ serviceWorkers: "block" });

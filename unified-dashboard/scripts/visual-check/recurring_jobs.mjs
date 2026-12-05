@@ -11,8 +11,8 @@ await mkdir(output, { recursive: true });
 const job = {
   job_id: 'weekly-operations-report', name: '매주 월요일 운영 기록과 지난주 대화에서 후속 작업을 정리하는 주간 보고',
   prompt: '지난주 운영 기록과 대화에서 처리할 일을 찾아 주간 보고서를 작성합니다.', timezone: 'Asia/Seoul',
-  schedule_kind: 'recurring', run_at: null, schedule_expressions: ['0 9 * * 1'], node_id: 'eiaserinnys',
-  agent_id: 'seosoyoung', model_preset: null, folderId: 'folder-amber', enabled: true, archived_at: null,
+  schedule_kind: 'recurring', run_at: null, schedule_expressions: ['0 9 * * 1'], node_id: 'node-m',
+  agent_id: 'agent-s', model_preset: null, folderId: 'folder-amber', enabled: true, archived_at: null,
   late_run_window_seconds: 1800, next_run_at: '2026-11-23T00:00:00.000Z', version: 3,
   created_at: '2026-10-20T00:00:00.000Z', updated_at: '2026-11-16T00:00:00.000Z',
 };
@@ -59,7 +59,7 @@ async function measureListHeader(page, tab, outputFile) {
   await page.screenshot({ path: outputFile, animations: 'disabled' });
   return measurement;
 }
-// 세라피엘의 flush.mjs와 같은 방식으로 실제 스크롤 조상을 찾고 칸의 보이는 끝과 견준다.
+// 소나기별의 flush.mjs와 같은 방식으로 실제 스크롤 조상을 찾고 칸의 보이는 끝과 견준다.
 async function measureInset(locator, operation = 'measure') {
   return locator.evaluate((element, operation) => {
     let scroller = element.parentElement;
@@ -184,8 +184,8 @@ try {
     await persistentPage.route('**/api/auth/config', route => route.fulfill({ json: { authEnabled: true, devModeEnabled: false } }));
     await persistentPage.route('**/api/auth/status', route => route.fulfill({ json: { authenticated: true, user: { email: 'qa@example.test', name: 'QA', isAdmin: true } } }));
     const settings = { default_model: { model_preset: 'qa-standard', reasoning_effort: null }, fallback_models: [], show_generation_separator: true, show_character: true, animate_character: true, show_jev_candidates: true, show_turn_usage: true, turn_usage_mode: 'collapsed' };
-    const session = { session_id: 'operations-session', display_name: '운영 기록을 확인하는 영구 세션', node_id: 'eiaserinnys', folder_id: 'folder-amber', agent_id: 'seosoyoung', agent_name: '서소영', persistent: true, settings, runtime: { current_model: { model_preset: 'qa-standard', reasoning_effort: null, model: 'qa-standard' }, pending: null } };
-    await persistentPage.route('**/api/persistent-sessions**', route => route.fulfill({ json: { sessions: [session], total: 1, create_defaults: { node_id: 'eiaserinnys', preferred_agent_id: 'seosoyoung', settings, initial_instruction: '', unavailable_reason: null } } }));
+    const session = { session_id: 'operations-session', display_name: '운영 기록을 확인하는 영구 세션', node_id: 'node-m', folder_id: 'folder-amber', agent_id: 'agent-s', agent_name: '새마음', persistent: true, settings, runtime: { current_model: { model_preset: 'qa-standard', reasoning_effort: null, model: 'qa-standard' }, pending: null } };
+    await persistentPage.route('**/api/persistent-sessions**', route => route.fulfill({ json: { sessions: [session], total: 1, create_defaults: { node_id: 'node-m', preferred_agent_id: 'agent-s', settings, initial_instruction: '', unavailable_reason: null } } }));
     await persistentPage.goto(base);
     await persistentPage.getByRole('button', { name: '설정', exact: true }).click();
     await persistentPage.locator('.config-dialog').getByRole('button', { name: '영구 에이전트 세션', exact: true }).click();

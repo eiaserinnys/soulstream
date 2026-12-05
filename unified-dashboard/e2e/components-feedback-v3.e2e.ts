@@ -228,8 +228,8 @@ test(`composer and surfaces ${width} ${webgl ? "webgl" : "fallback"}`, async ({ 
   // 화면 전환은 실제 클릭으로 한다.
   if (width < 760) {
     await page.getByTestId("v3-mobile-tab-projects").click();
-    await page.getByTestId("v3-mobile-project-list").getByRole("button", { name: "소울스트림", exact: true }).click();
-  } else await page.getByTestId("v3-all-projects").getByRole("button", { name: "소울스트림", exact: true }).click();
+    await page.getByTestId("v3-mobile-project-list").getByRole("button", { name: "가상 프로젝트", exact: true }).click();
+  } else await page.getByTestId("v3-all-projects").getByRole("button", { name: "가상 프로젝트", exact: true }).click();
   // 폴더 화면 진입은 「맥락」 요약의 가시성으로 확인한다(client/v3/FolderContextSummary.tsx).
   const context = page.getByTestId("v3-project-context");
   await expect(context).toBeVisible({ timeout: 30_000 });

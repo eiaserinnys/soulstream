@@ -27,7 +27,7 @@ const settings = {
   show_generation_separator: true, show_character: true, animate_character: false,
   show_jev_candidates: true, show_turn_usage: true,
 };
-const now = { text: "세라피엘 설계안을 받아 시안 장면을 정리했습니다", turn: "user" as const,
+const now = { text: "소나기별 설계안을 받아 시안 장면을 정리했습니다", turn: "user" as const,
   ask: "이 장면들로 시안을 만들까요?", updatedAt: "2026-10-14T10:00:00.000Z", sessionId: chatUiSession };
 
 function taskCard(id: string, number: number, version = 1, status: CardRow["status"] = "blocked", cardNow: CardRow["now"] = now, title = `PAS 카드 ${number} 시안 구현 내용을 확인하고 선택지를 골라주세요`): CardRow {
@@ -63,8 +63,8 @@ async function installPasTooltip(page: Page, appearance: "dark" | "light", viewp
     return route.fulfill({ json: { preferences, hasBackground: false } });
   });
   const session = {
-    session_id: chatUiSession, display_name: "서소영 영구 세션", node_id: "eiaserinnys", folder_id: "rb-alpha",
-    agent_id: "agent-a", agent_name: "서소영 (PAS)", persistent: true, persistent_report: reportReviewEntries, settings: { ...settings, show_character: process.env.CHARACTER_CAPTURE_PHASE === 'before' ? character : true },
+    session_id: chatUiSession, display_name: "새마음 영구 세션", node_id: "node-m", folder_id: "rb-alpha",
+    agent_id: "agent-a", agent_name: "새마음 (PAS)", persistent: true, persistent_report: reportReviewEntries, settings: { ...settings, show_character: process.env.CHARACTER_CAPTURE_PHASE === 'before' ? character : true },
     runtime: { current_model: { model_preset: null, reasoning_effort: null, model: "codex" }, pending: null },
   };
   await page.route("**/api/agent-characters", route => route.fulfill({ json: { characters: character ? [{ agent_id: "agent-a", base_url: "/api/agent-characters/agent-a", motion: false }] : [] } }));
@@ -78,7 +78,7 @@ async function installPasTooltip(page: Page, appearance: "dark" | "light", viewp
   });
 
   let cards = [
-    { ...taskCard(taskIds[0], 366), assigneeKind: "agent", assigneeAgentId: "roselin", nodeId: "eiaserinnys" }, taskCard(taskIds[1], 367),
+    { ...taskCard(taskIds[0], 366), assigneeKind: "agent", assigneeAgentId: "agent-q", nodeId: "node-m" }, taskCard(taskIds[1], 367),
     taskCard(taskIds[2], 368, 1, "blocked", null, "짧은 제목"),
     { ...taskCard(taskIds[3], 369, 1, "queued"), dependsOn: [{id:"ahead",number:12,title:"선행",status:"cancelled",archived:false,met:false}] }, taskCard(taskIds[4], 370, 1, "running"),
   ];

@@ -36,7 +36,7 @@ for (const width of [390, 1440]) {
     await stats.getByRole('combobox', { name: '모델' }).click();
     await page.getByRole('option', { name: '공급자 미확인 · 원문 모델', exact: true }).click();
     await stats.getByRole('combobox', { name: '폴더' }).click();
-    await page.getByRole('option', { name: '소울스트림', exact: true }).click();
+    await page.getByRole('option', { name: '가상 프로젝트', exact: true }).click();
     await expect.poll(async () => (await request.get('/__test/waiting-sw')).text()).toBe('waiting');
     await request.get('/__test/release-sw');
     const banner = page.locator('[data-sw-update-banner]');
@@ -46,7 +46,7 @@ for (const width of [390, 1440]) {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('group', { name: '통계 기간' }).getByRole('button', { name: '월간' })).toHaveAttribute('aria-pressed', 'true');
     await expect(stats.getByRole('combobox', { name: '모델' })).toContainText('원문 모델');
-    await expect(stats.getByRole('combobox', { name: '폴더' })).toContainText('소울스트림');
+    await expect(stats.getByRole('combobox', { name: '폴더' })).toContainText('가상 프로젝트');
     const assertNoOverlap = async (control: import('@playwright/test').Locator) => {
       const bannerBox = (await banner.boundingBox())!;
       const box = await control.boundingBox();
@@ -170,12 +170,12 @@ function overviewFixture(query: URLSearchParams) {
     totals: summaryAggregate(),
     by_model: [modelRow],
     by_project: [
-      { project_id: "folder-amber", label: "소울스트림", ...statsAggregate(100) },
+      { project_id: "folder-amber", label: "가상 프로젝트", ...statsAggregate(100) },
       { project_id: null, label: "미분류", ...statsAggregate(20) },
     ],
     series: [
       { bucket_start: "2026-10-20", provider: "unknown", model: selectedModel, label: selectedModel ?? "모델 미상", metrics: statsMetrics(100) },
-      { bucket_start: "2026-10-20", project_id: "folder-amber", label: "소울스트림", metrics: statsMetrics(100) },
+      { bucket_start: "2026-10-20", project_id: "folder-amber", label: "가상 프로젝트", metrics: statsMetrics(100) },
       { bucket_start: "2026-10-20", project_id: null, label: "미분류", metrics: statsMetrics(20) },
     ],
     options: {
@@ -184,7 +184,7 @@ function overviewFixture(query: URLSearchParams) {
         { provider: "unknown", model: "vendor/team:model:v2", backend: "custom", label: "원문 모델" },
         { provider: "unknown", model: null, backend: "custom", label: "모델 미상" },
       ],
-      projects: [{ project_id: "folder-amber", label: "소울스트림" }],
+      projects: [{ project_id: "folder-amber", label: "가상 프로젝트" }],
       project_roster: [],
       model_rosters: [{ provider: "unknown", models: ["vendor/team:model:v2", null] }],
     },

@@ -15,9 +15,9 @@ from settings_i18n import ROOT
 from settings_toolbar_fakes import CREATE_DEFAULTS, NODE, PAS, SESSION_ID
 
 EMAIL = "qa@example.test"
-FOLDER = {"id": "desk-folder", "name": "소울스트림", "status": "open", "parentFolderId": None, "version": 1}
-AGENT_ID, AGENT_NAME = "seosoyoung", "서소영"
-NODES = ("eiaserinnys", "eias-linegames-wsl", "silent-manari-ts")
+FOLDER = {"id": "desk-folder", "name": "가상 프로젝트", "status": "open", "parentFolderId": None, "version": 1}
+AGENT_ID, AGENT_NAME = "agent-s", "새마음"
+NODES = ("node-m", "node-k-wsl", "node-n-ts")
 LONG_TITLE = ("PAS 화면의 알림 말풍선과 카드 작업대를 좁은 폭에서도 대화창을 가리지 않게 정리하고 "
               "오른쪽 한 줄 목록과 왼쪽 세 줄 목록의 미확인 표시를 같은 기준으로 맞춘 뒤 결과를 보고합니다")
 LONG_NOW = ("알림 말풍선을 눌러 작업대를 연 뒤 첫 미확인 카드가 열리는지, 왼쪽 목록과 오른쪽 목록의 빨간 점이 같은 카드에 "
@@ -139,7 +139,7 @@ class DeskFake(CardsFake):
 
     def session(self):
         settings = {**PAS["settings"], "show_character": True, "animate_character": False}
-        return {**PAS, "display_name": "서소영 영구 세션", "agent_id": AGENT_ID, "agent_name": "서소영 (PAS)",
+        return {**PAS, "display_name": "새마음 영구 세션", "agent_id": AGENT_ID, "agent_name": "새마음 (PAS)",
                 "folder_id": FOLDER["id"], "persistent_report": [], "settings": settings}
 
     def handle(self, route):

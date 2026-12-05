@@ -10,31 +10,31 @@ import {
 const sha = "a".repeat(64);
 const dictionary = buildAgentPortraitDictionary({
   portraits: [
-    { agent_id: "roselin", sha256: sha, mime: "image/png", byte_size: 4, updated_at: "2026-11-25T00:00:00.000Z", url: `/api/agent-portraits/roselin?v=${sha}` },
+    { agent_id: "agent-q", sha256: sha, mime: "image/png", byte_size: 4, updated_at: "2026-11-25T00:00:00.000Z", url: `/api/agent-portraits/agent-q?v=${sha}` },
     { agent_id: "한글 에이전트", sha256: sha, mime: "image/png", byte_size: 4, updated_at: "2026-11-25T00:00:00.000Z", url: `/api/agent-portraits/${encodeURIComponent("한글 에이전트")}?v=${sha}` },
   ],
 });
-const current = `/api/agent-portraits/roselin?v=${sha}`;
+const current = `/api/agent-portraits/agent-q?v=${sha}`;
 
 describe("agentPortraitUrl", () => {
   it("returns the version address or an empty string", () => {
-    expect(agentPortraitUrl("roselin", dictionary)).toBe(current);
+    expect(agentPortraitUrl("agent-q", dictionary)).toBe(current);
     expect(agentPortraitUrl("nobody", dictionary)).toBe("");
     expect(agentPortraitUrl(null, dictionary)).toBe("");
-    expect(agentPortraitUrl("roselin", EMPTY_AGENT_PORTRAIT_DICTIONARY)).toBe("");
+    expect(agentPortraitUrl("agent-q", EMPTY_AGENT_PORTRAIT_DICTIONARY)).toBe("");
   });
 });
 
 describe("normalizeAgentPortraitUrl", () => {
   const rows: Array<[string, string, string]> = [
-    ["old node address", "/api/nodes/eiaserinnys/agents/roselin/portrait", current],
-    ["old node address, another node", "/api/nodes/silent-manari-ts/agents/roselin/portrait", current],
-    ["old agent address", "/api/agents/roselin/portrait", current],
-    ["central address without v", "/api/agent-portraits/roselin", current],
-    ["central address with a stale v", `/api/agent-portraits/roselin?v=${"0".repeat(64)}`, current],
+    ["old node address", "/api/nodes/node-m/agents/agent-q/portrait", current],
+    ["old node address, another node", "/api/nodes/node-n-ts/agents/agent-q/portrait", current],
+    ["old agent address", "/api/agents/agent-q/portrait", current],
+    ["central address without v", "/api/agent-portraits/agent-q", current],
+    ["central address with a stale v", `/api/agent-portraits/agent-q?v=${"0".repeat(64)}`, current],
     ["central address with the current v", current, current],
-    ["server origin kept", "https://soulstream.eiaserinnys.me/api/nodes/n/agents/roselin/portrait", `https://soulstream.eiaserinnys.me${current}`],
-    ["origin with port kept", "http://localhost:3105/api/agent-portraits/roselin?v=x", `http://localhost:3105${current}`],
+    ["server origin kept", "https://soulstream.op.example/api/nodes/n/agents/agent-q/portrait", `https://soulstream.op.example${current}`],
+    ["origin with port kept", "http://localhost:3105/api/agent-portraits/agent-q?v=x", `http://localhost:3105${current}`],
     ["encoded agent id", `/api/nodes/n/agents/${encodeURIComponent("한글 에이전트")}/portrait`, `/api/agent-portraits/${encodeURIComponent("한글 에이전트")}?v=${sha}`],
     ["agent not in the dictionary", "/api/nodes/n/agents/nobody/portrait", ""],
     ["central address of an agent not in the dictionary", "/api/agent-portraits/nobody?v=x", ""],

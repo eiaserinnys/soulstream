@@ -15,10 +15,10 @@ it('shows the image again after its address changes, even if the old address fai
 it('turns old node addresses into the central version address once the list is loaded',()=>{
   const sha='b'.repeat(64);
   const host=document.createElement('div');const root=createRoot(host);
-  act(()=>root.render(<ProfileAvatar role="assistant" hasPortrait portraitUrl="/api/nodes/silent-manari-ts/agents/blossom/portrait" fallbackEmoji="🤖"/>));
-  expect(host.querySelector('img')?.getAttribute('src')).toBe('/api/nodes/silent-manari-ts/agents/blossom/portrait');
-  act(()=>useAgentPortraitStore.setState({loaded:true,dictionary:buildAgentPortraitDictionary({portraits:[{agent_id:'blossom',sha256:sha,mime:'image/png',byte_size:1,updated_at:'x',url:`/api/agent-portraits/blossom?v=${sha}`}]})}));
-  expect(host.querySelector('img')?.getAttribute('src')).toBe(`/api/agent-portraits/blossom?v=${sha}`);
+  act(()=>root.render(<ProfileAvatar role="assistant" hasPortrait portraitUrl="/api/nodes/node-n-ts/agents/agent-l/portrait" fallbackEmoji="🤖"/>));
+  expect(host.querySelector('img')?.getAttribute('src')).toBe('/api/nodes/node-n-ts/agents/agent-l/portrait');
+  act(()=>useAgentPortraitStore.setState({loaded:true,dictionary:buildAgentPortraitDictionary({portraits:[{agent_id:'agent-l',sha256:sha,mime:'image/png',byte_size:1,updated_at:'x',url:`/api/agent-portraits/agent-l?v=${sha}`}]})}));
+  expect(host.querySelector('img')?.getAttribute('src')).toBe(`/api/agent-portraits/agent-l?v=${sha}`);
   act(()=>root.render(<ProfileAvatar role="assistant" hasPortrait portraitUrl="/api/nodes/n/agents/nobody/portrait" fallbackEmoji="🤖"/>));
   expect(host.querySelector('img')).toBeNull();
   act(()=>useAgentPortraitStore.setState({loaded:false,dictionary:new Map()}));
