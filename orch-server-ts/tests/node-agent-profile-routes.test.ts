@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { createFakeAgentPortraits } from "./fake_agent_portraits.js";
 import {
-  NodeAgentProfileRouteError,
   createApp,
   loadContractFixtures,
   nodeAgentProfileRouteAuthRequirements,
@@ -20,11 +19,7 @@ const config = parseOrchServerConfig({
 type ProviderCall =
   | ["listAgents", string]
   | ["userPortrait", string]
-  | ["plan", string, unknown]
-  | ["preview", string, unknown]
-  | ["apply", string, unknown]
-  | ["snapshots", string]
-  | ["rollback", string, unknown];
+  | ["preview", string, unknown];
 
 function createProvider(overrides: Partial<NodeAgentProfileProvider> = {}) {
   const calls: ProviderCall[] = [];
@@ -60,25 +55,9 @@ function createProvider(overrides: Partial<NodeAgentProfileProvider> = {}) {
         encoding: "base64",
       };
     },
-    async planAgentProfileUpdate(nodeId, input) {
-      calls.push(["plan", nodeId, input]);
-      return { planned: true };
-    },
-    async applyAgentProfileUpdate(nodeId, input) {
-      calls.push(["apply", nodeId, input]);
-      return { applied: true };
-    },
     async previewAgentContext(nodeId, input) {
       calls.push(["preview", nodeId, input]);
       return { manifest: { sources: [] } };
-    },
-    async listAgentsConfigSnapshots(nodeId) {
-      calls.push(["snapshots", nodeId]);
-      return { snapshots: ["agents.yaml.1"] };
-    },
-    async rollbackAgentsConfig(nodeId, input) {
-      calls.push(["rollback", nodeId, input]);
-      return { rolledBack: true };
     },
     ...overrides,
   };
@@ -96,24 +75,8 @@ describe("node agent/profile route harness", () => {
       ["GET", "/api/nodes/node-a/agents/agent-a/portrait", undefined],
       [
         "POST",
-        "/api/nodes/node-a/agents/config/plan-profile-update",
-        { profile: {} },
-      ],
-      [
-        "POST",
-        "/api/nodes/node-a/agents/config/apply-profile-update",
-        { profile: {} },
-      ],
-      [
-        "POST",
         "/api/nodes/node-a/agents/context-preview",
         { atom_contexts: [] },
-      ],
-      ["GET", "/api/nodes/node-a/agents/config/snapshots", undefined],
-      [
-        "POST",
-        "/api/nodes/node-a/agents/config/rollback",
-        { snapshot_id: "snap-1" },
       ],
       ["GET", "/api/nodes/node-a/oauth-profiles", undefined],
       ["GET", "/api/nodes/node-a/user/portrait", undefined],
@@ -130,11 +93,7 @@ describe("node agent/profile route harness", () => {
     expect(nodeAgentProfileRouteAuthRequirements).toEqual({
       "GET /api/nodes/:node_id/agents": true,
       "GET /api/nodes/:node_id/model-presets": true,
-      "POST /api/nodes/:node_id/agents/config/plan-profile-update": true,
-      "POST /api/nodes/:node_id/agents/config/apply-profile-update": true,
       "POST /api/nodes/:node_id/agents/context-preview": true,
-      "GET /api/nodes/:node_id/agents/config/snapshots": true,
-      "POST /api/nodes/:node_id/agents/config/rollback": true,
       "GET /api/nodes/:node_id/oauth-profiles": true,
       "GET /api/nodes/:node_id/user/portrait": true,
     });
@@ -144,10 +103,6 @@ describe("node agent/profile route harness", () => {
         [
           "list_node_agents",
           "proxy_agent_portrait",
-          "plan_agent_profile_update",
-          "apply_agent_profile_update",
-          "list_agents_config_snapshots",
-          "rollback_agents_config",
           "deprecated_node_oauth_profiles",
           "proxy_user_portrait",
         ].includes(route.name),
@@ -157,10 +112,6 @@ describe("node agent/profile route harness", () => {
     expect(routeRows).toEqual([
       [36, "GET", "/api/nodes/{node_id}/agents", true],
       [37, "GET", "/api/nodes/{node_id}/agents/{agent_id}/portrait", true],
-      [38, "POST", "/api/nodes/{node_id}/agents/config/plan-profile-update", true],
-      [39, "POST", "/api/nodes/{node_id}/agents/config/apply-profile-update", true],
-      [40, "GET", "/api/nodes/{node_id}/agents/config/snapshots", true],
-      [41, "POST", "/api/nodes/{node_id}/agents/config/rollback", true],
       [42, "GET", "/api/nodes/{node_id}/oauth-profiles", true],
       [43, "GET", "/api/nodes/{node_id}/user/portrait", true],
     ]);
@@ -319,93 +270,6 @@ describe("node agent/profile route harness", () => {
     await app.close();
   });
 
-  it("normalizes config command aliases and keeps config routes before portrait routes", async () => {
-    const { provider, calls } = createProvider();
-    const app = createApp({ config, nodeAgentProfileRoutes: { provider } });
-
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: "/api/nodes/node-a/agents/config/plan-profile-update",
-          payload: {
-            profile: { id: "agent-a" },
-            create_if_missing: true,
-            includeTextDiff: true,
-          },
-        })
-      ).json(),
-    ).toEqual({ planned: true });
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: "/api/nodes/node-a/agents/config/apply-profile-update",
-          payload: {
-            profile: { id: "agent-a" },
-            createIfMissing: true,
-            include_text_diff: true,
-            expected_config_checksum: "checksum-a",
-          },
-        })
-      ).json(),
-    ).toEqual({ applied: true });
-    expect(
-      (
-        await app.inject({
-          method: "GET",
-          url: "/api/nodes/node-a/agents/config/snapshots",
-        })
-      ).json(),
-    ).toEqual({ snapshots: ["agents.yaml.1"] });
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: "/api/nodes/node-a/agents/config/rollback",
-          payload: {
-            snapshotPath: "/tmp/agents.yaml.1",
-            include_text_diff: true,
-          },
-        })
-      ).json(),
-    ).toEqual({ rolledBack: true });
-
-    expect(calls).toEqual([
-      [
-        "plan",
-        "node-a",
-        {
-          profile: { id: "agent-a" },
-          createIfMissing: true,
-          includeTextDiff: true,
-        },
-      ],
-      [
-        "apply",
-        "node-a",
-        {
-          profile: { id: "agent-a" },
-          createIfMissing: true,
-          includeTextDiff: true,
-          expectedConfigChecksum: "checksum-a",
-        },
-      ],
-      ["snapshots", "node-a"],
-      [
-        "rollback",
-        "node-a",
-        {
-          snapshotPath: "/tmp/agents.yaml.1",
-          snapshotId: undefined,
-          includeTextDiff: true,
-        },
-      ],
-    ]);
-
-    await app.close();
-  });
-
   it("validates and forwards context preview input", async () => {
     const { provider, calls } = createProvider();
     const app = createApp({ config, nodeAgentProfileRoutes: { provider } });
@@ -449,102 +313,6 @@ describe("node agent/profile route harness", () => {
     }
     expect(calls).toHaveLength(2);
     await app.close();
-  });
-
-  it("maps invalid config bodies and provider errors predictably", async () => {
-    const invalid = createProvider();
-    const invalidApp = createApp({
-      config,
-      nodeAgentProfileRoutes: { provider: invalid.provider },
-    });
-
-    expect(
-      (
-        await invalidApp.inject({
-          method: "POST",
-          url: "/api/nodes/node-a/agents/config/plan-profile-update",
-          payload: { create_if_missing: true },
-        })
-      ).statusCode,
-    ).toBe(400);
-    expect(
-      (
-        await invalidApp.inject({
-          method: "POST",
-          url: "/api/nodes/node-a/agents/config/rollback",
-          payload: { include_text_diff: true },
-        })
-      ).statusCode,
-    ).toBe(422);
-    await invalidApp.close();
-
-    const missingNode = createProvider({
-      async listAgentsConfigSnapshots() {
-        throw new NodeAgentProfileRouteError(
-          "NODE_NOT_CONNECTED",
-          "Node node-a not connected",
-          404,
-        );
-      },
-    });
-    const connectionError = createProvider({
-      async applyAgentProfileUpdate() {
-        throw new NodeAgentProfileRouteError(
-          "NODE_CONNECTION_ERROR",
-          "connection failed",
-          503,
-        );
-      },
-    });
-    const runtimeError = createProvider({
-      async planAgentProfileUpdate() {
-        throw new Error("runtime failed");
-      },
-    });
-
-    const missingApp = createApp({
-      config,
-      nodeAgentProfileRoutes: { provider: missingNode.provider },
-    });
-    const connectionApp = createApp({
-      config,
-      nodeAgentProfileRoutes: { provider: connectionError.provider },
-    });
-    const runtimeApp = createApp({
-      config,
-      nodeAgentProfileRoutes: { provider: runtimeError.provider },
-    });
-
-    expect(
-      (
-        await missingApp.inject({
-          method: "GET",
-          url: "/api/nodes/node-a/agents/config/snapshots",
-        })
-      ).statusCode,
-    ).toBe(404);
-    expect(
-      (
-        await connectionApp.inject({
-          method: "POST",
-          url: "/api/nodes/node-a/agents/config/apply-profile-update",
-          payload: { profile: {} },
-        })
-      ).statusCode,
-    ).toBe(503);
-    expect(
-      (
-        await runtimeApp.inject({
-          method: "POST",
-          url: "/api/nodes/node-a/agents/config/plan-profile-update",
-          payload: { profile: {} },
-        })
-      ).statusCode,
-    ).toBe(400);
-
-    await missingApp.close();
-    await connectionApp.close();
-    await runtimeApp.close();
   });
 
   it("returns deprecated oauth profile envelope without node lookup", async () => {

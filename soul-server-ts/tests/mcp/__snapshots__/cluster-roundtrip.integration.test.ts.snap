@@ -1,24 +1,5 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`cluster MCP roundtrip > preserves apply_remote_agent_profile_update absent resource > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves apply_remote_agent_profile_update absent resource > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves apply_remote_agent_profile_update absent resource > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "노드 'missing'를 찾을 수 없거나 연결되어 있지 않습니다. list_nodes로 노드 이름을 확인하고 연결된 노드 이름으로 다시 부르세요."
-    }
-  ],
-  "structuredContent": {
-    "error": "노드 'missing'를 찾을 수 없거나 연결되어 있지 않습니다. list_nodes로 노드 이름을 확인하고 연결된 노드 이름으로 다시 부르세요."
-  },
-  "isError": true
-}"
-`;
-
 exports[`cluster MCP roundtrip > preserves archive recurring > node commands 1`] = `"[]"`;
 
 exports[`cluster MCP roundtrip > preserves archive recurring > recurring actors 1`] = `"[]"`;
@@ -514,25 +495,6 @@ exports[`cluster MCP roundtrip > preserves list_recurring_job_runs absent resour
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves list_remote_agents_config_snapshots absent resource > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves list_remote_agents_config_snapshots absent resource > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves list_remote_agents_config_snapshots absent resource > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "노드 'missing'를 찾을 수 없거나 연결되어 있지 않습니다. list_nodes로 노드 이름을 확인하고 연결된 노드 이름으로 다시 부르세요."
-    }
-  ],
-  "structuredContent": {
-    "error": "노드 'missing'를 찾을 수 없거나 연결되어 있지 않습니다. list_nodes로 노드 이름을 확인하고 연결된 노드 이름으로 다시 부르세요."
-  },
-  "isError": true
-}"
-`;
-
 exports[`cluster MCP roundtrip > preserves missing session cannot use ownerless access > node commands 1`] = `"[]"`;
 
 exports[`cluster MCP roundtrip > preserves missing session cannot use ownerless access > recurring actors 1`] = `"[]"`;
@@ -942,25 +904,6 @@ exports[`cluster MCP roundtrip > preserves ownerless update another owner's job 
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves plan_remote_agent_profile_update absent resource > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves plan_remote_agent_profile_update absent resource > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves plan_remote_agent_profile_update absent resource > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "노드 'missing'를 찾을 수 없거나 연결되어 있지 않습니다. list_nodes로 노드 이름을 확인하고 연결된 노드 이름으로 다시 부르세요."
-    }
-  ],
-  "structuredContent": {
-    "error": "노드 'missing'를 찾을 수 없거나 연결되어 있지 않습니다. list_nodes로 노드 이름을 확인하고 연결된 노드 이름으로 다시 부르세요."
-  },
-  "isError": true
-}"
-`;
-
 exports[`cluster MCP roundtrip > preserves preview cron > node commands 1`] = `"[]"`;
 
 exports[`cluster MCP roundtrip > preserves preview cron > recurring actors 1`] = `"[]"`;
@@ -985,85 +928,6 @@ exports[`cluster MCP roundtrip > preserves preview cron > result 1`] = `
       "2026-10-06T00:00:00.000Z",
       "2026-10-07T00:00:00.000Z"
     ]
-  }
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves profile apply > node commands 1`] = `"[{"type":"apply_agent_profile_update","profile":{"id":"roselin","name":"로젤린","backend":"codex","aliases":[{"id":"별칭"}],"workspace_dir":"/test/worker"},"create_if_missing":false,"include_text_diff":true,"expected_config_checksum":"checksum","requestId":"fixed-apply_agent_profile_update"}]"`;
-
-exports[`cluster MCP roundtrip > preserves profile apply > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves profile apply > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "{\\n  \\"type\\": \\"apply_agent_profile_update_result\\",\\n  \\"requestId\\": \\"fixed-apply_agent_profile_update\\",\\n  \\"result\\": {\\n    \\"ok\\": true\\n  }\\n}"
-    }
-  ],
-  "structuredContent": {
-    "type": "apply_agent_profile_update_result",
-    "requestId": "fixed-apply_agent_profile_update",
-    "result": {
-      "ok": true
-    }
-  }
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves profile invalid > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves profile invalid > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves profile invalid > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "MCP error -32602: Input validation error: Invalid arguments for tool plan_remote_agent_profile_update: [\\n  {\\n    \\"origin\\": \\"number\\",\\n    \\"code\\": \\"too_small\\",\\n    \\"minimum\\": 0,\\n    \\"inclusive\\": false,\\n    \\"path\\": [\\n      \\"profile\\",\\n      \\"max_turns\\"\\n    ],\\n    \\"message\\": \\"Too small: expected number to be >0\\"\\n  }\\n]"
-    }
-  ],
-  "isError": true
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves profile missing transport > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves profile missing transport > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves profile missing transport > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "orch POST /api/nodes/node-a/agents/config/plan-profile-update failed: 503 Service Unavailable Node transport is missing: node-a/node-a:1"
-    }
-  ],
-  "structuredContent": {
-    "error": "orch POST /api/nodes/node-a/agents/config/plan-profile-update failed: 503 Service Unavailable Node transport is missing: node-a/node-a:1"
-  },
-  "isError": true
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves profile plan > node commands 1`] = `"[{"type":"plan_agent_profile_update","profile":{"id":"roselin","name":"로젤린","backend":"codex","aliases":[{"id":"별칭"}],"workspace_dir":"/test/worker"},"create_if_missing":true,"include_text_diff":true,"requestId":"fixed-plan_agent_profile_update"}]"`;
-
-exports[`cluster MCP roundtrip > preserves profile plan > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves profile plan > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "{\\n  \\"type\\": \\"plan_agent_profile_update_result\\",\\n  \\"requestId\\": \\"fixed-plan_agent_profile_update\\",\\n  \\"result\\": {\\n    \\"ok\\": true\\n  }\\n}"
-    }
-  ],
-  "structuredContent": {
-    "type": "plan_agent_profile_update_result",
-    "requestId": "fixed-plan_agent_profile_update",
-    "result": {
-      "ok": true
-    }
   }
 }"
 `;
@@ -1513,88 +1377,6 @@ exports[`cluster MCP roundtrip > preserves remote null folder > result 1`] = `
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves rollback id > node commands 1`] = `"[{"type":"rollback_agents_config","include_text_diff":true,"snapshot_id":"snapshot","requestId":"fixed-rollback_agents_config"}]"`;
-
-exports[`cluster MCP roundtrip > preserves rollback id > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves rollback id > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "{\\n  \\"type\\": \\"rollback_agents_config_result\\",\\n  \\"requestId\\": \\"fixed-rollback_agents_config\\",\\n  \\"result\\": {\\n    \\"ok\\": true\\n  }\\n}"
-    }
-  ],
-  "structuredContent": {
-    "type": "rollback_agents_config_result",
-    "requestId": "fixed-rollback_agents_config",
-    "result": {
-      "ok": true
-    }
-  }
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves rollback missing selector > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves rollback missing selector > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves rollback missing selector > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "snapshot_path or snapshot_id is required"
-    }
-  ],
-  "structuredContent": {
-    "error": "snapshot_path or snapshot_id is required"
-  },
-  "isError": true
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves rollback path > node commands 1`] = `"[{"type":"rollback_agents_config","include_text_diff":false,"snapshot_path":"/test/snapshot.yaml","requestId":"fixed-rollback_agents_config"}]"`;
-
-exports[`cluster MCP roundtrip > preserves rollback path > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves rollback path > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "{\\n  \\"type\\": \\"rollback_agents_config_result\\",\\n  \\"requestId\\": \\"fixed-rollback_agents_config\\",\\n  \\"result\\": {\\n    \\"ok\\": true\\n  }\\n}"
-    }
-  ],
-  "structuredContent": {
-    "type": "rollback_agents_config_result",
-    "requestId": "fixed-rollback_agents_config",
-    "result": {
-      "ok": true
-    }
-  }
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves rollback_remote_agents_config absent resource > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves rollback_remote_agents_config absent resource > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves rollback_remote_agents_config absent resource > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "노드 'missing'를 찾을 수 없거나 연결되어 있지 않습니다. list_nodes로 노드 이름을 확인하고 연결된 노드 이름으로 다시 부르세요."
-    }
-  ],
-  "structuredContent": {
-    "error": "노드 'missing'를 찾을 수 없거나 연결되어 있지 않습니다. list_nodes로 노드 이름을 확인하고 연결된 노드 이름으로 다시 부르세요."
-  },
-  "isError": true
-}"
-`;
-
 exports[`cluster MCP roundtrip > preserves run recurring > node commands 1`] = `"[]"`;
 
 exports[`cluster MCP roundtrip > preserves run recurring > recurring actors 1`] = `"[]"`;
@@ -1776,28 +1558,6 @@ exports[`cluster MCP roundtrip > preserves settings version > result 1`] = `
     "error": "CARD_ORCHESTRATION_VERSION_CONFLICT: Settings version changed"
   },
   "isError": true
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves snapshots > node commands 1`] = `"[{"type":"list_agents_config_snapshots","requestId":"fixed-list_agents_config_snapshots"}]"`;
-
-exports[`cluster MCP roundtrip > preserves snapshots > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves snapshots > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "{\\n  \\"type\\": \\"list_agents_config_snapshots_result\\",\\n  \\"requestId\\": \\"fixed-list_agents_config_snapshots\\",\\n  \\"result\\": {\\n    \\"ok\\": true\\n  }\\n}"
-    }
-  ],
-  "structuredContent": {
-    "type": "list_agents_config_snapshots_result",
-    "requestId": "fixed-list_agents_config_snapshots",
-    "result": {
-      "ok": true
-    }
-  }
 }"
 `;
 

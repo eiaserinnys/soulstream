@@ -1,7 +1,6 @@
 import type { AgentLoginCommandHandler } from "./agent_login_commands.js";
 import type { NodeGitCommandHandler } from "./node_git_commands.js";
 import type { AuthorizeOrchestrationWorker } from "./task_runtime_commands.js";
-import type { AgentConfigService } from "../agent_config_service.js";
 import type { NewSessionAgentProfileSource } from "../agent_profile_source.js";
 import type { AgentRegistry } from "../agent_registry.js";
 import type { AttachmentStore } from "../attachments/file_manager.js";
@@ -58,7 +57,6 @@ export interface UpstreamDependencies {
   claudeAccountPoolEnabled?: boolean;
   sessionDb?: SessionDB;
   realtimeBroker?: RealtimeBroker;
-  agentConfigService?: AgentConfigService;
   reflectionRuntime?: McpRuntime;
   scheduleCommands?: ClaudeRuntimeScheduleCommands;
   modelCatalog?: Pick<ModelCatalog, "resolve" | "advertise" | "list"> & Partial<Pick<ModelCatalog, "presetSecrets">>;

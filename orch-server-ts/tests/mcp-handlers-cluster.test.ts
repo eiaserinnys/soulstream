@@ -95,8 +95,6 @@ function fixture() {
   const send = vi.fn(async () => ({ type: "session_created" }));
   const profiles = {
     listAgentProfiles: vi.fn(async () => ({})),
-    planAgentProfileUpdate: vi.fn(async () => ({})), applyAgentProfileUpdate: vi.fn(async () => ({})),
-    listAgentsConfigSnapshots: vi.fn(async () => ({})), rollbackAgentsConfig: vi.fn(async () => ({})),
   };
   const central = centralProfileStore();
   const readSession = vi.fn(async () => ({ folder_id: "caller-folder" }));
@@ -302,48 +300,6 @@ describe("create_remote_agent_session", () => {
     const body = f.prepare.mock.calls[0]![0].body;
     expect(body).not.toHaveProperty("caller_session_id");
     expect(body.caller_info).toEqual(externalInfo);
-  });
-});
-
-describe("remote agent config tools", () => {
-  it("proxies read-only profile update planning to the orchestrator node provider", async () => {
-    const f = fixture();
-    const result = { ok: true, config_path: "/srv/agents.yaml", changed: true, semantic_changes: [{ op: "add_agent", agent_id: "codex-default", before: null, after: { id: "codex-default", name: "Codex Planned", backend: "codex", workspace_dir: "/tmp/codex" } }], text_diff_included: true, diff: "--- agents.yaml\n+++ agents.yaml\n", comment_preservation: "not_preserved" };
-    f.profiles.planAgentProfileUpdate.mockResolvedValue(result);
-    const profile = result.semantic_changes[0]!.after;
-    expect(await f.call("plan_remote_agent_profile_update", { node_id: "node-remote", create_if_missing: true, include_text_diff: true, profile })).toMatchObject({ structuredContent: result });
-    expect(f.profiles.planAgentProfileUpdate).toHaveBeenCalledWith("node-remote", { profile: expect.objectContaining(profile), createIfMissing: true, includeTextDiff: true });
-  });
-  it("passes partial profile patches, including null, through both remote tools", async () => {
-    const f = fixture();
-    const profile = { id: "codex-default", name: "Changed", model: null };
-    for (const [name, method] of [
-      ["plan_remote_agent_profile_update", f.profiles.planAgentProfileUpdate],
-      ["apply_remote_agent_profile_update", f.profiles.applyAgentProfileUpdate],
-    ] as const) {
-      await f.call(name, { node_id: "node-remote", profile });
-      expect(method).toHaveBeenCalledWith("node-remote", expect.objectContaining({ profile }));
-    }
-  });
-  it("apply_remote_agent_profile_update proxies write request with checksum guard", async () => {
-    const f = fixture();
-    const result = { ok: true, changed: true, snapshot_path: "/srv/snap.yaml", config_checksum: "next-checksum", base_config_checksum: "base-checksum", semantic_changes: [{ op: "replace_agent", agent_id: "codex-default" }], text_diff_included: false, diff: "", reload_ok: true };
-    f.profiles.applyAgentProfileUpdate.mockResolvedValue(result);
-    const profile = { id: "codex-default", name: "Codex Applied", backend: "codex", workspace_dir: "/tmp/codex" };
-    expect(await f.call("apply_remote_agent_profile_update", { node_id: "node-remote", create_if_missing: true, expected_config_checksum: "base-checksum", profile })).toMatchObject({ structuredContent: result });
-    expect(f.profiles.applyAgentProfileUpdate).toHaveBeenCalledWith("node-remote", { profile: expect.objectContaining(profile), createIfMissing: true, includeTextDiff: false, expectedConfigChecksum: "base-checksum" });
-  });
-  it("list_remote_agents_config_snapshots proxies snapshot inventory request", async () => {
-    const f = fixture(); const result = { ok: true, snapshots: [{ snapshot_id: "snap.yaml", snapshot_path: "/srv/snap.yaml" }] };
-    f.profiles.listAgentsConfigSnapshots.mockResolvedValue(result);
-    expect(await f.call("list_remote_agents_config_snapshots", { node_id: "node-remote" })).toMatchObject({ structuredContent: result });
-    expect(f.profiles.listAgentsConfigSnapshots).toHaveBeenCalledWith("node-remote");
-  });
-  it("rollback_remote_agents_config proxies snapshot id rollback request", async () => {
-    const f = fixture(); const result = { ok: true, changed: true, snapshot_path: "/srv/pre-rollback.yaml", config_checksum: "restored-checksum", reload_ok: true };
-    f.profiles.rollbackAgentsConfig.mockResolvedValue(result);
-    expect(await f.call("rollback_remote_agents_config", { node_id: "node-remote", snapshot_id: "snap.yaml", include_text_diff: true })).toMatchObject({ structuredContent: result });
-    expect(f.profiles.rollbackAgentsConfig).toHaveBeenCalledWith("node-remote", { snapshotId: "snap.yaml", snapshotPath: undefined, includeTextDiff: true });
   });
 });
 

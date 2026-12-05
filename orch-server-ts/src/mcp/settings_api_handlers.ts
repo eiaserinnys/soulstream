@@ -13,7 +13,8 @@ export const settingsApiHandlers = {
     const normalized = new URL(path, "http://localhost").pathname;
     const allowed = pathname.startsWith("/api/admin/") || pathname.startsWith("/api/settings/")
       || (pathname.startsWith("/api/mcp/") && !/^\/api\/mcp\/host(?:\/|$)/.test(decoded))
-      || /^\/api\/nodes\/[^/]+\/(?:agent-logins|git)(?:\/|$)/.test(pathname);
+      || /^\/api\/nodes\/[^/]+\/(?:agent-logins|git)(?:\/|$)/.test(pathname)
+      || /^\/api\/agent-profiles(?:\/|$)/.test(pathname);
     if (!allowed || pathname !== normalized || pathname.includes("//") || decoded.includes("//")
       || decoded.includes("..") || decoded.includes("\\") || path.includes("#")) return errorResult("Settings API path is not allowed");
     if (["/api/settings/card-orchestration", "/api/admin/settings/persistent-defaults", "/api/admin/settings/model-catalog"].includes(decoded)) {

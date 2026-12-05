@@ -25,11 +25,6 @@ import type { McpRuntime } from "../mcp/runtime.js";
 import type { ModelCatalog } from "../model_catalog.js";
 import type { NewSessionAgentProfileSource } from "../agent_profile_source.js";
 import type { RealtimeBroker } from "../realtime/realtime_broker.js";
-import {
-  AgentConfigCommands,
-  type AgentConfigCommandHandler,
-} from "./agent_config_commands.js";
-import { createAgentConfigCommandFamily } from "./agent_config_command_family.js";
 import { AttachmentCommands } from "./attachment_commands.js";
 import { workspaceServiceFor } from "../workspace/workspace_service.js";
 import { createWorkspaceCommandFamily } from "./workspace_command_family.js";
@@ -94,7 +89,6 @@ export interface CommandDispatcherOptions {
   sessionDb?: SessionDB;
   realtimeBroker?: RealtimeBroker;
   providerUsage?: ProviderUsageCommandHandler;
-  agentConfigService?: AgentConfigCommandHandler;
   reflectionRuntime?: McpRuntime;
   scheduleCommands?: ClaudeRuntimeScheduleCommands;
   modelCatalog?: Pick<ModelCatalog, "resolve" | "list"> & Partial<Pick<ModelCatalog, "presetSecrets">>;
@@ -141,7 +135,6 @@ export class CommandDispatcher {
       sessionDb,
       realtimeBroker,
       providerUsage,
-      agentConfigService,
       reflectionRuntime,
       scheduleCommands,
       modelCatalog,
@@ -194,10 +187,6 @@ export class CommandDispatcher {
       scheduleCommands,
     );
     const realtimeCommands = new RealtimeCommands(realtimeBroker);
-    const agentConfigCommands = new AgentConfigCommands(
-      agentConfigService,
-      agentRegistry,
-    );
     const reflectionCommands = new ReflectionCommands(reflectionRuntime);
 
     this.handlers = {
@@ -234,7 +223,6 @@ export class CommandDispatcher {
         mcpPreviewContext ? { tasks: taskRuntimeCommands, catalog: modelCatalog, context: mcpPreviewContext } : undefined,
       ) }),
       ...createReflectionCommandFamily({ send, reflectionCommands }),
-      ...createAgentConfigCommandFamily({ send, agentConfigCommands }),
     };
   }
 

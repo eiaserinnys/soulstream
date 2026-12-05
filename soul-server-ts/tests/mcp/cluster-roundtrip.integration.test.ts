@@ -16,8 +16,7 @@ const clusterToolNames = [
   "get_card_orchestration_settings", "update_card_orchestration_settings",
   "list_nodes", "list_node_agents", "list_node_model_presets", "reflect_cluster_brief",
   "get_central_agent_profile", "update_central_agent_profile", "delete_central_agent_profile",
-  "plan_remote_agent_profile_update", "apply_remote_agent_profile_update",
-  "list_remote_agents_config_snapshots", "rollback_remote_agents_config", "create_remote_agent_session",
+  "create_remote_agent_session",
 ] as const;
 
 describe("cluster MCP contract availability", () => {
@@ -28,7 +27,6 @@ describe("cluster MCP contract availability", () => {
 
 const context: McpRequestContext = { callerSessionId: "caller" };
 const create = { name: "새 작업", prompt: "수행", timezone: "Asia/Seoul", schedule_expressions: ["0 9 * * *"], idempotency_key: "create-key", node_id: "node-a", agent_id: "roselin", model_preset: null, folder_id: "allowed-folder" };
-const profile = { id: "roselin", name: "로젤린", backend: "codex", workspace_dir: "/test/worker", aliases: ["별칭"] };
 const remote = { node_id: "node-a", agent_id: "roselin", model_preset: "sol", prompt: "수행" };
 type Case = readonly [label: string, name: string, args: Record<string, unknown>, context?: McpRequestContext, fails?: boolean, offline?: boolean];
 const cases: Case[] = [
@@ -68,14 +66,6 @@ const cases: Case[] = [
   ["list agents", "list_node_agents", { node_id: "node-a" }],
   ["list presets", "list_node_model_presets", { node_id: "node-a" }],
   ["reflect brief", "reflect_cluster_brief", {}],
-  ["profile plan", "plan_remote_agent_profile_update", { node_id: "node-a", profile, create_if_missing: true, includeTextDiff: true }],
-  ["profile apply", "apply_remote_agent_profile_update", { node_id: "node-a", profile, expectedConfigChecksum: "checksum", include_text_diff: true }],
-  ["snapshots", "list_remote_agents_config_snapshots", { node_id: "node-a" }],
-  ["rollback id", "rollback_remote_agents_config", { node_id: "node-a", snapshot_id: "snapshot", includeTextDiff: true }],
-  ["rollback path", "rollback_remote_agents_config", { node_id: "node-a", snapshot_path: "/test/snapshot.yaml" }],
-  ["rollback missing selector", "rollback_remote_agents_config", { node_id: "node-a" }, context, true],
-  ["profile invalid", "plan_remote_agent_profile_update", { node_id: "node-a", profile: { ...profile, max_turns: 0 } }, context, true],
-  ["profile missing transport", "plan_remote_agent_profile_update", { node_id: "node-a", profile }, context, true, true],
   ["remote inherited folder", "create_remote_agent_session", remote],
   ["remote explicit folder", "create_remote_agent_session", { ...remote, folder_id: "forbidden-folder" }],
   ["remote null folder", "create_remote_agent_session", { ...remote, folder_id: null }],
@@ -92,8 +82,6 @@ for (const [name, args] of [
   ["run_recurring_job", { job_id: "missing", idempotency_key: "run" }], ["archive_recurring_job", { job_id: "missing", expected_version: 1 }],
   ["list_recurring_job_runs", { job_id: "missing" }],
   ["list_node_agents", { node_id: "missing" }], ["list_node_model_presets", { node_id: "missing" }],
-  ["plan_remote_agent_profile_update", { node_id: "missing", profile }], ["apply_remote_agent_profile_update", { node_id: "missing", profile }],
-  ["list_remote_agents_config_snapshots", { node_id: "missing" }], ["rollback_remote_agents_config", { node_id: "missing", snapshot_id: "snapshot" }],
   ["create_remote_agent_session", { ...remote, node_id: "missing" }],
 ] as const) cases.push([`${name} absent resource`, name, args, context, true]);
 

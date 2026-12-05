@@ -182,7 +182,7 @@ const SOURCE_MANIFEST: SourceManifestItem[] = [
   },
   {
     relativePath: "mcp/tools/agent_config.ts",
-    role: "agent config and MCP profile tool registration",
+    role: "MCP registry and profile read tool registration",
     capabilities: ["agent_config", "cogito"],
     entries: [{ symbol: "registerAgentConfigTools", search: /^export function registerAgentConfigTools/ }],
   },

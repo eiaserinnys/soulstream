@@ -24,7 +24,6 @@ function makeRuntime(): McpRuntime {
     onResume: () => undefined,
     agentRegistry: new AgentRegistry([]),
     agentProfileSource: {},
-    agentConfigService: {},
     mcpConfigService: {},
     catalogService: {},
     worktreeService: {},
@@ -165,7 +164,7 @@ describe("advertised MCP tool inventory", () => {
     expect(Object.keys(required(observation!.inputSchema.properties)).sort()).toEqual([
       "include_logs", "include_pending", "lines", "service",
     ]);
-    expect(internal, `${FIX} Update this tool count too.`).toHaveLength(157);
+    expect(internal, `${FIX} Update this tool count too.`).toHaveLength(145);
     try {
       await expect(serializeInventory(internal)).toMatchFileSnapshot("./fixtures/tool_inventory.internal.json");
     } catch (error) {

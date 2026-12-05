@@ -40,12 +40,12 @@ export function mergeProfiles(
     return overlay ? merge(profile, overlay) : profile;
   });
   for (const overlay of overlays) {
-    if (yamlIds.has(overlay.agent_id)) continue;
-    if (overlay.backend && overlay.node_binding?.workspace_dir) {
+    if (yamlIds.has(overlay.agent_id) || !overlay.node_binding) continue;
+    if (overlay.backend) {
       profiles.push(merge({ id: overlay.agent_id, name: overlay.name, backend: overlay.backend,
         workspace_dir: overlay.node_binding.workspace_dir }, overlay));
     } else {
-      logger.warn({ agentId: overlay.agent_id }, "DB-only agent profile requires a backend and node binding");
+      logger.warn({ agentId: overlay.agent_id }, "DB-only agent profile bound to this node requires a backend");
     }
   }
   for (const agentId of loggedOverrideVersions.keys()) {

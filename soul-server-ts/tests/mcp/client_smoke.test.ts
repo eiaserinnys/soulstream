@@ -460,7 +460,7 @@ describe("MCP SDK client smoke", () => {
     const result = await client.listTools();
     const names = result.tools.map((t) => t.name).sort();
     expect(names).toContain("reflect_service");
-    expect(names).toContain("get_agents_config");
+    expect(names).toContain("list_mcp_registry");
     expect(
       result.tools.find((tool) => tool.name === "list_node_model_presets")
         ?.inputSchema,
@@ -825,68 +825,6 @@ describe("MCP SDK client smoke", () => {
     expect(structured.data.dependencies.orchestrator.status).toBe("not_configured");
   });
 
-  it("callTool('set_agent_atom_contexts') → agents.yaml 갱신 + runtime registry reload", async () => {
-    const nodeId = "11111111-2222-3333-4444-555555555555";
-    const result = await client.callTool({
-      name: "set_agent_atom_contexts",
-      arguments: {
-        agent_id: "codex-default",
-        atom_contexts: [{
-          node_id: nodeId,
-          depth: 2,
-          titles_only: true,
-          include_ids: false,
-        }],
-      },
-    });
-    expect(result.isError).not.toBe(true);
-    const structured = result.structuredContent as {
-      snapshot_path?: string;
-      semantic_changes: Array<{ op: string; agent_id: string }>;
-      agent: {
-        atom_contexts?: Array<{
-          node_id: string;
-          depth: number;
-          titles_only: boolean;
-          include_ids?: boolean;
-        }>;
-      };
-    };
-    expect(structured.snapshot_path).toBeTruthy();
-    expect(structured.semantic_changes).toEqual([
-      expect.objectContaining({
-        op: "update_agent_atom_contexts",
-        agent_id: "codex-default",
-      }),
-    ]);
-    expect(structured.agent.atom_contexts).toEqual([
-      { node_id: nodeId, depth: 2, titles_only: true, include_ids: false },
-    ]);
-    expect(agentRegistry.get("codex-default")?.atom_contexts).toEqual([
-      { node_id: nodeId, depth: 2, titles_only: true, include_ids: false },
-    ]);
-    expect(fs.readFileSync(configPath, "utf-8")).toContain("atom_contexts:");
-
-    const snapshots = await client.callTool({
-      name: "list_agents_config_snapshots",
-      arguments: {},
-    });
-    expect(snapshots.isError).not.toBe(true);
-    const snapshotContent = snapshots.structuredContent as {
-      snapshots: Array<{ snapshot_path: string; snapshot_id: string; size_bytes: number }>;
-    };
-    expect(snapshotContent.snapshots.some((s) => s.snapshot_path === structured.snapshot_path)).toBe(true);
-    expect(snapshotContent.snapshots[0]?.snapshot_id).toBeTruthy();
-
-    const rollback = await client.callTool({
-      name: "rollback_agents_config",
-      arguments: { snapshot_path: structured.snapshot_path },
-    });
-    expect(rollback.isError).not.toBe(true);
-    expect(agentRegistry.get("codex-default")?.atom_contexts).toBeUndefined();
-    expect(fs.readFileSync(configPath, "utf-8")).not.toContain("atom_contexts:");
-  });
-
   it("callTool('list_mcp_registry'/'list_mcp_profiles') → canonical MCP presets", async () => {
     const registry = await client.callTool({
       name: "list_mcp_registry",
@@ -921,58 +859,6 @@ describe("MCP SDK client smoke", () => {
     ]);
   });
 
-  it("callTool('set_agent_mcp_profile') → narrow agents.yaml update + registry reload", async () => {
-    const result = await client.callTool({
-      name: "set_agent_mcp_profile",
-      arguments: {
-        agent_id: "codex-default",
-        mcp_profile: "research",
-      },
-    });
-    expect(result.isError).not.toBe(true);
-    const structured = result.structuredContent as {
-      snapshot_path?: string;
-      semantic_changes: Array<{ op: string; agent_id: string; after: string }>;
-      agent: { mcp_profile?: string };
-    };
-    expect(structured.snapshot_path).toBeTruthy();
-    expect(structured.semantic_changes).toEqual([
-      expect.objectContaining({
-        op: "update_agent_mcp_profile",
-        agent_id: "codex-default",
-        after: "research",
-      }),
-    ]);
-    expect(structured.agent.mcp_profile).toBe("research");
-    expect(agentRegistry.get("codex-default")?.mcp_profile).toBe("research");
-    expect(fs.readFileSync(configPath, "utf-8")).toContain("mcp_profile: research");
-
-    const rollback = await client.callTool({
-      name: "rollback_agents_config",
-      arguments: { snapshot_path: structured.snapshot_path },
-    });
-    expect(rollback.isError).not.toBe(true);
-    expect(agentRegistry.get("codex-default")?.mcp_profile).toBeUndefined();
-    expect(fs.readFileSync(configPath, "utf-8")).not.toContain("mcp_profile:");
-  });
-
-  it("callTool('set_agent_mcp_profile') without mcp_profile → validation error, no file write", async () => {
-    const before = fs.readFileSync(configPath, "utf-8");
-
-    const result = await callToolCapturingValidation(
-      client,
-      "set_agent_mcp_profile",
-      { agent_id: "codex-default" },
-    );
-
-    expect(JSON.stringify(result)).toContain("mcp_profile");
-    if (result && typeof result === "object" && "isError" in result) {
-      expect((result as { isError?: boolean }).isError).toBe(true);
-    }
-    expect(fs.readFileSync(configPath, "utf-8")).toBe(before);
-    expect(agentRegistry.get("codex-default")?.mcp_profile).toBeUndefined();
-  });
-
   it("callTool('update_markdown_document') without expected_version → validation error", async () => {
     const result = await callToolCapturingValidation(
       client,
@@ -984,93 +870,6 @@ describe("MCP SDK client smoke", () => {
     if (result && typeof result === "object" && "isError" in result) {
       expect((result as { isError?: boolean }).isError).toBe(true);
     }
-  });
-
-  it("callTool('plan_agent_mcp_profile_update') → read-only semantic plan", async () => {
-    const before = fs.readFileSync(configPath, "utf-8");
-    const result = await client.callTool({
-      name: "plan_agent_mcp_profile_update",
-      arguments: {
-        agent_id: "codex-default",
-        mcp_profile: "research",
-      },
-    });
-    expect(result.isError).not.toBe(true);
-    const structured = result.structuredContent as {
-      changed: boolean;
-      semantic_changes: Array<{ op: string; agent_id: string; after: string }>;
-      text_diff_included: boolean;
-      diff: string;
-    };
-    expect(structured.changed).toBe(true);
-    expect(structured.semantic_changes).toEqual([
-      expect.objectContaining({
-        op: "update_agent_mcp_profile",
-        agent_id: "codex-default",
-        after: "research",
-      }),
-    ]);
-    expect(structured.text_diff_included).toBe(false);
-    expect(structured.diff).toBe("");
-    expect(fs.readFileSync(configPath, "utf-8")).toBe(before);
-    expect(agentRegistry.get("codex-default")?.mcp_profile).toBeUndefined();
-  });
-
-  it("callTool('plan_agent_profile_update') → semantic plan by default, no file write", async () => {
-    const before = fs.readFileSync(configPath, "utf-8");
-    const result = await client.callTool({
-      name: "plan_agent_profile_update",
-      arguments: {
-        profile: {
-          id: "codex-default",
-          name: "Codex Planned",
-          backend: "codex",
-          workspace_dir: "/tmp/codex-ws",
-        },
-      },
-    });
-    expect(result.isError).not.toBe(true);
-    const structured = result.structuredContent as {
-      changed: boolean;
-      semantic_changes: Array<{ op: string; agent_id: string }>;
-      text_diff_included: boolean;
-      diff: string;
-      comment_preservation: string;
-    };
-    expect(structured.changed).toBe(true);
-    expect(structured.semantic_changes).toEqual([
-      expect.objectContaining({
-        op: "replace_agent",
-        agent_id: "codex-default",
-      }),
-    ]);
-    expect(structured.text_diff_included).toBe(false);
-    expect(structured.diff).toBe("");
-    expect(structured.comment_preservation).toBe("not_preserved");
-    expect(fs.readFileSync(configPath, "utf-8")).toBe(before);
-    expect(agentRegistry.get("codex-default")?.name).toBe("Codex");
-  });
-
-  it("callTool('plan_agent_profile_update') → include_text_diff returns legacy diff", async () => {
-    const result = await client.callTool({
-      name: "plan_agent_profile_update",
-      arguments: {
-        include_text_diff: true,
-        profile: {
-          id: "codex-default",
-          name: "Codex Planned",
-          backend: "codex",
-          workspace_dir: "/tmp/codex-ws",
-        },
-      },
-    });
-    expect(result.isError).not.toBe(true);
-    const structured = result.structuredContent as {
-      text_diff_included: boolean;
-      diff: string;
-    };
-    expect(structured.text_diff_included).toBe(true);
-    expect(structured.diff).toContain("Codex Planned");
   });
 
   it("callTool('reflect_service', 'unknown') → isError 응답", async () => {

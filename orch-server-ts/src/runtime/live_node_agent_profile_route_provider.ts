@@ -1,26 +1,16 @@
-import { isRecord } from "@soulstream/wire-schema/json-record";
 import {
   NodeAgentProfileRouteError,
-  type AgentProfileUpdateInput,
   type AgentContextPreviewInput,
-  type ApplyAgentProfileUpdateInput,
   type NodeAgentProfileProvider,
   type NodeAgentProfileRouteOptions,
   type NodePortraitRequestOptions,
   type NodePortraitResult,
   type RawNodeAgentProfile,
-  type RollbackAgentsConfigInput,
 } from "../node/node_agent_profile_routes.js";
-import type {
-  NodeCommandResponse,
-  RequestResponseNodeCommandPayload,
-} from "../node/pending_commands.js";
 import type {
   NodeCommandRegistryPort,
   NodeConnectionSnapshot,
 } from "../node/registry_types.js";
-import { mapNodeCommandError } from "../http/api_errors.js";
-import type { RoutedPendingSessionCommand } from "../session/session_command_router.js";
 import type {
   LiveNodeHttpClientBoundary,
   LiveNodeHttpResponse,
@@ -42,15 +32,6 @@ type AgentSnapshot = {
   readonly default_preset?: unknown;
 };
 
-type LiveNodeAgentProfileBridge = {
-  readonly sendPendingCommand: <
-    TPayload extends RequestResponseNodeCommandPayload,
-    TResponse extends NodeCommandResponse,
-  >(
-    routed: RoutedPendingSessionCommand<TPayload, TResponse>,
-  ) => Promise<TResponse>;
-};
-
 type LiveNodeAgentProfileHttpClient = Pick<
   LiveNodeHttpClientBoundary,
   "requestNode"
@@ -58,7 +39,7 @@ type LiveNodeAgentProfileHttpClient = Pick<
 
 export type CreateLiveNodeAgentProfileRouteProviderOptions = {
   readonly registry: NodeCommandRegistryPort;
-  readonly bridge: LiveNodeAgentProfileBridge;
+  readonly bridge?: unknown;
   readonly nodeHttpClient: LiveNodeAgentProfileHttpClient;
   readonly agentProfileRepository: Pick<AgentProfileRepository, "list">;
   /** Mints the node cookie for Tailscale callers; absent means cookie/authorization only. */
@@ -113,16 +94,6 @@ function createLiveNodeAgentProfileProvider(
         "/api/dashboard/portrait/user",
         requestOptions,
       ),
-    planAgentProfileUpdate: async (nodeId, input) =>
-      sendConfigCommand(options, nodeId, planPayload(input)),
-    applyAgentProfileUpdate: async (nodeId, input) =>
-      sendConfigCommand(options, nodeId, applyPayload(input)),
-    listAgentsConfigSnapshots: async (nodeId) =>
-      sendConfigCommand(options, nodeId, {
-        type: "list_agents_config_snapshots",
-      }),
-    rollbackAgentsConfig: async (nodeId, input) =>
-      sendConfigCommand(options, nodeId, rollbackPayload(input)),
     previewAgentContext: async (nodeId, input, requestOptions) =>
       previewAgentContext(options, nodeId, input, requestOptions),
   };
@@ -231,142 +202,4 @@ function portraitBody(body: unknown): Buffer | Uint8Array | string | undefined {
   }
   if (body instanceof ArrayBuffer) return Buffer.from(body);
   return Buffer.from(String(body));
-}
-
-type AgentProfileUpdateCommandPayload =
-  RequestResponseNodeCommandPayload<"plan_agent_profile_update"> & {
-    profile: Record<string, unknown>;
-    create_if_missing: boolean;
-    include_text_diff: boolean;
-  };
-
-type ApplyAgentProfileUpdateCommandPayload =
-  RequestResponseNodeCommandPayload<"apply_agent_profile_update"> & {
-    profile: Record<string, unknown>;
-    create_if_missing: boolean;
-    include_text_diff: boolean;
-    expected_config_checksum?: string | null;
-  };
-
-type ListAgentsConfigSnapshotsCommandPayload =
-  RequestResponseNodeCommandPayload<"list_agents_config_snapshots">;
-
-type RollbackAgentsConfigCommandPayload =
-  RequestResponseNodeCommandPayload<"rollback_agents_config"> & {
-    include_text_diff: boolean;
-    snapshot_path?: string | null;
-    snapshot_id?: string | null;
-  };
-
-type AgentConfigCommandPayload =
-  | AgentProfileUpdateCommandPayload
-  | ApplyAgentProfileUpdateCommandPayload
-  | ListAgentsConfigSnapshotsCommandPayload
-  | RollbackAgentsConfigCommandPayload;
-
-function planPayload(
-  input: AgentProfileUpdateInput,
-): AgentProfileUpdateCommandPayload {
-  return {
-    type: "plan_agent_profile_update",
-    profile: input.profile,
-    create_if_missing: input.createIfMissing,
-    include_text_diff: input.includeTextDiff,
-  };
-}
-
-function applyPayload(
-  input: ApplyAgentProfileUpdateInput,
-): ApplyAgentProfileUpdateCommandPayload {
-  return omitUndefined({
-    type: "apply_agent_profile_update",
-    profile: input.profile,
-    create_if_missing: input.createIfMissing,
-    include_text_diff: input.includeTextDiff,
-    expected_config_checksum: input.expectedConfigChecksum,
-  });
-}
-
-function rollbackPayload(
-  input: RollbackAgentsConfigInput,
-): RollbackAgentsConfigCommandPayload {
-  return omitUndefined({
-    type: "rollback_agents_config",
-    include_text_diff: input.includeTextDiff,
-    snapshot_path: input.snapshotPath,
-    snapshot_id: input.snapshotId,
-  });
-}
-
-function omitUndefined<TValue extends Record<string, unknown>>(value: TValue): TValue {
-  return Object.fromEntries(
-    Object.entries(value).filter(([, entryValue]) => entryValue !== undefined),
-  ) as TValue;
-}
-
-async function sendConfigCommand<TPayload extends AgentConfigCommandPayload>(
-  options: CreateLiveNodeAgentProfileRouteProviderOptions,
-  nodeId: string,
-  payload: TPayload,
-): Promise<NodeCommandResponse> {
-  const node = requireConnectedNode(options.registry, nodeId);
-  try {
-    const command = options.registry.createCommand<TPayload, NodeCommandResponse>(
-      nodeId,
-      payload,
-    );
-    return await options.bridge.sendPendingCommand({ node, command });
-  } catch (error) {
-    throw mapCommandError(error);
-  }
-}
-
-function requireConnectedNode(
-  registry: NodeCommandRegistryPort,
-  nodeId: string,
-): NodeConnectionSnapshot {
-  const node = registry.getConnectedNode(nodeId);
-  if (node !== undefined) return node;
-  throw new NodeAgentProfileRouteError(
-    "NODE_NOT_CONNECTED",
-    `Node ${nodeId} not connected`,
-    404,
-  );
-}
-
-function mapCommandError(error: unknown): NodeAgentProfileRouteError {
-  if (error instanceof NodeAgentProfileRouteError) return error;
-  const nodeCommandError = mapNodeCommandError(error);
-  if (nodeCommandError?.kind === "transport"
-    || nodeCommandError?.kind === "timeout"
-    || isDisconnectedCommandError(error)) {
-    const message = nodeCommandError?.apiError.message;
-    return new NodeAgentProfileRouteError(
-      "NODE_AGENT_PROFILE_COMMAND_UNAVAILABLE",
-      typeof message === "string" ? message : error instanceof Error ? error.message : String(error),
-      503,
-    );
-  }
-  if (nodeCommandError?.kind === "rejected") {
-    const responseCode = nodeCommandError.response?.code;
-    return new NodeAgentProfileRouteError(
-      typeof responseCode === "string"
-        ? responseCode
-        : "NODE_AGENT_PROFILE_COMMAND_REJECTED",
-      nodeCommandError.apiError.message,
-      400,
-      isRecord(nodeCommandError.response?.details) ? nodeCommandError.response.details : undefined,
-    );
-  }
-  return new NodeAgentProfileRouteError(
-    "NODE_AGENT_PROFILE_COMMAND_FAILED",
-    error instanceof Error ? error.message : String(error),
-    400,
-  );
-}
-
-function isDisconnectedCommandError(error: unknown): error is Error {
-  return (
-    error instanceof Error && error.message.toLowerCase().includes("not connected")
-  );
 }
