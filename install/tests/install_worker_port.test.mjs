@@ -5,14 +5,13 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createFakeCommands } from './support/fake_commands.mjs';
-import { copyCatalog, copyCommonFiles } from './support/catalog.mjs';
+import { copyCommonFiles } from './support/common_files.mjs';
 
 const script = resolve('install/install.sh');
 const parse = (...args) => spawnSync('bash', ['-c', 'source "$1"; shift; parse_args "$@"; printf "port=%s set=%s\\n" "$WORKER_PORT" "$WORKER_PORT_SET"', 'bash', script, ...args], { encoding: 'utf8' });
 
 function prepare() {
   const dir = mkdtempSync(join(tmpdir(), 'install-worker-port-')), home = join(dir, 'home'), root = join(home, 'soulstream');
-  copyCatalog(root);
   copyCommonFiles(root);
   mkdirSync(join(root, 'config'), { recursive: true });
   writeFileSync(join(root, 'config', '.atom-seed-map.json'), JSON.stringify({ skill_catalog: '11111111-2222-4333-8444-555555555555', domain_catalog: null }));

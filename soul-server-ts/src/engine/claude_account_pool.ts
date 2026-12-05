@@ -56,10 +56,13 @@ export function accountScopeForRateLimit(
 }
 
 export function accountSelectionModel(
-  model: string,
+  model: string | undefined,
   usageModelId: string | undefined,
 ): Pick<ClaudeAccountSelectionInput, "model" | "usage_model_id"> {
-  return { model, ...(usageModelId ? { usage_model_id: usageModelId } : {}) };
+  return {
+    ...(model ? { model } : {}),
+    ...(usageModelId ? { usage_model_id: usageModelId } : {}),
+  };
 }
 
 const CREDENTIAL_ENV_KEYS = [

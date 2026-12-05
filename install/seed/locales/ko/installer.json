@@ -1,17 +1,4 @@
 {
-  "profiles": {
-    "seosoyoung": "서소영",
-    "seosoyoung-pas": "서소영 (PAS)",
-    "card-orchestrator": "카드 오케스트레이터",
-    "card-lead": "서한설 (카드 담당)",
-    "researcher": "유리 (조사원)",
-    "builder": "흑요 (구현원)",
-    "delivery": "진주 (배달원)"
-  },
-  "dailyReview": {
-    "name": "일간 정리",
-    "prompt": "daily-review 스킬을 발동하여 지난 하루의 작업을 정리한다."
-  },
   "workspaceFolder": "작업실",
   "codingAgentsPath": "설정 → 코딩 에이전트 연결",
   "finish": {
@@ -20,7 +7,7 @@
     "atom": "Atom: {url}",
     "atomApiOnly": " (API만 제공합니다. atom 대시보드는 빌드되지 않았습니다)",
     "password": "관리자 비밀번호(둘 다 같음)는 {path} 파일에 저장되어 있습니다.",
-    "pas": "PAS: 코딩 에이전트를 연결하면 대시보드가 기본 상시 세션 {name}을(를) 만듭니다.",
+    "pas": "PAS: 코딩 에이전트를 연결하면 대시보드가 기본 상시 세션을 만듭니다.",
     "notes": "참고:",
     "login": "로그인: 대시보드의 {path}에서 Claude와 Codex를 연결하세요.",
     "presetsConfirmed": "모델 프리셋을 확인했습니다.",
@@ -28,7 +15,7 @@
     "presetAttempt": "프리셋 갱신 {attempt}번째 시도: {state}",
     "presetStateConfirmed": "확인됨",
     "presetStatePending": "대기 중",
-    "dailyReviewFailed": "일간 정리 반복 작업을 등록하지 못했습니다(HTTP {status}). 나중에 반복 작업 설정 탭에서 만드세요.",
+    "defaultAgentFailed": "기본 에이전트 {agent}을(를) 만들지 못했습니다(HTTP {status}). 설정 화면에서 만드세요.",
     "remove": "제거하려면 관리자 권한 PowerShell에서 다음을 실행하세요:"
   }
 }

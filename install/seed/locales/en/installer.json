@@ -1,17 +1,4 @@
 {
-  "profiles": {
-    "seosoyoung": "Seo Soyoung",
-    "seosoyoung-pas": "Seo Soyoung (PAS)",
-    "card-orchestrator": "Card orchestrator",
-    "card-lead": "Seo Hanseol (Card lead)",
-    "researcher": "Yuri (Researcher)",
-    "builder": "Heugyo (Builder)",
-    "delivery": "Jinju (Delivery agent)"
-  },
-  "dailyReview": {
-    "name": "Daily review",
-    "prompt": "Run the daily-review skill to review the past day's work."
-  },
   "workspaceFolder": "Workspace",
   "codingAgentsPath": "Settings → Coding agent logins",
   "finish": {
@@ -20,7 +7,7 @@
     "atom": "Atom: {url}",
     "atomApiOnly": " (API only; its dashboard did not build)",
     "password": "Password for both: saved in {path}",
-    "pas": "PAS: once you connect a coding agent, the dashboard creates a default {name} persistent session.",
+    "pas": "PAS: once you connect a coding agent, the dashboard creates a default persistent session.",
     "notes": "Notes:",
     "login": "Login: connect Claude and Codex in the dashboard under {path}.",
     "presetsConfirmed": "Model presets are confirmed.",
@@ -28,7 +15,7 @@
     "presetAttempt": "Preset refresh attempt {attempt}: {state}",
     "presetStateConfirmed": "confirmed",
     "presetStatePending": "pending",
-    "dailyReviewFailed": "Could not register the daily review recurring job (HTTP {status}). Create it later in the recurring jobs settings tab.",
+    "defaultAgentFailed": "Could not create the default agent {agent} (HTTP {status}). Create it in the dashboard settings.",
     "remove": "To remove it, run in an elevated PowerShell:"
   }
 }

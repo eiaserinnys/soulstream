@@ -398,16 +398,15 @@ export class ClaudeEngineAdapter
       const poolTurn = this.currentTurnUsesAccountPool;
       if (poolTurn) {
         const sessionId = params.agentSessionId;
-        const model = options.model;
         const accountPort = this.claudeAccountTurnPort;
-        if (!sessionId || !model || !accountPort) {
+        if (!sessionId || !accountPort) {
           throw new Error("Claude account pool turn is missing session, model, or account service");
         }
         assertClaudeAccountPoolOverrides(params.extraEnv);
         if (options.env && Object.hasOwn(options.env, "ANTHROPIC_BASE_URL")) {
           throw new Error("Claude account pool does not allow ANTHROPIC_BASE_URL");
         }
-        const selectionModel = accountSelectionModel(model, params.claudeUsageModelId);
+        const selectionModel = accountSelectionModel(options.model, params.claudeUsageModelId);
         accountClient = await this.resolveClient(sessionId, true);
         this.activeClient = accountClient;
         if (controller.signal.aborted || this.closed) return;
@@ -1059,9 +1058,8 @@ export class ClaudeEngineAdapter
       return { options };
     }
     const sessionId = params.agentSessionId;
-    const model = options.model;
     const accountPort = this.claudeAccountTurnPort;
-    if (!sessionId || !model || !accountPort) {
+    if (!sessionId || !accountPort) {
       throw new Error("Claude account pool compact is missing session, model, or account service");
     }
     assertClaudeAccountPoolOverrides(params.extraEnv);
@@ -1072,7 +1070,7 @@ export class ClaudeEngineAdapter
     const account = await accountPort.select({
       session_id: sessionId,
       turn_id: turnId,
-      ...accountSelectionModel(model, params.claudeUsageModelId),
+      ...accountSelectionModel(options.model, params.claudeUsageModelId),
       exclude_ids: [],
     });
     if (isAccountPoolExhausted(account)) {

@@ -93,8 +93,7 @@ export interface ClaudeExcludedCredential {
 export interface ClaudeAccountSelectionInput {
   session_id: string;
   turn_id: string;
-  model: string;
-  /** 프리셋의 usage_model_id. 없으면 model로 모델 범위 창을 맞춘다. */
+  model?: string;
   usage_model_id?: string;
   exclude_ids?: string[];
   /** 중앙 계정 후보에서 뺄 (계정 id, 토큰 지문) 쌍. 로컬 계정에는 쓰지 않는다. */

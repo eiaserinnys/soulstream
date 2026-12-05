@@ -1,18 +1,15 @@
 // After the services are up: wait for them, create the default workspace folder, refresh the model presets.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, win32 } from 'node:path';
 import { fillText, readInstallerText } from '../seed/locales/installer-text.mjs';
 import { fail, httpRequest, log, readEnvValue, sleep, waitFor, withLogTails } from './lib.mjs';
+import { readAtomSeedMap } from './render_config.mjs';
 
-const DAILY_REVIEW_JOB = {
-  idempotencyKey: 'clean-install-daily-review',
-  timezone: 'UTC',
-  scheduleExpressions: ['0 9 * * *'],
-  nodeId: 'local',
-  agentId: 'seosoyoung',
-  modelPreset: null,
-  enabled: false,
+const DEFAULT_AGENTS = {
+  claude: { name: 'Claude', rules: { claude_common_rules: 5 } },
+  codex: { name: 'Codex', rules: { codex_rules: 5 } },
 };
+const COMMON_CONTEXTS = { common_rules: 5, common_rules_extra: 'index', coding_common_rules: 5, coding_common_rules_extra: 0 };
 
 export const orchUrl = (ctx) => `http://127.0.0.1:${ctx.ports.orch}`;
 
@@ -28,23 +25,29 @@ const folderCount = async (ctx, headers, workspaceFolder) => {
   return (response.json?.folders ?? []).filter((folder) => folder.name === workspaceFolder).length;
 };
 
-// Registers the paused daily review job once. The server returns the existing job for a repeated key, so a reinstall
-// never overwrites what the user switched on or edited. A refusal (for example no signed-in backend yet) only warns:
-// the job can be created later from the recurring jobs tab.
-async function registerDailyReviewJob(ctx, headers, workspaceFolder, dailyReview, finish) {
-  const folders = await httpRequest(`${orchUrl(ctx)}/api/folders`, { headers });
-  const folder = (folders.json?.folders ?? []).find((item) => item.name === workspaceFolder);
-  if (!folder) throw fail('The workspace folder was not found.');
-  const created = await httpRequest(`${orchUrl(ctx)}/api/recurring-jobs`, {
-    method: 'POST', headers, body: { ...DAILY_REVIEW_JOB, ...dailyReview, folderId: folder.id },
-  });
-  if (created.status !== 200 && created.status !== 201) {
-    log(fillText(finish.dailyReviewFailed, { status: created.status }));
+async function registerDefaultAgents(ctx, headers, defaultAgentFailed) {
+  if (existsSync(join(ctx.soulDir, 'config', 'agents.yaml'))) return;
+  const { nodes } = readAtomSeedMap(join(ctx.soulDir, 'config', '.atom-seed-map.json'));
+  for (const backend of ctx.backends) {
+    const { name, rules } = DEFAULT_AGENTS[backend];
+    const atomContexts = Object.entries({ ...COMMON_CONTEXTS, ...rules }).filter(([seed]) => nodes[seed]).map(([seed, depth]) => (depth === 'index'
+      ? { node_id: nodes[seed], depth: 1, titles_only: false, mode: 'index' }
+      : { node_id: nodes[seed], depth, titles_only: false, include_ids: false }));
+    const agent = `${backend}-default`;
+    const created = await httpRequest(`${orchUrl(ctx)}/api/agent-profiles/${agent}`, {
+      method: 'PUT',
+      headers,
+      body: {
+        expected_version: null, name, backend, mcp_profile: 'default',
+        node_bindings: [{ node_id: 'local', workspace_dir: ctx.workspace }], atom_contexts: atomContexts,
+      },
+    });
+    if (![200, 201, 409].includes(created.status)) log(fillText(defaultAgentFailed, { agent, status: created.status }));
   }
 }
 
 export async function waitAndCreateWorkspace(ctx) {
-  const { workspaceFolder, dailyReview, finish } = readInstallerText(ctx.lang ?? 'ko');
+  const { workspaceFolder, finish } = readInstallerText(ctx.lang ?? 'ko');
   const bearer = { Authorization: `Bearer ${readEnvValue(join(ctx.soulDir, '.env.orch'), 'AUTH_BEARER_TOKEN')}` };
   const serviceLogs = ['haniel.err.log', 'haniel.log', 'atom.log', 'orch.log', 'worker.log'].map((name) => join(ctx.logsDir, name));
   await withLogTails(serviceLogs, () => waitFor('Soulstream, the worker and the local node', async () => {
@@ -61,7 +64,7 @@ export async function waitAndCreateWorkspace(ctx) {
     if (created.status >= 300) throw fail(`Creating the workspace folder failed with HTTP ${created.status}.`);
   }
   if ((await folderCount(ctx, session, workspaceFolder)) !== 1) throw fail('The workspace folder was not created exactly once.');
-  await registerDailyReviewJob(ctx, session, workspaceFolder, dailyReview, finish);
+  await registerDefaultAgents(ctx, session, finish.defaultAgentFailed);
   const anonymous = await httpRequest(`${orchUrl(ctx)}/api/folders`);
   if (anonymous.status !== 401) throw fail(`An unauthenticated request to /api/folders answered HTTP ${anonymous.status}, expected 401.`);
 }
@@ -103,14 +106,14 @@ export function removeCommand(installRoot, env = process.env) {
 // The lines printed when the install is done, in the installation language. Secret values are never part of it:
 // the administrator password is only pointed to by the file that holds it.
 export function installSummary(lang, data) {
-  const { finish, profiles, codingAgentsPath } = readInstallerText(lang);
+  const { finish, codingAgentsPath } = readInstallerText(lang);
   const lines = [
     '',
     fillText(finish.installed, { head: data.head, backends: data.backends.join(', ') }),
     fillText(finish.soulstream, { url: data.soulstreamUrl }),
     fillText(finish.atom, { url: data.atomUrl }) + (data.atomDashboard ? '' : finish.atomApiOnly),
     fillText(finish.password, { path: data.adminPasswordFile }),
-    fillText(finish.pas, { name: profiles['seosoyoung-pas'] }),
+    finish.pas,
   ];
   if (data.notes.length > 0) lines.push(finish.notes, ...data.notes.map((note) => `  ${note}`));
   lines.push(fillText(finish.login, { path: codingAgentsPath }));

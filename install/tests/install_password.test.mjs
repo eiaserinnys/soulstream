@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createFakeCommands, runBash } from './support/fake_commands.mjs';
 import { startFakeAtom } from './support/fake_atom_server.mjs';
-import { copyCatalog, copyCommonFiles } from './support/catalog.mjs';
+import { copyCommonFiles } from './support/common_files.mjs';
 import { assertHostUntouched, snapshotHost } from './support/host_guard.mjs';
 
 const hostBefore = snapshotHost();
@@ -68,7 +68,6 @@ function setup() {
   const home = join(dir, 'home'), root = join(home, 'soulstream'), atomRoot = join(home, 'atom');
   mkdirSync(join(root, 'config'), { recursive: true });
   mkdirSync(atomRoot, { recursive: true });
-  copyCatalog(root);
   copyCommonFiles(root);
   writeFileSync(join(root, 'config', '.atom-seed-map.json'), '{}');
   const fake = createFakeCommands(dir);
@@ -219,11 +218,11 @@ test('the value rule: allowed values are kept byte for byte, everything else is 
 });
 
 // A fake Soulstream orchestrator on an ephemeral port. Only what wait_and_create_workspace calls.
-async function startFakeOrch(password, { jobStatus = 201 } = {}) {
+async function startFakeOrch(password, { profileStatus } = {}) {
   const requests = [];
   const COOKIE = 'soul_dashboard_auth=fake-orch-session';
   const folders = [];
-  const jobs = new Map();
+  const profiles = new Map();
   const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -243,17 +242,18 @@ async function startFakeOrch(password, { jobStatus = 201 } = {}) {
       if (req.method === 'POST') { folders.push({ id: 'folder-work-1', name: '작업실' }); return send(201, {}); }
       return send(200, { folders });
     }
-    if (path === '/api/recurring-jobs' && req.method === 'POST') {
+    if (path.startsWith('/api/agent-profiles/') && req.method === 'PUT') {
       if (req.headers.cookie !== COOKIE) return send(401, {});
-      if (jobStatus >= 300) return send(jobStatus, { error: 'refused' });
-      const job = JSON.parse(body);
-      if (!jobs.has(job.idempotencyKey)) jobs.set(job.idempotencyKey, job);
-      return send(jobStatus, { job: jobs.get(job.idempotencyKey) });
+      if (profileStatus) return send(profileStatus, { error: 'refused' });
+      const id = path.slice('/api/agent-profiles/'.length);
+      if (profiles.has(id)) return send(409, { error: 'agent_profile_version_conflict' });
+      profiles.set(id, JSON.parse(body));
+      return send(201, {});
     }
     return send(404, {});
   });
   await new Promise((resolvePromise) => server.listen(0, '127.0.0.1', resolvePromise));
-  return { url: `http://127.0.0.1:${server.address().port}`, requests, jobs, close: () => new Promise((resolvePromise) => server.close(resolvePromise)) };
+  return { url: `http://127.0.0.1:${server.address().port}`, requests, profiles, close: () => new Promise((resolvePromise) => server.close(resolvePromise)) };
 }
 
 // The test servers listen on ephemeral ports; the installer's own URLs name the production ports, and the fake curl
@@ -302,18 +302,6 @@ printf 'orch=%s\\n' "$(read_env_value "$ROOT/.env.orch" DASHBOARD_ADMIN_PASSWORD
       same(JSON.parse(atomLogin.body).password, value, 'atom login body');
       const orchLogin = orch.requests.find((request) => request.path === '/api/auth/password-login');
       same(JSON.parse(orchLogin.body).password, value, 'dashboard login body');
-      const jobRequests = orch.requests.filter((request) => request.method === 'POST' && request.path === '/api/recurring-jobs');
-      assert.equal(jobRequests.length, 1, 'the paused daily review job is registered once');
-      const job = JSON.parse(jobRequests[0].body);
-      assert.equal(job.idempotencyKey, 'clean-install-daily-review');
-      assert.equal(job.name, '일간 정리');
-      assert.equal(job.prompt, 'daily-review 스킬을 발동하여 지난 하루의 작업을 정리한다.');
-      assert.equal(job.enabled, false);
-      assert.equal(job.agentId, 'seosoyoung');
-      assert.equal(job.nodeId, 'local');
-      assert.equal(job.folderId, 'folder-work-1');
-      assert.equal(job.modelPreset, null);
-      assert.deepEqual(job.scheduleExpressions, ['0 9 * * *']);
       // The seed loader sends the password file's content in its own login.
       // Asynchronous, so this process can answer the loader's request.
       await runBash('exec node "$@"', [resolve('install/seed/load_atom_seed.mjs'), '--atom-url', atom.url, '--password-file', join(t.root, '.admin-password'), '--state-dir', join(t.dir, 'seed-state')], { env: t.env() });
@@ -324,30 +312,69 @@ printf 'orch=%s\\n' "$(read_env_value "$ROOT/.env.orch" DASHBOARD_ADMIN_PASSWORD
   }
 });
 
-const WORKSPACE_BODY = `parse_args --backends claude --admin-password-file "$PW_FILE"
+const FINISH_NODES = { common_rules: '00000000-aaaa-4bbb-8ccc-000000000001', common_rules_extra: '00000000-aaaa-4bbb-8ccc-000000000002',
+  coding_common_rules: '00000000-aaaa-4bbb-8ccc-000000000003', coding_common_rules_extra: '00000000-aaaa-4bbb-8ccc-000000000004',
+  claude_common_rules: '00000000-aaaa-4bbb-8ccc-000000000005', codex_rules: '00000000-aaaa-4bbb-8ccc-000000000006' };
+const full = (name) => ({ node_id: FINISH_NODES[name], depth: 5, titles_only: false, include_ids: false });
+const index = (name) => ({ node_id: FINISH_NODES[name], depth: 1, titles_only: false, mode: 'index' });
+
+async function finishInstall(orchOptions, { prepare, runs = 1 } = {}) {
+  const t = setup();
+  const orch = await startFakeOrch('Passw0rd-ok', orchOptions);
+  const pwFile = join(t.dir, 'pw');
+  writeFileSync(pwFile, 'Passw0rd-ok\n');
+  writeFileSync(join(t.root, '.atom-api-key'), `${API_KEY}\n`);
+  writeFileSync(join(t.root, 'config', '.atom-seed-map.json'), JSON.stringify(FINISH_NODES));
+  prepare?.(t);
+  const result = await t.run(`parse_args --backends claude,codex --admin-password-file "$PW_FILE"
 setup_secrets "$ROOT" "$ATOM_ROOT"
 render_config "$HOME_DIR" "$ROOT"
-wait_and_create_workspace "$ROOT"
-wait_and_create_workspace "$ROOT"
-`;
+${'wait_and_create_workspace "$ROOT"\n'.repeat(runs)}`, { PW_FILE: pwFile, FAKE_ORCH_URL: orch.url, FAKE_BIN_CURL: join(t.fake.bin, 'curl'), PATH: `${orchCurlBin(t)}:${t.fake.bin}:${process.env.PATH}` });
+  const writes = orch.requests.filter((request) => request.method !== 'GET' && /^\/api\/(agent-profiles|recurring-jobs)/.test(request.path))
+    .map((request) => ({ method: request.method, path: request.path, body: JSON.parse(request.body) }));
+  return { t, orch, result, writes, cleanup: async () => { await orch.close(); t.cleanup(); } };
+}
 
-test('a rerun sends the same job key again and a refused job only warns', async () => {
-  for (const jobStatus of [201, 422]) {
-    const t = setup();
-    const orch = await startFakeOrch('Passw0rd-ok', { jobStatus });
+test('an install against an empty orchestrator creates one default agent per backend and writes nothing else', async () => {
+  const run = await finishInstall({});
+  try {
+    assert.equal(run.result.status, 0, run.result.stderr);
+    const workspace_dir = join(run.t.home, 'workspace');
+    const expected = (backend, name, rules) => ({
+      method: 'PUT',
+      path: `/api/agent-profiles/${backend}-default`,
+      body: {
+        expected_version: null, name, backend, mcp_profile: 'default', node_bindings: [{ node_id: 'local', workspace_dir }],
+        atom_contexts: [full('common_rules'), index('common_rules_extra'), full('coding_common_rules'),
+          { ...full('coding_common_rules_extra'), depth: 0 }, full(rules)],
+      },
+    });
+    assert.deepEqual(run.writes, [expected('claude', 'Claude', 'claude_common_rules'), expected('codex', 'Codex', 'codex_rules')]);
+  } finally { await run.cleanup(); }
+});
+
+test('a rerun that meets existing agents succeeds without further writes, and another refusal only warns', async () => {
+  for (const [profileStatus, warns] of [[409, false], [422, true]]) {
+    const run = await finishInstall({ profileStatus }, { runs: 2 });
     try {
-      const pwFile = join(t.dir, 'pw');
-      writeFileSync(pwFile, 'Passw0rd-ok\n');
-      writeFileSync(join(t.root, '.atom-api-key'), `${API_KEY}\n`);
-      const result = await t.run(WORKSPACE_BODY, { PW_FILE: pwFile, FAKE_ORCH_URL: orch.url, FAKE_BIN_CURL: join(t.fake.bin, 'curl'), PATH: `${orchCurlBin(t)}:${t.fake.bin}:${process.env.PATH}` });
-      assert.equal(result.status, 0, result.stderr);
-      const posts = orch.requests.filter((request) => request.method === 'POST' && request.path === '/api/recurring-jobs');
-      assert.equal(posts.length, 2);
-      assert.equal(new Set(posts.map((request) => JSON.parse(request.body).idempotencyKey)).size, 1);
-      assert.equal(orch.jobs.size, jobStatus === 201 ? 1 : 0);
-      assert.equal(/Could not register the daily review recurring job \(HTTP 422\)/.test(result.stderr), jobStatus === 422);
-    } finally { await orch.close(); t.cleanup(); }
+      assert.equal(run.result.status, 0, run.result.stderr);
+      assert.deepEqual(run.writes.map((write) => `${write.method} ${write.path}`),
+        Array(2).fill(['PUT /api/agent-profiles/claude-default', 'PUT /api/agent-profiles/codex-default']).flat());
+      assert.equal(/Could not create the default agent claude-default \(HTTP 422\)\. Create it in the dashboard settings\./.test(run.result.stderr), warns);
+    } finally { await run.cleanup(); }
   }
+});
+
+test('an installation that already has agents.yaml gets no central agent and keeps the file', async () => {
+  const yaml = 'agents:\n  - id: agent-a\n    name: Agent A\n    backend: claude\n    workspace_dir: /srv/agent-a\n';
+  const agents = (t) => join(t.root, 'config', 'agents.yaml');
+  const run = await finishInstall({}, { prepare: (t) => writeFileSync(agents(t), yaml), runs: 2 });
+  try {
+    assert.equal(run.result.status, 0, run.result.stderr);
+    assert.deepEqual(run.writes, []);
+    assert.equal(readFileSync(agents(run.t), 'utf8'), yaml);
+    assert.ok(!existsSync(`${agents(run.t)}.installer-new`));
+  } finally { await run.cleanup(); }
 });
 
 const seedFiles = (t, { admin, orch, atomEnv, token = true }) => {

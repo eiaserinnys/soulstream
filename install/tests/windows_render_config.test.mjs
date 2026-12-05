@@ -5,9 +5,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSy
 import { tmpdir } from 'node:os';
 import { join, resolve, win32 } from 'node:path';
 import { createFakeCommands } from './support/fake_commands.mjs';
-import { copyCatalog, copyCommonFiles } from './support/catalog.mjs';
-import { PAS_DISALLOWED_TOOLS as SUPPORT_PAS_TOOLS } from './support/pas_disallowed_tools.mjs';
-import { PAS_DISALLOWED_TOOLS } from '../windows/pas_disallowed_tools.mjs';
+import { copyCommonFiles } from './support/common_files.mjs';
 import { atomEnvLines } from '../windows/atom.mjs';
 import { originOption } from '../windows/lib.mjs';
 import { renderConfig, renderEnvFiles } from '../windows/render_config.mjs';
@@ -15,7 +13,7 @@ import { renderConfig, renderEnvFiles } from '../windows/render_config.mjs';
 const script = resolve('install/install.sh');
 const SEED_MAP = { skill_catalog: '11111111-2222-4333-8444-555555555555', domain_catalog: null, common_rules: '22222222-2222-4333-8444-555555555555', codex_rules: '33333333-2222-4333-8444-555555555555', claude_common_rules: 'not-a-uuid' };
 const PORTS = { orch: 5200, atom: 4200, worker: 4205, mcp: 4206, postgres: 5432 };
-const OUTPUTS = ['.env.orch', '.env.soul-server-ts', 'config/agents.yaml', 'config/mcp-registry.yaml', 'config/mcp-profiles.yaml', 'config/.installer-managed.sha256'];
+const OUTPUTS = ['.env.orch', '.env.soul-server-ts', 'config/mcp-registry.yaml', 'config/mcp-profiles.yaml', 'config/.installer-managed.sha256'];
 
 const envValue = (file, key) => readFileSync(file, 'utf8').split('\n').find((line) => line.startsWith(`${key}=`))?.slice(key.length + 1);
 
@@ -35,7 +33,6 @@ test('the Node renderer writes the same bytes as bash render_config on linux', (
   const dir = mkdtempSync(join(tmpdir(), 'windows-render-eq-')), home = join(dir, 'home'), root = join(home, 'soulstream');
   try {
     const fake = createFakeCommands(dir);
-    copyCatalog(root);
     copyCommonFiles(root);
     mkdirSync(join(root, 'config'), { recursive: true });
     writeFileSync(join(root, 'config', '.atom-seed-map.json'), JSON.stringify(SEED_MAP));
@@ -65,7 +62,6 @@ test('the Node renderer writes the same bytes as bash render_config on linux', (
 test('a second render keeps what you edited and the secrets', () => {
   const dir = mkdtempSync(join(tmpdir(), 'windows-render-keep-')), home = join(dir, 'home'), root = join(home, 'soulstream');
   try {
-    copyCatalog(root);
     copyCommonFiles(root);
     mkdirSync(join(root, 'config'), { recursive: true });
     writeFileSync(join(root, 'config', '.atom-seed-map.json'), JSON.stringify(SEED_MAP));
@@ -83,11 +79,15 @@ test('a second render keeps what you edited and the secrets', () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('the PAS tool list is the one install.sh writes', () => {
-  assert.deepEqual(PAS_DISALLOWED_TOOLS, SUPPORT_PAS_TOOLS);
-  const bash = spawnSync('bash', ['-c', 'source "$1"; pas_disallowed_tools_yaml', 'bash', script], { encoding: 'utf8' });
-  assert.equal(bash.status, 0, bash.stderr);
-  assert.deepEqual(bash.stdout.trim().split('\n').map((line) => line.trim().slice(2)), PAS_DISALLOWED_TOOLS);
+test('the Node renderer needs no model catalog, writes no agents.yaml and points the PAS at the first backend', () => {
+  const t = publicUrlRoot('windows-render-no-catalog-');
+  try {
+    rmSync(join(t.root, 'packages'), { recursive: true, force: true });
+    renderConfig({ ...t.options, backends: ['codex', 'claude'] });
+    assert.equal(envValue(t.orch, 'DEFAULT_PAS_AGENT_ID'), 'codex-default');
+    assert.equal(envValue(join(t.root, '.env.soul-server-ts'), 'AGENTS_CONFIG_PATH'), join(t.root, 'config', 'agents.yaml'));
+    assert.ok(!existsSync(join(t.root, 'config', 'agents.yaml')));
+  } finally { rmSync(t.dir, { recursive: true, force: true }); }
 });
 
 test('the win32 render uses Windows paths, no process runner and no agy', () => {
@@ -125,7 +125,6 @@ test('the win32 render uses Windows paths, no process runner and no agy', () => 
 test('the Node renderer owns AGENT_COMMON_FILES_DIR, syncs the bundle and keeps user skill folders', () => {
   const dir = mkdtempSync(join(tmpdir(), 'windows-render-bundle-')), home = join(dir, 'home'), root = join(home, 'soulstream');
   try {
-    copyCatalog(root);
     copyCommonFiles(root);
     mkdirSync(join(root, 'config'), { recursive: true });
     writeFileSync(join(root, 'config', '.atom-seed-map.json'), JSON.stringify(SEED_MAP));
@@ -161,7 +160,6 @@ test('the win32 render writes the bundle folder next to the other state folders'
 test('the render and the bundle copy work under a root path with spaces and Hangul', () => {
   const dir = mkdtempSync(join(tmpdir(), '소울 스트림 시험 ')), home = join(dir, 'home dir'), root = join(home, '소울 스트림 시험', 'soulstream');
   try {
-    copyCatalog(root);
     copyCommonFiles(root);
     mkdirSync(join(root, 'config'), { recursive: true });
     writeFileSync(join(root, 'config', '.atom-seed-map.json'), JSON.stringify(SEED_MAP));
@@ -178,7 +176,6 @@ const PUBLIC = 'http://127.0.0.1:15200', ATOM_PUBLIC = 'http://127.0.0.1:14200';
 
 function publicUrlRoot(prefix) {
   const dir = mkdtempSync(join(tmpdir(), prefix)), home = join(dir, 'home'), root = join(home, 'soulstream');
-  copyCatalog(root);
   copyCommonFiles(root);
   mkdirSync(join(root, 'config'), { recursive: true });
   writeFileSync(join(root, 'config', '.atom-seed-map.json'), JSON.stringify(SEED_MAP));
