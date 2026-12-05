@@ -1,5 +1,8 @@
+import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { ModelCatalogSchema } from "@soulstream/model-catalog";
+import { repositoryModelCatalog, syntheticModelCatalog } from "./helpers/model_catalog.js";
+import { summarySettingsReader } from "./helpers/summary_settings.js";
 import { parsePersistentInstructionsApplyPayload, type PersistentInstructionsApplyPayload } from "@soulstream/wire-schema/persistent-session-instructions";
 
 import type { NodeRegistryEvent } from "../src/node/registry.js";
@@ -12,7 +15,7 @@ import {
   TurnSummaryPipeline,
 } from "../src/turn-summary/turn_summary_pipeline.js";
 import type { PersistentInstructionCandidate } from "../src/turn-summary/persistent_instruction_extractor.js";
-import type { TurnSummaryConfig } from "../src/turn-summary/turn_summary_config.js";
+import { TurnSummaryConfigService, type TurnSummaryConfig } from "../src/turn-summary/turn_summary_config.js";
 import type { TurnSummarizer } from "../src/turn-summary/turn_summarizer.js";
 import type { TurnSummaryStartEvidence } from
   "../src/turn-summary/turn_summary_completion_evidence.js";
@@ -54,6 +57,36 @@ const CONFIG: TurnSummaryConfig = {
     "9e7baafe-387f-4404-8349-ec994597f4cf",
   ],
 };
+
+describe("catalog without default models", () => {
+  it("skips the turn summary job without failing and warns once", async () => {
+    const document = ModelCatalogSchema.safeParse({
+      ...syntheticModelCatalog(),
+      persistent_defaults: { fallback_models: [] },
+      task_defaults: { turn_summary: {}, turn_story: {}, instruction_extraction: {} },
+    });
+    const warn = vi.fn();
+    const modelCatalog = { snapshot: () => document.data! };
+    const summarize = vi.fn();
+    const pipeline = new TurnSummaryPipeline({
+      repository: fakeRepository(),
+      modelCatalog,
+      configService: new TurnSummaryConfigService(
+        fileURLToPath(new URL("../config/turn-summary.yaml", import.meta.url)), { warn }, modelCatalog,
+        summarySettingsReader({ turn: { enabled: true, model_presets: ["preset-a"] }, session: { enabled: true, model_presets: ["preset-a"] } }),
+      ),
+      summarizer: { summarize },
+      eventHub: new RuntimeSessionEventHub(),
+      logger: { warn },
+    });
+    const job = { nodeId: "node-a", sessionId: "session-a", completeEventId: 20 };
+
+    expect(await pipeline.enqueue(job)).toEqual({ status: "skipped", reason: "disabled" });
+    expect(await pipeline.enqueue(job)).toEqual({ status: "skipped", reason: "disabled" });
+    expect(summarize).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("complete observation", () => {
   it("accepts only durable complete events from the node relay", () => {

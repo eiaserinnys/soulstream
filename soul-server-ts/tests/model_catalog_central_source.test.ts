@@ -78,6 +78,21 @@ describe("central model catalog delivery", () => {
     } finally { f.cleanup(); }
   });
 
+  it("starts empty without a central row or source file and follows a later central document", async () => {
+    let payload: unknown = { value: null, version: 0 };
+    const f = fixture(async () => payload);
+    fs.rmSync(f.sourcePath);
+    try {
+      await f.source.initialize();
+      const store = openModelCatalogFile({ path: f.effectivePath });
+      const view = new ModelCatalog(store, { enabledGroups: ["group-a"] });
+      expect(view.advertise({})).toEqual([]);
+      payload = { value: catalog(), version: 1 };
+      await f.source.refresh();
+      expect(view.advertise({}).map(p => p.id)).toEqual(["preset-a"]);
+    } finally { f.cleanup(); }
+  });
+
   it("keeps the last good document across restart and rejects a missing enabled group", async () => {
     let payload: unknown = { value: catalog(), version: 1 };
     const f = fixture(async () => { if (payload instanceof Error) throw payload; return payload; });

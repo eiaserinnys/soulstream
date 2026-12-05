@@ -20,6 +20,15 @@ describe("model catalog settings", () => {
     service.close();
   });
 
+  it("starts empty without a row or source file and applies a saved document in the same process", async () => {
+    const service = setup(null as never);
+    await service.start();
+    expect(service.snapshot()).toMatchObject({ presets: [], models: [] });
+    await service.put({ value: syntheticModelCatalog(), expectedVersion: 0, updatedBy: actor });
+    expect(service.snapshot().presets.map(p => p.id)).toEqual(["preset-a"]);
+    service.close();
+  });
+
   it("inherits the file pricing on first save and applies rate compatibility rules", async () => {
     const service = setup();
     await service.start();

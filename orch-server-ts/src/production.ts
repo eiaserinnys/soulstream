@@ -384,9 +384,10 @@ export async function createLiveProductionApplication(
     async () => await sqlResolver.resolveSql() as unknown as SqlClient, context.warn,
   );
   try {
-    await seedAntigravityBackend(
+    const { presets } = modelCatalog.snapshot();
+    if (presets.length > 0) await seedAntigravityBackend(
       await sqlResolver.resolveSql() as unknown as SqlClient,
-      modelCatalog.snapshot().presets.filter(preset => preset.backend === "antigravity").map(preset => preset.id),
+      presets.filter(preset => preset.backend === "antigravity").map(preset => preset.id),
       message => context.warn(message),
     );
   } catch (error) {

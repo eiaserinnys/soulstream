@@ -1,4 +1,4 @@
-import { ModelCatalogSchema, type ModelCatalogConfig } from "@soulstream/model-catalog";
+import { EMPTY_MODEL_CATALOG, ModelCatalogSchema, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import type { ModelCatalogSource } from "../model/model_catalog_source.js";
 import { determineCatalogPrice } from "./model_catalog_pricing.js";
@@ -47,9 +47,7 @@ export class ModelCatalogSettings implements ModelCatalogSource {
     return this.cached ?? { value: null, version: 0 };
   }
   snapshot(): ModelCatalogConfig {
-    const value = this.cached?.value ?? this.file?.snapshot();
-    if (!value) throw new Error("Model catalog is not configured");
-    return value;
+    return this.cached?.value ?? this.file?.snapshot() ?? EMPTY_MODEL_CATALOG;
   }
   async put(input: { value: unknown; expectedVersion: number; updatedBy: string }): Promise<ModelCatalogResult> {
     const prior = (await this.get()).value;
