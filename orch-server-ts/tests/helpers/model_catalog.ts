@@ -104,7 +104,7 @@ export function sampleModelCatalog() {
     models: [
       { provider: "claude", model: "claude-model-a", aliases: ["claude-alias-a"], display_name: "Model A", rates: { input: 2, cache_read: 1, cache_write_5m: 3, cache_write_1h: 4, output: 5 } },
       { provider: "codex", model: "codex-model-c", aliases: [], display_name: "Model C", rates: { input: 1, cache_read: 0.5, cache_write_5m: null, cache_write_1h: null, output: 2 } },
-      { provider: "deepseek", model: "deepseek-model-e", aliases: ["deepseek-alias-e"], rates: { input: 1, cache_read: 0.5, cache_write_5m: null, cache_write_1h: null, output: 2 } },
+      { provider: "deepseek", model: "deepseek-model-e", aliases: ["deepseek-alias-e"], cache_write_billing: "input", rates: { input: 1, cache_read: 0.5, cache_write_5m: null, cache_write_1h: null, output: 2 } },
       { provider: "claude", model: "claude-model-b", aliases: ["model-nova"], display_name: "Model B", rates: { input: 1, cache_read: 0.5, cache_write_5m: 1, cache_write_1h: 2, output: 3 } },
       { provider: "codex", model: "gpt-model-q2", aliases: ["gpt-model-q"], display_name: "Model Q", rates: { input: 2, cache_read: 1, cache_write_5m: 2, cache_write_1h: 2, output: 5 } },
       { provider: "codex", model: "gpt-model-o2", aliases: [], rates: { input: 1, cache_read: 0.5, cache_write_5m: null, cache_write_1h: null, output: 2 } },

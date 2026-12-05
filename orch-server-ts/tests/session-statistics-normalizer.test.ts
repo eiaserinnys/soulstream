@@ -316,7 +316,7 @@ describe("session statistics normalizer", () => {
     expect(plain).toMatchObject({ provider: "deepseek", input_total: 3_208, output_total: 6, total_tokens: 3_214 });
 
     const kimi = usageFact(representativeProviderEvents.kimi);
-    expect(kimi).toMatchObject({ provider: "kimi", backend: "claude", model: "kimi-for-coding", input_total: 23, output_total: 13, total_tokens: 36, known_cost_usd: null });
+    expect(kimi).toMatchObject({ provider: "kimi", backend: "claude", model: "kimi-model-unpriced", input_total: 23, output_total: 13, total_tokens: 36, known_cost_usd: null });
   });
 
   it("keeps Claude model-map identity stable across enumeration order and encodes each raw key once", () => {

@@ -148,14 +148,14 @@ export const representativeProviderEvents = {
     createdAt: "2026-10-19T00:00:05.000Z",
     payload: {
       type: "complete",
-      model: "kimi-model-v",
+      model: "kimi-model-unpriced",
       output_command_id: "kimi-command",
       usage_snapshot: {
         schema_version: 1,
         backend: "claude",
         provider: "kimi",
         preset_id: null,
-        requested_model: "kimi-model-v",
+        requested_model: "kimi-model-unpriced",
         provider_attribution: "configured_alias",
       },
       usage: {
