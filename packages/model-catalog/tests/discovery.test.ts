@@ -31,3 +31,11 @@ test("does not let a preset with an external endpoint cover the same model name"
   const merged = mergeDiscoveredModels(source, [{ backend: "claude", model: "model-a" }]);
   assert.deepEqual(merged.presets.map((preset) => preset.id), ["preset-x", "claude-model-a"]);
 });
+
+test("prefixes a Claude automatic preset id once", () => {
+  const merged = mergeDiscoveredModels(document([]), [
+    { backend: "claude", model: "claude-model-a[1m]" },
+    { backend: "claude", model: "model-b" },
+  ]);
+  assert.deepEqual(merged.presets.map((preset) => preset.id), ["claude-model-a-1m", "claude-model-b"]);
+});
