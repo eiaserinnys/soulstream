@@ -237,6 +237,7 @@ def resize(page, ctx):
         expect(listbox).to_have_count(0)
         expect(page.locator(DIALOG)).to_have_count(1)
     aligned(tab)
+    presets.evaluate("el => el.scrollIntoView({ block: 'start' })")
     return page.locator(DIALOG)
 
 
