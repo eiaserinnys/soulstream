@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { knownModelPresets } from "../src/model/model_catalog_source.js";
+import { sessionListQueryHandlers } from "../src/mcp/session_list_query_handlers.js";
 import { executeMcpTool } from "../src/mcp/tool_executor.js";
 import { InMemoryNodeRegistry } from "../src/node/registry.js";
 import { ModelCatalogSettings } from "../src/settings/model_catalog_settings.js";
@@ -48,6 +49,22 @@ describe("node-advertised model presets", () => {
     expect(f.defaults.snapshot().persistent_defaults.model_preset).toBe("preset-b");
     expect(await saveAgentPreset(f.defaults)).toMatchObject({ structuredContent: { default_preset: "preset-b" } });
     expect(knownModelPresets(f.defaults).map((preset) => preset.id)).toEqual(["preset-a", "preset-b"]);
+  });
+
+  it("reports the backend of a stored session whose preset only a node advertised", async () => {
+    const f = setup();
+    f.advertise();
+    const sessions = [{ session_id: "session-b", model_preset: "preset-b", created_at: new Date(), updated_at: new Date() }];
+    const result = await sessionListQueryHandlers.list_sessions({
+      sessions: { repositoryProvider: async () => ({ sessionReads: {
+        listSessionsSummary: async () => ({ sessions, total: sessions.length }),
+      } }) },
+      cluster: { centralAgentProfiles: { modelCatalog: f.defaults } },
+    } as never, {}, { principal: "internal", callerSessionId: null, nodeId: "node-a" } as never);
+
+    expect(result.structuredContent?.sessions).toEqual([
+      expect.objectContaining({ session_id: "session-b", model_preset: "preset-b", backend: "codex" }),
+    ]);
   });
 
   it("uses a stored document that references an id missing from its presets", async () => {

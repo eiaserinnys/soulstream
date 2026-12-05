@@ -50,7 +50,7 @@ import {
   readStoredPersistentSettings,
 } from "@soulstream/wire-schema/persistent-session-settings";
 import { isRecord } from "@soulstream/wire-schema/json-record";
-import type { ModelCatalogSource } from "../model/model_catalog_source.js";
+import { knownModelPresets, type ModelCatalogSource } from "../model/model_catalog_source.js";
 
 const EXECUTE_PROXY_KEEPALIVE_MS = 30_000;
 
@@ -226,7 +226,7 @@ export function createLiveExecuteProxyRouteProvider(
           : undefined;
         const antigravityOff = !!row && options.registry.isAntigravityEnabled?.() === false
           && isTerminalSessionStatus(row.status)
-          && options.modelCatalog.snapshot().presets.some(
+          && knownModelPresets(options.modelCatalog).some(
             (preset) => preset.id === row.model_preset && preset.backend === "antigravity");
         const attempted = new Set<string>();
         const fallbackCandidates = stored?.default_model

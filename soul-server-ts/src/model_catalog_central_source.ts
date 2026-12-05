@@ -2,7 +2,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { writeFileAtomically } from "@soulstream/atomic-file-rename";
-import { EMPTY_MODEL_CATALOG, ModelCatalogSchema, parseModelCatalogGroups, parseModelCatalogYaml, type ModelCatalogConfig } from "@soulstream/model-catalog";
+import { EMPTY_MODEL_CATALOG, mergeDiscoveredModels, ModelCatalogSchema, parseModelCatalogGroups, parseModelCatalogYaml, type DiscoveredModel, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import { z } from "zod";
 import { assertCatalogDefaultsDeliverable, type EffortCapabilities } from "./model_catalog.js";
 
@@ -17,11 +17,14 @@ type Options = {
   enabledGroups: string | null | undefined;
   effortCapabilities: EffortCapabilities;
   fetchRuntime?: () => Promise<unknown>;
+  discovered?: () => readonly DiscoveredModel[];
 };
 
 export class ModelCatalogCentralSource {
   private timer: NodeJS.Timeout | undefined;
   private inFlight: Promise<void> | undefined;
+  private document: ModelCatalogConfig | undefined;
+  private writing: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: Options) {}
 
@@ -82,11 +85,33 @@ export class ModelCatalogCentralSource {
     }
   }
 
-  private async writeCatalog(catalog: ModelCatalogConfig): Promise<void> {
+  applyDiscovered(): Promise<void> {
+    const written = this.writing.then(() => this.writeEffective());
+    this.writing = written.catch(() => {});
+    return written;
+  }
+
+  private writeCatalog(document: ModelCatalogConfig): Promise<void> {
+    this.document = document;
+    return this.applyDiscovered();
+  }
+
+  private async writeEffective(): Promise<void> {
+    if (!this.document) return;
+    const catalog = mergeDiscoveredModels(this.document, this.deliverableDiscovered());
     try {
       if (isDeepStrictEqual(await this.readCatalog(this.options.effectivePath), catalog)) return;
     } catch {}
     await mkdir(dirname(this.options.effectivePath), { recursive: true });
     await writeFileAtomically(this.options.effectivePath, JSON.stringify(catalog));
+  }
+
+  private deliverableDiscovered(): DiscoveredModel[] {
+    return (this.options.discovered?.() ?? []).map((found) => {
+      const capability: readonly string[] | undefined = this.options.effortCapabilities[found.backend];
+      if (!capability || !found.default_effort || capability.includes(found.default_effort)) return found;
+      const { default_effort: _undeliverable, ...rest } = found;
+      return rest;
+    });
   }
 }

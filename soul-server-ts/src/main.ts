@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 
 import { loadAgentRegistry } from "./agent_registry.js";
 import { AgentProfileSource } from "./agent_profile_source.js";
+import { startNodeModelDiscovery } from "./model_discovery/node_discovery.js";
+import { DiscoveredModelStore } from "./model_discovery/store.js";
 import { ModelCatalogCentralSource } from "./model_catalog_central_source.js";
 import { parseEnv } from "./config.js";
 import { resolveAntigravityCliPath, resolveCodexCliPath } from "@soulstream/executable-path";
@@ -88,17 +90,22 @@ async function main(): Promise<void> {
   // Portable bind records the catalogue absolute path it was bound with; a
   // repository checkout derives it from the entry module location.
   const modelCatalogSourcePath = modelCatalogPathForStartup(releaseManifest, import.meta.url);
-  const modelCatalogPath = join(dirname(resolve(env.AGENT_PROFILE_CACHE_PATH)), "model-catalog.json");
+  const nodeDataDirectory = dirname(resolve(env.AGENT_PROFILE_CACHE_PATH));
+  const modelCatalogPath = join(nodeDataDirectory, "model-catalog.json");
+  const discoveredModels = new DiscoveredModelStore(join(nodeDataDirectory, "discovered-models.json"), logger);
   const orchProxyConfig = buildOrchProxyConfig(env);
   const effortCapabilities = nodeEffortCapabilities(env.CODEX_ADAPTER_MODE);
   const modelCatalogSource = new ModelCatalogCentralSource({
     sourcePath: modelCatalogSourcePath, effectivePath: modelCatalogPath,
     runtimeUrl: `${orchProxyConfig.baseUrl}/api/model-catalog/runtime`, headers: orchProxyConfig.headers,
     enabledGroups: env.MODEL_CATALOG_GROUPS, effortCapabilities, logger,
+    discovered: () => discoveredModels.models(),
   });
+  discoveredModels.subscribe(() => modelCatalogSource.applyDiscovered());
   let modelCatalogStore: ModelCatalogFileStore;
   let modelCatalog: ModelCatalog;
   try {
+    await discoveredModels.load();
     await modelCatalogSource.initialize();
     modelCatalogStore = openModelCatalogFile({
       path: modelCatalogPath,
@@ -292,10 +299,25 @@ async function main(): Promise<void> {
     },
   });
 
+  const modelDiscovery = startNodeModelDiscovery({
+    store: discoveredModels,
+    logger,
+    backends: env.SOULSTREAM_BACKENDS,
+    workDirectory: nodeDataDirectory,
+    claudeExecutablePath,
+    claudeAuth: runtime.claudeAuth,
+    claudeAccounts: runtime.claudeAccounts,
+    codexCliPath: codexCliPath?.path,
+    codexApiKey: env.CODEX_API_KEY,
+    antigravityCliPath: antigravityCliPath?.path,
+    agentLogin: runtime.agentLoginService,
+  });
+
   const shutdown = async (signal: string) => {
     logger.info({ signal }, "Shutdown signal received");
     agentProfileSource.close();
     modelCatalogSource.close();
+    modelDiscovery.close();
     if (runtime.claudeRuntimeStartupRecovery) {
       const startupRecoveryDrain =
         await runtime.claudeRuntimeStartupRecovery.stop(5_000);
