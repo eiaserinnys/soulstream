@@ -17,6 +17,8 @@ from model_catalog_editor_form_states import (
     preset_detail, preset_new, price_detail, price_unpriced, defaults_select, syntax_locked, invalid_fields,
     group_row, unpriced_back, edit_after_invalid,
 )
+from model_catalog_editor_discovered import (discovered_list, discovered_add, discovered_empty, discovered_failure, discovered_long,
+    discovered_retry, discovered_retry_failure, discovered_locked, discovered_conflict, discovered_saving, discovered_loading, discovered_select)
 
 EMPTY = "저장된 문서가 없습니다."
 CONFLICT = "다른 곳에서 먼저 바뀌었습니다"
@@ -295,12 +297,25 @@ def scenario(probe):
         {"rule": "contrast", "selector": f"{TAB} > div:last-child > button[type=button]:nth-child(2)", "why": "대상 밖 기존 결함: 공용 주 단추의 대비"},
         {"rule": "contrast", "selector": f"{TAB} > p.text-muted-foreground", "why": "이웃 원천 줄과 같은 토큰을 쓰라는 기준본 지시(밝음 4.24:1)"},
         {"rule": "contrast", "selector": f"{TAB} [data-settings-list-row] .text-muted-foreground", "why": "대상 안, 공용 토큰: 목록 행 부제의 대비"},
+        {"rule": "contrast", "selector": f"{TAB} [data-discovered-subtitle]", "why": "기존 목록 행 부제와 같은 토큰을 유지하라는 화면 검수 지시"},
         {"rule": "contrast", "selector": f"{TAB} aside p", "why": "대상 안, 공용 토큰: 빈 목록 글의 대비"},
         {"rule": "contrast", "selector": f"{TAB} details.config-advanced > summary > span", "why": "대상 밖 기존 결함: 공용 접는 묶음 표시 글(.config-advanced summary span)의 대비"},
     ]
     every = [1440, 800, 360]
     both = ["light", "dark"]
     for name, fn, widths, themes in [
+        ("discovered-list", discovered_list, every, both),
+        ("discovered-add", discovered_add, [1440, 360], ["light"]),
+        ("discovered-empty", discovered_empty, [1440, 360], ["light"]),
+        ("discovered-failure", discovered_failure, [1440, 360], ["light"]),
+        ("discovered-long", discovered_long, every, both),
+        ("discovered-retry", discovered_retry, [1440, 360], both),
+        ("discovered-retry-failure", discovered_retry_failure, [1440], ["light"]),
+        ("discovered-locked", discovered_locked, [1440, 360], ["light"]),
+        ("discovered-conflict", discovered_conflict, [1440], ["light"]),
+        ("discovered-saving", discovered_saving, [1440], ["light"]),
+        ("discovered-loading", discovered_loading, [1440, 360], ["light"]),
+        ("discovered-select", discovered_select, [1440], ["light"]),
         ("file", file_source, every, both),
         ("preset-detail", preset_detail, every, both),
         ("preset-new", preset_new, every, ["light"]),

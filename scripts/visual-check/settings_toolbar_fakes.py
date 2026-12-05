@@ -13,7 +13,7 @@ import re
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect
 
@@ -134,6 +134,7 @@ class Fake:
         self.user_prefs = user_prefs
         self.flows: dict[str, dict] = {}
         self.calls: list[tuple[str, str]] = []
+        self.discovery_reads = 0
         self.held_bootstrap = None
         self.login_posts = 0
         # Antigravity 설치 스위치(GET/PUT /api/admin/settings/antigravity-backend). 읽기는 ok | fail | hold, 저장은 ok | fail.
@@ -148,6 +149,19 @@ class Fake:
         path = urlsplit(request.url).path
         method = request.method
         self.calls.append((method, path))
+        if path == "/api/admin/settings/model-catalog/discovered":
+            state = parse_qs(urlsplit(request.frame.url).query).get("discovered", [""])[0]
+            self.discovery_reads += 1
+            if state == "failure" or (state == "failure-once" and self.discovery_reads == 1):
+                return route.fulfill(status=503, json={"error": "unavailable"})
+            if state == "long":
+                return route.fulfill(json={"models": [{"id": "auto-long", "label": "긴 모델 이름 " + "가상 모델 " * 10,
+                    "backend": "codex", "model": "model-b-" * 20 + "end", "nodes": ["node-a-long-identifier", "node-b-long-identifier", "node-c", "node-d-long-identifier"]}]})
+            models = [] if state == "empty" else [
+                {"id": "auto-b", "label": "Auto B", "backend": "codex", "model": "model-b", "supported_efforts": ["low", "high"], "default_effort": "high", "nodes": ["node-a", "node-b"]},
+                {"id": "auto-c", "label": "Auto C", "backend": "claude", "model": "model-c", "nodes": ["node-a"]},
+            ]
+            return route.fulfill(json={"models": models})
         if path == "/api/health":
             return route.fulfill(json={"healthy": True, "ready": True, "draining": False, "build_id": "dev"})
         if path == "/api/status":

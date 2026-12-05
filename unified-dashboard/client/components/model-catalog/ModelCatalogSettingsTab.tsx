@@ -6,13 +6,14 @@ import { ServerHttpError } from "../../../../packages/soul-ui/src/lib/server-htt
 import { busyButtonClassName } from "../config/busy-button";
 import { JsonDocumentEditor } from "../config/JsonDocumentEditor";
 import { draftOf, type Draft } from "../config/json-document-draft";
-import { readModelCatalog, writeModelCatalog, type ModelCatalogPayload } from "./model-catalog-api";
+import { readDiscoveredModels, readModelCatalog, writeModelCatalog, type DiscoveredModel, type ModelCatalogPayload } from "./model-catalog-api";
 import { clearKeptDraft, emptyCatalog, keepAddedRows, keepDraft, readAddedRows, readKeptDraft, withoutServerPriceFields } from "./model-catalog-draft";
 import {
   errorRows, isNewRow, list, readDocument, rowsOf, splitIssues, withoutFieldErrors, writeDocument,
   type CatalogDocument, type CatalogForm, type CatalogList, type CatalogView, type FieldErrors,
 } from "./model-catalog-document";
 import { ModelCatalogDefaultsSection } from "./ModelCatalogDefaultsSection";
+import { ModelCatalogDiscoveredSection } from "./ModelCatalogDiscoveredSection";
 import { ModelCatalogPresetsSection } from "./ModelCatalogPresetsSection";
 import { ModelCatalogPricesSection } from "./ModelCatalogPricesSection";
 
@@ -32,6 +33,8 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
   const [loadedOnce, setLoadedOnce] = useState(false);
   const [pending, setPending] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [discovered, setDiscovered] = useState<DiscoveredModel[] | null>(null);
+  const [discoveredFailed, setDiscoveredFailed] = useState(false);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [conflict, setConflict] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -49,8 +52,14 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
   const serverMessage = (error: unknown, fallback: string) =>
     error instanceof ServerHttpError ? error.failure.message ?? fallback : fallback;
 
+  function loadDiscovered() {
+    void readDiscoveredModels(request).then(models => { setDiscovered(models); setDiscoveredFailed(false); }, () => setDiscoveredFailed(true));
+  }
+
   async function load() {
     setLoading(true); setPayload(null); setDraft(null); setLoadError(null); setFailure(null); setConflict(false); setSaved(false);
+    setDiscovered(null); setDiscoveredFailed(false);
+    loadDiscovered();
     lastDocument.current = null;
     try {
       const next = await readModelCatalog(request);
@@ -193,6 +202,7 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
       {parsed ? null : <p role="status">{t("admin.modelCatalog.formLocked")}</p>}
       <fieldset disabled={!parsed} className="min-w-0 space-y-6">
         <ModelCatalogPresetsSection form={form} />
+        <ModelCatalogDiscoveredSection form={form} models={discovered} failed={discoveredFailed} disabled={!parsed || pending || conflict} retry={loadDiscovered} />
         <ModelCatalogPricesSection form={form} />
         <ModelCatalogDefaultsSection form={form} />
       </fieldset>

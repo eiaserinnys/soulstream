@@ -1268,7 +1268,7 @@ export async function createLiveProductionApplication(
       bundleRepository: providers.agentProfileRoutes.bundleRepository,
     },
     persistentDefaultsRoutes: { ...adminAccess, ...orchestrationAccess, service: persistentDefaults },
-    modelCatalogRoutes: { ...adminAccess, service: modelCatalog, onSaved: () => { void modelPresetSecretSync?.sendAll(); } },
+    modelCatalogRoutes: { ...adminAccess, service: modelCatalog, nodes: () => registry.listConnectedNodesAdvertised(), onSaved: () => { void modelPresetSecretSync?.sendAll(); } },
     antigravityBackendRoutes: { ...adminAccess, service: antigravityBackend },
     sessionIsolationRoutes: { ...adminAccess, service: sessionIsolationSettings },
     defaultExecutionNodeRoutes: { ...adminAccess, service: defaultExecutionNode },

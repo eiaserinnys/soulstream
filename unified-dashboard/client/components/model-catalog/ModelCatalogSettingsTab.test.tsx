@@ -91,7 +91,7 @@ it("충돌하면 초안을 지킨 채 저장을 끄고 다시 불러오면 풀�
   const reads = () => request.mock.calls.filter(([, init]) => init?.method !== "PUT").length;
   const before = reads();
   await click(t("jobs.common.reload"));
-  expect(reads()).toBe(before + 1);
+  expect(reads()).toBe(before + 2);
   expect(document.body.textContent).not.toContain(t("jobs.common.conflict"));
   expect(editor().value).toContain("Preset A");
 });
