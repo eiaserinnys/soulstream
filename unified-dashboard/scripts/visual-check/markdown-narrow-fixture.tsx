@@ -178,7 +178,7 @@ const note: CardComment = {
   id: "markdown-narrow-note",
   cardId: "card-1",
   authorKind: "agent",
-  authorId: "로젤린",
+  authorId: "라온빈",
   sessionId: null,
   kind: "note",
   body: noteBody,

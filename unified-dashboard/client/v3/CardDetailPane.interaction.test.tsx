@@ -13,7 +13,7 @@ vi.mock("@seosoyoung/soul-ui", async original => ({
   ...await original<typeof import("@seosoyoung/soul-ui")>(),
   useAuth: () => ({user:null}), useSessionListProvider: () => ({sessions:[],loading:false}),
 }));
-const card = {id:"inherit",folderId:"f",title:"행 제목",request:"요청 첫 줄\n다음 줄",brief:"펼친 내부 요약",status:"running",blockedKind:null,version:1,createdAt:"2026-10-01",updatedAt:"2026-10-01",nodeId:"node",assigneeSessionId:"owner",assigneeAgentId:"roselin",modelPreset:"sol"} as CardDetail["card"];
+const card = {id:"inherit",folderId:"f",title:"행 제목",request:"요청 첫 줄\n다음 줄",brief:"펼친 내부 요약",status:"running",blockedKind:null,version:1,createdAt:"2026-10-01",updatedAt:"2026-10-01",nodeId:"node",assigneeSessionId:"owner",assigneeAgentId:"agent-q",modelPreset:"sol"} as CardDetail["card"];
 const detail:CardDetail = {card,sessions:[],comments:[{id:"c",cardId:card.id,authorKind:"user",authorId:"sample",sessionId:null,kind:"comment",body:"커멘트 본문",createdAt:card.createdAt}],questions:[{id:"q",text:"질문 본문",options:["답변"],answer:"답변 본문",askedAt:card.createdAt,answeredAt:card.createdAt}],reports:[{id:"r",sessionId:null,title:"최신 보고 제목",format:"markdown",body:"첫 줄\n둘째 줄\n셋째 줄\n넷째 줄\n\n![캡처](https://example.test/capture.png)",createdAt:"2026-10-01"}]};
 let container:HTMLDivElement,root:Root;
 beforeEach(()=>{
@@ -158,7 +158,7 @@ it("keeps the old card on comments and keeps session selection and composer moun
 });
 it("opens work history when items arrive and keeps the four tab order",async()=>{
  const withItems={...card,items:[item(1,"doing")],now:{text:"현재 상황",turn:"agent" as const,ask:null,updatedAt:card.updatedAt,sessionId:"owner"}};
- const withDetail={...detail,card:withItems,notes:Array.from({length:6},(_,index)=>({id:`note-${index}`,cardId:card.id,authorKind:"agent" as const,authorId:"roselin",sessionId:null,kind:"note" as const,body:`노트 ${index+1}`,createdAt:`2026-10-01T0${index+1}:00:00Z`}))};
+ const withDetail={...detail,card:withItems,notes:Array.from({length:6},(_,index)=>({id:`note-${index}`,cardId:card.id,authorKind:"agent" as const,authorId:"agent-q",sessionId:null,kind:"note" as const,body:`노트 ${index+1}`,createdAt:`2026-10-01T0${index+1}:00:00Z`}))};
  useCardStore.setState({byId:{inherit:withItems},details:{inherit:withDetail}});
  await render();
  expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("작업 이력");

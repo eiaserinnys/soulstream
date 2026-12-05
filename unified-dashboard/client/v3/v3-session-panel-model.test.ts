@@ -108,9 +108,9 @@ describe("v3 session panel model", () => {
 
   it("uses the session folder name for session affiliation", () => {
     const folders: CatalogFolder[] = [
-      { status: "open" as const, version: 1, archived: false, id: "folder-a", name: "  소울스트림  ", sortOrder: 0 },
+      { status: "open" as const, version: 1, archived: false, id: "folder-a", name: "  가상 프로젝트  ", sortOrder: 0 },
     ];
-    expect(sessionPanelAffiliation(folders, "folder-a")).toBe("소울스트림");
+    expect(sessionPanelAffiliation(folders, "folder-a")).toBe("가상 프로젝트");
     expect(sessionPanelAffiliation(folders, null)).toBeNull();
     expect(sessionPanelAffiliation(folders, "missing-folder")).toBeNull();
   });

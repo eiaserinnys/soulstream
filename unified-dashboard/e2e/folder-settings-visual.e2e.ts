@@ -137,8 +137,8 @@ for (const theme of ["dark", "light"] as const) {
       await summary.scrollIntoViewIfNeeded();
       await summary.screenshot({ path: path.join(out, `summary-folder-amber-${suffix}.png`) });
       checks.push({ name: "summary rows are instructions, references, environment", ok: (await summary.locator("dt").allTextContents()).join("|") === "지침|참고 자료|기본 실행 환경" });
-      await expect(summary).toContainText("로젤린 · eiaserinnys");
-      checks.push({ name: "summary shows display names", ok: !(await summary.textContent())!.includes("roselin_codex") });
+      await expect(summary).toContainText("라온빈 · node-m");
+      checks.push({ name: "summary shows display names", ok: !(await summary.textContent())!.includes("agent-q_codex") });
       checks.push({ name: "summary has a single settings button", ok: await summary.locator("button").count() === 1 });
       const summaryFit = await horizontalFit(page, summary);
       checks.push({ name: "16 summary has no horizontal overflow", ok: summaryFit.scrollWidth <= summaryFit.innerWidth && summaryFit.box!.overflowing.length === 0, detail: summaryFit });
@@ -294,7 +294,7 @@ for (const theme of ["dark", "light"] as const) {
       await page.goto("/?folder=folder-amber");
       await page.getByRole("button", { name: "새 세션", exact: true }).first().click({ timeout: 30_000 });
       await expect(popup(page).getByRole("heading", { name: "새 세션" })).toBeVisible();
-      await expect(popup(page).locator("summary").first()).toContainText("로젤린");
+      await expect(popup(page).locator("summary").first()).toContainText("라온빈");
       await shot(page, `new-session-${suffix}`);
       await expandDisclosures(page);
       await shot(page, `new-session-expanded-${suffix}`);
@@ -311,7 +311,7 @@ for (const theme of ["dark", "light"] as const) {
       await page.keyboard.press("Escape");
       await expect(popup(page).getByRole("heading", { name: "새 세션" })).toBeVisible();
       const summaryText = await popup(page).locator("summary").first().textContent();
-      checks.push({ name: "environment line uses display names", ok: summaryText!.includes("로젤린 · eiaserinnys · QA 표준 모델"), detail: summaryText });
+      checks.push({ name: "environment line uses display names", ok: summaryText!.includes("라온빈 · node-m · QA 표준 모델"), detail: summaryText });
       checks.push({ name: "no nested assignment grid", ok: await popup(page).locator(".v3-succession-assignment .v3-succession-assignment").count() === 0 });
       const fit = await horizontalFit(page, popup(page));
       checks.push({ name: "16 new session fits the width", ok: fit.scrollWidth <= fit.innerWidth && fit.box!.overflowing.length === 0, detail: fit });

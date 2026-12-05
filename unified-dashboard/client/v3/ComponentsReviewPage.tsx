@@ -115,7 +115,7 @@ function UsageShareRowsSample({ rows }: { rows: readonly UsageShareRowSampleItem
 function ExternalSenderSamples({ presentation }: { presentation: "default" | "manuscript" }) {
   const rows: ChatMessage[] = [
     { id: "director", role: "user", treeNodeId: "director", treeNodeType: "user_message", content: "이 내용을 확인해 주세요.", callerInfo: { source: "browser", display_name: "디렉터" } },
-    { id: "agent", role: "user", treeNodeId: "agent", treeNodeType: "user_message", content: "조사 결과를 전합니다.", callerInfo: { source: "agent" }, agentInfo: { source: "agent", agent_node: "eiaserinnys", agent_id: "roselin", agent_name: "로젤린" } },
+    { id: "agent", role: "user", treeNodeId: "agent", treeNodeType: "user_message", content: "조사 결과를 전합니다.", callerInfo: { source: "agent" }, agentInfo: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" } },
     { id: "link", role: "user", treeNodeId: "link", treeNodeType: "user_message", content: "접속 링크로 요청했습니다.", callerInfo: { source: "external", transport: "access_link", display_name: "외부 작업자" } },
     { id: "webhook", role: "intervention", treeNodeId: "webhook", treeNodeType: "intervention", content: "웹훅에서 추가한 메시지입니다.", callerInfo: { source: "external", transport: "webhook", display_name: "알림 서비스" } },
     { id: "long", role: "user", treeNodeId: "long", treeNodeType: "user_message", content: "긴 이름을 확인합니다.", callerInfo: { source: "external", transport: "access_link", display_name: "가".repeat(80) } },
@@ -165,7 +165,7 @@ export function ComponentsReviewPage() {
     setFolder(reviewFolders[0]); setComments([]); setNotice("샘플 상태를 초기화했습니다.");
   };
   const folderProps = {
-    sessions: [reviewSession], nodeConnectivity: { ready: true, connectedNodeIds: new Set(["eiaserinnys"]) },
+    sessions: [reviewSession], nodeConnectivity: { ready: true, connectedNodeIds: new Set(["node-m"]) },
     folderStar, onComplete: async () => open("폴더 완료"),
     onMoveToParent: () => open("상위 폴더 이동"),
   };

@@ -24,7 +24,7 @@ try:
         ctx.route('**/api/auth/config', lambda r: r.fulfill(json={'authEnabled': True, 'devModeEnabled': False}))
         ctx.route('**/api/auth/status', lambda r: r.fulfill(json={'authenticated': True, 'user': {'email': 'qa@example.test', 'name': 'QA', 'isAdmin': True}}))
         ctx.route('**/api/health', lambda r: r.fulfill(json={'healthy': True, 'ready': True, 'draining': False, 'build_id': 'dev'}))
-        ctx.route('**/api/nodes', lambda r: r.fulfill(json={'nodes': [{'nodeId': 'eiaserinnys', 'status': 'connected', 'host': 'localhost', 'port': 3105, 'capabilities': {}, 'connectedAt': 0, 'sessionCount': 1}]}))
+        ctx.route('**/api/nodes', lambda r: r.fulfill(json={'nodes': [{'nodeId': 'node-m', 'status': 'connected', 'host': 'localhost', 'port': 3105, 'capabilities': {}, 'connectedAt': 0, 'sessionCount': 1}]}))
         ctx.route('**/api/nodes/stream', lambda r: r.fulfill(content_type='text/event-stream', body='event: snapshot\ndata: []\n\n'))
         def slow_recurring_fixture(route):
             response = route.fetch()

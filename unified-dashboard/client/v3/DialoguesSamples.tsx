@@ -191,7 +191,7 @@ export function DialoguesSamples({
         }
         pageDefaults={{
           nodeId: "sample-node",
-          agentId: "roselin",
+          agentId: "agent-q",
           modelPreset: "sample-sol",
           sourcePageId: folder.id,
           sourceBlockId: "sample-defaults",

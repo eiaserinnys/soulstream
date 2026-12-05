@@ -36,8 +36,8 @@ export function SettingsToolbarReviewSamples() {
     <div className="persistent-session-screen" style={{ position: "relative", height: 96, minHeight: 0, transform: "translateZ(0)", overflow: "hidden" }}>{children}</div>
   </div>;
   return <div className="space-y-3" data-testid="settings-toolbar-review">
-    {cell("PAS 창 툴바(minimal) · atom 있음", <V3GlobalToolbar variant="minimal" appearance="bare" agentName="서소영 (PAS)" atomUrl={ATOM_URL} onOpenConfig={noop} onOpenHome={noop}/>)}
-    {cell("PAS 창 툴바(minimal) · atom 없음", <V3GlobalToolbar variant="minimal" appearance="bare" agentName="서소영 (PAS)" atomUrl={null} onOpenConfig={noop} onOpenHome={noop}/>)}
+    {cell("PAS 창 툴바(minimal) · atom 있음", <V3GlobalToolbar variant="minimal" appearance="bare" agentName="새마음 (PAS)" atomUrl={ATOM_URL} onOpenConfig={noop} onOpenHome={noop}/>)}
+    {cell("PAS 창 툴바(minimal) · atom 없음", <V3GlobalToolbar variant="minimal" appearance="bare" agentName="새마음 (PAS)" atomUrl={null} onOpenConfig={noop} onOpenHome={noop}/>)}
     {cell("기존 대시보드 툴바(default) · atom 있음", <V3GlobalToolbar atomUrl={ATOM_URL} onOpenConfig={noop} onOpenSearch={noop}/>)}
     {cell("기존 대시보드 툴바(default) · atom 없음", <V3GlobalToolbar atomUrl={null} onOpenConfig={noop} onOpenSearch={noop}/>)}
   </div>;
@@ -111,7 +111,7 @@ export function AgentLoginSheetReviewSamples() {
 }
 
 const emptyDefaults = (patch: Partial<PersistentCreateDefaults>): PersistentCreateDefaults => ({
-  node_id: "sample-node", preferred_agent_id: "roselin", initial_instruction: "", unavailable_reason: null,
+  node_id: "sample-node", preferred_agent_id: "agent-q", initial_instruction: "", unavailable_reason: null,
   settings: { default_model: { model_preset: null, reasoning_effort: null }, fallback_models: [], show_generation_separator: true, show_character: true, show_jev_candidates: true, animate_character: true, turn_usage_mode: "collapsed", show_turn_usage: true },
   ...patch,
 });

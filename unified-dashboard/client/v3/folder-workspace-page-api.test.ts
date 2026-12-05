@@ -55,8 +55,8 @@ describe("saveFolderSessionDefaults", () => {
     const folderPage = page("task-a", "폴더 A", 5);
     const blocks = [block("paragraph", "paragraph")];
     const saved = [...blocks, block("defaults-created", "session_defaults", {
-      agentId: "roselin_codex",
-      nodeId: "eiaserinnys",
+      agentId: "agent-q_codex",
+      nodeId: "node-m",
       modelPreset: "preset-a",
       scope: "session",
     })];
@@ -64,8 +64,8 @@ describe("saveFolderSessionDefaults", () => {
 
     await expect(saveFolderSessionDefaults(api, folderPage.id, {
       blockId: null,
-      agentId: " roselin_codex ",
-      nodeId: " eiaserinnys ",
+      agentId: " agent-q_codex ",
+      nodeId: " node-m ",
       modelPreset: " preset-a ",
     }, (prefix) => `${prefix}-1`)).resolves.toEqual({ blocks: saved });
 
@@ -82,8 +82,8 @@ describe("saveFolderSessionDefaults", () => {
         block_type: "session_defaults",
         text: "",
         properties: {
-          agentId: "roselin_codex",
-          nodeId: "eiaserinnys",
+          agentId: "agent-q_codex",
+          nodeId: "node-m",
           modelPreset: "preset-a",
           scope: "session",
         },

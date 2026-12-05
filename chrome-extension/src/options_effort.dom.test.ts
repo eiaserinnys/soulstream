@@ -16,26 +16,26 @@ import {
 } from "./options_effort.js";
 
 const OPUS = {
-  id: "claude-opus",
+  id: "claude-sigma",
   label: "Claude - Opus",
   supported_efforts: ["low", "medium", "high", "xhigh", "max"],
   default_effort: "xhigh",
 };
 const ASTRA = {
-  id: "codex-6-astra",
-  label: "Codex - 6 Astra",
+  id: "codex-6-kilo",
+  label: "Codex - 6 Kilo",
   supported_efforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
   default_effort: "medium",
 };
 const AGENTS = [
-  { id: "roselin", name: "roselin", default_preset: "claude-opus" },
-  { id: "astra", name: "astra", default_preset: "codex-6-astra" },
+  { id: "agent-q", name: "agent-q", default_preset: "claude-sigma" },
+  { id: "astra", name: "astra", default_preset: "codex-6-kilo" },
 ];
 
 function scope(profile: string, overrides: Partial<EffortScope> = {}): EffortScope {
   return {
     baseUrl: "https://soulstream.example",
-    nodeId: "eiaserinnys",
+    nodeId: "node-m",
     profile,
     bearerToken: "token-1",
     ...overrides,
@@ -92,7 +92,7 @@ afterEach(() => {
 describe("effort picker DOM boundary", () => {
   it("does not re-adopt the previous scope's value when two refreshes overlap", async () => {
     immediateFetch();
-    await populateReasoningEfforts(scope("roselin"), "low");
+    await populateReasoningEfforts(scope("agent-q"), "low");
     expect(picker().value).toBe("low");
 
     // Switch profile; the response has not arrived yet, so the picker still

@@ -152,7 +152,7 @@ async function menuOnSessionRow(page: Page) {
   return popup;
 }
 
-/** 세라피엘 conflicts.js와 같은 셈: 변형 접두어 없는 rounded-* 클래스가 한 요소에 둘 이상이면 곡률이 뒤집힌 자리다. */
+/** 소나기별 conflicts.js와 같은 셈: 변형 접두어 없는 rounded-* 클래스가 한 요소에 둘 이상이면 곡률이 뒤집힌 자리다. */
 async function radiusClassConflicts(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const found: string[] = [];

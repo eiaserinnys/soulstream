@@ -119,7 +119,7 @@ describe("ChatMessageItem presentation", () => {
     const msg = makeMessage("user", "structured-images", {
       content: "원문 텍스트입니다.",
       attachmentPaths: ["/incoming/first.png", "/incoming/notes.txt", "/incoming/second.webp"],
-      attachmentNodeId: "eiaserinnys",
+      attachmentNodeId: "node-m",
     });
     const defaultHtml = renderToStaticMarkup(createElement(ChatMessageItem, { msg }));
     const manuscriptHtml = renderToStaticMarkup(createElement(ChatMessageItem, { msg, presentation: "manuscript" }));
@@ -129,8 +129,8 @@ describe("ChatMessageItem presentation", () => {
       manuscriptHtml.indexOf('data-chat-image-run="attachments"'),
     );
     expect(manuscriptHtml).toContain('data-chat-image-count="2"');
-    expect(manuscriptHtml).toContain("nodeId=eiaserinnys&amp;path=%2Fincoming%2Ffirst.png");
-    expect(manuscriptHtml).toContain("nodeId=eiaserinnys&amp;path=%2Fincoming%2Fsecond.webp");
+    expect(manuscriptHtml).toContain("nodeId=node-m&amp;path=%2Fincoming%2Ffirst.png");
+    expect(manuscriptHtml).toContain("nodeId=node-m&amp;path=%2Fincoming%2Fsecond.webp");
     expect(manuscriptHtml).not.toContain("notes.txt");
     expect(manuscriptHtml).not.toContain("chat-image-metadata");
   });

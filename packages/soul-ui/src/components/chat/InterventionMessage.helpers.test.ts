@@ -26,7 +26,7 @@ function makeMsg(partial: Partial<ChatMessage>): ChatMessage {
 describe("computeInterventionDisplay — system 분기", () => {
   it("source=system이면 Soulstream 이름 + 정적 자산 portrait + ⚙️ fallback", () => {
     const msg = makeMsg({
-      callerInfo: { source: "system", agent_node: "eias-shopping", display_name: "Soulstream" },
+      callerInfo: { source: "system", agent_node: "node-l", display_name: "Soulstream" },
     });
     const d = computeInterventionDisplay(getI18n().t, msg, null);
     expect(d.isSystem).toBe(true);
@@ -40,7 +40,7 @@ describe("computeInterventionDisplay — system 분기", () => {
 
   it("system + display_name 누락 시 'Soulstream' 기본값", () => {
     const msg = makeMsg({
-      callerInfo: { source: "system", agent_node: "eias-shopping" },
+      callerInfo: { source: "system", agent_node: "node-l" },
     });
     const d = computeInterventionDisplay(getI18n().t, msg, null);
     expect(d.displayName).toBe("Soulstream");
@@ -48,8 +48,8 @@ describe("computeInterventionDisplay — system 분기", () => {
 
   it("system이면 agentInfo가 있어도 system이 우선 (system 발신은 agent 분기 안 들어감)", () => {
     const msg = makeMsg({
-      callerInfo: { source: "system", agent_node: "eias-shopping" },
-      agentInfo: { source: "agent", agent_node: "eias", agent_id: "shay", agent_name: "Shay" },
+      callerInfo: { source: "system", agent_node: "node-l" },
+      agentInfo: { source: "agent", agent_node: "node-j", agent_id: "shay", agent_name: "Shay" },
     });
     const d = computeInterventionDisplay(getI18n().t, msg, null);
     expect(d.isSystem).toBe(true);
@@ -62,7 +62,7 @@ describe("computeInterventionDisplay — system 분기", () => {
     const msg = makeMsg({
       callerInfo: {
         source: "system",
-        agent_node: "eias-shopping",
+        agent_node: "node-l",
         display_name: "Soulstream",
         avatar_url: "/api/system/portraits/system",
       },
@@ -93,19 +93,19 @@ describe("computeInterventionDisplay — system 분기", () => {
 describe("computeInterventionDisplay — agent 분기 (회귀 보존)", () => {
   it("agentInfo 있고 system 아니면 agent 이름 + 중앙 초상 주소(노드 id를 쓰지 않음)", () => {
     const msg = makeMsg({
-      agentInfo: { source: "agent", agent_node: "eias", agent_id: "shay", agent_name: "Shay" },
+      agentInfo: { source: "agent", agent_node: "node-j", agent_id: "shay", agent_name: "Shay" },
     });
     const d = computeInterventionDisplay(getI18n().t, msg, null, (id) => `/api/agent-portraits/${id}?v=abc`);
     expect(d.isAgent).toBe(true);
     expect(d.displayName).toBe("Shay");
-    expect(d.displayId).toBe("Shay@eias");
+    expect(d.displayId).toBe("Shay@node-j");
     expect(d.portraitUrl).toBe("/api/agent-portraits/shay?v=abc");
     expect(d.fallbackEmoji).toBe("\u{1F916}");
   });
 
   it("agentInfo agent_id null이면 portrait null + fallback emoji 표시", () => {
     const msg = makeMsg({
-      agentInfo: { source: "agent", agent_node: "eias", agent_id: null, agent_name: "Anon" },
+      agentInfo: { source: "agent", agent_node: "node-j", agent_id: null, agent_name: "Anon" },
     });
     const d = computeInterventionDisplay(getI18n().t, msg, null);
     expect(d.portraitUrl).toBeNull();

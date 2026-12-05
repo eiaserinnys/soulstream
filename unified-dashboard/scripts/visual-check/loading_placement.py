@@ -65,7 +65,7 @@ AUTH_STATUS = {
 }
 HEALTH = {"healthy": True, "ready": True, "draining": False, "build_id": "dev"}
 NODES = [{
-    "nodeId": "eiaserinnys",
+    "nodeId": "node-m",
     "host": "localhost",
     "port": 3105,
     "status": "connected",
@@ -92,12 +92,12 @@ STARRED = {"items": [], "nextCursor": None}
 PAS_LIST = {
     "sessions": [],
     "total": 0,
-    "create_defaults": {"node_id": "eiaserinnys", "preferred_agent_id": "default"},
+    "create_defaults": {"node_id": "node-m", "preferred_agent_id": "default"},
 }
 PAS_CHAT_SESSION = {
     "session_id": "pas-1",
     "display_name": "검수 관제",
-    "node_id": "eiaserinnys",
+    "node_id": "node-m",
     "folder_id": "folder-1",
     "agent_id": "default",
     "agent_name": "기본",
@@ -944,8 +944,8 @@ def stats_overview():
         "totals": aggregate(1_234_567), "by_model": [], "by_project": [],
         "series": [],
         "options": {"providers": [{"provider": "anthropic", "label": "Anthropic"}],
-                    "models": [{"provider": "anthropic", "model": "claude-opus", "backend": "claude", "label": "Opus"}],
-                    "projects": [], "project_roster": [], "model_rosters": [{"provider": "anthropic", "models": ["claude-opus"]}]},
+                    "models": [{"provider": "anthropic", "model": "claude-sigma", "backend": "claude", "label": "Opus"}],
+                    "projects": [], "project_roster": [], "model_rosters": [{"provider": "anthropic", "models": ["claude-sigma"]}]},
     }
 
 
@@ -984,7 +984,7 @@ def open_atom_selector(context, page: Page) -> None:
 
 def session_summary(session_id: str) -> dict:
     return {"agent_session_id": session_id, "status": "completed", "session_type": "claude",
-            "node_id": "eiaserinnys", "folder_id": "folder-1", "agent_id": "default", "event_count": 20,
+            "node_id": "node-m", "folder_id": "folder-1", "agent_id": "default", "event_count": 20,
             "display_name": "검수 세션", "created_at": "2026-11-17T00:00:00.000Z", "updated_at": "2026-11-18T03:00:00.000Z"}
 
 
@@ -999,7 +999,7 @@ def open_dashboard_chat(context, page: Page) -> None:
     session_routes(context, "dash-1")
     if page.viewport_size["width"] <= 760:
         folder_session = {"agentSessionId": "dash-1", "status": "completed", "sessionType": "claude",
-                          "nodeId": "eiaserinnys", "folderId": "folder-1", "agentId": "default",
+                          "nodeId": "node-m", "folderId": "folder-1", "agentId": "default",
                           "eventCount": 20, "displayName": "검수 세션", "prompt": "로딩 표시를 가운데로",
                           "createdAt": "2026-11-17T00:00:00.000Z", "updatedAt": "2026-11-18T03:00:00.000Z",
                           "completedAt": "2026-11-18T03:00:00.000Z"}

@@ -377,8 +377,8 @@ test("persistent session settings corrections in the real dialogue sample", asyn
     expect(spacing.descriptionToInstruction).toBe(spacing.instructionsRowGap);
     expect(spacing.instructionsRowGap).toBe(spacing.instructionsSpace4Token);
     const accessibleIdentity = await dialog.locator(".sr-only").allTextContents();
-    expect(accessibleIdentity.join(" ")).toContain("설정 대상: 서소영 관제 · 로젤린");
-    await expect(dialog.getByText("서소영 관제", {exact:true})).toHaveCount(0);
+    expect(accessibleIdentity.join(" ")).toContain("설정 대상: 새마음 관제 · 라온빈");
+    await expect(dialog.getByText("새마음 관제", {exact:true})).toHaveCount(0);
     await expect(dialog.getByText("만든 뒤에는 바꿀 수 없습니다.", {exact:true})).toHaveCount(0);
     await dialog.screenshot({path:path.join(persistentSettingsOutput, `instructions-${width}.png`), animations:"disabled"});
     writeFileSync(path.join(persistentSettingsOutput, `instructions-${width}.json`), JSON.stringify({width, geometry, spacing, accessibleIdentity}, null, 2));
@@ -388,7 +388,7 @@ test("persistent session settings corrections in the real dialogue sample", asyn
     await expect(dialog.locator(".persistent-session-quota-rows [data-testid='config-field-row']").first()).toBeVisible();
     const profileRow = dialog.locator("[data-testid='config-field-row']").filter({hasText:"에이전트"});
     await expect(profileRow).toHaveCount(1);
-    await expect(profileRow.getByTestId("config-field-value")).toHaveText("로젤린");
+    await expect(profileRow.getByTestId("config-field-value")).toHaveText("라온빈");
     await expect(profileRow).not.toContainText("만든 뒤에는 바꿀 수 없습니다.");
     const detailScroll = dialog.locator(".config-detail-scroll");
     const scrollStyle = await detailScroll.evaluate((element) => ({

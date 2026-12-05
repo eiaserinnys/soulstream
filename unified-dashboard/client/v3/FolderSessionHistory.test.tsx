@@ -62,9 +62,9 @@ describe("FolderSessionHistory", () => {
       status: "running",
       eventCount: 42,
       displayName: "라이브 코디네이터 세션",
-      agentId: "roselin_codex",
-      agentName: "로젤린",
-      nodeId: "eiaserinnys",
+      agentId: "agent-q_codex",
+      agentName: "라온빈",
+      nodeId: "node-m",
       lastMessage: {
         type: "assistant_message",
         preview: "마지막 메시지 한 줄",
@@ -102,8 +102,8 @@ describe("FolderSessionHistory", () => {
 
     expect(html).toContain("라이브 코디네이터 세션");
     expect(html).toMatch(/v3-run-row[^\"]*is-active/);
-    expect(html).toContain("로젤린");
-    expect(html).toContain("eiaserinnys");
+    expect(html).toContain("라온빈");
+    expect(html).toContain("node-m");
     expect(html).toContain("마지막 메시지 한 줄");
     expect(html).toContain("세션 #1");
     expect(html).toContain("aria-busy=\"true\"");

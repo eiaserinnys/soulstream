@@ -8,7 +8,7 @@ if(phase!=='before'&&phase!=='after')throw Error('WIDGET_QA_PHASE must be before
 const output=path.resolve('../../../.local/artifacts/20261002-chatgpt-card-ui-v3');
 mkdirSync(output,{recursive:true});
 const cards=['review','blocked','running','queued','todo','done','cancelled','unknown'].map((status,index)=>({
- id:`card-${index}`,title:`${status} · 긴 한국어 제목으로 실제 카드 줄바꿈과 본문 공간을 확인합니다`,status,assignee:'로젤린',updatedAt:null,
+ id:`card-${index}`,title:`${status} · 긴 한국어 제목으로 실제 카드 줄바꿈과 본문 공간을 확인합니다`,status,assignee:'라온빈',updatedAt:null,
  preview:index===4?undefined:{kind:index%2?'instruction':'report',text:'마지막 지시와 보고의 실제 본문 발췌입니다. 긴 문장도 카드 안에서 제한된 줄수로 표시됩니다. '.repeat(6)}}));
 for(const width of [1440,390]){
  test(`dashboard shared samples ${width}`,async({page})=>{

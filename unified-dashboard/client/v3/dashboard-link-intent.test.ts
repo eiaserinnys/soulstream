@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { consumeDashboardLinkIntent, readDashboardLinkIntent, runSessionIntentOpen } from "./dashboard-link-intent";
 
-const ORIGINS = ["https://soulstream.eiaserinnys.me"];
+const ORIGINS = ["https://soulstream.op.example"];
 
 describe("dashboard link intent", () => {
   it.each([
@@ -30,25 +30,25 @@ describe("dashboard link intent", () => {
 
   it("removes only the successful intent and preserves other query values and hashes", () => {
     const intent = readDashboardLinkIntent({ pathname: "/", search: "?keep=1&card=card-1&keep=2", hash: "#return" }, ORIGINS)!;
-    expect(consumeDashboardLinkIntent(`https://soulstream.eiaserinnys.me${intent.identity}`, intent))
+    expect(consumeDashboardLinkIntent(`https://soulstream.op.example${intent.identity}`, intent))
       .toBe("/?keep=1&keep=2#return");
   });
 
   it("removes only session and event from a successful session intent", () => {
     const intent = readDashboardLinkIntent({ pathname: "/", search: "?keep=1&session=session-1&event=7", hash: "#return" }, ORIGINS)!;
-    expect(consumeDashboardLinkIntent(`https://soulstream.eiaserinnys.me${intent.identity}`, intent))
+    expect(consumeDashboardLinkIntent(`https://soulstream.op.example${intent.identity}`, intent))
       .toBe("/?keep=1#return");
   });
 
   it("removes attachment and its context from a successful attachment intent", () => {
     const intent = readDashboardLinkIntent({ pathname: "/", search: "?keep=1&attachment=attachment-1&context_type=card&context_id=card-1", hash: "#return" }, ORIGINS)!;
-    expect(consumeDashboardLinkIntent(`https://soulstream.eiaserinnys.me${intent.identity}`, intent))
+    expect(consumeDashboardLinkIntent(`https://soulstream.op.example${intent.identity}`, intent))
       .toBe("/?keep=1#return");
   });
 
   it("uses the existing search-contract cleanup for the legacy feed hash", () => {
     const intent = readDashboardLinkIntent({ pathname: "/", search: "?keep=1", hash: "#/feed/session-1?event=7" }, ORIGINS)!;
-    expect(consumeDashboardLinkIntent(`https://soulstream.eiaserinnys.me${intent.identity}`, intent))
+    expect(consumeDashboardLinkIntent(`https://soulstream.op.example${intent.identity}`, intent))
       .toBe("/?keep=1");
   });
 

@@ -788,7 +788,7 @@ describe("flattenTree", () => {
       source: "agent" as const,
       agent_node: "node-a",
       agent_id: "agent-x",
-      agent_name: "Roselin",
+      agent_name: "Rowan",
     };
     const tree = makeSession([
       {
@@ -934,9 +934,9 @@ describe("flattenTree", () => {
   it("user_message callerInfo 전파 (browser source)", () => {
     const callerInfo = {
       source: "browser" as const,
-      display_name: "Jubok Kim",
+      display_name: "Jane Doe",
       avatar_url: "https://lh3.googleusercontent.com/a/X",
-      email: "eias@example.com",
+      email: "node-j@example.com",
     };
     const node: UserMessageNode = {
       type: "user_message",
@@ -959,7 +959,7 @@ describe("flattenTree", () => {
       source: "agent" as const,
       display_name: "shay",
       avatar_url: "/api/agents/shay/portrait",
-      agent_node: "eias",
+      agent_node: "node-j",
       agent_id: "shay",
       agent_name: "Shay",
     };
@@ -970,7 +970,7 @@ describe("flattenTree", () => {
       completed: true,
       user: "agent",
       children: [],
-      agentInfo: { source: "agent", agent_node: "eias", agent_id: "shay", agent_name: "Shay" },
+      agentInfo: { source: "agent", agent_node: "node-j", agent_id: "shay", agent_name: "Shay" },
       callerInfo,
     };
     const tree = makeSession([node]);
@@ -993,7 +993,7 @@ describe("flattenTree", () => {
     const node = {
       ...makeUserMessage("u2", "첨부 이미지"),
       attachmentPaths: ["/incoming/first.png", "/incoming/readme.txt"],
-      attachmentNodeId: "eiaserinnys",
+      attachmentNodeId: "node-m",
     } as UserMessageNode;
     const tree = makeSession([node]);
 
@@ -1002,7 +1002,7 @@ describe("flattenTree", () => {
     expect((message as unknown as { attachmentPaths?: string[] }).attachmentPaths)
       .toEqual(["/incoming/first.png", "/incoming/readme.txt"]);
     expect((message as unknown as { attachmentNodeId?: string }).attachmentNodeId)
-      .toBe("eiaserinnys");
+      .toBe("node-m");
   });
 
   it("forwards attachment signals for all message event nodes and derives complete display IDs", () => {
@@ -1012,7 +1012,7 @@ describe("flattenTree", () => {
       attachmentIds,
       attachmentCount: 2,
       attachmentPaths,
-      attachmentNodeId: "eiaserinnys",
+      attachmentNodeId: "node-m",
     };
     const messages = flattenTree(makeSession([
       { ...makeUserMessage("u-empty", ""), ...signalFields },
@@ -1034,7 +1034,7 @@ describe("flattenTree", () => {
         attachmentIds,
         attachmentCount: 2,
         attachmentPaths,
-        attachmentNodeId: "eiaserinnys",
+        attachmentNodeId: "node-m",
       });
       expect(message.attachmentIds).toBe(attachmentIds);
       expect(message.attachmentPaths).toBe(attachmentPaths);

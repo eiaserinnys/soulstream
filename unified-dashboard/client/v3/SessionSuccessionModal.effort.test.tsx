@@ -29,7 +29,7 @@ vi.mock("@seosoyoung/soul-ui/page", () => ({
 const { SessionSuccessionModal } = await import("./SessionSuccessionModal");
 
 const OPUS = {
-  id: "claude-opus",
+  id: "claude-sigma",
   label: "Claude - Opus",
   backend: "claude",
   available: true,
@@ -42,15 +42,15 @@ const OPUS = {
 };
 const ASTRA = {
   ...OPUS,
-  id: "codex-6-astra",
-  label: "Codex - 6 Astra",
+  id: "codex-6-kilo",
+  label: "Codex - 6 Kilo",
   backend: "codex",
   supported_efforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
   default_effort: "medium",
 };
 const KIMI = {
   ...OPUS,
-  id: "kimi-3",
+  id: "kimi-whiskey",
   label: "Kimi - 3",
   supported_efforts: undefined,
   default_effort: undefined,
@@ -71,7 +71,7 @@ function node(nodeId: string): OrchestratorNode {
 let container: HTMLDivElement;
 let root: Root;
 
-function stubFetch(presets: unknown[], agentDefaultPreset = "claude-opus") {
+function stubFetch(presets: unknown[], agentDefaultPreset = "claude-sigma") {
   vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
     const url = String(input);
     if (url.includes("model-presets")) {
@@ -79,7 +79,7 @@ function stubFetch(presets: unknown[], agentDefaultPreset = "claude-opus") {
     }
     return Promise.resolve({
       ok: true,
-      json: async () => ({ agents: [{ id: "roselin", name: "roselin", default_preset: agentDefaultPreset }] }),
+      json: async () => ({ agents: [{ id: "agent-q", name: "agent-q", default_preset: agentDefaultPreset }] }),
     } as Response);
   }));
 }
@@ -103,7 +103,7 @@ afterEach(() => {
   useOrchestratorStore.setState({ nodes: new Map(), connectionStatus: "connecting" });
 });
 
-function mountWithSession(session: Record<string, unknown> | null, presetId = "claude-opus", overrides: Partial<Parameters<typeof SessionSuccessionModal>[0]> = {}) {
+function mountWithSession(session: Record<string, unknown> | null, presetId = "claude-sigma", overrides: Partial<Parameters<typeof SessionSuccessionModal>[0]> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   flushSync(() => {
     root.render(createElement(
@@ -117,7 +117,7 @@ function mountWithSession(session: Record<string, unknown> | null, presetId = "c
         documentOptions: [],
         contextPending: false,
         predecessorOptions: [],
-        pageDefaults: { agentId: "roselin", nodeId: "node-a", modelPreset: presetId } as never,
+        pageDefaults: { agentId: "agent-q", nodeId: "node-a", modelPreset: presetId } as never,
         currentSession: session as never,
         onClose: () => {},
         onCreated: () => {},
@@ -151,7 +151,7 @@ function mount() {
         documentOptions: [],
         contextPending: false,
         predecessorOptions: [],
-        pageDefaults: { agentId: "roselin", nodeId: "node-a", modelPreset: "claude-opus" } as never,
+        pageDefaults: { agentId: "agent-q", nodeId: "node-a", modelPreset: "claude-sigma" } as never,
         currentSession: null,
         onClose: () => {},
         onCreated: () => {},
@@ -214,14 +214,14 @@ describe("SessionSuccessionModal reasoning effort", () => {
   });
 
   it("offers no picker for a preset that advertises nothing", async () => {
-    stubFetch([KIMI], "kimi-3");
+    stubFetch([KIMI], "kimi-whiskey");
     mount();
     await settle();
     expect(effortSelect()).toBeNull();
   });
 
   it("drops the previous node's pick when the node changes", async () => {
-    // Node A and node B both advertise `claude-opus`, with different defaults.
+    // Node A and node B both advertise `claude-sigma`, with different defaults.
     // Keying refill on the preset id alone would keep node A's pick here.
     useOrchestratorStore.setState({
       nodes: new Map([["node-a", node("node-a")], ["node-b", node("node-b")]]),
@@ -240,7 +240,7 @@ describe("SessionSuccessionModal reasoning effort", () => {
       }
       return Promise.resolve({
         ok: true,
-        json: async () => ({ agents: [{ id: "roselin", name: "roselin", default_preset: "claude-opus" }] }),
+        json: async () => ({ agents: [{ id: "agent-q", name: "agent-q", default_preset: "claude-sigma" }] }),
       } as Response);
     }));
     mount();
@@ -297,9 +297,9 @@ describe("SessionSuccessionModal reasoning effort", () => {
 describe("unusable carried-over effort", () => {
   const predecessorAtUltra = {
     agentSessionId: "prev-1",
-    agentId: "roselin",
+    agentId: "agent-q",
     nodeId: "node-a",
-    modelPreset: "claude-opus",
+    modelPreset: "claude-sigma",
     // Recorded on a Codex preset; Opus advertises low..max but not ultra.
     reasoningEffort: "ultra",
   };
@@ -373,17 +373,17 @@ describe("unusable carried-over effort", () => {
     flushSync(() => startButton()?.click());
     await settle();
     const payload = createDashboardSession.mock.calls[0]?.[0];
-    // Omitted, so the node applies claude-opus's own default — and the model is
-    // still claude-opus.
+    // Omitted, so the node applies claude-sigma's own default — and the model is
+    // still claude-sigma.
     expect(payload).not.toHaveProperty("reasoningEffort");
-    expect(payload).toMatchObject({ modelPreset: "claude-opus" });
+    expect(payload).toMatchObject({ modelPreset: "claude-sigma" });
   });
 
   it("offers the same recovery when the preset advertises nothing at all", async () => {
     // No picker exists here, so the notice is the only way out. It used to say
     // "pick a different model", which left the chosen model unusable.
-    stubFetch([KIMI], "kimi-3");
-    mountWithSession({ ...predecessorAtUltra, modelPreset: "kimi-3" }, "kimi-3");
+    stubFetch([KIMI], "kimi-whiskey");
+    mountWithSession({ ...predecessorAtUltra, modelPreset: "kimi-whiskey" }, "kimi-whiskey");
     await settle();
 
     expect(effortSelect()).toBeNull();
@@ -401,7 +401,7 @@ describe("unusable carried-over effort", () => {
     flushSync(() => startButton()?.click());
     await settle();
     expect(createDashboardSession.mock.calls[0]?.[0]).toMatchObject({
-      modelPreset: "kimi-3",
+      modelPreset: "kimi-whiskey",
     });
   });
 
@@ -465,7 +465,7 @@ describe("SessionSuccessionModal attachments", () => {
       const url = String(input);
       if (url.includes("attachments/sessions")) return url.includes("node-b") ? bUpload : Promise.resolve({ ok: true, json: async () => ({ path: "/A/pasted.png" }) } as Response);
       return Promise.resolve({ ok: true, json: async () => url.includes("model-presets")
-        ? { model_presets: [OPUS] } : { agents: [{ id: "roselin", name: "roselin", default_preset: "claude-opus" }] } } as Response);
+        ? { model_presets: [OPUS] } : { agents: [{ id: "agent-q", name: "agent-q", default_preset: "claude-sigma" }] } } as Response);
     }));
     URL.createObjectURL = vi.fn(() => "blob:test"); URL.revokeObjectURL = vi.fn();
     mount(); await settle();
@@ -507,7 +507,7 @@ it("blocks concurrent session starts and closing, then preserves the draft on an
   let reject!: (error: Error) => void;
   createDashboardSession.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
   const onClose = vi.fn();
-  mountWithSession(null, "claude-opus", { onClose });
+  mountWithSession(null, "claude-sigma", { onClose });
   await settle();
   const instruction = document.body.querySelector<HTMLTextAreaElement>('[aria-label="초기 지시"]')!;
   flushSync(() => {
@@ -528,7 +528,7 @@ it("blocks concurrent session starts and closing, then preserves the draft on an
 it("toggles inheritance from the previous-session title and guidance without opening the picker", async () => {
   vi.stubGlobal("PointerEvent", MouseEvent);
   stubFetch([OPUS]);
-  mountWithSession(null, "claude-opus", {
+  mountWithSession(null, "claude-sigma", {
     predecessorOptions: [{ sessionId: "prev-1", label: "이전 작업", runNumber: 1 }],
   });
   await settle();

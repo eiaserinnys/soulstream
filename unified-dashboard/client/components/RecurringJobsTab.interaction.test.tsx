@@ -317,8 +317,8 @@ describe("RecurringJobsTab lifecycle", () => {
     await renderTab();
     setInput("작업 이름", "음악 추천");
     setInput("작업 내용", "기존 음악 추천 지시문을 실행한다.");
-    setInput("노드", "eiaserinnys");
-    setInput("에이전트", "seosoyoung");
+    setInput("노드", "node-m");
+    setInput("에이전트", "agent-s");
     setSelect("결과 폴더", "folder-a");
     clickButton("반복 작업 생성");
     await waitFor(() => {
@@ -408,8 +408,8 @@ describe("RecurringJobsTab lifecycle", () => {
     expect(document.body.textContent).not.toContain("다음 5회");
     setInput("작업 이름", "한 번만 알림");
     setInput("작업 내용", "내일 일정 확인");
-    setInput("노드", "eiaserinnys");
-    setInput("에이전트", "seosoyoung");
+    setInput("노드", "node-m");
+    setInput("에이전트", "agent-s");
     setInput("실행 일시", "2026-10-01T09:00");
     setSelect("결과 폴더", "folder-a");
     clickButton("1회 예약 생성");

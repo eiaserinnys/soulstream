@@ -13,7 +13,7 @@ beforeEach(()=>{
  container=document.createElement("div");document.body.append(container);root=createRoot(container);
  useCardStore.getState().reset();
  useOrchestratorStore.setState({nodes:new Map([["node",{nodeId:"node",status:"connected"} as any]])});
- vi.stubGlobal("fetch",vi.fn(async(input:unknown)=>({ok:true,json:async()=>String(input).startsWith("/api/cards")?{cards:[]}:String(input).includes("model-presets")?{model_presets:[{id:"sol",label:"Sol",backend:"codex",available:true}]}:{agents:[{id:"roselin",name:"로젤린",default_preset:"sol"}]}})));
+ vi.stubGlobal("fetch",vi.fn(async(input:unknown)=>({ok:true,json:async()=>String(input).startsWith("/api/cards")?{cards:[]}:String(input).includes("model-presets")?{model_presets:[{id:"sol",label:"Quebec",backend:"codex",available:true}]}:{agents:[{id:"agent-q",name:"라온빈",default_preset:"sol"}]}})));
 });
 afterEach(async()=>{await act(()=>root.unmount());container.remove();vi.unstubAllGlobals();});
 it("opens the complete card dialog from the general list",async()=>{
@@ -107,7 +107,7 @@ it('keeps completed execution settings on save failure and starts only after ato
  const {CardExecutionSettingsDialog}=await import('./CardExecutionSettings');
  const {dialoguesAssignment}=await import('./dialogues-api');
  const {reviewCard}=await import('./components-review-fixtures');
- const card={...reviewCard,assigneeSessionId:null,folderId:'f',nodeId:'sample-node',assigneeAgentId:'roselin',modelPreset:null};
+ const card={...reviewCard,assigneeSessionId:null,folderId:'f',nodeId:'sample-node',assigneeAgentId:'agent-q',modelPreset:null};
  const saved={...card,modelPreset:'sample-sol',version:card.version+1};
  const save=vi.fn().mockRejectedValueOnce(new CardApiError('저장 실패',422)).mockResolvedValue(saved),start=vi.fn(),close=vi.fn();
  await act(()=>root.render(<QueryClientProvider client={new QueryClient()}><CardExecutionSettingsDialog card={card} folders={[{id:'f',name:'폴더'} as any]} assignment={dialoguesAssignment} startAfterSave onSave={save} onStart={start} onClose={close}/></QueryClientProvider>));
@@ -127,7 +127,7 @@ it('refreshes the destination list immediately when execution settings move a ca
  const {useCardMembership}=await import('./use-card-membership');
  const {dialoguesAssignment}=await import('./dialogues-api');
  const {reviewCard}=await import('./components-review-fixtures');
- const card={...reviewCard,assigneeSessionId:null,folderId:'old',nodeId:'sample-node',assigneeAgentId:'roselin',modelPreset:null};
+ const card={...reviewCard,assigneeSessionId:null,folderId:'old',nodeId:'sample-node',assigneeAgentId:'agent-q',modelPreset:null};
  const saved={...card,folderId:'destination',version:card.version+1};
  let moved=false,listReads=0;
  vi.stubGlobal('fetch',vi.fn(async(input:unknown)=>({ok:true,json:async()=>{
@@ -163,7 +163,7 @@ it('keeps execution settings save inside its modal when rendered by a clickable 
  const {CardExecutionSettingsDialog}=await import('./CardExecutionSettings');
  const {dialoguesAssignment}=await import('./dialogues-api');
  const {reviewCard}=await import('./components-review-fixtures');
- const card={...reviewCard,folderId:'f',assigneeSessionId:null,nodeId:'sample-node',assigneeAgentId:'roselin',modelPreset:'sample-sol'};
+ const card={...reviewCard,folderId:'f',assigneeSessionId:null,nodeId:'sample-node',assigneeAgentId:'agent-q',modelPreset:'sample-sol'};
  const outside=vi.fn();
  await act(()=>root.render(<QueryClientProvider client={new QueryClient()}><div onClick={outside}><CardExecutionSettingsDialog card={card} folders={[{id:'f',name:'폴더'} as any]} assignment={dialoguesAssignment} startAfterSave onSave={async()=>card} onStart={async()=>{}} onClose={()=>{}}/></div></QueryClientProvider>));
  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});
@@ -171,7 +171,7 @@ it('keeps execution settings save inside its modal when rendered by a clickable 
  expect(outside).not.toHaveBeenCalled();
 });
 
-const executionAssignment=(presets:unknown[]=[{id:'sol',label:'Sol',backend:'codex',available:true,reason:null,reason_label:null,resets_at:null,usage_warning:false}])=>({
+const executionAssignment=(presets:unknown[]=[{id:'sol',label:'Quebec',backend:'codex',available:true,reason:null,reason_label:null,resets_at:null,usage_warning:false}])=>({
  nodes:[{nodeId:'n',status:'connected'}],agents:[{id:'a',name:'에이전트',backend:'codex',default_preset:''}],
  modelPresetCatalog:{status:'ready' as const,nodeId:'n',presets:presets as any},
 });
@@ -260,7 +260,7 @@ it('shows a save failure as a save failure, not a refused start',async()=>{
 });
 
 it('tells the user there is no usable model when the node has none',async()=>{
- await renderExecutionSettings({assignment:executionAssignment([{id:'sol',label:'Sol',backend:'codex',available:false,reason:'not_authenticated',reason_label:'미인증',resets_at:null,usage_warning:false}])});
+ await renderExecutionSettings({assignment:executionAssignment([{id:'sol',label:'Quebec',backend:'codex',available:false,reason:'not_authenticated',reason_label:'미인증',resets_at:null,usage_warning:false}])});
  expect(document.body.textContent).toContain('쓸 수 있는 모델이 없습니다. 설정의 「코딩 에이전트 연결」에서 이 노드의 로그인을 확인하세요.');
 });
 

@@ -19,14 +19,14 @@ const scene = new URLSearchParams(location.search).get("scene") ?? "a";
 const noop = () => undefined;
 const asyncNoop = async () => undefined;
 const folders: CatalogFolder[] = [
-  { id: "f-soulstream", name: "소울스트림", parentFolderId: null, sortOrder: 0, status: "open", version: 1, archived: false },
+  { id: "f-soulstream", name: "가상 프로젝트", parentFolderId: null, sortOrder: 0, status: "open", version: 1, archived: false },
   { id: "f-dashboard", name: "대시보드 표기 정리", parentFolderId: "f-soulstream", sortOrder: 1, status: "open", version: 1, archived: false },
   { id: "f-docs", name: "문서", parentFolderId: null, sortOrder: 2, status: "open", version: 1, archived: false },
 ];
 const session = (id: string, sessionType: "claude" | "llm", displayName: string): SessionSummary => ({
   agentSessionId: id, status: "completed", reviewState: "needs_review", sessionType, eventCount: 12, displayName,
-  agentId: sessionType === "llm" ? "translator" : "utonium", agentName: sessionType === "llm" ? "번역기" : "서소영",
-  nodeId: "eiaserinnys", folderId: "f-dashboard", cardId: "card-running",
+  agentId: sessionType === "llm" ? "translator" : "agent-u", agentName: sessionType === "llm" ? "번역기" : "새마음",
+  nodeId: "node-m", folderId: "f-dashboard", cardId: "card-running",
   createdAt: "2026-11-26T09:00:00Z", updatedAt: "2026-11-26T09:20:00Z",
   lastMessage: { type: "assistant_message", preview: sessionType === "llm" ? "번역을 마쳤습니다." : "이번 턴 작업을 마쳤습니다.", timestamp: "2026-11-26T09:20:00Z" },
 } as SessionSummary);
@@ -56,7 +56,7 @@ function navigation(list: CatalogFolder[]) {
 function Scene() {
   if (scene === "a") return <div style={{ padding: 16, maxWidth: 420, height: 640 }}>
     <V3SessionPanel sessions={[agentSession, llmSession]} folders={folders}
-      nodeConnectivity={{ ready: true, connectedNodeIds: new Set(["eiaserinnys"]) }} activeSessionId={null}
+      nodeConnectivity={{ ready: true, connectedNodeIds: new Set(["node-m"]) }} activeSessionId={null}
       onOpenSession={noop} onAcknowledged={noop} />
   </div>;
   if (scene === "b") return <div style={{ padding: 16, display: "grid", gap: 16 }} className="v3-surface">

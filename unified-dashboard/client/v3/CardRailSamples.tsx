@@ -6,8 +6,8 @@ import { reviewCard } from "./components-review-fixtures";
 function sampleCards(now: number): CardRow[] {
   const hoursAgo = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
   const card = (id: string, number: number, status: CardRow["status"], hours: number, title: string, text: string, patch: Partial<CardRow> = {}): CardRow => ({
-    ...reviewCard, id, number, status, title, blockedKind: null, statusChangedAt: hoursAgo(hours), updatedAt: hoursAgo(hours), nodeId: "eiaserinnys",
-    assigneeAgent: { agentId: "roselin", nodeId: "eiaserinnys", agentName: "로젤린", portraitUrl: null, modelPreset: null, modelLabel: "검수용 모델" },
+    ...reviewCard, id, number, status, title, blockedKind: null, statusChangedAt: hoursAgo(hours), updatedAt: hoursAgo(hours), nodeId: "node-m",
+    assigneeAgent: { agentId: "agent-q", nodeId: "node-m", agentName: "라온빈", portraitUrl: null, modelPreset: null, modelLabel: "검수용 모델" },
     now: { text, turn: "agent", ask: null, updatedAt: hoursAgo(hours), sessionId: null }, ...patch,
   });
   return [

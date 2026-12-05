@@ -7,18 +7,18 @@ import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
 const output = path.resolve("../../../.local/artifacts/20261012-limit-rejected-display-308-fix4");
 mkdirSync(output, { recursive: true });
 const rejectedTodayResetAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-const preset = { id: "codex-6.1-sol", label: "Codex - 6.1 Sol", backend: "codex",
+const preset = { id: "codex-6.1-quebec", label: "Codex - 6.1 Quebec", backend: "codex",
   available: true, reason: "quota_exhausted", reason_label: "7일 사용량 제한",
   resets_at: "2030-01-02T03:04:00.000Z", usage_warning: false };
-const rejectedPreset = { id: "claude-opus-rejected", label: "Claude - Opus", backend: "claude",
+const rejectedPreset = { id: "claude-sigma-rejected", label: "Claude - Opus", backend: "claude",
   available: false, reason: "limit_rejected", reason_label: "5시간 한도 거부 중",
   resets_at: rejectedTodayResetAt, usage_warning: false };
-const weeklyRejectedPreset = { id: "claude-fable-rejected", label: "Claude - Fable", backend: "claude",
+const weeklyRejectedPreset = { id: "claude-mike-rejected", label: "Claude - Mike", backend: "claude",
   available: false, reason: "limit_rejected", reason_label: "7일 한도 거부 중",
   resets_at: "2030-01-02T03:04:00.000Z", usage_warning: false };
-const normalPreset = { id: "codex-5.6-sol", label: "Codex - 5.6 Sol", backend: "codex",
+const normalPreset = { id: "codex-5.6-quebec", label: "Codex - 5.6 Quebec", backend: "codex",
   available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false };
-const unavailablePreset = { id: "codex-6-astra-unavailable", label: "Codex - 6 Astra", backend: "codex",
+const unavailablePreset = { id: "codex-6-kilo-unavailable", label: "Codex - 6 Kilo", backend: "codex",
   available: false, reason: "not_authenticated", reason_label: "미인증", resets_at: null, usage_warning: false };
 
 for (const width of [1440, 390]) for (const explicit of [true, false]) {
@@ -32,7 +32,7 @@ for (const width of [1440, 390]) for (const explicit of [true, false]) {
     await installV3VisualQaRoutes(page, { unifiedFolderView: true, successionPickerRuns: true,
       onSessionCreate: payload => payloads.push(payload) });
     await page.route("**/api/nodes/*/agents", route => route.fulfill({ json: {
-      agents: [{ id: "roselin_codex", name: "로젤린", backend: "codex",
+      agents: [{ id: "agent-q_codex", name: "라온빈", backend: "codex",
         default_preset: preset.id, portraitUrl: null }] } }));
     await page.route("**/api/nodes/*/model-presets", route => route.fulfill({ json: {
       model_presets: [preset, rejectedPreset, weeklyRejectedPreset, normalPreset, unavailablePreset] } }));
@@ -40,11 +40,11 @@ for (const width of [1440, 390]) for (const explicit of [true, false]) {
     await expect(page.locator(".v3-shell[data-mobile-tab]")).toBeVisible({ timeout: 30_000 });
     if (width < 760) {
       await page.getByTestId("v3-mobile-tab-projects").click();
-      const project = page.getByTestId("v3-mobile-project-list").getByRole("button", { name: "소울스트림", exact: true });
+      const project = page.getByTestId("v3-mobile-project-list").getByRole("button", { name: "가상 프로젝트", exact: true });
       await expect(project).toBeVisible();
       await project.click();
     } else {
-      const project = page.getByTestId("v3-all-projects").getByRole("button", { name: "소울스트림", exact: true });
+      const project = page.getByTestId("v3-all-projects").getByRole("button", { name: "가상 프로젝트", exact: true });
       await expect(project).toBeVisible();
       await project.click();
     }
@@ -243,14 +243,14 @@ test("main handoff keeps the exhausted model selected and submits it", async ({ 
     localStorage.setItem("soul-dashboard-theme", "dark");
     localStorage.setItem("ls.webglGlass", "0");
     localStorage.setItem("cards-p1-handoff", JSON.stringify({
-      folderId: "folder-amber", nodeId: "eiaserinnys", agentId: "roselin_codex", modelPreset: "",
+      folderId: "folder-amber", nodeId: "node-m", agentId: "agent-q_codex", modelPreset: "",
     }));
   });
   const payloads: Record<string, unknown>[] = [];
   await installV3VisualQaRoutes(page, { unifiedFolderView: true,
     onSessionCreate: payload => payloads.push(payload) });
   await page.route("**/api/nodes/*/agents", route => route.fulfill({ json: { agents: [{
-    id: "roselin_codex", name: "로젤린", backend: "codex", default_preset: preset.id, portraitUrl: null,
+    id: "agent-q_codex", name: "라온빈", backend: "codex", default_preset: preset.id, portraitUrl: null,
   }] } }));
   await page.route("**/api/nodes/*/model-presets", route => route.fulfill({ json: {
     model_presets: [preset, rejectedPreset, weeklyRejectedPreset, normalPreset, unavailablePreset],
@@ -276,7 +276,7 @@ test("main handoff keeps the exhausted model selected and submits it", async ({ 
   await expect(composer.getByText(preset.label, { exact: true })).toHaveClass("text-destructive");
   await composer.getByRole("textbox", { name: "세션 첫 메시지" }).fill("소진 모델을 선택해 시작");
   await expect(composer.getByRole("button", { name: "세션 시작", exact: true })).toBeEnabled();
-  await expect(composer.getByRole("button", { name: "실행 조합 선택", exact: true })).toContainText("로젤린");
+  await expect(composer.getByRole("button", { name: "실행 조합 선택", exact: true })).toContainText("라온빈");
   await expect(composer.getByText(preset.label, { exact: true })).toHaveClass("text-destructive");
   await page.screenshot({ path: path.join(output, "main-selected-1440.png") });
   await composer.getByRole("button", { name: "세션 시작", exact: true }).click();
@@ -291,12 +291,12 @@ test("main execution picker applies a draft only on confirm and discards it on d
     localStorage.setItem("soul-dashboard-theme", "dark");
     localStorage.setItem("ls.webglGlass", "0");
     localStorage.setItem("cards-p1-handoff", JSON.stringify({
-      folderId: "folder-amber", nodeId: "eiaserinnys", agentId: "roselin_codex", modelPreset: "codex-6.1-sol",
+      folderId: "folder-amber", nodeId: "node-m", agentId: "agent-q_codex", modelPreset: "codex-6.1-quebec",
     }));
   });
   await installV3VisualQaRoutes(page, { unifiedFolderView: true });
   await page.route("**/api/nodes/*/agents", route => route.fulfill({ json: { agents: [{
-    id: "roselin_codex", name: "로젤린", backend: "codex", default_preset: preset.id, portraitUrl: null,
+    id: "agent-q_codex", name: "라온빈", backend: "codex", default_preset: preset.id, portraitUrl: null,
   }] } }));
   await page.route("**/api/nodes/*/model-presets", route => route.fulfill({ json: {
     model_presets: [preset, rejectedPreset, weeklyRejectedPreset, normalPreset, unavailablePreset],
@@ -377,12 +377,12 @@ test("main handoff marks a saved rejected model and disables confirmation", asyn
     localStorage.setItem("soul-dashboard-theme", "dark");
     localStorage.setItem("ls.webglGlass", "0");
     localStorage.setItem("cards-p1-handoff", JSON.stringify({
-      folderId: "folder-amber", nodeId: "eiaserinnys", agentId: "roselin_codex", modelPreset: "claude-opus-rejected",
+      folderId: "folder-amber", nodeId: "node-m", agentId: "agent-q_codex", modelPreset: "claude-sigma-rejected",
     }));
   });
   await installV3VisualQaRoutes(page, { unifiedFolderView: true });
   await page.route("**/api/nodes/*/agents", route => route.fulfill({ json: { agents: [{
-    id: "roselin_codex", name: "로젤린", backend: "codex", default_preset: preset.id, portraitUrl: null,
+    id: "agent-q_codex", name: "라온빈", backend: "codex", default_preset: preset.id, portraitUrl: null,
   }] } }));
   await page.route("**/api/nodes/*/model-presets", route => route.fulfill({ json: {
     model_presets: [preset, rejectedPreset, weeklyRejectedPreset, normalPreset, unavailablePreset],
@@ -425,13 +425,13 @@ test("mobile execution picker keeps its action row fixed while the long list scr
     localStorage.setItem("soul-dashboard-theme", "dark");
     localStorage.setItem("ls.webglGlass", "0");
     localStorage.setItem("cards-p1-handoff", JSON.stringify({
-      folderId: "folder-amber", nodeId: "eiaserinnys", agentId: "roselin_codex", modelPreset: "codex-6.1-sol",
+      folderId: "folder-amber", nodeId: "node-m", agentId: "agent-q_codex", modelPreset: "codex-6.1-quebec",
     }));
   });
   await installV3VisualQaRoutes(page, { unifiedFolderView: true });
   const manyAgents = Array.from({ length: 12 }, (_, index) => ({
-    id: index === 0 ? "roselin_codex" : `agent-${index + 1}`,
-    name: index === 0 ? "로젤린" : `에이전트 ${index + 1}`,
+    id: index === 0 ? "agent-q_codex" : `agent-${index + 1}`,
+    name: index === 0 ? "라온빈" : `에이전트 ${index + 1}`,
     backend: "codex",
     default_preset: preset.id,
     portraitUrl: null,
@@ -492,14 +492,14 @@ async function stableHandoff(page: Page, rejected = false) {
     localStorage.setItem("soul-dashboard-theme", "dark");
     localStorage.setItem("ls.webglGlass", "0");
     localStorage.setItem("cards-p1-handoff", JSON.stringify({
-      folderId: "folder-amber", nodeId: "eiaserinnys", agentId: "roselin_codex", modelPreset,
+      folderId: "folder-amber", nodeId: "node-m", agentId: "agent-q_codex", modelPreset,
     }));
   }, rejected ? rejectedPreset.id : preset.id);
   await installV3VisualQaRoutes(page, { unifiedFolderView: true, successionPickerRuns: true });
   await page.route("**/api/nodes/*/agents", async route => {
     await new Promise(resolve => setTimeout(resolve, 400));
     await route.fulfill({ json: { agents: [
-      { id: "roselin_codex", name: "로젤린", backend: "codex", default_preset: preset.id, portraitUrl: null },
+      { id: "agent-q_codex", name: "라온빈", backend: "codex", default_preset: preset.id, portraitUrl: null },
       { id: "other", name: "다른 에이전트", backend: "codex", default_preset: preset.id, portraitUrl: null },
     ] } });
   });
@@ -510,7 +510,7 @@ async function stableHandoff(page: Page, rejected = false) {
   await page.goto("/");
   const composer = page.locator(".v3-card-handoff");
   const execution = composer.getByRole("button", { name: "실행 조합 선택", exact: true });
-  await expect(execution).toContainText("로젤린");
+  await expect(execution).toContainText("라온빈");
   await expect(execution).toContainText(rejected ? rejectedPreset.label : preset.label);
   await composer.getByRole("textbox", { name: "세션 첫 메시지" }).fill("안정성 확인");
   const send = composer.getByRole("button", { name: "세션 시작", exact: true });
@@ -588,7 +588,7 @@ test("execution popup initially focuses itself then tabs through columns and act
   await expect(picker).toBeFocused();
   await page.screenshot({ path: path.join(output, "keyboard-open-1440.png"), animations: "disabled" });
   const order: string[] = [];
-  const labels = ["로젤린", "다른 에이전트", "eiaserinnys", "qa-node", preset.label, normalPreset.label, "취소", "확인"];
+  const labels = ["라온빈", "다른 에이전트", "node-m", "qa-node", preset.label, normalPreset.label, "취소", "확인"];
   for (const label of labels) {
     await page.keyboard.press("Tab");
     await expect(picker.getByRole("button", { name: label })).toBeFocused();
@@ -604,7 +604,7 @@ test("choosing another agent preserves the draft node until confirmation", async
   await nodeB.click();
   await picker.getByRole("button", { name: "다른 에이전트" }).click();
   await expect(nodeB).toHaveAttribute("aria-pressed", "true");
-  await expect(execution).toContainText("eiaserinnys");
+  await expect(execution).toContainText("node-m");
   await expect(picker.getByRole("button", { name: "확인", exact: true })).toBeEnabled();
   await page.screenshot({ path: path.join(output, "draft-node-b-after-agent-1440.png"), animations: "disabled" });
   await picker.getByRole("button", { name: "확인", exact: true }).click();

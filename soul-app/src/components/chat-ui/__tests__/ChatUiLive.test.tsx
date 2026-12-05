@@ -114,12 +114,12 @@ describe('화면 검수 반려 회차', () => {
   test('표시 이름 없는 세션 행은 보조 글에 에이전트 이름을 되풀이하지 않는다', async () => {
     const screen = mount('sessions');
     await waitFor(() => expect(screen.getByText('🔨 #1964', { exact: false })).toBeTruthy());
-    expect(screen.getAllByText('서소영', { exact: false })).toHaveLength(1);
+    expect(screen.getAllByText('새마음', { exact: false })).toHaveLength(1);
   });
 
   test('노드 행 보조 글에는 호스트가 없다', async () => {
     const screen = mount('nodes');
-    await waitFor(() => expect(screen.getByText('eias-linegames-wsl')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('node-k-wsl')).toBeTruthy());
     for (const node of liveNodeRows(Date.now())) expect(screen.queryByText(new RegExp(`(^|\\s)${node.host}(\\s|$)`))).toBeNull();
     expect(screen.getByText('세션 12')).toBeTruthy();
   });

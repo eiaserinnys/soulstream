@@ -133,7 +133,7 @@ def desk_from_notice(page, ctx):
     expect(row(page, "desk-2111")).to_have_attribute("aria-current", "true")
     assert unread_rows(rail(page)) == sorted(UNREAD)
     current = row(page, "desk-2111")
-    for text in ("#2111", "실행 중", "검색 응답에 번호를 싣고 목록 행을 고치고 있습니다", "silent-manari-ts"):
+    for text in ("#2111", "실행 중", "검색 응답에 번호를 싣고 목록 행을 고치고 있습니다", "node-n-ts"):
         expect(current).to_contain_text(text)
     current.evaluate("""async element => {
       const selectors = ['.v3-card-rail-avatar', '.v3-card-rail-heading'];

@@ -19,7 +19,7 @@ JOB_NAME = "Weekly briefing and follow-up for the entire project team"
 JOB = {
     "job_id": "briefing", "name": JOB_NAME, "prompt": "Summarize updates from the project.",
     "timezone": "Asia/Seoul", "schedule_kind": "recurring", "run_at": None,
-    "schedule_expressions": ["0 9 * * 1,3,5"], "node_id": "eiaserinnys", "agent_id": "roselin",
+    "schedule_expressions": ["0 9 * * 1,3,5"], "node_id": "node-m", "agent_id": "agent-q",
     "model_preset": PRESET, "folderId": "folder-a", "enabled": True, "archived_at": None,
     "late_run_window_seconds": 1800, "next_run_at": TIMESTAMP, "version": 2,
     "created_at": TIMESTAMP, "updated_at": TIMESTAMP,
@@ -49,10 +49,10 @@ class JobsFake(LocaleFake):
                 return
             if self.dispatch_state == "error":
                 return route.fulfill(status=503, json={})
-            return route.fulfill(json={"settings": {"version": 1, "nodeConcurrency": {"default": 4, "eiaserinnys": 6}}})
+            return route.fulfill(json={"settings": {"version": 1, "nodeConcurrency": {"default": 4, "node-m": 6}}})
         if path == "/api/settings/card-orchestration":
             policy = {
-                "enabled": True, "candidates": [{"agentId": "roselin", "nodeId": "eiaserinnys",
+                "enabled": True, "candidates": [{"agentId": "agent-q", "nodeId": "node-m",
                                                 "modelPreset": PRESET, "minimumRemainingPercent": 15}],
                 "usageMaxAgeMs": 300000, "sessionFolderId": None, "systemFolderParentId": None,
             }

@@ -63,9 +63,9 @@ describe("projectManuscriptMessages", () => {
   it("hides agent reports and preserves people, assistant output, and other rows by reference", () => {
     const legacyAgentInfo: NonNullable<ChatMessage["agentInfo"]> = {
       source: "agent",
-      agent_node: "eiaserinnys",
-      agent_id: "roselin",
-      agent_name: "로젤린",
+      agent_node: "node-m",
+      agent_id: "agent-q",
+      agent_name: "라온빈",
     };
     const agentUser = message("agent-user", "user", "agent");
     const agentIntervention = message("agent-intervention", "intervention", "agent");

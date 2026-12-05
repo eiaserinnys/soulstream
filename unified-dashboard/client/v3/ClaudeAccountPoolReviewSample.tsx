@@ -401,7 +401,7 @@ function centralAccountList(): ClaudeAccountList {
   const accounts: ClaudeAccount[] = [
     {
       id: "8f42c1a6-4b1e-4f5a-9ad3-0d6b1f5c2e71",
-      email: "eiaserinnys.central.primary@example.invalid",
+      email: "operator.central.primary@example.invalid",
       plan: "Max 20x",
       enabled: true,
       priority: 1,
@@ -418,7 +418,7 @@ function centralAccountList(): ClaudeAccountList {
     },
     {
       id: "2d7a90fe-6c3b-4a18-b2f4-9e8d7c650a13",
-      email: "eiaserinnys.central.backup@example.invalid",
+      email: "operator.central.backup@example.invalid",
       plan: "Max 5x",
       enabled: true,
       priority: 2,
@@ -431,7 +431,7 @@ function centralAccountList(): ClaudeAccountList {
     },
     {
       id: "c56e18b9-3f04-4d72-a0c8-51b9e2f74d68",
-      email: "eiaserinnys.central.archive.long.address@example.invalid",
+      email: "operator.central.archive.long.address@example.invalid",
       plan: "Pro",
       enabled: false,
       priority: 3,
@@ -725,7 +725,7 @@ function pasNode(availableCount: number): UsageSummaryNode {
     scoped_pools: {},
   };
   return {
-    nodeId: "eiaserinnys",
+    nodeId: "node-m",
     fetchedAt: "2026-10-28T09:11:00+09:00",
     stale: false,
     staleSince: null,

@@ -176,9 +176,9 @@ test("실제 설정창의 로딩, 편집, 실패와 반응형 배치", async ({ 
 });
 
 const sceneRows = [
-  { model_preset: "claude-opus", reasoning_effort: "xhigh" },
-  { model_preset: "codex-6.2-sol", reasoning_effort: "high" },
-  { model_preset: "gemini-4-neon", reasoning_effort: null },
+  { model_preset: "claude-sigma", reasoning_effort: "xhigh" },
+  { model_preset: "codex-6.2-quebec", reasoning_effort: "high" },
+  { model_preset: "gemini-4-papa", reasoning_effort: null },
   { model_preset: "opencode-flash-free", reasoning_effort: null },
 ];
 const defaultScenes = [

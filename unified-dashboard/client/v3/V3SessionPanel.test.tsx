@@ -61,7 +61,7 @@ describe("V3SessionPanel", () => {
         <V3SessionPanel
           sessions={[session("running-1", "running", "project-folder"), session("review-1", "completed")]}
           folders={projectFolders}
-          nodeConnectivity={{ ready: true, connectedNodeIds: new Set(["eiaserinnys"]) }}
+          nodeConnectivity={{ ready: true, connectedNodeIds: new Set(["node-m"]) }}
           activeSessionId={null}
           onOpenSession={onOpenSession}
 
@@ -73,12 +73,12 @@ describe("V3SessionPanel", () => {
     const runningRow = host.querySelector('[data-testid="v3-session-row-running-1"]');
     expect(runningRow?.querySelector(".v3-run-row")).not.toBeNull();
     expect(runningRow?.textContent).toContain("running-1");
-    expect(runningRow?.textContent).toContain("로젤린");
-    expect(runningRow?.textContent).toContain("eiaserinnys");
+    expect(runningRow?.textContent).toContain("라온빈");
+    expect(runningRow?.textContent).toContain("node-m");
     expect(runningRow?.textContent).toContain("마지막 진행 메시지");
-    expect(runningRow?.textContent).toContain("소울스트림");
+    expect(runningRow?.textContent).toContain("가상 프로젝트");
     expect(runningRow?.querySelector(".v3-run-affiliation")?.getAttribute("title"))
-      .toBe("소울스트림");
+      .toBe("가상 프로젝트");
     expect(runningRow?.textContent).toContain("실행 중");
     expect(runningRow?.querySelector('[data-testid="profile-avatar"]')).not.toBeNull();
     expect(runningRow?.querySelector(".v3-run-trailing time")?.textContent).toMatch(/전$/);
@@ -108,7 +108,7 @@ describe("V3SessionPanel", () => {
         <V3SessionPanel
           sessions={sessions}
           folders={[]}
-          nodeConnectivity={{ ready: true, connectedNodeIds: new Set(["eiaserinnys"]) }}
+          nodeConnectivity={{ ready: true, connectedNodeIds: new Set(["node-m"]) }}
           activeSessionId={null}
           onOpenSession={() => undefined}
 
@@ -139,7 +139,7 @@ describe("V3SessionPanel", () => {
         <V3SessionPanel
           sessions={[{ ...session("offline-1", "running"), nodeId: "node-offline" }]}
           folders={[]}
-          nodeConnectivity={{ ready: true, connectedNodeIds: new Set(["eiaserinnys"]) }}
+          nodeConnectivity={{ ready: true, connectedNodeIds: new Set(["node-m"]) }}
           activeSessionId={null}
           onOpenSession={() => undefined}
 
@@ -192,12 +192,12 @@ function session(agentSessionId: string, status: "running" | "completed", folder
       preview: "마지막 진행 메시지",
       timestamp: "2026-07-16T00:05:00Z",
     },
-    nodeId: "eiaserinnys",
-    agentId: "roselin_codex",
-    agentName: "로젤린",
+    nodeId: "node-m",
+    agentId: "agent-q_codex",
+    agentName: "라온빈",
   } as SessionSummary;
 }
 
 const projectFolders: CatalogFolder[] = [
-  { status: "open" as const, version: 1, archived: false, id: "project-folder", name: "소울스트림", sortOrder: 0, projectPageId: "project-page" },
+  { status: "open" as const, version: 1, archived: false, id: "project-folder", name: "가상 프로젝트", sortOrder: 0, projectPageId: "project-page" },
 ];

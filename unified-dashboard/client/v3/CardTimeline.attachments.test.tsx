@@ -10,7 +10,7 @@ const cardUrl="/api/attachments/card-image/content?context_type=card&context_id=
 const card={
  id:"card-1",folderId:"folder-1",title:"첨부 표시",request:`요청 내용\n\n![요청 화면](${cardUrl})`,brief:"",status:"review",
  blockedKind:null,blockedDetail:null,positionKey:"a",queuePositionKey:null,assigneeKind:null,assigneeAgentId:null,
- assigneeUserId:null,assigneeSessionId:null,nodeId:"eiaserinnys",modelPreset:null,version:1,archived:false,
+ assigneeUserId:null,assigneeSessionId:null,nodeId:"node-m",modelPreset:null,version:1,archived:false,
  createdAt:"2026-10-05T01:00:00Z",updatedAt:"2026-10-05T01:00:00Z",attachments:[],
 } as unknown as CardRow;
 const detail={

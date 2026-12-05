@@ -94,7 +94,7 @@ async function countBarsOutsideWeekly(page: Page): Promise<string[]> {
     const offenders: string[] = [];
     for (const cell of Array.from(document.querySelectorAll<HTMLElement>(".c724-quota-cell"))) {
       const label = cell.querySelector(".c724-quota-name")?.textContent ?? "";
-      if (label === "7일" || label === "Fable") continue;
+      if (label === "7일" || label === "Mike") continue;
       if (cell.querySelector(".c724-quota-bar, .c724-quota-pace-cursor")) offenders.push(label);
     }
     return offenders;
@@ -125,9 +125,9 @@ for (const width of [1440, 360]) {
     await expect(page.locator(".c724-quota-bar")).toHaveCount(5, { timeout: 30_000 });
     await page.evaluate(() => document.fonts.ready);
 
-    // 풀 접힘 줄: 7일과 Fable 두 바가 커서와 함께 선다.
+    // 풀 접힘 줄: 7일과 Mike 두 바가 커서와 함께 선다.
     const folded = await measureWebBars(page);
-    expect(folded.map((bar) => bar.label).sort()).toEqual(["7일", "7일", "7일", "7일", "Fable"].sort());
+    expect(folded.map((bar) => bar.label).sort()).toEqual(["7일", "7일", "7일", "7일", "Mike"].sort());
     for (const bar of folded) checkWeekBar(bar);
     expect(await countBarsOutsideWeekly(page)).toEqual([]);
 
@@ -148,13 +148,13 @@ for (const width of [1440, 360]) {
     const fast = find("director@example.com", "7일");
     expect(fast.usedPercent).toBe(72);
     expect(Math.abs(fast.elapsed! - 0.5)).toBeLessThan(0.005);
-    const easy = find("director@example.com", "Fable");
+    const easy = find("director@example.com", "Mike");
     expect(easy.usedPercent).toBe(20);
     expect(Math.abs(easy.elapsed! - 0.6)).toBeLessThan(0.005);
     const onPace = find("director.sub@example.com", "7일");
     expect(onPace.usedPercent).toBe(48);
     expect(Math.abs(onPace.elapsed! - 0.5)).toBeLessThan(0.005);
-    const unknownReset = find("director.sub@example.com", "Fable");
+    const unknownReset = find("director.sub@example.com", "Mike");
     expect(unknownReset.usedPercent).toBe(46);
     expect(unknownReset.cursor).toBeNull();
     expect(unknownReset.transparentStops / 2).toBe(6);
@@ -249,7 +249,7 @@ test("app component review account pool shows the same weekly bars at iPhone wid
         left: dot.style.left,
       };
     }, { barId: `claude-quota-${account}-bar-${index}`, cursorId: `claude-quota-${account}-cursor-${index}` });
-    // 커서는 지난 비율 자리에 선다(7일 48%·72%는 0.5, Fable 20%는 0.6).
+    // 커서는 지난 비율 자리에 선다(7일 48%·72%는 0.5, Mike 20%는 0.6).
     const elapsed = Number.parseFloat(geometry.left) / 100;
     expect(Number.isFinite(elapsed), `${account}-${index} cursor left`).toBe(true);
     expect(Math.abs(geometry.cursor.centerX - (geometry.bar.x + elapsed * geometry.bar.width)),

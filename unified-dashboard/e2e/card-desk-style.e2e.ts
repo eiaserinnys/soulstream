@@ -127,8 +127,8 @@ async function installPasQuestionList(page: Page, theme: Theme) {
   await usePreferences(page, theme);
   const settings = { default_model: { model_preset: null, reasoning_effort: null }, fallback_models: [],
     show_generation_separator: true, show_character: true, animate_character: false, show_jev_candidates: true, show_turn_usage: true };
-  const session = { session_id: chatUiSession, display_name: "서소영 영구 세션", node_id: "eiaserinnys", folder_id: "rb-alpha",
-    agent_id: "seosoyoung-pas", agent_name: "서소영 (PAS)", persistent: true, persistent_report: reportReviewEntries, settings,
+  const session = { session_id: chatUiSession, display_name: "새마음 영구 세션", node_id: "node-m", folder_id: "rb-alpha",
+    agent_id: "agent-s-pas", agent_name: "새마음 (PAS)", persistent: true, persistent_report: reportReviewEntries, settings,
     runtime: { current_model: { model_preset: null, reasoning_effort: null, model: "codex" }, pending: null } };
   await page.route("**/api/persistent-sessions**", route => {
     const pathname = new URL(route.request().url()).pathname;

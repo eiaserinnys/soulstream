@@ -22,7 +22,7 @@ def open_session_file(page, ctx, files, path=base.SCRIPT):
     page.route(f"**{WORKSPACE}", lambda route: route.fulfill(json={
         "session_id": base.SESSION_ID,
         "root": str(ARTIFACTS),
-        "node": {"id": "eiaserinnys", "status": "ok"},
+        "node": {"id": "node-m", "status": "ok"},
         "snapshot": None, "attribution": "full", "files": [],
         "read_only": [{"path": name, "size": None, "last_read_at": base.ago(1)}
                       for name in (base.SCRIPT, VIDEO, PDF)],
@@ -39,7 +39,7 @@ def assert_save(page, ctx, url_path, path, missing=False, legacy=False):
     button = popup.get_by_role("button", name="원본 저장")
     query = {"path": [path], "download": ["true"]}
     if legacy:
-        query.update(nodeId=["eiaserinnys"], context_type=["session"], context_id=[base.SESSION_ID])
+        query.update(nodeId=["node-m"], context_type=["session"], context_id=[base.SESSION_ID])
     if missing:
         button.click()
     else:
@@ -156,7 +156,7 @@ def detail_route(route):
     data = detail_of(card)
     report, memo, brief = (f"[{name}](file://{path})" for name, path in DETAIL_PATHS.items())
     data["reports"][0]["body"] = f"{report}에 결과를 정리했습니다."
-    data["notes"] = [{"id": "note-1", "cardId": card["id"], "authorKind": "agent", "authorId": "utonium", "sessionId": None,
+    data["notes"] = [{"id": "note-1", "cardId": card["id"], "authorKind": "agent", "authorId": "agent-u", "sessionId": None,
                       "kind": "note", "body": f"작업 메모는 {memo}에 있습니다.", "createdAt": base.ago(0.2)}]
     data["card"]["brief"] = f"인계 요약은 {brief}에 있습니다."
     route.fulfill(json=data)
@@ -186,7 +186,7 @@ def register_file_operations(state, closed_card):
                    "why": "대상 밖 기존 결함: 공용 파일 형식 아이콘의 확장자 대비"},)
     state("x-save-card", save_state(base.open_card), both)
     state("x-save-chat", save_state(base.open_chat), both)
-    state("x-save-chat-attach", save_state(base.open_chat, "/home/eias/incoming/notes.md", legacy=True), [1440])
+    state("x-save-chat-attach", save_state(base.open_chat, "/home/user/incoming/notes.md", legacy=True), [1440])
     state("x-save-session-files", save_state(open_session_file), both, gallery)
     state("x-save-404", save_state(base.open_card, str(ARTIFACTS / MISSING_NAME), missing=True),
           [1440], base.REFUSED + base.VIEWER_STATE)

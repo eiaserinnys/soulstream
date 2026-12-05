@@ -35,22 +35,22 @@ const language = isLanguage(requested) ? requested : "en";
 document.documentElement.lang = language;
 const i18n = createI18n(language);
 
-const nodeId = "eiaserinnys";
+const nodeId = "node-m";
 const later = (minutes) => new Date(Date.now() + minutes * 60_000).toISOString();
 const preset = (id, label, extra = {}) => ({ id, label, backend: "claude", available: true, reason: null, reason_label: null,
   resets_at: null, usage_warning: false, ...extra });
 const card = { id: "card-reason", number: 61, folderId: "release", title: "Release check", request: "", brief: "", attachments: [],
   status: "todo", blockedKind: null, blockedDetail: null, positionKey: "a", queuePositionKey: null, assigneeKind: "agent",
-  assigneeAgentId: "roselin", assigneeUserId: null, assigneeSessionId: null, nodeId, modelPreset: "model-a", version: 1,
+  assigneeAgentId: "agent-q", assigneeUserId: null, assigneeSessionId: null, nodeId, modelPreset: "model-a", version: 1,
   archived: false, createdAt: later(-60), updatedAt: later(-60) };
-const assignment = { nodes: [{ nodeId, status: "connected" }], agents: [{ id: "roselin", name: "Roselin", backend: "claude" }],
+const assignment = { nodes: [{ nodeId, status: "connected" }], agents: [{ id: "agent-q", name: "Rowan", backend: "claude" }],
   modelPresetCatalog: { status: "ready", nodeId, presets: [preset("model-a", "Model A")] } };
 const reasonCatalog = { status: "ready", nodeId, presets: [
   preset("model-b", "Model B"),
   preset("model-a", "Model A", { available: false, reason: "limit_rejected", reason_window: "five_hour",
     quota_label: null, reason_label: "5시간 한도 거부 중", resets_at: later(180) }),
-  preset("model-c", "Model C", { reason: "quota_exhausted", reason_window: "seven_day", quota_label: "Fable",
-    reason_label: "7일 (Fable) 사용량 제한", resets_at: later(2 * 24 * 60) }),
+  preset("model-c", "Model C", { reason: "quota_exhausted", reason_window: "seven_day", quota_label: "Mike",
+    reason_label: "7일 (Mike) 사용량 제한", resets_at: later(2 * 24 * 60) }),
   preset("model-d", "Model D", { available: false, reason: "env_unresolved", reason_label: "키 미설정" }),
   preset("model-e", "Model E", { reason: "quota_exhausted", reason_window: "seven_day", quota_label: "리뷰",
     reason_label: "7일 (리뷰) 사용량 제한" }),
@@ -58,9 +58,9 @@ const reasonCatalog = { status: "ready", nodeId, presets: [
 const headroom = (quota_label, value) => ({ status: "ok", headroom: value, remaining_percent: 72.5, window_remaining_percent: 60,
   resets_at: later(2 * 24 * 60), observed_at: later(-5), quota_label, blocking_quota: null });
 const headroomPresets = [preset("model-a", "Model A", { weekly_headroom: headroom("7일", 12.5) }),
-  preset("model-b", "Model B", { weekly_headroom: headroom("Fable", -56.6) })];
+  preset("model-b", "Model B", { weekly_headroom: headroom("Mike", -56.6) })];
 const persistent = { session_id: "pas-reason", display_name: "Release monitor", node_id: nodeId, folder_id: "release",
-  agent_id: "roselin", agent_name: "Roselin", persistent: true,
+  agent_id: "agent-q", agent_name: "Rowan", persistent: true,
   settings: { default_model: { model_preset: "model-a", reasoning_effort: null }, fallback_models: [{ model_preset: "model-b",
     reasoning_effort: null }], show_generation_separator: true, show_character: true, animate_character: true,
     show_jev_candidates: true, turn_usage_mode: "collapsed", show_turn_usage: true },
@@ -92,9 +92,9 @@ REFUSALS = {
     "settings": lambda resets: {"code": "CARD_EXECUTION_SETTINGS_REQUIRED", "message": SETTINGS, "reason": "settings_missing"},
     "model": lambda resets: {
         "code": "CARD_EXECUTION_SETTINGS_REQUIRED",
-        "message": f"Model preset 'model-a' is unavailable on node eiaserinnys: 5시간 한도 거부 중 (resets_at: {resets})",
+        "message": f"Model preset 'model-a' is unavailable on node node-m: 5시간 한도 거부 중 (resets_at: {resets})",
         "reason": "model_preset_unavailable",
-        "params": {"preset_id": "model-a", "node_id": "eiaserinnys", "availability_reason": "limit_rejected",
+        "params": {"preset_id": "model-a", "node_id": "node-m", "availability_reason": "limit_rejected",
                    "reason_window": "five_hour", "quota_label": None, "resets_at": resets},
     },
 }
@@ -105,19 +105,19 @@ EXPECTED = {
         "ko": ["저장했지만 시작하지 못했습니다: " + SETTINGS],
     },
     "model": {
-        "en": ["Model preset 'model-a' is unavailable on node eiaserinnys: Rejected by 5-hour limit (resets "],
-        "ja": ["ノードeiaserinnysではモデルプリセット「model-a」を利用できません（5時間の上限により拒否中、"],
-        "ko": ["저장했지만 시작하지 못했습니다: Model preset 'model-a' is unavailable on node eiaserinnys: 5시간 한도 거부 중 (resets_at: "],
+        "en": ["Model preset 'model-a' is unavailable on node node-m: Rejected by 5-hour limit (resets "],
+        "ja": ["ノードnode-mではモデルプリセット「model-a」を利用できません（5時間の上限により拒否中、"],
+        "ko": ["저장했지만 시작하지 못했습니다: Model preset 'model-a' is unavailable on node node-m: 5시간 한도 거부 중 (resets_at: "],
     },
     "models": {
-        "en": ["Rejected by 5-hour limit · Resets", "7-day Fable used up · Resets", "Key not set", "7-day limit used up"],
-        "ja": ["5時間の上限により拒否中", "7日Fable上限到達", "キー未設定", "7日間の上限に到達"],
-        "ko": ["5시간 한도 거부 중 ·", "7일 (Fable) 사용량 제한 ·", "키 미설정", "7일 (리뷰) 사용량 제한"],
+        "en": ["Rejected by 5-hour limit · Resets", "7-day Mike used up · Resets", "Key not set", "7-day limit used up"],
+        "ja": ["5時間の上限により拒否中", "7日Mike上限到達", "キー未設定", "7日間の上限に到達"],
+        "ko": ["5시간 한도 거부 중 ·", "7일 (Mike) 사용량 제한 ·", "키 미설정", "7일 (리뷰) 사용량 제한"],
     },
     "headroom": {
-        "en": ["7-day headroom 12.5%", "Fable headroom -56.6%"],
-        "ja": ["7日の残り使用枠12.5%", "Fableの残り使用枠-56.6%"],
-        "ko": ["7일 여유 12.5%", "Fable 여유 -56.6%"],
+        "en": ["7-day headroom 12.5%", "Mike headroom -56.6%"],
+        "ja": ["7日の残り使用枠12.5%", "Mikeの残り使用枠-56.6%"],
+        "ko": ["7일 여유 12.5%", "Mike 여유 -56.6%"],
     },
 }
 LOCALES = {"en": "en-US", "ja": "ja-JP", "ko": "ko-KR"}
@@ -156,7 +156,7 @@ def capture(browser, url, locale, width, out, shots):
     page = context.new_page()
     resets = (datetime.now(timezone.utc) + timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     state = {"case": "settings", "resets": resets, "card": {"id": "card-reason", "version": 2, "folderId": "release",
-             "nodeId": "eiaserinnys", "assigneeAgentId": "roselin", "modelPreset": "model-a"}}
+             "nodeId": "node-m", "assigneeAgentId": "agent-q", "modelPreset": "model-a"}}
     routes(page, state)
 
     def save(name, full_page=False):

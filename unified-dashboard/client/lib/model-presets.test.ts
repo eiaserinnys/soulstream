@@ -218,7 +218,7 @@ describe("model preset presentation", () => {
 });
 
 it("uses existing warning and exhausted labels for Antigravity without showing headroom numbers", () => {
-  const antigravity = { ...availablePreset, id: "gemini-3.8-flash", label: "Gemini - 3.8 Flash", backend: "antigravity",
+  const antigravity = { ...availablePreset, id: "gemini-3.8-uniform", label: "Gemini - 3.8 Flash", backend: "antigravity",
     weekly_headroom: { status: "ok" as const, headroom: 1.4, remaining_percent: 99.7, window_remaining_percent: 98.3, resets_at: null, observed_at: null, quota_label: "7일" } };
   const delayed = { ...antigravity, usage_warning: true };
   expect(modelPresetOptionLabel(delayed)).toBe("Gemini - 3.8 Flash (사용량 확인 지연)");

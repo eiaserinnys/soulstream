@@ -31,7 +31,7 @@ const request: CardQuestion = {
 };
 const card = {
   id: 'inherit', folderId: 'f', number: 1132, title: '카드 제목', request: '요청', brief: '', status: 'blocked', blockedKind: 'question',
-  blockedDetail: null, positionKey: 'a', queuePositionKey: null, assigneeKind: 'agent', assigneeAgentId: 'roselin', assigneeUserId: null,
+  blockedDetail: null, positionKey: 'a', queuePositionKey: null, assigneeKind: 'agent', assigneeAgentId: 'agent-q', assigneeUserId: null,
   assigneeSessionId: 'session', nodeId: 'node', modelPreset: 'sol', version: 1, attachments: [], archived: false, createdAt: askedAt, updatedAt: askedAt,
 } as CardDetail['card'];
 const detailOf = (questions: CardQuestion[], comments: CardComment[] = []): CardDetail => ({
@@ -179,7 +179,7 @@ describe('card detail question actions', () => {
     // 서버는 SELECT * 행을 그대로 내보내 보통 커멘트도 questionId: null로 온다.
     // undefined만 걸러 내면 실제 응답에서 커멘트 탭이 통째로 비어 버린다.
     const ordinary: CardComment = {
-      id: 'c-ordinary', cardId: 'inherit', authorKind: 'agent', authorId: 'roselin', sessionId: null,
+      id: 'c-ordinary', cardId: 'inherit', authorKind: 'agent', authorId: 'agent-q', sessionId: null,
       kind: 'comment', questionId: null, body: '실행 명령에 실린 값을 세었습니다.', createdAt: askedAt,
     };
     const reply: CardComment = {

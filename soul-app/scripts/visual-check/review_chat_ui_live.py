@@ -26,7 +26,7 @@ Assertions:
   - the deleted card's title is struck through and carries "지워짐"
   - loading shows the frame and header first and the skeleton after 150ms, without the indicator
   - pressing a card row opens the card (phone 390 light)
-  Screen review round (Selaphiel's probes as assertions):
+  Screen review round (Sage's probes as assertions):
   - phone 360 and 390: every meta piece of a row is drawn apart, 8±1px between pieces; the time
     piece reads "n분 전" whole (scrollWidth <= clientWidth); node rows show "세션 n" whole
   - the session row without a display name repeats no agent name in its meta; node metas carry no host
@@ -63,8 +63,8 @@ DOCS = {"cardList": 1, "cards": 1, "sessions": 1, "nodes": 1, "nodeStats": 1, "l
 CARD_TITLES = ["소울스트림과 atom 영어, 일본어, 중국어 지원", "카드 기록 파편화 구조 해결 토론", "채팅 답변 동적 UI 조립과 라이브 카드 보기 통합"]
 INDICATOR = '[data-testid="chat-ui-live-indicator"]'
 MISSING_CARD_ID = "3f9c2a71-5b8e-4d6a-9c1f-0e7b2d4a8c56"
-NODE_HOSTS = ["v2202609419556520961", "eias-linegames", "silent-manari"]
-UNNAMED_SESSION_AGENT = "서소영"
+NODE_HOSTS = ["v2202609419556520961", "node-k", "node-n"]
+UNNAMED_SESSION_AGENT = "새마음"
 TIME_PIECE = re.compile(r"^(\d+(분|시간|일) 전|방금 전)$")
 SESSION_PIECE = re.compile(r"^세션 \d+$")
 PIECE_GAP = 8

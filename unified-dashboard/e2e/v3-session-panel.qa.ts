@@ -189,7 +189,7 @@ async function verifyTheme(browser: Browser, theme: "dark" | "light") {
 
     const richRow = page.getByTestId("v3-session-row-run-alpha-2");
     await richRow.locator(".v3-run-row").waitFor({ state: "visible" });
-    for (const text of ["시각 QA 순회", "로젤린", "eiaserinnys", "다크·라이트 실제 픽셀 순회를 진행하고 있습니다.", "실행 중"]) {
+    for (const text of ["시각 QA 순회", "라온빈", "node-m", "다크·라이트 실제 픽셀 순회를 진행하고 있습니다.", "실행 중"]) {
       assert((await richRow.textContent())?.includes(text), `RichSessionRow에 ${text} 표시가 없습니다.`);
     }
     assert(await richRow.locator(".v3-run-avatar").count() === 1, "RichSessionRow 아바타가 없습니다.");

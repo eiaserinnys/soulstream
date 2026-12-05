@@ -69,7 +69,7 @@ describe("persistent sessions review fixture", () => {
   it("stores the effort given when creating a session and starts it on that model", async () => {
     const handler = make();
     const created = await call(handler, "/api/persistent-sessions", "POST", {
-      display_name: "새 세션", agent_id: "roselin", folder_id: "sample-folder", initial_instruction: "",
+      display_name: "새 세션", agent_id: "agent-q", folder_id: "sample-folder", initial_instruction: "",
       settings: { default_model: { model_preset: "sample-sol", reasoning_effort: "low" } },
     });
     expect(created.status).toBe(201);
@@ -77,7 +77,7 @@ describe("persistent sessions review fixture", () => {
     expect(created.json.session.runtime.current_model.reasoning_effort).toBe("low");
     // 비우면 프리셋의 기본 수준이다.
     const blank = await call(handler, "/api/persistent-sessions", "POST", {
-      display_name: "또 다른 세션", agent_id: "roselin", folder_id: "sample-folder", initial_instruction: "",
+      display_name: "또 다른 세션", agent_id: "agent-q", folder_id: "sample-folder", initial_instruction: "",
       settings: { default_model: { model_preset: "sample-sol", reasoning_effort: null } },
     });
     expect(blank.json.session.settings.default_model.reasoning_effort).toBe("high");

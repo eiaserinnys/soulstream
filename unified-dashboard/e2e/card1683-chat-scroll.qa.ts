@@ -41,7 +41,7 @@ function historyPage(upper: number, count: number, next_cursor: string | null) {
   }), next_cursor };
 }
 const settings = { default_model: { model_preset: null, reasoning_effort: null }, fallback_models: [], show_generation_separator: true, show_character: false, animate_character: false, show_jev_candidates: true, turn_usage_mode: "collapsed", show_turn_usage: true };
-const persistentSession = { session_id: "run-alpha-2", display_name: "시각 검수 세션", node_id: "eiaserinnys", folder_id: "rb-alpha", agent_id: "roselin_codex", agent_name: "로젤린", persistent: true, settings, runtime: { current_model: { model_preset: null, reasoning_effort: null, model: null }, pending: null } };
+const persistentSession = { session_id: "run-alpha-2", display_name: "시각 검수 세션", node_id: "node-m", folder_id: "rb-alpha", agent_id: "agent-q_codex", agent_name: "라온빈", persistent: true, settings, runtime: { current_model: { model_preset: null, reasoning_effort: null, model: null }, pending: null } };
 async function sessionRoutes(page: Page, theme: "dark" | "light" = "dark") {
   await page.addInitScript((themeName) => {
     localStorage.setItem("soulstream-pas-device:qa@example.com", JSON.stringify({ openOnStart: true, lastSessionId: "run-alpha-2" }));

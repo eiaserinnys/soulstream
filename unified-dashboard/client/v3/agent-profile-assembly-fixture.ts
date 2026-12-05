@@ -9,7 +9,7 @@ export const assemblyBundles = [
 ];
 export const assemblyContexts: AgentAtomContext[] = [{ node_id: ids[4]!, depth: 3 }];
 export const assemblyAgents = [
-  { id: "roselin", name: "검수 프로필", backend: "claude", source: "db" },
+  { id: "agent-q", name: "검수 프로필", backend: "claude", source: "db" },
   { id: "node-sample", name: "노드 전용 검수 프로필", backend: "codex", source: "yaml" },
 ];
 
@@ -17,7 +17,7 @@ export const assemblyToolLimits = {
   allowed_tools: [] as string[],
   disallowed_tools: [
     "mcp__soulstream__create_remote_agent_session",
-    "Write(//home/eias/haniel-root/workspace/.local/tmp/**)",
+    "Write(//home/user/service-root/workspace/.local/tmp/**)",
     ...Array.from({ length: 38 }, (_, index) => `mcp__sample_review_server__list_claude_background_tasks_${index + 1}`),
   ],
   claude_permission_mode: "dontAsk",

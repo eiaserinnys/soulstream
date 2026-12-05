@@ -46,7 +46,7 @@ function account(id: string, priority: number | null, email = `${id}@example.tes
     usage: {
       five_hour: { used_percent: (priority ?? 0) * 10, resets_at: reset },
       seven_day: { used_percent: (priority ?? 0) * 12, resets_at: reset },
-      scoped: [{ key: "fable", label: "Fable", used_percent: (priority ?? 0) * 8, resets_at: reset }],
+      scoped: [{ key: "mike", label: "Mike", used_percent: (priority ?? 0) * 8, resets_at: reset }],
     },
     observed_at: null,
     blocked: null,
@@ -92,7 +92,7 @@ function flow(state: ClaudeAuthLoginFlow["state"], overrides: Partial<ClaudeAuth
 const SUMMARY_SLOTS: ProviderQuotaSlots = [
   { kind: "short", usedPercent: 30, resetAt: null, sevenDay: false },
   { kind: "weekly", usedPercent: 45, resetAt: null, sevenDay: true },
-  { kind: "scoped", label: "Fable", usedPercent: 12, resetAt: null, sevenDay: true },
+  { kind: "scoped", label: "Mike", usedPercent: 12, resetAt: null, sevenDay: true },
 ];
 
 let host: HTMLDivElement;
@@ -505,7 +505,7 @@ describe("ClaudePoolRow", () => {
         best_weekly_resets_at: reset,
         earliest_available_at: null,
       },
-      scoped_pools: { fable: {
+      scoped_pools: { mike: {
         available_count: 0,
         total_count: 2,
         best_weekly_remaining_percent: 12,

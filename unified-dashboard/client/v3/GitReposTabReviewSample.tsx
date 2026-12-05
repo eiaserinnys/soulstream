@@ -4,17 +4,17 @@ import type { NodeGitCloneJob, NodeGitSetupSnapshot } from "../../../packages/wi
 import { GitReposTab } from "../components/GitReposTab";
 import type { OrchestratorNode } from "../store/orchestrator-store";
 
-const KEY_PATH = "/home/eias/.ssh/id_ed25519";
+const KEY_PATH = "/home/user/.ssh/id_ed25519";
 const PUBLIC_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK3vQ9wZr2m0lXb7s8dYhT4nUe1PqRcJf6aGoWkVxMiN soulstream@sample-node-a";
 const LONG_NAME = "soulstream-repository-with-an-extremely-long-folder-name-that-is-allowed-up-to-one-hundred-chars-xyz";
 const LONG_URL = "https://git.example.invalid/organization-with-long-name/team-with-long-name/project-with-long-name/repository-with-long-name.git";
 
 const ready: NodeGitSetupSnapshot = {
-  identity: { name: "서소영", email: "soyoung@example.invalid" },
+  identity: { name: "새마음", email: "sam@example.invalid" },
   ssh: { state: "ready", key_path: KEY_PATH, public_key: PUBLIC_KEY },
   projects: {
     state: "ready",
-    root: "/home/eias/workspace/.projects",
+    root: "/home/user/workspace/.projects",
     repos: [
       { name: "soulstream", origin_url: "git@github.com:example/soulstream.git", branch: "main", dirty: true },
       { name: "atom", origin_url: "https://github.com/example/atom.git", branch: "feat/card-1909-git-setup", dirty: false },
@@ -64,7 +64,7 @@ const SCENES: readonly Scene[] = [
   } },
   { id: "public-missing", label: "공개키 파일 없음", nodes: [connected("sample-node-a")], behavior: { status: withSsh({ state: "public_missing", key_path: KEY_PATH, public_key: null }) } },
   { id: "root-unset", label: "저장소 폴더 미설정", nodes: [connected("sample-node-a")], behavior: { status: withProjects({ state: "root_unset", root: null, repos: [] }) } },
-  { id: "root-missing", label: "저장소 폴더 없음", nodes: [connected("sample-node-a")], behavior: { status: withProjects({ state: "root_missing", root: "/home/eias/workspace/.projects", repos: [] }) } },
+  { id: "root-missing", label: "저장소 폴더 없음", nodes: [connected("sample-node-a")], behavior: { status: withProjects({ state: "root_missing", root: "/home/user/workspace/.projects", repos: [] }) } },
   { id: "loading", label: "불러오는 중", nodes: [connected("sample-node-a")], behavior: { status: "pending" } },
   { id: "read-failed", label: "읽기 실패 · 다시 불러오기", nodes: [connected("sample-node-a")], behavior: { status: "failed" } },
   { id: "node-down", label: "노드 끊김", nodes: [down("sample-node-a")], behavior: {} },

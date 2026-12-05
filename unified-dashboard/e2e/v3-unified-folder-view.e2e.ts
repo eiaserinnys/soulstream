@@ -20,7 +20,7 @@ test("folder card section appears with cards and keeps add action when empty", a
   });
   await installV3VisualQaRoutes(page, { unifiedFolderView: true });
 
-  await openFolder(page, "소울스트림");
+  await openFolder(page, "가상 프로젝트");
   const section = page.getByTestId("folder-card-section");
   await expect(section).toBeVisible();
   await expect(section.getByRole("heading", { name: "카드" })).toBeVisible();

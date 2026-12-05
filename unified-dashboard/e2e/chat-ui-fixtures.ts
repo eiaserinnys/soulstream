@@ -41,12 +41,12 @@ export async function installChatUiRoutes(page: Page, options: {
   await page.route("**/api/ui-events/config", route => route.fulfill({ json: { enabled: false } }));
   await page.route("**/api/auth/config", route => route.fulfill({ json: { authEnabled: true, devModeEnabled: false } }));
   await page.route("**/api/auth/status", route => route.fulfill({ json: { authenticated: true, user: { email: "qa@example.test", name: "QA", isAdmin: true } } }));
-  const sessions = [chatUiSession, "run-alpha-1"].map(session_id => ({ session_id, display_name: "채팅 UI 검수", node_id: "eiaserinnys", folder_id: "rb-alpha", agent_id: "roselin_codex", agent_name: "로젤린", persistent: true, settings,
+  const sessions = [chatUiSession, "run-alpha-1"].map(session_id => ({ session_id, display_name: "채팅 UI 검수", node_id: "node-m", folder_id: "rb-alpha", agent_id: "agent-q_codex", agent_name: "라온빈", persistent: true, settings,
     runtime: { current_model: { model_preset: null, reasoning_effort: null, model: "codex" }, pending: null } }));
   await page.route("**/api/persistent-sessions**", route => {
     const pathname = new URL(route.request().url()).pathname;
     if (pathname === "/api/persistent-sessions") return route.fulfill({ json: { sessions, total: 2,
-      create_defaults: { node_id: "eiaserinnys", preferred_agent_id: "roselin_codex", settings, initial_instruction: "", unavailable_reason: null } } });
+      create_defaults: { node_id: "node-m", preferred_agent_id: "agent-q_codex", settings, initial_instruction: "", unavailable_reason: null } } });
     if (pathname.endsWith("/instructions")) return route.fulfill({ json: { instructions: [] } });
     return route.fulfill({ json: { session: sessions.find(s => pathname.endsWith(s.session_id)) } });
   });
@@ -119,7 +119,7 @@ export async function installChatUiRoutes(page: Page, options: {
   });
   const live = gate(), final = gate(), duplicate = gate();
   const summaries = [chatUiSession, "run-alpha-1"].map(agentSessionId => ({ agentSessionId, folderId: "rb-alpha", status: "running", sessionType: "claude",
-    createdAt: "2026-07-14T00:00:00.000Z", updatedAt: "2026-07-14T00:00:00.000Z", nodeId: "eiaserinnys", agentId: "roselin_codex", agentName: "로젤린", displayName: "채팅 UI 검수" }));
+    createdAt: "2026-07-14T00:00:00.000Z", updatedAt: "2026-07-14T00:00:00.000Z", nodeId: "node-m", agentId: "agent-q_codex", agentName: "라온빈", displayName: "채팅 UI 검수" }));
   let catalogRequests = 0;
   await page.route("**/api/sessions/stream", async route => {
     if (catalogRequests++ === 0) return route.fulfill({ contentType: "text/event-stream", body: "retry: 100\n\n" + sse("session_list", { sessions: summaries, total: 2 }) });

@@ -17,13 +17,13 @@ describe("MobileProjectList", () => {
     const folders = [
       folder("child", "대시보드", "root"),
       folder("ops", "운영", null),
-      folder("root", "소울스트림", null),
+      folder("root", "가상 프로젝트", null),
     ];
 
     flushSync(() => root.render(<MobileProjectList folders={folders} onSelect={onSelect} />));
     const buttons = [...container.querySelectorAll<HTMLButtonElement>("button")];
     expect(buttons.map((button) => button.textContent?.trim())).toEqual([
-      "📂소울스트림",
+      "📂가상 프로젝트",
       "↳대시보드",
       "📂운영",
     ]);

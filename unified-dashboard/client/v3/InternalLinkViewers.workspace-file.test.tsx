@@ -15,7 +15,7 @@ vi.mock("./use-v3-notifications", () => ({ useV3Notifications: () => ({ toast: n
 
 const message = {
  id: "doc-links", role: "assistant", treeNodeId: "doc-links", treeNodeType: "assistant_message",
- content: "[파일 주소](file:///home/eias/x/b.md) [절대 경로](/home/eias/x/a.md) [첨부 경로](/api/attachments/files?nodeId=n&path=/p/a.md) [바깥](https://example.com/a.md)",
+ content: "[파일 주소](file:///home/user/x/b.md) [절대 경로](/home/user/x/a.md) [첨부 경로](/api/attachments/files?nodeId=n&path=/p/a.md) [바깥](https://example.com/a.md)",
 } as ChatMessage;
 
 function textResponse(text: string, init?: RequestInit) {
@@ -38,8 +38,8 @@ afterEach(async () => { await act(() => root.unmount()); host.remove(); vi.unstu
 const anchor = (label: string) => [...host.querySelectorAll("a")].find(link => link.textContent === label)!;
 
 it.each([
- ["파일 주소", "/api/sessions/S/workspace/file?path=%2Fhome%2Feias%2Fx%2Fb.md"],
- ["절대 경로", "/api/sessions/S/workspace/file?path=%2Fhome%2Feias%2Fx%2Fa.md"],
+ ["파일 주소", "/api/sessions/S/workspace/file?path=%2Fhome%2Fuser%2Fx%2Fb.md"],
+ ["절대 경로", "/api/sessions/S/workspace/file?path=%2Fhome%2Fuser%2Fx%2Fa.md"],
  ["첨부 경로", "/api/attachments/files?nodeId=n&path=%2Fp%2Fa.md&context_type=session&context_id=S"],
 ])("opens the %s link in the viewer and returns focus after Escape", async (label, url) => {
  const open = vi.spyOn(window, "open").mockReturnValue(null);

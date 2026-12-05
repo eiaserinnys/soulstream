@@ -9,7 +9,7 @@ import { expect, type Browser, type BrowserContext, type Page, type TestInfo } f
 
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
 
-export const baselineOrigin = "https://soulstream.eiaserinnys.me";
+export const baselineOrigin = process.env.MAIN_GRID_CSS_185_BASELINE_URL as string;
 export const currentPreviewOrigin = "http://127.0.0.1:4173";
 const lazyDashboardAssetPattern = /\/assets\/(?:V3DashboardLayout|v3-dialog-hierarchy)-[^/]+\.(?:js|css)$/;
 const maxLazyAssetGateMs = 5_000;

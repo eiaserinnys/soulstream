@@ -15,8 +15,8 @@ vi.mock("./use-card-membership", () => ({ useCardMembership: membershipMock }));
 
 const baseCard = (id: string, status: CardRow["status"], positionKey = id, queuePositionKey: string | null = null): CardRow => ({
   id, folderId: "folder", title: `카드 ${id}`, request: "", brief: "", attachments: [], status, blockedKind: null,
-  blockedDetail: null, positionKey, queuePositionKey, assigneeKind: "session", assigneeAgentId: "roselin",
-  assigneeUserId: null, assigneeSessionId: "session", nodeId: "eiaserinnys", modelPreset: "codex-6-luna",
+  blockedDetail: null, positionKey, queuePositionKey, assigneeKind: "session", assigneeAgentId: "agent-q",
+  assigneeUserId: null, assigneeSessionId: "session", nodeId: "node-m", modelPreset: "codex-6-oscar",
   version: 1, archived: false, createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z",
 });
 const originalStoreActions = { loadCard: useCardStore.getState().loadCard, mutate: useCardStore.getState().mutate };

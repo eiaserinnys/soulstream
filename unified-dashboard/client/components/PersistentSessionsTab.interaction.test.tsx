@@ -96,9 +96,9 @@ describe("PersistentSessionsTab", () => {
     });
     expect(document.activeElement).toBe(retry);
     clickButton("다시 시도");
-    await waitFor(() => expect(document.body.textContent).toContain("서소영 관제"));
+    await waitFor(() => expect(document.body.textContent).toContain("새마음 관제"));
     expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
-    expect(document.activeElement?.textContent).toContain("서소영 관제");
+    expect(document.activeElement?.textContent).toContain("새마음 관제");
     expect(document.body.textContent).not.toContain("목록을 읽지 못했습니다.");
   });
 
@@ -117,7 +117,7 @@ describe("PersistentSessionsTab", () => {
     const refresh = document.querySelector<HTMLButtonElement>('[data-testid="persistent-sessions-refresh"]')!;
     refresh.focus();
     refresh.click();
-    await waitFor(() => expect(document.body.textContent).toContain("서소영 관제"));
+    await waitFor(() => expect(document.body.textContent).toContain("새마음 관제"));
     expect(document.activeElement).toBe(refresh);
   });
 
@@ -353,10 +353,10 @@ describe("PersistentSessionsTab", () => {
   });
 
   it("offers a re-save when the default model differs from the running model and no change is pending", async () => {
-    const { request } = server({ sessions: [session({ session_id: "s-1", display_name: "서소영 관제", defaultModel: "preset-b", currentModel: "preset-a" })] });
+    const { request } = server({ sessions: [session({ session_id: "s-1", display_name: "새마음 관제", defaultModel: "preset-b", currentModel: "preset-a" })] });
     await renderTab(request);
-    await waitFor(() => expect(buttonContaining("서소영 관제")).toBeDefined());
-    flushSync(() => buttonContaining("서소영 관제")?.click());
+    await waitFor(() => expect(buttonContaining("새마음 관제")).toBeDefined());
+    flushSync(() => buttonContaining("새마음 관제")?.click());
     await waitFor(() => expect(document.body.textContent).toContain("기본 모델 변경 요청이 없습니다. 다시 저장해 주세요."));
     expect(button("변경 저장")?.disabled).toBe(false);
   });
@@ -539,7 +539,7 @@ describe("PersistentSessionsTab", () => {
     await waitFor(() => expect(calls.some((call) => call.method === "PUT")).toBe(true));
     expect(calls.find((call) => call.method === "PUT")?.body).toEqual({ enabled: false });
     await waitFor(() => expect(document.body.textContent).not.toContain("리뷰 관제"));
-    expect(document.body.textContent).toContain("서소영 관제");
+    expect(document.body.textContent).toContain("새마음 관제");
   });
 
   async function renderTab(request: typeof fetch) {
@@ -575,7 +575,7 @@ function session({ session_id, display_name, defaultModel = "preset-a", currentM
 /** 저장 뒤 목록이 저장값을 돌려주는 정도의 전송 모의. 실제 서버 저장의 증거가 아니다. */
 function server(options: ServerOptions = {}) {
   const sessions = options.sessions ?? [
-    session({ session_id: "s-1", display_name: "서소영 관제" }),
+    session({ session_id: "s-1", display_name: "새마음 관제" }),
     session({ session_id: "s-2", display_name: "리뷰 관제" }),
   ];
   const calls: Array<{ path: string; method: string; body?: Record<string, any> }> = [];

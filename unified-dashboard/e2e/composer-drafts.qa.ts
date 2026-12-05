@@ -21,12 +21,12 @@ for(const width of [1440,390])test(`composer drafts ${width} ${phase}`,async({pa
  await page.addInitScript(()=>{
   localStorage.setItem("soul-dashboard-theme","dark");localStorage.setItem("ls.webglGlass","0");
   localStorage.setItem("soul-user-preferences:qa@example.test",JSON.stringify({chatFontSize:17}));
-  localStorage.setItem("cards-p1-handoff",JSON.stringify({folderId:"folder-amber",nodeId:"eiaserinnys",agentId:"roselin_codex",modelPreset:"qa-standard"}));
+  localStorage.setItem("cards-p1-handoff",JSON.stringify({folderId:"folder-amber",nodeId:"node-m",agentId:"agent-q_codex",modelPreset:"qa-standard"}));
   Object.defineProperty(navigator.serviceWorker,"register",{configurable:true,value:async()=>({update:async()=>undefined,active:null,addEventListener:()=>undefined})});
   Object.defineProperty(navigator.serviceWorker,"controller",{configurable:true,get:()=>null});
  });
  await installV3VisualQaRoutes(page,{unifiedFolderView:true,timelineEventCount:1});
- const cards=["a","b"].map(id=>({id,folderId:"folder-amber",title:`초안 카드 ${id.toUpperCase()}`,request:"지시 본문",brief:"펼친 요약",status:"running",blockedKind:null,positionKey:id,queuePositionKey:null,assigneeKind:"session",assigneeSessionId:"run-alpha-1",nodeId:"eiaserinnys",assigneeAgentId:"roselin_codex",modelPreset:"qa-standard",version:1,archived:false,createdAt:now,updatedAt:now}));
+ const cards=["a","b"].map(id=>({id,folderId:"folder-amber",title:`초안 카드 ${id.toUpperCase()}`,request:"지시 본문",brief:"펼친 요약",status:"running",blockedKind:null,positionKey:id,queuePositionKey:null,assigneeKind:"session",assigneeSessionId:"run-alpha-1",nodeId:"node-m",assigneeAgentId:"agent-q_codex",modelPreset:"qa-standard",version:1,archived:false,createdAt:now,updatedAt:now}));
  let mainFail=false,commentFail=false,longNames=false;
  const writes:string[]=[];
  await page.route("**/api/**",async route=>{
@@ -44,9 +44,9 @@ for(const width of [1440,390])test(`composer drafts ${width} ${phase}`,async({pa
   }
   if(p==="/api/sessions"&&req.method()==="POST"){
    if(mainFail)return route.fulfill({status:500,contentType:"application/json",body:JSON.stringify({detail:"세션 생성 실패"})});
-   return json({agentSessionId:"created",nodeId:"eiaserinnys",prompt:req.postDataJSON().initial_instruction});
+   return json({agentSessionId:"created",nodeId:"node-m",prompt:req.postDataJSON().initial_instruction});
   }
-  if(p==="/api/nodes/eiaserinnys/agents")return json({agents:[{id:"roselin_codex",name:longNames?"매우 긴 에이전트 이름을 선택해도 전송 버튼이 밀려나지 않습니다 ".repeat(3):"로젤린",backend:"codex",default_preset:"qa-standard"}]});
+  if(p==="/api/nodes/node-m/agents")return json({agents:[{id:"agent-q_codex",name:longNames?"매우 긴 에이전트 이름을 선택해도 전송 버튼이 밀려나지 않습니다 ".repeat(3):"라온빈",backend:"codex",default_preset:"qa-standard"}]});
   return route.fallback();
  });
  mkdirSync(output,{recursive:true});

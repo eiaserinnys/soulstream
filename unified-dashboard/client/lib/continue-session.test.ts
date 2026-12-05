@@ -18,8 +18,8 @@ function session(overrides: Partial<SessionSummary> = {}): SessionSummary {
     status: "completed",
     eventCount: 3,
     nodeId: "node-a",
-    agentId: "roselin_codex",
-    agentName: "Roselin",
+    agentId: "agent-q_codex",
+    agentName: "Rowan",
     agentPortraitUrl: "/portrait",
     backend: "codex",
     folderId: "folder-a",
@@ -35,9 +35,9 @@ describe("continue-session helpers", () => {
     })).toMatchObject({
       disabledReason: null,
       nodeId: "node-a",
-      agentId: "roselin_codex",
+      agentId: "agent-q_codex",
       folderId: "folder-a",
-      agentName: "Roselin",
+      agentName: "Rowan",
       agentPortraitUrl: "/portrait",
       backend: "codex",
     });

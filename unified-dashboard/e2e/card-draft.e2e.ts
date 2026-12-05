@@ -31,7 +31,7 @@ for(const width of [1280,390])test(`draft and cancelled lane ${width}`,async({pa
  await home.getByRole('button',{name:'새 카드',exact:true}).click();const dialog=page.getByRole('dialog',{name:'새 카드',exact:true});await expect(dialog).toBeVisible();
  await capture(page,`form-${width}`);
  await dialog.getByRole('textbox',{name:'카드 제목'}).fill('실행 대상 없이 저장한 카드');
- await dialog.getByRole('button',{name:'폴더 선택',exact:true}).click();await page.locator('.v3-card-folder-picker').getByRole('tab',{name:'전체',exact:true}).click();await page.locator('.v3-card-folder-picker').getByRole('button',{name:'소울스트림',exact:true}).click();
+ await dialog.getByRole('button',{name:'폴더 선택',exact:true}).click();await page.locator('.v3-card-folder-picker').getByRole('tab',{name:'전체',exact:true}).click();await page.locator('.v3-card-folder-picker').getByRole('button',{name:'가상 프로젝트',exact:true}).click();
  const metrics=await dialog.evaluate(el=>{const box=(s:string)=>{const r=el.querySelector(s)!.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right};};return {popup:el.getBoundingClientRect().toJSON(),title:box('[aria-label="카드 제목"]'),request:box('[aria-label="요청 원문"]'),font:getComputedStyle(el.querySelector('[aria-label="카드 제목"]')!).fontSize};});
  await capture(page,`filled-${width}`);writeFileSync(path.join(output,`${phase}-metrics-${width}.json`),JSON.stringify(metrics,null,2));
  if(phase==='before')return;

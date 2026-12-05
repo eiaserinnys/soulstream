@@ -15,8 +15,8 @@ import { useOrchestratorStore } from "../store/orchestrator-store";
 import { AgentProfileEditorTab } from "./AgentProfileEditorTab";
 
 const profile = {
-  agent_id: "seosoyoung",
-  name: "서소영",
+  agent_id: "agent-s",
+  name: "새마음",
   context_bundles: [],
   atom_contexts: [{
     node_id: "11111111-2222-3333-4444-555555555555",
@@ -142,28 +142,28 @@ describe("AgentProfileEditorTab", () => {
   });
 
   it("shows the saved portrait in the list and form, and a placeholder for profiles without one", async () => {
-    const withoutPortrait = { ...profile, agent_id: "roselin", name: "로젤린" };
-    loadPortraits(["seosoyoung", "old-sha"]);
+    const withoutPortrait = { ...profile, agent_id: "agent-q", name: "라온빈" };
+    loadPortraits(["agent-s", "old-sha"]);
     vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) =>
       String(input) === "/api/context-bundles"
         ? jsonResponse({ bundles: [] })
         : jsonResponse({ profiles: [portraitProfile, withoutPortrait] })));
     await renderEditor();
 
-    const expectedUrl = "/api/agent-portraits/seosoyoung?v=old-sha";
-    expect(profileButton("서소영").querySelector("img")?.getAttribute("src")).toBe(expectedUrl);
-    expect(profileButton("서소영").querySelector("img")?.getAttribute("alt")).toBe("서소영");
+    const expectedUrl = "/api/agent-portraits/agent-s?v=old-sha";
+    expect(profileButton("새마음").querySelector("img")?.getAttribute("src")).toBe(expectedUrl);
+    expect(profileButton("새마음").querySelector("img")?.getAttribute("alt")).toBe("새마음");
     expect(document.body.querySelector('[data-testid="agent-profile-editor"] img')?.getAttribute("src"))
       .toBe(expectedUrl);
-    expect(profileButton("로젤린").querySelector("img")).toBeNull();
-    expect(profileButton("로젤린").textContent).toContain("로");
+    expect(profileButton("라온빈").querySelector("img")).toBeNull();
+    expect(profileButton("라온빈").textContent).toContain("라");
 
     const removeCheckbox = document.body.querySelector<HTMLInputElement>('input[type="checkbox"]');
     flushSync(() => removeCheckbox?.click());
     expect(document.body.querySelector('[data-testid="agent-profile-editor"] img')).toBeNull();
     expect(document.body.querySelector('[data-testid="profile-portrait-placeholder"]')).not.toBeNull();
 
-    flushSync(() => profileButton("로젤린").click());
+    flushSync(() => profileButton("라온빈").click());
     expect(document.body.querySelector('[data-testid="agent-profile-editor"] img')).toBeNull();
     expect(document.body.querySelector('[data-testid="profile-portrait-placeholder"]')).not.toBeNull();
   });
@@ -177,14 +177,14 @@ describe("AgentProfileEditorTab", () => {
       static revokeObjectURL = revokeObjectURL;
     });
     const requests: string[] = [];
-    loadPortraits(["seosoyoung", "old-sha"]);
+    loadPortraits(["agent-s", "old-sha"]);
     vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
       requests.push(`${init?.method ?? "GET"} ${url}`);
       if (url === "/api/context-bundles") return jsonResponse({ bundles: [] });
-      if (url === "/api/agent-portraits" && !init?.method) return jsonResponse(portraitList(["seosoyoung", "new-sha"]));
-      if (init?.method === "PUT" && url === "/api/agent-portraits/seosoyoung") {
-        return jsonResponse(portraitList(["seosoyoung", "new-sha"]).portraits[0]);
+      if (url === "/api/agent-portraits" && !init?.method) return jsonResponse(portraitList(["agent-s", "new-sha"]));
+      if (init?.method === "PUT" && url === "/api/agent-portraits/agent-s") {
+        return jsonResponse(portraitList(["agent-s", "new-sha"]).portraits[0]);
       }
       if (init?.method === "PUT") return jsonResponse({ ...portraitProfile, version: 4 });
       return jsonResponse({ profiles: [portraitProfile] });
@@ -205,15 +205,15 @@ describe("AgentProfileEditorTab", () => {
     await vi.waitFor(() => {
       expect(document.body.querySelector('[role="status"]')?.textContent).toContain("프로필을 저장했습니다.");
     });
-    expect(requests).toContain("PUT /api/agent-portraits/seosoyoung");
+    expect(requests).toContain("PUT /api/agent-portraits/agent-s");
     expect(requests).toContain("GET /api/agent-portraits");
     // 미리보기 URL 해제와 img src 교체는 저장 뒤 passive effect에서 일어난다.
     // 상태 문구가 먼저 보일 수 있으므로 effect가 반영될 때까지 기다린다.
     await vi.waitFor(() => {
       expect(document.body.querySelector('[data-testid="agent-profile-editor"] img')?.getAttribute("src"))
-        .toBe("/api/agent-portraits/seosoyoung?v=new-sha");
-      expect(profileButton("서소영").querySelector("img")?.getAttribute("src"))
-        .toBe("/api/agent-portraits/seosoyoung?v=new-sha");
+        .toBe("/api/agent-portraits/agent-s?v=new-sha");
+      expect(profileButton("새마음").querySelector("img")?.getAttribute("src"))
+        .toBe("/api/agent-portraits/agent-s?v=new-sha");
       expect(revokeObjectURL).toHaveBeenCalledWith("blob:selected-portrait");
     });
   });
@@ -254,7 +254,7 @@ describe("AgentProfileEditorTab", () => {
 
     const saveRequest = requests.find((request) => request.method === "PUT");
     expect(saveRequest).toMatchObject({
-      url: "/api/agent-profiles/seosoyoung",
+      url: "/api/agent-profiles/agent-s",
       body: {
         name: "새 이름",
         expected_version: 3,
@@ -325,7 +325,7 @@ describe("AgentProfileEditorTab", () => {
           version: 4,
         });
       }
-      if (url === "/api/agent-profiles/seosoyoung") {
+      if (url === "/api/agent-profiles/agent-s") {
         return jsonResponse({ ...bundledProfile, name: "새 이름", context_bundles: persistedBundles, version: 4 });
       }
       return jsonResponse({ profiles: [bundledProfile] });
@@ -337,7 +337,7 @@ describe("AgentProfileEditorTab", () => {
     await settle();
 
     expect(requests.find((request) => request.method === "PUT")).toMatchObject({
-      url: "/api/agent-profiles/seosoyoung",
+      url: "/api/agent-profiles/agent-s",
       body: {
         name: "새 이름",
         context_bundles: ["common-rules", "coding", "human-facing"],
@@ -345,7 +345,7 @@ describe("AgentProfileEditorTab", () => {
       },
     });
     expect(document.body.querySelector('[role="status"]')?.textContent).toBe("프로필을 저장했습니다.");
-    const afterSave = await (await fetch("/api/agent-profiles/seosoyoung")).json() as typeof bundledProfile;
+    const afterSave = await (await fetch("/api/agent-profiles/agent-s")).json() as typeof bundledProfile;
     expect(afterSave.context_bundles).toEqual(["common-rules", "coding", "human-facing"]);
   });
 
@@ -356,7 +356,7 @@ describe("AgentProfileEditorTab", () => {
       const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
       requests.push({ url, body });
       if (url === "/api/context-bundles") return jsonResponse({ bundles });
-      if (url.endsWith("/agents")) return jsonResponse({ agents: [{ id: "seosoyoung", backend: "claude", source: "db" }] });
+      if (url.endsWith("/agents")) return jsonResponse({ agents: [{ id: "agent-s", backend: "claude", source: "db" }] });
       if (url.includes("context-preview")) return jsonResponse(previewFor(body.atom_contexts));
       if (init?.method === "PUT") return jsonResponse({ ...bundledProfile, version: 4 });
       return jsonResponse({ profiles: [bundledProfile] });
@@ -382,7 +382,7 @@ describe("AgentProfileEditorTab", () => {
     clickButton("편집");
     clickButton("프로필 저장");
     await settle();
-    expect(requests.find(request => request.url === "/api/agent-profiles/seosoyoung")?.body?.context_bundles)
+    expect(requests.find(request => request.url === "/api/agent-profiles/agent-s")?.body?.context_bundles)
       .toEqual(["coding", "common-rules", "windows-host"]);
   });
 
@@ -465,7 +465,7 @@ describe("AgentProfileEditorTab", () => {
       if (init?.method === "DELETE") {
         return jsonResponse({
           detail: "Context bundle is referenced by agent profiles",
-          referenced_by: ["seosoyoung", "roselin"],
+          referenced_by: ["agent-s", "agent-q"],
         }, 409);
       }
       return jsonResponse({ profiles: [bundledProfile] });
@@ -476,7 +476,7 @@ describe("AgentProfileEditorTab", () => {
     clickButton("번들 삭제");
     await settle();
     expect(document.body.querySelector('[role="alert"]')?.textContent)
-      .toContain("seosoyoung, roselin");
+      .toContain("agent-s, agent-q");
   });
 
   it("keeps an edited bundle draft on version conflict", async () => {
@@ -532,7 +532,7 @@ describe("AgentProfileEditorTab", () => {
       const url = String(input);
       const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
       requests.push({ url, body });
-      if (url.endsWith("/agents")) return jsonResponse({ agents: [{ id: "seosoyoung", backend: "claude", source: "db" }] });
+      if (url.endsWith("/agents")) return jsonResponse({ agents: [{ id: "agent-s", backend: "claude", source: "db" }] });
       if (url.includes("context-preview")) return jsonResponse(previewFor(body.atom_contexts));
       return jsonResponse({ profiles: [profile] });
     }));
@@ -541,7 +541,7 @@ describe("AgentProfileEditorTab", () => {
     const preview = requests.filter(request => request.url.includes("context-preview"));
     expect(preview).toHaveLength(1);
     expect(preview[0]).toMatchObject({ url: "/api/nodes/node-a/agents/context-preview", body: {
-      atom_contexts: profile.atom_contexts, session: { source: "browser", backend: "claude", agent: "seosoyoung" },
+      atom_contexts: profile.atom_contexts, session: { source: "browser", backend: "claude", agent: "agent-s" },
     } });
     await vi.waitFor(() => expect(document.body.textContent).toContain("운영 지침"));
     // 목록의 수는 글자 수 하나로 적고, 토큰은 소스 상세 머리의 「예상 N 토큰」에만 남는다.
@@ -579,9 +579,9 @@ describe("AgentProfileEditorTab", () => {
       static createObjectURL = vi.fn(() => "blob:yaml-portrait");
       static revokeObjectURL = vi.fn();
     });
-    loadPortraits(["seosoyoung", "old-sha"]);
+    loadPortraits(["agent-s", "old-sha"]);
     const requests: string[] = [];
-    let listed = portraitList(["seosoyoung", "old-sha"]);
+    let listed = portraitList(["agent-s", "old-sha"]);
     const handle = async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
       requests.push(`${init?.method ?? "GET"} ${url}`);
@@ -590,11 +590,11 @@ describe("AgentProfileEditorTab", () => {
       if (url.endsWith("/context-preview")) return jsonResponse(previewFor([]));
       if (url === "/api/agent-portraits" && !init?.method) return jsonResponse(listed);
       if (init?.method === "PUT" && url === "/api/agent-portraits/yaml-agent") {
-        listed = portraitList(["seosoyoung", "old-sha"], ["yaml-agent", "yaml-sha"]);
+        listed = portraitList(["agent-s", "old-sha"], ["yaml-agent", "yaml-sha"]);
         return jsonResponse(listed.portraits[1]);
       }
       if (init?.method === "DELETE" && url === "/api/agent-portraits/yaml-agent") {
-        listed = portraitList(["seosoyoung", "old-sha"]);
+        listed = portraitList(["agent-s", "old-sha"]);
         return new Response(null, { status: 204 });
       }
       return jsonResponse({ profiles: [profile] });
@@ -686,12 +686,12 @@ describe("AgentProfileEditorTab", () => {
     container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
     flushSync(() => root?.render(createElement(AgentProfileEditorTab, { request: request as typeof fetch, initialMcpTarget: { agentId: "yaml-worker", nodeId: "node-a" } })));
     await vi.waitFor(() => expect(previews.some(url => url.includes("/yaml-worker/"))).toBe(true));
-    flushSync(() => profileButton("서소영").click());
-    await vi.waitFor(() => expect(previews.some(url => url.includes("/seosoyoung/preview?node_id=node-a"))).toBe(true));
+    flushSync(() => profileButton("새마음").click());
+    await vi.waitFor(() => expect(previews.some(url => url.includes("/agent-s/preview?node_id=node-a"))).toBe(true));
     setSelect("실행 노드", "node-b");
-    await vi.waitFor(() => expect(previews.some(url => url.includes("/seosoyoung/preview?node_id=node-b"))).toBe(true));
+    await vi.waitFor(() => expect(previews.some(url => url.includes("/agent-s/preview?node_id=node-b"))).toBe(true));
     setSelect("실행 노드", "node-a");
-    await vi.waitFor(() => expect(previews.filter(url => url.includes("/seosoyoung/preview?node_id=node-a")).length).toBe(2));
+    await vi.waitFor(() => expect(previews.filter(url => url.includes("/agent-s/preview?node_id=node-a")).length).toBe(2));
     expect(previews.filter(url => url.includes("/yaml-worker/")).length).toBe(1);
   });
 
@@ -716,7 +716,7 @@ describe("AgentProfileEditorTab", () => {
   }
 
   it("shows follow-node, empty custom list and permission mode from the loaded profile", async () => {
-    stubProfiles([toolLimitProfile, { ...profile, agent_id: "roselin", name: "로젤린" }]);
+    stubProfiles([toolLimitProfile, { ...profile, agent_id: "agent-q", name: "라온빈" }]);
     await renderEditor();
 
     expect(choiceText("허용 도구")).toBe("노드 설정 따름");
@@ -724,7 +724,7 @@ describe("AgentProfileEditorTab", () => {
     expect(toolInputs("금지 도구")).toEqual([]);
     expect(choiceText("권한 모드")).toBe("dontAsk");
 
-    flushSync(() => profileButton("로젤린").click());
+    flushSync(() => profileButton("라온빈").click());
     expect(choiceText("허용 도구")).toBe("노드 설정 따름");
     expect(choiceText("금지 도구")).toBe("노드 설정 따름");
     expect(choiceText("권한 모드")).toBe("노드 설정 따름");

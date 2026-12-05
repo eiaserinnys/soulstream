@@ -41,7 +41,7 @@ const capDeps = [
  longDep(2059,"일본 X 만화 생성 스킬 조사",{id:"deps-cap-d09",status:"awaiting_verification"}),
  longDep(2060,"마지막 선행 카드: 목록 안에서 끝까지 넘겨 눌러 이동하는 경로 확인",{id:"deps-cap-d10",status:"queued"}),
 ];
-const capCard = queued("deps-cap-10",2071,"카드 상세 선행 카드가 많을 때 본문 가림 수정",capDeps,{color:"blue",now:{...reviewNow,text:"선행 카드 목록 높이 상한을 적용하고 전후 캡처를 마쳤습니다. 세라피엘 UI/UX 검수를 기다리는 중입니다.",turn:"agent" as const,ask:"세라피엘 검수 결과를 확인한 뒤 보완 여부를 결정합니다."}});
+const capCard = queued("deps-cap-10",2071,"카드 상세 선행 카드가 많을 때 본문 가림 수정",capDeps,{color:"blue",now:{...reviewNow,text:"선행 카드 목록 높이 상한을 적용하고 전후 캡처를 마쳤습니다. 소나기별 UI/UX 검수를 기다리는 중입니다.",turn:"agent" as const,ask:"소나기별 검수 결과를 확인한 뒤 보완 여부를 결정합니다."}});
 const capCardNoNow = queued("deps-cap-nonow",2073,"카드 상세 선행 카드가 많을 때 본문 가림 수정",capDeps,{color:"yellow",now:null});
 const fewCard = queued("deps-cap-3",2072,"선행 카드가 셋인 카드",capDeps.slice(0,3),{color:"mint",now:{...reviewNow,text:"선행 카드가 셋인 카드입니다.",turn:"agent" as const,ask:null}});
 const capCards = [capCard, capCardNoNow, fewCard];
@@ -238,10 +238,10 @@ async function openPasPage(browser:Browser,width:number,theme:"light"|"dark",pos
  const {context,page}=await openPage(browser,width,theme,postitCards,height);
  await page.route("**/api/auth/status",route=>route.fulfill({status:200,json:{authenticated:true,user:{email:"qa@example.com",name:"QA",isAdmin:true}}}));
  const settings={default_model:{model_preset:null,reasoning_effort:null},fallback_models:[],show_generation_separator:true,show_character:false,animate_character:false,show_jev_candidates:true,turn_usage_mode:"collapsed",show_turn_usage:true};
- const session={session_id:"run-alpha-2",display_name:"서소영 (PAS)",node_id:"eiaserinnys",folder_id:"rb-alpha",agent_id:"roselin_codex",agent_name:"서소영",persistent:true,settings,runtime:{current_model:{model_preset:null,reasoning_effort:null,model:null},pending:null}};
+ const session={session_id:"run-alpha-2",display_name:"새마음 (PAS)",node_id:"node-m",folder_id:"rb-alpha",agent_id:"agent-q_codex",agent_name:"새마음",persistent:true,settings,runtime:{current_model:{model_preset:null,reasoning_effort:null,model:null},pending:null}};
  await page.route("**/api/persistent-sessions**",route=>{
   const url=new URL(route.request().url());
-  if(url.pathname==="/api/persistent-sessions")return route.fulfill({status:200,json:{sessions:[session],total:1,create_defaults:{node_id:"eiaserinnys",preferred_agent_id:"seosoyoung",settings:{...settings,show_character:true,animate_character:true},initial_instruction:"검수용 영구 세션",unavailable_reason:null}}});
+  if(url.pathname==="/api/persistent-sessions")return route.fulfill({status:200,json:{sessions:[session],total:1,create_defaults:{node_id:"node-m",preferred_agent_id:"agent-s",settings:{...settings,show_character:true,animate_character:true},initial_instruction:"검수용 영구 세션",unavailable_reason:null}}});
   if(url.pathname==="/api/persistent-sessions/run-alpha-2")return route.fulfill({status:200,json:{session}});
   return route.fallback();
  });

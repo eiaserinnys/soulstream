@@ -2175,7 +2175,7 @@ describe("ChatView long-session initial bottom focus", () => {
       report("930", "review", "#930 검수", 2),
       hidden("user_message", 3, {
         text: "위임 보고",
-        caller_info: { source: "agent", agent_node: "eiaserinnys", agent_id: "agent-1" },
+        caller_info: { source: "agent", agent_node: "node-m", agent_id: "agent-1" },
       }),
       report("926", "done", "#926 완료", 4),
       hidden("session_notification", 5, {

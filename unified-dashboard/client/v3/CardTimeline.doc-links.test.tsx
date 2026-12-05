@@ -13,7 +13,7 @@ vi.mock("@seosoyoung/soul-ui", async (importOriginal) => ({
 }));
 vi.mock("./use-v3-notifications", () => ({ useV3Notifications: () => ({ toast: null, notify: vi.fn() }) }));
 
-const FILE = "/home/eias/workspace/.local/artifacts/x/script_v3.md";
+const FILE = "/home/user/workspace/.local/artifacts/x/script_v3.md";
 const card = { id: "c", title: "제목", request: "요청", createdAt: "2026-01-01T00:00:00Z", assigneeSessionId: "owner", attachments: [], items: [] } as unknown as CardRow;
 const milestone = { id: "m", text: "시작", at: "2026-01-01T00:01:00Z" };
 const entry = { sessionId: "S", eventId: 1, startedAt: milestone.at, at: "2026-01-01T00:02:00Z", text: `[script_v3.md](file://${FILE})`, truncated: false };

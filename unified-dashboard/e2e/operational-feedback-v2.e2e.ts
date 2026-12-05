@@ -44,8 +44,8 @@ for (const width of [1440, 390]) test(`operational row comparison ${width}`, asy
   }
   if (width < 760) {
     await page.getByTestId("v3-mobile-tab-projects").click();
-    await page.getByTestId("v3-mobile-project-list").getByRole("button", { name: "소울스트림", exact: true }).click();
-  } else await page.getByTestId("v3-all-projects").getByRole("button", { name: "소울스트림", exact: true }).click();
+    await page.getByTestId("v3-mobile-project-list").getByRole("button", { name: "가상 프로젝트", exact: true }).click();
+  } else await page.getByTestId("v3-all-projects").getByRole("button", { name: "가상 프로젝트", exact: true }).click();
   const context = page.getByTestId("v3-project-context");
   await expect(context).toBeVisible(); await capture("operational-folder");
   await context.scrollIntoViewIfNeeded(); await capture("operational-context");

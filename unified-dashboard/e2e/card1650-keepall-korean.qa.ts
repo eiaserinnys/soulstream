@@ -62,10 +62,10 @@ const settings = {
 const persistentSession = {
   session_id: "run-alpha-2",
   display_name: "시각 검수 세션",
-  node_id: "eiaserinnys",
+  node_id: "node-m",
   folder_id: "rb-alpha",
-  agent_id: "roselin_codex",
-  agent_name: "로젤린",
+  agent_id: "agent-q_codex",
+  agent_name: "라온빈",
   persistent: true,
   settings,
   runtime: { current_model: { model_preset: null, reasoning_effort: null, model: null }, pending: null },

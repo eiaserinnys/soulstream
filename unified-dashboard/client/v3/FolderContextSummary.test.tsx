@@ -29,7 +29,7 @@ const snapshot: ProjectPageSnapshot = {
     { blockId: "a", instance: "atom", nodeId: "n", nodeTitle: "프론트엔드 아키텍처", depth: 2, titlesOnly: true, limit: 5, mode: "index" },
     { blockId: "b", instance: "atom", nodeId: "m", nodeTitle: "세션", depth: 1, titlesOnly: false },
   ],
-  sessionDefaults: [{ blockId: "d", scope: "session", agentId: "roselin", nodeId: "sample-node", modelPreset: "sample-sol" }],
+  sessionDefaults: [{ blockId: "d", scope: "session", agentId: "agent-q", nodeId: "sample-node", modelPreset: "sample-sol" }],
 };
 
 function Harness() {
@@ -51,7 +51,7 @@ describe("folder context summary", () => {
 
   beforeEach(() => {
     vi.mocked(fetchProjectPageDetails).mockResolvedValue(snapshot);
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ agents: [{ id: "roselin", name: "로젤린" }], model_presets: [{ id: "sample-sol", label: "Sol" }] })));
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ agents: [{ id: "agent-q", name: "라온빈" }], model_presets: [{ id: "sample-sol", label: "Quebec" }] })));
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -70,7 +70,7 @@ describe("folder context summary", () => {
     const rows = [...summary()!.querySelectorAll("dt")].map((term) => term.textContent);
     expect(rows).toEqual(["지침", "참고 자료", "기본 실행 환경"]);
     expect(summary()!.querySelectorAll("dd")[1]!.textContent).toBe("프론트엔드 아키텍처 · 세션");
-    await vi.waitFor(() => expect(summary()!.textContent).toContain("로젤린 · sample-node · Sol"));
+    await vi.waitFor(() => expect(summary()!.textContent).toContain("라온빈 · sample-node · Quebec"));
     expect(summary()!.textContent).not.toMatch(/depth|titlesOnly|\bon\b|\boff\b/);
     expect(summary()!.querySelectorAll("button")).toHaveLength(1);
   });

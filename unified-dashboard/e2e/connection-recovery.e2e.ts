@@ -18,10 +18,10 @@ const card: CardRow = {
   positionKey: "a",
   queuePositionKey: null,
   assigneeKind: "agent",
-  assigneeAgentId: "roselin_codex",
+  assigneeAgentId: "agent-q_codex",
   assigneeUserId: null,
   assigneeSessionId: null,
-  nodeId: "eiaserinnys",
+  nodeId: "node-m",
   modelPreset: "qa-standard",
   version: 1,
   archived: false,
@@ -44,8 +44,8 @@ async function setup(page: Page) {
       "cards-p1-handoff",
       JSON.stringify({
         folderId: "folder-amber",
-        nodeId: "eiaserinnys",
-        agentId: "roselin_codex",
+        nodeId: "node-m",
+        agentId: "agent-q_codex",
         modelPreset: "qa-standard",
       }),
     );

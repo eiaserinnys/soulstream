@@ -1,4 +1,4 @@
-// 세라피엘 화면 검수(카드 #1854)의 완료 조건을 재고 판정한다. 1차의 결함 여섯과 권함 둘, 못 본 것 둘, 2차의 결함 A(한눈에 세로 스크롤)와 B(검증 줄).
+// 소나기별 화면 검수(카드 #1854)의 완료 조건을 재고 판정한다. 1차의 결함 여섯과 권함 둘, 못 본 것 둘, 2차의 결함 A(한눈에 세로 스크롤)와 B(검증 줄).
 // 잰 값 한 줄씩을 돌려주면 operations.md의 「검수 지적 완료 조건」 표로 들어간다.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { NARROW, WIDE, openSettings, shot, type Theme } from "./agent-profile-assembly-guides-helpers";

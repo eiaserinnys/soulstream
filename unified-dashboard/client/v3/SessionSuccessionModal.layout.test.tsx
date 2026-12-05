@@ -29,8 +29,8 @@ beforeEach(() => {
   vi.stubGlobal("PointerEvent", MouseEvent);
   vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
     const url = String(input);
-    if (url.includes("model-presets")) return Promise.resolve(Response.json({ model_presets: [{ id: "claude-opus", label: "Opus", backend: "claude", available: true }] }));
-    if (url.includes("/agents")) return Promise.resolve(Response.json({ agents: [{ id: "roselin", name: "로젤린", default_preset: "claude-opus" }] }));
+    if (url.includes("model-presets")) return Promise.resolve(Response.json({ model_presets: [{ id: "claude-sigma", label: "Opus", backend: "claude", available: true }] }));
+    if (url.includes("/agents")) return Promise.resolve(Response.json({ agents: [{ id: "agent-q", name: "라온빈", default_preset: "claude-sigma" }] }));
     return Promise.resolve(Response.json({ children: [{ id: "atom-a", card: { title: "UI 디자인 기준" } }] }));
   }));
   useOrchestratorStore.setState({
@@ -54,14 +54,14 @@ afterEach(() => {
 function mount(overrides: Record<string, unknown> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   flushSync(() => root.render(createElement(QueryClientProvider, { client }, createElement(SessionSuccessionModal, {
-    folderTitle: "소울스트림",
+    folderTitle: "가상 프로젝트",
     folderPageId: "page-1",
     folderId: "folder-1",
     contextItems: [{ id: "g", kind: "guidance", icon: "✦", label: "지침" }, { id: "a", kind: "atom", icon: "⚛", label: "자료" }],
     documentOptions: [],
     contextPending: false,
     predecessorOptions: [],
-    pageDefaults: { agentId: "roselin", nodeId: "node-a", modelPreset: "claude-opus" } as never,
+    pageDefaults: { agentId: "agent-q", nodeId: "node-a", modelPreset: "claude-sigma" } as never,
     currentSession: null,
     atomRequest: globalThis.fetch,
     onClose: () => {},
@@ -79,8 +79,8 @@ describe("new session layout", () => {
     const form = document.body.querySelector("fieldset.v3-succession-context-editor")!;
     const order = [...form.children].map((element) => element.querySelector("span, strong")?.textContent?.trim());
     expect(order).toEqual(["시작할 폴더", "무엇을 시작할까요?", "실행 환경", "함께 전달할 자료"]);
-    await vi.waitFor(() => expect(summaries()[0]!.textContent).toContain("로젤린 · node-a · Opus"));
-    expect(summaries()[0]!.textContent).not.toContain("claude-opus");
+    await vi.waitFor(() => expect(summaries()[0]!.textContent).toContain("라온빈 · node-a · Opus"));
+    expect(summaries()[0]!.textContent).not.toContain("claude-sigma");
     expect(document.body.querySelectorAll(".v3-succession-assignment .v3-succession-assignment")).toHaveLength(0);
     const labels = [...document.body.querySelectorAll(".v3-succession-environment > .v3-succession-assignment:first-child label")].map((label) => label.firstChild?.textContent?.trim());
     expect(labels).toEqual(["노드", "에이전트", "모델"]);

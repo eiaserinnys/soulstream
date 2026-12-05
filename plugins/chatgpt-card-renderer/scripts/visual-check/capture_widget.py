@@ -39,7 +39,7 @@ CARDS = [
      "preview": {"kind": "instruction", "text": "Build, sign, and publish the nightly."}},
     {"id": "w4", "title": "Verify the migration on staging", "status": "awaiting_verification", "assignee": "QA agent",
      "updatedAt": None},
-    {"id": "w5", "title": "결제 알림 문구 검토", "status": "queued", "assignee": "서소영", "updatedAt": None,
+    {"id": "w5", "title": "결제 알림 문구 검토", "status": "queued", "assignee": "새마음", "updatedAt": None,
      "preview": {"kind": "instruction", "text": "알림 문구를 확인해 주세요"}},
     {"id": "w6", "title": "Imported card from an older server", "status": "unknown", "assignee": "Documentation agent",
      "updatedAt": None},
@@ -49,7 +49,7 @@ CARDS = [
     {"id": "w10", "title": "Prototype the drag handle", "status": "cancelled", "assignee": "Frontend experiments",
      "updatedAt": None},
 ]
-DATA = ("결제 알림 문구 검토", "서소영", "알림 문구를 확인해 주세요")
+DATA = ("결제 알림 문구 검토", "새마음", "알림 문구를 확인해 주세요")
 # 취소 카드의 보충 표시는 웹 상태 이름과 같아야 해서(ja 「キャンセル済み」) ko보다 담당 이름 칸이 47px 좁다.
 KNOWN_NAME_CUTS = {("ja", 'span "Frontend experiments"')}
 GROUPS = [("attention", 2), ("running", 1), ("verification", 1), ("queued", 2), ("draft", 1), ("on_hold", 1),

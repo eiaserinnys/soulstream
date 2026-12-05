@@ -16,14 +16,14 @@ vi.mock("@seosoyoung/soul-ui", async original => ({
   useAuth: () => ({user:null}), useSessionListProvider: () => lookup,
 }));
 const session = (id:string):SessionSummary => ({agentSessionId:id,displayName:id,status:"completed",
-  eventCount:1,nodeId:"eiaserinnys",agentId:"roselin",createdAt:"2026-10-01",updatedAt:"2026-10-01"});
+  eventCount:1,nodeId:"node-m",agentId:"agent-q",createdAt:"2026-10-01",updatedAt:"2026-10-01"});
 const owner = session("owner"), child = {...session("child"),callerSessionId:"owner"};
 const card = {id:"a",folderId:"f",title:"담당 대화 카드",request:"요청",brief:"",status:"running",
   blockedKind:null,version:1,createdAt:"2026-10-01",updatedAt:"2026-10-01",assigneeKind:"session",
-  assigneeSessionId:"owner",nodeId:"eiaserinnys",assigneeAgentId:"roselin"} as CardDetail["card"];
+  assigneeSessionId:"owner",nodeId:"node-m",assigneeAgentId:"agent-q"} as CardDetail["card"];
 let container:HTMLDivElement, root:Root;
 const linked = (sessionId:string, cardId:string):CardDetail["sessions"][number] => ({sessionId,cardId,displayName:sessionId,
-  nodeId:"eiaserinnys",agentId:"roselin",status:"completed",createdAt:"2026-10-01",updatedAt:"2026-10-01",callerSessionId:"owner"});
+  nodeId:"node-m",agentId:"agent-q",status:"completed",createdAt:"2026-10-01",updatedAt:"2026-10-01",callerSessionId:"owner"});
 const put = (value=card) => {
   const detail:CardDetail = {card:value,sessions:[linked("child",value.id),linked("sibling",value.id)],
     comments:[],reports:[],questions:[]};

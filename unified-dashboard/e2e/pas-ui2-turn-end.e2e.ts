@@ -121,7 +121,7 @@ for (const width of [1440, 340, 1280, 390]) {
     await expect(transcriptAgentGroups.nth(0).locator("button")).toHaveText("다른 세션 메시지 3건");
     await expect(transcriptAgentGroups.nth(1).locator("button")).toHaveText("다른 세션 메시지 2건");
     await expect(manuscript).toContainText("사람이 보낸 발언은 그대로 보입니다.");
-    await expect(manuscript).toContainText("서소영 응답도 지금처럼 보입니다.");
+    await expect(manuscript).toContainText("새마음 응답도 지금처럼 보입니다.");
     await expect(manuscript).toContainText("시스템 개입은 지금처럼 보입니다.");
     await manuscript.screenshot({ path: path.join(output, String(width) + "-manuscript.png"), animations: "disabled" });
     const defaultChat = page.getByTestId("default-review-column");

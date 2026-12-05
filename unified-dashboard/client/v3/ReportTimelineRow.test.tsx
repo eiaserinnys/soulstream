@@ -25,8 +25,8 @@ const line = (overrides: Partial<ReportTimelineRowLine> = {}): ReportTimelineRow
 const cardRow = (overrides: Partial<CardRow> = {}): CardRow => ({
   id: "card-812", folderId: "folder", title: "실행 중 카드", request: "", brief: "", attachments: [],
   status: "running", blockedKind: null, blockedDetail: null, positionKey: "a", queuePositionKey: null,
-  assigneeKind: "session", assigneeAgentId: "roselin", assigneeUserId: null, assigneeSessionId: "session",
-  nodeId: "eiaserinnys", modelPreset: "codex-6-luna", version: 2, archived: false,
+  assigneeKind: "session", assigneeAgentId: "agent-q", assigneeUserId: null, assigneeSessionId: "session",
+  nodeId: "node-m", modelPreset: "codex-6-oscar", version: 2, archived: false,
   createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z", ...overrides,
 });
 

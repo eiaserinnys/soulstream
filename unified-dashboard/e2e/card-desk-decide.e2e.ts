@@ -19,12 +19,12 @@ const item: CardCheckItem = { id: 1, title: "상세 하단에 결재 막대가 �
 
 function card(id: string, patch: Partial<CardRow> = {}): CardRow {
   return { ...reviewCard, id, folderId: "folder-amber", title: "작업대 결재 막대", status: "review", request: "결재를 정리합니다.",
-    blockedKind: null, items: [item], assigneeKind: "session", assigneeAgentId: "roselin_codex", assigneeSessionId: assigneeId,
+    blockedKind: null, items: [item], assigneeKind: "session", assigneeAgentId: "agent-q_codex", assigneeSessionId: assigneeId,
     now: { text: "결재를 기다립니다", turn: "user", ask: "확인해 주세요", updatedAt: at, sessionId: assigneeId }, ...patch };
 }
 
 function session(cardId: string, status: CardLinkedSession["status"]): CardLinkedSession {
-  return { sessionId: assigneeId, cardId, displayName: assigneeId, nodeId: "eiaserinnys", agentId: "roselin_codex", agentName: "로젤린",
+  return { sessionId: assigneeId, cardId, displayName: assigneeId, nodeId: "node-m", agentId: "agent-q_codex", agentName: "라온빈",
     agentPortraitUrl: "/system-portrait.png", modelPreset: "qa-standard", modelLabel: null,
     status, createdAt: at, updatedAt: at, callerSessionId: null };
 }

@@ -13,7 +13,7 @@ const presets = [
   { id: "plain", label: "모델 단순", supported_efforts: [] },
 ].map(preset => ({ ...preset, backend: "sample", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false }));
 /** The QA fixtures' connected node; here it offers a model the session's own node lacks. */
-const remoteNode = "eiaserinnys";
+const remoteNode = "node-m";
 const bareNode = "bare-node";
 const remotePresets = [
   { id: "delta", label: "모델 델타", supported_efforts: ["low", "high", "max"], default_effort: "high" },
@@ -36,7 +36,7 @@ async function prepare(page: Page, width: number, theme: "dark" | "light" = "dar
   await page.route("**/api/config/settings", route => route.fulfill({ json: { categories: [] } }));
   await page.route("**/api/nodes/primary-node/model-presets", route => route.fulfill({ json: { model_presets: presets } }));
   await page.route(`**/api/nodes/${remoteNode}/model-presets`, route => route.fulfill({ json: { model_presets: remotePresets } }));
-  await page.route("**/api/nodes/primary-node/agents", route => route.fulfill({ json: { agents: [{ id: "seosoyoung", name: "서소영", backend: "claude" }] } }));
+  await page.route("**/api/nodes/primary-node/agents", route => route.fulfill({ json: { agents: [{ id: "agent-s", name: "새마음", backend: "claude" }] } }));
   // Three connected nodes; bareNode lacks the session's profile, so the default model cannot run there.
   await page.route("**/api/nodes/stream", route => route.fulfill({
     headers: { "content-type": "text/event-stream" },
@@ -44,20 +44,20 @@ async function prepare(page: Page, width: number, theme: "dark" | "light" = "dar
       nodeId, host: "127.0.0.1", port: 4105, status: "connected", capabilities: {}, connectedAt: 0, sessionCount: 0,
     })))}\n\n`,
   }));
-  await page.route(`**/api/nodes/${remoteNode}/agents`, route => route.fulfill({ json: { agents: [{ id: "seosoyoung", name: "서소영", backend: "claude" }] } }));
-  await page.route(`**/api/nodes/${bareNode}/agents`, route => route.fulfill({ json: { agents: [{ id: "roselin", name: "로젤린", backend: "claude" }] } }));
+  await page.route(`**/api/nodes/${remoteNode}/agents`, route => route.fulfill({ json: { agents: [{ id: "agent-s", name: "새마음", backend: "claude" }] } }));
+  await page.route(`**/api/nodes/${bareNode}/agents`, route => route.fulfill({ json: { agents: [{ id: "agent-q", name: "라온빈", backend: "claude" }] } }));
   await page.route("**/api/persistent-sessions/pas-1/instructions", route => route.fulfill({ json: { instructions: [] } }));
 
   let saved: Selection = initial;
   const writes: Selection[] = [];
   const session = () => ({
-    session_id: "pas-1", display_name: "서소영", node_id: "primary-node", folder_id: "folder-amber", agent_id: "seosoyoung", agent_name: "서소영",
+    session_id: "pas-1", display_name: "새마음", node_id: "primary-node", folder_id: "folder-amber", agent_id: "agent-s", agent_name: "새마음",
     persistent: true, settings: settings(saved.model_preset, saved.reasoning_effort, saved.node_id),
     runtime: { current_model: { model_preset: "alpha", reasoning_effort: "xhigh", model: "alpha-model" }, pending: null },
   });
   await page.route("**/api/persistent-sessions", route => route.fulfill({ json: {
     sessions: [session()], total: 1,
-    create_defaults: { node_id: "primary-node", preferred_agent_id: "seosoyoung", settings: settings("alpha", "xhigh"), initial_instruction: "검수용 영구 세션", unavailable_reason: null },
+    create_defaults: { node_id: "primary-node", preferred_agent_id: "agent-s", settings: settings("alpha", "xhigh"), initial_instruction: "검수용 영구 세션", unavailable_reason: null },
   } }));
   await page.route("**/api/persistent-sessions/pas-1", async route => {
     if (route.request().method() === "PUT") {
@@ -112,7 +112,7 @@ test("PAS 설정: 저장된 effort를 보이고, 고른 effort를 저장하며, 
   test.setTimeout(120_000);
   const { writes } = await prepare(page, 1280);
   const tab = await openTab(page, 1280);
-  await tab.getByRole("button", { name: /서소영/ }).first().click();
+  await tab.getByRole("button", { name: /새마음/ }).first().click();
   const account = tab.locator('section[aria-label="계정과 모델"]');
   await expect(effortTrigger(account)).toHaveText("X High", { timeout: 20_000 });
   const wide = await geometry(account);
@@ -170,7 +170,7 @@ test("PAS 설정: 다른 노드에 둔 기본 모델은 그 노드의 모델과 
   test.setTimeout(120_000);
   const { writes } = await prepare(page, 1280, "dark", { model_preset: "delta", reasoning_effort: "max", node_id: remoteNode });
   const tab = await openTab(page, 1280);
-  await tab.getByRole("button", { name: /서소영/ }).first().click();
+  await tab.getByRole("button", { name: /새마음/ }).first().click();
   const account = tab.locator('section[aria-label="계정과 모델"]');
   await expect(nodeTrigger(account)).toHaveText(remoteNode, { timeout: 20_000 });
   await expect(account.getByRole("combobox", { name: "기본 모델" })).toContainText("모델 델타");
@@ -187,7 +187,7 @@ test("PAS 설정: 다른 노드에 둔 기본 모델은 그 노드의 모델과 
   await shot(account, "settings-remote-node.png");
 
   await nodeTrigger(account).click();
-  await expect(page.getByRole("option")).toHaveText(["eiaserinnys", "primary-node"]);
+  await expect(page.getByRole("option")).toHaveText(["node-m", "primary-node"]);
   await shot(page.locator("body"), "settings-node-open.png");
   await page.getByRole("option", { name: "primary-node" }).click();
   await expect(nodeTrigger(account)).toBeFocused();
@@ -248,7 +248,7 @@ test("PAS 만들기: 제안된 모델의 effort로 시작하고 다른 모델은
 
 const editScenes = [
   { name: "edit-nodes", options: {}, expectedModel: "Claude - Opus" },
-  { name: "edit-single-node", options: { profileNodes: ["eiaserinnys"] }, expectedModel: "Claude - Opus" },
+  { name: "edit-single-node", options: { profileNodes: ["node-m"] }, expectedModel: "Claude - Opus" },
   { name: "edit-no-effort-long", options: { displayName: longSessionName, modelPreset: "opencode-flash-free", effort: null }, expectedModel: longModelLabel },
 ] as const;
 
@@ -286,7 +286,7 @@ test("화면 캡처: PAS 편집과 만들기", async ({ browser }) => {
 
 const targetScenes = [
   { name: "edit-nodes", options: {}, labels: ["실행 노드", "기본 모델", "추론 강도"], expectedModel: "Claude - Opus" },
-  { name: "edit-single-node", options: { profileNodes: ["eiaserinnys"] }, labels: ["기본 모델", "추론 강도"], expectedModel: "Claude - Opus" },
+  { name: "edit-single-node", options: { profileNodes: ["node-m"] }, labels: ["기본 모델", "추론 강도"], expectedModel: "Claude - Opus" },
   { name: "edit-no-effort-long", options: { displayName: longSessionName, modelPreset: "opencode-flash-free", effort: null }, labels: ["실행 노드", "기본 모델"], expectedModel: longModelLabel },
 ] as const;
 

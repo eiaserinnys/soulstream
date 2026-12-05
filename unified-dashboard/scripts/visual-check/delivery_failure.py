@@ -42,7 +42,7 @@ RESTORE_LABEL = "입력창으로"
 
 
 NODES = [{
-    "nodeId": "eiaserinnys",
+    "nodeId": "node-m",
     "host": "localhost",
     "port": 3105,
     "status": "connected",

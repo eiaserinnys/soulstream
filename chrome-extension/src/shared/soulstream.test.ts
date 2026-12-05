@@ -7,7 +7,7 @@ const config: ExtensionConfig = {
   baseUrl: "https://soulstream.example.com",
   bearerToken: "secret",
   nodeId: "node-a",
-  profile: "roselin_codex",
+  profile: "agent-q_codex",
   folderId: "",
   reasoningEffort: "xhigh",
   includeBody: true,
@@ -46,7 +46,7 @@ describe("soulstream request helpers", () => {
       body: JSON.stringify({
         prompt: "prompt",
         nodeId: "node-a",
-        profile: "roselin_codex",
+        profile: "agent-q_codex",
         reasoningEffort: "xhigh",
         caller_info: { source: "browser", display_name: "Chrome Extension" },
       }),

@@ -35,7 +35,7 @@ test("the PAS card sheet lists cards on its left and keeps the one-line task lis
   for (const group of ["실행 중", "막힘", "검수 대기", "대기", "드래프트", "보관 및 처리됨"]) await expect(rail(page).getByRole("region", { name: group, exact: true })).toBeVisible();
   const current = railRow(page, "rail-review");
   await expect(current).toHaveAttribute("aria-current", "true");
-  for (const text of ["#401", "검수 대기", title("rail-review"), "이 순서로 진행해도 될까요?", "eiaserinnys", "검수 표준 모델"]) await expect(current).toContainText(text);
+  for (const text of ["#401", "검수 대기", title("rail-review"), "이 순서로 진행해도 될까요?", "node-m", "검수 표준 모델"]) await expect(current).toContainText(text);
   await expect(current.locator("img")).toBeVisible();
   const lines = await Promise.all([".v3-card-rail-heading", ".v3-card-rail-now", ".v3-card-rail-chips"].map(async name => (await current.locator(name).boundingBox())!));
   expect(lines[1]!.y).toBeGreaterThanOrEqual(lines[0]!.y + lines[0]!.height);
@@ -112,7 +112,7 @@ test("a card opened from a folder shows its selected row in the list", async ({ 
   await installV3VisualQaRoutes(page, { unifiedFolderView: true, postitCards: [card] });
   await page.route(`**/api/cards/${card.id}`, route => route.fulfill({ json: { card, reports: [], questions: [], sessions: [], comments: [], notes: [], nowHistory: [] } }));
   await page.goto("/");
-  await page.getByTestId("v3-project-row-folder-amber").getByRole("button", { name: "소울스트림", exact: true }).click();
+  await page.getByTestId("v3-project-row-folder-amber").getByRole("button", { name: "가상 프로젝트", exact: true }).click();
   await page.locator(`[data-card-id="${card.id}"]`).getByRole("button", { name: /카드 .* 열기/ }).first().click();
   await expect(page.getByTestId("card-detail")).toBeVisible();
   await expect(rail(page)).toBeVisible();

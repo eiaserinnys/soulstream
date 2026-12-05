@@ -8,8 +8,8 @@ import { CardTimeline } from "./CardTimeline";
 const card = {
   id: "card-1", folderId: "folder-1", title: "질문 철회", request: "요청", brief: "", attachments: [], status: "blocked",
   blockedKind: "question", blockedDetail: null, positionKey: "a", queuePositionKey: null,
-  assigneeKind: "session", assigneeAgentId: "roselin", assigneeUserId: null, assigneeSessionId: "session-1",
-  nodeId: "eiaserinnys", modelPreset: "codex-6-luna", version: 1, archived: false,
+  assigneeKind: "session", assigneeAgentId: "agent-q", assigneeUserId: null, assigneeSessionId: "session-1",
+  nodeId: "node-m", modelPreset: "codex-6-oscar", version: 1, archived: false,
   createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z",
 } as unknown as CardRow;
 

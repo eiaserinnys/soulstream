@@ -136,9 +136,9 @@ describe('화면 검수 반려 회차', () => {
   it('표시 이름 없는 세션 행은 보조 글에 에이전트 이름을 되풀이하지 않는다', async () => {
     const el = await mount('sessions');
     await until(() => el.querySelectorAll('.chat-ui-list-row').length === 2);
-    const row = [...el.querySelectorAll('.chat-ui-list-row')].find(item => item.querySelector('.chat-ui-list-title')?.textContent === '서소영')!;
+    const row = [...el.querySelectorAll('.chat-ui-list-row')].find(item => item.querySelector('.chat-ui-list-title')?.textContent === '새마음')!;
     expect(row).toBeDefined();
-    expect(metaOf(row)).not.toContain('서소영');
+    expect(metaOf(row)).not.toContain('새마음');
   });
   it('노드 행 보조 글에는 호스트가 없다', async () => {
     const el = await mount('nodes');

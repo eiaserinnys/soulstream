@@ -132,7 +132,7 @@ for(const [width,height] of [[390,844],[1440,900]])test(`카드 홈 완료 포�
  if(resized.width===390)expect(overflow.documentWidth).toBeLessThanOrEqual(overflow.clientWidth);
  if(width===1440){
   await page.setViewportSize({width,height});
-  await page.getByTestId("v3-all-projects").getByRole("button",{name:"소울스트림",exact:true}).click();
+  await page.getByTestId("v3-all-projects").getByRole("button",{name:"가상 프로젝트",exact:true}).click();
   const folder=page.getByTestId("folder-card-section");
   await folder.locator('[role="switch"][aria-label="완료·취소 숨김"]').uncheck();
   await folder.getByRole("button",{name:"일반 보기",exact:true}).click();
@@ -208,7 +208,7 @@ test("main and folder boards hide empty lanes and restore the current lane acros
  await dialog.getByRole("textbox",{name:"카드 제목"}).fill("새 드래프트");
  await dialog.getByRole("button",{name:"폴더 선택",exact:true}).click();
  await page.locator(".v3-card-folder-picker").getByRole("tab",{name:"전체",exact:true}).click();
- await page.locator(".v3-card-folder-picker").getByRole("button",{name:"소울스트림",exact:true}).click();
+ await page.locator(".v3-card-folder-picker").getByRole("button",{name:"가상 프로젝트",exact:true}).click();
  await dialog.getByRole("button",{name:"카드 저장",exact:true}).click();
  const draft=board.locator('[data-card-id="created"]');await expect(draft).toBeVisible();
  expect(await columnStatuses()).toEqual(["todo","running","review"]);
@@ -271,7 +271,7 @@ test("main and folder boards hide empty lanes and restore the current lane acros
  await captureEmptyLanes(page,`${emptyLanesPhase}-390-restored`);
 
  await page.setViewportSize({width:1440,height:1000});
- await page.getByTestId("v3-all-projects").getByRole("button",{name:"소울스트림",exact:true}).click();
+ await page.getByTestId("v3-all-projects").getByRole("button",{name:"가상 프로젝트",exact:true}).click();
  const folder=page.getByTestId("folder-card-section"),folderBoard=folder.locator(".v3-card-board");await expect(folderBoard).toBeVisible();
  expect(await folderBoard.locator("[data-board-column]").evaluateAll(columns=>columns.map(column=>column.getAttribute("data-board-column")))).toEqual(["queued","running","review"]);
  await expect(folder.locator(".v3-card-actions").getByRole("button",{name:"새 카드",exact:true})).toBeVisible();
@@ -312,8 +312,8 @@ for(const [width,font] of [[390,17],[1210,14],[1440,17],[1920,18]])test(`product
  await page.keyboard.press("Escape");await expect(dialog).toHaveCount(0);expect(await state.board.evaluate(el=>el.scrollLeft)).toBe(old);await expect(expand).toBeFocused();
  await expect(home.getByRole("button",{name:"기록",exact:true})).toHaveCount(0);
  await expect(home).toBeVisible();
- if(width===390){await page.getByTestId("v3-mobile-tab-projects").click();await page.getByTestId("v3-mobile-project-list").getByRole("button",{name:"소울스트림",exact:true}).click();}
- else await page.getByTestId("v3-all-projects").getByRole("button",{name:"소울스트림",exact:true}).click();
+ if(width===390){await page.getByTestId("v3-mobile-tab-projects").click();await page.getByTestId("v3-mobile-project-list").getByRole("button",{name:"가상 프로젝트",exact:true}).click();}
+ else await page.getByTestId("v3-all-projects").getByRole("button",{name:"가상 프로젝트",exact:true}).click();
  const folder=page.getByTestId("folder-card-section");await folder.scrollIntoViewIfNeeded();await expect(folder.locator('[data-card-status="done"]')).toHaveCount(0);
  await capture(page,`after-folder-${width}-font${font}`);
  const review=folder.locator('[data-card-id="home-4-0"]');await review.scrollIntoViewIfNeeded();await review.click({button:"right"});
@@ -346,7 +346,7 @@ test("Escape closes the current context menu before the expanded board",async({p
 
 test("new drafts and SSE membership appear without re-entry and preserve failed input",async({page})=>{
  await page.setViewportSize({width:1440,height:1000});const state=await fixture(page);await page.getByTestId("card-home").getByRole("button",{name:"새 카드",exact:true}).click();
- const dialog=page.getByRole("dialog");await dialog.getByRole("textbox",{name:"카드 제목"}).fill("저장할 드래프트");await dialog.getByRole("textbox",{name:"요청 원문"}).fill("지시 원문");await dialog.getByRole("button",{name:"폴더 선택",exact:true}).click();await page.locator('.v3-card-folder-picker').getByRole("tab",{name:"전체",exact:true}).click();await page.locator('.v3-card-folder-picker').getByRole("button",{name:"소울스트림",exact:true}).click();
+ const dialog=page.getByRole("dialog");await dialog.getByRole("textbox",{name:"카드 제목"}).fill("저장할 드래프트");await dialog.getByRole("textbox",{name:"요청 원문"}).fill("지시 원문");await dialog.getByRole("button",{name:"폴더 선택",exact:true}).click();await page.locator('.v3-card-folder-picker').getByRole("tab",{name:"전체",exact:true}).click();await page.locator('.v3-card-folder-picker').getByRole("button",{name:"가상 프로젝트",exact:true}).click();
  state.setFailure(true);await dialog.getByRole("button",{name:"카드 저장"}).click();await expect(dialog.getByRole("alert")).toContainText("fixture create conflict");await expect(dialog.getByRole("textbox",{name:"카드 제목"})).toHaveValue("저장할 드래프트");expect(state.creates[0].queue).toBe(false);
  state.setFailure(false);await dialog.getByRole("button",{name:"카드 저장"}).click();await expect(state.board.locator('[data-card-id="created"]')).toHaveCount(1);expect(state.creates[1].queue).toBe(false);
  const added={...reviewCard,id:"external",folderId:"folder-amber",title:"다른 세션의 새 카드",status:"todo" as const};state.cards.push(added);
@@ -391,8 +391,8 @@ async function completedList(page:Page,folder=false){
 async function openCompletedFolder(page:Page){
  if((page.viewportSize()?.width??0)<=430){
   await page.getByTestId("v3-mobile-tab-projects").click();
-  await page.getByTestId("v3-mobile-project-list").getByRole("button",{name:"소울스트림",exact:true}).click();
- }else await page.getByTestId("v3-all-projects").getByRole("button",{name:"소울스트림",exact:true}).click();
+  await page.getByTestId("v3-mobile-project-list").getByRole("button",{name:"가상 프로젝트",exact:true}).click();
+ }else await page.getByTestId("v3-all-projects").getByRole("button",{name:"가상 프로젝트",exact:true}).click();
 }
 
 const card1698Dir=path.resolve(`../.local/card1698/captures/${process.env.CARD1698_PHASE??'after'}`);

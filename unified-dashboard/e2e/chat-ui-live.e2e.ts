@@ -112,7 +112,7 @@ for (const [width, presentation, theme] of surfaces) {
       expect(pieces.at(-1)!.text).toMatch(/^세션 \d+$/);
       for (const host of hosts) expect(pieces.map(piece => piece.text).join(' ')).not.toContain(host);
     }
-    for (const pieces of metas.sessions) expect(pieces.map(piece => piece.text)).not.toContain('서소영');
+    for (const pieces of metas.sessions) expect(pieces.map(piece => piece.text)).not.toContain('새마음');
 
     const tones = await part(review, 'resources').locator('.chat-ui-stat').evaluateAll(els => els.map(el => el.getAttribute('data-tone')));
     expect(tones).toEqual(['warn', 'warn', 'warn']);

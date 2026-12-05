@@ -22,7 +22,7 @@ async function prepare(page:Page,width:number) {
  await page.route('**/api/sessions?**',route=>{
   const ids=new URL(route.request().url()).searchParams.getAll('session_id');
   if(!ids.some(id=>id.startsWith('trim-session-')))return route.fallback();
-  return route.fulfill({json:{sessions:ids.map(id=>({agentSessionId:id,nodeId:'eiaserinnys',agentId:'roselin',displayName:id.startsWith("trim-session-")?`검수 세션 ${Number(id.split('-').at(-1))+1}`:"담당 세션",status:'completed',eventCount:1,prompt:'검수 대화',createdAt:new Date(Date.parse('2026-10-01T00:00:00Z')+(id.startsWith('trim-session-')?Number(id.split('-').at(-1)):0)*60000).toISOString(),updatedAt:'2026-10-05T08:00:00Z'})),total:ids.length}});
+  return route.fulfill({json:{sessions:ids.map(id=>({agentSessionId:id,nodeId:'node-m',agentId:'agent-q',displayName:id.startsWith("trim-session-")?`검수 세션 ${Number(id.split('-').at(-1))+1}`:"담당 세션",status:'completed',eventCount:1,prompt:'검수 대화',createdAt:new Date(Date.parse('2026-10-01T00:00:00Z')+(id.startsWith('trim-session-')?Number(id.split('-').at(-1)):0)*60000).toISOString(),updatedAt:'2026-10-05T08:00:00Z'})),total:ids.length}});
  });
  await page.goto(new URL('/components',base).href);
  await expect(page.getByTestId('components-review')).toBeVisible();

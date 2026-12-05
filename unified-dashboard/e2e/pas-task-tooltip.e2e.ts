@@ -8,7 +8,7 @@ import { reportReviewEntries } from "./persistent-report-review-data";
 import { installChatUiRoutes, chatUiSession } from "./chat-ui-fixtures";
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
 
-const output = "/home/eias/workspace/.local/artifacts/20261014-366-tooltip-impl";
+const output = "/home/user/workspace/.local/artifacts/20261014-366-tooltip-impl";
 const taskIds = ["pas-question-delayed", "pas-question-retry", "pas-question-no-now", "pas-question-multi", "pas-question-long"] as const;
 const LONG_QUESTION = "구현 검수에서 발견한 질문입니다. 지금 보고 있는 툴팁은 카드의 열린 질문과 선택지를 함께 보여 줍니다. 선택지는 여러 개이고 질문 문장이 길어서 다섯 줄보다 더 많은 공간이 필요합니다. 이 문장은 모두 읽을 수 있어야 하며 버튼은 질문 바로 아래에 이어져야 합니다. 마지막 문장까지 잘리지 않고 답변을 고를 수 있을까요?";
 const settings = {
@@ -16,7 +16,7 @@ const settings = {
   show_generation_separator: true, show_character: false, animate_character: false,
   show_jev_candidates: true, show_turn_usage: true,
 };
-const now = { text: "세라피엘 설계안을 받아 시안 장면을 정리했습니다", turn: "user" as const,
+const now = { text: "소나기별 설계안을 받아 시안 장면을 정리했습니다", turn: "user" as const,
   ask: "이 장면들로 시안을 만들까요?", updatedAt: "2026-10-14T10:00:00.000Z", sessionId: chatUiSession };
 
 function taskCard(id: string, number: number, version = 1, status: CardRow["status"] = "blocked", cardNow: CardRow["now"] = now, title = `PAS 카드 ${number} 시안 구현 내용을 확인하고 선택지를 골라주세요`): CardRow {
@@ -53,8 +53,8 @@ async function installPasTooltip(page: Page, appearance: "dark" | "light", viewp
     return route.fulfill({ json: { preferences, hasBackground: false } });
   });
   const session = {
-    session_id: chatUiSession, display_name: "서소영 영구 세션", node_id: "eiaserinnys", folder_id: "rb-alpha",
-    agent_id: "seosoyoung-pas", agent_name: "서소영 (PAS)", persistent: true, persistent_report: reportReviewEntries, settings,
+    session_id: chatUiSession, display_name: "새마음 영구 세션", node_id: "node-m", folder_id: "rb-alpha",
+    agent_id: "agent-s-pas", agent_name: "새마음 (PAS)", persistent: true, persistent_report: reportReviewEntries, settings,
     runtime: { current_model: { model_preset: null, reasoning_effort: null, model: "codex" }, pending: null },
   };
   await page.route("**/api/persistent-sessions**", async route => {

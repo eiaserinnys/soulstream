@@ -723,7 +723,7 @@ for(const [vw,vh] of [[2560,1392],[1440,900]] as const) {
   });
 }
 
-// 세라피엘 보충 검수(review.py)의 두 시나리오를 그대로 옮긴다.
+// 소나기별 보충 검수(review.py)의 두 시나리오를 그대로 옮긴다.
 for(const [vw,vh] of attachmentViewports) {
   test(`review supplement: card attachment document gallery ${vw}x${vh}`,async({page})=>{
     await openDialogueSample(page,"card-attachments",vw,vh);

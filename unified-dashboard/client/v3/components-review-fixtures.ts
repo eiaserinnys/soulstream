@@ -8,8 +8,8 @@ const now = "2026-10-01T00:00:00Z";
 
 export const reviewSession: SessionSummary = {
   agentSessionId: "components-session", displayName: "세션 행 기본",
-  status: "running", eventCount: 1, agentId: "roselin", agentName: "로젤린",
-  nodeId: "eiaserinnys", modelLabel: "Sol", backend: "codex",
+  status: "running", eventCount: 1, agentId: "agent-q", agentName: "라온빈",
+  nodeId: "node-m", modelLabel: "Quebec", backend: "codex",
   agentPortraitUrl: "/system-portrait.png", createdAt: now, updatedAt: now,
   prompt: "같은 행에서 제목과 미리보기, 초상과 상태를 대조합니다.",
 };
@@ -20,8 +20,8 @@ export const reviewCard: CardRow = {
   request: "샘플을 눌러 보고 입력창에 한 줄과 여러 줄을 작성합니다.", brief: "",
   status: "running", blockedKind: null, blockedDetail: null,
   positionKey: "a", queuePositionKey: null, assigneeKind: "session",
-  assigneeAgentId: "roselin", assigneeUserId: null, assigneeSessionId: reviewSession.agentSessionId,
-  nodeId: "eiaserinnys", modelPreset: "Sol", version: 1, archived: false,
+  assigneeAgentId: "agent-q", assigneeUserId: null, assigneeSessionId: reviewSession.agentSessionId,
+  nodeId: "node-m", modelPreset: "Quebec", version: 1, archived: false,
   createdAt: now, updatedAt: now,
 };
 
@@ -72,7 +72,7 @@ export const reviewNowHistory: CardNowHistoryEntry[] = [
 
 export const reviewNotes: CardComment[] = Array.from({ length: 6 }, (_, index) => ({
   id: `sample-note-${index + 1}`, cardId: reviewCard.id, authorKind: index % 2 ? "user" : "agent",
-  authorId: index % 2 ? "sample-user" : "roselin", sessionId: index % 2 ? null : reviewSession.agentSessionId,
+  authorId: index % 2 ? "sample-user" : "agent-q", sessionId: index % 2 ? null : reviewSession.agentSessionId,
   kind: "note", body: `노트 ${index + 1} · 인계에 필요한 결정과 진행 내용을 기록합니다.`,
   createdAt: `2026-10-05T0${index + 1}:00:00Z`,
 }));
@@ -116,13 +116,13 @@ export const reviewFolders: CatalogFolder[] = [
 export function reviewFolder(title: string, id: string): PlannerFolder {
   return {
     page: { id, title, daily_date: null, version: 1, metadata: {}, archived: false, created_at: now, updated_at: now },
-    blocks: [], stateVector: "", folderId: id, status: "in_progress", assignee: "로젤린",
+    blocks: [], stateVector: "", folderId: id, status: "in_progress", assignee: "라온빈",
     contextCount: 0, progress: null, parentFolderId: null, sessionIds: [reviewSession.agentSessionId],
   };
 }
 
 export const reviewSessionFiles: import('../../../packages/wire-schema/src/session_workspace').SessionWorkspaceResponse = {
-  session_id: 'components-session', root: '/workspace/card1789', node: { id: 'eiaserinnys', status: 'ok' },
+  session_id: 'components-session', root: '/workspace/card1789', node: { id: 'node-m', status: 'ok' },
   snapshot: { state: 'ready', observed_at: '2026-11-22T15:12:00Z', refreshing: false, branch: 'card1789-files-dashboard', head: 'abc123', upstream: 'origin/main', ahead: 1, behind: 0, truncated: false },
   attribution: 'partial',
   files: [

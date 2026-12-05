@@ -129,7 +129,7 @@ test("485 E1 production ConfigModal flow with controlled statistics transport", 
   expect(requests[1]?.query).toContainEqual(["provider", "unknown"]);
   expect(requests[1]?.query).toContainEqual(["model", "vendor/team:model:v2"]);
 
-  await chooseStatsOption(dialog, page, "폴더", "소울스트림");
+  await chooseStatsOption(dialog, page, "폴더", "가상 프로젝트");
   await expect(stats.locator(".usage-stats-share-list").filter({ hasText: "vendor/team:model:v2" })).toContainText("vendor/team:model:v2");
   await expectCacheReadToggle(stats, "캐시 포함");
   await expectCacheSplitSummary(stats);
@@ -144,7 +144,7 @@ test("485 E1 production ConfigModal flow with controlled statistics transport", 
   const projectSegment = projectChart.locator(".usage-stats-stack-segment").first();
   expect(await projectSegment.evaluate(element => (element as HTMLElement).style.backgroundColor))
     .toBe("var(--usage-stats-project-1)");
-  const namedProjectRow = stats.locator(".usage-stats-share-list .usage-stats-share-row").filter({ hasText: "소울스트림" });
+  const namedProjectRow = stats.locator(".usage-stats-share-list .usage-stats-share-row").filter({ hasText: "가상 프로젝트" });
   await expect(namedProjectRow).toHaveCount(1);
   await expect(namedProjectRow.locator(".usage-stats-share-fill")).toHaveCount(1);
   expect(await namedProjectRow.evaluate(element => (element as HTMLElement).style.getPropertyValue("--usage-stats-row-color")))
@@ -154,7 +154,7 @@ test("485 E1 production ConfigModal flow with controlled statistics transport", 
   await expect(stats.locator(".usage-stats-axis-label")).toHaveText("$4.80");
   expect(requests).toHaveLength(filterRequestCount);
   await expect(stats.getByRole("combobox", { name: "모델" })).toContainText("원문 모델");
-  await expect(stats.getByRole("combobox", { name: "폴더" })).toContainText("소울스트림");
+  await expect(stats.getByRole("combobox", { name: "폴더" })).toContainText("가상 프로젝트");
   const dayButton = stats.locator('[data-bucket-index="1"]');
   await expect(dayButton).toBeEnabled();
   await dayButton.click();
@@ -442,12 +442,12 @@ function overviewFixture(query: URLSearchParams) {
     totals: summaryAggregate(),
     by_model: [modelRow],
     by_project: [
-      { project_id: "folder-amber", label: "소울스트림", ...statsAggregate(100) },
+      { project_id: "folder-amber", label: "가상 프로젝트", ...statsAggregate(100) },
       { project_id: null, label: "미분류", ...statsAggregate(20) },
     ],
     series: [
       { bucket_start: "2026-10-20", provider: "unknown", model: selectedModel, label: selectedModel ?? "모델 미상", metrics: statsMetrics(100) },
-      { bucket_start: "2026-10-20", project_id: "folder-amber", label: "소울스트림", metrics: statsMetrics(100) },
+      { bucket_start: "2026-10-20", project_id: "folder-amber", label: "가상 프로젝트", metrics: statsMetrics(100) },
       { bucket_start: "2026-10-20", project_id: null, label: "미분류", metrics: statsMetrics(20) },
     ],
     options: {
@@ -456,7 +456,7 @@ function overviewFixture(query: URLSearchParams) {
         { provider: "unknown", model: "vendor/team:model:v2", backend: "custom", label: "원문 모델" },
         { provider: "unknown", model: null, backend: "custom", label: "모델 미상" },
       ],
-      projects: [{ project_id: "folder-amber", label: "소울스트림" }],
+      projects: [{ project_id: "folder-amber", label: "가상 프로젝트" }],
       project_roster: [],
       model_rosters: [{ provider: "unknown", models: ["vendor/team:model:v2", null] }],
     },
@@ -471,7 +471,7 @@ function dayFixture() {
     as_of: "2026-10-20T03:00:00.000Z",
     totals: statsAggregate(100),
     by_model: [{ provider: "unknown", backend: "custom", model: "vendor/team:model:v2", attribution: "model", ...statsAggregate(100) }],
-    by_project: [{ project_id: "folder-amber", label: "소울스트림", ...statsAggregate(100) }],
+    by_project: [{ project_id: "folder-amber", label: "가상 프로젝트", ...statsAggregate(100) }],
     input_material: {
       basis: "observed_input_material", unit: "approximate_tokens", estimate_method: "utf16_chars_div4_ceil_v1", method: "combined_visible",
       observed_approximate_tokens: 6_833,

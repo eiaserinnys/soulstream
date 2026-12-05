@@ -18,7 +18,7 @@ vi.mock("@seosoyoung/soul-ui", async original => ({
   ...await original<typeof import("@seosoyoung/soul-ui")>(),
   useAuth: () => ({user:null}), useSessionListProvider: () => ({sessions:[],loading:false}),
 }));
-const card = {id:"inherit",folderId:"f",title:"행 제목",request:"요청 첫 줄\n다음 줄",brief:"",status:"running",blockedKind:null,version:1,createdAt:"2026-10-01",updatedAt:"2026-10-01",nodeId:"node",assigneeSessionId:"owner",assigneeAgentId:"roselin",modelPreset:"sol"} as CardDetail["card"];
+const card = {id:"inherit",folderId:"f",title:"행 제목",request:"요청 첫 줄\n다음 줄",brief:"",status:"running",blockedKind:null,version:1,createdAt:"2026-10-01",updatedAt:"2026-10-01",nodeId:"node",assigneeSessionId:"owner",assigneeAgentId:"agent-q",modelPreset:"sol"} as CardDetail["card"];
 const detail:CardDetail = {card,sessions:[],questions:[],comments:[],reports:[{id:"r",sessionId:null,title:"최신 보고 제목",format:"markdown",body:"첫 줄\n둘째 줄\n셋째 줄\n넷째 줄\n\n![캡처](https://example.test/capture.png)",createdAt:"2026-10-01"}]};
 let container:HTMLDivElement,root:Root;
 beforeEach(()=>{
@@ -47,7 +47,7 @@ it("respects null activity instead of showing a cached report title or automatic
 });
 
 it("small session rows omit only the preview while retaining the default text and avatar classes",()=>{
-  const session={agentSessionId:"s",displayName:"세션",agentId:"roselin",nodeId:"node",modelLabel:"Sol",status:"completed",createdAt:"2026-10-01",eventCount:1} as const;
+  const session={agentSessionId:"s",displayName:"세션",agentId:"agent-q",nodeId:"node",modelLabel:"Quebec",status:"completed",createdAt:"2026-10-01",eventCount:1} as const;
   const base=renderToStaticMarkup(<RichSessionRow session={session} onOpen={()=>{}}/>);
   const small=renderToStaticMarkup(<RichSessionRow session={session} onOpen={()=>{}} size="small"/>);
   expect(base).toContain("<small>");expect(small).not.toContain("<small>");

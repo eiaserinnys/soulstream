@@ -49,7 +49,7 @@ for (const width of [1440, 390])
     });
     await form.getByRole("button", { name: "2순위 위로", exact: true }).click();
     await expect(form.getByLabel("1순위 모델 프리셋")).toHaveValue(
-      "codex-6-astra",
+      "codex-6-kilo",
     );
     await form
       .getByRole("button", { name: "배정 정책 저장", exact: true })
@@ -94,15 +94,15 @@ for (const width of [1440, 390])
       enabled: false,
       candidates: [
         {
-          agentId: "ariella-orchestrator",
-          nodeId: "eiaserinnys",
-          modelPreset: "claude-opus",
+          agentId: "agent-k-orchestrator",
+          nodeId: "node-m",
+          modelPreset: "claude-sigma",
           minimumRemainingPercent: 15,
         },
         {
-          agentId: "ariella-orchestrator",
-          nodeId: "eiaserinnys",
-          modelPreset: "codex-6-astra",
+          agentId: "agent-k-orchestrator",
+          nodeId: "node-m",
+          modelPreset: "codex-6-kilo",
           minimumRemainingPercent: 15,
         },
       ],
@@ -135,7 +135,7 @@ for (const width of [1440, 390])
     await page.getByRole("tab", { name: "카드 실행", exact: true }).click();
     const operational = page.getByRole("form", { name: "중앙 카드 배정 정책" });
     await expect(operational.getByLabel("1순위 모델 프리셋")).toHaveValue(
-      "claude-opus",
+      "claude-sigma",
     );
     await operational.scrollIntoViewIfNeeded();
     await page.screenshot({

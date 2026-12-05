@@ -38,8 +38,8 @@ for(const width of [1280,390])test(`new card ${width}`,async({page})=>{
  if(phase==='before')return;
  await expect(dialog.getByRole('heading',{name:'새 카드',exact:true})).toBeVisible();
  await dialog.getByRole('textbox',{name:'카드 제목'}).fill('첨부와 실행 대상을 보존하는 카드');
- await dialog.getByRole('button',{name:'폴더 선택',exact:true}).click();await page.locator('.v3-card-folder-picker').getByRole('tab',{name:'전체',exact:true}).click();await page.locator('.v3-card-folder-picker').getByRole('button',{name:'소울스트림',exact:true}).click();
- await chooseAssignment(page,dialog,'eiaserinnys','로젤린');
+ await dialog.getByRole('button',{name:'폴더 선택',exact:true}).click();await page.locator('.v3-card-folder-picker').getByRole('tab',{name:'전체',exact:true}).click();await page.locator('.v3-card-folder-picker').getByRole('button',{name:'가상 프로젝트',exact:true}).click();
+ await chooseAssignment(page,dialog,'node-m','라온빈');
  await dialog.getByRole('combobox',{name:'노드 선택'}).click();await capture(page,`node-open-${width}`);await page.keyboard.press('Escape');
  await dialog.getByRole('combobox',{name:'에이전트 선택'}).click();await expect(page.getByRole('listbox')).toBeVisible();await capture(page,`agent-open-${width}`);await page.keyboard.press('Escape');
  await dialog.getByRole('combobox',{name:'모델',exact:true}).click();await expect(page.getByRole('listbox')).toBeVisible();await capture(page,`model-open-${width}`);await page.keyboard.press('Escape');
@@ -69,26 +69,26 @@ test('all and folder board/list share the production form',async({page})=>{
  test.skip(phase==='before');await fixture(page);
  const home=page.getByTestId('card-home');await home.getByRole('button',{name:'일반 보기',exact:true}).click();
  await home.getByRole('button',{name:'카드 추가',exact:true}).click();await expect(page.getByRole('dialog',{name:'새 카드'})).toBeVisible();await capture(page,'all-list');await page.getByRole('button',{name:'취소',exact:true}).click();
- await page.getByTestId('v3-all-projects').getByRole('button',{name:'소울스트림',exact:true}).click();
+ await page.getByTestId('v3-all-projects').getByRole('button',{name:'가상 프로젝트',exact:true}).click();
  const section=page.getByTestId('folder-card-section');await expect(section).toBeVisible();
  for(const mode of ['board','list']){
   if(mode==='list')await section.getByRole('button',{name:'일반 보기',exact:true}).click();
   await section.getByRole('button',{name:mode==='board'?'새 카드':'카드 추가',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'새 카드'});await expect(dialog.getByRole('button',{name:'폴더 선택'})).toHaveText('소울스트림');await chooseAssignment(page,dialog,'eiaserinnys','로젤린');await expect(dialog.getByRole('combobox',{name:'모델',exact:true})).toBeVisible();await expect(dialog.locator('input[type="file"]')).toHaveCount(1);await capture(page,`folder-${mode}`);await dialog.getByRole('button',{name:'취소',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'새 카드'});await expect(dialog.getByRole('button',{name:'폴더 선택'})).toHaveText('가상 프로젝트');await chooseAssignment(page,dialog,'node-m','라온빈');await expect(dialog.getByRole('combobox',{name:'모델',exact:true})).toBeVisible();await expect(dialog.locator('input[type="file"]')).toHaveCount(1);await capture(page,`folder-${mode}`);await dialog.getByRole('button',{name:'취소',exact:true}).click();
  }
 });
 
 test('component review opens the actual form with live assignment choices',async({page})=>{
  test.skip(phase==='before');await fixture(page);await page.goto('/components');
  await expect(page.getByRole('button',{name:'새 카드 작성 검수',exact:true})).toBeVisible({timeout:30_000});await page.getByRole('button',{name:'새 카드 작성 검수',exact:true}).click();const dialog=page.getByRole('dialog',{name:'새 카드'});
- await chooseAssignment(page,dialog,'eiaserinnys','로젤린');await expect(dialog.getByRole('combobox',{name:'모델',exact:true})).toBeEnabled();
+ await chooseAssignment(page,dialog,'node-m','라온빈');await expect(dialog.getByRole('combobox',{name:'모델',exact:true})).toBeEnabled();
  await dialog.locator('input[type="file"]').setInputFiles({name:'검수.png',mimeType:'image/png',buffer:readFileSync('public/icon-192.png')});await imageLoaded(page,'검수.png');await capture(page,'review-form');
 });
 
 test('existing new session frame comparison',async({page})=>{
- await fixture(page);await page.getByTestId('v3-all-projects').getByRole('button',{name:'소울스트림',exact:true}).click();
+ await fixture(page);await page.getByTestId('v3-all-projects').getByRole('button',{name:'가상 프로젝트',exact:true}).click();
  await page.getByRole('button',{name:'새 세션',exact:true}).click();const dialog=page.getByRole('dialog',{name:'새 세션',exact:true});await expect(dialog).toBeVisible();
- await expect(dialog.getByRole('button',{name:'파일 첨부',exact:true})).toBeVisible();await chooseAssignment(page,dialog,'eiaserinnys','로젤린');await expect(dialog.getByRole('combobox',{name:'모델',exact:true})).toBeEnabled();await capture(page,'session-frame');
+ await expect(dialog.getByRole('button',{name:'파일 첨부',exact:true})).toBeVisible();await chooseAssignment(page,dialog,'node-m','라온빈');await expect(dialog.getByRole('combobox',{name:'모델',exact:true})).toBeEnabled();await capture(page,'session-frame');
  const dimensions=await dialog.evaluate(el=>({width:el.getBoundingClientRect().width,headerHeight:el.querySelector('[data-slot="dialog-header"]')!.getBoundingClientRect().height,footerHeight:el.querySelector('[data-slot="dialog-footer"]')!.getBoundingClientRect().height,attachmentButton:(el.querySelector('input[type="file"]')!.previousElementSibling as HTMLElement).getBoundingClientRect().height}));
  writeFileSync(path.join(output,`${phase}-session-metrics.json`),JSON.stringify(dimensions,null,2));
 });

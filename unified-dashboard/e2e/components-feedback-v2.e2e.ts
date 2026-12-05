@@ -84,8 +84,8 @@ for (const width of [1440, 390]) test(`web feedback v2 ${width}`, async ({ page 
   const agentSelect = controls.getByRole("combobox", { name: "에이전트 선택", exact: true });
   if (await agentSelect.count() && await agentSelect.evaluate(el => el.tagName !== "SELECT")) {
     await agentSelect.click(); await capture("agent-options");
-    await page.getByRole("option", { name: "서소영", exact: true }).click();
-    await expect(agentSelect).toContainText("서소영");
+    await page.getByRole("option", { name: "새마음", exact: true }).click();
+    await expect(agentSelect).toContainText("새마음");
     await controls.getByRole("combobox", { name: "모델 선택" }).click(); await capture("model-options");
     await expect(page.getByRole("option", { name: /사용 불가 샘플/ })).toHaveAttribute("aria-disabled", "true");
     await page.keyboard.press("Escape");
@@ -112,8 +112,8 @@ for (const width of [1440, 390]) test(`web feedback v2 ${width}`, async ({ page 
   await page.goto("/");
   if (width < 760) {
     await page.getByTestId("v3-mobile-tab-projects").click();
-    await page.getByTestId("v3-mobile-project-list").getByRole("button", { name: "소울스트림", exact: true }).click();
-  } else await page.getByTestId("v3-all-projects").getByRole("button", { name: "소울스트림", exact: true }).click();
+    await page.getByTestId("v3-mobile-project-list").getByRole("button", { name: "가상 프로젝트", exact: true }).click();
+  } else await page.getByTestId("v3-all-projects").getByRole("button", { name: "가상 프로젝트", exact: true }).click();
   const context = page.getByTestId("v3-project-context");
   await expect(context).toBeVisible(); await capture("operational-folder");
   await context.scrollIntoViewIfNeeded(); await capture("operational-context");

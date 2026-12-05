@@ -8,7 +8,7 @@ import { fixtureTitles, installV3VisualQaRoutes } from "./v3-visual-fixtures";
 
 const baseUrl = process.env.V3_QA_BASE_URL ?? "http://127.0.0.1:4173";
 const outputRoot = path.resolve(
-  process.env.PR_BF_QA_OUTPUT ?? "/home/eias/workspace/.local/artifacts/main-pane-width-261006/web",
+  process.env.PR_BF_QA_OUTPUT ?? "/home/user/workspace/.local/artifacts/main-pane-width-261006/web",
 );
 const captureOnly = new Set((process.env.V3_QA_CAPTURE_ONLY ?? "").split(",").filter(Boolean));
 
