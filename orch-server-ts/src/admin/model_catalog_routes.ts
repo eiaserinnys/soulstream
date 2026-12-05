@@ -2,12 +2,14 @@ import type { FastifyInstance } from "fastify";
 import { requireAdmin, type AdminAccessProvider } from "./admin_access.js";
 import { ModelCatalogSettingsError, type ModelCatalogSettings } from "../settings/model_catalog_settings.js";
 
-export type ModelCatalogRoutes = AdminAccessProvider & { service: Pick<ModelCatalogSettings, "get" | "put"> };
+export type ModelCatalogRoutes = AdminAccessProvider & { service: Pick<ModelCatalogSettings, "get" | "put" | "runtime"> };
 export const modelCatalogRouteAuthRequirements = {
+  "GET /api/model-catalog/runtime": true,
   "GET /api/admin/settings/model-catalog": true,
   "PUT /api/admin/settings/model-catalog": true,
 } as const;
 export function registerModelCatalogRoutes(app: FastifyInstance, options: ModelCatalogRoutes): void {
+  app.get("/api/model-catalog/runtime", async () => options.service.runtime());
   for (const method of ["GET", "PUT"] as const) {
     app.route({ method, url: "/api/admin/settings/model-catalog", handler: async (request, reply) => {
       const actor = await requireAdmin(request, reply, options);

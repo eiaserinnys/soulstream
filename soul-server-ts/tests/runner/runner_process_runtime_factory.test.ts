@@ -28,6 +28,25 @@ describe("createRunnerProcessRuntimeFactory", () => {
     vi.restoreAllMocks();
   });
 
+  it("uses the host catalog path for a recovered runner", () => {
+    const registration = adoptionRegistration();
+    registration.config.modelCatalogPath = "/catalog/old.json";
+    const factory = createRunnerProcessRuntimeFactory({
+      env: runnerEnv(), logger: pino({ level: "silent" }), pumpMux: {} as never,
+      modelCatalogPath: "/catalog/effective.json",
+      mcpConfigService: { resolveMcpProfile: vi.fn(() => null) } as never,
+      releasePool: { resolveCurrentRelease: vi.fn(), describe: vi.fn(() => ({
+        releaseId: "sha-adopt", releaseRoot: "/release/sha-adopt", runnerModuleRoot: "/release/sha-adopt/soul-server-ts",
+      })), ensureRelease: vi.fn(async () => undefined) },
+      buildChildProcessEnv: () => ({}), spawner: { adopt: vi.fn(), spawn: vi.fn() },
+    });
+    const task = { agentSessionId: "session-adopt", prompt: "resume", status: "initializing", createdAt: new Date(),
+      lastEventId: 0, lastReadEventId: 0, interventionQueue: [] } as Task;
+    const runtime = factory.recover!(task, registration, "offline");
+    expect((runtime.dispatcher as unknown as { options: { spawn: { modelCatalogPath: string } } }).options.spawn.modelCatalogPath)
+      .toBe("/catalog/effective.json");
+  });
+
   it("passes the Claude account pool contract and root to new Claude runners", async () => {
     const spawn = vi.fn(async () => {
       throw new Error("captured pool runner config");

@@ -228,6 +228,7 @@ export const tsOnlyRouteKeys = [
   "GET /api/nodes/{node_id}/git/clones/{clone_id}",
   "GET /api/usage/stream",
   "GET /api/admin/settings/model-catalog",
+  "GET /api/model-catalog/runtime",
   "PUT /api/admin/settings/model-catalog",
   "GET /api/admin/settings/persistent-defaults",
   "PUT /api/admin/settings/persistent-defaults",
