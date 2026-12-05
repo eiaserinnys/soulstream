@@ -51,6 +51,23 @@ def display(page, ctx):
     return root
 
 
+def bottom(box):
+    return box["y"] + box["height"]
+
+
+def center_y(box):
+    return box["y"] + box["height"] / 2
+
+
+def stacked_row_spacing(root):
+    node = root.get_by_label("노드 1", exact=True).bounding_box()
+    folder = root.get_by_label("작업 폴더 1", exact=True).bounding_box()
+    folder_label = root.get_by_label("작업 폴더 1", exact=True).locator("xpath=ancestor::label[1]").bounding_box()
+    second_label = root.locator(".agent-profile-binding-row").nth(1).locator(".agent-profile-binding-label").first.bounding_box()
+    inside, between = folder_label["y"] - bottom(node), second_label["y"] - bottom(folder)
+    assert between >= 2 * inside, f"행 사이 {between} / 행 안 {inside}"
+
+
 def binding_rows(page, ctx):
     root = editing(page, ctx)
     root.get_by_role("heading", name="노드 연결").evaluate("element => element.scrollIntoView({block: 'start'})")
@@ -63,12 +80,11 @@ def binding_rows(page, ctx):
         assert node["x"] + node["width"] <= workspace["x"] or node["y"] + node["height"] <= workspace["y"], (node, workspace)
     first = root.get_by_label("노드 1", exact=True).bounding_box()
     folder = root.get_by_label("작업 폴더 1", exact=True).bounding_box()
-    second = root.get_by_label("노드 2", exact=True).bounding_box()
     assert abs(first["height"] - folder["height"]) <= 1
     node_font = root.get_by_label("노드 1", exact=True).evaluate("el => getComputedStyle(el).fontSize")
     folder_font = root.get_by_label("작업 폴더 1", exact=True).evaluate("el => getComputedStyle(el).fontSize")
     assert node_font == folder_font and float(node_font.removesuffix("px")) >= 16
-    assert second["y"] - (folder["y"] + folder["height"]) > folder["y"] - (first["y"] + first["height"])
+    stacked_row_spacing(root)
     page.screenshot(path=str(ctx["out"].parent / f"bindings-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
     return root
 
@@ -88,6 +104,18 @@ def alignment(page, ctx):
     add = root.get_by_role("button", name="노드 연결 추가").bounding_box()
     delete = root.get_by_label("노드 연결 1 삭제").bounding_box()
     assert abs((add["x"] + add["width"]) - (delete["x"] + delete["width"])) <= 1
+    rows = [[root.get_by_label(label, exact=True).bounding_box() for label in (f"노드 {index}", f"작업 폴더 {index}", f"노드 연결 {index} 삭제")]
+            for index in (1, 2)]
+    section = lambda name: root.get_by_role("heading", name=name, exact=True).locator("xpath=ancestor::section[1]").bounding_box()
+    trust = root.get_by_role("combobox", name="신뢰 실행 필요", exact=True).bounding_box()
+    bundle_select = root.get_by_label("추가할 번들", exact=True).bounding_box()
+    gaps = {
+        "행 칸 사이": min(box["y"] for box in rows[1]) - max(bottom(box) for box in rows[0]),
+        "묶음 위": section("노드 연결")["y"] - bottom(trust),
+        "묶음 아래": section("컨텍스트 번들")["y"] - max(bottom(box) for box in rows[1]),
+        "다른 묶음 사이": section("Atom 컨텍스트")["y"] - bottom(bundle_select),
+    }
+    assert gaps["행 칸 사이"] <= 16 and all(abs(gaps[key] - gaps["다른 묶음 사이"]) <= 1 for key in ("묶음 위", "묶음 아래")), gaps
     root.get_by_role("heading", name="노드 연결").evaluate("element => element.scrollIntoView({block: 'start'})")
     page.screenshot(path=str(ctx["out"].parent / f"bindings-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
     return root
@@ -99,6 +127,31 @@ def middle(page, ctx):
     folder = root.get_by_label("작업 폴더 1", exact=True).bounding_box()
     backend = root.get_by_label("백엔드", exact=True).bounding_box()
     assert abs(node["width"] - backend["width"]) <= 1 and folder["y"] > node["y"]
+    root.get_by_role("heading", name="노드 연결").evaluate("element => element.scrollIntoView({block: 'start'})")
+    stacked_row_spacing(root)
+    page.screenshot(path=str(ctx["out"].parent / f"bindings-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    return root
+
+
+def same_line(page, ctx):
+    root = editing(page, ctx)
+    root.get_by_role("button", name="별칭 추가", exact=True).click()
+    atom = root.get_by_label("Atom node UUID").first.locator("xpath=ancestor::div[contains(@class,'rounded-floor')][1]")
+    alias = root.get_by_label("별칭 ID", exact=True).last.locator("xpath=ancestor::label[1]/..")
+    pairs = {
+        "번들 줄": (root.get_by_label("추가할 번들", exact=True), root.get_by_role("button", name="번들 추가", exact=True)),
+        "Atom 행": (atom.get_by_label("깊이", exact=True), atom.get_by_role("button", name="삭제", exact=True)),
+        "별칭 행": (alias.get_by_label("별칭 ID", exact=True), alias.get_by_role("button", name="삭제", exact=True)),
+    }
+    differences = {}
+    for key, (field, button) in pairs.items():
+        a, b = field.bounding_box(), button.bounding_box()
+        differences[key] = {"높이": round(b["height"] - a["height"], 1), "가운데": round(center_y(b) - center_y(a), 1)}
+    root.get_by_label("추가할 번들", exact=True).evaluate("element => element.scrollIntoView({block: 'start'})")
+    page.screenshot(path=str(ctx["out"].parent / f"bundle-atom-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    pairs["별칭 행"][0].evaluate("element => element.scrollIntoView({block: 'center'})")
+    page.screenshot(path=str(ctx["out"].parent / f"alias-{ctx['width']}-{ctx['theme']}.png"), animations="disabled")
+    assert all(abs(value) <= 1 for item in differences.values() for value in item.values()), differences
     return root
 
 
@@ -110,7 +163,7 @@ def invalid(page, ctx):
     delete = root.get_by_label("노드 연결 3 삭제", exact=True)
     measure = """el => {
       const a = el.getBoundingClientRect(), b = el.closest('.agent-profile-binding-row').getBoundingClientRect();
-      return {x: a.x - b.x, y: a.y - b.y};
+      return {x: a.x - b.x, y: a.y - b.y, bottom: a.bottom - b.y};
     }"""
     before = [item.evaluate(measure) for item in (node, folder, delete)]
     root.get_by_role("button", name="프로필 저장", exact=True).click()
@@ -122,7 +175,14 @@ def invalid(page, ctx):
         assert item.get_attribute("aria-invalid") == "true"
         assert item.get_attribute("aria-describedby")
     after = [item.evaluate(measure) for item in (node, folder, delete)]
-    assert all(abs(a["x"] - b["x"]) <= 1 and abs(a["y"] - b["y"]) <= 1 for a, b in zip(before, after))
+    moved = [abs(a["x"] - b["x"]) > 1 or abs(a["y"] - b["y"]) > 1 for a, b in zip(before, after)]
+    stacked = after[1]["y"] >= after[0]["bottom"]
+    assert not (moved[0] or moved[2] or (moved[1] and not stacked)), (before, after)
+    assert stacked or max(item["y"] for item in after) - min(item["y"] for item in after) <= 1, after
+    errors = [item.locator("xpath=ancestor::div[contains(@class,'agent-profile-binding-field')][1]")
+              .locator(".agent-profile-binding-error").evaluate(measure) for item in (node, folder)]
+    assert all(abs(error["y"] - field["bottom"]) <= 1 for error, field in zip(errors, after)), (errors, after)
+    assert not stacked or folder.locator("xpath=ancestor::label[1]").evaluate(measure)["y"] >= errors[0]["bottom"], errors
     assert node.evaluate("(el, other) => getComputedStyle(el).borderColor === getComputedStyle(other).borderColor", folder.element_handle())
     for alert in root.get_by_role("alert").all():
         assert alert.evaluate("""el => {
@@ -246,7 +306,8 @@ def scenario(probe):
         ("bindings-narrow", binding_rows, [360], ["light", "dark"]),
         ("alignment", alignment, [1440], ["light", "dark"]),
         ("middle", middle, [800], ["light", "dark"]),
-        ("invalid", invalid, [1440, 360], ["light", "dark"]),
+        ("invalid", invalid, [1440, 800, 360], ["light", "dark"]),
+        ("same-line", same_line, [1440, 800, 360], ["light", "dark"]),
         ("assembly-ready", assembly_ready, [1440, 360], ["light", "dark"]),
         ("profile-loading", profile_loading, [1440], ["light"]),
         ("portrait-tab", portrait_and_tab, [1440, 360], ["light", "dark"]),

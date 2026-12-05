@@ -569,7 +569,7 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
                       ))}
                     </select>
                   </label>
-                  <Button type="button" size="sm" variant="outline" disabled={!selectedBundleToAdd} onClick={() => {
+                  <Button type="button" variant="outline" disabled={!selectedBundleToAdd} onClick={() => {
                     setDraft({ ...draft, context_bundles: [...draft.context_bundles, selectedBundleToAdd] });
                     setSelectedBundleToAdd("");
                   }}>{t("agents.bundle.add")}</Button>
@@ -611,7 +611,7 @@ export function AgentProfileEditorTab({ request = fetch, initialMcpTarget, onEdi
                   <div key={index} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2">
                     <LabeledInput label={t("agents.profile.aliasId")} value={alias.id} onChange={(value) => updateAlias(draft, setDraft, index, { ...alias, id: value })} />
                     <LabeledInput label={t("agents.profile.aliasPreset")} value={alias.default_preset} placeholder={t("agents.profile.inheritPreset")} onChange={(value) => updateAlias(draft, setDraft, index, { ...alias, default_preset: value })} />
-                    <Button type="button" size="sm" variant="ghost" className="mt-5" onClick={() => setDraft({ ...draft, aliases: draft.aliases.filter((_, current) => current !== index) })}>{t("agents.delete")}</Button>
+                    <Button type="button" variant="ghost" className="self-end" onClick={() => setDraft({ ...draft, aliases: draft.aliases.filter((_, current) => current !== index) })}>{t("agents.delete")}</Button>
                   </div>
                 ))}
               </div>

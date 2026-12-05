@@ -88,7 +88,7 @@ export function AgentAtomContextFields({ context, index, onChange, onRemove }: {
             onChange(value === "" ? withoutDepth : { ...context, depth: Number(value) });
           }}
         />
-        <Button type="button" size="sm" variant="ghost" className="mt-5" onClick={onRemove}>{t("agents.delete")}</Button>
+        <Button type="button" variant="ghost" className="self-end" onClick={onRemove}>{t("agents.delete")}</Button>
       </div>
       <div className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-3">
         {CONDITION_FIELDS.map(({ field, label }) => (

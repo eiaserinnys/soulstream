@@ -1,10 +1,12 @@
+.agent-profile-binding-rows { display: grid; row-gap: var(--v3-space-5); }
 .agent-profile-binding-row {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   row-gap: var(--v3-space-2);
 }
-.agent-profile-binding-field { position: relative; min-width: 0; padding-bottom: var(--v3-space-5); }
+.agent-profile-binding-field { position: relative; min-width: 0; }
+.agent-profile-binding-field:has(.agent-profile-binding-error) { padding-bottom: var(--v3-space-5); }
 .agent-profile-binding-label { display: block; height: var(--v3-space-8); }
 .agent-profile-binding-error {
   position: absolute;
@@ -15,6 +17,7 @@
 }
 .agent-profile-binding-delete { position: absolute; inset-inline-end: 0; top: 0; }
 @media (min-width: 1024px) {
+  .agent-profile-binding-rows { row-gap: var(--v3-space-3); }
   .agent-profile-binding-row {
     grid-template-columns: calc(50% - var(--v3-space-3) / 2) minmax(0, 1fr) var(--v3-space-8);
     column-gap: var(--v3-space-3);

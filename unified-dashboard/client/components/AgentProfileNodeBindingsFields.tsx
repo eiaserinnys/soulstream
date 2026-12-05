@@ -41,7 +41,7 @@ export function AgentProfileNodeBindingsFields({ value, nodeIds, savedNodeIds, v
         <SectionHeading title={t("agents.profile.binding.title")} actionLabel={t("agents.profile.binding.add")}
           onAction={() => { rowToFocus.current = value.length; onChange([...value, { node_id: "", workspace_dir: "" }]); }} />
       </div>
-      <div ref={rows} className="space-y-3">
+      <div ref={rows} className="agent-profile-binding-rows">
         {value.map((row, index) => {
           const nodeLabel = t("agents.profile.binding.node", { number: index + 1 });
           const folderLabel = t("agents.profile.binding.workspace", { number: index + 1 });
