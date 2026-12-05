@@ -6,9 +6,9 @@ import type { FolderContentSql } from "../src/board/folder_content_sql.js";
 import type { SessionStatisticsReadRequest } from "../src/usage/session_statistics_types.js";
 import { createSessionStatisticsDailyState } from "../src/usage/session_statistics_daily_state.js";
 import { read, usageRow } from "./fixtures/session_statistics_aggregation.fixtures.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const CATALOG = catalog.snapshot();
 
 

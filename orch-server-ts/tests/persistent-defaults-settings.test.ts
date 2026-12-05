@@ -2,11 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import Fastify from "fastify";
 import { modelCatalogReferenceIssues } from "@soulstream/model-catalog";
 import { PERSISTENT_FALLBACK_MODELS_MAX } from "@soulstream/wire-schema/persistent-session-settings";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 import { PersistentDefaultsSettings } from "../src/settings/persistent_defaults_settings.js";
 import { registerPersistentDefaultsRoutes } from "../src/admin/persistent_defaults_routes.js";
 
-const original = repositoryModelCatalog().snapshot();
+const original = sampleModelCatalogStore().snapshot();
 const ids = original.presets.map(p => p.id);
 const value = { model_preset: ids[0]!, reasoning_effort: null, fallback_models: [{ model_preset: ids[1]!, reasoning_effort: null }] };
 

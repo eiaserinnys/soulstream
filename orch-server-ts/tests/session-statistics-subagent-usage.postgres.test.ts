@@ -14,12 +14,12 @@ import { SessionStatisticsRepository } from "../src/usage/session_statistics_rep
 import { SessionStatisticsService } from "../src/usage/session_statistics_service.js";
 import type { SessionStatisticsReadRequest } from "../src/usage/session_statistics_types.js";
 import { createFullSchemaPostgresHarness, type FullSchemaPostgresHarness } from "./board_yjs_postgres_harness.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
 const available = Boolean(process.env.TEST_DATABASE_URL?.trim()) || spawnSync("docker", ["--version"], { stdio: "ignore" }).status === 0;
 const describePostgres = available ? describe : describe.skip;
-const catalog = repositoryModelCatalog();
-const mainModel = "claude-opus-5-5";
+const catalog = sampleModelCatalogStore();
+const mainModel = "claude-model-a";
 const subModel = "claude-sonnet-5-5";
 const sessionId = "subagent-statistics-session";
 const firstDay = "2026-10-19";

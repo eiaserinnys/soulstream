@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createLiveProductionApplication, loadOrchServerEnvironment } from "../src/index.js";
 import type { LiveDbSqlResolver, LivePostgresSql } from "../src/runtime/live_db_sql.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 import { OPERATING_SUMMARY_SETTINGS } from "./helpers/summary_settings.js";
 
 const directories: string[] = [];
@@ -58,7 +58,7 @@ async function composeWith(localOverlay: string | undefined) {
   });
   const warn = vi.fn();
   const application = await createLiveProductionApplication(
-    config, { warn }, { modelCatalog: repositoryModelCatalog(), sqlResolver, turnSummaryConfigPath: configPath },
+    config, { warn }, { modelCatalog: sampleModelCatalogStore(), sqlResolver, turnSummaryConfigPath: configPath },
   );
   await application.app.close();
   await application.closeResources();
@@ -67,7 +67,7 @@ async function composeWith(localOverlay: string | undefined) {
 
 describe("summary settings first-run seed at startup", () => {
   it("seeds the order the previous chain ran when the config file has summaries on", async () => {
-    const { seededValues, warn } = await composeWith("enabled: true\nmodel: gpt-5.6-luna\n");
+    const { seededValues, warn } = await composeWith("enabled: true\nmodel: gpt-model-o\n");
     expect(seededValues).toEqual([OPERATING_SUMMARY_SETTINGS]);
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("seed summary settings"));
   });

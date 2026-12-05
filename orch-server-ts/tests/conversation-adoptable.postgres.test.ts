@@ -8,9 +8,9 @@ import { SessionReadRepository } from "../src/control_plane/repositories/session
 import { PersistentSessionSettingsService } from "../src/session/persistent_session_settings_service.js";
 import { SessionResourceAccessError } from "../src/session/session_resource_access.js";
 import { createFullSchemaPostgresHarness, type FullSchemaPostgresHarness } from "./board_yjs_postgres_harness.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/conversation-v1/adoptable.json", import.meta.url), "utf8"));
 const persistent = [{ type: "persistent_session", value: { enabled: true } }];
@@ -44,7 +44,7 @@ describe("conversation adoptable candidates", () => {
       },
       requireSessionAccess: async () => {},
     };
-    const settings = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>"node-a", connectedNodeIds: () => ["eiaserinnys"],
+    const settings = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>"node-a", connectedNodeIds: () => ["node-m"],
       modelCatalog: catalog,
       reads: async () => readRepo as never,
       access: access as never,
@@ -52,18 +52,18 @@ describe("conversation adoptable candidates", () => {
       commands: {} as never,
       createSession: async () => ({ status: 400, body: {} }) as never,
       presets: {
-        resolveStaticForNode: () => ({ id: "claude-opus", default_effort: null }) as never,
+        resolveStaticForNode: () => ({ id: "claude-sigma", default_effort: null }) as never,
         requireAvailable: () => {},
       } as never,
       profiles: {
         listAgentProfiles: async (nodeId: string) =>
-          nodeId === "eiaserinnys" ? { "seosoyoung-pas": { name: "서소영" } } : undefined,
+          nodeId === "node-m" ? { "agent-s-pas": { name: "새마음" } } : undefined,
       },
     });
     const conversationCatalog = new ConversationCatalog({
-      defaultNodeId: "eiaserinnys",
+      defaultNodeId: "node-m",
       modelCatalog: { snapshot: () => ({ persistent_defaults: { model_preset: "missing", fallback_models: [] } }) } as never,
-      listNodes: () => [{ nodeId: "eiaserinnys", connected: true }, { nodeId: "node-b", connected: true }],
+      listNodes: () => [{ nodeId: "node-m", connected: true }, { nodeId: "node-b", connected: true }],
       listKnownForNode: (nodeId: string) => nodeId === "node-b"
         ? [{ id: "preset-a", label: "Preset A", backend: "claude", available: true, reason: null,
             reason_label: null, resets_at: null, usage_warning: false, weekly_headroom: null }]

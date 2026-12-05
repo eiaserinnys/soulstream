@@ -6,9 +6,9 @@ import {
   type EventIngressSql,
 } from "../../src/node/event_ingress_repository.js";
 import type { EventAppendBatch } from "../../src/node/event_ingress_types.js";
-import { repositoryModelCatalog } from "../helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "../helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const STREAM_ID = "018f47b7-c6de-7d64-9c8d-0b62cbbb2e10";
 
 const USAGE_PAYLOAD = {
@@ -19,7 +19,7 @@ const USAGE_PAYLOAD = {
     backend: "codex",
     provider: "codex",
     preset_id: null,
-    requested_model: "gpt-6-luna",
+    requested_model: "gpt-model-o2",
     provider_attribution: "configured_alias",
   },
   usage: {

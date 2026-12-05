@@ -6,14 +6,14 @@ export const representativeProviderEvents = {
     createdAt: "2026-10-19T00:00:00.000Z",
     payload: {
       type: "complete",
-      model: "claude-opus-5-5",
+      model: "claude-model-a",
       output_command_id: "claude-command",
       usage_snapshot: {
         schema_version: 1,
         backend: "claude",
         provider: "claude",
         preset_id: null,
-        requested_model: "claude-opus-5-5",
+        requested_model: "claude-model-a",
         provider_attribution: "configured_alias",
       },
       usage: {
@@ -33,14 +33,14 @@ export const representativeProviderEvents = {
     createdAt: "2026-10-19T00:00:01.000Z",
     payload: {
       type: "complete",
-      model: "gpt-6-luna",
+      model: "gpt-model-o2",
       output_command_id: "codex-command",
       usage_snapshot: {
         schema_version: 1,
         backend: "codex",
         provider: "codex",
         preset_id: null,
-        requested_model: "gpt-6-luna",
+        requested_model: "gpt-model-o2",
         provider_attribution: "configured_alias",
       },
       usage: {
@@ -58,14 +58,14 @@ export const representativeProviderEvents = {
     createdAt: "2026-10-19T00:00:02.000Z",
     payload: {
       type: "complete",
-      model: "gemini-4-argon",
+      model: "antigravity-model-d",
       output_command_id: "antigravity-command",
       usage_snapshot: {
         schema_version: 1,
         backend: "antigravity",
         provider: "antigravity",
         preset_id: null,
-        requested_model: "gemini-4-argon",
+        requested_model: "antigravity-model-d",
         provider_attribution: "configured_alias",
       },
       usage: {
@@ -148,14 +148,14 @@ export const representativeProviderEvents = {
     createdAt: "2026-10-19T00:00:05.000Z",
     payload: {
       type: "complete",
-      model: "kimi-for-coding",
+      model: "kimi-model-v",
       output_command_id: "kimi-command",
       usage_snapshot: {
         schema_version: 1,
         backend: "claude",
         provider: "kimi",
         preset_id: null,
-        requested_model: "kimi-for-coding",
+        requested_model: "kimi-model-v",
         provider_attribution: "configured_alias",
       },
       usage: {
@@ -176,32 +176,32 @@ const noWriteCacheVectors: Array<{
   expected: Record<string, unknown>;
 }> = [
   {
-    name: "codex parent cache without write", provider: "codex", model: "gpt-6-luna",
+    name: "codex parent cache without write", provider: "codex", model: "gpt-model-o2",
     usage: { input_tokens: 100, cached_input_tokens: 25, output_tokens: 30 },
-    expected: { cache_write: 0, input_total: 100, cache_read: 25, pricing_complete: true, priced_tokens: 130, unpriced_tokens: 0, known_cost_usd: 0.00002275 },
+    expected: { cache_write: 0, input_total: 100, cache_read: 25, pricing_complete: true, priced_tokens: 130, unpriced_tokens: 0, known_cost_usd: 0.0001475 },
   },
   {
-    name: "codex provider without cache fields", provider: "codex", model: "gpt-6-luna",
+    name: "codex provider without cache fields", provider: "codex", model: "gpt-model-o2",
     usage: { input_tokens: 100, output_tokens: 30 },
     expected: { cache_write: 0, cache_read: null, pricing_complete: false },
   },
   {
-    name: "antigravity provider without parent cache marker", provider: "antigravity", model: "gemini-4-argon",
+    name: "antigravity provider without parent cache marker", provider: "antigravity", model: "antigravity-model-d",
     usage: { input_total: 100, cache_read_input_tokens: 25, output_tokens: 30 },
     expected: { cache_write: 0, input_total: 100, pricing_complete: true, priced_tokens: 130, unpriced_tokens: 0 },
   },
   {
-    name: "deepseek provider without parent cache marker", provider: "deepseek", model: "deepseek-flash",
+    name: "deepseek provider without parent cache marker", provider: "deepseek", model: "deepseek-model-e",
     usage: { input_total: 100, cache_read_input_tokens: 25, output_tokens: 30 },
     expected: { cache_write: 0, input_total: 100, pricing_complete: true, priced_tokens: 130, unpriced_tokens: 0 },
   },
   {
-    name: "claude missing native write", provider: "claude", model: "claude-opus-5-5",
+    name: "claude missing native write", provider: "claude", model: "claude-model-a",
     usage: { input_tokens: 100, cache_read_input_tokens: 25, output_tokens: 30 },
     expected: { cache_write: null, pricing_complete: false },
   },
   {
-    name: "kimi missing native write", provider: "kimi", model: "kimi-for-coding",
+    name: "kimi missing native write", provider: "kimi", model: "kimi-model-v",
     usage: { input_tokens: 100, cache_read_input_tokens: 25, output_tokens: 30 },
     expected: { cache_write: null, pricing_complete: false },
   },
@@ -216,12 +216,12 @@ const noWriteCacheVectors: Array<{
     expected: { cache_write: 0, input_total: 100, cache_read: 25, pricing_complete: false },
   },
   {
-    name: "explicit write amount", provider: "codex", model: "gpt-6-luna",
+    name: "explicit write amount", provider: "codex", model: "gpt-model-o2",
     usage: { input_tokens: 100, cached_input_tokens: 25, cache_write_input_tokens: 5, output_tokens: 30 },
     expected: { cache_write: 5, pricing_complete: false },
   },
   {
-    name: "explicit unknown native creation", provider: "codex", model: "gpt-6-luna",
+    name: "explicit unknown native creation", provider: "codex", model: "gpt-model-o2",
     usage: { input_tokens: 100, cached_input_tokens: 25, cacheCreationInputTokens: null, output_tokens: 30 },
     expected: { cache_write: null, pricing_complete: false, quality: ["normalization_error"] },
   },
@@ -247,11 +247,11 @@ export const noWriteCacheCases = noWriteCacheVectors.map(({ name, provider, mode
 }));
 
 const claudeCacheTtlVectors = [
-  { name: "one hour", creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 100 }, cost: 0.000944, unpriced: 0 },
-  { name: "five minutes", creation: { ephemeral_5m_input_tokens: 100, ephemeral_1h_input_tokens: 0 }, cost: 0.000644, unpriced: 0 },
-  { name: "both TTLs", creation: { ephemeral_5m_input_tokens: 40, ephemeral_1h_input_tokens: 60 }, cost: 0.000824, unpriced: 0 },
-  { name: "unmatched remainder", creation: { ephemeral_5m_input_tokens: 20, ephemeral_1h_input_tokens: 30 }, cost: 0.000484, unpriced: 50 },
-  { name: "no object", creation: undefined, cost: 0.000144, unpriced: 100 },
+  { name: "one hour", creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 100 }, cost: 0.000465, unpriced: 0 },
+  { name: "five minutes", creation: { ephemeral_5m_input_tokens: 100, ephemeral_1h_input_tokens: 0 }, cost: 0.000365, unpriced: 0 },
+  { name: "both TTLs", creation: { ephemeral_5m_input_tokens: 40, ephemeral_1h_input_tokens: 60 }, cost: 0.000425, unpriced: 0 },
+  { name: "unmatched remainder", creation: { ephemeral_5m_input_tokens: 20, ephemeral_1h_input_tokens: 30 }, cost: 0.000245, unpriced: 50 },
+  { name: "no object", creation: undefined, cost: 0.000065, unpriced: 100 },
 ];
 
 const claudeTtlBaseUsage = {
@@ -264,29 +264,29 @@ export const claudeCacheTtlCases = claudeCacheTtlVectors.map(({ name, creation, 
     ...representativeProviderEvents.claude,
     payload: {
       type: "complete",
-      model: "claude-opus-5-5",
+      model: "claude-model-a",
       output_command_id: "claude-ttl-command",
       usage_snapshot: representativeProviderEvents.claude.payload.usage_snapshot,
       usage: { ...claudeTtlBaseUsage, ...(creation === undefined ? {} : { cache_creation: creation }) },
-      model_usage: { "claude-opus-5-5": claudeTtlBaseUsage },
+      model_usage: { "claude-model-a": claudeTtlBaseUsage },
     },
   },
   expected: [
     {
       representation: "aggregate", cache_write: 100, known_cost_usd: cost,
       pricing_complete: unpriced === 0, priced_tokens: 135 - unpriced, unpriced_tokens: unpriced,
-      raw_numeric: { usage: claudeTtlBaseUsage, model_usage: { "claude-opus-5-5": claudeTtlBaseUsage } },
+      raw_numeric: { usage: claudeTtlBaseUsage, model_usage: { "claude-model-a": claudeTtlBaseUsage } },
     },
     {
-      representation: "model_breakdown", cache_write: 100, known_cost_usd: 0.000144,
+      representation: "model_breakdown", cache_write: 100, known_cost_usd: 0.000065,
       pricing_complete: false, priced_tokens: 35, unpriced_tokens: 100,
-      raw_numeric: { usage: claudeTtlBaseUsage, model_usage: { "claude-opus-5-5": claudeTtlBaseUsage } },
+      raw_numeric: { usage: claudeTtlBaseUsage, model_usage: { "claude-model-a": claudeTtlBaseUsage } },
     },
   ],
 }));
 
 const modelBreakdown = {
-  "claude-opus-5-5": {
+  "claude-model-a": {
     inputTokens: 4,
     outputTokens: 10,
     cacheReadInputTokens: 20,
@@ -310,14 +310,14 @@ export const claudeModelBreakdownEvents = [
     createdAt: "2026-10-19T00:01:00.000Z",
     payload: {
       type: "complete",
-      model: "claude-opus-5-5",
+      model: "claude-model-a",
       output_command_id: "model-map-command",
       usage_snapshot: {
         schema_version: 1,
         backend: "claude",
         provider: "claude",
         preset_id: null,
-        requested_model: "claude-opus-5-5",
+        requested_model: "claude-model-a",
         provider_attribution: "configured_alias",
       },
       usage: {
@@ -336,14 +336,14 @@ export const claudeModelBreakdownEvents = [
     createdAt: "2026-10-19T00:01:00.000Z",
     payload: {
       type: "complete",
-      model: "claude-opus-5-5",
+      model: "claude-model-a",
       output_command_id: "model-map-command",
       usage_snapshot: {
         schema_version: 1,
         backend: "claude",
         provider: "claude",
         preset_id: null,
-        requested_model: "claude-opus-5-5",
+        requested_model: "claude-model-a",
         provider_attribution: "configured_alias",
       },
       usage: {
@@ -364,14 +364,14 @@ export const unverifiedClaudeModelBreakdownEvent = {
   createdAt: "2026-10-19T00:01:01.000Z",
   payload: {
     type: "complete",
-    model: "claude-opus-5-5",
+    model: "claude-model-a",
     output_command_id: "unverified-model-map-command",
     usage_snapshot: {
       schema_version: 1,
       backend: "claude",
       provider: "claude",
       preset_id: null,
-      requested_model: "claude-opus-5-5",
+      requested_model: "claude-model-a",
       provider_attribution: "configured_alias",
     },
     usage: {
@@ -381,7 +381,7 @@ export const unverifiedClaudeModelBreakdownEvent = {
       output_tokens: 10,
     },
     model_usage: {
-      "claude-opus-5-5": {
+      "claude-model-a": {
         inputTokens: 3,
         outputTokens: 10,
         cacheReadInputTokens: 20,
@@ -420,18 +420,18 @@ export const expectedCanonicalInputMaterialFacts = [
 ] as const;
 
 export const canonicalOwnershipEvents = [
-  { sessionId: "owners", eventId: 10, eventType: "result", createdAt: "2026-10-19T00:02:00Z", payload: { type: "result", success: true, output_command_id: "complete-wins", usage: { input_tokens: 99, output_tokens: 9 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-6-luna", provider_attribution: "configured_alias" } } },
-  { sessionId: "owners", eventId: 11, eventType: "complete", createdAt: "2026-10-19T00:02:01Z", payload: { type: "complete", output_command_id: "complete-wins", usage: { input_tokens: 10, output_tokens: 1 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-6-luna", provider_attribution: "configured_alias" } } },
-  { sessionId: "owners", eventId: 20, eventType: "result", createdAt: "2026-10-19T00:02:02Z", payload: { type: "result", success: false, output_command_id: "error-wins", usage: { input_tokens: 90, output_tokens: 9 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-6-luna", provider_attribution: "configured_alias" } } },
-  { sessionId: "owners", eventId: 21, eventType: "error", createdAt: "2026-10-19T00:02:03Z", payload: { type: "error", fatal: true, output_command_id: "error-wins", usage: { input_tokens: 15, output_tokens: 2 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-6-luna", provider_attribution: "configured_alias" } } },
-  { sessionId: "owners", eventId: 22, eventType: "error", createdAt: "2026-10-19T00:02:03Z", payload: { type: "error", fatal: true, output_command_id: "error-wins", usage: { input_tokens: 1, output_tokens: 1 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-6-luna", provider_attribution: "configured_alias" } } },
-  { sessionId: "owners", eventId: 30, eventType: "usage_observation", createdAt: "2026-10-19T00:02:04Z", payload: { type: "usage_observation", outcome: "interrupted", source: "opencode_step_finish", output_command_id: "terminal-wins", accounting_key: "terminal-wins", usage: { input_tokens: 12, cached_input_tokens: 0, cache_write_input_tokens: 0, output_tokens: 3, reasoning_output_tokens: 0 }, usage_snapshot: { schema_version: 1, backend: "opencode", provider: "deepseek", preset_id: null, requested_model: "deepseek-flash", provider_attribution: "configured_alias" } } },
-  { sessionId: "owners", eventId: 31, eventType: "complete", createdAt: "2026-10-19T00:02:05Z", payload: { type: "complete", output_command_id: "terminal-wins", usage: { input_tokens: 20, cached_input_tokens: 0, output_tokens: 4, reasoning_output_tokens: 0 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-6-luna", provider_attribution: "configured_alias" } } },
-  { sessionId: "owners", eventId: 40, eventType: "error", createdAt: "2026-10-19T00:02:06Z", payload: { type: "error", fatal: true, output_command_id: "missing-complete-wins", usage: { input_tokens: 8, output_tokens: 1 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-6-luna", provider_attribution: "configured_alias" } } },
-  { sessionId: "owners", eventId: 41, eventType: "complete", createdAt: "2026-10-19T00:02:07Z", payload: { type: "complete", output_command_id: "missing-complete-wins", usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-6-luna", provider_attribution: "configured_alias" } } },
-  { sessionId: "owners", eventId: 50, eventType: "complete", createdAt: "2026-10-19T00:02:08Z", payload: { type: "complete", output_command_id: "same-token-a", input_id: "same-input", usage: { input_tokens: 10, output_tokens: 2 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-6-luna", provider_attribution: "configured_alias" } } },
-  { sessionId: "owners", eventId: 51, eventType: "complete", createdAt: "2026-10-19T00:02:09Z", payload: { type: "complete", output_command_id: "same-token-b", input_id: "same-input", usage: { input_tokens: 10, output_tokens: 2 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-6-luna", provider_attribution: "configured_alias" } } },
-  { sessionId: "owners", eventId: 60, eventType: "result", createdAt: "2026-10-19T00:02:10Z", payload: { type: "result", success: true, output_command_id: "pending-result", usage: { input_tokens: 500, output_tokens: 50 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-6-luna", provider_attribution: "configured_alias" } } },
+  { sessionId: "owners", eventId: 10, eventType: "result", createdAt: "2026-10-19T00:02:00Z", payload: { type: "result", success: true, output_command_id: "complete-wins", usage: { input_tokens: 99, output_tokens: 9 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-model-o2", provider_attribution: "configured_alias" } } },
+  { sessionId: "owners", eventId: 11, eventType: "complete", createdAt: "2026-10-19T00:02:01Z", payload: { type: "complete", output_command_id: "complete-wins", usage: { input_tokens: 10, output_tokens: 1 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-model-o2", provider_attribution: "configured_alias" } } },
+  { sessionId: "owners", eventId: 20, eventType: "result", createdAt: "2026-10-19T00:02:02Z", payload: { type: "result", success: false, output_command_id: "error-wins", usage: { input_tokens: 90, output_tokens: 9 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-model-o2", provider_attribution: "configured_alias" } } },
+  { sessionId: "owners", eventId: 21, eventType: "error", createdAt: "2026-10-19T00:02:03Z", payload: { type: "error", fatal: true, output_command_id: "error-wins", usage: { input_tokens: 15, output_tokens: 2 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-model-o2", provider_attribution: "configured_alias" } } },
+  { sessionId: "owners", eventId: 22, eventType: "error", createdAt: "2026-10-19T00:02:03Z", payload: { type: "error", fatal: true, output_command_id: "error-wins", usage: { input_tokens: 1, output_tokens: 1 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-model-o2", provider_attribution: "configured_alias" } } },
+  { sessionId: "owners", eventId: 30, eventType: "usage_observation", createdAt: "2026-10-19T00:02:04Z", payload: { type: "usage_observation", outcome: "interrupted", source: "opencode_step_finish", output_command_id: "terminal-wins", accounting_key: "terminal-wins", usage: { input_tokens: 12, cached_input_tokens: 0, cache_write_input_tokens: 0, output_tokens: 3, reasoning_output_tokens: 0 }, usage_snapshot: { schema_version: 1, backend: "opencode", provider: "deepseek", preset_id: null, requested_model: "deepseek-model-e", provider_attribution: "configured_alias" } } },
+  { sessionId: "owners", eventId: 31, eventType: "complete", createdAt: "2026-10-19T00:02:05Z", payload: { type: "complete", output_command_id: "terminal-wins", usage: { input_tokens: 20, cached_input_tokens: 0, output_tokens: 4, reasoning_output_tokens: 0 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-model-o2", provider_attribution: "configured_alias" } } },
+  { sessionId: "owners", eventId: 40, eventType: "error", createdAt: "2026-10-19T00:02:06Z", payload: { type: "error", fatal: true, output_command_id: "missing-complete-wins", usage: { input_tokens: 8, output_tokens: 1 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-model-o2", provider_attribution: "configured_alias" } } },
+  { sessionId: "owners", eventId: 41, eventType: "complete", createdAt: "2026-10-19T00:02:07Z", payload: { type: "complete", output_command_id: "missing-complete-wins", usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-model-o2", provider_attribution: "configured_alias" } } },
+  { sessionId: "owners", eventId: 50, eventType: "complete", createdAt: "2026-10-19T00:02:08Z", payload: { type: "complete", output_command_id: "same-token-a", input_id: "same-input", usage: { input_tokens: 10, output_tokens: 2 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-model-o2", provider_attribution: "configured_alias" } } },
+  { sessionId: "owners", eventId: 51, eventType: "complete", createdAt: "2026-10-19T00:02:09Z", payload: { type: "complete", output_command_id: "same-token-b", input_id: "same-input", usage: { input_tokens: 10, output_tokens: 2 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-model-o2", provider_attribution: "configured_alias" } } },
+  { sessionId: "owners", eventId: 60, eventType: "result", createdAt: "2026-10-19T00:02:10Z", payload: { type: "result", success: true, output_command_id: "pending-result", usage: { input_tokens: 500, output_tokens: 50 }, usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-model-o2", provider_attribution: "configured_alias" } } },
 ] as const;
 
 export const expectedCanonicalOwners = {

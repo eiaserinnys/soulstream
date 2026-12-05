@@ -18,10 +18,10 @@ import type {
   EventAppendBatch,
   EventIngressEnvelope,
 } from "../src/node/event_ingress_types.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
 const STREAM_ID = "018f47b7-c6de-7d64-9c8d-0b62cbbb2e10";
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const GATE_ROW = {
   node_id: null,
   status: "running",

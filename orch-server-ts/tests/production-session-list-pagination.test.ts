@@ -7,9 +7,9 @@ import {
   type LiveDbSqlResolver,
   type LivePostgresSql,
 } from "../src/index.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 type SqlCall = {
   text: string;
@@ -363,7 +363,7 @@ function sessionRow(
     folder_id: folderId,
     last_event_id: 1,
     last_read_event_id: 0,
-    agent_id: "seosoyoung",
+    agent_id: "agent-s",
   };
 }
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 import { summarySettingsReader } from "./helpers/summary_settings.js";
 import { parsePersistentInstructionsApplyPayload } from
   "@soulstream/wire-schema/persistent-session-instructions";
@@ -147,7 +147,7 @@ describe("live turn summary pipeline sweeps", () => {
         typesafe_api_key: undefined,
       } as never,
       configPath: "unused-turn-summary.yaml",
-      modelCatalog: repositoryModelCatalog(),
+      modelCatalog: sampleModelCatalogStore(),
       summarySettings: summarySettingsReader(),
       sqlResolver: {} as never,
       registry: { isAntigravityEnabled: () => true } as never,
@@ -169,7 +169,7 @@ describe("live turn summary pipeline sweeps", () => {
 });
 
 describe("live persistent instruction extractor wiring", () => {
-  it("uses the existing Typesafe key and Codex generator with Sol limits", async () => {
+  it("uses the existing Typesafe key and Codex generator with Quebec limits", async () => {
     const fetchImpl = vi.fn(async (
       _url: string | URL | Request,
       _init?: RequestInit,
@@ -179,7 +179,7 @@ describe("live persistent instruction extractor wiring", () => {
     vi.stubGlobal("fetch", fetchImpl);
     liveFactoryMocks.generate.mockResolvedValue({
       content: JSON.stringify({ standing_instructions: [] }),
-      model: "gpt-6.1-sol",
+      model: "gpt-model-q",
       latencyMs: 1,
       attempts: 1,
     });
@@ -190,7 +190,7 @@ describe("live persistent instruction extractor wiring", () => {
         typesafe_api_key: "test-typesafe-key",
       } as never,
       configPath: "unused-turn-summary.yaml",
-      modelCatalog: repositoryModelCatalog(),
+      modelCatalog: sampleModelCatalogStore(),
       summarySettings: summarySettingsReader(),
       sqlResolver: {} as never,
       registry: { isAntigravityEnabled: () => true } as never,
@@ -228,8 +228,8 @@ describe("live persistent instruction extractor wiring", () => {
       catchUpWindowHours: 72,
       catchUpMaxJobsPerRound: 100,
       provider: "codex",
-      model: "gpt-5.6-luna",
-      turnStages: [{ backend: "codex", model: "gpt-6.2-sol" }],
+      model: "gpt-model-o",
+      turnStages: [{ backend: "codex", model: "gpt-model-q2" }],
       sessionStages: [],
       reasoningEffort: "high",
       instructionExtractionReasoningEffort: "high",
@@ -247,7 +247,7 @@ describe("live persistent instruction extractor wiring", () => {
     });
     expect(liveFactoryMocks.generate).toHaveBeenCalledTimes(1);
     expect(liveFactoryMocks.generate.mock.calls[0]?.[1]).toMatchObject({
-      model: "gpt-6.2-sol",
+      model: "gpt-model-q2",
       reasoningEffort: "high",
       timeoutMs: 1_234,
       codexConcurrencyLimit: 3,
@@ -281,15 +281,15 @@ describe("live model chain wiring", () => {
     catchUpWindowHours: 72,
     catchUpMaxJobsPerRound: 100,
     provider: "codex",
-    model: "gpt-5.6-luna",
+    model: "gpt-model-o",
     turnStages: [
-      { backend: "claude", model: "sonnet" },
-      { backend: "antigravity", model: "gemini-4-hydrogen" },
-      { backend: "codex", model: "gpt-5.6-luna" },
+      { backend: "claude", model: "model-tango" },
+      { backend: "antigravity", model: "gemini-4-november" },
+      { backend: "codex", model: "gpt-model-o" },
     ],
     sessionStages: [
-      { backend: "claude", model: "sonnet" },
-      { backend: "codex", model: "gpt-5.6-terra" },
+      { backend: "claude", model: "model-tango" },
+      { backend: "codex", model: "gpt-model-r" },
     ],
     reasoningEffort: "high",
     instructionExtractionReasoningEffort: "xhigh",
@@ -311,7 +311,7 @@ describe("live model chain wiring", () => {
     createLiveTurnSummaryPipeline({
       config: { codex_cli_path: "codex", typesafe_api_key: "test-typesafe-key" } as never,
       configPath: "unused-turn-summary.yaml",
-      modelCatalog: repositoryModelCatalog(),
+      modelCatalog: sampleModelCatalogStore(),
       summarySettings: summarySettingsReader(),
       sqlResolver: {} as never,
       registry: { isAntigravityEnabled: () => true } as never,
@@ -348,7 +348,7 @@ describe("live model chain wiring", () => {
 
     expect(claudeGenerate).toHaveBeenCalledTimes(1);
     expect(claudeGenerate.mock.calls[0]![0]).toMatchObject({
-      model: "sonnet",
+      model: "model-tango",
       reasoningEffort: "xhigh",
       timeoutMs: 1_234,
       concurrencyLimit: 3,
@@ -361,18 +361,18 @@ describe("live model chain wiring", () => {
   it("folds stories on claude then codex without ever calling antigravity", async () => {
     const claudeGenerate = vi.fn(async () => { throw limit("CLAUDE_USAGE_LIMIT"); });
     const agyGenerate = vi.fn();
-    liveFactoryMocks.generate.mockResolvedValue(result("gpt-5.6-terra", "접기"));
+    liveFactoryMocks.generate.mockResolvedValue(result("gpt-model-r", "접기"));
     const { story } = wire(claudeGenerate, agyGenerate);
 
     const folded = await story.generator.generate(
       "접기", stageConfig, { maxAttempts: 1 },
     );
 
-    expect(folded).toMatchObject({ model: "gpt-5.6-terra" });
+    expect(folded).toMatchObject({ model: "gpt-model-r" });
     expect(claudeGenerate).toHaveBeenCalledTimes(1);
     expect(agyGenerate).not.toHaveBeenCalled();
     expect(liveFactoryMocks.generate).toHaveBeenCalledTimes(1);
-    expect(liveFactoryMocks.generate.mock.calls[0]![1]).toMatchObject({ model: "gpt-5.6-terra" });
+    expect(liveFactoryMocks.generate.mock.calls[0]![1]).toMatchObject({ model: "gpt-model-r" });
   });
 
   it("sends summaries to antigravity when claude is out of quota", async () => {
@@ -382,7 +382,7 @@ describe("live model chain wiring", () => {
 
     await expect(dependencies.summarizer.summarize(
       { userText: "u", assistantText: "a", previousSummaries: [] }, stageConfig,
-    )).resolves.toMatchObject({ model: "gemini-4-hydrogen" });
+    )).resolves.toMatchObject({ model: "gemini-4-november" });
     expect(liveFactoryMocks.generate).not.toHaveBeenCalled();
   });
 });

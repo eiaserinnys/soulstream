@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { ModelCatalogSchema } from "@soulstream/model-catalog";
-import { repositoryModelCatalog, syntheticModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore, syntheticModelCatalog } from "./helpers/model_catalog.js";
 import { summarySettingsReader } from "./helpers/summary_settings.js";
 import { parsePersistentInstructionsApplyPayload, type PersistentInstructionsApplyPayload } from "@soulstream/wire-schema/persistent-session-instructions";
 
@@ -20,7 +20,7 @@ import type { TurnSummarizer } from "../src/turn-summary/turn_summarizer.js";
 import type { TurnSummaryStartEvidence } from
   "../src/turn-summary/turn_summary_completion_evidence.js";
 
-const modelCatalog = repositoryModelCatalog();
+const modelCatalog = sampleModelCatalogStore();
 
 const CONFIG: TurnSummaryConfig = {
   turnEnabled: true,
@@ -42,7 +42,7 @@ const CONFIG: TurnSummaryConfig = {
   catchUpWindowHours: 72,
   catchUpMaxJobsPerRound: 100,
   provider: "codex",
-  model: "gpt-5.6-terra",
+  model: "gpt-model-r",
   turnStages: [],
   sessionStages: [],
   reasoningEffort: "high",
@@ -281,14 +281,14 @@ describe("TurnSummaryPipeline", () => {
   it.each([false, true])("summarizes a PAS with turn summaries enabled=%s", async (enabled) => {
     const repository = fakeRepository();
     repository.loadTurn.mockResolvedValue({
-      sessionId: "session-a", folderId: "allowed-folder", modelPreset: "claude-opus",
+      sessionId: "session-a", folderId: "allowed-folder", modelPreset: "claude-sigma",
       metadata: [{ type: "persistent_session", value: { enabled: true } }],
       turnStartEventId: 10, finalResponseEventId: 19, userText: "요청", assistantText: "응답",
       startEvidence: { kind: "user_message", evidenceState: "complete" },
       speaker: { kind: "user", displayName: "사용자", source: "browser", userId: "user" },
     });
     const config = { ...CONFIG, turnEnabled: enabled, sessionEnabled: enabled };
-    const summarize = vi.fn().mockResolvedValue({ content: "인계 요약", model: "sonnet", latencyMs: 1, attempts: 1 });
+    const summarize = vi.fn().mockResolvedValue({ content: "인계 요약", model: "model-tango", latencyMs: 1, attempts: 1 });
     const extract = vi.fn().mockResolvedValue([]);
     const foldIfNeeded = vi.fn();
     const pipeline = new TurnSummaryPipeline({ repository, configService: { read: () => config },
@@ -297,7 +297,7 @@ describe("TurnSummaryPipeline", () => {
     expect(await pipeline.enqueue({ nodeId: "node-a", sessionId: "session-a", completeEventId: 20 })).toEqual({ status: "stored" });
     const sent = summarize.mock.calls[0]![1];
     if (enabled) expect(sent).toBe(config);
-    else expect(sent).toMatchObject({ turnEnabled: true, sessionEnabled: true, turnStages: [{ backend: "claude", model: "sonnet" }] });
+    else expect(sent).toMatchObject({ turnEnabled: true, sessionEnabled: true, turnStages: [{ backend: "claude", model: "model-tango" }] });
     expect(repository.appendSummary).toHaveBeenCalledWith("session-a", expect.objectContaining({ content: "인계 요약" }), expect.any(String));
     expect(extract).toHaveBeenCalledWith(expect.anything(), sent);
     if (enabled) expect(foldIfNeeded).toHaveBeenCalledWith("session-a");
@@ -306,7 +306,7 @@ describe("TurnSummaryPipeline", () => {
 
   it("uses the original turn settings and enables folding for a PAS when only session summaries are off", async () => {
     const repository = fakeRepository();
-    repository.loadTurn.mockResolvedValue({ sessionId: "session-a", folderId: "allowed-folder", modelPreset: "claude-opus",
+    repository.loadTurn.mockResolvedValue({ sessionId: "session-a", folderId: "allowed-folder", modelPreset: "claude-sigma",
       metadata: [{ type: "persistent_session", value: { enabled: true } }], turnStartEventId: 10, finalResponseEventId: 19,
       userText: "요청", assistantText: "응답", startEvidence: { kind: "user_message", evidenceState: "complete" } });
     const config = { ...CONFIG, sessionEnabled: false };
@@ -316,7 +316,7 @@ describe("TurnSummaryPipeline", () => {
       summarizer: { summarize }, storyFolder: { foldIfNeeded }, eventHub: new RuntimeSessionEventHub(), logger: { info: vi.fn(), warn: vi.fn() } });
     expect(await pipeline.enqueue({ nodeId: "node-a", sessionId: "session-a", completeEventId: 20 })).toEqual({ status: "stored" });
     expect(summarize).toHaveBeenCalledWith(expect.anything(), config);
-    expect(foldIfNeeded).toHaveBeenCalledWith("session-a", expect.objectContaining({ sessionEnabled: true, sessionStages: [{ backend: "claude", model: "sonnet" }] }));
+    expect(foldIfNeeded).toHaveBeenCalledWith("session-a", expect.objectContaining({ sessionEnabled: true, sessionStages: [{ backend: "claude", model: "model-tango" }] }));
   });
 
   it("does no provider work for an ordinary session while the feature flag is off", async () => {
@@ -353,7 +353,7 @@ describe("TurnSummaryPipeline", () => {
       summarizer: {
         summarize: vi.fn().mockResolvedValue({
           content: "요약",
-          model: "gpt-5.6-luna",
+          model: "gpt-model-o",
           latencyMs: 70,
           attempts: 1,
         }),
@@ -416,7 +416,7 @@ describe("TurnSummaryPipeline", () => {
     const summarizer: TurnSummarizer = {
       summarize: vi.fn().mockResolvedValue({
         content: "요약",
-        model: "gpt-5.6-luna",
+        model: "gpt-model-o",
         latencyMs: 70,
         attempts: 1,
         spawnDurationMs: 60,
@@ -448,7 +448,7 @@ describe("TurnSummaryPipeline", () => {
       configService: {
         read: () => ({
           ...CONFIG,
-          model: "gpt-5.6-luna",
+          model: "gpt-model-o",
         }),
       },
       summarizer,
@@ -469,7 +469,7 @@ describe("TurnSummaryPipeline", () => {
       "session-a",
       expect.objectContaining({
         type: "turn_summary",
-        model: "gpt-5.6-luna",
+        model: "gpt-model-o",
         turn_start_event_id: 10,
         final_response_event_id: 19,
         parent_event_id: 19,
@@ -481,13 +481,13 @@ describe("TurnSummaryPipeline", () => {
       expect.objectContaining({
         speaker: {
           kind: "user",
-          displayName: "Jubok Kim",
+          displayName: "Jane Doe",
           source: "browser",
-          userId: "eiaserinnys@gmail.com",
+          userId: "operator@example.com",
         },
       }),
       expect.objectContaining({
-        model: "gpt-5.6-luna",
+        model: "gpt-model-o",
       }),
     );
     expect(seen).toEqual([
@@ -565,11 +565,11 @@ describe("TurnSummaryPipeline", () => {
       userText: "위임 보고",
       assistantText: "작업 결과",
       startEvidence: { kind: "user_message", evidenceState: "complete" },
-      speaker: { kind: "agent", agentName: "로젤린" },
+      speaker: { kind: "agent", agentName: "라온빈" },
     });
     const summarize = vi.fn().mockResolvedValue({
       content: "위임 결과 요약",
-      model: "gpt-5.6-luna",
+      model: "gpt-model-o",
       latencyMs: 1,
       attempts: 1,
     });
@@ -642,7 +642,7 @@ describe("TurnSummaryPipeline", () => {
     repository.countTurnSummariesThrough.mockResolvedValue(5);
     const summarize = vi.fn().mockResolvedValue({
       content: "간결한 설명 선호를 확인했다.",
-      model: "gpt-5.6-luna",
+      model: "gpt-model-o",
       latencyMs: 1,
       attempts: 1,
     });
@@ -804,7 +804,7 @@ describe("TurnSummaryPipeline", () => {
       order.push("summarize");
       return {
         content: rawSummary,
-        model: "gpt-5.6-luna",
+        model: "gpt-model-o",
         latencyMs: 1,
         attempts: 1,
       };
@@ -900,7 +900,7 @@ describe("TurnSummaryPipeline", () => {
       summarizer: {
         summarize: vi.fn().mockResolvedValue({
           content: "일반 요약은 저장되어야 한다.",
-          model: "gpt-5.6-luna",
+          model: "gpt-model-o",
           latencyMs: 1,
           attempts: 1,
         }),
@@ -967,7 +967,7 @@ describe("TurnSummaryPipeline", () => {
       summarizer: {
         summarize: vi.fn().mockResolvedValue({
           content: "일반 요약은 저장되어야 한다.",
-          model: "gpt-5.6-luna",
+          model: "gpt-model-o",
           latencyMs: 1,
           attempts: 1,
         }),
@@ -1033,7 +1033,7 @@ describe("TurnSummaryPipeline", () => {
       summarizer: {
         summarize: vi.fn().mockResolvedValue({
           content: "일반 요약",
-          model: "gpt-5.6-luna",
+          model: "gpt-model-o",
           latencyMs: 1,
           attempts: 1,
         }),
@@ -1088,7 +1088,7 @@ describe("TurnSummaryPipeline", () => {
       summarizer: {
         summarize: vi.fn().mockResolvedValue({
           content: "선호를 기록했다.",
-          model: "gpt-5.6-luna",
+          model: "gpt-model-o",
           latencyMs: 1,
           attempts: 1,
         }),
@@ -1148,7 +1148,7 @@ describe("TurnSummaryPipeline", () => {
     });
     const summarize = vi.fn().mockImplementation(async ({ userText }) => ({
       content: `summary-${userText}`,
-      model: "gpt-5.6-terra",
+      model: "gpt-model-r",
       latencyMs: 1,
       attempts: 1,
     }));
@@ -1421,7 +1421,7 @@ describe("TurnSummaryPipeline", () => {
     const summarizer = {
       summarize: vi.fn().mockResolvedValue({
         content: "폐기할 요약",
-        model: "gpt-5.6-terra",
+        model: "gpt-model-r",
         latencyMs: 10,
         attempts: 1,
       }),
@@ -1458,7 +1458,7 @@ describe("TurnSummaryPipeline", () => {
     const summarize = vi.fn().mockImplementation(() =>
       new Promise((resolve) => blockers.push(() => resolve({
         content: "요약",
-        model: "gpt-5.6-terra",
+        model: "gpt-model-r",
         latencyMs: 1,
         attempts: 1,
       })))
@@ -1515,9 +1515,9 @@ function fakeRepository() {
         startEvidence: { kind: "user_message", evidenceState: "complete" },
         speaker: {
           kind: "user",
-          displayName: "Jubok Kim",
+          displayName: "Jane Doe",
           source: "browser",
-          userId: "eiaserinnys@gmail.com",
+          userId: "operator@example.com",
         },
       }),
     ),

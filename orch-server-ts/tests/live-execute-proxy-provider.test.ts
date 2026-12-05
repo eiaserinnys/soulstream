@@ -15,9 +15,9 @@ import {
   ModelPresetAvailabilityError,
   type ModelPresetAvailabilityService,
 } from "../src/model/model_preset_availability.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 describe("live execute proxy provider", () => {
   it("creates new execute sessions over the websocket command bridge and streams raw events", async () => {
@@ -314,8 +314,8 @@ describe("live execute proxy provider", () => {
 
   it("selects a Codex preset for a base Claude profile and forwards both explicit fields", async () => {
     const requireAvailable = vi.fn(() => ({
-      id: "codex-5.6-sol",
-      label: "Codex - 5.6 Sol",
+      id: "codex-5.6-quebec",
+      label: "Codex - 5.6 Quebec",
       backend: "codex" as const,
       available: true,
       reason: null,
@@ -341,8 +341,8 @@ describe("live execute proxy provider", () => {
       agents: [{ id: "base-agent", backend: "claude" }],
       supportedBackends: ["claude", "codex"],
       modelPresets: [{
-        id: "codex-5.6-sol",
-        label: "Codex - 5.6 Sol",
+        id: "codex-5.6-quebec",
+        label: "Codex - 5.6 Quebec",
         backend: "codex",
         available: true,
         usage_provider: "codex",
@@ -365,23 +365,23 @@ describe("live execute proxy provider", () => {
       prompt: "hello",
       profile: "base-agent",
       model: "literal-model-is-worker-fallback-only",
-      model_preset: "codex-5.6-sol",
+      model_preset: "codex-5.6-quebec",
       caller_info: { source: "execute-proxy" },
     });
 
-    expect(requireAvailable).toHaveBeenCalledWith("node-hybrid", "codex-5.6-sol");
+    expect(requireAvailable).toHaveBeenCalledWith("node-hybrid", "codex-5.6-quebec");
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({
       type: "create_session",
       profile: "base-agent",
       model: "literal-model-is-worker-fallback-only",
-      model_preset: "codex-5.6-sol",
+      model_preset: "codex-5.6-quebec",
     });
     await expect(resultBody(result)).resolves.toContain('"node_id":"node-hybrid"');
   });
 
   it("reselects the chosen fallback preset and sends its backend preset", async () => {
-    const chooseUsablePreset = vi.fn(() => "codex-6.1-sol");
+    const chooseUsablePreset = vi.fn(() => "codex-6.1-quebec");
     const requireAvailable = vi.fn();
     const harness = createHarness({
       modelPresetAvailability: { chooseUsablePreset, requireAvailable },
@@ -396,8 +396,8 @@ describe("live execute proxy provider", () => {
       supportedBackends: ["antigravity", "claude", "codex"],
       modelPresets: [
         { id: "gemini-4-argon", label: "Argon", backend: "antigravity", available: true, usage_provider: "antigravity" },
-        { id: "claude-opus", label: "Opus", backend: "claude", available: true, usage_provider: "claude" },
-        { id: "codex-6.1-sol", label: "Sol", backend: "codex", available: true, usage_provider: "codex" },
+        { id: "claude-sigma", label: "Opus", backend: "claude", available: true, usage_provider: "claude" },
+        { id: "codex-6.1-quebec", label: "Quebec", backend: "codex", available: true, usage_provider: "codex" },
       ],
     });
     const selectNodeForCreate = vi.spyOn(harness.router, "selectNodeForCreate");
@@ -418,35 +418,35 @@ describe("live execute proxy provider", () => {
     await harness.provider.executeNew({
       prompt: "hello",
       profile: "defaulted-agent",
-      model_preset_fallbacks: ["claude-opus", "codex-6.1-sol"],
+      model_preset_fallbacks: ["claude-sigma", "codex-6.1-quebec"],
       reasoningEffort: "high",
       caller_info: { source: "execute-proxy" },
     }, { log: { info: logInfo } } as never);
 
     expect(chooseUsablePreset).toHaveBeenCalledWith(
       "node-mixed",
-      ["gemini-4-argon", "claude-opus", "codex-6.1-sol"],
+      ["gemini-4-argon", "claude-sigma", "codex-6.1-quebec"],
     );
     expect(selectNodeForCreate).toHaveBeenCalledTimes(2);
     expect(selectNodeForCreate).toHaveBeenNthCalledWith(2, expect.objectContaining({
       nodeId: "node-mixed",
       profileId: "defaulted-agent",
-      modelPresetId: "codex-6.1-sol",
+      modelPresetId: "codex-6.1-quebec",
     }));
     expect(selectNodeForCreate.mock.results[1]?.value.backend).toBe("codex");
-    expect(requireAvailable).toHaveBeenCalledWith("node-mixed", "codex-6.1-sol");
+    expect(requireAvailable).toHaveBeenCalledWith("node-mixed", "codex-6.1-quebec");
     expect(sent[0]).toMatchObject({
       type: "create_session",
       profile: "defaulted-agent",
-      model_preset: "codex-6.1-sol",
+      model_preset: "codex-6.1-quebec",
       initial_model_preset: "gemini-4-argon",
-      model_preset_fallbacks: ["claude-opus", "codex-6.1-sol"],
+      model_preset_fallbacks: ["claude-sigma", "codex-6.1-quebec"],
     });
     expect(sent[0]).not.toHaveProperty("reasoningEffort");
     expect(logInfo).toHaveBeenCalledWith(expect.objectContaining({
       nodeId: "node-mixed",
       firstPresetId: "gemini-4-argon",
-      chosenPresetId: "codex-6.1-sol",
+      chosenPresetId: "codex-6.1-quebec",
       skippedReason: expect.any(String),
     }), "Execute model preset fallback selected");
   });
@@ -467,7 +467,7 @@ describe("live execute proxy provider", () => {
       supportedBackends: ["antigravity", "claude"],
       modelPresets: [
         { id: "gemini-4-argon", label: "Argon", backend: "antigravity", available: true, usage_provider: "antigravity" },
-        { id: "claude-opus", label: "Opus", backend: "claude", available: true, usage_provider: "claude" },
+        { id: "claude-sigma", label: "Opus", backend: "claude", available: true, usage_provider: "claude" },
       ],
     });
     const sent = harness.attachTransport("node-mixed", connectionId, (message) => {
@@ -486,7 +486,7 @@ describe("live execute proxy provider", () => {
     await harness.provider.executeNew({
       prompt: "hello",
       profile: "defaulted-agent",
-      model_preset_fallbacks: ["claude-opus"],
+      model_preset_fallbacks: ["claude-sigma"],
       reasoningEffort: "high",
       caller_info: { source: "execute-proxy" },
     });
@@ -496,7 +496,7 @@ describe("live execute proxy provider", () => {
       type: "create_session",
       model_preset: "gemini-4-argon",
       initial_model_preset: "gemini-4-argon",
-      model_preset_fallbacks: ["claude-opus"],
+      model_preset_fallbacks: ["claude-sigma"],
       reasoningEffort: "high",
     });
   });
@@ -549,12 +549,12 @@ describe("live execute proxy provider", () => {
       agents: [{
         id: "defaulted-agent",
         backend: "claude",
-        default_preset: "codex-5.6-sol",
+        default_preset: "codex-5.6-quebec",
       }],
       supportedBackends: ["claude", "codex"],
       modelPresets: [{
-        id: "codex-5.6-sol",
-        label: "Codex - 5.6 Sol",
+        id: "codex-5.6-quebec",
+        label: "Codex - 5.6 Quebec",
         backend: "codex",
         available: true,
         usage_provider: "codex",
@@ -592,7 +592,7 @@ describe("live execute proxy provider", () => {
       const requireAvailable = vi.fn(() => {
         throw new ModelPresetAvailabilityError(
           "MODEL_PRESET_UNAVAILABLE",
-          "Model preset 'codex-5.6-sol' is unavailable on node node-hybrid: 미인증",
+          "Model preset 'codex-5.6-quebec' is unavailable on node node-hybrid: 미인증",
         );
       });
       const harness = createHarness({
@@ -603,12 +603,12 @@ describe("live execute proxy provider", () => {
         agents: [{
           id: "defaulted-agent",
           backend: "claude",
-          default_preset: "codex-5.6-sol",
+          default_preset: "codex-5.6-quebec",
         }],
         supportedBackends: ["claude", "codex"],
         modelPresets: [{
-          id: "codex-5.6-sol",
-          label: "Codex - 5.6 Sol",
+          id: "codex-5.6-quebec",
+          label: "Codex - 5.6 Quebec",
           backend: "codex",
           available: true,
           usage_provider: "codex",
@@ -630,7 +630,7 @@ describe("live execute proxy provider", () => {
           },
         },
       });
-      expect(requireAvailable).toHaveBeenCalledWith("node-hybrid", "codex-5.6-sol");
+      expect(requireAvailable).toHaveBeenCalledWith("node-hybrid", "codex-5.6-quebec");
       expect(sent).toEqual([]);
     },
   );
@@ -643,7 +643,7 @@ describe("live execute proxy provider", () => {
     const requireAvailable = vi.fn(() => {
       throw new ModelPresetAvailabilityError(
         "MODEL_PRESET_UNAVAILABLE",
-        `Model preset 'codex-5.6-sol' is unavailable on node node-hybrid: ${reason}`,
+        `Model preset 'codex-5.6-quebec' is unavailable on node node-hybrid: ${reason}`,
       );
     });
     const harness = createHarness({
@@ -654,8 +654,8 @@ describe("live execute proxy provider", () => {
       agents: [{ id: "base-agent", backend: "claude" }],
       supportedBackends: ["claude", "codex"],
       modelPresets: [{
-        id: "codex-5.6-sol",
-        label: "Codex - 5.6 Sol",
+        id: "codex-5.6-quebec",
+        label: "Codex - 5.6 Quebec",
         backend: "codex",
         available: true,
         usage_provider: "codex",
@@ -666,7 +666,7 @@ describe("live execute proxy provider", () => {
     await expect(harness.provider.executeNew({
       prompt: "hello",
       profile: "base-agent",
-      model_preset: "codex-5.6-sol",
+      model_preset: "codex-5.6-quebec",
       caller_info: { source: "execute-proxy" },
     })).rejects.toMatchObject({
       statusCode: 400,

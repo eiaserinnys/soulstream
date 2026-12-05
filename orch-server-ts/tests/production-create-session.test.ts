@@ -7,9 +7,9 @@ import {
   type LiveDbSqlResolver,
   type LivePostgresSql,
 } from "../src/index.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 type TestWebSocket = {
   send: (data: string) => void;
@@ -46,7 +46,7 @@ describe("production create-session route", () => {
           method: "POST",
           url: "/api/sessions",
           headers: harness.authHeaders,
-          payload: { prompt: "hello", profile: "roselin_codex", container },
+          payload: { prompt: "hello", profile: "agent-q_codex", container },
         });
         expect(response.statusCode).toBe(422);
         expect(response.json()).toMatchObject({ error: { code: "INVALID_REQUEST" } });
@@ -62,14 +62,14 @@ describe("production create-session route", () => {
     try {
       await connectNode(harness, {
         nodeId: "node-a",
-        agents: [{ id: "roselin_codex", backend: "claude" }],
+        agents: [{ id: "agent-q_codex", backend: "claude" }],
         supportedBackends: ["claude"],
       });
 
       const result = await requestCreateSession(harness, {
         prompt: "hello from dashboard",
-        agentId: "roselin_codex",
-        profile: "roselin_codex",
+        agentId: "agent-q_codex",
+        profile: "agent-q_codex",
         folderId: "folder-a",
       });
 
@@ -79,7 +79,7 @@ describe("production create-session route", () => {
       expect(result.command).toMatchObject({
         type: "create_session",
         prompt: "hello from dashboard",
-        profile: "roselin_codex",
+        profile: "agent-q_codex",
         folderId: "folder-a",
         caller_info: {
           source: "system",
@@ -106,18 +106,18 @@ describe("production create-session route", () => {
     try {
       await connectNode(harness, {
         nodeId: "a-default-node",
-        agents: [{ id: "seosoyoung", backend: "claude" }],
+        agents: [{ id: "agent-s", backend: "claude" }],
         supportedBackends: ["claude"],
       });
       await connectNode(harness, {
         nodeId: "z-requested-node",
-        agents: [{ id: "seosoyoung", backend: "claude" }],
+        agents: [{ id: "agent-s", backend: "claude" }],
         supportedBackends: ["claude"],
       });
 
       const result = await requestCreateSession(harness, {
         prompt: "route to the requested node",
-        profile: "seosoyoung",
+        profile: "agent-s",
         nodeId: "z-requested-node",
       });
 
@@ -135,23 +135,23 @@ describe("production create-session route", () => {
     const harness = await createProductionHarness();
     try {
       await connectNode(harness, {
-        nodeId: "eias-linegames",
+        nodeId: "node-k",
         agents: [
-          { id: "seosoyoung_codex", backend: "codex" },
-          { id: "writer-seosoyoung-opus", backend: "claude" },
+          { id: "agent-s_codex", backend: "codex" },
+          { id: "writer-agent-s-opus", backend: "claude" },
         ],
         supportedBackends: ["codex", "claude"],
       });
 
       const result = await requestCreateSession(harness, {
         prompt: "start the selected writer",
-        agentId: "writer-seosoyoung-opus",
-        nodeId: "eias-linegames",
+        agentId: "writer-agent-s-opus",
+        nodeId: "node-k",
       });
 
-      expect(result.routedNodeId).toBe("eias-linegames");
+      expect(result.routedNodeId).toBe("node-k");
       expect(result.command).toMatchObject({
-        profile: "writer-seosoyoung-opus",
+        profile: "writer-agent-s-opus",
       });
       expect(result.command).not.toHaveProperty("agentId");
       expect(result.response.statusCode).toBe(201);
@@ -165,23 +165,23 @@ describe("production create-session route", () => {
     try {
       await connectNode(harness, {
         nodeId: "a-codex-node",
-        agents: [{ id: "seosoyoung_codex", backend: "codex" }],
+        agents: [{ id: "agent-s_codex", backend: "codex" }],
         supportedBackends: ["codex"],
       });
       await connectNode(harness, {
         nodeId: "z-writer-node",
-        agents: [{ id: "writer-seosoyoung-opus", backend: "claude" }],
+        agents: [{ id: "writer-agent-s-opus", backend: "claude" }],
         supportedBackends: ["claude"],
       });
 
       const result = await requestCreateSession(harness, {
         prompt: "find the selected writer",
-        agentId: "writer-seosoyoung-opus",
+        agentId: "writer-agent-s-opus",
       });
 
       expect(result.routedNodeId).toBe("z-writer-node");
       expect(result.command).toMatchObject({
-        profile: "writer-seosoyoung-opus",
+        profile: "writer-agent-s-opus",
       });
       expect(result.command).not.toHaveProperty("agentId");
       expect(result.response.statusCode).toBe(201);
@@ -195,13 +195,13 @@ describe("production create-session route", () => {
     try {
       await connectNode(harness, {
         nodeId: "node-a",
-        agents: [{ id: "seosoyoung", backend: "claude" }],
+        agents: [{ id: "agent-s", backend: "claude" }],
         supportedBackends: ["claude"],
       });
 
       const result = await requestCreateSession(harness, {
         prompt: "missing target",
-        profile: "seosoyoung",
+        profile: "agent-s",
         nodeId: "ghost-node",
       });
 
@@ -226,7 +226,7 @@ describe("production create-session route", () => {
 
       const result = await requestCreateSession(harness, {
         prompt: "missing profile",
-        profile: "seosoyoung",
+        profile: "agent-s",
         nodeId: "node-a",
       });
 
@@ -236,7 +236,7 @@ describe("production create-session route", () => {
         error: {
           code: "PROFILE_NOT_FOUND",
           nodeId: "node-a",
-          profile: "seosoyoung",
+          profile: "agent-s",
         },
       });
     } finally {
@@ -249,18 +249,18 @@ describe("production create-session route", () => {
     try {
       await connectNode(harness, {
         nodeId: "a-compatible-node",
-        agents: [{ id: "seosoyoung", backend: "codex" }],
+        agents: [{ id: "agent-s", backend: "codex" }],
         supportedBackends: ["codex"],
       });
       await connectNode(harness, {
         nodeId: "z-incompatible-node",
-        agents: [{ id: "seosoyoung", backend: "codex" }],
+        agents: [{ id: "agent-s", backend: "codex" }],
         supportedBackends: ["claude"],
       });
 
       const result = await requestCreateSession(harness, {
         prompt: "reject incompatible target",
-        profile: "seosoyoung",
+        profile: "agent-s",
         nodeId: "z-incompatible-node",
       });
 
@@ -282,12 +282,12 @@ describe("production create-session route", () => {
     try {
       const busyNode = await connectNode(harness, {
         nodeId: "a-busy-node",
-        agents: [{ id: "seosoyoung", backend: "claude" }],
+        agents: [{ id: "agent-s", backend: "claude" }],
         supportedBackends: ["claude"],
       });
       await connectNode(harness, {
         nodeId: "z-idle-node",
-        agents: [{ id: "seosoyoung", backend: "claude" }],
+        agents: [{ id: "agent-s", backend: "claude" }],
         supportedBackends: ["claude"],
       });
       busyNode.ws.send(JSON.stringify({
@@ -299,7 +299,7 @@ describe("production create-session route", () => {
 
       const result = await requestCreateSession(harness, {
         prompt: "choose the idle node",
-        profile: "seosoyoung",
+        profile: "agent-s",
       });
 
       expect(result.routedNodeId).toBe("z-idle-node");

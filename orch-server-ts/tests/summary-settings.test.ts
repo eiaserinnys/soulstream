@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import Fastify from "fastify";
 import { fileURLToPath } from "node:url";
 import { TurnSummaryConfigService } from "../src/turn-summary/turn_summary_config.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 import {
   SummarySettings,
   isSelectableSummaryPreset,
@@ -14,11 +14,11 @@ import { OPERATING_SUMMARY_SETTINGS } from "./helpers/summary_settings.js";
 
 type Row = { value: unknown; version: number | string; updated_at: Date; updated_by: string };
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const presets = catalog.snapshot().presets;
 const defaultValue = {
-  turn: { enabled: false, model_presets: ["codex-6-luna", "gemini-4-hydrogen", "claude-haiku"] },
-  session: { enabled: false, model_presets: ["claude-sonnet", "gemini-4-neon", "codex-6.1-terra"] },
+  turn: { enabled: false, model_presets: ["codex-6-oscar", "gemini-4-november", "claude-nova"] },
+  session: { enabled: false, model_presets: ["claude-tango", "gemini-4-papa", "codex-6.1-romeo"] },
 };
 
 /** In-memory stand-in for the system_settings row of summary_settings. */
@@ -127,12 +127,12 @@ describe("summary settings store", () => {
     const off = section(false, []);
 
     it("rejects an unknown preset", () => rejected({ turn: section(true, ["nope"]), session: off }, /턴 요약.*nope/));
-    it("rejects a duplicate in one list", () => rejected({ turn: section(true, ["codex-5.6-luna", "codex-5.6-luna"]), session: off }, /두 번/));
+    it("rejects a duplicate in one list", () => rejected({ turn: section(true, ["codex-5.6-oscar", "codex-5.6-oscar"]), session: off }, /두 번/));
     it("rejects more than five models", () => rejected({
-      turn: section(true, ["claude-sonnet", "gemini-4-hydrogen", "codex-5.6-luna", "codex-5.6-terra", "codex-6.2-sol", "codex-6.1-sol"]), session: off,
+      turn: section(true, ["claude-tango", "gemini-4-november", "codex-5.6-oscar", "codex-5.6-romeo", "codex-6.2-quebec", "codex-6.1-quebec"]), session: off,
     }, /5개/));
-    it("rejects opencode presets", () => rejected({ turn: section(true, ["opencode-deepseek-v4.1-flash-free"]), session: off }, /쓸 수 없습니다/));
-    it("rejects claude presets that call another provider through env", () => rejected({ turn: off, session: section(true, ["kimi-2"]) }, /세션 요약.*쓸 수 없습니다/));
+    it("rejects opencode presets", () => rejected({ turn: section(true, ["opencode-uniform-free"]), session: off }, /쓸 수 없습니다/));
+    it("rejects claude presets that call another provider through env", () => rejected({ turn: off, session: section(true, ["kimi-victor"]) }, /세션 요약.*쓸 수 없습니다/));
     it("rejects turning a part on with an empty list", () => rejected({ turn: off, session: section(true, []) }, /세션 요약.*하나 이상/));
     it("rejects a value with a missing part or an extra key", async () => {
       await rejected({ turn: off }, /session/);
@@ -142,7 +142,7 @@ describe("summary settings store", () => {
     it("accepts an off part with a list, and the same model in both parts", async () => {
       const h = harness();
       await h.settings.start();
-      const value = { turn: section(false, ["codex-5.6-luna"]), session: section(true, ["codex-5.6-luna"]) };
+      const value = { turn: section(false, ["codex-5.6-oscar"]), session: section(true, ["codex-5.6-oscar"]) };
       expect(await put(h, value)).toMatchObject({ value });
     });
 
@@ -155,18 +155,18 @@ describe("summary settings store", () => {
 
   it("accepts claude presets whose env only tunes the CLI, and no preset that points at another provider", () => {
     const selectable = presets.filter(isSelectableSummaryPreset).map(preset => preset.id);
-    expect(selectable).toEqual(expect.arrayContaining(["claude-sonnet", "claude-haiku", "gemini-4-hydrogen", "codex-5.6-luna"]));
-    expect(selectable).not.toEqual(expect.arrayContaining(["kimi-2"]));
-    expect(selectable).not.toContain("deepseek-flash-4.1");
-    expect(selectable).not.toContain("opencode-deepseek-v4.1-flash-free");
+    expect(selectable).toEqual(expect.arrayContaining(["claude-tango", "claude-nova", "gemini-4-november", "codex-5.6-oscar"]));
+    expect(selectable).not.toEqual(expect.arrayContaining(["kimi-victor"]));
+    expect(selectable).not.toContain("deepseek-uniform-4.1");
+    expect(selectable).not.toContain("opencode-uniform-free");
   });
 
   it("offers the selectable preset ids with the value", async () => {
     const h = harness();
     await h.settings.start();
     const { selectable_preset_ids } = await h.settings.get();
-    expect(selectable_preset_ids).toContain("claude-sonnet");
-    expect(selectable_preset_ids).not.toContain("kimi-3");
+    expect(selectable_preset_ids).toContain("claude-tango");
+    expect(selectable_preset_ids).not.toContain("kimi-whiskey");
   });
 });
 

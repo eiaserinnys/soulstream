@@ -12,7 +12,7 @@ import { executeMcpTool } from "../src/mcp/tool_executor.js";
 import type { McpHostOptions } from "../src/mcp/types.js";
 import { PersistentSessionSettingsService } from "../src/session/persistent_session_settings_service.js";
 import { SessionResourceAccessError } from "../src/session/session_resource_access.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
 type Row = Record<string, unknown>;
 
@@ -20,11 +20,11 @@ function makeRow(overrides: Row): Row {
   return {
     session_id: "11111111-1111-4111-8111-111111111111",
     display_name: "PAS",
-    node_id: "eiaserinnys",
+    node_id: "node-m",
     folder_id: "folder-1",
-    agent_id: "seosoyoung-pas",
+    agent_id: "agent-s-pas",
     session_type: "claude",
-    model_preset: "claude-opus",
+    model_preset: "claude-sigma",
     model: "claude-opus-model",
     reasoning_effort: "high",
     status: "completed",
@@ -35,17 +35,17 @@ function makeRow(overrides: Row): Row {
   };
 }
 
-const SEOSOYOUNG_PAS = makeRow({
+const AGENT_S_PAS = makeRow({
   session_id: "20e4dae9-8a2b-4c3d-8e4f-556677889900",
   display_name: "도우미 영구 세션",
-  agent_id: "seosoyoung-pas",
+  agent_id: "agent-s-pas",
   folder_id: "folder-1",
   status: "completed",
   updated_at: new Date("2026-11-09T10:00:00.000Z"),
 });
 const WORK_PAS = makeRow({
   session_id: "aaaa1111-2222-4333-8444-555566667777",
-  display_name: "workbench · 작업대 개밥먹기",
+  display_name: "workbench · 작업대 가나다라",
   agent_id: "work-pas",
   folder_id: "folder-2",
   model_preset: "gemini-4-argon",
@@ -55,7 +55,7 @@ const WORK_PAS = makeRow({
 const HIDDEN_FOLDER_PAS = makeRow({
   session_id: "bbbb1111-2222-4333-8444-555566667777",
   display_name: "숨김 폴더 PAS",
-  agent_id: "seosoyoung-pas",
+  agent_id: "agent-s-pas",
   folder_id: "folder-hidden",
   status: "completed",
   updated_at: new Date("2026-11-09T11:00:00.000Z"),
@@ -63,11 +63,11 @@ const HIDDEN_FOLDER_PAS = makeRow({
 
 function setup() {
   const folderAccessCalls: Array<{ request: unknown; folderId: string | null; accessEmail?: string | null }> = [];
-  const service = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>"node-a", connectedNodeIds: () => ["eiaserinnys"],
-    modelCatalog: repositoryModelCatalog(),
+  const service = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>"node-a", connectedNodeIds: () => ["node-m"],
+    modelCatalog: sampleModelCatalogStore(),
     reads: async () => ({
       getSession: async () => null,
-      listPersistentSessions: async () => [SEOSOYOUNG_PAS, WORK_PAS, HIDDEN_FOLDER_PAS],
+      listPersistentSessions: async () => [AGENT_S_PAS, WORK_PAS, HIDDEN_FOLDER_PAS],
     }),
     access: {
       resolveAccess: async () => ({ restricted: false, allowedFolderIds: [] }) as never,
@@ -85,7 +85,7 @@ function setup() {
     presets: {} as never,
     profiles: {
       listAgentProfiles: async () => ({
-        "seosoyoung-pas": { name: "도우미 (PAS)" },
+        "agent-s-pas": { name: "도우미 (PAS)" },
         "work-pas": { name: "키키 (PAS)" },
       }),
     },
@@ -116,10 +116,10 @@ describe("list_persistent_sessions MCP tool", () => {
       sessions: [
         {
           session_id: "aaaa1111-2222-4333-8444-555566667777",
-          display_name: "workbench · 작업대 개밥먹기",
+          display_name: "workbench · 작업대 가나다라",
           agent_id: "work-pas",
           agent_name: "키키 (PAS)",
-          node_id: "eiaserinnys",
+          node_id: "node-m",
           status: "running",
           last_activity_at: "2026-11-09T12:00:00.000Z",
           model_preset: "gemini-4-argon",
@@ -127,12 +127,12 @@ describe("list_persistent_sessions MCP tool", () => {
         {
           session_id: "20e4dae9-8a2b-4c3d-8e4f-556677889900",
           display_name: "도우미 영구 세션",
-          agent_id: "seosoyoung-pas",
+          agent_id: "agent-s-pas",
           agent_name: "도우미 (PAS)",
-          node_id: "eiaserinnys",
+          node_id: "node-m",
           status: "completed",
           last_activity_at: "2026-11-09T10:00:00.000Z",
-          model_preset: "claude-opus",
+          model_preset: "claude-sigma",
         },
       ],
       total: 2,
@@ -149,12 +149,12 @@ describe("list_persistent_sessions MCP tool", () => {
     const h = setup();
 
     expect(sessionIds(await h.call({ query: "도우미" }))).toEqual(["20e4dae9-8a2b-4c3d-8e4f-556677889900"]);
-    expect(sessionIds(await h.call({ query: "개밥먹기" }))).toEqual(["aaaa1111-2222-4333-8444-555566667777"]);
+    expect(sessionIds(await h.call({ query: "가나다라" }))).toEqual(["aaaa1111-2222-4333-8444-555566667777"]);
     expect(sessionIds(await h.call({ query: "20e4dae9" }))).toEqual(["20e4dae9-8a2b-4c3d-8e4f-556677889900"]);
-    expect(sessionIds(await h.call({ query: "seosoyoung-pas" }))).toEqual(["20e4dae9-8a2b-4c3d-8e4f-556677889900"]);
+    expect(sessionIds(await h.call({ query: "agent-s-pas" }))).toEqual(["20e4dae9-8a2b-4c3d-8e4f-556677889900"]);
     // Words match independently: the agent is 「도우미 (PAS)」, the display name has no 「PAS」.
     expect(sessionIds(await h.call({ query: "도우미 PAS" }))).toEqual(["20e4dae9-8a2b-4c3d-8e4f-556677889900"]);
-    expect(sessionIds(await h.call({ query: "도우미 개밥먹기" }))).toEqual([]);
+    expect(sessionIds(await h.call({ query: "도우미 가나다라" }))).toEqual([]);
   });
 
   it("treats a blank query as no filter", async () => {
@@ -203,7 +203,7 @@ describe("list_persistent_sessions MCP tool", () => {
     expect(input.safeParse({}).success).toBe(true);
     expect(input.safeParse({ query: "도우미" }).success).toBe(true);
     // Exact agent and node filters invited guessed ids that hid the main PAS (카드 #1150 실측).
-    expect(input.safeParse({ agent_id: "seosoyoung" }).success).toBe(false);
+    expect(input.safeParse({ agent_id: "agent-s" }).success).toBe(false);
     expect(input.safeParse({ caller_session_id: "forged" }).success).toBe(false);
 
     const description = definition.config.description ?? "";

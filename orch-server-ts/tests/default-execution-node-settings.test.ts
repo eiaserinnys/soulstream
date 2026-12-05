@@ -8,7 +8,7 @@ import { createLiveProductionApplication, loadOrchServerEnvironment } from "../s
 import type { LiveDbSqlResolver, LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { DefaultExecutionNodeSettings } from "../src/settings/default_execution_node_settings.js";
 import { defaultExecutionNodeDb, type SettingRow } from "./helpers/default_execution_node_db.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
 const services: DefaultExecutionNodeSettings[] = [];
 afterEach(() => { for (const service of services.splice(0)) service.close(); });
@@ -59,7 +59,7 @@ async function composeCentral(env: Record<string, string>) {
     ...env,
   });
   const application = await createLiveProductionApplication(
-    config, { warn: vi.fn() }, { modelCatalog: repositoryModelCatalog(), sqlResolver },
+    config, { warn: vi.fn() }, { modelCatalog: sampleModelCatalogStore(), sqlResolver },
   );
   const registered = application.app.hasRoute({
     method: "PUT", url: "/api/admin/settings/default-execution-node",

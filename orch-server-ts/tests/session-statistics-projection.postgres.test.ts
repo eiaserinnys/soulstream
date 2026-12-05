@@ -35,9 +35,9 @@ import {
   createFullSchemaPostgresHarness,
   type FullSchemaPostgresHarness,
 } from "./board_yjs_postgres_harness.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const CATALOG = catalog.snapshot();
 
 
@@ -576,7 +576,7 @@ function usageSnapshot() {
     backend: "codex",
     provider: "codex",
     preset_id: null,
-    requested_model: "gpt-6-luna",
+    requested_model: "gpt-model-o2",
     provider_attribution: "configured_alias",
   };
 }

@@ -16,9 +16,9 @@ import {
 } from "../src/sse/replay_broadcaster.js";
 import { registerSseReplayRoutes } from "../src/sse/sse_replay_routes.js";
 import { registerPublicStatusRoutes } from "../src/public/public_status_routes.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 async function writeBuildInfo(
   path: string,

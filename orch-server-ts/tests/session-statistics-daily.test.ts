@@ -6,9 +6,9 @@ import { resolveSessionStatisticsDateSlice } from "../src/usage/session_statisti
 import type { SessionStatisticsReadResult } from "../src/usage/session_statistics_types.js";
 import { boundaryRow, fact, materialRow, missingRow, read, usageRow } from "./fixtures/session_statistics_aggregation.fixtures.js";
 import { sessionStatisticsSourceKey } from "../src/usage/session_statistics_aggregate.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const CATALOG = catalog.snapshot();
 
 
@@ -30,7 +30,7 @@ function states(source: SessionStatisticsReadResult) {
 }
 
 function datedModels(): SessionStatisticsReadResult {
-  const base = "claude-haiku-4-5";
+  const base = "claude-model-b";
   return read([
     usageRow({ fact: fact({ part_key: "model:a", model: base }) }),
     usageRow({ fact: fact({ part_key: "model:b", model: `${base}-20251001`, known_cost_usd: 0.2 }) }),
@@ -46,34 +46,34 @@ describe("session statistics daily rollups", () => {
     const source = datedModels();
     const result = buildOverview({ ...source, query: { ...source.query, provider: "claude" } }, CATALOG);
     expect(result.by_model).toHaveLength(1);
-    expect(result.by_model[0]).toMatchObject({ model: "claude-haiku-4-5", metrics: {
+    expect(result.by_model[0]).toMatchObject({ model: "claude-model-b", metrics: {
       total_tokens: 240, reference_cost_usd: 0.3,
     }, coverage: { usage_complete_events: 1, priced_events: 1 } });
     expect(result.totals.coverage).toMatchObject({ usage_complete_events: 1, priced_events: 1 });
-    expect(result.options.model_rosters.find(item => item.provider === "claude")?.models).toEqual(["claude-haiku-4-5"]);
-    expect(result.options.models.map(item => item.model)).toEqual(["claude-haiku-4-5"]);
+    expect(result.options.model_rosters.find(item => item.provider === "claude")?.models).toEqual(["claude-model-b"]);
+    expect(result.options.models.map(item => item.model)).toEqual(["claude-model-b"]);
     expect(new Set(result.series.filter(item => item.provider === "claude").map(item => item.model)))
-      .toEqual(new Set(["claude-haiku-4-5"]));
+      .toEqual(new Set(["claude-model-b"]));
     expect(source.rows.map(row => row.fact?.model)).toEqual([
-      "claude-haiku-4-5", "claude-haiku-4-5-20251001", "claude-haiku-4-5-20251001",
+      "claude-model-b", "claude-model-b-20251001", "claude-model-b-20251001",
     ]);
   });
 
   it("matches daily and direct responses for dated model spellings", () => {
     const source = datedModels();
-    for (const query of [{}, { provider: "claude" }, { model: "claude-haiku-4-5" },
-      { model: "claude-haiku-4-5-20251001" }, { provider: "claude", model: "claude-haiku-4-5-20251001" }]) {
+    for (const query of [{}, { provider: "claude" }, { model: "claude-model-b" },
+      { model: "claude-model-b-20251001" }, { provider: "claude", model: "claude-model-b-20251001" }]) {
       const filtered = { ...source, query: { ...source.query, ...query } } as SessionStatisticsReadResult;
       expect(buildDailyOverview(filtered, states(source), CATALOG)).toEqual(buildOverview(filtered, CATALOG));
       expect(buildDailyDay(filtered, states(source), "2026-10-19", CATALOG)).toEqual(buildDay(filtered, "2026-10-19", CATALOG));
       expect(buildDailyOverview(filtered, states(source), CATALOG).options.model_rosters
-        .find(item => item.provider === "claude")?.models).toEqual(["claude-haiku-4-5"]);
+        .find(item => item.provider === "claude")?.models).toEqual(["claude-model-b"]);
     }
   });
 
   it("accepts either model spelling with and without a provider filter", () => {
     const source = datedModels();
-    const results = ["claude-haiku-4-5", "claude-haiku-4-5-20251001"].flatMap(model =>
+    const results = ["claude-model-b", "claude-model-b-20251001"].flatMap(model =>
       [undefined, "claude"].map(provider => buildOverview({ ...source,
         query: { ...source.query, model, provider } } as SessionStatisticsReadResult, CATALOG)));
     for (const result of results) {
@@ -87,20 +87,20 @@ describe("session statistics daily rollups", () => {
   it("keeps providerless dated model filters within each provider's catalog", () => {
     const source = datedModels();
     const other = usageRow({ session_id: "s2", fact: fact({ session_id: "s2", provider: "codex",
-      backend: "codex", model: "claude-haiku-4-5-20251001" }) });
+      backend: "codex", model: "claude-model-b-20251001" }) });
     const input: SessionStatisticsReadResult = read([...source.rows, other], {}, new Map([...source.costDecimals,
       [sessionStatisticsSourceKey("s2", 20, "usage:aggregate"), "0.1"]]), [
       ...source.sessions, { sessionId: "s2", folderId: "folder-2", cardFolderId: null, projectId: "project-2", projectLabel: "Other" },
     ]);
-    const filtered = { ...input, query: { ...input.query, model: "claude-haiku-4-5" } } as SessionStatisticsReadResult;
+    const filtered = { ...input, query: { ...input.query, model: "claude-model-b" } } as SessionStatisticsReadResult;
     const direct = buildOverview(filtered, CATALOG);
     expect(direct.by_model.map(row => row.provider)).toEqual(["claude"]);
     expect(direct.totals.metrics.total_tokens).toBe(240);
     expect(buildDailyOverview(filtered, states(input), CATALOG)).toEqual(direct);
-    const dated = { ...input, query: { ...input.query, model: "claude-haiku-4-5-20251001" } } as SessionStatisticsReadResult;
+    const dated = { ...input, query: { ...input.query, model: "claude-model-b-20251001" } } as SessionStatisticsReadResult;
     const datedDirect = buildOverview(dated, CATALOG);
     expect(datedDirect.by_model.map(row => [row.provider, row.model])).toEqual([
-      ["claude", "claude-haiku-4-5"], ["codex", "claude-haiku-4-5-20251001"],
+      ["claude", "claude-model-b"], ["codex", "claude-model-b-20251001"],
     ]);
     expect(datedDirect.totals.metrics.total_tokens).toBe(360);
     expect(buildDailyOverview(dated, states(input), CATALOG)).toEqual(datedDirect);
@@ -113,7 +113,7 @@ describe("session statistics daily rollups", () => {
   it("records the known cross-midnight difference in missing counts and series field partials", () => {
     const firstDate = "2026-10-19T12:00:00Z";
     const secondDate = "2026-10-20T01:00:00Z";
-    const partial = usageRow({ fact: fact({ provider: "codex", backend: "codex", model: "gpt-6.1-sol",
+    const partial = usageRow({ fact: fact({ provider: "codex", backend: "codex", model: "gpt-model-q",
       output_total: null, cache_read: 60, known_cost_usd: 0.000086,
       pricing_version: CATALOG.price_snapshot.price_version, pricing_complete: false }) });
     const start = boundaryRow(10, "input");
@@ -122,7 +122,7 @@ describe("session statistics daily rollups", () => {
     const complete = usageRow({ session_id: "s2", owner_event_id: 40, selection_event_id: 40,
       owner_recorded_at: secondDate,
       fact: fact({ session_id: "s2", event_id: 40, recorded_at: secondDate,
-        provider: "codex", backend: "codex", model: "gpt-6.1-sol", cache_read: 60,
+        provider: "codex", backend: "codex", model: "gpt-model-q", cache_read: 60,
         known_cost_usd: 0.000286, pricing_version: CATALOG.price_snapshot.price_version }) });
     const source: SessionStatisticsReadResult = read([start, partial, end, diagnostic, complete], {}, new Map([
       [sessionStatisticsSourceKey("session-1", 20, "usage:aggregate"), "0.000086"],
@@ -153,7 +153,7 @@ describe("session statistics daily rollups", () => {
       .toBe(direct.metrics.reference_cost_breakdown.cache_read.known_cost_usd);
   });
 
-  it.each([{}, { provider: "claude", model: "sonnet" }, { model: "sol" },
+  it.each([{}, { provider: "claude", model: "model-tango" }, { model: "sol" },
     { project_ids: ["p1"] }, { project_ids: ["p1", "p2"] }])("matches the direct period with filter %j", query => {
     const source = fixture();
     const filtered = { ...source, query: { ...source.query, ...query } } as SessionStatisticsReadResult;

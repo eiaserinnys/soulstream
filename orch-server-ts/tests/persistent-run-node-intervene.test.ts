@@ -11,7 +11,7 @@ import {
   registerSessionActionCommandRoutes,
 } from "../src/index.js";
 import { movePersistentSessionToRunNode } from "../src/runtime/live_execute_proxy_route_provider.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
 const config = parseOrchServerConfig({
   environment: "test",
@@ -73,7 +73,7 @@ function setup(input: { status?: string; profileOnNodeB?: boolean; worktreeId?: 
   });
   const handoff = {
     registry,
-    modelCatalog: repositoryModelCatalog(),
+    modelCatalog: sampleModelCatalogStore(),
     modelPresetAvailability: { requireAvailable: () => undefined, resolveStaticForNode: () => preset } as never,
     persistentResume: {
       getSession: async () => ({
