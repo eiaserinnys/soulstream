@@ -84,7 +84,7 @@ function Install-WithWinget {
     if (-not (Test-CommandExists "winget")) {
         throw "winget is not available, so $Id cannot be installed automatically. Install it by hand, then run this script again."
     }
-    Invoke-Native "winget" (@("install", "--id", $Id, "--exact", "--silent", "--accept-package-agreements", "--accept-source-agreements") + $Extra)
+    Invoke-Native "winget" (@("install", "--source", "winget", "--id", $Id, "--exact", "--silent", "--accept-package-agreements", "--accept-source-agreements") + $Extra)
     Update-SessionPath
 }
 
@@ -188,7 +188,7 @@ if (-not (Test-CommandExists "git")) { Write-Host "   Installing Git..."; Instal
 if (-not (Test-CommandExists "git")) { throw "Git was installed but is not on PATH. Open a new elevated PowerShell and run this script again." }
 if (-not (Test-CommandExists "gh")) {
     Write-Host "   Installing GitHub CLI..."
-    try { Install-WithWinget "GitHub.cli" } catch { Write-Warn "GitHub CLI was not installed ($($_.Exception.Message)). Install it later with: winget install --id GitHub.cli" }
+    try { Install-WithWinget "GitHub.cli" } catch { Write-Warn "GitHub CLI was not installed ($($_.Exception.Message)). Install it later with: winget install --source winget --id GitHub.cli" }
 }
 # npm, pnpm and codex also install .ps1 shims, which Restricted execution policy blocks; call the .cmd files.
 function Get-NodeVersion { [version]((Get-NativeOutput "node.exe" @("--version")) -replace "v", "") }
