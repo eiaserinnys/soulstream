@@ -36,6 +36,17 @@ import type { WorkerCompositionParams } from "./worker_composition_types.js";
 import type { PurposeDecisionRunner } from "../card-orchestration/purpose_runner.js";
 import type { SessionIsolationComposition } from "./session_isolation_composition.js";
 import { loadBundledIsolationPolicy } from "../security/session_isolation_policy.js";
+import { ISOLATION_POLICY_UNAVAILABLE } from "../security/session_execution_policy.js";
+
+/** 중앙 문서가 없는 enforce 노드에서도 미리보기는 번들 일반 규칙으로 답한다. */
+function previewLocalMcpPolicy(sessionIsolation: SessionIsolationComposition | undefined) {
+  try {
+    if (sessionIsolation) return sessionIsolation.runtime.policySource.get().policy.localMcp;
+  } catch (error) {
+    if ((error as { code?: unknown }).code !== ISOLATION_POLICY_UNAVAILABLE) throw error;
+  }
+  return loadBundledIsolationPolicy().policy.localMcp;
+}
 
 /**
  * Broadcast gate shared by the session broadcaster and outbox pipeline: sends
@@ -154,7 +165,7 @@ export function composeWorkerUpstreamAdapter({
       reflectionRuntime,
       mcpPreviewContext: { nodeId: env.SOULSTREAM_NODE_ID, codexMode: env.CODEX_ADAPTER_MODE,
         isolationEnabled: sessionIsolation !== undefined,
-        localMcpPolicy: () => (sessionIsolation?.runtime.policySource.get() ?? loadBundledIsolationPolicy()).policy.localMcp },
+        localMcpPolicy: () => previewLocalMcpPolicy(sessionIsolation) },
       scheduleCommands,
       modelCatalog,
       eventOutboxPump,

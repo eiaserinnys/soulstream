@@ -207,6 +207,13 @@ const TYPESCRIPT_ADDITIVE_ROUTES: readonly TypeScriptAdditiveRoute[] = [
     family: "control_plane",
   },
   {
+    methods: ["GET"],
+    path: "/api/session-isolation/runtime",
+    name: "get_session_isolation_runtime",
+    authRequired: true,
+    family: "control_plane",
+  },
+  {
     methods: ["DELETE", "GET", "PUT"],
     path: "/api/agent-profiles/{agent_id}",
     name: "agent_profile_crud",

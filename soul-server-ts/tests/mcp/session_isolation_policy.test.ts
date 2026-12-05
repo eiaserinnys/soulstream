@@ -84,25 +84,14 @@ describe("session isolation policy canonical file", () => {
     expect(policy.tools["delete_central_agent_profile"]).toEqual({ category: "deny" });
   });
 
-  it("approves the atom REST env export and a writable wrangler mask root", () => {
+  it("ships no installation values in the bundled policy", () => {
     const policy = parseIsolationPolicy(rawPolicy);
 
-    // 상자 안 공통 스크립트는 이 두 이름으로 승인된 loopback REST를 쓴다.
-    expect(
-      policy.localMcp.optional.find(
-        (entry) => entry.serverId === "atom" && entry.nodeId === "eiaserinnys",
-      )?.envExports,
-    ).toEqual([
-      { name: "ATOM_SERVER_URL", source: "origin" },
-      { name: "ATOM_API_KEY", source: "header", header: "x-api-key" },
-    ]);
-    // wrangler 설정 폴더는 빈 쓰기 가능 tmpfs로 두고 호스트 내용은 계속 가린다.
-    expect(policy.filesystem.writableSensitiveRoots).toEqual([
-      "/home/eias/.config/.wrangler",
-    ]);
-    expect(policy.filesystem.additionalSensitiveRoots).toContain(
-      "/home/eias/.config/.wrangler",
-    );
+    expect(policy.localMcp.optional).toEqual([]);
+    expect(policy.localMcp.excludedServerNames).toEqual([]);
+    expect(policy.filesystem.writableSensitiveRoots).toEqual([]);
+    expect(policy.filesystem.readOnlyReexposedPaths).toEqual([]);
+    expect(policy.filesystem.additionalSensitiveRoots.filter((root) => root.startsWith("/home/"))).toEqual([]);
   });
 
   it("keeps digest stable across key order and changes it when a classification changes", () => {
@@ -167,13 +156,14 @@ describe("isolation policy validation", () => {
     }],
     ["writable root outside the sensitive roots", (policy: Record<string, unknown>) => {
       const filesystem = policy.filesystem as Record<string, unknown>;
-      filesystem.writableSensitiveRoots = ["/home/eias/.config/not-sensitive"];
+      filesystem.writableSensitiveRoots = ["/tmp/not-sensitive"];
     }],
     ["unknown local MCP env export source", (policy: Record<string, unknown>) => {
       const localMcp = policy.localMcp as Record<string, unknown>;
-      required((localMcp.optional as Record<string, unknown>[])[0]).envExports = [
-        { name: "ATOM_SERVER_URL", source: "file" },
-      ];
+      localMcp.optional = [{
+        serverId: "server-a", nodeId: "node-a", port: 4901,
+        envExports: [{ name: "SERVER_A_URL", source: "file" }],
+      }];
     }],
   ])("rejects %s", (_label, mutate) => {
     const broken = clonePolicy();

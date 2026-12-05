@@ -23,6 +23,7 @@ export const nodeCredentialRouteAllowlist: readonly NodeCredentialRouteAllowlist
   { method: "GET", routeUrl: "/api/node/releases/:source_commit" },
   { method: "GET", routeUrl: "/api/agent-profiles/runtime" },
   { method: "GET", routeUrl: "/api/model-catalog/runtime" },
+  { method: "GET", routeUrl: "/api/session-isolation/runtime" },
   { method: "POST", routeUrl: "/api/mcp/host/:tool" },
   { method: "POST", routeUrl: "/api/sessions/:session_id/intervene" },
   { method: "POST", routeUrl: "/api/session-deliveries/host/:operation" },

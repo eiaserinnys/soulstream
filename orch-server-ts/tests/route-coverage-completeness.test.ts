@@ -197,6 +197,7 @@ function createAllOptInRouteApp() {
     persistentDefaultsRoutes: inert,
     modelCatalogRoutes: inert,
     antigravityBackendRoutes: inert,
+    sessionIsolationRoutes: inert,
     summarySettingsRoutes: inert,
     cardDispatchSettingsRoutes: inert,
     cardOrchestrationRoutes: inert,

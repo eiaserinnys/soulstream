@@ -1104,16 +1104,15 @@ export class TaskExecutor {
     }
     task.executionSecurity = decision ?? undefined;
     if (decision?.tier !== "restricted") return fullRunnerIsolation();
-    let attachedWorktreeIds: readonly string[];
     try {
-      attachedWorktreeIds = await gate.worktreeAttachmentIds(
+      const attachedWorktreeIds = await gate.worktreeAttachmentIds(
         task.agentSessionId,
         task.worktreeId,
       );
+      return desiredRunnerIsolation(decision, gate.policyDigest(), attachedWorktreeIds);
     } catch (error) {
       throw isolateGateFailure(error);
     }
-    return desiredRunnerIsolation(decision, gate.policyDigest(), attachedWorktreeIds);
   }
 
   private startExecutionWithoutRegistration(
