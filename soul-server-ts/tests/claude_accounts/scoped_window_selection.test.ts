@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   countSelectableCandidates,
   selectBestCandidate,
+  selectionScopeKey,
   type SelectableAccountCandidate,
 } from "../../src/claude_accounts/selector.js";
+import { accountScopeForRateLimit } from "../../src/engine/claude_account_pool.js";
 import { usageModelIdForExecution } from "../../src/task/usage_provider.js";
 
 const NOW_MS = Date.parse("2031-03-01T00:00:00.000Z");
@@ -54,5 +56,31 @@ describe("account selection with a model scoped window", () => {
 
     expect(first).toEqual({ chosen: "open", selectable: 1 });
     expect(selectFor("preset-two", "Another name")).toEqual(first);
+  });
+});
+
+describe("model scoped rejection before any window is observed", () => {
+  it("blocks the account only for the rejected usage model", () => {
+    const unobserved = account("only", 0, 0);
+    unobserved.usage.scoped = [];
+    const params = (usageModelId: string, candidate: SelectableAccountCandidate) => ({
+      candidates: [candidate],
+      model: "vendor/large",
+      usageModelId,
+      nowMs: NOW_MS,
+    });
+    const first = params("model-a", unobserved);
+    const chosen = selectBestCandidate(first)!;
+    const scope = accountScopeForRateLimit(
+      { rateLimitType: "model_scoped" },
+      selectionScopeKey(first, chosen).scope_key,
+    );
+    const rejected = {
+      ...unobserved,
+      blocks: { [scope]: { resets_at: RESET, observed_at: new Date(NOW_MS).toISOString() } },
+    };
+
+    expect(selectBestCandidate(params("model-a", rejected))).toBeNull();
+    expect(selectBestCandidate(params("model-b", rejected))?.id).toBe("only");
   });
 });

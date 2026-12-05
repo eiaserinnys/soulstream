@@ -111,7 +111,6 @@ export interface ClaudeAccountSelectionResult {
   config_dir: string;
   /** 중앙 계정을 골랐을 때만 붙는다. 없으면 노드 로컬 계정이다. */
   source?: ClaudeAccountSource;
-  /** 이 모델의 모델 범위 창 key. 한도 거부의 scope로 쓴다. */
   scope_key?: string;
   /** Accounts still assignable for this model after `exclude_ids` is applied. */
   available_count: number;

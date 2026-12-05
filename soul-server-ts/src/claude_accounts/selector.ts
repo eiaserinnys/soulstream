@@ -6,6 +6,7 @@ import {
   effectiveWindowResetMs,
   effectiveWindowUsedPercent,
   isUsageExhaustedForScope,
+  normalizeModelIdentity,
   scopeAppliesToModel,
   scopedKeysForModel,
   scopedWindowsOf,
@@ -158,14 +159,15 @@ export function selectionScopeKeys(params: SelectCandidateParams): string[] {
   return [...new Set([...scopedKeysForModel(windows, model), ...blockKeys])];
 }
 
-/** 고른 계정에서 모델 범위 한도 거부를 기록할 scope. 맞는 창이 없으면 비운다. */
 export function selectionScopeKey(
   params: SelectCandidateParams,
   chosen: SelectableAccountCandidate,
 ): { scope_key?: string } {
   const keys = selectionScopeKeys(params);
-  const own = matchedWindows(chosen.usage, keys)[0]?.key ?? keys[0];
-  return own === undefined ? {} : { scope_key: own };
+  const own = matchedWindows(chosen.usage, keys)[0]?.key
+    ?? keys[0]
+    ?? normalizeModelIdentity(params.usageModelId ?? params.model);
+  return own ? { scope_key: own } : {};
 }
 
 function getEligibleCandidates(params: SelectCandidateParams): SelectableAccountCandidate[] {

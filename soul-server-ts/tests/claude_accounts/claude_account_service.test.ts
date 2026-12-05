@@ -1259,6 +1259,7 @@ describe("ClaudeAccountService restricted credential selection", () => {
       account_id: ACC_A,
       config_dir: path.join(accountsDir, "profiles", ACC_A),
       available_count: 1,
+      scope_key: "claude-sonnet-4-5",
       credential: { kind: "access-token", access_token: "tok-a" },
     });
     expect(JSON.stringify(selected)).not.toContain("refresh-secret");
@@ -1374,6 +1375,7 @@ describe("ClaudeAccountService restricted credential selection", () => {
       account_id: ACC_A,
       config_dir: path.join(accountsDir, "profiles", ACC_A),
       available_count: 1,
+      scope_key: "claude-sonnet-4-5",
     });
     expect(selected).not.toHaveProperty("credential");
   });
