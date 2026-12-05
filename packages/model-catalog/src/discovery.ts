@@ -33,7 +33,7 @@ function runsDiscoveredModel(preset: ModelPreset, found: DiscoveredModel): boole
 }
 
 function automaticPresetId({ backend, model }: DiscoveredModel): string {
-  const name = backend === "claude" ? `claude-${model}`
+  const name = backend === "claude" ? `claude-${model.replace(/^claude-/, "")}`
     : backend === "codex" ? `codex-${model.replace(/^gpt-/, "")}`
     : model;
   return name.toLowerCase().replace(/[^a-z0-9.-]+/g, "-").replace(/^-+|-+$/g, "");
