@@ -226,6 +226,7 @@ def alignment(page, ctx):
     expect(progress).to_have_attribute('aria-expanded', 'false')
     expect(progress).to_be_focused()
     page.keyboard.press('Enter')
+    page.get_by_test_id('card-detail-scroll').evaluate('(el) => { el.scrollTop += 40; }')
 
 
 def open_work_group(page):
@@ -327,7 +328,7 @@ def expanded_layout(page, ctx, desk=False):
     gaps = [round(b - a, 1) for a, b in zip(centers[:3], centers[1:4])]
     height = 44 if ctx['width'] == 390 else 48
     findings = []
-    if any(abs(box['height'] - height) > 1 for box in boxes) or max(gaps) - min(gaps) > 1:
+    if any(abs(box['height'] - height) > 1 for box in boxes) or any(abs(gap - height) > 1 for gap in gaps):
         findings.append(f"펼침 행 높이 {[box['height'] for box in boxes]}, 중심 간격 {gaps}")
     for row, box, center in zip(rows[:2], boxes, centers):
         if box['width'] >= 640:
@@ -346,9 +347,8 @@ def expanded_layout(page, ctx, desk=False):
     body_box, before, after = body.bounding_box(), rows[3].bounding_box(), rows[4].bounding_box()
     spacing = [body_box['y'] - before['y'] - before['height'],
                after['y'] - body_box['y'] - body_box['height']]
-    gap = centers[1] - centers[0] - height
-    if any(abs(value - gap) > 1 for value in spacing):
-        findings.append(f'경과 전문 위아래 간격 {spacing}, 묶음 간격 {gap}')
+    if abs(spacing[0] - 8) > 1 or abs(spacing[1] - 16) > 1:
+        findings.append(f'경과 전문 위아래 간격 {spacing}, 기준 [8, 16]')
     time = entry.get_by_text('09:08', exact=True).bounding_box()
     assert abs(time['x'] - body_box['x']) <= 1, (time, body_box)
     toggle.click()

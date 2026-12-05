@@ -33,7 +33,7 @@ export function PlannerSectionHeader({
   countSuffix?: string;
   countText?: string;
   countAccessory?: ReactNode;
-  variant?: 'default' | 'board' | 'lane' | 'compact' | 'quiet';
+  variant?: 'default' | 'board' | 'lane' | 'compact' | 'quiet' | 'small';
   actionLabel?: string;
   onAction?: () => void;
   extraAction?: { label: string; onPress(): void };
@@ -73,7 +73,7 @@ export function PlannerSectionHeader({
     <TouchableOpacity testID={testID} accessibilityRole="button"
       accessibilityLabel={`${title} ${toggleLabel}`}
       accessibilityState={{ expanded }} style={[styles.row, count !== undefined && styles.countedRow]} onPress={onToggle}>
-      <Text style={[styles.title, count !== undefined ? styles.countedTitle : styles.flexibleTitle]}>{title}</Text>
+      <Text style={[styles.title, count !== undefined ? styles.countedTitle : styles.flexibleTitle, variant === 'small' && styles.smallTitle]}>{title}</Text>
       {count !== undefined ? countAccessory ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xs, marginRight: 'auto' }}><Text testID={countTestID} style={styles.count}>{counted}</Text>{countAccessory}</View>
         : <Text testID={countTestID} style={styles.count}>{counted}</Text> : null}
       <View testID={disclosureFrameTestID} style={styles.disclosureFrame}>
@@ -109,6 +109,7 @@ function makeStyles(t: DesignTokens) {
     compactTitle: { flex: 1, ...t.foundation.typography.body, fontWeight: '600', color: t.colors.textSecondary },
     compactDisclosure: { width: planner.actionColumn, height: planner.actionColumn, alignItems: 'center', justifyContent: 'center' },
     title: { color: t.colors.textPrimary, ...planner.typography.section },
+    smallTitle: { ...t.foundation.typography.meta, fontWeight: '600', color: t.colors.textSecondary },
     quietTitle: { ...planner.typography.meta, color: t.colors.textMuted },
     quietCount: { ...planner.typography.meta, color: t.colors.textSecondary, fontVariant: ['tabular-nums'], marginRight: 'auto' },
     flexibleTitle: { flex: 1 },

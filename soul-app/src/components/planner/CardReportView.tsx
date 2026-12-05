@@ -19,15 +19,15 @@ import { parseExactAttachmentLink, scopedAttachmentUrl } from '../../lib/attachm
 import { useOpenContentLink } from '../../hooks/useOpenContentLink';
 import { AttachmentBlockProvider, AttachmentReadContextProvider, LinkSessionProvider } from '../../navigation/ContentLinkContexts';
 
-export function CardReportView({ report }: { report: CardReport }) {
+export function CardReportView({ report, timeline = false }: { report: CardReport; timeline?: boolean }) {
   return <AttachmentReadContextProvider context={{ type: 'card', id: report.cardId }}>
     <LinkSessionProvider sessionId={report.sessionId}>
-      <AttachmentBlockProvider links={extractCardBodyLinks(report.body)}><CardReportContent report={report} /></AttachmentBlockProvider>
+      <AttachmentBlockProvider links={extractCardBodyLinks(report.body)}><CardReportContent report={report} timeline={timeline} /></AttachmentBlockProvider>
     </LinkSessionProvider>
   </AttachmentReadContextProvider>;
 }
 
-function CardReportContent({ report }: { report: CardReport }) {
+function CardReportContent({ report, timeline }: { report: CardReport; timeline: boolean }) {
   const t = useTokens();
   const { width } = useWindowDimensions();
   const serverUrl = useSettingsStore(state => state.serverUrl);
@@ -35,7 +35,7 @@ function CardReportContent({ report }: { report: CardReport }) {
   const [height, setHeight] = useState(t.foundation.minHeight.memo);
   const attachment = createSessionVisualRoles(t).chat.attachment;
   const html = useMemo(() => renderDocumentHtml(report.body, buildCustomViewBindings(null, {})), [report.body]);
-  if (report.format === 'markdown') return <CardMarkdownReport report={report} />;
+  if (report.format === 'markdown') return <CardMarkdownReport report={report} timeline={timeline} />;
   return <View testID={`card-report-html-frame-${report.id}`} style={{ overflow: 'hidden', borderRadius: attachment.radius }}>
     <WebView key={`${report.id}:${width}`} testID={`card-report-html-${report.id}`} source={{ html }}
       {...webViewContentLinks(serverUrl, openContentLink)} javaScriptEnabled allowFileAccess={false}
@@ -45,7 +45,7 @@ function CardReportContent({ report }: { report: CardReport }) {
   </View>;
 }
 
-function CardMarkdownReport({ report }: { report: CardReport }) {
+function CardMarkdownReport({ report, timeline }: { report: CardReport; timeline: boolean }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => cardDetailStyles(t), [t]);
@@ -62,7 +62,7 @@ function CardMarkdownReport({ report }: { report: CardReport }) {
   return <View testID={`card-report-markdown-${report.id}`} style={styles.reportBodyStack} {...webClickBoundary}
     onStartShouldSetResponder={() => true} onResponderTerminationRequest={() => true}>{segments.map((part, index) => {
     if (part.kind === 'markdown') return part.markdown.trim()
-      ? <PlannerMarkdownText key={index} markdown={withCardBodyReferences(part.markdown, report.body)} variant="card" textAlign="left" /> : null;
+      ? <PlannerMarkdownText key={index} markdown={withCardBodyReferences(part.markdown, report.body)} variant={timeline ? 'timeline' : 'card'} textAlign="left" /> : null;
     const current = imageIndex++;
     return <AttachmentImage key={index} testID={`card-report-image-${report.id}-${current}`}
       onOpen={parseExactAttachmentLink(part.url, serverUrl) ? restoreFocus => { void openContentLink(part.url, part.alt, restoreFocus); } : undefined}
