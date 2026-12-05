@@ -38,8 +38,8 @@ const WORKER_INSTALL_YAML_PATH = fileURLToPath(
   new URL("../../../install/haniel-worker.yaml.template", import.meta.url),
 );
 const INSTALLER_PATH = fileURLToPath(new URL("../../../install/install.ps1", import.meta.url));
-const EIASERINNYS_FIXTURE_PATH = fileURLToPath(
-  new URL("../fixtures/eiaserinnys-haniel-services.yaml", import.meta.url),
+const WRITER_FIXTURE_PATH = fileURLToPath(
+  new URL("../fixtures/example-haniel-services.yaml", import.meta.url),
 );
 
 const TEST_DB_NAME = "apply_schema_test_db";
@@ -862,8 +862,8 @@ describe("apply-schema.mjs", () => {
     expect(installer).toContain("-AuthBearerToken is required in non-interactive mode");
   });
 
-  it("pins release migration execution to the eiaserinnys orch authority", () => {
-    const fixture = parseYaml(readFileSync(EIASERINNYS_FIXTURE_PATH, "utf8")) as {
+  it("pins release migration execution to the orch authority", () => {
+    const fixture = parseYaml(readFileSync(WRITER_FIXTURE_PATH, "utf8")) as {
       services: Record<string, { repo?: string; after?: string[] }>;
     };
     const manifest = JSON.parse(readFileSync(

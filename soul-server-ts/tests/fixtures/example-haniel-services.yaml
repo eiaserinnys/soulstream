@@ -1,0 +1,52 @@
+repos:
+  example-api:
+    branch: main
+    path: ./services/example-api
+    url: https://example.invalid/example-api.git
+  example-pages:
+    branch: main
+    path: ./services/example-pages
+    url: https://example.invalid/example-pages.git
+  example-worker:
+    branch: main
+    path: ./services/example-worker
+    url: https://example.invalid/example-worker.git
+  soulstream:
+    branch: main
+    path: ./services/soulstream
+    release_manifest: deploy/release-manifest.json
+    url: https://example.invalid/soulstream.git
+services:
+  example-api:
+    cwd: .
+    enabled: true
+    repo: example-api
+    run: node generated-writer-projection.js
+  example-pages:
+    cwd: .
+    enabled: false
+    repo: example-pages
+    run: node generated-writer-projection.js
+  example-tunnel:
+    cwd: .
+    enabled: true
+    run: node generated-writer-projection.js
+  example-worker:
+    after:
+    - example-api
+    cwd: .
+    enabled: true
+    repo: example-worker
+    run: node generated-writer-projection.js
+  soulstream-orch-server:
+    cwd: .
+    enabled: true
+    repo: soulstream
+    run: node generated-writer-projection.js
+  soulstream-soul-server-ts:
+    after:
+    - soulstream-orch-server
+    cwd: .
+    enabled: true
+    repo: soulstream
+    run: node generated-writer-projection.js

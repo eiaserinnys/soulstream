@@ -390,6 +390,26 @@ export async function writeDefaults(root, upstream, overrides = {}) {
   return path;
 }
 
+export async function seedNode(stateDir, upstream) {
+  await mkdir(stateDir, { recursive: true });
+  await writeFile(
+    join(stateDir, "node.json"),
+    `${JSON.stringify(
+      {
+        schema_version: 1,
+        node_id: "portable-test-node",
+        company_pc: false,
+        token: TOKEN,
+        upstream,
+        node_ws_url: `${upstream.replace(/^http/, "ws")}/ws/node`,
+        ports: {},
+      },
+      null,
+      2,
+    )}\n`,
+  );
+}
+
 export function launcherEnv({ stateDir, defaultsPath, lockPath, answers, extra = {} }) {
   return {
     ...process.env,
