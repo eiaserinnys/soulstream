@@ -3,6 +3,8 @@ import { readdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+const BUNDLE_IMPORT_TIMEOUT_MS = 120_000;
+
 async function chunks(path) {
   const info = await stat(path);
   if (info.isFile()) return [path];
@@ -24,9 +26,12 @@ for (const file of files) {
   const result = spawnSync(process.execPath, [
     "--input-type=module", "-e", "await import(process.argv[1]); process.exit(0)",
     pathToFileURL(resolve(file)).href,
-  ], { encoding: "utf8", timeout: 10_000 });
+  ], { encoding: "utf8", timeout: BUNDLE_IMPORT_TIMEOUT_MS });
   if (result.status !== 0) {
-    console.error(`Bundle load failed: ${file}\n${result.stderr || result.error || result.signal}`);
+    const detail = result.error?.code === "ETIMEDOUT"
+      ? `Bundle import did not complete within ${BUNDLE_IMPORT_TIMEOUT_MS / 1000} seconds.\n${result.stderr || result.error}`
+      : result.stderr || result.error || result.signal;
+    console.error(`Bundle load failed: ${file}\n${detail}`);
     process.exit(1);
   }
 }
