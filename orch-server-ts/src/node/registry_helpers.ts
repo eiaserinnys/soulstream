@@ -22,6 +22,10 @@ export function supportsClaudeAccountPool(capabilities: unknown): boolean {
   return isRecord(capabilities) && capabilities.claude_account_pool_v1 === true;
 }
 
+export function supportsModelPresetSecrets(capabilities: unknown): boolean {
+  return isRecord(capabilities) && capabilities.model_preset_secrets_v1 === true;
+}
+
 export function supportsAgentLogin(capabilities: unknown): boolean {
   return isRecord(capabilities) && capabilities.agent_login_v1 === true;
 }

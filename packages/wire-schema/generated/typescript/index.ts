@@ -101,6 +101,7 @@ export type SoulstreamUpstreamProtocol =
   | NodeGitCloneStart
   | NodeGitCloneStatus
   | ClaudeCentralPoolSync
+  | ModelPresetSecretsSync
   | McpCentralSync
   | McpTestServer
   | McpPreviewAgent
@@ -158,6 +159,10 @@ export interface NodeRegister {
      */
     node_git_setup_v1?: boolean;
     central_mcp_config_v1?: boolean;
+    /**
+     * 모델 프리셋이 참조하는 중앙 비밀 명령(model_preset_secrets_sync)을 처리할 수 있다.
+     */
+    model_preset_secrets_v1?: boolean;
     control_channel_v1?: boolean;
     [k: string]: unknown;
   };
@@ -3706,6 +3711,23 @@ export interface ClaudeCentralPoolSyncResult {
    */
   revision: number;
 }
+/**
+ * orch→노드: 노드가 광고한 모델 프리셋이 참조하는 중앙 비밀 묶음. 노드는 받은 묶음으로 통째로 바꾸고 메모리에만 둔다.
+ */
+export interface ModelPresetSecretsSync {
+  type: "model_preset_secrets_sync";
+  requestId: string;
+  /**
+   * 요청에만 존재. 비밀 이름에서 값으로 가는 묶음.
+   */
+  secrets?: {
+    [k: string]: string;
+  };
+  /**
+   * 응답에만 존재.
+   */
+  success?: boolean;
+}
 export interface McpCentralSync {
   type: "mcp_central_sync";
   requestId: string;
@@ -4228,6 +4250,7 @@ export const CONTROL_COMMAND_TYPES = [
   "agent_login_submit_code",
   "agent_login_cancel",
   "claude_central_pool_sync",
+  "model_preset_secrets_sync",
   "mcp_central_sync",
   "test_mcp_server",
   "preview_agent_mcp",

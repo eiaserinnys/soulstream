@@ -61,6 +61,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   const { env, logger, agentRegistry, mcpConfigService, codexCliPath, antigravityCliPath, agentProfileSource } = params;
   const modelCatalog = params.modelCatalog;
   let upstreamAdapter: UpstreamAdapter | null = null;
+  subscribeModelCatalogReannounce({ store: modelCatalog.presetSecrets, logger, currentAdapter: () => upstreamAdapter });
   if (params.modelCatalogStore) {
     subscribeModelCatalogReannounce({ store: params.modelCatalogStore, logger, currentAdapter: () => upstreamAdapter });
   }

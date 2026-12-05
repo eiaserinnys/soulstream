@@ -1,3 +1,4 @@
+import type { ModelPresetSecretReference } from "../model/model_preset_secret_refs.js";
 import type { LivePostgresSql } from "../runtime/live_db_sql.js";
 import { invalidInput, McpCentralError } from "./errors.js";
 import { invalidIconUploadError } from "./icon_validation.js";
@@ -65,12 +66,13 @@ export function bindingTargetId(agentId: string, nodeId: string): string {
 export function secretReferences(
   servers: readonly McpServerRecord[],
   profiles: readonly McpProfileRecord[],
-): Map<string, { servers: Set<string>; profiles: Set<string> }> {
-  const references = new Map<string, { servers: Set<string>; profiles: Set<string> }>();
-  const add = (name: string, kind: "servers" | "profiles", owner: string): void => {
+  presets: readonly ModelPresetSecretReference[] = [],
+): Map<string, { servers: Set<string>; profiles: Set<string>; presets: Set<string> }> {
+  const references = new Map<string, { servers: Set<string>; profiles: Set<string>; presets: Set<string> }>();
+  const add = (name: string, kind: "servers" | "profiles" | "presets", owner: string): void => {
     let entry = references.get(name);
     if (entry === undefined) {
-      entry = { servers: new Set(), profiles: new Set() };
+      entry = { servers: new Set(), profiles: new Set(), presets: new Set() };
       references.set(name, entry);
     }
     entry[kind].add(owner);
@@ -86,6 +88,7 @@ export function secretReferences(
       add(name, "profiles", profile.id);
     }
   }
+  for (const preset of presets) add(preset.secretName, "presets", preset.presetId);
   return references;
 }
 

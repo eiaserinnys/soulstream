@@ -56,6 +56,7 @@
     "agent_login_submit_code",
     "agent_login_cancel",
     "claude_central_pool_sync",
+    "model_preset_secrets_sync",
     "mcp_central_sync",
     "test_mcp_server",
     "preview_agent_mcp",
@@ -717,6 +718,7 @@
             "agent_login_v1": { "type": "boolean", "description": "Codex와 Antigravity 로그인 명령(agent_login_*)을 처리할 수 있다." },
             "node_git_setup_v1": { "type": "boolean", "description": "노드 Git 설정과 저장소 명령(node_git_*)을 처리할 수 있다." },
             "central_mcp_config_v1": { "type": "boolean" },
+            "model_preset_secrets_v1": { "type": "boolean", "description": "모델 프리셋이 참조하는 중앙 비밀 명령(model_preset_secrets_sync)을 처리할 수 있다." },
             "control_channel_v1": { "type": "boolean" }
           }
         },
@@ -3402,6 +3404,18 @@
         "revision": { "type": "number", "description": "노드가 실제로 적용한 revision." }
       }
     },
+    "ModelPresetSecretsSync": {
+      "type": "object",
+      "description": "orch→노드: 노드가 광고한 모델 프리셋이 참조하는 중앙 비밀 묶음. 노드는 받은 묶음으로 통째로 바꾸고 메모리에만 둔다.",
+      "required": ["type", "requestId"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "model_preset_secrets_sync" },
+        "requestId": { "type": "string" },
+        "secrets": { "type": "object", "additionalProperties": { "type": "string" }, "description": "요청에만 존재. 비밀 이름에서 값으로 가는 묶음." },
+        "success": { "type": "boolean", "description": "응답에만 존재." }
+      }
+    },
     "McpCentralSnapshot": {
       "type": "object", "required": ["registry", "profiles", "agent_bindings"], "additionalProperties": false,
       "properties": {
@@ -5409,6 +5423,7 @@
     { "$ref": "#/$defs/NodeGitCloneStart" },
     { "$ref": "#/$defs/NodeGitCloneStatus" },
     { "$ref": "#/$defs/ClaudeCentralPoolSync" },
+    { "$ref": "#/$defs/ModelPresetSecretsSync" },
     { "$ref": "#/$defs/McpCentralSync" },
     { "$ref": "#/$defs/McpTestServer" },
     { "$ref": "#/$defs/McpPreviewAgent" },

@@ -16,6 +16,7 @@ import {
   ANTHROPIC_API_KEY_ENV,
   isModelPresetEnvResolvable,
 } from "./model_preset_env.js";
+import { ModelPresetSecretStore } from "./model_preset_secret_store.js";
 
 /**
  * A non-empty list of efforts, spelled the way the wire contract states it
@@ -96,6 +97,7 @@ export interface ModelCatalogOptions {
  * for remote preset validation and usage attribution.
  */
 export class ModelCatalog {
+  readonly presetSecrets = new ModelPresetSecretStore();
   private readonly enabledGroups: readonly string[];
   private warnedNarrowedPresets = "";
 
@@ -167,7 +169,7 @@ export class ModelCatalog {
     processEnv: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
   ): AdvertisedModelPreset[] {
     return this.list().map((preset) => {
-      const available = isModelPresetEnvResolvable(preset.env, processEnv);
+      const available = isModelPresetEnvResolvable(preset.env, processEnv, this.presetSecrets);
       const usesAnthropicApiKey = Boolean(preset.env?.[ANTHROPIC_API_KEY_ENV]);
       // An explicit usage_provider wins: the OpenCode Go preset carries an
       // Anthropic API key for its compatible endpoint but bills against Go.
@@ -233,7 +235,7 @@ export interface ModelCatalogReannounceTarget {
  * snapshot, so no retry layer is needed here.
  */
 export function subscribeModelCatalogReannounce(params: {
-  store: Pick<ModelCatalogFileStore, "subscribe">;
+  store: { subscribe(listener: () => void): () => void };
   currentAdapter(): ModelCatalogReannounceTarget | null;
   logger?: ModelCatalogLogger;
 }): () => void {

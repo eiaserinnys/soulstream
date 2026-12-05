@@ -13,6 +13,7 @@ import {
   controlCommandPolicy,
 } from "../../src/upstream/control_command_inventory.js";
 import { createHealthCommandFamily } from "../../src/upstream/health_command_family.js";
+import { createModelPresetSecretCommandFamily } from "../../src/upstream/model_preset_secret_command_family.js";
 import { createInterventionCommandFamily } from "../../src/upstream/intervention_command_family.js";
 import { createRealtimeCommandFamily } from "../../src/upstream/realtime_command_family.js";
 import { createReflectionCommandFamily } from "../../src/upstream/reflection_command_family.js";
@@ -34,10 +35,11 @@ describe("control command inventory", () => {
       ...createReflectionCommandFamily({} as never),
       ...createAgentConfigCommandFamily({} as never),
       ...createNodeGitCommandFamily({} as never),
+      ...createModelPresetSecretCommandFamily({} as never),
     }).sort();
     const inventoryTypes = CONTROL_COMMAND_INVENTORY.map(({ type }) => type).sort();
 
-    expect(inventoryTypes).toHaveLength(70);
+    expect(inventoryTypes).toHaveLength(71);
     expect(new Set(inventoryTypes).size).toBe(inventoryTypes.length);
     expect(inventoryTypes).toEqual(handlerTypes);
     expect(inventoryTypes).toEqual([...CONTROL_COMMAND_TYPES].sort());
@@ -124,6 +126,7 @@ describe("control command inventory", () => {
       { type: "agent_login_submit_code", family: "auth/provider-usage", policy: "bounded_result" },
       { type: "agent_login_cancel", family: "auth/provider-usage", policy: "bounded_result" },
       { type: "claude_central_pool_sync", family: "auth/provider-usage", policy: "bounded_result" },
+      { type: "model_preset_secrets_sync", family: "auth/provider-usage", policy: "bounded_result" },
       { type: "mcp_central_sync", family: "mcp-config", policy: "bounded_result" },
       { type: "test_mcp_server", family: "mcp-config", policy: "bounded_result" },
       { type: "preview_agent_mcp", family: "mcp-config", policy: "bounded_result" },

@@ -1,4 +1,8 @@
-import type { ClaudeCentralPoolSync, ControlCommandType } from "@soulstream/wire-schema";
+import type {
+  ClaudeCentralPoolSync,
+  ControlCommandType,
+  ModelPresetSecretsSync,
+} from "@soulstream/wire-schema";
 
 import { DEFAULT_NODE_COMMAND_TIMEOUT_MS } from "./node_timeouts.js";
 
@@ -45,6 +49,10 @@ export type FireAndForgetNodeCommandPayload<
 export type ClaudeCentralPoolSyncNodeCommandPayload =
   RequestResponseNodeCommandPayload<ClaudeCentralPoolSync["type"]>
   & Pick<ClaudeCentralPoolSync, "revision" | "receive" | "accounts">;
+
+export type ModelPresetSecretsSyncNodeCommandPayload =
+  RequestResponseNodeCommandPayload<ModelPresetSecretsSync["type"]>
+  & Required<Pick<ModelPresetSecretsSync, "secrets">>;
 
 export type RespondNodeCommandPayload = RequestResponseNodeCommandPayload<"respond"> & {
   agentSessionId: string;
