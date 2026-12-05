@@ -13,7 +13,7 @@
     },
     "catalog.model_profiles.body": {
       "title": "CATALOG.md",
-      "content": "# モデルプリセット選択ガイド(model-profiles)\n\nインストール済みのバックエンドと認証済みのアカウントで利用できるプリセットを`list_node_model_presets`で確認する。\n\n| 系列 | 代表的なプリセット | 推奨用途 |\n|---|---|---|\n| Claude Opus | `claude-opus` | 複雑な設計、要件整理、コードレビュー、長い文脈を踏まえた判断、既定のソ・ソヨン／ソ・ソヨン(PAS)のセッション |\n| Claude Sonnet | `claude-sonnet` | 短時間の調査、カード割り当ての判断(`card-orchestrator`)、中程度の難易度の補助作業 |\n| Codex Sol | `codex-6.2-sol` | バックエンド／フロントエンドの実装、テスト作成、デバッグ、リファクタリング |\n| Codex Luna | `codex-6-luna` | コードの場所の確認、単純な修正、軽い単発の調査 |\n| Gemini Carbon / Neon | `gemini-4-carbon`、`gemini-4-neon` | 大規模な文書や画面の文脈を踏まえたレビュー、執筆、多角的な比較 |\n\n## 選択基準\n\n1. 現在のノードでインストールとログインが済み、`available: true`のプリセットから選ぶ。\n2. ユーザーがモデルやバックエンドを指定した場合は、その指定に従う。\n3. 指定がなければ、複雑な判断やレビューには推論能力の高いプリセットを、範囲の明確な調査や補助作業には軽量なプリセットを優先する。"
+      "content": "# モデルプリセット選択ガイド(model-profiles)\n\nインストール済みのバックエンドと認証済みのアカウントで利用できるプリセットを`list_node_model_presets`で確認する。\n\n| 系列 | 代表的なプリセット | 推奨用途 |\n|---|---|---|\n| Claude Opus | `claude-opus` | 複雑な設計、要件整理、コードレビュー、長い文脈を踏まえた判断、既定の作業セッションとPASセッション |\n| Claude Sonnet | `claude-sonnet` | 短時間の調査、カード割り当ての判断、中程度の難易度の補助作業 |\n| Codex Sol | `codex-6.2-sol` | バックエンド／フロントエンドの実装、テスト作成、デバッグ、リファクタリング |\n| Codex Luna | `codex-6-luna` | コードの場所の確認、単純な修正、軽い単発の調査 |\n| Gemini Carbon / Neon | `gemini-4-carbon`、`gemini-4-neon` | 大規模な文書や画面の文脈を踏まえたレビュー、執筆、多角的な比較 |\n\n## 選択基準\n\n1. 現在のノードでインストールとログインが済み、`available: true`のプリセットから選ぶ。\n2. ユーザーがモデルやバックエンドを指定した場合は、その指定に従う。\n3. 指定がなければ、複雑な判断やレビューには推論能力の高いプリセットを、範囲の明確な調査や補助作業には軽量なプリセットを優先する。"
     },
     "catalog.ui_practice": {
       "title": "ui-practice",

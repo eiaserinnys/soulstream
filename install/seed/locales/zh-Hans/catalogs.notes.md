@@ -4,7 +4,7 @@
 
 | 卡片键 | 调整及原因 |
 | :--- | :--- |
-| `catalog.model_profiles.body` | 使用安装配置显示名 Seo Soyoung 和 Seo Soyoung (PAS)。保留模型预设 ID、后端系列和 `available: true` 条件。 |
+| `catalog.model_profiles.body` | 保留模型预设 ID、后端系列和 `available: true` 条件。 |
 | `catalog.ui_practice` | 将韩文输入的检索提示改为适用于中文、日文、韩文等语言的输入法输入。 |
 | `catalog.ui_practice.body` | 分篇索引使用通用的输入法表述，适用于中文等语言。 |
 | `catalog.ui_practice.shard.text_copy` | 拆分各语言的换行规则。简体中文用 `word-break: normal`，韩文用 `word-break: keep-all`，日文用默认换行并在支持时使用 `word-break: auto-phrase`。简体中文页面使用 `lang="zh-Hans"`，优先使用简体中文字体。英文标题大小写规则同样不适用于中文界面。 |
