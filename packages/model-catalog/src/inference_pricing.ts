@@ -37,6 +37,7 @@ export type PriceInferenceUsageComponentsResult = {
 type ModelPrice = {
   rates: ModelCatalogRates;
   source: string | null;
+  cacheWriteBilling: ModelCatalogModel["cache_write_billing"];
 };
 
 const RATE_SCALE = 1_000_000n;
@@ -115,7 +116,7 @@ function resolveModelPrice(
   if (input.model === null) return undefined;
   const row = findModelRowForProvider(catalog, input.provider, input.model);
   if (row === undefined || row.rates === null) return undefined;
-  return { rates: row.rates, source: row.source ?? null };
+  return { rates: row.rates, source: row.source ?? null, cacheWriteBilling: row.cache_write_billing };
 }
 
 type PriceBucket = "read" | "non_cache";
@@ -172,9 +173,11 @@ function computePricedComponentParts(
   };
 
   const cacheRead = input.cache_read;
-  const cacheWrite5m = input.cache_write_5m;
-  const cacheWrite1h = input.cache_write_1h;
-  const cacheWriteUnknown = input.cache_write_unknown;
+  // Writes billed as input stay inside the ordinary input count.
+  const writesAreInput = modelPrice.cacheWriteBilling === "input";
+  const cacheWrite5m = writesAreInput ? 0 : input.cache_write_5m;
+  const cacheWrite1h = writesAreInput ? 0 : input.cache_write_1h;
+  const cacheWriteUnknown = writesAreInput ? 0 : input.cache_write_unknown;
   const cacheAmounts = [cacheRead, cacheWrite5m, cacheWrite1h, cacheWriteUnknown];
   const inputComponentsKnown = cacheAmounts.every((amount) => amount !== null);
 

@@ -1,9 +1,9 @@
 .config-dialog {
-  --usage-stats-provider-claude: var(--node-intervention);
-  --usage-stats-provider-codex: var(--node-response);
-  --usage-stats-provider-antigravity: var(--node-user);
-  --usage-stats-provider-deepseek: var(--node-thinking);
-  --usage-stats-provider-kimi: var(--node-plan);
+  --usage-stats-provider-1: var(--node-intervention);
+  --usage-stats-provider-2: var(--node-response);
+  --usage-stats-provider-3: var(--node-user);
+  --usage-stats-provider-4: var(--node-thinking);
+  --usage-stats-provider-5: var(--node-plan);
   --usage-stats-project-1: var(--node-user);
   --usage-stats-project-2: var(--node-response);
   --usage-stats-project-3: var(--node-tool);

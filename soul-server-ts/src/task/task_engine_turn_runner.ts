@@ -1,7 +1,6 @@
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import { antigravityDefaultConversation } from "./antigravity_default_conversation.js";
 import type { ExecutionInputV1, UsageSnapshotV1 } from "@soulstream/wire-schema";
-import type { UsageStatsProvider } from "@soulstream/wire-schema/session-statistics";
 import type {
   EngineExecuteParams,
   ScheduleToolUseHandler,
@@ -21,12 +20,6 @@ import {
   ANTHROPIC_API_KEY_ENV,
   resolveModelPresetEnv,
 } from "../model_preset_env.js";
-import {
-  findModelProvider,
-  resolvePresetProvider,
-  type ModelCatalogConfig,
-} from "@soulstream/model-catalog";
-
 import type { ModelCatalog } from "../model_catalog.js";
 import type { Task } from "./task_models.js";
 import {
@@ -34,6 +27,7 @@ import {
   resolveOpenCodeMcpToolAllowlist,
 } from "./task_model_preset.js";
 import { resolveTurnReasoningEffort } from "./session_effort_storage.js";
+import { isClaudeAccountPoolTarget, usageProviderForExecution } from "./usage_provider.js";
 
 export interface TaskEngineTurnInput {
   prompt: string;
@@ -60,31 +54,6 @@ export interface TaskEngineTurnRunnerParams {
   agent: AgentProfile;
   runner: TaskRunnerRuntime;
   input: TaskEngineTurnInput;
-}
-
-/**
- * Usage attribution comes from catalogue data first: the recorded preset, then
- * the runtime model string (preset model or model-row alias). Backend family
- * rules only cover strings the catalogue does not know.
- */
-function usageProviderForExecution(
-  backend: AgentProfile["backend"],
-  model: string | null,
-  presetId: string | null | undefined,
-  catalog: ModelCatalogConfig | undefined,
-): UsageStatsProvider {
-  if (catalog && presetId) {
-    const preset = catalog.presets.find((candidate) => candidate.id === presetId);
-    if (preset) return resolvePresetProvider(preset);
-  }
-  if (catalog && model) {
-    const provider = findModelProvider(catalog, model);
-    if (provider !== undefined) return provider;
-  }
-  if (backend === "codex") return "codex";
-  if (backend === "antigravity") return "antigravity";
-  if (backend === "claude" && model?.startsWith("claude-")) return "claude";
-  return "unknown";
 }
 
 function buildClaudeExtraEnv(params: {
@@ -114,7 +83,7 @@ function buildClaudeExtraEnv(params: {
  */
 interface ResolvedTurnPolicy {
   backend: ReturnType<typeof effectiveTaskBackend>;
-  provider: UsageStatsProvider;
+  provider: string;
   effectiveModel: AgentProfile["model"];
   turnReasoningEffort: ReturnType<typeof resolveTurnReasoningEffort>;
   effectiveAllowedTools: AgentProfile["allowed_tools"];
@@ -169,14 +138,8 @@ export class TaskEngineTurnRunner {
           sourceLabel: hasResolvedPreset ? "model preset" : "agents.yaml",
         })
       : undefined;
-    // Pool targeting follows the resolved provider and endpoint, not the model
-    // spelling: official presets can use aliases that the usage provider classifier
-    // reports as "unknown". Third-party Anthropic-compatible
-    // endpoints (Kimi and any ANTHROPIC_BASE_URL override) stay on their env path.
     const claudeAccountPoolTarget = this.deps.claudeAccountPoolEnabled === true
-      && backend === "claude"
-      && provider !== "kimi"
-      && claudeProfileEnv?.ANTHROPIC_BASE_URL === undefined;
+      && isClaudeAccountPoolTarget(backend, provider, claudeProfileEnv);
     const claudeExtraEnv = engineBackendId === "claude"
       ? {
           ...(claudeProfileEnv ?? {}),

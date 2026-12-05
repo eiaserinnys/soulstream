@@ -1,14 +1,12 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
-  USAGE_STATS_PROVIDERS,
   type UsageStatsDayDetail,
   type UsageStatsOverview,
   type UsageStatsPeriod,
-  type UsageStatsProvider,
   type UsageStatsProviderRow,
   type UsageStatsQuery,
 } from "@soulstream/wire-schema/session-statistics";
-import { modelDisplayName, type ModelCatalogConfig } from "@soulstream/model-catalog";
+import { isModelProviderId, modelDisplayName, type ModelCatalogConfig } from "@soulstream/model-catalog";
 
 import type { ModelCatalogSource } from "../model/model_catalog_source.js";
 
@@ -31,7 +29,6 @@ const QUERY_KEYS = new Set([
   "project_ids",
 ]);
 const VALID_PERIODS = new Set<UsageStatsPeriod>(["week", "month", "all"]);
-const VALID_PROVIDERS = new Set<UsageStatsProvider>(USAGE_STATS_PROVIDERS);
 const INVALID_QUERY = { detail: "Invalid session statistics query" } as const;
 const INVALID_DATE = { detail: "Invalid session statistics date" } as const;
 const ACCESS_DENIED = { detail: "Session statistics access denied" } as const;
@@ -220,7 +217,7 @@ function parseQuery(query: unknown, asOf: string): QueryResult {
   if (!isCalendarDate(anchor)) return { ok: false };
 
   const providerValue = scalar(values, "provider");
-  if (providerValue !== undefined && !VALID_PROVIDERS.has(providerValue as UsageStatsProvider)) {
+  if (providerValue !== undefined && !isModelProviderId(providerValue)) {
     return { ok: false };
   }
 
@@ -238,7 +235,7 @@ function parseQuery(query: unknown, asOf: string): QueryResult {
     query: {
       period: period as UsageStatsPeriod,
       anchor,
-      ...(providerValue === undefined ? {} : { provider: providerValue as UsageStatsProvider }),
+      ...(providerValue === undefined ? {} : { provider: providerValue }),
       ...(modelValue === undefined ? {} : { model: modelValue }),
       ...(projectIds === undefined ? {} : { project_ids: projectIds }),
     },

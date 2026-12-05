@@ -190,7 +190,7 @@ function dailyView(read: SessionStatisticsReadResult, days: readonly SessionStat
   };
   const aggregateCache = new Map<string, ReturnType<SessionStatisticsView["aggregate"]>>();
   return {
-    options: finalizeSessionStatisticsOptions(models, projects, weights),
+    options: finalizeSessionStatisticsOptions(models, projects, weights, catalog),
     hasUsage: cells.some(({ cell }) => cell.hasUsage),
     hasUnclassifiedUsage: cells.some(({ cell, projectId }) => cell.hasUsage && projectId === null),
     aggregate(scope) {

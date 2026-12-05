@@ -1,4 +1,5 @@
 import {
+  backendDefaultProvider,
   findModelRow,
   type ModelCatalogConfig,
 } from "@soulstream/model-catalog";
@@ -221,15 +222,16 @@ export function aggregateSubagentRollups(
 }
 
 /**
- * Claude Code prices a non-Claude endpoint with Claude rates, so the CLI cost of
- * a bucket driven through that endpoint carries the difference against the main
- * turn's catalogue price. Re-price the bucket from the catalogue when its row
- * names another provider; an unpriced row keeps its tokens and drops the cost.
+ * Claude Code prices an endpoint of another provider with its own rates, so the
+ * CLI cost of such a bucket carries the difference against the main turn's
+ * catalogue price. Re-price the bucket from the catalogue when its row names a
+ * provider the CLI does not know. A row billing cache writes by TTL cannot price
+ * the untimed write tokens, so that bucket keeps its tokens and drops the cost.
  */
 function repriceFromCatalog(catalog: ModelCatalogConfig, bucket: ModelBucket): void {
   if (!hasTokens(bucket)) return;
   const provider = findModelRow(catalog, bucket.model)?.provider;
-  if (provider === undefined || provider === "claude") return;
+  if (provider === undefined || provider === backendDefaultProvider("claude")) return;
   const priced = priceInferenceUsage(catalog, {
     provider,
     model: bucket.model,
@@ -237,7 +239,7 @@ function repriceFromCatalog(catalog: ModelCatalogConfig, bucket: ModelBucket): v
     cache_read: bucket.cached_input_tokens,
     cache_write_5m: 0,
     cache_write_1h: 0,
-    cache_write_unknown: provider === "deepseek" ? 0 : bucket.cache_write_tokens,
+    cache_write_unknown: bucket.cache_write_tokens,
     output_total: bucket.output_tokens,
   });
   if (priced.pricing_complete && priced.known_cost_usd !== null) {

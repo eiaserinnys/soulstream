@@ -141,7 +141,7 @@ describe("list price turn cost", () => {
     expect(claudeTurnCostUsd(catalog, usage, "deepseek-v4.1-flash")).toBe(0.000069);
     expect(claudeTurnCostUsd(catalog, usage, "opencode/deepseek-v4.1-flash-free")).toBe(0.000069);
     expect(claudeTurnCostUsd(catalog, usage, "deepseek-v4.1-flash-1017")).toBe(0.000069);
-    expect(claudeTurnCostUsd(catalog, usage, "gemini-3.8-flash")).toBeUndefined();
+    expect(claudeTurnCostUsd(catalog, usage, "gemini-3.8-flash")).toBe(0.000221);
   });
 
   it("prices Antigravity usage with thinking tokens as output", () => {
@@ -421,7 +421,8 @@ describe("precise inference price components", () => {
   });
 
   it("marks a known write amount with an unknown rate as an unpriced non-cache part", () => {
-    const components = priceInferenceUsageComponents(catalog, {
+    const separate = { ...catalog, models: catalog.models.map(row => ({ ...row, cache_write_billing: undefined })) };
+    const components = priceInferenceUsageComponents(separate, {
       provider: "deepseek",
       model: "opencode/deepseek-v4.1-flash-free",
       input_total: 1_000,

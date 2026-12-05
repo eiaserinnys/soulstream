@@ -1,8 +1,12 @@
 import {
+  UNKNOWN_MODEL_PROVIDER,
   findModelRow,
   type ModelCatalogConfig,
 } from "@soulstream/model-catalog";
-import { priceInferenceUsage } from "@soulstream/model-catalog/inference-pricing";
+import {
+  priceInferenceUsage,
+  type PriceInferenceUsageInput,
+} from "@soulstream/model-catalog/inference-pricing";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 
 function finiteNumber(value: unknown): number | undefined {
@@ -33,28 +37,7 @@ export function claudeTurnCostUsd(
   const cacheWriteTotal = cacheCreatedTotal ?? cacheWrite5m + cacheWrite1h;
   const cacheWriteUnknown = cacheWriteTotal - cacheWrite5m - cacheWrite1h;
 
-  const catalogProvider = typeof model === "string"
-    ? findModelRow(catalog, model)?.provider
-    : undefined;
-  if (catalogProvider === "deepseek") {
-    // Claude Code can drive a DeepSeek-compatible endpoint; its usage arrives in
-    // Anthropic shape but must be priced with DeepSeek rates.
-    const deepseekResult = priceInferenceUsage(catalog, {
-      provider: "deepseek",
-      model: model ?? null,
-      input_total: input + cacheRead + cacheWriteTotal,
-      cache_read: cacheRead,
-      cache_write_5m: 0,
-      cache_write_1h: 0,
-      cache_write_unknown: 0,
-      output_total: output,
-    });
-    return legacyCostUsd(deepseekResult);
-  }
-
-  const result = priceInferenceUsage(catalog, {
-    provider: catalogProvider === "kimi" ? catalogProvider : "claude",
-    model: model ?? null,
+  return turnCostUsd(catalog, model ?? null, {
     input_total: input + cacheRead + cacheWriteTotal,
     cache_read: cacheRead,
     cache_write_5m: cacheWrite5m,
@@ -62,7 +45,20 @@ export function claudeTurnCostUsd(
     cache_write_unknown: cacheWriteUnknown,
     output_total: output,
   });
-  return legacyCostUsd(result);
+}
+
+/** Rates come from the model row of the reported model, whatever its provider. */
+function turnCostUsd(
+  catalog: ModelCatalogConfig,
+  model: string | null,
+  amounts: Omit<PriceInferenceUsageInput, "provider" | "model">,
+): number | undefined {
+  const provider = model === null ? undefined : findModelRow(catalog, model)?.provider;
+  return legacyCostUsd(priceInferenceUsage(catalog, {
+    provider: provider ?? UNKNOWN_MODEL_PROVIDER,
+    model,
+    ...amounts,
+  }));
 }
 
 /**
@@ -80,9 +76,7 @@ export function antigravityTurnCostUsd(
   const cachedInput = nonNegativeNumber(usage.cached_input_tokens) ?? 0;
   const outputTotal = (nonNegativeNumber(usage.output_tokens) ?? 0)
     + (nonNegativeNumber(usage.reasoning_output_tokens) ?? 0);
-  const result = priceInferenceUsage(catalog, {
-    provider: "antigravity",
-    model: typeof model === "string" ? model : null,
+  return turnCostUsd(catalog, typeof model === "string" ? model : null, {
     input_total: inputTotal,
     cache_read: cachedInput,
     cache_write_5m: 0,
@@ -90,7 +84,6 @@ export function antigravityTurnCostUsd(
     cache_write_unknown: 0,
     output_total: outputTotal,
   });
-  return legacyCostUsd(result);
 }
 
 function nonNegativeNumber(value: unknown): number | undefined {
@@ -108,9 +101,7 @@ export function codexTurnCostUsd(
   const output = finiteNumber(usage.output_tokens);
   if (input === undefined || cached === undefined || output === undefined) return undefined;
 
-  const result = priceInferenceUsage(catalog, {
-    provider: "codex",
-    model: model ?? null,
+  return turnCostUsd(catalog, model ?? null, {
     input_total: input,
     cache_read: cached,
     cache_write_5m: 0,
@@ -118,5 +109,4 @@ export function codexTurnCostUsd(
     cache_write_unknown: 0,
     output_total: output,
   });
-  return legacyCostUsd(result);
 }

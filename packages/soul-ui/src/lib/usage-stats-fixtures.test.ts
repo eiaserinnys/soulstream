@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { RAW_USAGE_RECORDS, RAW_INPUT_MATERIAL, type RawInputMaterialRecord } from "./usage-stats-fixture-data";
+import { FIXTURE_PROVIDERS, RAW_USAGE_RECORDS, RAW_INPUT_MATERIAL, type RawInputMaterialRecord } from "./usage-stats-fixture-data";
 import { aggregate, zeroCoverage, zeroMetrics } from "./usage-stats-fixture-aggregate";
 import { formatUsageStatsValue, isUsageStatsTokenPartial, isUsageStatsCostPartial } from "./usage-stats-format";
 
-import { USAGE_STATS_PROVIDERS } from "@soulstream/wire-schema/session-statistics";
 import {
   buildEmptyUsageStatsOverview,
   buildUsageStatsDayDetail,
@@ -41,15 +40,15 @@ describe("usage statistics public fixture", () => {
 
   it("matches the canonical provider options and unknown collection fixture", () => {
     const overview = buildUsageStatsOverview({ period: "all", anchor: USAGE_STATS_FIXTURE_ANCHOR });
-    expect(overview.options.providers.map(option => option.provider)).toEqual(USAGE_STATS_PROVIDERS);
-    expect(overview.options.providers[USAGE_STATS_PROVIDERS.length - 1]).toEqual({ provider: "unknown", label: "공급자 미확인" });
+    expect(overview.options.providers.map(option => option.provider)).toEqual(FIXTURE_PROVIDERS);
+    expect(overview.options.providers[FIXTURE_PROVIDERS.length - 1]).toEqual({ provider: "unknown", label: "공급자 미확인" });
     expect(buildUsageStatsOverview({ period: "all", anchor: USAGE_STATS_FIXTURE_ANCHOR, provider: "codex" }).options)
       .toEqual(overview.options);
     expect(overview.by_model.find(row => row.provider === "unknown")).toMatchObject({
       backend: "unknown", model: null, metrics: { total_tokens: null },
     });
     expect(overview.options.models.every(option => typeof option.backend === "string")).toBe(true);
-    expect(overview.options.model_rosters.map(roster => roster.provider)).toEqual(USAGE_STATS_PROVIDERS);
+    expect(overview.options.model_rosters.map(roster => roster.provider)).toEqual(FIXTURE_PROVIDERS);
   });
 
   it("prefers stored source estimates, rounds sources before summing and counts duplicates once", () => {
@@ -241,7 +240,7 @@ describe("usage statistics public fixture", () => {
     const kimi = overview.by_model.find(row => row.provider === "kimi");
     const deepseek = overview.by_model.find(row => row.provider === "deepseek");
 
-    expect(providers).toEqual(USAGE_STATS_PROVIDERS);
+    expect(providers).toEqual(FIXTURE_PROVIDERS);
     expect(kimi?.metrics.total_tokens).toBeGreaterThan(0);
     expect(kimi?.metrics.reference_cost_usd).toBeNull();
     expect(deepseek?.metrics.total_tokens).toBeNull();

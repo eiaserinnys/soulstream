@@ -1,20 +1,6 @@
 export type UsageStatsPeriod = "week" | "month" | "all";
-export type UsageStatsProvider =
-  | "claude"
-  | "codex"
-  | "antigravity"
-  | "deepseek"
-  | "kimi"
-  | "unknown";
-
-export const USAGE_STATS_PROVIDERS: UsageStatsProvider[] = [
-  "claude",
-  "codex",
-  "antigravity",
-  "deepseek",
-  "kimi",
-  "unknown",
-];
+/** An open provider id from the model catalogue, or `unknown`. */
+export type UsageStatsProvider = string;
 
 export const USAGE_STATS_UNKNOWN_PROVIDER_LABEL = "공급자 미확인"; // i18n-ignore: 서버가 통계 응답에 넣는 공급자 이름표
 

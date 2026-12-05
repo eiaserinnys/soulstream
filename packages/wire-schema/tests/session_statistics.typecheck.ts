@@ -1,5 +1,4 @@
 import {
-  USAGE_STATS_PROVIDERS,
   USAGE_STATS_UNKNOWN_PROVIDER_LABEL,
 } from "@soulstream/wire-schema/session-statistics";
 import type {
@@ -149,12 +148,12 @@ const dayDetail: UsageStatsDayDetail = {
   tool_calls: 0,
 };
 const provider: UsageStatsProvider = "unknown";
-const providers: readonly UsageStatsProvider[] = USAGE_STATS_PROVIDERS;
+const openProvider: UsageStatsProvider = "provider-a";
 const unknownProviderLabel: "공급자 미확인" = USAGE_STATS_UNKNOWN_PROVIDER_LABEL;
 
-// @ts-expect-error Providers are the five named providers plus the explicit unknown case.
-const invalidProvider: UsageStatsProvider = "unlisted";
+// @ts-expect-error Provider ids are strings.
+const invalidProvider: UsageStatsProvider = 1;
 
 void [query, metrics, coverage, aggregate, providerRow, projectRow, seriesPoint, range,
-  options, part, measurements, inputMaterial, overview, dayDetail, provider, providers,
+  options, part, measurements, inputMaterial, overview, dayDetail, provider, openProvider,
   unknownProviderLabel, invalidProvider];

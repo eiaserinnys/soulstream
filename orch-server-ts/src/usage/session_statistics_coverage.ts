@@ -2,7 +2,7 @@ import type {
   UsageStatsCoverage,
   UsageStatsProvider,
 } from "@soulstream/wire-schema/session-statistics";
-import type { ModelCatalogConfig } from "@soulstream/model-catalog";
+import { isModelProviderId, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import type { SessionStatisticsReadResult } from "./session_statistics_types.js";
 import { sessionStatisticsInPeriod } from "./session_statistics_scope.js";
 import { sessionStatisticsDateMatches, sessionStatisticsEventOrder, sessionStatisticsModelMatches, sessionStatisticsProjectIdForSession, sessionStatisticsProjectMatches, sessionStatisticsRowProjectMatches, sessionStatisticsSourceKey, type SessionStatisticsScope } from "./session_statistics_aggregate.js";
@@ -47,10 +47,6 @@ export type SessionStatisticsCoverageIndex = {
   pending: readonly Evidence[];
   allMissingIdentityKeys: ReadonlySet<string>;
 };
-
-const PROVIDERS = new Set<UsageStatsProvider>([
-  "claude", "codex", "antigravity", "deepseek", "kimi", "unknown",
-]);
 
 function identityKey(sessionId: string, identity: string): string {
   return JSON.stringify([sessionId, identity]);
@@ -158,10 +154,10 @@ function identityForRow(
 
 function snapshotAttribution(fact: Fact | null): Attribution | null {
   const snapshot = fact?.usage_snapshot;
-  if (!snapshot || !PROVIDERS.has(snapshot.provider as UsageStatsProvider)
+  if (!snapshot || !isModelProviderId(snapshot.provider)
     || (snapshot.requested_model !== null && typeof snapshot.requested_model !== "string")
     || typeof snapshot.backend !== "string") return null;
-  return { provider: snapshot.provider as UsageStatsProvider, model: snapshot.requested_model as string | null };
+  return { provider: snapshot.provider, model: snapshot.requested_model as string | null };
 }
 
 function rowAttribution(

@@ -22,11 +22,12 @@ import {
   useTheme,
   shiftUsageStatsAnchor,
 } from "@seosoyoung/soul-ui";
-import type { UsageStatsAggregate, UsageStatsDayDetail, UsageStatsOptions, UsageStatsPeriod, UsageStatsProjectRow, UsageStatsProvider, UsageStatsProviderRow } from "../../../../packages/wire-schema/src/session_statistics";
+import type { UsageStatsAggregate, UsageStatsDayDetail, UsageStatsOptions, UsageStatsPeriod, UsageStatsProjectRow, UsageStatsProviderRow } from "../../../../packages/wire-schema/src/session_statistics";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { CatalogSelectionField } from "../CatalogSelectionField";
 import { SettingsAlert, SettingsGroupBox } from "../config/SettingsListDetail";
 import { UsageShareRow } from "./UsageShareRow";
+import { usageStatsProviderColor } from "./usage-stats-provider-color";
 import { UsageStackedBars, type UsageChartSeries } from "./UsageStackedBars";
 import { ALL_USAGE_STATS_FILTER, useUsageStats, type UsageStatsFilter } from "./useUsageStats";
 import { inputSize, usageCacheSplit, usageCoverage, usageDate, usagePeriod, usageValue } from "./usage-format";
@@ -46,11 +47,6 @@ function shareFor(value: number | null, total: number): number | null {
   return value === null ? null : total > 0 ? value / total : value === 0 ? 0 : null;
 }
 
-function providerColor(provider: UsageStatsProvider): string {
-  if (provider === "unknown") return "var(--v3-text-tertiary)";
-  return `var(--usage-stats-provider-${provider})`;
-}
-
 function projectColor(index: number): string {
   return index >= 0 ? `var(--usage-stats-project-${(index % 5) + 1})` : "var(--v3-text-tertiary)";
 }
@@ -66,12 +62,12 @@ function providerSeries(rows: readonly UsageStatsProviderRow[], modelMode: boole
   return rows.map(row => ({
     key: usageStatsSeriesKey(row.provider, row.model, modelMode),
     label: row.attribution === "provider"
-      ? formatUsageStatsProviderLabel(row.provider, t)
+      ? formatUsageStatsProviderLabel(row.provider, options?.providers, t)
       : formatUsageStatsModelLabel(row.model, row.model_label, t),
     color: modelMode ? modelColor(usageStatsModelColorIndex(
       row.model,
       options?.model_rosters.find(roster => roster.provider === row.provider)?.models ?? [],
-    ), theme) : providerColor(row.provider),
+    ), theme) : usageStatsProviderColor(row.provider, options?.providers ?? []),
   }));
 }
 
@@ -387,7 +383,7 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
             {view === "model" ? displayedModels.map(row => {
               const value = usageStatsMetricValue(row.metrics, metric, includeCacheRead);
               const name = row.attribution === "provider"
-                ? formatUsageStatsProviderLabel(row.provider, t)
+                ? formatUsageStatsProviderLabel(row.provider, overview?.options.providers, t)
                 : formatUsageStatsModelLabel(row.model, row.model_label, t);
               const isProviderRow = row.attribution === "provider";
               const seriesKey = usageStatsSeriesKey(row.provider, row.model, modelMode);

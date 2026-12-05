@@ -550,7 +550,7 @@ describe("session statistics coverage aggregation", () => {
   });
 
   it("retains unknown provider/model options for unattributed missing usage", () => {
-    const options = buildSessionStatisticsOptions(read([missingRow({ input_id: null })]));
+    const options = buildSessionStatisticsOptions(read([missingRow({ input_id: null })]), undefined, CATALOG);
 
     expect(options.providers.map((provider) => provider.provider)).toEqual([
       "claude", "codex", "antigravity", "deepseek", "kimi", "unknown",

@@ -74,6 +74,17 @@ export const PROJECT_LABELS: Record<string, string> = {
   "project-evaluation": "평가 자료",
 };
 
+/** Fixture-only provider names; the real server sends them from the model catalogue. */
+export const FIXTURE_PROVIDER_LABELS: Readonly<Record<string, string>> = {
+  claude: "Claude",
+  codex: "Codex",
+  antigravity: "Antigravity",
+  deepseek: "DeepSeek",
+  kimi: "Kimi",
+};
+
+export const FIXTURE_PROVIDERS: readonly string[] = Object.keys(USAGE_STATS_COLLECTION.providers);
+
 /** Fixture-only model ids; the real server sends `model_label` from the model catalogue. */
 export const FIXTURE_MODEL_LABELS: Readonly<Record<string, string>> = {
   "claude-opus-5.5": "Claude Opus 5.5",

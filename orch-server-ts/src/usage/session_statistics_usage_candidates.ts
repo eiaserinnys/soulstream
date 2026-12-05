@@ -1,5 +1,5 @@
 import { isRecord } from "@soulstream/wire-schema/json-record";
-import type { ModelCatalogConfig } from "@soulstream/model-catalog";
+import { defaultProviderBackend, findModelRow, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import { priceInferenceUsage } from "@soulstream/model-catalog/inference-pricing";
 import type {
   EventIdentity,
@@ -65,7 +65,7 @@ export function priceNormalizedUsage(
   rawUsage?: Record<string, unknown> | null,
 ) {
   const writeKnown = usage.cache_write !== null;
-  const cacheCreation = provider === "claude" && isRecord(rawUsage?.cache_creation)
+  const cacheCreation = isRecord(rawUsage?.cache_creation)
     ? rawUsage.cache_creation
     : null;
   const cacheWrite5m = knownInteger(cacheCreation?.ephemeral_5m_input_tokens) ?? 0;
@@ -115,7 +115,10 @@ function usageRow(
   };
   if (rawUsage) {
     const usageIssues = new Set<string>();
-    normalized = normalizeUsageNumbers(rawUsage, identity.provider, usageIssues);
+    normalized = normalizeUsageNumbers(rawUsage, {
+      backend: identity.backend ?? defaultProviderBackend(identity.provider),
+      writesAreInput: model !== null && findModelRow(catalog, model)?.cache_write_billing === "input",
+    }, usageIssues);
     for (const issue of usageIssues) {
       rowQuality.add(issue);
       addIssue(issues, issue);

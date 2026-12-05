@@ -134,7 +134,7 @@ export async function buildPersistentDecisionInput(
     cacheBins[preset] = decision?.first_call_cache_bins;
     const model = deps.modelCatalog.resolve(preset).model;
     const row = findModelRow(catalog, model);
-    const rates = row?.provider === "antigravity" ? row.rates : null;
+    const rates = row?.rates;
     if (!rates?.input || rates.cache_read === null || rates.output === null) continue;
     const read = rates.cache_read / rates.input;
     const out = rates.output / rates.input;
