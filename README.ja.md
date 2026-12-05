@@ -118,7 +118,7 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 <a id="other-options"></a>
 ### その他のインストール方法
 
-WindowsでDockerを使わず一式を実行するには、管理者権限のPowerShellで`irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1 | iex`を実行してください。詳しくは[Windowsのフルインストーラー](docs/guide/installation.ja.md#windows-full-installer)を参照してください。Windowsにワーカーを追加する場合は[Windowsのワーカーインストーラー](docs/guide/installation.ja.md#windows-worker-installer)、Node.js 22.5以上、pnpm 10.32.1、PostgreSQLで実行する場合は[ソースから実行する](docs/guide/installation.ja.md#running-from-source)を参照してください。
+WindowsでDockerを使わず一式を実行するには、管理者権限のPowerShellで`irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1 | iex`を実行してください。詳しくは[Windowsのフルインストーラー](docs/guide/installation.ja.md#windows-full-installer)を参照してください。Windowsにワーカーを追加する場合は[Windowsのワーカーインストーラー](docs/guide/installation.ja.md#windows-worker-installer)、Node.js 22.5以上、pnpm 10.32.1、PostgreSQLで実行する場合は[ソースから実行する](docs/guide/installation.ja.md#running-from-source)を参照してください。
 
 <a id="documentation"></a>
 ## ドキュメント

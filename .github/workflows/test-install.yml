@@ -711,7 +711,7 @@ jobs:
           $env:TMP = $temp
           Write-Host "TEMP and TMP: $temp (ANSI code page $([Text.Encoding]::Default.CodePage))"
           $installer = Get-Content -Raw -Encoding UTF8 .\install\install-windows.ps1
-          & ([scriptblock]::Create($installer)) -NonInteractive -Lang ko -Ref $env:INSTALL_REF -InstallRoot $env:SOULSTREAM_TEST_ROOT -PostgresPassword $env:SOULSTREAM_TEST_PG_PASSWORD *>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP "install-output.txt")
+          & ([scriptblock]::Create($installer)) -NonInteractive -Lang ko -Ref $env:INSTALL_REF -AtomRef main -InstallRoot $env:SOULSTREAM_TEST_ROOT -PostgresPassword $env:SOULSTREAM_TEST_PG_PASSWORD *>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP "install-output.txt")
 
       - name: Check that the PostgreSQL password stayed off the screen, out of winget and out of the logs
         shell: pwsh
@@ -959,7 +959,7 @@ jobs:
         run: |
           Set-ExecutionPolicy -Scope Process -ExecutionPolicy Restricted -Force
           $installer = Get-Content -Raw -Encoding UTF8 .\install\install-windows.ps1
-          & ([scriptblock]::Create($installer)) -NonInteractive -Backends claude -Ref $env:INSTALL_REF -InstallRoot $env:SOULSTREAM_TEST_ROOT
+          & ([scriptblock]::Create($installer)) -NonInteractive -Backends claude -Ref $env:INSTALL_REF -AtomRef main -InstallRoot $env:SOULSTREAM_TEST_ROOT
 
       - name: Check the upgrade
         shell: pwsh

@@ -1,8 +1,9 @@
 # Soulstream for Windows: installs the orchestrator, a local worker, atom and the dashboard natively.
 #
 # Usage, from an elevated PowerShell:
-#   irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1 | iex
-#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1))) -WorkerPort 4305
+#   irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1 | iex
+#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1))) -WorkerPort 4305
+#   Soulstream and atom install from the verified beta branch. For the latest development commits, pass -Ref main -AtomRef main.
 #   -Lang ko|en|ja|zh-Hans selects an available language. The default is the saved language or the Windows display language, with English then Korean as fallbacks.
 #
 # This script checks and installs the tools, prepares PostgreSQL 17, fetches the sources and starts Haniel from a logon
@@ -11,8 +12,8 @@
 param(
     [string]$InstallRoot = "",
     [int]$WorkerPort = 4205,
-    [string]$Ref = "main",
-    [string]$AtomRef = "main",
+    [string]$Ref = "beta",
+    [string]$AtomRef = "beta",
     [string]$Backends = "claude,codex",
     [string]$PublicUrl = "",
     [string]$AtomPublicUrl = "",

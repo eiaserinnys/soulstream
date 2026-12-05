@@ -213,16 +213,16 @@ Linuxインストーラーは、事前の承認なしでコーディングエー
 PowerShellインストーラー（[`install/install-windows.ps1`](../../install/install-windows.ps1)）は、オーケストレーター、ローカルワーカー、atom、ダッシュボードを1台のWindowsマシンに直接インストールします。DockerやWSLは不要です。x64版のWindows 10または11でPowerShellを管理者として起動してください。Windows PowerShell 5.1とPowerShell 7のどちらも使えます。実行ポリシーに制限はありません。RAM約4 GBとディスク約10 GBの空きを確保してください。
 
 ```powershell
-irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1 | iex
+irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1 | iex
 ```
 
 オプションを渡す場合は、スクリプトブロックとして実行してください。
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1'))) -WorkerPort 4305
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1'))) -WorkerPort 4305
 ```
 
-インストーラーはSoulstreamとatomの`main`チャンネルを使います。
+`-Ref`と`-AtomRef`を省略すると、Soulstreamとatomはいずれも検証済みの`origin/beta`ブランチからインストールされます。最新の開発コミットを使うには、`-Ref main -AtomRef main`を指定してください。
 
 | パラメーター | 既定値 | 説明 |
 | --- | --- | --- |
@@ -230,7 +230,7 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/instal
 | `-WorkerPort` | `4205` | ワーカーポート。内部MCPポートはその次の番号です |
 | `-Backends` | `claude,codex` | セットアップするコーディングエージェント。WindowsはAntigravityに対応していません |
 | `-PublicUrl`、`-AtomPublicUrl` | `http://127.0.0.1:5200`、`http://127.0.0.1:4200` | リバースプロキシなど、既定とは異なるアドレスでダッシュボードとatomを開く場合に指定します。それぞれパスを含まない`http://`または`https://`のオリジンです。サーバーは引き続き`5200`と`4200`で接続を受け付けます |
-| `-Ref`、`-AtomRef` | `main` | Soulstreamとatomのブランチ、タグまたはコミット |
+| `-Ref`、`-AtomRef` | `beta` | Soulstreamとatomのブランチ、タグまたはコミット |
 | `-PostgresPassword` | なし | PostgreSQL 17のスーパーユーザーパスワード。既存のサービスがあればこの値でサインインします。インストーラーがPostgreSQLをインストールする場合はこの値を設定します（1行の印字可能なASCII文字のみ。それ以外はインストールを始める前に中断します）。省略するとランダムなパスワードを生成します |
 | `-AdminPasswordFile` | なし | 管理者パスワードを記載した1行のファイル。省略するとパスワードを生成します |
 | `-Lang` | 保存済みまたは検出した言語 | フルインストールで使う[インストール言語](#installer-language) |
@@ -258,7 +258,7 @@ Windowsではセッションを隔離せず、ワーカープロセス内で実�
 アンインストールするには、管理者権限のPowerShellで次のコマンドを実行してください。別のフォルダーにインストールした場合は`-InstallRoot <folder>`を追加してください。インストーラーが導入したPostgreSQLでない場合は`-PostgresPassword <password>`を指定します。必要なパスワードが渡されなければ、入力を求めます。
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/uninstall-windows.ps1')))
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/uninstall-windows.ps1')))
 ```
 
 アンインストーラーはタスクと関連プロセスを停止して削除した後、`soulstream`と`atom`データベース、`soulstream`ロール、インストールフォルダーを削除します。PostgreSQLとコーディングエージェントのCLIは保持します。フォルダーを削除する前に、PostgreSQLのスーパーユーザーパスワードのファイルを`%USERPROFILE%\.soulstream-postgres-superuser-password`（現在のユーザーのみ読み取り可）に移し、パスワードではなくこのパスだけを表示します。次回のインストールはここから読み取ります。アンインストーラーは`.soulstream-windows-install`のマーカーファイルがあるフォルダーだけを対象にするので、`%LOCALAPPDATA%\Soulstream`のSoulstreamデスクトップアプリは保持されます。

@@ -213,16 +213,16 @@ Linux 安装程序会配置个人自动化环境，编程智能体可以直接�
 PowerShell 安装程序 ([`install/install-windows.ps1`](../../install/install-windows.ps1)) 会在一台 Windows 计算机上直接安装编排服务器、本地工作进程、atom 和仪表盘，无需 Docker 或 WSL。需要 x64 版 Windows 10 或 11，并以管理员身份启动 PowerShell。Windows PowerShell 5.1 和 PowerShell 7 都能运行，执行策略不限。请预留约 4 GB 内存和 10 GB 磁盘空间。
 
 ```powershell
-irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1 | iex
+irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1 | iex
 ```
 
 要传入选项，请将脚本作为脚本块运行。
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1'))) -WorkerPort 4305
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1'))) -WorkerPort 4305
 ```
 
-安装程序使用 Soulstream 和 atom 的 `main` 渠道。
+省略 `-Ref` 和 `-AtomRef` 时，Soulstream 和 atom 都从经过验证的 `origin/beta` 分支安装。要使用最新的开发提交，请同时传入 `-Ref main -AtomRef main`。
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -230,7 +230,7 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/instal
 | `-WorkerPort` | `4205` | 工作进程端口。内部 MCP 端口是紧接着的下一个端口 |
 | `-Backends` | `claude,codex` | 要配置的编程智能体。Windows 不支持 Antigravity |
 | `-PublicUrl`、`-AtomPublicUrl` | `http://127.0.0.1:5200`、`http://127.0.0.1:4200` | 浏览器打开仪表盘和 atom 的地址，适用于反向代理等地址与默认值不同的情况。每个值都是没有路径的 `http://` 或 `https://` 源。服务器仍在 `5200` 和 `4200` 上监听 |
-| `-Ref`、`-AtomRef` | `main` | Soulstream 和 atom 的分支、标签或提交 |
+| `-Ref`、`-AtomRef` | `beta` | Soulstream 和 atom 的分支、标签或提交 |
 | `-PostgresPassword` | 无 | PostgreSQL 17 的超级用户密码。已有服务时，安装程序用它登录。由安装程序自己安装 PostgreSQL 时，会把它设为该密码（只能是单行的可打印 ASCII 字符，否则在开始安装前就会停止）。省略时随机生成密码 |
 | `-AdminPasswordFile` | 无 | 存放管理员密码的单行文件。省略时生成新密码 |
 | `-Lang` | 保存或检测到的语言 | 完整安装使用的[安装语言](#installer-language) |
@@ -258,7 +258,7 @@ Windows 默认关闭会话隔离，会话直接在工作进程内运行。Antigr
 要卸载，请在以管理员身份启动的 PowerShell 中运行以下命令。如果安装到其他目录，请加上 `-InstallRoot <folder>`。如果 PostgreSQL 由你自行安装，请加上 `-PostgresPassword <password>`，省略时程序会提示输入。
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/uninstall-windows.ps1')))
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/uninstall-windows.ps1')))
 ```
 
 卸载程序会停止并删除计划任务及其进程，删除 `soulstream` 和 `atom` 数据库、`soulstream` 角色以及安装目录。PostgreSQL 和编程智能体 CLI 会保留。删除安装目录前，卸载程序会把 PostgreSQL 超级用户密码文件移到 `%USERPROFILE%\.soulstream-postgres-superuser-password`（仅当前用户可读），并且只显示这个路径而不是密码；下次安装会从这里读取。卸载程序只处理带有 `.soulstream-windows-install` 标记文件的目录，因此 `%LOCALAPPDATA%\Soulstream` 中的 Soulstream 桌面应用不会被移除。

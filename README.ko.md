@@ -118,7 +118,7 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 <a id="other-options"></a>
 ### 다른 설치 방법
 
-Docker 없이 Windows에 전체 구성을 설치하려면 관리자 권한으로 연 PowerShell에서 `irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1 | iex`를 실행하세요. [Windows 전체 설치](docs/guide/installation.ko.md#windows-full-installer)에 자세한 설명이 있습니다. Windows에 워커를 추가하려면 [Windows 워커 설치](docs/guide/installation.ko.md#windows-worker-installer)를, Node.js 22.5 이상, pnpm 10.32.1, PostgreSQL로 실행하려면 [소스에서 실행](docs/guide/installation.ko.md#running-from-source)을 참고하세요.
+Docker 없이 Windows에 전체 구성을 설치하려면 관리자 권한으로 연 PowerShell에서 `irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1 | iex`를 실행하세요. [Windows 전체 설치](docs/guide/installation.ko.md#windows-full-installer)에 자세한 설명이 있습니다. Windows에 워커를 추가하려면 [Windows 워커 설치](docs/guide/installation.ko.md#windows-worker-installer)를, Node.js 22.5 이상, pnpm 10.32.1, PostgreSQL로 실행하려면 [소스에서 실행](docs/guide/installation.ko.md#running-from-source)을 참고하세요.
 
 <a id="documentation"></a>
 ## 문서
