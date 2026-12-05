@@ -34,6 +34,7 @@ const evidence = {
 test.describe.configure({ mode: "serial", timeout: 45_000 });
 
 test.beforeAll(async () => {
+  if (!baselineOrigin) throw new Error("MAIN_GRID_CSS_185_BASELINE_URL must name the baseline origin to compare against");
   const response = await fetch(baselineOrigin + "/api/health", {
     signal: AbortSignal.timeout(5_000),
   });

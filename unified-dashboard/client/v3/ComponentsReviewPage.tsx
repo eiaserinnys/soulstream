@@ -75,7 +75,7 @@ const sections = [
   { id: "board", title: "카드 보드", icon: LayoutDashboard },
   { id: "rows", title: "목록 행", icon: Folder },
   { id: "heads", title: "머리·캡", icon: Layers },
-  { id: "agent-m", title: "말풍선", icon: MessageSquare },
+  { id: "bubbles", title: "말풍선", icon: MessageSquare },
   { id: "question", title: "카드 질문 장", icon: MessageSquare },
   { id: "input", title: "입력창", icon: SendHorizontal },
   { id: "controls", title: "선택·설정", icon: SquarePen },

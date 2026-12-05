@@ -374,7 +374,7 @@ describe("unusable carried-over effort", () => {
     await settle();
     const payload = createDashboardSession.mock.calls[0]?.[0];
     // Omitted, so the node applies claude-sigma's own default — and the model is
-    // still claude-opus.
+    // still claude-sigma.
     expect(payload).not.toHaveProperty("reasoningEffort");
     expect(payload).toMatchObject({ modelPreset: "claude-sigma" });
   });

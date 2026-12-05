@@ -10,7 +10,7 @@ const rejectedTodayResetAt = new Date(Date.now() + 30 * 60 * 1000).toISOString()
 const preset = { id: "codex-6.1-quebec", label: "Codex - 6.1 Quebec", backend: "codex",
   available: true, reason: "quota_exhausted", reason_label: "7일 사용량 제한",
   resets_at: "2030-01-02T03:04:00.000Z", usage_warning: false };
-const rejectedPreset = { id: "claude-opus-rejected", label: "Claude - Opus", backend: "claude",
+const rejectedPreset = { id: "claude-sigma-rejected", label: "Claude - Opus", backend: "claude",
   available: false, reason: "limit_rejected", reason_label: "5시간 한도 거부 중",
   resets_at: rejectedTodayResetAt, usage_warning: false };
 const weeklyRejectedPreset = { id: "claude-mike-rejected", label: "Claude - Mike", backend: "claude",
@@ -18,7 +18,7 @@ const weeklyRejectedPreset = { id: "claude-mike-rejected", label: "Claude - Mike
   resets_at: "2030-01-02T03:04:00.000Z", usage_warning: false };
 const normalPreset = { id: "codex-5.6-quebec", label: "Codex - 5.6 Quebec", backend: "codex",
   available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false };
-const unavailablePreset = { id: "codex-6-astra-unavailable", label: "Codex - 6 Kilo", backend: "codex",
+const unavailablePreset = { id: "codex-6-kilo-unavailable", label: "Codex - 6 Kilo", backend: "codex",
   available: false, reason: "not_authenticated", reason_label: "미인증", resets_at: null, usage_warning: false };
 
 for (const width of [1440, 390]) for (const explicit of [true, false]) {
@@ -377,7 +377,7 @@ test("main handoff marks a saved rejected model and disables confirmation", asyn
     localStorage.setItem("soul-dashboard-theme", "dark");
     localStorage.setItem("ls.webglGlass", "0");
     localStorage.setItem("cards-p1-handoff", JSON.stringify({
-      folderId: "folder-amber", nodeId: "node-m", agentId: "agent-q_codex", modelPreset: "claude-opus-rejected",
+      folderId: "folder-amber", nodeId: "node-m", agentId: "agent-q_codex", modelPreset: "claude-sigma-rejected",
     }));
   });
   await installV3VisualQaRoutes(page, { unifiedFolderView: true });
