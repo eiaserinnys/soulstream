@@ -1156,6 +1156,7 @@ describe("TaskEngineTurnRunner", () => {
     ["Kimi alias", "claude", "preset-kimi", "kimi-alias-a", "kimi"],
     ["Claude", "claude", "preset-a", "claude-model-a", "claude"],
     ["DeepSeek", "claude", "preset-e", "deepseek-model-e", "deepseek"],
+    ["OpenCode", "opencode", "preset-f", "opencode/model-f", "deepseek"],
     ["unmapped model", "claude", "selected-preset", "custom-model", "unknown"],
   ] as const)(
     "maps %s to its catalogue usage provider",

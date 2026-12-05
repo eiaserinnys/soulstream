@@ -10,7 +10,7 @@ export function sampleModelCatalog() {
       { id: "preset-b", label: "Label B", backend: "claude", model: "claude-model-b", supported_efforts: ["low", "high"], default_effort: "high" },
       { id: "preset-c", label: "Label C", backend: "codex", model: "codex-model-c", supported_efforts: ["high"], default_effort: "high" },
       { id: "preset-d", label: "Label D", backend: "antigravity", model: "antigravity-model-d", supported_efforts: ["low", "medium", "high"], default_effort: "high", persistent_decision: { first_call_cache_bins: [[240, 90, 100, 2], [Infinity, 0, 0, 0]] } },
-      { id: "preset-f", label: "Label F", backend: "opencode", model: "unlisted-model-f", group: "group-a", mcp_tool_allowlist: { "agent-q": { soulstream: ["get_session_name"], serendipity: [] } } },
+      { id: "preset-f", label: "Label F", backend: "opencode", model: "opencode/model-f", provider: "deepseek", group: "group-a", mcp_tool_allowlist: { "agent-q": { soulstream: ["get_session_name"], serendipity: [] } } },
       { id: "preset-e", label: "Label E", backend: "claude", model: "deepseek-model-e", group: "group-a", env: { SAMPLE_TOKEN: "${SAMPLE_TOKEN}" }, context_window: 262144, context_window_aliases: ["deepseek-alias-e", "deepseek-alias-f", "deepseek-alias-g", "deepseek-alias-h"], context_window_prefixes: ["deepseek-sample-"], usage_provider: "opencode_go", usage_model_id: "deepseek-model-e" },
     ],
     models: [

@@ -892,9 +892,21 @@ describe("buildPersistentDecisionInput", () => {
     const task = makeTask();
     task.modelPreset = "preset-a";
     task.metadata = [{ type: "persistent_session", value: { enabled: true } }];
-    const catalog = new ModelCatalog(
-      sampleModelCatalogStore(),
-    );
+    const store = sampleModelCatalogStore();
+    const snapshot = store.snapshot();
+    const catalog = new ModelCatalog({
+      ...store,
+      snapshot: () => ({
+        ...snapshot,
+        persistent_defaults: {
+          ...snapshot.persistent_defaults,
+          fallback_models: [
+            { model_preset: "preset-c", reasoning_effort: "high" },
+            { model_preset: "preset-d", reasoning_effort: "high" },
+          ],
+        },
+      }),
+    });
 
     const input = await buildPersistentDecisionInput(
       { task, trigger: "arrival", now },
@@ -908,8 +920,8 @@ describe("buildPersistentDecisionInput", () => {
       },
     );
 
-    expect(input.fallback_models).toEqual(["preset-c"]);
-    expect(input.preset_providers).toMatchObject({ "preset-c": "codex" });
+    expect(input.fallback_models).toEqual(["preset-c", "preset-d"]);
+    expect(input.preset_providers).toMatchObject({ "preset-c": "codex", "preset-d": "antigravity" });
   });
 
   it("uses the previous generation read through the host when the current bootstrap is unavailable", async () => {
