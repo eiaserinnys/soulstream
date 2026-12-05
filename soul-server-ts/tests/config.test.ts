@@ -7,7 +7,7 @@ import { parseEnv } from "../src/config.js";
 
 describe("parseEnv", () => {
   const minimal = {
-    SOULSTREAM_NODE_ID: "eias-shopping-ts",
+    SOULSTREAM_NODE_ID: "node-l-ts",
     SOULSTREAM_UPSTREAM_URL: "ws://localhost:5200/ws/node",
     EVENT_OUTBOX_DIR: "/tmp/soulstream-event-outbox-test",
   };
@@ -21,7 +21,7 @@ describe("parseEnv", () => {
 
   it("필수 키만 있으면 default들이 채워진다", () => {
     const env = parseEnv(minimal);
-    expect(env.SOULSTREAM_NODE_ID).toBe("eias-shopping-ts");
+    expect(env.SOULSTREAM_NODE_ID).toBe("node-l-ts");
     expect(env.AUTH_BEARER_TOKEN).toBe("");
     expect(env.HOST).toBe("127.0.0.1");
     expect(env.PORT).toBe(4205);
@@ -389,9 +389,9 @@ describe("parseEnv", () => {
     expect(parseEnv(minimal).CODEX_CLI_PATH).toBeUndefined();
     const env = parseEnv({
       ...minimal,
-      CODEX_CLI_PATH: "/home/eias/.npm-global/bin/codex",
+      CODEX_CLI_PATH: "/home/user/.npm-global/bin/codex",
     });
-    expect(env.CODEX_CLI_PATH).toBe("/home/eias/.npm-global/bin/codex");
+    expect(env.CODEX_CLI_PATH).toBe("/home/user/.npm-global/bin/codex");
   });
 
   // MCP Streamable HTTP env (본 카드 신규)

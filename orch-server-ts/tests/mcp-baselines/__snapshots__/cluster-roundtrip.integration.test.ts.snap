@@ -79,7 +79,7 @@ exports[`cluster MCP roundtrip > preserves recurring external query > result 1`]
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves remote external > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","caller_info":{"source":"llm","agent_node":"worker-node","display_name":"External","user_id":null,"avatar_url":null},"profile":"roselin","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
+exports[`cluster MCP roundtrip > preserves remote external > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","caller_info":{"source":"llm","agent_node":"worker-node","display_name":"External","user_id":null,"avatar_url":null},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
 
 exports[`cluster MCP roundtrip > preserves remote external > recurring actors 1`] = `"[]"`;
 

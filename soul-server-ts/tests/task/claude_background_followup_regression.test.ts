@@ -31,7 +31,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     agentSessionId: "agent-child",
     prompt: "run background",
     status: "running",
-    profileId: "claude-roselin",
+    profileId: "claude-agent-q",
     callerSessionId: "agent-caller",
     codexThreadId: "sdk-session-1",
     createdAt: new Date("2026-11-13T00:00:00.000Z"),

@@ -86,7 +86,7 @@ export async function createBoardRoundtripHarness() {
     { isNodeConnected: () => false, sendDeleteCommand: async () => ({ status: "ok" }) },
   ) });
   let distinguishRemote = false;
-  const listAgentProfiles = vi.fn(async (nodeId: string) => ({ roselin: { name: distinguishRemote && nodeId === "other-node" ? "다른 노드 이름" : "로젤린" } }));
+  const listAgentProfiles = vi.fn(async (nodeId: string) => ({ "agent-q": { name: distinguishRemote && nodeId === "other-node" ? "다른 노드 이름" : "라온빈" } }));
   const oldBroadcaster = {
     emitCatalogUpdated: async (folders: unknown, sessions: unknown, items: unknown) => {
       events.push({ type: "catalog_updated", folders, sessions_delta: sessions, board_items_delta: items, nodeId: "test-node" });
@@ -118,7 +118,7 @@ export async function createBoardRoundtripHarness() {
   db.configureFolderContentHost(boardClient);
   // Actual old session HTTP read, used only by the generated-session enrollment branch.
   db.configureSessionDataHost(new SessionDataHostClient(clientConfig));
-  const agentRegistry = new AgentRegistry([{ id: "roselin", name: "로젤린" } as never]);
+  const agentRegistry = new AgentRegistry([{ id: "agent-q", name: "라온빈" } as never]);
   const runtime = { nodeId: "test-node", orch, logger, db, agentRegistry,
     catalogService: new CatalogService(db, oldBroadcaster as never, boardClient),
   } as unknown as McpRuntime;
@@ -135,11 +135,11 @@ export async function createBoardRoundtripHarness() {
     ] as const) await identity.create({ reservedId: id, name, parentFolderId, actor, idempotencyKey: `seed-${id}` });
     await h.sql`INSERT INTO folders(id,name) VALUES('claude','System')`;
     await h.sql`INSERT INTO sessions(session_id,node_id,status,agent_id,display_name,folder_id)
-      VALUES('header-session','test-node','running','roselin','세션','00000000-0000-4000-8000-000000000001'),
-      ('argument-session','test-node','running','roselin','다른 세션','00000000-0000-4000-8000-000000000001'),
-      ('generated','test-node','running','roselin','보드 없는 세션','00000000-0000-4000-8000-000000000001'),
-      ('remote','other-node','running','roselin','원격','00000000-0000-4000-8000-000000000001'),
-      ('archived','test-node','completed','roselin','보관 세션','00000000-0000-4000-8000-000000000001')`;
+      VALUES('header-session','test-node','running','agent-q','세션','00000000-0000-4000-8000-000000000001'),
+      ('argument-session','test-node','running','agent-q','다른 세션','00000000-0000-4000-8000-000000000001'),
+      ('generated','test-node','running','agent-q','보드 없는 세션','00000000-0000-4000-8000-000000000001'),
+      ('remote','other-node','running','agent-q','원격','00000000-0000-4000-8000-000000000001'),
+      ('archived','test-node','completed','agent-q','보관 세션','00000000-0000-4000-8000-000000000001')`;
     await h.sql`INSERT INTO markdown_documents(id,title,body,version) VALUES('doc-1','문서','찾을 본문',1),('orphan','보드 없음','본문',1)`;
     await h.sql`INSERT INTO board_items(id,folder_id,membership_kind,item_type,item_id,x,y,metadata)
       VALUES('markdown:doc-1','00000000-0000-4000-8000-000000000001','primary','markdown','doc-1',0,0,'{}'),

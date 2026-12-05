@@ -47,9 +47,9 @@ describePostgres("session delivery atomicity PostgreSQL integration", () => {
     await harness.sql`
       INSERT INTO sessions (session_id, session_type, status, agent_id)
       VALUES
-        ('caller-old', 'claude', 'completed', 'ariella'),
-        ('caller-mid', 'claude', 'completed', 'ariella'),
-        ('caller-new', 'claude', 'completed', 'ariella'),
+        ('caller-old', 'claude', 'completed', 'agent-k'),
+        ('caller-mid', 'claude', 'completed', 'agent-k'),
+        ('caller-new', 'claude', 'completed', 'agent-k'),
         ('child-session', 'claude', 'completed', 'worker')
     `;
     await harness.sql`

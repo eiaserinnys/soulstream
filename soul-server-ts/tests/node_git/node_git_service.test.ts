@@ -81,9 +81,9 @@ describe("Git 사용자 설정", () => {
     const { service } = setup();
     expect((await service.status()).identity).toEqual({ name: null, email: null });
 
-    const saved = await service.setIdentity({ name: " 서소영 ", email: "dev@example.com" });
-    expect(saved.identity).toEqual({ name: "서소영", email: "dev@example.com" });
-    expect((await service.status()).identity).toEqual({ name: "서소영", email: "dev@example.com" });
+    const saved = await service.setIdentity({ name: " 새마음 ", email: "dev@example.com" });
+    expect(saved.identity).toEqual({ name: "새마음", email: "dev@example.com" });
+    expect((await service.status()).identity).toEqual({ name: "새마음", email: "dev@example.com" });
   });
 
   it("잘못된 이름과 이메일은 field와 함께 거절하고 .gitconfig를 바꾸지 않는다", async () => {

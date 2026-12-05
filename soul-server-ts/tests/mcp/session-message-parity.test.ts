@@ -46,7 +46,7 @@ describe("session message worker remote and orchestrator parity", () => {
   it("forwards an internal callerInfo unchanged", async () => {
     const h = createActionHarness({ ackFor: () => ({ delivered: true }) });
     try {
-      const callerInfo = { source: "agent", display_name: "로젤린", agent_node: "node", agent_id: "roselin" };
+      const callerInfo = { source: "agent", display_name: "라온빈", agent_node: "node", agent_id: "agent-q" };
       const result = toolResult(await executeMcpTool({ sessionMessages: { router: h.router, bridge: h.bridge } } as unknown as McpHostOptions,
         "send_message_to_session" as McpToolName, { target_session_id: "sess-contract", message: "전달" },
         { ...external, principal: "internal", callerInfo }));

@@ -196,7 +196,7 @@ describe("Phase B-3 E2E: create_session → engine drain → ingress effects", (
       } as SSEEventPayload,
     ];
 
-    const broadcaster = new SessionBroadcaster(send, registry, "eias-shopping-ts");
+    const broadcaster = new SessionBroadcaster(send, registry, "node-l-ts");
     const outbox = makeEventOutboxHarness();
     const persistence = new EventPersistence(
       silentLogger,
@@ -217,7 +217,7 @@ describe("Phase B-3 E2E: create_session → engine drain → ingress effects", (
       setModelSelection: vi.fn(async () => undefined),
     } satisfies SessionMutationHost;
     const taskManager = new TaskManager(
-      "eias-shopping-ts",
+      "node-l-ts",
       db,
       broadcaster,
       silentLogger,
@@ -244,7 +244,7 @@ describe("Phase B-3 E2E: create_session → engine drain → ingress effects", (
     const dispatcher = new CommandDispatcher({
       send,
       logger: silentLogger,
-      nodeId: "eias-shopping-ts",
+      nodeId: "node-l-ts",
       agentRegistry: registry,
       taskManager,
       taskExecutor,

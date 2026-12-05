@@ -11,7 +11,7 @@ describe("card-only durable callback acceptance",()=>{
   const payload=(id:string):InterveneNodeCommandPayload=>({type:"intervene",agentSessionId:"owner",text:"사용자가 카드 상태를 변경했습니다",user:"system",
     delivery_id:id,delivery_intent:"durable_next_turn",source:"card_change",relation_key:id,completion_id:id,caller_info:{source:"browser"}});
   beforeAll(async()=>{h=await createFullSchemaPostgresHarness();repo=new SessionDeliveryRepository(h.sql);peer=new SessionDeliveryRepository(h.createPeer());gate=new TaskDeliveryLedgerGate(true,repo);},60000);
-  beforeEach(async()=>{await h.sql`DELETE FROM session_deliveries`;await h.sql`INSERT INTO sessions(session_id,status,agent_id) VALUES ('owner','running','roselin') ON CONFLICT DO NOTHING`;});
+  beforeEach(async()=>{await h.sql`DELETE FROM session_deliveries`;await h.sql`INSERT INTO sessions(session_id,status,agent_id) VALUES ('owner','running','agent-q') ON CONFLICT DO NOTHING`;});
   afterAll(async()=>h?.cleanup());
   const params=(p:InterveneNodeCommandPayload)=>({agentSessionId:p.agentSessionId,text:p.text,user:p.user??"system",deliveryId:p.delivery_id,
     deliveryIntent:p.delivery_intent,relationKey:p.relation_key,completionId:p.completion_id,source:p.source,callerInfo:p.caller_info,deliveryAttemptToken:p.delivery_attempt_token});

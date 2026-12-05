@@ -111,8 +111,8 @@ describe("assertNoSharedMainStoreInodes", () => {
 
 describe("isolatedCacheEnvironment", () => {
   it("points every tool cache at the shared isolated root", () => {
-    const cacheRoot = "/home/eias/.local/share/soulstream/isolated-cache";
-    const env = isolatedCacheEnvironment(cacheRoot, "/home/eias");
+    const cacheRoot = "/home/user/.local/share/soulstream/isolated-cache";
+    const env = isolatedCacheEnvironment(cacheRoot, "/home/user");
 
     expect(env).toEqual({
       npm_config_store_dir: join(cacheRoot, "pnpm-store"),
@@ -124,7 +124,7 @@ describe("isolatedCacheEnvironment", () => {
       UV_CACHE_DIR: join(cacheRoot, "uv"),
       CARGO_HOME: join(cacheRoot, "cargo"),
       SCCACHE_DIR: join(cacheRoot, "sccache"),
-      PLAYWRIGHT_BROWSERS_PATH: "/home/eias/.cache/ms-playwright",
+      PLAYWRIGHT_BROWSERS_PATH: "/home/user/.cache/ms-playwright",
     });
   });
 });

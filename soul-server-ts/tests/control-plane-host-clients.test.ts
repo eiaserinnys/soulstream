@@ -379,7 +379,7 @@ describe("worker control-plane host clients", () => {
         payload: {
           delivery_id: "delivery-1",
           caller_info: {
-            display_name: "로젤린",
+            display_name: "라온빈",
             mixedCaseProof: "preserved",
           },
         },
@@ -399,7 +399,7 @@ describe("worker control-plane host clients", () => {
       payload: {
         delivery_id: "delivery-1",
         caller_info: {
-          display_name: "로젤린",
+          display_name: "라온빈",
           mixedCaseProof: "preserved",
         },
       },

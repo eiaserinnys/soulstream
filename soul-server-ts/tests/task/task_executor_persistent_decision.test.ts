@@ -45,7 +45,7 @@ function makeTask(): Task {
     status: "running",
     profileId: agent.id,
     persistent: true,
-    modelPreset: "claude-opus",
+    modelPreset: "claude-sigma",
     model: "claude-model",
     modelPresetBackend: "claude",
     modelPresetEnv: {},
@@ -58,7 +58,7 @@ function makeTask(): Task {
         generation: 1,
         inputTokens: 33_000,
         cachedInputTokens: 0,
-        modelPreset: "claude-opus",
+        modelPreset: "claude-sigma",
         model: "claude-model",
         measuredAt: new Date().toISOString(),
       },
@@ -66,8 +66,8 @@ function makeTask(): Task {
     metadata: [{
       type: "persistent_settings",
       value: {
-        default_model: { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
-        fallback_models: [{ model_preset: "claude-opus", reasoning_effort: "high" }],
+        default_model: { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
+        fallback_models: [{ model_preset: "claude-sigma", reasoning_effort: "high" }],
       },
     }],
     claudeContextUsage: { usedTokens: 1_000, maxTokens: 200_000 },
@@ -359,7 +359,7 @@ describe("TaskExecutor persistent decision wiring", () => {
     await task.executionPromise;
 
     expect(persistentSessions).toHaveBeenCalledWith(task.agentSessionId, {
-      modelPreset: "codex-6.1-sol",
+      modelPreset: "codex-6.1-quebec",
       reasoningEffort: "high",
       reason: "auto:arrival.warm.over_budget",
     });
@@ -377,12 +377,12 @@ describe("TaskExecutor persistent decision wiring", () => {
       type: "debug",
       trigger: "arrival",
       action: "new_generation",
-      target_preset: "codex-6.1-sol",
+      target_preset: "codex-6.1-quebec",
       rule: "arrival.warm.over_budget",
       inputs_snapshot: expect.objectContaining({
         trigger: "arrival",
         context_tokens: 130_001,
-        current_preset: "claude-opus",
+        current_preset: "claude-sigma",
       }),
     });
     expect(runtime.scheduleService.deleteCacheKeepaliveSchedules).toHaveBeenCalledOnce();
@@ -412,8 +412,8 @@ describe("TaskExecutor persistent decision wiring", () => {
     task.metadata = [{
       type: "persistent_settings",
       value: {
-        default_model: { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
-        fallback_models: [{ model_preset: "claude-sonnet", reasoning_effort: "high" }],
+        default_model: { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
+        fallback_models: [{ model_preset: "claude-tango", reasoning_effort: "high" }],
       },
     }];
     task.interventionQueue.push({ text: "continue", user: "Alice" });
@@ -493,16 +493,16 @@ describe("TaskExecutor persistent decision wiring", () => {
     await task.executionPromise;
 
     expect(persistentSessions).toHaveBeenCalledWith(task.agentSessionId, {
-      modelPreset: "codex-6.1-sol",
+      modelPreset: "codex-6.1-quebec",
       reasoningEffort: "high",
       reason: `auto:${expectedRule}`,
     });
-    expect(task.modelPreset).toBe("codex-6.1-sol");
+    expect(task.modelPreset).toBe("codex-6.1-quebec");
     expect(task.modelPresetBackend).toBe("codex");
-    expect(task.model).toBe("codex-6.1-sol-model");
+    expect(task.model).toBe("codex-6.1-quebec-model");
     expect(requestedBackends).toContain("codex");
     expect(requestedBackends).not.toContain("claude");
-    expect(codexExecute).toHaveBeenCalledWith(expect.objectContaining({ model: "codex-6.1-sol-model" }));
+    expect(codexExecute).toHaveBeenCalledWith(expect.objectContaining({ model: "codex-6.1-quebec-model" }));
     expect(claudeExecute).not.toHaveBeenCalled();
     expect(runtime.scheduleService.scheduleResumeAfterLimit).not.toHaveBeenCalled();
     expect(runtime.persistenceDouble.enqueueEvent.mock.calls
@@ -512,7 +512,7 @@ describe("TaskExecutor persistent decision wiring", () => {
           trigger: "arrival",
           action: "new_generation",
           rule: expectedRule,
-          target_preset: "codex-6.1-sol",
+          target_preset: "codex-6.1-quebec",
         }),
       );
     expect(contextBuilder.buildGenerationContext).toHaveBeenCalledOnce();
@@ -641,7 +641,7 @@ describe("TaskExecutor persistent decision wiring", () => {
       number: 2,
       reason: "manual",
       requestedAt: "2026-10-06T00:00:00.000Z",
-      targetModelPreset: "codex-6.1-sol",
+      targetModelPreset: "codex-6.1-quebec",
       targetReasoningEffort: "high",
     };
     task.claudeContextUsage = { usedTokens: 130_001, maxTokens: 200_000 };
@@ -830,10 +830,10 @@ describe("TaskExecutor persistent decision wiring", () => {
     task.metadata = [{
       type: "persistent_settings",
       value: {
-        default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
+        default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
         fallback_models: [
           { model_preset: "gemini-4-argon", reasoning_effort: "high" },
-          { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
+          { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
         ],
       },
     }];
@@ -893,10 +893,10 @@ describe("TaskExecutor persistent decision wiring", () => {
     task.metadata = [{
       type: "persistent_settings",
       value: {
-        default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
+        default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
         fallback_models: [
           { model_preset: "gemini-4-argon", reasoning_effort: "high" },
-          { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
+          { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
         ],
       },
     }];
@@ -906,10 +906,10 @@ describe("TaskExecutor persistent decision wiring", () => {
         number: 2,
         reason: "auto:arrival.cold.over_ratio",
         requestedAt: new Date(Date.now() - 60_000).toISOString(),
-        targetModelPreset: "claude-opus",
+        targetModelPreset: "claude-sigma",
         targetReasoningEffort: "high",
         applyingFrom: "native-old",
-        previousModelPreset: "claude-opus",
+        previousModelPreset: "claude-sigma",
         previousBackend: "claude",
       },
     };
@@ -983,11 +983,11 @@ describe("TaskExecutor persistent decision wiring", () => {
       .find((event) => event.kind === "persistent_decision" && event.trigger === "limit_hit");
     expect(task.terminationReason).toBe("limit_hit");
     expect(requestRollover).toHaveBeenCalledWith(task.agentSessionId, {
-      modelPreset: "codex-6.1-sol",
+      modelPreset: "codex-6.1-quebec",
       reasoningEffort: "high",
       reason: "auto:limit_hit.switch",
     });
-    expect(task.persistentGeneration?.pending?.targetModelPreset).toBe("codex-6.1-sol");
+    expect(task.persistentGeneration?.pending?.targetModelPreset).toBe("codex-6.1-quebec");
     expect(runtime.scheduleService.scheduleResumeAfterLimit).toHaveBeenCalledWith(
       task.agentSessionId,
       task.terminalEventId,
@@ -1001,7 +1001,7 @@ describe("TaskExecutor persistent decision wiring", () => {
       type: "debug",
       trigger: "limit_hit",
       action: "new_generation",
-      target_preset: "codex-6.1-sol",
+      target_preset: "codex-6.1-quebec",
       rule: "limit_hit.switch",
       inputs_snapshot: expect.objectContaining({ limit_reset_at: resetAt }),
     });
@@ -1232,10 +1232,10 @@ describe("TaskExecutor ranked persistent fallback target", () => {
     task.metadata = [{
       type: "persistent_settings",
       value: {
-        default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
+        default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
         fallback_models: [
           { model_preset: "gemini-4-argon", reasoning_effort: "high" },
-          { model_preset: "codex-6.1-sol", reasoning_effort: "medium" },
+          { model_preset: "codex-6.1-quebec", reasoning_effort: "medium" },
         ],
       },
     }];
@@ -1278,7 +1278,7 @@ describe("TaskExecutor ranked persistent fallback target", () => {
     await task.executionPromise;
 
     expect(requestRollover).toHaveBeenCalledWith(task.agentSessionId, {
-      modelPreset: "codex-6.1-sol",
+      modelPreset: "codex-6.1-quebec",
       reasoningEffort: "medium",
       reason: "auto:arrival.current_exhausted",
     });

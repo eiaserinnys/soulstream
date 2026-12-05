@@ -21,10 +21,10 @@ const unsupportedEngineIntervention = async () => ({
 const silentLogger = pino({ level: "silent" });
 
 const agent: AgentProfile = {
-  id: "claude-roselin",
-  name: "로젤린",
+  id: "claude-agent-q",
+  name: "라온빈",
   backend: "claude",
-  workspace_dir: "/tmp/claude-roselin",
+  workspace_dir: "/tmp/claude-agent-q",
 };
 
 type DeliveryState = "queued" | "delivered" | "consumed";
@@ -188,7 +188,7 @@ function makeEngine(failure?: Error): EnginePort {
   return {
     backendId: "claude",
     intervene: unsupportedEngineIntervention,
-    workspaceDir: "/tmp/claude-roselin",
+    workspaceDir: "/tmp/claude-agent-q",
     async *execute(): AsyncIterable<SSEEventPayload> {
       if (failure) throw failure;
       yield {

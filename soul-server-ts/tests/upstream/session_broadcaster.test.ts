@@ -37,11 +37,11 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 describe("emitSessionCreated", () => {
   it("Python wire 키 정합: type/session/folder_id/folderId/caller_source", async () => {
     const send = vi.fn().mockResolvedValue(undefined);
-    const b = new SessionBroadcaster(send, makeRegistry(), "eias-shopping-ts");
+    const b = new SessionBroadcaster(send, makeRegistry(), "node-l-ts");
     const task = makeTask({
-      callerInfo: { source: "slack", display_name: "주복" },
+      callerInfo: { source: "slack", display_name: "하람" },
       metadata: [
-        { type: "caller_info", value: { source: "slack", display_name: "주복" } },
+        { type: "caller_info", value: { source: "slack", display_name: "하람" } },
       ],
     });
     await b.emitSessionCreated(task, "folder-1");
@@ -59,7 +59,7 @@ describe("emitSessionCreated", () => {
     expect(session.folder_id).toBe("folder-1");
     expect(session.folderId).toBe("folder-1");
     expect(session.status).toBe("running");
-    expect(session.node_id).toBe("eias-shopping-ts");
+    expect(session.node_id).toBe("node-l-ts");
     expect(session.session_type).toBe("claude");
     expect(session.agentId).toBe("codex-default");
     expect(session.agentName).toBe("Codex Default");
@@ -67,9 +67,9 @@ describe("emitSessionCreated", () => {
       "/api/agents/codex-default/portrait",
     );
     expect(session.backend).toBe("codex");
-    expect(session.userName).toBe("주복");
+    expect(session.userName).toBe("하람");
     expect(session.metadata).toEqual([
-      { type: "caller_info", value: { source: "slack", display_name: "주복" } },
+      { type: "caller_info", value: { source: "slack", display_name: "하람" } },
     ]);
     expect(session.caller_session_id).toBeNull();
     expect(session.last_event_id).toBe(0);
@@ -79,7 +79,7 @@ describe("emitSessionCreated", () => {
     // Phase A backend 정본 단일화: profileId 부재 task도 wire backend default "claude"
     // (Python `_session_to_response`와 정합, atom d7a1ad86 정본 둘 안티패턴 차단)
     const send = vi.fn().mockResolvedValue(undefined);
-    const b = new SessionBroadcaster(send, makeRegistry(), "eias-shopping-ts");
+    const b = new SessionBroadcaster(send, makeRegistry(), "node-l-ts");
     await b.emitSessionCreated(
       makeTask({ profileId: undefined }),
       null,
@@ -93,7 +93,7 @@ describe("emitSessionCreated", () => {
 
   it("uses the session-scoped DB profile and node portrait proxy without changing YAML sessions", async () => {
     const send = vi.fn().mockResolvedValue(undefined);
-    const b = new SessionBroadcaster(send, makeRegistry(), "eias-shopping-ts");
+    const b = new SessionBroadcaster(send, makeRegistry(), "node-l-ts");
     await b.emitSessionCreated(makeTask({
       agentProfileSnapshot: {
         id: "codex-default",
@@ -107,7 +107,7 @@ describe("emitSessionCreated", () => {
     const session = (send.mock.calls[0]![0] as Record<string, unknown>).session as Record<string, unknown>;
     expect(session.agentName).toBe("DB Codex");
     expect(session.agentPortraitUrl).toBe(
-      "/api/nodes/eias-shopping-ts/agents/codex-default/portrait",
+      "/api/nodes/node-l-ts/agents/codex-default/portrait",
     );
   });
 
@@ -115,7 +115,7 @@ describe("emitSessionCreated", () => {
     // profile registry miss 시 agent?.backend ?? "claude" → "claude" (TS broadcaster
     // default 정책이 Python과 정합)
     const send = vi.fn().mockResolvedValue(undefined);
-    const b = new SessionBroadcaster(send, makeRegistry(), "eias-shopping-ts");
+    const b = new SessionBroadcaster(send, makeRegistry(), "node-l-ts");
     await b.emitSessionCreated(
       makeTask({ profileId: "unknown-profile" }),
       null,
@@ -128,7 +128,7 @@ describe("emitSessionCreated", () => {
 
   it("caller_source 부재 시 null", async () => {
     const send = vi.fn().mockResolvedValue(undefined);
-    const b = new SessionBroadcaster(send, makeRegistry(), "eias-shopping-ts");
+    const b = new SessionBroadcaster(send, makeRegistry(), "node-l-ts");
     await b.emitSessionCreated(makeTask(), null);
     const msg = send.mock.calls[0]![0] as Record<string, unknown>;
     expect(msg.caller_source).toBeNull();
@@ -142,7 +142,7 @@ describe("emitSessionCreated", () => {
 describe("emitSessionUpdated", () => {
   it("event ingress 소유 필드를 제외한 상태 wire를 보낸다", async () => {
     const send = vi.fn().mockResolvedValue(undefined);
-    const b = new SessionBroadcaster(send, makeRegistry(), "eias-shopping-ts");
+    const b = new SessionBroadcaster(send, makeRegistry(), "node-l-ts");
     const completedAt = new Date("2026-05-17T01:05:00Z");
     const task = makeTask({
       status: "completed",
@@ -153,8 +153,8 @@ describe("emitSessionUpdated", () => {
       lastAssistantText: "result text",
       callerInfo: {
         source: "agent",
-        display_name: "서소영",
-        avatar_url: "/u/seosoyoung.png",
+        display_name: "새마음",
+        avatar_url: "/u/agent-s.png",
       },
     });
     await b.emitSessionUpdated(task);
@@ -170,8 +170,8 @@ describe("emitSessionUpdated", () => {
       last_assistant_text: "result text",
       session_type: "claude",
       caller_source: "agent",
-      userName: "서소영",
-      userPortraitUrl: "/u/seosoyoung.png",
+      userName: "새마음",
+      userPortraitUrl: "/u/agent-s.png",
     });
     expect(msg.last_event_id).toBeUndefined();
     expect(msg.last_message).toBeUndefined();
@@ -180,7 +180,7 @@ describe("emitSessionUpdated", () => {
 
   it("completedAt 부재 시 now 사용", async () => {
     const send = vi.fn().mockResolvedValue(undefined);
-    const b = new SessionBroadcaster(send, makeRegistry(), "eias-shopping-ts");
+    const b = new SessionBroadcaster(send, makeRegistry(), "node-l-ts");
     await b.emitSessionUpdated(makeTask());
     const msg = send.mock.calls[0]![0] as Record<string, unknown>;
     expect(typeof msg.updated_at).toBe("string");
@@ -190,7 +190,7 @@ describe("emitSessionUpdated", () => {
 
   it("callerInfo 부재 시 null 필드", async () => {
     const send = vi.fn().mockResolvedValue(undefined);
-    const b = new SessionBroadcaster(send, makeRegistry(), "eias-shopping-ts");
+    const b = new SessionBroadcaster(send, makeRegistry(), "node-l-ts");
     await b.emitSessionUpdated(makeTask());
     const msg = send.mock.calls[0]![0] as Record<string, unknown>;
     expect(msg.caller_source).toBeNull();
@@ -204,7 +204,7 @@ describe("emitSessionUpdated", () => {
 describe("emitSessionDeleted", () => {
   it("agent_session_id 박힘", async () => {
     const send = vi.fn().mockResolvedValue(undefined);
-    const b = new SessionBroadcaster(send, makeRegistry(), "eias-shopping-ts");
+    const b = new SessionBroadcaster(send, makeRegistry(), "node-l-ts");
     await b.emitSessionDeleted("sess-1");
     expect(send).toHaveBeenCalledWith({
       type: "session_deleted",
@@ -216,7 +216,7 @@ describe("emitSessionDeleted", () => {
 describe("emitEventEnvelope", () => {
   it("agentSessionId camelCase + event 그대로 운반", async () => {
     const send = vi.fn().mockResolvedValue(undefined);
-    const b = new SessionBroadcaster(send, makeRegistry(), "eias-shopping-ts");
+    const b = new SessionBroadcaster(send, makeRegistry(), "node-l-ts");
     const event = { type: "text_delta", text: "hi", timestamp: 1731700000 };
     // SSEEventPayload 타입 caster (open shape이라 unknown 캐스팅 필요)
     await b.emitEventEnvelope("sess-1", event as never);
@@ -230,7 +230,7 @@ describe("emitEventEnvelope", () => {
 
   it("intervention_sent event dict의 _event_id와 wire key를 재구성 없이 보존", async () => {
     const send = vi.fn().mockResolvedValue(undefined);
-    const b = new SessionBroadcaster(send, makeRegistry(), "eias-shopping-ts");
+    const b = new SessionBroadcaster(send, makeRegistry(), "node-l-ts");
     const event = {
       type: "intervention_sent",
       user: "alice",

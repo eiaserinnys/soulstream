@@ -206,13 +206,13 @@ describe("RealtimeBroker.createCall", () => {
       text: async () => "answer-sdp",
     }));
     const { broker } = createBroker({
-      row: sessionRow({ model_preset: "codex-5.6-sol" }),
+      row: sessionRow({ model_preset: "codex-5.6-quebec" }),
       profile: claudeProfile,
       fetch,
       modelCatalog: {
         resolve: () => ({
-          id: "codex-5.6-sol",
-          label: "Codex - 5.6 Sol",
+          id: "codex-5.6-quebec",
+          label: "Codex - 5.6 Quebec",
           backend: "codex",
           model: "gpt-5.6-sol",
         }),
@@ -228,11 +228,11 @@ describe("RealtimeBroker.createCall", () => {
   it("rejects a Codex profile session whose persisted preset backend is Claude", async () => {
     const fetch = vi.fn();
     const { broker } = createBroker({
-      row: sessionRow({ model_preset: "claude-opus" }),
+      row: sessionRow({ model_preset: "claude-sigma" }),
       fetch,
       modelCatalog: {
         resolve: () => ({
-          id: "claude-opus",
+          id: "claude-sigma",
           label: "Claude - Opus",
           backend: "claude",
           model: "opus",

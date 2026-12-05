@@ -201,8 +201,8 @@ describe("list_sessions", () => {
           event_count: 1,
           caller_session_id: null,
           away_summary: null,
-          agent_id: "roselin",
-          node_id: "eiaserinnys",
+          agent_id: "agent-q",
+          node_id: "node-m",
         },
         {
           session_id: "s2",
@@ -215,7 +215,7 @@ describe("list_sessions", () => {
           caller_session_id: null,
           away_summary: null,
           agent_id: null,
-          node_id: "eias-linegames",
+          node_id: "node-k",
         },
       ],
       total: 2,
@@ -231,8 +231,8 @@ describe("list_sessions", () => {
 
     expect(result.structuredContent).toMatchObject({
       sessions: [
-        { session_id: "s1", agent_id: "roselin", node_id: "eiaserinnys" },
-        { session_id: "s2", agent_id: null, node_id: "eias-linegames" },
+        { session_id: "s1", agent_id: "agent-q", node_id: "node-m" },
+        { session_id: "s2", agent_id: null, node_id: "node-k" },
       ],
     });
     expect(result.structuredContent).not.toHaveProperty("since");
@@ -337,8 +337,8 @@ describe("list_user_messages", () => {
     user_id: "u1",
     display_name: "사용자",
     session_title: "세션 1",
-    node_id: "eiaserinnys",
-    agent_id: "roselin",
+    node_id: "node-m",
+    agent_id: "agent-q",
     text,
     text_chars: textChars,
   });
@@ -387,8 +387,8 @@ describe("list_user_messages", () => {
           user_id: "u1",
           display_name: "사용자",
           session_title: "세션 1",
-          node_id: "eiaserinnys",
-          agent_id: "roselin",
+          node_id: "node-m",
+          agent_id: "agent-q",
           text: "가".repeat(100),
           text_chars: 150,
           truncated: true,

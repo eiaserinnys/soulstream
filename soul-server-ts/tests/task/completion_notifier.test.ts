@@ -1,7 +1,7 @@
 /**
  * TaskCompletionNotifier — 피위임 완료 회송 (단계 2 TDD).
  *
- * 분석 캐시 `roselin/.local/artifacts/analysis/20260518-2125-ts-delegation-return.md` §5.
+ * 분석 캐시 `agent-q/.local/artifacts/analysis/20260518-2125-ts-delegation-return.md` §5.
  *
  * 6개 unit:
  *   1. local 우선 — caller가 같은 노드에 있으면 taskManager.addIntervention만 호출
@@ -276,7 +276,7 @@ describe("TaskCompletionNotifier.notify", () => {
       callerSessionId: "caller-memory-old",
       callerInfo: {
         source: "agent",
-        agent_id: "seosoyoung-opus",
+        agent_id: "agent-s-opus",
       },
       rateLimitStopInfo: {
         rateLimitType: "seven_day",
@@ -377,7 +377,7 @@ describe("TaskCompletionNotifier.notify", () => {
       callerSessionId: "ordinary-agent-caller",
       callerInfo: {
         source: "agent",
-        agent_id: "seosoyoung-opus",
+        agent_id: "agent-s-opus",
       },
     }));
 
@@ -511,7 +511,7 @@ describe("TaskCompletionNotifier.notify", () => {
       callerSessionId: "ordinary-agent-caller-old",
       callerInfo: {
         source: "agent",
-        agent_id: "seosoyoung-opus",
+        agent_id: "agent-s-opus",
       },
     });
 
@@ -681,7 +681,7 @@ describe("TaskCompletionNotifier.notify", () => {
       callerSessionId: "caller-old",
       callerInfo: {
         source: "agent",
-        agent_id: "seosoyoung-opus",
+        agent_id: "agent-s-opus",
       },
     }));
 
@@ -834,7 +834,7 @@ describe("TaskCompletionNotifier.notify", () => {
       callerSessionId: "caller-old",
       callerInfo: {
         source: "agent",
-        agent_id: "seosoyoung-opus",
+        agent_id: "agent-s-opus",
       },
     }));
 
@@ -846,7 +846,7 @@ describe("TaskCompletionNotifier.notify", () => {
       callerSessionId: "caller-old",
       callerInfo: {
         source: "agent",
-        agent_id: "seosoyoung-opus",
+        agent_id: "agent-s-opus",
       },
     }));
     expect(tm.addIntervention).toHaveBeenCalledTimes(1);

@@ -36,7 +36,7 @@ describePostgres("tool event PostgreSQL search integration", () => {
         created_at, updated_at
       ) VALUES (
         'tool-search-session', 'Tool Search', 'completed', 'llm',
-        'roselin_codex', NOW(), NOW()
+        'agent-q_codex', NOW(), NOW()
       )
     `;
   }, 45_000);
@@ -172,8 +172,8 @@ describePostgres("tool event PostgreSQL search integration", () => {
         session_id, display_name, status, session_type, agent_id,
         created_at, updated_at
       ) VALUES
-        ('9e75020a-efce-4e45-bc95-0f50e4ae9fe4', 'MCP search work', 'completed', 'llm', 'roselin_codex', NOW(), NOW()),
-        ('fe465d6b-ed53-4df0-a092-5ed1256e237f', 'MCP search diagnostic', 'completed', 'llm', 'roselin_codex', NOW(), NOW())
+        ('9e75020a-efce-4e45-bc95-0f50e4ae9fe4', 'MCP search work', 'completed', 'llm', 'agent-q_codex', NOW(), NOW()),
+        ('fe465d6b-ed53-4df0-a092-5ed1256e237f', 'MCP search diagnostic', 'completed', 'llm', 'agent-q_codex', NOW(), NOW())
     `;
     await appendTestEvent(harness!.sql, {
       sessionId: "9e75020a-efce-4e45-bc95-0f50e4ae9fe4",

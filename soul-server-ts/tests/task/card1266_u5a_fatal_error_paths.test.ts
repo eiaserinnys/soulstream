@@ -77,10 +77,10 @@ const sessionProjection = {
 
 describe("card #1266 U5a 가: a fatal engine error reaches an execution parked by a retryable adoption rejection", () => {
   const agent = {
-    id: "claude-roselin",
-    name: "Roselin",
+    id: "claude-agent-q",
+    name: "Rowan",
     backend: "claude",
-    workspace_dir: "/tmp/claude-roselin",
+    workspace_dir: "/tmp/claude-agent-q",
   } as AgentProfile;
 
   function parkExecution() {
@@ -105,7 +105,7 @@ describe("card #1266 U5a 가: a fatal engine error reaches an execution parked b
     };
     const factory = (() => { throw new Error("unused"); }) as unknown as RunnerProcessRuntimeFactory;
     factory.recover = vi.fn(() => ({
-      engine: { backendId: "claude", workspaceDir: "/tmp/claude-roselin" } as never,
+      engine: { backendId: "claude", workspaceDir: "/tmp/claude-agent-q" } as never,
       dispatcher: dispatcher as never,
       eventPersistence: "runner" as const,
     }));

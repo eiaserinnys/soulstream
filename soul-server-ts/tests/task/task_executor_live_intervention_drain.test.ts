@@ -15,10 +15,10 @@ import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.
 const silentLogger = pino({ level: "silent" });
 
 const claudeAgent: AgentProfile = {
-  id: "claude-roselin",
-  name: "Roselin",
+  id: "claude-agent-q",
+  name: "Rowan",
   backend: "claude",
-  workspace_dir: "/tmp/claude-roselin",
+  workspace_dir: "/tmp/claude-agent-q",
 };
 
 function makeTask(): Task {
@@ -63,7 +63,7 @@ describe("TaskExecutor query-per-turn intervention queue", () => {
 
     const engine: EnginePort = {
       backendId: "claude",
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         turnInputs.push(params);
         if (turnInputs.length === 1) {
@@ -171,7 +171,7 @@ describe("TaskExecutor query-per-turn intervention queue", () => {
 
     const engine: EnginePort = {
       backendId: "claude",
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         turnInputs.push(params);
         yield {

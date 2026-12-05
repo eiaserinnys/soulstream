@@ -7,11 +7,11 @@ import { AntigravityEngineAdapter } from "../../../src/engine/antigravity/adapte
 import { antigravityDefinitionName } from "../../../src/engine/antigravity/agent_definition.js";
 import { antigravityWorkspacePaths } from "../../../src/engine/antigravity/default_workspace.js";
 import { makeTempDirSync } from "../../helpers/temp_dir.js";
-import { UTONIUM_ALLOWED, UTONIUM_DENIED } from "./utonium_policy_fixture.js";
+import { AGENT_U_ALLOWED, AGENT_U_DENIED } from "./agent_u_policy_fixture.js";
 
 const home = makeTempDirSync("agy-default-home-");
 vi.mock("node:os", async original => ({ ...await original<typeof import("node:os")>(), homedir: () => home }));
-const denied = [...UTONIUM_DENIED, "Agent(general-purpose)", "Agent(Explore)", "Agent(Plan)", "Agent(claude)", "Agent(statusline-setup)"];
+const denied = [...AGENT_U_DENIED, "Agent(general-purpose)", "Agent(Explore)", "Agent(Plan)", "Agent(claude)", "Agent(statusline-setup)"];
 const sessionId = "default-session";
 const name = antigravityDefinitionName(sessionId);
 const prompt = `앞 줄\n${"한글".repeat(4000)}\n${"가".repeat(7000)}끝`;
@@ -36,11 +36,11 @@ console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:'ok
 `);
   chmodSync(executable, 0o700);
   const warn = vi.fn((_fields: unknown, _message: string) => {});
-  const engine = new AntigravityEngineAdapter({ workspaceDir: workspace, agentId: "utonium", sessionDirectory: state,
+  const engine = new AntigravityEngineAdapter({ workspaceDir: workspace, agentId: "agent-u", sessionDirectory: state,
     executablePath: executable, processEnv: process.env, profileWorkspaceDir: workspace,
     resolvedMcpServers: [{ name: "soulstream", type: "streamable_http", url: "http://localhost:1234/mcp", headers: { Authorization: "Bearer test" } }],
     internalMcpUrl: "http://localhost:1234/mcp",
-    ...(restricted ? { allowedTools: UTONIUM_ALLOWED, disallowedTools: denied, claudePermissionMode: "dontAsk" as const } : {}),
+    ...(restricted ? { allowedTools: AGENT_U_ALLOWED, disallowedTools: denied, claudePermissionMode: "dontAsk" as const } : {}),
   }, Object.assign(logger.child({}), { warn }));
   return { dir, state, workspace, engine, warn, overlay: join(state, "antigravity-workspace") };
 }
@@ -60,20 +60,20 @@ function hookInput(name: string, args: object) { return { toolCall: { name, args
 
 describe("Antigravity default workspace", () => {
   it("orders the workspace outside representative profile trees and falls back for late CWDs", () => {
-    const state = "/home/eias/migration/prod-state/runner/session";
-    for (const cwd of ["/home/eias/workspace", "/home/eias/migration/production-staging/config/agent-workspaces/utonium", "/home/eias/workspace/.projects/worktree"]) {
-      const paths = antigravityWorkspacePaths(state, cwd, "/home/eias");
+    const state = "/home/user/migration/prod-state/runner/session";
+    for (const cwd of ["/home/user/workspace", "/home/user/migration/production-staging/config/agent-workspaces/agent-u", "/home/user/workspace/.projects/worktree"]) {
+      const paths = antigravityWorkspacePaths(state, cwd, "/home/user");
       expect(paths.addDir > cwd).toBe(true);
       expect(relative(cwd, paths.addDir).startsWith("..")).toBe(true);
       expect(paths.fallback).toBe(false);
     }
     for (const cwd of ["/tmp/project", "/mnt/c/project"]) {
-      const paths = antigravityWorkspacePaths(state, cwd, "/home/eias");
+      const paths = antigravityWorkspacePaths(state, cwd, "/home/user");
       expect(paths.addDir).toBe(join(state, "antigravity-workspace"));
       expect(paths.fallback).toBe(true);
     }
-    expect(antigravityWorkspacePaths("/var/runner/session", "/home/eias", "/home/eias").fallback).toBe(true);
-    expect(() => antigravityWorkspacePaths("/home/eias/workspace/state", "/home/eias/workspace", "/home/eias")).toThrow(/outside the profile workspace/);
+    expect(antigravityWorkspacePaths("/var/runner/session", "/home/user", "/home/user").fallback).toBe(true);
+    expect(() => antigravityWorkspacePaths("/home/user/workspace/state", "/home/user/workspace", "/home/user")).toThrow(/outside the profile workspace/);
   });
   it("protects session and both workspace paths even when write and edit are unrestricted", async () => {
     const f = fixture(true); await run(f.engine, { allowedTools: ["Write", "Edit"] });
@@ -112,7 +112,7 @@ describe("Antigravity default workspace", () => {
     const f = fixture(); await run(f.engine);
     const servers = config(f.overlay, "mcp_config.json").mcpServers;
     expect(servers.soulstream).toEqual({ serverUrl: "http://localhost:1234/mcp/internal", headers: { Authorization: "Bearer test", "x-soulstream-agent-session-id": sessionId } });
-    expect(servers["profile-utonium"]).toMatchObject({ command: process.execPath,
+    expect(servers["profile-agent-u"]).toMatchObject({ command: process.execPath,
       args: expect.arrayContaining(["--antigravity-mcp-gateway"]),
       env: { SOULSTREAM_ANTIGRAVITY_MCP_GATEWAY_CONFIG: join(f.state, "antigravity-mcp-gateway.json") } });
     await run(f.engine, { resumeSessionId: "conv", useMcp: false });
@@ -140,7 +140,7 @@ describe("Antigravity default workspace", () => {
     expect(decide("run_command", { CommandLine: "rm -rf /tmp/x" })).toBe("deny");
     expect(decide("write_file", { Path: "/etc/hosts" })).toBe("deny");
     expect(decide("read_file", { Path: "/etc/hosts" })).toBe("allow");
-    expect(decide("run_command", { CommandLine: `python3 /home/eias/migration/netcup-core-bootstrap/prod-state/agent-common-files/skills/seal/scripts/seal.py spec` })).toBe("allow");
+    expect(decide("run_command", { CommandLine: `python3 /home/user/migration/sample-bootstrap/prod-state/agent-common-files/skills/seal/scripts/seal.py spec` })).toBe("allow");
     expect(decide("call_mcp_tool", { ServerName: "soulstream", ToolName: "get_card" })).toBe("allow");
     expect(decide("invoke_subagent", { TypeName: "research", Role: "eye" })).toBe("allow");
     expect(decide("invoke_subagent", { TypeName: "other" })).toBe("deny");
@@ -239,7 +239,7 @@ describe("Antigravity default workspace", () => {
     const gate = config(f.overlay, "hooks.json")["soulstream-session"].PreToolUse[0].hooks[0].command;
     for (const tool of ["write_file", "edit_file"]) {
       expect(runHook(gate, { conversationId: "child", ...hookInput(tool, { Path: "/etc/hosts" }) })).toMatchObject({ decision: "deny", reason: "path not allowed" });
-      expect(runHook(gate, { conversationId: "child", ...hookInput(tool, { Path: "/home/eias/workspace/.local/tmp/eye.txt" }) }).decision).toBe("allow");
+      expect(runHook(gate, { conversationId: "child", ...hookInput(tool, { Path: "/home/user/workspace/.local/tmp/eye.txt" }) }).decision).toBe("allow");
     }
     await f.engine.close();
   });
@@ -305,7 +305,7 @@ describe("Antigravity default workspace", () => {
     expect(runHook(gate, { conversationId: "conv", ...hookInput("write_file", { Path: "/etc/hosts" }) }).decision).toBe("deny");
     expect(runHook(gate, { conversationId: "conv", ...hookInput("run_command", { CommandLine: "pwd" }) }).decision).toBe("deny");
     expect(runHook(gate, { conversationId: "child", ...hookInput("run_command", { CommandLine: "pwd" }) }).decision).toBe("allow");
-    expect(runHook(gate, { conversationId: "conv", ...hookInput("run_command", { CommandLine: "python3 /home/eias/migration/netcup-core-bootstrap/prod-state/agent-common-files/skills/seal/scripts/seal.py spec" }) }).decision).toBe("allow");
+    expect(runHook(gate, { conversationId: "conv", ...hookInput("run_command", { CommandLine: "python3 /home/user/migration/sample-bootstrap/prod-state/agent-common-files/skills/seal/scripts/seal.py spec" }) }).decision).toBe("allow");
     expect(runHook(gate, { conversationId: "conv", ...hookInput("call_mcp_tool", { ServerName: "soulstream", ToolName: "get_card" }) }).decision).toBe("allow");
     expect(runHook(gate, { conversationId: "conv", ...hookInput("call_mcp_tool", { ServerName: "soulstream", ToolName: "list_cards" }) }).decision).toBe("deny");
     await f.engine.close();

@@ -19,7 +19,7 @@ import { invalidateRunnerRegistrationFiles } from
  * `rename` always fails with ENOENT because the pipe namespace has no
  * filesystem entry to move. This is the exact failure observed live as
  * `runner_registration_persistence_failed: registration files were not
- * committed` on eias-linegames (R9/R10).
+ * committed` on node-k (R9/R10).
  */
 const PIPE_PREFIX = "\\\\.\\pipe\\";
 

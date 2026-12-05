@@ -11,7 +11,7 @@
  *   - post-result drain phase 동안 prompt_suggestion 수신 가능
  *   - assistant_error event가 fatal=true error로 fold되지 않음 (status="completed" 유지)
  *
- * 분석 캐시: `roselin/.local/artifacts/analysis/20260520-2107-ts-claude-python-parity-system-map.md` §G Phase C
+ * 분석 캐시: `agent-q/.local/artifacts/analysis/20260520-2107-ts-claude-python-parity-system-map.md` §G Phase C
  */
 
 import pino, { type Logger } from "pino";
@@ -53,10 +53,10 @@ afterEach(() => {
 });
 
 const claudeAgent: AgentProfile = {
-  id: "claude-roselin",
-  name: "로젤린",
+  id: "claude-agent-q",
+  name: "라온빈",
   backend: "claude",
-  workspace_dir: "/tmp/claude-roselin",
+  workspace_dir: "/tmp/claude-agent-q",
 };
 
 function makeTask(overrides: Partial<Task> = {}): Task {
@@ -188,7 +188,7 @@ describe("Claude lifecycle: full integration (Phase C parity 회귀)", () => {
       ],
     ]);
     const adapter = new ClaudeEngineAdapter(
-      { workspaceDir: "/tmp/claude-roselin", client, processEnv: {} },
+      { workspaceDir: "/tmp/claude-agent-q", client, processEnv: {} },
       silentLogger,
     );
     const executor = new TaskExecutor(
@@ -259,13 +259,13 @@ describe("Claude lifecycle: full integration (Phase C parity 회귀)", () => {
       async close() {},
     };
     const resumeConfigDir = makeClaudeResumeTranscriptFixture({
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       sessionIds: ["claude-sess-m1"],
     });
     resumeTranscriptRoots.push(resumeConfigDir);
     const adapter = new ClaudeEngineAdapter(
       {
-        workspaceDir: "/tmp/claude-roselin",
+        workspaceDir: "/tmp/claude-agent-q",
         client,
         processEnv: { CLAUDE_CONFIG_DIR: resumeConfigDir },
       },
@@ -328,13 +328,13 @@ describe("Claude lifecycle: full integration (Phase C parity 회귀)", () => {
       silentLogger,
     );
     const resumeConfigDir = makeClaudeResumeTranscriptFixture({
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       sessionIds: ["claude-sess-drain-queue"],
     });
     resumeTranscriptRoots.push(resumeConfigDir);
     const adapter = new ClaudeEngineAdapter(
       {
-        workspaceDir: "/tmp/claude-roselin",
+        workspaceDir: "/tmp/claude-agent-q",
         client,
         processEnv: { CLAUDE_CONFIG_DIR: resumeConfigDir },
       },
@@ -437,13 +437,13 @@ describe("Claude lifecycle: full integration (Phase C parity 회귀)", () => {
       silentLogger,
     );
     const resumeConfigDir = makeClaudeResumeTranscriptFixture({
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       sessionIds: ["claude-sess-empty-live"],
     });
     resumeTranscriptRoots.push(resumeConfigDir);
     const adapter = new ClaudeEngineAdapter(
       {
-        workspaceDir: "/tmp/claude-roselin",
+        workspaceDir: "/tmp/claude-agent-q",
         client,
         processEnv: { CLAUDE_CONFIG_DIR: resumeConfigDir },
       },
@@ -521,7 +521,7 @@ describe("Claude lifecycle: full integration (Phase C parity 회귀)", () => {
       ],
     ]);
     const adapter = new ClaudeEngineAdapter(
-      { workspaceDir: "/tmp/claude-roselin", client, processEnv: {} },
+      { workspaceDir: "/tmp/claude-agent-q", client, processEnv: {} },
       silentLogger,
     );
     const executor = new TaskExecutor(
@@ -557,7 +557,7 @@ describe("Claude lifecycle: full integration (Phase C parity 회귀)", () => {
       ],
     ]);
     const adapter = new ClaudeEngineAdapter(
-      { workspaceDir: "/tmp/claude-roselin", client, processEnv: {} },
+      { workspaceDir: "/tmp/claude-agent-q", client, processEnv: {} },
       silentLogger,
     );
     const executor = new TaskExecutor(
@@ -599,7 +599,7 @@ describe("Claude lifecycle: full integration (Phase C parity 회귀)", () => {
       async close() {},
     };
     const adapter = new ClaudeEngineAdapter(
-      { workspaceDir: "/tmp/claude-roselin", client, processEnv: {} },
+      { workspaceDir: "/tmp/claude-agent-q", client, processEnv: {} },
       silentLogger,
     );
     const claudeAgentWithOpts: AgentProfile = {

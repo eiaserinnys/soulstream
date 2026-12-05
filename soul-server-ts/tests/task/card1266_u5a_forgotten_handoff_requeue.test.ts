@@ -38,10 +38,10 @@ const unsupportedEngineIntervention = async () => ({
 const silentLogger = pino({ level: "silent" });
 
 const claudeAgent: AgentProfile = {
-  id: "claude-roselin",
-  name: "로젤린",
+  id: "claude-agent-q",
+  name: "라온빈",
   backend: "claude",
-  workspace_dir: "/tmp/claude-roselin",
+  workspace_dir: "/tmp/claude-agent-q",
 };
 
 const FOLLOWUP_DELIVERY = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -193,7 +193,7 @@ describe("card #1266 U5a 차: an instruction that came back to the queue after a
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(): AsyncIterable<SSEEventPayload> {
         turn += 1;
         if (turn === 2) {
@@ -233,7 +233,7 @@ describe("card #1266 U5a 차: an instruction that came back to the queue after a
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(): AsyncIterable<SSEEventPayload> {
         turn += 1;
         if (turn === 1) {

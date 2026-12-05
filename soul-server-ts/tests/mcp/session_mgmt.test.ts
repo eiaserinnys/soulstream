@@ -303,13 +303,13 @@ describe("node-local worktree tools", () => {
 describe("agent profile backend boundary", () => {
   const codexAgent: AgentProfile = {
     id: "codex-default",
-    name: "로젤린",
+    name: "라온빈",
     backend: "codex",
     workspace_dir: "/tmp/codex",
   };
   const claudeAgent: AgentProfile = {
-    id: "claude-roselin",
-    name: "로젤린",
+    id: "claude-agent-q",
+    name: "라온빈",
     backend: "claude",
     workspace_dir: "/tmp/claude",
   };
@@ -317,11 +317,11 @@ describe("agent profile backend boundary", () => {
   it("list_local_agents는 registry agent를 backend와 함께 모두 반환", async () => {
     const agentWithPreset: AgentProfile = {
       ...codexAgent,
-      default_preset: "codex-5.6-sol",
+      default_preset: "codex-5.6-quebec",
       aliases: [
         {
           id: "codex-opus-alias",
-          default_preset: "claude-opus",
+          default_preset: "claude-sigma",
         },
       ],
     };
@@ -342,14 +342,14 @@ describe("agent profile backend boundary", () => {
       agents: [
         {
           id: "codex-default",
-          name: "로젤린",
+          name: "라온빈",
           backend: "codex",
           max_turns: null,
-          default_preset: "codex-5.6-sol",
+          default_preset: "codex-5.6-quebec",
         },
         {
-          id: "claude-roselin",
-          name: "로젤린",
+          id: "claude-agent-q",
+          name: "라온빈",
           backend: "claude",
           max_turns: null,
         },
@@ -391,7 +391,7 @@ describe("agent profile backend boundary", () => {
     expect(result.structuredContent).toEqual({
       agents: [{
         id: "codex-default",
-        name: "로젤린",
+        name: "라온빈",
         backend: "codex",
         max_turns: null,
         source: "db",
@@ -411,9 +411,9 @@ describe("agent profile backend boundary", () => {
     const result = await client.callTool({
       name: "create_agent_session",
       arguments: {
-        agent_id: "claude-roselin",
+        agent_id: "claude-agent-q",
         prompt: "hi",
-        model_preset: "claude-fable",
+        model_preset: "claude-mike",
       },
     });
 
@@ -423,7 +423,7 @@ describe("agent profile backend boundary", () => {
     });
     expect(runtime.createTask).toHaveBeenCalledTimes(1);
     expect(runtime.createTask).toHaveBeenCalledWith(
-      expect.objectContaining({ modelPreset: "claude-fable" }),
+      expect.objectContaining({ modelPreset: "claude-mike" }),
     );
     expect(runtime.startNewExecution).toHaveBeenCalledWith(
       expect.objectContaining({ agentSessionId: expect.any(String) }),
@@ -463,7 +463,7 @@ describe("agent profile backend boundary", () => {
       const result = await client.callTool({
         name: "create_agent_session",
         arguments: {
-          agent_id: "claude-roselin",
+          agent_id: "claude-agent-q",
           prompt: "hi",
           model_preset: "claude-explicit",
         },
@@ -537,7 +537,7 @@ describe("agent profile backend boundary", () => {
             resets_at: "2026-10-12T04:00:00.000Z",
           },
           {
-            id: "claude-opus",
+            id: "claude-sigma",
             available: true,
             reason: null,
             reason_label: null,
@@ -545,7 +545,7 @@ describe("agent profile backend boundary", () => {
             weekly_headroom: { remaining_percent: 70 },
           },
           {
-            id: "codex-6.1-sol",
+            id: "codex-6.1-quebec",
             available: true,
             reason: null,
             reason_label: null,
@@ -566,9 +566,9 @@ describe("agent profile backend boundary", () => {
       const result = await client.callTool({
         name: "create_agent_session",
         arguments: {
-          agent_id: "claude-roselin",
+          agent_id: "claude-agent-q",
           prompt: "hi",
-          model_preset_fallbacks: ["claude-opus", "codex-6.1-sol"],
+          model_preset_fallbacks: ["claude-sigma", "codex-6.1-quebec"],
           reasoning_effort: "high",
         },
       });
@@ -577,9 +577,9 @@ describe("agent profile backend boundary", () => {
       expect(runtime.createTask).toHaveBeenCalledTimes(1);
       const createParams = runtime.createTask.mock.calls[0]![0] as Record<string, unknown>;
       expect(createParams).toMatchObject({
-        modelPreset: "claude-opus",
+        modelPreset: "claude-sigma",
         initialModelPreset: "gemini-4-argon",
-        modelPresetFallbacks: ["claude-opus", "codex-6.1-sol"],
+        modelPresetFallbacks: ["claude-sigma", "codex-6.1-quebec"],
       });
       expect(createParams).not.toHaveProperty("reasoningEffort");
       expect(runtime.startNewExecution).toHaveBeenCalledTimes(1);
@@ -601,7 +601,7 @@ describe("agent profile backend boundary", () => {
             weekly_headroom: { remaining_percent: 60 },
           },
           {
-            id: "claude-opus",
+            id: "claude-sigma",
             available: true,
             reason: null,
             reason_label: null,
@@ -622,9 +622,9 @@ describe("agent profile backend boundary", () => {
       const result = await client.callTool({
         name: "create_agent_session",
         arguments: {
-          agent_id: "claude-roselin",
+          agent_id: "claude-agent-q",
           prompt: "hi",
-          model_preset_fallbacks: ["claude-opus"],
+          model_preset_fallbacks: ["claude-sigma"],
           reasoning_effort: "high",
         },
       });
@@ -633,7 +633,7 @@ describe("agent profile backend boundary", () => {
       expect(runtime.createTask.mock.calls[0]![0]).toMatchObject({
         modelPreset: "gemini-4-argon",
         initialModelPreset: "gemini-4-argon",
-        modelPresetFallbacks: ["claude-opus"],
+        modelPresetFallbacks: ["claude-sigma"],
         reasoningEffort: "high",
       });
     } finally {
@@ -1061,13 +1061,13 @@ describe("create_remote_agent_session forwarding attribution", () => {
       const runtime = makeRuntime(queuedIntervention, capture.orch);
       const client = await createClient(runtime, { headers });
       const result = await client.callTool({ name: "create_remote_agent_session", arguments: {
-        node_id: "node-remote", agent_id: "roselin_codex", prompt: "delegate", ...args,
+        node_id: "node-remote", agent_id: "agent-q_codex", prompt: "delegate", ...args,
       } });
       expect(result.isError).not.toBe(true);
       expect(result.structuredContent).toEqual({ agentSessionId: "sess-child", nodeId: "node-remote" });
       expect(capture.requests.map(r => `${r.method} ${r.url}`)).toEqual(["POST /api/mcp/host/create_remote_agent_session"]);
       const body = JSON.parse(capture.requests[0]!.body);
-      expect(body.args).toMatchObject({ node_id: "node-remote", agent_id: "roselin_codex", ...args });
+      expect(body.args).toMatchObject({ node_id: "node-remote", agent_id: "agent-q_codex", ...args });
       expect(body.context.callerInfo).toMatchObject({ source: "agent", agent_node: "node-test", agent_id: "codex-default", email: "owner@example.com" });
     } finally { await capture.close(); }
   });

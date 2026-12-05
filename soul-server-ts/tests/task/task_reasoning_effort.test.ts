@@ -26,19 +26,19 @@ import {
 import { isReasoningEffort } from "../../src/engine/protocol.js";
 
 const opus: ReasoningEffortPreset = {
-  id: "claude-opus",
+  id: "claude-sigma",
   supported_efforts: ["low", "medium", "high", "xhigh", "max"],
   default_effort: "xhigh",
 };
 
 const astra: ReasoningEffortPreset = {
-  id: "codex-6-astra",
+  id: "codex-6-kilo",
   supported_efforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
   default_effort: "medium",
 };
 
 /** Kimi: vendor ignores output_config.effort, so the preset advertises nothing. */
-const noEffortPreset: ReasoningEffortPreset = { id: "kimi-3" };
+const noEffortPreset: ReasoningEffortPreset = { id: "kimi-whiskey" };
 
 describe("resolveReasoningEffortForCreate", () => {
   it("falls back to the preset default when the request omits effort", () => {
@@ -90,19 +90,19 @@ describe("resolveReasoningEffortForCreate", () => {
 describe("resolveEffortPreset", () => {
   const catalog = {
     resolve(id: string) {
-      if (id === "claude-opus") return opus as never;
+      if (id === "claude-sigma") return opus as never;
       throw new UnknownModelPresetError(id);
     },
   };
 
   it("returns the preset for a known id", () => {
-    expect(resolveEffortPreset("claude-opus", catalog)?.id).toBe("claude-opus");
+    expect(resolveEffortPreset("claude-sigma", catalog)?.id).toBe("claude-sigma");
   });
 
   it("degrades to undefined for a removed preset rather than failing creation", () => {
     expect(resolveEffortPreset("gone", catalog)).toBeUndefined();
     expect(resolveEffortPreset(null, catalog)).toBeUndefined();
-    expect(resolveEffortPreset("claude-opus", undefined)).toBeUndefined();
+    expect(resolveEffortPreset("claude-sigma", undefined)).toBeUndefined();
   });
 
   it("still makes an explicit effort a hard error once the preset is unknown", () => {
@@ -184,7 +184,7 @@ persistent_defaults:
   }
 
   it("advertises both effort fields", () => {
-    const catalog = catalogFrom(`  - id: claude-opus
+    const catalog = catalogFrom(`  - id: claude-sigma
     label: Claude - Opus
     backend: claude
     model: opus
@@ -203,7 +203,7 @@ persistent_defaults:
   });
 
   it("loads a preset with neither field (auto / backend default)", () => {
-    const catalog = catalogFrom(`  - id: kimi-3
+    const catalog = catalogFrom(`  - id: kimi-whiskey
     label: Kimi - 3
     backend: claude
     model: k3
@@ -216,8 +216,8 @@ persistent_defaults:
   it("narrows advertised efforts to what the active transport can carry", () => {
     // The SDK transport can express max but not ultra. Advertisement must stay
     // narrower than the app-server path when a preset advertises both.
-    const presets = `  - id: codex-5.6-sol
-    label: Codex - 5.6 Sol
+    const presets = `  - id: codex-5.6-quebec
+    label: Codex - 5.6 Quebec
     backend: codex
     model: gpt-5.6-sol
     supported_efforts: [low, medium, high, xhigh, max, ultra]
@@ -240,15 +240,15 @@ persistent_defaults:
 
     // Advertisement and create-time validation read the same narrowed list.
     expect(() => resolveReasoningEffortForCreate(
-      legacySdk.resolve("codex-5.6-sol"),
+      legacySdk.resolve("codex-5.6-quebec"),
       "ultra",
     )).toThrow(UnsupportedReasoningEffortError);
     expect(resolveReasoningEffortForCreate(
-      legacySdk.resolve("codex-5.6-sol"),
+      legacySdk.resolve("codex-5.6-quebec"),
       "max",
     )).toBe("max");
     expect(resolveReasoningEffortForCreate(
-      appServer.resolve("codex-5.6-sol"),
+      appServer.resolve("codex-5.6-quebec"),
       "ultra",
     )).toBe("ultra");
   });

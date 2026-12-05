@@ -12,7 +12,7 @@ const orch: OrchProxyConfig = {
 
 const policyEntry = buildModelPresetFallbackMetadataEntry(
   "gemini-4-argon",
-  ["claude-opus", "codex-6.1-sol"],
+  ["claude-sigma", "codex-6.1-quebec"],
 );
 
 function makeTask(overrides: Partial<Task> = {}): Task {
@@ -31,7 +31,7 @@ function makeCatalog() {
     resolve: vi.fn((id: string) => ({
       id,
       supported_efforts: ["high"],
-      default_effort: id === "codex-6.1-sol" ? "high" : undefined,
+      default_effort: id === "codex-6.1-quebec" ? "high" : undefined,
     })),
   } as never;
 }
@@ -63,8 +63,8 @@ describe("chooseSessionModelFallbackTarget", () => {
     vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       model_presets: [
         availability("gemini-4-argon", false),
-        availability("claude-opus", true, 50),
-        availability("codex-6.1-sol", true, 80),
+        availability("claude-sigma", true, 50),
+        availability("codex-6.1-quebec", true, 80),
       ],
     })));
 
@@ -72,36 +72,36 @@ describe("chooseSessionModelFallbackTarget", () => {
       nodeId: "node-one",
       orch,
       modelCatalog: makeCatalog(),
-    })).resolves.toEqual({ modelPreset: "claude-opus" });
+    })).resolves.toEqual({ modelPreset: "claude-sigma" });
   });
 
   it("uses the preset default effort instead of copying the previous model's effort", async () => {
     vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       model_presets: [
         availability("gemini-4-argon", false),
-        availability("claude-opus", false),
-        availability("codex-6.1-sol", true),
+        availability("claude-sigma", false),
+        availability("codex-6.1-quebec", true),
       ],
     })));
 
     await expect(chooseSessionModelFallbackTarget(
       makeTask({ reasoningEffort: "low" }),
       { nodeId: "node-one", orch, modelCatalog: makeCatalog() },
-    )).resolves.toEqual({ modelPreset: "codex-6.1-sol", reasoningEffort: "high" });
+    )).resolves.toEqual({ modelPreset: "codex-6.1-quebec", reasoningEffort: "high" });
   });
 
   it("uses the recorded limit hint before the termination reason is finalized", async () => {
     vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       model_presets: [
         availability("gemini-4-argon", false),
-        availability("claude-opus", true),
+        availability("claude-sigma", true),
       ],
     })));
 
     await expect(chooseSessionModelFallbackTarget(
       makeTask({ terminationReason: undefined, pendingTerminationHint: "limit_hit" }),
       { nodeId: "node-one", orch, modelCatalog: makeCatalog() },
-    )).resolves.toEqual({ modelPreset: "claude-opus" });
+    )).resolves.toEqual({ modelPreset: "claude-sigma" });
   });
 
   it.each([
@@ -112,8 +112,8 @@ describe("chooseSessionModelFallbackTarget", () => {
       pendingTerminationHint: "error_aborted" as const,
     }],
     ["missing policy", { metadata: [] }],
-    ["current preset outside the order", { modelPreset: "kimi-2" }],
-    ["last preset in the order", { modelPreset: "codex-6.1-sol" }],
+    ["current preset outside the order", { modelPreset: "kimi-victor" }],
+    ["last preset in the order", { modelPreset: "codex-6.1-quebec" }],
   ])("does not switch for %s", async (_label, overrides) => {
     const fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal("fetch", fetchMock);
@@ -129,8 +129,8 @@ describe("chooseSessionModelFallbackTarget", () => {
     vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       model_presets: [
         availability("gemini-4-argon", false),
-        availability("claude-opus", false),
-        availability("codex-6.1-sol", false),
+        availability("claude-sigma", false),
+        availability("codex-6.1-quebec", false),
       ],
     })));
 
@@ -157,7 +157,7 @@ describe("chooseSessionModelFallbackTarget", () => {
     vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       model_presets: [
         availability("gemini-4-argon", false),
-        availability("claude-opus", true),
+        availability("claude-sigma", true),
       ],
     })));
     const catalog = { resolve: vi.fn(() => { throw new Error("unknown preset"); }) } as never;

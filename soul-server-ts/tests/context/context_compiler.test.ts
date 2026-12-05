@@ -295,9 +295,9 @@ describe("context compiler applies_when filter", () => {
   const logger = { warn: vi.fn() };
   const session: ContextFilterParameters = {
     source: "agent",
-    node_id: "eiaserinnys",
+    node_id: "node-m",
     folder_id: "folder-a",
-    agent: "seosoyoung",
+    agent: "agent-s",
   };
 
   beforeEach(() => {
@@ -315,9 +315,9 @@ describe("context compiler applies_when filter", () => {
     ["field-local OR", { source: ["browser", "agent"] }],
     ["cross-field AND", {
       source: ["agent"],
-      node_id: ["eiaserinnys"],
+      node_id: ["node-m"],
       folder_id: ["folder-a"],
-      agent: ["seosoyoung"],
+      agent: ["agent-s"],
     }],
   ])("injects a source for %s", async (_name, appliesWhen) => {
     const compiled = await compileContexts(config, [{
@@ -334,11 +334,11 @@ describe("context compiler applies_when filter", () => {
 
   it.each([
     ["OR miss", { source: ["browser", "slack"] }],
-    ["AND miss", { source: ["agent"], agent: ["roselin"] }],
+    ["AND miss", { source: ["agent"], agent: ["agent-q"] }],
     ["missing session parameter", { source: ["agent"], folder_id: ["folder-a"] }, {
       source: "agent",
-      node_id: "eiaserinnys",
-      agent: "seosoyoung",
+      node_id: "node-m",
+      agent: "agent-s",
     }],
     ["empty OR set", { source: [] }],
   ])("records a filtered observation for %s", async (_name, appliesWhen, parameters: ContextFilterParameters = session) => {

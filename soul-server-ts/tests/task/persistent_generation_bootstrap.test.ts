@@ -4,7 +4,7 @@ import type { SSEEventPayload } from "../../src/engine/protocol.js";
 import type { Task } from "../../src/task/task_models.js";
 import { captureGenerationBootstrap, persistGenerationBootstrap } from "../../src/task/persistent_generation_bootstrap.js";
 
-const identity = { generation: 297, nativeId: "native-297", modelPreset: "gemini-4-hydrogen", model: "gemini-4-hydrogen" };
+const identity = { generation: 297, nativeId: "native-297", modelPreset: "gemini-4-november", model: "gemini-4-november" };
 function fixture(): Task {
   return {
     agentSessionId: "session", lastEventId: 1,

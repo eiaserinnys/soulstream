@@ -11,7 +11,7 @@ const firstCall = {
   generation: 1,
   inputTokens: 246708,
   cachedInputTokens: 245563,
-  modelPreset: "claude-opus",
+  modelPreset: "claude-sigma",
   model: "claude-opus-4-6",
   measuredAt: "2026-10-05T09:00:00.000Z",
 };
@@ -40,8 +40,8 @@ const applyingState = {
 describe("extractPersistentGeneration", () => {
   it("retains a collecting bootstrap through serialization and rollover reconciliation", () => {
     const bootstrap = {
-      generation: 2, backendSessionId: null, modelPreset: "gemini-4-hydrogen",
-      model: "gemini-4-hydrogen", contextReset: false, status: "collecting" as const,
+      generation: 2, backendSessionId: null, modelPreset: "gemini-4-november",
+      model: "gemini-4-november", contextReset: false, status: "collecting" as const,
       firstCall: null, firstTurnContextTokens: null, initInputTokens: null,
       initCachedTokens: null, initOutputTokens: null, initReasoningTokens: null,
       modelCallCount: null, growthTokens: null, growthSamples: null,
@@ -65,7 +65,7 @@ describe("extractPersistentGeneration", () => {
           generation: 1,
           input_tokens: 246708,
           cached_input_tokens: 245563,
-          model_preset: "claude-opus",
+          model_preset: "claude-sigma",
           model: "claude-opus-4-6",
           measured_at: "2026-10-05T09:00:00.000Z",
         },
@@ -88,7 +88,7 @@ describe("extractPersistentGeneration", () => {
           generation: 1,
           input_tokens: -1,
           cached_input_tokens: 0,
-          model_preset: "claude-opus",
+          model_preset: "claude-sigma",
           model: "claude-opus-4-6",
           measured_at: "2026-10-05T09:00:00.000Z",
         },
@@ -165,7 +165,7 @@ describe("resolveGenerationState", () => {
   });
 
   it.each([
-    { modelPreset: "claude-sonnet", reasoningEffort: "medium" as const },
+    { modelPreset: "claude-tango", reasoningEffort: "medium" as const },
     { modelPreset: "codex-balanced", reasoningEffort: "medium" as const },
   ])("preserves a changed target after completing the applying generation (%j)", (model) => {
     const resolved = resolveGenerationState(applyingState, "native-new", model);

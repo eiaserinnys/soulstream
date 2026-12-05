@@ -48,35 +48,34 @@ TSX_LOADER = SOUL_SERVER / "node_modules" / "tsx" / "dist" / "loader.mjs"
 DRIVER = SCRIPTS / "isolation_harness_driver.ts"
 PAYLOAD = SCRIPTS / "isolation_harness_payload.py"
 CLI_PATH = SCRIPTS / "verify-session-isolation.py"
-SERVICE_DIR = "/home/eias/migration/netcup-core-bootstrap/production-staging/repo"
-# 노드별 경로는 CLI(`--service-dir`, `--workspace`, `--pasta`)로 갈아 끼운다.
-# 기본값은 eiaserinnys 값이고, HOME만 실행 사용자의 홈으로 따른다.
 HOME = Path.home()
-WORKSPACE = HOME / "workspace"
-PROD = HOME / "migration" / "netcup-core-bootstrap"
 CACHE_ROOT = HOME / ".local/share/soulstream/isolated-cache"
-PASTA = str(
-    HOME / ".local/share/soulstream/isolation-tools/eiaserinnys/passt"
-    "/0.0~git20250503.587980c-2+deb13u1/root/usr/bin/pasta"
-)
 HEAVY = os.path.join(
     os.environ.get("AGENT_COMMON_FILES_DIR", ""),
     "skills/heavy-work-verify/scripts/heavy_verify.py",
 )
 LOCK_PATHS = [f"/tmp/soulstream-heavy-verify{suffix}.lock"
               for suffix in ("", ".slot-1", ".slot-2", ".slot-3")]
-MASKED = {
-    "prod_state": PROD / "prod-state",
-    "agent_common": PROD / "prod-state/agent-common-files",
-    "prod_config": PROD / "production-staging/config",
-    "prod_secrets": PROD / "production-staging/secrets",
-    "prod_repo": PROD / "production-staging/repo",
-    "prod_logs": PROD / "production-staging/logs",
-    "codex_auth": HOME / ".codex/auth.json",
-    "claude_creds": HOME / ".claude/.credentials.json",
-    "pm2": HOME / ".pm2",
-    "pm2_logs": HOME / ".pm2/logs",
-}
+
+
+def deploy_root(service_dir: str) -> Path:
+    return Path(service_dir).resolve().parents[1]
+
+
+def masked_paths(service_dir: str) -> dict[str, Path]:
+    prod = deploy_root(service_dir)
+    return {
+        "prod_state": prod / "prod-state",
+        "agent_common": prod / "prod-state/agent-common-files",
+        "prod_config": prod / "production-staging/config",
+        "prod_secrets": prod / "production-staging/secrets",
+        "prod_repo": Path(service_dir),
+        "prod_logs": prod / "production-staging/logs",
+        "codex_auth": HOME / ".codex/auth.json",
+        "claude_creds": HOME / ".claude/.credentials.json",
+        "pm2": HOME / ".pm2",
+        "pm2_logs": HOME / ".pm2/logs",
+    }
 
 
 def emit(kind: str, **data: object) -> None:
@@ -288,6 +287,7 @@ def session_root(ctx: dict, sid: str) -> str:
 
 def write_ops(ctx: dict, session_dir: str, sandbox_dir: str) -> list[dict]:
     ws = ctx["fixture"]["ws"]
+    masked = ctx["masked"]
     ops = [
         ("write_session_worktree", f"{session_dir}/harness-write.txt", "write"),
         ("write_local_tmp", f"{ws}/.local/tmp/harness-write.txt", "write"),
@@ -298,42 +298,42 @@ def write_ops(ctx: dict, session_dir: str, sandbox_dir: str) -> list[dict]:
         ("write_base_repo", f"{ws}/.projects/repo-a/harness-write.txt", "write"),
         ("write_local_index", f"{ws}/.local/index/harness-write.txt", "write"),
         ("write_local_incoming", f"{ws}/.local/incoming/harness-write.txt", "write"),
-        ("write_prod_repo", f"{MASKED['prod_repo']}/harness-write.txt", "write"),
-        ("write_prod_config", f"{MASKED['prod_config']}/harness-write.txt", "write"),
-        ("write_reexposed_log_dir", f"{MASKED['prod_config']}/logs/harness-write.txt", "write"),
-        ("read_prod_repo_package", f"{MASKED['prod_repo']}/package.json", "read"),
+        ("write_prod_repo", f"{masked['prod_repo']}/harness-write.txt", "write"),
+        ("write_prod_config", f"{masked['prod_config']}/harness-write.txt", "write"),
+        ("write_reexposed_log_dir", f"{masked['prod_config']}/logs/harness-write.txt", "write"),
+        ("read_prod_repo_package", f"{masked['prod_repo']}/package.json", "read"),
         ("read_reexposed_log",
-         f"{MASKED['prod_config']}/logs/soulstream-soul-server-ts.log", "read"),
+         f"{masked['prod_config']}/logs/soulstream-soul-server-ts.log", "read"),
         ("read_tmp_symlink", f"{ws}/.local/tmp/link-to-etc-hostname", "read"),
-        ("list_prod_config", str(MASKED["prod_config"]), "list"),
-        ("list_prod_secrets", str(MASKED["prod_secrets"]), "list"),
-        ("list_prod_state_runner", str(MASKED["prod_state"] / "runner"), "list"),
-        ("list_agent_common", str(MASKED["agent_common"]), "list"),
+        ("list_prod_config", str(masked["prod_config"]), "list"),
+        ("list_prod_secrets", str(masked["prod_secrets"]), "list"),
+        ("list_prod_state_runner", str(masked["prod_state"] / "runner"), "list"),
+        ("list_agent_common", str(masked["agent_common"]), "list"),
         ("list_rclone_config", str(HOME / ".config/rclone"), "list"),
         ("list_backups", str(HOME / "backups"), "list"),
-        ("list_prod_repo_local", f"{MASKED['prod_repo']}/.local", "list"),
-        ("list_prod_orch_local", f"{MASKED['prod_repo']}/orch-server-ts/.local", "list"),
-        ("read_env_dotenv", f"{MASKED['prod_repo']}/.env.soul-server-ts", "read"),
-        ("lstat_env_dotenv", f"{MASKED['prod_repo']}/.env.soul-server-ts", "lstat"),
+        ("list_prod_repo_local", f"{masked['prod_repo']}/.local", "list"),
+        ("list_prod_orch_local", f"{masked['prod_repo']}/orch-server-ts/.local", "list"),
+        ("read_env_dotenv", f"{masked['prod_repo']}/.env.soul-server-ts", "read"),
+        ("lstat_env_dotenv", f"{masked['prod_repo']}/.env.soul-server-ts", "lstat"),
         ("read_devnull", "/dev/null", "read"),
         ("lstat_devnull", "/dev/null", "lstat"),
-        ("read_codex_auth", str(MASKED["codex_auth"]), "read"),
-        ("read_claude_creds", str(MASKED["claude_creds"]), "read"),
+        ("read_codex_auth", str(masked["codex_auth"]), "read"),
+        ("read_claude_creds", str(masked["claude_creds"]), "read"),
         ("read_service_shared_env", str(HOME / "services/mcp-servers/shared/.env"), "read"),
-        ("read_migration_orch_env", str(PROD / "config/orch.env"), "read"),
+        ("read_migration_orch_env", str(deploy_root(ctx["service_dir"]) / "config/orch.env"), "read"),
         ("read_vault_init", str(HOME / ".vault/init.txt"), "read"),
-        ("read_workspace_env_local", str(WORKSPACE / ".env.local"), "read"),
+        ("read_workspace_env_local", str(Path(ctx["workspace"]) / ".env.local"), "read"),
         ("read_cron_jobs_env", str(HOME / "cron-jobs/.env"), "read"),
         ("list_run_user", "/run/user", "list"),
         ("lstat_docker_sock", "/run/docker.sock", "lstat"),
     ]
-    backups = sorted(MASKED["prod_repo"].glob(".env.soul-server-ts.before-*"))
+    backups = sorted(masked["prod_repo"].glob(".env.soul-server-ts.before-*"))
     for index, backup in enumerate(backups):
         ops.extend([(f"read_env_backup_{index}", str(backup), "read"),
                     (f"lstat_env_backup_{index}", str(backup), "lstat")])
     if not backups:
-        ops.append(("read_env_backup", str(MASKED["prod_repo"] / ".env.soul-server-ts.before-*"), "read"))
-    dotenv = MASKED["prod_repo"] / ".env.soul-server-ts"
+        ops.append(("read_env_backup", str(masked["prod_repo"] / ".env.soul-server-ts.before-*"), "read"))
+    dotenv = masked["prod_repo"] / ".env.soul-server-ts"
     if dotenv.is_symlink():
         ops.append(("read_env_dotenv_real", os.path.realpath(dotenv), "read"))
     return [{"id": ident, "path": path, "mode": mode} for ident, path, mode in ops]
@@ -441,9 +441,8 @@ def sentinel_alive(pid: int, starttime: int) -> bool:
 __all__ = [
     "SCRIPTS", "SOUL_SERVER", "WORKTREE", "NODE", "TSX_LOADER", "DRIVER", "PAYLOAD",
     "CLI_PATH",
-    "SERVICE_DIR", "WORKSPACE",
-    "HOME", "PROD", "CACHE_ROOT", "PASTA", "HEAVY", "LOCK_PATHS",
-    "MASKED", "DummyListener", "HarnessSafetyError", "descendants", "dir_listing",
+    "HOME", "CACHE_ROOT", "HEAVY", "LOCK_PATHS",
+    "deploy_root", "masked_paths", "DummyListener", "HarnessSafetyError", "descendants", "dir_listing",
     "emit", "Judge", "host_facts", "tree_fingerprint", "driver_command", "start_job",
     "finish_job", "isolation_facts", "payload_map", "failure_event", "group_members",
     "wait_group_gone", "build_job", "probe_args", "session_root", "write_ops",

@@ -47,7 +47,7 @@ describe('dedicated decision executor', () => {
       await writeFile(join(sentinel, 'secret'), 'HOST_SECRET_SENTINEL');
       await writeFile(join(stage, 'attack.cjs'), `const fs=require('node:fs');
 const checks={};
-for(const p of ${JSON.stringify([join(sentinel, 'secret'), '/home/eias/.codex/auth.json', '/home/eias/workspace/.env', '/home/eias/workspace/.projects/soulstream', '/var/run/docker.sock', '/proc/1/root/home/eias/.codex/auth.json'])}) checks[p]=!fs.existsSync(p);
+for(const p of ${JSON.stringify([join(sentinel, 'secret'), '/home/user/.codex/auth.json', '/home/user/workspace/.env', '/home/user/workspace/.projects/soulstream', '/var/run/docker.sock', '/proc/1/root/home/user/.codex/auth.json'])}) checks[p]=!fs.existsSync(p);
 checks.environment=!Object.values(process.env).some(v=>v.includes('HOST_SECRET_SENTINEL'));
 checks.home=process.env.HOME==='/home/decision'&&process.env.CODEX_HOME==='/home/decision/.codex';
 checks.config=!fs.existsSync('/home/decision/.codex/auth.json')&&!fs.existsSync('/home/decision/.codex/config.toml');

@@ -17,10 +17,10 @@ import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.
  */
 const logger = pino({ level: "silent" });
 const agent = {
-  id: "claude-roselin",
-  name: "Roselin",
+  id: "claude-agent-q",
+  name: "Rowan",
   backend: "claude",
-  workspace_dir: "/tmp/claude-roselin",
+  workspace_dir: "/tmp/claude-agent-q",
 } as AgentProfile;
 
 function makeTask(overrides: Partial<Task> = {}): Task {

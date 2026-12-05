@@ -76,7 +76,7 @@ describe("folder-board-custom-view MCP roundtrip", () => {
       const next = await h.call(name, args, context);
       const items = (result: Awaited<ReturnType<typeof h.call>>) => (result.structuredContent as { items: { agent_session_id?: string; agent?: { id: string; name: string } }[] }).items;
       expect(items(next).find(item => item.agent_session_id === "remote")?.agent?.name).toBe("다른 노드 이름");
-      if (name === "browse_folder") expect(items(next).find(item => item.agent_session_id === "header-session")?.agent?.name).toBe("로젤린");
+      if (name === "browse_folder") expect(items(next).find(item => item.agent_session_id === "header-session")?.agent?.name).toBe("라온빈");
     } finally { h.distinguishRemoteNames(false); }
   });
   it("queries agent profiles once per node within each tool call", async () => {

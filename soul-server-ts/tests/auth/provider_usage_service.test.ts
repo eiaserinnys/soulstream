@@ -695,7 +695,7 @@ describe("ProviderUsageService", () => {
         seven_day: { utilization: 20, resets_at: 1784952000 },
         seven_day_sonnet: { utilization: 21, resets_at: 1784952100 },
         seven_day_opus: { utilization: 22, resets_at: 1784952200 },
-        seven_day_fable: {
+        seven_day_mike: {
           utilization: 30,
           resets_at: 1784953000,
         },
@@ -712,11 +712,11 @@ describe("ProviderUsageService", () => {
       "test",
       [
         {
-          id: "claude-fable",
-          label: "Claude - Fable",
+          id: "claude-mike",
+          label: "Claude - Mike",
           backend: "claude",
-          model: "claude-fable-5[1m]",
-          usage_model_id: "fable",
+          model: "claude-mike-5[1m]",
+          usage_model_id: "mike",
         },
       ],
     );
@@ -724,7 +724,7 @@ describe("ProviderUsageService", () => {
     expect(limits.quotas.map(({ id, label }) => ({ id, label }))).toEqual([
       { id: "claude:five_hour", label: "5시간" },
       { id: "claude:seven_day", label: "7일" },
-      { id: "claude:seven_day_fable", label: "7일 (Fable)" },
+      { id: "claude:seven_day_mike", label: "7일 (Mike)" },
       { id: "claude:seven_day_nova", label: "7일 (Nova)" },
       { id: "claude:seven_day_opus", label: "7일 (Opus)" },
       { id: "claude:seven_day_sonnet", label: "7일 (Sonnet)" },

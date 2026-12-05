@@ -62,7 +62,7 @@ export async function createStoppedProductHarness(): Promise<ProductHarness> {
   const db = makeDb(repository);
   const broadcaster = makeBroadcaster();
   const taskManager = new TaskManager(
-    "eiaserinnys",
+    "node-m",
     db,
     broadcaster,
     logger,

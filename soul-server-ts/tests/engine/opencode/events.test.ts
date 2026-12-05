@@ -239,7 +239,7 @@ describe("OpenCode 1.19.0 event contract", () => {
       schema_version: 1,
       backend: "opencode",
       provider: "deepseek",
-      preset_id: "opencode-deepseek-v4.1-flash-free",
+      preset_id: "opencode-uniform-free",
       requested_model: "opencode/deepseek-v4.1-flash-free",
       provider_attribution: "configured_alias",
     } as const;

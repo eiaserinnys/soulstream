@@ -44,7 +44,7 @@ describe("update_persistent_session_settings MCP forwarding", () => {
             show_turn_usage: false,
             fallback_models: [
               { model_preset: "gemini-4-argon", reasoning_effort: "high" },
-              { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
+              { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
             ],
           },
         });
@@ -59,7 +59,7 @@ describe("update_persistent_session_settings MCP forwarding", () => {
             show_turn_usage: false,
             fallback_models: [
               { model_preset: "gemini-4-argon", reasoning_effort: "high" },
-              { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
+              { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
             ],
           },
           context: { principal: "internal", caller_session_id: "caller-session", node_id: "node-1" },
@@ -97,7 +97,7 @@ describe("update_persistent_session_settings MCP forwarding", () => {
           name: "update_persistent_session_settings",
           arguments: {
             session_id: "target-session",
-            default_model: { model_preset: "codex-6.1-sol", unrecognized: true },
+            default_model: { model_preset: "codex-6.1-quebec", unrecognized: true },
           },
         });
         expect(defaultModelResult.isError).toBe(true);
@@ -106,7 +106,7 @@ describe("update_persistent_session_settings MCP forwarding", () => {
           name: "update_persistent_session_settings",
           arguments: {
             session_id: "target-session",
-            fallback_model: { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
+            fallback_model: { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
           },
         });
         expect(fallbackModelResult.isError).toBe(true);

@@ -27,7 +27,7 @@ function runnerTask(interventionQueue: InterventionMessage[]): Task {
     agentSessionId: "caller",
     prompt: "foreground turn",
     status: "running",
-    profileId: "roselin",
+    profileId: "agent-q",
     createdAt: new Date("2026-08-28T10:00:00.000Z"),
     lastEventId: 0,
     lastReadEventId: 0,

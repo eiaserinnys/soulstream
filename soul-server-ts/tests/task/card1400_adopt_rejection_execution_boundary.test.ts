@@ -30,10 +30,10 @@ function deferred<T>() {
 }
 
 const agent = {
-  id: "claude-roselin",
-  name: "Roselin",
+  id: "claude-agent-q",
+  name: "Rowan",
   backend: "claude",
-  workspace_dir: "/tmp/claude-roselin",
+  workspace_dir: "/tmp/claude-agent-q",
 } as AgentProfile;
 
 function centralRow(overrides: Record<string, unknown> = {}) {
@@ -176,12 +176,12 @@ function setup() {
     releaseEventStreamRegistration: vi.fn(async () => undefined),
   };
   const factory = ((_task: Task, _agent: AgentProfile) => ({
-    engine: { backendId: "claude", workspaceDir: "/tmp/claude-roselin" } as never,
+    engine: { backendId: "claude", workspaceDir: "/tmp/claude-agent-q" } as never,
     dispatcher: newDispatcher as never,
     eventPersistence: "runner",
   })) as unknown as RunnerProcessRuntimeFactory;
   factory.recover = vi.fn(() => ({
-    engine: { backendId: "claude", workspaceDir: "/tmp/claude-roselin" } as never,
+    engine: { backendId: "claude", workspaceDir: "/tmp/claude-agent-q" } as never,
     dispatcher: parkedDispatcher as never,
     eventPersistence: "runner" as const,
   }));

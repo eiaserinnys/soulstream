@@ -368,7 +368,7 @@ describe("ScheduleDispatcher", () => {
           number: 2,
           reason: SESSION_MODEL_FALLBACK_REASON,
           requestedAt: "2026-01-01T00:00:00.000Z",
-          targetModelPreset: "claude-opus",
+          targetModelPreset: "claude-sigma",
         },
       },
     };

@@ -152,7 +152,7 @@ describe("OpenCodeEngineAdapter", () => {
       schema_version: 1,
       backend: "opencode",
       provider: "deepseek",
-      preset_id: "opencode-deepseek-v4.1-flash-free",
+      preset_id: "opencode-uniform-free",
       requested_model: "opencode/deepseek-v4.1-flash-free",
       provider_attribution: "configured_alias",
     } as const;
@@ -256,7 +256,7 @@ describe("OpenCodeEngineAdapter", () => {
     });
     const engine = new OpenCodeEngineAdapter({
       ...paths,
-      agentId: "roselin",
+      agentId: "agent-q",
       processEnv: {},
     }, pino({ level: "warn" }, destination));
     try {
@@ -290,7 +290,7 @@ describe("OpenCodeEngineAdapter", () => {
     });
     const engine = new OpenCodeEngineAdapter({
       ...paths,
-      agentId: "roselin",
+      agentId: "agent-q",
       processEnv: {},
     }, pino({ level: "silent" }));
     try {
@@ -321,7 +321,7 @@ describe("OpenCodeEngineAdapter", () => {
     });
     const engine = new OpenCodeEngineAdapter({
       ...paths,
-      agentId: "roselin",
+      agentId: "agent-q",
       processEnv: {},
     }, pino({ level: "silent" }));
     try {
@@ -345,7 +345,7 @@ describe("OpenCodeEngineAdapter", () => {
     const paths = rateLimitFixture({ mode: "complete", small: true });
     const engine = new OpenCodeEngineAdapter({
       ...paths,
-      agentId: "roselin",
+      agentId: "agent-q",
       processEnv: {},
     }, pino({ level: "silent" }));
     try {
@@ -366,7 +366,7 @@ describe("OpenCodeEngineAdapter", () => {
     const paths = rateLimitFixture({ mode: "cancel-before-stdout" });
     const engine = new OpenCodeEngineAdapter({
       ...paths,
-      agentId: "roselin",
+      agentId: "agent-q",
       processEnv: {},
     }, pino({ level: "silent" }));
     try {
@@ -439,7 +439,7 @@ describe("OpenCodeEngineAdapter", () => {
     });
     const engine = new OpenCodeEngineAdapter({
       ...paths,
-      agentId: "roselin",
+      agentId: "agent-q",
       processEnv: {},
       internalMcpUrl: "http://127.0.0.1:4206/mcp",
       resolvedMcpServers: [{
@@ -461,7 +461,7 @@ describe("OpenCodeEngineAdapter", () => {
       expect(warnings).toHaveLength(2);
       expect(warnings).toEqual(expect.arrayContaining([
         expect.objectContaining({
-          agentId: "roselin",
+          agentId: "agent-q",
           agentSessionId: "session-adapter-398",
           backendSessionId: "ses_adapter_398",
           toolName: "soulstream_hidden",

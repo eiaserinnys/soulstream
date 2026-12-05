@@ -176,7 +176,7 @@ describe("CodexEngineAdapter — reasoning effort", () => {
     });
   });
 
-  it("Codex 6 Luna max를 SDK ThreadOptions까지 전달", async () => {
+  it("Codex 6 Oscar max를 SDK ThreadOptions까지 전달", async () => {
     const { CodexEngineAdapter } = await import("../../src/engine/codex_adapter.js");
     mockStartThread.mockReturnValue({ runStreamed: mockRunStreamed });
     mockRunStreamed.mockResolvedValue({ events: eventStream([]) });
@@ -870,7 +870,7 @@ describe("CodexEngineAdapter — 오류 경로", () => {
     const engine = new CodexEngineAdapter(
       {
         workspaceDir: "/tmp/work",
-        codexPathOverride: "/home/eias/.npm-global/bin/codex",
+        codexPathOverride: "/home/user/.npm-global/bin/codex",
       },
       silentLogger(),
     );
@@ -888,7 +888,7 @@ describe("CodexEngineAdapter — 오류 경로", () => {
       "Codex CLI exited before Soulstream could write the prompt",
     );
     expect((events[0] as { message: string }).message).toContain(
-      "codexPathOverride=/home/eias/.npm-global/bin/codex",
+      "codexPathOverride=/home/user/.npm-global/bin/codex",
     );
     expect((events[0] as { message: string }).message).toContain("CODEX_CLI_PATH/PATH");
   });

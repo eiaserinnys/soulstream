@@ -63,7 +63,7 @@ describe("run_tool_sequence dispatch steps", () => {
     const calls = stubHost(() => accepted({}));
     const createTask = vi.fn(async (params: any) => ({ agentSessionId: params.agentSessionId, status: "running" }));
     const runtime = makeRuntime({
-      agentRegistry: new AgentRegistry([{ id: "roselin", name: "로젤린", backend: "claude", workspace_dir: root }]),
+      agentRegistry: new AgentRegistry([{ id: "agent-q", name: "라온빈", backend: "claude", workspace_dir: root }]),
       db: { getSession: vi.fn(async () => ({ folder_id: "folder-1" })) },
       taskManager: { listTasks: () => [], getTask: () => ({ resolvedWorkspaceDir: root }), createTask },
       taskExecutor: { startNewExecution: vi.fn() },
@@ -74,7 +74,7 @@ describe("run_tool_sequence dispatch steps", () => {
         { id: "spec", tool: "seal_spec", args: { spec } },
         { id: "wt", tool: "create_worktree", args: { repo_id: "soulstream", branch: "unit-x", mode: "new", setup: "none" } },
         { id: "impl", tool: "create_agent_session", args: {
-          agent_id: "roselin", worktree_id: "{{steps.wt.worktreeId}}",
+          agent_id: "agent-q", worktree_id: "{{steps.wt.worktreeId}}",
           prompt: "해시 {{steps.spec.sha256}} 워크트리 {{steps.wt.path}}",
         } },
       ],

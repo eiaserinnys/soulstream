@@ -44,7 +44,7 @@ function makeTask(): Task {
     agentSessionId: "sess-1",
     prompt: "hi",
     status: "running",
-    profileId: "claude-roselin",
+    profileId: "claude-agent-q",
     codexThreadId: "sdk-sess-1",
     createdAt: new Date(),
     lastEventId: 0,

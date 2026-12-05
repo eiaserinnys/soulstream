@@ -34,7 +34,7 @@ describe("context preview route", () => {
   it("returns assembled and per-source markdown alongside instrumentation", async () => {
     const app = Fastify();
     registerContextPreviewRoute(app, {
-      nodeId: "eiaserinnys",
+      nodeId: "node-m",
       atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" },
       auth,
       logger,
@@ -48,7 +48,7 @@ describe("context preview route", () => {
           {
             node_id: "11111111-2222-3333-4444-555555555555",
             depth: 2,
-            applies_when: { source: ["agent"], node_id: ["eiaserinnys"] },
+            applies_when: { source: ["agent"], node_id: ["node-m"] },
           },
           {
             node_id: "66666666-7777-4888-8999-aaaaaaaaaaaa",
@@ -56,7 +56,7 @@ describe("context preview route", () => {
             applies_when: { folder_id: ["folder-other"] },
           },
         ],
-        session: { source: "agent", folder_id: "folder-current", agent: "seosoyoung" },
+        session: { source: "agent", folder_id: "folder-current", agent: "agent-s" },
       },
     });
 
@@ -87,7 +87,7 @@ describe("context preview route", () => {
   it("applies the card_role session field to applies_when", async () => {
     const app = Fastify();
     registerContextPreviewRoute(app, {
-      nodeId: "eiaserinnys",
+      nodeId: "node-m",
       atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" },
       auth,
       logger,
@@ -110,7 +110,7 @@ describe("context preview route", () => {
   it("rejects malformed atom_contexts before issuing atom requests", async () => {
     const app = Fastify();
     registerContextPreviewRoute(app, {
-      nodeId: "eiaserinnys",
+      nodeId: "node-m",
       atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" },
       auth,
       logger,
@@ -140,7 +140,7 @@ describe("context preview route", () => {
     for (const useSource of [false, true]) {
       const app = Fastify();
       registerContextPreviewRoute(app, {
-        nodeId: "eiaserinnys", atom: { enabled: true, serverUrl: "https://atom.test/", apiKey: "key" },
+        nodeId: "node-m", atom: { enabled: true, serverUrl: "https://atom.test/", apiKey: "key" },
         auth, logger, agentRegistry: useSource ? new AgentRegistry([]) : registry,
         ...(useSource ? { agentProfileSource: { resolve } } : {}),
       });
@@ -161,7 +161,7 @@ describe("context preview route", () => {
   it("rejects conflicting, missing, and unknown inputs without contacting atom", async () => {
     const app = Fastify();
     registerContextPreviewRoute(app, {
-      nodeId: "eiaserinnys", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" },
+      nodeId: "node-m", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" },
       auth, logger, agentRegistry: new AgentRegistry([]),
     });
     for (const [payload, status] of [
@@ -177,7 +177,7 @@ describe("context preview route", () => {
   it("deduplicates identical specs, preserves distinct conditions and filters by backend", async () => {
     const app = Fastify();
     registerContextPreviewRoute(app, {
-      nodeId: "eiaserinnys", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" }, auth, logger,
+      nodeId: "node-m", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" }, auth, logger,
     });
     const spec = { node_id: "11111111-2222-3333-4444-555555555555", applies_when: { backend: ["codex"] } };
     const preview = async (session: object) => (await app.inject({ method: "POST", url: "/api/context/preview", payload: {
@@ -212,7 +212,7 @@ describe("context preview route", () => {
     }) as typeof fetch;
     const app = Fastify();
     registerContextPreviewRoute(app, {
-      nodeId: "eiaserinnys", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" }, auth, logger,
+      nodeId: "node-m", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" }, auth, logger,
     });
     const payload = { atom_contexts: [{ node_id: first }, { node_id: second }] };
     const result = (await app.inject({ method: "POST", url: "/api/context/preview", payload })).json();
@@ -225,7 +225,7 @@ describe("context preview route", () => {
     await app.close();
     const disabled = Fastify();
     registerContextPreviewRoute(disabled, {
-      nodeId: "eiaserinnys", atom: { enabled: false, serverUrl: "https://atom.test", apiKey: "key" }, auth, logger,
+      nodeId: "node-m", atom: { enabled: false, serverUrl: "https://atom.test", apiKey: "key" }, auth, logger,
     });
     vi.mocked(globalThis.fetch).mockClear();
     const resultDisabled = (await disabled.inject({ method: "POST", url: "/api/context/preview", payload })).json();
@@ -247,7 +247,7 @@ describe("context preview route", () => {
     }) as typeof fetch;
     const app = Fastify();
     registerContextPreviewRoute(app, {
-      nodeId: "eiaserinnys", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" }, auth, logger,
+      nodeId: "node-m", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" }, auth, logger,
     });
     const result = (await app.inject({ method: "POST", url: "/api/context/preview", payload: {
       atom_contexts: [{ node_id: nodeId }],
@@ -287,7 +287,7 @@ describe("context preview route", () => {
     async function post(payload: Record<string, unknown>) {
       const app = Fastify();
       registerContextPreviewRoute(app, {
-        nodeId: "eiaserinnys", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" }, auth, logger,
+        nodeId: "node-m", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "key" }, auth, logger,
       });
       const response = await app.inject({ method: "POST", url: "/api/context/preview", payload });
       await app.close();

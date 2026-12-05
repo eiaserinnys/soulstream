@@ -108,9 +108,9 @@ describe("card orchestrator MCP roundtrip", () => {
     await h.sql`ALTER SEQUENCE cards_number_seq RESTART WITH 1`;
     await h.sql`INSERT INTO folders(id,name) VALUES ('cards-a','A'),('cards-b','B'),('claude','System')`;
     await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,model_preset,status,execution_registration_id,execution_command_id)
-      VALUES ('header-session','test-node','roselin','sol','running','registration','command'),
+      VALUES ('header-session','test-node','agent-q','sol','running','registration','command'),
       ('argument-session','test-node',NULL,NULL,'running',NULL,NULL),
-      ('successor-session','test-node','roselin','sol','running','successor-registration','successor-command')`;
+      ('successor-session','test-node','agent-q','sol','running','successor-registration','successor-command')`;
     await h.sql`INSERT INTO cards(id,folder_id,position_key,title,request,assignee_kind,assignee_session_id,status,completed_at)
       VALUES ('card-1','cards-a','a0','기존 카드','원문','session','header-session','todo',NULL),
       ('card-done','cards-a','a1','완료 카드','완료 원문','session','argument-session','done','2026-10-01T00:00:00Z')`;
@@ -141,7 +141,7 @@ describe("card orchestrator MCP roundtrip", () => {
       expect(typeof changeToken).toBe("string");
       expect(changeToken).not.toBe("");
     }
-    if (_label === "create success") expect((await h.sql`SELECT * FROM cards WHERE title='새 카드'`)[0]).toMatchObject({ assignee_kind: "agent", assignee_agent_id: "roselin", node_id: "test-node", model_preset: "sol" });
+    if (_label === "create success") expect((await h.sql`SELECT * FROM cards WHERE title='새 카드'`)[0]).toMatchObject({ assignee_kind: "agent", assignee_agent_id: "agent-q", node_id: "test-node", model_preset: "sol" });
     if (_label === "create duplicate assignee") expect(JSON.stringify(next)).toContain("card-1");
     if (name === "ask_card_question" && !fails) expect(next.structuredContent).toHaveProperty("guidance", "질문이 등록되었다. 이 턴을 끝내고 답을 기다린다.");
   });

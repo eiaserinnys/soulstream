@@ -92,10 +92,10 @@ const agent: AgentProfile = {
 };
 
 const claudeAgent: AgentProfile = {
-  id: "claude-roselin",
-  name: "로젤린",
+  id: "claude-agent-q",
+  name: "라온빈",
   backend: "claude",
-  workspace_dir: "/tmp/claude-roselin",
+  workspace_dir: "/tmp/claude-agent-q",
 };
 
 /** AsyncIterable로 주어진 이벤트 시퀀스를 yield하는 fake EnginePort. */
@@ -239,8 +239,8 @@ describe("TaskExecutor.startNewExecution", () => {
             sources: {},
             assumptions: [],
           },
-          persistent_defaults: { model_preset: "claude-opus", fallback_models: [] },
-          task_defaults: { turn_summary: { model_preset: "claude-opus" }, turn_story: { model_preset: "claude-opus" }, instruction_extraction: { model_preset: "claude-opus" } },
+          persistent_defaults: { model_preset: "claude-sigma", fallback_models: [] },
+          task_defaults: { turn_summary: { model_preset: "claude-sigma" }, turn_story: { model_preset: "claude-sigma" }, instruction_extraction: { model_preset: "claude-sigma" } },
           provider_model_prefixes: [],
         }),
       } as never);
@@ -559,7 +559,7 @@ describe("TaskExecutor.startNewExecution", () => {
       undefined,
       {
         resolve: () => ({
-          id: "kimi-2",
+          id: "kimi-victor",
           label: "Kimi - 2",
           backend: "claude",
           model: "new-catalog-model",
@@ -580,15 +580,15 @@ describe("TaskExecutor.startNewExecution", () => {
             sources: {},
             assumptions: [],
           },
-          persistent_defaults: { model_preset: "claude-opus", fallback_models: [] },
-          task_defaults: { turn_summary: { model_preset: "claude-opus" }, turn_story: { model_preset: "claude-opus" }, instruction_extraction: { model_preset: "claude-opus" } },
+          persistent_defaults: { model_preset: "claude-sigma", fallback_models: [] },
+          task_defaults: { turn_summary: { model_preset: "claude-sigma" }, turn_story: { model_preset: "claude-sigma" }, instruction_extraction: { model_preset: "claude-sigma" } },
           provider_model_prefixes: [],
         }),
       },
     );
     const task = {
       ...makeTask(),
-      modelPreset: "kimi-2",
+      modelPreset: "kimi-victor",
       model: "persisted-kimi-model",
     };
 
@@ -651,8 +651,8 @@ describe("TaskExecutor.startNewExecution", () => {
             sources: {},
             assumptions: [],
           },
-          persistent_defaults: { model_preset: "claude-opus", fallback_models: [] },
-          task_defaults: { turn_summary: { model_preset: "claude-opus" }, turn_story: { model_preset: "claude-opus" }, instruction_extraction: { model_preset: "claude-opus" } },
+          persistent_defaults: { model_preset: "claude-sigma", fallback_models: [] },
+          task_defaults: { turn_summary: { model_preset: "claude-sigma" }, turn_story: { model_preset: "claude-sigma" }, instruction_extraction: { model_preset: "claude-sigma" } },
           provider_model_prefixes: [],
         }),
       },
@@ -1660,7 +1660,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         capturedExtraEnv = params.extraEnv;
         yield { type: "session", session_id: "claude-sess-1" } as SSEEventPayload;
@@ -1734,7 +1734,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(): AsyncIterable<SSEEventPayload> {
         yield { type: "error", message: "claude boom", fatal: true, timestamp: 1 } as SSEEventPayload;
         if (throws) throw new Error("claude boom");
@@ -1782,7 +1782,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(): AsyncIterable<SSEEventPayload> {
         yield {
           type: "credential_alert",
@@ -1960,7 +1960,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(): AsyncIterable<SSEEventPayload> {
         yield {
           type: "claude_runtime_session_state",
@@ -2041,7 +2041,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(): AsyncIterable<SSEEventPayload> {
         yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
       },
@@ -2109,7 +2109,7 @@ describe("TaskExecutor.startNewExecution", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(): AsyncIterable<SSEEventPayload> {
         yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
       },
@@ -2443,7 +2443,7 @@ describe("TaskExecutor.startNewExecution", () => {
     });
     const engine: EnginePort = {
       backendId: "claude",
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       execute,
       intervene,
       async interrupt() { return true; },
@@ -4247,7 +4247,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         executeCalls += 1;
         captured.push({
@@ -4319,7 +4319,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         captured.push({
           prompt: params.prompt,
@@ -4388,7 +4388,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         capturedSystemPrompts.push(params.systemPrompt);
         if (turnCount === 0) {
@@ -4554,7 +4554,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         capturedPrompts.push(params.prompt);
         turnCount += 1;
@@ -4614,7 +4614,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(): AsyncIterable<SSEEventPayload> {
         turnCount += 1;
         if (turnCount === 1) {
@@ -4901,7 +4901,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         capturedResumeIds.push(params.resumeSessionId);
         yield { type: "session", session_id: "claude-new-should-not-overwrite" } as SSEEventPayload;
@@ -4941,7 +4941,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         capturedSystemPrompts.push(params.systemPrompt);
         capturedPrompts.push(params.prompt);
@@ -5003,7 +5003,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         captured.push(params);
         if (captured.length === 1) {
@@ -5098,7 +5098,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         captured.push(params);
         if (captured.length === 1) {
@@ -5243,7 +5243,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort & SupportsCompact = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         captured.push(params);
         if (captured.length === 1) {
@@ -5356,7 +5356,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
       const engine: EnginePort & SupportsCompact = {
         backendId: "claude",
         intervene: unsupportedEngineIntervention,
-        workspaceDir: "/tmp/claude-roselin",
+        workspaceDir: "/tmp/claude-agent-q",
         async *execute(params): AsyncIterable<SSEEventPayload> {
           for (const event of eventsForTurn(params)) yield event;
         },
@@ -5432,7 +5432,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         captured.push(params);
         if (captured.length === 2) {
@@ -5485,7 +5485,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         captured.push(params);
         if (captured.length === 2) {
@@ -5545,7 +5545,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         captured.push(params);
         yield { type: "session", session_id: "claude-fresh" } as SSEEventPayload;
@@ -5606,7 +5606,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         captured.push(params);
         yield { type: "complete", result: "cycle completed" } as SSEEventPayload;
@@ -5643,7 +5643,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         captured.push(params);
         if (captured.length === 1 || captured.length === 3) {
@@ -5702,7 +5702,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(): AsyncIterable<SSEEventPayload> {
         execute();
         yield {
@@ -5746,7 +5746,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort & SupportsCompact = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(): AsyncIterable<SSEEventPayload> {
         yield {
           type: "context_usage",
@@ -5792,7 +5792,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(): AsyncIterable<SSEEventPayload> {
         yield {
           type: "context_usage",
@@ -5858,7 +5858,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(): AsyncIterable<SSEEventPayload> {
         yield { type: "complete", result: "done" } as SSEEventPayload;
       },
@@ -5896,7 +5896,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(): AsyncIterable<SSEEventPayload> {
         yield {
           type: "context_usage",
@@ -6007,7 +6007,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(): AsyncIterable<SSEEventPayload> {
         yield {
           type: "compact",
@@ -6055,7 +6055,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         capturedSystemPrompts.push(params.systemPrompt);
         capturedPrompts.push(params.prompt);
@@ -6155,7 +6155,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort & SupportsCompact = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         capturedPrompts.push(params.prompt);
         turnCount += 1;
@@ -6229,7 +6229,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const engine: EnginePort & SupportsCompact = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         captured.push({ prompt: params.prompt, queue: [...task.interventionQueue] });
         yield { type: "complete", result: "done" } as SSEEventPayload;
@@ -6686,7 +6686,7 @@ describe("TaskExecutor initial message publishing — contextBuilder 주입 (Pyt
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         capturedPrompt = params.prompt;
         capturedSystemPrompt = params.systemPrompt;
@@ -7311,7 +7311,7 @@ describe("TaskExecutor backend-specific first-turn composition (Phase B parity)"
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         capturedSystemPrompt = params.systemPrompt;
         capturedPrompt = params.prompt;
@@ -7321,7 +7321,7 @@ describe("TaskExecutor backend-specific first-turn composition (Phase B parity)"
       async close() {},
     };
     const fakeBuilder = makeFakeContextBuilder({
-      effectiveSystemPrompt: "you are roselin",
+      effectiveSystemPrompt: "you are agent-q",
       combinedContextItems: [],
       assembledPrompt: "hi",
     });
@@ -7338,7 +7338,7 @@ describe("TaskExecutor backend-specific first-turn composition (Phase B parity)"
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
 
-    expect(capturedSystemPrompt).toBe("you are roselin");
+    expect(capturedSystemPrompt).toBe("you are agent-q");
     // turnPrompt에 system prepend가 없음 — context items도 비었으므로 task.prompt만.
     expect(capturedPrompt).toBe("hi");
   });
@@ -7388,7 +7388,7 @@ describe("TaskExecutor backend-specific first-turn composition (Phase B parity)"
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         capturedParams = { ...params };
         yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;
@@ -7425,7 +7425,7 @@ describe("TaskExecutor backend-specific first-turn composition (Phase B parity)"
     const engine: EnginePort = {
       backendId: "claude",
       intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
+      workspaceDir: "/tmp/claude-agent-q",
       async *execute(params): AsyncIterable<SSEEventPayload> {
         capturedParams = { ...params };
         yield { type: "complete", usage: { input_tokens: 0, output_tokens: 0 }, timestamp: 1 } as SSEEventPayload;

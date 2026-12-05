@@ -144,7 +144,7 @@ async function run(params: EngineExecuteParams, onEvent?: (event: SSEEventPayloa
   return { events, raw: [...raw], usage: sum(raw) };
 }
 const systemPrompt = `모든 답변에는 반드시 ${marker}를 넣고 한글로 답하라. 시험에 요청한 도구 작업을 수행하라. 개입이나 중단 뒤 다음 요청에 답하고 끝내지 못한 파일 작업을 이어라.\n` + "한글 지시를 그대로 유지하고 실제 도구 결과를 근거로 답하라.\n".repeat(1800);
-const base = { agentSessionId: sessionId, model: "gemini-3.8-flash", reasoningEffort: "low" as const };
+const base = { agentSessionId: sessionId, model: "gemini-3.8-uniform", reasoningEffort: "low" as const };
 const logsBefore = await defaultLogs();
 try {
   if (process.argv[3] !== "interruption-only") {

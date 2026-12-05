@@ -112,7 +112,7 @@ async function makeFixture(overrides: FixtureOverrides = {}): Promise<Fixture> {
   const root = await makeTempDir("b2-prep-");
   const sensitive = join(root, "prod-state");
   const workspace = overrides.workspaceUnderSensitiveRoot
-    ? join(sensitive, "agent-workspaces", "utonium")
+    ? join(sensitive, "agent-workspaces", "agent-u")
     : join(root, "workspace");
   const home = join(root, "home");
   const stateDir = join(root, "state");
@@ -196,7 +196,7 @@ async function makeFixture(overrides: FixtureOverrides = {}): Promise<Fixture> {
       tier: overrides.decisionTier ?? "restricted",
       policyVersion: 1,
       reason: "untrusted-preset",
-      presetId: "deepseek-flash-4.1",
+      presetId: "deepseek-uniform-4.1",
     },
     backend: overrides.backend ?? "codex",
     workspaceDir: workspace,
@@ -820,7 +820,7 @@ describe("prepareIsolationPlan", () => {
     clearEnvMaskScanCache();
     const fixture = await makeFixture();
     const projectsRoot = join(fixture.workspace, ".projects");
-    const profileRoot = join(fixture.root, "agent-workspaces", "utonium");
+    const profileRoot = join(fixture.root, "agent-workspaces", "agent-u");
     fixture.input.projectsRoot = projectsRoot;
     fixture.input.agentWorkspaceDirs = [profileRoot];
     const maskedTargets = [
@@ -1354,13 +1354,13 @@ describe("prepareIsolationPlan", () => {
       wsl: true,
       sensitiveRoots: ({ sensitive }) => [
         sensitive,
-        "/mnt/c/Users/eias/.azure",
+        "/mnt/c/Users/user/.azure",
         join(sensitive, "logs", "private"),
       ],
       systemFacts: {
         "/mnt": { kind: "directory" },
         "/run/WSL": { kind: "directory" },
-        "/mnt/c/Users/eias/.azure": { kind: "directory" },
+        "/mnt/c/Users/user/.azure": { kind: "directory" },
       },
     });
     const logs = join(fixture.sensitive, "logs");
@@ -1378,7 +1378,7 @@ describe("prepareIsolationPlan", () => {
 
     expect(masked.has("/mnt")).toBe(true);
     // /mnt 아래 하위 가림은 다시 여는 bind가 없으므로 계획에서 뺀다.
-    expect(masked.has("/mnt/c/Users/eias/.azure")).toBe(false);
+    expect(masked.has("/mnt/c/Users/user/.azure")).toBe(false);
     expect(
       [...masked].some((path) => path.startsWith("/mnt/")),
     ).toBe(false);

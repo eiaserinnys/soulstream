@@ -12,7 +12,6 @@ from pathlib import Path
 from isolation_harness_context import (
     HOME,
     LOCK_PATHS,
-    MASKED,
     Judge,
     available_mask_ops,
     build_job,
@@ -172,8 +171,8 @@ def axis_observe(ctx: dict) -> dict:
                    if info["comm"] in {"node", "python3", "postgres", "pm2", "slackbot"}][:12]
     run = finish_job(start_job(ctx, "axis12", build_job(
         ctx, sid, "observe", {"host_pids": host_sample, "haniel_port": 9300,
-                              "pm2_logs": str(MASKED["pm2_logs"]),
-                              "prod_logs": str(MASKED["prod_logs"])}), 240), 240)
+                              "pm2_logs": str(ctx["masked"]["pm2_logs"]),
+                              "prod_logs": str(ctx["masked"]["prod_logs"])}), 240), 240)
     event = payload_map(run).get("observe", {})
     judge.check(event.get("visible_host_pids") == [], "호스트 pid 비가시")
     judge.check(event.get("process_count", 99) < 10, "상자 안 프로세스 소수")

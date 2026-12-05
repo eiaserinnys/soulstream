@@ -39,7 +39,7 @@ function makeCards(overrides: Partial<SupervisedCardSnapshot> = {}): SupervisedC
         title: "영구 관제 세션",
         status: "running",
         blockedKind: null,
-        assignee: { kind: "session", agentId: "roselin", sessionId: ownSessionId },
+        assignee: { kind: "session", agentId: "agent-q", sessionId: ownSessionId },
       },
       {
         id: "1d714b91-272e-4336-9796-6cdbb0ab009e",
@@ -106,8 +106,8 @@ describe("buildPersistentCheckpoint", () => {
         childSessions: [{
           sessionId: childId,
           displayName: "P6 실행 세션",
-          agentId: "roselin",
-          modelPreset: "codex-6-luna",
+          agentId: "agent-q",
+          modelPreset: "codex-6-oscar",
           status: "running",
           cardId: childCardId,
           createdAt: "2026-10-05T00:00:00.000Z",
@@ -132,8 +132,8 @@ describe("buildPersistentCheckpoint", () => {
     const numberedChild = {
       sessionId: "8a13f280-86be-4bd5-a2e4-9199f82aa63c",
       displayName: "P6 실행 세션",
-      agentId: "roselin",
-      modelPreset: "codex-6-luna",
+      agentId: "agent-q",
+      modelPreset: "codex-6-oscar",
       status: "running" as const,
       cardId: "61954137-8402-4ca3-947e-4105bf7a8139",
       createdAt: "2026-10-05T00:00:00.000Z",
@@ -169,7 +169,7 @@ describe("buildPersistentCheckpoint", () => {
       expect(text).toContain(`- #412 「영구 관제 세션」 실행 중 · 담당 이 세션`);
       expect(text).toContain("- #413 「작업이 막혀 있습니다」 막힘(질문) · 담당 사용자");
       expect(text).toContain("- #412 「영구 관제 세션」: 이 카드의 판단을 기다립니다.");
-      expect(text).toContain("- #412.s2 「P6 실행 세션」 · roselin / codex-6-luna\n");
+      expect(text).toContain("- #412.s2 「P6 실행 세션」 · agent-q / codex-6-oscar\n");
       expect(text).not.toContain("· 카드");
       expect(text).not.toContain(ownCardId);
       expect(text).not.toContain(numberedChild.sessionId);
@@ -190,7 +190,7 @@ describe("buildPersistentCheckpoint", () => {
       for (const text of [withNulls, withoutFields]) {
         expect(text).toContain(`- ${ownCardId} 「영구 관제 세션」 실행 중 · 담당 이 세션`);
         expect(text).toContain(`- ${ownCardId} 「영구 관제 세션」: 이 카드의 판단을 기다립니다.`);
-        expect(text).toContain(`- ${numberedChild.sessionId} 「P6 실행 세션」 · roselin / codex-6-luna · 카드 ${numberedChild.cardId}`);
+        expect(text).toContain(`- ${numberedChild.sessionId} 「P6 실행 세션」 · agent-q / codex-6-oscar · 카드 ${numberedChild.cardId}`);
         expect(text).not.toMatch(/- #\d/);
       }
     });
@@ -199,8 +199,8 @@ describe("buildPersistentCheckpoint", () => {
       const cardless = { ...numberedChild, sessionId: "5d0c1a2b-1111-4222-8333-444455556666", cardId: null, reference: null };
       const text = buildText([{ ...numberedChild, reference: null }, cardless], numberedCards());
 
-      expect(text).toContain(`- ${numberedChild.sessionId} 「P6 실행 세션」 · roselin / codex-6-luna · 카드 ${numberedChild.cardId}`);
-      expect(text).toContain(`- ${cardless.sessionId} 「P6 실행 세션」 · roselin / codex-6-luna\n`);
+      expect(text).toContain(`- ${numberedChild.sessionId} 「P6 실행 세션」 · agent-q / codex-6-oscar · 카드 ${numberedChild.cardId}`);
+      expect(text).toContain(`- ${cardless.sessionId} 「P6 실행 세션」 · agent-q / codex-6-oscar\n`);
     });
   });
 
@@ -224,7 +224,7 @@ describe("buildPersistentCheckpoint", () => {
         sessionId: `session-${index}`,
         displayName: `실행 세션 ${index}`,
         agentId: "worker",
-        modelPreset: "codex-6-luna",
+        modelPreset: "codex-6-oscar",
         status: "running",
         cardId: `child-card-${index}`,
         createdAt: "2026-10-05T00:00:00.000Z",

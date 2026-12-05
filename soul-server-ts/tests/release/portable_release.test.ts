@@ -33,8 +33,8 @@ const DECLARED_ENV = {
 
 /** Ambient machine state the live service carries and the payload never declares. */
 const LIVE_SERVICE_AMBIENT: NodeJS.ProcessEnv = {
-  HOME: "/home/eias",
-  PATH: "/home/eias/.codex/tmp/arg0/codex-arg0yoEWax:/usr/bin:/bin",
+  HOME: "/home/user",
+  PATH: "/home/user/.codex/tmp/arg0/codex-arg0yoEWax:/usr/bin:/bin",
   PATHEXT: ".COM;.EXE",
   JWT_SECRET: "runtime-injected",
   CLAUDE_CODE_EXECPATH: "/runtime/claude",

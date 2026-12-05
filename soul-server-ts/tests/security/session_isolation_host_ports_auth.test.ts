@@ -290,14 +290,14 @@ describe("session isolation host ports — host queries", () => {
     const root = await makeTempDir("host-ports-git-");
     const recording = createRecordingRunCommand(() => ({
       exitCode: 0,
-      stdout: "/home/eias/workspace/.projects/soulstream/.git\n",
+      stdout: "/home/user/workspace/.projects/soulstream/.git\n",
       stderr: "",
     }));
     const deps = createDeps(root, { runCommand: recording.runCommand });
 
     await expect(
       createIsolationHostPorts(deps).resolveGitCommonDir("/repo"),
-    ).resolves.toBe("/home/eias/workspace/.projects/soulstream/.git");
+    ).resolves.toBe("/home/user/workspace/.projects/soulstream/.git");
     expect(recording.calls[0]?.command).toBe("git");
     expect(recording.calls[0]?.args).toEqual([
       "-C",
@@ -342,17 +342,17 @@ describe("session isolation host ports — host queries", () => {
     const root = await makeTempDir("host-ports-pnpm-");
     const recording = createRecordingRunCommand(() => ({
       exitCode: 0,
-      stdout: "  /home/eias/.local/share/pnpm/store/v10\n",
+      stdout: "  /home/user/.local/share/pnpm/store/v10\n",
       stderr: "",
     }));
     const deps = createDeps(root, { runCommand: recording.runCommand });
     const ports = createIsolationHostPorts(deps);
 
     await expect(ports.resolveMainPackageStorePath()).resolves.toBe(
-      "/home/eias/.local/share/pnpm/store/v10",
+      "/home/user/.local/share/pnpm/store/v10",
     );
     await expect(ports.resolveMainPackageStorePath()).resolves.toBe(
-      "/home/eias/.local/share/pnpm/store/v10",
+      "/home/user/.local/share/pnpm/store/v10",
     );
     expect(recording.calls).toHaveLength(1);
     expect(recording.calls[0]?.command).toBe("pnpm");
