@@ -3,11 +3,12 @@ import {
   PersistentModelDefaultSchema,
   persistentDefaultsIssues,
   type CatalogDefaultChoice,
+  type ModelPreset,
   type PersistentDefaults,
 } from "@soulstream/model-catalog";
 import { PERSISTENT_FALLBACK_MODELS_MAX } from "@soulstream/wire-schema/persistent-session-settings";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
-import type { ModelCatalogSource } from "../model/model_catalog_source.js";
+import { knownModelPresets, type ModelCatalogSource } from "../model/model_catalog_source.js";
 
 export type PersistentDefaultsResult = {
   value: PersistentDefaults;
@@ -23,8 +24,8 @@ const SettingsValueSchema = PersistentDefaultsSchema.extend({
   reasoning_effort: PersistentModelDefaultSchema.shape.reasoning_effort.default(null),
   fallback_models: PersistentDefaultsSchema.shape.fallback_models.max(PERSISTENT_FALLBACK_MODELS_MAX),
 });
-function antigravityPresetIds(catalog: Catalog): Set<string> {
-  return new Set(catalog.presets.filter(preset => preset.backend === "antigravity").map(preset => preset.id));
+function antigravityPresetIds(presets: readonly ModelPreset[]): Set<string> {
+  return new Set(presets.filter(preset => preset.backend === "antigravity").map(preset => preset.id));
 }
 /**
  * Drops Antigravity presets from the defaults; the first remaining fallback replaces a dropped primary.
@@ -52,8 +53,8 @@ export class PersistentDefaultsError extends Error {
 /** One process-local cache, shared by all orchestrator catalogue consumers. */
 export class PersistentDefaultsSettings implements ModelCatalogSource {
   private cached: Row | null = null;
-  private memo?: { catalog: Catalog; row: Row; result: Catalog };
-  private offMemo?: { base: Catalog; result: Catalog };
+  private memo?: { catalog: Catalog; row: Row; known: readonly ModelPreset[]; result: Catalog };
+  private offMemo?: { base: Catalog; known: readonly ModelPreset[]; result: Catalog };
   private revision = 0;
   private timer?: ReturnType<typeof setInterval>;
 
@@ -89,18 +90,21 @@ export class PersistentDefaultsSettings implements ModelCatalogSource {
     }
   }
 
+  knownPresets() { return knownModelPresets(this.catalog); }
+
   snapshot() {
     const base = this.baseSnapshot();
     if (this.antigravityEnabled()) return base;
-    if (this.offMemo?.base === base) return this.offMemo.result;
+    const known = this.knownPresets();
+    if (this.offMemo?.base === base && this.offMemo.known === known) return this.offMemo.result;
     const result = {
       ...base,
       persistent_defaults: {
         ...base.persistent_defaults,
-        ...withoutAntigravity(base.persistent_defaults, antigravityPresetIds(base), this.catalog.snapshot().persistent_defaults),
+        ...withoutAntigravity(base.persistent_defaults, antigravityPresetIds(known), this.catalog.snapshot().persistent_defaults),
       },
     };
-    this.offMemo = { base, result };
+    this.offMemo = { base, known, result };
     return result;
   }
 
@@ -108,16 +112,17 @@ export class PersistentDefaultsSettings implements ModelCatalogSource {
     const catalog = this.catalog.snapshot();
     const row = this.cached;
     if (!row) return catalog;
-    if (this.memo?.catalog === catalog && this.memo.row === row) return this.memo.result;
+    const known = this.knownPresets();
+    if (this.memo?.catalog === catalog && this.memo.row === row && this.memo.known === known) return this.memo.result;
     const parsed = SettingsValueSchema.safeParse(row.value);
     let result: Catalog;
-    if (!parsed.success || persistentDefaultsIssues(parsed.data, catalog.presets).length) {
+    if (!parsed.success || persistentDefaultsIssues(parsed.data, known).length) {
       this.warn("Stored persistent defaults do not match the current model catalogue; using catalogue defaults");
       result = catalog;
     } else {
       result = { ...catalog, persistent_defaults: { ...catalog.persistent_defaults, ...parsed.data } };
     }
-    this.memo = { catalog, row, result };
+    this.memo = { catalog, row, known, result };
     return result;
   }
 
@@ -125,7 +130,7 @@ export class PersistentDefaultsSettings implements ModelCatalogSource {
     const visible = (value: CatalogDefaultChoice): PersistentDefaults => {
       const shown = this.antigravityEnabled()
         ? value
-        : withoutAntigravity(value, antigravityPresetIds(this.catalog.snapshot()), this.catalog.snapshot().persistent_defaults);
+        : withoutAntigravity(value, antigravityPresetIds(this.knownPresets()), this.catalog.snapshot().persistent_defaults);
       return { ...shown, model_preset: shown.model_preset ?? "" };
     };
     if (!this.cached) {
@@ -140,7 +145,7 @@ export class PersistentDefaultsSettings implements ModelCatalogSource {
   async put(input: PersistentDefaultsUpdate): Promise<PersistentDefaultsResult> {
     const parsed = SettingsValueSchema.safeParse(input.value);
     const issues = parsed.success
-      ? persistentDefaultsIssues(parsed.data, this.catalog.snapshot().presets)
+      ? persistentDefaultsIssues(parsed.data, this.knownPresets())
       : parsed.error.issues;
     const messages = issues.map(issue => `${issue.path.map(String).join(".") || "value"}: ${issue.message}`);
     if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) {
@@ -150,7 +155,7 @@ export class PersistentDefaultsSettings implements ModelCatalogSource {
       messages.push("updatedBy: must be a non-empty string");
     }
     if (parsed.success && !this.antigravityEnabled()) {
-      const antigravity = antigravityPresetIds(this.catalog.snapshot());
+      const antigravity = antigravityPresetIds(this.knownPresets());
       const used = [parsed.data.model_preset, ...parsed.data.fallback_models.map(entry => entry.model_preset)]
         .filter(id => antigravity.has(id));
       if (used.length) messages.push(`Antigravity is disabled; cannot use ${used.join(", ")}`);

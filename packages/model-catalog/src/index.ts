@@ -4,6 +4,8 @@ import { z } from "zod";
 import { ModelProviderIdSchema, findModelRow } from "./provider.js";
 
 export * from "./provider.js";
+export * from "./references.js";
+export * from "./discovery.js";
 
 export {
   MODEL_PRESET_WEEKLY_HEADROOM_FLOOR_PERCENT,
@@ -173,32 +175,6 @@ export type PersistentDefaults = z.infer<typeof PersistentDefaultsSchema>;
 /** Defaults as a catalogue may state them: the first-choice model can be left unset. */
 export type CatalogDefaultChoice = Omit<PersistentDefaults, "model_preset"> & { model_preset?: string };
 
-/** Shared cross-field rules for catalogue defaults and administrator settings. */
-export function persistentDefaultsIssues(
-  defaults: CatalogDefaultChoice,
-  presets: readonly ModelPreset[],
-): Array<{ path: (string | number)[]; message: string }> {
-  const issues: Array<{ path: (string | number)[]; message: string }> = [];
-  const seen = new Set<string>();
-  const candidates = [{ model_preset: defaults.model_preset, reasoning_effort: defaults.reasoning_effort ?? null }, ...defaults.fallback_models];
-  for (const [index, candidate] of candidates.entries()) {
-    if (candidate.model_preset === undefined) continue;
-    const path = index === 0 ? ["model_preset"] : ["fallback_models", index - 1, "model_preset"];
-    const preset = presets.find((entry) => entry.id === candidate.model_preset);
-    if (!preset) {
-      const field = index === 0 ? "persistent_defaults.model_preset" : `persistent_defaults.fallback_models[${index - 1}]`;
-      issues.push({ path, message: `${field} "${candidate.model_preset}" is not a known model preset` });
-    }
-    if (seen.has(candidate.model_preset)) issues.push({ path, message: `Duplicate model preset: ${candidate.model_preset}` });
-    seen.add(candidate.model_preset);
-    if (candidate.reasoning_effort !== null && preset && !preset.supported_efforts?.includes(candidate.reasoning_effort as ReasoningEffort)) {
-      const effortPath = index === 0 ? ["reasoning_effort"] : ["fallback_models", index - 1, "reasoning_effort"];
-      issues.push({ path: effortPath, message: `Unsupported reasoning effort for ${candidate.model_preset}` });
-    }
-  }
-  return issues;
-}
-
 export const PersistentCatalogDefaultsSchema = z.object({
   agent_id: z.string().trim().min(1).optional(),
   model_preset: z.string().trim().min(1).optional(),
@@ -286,17 +262,6 @@ export const ModelCatalogSchema = z.object({
     }
   }
 
-  const presetIds = new Set(catalog.presets.map((preset) => preset.id));
-  for (const section of ["turn", "session"] as const) {
-    for (const [index, presetId] of (catalog.summary_defaults?.[section].model_presets ?? []).entries()) {
-      if (presetIds.has(presetId)) continue;
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["summary_defaults", section, "model_presets", index],
-        message: `summary_defaults.${section}.model_presets "${presetId}" is not a known model preset`,
-      });
-    }
-  }
   if (catalog.install_defaults) {
     const installDefaults = [
       ...Object.entries(catalog.install_defaults.backends).map(([backend, id]) => ({ path: ["backends", backend], backend, id })),
@@ -308,30 +273,6 @@ export const ModelCatalogSchema = z.object({
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["install_defaults", ...path], message: `Install default ${id} must name a ${backend} preset` });
       }
     }
-  }
-  const { turn_summary_preferred: preferred, persistent_handoff_summary: handoff, ...singlePresetTasks } = catalog.task_defaults;
-  for (const [index, presetId] of (preferred?.model_presets ?? []).entries()) {
-    if (presetIds.has(presetId)) continue;
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["task_defaults", "turn_summary_preferred", "model_presets", index],
-      message: `task_defaults.turn_summary_preferred.model_presets "${presetId}" is not a known model preset`,
-    });
-  }
-  for (const [provider, presetId] of Object.entries(handoff ?? {})) {
-    if (presetIds.has(presetId)) continue;
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["task_defaults", "persistent_handoff_summary", provider], message: "Unknown handoff preset: " + presetId });
-  }
-  for (const [task, value] of Object.entries(singlePresetTasks)) {
-    if (value.model_preset === undefined || presetIds.has(value.model_preset)) continue;
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["task_defaults", task, "model_preset"],
-      message: `task_defaults.${task}.model_preset "${value.model_preset}" is not a known model preset`,
-    });
-  }
-  for (const issue of persistentDefaultsIssues(catalog.persistent_defaults, catalog.presets)) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["persistent_defaults", ...issue.path], message: issue.message });
   }
 });
 

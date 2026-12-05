@@ -376,8 +376,10 @@ export async function createLiveProductionApplication(
   const configProvider = createEnvironmentConfigProvider(config);
   const sqlResolver = overrides.sqlResolver ??
     createLiveDbSqlResolver({ databaseUrl: config.database_url });
+  const registry = new InMemoryNodeRegistry({ antigravityEnabled: () => antigravityBackend.enabled() });
   const modelCatalog = new ModelCatalogSettings(
     async () => await sqlResolver.resolveSql() as unknown as SqlClient, overrides.modelCatalog, context.warn,
+    () => registry.listAdvertisedModelPresets(),
   );
   await modelCatalog.start();
   const antigravityBackend = new AntigravityBackendSettings(
@@ -447,7 +449,6 @@ export async function createLiveProductionApplication(
     persistentDefaults,
   );
   const recurringJobRepository = new SqlRecurringJobRepository(sqlResolver);
-  const registry = new InMemoryNodeRegistry({ antigravityEnabled: () => antigravityBackend.enabled() });
   let backgroundActive = false;
   const nodeRecoveryTasks = new Set<Promise<void>>();
   let cardDispatchRuntime: Awaited<ReturnType<typeof createCardDispatchRuntime>> | undefined;

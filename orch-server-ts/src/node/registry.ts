@@ -316,6 +316,12 @@ export class InMemoryNodeRegistry {
       .map((node) => this.snapshot(node));
   }
 
+  listAdvertisedModelPresets(): readonly (readonly unknown[])[] {
+    return [...this.nodes.values()]
+      .sort((left, right) => left.nodeId.localeCompare(right.nodeId))
+      .flatMap((node) => node.modelPresets ? [node.modelPresets] : []);
+  }
+
   getNodeState(nodeId: string): NodeConnectionSnapshot | undefined {
     const node = this.nodes.get(nodeId);
     return node === undefined ? undefined : this.snapshot(node);

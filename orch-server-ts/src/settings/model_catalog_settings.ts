@@ -1,5 +1,6 @@
-import { EMPTY_MODEL_CATALOG, ModelCatalogSchema, type ModelCatalogConfig } from "@soulstream/model-catalog";
+import { EMPTY_MODEL_CATALOG, ModelCatalogSchema, modelCatalogReferenceIssues, type ModelCatalogConfig, type ModelPreset } from "@soulstream/model-catalog";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
+import { mergeKnownPresets, type AdvertisedModelPresetLists } from "../model/known_model_presets.js";
 import type { ModelCatalogSource } from "../model/model_catalog_source.js";
 import { determineCatalogPrice } from "./model_catalog_pricing.js";
 
@@ -15,9 +16,11 @@ export class ModelCatalogSettings implements ModelCatalogSource {
   private revision = 0;
   private loaded = false;
   private timer?: ReturnType<typeof setInterval>;
+  private known?: { document: readonly ModelPreset[]; advertised: AdvertisedModelPresetLists; result: readonly ModelPreset[] };
 
   constructor(private readonly sql: () => Promise<SqlClient>, private readonly file: ModelCatalogSource | undefined,
-    private readonly warn: (message: string) => void) {}
+    private readonly warn: (message: string) => void,
+    private readonly advertised: () => AdvertisedModelPresetLists = () => []) {}
 
   async start(): Promise<void> {
     await this.refresh();
@@ -49,6 +52,16 @@ export class ModelCatalogSettings implements ModelCatalogSource {
   snapshot(): ModelCatalogConfig {
     return this.cached?.value ?? this.file?.snapshot() ?? EMPTY_MODEL_CATALOG;
   }
+  knownPresets(): readonly ModelPreset[] {
+    const document = this.snapshot().presets;
+    const advertised = this.advertised();
+    const memo = this.known;
+    if (memo?.document === document && memo.advertised.length === advertised.length
+      && memo.advertised.every((list, index) => list === advertised[index])) return memo.result;
+    const result = mergeKnownPresets(document, advertised);
+    this.known = { document, advertised, result };
+    return result;
+  }
   async put(input: { value: unknown; expectedVersion: number; updatedBy: string }): Promise<ModelCatalogResult> {
     const prior = (await this.get()).value;
     const raw = input.value;
@@ -60,7 +73,10 @@ export class ModelCatalogSettings implements ModelCatalogSource {
       rate_compatible_price_versions: prior?.price_snapshot.rate_compatible_price_versions ?? [],
     } } : raw;
     const parsed = ModelCatalogSchema.safeParse(candidate);
-    const issues: Issue[] = parsed.success ? [] : parsed.error.issues.map(issue => ({ path: issue.path.map(String), message: issue.message }));
+    const found = parsed.success
+      ? modelCatalogReferenceIssues(parsed.data, mergeKnownPresets(parsed.data.presets, this.advertised()))
+      : parsed.error.issues;
+    const issues: Issue[] = found.map(issue => ({ path: issue.path.map(String), message: issue.message }));
     if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) issues.push({ path: ["expectedVersion"], message: "Expected a non-negative safe integer" });
     if (typeof input.updatedBy !== "string" || !input.updatedBy.trim()) issues.push({ path: ["updatedBy"], message: "Expected a non-empty actor" });
     if (!parsed.success || issues.length) throw new ModelCatalogSettingsError(422, "MODEL_CATALOG_INVALID", "Invalid model catalog", issues);

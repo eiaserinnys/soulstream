@@ -93,6 +93,15 @@ describe("central model catalog delivery", () => {
     } finally { f.cleanup(); }
   });
 
+  it("uses a central document that references an id missing from its presets", async () => {
+    const central = { ...catalog(), persistent_defaults: { model_preset: "preset-b", fallback_models: [] } };
+    const f = fixture(async () => ({ value: central, version: 2 }));
+    try {
+      await f.source.initialize();
+      expect(openModelCatalogFile({ path: f.effectivePath }).snapshot().persistent_defaults.model_preset).toBe("preset-b");
+    } finally { f.cleanup(); }
+  });
+
   it("keeps the last good document across restart and rejects a missing enabled group", async () => {
     let payload: unknown = { value: catalog(), version: 1 };
     const f = fixture(async () => { if (payload instanceof Error) throw payload; return payload; });
