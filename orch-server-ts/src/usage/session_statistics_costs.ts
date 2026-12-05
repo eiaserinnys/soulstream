@@ -1,4 +1,4 @@
-import { sharesPriceRates, type ModelCatalogConfig } from "@soulstream/model-catalog";
+import { findModelRow, sharesPriceRates, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import { priceInferenceUsageComponents } from "@soulstream/model-catalog/inference-pricing";
 import type { FactDraft } from "./session_statistics_fact_types.js";
 import {
@@ -8,6 +8,8 @@ import {
   type Decimal,
 } from "./session_statistics_decimal.js";
 import { sourceTokenMetrics } from "./session_statistics_token_metrics.js";
+
+export const SESSION_STATISTICS_SUBAGENT_PART = "usage:subagent/";
 
 export type SourceCostSplit = {
   cacheRead: Decimal | null;
@@ -44,8 +46,12 @@ export function splitSourceCost(
     return unsplit();
   }
 
+  // A subagent source keeps its parent's attribution but is priced by its own model row.
+  const pricingProvider = fact.part_key.startsWith(SESSION_STATISTICS_SUBAGENT_PART) && fact.model !== null
+    ? findModelRow(catalog, fact.model)?.provider ?? fact.provider
+    : fact.provider;
   const components = priceInferenceUsageComponents(catalog, {
-    provider: fact.provider,
+    provider: pricingProvider,
     model: fact.model,
     input_total: fact.input_total,
     cache_read: fact.cache_read,

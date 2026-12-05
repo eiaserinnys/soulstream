@@ -18,7 +18,11 @@ export function determineCatalogPrice(previous: ModelCatalogConfig | null, next:
       || !isDeepStrictEqual(row.rates, current.rates);
   });
   const added = next.models.some(row => !oldRows.has(row.model));
-  if (!changedRates && !added) return { ...metadata, price_version: old.price_version,
+  const changedBilling = previous.models.some(row => {
+    const current = nextRows.get(row.model);
+    return current && (row.cache_write_billing ?? "separate") !== (current.cache_write_billing ?? "separate");
+  });
+  if (!changedRates && !added && !changedBilling) return { ...metadata, price_version: old.price_version,
     rate_compatible_price_versions: old.rate_compatible_price_versions };
   const known = new Set([old.price_version, ...(old.rate_compatible_price_versions ?? [])]);
   let version = randomUUID();

@@ -487,7 +487,7 @@ describe("repository model catalogue data", () => {
 
   it("resolves the usage provider from the preset field with the backend fallback", () => {
     const providers = new Map(
-      catalog.presets.map((preset) => [preset.id, resolvePresetProvider(preset)]),
+      catalog.presets.map((preset) => [preset.id, resolvePresetProvider(preset, catalog)]),
     );
     expect(providers.get("kimi-2")).toBe("kimi");
     expect(providers.get("kimi-3")).toBe("kimi");
@@ -497,8 +497,8 @@ describe("repository model catalogue data", () => {
     expect(providers.get("claude-opus")).toBe("claude");
     expect(providers.get("codex-6.1-sol")).toBe("codex");
     expect(providers.get("gemini-4-carbon")).toBe("antigravity");
-    expect(resolvePresetProvider({ backend: "opencode" })).toBe("unknown");
-    expect(resolvePresetProvider({ backend: "retired-backend" } as never)).toBe("unknown");
+    expect(resolvePresetProvider({ backend: "opencode" }, catalog)).toBe("unknown");
+    expect(resolvePresetProvider({ backend: "retired-backend" } as never, catalog)).toBe("unknown");
   });
 
   it("parses the node group selection and rejects undeclared groups", () => {

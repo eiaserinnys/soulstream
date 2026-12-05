@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentBackendSchema, MODEL_REASONING_EFFORTS } from "@soulstream/model-catalog";
+import { AgentBackendSchema, MODEL_PROVIDER_ID_PATTERN, MODEL_REASONING_EFFORTS } from "@soulstream/model-catalog";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { ExecutionSecurityDecision } from "../security/session_isolation_contract.js";
 import {
@@ -33,7 +33,7 @@ const jsonRecord = z.record(z.string(), z.json());
 const UsageSnapshotV1Schema = z.object({
   schema_version: z.literal(1),
   backend: AgentBackendSchema,
-  provider: z.enum(["claude", "codex", "antigravity", "deepseek", "kimi", "unknown"]),
+  provider: z.string().regex(MODEL_PROVIDER_ID_PATTERN),
   preset_id: z.string().nullable(),
   requested_model: z.string().nullable(),
   provider_attribution: z.enum(["configured_alias", "unknown"]),

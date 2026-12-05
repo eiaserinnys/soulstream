@@ -374,7 +374,7 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
                   const value = usageStatsMetricValue(row.metrics, measure, includeCacheRead);
                   const share = typeof value === 'number' && denominator > 0 ? value / denominator : value === 0 ? 0 : null;
                   const label = row.attribution === 'provider'
-                    ? formatUsageStatsProviderLabel(row.provider, translateShared)
+                    ? formatUsageStatsProviderLabel(row.provider, overview?.options.providers, translateShared)
                     : formatUsageStatsModelLabel(row.model, row.model_label, translateShared);
                   const id = row.model !== null ? `usage-stats-model-row-${row.provider}-${row.model}` : `usage-stats-model-row-${row.provider}-provider`;
                   return <UsageShareRow
@@ -390,7 +390,7 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
                         id: usageStatsFilterKey('provider', row.provider, null),
                         provider: row.provider,
                         model: null,
-                        label: formatUsageStatsProviderLabel(row.provider, translateShared),
+                        label: formatUsageStatsProviderLabel(row.provider, overview?.options.providers, translateShared),
                       });
                       setSelectedDate(null);
                     } : undefined}

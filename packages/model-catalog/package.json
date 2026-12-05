@@ -11,6 +11,9 @@
     "./inference-pricing": "./src/inference_pricing.ts",
     "./file-loader": "./src/file_loader.ts"
   },
+  "scripts": {
+    "test": "node --import ../mcp-contract/node_modules/tsx/dist/loader.mjs --test tests/*.test.ts"
+  },
   "dependencies": {
     "yaml": "^2.9.0",
     "zod": "^4.3.6"

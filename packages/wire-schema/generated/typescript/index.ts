@@ -910,7 +910,7 @@ export interface SSEEventComplete {
 export interface UsageSnapshotV1 {
   schema_version: 1;
   backend: "claude" | "codex" | "antigravity" | "opencode";
-  provider: "claude" | "codex" | "antigravity" | "deepseek" | "kimi" | "unknown";
+  provider: string;
   preset_id: string | null;
   requested_model: string | null;
   provider_attribution: "configured_alias" | "unknown";

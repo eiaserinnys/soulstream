@@ -248,7 +248,7 @@ describe("session statistics routes", () => {
     "/api/session-statistics?period%5Bvalue%5D=week",
     "/api/session-statistics?period=week&period=month",
     "/api/session-statistics?period=year",
-    "/api/session-statistics?provider=not-supported",
+    "/api/session-statistics?provider=Not%20Valid",
     "/api/session-statistics?timezone=UTC",
     "/api/session-statistics?anchor=2026-02-30",
     "/api/session-statistics?model=%20%20",

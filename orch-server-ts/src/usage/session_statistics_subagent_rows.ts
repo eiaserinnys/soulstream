@@ -1,5 +1,6 @@
-import type { ModelCatalogConfig } from "@soulstream/model-catalog";
+import { findModelRow, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import { sessionStatisticsSourceKey } from "./session_statistics_aggregate.js";
+import { SESSION_STATISTICS_SUBAGENT_PART } from "./session_statistics_costs.js";
 import type { SessionStatisticsReadResult } from "./session_statistics_types.js";
 import { priceNormalizedUsage } from "./session_statistics_usage_candidates.js";
 
@@ -30,8 +31,9 @@ export function withSessionStatisticsSubagentRows(
         total_tokens: model.input_tokens + model.output_tokens,
         reasoning_output: null,
       };
-      const partKey = `usage:subagent/${model.model}`;
-      const price = priceNormalizedUsage(catalog, usage, fact.provider, model.model);
+      const partKey = `${SESSION_STATISTICS_SUBAGENT_PART}${model.model}`;
+      const price = priceNormalizedUsage(catalog, usage,
+        findModelRow(catalog, model.model)?.provider ?? fact.provider, model.model);
       const subagentFact = { ...fact, ...usage, ...price, part_key: partKey,
         model: model.model, representation: "model_breakdown" as const, raw_numeric: null };
       rows.push({ ...row, fact: subagentFact, representation: "model_breakdown" });

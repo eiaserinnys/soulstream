@@ -1,7 +1,9 @@
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
-import { normalizePricedModelId } from "./inference_pricing.js";
+import { ModelProviderIdSchema, findModelRow } from "./provider.js";
+
+export * from "./provider.js";
 
 export {
   MODEL_PRESET_WEEKLY_HEADROOM_FLOOR_PERCENT,
@@ -26,24 +28,9 @@ export const MODEL_REASONING_EFFORTS = [
   "ultra",
 ] as const;
 
-/**
- * Usage-statistics providers a preset can be attributed to. A preset without an
- * explicit value falls back to its backend when that backend is also a provider
- * and to `unknown` otherwise.
- */
-export const MODEL_PRESET_PROVIDERS = [
-  "claude",
-  "codex",
-  "antigravity",
-  "kimi",
-  "deepseek",
-] as const;
-
 export const AgentBackendSchema = z.enum(MODEL_BACKENDS);
 export type AgentBackend = (typeof MODEL_BACKENDS)[number];
 export type ReasoningEffort = (typeof MODEL_REASONING_EFFORTS)[number];
-export type ModelPresetProvider = (typeof MODEL_PRESET_PROVIDERS)[number];
-export type ResolvedModelPresetProvider = ModelPresetProvider | "unknown";
 
 const ReasoningEffortSchema = z.enum(MODEL_REASONING_EFFORTS);
 const NonEmptyMcpNameSchema = z.string().trim().min(1);
@@ -56,7 +43,7 @@ export const ModelPresetSchema = z.object({
   /** Node opt-in group. Presets without a group are always available. */
   group: z.string().trim().min(1).optional(),
   /** Usage-statistics provider attributed to runs of this preset. */
-  provider: z.enum(MODEL_PRESET_PROVIDERS).optional(),
+  provider: ModelProviderIdSchema.optional(),
   env: z.record(z.string(), z.string()).optional(),
   /**
    * Only a literal boolean `true` marks a preset as trusted for unrestricted
@@ -130,12 +117,14 @@ export const ModelCatalogRatesSchema = z.object({
 export type ModelCatalogRates = z.infer<typeof ModelCatalogRatesSchema>;
 
 export const ModelCatalogModelSchema = z.object({
-  provider: z.enum(MODEL_PRESET_PROVIDERS),
+  provider: ModelProviderIdSchema,
   model: z.string().trim().min(1),
   aliases: z.array(z.string().trim().min(1)).default([]),
   display_name: z.string().trim().min(1).optional(),
   /** `null` keeps the row for provider and display lookup without a price. */
   rates: ModelCatalogRatesSchema.nullable(),
+  /** `input` bills cache-write tokens at the ordinary input rate; absent means `separate`. */
+  cache_write_billing: z.enum(["separate", "input"]).optional(),
   source: z.string().trim().min(1).optional(),
 });
 export type ModelCatalogModel = z.infer<typeof ModelCatalogModelSchema>;
@@ -240,13 +229,15 @@ export const ModelCatalogSchema = z.object({
     turn_summary: z.object({ model_preset: z.string().trim().min(1) }),
     turn_story: z.object({ model_preset: z.string().trim().min(1) }),
     instruction_extraction: z.object({ model_preset: z.string().trim().min(1) }),
-    persistent_handoff_summary: z.partialRecord(z.enum(MODEL_PRESET_PROVIDERS), z.string().trim().min(1)).optional(),
+    persistent_handoff_summary: z.record(ModelProviderIdSchema, z.string().trim().min(1)).optional(),
     turn_summary_preferred: z.object({ model_presets: z.array(z.string().trim().min(1)) }).optional(),
   }),
   provider_model_prefixes: z.array(z.object({
     prefix: z.string().trim().min(1),
-    provider: z.enum(MODEL_PRESET_PROVIDERS),
+    provider: ModelProviderIdSchema,
   })),
+  /** Display names of provider ids; an unlisted id is shown as written. */
+  providers: z.array(z.object({ id: ModelProviderIdSchema, label: z.string().trim().min(1) })).optional(),
 }).superRefine((catalog, ctx) => {
   const seenPresetIds = new Set<string>();
   for (const [index, preset] of catalog.presets.entries()) {
@@ -402,37 +393,6 @@ export function parseModelCatalogGroups(
   return unique;
 }
 
-/**
- * Usage-statistics provider for one preset: the explicit field wins, otherwise
- * the backend itself when it is also a provider, otherwise `unknown`.
- */
-export function resolvePresetProvider(
-  preset: Pick<ModelPreset, "provider" | "backend">,
-): ResolvedModelPresetProvider {
-  if (preset.provider !== undefined) return preset.provider;
-  if (preset.backend === "claude" || preset.backend === "codex" || preset.backend === "antigravity") {
-    return preset.backend;
-  }
-  return "unknown";
-}
-
-/**
- * Find the model row for a runtime model string, first exactly and then once
- * through the priced-id normalization (context suffix and trailing date).
- */
-export function findModelRow(
-  catalog: ModelCatalogConfig,
-  model: string,
-): ModelCatalogModel | undefined {
-  const match = (candidate: string): ModelCatalogModel | undefined => catalog.models.find(
-    (row) => row.model === candidate || row.aliases.includes(candidate),
-  );
-  const exact = match(model);
-  if (exact !== undefined) return exact;
-  const normalized = normalizePricedModelId(model);
-  return normalized === model ? undefined : match(normalized);
-}
-
 export function statisticsModelKey(
   catalog: ModelCatalogConfig,
   provider: string,
@@ -450,20 +410,6 @@ export function modelDisplayName(
   model: string,
 ): string | null {
   return findModelRow(catalog, model)?.display_name ?? null;
-}
-
-/**
- * Usage-statistics provider for a runtime model string from catalogue data alone:
- * a preset running exactly that model, then a model row. `undefined` when the
- * catalogue does not know the string; callers keep their own backend fallback.
- */
-export function findModelProvider(
-  catalog: ModelCatalogConfig,
-  model: string,
-): ResolvedModelPresetProvider | undefined {
-  const preset = catalog.presets.find((candidate) => candidate.model === model);
-  if (preset !== undefined) return resolvePresetProvider(preset);
-  return findModelRow(catalog, model)?.provider;
 }
 
 /** Validate an explicit effort against the static preset definition and apply its default. */

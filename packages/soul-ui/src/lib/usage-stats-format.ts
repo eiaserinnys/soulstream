@@ -339,14 +339,14 @@ export function shiftUsageStatsAnchor(
   return formatDate(Date.UTC(year, month - 1, day));
 }
 
-export function formatUsageStatsProviderLabel(provider: string, t: Translate): string {
-  if (provider === "claude") return "Claude";
-  if (provider === "codex") return "Codex";
-  if (provider === "antigravity") return "Antigravity";
-  if (provider === "deepseek") return "DeepSeek";
-  if (provider === "kimi") return "Kimi";
+/** Provider names come from the statistics options; an unlisted id is shown as written. */
+export function formatUsageStatsProviderLabel(
+  provider: string,
+  providers: ReadonlyArray<{ provider: string; label: string }> | undefined,
+  t: Translate,
+): string {
   if (provider === "unknown") return t("admin.stats.unknownProvider");
-  return provider;
+  return providers?.find(item => item.provider === provider)?.label ?? provider;
 }
 
 /** Catalogue label first, then the raw model id, then the unknown wording. */

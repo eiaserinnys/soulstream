@@ -223,11 +223,12 @@ describe("model catalog node view", () => {
   it("attributes every Kimi and DeepSeek preset from catalogue data and keeps the Go usage overlay", async () => {
     const byId = new Map(REPOSITORY_CATALOG.presets.map((preset) => [preset.id, preset]));
     for (const id of ["kimi-2", "kimi-3", "kimi-3.1-pro"]) {
-      expect(resolvePresetProvider(byId.get(id)!), id).toBe("kimi");
+      expect(resolvePresetProvider(byId.get(id)!, REPOSITORY_CATALOG), id).toBe("kimi");
     }
-    expect(resolvePresetProvider(byId.get("deepseek-flash-4.1")!)).toBe("deepseek");
+    expect(resolvePresetProvider(byId.get("deepseek-flash-4.1")!, REPOSITORY_CATALOG)).toBe("deepseek");
     expect(resolvePresetProvider(
       byId.get("opencode-deepseek-v4.1-flash-free")!,
+      REPOSITORY_CATALOG,
     )).toBe("deepseek");
 
     expect(findModelProvider(REPOSITORY_CATALOG, "kimi-for-coding")).toBe("kimi");

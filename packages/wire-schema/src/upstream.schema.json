@@ -4140,7 +4140,7 @@
         },
         "provider": {
           "type": "string",
-          "enum": ["claude", "codex", "antigravity", "deepseek", "kimi", "unknown"]
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
         },
         "preset_id": { "type": ["string", "null"] },
         "requested_model": { "type": ["string", "null"] },

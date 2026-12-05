@@ -4,7 +4,6 @@ import {
   readNumeric,
 } from "./session_statistics_normalization_helpers.js";
 import { hasOwn } from "../http/route_validation.js";
-import type { UsageStatsProvider } from "@soulstream/wire-schema/session-statistics";
 
 const BASE_INPUT_KEYS = ["input_tokens", "inputTokens"];
 const CACHE_READ_KEYS = [
@@ -47,16 +46,16 @@ function composeInput(
 
 export function normalizeUsageNumbers(
   usage: Record<string, unknown>,
-  provider: UsageStatsProvider,
+  shape: { backend: string | undefined; writesAreInput: boolean },
   issues: Set<string>,
 ): NormalizedUsage {
   const outputTotal = readNumeric(usage, ["output_total", "output_tokens", "outputTokens"], issues);
   const reasoningOutput = readNumeric(usage, ["reasoning_output_tokens", "reasoningOutputTokens"], issues);
   const cacheRead = readNumeric(usage, CACHE_READ_KEYS, issues);
-  // Parent-cache formats and these providers have no separate cache-write charge.
+  // Parent-cache formats, these backends and input-billed rows report no cache-write key.
   const hasNoWriteCache = !CACHE_WRITE_KEYS.some((key) => hasOwn(usage, key))
     && (hasOwn(usage, "cached_input_tokens")
-      || provider === "codex" || provider === "antigravity" || provider === "deepseek");
+      || shape.backend === "codex" || shape.backend === "antigravity" || shape.writesAreInput);
   const cacheWrite = hasNoWriteCache ? 0 : readNumeric(usage, CACHE_WRITE_KEYS, issues);
 
   const hasExplicitInput = hasOwn(usage, "input_total");
@@ -75,7 +74,7 @@ export function normalizeUsageNumbers(
     inputTotal = baseInput;
   } else if (hasLegacyRead) {
     inputTotal = null;
-  } else if (provider === "claude" || provider === "kimi") {
+  } else if (shape.backend === "claude") {
     inputTotal = composeInput(baseInput, cacheRead, cacheWrite, issues);
   } else {
     inputTotal = baseInput;

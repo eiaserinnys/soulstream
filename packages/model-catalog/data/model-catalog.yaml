@@ -18,6 +18,14 @@ task_defaults:
   persistent_handoff_summary: {claude: claude-sonnet, codex: codex-6.1-terra, antigravity: gemini-4-hydrogen}
   turn_summary_preferred: {model_presets: [claude-sonnet, gemini-4-hydrogen]}
 
+# Display names of provider ids. List order also fixes the dashboard color order.
+providers:
+  - {id: claude, label: Claude}
+  - {id: codex, label: Codex}
+  - {id: antigravity, label: Antigravity}
+  - {id: deepseek, label: DeepSeek}
+  - {id: kimi, label: Kimi}
+
 provider_model_prefixes:
   - {prefix: "kimi-", provider: kimi}
   - {prefix: "claude-", provider: claude}
@@ -502,6 +510,7 @@ models:
       - deepseek-v4-flash-vision-exp
       - opencode/deepseek-v4.1-flash-free
     rates: {input: 0.3, cache_read: 0.006, cache_write_5m: null, cache_write_1h: null, output: 1.2}
+    cache_write_billing: input
     source: https://api-docs.deepseek.com/quick_start/pricing/
   - provider: kimi
     model: kimi-for-coding/k3
