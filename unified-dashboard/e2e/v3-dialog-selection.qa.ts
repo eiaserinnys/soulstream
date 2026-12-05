@@ -98,7 +98,7 @@ async function verify(browser: Browser, width: number) {
     await page.keyboard.press("Escape");
     if (await popover.isVisible()) await page.keyboard.press("Escape");
     await popover.waitFor({ state: "hidden" });
-    const open = page.getByTestId("v3-planner-scroll").getByRole("button", { name: "새 세션", exact: true });
+    const open = page.getByTestId("v3-planner-scroll").getByRole("button", { name: "이 폴더에서 채팅 시작", exact: true });
     await open.click();
     const modal = page.locator(".v3-succession-modal");
     await modal.waitFor({ state: "visible" });

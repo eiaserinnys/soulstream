@@ -134,7 +134,7 @@ async function runCase(browser: Browser, theme: string, glass: string, width: nu
     if (await popover.isVisible()) await page.keyboard.press("Escape");
     await popover.waitFor({ state: "hidden" });
     interactions.popoverEscape = !(await popover.isVisible());
-    const open = page.getByTestId("v3-planner-scroll").getByRole("button", { name: "새 세션", exact: true });
+    const open = page.getByTestId("v3-planner-scroll").getByRole("button", { name: "이 폴더에서 채팅 시작", exact: true });
     await open.click();
     console.log("승계 열기");
     const modal = page.locator(".v3-succession-modal");

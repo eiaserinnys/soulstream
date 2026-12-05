@@ -1,10 +1,11 @@
-import { expect, test, type Page } from "./test";
-import { mkdirSync } from "node:fs";
+import { expect, test, type Locator, type Page } from "./test";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
 
 const outputRoot = path.resolve(process.env.CARD_FOLDER_CAPTURE_OUTPUT ?? ".local/artifacts/cards-p1-folder-captures");
+const baseUrl = process.env.FOLDER_CHAT_BASE_URL ?? "http://127.0.0.1:4173";
 
 test("folder card section appears with cards and keeps add action when empty", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -38,7 +39,226 @@ test("folder card section appears with cards and keeps add action when empty", a
 });
 
 async function openFolder(page: Page, name: string) {
-  await page.goto("http://127.0.0.1:4173/v3", { waitUntil: "domcontentloaded" });
+  await page.goto(baseUrl + "/v3", { waitUntil: "domcontentloaded" });
   await page.getByTestId("v3-all-projects").getByRole("button", { name, exact: true }).click();
   await expect(page.getByTestId("v3-planner-scroll").locator(".v3-detail-pane--inline")).toBeVisible();
 }
+
+test.describe("folder chat", () => {
+  test.use({ locale: "en-US", serviceWorkers: "block" });
+  const captureRoot = path.resolve(process.env.FOLDER_CHAT_CAPTURE_OUTPUT ?? "e2e/test-results/folder-chat");
+  const folderButtonLabel = "Start a chat for this folder";
+  const message = "Summarize the open questions for this folder.";
+
+  async function setup(page: Page, width: number, theme: "light" | "dark") {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+    await page.addInitScript(value => {
+      localStorage.setItem("soul-dashboard-theme", value);
+      localStorage.setItem("ls.webglGlass", "0");
+    }, theme);
+    const creates: Record<string, unknown>[] = [];
+    await installV3VisualQaRoutes(page, {
+      unifiedFolderView: true, taskAssignmentModelPreset: "qa-standard", alphaInheritsSessionDefaults: true,
+      sessionModelPresets: { "run-alpha-1": "qa-warning", "run-alpha-2": "qa-warning" },
+      onSessionCreate: payload => creates.push(payload),
+    });
+    return creates;
+  }
+
+  async function capture(page: Page, label: string) {
+    mkdirSync(captureRoot, { recursive: true });
+    await page.screenshot({ path: path.join(captureRoot, label + ".png"), animations: "disabled" });
+  }
+
+  async function expand(dialog: Locator, section: string) {
+    const summary = dialog.locator("summary > strong").filter({ hasText: new RegExp(`^${section}$`) }).locator("..");
+    if (await summary.getAttribute("aria-expanded") === "false") await summary.click();
+  }
+
+  for (const [width, theme] of [[1440, "dark"], [390, "light"], [360, "dark"]] as const) {
+    test(`folder action layout at ${width}px`, async ({ page }) => {
+      await setup(page, width, theme);
+      await page.goto(baseUrl + "/?folder=rb-alpha");
+      const header = page.locator(".v3-folder-panel-header");
+      await expect(header).toBeVisible();
+      await capture(page, `folder-${width}`);
+      const actions = header.locator(".v3-folder-header-actions > button");
+      const button = header.getByRole("button", { name: folderButtonLabel });
+      await expect(button).toBeVisible();
+      await expect(button).toHaveText(width === 1440 ? folderButtonLabel : "Start a chat", { useInnerText: true });
+      await expect(actions).toHaveCount(3);
+      await expect(actions.first()).toHaveAccessibleName(folderButtonLabel);
+      await expect(page.locator('[data-task-section="sessions"] .v3-detail-section-head button')).toHaveCount(0);
+      const layout = await header.evaluate(element => {
+        const title = element.querySelector<HTMLButtonElement>(".v3-task-title-button")!;
+        const buttons = Array.from(element.querySelectorAll<HTMLButtonElement>(".v3-folder-header-actions > button"));
+        const label = [...buttons[0].querySelectorAll("span:not(:has(span))")].find(span => span.getClientRects().length)!;
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const bounds = element.getBoundingClientRect();
+        return {
+          viewport: document.documentElement.scrollWidth,
+          title: { width: title.clientWidth, textWidth: title.scrollWidth, overflow: getComputedStyle(title).textOverflow },
+          label: { lines: range.getClientRects().length, right: range.getBoundingClientRect().right },
+          header: { left: bounds.left, right: bounds.right },
+          buttons: buttons.map(button => {
+            const rect = button.getBoundingClientRect();
+            return { left: rect.left, right: rect.right, y: rect.y, height: rect.height,
+              radius: getComputedStyle(button).borderRadius };
+          }),
+        };
+      });
+      expect(layout.viewport).toBe(width);
+      expect(layout.label.lines).toBe(1);
+      expect(layout.label.right).toBeLessThan(layout.buttons[0].right);
+      expect(layout.buttons[0].left).toBeGreaterThan(layout.header.left);
+      expect(layout.buttons.at(-1)!.right).toBeLessThanOrEqual(layout.header.right);
+      expect(layout.title.width).toBeGreaterThan(24);
+      for (const buttonBox of layout.buttons) {
+        expect(buttonBox.height).toBe(layout.buttons[0].height);
+        expect(buttonBox.radius).toBe(layout.buttons[0].radius);
+        expect(Math.abs(buttonBox.y - layout.buttons[0].y)).toBeLessThanOrEqual(1);
+      }
+      if (width !== 1440) {
+        expect(layout.title.textWidth).toBeGreaterThan(layout.title.width);
+        expect(layout.title.overflow).toBe("ellipsis");
+      }
+      if (width === 1440) {
+        await page.locator('[data-task-section="sessions"] .v3-detail-section-head').scrollIntoViewIfNeeded();
+        await capture(page, "sessions-1440");
+      }
+    });
+  }
+
+  for (const width of [1440, 390]) {
+    test(`fresh chat opens at ${width}px`, async ({ page }) => {
+      const creates = await setup(page, width, width === 1440 ? "dark" : "light");
+      const contextReady = Promise.withResolvers<void>();
+      if (width === 1440) await page.route(/\/api\/pages\/(project-amber\?include_blocks=true|task-alpha\/session-defaults)$/, async route => {
+        await contextReady.promise;
+        await route.fallback();
+      });
+      let failStart = width === 1440;
+      await page.route("**/api/sessions", async route => {
+        if (route.request().method() !== "POST" || !failStart) return route.fallback();
+        failStart = false;
+        await route.fulfill({ status: 503, json: { detail: "The node is temporarily unavailable." } });
+      });
+      await page.goto(baseUrl + "/?folder=rb-alpha");
+      const history = page.locator('[data-task-section="sessions"]');
+      await expect(history.locator('[data-session-id="run-alpha-2"]')).toBeAttached();
+      const button = page.getByRole("button", { name: folderButtonLabel });
+      await button.press("Enter");
+      const dialog = page.getByRole("dialog", { name: folderButtonLabel });
+      if (width === 1440) {
+        await expect(button).toHaveAttribute("aria-busy", "true");
+        await expect(dialog).toBeHidden();
+        await capture(page, "folder-defaults-loading");
+        contextReady.resolve();
+      }
+      const input = dialog.getByRole("textbox", { name: "Initial instruction" });
+      await expect(input).toBeFocused();
+      await expand(dialog, "Environment");
+      await expand(dialog, "Materials to include");
+      const previous = dialog.getByRole("switch", { name: "Continue a previous session" });
+      await expect(previous).toBeEnabled();
+      await expect(previous).not.toBeChecked();
+      await expect(dialog.getByRole("combobox", { name: "Select agent" })).toContainText("라온빈");
+      await expect(dialog.getByRole("combobox", { name: "Select node" })).toContainText("node-m");
+      await expect(dialog.getByRole("combobox", { name: "Model", exact: true })).toContainText("QA 표준 모델");
+      if (width === 1440) {
+        await capture(page, "fresh-dialog");
+        await previous.click();
+        const choose = dialog.getByRole("combobox", { name: "Choose a previous session to continue" });
+        await choose.click();
+        await page.getByRole("option", { name: /밀도 기준 정리/ }).click();
+        await expect(choose).toContainText("밀도 기준 정리");
+        await previous.click();
+        await input.focus();
+        await page.keyboard.press("Tab");
+        expect(await dialog.evaluate(element => element.contains(document.activeElement))).toBe(true);
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+        await expect(button).toBeFocused();
+        await button.click();
+      }
+
+      await input.fill(message);
+      if (width === 1440) {
+        await page.setViewportSize({ width: 360, height: 1000 });
+        await expect(input).toHaveValue(message);
+        await page.setViewportSize({ width, height: 1000 });
+        await expect(input).toHaveValue(message);
+      }
+      const start = dialog.getByRole("button", { name: "Start session", exact: true });
+      if (width === 1440) {
+        await start.click();
+        await expect(dialog.getByRole("alert")).toContainText("Couldn't start the session.");
+        await expect(input).toHaveValue(message);
+        await capture(page, "start-error");
+        await expect(start).toBeEnabled();
+      }
+      await start.click();
+      await expect.poll(() => creates.length).toBe(1);
+      expect(creates[0]).toMatchObject({
+        initial_instruction: message, folderId: "rb-alpha", nodeId: "node-m",
+        profile: "agent-q_codex", model_preset: "qa-standard",
+      });
+      expect(creates[0]).not.toHaveProperty("cardId");
+      expect(creates[0]).not.toHaveProperty("predecessor_session_id");
+      mkdirSync(captureRoot, { recursive: true });
+      writeFileSync(path.join(captureRoot, `create-${width}.json`), JSON.stringify(creates[0], null, 2));
+      await expect(dialog).toBeHidden();
+      await expect(page.locator(".v3-chat-pane:visible")).toHaveCount(1);
+      if (width === 390) await expect(page.locator(".v3-shell")).toHaveAttribute("data-mobile-tab", "chat");
+      await capture(page, `chat-open-${width}`);
+      if (width === 390) await page.getByTestId("v3-mobile-tab-task").click();
+      await expect(history.locator('[data-session-id="run-alpha-successor"]')).toBeVisible();
+    });
+  }
+
+  test("chat menu still continues the selected chat", async ({ page }) => {
+    await setup(page, 1440, "dark");
+    await page.goto(baseUrl + "/?folder=rb-alpha");
+    const row = page.locator('[data-task-section="sessions"] [data-session-id="run-alpha-2"]');
+    await row.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Continue from this session" }).click();
+    const dialog = page.getByRole("dialog", { name: "New session" });
+    await expand(dialog, "Materials to include");
+    await expect(dialog.getByRole("switch", { name: "Continue a previous session" })).toBeChecked();
+    await expect(dialog.getByRole("combobox", { name: "Choose a previous session to continue" })).toContainText("시각 QA 순회");
+    await capture(page, "continue-dialog");
+  });
+
+  test("component review uses the folder chat button with the folder header", async ({ page }) => {
+    await setup(page, 1440, "dark");
+    await page.goto(baseUrl + "/components");
+    const header = page.getByTestId("components-panel-headers").locator(".v3-folder-panel-header");
+    const button = header.getByRole("button", { name: folderButtonLabel });
+    await expect(button).toBeVisible();
+    await expect(header.locator(".v3-folder-header-actions > button").first()).toHaveAccessibleName(folderButtonLabel);
+    await header.scrollIntoViewIfNeeded();
+    await capture(page, "components-folder-header");
+  });
+
+  test("All Cards still sends from its chat box and stays on All Cards", async ({ page }) => {
+    const creates = await setup(page, 1440, "dark");
+    await page.goto(baseUrl + "/");
+    const home = page.getByTestId("card-home");
+    const input = home.getByRole("textbox", { name: "First session message" });
+    await expect(input).toBeVisible();
+    await capture(page, "all-cards-1440");
+    await home.getByRole("button", { name: "Select folder" }).click();
+    const picker = page.locator(".v3-card-folder-picker:visible");
+    await picker.getByRole("tab", { name: "All", exact: true }).click();
+    await picker.getByRole("button", { name: "가상 프로젝트", exact: true }).click();
+    await input.fill(message);
+    await home.getByRole("button", { name: "Start session", exact: true }).click();
+    await expect.poll(() => creates.length).toBe(1);
+    expect(creates[0]).toMatchObject({ initial_instruction: message, folderId: "folder-amber" });
+    await expect(input).toHaveValue("");
+    await expect(home).toBeVisible();
+    await expect(page.locator(".v3-folder-start-chat")).toHaveCount(0);
+  });
+});

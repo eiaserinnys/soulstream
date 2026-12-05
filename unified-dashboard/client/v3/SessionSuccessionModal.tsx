@@ -65,6 +65,7 @@ export function SessionSuccessionModal({
   predecessorOptions,
   pageDefaults,
   currentSession,
+  startFresh = false,
   returnFocusRef,
   onClose,
   onCreated,
@@ -82,6 +83,7 @@ export function SessionSuccessionModal({
   predecessorOptions: readonly SuccessionSessionOption[];
   pageDefaults: PageSessionDefaults | null;
   currentSession: SessionSummary | null;
+  startFresh?: boolean;
   returnFocusRef?: RefObject<HTMLButtonElement | null>;
   onClose(): void;
   onCreated(session: SessionSummary): void;
@@ -107,7 +109,7 @@ export function SessionSuccessionModal({
     : -1;
   const predecessorId = selectedPredecessor?.sessionId ?? null;
   const [inheritCard, setInheritCard] = useState(Boolean(folderPageId));
-  const [inheritSummary, setInheritSummary] = useState(Boolean(predecessorId));
+  const [inheritSummary, setInheritSummary] = useState(!startFresh && Boolean(predecessorId));
   const [selectedDocumentIds, setSelectedDocumentIds] = useState<Set<string>>(() => new Set());
   const [pendingSessionId] = useState(() => crypto.randomUUID());
   const [references, setReferences] = useState<ReferenceDraft[]>([]);
@@ -337,7 +339,7 @@ export function SessionSuccessionModal({
       >
         <DialogHeader className="v3-succession-head">
           <span aria-hidden="true">{atomDraft ? atomDraft.index === null ? <Plus /> : <Pencil /> : <ArrowUpRight />}</span>
-          <DialogTitle>{atomDraft ? atomDraft.index === null ? t("folders.settings.addReference") : t("folders.settings.editReference") : t("sessions.newSession")}</DialogTitle>
+          <DialogTitle>{atomDraft ? atomDraft.index === null ? t("folders.settings.addReference") : t("folders.settings.editReference") : t(startFresh ? "folders.session.startChat" : "sessions.newSession")}</DialogTitle>
         </DialogHeader>
         <DialogPanel className="v3-succession-body" scrollFade={false}>
           {(error || files.find(file => file.status === "error")?.errorMessage) ? (

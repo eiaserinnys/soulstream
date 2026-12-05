@@ -118,7 +118,8 @@
     "history": "セッション履歴",
     "partialRuns": "{{shown}}/{{total}}回",
     "runs_other": "{{count, number}}回",
-    "new": "新規セッション",
+    "startChat": "このフォルダーでチャットを開始",
+    "startChatShort": "チャットを開始",
     "noRuns": "まだ実行されたセッションがありません。",
     "runs_one": "{{count, number}}回"
   },

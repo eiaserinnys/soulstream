@@ -106,11 +106,10 @@ async function verifyTheme(browser: Browser, theme: "dark" | "light") {
     }
     await page.locator(".v3-run-row").filter({ hasText: "세션 #1" }).first().waitFor({ state: "visible" });
 
-    // 세션을 만든 뒤에는 세션 히스토리 쪽에도 같은 이름의 단추가 생기므로 폴더 화면의 단추로 좁힌다.
-    const openButton = page.getByTestId("v3-planner-scroll").getByRole("button", { name: "새 세션", exact: true });
+    const openButton = page.getByTestId("v3-planner-scroll").getByRole("button", { name: "이 폴더에서 채팅 시작", exact: true });
     await openButton.click();
     const modal = page.locator(".v3-succession-modal");
-    await page.getByRole("heading", { name: "새 세션", exact: true }).waitFor({ state: "visible" });
+    await page.getByRole("heading", { name: "이 폴더에서 채팅 시작", exact: true }).waitFor({ state: "visible" });
     const openedFocus = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
     // 세션을 만든 뒤에는 채팅 창이 폴더 화면을 덮으므로 Esc 닫기와 초점 측정은 첫 열기에서 한다.
     await page.keyboard.press("Escape");
@@ -119,7 +118,7 @@ async function verifyTheme(browser: Browser, theme: "dark" | "light") {
     const escapeFocusRestored = await openButton.evaluate(element => document.activeElement === element);
     assert(escapeFocusRestored, "Esc로 닫은 뒤 새 세션 단추로 초점이 돌아오지 않았습니다.");
     await openButton.click();
-    await page.getByRole("heading", { name: "새 세션", exact: true }).waitFor({ state: "visible" });
+    await page.getByRole("heading", { name: "이 폴더에서 채팅 시작", exact: true }).waitFor({ state: "visible" });
     await modal.getByRole("button", { name: "취소", exact: true }).click();
     await modal.waitFor({ state: "hidden" });
     await page.waitForTimeout(300);
@@ -127,12 +126,13 @@ async function verifyTheme(browser: Browser, theme: "dark" | "light") {
     assert(cancelFocusRestored, "취소 뒤 새 세션 단추로 초점이 돌아오지 않았습니다.");
     const focusRestored = { escape: escapeFocusRestored, cancel: cancelFocusRestored };
     await openButton.click();
-    await page.getByRole("heading", { name: "새 세션", exact: true }).waitFor({ state: "visible" });
+    await page.getByRole("heading", { name: "이 폴더에서 채팅 시작", exact: true }).waitFor({ state: "visible" });
     for (const title of ["실행 환경", "함께 전달할 자료"]) {
       const disclosure = modal.locator("details").filter({ hasText: title });
       if (await disclosure.getAttribute("open") === null) await disclosure.locator("summary").click();
     }
     const effort = modal.getByRole("combobox", { name: "추론 강도 선택" });
+    await modal.getByRole("switch", { name: "이전 세션 이어받기" }).click();
     const predecessor = modal.getByRole("combobox", { name: "이어받을 이전 세션" });
     await modal.getByTestId("succession-effort-unsupported").waitFor({ state: "visible" });
     const defaultButton = modal.getByTestId("succession-effort-use-default");

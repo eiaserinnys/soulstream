@@ -87,7 +87,8 @@ test('component review opens the actual form with live assignment choices',async
 
 test('existing new session frame comparison',async({page})=>{
  await fixture(page);await page.getByTestId('v3-all-projects').getByRole('button',{name:'가상 프로젝트',exact:true}).click();
- await page.getByRole('button',{name:'새 세션',exact:true}).click();const dialog=page.getByRole('dialog',{name:'새 세션',exact:true});await expect(dialog).toBeVisible();
+ const title=phase==='before'?'새 세션':'이 폴더에서 채팅 시작';
+ await page.getByRole('button',{name:title,exact:true}).click();const dialog=page.getByRole('dialog',{name:title,exact:true});await expect(dialog).toBeVisible();
  await expect(dialog.getByRole('button',{name:'파일 첨부',exact:true})).toBeVisible();await chooseAssignment(page,dialog,'node-m','라온빈');await expect(dialog.getByRole('combobox',{name:'모델',exact:true})).toBeEnabled();await capture(page,'session-frame');
  const dimensions=await dialog.evaluate(el=>({width:el.getBoundingClientRect().width,headerHeight:el.querySelector('[data-slot="dialog-header"]')!.getBoundingClientRect().height,footerHeight:el.querySelector('[data-slot="dialog-footer"]')!.getBoundingClientRect().height,attachmentButton:(el.querySelector('input[type="file"]')!.previousElementSibling as HTMLElement).getBoundingClientRect().height}));
  writeFileSync(path.join(output,`${phase}-session-metrics.json`),JSON.stringify(dimensions,null,2));

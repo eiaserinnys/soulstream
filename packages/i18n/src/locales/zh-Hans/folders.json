@@ -118,7 +118,8 @@
     "history": "会话历史",
     "partialRuns": "{{shown}}/{{total}} 次",
     "runs_other": "{{count, number}} 次",
-    "new": "新建会话",
+    "startChat": "在此文件夹中开始聊天",
+    "startChatShort": "开始聊天",
     "noRuns": "尚无已执行的会话。",
     "runs_one": "{{count, number}} 次"
   },

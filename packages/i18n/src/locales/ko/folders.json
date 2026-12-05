@@ -118,7 +118,8 @@
     "history": "세션 히스토리",
     "partialRuns": "{{shown}}/{{total}}회",
     "runs_other": "{{count, number}}회",
-    "new": "새 세션",
+    "startChat": "이 폴더에서 채팅 시작",
+    "startChatShort": "채팅 시작",
     "noRuns": "아직 실행된 세션이 없습니다.",
     "runs_one": "{{count, number}}회"
   },

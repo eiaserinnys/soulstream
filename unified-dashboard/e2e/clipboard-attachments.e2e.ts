@@ -115,8 +115,8 @@ for (const width of [1440, 390]) {
   });
   test(`new conversation paste and A→B at ${width}`, async ({ page }) => {
     const state = await setup(page, width); await page.goto("/"); await expect(page.getByTestId("card-home")).toBeVisible({ timeout: 30_000 }); await folder(page, width);
-    await page.getByRole("button", { name: "새 세션", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "새 세션", exact: true });
+    await page.getByRole("button", { name: "이 폴더에서 채팅 시작", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "이 폴더에서 채팅 시작", exact: true });
     await dialog.locator("summary").filter({ hasText: "실행 환경" }).click();
     await dialog.getByLabel("노드 선택", { exact: true }).click();
     await page.getByRole("option", { name: "node-m", exact: true }).click();
