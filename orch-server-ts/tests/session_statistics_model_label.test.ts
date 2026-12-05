@@ -127,7 +127,7 @@ function overview(): UsageStatsOverview {
         bucket_start: "2026-10-19",
         provider: "claude",
         model: null,
-        label: "Claude",
+        label: "Provider A",
         metrics: aggregate().metrics,
       },
       {
@@ -144,7 +144,7 @@ function overview(): UsageStatsOverview {
         { provider: "claude", model: "claude-model-a", backend: "claude", label: "claude-model-a" },
         { provider: "codex", model: "codex-model-c", backend: "codex", label: "codex-model-c" },
         { provider: "unknown", model: "vendor/team:model:v2", backend: "custom", label: "원문 모델" },
-        { provider: "claude", model: null, backend: "claude-code", label: "Claude" },
+        { provider: "claude", model: null, backend: "claude-code", label: "Provider A" },
       ],
       projects: [],
       project_roster: [],

@@ -372,7 +372,7 @@ describe("Node WS Fastify route harness", () => {
       ...fixture.registration,
       release_manifest: {
         ...releaseManifest,
-        model_catalog_path: "/clone/packages/model-catalog/data/model-catalog.yaml",
+        model_catalog_path: "/clone/catalog.fixture",
       },
       release_activation: {
         manifest_id: "manifest-1",
