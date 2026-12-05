@@ -162,6 +162,7 @@ function createAllOptInRouteApp() {
     oauthRoutes: { issuer: "https://dashboard.example.test", sql: inert as never },
     agentProfileRoutes: inert,
     agentPortraitRoutes: inert,
+    agentCharacterRoutes: { directory: null },
     ownedAgentRoutes: inert,
     accessLinkRoutes: inert,
     outboundWebhookRoutes: inert,

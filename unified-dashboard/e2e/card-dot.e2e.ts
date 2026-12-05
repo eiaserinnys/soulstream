@@ -1,10 +1,24 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "./test";
 import type { CardDetail, CardQuestion, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { reviewCard } from "../client/v3/components-review-fixtures";
 import { reportReviewEntries } from "./persistent-report-review-data";
 import { installChatUiRoutes, chatUiSession } from "./chat-ui-fixtures";
+import { createServer, type ViteDevServer } from "vite";
+
+let testServer: ViteDevServer | undefined;
+let testOrigin = "";
+test.beforeAll(async ({}, testInfo) => {
+  if (testInfo.project.use.baseURL) return;
+  process.env.VITE_API_BASE ??= "http://127.0.0.1:9";
+  testServer = await createServer({ server: { host: "127.0.0.1", port: 0, strictPort: false } });
+  await testServer.listen();
+  const address = testServer.httpServer?.address();
+  if (!address || typeof address === "string") throw new Error("Missing test server address");
+  testOrigin = `http://127.0.0.1:${address.port}`;
+});
+test.afterAll(async () => { await testServer?.close(); });
 
 const taskIds = ["pas-question-delayed", "pas-question-retry", "pas-question-no-now", "pas-question-multi", "pas-question-long"] as const;
 const LONG_QUESTION = "구현 검수에서 발견한 질문입니다. 지금 보고 있는 툴팁은 카드의 열린 질문과 선택지를 함께 보여 줍니다. 선택지는 여러 개이고 질문 문장이 길어서 다섯 줄보다 더 많은 공간이 필요합니다. 이 문장은 모두 읽을 수 있어야 하며 버튼은 질문 바로 아래에 이어져야 합니다. 마지막 문장까지 잘리지 않고 답변을 고를 수 있을까요?";
@@ -27,7 +41,7 @@ function cardQuestion(id: string, text = now.ask, options = ["계속", "보류"]
   return { id, text, options, answer: null, askedAt, answeredAt: null };
 }
 
-async function installPasTooltip(page: Page, appearance: "dark" | "light", viewport = { width: 1440, height: 900 }) {
+async function installPasTooltip(page: Page, appearance: "dark" | "light", viewport = { width: 1440, height: 900 }, character = true) {
   await page.setViewportSize(viewport);
   await page.emulateMedia({ colorScheme: appearance, reducedMotion: "reduce" });
   const unmocked: string[] = [];
@@ -50,9 +64,11 @@ async function installPasTooltip(page: Page, appearance: "dark" | "light", viewp
   });
   const session = {
     session_id: chatUiSession, display_name: "서소영 영구 세션", node_id: "eiaserinnys", folder_id: "rb-alpha",
-    agent_id: "seosoyoung-pas", agent_name: "서소영 (PAS)", persistent: true, persistent_report: reportReviewEntries, settings,
+    agent_id: "agent-a", agent_name: "서소영 (PAS)", persistent: true, persistent_report: reportReviewEntries, settings: { ...settings, show_character: process.env.CHARACTER_CAPTURE_PHASE === 'before' ? character : true },
     runtime: { current_model: { model_preset: null, reasoning_effort: null, model: "codex" }, pending: null },
   };
+  await page.route("**/api/agent-characters", route => route.fulfill({ json: { characters: character ? [{ agent_id: "agent-a", base_url: "/api/agent-characters/agent-a", motion: false }] : [] } }));
+  await page.route("**/api/agent-characters/agent-a/still.png", route => route.fulfill({ contentType: "image/png", body: readFileSync(process.env.CHARACTER_CAPTURE_STILL ?? "public/review-samples/character/still.png") }));
   await page.route("**/api/persistent-sessions**", async route => {
     const pathname = new URL(route.request().url()).pathname;
     if (pathname === "/api/persistent-sessions") return route.fulfill({ json: { sessions: [session], total: 1,
@@ -91,7 +107,7 @@ async function installPasTooltip(page: Page, appearance: "dark" | "light", viewp
       value: async () => ({ update: async () => undefined, active: null, addEventListener: () => undefined }) });
     Object.defineProperty(navigator.serviceWorker, "controller", { configurable: true, get: () => null });
   });
-  await page.goto(`/persistent/${chatUiSession}`);
+  await page.goto(`${testOrigin}/persistent/${chatUiSession}`);
   await expect(page.getByTestId("persistent-session-screen")).toBeVisible();
   await expect(page.getByRole("button", { name: "작업 목록", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "작업 목록", exact: true }).click();
@@ -101,6 +117,20 @@ async function installPasTooltip(page: Page, appearance: "dark" | "light", viewp
 
 
 const shots = process.env.CARD_DOT_SHOTS ?? ".local/card-dot-shots";
+
+test("capture character availability", async ({ page }) => {
+  const phase = process.env.CHARACTER_CAPTURE_PHASE ?? "after";
+  mkdirSync(shots, { recursive: true });
+  for (const present of [true, false]) {
+    await installPasTooltip(page, "light", { width: 1440, height: 900 }, present);
+    for (const width of [1440, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: path.join(shots, `${phase}-${present ? 'with' : 'without'}-${width}.png`) });
+    }
+    await page.unrouteAll({ behavior: "wait" });
+  }
+});
 
 for (const reducedMotion of ["reduce", "no-preference"] as const) {
   test(`question tooltip handoff between rows with ${reducedMotion} motion`, async ({ page }, testInfo) => {

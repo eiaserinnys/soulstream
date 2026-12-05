@@ -109,14 +109,14 @@ def detail_of(card):
 
 
 def portrait_png():
-    from PIL import Image
+    from PIL import Image, ImageDraw
 
-    face = Image.open(ROOT / "unified-dashboard/public/characters/seosoyoung/still.png").convert("RGBA")
-    width = face.width
-    side = int(width * 0.42)
-    left = (width - side) // 2
+    face = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(face)
+    draw.ellipse((40, 15, 88, 63), fill=(137, 151, 176, 255))
+    draw.rounded_rectangle((23, 70, 105, 126), radius=26, fill=(137, 151, 176, 255))
     buffer = io.BytesIO()
-    face.crop((left, 0, left + side, side)).resize((128, 128)).save(buffer, "PNG")
+    face.save(buffer, "PNG")
     return buffer.getvalue()
 
 

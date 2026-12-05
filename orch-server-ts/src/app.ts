@@ -102,10 +102,8 @@ import {
   registerNodeAgentProfileRoutes,
   type NodeAgentProfileRouteOptions,
 } from "./node/node_agent_profile_routes.js";
-import {
-  registerAgentPortraitRoutes,
-  type AgentPortraitRouteOptions,
-} from "./node/agent_portrait_routes.js";
+import { registerAgentPortraitRoutes, type AgentPortraitRouteOptions } from "./node/agent_portrait_routes.js";
+import { registerAgentCharacterRoutes, type AgentCharacterRouteOptions } from "./node/agent_character_routes.js";
 import {
   registerAgentProfileRoutes,
   type AgentProfileRouteOptions,
@@ -255,6 +253,7 @@ export type CreateAppOptions = {
   skillGuidesRoutes?: SkillGuidesRouteOptions;
   agentProfileRoutes?: AgentProfileRouteOptions;
   agentPortraitRoutes?: AgentPortraitRouteOptions;
+  agentCharacterRoutes?: AgentCharacterRouteOptions;
   contextBundleRoutes?: ContextBundleRouteOptions;
   nodeWsRoute?: NodeWsRouteOptions;
   nodeSnapshotRoutes?: NodeSnapshotRouteOptions;
@@ -354,6 +353,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   if (options.agentPortraitRoutes !== undefined) {
     registerAgentPortraitRoutes(app, options.agentPortraitRoutes);
   }
+  if (options.agentCharacterRoutes !== undefined) registerAgentCharacterRoutes(app, options.agentCharacterRoutes);
   if (options.contextBundleRoutes !== undefined) {
     registerContextBundleRoutes(app, options.contextBundleRoutes);
   }

@@ -8,6 +8,7 @@ import { navigateDashboard } from '../dashboard-navigation';
 import { ConfigModal } from '../components/ConfigModal';
 import { SettingsAlert } from '../components/config/SettingsListDetail';
 import { createPersistentSessionsApi, type PersistentSession, type PersistentSessionList } from '../lib/persistent-sessions';
+import { startAgentCharacterSync, useAgentCharacterStore } from '../lib/agent-character-store';
 import { readPersistentSessionDevicePreferences, setPersistentSessionLastSessionId, setPersistentSessionShowWeeklyUsage, setPersistentSessionWeeklyUsageNodeSelection } from '../lib/persistent-session-device-preferences';
 import { orchestratorSessionProvider } from '../providers';
 import { useNodes } from '../hooks/useNodes';
@@ -54,6 +55,8 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
   useEffect(() => { initTheme(); }, []);
   useUserPreferencesSync(user?.email ?? null);
   useAgentPortraitSync();
+  useEffect(() => startAgentCharacterSync(), []);
+  const characters = useAgentCharacterStore(state => state.dictionary);
   useInitialCatalogLoad(true);
   useNodes(onConnectionError);
   const { nodes } = useSessionNodeConnectivity();
@@ -112,6 +115,7 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
     return () => media.removeEventListener('change', changed);
   }, []);
   const resource = listing?.sessions.find(session => session.session_id === sessionId) ?? null;
+  const character = resource?.agent_id ? characters.get(resource.agent_id) : undefined;
   const frameReady = Boolean(sessionId && resource?.persistent === true && activeSessionKey === sessionId && displaySettings?.sessionId === sessionId);
   const chatReady = Boolean(sessionId && activatedId === sessionId && activeSessionKey === sessionId && activeSessionSummary?.agentSessionId === sessionId);
   const prepareFrame = useCallback((target: PersistentSession) => {
@@ -169,7 +173,7 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
     observer.observe(seat);
     return () => observer.disconnect();
   }, [hasWeeklyUsage, usageSummary.evaluatedAtMs, usageSummary.gauges.length, usageSummary.loading, usageSummary.loadState, usageSummary.node?.fetchedAt]);
-  const geometry = usePersistentSessionGeometry({ app: appRef, header: headerRef, main: mainRef, composer: composerAnchorRef, enabled: frameReady, showCharacter: displaySettings?.showCharacter ?? false, layoutKey: files.open });
+  const geometry = usePersistentSessionGeometry({ app: appRef, header: headerRef, main: mainRef, composer: composerAnchorRef, enabled: frameReady, showCharacter: Boolean(displaySettings?.showCharacter && character), layoutKey: files.open });
   const applySaved = useCallback((saved: PersistentSession) => {
     setListing(current => current ? { ...current, sessions: current.sessions.map(session => session.session_id === saved.session_id ? saved : session) } : current);
     useDashboardStore.getState().setPersistentSessionDisplaySettings(saved.session_id, saved.settings);
@@ -385,9 +389,9 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
         sessionStreamActive={Boolean(overlaySessionId && overlayStreamState.status === 'connected')} sessionConnectionStatus={overlayStreamState.status} reconnectSession={overlayStreamState.reconnect} onAcknowledgedReview={acknowledgeOverlayReview}/>}
     </>}
     {geometry?.body && geometry.lineLeftReach > 0 && <div aria-hidden="true" className="persistent-session-line" style={{ top: geometry.lineY, left: geometry.mainLeft - geometry.lineLeftReach, width: geometry.lineLeftReach }}/>}
-    {displaySettings && geometry?.body && <div ref={setCharacterSeat} data-testid="persistent-character" className="persistent-session-character" style={{ left: geometry.body.left, top: geometry.body.top, width: geometry.body.width, height: geometry.body.height }}><SwayCharacter shown width={geometry.body.width} height={geometry.body.height} motionEnabled={displaySettings.animateCharacter} active={visible && !config && !selectedCardId} assetBaseUrl="/characters/seosoyoung"/></div>}
+    {character && displaySettings && geometry?.body && <div ref={setCharacterSeat} data-testid="persistent-character" className="persistent-session-character" style={{ left: geometry.body.left, top: geometry.body.top, width: geometry.body.width, height: geometry.body.height }}><SwayCharacter shown width={geometry.body.width} height={geometry.body.height} motionEnabled={displaySettings.animateCharacter && character.motion} active={visible && !config && !selectedCardId} assetBaseUrl={character.base_url}/></div>}
     {frameReady && !membership.loading && <PersistentCardNotice target={characterSeat} body={geometry?.body ?? null} layout={geometry?.reportBubble ?? null} cards={membership.cards} unreadIds={unreadIds} disabled={!chatReady || Boolean(error)} onOpenCard={openNoticeCard}/>}
-    {displaySettings && geometry?.toggle && <div className="persistent-session-character-toggle" style={{ left: geometry.toggle.left + geometry.toggle.width / 2, top: geometry.toggle.top + geometry.toggle.height / 2 }}><DashboardIconCap appearance="bare" label={displaySettings.showCharacter ? t("persistent.session.hideCharacter") : t("persistent.session.showCharacter")} disabled={!chatReady || Boolean(error) || details.pending || !resource?.node_id} onClick={() => details.onFieldChange('showCharacter', !displaySettings.showCharacter, { saveImmediately: true })}>{displaySettings.showCharacter ? <PersistentSessionPortraitOffIcon/> : <PersistentSessionPortraitIcon/>}</DashboardIconCap></div>}
+    {character && displaySettings && geometry?.toggle && <div className="persistent-session-character-toggle" style={{ left: geometry.toggle.left + geometry.toggle.width / 2, top: geometry.toggle.top + geometry.toggle.height / 2 }}><DashboardIconCap appearance="bare" label={displaySettings.showCharacter ? t("persistent.session.hideCharacter") : t("persistent.session.showCharacter")} disabled={!chatReady || Boolean(error) || details.pending || !resource?.node_id} onClick={() => details.onFieldChange('showCharacter', !displaySettings.showCharacter, { saveImmediately: true })}>{displaySettings.showCharacter ? <PersistentSessionPortraitOffIcon/> : <PersistentSessionPortraitIcon/>}</DashboardIconCap></div>}
     {config && <ConfigModal open initialTab={config.tab} initialPersistentSessionId={config.sessionId} onPersistentSessionSaved={applySaved} onOpenChange={closeConfig}/>}
     <InternalLinkViewers />
   </div>;

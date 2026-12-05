@@ -1,7 +1,5 @@
 import type { RouteInventoryFixture } from "./types.js";
-
 export const ROUTE_METHODS = ["DELETE", "GET", "PATCH", "POST", "PUT", "WEBSOCKET"] as const;
-
 export type RouteMethod = (typeof ROUTE_METHODS)[number];
 
 export type RouteFamily =
@@ -140,6 +138,8 @@ type TypeScriptAdditiveRoute = Omit<RouteDefinition, "order"> & {
 };
 
 const TYPESCRIPT_ADDITIVE_ROUTES: readonly TypeScriptAdditiveRoute[] = [
+  { methods: ["GET"], path: "/api/agent-characters", name: "list_agent_characters", authRequired: true, family: "control_plane" },
+  { methods: ["GET"], path: "/api/agent-characters/{agent_id}/*", name: "agent_character_file", authRequired: true, family: "control_plane" },
   { methods: ["POST"], path: "/api/mcp/servers/test", name: "mcp_server_test", authRequired: true, family: "control_plane" },
   { methods: ["GET"], path: "/api/mcp/agents/{agent_id}/preview", name: "mcp_agent_preview", authRequired: true, family: "control_plane" },
   { methods: ["GET"], path: "/api/conversations/v1/models", name: "conversation_0", authRequired: true, family: "session" },

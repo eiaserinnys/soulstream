@@ -1186,7 +1186,7 @@ export async function createLiveProductionApplication(
       config.persistent_session_bootstrap,
       mcpCentralActions,
     ),
-    nodeReleaseRoutes: {
+    agentCharacterRoutes: { directory: config.agent_characters_dir }, nodeReleaseRoutes: {
       authBearerToken: config.auth_bearer_token,
       environment: config.environment,
       nodeCredentials: nodeCredentialStore,

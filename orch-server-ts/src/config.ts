@@ -36,6 +36,7 @@ export type OrchServerEnvironmentConfig = Partial<ExternalIngressEnvironmentConf
   readonly trusted_proxy: typeof DEFAULT_TRUSTED_PROXY;
   readonly database_url: string;
   readonly dashboard_dir: string;
+  readonly agent_characters_dir: string | null;
   readonly soulstream_public_url: string;
   readonly dashboard_user_folder_access_configured: boolean;
   readonly atom_enabled: boolean;
@@ -83,6 +84,7 @@ export const ORCH_SERVER_ENVIRONMENT_VARIABLES = [
   "PORT",
   "DATABASE_URL",
   "DASHBOARD_DIR",
+  "AGENT_CHARACTERS_DIR",
   "SOULSTREAM_PUBLIC_URL",
   "ATOM_ENABLED",
   "ATOM_SERVER_URL",
@@ -198,6 +200,7 @@ export function loadOrchServerEnvironment(
     trusted_proxy: DEFAULT_TRUSTED_PROXY,
     database_url: requiredEnvString(env, "DATABASE_URL"),
     dashboard_dir: env.DASHBOARD_DIR ?? "",
+    agent_characters_dir: optionalNonEmptyString(env.AGENT_CHARACTERS_DIR),
     soulstream_public_url: publicOrigin(requiredEnvString(env, "SOULSTREAM_PUBLIC_URL")),
     dashboard_user_folder_access_configured:
       (env.DASHBOARD_USER_FOLDER_ACCESS?.trim() ?? "").length > 0,
