@@ -35,12 +35,12 @@ describe("agent profile import planner", () => {
     const portraitPath = join(directory, "portrait.png");
     await writeFile(portraitPath, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
     const profile = AgentProfileSchema.parse({
-      id: "roselin",
-      name: "로젤린",
+      id: "agent-a",
+      name: "Agent A",
       backend: "codex",
-      workspace_dir: "/tmp/roselin",
+      workspace_dir: "/virtual/agent-a",
       portrait_path: portraitPath,
-      aliases: ["roselin_codex"],
+      aliases: ["agent-a-alias"],
       atom_contexts: [],
     });
 
@@ -52,7 +52,7 @@ describe("agent profile import planner", () => {
       fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/),
       summary: { create: 1, update: 0, unchanged: 0, mismatched: 0 },
       profiles: [{
-        agent_id: "roselin",
+        agent_id: "agent-a",
         action: "create",
         expected_version: null,
         portrait: {
@@ -79,10 +79,10 @@ describe("agent profile import planner", () => {
     await writeFile(atLimitPath, syntheticPng(EXPECTED_PORTRAIT_MAX_BYTES));
     await writeFile(overLimitPath, syntheticPng(EXPECTED_PORTRAIT_MAX_BYTES + 1));
     const input = (portraitPath: string) => AgentProfileSchema.parse({
-      id: "roselin",
-      name: "로젤린",
+      id: "agent-a",
+      name: "Agent A",
       backend: "codex",
-      workspace_dir: "/tmp/roselin",
+      workspace_dir: "/virtual/agent-a",
       portrait_path: portraitPath,
       aliases: [],
       atom_contexts: [],

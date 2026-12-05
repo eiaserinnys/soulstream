@@ -27,25 +27,26 @@ export async function writeNodePlan(path: string, plan: AgentProfileImportPlan):
 export async function compareNodePlans(paths: readonly string[]) {
   const plans = await Promise.all(paths.map(async (path) =>
     NodePlanSchema.parse(JSON.parse(await readFile(path, "utf8")))));
-  const cells = new Map<string, {
-    agent_id: string;
-    field: string;
-    values: { node_id: string; value: unknown }[];
-  }>();
+  const agents = new Map<string, { nodeId: string; fields: Record<string, unknown> }[]>();
   for (const plan of plans) {
     for (const agent of plan.agents) {
-      for (const [field, value] of Object.entries(agent.fields)) {
-        const key = JSON.stringify([agent.agent_id, field]);
-        const cell = cells.get(key) ?? { agent_id: agent.agent_id, field, values: [] };
-        cell.values.push({ node_id: plan.nodeId, value });
-        cells.set(key, cell);
-      }
+      const nodes = agents.get(agent.agent_id) ?? [];
+      nodes.push({ nodeId: plan.nodeId, fields: agent.fields });
+      agents.set(agent.agent_id, nodes);
     }
   }
+  const cells = [...agents].flatMap(([agentId, nodes]) =>
+    [...new Set(nodes.flatMap((node) => Object.keys(node.fields)))].map((field) => ({
+      agent_id: agentId,
+      field,
+      values: nodes
+        .filter((node) => field !== "portrait_sha256" || field in node.fields)
+        .map((node) => ({ node_id: node.nodeId, value: node.fields[field] ?? null })),
+    })));
   return {
     mode: "compare",
     nodes: plans.map((plan) => ({ node_id: plan.nodeId, fingerprint: plan.fingerprint })),
-    conflicts: [...cells.values()].filter((cell) =>
+    conflicts: cells.filter((cell) =>
       new Set(cell.values.map(({ value }) => stableJson(value))).size > 1),
   };
 }
