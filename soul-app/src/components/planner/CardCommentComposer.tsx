@@ -23,6 +23,7 @@ interface Props {
   sessionId?: string | null;
   nodeId?: string | null;
   question?: CardQuestion;
+  showAnswerTarget?: boolean;
   cardLoaded: boolean;
   locked: boolean;
   sending: boolean;
@@ -45,7 +46,7 @@ interface Props {
 }
 
 export const CardCommentComposer = memo(forwardRef<CardCommentComposerHandle, Props>(function CardCommentComposer({
-  api, cardId, sessionId, nodeId, question, cardLoaded, locked, sending, onBusyChange, sendComment, runMutation,
+  api, cardId, sessionId, nodeId, question, showAnswerTarget, cardLoaded, locked, sending, onBusyChange, sendComment, runMutation,
   embedded = false, placeholder: placeholderText, targetItem, onReleaseTarget, onTargetSent, onSent, onInputFocusChange,
   questionTarget, onReleaseQuestionTarget, focusRequest = 0, questionTargetKey,
 }, ref) {
@@ -109,7 +110,8 @@ export const CardCommentComposer = memo(forwardRef<CardCommentComposerHandle, Pr
 
   return <View testID="card-comment-composer" style={embedded ? composerStyles.embedded : undefined}>
     {targetItem ? <CardComposerNotice testID="card-comment-target" text={cardItemTargetText(targetItem.id, targetItem.title)} onRelease={onReleaseTarget} />
-      : questionTarget ? <CardComposerNotice testID="card-question-target" text={cardQuestionTargetText(questionTarget)} onRelease={onReleaseQuestionTarget} /> : null}
+      : questionTarget ? <CardComposerNotice testID="card-question-target" text={cardQuestionTargetText(questionTarget)} onRelease={onReleaseQuestionTarget} />
+        : showAnswerTarget && question ? <CardComposerNotice testID="card-answer-target" text={translate('cards:answerTarget', { title: question.title?.trim() || question.text })} /> : null}
     <AttachmentChips attachments={attachments.attachments} onRemove={attachments.removeAttachment} disabled={disabled}
       styles={chatStyles} textSecondaryColor={t.colors.textSecondary} textMutedColor={t.colors.textMuted} />
     <ChatComposer input={text} onChangeInput={setText} placeholder={placeholder} inputAccessibilityLabel={placeholder} sendAccessibilityLabel={translate(answering ? 'app-cards:composer.sendAnswer' : 'app-cards:composer.sendComment')}
@@ -128,9 +130,9 @@ export function CardComposerNotice({ testID, text, onRelease, releaseLabel }: { 
   const composerStyles = useMemo(() => makeComposerStyles(t), [t]);
   return <View testID={testID} style={[composerStyles.target, { backgroundColor: t.colors.warningBg, borderColor: t.colors.warning }]}>
     <Text style={composerStyles.targetText} numberOfLines={1}>{text}</Text>
-    <CompactTouchTarget accessibilityRole="button" accessibilityLabel={releaseLabel ?? translate('app-cards:composer.releaseTarget')} onPress={onRelease}>
+    {onRelease ? <CompactTouchTarget accessibilityRole="button" accessibilityLabel={releaseLabel ?? translate('app-cards:composer.releaseTarget')} onPress={onRelease}>
       <Text style={composerStyles.releaseText}>{translate('cards:clear')}</Text>
-    </CompactTouchTarget>
+    </CompactTouchTarget> : null}
   </View>;
 }
 

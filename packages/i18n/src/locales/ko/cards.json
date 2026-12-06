@@ -109,6 +109,7 @@
   "appendPlaceholder": "덧붙일 말",
   "answerFreely": "다르게 답하기",
   "answerPlaceholder": "다르게 답하기",
+  "answerTarget": "답하기: {{title}}",
   "agent": "에이전트",
   "node": "노드",
   "noConnectedNodes": "연결된 노드가 없습니다",

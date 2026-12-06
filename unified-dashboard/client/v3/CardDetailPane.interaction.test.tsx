@@ -109,6 +109,22 @@ it("keeps the reading position when answering a question in the middle of the ti
  expect(mutate).toHaveBeenCalled();
  expect(scroll.scrollTop).toBe(350);
 });
+it.each([1,2])("answers the first of %i open questions and shows its target only for multiple questions",async count=>{
+ const first={id:"first",title:"먼저 물은 질문",text:"첫 질문 내용",options:["답변"],answer:null,askedAt:card.createdAt,answeredAt:null};
+ const second={...first,id:"second",title:"나중에 물은 질문",text:"둘째 질문 내용"};
+ const mutate=vi.fn().mockResolvedValue(detail);
+ useCardStore.setState({details:{inherit:{...detail,questions:[first,second].slice(0,count)}},mutate});
+ await render();
+ await act(()=>container.querySelector<HTMLButtonElement>("[data-card-answer-freely]")!.click());
+ const notice=container.querySelector('.v3-card-target-notice');
+ if(count===2){expect(notice?.textContent).toBe("답하기: 먼저 물은 질문");expect(notice?.querySelector('button')).toBeNull();}
+ else expect(notice).toBeNull();
+ const textarea=container.querySelector('textarea')!;
+ Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value")!.set!.call(textarea,"자유 답변");
+ await act(()=>textarea.dispatchEvent(new Event("input",{bubbles:true})));
+ await act(async()=>textarea.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",ctrlKey:true,bubbles:true})));
+ expect(mutate).toHaveBeenCalledWith("inherit","/questions/first/answer",expect.objectContaining({mode:"text",answer:"자유 답변"}),"POST",expect.any(Function));
+});
 it("keeps the expanded entry in place when expanding from the end of the timeline",async()=>{
  const observers:ResizeObserverCallback[]=[];
  vi.stubGlobal("ResizeObserver",class{constructor(callback:ResizeObserverCallback){observers.push(callback);}observe(){}unobserve(){}disconnect(){}});
