@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 
 import type { AuthTokenResolver } from "../auth/auth_routes.js";
 import { extractBearerToken } from "../auth/service_bearer.js";
-import { normalizeRouteKey } from "../contract/route_coverage.js";
+import { buildRouteAuthRequirementIndex, normalizeRouteKey } from "../contract/route_coverage.js";
 import { routeCoverageOwners } from "../contract/route_coverage_matrix.js";
 import { classifyRouteFamily, isLowRiskRouteEntry } from "../contract/route_registry.js";
 import { isDashboardFallbackRequest } from "../dashboard/dashboard_serving.js";
@@ -37,7 +37,7 @@ export type ProductionRouteAuthIdentity = {
   readonly websocket?: boolean;
 };
 
-const routeAuthRequirementIndex = buildRouteAuthRequirementIndex();
+const routeAuthRequirementIndex = buildRouteAuthRequirementIndex(routeCoverageOwners);
 
 export function registerProductionAuthGuard(
   app: FastifyInstance,
@@ -155,20 +155,6 @@ function resolveNodeCredentialPrincipal(
   }
   const token = extractBearerToken(request.headers.authorization);
   return token === undefined ? null : options.nodeCredentials.resolve(token);
-}
-
-function buildRouteAuthRequirementIndex(): ReadonlyMap<string, boolean> {
-  const index = new Map<string, boolean>();
-  for (const owner of routeCoverageOwners) {
-    for (const [rawKey, authRequired] of Object.entries(owner.authRequirements)) {
-      const key = normalizeRouteKey(rawKey);
-      if (index.has(key)) {
-        throw new Error(`duplicate route auth requirement: ${key}`);
-      }
-      index.set(key, authRequired);
-    }
-  }
-  return index;
 }
 
 function singleHeader(value: string | string[] | undefined): string | undefined {

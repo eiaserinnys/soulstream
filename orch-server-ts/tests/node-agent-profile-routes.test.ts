@@ -6,7 +6,7 @@ import {
   loadContractFixtures,
   nodeAgentProfileRouteAuthRequirements,
   parseOrchServerConfig,
-  tsOnlyRouteKeys,
+  resolveProductionRouteAuthRequirement,
   type NodeAgentProfileProvider,
 } from "../src/index.js";
 
@@ -118,7 +118,9 @@ describe("node agent/profile route harness", () => {
     expect(fixtures.routeInventory.routes.map((route) => route.path)).not.toContain(
       "/api/nodes/{node_id}/model-presets",
     );
-    expect(tsOnlyRouteKeys).toContain("GET /api/nodes/{node_id}/model-presets");
+    expect(
+      resolveProductionRouteAuthRequirement({ method: "GET", routeUrl: "/api/nodes/:node_id/model-presets" }),
+    ).toBe(true);
   });
 
   it("projects Python agent list shape and maps missing nodes to 404", async () => {
