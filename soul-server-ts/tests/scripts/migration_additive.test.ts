@@ -1,24 +1,14 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { classifyMigrationSql } from "../../../packages/db-schema/scripts/migration-additive.mjs";
 
-const migrationDirectory = new URL("../../../packages/db-schema/sql/migrations/", import.meta.url);
-const files = readdirSync(migrationDirectory);
-function migration(prefix: string) {
-  const file = files.find((name) => name.startsWith(`${prefix}_`));
-  if (!file) throw new Error(`missing migration ${prefix}`);
-  return readFileSync(new URL(file, migrationDirectory), "utf8");
-}
-
 describe("additive migration classification", () => {
-  it.each(["162", "163", "164", "165", "166", "167", "168", "169", "170"])(
-    "recognizes real migration %s", (prefix) => {
-      expect(classifyMigrationSql(migration(prefix))).toEqual({ additive: true, offending: null });
-    },
-  );
-  it.each(["154", "159", "160"])("fails closed for real migration %s", (prefix) => {
-    expect(classifyMigrationSql(migration(prefix)).additive).toBe(false);
+  it("fails closed for the comment-only baseline marker", () => {
+    const baseline = readFileSync(new URL(
+      "../../../packages/db-schema/sql/migrations/001_baseline.sql", import.meta.url,
+    ), "utf8");
+    expect(classifyMigrationSql(baseline)).toEqual({ additive: false, offending: "empty SQL" });
   });
   it.each([
     "-- DROP TABLE t;\n CREATE TABLE IF NOT EXISTS t (v text DEFAULT 'a; DROP TABLE t'); /* nested /* ; */ ok */ CREATE UNIQUE INDEX IF NOT EXISTS ix ON t(v);",

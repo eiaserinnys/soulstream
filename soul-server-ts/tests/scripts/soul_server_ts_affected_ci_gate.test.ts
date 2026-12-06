@@ -54,7 +54,7 @@ function selectedPullRequestWorkflows(changedPaths: string[]) {
 describe("soul-server-ts affected CI gate", () => {
   it("routes migration contracts and lab test assets through pull-request CI", () => {
     const databaseWorkflows = selectedPullRequestWorkflows([
-      "packages/db-schema/sql/migrations/105_retire_legacy_procedures.sql",
+      "packages/db-schema/sql/migrations/001_baseline.sql",
     ]);
     const databaseWorkflow = databaseWorkflows.find(
       ({ name }) => name === "test-install.yml",

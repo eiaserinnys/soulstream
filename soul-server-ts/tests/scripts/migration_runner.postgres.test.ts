@@ -1,7 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 
 import postgres from "postgres";
@@ -13,7 +15,13 @@ import {
   type TestDatabaseLease,
 } from "./database_test_harness.js";
 
-import { restorePreFolderSchema } from "./pre_folder_schema_fixture.js";
+import {
+  LEGACY_V1_LEDGER_DIGEST,
+  computeLedgerDigest,
+  type MigrationLedgerRow,
+} from "../../../packages/db-schema/scripts/migration-contract.mjs";
+import { readMigrationPlan } from "../../../packages/db-schema/scripts/migrate.mjs";
+import { seedLegacyV1Ledger } from "../../../packages/db-schema/tests/fixtures/legacy_v1_ledger.mjs";
 
 import { makeTempDirSync } from "../helpers/temp_dir.js";
 
@@ -21,7 +29,6 @@ import { makeTempDirSync } from "../helpers/temp_dir.js";
 const MIGRATE = fileURLToPath(
   new URL("../../../packages/db-schema/scripts/migrate.mjs", import.meta.url),
 );
-const EVENT_SEARCH_STORAGE_MIGRATION_ID = "131_drop_unused_event_search_vector.sql";
 const RELEASE_EXECUTOR = fileURLToPath(
   new URL("../../../packages/db-schema/scripts/release-executor.mjs", import.meta.url),
 );
@@ -35,15 +42,7 @@ const DATABASE_TEST_TIMEOUT_MS = 300_000;
 const migrationManifest = JSON.parse(readFileSync(
   new URL("../../../packages/db-schema/migration-manifest.json", import.meta.url),
   "utf8",
-)) as { migrations?: Array<{ id: string }> };
-if (!Array.isArray(migrationManifest.migrations)) {
-  throw new Error("migration runner fixture requires a migration manifest");
-}
-const MANIFEST_MIGRATIONS = migrationManifest.migrations;
-if (!MANIFEST_MIGRATIONS.at(-1)) {
-  throw new Error("migration runner fixture requires at least one migration");
-}
-const MANIFEST_MIGRATION_COUNT = MANIFEST_MIGRATIONS.length;
+)) as { migrations: Array<{ id: string; sha256: string }> };
 
 const databaseLeases: TestDatabaseLease[] = [];
 const tempDirs: string[] = [];
@@ -125,7 +124,7 @@ describe.sequential("versioned migration runner", () => {
     }
   }, DATABASE_TEST_TIMEOUT_MS);
 
-  itWithDatabase("initializes fresh and applies the post-086 trigger retirement", async () => {
+  itWithDatabase("rebases the pinned v1 ledger with a six-column backup that restores it", async () => {
     const url = await startPostgres();
     const cwd = environmentDirectory(url);
     const serviceEnvironment = { HANIEL_SERVICE_CWD: cwd };
@@ -137,49 +136,25 @@ describe.sequential("versioned migration runner", () => {
     const sql = postgres(url, { max: 1, idle_timeout: 1 });
     try {
       await expectLegacyEventSearchStorageAbsent(sql);
-
-      await sql.unsafe(`
-        ALTER TABLE events ADD COLUMN search_vector TSVECTOR
-          GENERATED ALWAYS AS (to_tsvector('simple', searchable_text)) STORED;
-        CREATE INDEX idx_events_search ON events USING GIN (search_vector);
-        CREATE INDEX idx_events_search_vector ON events USING GIN (search_vector);
-        CREATE INDEX idx_events_session_id_id ON events (session_id, id);
-        CREATE FUNCTION update_search_vector() RETURNS TRIGGER AS $$
-        BEGIN
-          IF NEW.searchable_text IS NOT NULL AND NEW.searchable_text != '' THEN
-            NEW.search_vector := to_tsvector('simple', NEW.searchable_text);
-          ELSE
-            NEW.search_vector := NULL;
-          END IF;
-          RETURN NEW;
-        END;
-        $$ LANGUAGE plpgsql;
-        CREATE TRIGGER trg_events_search_vector
-          BEFORE INSERT OR UPDATE OF searchable_text ON events
-          FOR EACH ROW EXECUTE FUNCTION update_search_vector();
-      `);
-      const removedMigration = await sql`DELETE FROM schema_migrations
-        WHERE migration_id = ${EVENT_SEARCH_STORAGE_MIGRATION_ID}
-        RETURNING migration_id`;
-      expect(removedMigration).toHaveLength(1);
-
-      const removalSql = readFileSync(
-        join(REPOSITORY_ROOT, "packages/db-schema/sql/migrations", EVENT_SEARCH_STORAGE_MIGRATION_ID),
-        "utf8",
-      );
-      await sql.unsafe(removalSql);
-      await expectLegacyEventSearchStorageAbsent(sql);
-      await sql.unsafe(removalSql);
-      await expectLegacyEventSearchStorageAbsent(sql);
-
       expect((await sql`SELECT to_regclass('public.event_search_terms') AS relation`)[0]?.relation).toBeNull();
       const prefixIndex = await sql`SELECT pg_get_indexdef('public.event_search_dictionary_korean_prefix'::regclass) AS definition`;
       expect(prefixIndex[0]!.definition).toContain('INCLUDE (term_id)');
+      const [eventTypeIndex] = await sql`
+        SELECT i.indisvalid, i.indisready, i.indnkeyatts, i.indnatts,
+               pg_get_indexdef(i.indexrelid) AS definition
+        FROM pg_index i
+        WHERE i.indexrelid = 'public.idx_events_event_type_cover'::regclass
+      `;
+      expect(eventTypeIndex).toMatchObject({ indisvalid: true, indisready: true, indnkeyatts: 1, indnatts: 4 });
+      expect(eventTypeIndex!.definition).toContain("INCLUDE (session_id, id, created_at)");
 
-      await restorePreFolderSchema(sql);
-      await seedHistoricalFolder(sql);
-      await sql`DROP INDEX public.idx_events_event_type_cover`;
-      await sql`DROP TABLE schema_migrations`;
+      await seedLegacyV1Ledger(sql);
+      const ledgerRows = async () => [...await sql<MigrationLedgerRow[]>`
+        SELECT ordinal, migration_id, checksum, release_id, applied_at::text AS applied_at, applied_kind
+        FROM schema_migrations ORDER BY ordinal
+      `].map((row) => ({ ...row }));
+      const before = await ledgerRows();
+      expect(before).toHaveLength(185);
 
       const backupDirectory = join(cwd, "backup");
       mkdirSync(backupDirectory, { recursive: true });
@@ -196,7 +171,7 @@ describe.sequential("versioned migration runner", () => {
         HANIEL_MANIFEST_DIGEST: "a".repeat(64),
         HANIEL_PREVIOUS_HEAD: "1".repeat(40),
         HANIEL_QUIESCENCE_RECEIPT: receiptPath,
-        HANIEL_RELEASE_ID: "fresh-install-test",
+        HANIEL_RELEASE_ID: "baseline-rebase-test",
         HANIEL_REQUEST_ID: "migration-runner-test",
         HANIEL_TARGET_HEAD: "2".repeat(40),
       };
@@ -222,105 +197,51 @@ describe.sequential("versioned migration runner", () => {
         state: "migrating",
         quiescence_receipt: receipt,
       }), "utf8");
-      const preflight = runWithEnv(
-        RELEASE_EXECUTOR, REPOSITORY_ROOT, gatedEnvironment, "preflight",
-      );
-      expect(preflight.status).toBe(0);
-      const first = runWithEnv(RELEASE_EXECUTOR, REPOSITORY_ROOT, gatedEnvironment, "apply");
-      expect(first.status).toBe(0);
-      expectNoSecret(first);
+      const phase = (command: string) => {
+        const result = runWithEnv(RELEASE_EXECUTOR, REPOSITORY_ROOT, gatedEnvironment, command);
+        expect(result.status, result.stderr || result.stdout).toBe(0);
+        expectNoSecret(result);
+        return JSON.parse(result.stdout.trim().split("\n").at(-1)!) as Record<string, unknown>;
+      };
+      expect(phase("preflight")).toMatchObject({ pending_count: 1, pending_additive_only: false });
+      expect(phase("apply")).toMatchObject({ status: "applied" });
+      expect(phase("verify")).toMatchObject({ status: "verified" });
 
-      const rows = await sql`
-        SELECT
-          (SELECT COUNT(*)::int FROM schema_migrations) AS migration_count,
-          (SELECT COUNT(*)::int FROM schema_migrations
-            WHERE migration_id = '103_event_search_aggregate_postings.sql')
-            AS posting_aggregation_migration_count,
-          (SELECT COUNT(*)::int FROM schema_migrations
-            WHERE migration_id = '104_events_event_type_covering_index.sql')
-            AS event_type_index_migration_count,
-          (SELECT COUNT(*)::int FROM folder_operations WHERE id = 'operation-sentinel')
-            AS operation_count,
-          (SELECT COUNT(DISTINCT applied_kind)::int FROM schema_migrations)
-            AS applied_kind_count,
-          (SELECT MIN(applied_kind) FROM schema_migrations) AS applied_kind,
-          (SELECT applied_kind FROM schema_migrations
-            WHERE migration_id = '041_retire_task_tree.sql') AS migration_041_kind,
-          (SELECT applied_kind FROM schema_migrations
-            WHERE migration_id = '042_runbook_to_task.sql') AS migration_042_kind,
-          (SELECT applied_kind FROM schema_migrations
-            WHERE migration_id = '086_delivery_attempt_terminology.sql') AS migration_086_kind,
-          (SELECT applied_kind FROM schema_migrations
-            WHERE migration_id = '087_delivery_notification_lock_order.sql') AS migration_087_kind
-      `;
-      expect(rows[0]).toMatchObject({
-        migration_count: MANIFEST_MIGRATION_COUNT,
-        posting_aggregation_migration_count: 1,
-        event_type_index_migration_count: 1,
-        operation_count: 1,
-        applied_kind_count: 2,
+      const [baseline] = migrationManifest.migrations;
+      expect([...await sql`
+        SELECT ordinal, migration_id, checksum, release_id, applied_kind FROM schema_migrations
+      `].map((row) => ({ ...row }))).toEqual([{
+        ordinal: 1,
+        migration_id: "001_baseline.sql",
+        checksum: baseline!.sha256,
+        release_id: "baseline-rebase-test",
         applied_kind: "bootstrap",
-        migration_041_kind: "bootstrap",
-        migration_042_kind: "bootstrap",
-        migration_086_kind: "bootstrap",
-        migration_087_kind: "migration",
-      });
+      }]);
 
-      const eventTypeIndex = await sql`
-        SELECT i.indisvalid, i.indisready, i.indnkeyatts, i.indnatts,
-               pg_get_indexdef(i.indexrelid) AS definition
-        FROM pg_index i
-        WHERE i.indexrelid = 'public.idx_events_event_type_cover'::regclass
-      `;
-      expect(eventTypeIndex[0]).toMatchObject({
-        indisvalid: true,
-        indisready: true,
-        indnkeyatts: 1,
-        indnatts: 4,
-      });
-      expect(eventTypeIndex[0]!.definition).toContain(
-        "INCLUDE (session_id, id, created_at)",
-      );
+      const backups = readdirSync(backupDirectory)
+        .filter((name) => /^schema-migrations-v1-backup-.+\.tsv$/.test(name));
+      expect(backups).toHaveLength(1);
+      const backup = readFileSync(join(backupDirectory, backups[0]!), "utf8");
+      const lines = backup.trimEnd().split("\n");
+      expect(lines[0]).toBe("ordinal\tmigration_id\tchecksum\trelease_id\tapplied_at\tapplied_kind");
+      expect(lines).toHaveLength(186);
 
-      const repeated = runWithEnv(RELEASE_EXECUTOR, REPOSITORY_ROOT, gatedEnvironment, "apply");
-      expect(repeated.status).toBe(0);
-      const afterRetry = await sql`
-        SELECT COUNT(*)::int AS count FROM schema_migrations
-      `;
-      expect(afterRetry[0]!.count).toBe(MANIFEST_MIGRATION_COUNT);
+      await sql.begin(async (tx) => {
+        await tx`DELETE FROM schema_migrations`;
+        const restore = await tx`
+          COPY schema_migrations (ordinal, migration_id, checksum, release_id, applied_at, applied_kind)
+          FROM STDIN WITH (FORMAT text, HEADER true)
+        `.writable();
+        await pipeline(Readable.from([backup]), restore);
+      });
+      expect(await ledgerRows()).toEqual(before);
+      expect(computeLedgerDigest(await ledgerRows())).toBe(LEGACY_V1_LEDGER_DIGEST);
+      expect((await readMigrationPlan(sql)).rebase).toBe(true);
     } finally {
       await sql.end({ timeout: 5 });
     }
   }, DATABASE_TEST_TIMEOUT_MS);
 });
-
-async function seedHistoricalFolder(sql: ReturnType<typeof postgres>) {
-  await sql`
-    INSERT INTO folders (id, name, sort_order)
-    VALUES ('folder-sentinel', 'Sentinel', 0)
-  `;
-  await sql`
-    INSERT INTO board_items (
-      id, folder_id, container_kind, container_id, item_type, item_id
-    ) VALUES (
-      'task:sentinel', 'folder-sentinel', 'folder', 'folder-sentinel',
-      'task', 'task-sentinel'
-    )
-  `;
-  await sql`INSERT INTO pages (id, title) VALUES ('page-sentinel', 'Sentinel task')`;
-  await sql`
-    INSERT INTO tasks (id, board_item_id, title, task_page_id)
-    VALUES ('task-sentinel', 'task:sentinel', 'Sentinel task', 'page-sentinel')
-  `;
-  await sql`
-    INSERT INTO task_operations (
-      id, task_id, target_kind, target_id, operation_type, actor_kind
-    ) VALUES (
-      'operation-sentinel', 'task-sentinel', 'task', 'task-sentinel',
-      'create_task', 'system'
-    )
-  `;
-}
 
 function runWithEnv(
   script: string,

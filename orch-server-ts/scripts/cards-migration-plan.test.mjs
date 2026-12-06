@@ -1,21 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildMigrationPlan, loadMigrationManifest } from '../../packages/db-schema/scripts/migration-contract.mjs';
+import { LEGACY_V1_REFERENCE_SHA, buildMigrationPlan, loadMigrationManifest } from '../../packages/db-schema/scripts/migration-contract.mjs';
 const migrations=await loadMigrationManifest();
 const folder={sessions:'r',folders:'r',folderOperations:'r'};
-const before={...folder,checklistSections:'r',checklistItems:'r',cards:'r'}; // Existing unrelated uuid knowledge table is not the new shape.
-const after={...folder,cards:'r',cardReports:'r',cardQuestions:'r',cardsHaveFolderRequest:true,sessionsHaveCard:true};
-test('pre-card databases with no ledger bootstrap only through 108 and apply 109',()=>{
- const plan=buildMigrationPlan(migrations,[],before);
- assert.equal(plan.state,'pre_cards');assert.equal(plan.bootstrap.at(-1).id,'108_unify_folders.sql');
- assert.deepEqual(plan.pending.map(m=>m.id),['109_cards.sql']);
+const cards={...folder,cards:'r',cardReports:'r',cardQuestions:'r',cardsHaveFolderRequest:true,sessionsHaveCard:true};
+test('a cards schema without a ledger is sent to the pinned v1 release instead of being bootstrapped',()=>{
+ assert.throws(()=>buildMigrationPlan(migrations,[],cards),new RegExp(LEGACY_V1_REFERENCE_SHA));
 });
-test('fresh cards schema bootstraps through 109 without replaying destructive migration',()=>{
- const plan=buildMigrationPlan(migrations,[],after);
- assert.equal(plan.state,'current');assert.equal(plan.bootstrap.at(-1).id,'109_cards.sql');assert.deepEqual(plan.pending,[]);
+test('a cards schema on the baseline ledger has nothing pending',()=>{
+ const ledger=migrations.map((m,i)=>({migration_id:m.id,checksum:m.sha256,ordinal:i+1}));
+ const plan=buildMigrationPlan(migrations,ledger,cards);
+ assert.equal(plan.state,'current');assert.deepEqual(plan.bootstrap,[]);assert.deepEqual(plan.pending,[]);
 });
-test('ledger through 108 applies 109 and a partial cards shape is rejected',()=>{
- const ledger=migrations.slice(0,-1).map((m,i)=>({migration_id:m.id,checksum:m.sha256,ordinal:i+1}));
- assert.deepEqual(buildMigrationPlan(migrations,ledger,before).pending.map(m=>m.id),['109_cards.sql']);
- assert.throws(()=>buildMigrationPlan(migrations,[],{...after,cardReports:null}),/ambiguous/);
+test('pre-card and partial cards shapes are rejected',()=>{
+ assert.throws(()=>buildMigrationPlan(migrations,[],{...folder,cards:'r'}),/ambiguous/);
+ assert.throws(()=>buildMigrationPlan(migrations,[],{...cards,cardReports:null}),/ambiguous/);
 });

@@ -55,5 +55,7 @@ jobs:
           corepack pnpm install --frozen-lockfile --ignore-scripts --filter @soulstream/db-schema...
       - name: Install Python test dependencies
         run: python -m pip install -r packages/db-schema/tests/requirements.txt
+      - name: Fetch the pinned v1 schema baseline
+        run: git fetch --no-tags --depth=1 origin 93cf815748fdf6a62fec06a2b45430c354456dbe
       - name: Test schema and migrations
         run: python -m pytest packages/db-schema/tests -q

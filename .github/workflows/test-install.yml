@@ -878,17 +878,17 @@ jobs:
           }
           Write-Host "Removed the stand-in user logins."
 
-  # Installs the last main commit before 177_retire_daily_pages (b6aa1a3ab, parent of the commit that added it) with that
-  # commit's own installer, then runs this commit's installer over the same folder. That pending set holds a destructive
-  # migration, so the rerun has to back the database up and apply it under the installer authority.
+  # Installs the pinned v1 commit (the last one with the full migration history) with that commit's own installer, then
+  # runs this commit's installer over the same folder. The ledger rebase onto the baseline is non-additive, so the rerun
+  # has to back the database up and apply it under the installer authority.
   windows-upgrade-install:
     runs-on: windows-latest
     timeout-minutes: 90
 
     env:
       INSTALL_REF: ${{ github.event.pull_request.head.sha || github.sha }}
-      UPGRADE_BASE_SHA: b6aa1a3ab983094696aac5041a20b6b5094d32e1
-      UPGRADE_FIRST_PENDING: 177_retire_daily_pages.sql
+      UPGRADE_BASE_SHA: 93cf815748fdf6a62fec06a2b45430c354456dbe
+      UPGRADE_FIRST_PENDING: 001_baseline.sql
 
     steps:
       - name: Checkout
@@ -996,6 +996,9 @@ jobs:
           }
           $newest = & $psql -h 127.0.0.1 -p 5432 -U postgres -d soulstream -tA -c "SELECT migration_id FROM schema_migrations ORDER BY ordinal DESC LIMIT 1"
           if ("$newest".Trim() -ne $latest) { throw "The newest ledger entry is $newest, expected $latest." }
+          $total = & $psql -h 127.0.0.1 -p 5432 -U postgres -d soulstream -tA -c "SELECT count(*) FROM schema_migrations"
+          $expected = @(Get-ChildItem -LiteralPath .\packages\db-schema\sql\migrations -Filter "*.sql").Count
+          if ("$total".Trim() -ne "$expected") { throw "The ledger has $total rows, expected $expected." }
           $dumps = @(Get-ChildItem -LiteralPath (Join-Path $soul ".local\backups") -Filter "soulstream-*.pgdump" -File -ErrorAction SilentlyContinue)
           if ($dumps.Count -lt 1) { throw "No database backup in $soul\.local\backups." }
           Write-Host "Upgraded to $installed; ledger ends at $latest; backup: $($dumps[0].Name)"

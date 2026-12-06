@@ -1,19 +1,23 @@
 #!/usr/bin/env node
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import dotenv from "dotenv";
 import postgres from "postgres";
 
 import {
+  LEGACY_V1_LEDGER_DIGEST,
   MIGRATION_LOCK_ID,
   MIGRATION_LOCK_NAMESPACE,
   buildMigrationPlan,
   canonicalSchemaPath,
+  computeLedgerDigest,
   releaseServiceEnvironmentPath,
   loadMigrationManifest,
   readDatabaseUrl,
   readReleaseId,
+  validateLedger,
 } from "./migration-contract.mjs";
 import {
   assertDatabaseReleaseApplyGate,
@@ -28,6 +32,9 @@ const MODES = new Set([
   "fresh-install",
   "initialize",
 ]);
+const LEDGER_COLUMNS = [
+  "ordinal", "migration_id", "checksum", "release_id", "applied_at", "applied_kind",
+];
 
 export async function inspectSchemaShape(sql) {
   const [relations, columns] = await Promise.all([
@@ -39,23 +46,10 @@ export async function inspectSchemaShape(sql) {
           AND tgname = 'board_assert_session_ydoc_refs_removed_trigger' AND NOT tgisinternal)
           AS legacy_session_assertion,
         (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('folders')) AS folders,
-        (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('checklist_sections')) AS checklist_sections,
-        (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('checklist_items')) AS checklist_items,
         (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('folder_operations')) AS folder_operations,
         (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('cards')) AS cards,
         (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('card_reports')) AS card_reports,
-        (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('card_questions')) AS card_questions,
-        (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('tasks')) AS tasks,
-        (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('task_sections'))
-          AS task_sections,
-        (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('runbooks')) AS runbooks,
-        (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('runbook_items'))
-          AS runbook_items,
-        (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('task_items')) AS task_items,
-        (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('task_operations'))
-          AS task_operations,
-        (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('runbook_operations'))
-          AS runbook_operations
+        (SELECT relkind::text FROM pg_class WHERE oid = to_regclass('card_questions')) AS card_questions
     `,
     sql`
       SELECT table_name, column_name
@@ -65,50 +59,12 @@ export async function inspectSchemaShape(sql) {
           (table_name = 'cards' AND column_name IN ('folder_id', 'request'))
           OR (table_name = 'markdown_documents' AND column_name = 'folder_id')
           OR (table_name = 'sessions' AND column_name = 'card_id')
-          OR (table_name = 'task_items'
-            AND column_name IN ('parent_id', 'section_id'))
-          OR (table_name = 'session_deliveries'
-            AND column_name IN (
-              'lease_owner', 'lease_expires_at',
-              'attempt_token', 'attempt_expires_at'
-            ))
-          OR (table_name = 'session_delivery_notification_outbox'
-            AND column_name IN (
-              'lease_owner', 'lease_expires_at',
-              'attempt_token', 'attempt_expires_at'
-            ))
-          OR (table_name = 'session_delivery_attempts'
-            AND column_name IN ('lease_owner', 'attempt_token'))
         )
     `,
   ]);
-  const taskItemColumns = new Set(
-    columns
-      .filter((row) => row.table_name === "task_items")
-      .map((row) => row.column_name),
-  );
-  const deliveryColumns = new Set(
-    columns.map((row) => `${row.table_name}.${row.column_name}`),
-  );
-  const currentDeliveryAttemptColumns = [
-    "session_deliveries.attempt_token",
-    "session_deliveries.attempt_expires_at",
-    "session_delivery_notification_outbox.attempt_token",
-    "session_delivery_notification_outbox.attempt_expires_at",
-    "session_delivery_attempts.attempt_token",
-  ];
-  const legacyDeliveryLeaseColumns = [
-    "session_deliveries.lease_owner",
-    "session_deliveries.lease_expires_at",
-    "session_delivery_notification_outbox.lease_owner",
-    "session_delivery_notification_outbox.lease_expires_at",
-    "session_delivery_attempts.lease_owner",
-  ];
   return {
     sessions: relations[0]?.sessions ?? null,
     folders: relations[0]?.folders ?? null,
-    checklistSections: relations[0]?.checklist_sections ?? null,
-    checklistItems: relations[0]?.checklist_items ?? null,
     folderOperations: relations[0]?.folder_operations ?? null,
     cards: relations[0]?.cards ?? null,
     cardReports: relations[0]?.card_reports ?? null,
@@ -118,18 +74,6 @@ export async function inspectSchemaShape(sql) {
     markdownDocumentsHaveFolder: columns.some(row => row.table_name === 'markdown_documents' && row.column_name === 'folder_id'),
     markdownFolderIndex: relations[0]?.markdown_folder_index === true,
     legacySessionAssertion: relations[0]?.legacy_session_assertion === true,
-    tasks: relations[0]?.tasks ?? null,
-    taskSections: relations[0]?.task_sections ?? null,
-    runbooks: relations[0]?.runbooks ?? null,
-    runbookItems: relations[0]?.runbook_items ?? null,
-    taskItems: relations[0]?.task_items ?? null,
-    taskOperations: relations[0]?.task_operations ?? null,
-    runbookOperations: relations[0]?.runbook_operations ?? null,
-    taskItemsHasParent: taskItemColumns.has("parent_id"),
-    taskItemsHasSection: taskItemColumns.has("section_id"),
-    deliveryAttemptTerminologyCurrent:
-      currentDeliveryAttemptColumns.every((column) => deliveryColumns.has(column))
-      && legacyDeliveryLeaseColumns.every((column) => !deliveryColumns.has(column)),
   };
 }
 
@@ -196,7 +140,33 @@ function planReport(mode, plan) {
   };
 }
 
-async function applyPending(sql, migrations, releaseId, appliedKind, env, releaseGate) {
+async function rebaseLegacyLedger(sql, baseline, releaseId, env) {
+  const rows = await sql`
+    SELECT ordinal, migration_id, checksum, release_id, applied_at::text AS applied_at, applied_kind
+    FROM schema_migrations
+    ORDER BY ordinal
+  `;
+  if (computeLedgerDigest(rows) !== LEGACY_V1_LEDGER_DIGEST) {
+    throw new Error("JOURNAL_GATE_FAILED: pinned v1 migration ledger changed");
+  }
+  const backupDirectory = env.HANIEL_BACKUP_DIR?.trim();
+  if (backupDirectory) await writeLedgerBackup(backupDirectory, rows);
+  await sql`DELETE FROM schema_migrations`;
+  await recordMigration(sql, baseline, releaseId, "bootstrap");
+}
+
+async function writeLedgerBackup(directory, rows) {
+  const lines = [LEDGER_COLUMNS, ...rows.map((row) => LEDGER_COLUMNS.map((column) => row[column]))];
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  await mkdir(directory, { recursive: true });
+  await writeFile(
+    resolve(directory, `schema-migrations-v1-backup-${stamp}.tsv`),
+    lines.map((values) => `${values.join("\t")}\n`).join(""),
+    { flag: "wx", mode: 0o600, flush: true },
+  );
+}
+
+async function applyPending(sql, migrations, releaseId, env, releaseGate) {
   return await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(${MIGRATION_LOCK_NAMESPACE}, ${MIGRATION_LOCK_ID})`;
     let plan;
@@ -216,13 +186,17 @@ async function applyPending(sql, migrations, releaseId, appliedKind, env, releas
       throw new Error("normal migration cannot initialize an empty database; use fresh-install");
     }
     await ensureLedger(tx);
-    for (const migration of plan.bootstrap) {
-      await recordMigration(tx, migration, releaseId, "bootstrap");
+    let pending = plan.pending;
+    if (plan.rebase) {
+      // The baseline marker stands for the pinned v1 history, so it is recorded but never run.
+      await rebaseLegacyLedger(tx, pending[0], releaseId, env);
+      pending = pending.slice(1);
     }
-    for (const migration of plan.pending) {
+    for (const migration of pending) {
       await tx.unsafe(migration.sql);
-      await recordMigration(tx, migration, releaseId, appliedKind);
+      await recordMigration(tx, migration, releaseId, "migration");
     }
+    if (plan.rebase) validateLedger(migrations, await readMigrationLedger(tx));
     return plan;
   });
 }
@@ -312,10 +286,8 @@ export async function runMigrations(
       return planReport(mode, initial);
     }
     if (mode === "verify") {
-      if (initial.bootstrap.length > 0 || initial.pending.length > 0) {
-        throw new Error(
-          `migration ledger incomplete: bootstrap=${initial.bootstrap.length}, pending=${initial.pending.length}`,
-        );
+      if (initial.pending.length > 0) {
+        throw new Error(`migration ledger incomplete: pending=${initial.pending.length}`);
       }
       if (initial.state !== "current") {
         throw new Error(`migration ledger is complete but schema state is ${initial.state}`);
@@ -329,17 +301,10 @@ export async function runMigrations(
     if (mode === "fresh-install" || (mode === "initialize" && initial.state === "empty")) {
       await freshInstall(sql, migrations, releaseId, env, releaseGate);
     } else {
-      await applyPending(
-        sql,
-        migrations,
-        releaseId,
-        "migration",
-        env,
-        releaseGate,
-      );
+      await applyPending(sql, migrations, releaseId, env, releaseGate);
     }
     const finalPlan = await readMigrationPlan(sql, migrations);
-    if (finalPlan.bootstrap.length > 0 || finalPlan.pending.length > 0) {
+    if (finalPlan.pending.length > 0) {
       throw new Error("migration command returned with an incomplete ledger");
     }
     return planReport(mode, finalPlan);

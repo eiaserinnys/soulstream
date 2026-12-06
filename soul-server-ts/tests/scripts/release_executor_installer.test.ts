@@ -149,12 +149,11 @@ async function runCli(
   const argv = paths
     ? [command, "--manifest", paths[0], "--database-contract", paths[1]]
     : [command];
-  const code = await runDatabaseReleaseCli(async (cliCommand, { subphase, ...options }) => {
+  const code = await runDatabaseReleaseCli(async (cliCommand, options) => {
     authorities.push(options.authority);
     return await runDatabaseRelease(cliCommand, {
       platform: "linux",
       ...options,
-      subphase: subphase ?? undefined,
       ...injected,
     });
   }, {
