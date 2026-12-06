@@ -179,6 +179,7 @@ def timezone_case(page, ctx, mode):
     tab = open_tab(page, ctx, f"&timezone={mode}")
     section = timezone_section(tab)
     if mode == "failure":
+        tab.evaluate("el => el.closest('.config-detail').scrollTo({top: 0, behavior: 'instant'})")
         expect(section.get_by_role("alert")).to_be_visible()
         expect(section.get_by_role("button", name="다시 불러오기")).to_be_enabled()
     else:
