@@ -5,6 +5,8 @@ import type { CardDetail, CardQuestion, CardRow } from "@seosoyoung/soul-ui/card
 import { reviewCard } from "../client/v3/components-review-fixtures";
 import { installV3VisualQaRoutes } from "./v3-visual-fixtures";
 
+test.skip(!process.env.CARD2254_SHOTS, "card2254 캡처 실행에서만");
+
 const shots = process.env.CARD2254_SHOTS!;
 const title = "먼저 물은 질문의 긴 제목을 좁은 입력창에서도 확인할 수 있을까요";
 const at = "2026-01-01T00:00:00Z";
