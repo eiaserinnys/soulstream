@@ -1,12 +1,13 @@
 import type { RealtimeAckType } from "./realtime_ack.js";
-import type {
-  CommandHandlerMap,
-  SendFn,
+import {
+  runCommand,
+  type CommandHandlerMap,
+  type CommandLike,
+  type SendFn,
 } from "./command_family.js";
 import {
   RealtimeCommandError,
   RealtimeCommands,
-  type RealtimeCommandAck,
   type RealtimeCreateCallCommand,
   type RealtimeEventCommand,
   type RealtimeResolveToolApprovalCommand,
@@ -32,59 +33,21 @@ export class RealtimeCommandDispatchError extends Error {
 export function createRealtimeCommandFamily(
   deps: RealtimeCommandFamilyDeps,
 ): CommandHandlerMap {
-  return {
-    realtime_create_call: (cmd) =>
-      handleRealtimeCreateCall(deps, cmd as RealtimeCreateCallCommand),
-    realtime_event: (cmd) => handleRealtimeEvent(deps, cmd as RealtimeEventCommand),
+  const commands = deps.realtimeCommands;
+  const calls: Record<string, (cmd: CommandLike) => Promise<unknown>> = {
+    realtime_create_call: (cmd) => commands.createCall(cmd as RealtimeCreateCallCommand),
+    realtime_event: (cmd) => commands.relayEvent(cmd as RealtimeEventCommand),
     realtime_resolve_tool_approval: (cmd) =>
-      handleRealtimeResolveToolApproval(
-        deps,
-        cmd as RealtimeResolveToolApprovalCommand,
-      ),
+      commands.resolveToolApproval(cmd as RealtimeResolveToolApprovalCommand),
   };
-}
-
-async function handleRealtimeCreateCall(
-  deps: RealtimeCommandFamilyDeps,
-  cmd: RealtimeCreateCallCommand,
-): Promise<void> {
-  await sendRealtimeCommand(deps, () => deps.realtimeCommands.createCall(cmd));
-}
-
-async function handleRealtimeEvent(
-  deps: RealtimeCommandFamilyDeps,
-  cmd: RealtimeEventCommand,
-): Promise<void> {
-  await sendRealtimeCommand(deps, () => deps.realtimeCommands.relayEvent(cmd));
-}
-
-async function handleRealtimeResolveToolApproval(
-  deps: RealtimeCommandFamilyDeps,
-  cmd: RealtimeResolveToolApprovalCommand,
-): Promise<void> {
-  await sendRealtimeCommand(deps, () =>
-    deps.realtimeCommands.resolveToolApproval(cmd),
+  return Object.fromEntries(
+    Object.entries(calls).map(([type, call]) => [
+      type,
+      (cmd: CommandLike) =>
+        runCommand(deps.send, cmd, "ifPresent", () => call(cmd), (err) =>
+          err instanceof RealtimeCommandError
+            ? new RealtimeCommandDispatchError(err.ackType, err.requestId, err.agentSessionId, err.message)
+            : undefined),
+    ]),
   );
-}
-
-async function sendRealtimeCommand(
-  deps: RealtimeCommandFamilyDeps,
-  buildAck: () => Promise<RealtimeCommandAck | null>,
-): Promise<void> {
-  try {
-    const ack = await buildAck();
-    if (ack) {
-      await deps.send(ack);
-    }
-  } catch (err) {
-    if (err instanceof RealtimeCommandError) {
-      throw new RealtimeCommandDispatchError(
-        err.ackType,
-        err.requestId,
-        err.agentSessionId,
-        err.message,
-      );
-    }
-    throw err;
-  }
 }

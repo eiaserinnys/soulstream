@@ -1,5 +1,7 @@
 import {
-  CommandDispatchError,
+  dispatchErrorFrom,
+  runCommand,
+  type CommandHandler,
   type CommandHandlerMap,
   type SendFn,
 } from "./command_family.js";
@@ -15,14 +17,9 @@ interface NodeGitCommandFamilyDeps {
 }
 
 export function createNodeGitCommandFamily(deps: NodeGitCommandFamilyDeps): CommandHandlerMap {
-  const handle = async (cmd: unknown): Promise<void> => {
-    try {
-      await deps.send(await deps.nodeGitCommands.handle(cmd as NodeGitCommand));
-    } catch (err) {
-      if (err instanceof NodeGitCommandError) throw new CommandDispatchError(err.message);
-      throw err;
-    }
-  };
+  const convert = dispatchErrorFrom(NodeGitCommandError);
+  const handle: CommandHandler = (cmd) =>
+    runCommand(deps.send, cmd, "always", () => deps.nodeGitCommands.handle(cmd as NodeGitCommand), convert);
   return {
     node_git_status: handle,
     node_git_identity_set: handle,

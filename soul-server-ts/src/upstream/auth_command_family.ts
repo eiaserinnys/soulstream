@@ -1,5 +1,7 @@
 import {
-  CommandDispatchError,
+  dispatchErrorFrom,
+  runCommand,
+  type CommandHandler,
   type CommandHandlerMap,
   type SendFn,
 } from "./command_family.js";
@@ -26,74 +28,33 @@ interface AuthCommandFamilyDeps {
   providerUsageCommands: ProviderUsageCommands;
 }
 
+const CLAUDE_AUTH_TYPES = [
+  "claude_auth_status", "claude_auth_set_token", "claude_auth_delete_token", "claude_auth_get_usage",
+  "claude_auth_get_profile", "claude_auth_accounts_list", "claude_auth_account_update",
+  "claude_auth_account_delete", "claude_auth_login_start", "claude_auth_login_status",
+  "claude_auth_login_submit_code", "claude_auth_login_cancel",
+];
+const AGENT_LOGIN_TYPES = ["agent_login_start", "agent_login_status", "agent_login_submit_code", "agent_login_cancel"];
+
 export function createAuthCommandFamily(
   deps: AuthCommandFamilyDeps,
 ): CommandHandlerMap {
+  const claudeAuth: CommandHandler = (cmd) =>
+    runCommand(deps.send, cmd, "ifPresent",
+      () => deps.claudeAuthCommands.handle(cmd as ClaudeAuthCommand),
+      dispatchErrorFrom(ClaudeAuthCommandError, true));
+  const agentLogin: CommandHandler = (cmd) =>
+    runCommand(deps.send, cmd, "always",
+      () => deps.agentLoginCommands.handle(cmd as AgentLoginCommand),
+      dispatchErrorFrom(AgentLoginCommandError, true));
+  const providerUsage: CommandHandler = (cmd) =>
+    runCommand(deps.send, cmd, "always",
+      () => deps.providerUsageCommands.handle(cmd as ProviderUsageCommand),
+      dispatchErrorFrom(ProviderUsageCommandError));
   return {
-    claude_auth_status: (cmd) => handleClaudeAuth(deps, cmd as ClaudeAuthCommand),
-    claude_auth_set_token: (cmd) => handleClaudeAuth(deps, cmd as ClaudeAuthCommand),
-    claude_auth_delete_token: (cmd) =>
-      handleClaudeAuth(deps, cmd as ClaudeAuthCommand),
-    claude_auth_get_usage: (cmd) => handleClaudeAuth(deps, cmd as ClaudeAuthCommand),
-    claude_auth_get_profile: (cmd) => handleClaudeAuth(deps, cmd as ClaudeAuthCommand),
-    claude_auth_accounts_list: (cmd) => handleClaudeAuth(deps, cmd as ClaudeAuthCommand),
-    claude_auth_account_update: (cmd) => handleClaudeAuth(deps, cmd as ClaudeAuthCommand),
-    claude_auth_account_delete: (cmd) => handleClaudeAuth(deps, cmd as ClaudeAuthCommand),
-    claude_auth_login_start: (cmd) => handleClaudeAuth(deps, cmd as ClaudeAuthCommand),
-    claude_auth_login_status: (cmd) => handleClaudeAuth(deps, cmd as ClaudeAuthCommand),
-    claude_auth_login_submit_code: (cmd) => handleClaudeAuth(deps, cmd as ClaudeAuthCommand),
-    claude_auth_login_cancel: (cmd) => handleClaudeAuth(deps, cmd as ClaudeAuthCommand),
-    agent_login_start: (cmd) => handleAgentLogin(deps, cmd as AgentLoginCommand),
-    agent_login_status: (cmd) => handleAgentLogin(deps, cmd as AgentLoginCommand),
-    agent_login_submit_code: (cmd) => handleAgentLogin(deps, cmd as AgentLoginCommand),
-    agent_login_cancel: (cmd) => handleAgentLogin(deps, cmd as AgentLoginCommand),
-    claude_central_pool_sync: (cmd) => handleClaudeAuth(deps, cmd as ClaudeAuthCommand),
-    provider_usage_get: (cmd) =>
-      handleProviderUsage(deps, cmd as ProviderUsageCommand),
+    ...Object.fromEntries(CLAUDE_AUTH_TYPES.map((type) => [type, claudeAuth])),
+    ...Object.fromEntries(AGENT_LOGIN_TYPES.map((type) => [type, agentLogin])),
+    claude_central_pool_sync: claudeAuth,
+    provider_usage_get: providerUsage,
   };
-}
-
-async function handleClaudeAuth(
-  deps: AuthCommandFamilyDeps,
-  cmd: ClaudeAuthCommand,
-): Promise<void> {
-  try {
-    const response = await deps.claudeAuthCommands.handle(cmd);
-    if (response) {
-      await deps.send(response);
-    }
-  } catch (err) {
-    if (err instanceof ClaudeAuthCommandError) {
-      throw new CommandDispatchError(err.message, err.code);
-    }
-    throw err;
-  }
-}
-
-async function handleAgentLogin(
-  deps: AuthCommandFamilyDeps,
-  cmd: AgentLoginCommand,
-): Promise<void> {
-  try {
-    await deps.send(await deps.agentLoginCommands.handle(cmd));
-  } catch (err) {
-    if (err instanceof AgentLoginCommandError) {
-      throw new CommandDispatchError(err.message, err.code);
-    }
-    throw err;
-  }
-}
-
-async function handleProviderUsage(
-  deps: AuthCommandFamilyDeps,
-  cmd: ProviderUsageCommand,
-): Promise<void> {
-  try {
-    await deps.send(await deps.providerUsageCommands.handle(cmd));
-  } catch (err) {
-    if (err instanceof ProviderUsageCommandError) {
-      throw new CommandDispatchError(err.message);
-    }
-    throw err;
-  }
 }
