@@ -1,7 +1,6 @@
 import { toolResult } from "./typecheck-helpers.js";
 import { unusedClusterDependencies } from "../../../orch-server-ts/tests/mcp-cluster-unused-fixture.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -16,7 +15,8 @@ import { registerMcpHostRoutes } from "../../../orch-server-ts/src/mcp/mcp_host_
 import type { McpHostOptions } from "../../../orch-server-ts/src/mcp/types.js";
 import { createLiveDbSqlResolver } from "../../../orch-server-ts/src/runtime/live_db_sql.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "../../../orch-server-ts/tests/page/page_postgres_harness.js";
-import { withMcpRequestContext, type McpRequestContext } from "../../src/mcp/request_context.js";
+import type { McpRequestContext } from "../../src/mcp/request_context.js";
+import { callThroughMcpClient, createResultSerializer } from "../helpers/mcp_roundtrip_cases.js";
 import type { McpRuntime } from "../../src/mcp/runtime.js";
 import { registerFolderObjectTools } from "../../src/mcp/tools/folder_object_tools.js";
 
@@ -93,14 +93,7 @@ describe("folder object orchestrator MCP roundtrip", () => {
   }
 
   async function call(name: string, input: object, requestContext: McpRequestContext) {
-    const server = new McpServer({ name: "parity", version: "1" });
-    registerFolderObjectTools(server, runtime);
-    const client = new Client({ name: "parity-client", version: "1" });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    try {
-      await server.connect(serverTransport); await client.connect(clientTransport);
-      return toolResult(await withMcpRequestContext(requestContext, () => client.callTool({ name, arguments: input as Record<string, unknown> })));
-    } finally { await client.close(); await server.close(); }
+    return callThroughMcpClient(server => registerFolderObjectTools(server, runtime), requestContext, name, input as Record<string, unknown>);
   }
 
   async function callExternal(name: string, input: object) {
@@ -117,7 +110,7 @@ describe("folder object orchestrator MCP roundtrip", () => {
 
   async function roundtrip(name: string, input: object, requestContext: McpRequestContext = context) {
     await seed(); const next = await call(name, input, requestContext);
-    expect(serializeResult(name, next)).toMatchSnapshot();
+    expect(serialize(name, next)).toMatchSnapshot();
     return next;
   }
 
@@ -243,30 +236,7 @@ const randomIdPaths: Record<string, readonly string[]> = {
   set_folder_status: ["operation.id"],
 };
 
-function mask(tool: string, value: unknown, path: string[] = []): unknown {
-  if (randomIdPaths[tool]?.includes(path.join("."))) return "<random-id>";
-  if (Array.isArray(value)) return value.map((child, index) => mask(tool, child, [...path, String(index)]));
-  if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([key, child]) => [
-    key,
-    /_at$|At$/.test(key) && child !== null ? "<time>" : mask(tool, child, [...path, key]),
-  ]));
-}
-
-function serializeResult(tool: string, result: unknown): string {
-  const value = result as { content: { type: string; text?: string }[]; structuredContent?: unknown };
-  return JSON.stringify({
-    ...value,
-    content: value.content.map(item => {
-      if (item.type !== "text") return item;
-      let parsed: unknown;
-      try { parsed = JSON.parse(item.text!); } catch { return item; }
-      expect(item.text).toBe(JSON.stringify(parsed, null, 2));
-      return { ...item, text: JSON.stringify(mask(tool, parsed), null, 2) };
-    }),
-    ...(value.structuredContent === undefined ? {} : { structuredContent: mask(tool, value.structuredContent) }),
-  }, null, 2);
-}
+const { mask, serialize } = createResultSerializer(randomIdPaths);
 
 describe("folder result masking", () => {
   it("masks only the listed random ID and timestamp fields", () => {

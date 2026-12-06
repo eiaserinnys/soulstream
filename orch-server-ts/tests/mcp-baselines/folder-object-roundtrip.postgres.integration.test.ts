@@ -1,4 +1,3 @@
-import type { CallToolResult } from "@soulstream/mcp-contract";
 import { unusedClusterDependencies } from "../../../orch-server-ts/tests/mcp-cluster-unused-fixture.js";
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -10,7 +9,7 @@ import { SqlFolderProjectIdentityRepository } from "../../../orch-server-ts/src/
 import { registerMcpHostRoutes } from "../../../orch-server-ts/src/mcp/mcp_host_routes.js";
 import { createLiveDbSqlResolver } from "../../../orch-server-ts/src/runtime/live_db_sql.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "../../../orch-server-ts/tests/page/page_postgres_harness.js";
-type McpRequestContext = { callerSessionId?: string; principal?: { authority: string; source: string; displayName: string } };
+import { asExternal, createResultSerializer, normalizeToolResult, type CaseContext as McpRequestContext } from "../../../soul-server-ts/tests/helpers/mcp_roundtrip_cases.js";
 import { executeMcpTool } from "../../src/mcp/tool_executor.js";
 import type { McpHostOptions } from "../../src/mcp/types.js";
 
@@ -58,21 +57,17 @@ describe("folder object orchestrator MCP roundtrip", () => {
   }
 
   async function call(name: string, input: object, requestContext: McpRequestContext) {
-    const value: CallToolResult = await executeMcpTool(executionOptions, name as never, input as Record<string, unknown>, { principal: "external", callerSessionId: null, nodeId: "test-node" });
-    const { isError, content, structuredContent, ...rest } = value;
-    return { ...rest, content, ...(structuredContent === undefined ? {} : { structuredContent }), ...(isError === undefined ? {} : { isError }) };
+    return normalizeToolResult(await executeMcpTool(executionOptions, name as never, input as Record<string, unknown>, { principal: "external", callerSessionId: null, nodeId: "test-node" }));
   }
 
   async function roundtrip(name: string, input: object, requestContext: McpRequestContext = context) {
     await seed(); const next = await call(name, input, requestContext);
-    expect(serializeResult(name, next)).toMatchSnapshot();
+    expect(serialize(name, next)).toMatchSnapshot();
     return next;
   }
 
   it("preserves llm actor for external callers and ignores both session IDs", async () => {
-    const result = await roundtrip("create_folder", { name: "외부", idempotency_key: "external", caller_session_id: "argument-session" }, {
-      ...context, principal: { authority: "external", source: "llm", displayName: "External" },
-    });
+    const result = await roundtrip("create_folder", { name: "외부", idempotency_key: "external", caller_session_id: "argument-session" }, asExternal(context));
     expect(result.structuredContent).toMatchObject({ operation: { actorKind: "llm", actorSessionId: null } });
   });
 });
@@ -82,28 +77,4 @@ const randomIdPaths: Record<string, readonly string[]> = {
   // CardMutationCore.setFolderStatus: card_mutation_core.ts:160 creates opId with randomUUID().
   set_folder_status: ["operation.id"],
 };
-
-function mask(tool: string, value: unknown, path: string[] = []): unknown {
-  if (randomIdPaths[tool]?.includes(path.join("."))) return "<random-id>";
-  if (Array.isArray(value)) return value.map((child, index) => mask(tool, child, [...path, String(index)]));
-  if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([key, child]) => [
-    key,
-    /_at$|At$/.test(key) && child !== null ? "<time>" : mask(tool, child, [...path, key]),
-  ]));
-}
-
-function serializeResult(tool: string, result: unknown): string {
-  const value = result as { content: { type: string; text?: string }[]; structuredContent?: unknown };
-  return JSON.stringify({
-    ...value,
-    content: value.content.map(item => {
-      if (item.type !== "text") return item;
-      let parsed: unknown;
-      try { parsed = JSON.parse(item.text!); } catch { return item; }
-      expect(item.text).toBe(JSON.stringify(parsed, null, 2));
-      return { ...item, text: JSON.stringify(mask(tool, parsed), null, 2) };
-    }),
-    ...(value.structuredContent === undefined ? {} : { structuredContent: mask(tool, value.structuredContent) }),
-  }, null, 2);
-}
+const { serialize } = createResultSerializer(randomIdPaths);

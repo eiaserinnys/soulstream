@@ -1,4 +1,3 @@
-import type { CallToolResult } from "@soulstream/mcp-contract";
 import { randomUUID } from "node:crypto";
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -8,13 +7,12 @@ import { createLiveDbSqlResolver } from "../../../orch-server-ts/src/runtime/liv
 import { registerMcpHostRoutes } from "../../../orch-server-ts/src/mcp/mcp_host_routes.js";
 import { createLiveAtomHttpClient } from "../../../orch-server-ts/src/runtime/live_atom_route_provider.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "../../../orch-server-ts/tests/page/page_postgres_harness.js";
-type McpRequestContext = { callerSessionId?: string; principal?: { authority: string; source: string; displayName: string } };
+import { asExternal, createResultSerializer, normalizeToolResult, pageCreateArgs as create, type CaseContext as McpRequestContext } from "../../../soul-server-ts/tests/helpers/mcp_roundtrip_cases.js";
 import { executeMcpTool } from "../../src/mcp/tool_executor.js";
 import type { McpHostOptions } from "../../src/mcp/types.js";
 
 const internal: McpRequestContext = { callerSessionId: "agent-session" };
-const external: McpRequestContext = { ...internal, principal: { authority: "external", source: "llm", displayName: "External" } };
-const create = { id: "new-page", title: "새 페이지", idempotency_key: "new-key" };
+const external = asExternal(internal);
 type Case = [string, string, Record<string, unknown>, McpRequestContext?, boolean?, number?];
 const cases: Case[] = [["external read", "get_page", { page_id: "seed", caller_session_id: "spoofed" }, external],
 ["external write", "create_page", { ...create, caller_session_id: "spoofed" }, external],
@@ -76,9 +74,7 @@ describe("pages/live/skills MCP host roundtrip", () => {
     Object.assign(skillOptions, { nodeId, catalogsNodeId: randomUUID(), enabled: query !== "disabled", typesafeApiKey: query === "missing-key" ? "" : "typesafe" });
   }
   async function call(name: string, input: Record<string, unknown>, ctx: McpRequestContext) {
-    const value: CallToolResult = await executeMcpTool(executionOptions, name as never, input as Record<string, unknown>, { principal: "external", callerSessionId: null, nodeId: "test" });
-    const { isError, content, structuredContent, ...rest } = value;
-    return { ...rest, content, ...(structuredContent === undefined ? {} : { structuredContent }), ...(isError === undefined ? {} : { isError }) };
+    return normalizeToolResult(await executeMcpTool(executionOptions, name as never, input as Record<string, unknown>, { principal: "external", callerSessionId: null, nodeId: "test" }));
   }
   it.each(cases.filter(row => row.includes(external) && row[0] !== "batch delete external"))("preserves %s", async (_label, name, input, ctx = internal, error = false, repeats = 1) => {
     query = String(input.query ?? "");
@@ -99,17 +95,4 @@ const randomPaths: Record<string, string[]> = {
   "upsert_page_markdown:new": ["page.id", "operation.id", "operation.page_id", "blocks.0.id", "blocks.0.page_id"],
   upsert_page_markdown: ["operation.id", "blocks.0.id"],
 };
-function mask(tool: string, value: any, path = ""): any {
-  if (randomPaths[tool]?.includes(path)) return "<random>";
-  if (Array.isArray(value)) return value.map((v, i) => mask(tool, v, `${path}.${i}`));
-  if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, /_at$|At$/.test(key) && v !== null ? "<time>" : mask(tool, v, path ? `${path}.${key}` : key)]));
-}
-function serialize(tool: string, value: any) {
-  return JSON.stringify({ ...value, content: value.content.map((item: any) => {
-    if (item.type !== "text" || value.isError) return item;
-    let parsed; try { parsed = JSON.parse(item.text); } catch { return item; }
-    expect(item.text).toBe(JSON.stringify(parsed, null, 2));
-    return { ...item, text: JSON.stringify(mask(tool, parsed), null, 2) };
-  }), ...(value.structuredContent === undefined ? {} : { structuredContent: mask(tool, value.structuredContent) }) });
-}
+const { serialize } = createResultSerializer(randomPaths, { marker: "<random>", space: 0 });

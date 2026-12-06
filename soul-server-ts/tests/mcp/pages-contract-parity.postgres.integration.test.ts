@@ -1,7 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import Fastify, { type FastifyRequest } from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PageRepository } from "../../../orch-server-ts/src/page/page_repository.js";
@@ -11,6 +8,7 @@ import { registerMcpHostRoutes } from "../../../orch-server-ts/src/mcp/mcp_host_
 import { createLiveAtomHttpClient } from "../../../orch-server-ts/src/runtime/live_atom_route_provider.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "../../../orch-server-ts/tests/page/page_postgres_harness.js";
 import { withMcpRequestContext, type McpRequestContext } from "../../src/mcp/request_context.js";
+import { callThroughMcpClient, createResultSerializer, pageCreateArgs as create } from "../helpers/mcp_roundtrip_cases.js";
 import { createInventoryMcpServer } from "../../src/mcp/tool_access.js";
 import { skillTools as skillDefinitions } from "@soulstream/mcp-contract";
 import * as hostTransport from "../../src/control_plane/persistence_host_transport.js";
@@ -19,7 +17,6 @@ import * as pageTools from "../../src/mcp/tools/page.js";
 import * as skillTools from "../../src/mcp/tools/skills.js";
 
 const internal: McpRequestContext = { callerSessionId: "agent-session" };
-const create = { id: "new-page", title: "새 페이지", idempotency_key: "new-key" };
 const batch = { page_id: "seed", expected_version: 1, idempotency_key: "batch-key", operations: [{ op: "rename_page", title: "변경" }] };
 type Case = [string, string, Record<string, unknown>, McpRequestContext?, boolean?, number?];
 const cases: Case[] = [
@@ -120,16 +117,13 @@ describe("pages/live/skills MCP host roundtrip", () => {
     Object.assign(skillOptions, { nodeId, catalogsNodeId: randomUUID(), enabled: query !== "disabled", typesafeApiKey: query === "missing-key" ? "" : "typesafe" });
   }
   async function call(name: string, input: Record<string, unknown>, ctx: McpRequestContext) {
-    const server = new McpServer({ name: "parity", version: "1" });
-    const guarded = createInventoryMcpServer(server, runtime);
-    withMcpRequestContext(ctx, () => {
-      pageTools.registerPageTools(guarded, runtime);
-      skillTools.registerSkillsTools(guarded, runtime);
-    });
-    const client = new Client({ name: "parity-client", version: "1" });
-    const [ct, st] = InMemoryTransport.createLinkedPair();
-    try { await server.connect(st); await client.connect(ct); return await withMcpRequestContext(ctx, () => client.callTool({ name, arguments: input })); }
-    finally { await client.close(); await server.close(); }
+    return callThroughMcpClient(server => {
+      const guarded = createInventoryMcpServer(server, runtime);
+      withMcpRequestContext(ctx, () => {
+        pageTools.registerPageTools(guarded, runtime);
+        skillTools.registerSkillsTools(guarded, runtime);
+      });
+    }, ctx, name, input);
   }
   it.each(cases)("preserves %s", async (_label, name, input, ctx = internal, error = false, repeats = 1) => {
     query = String(input.query ?? "");
@@ -164,20 +158,7 @@ const randomPaths: Record<string, string[]> = {
   "upsert_page_markdown:new": ["page.id", "operation.id", "operation.page_id", "blocks.0.id", "blocks.0.page_id"],
   upsert_page_markdown: ["operation.id", "blocks.0.id"],
 };
-function mask(tool: string, value: any, path = ""): any {
-  if (randomPaths[tool]?.includes(path)) return "<random>";
-  if (Array.isArray(value)) return value.map((v, i) => mask(tool, v, `${path}.${i}`));
-  if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, /_at$|At$/.test(key) && v !== null ? "<time>" : mask(tool, v, path ? `${path}.${key}` : key)]));
-}
-function serialize(tool: string, value: any) {
-  return JSON.stringify({ ...value, content: value.content.map((item: any) => {
-    if (item.type !== "text" || value.isError) return item;
-    let parsed; try { parsed = JSON.parse(item.text); } catch { return item; }
-    expect(item.text).toBe(JSON.stringify(parsed, null, 2));
-    return { ...item, text: JSON.stringify(mask(tool, parsed), null, 2) };
-  }), ...(value.structuredContent === undefined ? {} : { structuredContent: mask(tool, value.structuredContent) }) });
-}
+const { mask, serialize } = createResultSerializer(randomPaths, { marker: "<random>", space: 0 });
 describe("page result masking", () => {
   it("masks specified operation ids and timestamps", () => {
     expect(mask("create_page", { operation: { id: "random" }, updated_at: "now", page: { id: "seed" } }))

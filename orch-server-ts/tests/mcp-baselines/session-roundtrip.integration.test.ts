@@ -1,19 +1,17 @@
-import type { CallToolResult } from "@soulstream/mcp-contract";
 import { executeMcpTool } from "../../src/mcp/tool_executor.js";
 import type { McpHostOptions } from "../../src/mcp/types.js";
-type McpRequestContext = { callerSessionId?: string; principal?: { authority: string; source: string; displayName: string } };
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { asExternal, normalizeToolResult, type CaseContext as McpRequestContext } from "../../../soul-server-ts/tests/helpers/mcp_roundtrip_cases.js";
 import { createSessionRoundtripFixture } from "../../../soul-server-ts/tests/mcp/session-roundtrip-fixture.js";
 
 const parent: McpRequestContext = { callerSessionId: "parent" };
-const external: McpRequestContext = { callerSessionId: "parent", principal: { authority: "external", source: "llm", displayName: "Dot" } };
+const external = asExternal(parent, "Dot");
 
 describe("session MCP roundtrip", () => {
   let h: Awaited<ReturnType<typeof createSessionRoundtripFixture>>;
   beforeAll(async () => { h = await createSessionRoundtripFixture(); });
   afterAll(async () => { await h?.app.close(); });
-  async function call(name: string, args: Record<string, unknown>, context = parent){ const value: CallToolResult = await executeMcpTool(h.options as unknown as McpHostOptions, name as never, args, { principal: "external", callerSessionId: null, nodeId: "local" }); const { content, structuredContent, isError, ...rest } = value; return { ...rest, content, ...(structuredContent === undefined ? {} : { structuredContent }), ...(isError === undefined ? {} : { isError }) }; }
+  async function call(name: string, args: Record<string, unknown>, context = parent){ return normalizeToolResult(await executeMcpTool(h.options as unknown as McpHostOptions, name as never, args, { principal: "external", callerSessionId: null, nodeId: "local" })); }
   async function roundtrip(name: string, args: Record<string, unknown>, context = parent, settings = {}) {
     h.reset(settings); const next = await call(name, args, context);
     expect(JSON.stringify(next)).toMatchSnapshot(name);

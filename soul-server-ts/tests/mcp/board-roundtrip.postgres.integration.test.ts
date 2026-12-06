@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createBoardRoundtripHarness } from "./board-roundtrip-harness.js";
 import type { McpRequestContext } from "../../src/mcp/request_context.js";
+import { createResultSerializer, customViewArgs as view, maskBoardEvents } from "../helpers/mcp_roundtrip_cases.js";
 
 const context: McpRequestContext = { callerSessionId: "header-session" };
-const view = { folder_id: "00000000-0000-4000-8000-000000000001", html: "<p>새 뷰</p>", idempotency_key: "create-view" };
 const patch = { custom_view_id: "cv-1", expected_revision: 1, html: "<p>after</p>", idempotency_key: "patch-view" };
 // Each existing handler's explicit errors and each required production branch is listed here.
 const cases: readonly [string, string, Record<string, unknown>, boolean?, McpRequestContext?][] = [
@@ -62,8 +62,8 @@ describe("folder-board-custom-view MCP roundtrip", () => {
   async function roundtrip(name: string, args: Record<string, unknown>, requestContext = context, fails = false) {
     await h.seed(); const next = await h.call(name, args, requestContext);
     expect(next.isError === true, name).toBe(fails);
-    expect(serializeResult(name, next)).toMatchSnapshot(name);
-    expect(JSON.stringify(maskEvents(name, h.events))).toMatchSnapshot(`${name} events`);
+    expect(serialize(name, next)).toMatchSnapshot(name);
+    expect(JSON.stringify(maskBoardEvents(mask, name, h.events))).toMatchSnapshot(`${name} events`);
     return next;
   }
   it.each(cases)("preserves %s", async (_label, name, args, fails = false, requestContext = context) => {
@@ -119,7 +119,7 @@ describe("folder-board-custom-view MCP roundtrip", () => {
     };
     const next = await run();
     next.forEach((result, index) => {
-      expect(serializeResult("create_custom_view", result)).toMatchSnapshot(`create_custom_view ${index}`);
+      expect(serialize("create_custom_view", result)).toMatchSnapshot(`create_custom_view ${index}`);
     });
   });
   it("preserves the 2000-item search scan boundary", async () => {
@@ -132,47 +132,14 @@ describe("folder-board-custom-view MCP roundtrip", () => {
       return h.call("search_folder_items", { folder_id: "00000000-0000-4000-8000-000000000001", query: "검색", limit: 80 }, context);
     };
     const next = await run();
-    expect(serializeResult("search_folder_items", next)).toMatchSnapshot("search_folder_items");
+    expect(serialize("search_folder_items", next)).toMatchSnapshot("search_folder_items");
     expect(next.structuredContent).toMatchObject({ truncated: true, scan_limit: 2000, scanned_items: 2000, page: { limit: 50 } });
   });
 });
 
 // Exact relative paths in parsed text/structuredContent/events; no blanket UUID masking.
-const randomIdPaths: Record<string, readonly string[]> = {
-  // The created document and compatibility item share a generated identifier.
-  create_markdown_document: ["document.id", "boardItem.id", "boardItem.itemId"],
-};
-export function mask(tool: string, value: unknown, path: string[] = []): unknown {
-  if (randomIdPaths[tool]?.includes(path.join("."))) return "<random-id>";
-  if (Array.isArray(value)) return value.map((child, index) => mask(tool, child, [...path, String(index)]));
-  if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([key, child]) => [key,
-    /_at$|At$/.test(key) && child !== null ? "<time>" : mask(tool, child, [...path, key]) ]));
-}
-// The generated document ID is also the single created board-delta key and its id/itemId.
-// Exact event path: [0].board_items_delta.<boardItem.id>.{id,itemId}; no other keys are masked.
-function maskEvents(tool: string, events: unknown[]): unknown {
-  if (tool !== "create_markdown_document") return mask(tool, events);
-  return events.map((event, index) => {
-    const record = event as { board_items_delta: Record<string, { id: string; itemId: string }> };
-    if (index !== 0) {
-      const later = event as { type: string; page_id?: string };
-      return mask(tool, later.type === "page_updated" ? { ...later, page_id: "<random-id>" } : later);
-    }
-    expect(Object.keys(record.board_items_delta)).toHaveLength(1);
-    const [item] = Object.values(record.board_items_delta);
-    return mask(tool, { ...record, board_items_delta: { "<random-board-id>": { ...item, id: "<random-id>", itemId: "<random-id>" } } });
-  });
-}
-function serializeResult(tool: string, result: unknown): string {
-  const value = result as { content: { type: string; text?: string }[]; structuredContent?: unknown; isError?: boolean };
-  return JSON.stringify({ ...value, content: value.content.map(item => {
-    if (item.type !== "text" || value.isError) return item;
-    let parsed: unknown; try { parsed = JSON.parse(item.text!); } catch { return item; }
-    expect(item.text).toBe(JSON.stringify(parsed, null, 2));
-    return { ...item, text: JSON.stringify(mask(tool, parsed), null, 2) };
-  }), ...(value.structuredContent === undefined ? {} : { structuredContent: mask(tool, value.structuredContent) }) }, null, 2);
-}
+// The created document and compatibility item share a generated identifier.
+const { mask, serialize } = createResultSerializer({ create_markdown_document: ["document.id", "boardItem.id", "boardItem.itemId"] });
 describe("board result masking", () => {
   it("masks only document generation fields and time", () => {
     const value = { document: { id: "generated", createdAt: "now" }, boardItem: { id: "markdown:generated", itemId: "generated" }, existingId: "keep" };
