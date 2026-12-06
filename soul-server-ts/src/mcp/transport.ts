@@ -39,6 +39,7 @@ import type { McpRuntime } from "./runtime.js";
 import { buildMcpServer } from "./server.js";
 import {
   SessionAgentIdCache,
+  alwaysLoadSoulstreamTools,
   disallowedSoulstreamTools,
   findSessionAgentProfile,
   logMissingSessionProfile,
@@ -389,11 +390,13 @@ async function toolAccess(
   const lookup = await findSessionAgentProfile(runtime, sessionId, profileLookup);
   if (lookup.status === "found") {
     const disallowedTools = disallowedSoulstreamTools(lookup.profile);
-    if (!policy && disallowedTools.size === 0) return undefined;
+    const alwaysLoadTools = alwaysLoadSoulstreamTools(lookup.profile);
+    if (!policy && disallowedTools.size === 0 && alwaysLoadTools.size === 0) return undefined;
     return {
       principal,
       ...(policy ? { policy } : {}),
       ...(disallowedTools.size > 0 ? { disallowedTools } : {}),
+      ...(alwaysLoadTools.size > 0 ? { alwaysLoadTools } : {}),
     };
   }
   if (lookup.status === "missing") {

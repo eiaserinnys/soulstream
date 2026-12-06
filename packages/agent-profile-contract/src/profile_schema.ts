@@ -240,6 +240,7 @@ export const AgentProfileSchema = z.object({
   max_turns: z.number().int().positive().optional(),
   allowed_tools: z.array(z.string()).optional(),
   disallowed_tools: z.array(z.string()).optional(),
+  always_load_tools: z.array(z.string()).optional(),
   claude_permission_mode: z.enum(CLAUDE_PERMISSION_MODES).optional(),
   /**
    * 문맥 주입 범위. 없거나 "full"이면 지금까지와 같다.
@@ -291,6 +292,7 @@ export const AgentProfileExecutionFields = {
   model: AgentProfileSchema.shape.model.unwrap().nullable().optional(),
   max_turns: AgentProfileSchema.shape.max_turns.unwrap().nullable().optional(),
   context_scope: AgentProfileSchema.shape.context_scope.unwrap().nullable().optional(),
+  always_load_tools: AgentProfileSchema.shape.always_load_tools.unwrap().nullable().optional(),
   dedicated_purpose: DedicatedPurposeSchema.nullable().optional(),
   claude_auto_memory_enabled: AgentProfileSchema.shape.claude_auto_memory_enabled.unwrap().nullable().optional(),
   requires_trusted_execution: AgentProfileSchema.shape.requires_trusted_execution.unwrap().nullable().optional(),
