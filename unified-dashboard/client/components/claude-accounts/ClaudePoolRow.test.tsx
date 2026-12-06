@@ -1016,17 +1016,81 @@ describe("ClaudePoolRow node target with central accounts", () => {
     },
   ], { available_count: 2, total_count: 3 });
 
-  it("draws only local accounts and counts ranks and enabled accounts from them", async () => {
+  const received = (id: string, email: string): ClaudeAccount => ({ ...account(id, 1, email), source: "central" });
+  const ACTION_LABELS = ["계정 사용", "재로그인", "계정 삭제", "우선순위 올리기", "우선순위 내리기"];
+  const hasControl = (row: Element): boolean =>
+    row.querySelector('[role="switch"], .c724-account-actions') !== null
+    || Array.from(row.querySelectorAll("button")).some((item) => ACTION_LABELS.some((label) => item.getAttribute("aria-label")?.startsWith(label)));
+
+  it("counts ranks and enabled accounts from local accounts only and keeps received rows without controls", async () => {
     const initial = nodeList();
     await mount(initial, vi.fn(async () => data(initial)) as unknown as typeof fetch);
-    expect(header().textContent).toContain("계정 2");
+    expect(header().textContent).toContain("계정 3");
 
     await expand();
-    expect(accountIds()).toEqual(["local-a", "local-b"]);
-    expect(host.textContent).not.toContain("central-a@example.test");
-    // 로컬 계정 둘만으로 순위 화살표를 그린다. 중앙 계정은 순위 계산에 들지 않는다.
+    expect(accountIds()).toEqual(["local-a", "local-b", "central-a"]);
+    // 로컬 계정 둘만으로 순위 화살표를 그린다. 받은 계정은 순위 계산에 들지 않는다.
     expect(button("우선순위 내리기", host.querySelector('[data-account-id="local-b"]')!).disabled).toBe(true);
-    expect(host.querySelectorAll(".c724-pool-account-item")).toHaveLength(2);
+    expect(hasControl(host.querySelector('[data-account-id="central-a"]')!)).toBe(false);
+  });
+
+  it("shows received central accounts under a 중앙 풀 label with usage bars and no controls when the node has no local account", async () => {
+    const initial = list([
+      received("c-1", "studio-alpha@example.test"),
+      received("c-2", "studio-bravo@example.test"),
+      received("c-3", "studio-charlie@example.test"),
+    ], { available_count: 3, total_count: 3 });
+    await mount(initial, vi.fn(async () => data(initial)) as unknown as typeof fetch);
+    await expand();
+
+    expect(host.querySelector(".c724-pool-group-label")?.textContent).toBe("중앙 풀");
+    expect(host.querySelectorAll(".c724-account-list")).toHaveLength(1);
+    for (const email of ["studio-alpha@example.test", "studio-bravo@example.test", "studio-charlie@example.test"]) {
+      expect(host.textContent).toContain(email);
+    }
+    expect(accountIds()).toEqual(["c-1", "c-2", "c-3"]);
+    for (const row of Array.from(host.querySelectorAll('[data-account-id]'))) {
+      expect(row.querySelector(".c724-quota-cell")).not.toBeNull();
+      expect(hasControl(row)).toBe(false);
+    }
+  });
+
+  it("keeps local row controls and gives received rows none when local and received accounts mix", async () => {
+    const initial = list([
+      account("local-a", 1),
+      received("c-1", "studio-alpha@example.test"),
+      received("c-2", "studio-bravo@example.test"),
+    ], { available_count: 3, total_count: 3 });
+    await mount(initial, vi.fn(async () => data(initial)) as unknown as typeof fetch);
+    await expand();
+
+    const localRow = host.querySelector('[data-account-id="local-a"]')!;
+    expect(localRow.querySelector('[role="switch"]')).not.toBeNull();
+    expect(button("재로그인", localRow)).toBeDefined();
+    expect(button("계정 삭제", localRow)).toBeDefined();
+    expect(host.querySelectorAll(".c724-account-list")).toHaveLength(2);
+    for (const id of ["c-1", "c-2"]) expect(hasControl(host.querySelector(`[data-account-id="${id}"]`)!)).toBe(false);
+  });
+
+  it("counts received central accounts in the collapsed header", async () => {
+    const initial = list([
+      received("c-1", "studio-alpha@example.test"),
+      received("c-2", "studio-bravo@example.test"),
+      received("c-3", "studio-charlie@example.test"),
+    ], { available_count: 3, total_count: 3 });
+    await mount(initial, vi.fn(async () => data(initial)) as unknown as typeof fetch);
+
+    expect(header().textContent).toContain("3/3 가용");
+    expect(header().textContent).toContain("계정 3");
+  });
+
+  it("draws no 중앙 풀 label when the node receives no central account", async () => {
+    const initial = list([account("local-a", 1), account("local-b", 2)]);
+    await mount(initial, vi.fn(async () => data(initial)) as unknown as typeof fetch);
+    await expand();
+
+    expect(host.querySelector(".c724-pool-group-label")).toBeNull();
+    expect(host.textContent).not.toContain("중앙 풀");
   });
 
   it("passes local-only priorities when moving a node account", async () => {
@@ -1047,7 +1111,7 @@ describe("ClaudePoolRow node target with central accounts", () => {
     });
     await mount(initial, requestMock as unknown as typeof fetch);
     await expand();
-    expect(accountIds()).toEqual(["local-b", "local-a"]);
+    expect(accountIds()).toEqual(["local-b", "local-a", "central-a"]);
 
     await act(async () => button("우선순위 내리기", host.querySelector('[data-account-id="local-b"]')!).click());
     await settle();

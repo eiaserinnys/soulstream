@@ -383,6 +383,7 @@ export const CENTRAL_REVIEW_SCENES = [
   "login-failed",
   "loading",
   "failure",
+  "received-mixed",
   "receive-off",
   "receive-pending",
   "receive-failure",
@@ -467,8 +468,8 @@ function centralAccountList(): ClaudeAccountList {
   };
 }
 
-function centralNodeAccounts(scene: CentralReviewScene): ClaudeAccountList {
-  const localAccounts: ClaudeAccount[] = scene === "receive-off" || scene === "receive-pending" || scene === "receive-failure" || scene === "receive-settings-error"
+function centralNodeAccounts(scene: CentralReviewScene, receive: boolean = scene !== "receive-off"): ClaudeAccountList {
+  const localAccounts: ClaudeAccount[] = scene === "received-mixed" || scene === "receive-off" || scene === "receive-pending" || scene === "receive-failure" || scene === "receive-settings-error"
     ? [
       {
         id: "local-4f1e2d3c",
@@ -502,7 +503,7 @@ function centralNodeAccounts(scene: CentralReviewScene): ClaudeAccountList {
       },
     ]
     : [];
-  const centralAccounts = scene === "empty"
+  const centralAccounts = scene === "empty" || !receive
     ? []
     : centralAccountList().accounts.map((account) => ({ ...account, source: "central" as const }));
   const total = localAccounts.length + centralAccounts.length;
@@ -590,7 +591,7 @@ export function createCentralReviewRequest(scene: CentralReviewScene): typeof fe
       };
       // 설정을 받은 노드는 그 자리에서 계정 목록이 달라진다.
       const receive = settings.effective.find((entry) => entry.node_id === CENTRAL_NODE_ID)?.receive ?? true;
-      nodeList = receive ? centralNodeAccounts("accounts") : centralNodeAccounts("receive-off");
+      nodeList = centralNodeAccounts(scene, receive);
       return jsonData(settings);
     }
     if (path === "/api/claude-auth/central/logins" && method === "POST") {

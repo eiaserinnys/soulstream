@@ -6,11 +6,15 @@ import type { ClaudeAccount, ClaudeAccountUsageWindow } from "../../../../packag
 import { mostUsedScopedWindow, scopedWindowLabel, scopedWindowsOf } from "../../../../packages/wire-schema/src/claude_account_usage";
 import { accountClockLabel, ProviderQuotaGrid, type QuotaWindow } from "./ProviderQuotaGrid";
 
-type Props = {
+type SharedProps = {
   account: ClaudeAccount;
+  nowMs: number;
+};
+
+type EditableProps = SharedProps & {
+  readOnly?: false;
   index: number;
   enabledCount: number;
-  nowMs: number;
   busy: boolean;
   confirmingDelete: boolean;
   highlighted: boolean;
@@ -23,6 +27,11 @@ type Props = {
   onCancelDelete: () => void;
   onDelete: () => void;
 };
+
+/** 노드가 받은 중앙 계정. 조작은 노드 탭의 중앙 풀 카드에서만 하므로 조작 묶음과 순위를 그리지 않는다. */
+type ReadOnlyProps = SharedProps & { readOnly: true };
+
+type Props = EditableProps | ReadOnlyProps;
 
 function windowSlot(
   kind: QuotaWindow["kind"],
@@ -64,22 +73,9 @@ function accountStatus(account: ClaudeAccount, nowMs: number, t: ReturnType<type
   return null;
 }
 
-export function ClaudeAccountRow({
-  account,
-  index,
-  enabledCount,
-  nowMs,
-  busy,
-  confirmingDelete,
-  highlighted,
-  central = false,
-  onEnabledChange,
-  onMove,
-  onRelogin,
-  onRequestDelete,
-  onCancelDelete,
-  onDelete,
-}: Props) {
+export function ClaudeAccountRow(props: Props) {
+  const { account, nowMs } = props;
+  const controls = props.readOnly ? null : props;
   const { t, i18n } = useTranslation();
   const deleteButton = useRef<HTMLButtonElement>(null);
   const locale = i18n.resolvedLanguage;
@@ -87,7 +83,7 @@ export function ClaudeAccountRow({
   const rowState = account.auth_state === "needs_relogin" ? "needs_relogin" : account.blocked ? "blocked" : "normal";
   const hasUsage = account.usage.five_hour !== null || account.usage.seven_day !== null || scopedWindowsOf(account.usage).length > 0;
   const observed = account.observed_at ? accountClockLabel(account.observed_at, locale) : null;
-  const showPriority = enabledCount > 1 && account.enabled;
+  const showPriority = controls !== null && controls.enabledCount > 1 && account.enabled;
   const scoped = mostUsedScopedWindow(account.usage);
   const scopedSlot = windowSlot("scoped", scoped);
   const slots = [
@@ -101,37 +97,38 @@ export function ClaudeAccountRow({
     data-account-id={account.id}
     data-disabled={!account.enabled}
     data-state={rowState}
-    data-highlighted={highlighted || undefined}
+    data-highlighted={controls?.highlighted || undefined}
+    data-read-only={props.readOnly || undefined}
   >
     <div className="c724-account-top">
       <div className="c724-account-identity">
         <span className="c724-status-dot" style={{ backgroundColor: statusColor(account) }} />
         <span className="c724-account-email" data-selectable="true" title={account.email} data-v3-selectable-content="true">{account.email}</span>
         {account.plan ? <span className="c724-badge c724-badge-neutral">{account.plan}</span> : null}
-        {showPriority ? <span className="c724-badge c724-badge-accent">{t("accounts.claude.priority", { number: index + 1 })}</span> : null}
+        {controls && showPriority ? <span className="c724-badge c724-badge-accent">{t("accounts.claude.priority", { number: controls.index + 1 })}</span> : null}
         {status ? <span className={`c724-badge ${account.auth_state === "needs_relogin" ? "c724-badge-danger" : account.blocked ? "c724-badge-warn" : "c724-badge-neutral"}`}>{status}</span> : null}
         {account.active_sessions > 0 ? <span className="c724-meta-inline" data-v3-selectable-content="true">{t("accounts.claude.sessions", { number: account.active_sessions })}</span> : null}
       </div>
 
-      <div className="c724-account-actions">
+      {controls ? <div className="c724-account-actions">
         <span className="c724-switch-wrap">
-          <Switch checked={account.enabled} disabled={busy} aria-label={t("accounts.claude.enableAccount", { value: account.email })} onCheckedChange={onEnabledChange} />
+          <Switch checked={account.enabled} disabled={controls.busy} aria-label={t("accounts.claude.enableAccount", { value: account.email })} onCheckedChange={controls.onEnabledChange} />
         </span>
         {showPriority ? <>
-          <DashboardIconCap size="small" label={t("accounts.claude.moveUp")} disabled={busy || index === 0} onClick={() => onMove(-1)}>
+          <DashboardIconCap size="small" label={t("accounts.claude.moveUp")} disabled={controls.busy || controls.index === 0} onClick={() => controls.onMove(-1)}>
             <ArrowUp className="size-4" aria-hidden="true" />
           </DashboardIconCap>
-          <DashboardIconCap size="small" label={t("accounts.claude.moveDown")} disabled={busy || index >= enabledCount - 1} onClick={() => onMove(1)}>
+          <DashboardIconCap size="small" label={t("accounts.claude.moveDown")} disabled={controls.busy || controls.index >= controls.enabledCount - 1} onClick={() => controls.onMove(1)}>
             <ArrowDown className="size-4" aria-hidden="true" />
           </DashboardIconCap>
         </> : null}
-        <DashboardIconCap size="small" label={account.auth_state === "logging_in" ? t("accounts.claude.restartLogin") : t("accounts.common.relogin")} disabled={busy} onClick={onRelogin}>
+        <DashboardIconCap size="small" label={account.auth_state === "logging_in" ? t("accounts.claude.restartLogin") : t("accounts.common.relogin")} disabled={controls.busy} onClick={controls.onRelogin}>
           <RotateCcw className="size-4" aria-hidden="true" />
         </DashboardIconCap>
-        <DashboardIconCap ref={deleteButton} size="small" label={t("accounts.claude.deleteAccount")} disabled={busy} onClick={onRequestDelete}>
+        <DashboardIconCap ref={deleteButton} size="small" label={t("accounts.claude.deleteAccount")} disabled={controls.busy} onClick={controls.onRequestDelete}>
           <Trash2 className="size-4" aria-hidden="true" />
         </DashboardIconCap>
-      </div>
+      </div> : null}
     </div>
 
     {hasUsage ? <ProviderQuotaGrid slots={slots} label={t("accounts.quota.usage", { value: account.email })} /> : <div className="c724-idle-row">
@@ -139,11 +136,11 @@ export function ClaudeAccountRow({
       <span className="c724-meta-inline" data-v3-selectable-content="true">{observed ? t(account.auth_state === "idle" ? "accounts.claude.observed" : "accounts.claude.updated", { time: observed }) : ""}</span>
     </div>}
 
-    {confirmingDelete ? <div className="c724-confirm-bar" data-testid={`delete-confirm-${account.id}`}>
-      <span className="c724-confirm-text">{central ? t("accounts.claude.deleteCentralConfirm") : t("accounts.claude.deleteNodeConfirm")}</span>
+    {controls?.confirmingDelete ? <div className="c724-confirm-bar" data-testid={`delete-confirm-${account.id}`}>
+      <span className="c724-confirm-text">{controls.central ? t("accounts.claude.deleteCentralConfirm") : t("accounts.claude.deleteNodeConfirm")}</span>
       <div className="c724-confirm-actions">
-        <Button variant="outline" size="sm" disabled={busy} onClick={() => { onCancelDelete(); deleteButton.current?.focus(); }}>{t("accounts.common.cancel")}</Button>
-        <Button variant="destructive" size="sm" disabled={busy} onClick={onDelete}>{busy ? t("accounts.common.deleting") : t("accounts.common.delete")}</Button>
+        <Button variant="outline" size="sm" disabled={controls.busy} onClick={() => { controls.onCancelDelete(); deleteButton.current?.focus(); }}>{t("accounts.common.cancel")}</Button>
+        <Button variant="destructive" size="sm" disabled={controls.busy} onClick={controls.onDelete}>{controls.busy ? t("accounts.common.deleting") : t("accounts.common.delete")}</Button>
       </div>
     </div> : null}
   </div>;
