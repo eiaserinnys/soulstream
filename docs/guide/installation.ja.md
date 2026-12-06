@@ -47,7 +47,7 @@ Soulstreamダッシュボードとatomは、同じ管理者パスワードを使
 - Soulstreamのダッシュボード、オーケストレーター、ワーカー。
 - 指示とスキルを保存する知識ツリーatom（`/home/soulstream/atom`、ループバックポート`4200`）、専用のPostgreSQLデータベース、APIキー。
 - atomの初期指示とスキル。
-- 選択したバックエンドごとの既定のエージェント（`claude-default`、`codex-default`、`antigravity-default`）。ダッシュボードの設定で編集できる中央エージェントプロファイルとして作成します。再実行しても既存のプロファイルは変更せず。古いローカルプロファイルファイルの有無にかかわらず中央プロファイルを作成します。
+- 選択したバックエンドごとの既定のエージェント（`claude-default`、`codex-default`、`antigravity-default`）。ダッシュボードの設定で編集できる中央エージェントプロファイルとして作成します。再実行しても既存のプロファイルは変更せず、古いローカルプロファイルファイルの有無にかかわらず中央プロファイルを作成します。
 - インストール時に有効化して起動する3つのsystemdサービス（`soulstream-atom.service`、`soulstream-orch.service`、`soulstream-worker.service`）。
 
 インストーラーは必要なパッケージをインストールし、`soulstream`ユーザーを作成します。Node.js、選択したCLI、PostgreSQLを準備し、Soulstreamとatomをクローンします。atomをビルドして起動した後、APIキーを発行して初期指示を読み込みます。次にSoulstreamを設定してビルドし、スキーマを初期化してsystemdで起動します。ローカルのワークスペースフォルダーを作成し、サービスの接続と認証を確認します。ログは`/var/log/soulstream-install.log`にあります。

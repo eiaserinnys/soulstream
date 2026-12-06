@@ -47,7 +47,7 @@ Soulstream 대시보드와 atom은 관리자 비밀번호를 함께 씁니다.
 - Soulstream 대시보드, 오케스트레이터, 워커.
 - 지침과 스킬을 저장하는 지식 트리 atom (`/home/soulstream/atom`, 루프백 포트 `4200`)과 전용 PostgreSQL 데이터베이스, API 키.
 - atom의 기본 지침과 스킬.
-- 선택한 백엔드별 기본 에이전트 (`claude-default`, `codex-default`, `antigravity-default`). 대시보드 설정에서 고칠 수 있는 중앙 에이전트 프로필로 만듭니다. 다시 실행해도 이미 있는 프로필은 그대로 두며 오래된 로컬 프로필 파일 유무와 관계없이 중앙 프로필을 만듭니다.
+- 선택한 백엔드별 기본 에이전트 (`claude-default`, `codex-default`, `antigravity-default`). 대시보드 설정에서 고칠 수 있는 중앙 에이전트 프로필로 만듭니다. 다시 실행해도 이미 있는 프로필은 그대로 두고, 오래된 로컬 프로필 파일이 있든 없든 없는 프로필만 중앙에 만듭니다.
 - 설치 시 활성화하고 시작하는 systemd 서비스 세 개 (`soulstream-atom.service`, `soulstream-orch.service`, `soulstream-worker.service`).
 
 설치기는 필요한 패키지를 설치하고 `soulstream` 사용자를 만듭니다. Node.js와 선택한 CLI, PostgreSQL을 준비하고 Soulstream과 atom 저장소를 복제합니다. atom을 빌드하고 시작한 뒤 API 키를 발급하고 기본 지침을 불러옵니다. 이어서 Soulstream을 설정하고 빌드해 스키마를 초기화하고 systemd로 시작합니다. 로컬 작업 폴더를 만들고 서비스 연결과 인증을 확인합니다. 로그는 `/var/log/soulstream-install.log`에 있습니다.
