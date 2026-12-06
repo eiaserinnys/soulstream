@@ -74,7 +74,7 @@ async function openFolder(page: Page, name: string) {
 test.describe("folder chat", () => {
   test.use({ locale: "en-US", serviceWorkers: "block" });
   const captureRoot = path.resolve(process.env.FOLDER_CHAT_CAPTURE_OUTPUT ?? "e2e/test-results/folder-chat");
-  const folderButtonLabel = "Start a chat for this folder";
+  const folderButtonLabel = "New session";
   const message = "Summarize the open questions for this folder.";
 
   async function setup(page: Page, width: number, theme: "light" | "dark") {
@@ -83,6 +83,8 @@ test.describe("folder chat", () => {
     await page.addInitScript(value => {
       localStorage.setItem("soul-dashboard-theme", value);
       localStorage.setItem("ls.webglGlass", "0");
+      localStorage.setItem("soulstream-v3-session-panel-width", "300");
+      localStorage.setItem("soul-ui.dashboard.leftSidebarWidth", "220");
     }, theme);
     const creates: Record<string, unknown>[] = [];
     await installV3VisualQaRoutes(page, {
@@ -103,7 +105,7 @@ test.describe("folder chat", () => {
     if (await summary.getAttribute("aria-expanded") === "false") await summary.click();
   }
 
-  for (const [width, theme] of [[1440, "dark"], [390, "light"], [360, "dark"]] as const) {
+  for (const [width, theme] of [[1440, "dark"], [1180, "light"], [1024, "dark"], [390, "light"], [360, "dark"]] as const) {
     test(`folder action layout at ${width}px`, async ({ page }) => {
       await setup(page, width, theme);
       await page.goto(baseUrl + "/?folder=rb-alpha");
@@ -119,47 +121,58 @@ test.describe("folder chat", () => {
       const layout = await header.evaluate(element => {
         const title = element.querySelector<HTMLButtonElement>(".v3-task-title-button")!;
         const buttons = Array.from(element.querySelectorAll<HTMLButtonElement>(".v3-folder-header-actions > button"));
-        const label = [...buttons[0].querySelectorAll("span:not(:has(span))")].find(span => span.getClientRects().length)!;
-        const range = document.createRange();
-        range.selectNodeContents(label);
+        const icon = buttons[0].querySelector("svg")!;
+        const iconBounds = icon.getBoundingClientRect();
         const bounds = element.getBoundingClientRect();
+        const titleStyle = getComputedStyle(title);
         return {
           viewport: document.documentElement.scrollWidth,
           title: {
             width: title.clientWidth, textWidth: title.scrollWidth,
             height: title.clientHeight, textHeight: title.scrollHeight,
-            overflow: getComputedStyle(title).textOverflow,
+            overflow: titleStyle.textOverflow, lineHeight: parseFloat(titleStyle.lineHeight),
+            clamp: titleStyle.webkitLineClamp, whiteSpace: titleStyle.whiteSpace,
           },
-          label: { lines: range.getClientRects().length, right: range.getBoundingClientRect().right },
-          header: { left: bounds.left, right: bounds.right },
+          icon: { left: iconBounds.left, right: iconBounds.right, classes: icon.getAttribute("class") },
+          header: { left: bounds.left, right: bounds.right, width: bounds.width, gap: getComputedStyle(element).columnGap },
           buttons: buttons.map(button => {
             const rect = button.getBoundingClientRect();
-            return { left: rect.left, right: rect.right, y: rect.y, height: rect.height,
+            return { left: rect.left, right: rect.right, y: rect.y, width: rect.width, height: rect.height,
               radius: getComputedStyle(button).borderRadius };
           }),
         };
       });
       expect(layout.viewport).toBe(width);
-      expect(layout.label.lines).toBe(1);
-      expect(layout.label.right).toBeLessThan(layout.buttons[0].right);
+      expect(layout.icon.classes).toContain("lucide-message-square-plus");
+      expect(layout.icon.left).toBeGreaterThan(layout.buttons[0].left);
+      expect(layout.icon.right).toBeLessThan(layout.buttons[0].right);
+      expect(layout.header.gap).toBe("12px");
       expect(layout.buttons[0].left).toBeGreaterThan(layout.header.left);
       expect(layout.buttons.at(-1)!.right).toBeLessThanOrEqual(layout.header.right);
       for (const buttonBox of layout.buttons) {
+        expect(buttonBox.width).toBe(44);
+        expect(buttonBox.height).toBe(44);
         expect(buttonBox.height).toBe(layout.buttons[0].height);
         expect(buttonBox.radius).toBe(layout.buttons[0].radius);
+        expect(parseFloat(buttonBox.radius)).toBeGreaterThanOrEqual(22);
         expect(Math.abs(buttonBox.y - layout.buttons[0].y)).toBeLessThanOrEqual(1);
       }
-      if (width === 1440) {
+      for (let index = 1; index < layout.buttons.length; index++) {
+        expect(layout.buttons[index].left).toBeGreaterThanOrEqual(layout.buttons[index - 1].right);
+      }
+      if (layout.header.width >= 640) {
         expect.soft(layout.title.textWidth, "desktop folder title fits horizontally").toBeLessThanOrEqual(layout.title.width);
         expect.soft(layout.title.textHeight, "desktop folder title fits vertically").toBeLessThanOrEqual(layout.title.height);
         const status = header.locator(".v3-status-chip").getByText("Open", { exact: true });
         await expect.soft(status).toHaveCSS("clip-path", "none", { timeout: 1000 });
       } else {
         expect(layout.title.width).toBeGreaterThan(24);
-        expect(layout.title.textWidth).toBeGreaterThan(layout.title.width);
+        expect(layout.title.height).toBeLessThanOrEqual(layout.title.lineHeight * 2 + 1);
+        expect(layout.title.clamp).toBe("2");
+        expect(layout.title.whiteSpace).toBe("normal");
         expect(layout.title.overflow).toBe("ellipsis");
       }
-      await expect(button).toHaveText("Start a chat", { useInnerText: true, timeout: 1000 });
+      await expect(button.locator("svg.lucide-message-square-plus")).toBeVisible();
       if (width === 1440) {
         const sessions = page.locator('[data-task-section="sessions"] .v3-detail-section-head');
         await sessions.scrollIntoViewIfNeeded();
@@ -173,7 +186,8 @@ test.describe("folder chat", () => {
         await page.mouse.down();
         await page.mouse.move(x + 220, y, { steps: 8 });
         await page.mouse.up();
-        await expect(button).toHaveText(folderButtonLabel, { useInnerText: true });
+        await expect(button).toHaveAccessibleName(folderButtonLabel);
+        await expect(button.locator("svg.lucide-message-square-plus")).toBeVisible();
         await capture(page, "folder-1440-wide-column");
       }
     });
@@ -283,6 +297,7 @@ test.describe("folder chat", () => {
     await setup(page, 1440, "dark");
     await page.goto(baseUrl + "/components");
     const header = page.getByTestId("components-panel-headers").locator(".v3-folder-panel-header");
+    await expect(header).toBeAttached({ timeout: 30_000 });
     const button = header.getByRole("button", { name: folderButtonLabel });
     await expect(button).toBeVisible();
     await expect(header.locator(".v3-folder-header-actions > button").first()).toHaveAccessibleName(folderButtonLabel);
