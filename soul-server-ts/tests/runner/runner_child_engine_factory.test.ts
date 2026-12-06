@@ -344,7 +344,7 @@ describe("createRunnerChildEngine Claude account service bridge", () => {
     }
   });
 
-  it("keeps legacy runner Query, compact, spawn, SQLite, and host protocol wiring when the pool flag is absent", async () => {
+  it("runs a persistent Claude registry without pool or detached host wiring when both flags are off", async () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "runner-child-legacy-claude-"));
     directories.push(stateDirectory);
     const databasePath = join(stateDirectory, "runner.sqlite");
@@ -390,7 +390,7 @@ describe("createRunnerChildEngine Claude account service bridge", () => {
     const internals = engine as unknown as {
       claudeAccountPoolEnabled: boolean;
       trackChildExit: boolean;
-      persistentSessionRegistry?: unknown;
+      persistentSessionRegistry?: { acquire(sessionId: string): unknown };
       claudeAccountTurnPort?: unknown;
       claudeAccountTurnState?: unknown;
     };
@@ -398,7 +398,13 @@ describe("createRunnerChildEngine Claude account service bridge", () => {
     try {
       expect(internals.claudeAccountPoolEnabled).toBe(false);
       expect(internals.trackChildExit).toBe(false);
-      expect(internals.persistentSessionRegistry).toBeUndefined();
+      const client = internals.persistentSessionRegistry!.acquire("session-legacy") as {
+        detachedEventSink(event: unknown): Promise<void>;
+        runtimeEventSink?: unknown;
+      };
+      await client.detachedEventSink({ type: "text", text: "detached" });
+      expect(client.runtimeEventSink).toBeUndefined();
+      expect(hostCall).not.toHaveBeenCalled();
       expect(internals.claudeAccountTurnPort).toBeUndefined();
       expect(internals.claudeAccountTurnState).toBeUndefined();
       const db = openRunnerSqliteReadOnlyDatabase(databasePath);

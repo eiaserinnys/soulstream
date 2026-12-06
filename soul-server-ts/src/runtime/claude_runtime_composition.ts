@@ -214,8 +214,8 @@ export async function composeClaudeRuntime(
   };
 }
 
-export function createClaudeAccountPoolRegistry(params: {
-  claudeAccountTurnPort: ClaudeAccountTurnPort;
+export function createClaudeForegroundRegistry(params: {
+  claudeAccountTurnPort?: ClaudeAccountTurnPort;
   idleTtlMs: number;
   maxEntries: number;
   logger: Logger;
@@ -233,12 +233,16 @@ export function createClaudeAccountPoolRegistry(params: {
       idleTtlMs: params.idleTtlMs,
       maxEntries: params.maxEntries,
       logger: params.logger,
-      onClientClosed: async (sessionId) => {
-        await params.claudeAccountTurnPort.release({
-          session_id: sessionId,
-          clear_all: true,
-        });
-      },
+      ...(params.claudeAccountTurnPort
+        ? {
+            onClientClosed: async (sessionId: string) => {
+              await params.claudeAccountTurnPort!.release({
+                session_id: sessionId,
+                clear_all: true,
+              });
+            },
+          }
+        : {}),
     },
   );
 }

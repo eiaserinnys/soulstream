@@ -160,59 +160,57 @@ function createRunnerChildEnginePort(
           config.isolation?.spec.authKind === "claude-oauth-token",
       })
     : undefined;
-  const registry = config.claudeRuntimeV2Enabled || accountPoolEnabled
-    ? new ClaudeSessionClientRegistry(
-        (sessionId) => new ClaudeSdkClient({
-          ...(config.claudeRuntimeV2Enabled
-            ? {
-                runtimeEventSink: async (event) => {
-                  const metadata = claudeEngineEventMetadata(event);
-                  const result = await host.call(
-                    "claude_runtime",
-                    "observe",
-                    [sessionId, { ...event }, ...(metadata ? [metadata] : [])],
-                    hostOptions(),
-                  );
-                  return applyRunnerClaudeRuntimeObservationResult(
-                    event,
-                    result,
-                    (issue) => logger.error(
-                      { err: issue, sessionId },
-                      "Runner Claude runtime observation response violated its semantic contract",
-                    ),
-                  );
-                },
-                detachedEventSink: async (event) => {
-                  const metadata = claudeEngineEventMetadata(event);
-                  await host.call(
-                    "detached_event",
-                    "publish",
-                    [sessionId, { ...event }, ...(metadata ? [metadata] : [])],
-                    hostOptions(),
-                  );
-                },
-              }
-            : {}),
-          persistentTurnInactivityTimeoutMs: config.claudeRuntimeTurnTimeoutMs,
-          ...(getModelCatalog ? { getModelCatalog } : {}),
-        }, logger),
-        {
-          idleTtlMs: config.claudeRuntimeIdleTtlMs,
-          maxEntries: config.claudeRuntimeMaxEntries,
-          logger,
-          ...(claudeAccountTurnPort
-            ? {
-                onClientClosed: async (sessionId) => {
-                  await claudeAccountTurnPort.release({
-                    session_id: sessionId,
-                    clear_all: true,
-                  });
-                },
-              }
-            : {}),
-        },
-      )
-    : undefined;
+  const registry = new ClaudeSessionClientRegistry(
+    (sessionId) => new ClaudeSdkClient({
+      ...(config.claudeRuntimeV2Enabled
+        ? {
+            runtimeEventSink: async (event) => {
+              const metadata = claudeEngineEventMetadata(event);
+              const result = await host.call(
+                "claude_runtime",
+                "observe",
+                [sessionId, { ...event }, ...(metadata ? [metadata] : [])],
+                hostOptions(),
+              );
+              return applyRunnerClaudeRuntimeObservationResult(
+                event,
+                result,
+                (issue) => logger.error(
+                  { err: issue, sessionId },
+                  "Runner Claude runtime observation response violated its semantic contract",
+                ),
+              );
+            },
+            detachedEventSink: async (event) => {
+              const metadata = claudeEngineEventMetadata(event);
+              await host.call(
+                "detached_event",
+                "publish",
+                [sessionId, { ...event }, ...(metadata ? [metadata] : [])],
+                hostOptions(),
+              );
+            },
+          }
+        : {}),
+      persistentTurnInactivityTimeoutMs: config.claudeRuntimeTurnTimeoutMs,
+      ...(getModelCatalog ? { getModelCatalog } : {}),
+    }, logger),
+    {
+      idleTtlMs: config.claudeRuntimeIdleTtlMs,
+      maxEntries: config.claudeRuntimeMaxEntries,
+      logger,
+      ...(claudeAccountTurnPort
+        ? {
+            onClientClosed: async (sessionId) => {
+              await claudeAccountTurnPort.release({
+                session_id: sessionId,
+                clear_all: true,
+              });
+            },
+          }
+        : {}),
+    },
+  );
   return new ClaudeEngineAdapter({
     workspaceDir: config.agent.workspace_dir,
     agentId: config.agent.id,
@@ -233,7 +231,7 @@ function createRunnerChildEnginePort(
     ...(config.resolvedMcpServers
       ? { resolvedMcpServers: config.resolvedMcpServers }
       : {}),
-    ...(registry ? { persistentSessionRegistry: registry } : {}),
+    persistentSessionRegistry: registry,
     ...(getModelCatalog ? { getModelCatalog } : {}),
     ...(config.isolation ? { isolation: config.isolation } : {}),
   }, logger);

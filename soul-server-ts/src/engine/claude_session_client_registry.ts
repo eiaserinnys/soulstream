@@ -348,22 +348,13 @@ export class ClaudeSessionClientRegistry implements ClaudeSessionRuntimeControl 
 
     return new Proxy(client, {
       get(target, property) {
-        if (property === "run") {
+        if (property === "runPersistent") {
           return async function* (
             options: ClaudeRunOptions,
             signal: AbortSignal,
           ): AsyncIterable<ClaudeClientEvent> {
             await previousClose;
-            yield* target.run(options, signal);
-          };
-        }
-        if (property === "runPersistent" && target.runPersistent) {
-          return async function* (
-            options: ClaudeRunOptions,
-            signal: AbortSignal,
-          ): AsyncIterable<ClaudeClientEvent> {
-            await previousClose;
-            yield* target.runPersistent!(options, signal);
+            yield* target.runPersistent(options, signal);
           };
         }
         if (property === "compact" && target.compact) {

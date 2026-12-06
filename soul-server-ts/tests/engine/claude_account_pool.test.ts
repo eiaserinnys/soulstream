@@ -78,7 +78,6 @@ describe("Claude account pool without a model", () => {
       yield { type: "complete" as const, result: "done" };
     }
     const client: ClaudeClient = {
-      run: complete,
       runPersistent: complete,
       async compact(_sessionId, options) {
         captured.push(options);
