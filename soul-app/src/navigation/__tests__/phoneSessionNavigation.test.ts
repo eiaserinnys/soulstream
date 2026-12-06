@@ -8,7 +8,17 @@ import {
   openPhoneFeed,
   openPreviousPhonePanel,
 } from '../phoneSessionNavigation';
-import { PhoneSessionFeedScreen } from '../TabNavigator';
+import { PhoneSessionFeedScreen, TabNavigator } from '../TabNavigator';
+import { PersistentSessionProvider } from '../PersistentSessionContext';
+import { getBottomTabCaptures, getNativeStackCaptures } from './navigationCaptureMock';
+
+jest.mock('@react-navigation/native-stack', () => ({
+  createNativeStackNavigator: require('./navigationCaptureMock').createNativeStackNavigatorCapture,
+}));
+jest.mock('@react-navigation/bottom-tabs', () => ({
+  createBottomTabNavigator: require('./navigationCaptureMock').createBottomTabNavigatorCapture,
+}));
+jest.mock('../../hooks/useSessionsStream', () => ({ useSessionsStream: jest.fn() }));
 
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
@@ -95,6 +105,16 @@ describe('phone session navigation', () => {
     expect(appDictionaries.ko['app-shell'].chatScreen.chooseASessionFromTheFeed).toBe('피드에서 세션을 선택하세요');
     expect(source).toContain('openPhoneFeed(navigation)');
     expect(source).not.toContain('<ChatBody sessionId={undefined} />');
+  });
+
+  test('폰 채팅 route는 네이티브 머리를 꺼 화면 안 머리와 두 겹이 되지 않는다', () => {
+    render(React.createElement(PersistentSessionProvider, null, React.createElement(TabNavigator)));
+    const feedTab = getBottomTabCaptures()[0].screens.find(screen => screen.name === 'FeedTab')!;
+    render(React.createElement(PersistentSessionProvider, null, React.createElement(feedTab.component)));
+    const feedScreens = getNativeStackCaptures()[2].screens;
+
+    expect(feedScreens[4].name).toBe('Chat');
+    expect(feedScreens[4].options.headerShown).toBe(false);
   });
 });
 

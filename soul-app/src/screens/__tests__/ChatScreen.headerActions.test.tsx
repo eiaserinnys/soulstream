@@ -149,9 +149,9 @@ test('header 선렌더 뒤 focus history가 바뀌어도 press 순간 최신 Fol
   const back = headerLeft.getByLabelText('이전 패널로 돌아가기');
   const style = StyleSheet.flatten(back.props.style);
   expect(back.props.accessibilityHint).toBe('채팅을 열기 전에 보던 화면으로 돌아갑니다');
-  expect(style.width).toBeGreaterThanOrEqual(44);
-  expect(style.height).toBeGreaterThanOrEqual(44);
-  expect(headerLeft.UNSAFE_getAllByType('Ionicons' as any)[0].props.name).toBe('arrow-back');
+  expect(style.minWidth).toBeGreaterThanOrEqual(44);
+  expect(style.minHeight).toBeGreaterThanOrEqual(44);
+  expect(headerLeft.UNSAFE_getAllByType('Ionicons' as any)[0].props.name).toBe('chevron-back');
 
   fireEvent.press(back);
 
