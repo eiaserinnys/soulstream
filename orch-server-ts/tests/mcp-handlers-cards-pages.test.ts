@@ -906,6 +906,26 @@ describe("search_skills MCP execution", () => {
     expect((result.structuredContent as any).matches).toHaveLength(2);
     expect(h.fetchMock.mock.calls.filter(([input]) => input.toString() === "https://api.typesafe.ai/v1/systemone")).toHaveLength(1);
   });
+  it("falls back to lexical ranking and logs the reason when Typesafe scoring fails", async () => {
+    const h = skillsHarness("bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee");
+    const catalogFetch = h.fetchMock.getMockImplementation()!;
+    h.fetchMock.mockImplementation(async (input, init) => {
+      if (input.toString() === "https://api.typesafe.ai/v1/systemone") {
+        return new Response('{"detail":{"error_type":"max_tokens_exceeded"}}', { status: 400 });
+      }
+      return catalogFetch(input, init);
+    });
+
+    const result = await call(h.options, "search_skills", { query: "work plan" });
+
+    expect(result.isError).not.toBe(true);
+    expect(result.structuredContent).toMatchObject({ mode: "lexical" });
+    expect(h.logger.warn).toHaveBeenCalledTimes(1);
+    const logged = JSON.stringify(h.logger.warn.mock.calls[0]![0], (_key, value) =>
+      value instanceof Error ? { message: value.message } : value);
+    expect(logged).toContain("400");
+    expect(logged).toContain("max_tokens_exceeded");
+  });
   it("falls back to lexical ranking when Typesafe key is missing", async () => {
     const h = skillsHarness("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", "");
     const result = await call(h.options, "search_skills", { query: "work plan" });
