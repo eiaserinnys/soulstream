@@ -7,6 +7,7 @@ import { useSettingsStore } from './settingsStore';
 
 type State = {
   origins: string[];
+  systemTimezone: string;
   scope: string | null;
   lastAttemptAt: number;
   refresh(serverUrl: string, jwt: string, reason?: 'start' | 'foreground'): Promise<void>;
@@ -17,13 +18,13 @@ const EMPTY_ORIGINS: string[] = [];
 let revision = 0;
 let inFlight: Promise<void> | null = null;
 export const usePublishOriginsStore = create<State>((set, get) => ({
-  origins: [], scope: null, lastAttemptAt: 0,
+  origins: [], systemTimezone: 'UTC', scope: null, lastAttemptAt: 0,
   refresh(serverUrl, jwt, reason = 'start') {
     const scope = JSON.stringify([serverUrl, jwt]);
     if (get().scope !== scope) {
       revision++;
       inFlight = null;
-      set({ scope, origins: [], lastAttemptAt: 0 });
+      set({ scope, origins: [], systemTimezone: 'UTC', lastAttemptAt: 0 });
     }
     if (inFlight) return inFlight;
     if (reason === 'foreground' && Date.now() - get().lastAttemptAt < FOREGROUND_REFRESH_MS) return Promise.resolve();
@@ -33,15 +34,15 @@ export const usePublishOriginsStore = create<State>((set, get) => ({
       try {
         const response = await fetch(`${serverUrl.replace(/\/$/, '')}/api/status`, { headers: { Authorization: `Bearer ${jwt}` } });
         if (!response.ok) return;
-        const body = await response.json() as { publish_origins?: unknown };
-        if (turn === revision) set({ origins: validPublishOrigins(body.publish_origins) });
+        const body = await response.json() as { publish_origins?: unknown; system_timezone?: unknown };
+        if (turn === revision) set({ origins: validPublishOrigins(body.publish_origins), systemTimezone: typeof body.system_timezone === 'string' ? body.system_timezone : 'UTC' });
       } catch {}
     })();
     inFlight = current;
     void current.finally(() => { if (inFlight === current) inFlight = null; });
     return current;
   },
-  clear() { revision++; inFlight = null; set({ origins: [], scope: null, lastAttemptAt: 0 }); },
+  clear() { revision++; inFlight = null; set({ origins: [], systemTimezone: 'UTC', scope: null, lastAttemptAt: 0 }); },
 }));
 export function usePublishOriginsSync(): void {
   const serverUrl = useSettingsStore(state => state.serverUrl);

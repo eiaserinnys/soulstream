@@ -90,7 +90,7 @@ export interface UsageStatsRange {
   since: string;
   until: string;
   effective_until: string;
-  timezone: "Asia/Seoul";
+  timezone: string;
   bucket: "day" | "month";
 }
 

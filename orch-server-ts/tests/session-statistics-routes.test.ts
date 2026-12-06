@@ -41,6 +41,21 @@ const folders = [
 ];
 
 describe("session statistics routes", () => {
+  it("ignores legacy timezone queries and uses the configured timezone", async () => {
+    const service = {
+      getOverview: async (input: SessionStatisticsReadRequest) => ({
+        range: { timezone: input.timezone }, by_model: [], options: { models: [] }, series: [],
+      }),
+      getDay: async () => ({}),
+    } as unknown as SessionStatisticsRouteOptions["service"];
+    const harness = createHarness(service);
+    try {
+      const response = await harness.app.inject({ method: "GET", url: "/api/session-statistics?timezone=Pacific%2FAuckland",
+        headers: { authorization: "Bearer statistics-service-token" } });
+      expect(response.statusCode).toBe(200);
+      expect(response.json().range.timezone).toBe("Asia/Tokyo");
+    } finally { await harness.app.close(); }
+  });
   it("returns the available daily statistics when more than seven days are not ready", async () => {
     const source = createStatisticsRead([statisticsUsageRow()]) as SessionStatisticsReadResult;
     const metadata = { ...source, rows: [], range: { ...source.range, period: "all" as const,
@@ -88,7 +103,7 @@ describe("session statistics routes", () => {
       expect(harness.now).toHaveBeenCalledTimes(2);
       expect(harness.read.mock.calls[0]?.[0]).toMatchObject({
         query: { period: "week", anchor: "2026-10-20" },
-        timezone: "Asia/Seoul",
+        timezone: "Asia/Tokyo",
         asOf: "2026-10-20T01:02:03.000Z",
       });
       expect(harness.getOverview).toHaveBeenCalledTimes(2);
@@ -188,7 +203,7 @@ describe("session statistics routes", () => {
       expect(result.range).toMatchObject({
         period: "all",
         since: "2018-01-01",
-        timezone: "Asia/Seoul",
+        timezone: "Asia/Tokyo",
       });
       expect(result.totals.metrics).toMatchObject({
         total_tokens: 125,
@@ -249,7 +264,6 @@ describe("session statistics routes", () => {
     "/api/session-statistics?period=week&period=month",
     "/api/session-statistics?period=year",
     "/api/session-statistics?provider=Not%20Valid",
-    "/api/session-statistics?timezone=UTC",
     "/api/session-statistics?anchor=2026-02-30",
     "/api/session-statistics?model=%20%20",
     "/api/session-statistics?project_ids=one,,two",
@@ -389,6 +403,7 @@ function createHarness(serviceOverride?: SessionStatisticsRouteOptions["service"
     folderProvider: { listFolders },
     now,
     modelCatalog: catalog,
+    systemTimezone: () => "Asia/Tokyo",
   } as unknown as SessionStatisticsRouteOptions;
   const app = createApp({
     config,
@@ -462,7 +477,7 @@ function createScopedStatisticsRepository() {
           since,
           until: "2026-10-21",
           effective_until: "2026-10-21",
-          timezone: "Asia/Seoul",
+          timezone: input.timezone,
           bucket: "month",
         },
       };

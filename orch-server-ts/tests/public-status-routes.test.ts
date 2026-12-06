@@ -83,9 +83,17 @@ describe("public/status/folder-count route harness", () => {
       atom_enabled: true,
       atom_public_url: "https://atom.example.test",
       publish_origins: [],
+      system_timezone: "UTC",
     });
     expect(options.configProvider.getConfig).toHaveBeenCalledTimes(2);
 
+    await app.close();
+  });
+
+  it("exposes the configured system timezone", async () => {
+    const { app, options } = createHarness();
+    options.systemTimezone = () => "Pacific/Auckland";
+    expect((await app.inject({ method: "GET", url: "/api/status" })).json().system_timezone).toBe("Pacific/Auckland");
     await app.close();
   });
 

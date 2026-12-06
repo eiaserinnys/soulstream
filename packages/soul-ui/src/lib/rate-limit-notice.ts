@@ -1,12 +1,5 @@
 import { clock24Options, type Translate } from "../../../i18n/src/languages";
 
-const kstOptions = {
-  timeZone: "Asia/Seoul",
-  month: "short",
-  day: "numeric",
-  ...clock24Options,
-} satisfies Intl.DateTimeFormatOptions;
-
 export function formatRateLimitNotice(
   message: string,
   rateLimitType: string | undefined,
@@ -14,6 +7,7 @@ export function formatRateLimitNotice(
   nowMs: number,
   locale: string,
   t: Translate,
+  timezone: string = "UTC",
 ): string {
   const details: string[] = [];
   const limitLabel = getLimitLabel(rateLimitType, t);
@@ -21,7 +15,7 @@ export function formatRateLimitNotice(
 
   const resetMs = resetsAt === undefined ? Number.NaN : Date.parse(resetsAt);
   if (Number.isFinite(resetMs)) {
-    details.push(t("shared.rateLimit.resetAt", { time: `${new Intl.DateTimeFormat(locale, kstOptions).format(resetMs)} KST` }));
+    details.push(t("shared.rateLimit.resetAt", { time: new Intl.DateTimeFormat(locale, { timeZone: timezone, month: "short", day: "numeric", ...clock24Options, timeZoneName: "short" }).format(resetMs) }));
     details.push(formatRemaining(resetMs - nowMs, t));
   }
 

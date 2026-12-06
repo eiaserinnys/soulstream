@@ -6,6 +6,7 @@ import { createSessionStatisticsDailyState, SESSION_STATISTICS_DAILY_AGGREGATION
 import { calculateSessionStatisticsDay, statisticsLiveDays, statisticsShiftDay, type QuietTickMemory } from "./session_statistics_daily_calculator.js";
 import { resolveSessionStatisticsDay } from "./session_statistics_period.js";
 import { SessionStatisticsService } from "./session_statistics_service.js";
+import { clearSessionStatisticsDateCache } from "./session_statistics_scope.js";
 import type { SessionStatisticsReadRequest, SessionStatisticsReadResult, SessionStatisticsRepositoryPort } from "./session_statistics_types.js";
 
 /** Same shape as the event ingress warn sink: structured fields first, a sentence second. */
@@ -14,6 +15,21 @@ export type SessionStatisticsWarnSink = (fields: Record<string, unknown>, messag
 const MAX_FAILURE_MESSAGE_CHARS = 200;
 
 type LiveEntry = { value?: SessionStatisticsDailyState; refreshing?: Promise<SessionStatisticsDailyState> };
+
+export async function resetSessionStatisticsTimezone(
+  service: SessionStatisticsDailyService | undefined,
+  deleteBatches: () => Promise<void>,
+  inputProvider?: () => Promise<SessionStatisticsReadRequest>,
+): Promise<void> {
+  await service?.stopBackground();
+  await deleteBatches();
+  service?.clearCache();
+  clearSessionStatisticsDateCache();
+  if (service && inputProvider) {
+    service.resume();
+    await service.startBackground(inputProvider);
+  }
+}
 
 /** Persistence + a 60-second stale-while-revalidate live tail; public DTOs stay unchanged. */
 export class SessionStatisticsDailyService extends SessionStatisticsService {
@@ -53,6 +69,7 @@ export class SessionStatisticsDailyService extends SessionStatisticsService {
 
   resume(): void { this.closed = false; }
   async stopBackground(): Promise<void> { this.close(); await this.calculation; }
+  clearCache(): void { this.live.clear(); this.liveOverview.clear(); }
 
   async startBackground(inputProvider?: () => Promise<SessionStatisticsReadRequest>): Promise<void> {
     if (inputProvider === undefined || this.closed) return;
@@ -61,7 +78,7 @@ export class SessionStatisticsDailyService extends SessionStatisticsService {
       if (this.closed) return;
       this.startCalculator(input);
       const repository = await this.dailyRepositoryProvider();
-      const today = statisticsLiveDays(this.now().toISOString()).at(-1)!;
+      const today = statisticsLiveDays(this.now().toISOString(), input.timezone).at(-1)!;
       void this.liveOverviewDay(repository, input, today).catch(error => this.reportFailure("start_overview", error));
     } catch (error) {
       this.reportFailure("start", error);
@@ -77,7 +94,7 @@ export class SessionStatisticsDailyService extends SessionStatisticsService {
     const read = await repository.readMetadata(input);
     if (input.day !== null) resolveSessionStatisticsDay(input.day, read.range, input.asOf);
     this.startCalculator(input);
-    const liveDays = statisticsLiveDays(input.asOf);
+    const liveDays = statisticsLiveDays(input.asOf, input.timezone);
     const storedBefore = liveDays[0]! < read.range.effective_until ? liveDays[0]! : read.range.effective_until;
     const sessionIds = read.sessions.map(session => session.sessionId);
     const stored = read.range.since >= storedBefore ? [] : input.day === null && repository.daily.loadOverview
@@ -103,7 +120,6 @@ export class SessionStatisticsDailyService extends SessionStatisticsService {
       days.push(await (mode === "overview" ? this.liveOverviewDay(repository, input, day)
         : this.liveDay(repository, input, day)));
     }
-    // Prune yesterday's transient entries after the KST live boundary moves.
     for (const day of this.live.keys()) if (!liveDays.includes(day)) this.live.delete(day);
     const overviewDays = new Set([...liveDays, ...missingDays]);
     for (const day of this.liveOverview.keys()) if (!overviewDays.has(day)) this.liveOverview.delete(day);

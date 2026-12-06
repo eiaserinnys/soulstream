@@ -12,7 +12,7 @@ import type { CardBindingValues } from './state/card_write_intent.js';
 /** Readers contain IO and SQL fences only. The machine alone chooses which reader runs next.
  * `defaultNode` gives the current default for cards that name no node; it is separate from
  * the candidate node in the admission comparison. */
-export function cardServerEvidenceReader(sql:RepositorySql,card:CardRow,command:ServerCardCommand,actor:FolderActorParams,defaultNode?:DefaultExecutionNodeLookup) {
+export function cardServerEvidenceReader(sql:RepositorySql,card:CardRow,command:ServerCardCommand,actor:FolderActorParams,defaultNode?:DefaultExecutionNodeLookup,systemTimezone:()=>string=()=>"UTC") {
  const loaded:ServerEvidenceStage[]=[];
  const input:ServerFenceEvidence={loaded,actorSessionId:actor.actorSessionId};
  const readers:Partial<Record<ServerEvidenceStage,()=>Promise<void>>>={
@@ -58,8 +58,8 @@ export function cardServerEvidenceReader(sql:RepositorySql,card:CardRow,command:
  }
  const bindings:Pick<CardBindingValues,'values'|'lazy'>={lazy:{
   'evidence.resumeAt':()=>input.resumeAt,
-  'formatted.limitDetail':()=>input.resumeAt?`사용량 한도, ${formatLimitResumeClock(input.resumeAt)} 자동 재개`:'세션 사용량 한도',
-  'formatted.limit':()=>makeCardNow({text:`사용량 한도로 멈춤, ${formatLimitResumeClock(input.resumeAt!)}에 저절로 이어집니다`,turn:'outside'},new Date().toISOString(),null,{code:'limitWait',params:{resumeAt:input.resumeAt!.toISOString()}}),
+  'formatted.limitDetail':()=>input.resumeAt?`사용량 한도, ${formatLimitResumeClock(input.resumeAt,systemTimezone())} 자동 재개`:'세션 사용량 한도',
+  'formatted.limit':()=>makeCardNow({text:`사용량 한도로 멈춤, ${formatLimitResumeClock(input.resumeAt!,systemTimezone())}에 저절로 이어집니다`,turn:'outside'},new Date().toISOString(),null,{code:'limitWait',params:{resumeAt:input.resumeAt!.toISOString()}}),
   'formatted.limitResume':()=>makeCardNow({text:'담당이 이어서 진행합니다',turn:'agent'},new Date().toISOString(),null,{code:'limitResumed'}),
   'formatted.verificationResume':()=>makeCardNow({text:'담당이 기다리던 것을 확인합니다',turn:'agent'},new Date().toISOString(),'sessionId' in command?command.sessionId:null,{code:'verificationResumed'}),
   'formatted.replacement':()=>assignmentChangedCardNow(new Date().toISOString(),actor.actorSessionId),

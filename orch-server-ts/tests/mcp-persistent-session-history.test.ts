@@ -80,7 +80,7 @@ describe("list_persistent_session_history MCP access", () => {
     expect(result.structuredContent).toMatchObject({
       session_id: "caller-session", display_name: "Persistent session",
       since: "2026-10-04T15:00:00.000Z", until: "2026-10-05T15:00:00.000Z",
-      time_zone: "Asia/Seoul", entries: [], returned_count: 0, next_cursor: null,
+      time_zone: "UTC", entries: [], returned_count: 0, next_cursor: null,
     });
     expect(h.accessCalls.at(-1)).toMatchObject({ request: SERVICE_CALLER, sessionId: "caller-session", accessEmail: "owner@example.com" });
     expect(h.readPersistentSessionHistory).toHaveBeenCalledWith(expect.objectContaining({

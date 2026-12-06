@@ -1,5 +1,6 @@
 import { formatAppDateTime, translate, translateShared } from '../../i18n/appI18n';
 import { useTranslation } from 'react-i18next';
+import { usePublishOriginsStore } from '../../store/publishOriginsStore';
 import { usePersistentDraft } from '../../hooks/usePersistentDraft';
 import { FrameLoading } from '../FrameLoading';
 import { useOptionalLayoutContinuity } from '../../navigation/LayoutContinuityContext';
@@ -135,6 +136,13 @@ export function RecurringJobEditor({
   const continuity = useOptionalLayoutContinuity();
   const draftMemoryKey = JSON.stringify(['recurring-job-editor-draft', jobId ?? 'new']);
   const [draft, setDraft] = useState<EditorDraft>(() => continuity?.getViewState<EditorDraft>(draftMemoryKey) ?? emptyDraft());
+  const timezone = usePublishOriginsStore(state => state.systemTimezone);
+  const previousTimezone = useRef(timezone);
+  useEffect(() => {
+    const previous = previousTimezone.current;
+    previousTimezone.current = timezone;
+    if (!jobId) setDraft(value => value.timezone === previous ? { ...value, timezone } : value);
+  }, [timezone, jobId]);
   // A reset baseline is not an unsaved draft; the next edit resumes persistence.
   const clearedDraft = useRef<EditorDraft | null>(null);
   const promptDraft = usePersistentDraft('recurring-prompt', [jobId ?? 'new'], draft.prompt);
@@ -147,7 +155,7 @@ export function RecurringJobEditor({
   const [agents, setAgents] = useState<Array<{ id: string; name: string | null }>>([]);
   const [presets, setPresets] = useState<ModelPresetAvailability[]>([]);
   const folders = useSessionStore((state) => state.catalog.folders);
-  const [previewTimezone, setPreviewTimezone] = useState('Asia/Seoul');
+  const [previewTimezone, setPreviewTimezone] = useState(() => usePublishOriginsStore.getState().systemTimezone);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string[]>([]);
@@ -408,7 +416,7 @@ function sessionAction(run: RecurringJobRunDto): { label: string; canOpen: boole
   return { label: translate('jobs:recurring.openSession'), canOpen: true, message: null };
 }
 
-function emptyDraft(): EditorDraft { return { name: '', prompt: '', timezone: 'Asia/Seoul', schedule: defaultRecurringSchedule(), nodeId: '', agentId: '', modelPreset: null, folderId: '', lateRunWindowSeconds: '1800', enabled: true }; }
+function emptyDraft(): EditorDraft { return { name: '', prompt: '', timezone: usePublishOriginsStore.getState().systemTimezone, schedule: defaultRecurringSchedule(), nodeId: '', agentId: '', modelPreset: null, folderId: '', lateRunWindowSeconds: '1800', enabled: true }; }
 function draftFromJob(job: RecurringJobDto): EditorDraft { return { name: job.name, prompt: job.prompt, timezone: job.timezone, schedule: recurringScheduleFromExpressions(job.schedule_expressions), nodeId: job.node_id, agentId: job.agent_id, modelPreset: job.model_preset, folderId: job.folder_id, lateRunWindowSeconds: String(job.late_run_window_seconds), enabled: job.enabled }; }
 function writeFromDraft(draft: EditorDraft, scheduleKind: NonNullable<RecurringJobDto['schedule_kind']>): RecurringJobWrite { const late = Number(draft.lateRunWindowSeconds); if (!Number.isSafeInteger(late) || late < 1) throw new LocalScheduleError(translate('jobs:recurring.invalidOfflineGrace')); return { name: draft.name.trim(), prompt: draft.prompt.trim(), timezone: draft.timezone.trim(), ...(scheduleKind === 'recurring' ? { schedule_expressions: formScheduleExpressions(draft.schedule) } : {}), node_id: draft.nodeId.trim(), agent_id: draft.agentId.trim(), model_preset: draft.modelPreset, folder_id: draft.folderId.trim(), late_run_window_seconds: late, enabled: draft.enabled }; }
 function recurringEventConditionText(

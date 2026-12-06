@@ -3,7 +3,7 @@ import { Trans, useTranslation } from "react-i18next";
 // 정본은 atom이라 여기서 고치지 않는다. 고치기는 문서마다 「atom에서 열기」로 나간다.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Loader2, RotateCw } from "lucide-react";
-import { Button, DashboardIconCap, FrameNotice } from "@seosoyoung/soul-ui";
+import { Button, DashboardIconCap, FrameNotice, useSystemTimezone } from "@seosoyoung/soul-ui";
 
 import { DetailTabs } from "../../v3/DetailTabs";
 import { useOrchestratorStore } from "../../store/orchestrator-store";
@@ -68,7 +68,8 @@ function useExecNodeId(): string {
  */
 function ReportHead({ report, verify }: { report: GuideReport | null; verify: ReturnType<typeof useVerify> }) {
   const { t, i18n } = useTranslation();
-  const time = reportTime(report, i18n.resolvedLanguage);
+  const timezone = useSystemTimezone();
+  const time = reportTime(report, i18n.resolvedLanguage, timezone);
   const noticeRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { noticeRef.current?.focus(); }, [verify.phase]);
   const waiting = verify.phase === "waiting";

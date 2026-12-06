@@ -61,13 +61,6 @@ export async function readLimitAutoResumeAt(
     return new Date(resetMs);
 }
 
-const resumeClock = new Intl.DateTimeFormat("ko-KR", {
-    timeZone: "Asia/Seoul",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-});
-
-export function formatLimitResumeClock(date: Date): string {
-    return resumeClock.format(date);
+export function formatLimitResumeClock(date: Date, timezone: string = "UTC"): string {
+    return new Intl.DateTimeFormat("ko-KR", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
 }

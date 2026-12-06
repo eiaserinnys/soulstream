@@ -389,16 +389,16 @@ export function severityRank(findings: readonly GuideFinding[]): number {
 export const skillFindings = (skill: SkillGuide): readonly GuideFinding[] => skill.lint?.findings ?? [];
 export const catalogFindings = (catalog: CatalogGuide): readonly GuideFinding[] => catalog.lint?.findings ?? [];
 
-const REPORT_TIME_OPTIONS = { month: "short", day: "numeric", ...clockOptions(), timeZone: "Asia/Seoul" } satisfies Intl.DateTimeFormatOptions;
+const REPORT_TIME_OPTIONS = { month: "short", day: "numeric", ...clockOptions() } satisfies Intl.DateTimeFormatOptions;
 
-function formatReportTime(iso: string | null | undefined, language: string | undefined): string | null {
+function formatReportTime(iso: string | null | undefined, language: string | undefined, timezone: string): string | null {
   if (!iso) return null;
   const time = new Date(iso);
-  return Number.isNaN(time.getTime()) ? null : new Intl.DateTimeFormat(language, REPORT_TIME_OPTIONS).format(time);
+  return Number.isNaN(time.getTime()) ? null : new Intl.DateTimeFormat(language, { ...REPORT_TIME_OPTIONS, timeZone: timezone }).format(time);
 }
 
 /** 보고 시각. 만든 때가 없으면 올린 때를 쓴다. */
-export const reportTime = (report: GuideReport | null, language: string | undefined): string | null => formatReportTime(report?.generated_at ?? report?.uploaded_at, language);
+export const reportTime = (report: GuideReport | null, language: string | undefined, timezone = "UTC"): string | null => formatReportTime(report?.generated_at ?? report?.uploaded_at, language, timezone);
 
 /** 글자 수는 목록의 모든 수에서 이 꼴 하나로 적는다. */
 export const formatChars = (chars: number, t: Translate, language: string | undefined): string => t("agents.charCount", { chars: chars.toLocaleString(language) });

@@ -141,6 +141,7 @@ export type ListSessionSnapshotsInput = LoadSessionSnapshotInput & {
 };
 
 export type CreateLiveDbCatalogRepositoryOptions = {
+  readonly systemTimezone?: () => string;
   readonly sql?: LivePostgresSql;
   readonly sqlResolver?: LiveDbSqlResolver;
   readonly searchDbConnectionFactory?: LiveSearchDbConnectionFactory;
@@ -194,6 +195,7 @@ export function createLiveDbCatalogRepository(
   const agentProfileRepository = createLiveAgentProfileRepository(sqlResolver, agentPortraitRepository);
   const contextBundleRepository = createLiveContextBundleRepository(sqlResolver);
   const cogitoSearchProvider = createLiveCogitoSearchProvider({
+    systemTimezone: options.systemTimezone,
     searchDbConnectionFactory,
     typesafeApiKey: options.typesafeApiKey,
     sessionBackendCatalog: () => buildSessionBackendCatalog(

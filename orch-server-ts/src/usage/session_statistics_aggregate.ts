@@ -112,7 +112,7 @@ export function selectOwnedSessionStatisticsRows(
       && !sessionStatisticsModelMatches(catalog, fact.provider, fact.model, read.query.model)) continue;
     if (scope.model !== undefined && !sessionStatisticsModelMatches(catalog, fact.provider, fact.model, scope.model.value)) continue;
     if (!sessionStatisticsRowProjectMatches(read, row, scope)) continue;
-    if (scope.date !== undefined && sessionStatisticsDate(rowTimestamp(row)) !== scope.date) continue;
+    if (scope.date !== undefined && sessionStatisticsDate(rowTimestamp(row), read.range.timezone) !== scope.date) continue;
     const sourceKey = sessionStatisticsSourceKey(row.session_id, fact.event_id, fact.part_key);
     if (seen.has(sourceKey)) continue;
     seen.add(sourceKey);

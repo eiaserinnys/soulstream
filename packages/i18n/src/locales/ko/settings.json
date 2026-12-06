@@ -97,7 +97,7 @@
     },
     "installation": {
       "label": "설치 환경",
-      "description": "발행 출처와 카탈로그를 정합니다."
+      "description": "발행 출처, 카탈로그, 시스템 시간대를 정합니다."
     }
   },
   "groups": {

@@ -2,7 +2,7 @@ import { captureRetryFocus } from "../useRetryFocus";
 import { intlLocale, resolveLanguage } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
 import type { AdminTranslate } from "../config/admin-translation";
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   Button,
   DashboardIconCap,
@@ -13,7 +13,8 @@ import {
   groupUsageStatsInputMaterial,
   usageStatsCalendarRange,
   usageStatsFilterKey,
-  usageStatsKstDate,
+  usageStatsDate,
+  useSystemTimezone,
   usageStatsMetricValue,
   usageStatsMonthAnchor,
   usageStatsModelColorIndex,
@@ -112,9 +113,12 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
   const { t, i18n } = useTranslation();
   const [theme] = useTheme();
   const locale = intlLocale(resolveLanguage(i18n.resolvedLanguage, []));
-  const [today] = useState(() => usageStatsKstDate(Date.now()));
+  const timezone = useSystemTimezone();
+  const today = usageStatsDate(Date.now(), timezone);
   const [period, setPeriod] = useState<UsageStatsPeriod>("week");
   const [anchor, setAnchor] = useState(today);
+  const previousToday = useRef(today);
+  useEffect(() => { const previous = previousToday.current; previousToday.current = today; setAnchor(value => value === previous ? today : value); }, [today]);
   const [filter, setFilter] = useState<UsageStatsFilter>(ALL_USAGE_STATS_FILTER);
   const [selectedProject, setSelectedProject] = useState<SelectedProject | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -222,7 +226,7 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
       if (!overview) return;
       setSelectedDate(null);
       setPeriod("month");
-      setAnchor(usageStatsMonthAnchor(bucket, overview.as_of));
+      setAnchor(usageStatsMonthAnchor(bucket, overview.as_of, timezone));
       return;
     }
     if (intent === "set") {
@@ -257,7 +261,7 @@ export function UsageStatsTab({ request = fetch }: { request?: typeof fetch } = 
   const nextAnchor = shiftUsageStatsAnchor(period, anchor, 1);
   const previousRange = period === "all" ? null : usageStatsCalendarRange(period, previousAnchor);
   const nextRange = period === "all" ? null : usageStatsCalendarRange(period, nextAnchor);
-  const asOfDate = overview ? usageStatsKstDate(overview.as_of) : today;
+  const asOfDate = overview ? usageStatsDate(overview.as_of, timezone) : today;
   const previousDisabled = period === "all" || Boolean(previousRange && coveredSince && previousRange.until <= coveredSince);
   const nextDisabled = period === "all" || Boolean(nextRange && nextRange.since > asOfDate);
 

@@ -45,12 +45,13 @@ describe("short quota windows resume the card assignee automatically", () => {
     const sql = createFolderContentSqlAdapter(h.liveSql);
     deliveries = new SessionDeliveryRepository(h.liveSql as never);
     cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx }, undefined,
-      change => dispatcher.acceptMutation(change));
+      change => dispatcher.acceptMutation(change), undefined, undefined, undefined, undefined, undefined, undefined,
+      { defaultExecutionNodeId: () => null, systemTimezone: () => "Asia/Seoul" });
     repo = new CardDispatchRepository(async () => sql);
     dispatcher = new CardDispatcher({ defaultNodeId:()=>"node-a", repository: repo, cards: async () => cards, resolveTarget: target,
       launch, sendMessage: messages, notify: async () => {}, deliveryExists: async () => false, warn,
       abandonDelivery: async (deliveryId, reason) => { await deliveries.markUncertain(deliveryId, undefined, reason); },
-      now: () => clock,
+      now: () => clock, systemTimezone: () => "Asia/Seoul",
       orchestration: { enabled: async () => true, kick: async () => {}, ownsSession: async () => false } });
   }, 60000);
   beforeEach(async () => {

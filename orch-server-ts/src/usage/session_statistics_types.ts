@@ -10,7 +10,7 @@ import type { SessionSubagentUsage } from "../control_plane/repositories/turn_us
 
 export type SessionStatisticsReadRequest = {
   query: UsageStatsQuery;
-  timezone: "Asia/Seoul";
+  timezone: string;
   asOf: string;
   access: Required<BoardAccess>;
   visibleFolders: readonly FolderRecord[];

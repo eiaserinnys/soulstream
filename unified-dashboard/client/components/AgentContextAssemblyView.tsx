@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 // 상시 목록의 스킬은 아래에 따로 모아 연결과 진단을 함께 보인다. 본문은 같은 자리에서 연다.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, Copy, ExternalLink, RotateCw } from "lucide-react";
-import { Button, ContextContentRenderer, DashboardIconCap, FrameLoading, FrameNotice, useAtomPublicUrl } from "@seosoyoung/soul-ui";
+import { Button, ContextContentRenderer, DashboardIconCap, FrameLoading, FrameNotice, useAtomPublicUrl, useSystemTimezone } from "@seosoyoung/soul-ui";
 
 import { conditionSummary, inputClassName, type AgentAtomContext } from "./AgentAtomContextFields";
 import { formatChars, reportTime as formatReport, skillsByEntryCard as indexSkills, useSkillGuides, type SkillGuide } from "../lib/skill-guides";
@@ -98,7 +98,8 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
   const listedSkills = useMemo(() => collectListedSkills(rows, skillsByEntryCard), [rows, skillsByEntryCard]);
   // 스킬이 모두 같은 방식으로 실리면 구역 머리에 한 번만 적고, 다른 것만 줄에 적는다.
   const commonHow = listedSkills.length > 0 && listedSkills.every(item => item.how === listedSkills[0]!.how) ? listedSkills[0]!.how : null;
-  const reportTime = guides.state.status === "ready" ? formatReport(guides.state.data.report, i18n.resolvedLanguage) : null;
+  const timezone = useSystemTimezone();
+  const reportTime = guides.state.status === "ready" ? formatReport(guides.state.data.report, i18n.resolvedLanguage, timezone) : null;
   const reportExists = guides.state.status === "ready" && guides.state.data.report !== null;
   const toggle = (key: string) => setExpanded(current => {
     const next = new Set(current);

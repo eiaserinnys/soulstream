@@ -440,7 +440,7 @@ function evidenceMatchesScope(
   if (scope.respectQueryFilters !== false && read.query.project_ids !== undefined
     && !sessionStatisticsProjectMatches(evidence.projectId, read.query.project_ids)) return false;
   if (scope.projectIds !== undefined && !scope.projectIds.includes(evidence.projectId)) return false;
-  return sessionStatisticsDateMatches(evidence.timestamp, scope.date);
+  return sessionStatisticsDateMatches(evidence.timestamp, scope.date, read.range.timezone);
 }
 
 function ownerPartsForScope(
@@ -454,7 +454,7 @@ function ownerPartsForScope(
   const parts = owner.parts.filter((part) => selectedSourceKeys.has(part.sourceKey));
   const factless = owner.factlessRows.filter((row) => {
     if (!sessionStatisticsRowProjectMatches(read, row, scope)) return false;
-    if (!sessionStatisticsDateMatches(rowTimestamp(row), scope.date)) return false;
+    if (!sessionStatisticsDateMatches(rowTimestamp(row), scope.date, read.range.timezone)) return false;
     return scopeAttributionMatches(read, rowAttribution(row, commandStarts), scope, catalog);
   });
   return { parts, factless };
@@ -487,7 +487,7 @@ export function sessionStatisticsCoverage(
   for (const owner of index.owners) {
     if (!sessionStatisticsRowProjectMatches(read, owner.parts[0]?.row ?? owner.factlessRows[0]!, scope)) continue;
     const timestamp = owner.timestamp;
-    if (!sessionStatisticsDateMatches(timestamp, scope.date)) continue;
+    if (!sessionStatisticsDateMatches(timestamp, scope.date, read.range.timezone)) continue;
     const { parts, factless } = ownerPartsForScope(read, owner, scope, selectedSourceKeys, commandStarts, catalog);
     if (parts.length === 0 && factless.length === 0) continue;
     const complete = factless.length === 0

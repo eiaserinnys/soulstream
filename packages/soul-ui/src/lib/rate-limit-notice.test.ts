@@ -6,12 +6,17 @@ import { createI18n } from "@soulstream/i18n";
 const ko = createI18n("ko").t;
 
 describe("formatRateLimitNotice", () => {
+  it("formats the reset in the supplied timezone", () => {
+    const actual = formatRateLimitNotice("Stopped.", "five_hour", "2027-01-15T12:00:00Z", Date.parse("2027-01-15T11:00:00Z"), "en-US", ko, "America/New_York");
+    expect(actual).toContain("07:00");
+    expect(actual).toContain("EST");
+  });
   const now = Date.UTC(2026, 8, 26, 0, 0);
 
   it("shows a five-hour limit, KST reset, and remaining hours/minutes", () => {
-    expect(formatRateLimitNotice("Session stopped.", "five_hour", "2026-09-26T03:12:00.000Z", now, "ko-KR", ko
+    expect(formatRateLimitNotice("Session stopped.", "five_hour", "2026-09-26T03:12:00.000Z", now, "ko-KR", ko, "Asia/Tokyo"
     )).toBe(
-      "Session stopped.\n\n5시간 한도 · 해제 시각 9월 26일 12:12 KST · 3시간 12분 남음",
+      "Session stopped.\n\n5시간 한도 · 해제 시각 9월 26일 12:12 GMT+9 · 3시간 12분 남음",
     );
   });
 

@@ -12,6 +12,7 @@ const shared = vi.hoisted(() => ({ openSession: vi.fn() }));
 vi.mock("@seosoyoung/soul-ui", async () => {
   const React = await import("react");
   return {
+    useSystemTimezone: () => "Asia/Tokyo",
     Button: ({ children, variant: _variant, size: _size, ...props }: any) => React.createElement("button", props, children),
     Input: ({ size: _size, ...props }: any) => React.createElement("input", props),
     FrameLoading: ({ label }: any) => React.createElement("p", { role: "status" }, label),

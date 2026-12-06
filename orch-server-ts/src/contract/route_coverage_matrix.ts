@@ -248,6 +248,8 @@ export const tsOnlyRouteKeys = [
   "PUT /api/admin/settings/publish-origins",
   "GET /api/admin/settings/skill-catalogs",
   "PUT /api/admin/settings/skill-catalogs",
+  "GET /api/admin/settings/system-timezone",
+  "PUT /api/admin/settings/system-timezone",
   "GET /api/admin/settings/default-execution-node",
   "PUT /api/admin/settings/default-execution-node",
   "GET /api/admin/settings/summaries",

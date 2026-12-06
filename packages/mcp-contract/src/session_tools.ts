@@ -26,7 +26,7 @@ export interface PersistentSessionHistoryModelInfo {
 interface PersistentSessionHistoryEntryBase {
   readonly event_id: number;
   readonly created_at: string;
-  readonly created_at_kst: string;
+  readonly created_at_local: string;
   readonly text: string;
   readonly text_chars: number;
   readonly truncated: boolean;
@@ -76,7 +76,7 @@ export interface PersistentSessionHistoryResult {
   readonly display_name: string | null;
   readonly since: string;
   readonly until: string;
-  readonly time_zone: "Asia/Seoul";
+  readonly time_zone: string;
   readonly entries: PersistentSessionHistoryEntry[];
   readonly returned_count: number;
   readonly next_cursor: number | null;
@@ -87,7 +87,7 @@ export const sessionTools = {
       description:
         "세션 목록을 페이지네이션하여 조회한다. 기간을 제한할 때 since와 until을 함께 지정하며, 둘 다 생략하면 기간 제한 없이 조회한다. "
         + "기간을 지정하면 그 기간에 이벤트가 있는 세션만 반환한다. 진행 중 세션은 확인 시각을 until로 고정한다"
-        + "(예: since=2026-10-23T00:00:00+09:00, until=2026-10-23T03:00:00+09:00). 경량 필드만 반환 (Python list_sessions 정합). "
+        + "(예: since=2026-10-23T00:00:00Z, until=2026-10-23T03:00:00Z). 경량 필드만 반환 (Python list_sessions 정합). "
         + "영구 세션(PAS)을 찾을 때는 list_persistent_sessions를 쓴다. "
         + "결과는 since/until 유무와 상관없이 최근 갱신 순(updated_at 내림차순)이다.",
       inputSchema: {
@@ -112,7 +112,7 @@ export const sessionTools = {
     } },
   list_session_events: { name: "list_session_events", audience: "all", config: {
       description:
-        "세션 이벤트 목록을 페이지네이션한다. 기간을 제한할 때 since와 until을 함께 지정하며, 둘 다 생략하면 기간 제한 없이 조회한다. 진행 중 세션은 확인 시각을 until로 고정한다(예: since=2026-10-23T00:00:00+09:00, until=2026-10-23T03:00:00+09:00). tool_content로 tool_use/tool_result 길이 제어 (Python 정합).",
+        "세션 이벤트 목록을 페이지네이션한다. 기간을 제한할 때 since와 until을 함께 지정하며, 둘 다 생략하면 기간 제한 없이 조회한다. 진행 중 세션은 확인 시각을 until로 고정한다(예: since=2026-10-23T00:00:00Z, until=2026-10-23T03:00:00Z). tool_content로 tool_use/tool_result 길이 제어 (Python 정합).",
       inputSchema: {
         session_id: z.string(),
         cursor: z.number().int().min(0).default(0),
@@ -152,7 +152,7 @@ export const sessionTools = {
         + "sources를 생략하면 에이전트와 시스템 발신, 발신 정보가 없는 메시지를 뺀다. "
         + "잘린 본문의 전문은 get_session_event로 본다.",
       inputSchema: {
-        since: z.string().min(1).describe("오프셋이 명시된 ISO 8601 시각. 예: 2026-10-05T00:00:00+09:00"),
+        since: z.string().min(1).describe("오프셋이 명시된 ISO 8601 시각. 예: 2026-10-05T00:00:00Z"),
         until: z.string().min(1).describe("오프셋이 명시된 ISO 8601 시각. 생략하면 호출 시각").optional(),
         sources: z.array(z.string().min(1)).min(1).describe("caller_info.source 값 목록. 주면 이 값의 메시지만 돌려준다").optional(),
         cursor: z.number().int().min(0).default(0),

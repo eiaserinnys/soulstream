@@ -83,7 +83,7 @@ export function createSessionStatisticsDailyState(read: SessionStatisticsReadRes
       add({ model: { value: option.model } });
     }
     const unattributedAllFields = index.missing.some(record => record.attribution === null
-      && sessionStatisticsDate(record.timestamp) === day && record.unknownAllUsageFields);
+      && sessionStatisticsDate(record.timestamp, read.range.timezone) === day && record.unknownAllUsageFields);
     const prepared: DailySessionState["selectors"] = {};
     for (const [key, selector] of selectors) {
       const scope: SessionStatisticsScope = { ...selector, date: day };

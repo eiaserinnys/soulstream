@@ -121,7 +121,7 @@ export class CardControlPlaneService {
     private readonly onQuestionAsked?: (input:{cardId:string;questionId:string})=>void | Promise<void>,
     appendTimeline?: AppendReportTimeline,
     private readonly attachmentPreparation?: CardAttachmentSourceStoreDeps,
-    private readonly control?: { defaultExecutionNodeId: import('../settings/default_execution_node_settings.js').DefaultExecutionNodeLookup }) {
+    private readonly control?: { defaultExecutionNodeId: import('../settings/default_execution_node_settings.js').DefaultExecutionNodeLookup; systemTimezone?: () => string }) {
     this.repo=new CardRepository(repoSql, corsAllowedOrigins);
     this.core=new CardMutationCore(db,this.repo,broadcaster);
     this.reports=onReportsChanged ? new PersistentReportService(repoSql,onReportsChanged,appendTimeline) : undefined;
@@ -357,7 +357,7 @@ export class CardControlPlaneService {
       const supervises=card.status==='review'&&params.status==='done'&&params.actorKind==='agent'&&params.actorSessionId
         ?(await readCardBoardSessions(sql,card.id)).has(params.actorSessionId):false;
       const {writes}=await this.humanDecision(sql,card,{...params,type:'SET_STATUS',wakeAt:wakeAt?.toISOString(),waitingFor:waitingFor??undefined},params,eventId,[],
-        {...humanCardEvidence(candidates,params.actorSessionId,false),supervises},{lazy:{'formatted.verification':()=>verificationWaitNow(waitingFor!,wakeAt!,new Date(),params.actorSessionId)}});
+        {...humanCardEvidence(candidates,params.actorSessionId,false),supervises},{lazy:{'formatted.verification':()=>verificationWaitNow(waitingFor!,wakeAt!,new Date(),params.actorSessionId,this.control?.systemTimezone?.() ?? 'UTC')}});
       if(writes.some(write=>write.fields.assignee_session_id===params.actorSessionId))payload.claimed_assignee=true;
       await this.patchDecisionWrites(sql,card,writes,params,eventId);
       if(report!==null) await this.insertReportCommentTx(sql,card,params,writes,reportCommentId!,report);
@@ -867,7 +867,7 @@ export class CardControlPlaneService {
     await patchCardTx(sql,card,fields,actor,eventId);
   }
   private async serverDecision(sql:RepositorySql,card:CardRow,command:ServerCardCommand,params:FolderActorParams,eventId:number|null,payload?:Record<string,unknown>) {
-    const reader=cardServerEvidenceReader(sql,card,command,params,this.control?.defaultExecutionNodeId);
+    const reader=cardServerEvidenceReader(sql,card,command,params,this.control?.defaultExecutionNodeId,this.control?.systemTimezone);
     const actor={kind:params.actorKind,sessionId:params.actorSessionId,userId:params.actorUserId};
     for(let count=0;count<reader.maxDecisions;count++) {
       const decision=decideCardTransition(card,[],reader.evidence(),command,actor,Date.now());

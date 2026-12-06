@@ -45,6 +45,7 @@ export type OrchServerEnvironmentConfig = Partial<ExternalIngressEnvironmentConf
   readonly atom_root_node_id: string | null;
   readonly skill_catalog_node_id: string;
   readonly domain_catalog_node_id: string;
+  readonly system_timezone?: string;
   readonly auth_bearer_token: string;
   readonly cors_allowed_origins: readonly string[];
   readonly google_client_id: string;
@@ -92,6 +93,7 @@ export const ORCH_SERVER_ENVIRONMENT_VARIABLES = [
   "ATOM_ROOT_NODE_ID",
   "SKILL_CATALOG_NODE_ID",
   "DOMAIN_CATALOG_NODE_ID",
+  "SYSTEM_TIMEZONE",
   "AUTH_BEARER_TOKEN",
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
@@ -203,6 +205,7 @@ export function loadOrchServerEnvironment(
     atom_root_node_id: optionalString(env.ATOM_ROOT_NODE_ID),
     skill_catalog_node_id: env.SKILL_CATALOG_NODE_ID ?? "",
     domain_catalog_node_id: env.DOMAIN_CATALOG_NODE_ID ?? "",
+    system_timezone: env.SYSTEM_TIMEZONE,
     auth_bearer_token: authBearerToken,
     cors_allowed_origins: corsAllowedOrigins,
     google_client_id: googleClientId,

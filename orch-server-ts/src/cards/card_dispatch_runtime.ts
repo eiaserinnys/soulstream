@@ -75,6 +75,7 @@ export async function createCardDispatchRuntime(options: {
   admin: AdminAccessProvider;
   broadcaster: InMemorySseReplayBroadcaster<SessionStreamEvent>;
   defaultExecutionNodeId: DefaultExecutionNodeLookup;
+  systemTimezone?: () => string;
   warn: (message: string) => void;
   onReportsChanged?: PublishPersistentReports;
   appendTimeline?: AppendReportTimeline;
@@ -193,6 +194,7 @@ export async function createCardDispatchRuntime(options: {
     sqlResolver: options.sqlResolver,
     broadcaster: options.broadcaster,
     defaultExecutionNodeId: options.defaultExecutionNodeId,
+    systemTimezone: options.systemTimezone,
     warn: options.warn,
     onFolderHeaderUpdated: options.onFolderHeaderUpdated,
     onMutation: (change) => dispatcher.acceptMutation(change),
@@ -205,6 +207,7 @@ export async function createCardDispatchRuntime(options: {
   const legacyOptions: import("./card_dispatcher.js").CardDispatcherOptions = {
     repository: cardDispatchRepository,
     defaultNodeId: options.defaultExecutionNodeId,
+    systemTimezone: options.systemTimezone,
     isNodeConnected: nodeId => options.router.isNodeConnected(nodeId),
     cards: serviceProvider,
     deliveryExists: async (id, acceptedOnly) => {

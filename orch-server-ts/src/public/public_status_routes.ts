@@ -36,6 +36,7 @@ export type PublicStatusFolderCountsProvider = {
 export type PublicStatusRouteOptions = {
   configProvider: PublicStatusRouteConfigProvider;
   publishOrigins?: () => string[];
+  systemTimezone?: () => string;
   folderCountsProvider: PublicStatusFolderCountsProvider;
   databaseSchemaProvider?: PublicDatabaseSchemaProvider;
   startTimeSeconds?: number;
@@ -112,6 +113,7 @@ export function registerPublicStatusRoutes(
       atom_enabled: config.atomEnabled,
       atom_public_url: config.atomPublicUrl ?? null,
       publish_origins: options.publishOrigins?.() ?? [],
+      system_timezone: options.systemTimezone?.() ?? "UTC",
     };
   });
 

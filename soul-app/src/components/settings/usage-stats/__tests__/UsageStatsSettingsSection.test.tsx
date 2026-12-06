@@ -14,17 +14,19 @@ import {
 import { UsageStatsSettingsSection } from '../UsageStatsSettingsSection';
 import { UsageShareRow } from '../UsageShareRow';
 import { translateShared } from '../../../../i18n/appI18n';
+import { usePublishOriginsStore } from '../../../../store/publishOriginsStore';
 
 jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 const originalFetch = global.fetch;
 let pendingResponses: Promise<unknown>[];
 beforeEach(() => {
+  usePublishOriginsStore.setState({ systemTimezone: 'Asia/Seoul' });
   pendingResponses = [];
   jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-10-18T03:00:00.000Z'));
   jest.spyOn(Date.prototype, 'toLocaleDateString').mockReturnValue(USAGE_STATS_FIXTURE_ANCHOR);
   global.fetch = jest.fn(createUsageStatsMockFetch('ready', originalFetch, pendingResponses));
 });
-afterEach(() => { jest.restoreAllMocks(); global.fetch = originalFetch; });
+afterEach(() => { usePublishOriginsStore.getState().clear(); jest.restoreAllMocks(); global.fetch = originalFetch; });
 
 test.each(['loading', 'error', 'forbidden'] as const)('%s 응답 상태에서도 기간과 두 필터를 유지한다', async state => {
   const screen = render(<UsageStatsTestHarness initialState={state}><UsageStatsSettingsSection /></UsageStatsTestHarness>);

@@ -3,7 +3,7 @@ import type {
   UsageStatsRange,
 } from "@soulstream/wire-schema/session-statistics";
 
-const TIMEZONE = "Asia/Seoul" as const;
+import { zonedDate, zonedMidnight } from "./system_timezone.js";
 
 export type SessionStatisticsPeriod = {
   range: UsageStatsRange;
@@ -21,9 +21,10 @@ export function resolveSessionStatisticsPeriod(
   query: UsageStatsQuery,
   asOf: string,
   authorizedEarliest: string | null,
+  timezone: string = "UTC",
 ): SessionStatisticsPeriod {
   const asOfDate = parseOffsetTimestamp(asOf, "asOf");
-  const today = kstDate(asOfDate);
+  const today = zonedDate(asOfDate, timezone);
   const tomorrow = addDays(today, 1);
   const anchor = parseCalendarDate(query.anchor, "anchor");
 
@@ -42,7 +43,7 @@ export function resolveSessionStatisticsPeriod(
   } else {
     const earliest = authorizedEarliest === null
       ? null
-      : kstDate(parseOffsetTimestamp(authorizedEarliest, "authorizedEarliest"));
+      : zonedDate(parseOffsetTimestamp(authorizedEarliest, "authorizedEarliest"), timezone);
     since = earliest ?? today;
     until = tomorrow;
     bucket = "month";
@@ -55,11 +56,11 @@ export function resolveSessionStatisticsPeriod(
     since,
     until,
     effective_until: effectiveUntilClamped,
-    timezone: TIMEZONE,
+    timezone,
     bucket,
   };
-  const recordedAtFrom = kstMidnight(since).toISOString();
-  const recordedAtBefore = minTimestamp(kstMidnight(until), asOfDate).toISOString();
+  const recordedAtFrom = zonedMidnight(since, timezone).toISOString();
+  const recordedAtBefore = minTimestamp(zonedMidnight(until, timezone), asOfDate).toISOString();
 
   return {
     range,
@@ -82,8 +83,8 @@ export function resolveSessionStatisticsDay(
   }
 
   const asOfDate = parseOffsetTimestamp(asOf, "asOf");
-  const dayStart = kstMidnight(selectedDate);
-  const dayEnd = kstMidnight(addDays(selectedDate, 1));
+  const dayStart = zonedMidnight(selectedDate, range.timezone);
+  const dayEnd = zonedMidnight(addDays(selectedDate, 1), range.timezone);
   return {
     recordedAtFrom: dayStart.toISOString(),
     recordedAtBefore: minTimestamp(dayEnd, asOfDate).toISOString(),
@@ -112,22 +113,6 @@ function parseCalendarDate(value: string, label: string): string {
   return value;
 }
 
-function kstDate(value: Date): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: TIMEZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(value);
-  const year = parts.find((part) => part.type === "year")?.value;
-  const month = parts.find((part) => part.type === "month")?.value;
-  const day = parts.find((part) => part.type === "day")?.value;
-  if (year === undefined || month === undefined || day === undefined) {
-    throw new Error("session statistics KST date could not be resolved");
-  }
-  return `${year}-${month}-${day}`;
-}
-
 function calendarDayOfWeek(date: string): number {
   return new Date(`${date}T00:00:00.000Z`).getUTCDay();
 }
@@ -144,10 +129,6 @@ function addMonths(date: string, months: number): string {
   return value.toISOString().slice(0, 10);
 }
 
-function kstMidnight(date: string): Date {
-  return new Date(`${date}T00:00:00.000+09:00`);
-}
-
 function minDate(left: string, right: string): string {
   return left < right ? left : right;
 }
@@ -157,11 +138,11 @@ function minTimestamp(left: Date, right: Date): Date {
 }
 
 /** Internal day seed; the public period union remains unchanged. */
-export function resolveSessionStatisticsDateSlice(date: string, asOf: string): SessionStatisticsDayRange {
+export function resolveSessionStatisticsDateSlice(date: string, asOf: string, timezone: string = "UTC"): SessionStatisticsDayRange {
   const selected = parseCalendarDate(date, "day");
-  const end = kstMidnight(addDays(selected, 1));
+  const end = zonedMidnight(addDays(selected, 1), timezone);
   return {
-    recordedAtFrom: kstMidnight(selected).toISOString(),
+    recordedAtFrom: zonedMidnight(selected, timezone).toISOString(),
     recordedAtBefore: minTimestamp(end, parseOffsetTimestamp(asOf, "asOf")).toISOString(),
   };
 }

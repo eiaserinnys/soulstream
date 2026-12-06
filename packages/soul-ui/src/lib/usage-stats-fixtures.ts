@@ -109,7 +109,7 @@ export function buildUsageStatsDayDetail(
 }
 
 function buildRange(period: UsageStatsPeriod, anchor: string): UsageStatsRange {
-  return usageStatsRange(period, anchor, USAGE_STATS_FIXTURE_AS_OF, "2026-09-01");
+  return usageStatsRange(period, anchor, USAGE_STATS_FIXTURE_AS_OF, "2026-09-01", "Asia/Seoul");
 }
 
 function buildOptions(range: UsageStatsRange): UsageStatsOptions {

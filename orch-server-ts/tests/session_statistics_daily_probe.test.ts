@@ -70,13 +70,13 @@ describe("daily statistics probe", () => {
     });
     const repository = new SessionStatisticsDailyRepository(sql as unknown as FolderContentSql);
 
-    expect(await repository.factsChangedSince("2026-10-13", "2026-10-20", null)).toEqual({ changed: true, probedAt });
+    expect(await repository.factsChangedSince("2026-10-13", "2026-10-20", null, "Asia/Tokyo")).toEqual({ changed: true, probedAt });
     expect(statements).toHaveLength(1);
     expect(statements[0]).not.toMatch(/event_ingress_receipts|events/);
 
     const f = fixture();
     f.daily.factsChangedSince.mockImplementation(async (since, before, receiptsSince) =>
-      repository.factsChangedSince(since, before, receiptsSince));
+      repository.factsChangedSince(since, before, receiptsSince, "Asia/Tokyo"));
     await calculateSessionStatisticsDay(f.repository, f.input, CATALOG);
     expect(f.daily.sourceMax).toHaveBeenCalledTimes(1);
     expect(statements.every(text => !/event_ingress_receipts/.test(text))).toBe(true);

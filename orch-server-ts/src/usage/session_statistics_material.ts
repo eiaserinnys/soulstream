@@ -19,8 +19,8 @@ const NON_COMPARABLE_REASONS = new Set([
   "material_breakdown_unavailable",
 ]);
 
-function rowDate(row: Row): string | null {
-  return sessionStatisticsDate(row.owner_recorded_at ?? row.fact?.recorded_at ?? null);
+function rowDate(row: Row, timezone: string): string | null {
+  return sessionStatisticsDate(row.owner_recorded_at ?? row.fact?.recorded_at ?? null, timezone);
 }
 
 function sampleId(row: Row): string {
@@ -42,7 +42,7 @@ function hasMaterialForSample(
   return inputId !== null && materialInputs.has(JSON.stringify([sample.session_id, inputId]));
 }
 
-function materialSampleCoverage(materialRows: readonly Row[], readRows: readonly Row[], date: string) {
+function materialSampleCoverage(materialRows: readonly Row[], readRows: readonly Row[], date: string, timezone: string) {
   const sampleTypes = new Map<string, Set<string>>();
   const materialSamples = new Set<string>();
   const materialInputs = new Set<string>();
@@ -60,7 +60,7 @@ function materialSampleCoverage(materialRows: readonly Row[], readRows: readonly
   const usageByInput = new Set<string>();
   const inputRows: Row[] = [];
   for (const row of readRows) {
-    if (rowDate(row) !== date) continue;
+    if (rowDate(row, timezone) !== date) continue;
     if (row.row_kind === "usage") {
       usageSamples.set(sampleId(row), row);
       const inputId = row.input_id ?? row.fact?.input_id ?? null;
@@ -111,7 +111,7 @@ export function buildSessionStatisticsMaterial(
   const sourceKeys = new Set<string>();
   for (const row of queryRows) {
     const fact = row.fact;
-    if (!fact || row.state !== "owned" || rowDate(row) !== date) continue;
+    if (!fact || row.state !== "owned" || rowDate(row, read.range.timezone) !== date) continue;
     if (row.row_kind === "input_material" && fact.fact_kind === "input_material") {
       const sourceKey = sessionStatisticsSourceKey(row.session_id, fact.event_id, fact.part_key);
       if (sourceKeys.has(sourceKey) || fact.category === "harness_internal") continue;
@@ -178,12 +178,12 @@ export function buildSessionStatisticsMaterial(
 
   const calibrationReasons = new Set<string>(["missing_source_token_breakdown"]);
   for (const row of queryRows) {
-    if (rowDate(row) !== date || !row.fact) continue;
+    if (rowDate(row, read.range.timezone) !== date || !row.fact) continue;
     for (const quality of row.fact.quality) {
       if (NON_COMPARABLE_REASONS.has(quality)) calibrationReasons.add(quality);
     }
   }
-  const counts = materialSampleCoverage(materialRows, queryRows, date);
+  const counts = materialSampleCoverage(materialRows, queryRows, date, read.range.timezone);
   return {
     input_material: {
       basis: "observed_input_material",

@@ -173,16 +173,16 @@ export function usageStatsModelColor(index: number, theme: "light" | "dark"): st
   return `hsl(${hue}, 70%, ${theme === "dark" ? 68 : 40}%)`;
 }
 
-export function usageStatsMonthAnchor(bucket: string, asOf: string): string {
+export function usageStatsMonthAnchor(bucket: string, asOf: string, timezone: string = "UTC"): string {
   const parsed = parseDate(bucket);
   const monthEnd = formatDate(Date.UTC(parsed.year, parsed.month, 0));
-  const today = usageStatsKstDate(asOf);
+  const today = usageStatsDate(asOf, timezone);
   return monthEnd < today ? monthEnd : today;
 }
 
 // Fixture/legacy pure helper only. Production must consume the server's range instead of rebuilding it here.
-export function usageStatsRange(period: "week" | "month" | "all", anchor: string, asOf: string, coveredSince: string) {
-  const today = usageStatsKstDate(asOf);
+export function usageStatsRange(period: "week" | "month" | "all", anchor: string, asOf: string, coveredSince: string, timezone: string = "UTC") {
+  const today = usageStatsDate(asOf, timezone);
   const todayEnd = addDays(today, 1);
   let since = coveredSince;
   let until = todayEnd;
@@ -194,13 +194,13 @@ export function usageStatsRange(period: "week" | "month" | "all", anchor: string
     bucket = "day";
   }
   const effective = until < todayEnd ? until : todayEnd;
-  return { period, since, until, effective_until: effective < since ? since : effective, timezone: "Asia/Seoul" as const, bucket };
+  return { period, since, until, effective_until: effective < since ? since : effective, timezone, bucket };
 }
 
-export function usageStatsKstDate(instant: string | number): string {
+export function usageStatsDate(instant: string | number, timezone: string): string {
   const date = typeof instant === "number" ? new Date(instant) : new Date(instant);
   const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Asia/Seoul",
+    timeZone: timezone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",

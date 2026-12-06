@@ -4,7 +4,8 @@
  * 트리 → flat ChatMessage 리스트 변환의 정확성을 검증합니다.
  */
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import * as publicStatus from "../hooks/useAtomPublicUrl";
 import { flattenTree, clearFlattenTreeCache, extractEventId } from "./flatten-tree";
 import type {
   AssistantMessageNode,
@@ -221,6 +222,7 @@ describe("flattenTree", () => {
   });
 
   it("session_notification의 rate-limit 정보는 채팅 투영 시 계산한다", () => {
+    const timezone = vi.spyOn(publicStatus, "getSystemTimezone").mockReturnValue("America/New_York");
     const notification = makeSessionNotification("rate-limited-completion", "Child task stopped.");
     notification.rateLimitType = "five_hour";
     notification.resetsAt = "2999-09-26T03:12:00.000Z";
@@ -229,8 +231,9 @@ describe("flattenTree", () => {
 
     expect(message.content).toContain("5시간 한도");
     expect(message.content).toContain("해제 시각");
-    expect(message.content).toContain("KST");
+    expect(message.content).toContain("GMT-4");
     expect(message.content).toContain("남음");
+    timezone.mockRestore();
   });
 
   it("rate-limit 종료 오류는 구조화 필드가 있을 때만 채팅에 해제 정보를 표시한다", () => {

@@ -35,6 +35,7 @@ import { placeAssignedCardContextsAtInputAnchors } from "./assigned-card-context
 import { placePersistentJevCandidatesAtInputAnchors } from "./persistent-jev-candidates";
 import { placePersistentInstructionRecordedAtTurnEnds } from "./persistent-instruction-recorded";
 import { formatRateLimitNotice } from "./rate-limit-notice";
+import { getSystemTimezone } from "../hooks/useAtomPublicUrl";
 import { formatRetryingErrorHistory } from "../shared/sse-events";
 import { formatTurnCompleteStats, turnCompleteLabel } from "./turn-usage-format";
 import { formatAssignedCardContextSnapshot } from "./assigned-card-context-content";
@@ -451,6 +452,7 @@ function nodeToMessage(node: EventTreeNode, options: FlattenTreeOptions): ChatMe
           Date.now(),
           locale,
           t,
+          getSystemTimezone(),
         ),
         timestamp: n.timestamp,
         treeNodeId: n.id,
@@ -559,7 +561,7 @@ function nodeToMessage(node: EventTreeNode, options: FlattenTreeOptions): ChatMe
 
     case "error": {
       const message = node.isRetrying ? formatRetryingErrorHistory(node.content, t) : node.content;
-      const content = formatRateLimitNotice(message, node.rateLimitType, node.resetsAt, Date.now(), locale, t);
+      const content = formatRateLimitNotice(message, node.rateLimitType, node.resetsAt, Date.now(), locale, t, getSystemTimezone());
       return {
         id: node.id,
         role: "system",

@@ -332,6 +332,10 @@
     }
   },
   "installation": {
+    "timezoneTitle": "システムのタイムゾーン",
+    "timezoneDescription": "集計日と時刻表示の基準です。変更すると日別集計を再計算します。",
+    "timezoneDefault": "既定値 UTC",
+    "invalidTimezone": "有効なIANAタイムゾーン名を入力してください。",
     "originsTitle": "公開元",
     "originsDescription": "フレームの公開元を1行に1つ入力します。",
     "catalogsTitle": "スキルとドメインカタログ",

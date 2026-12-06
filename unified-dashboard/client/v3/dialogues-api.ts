@@ -458,7 +458,7 @@ export function createDialoguesApi() {
     if (path.startsWith('/api/owned-agents')) return ownedAgents(input, init);
     if (path === "/api/admin/settings/model-catalog" || path === "/api/admin/settings/model-catalog/discovered") return modelCatalog(input, init);
     if (/^\/api\/admin\/settings\/(default-execution-node|session-isolation)$/.test(path)) return nodePlacement(input, init);
-    if (/^\/api\/admin\/settings\/(publish-origins|skill-catalogs)$/.test(path)) return installation(input, init);
+    if (/^\/api\/admin\/settings\/(publish-origins|skill-catalogs|system-timezone)$/.test(path)) return installation(input, init);
     if (path.startsWith("/api/persistent-sessions")) return persistentSessions(input, init);
     if (method === "GET" && /^\/api\/sessions\/[^/]+\/story$/.test(path) && sample?.startsWith("persistent-settings-window")) {
       persistentStoryRequestCount += 1;
