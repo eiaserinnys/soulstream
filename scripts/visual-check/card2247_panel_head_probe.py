@@ -86,6 +86,9 @@ def measure(page, ctx, header):
     if any(abs(actions[i]["left"] - actions[i-1]["right"] - 4) > 1 for i in range(1, len(actions))):
         issues.append(("행동 단추 간격", actions))
     if header.evaluate("el => el.classList.contains('v3-chat-header')") and actions and values["chips"]:
+        row_title_gap = values["title"]["top"] - values["row"]["bottom"]
+        if abs(row_title_gap - 16) > 1:
+            issues.append(("제목 간격", row_title_gap))
         chip_boxes = [chip["box"] for chip in values["chips"] if chip["box"]["width"] and chip["box"]["height"]]
         first = chip_boxes[0]
         if abs((first["top"] + first["bottom"] - actions[0]["top"] - actions[0]["bottom"]) / 2) > 1:
@@ -102,7 +105,7 @@ def measure(page, ctx, header):
         lines.sort(key=lambda line: line["top"])
         if len(lines) > 1:
             title_gap = values["title"]["top"] - lines[-1]["bottom"]
-            if any(lines[i]["top"] - lines[i-1]["bottom"] >= title_gap for i in range(1, len(lines))):
+            if any(lines[i]["top"] - lines[i-1]["bottom"] > title_gap - 4 for i in range(1, len(lines))):
                 issues.append(("칩 줄 간격", lines, title_gap))
     leading = values["leading"]
     if any(abs(leading[i]["left"] - leading[i-1]["right"] - 4) > 1 for i in range(1, len(leading))):
@@ -255,6 +258,8 @@ def review_page(page, ctx, name):
             expect(sample_status).to_have_attribute("data-icon-only", "true")
         for header in samples.locator("header").all():
             header.scroll_into_view_if_needed()
+            if header.evaluate("el => el.classList.contains('v3-chat-header')"):
+                page.screenshot(path=str(ctx["out"] / f"components-session-{ctx['width']}-{ctx['theme']}.png"))
             measure(page, ctx, header)
 
 
