@@ -43,6 +43,7 @@ import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
 
 const isolationModuleMocks = vi.hoisted(() => ({
   prepareIsolationPlan: vi.fn(async (input: Record<string, unknown>) => ({
@@ -98,20 +99,17 @@ const restrictedDecision = {
 } as const;
 
 function makeEngine(turns: EngineExecuteParams[]): EnginePort {
-  return {
+  return makeCodexEngine(async function* (params) {
+    turns.push(params);
+    yield {
+      type: "assistant_message",
+      content: "done",
+      timestamp: 1,
+    } as SSEEventPayload;
+    yield { type: "complete", result: "done", timestamp: 2 } as SSEEventPayload;
+  }, {
     backendId: "opencode",
     workspaceDir: ATTACHED_WORKTREE,
-    async *execute(params): AsyncIterable<SSEEventPayload> {
-      turns.push(params);
-      yield {
-        type: "assistant_message",
-        content: "done",
-        timestamp: 1,
-      } as SSEEventPayload;
-      yield { type: "complete", result: "done", timestamp: 2 } as SSEEventPayload;
-    },
-    async interrupt() { return true; },
-    async close() {},
     async intervene() {
       return {
         status: "not_delivered",
@@ -119,23 +117,20 @@ function makeEngine(turns: EngineExecuteParams[]): EnginePort {
         reason: "next_turn_required",
       };
     },
-  };
+  });
 }
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    agentSessionId: "sess-1",
+  return makeTaskFixture({
     prompt: "previous prompt",
     status: "completed",
     profileId: profileAgent.id,
     createdAt: new Date("2026-11-09T00:00:00.000Z"),
     lastEventId: 12,
-    lastReadEventId: 0,
     terminalEventId: 12,
     terminationReason: "completed_ok",
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeRegistration(): RunnerRegistration {
@@ -859,27 +854,24 @@ describe("turn input preparation failure ownership", () => {
     const turns: EngineExecuteParams[] = [];
     let taskRef: Task | undefined;
     let queuedFollowup = false;
-    const engine: EnginePort = {
+    const engine: EnginePort = makeCodexEngine(async function* (params) {
+      turns.push(params);
+      yield {
+        type: "assistant_message",
+        content: "first turn done",
+        timestamp: 1,
+      } as SSEEventPayload;
+      if (!queuedFollowup) {
+        queuedFollowup = true;
+        taskRef!.interventionQueue.push(userMessage({
+          deliveryId: "delivery-followup",
+          text: "실행 중 들어온 입력",
+        }));
+      }
+      yield { type: "complete", result: "first turn done" } as SSEEventPayload;
+    }, {
       backendId: "opencode",
       workspaceDir: ATTACHED_WORKTREE,
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        turns.push(params);
-        yield {
-          type: "assistant_message",
-          content: "first turn done",
-          timestamp: 1,
-        } as SSEEventPayload;
-        if (!queuedFollowup) {
-          queuedFollowup = true;
-          taskRef!.interventionQueue.push(userMessage({
-            deliveryId: "delivery-followup",
-            text: "실행 중 들어온 입력",
-          }));
-        }
-        yield { type: "complete", result: "first turn done" } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
       async intervene() {
         return {
           status: "not_delivered",
@@ -887,7 +879,7 @@ describe("turn input preparation failure ownership", () => {
           reason: "next_turn_required",
         };
       },
-    };
+    });
     const { executor, mocks } = makeInputFailureExecutor({
       ledger,
       buildFollowupContext: vi.fn()

@@ -3,19 +3,15 @@ import { describe, expect, it, vi } from "vitest";
 
 import { TaskEngineFailureRecovery } from "../../src/task/task_engine_failure_recovery.js";
 import type { Task } from "../../src/task/task_models.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    agentSessionId: "sess-1",
-    prompt: "hi",
-    status: "running",
+  return makeTaskFixture({
     profileId: "agent-1",
     createdAt: new Date("2026-05-23T01:00:00.000Z"),
     lastEventId: 7,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeRecovery() {

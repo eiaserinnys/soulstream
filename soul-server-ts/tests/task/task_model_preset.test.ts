@@ -19,6 +19,7 @@ import {
   UntrustedExecutionPresetError,
 } from "../../src/task/task_model_preset.js";
 import type { Task } from "../../src/task/task_models.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const agent: AgentProfile = {
   id: "agent-q",
@@ -78,16 +79,7 @@ describe("trusted execution profile", () => {
 });
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    agentSessionId: "sess-model-preset",
-    prompt: "hi",
-    status: "running",
-    createdAt: new Date(),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
-    ...overrides,
-  };
+  return makeTaskFixture({ agentSessionId: "sess-model-preset", ...overrides });
 }
 
 const kimiPreset: ModelPreset = {

@@ -12,6 +12,7 @@ import type { Task } from "../../src/task/task_models.js";
 import { RunningInterventionTransition } from
   "../../src/task/task_running_intervention_transition.js";
 import { TaskTurnInputBuilder } from "../../src/task/task_turn_input_builder.js";
+import { makeTaskFixture, makeDeliveryRecorder } from "../helpers/task_fixture.js";
 
 /**
  * 260824 evidence: events 2349/2350/2352 recorded assistant result + complete at 14:36:39Z.
@@ -227,15 +228,14 @@ describe("D post-complete V2 finalizer regression", () => {
     const recordConsumed = vi.fn(async () => {
       deliveryState = "consumed";
     });
-    const consumption = new TaskDeliveryConsumption({
+    const consumption = new TaskDeliveryConsumption(makeDeliveryRecorder({
       recordTurnStarted,
-      recordRunnerHandoff: vi.fn(async () => undefined),
       recordConsumed,
       discardIfConsumed: vi.fn(),
       recordConsumptionFailure: vi.fn(),
       recordAdmissionFailure: vi.fn(),
       recordRuntimeFollowupRelationConsumed: vi.fn(),
-    }, logger);
+    }), logger);
     const receipt = new TaskDeliveryTurnReceipt(consumption, input.interventions ?? []);
     await receipt.observe(task, { type: "assistant_message", content: "accepted" });
     await receipt.consume(task);
@@ -250,17 +250,17 @@ describe("D post-complete V2 finalizer regression", () => {
   });
 });
 
-function makeTask(agentSessionId: string, overrides: Partial<Task> = {}): Task {
-  return {
+function makeTask(
+  agentSessionId: string,
+  overrides: Partial<Task> = {},
+): Task {
+  return makeTaskFixture({
     agentSessionId,
     prompt: "D regression",
-    status: "running",
     createdAt: new Date("2026-08-24T14:36:00.000Z"),
     lastEventId: 2352,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeAgent(): AgentProfile {

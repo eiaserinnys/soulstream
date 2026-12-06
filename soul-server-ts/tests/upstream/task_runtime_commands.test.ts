@@ -32,6 +32,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 import { CommandDispatchError } from "../../src/upstream/command_family.js";
 import { createSessionCommandFamily } from "../../src/upstream/session_command_family.js";
 import { createInterventionCommandFamily } from "../../src/upstream/intervention_command_family.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const logger = pino({ level: "silent" });
 
@@ -57,17 +58,11 @@ const writerOpusAgent: AgentProfile = {
 };
 
 function makeTask(params: Partial<Task> = {}): Task {
-  return {
-    agentSessionId: "sess-1",
-    prompt: "hi",
-    status: "running",
+  return makeTaskFixture({
     profileId: codexAgent.id,
     createdAt: new Date("2026-05-23T00:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...params,
-  };
+  });
 }
 
 function createRuntime(opts: {

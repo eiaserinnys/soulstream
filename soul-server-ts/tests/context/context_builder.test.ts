@@ -30,6 +30,7 @@ import {
   type PageContextResolver,
 } from "../../src/context/page_context_resolver.js";
 import type { Task } from "../../src/task/task_models.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -52,17 +53,11 @@ const codexAgent: AgentProfile = {
 };
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    agentSessionId: "sess-1",
+  return makeTaskFixture({
     prompt: "user prompt",
-    status: "running",
     profileId: "codex-default",
-    createdAt: new Date(),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 it('injects the persisted report on initial PAS context rather than stale task metadata', async () => {
@@ -236,6 +231,24 @@ function makeCogitoConfig(
     maxNodes: 4,
     maxChars: 4000,
     ...overrides,
+  };
+}
+
+function emptyCheckpointMaterial(narrative: string) {
+  return {
+    story: {
+      highlight: null,
+      narrative,
+      unfoldedTurnSummaries: [],
+      narrativeThroughEventId: null,
+      foldCount: 0,
+      updatedAt: null,
+    },
+    lastSummarizedFinalResponseEventId: null,
+    recent: { records: [], omittedUnsummarized: 0 },
+    childSessions: [],
+    childSessionTotal: 0,
+    totals: { turnSummaries: 0 },
   };
 }
 
@@ -2439,21 +2452,7 @@ describe("assigned-card prepared input capture identity",()=>{
 
 describe("generation checkpoint context", () => {
   it("replaces predecessor context, blanks the native ID, and reads both state sources", async () => {
-    const getGenerationCheckpointMaterial = vi.fn().mockResolvedValue({
-      story: {
-        highlight: null,
-        narrative: "줄거리",
-        unfoldedTurnSummaries: [],
-        narrativeThroughEventId: null,
-        foldCount: 0,
-        updatedAt: null,
-      },
-      lastSummarizedFinalResponseEventId: null,
-      recent: { records: [], omittedUnsummarized: 0 },
-      childSessions: [],
-      childSessionTotal: 0,
-      totals: { turnSummaries: 0 },
-    });
+    const getGenerationCheckpointMaterial = vi.fn().mockResolvedValue(emptyCheckpointMaterial("줄거리"));
     const getSupervisedCardContext = vi.fn().mockResolvedValue({
       capturedAt: "2026-10-05T00:00:00.000Z",
       counts: { running: 0, blocked: 0, review: 0, queued: 0, todo: 0 },
@@ -2569,21 +2568,7 @@ describe("generation checkpoint context", () => {
   });
 
   it("injects active instructions newest first with their source turns", async () => {
-    const getGenerationCheckpointMaterial = vi.fn().mockResolvedValue({
-      story: {
-        highlight: null,
-        narrative: "",
-        unfoldedTurnSummaries: [],
-        narrativeThroughEventId: null,
-        foldCount: 0,
-        updatedAt: null,
-      },
-      lastSummarizedFinalResponseEventId: null,
-      recent: { records: [], omittedUnsummarized: 0 },
-      childSessions: [],
-      childSessionTotal: 0,
-      totals: { turnSummaries: 0 },
-    });
+    const getGenerationCheckpointMaterial = vi.fn().mockResolvedValue(emptyCheckpointMaterial(""));
     const getSupervisedCardContext = vi.fn().mockResolvedValue({
       capturedAt: "2026-10-05T00:00:00.000Z",
       counts: { running: 0, blocked: 0, review: 0, queued: 0, todo: 0 },
@@ -2899,21 +2884,7 @@ describe("ExecutionContextBuilder — context_scope minimal", () => {
         capturedAt: "2026-07-13T00:00:00.000Z", total: 1, omitted: 0,
         cards: [{ id: "item-1", title: "카드", status: "running", latestCommentAt: null, latestReportAt: null }],
       }),
-      getGenerationCheckpointMaterial: vi.fn().mockResolvedValue({
-        story: {
-          highlight: null,
-          narrative: "줄거리",
-          unfoldedTurnSummaries: [],
-          narrativeThroughEventId: null,
-          foldCount: 0,
-          updatedAt: null,
-        },
-        lastSummarizedFinalResponseEventId: null,
-        recent: { records: [], omittedUnsummarized: 0 },
-        childSessions: [],
-        childSessionTotal: 0,
-        totals: { turnSummaries: 0 },
-      }),
+      getGenerationCheckpointMaterial: vi.fn().mockResolvedValue(emptyCheckpointMaterial("줄거리")),
       getSupervisedCardContext: vi.fn().mockResolvedValue({
         capturedAt: "2026-10-05T00:00:00.000Z",
         counts: { running: 0, blocked: 0, review: 0, queued: 0, todo: 0 },
@@ -3035,21 +3006,7 @@ describe("ExecutionContextBuilder — context_scope minimal", () => {
 
 describe("session model fallback generation context", () => {
   it("reads only the session's own card and re-delivers the original request", async () => {
-    const getGenerationCheckpointMaterial = vi.fn().mockResolvedValue({
-      story: {
-        highlight: null,
-        narrative: "줄거리",
-        unfoldedTurnSummaries: [],
-        narrativeThroughEventId: null,
-        foldCount: 0,
-        updatedAt: null,
-      },
-      lastSummarizedFinalResponseEventId: null,
-      recent: { records: [], omittedUnsummarized: 0 },
-      childSessions: [],
-      childSessionTotal: 0,
-      totals: { turnSummaries: 0 },
-    });
+    const getGenerationCheckpointMaterial = vi.fn().mockResolvedValue(emptyCheckpointMaterial("줄거리"));
     const getSupervisedCardContext = vi.fn();
     const getAssignedCardContext = vi.fn().mockResolvedValue({
       capturedAt: "2026-11-10T00:00:00.000Z", total: 1, omitted: 0,

@@ -44,6 +44,7 @@ import {
   removeClaudeResumeTranscriptFixture,
 } from "./claude_resume_transcript_fixture.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeTaskFixture, runExecution } from "../helpers/task_fixture.js";
 
 const silentLogger: Logger = pino({ level: "silent" });
 const resumeTranscriptRoots: string[] = [];
@@ -60,17 +61,12 @@ const claudeAgent: AgentProfile = {
 };
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-lc",
     prompt: "첫 발화",
-    status: "running",
     profileId: claudeAgent.id,
-    createdAt: new Date(),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeMocks() {
@@ -193,8 +189,7 @@ describe("Claude lifecycle: full integration (Phase C parity 회귀)", () => {
     );
     const executor = makeTaskExecutor({ engineFactory: () => adapter, ...mocks });
     const task = makeTask();
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     expect(task.status).toBe("completed");
     expect(task.codexThreadId).toBe("claude-sess-x");
@@ -502,8 +497,7 @@ describe("Claude lifecycle: full integration (Phase C parity 회귀)", () => {
     );
     const executor = makeTaskExecutor({ engineFactory: () => adapter, ...mocks });
     const task = makeTask();
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     const suggestionCalls = mocks.persistEvent.mock.calls.filter(
       (c) => (c[1] as { type: string }).type === "prompt_suggestion",
@@ -532,8 +526,7 @@ describe("Claude lifecycle: full integration (Phase C parity 회귀)", () => {
     );
     const executor = makeTaskExecutor({ engineFactory: () => adapter, ...mocks });
     const task = makeTask();
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgent);
 
     // assistant_error는 durable ingress에 기록되지만 task lifecycle을 중단하지 않음
     const errCalls = mocks.persistEvent.mock.calls.filter(
@@ -574,8 +567,7 @@ describe("Claude lifecycle: full integration (Phase C parity 회귀)", () => {
     };
     const executor = makeTaskExecutor({ engineFactory: () => adapter, ...mocks });
     const task = makeTask({ profileId: claudeAgentWithOpts.id });
-    executor.startNewExecution(task, claudeAgentWithOpts);
-    await task.executionPromise;
+    await runExecution(executor, task, claudeAgentWithOpts);
 
     expect(capturedRunOptions?.allowedTools).toEqual(["Read", "Edit"]);
     expect(capturedRunOptions?.disallowedTools).toEqual(["WebFetch", "Bash"]);

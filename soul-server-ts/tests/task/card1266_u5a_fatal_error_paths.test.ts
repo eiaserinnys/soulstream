@@ -10,6 +10,7 @@ import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 /**
  * 카드 #1266 U5a 가·나: 읽기 장치가 없거나 이미 풀린 뒤에 온 엔진 치명 오류가 버려지지 않는다.
@@ -17,16 +18,12 @@ import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 const logger = pino({ level: "silent" });
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-u5a-fatal",
-    prompt: "hi",
-    status: "running",
     createdAt: new Date("2026-11-14T01:00:00.000Z"),
     lastEventId: 7,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeExecutor(runnerProcessFactory?: RunnerProcessRuntimeFactory) {

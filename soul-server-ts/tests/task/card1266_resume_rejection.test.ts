@@ -7,6 +7,7 @@ import { NodeResponseRejectedError } from "../../src/task/state/node_response_ha
 import type { Task } from "../../src/task/task_models.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 /**
  * 카드 #1266 U2a. 재개 호출과 재개 보정 종료 호출도 응답 칸 결정 함수가 낸 정리 의도
@@ -16,7 +17,7 @@ import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.
 const silentLogger = pino({ level: "silent" });
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "s1",
     prompt: "original prompt",
     status: "completed",
@@ -28,10 +29,9 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     lastReadEventId: 3,
     terminationReason: "completed_ok",
     terminationEventRecorded: true,
-    interventionQueue: [],
     metadata: [],
     ...overrides,
-  };
+  });
 }
 
 const canonicalSession = (status: string) => ({

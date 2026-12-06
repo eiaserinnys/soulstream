@@ -12,23 +12,18 @@ import { TransientEventLogAggregator } from
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import type { EventOutboxSessionEffect } from
   "../../src/upstream/event_outbox_session_effect.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    agentSessionId: "sess-1",
-    prompt: "hi",
-    status: "running",
+  return makeTaskFixture({
     profileId: "agent-1",
-    createdAt: new Date(),
     lastEventId: 7,
-    lastReadEventId: 0,
-    interventionQueue: [],
     executionRegistration: {
       registrationId: "registration:sess-1",
       executionCommandId: "command:sess-1",
     },
     ...overrides,
-  };
+  });
 }
 
 function makePublisherDeps() {

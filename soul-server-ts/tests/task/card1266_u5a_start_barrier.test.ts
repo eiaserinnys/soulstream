@@ -9,6 +9,7 @@ import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 /**
  * 카드 #1266 U5a 바: 실행을 시작하는 모든 직접 길(새 위임, 도구 승인 재개, 도구 시작)은 슬롯을 잡기
@@ -24,18 +25,15 @@ const agent = {
 } as AgentProfile;
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-u5a-barrier",
-    prompt: "hi",
     status: "completed",
     terminationReason: "completed_ok",
     profileId: agent.id,
     createdAt: new Date("2026-11-14T01:00:00.000Z"),
     lastEventId: 7,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeExecutor(options: {

@@ -19,23 +19,16 @@ import {
   createExecutionActivation,
   type Task,
 } from "../../src/task/task_models.js";
-
-const unsupportedEngineIntervention = async () => ({
-  status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
-} as const);
+import { makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    agentSessionId: "sess-1",
-    prompt: "hi",
+  return makeTaskFixture({
     status: "completed",
     createdAt: new Date("2026-05-23T01:00:00.000Z"),
     completedAt: new Date("2026-05-23T01:05:00.000Z"),
     lastEventId: 7,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeLogger(): Logger {
@@ -73,15 +66,32 @@ function makeFinalizer(deps: {
   });
 }
 
+function makeSettledFinalizer(applied = true): TaskExecutorFinalizer {
+  return makeFinalizer({
+    lifecycleTransition: {
+      persistExecutorFinalState: vi.fn().mockResolvedValue({
+        newlyFinalized: applied,
+        terminalTransitionApplied: applied,
+      }),
+    },
+    logger: makeLogger(),
+  });
+}
+
+function claudeActivity(backgroundTaskCount: number) {
+  return vi.fn(async () => ({
+    foregroundPhase: "post_result_drain",
+    queryLifecycle: "open",
+    backgroundTaskCount,
+    pendingInputRequestCount: 0,
+    pendingRuntimeSignalCount: 0,
+  }));
+}
+
 function makeEngine(close: () => Promise<void>): EnginePort {
-  return {
-    backendId: "codex",
-    intervene: unsupportedEngineIntervention,
-    workspaceDir: "/tmp/codex-default",
-    async *execute() {},
-    async interrupt() { return true; },
+  return makeCodexEngine(async function* () {}, {
     close,
-  };
+  });
 }
 
 function deferred<T>() {
@@ -154,15 +164,7 @@ describe("TaskExecutorFinalizer.finalize", () => {
       const task = makeTask({
         runner: createTaskRunnerRuntime(engine, dispatcher as never),
       });
-      const finalizer = makeFinalizer({
-        lifecycleTransition: {
-          persistExecutorFinalState: vi.fn().mockResolvedValue({
-            newlyFinalized: true,
-            terminalTransitionApplied: true,
-          }),
-        },
-        logger: makeLogger(),
-      });
+      const finalizer = makeSettledFinalizer();
 
       await finalizer.finalize(task);
 
@@ -198,15 +200,7 @@ describe("TaskExecutorFinalizer.finalize", () => {
     const task = makeTask({
       runner: createTaskRunnerRuntime(engine, dispatcher as never),
     });
-    const finalizer = makeFinalizer({
-      lifecycleTransition: {
-        persistExecutorFinalState: vi.fn().mockResolvedValue({
-          newlyFinalized: true,
-          terminalTransitionApplied: true,
-        }),
-      },
-      logger: makeLogger(),
-    });
+    const finalizer = makeSettledFinalizer();
 
     await finalizer.finalize(task);
 
@@ -220,12 +214,7 @@ describe("TaskExecutorFinalizer.finalize", () => {
     const close = vi.fn(async () => undefined);
     const activity = vi.fn(async () => codexActivity({ detachedRunningCount: 1 }));
     const task = makeTask({ runner: exactCodexRunner({ activity, close }) });
-    const finalizer = makeFinalizer({
-      lifecycleTransition: { persistExecutorFinalState: vi.fn().mockResolvedValue({
-        newlyFinalized: true, terminalTransitionApplied: true,
-      }) },
-      logger: makeLogger(),
-    });
+    const finalizer = makeSettledFinalizer();
 
     await finalizer.finalize(task);
 
@@ -239,12 +228,7 @@ describe("TaskExecutorFinalizer.finalize", () => {
     const task = makeTask({
       runner: exactCodexRunner({ activity: vi.fn(async () => null), close }),
     });
-    const finalizer = makeFinalizer({
-      lifecycleTransition: { persistExecutorFinalState: vi.fn().mockResolvedValue({
-        newlyFinalized: true, terminalTransitionApplied: true,
-      }) },
-      logger: makeLogger(),
-    });
+    const finalizer = makeSettledFinalizer();
 
     await finalizer.finalize(task);
 
@@ -261,12 +245,7 @@ describe("TaskExecutorFinalizer.finalize", () => {
         close,
       }),
     });
-    const finalizer = makeFinalizer({
-      lifecycleTransition: { persistExecutorFinalState: vi.fn().mockResolvedValue({
-        newlyFinalized: true, terminalTransitionApplied: true,
-      }) },
-      logger: makeLogger(),
-    });
+    const finalizer = makeSettledFinalizer();
 
     await finalizer.finalize(task);
 
@@ -393,12 +372,7 @@ describe("TaskExecutorFinalizer.finalize", () => {
       })),
     } as EnginePort;
     const task = makeTask({ runner: createInProcessTaskRunnerRuntime(engine) });
-    const finalizer = makeFinalizer({
-      lifecycleTransition: { persistExecutorFinalState: vi.fn().mockResolvedValue({
-        newlyFinalized: true, terminalTransitionApplied: true,
-      }) },
-      logger: makeLogger(),
-    });
+    const finalizer = makeSettledFinalizer();
 
     await finalizer.finalize(task);
 
@@ -412,24 +386,10 @@ describe("TaskExecutorFinalizer.finalize", () => {
       ...makeEngine(close),
       backendId: "claude",
       detachedClaudeRuntime: true,
-      detachedClaudeRuntimeActivity: vi.fn(async () => ({
-        foregroundPhase: "post_result_drain",
-        queryLifecycle: "open",
-        backgroundTaskCount: 2,
-        pendingInputRequestCount: 0,
-        pendingRuntimeSignalCount: 0,
-      })),
+      detachedClaudeRuntimeActivity: claudeActivity(2),
     } as EnginePort;
     const task = makeTask({ runner: createInProcessTaskRunnerRuntime(engine) });
-    const finalizer = makeFinalizer({
-      lifecycleTransition: {
-        persistExecutorFinalState: vi.fn().mockResolvedValue({
-          newlyFinalized: true,
-          terminalTransitionApplied: true,
-        }),
-      },
-      logger: makeLogger(),
-    });
+    const finalizer = makeSettledFinalizer();
 
     await finalizer.finalize(task);
 
@@ -446,13 +406,7 @@ describe("TaskExecutorFinalizer.finalize", () => {
    */
   it("never retains an offline replay handle, which has no live child to keep", async () => {
     const close = vi.fn(async () => undefined);
-    const detachedClaudeRuntimeActivity = vi.fn(async () => ({
-      foregroundPhase: "post_result_drain",
-      queryLifecycle: "open",
-      backgroundTaskCount: 2,
-      pendingInputRequestCount: 0,
-      pendingRuntimeSignalCount: 0,
-    }));
+    const detachedClaudeRuntimeActivity = claudeActivity(2);
     const engine = {
       ...makeEngine(close),
       backendId: "claude",
@@ -461,15 +415,7 @@ describe("TaskExecutorFinalizer.finalize", () => {
     } as EnginePort;
     const task = makeTask({ runner: createInProcessTaskRunnerRuntime(engine) });
     task.runnerIsOfflineReplay = true;
-    const finalizer = makeFinalizer({
-      lifecycleTransition: {
-        persistExecutorFinalState: vi.fn().mockResolvedValue({
-          newlyFinalized: true,
-          terminalTransitionApplied: true,
-        }),
-      },
-      logger: makeLogger(),
-    });
+    const finalizer = makeSettledFinalizer();
 
     await finalizer.finalize(task);
 
@@ -490,25 +436,11 @@ describe("TaskExecutorFinalizer.finalize", () => {
       ...makeEngine(close),
       backendId: "claude",
       detachedClaudeRuntime: true,
-      detachedClaudeRuntimeActivity: vi.fn(async () => ({
-        foregroundPhase: "post_result_drain",
-        queryLifecycle: "open",
-        backgroundTaskCount: 1,
-        pendingInputRequestCount: 0,
-        pendingRuntimeSignalCount: 0,
-      })),
+      detachedClaudeRuntimeActivity: claudeActivity(1),
     } as EnginePort;
     const task = makeTask({ runner: createInProcessTaskRunnerRuntime(engine) });
     task.runnerIsOfflineReplay = false;
-    const finalizer = makeFinalizer({
-      lifecycleTransition: {
-        persistExecutorFinalState: vi.fn().mockResolvedValue({
-          newlyFinalized: true,
-          terminalTransitionApplied: true,
-        }),
-      },
-      logger: makeLogger(),
-    });
+    const finalizer = makeSettledFinalizer();
 
     await finalizer.finalize(task);
 
@@ -522,24 +454,10 @@ describe("TaskExecutorFinalizer.finalize", () => {
       ...makeEngine(close),
       backendId: "claude",
       detachedClaudeRuntime: true,
-      detachedClaudeRuntimeActivity: vi.fn(async () => ({
-        foregroundPhase: "post_result_drain",
-        queryLifecycle: "open",
-        backgroundTaskCount: 0,
-        pendingInputRequestCount: 0,
-        pendingRuntimeSignalCount: 0,
-      })),
+      detachedClaudeRuntimeActivity: claudeActivity(0),
     } as EnginePort;
     const task = makeTask({ runner: createInProcessTaskRunnerRuntime(engine) });
-    const finalizer = makeFinalizer({
-      lifecycleTransition: {
-        persistExecutorFinalState: vi.fn().mockResolvedValue({
-          newlyFinalized: true,
-          terminalTransitionApplied: true,
-        }),
-      },
-      logger: makeLogger(),
-    });
+    const finalizer = makeSettledFinalizer();
 
     await finalizer.finalize(task);
 
@@ -553,12 +471,7 @@ describe("TaskExecutorFinalizer.finalize", () => {
     const childDispatcher = { invoke: vi.fn().mockResolvedValue(null), close };
     const engine = new RunnerProcessEngineProxy("claude", "/workspace/a", childDispatcher as never);
     const task = makeTask({ runner: createInProcessTaskRunnerRuntime(engine) });
-    const finalizer = makeFinalizer({
-      lifecycleTransition: { persistExecutorFinalState: vi.fn().mockResolvedValue({
-        newlyFinalized: true, terminalTransitionApplied: true,
-      }) },
-      logger: makeLogger(),
-    });
+    const finalizer = makeSettledFinalizer();
 
     expect(listActiveTaskWorkspaceDirs([task], () => undefined)).toEqual(["/workspace/a"]);
     await finalizer.finalize(task);
@@ -583,15 +496,7 @@ describe("TaskExecutorFinalizer.finalize", () => {
     const task = makeTask({
       runner: createTaskRunnerRuntime(engine, dispatcher as never),
     });
-    const finalizer = makeFinalizer({
-      lifecycleTransition: {
-        persistExecutorFinalState: vi.fn().mockResolvedValue({
-          newlyFinalized: true,
-          terminalTransitionApplied: true,
-        }),
-      },
-      logger: makeLogger(),
-    });
+    const finalizer = makeSettledFinalizer();
 
     await finalizer.finalize(task);
 
@@ -617,15 +522,7 @@ describe("TaskExecutorFinalizer.finalize", () => {
       childDispatcher as never,
     );
     const task = makeTask({ runner: createInProcessTaskRunnerRuntime(engine) });
-    const finalizer = makeFinalizer({
-      lifecycleTransition: {
-        persistExecutorFinalState: vi.fn().mockResolvedValue({
-          newlyFinalized: true,
-          terminalTransitionApplied: true,
-        }),
-      },
-      logger: makeLogger(),
-    });
+    const finalizer = makeSettledFinalizer();
 
     await finalizer.finalize(task);
 
@@ -640,27 +537,13 @@ describe("TaskExecutorFinalizer.finalize", () => {
       ...makeEngine(close),
       backendId: "claude",
       detachedClaudeRuntime: true,
-      detachedClaudeRuntimeActivity: vi.fn(async () => ({
-        foregroundPhase: "post_result_drain",
-        queryLifecycle: "open",
-        backgroundTaskCount: 0,
-        pendingInputRequestCount: 0,
-        pendingRuntimeSignalCount: 0,
-      })),
+      detachedClaudeRuntimeActivity: claudeActivity(0),
     } as EnginePort;
     const task = makeTask({
       runner: createInProcessTaskRunnerRuntime(engine),
       runnerRetainedForDetachedWork: true,
     });
-    const finalizer = makeFinalizer({
-      lifecycleTransition: {
-        persistExecutorFinalState: vi.fn().mockResolvedValue({
-          newlyFinalized: false,
-          terminalTransitionApplied: false,
-        }),
-      },
-      logger: makeLogger(),
-    });
+    const finalizer = makeSettledFinalizer(false);
 
     await finalizer.releaseRetainedClaudeRunner(task);
 
@@ -772,15 +655,7 @@ describe("TaskExecutorFinalizer.finalize", () => {
     const engine = makeEngine(close);
     const runnerCommandDispatcher = new InProcessRunnerCommandDispatcher(engine);
     const dispatch = vi.spyOn(runnerCommandDispatcher, "dispatch");
-    const finalizer = makeFinalizer({
-      lifecycleTransition: {
-        persistExecutorFinalState: vi.fn().mockResolvedValue({
-          newlyFinalized: false,
-          terminalTransitionApplied: false,
-        }),
-      },
-      logger: makeLogger(),
-    });
+    const finalizer = makeSettledFinalizer(false);
     const task = makeTask({
       runner: createTaskRunnerRuntime(engine, runnerCommandDispatcher),
     });

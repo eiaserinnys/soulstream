@@ -27,6 +27,7 @@ import { createInProcessTaskRunnerRuntime } from
 import { TaskEngineTurnRunner } from "../../src/task/task_engine_turn_runner.js";
 import type { ModelCatalog } from "../../src/model_catalog.js";
 import type { Task } from "../../src/task/task_models.js";
+import { makeClaudeEngine, makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
 
 const unsupportedEngineIntervention = async () => ({
   status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
@@ -57,33 +58,22 @@ const ORIGINAL_TEST_ENV = new Map(
 );
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-turn-runner",
     prompt: "original prompt",
-    status: "running",
     createdAt: new Date("2026-05-23T01:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeEngine(
   onExecute: (params: EngineExecuteParams) => void | Promise<void>,
   backendId: EnginePort["backendId"] = "claude",
 ): EnginePort {
-  return {
-    backendId,
-    intervene: unsupportedEngineIntervention,
-    workspaceDir: "/tmp/agent",
-    async *execute(params): AsyncIterable<SSEEventPayload> {
-      await onExecute(params);
-      yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
-    },
-    async interrupt() { return true; },
-    async close() {},
-  };
+  return makeCodexEngine(async function* (params) {
+    await onExecute(params);
+    yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
+  }, { backendId, workspaceDir: "/tmp/agent" });
 }
 
 function catalogResolver(): TurnRunnerCatalog {
@@ -425,11 +415,8 @@ describe("TaskEngineTurnRunner", () => {
 
   it("restores Claude frame metadata on the production turn consumer", async () => {
     const task = makeTask();
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
+    const engine: EnginePort = makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/agent",
-      async *execute(): AsyncIterable<SSEEventPayload> {},
       async *executeFrames() {
         yield engineEventFrame(
           {
@@ -441,9 +428,7 @@ describe("TaskEngineTurnRunner", () => {
           { claudeBackgroundProvenance: "sdk_membership" },
         );
       },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    });
     const { runner } = makeSubject();
 
     const events = await drain(runner.executeTurn({
@@ -464,11 +449,8 @@ describe("TaskEngineTurnRunner", () => {
       executionCommandId: "command:11111111-1111-4111-8111-111111111111",
     } });
     const sendControlFrame = vi.fn();
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
+    const engine: EnginePort = makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/agent",
-      async *execute(): AsyncIterable<SSEEventPayload> {},
       async *executeFrames(): AsyncIterable<RunnerEventFrame> {
         yield {
           protocolVersion: RUNNER_FRAME_PROTOCOL_VERSION,
@@ -498,9 +480,7 @@ describe("TaskEngineTurnRunner", () => {
         yield engineEventFrame({ type: "complete", result: "done", timestamp: 1 });
       },
       sendControlFrame,
-      async interrupt() { return true; },
-      async close() {},
-    };
+    });
     const runner = new TaskEngineTurnRunner({
     });
 
@@ -533,11 +513,8 @@ describe("TaskEngineTurnRunner", () => {
       data: { scheduleId: "schedule-1" },
     });
     let controlFrame: unknown;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
+    const engine: EnginePort = makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/agent",
-      async *execute(): AsyncIterable<SSEEventPayload> {},
       async *executeFrames(params) {
         expect(params.scheduleToolUseEnabled).toBe(true);
         yield {
@@ -560,9 +537,7 @@ describe("TaskEngineTurnRunner", () => {
         controlFrame = frame;
         return true;
       },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    });
     const runner = new TaskEngineTurnRunner({ scheduleToolHandler });
 
     await drain(runner.executeTurn({ task, agent, runner: createInProcessTaskRunnerRuntime(engine), input: { prompt: "turn" } }));
@@ -600,11 +575,8 @@ describe("TaskEngineTurnRunner", () => {
       notifyHandlerStarted();
       return await new Promise<never>(() => undefined);
     };
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
+    const engine: EnginePort = makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/agent",
-      async *execute(): AsyncIterable<SSEEventPayload> {},
       executeFrames() {
         channel.start(async () => {
           try {
@@ -632,8 +604,7 @@ describe("TaskEngineTurnRunner", () => {
         controller.abort(new Error("interrupted"));
         return true;
       },
-      async close() {},
-    };
+    });
     const runner = new TaskEngineTurnRunner({
       scheduleToolHandler,
     });
@@ -655,11 +626,8 @@ describe("TaskEngineTurnRunner", () => {
     const task = makeTask();
     const scheduleToolHandler = vi.fn().mockRejectedValue(new Error("scheduler unavailable"));
     let controlFrame: unknown;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
+    const engine: EnginePort = makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/agent",
-      async *execute(): AsyncIterable<SSEEventPayload> {},
       async *executeFrames() {
         yield {
           protocolVersion: RUNNER_FRAME_PROTOCOL_VERSION,
@@ -680,9 +648,7 @@ describe("TaskEngineTurnRunner", () => {
         controlFrame = frame;
         return true;
       },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    });
     const runner = new TaskEngineTurnRunner({
       scheduleToolHandler,
     });
@@ -780,17 +746,10 @@ describe("TaskEngineTurnRunner", () => {
   it("does not forward Claude oauthToken to non-Claude backends", async () => {
     const task = makeTask({ oauthToken: "oauth-token" });
     let captured: EngineExecuteParams | undefined;
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/agent",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        captured = params;
-        yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeCodexEngine(async function* (params) {
+      captured = params;
+      yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
+    }, { workspaceDir: "/tmp/agent" });
     const { runner } = makeSubject();
 
     await drain(runner.executeTurn({

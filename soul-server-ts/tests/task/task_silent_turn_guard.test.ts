@@ -15,6 +15,7 @@ import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -46,32 +47,21 @@ function makeExecutor(engine: EnginePort) {
 }
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-silent",
-    prompt: "hi",
-    status: "running",
     profileId: agent.id,
-    createdAt: new Date(),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function engineYielding(events: SSEEventPayload[]): EnginePort {
-  return {
-    backendId: "codex",
-    workspaceDir: "/tmp/codex-default",
-    async *execute(): AsyncIterable<SSEEventPayload> {
-      yield* events;
-    },
+  return makeCodexEngine(async function* () {
+    yield* events;
+  }, {
     async intervene() {
       return { status: "not_delivered", mechanism: "unsupported", reason: "not_supported" } as const;
     },
-    async interrupt() { return true; },
-    async close() {},
-  };
+  });
 }
 
 function appServerEngineWithMissingRollout() {

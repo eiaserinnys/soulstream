@@ -10,20 +10,19 @@ import {
   SYSTEM_ABORT_NOTICE_KEY,
 } from "../../src/task/system_abort_notice.js";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-abort",
     prompt: "original prompt",
-    status: "running",
     createdAt: new Date("2026-11-13T01:00:00.000Z"),
     lastEventId: 3114,
     lastReadEventId: 3000,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function noticeItems(message: InterventionMessage) {

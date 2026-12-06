@@ -7,6 +7,7 @@ import { requeueAfterHandoffAttempt, wasHandoffAttempted } from "../../src/task/
 import { TaskManager } from "../../src/task/task_manager.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 /**
  * 카드 #1266 U5a 아·차.
@@ -17,16 +18,12 @@ import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.
  *     둔다. 장부의 dispatching_at은 메모리 큐 지시에는 거의 늘 값이 있어 기준이 아니다.
  */
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-u5a-forget",
-    prompt: "hi",
-    status: "running",
     createdAt: new Date("2026-11-14T01:00:00.000Z"),
     lastEventId: 7,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function row(overrides: Record<string, unknown>) {

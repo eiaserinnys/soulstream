@@ -23,24 +23,21 @@ import type {
 import { TaskLifecycleTransition } from "../../src/task/task_lifecycle_transition.js";
 import type { Task } from "../../src/task/task_models.js";
 import { makeDeliveryRepository } from "./delivery_repository_test_fake.js";
+import { makeClaudeEngine, makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "agent-child",
     prompt: "run background",
-    status: "running",
     profileId: "claude-agent-q",
     callerSessionId: "agent-caller",
     codexThreadId: "sdk-session-1",
     createdAt: new Date("2026-11-13T00:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     claudeRuntime: { sessionState: "idle", updatedAt: 1, tasks: {} },
     ...overrides,
-  };
+  });
 }
 
 function makeRunner(activity: {
@@ -53,15 +50,11 @@ function makeRunner(activity: {
     hasLostRunner: () => false,
     registrationId: () => "registration-1",
   };
-  const engine = {
-    backendId: "claude",
+  const engine = makeClaudeEngine(async function* () {}, {
     workspaceDir: "/tmp/claude-persistent",
     detachedClaudeRuntime: true,
     detachedClaudeRuntimeActivity: async () => activity,
-    async *execute() {},
-    async interrupt() { return true; },
-    async close() {},
-  };
+  });
   return { dispatcher, engine } as unknown as NonNullable<Task["runner"]> & {
     dispatcher: { close: ReturnType<typeof vi.fn> };
   };

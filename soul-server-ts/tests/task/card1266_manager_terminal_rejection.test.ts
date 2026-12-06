@@ -5,6 +5,7 @@ import { TaskManager } from "../../src/task/task_manager.js";
 import type { Task } from "../../src/task/task_models.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 /**
  * 카드 #1266 U2a. 매니저 쪽 종료 호출(멈춤, 삭제, 외부 완료, 러너 복구의 닫힌 기록)도
@@ -13,19 +14,14 @@ import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.
  */
 
 function makeTask(): Task {
-  return {
-    agentSessionId: "sess-1",
-    prompt: "hi",
-    status: "running",
+  return makeTaskFixture({
     createdAt: new Date("2026-11-13T00:00:00.000Z"),
     executionRegistration: {
       registrationId: "registration-1",
       executionCommandId: "execute-1",
     },
     lastEventId: 7,
-    lastReadEventId: 0,
-    interventionQueue: [],
-  };
+  });
 }
 
 const runningCanonical = {

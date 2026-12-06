@@ -7,6 +7,7 @@ import type { Task } from "../../src/task/task_models.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeCodexEngine } from "../helpers/task_fixture.js";
 
 /**
  * 카드 #1266 U5a 마(설계 정본 card1218 design.md N8): 주기 중앙 확인이 다시 보내는 잇기는 판정마다
@@ -32,13 +33,9 @@ function makeSubject(rejection: Record<string, unknown> = {}) {
       },
     })),
   });
-  const engine = {
-    backendId: "codex",
+  const engine = makeCodexEngine(async function* () {}, {
     workspaceDir: "/tmp/a",
-    async *execute() {},
-    async interrupt() { return true; },
-    async close() {},
-  } as unknown as EnginePort;
+  }) as unknown as EnginePort;
   const executor = makeTaskExecutor({
     engineFactory: () => engine,
     db: { updateSession: vi.fn(), getSession: vi.fn() } as unknown as SessionDB,
