@@ -120,7 +120,8 @@ test('atom 참조는 지원 인스턴스와 nodeId가 있을 때 웹과 같은 �
     projectName: '가상 프로젝트',
     projectBlocks: [
       block('node-title', 'atom_ref', '', { nodeId: 'node-1', nodeTitle: '노드 제목' }),
-      block('title', 'atom_ref', '', { instance: 'atom-nl', nodeId: 'node-2', title: '일반 제목' }),
+      block('unknown', 'atom_ref', '', { instance: 'other-x', nodeId: 'node-2', title: '제외' }),
+      block('title', 'atom_ref', '', { instance: 'atom', nodeId: 'node-title', title: '일반 제목' }),
       block('label', 'atom_ref', '', { instance: 'atom', nodeId: 'node-3', label: '라벨 제목' }),
       block('node-id', 'atom_ref', '', { instance: 'atom', nodeId: 'node-4' }),
       block('unsupported', 'atom_ref', '', { instance: 'other', nodeId: 'node-5', nodeTitle: '제외' }),

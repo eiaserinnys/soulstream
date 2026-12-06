@@ -44,7 +44,7 @@ export type ContextSourceStatus = AtomFetchStatus | "filtered";
 export interface ContextSource extends AtomContextSpec {
   id: string;
   label: string;
-  instance: "atom" | "atom-nl";
+  instance: "atom";
   priority: number;
   neverTruncate: boolean;
 }
@@ -79,7 +79,7 @@ export interface PageContextTruncation {
 export interface ContextManifestSource {
   id: string;
   label: string;
-  instance: "atom" | "atom-nl";
+  instance: "atom";
   node_id: string;
   mode: ContextRenderMode;
   depth: number;

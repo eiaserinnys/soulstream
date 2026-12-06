@@ -164,7 +164,7 @@ export function joinInputMaterialSegments(
 export interface ContextSectionForMaterial {
   source: AtomContextSpec & {
     id: string;
-    instance: "atom" | "atom-nl";
+    instance: "atom";
   };
   markdown: string | null;
   status: string;
