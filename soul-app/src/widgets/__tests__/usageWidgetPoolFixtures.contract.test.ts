@@ -24,8 +24,8 @@ test('legacy fixture omits pool fields and the Codable model keeps them optional
   expect(models).toContain('let mode: String?');
   expect(models).toContain('let pool: UsageSummaryClaudePool?');
   expect(models).toContain('let accounts: [UsageSummaryClaudeAccount]?');
+  expect(models).toContain('case fablePool = "fable_pool"');
   expect(models).toContain('case authState = "auth_state"');
-  expect(models).toContain('quota.id.hasPrefix("claude:weekly_scoped:")');
-  expect(models).toContain('id: "claude-scoped"');
+  expect(models).toContain('case fableWeekly = "fable_weekly"');
   expect(fixture('multi-account').nodes[0].providers.claude.accounts[0].usage.five_hour.used_percent).toBe(24);
 });

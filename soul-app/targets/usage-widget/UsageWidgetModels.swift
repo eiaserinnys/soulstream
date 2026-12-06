@@ -83,11 +83,15 @@ struct UsageSummaryNode: Codable, Identifiable {
             }
         }
         if let quota = providers.claude?.quotas.first(where: { quota in
-            quota.window == "7d"
+            let identity = [quota.id, quota.label, quota.model ?? ""]
+                .joined(separator: " ")
+                .lowercased()
+            return quota.window == "7d"
                 && quota.id.hasPrefix("claude:weekly_scoped:")
+                && identity.contains("fable")
         }), let value = quota.remainingPercent {
             result.append(UsageGauge(
-                id: "claude-scoped",
+                id: "fable",
                 label: quota.model ?? quota.label,
                 remainingPercent: value,
                 resetAt: quota.resetAt,
@@ -132,10 +136,12 @@ struct UsageSummaryProvider: Codable {
     let mode: String?
     let accounts: [UsageSummaryClaudeAccount]?
     let pool: UsageSummaryClaudePool?
+    let fablePool: UsageSummaryClaudePool?
 
     enum CodingKeys: String, CodingKey {
         case status, weeklyRemainingPercent, weeklyResetAt, shortRemainingPercent, shortResetAt, quotas
         case mode, accounts, pool
+        case fablePool = "fable_pool"
     }
 }
 
@@ -178,10 +184,12 @@ struct UsageSummaryClaudeAccount: Codable {
 struct UsageSummaryClaudeAccountUsage: Codable {
     let fiveHour: UsageSummaryClaudeWindow?
     let sevenDay: UsageSummaryClaudeWindow?
+    let fableWeekly: UsageSummaryClaudeWindow?
 
     enum CodingKeys: String, CodingKey {
         case fiveHour = "five_hour"
         case sevenDay = "seven_day"
+        case fableWeekly = "fable_weekly"
     }
 }
 
