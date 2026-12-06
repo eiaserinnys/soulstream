@@ -6,6 +6,11 @@ import {
   type SessionNotice,
 } from "@soulstream/wire-schema/session-feed-contract";
 import { isRecord } from "@soulstream/wire-schema/json-record";
+import {
+  coercedNonNegativeIntegerOrZero,
+  coercedPositiveIntegerOrNull,
+  nonEmptyStringOrNull,
+} from "../http/input_helpers.js";
 
 export const SESSION_FEED_RECENT_NOTICE_LIMIT = 8;
 
@@ -55,17 +60,17 @@ export async function loadSessionFeedStates(
   const mutable = new Map<string, MutableFeedState>();
   for (const sessionId of uniqueIds) mutable.set(sessionId, emptyMutableState());
   for (const row of stateRows) {
-    const sessionId = nonEmptyString(row.session_id);
+    const sessionId = nonEmptyStringOrNull(row.session_id);
     if (sessionId === null) continue;
     const state = mutable.get(sessionId) ?? emptyMutableState();
-    state.attentionRevision = nonNegativeInteger(row.attention_revision);
-    state.notificationWatermark = nonNegativeInteger(row.notification_watermark);
-    state.feedLastEventId = nullablePositiveInteger(row.feed_last_event_id);
-    state.notificationCount = nonNegativeInteger(row.notification_count);
+    state.attentionRevision = coercedNonNegativeIntegerOrZero(row.attention_revision);
+    state.notificationWatermark = coercedNonNegativeIntegerOrZero(row.notification_watermark);
+    state.feedLastEventId = coercedPositiveIntegerOrNull(row.feed_last_event_id);
+    state.notificationCount = coercedNonNegativeIntegerOrZero(row.notification_count);
     mutable.set(sessionId, state);
   }
   for (const row of attentionRows) {
-    const sessionId = nonEmptyString(row.session_id);
+    const sessionId = nonEmptyStringOrNull(row.session_id);
     const attention = normalizePendingAttention(parseJson(row.projection));
     if (sessionId === null || attention === null || attention.sessionId !== sessionId) {
       continue;
@@ -75,7 +80,7 @@ export async function loadSessionFeedStates(
     mutable.set(sessionId, state);
   }
   for (const row of noticeRows) {
-    const sessionId = nonEmptyString(row.session_id);
+    const sessionId = nonEmptyStringOrNull(row.session_id);
     const notice = normalizeSessionNotice(parseJson(row.projection));
     if (sessionId === null || notice === null || notice.sessionId !== sessionId) {
       continue;
@@ -124,9 +129,9 @@ function emptyMutableState(): MutableFeedState {
 
 function normalizePendingAttention(value: unknown): PendingAttention | null {
   if (!isRecord(value)) return null;
-  const id = nonEmptyString(value.id);
-  const sessionId = nonEmptyString(value.sessionId);
-  const sourceEventId = positiveInteger(value.sourceEventId);
+  const id = nonEmptyStringOrNull(value.id);
+  const sessionId = nonEmptyStringOrNull(value.sessionId);
+  const sourceEventId = coercedPositiveIntegerOrNull(value.sourceEventId);
   const requestedAt = isoString(value.requestedAt);
   const kind = value.kind;
   if (
@@ -143,9 +148,9 @@ function normalizePendingAttention(value: unknown): PendingAttention | null {
 
 function normalizeSessionNotice(value: unknown): SessionNotice | null {
   if (!isRecord(value)) return null;
-  const id = nonEmptyString(value.id);
-  const sessionId = nonEmptyString(value.sessionId);
-  const sourceEventId = positiveInteger(value.sourceEventId);
+  const id = nonEmptyStringOrNull(value.id);
+  const sessionId = nonEmptyStringOrNull(value.sessionId);
+  const sourceEventId = coercedPositiveIntegerOrNull(value.sourceEventId);
   const createdAt = isoString(value.createdAt);
   if (
     id === null || sessionId === null || sourceEventId === null ||
@@ -164,24 +169,6 @@ function parseJson(value: unknown): unknown {
   } catch {
     return null;
   }
-}
-
-function nonEmptyString(value: unknown): string | null {
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-
-function positiveInteger(value: unknown): number | null {
-  const parsed = Number(value);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
-}
-
-function nullablePositiveInteger(value: unknown): number | null {
-  return value === null || value === undefined ? null : positiveInteger(value);
-}
-
-function nonNegativeInteger(value: unknown): number {
-  const parsed = Number(value);
-  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
 }
 
 function isoString(value: unknown): string | null {

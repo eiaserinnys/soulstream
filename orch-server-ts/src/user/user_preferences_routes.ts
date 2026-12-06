@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { isRecord } from "@soulstream/wire-schema/json-record";
+import { normalizeEmailText, timestampTextOrNull } from "../http/input_helpers.js";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+$/;
 const ALLOWED_APPEARANCES = new Set(["system", "light", "dark"]);
@@ -135,7 +136,7 @@ export async function requestUserPreferencesEmail(
       error: new UserPreferencesRouteError("Authenticated user email is required", 401),
     };
   }
-  const email = normalizeEmail(rawEmail);
+  const email = normalizeEmailText(rawEmail);
   if (!EMAIL_RE.test(email)) {
     return {
       ok: false,
@@ -164,11 +165,11 @@ export function serializePreferences(row: UserPreferencesRecord): Record<string,
   }
 
   return {
-    email: normalizeEmail(row.email),
+    email: normalizeEmailText(row.email),
     preferences: prefs,
     hasBackground: hasBackground(row),
     backgroundUrl,
-    updatedAt: serializeUpdatedAt(updatedAt),
+    updatedAt: timestampTextOrNull(updatedAt),
   };
 }
 
@@ -290,11 +291,6 @@ export function timestampSeconds(value: unknown): number | null {
   return null;
 }
 
-function serializeUpdatedAt(value: unknown): string | null {
-  if (value instanceof Date) return value.toISOString();
-  return typeof value === "string" ? value : null;
-}
-
 export function userPreferencesWriteError(reply: FastifyReply, error: unknown): FastifyReply {
   if (errorName(error) === "ForeignKeyViolationError") {
     return reply.code(403).send({
@@ -306,10 +302,6 @@ export function userPreferencesWriteError(reply: FastifyReply, error: unknown): 
 
 function userPreferencesError(reply: FastifyReply, error: UserPreferencesRouteError): FastifyReply {
   return reply.code(error.statusCode).send({ detail: error.message });
-}
-
-function normalizeEmail(value: string): string {
-  return value.trim().toLowerCase();
 }
 
 const BUNDLED_WALLPAPER_PATH = /^\/wallpapers\/[a-z0-9-]+\.webp$/;

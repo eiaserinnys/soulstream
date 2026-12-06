@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { asRecord } from "@soulstream/wire-schema/json-record";
 
 import {
   BoardAssetRouteError,
@@ -15,6 +14,15 @@ import type { LiveFolderProvider } from "./live_folder_route_provider.js";
 import {
   type LiveBoardAssetStorage,
 } from "./live_board_asset_storage.js";
+import {
+  anyStringOrNull,
+  coercedNumberOrNull,
+  coercedNumberOrUndefined,
+  nonEmptyStringOrNull,
+  recordOrEmptyFromJson,
+  timestampTextOrNull,
+  timestampTextOrUndefined,
+} from "../http/input_helpers.js";
 
 export type CreateLiveBoardAssetRouteProviderOptions = {
   readonly sqlResolver: LiveDbSqlResolver;
@@ -181,7 +189,7 @@ async function assertDailyQuota(
       AND garbage_collected_at IS NULL
       AND storage_purpose = 'board'
   `;
-  const total = numberValue(rows[0]?.total) ?? 0;
+  const total = coercedNumberOrUndefined(rows[0]?.total) ?? 0;
   if (total + byteSize > DAILY_LIMIT_BYTES) {
     throw new Error("daily board asset quota exceeded");
   }
@@ -321,8 +329,8 @@ async function withAssetUrl(
   storage: LiveBoardAssetStorage,
   item: BoardItemRecord,
 ): Promise<BoardItemRecord> {
-  const metadata = objectValue(item.metadata);
-  const storageKey = stringValue(metadata.storageKey);
+  const metadata = recordOrEmptyFromJson(item.metadata);
+  const storageKey = nonEmptyStringOrNull(metadata.storageKey);
   if (item.itemType !== "asset" || storageKey === null) return item;
   return {
     ...item,
@@ -382,11 +390,11 @@ function fileAssetFromRow(
   row: Record<string, unknown> | undefined,
 ): FileAssetRecord | null {
   if (row === undefined) return null;
-  const id = stringValue(row.id);
-  const storageKey = stringValue(row.storage_key ?? row.storageKey);
-  const originalName = stringValue(row.original_name ?? row.originalName);
-  const mimeType = stringValue(row.mime_type ?? row.mimeType);
-  const byteSize = numberValue(row.byte_size ?? row.byteSize);
+  const id = nonEmptyStringOrNull(row.id);
+  const storageKey = nonEmptyStringOrNull(row.storage_key ?? row.storageKey);
+  const originalName = nonEmptyStringOrNull(row.original_name ?? row.originalName);
+  const mimeType = nonEmptyStringOrNull(row.mime_type ?? row.mimeType);
+  const byteSize = coercedNumberOrUndefined(row.byte_size ?? row.byteSize);
   if (
     id === null ||
     storageKey === null ||
@@ -405,22 +413,22 @@ function fileAssetFromRow(
     width: numberOrNull(row.width),
     height: numberOrNull(row.height),
     durationSeconds: numberOrNull(row.duration_seconds ?? row.durationSeconds),
-    checksumSha256: stringOrNull(row.checksum_sha256 ?? row.checksumSha256),
-    uploadStatus: stringOrNull(row.upload_status ?? row.uploadStatus),
-    multipartUploadId: stringOrNull(row.multipart_upload_id ?? row.multipartUploadId),
-    garbageCollectedAt: timestampOrNull(
+    checksumSha256: anyStringOrNull(row.checksum_sha256 ?? row.checksumSha256),
+    uploadStatus: anyStringOrNull(row.upload_status ?? row.uploadStatus),
+    multipartUploadId: anyStringOrNull(row.multipart_upload_id ?? row.multipartUploadId),
+    garbageCollectedAt: timestampTextOrNull(
       row.garbage_collected_at ?? row.garbageCollectedAt,
     ),
-    createdAt: timestampOrUndefined(row.created_at ?? row.createdAt),
-    updatedAt: timestampOrUndefined(row.updated_at ?? row.updatedAt),
+    createdAt: timestampTextOrUndefined(row.created_at ?? row.createdAt),
+    updatedAt: timestampTextOrUndefined(row.updated_at ?? row.updatedAt),
   };
 }
 
 function requireBoardItem(row: Record<string, unknown> | undefined): BoardItemRecord {
-  const id = stringValue(row?.id);
-  const folderId = stringValue(row?.folder_id ?? row?.folderId);
-  const itemType = stringValue(row?.item_type ?? row?.itemType);
-  const itemId = stringValue(row?.item_id ?? row?.itemId);
+  const id = nonEmptyStringOrNull(row?.id);
+  const folderId = nonEmptyStringOrNull(row?.folder_id ?? row?.folderId);
+  const itemType = nonEmptyStringOrNull(row?.item_type ?? row?.itemType);
+  const itemId = nonEmptyStringOrNull(row?.item_id ?? row?.itemId);
   if (id === null || folderId === null || itemType === null || itemId === null) {
     throw new Error("board item insert did not return a valid row");
   }
@@ -428,53 +436,20 @@ function requireBoardItem(row: Record<string, unknown> | undefined): BoardItemRe
     id,
     folderId,
     membershipKind:
-      stringValue(row?.membership_kind ?? row?.membershipKind) ?? "primary",
+      nonEmptyStringOrNull(row?.membership_kind ?? row?.membershipKind) ?? "primary",
     itemType,
     itemId,
-    x: numberValue(row?.x) ?? 0,
-    y: numberValue(row?.y) ?? 0,
-    metadata: objectValue(row?.metadata),
+    x: coercedNumberOrUndefined(row?.x) ?? 0,
+    y: coercedNumberOrUndefined(row?.y) ?? 0,
+    metadata: recordOrEmptyFromJson(row?.metadata),
   };
-  const createdAt = timestampOrUndefined(row?.created_at ?? row?.createdAt);
+  const createdAt = timestampTextOrUndefined(row?.created_at ?? row?.createdAt);
   if (createdAt !== undefined) item.createdAt = createdAt;
-  const updatedAt = timestampOrUndefined(row?.updated_at ?? row?.updatedAt);
+  const updatedAt = timestampTextOrUndefined(row?.updated_at ?? row?.updatedAt);
   if (updatedAt !== undefined) item.updatedAt = updatedAt;
   return item;
 }
 
-function objectValue(value: unknown): Record<string, unknown> {
-  if (typeof value === "string") {
-    try {
-      return objectValue(JSON.parse(value) as unknown);
-    } catch {
-      return {};
-    }
-  }
-  return asRecord(value) ?? {};
-}
-
-function stringValue(value: unknown): string | null {
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-
-function stringOrNull(value: unknown): string | null {
-  return typeof value === "string" ? value : null;
-}
-
-function numberValue(value: unknown): number | undefined {
-  const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
-}
-
 function numberOrNull(value: unknown): number | null {
-  return value === null || value === undefined ? null : numberValue(value) ?? null;
-}
-
-function timestampOrUndefined(value: unknown): string | undefined {
-  if (value instanceof Date) return value.toISOString();
-  return typeof value === "string" ? value : undefined;
-}
-
-function timestampOrNull(value: unknown): string | null {
-  return timestampOrUndefined(value) ?? null;
+  return value === null || value === undefined ? null : coercedNumberOrNull(value);
 }

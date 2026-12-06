@@ -1,5 +1,6 @@
 import { asRecord } from "@soulstream/wire-schema/json-record";
 import { iso } from "./live_session_serialization.js";
+import { coercedNumberOrNull, nonEmptyStringOrNull } from "../http/input_helpers.js";
 
 type EventRow = Record<string, unknown>;
 
@@ -22,7 +23,7 @@ export function serializeTimelineRows(rows: readonly EventRow[]): Record<string,
 
   for (const row of rows) {
     const payload = payloadDict(row.payload);
-    const id = numberValue(row.id);
+    const id = coercedNumberOrNull(row.id);
     if (id !== null) payloadsById.set(id, payload);
     const toolId = toolUseId(payload);
     if (toolId === null) continue;
@@ -35,7 +36,7 @@ export function serializeTimelineRows(rows: readonly EventRow[]): Record<string,
   }
 
   return rows.map((row) => {
-    const id = numberValue(row.id);
+    const id = coercedNumberOrNull(row.id);
     const payload = id === null
       ? payloadDict(row.payload)
       : payloadsById.get(id) ?? payloadDict(row.payload);
@@ -101,9 +102,9 @@ export function buildToolTrace(
     timeline_id: timelineId,
     tool_use_id: toolId,
     tool_name:
-      stringValue(startPayload.tool_name) ??
-      stringValue(resultPayload.tool_name) ??
-      stringValue(startPayload.name) ??
+      nonEmptyStringOrNull(startPayload.tool_name) ??
+      nonEmptyStringOrNull(resultPayload.tool_name) ??
+      nonEmptyStringOrNull(startPayload.name) ??
       "",
     status: isError ? "error" : resultEvent === undefined ? "running" : "completed",
     is_error: isError,
@@ -201,12 +202,12 @@ function baseToolPayload(
 ): Record<string, unknown> {
   return {
     type: row.event_type,
-    tool_name: stringValue(payload.tool_name) ?? stringValue(payload.name) ?? "",
+    tool_name: nonEmptyStringOrNull(payload.tool_name) ?? nonEmptyStringOrNull(payload.name) ?? "",
     tool_use_id: toolId,
     timeline_id: toolTimelineId(toolId),
     has_trace: true,
-    source_event_id: numberValue(row.id),
-    trace_cursor: `event:${numberValue(row.id) ?? ""}`,
+    source_event_id: coercedNumberOrNull(row.id),
+    trace_cursor: `event:${coercedNumberOrNull(row.id) ?? ""}`,
     ...(payload.parent_event_id === undefined
       ? {}
       : { parent_event_id: payload.parent_event_id }),
@@ -230,7 +231,7 @@ function payloadDict(payload: unknown): Record<string, unknown> {
 }
 
 function toolUseId(payload: Record<string, unknown>): string | null {
-  return stringValue(payload.tool_use_id);
+  return nonEmptyStringOrNull(payload.tool_use_id);
 }
 
 function compactPreview(value: unknown, limit: number): [string, boolean] {
@@ -245,7 +246,7 @@ function contentToText(value: unknown): string {
     const parts = value.flatMap((item) => {
       if (typeof item === "string") return [item];
       const record = asRecord(item);
-      return [stringValue(record?.text) ?? stringValue(record?.content) ?? ""]
+      return [nonEmptyStringOrNull(record?.text) ?? nonEmptyStringOrNull(record?.content) ?? ""]
         .filter((part) => part.length > 0);
     });
     return parts.length > 0 ? parts.join("\n") : jsonPreview(value);
@@ -253,7 +254,7 @@ function contentToText(value: unknown): string {
   const record = asRecord(value);
   if (record !== undefined) {
     for (const key of ["command", "cmd", "input", "query", "pattern", "path"]) {
-      const candidate = stringValue(record[key]);
+      const candidate = nonEmptyStringOrNull(record[key]);
       if (candidate !== null) return candidate;
     }
     return Object.keys(record).length === 0 ? "" : jsonPreview(record);
@@ -283,13 +284,4 @@ function jsonPreview(value: unknown): string {
   } catch {
     return String(value);
   }
-}
-
-function stringValue(value: unknown): string | null {
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-
-function numberValue(value: unknown): number | null {
-  const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
 }

@@ -1,5 +1,6 @@
 import type { PushNotificationRepository } from "../push/push_notifier.js";
 import type { LiveDbSqlResolver } from "./live_db_sql.js";
+import { anyStringOrEmpty } from "../http/input_helpers.js";
 
 export type CreateLivePushRegistrationRepositoryOptions = {
   readonly sqlResolver: LiveDbSqlResolver;
@@ -33,14 +34,10 @@ export function createLivePushRegistrationRepository(
         WHERE user_email = ${email}
       `;
       return rows.flatMap((row) => {
-        const deviceId = stringValue(row.device_id ?? row.deviceId);
-        const expoToken = stringValue(row.expo_token ?? row.expoToken);
+        const deviceId = anyStringOrEmpty(row.device_id ?? row.deviceId);
+        const expoToken = anyStringOrEmpty(row.expo_token ?? row.expoToken);
         return deviceId && expoToken ? [{ deviceId, expoToken }] : [];
       });
     },
   };
-}
-
-function stringValue(value: unknown): string {
-  return typeof value === "string" ? value : "";
 }

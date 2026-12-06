@@ -6,7 +6,10 @@ import type {
   AgentAttachmentRegistration,
   AgentAttachmentRegistrationInput,
 } from "./agent_attachment_registration.js";
-import { bindAttachmentReadAbortSignal } from "./attachment_read_routes.js";
+import {
+  bindAttachmentReadAbortSignal,
+  statusFromError,
+} from "./attachment_read_routes.js";
 import type { TrustedAttachmentProducer } from "../cards/card_attachment_policy.js";
 
 export type SessionOutputAttachmentValidation = (input: {
@@ -293,12 +296,6 @@ function fail(reply: FastifyReply, error: unknown): FastifyReply {
     return reply.code(statusCode).send({ code, detail: errorMessage(error) });
   }
   return reply.code(500).send({ code: "ATTACHMENT_REGISTRATION_FAILED", detail: "첨부 등록에 실패했습니다." });
-}
-
-function statusFromError(error: unknown): number | undefined {
-  if (typeof error !== "object" || error === null || !("statusCode" in error)) return undefined;
-  const value = (error as { statusCode?: unknown }).statusCode;
-  return typeof value === "number" && value >= 400 && value <= 599 ? value : undefined;
 }
 
 function codeFromError(error: unknown): string | undefined {

@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 
+import { sendCodedError } from "../http/route_validation.js";
 import type { SessionHistoryRouteOptions } from "./session_history_routes.js";
 import { SessionResourceAccessError } from "./session_resource_access.js";
 
@@ -34,12 +35,7 @@ export function registerSessionEventAttachmentRoutes(
 
       const eventId = positiveSafeInteger(rawEventId);
       if (eventId === undefined) {
-        return reply.code(400).send({
-          error: {
-            code: "ATTACHMENT_EVENT_INVALID_ID",
-            message: "event_id must be a positive safe integer",
-          },
-        });
+        return sendCodedError(reply, 400, "ATTACHMENT_EVENT_INVALID_ID", "event_id must be a positive safe integer");
       }
 
       if (options.provider.readEventAttachments === undefined) {
@@ -49,12 +45,7 @@ export function registerSessionEventAttachmentRoutes(
       try {
         const projection = await options.provider.readEventAttachments(sessionId, eventId);
         if (projection === null) {
-          return reply.code(404).send({
-            error: {
-              code: "ATTACHMENT_EVENT_NOT_FOUND",
-              message: "Attachment event not found",
-            },
-          });
+          return sendCodedError(reply, 404, "ATTACHMENT_EVENT_NOT_FOUND", "Attachment event not found");
         }
         return reply.send(projection);
       } catch {
@@ -72,21 +63,11 @@ function positiveSafeInteger(value: string): number | undefined {
 
 function sendAccessFailure(reply: FastifyReply, error: unknown): FastifyReply {
   if (error instanceof SessionResourceAccessError) {
-    return reply.code(error.statusCode).send({
-      error: {
-        code: error.code,
-        message: error.message,
-      },
-    });
+    return sendCodedError(reply, error.statusCode, error.code, error.message);
   }
   return sendUnavailable(reply);
 }
 
 function sendUnavailable(reply: FastifyReply): FastifyReply {
-  return reply.code(503).send({
-    error: {
-      code: "ATTACHMENT_PROJECTION_UNAVAILABLE",
-      message: "Attachment projection is unavailable",
-    },
-  });
+  return sendCodedError(reply, 503, "ATTACHMENT_PROJECTION_UNAVAILABLE", "Attachment projection is unavailable");
 }

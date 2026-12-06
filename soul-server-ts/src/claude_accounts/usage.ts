@@ -4,7 +4,10 @@ import type {
   ClaudeAccountUsage,
   ClaudeAccountUsageWindow,
 } from "@soulstream/wire-schema";
-import { parseClaudeScopedWindows } from "@soulstream/wire-schema/claude-account-usage";
+import {
+  parseClaudeScopedWindows,
+  parseClaudeUsageWindow,
+} from "@soulstream/wire-schema/claude-account-usage";
 import { ANTHROPIC_USAGE_URL, CLAUDE_OAUTH_BETA } from "@soulstream/wire-schema/claude-oauth";
 import { claudeLimitsFromUsageResponse } from "../auth/provider_usage.js";
 import type { ClaudeProfileCredentialRenewer } from "./credential_renewal.js";
@@ -111,50 +114,6 @@ function hasDeadRefreshToken(profileDir: string): boolean {
   return Object.hasOwn(record, "refreshToken") && record.refreshToken === "";
 }
 
-function normalizeResetIso(raw: unknown): string | null {
-  if (typeof raw === "string" && raw.trim()) {
-    const trimmed = raw.trim();
-    const ms = Date.parse(trimmed);
-    if (Number.isFinite(ms)) {
-      return trimmed;
-    }
-    const num = Number(trimmed);
-    if (Number.isFinite(num) && num > 0) {
-      return new Date(num > 1e11 ? num : num * 1000).toISOString();
-    }
-    return null;
-  }
-  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
-    return new Date(raw > 1e11 ? raw : raw * 1000).toISOString();
-  }
-  return null;
-}
-
-function parseWindowNode(node: unknown): ClaudeAccountUsageWindow | null {
-  if (!node || typeof node !== "object") {
-    return null;
-  }
-  const obj = node as Record<string, unknown>;
-  const rawPct =
-    obj.utilization ??
-    obj.percent ??
-    obj.used_percent ??
-    obj.usedPercent ??
-    obj.percent_used ??
-    obj.percentage;
-  const numPct = typeof rawPct === "number" ? rawPct : Number(rawPct);
-  if (!Number.isFinite(numPct)) {
-    return null;
-  }
-  const resets_at = normalizeResetIso(
-    obj.resets_at ?? obj.reset_at ?? obj.resetsAt ?? obj.resetAt,
-  );
-  return {
-    used_percent: Math.max(0, Math.min(100, numPct)),
-    resets_at,
-  };
-}
-
 export function parseAnthropicOAuthUsagePayload(
   payload: unknown,
 ): ClaudeAccountUsage {
@@ -164,8 +123,8 @@ export function parseAnthropicOAuthUsagePayload(
   const obj = payload as Record<string, unknown>;
   const normalized = claudeLimitsFromUsageResponse(obj);
 
-  const rawFiveHour = parseWindowNode(obj.five_hour ?? obj.fiveHour);
-  const rawSevenDay = parseWindowNode(obj.seven_day ?? obj.sevenDay);
+  const rawFiveHour = parseClaudeUsageWindow(obj.five_hour ?? obj.fiveHour);
+  const rawSevenDay = parseClaudeUsageWindow(obj.seven_day ?? obj.sevenDay);
 
   const fiveHourQuota = normalized.quotas.find((q) => q.id === "claude:five_hour");
   const sevenDayQuota = normalized.quotas.find((q) => q.id === "claude:seven_day");

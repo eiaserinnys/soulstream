@@ -2,6 +2,7 @@ import { type AttachmentAssetRow, attachmentScopeFromRegistrationScope } from ".
 import { isRasterPreviewMimeType } from "../attachments/attachment_read_http.js";
 import { assetFromRow } from "../runtime/live_attachment_read_repository.js";
 import type { RepositorySql } from "./control_plane/card_types.js";
+import { anyStringOrNull } from "../http/input_helpers.js";
 
 export type TrustedAttachmentProducer = { sessionId: string; nodeId: string; outputCommandId: string };
 export type AttachmentLinkActor = { sessionId: string | null };
@@ -17,8 +18,8 @@ export async function requireCardAttachmentReuse(sql: RepositorySql, sessionId: 
   const row = rows[0];
   if (row === undefined) throw attachmentError(404, "ATTACHMENT_NOT_FOUND", "첨부를 찾을 수 없습니다.");
   if (row.upload_status !== "committed") throw attachmentError(409, "ATTACHMENT_NOT_COMMITTED", "아직 커밋되지 않은 첨부입니다.");
-  const ownerSession = row.owner_kind === "agent_session" ? nullableString(row.owner_key) : null;
-  const sourceSession = nullableString(row.source_session_id);
+  const ownerSession = row.owner_kind === "agent_session" ? anyStringOrNull(row.owner_key) : null;
+  const sourceSession = anyStringOrNull(row.source_session_id);
   const scope = attachmentScopeFromRegistrationScope(row.registration_scope);
   const registrationSession = scope?.type === "session" ? scope.id : null;
   if (sessionId.length > 0 && (
@@ -100,9 +101,9 @@ export async function requireCardAttachmentTx(
     throw attachmentError(409, "ATTACHMENT_NOT_COMMITTED", "아직 커밋되지 않은 첨부입니다.");
   }
 
-  const ownerKind = nullableString(row.owner_kind);
-  const ownerKey = nullableString(row.owner_key);
-  const sourceSessionId = nullableString(row.source_session_id);
+  const ownerKind = anyStringOrNull(row.owner_kind);
+  const ownerKey = anyStringOrNull(row.owner_key);
+  const sourceSessionId = anyStringOrNull(row.source_session_id);
   if (ownerKind !== "agent_session" || ownerKey === null) {
     throw attachmentError(403, "ATTACHMENT_LINK_DENIED", "이 첨부를 카드에 연결할 수 없습니다.");
   }
@@ -137,8 +138,4 @@ export async function requireCardAttachmentTx(
 
 function attachmentError(statusCode: number, code: string, message: string): Error {
   return Object.assign(new Error(message), { statusCode, code });
-}
-
-function nullableString(value: unknown): string | null {
-  return typeof value === "string" ? value : null;
 }

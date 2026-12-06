@@ -18,6 +18,7 @@ import type { LiveDashboardAccessProvider } from "./live_dashboard_access_provid
 import type { LiveFolderProvider } from "./live_folder_route_provider.js";
 import type { LiveAuthenticatedEmailResolver } from "./live_authenticated_user_resolver.js";
 import type { AttachmentStorageLogger } from "../attachments/attachment_storage_retry.js";
+import { normalizeEmailOrEmpty } from "../http/input_helpers.js";
 
 export type CreateLiveAttachmentReadOptions = {
   readonly repository: AttachmentReadRepository;
@@ -54,7 +55,7 @@ export function createLiveAttachmentReadOptions(
   return {
     setLogger(value) { logger = value; },
     async resolveActor(request: FastifyRequest) {
-      const email = normalizeEmail(await options.resolveEmail(request));
+      const email = normalizeEmailOrEmpty(await options.resolveEmail(request));
       if (email === "") {
         throw new AttachmentReadError(
           "ATTACHMENT_UNAUTHENTICATED",
@@ -74,7 +75,7 @@ async function requireScopeAccess(
   scope: AttachmentScope,
   evidence: AttachmentScopeEvidence,
 ): Promise<void> {
-  const email = actor.kind === "user" ? normalizeEmail(actor.email) : normalizeEmail(actor.ownerEmail);
+  const email = actor.kind === "user" ? normalizeEmailOrEmpty(actor.email) : normalizeEmailOrEmpty(actor.ownerEmail);
   if (email === "") {
     throw new AttachmentReadError("ATTACHMENT_ACCESS_DENIED", "Attachment access denied", 403);
   }
@@ -110,10 +111,6 @@ async function requireScopeAccess(
   if (!isBoardFolderAllowed(access, folders, evidence.folderId)) {
     throw new AttachmentReadError("ATTACHMENT_ACCESS_DENIED", "Attachment access denied", 403);
   }
-}
-
-function normalizeEmail(value: string | null): string {
-  return value?.trim().toLowerCase() ?? "";
 }
 
 function isAccessError(error: unknown): boolean {

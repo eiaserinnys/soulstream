@@ -5,7 +5,8 @@ import {
   setSseHeaders,
   type SseStreamPush,
 } from "../sse/sse_stream.js";
-import { queryValue } from "../http/route_validation.js";
+import { nonEmptyStringOrNull } from "../http/input_helpers.js";
+import { queryValue, sendCodedError } from "../http/route_validation.js";
 import type { SessionParams } from "./session_action_command_payloads.js";
 import {
   SessionHistoryReadService,
@@ -124,23 +125,13 @@ export function registerSessionHistoryRoutes(
     const { session_id: sessionId, event_id: rawEventId } = sessionEventParams(request);
     const eventId = positiveIntegerQueryValue(rawEventId, "event_id");
     if (!eventId.ok) {
-      return reply.code(400).send({
-        error: {
-          code: "SESSION_EVENT_INVALID_ID",
-          message: "event_id must be a positive safe integer",
-        },
-      });
+      return sendCodedError(reply, 400, "SESSION_EVENT_INVALID_ID", "event_id must be a positive safe integer");
     }
 
     if (!(await ensureSessionAccess(options, request, reply))) return;
     const record = await service.readEvent(sessionId, eventId.value);
     if (record === null) {
-      return reply.code(404).send({
-        error: {
-          code: "SESSION_EVENT_NOT_FOUND",
-          message: `event를 찾을 수 없습니다: ${eventId.value}`,
-        },
-      });
+      return sendCodedError(reply, 404, "SESSION_EVENT_NOT_FOUND", `event를 찾을 수 없습니다: ${eventId.value}`);
     }
     return record;
   });
@@ -152,7 +143,7 @@ export function registerSessionHistoryRoutes(
     if (!(await ensureSessionAccess(options, request, reply))) return;
     return service.readMessagesPage(
       sessionParams(request).session_id,
-      optionalStringQuery(request.query, "before"),
+      nonEmptyStringOrNull(queryValue(request.query, "before")),
       limit.value,
     );
   });
@@ -174,7 +165,7 @@ export function registerSessionHistoryRoutes(
     if (!(await ensureSessionAccess(options, request, reply))) return;
     return service.readTimelinePage(
       sessionParams(request).session_id,
-      optionalStringQuery(request.query, "before"),
+      nonEmptyStringOrNull(queryValue(request.query, "before")),
       limit.value,
       eventTypes.value,
       debugKinds.value,
@@ -263,11 +254,6 @@ function positiveIntegerQueryValue(value: unknown, field: string): QueryParseRes
     return { ok: false, field, message: `${field} must be a positive integer` };
   }
   return { ok: true, value: parsed };
-}
-
-function optionalStringQuery(query: unknown, key: string): string | null {
-  const value = queryValue(query, key);
-  return typeof value === "string" && value.length > 0 ? value : null;
 }
 
 function queryValues(query: unknown, key: string): unknown {
@@ -480,12 +466,7 @@ async function ensureSessionAccess(
 
 function sendSessionAccessError(reply: FastifyReply, error: unknown): FastifyReply {
   if (error instanceof SessionResourceAccessError) {
-    return reply.code(error.statusCode).send({
-      error: {
-        code: error.code,
-        message: error.message,
-      },
-    });
+    return sendCodedError(reply, error.statusCode, error.code, error.message);
   }
   throw error;
 }
@@ -493,7 +474,7 @@ function sendSessionAccessError(reply: FastifyReply, error: unknown): FastifyRep
 function resolveSessionHistoryAfterId(request: FastifyRequest): number {
   const raw =
     headerValue(request.headers["last-event-id"]) ??
-    optionalStringQuery(request.query, "lastEventId") ??
+    nonEmptyStringOrNull(queryValue(request.query, "lastEventId")) ??
     "0";
   if (!/^\d+$/.test(raw)) {
     return 0;

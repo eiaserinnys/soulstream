@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 
+import { sendDetailError } from "../http/route_validation.js";
 import {
   PageMutationIdempotencyConflictError,
   PageMutationStateVectorConflictError,
@@ -53,7 +54,7 @@ export function registerPageBlockTransferRoute(
     const user = await options.resolveUser(request);
     const userId = user?.email || user?.sub;
     if (typeof userId !== "string" || !userId.trim()) {
-      return errorReply(reply, 401, "UNAUTHORIZED", "Dashboard user authentication required");
+      return sendDetailError(reply, 401, "UNAUTHORIZED", "Dashboard user authentication required");
     }
     const parsed = transferSchema.safeParse(request.body ?? {});
     if (!parsed.success) return invalid(reply, parsed.error.message);
@@ -104,12 +105,12 @@ export function registerPageBlockTransferRoute(
         error instanceof PageMutationVersionConflictError ||
         error instanceof PageMutationStateVectorConflictError ||
         error instanceof PageMutationIdempotencyConflictError
-      ) return errorReply(reply, 409, error.code, error.message);
+      ) return sendDetailError(reply, 409, error.code, error.message);
       if (error instanceof PageMutationValidationError) {
-        return errorReply(reply, 422, error.code, error.message);
+        return sendDetailError(reply, 422, error.code, error.message);
       }
       request.log.error({ err: error }, "Browser page block transfer failed");
-      return errorReply(
+      return sendDetailError(
         reply,
         500,
         "PAGE_BLOCK_TRANSFER_FAILED",
@@ -129,9 +130,5 @@ export function decodeBase64(value: string): Uint8Array {
 }
 
 function invalid(reply: FastifyReply, message: string): FastifyReply {
-  return errorReply(reply, 422, "INVALID_PAGE_BLOCK_TRANSFER_REQUEST", message);
-}
-
-function errorReply(reply: FastifyReply, status: number, code: string, message: string): FastifyReply {
-  return reply.status(status).send({ detail: { error: { code, message } } });
+  return sendDetailError(reply, 422, "INVALID_PAGE_BLOCK_TRANSFER_REQUEST", message);
 }

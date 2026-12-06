@@ -5,6 +5,7 @@ import {
 } from "../attachments/worker_attachment_access.js";
 import type { LiveDbSqlResolver } from "./live_db_sql.js";
 import { createLiveAttachmentReadRepository } from "./live_attachment_read_repository.js";
+import { anyStringOrNull } from "../http/input_helpers.js";
 
 export type LiveWorkerAttachmentRepository = AttachmentReadRepository & {
   readonly findSession: (id: string) => Promise<WorkerAttachmentSession | null>;
@@ -29,9 +30,9 @@ export function createLiveWorkerAttachmentRepository(
       const first = rows[0]!;
       return {
         nodeId: requiredRowString(first.node_id),
-        cardId: nullableString(first.card_id),
+        cardId: anyStringOrNull(first.card_id),
         assigneeCardIds: rows.flatMap((row) => {
-          const cardId = nullableString(row.assignee_card_id);
+          const cardId = anyStringOrNull(row.assignee_card_id);
           return cardId === null ? [] : [cardId];
         }),
       };
@@ -46,7 +47,7 @@ export function createLiveWorkerAttachmentRepository(
       `;
       if (rows.length === 0) return null;
       return {
-        targetSessionId: nullableString(rows[0]!.target_session_id),
+        targetSessionId: anyStringOrNull(rows[0]!.target_session_id),
         attachmentIds: attachmentIdsFromPayload(rows[0]!.payload),
       };
     },
@@ -64,8 +65,4 @@ function attachmentIdsFromPayload(value: unknown): readonly string[] {
 function requiredRowString(value: unknown): string {
   if (typeof value !== "string") throw new Error("Invalid worker attachment database row");
   return value;
-}
-
-function nullableString(value: unknown): string | null {
-  return typeof value === "string" ? value : null;
 }

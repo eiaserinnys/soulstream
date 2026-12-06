@@ -30,6 +30,7 @@ import { readLiveSessionConversationContext } from
   "./live_session_conversation_context.js";
 import { readLiveSessionEventAttachments } from "./live_session_event_attachments.js";
 import { readTimelinePage, type TimelineCursor } from "./live_session_history_pages.js";
+import { coercedNumberOrNull } from "../http/input_helpers.js";
 
 export type CreateLiveSessionHistoryProviderOptions = {
   readonly sqlResolver: LiveDbSqlResolver;
@@ -226,7 +227,7 @@ class LiveSessionHistoryProvider implements SessionHistoryProvider {
       FROM events
       WHERE session_id = ${sessionId}
     `;
-    return numberValue(rows[0]?.last_event_id) ?? 0;
+    return coercedNumberOrNull(rows[0]?.last_event_id) ?? 0;
   }
 
   async readEvent(
@@ -273,7 +274,7 @@ class LiveSessionHistoryProvider implements SessionHistoryProvider {
         ? row.effect_applied
         : undefined;
       yield {
-        eventId: numberValue(row.id) ?? 0,
+        eventId: coercedNumberOrNull(row.id) ?? 0,
         eventType: String(row.event_type ?? ""),
         payloadText: payloadText(row.payload_text),
         ...(sessionEffectApplied === undefined ? {} : { sessionEffectApplied }),
@@ -327,7 +328,7 @@ async function addMissingAncestors(
 ): Promise<Record<string, unknown>[]> {
   const seenIds = new Set(pageRows.flatMap((row) => maybeNumber(row.id)));
   const missingParents = pageRows.flatMap((row) => {
-    const parentId = numberValue(row.parent_event_id);
+    const parentId = coercedNumberOrNull(row.parent_event_id);
     return parentId !== null && !seenIds.has(parentId) ? [parentId] : [];
   });
   if (missingParents.length === 0) return [...pageRows];
@@ -347,7 +348,7 @@ async function addMissingAncestors(
   `;
   const merged = [...pageRows];
   for (const row of ancestorRows) {
-    const id = numberValue(row.id);
+    const id = coercedNumberOrNull(row.id);
     if (id !== null && !seenIds.has(id)) {
       merged.push(row);
       seenIds.add(id);
@@ -374,7 +375,7 @@ async function addPairedToolStarts(
   const seenIds = new Set(pageRows.flatMap((row) => maybeNumber(row.id)));
   const merged = [...pageRows];
   for (const row of pairedStarts) {
-    const id = numberValue(row.id);
+    const id = coercedNumberOrNull(row.id);
     if (id !== null && !seenIds.has(id)) {
       merged.push(row);
       seenIds.add(id);
@@ -395,7 +396,7 @@ function pageRowsAndCursor(
   const last = pageRows[pageRows.length - 1];
   return {
     pageRows: [...pageRows],
-    nextCursor: `${isoCursor(last?.created_at)},${numberValue(last?.id) ?? 0}`,
+    nextCursor: `${isoCursor(last?.created_at)},${coercedNumberOrNull(last?.id) ?? 0}`,
   };
 }
 
@@ -439,7 +440,7 @@ function sortDesc(
     const leftTime = timestampMs(left.created_at);
     const rightTime = timestampMs(right.created_at);
     if (leftTime !== rightTime) return rightTime - leftTime;
-    return (numberValue(right.id) ?? 0) - (numberValue(left.id) ?? 0);
+    return (coercedNumberOrNull(right.id) ?? 0) - (coercedNumberOrNull(left.id) ?? 0);
   });
 }
 
@@ -483,11 +484,6 @@ function timestampMs(value: unknown): number {
 }
 
 function maybeNumber(value: unknown): number[] {
-  const parsed = numberValue(value);
+  const parsed = coercedNumberOrNull(value);
   return parsed === null ? [] : [parsed];
-}
-
-function numberValue(value: unknown): number | null {
-  const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
 }

@@ -207,6 +207,7 @@ import {
   type LiveTurnSummaryProductionOverrides,
 } from "./turn-summary/live_turn_summary_pipeline.js";
 import { resolveAntigravityCliPath, resolveCodexCliPath } from "@soulstream/executable-path";
+import { anyStringOrEmpty } from "./http/input_helpers.js";
 
 export type ProductionApplication = {
   readonly app: FastifyInstance;
@@ -543,7 +544,7 @@ export async function createLiveProductionApplication(
     repository: pushRepository,
     catalog: dbCatalogRepository.folderRouteProvider,
     resolveNodeEmail: (nodeId) =>
-      stringValue(registry.getUserInfo(nodeId).email) || config.allowed_email || undefined,
+      anyStringOrEmpty(registry.getUserInfo(nodeId).email) || config.allowed_email || undefined,
     loadRecipientLanguage: async (email) => {
       const preferences = await dbCatalogRepository.userPreferencesRepository.get(email.toLowerCase());
       return normalizeUserPreferences(preferences?.prefs).language;
@@ -1785,10 +1786,6 @@ export function createCardWorkErrorIngressCommitter(
 function warningMessage(message: string, error: unknown): string {
   if (error instanceof Error && error.message) return `${message}: ${error.message}`;
   return error === undefined ? message : `${message}: ${String(error)}`;
-}
-
-function stringValue(value: unknown): string {
-  return typeof value === "string" ? value : "";
 }
 
 type ProductionRouteOptionDeps = {

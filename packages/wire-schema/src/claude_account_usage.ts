@@ -118,6 +118,34 @@ export function parseClaudeScopedWindows(payload: unknown): ClaudeAccountScopedW
   return windows;
 }
 
+export function parseClaudeUsageWindow(node: unknown): ClaudeAccountUsageWindow | null {
+  if (!node || typeof node !== "object") return null;
+  const window = node as Record<string, unknown>;
+  const rawPercent = window.utilization ?? window.percent ?? window.used_percent
+    ?? window.usedPercent ?? window.percent_used ?? window.percentage;
+  const percent = Number(rawPercent);
+  if (!Number.isFinite(percent)) return null;
+  return {
+    used_percent: Math.max(0, Math.min(100, percent)),
+    resets_at: windowResetIso(window.resets_at ?? window.reset_at ?? window.resetsAt ?? window.resetAt),
+  };
+}
+
+function windowResetIso(raw: unknown): string | null {
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    return Number.isFinite(Date.parse(trimmed)) ? trimmed : epochIso(Number(trimmed));
+  }
+  return typeof raw === "number" ? epochIso(raw) : null;
+}
+
+function epochIso(epoch: number): string | null {
+  return Number.isFinite(epoch) && epoch > 0
+    ? new Date(epoch > 1e11 ? epoch : epoch * 1000).toISOString()
+    : null;
+}
+
 /** 남은 비율이 가장 낮은 창. 화면의 모델 범위 칸에 쓴다. */
 export function mostUsedScopedWindow(
   usage: ClaudeAccountUsage | null | undefined,
@@ -140,9 +168,7 @@ function finiteNumber(value: unknown): number | null {
 function resetIso(value: unknown): string | null {
   const numeric = typeof value === "number" ? value : Number(value);
   if (typeof value === "string" && Number.isFinite(Date.parse(value))) return value.trim();
-  return Number.isFinite(numeric) && numeric > 0
-    ? new Date(numeric > 1e11 ? numeric : numeric * 1000).toISOString()
-    : null;
+  return epochIso(numeric);
 }
 
 export function scopedWindowLabel(

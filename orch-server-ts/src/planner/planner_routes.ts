@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 
+import { sendDetailError } from "../http/route_validation.js";
 import {
   pageBrowserUserId,
   type PageBrowserUser,
@@ -74,12 +75,10 @@ export function registerPlannerRoutes(
     async (request, reply) => {
       if (!await options.resolveUser(request)) return unauthorized(reply);
       const parsed = starredFolderOrderBody.safeParse(request.body);
-      if (!parsed.success) return reply.code(400).send({
-        detail: { error: { code: "INVALID_PLANNER_STARRED_FOLDER_ORDER", message: parsed.error.message } },
-      });
-      if (parsed.data.pageId === parsed.data.beforePageId) return reply.code(400).send({
-        detail: { error: { code: "INVALID_PLANNER_STARRED_FOLDER_ORDER", message: "source and target must differ" } },
-      });
+      if (!parsed.success) return invalidStarredOrder(reply, parsed.error.message);
+      if (parsed.data.pageId === parsed.data.beforePageId) {
+        return invalidStarredOrder(reply, "source and target must differ");
+      }
       try {
         const result = await options.starredFolderOrder.moveStarredFolder({
           pageId: parsed.data.pageId,
@@ -93,9 +92,7 @@ export function registerPlannerRoutes(
         return reply.send({ ok: true });
       } catch (error) {
         if (error instanceof PlannerStarredFolderMembershipConflictError) {
-          return reply.code(409).send({
-            detail: { error: { code: error.code, message: error.message } },
-          });
+          return sendDetailError(reply, 409, error.code, error.message);
         }
         request.log.error({ err: error, operation: "starred-folder-order" }, "planner mutation failed");
         return reply.code(500).send({
@@ -142,15 +139,19 @@ function cursorPageQuery(limits: { default: number; max: number }) {
 }
 
 function unauthorized(reply: FastifyReply): FastifyReply {
-  return reply.code(401).send({ detail: { error: { code: "UNAUTHORIZED", message: "Not authenticated" } } });
+  return sendDetailError(reply, 401, "UNAUTHORIZED", "Not authenticated");
 }
 
 function invalid(reply: FastifyReply, detail: string): FastifyReply {
-  return reply.code(422).send({ detail: { error: { code: "INVALID_PLANNER_REQUEST", message: detail } } });
+  return sendDetailError(reply, 422, "INVALID_PLANNER_REQUEST", detail);
+}
+
+function invalidStarredOrder(reply: FastifyReply, message: string): FastifyReply {
+  return sendDetailError(reply, 400, "INVALID_PLANNER_STARRED_FOLDER_ORDER", message);
 }
 
 function notFound(reply: FastifyReply, detail: string): FastifyReply {
-  return reply.code(404).send({ detail: { error: { code: "FOLDER_NOT_FOUND", message: detail } } });
+  return sendDetailError(reply, 404, "FOLDER_NOT_FOUND", detail);
 }
 
 function failed(

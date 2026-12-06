@@ -1,12 +1,12 @@
 import type {
   ClaudeAccountPool,
   ClaudeAccountUsage,
-  ClaudeAccountUsageWindow,
 } from "@soulstream/wire-schema";
 import {
   effectiveWindowUsedPercent,
   isUsageExhaustedForScope,
   parseClaudeScopedWindows,
+  parseClaudeUsageWindow,
   scopedWindowsOf,
   usageExhaustionResetMs,
 } from "@soulstream/wire-schema/claude-account-usage";
@@ -15,47 +15,12 @@ export function emptyCentralUsage(): ClaudeAccountUsage {
   return { five_hour: null, seven_day: null, scoped: [] };
 }
 
-function normalizeResetIso(raw: unknown): string | null {
-  if (typeof raw === "string" && raw.trim()) {
-    const trimmed = raw.trim();
-    const ms = Date.parse(trimmed);
-    if (Number.isFinite(ms)) return trimmed;
-    const num = Number(trimmed);
-    if (Number.isFinite(num) && num > 0) {
-      return new Date(num > 1e11 ? num : num * 1000).toISOString();
-    }
-    return null;
-  }
-  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
-    return new Date(raw > 1e11 ? raw : raw * 1000).toISOString();
-  }
-  return null;
-}
-
-function parseWindowNode(node: unknown): ClaudeAccountUsageWindow | null {
-  if (!node || typeof node !== "object") return null;
-  const obj = node as Record<string, unknown>;
-  const rawPct =
-    obj.utilization ??
-    obj.percent ??
-    obj.used_percent ??
-    obj.usedPercent ??
-    obj.percent_used ??
-    obj.percentage;
-  const numPct = typeof rawPct === "number" ? rawPct : Number(rawPct);
-  if (!Number.isFinite(numPct)) return null;
-  return {
-    used_percent: Math.max(0, Math.min(100, numPct)),
-    resets_at: normalizeResetIso(obj.resets_at ?? obj.reset_at ?? obj.resetsAt ?? obj.resetAt),
-  };
-}
-
 export function parseCentralUsagePayload(payload: unknown): ClaudeAccountUsage {
   if (!payload || typeof payload !== "object") return emptyCentralUsage();
   const obj = payload as Record<string, unknown>;
   return {
-    five_hour: parseWindowNode(obj.five_hour ?? obj.fiveHour),
-    seven_day: parseWindowNode(obj.seven_day ?? obj.sevenDay),
+    five_hour: parseClaudeUsageWindow(obj.five_hour ?? obj.fiveHour),
+    seven_day: parseClaudeUsageWindow(obj.seven_day ?? obj.sevenDay),
     scoped: parseClaudeScopedWindows(payload),
   };
 }

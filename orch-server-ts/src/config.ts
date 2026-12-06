@@ -6,6 +6,7 @@ import {
   USAGE_SUMMARY_PROVIDER_NAMES,
   type UsageSummarySharedAccountGroup,
 } from "./usage/usage_summary_service.js";
+import { errorMessageOf } from "./turn-summary/error_chain.js";
 
 export const DEFAULT_TRUSTED_PROXY = "loopback" as const;
 
@@ -387,14 +388,10 @@ function parseCorsOrigins(value: string | undefined): string[] {
   try {
     parsed = JSON.parse(source);
   } catch (error) {
-    throw new Error(`CORS_ALLOWED_ORIGINS must be a JSON array or CSV: ${errorMessage(error)}`);
+    throw new Error(`CORS_ALLOWED_ORIGINS must be a JSON array or CSV: ${errorMessageOf(error)}`);
   }
   if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== "string")) {
     throw new Error("CORS_ALLOWED_ORIGINS JSON value must be an array of strings");
   }
   return parsed;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
