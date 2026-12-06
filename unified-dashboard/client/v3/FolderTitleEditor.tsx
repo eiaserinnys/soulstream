@@ -1,6 +1,6 @@
 import { folderErrorText } from "./folder-messages";
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
 
 export function FolderTitleEditor({
@@ -8,13 +8,11 @@ export function FolderTitleEditor({
   onRename,
   headingLevel = 2,
   variant = "default",
-  leading,
 }: {
   title: string;
   onRename(title: string): Promise<void>;
   headingLevel?: 1 | 2;
   variant?: "default" | "card";
-  leading?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
@@ -22,10 +20,19 @@ export function FolderTitleEditor({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const savingRef = useRef(false);
+  const titleRef = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
 
   useEffect(() => {
     if (!editing) setDraft(title);
   }, [editing, title]);
+
+  useEffect(() => {
+    if (!editing && restoreFocus.current) {
+      restoreFocus.current = false;
+      titleRef.current?.focus();
+    }
+  }, [editing]);
 
   const cancel = () => {
     setDraft(title);
@@ -51,6 +58,7 @@ export function FolderTitleEditor({
       await onRename(nextTitle);
       setEditing(false);
     } catch (cause) {
+      restoreFocus.current = false;
       setError(t("folders.title.error", { detail: folderErrorText(t, cause) }));
     } finally {
       savingRef.current = false;
@@ -68,12 +76,7 @@ export function FolderTitleEditor({
       setEditing(true);
     },
   };
-  // Inline text can wrap below the preceding status control; an inline button
-  // remains an atomic box and pushes the entire title onto the next line.
-  const titleButton = variant === "card" ? <span {...titleProps} role="button" tabIndex={0}
-    onKeyDown={event=>{
-      if(event.key==="Enter"||event.key===" "){event.preventDefault();event.stopPropagation();titleProps.onClick();}
-    }}>{title}</span> : <button type="button" {...titleProps}>{title}</button>;
+  const titleButton = <button ref={titleRef} type="button" {...titleProps}>{title}</button>;
 
   return (
       <div className={`v3-task-title-editor${variant === "card" ? " v3-card-title-editor" : ""}`}>
@@ -90,17 +93,19 @@ export function FolderTitleEditor({
             if (event.key === "Enter") {
               event.preventDefault();
               event.stopPropagation();
+              restoreFocus.current = Boolean(draft.trim());
               void finish();
             }
             if (event.key === "Escape") {
               event.preventDefault();
               event.stopPropagation();
+              restoreFocus.current = true;
               cancel();
             }
           }}
         />
       ) : (
-        headingLevel === 1 ? <h1>{leading}{titleButton}</h1> : <h2>{leading}{titleButton}</h2>
+        headingLevel === 1 ? <h1>{titleButton}</h1> : <h2>{titleButton}</h2>
       )}
       {error ? <p className="v3-task-title-error" role="alert">{error}</p> : null}
     </div>

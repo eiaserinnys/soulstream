@@ -612,53 +612,53 @@
   border-bottom: 1px solid var(--border);
 }
 .v3-panel-header + .v3-detail-scroll { padding-top: 0; }
-.v3-panel-header.v3-folder-panel-header {
-  container: v3-folder-head / inline-size;
+.v3-panel-header.v3-panel-head {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
   flex-wrap: nowrap;
+  align-items: stretch;
+  gap: var(--v3-space-3);
+  padding: var(--v3-space-3) var(--v3-detail-inline-inset, var(--v3-space-6));
 }
 
-.v3-folder-panel-header .v3-task-title-editor {
-  flex: 1 1 120px;
-  min-inline-size: 0;
+.v3-panel-head > .v3-panel-header-controls,
+.v3-panel-head .v3-panel-header-leading,
+.v3-panel-head .v3-panel-header-chips,
+.v3-panel-head .v3-panel-header-actions {
+  display: flex;
+  min-width: 0;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--v3-space-3);
 }
 
-@container v3-folder-head (width < 640px) {
-  .v3-folder-panel-header:has(.v3-folder-start-chat) .v3-task-title-button {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    white-space: normal;
-    word-break: var(--locale-word-break, keep-all);
-    overflow-wrap: anywhere;
-  }
-}
-
-.v3-folder-panel-header > .v3-status-chip {
-  flex: none;
-}
-
-@container v3-folder-head (width < 400px) {
-  .v3-folder-panel-header > .v3-status-chip > span {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-
-@container v3-folder-head (max-width: 319px) {
-  .v3-folder-panel-header > .v3-status-chip {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    min-inline-size: 0;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+.v3-panel-head > .v3-panel-header-controls { flex: none; justify-content: space-between; }
+.v3-chat-header.v3-panel-head > .v3-panel-header-controls { flex: none; flex-direction: row; }
+.v3-panel-head .v3-panel-header-leading { flex: 1 1 auto; }
+.v3-panel-head .v3-panel-header-leading > .dashboard-icon-cap,
+.v3-panel-head .v3-panel-header-actions { flex: none; }
+.v3-panel-head .v3-panel-header-chips { gap: var(--v3-space-1); }
+.v3-panel-head .v3-panel-header-chips > * { min-width: 0; flex-shrink: 1; }
+.v3-panel-head .v3-panel-header-chips button { min-width: 0; max-width: 100%; overflow: hidden; }
+.v3-panel-head .v3-panel-header-chips button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v3-panel-head .v3-panel-header-chips button svg { flex: none; }
+.v3-panel-head .v3-panel-header-chips .v3-status-chip,
+.v3-panel-head .v3-panel-header-chips .v3-chat-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v3-panel-head > .v3-panel-header-title { display: block; min-width: 0; flex: none; width: 100%; }
+.v3-chat-header.v3-panel-head > .v3-panel-header-title { display: block; flex: none; }
+.v3-panel-head .v3-task-title-button,
+.v3-panel-head .v3-chat-session-title strong {
+  display: -webkit-box;
+  width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  text-overflow: ellipsis;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .v3-panel-header ~ .v3-chat-content [data-slot="chat-root"],

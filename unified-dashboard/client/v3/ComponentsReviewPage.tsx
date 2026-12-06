@@ -15,7 +15,8 @@ import { InterventionMessage } from "@seosoyoung/soul-ui/components/chat/Interve
 import type { ChatMessage } from "@seosoyoung/soul-ui/lib/flatten-tree";
 import { FolderPanelHeader, SessionPanelHeader } from "./WorkspacePanelHeaders";
 import { Button, DashboardIconCap, Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle, formatAssignedCardContextSnapshot } from "@seosoyoung/soul-ui";
-import { Folder, Layers, LayoutDashboard, MessageSquare, MoreHorizontal, Plus, RotateCcw, SendHorizontal, SquarePen, Star } from "lucide-react";
+import { Folder, Layers, LayoutDashboard, List, MessageSquare, MoreHorizontal, Plus, RotateCcw, SendHorizontal, SquarePen, Star } from "lucide-react";
+import { CardDetailPane } from "./CardDetailPane";
 import { CardRowView } from "./CardRow";
 import { RichSessionRow } from "./RichSessionRow";
 import { PlannerFolderCardView } from "./PlannerFolderCard";
@@ -310,7 +311,7 @@ export function ComponentsReviewPage() {
                 return <section key={scene} className="v3-detail-pane v3-session-files-pane border border-glass-border glass-strong glass-chrome lg-rim" data-session-files-scene={scene}><SessionFilesPanel sessionId="components-session" data={data} loading={scene === "loading"} error={scene === "error"} onRefresh={() => {}} onClose={() => {}}/></section>;
               })}<SessionFilesDiffReviewSample/></div>
             </Sample>
-            <Sample name="FolderPanelHeader / SessionPanelHeader" state="운영 머리와 첫 본문 · 긴 제목 · 모델 · 상태 · 스토리">
+            <Sample name="FolderPanelHeader / SessionPanelHeader / CardDetailPane" state="운영 머리와 첫 본문 · 긴 제목 · 모델 · 상태 · 스토리">
               <div className="v3-components-panel-pair" data-testid="components-panel-headers">
                 <article className="v3-detail-pane">
                   <FolderPanelHeader title={reviewTitle} onRename={async () => open("폴더 이름")}
@@ -331,6 +332,10 @@ export function ComponentsReviewPage() {
                   <div className="v3-chat-content"><AssistantMessage portraitUrl="/system-portrait.png"
                     msg={{id:"header-first-message",role:"assistant",treeNodeId:"header-first-message",treeNodeType:"text",content:"머리 아래 첫 채팅입니다. 구분선 양쪽 여백을 함께 확인합니다."}}/></div>
                 </section>
+                <CardDetailPane cardId={reviewCard.id} folders={reviewFolders} onClose={() => open("닫기")}
+                  onOpenSession={() => open("세션")} sampleDetail={{...reviewDetail,card:{...reviewCard,title:reviewTitle}}}
+                  leadingAction={<DashboardIconCap data-card-list-toggle label="카드 목록" onClick={() => open("카드 목록")}><List className="h-4 w-4"/></DashboardIconCap>}
+                  trailingAction={<DashboardIconCap data-card-chat-toggle label="세션 채팅" onClick={() => open("세션 채팅")}><MessageSquare className="h-4 w-4"/></DashboardIconCap>}/>
               </div>
             </Sample>
             <Sample name="섹션 머리" state="실제 다음 항목 · small 캡">

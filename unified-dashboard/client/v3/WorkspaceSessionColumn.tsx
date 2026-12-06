@@ -47,7 +47,7 @@ export function WorkspaceSessionColumn({
   const isCardChat=cardChat??cardSessionCount!==undefined;
   const [details,setDetails]=useState<{sessionId:string;visible:boolean}|null>(null);
   const showDetails=details!==null&&details.sessionId===activeSession?.agentSessionId&&details.visible;
-  const workDetails=isCardChat&&activeSession?<span className="relative inline-flex shrink-0"><SessionHeaderPill aria-label={t("sessions.workDetails")} aria-pressed={showDetails} onClick={()=>setDetails({sessionId:activeSession.agentSessionId,visible:!showDetails})}><List className="size-3.5" aria-hidden="true"/>{t("sessions.workDetails")}</SessionHeaderPill></span>:undefined;
+  const workDetails=isCardChat&&activeSession?<span className="relative inline-flex shrink-0"><SessionHeaderPill aria-label={t("sessions.workDetails")} aria-pressed={showDetails} onClick={()=>setDetails({sessionId:activeSession.agentSessionId,visible:!showDetails})}><List className="size-3.5" aria-hidden="true"/><span>{t("sessions.workDetails")}</span></SessionHeaderPill></span>:undefined;
   const chatSurfaceRef = useRef<HTMLElement>(null);
   const chatWebglActive = useGlassSurface(chatSurfaceRef, { enabled: true });
   const resizeKey: KeyboardEventHandler<HTMLDivElement> = onResizeKeyDown ?? (event => {
