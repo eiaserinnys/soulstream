@@ -309,7 +309,8 @@ function AttachmentPreviewContent({ item, textContent }: { item: AttachmentView;
             : `${new URL(current.uri).origin}/`,
         }}
         originWhitelist={['*']}
-        javaScriptEnabled={false}
+        // WKWebView media controls do not work with JavaScript disabled (WebKit bug 178040).
+        javaScriptEnabled
         allowFileAccess
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction={false}
