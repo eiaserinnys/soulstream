@@ -137,7 +137,6 @@ import {
   type LiveDbSqlResolver,
 } from "./runtime/live_db_sql.js";
 import type { LiveProviderDependencies } from "./runtime/live_provider_dependencies.js";
-import type { ModelCatalogSource } from "./model/model_catalog_source.js";
 import {
   createLiveOrchestratorProviderBundle,
   type LiveOrchestratorProviderBundle,
@@ -231,13 +230,11 @@ export type ProductionApplicationFactory = (
 
 export type LiveProductionApplicationOverrides = {
   readonly sqlResolver?: LiveDbSqlResolver;
-  readonly modelCatalog?: ModelCatalogSource;
   readonly pageGate?: HandoverGate;
 } & LiveTurnSummaryProductionOverrides;
 
 export type CreateProductionOrchestratorOptions = {
   readonly config: OrchServerEnvironmentConfig;
-  readonly modelCatalog?: ModelCatalogSource;
   readonly applicationFactory?: ProductionApplicationFactory;
   readonly warn?: (message: string) => void;
   readonly onShutdownStage?: ShutdownStageReporter;
@@ -300,7 +297,7 @@ export async function createProductionOrchestrator(
       ? (config: OrchServerEnvironmentConfig, context: {
           readonly warn: (message: string) => void;
           readonly onShutdownStage?: ShutdownStageReporter;
-        }) => createLiveProductionApplication(config, context, { modelCatalog: options.modelCatalog, ...(options.handover ? { pageGate } : {}) })
+        }) => createLiveProductionApplication(config, context, { ...(options.handover ? { pageGate } : {}) })
       : options.applicationFactory
   )(options.config, { warn, onShutdownStage: options.onShutdownStage });
   if (options.warn === undefined) {
@@ -378,7 +375,7 @@ export async function createLiveProductionApplication(
     createLiveDbSqlResolver({ databaseUrl: config.database_url });
   const registry = new InMemoryNodeRegistry({ antigravityEnabled: () => antigravityBackend.enabled() });
   const modelCatalog = new ModelCatalogSettings(
-    async () => await sqlResolver.resolveSql() as unknown as SqlClient, overrides.modelCatalog, context.warn,
+    async () => await sqlResolver.resolveSql() as unknown as SqlClient, context.warn,
     () => registry.listAdvertisedModelPresets(),
   );
   await modelCatalog.start();

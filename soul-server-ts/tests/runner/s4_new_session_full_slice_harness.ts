@@ -16,7 +16,7 @@ import {
   loadOrchServerEnvironment,
   type ProductionOrchestrator,
 } from "../../../orch-server-ts/src/index.js";
-import { sampleModelCatalog, sampleModelCatalogStore } from "../helpers/model_catalog.js";
+import { sampleModelCatalog } from "../helpers/model_catalog.js";
 import { loadAgentRegistry } from "../../src/agent_registry.js";
 import { parseEnv } from "../../src/config.js";
 import { McpConfigService } from "../../src/mcp_config_service.js";
@@ -157,6 +157,9 @@ export class ProductionFullSliceHarness {
   }
 
   async run(beforeActiveIntervention?: (sessionId: string) => Promise<void>): Promise<FullSliceObservation> {
+    await this.postgres.sql`INSERT INTO system_settings (setting_key, value, version, updated_at, updated_by)
+      VALUES ('model_catalog', ${this.postgres.sql.json(sampleModelCatalog())}, 1, NOW(), 'test')
+      ON CONFLICT (setting_key) DO UPDATE SET value = EXCLUDED.value`;
     this.orch = await createProductionOrchestrator({
       config: loadOrchServerEnvironment({
         HOST: "127.0.0.1",
@@ -175,7 +178,6 @@ export class ProductionFullSliceHarness {
         CLAUDE_OAUTH_CLIENT_ID: "full-slice-claude-client",
         CLAUDE_OAUTH_CALLBACK_URL: "http://127.0.0.1/claude/callback",
       }),
-      modelCatalog: sampleModelCatalogStore(),
       warn: () => undefined,
     });
     this.orchAddress = await this.orch.listen();

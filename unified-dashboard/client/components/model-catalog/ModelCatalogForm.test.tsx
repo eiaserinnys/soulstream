@@ -33,9 +33,9 @@ const response = (body: unknown, status = 200) => new Response(JSON.stringify(bo
 
 function stub(issues?: unknown[]) {
   return vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
-    if (init?.method !== "PUT") return response({ value: document_, version: 3, source: "settings" });
+    if (init?.method !== "PUT") return response({ value: document_, version: 3 });
     if (issues) return response({ detail: { error: { code: "MODEL_CATALOG_INVALID", message: "server message", issues } } }, 422);
-    return response({ value: JSON.parse(String(init.body)).value, version: 4, source: "settings" });
+    return response({ value: JSON.parse(String(init.body)).value, version: 4 });
   });
 }
 

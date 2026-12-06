@@ -195,7 +195,6 @@ export function ModelCatalogSettingsTab({ request = fetch }: { request?: typeof 
   return <form ref={formRef} className="space-y-4 break-keep wrap-anywhere" data-testid="model-catalog-tab" aria-label={t("settings.tabs.model_catalog.label")} aria-busy={loading || pending} onSubmit={event => { event.preventDefault(); void save(); }}>
     {loading ? <FrameLoading inline label={t("jobs.common.loading")} /> : null}
     {loadError ? <p role="alert" data-v3-selectable-content="true" className="text-destructive-foreground">{loadError}</p> : null}
-    {payload && payload.value !== null && payload.source === "file" ? <p className="text-muted-foreground">{t("admin.modelCatalog.fileSource")}</p> : null}
     {payload && !draft ? <p>{t("admin.modelCatalog.empty")}</p> : null}
     {failure && "lines" in failure && failure.lines.length ? <ul ref={issuesRef} tabIndex={-1} role="alert" data-v3-selectable-content="true" className="rounded-floor text-destructive-foreground break-words outline-none focus-visible:ring-2 focus-visible:ring-ring">{failure.lines.map((line, index) => <li key={index}>{line}</li>)}</ul> : null}
     {draft ? <>

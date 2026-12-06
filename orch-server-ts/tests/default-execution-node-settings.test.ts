@@ -35,6 +35,7 @@ async function composeCentral(env: Record<string, string>) {
   const seeded: unknown[] = [];
   const query = vi.fn(async (strings: TemplateStringsArray, ...args: unknown[]) => {
     const statement = strings.join("?");
+    if (statement.includes("FROM system_settings") && statement.includes("model_catalog")) return [{ value: sampleModelCatalogStore().snapshot(), version: 1 }];
     if (statement.includes("FROM schema_migrations")) {
       return [{ migration_id: "088_test_schema", checksum: "test-schema-checksum", ordinal: 88 }];
     }
@@ -59,7 +60,7 @@ async function composeCentral(env: Record<string, string>) {
     ...env,
   });
   const application = await createLiveProductionApplication(
-    config, { warn: vi.fn() }, { modelCatalog: sampleModelCatalogStore(), sqlResolver },
+    config, { warn: vi.fn() }, { sqlResolver },
   );
   const registered = application.app.hasRoute({
     method: "PUT", url: "/api/admin/settings/default-execution-node",

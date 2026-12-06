@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
-import { delimiter, join, sep } from "node:path";
+import { delimiter, join } from "node:path";
 import {
   TOKEN,
   configGenerations,
@@ -64,7 +64,6 @@ test("첫 실행: 참여→판 맞춤→구성→묶음→빈 작업 폴더→�
       assert.ok(existsSync(join(configDir, file)), file);
     }
     assert.equal(existsSync(join(configDir, "agents.yaml")), false);
-    assert.equal(existsSync(join(configDir, "model-catalog.yaml")), false, "카탈로그는 구성 템플릿이 아닙니다.");
     assert.equal(existsSync(join(configDir, "env.json")), false);
 
     const releaseDir = join(stateDir, "releases", source.firstCommit);
@@ -79,19 +78,10 @@ test("첫 실행: 참여→판 맞춤→구성→묶음→빈 작업 폴더→�
     assert.equal(existsSync(join(releaseDir, ".portable-verified.json")), false);
     const envFile = await readFile(join(releaseDir, ".env.soul-server-ts"), "utf8");
     assert.match(envFile, new RegExp(`AUTH_BEARER_TOKEN=${TOKEN}`));
-    assert.equal(envFile.includes("MODEL_CATALOG_PATH"), false, "카탈로그 경로는 env가 아니라 bind 인자입니다.");
+    assert.equal(envFile.includes("MODEL_CATALOG_PATH"), false, "카탈로그 경로를 env로 주지 않습니다.");
 
     const bindArgs = await readJsonFile(join(releaseDir, "bind-args.json"));
-    const bindValue = (name) => bindArgs[bindArgs.indexOf(name) + 1];
-    // macOS의 /tmp 링크와 Windows의 짧은 이름이 섞이지 않게 양쪽을 실제 경로로 풀어 비교한다.
-    const catalogSuffix = join("packages", "model-catalog", "data", "model-catalog.yaml");
-    const catalogPath = bindValue("--catalog-path");
-    assert.ok(catalogPath.endsWith(sep + catalogSuffix), `bind 카탈로그 경로: ${catalogPath}`);
-    assert.equal(
-      realpathSync(catalogPath.slice(0, -(catalogSuffix.length + 1))),
-      realpathSync(source.repo),
-      "bind는 clone 정본 카탈로그 경로를 받습니다.",
-    );
+    assert.equal(bindArgs.includes("--catalog-path"), false);
 
     const workspace = join(stateDir, "workspace");
     assert.ok(existsSync(workspace), "작업 폴더는 첫 실행에서 만듭니다.");

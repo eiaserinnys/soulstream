@@ -4,12 +4,12 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { appendFile, cp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve, sep } from "node:path";
+import { dirname, join } from "node:path";
 import {
   SOUL_HOST_PORT_PLACEHOLDER,
   writeConfigGeneration,
 } from "../lib/config.mjs";
-import { buildChildEnv, modelCatalogPathForRepoRoot } from "../lib/environment.mjs";
+import { buildChildEnv } from "../lib/environment.mjs";
 import { PORTABLE_SOURCE, makeTempRoot, sha256 } from "./helpers.mjs";
 
 const TEMPLATES_DIR = join(PORTABLE_SOURCE, "config");
@@ -130,12 +130,4 @@ test("템플릿 내용이 바뀌면 새 세대 폴더를 쓰고 이전 세대 �
   assert.equal(existsSync(first.dir), true, "지난 세대 폴더는 rollback을 위해 그대로 둡니다.");
   assert.equal(existsSync(second.dir), true);
   assert.ok((await readFile(join(second.dir, "mcp-registry.yaml"), "utf8")).includes("# 시험용 변경"));
-});
-
-test("clone 정본 카탈로그 경로는 리포 루트 기준 packages/model-catalog/data/model-catalog.yaml이다", () => {
-  const repoRoot = join(tmpdir(), "soulstream-clone");
-  const catalogPath = modelCatalogPathForRepoRoot(repoRoot);
-  assert.equal(catalogPath, resolve(repoRoot, "packages", "model-catalog", "data", "model-catalog.yaml"));
-  assert.equal(catalogPath.includes(`packages${sep}model-catalog${sep}data${sep}model-catalog.yaml`), true);
-  if (process.platform !== "win32") assert.equal(catalogPath.includes("\\"), false);
 });

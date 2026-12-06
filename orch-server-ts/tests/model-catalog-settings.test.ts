@@ -4,24 +4,25 @@ import { ModelCatalogSettings } from "../src/settings/model_catalog_settings.js"
 import { modelCatalogSqlHarness, syntheticModelCatalog } from "./helpers/model_catalog.js";
 
 const actor = "tester@example.test";
-function setup(file = syntheticModelCatalog()) {
-  const sql = modelCatalogSqlHarness();
-  return new ModelCatalogSettings(async () => sql as never, file ? { snapshot: () => file } : undefined, () => {});
+function setup(initial?: unknown) {
+  const sql = modelCatalogSqlHarness(initial);
+  return new ModelCatalogSettings(async () => sql as never, () => {});
 }
 
 describe("model catalog settings", () => {
   it("reads an absent document and saves a complete one", async () => {
-    const service = setup(null as never);
+    const service = setup();
     await service.start();
     expect(await service.get()).toMatchObject({ value: null, version: 0 });
+    expect(await service.get()).not.toHaveProperty("source");
     const saved = await service.put({ value: syntheticModelCatalog(), expectedVersion: 0, updatedBy: actor });
     expect(saved.version).toBe(1);
     expect(await service.get()).toEqual(saved);
     service.close();
   });
 
-  it("starts empty without a row or source file and applies a saved document in the same process", async () => {
-    const service = setup(null as never);
+  it("starts empty without a row and applies a saved document in the same process", async () => {
+    const service = setup();
     await service.start();
     expect(service.snapshot()).toMatchObject({ presets: [], models: [] });
     await service.put({ value: syntheticModelCatalog(), expectedVersion: 0, updatedBy: actor });
@@ -29,25 +30,25 @@ describe("model catalog settings", () => {
     service.close();
   });
 
-  it("inherits the file pricing on first save and applies rate compatibility rules", async () => {
-    const service = setup();
+  it("inherits stored pricing and applies rate compatibility rules", async () => {
+    const service = setup(syntheticModelCatalog());
     await service.start();
-    const file = await service.get();
-    expect(file).toMatchObject({ source: "file", version: 0, value: syntheticModelCatalog() });
-    const label = structuredClone(file.value!);
+    const stored = await service.get();
+    expect(stored).toMatchObject({ version: 1, value: syntheticModelCatalog() });
+    const label = structuredClone(stored.value!);
     label.presets[0]!.label = "Renamed";
     label.price_snapshot.price_version = "client-value";
     label.price_snapshot.rate_compatible_price_versions = [];
-    const first = await service.put({ value: label, expectedVersion: 0, updatedBy: actor });
+    const first = await service.put({ value: label, expectedVersion: 1, updatedBy: actor });
     expect(first.value!.price_snapshot).toMatchObject({ price_version: "price-a", rate_compatible_price_versions: ["price-older"] });
     const added = structuredClone(first.value!);
     added.models.push({ ...added.models[0]!, model: "model-b", display_name: "Model B" });
-    const second = await service.put({ value: added, expectedVersion: 1, updatedBy: actor });
+    const second = await service.put({ value: added, expectedVersion: 2, updatedBy: actor });
     expect(second.value!.price_snapshot.price_version).not.toBe("price-a");
     expect(second.value!.price_snapshot.rate_compatible_price_versions).toEqual(["price-a", "price-older"]);
     const changed = structuredClone(second.value!);
     changed.models[0]!.rates!.input = 9;
-    const third = await service.put({ value: changed, expectedVersion: 2, updatedBy: actor });
+    const third = await service.put({ value: changed, expectedVersion: 3, updatedBy: actor });
     expect(third.value!.price_snapshot.price_version).not.toBe(second.value!.price_snapshot.price_version);
     expect(third.value!.price_snapshot.rate_compatible_price_versions).toEqual([]);
     service.close();

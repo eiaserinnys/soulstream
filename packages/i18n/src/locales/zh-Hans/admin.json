@@ -253,7 +253,6 @@
     "discoveredEmpty": "没有新发现的模型。",
     "discoveredError": "无法加载模型。",
     "addDiscovered": "添加为预设",
-    "fileSource": "当前为仓库文件中的值。保存后将转为中央设置，所有节点都会使用该值。",
     "empty": "没有已保存的文档。",
     "create": "新建文档",
     "editor": "模型目录文档（JSON）",

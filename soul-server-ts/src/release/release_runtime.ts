@@ -1,9 +1,5 @@
 import { readFile } from "node:fs/promises";
 
-import {
-  modelCatalogPathForRepository,
-  repositoryRootFromEntryUrl,
-} from "@soulstream/model-catalog/file-loader";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 
 import type { Env } from "../config.js";
@@ -86,18 +82,6 @@ function withRebuildHint(error: unknown): unknown {
     + "or updating the checkout: pnpm --dir soul-server-ts build)",
     { cause: error },
   );
-}
-
-/**
- * Portable bind records the catalogue absolute path it was bound with; a
- * repository checkout derives it from the entry module location.
- */
-export function modelCatalogPathForStartup(
-  manifest: Pick<ReleaseManifestV1, "model_catalog_path">,
-  entryUrl: string,
-): string {
-  return manifest.model_catalog_path
-    ?? modelCatalogPathForRepository(repositoryRootFromEntryUrl(entryUrl));
 }
 
 export function parseReleaseManifest(value: unknown): ReleaseManifestV1 {

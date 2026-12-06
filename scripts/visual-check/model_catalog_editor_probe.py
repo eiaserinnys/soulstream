@@ -11,7 +11,7 @@ from playwright.sync_api import expect
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from settings_i18n import start_vite
 from model_catalog_editor_common import (
-    TAB, DIALOG, FILE_NOTE, stop, open_tab, select_tab, settled, section, rows, field, button, advanced, draft, relabel, save, no_overflow, no_wrap, aligned, capture, shot,
+    TAB, DIALOG, stop, open_tab, select_tab, settled, section, rows, field, button, advanced, draft, relabel, save, no_overflow, no_wrap, aligned, capture, shot,
 )
 from model_catalog_editor_form_states import (
     preset_detail, preset_new, price_detail, price_unpriced, defaults_select, syntax_locked, invalid_fields,
@@ -24,9 +24,8 @@ EMPTY = "저장된 문서가 없습니다."
 CONFLICT = "다른 곳에서 먼저 바뀌었습니다"
 
 
-def file_source(page, ctx):
+def catalog_document(page, ctx):
     tab = open_tab(page, ctx)
-    expect(tab.get_by_text(FILE_NOTE)).to_be_visible()
     expect(rows(tab, "presets")).to_have_count(8)
     expect(button(tab, "저장")).to_be_disabled()
     expect(tab.locator("details.config-advanced")).not_to_have_attribute("open", "")
@@ -38,7 +37,6 @@ def saved(page, ctx):
     relabel(tab)
     save(tab)
     expect(tab.get_by_role("status").filter(has_text="저장했습니다.")).to_be_visible()
-    expect(tab.get_by_text(FILE_NOTE)).to_have_count(0)
     expect(button(tab, "저장")).to_be_disabled()
     return shot(page, ctx, "saved", button(tab, "저장"))
 
@@ -316,7 +314,7 @@ def scenario(probe):
         ("discovered-saving", discovered_saving, [1440], ["light"]),
         ("discovered-loading", discovered_loading, [1440, 360], ["light"]),
         ("discovered-select", discovered_select, [1440], ["light"]),
-        ("file", file_source, every, both),
+        ("catalog", catalog_document, every, both),
         ("preset-detail", preset_detail, every, both),
         ("preset-new", preset_new, every, ["light"]),
         ("price-detail", price_detail, every, ["light"]),

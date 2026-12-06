@@ -3,7 +3,6 @@ import { readServerError, ServerHttpError } from "../../../../packages/soul-ui/s
 export type ModelCatalogPayload = {
   value: Record<string, unknown> | null;
   version: number;
-  source: "file" | "settings";
 };
 
 export type DiscoveredModel = {

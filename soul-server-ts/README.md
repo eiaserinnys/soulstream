@@ -61,7 +61,7 @@ cp .env.soul-server-ts.example .env.soul-server-ts
 | `LOG_LEVEL` | `info` | Pino log level. |
 | `AGENTS_CONFIG_PATH` | `config/agents.yaml` | Agent registry YAML path, resolved from the working directory. |
 | `AGENT_PROFILE_CACHE_PATH` | `.local/cache/agent-profiles.json` | Last-known-good orchestrator profile overlay. |
-| `MODEL_CATALOG_GROUPS` | empty | Comma-separated opt-in groups for node-local model presets (`china` advertises the China-group presets). Presets come from the repository file `packages/model-catalog/data/model-catalog.yaml`. |
+| `MODEL_CATALOG_GROUPS` | empty | Comma-separated opt-in groups for node-local model presets (`china` advertises the China-group presets). Presets come from central settings and are cached in the node data directory. |
 | `INCOMING_FILE_DIR` | `.local/incoming` | Files delivered by the orchestrator for agent turns. |
 | `MCP_ENABLED` | `false` | Enables the worker MCP endpoint. |
 | `MCP_PATH` | `/mcp` | Base used to derive the internal route as `${MCP_PATH}/internal`. No public MCP route is mounted. |

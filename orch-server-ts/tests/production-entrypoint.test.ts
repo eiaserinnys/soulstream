@@ -60,7 +60,8 @@ describe("production orchestrator entrypoint", () => {
           created_at: new Date("2026-07-10T00:00:00.000Z"),
         }];
       }
-      if (statement.includes("FROM system_settings") && (statement.includes("persistent_defaults") || statement.includes("model_catalog"))) return [];
+      if (statement.includes("FROM system_settings") && statement.includes("model_catalog")) return [{ value: catalog.snapshot(), version: 1 }];
+      if (statement.includes("FROM system_settings") && statement.includes("persistent_defaults")) return [];
       if (statement.includes("FROM system_settings")) {
         return [{
           value: {
@@ -101,7 +102,7 @@ describe("production orchestrator entrypoint", () => {
     const application = await createLiveProductionApplication(
       config,
       { warn: vi.fn(), onShutdownStage: (step) => shutdownStages.push(step) },
-      { modelCatalog: catalog,
+      {
       sqlResolver },
     );
     const jwt = createLiveAuthJwtHelper({
@@ -236,7 +237,9 @@ describe("production orchestrator entrypoint", () => {
 
   it("marks readiness after the gated background startup finishes", async () => {
     const sql = Object.assign(async (strings: TemplateStringsArray) =>
-      strings.join(" ").includes("FROM schema_migrations")
+      strings.join(" ").includes("FROM system_settings") && strings.join(" ").includes("model_catalog")
+        ? [{ value: catalog.snapshot(), version: 1 }]
+        : strings.join(" ").includes("FROM schema_migrations")
         ? [{ migration_id: "088_test_schema", checksum: "test-schema-checksum", ordinal: 88 }]
         : [], {
       json: (value: unknown) => value,
@@ -247,7 +250,7 @@ describe("production orchestrator entrypoint", () => {
     const application = await createLiveProductionApplication(
       loadOrchServerEnvironment(minimalEnvironment()),
       { warn: vi.fn() },
-      { modelCatalog: catalog, sqlResolver: { resolveSql: async () => sql, close: async () => undefined }, pageGate },
+      { sqlResolver: { resolveSql: async () => sql, close: async () => undefined }, pageGate },
     );
     try {
       await application.startBackground();
@@ -268,7 +271,6 @@ describe("production orchestrator entrypoint", () => {
     const closeResources = vi.fn(async () => undefined);
     const closeHandoverResources = vi.fn(async () => undefined);
     const server = await createProductionOrchestrator({
-      modelCatalog: catalog,
       config: loadOrchServerEnvironment({ ...minimalEnvironment(), PORT: "0" }),
       applicationFactory: async () => ({
         app: Fastify({ forceCloseConnections: true }),
@@ -288,7 +290,6 @@ describe("production orchestrator entrypoint", () => {
     const dashboardDir = await createDashboardDirectory();
     const events: string[] = [];
     const server = await createProductionOrchestrator({
-      modelCatalog: catalog,
       config: loadOrchServerEnvironment({
         ...minimalEnvironment(),
         PORT: "0",
@@ -336,7 +337,9 @@ describe("production orchestrator entrypoint", () => {
     const dashboardDir = await createDashboardDirectory();
     await mkdir(join(dashboardDir, "assets"));
     await writeFile(join(dashboardDir, "assets", "app.js"), "window.dashboardReady = true;");
-    const sql = Object.assign(async () => [], {
+    const sql = Object.assign(async (strings: TemplateStringsArray) =>
+      strings.join(" ").includes("FROM system_settings") && strings.join(" ").includes("model_catalog")
+        ? [{ value: catalog.snapshot(), version: 1 }] : [], {
       json: (value: unknown) => value,
       array: (values: readonly unknown[]) => values,
       begin: async <T>(callback: (transaction: LivePostgresSql) => Promise<T>) => callback(sql),
@@ -346,7 +349,6 @@ describe("production orchestrator entrypoint", () => {
       close: vi.fn(async () => undefined),
     };
     const server = await createProductionOrchestrator({
-      modelCatalog: catalog,
       config: loadOrchServerEnvironment({
         ...minimalEnvironment(),
         PORT: "0",
@@ -356,7 +358,7 @@ describe("production orchestrator entrypoint", () => {
         const application = await createLiveProductionApplication(
           config,
           context,
-          { modelCatalog: catalog,
+          {
           sqlResolver },
         );
         return { ...application, startBackground: async () => undefined };
@@ -383,7 +385,9 @@ describe("production orchestrator entrypoint", () => {
 
   it("reuses the running background stop instead of starting another one", async () => {
     const dashboardDir = await createDashboardDirectory();
-    const sql = Object.assign(async () => [], {
+    const sql = Object.assign(async (strings: TemplateStringsArray) =>
+      strings.join(" ").includes("FROM system_settings") && strings.join(" ").includes("model_catalog")
+        ? [{ value: catalog.snapshot(), version: 1 }] : [], {
       json: (value: unknown) => value,
       array: (values: readonly unknown[]) => values,
       begin: async <T>(callback: (transaction: LivePostgresSql) => Promise<T>) => callback(sql),
@@ -402,7 +406,7 @@ describe("production orchestrator entrypoint", () => {
         DASHBOARD_DIR: dashboardDir,
       }),
       { warn: () => {} },
-      { modelCatalog: catalog, sqlResolver, turnSummaryPipeline: { accept: () => {}, drain } },
+      { sqlResolver, turnSummaryPipeline: { accept: () => {}, drain } },
     );
     try {
       const first = application.stopBackground!();
@@ -421,7 +425,6 @@ describe("production orchestrator entrypoint", () => {
   it("cleans resources without listening when background startup fails", async () => {
     const closeResources = vi.fn(async () => undefined);
     const server = await createProductionOrchestrator({
-      modelCatalog: catalog,
       config: loadOrchServerEnvironment({ ...minimalEnvironment(), PORT: "0" }),
       warn: vi.fn(),
       applicationFactory: async () => ({
@@ -440,7 +443,6 @@ describe("production orchestrator entrypoint", () => {
   it("warns when the ignored dashboard folder access setting is configured", async () => {
     const logWarn = vi.fn();
     const server = await createProductionOrchestrator({
-      modelCatalog: catalog,
       config: loadOrchServerEnvironment({
         ...minimalEnvironment(),
         DASHBOARD_USER_FOLDER_ACCESS: JSON.stringify({

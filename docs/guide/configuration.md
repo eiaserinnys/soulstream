@@ -181,18 +181,18 @@ The Linux installer manages these keys in Atom's `.env` (`0600`, owned by `souls
 
 Atom runs as `soulstream-atom.service`, which starts before the Soulstream services.
 
-## Model catalog (`packages/model-catalog/data/model-catalog.yaml`)
+## Model catalog
 
-Model presets, priced model rows with usage rates and display names, and catalog persistent session defaults live in one repository data file: [`packages/model-catalog/data/model-catalog.yaml`](../../packages/model-catalog/data/model-catalog.yaml). Edit that file for changes to the preset list, usage rates, display names, and catalog defaults; do not keep copies in code or in node-local configuration directories.
+Model presets, usage rates, display names, and catalog persistent session defaults are managed in **Settings > Model catalog**. Central settings are the source of truth; each node caches the received catalog in its data directory.
 
 For new persistent sessions, the catalog's `persistent_defaults` supplies the agent, initial model preset, and fallback models. Administrators can override the default model and fallback order for new sessions (existing ones stay unchanged) in **Settings > Persistent session defaults** (`설정 > 영구 세션 기본 모델`) or with the MCP tools `get_persistent_session_defaults` and `update_persistent_session_defaults`. To create persistent sessions and manage each session's instructions, account and model, display, history, and session story, use **Settings > Persistent agent sessions** (`설정 > 영구 에이전트 세션`).
 
 - **Node groups**: a preset without `group` is advertised on every node. A preset with `group: china` is advertised only when the node sets `MODEL_CATALOG_GROUPS=china` (comma-separated; empty by default).
-- **No restart**: `soul-server-ts` re-reads the file when it changes and re-advertises its catalog, so data-only edits apply without restarting the process.
-- **Usage rates**: `orch-server-ts` reads the same file and prices new usage ingests with its rates. When rates change, update `price_snapshot.price_version` in the same edit so stored usage stays attributable to the rate table that priced it.
-- **Rate-compatible versions**: `price_snapshot.rate_compatible_price_versions` lists earlier versions whose model rows retain the same provider, model, aliases, and rates. If an existing row's rates or aliases change, remove versions that contained that row. If a version adds rows only, add the previous version to this list and to the price history test fixture.
+- **No restart**: nodes receive central changes and re-advertise their catalogs without restarting.
+- **Usage rates**: `orch-server-ts` prices new usage ingests with the central rates and assigns a price version when they change.
+- **Rate-compatible versions**: `price_snapshot.rate_compatible_price_versions` records earlier versions with compatible model rates.
 - **Invalid edits**: an invalid edit leaves the last valid catalog in effect and is reported in the log.
-- **Startup**: a missing or invalid file at process startup fails startup.
+- **Startup**: a node uses the central document when available; otherwise it keeps its cache, or starts with an empty catalog if no cache exists.
 
 Preset rules:
 

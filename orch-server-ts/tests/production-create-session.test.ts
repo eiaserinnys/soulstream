@@ -336,7 +336,8 @@ describe("production create-session route", () => {
 
 async function createProductionHarness() {
   const sql = Object.assign(
-    vi.fn(async () => []),
+    vi.fn(async (strings: TemplateStringsArray) => strings.join(" ").includes("FROM system_settings") && strings.join(" ").includes("model_catalog")
+      ? [{ value: catalog.snapshot(), version: 1 }] : []),
     {
       listen: vi.fn(),
       json: (value: unknown) => value,
@@ -351,7 +352,7 @@ async function createProductionHarness() {
   const application = await createLiveProductionApplication(
     loadOrchServerEnvironment(minimalEnvironment()),
     { warn: vi.fn() },
-    { modelCatalog: catalog,
+    {
     sqlResolver },
   );
   await application.app.ready();

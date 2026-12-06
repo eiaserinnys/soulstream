@@ -21,7 +21,6 @@ import {
 } from "@soulstream/model-catalog/inference-pricing";
 import {
   openModelCatalogFile,
-  repositoryRootFromEntryUrl,
 } from "@soulstream/model-catalog/file-loader";
 import { readStoredPersistentSettings } from "@soulstream/wire-schema/persistent-session-settings";
 
@@ -135,21 +134,6 @@ describe("model catalogue data", () => {
 });
 
 describe("model catalogue schema validation", () => {
-  it("validates installer defaults against preset ids and backends", () => {
-    const backends = { claude: "preset-a", codex: "preset-c", antigravity: "preset-d" };
-    const missingProfile = ModelCatalogSchema.safeParse({ ...catalog, install_defaults: { backends, profiles: {} } });
-    expect(missingProfile.success).toBe(false);
-    if (missingProfile.success) throw new Error("Expected a required installer profile");
-    const profileKey = String(missingProfile.error.issues[0]!.path.at(-1));
-    const defaults = { backends, profiles: { [profileKey]: "preset-a" } };
-    expect(() => ModelCatalogSchema.parse({ ...catalog, install_defaults: defaults })).not.toThrow();
-    for (const invalid of [
-      { ...defaults, backends: { ...defaults.backends, codex: "missing" } },
-      { ...defaults, backends: { ...defaults.backends, codex: "preset-a" } },
-      { ...defaults, profiles: { [profileKey]: "preset-c" } },
-      { ...defaults, profiles: {} },
-    ]) expect(() => ModelCatalogSchema.parse({ ...catalog, install_defaults: invalid })).toThrow();
-  });
   it("stores decision data and rejects unknown task defaults", () => {
     const input = { ...catalog, presets: catalog.presets.map((p) => p.id === "preset-a" ? {
       ...p, persistent_decision: { first_call_cache_bins: [[60, 40, 100, 2], [Infinity, 0, 0, 0]], generation_cost_seed: { baselineTokens: 200, growthTokensPerCall: 5, input: 100, cached: 40, output: 10, reasoning: 5, source: "sample", sampleCount: 2 } },
@@ -326,10 +310,6 @@ describe("model catalogue file loader", () => {
   });
 
 
-});
-
-it("derives the repository root from an entry URL", () => {
-  expect(repositoryRootFromEntryUrl("file:///repo/soul-server-ts/dist/main.js")).toBe("/repo");
 });
 
 describe("persistent settings fallback defaults", () => {

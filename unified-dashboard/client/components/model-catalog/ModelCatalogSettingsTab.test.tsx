@@ -24,14 +24,14 @@ const t = createI18n("ko").t;
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const failure = (status: number, code: string, issues: unknown[] = []) => response({ detail: { error: { code, message: "server message", issues } } }, status);
 
-function stub(options: { value?: unknown; source?: "file" | "settings"; version?: number; put?: () => Response } = {}) {
+function stub(options: { value?: unknown; version?: number; put?: () => Response } = {}) {
   const value = options.value === undefined ? document_ : options.value;
   return vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
     if (init?.method === "PUT") {
       if (options.put) return options.put();
-      return response({ value: JSON.parse(String(init.body)).value, version: (options.version ?? 0) + 1, source: "settings" });
+      return response({ value: JSON.parse(String(init.body)).value, version: (options.version ?? 0) + 1 });
     }
-    return response({ value, version: options.version ?? 0, source: options.source ?? "file" });
+    return response({ value, version: options.version ?? 0 });
   });
 }
 
@@ -57,18 +57,13 @@ const putBody = (request: ReturnType<typeof stub>) => JSON.parse(String(puts(req
 const relabel = () => type(editor().value.replace("Preset A", "Preset B"));
 afterEach(() => { if (root) flushSync(() => root.unmount()); document.body.innerHTML = ""; clearKeptDraft(); });
 
-it("파일 원천은 안내와 문서 글을 보이고 중앙 설정 원천은 안내를 두지 않는다", async () => {
+it("저장된 문서를 표시한다", async () => {
   await mount(stub());
-  expect(document.body.textContent).toContain(t("admin.modelCatalog.fileSource"));
   expect(JSON.parse(editor().value)).toEqual(document_);
-  flushSync(() => root.unmount()); document.body.innerHTML = "";
-  await mount(stub({ source: "settings", version: 3 }));
-  expect(JSON.parse(editor().value)).toEqual(document_);
-  expect(document.body.textContent).not.toContain(t("admin.modelCatalog.fileSource"));
 });
 
 it("라벨만 고쳐 저장하면 서버가 정하는 두 칸만 뺀 문서를 받은 판 번호로 보낸다", async () => {
-  const request = stub({ source: "settings", version: 3 });
+  const request = stub({ version: 3 });
   await mount(request);
   expect(button(t("jobs.common.save")).disabled).toBe(true);
   relabel();
@@ -80,7 +75,7 @@ it("라벨만 고쳐 저장하면 서버가 정하는 두 칸만 뺀 문서를 �
 });
 
 it("충돌하면 초안을 지킨 채 저장을 끄고 다시 불러오면 풀린다", async () => {
-  const request = stub({ source: "settings", version: 2, put: () => failure(409, "MODEL_CATALOG_CONFLICT") });
+  const request = stub({ version: 2, put: () => failure(409, "MODEL_CATALOG_CONFLICT") });
   await mount(request);
   relabel();
   const draft = editor().value;
@@ -109,7 +104,7 @@ it("값 오류는 경로와 문구 목록으로 보이고 초안을 지킨다", 
 
 it("문서가 없으면 새 뼈대를 만들어 판 번호 0으로 저장하고 응답을 반영한다", async () => {
   const saved = { ...document_, presets: [{ ...document_.presets[0], label: "Server Label" }] };
-  const request = stub({ value: null, put: () => response({ value: saved, version: 1, source: "settings" }) });
+  const request = stub({ value: null, put: () => response({ value: saved, version: 1 }) });
   await mount(request);
   expect(document.body.textContent).toContain(t("admin.modelCatalog.empty"));
   expect(document.querySelector("textarea")).toBeNull();
@@ -124,7 +119,6 @@ it("문서가 없으면 새 뼈대를 만들어 판 번호 0으로 저장하고 
   expect(putBody(request).value.groups).toEqual(["group-a"]);
   expect(JSON.parse(editor().value)).toEqual(saved);
   expect(document.body.textContent).not.toContain(t("admin.modelCatalog.empty"));
-  expect(document.body.textContent).not.toContain(t("admin.modelCatalog.fileSource"));
   expect(button(t("jobs.common.save")).disabled).toBe(true);
 });
 
@@ -143,7 +137,7 @@ it("JSON 문법 오류는 요청을 보내지 않고 편집기 아래에 보인�
 const unmount = () => { flushSync(() => root.unmount()); document.body.innerHTML = ""; };
 
 it("초안을 고친 뒤 탭 본문을 내렸다 다시 올리면 고친 글과 저장 켜짐이 남는다", async () => {
-  const request = stub({ source: "settings", version: 3 });
+  const request = stub({ version: 3 });
   await mount(request);
   relabel();
   const draft = editor().value;
@@ -154,7 +148,7 @@ it("초안을 고친 뒤 탭 본문을 내렸다 다시 올리면 고친 글과 
 });
 
 it("남은 초안은 다시 불러오기를 누르면 버려지고 저장이 꺼진다", async () => {
-  const request = stub({ source: "settings", version: 3 });
+  const request = stub({ version: 3 });
   await mount(request);
   const loaded = editor().value;
   relabel();

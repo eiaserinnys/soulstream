@@ -11,7 +11,6 @@ import {
   type ModelCatalogConfig,
 } from "@soulstream/model-catalog";
 import {
-  MODEL_CATALOG_RELATIVE_PATH,
   openModelCatalogFile,
 } from "@soulstream/model-catalog/file-loader";
 
@@ -24,7 +23,6 @@ import {
   type ReleaseManifestBuildInput,
 } from "../src/release/release_manifest.js";
 import {
-  modelCatalogPathForStartup,
   parseReleaseManifest,
 } from "../src/release/release_runtime.js";
 import { runnerChildModelCatalogGetter } from
@@ -249,18 +247,15 @@ describe("model catalog node view", () => {
 describe("portable release catalogue path", () => {
   const catalogPath = "/srv/sample/catalog.fixture";
 
-  it("records the bound catalogue path and makes it the startup source", () => {
+  it("records the legacy bound catalogue path", () => {
     const manifest = buildReleaseManifest({ ...MANIFEST_INPUT, modelCatalogPath: catalogPath });
     expect(manifest.model_catalog_path).toBe(catalogPath);
 
     const parsed = parseReleaseManifest(JSON.parse(JSON.stringify(manifest)));
     expect(parsed.model_catalog_path).toBe(catalogPath);
-    expect(modelCatalogPathForStartup(parsed, "file:///release/dist/main.js")).toBe(catalogPath);
 
     const repositoryBound = buildReleaseManifest(MANIFEST_INPUT);
     expect(repositoryBound).not.toHaveProperty("model_catalog_path");
-    expect(modelCatalogPathForStartup(repositoryBound, "file:///checkout/soul-server-ts/dist/main.js"))
-      .toBe(path.join("/checkout", MODEL_CATALOG_RELATIVE_PATH));
   });
 
   it("rejects a startup bind whose catalogue path differs from the manifest", () => {

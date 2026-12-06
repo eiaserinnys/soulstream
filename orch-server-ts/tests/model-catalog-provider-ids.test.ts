@@ -14,7 +14,7 @@ const path = "/api/admin/settings/model-catalog";
 async function setup() {
   const app = Fastify();
   const sql = modelCatalogSqlHarness();
-  const service = new ModelCatalogSettings(async () => sql as never, undefined, () => {});
+  const service = new ModelCatalogSettings(async () => sql as never, () => {});
   await service.start();
   registerModelCatalogRoutes(app, { service, currentEmail: () => "tester@example.test", isAdminEmail: () => true });
   const put = (value: unknown, expectedVersion = 0) =>

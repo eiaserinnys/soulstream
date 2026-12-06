@@ -14,8 +14,8 @@ const response = (body: unknown, status = 200) => new Response(JSON.stringify(bo
 function stub(fail = false) {
   return vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     if (String(url).endsWith("/discovered")) return response(fail ? {} : { models: [model, { ...model, id: "auto-a", label: "Auto A", model: "model-a" }] }, fail ? 503 : 200);
-    if (init?.method === "PUT") return response({ value: JSON.parse(String(init.body)).value, version: 2, source: "settings" });
-    return response({ value: document_, version: 1, source: "settings" });
+    if (init?.method === "PUT") return response({ value: JSON.parse(String(init.body)).value, version: 2 });
+    return response({ value: document_, version: 1 });
   });
 }
 let root: Root;
