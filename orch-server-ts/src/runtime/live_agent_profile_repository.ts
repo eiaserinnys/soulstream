@@ -25,7 +25,7 @@ export function createLiveAgentProfileRepository(
       const rows = await optionalRead(async () => (await sqlResolver.resolveSql())`
         SELECT p.agent_id, p.name, p.context_bundles, p.atom_contexts, p.default_preset, p.aliases,
           p.allowed_tools, p.disallowed_tools, p.claude_permission_mode, p.backend, p.model, p.max_turns, p.context_scope, p.dedicated_purpose,
-          p.claude_auto_memory_enabled, p.requires_trusted_execution, p.env, p.mcp_profile, p.agents_sdk,
+          p.claude_auto_memory_enabled, p.requires_trusted_execution, p.env, p.mcp_profile, p.agents_sdk, p.always_load_tools,
           p.version, p.created_at, p.updated_at, COALESCE((SELECT jsonb_agg(jsonb_build_object('node_id', b.node_id, 'workspace_dir', b.workspace_dir) ORDER BY b.node_id)
           FROM agent_profile_node_bindings b WHERE b.agent_id = p.agent_id), '[]'::jsonb) AS node_bindings
         FROM agent_profiles p ORDER BY p.agent_id ASC
@@ -40,7 +40,7 @@ export function createLiveAgentProfileRepository(
       const rows = await optionalRead(async () => (await sqlResolver.resolveSql())`
         SELECT p.agent_id, p.name, p.context_bundles, p.atom_contexts, p.default_preset, p.aliases,
           p.allowed_tools, p.disallowed_tools, p.claude_permission_mode, p.backend, p.model, p.max_turns, p.context_scope, p.dedicated_purpose,
-          p.claude_auto_memory_enabled, p.requires_trusted_execution, p.env, p.mcp_profile, p.agents_sdk,
+          p.claude_auto_memory_enabled, p.requires_trusted_execution, p.env, p.mcp_profile, p.agents_sdk, p.always_load_tools,
           p.version, p.created_at, p.updated_at, COALESCE((SELECT jsonb_agg(jsonb_build_object('node_id', b.node_id, 'workspace_dir', b.workspace_dir) ORDER BY b.node_id)
           FROM agent_profile_node_bindings b WHERE b.agent_id = p.agent_id), '[]'::jsonb) AS node_bindings
         FROM agent_profiles p WHERE p.agent_id = ${agentId} LIMIT 1
@@ -84,16 +84,16 @@ async function insertProfile(sql: LivePostgresSql, input: AgentProfileWrite) {
   return sql`
     INSERT INTO agent_profiles (agent_id, name, context_bundles, atom_contexts, default_preset, aliases,
       allowed_tools, disallowed_tools, claude_permission_mode, backend, model, max_turns, context_scope, dedicated_purpose,
-      claude_auto_memory_enabled, requires_trusted_execution, env, mcp_profile, agents_sdk)
+      claude_auto_memory_enabled, requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools)
     VALUES (${input.agentId}, ${input.name}, ${sql.json(input.contextBundles)}, ${sql.json(input.atomContexts)},
       ${input.defaultPreset}, ${sql.json(input.aliases)}, ${input.allowedTools === null ? null : sql.json(input.allowedTools)},
       ${input.disallowedTools === null ? null : sql.json(input.disallowedTools)}, ${input.claudePermissionMode},
       ${input.backend}, ${input.model}, ${input.max_turns}, ${input.context_scope}, ${input.dedicated_purpose}, ${input.claude_auto_memory_enabled},
       ${input.requires_trusted_execution}, ${input.env === null ? null : sql.json(input.env)}, ${input.mcp_profile},
-      ${input.agents_sdk === null ? null : sql.json(input.agents_sdk)})
+      ${input.agents_sdk === null ? null : sql.json(input.agents_sdk)}, ${input.always_load_tools === null ? null : sql.json(input.always_load_tools)})
     ON CONFLICT (agent_id) DO NOTHING RETURNING agent_id, name, context_bundles, atom_contexts, default_preset, aliases, allowed_tools, disallowed_tools,
       claude_permission_mode, backend, model, max_turns, context_scope, dedicated_purpose, claude_auto_memory_enabled,
-      requires_trusted_execution, env, mcp_profile, agents_sdk, version, created_at, updated_at
+      requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, version, created_at, updated_at
   `;
 }
 
@@ -107,10 +107,11 @@ async function updateProfile(sql: LivePostgresSql, input: AgentProfileWrite) {
       max_turns = ${input.max_turns}, context_scope = ${input.context_scope}, dedicated_purpose = ${input.dedicated_purpose}, claude_auto_memory_enabled = ${input.claude_auto_memory_enabled},
       requires_trusted_execution = ${input.requires_trusted_execution}, env = ${input.env === null ? null : sql.json(input.env)},
       mcp_profile = ${input.mcp_profile}, agents_sdk = ${input.agents_sdk === null ? null : sql.json(input.agents_sdk)},
+      always_load_tools = ${input.always_load_tools === null ? null : sql.json(input.always_load_tools)},
       version = version + 1, updated_at = NOW()
     WHERE agent_id = ${input.agentId} AND version = ${input.expectedVersion} RETURNING agent_id, name, context_bundles, atom_contexts, default_preset, aliases, allowed_tools, disallowed_tools,
       claude_permission_mode, backend, model, max_turns, context_scope, dedicated_purpose, claude_auto_memory_enabled,
-      requires_trusted_execution, env, mcp_profile, agents_sdk, version, created_at, updated_at
+      requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, version, created_at, updated_at
   `;
 }
 
@@ -134,6 +135,7 @@ function mapProfile(row: Record<string, unknown>): AgentProfileRecord {
     env: jsonValue(row.env) as AgentProfileRecord["env"],
     mcp_profile: (row.mcp_profile ?? null) as AgentProfileRecord["mcp_profile"],
     agents_sdk: jsonValue(row.agents_sdk) as AgentProfileRecord["agents_sdk"],
+    always_load_tools: nullableArrayValue(row.always_load_tools) as AgentProfileRecord["always_load_tools"],
     node_bindings: arrayValue(row.node_bindings) as AgentProfileRecord["node_bindings"],
     hasPortrait: false, portrait: null, version: Number(row.version),
     createdAt: timestamp(row.created_at), updatedAt: timestamp(row.updated_at),

@@ -33,6 +33,8 @@ export interface McpToolAccess {
   policy?: IsolationPolicy;
   /** 세션 프로필이 금지한 소울스트림 도구의 맨 이름. */
   disallowedTools?: ReadonlySet<string>;
+  /** 세션 프로필이 처음부터 싣도록 지정한 소울스트림 도구의 맨 이름. */
+  alwaysLoadTools?: ReadonlySet<string>;
   /**
    * 프로필 조회를 tools/call 직전까지 미뤘거나 조회가 실패했을 때의 조회기.
    * 있으면 모든 도구 처리기 앞에 세워, 이 호출 하나만 닫거나 금지 도구를 거른다.
@@ -58,7 +60,8 @@ export function createInventoryMcpServer(
     if (prop !== "registerTool") return Reflect.get(target, prop, receiver);
     return (name: string, config: unknown, handler: (...args: unknown[]) => unknown) => {
       const destructive = isDestructiveMcpTool(name, config);
-      const registeredConfig = destructive ? withDestructiveHint(config) : config;
+      const hinted = destructive ? withDestructiveHint(config) : config;
+      const registeredConfig = access?.alwaysLoadTools?.has(name) ? withAlwaysLoad(hinted) : hinted;
       const restricted = restrictedAccess
         ? restrictedToolHandler(restrictedAccess, runtime, name, config, handler)
         : handler;
@@ -220,6 +223,12 @@ function recordRegisteredTool(runtime: McpRuntime, toolName: string): void {
     REGISTERED_TOOL_NAMES_BY_RUNTIME.set(runtime, names);
   }
   names.add(toolName);
+}
+
+function withAlwaysLoad(config: unknown): unknown {
+  if (!isRecord(config)) return config;
+  const meta = isRecord(config._meta) ? config._meta : {};
+  return { ...config, _meta: { ...meta, "anthropic/alwaysLoad": true } };
 }
 
 function withDestructiveHint(config: unknown): unknown {

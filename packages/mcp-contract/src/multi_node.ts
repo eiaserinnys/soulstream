@@ -35,7 +35,7 @@ export const clusterTools = {
     } },
   update_central_agent_profile: { name: "update_central_agent_profile", audience: "internal", config: {
       description:
-        "오케스트레이터 DB의 중앙 에이전트 프로필을 갱신한다. 받은 칸만 덮어쓴다. 실행 설정은 중앙에 저장하며 노드 적용은 별도다. node_bindings는 배열 전체를 교체한다. expected_version이 null이면 새 행을 만든다(이때 name 필수). allowed_tools, disallowed_tools, claude_permission_mode는 빼면 유지하고 null이면 비우며 빈 배열은 빈 목록으로 저장한다.",
+        "오케스트레이터 DB의 중앙 에이전트 프로필을 갱신한다. 받은 칸만 덮어쓴다. 실행 설정은 중앙에 저장하며 노드 적용은 별도다. node_bindings는 배열 전체를 교체한다. expected_version이 null이면 새 행을 만든다(이때 name 필수). allowed_tools, disallowed_tools, always_load_tools, claude_permission_mode는 빼면 유지하고 null이면 비우며 빈 배열은 빈 목록으로 저장한다.",
       inputSchema: {
         agent_id: z.string().min(1),
         expected_version: z.number().int().positive().nullable(),

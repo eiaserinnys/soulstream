@@ -38,13 +38,14 @@ function silentLogger(warn: (...args: unknown[]) => void = () => {}) {
   } as unknown as McpRuntime["logger"];
 }
 
-function profile(disallowedTools?: string[]): AgentProfile {
+function profile(disallowedTools?: string[], alwaysLoadTools?: string[]): AgentProfile {
   return {
     id: "profile-filter-test",
     name: "Profile filter test",
     backend: "claude",
     workspace_dir: "/tmp/profile-filter-ws",
     ...(disallowedTools ? { disallowed_tools: disallowedTools } : {}),
+    ...(alwaysLoadTools ? { always_load_tools: alwaysLoadTools } : {}),
   };
 }
 
@@ -179,6 +180,22 @@ async function toolNames(
   return (payload.result?.tools ?? []).map((tool: { name: string }) => tool.name);
 }
 
+async function alwaysLoadedToolNames(
+  baseUrl: string,
+  authorization: string,
+  sessionId: string,
+): Promise<string[]> {
+  const payload = await payloadOf(await postMcp(
+    baseUrl,
+    authorization,
+    { jsonrpc: "2.0", method: "tools/list", params: {}, id: 2 },
+    sessionId,
+  ));
+  return (payload.result?.tools ?? [])
+    .filter((tool: { _meta?: Record<string, unknown> }) => tool._meta?.["anthropic/alwaysLoad"] === true)
+    .map((tool: { name: string }) => tool.name);
+}
+
 async function callTool(
   baseUrl: string,
   authorization: string,
@@ -265,5 +282,35 @@ describe("session profile tool filtering", () => {
     expect(serviceNames).toContain("search_sessions");
     expect(sessionNames).not.toContain("search_sessions");
     expect(sessionNames.length).toBe(serviceNames.length - 1);
+  });
+
+  it("marks only the profile's always_load_tools with anthropic/alwaysLoad in tools/list", async () => {
+    const harness = await startServer({
+      taskProfile: profile(undefined, ["mcp__soulstream__get_session_name", "mcp__other__list_sessions"]),
+    });
+    const sessionId = await initialize(harness.baseUrl, FULL);
+    expect(await alwaysLoadedToolNames(harness.baseUrl, FULL, sessionId)).toEqual(["get_session_name"]);
+  });
+
+  it.each([
+    ["undefined", undefined],
+    ["an empty list", [] as string[]],
+  ])("adds no _meta when always_load_tools is %s", async (_label, alwaysLoad) => {
+    const harness = await startServer({ taskProfile: profile(undefined, alwaysLoad) });
+    const sessionId = await initialize(harness.baseUrl, FULL);
+    expect(await alwaysLoadedToolNames(harness.baseUrl, FULL, sessionId)).toEqual([]);
+  });
+
+  it("lets disallowed_tools win over always_load_tools", async () => {
+    const harness = await startServer({
+      taskProfile: profile(
+        ["mcp__soulstream__get_session_name"],
+        ["mcp__soulstream__get_session_name", "mcp__soulstream__set_session_name"],
+      ),
+    });
+    const sessionId = await initialize(harness.baseUrl, FULL);
+    const names = await toolNames(harness.baseUrl, FULL, sessionId);
+    expect(names).not.toContain("get_session_name");
+    expect(await alwaysLoadedToolNames(harness.baseUrl, FULL, sessionId)).toEqual(["set_session_name"]);
   });
 });

@@ -73,6 +73,16 @@ export function disallowedSoulstreamTools(profile: AgentProfile): ReadonlySet<st
   return names;
 }
 
+/** 프로필의 `always_load_tools`에서 소울스트림 내부 MCP 도구의 맨 이름만 모은다. */
+export function alwaysLoadSoulstreamTools(profile: AgentProfile): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const entry of profile.always_load_tools ?? []) {
+    const name = soulstreamToolName(entry);
+    if (name) names.add(name);
+  }
+  return names;
+}
+
 /**
  * sessionId → agentId 기억.
  *

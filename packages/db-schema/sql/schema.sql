@@ -52,6 +52,7 @@ ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS requires_trusted_execution B
 ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS env JSONB;
 ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS mcp_profile TEXT;
 ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS agents_sdk JSONB;
+ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS always_load_tools JSONB;
 
 CREATE TABLE IF NOT EXISTS agent_profile_node_bindings (
     agent_id TEXT NOT NULL REFERENCES agent_profiles(agent_id) ON DELETE CASCADE,

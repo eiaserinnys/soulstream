@@ -58,7 +58,7 @@ describe("live agent profile repository", () => {
       allowedTools: null,
       disallowedTools: null,
       claudePermissionMode: null,
-      backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, node_bindings: [],
+      backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, always_load_tools: null, node_bindings: [],
       hasPortrait: true,
       portrait: { mime: "image/png", size: 4, sha256: "a".repeat(64) },
       version: 2,
@@ -85,7 +85,7 @@ describe("live agent profile repository", () => {
       allowedTools: null,
       disallowedTools: null,
       claudePermissionMode: null,
-      backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, node_bindings: [],
+      backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, always_load_tools: null, node_bindings: [],
       expectedVersion: null,
     });
     expect(repository.snapshot()).toEqual([
@@ -102,7 +102,7 @@ describe("live agent profile repository", () => {
       allowedTools: null,
       disallowedTools: null,
       claudePermissionMode: null,
-      backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, node_bindings: [],
+      backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, always_load_tools: null, node_bindings: [],
       expectedVersion: 1,
     });
     expect(repository.snapshot()).toEqual([
@@ -125,7 +125,7 @@ describe("live agent profile repository", () => {
       allowedTools: null,
       disallowedTools: null,
       claudePermissionMode: null,
-      backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, node_bindings: [],
+      backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, always_load_tools: null, node_bindings: [],
       expectedVersion: null,
     })).resolves.toMatchObject({ version: 1 });
     expect(create.queries[0]).toContain("INSERT INTO agent_profiles");
@@ -141,7 +141,7 @@ describe("live agent profile repository", () => {
       allowedTools: null,
       disallowedTools: null,
       claudePermissionMode: null,
-      backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, node_bindings: [],
+      backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, always_load_tools: null, node_bindings: [],
       expectedVersion: 4,
     })).rejects.toBeInstanceOf(AgentProfileVersionConflictError);
     expect(conflict.queries[0]).toContain("AND version =");
@@ -210,7 +210,7 @@ describe("live agent profile repository tool restriction fields", () => {
       createFakeAgentPortraits(),
     );
     const write = {
-      backend: null, model: null, max_turns: null, context_scope: "focused" as const, dedicated_purpose: "card_orchestration_decision" as const, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, node_bindings: [],
+      backend: null, model: null, max_turns: null, context_scope: "focused" as const, dedicated_purpose: "card_orchestration_decision" as const, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, always_load_tools: null, node_bindings: [],
       agentId: "agent-a", name: "Agent A", contextBundles: [], atomContexts: [], defaultPreset: null, aliases: [],
     };
     const empty = { allowedTools: [], disallowedTools: null, claudePermissionMode: null };
@@ -223,5 +223,31 @@ describe("live agent profile repository tool restriction fields", () => {
     await expect(repository.put({ ...write, ...swapped, expectedVersion: 1 })).resolves.toMatchObject(swapped);
     expect(stored()).toMatchObject({ allowed_tools: null, disallowed_tools: "[]", claude_permission_mode: "plan" });
     await expect(repository.list()).resolves.toEqual([expect.objectContaining(swapped)]);
+  });
+
+  it("keeps SQL NULL, an empty list and a list apart for always_load_tools", async () => {
+    const { sql, stored } = storingSql();
+    const repository = createLiveAgentProfileRepository(
+      { resolveSql: async () => sql, close: async () => undefined },
+      createFakeAgentPortraits(),
+    );
+    const write = {
+      backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, node_bindings: [],
+      agentId: "agent-a", name: "Agent A", contextBundles: [], atomContexts: [], defaultPreset: null, aliases: [],
+      allowedTools: null, disallowedTools: null, claudePermissionMode: null,
+    };
+
+    await expect(repository.put({ ...write, always_load_tools: null, expectedVersion: null }))
+      .resolves.toMatchObject({ always_load_tools: null });
+    expect(stored()).toMatchObject({ always_load_tools: null });
+
+    await expect(repository.put({ ...write, always_load_tools: [], expectedVersion: 1 }))
+      .resolves.toMatchObject({ always_load_tools: [] });
+    expect(stored()).toMatchObject({ always_load_tools: "[]" });
+
+    const listed = ["mcp__soulstream__get_session_name"];
+    await expect(repository.put({ ...write, always_load_tools: listed, expectedVersion: 2 }))
+      .resolves.toMatchObject({ always_load_tools: listed });
+    await expect(repository.get("agent-a")).resolves.toMatchObject({ always_load_tools: listed });
   });
 });

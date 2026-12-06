@@ -19,6 +19,7 @@ An agent profile with `claude_permission_mode: dontAsk` and an explicit `allowed
 In Codex app-server mode (`CODEX_ADAPTER_MODE=app-server`) the profile's `Bash` entries are enforced with a Codex `PreToolUse` hook, including when a model preset makes a non-Codex profile run on Codex. Per-request tool overrides are not read, and the legacy `sdk` mode applies no shell rules.
 
 - `disallowed_tools`: a bare `Bash` blocks every shell command. `Bash(x)` blocks the exact command, and `Bash(x:*)` also blocks `x` followed by arguments. Each part of a compound or multi-line command is checked after dropping heredoc bodies and leading `sudo`, `env`, `VAR=value`, `command`, `exec`, `nohup`, `time` and `!`, and the quoted text of `bash -c`, `sh -c` and `zsh -c` is checked again. Text inside quotes is split as well, so a quoted command can be blocked.
+- `always_load_tools`: `mcp__<server>__<tool>` entries for Soulstream MCP tools that the server marks `_meta["anthropic/alwaysLoad"]: true` in `tools/list`, so Claude Code loads them at session start without a `ToolSearch` round trip. A tool also listed in `disallowed_tools` stays hidden. Central profile only (`null` or omitted means none).
 - `allowed_tools`: read only with `claude_permission_mode: dontAsk`, with the same matching as the Antigravity gate. Without any `Bash` entry every shell command is blocked.
 - Other tools (`Read`, `Edit`, ...) are not restricted by this hook.
 

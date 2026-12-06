@@ -156,7 +156,7 @@ describe("agent profile DB routes", () => {
         claude_permission_mode: null,
         backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null,
         claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null,
-        mcp_profile: null, agents_sdk: null, node_binding: null,
+        mcp_profile: null, agents_sdk: null, always_load_tools: null, node_binding: null,
         has_portrait: true,
         version: profile.version,
         updated_at: profile.updatedAt,
@@ -479,6 +479,49 @@ describe("agent profile tool restriction fields", () => {
 
     expect(put.statusCode).toBe(200);
     for (const body of await readBack(app)) expect(body).toMatchObject(fields);
+    await app.close();
+  });
+
+  it.each([
+    ["mcp__soulstream__get_session_name"],
+    [],
+    null,
+  ])("returns always_load_tools %j from the single and runtime reads exactly as written", async (always_load_tools) => {
+    const app = Fastify();
+    registerRoutes(app, storingRepository(), peopleBundles());
+
+    const put = await app.inject({ method: "PUT", url: "/api/agent-profiles/agent-q", payload: { ...base, always_load_tools } });
+
+    expect(put.statusCode).toBe(200);
+    for (const body of await readBack(app)) expect(body).toMatchObject({ always_load_tools });
+    await app.close();
+  });
+
+  it("answers 422 to a non-array always_load_tools without writing", async () => {
+    const put = vi.fn(async () => profile);
+    const app = Fastify();
+    registerRoutes(app, repository({ put }));
+
+    const response = await app.inject({
+      method: "PUT", url: "/api/agent-profiles/agent-q",
+      payload: { ...base, always_load_tools: "mcp__soulstream__load_skill" },
+    });
+
+    expect(response.statusCode).toBe(422);
+    expect(put).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("keeps always_load_tools when the PUT body omits it", async () => {
+    const app = Fastify();
+    registerRoutes(app, storingRepository(), peopleBundles());
+    const always_load_tools = ["mcp__soulstream__load_skill"];
+    await app.inject({ method: "PUT", url: "/api/agent-profiles/agent-q", payload: { ...base, always_load_tools } });
+
+    const put = await app.inject({ method: "PUT", url: "/api/agent-profiles/agent-q", payload: { ...base, expected_version: 2 } });
+
+    expect(put.statusCode).toBe(200);
+    expect(put.json()).toMatchObject({ always_load_tools });
     await app.close();
   });
 

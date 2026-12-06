@@ -736,6 +736,10 @@
     {
       "id": "182_webhook_delivery_failed.sql",
       "sha256": "4673c4d2cb8e4ce0ebff2a49e451b72d66492a6fd2fc79d70c747ababb9bc7e0"
+    },
+    {
+      "id": "183_agent_profile_always_load_tools.sql",
+      "sha256": "a34b3699c0566f476b84d2340934ab38ab4dfa227c2a3d0f4497702f413bede1"
     }
   ]
 }

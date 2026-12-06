@@ -288,6 +288,18 @@ describe("AgentProfileSource tool restriction fields", () => {
       fetchRuntime: async () => ({ profiles: [remote(central)] }) });
     expect((await source.resolve("agent-q"))?.profile).toMatchObject(expected);
   });
+  it.each([
+    [{ always_load_tools: null }, {}],
+    [{ always_load_tools: [] }, { always_load_tools: [] }],
+    [{ always_load_tools: ["mcp__soulstream__load_skill"] }, { always_load_tools: ["mcp__soulstream__load_skill"] }],
+  ])("uses central always_load_tools %o", async (central, expected) => {
+    const files = await fixture();
+    const source = new AgentProfileSource({ ...files, runtimeUrl: "http://orch/runtime", logger,
+      fetchRuntime: async () => ({ profiles: [remote(central)] }) });
+    const profile = (await source.resolve("agent-q"))?.profile;
+    expect(profile).toMatchObject(expected);
+    if (central.always_load_tools === null) expect(profile).not.toHaveProperty("always_load_tools");
+  });
   it("uses restrictions from the cached central profile when offline", async () => {
     const files = await fixture();
     await mkdir(dirname(files.cachePath), { recursive: true });
