@@ -166,6 +166,25 @@ export async function reconcilePageLinks(
   `;
 }
 
+export async function traverseResolvedMountPages(
+  startPageId: string,
+  loadTargetPageIds: (pageId: string) => Promise<readonly string[]>,
+): Promise<string[]> {
+  const visited = new Set<string>();
+  const queue = [startPageId];
+  const ordered: string[] = [];
+  for (let index = 0; index < queue.length; index += 1) {
+    const pageId = queue[index]!;
+    if (visited.has(pageId)) continue;
+    visited.add(pageId);
+    ordered.push(pageId);
+    for (const targetPageId of await loadTargetPageIds(pageId)) {
+      if (!visited.has(targetPageId)) queue.push(targetPageId);
+    }
+  }
+  return ordered;
+}
+
 function projectBlockLinks(block: PageYjsBlockReplica): ProjectedPageLink[] {
   const trimStart = block.text.length - block.text.trimStart().length;
   const trimmed = block.text.trim();

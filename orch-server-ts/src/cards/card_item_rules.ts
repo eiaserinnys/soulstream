@@ -254,6 +254,10 @@ export function assignmentChangedCardNow(at: string, sessionId: string | null): 
   return makeCardNow({ text: "담당이 바뀌어 자동 재개 예약을 해제했습니다", turn: "agent" }, at, sessionId, { code: "assignmentChanged" });
 }
 
+export function reviewCardNow(current: CardNow | null, ask: string | undefined, at: string, sessionId: string | null): CardNow | null {
+  return reviewCardNowFromCheckedAsk(current,checkCardReviewAsk(ask),at,sessionId);
+}
+
 /** Input-only validation; the review service runs this after its version fence, before the decision. */
 export function checkCardReviewAsk(ask:string|undefined):string|undefined {
   return ask===undefined?undefined:assertShortCardText("ask",ask,60);
