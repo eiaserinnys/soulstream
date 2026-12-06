@@ -7,7 +7,6 @@ import type {
 import type { Logger } from "pino";
 import { asRecord } from "@soulstream/wire-schema/json-record";
 
-import type { ClaudeAccountRateLimitSwitchRequest } from "./claude_adapter.js";
 import type { ClaudeClientEvent } from "./claude_client_event.js";
 import type { EventQueue } from "./claude_sdk_event_queue.js";
 import { messageContent, userMessageText } from "./claude_sdk_event_mapper_helpers.js";
@@ -66,8 +65,6 @@ export type ActiveForeground = {
   rateLimitTerminationInfo?: RateLimitStopInfo;
   rateLimitSwitchGate: import("./claude_sdk_rate_limit_switch_gate.js").ClaudeSdkRateLimitSwitchGate;
 };
-
-export type ClaudeAccountRateLimitSwitch = ClaudeAccountRateLimitSwitchRequest;
 
 export type InterventionInterruptObservation = {
   promise: Promise<boolean>;

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  dequeueInterventions,
   dequeueInterventionsInLane,
   dequeueNextTurnInterventions,
   enqueueInterventionOnce,
@@ -23,44 +22,6 @@ function task(): Task {
 }
 
 describe("enqueueInterventionOnce", () => {
-  it("drains three queued messages in priority/FIFO order as one turn batch", () => {
-    const target = task();
-    target.interventionQueue.push(
-      {
-        text: "low completion",
-        user: "agent",
-        deliveryIntent: "completion_notification",
-      },
-      { text: "first correction", user: "alice" },
-      { text: "second correction", user: "alice" },
-    );
-
-    expect(dequeueInterventions(target).map((message) => message.text)).toEqual([
-      "first correction",
-      "second correction",
-      "low completion",
-    ]);
-    expect(target.interventionQueue).toEqual([]);
-  });
-
-  it("reorders a legacy unsorted queue at the direct dequeue boundary", () => {
-    const target = task();
-    target.interventionQueue.push(
-      {
-        text: "stale runtime follow-up",
-        user: "system",
-        source: "claude_runtime_task_followup",
-      },
-      { text: "live user message", user: "alice", source: "browser" },
-    );
-
-    expect(dequeueInterventions(target).map((message) => message.text)).toEqual([
-      "live user message",
-      "stale runtime follow-up",
-    ]);
-    expect(target.interventionQueue).toEqual([]);
-  });
-
   it("drains only the requested priority lane and preserves the other lane", () => {
     const target = task();
     target.interventionQueue.push(

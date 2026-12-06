@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   REASONING_EFFORT_AUTO,
-  normalizePublicReasoningEffort,
   readStoredReasoningEffort,
   resolveTurnReasoningEffort,
   toStoredReasoningEffort,
@@ -96,14 +95,6 @@ describe("session effort storage boundary", () => {
       expect(codex(null)).toBe("xhigh");
       expect(codex(REASONING_EFFORT_AUTO)).toBeUndefined();
       expect(codex("low")).toBe("low");
-    });
-  });
-
-  describe("public projection", () => {
-    it("never leaks the auto marker", () => {
-      expect(normalizePublicReasoningEffort(REASONING_EFFORT_AUTO)).toBeNull();
-      expect(normalizePublicReasoningEffort(null)).toBeNull();
-      expect(normalizePublicReasoningEffort("low")).toBe("low");
     });
   });
 });

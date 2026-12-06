@@ -40,8 +40,6 @@ export const AgentsConfigSchema = z.object({
   }
 });
 
-export type AgentsConfig = z.infer<typeof AgentsConfigSchema>;
-
 export class AgentRegistry {
   private readonly profiles: Map<string, AgentProfile>;
   private readonly aliases: Map<string, AgentProfile>;

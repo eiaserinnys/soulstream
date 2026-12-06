@@ -37,8 +37,6 @@ export const RemoteAgentProfileSchema = z.object({
   updated_at: z.string(),
 });
 
-export type RemoteAgentProfile = z.infer<typeof RemoteAgentProfileSchema>;
-
 export const RuntimeAgentProfileSchema = RemoteAgentProfileSchema.extend({
   ...AgentProfileExecutionFields,
   node_binding: z.object({ workspace_dir: z.string().min(1) }).nullable().optional(),
