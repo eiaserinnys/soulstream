@@ -965,6 +965,7 @@ jobs:
       - name: Run this commit's installer over the same folder
         shell: powershell
         run: |
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
           Set-ExecutionPolicy -Scope Process -ExecutionPolicy Restricted -Force
           $installer = Get-Content -Raw -Encoding UTF8 .\install\install-windows.ps1
           & ([scriptblock]::Create($installer)) -NonInteractive -Backends claude -Ref $env:INSTALL_REF -AtomRef main -InstallRoot $env:SOULSTREAM_TEST_ROOT
