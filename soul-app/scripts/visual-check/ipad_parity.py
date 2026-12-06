@@ -18,6 +18,8 @@
   설정 r3-settings-jobs, r3-settings-pas-add, r3-settings-quota(616, 704 폭 포함, `<phase>-<area>-widths.png`)
 - 설정 창 묶음 영역(`ipad_parity_settings.py`, `--part settings`): s-pas, s-button, s-menu, s-closed, s-dirty
   (PAS 설정 단추와 PAS 메뉴가 설정 창의 영구 세션 편집기를 연다, 616, 704 폭 포함)
+- 노드 Claude 줄 영역(`ipad_parity_settings_claude.py`, `--part settings`): s-claude-received(줄을 펼쳐 받은 중앙 계정 행이
+  로컬 행 아래 「중앙 풀」 소제목 밑에 읽기 전용으로 보인다, 616, 704 폭 포함, 카드 #2287)
 - 설정 창 머리 영역(`ipad_parity_settings_header.py`, `--part settings-header`): sh-index, sh-jobs-edit, sh-pas-edit,
   sh-long-title(아이패드 네 폭은 목록 칸 머리와 본문 칸 머리 배치, 아이폰은 `--pair` 실행과 화소 비교)
 - 앱 남은 화면 다국어 영역(`ipad_parity_sessions.py`, `--part sessions`): session-report, session-new, session-search-results
@@ -65,6 +67,7 @@ import ipad_parity_round2  # noqa: E402
 import ipad_parity_round3  # noqa: E402
 import ipad_parity_sessions  # noqa: E402
 import ipad_parity_settings  # noqa: E402
+import ipad_parity_settings_claude  # noqa: E402
 import ipad_parity_settings_header  # noqa: E402
 import card2122_chip_surfaces  # noqa: E402
 from parity_harness import (  # noqa: E402
@@ -579,6 +582,8 @@ def main() -> int:
             if args.part in ("all", "settings"):
                 ipad_parity_settings.capture_pas_settings(run, bundle, args.pair.split(",")[0] if args.pair else None,
                                                           args.frames.split(",") if args.frames else None)
+            if args.part in ("all", "settings"):
+                ipad_parity_settings_claude.capture_claude_received(run, bundle)
             if args.part in ("all", "settings-header"):
                 ipad_parity_settings_header.capture_settings_header(run, bundle, args.pair.split(",")[0] if args.pair else None,
                                                                     args.frames.split(",") if args.frames else None)
