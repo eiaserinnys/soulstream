@@ -8,13 +8,15 @@ from urllib.parse import urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from playwright.sync_api import expect
-from card2120_desk_fixtures import LONG_TITLE, desk_cards
+from card2120_desk_fixtures import LONG_TITLE, desk_cards, item
 from card2120_desk_page import UNREAD, detail, note, prepare, settled
 from card2120_desk_probe import BEHIND, CARD_DETAIL, CHAT_EDGE, stop
 from card2187_chat_column_probe import FULLSCREEN_CHAT, chat, open_chat, keyboard, failure, focus
 from card2187_review_fixtures import FILES_ALLOW, files_fixture, files_pane, route_sessions
+from cards_i18n import DETAIL
 from lang_cjk import FOLDER, PROJECT, RUN, SAMPLES, SweepFolder
 from settings_i18n import start_vite
+from settings_toolbar_fakes import Fake
 
 WIDTHS = [1440, 1024, 390, 360]
 THEMES = ["light", "dark"]
@@ -33,6 +35,17 @@ def measure(page, ctx, header):
       const rect = node => {const r = node.getBoundingClientRect(); return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
       const h=rect(el), style=getComputedStyle(el), row=el.querySelector('.v3-panel-header-controls');
       const title=el.querySelector('.v3-panel-header-title'), text=title?.querySelector('.v3-task-title-button, .v3-chat-session-title strong');
+      const actions=[...el.querySelectorAll('.v3-panel-header-actions .dashboard-icon-cap')].map(rect);
+      const leading=[...el.querySelectorAll('.v3-panel-header-leading .dashboard-icon-cap')].map(rect);
+      const chips=[...el.querySelectorAll('.v3-panel-header-chips > *')].map(node=>({
+        text:node.textContent.trim(), box:rect(node), scroll:node.scrollWidth, client:node.clientWidth, model:node.matches('[data-testid="session-model-preset"]'),
+        iconOnly:node.hasAttribute('data-icon-only'), labelHidden:!!node.querySelector('.v3-folder-status-label.sr-only'), accessible:node.getAttribute('aria-label'), tooltip:node.getAttribute('title'),
+        children:[...node.querySelectorAll('button, button span, .v3-status-chip > span, [data-slot="status-chip"]')].filter(child=>getComputedStyle(child).display!=='inline' && !child.classList.contains('sr-only') && getComputedStyle(child).clipPath==='none').map(child=>({text:child.textContent.trim(),scroll:child.scrollWidth,client:child.clientWidth}))
+      }));
+      const inline=el.classList.contains('v3-inline-folder-header');
+      const reviewPage=el.parentElement.matches('[data-testid="components-review"], [data-testid="dialogues-review"]');
+      const body=inline && (reviewPage ? el.parentElement.querySelector('.v3-task-detail-layout, .v3-dialogue-controls') : el.parentElement.querySelector('.v3-task-detail-content'));
+      const section=inline && (reviewPage ? body : body?.querySelector('.v3-detail-section-head'));
       el.lang='ja';
       const japaneseWordBreak=text && getComputedStyle(text).wordBreak;
       el.lang='zh-Hans';
@@ -44,6 +57,8 @@ def measure(page, ctx, header):
           wordBreak:getComputedStyle(text).wordBreak,japaneseWordBreak,chineseWordBreak,overflow:getComputedStyle(text).textOverflow},
         legacyMatches:[row,title].map(node=>node?.matches('.v3-chat-header > div:not(.v3-chat-session-title)')),
         direction:row && getComputedStyle(row).flexDirection,
+        actions,leading,chips,inlineBody:body && rect(body),inlineSection:section && rect(section),
+        bottomBorder:parseFloat(style.borderBottomWidth),bottomMargin:parseFloat(style.marginBottom),
         buttons:[...el.querySelectorAll('.dashboard-icon-cap')].map(button=>({box:rect(button),small:button.classList.contains('dashboard-icon-cap--small')})),
         document:[document.documentElement.scrollWidth,innerWidth]};
     }""")
@@ -57,6 +72,47 @@ def measure(page, ctx, header):
     assert values["text"]["japaneseWordBreak"] == values["text"]["chineseWordBreak"] == "normal", values
     assert values["text"]["box"]["width"] >= values["title"]["width"] - 1, values
     assert values["document"][0] <= values["document"][1], values
+    issues = []
+    for chip in values["chips"]:
+        if chip["model"]:
+            continue
+        if chip["iconOnly"] and (not chip["labelHidden"] or not chip["accessible"] or chip["accessible"] != chip["tooltip"]):
+            issues.append(("아이콘 상태 이름", chip))
+        if not chip["iconOnly"] and (chip["scroll"] > chip["client"] + 1 or any(child["scroll"] > child["client"] + 1 for child in chip["children"])):
+            issues.append(("칩 글자 잘림", chip))
+    actions = values["actions"]
+    if any(abs(box["width"] - 44) > 1 or abs(box["height"] - 44) > 1 for box in actions):
+        issues.append(("행동 단추 크기", actions))
+    if any(abs(actions[i]["left"] - actions[i-1]["right"] - 4) > 1 for i in range(1, len(actions))):
+        issues.append(("행동 단추 간격", actions))
+    if header.evaluate("el => el.classList.contains('v3-chat-header')") and actions and values["chips"]:
+        chip_boxes = [chip["box"] for chip in values["chips"] if chip["box"]["width"] and chip["box"]["height"]]
+        first = chip_boxes[0]
+        if abs((first["top"] + first["bottom"] - actions[0]["top"] - actions[0]["bottom"]) / 2) > 1:
+            issues.append(("첫 칩과 단추 세로 정렬", first, actions[0]))
+        lines = []
+        for box in chip_boxes:
+            center = (box["top"] + box["bottom"]) / 2
+            line = next((line for line in lines if abs(line["center"] - center) <= 1), None)
+            if line is None:
+                lines.append({"center": center, "top": box["top"], "bottom": box["bottom"]})
+            else:
+                line["top"] = min(line["top"], box["top"])
+                line["bottom"] = max(line["bottom"], box["bottom"])
+        lines.sort(key=lambda line: line["top"])
+        if len(lines) > 1:
+            title_gap = values["title"]["top"] - lines[-1]["bottom"]
+            if any(lines[i]["top"] - lines[i-1]["bottom"] >= title_gap for i in range(1, len(lines))):
+                issues.append(("칩 줄 간격", lines, title_gap))
+    leading = values["leading"]
+    if any(abs(leading[i]["left"] - leading[i-1]["right"] - 4) > 1 for i in range(1, len(leading))):
+        issues.append(("앞 단추 간격", leading))
+    if values["inlineBody"] and values["inlineSection"]:
+        if abs(values["title"]["left"] - values["inlineSection"]["left"]) > 1 or abs(values["inner"][1] - values["inlineBody"]["right"]) > 1:
+            issues.append(("인라인 본문 정렬", values["inlineBody"], values["inlineSection"]))
+    if header.evaluate("el => !!el.closest('.v3-card-detail')") and (values["bottomBorder"] or values["bottomMargin"]):
+        issues.append(("카드 구분선과 여백", values["bottomBorder"], values["bottomMargin"]))
+    assert not issues, issues
     for button in values["buttons"]:
         box = button["box"]
         size = 32 if button["small"] else 44
@@ -70,10 +126,12 @@ def desk(page, ctx, title):
     measure(page, ctx, detail(page).locator("header"))
 
 
-def open_title_desk(page, ctx, title, status=None):
+def open_title_desk(page, ctx, title, status=None, complete=False):
     cards = desk_cards(TITLES[title])
     if status:
         cards[0]["status"] = status
+    if complete:
+        cards[0]["items"] = [item(1, "확인한 항목", "confirmed")]
     prepare(page, ctx, cards, UNREAD, ctx["width"])
     page.add_init_script("""document.addEventListener('DOMContentLoaded', () => {
       const style = document.createElement('style');
@@ -86,6 +144,24 @@ def open_title_desk(page, ctx, title, status=None):
     expect(page.get_by_test_id("v3-global-toolbar")).to_be_visible(timeout=120000)
     page.locator('.v3-card-board [data-card-id="desk-2120"] .v3-postit-open').click()
     settled(page)
+
+
+def complete_card(page, ctx):
+    open_title_desk(page, ctx, "short", complete=True)
+    header = detail(page).locator("header")
+    action = header.locator(".v3-folder-header-actions[data-complete-emphasis] > .dashboard-icon-cap").last
+    expect(action).to_be_visible()
+    colors = action.evaluate("""el => {
+      const sample = document.createElement('span');
+      sample.style.backgroundColor = 'var(--v3-complete)';
+      el.appendChild(sample);
+      const result = [getComputedStyle(el).backgroundColor, getComputedStyle(sample).backgroundColor];
+      sample.remove();
+      return result;
+    }""")
+    assert colors[0] == colors[1], colors
+    note(ctx, complete_action_colors=colors)
+    measure(page, ctx, header)
 
 
 def open_session(page, ctx, title):
@@ -111,7 +187,8 @@ def standalone(page, ctx, title):
     session_id = cards[0]["assigneeSessionId"]
     session_data = {"agentSessionId": session_id, "displayName": TITLES[title], "status": "completed",
                     "eventCount": 2, "createdAt": cards[0]["createdAt"], "updatedAt": cards[0]["updatedAt"],
-                    "nodeId": cards[0]["nodeId"], "agentId": "agent-s", "agentName": "새마음", "folderId": None}
+                    "nodeId": cards[0]["nodeId"], "agentId": "agent-s", "agentName": "새마음", "folderId": None,
+                    "modelPreset": "fixture-long-model"}
     pending = []
     def sessions(route):
         if ctx["width"] <= 760 and not pending:
@@ -119,6 +196,8 @@ def standalone(page, ctx, title):
         else:
             route.fulfill(json={"sessions": [session_data], "total": 1})
     page.route(lambda url: urlsplit(url).path == "/api/sessions", sessions)
+    page.route(lambda url: urlsplit(url).path.endswith("/model-presets"),
+               lambda route: route.fulfill(json={"model_presets": [{"id": "fixture-long-model", "label": "Long sample model name for panel testing"}]}))
     page.goto(f"{ctx['base_url']}/?session={cards[0]['assigneeSessionId']}", wait_until="domcontentloaded")
     if ctx["width"] <= 760:
         page.get_by_test_id("v3-mobile-tab-chat").click()
@@ -126,24 +205,57 @@ def standalone(page, ctx, title):
         pending[0].fulfill(json={"sessions": [session_data], "total": 1})
     pane = page.get_by_test_id("v3-standalone-session-chat")
     expect(pane).to_be_visible(timeout=30000)
+    expect(pane.get_by_test_id("session-model-preset")).to_be_visible()
     assert 0 <= pane.bounding_box()["y"] < page.viewport_size["height"]
     measure(page, ctx, pane.locator(".v3-chat-header"))
 
 
-def folder(page, ctx, title):
+def folder(page, ctx, title, longest_status=False):
     fake = SweepFolder()
     fake.authenticated = True
-    page.add_init_script("localStorage.setItem('ls.webglGlass','0'); localStorage.setItem('soul-language','ko')")
+    language = "en" if longest_status else "ko"
+    fake.preferences["language"] = language
+    page.add_init_script(f"localStorage.setItem('ls.webglGlass','0'); localStorage.setItem('soul-language','{language}')")
     page.route("**/api/**", fake.handle)
     def folder_route(route):
         value = {**FOLDER, "name": TITLES[title]}
-        route.fulfill(json={"folder": value, "page": {**PROJECT, "title": TITLES[title]}, "blocks": [], "sections": [], "cards": [],
+        cards = [{**DETAIL["card"], "folderId": FOLDER["id"], "status": "running"}] if longest_status else []
+        route.fulfill(json={"folder": value, "page": {**PROJECT, "title": TITLES[title]}, "blocks": [], "sections": [], "cards": cards,
                             "subfolders": {"items": [], "nextCursor": None}, "sessions": {"items": [RUN], "nextCursor": None}})
     page.route(lambda url: urlsplit(url).path == "/api/planner/folders/demo-folder", folder_route)
     page.goto(ctx["base_url"] + "/?folder=demo-folder", wait_until="domcontentloaded")
     header = page.locator(".v3-folder-panel-header")
     expect(header).to_be_visible(timeout=30000)
+    if longest_status:
+        chip = header.locator(".v3-status-chip")
+        expect(chip).to_have_attribute("title", "In progress")
+        if ctx["width"] == 360:
+            expect(chip).to_have_attribute("data-icon-only", "true")
+            page.set_viewport_size({"width": 1440, "height": 900})
+            expect(chip).not_to_have_attribute("data-icon-only", "true")
+            page.set_viewport_size({"width": 360, "height": 844})
+            expect(chip).to_have_attribute("data-icon-only", "true")
     measure(page, ctx, header)
+
+
+def review_page(page, ctx, name):
+    fake = Fake(user_prefs={"wallpaper": {"mode": "bokeh"}, "uploaded": False})
+    page.route("**/api/**", fake.handle)
+    page.route("**/cogito/**", fake.handle)
+    page.add_init_script(f"localStorage.setItem('soul-dashboard-theme','{ctx['theme']}'); localStorage.setItem('ls.webglGlass','0'); localStorage.setItem('soul-language','ko')")
+    page.goto(f"{ctx['base_url']}/{name}", wait_until="domcontentloaded")
+    root = page.get_by_test_id("components-review" if name == "components" else "dialogues-review")
+    expect(root).to_be_visible(timeout=120000)
+    measure(page, ctx, root.locator(":scope > header").first)
+    if name == "components":
+        samples = page.get_by_test_id("components-panel-headers")
+        sample_status = samples.locator(".v3-folder-panel-header .v3-status-chip")
+        expect(sample_status).to_have_attribute("title", "In progress")
+        if ctx["width"] == 360:
+            expect(sample_status).to_have_attribute("data-icon-only", "true")
+        for header in samples.locator("header").all():
+            header.scroll_into_view_if_needed()
+            measure(page, ctx, header)
 
 
 def files(page, ctx):
@@ -227,6 +339,11 @@ def scenario(probe):
     for title in TITLES:
         for surface, fn in (("folder", folder), ("card", desk), ("session", session), ("standalone", standalone)):
             probe.state(f"{surface}-{title}", lambda page, ctx, fn=fn, title=title: fn(page, ctx, title), widths=WIDTHS, themes=THEMES, allow=allow)
+    probe.state("folder-long-status", lambda page, ctx: folder(page, ctx, "short", longest_status=True), widths=[1440, 360], themes=THEMES, allow=allow)
+    probe.state("card-complete", complete_card, widths=[1440, 360], themes=THEMES, allow=allow)
+    review_allow = tuple({"rule": rule, "selector": ":not(.v3-panel-head, .v3-panel-head *)", "why": "대상 밖 기존 결함: 검수 창의 다른 표본"} for rule in ("contrast", "overlap", "clipped-text"))
+    for name in ("components", "dialogues"):
+        probe.state(f"review-{name}", lambda page, ctx, name=name: review_page(page, ctx, name), widths=[1440, 360], themes=["light"], allow=allow + review_allow)
     probe.state("files", files, widths=[1440, 1024, 390, 360], themes=THEMES, allow=allow)
     probe.state("op14-focus", focus, widths=[1440], themes=["light"], allow=allow)
     probe.state("op14-title-edit", edit_title, widths=[390], themes=["light"], allow=allow)
@@ -235,5 +352,8 @@ def scenario(probe):
     probe.state("op15-status-mouse", lambda page, ctx: status_menu(page, ctx, mouse=True), widths=[1440], themes=["light"], allow=allow)
     probe.state("op15-keyboard", keyboard, widths=[960], themes=["light"], allow=allow)
     probe.state("op16-long", narrow, widths=[360], themes=THEMES, allow=allow)
+    probe.state("op16-folder", lambda page, ctx: folder(page, ctx, "korean"), widths=[360], themes=THEMES, allow=allow)
+    probe.state("op16-session", lambda page, ctx: session(page, ctx, "korean"), widths=[360], themes=THEMES, allow=allow)
+    probe.state("op16-standalone", lambda page, ctx: standalone(page, ctx, "korean"), widths=[360], themes=THEMES, allow=allow)
     probe.state("op17-failure", failure, widths=[1440], themes=["light"], allow=allow)
     probe.state("op18-resize", resize_title, widths=[1440], themes=["light"], allow=allow)

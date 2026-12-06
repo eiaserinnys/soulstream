@@ -477,7 +477,7 @@ FOLDER_HEADER_SHOTS = {
 def check_folder_header(header, *, sample=False, status="open", expected_label=None):
     metrics = header.evaluate("""header => {
       const chip = header.querySelector('.v3-status-chip');
-      const label = chip.querySelector(':scope > span');
+      const label = chip.querySelector('.v3-folder-status-label');
       const title = header.querySelector('.v3-panel-header-title');
       const row = header.querySelector('.v3-panel-header-controls');
       const controls = [...header.querySelectorAll('.v3-folder-header-actions button')];

@@ -1,4 +1,4 @@
-import { createI18n } from "@soulstream/i18n";
+import { createI18n, dictionaries } from "@soulstream/i18n";
 import { SessionFilesFolderReviewSample } from "./SessionFilesFolderReviewSample";
 import { SessionFilesPanel } from "./SessionFilesPanel";
 import { SessionFilesDiffReviewSample } from "./SessionFilesDiffReviewSample";
@@ -36,6 +36,7 @@ import { PersistentDefaultsSettingsReviewSample } from "./PersistentDefaultsSett
 import { SummarySettingsReviewSample } from "./SummarySettingsReviewSample";
 import { CardBoardSamples } from "./CardBoardSamples";
 import { MobilePlannerTabsReviewSample } from "./MobilePlannerTabsReviewSample";
+import { useMobilePlannerMode } from "./MobilePlannerTabs";
 import { CardEvidenceSamples } from "./CardEvidenceSamples";
 import { CardDecideSamples } from "./CardDecideSamples";
 import { CardRailSamples } from "./CardRailSamples";
@@ -141,6 +142,7 @@ function DeliveryFailureSamples() {
 }
 
 export function ComponentsReviewPage() {
+  const mobileMode = useMobilePlannerMode();
   const [title, setTitle] = useState("컴포넌트 검수");
   const [notice, setNotice] = useState("샘플을 눌러 비교합니다. 입력과 버튼은 이 페이지 안에서만 동작합니다.");
   const [starred, setStarred] = useState(false);
@@ -317,7 +319,7 @@ export function ComponentsReviewPage() {
                   <FolderPanelHeader title={reviewTitle} onRename={async () => open("폴더 이름")}
                     backLabel="샘플 뒤로" onBack={() => open("뒤로")}
                     onStartChat={() => open("새 세션")}
-                    status={{value:"in_progress",icon:"○",label:"Open"}} actions={<>
+                    status={{value:"in_progress",icon:"○",label:dictionaries.en.folders.planner.inProgress}} actions={<>
                       <DashboardIconCap label="샘플 폴더 별표" onClick={() => setStarred(value => !value)}><Star className="h-4 w-4"/></DashboardIconCap>
                       <DashboardIconCap label="샘플 폴더 메뉴" onClick={() => open("메뉴")}><MoreHorizontal className="h-4 w-4"/></DashboardIconCap>
                     </>}/>
@@ -335,7 +337,7 @@ export function ComponentsReviewPage() {
                 <CardDetailPane cardId={reviewCard.id} folders={reviewFolders} onClose={() => open("닫기")}
                   onOpenSession={() => open("세션")} sampleDetail={{...reviewDetail,card:{...reviewCard,title:reviewTitle}}}
                   leadingAction={<DashboardIconCap data-card-list-toggle label="카드 목록" onClick={() => open("카드 목록")}><List className="h-4 w-4"/></DashboardIconCap>}
-                  trailingAction={<DashboardIconCap data-card-chat-toggle label="세션 채팅" onClick={() => open("세션 채팅")}><MessageSquare className="h-4 w-4"/></DashboardIconCap>}/>
+                  trailingAction={!mobileMode ? <DashboardIconCap data-card-chat-toggle label="세션 채팅" onClick={() => open("세션 채팅")}><MessageSquare className="h-4 w-4"/></DashboardIconCap> : undefined}/>
               </div>
             </Sample>
             <Sample name="섹션 머리" state="실제 다음 항목 · small 캡">

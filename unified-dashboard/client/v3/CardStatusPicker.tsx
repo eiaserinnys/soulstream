@@ -20,8 +20,8 @@ import { useCardBoardLayer } from "./card-board-layer";
 export interface CardStatusHandle { request(status?:CardStatus):void; requestColor():void; }
 
 /** The existing status popup hosts all transition entry points. */
-export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activator,trigger="chip"}: {
-  card:CardRow;control:CardStatusControl;onOpen():void;ref?:Ref<CardStatusHandle>;sampleExecution?:CardExecutionState;activator?:CardQueueStatusActivator;trigger?:"chip"|"more";
+export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activator,trigger="chip",triggerSize="small"}: {
+  card:CardRow;control:CardStatusControl;onOpen():void;ref?:Ref<CardStatusHandle>;sampleExecution?:CardExecutionState;activator?:CardQueueStatusActivator;trigger?:"chip"|"more";triggerSize?:"small"|"default";
 }) {
  const {t}=useTranslation();
   const observedExecution=useSyncExternalStore(subscribeCardExecution,()=>cardExecutionState(card.id),()=>undefined);
@@ -106,7 +106,7 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
     changeOpen(next);
   }}>
     <PopoverTrigger ref={activator?.setActivatorNodeRef} {...activator?.attributes} {...activator?.listeners}
-      render={trigger==="more"?<DashboardIconCap size="small" label={t("cards.statusMenu")}><MoreHorizontal className="h-4 w-4" aria-hidden="true"/></DashboardIconCap>:undefined}
+      render={trigger==="more"?<DashboardIconCap size={triggerSize} label={t("cards.statusMenu")}><MoreHorizontal className="h-4 w-4" aria-hidden="true"/></DashboardIconCap>:undefined}
       payload={popupContent}
       {...(trigger==="chip"?{className:"v3-postit-status-trigger","aria-label":t("cards.changeStatus")}:{})}
       aria-disabled={control.pending||activator?.disabled||false}

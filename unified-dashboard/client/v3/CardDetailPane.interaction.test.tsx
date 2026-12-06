@@ -223,7 +223,7 @@ it("stays open with an undo row after successful completion",async()=>{
  expect(close).not.toHaveBeenCalled();
  expect(container.querySelector('[data-testid="card-decide-bar"]')?.textContent).toBe("완료됨되돌리기");
 });
-it("opens the header status menu, moves the card to on hold, and keeps both actions small",async()=>{
+it("opens the header status menu, moves the card to on hold, and keeps both actions at the default size",async()=>{
  const current={...detail,card:{...card,status:"review" as const}};
  const mutate=vi.fn().mockResolvedValue(undefined);
  useCardStore.setState({byId:{inherit:current.card},details:{inherit:current},mutate});
@@ -231,7 +231,7 @@ it("opens the header status menu, moves the card to on hold, and keeps both acti
  const actions=container.querySelector(".v3-folder-header-actions")!;
  const buttons=[...actions.querySelectorAll<HTMLButtonElement>("button")];
  expect(buttons).toHaveLength(2);
- expect(buttons.every(button=>button.classList.contains("dashboard-icon-cap--small"))).toBe(true);
+ expect(buttons.every(button=>button.classList.contains("dashboard-icon-cap")&&!button.classList.contains("dashboard-icon-cap--small"))).toBe(true);
  await act(async()=>{actions.querySelector<HTMLButtonElement>('[aria-label="상태 변경 메뉴"]')!.click();await new Promise(done=>setTimeout(done,20));});
  const hold=[...document.querySelectorAll<HTMLButtonElement>("[data-card-status-picker] button")].find(button=>button.textContent==="보류")!;
  await act(async()=>hold.click());
