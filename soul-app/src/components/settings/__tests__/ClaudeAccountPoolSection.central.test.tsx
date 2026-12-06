@@ -262,6 +262,22 @@ describe('ClaudeAccountPoolSection central target', () => {
     for (const id of controlIds('central-a')) expect(view.queryByTestId(id)).toBeNull();
   });
 
+  test('marks only the disabled received row as 사용 안 함 and leaves local rows alone', () => {
+    const harness = createApi(list([
+      account('local-on', 1),
+      account('local-off', 2, { enabled: false }),
+      account('central-on', 1, { source: 'central' }),
+      account('central-off', 2, { source: 'central', enabled: false }),
+    ]));
+    const view = renderNode(harness);
+
+    expect(view.getAllByText('사용 안 함')).toHaveLength(1);
+    expect(within(view.getByTestId('claude-account-row-central-off')).getByText('사용 안 함')).toBeTruthy();
+    for (const id of ['central-on', 'local-on', 'local-off']) {
+      expect(within(view.getByTestId(`claude-account-row-${id}`)).queryByText('사용 안 함')).toBeNull();
+    }
+  });
+
   test('draws only the received section when a node has no local accounts', () => {
     const harness = createApi(list([account('central-a', 1, { source: 'central' })], 1));
     const view = renderNode(harness);

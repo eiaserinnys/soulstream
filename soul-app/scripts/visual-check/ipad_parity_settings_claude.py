@@ -8,6 +8,8 @@
 - 받은 행 안에 스위치, 재로그인, 삭제, 순위 단추가 없고 사용량 칸이 있다.
 - 로컬 행에는 조작이 그대로 있다.
 - 문서 가로 넘침이 없다.
+- 꺼진 받은 계정 행에만 「사용 안 함」 배지가 있다(카드 #2287 반려 1회차).
+- 로컬 행의 이메일, 플랜, 순위, 해제 시각이 잘리지 않고, 조작이 한 줄에서 행 오른쪽 끝선에 맞는다(616, 704 포함).
 """
 from __future__ import annotations
 
@@ -32,6 +34,7 @@ CONTROL_PREFIXES = (
     "claude-priority-up", "claude-priority-down",
 )
 HEADING = "중앙 풀"
+DISABLED_RECEIVED_ID = RECEIVED_IDS[1]
 
 MEASURE_JS = r"""
 ({ received, local, controls, heading }) => {
@@ -54,7 +57,30 @@ MEASURE_JS = r"""
     localHaveToggle: local.map((id) => !!one(`claude-account-toggle-${id}`)),
     receivedHaveQuota: received.map((id) => !!document.querySelector(`[data-testid^="claude-quota-${id}-"]`)),
     docOverflow: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth,
+    disabledBadgeOn: [...received, ...local].filter((id) => !!one(`claude-account-disabled-badge-${id}`)),
   };
+}
+"""
+
+LOCAL_ROWS_JS = r"""
+({ local, refreshId }) => {
+  const one = (id) => document.querySelector(`[data-testid="${id}"]`);
+  const refresh = one(refreshId);
+  const refreshRight = refresh ? refresh.getBoundingClientRect().right : null;
+  return local.map((id) => {
+    const row = one(`claude-account-row-${id}`);
+    if (!row) return { id, missing: true };
+    const clipped = [...row.querySelectorAll('div')]
+      .filter((el) => !el.children.length && (el.textContent || '').trim() && el.getBoundingClientRect().height > 0)
+      .filter((el) => el.scrollWidth > el.clientWidth)
+      .map((el) => el.textContent.trim());
+    const buttons = [...row.querySelectorAll('[data-testid^="claude-account-toggle-"], [data-testid^="claude-priority-"], [data-testid^="claude-account-relogin-"], [data-testid^="claude-account-delete-"]')]
+      .map((el) => { const r = el.getBoundingClientRect(); return { id: el.dataset.testid, cy: r.top + r.height / 2, right: r.right }; });
+    const last = buttons[buttons.length - 1];
+    return { id, clipped, buttons: buttons.length,
+      sameLine: buttons.every((b) => Math.abs(b.cy - buttons[0].cy) <= 1),
+      endGap: last && refreshRight !== null ? Math.abs(last.right - refreshRight) : null };
+  });
 }
 """
 
@@ -76,6 +102,14 @@ def claude_received(run: Run):
         run.check(f"{frame_id}: received rows keep usage (the unmeasured third shows its idle line) and have no controls",
                   all(measured["receivedHaveQuota"][:2]) and measured["receivedHaveControls"] == [False] * len(RECEIVED_IDS), measured)
         run.check(f"{frame_id}: local rows keep their controls", all(measured["localHaveToggle"]), measured)
+        run.check(f"{frame_id}: only the disabled received row shows the 사용 안 함 badge",
+                  measured["disabledBadgeOn"] == [DISABLED_RECEIVED_ID], measured["disabledBadgeOn"])
+        rows = page.evaluate(LOCAL_ROWS_JS, {"local": list(LOCAL_IDS), "refreshId": "provider-panel-refresh"})
+        run.operations.setdefault("claude_local_rows", {})[frame_id] = rows
+        run.check(f"{frame_id}: local rows show email, plan, rank and time unclipped",
+                  all(not row.get("missing") and not row["clipped"] for row in rows), rows)
+        run.check(f"{frame_id}: local row controls share one line and end at the row end",
+                  all(not row.get("missing") and row["sameLine"] and row["endGap"] is not None and row["endGap"] <= 2 for row in rows), rows)
         run.check(f"{frame_id}: no horizontal overflow", measured["docOverflow"] <= 1, measured["docOverflow"])
     return action
 

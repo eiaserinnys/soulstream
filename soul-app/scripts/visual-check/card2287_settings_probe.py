@@ -7,6 +7,7 @@
 
 상태
 - mixed-expanded / received-only / receive-off / collapsed-count / long-email-worst / refresh-error: 화면 상태 단언
+- central-zone: 같은 AccountRow를 쓰는 중앙 구역(오케스트레이터 Claude 풀)이 390, 616, 704, 834에서 그대로 조작을 그린다
 - op14-focus, op15-tab-escape, op16-narrow-overflow, op17-error, op18-resize: ui-design 0절 14~18번 조작 항목
 """
 from __future__ import annotations
@@ -18,7 +19,9 @@ from pathlib import Path
 from playwright.sync_api import expect
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ipad_parity_settings_claude import CONTROL_PREFIXES, HEADING, LOCAL_IDS, MEASURE_JS, RECEIVED_IDS  # noqa: E402
+from ipad_parity_settings_claude import (  # noqa: E402
+    CONTROL_PREFIXES, DISABLED_RECEIVED_ID, HEADING, LOCAL_IDS, LOCAL_ROWS_JS, MEASURE_JS, RECEIVED_IDS,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 WIDTHS = [360, 390, 834, 1210]
@@ -54,6 +57,22 @@ def save(ctx, value):
     (ctx['out'] / f"{ctx['name']}-{ctx['width']}-{ctx['theme']}.json").write_text(json.dumps(value, ensure_ascii=False, indent=2))
 
 
+def local_rows(page):
+    return page.evaluate(LOCAL_ROWS_JS, {'local': list(LOCAL_IDS), 'refreshId': 'provider-panel-refresh'})
+
+
+def assert_local_rows_readable(page):
+    rows = local_rows(page)
+    assert all(not row.get('missing') and not row['clipped'] and row['sameLine'] for row in rows), f'로컬 행 글이 잘렸거나 조작이 한 줄이 아니다 {rows}'
+    return rows
+
+
+def controls_stacked(page):
+    toggle = page.get_by_test_id(f'claude-account-toggle-{LOCAL_IDS[0]}').bounding_box()
+    email = page.get_by_test_id(f'claude-account-row-{LOCAL_IDS[0]}').locator('div[dir]').first.bounding_box()
+    return toggle['y'] >= email['y'] + email['height'] - 1
+
+
 def assert_mixed(measured):
     assert all(measured['localShown']) and all(measured['localHaveToggle']), measured
     assert all(measured['receivedShown']) and measured['headingShown'], measured
@@ -61,6 +80,7 @@ def assert_mixed(measured):
     assert measured['headingBox']['bottom'] <= measured['firstReceived']['top'] + 1, f"소제목이 받은 행 아래에 있다 {measured}"
     assert measured['receivedHaveControls'] == [False] * len(RECEIVED_IDS), f"받은 행에 조작이 있다 {measured}"
     assert all(measured['receivedHaveQuota'][:2]), f"사용량이 있는 받은 행에 사용량 칸이 없다 {measured}"
+    assert measured['disabledBadgeOn'] == [DISABLED_RECEIVED_ID], f"사용 안 함 배지는 꺼진 받은 행에만 있어야 한다 {measured['disabledBadgeOn']}"
 
 
 def mixed_expanded(page, ctx):
@@ -68,8 +88,9 @@ def mixed_expanded(page, ctx):
     expand(page)
     measured = measure(page)
     assert_mixed(measured)
+    rows = assert_local_rows_readable(page)
     no_overflow(page, ctx['width'])
-    save(ctx, measured)
+    save(ctx, {'measured': measured, 'rows': rows})
     return page.get_by_test_id('provider-row-claude')
 
 
@@ -80,6 +101,7 @@ def received_only(page, ctx):
     assert measured['localShown'] == [False, False] and measured['localHaveToggle'] == [False, False], measured
     assert all(measured['receivedShown']) and measured['headingShown'], measured
     assert measured['receivedHaveControls'] == [False] * len(RECEIVED_IDS) and all(measured['receivedHaveQuota'][:2]), measured
+    assert measured['disabledBadgeOn'] == [DISABLED_RECEIVED_ID], measured['disabledBadgeOn']
     assert page.get_by_test_id('claude-account-add').count() == 1
     no_overflow(page, ctx['width'])
     save(ctx, measured)
@@ -91,7 +113,7 @@ def receive_off(page, ctx):
     expand(page)
     measured = measure(page)
     assert all(measured['localShown']) and not measured['headingShown'], measured
-    assert not any(measured['receivedShown']), measured
+    assert not any(measured['receivedShown']) and measured['disabledBadgeOn'] == [], measured
     no_overflow(page, ctx['width'])
     save(ctx, measured)
     return page.get_by_test_id('provider-row-claude')
@@ -199,19 +221,55 @@ def error_state(page, ctx):
 def resize(page, ctx):
     open_scene(page, ctx, 'received-mixed')
     expand(page)
-    for width in (360, 1210, 390):
+    layouts = []
+    for width in (1210, 360, 616, 704, 1210, 390):
         page.set_viewport_size({'width': width, 'height': 1000})
-        page.wait_for_timeout(400)
+        page.wait_for_timeout(500)
         assert_mixed(measure(page))
+        assert_local_rows_readable(page)
         expect(page.get_by_test_id('claude-account-pool-section')).to_be_visible()
         no_overflow(page, width)
+        layouts.append({'width': width, 'stacked': controls_stacked(page)})
+    by_step = [item['stacked'] for item in layouts]
+    assert by_step[0] is False and by_step[1] is True and by_step[4] is False and by_step[5] is True, f'폭에 따라 배치가 다시 서지 않았다 {layouts}'
+    save(ctx, {'layouts': layouts})
 
 
-ALLOW = ({
-    'rule': 'contrast',
-    'selector': '[data-testid="provider-row-claude"] *',
-    'why': '대상 밖 기존 결함: 라이트 테마 토큰(textMuted, accent 등)의 글자 대비가 4.5:1 미만이며 이웃 로컬 행과 같은 토큰이다. 테마 토큰은 이 단위의 범위 밖이다. 어두운 테마는 모두 통과한다',
-},)
+def central_zone(page, ctx):
+    open_scene(page, ctx, 'central')
+    for account_id in RECEIVED_IDS:
+        expect(page.get_by_test_id(f'claude-account-row-{account_id}')).to_be_visible()
+        expect(page.get_by_test_id(f'claude-account-toggle-{account_id}')).to_be_visible()
+        expect(page.get_by_test_id(f'claude-account-relogin-{account_id}')).to_be_visible()
+        expect(page.get_by_test_id(f'claude-account-disabled-badge-{account_id}')).to_have_count(0)
+    no_overflow(page, ctx['width'])
+    row = page.get_by_test_id(f'claude-account-row-{RECEIVED_IDS[0]}')
+    return row
+
+
+DISABLED_ROW = f'[data-testid="claude-account-row-{DISABLED_RECEIVED_ID}"]'
+ALLOW = (
+    {
+        'rule': 'contrast',
+        'selector': '[data-testid^="claude-account-rank-"], [data-testid^="claude-account-rank-"] *',
+        'why': '순위 배지는 테마 공통 accent 토큰과 accentTint 바탕이다. 라이트 테마 토큰 대비라 이 카드에서 바꾸지 않는다',
+    },
+    {
+        'rule': 'contrast',
+        'selector': '[data-testid="claude-account-add"], [data-testid="claude-account-add"] *',
+        'why': '「계정 추가」 글과 + 아이콘은 테마 공통 accent 토큰이다. 이 카드에서 바꾸지 않는다',
+    },
+    {
+        'rule': 'contrast',
+        'selector': f'{DISABLED_ROW}, {DISABLED_ROW} *',
+        'why': '꺼진 계정 행은 의도해서 흐리게(opacity) 그린다. 글은 읽히고 이 카드에서 바꾸지 않는다',
+    },
+    {
+        'rule': 'contrast',
+        'selector': '[data-testid^="claude-account-status-badge-"], [data-testid^="claude-account-status-badge-"] *',
+        'why': '위험 상태 배지(재로그인 필요)는 테마 공통 error 토큰이다. 이 카드에서 바꾸지 않는다',
+    },
+)
 
 
 def scenario(probe):
@@ -225,6 +283,7 @@ def scenario(probe):
     probe.state('collapsed-count', collapsed_count, widths=WIDTHS, themes=THEMES, allow=ALLOW)
     probe.state('long-email-worst', long_email, widths=WIDTHS, themes=THEMES, allow=ALLOW)
     probe.state('refresh-error', refresh_error, widths=WIDTHS, themes=THEMES, allow=ALLOW)
+    probe.state('central-zone', central_zone, widths=[390, 616, 704, 834], themes=THEMES, allow=ALLOW)
     probe.state('op14-focus', focus_after_press, widths=[390, 834], themes=THEMES, allow=ALLOW)
     probe.state('op15-tab-escape', tab_and_escape, widths=[390, 834], themes=THEMES, allow=ALLOW)
     probe.state('op16-narrow-overflow', narrow_overflow, widths=[360], themes=THEMES, allow=ALLOW)

@@ -620,8 +620,14 @@ type AccountRowProps = { account: ClaudeAccount } & (
 function AccountRow({ account, controls }: AccountRowProps) {
   const { t: translate } = useTranslation();
   const t = useTokens();
-  const compact = useDeviceType() === 'phone';
+  const phone = useDeviceType() === 'phone';
   const styles = useMemo(() => makeClaudePoolStyles(t), [t]);
+  const [blockWidth, setBlockWidth] = useState<number | null>(null);
+  const [controlsWidth, setControlsWidth] = useState<number | null>(null);
+  // 조작 묶음이 행 안쪽 폭의 절반을 넘으면 이메일 아래 줄로 내린다. 못 재었거나 조작이 없으면 기기 종류를 따른다.
+  const compact = controls && blockWidth !== null && controlsWidth !== null
+    ? blockWidth < controlsWidth * 2 + t.cardLayout.padding * 2
+    : phone;
   const statusLabel = authStateLabel(account);
   const quotaCells = accountQuotaCells(account);
   const dotColor = !account.enabled ? t.colors.textMuted
@@ -629,7 +635,8 @@ function AccountRow({ account, controls }: AccountRowProps) {
       : account.blocked ? t.colors.warning
         : account.auth_state === 'idle' ? t.colors.textMuted : t.colors.success;
 
-  return <View testID={`claude-account-row-${account.id}`} style={[styles.accountBlock, !account.enabled && styles.disabledAccount]}>
+  return <View testID={`claude-account-row-${account.id}`} style={[styles.accountBlock, !account.enabled && styles.disabledAccount]}
+    onLayout={event => setBlockWidth(event.nativeEvent.layout.width)}>
     <View style={compact ? styles.accountHeaderCompactRow : styles.accountHeaderRow}>
       <View style={[styles.accountIdentity, compact && styles.accountIdentityCompact]}>
         <View style={styles.accountEmailGroup}>
@@ -637,12 +644,13 @@ function AccountRow({ account, controls }: AccountRowProps) {
           <Text numberOfLines={1} style={styles.accountEmail}>{account.email}</Text>
         </View>
         {account.plan ? <Text numberOfLines={1} style={styles.planBadge}>{account.plan}</Text> : null}
-        {controls && controls.totalCount > 1 && account.enabled ? <Text numberOfLines={1} style={styles.rankBadge}>{controls.index + 1}{translate('app-settings:claudeAccountPoolSection.priority')}</Text> : null}
+        {!controls && !account.enabled ? <Text testID={`claude-account-disabled-badge-${account.id}`} numberOfLines={1} style={styles.statusBadge}>{translate('accounts:claude.disabled')}</Text> : null}
+        {controls && controls.totalCount > 1 && account.enabled ? <Text testID={`claude-account-rank-${account.id}`} numberOfLines={1} style={styles.rankBadge}>{controls.index + 1}{translate('app-settings:claudeAccountPoolSection.priority')}</Text> : null}
         {account.active_sessions > 0 ? <Text numberOfLines={1} style={styles.sessionText}>{translate('folders:common.session')} {account.active_sessions}</Text> : null}
         {account.blocked ? <Text numberOfLines={1} style={styles.blockedBadge}>{account.blocked.scope === 'all' ? translate('app-settings:claudeAccountPoolSection.resetsValue1', { value1: localClock(account.blocked.until) ?? '' }) : translate('app-settings:claudeAccountPoolSection.scopedResetsValue1', { label: scopedWindowLabel(account.usage, account.blocked.scope), value1: localClock(account.blocked.until) ?? '' })}</Text> : null}
-        {statusLabel ? <Text numberOfLines={1} style={[styles.statusBadge, account.auth_state === 'needs_relogin' && styles.dangerBadge]}>{statusLabel}</Text> : null}
+        {statusLabel ? <Text testID={`claude-account-status-badge-${account.id}`} numberOfLines={1} style={[styles.statusBadge, account.auth_state === 'needs_relogin' && styles.dangerBadge]}>{statusLabel}</Text> : null}
       </View>
-      {controls ? <View style={[styles.controls, compact && styles.compactControls]}>
+      {controls ? <View style={[styles.controls, compact && styles.compactControls]} onLayout={event => setControlsWidth(event.nativeEvent.layout.width)}>
         <Switch testID={`claude-account-toggle-${account.id}`} accessibilityLabel={translate('app-settings:claudeAccountPoolSection.value1Usage', { value1: account.email })}
           value={account.enabled} onValueChange={controls.onToggle} disabled={controls.busy}
           trackColor={{ false: t.colors.border, true: t.colors.accent }} />
