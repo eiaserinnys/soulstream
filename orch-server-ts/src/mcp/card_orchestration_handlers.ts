@@ -14,15 +14,13 @@ const invoke = (operation: "get" | "update"): Handler => async (options, args, c
     return errorResult("caller_session_id must match the authenticated request session header");
   const callerSessionId = context.callerSessionId ?? (explicit || undefined);
   if (!callerSessionId) return errorResult("A trusted persisted caller session is required");
-  try {
-    const response = await executeCardOrchestrationHostOperation(options.cardOrchestration, operation, { ...body, callerSessionId });
-    const serialized = JSON.parse(JSON.stringify(response.body));
-    if (response.status !== 200) {
-      const detail = readOrchErrorEnvelopeText({ status: response.status, statusText: STATUS_CODES[response.status] ?? "" }, JSON.stringify(serialized));
-      return errorResult(`${detail.code ?? response.status}: ${detail.message}`);
-    }
-    return jsonResult(serialized);
-  } catch (error) { return errorResult(error instanceof Error ? error.message : String(error)); }
+  const response = await executeCardOrchestrationHostOperation(options.cardOrchestration, operation, { ...body, callerSessionId });
+  const serialized = JSON.parse(JSON.stringify(response.body));
+  if (response.status !== 200) {
+    const detail = readOrchErrorEnvelopeText({ status: response.status, statusText: STATUS_CODES[response.status] ?? "" }, JSON.stringify(serialized));
+    return errorResult(`${detail.code ?? response.status}: ${detail.message}`);
+  }
+  return jsonResult(serialized);
 };
 export const cardOrchestrationHandlers = {
   get_card_orchestration_settings: invoke("get"),

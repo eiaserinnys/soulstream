@@ -13,18 +13,14 @@ export const persistentSessionSettingsHandlers = {
       return errorResult("Persistent session settings service is unavailable.");
     }
 
-    try {
-      const owner = await options.resolveSessionOwner(callerSessionId);
-      if (!owner) return errorResult("The trusted caller session has no verified owner email for persistent session settings.");
-      const query = args.query as string | undefined;
-      const result = await options.persistentSessionSettings.listForMcp(
-        query === undefined ? {} : { query },
-        owner.ownerEmail,
-      );
-      return jsonResult(result);
-    } catch (error) {
-      return errorResult(error instanceof Error ? error.message : String(error));
-    }
+    const owner = await options.resolveSessionOwner(callerSessionId);
+    if (!owner) return errorResult("The trusted caller session has no verified owner email for persistent session settings.");
+    const query = args.query as string | undefined;
+    const result = await options.persistentSessionSettings.listForMcp(
+      query === undefined ? {} : { query },
+      owner.ownerEmail,
+    );
+    return jsonResult(result);
   },
   update_persistent_session_settings: async (options, args, context) => {
     if (context.principal !== "internal") return errorResult("internal_principal_required");
@@ -36,19 +32,15 @@ export const persistentSessionSettingsHandlers = {
       return errorResult("Persistent session settings service is unavailable.");
     }
 
-    try {
-      const owner = await options.resolveSessionOwner(callerSessionId);
-      if (!owner) return errorResult("The trusted caller session has no verified owner email for persistent session settings.");
-      const { session_id: sessionId, ...settings } = args;
-      const result = await options.persistentSessionSettings.update(
-        SERVICE_CALLER,
-        sessionId as string,
-        { settings },
-        owner.ownerEmail,
-      );
-      return jsonResult({ session_id: sessionId, settings: result.session.settings });
-    } catch (error) {
-      return errorResult(error instanceof Error ? error.message : String(error));
-    }
+    const owner = await options.resolveSessionOwner(callerSessionId);
+    if (!owner) return errorResult("The trusted caller session has no verified owner email for persistent session settings.");
+    const { session_id: sessionId, ...settings } = args;
+    const result = await options.persistentSessionSettings.update(
+      SERVICE_CALLER,
+      sessionId as string,
+      { settings },
+      owner.ownerEmail,
+    );
+    return jsonResult({ session_id: sessionId, settings: result.session.settings });
   },
 } satisfies Record<Exclude<keyof typeof persistentSessionSettingsTools, keyof typeof import("@soulstream/mcp-contract").persistentDefaultsTools>, McpToolHandler>;

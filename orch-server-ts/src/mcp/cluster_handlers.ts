@@ -63,8 +63,7 @@ function createOutcomeSuffix(detail: Record<string, unknown> | undefined): strin
   return "";
 }
 async function run(fn: () => Promise<unknown>) {
-  try { return jsonResult(await fn()); }
-  catch (error) { return errorResult(error instanceof Error ? error.message : String(error)); }
+  return jsonResult(await fn());
 }
 async function nodeRequest(o: McpHostOptions, a: Args, operation: "agents" | "model-presets"): Promise<unknown> {
   const nodeId = String(a.node_id);
