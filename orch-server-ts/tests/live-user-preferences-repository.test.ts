@@ -5,11 +5,7 @@ import {
   normalizeUserPreferences,
   type LivePostgresSql,
 } from "../src/index.js";
-
-type SqlCall = {
-  readonly text: string;
-  readonly values: unknown[];
-};
+import { createSequentialSqlHarness, normalizeSql, resolverFor } from "./sql_test_helpers.js";
 
 describe("live user preferences repository", () => {
   it("reads the Python user_preferences row contract by email", async () => {
@@ -20,7 +16,7 @@ describe("live user preferences repository", () => {
       background_mime: "image/png",
       updated_at: new Date("2026-07-10T00:00:00.000Z"),
     };
-    const harness = createSqlHarness([[row]]);
+    const harness = createSequentialSqlHarness([[row]], { json: true });
     const repository = createLiveUserPreferencesRepository({
       sqlResolver: resolverFor(harness.sql),
     });
@@ -33,7 +29,7 @@ describe("live user preferences repository", () => {
   });
 
   it("returns null when Python would synthesize default preferences", async () => {
-    const harness = createSqlHarness([[]]);
+    const harness = createSequentialSqlHarness([[]], { json: true });
     const repository = createLiveUserPreferencesRepository({
       sqlResolver: resolverFor(harness.sql),
     });
@@ -49,7 +45,7 @@ describe("live user preferences repository", () => {
       background_mime: null,
       updated_at: new Date("2026-07-10T00:00:00.000Z"),
     };
-    const harness = createSqlHarness([[stored], [stored]]);
+    const harness = createSequentialSqlHarness([[stored], [stored]], { json: true });
     const repository = createLiveUserPreferencesRepository({
       sqlResolver: resolverFor(harness.sql),
     });
@@ -98,7 +94,7 @@ describe("live user preferences repository", () => {
       background_mime: "image/png",
       updated_at: new Date("2026-07-10T00:00:00.000Z"),
     };
-    const harness = createSqlHarness([[stored]]);
+    const harness = createSequentialSqlHarness([[stored]], { json: true });
     const repository = createLiveUserPreferencesRepository({
       sqlResolver: resolverFor(harness.sql),
     });
@@ -152,24 +148,3 @@ describe("live user preferences repository", () => {
   });
 });
 
-function createSqlHarness(results: readonly (readonly Record<string, unknown>[])[]) {
-  const calls: SqlCall[] = [];
-  const query = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
-    calls.push({ text: strings.join("?"), values });
-    return results[calls.length - 1] ?? [];
-  });
-  const json = vi.fn((value: unknown) => value);
-  const sql = Object.assign(query, { json }) as unknown as LivePostgresSql;
-  return { sql, calls, json };
-}
-
-function resolverFor(sql: LivePostgresSql) {
-  return {
-    resolveSql: vi.fn(async () => sql),
-    close: vi.fn(async () => undefined),
-  };
-}
-
-function normalizeSql(value: string | undefined): string {
-  return (value ?? "").replace(/\s+/g, " ").trim();
-}

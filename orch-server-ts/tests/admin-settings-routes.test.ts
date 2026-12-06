@@ -2,16 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   createApp,
-  parseOrchServerConfig,
   SessionReviewPolicyError,
   type AdminUsersRouteProvider,
 } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "service-token",
-});
+const config = createTestOrchConfig({ authBearerToken: "service-token" });
 
 describe("admin session review policy routes", () => {
   it("returns readable policy metadata and writes with the authenticated admin email", async () => {

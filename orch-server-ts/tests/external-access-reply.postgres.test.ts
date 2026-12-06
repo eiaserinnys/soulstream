@@ -4,7 +4,6 @@
  * the request, and a closed request rejects later posts. The caller session is
  * the authenticated context, never an argument.
  */
-import { readFile } from "node:fs/promises";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -18,17 +17,12 @@ import { executeMcpTool } from "../src/mcp/tool_executor.js";
 import type { McpCallContext, McpHostOptions } from "../src/mcp/types.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from
   "./page/page_postgres_harness.js";
+import { EXTERNAL_DELIVERY_SCHEMA_BLOCKS, applyUsersAndSchemaBlocks } from "./sql_test_helpers.js";
 
 const OWNER_EMAIL = "owner@example.com";
 const GRANT_ID = "5d0c7a1e-2b34-4c56-8d78-9a0b1c2d3e4f";
 const TARGET_SESSION = "external-reply-target";
 const OTHER_SESSION = "another-agent-session";
-
-function extractSchemaBlock(schemaSql: string, pattern: RegExp): string {
-  const match = schemaSql.match(pattern);
-  if (match === null) throw new Error(`schema block not found: ${pattern}`);
-  return match[0];
-}
 
 function grant(): ExternalAccessGrant {
   return {
@@ -54,56 +48,7 @@ describe("reply_to_external_request", () => {
 
   beforeAll(async () => {
     harness = await createPagePostgresHarness();
-    const schemaSql = await readFile(
-      new URL("../../packages/db-schema/sql/schema.sql", import.meta.url),
-      "utf8",
-    );
-    await harness.sql.unsafe(`
-      CREATE TABLE IF NOT EXISTS users (
-        email TEXT PRIMARY KEY,
-        display_name TEXT,
-        is_admin BOOLEAN NOT NULL DEFAULT FALSE,
-        allowed_folder_ids TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        created_by TEXT
-      );
-    `);
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS external_access_grants \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS external_input_receipts \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS external_replies \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE UNIQUE INDEX IF NOT EXISTS uq_external_replies_final[\s\S]*?;/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS session_deliveries \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /ALTER TABLE session_deliveries\n    ADD COLUMN IF NOT EXISTS aggregate_state[\s\S]*?;/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /ALTER TABLE session_deliveries\n    ADD CONSTRAINT session_deliveries_aggregate_state_check[\s\S]*?;/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS session_delivery_attempts \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS session_delivery_relation_consumptions \([\s\S]*?\n\);/,
-    ));
+    await applyUsersAndSchemaBlocks(harness.sql, EXTERNAL_DELIVERY_SCHEMA_BLOCKS);
     await harness.sql.unsafe(
       `ALTER TABLE sessions ADD COLUMN IF NOT EXISTS termination_event_id INTEGER`,
     );

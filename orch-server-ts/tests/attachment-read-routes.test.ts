@@ -2,17 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   createApp,
-  parseOrchServerConfig,
   type AttachmentAccessProvider,
   type AttachmentRouteProvider,
   type AttachmentTransport,
 } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 const descriptor = {
   attachment_id: "attachment-1",

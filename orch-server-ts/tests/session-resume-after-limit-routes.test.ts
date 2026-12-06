@@ -2,17 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   createApp,
-  parseOrchServerConfig,
   registerSessionResumeAfterLimitRoutes,
 } from "../src/index.js";
 import type { SoulstreamSchedule } from "@soulstream/wire-schema/schedule";
 import { SessionResourceAccessError } from "../src/session/session_resource_access.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 describe("session resume-after-limit routes", () => {
   it("preserves policy-owned card limit resumption without a reset-time schedule",async()=>{

@@ -10,7 +10,6 @@ import {
   cogitoRouteAuthRequirements,
   filterCogitoSearchResultsByAccess,
   loadContractFixtures,
-  parseOrchServerConfig,
   type CogitoBriefCollector,
   type CogitoNode,
   type CogitoNodeProvider,
@@ -19,12 +18,9 @@ import {
   type CogitoSearchResult,
   type CogitoSearchSessionRecord,
 } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 const nodeA: CogitoNode = {
   id: "node-a",

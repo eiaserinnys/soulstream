@@ -5,11 +5,7 @@ import {
   createLiveAdminUsersRepository,
   type LivePostgresSql,
 } from "../src/index.js";
-
-type SqlCall = {
-  readonly text: string;
-  readonly values: unknown[];
-};
+import { createSequentialSqlHarness, normalizeSql, resolverFor } from "./sql_test_helpers.js";
 
 const createdAt = new Date("2026-07-10T00:00:00.000Z");
 
@@ -24,7 +20,7 @@ const userRow = {
 
 describe("live admin users repository", () => {
   it("lists and resolves the Python users table projection", async () => {
-    const harness = createSqlHarness([[userRow], [userRow]]);
+    const harness = createSequentialSqlHarness([[userRow], [userRow]]);
     const repository = createLiveAdminUsersRepository({
       sqlResolver: resolverFor(harness.sql),
     });
@@ -53,7 +49,7 @@ describe("live admin users repository", () => {
   });
 
   it("creates a normalized user with the Python INSERT and RETURNING contract", async () => {
-    const harness = createSqlHarness([[userRow]]);
+    const harness = createSequentialSqlHarness([[userRow]]);
     const repository = createLiveAdminUsersRepository({
       sqlResolver: resolverFor(harness.sql),
     });
@@ -114,7 +110,7 @@ describe("live admin users repository", () => {
       is_admin: false,
       allowed_folder_ids: [],
     };
-    const harness = createSqlHarness([[userRow], [updatedRow]]);
+    const harness = createSequentialSqlHarness([[userRow], [updatedRow]]);
     const repository = createLiveAdminUsersRepository({
       sqlResolver: resolverFor(harness.sql),
     });
@@ -141,7 +137,7 @@ describe("live admin users repository", () => {
   });
 
   it("maps missing update and delete targets to Python 404 errors", async () => {
-    const updateHarness = createSqlHarness([[]]);
+    const updateHarness = createSequentialSqlHarness([[]]);
     const updateRepository = createLiveAdminUsersRepository({
       sqlResolver: resolverFor(updateHarness.sql),
     });
@@ -153,7 +149,7 @@ describe("live admin users repository", () => {
       statusCode: 404,
     });
 
-    const deleteHarness = createSqlHarness([[]]);
+    const deleteHarness = createSequentialSqlHarness([[]]);
     const deleteRepository = createLiveAdminUsersRepository({
       sqlResolver: resolverFor(deleteHarness.sql),
     });
@@ -168,7 +164,7 @@ describe("live admin users repository", () => {
   });
 
   it("checks whether another admin remains with the Python exclusion query", async () => {
-    const harness = createSqlHarness([[{ count: "1" }], [{ count: "0" }]]);
+    const harness = createSequentialSqlHarness([[{ count: "1" }], [{ count: "0" }]]);
     const repository = createLiveAdminUsersRepository({
       sqlResolver: resolverFor(harness.sql),
     });
@@ -181,25 +177,5 @@ describe("live admin users repository", () => {
     expect(harness.calls[0]?.values).toEqual(["admin@example.com"]);
   });
 });
-
-function createSqlHarness(results: readonly (readonly Record<string, unknown>[])[]) {
-  const calls: SqlCall[] = [];
-  const sql = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
-    calls.push({ text: strings.join("?"), values });
-    return results[calls.length - 1] ?? [];
-  }) as unknown as LivePostgresSql;
-  return { sql, calls };
-}
-
-function resolverFor(sql: LivePostgresSql) {
-  return {
-    resolveSql: vi.fn(async () => sql),
-    close: vi.fn(async () => undefined),
-  };
-}
-
-function normalizeSql(value: string | undefined): string {
-  return (value ?? "").replace(/\s+/g, " ").trim();
-}
 
 expect(AdminUsersRouteError).toBeDefined();

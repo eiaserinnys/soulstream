@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { createApp, parseOrchServerConfig } from "../src/index.js";
+import { createApp } from "../src/index.js";
 import { McpCentralError } from "../src/mcp_central/errors.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({ environment: "test", databaseUrl: "postgres://soulstream_test@localhost/soulstream_test", authBearerToken: "test-token" });
+const config = createTestOrchConfig();
 const revision = { current_revision: 12 };
 const server = { id: "s" };
 const profile = { id: "p" };

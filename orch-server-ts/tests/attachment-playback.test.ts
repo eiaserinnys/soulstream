@@ -1,9 +1,9 @@
 import { createHash, createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
-import { parseOrchServerConfig } from "../src/config.js";
 import { createAttachmentReadService, type AttachmentAssetRow } from "../src/attachments/attachment_read_service.js";
 import { createR2BoardAssetStorage } from "../src/runtime/live_board_asset_storage.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
 const asset: AttachmentAssetRow = {
   id: "asset-a", storageKey: "private/clip", storagePurpose: "attachment",
@@ -32,7 +32,7 @@ function makeApp(options: { mimeType?: string; signed?: boolean; denied?: boolea
     readPageAttachmentEvidence: async () => null,
   });
   const app = createApp({
-    config: parseOrchServerConfig({ environment: "test", databaseUrl: "postgres://soulstream_test@localhost/soulstream_test", authBearerToken: "test-token" }),
+    config: createTestOrchConfig(),
     attachmentRoutes: {
       provider: { getNode: async () => null }, accessProvider: {}, transport: {},
       assetRead: { service, resolveActor: async () => {

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   createApp,
-  parseOrchServerConfig,
   type StoredUiEvent,
   type UiEventCollectionConfig,
   type UiEventIdentity,
@@ -12,12 +11,9 @@ import {
   type UiEventRouteOptions,
   type UiEventRow,
 } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 const ENABLED: UiEventCollectionConfig = {
   enabled: true,

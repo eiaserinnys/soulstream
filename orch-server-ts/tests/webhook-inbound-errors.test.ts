@@ -6,20 +6,16 @@
 import { describe, expect, it } from "vitest";
 
 import { createApp } from "../src/app.js";
-import { parseOrchServerConfig } from "../src/config.js";
 import type { ExternalAccessGrant } from
   "../src/external_access/external_access_grant_repository.js";
 import type { ExternalInputService } from "../src/external_access/external_input_service.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
 const SECRET = "whsec_route_secret_value";
 const RAW_KEY = "ssxw_0123456789abcdefghijkl_secret-key-material";
 const BODY = "비밀 본문 내용";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 function grant(): ExternalAccessGrant {
   return {

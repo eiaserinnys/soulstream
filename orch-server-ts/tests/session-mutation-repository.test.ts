@@ -4,14 +4,12 @@ import { SessionMutationRepository } from
   "../src/control_plane/repositories/session_mutation_repository.js";
 import { idempotentSessionMutationRequestHash } from
   "../src/control_plane/repositories/idempotent_session_mutation.js";
-import type { SqlClient } from "../src/control_plane/control_plane_types.js";
-
-type SqlCall = { text: string; values: unknown[] };
+import { createFakeSql } from "./sql_test_helpers.js";
 
 describe("SessionMutationRepository", () => {
   it("persists the optional camelCase cardId during session registration", async () => {
     const now=new Date("2026-09-30T00:00:00.000Z");
-    const {sql,calls}=fakeSql(()=>[]);
+    const {sql,calls}=createFakeSql(()=>[]);
     await new SessionMutationRepository(sql).registerSession({idempotencyKey:'card-session',sessionId:'session-card',nodeId:'node-a',agentId:'agent-q',
       claudeSessionId:null,sessionType:'agent',prompt:'실행',clientId:null,status:'running',createdAt:now,updatedAt:now,
       callerSessionId:null,predecessorSessionId:null,cardId:'card-a'});
@@ -20,7 +18,7 @@ describe("SessionMutationRepository", () => {
 
   it("updates the three model-selection columns once for an idempotent retry", async () => {
     let receipt: Record<string, unknown> | undefined;
-    const { sql, calls } = fakeSql((text, values) => {
+    const { sql, calls } = createFakeSql((text, values) => {
       if (text.includes("FROM session_mutation_receipts")) return receipt ? [receipt] : [];
       if (text.includes("INSERT INTO session_mutation_receipts")) {
         receipt = {
@@ -55,7 +53,7 @@ describe("SessionMutationRepository", () => {
   });
 
   it("routes idempotent delete_session through canonical Y.Doc deletion", async () => {
-    const { sql, calls } = fakeSql(() => []);
+    const { sql, calls } = createFakeSql(() => []);
     const deleteSession = vi.fn().mockResolvedValue(undefined);
     const repository = new SessionMutationRepository(sql, { deleteSession });
 
@@ -70,7 +68,7 @@ describe("SessionMutationRepository", () => {
 
   it("applies an allowed transition once and reuses its receipt across timestamp retries", async () => {
     const receipt = new Map<string, Record<string, unknown>>();
-    const { sql, calls } = fakeSql((text, values) => {
+    const { sql, calls } = createFakeSql((text, values) => {
       if (text.includes("FROM session_mutation_receipts")) {
         return receipt.has("resume-1") ? [receipt.get("resume-1")!] : [];
       }
@@ -109,7 +107,7 @@ describe("SessionMutationRepository", () => {
   });
 
   it("rejects the same idempotency key for a different semantic mutation", async () => {
-    const { sql } = fakeSql((text) =>
+    const { sql } = createFakeSql((text) =>
       text.includes("FROM session_mutation_receipts")
         ? [{
             operation: "rename_session",
@@ -129,7 +127,7 @@ describe("SessionMutationRepository", () => {
   });
 
   it("rejects last_event_id and every unknown transition field at the host boundary", async () => {
-    const { sql, calls } = fakeSql(() => []);
+    const { sql, calls } = createFakeSql(() => []);
     const repository = new SessionMutationRepository(sql);
 
     await expect(repository.transitionSession({
@@ -142,7 +140,7 @@ describe("SessionMutationRepository", () => {
   });
 
   it("registers through the model-preset stored procedure with the full invariant contract", async () => {
-    const { sql, calls } = fakeSql(() => []);
+    const { sql, calls } = createFakeSql(() => []);
     const repository = new SessionMutationRepository(sql);
     const now = new Date("2026-08-06T00:00:00.000Z");
 
@@ -180,7 +178,7 @@ describe("SessionMutationRepository", () => {
   });
 
   it("centrally computes review from callerInfo and ignores legacy worker review fields", async () => {
-    const { sql, calls } = fakeSql((text) => text.includes("FROM system_settings")
+    const { sql, calls } = createFakeSql((text) => text.includes("FROM system_settings")
       ? [{
           setting_key: "session_review_policy",
           value: { source_allowlist: ["external-llm"] },
@@ -230,7 +228,7 @@ describe("SessionMutationRepository", () => {
   it("returns the first central decision on retry even after policy changes", async () => {
     let receipt: Record<string, unknown> | undefined;
     let policyReads = 0;
-    const { sql, calls } = fakeSql((text, values) => {
+    const { sql, calls } = createFakeSql((text, values) => {
       if (text.includes("FROM session_mutation_receipts")) return receipt ? [receipt] : [];
       if (text.includes("FROM system_settings")) {
         policyReads += 1;
@@ -289,7 +287,7 @@ describe("SessionMutationRepository", () => {
   it("replays a legacy registration through a new worker without recomputing it", async () => {
     let receipt: Record<string, unknown> | undefined;
     let policyReads = 0;
-    const { sql, calls } = fakeSql((text, values) => {
+    const { sql, calls } = createFakeSql((text, values) => {
       if (text.includes("FROM session_mutation_receipts")) return receipt ? [receipt] : [];
       if (text.includes("FROM system_settings")) {
         policyReads += 1;
@@ -353,7 +351,7 @@ describe("SessionMutationRepository", () => {
 
   it("fails closed when a legacy worker replays a centrally reviewed registration", async () => {
     let receipt: Record<string, unknown> | undefined;
-    const { sql, calls } = fakeSql((text, values) => {
+    const { sql, calls } = createFakeSql((text, values) => {
       if (text.includes("FROM session_mutation_receipts")) return receipt ? [receipt] : [];
       if (text.includes("FROM system_settings")) {
         return [{
@@ -412,7 +410,7 @@ describe("SessionMutationRepository", () => {
 
   it("still rejects changed callerInfo within the same central wire contract", async () => {
     let receipt: Record<string, unknown> | undefined;
-    const { sql, calls } = fakeSql((text, values) => {
+    const { sql, calls } = createFakeSql((text, values) => {
       if (text.includes("FROM session_mutation_receipts")) return receipt ? [receipt] : [];
       if (text.includes("FROM system_settings")) {
         return [{
@@ -496,7 +494,7 @@ describe("SessionMutationRepository", () => {
         userId: null,
       },
     });
-    const { sql, calls } = fakeSql((text) =>
+    const { sql, calls } = createFakeSql((text) =>
       text.includes("FROM session_mutation_receipts")
         ? [{
             operation: "register_session",
@@ -522,7 +520,7 @@ describe("SessionMutationRepository", () => {
   });
 
   it("sanitizes only user-authored session text before PostgreSQL mutations", async () => {
-    const { sql, calls } = fakeSql(() => []);
+    const { sql, calls } = createFakeSql(() => []);
     const repository = new SessionMutationRepository(sql);
     const now = new Date("2026-08-06T00:00:00.000Z");
 
@@ -571,7 +569,7 @@ describe("SessionMutationRepository", () => {
 
   it("reuses a register receipt when transport retry timestamps change", async () => {
     let receipt: Record<string, unknown> | undefined;
-    const { sql, calls } = fakeSql((text, values) => {
+    const { sql, calls } = createFakeSql((text, values) => {
       if (text.includes("FROM session_mutation_receipts")) {
         return receipt ? [receipt] : [];
       }
@@ -618,7 +616,7 @@ describe("SessionMutationRepository", () => {
 
   it("reconciles node disconnect and startup with terminal review semantics", async () => {
     const now = new Date("2026-08-06T00:00:00.000Z");
-    const { sql, calls } = fakeSql((text, values) => {
+    const { sql, calls } = createFakeSql((text, values) => {
       if (
         text.includes("SET status = 'interrupted'")
         && !text.includes("termination_detail = 'startup_reconciliation'")
@@ -706,7 +704,7 @@ describe("SessionMutationRepository", () => {
   });
 
   it("lists the distinct owner nodes that still have running sessions for startup grace", async () => {
-    const { sql, calls } = fakeSql((text) =>
+    const { sql, calls } = createFakeSql((text) =>
       text.includes("SELECT DISTINCT node_id")
         ? [{ node_id: "node-b" }, { node_id: "node-a" }]
         : [],
@@ -719,23 +717,3 @@ describe("SessionMutationRepository", () => {
   });
 });
 
-function fakeSql(
-  execute: (text: string, values: unknown[]) => readonly Record<string, unknown>[],
-): { sql: SqlClient; calls: SqlCall[] } {
-  const calls: SqlCall[] = [];
-  const query = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
-    const text = strings.join("?");
-    calls.push({ text, values });
-    return execute(text, values);
-  }) as unknown as SqlClient;
-  const extended = query as unknown as {
-    begin<T>(callback: (sql: SqlClient) => Promise<T>): Promise<T>;
-    array(values: unknown[]): unknown[];
-    json(value: unknown): unknown;
-  };
-  extended.begin = vi.fn(async <T>(callback: (sql: SqlClient) => Promise<T>) =>
-    await callback(query)) as never;
-  extended.array = (values) => values;
-  extended.json = (value) => value;
-  return { sql: query, calls };
-}

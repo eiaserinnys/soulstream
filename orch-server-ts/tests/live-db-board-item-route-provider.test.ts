@@ -1,18 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import {
-  createLiveDbCatalogRepository,
-  type LivePostgresSql,
-} from "../src/index.js";
-
-type SqlCall = {
-  text: string;
-  values: unknown[];
-};
+import { createLiveDbCatalogRepository } from "../src/index.js";
+import { createTransactionalSqlHarness } from "./sql_test_helpers.js";
 
 describe("live DB board item route provider", () => {
   it("looks up one board item by id without reading the whole catalog", async () => {
-    const harness = createSqlHarness(text => text.includes("FROM board_items bi")
+    const harness = createTransactionalSqlHarness(text => text.includes("FROM board_items bi")
       ? [boardItemRow({ id: "item-target", item_type: "asset", x: "12", y: "34" })] : []);
     const repository = createLiveDbCatalogRepository({ sql: harness.sql });
     await expect(repository.boardItemRouteProvider.getBoardItemById("item-target"))
@@ -23,7 +16,7 @@ describe("live DB board item route provider", () => {
   });
 
   it("lists folder documents through the flat SQL projection", async () => {
-    const harness = createSqlHarness(text => {
+    const harness = createTransactionalSqlHarness(text => {
       if (text.includes("folder_get_all")) return [folderRow()];
       if (text.includes("WITH flat_items")) return [{
         id: "item-markdown", folder_id: "folder-a", membership_kind: "primary",
@@ -50,7 +43,7 @@ describe("live DB board item route provider", () => {
   });
 
   it("lists concrete folder items from the dedicated board query", async () => {
-    const harness = createSqlHarness(text => text.includes("WITH flat_items") ? [{
+    const harness = createTransactionalSqlHarness(text => text.includes("WITH flat_items") ? [{
       id: "session:sess-1", folder_id: "task-1", membership_kind: "primary",
       item_type: "session", item_id: "sess-1", x: 0, y: 0, metadata: {},
       created_at: new Date("2026-07-09T02:00:00.000Z"),
@@ -65,7 +58,7 @@ describe("live DB board item route provider", () => {
   });
 
   it("looks up a session's canonical membership without folder pagination", async () => {
-    const harness = createSqlHarness(text => text.includes("FROM sessions WHERE session_id")
+    const harness = createTransactionalSqlHarness(text => text.includes("FROM sessions WHERE session_id")
       ? [boardItemRow({ id: "session:session-a", folder_id: "task-outside-page",
         item_id: "session-a", x: 0, y: 0 })] : []);
     const repository = createLiveDbCatalogRepository({ sql: harness.sql });
@@ -107,26 +100,3 @@ function boardItemRow(overrides: Record<string, unknown> = {}): Record<string, u
   };
 }
 
-function createSqlHarness(
-  rowsFor: (text: string, values: unknown[]) => readonly Record<string, unknown>[] = () => [],
-) {
-  const calls: SqlCall[] = [];
-  const sqlCall = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
-    const text = strings.join("?");
-    calls.push({ text, values });
-    return rowsFor(text, values);
-  });
-  const sql = Object.assign(sqlCall, {
-    json: (value: unknown) => value,
-    array: (values: readonly unknown[]) => values,
-    begin: async <T>(callback: (transaction: LivePostgresSql) => Promise<T>) =>
-      await callback(sqlCall as unknown as LivePostgresSql),
-  }) as unknown as LivePostgresSql;
-
-  return {
-    sql,
-    calls,
-    normalizedCalls: () =>
-      calls.map((call) => call.text.replace(/\s+/g, " ").trim()),
-  };
-}

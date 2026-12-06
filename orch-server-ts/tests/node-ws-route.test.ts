@@ -6,16 +6,12 @@ import {
   PerNodeSessionCache,
   createApp,
   loadContractFixtures,
-  parseOrchServerConfig,
   type NodeRegistryEvent,
 } from "../src/index.js";
 import type { EventAppendBatch } from "../src/node/event_ingress_types.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const explicitTestConfig = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const explicitTestConfig = createTestOrchConfig();
 
 type TestWebSocket = {
   close: () => void;
@@ -33,11 +29,7 @@ type WebSocketInjectableApp = {
   }) => Promise<TestWebSocket>;
 };
 
-const productionConfig = parseOrchServerConfig({
-  environment: "production",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "production-service-token",
-});
+const productionConfig = createTestOrchConfig({ environment: "production", authBearerToken: "production-service-token" });
 
 describe("Node WS Fastify route harness", () => {
   const fixture = loadContractFixtures().fakeNodeReconnect;
@@ -128,11 +120,7 @@ describe("Node WS Fastify route harness", () => {
   it("rejects production handshakes when AUTH_BEARER_TOKEN is not configured", async () => {
     const { registry } = createRegistry();
     const app = createApp({
-      config: parseOrchServerConfig({
-        environment: "production",
-        databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-        authBearerToken: "",
-      }),
+      config: createTestOrchConfig({ environment: "production", authBearerToken: "" }),
       nodeWsRoute: { registry, nodeCredentials: null },
     });
 

@@ -1,14 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import {
-  createLivePushRegistrationRepository,
-  type LivePostgresSql,
-} from "../src/index.js";
-
-type SqlCall = {
-  readonly text: string;
-  readonly values: unknown[];
-};
+import { createLivePushRegistrationRepository } from "../src/index.js";
+import { createSqlHarness, normalizeSql, resolverFor } from "./sql_test_helpers.js";
 
 describe("live push registration repository", () => {
   it("upserts the Python push_tokens key and refreshes token plus updated_at", async () => {
@@ -56,7 +49,7 @@ describe("live push registration repository", () => {
   });
 
   it("lists every device token for the user through the same repository", async () => {
-    const harness = createSqlHarness([
+    const harness = createSqlHarness(() => [
       { device_id: "device-1", expo_token: "token-1" },
       { device_id: "device-2", expo_token: "token-2" },
     ]);
@@ -75,22 +68,3 @@ describe("live push registration repository", () => {
   });
 });
 
-function createSqlHarness(rows: Record<string, unknown>[] = []) {
-  const calls: SqlCall[] = [];
-  const sql = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
-    calls.push({ text: strings.join("?"), values });
-    return rows;
-  }) as unknown as LivePostgresSql;
-  return { sql, calls };
-}
-
-function resolverFor(sql: LivePostgresSql) {
-  return {
-    resolveSql: vi.fn(async () => sql),
-    close: vi.fn(async () => undefined),
-  };
-}
-
-function normalizeSql(value: string | undefined): string {
-  return (value ?? "").replace(/\s+/g, " ").trim();
-}

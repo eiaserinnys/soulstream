@@ -4,18 +4,14 @@ import {
   createApp,
   InMemoryNodeRegistry,
   loadContractFixtures,
-  parseOrchServerConfig,
   SESSION_SNAPSHOT_MAX_LIMIT,
   SESSION_SNAPSHOT_MAX_TARGET_IDS,
   SessionSnapshotService,
   sessionSnapshotRouteAuthRequirements,
 } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 describe("session snapshot route harness", () => {
   const fixtures = loadContractFixtures();

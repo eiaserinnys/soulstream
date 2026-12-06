@@ -2,17 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   createApp,
-  parseOrchServerConfig,
   resolveProductionRouteAuthRequirement,
   usageSummaryRouteAuthRequirements,
 } from "../src/index.js";
 import type { UsageSummarySnapshot } from "../src/usage/usage_summary_service.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 describe("usage summary route", () => {
   it("is additive and disabled until explicitly registered", async () => {

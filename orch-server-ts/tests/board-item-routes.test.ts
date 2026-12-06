@@ -1,12 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { boardItemRouteAuthRequirements, createApp, loadContractFixtures, parseOrchServerConfig, type BoardItemAccessProvider, type BoardItemRouteProvider } from "../src/index.js";
+import { boardItemRouteAuthRequirements, createApp, loadContractFixtures, type BoardItemAccessProvider, type BoardItemRouteProvider } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 const folders = [
   { id: "folder-a", parentFolderId: null, name: "Alpha" },

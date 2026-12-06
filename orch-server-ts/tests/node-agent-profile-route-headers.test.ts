@@ -2,16 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   createApp,
-  parseOrchServerConfig,
   type NodeAgentProfileProvider,
   type NodePortraitRequestOptions,
 } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 describe("node agent profile route proxy headers", () => {
   it("passes request auth headers to the portrait provider but not to context previews", async () => {

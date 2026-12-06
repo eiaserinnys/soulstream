@@ -1,12 +1,9 @@
 import { vi } from "vitest";
 
-import { createApp, parseOrchServerConfig, type MarkdownDocumentAccessProvider, type MarkdownDocumentRecord, type MarkdownDocumentRouteProvider } from "../src/index.js";
+import { createApp, type MarkdownDocumentAccessProvider, type MarkdownDocumentRecord, type MarkdownDocumentRouteProvider } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-export const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+export const config = createTestOrchConfig();
 
 const folders = [
   { id: "folder-a", parentFolderId: null, name: "Alpha" },

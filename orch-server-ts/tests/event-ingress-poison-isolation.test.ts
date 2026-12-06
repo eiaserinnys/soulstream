@@ -7,14 +7,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import { NodeEventIngressController } from "../src/node/event_ingress_controller.js";
 import { FileEventIngressDeadLetterStore } from "../src/node/event_ingress_dead_letter_store.js";
-import {
-  EventIngressRepository,
-  type EventIngressQuerySql,
-  type EventIngressSql,
-} from "../src/node/event_ingress_repository.js";
+import { EventIngressRepository } from "../src/node/event_ingress_repository.js";
 import { EventIngressRetryPolicy } from "../src/node/event_ingress_retry_policy.js";
 import type { EventAppendBatch } from "../src/node/event_ingress_types.js";
 import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
+import { createEventIngressFakeSql } from "./sql_test_helpers.js";
 
 const catalog = sampleModelCatalogStore();
 
@@ -27,7 +24,7 @@ describe("event ingress poison isolation", () => {
     try {
       let nextEventId = 100;
       const appendedPayloads: string[] = [];
-      const sql = fakeSql(async (text, values) => {
+      const sql = createEventIngressFakeSql(async (text, values) => {
         if (text.includes("FROM event_ingress_receipts")) return [];
         if (text.includes("FROM sessions") && text.includes("FOR NO KEY UPDATE")) {
           return [{ execution_registration_id: null }];
@@ -219,7 +216,7 @@ describe("event ingress poison isolation", () => {
     const unavailable = Object.assign(new Error("database unavailable"), {
       code: "57P01",
     });
-    const sql = fakeSql(async () => {
+    const sql = createEventIngressFakeSql(async () => {
       throw unavailable;
     });
     const recordFailure = vi.fn();
@@ -304,18 +301,3 @@ function testRetryPolicy() {
   };
 }
 
-function fakeSql(
-  execute: (
-    text: string,
-    values: unknown[],
-  ) => Promise<readonly Record<string, unknown>[]>,
-): EventIngressSql {
-  const json = vi.fn((value: unknown) => ({ __jsonParameter: value }));
-  const query = (async (strings: TemplateStringsArray, ...values: unknown[]) =>
-    await execute(strings.join("?"), values)) as EventIngressQuerySql;
-  const begin = vi.fn(
-    async <T>(callback: (sql: EventIngressQuerySql) => Promise<T>) =>
-      await callback(Object.assign(query, { json }) as EventIngressQuerySql),
-  );
-  return Object.assign(query, { begin, json }) as EventIngressSql;
-}
