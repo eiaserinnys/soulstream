@@ -1,3 +1,4 @@
+import type { InjectOptions, LightMyRequestResponse } from "fastify";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -26,13 +27,31 @@ describe("session command HTTP route harness", () => {
     databaseUrl: "postgresql://test/test",
     authBearerToken: "test-token",
   };
+  const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-  function createHarness(): {
+  type Sent = Record<string, unknown>;
+  type RoutedApp = ReturnType<typeof createApp>;
+  type NodeRegistration = Parameters<InMemoryNodeRegistry["registerNode"]>[0];
+  interface NodeCtx {
+    app: RoutedApp;
+    sent: Sent[];
     registry: InMemoryNodeRegistry;
     transports: NodeCommandTransportHub;
     router: SessionCommandRouter;
     bridge: SessionCommandTransportBridge;
-  } {
+    nodeId: string;
+    connectionId: string;
+    post: (payload: InjectOptions["payload"]) => Promise<LightMyRequestResponse>;
+  }
+  interface NodeAppOptions {
+    registration?: NodeRegistration;
+    reply?: (message: Sent) => Sent | null;
+    onSend?: (message: Sent, ctx: NodeCtx) => void;
+    beforeAttach?: (ctx: NodeCtx) => Promise<void>;
+    routes?: Partial<SessionCommandRouteOptions>;
+  }
+
+  function createHarness() {
     const sessionCache = new PerNodeSessionCache();
     const registry = new InMemoryNodeRegistry({
       sessionCache,
@@ -77,76 +96,109 @@ describe("session command HTTP route harness", () => {
     });
   }
 
-  it.each(["attachmentPaths", "attachment_paths"])("forwards %s as the worker attachment_paths contract", async (key) => {
-    const { registry, transports, router, bridge } = createHarness();
-    const connectionId = registerNode(registry);
-    const sent: Record<string, unknown>[] = [];
-    transports.attach({ nodeId: "fake-node", connectionId, transport: { send: (data) => {
-      const message = JSON.parse(data) as Record<string, unknown>;
-      sent.push(message);
-      registry.receiveNodeMessage({ nodeId: "fake-node", connectionId }, {
-        type: "session_created", requestId: message.requestId, agentSessionId: message.agentSessionId,
-      });
-    } } });
-    const app = createApp({ config, sessionCommandRoutes: { nodeCredentials: null, router, bridge } });
+  function createRoutedApp(routes: Partial<SessionCommandRouteOptions> = {}) {
+    const harness = createHarness();
+    const app = createApp({
+      config,
+      sessionCommandRoutes: {
+        nodeCredentials: null,
+        router: harness.router,
+        bridge: harness.bridge,
+        ...routes,
+      },
+    });
+    return { ...harness, app };
+  }
+
+  const sessionCreated = (message: Sent): Sent => ({
+    type: "session_created",
+    requestId: message.requestId,
+    agentSessionId: message.agentSessionId,
+  });
+
+  async function withNodeApp(
+    options: NodeAppOptions,
+    run: (ctx: NodeCtx) => Promise<void>,
+  ): Promise<void> {
+    const { registration, reply = sessionCreated, onSend, beforeAttach, routes } = options;
+    const routed = createRoutedApp(routes);
+    const nodeId = registration === undefined ? "fake-node" : registration.node_id;
+    const connectionId = registration === undefined
+      ? registerNode(routed.registry)
+      : routed.registry.registerNode(registration).node.connectionId;
+    const ctx: NodeCtx = {
+      ...routed,
+      sent: [],
+      nodeId,
+      connectionId,
+      post: (payload) => routed.app.inject({ method: "POST", url: "/api/sessions", payload }),
+    };
     try {
-      const result = await app.inject({ method: "POST", url: "/api/sessions", payload: {
+      await beforeAttach?.(ctx);
+      ctx.transports.attach({ nodeId, connectionId, transport: { send: (data) => {
+        const message = JSON.parse(data) as Sent;
+        ctx.sent.push(message);
+        onSend?.(message, ctx);
+        const response = reply(message);
+        if (response !== null) {
+          ctx.registry.receiveNodeMessage({ nodeId, connectionId }, response);
+        }
+      } } });
+      await run(ctx);
+    } finally { await ctx.app.close(); }
+  }
+
+  const named = <T extends { name: string }>(rows: T[]) => rows.map((row) => [row.name, row] as const);
+
+  const createBody = (extra: Record<string, unknown> = {}) =>
+    ({ prompt: "hello", profile: "claude-agent-q", ...extra });
+
+  it.each(["attachmentPaths", "attachment_paths"])("forwards %s as the worker attachment_paths contract", (key) =>
+    withNodeApp({}, async ({ sent, post }) => {
+      const result = await post({
         initial_instruction: "첨부를 확인해줘", profile: "claude-agent-q", [key]: ["/node-b/draft/image.png"],
-      } });
+      });
       expect(result.statusCode).toBe(201);
       expect(sent[0]!.attachment_paths).toEqual(["/node-b/draft/image.png"]);
       expect(sent[0]).not.toHaveProperty("attachmentPaths");
-    } finally { await app.close(); }
-  });
+    }));
 
   describe("attachment input admission on create", () => {
     type Admit = NonNullable<SessionCommandRouteOptions["admitAttachmentInput"]>;
     type AdmitInput = Parameters<Admit>[1];
+    type AdmitCall = { caller: unknown; input: AdmitInput };
+    type SeenBody = { body: Record<string, unknown>; snapshot: string };
 
-    function createAdmissionHarness(admit?: Admit) {
-      const harness = createHarness();
-      const connectionId = registerNode(harness.registry);
-      const sent: Array<Record<string, unknown>> = [];
-      harness.transports.attach({ nodeId: "fake-node", connectionId, transport: { send: (data) => {
-        const message = JSON.parse(data) as Record<string, unknown>;
-        sent.push(message);
-        harness.registry.receiveNodeMessage({ nodeId: "fake-node", connectionId }, {
-          type: "session_created", requestId: message.requestId, agentSessionId: message.agentSessionId,
-        });
-      } } });
-      const seenBodies: Array<{ body: Record<string, unknown>; snapshot: string }> = [];
+    function withAdmission(
+      admit: Admit | undefined,
+      run: (ctx: NodeCtx & { seenBodies: SeenBody[] }) => Promise<void>,
+    ): Promise<void> {
+      const seenBodies: SeenBody[] = [];
       const createSessionLifecycle = { prepare: async ({ body }: { body: Record<string, unknown> }) => {
         seenBodies.push({ body, snapshot: JSON.stringify(body) });
         return { payload: body };
       } };
-      const app = createApp({ config, sessionCommandRoutes: {
-        router: harness.router,
-        bridge: harness.bridge,
-        nodeCredentials: null,
+      return withNodeApp({ routes: {
         createSessionLifecycle,
         ...(admit === undefined ? {} : { admitAttachmentInput: admit }),
-      } });
-      return { ...harness, app, sent, seenBodies };
+      } }, (ctx) => run({ ...ctx, seenBodies }));
     }
 
-    function admitting(
-      result: Awaited<ReturnType<Admit>>,
-      calls: Array<{ caller: unknown; input: AdmitInput }> = [],
-    ): Admit {
+    function admitting(result: Awaited<ReturnType<Admit>>, calls: AdmitCall[] = []): Admit {
       return async (caller, input) => { calls.push({ caller, input }); return result; };
     }
 
     const profile = "claude-agent-q";
+    const emptyAdmission = { attachment_ids: [], attachment_paths: [], attachment_bindings: [] };
 
     it("admits ID-only input on the selected node and sends only the new keys to the worker", async () => {
-      const calls: Array<{ caller: unknown; input: AdmitInput }> = [];
-      const { app, sent, seenBodies, router } = createAdmissionHarness(admitting(
+      const calls: AdmitCall[] = [];
+      await withAdmission(admitting(
         { attachment_ids: ["att-1"], attachment_paths: [], attachment_bindings: [] }, calls,
-      ));
-      const createSession = vi.spyOn(router, "createSession");
-      try {
+      ), async ({ sent, seenBodies, router, post }) => {
+        const createSession = vi.spyOn(router, "createSession");
         const posted = { prompt: "", profile, attachment_ids: ["att-1"] };
-        const response = await app.inject({ method: "POST", url: "/api/sessions", payload: posted });
+        const response = await post(posted);
 
         expect(response.statusCode).toBe(201);
         expect(response.json()).toEqual({ agentSessionId: sent[0]!.agentSessionId, nodeId: "fake-node", prompt: "" });
@@ -160,111 +212,91 @@ describe("session command HTTP route harness", () => {
         expect(sent[0]).not.toHaveProperty("attachmentIds");
         expect(seenBodies[0]!.body).toEqual(posted);
         expect(JSON.stringify(seenBodies[0]!.body)).toBe(seenBodies[0]!.snapshot);
-      } finally { await app.close(); }
+      });
     });
 
     it("keeps the original path and carries the alias-resolved id and binding", async () => {
       const path = "/incoming/pending/large.zip";
       const binding = { attachment_id: "att-9", node_id: "fake-node", path };
-      const calls: Array<{ caller: unknown; input: AdmitInput }> = [];
-      const { app, sent } = createAdmissionHarness(admitting(
+      const calls: AdmitCall[] = [];
+      await withAdmission(admitting(
         { attachment_ids: ["att-9"], attachment_paths: [path], attachment_bindings: [binding] }, calls,
-      ));
-      try {
-        const response = await app.inject({ method: "POST", url: "/api/sessions", payload: {
-          prompt: "hello", profile, attachmentPaths: [path], attachmentIds: ["att-9"],
-        } });
+      ), async ({ sent, post }) => {
+        const response = await post({ prompt: "hello", profile, attachmentPaths: [path], attachmentIds: ["att-9"] });
 
         expect(response.statusCode).toBe(201);
         expect(calls[0]!.input).toMatchObject({ nodeId: "fake-node", attachmentIds: ["att-9"], attachmentPaths: [path] });
         expect(sent[0]).toMatchObject({ attachment_paths: [path], attachment_ids: ["att-9"], attachment_bindings: [binding] });
         expect(sent[0]).not.toHaveProperty("attachmentPaths");
-      } finally { await app.close(); }
+      });
     });
 
     it("omits empty id keys when a path has no alias", async () => {
       const path = "/incoming/pending/plain.txt";
-      const { app, sent } = createAdmissionHarness(admitting(
+      await withAdmission(admitting(
         { attachment_ids: [], attachment_paths: [path], attachment_bindings: [] },
-      ));
-      try {
-        const response = await app.inject({ method: "POST", url: "/api/sessions", payload: {
-          prompt: "hello", profile, attachment_paths: [path],
-        } });
+      ), async ({ sent, post }) => {
+        const response = await post({ prompt: "hello", profile, attachment_paths: [path] });
 
         expect(response.statusCode).toBe(201);
         expect(sent[0]!.attachment_paths).toEqual([path]);
         expect(sent[0]).not.toHaveProperty("attachment_ids");
         expect(sent[0]).not.toHaveProperty("attachment_bindings");
-      } finally { await app.close(); }
+      });
     });
 
     it("maps an admission rejection to its status without creating a node command", async () => {
       const admit: Admit = async () => {
         throw Object.assign(new Error("Attachment not found"), { code: "ATTACHMENT_NOT_FOUND", statusCode: 404 });
       };
-      const { app, sent, registry } = createAdmissionHarness(admit);
-      const createCommand = vi.spyOn(registry, "createCommand");
-      try {
-        const response = await app.inject({ method: "POST", url: "/api/sessions", payload: {
-          prompt: "hello", profile, attachment_ids: ["missing"],
-        } });
+      await withAdmission(admit, async ({ sent, registry, post }) => {
+        const createCommand = vi.spyOn(registry, "createCommand");
+        const response = await post({ prompt: "hello", profile, attachment_ids: ["missing"] });
 
         expect(response.statusCode).toBe(404);
         expect(response.json()).toEqual({ error: { code: "ATTACHMENT_NOT_FOUND", message: "Attachment not found" } });
         expect(createCommand).not.toHaveBeenCalled();
         expect(sent).toHaveLength(0);
-      } finally { await app.close(); }
+      });
     });
 
     it("rejects externally supplied bindings before any admission", async () => {
-      const calls: Array<{ caller: unknown; input: AdmitInput }> = [];
-      const { app, sent } = createAdmissionHarness(admitting(
-        { attachment_ids: [], attachment_paths: [], attachment_bindings: [] }, calls,
-      ));
-      try {
+      const calls: AdmitCall[] = [];
+      await withAdmission(admitting(emptyAdmission, calls), async ({ sent, post }) => {
         for (const key of ["attachment_bindings", "attachmentBindings"]) {
-          const response = await app.inject({ method: "POST", url: "/api/sessions", payload: {
-            prompt: "hello", profile, attachment_ids: ["att-1"], [key]: [],
-          } });
+          const response = await post({ prompt: "hello", profile, attachment_ids: ["att-1"], [key]: [] });
           expect(response.statusCode).toBe(400);
         }
         expect(calls).toHaveLength(0);
         expect(sent).toHaveLength(0);
-      } finally { await app.close(); }
+      });
     });
 
     it("answers 503 for ids without an admission callback and leaves path-only input unchanged", async () => {
-      const { app, sent } = createAdmissionHarness();
-      try {
-        const unavailable = await app.inject({ method: "POST", url: "/api/sessions", payload: {
-          prompt: "hello", profile, attachment_ids: ["att-1"],
-        } });
+      await withAdmission(undefined, async ({ sent, post }) => {
+        const unavailable = await post({ prompt: "hello", profile, attachment_ids: ["att-1"] });
         expect(unavailable.statusCode).toBe(503);
         expect(unavailable.json().error.code).toBe("ATTACHMENT_INPUT_UNAVAILABLE");
         expect(sent).toHaveLength(0);
 
-        const legacy = await app.inject({ method: "POST", url: "/api/sessions", payload: {
-          prompt: "hello", profile, attachment_paths: ["/incoming/pending/plain.txt"],
-        } });
+        const legacy = await post({ prompt: "hello", profile, attachment_paths: ["/incoming/pending/plain.txt"] });
         expect(legacy.statusCode).toBe(201);
         expect(sent[0]!.attachment_paths).toEqual(["/incoming/pending/plain.txt"]);
-      } finally { await app.close(); }
+      });
     });
 
     it("still requires a prompt for page-anchored creates that carry attachments", async () => {
-      const { app, sent } = createAdmissionHarness(admitting(
+      await withAdmission(admitting(
         { attachment_ids: ["att-1"], attachment_paths: [], attachment_bindings: [] },
-      ));
-      try {
-        const response = await app.inject({ method: "POST", url: "/api/sessions", payload: {
+      ), async ({ sent, post }) => {
+        const response = await post({
           prompt: "", profile, attachment_ids: ["att-1"],
           pageAnchor: { pageId: "page-1", blockId: "block-1", expectedVersion: 1 },
-        } });
+        });
 
         expect(response.statusCode).toBe(400);
         expect(sent).toHaveLength(0);
-      } finally { await app.close(); }
+      });
     });
   });
 
@@ -287,11 +319,7 @@ describe("session command HTTP route harness", () => {
   });
 
   it("registers only the two auth-required session command routes when explicitly enabled", async () => {
-    const { router, bridge } = createHarness();
-    const app = createApp({
-      config,
-      sessionCommandRoutes: { nodeCredentials: null, router, bridge },
-    });
+    const { app } = createRoutedApp();
 
     expect(sessionCommandRouteAuthRequirements).toEqual({
       "POST /api/sessions": true,
@@ -319,20 +347,12 @@ describe("session command HTTP route harness", () => {
   });
 
   it("accepts worktree actor attribution only through the internal service bearer", async () => {
-    const { router, bridge } = createHarness();
-    const app = createApp({
-      config,
-      sessionCommandRoutes: { nodeCredentials: null, router, bridge },
-    });
+    const { app } = createRoutedApp();
 
     const unauthorized = await app.inject({
       method: "POST",
       url: "/api/sessions",
-      payload: {
-        prompt: "hello",
-        worktree_id: "worktree-1",
-        worktree_actor_session_id: "caller-1",
-      },
+      payload: { prompt: "hello", worktree_id: "worktree-1", worktree_actor_session_id: "caller-1" },
     });
     expect(unauthorized.statusCode).toBe(401);
     expect(unauthorized.json()).toMatchObject({
@@ -343,10 +363,7 @@ describe("session command HTTP route harness", () => {
       method: "POST",
       url: "/api/sessions",
       headers: { authorization: `Bearer ${config.authBearerToken}` },
-      payload: {
-        prompt: "hello",
-        worktree_id: "worktree-1",
-      },
+      payload: { prompt: "hello", worktree_id: "worktree-1" },
     });
     expect(missingActor.statusCode).toBe(400);
     expect(missingActor.json()).toMatchObject({
@@ -359,176 +376,70 @@ describe("session command HTTP route harness", () => {
     await app.close();
   });
 
-  it("preserves legacy whitespace-only prompts but rejects them for page-anchored creates", async () => {
-    const { registry, transports, router, bridge } = createHarness();
-    const connectionId = registerNode(registry);
-    const sent: Array<Record<string, unknown>> = [];
-    transports.attach({
-      nodeId: "fake-node",
-      connectionId,
-      transport: {
-        send: (data) => {
-          const message = JSON.parse(data) as Record<string, unknown>;
-          sent.push(message);
-          registry.receiveNodeMessage(
-            { nodeId: "fake-node", connectionId },
-            {
-              type: "session_created",
-              requestId: message.requestId,
-              agentSessionId: message.agentSessionId,
-            },
-          );
-        },
-      },
-    });
-    const app = createApp({ config, sessionCommandRoutes: { nodeCredentials: null, router, bridge } });
-
-    const legacy = await app.inject({
-      method: "POST",
-      url: "/api/sessions",
-      payload: { prompt: "   ", profile: "claude-agent-q" },
-    });
-    const anchored = await app.inject({
-      method: "POST",
-      url: "/api/sessions",
-      payload: {
+  it("preserves legacy whitespace-only prompts but rejects them for page-anchored creates", () =>
+    withNodeApp({}, async ({ sent, post }) => {
+      const legacy = await post(createBody({ prompt: "   " }));
+      const anchored = await post(createBody({
         prompt: "   ",
-        profile: "claude-agent-q",
         pageAnchor: { pageId: "page-a", blockId: "block-a", expectedVersion: 7 },
-      },
-    });
+      }));
 
-    expect(legacy.statusCode).toBe(201);
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ prompt: "   " });
-    expect(anchored.statusCode).toBe(400);
-  });
+      expect(legacy.statusCode).toBe(201);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ prompt: "   " });
+      expect(anchored.statusCode).toBe(400);
+    }));
 
-  it("rejects malformed page anchors before dispatch", async () => {
-    const { registry, transports, router, bridge } = createHarness();
-    const connectionId = registerNode(registry);
-    const send = vi.fn((data: string) => {
-      const message = JSON.parse(data) as Record<string, unknown>;
-      registry.receiveNodeMessage(
-        { nodeId: "fake-node", connectionId },
-        {
-          type: "session_created",
-          requestId: message.requestId,
-          agentSessionId: message.agentSessionId,
-        },
-      );
-    });
-    transports.attach({
-      nodeId: "fake-node",
-      connectionId,
-      transport: { send },
-    });
-    const app = createApp({ config, sessionCommandRoutes: { nodeCredentials: null, router, bridge } });
-    expect((await app.inject({
-      method: "POST",
-      url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-agent-q", pageAnchor: { pageId: "page-a" } },
-    })).statusCode).toBe(400);
-    for (const pageAnchor of [
-      { pageId: "", blockId: "block-a", expectedVersion: 7 },
-      { pageId: "   ", blockId: "block-a", expectedVersion: 7 },
-      { pageId: "page-a", blockId: "", expectedVersion: 7 },
-      { pageId: "page-a", blockId: "   ", expectedVersion: 7 },
-    ]) {
-      expect((await app.inject({
-        method: "POST",
-        url: "/api/sessions",
-        payload: { prompt: "hello", profile: "claude-agent-q", pageAnchor },
-      })).statusCode).toBe(400);
-    }
-    expect(send).not.toHaveBeenCalled();
-  });
+  it("rejects malformed page anchors before dispatch", () =>
+    withNodeApp({}, async ({ sent, post }) => {
+      for (const pageAnchor of [
+        { pageId: "page-a" },
+        { pageId: "", blockId: "block-a", expectedVersion: 7 },
+        { pageId: "   ", blockId: "block-a", expectedVersion: 7 },
+        { pageId: "page-a", blockId: "", expectedVersion: 7 },
+        { pageId: "page-a", blockId: "   ", expectedVersion: 7 },
+      ]) {
+        expect((await post(createBody({ pageAnchor }))).statusCode).toBe(400);
+      }
+      expect(sent).toHaveLength(0);
+    }));
 
   it("returns 400 with the server availability reason before dispatching a blocked preset", async () => {
-    const { registry, router, bridge } = createHarness();
-    registry.registerNode({
-      type: "node_register",
-      node_id: "preset-node",
-      agents: [{
-        id: "agent-q",
-        backend: "claude",
-        default_preset: "claude-mike",
-      }],
-      supported_backends: ["claude"],
-      model_presets: [
-        {
+    const message = "Model preset 'claude-mike' is unavailable on node preset-node: 5h 사용량 제한";
+    const requireAvailable = vi.fn(() => {
+      throw new ModelPresetAvailabilityError("MODEL_PRESET_UNAVAILABLE", message);
+    });
+    await withNodeApp({
+      registration: {
+        type: "node_register",
+        node_id: "preset-node",
+        agents: [{ id: "agent-q", backend: "claude", default_preset: "claude-mike" }],
+        supported_backends: ["claude"],
+        model_presets: [{
           id: "claude-mike",
           label: "Claude - Mike",
           backend: "claude",
           available: true,
           usage_provider: "claude",
           usage_model_id: "mike",
-        },
-      ],
-    });
-    const requireAvailable = vi.fn(() => {
-      throw new ModelPresetAvailabilityError(
-        "MODEL_PRESET_UNAVAILABLE",
-        "Model preset 'claude-mike' is unavailable on node preset-node: 5h 사용량 제한",
-      );
-    });
-    const app = createApp({
-      config,
-      sessionCommandRoutes: {
-        router,
-        bridge,
-        nodeCredentials: null,
-        modelPresetAvailability: { requireAvailable },
+        }],
       },
-    });
+      routes: { modelPresetAvailability: { requireAvailable } },
+    }, async ({ registry, post }) => {
+      const response = await post({ prompt: "hello", nodeId: "preset-node", profile: "agent-q" });
 
-    const response = await app.inject({
-      method: "POST",
-      url: "/api/sessions",
-      payload: {
-        prompt: "hello",
-        nodeId: "preset-node",
-        profile: "agent-q",
-      },
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toEqual({ error: { code: "MODEL_PRESET_UNAVAILABLE", message } });
+      expect(requireAvailable).toHaveBeenCalledWith("preset-node", "claude-mike");
+      expect(registry.getStats().pendingCommands).toBe(0);
     });
-
-    expect(response.statusCode).toBe(400);
-    expect(response.json()).toEqual({
-      error: {
-        code: "MODEL_PRESET_UNAVAILABLE",
-        message:
-          "Model preset 'claude-mike' is unavailable on node preset-node: 5h 사용량 제한",
-      },
-    });
-    expect(requireAvailable).toHaveBeenCalledWith(
-      "preset-node",
-      "claude-mike",
-    );
-    expect(registry.getStats().pendingCommands).toBe(0);
   });
 
   describe("model preset fallbacks on create", () => {
-    function createFallbackHarness(chooseUsablePreset: ReturnType<typeof vi.fn>) {
-      const { registry, transports, router, bridge } = createHarness();
-      const connectionId = registry.registerNode({
-        type: "node_register",
-        node_id: "preset-node",
-        agents: [{ id: "agent-q", backend: "claude", default_preset: "gemini-4-argon" }],
-        supported_backends: ["claude"],
-        model_presets: [
-          { id: "gemini-4-argon", label: "Argon", backend: "claude", available: true },
-          { id: "claude-sigma", label: "Opus", backend: "claude", available: true },
-          { id: "codex-6.1-quebec", label: "Quebec", backend: "claude", available: true },
-        ],
-      }).node.connectionId;
-      const sent: Array<Record<string, unknown>> = [];
-      transports.attach({ nodeId: "preset-node", connectionId, transport: { send: (data) => {
-        const message = JSON.parse(data) as Record<string, unknown>;
-        sent.push(message);
-        registry.receiveNodeMessage({ nodeId: "preset-node", connectionId }, {
-          type: "session_created", requestId: message.requestId, agentSessionId: message.agentSessionId,
-        });
-      } } });
+    function withFallbackApp(
+      chooseUsablePreset: ReturnType<typeof vi.fn>,
+      run: (ctx: NodeCtx & { requireAvailable: ReturnType<typeof vi.fn> }) => Promise<void>,
+    ): Promise<void> {
       const requireAvailable = vi.fn();
       // The real service reads availability through `this`; a detached call must fail here too.
       const modelPresetAvailability = {
@@ -538,27 +449,32 @@ describe("session command HTTP route harness", () => {
           return this.choose(nodeId, candidateIds) as string;
         },
       };
-      const app = createApp({ config, sessionCommandRoutes: {
-        router,
-        bridge,
-        nodeCredentials: null,
-        modelPresetAvailability,
-      } });
-      return { app, sent, requireAvailable, chooseUsablePreset };
+      return withNodeApp({
+        registration: {
+          type: "node_register",
+          node_id: "preset-node",
+          agents: [{ id: "agent-q", backend: "claude", default_preset: "gemini-4-argon" }],
+          supported_backends: ["claude"],
+          model_presets: [
+            { id: "gemini-4-argon", label: "Argon", backend: "claude", available: true },
+            { id: "claude-sigma", label: "Opus", backend: "claude", available: true },
+            { id: "codex-6.1-quebec", label: "Quebec", backend: "claude", available: true },
+          ],
+        },
+        routes: { modelPresetAvailability },
+      }, (ctx) => run({ ...ctx, requireAvailable }));
     }
 
-    it("selects the first usable fallback and forwards the declared order", async () => {
+    const fallbackBody = (extra: Record<string, unknown>) =>
+      ({ prompt: "hello", nodeId: "preset-node", profile: "agent-q", model_preset: "gemini-4-argon", ...extra });
+
+    it("selects the first usable fallback and forwards the declared order", () => {
       const chooseUsablePreset = vi.fn(() => "claude-sigma");
-      const { app, sent, requireAvailable } = createFallbackHarness(chooseUsablePreset);
-      try {
-        const response = await app.inject({ method: "POST", url: "/api/sessions", payload: {
-          prompt: "hello",
-          nodeId: "preset-node",
-          profile: "agent-q",
-          model_preset: "gemini-4-argon",
+      return withFallbackApp(chooseUsablePreset, async ({ sent, requireAvailable, post }) => {
+        const response = await post(fallbackBody({
           model_preset_fallbacks: ["claude-sigma", "codex-6.1-quebec"],
           reasoningEffort: "high",
-        } });
+        }));
 
         expect(response.statusCode).toBe(201);
         expect(chooseUsablePreset).toHaveBeenCalledWith(
@@ -573,21 +489,12 @@ describe("session command HTTP route harness", () => {
           model_preset_fallbacks: ["claude-sigma", "codex-6.1-quebec"],
         });
         expect(sent[0]).not.toHaveProperty("reasoningEffort");
-      } finally { await app.close(); }
+      });
     });
 
-    it("keeps the requested preset and reasoning effort when the primary is usable", async () => {
-      const chooseUsablePreset = vi.fn(() => "gemini-4-argon");
-      const { app, sent, requireAvailable } = createFallbackHarness(chooseUsablePreset);
-      try {
-        const response = await app.inject({ method: "POST", url: "/api/sessions", payload: {
-          prompt: "hello",
-          nodeId: "preset-node",
-          profile: "agent-q",
-          model_preset: "gemini-4-argon",
-          model_preset_fallbacks: ["claude-sigma"],
-          reasoningEffort: "high",
-        } });
+    it("keeps the requested preset and reasoning effort when the primary is usable", () =>
+      withFallbackApp(vi.fn(() => "gemini-4-argon"), async ({ sent, requireAvailable, post }) => {
+        const response = await post(fallbackBody({ model_preset_fallbacks: ["claude-sigma"], reasoningEffort: "high" }));
 
         expect(response.statusCode).toBe(201);
         expect(requireAvailable).toHaveBeenCalledWith("preset-node", "gemini-4-argon");
@@ -597,701 +504,346 @@ describe("session command HTTP route harness", () => {
           model_preset_fallbacks: ["claude-sigma"],
           reasoningEffort: "high",
         });
-      } finally { await app.close(); }
-    });
+      }));
 
-    it("leaves the create unchanged when the fallback list is empty", async () => {
+    it("leaves the create unchanged when the fallback list is empty", () => {
       const chooseUsablePreset = vi.fn(() => "claude-sigma");
-      const { app, sent } = createFallbackHarness(chooseUsablePreset);
-      try {
-        const response = await app.inject({ method: "POST", url: "/api/sessions", payload: {
-          prompt: "hello",
-          nodeId: "preset-node",
-          profile: "agent-q",
-          model_preset: "gemini-4-argon",
-          model_preset_fallbacks: [],
-        } });
+      return withFallbackApp(chooseUsablePreset, async ({ sent, post }) => {
+        const response = await post(fallbackBody({ model_preset_fallbacks: [] }));
 
         expect(response.statusCode).toBe(201);
         expect(chooseUsablePreset).not.toHaveBeenCalled();
         expect(sent[0]).toMatchObject({ model_preset: "gemini-4-argon" });
         expect(sent[0]).not.toHaveProperty("initial_model_preset");
         expect(sent[0]).not.toHaveProperty("model_preset_fallbacks");
-      } finally { await app.close(); }
+      });
     });
 
     it("rejects fallback entries that are not non-blank strings", async () => {
       for (const modelPresetFallbacks of [["claude-sigma", " "], "claude-sigma", ["claude-sigma", 7]]) {
-        const { registry, router, bridge } = createHarness();
-        registerNode(registry);
-        const app = createApp({ config, sessionCommandRoutes: { router, bridge, nodeCredentials: null } });
-        try {
-          const response = await app.inject({ method: "POST", url: "/api/sessions", payload: {
-            prompt: "hello", profile: "claude-agent-q", model_preset_fallbacks: modelPresetFallbacks,
-          } });
+        await withNodeApp({}, async ({ post }) => {
+          const response = await post(createBody({ model_preset_fallbacks: modelPresetFallbacks }));
           expect(response.statusCode).toBe(400);
           expect(response.json()).toMatchObject({ error: { code: "INVALID_REQUEST" } });
-        } finally { await app.close(); }
+        });
       }
     });
   });
 
-  it("converts POST /api/sessions body into a create_session node command and returns the Python response shape", async () => {
-    const { registry, transports, router, bridge } = createHarness();
-    const connectionId = registerNode(registry);
-    const sent: Array<Record<string, unknown>> = [];
-    transports.attach({
-      nodeId: "fake-node",
-      connectionId,
-      transport: {
-        send: (data) => {
-          const message = JSON.parse(data) as Record<string, unknown>;
-          sent.push(message);
-          registry.receiveNodeMessage(
-            { nodeId: "fake-node", connectionId },
-            {
-              type: "session_created",
-              requestId: message.requestId,
-              agentSessionId: message.agentSessionId,
-            },
-          );
-        },
-      },
-    });
-    const app = createApp({
-      config,
-      sessionCommandRoutes: { nodeCredentials: null, router, bridge },
-    });
-
-    const response = await app.inject({
-      method: "POST",
-      url: "/api/sessions",
-      payload: {
-        prompt: "hello",
-        profile: "claude-agent-q",
+  it("converts POST /api/sessions body into a create_session node command and returns the Python response shape", () =>
+    withNodeApp({}, async ({ sent, post }) => {
+      const response = await post(createBody({
         folderId: "folder-1",
         agentSessionId: "client-selected-session",
         attachmentPaths: ["/incoming/pending/large.zip"],
-      },
-    });
+      }));
 
-    expect(response.statusCode).toBe(201);
-    expect(response.json()).toEqual({
-      agentSessionId: sent[0]?.agentSessionId,
-      nodeId: "fake-node",
-      prompt: "hello",
-    });
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({
-      type: "create_session",
-      prompt: "hello",
-      profile: "claude-agent-q",
-      folderId: "folder-1",
-      agentSessionId: expect.stringMatching(
-        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-      ),
-      requestId: "route-create_session-1-1700000000000",
-    });
-    expect(sent[0]?.agentSessionId).not.toBe("client-selected-session");
-    expect(sent[0]?.attachment_paths).toEqual(["/incoming/pending/large.zip"]);
-    expect(sent[0]).not.toHaveProperty("attachmentPaths");
-  });
-
-  it("preserves pageAnchor, client recovery id, and non-fatal worker warnings", async () => {
-    const { registry, transports, router, bridge } = createHarness();
-    const connectionId = registerNode(registry);
-    const sent: Array<Record<string, unknown>> = [];
-    transports.attach({
-      nodeId: "fake-node",
-      connectionId,
-      transport: {
-        send: (data) => {
-          const message = JSON.parse(data) as Record<string, unknown>;
-          sent.push(message);
-          registry.receiveNodeMessage(
-            { nodeId: "fake-node", connectionId },
-            {
-              type: "session_created",
-              requestId: message.requestId,
-              agentSessionId: message.agentSessionId,
-              warnings: [{ code: "PAGE_BINDING_PENDING", message: "Binding will retry." }],
-            },
-          );
-        },
-      },
-    });
-    const app = createApp({ config, sessionCommandRoutes: { nodeCredentials: null, router, bridge } });
-    const recoveryId = "8c55c4d8-625b-4b1f-92ec-81dcb52ae453";
-
-    const response = await app.inject({
-      method: "POST",
-      url: "/api/sessions",
-      payload: {
-        agentSessionId: recoveryId,
-        prompt: "hello",
-        profile: "claude-agent-q",
-        pageAnchor: { pageId: "page-a", blockId: "block-a", expectedVersion: 7 },
-      },
-    });
-
-    expect(sent[0]).toMatchObject({
-      agentSessionId: recoveryId,
-      pageAnchor: { pageId: "page-a", blockId: "block-a", expectedVersion: 7 },
-    });
-    expect(response.json()).toMatchObject({
-      agentSessionId: recoveryId,
-      warnings: [{ code: "PAGE_BINDING_PENDING", message: "Binding will retry." }],
-    });
-  });
-
-
-  it("rejects a create_session ack that changes the server-generated session id", async () => {
-    const { registry, transports, router, bridge } = createHarness();
-    const connectionId = registerNode(registry);
-    transports.attach({
-      nodeId: "fake-node",
-      connectionId,
-      transport: {
-        send: (data) => {
-          const message = JSON.parse(data) as Record<string, unknown>;
-          registry.receiveNodeMessage(
-            { nodeId: "fake-node", connectionId },
-            {
-              type: "session_created",
-              requestId: message.requestId,
-              agentSessionId: "different-session-id",
-            },
-          );
-        },
-      },
-    });
-    const app = createApp({
-      config,
-      sessionCommandRoutes: { nodeCredentials: null, router, bridge },
-    });
-
-    const response = await app.inject({
-      method: "POST",
-      url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-agent-q" },
-    });
-
-    expect(response.statusCode).toBe(503);
-    expect(response.json()).toEqual({
-      error: {
-        code: "SESSION_ID_MISMATCH",
-        message: "create_session ack changed the server-generated agentSessionId",
-      },
-    });
-  });
-
-  it("reconciles a create_session timeout when the node session event appears", async () => {
-    const { registry, transports, router, bridge } = createHarness();
-    const connectionId = registerNode(registry);
-    transports.attach({
-      nodeId: "fake-node",
-      connectionId,
-      transport: {
-        send: (data) => {
-          const message = JSON.parse(data) as Record<string, unknown>;
-          setTimeout(() => {
-            registry.receiveNodeMessage(
-              { nodeId: "fake-node", connectionId },
-              {
-                type: "session_created",
-                session: {
-                  agent_session_id: message.agentSessionId,
-                  status: "running",
-                },
-              },
-            );
-          }, 5);
-        },
-      },
-    });
-    const app = createApp({
-      config,
-      sessionCommandRoutes: {
-        router,
-        bridge,
-        nodeCredentials: null,
-        timeoutMs: 1,
-        createSessionReconcileTimeoutMs: 50,
-      },
-    });
-
-    const response = await app.inject({
-      method: "POST",
-      url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-agent-q" },
-    });
-
-    expect(response.statusCode).toBe(201);
-    expect(response.json()).toMatchObject({
-      agentSessionId: expect.stringMatching(
-        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-      ),
-      nodeId: "fake-node",
-      prompt: "hello",
-    });
-  });
-
-  it("maps a rejected effort to 422 while preserving the node code and message", async () => {
-    // Requirement: an unusable effort must be a meaningful input error, not the
-    // generic "node unavailable" 503 every node error used to collapse into.
-    const { registry, transports, router, bridge } = createHarness();
-    const connectionId = registerNode(registry);
-    transports.attach({
-      nodeId: "fake-node",
-      connectionId,
-      transport: {
-        send: (data) => {
-          const message = JSON.parse(data) as Record<string, unknown>;
-          registry.receiveNodeMessage(
-            { nodeId: "fake-node", connectionId },
-            {
-              type: "error",
-              requestId: message.requestId,
-              command_type: "create_session",
-              code: "UNSUPPORTED_REASONING_EFFORT",
-              message: 'Reasoning effort "ultra" is not supported by model preset "claude-sigma".',
-            },
-          );
-        },
-      },
-    });
-    const app = createApp({ config, sessionCommandRoutes: { nodeCredentials: null, router, bridge } });
-
-    const response = await app.inject({
-      method: "POST",
-      url: "/api/sessions",
-      payload: {
-        prompt: "hello",
-        profile: "claude-agent-q",
-        reasoningEffort: "ultra",
-      },
-    });
-
-    expect(response.statusCode).toBe(422);
-    expect(response.json().error.code).toBe("UNSUPPORTED_REASONING_EFFORT");
-    expect(response.json().error.message).toContain("claude-sigma");
-  });
-
-  it("keeps 503 for node failures that are not input errors", async () => {
-    const { registry, transports, router, bridge } = createHarness();
-    const connectionId = registerNode(registry);
-    transports.attach({
-      nodeId: "fake-node",
-      connectionId,
-      transport: {
-        send: (data) => {
-          const message = JSON.parse(data) as Record<string, unknown>;
-          registry.receiveNodeMessage(
-            { nodeId: "fake-node", connectionId },
-            {
-              type: "error",
-              requestId: message.requestId,
-              command_type: "create_session",
-              code: "SOMETHING_INTERNAL",
-              message: "boom",
-            },
-          );
-        },
-      },
-    });
-    const app = createApp({ config, sessionCommandRoutes: { nodeCredentials: null, router, bridge } });
-
-    const response = await app.inject({
-      method: "POST",
-      url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-agent-q" },
-    });
-
-    expect(response.statusCode).toBe(503);
-  });
-
-  it("keeps NODE_COMMAND_TIMEOUT when the node session event is absent", async () => {
-    const { registry, transports, router, bridge } = createHarness();
-    const connectionId = registerNode(registry);
-    let requestId = "";
-    let agentSessionId = "";
-    transports.attach({
-      nodeId: "fake-node",
-      connectionId,
-      transport: {
-        send: (data) => {
-          const message = JSON.parse(data) as { requestId: string; agentSessionId: string };
-          requestId = message.requestId;
-          agentSessionId = message.agentSessionId;
-          // Keep the command pending until its timeout.
-        },
-      },
-    });
-    const app = createApp({
-      config,
-      sessionCommandRoutes: {
-        router,
-        bridge,
-        nodeCredentials: null,
-        timeoutMs: 1,
-        createSessionReconcileTimeoutMs: 0,
-      },
-    });
-
-    const response = await app.inject({
-      method: "POST",
-      url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-agent-q" },
-    });
-
-    expect(response.statusCode).toBe(503);
-    expect(response.json()).toEqual({
-      error: {
-        code: "NODE_COMMAND_TIMEOUT",
-        message: `Command create_session timed out after 1ms (requestId=${requestId})`,
-        requestId,
-        agentSessionId,
-      },
-    });
-  });
-
-  it("answers 201 when a timed-out create's durable row belongs to the target node", async () => {
-    const { registry, transports, router, bridge } = createHarness();
-    const connectionId = registerNode(registry);
-    let agentSessionId = "";
-    transports.attach({
-      nodeId: "fake-node",
-      connectionId,
-      transport: {
-        send: (data) => {
-          agentSessionId = (JSON.parse(data) as { agentSessionId: string }).agentSessionId;
-          // Keep the command pending until its timeout.
-        },
-      },
-    });
-    const findSessionOwnerNodeId = vi.fn(async () => "fake-node");
-    const app = createApp({
-      config,
-      sessionCommandRoutes: {
-        router,
-        bridge,
-        nodeCredentials: null,
-        timeoutMs: 1,
-        createSessionReconcileTimeoutMs: 0,
-        findSessionOwnerNodeId,
-      },
-    });
-
-    const response = await app.inject({
-      method: "POST",
-      url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-agent-q" },
-    });
-
-    expect(response.statusCode).toBe(201);
-    expect(response.json()).toEqual({
-      agentSessionId,
-      nodeId: "fake-node",
-      prompt: "hello",
-    });
-    expect(findSessionOwnerNodeId).toHaveBeenCalledOnce();
-    expect(findSessionOwnerNodeId).toHaveBeenCalledWith(agentSessionId);
-  });
-
-  it("answers 201 when a disconnected create's durable row belongs to the target node", async () => {
-    const { registry, transports, router, bridge } = createHarness();
-    const connectionId = registerNode(registry);
-    let agentSessionId = "";
-    transports.attach({
-      nodeId: "fake-node",
-      connectionId,
-      transport: {
-        send: (data) => {
-          agentSessionId = (JSON.parse(data) as { agentSessionId: string }).agentSessionId;
-          registry.disconnectNode("fake-node", { connectionId, reason: "socket closed" });
-        },
-      },
-    });
-    const findSessionOwnerNodeId = vi.fn(async () => "fake-node");
-    const app = createApp({
-      config,
-      sessionCommandRoutes: {
-        router,
-        bridge,
-        nodeCredentials: null,
-        timeoutMs: 50,
-        createSessionReconcileTimeoutMs: 0,
-        findSessionOwnerNodeId,
-      },
-    });
-
-    const response = await app.inject({
-      method: "POST",
-      url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-agent-q" },
-    });
-
-    expect(response.statusCode).toBe(201);
-    expect(response.json()).toEqual({
-      agentSessionId,
-      nodeId: "fake-node",
-      prompt: "hello",
-    });
-    expect(findSessionOwnerNodeId).toHaveBeenCalledWith(agentSessionId);
-  });
-
-  it("marks a timed-out create as not created when the durable row is absent", async () => {
-    const { registry, transports, router, bridge } = createHarness();
-    const connectionId = registerNode(registry);
-    let requestId = "";
-    let agentSessionId = "";
-    transports.attach({
-      nodeId: "fake-node",
-      connectionId,
-      transport: {
-        send: (data) => {
-          const message = JSON.parse(data) as { requestId: string; agentSessionId: string };
-          requestId = message.requestId;
-          agentSessionId = message.agentSessionId;
-        },
-      },
-    });
-    const findSessionOwnerNodeId = vi.fn(async () => null);
-    const app = createApp({
-      config,
-      sessionCommandRoutes: {
-        router,
-        bridge,
-        nodeCredentials: null,
-        timeoutMs: 1,
-        createSessionReconcileTimeoutMs: 0,
-        findSessionOwnerNodeId,
-      },
-    });
-
-    const response = await app.inject({
-      method: "POST",
-      url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-agent-q" },
-    });
-
-    expect(response.statusCode).toBe(503);
-    expect(response.json()).toEqual({
-      error: {
-        code: "NODE_COMMAND_TIMEOUT",
-        message: `Command create_session timed out after 1ms (requestId=${requestId})`,
-        requestId,
-        agentSessionId,
-        created: false,
-      },
-    });
-    expect(findSessionOwnerNodeId).toHaveBeenCalledWith(agentSessionId);
-  });
-
-  it("marks a disconnected create as not created when the durable row is absent", async () => {
-    const { registry, transports, router, bridge } = createHarness();
-    const connectionId = registerNode(registry);
-    let agentSessionId = "";
-    transports.attach({
-      nodeId: "fake-node",
-      connectionId,
-      transport: {
-        send: (data) => {
-          agentSessionId = (JSON.parse(data) as { agentSessionId: string }).agentSessionId;
-          registry.disconnectNode("fake-node", { connectionId, reason: "socket closed" });
-        },
-      },
-    });
-    const findSessionOwnerNodeId = vi.fn(async () => null);
-    const app = createApp({
-      config,
-      sessionCommandRoutes: {
-        router,
-        bridge,
-        nodeCredentials: null,
-        timeoutMs: 50,
-        createSessionReconcileTimeoutMs: 0,
-        findSessionOwnerNodeId,
-      },
-    });
-
-    const response = await app.inject({
-      method: "POST",
-      url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-agent-q" },
-    });
-
-    expect(response.statusCode).toBe(503);
-    expect(response.json()).toMatchObject({
-      error: {
-        code: "NODE_COMMAND_REJECTED",
-        agentSessionId,
-        created: false,
-      },
-    });
-  });
-
-  it("omits created when the durable outcome lookup itself fails", async () => {
-    const { registry, transports, router, bridge } = createHarness();
-    const connectionId = registerNode(registry);
-    let requestId = "";
-    let agentSessionId = "";
-    transports.attach({
-      nodeId: "fake-node",
-      connectionId,
-      transport: {
-        send: (data) => {
-          const message = JSON.parse(data) as { requestId: string; agentSessionId: string };
-          requestId = message.requestId;
-          agentSessionId = message.agentSessionId;
-        },
-      },
-    });
-    const findSessionOwnerNodeId = vi.fn(async () => {
-      throw new Error("database unavailable");
-    });
-    const app = createApp({
-      config,
-      sessionCommandRoutes: {
-        router,
-        bridge,
-        nodeCredentials: null,
-        timeoutMs: 1,
-        createSessionReconcileTimeoutMs: 0,
-        findSessionOwnerNodeId,
-      },
-    });
-
-    const response = await app.inject({
-      method: "POST",
-      url: "/api/sessions",
-      payload: { prompt: "hello", profile: "claude-agent-q" },
-    });
-
-    expect(response.statusCode).toBe(503);
-    const body = response.json() as { error: Record<string, unknown> };
-    expect(body.error).toMatchObject({
-      code: "NODE_COMMAND_TIMEOUT",
-      requestId,
-      agentSessionId,
-    });
-    expect(body.error).not.toHaveProperty("created");
-  });
-
-  it.each([
-    {
-      label: "canonical request_id",
-      payload: {
-        request_id: upstream.outbound.respond.inputRequestId,
-        requestId: "malicious-command-id",
-        answers: upstream.outbound.respond.answers,
-      },
-      expectedInputRequestId: "input-req-contract",
-    },
-    {
-      label: "legacy requestId",
-      payload: {
-        requestId: "legacy-input-request",
-        answers: upstream.outbound.respond.answers,
-      },
-      expectedInputRequestId: "legacy-input-request",
-    },
-  ])(
-    "maps respond $label to inputRequestId without overriding command correlation",
-    async ({ payload, expectedInputRequestId }) => {
-      const { registry, transports, router, bridge } = createHarness();
-      const connectionId = registerNode(registry);
-      await createExistingSession(registry);
-      const sent: Array<Record<string, unknown>> = [];
-      transports.attach({
+      expect(response.statusCode).toBe(201);
+      expect(response.json()).toEqual({
+        agentSessionId: sent[0]?.agentSessionId,
         nodeId: "fake-node",
-        connectionId,
-        transport: {
-          send: (data) => {
-            const message = JSON.parse(data) as Record<string, unknown>;
-            sent.push(message);
-            registry.receiveNodeMessage(
-              { nodeId: "fake-node", connectionId },
-              {
-                type: "respond_ack",
-                requestId: message.requestId,
-                status: "ok",
-                inputRequestId: message.inputRequestId,
-              },
-            );
-          },
-        },
+        prompt: "hello",
       });
-      const app = createApp({
-        config,
-        sessionCommandRoutes: { nodeCredentials: null, router, bridge },
-      });
-
-      const response = await app.inject({
-        method: "POST",
-        url: "/api/sessions/sess-contract/respond",
-        payload,
-      });
-
-      expect(response.statusCode).toBe(200);
-      expect(response.json()).toMatchObject({
-        status: "ok",
-        inputRequestId: expectedInputRequestId,
-      });
+      expect(sent).toHaveLength(1);
       expect(sent[0]).toMatchObject({
-        type: "respond",
-        agentSessionId: "sess-contract",
-        inputRequestId: expectedInputRequestId,
-        answers: { choice: "yes" },
-        requestId: "route-respond-2-1700000000000",
+        type: "create_session",
+        prompt: "hello",
+        profile: "claude-agent-q",
+        folderId: "folder-1",
+        agentSessionId: expect.stringMatching(uuidV4),
+        requestId: "route-create_session-1-1700000000000",
       });
-      expect(sent[0]?.requestId).not.toBe(sent[0]?.inputRequestId);
-      expect(sent[0]?.requestId).not.toBe(payload.requestId);
+      expect(sent[0]?.agentSessionId).not.toBe("client-selected-session");
+      expect(sent[0]?.attachment_paths).toEqual(["/incoming/pending/large.zip"]);
+      expect(sent[0]).not.toHaveProperty("attachmentPaths");
+    }));
+
+  it("preserves pageAnchor, client recovery id, and non-fatal worker warnings", () => {
+    const recoveryId = "8c55c4d8-625b-4b1f-92ec-81dcb52ae453";
+    return withNodeApp({
+      reply: (message) => ({
+        ...sessionCreated(message),
+        warnings: [{ code: "PAGE_BINDING_PENDING", message: "Binding will retry." }],
+      }),
+    }, async ({ sent, post }) => {
+      const response = await post(createBody({
+        agentSessionId: recoveryId,
+        pageAnchor: { pageId: "page-a", blockId: "block-a", expectedVersion: 7 },
+      }));
+
+      expect(sent[0]).toMatchObject({
+        agentSessionId: recoveryId,
+        pageAnchor: { pageId: "page-a", blockId: "block-a", expectedVersion: 7 },
+      });
+      expect(response.json()).toMatchObject({
+        agentSessionId: recoveryId,
+        warnings: [{ code: "PAGE_BINDING_PENDING", message: "Binding will retry." }],
+      });
+    });
+  });
+
+  it.each(named([
+    {
+      name: "rejects a create_session ack that changes the server-generated session id",
+      reply: (message: Sent): Sent => ({ ...sessionCreated(message), agentSessionId: "different-session-id" }),
+      payload: {},
+      status: 503,
+      check: (response: LightMyRequestResponse) => expect(response.json()).toEqual({
+        error: {
+          code: "SESSION_ID_MISMATCH",
+          message: "create_session ack changed the server-generated agentSessionId",
+        },
+      }),
     },
-  );
+    {
+      // An unusable effort must be a meaningful input error, not the generic "node unavailable" 503.
+      name: "maps a rejected effort to 422 while preserving the node code and message",
+      reply: (message: Sent): Sent => ({
+        type: "error",
+        requestId: message.requestId,
+        command_type: "create_session",
+        code: "UNSUPPORTED_REASONING_EFFORT",
+        message: 'Reasoning effort "ultra" is not supported by model preset "claude-sigma".',
+      }),
+      payload: { reasoningEffort: "ultra" },
+      status: 422,
+      check: (response: LightMyRequestResponse) => {
+        expect(response.json().error.code).toBe("UNSUPPORTED_REASONING_EFFORT");
+        expect(response.json().error.message).toContain("claude-sigma");
+      },
+    },
+    {
+      name: "keeps 503 for node failures that are not input errors",
+      reply: (message: Sent): Sent => ({
+        type: "error",
+        requestId: message.requestId,
+        command_type: "create_session",
+        code: "SOMETHING_INTERNAL",
+        message: "boom",
+      }),
+      payload: {},
+      status: 503,
+      check: () => undefined,
+    },
+  ]))("%s", (_name, { reply, payload, status, check }) =>
+    withNodeApp({ reply }, async ({ post }) => {
+      const response = await post(createBody(payload));
+      expect(response.statusCode).toBe(status);
+      check(response);
+    }));
+
+  it("reconciles a create_session timeout when the node session event appears", () =>
+    withNodeApp({
+      reply: () => null,
+      onSend: (message, { registry, nodeId, connectionId }) => {
+        setTimeout(() => {
+          registry.receiveNodeMessage({ nodeId, connectionId }, {
+            type: "session_created",
+            session: { agent_session_id: message.agentSessionId, status: "running" },
+          });
+        }, 5);
+      },
+      routes: { timeoutMs: 1, createSessionReconcileTimeoutMs: 50 },
+    }, async ({ post }) => {
+      const response = await post(createBody());
+
+      expect(response.statusCode).toBe(201);
+      expect(response.json()).toMatchObject({
+        agentSessionId: expect.stringMatching(uuidV4),
+        nodeId: "fake-node",
+        prompt: "hello",
+      });
+    }));
+
+  describe("unanswered create durability reconciliation", () => {
+    type Ids = { requestId: string; agentSessionId: string };
+    const timedOutError = (ids: Ids, extra: Record<string, unknown> = {}) => ({
+      error: {
+        code: "NODE_COMMAND_TIMEOUT",
+        message: `Command create_session timed out after 1ms (requestId=${ids.requestId})`,
+        requestId: ids.requestId,
+        agentSessionId: ids.agentSessionId,
+        ...extra,
+      },
+    });
+    const createdBody = (ids: Ids) => ({ agentSessionId: ids.agentSessionId, nodeId: "fake-node", prompt: "hello" });
+
+    it.each(named([
+      {
+        name: "keeps NODE_COMMAND_TIMEOUT when the node session event is absent",
+        disconnect: false,
+        owner: undefined,
+        check: (res: LightMyRequestResponse, ids: Ids) => {
+          expect(res.statusCode).toBe(503);
+          expect(res.json()).toEqual(timedOutError(ids));
+        },
+      },
+      {
+        name: "answers 201 when a timed-out create's durable row belongs to the target node",
+        disconnect: false,
+        owner: async () => "fake-node" as string | null,
+        check: (res: LightMyRequestResponse, ids: Ids) => {
+          expect(res.statusCode).toBe(201);
+          expect(res.json()).toEqual(createdBody(ids));
+        },
+      },
+      {
+        name: "answers 201 when a disconnected create's durable row belongs to the target node",
+        disconnect: true,
+        owner: async () => "fake-node" as string | null,
+        check: (res: LightMyRequestResponse, ids: Ids) => {
+          expect(res.statusCode).toBe(201);
+          expect(res.json()).toEqual(createdBody(ids));
+        },
+      },
+      {
+        name: "marks a timed-out create as not created when the durable row is absent",
+        disconnect: false,
+        owner: async () => null as string | null,
+        check: (res: LightMyRequestResponse, ids: Ids) => {
+          expect(res.statusCode).toBe(503);
+          expect(res.json()).toEqual(timedOutError(ids, { created: false }));
+        },
+      },
+      {
+        name: "marks a disconnected create as not created when the durable row is absent",
+        disconnect: true,
+        owner: async () => null as string | null,
+        check: (res: LightMyRequestResponse, ids: Ids) => {
+          expect(res.statusCode).toBe(503);
+          expect(res.json()).toMatchObject({
+            error: { code: "NODE_COMMAND_REJECTED", agentSessionId: ids.agentSessionId, created: false },
+          });
+        },
+      },
+      {
+        name: "omits created when the durable outcome lookup itself fails",
+        disconnect: false,
+        owner: async (): Promise<string | null> => { throw new Error("database unavailable"); },
+        check: (res: LightMyRequestResponse, ids: Ids) => {
+          expect(res.statusCode).toBe(503);
+          const { error } = res.json() as { error: Record<string, unknown> };
+          expect(error).toMatchObject({ code: "NODE_COMMAND_TIMEOUT", ...ids });
+          expect(error).not.toHaveProperty("created");
+        },
+      },
+    ]))("%s", (_name, { disconnect, owner, check }) => {
+      const findSessionOwnerNodeId = owner === undefined ? undefined : vi.fn(owner);
+      return withNodeApp({
+        reply: () => null,
+        onSend: disconnect
+          ? (_message, { registry, nodeId, connectionId }) =>
+            registry.disconnectNode(nodeId, { connectionId, reason: "socket closed" })
+          : undefined,
+        routes: {
+          timeoutMs: disconnect ? 50 : 1,
+          createSessionReconcileTimeoutMs: 0,
+          ...(findSessionOwnerNodeId === undefined ? {} : { findSessionOwnerNodeId }),
+        },
+      }, async ({ sent, post }) => {
+        const response = await post(createBody());
+        const ids = { requestId: sent[0]!.requestId as string, agentSessionId: sent[0]!.agentSessionId as string };
+
+        check(response, ids);
+        if (findSessionOwnerNodeId !== undefined) {
+          expect(findSessionOwnerNodeId).toHaveBeenCalledOnce();
+          expect(findSessionOwnerNodeId).toHaveBeenCalledWith(ids.agentSessionId);
+        }
+      });
+    });
+  });
+
+  describe("respond route", () => {
+    const respondBody = { request_id: "input-req-contract", answers: {} };
+    const withRespondApp = (
+      reply: (message: Sent) => Sent,
+      run: (ctx: NodeCtx) => Promise<void>,
+    ) => withNodeApp({
+      reply,
+      beforeAttach: ({ registry }) => createExistingSession(registry),
+    }, run);
+    const postRespond = ({ app }: NodeCtx, payload: InjectOptions["payload"]) =>
+      app.inject({ method: "POST", url: "/api/sessions/sess-contract/respond", payload });
+
+    it.each([
+      {
+        label: "canonical request_id",
+        payload: {
+          request_id: upstream.outbound.respond.inputRequestId,
+          requestId: "malicious-command-id",
+          answers: upstream.outbound.respond.answers,
+        },
+        expectedInputRequestId: "input-req-contract",
+      },
+      {
+        label: "legacy requestId",
+        payload: { requestId: "legacy-input-request", answers: upstream.outbound.respond.answers },
+        expectedInputRequestId: "legacy-input-request",
+      },
+    ])(
+      "maps respond $label to inputRequestId without overriding command correlation",
+      ({ payload, expectedInputRequestId }) => withRespondApp((message) => ({
+        type: "respond_ack",
+        requestId: message.requestId,
+        status: "ok",
+        inputRequestId: message.inputRequestId,
+      }), async (ctx) => {
+        const response = await postRespond(ctx, payload);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toMatchObject({ status: "ok", inputRequestId: expectedInputRequestId });
+        expect(ctx.sent[0]).toMatchObject({
+          type: "respond",
+          agentSessionId: "sess-contract",
+          inputRequestId: expectedInputRequestId,
+          answers: { choice: "yes" },
+          requestId: "route-respond-2-1700000000000",
+        });
+        expect(ctx.sent[0]?.requestId).not.toBe(ctx.sent[0]?.inputRequestId);
+        expect(ctx.sent[0]?.requestId).not.toBe(payload.requestId);
+      }),
+    );
+
+    it.each([
+      ["SESSION_NOT_FOUND", 404],
+      ["SESSION_NOT_RUNNING", 409],
+      ["REQUEST_NOT_PENDING", 422],
+      ["INPUT_REQUEST_EXPIRED", 422],
+      ["INPUT_REQUEST_ALREADY_RESPONDED", 422],
+      ["INPUT_RESPONSE_NOT_SUPPORTED", 422],
+    ] as const)("maps respond ack error code %s to Python-compatible HTTP status %i", (code, statusCode) =>
+      withRespondApp((message) => ({
+        type: "respond_ack",
+        requestId: message.requestId,
+        status: "error",
+        code,
+        message: `ack ${code}`,
+        inputRequestId: message.inputRequestId,
+      }), async (ctx) => {
+        const response = await postRespond(ctx, respondBody);
+
+        expect(response.statusCode).toBe(statusCode);
+        expect(response.json()).toMatchObject({ error: { code, inputRequestId: "input-req-contract" } });
+      }));
+  });
 
   it("maps route and transport failures to HTTP status codes without pending leaks", async () => {
-    const { registry, transports, router, bridge } = createHarness();
-    const app = createApp({
-      config,
-      sessionCommandRoutes: { nodeCredentials: null, router, bridge },
-    });
+    const { app, registry, transports } = createRoutedApp();
+    const postCreate = () => app.inject({ method: "POST", url: "/api/sessions", payload: { prompt: "hello" } });
 
-    expect(
-      await app.inject({
-        method: "POST",
-        url: "/api/sessions",
-        payload: { prompt: "hello" },
-      }),
-    ).toMatchObject({ statusCode: 503 });
+    expect(await postCreate()).toMatchObject({ statusCode: 503 });
 
     const connectionId = registerNode(registry);
-    expect(
-      await app.inject({
-        method: "POST",
-        url: "/api/sessions",
-        payload: { prompt: "hello" },
-      }),
-    ).toMatchObject({ statusCode: 503 });
-    expect(registry.getConnectedNode("fake-node")).toMatchObject({
-      pendingCommandCount: 0,
-    });
+    expect(await postCreate()).toMatchObject({ statusCode: 503 });
+    expect(registry.getConnectedNode("fake-node")).toMatchObject({ pendingCommandCount: 0 });
 
     transports.attach({
       nodeId: "fake-node",
       connectionId,
       transport: { send: () => { throw new Error("send failed"); } },
     });
-    expect(
-      await app.inject({
-        method: "POST",
-        url: "/api/sessions",
-        payload: { prompt: "hello" },
-      }),
-    ).toMatchObject({ statusCode: 503 });
-    expect(registry.getConnectedNode("fake-node")).toMatchObject({
-      pendingCommandCount: 0,
-    });
+    expect(await postCreate()).toMatchObject({ statusCode: 503 });
+    expect(registry.getConnectedNode("fake-node")).toMatchObject({ pendingCommandCount: 0 });
 
     expect(
       await app.inject({
@@ -1302,104 +854,19 @@ describe("session command HTTP route harness", () => {
     ).toMatchObject({ statusCode: 404 });
   });
 
-  it("maps respond ack error codes to Python-compatible HTTP statuses", async () => {
-    const cases = [
-      ["SESSION_NOT_FOUND", 404],
-      ["SESSION_NOT_RUNNING", 409],
-      ["REQUEST_NOT_PENDING", 422],
-      ["INPUT_REQUEST_EXPIRED", 422],
-      ["INPUT_REQUEST_ALREADY_RESPONDED", 422],
-      ["INPUT_RESPONSE_NOT_SUPPORTED", 422],
-    ] as const;
-
-    for (const [code, statusCode] of cases) {
-      const { registry, transports, router, bridge } = createHarness();
-      const connectionId = registerNode(registry);
-      await createExistingSession(registry);
-      transports.attach({
-        nodeId: "fake-node",
-        connectionId,
-        transport: {
-          send: (data) => {
-            const message = JSON.parse(data) as Record<string, unknown>;
-            registry.receiveNodeMessage(
-              { nodeId: "fake-node", connectionId },
-              {
-                type: "respond_ack",
-                requestId: message.requestId,
-                status: "error",
-                code,
-                message: `ack ${code}`,
-                inputRequestId: message.inputRequestId,
-              },
-            );
-          },
-        },
-      });
-      const app = createApp({
-        config,
-        sessionCommandRoutes: { nodeCredentials: null, router, bridge },
-      });
-
-      const response = await app.inject({
-        method: "POST",
-        url: "/api/sessions/sess-contract/respond",
-        payload: { request_id: "input-req-contract", answers: {} },
-      });
-
-      expect(response.statusCode).toBe(statusCode);
-      expect(response.json()).toMatchObject({
-        error: {
-          code,
-          inputRequestId: "input-req-contract",
-        },
-      });
-    }
-  });
-
   it("returns 400 for invalid route bodies", async () => {
-    const { router, bridge } = createHarness();
-    const app = createApp({
-      config,
-      sessionCommandRoutes: { nodeCredentials: null, router, bridge },
-    });
+    const { app } = createRoutedApp();
+    const respondUrl = "/api/sessions/sess-contract/respond";
 
-    expect(
-      await app.inject({
-        method: "POST",
-        url: "/api/sessions",
-        headers: { "content-type": "application/json" },
-        payload: "{",
-      }),
-    ).toMatchObject({ statusCode: 400 });
-    expect(
-      await app.inject({
-        method: "POST",
-        url: "/api/sessions",
-        payload: ["not", "object"],
-      }),
-    ).toMatchObject({ statusCode: 400 });
-    expect(
-      await app.inject({
-        method: "POST",
-        url: "/api/sessions",
-        payload: {},
-      }),
-    ).toMatchObject({ statusCode: 400 });
-    expect(
-      await app.inject({
-        method: "POST",
-        url: "/api/sessions/sess-contract/respond",
-        payload: { answers: {} },
-      }),
-    ).toMatchObject({ statusCode: 400 });
-    expect(
-      await app.inject({
-        method: "POST",
-        url: "/api/sessions/sess-contract/respond",
-        payload: { request_id: "input-req-contract", answers: [] },
-      }),
-    ).toMatchObject({ statusCode: 400 });
+    for (const request of [
+      { url: "/api/sessions", headers: { "content-type": "application/json" }, payload: "{" },
+      { url: "/api/sessions", payload: ["not", "object"] },
+      { url: "/api/sessions", payload: {} },
+      { url: respondUrl, payload: { answers: {} } },
+      { url: respondUrl, payload: { request_id: "input-req-contract", answers: [] } },
+    ]) {
+      expect(await app.inject({ method: "POST", ...request })).toMatchObject({ statusCode: 400 });
+    }
   });
 
   it("can be registered directly on a Fastify instance for route-boundary tests", async () => {

@@ -113,7 +113,32 @@ const CONFIG: TurnSummaryConfig = {
   ],
 };
 
-const tempDirs: string[] = [];
+const TURN_INPUT = { userText: "요청", assistantText: "응답", previousSummaries: [] };
+
+const repoConfigPath = fileURLToPath(new URL("../config/turn-summary.yaml", import.meta.url));
+const repoConfigSource = () => readFileSync(repoConfigPath, "utf8");
+const MODEL_KEY_LINES = /^model:.*\n|^story_model:.*\n|^instruction_extraction_model:.*\n/gm;
+
+function configFixture(prefix: string, options: {
+  source?: string;
+  local?: string;
+  catalog?: ModelCatalogSource;
+  settings?: ReturnType<typeof summarySettingsReader>;
+} = {}) {
+  const dir = trackTempDir(join(tmpdir(), prefix));
+  const path = join(dir, "turn-summary.yaml");
+  const localPath = join(dir, "turn-summary.local.yaml");
+  writeFileSync(path, options.source ?? repoConfigSource(), "utf8");
+  if (options.local !== undefined) writeFileSync(localPath, options.local, "utf8");
+  const warn = vi.fn();
+  const service = new TurnSummaryConfigService(
+    path,
+    { warn },
+    options.catalog ?? sampleModelCatalogStore(),
+    options.settings ?? summarySettingsReader(),
+  );
+  return { dir, path, localPath, service, warn };
+}
 
 const SPEAKER_LABEL_CASES = [
   [
@@ -150,9 +175,6 @@ const SPEAKER_LABEL_CASES = [
 
 afterEach(() => {
   vi.restoreAllMocks();
-  for (const path of tempDirs.splice(0)) {
-    rmSync(path, { recursive: true, force: true });
-  }
 });
 
 describe("turn summary prompt", () => {
@@ -198,16 +220,11 @@ describe("turn summary prompt", () => {
     };
     const codex = { summarize: vi.fn().mockResolvedValue(result) };
     const router = new TurnSummaryProviderRouter({ codex });
-    const input = {
-      userText: "요청",
-      assistantText: "응답",
-      previousSummaries: [],
-    };
     const options = { outputSchema: { type: "object" } };
 
-    await router.summarize(input, CONFIG, options);
+    await router.summarize(TURN_INPUT, CONFIG, options);
 
-    expect(codex.summarize).toHaveBeenCalledWith(input, CONFIG, options);
+    expect(codex.summarize).toHaveBeenCalledWith(TURN_INPUT, CONFIG, options);
   });
 
   it("leaves optional output options out of the OpenAI provider path", async () => {
@@ -222,17 +239,12 @@ describe("turn summary prompt", () => {
       codex: { summarize: vi.fn() },
       openaiApi,
     });
-    const input = {
-      userText: "요청",
-      assistantText: "응답",
-      previousSummaries: [],
-    };
     const config = { ...CONFIG, provider: "openai-api" as const };
     const options = { outputSchema: { type: "object" } };
 
-    await router.summarize(input, config, options);
+    await router.summarize(TURN_INPUT, config, options);
 
-    expect(openaiApi.summarize).toHaveBeenCalledWith(input, config);
+    expect(openaiApi.summarize).toHaveBeenCalledWith(TURN_INPUT, config);
   });
 
   it.each(SPEAKER_LABEL_CASES)(
@@ -268,44 +280,35 @@ describe("turn summary prompt", () => {
 
 describe("TurnSummaryConfigService", () => {
   it("loads a legacy openai-api overlay", () => {
-    const dir = trackTempDir(join(tmpdir(), "turn-summary-api-legacy-"));
-    const path = join(dir, "turn-summary.yaml");
-    const source = readFileSync(fileURLToPath(new URL("../config/turn-summary.yaml", import.meta.url)), "utf8");
-    writeFileSync(path, source, "utf8");
-    writeFileSync(join(dir, "turn-summary.local.yaml"), "provider: openai-api\nmodel: summary-model\n", "utf8");
-    const service = new TurnSummaryConfigService(path, { warn: vi.fn() }, sampleModelCatalogStore(), summarySettingsReader());
+    const { service } = configFixture("turn-summary-api-legacy-", {
+      local: "provider: openai-api\nmodel: summary-model\n",
+    });
 
     expect(service.read()).toMatchObject({ provider: "openai-api", model: "summary-model" });
   });
 
   it("still accepts the story and extraction model keys of an openai-api overlay", () => {
-    const dir = trackTempDir(join(tmpdir(), "turn-summary-api-overlay-"));
-    const path = join(dir, "turn-summary.yaml");
-    const source = readFileSync(fileURLToPath(new URL("../config/turn-summary.yaml", import.meta.url)), "utf8");
-    writeFileSync(path, source, "utf8");
-    writeFileSync(join(dir, "turn-summary.local.yaml"),
-      "provider: openai-api\nmodel: one\nstory_model: two\ninstruction_extraction_model: three\n", "utf8");
-    const service = new TurnSummaryConfigService(path, { warn: vi.fn() }, sampleModelCatalogStore(), summarySettingsReader());
+    const { service } = configFixture("turn-summary-api-overlay-", {
+      local: "provider: openai-api\nmodel: one\nstory_model: two\ninstruction_extraction_model: three\n",
+    });
+
     expect(service.read()).toMatchObject({ provider: "openai-api", model: "one" });
   });
+
   it("resolves the catalog task default and lets the local model override win", () => {
-    const dir = trackTempDir(join(tmpdir(), "turn-summary-catalog-"));
-    const path = join(dir, "turn-summary.yaml");
-    const source = readFileSync(fileURLToPath(new URL("../config/turn-summary.yaml", import.meta.url)), "utf8")
-      .replace(/^model:.*\n|^story_model:.*\n|^instruction_extraction_model:.*\n/gm, "");
-    writeFileSync(path, source, "utf8");
-    const service = new TurnSummaryConfigService(path, { warn: vi.fn() }, sampleModelCatalogStore(), summarySettingsReader());
+    const { service, localPath } = configFixture("turn-summary-catalog-", {
+      source: repoConfigSource().replace(MODEL_KEY_LINES, ""),
+    });
+
     expect(service.read()).toMatchObject({ model: "gpt-model-r" });
-    writeFileSync(join(dir, "turn-summary.local.yaml"), "model: one\nstory_model: two\ninstruction_extraction_model: three\n", "utf8");
+    writeFileSync(localPath, "model: one\nstory_model: two\ninstruction_extraction_model: three\n", "utf8");
     expect(service.read()).toMatchObject({ model: "one" });
   });
 
   it("resolves the stored model order of each purpose into stages", () => {
-    const dir = trackTempDir(join(tmpdir(), "turn-summary-stages-"));
-    const path = join(dir, "turn-summary.yaml");
-    writeFileSync(path, readFileSync(fileURLToPath(new URL("../config/turn-summary.yaml", import.meta.url)), "utf8"), "utf8");
     const settings = summarySettingsReader(OPERATING_SUMMARY_SETTINGS);
-    const service = new TurnSummaryConfigService(path, { warn: vi.fn() }, sampleModelCatalogStore(), settings);
+    const { service } = configFixture("turn-summary-stages-", { settings });
+
     expect(service.read()).toMatchObject({
       turnEnabled: true,
       sessionEnabled: true,
@@ -332,24 +335,21 @@ describe("TurnSummaryConfigService", () => {
   });
 
   it("ignores the file's enabled and preferred presets once settings are the source", () => {
-    const dir = trackTempDir(join(tmpdir(), "turn-summary-file-keys-"));
-    const path = join(dir, "turn-summary.yaml");
-    writeFileSync(path, readFileSync(fileURLToPath(new URL("../config/turn-summary.yaml", import.meta.url)), "utf8"), "utf8");
-    writeFileSync(join(dir, "turn-summary.local.yaml"), "enabled: true\npreferred_model_presets: [gemini-4-november]\n", "utf8");
-    const service = new TurnSummaryConfigService(path, { warn: vi.fn() }, sampleModelCatalogStore(), summarySettingsReader());
+    const { service } = configFixture("turn-summary-file-keys-", {
+      local: "enabled: true\npreferred_model_presets: [gemini-4-november]\n",
+    });
+
     expect(service.read()).toMatchObject({ turnEnabled: false, sessionEnabled: false, turnStages: [], sessionStages: [] });
   });
 
   it("skips a stored preset the catalogue cannot serve and warns once", () => {
-    const dir = trackTempDir(join(tmpdir(), "turn-summary-stale-preset-"));
-    const path = join(dir, "turn-summary.yaml");
-    writeFileSync(path, readFileSync(fileURLToPath(new URL("../config/turn-summary.yaml", import.meta.url)), "utf8"), "utf8");
-    const warn = vi.fn();
-    const settings = summarySettingsReader({
-      turn: { enabled: true, model_presets: ["removed-preset", "kimi-victor", "codex-5.6-oscar"] },
-      session: { enabled: false, model_presets: [] },
+    const { service, warn } = configFixture("turn-summary-stale-preset-", {
+      settings: summarySettingsReader({
+        turn: { enabled: true, model_presets: ["removed-preset", "kimi-victor", "codex-5.6-oscar"] },
+        session: { enabled: false, model_presets: [] },
+      }),
     });
-    const service = new TurnSummaryConfigService(path, { warn }, sampleModelCatalogStore(), settings);
+
     expect(service.read().turnStages).toEqual([{ backend: "codex", model: "gpt-model-o" }]);
     service.read();
     expect(warn).toHaveBeenCalledTimes(2);
@@ -357,10 +357,7 @@ describe("TurnSummaryConfigService", () => {
 
   describe("first-run seed", () => {
     function seedFor(local: string | undefined, catalog: ModelCatalogSource = sampleModelCatalogStore()) {
-      const dir = trackTempDir(join(tmpdir(), "turn-summary-seed-"));
-      const path = join(dir, "turn-summary.yaml");
-      writeFileSync(path, readFileSync(fileURLToPath(new URL("../config/turn-summary.yaml", import.meta.url)), "utf8"), "utf8");
-      if (local !== undefined) writeFileSync(join(dir, "turn-summary.local.yaml"), local, "utf8");
+      const { path } = configFixture("turn-summary-seed-", { local });
       return readSummarySettingsSeed(path, catalog);
     }
 
@@ -402,36 +399,30 @@ describe("TurnSummaryConfigService", () => {
   });
 
   it("resolves changed task defaults from the supplied catalog", () => {
-    const dir = trackTempDir(join(tmpdir(), "turn-summary-changed-catalog-"));
-    const path = join(dir, "turn-summary.yaml");
-    const source = readFileSync(fileURLToPath(new URL("../config/turn-summary.yaml", import.meta.url)), "utf8");
-    writeFileSync(path, source, "utf8");
     const catalog = sampleModelCatalogStore().snapshot();
-    const service = new TurnSummaryConfigService(path, { warn: vi.fn() }, {
-      snapshot: () => ({ ...catalog, task_defaults: {
-        turn_summary: { model_preset: "codex-6.2-quebec" },
-        turn_story: { model_preset: "codex-6.1-romeo" },
-        instruction_extraction: { model_preset: "codex-5.6-oscar" },
-      } }),
-    }, summarySettingsReader());
+    const { service } = configFixture("turn-summary-changed-catalog-", {
+      catalog: {
+        snapshot: () => ({ ...catalog, task_defaults: {
+          turn_summary: { model_preset: "codex-6.2-quebec" },
+          turn_story: { model_preset: "codex-6.1-romeo" },
+          instruction_extraction: { model_preset: "codex-5.6-oscar" },
+        } }),
+      },
+    });
+
     expect(service.read()).toMatchObject({ model: "gpt-model-q2" });
   });
 
   it("rejects a task preset whose backend differs from the configured provider", () => {
-    const dir = trackTempDir(join(tmpdir(), "turn-summary-provider-"));
-    const path = join(dir, "turn-summary.yaml");
-    const source = readFileSync(fileURLToPath(new URL("../config/turn-summary.yaml", import.meta.url)), "utf8")
-      .replace(/^model:.*\n|^story_model:.*\n|^instruction_extraction_model:.*\n/gm, "")
-      .replace("provider: codex", "provider: openai-api");
-    writeFileSync(path, source, "utf8");
-    const service = new TurnSummaryConfigService(path, { warn: vi.fn() }, sampleModelCatalogStore(), summarySettingsReader());
+    const { service } = configFixture("turn-summary-provider-", {
+      source: repoConfigSource().replace(MODEL_KEY_LINES, "").replace("provider: codex", "provider: openai-api"),
+    });
+
     expect(() => service.read()).toThrow(/backend.*provider/i);
   });
+
   it("uses the disabled repository default when no local overlay exists", () => {
-    const path = fileURLToPath(
-      new URL("../config/turn-summary.yaml", import.meta.url),
-    );
-    const service = new TurnSummaryConfigService(path, {
+    const service = new TurnSummaryConfigService(repoConfigPath, {
       warn: vi.fn(),
     }, sampleModelCatalogStore(), summarySettingsReader());
 
@@ -457,66 +448,34 @@ describe("TurnSummaryConfigService", () => {
       catchUpWindowHours: 72,
       catchUpMaxJobsPerRound: 100,
     });
-    const turnInstruction = service.read().instruction;
-    expect(turnInstruction).toContain("발화자 라벨에 따라 주어를 정확히 구분");
-    expect(turnInstruction).toContain(
+    const { instruction, storyInstruction } = service.read();
+    for (const phrase of [
+      "발화자 라벨에 따라 주어를 정확히 구분",
       "위임 에이전트 보고나 시스템 알림을 사용자의 요청·발언으로 서술하지 말라",
-    );
-    expect(turnInstruction).toContain(
       "\"에이전트\"는 [에이전트 최종 응답]을 작성한 이 세션의 어시스턴트 자신",
-    );
-    expect(turnInstruction).toContain(
       "위임 세션 완료 보고는 해당 위임 세션이 보고한 내용",
-    );
-    expect(turnInstruction).toContain(
       "사용자와 이 세션의 에이전트와 위임 세션을 서로 뒤바꾸지 말라",
-    );
-    expect(turnInstruction).toContain(
       "첫 문장은 무엇이 달라졌는지 결과부터",
-    );
-    expect(turnInstruction).toContain(
       "완료·진행 중·착수·상태 불명 중 하나",
-    );
-    expect(turnInstruction).toContain(
       "판단 근거가 없으면 반드시 상태 불명",
-    );
-    expect(turnInstruction).toContain(
       "PR 번호·P0/P1·내부 계약",
-    );
-    const storyInstruction = service.read().storyInstruction;
-    expect(storyInstruction).toContain("[T12]");
-    expect(storyInstruction).toContain("[T12-T15]");
-    expect(storyInstruction).toContain(
+    ]) expect(instruction).toContain(phrase);
+    for (const phrase of [
+      "[T12]",
+      "[T12-T15]",
       "모델 선정·정책·보안 관련 결정은 연령과 무관하게 보존",
-    );
-    expect(storyInstruction).toContain(
       "결정이 번복된 경우 번복 이력을 시간 순서대로 남긴다",
-    );
-    expect(storyInstruction).toContain(
       "narrative와 highlight의 서두에는 무엇이 달라졌는지 결과와 현재 상태를 먼저",
-    );
-    expect(storyInstruction).toContain(
       "절차와 경과는 그 뒤에",
-    );
-    expect(storyInstruction).toContain(
       "PR 번호·P0/P1·내부 계약",
-    );
+    ]) expect(storyInstruction).toContain(phrase);
   });
 
   it("shallow merges a partial local overlay over the repository config", () => {
-    const dir = trackTempDir(join(tmpdir(), "turn-summary-config-"));
-    tempDirs.push(dir);
-    const path = join(dir, "turn-summary.yaml");
-    const service = new TurnSummaryConfigService(path, {
-      warn: vi.fn(),
-    }, sampleModelCatalogStore(), summarySettingsReader());
-
-    writeFileSync(path, yamlConfig("gpt-model-r", false), "utf8");
-    writeFileSync(
-      join(dir, "turn-summary.local.yaml"),
-      "enabled: true\nmodel: gpt-5.4-mini\nstory_fold_threshold: 12\nstory_timeout_ms: 45000\nfallback_timeout_ms: 60000\nstory_fold_failure_cooldown_ms: 60000\n",
-      "utf8",
-    );
+    const { service } = configFixture("turn-summary-config-", {
+      source: yamlConfig("gpt-model-r", false),
+      local: "enabled: true\nmodel: gpt-5.4-mini\nstory_fold_threshold: 12\nstory_timeout_ms: 45000\nfallback_timeout_ms: 60000\nstory_fold_failure_cooldown_ms: 60000\n",
+    });
 
     expect(service.read()).toMatchObject({
       provider: "codex",
@@ -530,54 +489,30 @@ describe("TurnSummaryConfigService", () => {
   });
 
   it("accepts a local story model override without changing the turn summary model", () => {
-    const dir = trackTempDir(join(tmpdir(), "turn-summary-config-"));
-    tempDirs.push(dir);
-    const path = join(dir, "turn-summary.yaml");
-    const service = new TurnSummaryConfigService(path, {
-      warn: vi.fn(),
-    }, sampleModelCatalogStore(), summarySettingsReader());
-
-    writeFileSync(path, yamlConfig("gpt-model-o", false), "utf8");
-    writeFileSync(
-      join(dir, "turn-summary.local.yaml"),
-      "story_model: gpt-model-r\n",
-      "utf8",
-    );
-
-    expect(service.read()).toMatchObject({
-      model: "gpt-model-o",
+    const { service } = configFixture("turn-summary-config-", {
+      source: yamlConfig("gpt-model-o", false),
+      local: "story_model: gpt-model-r\n",
     });
+
+    expect(service.read()).toMatchObject({ model: "gpt-model-o" });
   });
 
   it("keeps the last good merged config after an invalid local overlay", () => {
-    const dir = trackTempDir(join(tmpdir(), "turn-summary-config-"));
-    tempDirs.push(dir);
-    const path = join(dir, "turn-summary.yaml");
-    const localPath = join(dir, "turn-summary.local.yaml");
-    const warnings: unknown[] = [];
-    const service = new TurnSummaryConfigService(path, {
-      warn: (...args) => warnings.push(args),
-    }, sampleModelCatalogStore(), summarySettingsReader());
-
-    writeFileSync(path, yamlConfig("gpt-model-r", false), "utf8");
-    writeFileSync(localPath, "model: gpt-5.4-mini\n", "utf8");
+    const { service, localPath, warn } = configFixture("turn-summary-config-", {
+      source: yamlConfig("gpt-model-r", false),
+      local: "model: gpt-5.4-mini\n",
+    });
     expect(service.read().model).toBe("gpt-5.4-mini");
 
     writeFileSync(localPath, "unexpected_key: true\n", "utf8");
     expect(service.read().model).toBe("gpt-5.4-mini");
-    expect(warnings).toHaveLength(1);
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it("hot reloads valid config and keeps the last good value after an invalid update", () => {
-    const dir = trackTempDir(join(tmpdir(), "turn-summary-config-"));
-    tempDirs.push(dir);
-    const path = join(dir, "turn-summary.yaml");
-    const warnings: unknown[] = [];
-    const service = new TurnSummaryConfigService(path, {
-      warn: (...args) => warnings.push(args),
-    }, sampleModelCatalogStore(), summarySettingsReader());
-
-    writeFileSync(path, yamlConfig("gpt-model-r", false), "utf8");
+    const { service, path, warn } = configFixture("turn-summary-config-", {
+      source: yamlConfig("gpt-model-r", false),
+    });
     expect(service.read().model).toBe("gpt-model-r");
 
     writeFileSync(path, yamlConfig("gpt-model-r", true), "utf8");
@@ -588,12 +523,12 @@ describe("TurnSummaryConfigService", () => {
 
     writeFileSync(path, "provider: invalid", "utf8");
     expect(service.read().model).toBe("gpt-5.4-mini");
-    expect(warnings).toHaveLength(1);
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("turn summary model chain", () => {
-  const input = { userText: "요청", assistantText: "응답", previousSummaries: [] };
+  const input = TURN_INPUT;
   const chainConfig: TurnSummaryConfig = {
     ...CONFIG,
     model: "gpt-model-o",
@@ -655,8 +590,7 @@ describe("turn summary model chain", () => {
       turn: { enabled: true, model_presets: ["claude-nova"] },
       session: { enabled: false, model_presets: [] },
     });
-    const path = fileURLToPath(new URL("../config/turn-summary.yaml", import.meta.url));
-    const service = new TurnSummaryConfigService(path, { warn: vi.fn() }, sampleModelCatalogStore(), settings);
+    const service = new TurnSummaryConfigService(repoConfigPath, { warn: vi.fn() }, sampleModelCatalogStore(), settings);
     const { chain, claude } = build();
     await chain.summarize(input, service.read());
     expect(claude.generate.mock.calls[0]![0]).not.toHaveProperty("reasoningEffort");
@@ -848,32 +782,66 @@ describe("turn summary child process env", () => {
 });
 
 describe("Codex turn summary provider", () => {
-  it("resolves the process-manager-safe HOME install when PATH is narrow", () => {
-    const home = trackTempDir(join(tmpdir(), "turn-summary-codex-home-"));
-    tempDirs.push(home);
+  function installHomeCodex(prefix: string): { home: string; codexPath: string } {
+    const home = trackTempDir(join(tmpdir(), prefix));
     const bin = join(home, ".local", "bin");
     mkdirSync(bin, { recursive: true });
     const codexPath = join(bin, "codex");
     writeFileSync(codexPath, "#!/bin/sh\n", "utf8");
     chmodSync(codexPath, 0o755);
+    return { home, codexPath };
+  }
+
+  const agentMessage = (text: string) => ({
+    stdout: JSON.stringify({ type: "item.completed", item: { type: "agent_message", text } }),
+    stderr: "",
+  });
+
+  function summarizerWith(execute: ReturnType<typeof vi.fn>, extra: { nowMs?: () => number } = {}) {
+    return new CodexExecTurnSummarizer({
+      codexPath: "codex",
+      processPort: { execute },
+      processEnv: { HOME: "/oauth-home" },
+      ...extra,
+    });
+  }
+
+  function schemaCapturingExecute(text: string) {
+    const captured: { schema?: unknown } = {};
+    const execute = vi.fn(async (invocation: { args: string[] }) => {
+      const flagIndex = invocation.args.indexOf("--output-schema");
+      if (flagIndex >= 0) captured.schema = JSON.parse(readFileSync(invocation.args[flagIndex + 1]!, "utf8"));
+      return agentMessage(text);
+    });
+    return { execute, captured };
+  }
+
+  function gatedExecute(text: string) {
+    const gate = { active: 0, maxActive: 0, releases: [] as Array<() => void> };
+    const execute = vi.fn(() => new Promise<{ stdout: string; stderr: string }>((resolve) => {
+      gate.active += 1;
+      gate.maxActive = Math.max(gate.maxActive, gate.active);
+      gate.releases.push(() => {
+        gate.active -= 1;
+        resolve(agentMessage(text));
+      });
+    }));
+    return { execute, gate };
+  }
+
+  it("resolves the process-manager-safe HOME install when PATH is narrow", () => {
+    const { home, codexPath } = installHomeCodex("turn-summary-codex-home-");
 
     expect(resolveCodexCliPath(null, {
       HOME: home,
       PATH: join(home, "process-manager-bin"),
-    })).toEqual({
-      path: codexPath,
-      source: "HOME_LOCAL_BIN",
-    });
+    })).toEqual({ path: codexPath, source: "HOME_LOCAL_BIN" });
   });
 
   it("uses the configured Codex CLI path before PATH discovery", () => {
     addVirtualFile("/configured/codex");
-    expect(resolveCodexCliPath("/configured/codex", {
-      PATH: "/usr/bin",
-    })).toEqual({
-      path: "/configured/codex",
-      source: "CODEX_CLI_PATH",
-    });
+    expect(resolveCodexCliPath("/configured/codex", { PATH: "/usr/bin" }))
+      .toEqual({ path: "/configured/codex", source: "CODEX_CLI_PATH" });
   });
 
   it("finds the Homebrew prefixes on Darwin when HOME candidates are absent", () => {
@@ -896,21 +864,11 @@ describe("Codex turn summary provider", () => {
   });
 
   it("keeps the HOME install ahead of the Homebrew prefixes on Darwin", () => {
-    const home = trackTempDir(join(tmpdir(), "turn-summary-codex-darwin-home-"));
-    const bin = join(home, ".local", "bin");
-    mkdirSync(bin, { recursive: true });
-    const codexPath = join(bin, "codex");
-    writeFileSync(codexPath, "#!/bin/sh\n", "utf8");
-    chmodSync(codexPath, 0o755);
+    const { home, codexPath } = installHomeCodex("turn-summary-codex-darwin-home-");
     addVirtualFile("/opt/homebrew/bin/codex");
 
-    expect(resolveCodexCliPath(null, {
-      HOME: home,
-      PATH: "",
-    }, "darwin")).toEqual({
-      path: codexPath,
-      source: "HOME_LOCAL_BIN",
-    });
+    expect(resolveCodexCliPath(null, { HOME: home, PATH: "" }, "darwin"))
+      .toEqual({ path: codexPath, source: "HOME_LOCAL_BIN" });
   });
 
   it("always builds an ephemeral JSON OAuth invocation", () => {
@@ -928,21 +886,10 @@ describe("Codex turn summary provider", () => {
 
     expect(invocation.command).toBe("codex");
     expect(invocation.args).toEqual([
-      "exec",
-      "--ephemeral",
-      "--json",
-      "--ignore-rules",
-      "--ignore-user-config",
-      "--sandbox",
-      "read-only",
-      "--skip-git-repo-check",
-      "--model",
-      "gpt-5.4-mini",
-      "--cd",
-      "/tmp/summary",
-      "--config",
-      'model_reasoning_effort="high"',
-      "-",
+      "exec", "--ephemeral", "--json", "--ignore-rules", "--ignore-user-config",
+      "--sandbox", "read-only", "--skip-git-repo-check",
+      "--model", "gpt-5.4-mini", "--cd", "/tmp/summary",
+      "--config", 'model_reasoning_effort="high"', "-",
     ]);
     expect(invocation.env.HOME).toBe("/oauth-home");
     expect(invocation.env.OPENAI_API_KEY).toBeUndefined();
@@ -964,19 +911,11 @@ describe("Codex turn summary provider", () => {
   });
 
   it("parses the last assistant item and only available usage fields", () => {
+    const line = (value: unknown) => JSON.stringify(value);
     expect(parseCodexJsonl([
-      JSON.stringify({
-        type: "item.completed",
-        item: { type: "agent_message", text: "첫 답" },
-      }),
-      JSON.stringify({
-        type: "turn.completed",
-        usage: { input_tokens: 12, output_tokens: 3 },
-      }),
-      JSON.stringify({
-        type: "item.completed",
-        item: { type: "agent_message", text: "최종 요약" },
-      }),
+      line({ type: "item.completed", item: { type: "agent_message", text: "첫 답" } }),
+      line({ type: "turn.completed", usage: { input_tokens: 12, output_tokens: 3 } }),
+      line({ type: "item.completed", item: { type: "agent_message", text: "최종 요약" } }),
     ].join("\n"))).toEqual({
       content: "최종 요약",
       usage: { input_tokens: 12, output_tokens: 3 },
@@ -986,17 +925,8 @@ describe("Codex turn summary provider", () => {
   it("retries once without reusing a session workspace", async () => {
     const execute = vi.fn()
       .mockRejectedValueOnce(new Error("first"))
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          type: "item.completed",
-          item: { type: "agent_message", text: "성공" },
-        }),
-        stderr: "",
-      });
-    const summarizer = new CodexExecTurnSummarizer({
-      codexPath: "codex",
-      processPort: { execute },
-      processEnv: { HOME: "/oauth-home" },
+      .mockResolvedValueOnce(agentMessage("성공"));
+    const summarizer = summarizerWith(execute, {
       nowMs: vi.fn()
         .mockReturnValueOnce(100)
         .mockReturnValueOnce(110)
@@ -1006,11 +936,7 @@ describe("Codex turn summary provider", () => {
         .mockReturnValueOnce(170),
     });
 
-    await expect(summarizer.summarize({
-      userText: "요청",
-      assistantText: "응답",
-      previousSummaries: [],
-    }, CONFIG)).resolves.toMatchObject({
+    await expect(summarizer.summarize(TURN_INPUT, CONFIG)).resolves.toMatchObject({
       content: "성공",
       attempts: 2,
       latencyMs: 70,
@@ -1023,169 +949,61 @@ describe("Codex turn summary provider", () => {
   });
 
   it("passes a structured output schema to the same ephemeral Codex execution path", async () => {
-    let schema: unknown;
-    const execute = vi.fn(async (invocation) => {
-      const flagIndex = invocation.args.indexOf("--output-schema");
-      if (flagIndex >= 0) {
-        const schemaPath = invocation.args[flagIndex + 1];
-        schema = JSON.parse(readFileSync(schemaPath, "utf8"));
-      }
-      return {
-        stdout: JSON.stringify({
-          type: "item.completed",
-          item: {
-            type: "agent_message",
-            text: "{\"narrative\":\"[T1] 시작했다.\",\"highlight\":\"핵심\"}",
-          },
-        }),
-        stderr: "",
-      };
-    });
-    const summarizer = new CodexExecTurnSummarizer({
-      codexPath: "codex",
-      processPort: { execute },
-      processEnv: { HOME: "/oauth-home" },
-    });
+    const { execute, captured } = schemaCapturingExecute(
+      "{\"narrative\":\"[T1] 시작했다.\",\"highlight\":\"핵심\"}",
+    );
 
-    await summarizer.generate("스토리", CONFIG, {
+    await summarizerWith(execute).generate("스토리", CONFIG, {
       maxAttempts: 1,
-      outputSchema: {
-        type: "object",
-        required: ["narrative", "highlight"],
-      },
+      outputSchema: { type: "object", required: ["narrative", "highlight"] },
     });
 
-    expect(schema).toEqual({
-      type: "object",
-      required: ["narrative", "highlight"],
-    });
+    expect(captured.schema).toEqual({ type: "object", required: ["narrative", "highlight"] });
     expect(execute.mock.calls[0]?.[0].args).toContain("--ephemeral");
   });
 
   it("forwards a turn summary's optional output schema through the Codex provider", async () => {
-    let schema: unknown;
-    const execute = vi.fn(async (invocation) => {
-      const flagIndex = invocation.args.indexOf("--output-schema");
-      if (flagIndex >= 0) {
-        const schemaPath = invocation.args[flagIndex + 1];
-        schema = JSON.parse(readFileSync(schemaPath, "utf8"));
-      }
-      return {
-        stdout: JSON.stringify({
-          type: "item.completed",
-          item: {
-            type: "agent_message",
-            text: JSON.stringify({ summary: "요약" }),
-          },
-        }),
-        stderr: "",
-      };
-    });
-    const summarizer = new CodexExecTurnSummarizer({
-      codexPath: "codex",
-      processPort: { execute },
-      processEnv: { HOME: "/oauth-home" },
-    });
+    const { execute, captured } = schemaCapturingExecute(JSON.stringify({ summary: "요약" }));
     const outputSchema = {
       type: "object",
       additionalProperties: false,
       required: ["summary", "standing_instructions"],
     };
 
-    await summarizer.summarize({
-      userText: "요청",
-      assistantText: "응답",
-      previousSummaries: [],
-    }, CONFIG, { outputSchema });
+    await summarizerWith(execute).summarize(TURN_INPUT, CONFIG, { outputSchema });
 
-    expect(schema).toEqual(outputSchema);
+    expect(captured.schema).toEqual(outputSchema);
     expect(execute.mock.calls[0]?.[0].args).toContain("--output-schema");
   });
 
   it("shares one spawn limiter between turn summaries and story folds", async () => {
     const oneAtATime = { ...CONFIG, codexConcurrencyLimit: 1 };
-    const releases: Array<() => void> = [];
-    let active = 0;
-    let maxActive = 0;
-    const execute = vi.fn(async () =>
-      await new Promise<{ stdout: string; stderr: string }>((resolve) => {
-        active += 1;
-        maxActive = Math.max(maxActive, active);
-        releases.push(() => {
-          active -= 1;
-          resolve({
-            stdout: JSON.stringify({
-              type: "item.completed",
-              item: { type: "agent_message", text: "완료" },
-            }),
-            stderr: "",
-          });
-        });
-      })
-    );
-    const summarizer = new CodexExecTurnSummarizer({
-      codexPath: "codex",
-      processPort: { execute },
-      processEnv: { HOME: "/oauth-home" },
-    });
+    const { execute, gate } = gatedExecute("완료");
+    const summarizer = summarizerWith(execute);
 
-    const turn = summarizer.summarize({
-      userText: "요청",
-      assistantText: "응답",
-      previousSummaries: [],
-    }, oneAtATime);
-    const story = summarizer.generate("스토리", oneAtATime, {
-      maxAttempts: 1,
-    });
+    const turn = summarizer.summarize(TURN_INPUT, oneAtATime);
+    const story = summarizer.generate("스토리", oneAtATime, { maxAttempts: 1 });
 
     await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
-    releases.shift()?.();
+    gate.releases.shift()?.();
     await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(2));
-    expect(maxActive).toBe(1);
-    releases.shift()?.();
+    expect(gate.maxActive).toBe(1);
+    gate.releases.shift()?.();
     await Promise.all([turn, story]);
   });
 
   it("queues bursts above the configured global spawn limit", async () => {
-    let active = 0;
-    let maxActive = 0;
-    const releases: Array<() => void> = [];
-    const execute = vi.fn(async () =>
-      await new Promise<{ stdout: string; stderr: string }>((resolve) => {
-        active += 1;
-        maxActive = Math.max(maxActive, active);
-        releases.push(() => {
-          active -= 1;
-          resolve({
-            stdout: JSON.stringify({
-              type: "item.completed",
-              item: { type: "agent_message", text: "요약" },
-            }),
-            stderr: "",
-          });
-        });
-      })
-    );
-    const summarizer = new CodexExecTurnSummarizer({
-      codexPath: "codex",
-      processPort: { execute },
-      processEnv: { HOME: "/oauth-home" },
-    });
+    const { execute, gate } = gatedExecute("요약");
+    const summarizer = summarizerWith(execute);
 
-    const calls = Array.from({ length: 3 }, () =>
-      summarizer.summarize({
-        userText: "요청",
-        assistantText: "응답",
-        previousSummaries: [],
-      }, CONFIG)
-    );
+    const calls = Array.from({ length: 3 }, () => summarizer.summarize(TURN_INPUT, CONFIG));
 
     await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(2));
-    expect(active).toBe(2);
-    releases.shift()?.();
+    expect(gate.active).toBe(2);
+    gate.releases.shift()?.();
     await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(3));
-    expect(maxActive).toBe(2);
-    releases.splice(0).forEach((release) => release());
+    expect(gate.maxActive).toBe(2);
+    gate.releases.splice(0).forEach((release) => release());
 
     const results = await Promise.all(calls);
     expect(
@@ -1223,11 +1041,7 @@ describe("OpenAI API turn summary provider", () => {
       provider: "openai-api" as const,
       model: "gpt-5.4-mini-test",
     };
-    await expect(summarizer.summarize({
-      userText: "요청",
-      assistantText: "응답",
-      previousSummaries: [],
-    }, apiConfig)).resolves.toEqual({
+    await expect(summarizer.summarize(TURN_INPUT, apiConfig)).resolves.toEqual({
       content: "API 요약",
       model: "gpt-5.4-mini-test",
       latencyMs: 30,
