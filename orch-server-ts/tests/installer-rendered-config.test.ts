@@ -21,6 +21,7 @@ function renderOrchEnv(prefix: string, backends: string, map: Record<string, str
   const home = join(dir, "home"), root = join(home, "soulstream");
   mkdirSync(join(root, "config"), { recursive: true });
   cpSync(resolve("../install/common-files"), join(root, "install/common-files"), { recursive: true });
+  cpSync(resolve("../scripts/check-ui-css.mjs"), join(root, "scripts/check-ui-css.mjs"));
   writeFileSync(join(root, "config", ".atom-seed-map.json"), JSON.stringify(map));
   writeFileSync(join(root, ".atom-api-key"), `${API_KEY}\n`);
   try {
