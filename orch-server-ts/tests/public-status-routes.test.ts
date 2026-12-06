@@ -4,16 +4,12 @@ import type { BoardAccess } from "../src/board/board_access.js";
 import {
   createApp,
   loadContractFixtures,
-  parseOrchServerConfig,
   publicStatusRouteAuthRequirements,
   type PublicStatusRouteOptions,
 } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 describe("public/status/folder-count route harness", () => {
   const fixtures = loadContractFixtures();

@@ -3,19 +3,15 @@ import type { SessionEventAttachmentResponse } from "@soulstream/wire-schema/att
 
 import {
   createApp,
-  parseOrchServerConfig,
   SessionResourceAccessError,
   type SessionHistoryProvider,
   type SessionResourceAccessProvider,
 } from "../src/index.js";
 import { createLiveSessionHistoryProvider } from "../src/runtime/live_session_history_provider.js";
 import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 describe("session event attachment route", () => {
   it("returns missing and unavailable items with private no-store headers", async () => {

@@ -7,16 +7,11 @@ import {
   createLiveAuthNativeVerifier,
   createLiveAuthTokenResolver,
   createLiveAuthUserAuthorizer,
-  parseOrchServerConfig,
-  type LiveConfigProviderBoundary,
 } from "../src/index.js";
+import { configWith, createTestOrchConfig } from "./orch_test_config.js";
 
 describe("auth routes with live providers", () => {
-  const config = parseOrchServerConfig({
-    environment: "test",
-    databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-    authBearerToken: "service-token",
-  });
+  const config = createTestOrchConfig({ authBearerToken: "service-token" });
 
   it("serves native Google auth success, invalid token, missing email, wrong audience, and allowed_email", async () => {
     const liveConfig = configWith({
@@ -165,16 +160,6 @@ describe("auth routes with live providers", () => {
     await app.close();
   });
 });
-
-function configWith(values: Record<string, unknown>): LiveConfigProviderBoundary {
-  return {
-    getConfig: vi.fn(async () => values),
-    requireConfig: vi.fn(async (key: string) => {
-      if (!(key in values)) throw new Error(`${key} is required`);
-      return values[key];
-    }),
-  };
-}
 
 function ticket(payload: Record<string, unknown>) {
   return { getPayload: () => payload };

@@ -10,22 +10,18 @@ import type {
 
 import {
   createApp,
-  parseOrchServerConfig,
   type SessionStatisticsRouteOptions,
 } from "../src/index.js";
 import {
   createTempModelCatalog,
   type TempModelCatalog,
 } from "./helpers/model_catalog.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
 const AS_OF = "2026-10-20T01:02:03.000Z";
 const BEARER = "statistics-model-label-token";
 
-const config = parseOrchServerConfig({
-  environment: "production",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: BEARER,
-});
+const config = createTestOrchConfig({ environment: "production", authBearerToken: BEARER });
 
 function aggregate(): UsageStatsAggregate {
   return {

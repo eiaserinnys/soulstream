@@ -5,7 +5,6 @@ import {
   AUTH_COOKIE_NAME,
   DashboardAccessError,
   createApp,
-  parseOrchServerConfig,
   type SessionStatisticsRouteOptions,
 } from "../src/index.js";
 import { sessionStatisticsSourceKey } from "../src/usage/session_statistics_aggregate.js";
@@ -23,14 +22,11 @@ import {
   usageRow as statisticsUsageRow,
 } from "./fixtures/session_statistics_aggregation.fixtures.js";
 import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
 const catalog = sampleModelCatalogStore();
 
-const config = parseOrchServerConfig({
-  environment: "production",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "statistics-service-token",
-});
+const config = createTestOrchConfig({ environment: "production", authBearerToken: "statistics-service-token" });
 
 const folders = [
   { id: "hidden-root", name: "Hidden root", parentFolderId: null },

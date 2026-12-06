@@ -1,16 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createApp, parseOrchServerConfig } from "../src/index.js";
+import { createApp } from "../src/index.js";
 import { ClaudeCentralLoginError } from "../src/claude_central/login_service.js";
 import { ClaudeCentralNotFoundError } from "../src/claude_central/service.js";
 import type { ClaudeCentralRouteService } from "../src/claude_central/routes.js";
 import type { ClaudeCentralAccountList } from "../src/claude_central/types.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 const ACCOUNT_ID = "11111111-1111-4111-8111-111111111111";
 

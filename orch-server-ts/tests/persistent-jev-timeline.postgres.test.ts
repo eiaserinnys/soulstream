@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   createApp,
   createLiveDbCatalogRepository,
-  parseOrchServerConfig,
   type LivePostgresSql,
 } from "../src/index.js";
 import { createFullSchemaPostgresHarness } from "./board_yjs_postgres_harness.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
 describe("live DB session history persistent Jev timeline", () => {
   it("reloads Jev and generation observations through all three timeline SQL branches", async () => {
@@ -62,11 +62,7 @@ describe("live DB session history persistent Jev timeline", () => {
   it("returns the stored id and payload for an explicit generation_started timeline filter", async () => {
     const db = await createFullSchemaPostgresHarness();
     try {
-      const config = parseOrchServerConfig({
-        environment: "test",
-        databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-        authBearerToken: "test-token",
-      });
+      const config = createTestOrchConfig();
       const payload = { generation: 2, reason: "user_requested", previous_generation: 1, current_generation: 2, checkpoint: {}, timestamp: "2026-10-05T00:00:00Z" };
       await db.sql`INSERT INTO sessions (session_id) VALUES ('sess-1')`;
       await db.sql`INSERT INTO events (session_id, id, event_type, payload) VALUES ('sess-1', 77, 'generation_started', ${db.sql.json(payload)})`;

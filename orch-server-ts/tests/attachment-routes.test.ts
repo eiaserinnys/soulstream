@@ -7,7 +7,6 @@ import {
   attachmentRouteAuthRequirements,
   createApp,
   loadContractFixtures,
-  parseOrchServerConfig,
   type AttachmentAccessProvider,
   type AttachmentDownloadResult,
   type AttachmentLegacyUploadInput,
@@ -16,12 +15,9 @@ import {
   type AttachmentTransport,
   type AttachmentUploadInput,
 } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 const node: AttachmentNode = { id: "node-1", host: "127.0.0.1", port: 4105 };
 

@@ -4,7 +4,6 @@ import {
   SessionCommandTransportBridge,
   createApp,
   loadContractFixtures,
-  parseOrchServerConfig,
   type ClaudeAuthSessionRecord,
   type ClaudeAuthSessionStore,
   type ClaudeAuthTokenExchangeRequest,
@@ -15,12 +14,9 @@ import {
   type NodeClaudeAuthRouteOptions,
   type NodeRegistrationPayload,
 } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 type AckFactory = (message: Record<string, unknown>) => Record<string, unknown>;
 

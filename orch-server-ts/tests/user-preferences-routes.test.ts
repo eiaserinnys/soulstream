@@ -4,17 +4,13 @@ import {
   UserPreferencesForeignKeyViolationError,
   createApp,
   loadContractFixtures,
-  parseOrchServerConfig,
   userPreferencesRouteAuthRequirements,
   type UserPreferencesRecord,
   type UserPreferencesRepository,
 } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 type RepositoryCall =
   | ["get", string]

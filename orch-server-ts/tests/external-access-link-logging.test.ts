@@ -18,7 +18,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   createApp,
-  parseOrchServerConfig,
 } from "../src/index.js";
 import { registerDashboardServing } from "../src/dashboard/dashboard_serving.js";
 import {
@@ -31,12 +30,9 @@ import type { AdmitExternalInputResult } from "../src/external_access/external_i
 import type { ExternalAccessPublicRouteOptions } from "../src/external_access/public_link_routes.js";
 import { registerMultipartFormParser } from "../src/http/multipart_form.js";
 import { RuntimeSessionEventHub } from "../src/runtime/session_event_hub.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const productionConfig = parseOrchServerConfig({
-  environment: "production",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "production-service-token",
-});
+const productionConfig = createTestOrchConfig({ environment: "production", authBearerToken: "production-service-token" });
 
 const GRANT_PART = "G".repeat(22);
 const SECRET_PART = "S".repeat(43);

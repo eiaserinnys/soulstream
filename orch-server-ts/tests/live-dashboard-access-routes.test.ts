@@ -7,21 +7,16 @@ import {
   createApp,
   createLiveAuthTokenResolver,
   createLiveDashboardAccessProvider,
-  parseOrchServerConfig,
   type AuthJwtHelper,
   type BoardItemRouteProvider,
   type DashboardUserRecord,
   type DashboardUserRepository,
   type FolderRouteProvider,
-  type LiveConfigProviderBoundary,
   type MarkdownDocumentRouteProvider,
 } from "../src/index.js";
+import { configWith, createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "service-token",
-});
+const config = createTestOrchConfig({ authBearerToken: "service-token" });
 
 const folders = [
   { id: "folder-a", parentFolderId: null, name: "Alpha" },
@@ -418,12 +413,3 @@ function createJwt(): AuthJwtHelper {
   };
 }
 
-function configWith(values: Record<string, unknown>): LiveConfigProviderBoundary {
-  return {
-    getConfig: vi.fn(async () => values),
-    requireConfig: vi.fn(async (key: string) => {
-      if (!(key in values)) throw new Error(`${key} is required`);
-      return values[key];
-    }),
-  };
-}

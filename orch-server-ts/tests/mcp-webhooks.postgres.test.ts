@@ -15,7 +15,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import type { CallToolResult } from "@soulstream/mcp-contract";
 import { createApp } from "../src/app.js";
 import type { AuthUserAuthorizer } from "../src/auth/auth_routes.js";
-import { parseOrchServerConfig } from "../src/config.js";
 import type { SqlClient } from "../src/control_plane/control_plane_types.js";
 import { ExternalAccessGrantRepository } from "../src/external_access/external_access_grant_repository.js";
 import { ExternalInputService } from "../src/external_access/external_input_service.js";
@@ -36,6 +35,7 @@ import {
   createFullSchemaPostgresHarness,
   type FullSchemaPostgresHarness,
 } from "./board_yjs_postgres_harness.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
 const OWNER = "owner@example.com";
 const OTHER = "other@example.com";
@@ -51,11 +51,7 @@ const RECEIVER_URL = "https://receiver.example/hook/tok_path_secret";
 const WRONG_ECHO_URL = "https://wrong-echo.example/hook/tok_wrong_secret";
 const PRIVATE_URL = "https://10.0.0.5/hook/tok_private_secret";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 type Json = Record<string, unknown>;
 

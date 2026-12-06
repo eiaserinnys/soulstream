@@ -5,7 +5,6 @@ import {
   createApp,
   isNodeCredentialRouteAllowed,
   nodeCredentialRouteAllowlist,
-  parseOrchServerConfig,
   registerProductionAuthGuard,
   type CreateAppOptions,
 } from "../src/index.js";
@@ -13,6 +12,7 @@ import type {
   NodeCredentialResolver,
   NodePrincipal,
 } from "../src/node_credentials/types.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
 const PRINCIPAL: NodePrincipal = {
   credential_id: "credential-1",
@@ -20,11 +20,7 @@ const PRINCIPAL: NodePrincipal = {
   company_pc: false,
 };
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 function createNodeCredentials() {
   let active = true;

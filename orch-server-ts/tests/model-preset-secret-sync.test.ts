@@ -6,12 +6,12 @@ import {
   NodeCommandTransportHub,
   SessionCommandTransportBridge,
   createApp,
-  parseOrchServerConfig,
   type NodeRegistrationPayload,
 } from "../src/index.js";
 import { createMcpCentralService } from "../src/mcp_central/service.js";
 import { ModelPresetSecretSyncService } from "../src/model/model_preset_secret_sync_service.js";
 import { syntheticModelCatalog } from "./helpers/model_catalog.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
 const secretRef = (name: string) => `{{secret:${name}}}`;
 
@@ -136,7 +136,7 @@ describe("model preset secret sync", () => {
       modelCatalog: { snapshot: catalog },
     });
     const app = createApp({
-      config: parseOrchServerConfig({ environment: "test", databaseUrl: "postgres://soulstream_test@localhost/soulstream_test", authBearerToken: "test-token" }),
+      config: createTestOrchConfig(),
       mcpCentralRoutes: {
         service,
         provider: { currentEmail: () => "admin@example.com", isAdminEmail: () => true },

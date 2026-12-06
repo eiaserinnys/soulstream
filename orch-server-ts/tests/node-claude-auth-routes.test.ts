@@ -5,16 +5,12 @@ import {
   createApp,
   loadContractFixtures,
   nodeClaudeAuthRouteAuthRequirements,
-  parseOrchServerConfig,
 } from "../src/index.js";
 import { createClaudeAuthHarness } from "./node-claude-auth-test-helpers.js";
 import type { UsageSummarySnapshot } from "../src/usage/usage_summary_service.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 describe("Claude auth route harness", () => {
   it("keeps Claude auth and provider usage routes disabled on the default app", async () => {
@@ -847,11 +843,7 @@ describe("Claude account-pool REST routes", () => {
     const code = "private-oauth-code#private-state";
     const harness = createClaudeAuthHarness({
       claudeAccountPoolEnabled: true,
-      config: parseOrchServerConfig({
-        environment: "production",
-        databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-        authBearerToken: "test-token",
-      }),
+      config: createTestOrchConfig({ environment: "production" }),
       productionAuth: {
         resolveTokenAccess: async () => ({
           ok: false,

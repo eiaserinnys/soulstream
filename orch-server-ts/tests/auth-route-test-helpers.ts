@@ -1,7 +1,6 @@
 import { vi } from "vitest";
 
 import {
-  parseOrchServerConfig,
   type AuthHttpClient,
   type AuthJwtHelper,
   type AuthNativeVerifier,
@@ -9,12 +8,9 @@ import {
   type AuthRouteOptions,
   type AuthTokenResolver,
 } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-export const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+export const config = createTestOrchConfig();
 
 export const enabledConfig: AuthRouteConfig = {
   loginMode: "google",

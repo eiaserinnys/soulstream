@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createApp, parseOrchServerConfig } from "../src/index.js";
+import { createApp } from "../src/index.js";
 import { RecurringJobService } from "../src/recurring-jobs/service.js";
 import type {
   RecurringJob,
@@ -8,12 +8,9 @@ import type {
   RecurringJobRepository,
   RecurringNodePresence,
 } from "../src/recurring-jobs/types.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "service-token",
-});
+const config = createTestOrchConfig({ authBearerToken: "service-token" });
 
 const browserActor: RecurringJobActor = {
   ownerEmail: "owner@example.com",

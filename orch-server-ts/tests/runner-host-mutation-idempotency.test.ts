@@ -1,10 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import type { SqlClient } from "../src/control_plane/control_plane_types.js";
 import { ClaudeBackgroundTaskRepository } from
   "../src/control_plane/repositories/claude_background_task_repository.js";
-
-type SqlCall = { text: string; values: unknown[] };
+import { createFakeSql } from "./sql_test_helpers.js";
 
 describe("runner host mutation owners", () => {
   it("commits background observation and its correlation receipt once", async () => {
@@ -16,7 +14,7 @@ describe("runner host mutation owners", () => {
       task_id: "task-a",
       status: "running",
     };
-    const { sql } = fakeSql((text, values) => {
+    const { sql } = createFakeSql((text, values) => {
       if (text.includes("FROM session_mutation_receipts")) {
         return receipts.has("runner:observe:1") ? [receipts.get("runner:observe:1")!] : [];
       }
@@ -74,7 +72,7 @@ describe("runner host mutation owners", () => {
       },
       created_at: new Date("2026-08-06T00:00:00.000Z"),
     };
-    const { sql } = fakeSql((text, values) => {
+    const { sql } = createFakeSql((text, values) => {
       if (text.includes("FROM session_mutation_receipts")) {
         return receipts.has("runner:terminal:1") ? [receipts.get("runner:terminal:1")!] : [];
       }
@@ -128,23 +126,3 @@ describe("runner host mutation owners", () => {
   });
 });
 
-function fakeSql(
-  execute: (text: string, values: unknown[]) => readonly Record<string, unknown>[],
-): { sql: SqlClient; calls: SqlCall[] } {
-  const calls: SqlCall[] = [];
-  const query = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
-    const text = strings.join("?");
-    calls.push({ text, values });
-    return execute(text, values);
-  }) as unknown as SqlClient;
-  const extended = query as unknown as {
-    begin<T>(callback: (sql: SqlClient) => Promise<T>): Promise<T>;
-    array(values: unknown[]): unknown[];
-    json(value: unknown): unknown;
-  };
-  extended.begin = vi.fn(async <T>(callback: (sql: SqlClient) => Promise<T>) =>
-    await callback(query)) as never;
-  extended.array = (values) => values;
-  extended.json = (value) => value;
-  return { sql: query, calls };
-}

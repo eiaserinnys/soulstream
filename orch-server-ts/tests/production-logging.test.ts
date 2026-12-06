@@ -5,20 +5,12 @@ import {
   InMemoryNodeRegistry,
   createApp,
   loadContractFixtures,
-  parseOrchServerConfig,
 } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const productionConfig = parseOrchServerConfig({
-  environment: "production",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "production-service-token",
-});
+const productionConfig = createTestOrchConfig({ environment: "production", authBearerToken: "production-service-token" });
 
-const testConfig = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const testConfig = createTestOrchConfig();
 
 type TestWebSocket = {
   terminate: () => void;

@@ -3,20 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createApp,
   createLiveDbCatalogRepository,
-  parseOrchServerConfig,
-  type LivePostgresSql,
 } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
+import { createSqlHarness } from "./sql_test_helpers.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
-
-type SqlCall = {
-  text: string;
-  values: unknown[];
-};
+const config = createTestOrchConfig();
 
 describe("live DB session catalog provider", () => {
   it("uses Python catalog DB functions and preserves caller_info as route input only", async () => {
@@ -106,20 +97,3 @@ describe("live DB session catalog provider", () => {
   });
 });
 
-function createSqlHarness(
-  rowsFor: (text: string, values: unknown[]) => readonly Record<string, unknown>[] = () => [],
-) {
-  const calls: SqlCall[] = [];
-  const sql = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
-    const text = strings.join("?");
-    calls.push({ text, values });
-    return rowsFor(text, values);
-  }) as unknown as LivePostgresSql;
-
-  return {
-    sql,
-    calls,
-    normalizedCalls: () =>
-      calls.map((call) => call.text.replace(/\s+/g, " ").trim()),
-  };
-}

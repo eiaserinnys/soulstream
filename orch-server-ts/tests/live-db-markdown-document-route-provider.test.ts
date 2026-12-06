@@ -1,15 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { createLiveDbCatalogRepository, type LivePostgresSql } from "../src/index.js";
-
-type SqlCall = {
-  text: string;
-  values: unknown[];
-};
+import { createLiveDbCatalogRepository } from "../src/index.js";
+import { createTransactionalSqlHarness } from "./sql_test_helpers.js";
 
 describe("live DB markdown document route provider", () => {
   it("reads folders and markdown documents with route access folder metadata", async () => {
-    const harness = createSqlHarness((text) => {
+    const harness = createTransactionalSqlHarness((text) => {
       if (text.includes("folder_get_all")) return [folderRow()];
       if (text.includes("FROM markdown_documents")) {
         return [
@@ -50,7 +46,7 @@ describe("live DB markdown document route provider", () => {
   });
 
   it("returns null for missing markdown documents and serializes custom views", async () => {
-    const harness = createSqlHarness((text, values) => {
+    const harness = createTransactionalSqlHarness((text, values) => {
       if (text.includes("FROM markdown_documents")) return [];
       if (text.includes("FROM board_custom_views")) {
         expect(values).toEqual(["view-1"]);
@@ -126,26 +122,3 @@ function folderRow(overrides: Record<string, unknown> = {}): Record<string, unkn
   };
 }
 
-function createSqlHarness(
-  rowsFor: (text: string, values: unknown[]) => readonly Record<string, unknown>[] = () => [],
-) {
-  const calls: SqlCall[] = [];
-  const sqlCall = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
-    const text = strings.join("?");
-    calls.push({ text, values });
-    return rowsFor(text, values);
-  });
-  const sql = Object.assign(sqlCall, {
-    json: (value: unknown) => value,
-    array: (values: readonly unknown[]) => values,
-    begin: async <T>(callback: (transaction: LivePostgresSql) => Promise<T>) =>
-      await callback(sqlCall as unknown as LivePostgresSql),
-  }) as unknown as LivePostgresSql;
-
-  return {
-    sql,
-    calls,
-    normalizedCalls: () =>
-      calls.map((call) => call.text.replace(/\s+/g, " ").trim()),
-  };
-}
