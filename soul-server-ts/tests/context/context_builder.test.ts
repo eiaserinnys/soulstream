@@ -19,7 +19,7 @@ import {
   composeFirstTurnPrompt,
   composeFirstTurnPromptWithMaterial,
 } from "../../src/context/context_builder.js";
-import { createInputMaterialPart } from "../../src/context/input_material_parts.js";
+import { createInputMaterialPart, scopeFormattedContextParts } from "../../src/context/input_material_parts.js";
 import { buildCardAssigneeReplacementNotice } from "../../src/context/session_folder_context.js";
 import type { CogitoContextConfig } from "../../src/context/cogito_context.js";
 import type { NodeResourcesContextConfig } from "../../src/context/node_resources_context.js";
@@ -1790,6 +1790,7 @@ describe("composeFirstTurnPrompt — 합성 알고리즘", () => {
       source_key: "context/1/content",
       category: "soulstream_injection",
     }));
+    expect(scopeFormattedContextParts([createInputMaterialPart("soulstream_injection", "context/0/inst-b/source/inst-b/node-1/0", "body")], "turn")[0]?.source_key).toBe("turn/context/0/inst-b/source/inst-b/node-1/0");
   });
 });
 

@@ -59,15 +59,18 @@ it("seeds the first atom install input only when the setting is absent", async (
   expect(restarted.atomInstances()!.instances[0]!.serverUrl).toBe("https://atom-a.test");
 });
 
-it("allows authenticated users and agent sessions to manage atom settings", async () => {
+it("rejects non-administrators and allows agent sessions to manage atom settings", async () => {
   const f = await setup();
   const app = Fastify();
   registerInstallationSettingsRoutes(app, { service: f.service, currentEmail: () => "user@example.test", isAdminEmail: () => false });
-  expect((await app.inject({ url: "/api/admin/settings/atom-instances" })).statusCode).toBe(200);
+  const payload = { value: { instances: [atomInstance], defaultId: "inst-a" }, expectedVersion: 0 };
+  expect((await app.inject({ url: "/api/admin/settings/atom-instances" })).statusCode).toBe(403);
+  expect((await app.inject({ method: "PUT", url: "/api/admin/settings/atom-instances", payload })).statusCode).toBe(403);
   await app.close();
   const agentApp = Fastify();
   registerInstallationSettingsRoutes(agentApp, { service: f.service, agentActor: () => "agent:fixture", currentEmail: () => null, isAdminEmail: () => false });
   expect((await agentApp.inject({ url: "/api/admin/settings/atom-instances" })).statusCode).toBe(200);
+  expect((await agentApp.inject({ method: "PUT", url: "/api/admin/settings/atom-instances", payload })).statusCode).toBe(200);
   await agentApp.close();
 });
 

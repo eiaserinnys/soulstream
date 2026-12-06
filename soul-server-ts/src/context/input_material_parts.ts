@@ -60,11 +60,11 @@ export function scopeFormattedContextParts(
     }
     const key = part.source_key?.split("/") ?? [];
     const itemIndex = key[1] ?? "0";
-    const atomSource = key[2] === "atom" ? key.slice(3).join("/") : null;
+    const atomSource = key[3] === "source" ? key.slice(2).join("/") : null;
     return {
       ...part,
       source_key: atomSource
-        ? `${location}/context/${itemIndex}/atom/${atomSource}`
+        ? `${location}/context/${itemIndex}/${atomSource}`
         : `${location}/context/${itemIndex}`,
     };
   });

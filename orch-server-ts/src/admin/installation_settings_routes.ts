@@ -21,10 +21,7 @@ export function registerInstallationSettingsRoutes(app: FastifyInstance, options
   });
   for (const [path, key] of [["atom-instances", "atom_instances"], ["publish-origins", "publish_origins"], ["skill-catalogs", "skill_catalogs"], ["system-timezone", "system_timezone"]] as const) {
     for (const method of ["GET", "PUT"] as const) app.route({ method, url: `/api/admin/settings/${path}`, handler: async (request, reply) => {
-      const actor = key === "atom_instances"
-        ? await options.agentActor?.(request) ?? await options.currentEmail(request)
-        : await requireAdmin(request, reply, options);
-      if (!actor && key === "atom_instances") return reply.code(401).send({ detail: "Authentication required" });
+      const actor = await requireAdmin(request, reply, options);
       if (!actor) return reply;
       try {
         if (method === "GET") return await options.service.get(key);
