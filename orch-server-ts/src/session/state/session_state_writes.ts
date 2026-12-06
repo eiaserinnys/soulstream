@@ -235,6 +235,7 @@ export const SESSION_STATUS_LITERAL_ALLOWLIST: SessionStatusLiteralFile[] = [
   { file: "src/schedule/resume_dispatch_decision.ts", comparisons: 2, lists: 0, sql: 0, note: "한도 재개 판정." },
   { file: "src/schedule/schedule_repository.ts", comparisons: 1, lists: 0, sql: 1, note: "정기 작업 상태." },
   { file: "src/session/child_session_check_repository.ts", comparisons: 0, lists: 0, sql: 1, note: "세션 상태 읽기." },
+  { file: "src/session/session_start_abort_repository.ts", comparisons: 0, lists: 0, sql: 2, note: "세션 상태 읽기." },
   { file: "src/session/recurring_session_creation.ts", comparisons: 1, lists: 0, sql: 0, note: "노드 응답 상태." },
   { file: "src/session/session_action_command_errors.ts", comparisons: 1, lists: 0, sql: 0, note: "노드 응답 상태." },
   { file: "src/session/session_background_schedule_errors.ts", comparisons: 1, lists: 0, sql: 0, note: "노드 응답 상태." },

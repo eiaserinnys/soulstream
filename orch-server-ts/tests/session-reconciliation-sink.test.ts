@@ -755,6 +755,73 @@ describe("createSessionReconciliationSink", () => {
       updatedAt,
     });
   });
+  it("rechecks given candidates against a fresh inventory only while the connection is unchanged", async () => {
+    let connected: { connectionId: string } | undefined = { connectionId: "connection-a" };
+    let releaseInventory!: (value: { requestId: string; runningSessionIds: string[] }) => void;
+    const requestSessionInventory = vi.fn(
+      () => new Promise<{ requestId: string; runningSessionIds: string[] }>((resolve) => {
+        releaseInventory = resolve;
+      }),
+    );
+    const updatedAt = new Date("2026-12-06T12:10:00.000Z");
+    const repository = {
+      captureNodeStartupTargets: vi.fn(async () => []),
+      reconcileNodeDisconnected: vi.fn(async () => 0),
+      reconcileNodeStartup: vi.fn(async () => ({
+        interrupted: 1,
+        restored: 0,
+        updates: [{
+          sessionId: "stuck",
+          status: "interrupted" as const,
+          terminationReason: "killed",
+          terminationDetail: "startup_reconciliation",
+          reviewState: "acknowledged",
+          updatedAt,
+        }],
+      })),
+    };
+    const publishSessionUpdate = vi.fn();
+    const sink = createSessionReconciliationSink({
+      repositoryProvider: async () => repository,
+      logError: vi.fn(),
+      now: () => updatedAt,
+      getConnectedNode: () => connected,
+      requestSessionInventory,
+      publishSessionUpdate,
+    });
+    const candidates = [{
+      sessionId: "stuck",
+      updatedAt: "2026-12-06 11:53:42.115+00",
+      status: "initializing" as const,
+      executionRegistrationId: null,
+      executionCommandId: null,
+    }];
+
+    const done = sink.reconcileCandidates("node-a", "connection-a", candidates);
+    await vi.waitFor(() => expect(requestSessionInventory).toHaveBeenCalledWith("node-a", "connection-a"));
+    releaseInventory({ requestId: "inventory-1", runningSessionIds: ["slow-but-alive"] });
+    await done;
+
+    expect(repository.captureNodeStartupTargets).not.toHaveBeenCalled();
+    expect(repository.reconcileNodeStartup).toHaveBeenCalledWith(
+      "node-a", ["slow-but-alive"], updatedAt, candidates,
+    );
+    expect(publishSessionUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      nodeId: "node-a",
+      agentSessionId: "stuck",
+      status: "interrupted",
+      terminationDetail: "startup_reconciliation",
+    }));
+
+    repository.reconcileNodeStartup.mockClear();
+    const changed = sink.reconcileCandidates("node-a", "connection-a", candidates);
+    await vi.waitFor(() => expect(requestSessionInventory).toHaveBeenCalledTimes(2));
+    connected = { connectionId: "connection-b" };
+    releaseInventory({ requestId: "inventory-2", runningSessionIds: [] });
+    await changed;
+
+    expect(repository.reconcileNodeStartup).not.toHaveBeenCalled();
+  });
 });
 
 function disconnectEvent(connectionId: string) {
