@@ -115,7 +115,7 @@ export class RuntimeFollowupLedger {
     let marked = 0;
     for (const deliveryId of deliveryIds) {
       const row = this.rows.get(deliveryId);
-      if (!row || (row.state !== "dispatching" && row.state !== "queued")) continue;
+      if (row?.state !== "queued") continue;
       row.dispatching_at ??= new Date("2026-08-28T10:05:02.000Z");
       marked += 1;
     }
