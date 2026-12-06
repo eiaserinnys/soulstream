@@ -1,0 +1,119 @@
+name: PR 검토 알림
+
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 보낼 PR 번호. 비우면 시험용 예시 본문
+        type: string
+        required: false
+      test:
+        description: 시험 전송. PAS는 카드를 열지 않고 수신만 답한다
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.draft == false &&
+      github.event.pull_request.user.login != github.repository_owner &&
+      github.event.pull_request.user.type != 'Bot')
+    steps:
+      - name: PAS에 PR 메타데이터 전송
+        env:
+          WEBHOOK_URL: ${{ secrets.PAS_PR_WEBHOOK_URL }}
+          TEST_INPUT: ${{ inputs.test }}
+          PR_NUMBER_INPUT: ${{ inputs.pr_number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${WEBHOOK_URL:-}" ]; then
+            echo "::warning::PAS_PR_WEBHOOK_URL이 비어 있어 전송을 건너뜁니다"
+            exit 0
+          fi
+
+          pr_file="$RUNNER_TEMP/pr.json"
+          body_file="$RUNNER_TEMP/pr-review-notify.json"
+
+          if [ "$GITHUB_EVENT_NAME" = "pull_request_target" ]; then
+            jq '.pull_request' "$GITHUB_EVENT_PATH" > "$pr_file"
+            action="$(jq -r '.action' "$GITHUB_EVENT_PATH")"
+            trigger="pull_request_target"
+            test_flag="false"
+          else
+            action="manual"
+            trigger="workflow_dispatch"
+            test_flag="${TEST_INPUT:-true}"
+            if [ -n "${PR_NUMBER_INPUT:-}" ]; then
+              case "$PR_NUMBER_INPUT" in
+                *[!0-9]*)
+                  echo "::error::pr_number는 숫자만 받습니다"
+                  exit 1
+                  ;;
+              esac
+              gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER_INPUT" > "$pr_file"
+            elif [ "$test_flag" = "true" ]; then
+              jq -n '{
+                number: 0,
+                title: "시험 알림",
+                html_url: "https://github.com/example/example/pull/0",
+                user: {login: "example-user"},
+                author_association: "NONE",
+                base: {ref: "main"},
+                head: {ref: "example-branch", repo: {full_name: "example-user/example"}},
+                draft: false,
+                state: "open",
+                merged: false
+              }' > "$pr_file"
+            else
+              echo "::error::pr_number가 없으면 시험 전송(test=true)만 가능합니다"
+              exit 1
+            fi
+          fi
+
+          jq -n \
+            --slurpfile pr "$pr_file" \
+            --arg repo "$GITHUB_REPOSITORY" \
+            --arg trigger "$trigger" \
+            --arg action "$action" \
+            --argjson test "$test_flag" \
+            '{
+              kind: "soulstream-pr",
+              test: $test,
+              trigger: $trigger,
+              action: $action,
+              repo: $repo,
+              pr: ($pr[0] | {
+                number,
+                title,
+                url: .html_url,
+                author: .user.login,
+                author_association,
+                base_ref: .base.ref,
+                head_ref: .head.ref,
+                head_repo: (.head.repo.full_name // null),
+                draft,
+                state,
+                merged
+              })
+            }' > "$body_file"
+
+          pr_number="$(jq -r '.pr.number' "$body_file")"
+          echo "PR #$pr_number trigger=$trigger action=$action test=$test_flag"
+
+          if ! curl -sS --fail --max-time 20 --retry 2 -X POST \
+            -H 'Content-Type: application/json' \
+            --data @"$body_file" "$WEBHOOK_URL" > /dev/null 2>&1; then
+            echo "::error::PR 검토 알림 웹훅 전송에 실패했습니다"
+            exit 1
+          fi
