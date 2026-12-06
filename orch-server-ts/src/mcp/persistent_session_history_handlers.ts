@@ -39,13 +39,14 @@ export const persistentSessionHistoryHandlers = {
         cursor,
         limit,
       });
-      const entries = page.rows.map((row) => projectPersistentSessionHistoryEntry(row, maxTextChars));
+      const timezone = options.systemTimezone?.() ?? "UTC";
+      const entries = page.rows.map((row) => projectPersistentSessionHistoryEntry(row, maxTextChars, timezone));
       const result: PersistentSessionHistoryResult = {
         session_id: sessionId,
         display_name: resource.session.display_name,
         since: period.period.since,
         until: period.period.until,
-        time_zone: "Asia/Seoul",
+        time_zone: timezone,
         entries,
         returned_count: entries.length,
         next_cursor: page.nextCursor,

@@ -7,6 +7,7 @@ import {
   TURN_USAGE_SEPARATOR,
 } from '../../../../packages/soul-ui/src/lib/turn-usage-format';
 import { formatRateLimitNotice } from '../../../../packages/soul-ui/src/lib/rate-limit-notice';
+import { usePublishOriginsStore } from '../../store/publishOriginsStore';
 import { asRecord } from '../../../../packages/wire-schema/src/json_record';
 
 type UnknownRecord = Record<string, unknown>;
@@ -154,6 +155,7 @@ export function buildSystemEventText(event: SessionEvent): string {
       Date.now(),
       getAppLocale(),
       translateShared,
+      usePublishOriginsStore.getState().systemTimezone,
     ) });
   }
 
@@ -168,6 +170,7 @@ export function buildSystemEventText(event: SessionEvent): string {
       Date.now(),
       getAppLocale(),
       translateShared,
+      usePublishOriginsStore.getState().systemTimezone,
     )}`;
   }
   return msg ? `${label}: ${msg}` : label;

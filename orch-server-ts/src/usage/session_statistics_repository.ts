@@ -1,5 +1,6 @@
 import type { ModelCatalogSource } from "../model/model_catalog_source.js";
 import { SessionStatisticsDailyRepository } from "./session_statistics_daily_repository.js";
+import { zonedDate } from "./system_timezone.js";
 import type { UsageStatsOverview } from "@soulstream/wire-schema/session-statistics";
 import type { FolderContentQuerySql, FolderContentSql } from "../board/folder_content_sql.js";
 import { SESSION_STATISTICS_PROJECTION_SETTING_KEY } from "./session_statistics_backfill.js";
@@ -103,9 +104,10 @@ export class SessionStatisticsRepository implements SessionStatisticsRepositoryP
         input.query,
         input.asOf,
         authorizedEarliest,
+        input.timezone,
       );
       if (mode === "slice" || mode === "overview_slice") {
-        const bounds = resolveSessionStatisticsDateSlice(sliceDay!, input.asOf);
+        const bounds = resolveSessionStatisticsDateSlice(sliceDay!, input.asOf, input.timezone);
         const next = new Date(`${sliceDay}T00:00:00Z`);
         next.setUTCDate(next.getUTCDate() + 1);
         period = { ...period, ...bounds,
@@ -117,6 +119,7 @@ export class SessionStatisticsRepository implements SessionStatisticsRepositoryP
       const projectionStatus = buildProjectionStatus(
         projectionState,
         authorizedEarliest,
+        input.timezone,
       );
 
       let rows: readonly CanonicalSessionStatisticsRow[] = [];
@@ -281,6 +284,7 @@ async function readAuthorizedEarliest(
 function buildProjectionStatus(
   projection: ProjectionState,
   authorizedEarliest: string | null,
+  timezone: string,
 ): UsageStatsOverview["projection_status"] {
   const covered = parseOffsetTimestamp(projection.covered_since as string, "projection covered_since");
   const earliest = authorizedEarliest === null
@@ -289,7 +293,7 @@ function buildProjectionStatus(
   const effective = earliest !== null && earliest.getTime() > covered.getTime() ? earliest : covered;
   return {
     state: projection.state === "rebuilding" ? "backfilling" : projection.state,
-    covered_since: kstDate(effective),
+    covered_since: zonedDate(effective, timezone),
   };
 }
 
@@ -338,20 +342,4 @@ async function readSelectedCostDecimals(
 
 function costSourceKey(sessionId: string, eventId: number | string, partKey: string): string {
   return JSON.stringify([sessionId, String(eventId), partKey]);
-}
-
-function kstDate(value: Date): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Asia/Seoul",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(value);
-  const year = parts.find((part) => part.type === "year")?.value;
-  const month = parts.find((part) => part.type === "month")?.value;
-  const day = parts.find((part) => part.type === "day")?.value;
-  if (year === undefined || month === undefined || day === undefined) {
-    throw new Error("session statistics KST date could not be resolved");
-  }
-  return `${year}-${month}-${day}`;
 }

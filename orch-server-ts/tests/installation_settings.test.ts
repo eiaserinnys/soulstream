@@ -10,9 +10,10 @@ afterEach(() => { for (const service of services.splice(0)) service.close(); });
 async function setup(install = { skillCatalogNodeId: null as string | null, domainCatalogNodeId: null as string | null }) {
   const publishDb = defaultExecutionNodeDb();
   const catalogDb = defaultExecutionNodeDb();
+  const timezoneDb = defaultExecutionNodeDb();
   const sql = Object.assign(async (strings: TemplateStringsArray, ...args: unknown[]) => {
     const key = strings.join("?").includes("UPDATE") ? args[2] : args[0];
-    const selected = (key === "publish_origins" ? publishDb.sql : catalogDb.sql) as unknown as (strings: TemplateStringsArray, ...args: unknown[]) => Promise<unknown>;
+    const selected = (key === "publish_origins" ? publishDb.sql : key === "system_timezone" ? timezoneDb.sql : catalogDb.sql) as unknown as (strings: TemplateStringsArray, ...args: unknown[]) => Promise<unknown>;
     return selected(strings, ...args);
   }, { json: (value: unknown) => value });
   const service = new InstallationSettings(async () => sql as never, vi.fn(), install);
@@ -23,10 +24,42 @@ async function setup(install = { skillCatalogNodeId: null as string | null, doma
   const get = async (key: string) => (await app.inject({ url: `/api/admin/settings/${key}` })).json();
   const put = (key: string, value: unknown, expectedVersion: number) =>
     app.inject({ method: "PUT", url: `/api/admin/settings/${key}`, payload: { value, expectedVersion } });
-  return { service, get, put, catalogDb, sql };
+  return { service, get, put, catalogDb, timezoneDb, sql };
 }
 
 describe("installation settings", () => {
+  it("defaults to UTC, saves a valid timezone and rejects invalid or stale writes", async () => {
+    const f = await setup();
+    expect(await f.get("system-timezone")).toEqual({ value: null, version: 0, source: "default" });
+    expect(f.service.systemTimezone()).toBe("UTC");
+    expect((await f.put("system-timezone", { timezone: "America/New_York" }, 0)).statusCode).toBe(200);
+    expect(f.service.systemTimezone()).toBe("America/New_York");
+    expect((await f.put("system-timezone", { timezone: "Invalid/Zone" }, 1)).statusCode).toBe(422);
+    expect((await f.put("system-timezone", { timezone: "Pacific/Auckland" }, 0)).statusCode).toBe(409);
+  });
+  it("seeds a timezone only on first installation", async () => {
+    const f = await setup();
+    const catalogs = { skillCatalogNodeId: null, domainCatalogNodeId: null };
+    const seeded = new InstallationSettings(async () => f.sql as never, vi.fn(), catalogs, "America/New_York");
+    services.push(seeded);
+    await seeded.start();
+    expect(await seeded.get("system_timezone")).toEqual({ value: { timezone: "America/New_York" }, version: 1, source: "settings" });
+    const restarted = new InstallationSettings(async () => f.sql as never, vi.fn(), catalogs, "Pacific/Auckland");
+    services.push(restarted);
+    await restarted.start();
+    expect(restarted.systemTimezone()).toBe("America/New_York");
+  });
+  it("recalculates daily statistics only when the timezone changes", async () => {
+    const f = await setup();
+    const changed = vi.fn(async () => {});
+    const service = new InstallationSettings(async () => f.sql as never, vi.fn(), undefined, undefined, changed);
+    services.push(service);
+    await service.start();
+    await service.put("system_timezone", { value: { timezone: "America/New_York" }, expectedVersion: 0, updatedBy: "user@example.test" });
+    expect(changed).toHaveBeenCalledTimes(1);
+    await service.put("system_timezone", { value: { timezone: "America/New_York" }, expectedVersion: 1, updatedBy: "user@example.test" });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
   it("starts unset without install input", async () => {
     const f = await setup();
     expect(await f.get("publish-origins")).toEqual({ value: null, version: 0, source: "default" });

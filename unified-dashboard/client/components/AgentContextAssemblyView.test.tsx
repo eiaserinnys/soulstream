@@ -9,6 +9,8 @@ import { assemblyBundles, assemblyContexts, assemblyPreview } from "../v3/agent-
 import { assemblyPreviewDocuments } from "../v3/guides-api";
 import { guideReport, guideSkills } from "../v3/guides-fixture";
 
+vi.mock("@seosoyoung/soul-ui", async (load) => ({ ...await load<typeof import("@seosoyoung/soul-ui")>(), useSystemTimezone: () => "Asia/Tokyo" }));
+
 /** 스킬 목록(/api/skill-guides)은 따로 답하고 나머지는 시험이 센 요청으로 보낸다. guides를 안 주면 목록은 실패한다. */
 function routed(request: typeof fetch | ((input: RequestInfo | URL, init?: RequestInit) => Promise<Response>), guides?: unknown): typeof fetch {
   return (async (input: RequestInfo | URL, init?: RequestInit) => String(input).startsWith("/api/skill-guides")

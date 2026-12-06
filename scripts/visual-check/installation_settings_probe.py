@@ -170,6 +170,79 @@ def invalid_catalog(page, ctx, domain=False):
 def invalid_domain(page, ctx):
     return invalid_catalog(page, ctx, domain=True)
 
+def timezone_section(tab):
+    section = tab.get_by_role("region", name="시스템 시간대", exact=True)
+    section.scroll_into_view_if_needed()
+    return section
+
+def timezone_case(page, ctx, mode):
+    tab = open_tab(page, ctx, f"&timezone={mode}")
+    section = timezone_section(tab)
+    if mode == "failure":
+        expect(section.get_by_role("alert")).to_be_visible()
+        expect(section.get_by_role("button", name="다시 불러오기")).to_be_enabled()
+    else:
+        input_field = section.get_by_role("textbox", name="시스템 시간대")
+        expect(input_field).to_have_value("" if mode == "empty" else "America/New_York")
+        if mode == "empty": expect(section.get_by_text("기본값 UTC")).to_be_visible()
+        if mode in ("saved", "conflict", "invalid"):
+            input_field.fill("Invalid/Zone" if mode == "invalid" else "Pacific/Auckland")
+            section.get_by_role("button", name="저장", exact=True).click()
+            if mode == "saved":
+                expect(section.get_by_role("status")).to_be_visible()
+                expect(input_field).to_have_value("Pacific/Auckland")
+            else:
+                alert = section.get_by_role("alert")
+                expect(alert).to_be_visible()
+                if mode == "invalid":
+                    expect(input_field).to_have_attribute("aria-invalid", "true")
+                    expect(input_field).to_be_focused()
+                    assert input_field.get_attribute("aria-describedby") == alert.get_attribute("id")
+                else:
+                    expect(alert).to_have_attribute("data-v3-selectable-content", "true")
+                    alert.dblclick()
+                    assert page.evaluate("() => getSelection().toString().length") > 0
+    return shot(page, ctx, f"timezone-{mode}")
+
+def timezone_focus(page, ctx):
+    tab = open_tab(page, ctx)
+    section = timezone_section(tab)
+    field = section.get_by_role("textbox", name="시스템 시간대")
+    field.fill("Pacific/Auckland")
+    section.get_by_role("button", name="저장", exact=True).click()
+    expect(field).to_be_focused()
+    return page.locator(DIALOG)
+
+def timezone_keyboard(page, ctx):
+    tab = open_tab(page, ctx)
+    section = timezone_section(tab)
+    section.get_by_role("textbox", name="시스템 시간대").focus()
+    page.keyboard.press("Tab")
+    expect(section.get_by_role("button", name="다시 불러오기")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.locator(DIALOG)).to_have_count(0)
+    open_tab(page, ctx)
+    return page.locator(DIALOG)
+
+def timezone_overflow(page, ctx):
+    tab = open_tab(page, ctx)
+    section = timezone_section(tab)
+    section.get_by_role("textbox", name="시스템 시간대").fill("America/Argentina/ComodRivadavia")
+    for element in section.locator("h3, p, input, button").all():
+        box = element.bounding_box()
+        if box: assert box["x"] >= 0 and box["x"] + box["width"] <= ctx["width"] + 1, box
+    return shot(page, ctx, "timezone-overflow")
+
+def timezone_resize(page, ctx):
+    tab = open_tab(page, ctx)
+    field = timezone_section(tab).get_by_role("textbox", name="시스템 시간대")
+    field.fill("Pacific/Auckland")
+    for width in (390, 1440):
+        page.set_viewport_size({"width": width, "height": 1000})
+        expect(field).to_have_value("Pacific/Auckland")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    return page.locator(DIALOG)
+
 def checked(fn):
     def run(page, ctx):
         result = fn(page, ctx)
@@ -196,4 +269,8 @@ def scenario(probe):
         {"rule": "contrast", "selector": '[data-testid="node-placement-tab"] h3 + p.text-muted-foreground', "why": "대상 밖 기존 노드 배치 탭의 보조 글 대비"},
     ]
     for name, fn in [("reference", reference), ("loading", loading), ("set", set_value), ("empty", empty), ("saved", saved), ("trimmed", trimmed), ("failure-17", failure), ("conflict", conflict), ("invalid", invalid), ("invalid-catalog", invalid_catalog), ("invalid-domain", invalid_domain), ("long", long_values), ("focus-14", focus), ("keyboard-15", keyboard), ("overflow-16", overflow), ("resize-18", resize)]:
+        probe.state(name, checked(fn), widths=[1440, 390], themes=["light"], allow=allow)
+    for mode in ("set", "empty", "saved", "failure", "conflict", "invalid"):
+        probe.state(f"timezone-{mode}", checked(lambda page, ctx, mode=mode: timezone_case(page, ctx, mode)), widths=[1440, 390], themes=["light"], allow=allow)
+    for name, fn in [("timezone-focus-14", timezone_focus), ("timezone-keyboard-15", timezone_keyboard), ("timezone-overflow-16", timezone_overflow), ("timezone-resize-18", timezone_resize)]:
         probe.state(name, checked(fn), widths=[1440, 390], themes=["light"], allow=allow)

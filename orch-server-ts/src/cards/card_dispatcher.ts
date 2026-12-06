@@ -56,6 +56,7 @@ export type CardDispatcherOptions = {
     abandonDelivery: (deliveryId: string, reason: string) => Promise<void>;
     notify: (input: CardNotification) => Promise<unknown>;
     defaultNodeId: import("../settings/default_execution_node_settings.js").DefaultExecutionNodeLookup;
+    systemTimezone?: () => string;
     warn: (message: string) => void;
     now?: () => number;
     isNodeConnected?: (nodeId: string) => boolean;
@@ -170,7 +171,7 @@ export class CardDispatcher {
             await this.options.sendMessage(reminder.sessionId, reminder.text, undefined, reminder);
             return true;
         }
-        const ownerSilent = buildOwnerSilentAction(facts, now);
+        const ownerSilent = buildOwnerSilentAction(facts, now, this.options.systemTimezone?.() ?? "UTC");
         if (!ownerSilent) return false;
         if (ownerSilent.kind === "block") return await this.blockSilentOwner(facts, ownerSilent.blockedDetail);
         if (await this.options.deliveryExists(ownerSilent.reminder.deliveryId)) return false;

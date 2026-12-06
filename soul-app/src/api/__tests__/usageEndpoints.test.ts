@@ -60,7 +60,7 @@ test('statistics overview and day use the same authenticated query boundary', as
   expect(new URL(calls[0][0]).pathname).toBe('/api/session-statistics');
   expect(new URL(calls[1][0]).pathname).toBe('/api/session-statistics/days/2026-10-16');
   for (const [url, init] of calls) {
-    expect(Object.fromEntries(new URL(url).searchParams)).toEqual({ ...query, project_ids: 'project-web-dashboard', timezone: 'Asia/Seoul' });
+    expect(Object.fromEntries(new URL(url).searchParams)).toEqual({ ...query, project_ids: 'project-web-dashboard' });
     expect((init.headers as Headers).get('Authorization')).toBe('Bearer usage-jwt');
   }
 });

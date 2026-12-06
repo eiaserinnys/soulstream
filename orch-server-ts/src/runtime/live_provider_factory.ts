@@ -211,6 +211,7 @@ export type LiveOrchestratorProviderBundle = {
 export type LiveSessionStatisticsProvider = SessionStatisticsRouteOptions & {
   readonly startBackground?: () => void;
   readonly stopBackground?: () => Promise<void>;
+  readonly clearCache?: () => void;
 };
 
 export type CreateLiveOrchestratorProviderBundleOptions = {
@@ -220,6 +221,7 @@ export type CreateLiveOrchestratorProviderBundleOptions = {
   readonly modelCatalog: ModelCatalogSource;
   readonly usageSummaryRoutes: LiveUsageSummaryRouteOptions;
   readonly sessionStatisticsRepositoryProvider: () => Promise<SessionStatisticsRepositoryPort>;
+  readonly systemTimezone?: () => string;
   readonly uiEventRepository: UiEventRepository;
   readonly inventory?: readonly LiveProviderWiringInventoryEntry[];
   readonly factoryProviderPaths?: readonly LiveProviderPath[];
@@ -477,6 +479,7 @@ export function createLiveOrchestratorProviderBundle(
     folderProvider: options.dependencies.dbCatalogRepository.folderRouteProvider,
     now: () => new Date(),
     modelCatalog: options.modelCatalog,
+    systemTimezone: options.systemTimezone ?? (() => "UTC"),
   });
   const dbSqlResolver = options.dbSqlResolver;
   const cardAssigneeAgentEnricher = dbSqlResolver === undefined ? undefined
@@ -744,6 +747,7 @@ function createLiveSessionStatisticsProvider(options: {
   folderProvider: SessionStatisticsRouteOptions["folderProvider"];
   now: () => Date;
   modelCatalog: ModelCatalogSource;
+  systemTimezone: () => string;
 }): LiveSessionStatisticsProvider {
   const service = new SessionStatisticsDailyService(
     options.repositoryProvider, options.modelCatalog, options.now);
@@ -753,14 +757,16 @@ function createLiveSessionStatisticsProvider(options: {
     folderProvider: options.folderProvider,
     now: options.now,
     modelCatalog: options.modelCatalog,
+    systemTimezone: options.systemTimezone,
+    clearCache: () => service.clearCache(),
     stopBackground: () => service.stopBackground(),
     startBackground: () => {
       service.resume();
       void service.startBackground(async () => {
         const asOf = options.now().toISOString();
         return {
-          query: { period: "week", anchor: statisticsLiveDays(asOf).at(-1)! },
-          timezone: "Asia/Seoul",
+          query: { period: "week", anchor: statisticsLiveDays(asOf, options.systemTimezone()).at(-1)! },
+          timezone: options.systemTimezone(),
           asOf,
           access: { restricted: false, allowedFolderIds: [] },
           visibleFolders: await options.folderProvider.listFolders(),

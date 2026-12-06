@@ -8,6 +8,8 @@ import { resetAtomPublicUrlForTests } from "../../../../packages/soul-ui/src/hoo
 import { resetGuideSession, type CatalogGuide, type ContextOverview, type GuideFinding, type GuideReport, type SkillGuide } from "../../lib/skill-guides";
 import { SkillCatalogTab } from "./SkillCatalogTab";
 
+vi.mock("@seosoyoung/soul-ui", async (load) => ({ ...await load<typeof import("@seosoyoung/soul-ui")>(), useSystemTimezone: () => "Asia/Tokyo" }));
+
 const finding = (level: GuideFinding["level"], code = "W103"): GuideFinding => ({ code, level, message: `${code} 진단 문구` });
 const lint = (extra: Partial<NonNullable<SkillGuide["lint"]>> = {}): NonNullable<SkillGuide["lint"]> => ({
   body_chars: 100, links: [], called_by: [], block_counts: {}, agent_count: 1, findings: [], ...extra,

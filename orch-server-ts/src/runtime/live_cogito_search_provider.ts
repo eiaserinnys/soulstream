@@ -50,6 +50,7 @@ const SEARCH_DB_CONCURRENCY_LIMIT = 2;
 const CANDIDATE_MULTIPLIER = 5;
 
 export type CreateLiveCogitoSearchProviderOptions = {
+  readonly systemTimezone?: () => string;
   readonly searchDbConnectionFactory: LiveSearchDbConnectionFactory;
   readonly typesafeApiKey?: string | null;
   readonly jevFetcher?: typeof fetch;
@@ -62,7 +63,7 @@ export function createLiveCogitoSearchProvider(
   options: CreateLiveCogitoSearchProviderOptions,
 ): CogitoSearchProvider {
   const acquireSearchSlot = createSearchConcurrencyLimiter(SEARCH_DB_CONCURRENCY_LIMIT);
-  const documentSearch = new LiveSessionDocumentSearch(options.searchDbConnectionFactory);
+  const documentSearch = new LiveSessionDocumentSearch(options.searchDbConnectionFactory, options.systemTimezone);
   return {
     async search(params) {
       const startedAt = Date.now();

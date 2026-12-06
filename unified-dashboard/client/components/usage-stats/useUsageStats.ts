@@ -31,7 +31,7 @@ function makeQuery(
   filter: UsageStatsFilter,
   projectId: string | null,
 ): string {
-  const params = new URLSearchParams({ period, anchor, timezone: "Asia/Seoul" });
+  const params = new URLSearchParams({ period, anchor });
   if (filter.provider) params.set("provider", filter.provider);
   if (filter.kind === "model") params.set("model", filter.model);
   if (projectId) params.set("project_ids", projectId);

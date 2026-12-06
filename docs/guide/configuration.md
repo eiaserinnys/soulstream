@@ -49,6 +49,7 @@ endpoint remains unavailable until login and consent are integrated.
 - `ATOM_ROOT_NODE_ID`: root node ID for Atom tree lookups. The Linux installer does not set it.
 - `SKILL_CATALOG_NODE_ID`: initial Atom node ID for the shared skill catalog.
 - `DOMAIN_CATALOG_NODE_ID`: initial Atom node ID for domain catalogs used by `load_skill`.
+- `SYSTEM_TIMEZONE`: optional initial IANA timezone; the saved installation setting takes precedence.
 - `TYPESAFE_API_KEY`: optional API key for Jev reranking in expanded session search (when absent, expanded search returns partial RRF results; see [`orch-server-ts/docs/session-search-deployment.md`](../../orch-server-ts/docs/session-search-deployment.md)).
 - `CODEX_CLI_PATH`: optional path override for the Codex CLI binary on ephemeral routes.
 - `AGY_CLI_PATH`: optional path override for the Antigravity (`agy`) CLI binary.

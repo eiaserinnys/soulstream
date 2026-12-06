@@ -29,6 +29,7 @@ export function parseAtomPublicUrl(value: unknown): string | null {
 
 let currentValue: string | null = null;
 let currentOrigins: string[] = [];
+let currentTimezone = "UTC";
 let lastReadAt: number | null = null;
 let inflight: Promise<void> | null = null;
 const listeners = new Set<() => void>();
@@ -47,9 +48,11 @@ export function loadAtomPublicUrl(): Promise<void> {
     try {
       const res = await fetch(STATUS_URL);
       if (!res.ok) { setOrigins([]); return; }
-      const data = (await res.json()) as { atom_public_url?: unknown; publish_origins?: unknown } | null;
+      const data = (await res.json()) as { atom_public_url?: unknown; publish_origins?: unknown; system_timezone?: unknown } | null;
       setValue(parseAtomPublicUrl(data?.atom_public_url));
       setOrigins(validPublishOrigins(data?.publish_origins));
+      const timezone = typeof data?.system_timezone === "string" ? data.system_timezone : "UTC";
+      if (timezone !== currentTimezone) { currentTimezone = timezone; for (const listener of [...listeners]) listener(); }
     } catch {
       setOrigins([]);
     } finally {
@@ -70,6 +73,19 @@ export function usePublishOrigins(): string[] {
   useEffect(() => {
     void loadAtomPublicUrl();
     const onVisibility = () => { if (document.visibilityState === "visible") void loadAtomPublicUrl(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+  return value;
+}
+
+export function getSystemTimezone(): string { return currentTimezone; }
+
+export function useSystemTimezone(): string {
+  const value = useSyncExternalStore(subscribe, getSystemTimezone, getSystemTimezone);
+  useEffect(() => {
+    if (lastReadAt === null) void loadAtomPublicUrl();
+    const onVisibility = () => { if (document.visibilityState === "visible") refreshIfStale(); };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, []);
@@ -112,6 +128,7 @@ export function useAtomPublicUrl(): string | null {
 export function resetAtomPublicUrlForTests(): void {
   currentValue = null;
   currentOrigins = [];
+  currentTimezone = "UTC";
   lastReadAt = null;
   inflight = null;
   listeners.clear();

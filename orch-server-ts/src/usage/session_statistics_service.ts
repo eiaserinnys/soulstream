@@ -340,7 +340,7 @@ function directView(read: Read, catalog: ModelCatalogConfig): SessionStatisticsV
   const rowsFor = (scope: SessionStatisticsScope) => {
     if (scope.date?.length !== 7) return selectOwnedSessionStatisticsRows(read, scope, catalog);
     return selectOwnedSessionStatisticsRows(read, { ...scope, date: undefined }, catalog).filter(row =>
-      sessionStatisticsDate(row.owner_recorded_at ?? row.fact?.recorded_at ?? null)?.startsWith(scope.date!) === true);
+      sessionStatisticsDate(row.owner_recorded_at ?? row.fact?.recorded_at ?? null, read.range.timezone)?.startsWith(scope.date!) === true);
   };
   const projects = new Map(read.sessions.map(session => [session.sessionId, session.projectId]));
   return {

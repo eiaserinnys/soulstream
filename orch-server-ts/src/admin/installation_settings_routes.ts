@@ -8,9 +8,11 @@ export const installationSettingsRouteAuthRequirements = {
   "PUT /api/admin/settings/publish-origins": true,
   "GET /api/admin/settings/skill-catalogs": true,
   "PUT /api/admin/settings/skill-catalogs": true,
+  "GET /api/admin/settings/system-timezone": true,
+  "PUT /api/admin/settings/system-timezone": true,
 } as const;
 export function registerInstallationSettingsRoutes(app: FastifyInstance, options: InstallationSettingsRoutes): void {
-  for (const [path, key] of [["publish-origins", "publish_origins"], ["skill-catalogs", "skill_catalogs"]] as const) {
+  for (const [path, key] of [["publish-origins", "publish_origins"], ["skill-catalogs", "skill_catalogs"], ["system-timezone", "system_timezone"]] as const) {
     for (const method of ["GET", "PUT"] as const) app.route({ method, url: `/api/admin/settings/${path}`, handler: async (request, reply) => {
       const actor = await requireAdmin(request, reply, options);
       if (!actor) return reply;

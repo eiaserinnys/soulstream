@@ -332,6 +332,10 @@
     }
   },
   "installation": {
+    "timezoneTitle": "系统时区",
+    "timezoneDescription": "用于统计日期和时间显示。更改后将重新计算每日统计。",
+    "timezoneDefault": "默认值 UTC",
+    "invalidTimezone": "请输入有效的 IANA 时区名称。",
     "originsTitle": "发布来源",
     "originsDescription": "每行输入一个框架来源。",
     "catalogsTitle": "技能和领域目录",

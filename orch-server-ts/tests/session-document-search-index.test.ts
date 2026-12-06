@@ -40,7 +40,7 @@ describe("session document search index", () => {
       summary: "요약 😀".repeat(80),
       created_at: "2026-09-28T16:00:00.000Z",
       agent_id: "agent-q",
-    });
+    }, "Asia/Tokyo");
 
     expect(document.title).toBe("제목");
     expect(document.codePoints).toBeInstanceOf(Uint32Array);

@@ -332,6 +332,10 @@
     }
   },
   "installation": {
+    "timezoneTitle": "System timezone",
+    "timezoneDescription": "Used for daily statistics and displayed times. Changes recalculate daily statistics.",
+    "timezoneDefault": "Default: UTC",
+    "invalidTimezone": "Enter a valid IANA timezone name.",
     "originsTitle": "Publish origins",
     "originsDescription": "Enter one frame origin per line.",
     "catalogsTitle": "Skill and domain catalogs",

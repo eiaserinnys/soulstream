@@ -131,9 +131,9 @@ describe("작은 계산", () => {
   it("보고 시각은 만든 때, 없으면 올린 때, 보고가 없으면 null", () => {
     expect(reportTime(null, "ko")).toBeNull();
     const base = { uploaded_by_session_id: null, verify_job_id: null, findings: [] };
-    expect(reportTime({ ...base, generated_at: "2026-11-25T05:30:00.000Z", uploaded_at: null }, "ko")).toBe("11월 25일 14:30");
-    expect(reportTime({ ...base, generated_at: "2026-11-25T05:30:00.000Z", uploaded_at: null }, "en")).toBe("Nov 25, 14:30");
-    expect(reportTime({ ...base, generated_at: null, uploaded_at: "2026-11-25T06:00:00.000Z" }, "ko")).toBe("11월 25일 15:00");
+    expect(reportTime({ ...base, generated_at: "2026-11-25T05:30:00.000Z", uploaded_at: null }, "ko", "Asia/Tokyo")).toBe("11월 25일 14:30");
+    expect(reportTime({ ...base, generated_at: "2026-11-25T05:30:00.000Z", uploaded_at: null }, "en", "Asia/Tokyo")).toBe("Nov 25, 14:30");
+    expect(reportTime({ ...base, generated_at: null, uploaded_at: "2026-11-25T06:00:00.000Z" }, "ko", "Asia/Tokyo")).toBe("11월 25일 15:00");
   });
 });
 

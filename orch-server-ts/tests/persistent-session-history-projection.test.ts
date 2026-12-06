@@ -18,6 +18,10 @@ function row(event_type: string, payload: Record<string, unknown>, overrides: Pa
 }
 
 describe("projectPersistentSessionHistoryEntry", () => {
+  it("projects the timestamp in the configured timezone with its offset", () => {
+    const entry = projectPersistentSessionHistoryEntry(row("user_message", { text: "hello" }), 2000, "America/New_York");
+    expect(entry.created_at_local).toBe("2026-10-05T10:00:00.123-04:00");
+  });
   it.each([
     ["slack", "human"],
     ["browser", "human"],
@@ -201,7 +205,7 @@ describe("projectPersistentSessionHistoryEntry", () => {
     expect(entry).toMatchObject({
       event_id: 7,
       created_at: "2026-10-05T14:00:00.123Z",
-      created_at_kst: "2026-10-05T23:00:00.123+09:00",
+      created_at_local: "2026-10-05T14:00:00.123+00:00",
       generation: null,
     });
   });

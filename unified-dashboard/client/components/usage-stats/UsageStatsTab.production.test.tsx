@@ -8,6 +8,8 @@ import type { UsageStatsAggregate, UsageStatsDayDetail, UsageStatsMetrics, Usage
 import { UsageStatsTab } from "./UsageStatsTab";
 import { ALL_USAGE_STATS_FILTER, useUsageStats, type UsageStatsFilter } from "./useUsageStats";
 
+vi.mock("@seosoyoung/soul-ui", async (load) => ({ ...await load<typeof import("@seosoyoung/soul-ui")>(), useSystemTimezone: () => "Asia/Tokyo" }));
+
 let root: Root;
 const request = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
 
@@ -44,7 +46,7 @@ it("starts with the current Korea calendar date and makes one overview request",
   const query = new URL(String(input), "https://soulstream.test").searchParams;
   expect(query.get("period")).toBe("week");
   expect(query.get("anchor")).toBe("2026-10-20");
-  expect(query.get("timezone")).toBe("Asia/Seoul");
+  expect(query.get("timezone")).toBeNull();
   expect(document.querySelectorAll("[data-bucket-index]")).toHaveLength(0);
   const summary = document.querySelector(".usage-stats-summary");
   expect(summary).not.toBeNull();
@@ -594,7 +596,7 @@ it("keeps raw model identity in requests and hides an obsolete day response afte
   const dayUrl = new URL(String(request.mock.calls[1]![0]), "https://soulstream.test");
   expect(dayUrl.pathname).toBe("/api/session-statistics/days/2026-10-20");
   expect(dayUrl.searchParams.get("anchor")).toBe("2026-10-20");
-  expect(dayUrl.searchParams.get("timezone")).toBe("Asia/Seoul");
+  expect(dayUrl.searchParams.get("timezone")).toBeNull();
 
   await act(async () => document.querySelector<HTMLButtonElement>("#select-model")!.click());
   expect(request).toHaveBeenCalledTimes(3);

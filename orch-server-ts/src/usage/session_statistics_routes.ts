@@ -18,8 +18,8 @@ import {
   type LiveDashboardAccessProvider,
 } from "../runtime/live_dashboard_access_provider.js";
 import type { SessionStatisticsService } from "./session_statistics_service.js";
+import { zonedDate } from "./system_timezone.js";
 
-const TIMEZONE = "Asia/Seoul" as const;
 const QUERY_KEYS = new Set([
   "period",
   "anchor",
@@ -39,6 +39,7 @@ export type SessionStatisticsRouteOptions = {
   accessProvider: Pick<LiveDashboardAccessProvider, "resolveAccess">;
   folderProvider: Pick<FolderRouteProvider, "listFolders">;
   now: () => Date;
+  systemTimezone?: () => string;
   /** Display names come from the same catalogue file the pricing reads. */
   modelCatalog: ModelCatalogSource;
 };
@@ -60,7 +61,8 @@ export function registerSessionStatisticsRoutes(
   app.get("/api/session-statistics", async (request, reply) => {
     const scope = await resolveScope(request, reply, options);
     if (scope === null) return;
-    const parsed = parseQuery(request.query, scope.asOf);
+    const timezone = options.systemTimezone?.() ?? "UTC";
+    const parsed = parseQuery(request.query, scope.asOf, timezone);
     if (!parsed.ok) return reply.code(400).send(INVALID_QUERY);
     if (!isVisibleProjectSelection(parsed.query.project_ids, scope.visibleFolders)) {
       return reply.code(403).send(ACCESS_DENIED);
@@ -68,7 +70,7 @@ export function registerSessionStatisticsRoutes(
     try {
       const overview = await options.service.getOverview({
         query: parsed.query,
-        timezone: TIMEZONE,
+        timezone,
         asOf: scope.asOf,
         access: scope.access,
         visibleFolders: scope.visibleFolders,
@@ -83,7 +85,8 @@ export function registerSessionStatisticsRoutes(
   app.get("/api/session-statistics/days/:date", async (request, reply) => {
     const scope = await resolveScope(request, reply, options);
     if (scope === null) return;
-    const parsed = parseQuery(request.query, scope.asOf);
+    const timezone = options.systemTimezone?.() ?? "UTC";
+    const parsed = parseQuery(request.query, scope.asOf, timezone);
     if (!parsed.ok) return reply.code(400).send(INVALID_QUERY);
     if (!isVisibleProjectSelection(parsed.query.project_ids, scope.visibleFolders)) {
       return reply.code(403).send(ACCESS_DENIED);
@@ -93,7 +96,7 @@ export function registerSessionStatisticsRoutes(
     try {
       const detail = await options.service.getDay({
         query: parsed.query,
-        timezone: TIMEZONE,
+        timezone,
         asOf: scope.asOf,
         access: scope.access,
         visibleFolders: scope.visibleFolders,
@@ -195,13 +198,13 @@ async function resolveScope(
   }
 }
 
-function parseQuery(query: unknown, asOf: string): QueryResult {
+function parseQuery(query: unknown, asOf: string, timezone: string): QueryResult {
   if (query === null || typeof query !== "object" || Array.isArray(query)) {
     return { ok: false };
   }
   const values = query as Record<string, unknown>;
   const hasInvalidEntry = Object.entries(values).some(([key, value]) =>
-    !QUERY_KEYS.has(key) || typeof value !== "string",
+    !QUERY_KEYS.has(key) || (key !== "timezone" && typeof value !== "string"),
   );
   if (hasInvalidEntry) return { ok: false };
 
@@ -209,11 +212,8 @@ function parseQuery(query: unknown, asOf: string): QueryResult {
   const period = periodValue === undefined ? "week" : periodValue;
   if (!VALID_PERIODS.has(period as UsageStatsPeriod)) return { ok: false };
 
-  const timezone = scalar(values, "timezone");
-  if (timezone !== undefined && timezone !== TIMEZONE) return { ok: false };
-
   const anchorValue = scalar(values, "anchor");
-  const anchor = anchorValue ?? todayInKst(new Date(asOf));
+  const anchor = anchorValue ?? zonedDate(new Date(asOf), timezone);
   if (!isCalendarDate(anchor)) return { ok: false };
 
   const providerValue = scalar(values, "provider");
@@ -278,22 +278,6 @@ function isCalendarDate(value: string): boolean {
   const parsed = new Date(`${value}T00:00:00.000Z`);
   return Number.isFinite(parsed.getTime()) &&
     parsed.toISOString().slice(0, 10) === value;
-}
-
-function todayInKst(value: Date): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: TIMEZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(value);
-  const year = parts.find((part) => part.type === "year")?.value;
-  const month = parts.find((part) => part.type === "month")?.value;
-  const day = parts.find((part) => part.type === "day")?.value;
-  if (year === undefined || month === undefined || day === undefined) {
-    throw new Error("session statistics KST date unavailable");
-  }
-  return `${year}-${month}-${day}`;
 }
 
 function isOutOfPeriodDay(error: unknown): boolean {

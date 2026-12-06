@@ -332,6 +332,10 @@
     }
   },
   "installation": {
+    "timezoneTitle": "시스템 시간대",
+    "timezoneDescription": "집계 날짜와 시각 표시의 기준입니다. 바꾸면 일별 집계를 다시 계산합니다.",
+    "timezoneDefault": "기본값 UTC",
+    "invalidTimezone": "올바른 IANA 시간대 이름을 입력하세요.",
     "originsTitle": "발행 출처",
     "originsDescription": "프레임에 표시할 출처를 한 줄에 하나씩 입력합니다.",
     "catalogsTitle": "스킬과 도메인 카탈로그",

@@ -96,6 +96,7 @@ function harness(options: {
   };
   const service = new ChildSessionCheckService({
     store,
+    systemTimezone: () => "Asia/Tokyo",
     nodeState: (nodeId) => {
       const state = options.nodeStates?.[nodeId];
       return state === undefined

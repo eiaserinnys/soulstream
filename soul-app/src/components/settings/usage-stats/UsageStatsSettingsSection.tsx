@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { getAppLocale, translate, translateShared } from '../../../i18n/appI18n';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { usePublishOriginsStore } from '../../../store/publishOriginsStore';
 import { Platform, Text, View, type TextStyle } from 'react-native';
 import { useSettingsWorkspace } from '../SettingsWorkspaceContext';
 import { GlassButton } from '../../GlassSurface';
@@ -21,7 +22,7 @@ import {
   formatUsageStatsProviderLabel,
   shiftUsageStatsAnchor,
   usageStatsCalendarRange,
-  usageStatsKstDate,
+  usageStatsDate,
   usageStatsMonthAnchor,
   usageStatsModelColor,
   usageStatsModelColorIndex,
@@ -95,8 +96,12 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
   const { t: translate } = useTranslation();
   const t = useTokens();
   const workspace = useSettingsWorkspace();
+  const timezone = usePublishOriginsStore(state => state.systemTimezone);
+  const today = usageStatsDate(Date.now(), timezone);
   const [period, setPeriod] = useState<UsageStatsPeriod>('week');
-  const [anchor, setAnchor] = useState(() => usageStatsKstDate(Date.now()));
+  const [anchor, setAnchor] = useState(today);
+  const previousToday = useRef(today);
+  useEffect(() => { const previous = previousToday.current; previousToday.current = today; setAnchor(value => value === previous ? today : value); }, [today]);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [modelFilter, setModelFilter] = useState<UsageStatsModelOption>(ALL_MODEL_FILTER);
   const [projectFilter, setProjectFilter] = useState<ProjectFilter>(ALL_PROJECT_FILTER);
@@ -226,7 +231,7 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
   const loading = state === 'loading';
   const unavailable = !overview || state === 'error' || state === 'forbidden';
   const previousDisabled = period === 'all' || !range || range.since <= coveredSince;
-  const nextDisabled = period === 'all' || !range || range.until > (overview ? usageStatsKstDate(overview.as_of) : '');
+  const nextDisabled = period === 'all' || !range || range.until > (overview ? usageStatsDate(overview.as_of, timezone) : '');
   const labelRange = range ?? (period === 'all' ? null : usageStatsCalendarRange(period, anchor));
   const periodLabel = period === 'all' ? translate('admin:stats.all') : formatUsageStatsPeriodLabel(period, labelRange!.since, labelRange!.until);
 
@@ -239,7 +244,7 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
     const bucketStart = bucketId.slice(bucketId.indexOf('-') + 1);
     if (period === 'all') {
       setPeriod('month');
-      setAnchor(usageStatsMonthAnchor(bucketStart, overview!.as_of));
+      setAnchor(usageStatsMonthAnchor(bucketStart, overview!.as_of, timezone));
       setSelectedDate(null);
       return;
     }

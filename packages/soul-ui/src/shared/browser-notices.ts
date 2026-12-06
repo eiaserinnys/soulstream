@@ -3,6 +3,7 @@ import type { SoulSSEEvent } from "./types";
 import { intlLocale } from "@soulstream/i18n";
 import { formatRetryingErrorHistory } from "./sse-events";
 import { formatRateLimitNotice } from "../lib/rate-limit-notice";
+import { getSystemTimezone } from "../hooks/useAtomPublicUrl";
 import type { FlattenTreeText } from "../lib/flatten-tree";
 
 const MAX_PENDING_BROWSER_NOTICES = 100;
@@ -17,7 +18,7 @@ function rateLimitNoticeBody(
   resetsAt: string | undefined,
   { t, language }: FlattenTreeText,
 ): string {
-  const formatted = formatRateLimitNotice(message, rateLimitType, resetsAt, Date.now(), intlLocale(language), t);
+  const formatted = formatRateLimitNotice(message, rateLimitType, resetsAt, Date.now(), intlLocale(language), t, getSystemTimezone());
   if (formatted === message) return truncate(message);
   const details = formatted.slice(message.length);
   return `${truncate(message)}${details}`;

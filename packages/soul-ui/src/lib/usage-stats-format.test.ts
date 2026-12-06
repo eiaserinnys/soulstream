@@ -15,7 +15,7 @@ import {
   shiftUsageStatsAnchor,
   usageStatsBucketStarts,
   usageStatsCalendarRange,
-  usageStatsKstDate,
+  usageStatsDate,
   usageStatsMonthAnchor,
   usageStatsModelColorIndex,
   usageStatsModelColor,
@@ -25,6 +25,12 @@ import {
 } from "./usage-stats-format";
 
 const ko = createI18n("ko").t;
+
+it("uses the supplied timezone for calendar dates", () => {
+  const instant = "2027-03-15T01:00:00Z";
+  expect(usageStatsDate(instant, "America/New_York")).toBe("2027-03-14");
+  expect(usageStatsDate(instant, "Pacific/Auckland")).toBe("2027-03-15");
+});
 
 const EMPTY_TOKEN_PARTIALS = {
   total_tokens: false,
@@ -106,8 +112,8 @@ describe("usage statistics formatting", () => {
     }
   });
   it("shares month drilldown anchors, stable model ranks, and estimated input token units", () => {
-    expect(usageStatsMonthAnchor("2026-10-01", "2026-10-19T00:00:00+09:00")).toBe("2026-10-19");
-    expect(usageStatsMonthAnchor("2026-09-01", "2026-10-19T00:00:00+09:00")).toBe("2026-09-30");
+    expect(usageStatsMonthAnchor("2026-10-01", "2026-10-18T15:00:00Z", "Asia/Tokyo")).toBe("2026-10-19");
+    expect(usageStatsMonthAnchor("2026-09-01", "2026-10-18T15:00:00Z", "Asia/Tokyo")).toBe("2026-09-30");
     expect(usageStatsRange("week", usageStatsMonthAnchor("2026-09-01", "2026-10-19"), "2026-10-19", "2026-09-01")).toMatchObject({ since: "2026-09-28", until: "2026-10-05" });
     expect(usageStatsModelColorIndex("sonnet", ["opus", "sonnet"])).toBe(1);
     expect(usageStatsModelColorIndex(null, ["opus", "sonnet"])).toBe(-1);
@@ -348,21 +354,21 @@ describe("usage statistics formatting", () => {
   });
 
   it("uses KST civil dates and includes the current day in effective ranges", () => {
-    expect(usageStatsKstDate("2026-10-19T15:00:01Z")).toBe("2026-10-20");
-    expect(usageStatsKstDate(Date.parse("2026-10-19T15:00:01Z"))).toBe("2026-10-20");
-    expect(usageStatsKstDate("2026-10-31T15:00:01Z")).toBe("2026-11-01");
+    expect(usageStatsDate("2026-10-19T15:00:01Z", "Asia/Tokyo")).toBe("2026-10-20");
+    expect(usageStatsDate(Date.parse("2026-10-19T15:00:01Z"), "Asia/Tokyo")).toBe("2026-10-20");
+    expect(usageStatsDate("2026-10-31T15:00:01Z", "Asia/Tokyo")).toBe("2026-11-01");
     expect(usageStatsCalendarRange("week", "2026-10-20")).toEqual({
       since: "2026-10-19", until: "2026-10-26", bucket: "day",
     });
     expect(usageStatsCalendarRange("month", "2026-10-20")).toEqual({
       since: "2026-10-01", until: "2026-11-01", bucket: "day",
     });
-    expect(usageStatsRange("all", "2026-10-20", "2026-10-19T15:00:01Z", "2026-09-01"))
+    expect(usageStatsRange("all", "2026-10-20", "2026-10-19T15:00:01Z", "2026-09-01", "Asia/Tokyo"))
       .toMatchObject({ since: "2026-09-01", until: "2026-10-21", effective_until: "2026-10-21" });
-    expect(usageStatsRange("week", "2026-10-20", "2026-10-19T15:00:01Z", "2026-09-01"))
+    expect(usageStatsRange("week", "2026-10-20", "2026-10-19T15:00:01Z", "2026-09-01", "Asia/Tokyo"))
       .toMatchObject({ since: "2026-10-19", until: "2026-10-26", effective_until: "2026-10-21" });
-    expect(usageStatsMonthAnchor("2026-10-01", "2026-10-19T15:00:01Z")).toBe("2026-10-20");
-    expect(usageStatsMonthAnchor("2026-10-01", "2026-10-01T00:00:00+09:00")).toBe("2026-10-01");
+    expect(usageStatsMonthAnchor("2026-10-01", "2026-10-19T15:00:01Z", "Asia/Tokyo")).toBe("2026-10-20");
+    expect(usageStatsMonthAnchor("2026-10-01", "2026-09-30T15:00:00Z", "Asia/Tokyo")).toBe("2026-10-01");
   });
 
   it("keeps calendar buckets half-open at the effective end", () => {

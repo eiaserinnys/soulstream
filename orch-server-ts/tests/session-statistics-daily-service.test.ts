@@ -59,8 +59,8 @@ describe("daily statistics scheduling and live cache", () => {
     expect(f.repository.read).not.toHaveBeenCalled();
   });
   it("keeps yesterday live before 02:00 KST and closes it at 02:00", () => {
-    expect(statisticsLiveDays("2026-10-19T16:00:00Z")).toEqual(["2026-10-19", "2026-10-20"]);
-    expect(statisticsLiveDays("2026-10-19T17:00:00Z")).toEqual(["2026-10-20"]);
+    expect(statisticsLiveDays("2026-10-19T16:00:00Z", "Asia/Tokyo")).toEqual(["2026-10-19", "2026-10-20"]);
+    expect(statisticsLiveDays("2026-10-19T17:00:00Z", "Asia/Tokyo")).toEqual(["2026-10-20"]);
   });
 
   it("waits on a cold live slice, reuses it, and returns stale data while refreshing", async () => {
@@ -135,7 +135,7 @@ describe("daily statistics scheduling and live cache", () => {
     service.close();
 
     await service.getOverview(f.input);
-    await service.getDay({ ...f.input, day: statisticsLiveDays(f.input.asOf).at(-1)! });
+    await service.getDay({ ...f.input, day: statisticsLiveDays(f.input.asOf, f.input.timezone).at(-1)! });
 
     expect(f.repository.readSlice).toHaveBeenCalled();
     for (const call of f.repository.readSlice.mock.calls) expect(call).toHaveLength(2);

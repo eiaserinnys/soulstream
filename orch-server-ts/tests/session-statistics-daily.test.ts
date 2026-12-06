@@ -202,10 +202,10 @@ describe("session statistics daily rollups", () => {
   });
 
   it("uses a KST day slice and clamps the current day to asOf", () => {
-    expect(resolveSessionStatisticsDateSlice("2026-10-19", "2026-10-20T00:00:00Z")).toEqual({
+    expect(resolveSessionStatisticsDateSlice("2026-10-19", "2026-10-20T00:00:00Z", "Asia/Tokyo")).toEqual({
       recordedAtFrom: "2026-10-18T15:00:00.000Z", recordedAtBefore: "2026-10-19T15:00:00.000Z",
     });
-    expect(resolveSessionStatisticsDateSlice("2026-10-20", "2026-10-20T00:00:00Z").recordedAtBefore)
+    expect(resolveSessionStatisticsDateSlice("2026-10-20", "2026-10-20T00:00:00Z", "Asia/Tokyo").recordedAtBefore)
       .toBe("2026-10-20T00:00:00.000Z");
   });
 });
