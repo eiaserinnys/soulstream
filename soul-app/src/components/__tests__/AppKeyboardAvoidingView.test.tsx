@@ -85,6 +85,46 @@ function renderAvoider(behavior: 'height' | 'padding') {
   );
 }
 
+type Avoider = Parameters<typeof fireEvent>[0];
+
+function layoutAvoider(avoider: Avoider, y = 100, height = 700) {
+  fireEvent(avoider, 'layout', {
+    nativeEvent: { layout: { x: 0, y, width: 700, height } },
+  });
+}
+
+function renderLaidOutAvoider(behavior: 'height' | 'padding') {
+  const avoider = renderAvoider(behavior).getByTestId('keyboard-avoider');
+  layoutAvoider(avoider);
+  return avoider;
+}
+
+function showKeyboard(screenY = 500, height = 300) {
+  act(() => {
+    emitKeyboard('keyboardWillShow', keyboardEvent(screenY, height));
+  });
+}
+
+function hideKeyboard() {
+  act(() => {
+    emitKeyboard('keyboardWillHide', keyboardEvent(800, 0));
+  });
+}
+
+function expectShrunkHeight(avoider: { props: { style?: any } }) {
+  expect(StyleSheet.flatten(avoider.props.style)).toEqual(
+    expect.objectContaining({ height: 400, flex: 0 }),
+  );
+}
+
+function deferMeasurements() {
+  const pending: MeasureInWindowCallback[] = [];
+  jest
+    .mocked(viewPrototype.measureInWindow)
+    .mockImplementation((callback) => pending.push(callback));
+  return pending;
+}
+
 describe('AppKeyboardAvoidingView', () => {
   beforeEach(() => {
     keyboardListeners.clear();
@@ -125,7 +165,7 @@ describe('AppKeyboardAvoidingView', () => {
   test('behavior 없이도 겹침을 콜백으로 전달한다', () => {
     const onOverlapChange = jest.fn();
     render(<AppKeyboardAvoidingView onOverlapChange={onOverlapChange}><View /></AppKeyboardAvoidingView>);
-    act(() => emitKeyboard('keyboardWillShow', keyboardEvent(500, 300)));
+    showKeyboard();
     expect(onOverlapChange).toHaveBeenLastCalledWith(300);
   });
 
@@ -144,17 +184,9 @@ describe('AppKeyboardAvoidingView', () => {
   });
 
   test('background → active 사이에 비정상 keyboard frame이 와도 inset을 0으로 복구한다', () => {
-    const screen = renderAvoider('padding');
-    const avoider = screen.getByTestId('keyboard-avoider');
-    fireEvent(avoider, 'layout', {
-      nativeEvent: {
-        layout: { x: 0, y: 100, width: 700, height: 700 },
-      },
-    });
+    const avoider = renderLaidOutAvoider('padding');
 
-    act(() => {
-      emitKeyboard('keyboardWillShow', keyboardEvent(1, 1365));
-    });
+    showKeyboard(1, 1365);
     expect(paddingBottom(avoider)).toBe(700);
 
     act(() => {
@@ -172,17 +204,9 @@ describe('AppKeyboardAvoidingView', () => {
   });
 
   test('inactive → active 복귀에서 현재 keyboard metrics로 inset을 복원한다', () => {
-    const screen = renderAvoider('padding');
-    const avoider = screen.getByTestId('keyboard-avoider');
-    fireEvent(avoider, 'layout', {
-      nativeEvent: {
-        layout: { x: 0, y: 100, width: 700, height: 700 },
-      },
-    });
+    const avoider = renderLaidOutAvoider('padding');
 
-    act(() => {
-      emitKeyboard('keyboardWillShow', keyboardEvent(500, 300));
-    });
+    showKeyboard();
     expect(paddingBottom(avoider)).toBe(300);
 
     keyboardVisible = true;
@@ -200,17 +224,9 @@ describe('AppKeyboardAvoidingView', () => {
   });
 
   test('background → active 복귀에서 keyboard metrics가 없으면 inset을 0으로 유지한다', () => {
-    const screen = renderAvoider('padding');
-    const avoider = screen.getByTestId('keyboard-avoider');
-    fireEvent(avoider, 'layout', {
-      nativeEvent: {
-        layout: { x: 0, y: 100, width: 700, height: 700 },
-      },
-    });
+    const avoider = renderLaidOutAvoider('padding');
 
-    act(() => {
-      emitKeyboard('keyboardWillShow', keyboardEvent(500, 300));
-    });
+    showKeyboard();
     expect(paddingBottom(avoider)).toBe(300);
 
     keyboardVisible = true;
@@ -229,44 +245,22 @@ describe('AppKeyboardAvoidingView', () => {
   });
 
   test('정상 keyboard show/hide는 컨테이너와 실제 키보드의 겹침만큼 회피한다', () => {
-    const screen = renderAvoider('padding');
-    const avoider = screen.getByTestId('keyboard-avoider');
-    fireEvent(avoider, 'layout', {
-      nativeEvent: {
-        layout: { x: 0, y: 100, width: 700, height: 700 },
-      },
-    });
+    const avoider = renderLaidOutAvoider('padding');
 
-    act(() => {
-      emitKeyboard('keyboardWillShow', keyboardEvent(500, 300));
-    });
+    showKeyboard();
     expect(paddingBottom(avoider)).toBe(300);
 
-    act(() => {
-      emitKeyboard('keyboardWillHide', keyboardEvent(800, 0));
-    });
+    hideKeyboard();
     expect(paddingBottom(avoider)).toBe(0);
   });
 
   test('height 동작은 정상 키보드에서 원래 높이를 줄이고 hide에서 복구한다', () => {
-    const screen = renderAvoider('height');
-    const avoider = screen.getByTestId('keyboard-avoider');
-    fireEvent(avoider, 'layout', {
-      nativeEvent: {
-        layout: { x: 0, y: 100, width: 700, height: 700 },
-      },
-    });
+    const avoider = renderLaidOutAvoider('height');
 
-    act(() => {
-      emitKeyboard('keyboardWillShow', keyboardEvent(500, 300));
-    });
-    expect(StyleSheet.flatten(avoider.props.style)).toEqual(
-      expect.objectContaining({ height: 400, flex: 0 }),
-    );
+    showKeyboard();
+    expectShrunkHeight(avoider);
 
-    act(() => {
-      emitKeyboard('keyboardWillHide', keyboardEvent(800, 0));
-    });
+    hideKeyboard();
     expect(StyleSheet.flatten(avoider.props.style)?.height).toBeUndefined();
   });
 
@@ -277,89 +271,47 @@ describe('AppKeyboardAvoidingView', () => {
       .mockImplementation((callback) => callback(0, 100, 700, measuredHeight));
     const screen = renderAvoider('height');
     const avoider = screen.getByTestId('keyboard-avoider');
-    fireEvent(avoider, 'layout', {
-      nativeEvent: {
-        layout: { x: 0, y: 100, width: 700, height: measuredHeight },
-      },
-    });
+    layoutAvoider(avoider, 100, measuredHeight);
 
-    act(() => {
-      emitKeyboard('keyboardWillShow', keyboardEvent(500, 300));
-    });
-    expect(StyleSheet.flatten(avoider.props.style)).toEqual(
-      expect.objectContaining({ height: 400, flex: 0 }),
-    );
+    showKeyboard();
+    expectShrunkHeight(avoider);
 
     measuredHeight = 400;
     act(() => {
-      fireEvent(avoider, 'layout', {
-        nativeEvent: {
-          layout: { x: 0, y: 100, width: 700, height: measuredHeight },
-        },
-      });
+      layoutAvoider(avoider, 100, measuredHeight);
     });
 
-    expect(StyleSheet.flatten(avoider.props.style)).toEqual(
-      expect.objectContaining({ height: 400, flex: 0 }),
-    );
+    expectShrunkHeight(avoider);
   });
 
   test('height show 측정이 비동기로 끝나기 전에 frame이 축소되어도 inset을 잃지 않는다', () => {
-    const pendingMeasurements: MeasureInWindowCallback[] = [];
-    jest
-      .mocked(viewPrototype.measureInWindow)
-      .mockImplementation((callback) => pendingMeasurements.push(callback));
-    const screen = renderAvoider('height');
-    const avoider = screen.getByTestId('keyboard-avoider');
-    fireEvent(avoider, 'layout', {
-      nativeEvent: {
-        layout: { x: 0, y: 100, width: 700, height: 700 },
-      },
-    });
+    const pendingMeasurements = deferMeasurements();
+    const avoider = renderLaidOutAvoider('height');
     act(() => {
       pendingMeasurements.shift()?.(0, 100, 700, 700);
     });
 
-    act(() => {
-      emitKeyboard('keyboardWillShow', keyboardEvent(500, 300));
-    });
-    expect(StyleSheet.flatten(avoider.props.style)).toEqual(
-      expect.objectContaining({ height: 400, flex: 0 }),
-    );
+    showKeyboard();
+    expectShrunkHeight(avoider);
 
     act(() => {
       pendingMeasurements.shift()?.(0, 100, 700, 400);
     });
 
-    expect(StyleSheet.flatten(avoider.props.style)).toEqual(
-      expect.objectContaining({ height: 400, flex: 0 }),
-    );
+    expectShrunkHeight(avoider);
   });
 
   test('화면 좌표 측정 전에는 부모 상대 layout 좌표로 inset을 선적용하지 않는다', () => {
-    const pendingMeasurements: MeasureInWindowCallback[] = [];
-    jest
-      .mocked(viewPrototype.measureInWindow)
-      .mockImplementation((callback) => pendingMeasurements.push(callback));
+    const pendingMeasurements = deferMeasurements();
     const screen = renderAvoider('padding');
     const avoider = screen.getByTestId('keyboard-avoider');
-    fireEvent(avoider, 'layout', {
-      nativeEvent: {
-        layout: { x: 0, y: 0, width: 700, height: 700 },
-      },
-    });
+    layoutAvoider(avoider, 0, 700);
     act(() => {
       pendingMeasurements.shift()?.(0, 100, 700, 700);
     });
 
-    fireEvent(avoider, 'layout', {
-      nativeEvent: {
-        layout: { x: 0, y: 0, width: 700, height: 700 },
-      },
-    });
-    act(() => {
-      emitKeyboard('keyboardWillShow', keyboardEvent(500, 300));
-    });
+    layoutAvoider(avoider, 0, 700);
+    showKeyboard();
 
     expect(paddingBottom(avoider)).toBe(0);
     act(() => {
@@ -369,17 +321,9 @@ describe('AppKeyboardAvoidingView', () => {
   });
 
   test('다른 앱에서 온 keyboard hide 이벤트는 현재 inset을 지우지 않는다', () => {
-    const screen = renderAvoider('padding');
-    const avoider = screen.getByTestId('keyboard-avoider');
-    fireEvent(avoider, 'layout', {
-      nativeEvent: {
-        layout: { x: 0, y: 100, width: 700, height: 700 },
-      },
-    });
+    const avoider = renderLaidOutAvoider('padding');
 
-    act(() => {
-      emitKeyboard('keyboardWillShow', keyboardEvent(500, 300));
-    });
+    showKeyboard();
     expect(paddingBottom(avoider)).toBe(300);
 
     act(() => {
@@ -390,9 +334,7 @@ describe('AppKeyboardAvoidingView', () => {
     });
     expect(paddingBottom(avoider)).toBe(300);
 
-    act(() => {
-      emitKeyboard('keyboardWillHide', keyboardEvent(800, 0));
-    });
+    hideKeyboard();
     expect(paddingBottom(avoider)).toBe(0);
   });
 
