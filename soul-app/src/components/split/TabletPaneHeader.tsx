@@ -13,7 +13,7 @@ export function TabletPaneHeader({ style, twoLine, ...props }: ViewProps & { two
   if (!twoLine) return <View {...props} style={[styles.header, style]} />;
   const { leading, chips, actions, title } = twoLine;
   return <View {...props} style={[styles.header, styles.twoLine, style]}>
-    {leading || chips || actions ? <View testID="panel-header-controls" style={[styles.controls, leading && styles.leadingOverhang, actions && styles.actionsOverhang]}>
+    {leading || chips || actions ? <View testID="panel-header-controls" style={[styles.controls, !!leading && styles.leadingOverhang, !!actions && styles.actionsOverhang]}>
       <PanelHeaderGroup>{leading}{chips}</PanelHeaderGroup>
       <PanelHeaderGroup>{actions}</PanelHeaderGroup>
     </View> : null}
