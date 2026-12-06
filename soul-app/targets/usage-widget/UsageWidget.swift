@@ -2,6 +2,58 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
+struct WeeklySegmentBar: View {
+    static let segmentCount = 7
+    private static let segmentGap: CGFloat = 1
+    private static let barHeight: CGFloat = 4
+    private static let cursorWidth: CGFloat = 2
+    private static let cursorHeight: CGFloat = 10
+
+    let usedPercent: Double
+    let elapsed: Double?
+
+    private var fillColor: Color {
+        let used = usedPercent
+        return used >= 95 ? .red : used >= 80 ? .orange : .accentColor
+    }
+
+    private func segmentFill(_ index: Int) -> CGFloat {
+        let filled = usedPercent / 100 * Double(Self.segmentCount) - Double(index)
+        return CGFloat(min(1, max(0, filled)))
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let gaps = Self.segmentGap * CGFloat(Self.segmentCount - 1)
+            let segmentWidth = max(0, (proxy.size.width - gaps) / CGFloat(Self.segmentCount))
+            ZStack(alignment: .leading) {
+                HStack(spacing: Self.segmentGap) {
+                    ForEach(0..<WeeklySegmentBar.segmentCount, id: \.self) { index in
+                        ZStack(alignment: .leading) {
+                            Color.primary.opacity(0.16)
+                            Rectangle()
+                                .fill(fillColor)
+                                .frame(width: segmentWidth * segmentFill(index))
+                        }
+                        .frame(width: segmentWidth, height: Self.barHeight)
+                        .clipShape(Capsule())
+                    }
+                }
+                if let elapsed {
+                    Capsule()
+                        .fill(Color.primary)
+                        .frame(width: Self.cursorWidth, height: Self.cursorHeight)
+                        .offset(x: min(max(0, proxy.size.width * CGFloat(elapsed) - Self.cursorWidth / 2), proxy.size.width - Self.cursorWidth))
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
+        }
+        .frame(height: Self.barHeight)
+        .accessibilityElement(children: .ignore)
+        .accessibilityValue(Text("\(Int(usedPercent.rounded()))%"))
+    }
+}
+
 struct UsageWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: UsageWidgetEntry
@@ -183,8 +235,10 @@ struct UsageWidgetView: View {
                     .fixedSize(horizontal: true, vertical: false)
             }
             if showBar {
-                ProgressView(value: gauge.usedPercent, total: 100)
-                    .tint(gauge.usedPercent >= 80 ? .orange : .accentColor)
+                WeeklySegmentBar(
+                    usedPercent: gauge.usedPercent,
+                    elapsed: gauge.elapsedFraction(at: entry.date)
+                )
             }
         }
     }

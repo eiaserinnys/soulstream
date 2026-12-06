@@ -1,5 +1,6 @@
 import { render } from '@testing-library/react-native';
-import { ProviderQuotaGrid, quotaResetLabel, weeklySegmentPercents, type QuotaGridCell } from '../ProviderQuotaGrid';
+import { ProviderQuotaGrid, quotaResetLabel, type QuotaGridCell } from '../ProviderQuotaGrid';
+import { weeklySegmentPercents } from '../../usage/WeeklyQuotaBar';
 
 const cells: (QuotaGridCell | null)[] = [
   null,

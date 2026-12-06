@@ -9,8 +9,8 @@ import { dialogueImageUrl } from './dialogue-fixtures';
 import { dialogueMessages, reviewSessionEventsUrl } from './chat-fixtures';
 
 const reviewUsageResetAt = Math.floor(Date.now() / 1000) + 4 * 24 * 60 * 60 + 2 * 60 * 60;
-const reviewUsageProvider = (weeklyRemainingPercent: number, quotas: UsageSummaryProvider['quotas'] = []): UsageSummaryProvider => ({
-  status: 'auto', weeklyRemainingPercent, weeklyResetAt: reviewUsageResetAt,
+const reviewUsageProvider = (weeklyRemainingPercent: number, quotas: UsageSummaryProvider['quotas'] = [], weeklyResetAt: number | null = reviewUsageResetAt): UsageSummaryProvider => ({
+  status: 'auto', weeklyRemainingPercent, weeklyResetAt,
   shortRemainingPercent: null, shortResetAt: null, quotas,
 });
 const reviewUsageNode = (nodeId: string, providers: UsageSummaryNode['providers']): UsageSummaryNode => ({
@@ -29,6 +29,12 @@ export const persistentWeeklyUsageReviewSummary: UsageSummarySnapshot = {
     reviewUsageNode('node-b', { claude: reviewUsageProvider(66), codex: reviewUsageProvider(42), antigravity: null, opencode_go: null }),
     reviewUsageNode('node-c', { claude: null, codex: null, antigravity: null, opencode_go: null }),
     reviewUsageNode('node-three', { claude: reviewUsageProvider(73, [{ id: 'claude:weekly_scoped:model-a', label: 'Model A', window: '7d', model: 'Model A', remainingPercent: 41, resetAt: reviewUsageResetAt }]), codex: reviewUsageProvider(18), antigravity: null, opencode_go: null }),
+    reviewUsageNode('node-worst', {
+      claude: reviewUsageProvider(4, [{ id: 'claude:weekly_scoped:model-long', label: 'Model A with a very long scoped weekly quota label', window: '7d', model: 'Model A', remainingPercent: 15, resetAt: reviewUsageResetAt - 4 * 24 * 60 * 60 + 60 * 60 }]),
+      codex: reviewUsageProvider(50, [], null),
+      antigravity: reviewUsageProvider(28, [], reviewUsageResetAt - 0.5 * 24 * 60 * 60),
+      opencode_go: null,
+    }),
     reviewUsageNode('node-one', { claude: reviewUsageProvider(73), codex: null, antigravity: null, opencode_go: null }),
   ],
 };

@@ -13,6 +13,7 @@ import type { ClaudeAccount } from '../../../../packages/wire-schema/generated/t
 import { mostUsedScopedWindow } from '../../../../packages/wire-schema/src/claude_account_usage';
 import { useDeviceType, useTokens } from '../../theme';
 import { makeClaudePoolStyles } from './claudeAccountPoolStyles';
+import { WeeklyQuotaBar } from '../usage/WeeklyQuotaBar';
 
 export type QuotaGridCell = {
   label: string;
@@ -26,16 +27,6 @@ export type QuotaGridCell = {
 
 const weekdays = () => [translate('app-settings:providerQuotaGrid.sun'), translate('app-settings:providerQuotaGrid.mon'), translate('app-settings:providerQuotaGrid.tue'), translate('app-settings:providerQuotaGrid.wed'), translate('app-settings:providerQuotaGrid.thu'), translate('app-settings:providerQuotaGrid.fri'), translate('app-settings:providerQuotaGrid.sat')];
 const DAY_MS = 24 * 60 * 60 * 1000;
-const WEEKLY_SEGMENTS = [0, 1, 2, 3, 4, 5, 6] as const;
-
-/** 7일 사용 비율을 칸마다의 채움 비율(0~100)로 나눈다. 웹은 같은 자리를 mask로 오려 낸다. */
-export function weeklySegmentPercents(usedPercent: number): number[] {
-  const used = Math.max(0, Math.min(100, usedPercent));
-  return WEEKLY_SEGMENTS.map((segment) => {
-    const filled = Math.max(0, Math.min(1, (used / 100) * WEEKLY_SEGMENTS.length - segment));
-    return Math.round(filled * 10_000) / 100;
-  });
-}
 
 function resetDate(resetAt: number | string | null): Date | null {
   if (resetAt === null) return null;
@@ -157,7 +148,6 @@ export function ProviderQuotaGrid({
         const reset = resetDate(cell.resetAt);
         // 커서는 데이터가 새로 그려질 때 함께 다시 잰다. 따로 도는 타이머는 두지 않는다.
         const elapsed = cell.sevenDay ? sevenDayElapsedFraction(reset ? reset.getTime() / 1000 : null, Date.now()) : null;
-        const segmentPercents = cell.sevenDay ? weeklySegmentPercents(used) : null;
         return (
           <View key={index} testID={`${prefix}-${index}`} style={styles.quotaColumn}>
             {compact ? (
@@ -181,21 +171,11 @@ export function ProviderQuotaGrid({
                 </View>
               </View>
             )}
-            {segmentPercents === null ? <View testID={`${prefix}-bar-${index}`} style={styles.quotaTrack}>
-              <View style={[styles.quotaFill, { width: `${used}%`, backgroundColor: color }]} />
-            </View> : <View style={styles.quotaBarWrap}>
-              <View testID={`${prefix}-bar-${index}`} style={styles.quotaWeekTrack}>
-                {segmentPercents.map((percent, segment) => (
-                  <View key={segment} style={styles.quotaWeekSegment}>
-                    <View style={[styles.quotaFill, { width: `${percent}%`, backgroundColor: color }]} />
-                  </View>
-                ))}
-              </View>
-              {elapsed === null ? null : (
-                <View testID={`${prefix}-cursor-${index}`} pointerEvents="none"
-                  style={[styles.quotaPaceCursor, { left: `${elapsed * 100}%` }]} />
-              )}
-            </View>}
+            {cell.sevenDay ? <WeeklyQuotaBar used={used} elapsed={elapsed}
+              testID={`${prefix}-bar-${index}`} cursorTestID={`${prefix}-cursor-${index}`} />
+              : <View testID={`${prefix}-bar-${index}`} style={styles.quotaTrack}>
+                <View style={[styles.quotaFill, { width: `${used}%`, backgroundColor: color }]} />
+              </View>}
           </View>
         );
       })}

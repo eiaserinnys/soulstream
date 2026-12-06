@@ -7,8 +7,10 @@ import {
   formatUsageResetCountdown,
   formatUsageUpdatedLabel,
   formatWeeklyUsedPercent,
+  sevenDayElapsedFraction,
   weeklyUsedPercent,
 } from '../../../../packages/soul-ui/src/lib/usage-summary';
+import { WeeklyQuotaBar } from '../usage/WeeklyQuotaBar';
 import { CompactTouchTarget } from '../CompactTouchTarget';
 import { LiquidGlassButton } from '../LiquidGlassButton';
 import { useTokens } from '../../theme';
@@ -91,8 +93,11 @@ export function PersistentSessionWeeklyUsage({
       <View testID={`persistent-session-weekly-usage-track-${gauge.id}`} accessibilityRole="progressbar"
         accessibilityLabel={translate('persistent:usage.provider', { provider: gaugeLabel })}
         accessibilityValue={{ min: 0, max: 100, now: used ?? undefined, text: percent }}
-        style={{ height: trackHeight, borderRadius: t.radius.capsule, backgroundColor: t.persistentSession.line, overflow: 'hidden' }}>
-        <View style={{ height: '100%', width: `${used ?? 0}%`, backgroundColor: warning ? t.colors.warning : t.colors.accent }} />
+        style={{ height: trackHeight }}>
+        <WeeklyQuotaBar used={used ?? 0} elapsed={sevenDayElapsedFraction(gauge.resetAt, evaluatedAtMs)}
+          testID={`persistent-session-weekly-usage-bar-${gauge.id}`}
+          cursorTestID={`persistent-session-weekly-usage-cursor-${gauge.id}`}
+          trackHeight={trackHeight} segmentColor={t.persistentSession.line} />
       </View>
     </View>;
   };
