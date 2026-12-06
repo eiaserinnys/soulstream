@@ -8,7 +8,6 @@
 | `skill.modern_web_guidance.body` | ハングル入力に限らず、IME変換中のEnterを`event.isComposing`で除外するようにした。Enterで改行、Shift+Enterで送信する操作は維持した。 |
 | `skill.html_make.body` | HTMLの例を`lang="ja"`にし、日本語のシステムフォントを優先した。日本語に`word-break: normal`と対応ブラウザー向けの`auto-phrase`を案内し、`keep-all`は韓国語の文に限定した。 |
 | `skill.daily_review`、`skill.daily_review.body` | インストール時に付ける名前「日次まとめ」「ワークスペース」にそろえた。点検件数の報告と選択肢はエージェントが書く文言なので、日本語にした。 |
-| `skill.lite_delegation.body`、`skill.node_model_selection.body` | 軽量委任の例と作業別の表には原文のプリセットIDを残した。実際に使えるプリセットはノードのカタログで確認する。 |
 
 ## 画面表示と実行時の文字列
 
