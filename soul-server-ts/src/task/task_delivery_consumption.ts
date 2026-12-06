@@ -93,9 +93,6 @@ export class TaskDeliveryConsumption {
         },
         "delivery ledger runner-handoff mark failed",
       );
-      for (const intervention of interventions) {
-        await this.recordBookkeepingFailure(task, intervention, err);
-      }
     }
   }
 

@@ -485,5 +485,7 @@ describe("runner handoff mark for an instruction that waited for the next turn",
     expect(world.repository.markRunnerHandoff).toHaveBeenCalledOnce();
     expect(engineTurns()).toBe(2);
     expect(callOrder).toEqual(["execute:1", `mark:${QUEUED_DELIVERY}`, "execute:2"]);
+    expect(world.repository.markUncertain).not.toHaveBeenCalled();
+    expect(world.rows.get(QUEUED_DELIVERY)?.state).not.toBe("uncertain");
   });
 });
