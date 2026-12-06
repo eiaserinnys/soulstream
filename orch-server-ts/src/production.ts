@@ -378,19 +378,18 @@ export async function createLiveProductionApplication(
   const configProvider = createEnvironmentConfigProvider(config);
   const sqlResolver = overrides.sqlResolver ??
     createLiveDbSqlResolver({ databaseUrl: config.database_url });
+  const resolveSqlClient = async () => await sqlResolver.resolveSql() as unknown as SqlClient;
   const registry = new InMemoryNodeRegistry({ antigravityEnabled: () => antigravityBackend.enabled() });
   const modelCatalog = new ModelCatalogSettings(
-    async () => await sqlResolver.resolveSql() as unknown as SqlClient, context.warn,
+    resolveSqlClient, context.warn,
     () => registry.listAdvertisedModelPresets(),
   );
   await modelCatalog.start();
-  const antigravityBackend = new AntigravityBackendSettings(
-    async () => await sqlResolver.resolveSql() as unknown as SqlClient, context.warn,
-  );
+  const antigravityBackend = new AntigravityBackendSettings(resolveSqlClient, context.warn);
   try {
     const { presets } = modelCatalog.snapshot();
     if (presets.length > 0) await seedAntigravityBackend(
-      await sqlResolver.resolveSql() as unknown as SqlClient,
+      await resolveSqlClient(),
       presets.filter(preset => preset.backend === "antigravity").map(preset => preset.id),
       message => context.warn(message),
     );
@@ -398,31 +397,25 @@ export async function createLiveProductionApplication(
     context.warn(`Failed to seed Antigravity backend setting: ${String(error)}`);
   }
   await antigravityBackend.start();
-  const sessionIsolationSettings = new SessionIsolationSettings(
-    async () => await sqlResolver.resolveSql() as unknown as SqlClient, context.warn,
-  );
+  const sessionIsolationSettings = new SessionIsolationSettings(resolveSqlClient, context.warn);
   await sessionIsolationSettings.start();
-  const defaultExecutionNode = new DefaultExecutionNodeSettings(
-    async () => await sqlResolver.resolveSql() as unknown as SqlClient, context.warn, config.default_execution_node_id,
-  );
+  const defaultExecutionNode = new DefaultExecutionNodeSettings(resolveSqlClient, context.warn, config.default_execution_node_id);
   await defaultExecutionNode.start();
   const deleteStatisticsBatches = async () => {
-    const sql = await sqlResolver.resolveSql() as unknown as SqlClient;
+    const sql = await resolveSqlClient();
     await sql`DELETE FROM session_statistics_daily_batches`;
   };
   let resetStatistics = () => resetSessionStatisticsTimezone(undefined, deleteStatisticsBatches);
-  const installationSettings = new InstallationSettings(async () => await sqlResolver.resolveSql() as unknown as SqlClient, context.warn, {
+  const installationSettings = new InstallationSettings(resolveSqlClient, context.warn, {
     skillCatalogNodeId: config.skill_catalog_node_id || null, domainCatalogNodeId: config.domain_catalog_node_id || null,
   }, config.system_timezone, () => resetStatistics());
   await installationSettings.start();
   const persistentDefaults = new PersistentDefaultsSettings(
-    async () => await sqlResolver.resolveSql() as unknown as SqlClient, modelCatalog, context.warn,
+    resolveSqlClient, modelCatalog, context.warn,
     () => antigravityBackend.enabled(),
   );
   await persistentDefaults.start();
-  const summarySettings = new SummarySettings(
-    async () => await sqlResolver.resolveSql() as unknown as SqlClient, persistentDefaults, context.warn,
-  );
+  const summarySettings = new SummarySettings(resolveSqlClient, persistentDefaults, context.warn);
   const searchDbConnectionFactory = createLiveSearchDbConnectionFactory({
     databaseUrl: config.database_url,
   });
@@ -821,7 +814,7 @@ export async function createLiveProductionApplication(
   runtimeServices.routeOptions.nodeWsRoute.onRegistered = (nodeId) => usageSummaryService!.refreshNode(nodeId);
   try {
     const attachmentStorageResolver = createR2StorageResolver(
-      async () => await sqlResolver.resolveSql() as unknown as SqlClient,
+      resolveSqlClient,
     );
     const resolveAttachmentBinding = () =>
       attachmentStorageResolver.resolveBinding("attachment");
@@ -885,7 +878,7 @@ export async function createLiveProductionApplication(
     throw new Error("session access provider and user authorizer are required for outbound webhooks");
   }
   outboundWebhookService = createProductionOutboundWebhook({
-    resolveSql: async () => await sqlResolver.resolveSql() as unknown as SqlClient,
+    resolveSql: resolveSqlClient,
     authorizeUser: outboundAuthorizeUser,
     sessionAccess: outboundSessionAccess,
     warn: context.warn,
@@ -1059,7 +1052,7 @@ export async function createLiveProductionApplication(
     },
   }) : undefined;
   const lifecycle=new OrchestratorLifecycle(buildInfo,runtimeServices.sessionBroadcaster);
-  const productionSql = await sqlResolver.resolveSql() as unknown as SqlClient;
+  const productionSql = await resolveSqlClient();
   // Shared with the future /x surface: one grant repository for the production pool.
   // Fail closed: without the user authorizer, the session access provider, or the
   // public origin, neither the store nor the management routes are created.
@@ -1191,45 +1184,45 @@ export async function createLiveProductionApplication(
       displayName: config.mcp_external_ingress_display_name!, ownedAgents: ownedAgentService,
       auth: { requireAuth: true, bearerToken: config.mcp_external_ingress_bearer_token!, allowedHosts: config.mcp_allowed_hosts! },
     } } : {}),
-    ...buildProductionRouteOptions(
-      appConfig,
-      runtimeServices,
+    ...buildProductionRouteOptions({
+      config: appConfig,
+      runtime: runtimeServices,
       providers,
       persistenceRepositoryProvider,
-      usageSummaryService!,
-      nodeCredentialStore,
-      config.cors_allowed_origins,
+      usageSummary: usageSummaryService!,
+      nodeCredentials: nodeCredentialStore,
+      corsAllowedOrigins: config.cors_allowed_origins,
       folderProjectIdentityService,
       memoryStats,
       ephemeralLlmRoutes,
-      cardDispatchRuntime.serviceProvider,
-      createScheduleRepositoryProvider(sqlResolver),
-      createFolderControlPlaneServiceProvider(sqlResolver),
-      new LiveDatabaseSchemaProvider(sqlResolver),
+      cardServiceProvider: cardDispatchRuntime.serviceProvider,
+      scheduleRepositoryProvider: createScheduleRepositoryProvider(sqlResolver),
+      folderControlPlaneServiceProvider: createFolderControlPlaneServiceProvider(sqlResolver),
+      databaseSchemaProvider: new LiveDatabaseSchemaProvider(sqlResolver),
       mcpSkills,
-      cardDispatchRuntime.executionServiceProvider,
+      cardExecutionServiceProvider: cardDispatchRuntime.executionServiceProvider,
       lifecycle,
-      cardDispatchRuntime.workDispatchServiceProvider,
-      nodePairingService,
-      productionSql,
+      workDispatchServiceProvider: cardDispatchRuntime.workDispatchServiceProvider,
+      nodePairing: nodePairingService,
+      conversationSql: productionSql,
       deadLetterStore,
       externalAccessReplySignal,
-      defaultExecutionNode.current,
-      {
+      defaultExecutionNodeId: defaultExecutionNode.current,
+      webhooks: {
         ...(inboundWebhookManagement === undefined ? {} : { inbound: inboundWebhookManagement }),
         outbound: outboundWebhookManagement,
       },
-      claudeCentralService,
-      config.default_pas_agent_id,
-      mcpCentralService,
+      claudeCentral: claudeCentralService,
+      defaultPasAgentId: config.default_pas_agent_id,
+      mcpCentral: mcpCentralService,
       mcpCentralSync,
-      resolveSessionOwner,
-      config.persistent_session_bootstrap,
+      resolveMcpSessionOwner: resolveSessionOwner,
+      persistentSessionBootstrap: config.persistent_session_bootstrap,
       mcpCentralActions,
       modelPresetSecretSync,
-      installationSettings.publishOrigins,
-      installationSettings.systemTimezone,
-    ),
+      publishOrigins: installationSettings.publishOrigins,
+      systemTimezone: installationSettings.systemTimezone,
+    }),
     agentCharacterRoutes: { directory: config.agent_characters_dir }, nodeReleaseRoutes: {
       authBearerToken: config.auth_bearer_token,
       environment: config.environment,
@@ -1247,7 +1240,7 @@ export async function createLiveProductionApplication(
         candidates: createPersistentContextCandidateRepositories({
           searchDbConnectionFactory,
           storyReads: new SessionStoryReadRepository(
-            await sqlResolver.resolveSql() as unknown as SqlClient,
+            await resolveSqlClient(),
             searchDbConnectionFactory,
             reportSearchCancelError,
           ),
@@ -1268,14 +1261,14 @@ export async function createLiveProductionApplication(
     },
     r2SettingsRoutes: {
       ...adminAccess,
-      getSettings: async purpose => readR2Settings(await sqlResolver.resolveSql() as unknown as SqlClient, purpose),
-      updateSettings: async (purpose, input) => updateR2Settings(await sqlResolver.resolveSql() as unknown as SqlClient, purpose, input),
-      check: createR2StorageResolver(async () => await sqlResolver.resolveSql() as unknown as SqlClient).check,
+      getSettings: async purpose => readR2Settings(await resolveSqlClient(), purpose),
+      updateSettings: async (purpose, input) => updateR2Settings(await resolveSqlClient(), purpose, input),
+      check: createR2StorageResolver(resolveSqlClient).check,
     },
     recurringJobRoutes: recurringJobWiring.routes,
     recurringJobHostRoutes: recurringJobWiring.hostRoutes,
     skillGuidesRoutes: {
-      store: new SkillLintReportStore(async () => await sqlResolver.resolveSql() as unknown as SqlClient),
+      store: new SkillLintReportStore(resolveSqlClient),
       skills: mcpSkills,
       recurringJobs: recurringJobService,
       resolveActor: recurringJobWiring.routes.resolveActor,
@@ -1316,7 +1309,7 @@ export async function createLiveProductionApplication(
     const seed = readSummarySettingsSeed(turnSummaryConfigPath, persistentDefaults);
     if (seed !== undefined) {
       await seedSummarySettings(
-        await sqlResolver.resolveSql() as unknown as SqlClient,
+        await resolveSqlClient(),
         persistentDefaults,
         seed,
         (value) => app.log.info({ value }, "Turn summary settings seeded from config file"),
@@ -1378,7 +1371,7 @@ export async function createLiveProductionApplication(
   };
   const sessionStartAbortCheck = new SessionStartAbortCheckService({
     store: new SessionStartAbortRepository(
-      async () => (await sqlResolver.resolveSql()) as unknown as SqlClient,
+      resolveSqlClient,
     ),
     getConnectedNode: (nodeId) => registry.getConnectedNode(nodeId),
     reconcileCandidates: (nodeId, connectionId, candidates) =>
@@ -1389,7 +1382,7 @@ export async function createLiveProductionApplication(
   const childSessionCheck = new ChildSessionCheckService({
     systemTimezone: installationSettings.systemTimezone,
     store: new ChildSessionCheckRepository(
-      async () => (await sqlResolver.resolveSql()) as unknown as SqlClient,
+      resolveSqlClient,
     ),
     deliver: (delivery) => deliverToCaller(delivery, CHILD_SESSION_CHECK_SOURCE),
     nodeState: (nodeId) => {
@@ -1798,44 +1791,81 @@ function stringValue(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-export function buildProductionRouteOptions(
-  config: CreateAppOptions["config"],
-  runtime: OrchestratorRuntimeServices,
-  providers: LiveOrchestratorProviderBundle,
-  persistenceRepositoryProvider: NonNullable<
+type ProductionRouteOptionDeps = {
+  readonly config: CreateAppOptions["config"];
+  readonly runtime: OrchestratorRuntimeServices;
+  readonly providers: LiveOrchestratorProviderBundle;
+  readonly persistenceRepositoryProvider: NonNullable<
     CreateAppOptions["persistenceHostRoutes"]
-  >["repositoryProvider"],
-  usageSummary: UsageSummaryService,
-  nodeCredentials: NodeCredentialResolver | null,
-  corsAllowedOrigins: readonly string[] = [],
-  folderProjectIdentityService?: FolderProjectIdentityService,
-  memoryStats?: ReturnType<typeof createOrchestratorMemoryStatsCollector>,
-  ephemeralLlmRoutes?: EphemeralLlmRouteOptions,
-  cardServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["cardServiceProvider"],
-  scheduleRepositoryProvider?: NonNullable<CreateAppOptions["scheduleHostRoutes"]>["repositoryProvider"],
-  folderControlPlaneServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["controlPlaneServiceProvider"],
-  databaseSchemaProvider?: PublicDatabaseSchemaProvider,
-  mcpSkills?: McpHostOptions["skills"],
-  cardExecutionServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["cardExecutionServiceProvider"],
-  lifecycle?: OrchestratorLifecycle,
-  workDispatchServiceProvider?: NonNullable<McpHostOptions["cards"]["workDispatchServiceProvider"]>,
-  nodePairing?: NodePairingService,
-  conversationSql?: SqlClient,
-  deadLetterStore?: Pick<FileEventIngressDeadLetterStore, "list">,
-  externalAccessReplySignal?: ExternalReplySignal,
-  defaultExecutionNodeId: DefaultExecutionNodeLookup = () => null,
-  webhooks?: McpHostOptions["webhooks"],
-  claudeCentral?: ClaudeCentralService,
-  defaultPasAgentId?: string | null,
-  mcpCentral?: McpCentralService,
-  mcpCentralSync?: McpCentralSyncService,
-  resolveMcpSessionOwner?: SessionOwnerResolver,
-  persistentSessionBootstrap?: boolean,
-  mcpCentralActions?: ReturnType<typeof createMcpTestPreviewService>,
-  modelPresetSecretSync?: ModelPresetSecretSyncService,
-  publishOrigins?: () => string[],
-  systemTimezone?: () => string,
-): CreateAppOptions {
+  >["repositoryProvider"];
+  readonly usageSummary: UsageSummaryService;
+  readonly nodeCredentials: NodeCredentialResolver | null;
+  readonly corsAllowedOrigins?: readonly string[];
+  readonly folderProjectIdentityService?: FolderProjectIdentityService;
+  readonly memoryStats?: ReturnType<typeof createOrchestratorMemoryStatsCollector>;
+  readonly ephemeralLlmRoutes?: EphemeralLlmRouteOptions;
+  readonly cardServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["cardServiceProvider"];
+  readonly scheduleRepositoryProvider?: NonNullable<CreateAppOptions["scheduleHostRoutes"]>["repositoryProvider"];
+  readonly folderControlPlaneServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["controlPlaneServiceProvider"];
+  readonly databaseSchemaProvider?: PublicDatabaseSchemaProvider;
+  readonly mcpSkills?: McpHostOptions["skills"];
+  readonly cardExecutionServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["cardExecutionServiceProvider"];
+  readonly lifecycle?: OrchestratorLifecycle;
+  readonly workDispatchServiceProvider?: NonNullable<McpHostOptions["cards"]["workDispatchServiceProvider"]>;
+  readonly nodePairing?: NodePairingService;
+  readonly conversationSql?: SqlClient;
+  readonly deadLetterStore?: Pick<FileEventIngressDeadLetterStore, "list">;
+  readonly externalAccessReplySignal?: ExternalReplySignal;
+  readonly defaultExecutionNodeId?: DefaultExecutionNodeLookup;
+  readonly webhooks?: McpHostOptions["webhooks"];
+  readonly claudeCentral?: ClaudeCentralService;
+  readonly defaultPasAgentId?: string | null;
+  readonly mcpCentral?: McpCentralService;
+  readonly mcpCentralSync?: McpCentralSyncService;
+  readonly resolveMcpSessionOwner?: SessionOwnerResolver;
+  readonly persistentSessionBootstrap?: boolean;
+  readonly mcpCentralActions?: ReturnType<typeof createMcpTestPreviewService>;
+  readonly modelPresetSecretSync?: ModelPresetSecretSyncService;
+  readonly publishOrigins?: () => string[];
+  readonly systemTimezone?: () => string;
+};
+
+export function buildProductionRouteOptions({
+  config,
+  runtime,
+  providers,
+  persistenceRepositoryProvider,
+  usageSummary,
+  nodeCredentials,
+  corsAllowedOrigins = [],
+  folderProjectIdentityService,
+  memoryStats,
+  ephemeralLlmRoutes,
+  cardServiceProvider,
+  scheduleRepositoryProvider,
+  folderControlPlaneServiceProvider,
+  databaseSchemaProvider,
+  mcpSkills,
+  cardExecutionServiceProvider,
+  lifecycle,
+  workDispatchServiceProvider,
+  nodePairing,
+  conversationSql,
+  deadLetterStore,
+  externalAccessReplySignal,
+  defaultExecutionNodeId = () => null,
+  webhooks,
+  claudeCentral,
+  defaultPasAgentId,
+  mcpCentral,
+  mcpCentralSync,
+  resolveMcpSessionOwner,
+  persistentSessionBootstrap,
+  mcpCentralActions,
+  modelPresetSecretSync,
+  publishOrigins,
+  systemTimezone,
+}: ProductionRouteOptionDeps): CreateAppOptions {
   const adminAccess = resolveMcpSessionOwner === undefined ? providers.adminUsersRoutes.provider : createAgentAccessProvider({
     provider: providers.adminUsersRoutes.provider,
     auth: { configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials },
