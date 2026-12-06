@@ -157,12 +157,12 @@ async function observeIdle(
   }, {
     workspaceDir: agent.workspace_dir,
     async intervene() {
-    return {
-      status: "not_delivered",
-      mechanism: "interrupt_then_next_turn",
-      reason: "next_turn_required",
-    };
-  },
+      return {
+        status: "not_delivered",
+        mechanism: "interrupt_then_next_turn",
+        reason: "next_turn_required",
+      };
+    },
   });
   const executor = makeTaskExecutor({
     engineFactory: () => engine,
@@ -291,22 +291,22 @@ function makeRunningSubject(
     backendId: backend,
     workspaceDir: "/workspace/unified",
     async intervene(input) {
-    const deliveryId = requireParam(input.turnOrigin?.id, "turnOrigin.id");
-    state.interveneIds.push(deliveryId);
-    if (backend === "claude") {
-      state.interruptIds.push(deliveryId);
-      state.events.push({ deliveryId, event: "interrupt" });
-      return {
-        status: "not_delivered",
-        mechanism: "interrupt_then_next_turn",
-        reason: "next_turn_required",
-      };
-    }
-    state.modelInputIds.push(deliveryId);
-    state.consumedIds.push(deliveryId);
-    state.events.push({ deliveryId, event: "active_turn_model_input" });
-    return { status: "delivered", mechanism: "active_turn" };
-  },
+      const deliveryId = requireParam(input.turnOrigin?.id, "turnOrigin.id");
+      state.interveneIds.push(deliveryId);
+      if (backend === "claude") {
+        state.interruptIds.push(deliveryId);
+        state.events.push({ deliveryId, event: "interrupt" });
+        return {
+          status: "not_delivered",
+          mechanism: "interrupt_then_next_turn",
+          reason: "next_turn_required",
+        };
+      }
+      state.modelInputIds.push(deliveryId);
+      state.consumedIds.push(deliveryId);
+      state.events.push({ deliveryId, event: "active_turn_model_input" });
+      return { status: "delivered", mechanism: "active_turn" };
+    },
   });
   const dispatcher = {
     hasActiveExecution: vi.fn().mockReturnValue(true),

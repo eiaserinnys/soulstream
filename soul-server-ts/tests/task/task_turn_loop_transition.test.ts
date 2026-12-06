@@ -7,7 +7,7 @@ import type {
 } from "../../src/engine/protocol.js";
 import { createInProcessTaskRunnerRuntime } from
   "../../src/runner/task_runner_runtime.js";
-import type { Task } from "../../src/task/task_models.js";
+import type { ClaudeRuntimeTaskState, Task } from "../../src/task/task_models.js";
 import { resolveTurnLoopTransition } from "../../src/task/task_turn_loop_transition.js";
 import { makeTaskFixture } from "../helpers/task_fixture.js";
 
@@ -120,72 +120,28 @@ describe("Task turn loop transition", () => {
     expect(task.status).toBe("running");
   });
 
-  it("background-only Claude runtime work does not block normal completion", () => {
-    const task = makeTask({
+  it.each<[string, Omit<ClaudeRuntimeTaskState, "updatedAt">?]>([
+    [
+      "background-only Claude runtime work does not block normal completion",
+      { taskId: "task-bg-1", status: "running", isBackgrounded: true },
+    ],
+    [
+      "idle Claude runtime with lingering unmarked task allows normal completion",
+      { taskId: "task-bg-unmarked", status: "running" },
+    ],
+    [
+      "idle Claude runtime with terminal tasks allows normal completion",
+      { taskId: "task-bg-1", status: "completed" },
+    ],
+    ["running task with empty queue marks the task completed and stops"],
+  ])("%s", (_name, claudeTask) => {
+    const task = makeTask(claudeTask && {
       claudeRuntime: {
         sessionState: "idle",
         updatedAt: Date.now(),
-        tasks: {
-          "task-bg-1": {
-            taskId: "task-bg-1",
-            status: "running",
-            updatedAt: Date.now(),
-            isBackgrounded: true,
-          },
-        },
+        tasks: { [claudeTask.taskId]: { ...claudeTask, updatedAt: Date.now() } },
       },
     });
-
-    const decision = resolveTurnLoopTransition(task);
-
-    expect(decision).toEqual({ kind: "stop" });
-    expect(task.status).toBe("completed");
-  });
-
-  it("idle Claude runtime with lingering unmarked task allows normal completion", () => {
-    const task = makeTask({
-      claudeRuntime: {
-        sessionState: "idle",
-        updatedAt: Date.now(),
-        tasks: {
-          "task-bg-unmarked": {
-            taskId: "task-bg-unmarked",
-            status: "running",
-            updatedAt: Date.now(),
-          },
-        },
-      },
-    });
-
-    const decision = resolveTurnLoopTransition(task);
-
-    expect(decision).toEqual({ kind: "stop" });
-    expect(task.status).toBe("completed");
-  });
-
-  it("idle Claude runtime with terminal tasks allows normal completion", () => {
-    const task = makeTask({
-      claudeRuntime: {
-        sessionState: "idle",
-        updatedAt: Date.now(),
-        tasks: {
-          "task-bg-1": {
-            taskId: "task-bg-1",
-            status: "completed",
-            updatedAt: Date.now(),
-          },
-        },
-      },
-    });
-
-    const decision = resolveTurnLoopTransition(task);
-
-    expect(decision).toEqual({ kind: "stop" });
-    expect(task.status).toBe("completed");
-  });
-
-  it("running task with empty queue marks the task completed and stops", () => {
-    const task = makeTask();
 
     const decision = resolveTurnLoopTransition(task);
 

@@ -114,10 +114,10 @@ function limitEngine(backendId: EnginePort["backendId"]): EnginePort {
   }, {
     backendId,
     intervene: async () => ({
-    status: "not_delivered",
-    mechanism: "unsupported",
-    reason: "not_supported",
-  } as const),
+      status: "not_delivered",
+      mechanism: "unsupported",
+      reason: "not_supported",
+    } as const),
     workspaceDir: "/tmp/antigravity",
   });
 }
@@ -134,10 +134,10 @@ function completingEngine(backendId: EnginePort["backendId"], nativeSessionId: s
   }, {
     backendId,
     intervene: async () => ({
-    status: "not_delivered",
-    mechanism: "unsupported",
-    reason: "not_supported",
-  } as const),
+      status: "not_delivered",
+      mechanism: "unsupported",
+      reason: "not_supported",
+    } as const),
     workspaceDir: "/tmp/workspace",
   });
 }

@@ -77,12 +77,12 @@ function makeEngine(
     yield { type: "complete", result: "done", timestamp: 2 } as SSEEventPayload;
   }, {
     async intervene() {
-    return {
-      status: "not_delivered",
-      mechanism: "interrupt_then_next_turn",
-      reason: "next_turn_required",
-    };
-  },
+      return {
+        status: "not_delivered",
+        mechanism: "interrupt_then_next_turn",
+        reason: "next_turn_required",
+      };
+    },
   });
 }
 

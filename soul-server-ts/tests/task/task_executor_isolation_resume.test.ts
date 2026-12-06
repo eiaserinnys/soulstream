@@ -111,12 +111,12 @@ function makeEngine(turns: EngineExecuteParams[]): EnginePort {
     backendId: "opencode",
     workspaceDir: ATTACHED_WORKTREE,
     async intervene() {
-    return {
-      status: "not_delivered",
-      mechanism: "interrupt_then_next_turn",
-      reason: "next_turn_required",
-    };
-  },
+      return {
+        status: "not_delivered",
+        mechanism: "interrupt_then_next_turn",
+        reason: "next_turn_required",
+      };
+    },
   });
 }
 
@@ -873,12 +873,12 @@ describe("turn input preparation failure ownership", () => {
       backendId: "opencode",
       workspaceDir: ATTACHED_WORKTREE,
       async intervene() {
-      return {
-        status: "not_delivered",
-        mechanism: "interrupt_then_next_turn",
-        reason: "next_turn_required",
-      };
-    },
+        return {
+          status: "not_delivered",
+          mechanism: "interrupt_then_next_turn",
+          reason: "next_turn_required",
+        };
+      },
     });
     const { executor, mocks } = makeInputFailureExecutor({
       ledger,

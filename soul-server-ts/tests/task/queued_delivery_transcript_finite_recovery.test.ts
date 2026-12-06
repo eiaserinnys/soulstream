@@ -131,8 +131,34 @@ describe("queued transcript finite restart recovery", () => {
     expect(redeliverContent).not.toHaveBeenCalled();
   });
 
-  it("does not replay a live-consumed delivery when restart lands before turn terminal", async () => {
-    const deliveryId = "delivery-live-consumed";
+  it.each([
+    ["does not replay a live-consumed delivery when restart lands before turn terminal", {
+      deliveryId: "delivery-live-consumed",
+      message: {
+        text: "live steer already seen by the agent",
+        user: "director",
+        deliveryIntent: "human_live_steer",
+      },
+      completionPrefix: "message",
+      relationPrefix: "user_message",
+      observation: "turn is active",
+      observedBeforeRegister: true,
+    }],
+    ["does not replay a runtime follow-up consumed after active delivery", {
+      deliveryId: "delivery-live-runtime-followup",
+      message: {
+        text: "runtime follow-up already seen by the agent",
+        user: "system",
+        source: "claude_runtime_task_followup",
+        deliveryIntent: "runtime_followup",
+      },
+      completionPrefix: "runtime",
+      relationPrefix: "runtime_task",
+      observation: "tool-boundary delivery was observed",
+      observedBeforeRegister: false,
+    }],
+  ] as const)("%s", async (_name, scenario) => {
+    const { deliveryId } = scenario;
     let state: "queued" | "claimed" | "consumed" = "queued";
     let targetReceiptId: string | null = null;
     const row = (): SessionDeliveryRow => ({
@@ -143,12 +169,10 @@ describe("queued transcript finite restart recovery", () => {
       target_receipt_id: targetReceiptId,
     }) as SessionDeliveryRow;
     const message: InterventionMessage = {
-      text: "live steer already seen by the agent",
-      user: "director",
+      ...scenario.message,
       deliveryId,
-      deliveryIntent: "human_live_steer",
-      completionId: `message:${deliveryId}`,
-      relationKey: `user_message:sess-live:${deliveryId}`,
+      completionId: `${scenario.completionPrefix}:${deliveryId}`,
+      relationKey: `${scenario.relationPrefix}:sess-live:${deliveryId}`,
     };
     const task: Task = {
       agentSessionId: "sess-live",
@@ -172,11 +196,17 @@ describe("queued transcript finite restart recovery", () => {
       [],
     );
 
-    await receipt.observe(task, {
+    const observe = () => receipt.observe(task, {
       type: "assistant_message",
-      content: "turn is active",
+      content: scenario.observation,
     } as SSEEventPayload);
-    await receipt.register(message);
+    if (scenario.observedBeforeRegister) {
+      await observe();
+      await receipt.register(message);
+    } else {
+      await receipt.register(message);
+      await observe();
+    }
 
     const claimQueuedAfterNodeRestart = vi.fn(async () => {
       if (state !== "queued") return [];
@@ -216,95 +246,10 @@ describe("queued transcript finite restart recovery", () => {
     expect(inspect).not.toHaveBeenCalled();
     expect(redeliverContent).not.toHaveBeenCalled();
 
-    await receipt.consume(task);
-    expect(recordConsumed).toHaveBeenCalledOnce();
-  });
-
-  it("does not replay a runtime follow-up consumed after active delivery", async () => {
-    const deliveryId = "delivery-live-runtime-followup";
-    let state: "queued" | "claimed" | "consumed" = "queued";
-    let targetReceiptId: string | null = null;
-    const row = (): SessionDeliveryRow => ({
-      delivery_id: deliveryId,
-      state,
-      aggregate_state: state === "consumed" ? "consumed" : "pending",
-      attempt_token: state === "claimed" ? "startup-worker" : null,
-      target_receipt_id: targetReceiptId,
-    }) as SessionDeliveryRow;
-    const message: InterventionMessage = {
-      text: "runtime follow-up already seen by the agent",
-      user: "system",
-      source: "claude_runtime_task_followup",
-      deliveryId,
-      deliveryIntent: "runtime_followup",
-      completionId: `runtime:${deliveryId}`,
-      relationKey: `runtime_task:sess-live:${deliveryId}`,
-    };
-    const task: Task = {
-      agentSessionId: "sess-live",
-      prompt: "active turn",
-      status: "running",
-      createdAt: new Date("2026-09-02T00:00:00.000Z"),
-      lastEventId: 8250,
-      lastReadEventId: 0,
-      interventionQueue: [],
-    };
-    const recordConsumed = vi.fn(async (
-      _message: InterventionMessage,
-      _task: Task,
-      consumedTurnId?: string,
-    ) => {
-      state = "consumed";
-      targetReceiptId = consumedTurnId ?? null;
-    });
-    const receipt = new TaskDeliveryTurnReceipt(
-      new TaskDeliveryConsumption(makeDeliveryRecorder({ recordConsumed }), { warn: vi.fn() } as unknown as Logger),
-      [],
-    );
-
-    await receipt.register(message);
-    await receipt.observe(task, {
-      type: "assistant_message",
-      content: "tool-boundary delivery was observed",
-    } as SSEEventPayload);
-
-    const claimQueuedAfterNodeRestart = vi.fn(async () => {
-      if (state !== "queued") return [];
-      state = "claimed";
-      return [row()];
-    });
-    const inspect = vi.fn(async () => ({
-      kind: "absent" as const,
-      inputUuid: buildDeliveryInputUuid(deliveryId),
-    }));
-    const redeliverContent = vi.fn(async () => undefined);
-    const recovery = new QueuedDeliveryTranscriptRecovery({
-      // These suites exercise transcript proof; a runner that "never received it" leaves that path unchanged.
-      instructionReceipt: { lookup: async () => "not_applied" as const },
-      deliveryRepository: {
-        get: vi.fn(async () => row()),
-        markConsumed: vi.fn(),
-        retryDeliveryAttempt: vi.fn(),
-        markUncertain: vi.fn(),
-      },
-      recoveryRepository: {
-        claimQueuedAfterNodeRestart,
-        markDeliveredFromTranscript: vi.fn(),
-      },
-      transcriptReceipt: { inspect },
-      redeliverContent,
-      logger: { warn: vi.fn() },
-    }, "startup-worker");
-
-    await expect(recovery.recoverAfterNodeRestart("node-a")).resolves.toEqual({
-      claimed: 0,
-      settled: 0,
-    });
-    expect(state).toBe("consumed");
-    expect(targetReceiptId).toBe("event:8250");
-    expect(recordConsumed).toHaveBeenCalledOnce();
-    expect(inspect).not.toHaveBeenCalled();
-    expect(redeliverContent).not.toHaveBeenCalled();
+    if (scenario.observedBeforeRegister) {
+      await receipt.consume(task);
+      expect(recordConsumed).toHaveBeenCalledOnce();
+    }
   });
 });
 

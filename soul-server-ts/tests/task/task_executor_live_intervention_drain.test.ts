@@ -86,12 +86,12 @@ describe("TaskExecutor query-per-turn intervention queue", () => {
       yield { type: "complete", result: "second", timestamp: 5 } as SSEEventPayload;
     }, {
       async intervene() {
-      return {
-        status: "not_delivered",
-        mechanism: "interrupt_then_next_turn",
-        reason: "next_turn_required",
-      };
-    },
+        return {
+          status: "not_delivered",
+          mechanism: "interrupt_then_next_turn",
+          reason: "next_turn_required",
+        };
+      },
     });
 
     runningIntervention = new RunningInterventionTransition({
@@ -167,12 +167,12 @@ describe("TaskExecutor query-per-turn intervention queue", () => {
       } as SSEEventPayload;
     }, {
       async intervene() {
-      return {
-        status: "not_delivered",
-        mechanism: "interrupt_then_next_turn",
-        reason: "next_turn_required",
-      };
-    },
+        return {
+          status: "not_delivered",
+          mechanism: "interrupt_then_next_turn",
+          reason: "next_turn_required",
+        };
+      },
     });
     runningIntervention = new RunningInterventionTransition({
       broadcaster: mocks.broadcaster,

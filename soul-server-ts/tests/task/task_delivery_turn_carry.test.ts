@@ -37,7 +37,12 @@ import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
-import { makeCodexEngine, makeTaskFixture, makeDeliveryRecorder, runExecution } from "../helpers/task_fixture.js";
+import {
+  makeCodexEngine,
+  makeDeliveryRecorder,
+  makeTaskFixture,
+  runExecution,
+} from "../helpers/task_fixture.js";
 
 const agent: AgentProfile = {
   id: "codex-default",

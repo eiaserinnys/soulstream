@@ -59,8 +59,8 @@ function engineYielding(events: SSEEventPayload[]): EnginePort {
     yield* events;
   }, {
     async intervene() {
-    return { status: "not_delivered", mechanism: "unsupported", reason: "not_supported" } as const;
-  },
+      return { status: "not_delivered", mechanism: "unsupported", reason: "not_supported" } as const;
+    },
   });
 }
 

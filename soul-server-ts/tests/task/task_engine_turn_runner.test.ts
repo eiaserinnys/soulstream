@@ -418,16 +418,16 @@ describe("TaskEngineTurnRunner", () => {
     const engine: EnginePort = makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/agent",
       async *executeFrames() {
-      yield engineEventFrame(
-        {
-          type: "claude_runtime_task_notification",
-          task_id: "task-1",
-          status: "completed",
-          timestamp: 1,
-        },
-        { claudeBackgroundProvenance: "sdk_membership" },
-      );
-    },
+        yield engineEventFrame(
+          {
+            type: "claude_runtime_task_notification",
+            task_id: "task-1",
+            status: "completed",
+            timestamp: 1,
+          },
+          { claudeBackgroundProvenance: "sdk_membership" },
+        );
+      },
     });
     const { runner } = makeSubject();
 
@@ -452,33 +452,33 @@ describe("TaskEngineTurnRunner", () => {
     const engine: EnginePort = makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/agent",
       async *executeFrames(): AsyncIterable<RunnerEventFrame> {
-      yield {
-        protocolVersion: RUNNER_FRAME_PROTOCOL_VERSION,
-        channel: "event" as const,
-        kind: "request" as const,
-        correlationId: "ask-1",
-        request: {
-          kind: "can_use_tool" as const,
-          agentSessionId: task.agentSessionId,
-          toolUseId: "tool-use-ask",
-          toolName: "AskUserQuestion",
-          input: { questions: [] },
-        },
-      };
-      yield {
-        protocolVersion: RUNNER_FRAME_PROTOCOL_VERSION,
-        channel: "event" as const,
-        kind: "request" as const,
-        correlationId: "approval-1",
-        request: {
-          kind: "tool_approval" as const,
-          approvalId: "approval-1",
-          toolName: "drop_rows",
-          input: { table: "events" },
-        },
-      };
-      yield engineEventFrame({ type: "complete", result: "done", timestamp: 1 });
-    },
+        yield {
+          protocolVersion: RUNNER_FRAME_PROTOCOL_VERSION,
+          channel: "event" as const,
+          kind: "request" as const,
+          correlationId: "ask-1",
+          request: {
+            kind: "can_use_tool" as const,
+            agentSessionId: task.agentSessionId,
+            toolUseId: "tool-use-ask",
+            toolName: "AskUserQuestion",
+            input: { questions: [] },
+          },
+        };
+        yield {
+          protocolVersion: RUNNER_FRAME_PROTOCOL_VERSION,
+          channel: "event" as const,
+          kind: "request" as const,
+          correlationId: "approval-1",
+          request: {
+            kind: "tool_approval" as const,
+            approvalId: "approval-1",
+            toolName: "drop_rows",
+            input: { table: "events" },
+          },
+        };
+        yield engineEventFrame({ type: "complete", result: "done", timestamp: 1 });
+      },
       sendControlFrame,
     });
     const runner = new TaskEngineTurnRunner({
@@ -516,27 +516,27 @@ describe("TaskEngineTurnRunner", () => {
     const engine: EnginePort = makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/agent",
       async *executeFrames(params) {
-      expect(params.scheduleToolUseEnabled).toBe(true);
-      yield {
-        protocolVersion: RUNNER_FRAME_PROTOCOL_VERSION,
-        channel: "event" as const,
-        kind: "request" as const,
-        correlationId: "schedule-request-1",
-        request: {
-          kind: "schedule_tool_use" as const,
-          agentSessionId: task.agentSessionId,
-          toolUseId: "tool-use-1",
-          toolName: "ScheduleTask",
-          input: { prompt: "later" },
-          now: "2026-08-10T12:00:00.000Z",
-        },
-      };
-      yield engineEventFrame({ type: "complete", result: "done", timestamp: 1 });
-    },
+        expect(params.scheduleToolUseEnabled).toBe(true);
+        yield {
+          protocolVersion: RUNNER_FRAME_PROTOCOL_VERSION,
+          channel: "event" as const,
+          kind: "request" as const,
+          correlationId: "schedule-request-1",
+          request: {
+            kind: "schedule_tool_use" as const,
+            agentSessionId: task.agentSessionId,
+            toolUseId: "tool-use-1",
+            toolName: "ScheduleTask",
+            input: { prompt: "later" },
+            now: "2026-08-10T12:00:00.000Z",
+          },
+        };
+        yield engineEventFrame({ type: "complete", result: "done", timestamp: 1 });
+      },
       sendControlFrame(frame) {
-      controlFrame = frame;
-      return true;
-    },
+        controlFrame = frame;
+        return true;
+      },
     });
     const runner = new TaskEngineTurnRunner({ scheduleToolHandler });
 
@@ -578,32 +578,32 @@ describe("TaskEngineTurnRunner", () => {
     const engine: EnginePort = makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/agent",
       executeFrames() {
-      channel.start(async () => {
-        try {
-          await channel.request(runnerRequestFrame("schedule-interrupt", {
-            kind: "schedule_tool_use",
-            agentSessionId: task.agentSessionId,
-            toolUseId: "tool-use-interrupt",
-            toolName: "ScheduleTask",
-            input: {},
-            now: "2026-08-10T12:00:00.000Z",
-          }, { timeoutMs: 1_000 }), {
-            signal: controller.signal,
-            timeoutMs: 1_000,
-          });
-        } catch (error) {
-          if (!controller.signal.aborted) throw error;
-        }
-      });
-      return channel;
-    },
+        channel.start(async () => {
+          try {
+            await channel.request(runnerRequestFrame("schedule-interrupt", {
+              kind: "schedule_tool_use",
+              agentSessionId: task.agentSessionId,
+              toolUseId: "tool-use-interrupt",
+              toolName: "ScheduleTask",
+              input: {},
+              now: "2026-08-10T12:00:00.000Z",
+            }, { timeoutMs: 1_000 }), {
+              signal: controller.signal,
+              timeoutMs: 1_000,
+            });
+          } catch (error) {
+            if (!controller.signal.aborted) throw error;
+          }
+        });
+        return channel;
+      },
       sendControlFrame(frame) {
-      return channel.sendControl(frame);
-    },
+        return channel.sendControl(frame);
+      },
       async interrupt() {
-      controller.abort(new Error("interrupted"));
-      return true;
-    },
+        controller.abort(new Error("interrupted"));
+        return true;
+      },
     });
     const runner = new TaskEngineTurnRunner({
       scheduleToolHandler,
@@ -629,25 +629,25 @@ describe("TaskEngineTurnRunner", () => {
     const engine: EnginePort = makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/agent",
       async *executeFrames() {
-      yield {
-        protocolVersion: RUNNER_FRAME_PROTOCOL_VERSION,
-        channel: "event" as const,
-        kind: "request" as const,
-        correlationId: "schedule-request-error",
-        request: {
-          kind: "schedule_tool_use" as const,
-          agentSessionId: task.agentSessionId,
-          toolUseId: "tool-use-error",
-          toolName: "ScheduleTask",
-          input: {},
-          now: "2026-08-10T12:00:00.000Z",
-        },
-      };
-    },
+        yield {
+          protocolVersion: RUNNER_FRAME_PROTOCOL_VERSION,
+          channel: "event" as const,
+          kind: "request" as const,
+          correlationId: "schedule-request-error",
+          request: {
+            kind: "schedule_tool_use" as const,
+            agentSessionId: task.agentSessionId,
+            toolUseId: "tool-use-error",
+            toolName: "ScheduleTask",
+            input: {},
+            now: "2026-08-10T12:00:00.000Z",
+          },
+        };
+      },
       sendControlFrame(frame) {
-      controlFrame = frame;
-      return true;
-    },
+        controlFrame = frame;
+        return true;
+      },
     });
     const runner = new TaskEngineTurnRunner({
       scheduleToolHandler,
