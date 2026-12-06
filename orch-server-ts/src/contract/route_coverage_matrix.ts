@@ -54,6 +54,7 @@ import { persistentSessionSettingsRouteAuthRequirements } from "../session/persi
 import { sessionCommandRouteAuthRequirements } from "../session/session_command_routes.js";
 import { sessionWorkspaceRouteAuthRequirements } from "../session/session_workspace_routes.js";
 import { sessionHistoryRouteAuthRequirements } from "../session/session_history_routes.js";
+import { deliveryRouteAuthRequirements } from "../session/delivery_routes.js";
 import { sessionEventAttachmentRouteAuthRequirements } from "../session/session_event_attachment_routes.js";
 import { sessionSnapshotRouteAuthRequirements } from "../session/session_snapshot_routes.js";
 import { sseReplayRouteAuthRequirements } from "../sse/sse_replay_routes.js";
@@ -141,6 +142,7 @@ export const routeCoverageOwners = [
     owner: "session.history",
     authRequirements: {
       ...sessionHistoryRouteAuthRequirements,
+      ...deliveryRouteAuthRequirements,
       ...sessionConversationRouteAuthRequirements,
       ...sessionEventAttachmentRouteAuthRequirements,
       ...sessionWorkspaceRouteAuthRequirements,
@@ -265,6 +267,8 @@ export const tsOnlyRouteKeys = [
   "PUT /api/admin/settings/session-review-policy",
   "GET /api/sessions/{session_id}/conversation-context",
   "GET /api/sessions/{session_id}/delivery-failures",
+  "GET /api/sessions/{session_id}/deliveries",
+  "GET /api/deliveries/{delivery_id}",
   "GET /api/sessions/{session_id}/events/{event_id}",
   "GET /api/sessions/{session_id}/events/{event_id}/attachments",
   "GET /api/sessions/{session_id}/workspace",

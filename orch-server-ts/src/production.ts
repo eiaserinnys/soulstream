@@ -162,6 +162,7 @@ import { createFolderControlPlaneServiceProvider } from "./folders/folder_contro
 import { createPersistenceHostRepositoryProvider } from "./control_plane/persistence_host_runtime.js";
 import { resetSessionStatisticsTimezone } from "./usage/session_statistics_daily_service.js";
 import { SessionStoryReadRepository } from "./control_plane/repositories/session_story_read_repository.js";
+import { SessionDeliveryLookupRepository } from "./control_plane/repositories/session_delivery_lookup_repository.js";
 import { createPersistentContextCandidateRepositories } from "./persistent-context/persistent_context_candidates.js";
 import { createPersistentContextService } from "./persistent-context/persistent_context_service.js";
 import { SqlRecurringJobRepository } from "./recurring-jobs/repository.js";
@@ -2173,6 +2174,9 @@ export function buildProductionRouteOptions(
       accessProvider: sessionRequestAccess,
     },
     sessionHistoryRoutes: providers.runtime.sessionHistoryRoutes,
+    ...(conversationSql === undefined ? {} : {
+      deliveryRoutes: { lookup: new SessionDeliveryLookupRepository(conversationSql), accessProvider: sessionRequestAccess },
+    }),
     ...(providers.sessionWorkspaceRoutes ? { sessionWorkspaceRoutes: providers.sessionWorkspaceRoutes } : {}),
     sessionSnapshotRoutes: providers.runtime.sessionSnapshotRoutes,
     sseReplayRoutes: providers.runtime.sseReplayRoutes,

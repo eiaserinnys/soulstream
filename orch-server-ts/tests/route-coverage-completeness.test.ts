@@ -257,6 +257,7 @@ function createAllOptInRouteApp() {
     sessionCommandRoutes: inert,
     sessionHistoryRoutes: { provider: { readConversation: async () => null } },
     sessionWorkspaceRoutes: inert,
+    deliveryRoutes: inert as never,
     sessionSnapshotRoutes: inert,
     sseReplayRoutes: inert,
     systemConfigRoutes: inert,

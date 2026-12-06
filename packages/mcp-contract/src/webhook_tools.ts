@@ -15,6 +15,7 @@ export const OUTBOUND_WEBHOOK_EVENT_TYPES = [
   "session.question",
   "session.failed",
   "session.ended",
+  "delivery.failed",
 ] as const;
 
 /** 아웃바운드 전달 기록의 상태. */

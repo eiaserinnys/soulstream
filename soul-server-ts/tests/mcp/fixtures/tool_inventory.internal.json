@@ -1352,7 +1352,8 @@
               "session.reply",
               "session.question",
               "session.failed",
-              "session.ended"
+              "session.ended",
+              "delivery.failed"
             ],
             "type": "string"
           },
@@ -2228,6 +2229,30 @@
     "annotations": {
       "readOnlyHint": true
     },
+    "description": "send_message_to_session 결과의 delivery_id로 그 메시지의 전달 상태를 읽는다. 보이는 상태 status(pending, queued, consumed, failed, superseded), 원상태 state와 aggregate_state, 실패 사유 reason, 시도 횟수, 접수와 대기와 전달과 소비와 실패 시각을 돌려준다. 메시지 본문은 싣지 않는다.",
+    "execution": {
+      "taskSupport": "forbidden"
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "delivery_id": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "delivery_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_delivery"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
     "description": "orch가 사건을 커밋한 시각(event_ingress_receipts.created_at)에서 노드가 만든 시각(events.created_at)을 뺀 전달 지연을 조회한다. 기간은 7일 이하만 받고 overall·노드별 count와 p50/p90/p99/max, 느린 5건을 낸다.",
     "execution": {
       "taskSupport": "forbidden"
@@ -2769,6 +2794,40 @@
       "type": "object"
     },
     "name": "list_custom_views"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "한 세션의 전달 기록을 최근 것부터 돌려준다. target_session_id(그 세션으로 온 메시지)나 source_session_id(그 세션이 보낸 메시지) 중 정확히 하나를 준다. status(pending, queued, consumed, failed, superseded)를 주면 그 상태만 남긴다. limit 기본 50, 최대 200. 항목 꼴은 get_delivery와 같다.",
+    "execution": {
+      "taskSupport": "forbidden"
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "source_session_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "status": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "target_session_id": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_deliveries"
   },
   {
     "annotations": {
@@ -4797,7 +4856,7 @@
     "name": "search_skills"
   },
   {
-    "description": "대상 세션에 메시지 전달. running이면 현재 턴 개입을 먼저 시도하고, 지금 전달할 수 없을 때만 next_turn 큐로 보낸다. 결과의 delivered·reason·consumeWhen을 확인한다. 종료된 세션은 auto-resume. local 실패 시 orch /intervene fallback. 영구 세션(PAS)에 보낼 때는 list_persistent_sessions로 고른 session_id 전체를 쓰고, ID를 짐작해 적지 않는다.",
+    "description": "대상 세션에 메시지 전달. running이면 현재 턴 개입을 먼저 시도하고, 지금 전달할 수 없을 때만 next_turn 큐로 보낸다. 결과의 delivered·reason·consumeWhen을 확인한다. 종료된 세션은 auto-resume. local 실패 시 orch /intervene fallback. 영구 세션(PAS)에 보낼 때는 list_persistent_sessions로 고른 session_id 전체를 쓰고, ID를 짐작해 적지 않는다. 결과의 delivery_id로 get_delivery를 불러 전달 상태를 본다.",
     "execution": {
       "taskSupport": "forbidden"
     },

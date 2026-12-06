@@ -16,6 +16,7 @@ import { persistentSessionSettingsTools } from "./persistent_session_settings_to
 import { nodePairingTools } from "./node_pairing_tools.js";
 import { settingsApiTools } from "./settings_api_tools.js";
 import { webhookTools } from "./webhook_tools.js";
+import { deliveryTools } from "./delivery_tools.js";
 
 /** Mirrors the MCP SDK tool annotations without importing the SDK. */
 export interface McpToolAnnotations {
@@ -53,6 +54,7 @@ export interface McpToolDefinition {
 
 export const mcpTools = {
   ...sessionMessageTools,
+  ...deliveryTools,
   ...externalLlmTools,
   ...clusterTools,
   ...cardOrchestrationTools,

@@ -25,10 +25,14 @@ describe("session message worker remote and orchestrator parity", () => {
     try {
       const next = toolResult(await executeMcpTool({ sessionMessages: { router: harness.router, bridge: harness.bridge } } as unknown as McpHostOptions,
         "send_message_to_session" as McpToolName, { target_session_id: "sess-contract", message: "같은 메시지" }, external));
-      const callerInfo = harness.sent.at(-1)?.caller_info as Parameters<typeof sendMessageToSession>[1]["callerInfo"];
+      const orchRequest = harness.sent.at(-1);
+      const callerInfo = orchRequest?.caller_info as Parameters<typeof sendMessageToSession>[1]["callerInfo"];
+      let relayedDeliveryId: unknown;
       const fetchImpl: typeof fetch = async (_url, init) => {
+        const relayed = JSON.parse(String(init!.body)) as Record<string, unknown>;
+        relayedDeliveryId = relayed.delivery_id;
         const response = await harness.app.inject({ method: "POST", url: "/api/sessions/sess-contract/intervene",
-          payload: JSON.parse(String(init!.body)) });
+          payload: relayed });
         return new Response(response.body, { status: response.statusCode, statusText: STATUS_CODES[response.statusCode] });
       };
       const local = vi.fn();
@@ -37,8 +41,15 @@ describe("session message worker remote and orchestrator parity", () => {
         orch: { baseUrl: "http://orch", headers: {} }, fetchImpl },
       { targetSessionId: "sess-contract", message: "같은 메시지", callerInfo });
 
-      // No IDs/timestamps occur in this result. Compare text formatting and structured result verbatim.
-      expect(next).toEqual(jsonResult(old));
+      // Only the per-message delivery_id differs; compare everything else verbatim.
+      const nextResult = next.structuredContent as { ok: boolean; detail?: Record<string, unknown> };
+      if (nextResult.ok) {
+        expect(nextResult.detail?.delivery_id).toEqual(expect.any(String));
+        expect(nextResult.detail?.delivery_id).toBe(orchRequest?.delivery_id);
+        expect(old).toMatchObject({ ok: true, detail: { delivery_id: relayedDeliveryId } });
+        expect(relayedDeliveryId).toEqual(expect.any(String));
+      }
+      expect(next).toEqual(jsonResult(withDeliveryId(old, nextResult.detail?.delivery_id)));
       expect(local).not.toHaveBeenCalled();
       if (state !== "missing") expect(harness.sent.at(-1)).toMatchObject({ caller_info: callerInfo, user: "agent" });
     } finally { await harness.app.close(); }
@@ -80,3 +91,8 @@ describe("session message worker remote and orchestrator parity", () => {
     } finally { await h.app.close(); }
   });
 });
+
+function withDeliveryId<T extends { ok: boolean }>(result: T, deliveryId: unknown): T {
+  if (!result.ok || !("detail" in result)) return result;
+  return { ...result, detail: { ...(result.detail as object), delivery_id: deliveryId } };
+}

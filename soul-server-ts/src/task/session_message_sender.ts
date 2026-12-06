@@ -64,15 +64,17 @@ export type RelayedInterventionVerdict = {
   queue_position: number | null;
 };
 
+type DeliveryNumber = { delivery_id?: string };
+
 export type SendMessageToSessionResult =
-  | { ok: true; detail: AddInterventionResult }
+  | { ok: true; detail: AddInterventionResult & DeliveryNumber }
   | {
       ok: true;
       detail: {
         relayed: true;
         target_session_id: string;
         local_error: string | null;
-      } & RelayedInterventionVerdict;
+      } & RelayedInterventionVerdict & DeliveryNumber;
     }
   | {
       ok: false;
@@ -127,7 +129,7 @@ export async function sendMessageToSession(
       request,
       deps.onResume,
     );
-    return { ok: true, detail };
+    return { ok: true, detail: { ...detail, ...deliveryNumber(request) } };
   } catch (err) {
     localError = err instanceof Error ? err.message : String(err);
     deps.logger.warn(
@@ -229,6 +231,7 @@ async function relayThroughOrch(
           reason: ack.reason,
           consume_when: ack.consumeWhen,
           queue_position: ack.queuePosition,
+          ...deliveryNumber(request),
         },
       };
     } catch (err) {
@@ -249,6 +252,10 @@ async function relayThroughOrch(
     error: localError,
     fallback_error: fallbackError,
   };
+}
+
+function deliveryNumber(request: AddInterventionParams): DeliveryNumber {
+  return request.deliveryId ? { delivery_id: request.deliveryId } : {};
 }
 
 function isRetryableRelayError(error: unknown): boolean {

@@ -3,6 +3,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { SERVICE_CALLER } from "../auth/service_caller.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { asPostgresJsonValue } from "../control_plane/repository_helpers.js";
+import { deliveryVisibleStatus } from "../control_plane/delivery_visible_status.js";
+import type { DeliveryAggregateState, DeliveryState } from "@soulstream/wire-schema/session-delivery";
 import { registerSessionDelivery } from
   "../control_plane/repositories/session_delivery_relation_repository.js";
 import { registerDurableHumanIntervention } from
@@ -143,8 +145,8 @@ interface ExternalInputReceiptRow {
 
 interface ExternalRequestStatusRow {
   request_id: string;
-  delivery_state: string | null;
-  delivery_aggregate_state: string | null;
+  delivery_state: DeliveryState | null;
+  delivery_aggregate_state: DeliveryAggregateState | null;
   session_status: string | null;
   termination_event_id: number | null;
   replies: Array<{ id: string; text: string; final: boolean; at: string }> | null;
@@ -563,14 +565,12 @@ function externalRequestStatus(
 ): ExternalRequestStatus {
   const replies = Array.isArray(row.replies) ? row.replies : [];
   const finalReply = replies.find((reply) => reply.final === true);
-  const status: ExternalRequestStatusValue = finalReply !== undefined
-    ? "completed"
-    : row.delivery_aggregate_state === "dead_letter"
-      ? "failed"
-      : row.delivery_state === "consumed"
-          && row.delivery_aggregate_state === "consumed"
-        ? "processing"
-        : "accepted";
+  const delivery = row.delivery_state && row.delivery_aggregate_state
+    ? deliveryVisibleStatus({ state: row.delivery_state, aggregate_state: row.delivery_aggregate_state })
+    : null;
+  const status: ExternalRequestStatusValue = finalReply !== undefined ? "completed"
+    : delivery === "failed" ? "failed"
+      : delivery === "consumed" ? "processing" : "accepted";
   return {
     request_id: row.request_id,
     status,

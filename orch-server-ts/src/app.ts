@@ -23,6 +23,8 @@ import { isExternalAccessRequestPath } from "./external_access/external_access_p
 import { registerExternalEventsRoutes, type ExternalIngressConfig } from "./mcp/external_events_transport.js";
 import { registerMcpHostRoutes } from "./mcp/mcp_host_routes.js";
 import type { McpHostOptions } from "./mcp/types.js";
+import type { DeliveryLookupHostOptions } from "./mcp/delivery_handlers.js";
+import { registerDeliveryRoutes, type DeliveryRouteOptions } from "./session/delivery_routes.js";
 import { registerCardOrchestrationRoutes, type CardOrchestrationRouteOptions } from "./cards/card_orchestration_routes.js";
 import { registerCardOrchestrationDecisionRoutes, type CardOrchestrationDecisionRouteOptions } from "./cards/card_orchestration_decision_routes.js";
 import { registerR2SettingsRoutes, type R2SettingsProvider } from "./admin/r2_settings_routes.js";
@@ -275,6 +277,7 @@ export type CreateAppOptions = {
   conversationRoutes?: ConversationRouteOptions;
   sessionCommandRoutes?: SessionCommandRouteOptions;
   sessionHistoryRoutes?: SessionHistoryRouteOptions;
+  deliveryRoutes?: DeliveryRouteOptions;
   sessionWorkspaceRoutes?: SessionWorkspaceRouteOptions;
   sessionSnapshotRoutes?: SessionSnapshotRouteOptions;
   sseReplayRoutes?: SseReplayRouteOptions;
@@ -403,7 +406,8 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     registerRecurringJobRoutes(app, options.recurringJobRoutes);
   }
   if (options.mcpHostRoutes) {
-    const mcpOptions: McpHostOptions = { ...options.mcpHostRoutes,
+    const mcpOptions: McpHostOptions & DeliveryLookupHostOptions = { ...options.mcpHostRoutes,
+    ...(options.deliveryRoutes ? { deliveries: options.deliveryRoutes.lookup } : {}),
     ...(options.persistentDefaultsRoutes ? { persistentDefaults: options.persistentDefaultsRoutes } : {}),
     ownedAgents: options.ownedAgentRoutes?.service, resolveSessionOwner: options.resolveSessionOwner ?? options.mcpHostRoutes.resolveSessionOwner, environment: options.config.environment,
     sessionMessages: options.sessionActionCommandRoutes ?? options.mcpHostRoutes.sessionMessages,
@@ -443,6 +447,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     registerSessionEventAttachmentRoutes(app, options.sessionHistoryRoutes);
   }
   if (options.sessionWorkspaceRoutes !== undefined) registerSessionWorkspaceRoutes(app, options.sessionWorkspaceRoutes);
+  if (options.deliveryRoutes !== undefined) registerDeliveryRoutes(app, options.deliveryRoutes);
   if (options.sessionSnapshotRoutes !== undefined) {
     registerSessionSnapshotRoutes(app, options.sessionSnapshotRoutes);
   }

@@ -1137,7 +1137,7 @@ describe("send_message_to_session", () => {
       expect(result.isError).not.toBe(true);
       expect(result.structuredContent).toEqual({
         ok: true,
-        detail: { autoResumed: true },
+        detail: { autoResumed: true, delivery_id: expect.any(String) },
       });
       expect(runtime.onResume).toHaveBeenCalledOnce();
       expect(runtime.onResume).toHaveBeenCalledWith(task, activation);
@@ -1183,6 +1183,7 @@ describe("send_message_to_session", () => {
         queuePosition: 1,
         consumeWhen: "next_turn",
         reason: "next_turn_required",
+        delivery_id: expect.any(String),
       },
     });
     expect(runtime.addIntervention).toHaveBeenCalledTimes(1);
@@ -1211,7 +1212,7 @@ describe("send_message_to_session", () => {
     expect(result.isError).not.toBe(true);
     expect(result.structuredContent).toEqual({
       ok: true,
-      detail: { delivered: true },
+      detail: { delivered: true, delivery_id: expect.any(String) },
     });
     expect(runtime.addIntervention).toHaveBeenCalledTimes(1);
     const params = runtime.addIntervention.mock.calls[0]![0] as AddInterventionParams;
@@ -1257,6 +1258,7 @@ describe("send_message_to_session", () => {
           reason: "orch returned no intervene verdict",
           consume_when: null,
           queue_position: null,
+          delivery_id: expect.any(String),
         },
       });
       expect(capture.requests).toHaveLength(1);
