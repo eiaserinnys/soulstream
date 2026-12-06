@@ -1,4 +1,3 @@
-import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
 import { SessionDeliveryRepository } from
@@ -29,8 +28,10 @@ import {
 } from "./ownerless_running_reconciliation_fixture.js";
 import { ProductionFullSliceHarness } from
   "./s4_new_session_full_slice_harness.js";
+import { createSilentLogger, runThenCleanup } from
+  "../helpers/claude_runner_test_helpers.js";
 
-const logger = pino({ level: "silent" });
+const logger = createSilentLogger();
 const RESUMED_REPLAY_SESSION_ID = "r38-resumed-replay-terminal";
 const RESUMED_REPLAY_CALLER_ID = "r38-resumed-replay-caller";
 
@@ -38,8 +39,7 @@ describe("R26 resumed terminal wiring production full slice", () => {
   it("finalizes and relays completion after an auto-resumed turn", async () => {
     const postgres = await createFullSchemaPostgresHarness();
     let harness: ProductionFullSliceHarness | null = null;
-    let scenarioError: unknown;
-    try {
+    await runThenCleanup("R26 full-slice", async () => {
       harness = await ProductionFullSliceHarness.create(postgres, "S8", "codex");
       const observed = await harness.run();
 
@@ -50,40 +50,13 @@ describe("R26 resumed terminal wiring production full slice", () => {
       expect.soft(observed.durable.sessionEndedCount).toBe(2);
       expect.soft(observed.durable.status).toBe("completed");
       expect.soft(observed.durable.completionNotificationCount).toBe(2);
-    } catch (error) {
-      scenarioError = error;
-    }
-
-    const cleanupErrors: unknown[] = [];
-    try {
-      await harness?.cleanup();
-    } catch (error) {
-      cleanupErrors.push(error);
-    }
-    try {
-      await postgres.cleanup();
-    } catch (error) {
-      cleanupErrors.push(error);
-    }
-    if (scenarioError) {
-      throw cleanupErrors.length > 0
-        ? new AggregateError(
-            [scenarioError, ...cleanupErrors],
-            "R26 full-slice scenario and cleanup failed",
-          )
-        : scenarioError;
-    }
-    if (cleanupErrors.length === 1) throw cleanupErrors[0];
-    if (cleanupErrors.length > 1) {
-      throw new AggregateError(cleanupErrors, "R26 full-slice cleanup failed");
-    }
+    }, [() => harness?.cleanup(), () => postgres.cleanup()]);
   }, 120_000);
 
   it("emits one completion delivery for a replay_terminal_dead revision after human auto-resume", async () => {
     const postgres = await createFullSchemaPostgresHarness();
     let ingress: OwnerlessIngressHarness | null = null;
-    let scenarioError: unknown;
-    try {
+    await runThenCleanup("R38 replay full-slice", async () => {
       ingress = await OwnerlessIngressHarness.create(postgres);
       await insertSession(postgres, RESUMED_REPLAY_CALLER_ID, "running");
       await insertOwnedRunningSession(postgres, ingress, RESUMED_REPLAY_SESSION_ID);
@@ -234,33 +207,7 @@ describe("R26 resumed terminal wiring production full slice", () => {
         RESUMED_REPLAY_SESSION_ID,
         revisionB!,
       )).toBe(1);
-    } catch (error) {
-      scenarioError = error;
-    }
-
-    const cleanupErrors: unknown[] = [];
-    try {
-      await ingress?.cleanup();
-    } catch (error) {
-      cleanupErrors.push(error);
-    }
-    try {
-      await postgres.cleanup();
-    } catch (error) {
-      cleanupErrors.push(error);
-    }
-    if (scenarioError) {
-      throw cleanupErrors.length > 0
-        ? new AggregateError(
-            [scenarioError, ...cleanupErrors],
-            "R38 replay full-slice scenario and cleanup failed",
-          )
-        : scenarioError;
-    }
-    if (cleanupErrors.length === 1) throw cleanupErrors[0];
-    if (cleanupErrors.length > 1) {
-      throw new AggregateError(cleanupErrors, "R38 replay full-slice cleanup failed");
-    }
+    }, [() => ingress?.cleanup(), () => postgres.cleanup()]);
   }, 120_000);
 });
 

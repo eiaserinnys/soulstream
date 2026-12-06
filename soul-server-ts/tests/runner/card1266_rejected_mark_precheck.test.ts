@@ -1,9 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import type { AgentProfile } from "@soulstream/agent-profile-contract";
-import { RunnerRecoveryCoordinator } from "../../src/runner/runner_recovery_coordinator.js";
-import type { RunnerRegistration } from "../../src/runner/runner_process_registry.js";
 import { createExecutionActivation, type Task } from "../../src/task/task_models.js";
+import {
+  codexDefaultAgent,
+  codexRunnerRegistration,
+  completedNextTurnTask,
+  makeRecoveryScanSubject,
+  scanAndSettle,
+} from "../helpers/claude_runner_test_helpers.js";
 
 /**
  * 카드 #1266 U2b 8-나. 러너 복구의 앞 검사(거절된 종료의 등록을 은퇴시키는 갈래)는 새 실행이 돌고
@@ -13,141 +17,30 @@ import { createExecutionActivation, type Task } from "../../src/task/task_models
 const NOW_MS = Date.parse("2026-11-13T00:00:30.000Z");
 const REGISTRATION_ID = "registration-a";
 
-const agent: AgentProfile = {
-  id: "codex-default",
-  name: "Codex Default",
-  backend: "codex",
-  workspace_dir: "/tmp/codex-default",
-};
-
-function liveRegistration(sessionId: string): RunnerRegistration {
-  return {
-    config: {
-      schemaVersion: 1,
-      sessionId,
-      backend: "codex",
-      agent: { id: agent.id, name: agent.name, backend: "codex", workspace_dir: agent.workspace_dir },
-      paths: {
-        sessionDirectory: `/runner/${sessionId}`,
-        databasePath: `/runner/${sessionId}/runner.sqlite`,
-        socketPath: `/runner/${sessionId}/runner.sock`,
-        socketKind: "unix_socket",
-        pidPath: `/runner/${sessionId}/runner.pid`,
-        lockPath: `/runner/${sessionId}/runner.lock`,
-        configPath: `/runner/${sessionId}/runner-config.json`,
-        logPath: `/runner/${sessionId}/runner.log`,
-      },
-      codeSha: "sha-a",
-      snapshotPath: "/release/sha-a/soul-server-ts",
-      codexAdapterMode: "sdk",
-      codexDetachedResultRetentionMs: 1_800_000,
-      claudeRuntimeV2Enabled: true,
-      claudeRuntimeIdleTtlMs: 300_000,
-      claudeRuntimeMaxEntries: 16,
-      claudeRuntimeTurnTimeoutMs: 600_000,
-      internalMcpUrl: "http://127.0.0.1:4206/mcp/internal",
-      codexHome: "/home/test/.codex",
-      rolloutRoot: "/home/test/.codex/sessions",
-    },
-    pid: 4123,
-    registrationId: REGISTRATION_ID,
-    pidStartIdentity: "start-4123",
-    pidAlive: true,
-    registeredAtMs: Date.parse("2026-11-13T00:00:00.000Z"),
-    bootstrap: {
-      stream_id: `stream-${sessionId}`,
-      source_seq: 1,
-      session_id: sessionId,
-      event_type: "runner_bootstrap",
-      payload: {
-        schema_version: 1,
-        backend_session_id: `backend-${sessionId}`,
-        cwd: "/tmp/codex-default",
-        codex_home: "/home/test/.codex",
-        rollout_root: "/home/test/.codex/sessions",
-        code_sha: "sha-a",
-        snapshot_path: "/release/sha-a/soul-server-ts",
-      },
-      searchable_text: null,
-      created_at: "2026-11-13T00:00:00.000Z",
-      semantic_dedupe_key: null,
-      session_effect: null,
-      payload_hash: "0".repeat(64),
-    },
-    lifecycle: {
-      session_id: sessionId,
-      runner_pid: 4123,
-      execution_command_id: "execute-next",
-      execution_state: "running",
-      progress_seq: 3,
-      progress_at: "2026-11-13T00:00:25.000Z",
-      liveness_at: "2026-11-13T00:00:25.000Z",
-      in_flight_tools: [],
-      terminal_error: null,
-    },
-  };
-}
-
-
 function setup(task: Task) {
-  const retireTerminalRegistration = vi.fn(async () => {});
-  const terminate = vi.fn(async () => {});
-  const forgetRunnerRecoveryTask = vi.fn();
-  const disk = { registrations: [liveRegistration(task.agentSessionId)] };
-  const coordinator = new RunnerRecoveryCoordinator({
-    nodeId: "node-a",
-    stateDirectory: "/runner",
-    leaseTimeoutMs: 120_000,
-    scanIntervalMs: 15_000,
-    closedTailDrainer: { drain: vi.fn(async () => {}) },
-    logger: { debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() },
-    spawner: {
-      terminate,
-      invalidateRegistration: vi.fn(async () => {}),
-      retireTerminalRegistration,
-    },
-    scan: async () => structuredClone({ registrations: disk.registrations, errors: [] }),
-    hydrate: async (registration: RunnerRegistration) => registration,
-    now: () => NOW_MS,
-    taskManager: {
-      hydrateRunnerRecoveryTask: vi.fn(async () => task),
-      markRunnerFailure: vi.fn(async () => {}),
-      projectClosedRunner: vi.fn(async () => {}),
-      listTasks: () => [task],
-      forgetRunnerRecoveryTask,
-    },
-    taskExecutor: {
-      recoverRegisteredRunner: vi.fn(async () => {}),
-      retainRegisteredDetachedRunner: vi.fn(async () => false),
-      releaseExpiredRetainedRunner: vi.fn(async () => "not_released" as const),
-      completeRetainedRunnerReleaseAfterTermination: vi.fn(() => false),
-    },
-  } as never);
-  return { coordinator, retireTerminalRegistration, terminate, forgetRunnerRecoveryTask };
+  return makeRecoveryScanSubject({
+    task,
+    registrations: [codexRunnerRegistration({
+      sessionId: task.agentSessionId,
+      agent: codexDefaultAgent(),
+      registeredAt: "2026-11-13T00:00:00.000Z",
+      executionCommandId: "execute-next",
+      executionState: "running",
+      progressedAt: "2026-11-13T00:00:25.000Z",
+    })],
+    nowMs: NOW_MS,
+  });
 }
 
 function markedTask(overrides: Partial<Task>): Task {
-  return {
-    agentSessionId: "sess-a",
-    prompt: "next turn",
-    status: "completed",
-    profileId: agent.id,
-    createdAt: new Date("2026-11-13T00:00:00.000Z"),
-    completedAt: new Date("2026-11-13T00:00:10.000Z"),
-    lastEventId: 10,
-    lastReadEventId: 10,
-    interventionQueue: [],
-    rejectedTerminationRegistrationId: REGISTRATION_ID,
-    ...overrides,
-  };
+  return completedNextTurnTask({ rejectedTerminationRegistrationId: REGISTRATION_ID, ...overrides });
 }
 
 describe("card #1266 U2b the pre-check of the rejected-terminal mark skips a task whose execution is running", () => {
   it("retires the rejected registration when no execution is running", async () => {
     const subject = setup(markedTask({}));
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await scanAndSettle(subject.coordinator);
 
     expect(subject.retireTerminalRegistration).toHaveBeenCalledOnce();
   });
@@ -157,10 +50,7 @@ describe("card #1266 U2b the pre-check of the rejected-terminal mark skips a tas
     const task = markedTask({ status: "running", executionPromise: running });
     const subject = setup(task);
 
-    for (let index = 0; index < 3; index += 1) {
-      await subject.coordinator.scanOnce();
-      await subject.coordinator.waitForSettled();
-    }
+    await scanAndSettle(subject.coordinator, 3);
 
     expect(subject.retireTerminalRegistration).not.toHaveBeenCalled();
     expect(subject.terminate).not.toHaveBeenCalled();
@@ -170,8 +60,7 @@ describe("card #1266 U2b the pre-check of the rejected-terminal mark skips a tas
   it("does not retire a registration other than the marked one", async () => {
     const subject = setup(markedTask({ rejectedTerminationRegistrationId: "registration-b" }));
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await scanAndSettle(subject.coordinator);
 
     expect(subject.retireTerminalRegistration).not.toHaveBeenCalled();
   });
@@ -183,8 +72,7 @@ describe("card #1266 U2b a task kept only for its rejected registration is forgo
     const task = markedTask({ status: "running", completedAt: undefined });
     const subject = setup(task);
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await scanAndSettle(subject.coordinator);
 
     expect(subject.retireTerminalRegistration).toHaveBeenCalledOnce();
     expect(task.rejectedTerminationRegistrationId).toBeUndefined();
@@ -196,8 +84,7 @@ describe("card #1266 U2b a task kept only for its rejected registration is forgo
   it("does not forget a task that already ended (the retirement only clears the mark)", async () => {
     const subject = setup(markedTask({}));
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await scanAndSettle(subject.coordinator);
 
     expect(subject.retireTerminalRegistration).toHaveBeenCalledOnce();
     expect(subject.forgetRunnerRecoveryTask).not.toHaveBeenCalled();
@@ -210,8 +97,7 @@ describe("card #1266 U2b a task kept only for its rejected registration is forgo
       executionRegistration: { registrationId: "registration-live", executionCommandId: "execute-live" },
     }));
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await scanAndSettle(subject.coordinator);
 
     expect(subject.forgetRunnerRecoveryTask).not.toHaveBeenCalled();
   });
@@ -223,8 +109,7 @@ describe("card #1266 U2b a task kept only for its rejected registration is forgo
     const task = markedTask({ status: "initializing", completedAt: undefined, executionActivation: activation });
     const subject = setup(task);
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await scanAndSettle(subject.coordinator);
 
     expect(subject.retireTerminalRegistration).toHaveBeenCalledOnce();
     expect(task.rejectedTerminationRegistrationId).toBeUndefined();

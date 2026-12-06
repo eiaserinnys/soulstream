@@ -2,7 +2,6 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import pino from "pino";
 
 import {
   CLAUDE_MAX_RETRIES_ENV,
@@ -11,6 +10,7 @@ import {
   ClaudeEngineAdapter,
   buildClaudeEnvironment,
   normalizeClaudeModel,
+  type ClaudeAccountRateLimitSwitchDecision,
   type ClaudeClient,
   type ClaudeClientEvent,
   type ClaudeRunOptions,
@@ -36,8 +36,15 @@ import {
   type RunnerEventFrame,
 } from "../../src/runner/frame_protocol.js";
 import { InProcessRunnerFrameChannel } from "../../src/runner/in_process_frame_channel.js";
+import type {
+  ClaudeAccountTurnPort,
+  ClaudeAccountTurnState,
+} from "../../src/engine/claude_account_pool.js";
+import { collect, createSilentLogger, deferred } from "../helpers/claude_runner_test_helpers.js";
 
-const silentLogger = pino({ level: "silent" });
+const silentLogger = createSilentLogger();
+const CONTINUATION_PROMPT =
+  "계정 한도로 직전 응답이 끊겼습니다. 이미 끝낸 도구 작업은 반복하지 말고 남은 작업을 이어서 하세요.";
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
@@ -127,6 +134,172 @@ function makeAttemptClient(
   };
 }
 
+function makeEngine(
+  config: Partial<ConstructorParameters<typeof ClaudeEngineAdapter>[0]> = {},
+): ClaudeEngineAdapter {
+  return new ClaudeEngineAdapter(
+    { workspaceDir: "/tmp/claude-work", processEnv: {}, ...config },
+    silentLogger,
+  );
+}
+
+function captureEngine(
+  config: Partial<ConstructorParameters<typeof ClaudeEngineAdapter>[0]> = {},
+) {
+  const captured: ClaudeRunOptions[] = [];
+  const engine = makeEngine({ client: makeClient([], captured), ...config });
+  return { captured, engine };
+}
+
+function makePersistentClient(
+  captured: ClaudeRunOptions[],
+  events: ClaudeClientEvent[] = [],
+): ClaudeClient {
+  return {
+    ...makeClient([], captured),
+    async *runPersistent(options) {
+      captured.push(options);
+      yield* clientEvents(events);
+    },
+  };
+}
+
+function makeIdleClient() {
+  return {
+    run: vi.fn(async function* () {}),
+    runPersistent: vi.fn(async function* () {}),
+    close: vi.fn(async () => undefined),
+  };
+}
+
+async function* unreachableRun(): AsyncIterable<ClaudeClientEvent> {
+  throw new Error("legacy run must remain unreachable behind runtime-v2");
+}
+
+function stubRegistry(client: ClaudeClient) {
+  return {
+    acquire: () => client,
+    close: vi.fn().mockResolvedValue(true),
+    release: vi.fn(),
+    reserve: vi.fn(),
+  };
+}
+
+function sessionRegistry(createClient: () => ClaudeClient) {
+  return new ClaudeSessionClientRegistry(
+    createClient,
+    { idleTtlMs: 300_000, maxEntries: 16 },
+  );
+}
+
+function accountSelection(configDir = "/accounts/account-a") {
+  return { account_id: "account-a", config_dir: configDir, available_count: 1 };
+}
+
+function tokenSelection(suffix: "a" | "b", configDir: string, availableCount: number) {
+  return {
+    account_id: `account-${suffix}`,
+    config_dir: configDir,
+    available_count: availableCount,
+    credential: { kind: "access-token" as const, access_token: `token-${suffix}` },
+  };
+}
+
+function makeAccountPort<TSelect>(select: TSelect) {
+  return {
+    select,
+    reject: vi.fn(),
+    reportAuthFailure: vi.fn(async () => undefined),
+    release: vi.fn(async (_input?: unknown) => undefined),
+  };
+}
+
+function emptyTurnState() {
+  return {
+    read: () => null,
+    write: vi.fn(async () => undefined),
+    clear: vi.fn(async () => undefined),
+  };
+}
+
+function memoryTurnState() {
+  let persistedState: ClaudeAccountTurnState | null = null;
+  return {
+    read: () => persistedState,
+    write: vi.fn(async (next: ClaudeAccountTurnState) => {
+      persistedState = { ...next, attempted_ids: [...next.attempted_ids] };
+    }),
+    clear: vi.fn(async () => { persistedState = null; }),
+  };
+}
+
+function poolTurn(input: { agentSessionId: string; inputUuid?: string; prompt?: string; model?: string }) {
+  return {
+    prompt: "hello",
+    model: "claude-sonnet-4.5",
+    claudeAccountPoolTarget: true,
+    ...input,
+  };
+}
+
+async function runFrames(
+  engine: ClaudeEngineAdapter,
+  params: Parameters<ClaudeEngineAdapter["executeFrames"]>[0],
+) {
+  const frames: RunnerEventFrame[] = [];
+  let executionError: unknown;
+  try {
+    for await (const frame of engine.executeFrames(params)) frames.push(frame);
+  } catch (error) {
+    executionError = error;
+  }
+  return { frames, executionError };
+}
+
+function engineErrorFrames(frames: RunnerEventFrame[]) {
+  return frames.filter((frame) => frame.kind === "engine_event"
+    && (frame.payload as { type?: string }).type === "error");
+}
+
+function enginePayloads(frames: RunnerEventFrame[]) {
+  return frames.filter((frame) => frame.kind === "engine_event").map((frame) => frame.payload);
+}
+
+function exhaustedPoolEngine<TSelection>(selection: TSelection) {
+  const client = makeIdleClient();
+  const accountTurnPort = makeAccountPort(vi.fn(async () => selection));
+  const engine = makeEngine({
+    client,
+    processEnv: { PATH: "/usr/bin" },
+    claudeAccountPoolEnabled: true,
+    claudeAccountTurnPort: accountTurnPort as unknown as ClaudeAccountTurnPort,
+  });
+  return { client, accountTurnPort, engine };
+}
+
+async function expectFailedExecution(
+  engine: ClaudeEngineAdapter,
+  message: string,
+): Promise<SSEEventPayload[]> {
+  const seen: SSEEventPayload[] = [];
+  await expect(async () => {
+    for await (const event of engine.execute({ prompt: "hi" })) seen.push(event);
+  }).rejects.toThrow(message);
+  return seen;
+}
+
+function makeTempRoot(prefix: string): string {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  roots.push(root);
+  return root;
+}
+
+function makeAccountConfigDir(prefix: string): string {
+  const configDir = makeTempRoot(prefix);
+  mkdirSync(join(configDir, "projects"));
+  return configDir;
+}
+
 describe("ClaudeEngineAdapter options parity", () => {
   it("persistent Claude client의 detached runtime activity를 그대로 노출한다", async () => {
     const activity = {
@@ -140,20 +313,15 @@ describe("ClaudeEngineAdapter options parity", () => {
       ...makeClient([], []),
       persistentRuntimeActivity: () => activity as unknown as NonNullable<ReturnType<NonNullable<ClaudeClient["persistentRuntimeActivity"]>>>,
     };
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-work",
-        client,
-        processEnv: {},
-        persistentSessionRegistry: {
-          acquire: () => client,
-          close: async () => true,
-          release: () => undefined,
-          reserve: () => true,
-        },
+    const engine = makeEngine({
+      client,
+      persistentSessionRegistry: {
+        acquire: () => client,
+        close: async () => true,
+        release: () => undefined,
+        reserve: () => true,
       },
-      silentLogger,
-    );
+    });
 
     expect(engine.detachedClaudeRuntime).toBe(true);
     expect(await engine.detachedClaudeRuntimeActivity()).toEqual(activity);
@@ -166,36 +334,16 @@ describe("ClaudeEngineAdapter options parity", () => {
     expect(normalizeClaudeModel("   ")).toBeUndefined();
 
     for (const model of [undefined, null, ""] as const) {
-      const captured: ClaudeRunOptions[] = [];
-      const engine = new ClaudeEngineAdapter(
-        {
-          workspaceDir: "/tmp/claude-work",
-          client: makeClient([], captured),
-          processEnv: {},
-        },
-        silentLogger,
-      );
-      for await (const _ of engine.execute({ prompt: "hi", model })) {
-        // drain
-      }
+      const { captured, engine } = captureEngine();
+      await collect(engine.execute({ prompt: "hi", model }));
       expect(captured[0]).not.toHaveProperty("model");
     }
   });
 
   it("model이 있으면 정규화한 값을 client options에 전달한다", async () => {
-    const captured: ClaudeRunOptions[] = [];
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-work",
-        client: makeClient([], captured),
-        processEnv: {},
-      },
-      silentLogger,
-    );
+    const { captured, engine } = captureEngine();
 
-    for await (const _ of engine.execute({ prompt: "hi", model: " claude-sonnet-4.5 " })) {
-      // drain
-    }
+    await collect(engine.execute({ prompt: "hi", model: " claude-sonnet-4.5 " }));
 
     expect(captured[0]).toMatchObject({
       model: "claude-sonnet-4.5",
@@ -204,60 +352,21 @@ describe("ClaudeEngineAdapter options parity", () => {
   });
 
   it("sessionDirectory를 run options의 mcpConfigDirectory로 넘긴다", async () => {
-    const sessionDirectory = mkdtempSync(join(tmpdir(), "claude-mcp-config-adapter-"));
-    roots.push(sessionDirectory);
-    const captured: ClaudeRunOptions[] = [];
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-work",
-        client: makeClient([], captured),
-        processEnv: {},
-        sessionDirectory,
-      },
-      silentLogger,
-    );
+    const sessionDirectory = makeTempRoot("claude-mcp-config-adapter-");
+    const { captured, engine } = captureEngine({ sessionDirectory });
 
-    for await (const _ of engine.execute({ prompt: "hi" })) {
-      // drain
-    }
+    await collect(engine.execute({ prompt: "hi" }));
 
     expect(captured[0]?.mcpConfigDirectory).toBe(sessionDirectory);
   });
 
   it("official pool turn selects an account, sanitizes the final env, and releases the turn", async () => {
-    const configDir = mkdtempSync(join(tmpdir(), "claude-pool-adapter-"));
-    roots.push(configDir);
-    mkdirSync(join(configDir, "projects"));
+    const configDir = makeAccountConfigDir("claude-pool-adapter-");
     const captured: ClaudeRunOptions[] = [];
-    const client: ClaudeClient = {
-      ...makeClient([], captured),
-      async *runPersistent(options) {
-        captured.push(options);
-      },
-    };
-    const accountTurnPort = {
-      select: vi.fn().mockResolvedValue({
-        account_id: "account-a",
-        config_dir: configDir,
-        available_count: 1,
-      }),
-      reject: vi.fn(),
-      reportAuthFailure: vi.fn(async () => undefined),
-      release: vi.fn().mockResolvedValue(undefined),
-    };
-    const state = {
-      read: () => null,
-      write: vi.fn().mockResolvedValue(undefined),
-      clear: vi.fn().mockResolvedValue(undefined),
-    };
-    const registry = {
-      acquire: () => client,
-      close: vi.fn().mockResolvedValue(true),
-      release: vi.fn(),
-      reserve: vi.fn(),
-    };
-    const engine = new ClaudeEngineAdapter({
-      workspaceDir: "/tmp/claude-work",
+    const client = makePersistentClient(captured);
+    const accountTurnPort = makeAccountPort(vi.fn(async () => accountSelection(configDir)));
+    const state = emptyTurnState();
+    const engine = makeEngine({
       client,
       processEnv: {
         PATH: "/usr/bin",
@@ -270,18 +379,10 @@ describe("ClaudeEngineAdapter options parity", () => {
       trackChildExit: true,
       claudeAccountTurnPort: accountTurnPort,
       claudeAccountTurnState: state,
-      persistentSessionRegistry: registry,
-    }, silentLogger);
+      persistentSessionRegistry: stubRegistry(client),
+    });
 
-    for await (const _ of engine.execute({
-      agentSessionId: "session-a",
-      prompt: "hello",
-      inputUuid: "turn-a",
-      model: "claude-sonnet-4.5",
-      claudeAccountPoolTarget: true,
-    })) {
-      // drain
-    }
+    await collect(engine.execute(poolTurn({ agentSessionId: "session-a", inputUuid: "turn-a" })));
 
     expect(accountTurnPort.select).toHaveBeenCalledWith({
       session_id: "session-a",
@@ -323,52 +424,28 @@ describe("ClaudeEngineAdapter options parity", () => {
   });
 
   it("reports an authentication failure against the selected pool account", async () => {
-    const captured: ClaudeRunOptions[] = [];
-    const client: ClaudeClient = {
-      ...makeClient([], captured),
-      async *runPersistent(options) {
-        captured.push(options);
-        yield { type: "assistant_error", errorType: "authentication_failed" };
-      },
-    };
+    const client = makePersistentClient([], [
+      { type: "assistant_error", errorType: "authentication_failed" },
+    ]);
     const accountTurnPort = {
-      select: vi.fn().mockResolvedValue({
-        account_id: "account-a",
-        config_dir: "/accounts/account-a",
-        available_count: 1,
-      }),
-      reject: vi.fn(),
+      ...makeAccountPort(vi.fn(async () => accountSelection())),
       reportAuthFailure: vi.fn(async (_input: {
         account_id: string;
         session_id: string;
         observed_at: string;
       }) => undefined),
-      release: vi.fn().mockResolvedValue(undefined),
     };
-    const registry = {
-      acquire: () => client,
-      close: vi.fn().mockResolvedValue(true),
-      release: vi.fn(),
-      reserve: vi.fn(),
-    };
-    const engine = new ClaudeEngineAdapter({
-      workspaceDir: "/tmp/claude-work",
-      processEnv: {},
+    const engine = makeEngine({
       claudeAccountPoolEnabled: true,
       trackChildExit: true,
       claudeAccountTurnPort: accountTurnPort,
-      persistentSessionRegistry: registry,
-    }, silentLogger);
+      persistentSessionRegistry: stubRegistry(client),
+    });
 
-    for await (const _ of engine.execute({
+    await collect(engine.execute(poolTurn({
       agentSessionId: "session-auth-failure",
-      prompt: "hello",
       inputUuid: "turn-auth-failure",
-      model: "claude-sonnet-4.5",
-      claudeAccountPoolTarget: true,
-    })) {
-      // drain
-    }
+    })));
 
     expect(accountTurnPort.reportAuthFailure).toHaveBeenCalledOnce();
     expect(accountTurnPort.reportAuthFailure).toHaveBeenCalledWith(expect.objectContaining({
@@ -379,67 +456,38 @@ describe("ClaudeEngineAdapter options parity", () => {
   });
 
   it("does not fail the turn when reporting an authentication failure rejects", async () => {
-    const captured: ClaudeRunOptions[] = [];
-    const client: ClaudeClient = {
-      ...makeClient([], captured),
-      async *runPersistent(options) {
-        captured.push(options);
-        yield { type: "assistant_error", errorType: "authentication_failed" };
-        yield { type: "complete", result: "done" };
-      },
-    };
+    const client = makePersistentClient([], [
+      { type: "assistant_error", errorType: "authentication_failed" },
+      { type: "complete", result: "done" },
+    ]);
     const accountTurnPort = {
-      select: vi.fn().mockResolvedValue({
-        account_id: "account-a",
-        config_dir: "/accounts/account-a",
-        available_count: 1,
-      }),
-      reject: vi.fn(),
+      ...makeAccountPort(vi.fn(async () => accountSelection())),
       reportAuthFailure: vi.fn().mockRejectedValue(new Error("account service unavailable")),
-      release: vi.fn().mockResolvedValue(undefined),
     };
-    const registry = {
-      acquire: () => client,
-      close: vi.fn().mockResolvedValue(true),
-      release: vi.fn(),
-      reserve: vi.fn(),
-    };
-    const engine = new ClaudeEngineAdapter({
-      workspaceDir: "/tmp/claude-work",
-      processEnv: {},
+    const engine = makeEngine({
       claudeAccountPoolEnabled: true,
       trackChildExit: true,
       claudeAccountTurnPort: accountTurnPort,
-      persistentSessionRegistry: registry,
-    }, silentLogger);
+      persistentSessionRegistry: stubRegistry(client),
+    });
 
-    for await (const _ of engine.execute({
+    await collect(engine.execute(poolTurn({
       agentSessionId: "session-auth-failure-warn",
-      prompt: "hello",
       inputUuid: "turn-auth-failure-warn",
-      model: "claude-sonnet-4.5",
-      claudeAccountPoolTarget: true,
-    })) {
-      // drain — 보고 실패가 턴을 중단시키지 않는지 확인한다
-    }
+    })));
 
     expect(accountTurnPort.reportAuthFailure).toHaveBeenCalledOnce();
   });
 
   it("waits for an old registry close before selecting a successor account", async () => {
     const events: string[] = [];
-    let finishOldChild!: () => void;
-    const oldChildExit = new Promise<void>((resolve) => {
-      finishOldChild = resolve;
-    });
+    const oldChildExit = deferred();
     let clientNumber = 0;
     const accountTurnPort = {
-      select: vi.fn(async () => {
+      ...makeAccountPort(vi.fn(async () => {
         events.push("select");
-        return { account_id: "account-a", config_dir: "/accounts/account-a", available_count: 1 };
-      }),
-      reject: vi.fn(),
-      reportAuthFailure: vi.fn(async () => undefined),
+        return accountSelection();
+      })),
       release: vi.fn(async (input: { session_id: string; clear_all?: boolean }) => {
         if (input.clear_all) events.push("previous-close-release");
       }),
@@ -453,7 +501,7 @@ describe("ClaudeEngineAdapter options parity", () => {
             events.push("successor-run");
           },
           close: async () => {
-            if (current === 0) await oldChildExit;
+            if (current === 0) await oldChildExit.promise;
           },
           persistentRuntimeActivity: () => null,
         };
@@ -470,34 +518,22 @@ describe("ClaudeEngineAdapter options parity", () => {
     const oldClosing = registry.close("session-reentry");
     await vi.waitFor(() => expect(clientNumber).toBe(1));
 
-    const engine = new ClaudeEngineAdapter({
-      workspaceDir: "/tmp/claude-work",
-      processEnv: {},
+    const engine = makeEngine({
       claudeAccountPoolEnabled: true,
       trackChildExit: true,
       claudeAccountTurnPort: accountTurnPort,
-      claudeAccountTurnState: {
-        read: () => null,
-        write: vi.fn().mockResolvedValue(undefined),
-        clear: vi.fn().mockResolvedValue(undefined),
-      },
+      claudeAccountTurnState: emptyTurnState(),
       persistentSessionRegistry: registry,
-    }, silentLogger);
-    const execution = (async () => {
-      for await (const _ of engine.execute({
-        agentSessionId: "session-reentry",
-        prompt: "successor",
-        inputUuid: "turn-reentry",
-        model: "claude-sonnet-4.5",
-        claudeAccountPoolTarget: true,
-      })) {
-        // drain
-      }
-    })();
+    });
+    const execution = collect(engine.execute(poolTurn({
+      agentSessionId: "session-reentry",
+      prompt: "successor",
+      inputUuid: "turn-reentry",
+    })));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(accountTurnPort.select).not.toHaveBeenCalled();
 
-    finishOldChild();
+    oldChildExit.resolve();
     await Promise.all([oldClosing, execution]);
     expect(events.indexOf("previous-close-release")).toBeLessThan(events.indexOf("select"));
     expect(events.indexOf("select")).toBeLessThan(events.indexOf("successor-run"));
@@ -514,28 +550,19 @@ describe("ClaudeEngineAdapter options parity", () => {
       },
       async close() {},
     };
-    const accountPort = {
-      select: vi.fn(async () => ({ account_id: "account-a", config_dir: "/accounts/a", available_count: 1 })),
-      reject: vi.fn(),
-      reportAuthFailure: vi.fn(async () => undefined),
-      release: vi.fn(async () => undefined),
-    };
-    const state = { read: () => null, write: vi.fn(async () => undefined), clear: vi.fn(async () => undefined) };
-    const registry = {
-      acquire: () => client, close: vi.fn().mockResolvedValue(true), release: vi.fn(), reserve: vi.fn(),
-    };
-    const engine = new ClaudeEngineAdapter({
-      workspaceDir: "/tmp/claude-work", processEnv: {}, claudeAccountPoolEnabled: true,
-      trackChildExit: true, claudeAccountTurnPort: accountPort, claudeAccountTurnState: state,
-      persistentSessionRegistry: registry,
-    }, silentLogger);
-    const execution = async () => {
-      for await (const _ of engine.execute({
-        agentSessionId: "session-a", inputUuid: "turn-a", prompt: "hello",
-        model: "claude-sonnet-4.5", claudeAccountPoolTarget: true,
-      })) { /* drain */ }
-    };
-    await expect(execution()).rejects.toThrow("query failed");
+    const accountPort = makeAccountPort(vi.fn(async () => accountSelection("/accounts/a")));
+    const state = emptyTurnState();
+    const engine = makeEngine({
+      claudeAccountPoolEnabled: true,
+      trackChildExit: true,
+      claudeAccountTurnPort: accountPort,
+      claudeAccountTurnState: state,
+      persistentSessionRegistry: stubRegistry(client),
+    });
+    await expect(collect(engine.execute(poolTurn({
+      agentSessionId: "session-a",
+      inputUuid: "turn-a",
+    })))).rejects.toThrow("query failed");
     expect(accountPort.release).toHaveBeenCalledOnce();
     expect(accountPort.release).toHaveBeenCalledWith({ session_id: "session-a", account_id: "account-a", turn_id: "turn-a" });
     expect(state.clear).toHaveBeenCalledOnce();
@@ -600,56 +627,28 @@ describe("ClaudeEngineAdapter options parity", () => {
         };
         return account;
       }),
-      reject: vi.fn(async (_input: Parameters<import("../../src/engine/claude_account_pool.js").ClaudeAccountTurnPort["reject"]>[0]) => undefined),
+      reject: vi.fn(async (_input: Parameters<ClaudeAccountTurnPort["reject"]>[0]) => undefined),
       reportAuthFailure: vi.fn(async () => undefined),
       release: vi.fn(async () => undefined),
     };
-    let persistedState: {
-      turn_id: string;
-      account_id: string;
-      attempted_ids: string[];
-      continuation_uuid: string | null;
-      continuation_sent: boolean;
-    } | null = null;
-    const state = {
-      read: () => persistedState,
-      write: vi.fn(async (next: NonNullable<typeof persistedState>) => {
-        persistedState = { ...next, attempted_ids: [...next.attempted_ids] };
-      }),
-      clear: vi.fn(async () => { persistedState = null; }),
-    };
-    const registry = {
-      acquire: () => client,
-      close: vi.fn().mockResolvedValue(true),
-      release: vi.fn(),
-      reserve: vi.fn(),
-    };
-    const engine = new ClaudeEngineAdapter({
-      workspaceDir: "/tmp/claude-work",
+    const state = memoryTurnState();
+    const engine = makeEngine({
       processEnv: { PATH: "/usr/bin" },
       claudeAccountPoolEnabled: true,
       trackChildExit: true,
-      claudeAccountTurnPort: accountTurnPort as unknown as import("../../src/engine/claude_account_pool.js").ClaudeAccountTurnPort,
+      claudeAccountTurnPort: accountTurnPort as unknown as ClaudeAccountTurnPort,
       claudeAccountTurnState: state,
-      persistentSessionRegistry: registry,
-    }, silentLogger);
-    const frames: import("../../src/runner/frame_protocol.js").RunnerEventFrame[] = [];
-    let executionError: unknown;
-    try {
-      for await (const frame of engine.executeFrames({
-        agentSessionId: "account-session",
-        inputUuid: "p5-turn",
-        prompt: "original user input",
-        model: "model-a",
-        claudeAccountPoolTarget: true,
-      })) frames.push(frame);
-    } catch (error) {
-      executionError = error;
-    }
+      persistentSessionRegistry: stubRegistry(client),
+    });
+    const { frames, executionError } = await runFrames(engine, poolTurn({
+      agentSessionId: "account-session",
+      inputUuid: "p5-turn",
+      prompt: "original user input",
+      model: "model-a",
+    }));
 
     expect(executionError).toBeDefined();
-    expect(frames.filter((frame) => frame.kind === "engine_event"
-      && (frame.payload as { type?: string }).type === "error")).toHaveLength(1);
+    expect(engineErrorFrames(frames)).toHaveLength(1);
     expect(finalClientEvents).toHaveLength(1);
     expect(accountTurnPort.select.mock.calls.map(([input]) => input.exclude_ids)).toEqual([
       [], ["account-a"], ["account-a", "account-b"], ["account-a", "account-b", "account-c"],
@@ -659,8 +658,8 @@ describe("ClaudeEngineAdapter options parity", () => {
     expect(accountTurnPort.reject.mock.calls.map(([input]) => input.resets_at)).toEqual(resetTimes);
     expect(attempts.map((attempt) => attempt.prompt)).toEqual([
       "original user input",
-      "계정 한도로 직전 응답이 끊겼습니다. 이미 끝낸 도구 작업은 반복하지 말고 남은 작업을 이어서 하세요.",
-      "계정 한도로 직전 응답이 끊겼습니다. 이미 끝낸 도구 작업은 반복하지 말고 남은 작업을 이어서 하세요.",
+      CONTINUATION_PROMPT,
+      CONTINUATION_PROMPT,
     ]);
     expect(attempts[0]?.inputUuid).toBe("p5-turn");
     expect(attempts[1]?.inputUuid).not.toBe("p5-turn");
@@ -678,22 +677,10 @@ describe("ClaudeEngineAdapter options parity", () => {
   });
 
   it("switches to a successor account with only its access token after a rate limit", async () => {
-    const configDir = mkdtempSync(join(tmpdir(), "claude-pool-switch-"));
-    roots.push(configDir);
-    mkdirSync(join(configDir, "projects"));
+    const configDir = makeAccountConfigDir("claude-pool-switch-");
     const accounts = [
-      {
-        account_id: "account-a",
-        config_dir: configDir,
-        available_count: 2,
-        credential: { kind: "access-token" as const, access_token: "token-a" },
-      },
-      {
-        account_id: "account-b",
-        config_dir: configDir,
-        available_count: 2,
-        credential: { kind: "access-token" as const, access_token: "token-b" },
-      },
+      tokenSelection("a", configDir, 2),
+      tokenSelection("b", configDir, 2),
     ];
     const attempts: ClaudeRunOptions[] = [];
     const client: ClaudeClient = {
@@ -721,11 +708,9 @@ describe("ClaudeEngineAdapter options parity", () => {
       async close() {},
     };
     const accountTurnPort = {
-      select: vi.fn(async (input: { exclude_ids: string[] }) =>
-        accounts.find((account) => !input.exclude_ids.includes(account.account_id))!),
+      ...makeAccountPort(vi.fn(async (input: { exclude_ids: string[] }) =>
+        accounts.find((account) => !input.exclude_ids.includes(account.account_id))!)),
       reject: vi.fn(async () => undefined),
-      reportAuthFailure: vi.fn(async () => undefined),
-      release: vi.fn(async () => undefined),
     };
     const writes: unknown[] = [];
     const state = {
@@ -733,31 +718,20 @@ describe("ClaudeEngineAdapter options parity", () => {
       write: vi.fn(async (next: unknown) => { writes.push(structuredClone(next)); }),
       clear: vi.fn(async () => undefined),
     };
-    const registry = {
-      acquire: () => client,
-      close: vi.fn().mockResolvedValue(true),
-      release: vi.fn(),
-      reserve: vi.fn(),
-    };
-    const engine = new ClaudeEngineAdapter({
-      workspaceDir: "/tmp/claude-work",
+    const engine = makeEngine({
       processEnv: { PATH: "/usr/bin", CLAUDE_CODE_OAUTH_TOKEN: "inherited-oauth" },
       claudeAccountPoolEnabled: true,
       trackChildExit: true,
       claudeAccountTurnPort: accountTurnPort as never,
       claudeAccountTurnState: state,
-      persistentSessionRegistry: registry,
-    }, silentLogger);
+      persistentSessionRegistry: stubRegistry(client),
+    });
 
-    for await (const _ of engine.execute({
+    await collect(engine.execute(poolTurn({
       agentSessionId: "switch-session",
       inputUuid: "switch-turn",
       prompt: "original user input",
-      model: "claude-sonnet-4.5",
-      claudeAccountPoolTarget: true,
-    })) {
-      // drain
-    }
+    })));
 
     expect(accountTurnPort.select.mock.calls.map(([input]) => input.exclude_ids)).toEqual([
       [],
@@ -780,46 +754,21 @@ describe("ClaudeEngineAdapter options parity", () => {
   });
 
   it("returns the pool exhaustion code and recovery time when no account is initially available", async () => {
-    const client: ClaudeClient = {
-      run: vi.fn(async function* () {}),
-      runPersistent: vi.fn(async function* () {}),
-      close: vi.fn(async () => undefined),
-    };
-    const accountTurnPort = {
-      select: vi.fn(async () => ({
-        pool_exhausted: true as const,
-        available_count: 0 as const,
-        earliest_available_at: "2026-10-28T09:00:00.000Z",
-      })),
-      reject: vi.fn(),
-      reportAuthFailure: vi.fn(async () => undefined),
-      release: vi.fn(async () => undefined),
-    };
-    const engine = new ClaudeEngineAdapter({
-      workspaceDir: "/tmp/claude-work",
-      client,
-      processEnv: { PATH: "/usr/bin" },
-      claudeAccountPoolEnabled: true,
-      claudeAccountTurnPort: accountTurnPort,
-    }, silentLogger);
-    const frames: import("../../src/runner/frame_protocol.js").RunnerEventFrame[] = [];
-    let executionError: unknown;
-    try {
-      for await (const frame of engine.executeFrames({
-        agentSessionId: "account-session",
-        inputUuid: "p5-turn",
-        prompt: "original user input",
-        model: "claude-sonnet-4.5",
-        claudeAccountPoolTarget: true,
-      })) frames.push(frame);
-    } catch (error) {
-      executionError = error;
-    }
+    const { client, accountTurnPort, engine } = exhaustedPoolEngine({
+      pool_exhausted: true as const,
+      available_count: 0 as const,
+      earliest_available_at: "2026-10-28T09:00:00.000Z",
+    });
+    const { frames, executionError } = await runFrames(engine, poolTurn({
+      agentSessionId: "account-session",
+      inputUuid: "p5-turn",
+      prompt: "original user input",
+    }));
 
     expect(executionError).toBeDefined();
     expect(accountTurnPort.select).toHaveBeenCalledOnce();
     expect(client.runPersistent).not.toHaveBeenCalled();
-    expect(frames.filter((frame) => frame.kind === "engine_event").map((frame) => frame.payload))
+    expect(enginePayloads(frames))
       .toContainEqual(expect.objectContaining({
         type: "error",
         error_code: "claude_rate_limit_stop_failure",
@@ -828,45 +777,21 @@ describe("ClaudeEngineAdapter options parity", () => {
   });
 
   it("keeps the pool exhaustion code but asks for relogin when every account needs it", async () => {
-    const client: ClaudeClient = {
-      run: vi.fn(async function* () {}),
-      runPersistent: vi.fn(async function* () {}),
-      close: vi.fn(async () => undefined),
-    };
-    const accountTurnPort = {
-      select: vi.fn(async () => ({
-        pool_exhausted: true as const,
-        available_count: 0 as const,
-        earliest_available_at: null,
-        reason: "needs_relogin" as const,
-      })),
-      reject: vi.fn(),
-      reportAuthFailure: vi.fn(async () => undefined),
-      release: vi.fn(async () => undefined),
-    };
-    const engine = new ClaudeEngineAdapter({
-      workspaceDir: "/tmp/claude-work",
-      client,
-      processEnv: { PATH: "/usr/bin" },
-      claudeAccountPoolEnabled: true,
-      claudeAccountTurnPort: accountTurnPort,
-    }, silentLogger);
-    const frames: import("../../src/runner/frame_protocol.js").RunnerEventFrame[] = [];
-    try {
-      for await (const frame of engine.executeFrames({
-        agentSessionId: "account-session",
-        inputUuid: "p5-turn",
-        prompt: "original user input",
-        model: "claude-sonnet-4.5",
-        claudeAccountPoolTarget: true,
-      })) frames.push(frame);
-    } catch {
-      // The fatal error event ends the turn.
-    }
+    const { client, accountTurnPort, engine } = exhaustedPoolEngine({
+      pool_exhausted: true as const,
+      available_count: 0 as const,
+      earliest_available_at: null,
+      reason: "needs_relogin" as const,
+    });
+    const { frames } = await runFrames(engine, poolTurn({
+      agentSessionId: "account-session",
+      inputUuid: "p5-turn",
+      prompt: "original user input",
+    }));
 
     expect(accountTurnPort.select).toHaveBeenCalledOnce();
     expect(client.runPersistent).not.toHaveBeenCalled();
-    expect(frames.filter((frame) => frame.kind === "engine_event").map((frame) => frame.payload))
+    expect(enginePayloads(frames))
       .toContainEqual(expect.objectContaining({
         type: "error",
         error_code: "claude_rate_limit_stop_failure",
@@ -878,7 +803,7 @@ describe("ClaudeEngineAdapter options parity", () => {
     "handles a first turn without a Claude session ID when input delivery is %s",
     async (inputDelivery) => {
       const attempts: ClaudeRunOptions[] = [];
-      const decisions: import("../../src/engine/claude_adapter.js").ClaudeAccountRateLimitSwitchDecision[] = [];
+      const decisions: ClaudeAccountRateLimitSwitchDecision[] = [];
       const client: ClaudeClient = {
         async *run() {},
         async *runPersistent(initialOptions, signal) {
@@ -910,20 +835,7 @@ describe("ClaudeEngineAdapter options parity", () => {
         },
         async close() {},
       };
-      let persistedState: {
-        turn_id: string;
-        account_id: string;
-        attempted_ids: string[];
-        continuation_uuid: string | null;
-        continuation_sent: boolean;
-      } | null = null;
-      const state = {
-        read: () => persistedState,
-        write: vi.fn(async (next: NonNullable<typeof persistedState>) => {
-          persistedState = { ...next, attempted_ids: [...next.attempted_ids] };
-        }),
-        clear: vi.fn(async () => { persistedState = null; }),
-      };
+      const state = memoryTurnState();
       const accountTurnPort = {
         select: vi.fn(async (input: { exclude_ids: string[] }) => {
           const accountId = input.exclude_ids.includes("account-a") ? "account-b" : "account-a";
@@ -937,34 +849,19 @@ describe("ClaudeEngineAdapter options parity", () => {
         reportAuthFailure: vi.fn(async () => undefined),
         release: vi.fn(async () => undefined),
       };
-      const registry = {
-        acquire: () => client,
-        close: vi.fn().mockResolvedValue(true),
-        release: vi.fn(),
-        reserve: vi.fn(),
-      };
-      const engine = new ClaudeEngineAdapter({
-        workspaceDir: "/tmp/claude-work",
+      const engine = makeEngine({
         processEnv: { PATH: "/usr/bin" },
         claudeAccountPoolEnabled: true,
         trackChildExit: true,
-        claudeAccountTurnPort: accountTurnPort as unknown as import("../../src/engine/claude_account_pool.js").ClaudeAccountTurnPort,
+        claudeAccountTurnPort: accountTurnPort as unknown as ClaudeAccountTurnPort,
         claudeAccountTurnState: state,
-        persistentSessionRegistry: registry,
-      }, silentLogger);
-      const frames: import("../../src/runner/frame_protocol.js").RunnerEventFrame[] = [];
-      let executionError: unknown;
-      try {
-        for await (const frame of engine.executeFrames({
-          agentSessionId: "account-session",
-          inputUuid: "first-turn",
-          prompt: "original first-turn input",
-          model: "claude-sonnet-4.5",
-          claudeAccountPoolTarget: true,
-        })) frames.push(frame);
-      } catch (error) {
-        executionError = error;
-      }
+        persistentSessionRegistry: stubRegistry(client),
+      });
+      const { frames, executionError } = await runFrames(engine, poolTurn({
+        agentSessionId: "account-session",
+        inputUuid: "first-turn",
+        prompt: "original first-turn input",
+      }));
 
       expect(accountTurnPort.reject).toHaveBeenCalledWith(expect.objectContaining({
         account_id: "account-a",
@@ -990,24 +887,14 @@ describe("ClaudeEngineAdapter options parity", () => {
         expect(decisions[0]).toMatchObject({ kind: "exhausted", resetsAt: "2026-10-28T12:00:00.000Z" });
         expect(attempts).toHaveLength(1);
         expect(accountTurnPort.select).toHaveBeenCalledOnce();
-        expect(frames.filter((frame) => frame.kind === "engine_event"
-          && (frame.payload as { type?: string }).type === "error")).toHaveLength(1);
+        expect(engineErrorFrames(frames)).toHaveLength(1);
       }
     },
   );
 
   it("does not resend a durable continuation already marked sent before restart", async () => {
-    const client: ClaudeClient = {
-      run: vi.fn(async function* () {}),
-      runPersistent: vi.fn(async function* () {}),
-      close: vi.fn(async () => undefined),
-    };
-    const accountTurnPort = {
-      select: vi.fn(),
-      reject: vi.fn(),
-      reportAuthFailure: vi.fn(async () => undefined),
-      release: vi.fn(async () => undefined),
-    };
+    const client = makeIdleClient();
+    const accountTurnPort = makeAccountPort(vi.fn());
     const state = {
       read: () => ({
         turn_id: "turn-restart",
@@ -1019,35 +906,19 @@ describe("ClaudeEngineAdapter options parity", () => {
       write: vi.fn(async () => undefined),
       clear: vi.fn(async () => undefined),
     };
-    const registry = {
-      acquire: () => client,
-      close: vi.fn().mockResolvedValue(true),
-      release: vi.fn(),
-      reserve: vi.fn(),
-    };
-    const engine = new ClaudeEngineAdapter({
-      workspaceDir: "/tmp/claude-work",
+    const engine = makeEngine({
       processEnv: { PATH: "/usr/bin" },
       claudeAccountPoolEnabled: true,
       claudeAccountTurnPort: accountTurnPort,
       claudeAccountTurnState: state,
-      persistentSessionRegistry: registry,
-    }, silentLogger);
+      persistentSessionRegistry: stubRegistry(client),
+    });
 
-    let executionError: unknown;
-    try {
-      for await (const _frame of engine.executeFrames({
-        agentSessionId: "account-session",
-        inputUuid: "turn-restart",
-        prompt: "original input",
-        model: "claude-sonnet-4.5",
-        claudeAccountPoolTarget: true,
-      })) {
-        // drain the fail-safe error frame
-      }
-    } catch (error) {
-      executionError = error;
-    }
+    const { executionError } = await runFrames(engine, poolTurn({
+      agentSessionId: "account-session",
+      inputUuid: "turn-restart",
+      prompt: "original input",
+    }));
 
     expect(executionError).toBeDefined();
     expect(accountTurnPort.select).not.toHaveBeenCalled();
@@ -1077,16 +948,7 @@ describe("ClaudeEngineAdapter options parity", () => {
         await closeQueryBinding?.();
       }),
     };
-    const accountTurnPort = {
-      select: vi.fn().mockResolvedValue({
-        account_id: "account-a",
-        config_dir: "/accounts/account-a",
-        available_count: 1,
-      }),
-      reject: vi.fn(),
-      reportAuthFailure: vi.fn(async () => undefined),
-      release: vi.fn().mockResolvedValue(undefined),
-    };
+    const accountTurnPort = makeAccountPort(vi.fn(async () => accountSelection()));
     const state = {
       read: () => ({
         turn_id: "turn-live",
@@ -1108,25 +970,20 @@ describe("ClaudeEngineAdapter options parity", () => {
         },
       },
     );
-    const engine = new ClaudeEngineAdapter({
-      workspaceDir: "/tmp/claude-work",
+    const engine = makeEngine({
       processEnv: { PATH: "/usr/bin" },
       claudeAccountPoolEnabled: true,
       trackChildExit: true,
       claudeAccountTurnPort: accountTurnPort,
       claudeAccountTurnState: state,
       persistentSessionRegistry: registry,
-    }, silentLogger);
+    });
 
-    for await (const _ of engine.execute({
+    await collect(engine.execute(poolTurn({
       agentSessionId: "session-live",
       prompt: "foreground done",
       inputUuid: "turn-live",
-      model: "claude-sonnet-4.5",
-      claudeAccountPoolTarget: true,
-    })) {
-      // drain
-    }
+    })));
 
     expect(accountTurnPort.release).toHaveBeenCalledWith({
       session_id: "session-live",
@@ -1146,66 +1003,32 @@ describe("ClaudeEngineAdapter options parity", () => {
   });
 
   it("does not acquire a Claude client when close aborts a pending account selection", async () => {
-    let resolveSelection!: (value: {
-      account_id: string;
-      config_dir: string;
-      available_count: number;
-    }) => void;
-    const selection = new Promise<{
-      account_id: string;
-      config_dir: string;
-      available_count: number;
-    }>((resolve) => {
-      resolveSelection = resolve;
-    });
+    const selection = deferred<ReturnType<typeof accountSelection>>();
     const captured: ClaudeRunOptions[] = [];
     const compact = vi.fn(async () => undefined);
-    const client: ClaudeClient = {
-      ...makeClient([], captured),
-      async *runPersistent(options) { captured.push(options); },
-      compact,
-    };
-    const accountTurnPort = {
-      select: vi.fn(() => selection),
-      reject: vi.fn(),
-      reportAuthFailure: vi.fn(async () => undefined),
-      release: vi.fn().mockResolvedValue(undefined),
-    };
-    const state = {
-      read: () => null,
-      write: vi.fn().mockResolvedValue(undefined),
-      clear: vi.fn().mockResolvedValue(undefined),
-    };
+    const client: ClaudeClient = { ...makePersistentClient(captured), compact };
+    const accountTurnPort = makeAccountPort(vi.fn(() => selection.promise));
+    const state = emptyTurnState();
     const registry = {
+      ...stubRegistry(client),
       acquire: vi.fn(() => client),
-      close: vi.fn().mockResolvedValue(true),
-      release: vi.fn(),
-      reserve: vi.fn(),
     };
-    const engine = new ClaudeEngineAdapter({
-      workspaceDir: "/tmp/claude-work",
+    const engine = makeEngine({
       client,
       processEnv: { PATH: "/usr/bin" },
       claudeAccountPoolEnabled: true,
       claudeAccountTurnPort: accountTurnPort,
       claudeAccountTurnState: state,
       persistentSessionRegistry: registry,
-    }, silentLogger);
-    const execution = (async () => {
-      for await (const _ of engine.execute({
-        agentSessionId: "session-a",
-        prompt: "hello",
-        inputUuid: "turn-a",
-        model: "claude-sonnet-4.5",
-        claudeAccountPoolTarget: true,
-      })) {
-        // drain
-      }
-    })();
+    });
+    const execution = collect(engine.execute(poolTurn({
+      agentSessionId: "session-a",
+      inputUuid: "turn-a",
+    })));
     await vi.waitFor(() => expect(accountTurnPort.select).toHaveBeenCalledOnce());
 
     const closing = engine.close();
-    resolveSelection({ account_id: "account-a", config_dir: "/accounts/account-a", available_count: 1 });
+    selection.resolve(accountSelection());
     await Promise.all([execution, closing]);
 
     expect(registry.acquire).toHaveBeenCalledOnce();
@@ -1221,47 +1044,23 @@ describe("ClaudeEngineAdapter options parity", () => {
 
   it("rejects even an empty inherited Anthropic base URL for an official pool turn", async () => {
     const select = vi.fn();
-    const engine = new ClaudeEngineAdapter({
-      workspaceDir: "/tmp/claude-work",
+    const engine = makeEngine({
       client: makeClient([], []),
       processEnv: { ANTHROPIC_BASE_URL: "" },
       claudeAccountPoolEnabled: true,
-      claudeAccountTurnPort: {
-        select,
-        reject: vi.fn(),
-        reportAuthFailure: vi.fn(async () => undefined),
-        release: vi.fn(),
-      },
-    }, silentLogger);
+      claudeAccountTurnPort: makeAccountPort(select),
+    });
 
-    await expect((async () => {
-      for await (const _ of engine.execute({
-        agentSessionId: "session-a",
-        prompt: "hello",
-        model: "claude-sonnet-4.5",
-        claudeAccountPoolTarget: true,
-      })) {
-        // drain
-      }
-    })()).rejects.toThrow("Claude account pool does not allow ANTHROPIC_BASE_URL");
+    await expect(collect(engine.execute(poolTurn({ agentSessionId: "session-a" }))))
+      .rejects.toThrow("Claude account pool does not allow ANTHROPIC_BASE_URL");
     expect(select).not.toHaveBeenCalled();
   });
 
   it("leaves Kimi and flag-off turns on their existing environment path", async () => {
     const captured: ClaudeRunOptions[] = [];
     const compact = vi.fn(async () => undefined);
-    const client: ClaudeClient = {
-      ...makeClient([], captured),
-      async *runPersistent(options) { captured.push(options); },
-      compact,
-    };
+    const client: ClaudeClient = { ...makePersistentClient(captured), compact };
     const select = vi.fn();
-    const registry = {
-      acquire: () => client,
-      close: vi.fn().mockResolvedValue(true),
-      release: vi.fn(),
-      reserve: vi.fn(),
-    };
     const base = {
       workspaceDir: "/tmp/claude-work",
       client,
@@ -1270,34 +1069,23 @@ describe("ClaudeEngineAdapter options parity", () => {
         ANTHROPIC_API_KEY: "legacy-key",
         CLAUDE_CODE_OAUTH_TOKEN: "legacy-oauth",
       },
-      claudeAccountTurnPort: {
-        select,
-        reject: vi.fn(),
-        reportAuthFailure: vi.fn(async () => undefined),
-        release: vi.fn(),
-      },
-      persistentSessionRegistry: registry,
+      claudeAccountTurnPort: makeAccountPort(select),
+      persistentSessionRegistry: stubRegistry(client),
     };
     const engine = new ClaudeEngineAdapter({ ...base, claudeAccountPoolEnabled: true }, silentLogger);
-    for await (const _ of engine.execute({
+    await collect(engine.execute({
       agentSessionId: "session-a",
       prompt: "kimi",
       inputUuid: "turn-kimi",
       model: "kimi-for-coding",
       claudeAccountPoolTarget: false,
-    })) {
-      // drain
-    }
+    }));
     const legacy = new ClaudeEngineAdapter(base, silentLogger);
-    for await (const _ of legacy.execute({
+    await collect(legacy.execute(poolTurn({
       agentSessionId: "session-b",
       prompt: "official but pool disabled",
       inputUuid: "turn-legacy",
-      model: "claude-sonnet-4.5",
-      claudeAccountPoolTarget: true,
-    })) {
-      // drain
-    }
+    })));
     await legacy.compact("session-b");
 
     expect(select).not.toHaveBeenCalled();
@@ -1315,29 +1103,16 @@ describe("ClaudeEngineAdapter options parity", () => {
   });
 
   it("claudeAutoMemoryEnabled를 client options의 autoMemoryEnabled로 전달하고 없으면 생략한다", async () => {
-    const captured: ClaudeRunOptions[] = [];
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-work",
-        client: makeClient([], captured),
-        processEnv: {},
-      },
-      silentLogger,
-    );
+    const { captured, engine } = captureEngine();
 
-    for await (const _ of engine.execute({ prompt: "hi", claudeAutoMemoryEnabled: false })) {
-      // drain
-    }
-    for await (const _ of engine.execute({ prompt: "hi" })) {
-      // drain
-    }
+    await collect(engine.execute({ prompt: "hi", claudeAutoMemoryEnabled: false }));
+    await collect(engine.execute({ prompt: "hi" }));
 
     expect(captured[0]?.autoMemoryEnabled).toBe(false);
     expect(captured[1]).not.toHaveProperty("autoMemoryEnabled");
   });
 
   it("resolved MCP profile servers를 Claude client options로 전달한다", async () => {
-    const captured: ClaudeRunOptions[] = [];
     const resolvedMcpServers = [
       {
         type: "streamable_http" as const,
@@ -1345,40 +1120,20 @@ describe("ClaudeEngineAdapter options parity", () => {
         url: "http://127.0.0.1:3105/mcp",
       },
     ];
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-work",
-        client: makeClient([], captured),
-        processEnv: {},
-        resolvedMcpServers,
-      },
-      silentLogger,
-    );
+    const { captured, engine } = captureEngine({ resolvedMcpServers });
 
-    for await (const _ of engine.execute({ prompt: "hi" })) {
-      // drain
-    }
+    await collect(engine.execute({ prompt: "hi" }));
 
     expect(captured[0]?.resolvedMcpServers).toBe(resolvedMcpServers);
   });
 
   it("imageAttachmentPaths를 Claude client run options로 전달한다", async () => {
-    const captured: ClaudeRunOptions[] = [];
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-work",
-        client: makeClient([], captured),
-        processEnv: {},
-      },
-      silentLogger,
-    );
+    const { captured, engine } = captureEngine();
 
-    for await (const _ of engine.execute({
+    await collect(engine.execute({
       prompt: "이미지 확인",
       imageAttachmentPaths: ["/tmp/a.png", "/tmp/b.webp"],
-    })) {
-      // drain
-    }
+    }));
 
     expect(captured[0]).toMatchObject({
       prompt: "이미지 확인",
@@ -1387,23 +1142,13 @@ describe("ClaudeEngineAdapter options parity", () => {
   });
 
   it("delivery-bound inputUuid를 Claude client run options로 전달한다", async () => {
-    const captured: ClaudeRunOptions[] = [];
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-work",
-        client: makeClient([], captured),
-        processEnv: {},
-      },
-      silentLogger,
-    );
+    const { captured, engine } = captureEngine();
     const inputUuid = "33333333-3333-5333-8333-333333333333";
 
-    for await (const _ of engine.execute({
+    await collect(engine.execute({
       prompt: "durable delivery",
       inputUuid,
-    })) {
-      // drain
-    }
+    }));
 
     expect(captured[0]).toMatchObject({ inputUuid });
   });
@@ -1512,27 +1257,19 @@ describe("ClaudeEngineAdapter options parity", () => {
 
   it("어댑터가 SCRATCH_WORKSPACE_DIR를 extraEnv보다 마지막에 덮어쓴다", async () => {
     await withProcessEnvValue(AGENT_COMMON_FILES_DIR_ENV, "/srv/agent-common", async () => {
-      const captured: ClaudeRunOptions[] = [];
-      const engine = new ClaudeEngineAdapter(
-        {
-          workspaceDir: "/tmp/right-claude-work",
-          agentId: "claude-agent",
-          client: makeClient([], captured),
-          processEnv: {},
-        },
-        silentLogger,
-      );
+      const { captured, engine } = captureEngine({
+        workspaceDir: "/tmp/right-claude-work",
+        agentId: "claude-agent",
+      });
 
-      for await (const _ of engine.execute({
+      await collect(engine.execute({
         prompt: "hi",
         extraEnv: {
           [SCRATCH_WORKSPACE_DIR_ENV]: "/tmp/wrong-claude-work",
           [SOULSTREAM_AGENT_ID_ENV]: "wrong-agent",
           [AGENT_COMMON_FILES_DIR_ENV]: "/tmp/wrong-common",
         },
-      })) {
-        // drain
-      }
+      }));
 
       expect(captured[0]!.env).toMatchObject({
         [SCRATCH_WORKSPACE_DIR_ENV]: "/tmp/right-claude-work",
@@ -1560,10 +1297,7 @@ describe("ClaudeEngineAdapter fake client flow", () => {
         yield { type: "complete" };
       },
     };
-    const engine = new ClaudeEngineAdapter(
-      { workspaceDir: "/tmp/claude-work", client, processEnv: {} },
-      silentLogger,
-    );
+    const engine = makeEngine({ client });
     const iterator = engine.executeFrames({
       agentSessionId: "session-1",
       prompt: "hi",
@@ -1619,10 +1353,7 @@ describe("ClaudeEngineAdapter fake client flow", () => {
       ],
       captured,
     );
-    const engine = new ClaudeEngineAdapter(
-      { workspaceDir: "/tmp/claude-work", client, processEnv: {} },
-      silentLogger,
-    );
+    const engine = makeEngine({ client });
     const seen: SSEEventPayload[] = [];
 
     for await (const frame of engine.executeFrames({ prompt: "hi" })) {
@@ -1647,48 +1378,26 @@ describe("ClaudeEngineAdapter fake client flow", () => {
   });
 
   it("client error event를 fatal error SSE로 전달하고 complete를 강제하지 않는다", async () => {
-    const captured: ClaudeRunOptions[] = [];
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-work",
-        client: makeClient([{ type: "error", message: "boom" }], captured),
-        processEnv: {},
-      },
-      silentLogger,
-    );
-    const seen: SSEEventPayload[] = [];
+    const engine = makeEngine({ client: makeClient([{ type: "error", message: "boom" }], []) });
 
-    await expect(async () => {
-      for await (const event of engine.execute({ prompt: "hi" })) {
-        seen.push(event);
-      }
-    }).rejects.toThrow("boom");
+    const seen = await expectFailedExecution(engine, "boom");
 
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ type: "error", message: "boom", fatal: true });
   });
 
   it("client recoverable error event를 전달하되 throw하지 않는다", async () => {
-    const captured: ClaudeRunOptions[] = [];
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-work",
-        client: makeClient(
-          [
-            { type: "error", message: "[ede_diagnostic] recovered", fatal: false },
-            { type: "complete", result: "done" },
-          ],
-          captured,
-        ),
-        processEnv: {},
-      },
-      silentLogger,
-    );
-    const seen: SSEEventPayload[] = [];
+    const engine = makeEngine({
+      client: makeClient(
+        [
+          { type: "error", message: "[ede_diagnostic] recovered", fatal: false },
+          { type: "complete", result: "done" },
+        ],
+        [],
+      ),
+    });
 
-    for await (const event of engine.execute({ prompt: "hi" })) {
-      seen.push(event);
-    }
+    const seen = await collect(engine.execute({ prompt: "hi" }));
 
     expect(seen.map((event) => event.type)).toEqual(["error", "complete"]);
     expect(seen[0]).toMatchObject({
@@ -1699,41 +1408,32 @@ describe("ClaudeEngineAdapter fake client flow", () => {
   });
 
   it("fake client의 Claude parity 이벤트를 mapper 출력 그대로 yield한다", async () => {
-    const captured: ClaudeRunOptions[] = [];
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-work",
-        client: makeClient(
-          [
-            { type: "tool_start", toolName: "Read", toolInput: { file_path: "a.ts" }, toolUseId: "toolu_1", timestamp: 1 },
-            { type: "tool_result", toolName: "Read", result: "content", toolUseId: "toolu_1", timestamp: 2 },
-            { type: "thinking", thinking: "checking", timestamp: 3 },
-            { type: "result", success: true, output: "content", timestamp: 4 },
-            { type: "prompt_suggestion", text: "next?", timestamp: 5 },
-            { type: "rate_limit", status: "allowed_warning", utilization: 0.91, timestamp: 6 },
-            { type: "compact_completed", trigger: "auto", message: "compacted", timestamp: 7 },
-            { type: "subagent_start", agentId: "sub-1", agentType: "explorer", timestamp: 8 },
-            { type: "subagent_stop", agentId: "sub-1", timestamp: 9 },
-            {
-              type: "claude_runtime_hook_event",
-              hookEventName: "PostToolUse",
-              toolName: "Read",
-              toolUseId: "toolu_1",
-              hookInput: { file_path: "a.ts" },
-              timestamp: 10,
-            },
-          ],
-          captured,
-        ),
-        processEnv: {},
-      },
-      silentLogger,
-    );
-    const seen: SSEEventPayload[] = [];
+    const engine = makeEngine({
+      client: makeClient(
+        [
+          { type: "tool_start", toolName: "Read", toolInput: { file_path: "a.ts" }, toolUseId: "toolu_1", timestamp: 1 },
+          { type: "tool_result", toolName: "Read", result: "content", toolUseId: "toolu_1", timestamp: 2 },
+          { type: "thinking", thinking: "checking", timestamp: 3 },
+          { type: "result", success: true, output: "content", timestamp: 4 },
+          { type: "prompt_suggestion", text: "next?", timestamp: 5 },
+          { type: "rate_limit", status: "allowed_warning", utilization: 0.91, timestamp: 6 },
+          { type: "compact_completed", trigger: "auto", message: "compacted", timestamp: 7 },
+          { type: "subagent_start", agentId: "sub-1", agentType: "explorer", timestamp: 8 },
+          { type: "subagent_stop", agentId: "sub-1", timestamp: 9 },
+          {
+            type: "claude_runtime_hook_event",
+            hookEventName: "PostToolUse",
+            toolName: "Read",
+            toolUseId: "toolu_1",
+            hookInput: { file_path: "a.ts" },
+            timestamp: 10,
+          },
+        ],
+        [],
+      ),
+    });
 
-    for await (const event of engine.execute({ prompt: "hi" })) {
-      seen.push(event);
-    }
+    const seen = await collect(engine.execute({ prompt: "hi" }));
 
     expect(seen.map((event) => event.type)).toEqual([
       "tool_start",
@@ -1788,10 +1488,7 @@ describe("ClaudeEngineAdapter fake client flow", () => {
         return true;
       },
     };
-    const engine = new ClaudeEngineAdapter(
-      { workspaceDir: "/tmp/claude-work", client, processEnv: {} },
-      silentLogger,
-    );
+    const engine = makeEngine({ client });
 
     const iter = engine.execute({ prompt: "hi" })[Symbol.asyncIterator]();
     const first = await iter.next();
@@ -1838,18 +1535,11 @@ describe("ClaudeEngineAdapter fake client flow", () => {
         yield { type: "complete", result: "done", timestamp: 11 };
       },
     };
-    const engine = new ClaudeEngineAdapter(
-      { workspaceDir: "/tmp/claude-work", client, processEnv: {} },
-      silentLogger,
-    );
-    const frames: RunnerEventFrame[] = [];
-
-    for await (const frame of engine.executeFrames({
+    const engine = makeEngine({ client });
+    const frames = await collect(engine.executeFrames({
       agentSessionId: "session-frame-1",
       prompt: "hi",
-    })) {
-      frames.push(frame);
-    }
+    }));
 
     expect(frames).toEqual([
       expect.objectContaining({
@@ -1895,13 +1585,8 @@ describe("ClaudeEngineAdapter fake client flow", () => {
         throw new Error("should not be called after expired");
       },
     };
-    const engine = new ClaudeEngineAdapter(
-      { workspaceDir: "/tmp/claude-work", client, processEnv: {} },
-      silentLogger,
-    );
-    for await (const _ of engine.execute({ prompt: "hi" })) {
-      // drain input_request and expired
-    }
+    const engine = makeEngine({ client });
+    await collect(engine.execute({ prompt: "hi" }));
 
     await expect(
       engine.deliverInputResponse("ask-expired", { q: "late" }),
@@ -1923,10 +1608,7 @@ describe("ClaudeEngineAdapter fake client flow", () => {
       },
       interruptActiveTurnForSteer,
     };
-    const engine = new ClaudeEngineAdapter(
-      { workspaceDir: "/tmp/claude-work", client, processEnv: {} },
-      silentLogger,
-    );
+    const engine = makeEngine({ client });
     const onIntervention = vi.fn().mockResolvedValue("legacy callback intervention");
 
     const channel = new InProcessRunnerFrameChannel();
@@ -1969,49 +1651,25 @@ describe("ClaudeEngineAdapter fake client flow", () => {
     );
     const close = vi.fn().mockResolvedValue(undefined);
     const client: ClaudeClient = {
-      async *run(): AsyncIterable<ClaudeClientEvent> {
-        throw new Error("legacy run must remain unreachable behind runtime-v2");
-      },
+      run: unreachableRun,
       runPersistent,
       close,
     };
-    const registry = new ClaudeSessionClientRegistry(
-      () => client,
-      { idleTtlMs: 300_000, maxEntries: 16 },
-    );
-    const first = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-work",
-        client: {
-          async *run(): AsyncIterable<ClaudeClientEvent> {
-            throw new Error("adapter-local legacy client must remain unused");
-          },
+    const registry = sessionRegistry(() => client);
+    const first = makeEngine({
+      client: {
+        async *run(): AsyncIterable<ClaudeClientEvent> {
+          throw new Error("adapter-local legacy client must remain unused");
         },
-        persistentSessionRegistry: registry,
-        processEnv: {},
       },
-      silentLogger,
-    );
+      persistentSessionRegistry: registry,
+    });
 
-    for await (const _ of first.execute({
-      agentSessionId: "agent-session-1",
-      prompt: "first",
-    })) {}
+    await collect(first.execute({ agentSessionId: "agent-session-1", prompt: "first" }));
     await first.close();
 
-    const second = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-work",
-        persistentSessionRegistry: registry,
-        client,
-        processEnv: {},
-      },
-      silentLogger,
-    );
-    for await (const _ of second.execute({
-      agentSessionId: "agent-session-1",
-      prompt: "second",
-    })) {}
+    const second = makeEngine({ persistentSessionRegistry: registry, client });
+    await collect(second.execute({ agentSessionId: "agent-session-1", prompt: "second" }));
     await second.close();
 
     expect(runPersistent).toHaveBeenCalledTimes(2);
@@ -2024,30 +1682,15 @@ describe("ClaudeEngineAdapter fake client flow", () => {
   it("carries the newly selected account token into the next turn's SDK environment", async () => {
     const captured: ClaudeRunOptions[] = [];
     const selections = [
-      {
-        account_id: "account-a",
-        config_dir: "/sandbox/claude-config",
-        available_count: 1,
-        credential: { kind: "access-token" as const, access_token: "token-a" },
-      },
-      {
-        account_id: "account-b",
-        config_dir: "/sandbox/claude-config",
-        available_count: 1,
-        credential: { kind: "access-token" as const, access_token: "token-b" },
-      },
+      tokenSelection("a", "/sandbox/claude-config", 1),
+      tokenSelection("b", "/sandbox/claude-config", 1),
     ];
     let selectionIndex = 0;
-    const accountPort = {
-      select: vi.fn(async () => selections[Math.min(selectionIndex++, selections.length - 1)]!),
-      reject: vi.fn(),
-      reportAuthFailure: vi.fn(async () => undefined),
-      release: vi.fn(async () => undefined),
-    };
+    const accountPort = makeAccountPort(
+      vi.fn(async () => selections[Math.min(selectionIndex++, selections.length - 1)]!),
+    );
     const client: ClaudeClient = {
-      async *run(): AsyncIterable<ClaudeClientEvent> {
-        throw new Error("legacy run must remain unreachable behind runtime-v2");
-      },
+      run: unreachableRun,
       async *runPersistent(options): AsyncIterable<ClaudeClientEvent> {
         captured.push(options);
         yield { type: "complete", result: "done" };
@@ -2056,33 +1699,24 @@ describe("ClaudeEngineAdapter fake client flow", () => {
         // no-op
       },
     };
-    const registry = new ClaudeSessionClientRegistry(
-      () => client,
-      { idleTtlMs: 300_000, maxEntries: 16 },
-    );
-    const engine = new ClaudeEngineAdapter({
-      workspaceDir: "/tmp/claude-work",
-      processEnv: {},
+    const registry = sessionRegistry(() => client);
+    const engine = makeEngine({
       claudeAccountPoolEnabled: true,
       trackChildExit: true,
       claudeAccountTurnPort: accountPort,
       persistentSessionRegistry: registry,
-    }, silentLogger);
+    });
 
-    for await (const _ of engine.execute({
+    await collect(engine.execute(poolTurn({
       agentSessionId: "session-pool-token",
       prompt: "first",
       inputUuid: "turn-pool-token-1",
-      model: "claude-sonnet-4.5",
-      claudeAccountPoolTarget: true,
-    })) { /* drain */ }
-    for await (const _ of engine.execute({
+    })));
+    await collect(engine.execute(poolTurn({
       agentSessionId: "session-pool-token",
       prompt: "second",
       inputUuid: "turn-pool-token-2",
-      model: "claude-sonnet-4.5",
-      claudeAccountPoolTarget: true,
-    })) { /* drain */ }
+    })));
 
     expect(accountPort.select).toHaveBeenCalledTimes(2);
     expect(captured).toHaveLength(2);
@@ -2101,15 +1735,13 @@ describe("ClaudeEngineAdapter fake client flow", () => {
     const closes: Array<ReturnType<typeof vi.fn>> = [];
     const captured: ClaudeRunOptions[] = [];
     let clientNumber = 0;
-    const registry = new ClaudeSessionClientRegistry(
+    const registry = sessionRegistry(
       () => {
         clientNumber += 1;
         const close = vi.fn().mockResolvedValue(undefined);
         closes.push(close);
         return {
-          async *run(): AsyncIterable<ClaudeClientEvent> {
-            throw new Error("legacy run must remain unreachable behind runtime-v2");
-          },
+          run: unreachableRun,
           async *runPersistent(options): AsyncIterable<ClaudeClientEvent> {
             captured.push(options);
             yield { type: "session", sessionId: `backend-${clientNumber}` };
@@ -2118,13 +1750,10 @@ describe("ClaudeEngineAdapter fake client flow", () => {
           close,
         };
       },
-      { idleTtlMs: 300_000, maxEntries: 16 },
     );
     // resume 전 로컬 JSONL 확인(#1075 U3)이 실제 spawn을 막지 않도록 기록 파일을 둔다.
-    const workspaceDir = mkdtempSync(join(tmpdir(), "claude-backend-rollover-"));
-    roots.push(workspaceDir);
-    const configDir = mkdtempSync(join(tmpdir(), "claude-backend-rollover-config-"));
-    roots.push(configDir);
+    const workspaceDir = makeTempRoot("claude-backend-rollover-");
+    const configDir = makeTempRoot("claude-backend-rollover-config-");
     const projectDir = join(
       configDir,
       "projects",
@@ -2132,26 +1761,23 @@ describe("ClaudeEngineAdapter fake client flow", () => {
     );
     mkdirSync(projectDir, { recursive: true });
     writeFileSync(join(projectDir, "backend-old.jsonl"), "{}\n");
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir,
-        client: makeClient([], []),
-        persistentSessionRegistry: registry,
-        processEnv: { CLAUDE_CONFIG_DIR: configDir },
-      },
-      silentLogger,
-    );
+    const engine = makeEngine({
+      workspaceDir,
+      client: makeClient([], []),
+      persistentSessionRegistry: registry,
+      processEnv: { CLAUDE_CONFIG_DIR: configDir },
+    });
 
-    for await (const _ of engine.execute({
+    await collect(engine.execute({
       agentSessionId: "agent-session-1",
       prompt: "first",
       resumeSessionId: "backend-old",
-    })) {}
-    for await (const _ of engine.execute({
+    }));
+    await collect(engine.execute({
       agentSessionId: "agent-session-1",
       prompt: "replay",
       backendSessionRolloverFrom: "backend-old",
-    })) {}
+    }));
 
     expect(clientNumber).toBe(2);
     expect(closes[0]).toHaveBeenCalledWith("backend_rollover");
@@ -2169,10 +1795,7 @@ describe("ClaudeEngineAdapter fake client flow", () => {
       },
       compact,
     };
-    const engine = new ClaudeEngineAdapter(
-      { workspaceDir: "/tmp/claude-work", client, processEnv: {} },
-      silentLogger,
-    );
+    const engine = makeEngine({ client });
 
     await expect(engine.compact("claude-sess-1")).resolves.toEqual(compactResult);
 
@@ -2189,22 +1812,14 @@ describe("Claude transient 429 retry", () => {
 
   it("OpenCode Go 한도를 재시도하지 않고 한도 코드로 방출한다", async () => {
     const captured: ClaudeRunOptions[] = [];
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-work",
-        client: makeAttemptClient([() => [{
-          type: "error", fatal: true, message: goMonthlyLimit, errorCode: "claude_sdk_result_error",
-        }]], captured),
-        processEnv: {},
-        transient429RetryDelayMs: 0,
-      },
-      silentLogger,
-    );
-    const seen: SSEEventPayload[] = [];
+    const engine = makeEngine({
+      client: makeAttemptClient([() => [{
+        type: "error", fatal: true, message: goMonthlyLimit, errorCode: "claude_sdk_result_error",
+      }]], captured),
+      transient429RetryDelayMs: 0,
+    });
 
-    await expect(async () => {
-      for await (const event of engine.execute({ prompt: "hi" })) seen.push(event);
-    }).rejects.toThrow(goMonthlyLimit);
+    const seen = await expectFailedExecution(engine, goMonthlyLimit);
 
     expect(captured).toHaveLength(1);
     expect(seen.some((event) => event.type === "progress")).toBe(false);
@@ -2214,39 +1829,22 @@ describe("Claude transient 429 retry", () => {
     expect(isUsageLimitStopErrorCode("claude_gateway_usage_limit")).toBe(true);
   });
 
-  it("한도 문구가 없는 SDK 일반 오류 코드를 유지한다", async () => {
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-work",
-        client: makeClient([{ type: "error", fatal: true, message: "일반 오류", errorCode: "claude_sdk_result_error" }], []),
-        processEnv: {},
-      },
-      silentLogger,
-    );
-    const seen: SSEEventPayload[] = [];
+  it.each<[string, string, string, { transient429RetryDelayMs?: number }]>([
+    ["한도 문구가 없는 SDK 일반 오류 코드를 유지한다", "일반 오류", "claude_sdk_result_error", {}],
+    [
+      "한도 문구에 구체 오류 코드가 있으면 그 코드를 유지한다",
+      goMonthlyLimit,
+      "claude_prompt_too_long",
+      { transient429RetryDelayMs: 0 },
+    ],
+  ])("%s", async (_name, message, errorCode, retryConfig) => {
+    const engine = makeEngine({
+      client: makeClient([{ type: "error", fatal: true, message, errorCode }], []),
+      ...retryConfig,
+    });
 
-    await expect(async () => {
-      for await (const event of engine.execute({ prompt: "hi" })) seen.push(event);
-    }).rejects.toThrow("일반 오류");
-    expect(seen.at(-1)).toMatchObject({ type: "error", error_code: "claude_sdk_result_error" });
-  });
-
-  it("한도 문구에 구체 오류 코드가 있으면 그 코드를 유지한다", async () => {
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-work",
-        client: makeClient([{ type: "error", fatal: true, message: goMonthlyLimit, errorCode: "claude_prompt_too_long" }], []),
-        processEnv: {},
-        transient429RetryDelayMs: 0,
-      },
-      silentLogger,
-    );
-    const seen: SSEEventPayload[] = [];
-
-    await expect(async () => {
-      for await (const event of engine.execute({ prompt: "hi" })) seen.push(event);
-    }).rejects.toThrow(goMonthlyLimit);
-    expect(seen.at(-1)).toMatchObject({ type: "error", error_code: "claude_prompt_too_long" });
+    const seen = await expectFailedExecution(engine, message);
+    expect(seen.at(-1)).toMatchObject({ type: "error", error_code: errorCode });
   });
 
   it("일시적 429 메시지를 구독·계정 한도 소진과 구분한다", () => {
@@ -2294,20 +1892,9 @@ describe("Claude transient 429 retry", () => {
       ],
       captured,
     );
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-work",
-        client,
-        processEnv: {},
-        transient429RetryDelayMs: 0,
-      },
-      silentLogger,
-    );
-    const seen: SSEEventPayload[] = [];
+    const engine = makeEngine({ client, transient429RetryDelayMs: 0 });
 
-    for await (const event of engine.execute({ prompt: "hi" })) {
-      seen.push(event);
-    }
+    const seen = await collect(engine.execute({ prompt: "hi" }));
 
     expect(captured).toHaveLength(2);
     expect(captured[0]?.prompt).toBe("hi");
@@ -2347,14 +1934,12 @@ describe("Claude transient 429 retry", () => {
     const captured: ClaudeRunOptions[] = [];
     const closeReasons: string[] = [];
     let clientNumber = 0;
-    const registry = new ClaudeSessionClientRegistry(
+    const registry = sessionRegistry(
       () => {
         clientNumber += 1;
         const attempt = clientNumber;
         return {
-          async *run(): AsyncIterable<ClaudeClientEvent> {
-            throw new Error("legacy run must remain unreachable behind runtime-v2");
-          },
+          run: unreachableRun,
           async *runPersistent(options): AsyncIterable<ClaudeClientEvent> {
             captured.push(options);
             if (attempt === 1) {
@@ -2369,25 +1954,14 @@ describe("Claude transient 429 retry", () => {
           },
         };
       },
-      { idleTtlMs: 300_000, maxEntries: 16 },
     );
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-work",
-        client: makeClient([], []),
-        persistentSessionRegistry: registry,
-        processEnv: {},
-        transient429RetryDelayMs: 0,
-      },
-      silentLogger,
-    );
+    const engine = makeEngine({
+      client: makeClient([], []),
+      persistentSessionRegistry: registry,
+      transient429RetryDelayMs: 0,
+    });
 
-    for await (const _ of engine.execute({
-      agentSessionId: "agent-session-1",
-      prompt: "hi",
-    })) {
-      // drain
-    }
+    await collect(engine.execute({ agentSessionId: "agent-session-1", prompt: "hi" }));
 
     expect(clientNumber).toBe(2);
     expect(closeReasons[0]).toBe("explicit_cancel");
@@ -2410,22 +1984,9 @@ describe("Claude transient 429 retry", () => {
       ),
       captured,
     );
-    const engine = new ClaudeEngineAdapter(
-      {
-        workspaceDir: "/tmp/claude-work",
-        client,
-        processEnv: {},
-        transient429RetryDelayMs: 0,
-      },
-      silentLogger,
-    );
-    const seen: SSEEventPayload[] = [];
+    const engine = makeEngine({ client, transient429RetryDelayMs: 0 });
 
-    await expect(async () => {
-      for await (const event of engine.execute({ prompt: "hi" })) {
-        seen.push(event);
-      }
-    }).rejects.toThrow(TRANSIENT_429_OVERLOADED_TEXT);
+    const seen = await expectFailedExecution(engine, TRANSIENT_429_OVERLOADED_TEXT);
 
     expect(captured).toHaveLength(DEFAULT_CLAUDE_TRANSIENT_429_MAX_RETRIES + 1);
     expect(captured[3]).toMatchObject({
@@ -2459,35 +2020,12 @@ describe("Claude transient 429 retry", () => {
     for (const failure of failures) {
       const captured: ClaudeRunOptions[] = [];
       const client = makeAttemptClient([() => [failure]], captured);
-      const engine = new ClaudeEngineAdapter(
-        {
-          workspaceDir: "/tmp/claude-work",
-          client,
-          processEnv: {},
-          transient429RetryDelayMs: 0,
-        },
-        silentLogger,
-      );
-      const seen: SSEEventPayload[] = [];
+      const engine = makeEngine({ client, transient429RetryDelayMs: 0 });
 
-      await expect(async () => {
-        for await (const event of engine.execute({ prompt: "hi" })) {
-          seen.push(event);
-        }
-      }).rejects.toThrow(failure.message);
+      const seen = await expectFailedExecution(engine, failure.message);
 
       expect(captured).toHaveLength(1);
       expect(seen.some((event) => event.type === "progress")).toBe(false);
     }
   });
 });
-
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}

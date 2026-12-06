@@ -4,13 +4,14 @@ import { createFullSchemaPostgresHarness } from
   "../db/full_schema_postgres_harness.js";
 import { ProductionFullSliceHarness } from
   "./s4_new_session_full_slice_harness.js";
+import { expectConsumedDelivery, runThenCleanup } from
+  "../helpers/claude_runner_test_helpers.js";
 
 describe("S7 ghost-running delivery production full slice", () => {
   it("attaches a fresh turn and converges every durable fact", async () => {
     const postgres = await createFullSchemaPostgresHarness();
     let harness: ProductionFullSliceHarness | null = null;
-    let scenarioError: unknown;
-    try {
+    await runThenCleanup("S7 full-slice", async () => {
       harness = await ProductionFullSliceHarness.create(postgres, "S7", "codex");
       const observed = await harness.run();
       const interveneAcks = observed.publicAcks.filter(
@@ -36,44 +37,11 @@ describe("S7 ghost-running delivery production full slice", () => {
         prompt: expect.stringContaining("S7 codex completed resume"),
       }));
       expect(observed.durable.assistantContents).toContain("S7 codex resume reply");
-      expect(observed.delivery).toEqual({
-        rowCount: 1,
-        deliveryId,
-        targetSessionId: observed.sessionId,
-        state: "consumed",
-        aggregateState: "consumed",
-        consumedAt: expect.any(String),
-      });
+      expectConsumedDelivery(observed, deliveryId);
       expect(observed.durable.status).toBe("completed");
       expect(observed.durable.sessionEndedCount).toBe(2);
       expect(observed.durable.unfinishedDeliveryCount).toBe(0);
       expect(observed.durable.ghostRunningCount).toBe(0);
-    } catch (error) {
-      scenarioError = error;
-    }
-
-    const cleanupErrors: unknown[] = [];
-    try {
-      await harness?.cleanup();
-    } catch (error) {
-      cleanupErrors.push(error);
-    }
-    try {
-      await postgres.cleanup();
-    } catch (error) {
-      cleanupErrors.push(error);
-    }
-    if (scenarioError) {
-      throw cleanupErrors.length > 0
-        ? new AggregateError(
-            [scenarioError, ...cleanupErrors],
-            "S7 full-slice scenario and cleanup failed",
-          )
-        : scenarioError;
-    }
-    if (cleanupErrors.length === 1) throw cleanupErrors[0];
-    if (cleanupErrors.length > 1) {
-      throw new AggregateError(cleanupErrors, "S7 full-slice cleanup failed");
-    }
+    }, [() => harness?.cleanup(), () => postgres.cleanup()]);
   }, 120_000);
 });

@@ -4,6 +4,8 @@ import { createFullSchemaPostgresHarness } from
   "../db/full_schema_postgres_harness.js";
 import { ProductionFullSliceHarness } from
   "./s4_new_session_full_slice_harness.js";
+import { expectConsumedDelivery } from
+  "../helpers/claude_runner_test_helpers.js";
 
 describe("R25C restart-window queued delivery full slice", () => {
   it("delivers, consumes, and converges after upstream registration", async () => {
@@ -23,14 +25,7 @@ describe("R25C restart-window queued delivery full slice", () => {
         .not.toBe(observed.runner.first.registrationId);
       expect(observed.publicAcks.filter((ack) => ack.operation === "intervene"))
         .toHaveLength(0);
-      expect(observed.delivery).toEqual({
-        rowCount: 1,
-        deliveryId: "r25c-restart-window-queued",
-        targetSessionId: observed.sessionId,
-        state: "consumed",
-        aggregateState: "consumed",
-        consumedAt: expect.any(String),
-      });
+      expectConsumedDelivery(observed, "r25c-restart-window-queued");
       expect(observed.durable).toMatchObject({
         status: "completed",
         assistantContents: [
