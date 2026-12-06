@@ -155,7 +155,7 @@ test('기존 폴더에서 참고 자료를 고치면 limit과 mode를 보존하�
     properties: { instance: 'atom', nodeId: 'n1', nodeTitle: '프론트엔드', depth: 4, titlesOnly: true, limit: 9, mode: 'index' },
   });
   expect(operations()).toContainEqual(expect.objectContaining({ op: 'create_block', block_type: 'atom_ref',
-    properties: { instance: 'atom', nodeId: 'n2', nodeTitle: 'UI 디자인 기준', depth: 3, titlesOnly: false } }));
+    properties: { nodeId: 'n2', nodeTitle: 'UI 디자인 기준', depth: 3, titlesOnly: false } }));
 });
 
 test('참고 자료 빼기는 그 블록을 지운다', async () => {

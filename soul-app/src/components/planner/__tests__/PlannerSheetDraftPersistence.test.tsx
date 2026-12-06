@@ -317,7 +317,7 @@ test('새 폴더 시트는 기본 실행 환경 없이도 같은 피커에서 �
     initialContext: {
       guidance: '',
       atomReferences: [{
-        instance: 'atom', nodeId: 'atom-node', nodeTitle: '규칙', depth: 4, titlesOnly: true,
+        nodeId: 'atom-node', nodeTitle: '규칙', depth: 4, titlesOnly: true,
       }],
     },
   }));

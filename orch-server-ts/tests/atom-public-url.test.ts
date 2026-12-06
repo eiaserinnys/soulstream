@@ -82,13 +82,16 @@ describe("createAtomPublicUrlResolver", () => {
 });
 
 describe("public status live config adapter", () => {
-  it("maps ATOM_PUBLIC_URL and ATOM_SERVER_URL into atomPublicUrl", async () => {
+  it("maps registered public and server URLs into atomPublicUrl", async () => {
     const providers = (config: Record<string, unknown>) => {
       const boundary: LiveConfigProviderBoundary = {
         getConfig: vi.fn(async () => config),
         requireConfig: vi.fn(async (key: string) => config[key]),
       };
-      return createLiveConfigRouteProviders(boundary).publicStatusRoutes.configProvider.getConfig();
+      const registry = config.atom_enabled ? { defaultId: "inst-a", instances: [{ id: "inst-a", label: "A",
+        serverUrl: String(config.atom_server_url), publicUrl: typeof config.atom_public_url === "string" ? config.atom_public_url : null,
+        rootNodeId: null, apiKey: "" }] } : null;
+      return createLiveConfigRouteProviders(boundary, () => registry).publicStatusRoutes.configProvider.getConfig();
     };
     const base = { google_client_id: "", atom_enabled: true };
     await expect(

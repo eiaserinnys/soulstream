@@ -251,6 +251,7 @@ function createRouteInventoryApp() {
     oauthRoutes: { issuer: "https://dashboard.example.test", sql: inert as never },
     agentProfileRoutes: inert,
     modelCatalogRoutes: inert as never,
+    installationSettingsRoutes: inert as never,
     sessionIsolationRoutes: inert as never,
     ownedAgentRoutes: inert,
     accessLinkRoutes: inert,

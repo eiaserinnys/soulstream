@@ -141,7 +141,7 @@ export function initialContextFromDraft(draft: FolderSettingsDraft): InitialFold
   return {
     guidance: draft.guidanceSource === 'own' ? draft.guidance.trim() : '',
     atomReferences: draft.atomReferences.map((reference) => ({
-      instance: reference.instance,
+      ...(reference.instance ? { instance: reference.instance } : {}),
       nodeId: reference.nodeId,
       nodeTitle: reference.nodeTitle,
       depth: reference.depth,
@@ -179,7 +179,7 @@ function defaultsBlocks(blocks: readonly PlannerBlock[]): PlannerBlock[] {
 function atomProperties(reference: FolderAtomReference, previous: Record<string, unknown>): Record<string, unknown> {
   const properties: Record<string, unknown> = {
     ...previous,
-    instance: reference.instance,
+    ...(reference.instance ? { instance: reference.instance } : {}),
     nodeId: reference.nodeId,
     nodeTitle: reference.nodeTitle,
     depth: reference.depth,

@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   AUTH_COOKIE_NAME,
   createLiveConfigRouteProviders,
-  LiveConfigProviderError,
   type LiveConfigProviderBoundary,
 } from "../src/index.js";
 
@@ -258,17 +257,17 @@ describe("live config route provider adapters", () => {
   });
 
   it("ignores legacy Atom environment settings when no registry exists", async () => {
-    const providers = createLiveConfigRouteProviders(
-      createConfigProvider({
+    const configProvider = createConfigProvider({
         atom_enabled: true,
         atom_server_url: 42,
         atom_api_key: "secret",
-      }),
-    );
+    });
+    const providers = createLiveConfigRouteProviders(configProvider);
 
     await expect(providers.atomRoutes.configProvider.getConfig()).resolves.toEqual({
       atomEnabled: false, atomServerUrl: "", atomApiKey: "", atomRootNodeId: null,
     });
+    expect(configProvider.requireConfig).not.toHaveBeenCalled();
   });
 });
 
