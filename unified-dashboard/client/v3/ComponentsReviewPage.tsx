@@ -486,7 +486,7 @@ export function ComponentsReviewPage() {
             <Sample name="GitReposTab" state="준비 · 미설정과 키 없음 · 공개키 파일 없음 · 폴더 미설정과 없음 · 로딩 · 읽기 실패 · 노드 끊김과 구버전 · 가져오는 중과 실패 · 연결 확인 성공과 실패 · 최악 데이터"><GitReposTabReviewSample/></Sample>
             <Sample name="PersistentSessionEmptyState" state="만들기 단추 · 연결 필요(관리자/아님) · 만드는 중 · 실패와 다시 시도"><PersistentEmptyStateReviewSamples/></Sample>
             <Sample name="PersistentSessionsTab 상세" state="지속 지시 · 계정과 모델 · 표시와 모션 · 기록 · 세션 스토리"><PersistentSessionsTabReviewSample/></Sample>
-            <Sample name="NodePanel · 중앙 풀 / 중앙 풀 받기" state="중앙 빈 상태 · 계정 셋 · 로그인 · 목록 로딩/실패 · 받기 켬/끔/대기/실패">
+            <Sample name="NodePanel · 중앙 풀 / 중앙 풀 받기" state="중앙 빈 상태 · 계정 셋 · 로그인 · 목록 로딩/실패 · 받기 켬/끔/대기/실패 · 받은 계정 읽기 전용(received-mixed)">
               <div className="space-y-3">
                 {CENTRAL_REVIEW_SCENES.map((scene) => <div key={scene} data-review-scene={scene}>
                   <p className="v3-components-label">{scene}</p>
