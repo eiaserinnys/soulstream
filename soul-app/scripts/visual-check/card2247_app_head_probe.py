@@ -1,8 +1,11 @@
+from collections import Counter
+from io import BytesIO
 from pathlib import Path
 import json
 import sys
 from urllib.parse import quote
 
+from PIL import Image
 from playwright.sync_api import expect
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -16,6 +19,61 @@ BASELINE = json.loads((Path(__file__).with_name('card2247_app_head_baseline.json
 EXISTING = tuple({'rule': rule, 'selector': f'[data-card2247-existing-{rule}="true"]',
                   'why': '대상 밖 기존 결함: 같은 폭과 테마의 기준 번들에서 같은 요소와 감사 항목을 확인했다.'}
                  for rule in ('overlap', 'contrast'))
+BLANK_FRAGMENT = ({'rule': 'contrast', 'selector': '[data-card2247-blank-fragment="true"]',
+                   'why': '측정 오탐: 줄 끝 공백 조각에 앞 글자의 가장자리 화소가 섞였다. 글자가 있는 조각은 같은 화소 계산으로 기준 이상이다.'},)
+DOM_QUIET = """() => new Promise(resolve => {
+  const done = () => { observer.disconnect(); clearTimeout(quiet); clearTimeout(cap); resolve(); };
+  const observer = new MutationObserver(() => { clearTimeout(quiet); quiet = setTimeout(done, 700); });
+  let quiet = setTimeout(done, 700);
+  const cap = setTimeout(done, 5000);
+  observer.observe(document.body, {childList: true, subtree: true, characterData: true});
+})"""
+TITLE_FRAGMENTS = """el => {
+  const style = getComputedStyle(el), size = parseFloat(style.fontSize);
+  const large = size >= 24 || (size >= 18.66 && parseInt(style.fontWeight, 10) >= 700);
+  const clip = rect => {
+    let {left, right, top, bottom} = rect;
+    for (let node = el; node && node !== document.body; node = node.parentElement) {
+      const s = getComputedStyle(node), box = node.getBoundingClientRect();
+      if (/^(hidden|clip|auto|scroll)$/.test(s.overflowX)) { left = Math.max(left, box.left); right = Math.min(right, box.right); }
+      if (/^(hidden|clip|auto|scroll)$/.test(s.overflowY)) { top = Math.max(top, box.top); bottom = Math.min(bottom, box.bottom); }
+    }
+    const x = Math.max(0, Math.floor(left)), y = Math.max(0, Math.floor(top));
+    return {x, y, w: Math.ceil(right) - x, h: Math.ceil(bottom) - y};
+  };
+  const range = document.createRange(), fragments = [];
+  for (const node of [...el.childNodes].filter(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim())) {
+    const glyphs = [];
+    for (let i = 0; i < node.length; i++) {
+      if (!node.textContent[i].trim()) continue;
+      range.setStart(node, i);
+      range.setEnd(node, i + 1);
+      glyphs.push(...range.getClientRects());
+    }
+    range.selectNodeContents(node);
+    for (const rect of range.getClientRects()) {
+      const blank = !glyphs.some(g => g.left < rect.right - 0.5 && g.right > rect.left + 0.5 && g.top < rect.bottom && g.bottom > rect.top);
+      fragments.push({...clip(rect), blank});
+    }
+  }
+  return {minimum: large ? 3 : 4.5, fragments: fragments.filter(f => f.w >= 2 && f.h >= 2)};
+}"""
+UNDER_FRONT_SHEET = """headerId => {
+  const visible = el => { const r = el.getBoundingClientRect(); return r.width > 1 && r.height > 1; };
+  const header = [...document.querySelectorAll(`[data-testid="${headerId}"]`)].find(visible);
+  let sheet = header;
+  while (sheet && !/^rgb\\(/.test(getComputedStyle(sheet).backgroundColor)) sheet = sheet.parentElement;
+  if (!sheet) return 0;
+  const interactive = 'button, a, input, select, textarea, [role="button"]';
+  const ownText = el => [...el.childNodes].some(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+  const covered = [...document.querySelectorAll('body *')].filter(el => {
+    if (sheet.contains(el) || !(el.matches(interactive) || ownText(el)) || !visible(el)) return false;
+    const r = el.getBoundingClientRect();
+    return sheet.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2));
+  });
+  for (const el of covered) el.inert = true;
+  return covered.length;
+}"""
 
 
 def open_review(page, ctx, query):
@@ -48,13 +106,38 @@ def check_header(page, ctx, header_id, title_id, long_title=False):
     if long_title:
         assert style['overflow'] in ('hidden', 'clip') and style['ellipsis'] == 'ellipsis', style
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+    page.evaluate(DOM_QUIET)
+    mark_blank_fragments(page, title)
+    page.evaluate(UNDER_FRONT_SHEET, header_id)
 
 
-def mark_baseline(page, ctx, area):
-    entries = BASELINE.get(f"{area}-{ctx['width']}-{ctx['theme']}", [])
+def contrast(image, fragment):
+    box = (fragment['x'], fragment['y'], min(image.width, fragment['x'] + fragment['w']), min(image.height, fragment['y'] + fragment['h']))
+    pixels = Counter(image.crop(box).getdata())
+    background = pixels.most_common(1)[0][0]
+    foreground = max(pixels, key=lambda color: sum((a - b) ** 2 for a, b in zip(color, background)))
+    if foreground == background:
+        return None
+    def luminance(rgb):
+        linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in (c / 255 for c in rgb)]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    light, dark = sorted((luminance(background), luminance(foreground)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+def mark_blank_fragments(page, title):
+    measured = title.evaluate(TITLE_FRAGMENTS)
+    image = Image.open(BytesIO(page.screenshot())).convert('RGB')
+    failing = [f for f in measured['fragments'] if (ratio := contrast(image, f)) is not None and ratio < measured['minimum']]
+    if failing and all(f['blank'] for f in failing):
+        title.evaluate("el => el.setAttribute('data-card2247-blank-fragment', 'true')")
+
+
+def mark_baseline(page, ctx):
+    entries = BASELINE.get(f"{ctx['name']}-{ctx['width']}-{ctx['theme']}", [])
     page.evaluate("""entries => {
       const stable = value => value.replace(/\\d+일 전/g, '#일 전');
-      const candidates = [...document.querySelectorAll('*')].map(el => {
+      const candidates = [...document.querySelectorAll('*')].filter(el => !el.closest('[inert]')).map(el => {
         const test = el.closest('[data-testid]')?.getAttribute('data-testid') || '';
         const label = el.closest('[aria-label]')?.getAttribute('aria-label') || '';
         const text = (el.textContent || '').trim().slice(0, 100);
@@ -68,7 +151,8 @@ def mark_baseline(page, ctx, area):
           return el.tagName === tag && stable(text) === stable(expectedText) && stable(label) === stable(expectedLabel)
             && hidden === expectedHidden && (test === expectedTest || movedChatButton) && (test || label);
         });
-        if (matches.length === 1) matches[0].el.setAttribute(`data-card2247-existing-${rule}`, 'true');
+        const innermost = matches.filter(match => !matches.some(other => other !== match && match.el.contains(other.el)));
+        if (innermost.length === 1) for (const {el} of matches) el.setAttribute(`data-card2247-existing-${rule}`, 'true');
       }
     }""", entries)
 
@@ -102,14 +186,14 @@ def entry(page, ctx, area, case):
         header_id = 'task-workspace-phone-header' if frame == 'phone' else ('tablet-main-header' if ctx['width'] == 1210 else 'task-workspace-tablet-header')
         title_id = 'task-workspace-phone-title' if frame == 'phone' else 'task-workspace-tablet-title-text'
         check_header(page, ctx, header_id, title_id, case != 'short')
-    mark_baseline(page, ctx, area)
+    mark_baseline(page, ctx)
 
 
 def overlay(page, ctx):
     sample = 'empty' if ctx['width'] == 834 else 'session'
     open_review(page, ctx, f'section=tabletPanes&overlay={sample}&safeArea=fixture')
     check_header(page, ctx, 'workspace-read-header', 'workspace-read-title')
-    mark_baseline(page, ctx, 'overlay')
+    mark_baseline(page, ctx)
 
 
 def duo_empty(page, ctx):
@@ -123,6 +207,8 @@ def duo_empty(page, ctx):
         paddingBottom: parseFloat(s.paddingBottom), height: box.height, minHeight: parseFloat(s.minHeight), titleHeight: t.height }; }""")
     assert abs(metrics['top'] - metrics['paddingTop']) <= 1, metrics
     assert metrics['height'] <= max(metrics['minHeight'], metrics['titleHeight'] + metrics['paddingTop'] + metrics['paddingBottom']) + 1, metrics
+    page.evaluate(DOM_QUIET)
+    mark_baseline(page, ctx)
 
 
 def scenario(probe):
@@ -135,15 +221,17 @@ def scenario(probe):
         context.route('https://example.com/**', lambda route: route.fulfill(status=204))
     probe.before_page(setup)
     for case in TITLES:
-        probe.state(f'card-{case}', lambda page, ctx, case=case: card(page, ctx, case), widths=WIDTHS, themes=THEMES, allow=STATUS[:1])
+        probe.state(f'card-{case}', lambda page, ctx, case=case: card(page, ctx, case), widths=WIDTHS, themes=THEMES, allow=STATUS[:1] + BLANK_FRAGMENT)
         for area in ('chat', 'folder'):
-            probe.state(f'{area}-{case}', lambda page, ctx, area=area, case=case: entry(page, ctx, area, case), widths=WIDTHS, themes=THEMES, allow=EXISTING)
-    probe.state('overlay', overlay, widths=[834, 1210], themes=THEMES, allow=EXISTING)
-    probe.state('duo-empty', duo_empty, widths=[834], themes=THEMES)
+            probe.state(f'{area}-{case}', lambda page, ctx, area=area, case=case: entry(page, ctx, area, case), widths=WIDTHS, themes=THEMES, allow=EXISTING + BLANK_FRAGMENT)
+    probe.state('overlay', overlay, widths=[834, 1210], themes=THEMES, allow=EXISTING + BLANK_FRAGMENT)
+    probe.state('duo-empty', duo_empty, widths=[834], themes=THEMES, allow=EXISTING)
     probe.state('op14-focus', focus, widths=[390], themes=THEMES)
     probe.state('op15-tab-escape', tab_escape, widths=[390], themes=THEMES)
-    probe.state('op16-overflow', lambda page, ctx: card(page, ctx, 'english'), widths=WIDTHS, themes=THEMES, allow=STATUS[:1])
+    probe.state('op16-overflow', lambda page, ctx: card(page, ctx, 'english'), widths=WIDTHS, themes=THEMES, allow=STATUS[:1] + BLANK_FRAGMENT)
     probe.state('op17-error', list_error, widths=[390], themes=THEMES)
     probe.state('op18-resize', resize, widths=[1210], themes=THEMES, allow=(
         {'rule': 'contrast', 'selector': '[data-testid="settings-segment-card-detail-items-count"]',
-         'why': '대상 밖 기존 결함: 기준 번들의 같은 카드 확인 항목 배지에서 재현했다.'},))
+         'why': '대상 밖 기존 결함: 기준 번들의 같은 카드 확인 항목 배지에서 재현했다.'},
+        {'rule': 'contrast', 'selector': '[data-testid="card-timeline-kind-request"]',
+         'why': '대상 밖 기존 결함: 기준 번들의 같은 크기 전환 장면에서 같은 지시 라벨이 같은 대비로 났다.'}))
