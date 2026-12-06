@@ -3,7 +3,6 @@ import { readdir, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const LEDGER_TABLE = "schema_migrations";
 export const MIGRATION_LOCK_NAMESPACE = 260719;
 export const MIGRATION_LOCK_ID = 1;
 

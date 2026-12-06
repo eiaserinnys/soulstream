@@ -20,8 +20,7 @@ export async function discoverDatabaseOperation(context, existing = null) {
   const observedOperation = classifyDatabaseOperation(inventory);
   const operation = existing?.operation ?? observedOperation;
   const completedFreshInstall = existing?.operation === "fresh_install"
-    && ["apply_started", "apply_failed", "sql_applied", "subphase_started",
-      "subphase_complete", "applied", "applied_reconciled", "verified"]
+    && ["apply_started", "apply_failed", "applied", "applied_reconciled", "verified"]
       .includes(existing.status);
   if (observedOperation !== operation && !completedFreshInstall) {
     throw new Error(`OPERATION_MISMATCH: expected ${operation}, got ${observedOperation}`);

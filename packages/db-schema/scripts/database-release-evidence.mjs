@@ -84,7 +84,6 @@ const PHASE_STATES = {
   apply: new Set(["migrating"]),
   verify: new Set(["verifying"]),
   recovery: new Set(["recovering"]),
-  subphase: new Set(["migrating"]),
 };
 
 export async function readHanielReleaseEvidence({ env, journal, phase }) {

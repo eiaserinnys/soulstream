@@ -12,7 +12,6 @@ export interface MigrationLedgerRow {
 }
 export type SchemaShape = Record<string, string | boolean | null | undefined>;
 export type SchemaState = "empty" | "current" | "pre_cards" | "pre_folder_unification" | "legacy_pre_041" | "legacy_post_041";
-export const LEDGER_TABLE: string;
 export const MIGRATION_LOCK_NAMESPACE: number;
 export const MIGRATION_LOCK_ID: number;
 export const migrationDirectory: string;

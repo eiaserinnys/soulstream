@@ -61,7 +61,6 @@ function environment(directory: string, operation = "upgrade") {
   return {
     HANIEL_BACKUP_DIR: directory,
     HANIEL_DATABASE_OPERATION: operation,
-    HANIEL_DATABASE_REQUIRED_SUBPHASES: "[]",
     HANIEL_DATABASE_AFFECTED_SERVICES: '["writer"]',
     HANIEL_DEPLOY_REPO: "soulstream",
     HANIEL_DEPLOYMENT_JOURNAL: join(directory, "haniel-deployment.json"),
@@ -213,11 +212,10 @@ describe("database release executor", () => {
   async function assertNonAdditivePlans() {
     const additive = { ...migration("170_add.sql", 170), sql: "CREATE TABLE IF NOT EXISTS t (id int)" };
     const destructive = { ...migration("160_drop.sql", 160), sql: "DROP TABLE t" };
-    for (const scenario of ["mixed", "bootstrap", "empty", "subphase"]) {
+    for (const scenario of ["mixed", "bootstrap", "empty"]) {
       const directory = makeTempDirSync(`soul-release-${scenario}-`);
       directories.push(directory);
       const env = environment(directory);
-      if (scenario === "subphase") env.HANIEL_DATABASE_REQUIRED_SUBPHASES = '["task"]';
       const pending = scenario === "empty" ? [] : scenario === "mixed" ? [additive, destructive] : [additive];
       const bootstrap = scenario === "bootstrap" ? [destructive] : [];
       expect(await preflight(env, pending, bootstrap)).toMatchObject({ pending_additive_only: false });
@@ -370,24 +368,6 @@ describe("database release executor", () => {
       migrationRun: bootstrapMigrationRun,
     })).rejects.toThrow("QUIESCENCE_REQUIRED");
     expect(bootstrapMigrationRun).not.toHaveBeenCalled();
-
-    // Required subphases are schema work too, even without SQL migrations.
-    const subphaseDirectory = makeTempDirSync("soul-release-subphase-");
-    directories.push(subphaseDirectory);
-    const subphaseEnv = {
-      ...environment(subphaseDirectory),
-      HANIEL_DATABASE_REQUIRED_SUBPHASES: '["seed"]',
-    };
-    const subphaseReport = await preflight(subphaseEnv, []);
-    expect(subphaseReport).toMatchObject({ ok: true, pending_count: 1 });
-    const subphaseMigrationRun = vi.fn();
-    await expect(runDatabaseRelease("apply", {
-      env: subphaseEnv,
-      inventoryRead: async () => populatedInventory(),
-      planRead: async () => plan(),
-      migrationRun: subphaseMigrationRun,
-    })).rejects.toThrow("QUIESCENCE_REQUIRED");
-    expect(subphaseMigrationRun).not.toHaveBeenCalled();
   });
 
   it("applies empty fresh_install and upgrade releases without backup machinery", async () => {
