@@ -1,9 +1,7 @@
 import { mcpToolDefinitions } from "@soulstream/mcp-contract";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { withMcpRequestContext, type McpRequestContext } from "../../src/mcp/request_context.js";
+import type { McpRequestContext } from "../../src/mcp/request_context.js";
+import { callThroughMcpClient, recurringJobCreate as create, remoteSessionArgs as remote } from "../helpers/mcp_roundtrip_cases.js";
 import { registerRecurringJobTools } from "../../src/mcp/tools/recurring_jobs.js";
 import { registerCardOrchestrationTools } from "../../src/mcp/tools/card_orchestration.js";
 import { registerMultiNodeTools } from "../../src/mcp/tools/multi_node.js";
@@ -26,8 +24,6 @@ describe("cluster MCP contract availability", () => {
 });
 
 const context: McpRequestContext = { callerSessionId: "caller" };
-const create = { name: "새 작업", prompt: "수행", timezone: "Asia/Seoul", schedule_expressions: ["0 9 * * *"], idempotency_key: "create-key", node_id: "node-a", agent_id: "agent-q", model_preset: null, folder_id: "allowed-folder" };
-const remote = { node_id: "node-a", agent_id: "agent-q", model_preset: "sol", prompt: "수행" };
 type Case = readonly [label: string, name: string, args: Record<string, unknown>, context?: McpRequestContext, fails?: boolean, offline?: boolean];
 const cases: Case[] = [
   ["list recurring", "list_recurring_jobs", {}],
@@ -90,16 +86,11 @@ describe("cluster MCP roundtrip", () => {
   beforeAll(async () => { fixture = await createClusterRoundtripFixture(); });
   afterAll(async () => { await fixture?.app.close(); fixture?.registry.disconnectNode("node-a", "test complete"); });
   async function call(name: string, args: Record<string, unknown>, requestContext: McpRequestContext, runtime = fixture.runtime) {
-    const server = new McpServer({ name: "cluster-parity", version: "1" });
-    registerRecurringJobTools(server, runtime);
-    registerCardOrchestrationTools(server, runtime);
-    registerMultiNodeTools(server, runtime);
-    const client = new Client({ name: "parity-client", version: "1" });
-    const [ct, st] = InMemoryTransport.createLinkedPair();
-    try {
-      await server.connect(st); await client.connect(ct);
-      return await withMcpRequestContext(requestContext, () => client.callTool({ name, arguments: args }));
-    } finally { await client.close(); await server.close(); }
+    return callThroughMcpClient(server => {
+      registerRecurringJobTools(server, runtime);
+      registerCardOrchestrationTools(server, runtime);
+      registerMultiNodeTools(server, runtime);
+    }, requestContext, name, args);
   }
   it("creates a session with the source session's folder through the HTTP route", async () => {
     fixture.seed();
