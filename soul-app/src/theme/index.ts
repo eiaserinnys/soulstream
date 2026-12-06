@@ -40,4 +40,3 @@ export type { SurfaceRoleDefinition, SurfaceRoleName, SurfaceRoles } from './sur
 export { createPlannerVisualRoles } from './plannerVisualRoles';
 export type { PlannerVisualRoles } from './plannerVisualRoles';
 export { createSessionVisualRoles } from './sessionVisualRoles';
-export type { SessionVisualRoles } from './sessionVisualRoles';

@@ -2,17 +2,9 @@ import * as Crypto from 'expo-crypto';
 import { translate } from '../i18n/appI18n';
 import type {
   PlannerBlock,
-  PlannerPage,
   PlannerSessionSummary,
 } from '../api/plannerTypes';
 import { isPlannerDescriptionRoot } from '../lib/planner-description-blocks';
-
-export function pendingPage(id: string, title: string): PlannerPage {
-  return {
-    id, title: title.trim(), version: 0, archived: false,
-    metadata: { pending: true }, createdAt: '', updatedAt: '',
-  };
-}
 
 export function projectDescriptionBlocks(
   blocks: PlannerBlock[],

@@ -177,8 +177,6 @@ export function extractBlockquotePlainText(markdown: string): string {
   return output.join('\n').trim();
 }
 
-export const blockquotePlainText = extractBlockquotePlainText;
-
 function stripOpeningIndent(line: string, indent: number): string {
   return indent > 0 && line.startsWith(' '.repeat(indent)) ? line.slice(indent) : line;
 }

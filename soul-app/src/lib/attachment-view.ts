@@ -151,14 +151,6 @@ export function attachmentMediaKind(
   return null;
 }
 
-export function isVideoAttachmentView(view: Pick<AttachmentView, 'mimeType' | 'name'>): boolean {
-  return attachmentMediaKind(view) === 'video';
-}
-
-export function isAudioAttachmentView(view: Pick<AttachmentView, 'mimeType' | 'name'>): boolean {
-  return attachmentMediaKind(view) === 'audio';
-}
-
 export function attachmentMediaMimeType(
   view: Pick<AttachmentView, 'mimeType' | 'name'>,
 ): string | null {

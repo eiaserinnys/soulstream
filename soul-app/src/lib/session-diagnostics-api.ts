@@ -36,10 +36,6 @@ export function bindSessionDiagnosticsSink(sink: SessionDiagnosticsSink | null):
   diagnosticsSink = sink;
 }
 
-export function recordStaticRoute(source: DiagnosticSource): void {
-  safeCall(() => diagnosticsSink?.recordRoute(source));
-}
-
 export function recordModalVisibility(
   source: ModalDiagnosticSource,
   variant: 'compact' | 'expanded' | 'popover',
