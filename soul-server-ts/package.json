@@ -23,11 +23,9 @@
     "typecheck:contracts": "tsc --noEmit -p tsconfig.contracts.json",
     "verify:bundle": "node scripts/verify_bundle.mjs",
     "verify:startup": "node --test scripts/verify_main_bundle_runner_startup.test.mjs",
-    "contract:claude-sdk": "tsx scripts/claude_sdk_contract_harness.ts",
     "runner-outbox:inspect": "tsx scripts/inspect_runner_outbox.ts",
     "notification-outbox:list-dlq": "tsx scripts/list_notification_dlq.ts",
     "notification-outbox:requeue": "tsx scripts/requeue_notification_dlq.ts",
-    "soak:runner": "tsx scripts/staging-soak/cli.ts",
     "claude-accounts:adopt": "tsx scripts/adopt_claude_account.ts"
   },
   "dependencies": {
