@@ -87,6 +87,8 @@ export interface NodeServicesObservationEndpointConfig {
   tokenFile?: string;
   /** 볼트 출처: VAULT_TOKEN·VAULT_ADDR이 든 dotenv 파일. tokenFile과 정확히 하나만 둔다. */
   vaultEnvFile?: string;
+  vaultSecretPath?: string;
+  vaultSecretKey?: string;
 }
 
 export interface NodeServicesObservationConfig {

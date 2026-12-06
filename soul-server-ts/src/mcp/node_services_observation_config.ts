@@ -9,6 +9,8 @@ export interface NodeServicesObservationEnv {
   HANIEL_ORCH_URL?: string | undefined;
   HANIEL_ORCH_TOKEN_FILE?: string | undefined;
   HANIEL_ORCH_VAULT_ENV_FILE?: string | undefined;
+  HANIEL_ORCH_VAULT_SECRET_PATH?: string | undefined;
+  HANIEL_ORCH_VAULT_SECRET_KEY?: string | undefined;
 }
 
 /**
@@ -21,11 +23,7 @@ export function resolveNodeServicesObservation(
   env: NodeServicesObservationEnv,
 ): NodeServicesObservationConfig | undefined {
   const dashboard = endpointPair(env.HANIEL_DASHBOARD_URL, env.HANIEL_DASHBOARD_TOKEN_FILE);
-  const orch = orchEndpointPair(
-    env.HANIEL_ORCH_URL,
-    env.HANIEL_ORCH_TOKEN_FILE,
-    env.HANIEL_ORCH_VAULT_ENV_FILE,
-  );
+  const orch = orchEndpoint(env);
   if (!dashboard && !orch) return undefined;
   return {
     ...(dashboard ? { dashboard } : {}),
@@ -41,13 +39,25 @@ function endpointPair(
   return { baseUrl, tokenFile };
 }
 
-function orchEndpointPair(
-  baseUrl: string | undefined,
-  tokenFile: string | undefined,
-  vaultEnvFile: string | undefined,
+function orchEndpoint(
+  env: NodeServicesObservationEnv,
 ): NodeServicesObservationEndpointConfig | undefined {
+  const {
+    HANIEL_ORCH_URL: baseUrl,
+    HANIEL_ORCH_TOKEN_FILE: tokenFile,
+    HANIEL_ORCH_VAULT_ENV_FILE: vaultEnvFile,
+    HANIEL_ORCH_VAULT_SECRET_PATH: vaultSecretPath,
+    HANIEL_ORCH_VAULT_SECRET_KEY: vaultSecretKey,
+  } = env;
   if (!baseUrl) return undefined;
   if (tokenFile && !vaultEnvFile) return { baseUrl, tokenFile };
-  if (vaultEnvFile && !tokenFile) return { baseUrl, vaultEnvFile };
+  if (vaultEnvFile && !tokenFile) {
+    return {
+      baseUrl,
+      vaultEnvFile,
+      ...(vaultSecretPath ? { vaultSecretPath } : {}),
+      ...(vaultSecretKey ? { vaultSecretKey } : {}),
+    };
+  }
   return undefined;
 }
