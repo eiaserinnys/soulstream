@@ -425,40 +425,12 @@ describe("session-data read repositories", () => {
   });
 });
 
-interface FakeCall {
-  text: string;
-  values: unknown[];
-}
-
-// postgres.js는 sql`...` 조각을 값 자리에 끼우면 원문에 펼쳐 한 문장으로 만든다. 가짜도 같은 모양으로 펼쳐 기록한다.
 function createSql(resultFor: (text: string, values: unknown[]) => unknown[]) {
-  const calls: FakeCall[] = [];
-  const parts = new WeakMap<object, { strings: readonly string[]; values: unknown[]; call: FakeCall }>();
-  const flatten = (strings: readonly string[], values: unknown[]): { text: string; values: unknown[] } => {
-    let text = strings[0]!;
-    const flatValues: unknown[] = [];
-    values.forEach((value, index) => {
-      const part = typeof value === "object" && value !== null ? parts.get(value) : undefined;
-      if (part) {
-        const inner = flatten(part.strings, part.values);
-        text += inner.text;
-        flatValues.push(...inner.values);
-        calls.splice(calls.indexOf(part.call), 1);
-      } else {
-        text += "?";
-        flatValues.push(value);
-      }
-      text += strings[index + 1]!;
-    });
-    return { text, values: flatValues };
-  };
+  const calls: Array<{ text: string; values: unknown[] }> = [];
   const sql = vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => {
-    const flat = flatten(strings, values);
-    const call = { text: flat.text.replace(/\s+/g, " ").trim(), values: flat.values };
-    calls.push(call);
-    const pending = Promise.resolve(resultFor(call.text, call.values));
-    parts.set(pending, { strings, values, call });
-    return pending;
+    const text = strings.join("?").replace(/\s+/g, " ").trim();
+    calls.push({ text, values });
+    return Promise.resolve(resultFor(text, values));
   }) as unknown as SqlClient;
   return { sql, calls };
 }

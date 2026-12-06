@@ -88,6 +88,36 @@ type UserMessageSqlRow = Omit<
 
 type EventSqlRow = Omit<SessionEventRow, "payload"> & { payload: unknown };
 
+interface SqlPiece {
+  readonly strings: readonly string[];
+  readonly values: readonly unknown[];
+}
+
+const sqlPiece = (strings: TemplateStringsArray, ...values: unknown[]): SqlPiece => ({ strings, values });
+
+const isSqlPiece = (value: unknown): value is SqlPiece =>
+  typeof value === "object" && value !== null && "strings" in value && "values" in value;
+
+/** 조각을 바깥 템플릿 하나로 펼친다. 리터럴이 모두 바깥 strings에 남고 바인딩 값만 values로 간다. */
+function flattenSqlPiece(piece: SqlPiece): { strings: TemplateStringsArray; values: unknown[] } {
+  const strings = [piece.strings[0]!];
+  const values: unknown[] = [];
+  piece.values.forEach((value, index) => {
+    const next = piece.strings[index + 1]!;
+    if (isSqlPiece(value)) {
+      const inner = flattenSqlPiece(value);
+      strings[strings.length - 1] += inner.strings[0]!;
+      strings.push(...inner.strings.slice(1));
+      values.push(...inner.values);
+      strings[strings.length - 1] += next;
+    } else {
+      values.push(value);
+      strings.push(next);
+    }
+  });
+  return { strings: Object.assign(strings, { raw: strings }), values };
+}
+
 export class EventSearchDeadlineError extends Error {
   readonly statusCode = 504;
 
@@ -143,11 +173,10 @@ export class EventReadRepository {
         `);
       return rows.map(normalizeEvent);
     }
-    const sql = this.sql;
     const periodFilter = period
-      ? sql`AND created_at >= ${period.since}::timestamptz AND created_at < ${period.until}::timestamptz`
-      : sql``;
-    const typeFilter = () => sql`
+      ? sqlPiece`AND created_at >= ${period.since}::timestamptz AND created_at < ${period.until}::timestamptz`
+      : sqlPiece``;
+    const typeFilter = () => sqlPiece`
       AND (
         ${types as unknown as string[] | null}::text[] IS NULL
         OR event_type = ANY(${types as unknown as string[] | null}::text[])
@@ -158,23 +187,24 @@ export class EventReadRepository {
     const kindFilter = metadata === null
       ? typeFilter()
       : order === "desc"
-        ? sql`
+        ? sqlPiece`
             AND event_type = 'metadata'
             AND CASE WHEN payload->>'metadata_type' = ANY(${metadata}::text[]) THEN true ELSE false END
           `
-        : sql`${typeFilter()} AND payload->>'metadata_type' = ANY(${metadata}::text[])`;
-    const direction = order === "desc" ? sql`DESC` : sql`ASC`;
+        : sqlPiece`${typeFilter()} AND payload->>'metadata_type' = ANY(${metadata}::text[])`;
+    const direction = order === "desc" ? sqlPiece`DESC` : sqlPiece`ASC`;
+    const { strings, values } = flattenSqlPiece(sqlPiece`
+      SELECT id, session_id, event_type, payload, searchable_text, created_at
+      FROM events
+      WHERE session_id = ${sessionId}
+        AND id > ${afterId}
+        ${periodFilter}
+        ${kindFilter}
+      ORDER BY id ${direction}
+      LIMIT ${limit}
+    `);
     const rows = await this.runPoolQuery(signal, () =>
-      sql<EventSqlRow[]>`
-        SELECT id, session_id, event_type, payload, searchable_text, created_at
-        FROM events
-        WHERE session_id = ${sessionId}
-          AND id > ${afterId}
-          ${periodFilter}
-          ${kindFilter}
-        ORDER BY id ${direction}
-        LIMIT ${limit}
-      `);
+      this.sql<EventSqlRow[]>(strings, ...values));
     return rows.map(normalizeEvent);
   }
 
