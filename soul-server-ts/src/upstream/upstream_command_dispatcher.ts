@@ -33,6 +33,7 @@ export function createUpstreamCommandDispatcher(input: {
     modelCatalog: deps.modelCatalog,
     agentProfileSource: deps.agentProfileSource,
     mcpPreviewContext: deps.mcpPreviewContext,
+    contextPreviewAtom: deps.contextPreviewAtom,
     listRunningSessionIds: input.listRunningSessionIds,
     decisionRunner: deps.decisionRunner,
     authorizeOrchestrationWorker: deps.authorizeOrchestrationWorker,

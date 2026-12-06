@@ -3,6 +3,7 @@ import type { NodeGitCommandHandler } from "./node_git_commands.js";
 import type { AuthorizeOrchestrationWorker } from "./task_runtime_commands.js";
 import type { NewSessionAgentProfileSource } from "../agent_profile_source.js";
 import type { AgentRegistry } from "../agent_registry.js";
+import type { AtomFetchConfig } from "../context/atom_context.js";
 import type { AttachmentStore } from "../attachments/file_manager.js";
 import type { ClaudeAuthCommandHandler } from "../auth/claude_auth.js";
 import type { ProviderUsageCommandHandler } from "../auth/provider_usage.js";
@@ -44,6 +45,7 @@ export interface UpstreamConfig {
 
 export interface UpstreamDependencies {
   mcpPreviewContext?: PreviewContext;
+  contextPreviewAtom?: AtomFetchConfig;
   agentRegistry: AgentRegistry;
   taskManager: TaskManager;
   taskExecutor: TaskExecutor;

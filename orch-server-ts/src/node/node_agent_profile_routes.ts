@@ -55,7 +55,6 @@ export type NodeAgentProfileProvider = {
   previewAgentContext: (
     nodeId: string,
     input: AgentContextPreviewInput,
-    options?: NodePortraitRequestOptions,
   ) => Promise<unknown>;
 };
 
@@ -127,7 +126,6 @@ export function registerNodeAgentProfileRoutes(
         return reply.send(await options.provider.previewAgentContext(
           nodeParams(request).node_id,
           input.value,
-          { headers: request.headers },
         ));
       } catch (error) {
         return sendConfigProviderError(reply, error);
