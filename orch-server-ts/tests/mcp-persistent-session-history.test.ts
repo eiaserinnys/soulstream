@@ -6,7 +6,7 @@ import { PersistentSessionSettingsService } from "../src/session/persistent_sess
 import type { PersistentSessionHistoryRow } from "../src/control_plane/repositories/persistent_session_history_query.js";
 import { describe, expect, it, vi } from "vitest";
 import type { CallToolResult } from "@soulstream/mcp-contract";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
 function setup() {
   const rows = new Map<string, Record<string, unknown>>();
@@ -14,8 +14,8 @@ function setup() {
   const readPersistentSessionHistory = vi.fn(async () => ({ rows: [] as PersistentSessionHistoryRow[], nextCursor: null as number | null }));
   let ownerEmail: string | null = "owner@example.com";
   let denyFolder = false;
-  const settings = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>"node-a", connectedNodeIds: () => ["eiaserinnys"],
-    modelCatalog: repositoryModelCatalog(),
+  const settings = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>"node-a", connectedNodeIds: () => ["node-m"],
+    modelCatalog: sampleModelCatalogStore(),
     reads: async () => ({ getSession: async (id: string) => rows.get(id) ?? null, listPersistentSessions: async () => [] }),
     access: {
       resolveAccess: async () => ({ restricted: false, allowedFolderIds: [] }) as never,
@@ -64,7 +64,7 @@ const period = { since: "2026-10-05T00:00:00+09:00", until: "2026-10-06T00:00:00
 function session(id: string, persistent = true) {
   return {
     session_id: id, session_type: "claude", node_id: "node-1", agent_id: "agent-1",
-    display_name: "Persistent session", folder_id: "folder-1", model_preset: "claude-opus",
+    display_name: "Persistent session", folder_id: "folder-1", model_preset: "claude-sigma",
     model: "claude-opus-model", reasoning_effort: "high",
     metadata: [{ type: "persistent_session", value: { enabled: persistent } }],
   };

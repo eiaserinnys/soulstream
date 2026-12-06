@@ -18,10 +18,10 @@ import type {
   LiveDbSqlResolver,
   LivePostgresSql,
 } from "../src/runtime/live_db_sql.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 import { HandoverGate } from "../src/runtime/handover_gate.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 const temporaryDirectories: string[] = [];
 

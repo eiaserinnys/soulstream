@@ -85,8 +85,8 @@ function providerRow(
 
 function providerRows(): UsageStatsProviderRow[] {
   return [
-    modelRow("claude", "claude-code", "claude-opus-5-5"),
-    modelRow("kimi", "kimi-for-coding", "kimi-for-coding/k3"),
+    modelRow("claude", "claude-code", "claude-model-a"),
+    modelRow("codex", "codex", "codex-model-c"),
     modelRow("unknown", "custom", "vendor/team:model:v2"),
     modelRow("unknown", "custom", null),
     providerRow("claude", "claude-code"),
@@ -119,15 +119,15 @@ function overview(): UsageStatsOverview {
       {
         bucket_start: "2026-10-19",
         provider: "claude",
-        model: "claude-opus-5-5",
-        label: "claude-opus-5-5",
+        model: "claude-model-a",
+        label: "claude-model-a",
         metrics: aggregate().metrics,
       },
       {
         bucket_start: "2026-10-19",
         provider: "claude",
         model: null,
-        label: "Claude",
+        label: "Provider A",
         metrics: aggregate().metrics,
       },
       {
@@ -141,10 +141,10 @@ function overview(): UsageStatsOverview {
     options: {
       providers: [],
       models: [
-        { provider: "claude", model: "claude-opus-5-5", backend: "claude", label: "claude-opus-5-5" },
-        { provider: "kimi", model: "kimi-for-coding/k3", backend: "kimi-for-coding", label: "kimi-for-coding/k3" },
+        { provider: "claude", model: "claude-model-a", backend: "claude", label: "claude-model-a" },
+        { provider: "codex", model: "codex-model-c", backend: "codex", label: "codex-model-c" },
         { provider: "unknown", model: "vendor/team:model:v2", backend: "custom", label: "원문 모델" },
-        { provider: "claude", model: null, backend: "claude-code", label: "Claude" },
+        { provider: "claude", model: null, backend: "claude-code", label: "Provider A" },
       ],
       projects: [],
       project_roster: [],
@@ -231,23 +231,23 @@ describe("session statistics model labels", () => {
       const rows = new Map(
         body.by_model.map((row) => [`${row.attribution}:${row.provider}:${row.model}`, row]),
       );
-      expect(rows.get("model:claude:claude-opus-5-5")?.model_label).toBe("Claude Opus 5.5");
-      expect(rows.get("model:kimi:kimi-for-coding/k3")?.model_label).toBe("Kimi for Coding K3");
+      expect(rows.get("model:claude:claude-model-a")?.model_label).toBe("Model A");
+      expect(rows.get("model:codex:codex-model-c")?.model_label).toBe("Model C");
       expect(rows.get("model:unknown:vendor/team:model:v2")?.model_label).toBeNull();
       expect(rows.get("model:unknown:null")?.model_label).toBeNull();
       expect(rows.get("provider:claude:null")?.model_label).toBeNull();
-      expect(body.options.models.find((model) => model.model === "claude-opus-5-5")?.label)
-        .toBe("Claude Opus 5.5");
-      expect(body.options.models.find((model) => model.model === "kimi-for-coding/k3")?.label)
-        .toBe("Kimi for Coding K3");
+      expect(body.options.models.find((model) => model.model === "claude-model-a")?.label)
+        .toBe("Model A");
+      expect(body.options.models.find((model) => model.model === "codex-model-c")?.label)
+        .toBe("Model C");
       expect(body.options.models.find((model) => model.model === "vendor/team:model:v2")?.label)
         .toBe("vendor/team:model:v2");
-      expect(body.options.models.find((model) => model.model === null)?.label).toBe("Claude");
-      expect(body.series.find((point) => point.model === "claude-opus-5-5")?.label)
-        .toBe("Claude Opus 5.5");
+      expect(body.options.models.find((model) => model.model === null)?.label).toBe("Provider A");
+      expect(body.series.find((point) => point.model === "claude-model-a")?.label)
+        .toBe("Model A");
       expect(body.series.find((point) => point.model === "vendor/team:model:v2")?.label)
         .toBe("vendor/team:model:v2");
-      expect(body.series.find((point) => point.model === null)?.label).toBe("Claude");
+      expect(body.series.find((point) => point.model === null)?.label).toBe("Provider A");
 
       const dayResponse = await app.inject({
         method: "GET",
@@ -256,14 +256,14 @@ describe("session statistics model labels", () => {
       });
       expect(dayResponse.statusCode).toBe(200);
       const day = dayResponse.json() as UsageStatsDayDetail;
-      expect(day.by_model.find((row) => row.model === "claude-opus-5-5")?.model_label)
-        .toBe("Claude Opus 5.5");
-      expect(day.by_model.find((row) => row.model === "kimi-for-coding/k3")?.model_label)
-        .toBe("Kimi for Coding K3");
+      expect(day.by_model.find((row) => row.model === "claude-model-a")?.model_label)
+        .toBe("Model A");
+      expect(day.by_model.find((row) => row.model === "codex-model-c")?.model_label)
+        .toBe("Model C");
 
       catalog.edit((text) => text.replace(
-        "display_name: Claude Opus 5.5",
-        "display_name: Claude Opus 5.6 Beta",
+        '"display_name": "Model A"',
+        '"display_name": "Model A edited"',
       ));
 
       const editedResponse = await app.inject({
@@ -273,10 +273,10 @@ describe("session statistics model labels", () => {
       });
       expect(editedResponse.statusCode).toBe(200);
       const edited = editedResponse.json() as UsageStatsOverview;
-      expect(edited.by_model.find((row) => row.model === "claude-opus-5-5")?.model_label)
-        .toBe("Claude Opus 5.6 Beta");
-      expect(edited.options.models.find((model) => model.model === "claude-opus-5-5")?.label)
-        .toBe("Claude Opus 5.6 Beta");
+      expect(edited.by_model.find((row) => row.model === "claude-model-a")?.model_label)
+        .toBe("Model A edited");
+      expect(edited.options.models.find((model) => model.model === "claude-model-a")?.label)
+        .toBe("Model A edited");
     } finally {
       await app.close();
     }

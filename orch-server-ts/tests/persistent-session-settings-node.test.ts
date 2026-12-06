@@ -9,9 +9,9 @@ import { persistentSessionSettingsTools } from "@soulstream/mcp-contract";
 import { InMemoryNodeRegistry } from "../src/node/registry.js";
 import { RuntimeSessionEventHub } from "../src/runtime/session_event_hub.js";
 import { createLiveExecuteProxyRouteProvider } from "../src/runtime/live_execute_proxy_route_provider.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const CATALOG = catalog.snapshot();
 
 
@@ -19,8 +19,8 @@ describe("persistent session model node selection", () => {
   it("trims node ids and distinguishes the same preset on different nodes", () => {
     const parsed = parsePersistentSettingsPatch({
       fallback_models: [
-        { model_preset: "claude-opus", reasoning_effort: "medium", node_id: " eias-linegames-wsl " },
-        { model_preset: "claude-opus", reasoning_effort: "medium", node_id: "eias-linegames" },
+        { model_preset: "claude-sigma", reasoning_effort: "medium", node_id: " node-k-wsl " },
+        { model_preset: "claude-sigma", reasoning_effort: "medium", node_id: "node-k" },
       ],
     });
 
@@ -28,8 +28,8 @@ describe("persistent session model node selection", () => {
       ok: true,
       value: {
         fallback_models: [
-          { model_preset: "claude-opus", reasoning_effort: "medium", node_id: "eias-linegames-wsl" },
-          { model_preset: "claude-opus", reasoning_effort: "medium", node_id: "eias-linegames" },
+          { model_preset: "claude-sigma", reasoning_effort: "medium", node_id: "node-k-wsl" },
+          { model_preset: "claude-sigma", reasoning_effort: "medium", node_id: "node-k" },
         ],
       },
     });
@@ -37,53 +37,53 @@ describe("persistent session model node selection", () => {
 
   it("rejects duplicate candidates on the same node and blank node ids", () => {
     expect(parsePersistentSettingsPatch({ fallback_models: [
-      { model_preset: "claude-opus", node_id: "node-a" },
-      { model_preset: "claude-opus", node_id: " node-a " },
+      { model_preset: "claude-sigma", node_id: "node-a" },
+      { model_preset: "claude-sigma", node_id: " node-a " },
     ] })).toMatchObject({ ok: false });
     expect(parsePersistentSettingsPatch({ default_model: {
-      model_preset: "claude-opus", node_id: "  ",
+      model_preset: "claude-sigma", node_id: "  ",
     } })).toMatchObject({ ok: false });
   });
 
   it("preserves node ids when reading stored settings and pending targets", () => {
     expect(readStoredPersistentSettings([
       { type: "persistent_settings", value: {
-        default_model: { model_preset: "gemini-4-argon", node_id: "eias-linegames-wsl" },
+        default_model: { model_preset: "gemini-4-argon", node_id: "node-k-wsl" },
         fallback_models: [
-          { model_preset: "claude-opus", node_id: "eias-linegames-wsl" },
-          { model_preset: "codex-6.1-sol", node_id: "eias-linegames" },
+          { model_preset: "claude-sigma", node_id: "node-k-wsl" },
+          { model_preset: "codex-6.1-quebec", node_id: "node-k" },
         ],
       } },
     ], CATALOG.persistent_defaults.fallback_models)).toMatchObject({
-      default_model: { model_preset: "gemini-4-argon", node_id: "eias-linegames-wsl" },
+      default_model: { model_preset: "gemini-4-argon", node_id: "node-k-wsl" },
       fallback_models: [
-        { model_preset: "claude-opus", node_id: "eias-linegames-wsl" },
-        { model_preset: "codex-6.1-sol", node_id: "eias-linegames" },
+        { model_preset: "claude-sigma", node_id: "node-k-wsl" },
+        { model_preset: "codex-6.1-quebec", node_id: "node-k" },
       ],
     });
     expect(readPersistentPendingTarget([{ type: "persistent_generation", value: {
-      pending: { target_model_preset: "codex-6.1-sol", target_node_id: "eias-linegames" },
+      pending: { target_model_preset: "codex-6.1-quebec", target_node_id: "node-k" },
     } }])).toEqual({
-      target_model_preset: "codex-6.1-sol",
+      target_model_preset: "codex-6.1-quebec",
       target_reasoning_effort: null,
-      target_node_id: "eias-linegames",
+      target_node_id: "node-k",
     });
   });
 
   it("accepts node_id in the strict MCP tool model schema", () => {
     const schema = persistentSessionSettingsTools.update_persistent_session_settings.config.inputSchema;
     expect(schema.default_model.parse({
-      model_preset: "gemini-4-argon", reasoning_effort: "medium", node_id: "eias-linegames-wsl",
-    })).toMatchObject({ node_id: "eias-linegames-wsl" });
+      model_preset: "gemini-4-argon", reasoning_effort: "medium", node_id: "node-k-wsl",
+    })).toMatchObject({ node_id: "node-k-wsl" });
     expect(() => schema.default_model.parse({
-      model_preset: "gemini-4-argon", node_id: "eias-linegames-wsl", unexpected: true,
+      model_preset: "gemini-4-argon", node_id: "node-k-wsl", unexpected: true,
     })).toThrow();
   });
 
-  it("retries through Argon limit_hit, Opus limit_hit, and Sol success", async () => {
+  it("retries through Argon limit_hit, Opus limit_hit, and Quebec success", async () => {
     const registry = new InMemoryNodeRegistry();
     const connected = new Map<string, { nodeId: string; connectionId: string }>();
-    for (const nodeId of ["eias-linegames-wsl", "eias-linegames"]) {
+    for (const nodeId of ["node-k-wsl", "node-k"]) {
       const node = registry.registerNode({
         type: "node_register",
         node_id: nodeId,
@@ -98,7 +98,7 @@ describe("persistent session model node selection", () => {
     const row: Record<string, unknown> = {
       session_id: "pas-fallback-chain",
       agent_id: "pas-agent",
-      node_id: "eias-linegames-wsl",
+      node_id: "node-k-wsl",
       status: "completed",
       termination_reason: null,
       model_preset: "gemini-4-argon",
@@ -109,11 +109,11 @@ describe("persistent session model node selection", () => {
         { type: "persistent_session", value: { enabled: true } },
         { type: "persistent_settings", value: {
           default_model: {
-            model_preset: "gemini-4-argon", reasoning_effort: "high", node_id: "eias-linegames-wsl",
+            model_preset: "gemini-4-argon", reasoning_effort: "high", node_id: "node-k-wsl",
           },
           fallback_models: [
-            { model_preset: "claude-opus", reasoning_effort: "high", node_id: "eias-linegames-wsl" },
-            { model_preset: "codex-6.1-sol", reasoning_effort: "medium", node_id: "eias-linegames" },
+            { model_preset: "claude-sigma", reasoning_effort: "high", node_id: "node-k-wsl" },
+            { model_preset: "codex-6.1-quebec", reasoning_effort: "medium", node_id: "node-k" },
           ],
         } },
         { type: "persistent_generation", value: { number: 4 } },
@@ -122,16 +122,16 @@ describe("persistent session model node selection", () => {
     const staticPresets = new Map([
       ["gemini-4-argon", { id: "gemini-4-argon", label: "Argon", backend: "antigravity" as const,
         model: "gemini-4-argon", available: true, usage_provider: "antigravity" as const }],
-      ["claude-opus", { id: "claude-opus", label: "Opus", backend: "claude" as const,
-        model: "opus", available: true, usage_provider: "claude" as const }],
-      ["codex-6.1-sol", { id: "codex-6.1-sol", label: "Sol", backend: "codex" as const,
-        model: "gpt-6.1-sol", available: true, usage_provider: "codex" as const }],
+      ["claude-sigma", { id: "claude-sigma", label: "Opus", backend: "claude" as const,
+        model: "model-sigma", available: true, usage_provider: "claude" as const }],
+      ["codex-6.1-quebec", { id: "codex-6.1-quebec", label: "Quebec", backend: "codex" as const,
+        model: "gpt-model-q", available: true, usage_provider: "codex" as const }],
     ]);
     const sessionEventHub = new RuntimeSessionEventHub();
     const attempts: Array<{ nodeId: string; deliveryId: unknown }> = [];
     registry.sessionCache.upsertFromSessionCreated({
-      nodeId: "eias-linegames-wsl",
-      connectionId: connected.get("eias-linegames-wsl")!.connectionId,
+      nodeId: "node-k-wsl",
+      connectionId: connected.get("node-k-wsl")!.connectionId,
       message: { type: "session_created", session: { agent_session_id: "pas-fallback-chain", status: "completed" } },
       nowMs: Date.now(),
     });
@@ -160,7 +160,7 @@ describe("persistent session model node selection", () => {
           } else {
             sessionEventHub.publish({ nodeId, data: {
               agentSessionId: "pas-fallback-chain",
-              event: { type: "complete", result: "Sol completed" },
+              event: { type: "complete", result: "Quebec completed" },
             } });
           }
           return { type: "intervene_ack", status: "ok", outcome: "queued" };
@@ -204,21 +204,21 @@ describe("persistent session model node selection", () => {
     for await (const chunk of result.body) body += String(chunk);
 
     expect(attempts.map(({ nodeId }) => nodeId)).toEqual([
-      "eias-linegames-wsl",
-      "eias-linegames-wsl",
-      "eias-linegames",
+      "node-k-wsl",
+      "node-k-wsl",
+      "node-k",
     ]);
     expect(attempts[0]?.deliveryId).toBe("delivery-argon");
     expect(attempts[1]?.deliveryId).not.toBe("delivery-argon");
     expect(attempts[2]?.deliveryId).not.toBe("delivery-argon");
     expect(attempts[1]?.deliveryId).not.toBe(attempts[2]?.deliveryId);
     expect(row).toMatchObject({
-      node_id: "eias-linegames",
-      model_preset: "codex-6.1-sol",
-      model: "gpt-6.1-sol",
+      node_id: "node-k",
+      model_preset: "codex-6.1-quebec",
+      model: "gpt-model-q",
       reasoning_effort: "medium",
     });
-    expect(body).toContain('"result":"Sol completed"');
+    expect(body).toContain('"result":"Quebec completed"');
     expect(body).not.toContain('"termination_reason":"limit_hit"');
   });
 });

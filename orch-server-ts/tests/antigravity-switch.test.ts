@@ -12,9 +12,9 @@ import { registerEphemeralLlmRoutes } from "../src/llm/ephemeral_llm_routes.js";
 import { ModelChainTurnSummarizer } from "../src/turn-summary/turn_summary_model_chain.js";
 import { createLiveExecuteProxyRouteProvider } from "../src/runtime/live_execute_proxy_route_provider.js";
 import { createClaudeAuthHarness } from "./node-claude-auth-test-helpers.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const agyPresetIds = catalog.snapshot().presets.filter(preset => preset.backend === "antigravity").map(preset => preset.id);
 const agyPreset = agyPresetIds[0]!;
 
@@ -23,7 +23,7 @@ function advertisement(): NodeRegistrationPayload {
   return {
     type: "node_register",
     node_id: "node-a",
-    agents: [{ id: "roselin", backend: "claude", default_preset: "claude-opus" }],
+    agents: [{ id: "agent-q", backend: "claude", default_preset: "claude-sigma" }],
     capabilities: { agent_login_v1: true },
     supported_backends: ["claude", "antigravity"],
     model_presets: presets.map(p => ({
@@ -51,7 +51,7 @@ describe("a switched-off Antigravity looks absent, and comes back without re-reg
     const service = new ModelPresetAvailabilityService(registry, noUsage, catalog);
     const ids = () => service.listForNode("node-a")!.map(preset => preset.id);
     expect(ids().some(id => agyPresetIds.includes(id))).toBe(false);
-    expect(ids()).toContain("claude-opus");
+    expect(ids()).toContain("claude-sigma");
     expect(registry.getConnectedNode("node-a")!.supportedBackends).toEqual(["claude"]);
     state.enabled = true;
     expect(agyPresetIds.every(id => ids().includes(id))).toBe(true);
@@ -70,16 +70,16 @@ describe("a switched-off Antigravity looks absent, and comes back without re-reg
     registry.registerNode({
       ...advertisement(),
       agents: [
-        { id: "roselin", backend: "claude", default_preset: "claude-opus" },
+        { id: "agent-q", backend: "claude", default_preset: "claude-sigma" },
         { id: "gem", backend: "antigravity", default_preset: agyPreset },
       ],
     } as NodeRegistrationPayload);
     const ids = (nodes: Array<{ agents: unknown[] }>) => nodes[0]!.agents.map(agent => (agent as { id: string }).id);
-    expect(ids([registry.getConnectedNode("node-a")!])).toEqual(["roselin"]);
-    expect(ids(registry.listConnectedNodes())).toEqual(["roselin"]);
-    expect(ids([registry.getConnectedNodeAdvertised("node-a")!])).toEqual(["roselin", "gem"]);
+    expect(ids([registry.getConnectedNode("node-a")!])).toEqual(["agent-q"]);
+    expect(ids(registry.listConnectedNodes())).toEqual(["agent-q"]);
+    expect(ids([registry.getConnectedNodeAdvertised("node-a")!])).toEqual(["agent-q", "gem"]);
     state.enabled = true;
-    expect(ids([registry.getConnectedNode("node-a")!])).toEqual(["roselin", "gem"]);
+    expect(ids([registry.getConnectedNode("node-a")!])).toEqual(["agent-q", "gem"]);
   });
 
   it("does not answer an Antigravity preset from the catalogue fallback for a node that never connected", () => {
@@ -87,7 +87,7 @@ describe("a switched-off Antigravity looks absent, and comes back without re-reg
     const service = new ModelPresetAvailabilityService(registry, noUsage, catalog);
     expect(() => service.resolveStaticForNode("never-connected", agyPreset, { requireAvailable: false }))
       .toThrow(ModelPresetAvailabilityError);
-    expect(service.resolveStaticForNode("never-connected", "claude-opus", { requireAvailable: false }).backend).toBe("claude");
+    expect(service.resolveStaticForNode("never-connected", "claude-sigma", { requireAvailable: false }).backend).toBe("claude");
   });
 });
 
@@ -96,19 +96,19 @@ describe("with the switch off", () => {
     const { registry } = switchedRegistry();
     expect(() => selectNodeForSessionCreate(registry, { nodeId: "node-a", modelPresetId: agyPreset }))
       .toThrow(SessionCreateNodeSelectionError);
-    expect(selectNodeForSessionCreate(registry, { nodeId: "node-a", modelPresetId: "claude-opus" }).backend).toBe("claude");
+    expect(selectNodeForSessionCreate(registry, { nodeId: "node-a", modelPresetId: "claude-sigma" }).backend).toBe("claude");
   });
 
-  it("makes a PAS created without a model start on claude-opus and hides Antigravity from the PAS defaults", async () => {
+  it("makes a PAS created without a model start on claude-sigma and hides Antigravity from the PAS defaults", async () => {
     const source = catalog.snapshot();
     expect(agyPresetIds).toContain(source.persistent_defaults.model_preset);
     const state = { enabled: false };
     const settings = new PersistentDefaultsSettings(async () => { throw new Error("no db"); }, catalog, vi.fn(), () => state.enabled);
     const defaults = settings.snapshot().persistent_defaults;
-    expect(defaults.model_preset).toBe("claude-opus");
+    expect(defaults.model_preset).toBe("claude-sigma");
     expect(defaults.fallback_models.map(entry => entry.model_preset)).not.toEqual(expect.arrayContaining(agyPresetIds));
     const visible = await settings.get();
-    expect(visible.value.model_preset).toBe("claude-opus");
+    expect(visible.value.model_preset).toBe("claude-sigma");
     await expect(settings.put({
       value: { model_preset: agyPreset, fallback_models: [] }, expectedVersion: 0, updatedBy: "admin",
     })).rejects.toMatchObject({ statusCode: 422 });
@@ -143,12 +143,12 @@ describe("with the switch off", () => {
 
   it("drops the hidden first choice's effort when catalogue defaults without an effort stand in", async () => {
     const source = catalog.snapshot();
-    const effortless = { snapshot: () => ({ ...source, persistent_defaults: { ...source.persistent_defaults, model_preset: "claude-opus", reasoning_effort: undefined, fallback_models: [] } }) };
-    const stored = { value: { model_preset: agyPreset, reasoning_effort: "low", fallback_models: [] }, version: 2 };
+    const effortless = { snapshot: () => ({ ...source, persistent_defaults: { ...source.persistent_defaults, model_preset: "claude-sigma", reasoning_effort: undefined, fallback_models: [] } }) };
+    const stored = { value: { model_preset: "gemini-4-lima", reasoning_effort: "low", fallback_models: [] }, version: 2 };
     const settings = new PersistentDefaultsSettings(async () => (async () => [stored]) as never, effortless, vi.fn(), () => false);
     await settings.refresh();
     for (const shown of [settings.snapshot().persistent_defaults, (await settings.get()).value]) {
-      expect(shown).toMatchObject({ model_preset: "claude-opus", reasoning_effort: null });
+      expect(shown).toMatchObject({ model_preset: "claude-sigma", reasoning_effort: null });
     }
   });
 
@@ -222,17 +222,17 @@ describe("with the switch off", () => {
     const claudeLimit = Object.assign(new Error("hit your usage limit"), { code: "CLAUDE_USAGE_LIMIT" });
     const claude = { generate: vi.fn(async () => { throw claudeLimit; }) };
     const antigravity = { generate: vi.fn() };
-    const codexResult = { content: "요약", model: "gpt-5.6-luna", latencyMs: 1, attempts: 1 };
+    const codexResult = { content: "요약", model: "gpt-model-o", latencyMs: 1, attempts: 1 };
     const codex = { generate: vi.fn(async () => codexResult) };
     const chain = new ModelChainTurnSummarizer({
       purpose: "turn", claude: claude as never, antigravity: antigravity as never, codex: codex as never, antigravityEnabled: () => false,
     });
     const config = {
       turnStages: [
-        { backend: "claude", model: "sonnet" }, { backend: "antigravity", model: "gemini-4-hydrogen" },
-        { backend: "codex", model: "gpt-5.6-luna" },
+        { backend: "claude", model: "model-tango" }, { backend: "antigravity", model: "gemini-4-november" },
+        { backend: "codex", model: "gpt-model-o" },
       ],
-      reasoningEffort: "low", model: "gpt-5.6-luna", timeoutMs: 1, maxAttempts: 1, fallbackTimeoutMs: 2,
+      reasoningEffort: "low", model: "gpt-model-o", timeoutMs: 1, maxAttempts: 1, fallbackTimeoutMs: 2,
     } as never;
     await expect(chain.generate("prompt", config)).resolves.toBe(codexResult);
     expect(antigravity.generate).not.toHaveBeenCalled();
@@ -256,7 +256,7 @@ describe("with the switch off", () => {
       const { registry } = switchedRegistry();
       const updates: Array<Record<string, unknown>> = [];
       const row: Record<string, unknown> = {
-        session_id: "pas-1", agent_id: "roselin", node_id: "node-a", status: "completed", termination_reason: null,
+        session_id: "pas-1", agent_id: "agent-q", node_id: "node-a", status: "completed", termination_reason: null,
         model_preset: agyPreset, model: "m", reasoning_effort: null, claude_session_id: "native",
         metadata: [
           { type: "persistent_session", value: { enabled: true } },
@@ -272,7 +272,7 @@ describe("with the switch off", () => {
         persistentResume: {
           getSession: async () => row,
           updateSession: async (input: Record<string, unknown>) => { updates.push(input); },
-          listAgentProfiles: async () => ({ roselin: {} }),
+          listAgentProfiles: async () => ({ "agent-q": {} }),
         },
       } as never);
       registry.sessionCache.upsertFromSessionCreated({
@@ -286,10 +286,10 @@ describe("with the switch off", () => {
       provider.executeResume!({ agent_session_id: "pas-1", prompt: "again" } as never, undefined as never);
 
     it("hands over to a stored non-Antigravity candidate instead of refusing", async () => {
-      const { provider, updates } = persistentHarness([{ model_preset: "claude-opus", reasoning_effort: null }]);
+      const { provider, updates } = persistentHarness([{ model_preset: "claude-sigma", reasoning_effort: null }]);
       await expect(resume(provider)).rejects.not.toMatchObject({ detail: { error: { code: "ANTIGRAVITY_DISABLED" } } });
       expect(updates).toHaveLength(1);
-      expect(updates[0]).toMatchObject({ modelPreset: "claude-opus" });
+      expect(updates[0]).toMatchObject({ modelPreset: "claude-sigma" });
     });
 
     it("answers 409 ANTIGRAVITY_DISABLED when the stored settings leave no candidate other than Antigravity", async () => {

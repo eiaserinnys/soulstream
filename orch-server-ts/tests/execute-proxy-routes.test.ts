@@ -11,9 +11,9 @@ import {
   parseOrchServerConfig,
   type ExecuteProxyProvider,
 } from "../src/index.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 const config = parseOrchServerConfig({
   environment: "test",
@@ -36,13 +36,13 @@ describe("execute proxy attachment input", () => {
       const response = await app.inject({ method: "POST", url: "/api/execute", payload: {
         prompt: "hello",
         profile: "codex-agent",
-        model_preset_fallbacks: ["gemini-4-argon", "claude-opus", "codex-6.1-sol"],
+        model_preset_fallbacks: ["gemini-4-argon", "claude-sigma", "codex-6.1-quebec"],
       } });
 
       expect(response.statusCode).toBe(200);
       expect(provider.executeNew).toHaveBeenCalledWith(
         expect.objectContaining({
-          model_preset_fallbacks: ["gemini-4-argon", "claude-opus", "codex-6.1-sol"],
+          model_preset_fallbacks: ["gemini-4-argon", "claude-sigma", "codex-6.1-quebec"],
         }),
         expect.anything(),
       );
@@ -50,9 +50,9 @@ describe("execute proxy attachment input", () => {
   });
 
   it.each([
-    ["non-array", "claude-opus"],
-    ["non-string entry", ["claude-opus", 1]],
-    ["blank entry", ["claude-opus", "  "]],
+    ["non-array", "claude-sigma"],
+    ["non-string entry", ["claude-sigma", 1]],
+    ["blank entry", ["claude-sigma", "  "]],
   ])("rejects %s model preset fallbacks with 422", async (_label, fallbacks) => {
     const provider = fakeProvider();
     const app = createApp({ config, executeProxyRoutes: { provider } });
@@ -100,7 +100,7 @@ describe("execute proxy attachment input", () => {
       const response = await app.inject({ method: "POST", url: "/api/execute", payload: {
         prompt: "", agent_session_id: "sess-old",
         attachment_ids: ["att-1", "att-2"], attachmentPaths: ["/incoming/pending/a.png"],
-        model_preset_fallbacks: ["codex-6.1-sol"],
+        model_preset_fallbacks: ["codex-6.1-quebec"],
       } });
 
       expect(response.statusCode).toBe(200);

@@ -7,9 +7,9 @@ import type { CardDispatchRepository, DispatchCard } from "../src/cards/card_dis
 import { ModelPresetAvailabilityService } from "../src/model/model_preset_availability.js";
 import { strictOrchestrationUsage } from "../src/cards/orchestration_usage.js";
 import type { NodeConnectionSnapshot } from "../src/node/registry_types.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 function queuedCard(): DispatchCard {
   const now = new Date("2026-10-01T12:00:00Z");
@@ -21,7 +21,7 @@ function runningCard(id: string, patch: Partial<DispatchCard> = {}): DispatchCar
 const settings: OrchestrationSettings = {
   key: "card_orchestration", version: 1, updatedAt: "2026-10-01T12:00:00Z", updatedBy: "admin",
   policy: { enabled: true, usageMaxAgeMs: 300000, sessionFolderId: null, systemFolderParentId: null,
-    candidates: [{ agentId: "ariella-orchestrator", nodeId: "node", modelPreset: "claude-opus", minimumRemainingPercent: 15 }] },
+    candidates: [{ agentId: "agent-k-orchestrator", nodeId: "node", modelPreset: "claude-sigma", minimumRemainingPercent: 15 }] },
 };
 type DecisionSession = { status: string; last_assistant_text: string; termination_event_id: number; metadata: unknown };
 /** Shared durable state survives constructing another coordinator. Claims mirror SQL CAS/lease semantics. */
@@ -123,7 +123,7 @@ function harness(state = durableState(), options: {
       const provider = { status: "auto" as const, source: "claude-api", sourceKind: "remote" as const, observedAt: state.quotaObservedAt, weeklyRemainingPercent: state.quotaRemaining, weeklyResetAt: null, shortRemainingPercent: state.quotaRemaining, shortResetAt: null, quotas: [{ id: "claude:5h", label: "5시간", window: "5h", model: null, remainingPercent: state.quotaRemaining, resetAt: null, purpose: "execution" as const }], stale: false, fetchedAt: state.quotaObservedAt };
       const snapshot = { generatedAt: state.quotaObservedAt, collectedAt: state.quotaObservedAt, nodes: [{ nodeId: "node", fetchedAt: state.quotaObservedAt, stale: false, staleSince: null, providers: { claude: provider, codex: null, antigravity: null, opencode_go: null } }] };
       for (const candidate of candidates) {
-        const usage = strictOrchestrationUsage(candidate.nodeId, { usage_provider: "claude", usage_model_id: "opus" }, snapshot, new Date(Date.parse("2026-10-01T12:00:00Z") + state.now), candidate.minimumRemainingPercent);
+        const usage = strictOrchestrationUsage(candidate.nodeId, { usage_provider: "claude", usage_model_id: "model-sigma" }, snapshot, new Date(Date.parse("2026-10-01T12:00:00Z") + state.now), candidate.minimumRemainingPercent);
         if (usage.available) return { candidate, reason: null, instructionsRevision: state.instructionsRevision };
       }
       return { candidate: null, reason: "quota_below_threshold" };
@@ -396,15 +396,15 @@ describe("card orchestration logical-input cost and durable replay", () => {
 
 describe("validated advertised preset accessor", () => {
   it("exposes provider scope without ordinary permissive availability and rejects missing/offline nodes", () => {
-    const preset = { id: "claude-opus", label: "Opus", backend: "claude", available: true, usage_provider: "claude", usage_model_id: "opus" };
+    const preset = { id: "claude-sigma", label: "Opus", backend: "claude", available: true, usage_provider: "claude", usage_model_id: "model-sigma" };
     const service = new ModelPresetAvailabilityService({ getConnectedNode: id => id === "node" ? { nodeId: "node", modelPresets: [preset] } as NodeConnectionSnapshot : undefined }, {
       getSummary: () => ({ generatedAt: "", collectedAt: null, nodes: [] }),
       getLimitRejection: () => null,
       getClaudePoolAccountsForAvailability: (_nodeId, accounts) => accounts,
     }, catalog);
-    expect(service.resolveStaticForNode("node", "claude-opus")).toEqual(preset);
+    expect(service.resolveStaticForNode("node", "claude-sigma")).toEqual(preset);
     expect(() => service.resolveStaticForNode("node", "missing")).toThrow("not advertised");
-    expect(() => service.resolveStaticForNode("offline", "claude-opus")).toThrow("not advertised");
+    expect(() => service.resolveStaticForNode("offline", "claude-sigma")).toThrow("not advertised");
   });
 });
 

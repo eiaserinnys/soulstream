@@ -7,18 +7,18 @@ import type { McpHostOptions } from "../src/mcp/types.js";
 import { NodeEventIngressController } from "../src/node/event_ingress_controller.js";
 import type { EventAppendBatch, EventIngressEnvelope } from "../src/node/event_ingress_types.js";
 import { UsageSummaryService, type UsageSummarySnapshot } from "../src/usage/usage_summary_service.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 function harness(reason: "quota" | "env" | "auth" = "quota") {
   const registry = new InMemoryNodeRegistry({ sessionCache: new PerNodeSessionCache() });
   const registration = registry.registerNode({
     type: "node_register", node_id: "quota-node", supported_backends: ["codex"],
-    agents: [{ id: "roselin", backend: "codex", default_preset: "codex-6.1-sol" }],
-    model_presets: [{ id: "codex-6.1-sol", label: "Codex - 6.1 Sol", backend: "codex",
+    agents: [{ id: "agent-q", backend: "codex", default_preset: "codex-6.1-quebec" }],
+    model_presets: [{ id: "codex-6.1-quebec", label: "Codex - 6.1 Quebec", backend: "codex",
       available: reason !== "env", ...(reason === "env" ? { reason: "env_unresolved" } : {}),
-      usage_provider: "codex", usage_model_id: "gpt-6.1-sol" }],
+      usage_provider: "codex", usage_model_id: "gpt-model-q" }],
   });
   registry.receiveNodeMessage("quota-node", { type: "runner_inventory", running_session_ids: [] });
   let now = new Date("2026-10-12T03:00:00.000Z");
@@ -113,10 +113,10 @@ describe("zero quota session creation", () => {
       expect(h.availability.listForNode("quota-node")?.[0]).toMatchObject({
         available: true, reason: "quota_exhausted", usage_warning: false });
       const response = await h.app.inject({ method: "POST", url: "/api/sessions",
-        payload: { prompt: "크레딧으로 실행", nodeId: "quota-node", profile: "roselin",
-          ...(explicit ? { model_preset: "codex-6.1-sol" } : {}) } });
+        payload: { prompt: "크레딧으로 실행", nodeId: "quota-node", profile: "agent-q",
+          ...(explicit ? { model_preset: "codex-6.1-quebec" } : {}) } });
       expect(response.statusCode).toBe(201);
-      expect(h.sent[0]).toMatchObject({ type: "create_session", model_preset: "codex-6.1-sol" });
+      expect(h.sent[0]).toMatchObject({ type: "create_session", model_preset: "codex-6.1-quebec" });
     } finally { await h.app.close(); }
   });
   it("remote MCP forwards the exhausted model through the production route", async () => {
@@ -124,11 +124,11 @@ describe("zero quota session creation", () => {
     try {
       const options = { cluster: { sessions: h.sessions, logger: { warn: vi.fn() } } } as unknown as McpHostOptions;
       const result = await executeMcpTool(options, "create_remote_agent_session",
-        { node_id: "quota-node", agent_id: "roselin", model_preset: "codex-6.1-sol",
+        { node_id: "quota-node", agent_id: "agent-q", model_preset: "codex-6.1-quebec",
           prompt: "크레딧으로 실행", folder_id: null },
         { principal: "internal", callerSessionId: "parent", nodeId: "quota-node" });
       expect(result.isError).not.toBe(true);
-      expect(h.sent[0]).toMatchObject({ type: "create_session", model_preset: "codex-6.1-sol" });
+      expect(h.sent[0]).toMatchObject({ type: "create_session", model_preset: "codex-6.1-quebec" });
     } finally { await h.app.close(); }
   });
   it("blocks a new session after a committed provider rejection and releases after success", async () => {
@@ -151,10 +151,10 @@ describe("zero quota session creation", () => {
       });
 
       const rejectedCreate = await h.app.inject({ method: "POST", url: "/api/sessions",
-        payload: { prompt: "실행", nodeId: "quota-node", profile: "roselin" } });
+        payload: { prompt: "실행", nodeId: "quota-node", profile: "agent-q" } });
       expect(rejectedCreate.statusCode).toBe(400);
       expect(rejectedCreate.json().error.message).toBe(
-        "Model preset 'codex-6.1-sol' is unavailable on node quota-node: 7일 한도 거부 중 (resets_at: 2026-10-12T04:00:00.000Z)",
+        "Model preset 'codex-6.1-quebec' is unavailable on node quota-node: 7일 한도 거부 중 (resets_at: 2026-10-12T04:00:00.000Z)",
       );
       expect(h.sent).toEqual([]);
 
@@ -167,7 +167,7 @@ describe("zero quota session creation", () => {
       const releasedList = await h.app.inject({ method: "GET", url: "/api/nodes/quota-node/model-presets" });
       expect(releasedList.json().model_presets[0]).toMatchObject({ available: true, reason: "quota_exhausted" });
       const allowedCreate = await h.app.inject({ method: "POST", url: "/api/sessions",
-        payload: { prompt: "실행", nodeId: "quota-node", profile: "roselin" } });
+        payload: { prompt: "실행", nodeId: "quota-node", profile: "agent-q" } });
       expect(allowedCreate.statusCode).toBe(201);
       expect(h.sent).toHaveLength(1);
       expect(h.acks).toHaveLength(2);
@@ -177,7 +177,7 @@ describe("zero quota session creation", () => {
     const h = harness(reason);
     try {
       const response = await h.app.inject({ method: "POST", url: "/api/sessions",
-        payload: { prompt: "실행", nodeId: "quota-node", profile: "roselin" } });
+        payload: { prompt: "실행", nodeId: "quota-node", profile: "agent-q" } });
       expect(response.statusCode).toBe(400);
       expect(response.json().error.code).toBe("MODEL_PRESET_UNAVAILABLE");
       expect(h.sent).toEqual([]);

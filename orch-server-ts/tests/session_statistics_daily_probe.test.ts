@@ -6,9 +6,9 @@ import { SessionStatisticsDailyService } from "../src/usage/session_statistics_d
 import { createSessionStatisticsDailyState, type SessionStatisticsDailyState } from "../src/usage/session_statistics_daily_state.js";
 import type { SessionStatisticsReadRequest, SessionStatisticsReadResult } from "../src/usage/session_statistics_types.js";
 import { read, usageRow } from "./fixtures/session_statistics_aggregation.fixtures.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const CATALOG = catalog.snapshot();
 
 const services: SessionStatisticsDailyService[] = [];

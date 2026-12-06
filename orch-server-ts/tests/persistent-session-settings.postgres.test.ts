@@ -69,8 +69,8 @@ describePostgres("PAS settings API on PostgreSQL", () => {
       INSERT INTO sessions (session_id, display_name, node_id, folder_id, session_type, status, agent_id,
                             model_preset, model, reasoning_effort, metadata, created_at, updated_at)
       VALUES (${input.id}, ${input.displayName ?? null}, ${input.nodeId ?? NODE_ID}, ${input.folderId ?? null},
-              'claude', 'completed', ${PAS_AGENT}, ${input.modelPreset ?? "claude-opus"},
-              ${`${input.modelPreset ?? "claude-opus"}-model`}, ${input.effort ?? "high"},
+              'claude', 'completed', ${PAS_AGENT}, ${input.modelPreset ?? "claude-sigma"},
+              ${`${input.modelPreset ?? "claude-sigma"}-model`}, ${input.effort ?? "high"},
               ${sql.json((input.metadata ?? []) as never)},
               ${input.createdAt ?? "2026-09-01T00:00:00Z"}, ${input.updatedAt ?? "2026-09-01T00:00:00Z"})`;
   }
@@ -96,12 +96,12 @@ describePostgres("PAS settings API on PostgreSQL", () => {
     await seedSession({
       id: "pas-edit", displayName: "old name",
       metadata: [
-        { type: "caller_info", value: { source: "agent", agent_id: "seosoyoung" } },
+        { type: "caller_info", value: { source: "agent", agent_id: "agent-s" } },
         persistentOn,
         persistentInstructions,
         { type: "persistent_generation", value: {
           number: 3, backend_session_id: "native-3", started_at: "2026-09-02T00:00:00Z",
-          first_call: { generation: 3, input_tokens: 1000, cached_input_tokens: 900, model_preset: "claude-opus",
+          first_call: { generation: 3, input_tokens: 1000, cached_input_tokens: 900, model_preset: "claude-sigma",
             model: "claude-opus-4", measured_at: "2026-09-02T00:01:00Z" },
           pending: null } },
       ],
@@ -109,19 +109,19 @@ describePostgres("PAS settings API on PostgreSQL", () => {
 
     const saved = await call("PUT", "/api/persistent-sessions/pas-edit", {
       display_name: "  새 이름  ",
-      settings: { default_model: { model_preset: "claude-sonnet", reasoning_effort: null } },
+      settings: { default_model: { model_preset: "claude-tango", reasoning_effort: null } },
     });
     expect(saved.status).toBe(200);
     expect(saved.body.model_change).toBe("next_execution_start");
     expect(saved.body.session).toMatchObject({
       session_id: "pas-edit",
       display_name: "새 이름",
-      agent_name: "서소영 (PAS)",
+      agent_name: "새마음 (PAS)",
       persistent: true,
-      settings: { default_model: { model_preset: "claude-sonnet", reasoning_effort: "medium" } },
+      settings: { default_model: { model_preset: "claude-tango", reasoning_effort: "medium" } },
       runtime: {
-        current_model: { model_preset: "claude-opus", reasoning_effort: "high" },
-        pending: { target_model_preset: "claude-sonnet", target_reasoning_effort: "medium" },
+        current_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
+        pending: { target_model_preset: "claude-tango", target_reasoning_effort: "medium" },
       },
     });
 
@@ -130,12 +130,12 @@ describePostgres("PAS settings API on PostgreSQL", () => {
 
     const metadata = await metadataOf("pas-edit");
     expect(metadata.filter((entry) => entry.type === "persistent_settings")).toHaveLength(1);
-    expect(metadata.find((entry) => entry.type === "caller_info")?.value).toMatchObject({ agent_id: "seosoyoung" });
+    expect(metadata.find((entry) => entry.type === "caller_info")?.value).toMatchObject({ agent_id: "agent-s" });
     expect(metadata.find((entry) => entry.type === "persistent_generation")?.value).toMatchObject({
       number: 3,
       backend_session_id: "native-3",
       first_call: { input_tokens: 1000, cached_input_tokens: 900 },
-      pending: { target_model_preset: "claude-sonnet", reason: "settings" },
+      pending: { target_model_preset: "claude-tango", reason: "settings" },
     });
     expect(metadataWrites).toContainEqual({ type: "persistent_settings", replaceExistingType: "persistent_settings", waitForAck: true });
 
@@ -143,7 +143,7 @@ describePostgres("PAS settings API on PostgreSQL", () => {
     const generationWrites = () => metadataWrites.filter((write) => write.type === "persistent_generation").length;
     expect(generationWrites()).toBe(1);
     const again = await call("PUT", "/api/persistent-sessions/pas-edit", {
-      settings: { default_model: { model_preset: "claude-sonnet", reasoning_effort: null } },
+      settings: { default_model: { model_preset: "claude-tango", reasoning_effort: null } },
     });
     expect(again.status).toBe(200);
     expect(again.body.model_change).toBe("none");
@@ -152,12 +152,12 @@ describePostgres("PAS settings API on PostgreSQL", () => {
     // Partial saves keep what they do not mention, including a saved toggle.
     const jevOn = await call("PUT", "/api/persistent-sessions/pas-edit", { settings: { show_jev_candidates: true } });
     expect(jevOn.body.session).toMatchObject({
-      settings: { default_model: { model_preset: "claude-sonnet", reasoning_effort: "medium" }, show_jev_candidates: true },
+      settings: { default_model: { model_preset: "claude-tango", reasoning_effort: "medium" }, show_jev_candidates: true },
     });
     const characterOff = await call("PUT", "/api/persistent-sessions/pas-edit", { settings: { show_character: false } });
     expect(characterOff.body.session).toMatchObject({
       settings: {
-        default_model: { model_preset: "claude-sonnet", reasoning_effort: "medium" },
+        default_model: { model_preset: "claude-tango", reasoning_effort: "medium" },
         show_jev_candidates: true,
         show_character: false,
         show_generation_separator: true,
@@ -168,7 +168,7 @@ describePostgres("PAS settings API on PostgreSQL", () => {
     });
     expect(usageAndMotionOff.body.session).toMatchObject({
       settings: {
-        default_model: { model_preset: "claude-sonnet", reasoning_effort: "medium" },
+        default_model: { model_preset: "claude-tango", reasoning_effort: "medium" },
         show_jev_candidates: true,
         show_character: false,
         show_generation_separator: true,
@@ -231,20 +231,20 @@ describePostgres("PAS settings API on PostgreSQL", () => {
   it("fills a missing model change on re-save after the change request step failed", async () => {
     await seedSession({ id: "pas-retry", displayName: "retry", metadata: [persistentOn] });
     failOnce.add("persistent_generation");
-    const body = { settings: { default_model: { model_preset: "claude-sonnet", reasoning_effort: null } } };
+    const body = { settings: { default_model: { model_preset: "claude-tango", reasoning_effort: null } } };
 
     const failed = await call("PUT", "/api/persistent-sessions/pas-retry", body);
     expect(failed.status).toBe(503);
     const partial = await call("GET", "/api/persistent-sessions/pas-retry");
     expect(partial.body.session).toMatchObject({
-      settings: { default_model: { model_preset: "claude-sonnet" } },
+      settings: { default_model: { model_preset: "claude-tango" } },
       runtime: { pending: null },
     });
 
     const retried = await call("PUT", "/api/persistent-sessions/pas-retry", body);
     expect(retried.status).toBe(200);
     expect(retried.body.model_change).toBe("next_execution_start");
-    expect(retried.body.session).toMatchObject({ runtime: { pending: { target_model_preset: "claude-sonnet" } } });
+    expect(retried.body.session).toMatchObject({ runtime: { pending: { target_model_preset: "claude-tango" } } });
     expect(createdByRuntime).toHaveLength(0);
   });
 
@@ -259,11 +259,11 @@ describePostgres("PAS settings API on PostgreSQL", () => {
       ('f-hidden', 'hidden', NULL, '{}'), ('f-open', 'open', NULL, '{}')`;
     await seedSession({ id: "pas-legacy", displayName: "legacy", createdAt: "2026-09-01T00:00:00Z", metadata: [persistentOn] });
     await seedSession({
-      id: "pas-late", displayName: "late", modelPreset: "claude-sonnet", effort: "low", folderId: "f-open",
+      id: "pas-late", displayName: "late", modelPreset: "claude-tango", effort: "low", folderId: "f-open",
       createdAt: "2026-10-04T00:00:00Z", updatedAt: "2026-09-02T00:00:00Z",
       metadata: [persistentOn, { type: "persistent_settings", value: {
-        default_model: { model_preset: "claude-sonnet", reasoning_effort: "low" },
-        fallback_model: { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
+        default_model: { model_preset: "claude-tango", reasoning_effort: "low" },
+        fallback_model: { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
         show_generation_separator: false, show_character: true } }],
     });
     await seedSession({ id: "pas-hidden", folderId: "f-hidden", createdAt: "2026-09-03T00:00:00Z", metadata: [persistentOn] });
@@ -279,7 +279,7 @@ describePostgres("PAS settings API on PostgreSQL", () => {
     expect(list.body.total).toBe(3);
     expect(list.body.sessions![0]).toMatchObject({
       settings: {
-        default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
+        default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
         show_generation_separator: true, show_character: true, show_jev_candidates: false,
         show_turn_usage: false, turn_usage_mode: "hidden", animate_character: true, show_work_details: false,
       },
@@ -288,7 +288,7 @@ describePostgres("PAS settings API on PostgreSQL", () => {
     // without being rewritten.
     expect(list.body.sessions![2]).toMatchObject({
       settings: {
-        default_model: { model_preset: "claude-sonnet", reasoning_effort: "low" },
+        default_model: { model_preset: "claude-tango", reasoning_effort: "low" },
         show_generation_separator: false,
         show_jev_candidates: false,
         show_turn_usage: true,
@@ -302,13 +302,13 @@ describePostgres("PAS settings API on PostgreSQL", () => {
     expect(JSON.stringify(await metadataOf("pas-late"))).not.toContain("turn_usage_mode");
     expect(JSON.stringify(await metadataOf("pas-late"))).not.toContain("animate_character");
     expect(JSON.stringify(await metadataOf("pas-late"))).not.toContain("show_work_details");
-    // This node advertises claude-opus but not the catalogue fallback codex-6.2-sol,
+    // This node advertises claude-sigma but not the catalogue fallback codex-6.2-quebec,
     // so the create defaults keep the promoted default and drop the unadvertised fallback.
     expect(list.body.create_defaults).toEqual({
       node_id: NODE_ID,
       preferred_agent_id: PAS_AGENT,
       settings: {
-        default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
+        default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
         fallback_models: [],
         show_generation_separator: true,
         show_character: true,
@@ -340,7 +340,7 @@ describePostgres("PAS settings API on PostgreSQL", () => {
 
     const created = await call("POST", "/api/persistent-sessions", {
       display_name: "새 PAS", agent_id: PAS_AGENT, folder_id: "f-open", initial_instruction: "",
-      settings: { default_model: { model_preset: "claude-opus", reasoning_effort: null } },
+      settings: { default_model: { model_preset: "claude-sigma", reasoning_effort: null } },
     });
     expect(created.status).toBe(201);
     expect(created.body.creation).toBe("started");
@@ -350,7 +350,7 @@ describePostgres("PAS settings API on PostgreSQL", () => {
     expect(createdByRuntime[0]).toMatchObject({
       ordinaryAtCreate: true,
       profileId: PAS_AGENT,
-      modelPreset: "claude-opus",
+      modelPreset: "claude-sigma",
       reasoningEffort: "high",
       folderId: "f-open",
     });
@@ -366,7 +366,7 @@ describePostgres("PAS settings API on PostgreSQL", () => {
       agent_id: PAS_AGENT,
       persistent: true,
       settings: {
-        default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
+        default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
         show_generation_separator: true,
         show_character: true,
         show_jev_candidates: false,
@@ -384,7 +384,7 @@ describePostgres("PAS settings API on PostgreSQL", () => {
     failOnce.add("persistent_settings");
     const failed = await call("POST", "/api/persistent-sessions", {
       display_name: "복구 PAS", agent_id: PAS_AGENT, initial_instruction: "첫 인사",
-      settings: { default_model: { model_preset: "claude-opus", reasoning_effort: null } },
+      settings: { default_model: { model_preset: "claude-sigma", reasoning_effort: null } },
     });
     expect(failed.status).toBe(503);
     expect(failed.body.error).toMatchObject({ code: "PERSISTENT_REGISTRATION_FAILED" });
@@ -399,7 +399,7 @@ describePostgres("PAS settings API on PostgreSQL", () => {
 
     const registered = await call("PUT", `/api/persistent-sessions/${createdSession.session_id}`, {
       enabled: true,
-      settings: { default_model: { model_preset: "claude-opus", reasoning_effort: null } },
+      settings: { default_model: { model_preset: "claude-sigma", reasoning_effort: null } },
     });
     expect(registered.status).toBe(200);
     expect(registered.body.session).toMatchObject({ session_id: createdSession.session_id, persistent: true });
@@ -410,7 +410,7 @@ describePostgres("PAS settings API on PostgreSQL", () => {
 
   it("releases only the marker: settings and history stay, and the list drops the session", async () => {
     const settings = { type: "persistent_settings", value: {
-      default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
+      default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
       fallback_model: null, show_generation_separator: true, show_character: true } };
     await seedSession({ id: "pas-release", displayName: "release me", metadata: [persistentOn, settings] });
     await sql`SELECT event_append('pas-release', 'user_message', '{"text":"hello"}', 'hello', now())`;

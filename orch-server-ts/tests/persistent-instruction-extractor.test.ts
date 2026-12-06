@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it, vi } from "vitest";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 import { summarySettingsReader } from "./helpers/summary_settings.js";
 
 import {
@@ -39,7 +39,7 @@ const CONFIG: TurnSummaryConfig = {
   catchUpWindowHours: 72,
   catchUpMaxJobsPerRound: 100,
   provider: "codex",
-  model: "gpt-5.6-luna",
+  model: "gpt-model-o",
   turnStages: [],
   sessionStages: [],
   reasoningEffort: "high",
@@ -114,7 +114,7 @@ describe("classifyPersistentInstruction", () => {
 });
 
 describe("persistent instruction extraction", () => {
-  it("uses the exact Sol output contract without summary or per-item confidence", () => {
+  it("uses the exact Quebec output contract without summary or per-item confidence", () => {
     expect(PERSISTENT_INSTRUCTION_OUTPUT_SCHEMA).toEqual({
       type: "object",
       additionalProperties: false,
@@ -140,13 +140,13 @@ describe("persistent instruction extraction", () => {
   it.each([
     [0.79, 0],
     [0.8, 1],
-  ])("calls Sol only at or above the Jev threshold (%s)", async (confidence, expectedCalls) => {
+  ])("calls Quebec only at or above the Jev threshold (%s)", async (confidence, expectedCalls) => {
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({
       answers: { long_term_correction: { noul: confidence } },
     }), { status: 200 }));
     const generate = vi.fn().mockResolvedValue({
       content: JSON.stringify({ standing_instructions: [] }),
-      model: "gpt-6.1-sol",
+      model: "gpt-model-q",
       latencyMs: 1,
       attempts: 1,
     });
@@ -194,10 +194,10 @@ describe("persistent instruction extraction", () => {
       const overlayPath = join(dir, "turn-summary.local.yaml");
       writeFileSync(basePath, baseYaml, "utf8");
       writeFileSync(overlayPath, "enabled: true\n", "utf8");
-      const service = new TurnSummaryConfigService(basePath, { warn: vi.fn() }, repositoryModelCatalog(), summarySettingsReader());
+      const service = new TurnSummaryConfigService(basePath, { warn: vi.fn() }, sampleModelCatalogStore(), summarySettingsReader());
       const generate = vi.fn().mockResolvedValue({
         content: JSON.stringify({ standing_instructions: [] }),
-        model: "gpt-6.2-sol",
+        model: "gpt-model-q2",
         latencyMs: 1,
         attempts: 1,
       });
@@ -214,11 +214,11 @@ describe("persistent instruction extraction", () => {
       };
 
       const baseConfig = service.read();
-      expect(baseConfig.model).toBe("gpt-5.6-terra");
+      expect(baseConfig.model).toBe("gpt-model-r");
       expect(baseConfig.reasoningEffort).toBe("high");
       await extractor.extract(input, baseConfig);
       expect(generate.mock.calls[0]?.[1]).toMatchObject({
-        model: "gpt-5.6-terra",
+        model: "gpt-model-r",
         reasoningEffort: "high",
       });
 
@@ -232,11 +232,11 @@ describe("persistent instruction extraction", () => {
         "utf8",
       );
       const overriddenConfig = service.read();
-      expect(overriddenConfig.model).toBe("gpt-5.6-terra");
+      expect(overriddenConfig.model).toBe("gpt-model-r");
       expect(overriddenConfig.reasoningEffort).toBe("high");
       await extractor.extract(input, overriddenConfig);
       expect(generate.mock.calls[1]?.[1]).toMatchObject({
-        model: "gpt-5.6-terra",
+        model: "gpt-model-r",
         reasoningEffort: "medium",
       });
     } finally {
@@ -275,7 +275,7 @@ describe("persistent instruction extraction", () => {
           },
         ],
       }),
-      model: "gpt-6.1-sol",
+      model: "gpt-model-q",
       latencyMs: 1,
       attempts: 1,
     });
@@ -306,7 +306,7 @@ describe("persistent instruction extraction", () => {
   it("excludes work-item lists from the persistent instruction prompt", async () => {
     const generate = vi.fn().mockResolvedValue({
       content: JSON.stringify({ standing_instructions: [] }),
-      model: "gpt-6.1-sol",
+      model: "gpt-model-q",
       latencyMs: 1,
       attempts: 1,
     });
@@ -328,7 +328,7 @@ describe("persistent instruction extraction", () => {
     );
   });
 
-  it("rejects an invalid Sol response without returning candidates", async () => {
+  it("rejects an invalid Quebec response without returning candidates", async () => {
     const extractor = createPersistentInstructionExtractor({
       apiKey: "test-typesafe-key",
       fetchImpl: async () => new Response(JSON.stringify({
@@ -336,7 +336,7 @@ describe("persistent instruction extraction", () => {
       }), { status: 200 }),
       generate: vi.fn().mockResolvedValue({
         content: "not-json",
-        model: "gpt-6.1-sol",
+        model: "gpt-model-q",
         latencyMs: 1,
         attempts: 1,
       }),

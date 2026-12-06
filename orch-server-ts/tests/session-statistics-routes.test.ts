@@ -22,9 +22,9 @@ import {
   read as createStatisticsRead,
   usageRow as statisticsUsageRow,
 } from "./fixtures/session_statistics_aggregation.fixtures.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 const config = parseOrchServerConfig({
   environment: "production",

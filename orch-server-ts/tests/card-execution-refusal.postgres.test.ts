@@ -10,7 +10,7 @@ import { cardRouteErrorResponse } from "../src/cards/card_route_body.js";
 import { ModelPresetAvailabilityService } from "../src/model/model_preset_availability.js";
 import { SessionCreateNodeSelectionError } from "../src/session/session_create_node_selector.js";
 import { appendCardEventTx, prepareCardWorkSchema } from "./card-work-postgres-fixture.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
 
 const actor = { actorKind: "user" as const, actorSessionId: null, actorUserId: "user" };
@@ -126,7 +126,7 @@ describe("card execution refusal reasons", () => {
     { getSummary: () => ({ generatedAt: rejectedUntil, collectedAt: null, nodes: [] }),
       getLimitRejection: () => ({ rejectedUntil, rateLimitType: "five_hour", observedAt: rejectedUntil }),
       getClaudePoolAccountsForAvailability: () => [] },
-    repositoryModelCatalog(),
+    sampleModelCatalogStore(),
   );
 
   async function settingsRefusal(router: unknown, modelPreset: string | null) {

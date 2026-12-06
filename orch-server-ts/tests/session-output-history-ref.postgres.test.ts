@@ -12,7 +12,7 @@ import { createLiveDbSqlResolver } from "../src/runtime/live_db_sql.js";
 import { createLiveAttachmentReadRepository } from "../src/runtime/live_attachment_read_repository.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
 import { prepareCardWorkSchema } from "./card-work-postgres-fixture.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
 const describePostgres = decidePostgresTests().backendAvailable ? describe : describe.skip;
 
@@ -38,7 +38,7 @@ describePostgres("session output attachment history references PostgreSQL contra
       new LiveEventIngressSqlProvider(sqlResolver),
       undefined,
       undefined,
-      { modelCatalog: repositoryModelCatalog() },
+      { modelCatalog: sampleModelCatalogStore() },
     );
     attachmentReadRepository = createLiveAttachmentReadRepository(sqlResolver);
     outboxDirectory = await mkdtemp(join(tmpdir(), "session-output-history-"));

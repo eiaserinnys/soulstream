@@ -4,9 +4,9 @@ import { createSessionStatisticsDailyState } from "../src/usage/session_statisti
 import { buildDailyOverview } from "../src/usage/session_statistics_daily_merge.js";
 import { read, usageRow, fact, missingRow } from "./fixtures/session_statistics_aggregation.fixtures.js";
 import type { SessionStatisticsReadResult } from "../src/usage/session_statistics_types.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const CATALOG = catalog.snapshot();
 
 

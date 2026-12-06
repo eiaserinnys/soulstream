@@ -12,9 +12,9 @@ import {
 } from "../src/node/event_ingress_repository.js";
 import { FileEventIngressDeadLetterStore } from "../src/node/event_ingress_dead_letter_store.js";
 import type { EventAppendBatch } from "../src/node/event_ingress_types.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 const STREAM_ID = "018f47b7-c6de-7d64-9c8d-0b62cbbb2e10";
 
@@ -212,7 +212,7 @@ describe("EventIngressRepository", () => {
           backend: "codex",
           provider: "codex",
           preset_id: null,
-          requested_model: "gpt-6-luna",
+          requested_model: "gpt-model-o2",
           provider_attribution: "configured_alias",
         },
         usage: {
@@ -278,7 +278,7 @@ describe("EventIngressRepository", () => {
           backend: "codex",
           provider: "codex",
           preset_id: null,
-          requested_model: "gpt-6-luna",
+          requested_model: "gpt-model-o2",
           provider_attribution: "configured_alias",
         },
         usage: { input_tokens: 10, output_tokens: 2 },

@@ -24,9 +24,9 @@ import type { AttachmentAccessProvider, AttachmentNode, AttachmentTransport, Att
 import type { UiEventRepository } from "../src/ui-events/ui_event_routes.js";
 import { UI_EVENT_COLLECTION_DISABLED } from "../src/ui-events/ui_event_settings.js";
 import type { UsageSummaryClaudeAccount } from "../src/usage/provider_usage_wire.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 const config = parseOrchServerConfig({
   environment: "test",
@@ -682,8 +682,8 @@ describe("live provider factory boundary", () => {
       capabilities: { max_concurrent: 8, runner_inventory_v1: true },
       supported_backends: ["claude", "codex"],
       model_presets: [{
-        id: "codex-5.6-sol",
-        label: "Codex - 5.6 Sol",
+        id: "codex-5.6-quebec",
+        label: "Codex - 5.6 Quebec",
         backend: "codex",
         available: false,
         reason: "env_unresolved",
@@ -698,7 +698,7 @@ describe("live provider factory boundary", () => {
     await expect(bundle.executeProxyRoutes.provider.executeNew({
       prompt: "hello",
       profile: "base-agent",
-      model_preset: "codex-5.6-sol",
+      model_preset: "codex-5.6-quebec",
       caller_info: { source: "execute-proxy" },
     })).rejects.toMatchObject({
       statusCode: 400,

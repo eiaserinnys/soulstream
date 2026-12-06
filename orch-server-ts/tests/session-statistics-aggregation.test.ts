@@ -27,10 +27,10 @@ import {
   toolCallRow,
   usageRow,
 } from "./fixtures/session_statistics_aggregation.fixtures.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 import { normalizeSessionStatisticsEvent } from "../src/usage/session_statistics_normalizer.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const CATALOG = catalog.snapshot();
 
 
@@ -38,24 +38,24 @@ describe("session statistics coverage aggregation", () => {
   it("splits compatible historical costs and leaves unknown versions unsplit", () => {
     const breakdown = (pricingVersion: string | null) => {
       const row = usageRow({ fact: fact({
-        provider: "claude", model: "claude-sonnet-5", input_total: 100,
+        provider: "claude", model: "claude-model-b", input_total: 100,
         cache_read: 40, cache_write: 0, output_total: 20,
-        known_cost_usd: 0.000328, pricing_version: pricingVersion,
+        known_cost_usd: 0.00014, pricing_version: pricingVersion,
       }) });
       const result = read([row], {}, new Map([
-        [sessionStatisticsSourceKey("session-1", 20, "usage:aggregate"), "0.000329"],
+        [sessionStatisticsSourceKey("session-1", 20, "usage:aggregate"), "0.000141"],
       ]));
       return aggregateSessionStatisticsMetrics(result, selectOwnedSessionStatisticsRows(result), CATALOG).reference_cost_breakdown;
     };
     const current = breakdown(CATALOG.price_snapshot.price_version);
     expect(current).toEqual({
-      cache_read: { known_cost_usd: 0.000008, is_partial: false },
-      non_cache: { known_cost_usd: 0.000321, is_partial: false },
+      cache_read: { known_cost_usd: 0.00002, is_partial: false },
+      non_cache: { known_cost_usd: 0.000121, is_partial: false },
     });
-    for (const version of ["api-list-usd-2026-10-19-v1", "api-list-usd-2026-11-17-v1", "api-list-usd-2026-11-17-v2", "api-list-usd-2026-11-18-v1", "api-list-usd-2026-11-19-v1"]) {
+    for (const version of ["price-older"]) {
       expect(breakdown(version), version).toEqual(current);
     }
-    for (const version of ["api-list-usd-2026-10-19-v1-probe1209", null]) {
+    for (const version of ["price-unknown", null]) {
       expect(breakdown(version)).toEqual({
         cache_read: { known_cost_usd: null, is_partial: true },
         non_cache: { known_cost_usd: null, is_partial: true },
@@ -64,8 +64,8 @@ describe("session statistics coverage aggregation", () => {
   });
 
   it.each([
-    { provider: "claude", model: "claude-haiku-5-5", cost: 0.61 },
-    { provider: "kimi", model: "k3.1-pro", cost: 12.2 },
+    { provider: "claude", model: "claude-model-a", cost: 8 },
+    { provider: "kimi", model: "kimi-model-v", cost: 3.5 },
   ])("counts a known cost for $model usage", ({ provider, model, cost }) => {
     const usageFact = normalizeSessionStatisticsEvent({
       sessionId: "session-1",
@@ -109,7 +109,7 @@ describe("session statistics coverage aggregation", () => {
     expect(result.by_model.reduce((sum, row) => sum + (row.metrics.total_tokens ?? 0), 0)).toBe(120);
     expect(result.by_project.reduce((sum, row) => sum + (row.metrics.total_tokens ?? 0), 0)).toBe(120);
     expect(result.options.models).toEqual([
-      { provider: "claude", model: "sonnet", backend: "claude", label: "sonnet" },
+      { provider: "claude", model: "model-tango", backend: "claude", label: "model-tango" },
     ]);
     expect(result.options.projects.map((project) => project.project_id)).toEqual(["inside"]);
     expect(result.options.project_roster).toEqual(["inside"]);
@@ -350,17 +350,17 @@ describe("session statistics coverage aggregation", () => {
     const row = usageRow({
       fact: fact({
         provider: "claude",
-        model: "claude-sonnet-5",
+        model: "claude-model-b",
         input_total: 100,
         cache_read: 40,
         cache_write: 0,
         output_total: 20,
-        known_cost_usd: 0.000328,
+        known_cost_usd: 0.00014,
         pricing_version: CATALOG.price_snapshot.price_version,
       }),
     });
     const decimals = new Map([
-      [sessionStatisticsSourceKey("session-1", 20, "usage:aggregate"), "0.000329"],
+      [sessionStatisticsSourceKey("session-1", 20, "usage:aggregate"), "0.000141"],
     ]);
     const result = read([row], {}, decimals);
     const metrics = aggregateSessionStatisticsMetrics(result, selectOwnedSessionStatisticsRows(result), CATALOG);
@@ -368,13 +368,13 @@ describe("session statistics coverage aggregation", () => {
     expect(metrics.total_tokens).toBe(80);
     expect(metrics.provider_total_tokens).toBe(120);
     expect(metrics.ordinary_input).toBe(60);
-    expect(metrics.reference_cost_usd).toBe(0.000329);
+    expect(metrics.reference_cost_usd).toBe(0.000141);
     expect(metrics.reference_cost_breakdown.cache_read).toEqual({
-      known_cost_usd: 0.000008,
+      known_cost_usd: 0.00002,
       is_partial: false,
     });
     expect(metrics.reference_cost_breakdown.non_cache).toEqual({
-      known_cost_usd: 0.000321,
+      known_cost_usd: 0.000121,
       is_partial: false,
     });
     const index = createSessionStatisticsCoverageIndex(result);
@@ -391,12 +391,12 @@ describe("session statistics coverage aggregation", () => {
     const priced = usageRow({
       fact: fact({
         provider: "claude",
-        model: "claude-sonnet-5",
+        model: "claude-model-b",
         input_total: 100,
         cache_read: 40,
         cache_write: 0,
         output_total: 20,
-        known_cost_usd: 0.000328,
+        known_cost_usd: 0.00014,
         pricing_version: CATALOG.price_snapshot.price_version,
       }),
     });
@@ -417,15 +417,15 @@ describe("session statistics coverage aggregation", () => {
       }),
     });
     const decimals = new Map([
-      [sessionStatisticsSourceKey("session-1", 20, "usage:aggregate"), "0.000328"],
+      [sessionStatisticsSourceKey("session-1", 20, "usage:aggregate"), "0.00014"],
     ]);
     const result = read([priced, unpriced], {}, decimals);
     const metrics = aggregateSessionStatisticsMetrics(result, selectOwnedSessionStatisticsRows(result), CATALOG);
 
-    expect(metrics.reference_cost_usd).toBe(0.000328);
+    expect(metrics.reference_cost_usd).toBe(0.00014);
     expect(metrics.reference_cost_breakdown).toEqual({
-      cache_read: { known_cost_usd: 0.000008, is_partial: true },
-      non_cache: { known_cost_usd: 0.00032, is_partial: true },
+      cache_read: { known_cost_usd: 0.00002, is_partial: true },
+      non_cache: { known_cost_usd: 0.00012, is_partial: true },
     });
   });
 
@@ -471,7 +471,7 @@ describe("session statistics coverage aggregation", () => {
           accounting_key: `command-${index + 1}`,
           input_id: `input-${index + 1}`,
           provider: index === 0 ? "claude" : "codex",
-          model: index === 0 ? "sonnet" : "gpt",
+          model: index === 0 ? "model-tango" : "gpt",
         }),
       });
     });
@@ -485,7 +485,7 @@ describe("session statistics coverage aggregation", () => {
     const unfiltered = buildSessionStatisticsOptions(read(rows, {}, new Map(), sessions));
     const filtered = buildSessionStatisticsOptions(read(rows, {
       provider: "claude",
-      model: "sonnet",
+      model: "model-tango",
       project_ids: ["project-6"],
     }, new Map(), sessions));
 
@@ -678,7 +678,7 @@ describe("session statistics coverage aggregation", () => {
         input_id: "input-3",
         accounting_key: "command-3",
         provider: "claude",
-        model: "sonnet",
+        model: "model-tango",
       }),
     });
     const otherTool = {
@@ -696,7 +696,7 @@ describe("session statistics coverage aggregation", () => {
     const result = buildSessionStatisticsMaterial(read(
       [
         boundaryRow(10, "command_started", {
-          usage_snapshot: { provider: "claude", requested_model: "sonnet", backend: "claude" },
+          usage_snapshot: { provider: "claude", requested_model: "model-tango", backend: "claude" },
         }),
         otherStart,
         materialRow(30, "input/selected", 5),
@@ -706,7 +706,7 @@ describe("session statistics coverage aggregation", () => {
         toolCallRow(39),
         otherTool,
       ],
-      { provider: "claude", model: "sonnet", project_ids: ["project-1"] },
+      { provider: "claude", model: "model-tango", project_ids: ["project-1"] },
       new Map(),
       [
         { sessionId: "session-1", folderId: "folder-1", cardFolderId: null, projectId: "project-1", projectLabel: "Project 1" },
@@ -723,14 +723,14 @@ describe("session statistics coverage aggregation", () => {
   it("filters command materials and tools by the terminal owner's actual model", () => {
     const rows = [
       boundaryRow(10, "command_started", {
-        usage_snapshot: { provider: "claude", requested_model: "sonnet", backend: "claude" },
+        usage_snapshot: { provider: "claude", requested_model: "model-tango", backend: "claude" },
       }),
-      usageRow({ fact: fact({ model: "opus" }) }),
+      usageRow({ fact: fact({ model: "model-sigma" }) }),
       materialRow(30, "input/actual-model", 5, { quality: ["replayed_history"] }),
       toolCallRow(40),
     ];
-    const actual = buildDay(read(rows, { provider: "claude", model: "opus" }), "2026-10-19", CATALOG);
-    const requested = buildDay(read(rows, { provider: "claude", model: "sonnet" }), "2026-10-19", CATALOG);
+    const actual = buildDay(read(rows, { provider: "claude", model: "model-sigma" }), "2026-10-19", CATALOG);
+    const requested = buildDay(read(rows, { provider: "claude", model: "model-tango" }), "2026-10-19", CATALOG);
 
     expect(actual.totals.metrics.total_tokens).toBe(120);
     expect(actual.input_material.observed_approximate_tokens).toBe(5);

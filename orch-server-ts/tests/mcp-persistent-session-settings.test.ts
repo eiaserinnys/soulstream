@@ -11,15 +11,15 @@ import {
   readStoredPersistentSettings,
   type PersistentSessionSettings,
 } from "@soulstream/wire-schema/persistent-session-settings";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const CATALOG = catalog.snapshot();
 
 
 const currentSettings: PersistentSessionSettings = {
-  default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
-  fallback_models: [{ model_preset: "codex-6.1-sol", reasoning_effort: "high" }],
+  default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
+  fallback_models: [{ model_preset: "codex-6.1-quebec", reasoning_effort: "high" }],
   show_generation_separator: true,
   show_character: true,
   show_jev_candidates: true,
@@ -49,7 +49,7 @@ function setup(modelCatalog: { snapshot: () => typeof CATALOG } = catalog) {
     agent_id: "agent-1",
     display_name: "Persistent session",
     folder_id: "folder-1",
-    model_preset: "claude-opus",
+    model_preset: "claude-sigma",
     model: "claude-opus-model",
     reasoning_effort: "high",
     metadata: [
@@ -57,7 +57,7 @@ function setup(modelCatalog: { snapshot: () => typeof CATALOG } = catalog) {
       buildPersistentSettingsMetadataEntry(currentSettings),
     ],
   });
-  const service = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>"node-a", connectedNodeIds: () => ["eiaserinnys"],
+  const service = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>"node-a", connectedNodeIds: () => ["node-m"],
     reads: async () => ({
       getSession: async (id: string) => rows.get(id) ?? null,
       listPersistentSessions: async () => [],
@@ -147,18 +147,18 @@ describe("update_persistent_session_settings MCP tool", () => {
     h.setLimitRejected(true);
 
     const updated = await h.service.update({} as never, "mcp-session", {
-      settings: { default_model: { model_preset: "codex-6.1-sol", reasoning_effort: "high" } },
+      settings: { default_model: { model_preset: "codex-6.1-quebec", reasoning_effort: "high" } },
     });
     expect(updated.model_change).toBe("next_execution_start");
     expect(h.commandPayloads).toHaveLength(1);
-    expect(h.requireAvailable).toHaveBeenNthCalledWith(1, "node-1", "codex-6.1-sol", { allowLimitRejected: true });
+    expect(h.requireAvailable).toHaveBeenNthCalledWith(1, "node-1", "codex-6.1-quebec", { allowLimitRejected: true });
 
     await expect(h.service.create({} as never, {
       display_name: "New PAS",
       agent_id: "agent-1",
-      settings: { default_model: { model_preset: "codex-6.1-sol", reasoning_effort: "high" } },
+      settings: { default_model: { model_preset: "codex-6.1-quebec", reasoning_effort: "high" } },
     }, { warn: vi.fn() })).rejects.toMatchObject({ statusCode: 422, code: "INVALID_MODEL_PRESET" });
-    expect(h.requireAvailable).toHaveBeenNthCalledWith(2, "eiaserinnys", "codex-6.1-sol");
+    expect(h.requireAvailable).toHaveBeenNthCalledWith(2, "node-m", "codex-6.1-quebec");
   });
 
   it("keeps the stored target node when a save without a node changes only the effort", async () => {
@@ -166,19 +166,19 @@ describe("update_persistent_session_settings MCP tool", () => {
     const row = h.makeRow("mcp-session");
     row.metadata = [
       { type: "persistent_session", value: { enabled: true } },
-      buildPersistentSettingsMetadataEntry({ ...currentSettings, default_model: { model_preset: "claude-opus", reasoning_effort: "high", node_id: "alternate-node" } }),
+      buildPersistentSettingsMetadataEntry({ ...currentSettings, default_model: { model_preset: "claude-sigma", reasoning_effort: "high", node_id: "alternate-node" } }),
     ];
     h.rows.set("mcp-session", row);
 
     await h.service.update({} as never, "mcp-session", {
-      settings: { default_model: { model_preset: "claude-opus", reasoning_effort: "medium" } },
+      settings: { default_model: { model_preset: "claude-sigma", reasoning_effort: "medium" } },
     });
     expect(h.commandPayloads.at(-1)?.settings).toMatchObject({
-      default_model: { model_preset: "claude-opus", reasoning_effort: "medium", node_id: "alternate-node" },
+      default_model: { model_preset: "claude-sigma", reasoning_effort: "medium", node_id: "alternate-node" },
     });
 
     await h.service.update({} as never, "mcp-session", {
-      settings: { default_model: { model_preset: "codex-6.1-sol", reasoning_effort: "high" } },
+      settings: { default_model: { model_preset: "codex-6.1-quebec", reasoning_effort: "high" } },
     });
     expect((h.commandPayloads.at(-1)?.settings as { default_model: Record<string, unknown> }).default_model)
       .not.toHaveProperty("node_id");
@@ -189,18 +189,18 @@ describe("update_persistent_session_settings MCP tool", () => {
     const row = h.makeRow("mcp-session");
     row.metadata = [
       { type: "persistent_session", value: { enabled: true } },
-      buildPersistentSettingsMetadataEntry({ ...currentSettings, default_model: { model_preset: "claude-opus", reasoning_effort: "medium", node_id: "alternate-node" } }),
+      buildPersistentSettingsMetadataEntry({ ...currentSettings, default_model: { model_preset: "claude-sigma", reasoning_effort: "medium", node_id: "alternate-node" } }),
     ];
     h.rows.set("mcp-session", row);
 
     // The screens show the preset default for a choice on another node and send no effort for it.
     await h.service.update({} as never, "mcp-session", {
-      settings: { default_model: { model_preset: "claude-opus", reasoning_effort: null, node_id: "node-1" } },
+      settings: { default_model: { model_preset: "claude-sigma", reasoning_effort: null, node_id: "node-1" } },
     });
     expect(h.commandPayloads.at(-1)?.settings).toMatchObject({
-      default_model: { model_preset: "claude-opus", reasoning_effort: "high", node_id: "node-1" },
+      default_model: { model_preset: "claude-sigma", reasoning_effort: "high", node_id: "node-1" },
     });
-    expect(h.requireAvailable).toHaveBeenLastCalledWith("node-1", "claude-opus", { allowLimitRejected: true });
+    expect(h.requireAvailable).toHaveBeenLastCalledWith("node-1", "claude-sigma", { allowLimitRejected: true });
   });
 
   it("refuses a run node where the session's agent profile is not installed", async () => {
@@ -208,23 +208,23 @@ describe("update_persistent_session_settings MCP tool", () => {
     const row = h.makeRow("mcp-session");
     row.metadata = [
       { type: "persistent_session", value: { enabled: true } },
-      buildPersistentSettingsMetadataEntry({ ...currentSettings, default_model: { model_preset: "claude-opus", reasoning_effort: "high", node_id: "alternate-node" } }),
+      buildPersistentSettingsMetadataEntry({ ...currentSettings, default_model: { model_preset: "claude-sigma", reasoning_effort: "high", node_id: "alternate-node" } }),
     ];
     h.rows.set("mcp-session", row);
     h.removeProfileFrom("bare-node");
 
     await expect(h.service.update({} as never, "mcp-session", {
-      settings: { default_model: { model_preset: "claude-opus", reasoning_effort: null, node_id: "bare-node" } },
+      settings: { default_model: { model_preset: "claude-sigma", reasoning_effort: null, node_id: "bare-node" } },
     })).rejects.toMatchObject({ statusCode: 422, code: "INVALID_MODEL_NODE" });
     expect(h.commandPayloads).toHaveLength(0);
 
     // Only a change of node is checked: the stored node keeps taking effort changes after its profile goes.
     h.removeProfileFrom("alternate-node");
     await h.service.update({} as never, "mcp-session", {
-      settings: { default_model: { model_preset: "claude-opus", reasoning_effort: "medium", node_id: "alternate-node" } },
+      settings: { default_model: { model_preset: "claude-sigma", reasoning_effort: "medium", node_id: "alternate-node" } },
     });
     expect(h.commandPayloads.at(-1)?.settings).toMatchObject({
-      default_model: { model_preset: "claude-opus", reasoning_effort: "medium", node_id: "alternate-node" },
+      default_model: { model_preset: "claude-sigma", reasoning_effort: "medium", node_id: "alternate-node" },
     });
   });
 
@@ -233,15 +233,15 @@ describe("update_persistent_session_settings MCP tool", () => {
     h.rows.set("worktree-session", { ...h.makeRow("worktree-session"), worktree_id: "worktree-1" });
 
     await expect(h.service.update({} as never, "worktree-session", {
-      settings: { default_model: { model_preset: "claude-opus", reasoning_effort: null, node_id: "alternate-node" } },
+      settings: { default_model: { model_preset: "claude-sigma", reasoning_effort: null, node_id: "alternate-node" } },
     })).rejects.toMatchObject({ statusCode: 422, code: "INVALID_MODEL_NODE" });
     expect(h.commandPayloads).toHaveLength(0);
 
     await h.service.update({} as never, "worktree-session", {
-      settings: { default_model: { model_preset: "claude-opus", reasoning_effort: "medium", node_id: "node-1" } },
+      settings: { default_model: { model_preset: "claude-sigma", reasoning_effort: "medium", node_id: "node-1" } },
     });
     expect(h.commandPayloads.at(-1)?.settings).toMatchObject({
-      default_model: { model_preset: "claude-opus", reasoning_effort: "medium" },
+      default_model: { model_preset: "claude-sigma", reasoning_effort: "medium" },
     });
   });
 
@@ -278,7 +278,7 @@ describe("update_persistent_session_settings MCP tool", () => {
     h.rows.set("mcp-session", h.makeRow("mcp-session"));
     const fallbacks = [
       { model_preset: "gemini-4-argon", reasoning_effort: "high" },
-      { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
+      { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
     ];
 
     const updated = await h.call({ session_id: "mcp-session", fallback_models: fallbacks });
@@ -304,7 +304,7 @@ describe("update_persistent_session_settings MCP tool", () => {
   });
 
   it("reads legacy single fallback metadata and null as a list", () => {
-    const legacySelection = { model_preset: "codex-6.1-sol", reasoning_effort: "high" };
+    const legacySelection = { model_preset: "codex-6.1-quebec", reasoning_effort: "high" };
     const legacy = readStoredPersistentSettings([{
       type: "persistent_settings",
       value: { default_model: legacySelection, fallback_model: legacySelection },
@@ -324,7 +324,7 @@ describe("update_persistent_session_settings MCP tool", () => {
     const mcpRow = h.makeRow("mcp-session");
     h.rows.set("put-session", putRow);
     h.rows.set("mcp-session", mcpRow);
-    const patch = { default_model: { model_preset: "codex-6.1-sol", reasoning_effort: "high" } };
+    const patch = { default_model: { model_preset: "codex-6.1-quebec", reasoning_effort: "high" } };
 
     const putResult = await h.service.update({} as never, "put-session", { settings: patch });
     const mcpResult = await h.call({ session_id: "mcp-session", ...patch });
@@ -403,7 +403,7 @@ describe("update_persistent_session_settings MCP tool", () => {
 
     expect(await h.call({ session_id: "mcp-session", future_setting: true })).toMatchObject({ isError: true });
     expect(await h.call({ session_id: "mcp-session", show_character: "yes" })).toMatchObject({ isError: true });
-    expect(await h.call({ session_id: "mcp-session", default_model: { model_preset: "claude-opus", reasoning_effort: "ultra" } })).toMatchObject({ isError: true });
+    expect(await h.call({ session_id: "mcp-session", default_model: { model_preset: "claude-sigma", reasoning_effort: "ultra" } })).toMatchObject({ isError: true });
     expect(await h.call({ session_id: "missing", show_character: false })).toMatchObject({ isError: true });
     expect(await h.call({ session_id: "ordinary", show_character: false })).toMatchObject({ isError: true });
     h.setCallerEmail("other@example.com");

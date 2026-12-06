@@ -19,9 +19,9 @@ import {
   createFullSchemaPostgresHarness,
   type FullSchemaPostgresHarness,
 } from "./board_yjs_postgres_harness.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const CATALOG = catalog.snapshot();
 
 
@@ -237,17 +237,17 @@ function createEvents(): SessionStatisticsEventInput[] {
     }),
     event(sessionId, 3, "result", "2026-10-25T14:00:00.000Z", {
       type: "result", success: false, output_command_id: "period-command", input_id: "period-input",
-      model: "gpt-6-luna", usage: { input_tokens: 80, output_tokens: 10 },
+      model: "gpt-model-o2", usage: { input_tokens: 80, output_tokens: 10 },
       usage_snapshot: usageSnapshot(),
     }),
     event(sessionId, 4, "complete", "2026-10-25T18:00:00.000Z", {
       type: "complete", output_command_id: "period-command", input_id: "period-input",
-      model: "gpt-6-luna", usage: { input_tokens: 12, output_tokens: 3 },
+      model: "gpt-model-o2", usage: { input_tokens: 12, output_tokens: 3 },
       usage_snapshot: usageSnapshot(),
     }),
     event(sessionId, 5, "complete", "2026-10-26T05:00:00.000Z", {
       type: "complete", output_command_id: "period-command", input_id: "period-input",
-      model: "gpt-6-luna", usage: { input_tokens: 900, output_tokens: 90 },
+      model: "gpt-model-o2", usage: { input_tokens: 900, output_tokens: 90 },
       usage_snapshot: usageSnapshot(),
     }),
     event(sessionId, 6, "user_message", "2026-10-19T13:00:00.000Z", {
@@ -258,7 +258,7 @@ function createEvents(): SessionStatisticsEventInput[] {
     }),
     event(sessionId, 8, "complete", "2026-10-19T14:30:00.000Z", {
       type: "complete", output_command_id: "day-command", input_id: "day-input",
-      model: "gpt-6-luna", usage: { input_tokens: 7, output_tokens: 3 },
+      model: "gpt-model-o2", usage: { input_tokens: 7, output_tokens: 3 },
       usage_snapshot: usageSnapshot(),
     }),
     event(sessionId, 9, "input_material_manifest", "2026-10-19T14:45:00.000Z", manifest("day-command", "day-input", 100)),
@@ -266,7 +266,7 @@ function createEvents(): SessionStatisticsEventInput[] {
     event(sessionId, 11, "input_material_manifest", "2026-10-19T15:45:00.000Z", manifest("unrelated-command", "day-input", 777)),
     event(sessionId, 12, "complete", "2026-10-26T05:00:00.000Z", {
       type: "complete", output_command_id: "period-command", input_id: "period-input",
-      model: "gpt-6-luna", usage: { input_tokens: 999, output_tokens: 999 },
+      model: "gpt-model-o2", usage: { input_tokens: 999, output_tokens: 999 },
       usage_snapshot: usageSnapshot(),
     }),
     event(sessionId, 13, "user_message", "2026-10-25T13:30:00.000Z", {
@@ -277,12 +277,12 @@ function createEvents(): SessionStatisticsEventInput[] {
     }),
     event(sessionId, 15, "complete", "2026-10-25T18:00:00.000Z", {
       type: "complete", input_id: "late-terminal-input",
-      model: "gpt-6-luna", usage: { input_tokens: 20, output_tokens: 5 },
+      model: "gpt-model-o2", usage: { input_tokens: 20, output_tokens: 5 },
       usage_snapshot: usageSnapshot(),
     }),
     event(sessionId, 16, "complete", "2026-10-26T05:30:00.000Z", {
       type: "complete", input_id: "late-terminal-input",
-      model: "gpt-6-luna", usage: { input_tokens: 900, output_tokens: 90 },
+      model: "gpt-model-o2", usage: { input_tokens: 900, output_tokens: 90 },
       usage_snapshot: usageSnapshot(),
     }),
   ];
@@ -322,7 +322,7 @@ function usageSnapshot() {
     backend: "codex",
     provider: "codex",
     preset_id: null,
-    requested_model: "gpt-6-luna",
+    requested_model: "gpt-model-o2",
     provider_attribution: "configured_alias",
   };
 }

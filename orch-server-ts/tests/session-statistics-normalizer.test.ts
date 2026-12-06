@@ -17,12 +17,12 @@ import {
   representativeProviderEvents,
   unverifiedClaudeModelBreakdownEvent,
 } from "./fixtures/session_statistics_normalizer.fixtures.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 import { inferProvider } from "../src/usage/session_statistics_normalization_helpers.js";
 
 describe("provider prefix fallback", () => {
   it("uses catalog order and lets model rows take precedence", () => {
-    const catalog = repositoryModelCatalog().snapshot();
+    const catalog = sampleModelCatalogStore().snapshot();
     const changed = { ...catalog, provider_model_prefixes: [
       { prefix: "custom-", provider: "kimi" as const },
       { prefix: "custom-special-", provider: "codex" as const },
@@ -30,11 +30,11 @@ describe("provider prefix fallback", () => {
     expect(inferProvider(changed, "custom-special-test", null)).toBe("kimi");
     expect(inferProvider(changed, "custom-missing", null)).toBe("kimi");
     expect(inferProvider(changed, "unmapped", { model_usage: {} })).toBe("claude");
-    expect(inferProvider(changed, "gpt-6.2-sol", null)).toBe("codex");
+    expect(inferProvider(changed, "gpt-model-q2", null)).toBe("codex");
   });
 });
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const CATALOG = catalog.snapshot();
 
 
@@ -58,14 +58,14 @@ function unknownClaudeEvent(
     createdAt: "2026-10-20T00:10:00Z",
     payload: {
       type: "complete",
-      model: "claude-opus-5-5",
+      model: "claude-model-a",
       output_command_id: `native-format-${eventId}`,
       usage_snapshot: {
         schema_version: 1,
         backend: "claude",
         provider: "unknown",
         preset_id: null,
-        requested_model: "claude-opus-5-5",
+        requested_model: "claude-model-a",
         provider_attribution: "unknown",
       },
       usage,
@@ -98,7 +98,7 @@ describe("session statistics native usage number format", () => {
       total_tokens: 512_409,
       cache_read: 469_276,
       cache_write: 41_375,
-      known_cost_usd: 0.1288232,
+      known_cost_usd: 0.47803,
     });
     expect((fact?.total_tokens ?? 0) - (fact?.cache_read ?? 0)).toBe(43_133);
     expect((fact?.input_total ?? 0) - (fact?.cache_read ?? 0) - (fact?.cache_write ?? 0)).toBe(12);
@@ -272,7 +272,7 @@ describe("session statistics native usage number format", () => {
       output_tokens: 1_746,
     }, {
       model_usage: {
-        "claude-opus-5-5": {
+        "claude-model-a": {
           inputTokens: 4,
           cacheReadInputTokens: 60_970,
           cacheCreationInputTokens: 61_117,
@@ -289,7 +289,7 @@ describe("session statistics native usage number format", () => {
       cache_write: 41_375,
     });
     expect(model).toMatchObject({
-      model: "claude-opus-5-5",
+      model: "claude-model-a",
       input_total: 122_091,
       total_tokens: 122_844,
       cache_read: 60_970,
@@ -316,7 +316,7 @@ describe("session statistics normalizer", () => {
     expect(plain).toMatchObject({ provider: "deepseek", input_total: 3_208, output_total: 6, total_tokens: 3_214 });
 
     const kimi = usageFact(representativeProviderEvents.kimi);
-    expect(kimi).toMatchObject({ provider: "kimi", backend: "claude", model: "kimi-for-coding", input_total: 23, output_total: 13, total_tokens: 36, known_cost_usd: null });
+    expect(kimi).toMatchObject({ provider: "kimi", backend: "claude", model: "kimi-model-unpriced", input_total: 23, output_total: 13, total_tokens: 36, known_cost_usd: null });
   });
 
   it("keeps Claude model-map identity stable across enumeration order and encodes each raw key once", () => {
@@ -327,7 +327,7 @@ describe("session statistics normalizer", () => {
 
     expect(forward).toEqual(reverse);
     expect(forward).toEqual([
-      { part_key: "usage:model/claude-opus-5-5", model: "claude-opus-5-5", input: 29, output: 10, total: 39 },
+      { part_key: "usage:model/claude-model-a", model: "claude-model-a", input: 29, output: 10, total: 39 },
       { part_key: "usage:model/claude%2Fsonnet%255Bcanonical%5D", model: "claude/sonnet%5Bcanonical]", input: 0, output: 0, total: 0 },
     ].sort((left, right) => left.part_key.localeCompare(right.part_key)));
 
@@ -338,7 +338,7 @@ describe("session statistics normalizer", () => {
 
     const unverifiedCandidates = normalize(unverifiedClaudeModelBreakdownEvent).facts;
     const unverified = selectCanonicalUsageCandidates(unverifiedCandidates, CATALOG)[0];
-    expect(unverifiedCandidates.find((fact) => fact.representation === "aggregate")?.model).toBe("claude-opus-5-5");
+    expect(unverifiedCandidates.find((fact) => fact.representation === "aggregate")?.model).toBe("claude-model-a");
     expect(unverified).toMatchObject({
       representation: "aggregate",
       quality: ["model_breakdown_unverified"],
@@ -398,11 +398,11 @@ describe("session statistics normalizer", () => {
       payload: {
         type: "complete",
         output_command_id: "requested-only-command",
-        usage_snapshot: { schema_version: 1, backend: "claude", provider: "claude", preset_id: null, requested_model: "claude-opus-5-5", provider_attribution: "configured_alias" },
+        usage_snapshot: { schema_version: 1, backend: "claude", provider: "claude", preset_id: null, requested_model: "claude-model-a", provider_attribution: "configured_alias" },
         usage: { input_tokens: 4, cache_read_input_tokens: 2, cache_creation_input_tokens: 1, output_tokens: 1 },
       },
     }).facts.find((fact) => fact.fact_kind === "usage");
-    expect(requestedOnly).toMatchObject({ model: null, known_cost_usd: null, usage_snapshot: { requested_model: "claude-opus-5-5" } });
+    expect(requestedOnly).toMatchObject({ model: null, known_cost_usd: null, usage_snapshot: { requested_model: "claude-model-a" } });
 
     const unattributed = normalize({
       sessionId: "unattributed-provider",
@@ -425,7 +425,7 @@ describe("session statistics normalizer", () => {
       eventId: 80,
       eventType: "complete",
       createdAt: "2026-10-19T00:04:00Z",
-      payload: { type: "complete", output_command_id: "zero-command", model: "gpt-6-luna", usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-6-luna", provider_attribution: "configured_alias" }, usage: { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0, reasoning_output_tokens: 0 } },
+      payload: { type: "complete", output_command_id: "zero-command", model: "gpt-model-o2", usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-model-o2", provider_attribution: "configured_alias" }, usage: { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0, reasoning_output_tokens: 0 } },
     });
     expect(zero).toMatchObject({ input_total: 0, output_total: 0, total_tokens: 0, cache_read: 0, reasoning_output: 0 });
 
@@ -452,12 +452,12 @@ describe("session statistics normalizer", () => {
   it("uses the latest manifest for a command, replaces matching body fallback, and leaves hidden material null", () => {
     const events = [
       { sessionId: "material", eventId: 1, eventType: "user_message", createdAt: "2026-10-19T00:06:00Z", payload: { type: "user_message", input_id: "input-a", text: "safe input" } },
-      { sessionId: "material", eventId: 2, eventType: "input_material_manifest", createdAt: "2026-10-19T00:06:01Z", payload: { type: "input_material_manifest", output_command_id: "command-a", input_id: "input-a", usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-6-luna", provider_attribution: "configured_alias" }, execution_input: { command_id: "command-a", parts: [{ category: "user_prompt", source_key: "input/user", raw_chars_utf16: 8, approximate_tokens: 2, estimate_source: "manifest" }] } } },
-      { sessionId: "material", eventId: 3, eventType: "input_material_manifest", createdAt: "2026-10-19T00:06:02Z", payload: { type: "input_material_manifest", output_command_id: "command-a", input_id: "input-a", usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-6-luna", provider_attribution: "configured_alias" }, execution_input: { command_id: "command-a", parts: [{ category: "user_prompt", source_key: "input/user", raw_chars_utf16: 8, approximate_tokens: 2, estimate_source: "manifest" }, { category: "user_prompt", source_key: "input/user", raw_chars_utf16: 8, approximate_tokens: 2, estimate_source: "manifest" }] } } },
+      { sessionId: "material", eventId: 2, eventType: "input_material_manifest", createdAt: "2026-10-19T00:06:01Z", payload: { type: "input_material_manifest", output_command_id: "command-a", input_id: "input-a", usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-model-o2", provider_attribution: "configured_alias" }, execution_input: { command_id: "command-a", parts: [{ category: "user_prompt", source_key: "input/user", raw_chars_utf16: 8, approximate_tokens: 2, estimate_source: "manifest" }] } } },
+      { sessionId: "material", eventId: 3, eventType: "input_material_manifest", createdAt: "2026-10-19T00:06:02Z", payload: { type: "input_material_manifest", output_command_id: "command-a", input_id: "input-a", usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-model-o2", provider_attribution: "configured_alias" }, execution_input: { command_id: "command-a", parts: [{ category: "user_prompt", source_key: "input/user", raw_chars_utf16: 8, approximate_tokens: 2, estimate_source: "manifest" }, { category: "user_prompt", source_key: "input/user", raw_chars_utf16: 8, approximate_tokens: 2, estimate_source: "manifest" }] } } },
       { sessionId: "material", eventId: 4, eventType: "user_message", createdAt: "2026-10-19T00:06:03Z", payload: { type: "user_message", input_id: "input-hidden", text: "safe hidden" } },
-      { sessionId: "material", eventId: 5, eventType: "input_material_manifest", createdAt: "2026-10-19T00:06:04Z", payload: { type: "input_material_manifest", output_command_id: "command-hidden", input_id: "input-hidden", usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-6-luna", provider_attribution: "configured_alias" }, execution_input: { command_id: "command-hidden", parts: null } } },
+      { sessionId: "material", eventId: 5, eventType: "input_material_manifest", createdAt: "2026-10-19T00:06:04Z", payload: { type: "input_material_manifest", output_command_id: "command-hidden", input_id: "input-hidden", usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-model-o2", provider_attribution: "configured_alias" }, execution_input: { command_id: "command-hidden", parts: null } } },
       { sessionId: "material", eventId: 6, eventType: "context_manifest", createdAt: "2026-10-19T00:06:05Z", payload: { type: "context_manifest", sources: [{ id: "source-a", instance: "atom", chars: 5, token_estimate: 2 }] } },
-      { sessionId: "material", eventId: 7, eventType: "input_material_manifest", createdAt: "2026-10-19T00:06:06Z", payload: { type: "input_material_manifest", output_command_id: "command-empty", input_id: "input-empty", usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-6-luna", provider_attribution: "configured_alias" }, execution_input: { command_id: "command-empty", parts: [] } } },
+      { sessionId: "material", eventId: 7, eventType: "input_material_manifest", createdAt: "2026-10-19T00:06:06Z", payload: { type: "input_material_manifest", output_command_id: "command-empty", input_id: "input-empty", usage_snapshot: { schema_version: 1, backend: "codex", provider: "codex", preset_id: null, requested_model: "gpt-model-o2", provider_attribution: "configured_alias" }, execution_input: { command_id: "command-empty", parts: [] } } },
     ];
     const facts = events.flatMap((event) => normalize(event).facts);
     const materials = selectCanonicalInputMaterialFacts(facts);
@@ -540,14 +540,14 @@ describe("session statistics normalizer", () => {
   it("applies the keyless legacy boundary rule to single, ambiguous, and separate complete owners", () => {
     const events = [
       { sessionId: "legacy", eventId: 1, eventType: "user_message", createdAt: "2026-10-19T00:08:00Z", payload: { type: "user_message", text: "safe one" } },
-      { sessionId: "legacy", eventId: 2, eventType: "result", createdAt: "2026-10-19T00:08:01Z", payload: { type: "result", success: false, usage: { input_tokens: 10, output_tokens: 1 }, model: "gpt-6-luna" } },
+      { sessionId: "legacy", eventId: 2, eventType: "result", createdAt: "2026-10-19T00:08:01Z", payload: { type: "result", success: false, usage: { input_tokens: 10, output_tokens: 1 }, model: "gpt-model-o2" } },
       { sessionId: "legacy", eventId: 10, eventType: "user_message", createdAt: "2026-10-19T00:08:02Z", payload: { type: "user_message", text: "safe two" } },
-      { sessionId: "legacy", eventId: 11, eventType: "result", createdAt: "2026-10-19T00:08:03Z", payload: { type: "result", success: false, usage: { input_tokens: 20, output_tokens: 2 }, model: "gpt-6-luna" } },
-      { sessionId: "legacy", eventId: 12, eventType: "error", createdAt: "2026-10-19T00:08:04Z", payload: { type: "error", fatal: true, usage: { input_tokens: 21, output_tokens: 2 }, model: "gpt-6-luna" } },
+      { sessionId: "legacy", eventId: 11, eventType: "result", createdAt: "2026-10-19T00:08:03Z", payload: { type: "result", success: false, usage: { input_tokens: 20, output_tokens: 2 }, model: "gpt-model-o2" } },
+      { sessionId: "legacy", eventId: 12, eventType: "error", createdAt: "2026-10-19T00:08:04Z", payload: { type: "error", fatal: true, usage: { input_tokens: 21, output_tokens: 2 }, model: "gpt-model-o2" } },
       { sessionId: "legacy", eventId: 20, eventType: "user_message", createdAt: "2026-10-19T00:08:05Z", payload: { type: "user_message", text: "safe three" } },
-      { sessionId: "legacy", eventId: 21, eventType: "result", createdAt: "2026-10-19T00:08:06Z", payload: { type: "result", success: false, usage: { input_tokens: 30, output_tokens: 3 }, model: "gpt-6-luna" } },
-      { sessionId: "legacy", eventId: 22, eventType: "complete", createdAt: "2026-10-19T00:08:07Z", payload: { type: "complete", usage: { input_tokens: 40, output_tokens: 4 }, model: "gpt-6-luna" } },
-      { sessionId: "legacy-unresolved", eventId: 30, eventType: "error", createdAt: "2026-10-19T00:08:08Z", payload: { type: "error", fatal: true, usage: { input_tokens: 50, output_tokens: 5 }, model: "gpt-6-luna" } },
+      { sessionId: "legacy", eventId: 21, eventType: "result", createdAt: "2026-10-19T00:08:06Z", payload: { type: "result", success: false, usage: { input_tokens: 30, output_tokens: 3 }, model: "gpt-model-o2" } },
+      { sessionId: "legacy", eventId: 22, eventType: "complete", createdAt: "2026-10-19T00:08:07Z", payload: { type: "complete", usage: { input_tokens: 40, output_tokens: 4 }, model: "gpt-model-o2" } },
+      { sessionId: "legacy-unresolved", eventId: 30, eventType: "error", createdAt: "2026-10-19T00:08:08Z", payload: { type: "error", fatal: true, usage: { input_tokens: 50, output_tokens: 5 }, model: "gpt-model-o2" } },
     ];
     const selections = selectCanonicalUsageCandidates(events.flatMap((event) => normalize(event).facts), CATALOG);
 

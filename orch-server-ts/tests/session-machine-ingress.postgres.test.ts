@@ -32,7 +32,7 @@ import {
  sessionCanonicalProjection,
  type SessionGateRow,
 } from '../src/node/event_session_gate.js';
-import { repositoryModelCatalog } from './helpers/model_catalog.js';
+import { sampleModelCatalogStore } from './helpers/model_catalog.js';
 import {
  createFullSchemaPostgresHarness,
  type FullSchemaPostgresHarness,
@@ -65,7 +65,7 @@ function repository():EventIngressRepository{
   {resolveSql:async()=>h.sql as unknown as EventIngressSql},
   applyEventSessionEffect,
   undefined,
-  {modelCatalog:repositoryModelCatalog()},
+  {modelCatalog:sampleModelCatalogStore()},
  );
 }
 

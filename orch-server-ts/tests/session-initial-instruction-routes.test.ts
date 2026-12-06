@@ -2,7 +2,7 @@ import { isPersistentInitialInstructionText } from "@soulstream/wire-schema/conv
 import { describe, expect, it } from "vitest";
 
 import { PersistentSessionSettingsService } from "../src/session/persistent_session_settings_service.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
 import {
   InMemoryNodeRegistry,
@@ -146,7 +146,7 @@ describe("POST /api/sessions initial_instruction contract", () => {
   });
 
   it.each(["en", "ja", "zh-Hans"])("hides the %s first message of a new persistent session", async (language) => {
-    const catalog = repositoryModelCatalog();
+    const catalog = sampleModelCatalogStore();
     const service = new PersistentSessionSettingsService({
       installLanguage: language,
       defaultExecutionNodeId: ()=>"fake-node",
