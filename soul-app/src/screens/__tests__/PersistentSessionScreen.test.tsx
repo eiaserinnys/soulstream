@@ -58,7 +58,10 @@ jest.mock('../../components/persistent/PersistentSessionTaskList', () => {
       ? <ObservedList list={list} onOpenCard={onOpenCard} />
       : <Pressable testID="choose-card" onPress={() => onOpenCard('card-1')} />}</View> };
 });
-jest.mock('../../components/persistent/SwayCharacter', () => ({ SwayCharacter: () => null }));
+jest.mock('../../components/persistent/SwayCharacter', () => {
+  const { View } = require('react-native');
+  return { SwayCharacter: (props: any) => props.source ? <View testID="character-image" source={props.source} /> : null };
+});
 jest.mock('../../components/persistent/PersistentSessionCardOverlay', () => {
   const { Pressable, View } = require('react-native');
   return { PersistentSessionCardOverlay: ({ cardId, sessionId, bottomSafeAreaInset, sheetTop, railBand, onClose }: any) => cardId ? <View testID="persistent-card-overlay-mock" cardId={cardId} sessionId={sessionId} bottomSafeAreaInset={bottomSafeAreaInset} sheetTop={sheetTop} railBand={railBand}>
@@ -117,6 +120,47 @@ beforeEach(() => {
   }));
   (globalThis as any).__persistentChatConnectionProbe = { opens: 0, closes: 0, connected: false };
   jest.mocked(useUsageSummary).mockReturnValue({ summary: null, node: null, gauges: [], loading: false, loadState: 'idle', evaluatedAtMs: 0, retry: jest.fn() });
+});
+
+test.each([
+  ['agent-one', true],
+  ['agent-other', false],
+  [null, false],
+])('장면 에이전트 %s의 캐릭터 목록 일치 여부로 이미지를 표시한다', async (agentId, expected) => {
+  mockDevice = 'tabletLandscape';
+  const dimensions = jest.spyOn(require('react-native'), 'useWindowDimensions').mockReturnValue({ width: 1180, height: 820, scale: 1, fontScale: 1 });
+  const measure = jest.spyOn((View as any).prototype, 'measureInWindow').mockImplementation(function(this: any, callback: any) {
+    if (this.props.testID === 'persistent-session-screen') callback(0, 24, 1180, 796);
+    else if (this.props.testID === 'persistent-session-conversation') callback(350, 100, 480, 720);
+  });
+  const fetchCharacters = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({
+    characters: [{ agent_id: 'agent-one', base_url: '/api/agent-characters/agent-one', motion: false }],
+  }) } as Response);
+  useSettingsStore.setState({ serverUrl: 'https://characters.example' });
+  useAuthStore.setState({ jwt: 'fixture-token' });
+  const view = render(<ScreenHarness />);
+  act(() => {
+    store.getState().open({ session_id: 'pas-character', agent_id: agentId, persistent: true } as any);
+    const request = useChatStore.getState().beginPersistentDisplaySettingsLoad('pas-character');
+    useChatStore.getState().finishPersistentDisplaySettingsLoad('pas-character', request, { show_character: true, animate_character: false,
+      show_generation_separator: true, show_jev_candidates: true, turn_usage_mode: 'collapsed' });
+    view.getByTestId('persistent-session-screen').props.onLayout();
+  });
+  act(() => view.getByTestId('persistent-body-probe').props.onComposerLayout(
+    { x: 0, y: 644, width: 480, height: 76 }, { x: 0, y: 20, width: 480, height: 56 }));
+  await waitFor(() => expect(fetchCharacters).toHaveBeenCalledWith('https://characters.example/api/agent-characters',
+    expect.objectContaining({ headers: { Authorization: 'Bearer fixture-token' } })));
+  if (expected) {
+    await waitFor(() => expect(view.getByTestId('character-image').props.source).toEqual({
+      uri: 'https://characters.example/api/agent-characters/agent-one/still.png',
+      headers: { Authorization: 'Bearer fixture-token' },
+    }));
+  } else {
+    await act(async () => { await Promise.resolve(); });
+    expect(view.queryByTestId('character-image')).toBeNull();
+  }
+  view.unmount(); fetchCharacters.mockRestore(); measure.mockRestore(); dimensions.mockRestore();
+  useAuthStore.setState({ jwt: null }); mockDevice = 'phone';
 });
 
 test('아이패드 알림은 첫 미확인 카드를 읽음 처리 없이 작업대로 열고 보고 맥락을 보내지 않는다', async () => {

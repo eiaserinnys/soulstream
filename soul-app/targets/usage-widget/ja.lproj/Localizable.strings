@@ -1,5 +1,5 @@
 "Weekly usage" = "週間使用量";
-"Shows weekly Claude·Fable·Codex·Antigravity usage by node." = "ノードごとのClaude·Fable·Codex·Antigravityの週間使用量を表示します。";
+"Shows weekly model usage by node." = "ノードごとのモデルの週間使用量を表示します。";
 "Node" = "ノード";
 "Choose the node the widget shows first." = "ウィジェットで最初に表示するノードを選択します。";
 "Default node" = "既定のノード";

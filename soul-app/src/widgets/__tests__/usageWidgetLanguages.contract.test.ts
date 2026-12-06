@@ -78,7 +78,7 @@ test('위젯 Swift의 한글 문자열은 ko 표 밖에 없고 앱이 쓰는 언
 
 const currentKoreanSystemText: Record<string, string> = {
   'Weekly usage': '주간 사용량',
-  'Shows weekly Claude·Fable·Codex·Antigravity usage by node.': '노드별 Claude·Fable·Codex·Antigravity 주간 사용량을 표시합니다.',
+  'Shows weekly model usage by node.': '노드별 모델 주간 사용량을 표시합니다.',
   Node: '노드',
   'Choose the node the widget shows first.': '위젯에서 처음 표시할 노드를 선택합니다.',
   'Default node': '기본 노드',

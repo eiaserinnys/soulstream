@@ -86,7 +86,7 @@ test('네 번째 Antigravity 주간 줄과 크기별 시안 계약을 보존한�
   expect(widget).toContain('showBars: true, showUpdated: true');
   expect(widget).toContain('showBars: true, showUpdated: false');
   expect(widget).toContain('showBars: false, showUpdated: false');
-  expect(widget).toContain('Claude·Fable·Codex·Antigravity');
+  expect(widget).toContain('Shows weekly model usage by node.');
 });
 
 test('위젯 숫자와 막대와 경고는 쓴 비율을 표시한다', () => {

@@ -217,7 +217,7 @@ struct UsageWidget: Widget {
             UsageWidgetView(entry: entry)
         }
         .configurationDisplayName("Weekly usage")
-        .description("Shows weekly Claude·Fable·Codex·Antigravity usage by node.")
+        .description("Shows weekly model usage by node.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
