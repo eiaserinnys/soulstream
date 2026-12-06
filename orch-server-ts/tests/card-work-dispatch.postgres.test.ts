@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { buildDeterministicDeliveryIdentity } from "@soulstream/wire-schema/delivery";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
@@ -15,7 +14,6 @@ import type { RecordObservedChildCompletionParams, SessionDeliveryRow } from "@s
 import { SessionDeliveryRepository } from "../src/control_plane/repositories/session_delivery_repository.js";
 import {
   appendCardEventTx,
-  prepareCardWorkSchema,
   recordWorkReceipt,
 } from "./card-work-postgres-fixture.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
@@ -134,23 +132,10 @@ async function dispatchThroughHandler(stack: ReturnType<typeof createStack>, arg
 
 let h: PagePostgresHarness;
 beforeAll(async () => {
-  h = await createPagePostgresHarness();
-  await prepareCardWorkSchema(h);
-  await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/116_card_execution_requests.sql", import.meta.url), "utf8"));
-  await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
-  await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/113_card_orchestration.sql", import.meta.url), "utf8"));
+  h = await createPagePostgresHarness({ currentSchema: true });
   await h.sql`INSERT INTO folders(id,name) VALUES ('work','작업'),('restricted','제한'),('claude','Claude'),('llm','LLM')`;
   await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,folder_id,model_preset)
     VALUES ('caller-session','node-a','agent-a','running','work','model-a')`;
-  await h.sql.unsafe(`
-    CREATE TABLE session_mutation_receipts(idempotency_key TEXT PRIMARY KEY,operation TEXT NOT NULL,session_id TEXT NOT NULL,request_hash TEXT NOT NULL,result_json JSONB NOT NULL);
-    CREATE FUNCTION session_register_with_model_preset(
-      a TEXT,b TEXT,c TEXT,d TEXT,e TEXT,f TEXT,g TEXT,h TEXT,i TIMESTAMPTZ,j TIMESTAMPTZ,k TEXT,l BOOLEAN,m BOOLEAN,n TEXT,o TEXT,p TEXT,q TEXT,r TEXT
-    ) RETURNS void LANGUAGE SQL AS $$
-      INSERT INTO sessions(session_id,node_id,agent_id,session_type,status,created_at,updated_at,caller_session_id,predecessor_session_id,model_preset,reasoning_effort)
-      VALUES(a,b,c,e,h,i,j,k,o,p,r);
-    $$;
-  `);
 }, 60000);
 afterAll(async () => h?.cleanup());
 

@@ -1,5 +1,3 @@
-import { prepareCardReminderSchema } from "./card-reminder-postgres-fixture.js";
-import { readFile } from "node:fs/promises";
 import { CardOrchestrationRepository } from "../src/cards/card_orchestration_repository.js";
 import { endedCardWork } from "../src/cards/card_work_lifecycle.js";
 import { CardDispatcher } from "../src/cards/card_dispatcher.js";
@@ -9,21 +7,18 @@ import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { CardVersionConflict } from "../src/cards/control_plane/card_models.js";
-import { appendCardEventTx, prepareCardWorkSchema, recordWorkReceipt, consumeCardDelivery } from "./card-work-postgres-fixture.js";
+import { appendCardEventTx, recordWorkReceipt, consumeCardDelivery } from "./card-work-postgres-fixture.js";
+import { upsertSystemSetting } from "./helpers/schema_test_setup.js";
 
 describe("explicit manual card work", () => {
   let h: PagePostgresHarness, cards: CardControlPlaneService, repo:CardOrchestrationRepository;
   let execution={registrationId:"registration",executionCommandId:"command"};
   beforeAll(async () => {
-    h = await createPagePostgresHarness();
-    await prepareCardWorkSchema(h);
-    await prepareCardReminderSchema(h);
+    h = await createPagePostgresHarness({ currentSchema: true });
     await h.sql`INSERT INTO folders(id,name) VALUES('work','작업')`;
     await h.sql`INSERT INTO sessions(session_id,node_id,status,execution_registration_id,execution_command_id) VALUES('owner','node','running','registration','command'),('other','node','running','other-reg','other-command')`;
     await h.sql`UPDATE sessions SET agent_id='profile',model_preset='model'`;
-    await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
-    await h.sql`INSERT INTO system_settings VALUES('card_dispatch','{"nodeConcurrency":{"default":1}}',1,NOW(),'migration')`;
-    await h.sql.unsafe(await readFile(new URL('../../packages/db-schema/sql/migrations/113_card_orchestration.sql',import.meta.url),'utf8'));
+    await upsertSystemSetting(h.sql, "card_dispatch", { nodeConcurrency: { default: 1 } });
     await h.sql`UPDATE system_settings SET value=jsonb_set(value,'{enabled}','true') WHERE setting_key='card_orchestration'`;
     await recordWorkReceipt(h,"owner","running",execution);
     repo=new CardOrchestrationRepository(async()=>createFolderContentSqlAdapter(h.liveSql));

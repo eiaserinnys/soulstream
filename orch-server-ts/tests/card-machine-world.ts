@@ -1,7 +1,7 @@
 import { PersistentReportService } from "../src/session/persistent_report_service.js";
-import { readFile } from "node:fs/promises";
 import { expect } from "vitest";
 import { createPagePostgresHarness } from "./page/page_postgres_harness.js";
+import { currentFunctionDdl, installCurrentObjects } from "./helpers/schema_test_setup.js";
 import { prepareCardWorkSchema, appendCardEventTx, recordWorkReceipt } from "./card-work-postgres-fixture.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
@@ -18,13 +18,15 @@ export async function createCardMachineWorld() {
   const h=await createPagePostgresHarness();
   expect(Number((await h.sql`SELECT COUNT(*) AS n FROM sessions`)[0]!.n)).toBe(0);
   await prepareCardWorkSchema(h);
-  const schema=await readFile(new URL("../../packages/db-schema/sql/schema.sql",import.meta.url),"utf8");
-  const start=schema.indexOf("CREATE OR REPLACE FUNCTION session_apply_metadata_entry(");
-  await h.sql.unsafe(schema.slice(start,schema.indexOf("$$;",start)+3));
+  await h.sql.unsafe(currentFunctionDdl("session_apply_metadata_entry"));
   await h.sql`INSERT INTO folders(id,name) VALUES('machine','기계 대조')`;
   await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
   await h.sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES('card_dispatch','{"nodeConcurrency":{"default":2}}','test'),('card_orchestration','{"enabled":false}','test')`;
-  await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/113_card_orchestration.sql",import.meta.url),"utf8"));
+  await installCurrentObjects(h.sql,{
+    tables:["card_orchestration_state","card_orchestration_runs","card_orchestration_dispatches"],
+    indexes:["card_orchestration_one_active","card_orchestration_one_pending_worker"],
+  });
+  await h.sql`INSERT INTO card_orchestration_state(id) VALUES(TRUE) ON CONFLICT(id) DO NOTHING`;
   const sql=createFolderContentSqlAdapter(h.liveSql);
   const reports=new PersistentReportService(sql,()=>{});
   const cards=new CardControlPlaneService(sql,{appendEventTx:appendCardEventTx},undefined,undefined,()=>{},()=>{},[],

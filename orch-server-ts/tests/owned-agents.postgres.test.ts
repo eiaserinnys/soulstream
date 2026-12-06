@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import Fastify from "fastify";
 import { beforeAll, afterAll, describe, it, expect, vi } from "vitest";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
@@ -24,17 +23,15 @@ describe("central owned agents through REST and real MCP HTTP", () => {
   const users = async (email: string) => [owner, other].includes(email) ? { email, isAdmin: email === owner, allowedFolderIds: [] } : null;
   beforeAll(async () => {
     // Existing harness always creates a fresh, isolated schema in its test-only container.
-    h = await createPagePostgresHarness();
-    await h.sql`CREATE TABLE users(email TEXT PRIMARY KEY)`;
+    h = await createPagePostgresHarness({ currentSchema: true });
     expect(Number((await h.sql`SELECT COUNT(*) FROM users`)[0]!.count)).toBe(0);
     await h.sql`INSERT INTO users(email) VALUES(${owner}),(${other})`;
-    await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/117_owned_external_agents.sql", import.meta.url), "utf8"));
     repository = new SqlOwnedAgentRepository({ resolveSql: async () => h.liveSql, close: async () => {} });
     service = new OwnedAgentService(repository, users, "configured-test-credential");
   }, 60000);
   afterAll(async () => h?.cleanup());
 
-  it("applies migration, stores only a verifier, authorizes owner/admin and never resurrects revoked env credentials", async () => {
+  it("stores only a verifier, authorizes owner/admin and never resurrects revoked env credentials", async () => {
     const app = Fastify();
     registerOwnedAgentRoutes(app, { service, currentEmail: req => req.headers["test-user"] as string | undefined });
     const request = (method: "GET" | "POST" | "PATCH" | "DELETE", url: string, email = owner, payload?: Record<string, unknown>) =>
@@ -138,9 +135,6 @@ describe("central owned agents through REST and real MCP HTTP", () => {
     } finally { await app.close(); }
   });
   it("creates and updates a real SQL reservation over HTTP MCP with existing target and owner ACL", async () => {
-    for (const migration of ["094_recurring_jobs.sql", "106_recurring_jobs_once.sql", "161_recurring_jobs_event_trigger.sql", "170_recurring_job_model_preset_fallbacks.sql"])
-      await h.sql.unsafe(await readFile(new URL(`../../packages/db-schema/sql/migrations/${migration}`, import.meta.url), "utf8"));
-    await h.sql`ALTER TABLE recurring_jobs DROP COLUMN container_kind, DROP COLUMN container_id`;
     const resolver = { resolveSql: async () => h.liveSql, close: async () => {} };
     const jobs = new SqlRecurringJobRepository(resolver);
     const registry = new InMemoryNodeRegistry();

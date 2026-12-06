@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { createServer } from "node:net";
-import { readFile } from "node:fs/promises";
 import Fastify from "fastify";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -17,6 +16,7 @@ import { registerDashboardServing } from "../../src/dashboard/dashboard_serving.
 import { registerFolderRoutes } from "../../src/folders/folder_routes.js";
 import type { CardControlPlaneService } from "../../src/cards/card_control_plane_service.js";
 import { fileURLToPath } from "node:url";
+import { installCurrentSchema } from "../helpers/schema_test_setup.js";
 import { startPostgresTestContainer } from "../../../packages/db-schema/scripts/postgres-test-container.mjs";
 import { TEST_SCHEMA_PATTERN } from "../../../packages/db-schema/scripts/postgres-test-policy.mjs";
 import { waitForPostgres } from "../persistent-session-settings-world.js";
@@ -286,7 +286,7 @@ beforeAll(async () => {
   if (rows[0]?.count !== 0) throw new Error("test database must be empty");
   await sql.unsafe(`CREATE SCHEMA ${schema}`);
   schemaCreated = true;
-  await sql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/137_oauth_entities.sql", import.meta.url), "utf8"));
+  await installCurrentSchema(sql);
   issuer = `http://127.0.0.1:${await freePort()}`;
   await start();
 }, 60_000);

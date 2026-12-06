@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { SqlRecurringJobRepository } from "../src/recurring-jobs/repository.js";
@@ -19,69 +17,38 @@ describe("SqlRecurringJobRepository PostgreSQL integration", () => {
   let repository: SqlRecurringJobRepository;
 
   beforeAll(async () => {
-    harness = await createPagePostgresHarness();
-    const profileMigration = await readFile(
-      new URL("../../packages/db-schema/sql/migrations/056_agent_profiles.sql", import.meta.url),
-      "utf8",
-    );
-    await harness.sql.unsafe(profileMigration);
-    const legacyAtomContexts = [{ node_id: "11111111-2222-3333-4444-555555555555" }];
+    harness = await createPagePostgresHarness({ currentSchema: true });
+    const atomContexts = [{ node_id: "11111111-2222-3333-4444-555555555555" }];
     await harness.sql`
       INSERT INTO agent_profiles (agent_id, name, atom_contexts)
-      VALUES ('legacy-agent', 'Legacy Agent', ${harness.sql.json(legacyAtomContexts)})
+      VALUES ('default-agent', 'Default Agent', ${harness.sql.json(atomContexts)})
     `;
-    const migration = await readFile(
-      new URL("../../packages/db-schema/sql/migrations/094_recurring_jobs.sql", import.meta.url),
-      "utf8",
-    );
-    await harness.sql.unsafe(migration);
-    await harness.sql`
-      INSERT INTO recurring_jobs (
-        job_id, owner_email, execution_caller, name, prompt, schedule_expressions,
-        timezone, node_id, agent_id, container_kind, container_id, folder_id,
-        created_idempotency_key, created_by, updated_by
-      ) VALUES (
-        'legacy-recurring-job', 'owner@example.com', ${harness.sql.json({ source: "agent" })},
-        'legacy job', 'legacy prompt', ${harness.sql.json(["0 9 * * *"])},
-        'Asia/Seoul', 'node-a', 'agent-a', 'folder', 'folder-a', 'folder-a',
-        'legacy-key', 'owner@example.com', 'owner@example.com'
-      )
-    `;
-    const onceMigration = await readFile(
-      new URL("../../packages/db-schema/sql/migrations/106_recurring_jobs_once.sql", import.meta.url),
-      "utf8",
-    );
-    await harness.sql.unsafe(onceMigration);
-    const contextBundleMigration = await readFile(
-      new URL("../../packages/db-schema/sql/migrations/107_context_bundles.sql", import.meta.url),
-      "utf8",
-    );
-    await harness.sql.unsafe(contextBundleMigration);
-    const eventTriggerMigration = await readFile(
-      new URL("../../packages/db-schema/sql/migrations/161_recurring_jobs_event_trigger.sql", import.meta.url),
-      "utf8",
-    );
-    await harness.sql.unsafe(eventTriggerMigration);
-    const fallbackMigration = await readFile(
-      new URL("../../packages/db-schema/sql/migrations/170_recurring_job_model_preset_fallbacks.sql", import.meta.url),
-      "utf8",
-    );
-    await harness.sql.unsafe(fallbackMigration);
-    const migratedProfile = await harness.sql<{
+    const profileDefaults = await harness.sql<{
       atom_contexts: unknown[];
       context_bundles: unknown[];
     }[]>`
-      SELECT atom_contexts, context_bundles FROM agent_profiles WHERE agent_id = 'legacy-agent'
+      SELECT atom_contexts, context_bundles FROM agent_profiles WHERE agent_id = 'default-agent'
     `;
-    expect(migratedProfile).toEqual([{
-      atom_contexts: legacyAtomContexts,
+    expect(profileDefaults).toEqual([{
+      atom_contexts: atomContexts,
       context_bundles: [],
     }]);
-    const migratedRows = await harness.sql<{ schedule_kind: string; run_at: string | null }[]>`
-      SELECT schedule_kind, run_at FROM recurring_jobs WHERE job_id = 'legacy-recurring-job'
+    await harness.sql`
+      INSERT INTO recurring_jobs (
+        job_id, owner_email, execution_caller, name, prompt, schedule_expressions,
+        timezone, node_id, agent_id, folder_id,
+        created_idempotency_key, created_by, updated_by
+      ) VALUES (
+        'default-recurring-job', 'owner@example.com', ${harness.sql.json({ source: "agent" })},
+        'default job', 'default prompt', ${harness.sql.json(["0 9 * * *"])},
+        'Asia/Seoul', 'node-a', 'agent-a', 'folder-a',
+        'default-key', 'owner@example.com', 'owner@example.com'
+      )
     `;
-    expect(migratedRows).toEqual([{ schedule_kind: "recurring", run_at: null }]);
-    await harness.sql`ALTER TABLE recurring_jobs DROP COLUMN container_kind, DROP COLUMN container_id`;
+    const jobDefaults = await harness.sql<{ schedule_kind: string; run_at: string | null }[]>`
+      SELECT schedule_kind, run_at FROM recurring_jobs WHERE job_id = 'default-recurring-job'
+    `;
+    expect(jobDefaults).toEqual([{ schedule_kind: "recurring", run_at: null }]);
     repository = new SqlRecurringJobRepository(
       createLiveDbSqlResolver({ sql: harness.liveSql }),
     );
