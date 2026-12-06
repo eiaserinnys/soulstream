@@ -23,6 +23,8 @@ import {
 import { engineEventMetadata } from "./engine_event_metadata.js";
 import type {
   BackendId,
+  EngineInterventionFailureReason,
+  EngineInterventionMechanism,
   EngineInterventionResult,
   EngineUserInput,
   EngineExecuteParams,
@@ -100,6 +102,21 @@ function accountCredentialFingerprint(
   return tokenFingerprint
     ? { account_id: account.account_id, token_fingerprint: tokenFingerprint }
     : null;
+}
+
+function emitPayload(channel: InProcessRunnerFrameChannel, payload: SSEEventPayload) {
+  return channel.emit(engineEventFrame(
+    { ...payload } as Record<string, unknown>,
+    engineEventMetadata(payload),
+  ));
+}
+
+function notDelivered(
+  mechanism: EngineInterventionMechanism,
+  reason: EngineInterventionFailureReason,
+  message?: string,
+): EngineInterventionResult {
+  return { status: "not_delivered", mechanism, reason, ...(message ? { message } : {}) };
 }
 
 export {
@@ -397,15 +414,12 @@ export class ClaudeEngineAdapter
       let options = this.buildRunOptions(params, channel, controller.signal);
       const poolTurn = this.currentTurnUsesAccountPool;
       if (poolTurn) {
-        const sessionId = params.agentSessionId;
-        const accountPort = this.claudeAccountTurnPort;
-        if (!sessionId || !accountPort) {
-          throw new Error("Claude account pool turn is missing session, model, or account service");
-        }
-        assertClaudeAccountPoolOverrides(params.extraEnv);
-        if (options.env && Object.hasOwn(options.env, "ANTHROPIC_BASE_URL")) {
-          throw new Error("Claude account pool does not allow ANTHROPIC_BASE_URL");
-        }
+        const { sessionId, accountPort } = this.requireAccountPool(params, options, "turn");
+        const releaseAccount = (accountId: string) => accountPort.release({
+          session_id: sessionId,
+          account_id: accountId,
+          turn_id: accountTurnId,
+        });
         const selectionModel = accountSelectionModel(options.model, params.claudeUsageModelId);
         accountClient = await this.resolveClient(sessionId, true);
         this.activeClient = accountClient;
@@ -438,10 +452,7 @@ export class ClaudeEngineAdapter
             terminal.message = CLAUDE_ACCOUNTS_RELOGIN_MESSAGE;
           }
           for (const payload of mapClaudeClientEvent(terminal)) {
-            await channel.emit(engineEventFrame(
-              { ...payload } as Record<string, unknown>,
-              engineEventMetadata(payload),
-            ));
+            await emitPayload(channel, payload);
           }
           throw new ClaudeClientFatalEventError(terminal.message);
         }
@@ -449,41 +460,30 @@ export class ClaudeEngineAdapter
         if (controller.signal.aborted || this.closed) return;
         maxAccountAttempts = attemptedAccountIds.size + selectedAccount.available_count;
         const baseOptions = { ...options };
-        let turnState = {
-          turn_id: accountTurnId,
-          account_id: selectedAccount.account_id,
-          attempted_ids: [...attemptedAccountIds],
-          continuation_uuid: sameTurnState?.continuation_uuid ?? null,
-          continuation_sent: sameTurnState?.continuation_sent ?? false,
-        };
-        await this.claudeAccountTurnState?.write(turnState);
-        if (controller.signal.aborted || this.closed) return;
-        const resumePendingContinuation = Boolean(
-          sameTurnState?.continuation_uuid && !sameTurnState.continuation_sent,
-        );
-        if (resumePendingContinuation) {
-          options = {
-            ...baseOptions,
-            prompt: ACCOUNT_SWITCH_CONTINUATION_PROMPT,
-            inputUuid: sameTurnState!.continuation_uuid!,
-          };
-          turnState = { ...turnState, continuation_sent: true };
-          await this.claudeAccountTurnState?.write(turnState);
-        }
-
         const writeAttemptState = async (
           account: ClaudeAccountSelectionResult,
           continuation: { uuid: string | null; sent: boolean },
         ): Promise<void> => {
-          turnState = {
+          await this.claudeAccountTurnState?.write({
             turn_id: accountTurnId!,
             account_id: account.account_id,
             attempted_ids: [...attemptedAccountIds],
             continuation_uuid: continuation.uuid,
             continuation_sent: continuation.sent,
-          };
-          await this.claudeAccountTurnState?.write(turnState);
+          });
         };
+        await writeAttemptState(selectedAccount, {
+          uuid: sameTurnState?.continuation_uuid ?? null,
+          sent: sameTurnState?.continuation_sent ?? false,
+        });
+        if (controller.signal.aborted || this.closed) return;
+        const pendingContinuationUuid = sameTurnState?.continuation_sent
+          ? undefined
+          : sameTurnState?.continuation_uuid;
+        if (pendingContinuationUuid) {
+          await writeAttemptState(selectedAccount, { uuid: pendingContinuationUuid, sent: true });
+        }
+
         const bindAccountAttempt = (
           account: ClaudeAccountSelectionResult,
           overrides: Partial<ClaudeRunOptions> = {},
@@ -506,11 +506,7 @@ export class ClaudeEngineAdapter
             accountQueryClosed = true;
             if (reason === "account_switch") return;
             terminalQuerySettled = true;
-            await accountPort.release({
-              session_id: sessionId,
-              account_id: account.account_id,
-              turn_id: accountTurnId,
-            });
+            await releaseAccount(account.account_id);
             if (accountTurnId) await this.clearAccountTurnIfCurrent(accountTurnId);
           };
           attemptOptions.onAccountRateLimit = async (request, signal) => {
@@ -554,19 +550,7 @@ export class ClaudeEngineAdapter
               authFailedAccountIds.add(failedAccount.account_id);
               const excluded = accountCredentialFingerprint(failedAccount);
               if (excluded) attemptedCredentials.push(excluded);
-              try {
-                await accountPort.reportAuthFailure({
-                  account_id: failedAccount.account_id,
-                  session_id: sessionId,
-                  observed_at: new Date().toISOString(),
-                  ...(excluded ? { token_fingerprint: excluded.token_fingerprint } : {}),
-                });
-              } catch (err) {
-                this.logger.warn(
-                  { err },
-                  "Failed to report Claude account authentication failure",
-                );
-              }
+              await this.reportAccountAuthFailure(accountPort, failedAccount, sessionId, excluded);
               await writeAttemptState(failedAccount, { uuid: null, sent: false });
 
               if (signal.aborted || this.closed) return { kind: "cancelled" };
@@ -606,11 +590,7 @@ export class ClaudeEngineAdapter
           });
           if (signal.aborted || this.closed) {
             if (!isAccountPoolExhausted(nextAccount)) {
-              await accountPort.release({
-                session_id: sessionId,
-                account_id: nextAccount.account_id,
-                turn_id: accountTurnId,
-              });
+              await releaseAccount(nextAccount.account_id);
             }
             return { kind: "cancelled" };
           }
@@ -618,11 +598,7 @@ export class ClaudeEngineAdapter
             return { kind: "exhausted", earliestAvailableAt: nextAccount.earliest_available_at };
           }
           if (attemptedAccountIds.size >= maxAccountAttempts) {
-            await accountPort.release({
-              session_id: sessionId,
-              account_id: nextAccount.account_id,
-              turn_id: accountTurnId,
-            });
+            await releaseAccount(nextAccount.account_id);
             return { kind: "exhausted", earliestAvailableAt: null };
           }
 
@@ -656,14 +632,9 @@ export class ClaudeEngineAdapter
           };
         };
 
-        if (resumePendingContinuation) {
-          options = bindAccountAttempt(selectedAccount, {
-            prompt: ACCOUNT_SWITCH_CONTINUATION_PROMPT,
-            inputUuid: sameTurnState!.continuation_uuid!,
-          });
-        } else {
-          options = bindAccountAttempt(selectedAccount);
-        }
+        options = bindAccountAttempt(selectedAccount, pendingContinuationUuid
+          ? { prompt: ACCOUNT_SWITCH_CONTINUATION_PROMPT, inputUuid: pendingContinuationUuid }
+          : {});
       }
 
       // resume할 로컬 기록이 없으면 CLI는 종료 코드 1로 끝나 매 턴 같은 실패를 반복한다.
@@ -688,10 +659,7 @@ export class ClaudeEngineAdapter
           error_code: CLAUDE_RESUME_TRANSCRIPT_MISSING_ERROR_CODE,
           timestamp: nowSeconds(),
         } as SSEEventPayload;
-        await channel.emit(engineEventFrame(
-          payload as Record<string, unknown>,
-          engineEventMetadata(payload),
-        ));
+        await emitPayload(channel, payload);
         return;
       }
 
@@ -707,10 +675,7 @@ export class ClaudeEngineAdapter
           fallbackResult: lastText,
         });
         for (const payload of payloads) {
-          await channel.emit(engineEventFrame(
-            { ...payload } as Record<string, unknown>,
-            engineEventMetadata(payload),
-          ));
+          await emitPayload(channel, payload);
         }
         if (clientEvent.type === "input_request") {
           await channel.emit(runnerRequestFrame(clientEvent.requestId, {
@@ -776,19 +741,12 @@ export class ClaudeEngineAdapter
           ) {
             // 이 세션의 풀 계정 자격이 거부됐다. 중앙 계정은 (계정, 토큰 지문)을
             // 잠시 후보에서 빼고, 로컬 계정은 재로그인 필요로 올린다.
-            const failedCredential = accountCredentialFingerprint(selectedAccount);
-            try {
-              await this.claudeAccountTurnPort.reportAuthFailure({
-                account_id: selectedAccount.account_id,
-                session_id: params.agentSessionId,
-                observed_at: new Date().toISOString(),
-                ...(failedCredential
-                  ? { token_fingerprint: failedCredential.token_fingerprint }
-                  : {}),
-              });
-            } catch (err) {
-              this.logger.warn({ err }, "Failed to report Claude account authentication failure");
-            }
+            await this.reportAccountAuthFailure(
+              this.claudeAccountTurnPort,
+              selectedAccount,
+              params.agentSessionId,
+              accountCredentialFingerprint(selectedAccount),
+            );
           }
 
           if (clientEvent.type === "session") {
@@ -948,67 +906,46 @@ export class ClaudeEngineAdapter
   async intervene(input: EngineUserInput): Promise<EngineInterventionResult> {
     void input;
     if (!this.currentTurn) {
-      return {
-        status: "not_delivered",
-        mechanism: "interrupt_then_next_turn",
-        reason: "no_active_turn",
-      };
+      return notDelivered("interrupt_then_next_turn", "no_active_turn");
     }
     const client = this.activeClient ?? this.client;
     const interrupt = client.persistentRuntimeActivity?.() === null
       ? undefined
       : client.interruptActiveTurnForSteer;
     if (!interrupt) {
-      return {
-        status: "not_delivered",
-        mechanism: "unsupported",
-        reason: "not_supported",
-        message: "Claude client does not support intervention interrupts",
-      };
+      return notDelivered(
+        "unsupported",
+        "not_supported",
+        "Claude client does not support intervention interrupts",
+      );
     }
     const currentTurnCompletion = this.currentTurnCompletion;
     const interrupted = await interrupt.call(client);
     if (interrupted) {
       await currentTurnCompletion;
     }
-    return interrupted
-      ? {
-          status: "not_delivered",
-          mechanism: "interrupt_then_next_turn",
-          reason: "next_turn_required",
-        }
-      : {
-          status: "not_delivered",
-          mechanism: "interrupt_then_next_turn",
-          reason: "no_active_turn",
-        };
+    return notDelivered(
+      "interrupt_then_next_turn",
+      interrupted ? "next_turn_required" : "no_active_turn",
+    );
   }
 
   async injectAtToolBoundary(input: EngineUserInput): Promise<EngineInterventionResult> {
     if (!this.currentTurn) {
-      return {
-        status: "not_delivered",
-        mechanism: "active_turn",
-        reason: "no_active_turn",
-      };
+      return notDelivered("active_turn", "no_active_turn");
     }
     const client = this.activeClient ?? this.client;
     if (!client.injectAtToolBoundary) {
-      return {
-        status: "not_delivered",
-        mechanism: "unsupported",
-        reason: "not_supported",
-        message: "Claude client does not support tool-boundary injection",
-      };
+      return notDelivered(
+        "unsupported",
+        "not_supported",
+        "Claude client does not support tool-boundary injection",
+      );
     }
     const delivered = await client.injectAtToolBoundary(input);
     return delivered
       ? { status: "delivered", mechanism: "active_turn" }
-      : {
-          status: "not_delivered",
-          mechanism: "active_turn",
-          reason: "no_active_turn",
-        };
+      : notDelivered("active_turn", "no_active_turn");
   }
 
   async compact(
@@ -1057,15 +994,7 @@ export class ClaudeEngineAdapter
     if (!(this.claudeAccountPoolEnabled && params.claudeAccountPoolTarget === true)) {
       return { options };
     }
-    const sessionId = params.agentSessionId;
-    const accountPort = this.claudeAccountTurnPort;
-    if (!sessionId || !accountPort) {
-      throw new Error("Claude account pool compact is missing session, model, or account service");
-    }
-    assertClaudeAccountPoolOverrides(params.extraEnv);
-    if (options.env && Object.hasOwn(options.env, "ANTHROPIC_BASE_URL")) {
-      throw new Error("Claude account pool does not allow ANTHROPIC_BASE_URL");
-    }
+    const { sessionId, accountPort } = this.requireAccountPool(params, options, "compact");
     const turnId = params.inputUuid ?? randomUUID();
     const account = await accountPort.select({
       session_id: sessionId,
@@ -1093,6 +1022,41 @@ export class ClaudeEngineAdapter
       },
       release,
     };
+  }
+
+  private requireAccountPool(
+    params: EngineExecuteParams,
+    options: ClaudeRunOptions,
+    use: "turn" | "compact",
+  ): { sessionId: string; accountPort: ClaudeAccountTurnPort } {
+    const sessionId = params.agentSessionId;
+    const accountPort = this.claudeAccountTurnPort;
+    if (!sessionId || !accountPort) {
+      throw new Error(`Claude account pool ${use} is missing session, model, or account service`);
+    }
+    assertClaudeAccountPoolOverrides(params.extraEnv);
+    if (options.env && Object.hasOwn(options.env, "ANTHROPIC_BASE_URL")) {
+      throw new Error("Claude account pool does not allow ANTHROPIC_BASE_URL");
+    }
+    return { sessionId, accountPort };
+  }
+
+  private async reportAccountAuthFailure(
+    accountPort: ClaudeAccountTurnPort,
+    account: ClaudeAccountSelectionResult,
+    sessionId: string,
+    credential: ClaudeExcludedCredential | null,
+  ): Promise<void> {
+    try {
+      await accountPort.reportAuthFailure({
+        account_id: account.account_id,
+        session_id: sessionId,
+        observed_at: new Date().toISOString(),
+        ...(credential ? { token_fingerprint: credential.token_fingerprint } : {}),
+      });
+    } catch (err) {
+      this.logger.warn({ err }, "Failed to report Claude account authentication failure");
+    }
   }
 
   async backgroundClaudeRuntimeTasks(

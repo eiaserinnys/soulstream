@@ -199,7 +199,7 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
   private runnerLost = false;
   /** One host admission owns the exact runner registration, command and stream. */
   private activeExecution: ActiveProcessExecution | undefined;
-  private spawnedProcess: import("./runner_process_spawn.js").SpawnedRunnerProcess | undefined;
+  private spawnedProcess: SpawnedRunnerProcess | undefined;
   private latestPendingRecord: EventOutboxRecord | undefined;
   private latestConsumedFrameSeq: number | undefined;
   private readonly requestLifetimes = new Map<string, RequestLifetime>();
@@ -272,10 +272,7 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
   executeFrames(params: EngineExecuteParams, registeredCommandId?: string): AsyncIterable<RunnerEventFrame> {
     this.closedEngineFailureRegistrationId = undefined;
     const commandId = newRunnerExecuteCommandId(registeredCommandId);
-    const stream = new ProcessFrameStream(async (frameSeq) => {
-      await this.acknowledgeConsumedFrame(frameSeq);
-    });
-    this.installActiveExecution(commandId, stream);
+    const stream = this.installFrameStream(commandId);
     void this.startExecute(commandId, params, stream);
     return stream;
   }
@@ -284,11 +281,16 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
     commandId?: string,
     onPendingFramesReplayed?: () => void,
   ): AsyncIterable<RunnerEventFrame> {
+    const stream = this.installFrameStream(commandId);
+    void this.startRecovery(commandId, stream, onPendingFramesReplayed);
+    return stream;
+  }
+
+  private installFrameStream(commandId: string | undefined): ProcessFrameStream {
     const stream = new ProcessFrameStream(async (frameSeq) => {
       await this.acknowledgeConsumedFrame(frameSeq);
     });
     this.installActiveExecution(commandId, stream);
-    void this.startRecovery(commandId, stream, onPendingFramesReplayed);
     return stream;
   }
 
@@ -303,20 +305,7 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
     await Promise.allSettled([...this.inFlightClaudeRuntimeObservations]);
     const spawned = this.spawnedProcess;
     if (!spawned) throw new Error("runner process identity unavailable");
-    const identity = await readRunnerRegistrationIdentity(spawned.paths.sessionDirectory);
-    if (
-      !identity
-      || identity.pid !== spawned.pid
-      || identity.startIdentity === null
-    ) {
-      throw new Error(`runner registration identity incomplete: ${this.spawnInput.sessionId}`);
-    }
-    return {
-      registrationId: identity.registrationId,
-      pid: identity.pid,
-      startIdentity: identity.startIdentity,
-      executionCommandId: ownerToken ?? newExecutionCommandId(),
-    };
+    return await this.readSpawnedIdentity(spawned, ownerToken);
   }
 
   async rollbackExecutionIdentity(proof: RunnerExecutionIdentity): Promise<void> {
@@ -333,34 +322,14 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
 
     this.closed = true;
     this.abortRequestLifetimes(new Error("Runner execution generation record rejected"));
-    const cleanupErrors: unknown[] = [];
-    try {
-      await this.releaseHostResources("rollback_execution");
-    } catch (error) {
-      cleanupErrors.push(error);
-    }
-    let terminationError: unknown;
-    try {
-      const rollbackSpawner = this.options.spawner ?? new RunnerProcessSpawner();
-      if (!rollbackSpawner.terminate) {
-        throw new Error("spawn rollback terminator unavailable");
-      }
-      await rollbackSpawner.terminate(spawned.paths, {
-        pid: proof.pid,
-        startIdentity: proof.startIdentity,
-      });
-    } catch (error) {
-      terminationError = error;
-    }
-    if (terminationError !== undefined) {
-      throw new RunnerOrphanedSpawnError(
-        proof,
-        new AggregateError(
-          [...cleanupErrors, terminationError],
-          "execution generation rollback left the spawned child live",
-        ),
-      );
-    }
+    const cleanupErrors = await this.releaseAndTerminateSpawn({
+      reason: "rollback_execution",
+      spawner: this.options.spawner ?? new RunnerProcessSpawner(),
+      spawned,
+      proof,
+      causes: [],
+      liveChildMessage: "execution generation rollback left the spawned child live",
+    });
     if (cleanupErrors.length > 0) {
       throw new AggregateError(
         cleanupErrors,
@@ -472,12 +441,8 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
     }
     await this.replayPendingFrames();
     const settled = await this.reconcileActiveLifecycleTerminal();
-    if (!settled && this.activeExecution) {
-      const active = this.activeExecution;
-      active.stream.fail(new Error(
-        "runner registration retired before terminal frame replay",
-      ));
-      this.clearActiveExecution(active.commandId);
+    if (!settled) {
+      this.failActiveExecution("runner registration retired before terminal frame replay");
     }
     await beforeRegistrationRetired?.();
     this.closed = true;
@@ -659,22 +624,12 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
       try {
         this.stoppedRunnerWriter = await RunnerSqliteEventOutbox.open(paths.databasePath, {
           sessionId: this.spawnInput.sessionId,
-          ...(this.options.phaseObservation
-            ? { phaseObservation: this.options.phaseObservation }
-            : {}),
+          ...this.phaseObservationOption(),
         });
         this.outbox = await RunnerParentOutbox.open(
           paths.databasePath,
           this.spawnInput.sessionId,
-          {
-            onCheckpointAdvanced: async (ack) => await this.synchronizeChildCheckpoint(ack),
-            ...(this.options.phaseObservation
-              ? { phaseObservation: this.options.phaseObservation }
-              : {}),
-            ...(this.options.nodeStallMonitor
-              ? { transactionObserver: this.options.nodeStallMonitor.sqliteTransactionObserver }
-              : {}),
-          },
+          this.parentOutboxOptions(),
         );
       } catch (error) {
         try {
@@ -695,20 +650,12 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
     this.socketPath = spawned.paths.socketPath;
     const spawnedProof = spawned.adopted
       ? undefined
-      : await this.prepareSpawnedIdentityProof(spawned);
+      : await this.readSpawnedIdentity(spawned);
     try {
       this.outbox = await (this.options.openParentOutbox ?? RunnerParentOutbox.open)(
         spawned.paths.databasePath,
         this.spawnInput.sessionId,
-        {
-          onCheckpointAdvanced: async (ack) => await this.synchronizeChildCheckpoint(ack),
-          ...(this.options.phaseObservation
-            ? { phaseObservation: this.options.phaseObservation }
-            : {}),
-          ...(this.options.nodeStallMonitor
-            ? { transactionObserver: this.options.nodeStallMonitor.sqliteTransactionObserver }
-            : {}),
-        },
+        this.parentOutboxOptions(),
       );
       this.hostCallIdempotency = new RunnerHostCallIdempotency(this.outbox);
       await this.connect(spawned.paths.socketPath, !spawned.adopted);
@@ -723,8 +670,25 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
     }
   }
 
-  private async prepareSpawnedIdentityProof(
-    spawned: import("./runner_process_spawn.js").SpawnedRunnerProcess,
+  private phaseObservationOption(): { phaseObservation?: RunnerPhaseObservation } {
+    return this.options.phaseObservation
+      ? { phaseObservation: this.options.phaseObservation }
+      : {};
+  }
+
+  private parentOutboxOptions(): NonNullable<Parameters<typeof RunnerParentOutbox.open>[2]> {
+    return {
+      onCheckpointAdvanced: async (ack) => await this.synchronizeChildCheckpoint(ack),
+      ...this.phaseObservationOption(),
+      ...(this.options.nodeStallMonitor
+        ? { transactionObserver: this.options.nodeStallMonitor.sqliteTransactionObserver }
+        : {}),
+    };
+  }
+
+  private async readSpawnedIdentity(
+    spawned: SpawnedRunnerProcess,
+    ownerToken?: string,
   ): Promise<RunnerExecutionIdentity> {
     const identity = await readRunnerRegistrationIdentity(spawned.paths.sessionDirectory);
     if (
@@ -734,46 +698,28 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
     ) {
       throw new Error(`runner registration identity incomplete: ${this.spawnInput.sessionId}`);
     }
-    const proof = {
+    return {
       registrationId: identity.registrationId,
       pid: identity.pid,
       startIdentity: identity.startIdentity,
-      executionCommandId: newExecutionCommandId(),
+      executionCommandId: ownerToken ?? newExecutionCommandId(),
     };
-    return proof;
   }
 
   private async rollbackSpawnAfterParentInitializationFailure(
     spawner: RunnerProcessDispatcherOptions["spawner"] | RunnerProcessSpawner,
-    spawned: import("./runner_process_spawn.js").SpawnedRunnerProcess,
+    spawned: SpawnedRunnerProcess,
     proof: RunnerExecutionIdentity,
     initializationError: unknown,
   ): Promise<never> {
-    const cleanupErrors: unknown[] = [];
-    try {
-      await this.releaseHostResources("rollback_spawn");
-    } catch (error) {
-      cleanupErrors.push(error);
-    }
-    let terminationError: unknown;
-    try {
-      if (!spawner?.terminate) throw new Error("spawn rollback terminator unavailable");
-      await spawner.terminate(spawned.paths, {
-        pid: proof.pid,
-        startIdentity: proof.startIdentity,
-      });
-    } catch (error) {
-      terminationError = error;
-    }
-    if (terminationError !== undefined) {
-      throw new RunnerOrphanedSpawnError(
-        proof,
-        new AggregateError(
-          [initializationError, ...cleanupErrors, terminationError],
-          "runner parent initialization failed and spawned child remained live",
-        ),
-      );
-    }
+    const cleanupErrors = await this.releaseAndTerminateSpawn({
+      reason: "rollback_spawn",
+      spawner,
+      spawned,
+      proof,
+      causes: [initializationError],
+      liveChildMessage: "runner parent initialization failed and spawned child remained live",
+    });
     if (cleanupErrors.length > 0) {
       throw new AggregateError(
         [initializationError, ...cleanupErrors],
@@ -781,6 +727,43 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
       );
     }
     throw initializationError;
+  }
+
+  /**
+   * 호스트 자원을 놓고 띄운 아이를 종료한다. 종료에 실패하면 살아 남은 아이를 알리는
+   * 오류를 던지고, 종료했으면 자원 해제에서 모인 오류를 돌려준다.
+   */
+  private async releaseAndTerminateSpawn(rollback: {
+    reason: "rollback_execution" | "rollback_spawn";
+    spawner: RunnerProcessDispatcherOptions["spawner"];
+    spawned: SpawnedRunnerProcess;
+    proof: RunnerExecutionIdentity;
+    causes: unknown[];
+    liveChildMessage: string;
+  }): Promise<unknown[]> {
+    const { spawner, spawned, proof } = rollback;
+    const cleanupErrors: unknown[] = [];
+    try {
+      await this.releaseHostResources(rollback.reason);
+    } catch (error) {
+      cleanupErrors.push(error);
+    }
+    try {
+      if (!spawner?.terminate) throw new Error("spawn rollback terminator unavailable");
+      await spawner.terminate(spawned.paths, {
+        pid: proof.pid,
+        startIdentity: proof.startIdentity,
+      });
+    } catch (error) {
+      throw new RunnerOrphanedSpawnError(
+        proof,
+        new AggregateError(
+          [...rollback.causes, ...cleanupErrors, error],
+          rollback.liveChildMessage,
+        ),
+      );
+    }
+    return cleanupErrors;
   }
 
   private async startRecovery(
@@ -807,12 +790,7 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
       onPendingFramesReplayed?.();
       await this.reconcileActiveLifecycleTerminal(commandId);
     } catch (error) {
-      this.options.logger.warn({
-        err: error,
-        ...this.diagnosticContext(),
-        commandId,
-      }, "Runner execution start failed");
-      stream.fail(asError(error));
+      this.failExecutionStart(error, commandId, stream);
       if (this.activeExecution?.stream === stream) {
         this.clearActiveExecution(commandId);
       }
@@ -840,14 +818,22 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
       }
       await this.replayPendingFrames();
     } catch (error) {
-      this.options.logger.warn({
-        err: error,
-        ...this.diagnosticContext(),
-        commandId,
-      }, "Runner execution start failed");
-      stream.fail(asError(error));
+      this.failExecutionStart(error, commandId, stream);
       this.clearActiveExecution(commandId);
     }
+  }
+
+  private failExecutionStart(
+    error: unknown,
+    commandId: string | undefined,
+    stream: ProcessFrameStream,
+  ): void {
+    this.options.logger.warn({
+      err: error,
+      ...this.diagnosticContext(),
+      commandId,
+    }, "Runner execution start failed");
+    stream.fail(asError(error));
   }
 
   private async acceptExecuteCommand(
@@ -926,13 +912,11 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
       retryOnMissingSocket,
       onAttemptFailed: ({ attempt, code, message, remainingMs }) => {
         if (code === "ENOENT") return;
-        this.options.logger.warn({
-          ...this.runnerIdentityContext(socketPath),
-          attempt,
-          code,
-          remainingMs,
-          errorMessage: message,
-        }, "Runner socket connect attempt failed");
+        this.warnRunner(
+          socketPath,
+          { attempt, code, remainingMs, errorMessage: message },
+          "Runner socket connect attempt failed",
+        );
       },
       onFrameDropped: (drop) => this.logDroppedFrame(drop),
     });
@@ -1019,10 +1003,10 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
         this.reconnectPolicy.maxDelayMs,
         this.reconnectPolicy.initialDelayMs * 2 ** (reconnectBackoffStep - 1),
       );
-      this.options.logger.warn(
+      this.warnRunner(
+        socketPath,
         {
           err: this.reconnectCause,
-          ...this.runnerIdentityContext(socketPath),
           connectedForMs,
           reconnectAttempt,
           reconnectBackoffStep,
@@ -1039,12 +1023,9 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
         try {
           identity = await readRunnerRegistrationIdentity(spawned.paths.sessionDirectory);
         } catch (error) {
-          this.options.logger.warn(
-            {
-              err: error,
-              ...this.runnerIdentityContext(socketPath),
-              expectedRegistrationId: spawned.registrationId,
-            },
+          this.warnRunner(
+            socketPath,
+            { err: error, expectedRegistrationId: spawned.registrationId },
             "Runner registration identity could not be read; host continues reconnecting",
           );
           identity = undefined;
@@ -1059,21 +1040,17 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
           )
         ) {
           this.runnerLost = true;
-          this.options.logger.warn(
+          this.warnRunner(
+            socketPath,
             {
-              ...this.runnerIdentityContext(socketPath),
               expectedRegistrationId: spawned.registrationId,
               currentRegistrationId: identity?.registrationId ?? null,
             },
             "Runner registration lost; host stops reconnecting",
           );
-          const active = this.activeExecution;
-          if (active) {
-            active.stream.fail(new Error(
-              "runner registration replaced or removed while the host was reconnecting",
-            ));
-            this.clearActiveExecution(active.commandId);
-          }
+          this.failActiveExecution(
+            "runner registration replaced or removed while the host was reconnecting",
+          );
           await this.detachHost();
           return;
         }
@@ -1083,22 +1060,17 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
           );
           if (writerLock.kind === "free") {
             this.runnerLost = true;
-            this.options.logger.warn(
-              {
-                ...this.runnerIdentityContext(socketPath),
-                registrationId: spawned.registrationId,
-              },
+            this.warnRunner(
+              socketPath,
+              { registrationId: spawned.registrationId },
               "Runner process is gone; host stops reconnecting",
             );
             return;
           }
         } catch (error) {
-          this.options.logger.warn(
-            {
-              err: error,
-              ...this.runnerIdentityContext(socketPath),
-              registrationId: spawned.registrationId,
-            },
+          this.warnRunner(
+            socketPath,
+            { err: error, registrationId: spawned.registrationId },
             "Runner writer lock could not be inspected; host continues reconnecting",
           );
         }
@@ -1112,6 +1084,10 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
         connectedForMs = 0;
       }
     }
+  }
+
+  private warnRunner(socketPath: string, details: object, message: string): void {
+    this.options.logger.warn({ ...this.runnerIdentityContext(socketPath), ...details }, message);
   }
 
   private runnerIdentityContext(socketPath: string): {
@@ -1217,20 +1193,17 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
   }
 
   private async trackFrameHandler(frame: RunnerFrame): Promise<void> {
-    const closeSettlementHostCall = this.closeCommandInFlight
-      && frame.channel === "event"
-      && frame.kind === "request"
-      && frame.request.kind === "host_call";
-    if (this.closed && !closeSettlementHostCall) return;
+    const hostCall = frame.channel === "event" && frame.kind === "request"
+      && frame.request.kind === "host_call"
+      ? frame.request
+      : undefined;
+    if (this.closed && !(this.closeCommandInFlight && hostCall)) return;
     let postResponse: (() => Promise<void>) | undefined;
     const handler = this.handleFrame(frame).then((continuation) => {
       postResponse = continuation;
     });
-    const tracksClaudeRuntimeObservation = frame.channel === "event"
-      && frame.kind === "request"
-      && frame.request.kind === "host_call"
-      && frame.request.service === "claude_runtime"
-      && frame.request.operation === "observe";
+    const tracksClaudeRuntimeObservation = hostCall?.service === "claude_runtime"
+      && hostCall.operation === "observe";
     this.inFlightFrameHandlers.add(handler);
     if (tracksClaudeRuntimeObservation) this.inFlightClaudeRuntimeObservations.add(handler);
     try {
@@ -1417,6 +1390,13 @@ export class RunnerProcessDispatcher implements RunnerCommandDispatcher {
     this.finishActiveRunnerObservation = undefined;
     this.activeExecution = undefined;
     this.abortRequestLifetimes(new Error("Runner execution ended"));
+  }
+
+  private failActiveExecution(message: string): void {
+    const active = this.activeExecution;
+    if (!active) return;
+    active.stream.fail(new Error(message));
+    this.clearActiveExecution(active.commandId);
   }
 
   private installActiveExecution(
