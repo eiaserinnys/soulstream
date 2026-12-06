@@ -14,38 +14,19 @@ const SCHEDULE_HOST_TIMEOUT_MS = 10_000;
 
 export class ScheduleHostClient {
   constructor(private readonly config: { orch: OrchProxyConfig; logger: Logger }) {}
-
-  createSchedule(input: ScheduleCreateInput): Promise<SoulstreamSchedule> {
-    return this.request("create_schedule", input);
-  }
-  createScheduleIfAbsent(input: ScheduleCreateInput): Promise<SoulstreamSchedule | null> {
-    return this.request("create_schedule_if_absent", input);
-  }
-  listSchedules(sessionId: string): Promise<SoulstreamSchedule[]> {
-    return this.request("list_schedules", { sessionId });
-  }
-  cancelSchedule(sessionId: string, scheduleId: string): Promise<CancelScheduleResult> {
-    return this.request("cancel_schedule", { sessionId, scheduleId });
-  }
-  async touchNodeHeartbeat(nodeId: string): Promise<void> {
-    await this.request("touch_node_heartbeat", { nodeId });
-  }
-  repairExpiredClaims(input: { now: Date; limit: number; error: string }): Promise<SoulstreamSchedule[]> {
-    return this.request("repair_expired_claims", input);
-  }
-  claimDueSchedules(input: {
-    nodeId: string; now: Date; claimToken: string; claimedUntil: Date; limit: number;
-  }): Promise<ClaimedSchedule[]> {
+  createSchedule(input: ScheduleCreateInput): Promise<SoulstreamSchedule> { return this.request("create_schedule", input); }
+  createScheduleIfAbsent(input: ScheduleCreateInput): Promise<SoulstreamSchedule | null> { return this.request("create_schedule_if_absent", input); }
+  listSchedules(sessionId: string): Promise<SoulstreamSchedule[]> { return this.request("list_schedules", { sessionId }); }
+  cancelSchedule(sessionId: string, scheduleId: string): Promise<CancelScheduleResult> { return this.request("cancel_schedule", { sessionId, scheduleId }); }
+  async touchNodeHeartbeat(nodeId: string): Promise<void> { await this.request("touch_node_heartbeat", { nodeId }); }
+  repairExpiredClaims(input: { now: Date; limit: number; error: string }): Promise<SoulstreamSchedule[]> { return this.request("repair_expired_claims", input); }
+  claimDueSchedules(input: { nodeId: string; now: Date; claimToken: string; claimedUntil: Date; limit: number }): Promise<ClaimedSchedule[]> {
     return this.request("claim_due_schedules", input);
   }
-  markOrphanDueSchedules(input: {
-    now: Date; staleAfterMs: number; limit: number; error: string;
-  }): Promise<SoulstreamSchedule[]> {
+  markOrphanDueSchedules(input: { now: Date; staleAfterMs: number; limit: number; error: string }): Promise<SoulstreamSchedule[]> {
     return this.request("mark_orphan_due_schedules", input);
   }
-  restoreOrphanSchedulesForLiveNodes(input: {
-    staleAfterMs: number; limit: number;
-  }): Promise<SoulstreamSchedule[]> {
+  restoreOrphanSchedulesForLiveNodes(input: { staleAfterMs: number; limit: number }): Promise<SoulstreamSchedule[]> {
     return this.request("restore_orphan_schedules_for_live_nodes", input);
   }
   consumeClaimedSchedule(scheduleId: string, claimToken: string): Promise<SoulstreamSchedule | null> {
@@ -55,39 +36,15 @@ export class ScheduleHostClient {
     return this.request("confirm_schedule_still_firing", { scheduleId, claimToken });
   }
   hasContinuousLimitWindow(schedule: SoulstreamSchedule, expectedCurrentTerminalId: number): Promise<boolean> {
-    return this.request("has_continuous_limit_window", {
-      schedule: {
-        scheduleId: schedule.scheduleId,
-        sessionId: schedule.sessionId,
-        sourceTool: schedule.sourceTool,
-        toolUseId: schedule.toolUseId,
-      },
-      expectedCurrentTerminalId,
-    });
+    return this.request("has_continuous_limit_window", { schedule: scheduleRef(schedule), expectedCurrentTerminalId });
   }
-  decideResumeDispatch(
-    schedule: SoulstreamSchedule,
-    localTaskBusy: boolean,
-  ): Promise<ResumeDispatchDecision> {
-    return this.request("decide_resume_dispatch", {
-      schedule: {
-        scheduleId: schedule.scheduleId,
-        sessionId: schedule.sessionId,
-        sourceTool: schedule.sourceTool,
-        toolUseId: schedule.toolUseId,
-      },
-      localTaskBusy,
-    });
+  decideResumeDispatch(schedule: SoulstreamSchedule, localTaskBusy: boolean): Promise<ResumeDispatchDecision> {
+    return this.request("decide_resume_dispatch", { schedule: scheduleRef(schedule), localTaskBusy });
   }
-  deferScheduleDispatch(input: {
-    scheduleId: string; claimToken: string; nextRunAt: Date; error: string;
-    countFailure?: boolean;
-  }): Promise<SoulstreamSchedule | null> {
+  deferScheduleDispatch(input: { scheduleId: string; claimToken: string; nextRunAt: Date; error: string; countFailure?: boolean }): Promise<SoulstreamSchedule | null> {
     return this.request("defer_schedule_dispatch", input);
   }
-  finishScheduleDispatch(input: {
-    scheduleId: string; claimToken: string; recurring: boolean; nextRunAt: Date | null; firedAt: Date;
-  }): Promise<SoulstreamSchedule | null> {
+  finishScheduleDispatch(input: { scheduleId: string; claimToken: string; recurring: boolean; nextRunAt: Date | null; firedAt: Date }): Promise<SoulstreamSchedule | null> {
     return this.request("finish_schedule_dispatch", input);
   }
   failScheduleDispatch(scheduleId: string, claimToken: string, error: string): Promise<SoulstreamSchedule | null> {
@@ -115,6 +72,11 @@ export class ScheduleHostClient {
     }
     return await response.json() as T;
   }
+}
+
+function scheduleRef(schedule: SoulstreamSchedule) {
+  const { scheduleId, sessionId, sourceTool, toolUseId } = schedule;
+  return { scheduleId, sessionId, sourceTool, toolUseId };
 }
 
 function snakeCase(value: unknown): unknown {

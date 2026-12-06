@@ -59,6 +59,8 @@ export const SESSION_DATA_READ_OPERATIONS = [
   "existing_session_ids",
 ] as const;
 
+type SessionDataReadOperation = (typeof SESSION_DATA_READ_OPERATIONS)[number];
+
 export type SessionReadOrder = "asc" | "desc";
 
 export interface SessionTurnExcerptItem {
@@ -192,18 +194,14 @@ export class SessionDataHostClient implements SessionDataHost {
   listSessionsSummary(params: Parameters<SessionDataHost["listSessionsSummary"]>[0]): ReturnType<SessionDataHost["listSessionsSummary"]> {
     return this.interactive("list_summary", [params]);
   }
-
   listRunningSessionsSummary(params: Parameters<SessionDataHost["listRunningSessionsSummary"]>[0]): ReturnType<SessionDataHost["listRunningSessionsSummary"]> {
     return this.turnCritical("list_running", [params]);
   }
-
   listSessionsForUpstreamDump(params: Parameters<SessionDataHost["listSessionsForUpstreamDump"]>[0]): ReturnType<SessionDataHost["listSessionsForUpstreamDump"]> {
     return this.interactive("upstream_dump", [params]);
   }
 
-  countEvents(sessionId: string): Promise<number> {
-    return this.interactive("event_count", [sessionId]);
-  }
+  countEvents(sessionId: string): Promise<number> { return this.interactive("event_count", [sessionId]); }
 
   /**
    * Input preparation reads the original request from the session timeline
@@ -227,9 +225,7 @@ export class SessionDataHostClient implements SessionDataHost {
     });
   }
 
-  readOneEvent(sessionId: string, eventId: number): Promise<SessionEventDetailRow | null> {
-    return this.interactive("event_read_one", [sessionId, eventId]);
-  }
+  readOneEvent(sessionId: string, eventId: number): Promise<SessionEventDetailRow | null> { return this.interactive("event_read_one", [sessionId, eventId]); }
 
   streamEventsRaw(sessionId: string, afterId = 0): Promise<Array<{ id: number; event_type: string; payload_text: string }>> {
     return this.interactive("event_raw_page", [sessionId, afterId]);
@@ -248,16 +244,10 @@ export class SessionDataHostClient implements SessionDataHost {
   }
 
   async getSessionSearchMetadata(sessionIds: string[]): Promise<Map<string, SessionSearchMetadata>> {
-    const entries = await this.interactive<Array<[string, SessionSearchMetadata]>>(
-      "story_search_metadata",
-      [sessionIds],
-    );
-    return new Map(entries);
+    return new Map(await this.interactive<Array<[string, SessionSearchMetadata]>>("story_search_metadata", [sessionIds]));
   }
 
-  countTurnSummaries(sessionId: string): Promise<SessionTurnSummaryCounts> {
-    return this.background("turn_summary_count", [sessionId]);
-  }
+  countTurnSummaries(sessionId: string): Promise<SessionTurnSummaryCounts> { return this.background("turn_summary_count", [sessionId]); }
 
   loadTurnSummaryRange(sessionId: string, fromTurnNumber: number, toTurnNumber: number | null, limit: number, period?: SessionReadPeriod): Promise<SessionStoryTurnSummary[]> {
     const args: unknown[] = [sessionId, fromTurnNumber, toTurnNumber, limit];
@@ -289,40 +279,27 @@ export class SessionDataHostClient implements SessionDataHost {
     return this.turnCritical("turn_excerpt", [sessionId, maxResponseChars]);
   }
 
-  getResumeContext(sessionId: string, limit: number): Promise<SessionResumeContext> {
-    return this.turnCritical("resume_context", [sessionId, limit]);
-  }
+  getResumeContext(sessionId: string, limit: number): Promise<SessionResumeContext> { return this.turnCritical("resume_context", [sessionId, limit]); }
 
   /**
    * The composite material runs once at generation rollover, which is input
    * preparation (card #1604). It keeps its 5s × 2 schedule and widens across an
    * orchestrator restart.
    */
-  getGenerationCheckpointMaterial(
-    sessionId: string,
-    limits: GenerationCheckpointReadLimits,
-  ): Promise<GenerationCheckpointMaterial> {
-    return this.restartWindowRead(
-      "generation_checkpoint",
-      "generation_checkpoint_material",
-      [sessionId, limits],
-      { timeoutMs: 5_000, attempts: 2, attemptTimeoutMs: 5_000 },
-    );
+  getGenerationCheckpointMaterial(sessionId: string, limits: GenerationCheckpointReadLimits): Promise<GenerationCheckpointMaterial> {
+    return this.restartWindowRead("generation_checkpoint", "generation_checkpoint_material", [sessionId, limits], {
+      timeoutMs: 5_000, attempts: 2, attemptTimeoutMs: 5_000,
+    });
   }
 
-  getSessionCallerChain(sessionId: string): Promise<SessionExecutionChain> {
-    return this.securityGate("caller_chain", [sessionId]);
-  }
+  getSessionCallerChain(sessionId: string): Promise<SessionExecutionChain> { return this.securityGate("caller_chain", [sessionId]); }
+  getSessionOwnerNode(sessionId: string): Promise<SessionOwnerNode | null> { return this.turnCritical("owner_node", [sessionId]); }
 
-  getSessionOwnerNode(sessionId: string): Promise<SessionOwnerNode | null> {
-    return this.turnCritical("owner_node", [sessionId]);
-  }
-
-  private interactive<T>(operation: string, args: unknown[], signal?: AbortSignal): Promise<T> {
+  private interactive<T>(operation: SessionDataReadOperation, args: unknown[], signal?: AbortSignal): Promise<T> {
     return this.request(operation, args, 5_000, 1, signal);
   }
 
-  private background<T>(operation: string, args: unknown[]): Promise<T> {
+  private background<T>(operation: SessionDataReadOperation, args: unknown[]): Promise<T> {
     return this.request(operation, args, 2_000, 2);
   }
 
@@ -332,7 +309,7 @@ export class SessionDataHostClient implements SessionDataHost {
    * turned a busy host into a failed read. Each attempt gets 8s and the second
    * starts 500ms after the first fails; a stall longer than that still fails.
    */
-  private turnCritical<T>(operation: string, args: unknown[]): Promise<T> {
+  private turnCritical<T>(operation: SessionDataReadOperation, args: unknown[]): Promise<T> {
     return this.request(operation, args, 8_000, 2, undefined, [500]);
   }
 
@@ -342,7 +319,7 @@ export class SessionDataHostClient implements SessionDataHost {
    * at load ~20 the host queue alone took 2-5s and the turn-critical 1.5s x 2
    * budget refused a trusted top-level session (card #1111).
    */
-  private securityGate<T>(operation: string, args: unknown[]): Promise<T> {
+  private securityGate<T>(operation: SessionDataReadOperation, args: unknown[]): Promise<T> {
     return this.restartWindowRead("caller_chain", operation, args, {
       timeoutMs: 5_000,
       attempts: 3,
@@ -359,7 +336,7 @@ export class SessionDataHostClient implements SessionDataHost {
    */
   private restartWindowRead<T>(
     read: string,
-    operation: string,
+    operation: SessionDataReadOperation,
     args: unknown[],
     base: {
       timeoutMs: number;
@@ -405,7 +382,7 @@ export class SessionDataHostClient implements SessionDataHost {
   }
 
   private async request<T>(
-    operation: string,
+    operation: SessionDataReadOperation,
     args: unknown[],
     timeoutMs: number,
     attempts: number,
