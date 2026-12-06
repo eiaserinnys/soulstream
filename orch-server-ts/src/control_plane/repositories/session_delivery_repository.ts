@@ -159,7 +159,6 @@ export class SessionDeliveryRepository {
       UPDATE session_deliveries AS delivery
       SET
         state = 'dispatching',
-        dispatching_at = NOW(),
         attempt_expires_at = NOW()
           + (${dispatchLeaseMs}::double precision * INTERVAL '1 millisecond'),
         updated_at = NOW()
@@ -386,6 +385,18 @@ export class SessionDeliveryRepository {
       });
       return normalizeDeliveryRow(row);
     });
+  }
+
+  async markRunnerHandoff(deliveryIds: string[]): Promise<number> {
+    if (deliveryIds.length === 0) return 0;
+    const rows = await this.sql<{ delivery_id: string }[]>`
+      UPDATE session_deliveries
+      SET dispatching_at = COALESCE(dispatching_at, NOW())
+      WHERE delivery_id = ANY(${deliveryIds}::text[])
+        AND state IN ('dispatching', 'queued')
+      RETURNING delivery_id
+    `;
+    return rows.length;
   }
 
   async markDelivered(

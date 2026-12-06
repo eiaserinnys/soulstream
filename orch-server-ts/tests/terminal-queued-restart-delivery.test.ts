@@ -483,9 +483,17 @@ class RestartDeliveryLedger {
       || this.row.attempt_token !== attemptToken
     ) return null;
     this.row.state = "dispatching";
-    this.row.dispatching_at = new Date();
     this.trace.push("dispatching");
     return structuredClone(this.row);
+  });
+
+  readonly markRunnerHandoff = vi.fn(async (deliveryIds: string[]) => {
+    if (
+      !deliveryIds.includes(DELIVERY_ID)
+      || (this.row.state !== "dispatching" && this.row.state !== "queued")
+    ) return 0;
+    this.row.dispatching_at ??= new Date();
+    return 1;
   });
 
   readonly markQueued = vi.fn(async (

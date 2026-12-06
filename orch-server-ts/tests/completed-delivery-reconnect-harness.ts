@@ -190,9 +190,19 @@ class ReconnectDeliveryLedger {
     if (!row || row.state !== "claimed" || row.attempt_token !== attemptToken) return null;
     const dispatching = structuredClone(row);
     dispatching.state = "dispatching";
-    dispatching.dispatching_at = new Date();
     this.store.set(deliveryId, dispatching);
     return structuredClone(dispatching);
+  }
+
+  async markRunnerHandoff(deliveryIds: string[]) {
+    let marked = 0;
+    for (const deliveryId of deliveryIds) {
+      const row = this.store.get(deliveryId);
+      if (!row || (row.state !== "dispatching" && row.state !== "queued")) continue;
+      row.dispatching_at ??= new Date();
+      marked += 1;
+    }
+    return marked;
   }
 
   async markQueued(deliveryId: string, attemptToken: string) {

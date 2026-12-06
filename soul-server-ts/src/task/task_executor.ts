@@ -398,6 +398,7 @@ export class TaskExecutor {
       TaskDeliveryLedgerGate,
       | "recordConsumed"
       | "recordTurnStarted"
+      | "recordRunnerHandoff"
       | "discardIfConsumed"
       | "recordConsumptionFailure"
       | "recordAdmissionFailure"
@@ -2275,6 +2276,7 @@ export class TaskExecutor {
       };
       try {
         try {
+          await this.deliveryConsumption?.recordRunnerHandoff(task, currentTurnInterventions);
           for await (const event of this.failOnFatalEngineError(task, this.engineTurnRunner.executeTurn({
           task,
           agent,

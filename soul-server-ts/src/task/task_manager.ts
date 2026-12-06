@@ -252,6 +252,7 @@ export class TaskManager {
       deliveryRepository,
       deliveryRuntimeV2Enabled ? db.claudeBackgroundTasks() : undefined,
       deliveryRuntimeV2Enabled ? nodeId : undefined,
+      logger,
     );
     this.sessionNotificationPublisher = new SessionNotificationPublisher({
       broadcaster,
@@ -496,7 +497,7 @@ export class TaskManager {
 
   getDeliveryConsumptionRecorder(): Pick<
     TaskDeliveryLedgerGate,
-    "recordConsumed" | "recordTurnStarted"
+    "recordConsumed" | "recordTurnStarted" | "recordRunnerHandoff"
       | "recordPendingSuperseded" | "discardIfConsumed"
       | "recordConsumptionFailure" | "recordAdmissionFailure"
       | "recordRuntimeFollowupRelationConsumed"

@@ -711,6 +711,7 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryIntent: "completion_notification",
     };
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn().mockResolvedValue(undefined),
       recordConsumed: vi.fn().mockResolvedValue(undefined),
       discardIfConsumed: vi.fn().mockResolvedValue(undefined),
@@ -831,6 +832,7 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryIntent: "runtime_followup",
     };
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn().mockResolvedValue(undefined),
       recordConsumed: vi.fn().mockResolvedValue(undefined),
       recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
@@ -871,6 +873,7 @@ describe("TaskExecutor.startNewExecution", () => {
       source: "completion_notifier",
     };
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn().mockResolvedValue(true),
       recordConsumed: vi.fn().mockResolvedValue(undefined),
       discardIfConsumed: vi.fn().mockResolvedValue(undefined),
@@ -915,6 +918,7 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryIntent: "runtime_followup",
     };
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn().mockResolvedValue(true),
       recordConsumed: vi.fn().mockResolvedValue(undefined),
       discardIfConsumed: vi.fn().mockResolvedValue(undefined),
@@ -1237,6 +1241,7 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryIntent: "completion_notification",
     };
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn()
         .mockRejectedValueOnce(new Error("transient database error")),
       recordConsumed: vi.fn().mockResolvedValue(undefined),
@@ -1280,6 +1285,7 @@ describe("TaskExecutor.startNewExecution", () => {
       source: "claude_runtime_task_followup",
     };
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn().mockRejectedValue(new Error("database unavailable")),
       recordConsumed: vi.fn().mockResolvedValue(undefined),
       discardIfConsumed: vi.fn().mockResolvedValue(undefined),
@@ -1320,6 +1326,7 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryIntent: "runtime_followup",
     };
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn().mockResolvedValue(true),
       recordConsumed: vi.fn().mockResolvedValue(undefined),
       discardIfConsumed: vi.fn().mockResolvedValue(undefined),
@@ -1360,6 +1367,7 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryIntent: "human_live_steer",
     };
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn().mockResolvedValue(true),
       recordConsumed: vi.fn().mockResolvedValue(undefined),
       recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
@@ -1406,6 +1414,7 @@ describe("TaskExecutor.startNewExecution", () => {
       deliveryIntent: "human_live_steer",
     };
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn().mockResolvedValue(true),
       recordConsumed: vi.fn().mockResolvedValue(undefined),
       recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
@@ -1819,6 +1828,7 @@ describe("TaskExecutor.startNewExecution", () => {
       async close() {},
     };
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn().mockResolvedValue(true),
       recordConsumed: vi.fn().mockResolvedValue(undefined),
       discardIfConsumed: vi.fn().mockResolvedValue(undefined),
@@ -3786,6 +3796,7 @@ describe("TaskExecutor runner process boundary", () => {
       deliveryIntent: "human_live_steer",
     };
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn().mockResolvedValue(true),
       recordConsumed: vi.fn().mockResolvedValue(undefined),
       discardIfConsumed: vi.fn().mockResolvedValue(undefined),
@@ -4710,6 +4721,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
       runnerInterventionId: "delivery-successor-1",
     };
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn().mockResolvedValue(true),
       recordConsumed: vi.fn().mockResolvedValue(undefined),
       discardIfConsumed: vi.fn().mockResolvedValue(undefined),
@@ -4784,6 +4796,7 @@ describe("TaskExecutor multi-turn (B-4)", () => {
     const mocks = makeMocks();
     const executeInputs: EngineExecuteParams[] = [];
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn().mockResolvedValue(undefined),
       recordConsumed: vi.fn().mockResolvedValue(undefined),
       discardIfConsumed: vi.fn().mockResolvedValue(undefined),

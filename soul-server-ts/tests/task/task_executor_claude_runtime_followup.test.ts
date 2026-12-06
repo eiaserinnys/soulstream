@@ -182,6 +182,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       };
       const executor = new TaskExecutor(() => engine, mocks.db, mocks.persistence, mocks.broadcaster, silentLogger,
         undefined, undefined, undefined, controller, {
+          recordRunnerHandoff: vi.fn(async () => undefined),
           recordTurnStarted: vi.fn(async () => {}), recordConsumed: vi.fn(async () => {}),
           discardIfConsumed: vi.fn(async () => false),
           recordConsumptionFailure: vi.fn(async () => {}), recordAdmissionFailure: vi.fn(async () => {}),
@@ -307,6 +308,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       sourceNode: "node-1",
     });
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn(async () => undefined),
       recordConsumed: vi.fn(async () => undefined),
       discardIfConsumed: vi.fn(async () => false),
@@ -400,6 +402,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       reconcileTranscriptAppend: vi.fn(async () => undefined),
     };
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn(async () => undefined),
       recordConsumed: vi.fn(async () => undefined),
       discardIfConsumed: vi.fn(async () => false),
@@ -482,6 +485,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       reconcileTranscriptAppend: vi.fn(async () => undefined),
     };
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn(async () => undefined),
       recordConsumed: vi.fn(async () => undefined),
       discardIfConsumed: vi.fn(async () => false),
@@ -550,6 +554,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       reconcileTranscriptAppend: vi.fn(async () => undefined),
     };
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn(async () => undefined),
       recordConsumed: vi.fn(async () => undefined),
       discardIfConsumed: vi.fn(async () => false),
@@ -610,6 +615,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       reconcileTranscriptAppend: vi.fn(async () => undefined),
     };
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn(async () => undefined),
       recordConsumed: vi.fn(async () => undefined),
       discardIfConsumed: vi.fn(async () => false),
@@ -683,6 +689,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       reconcileTranscriptAppend: vi.fn(async () => undefined),
     };
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn(async () => undefined),
       recordConsumed: vi.fn(async () => undefined),
       discardIfConsumed: vi.fn(async () => false),
@@ -1021,6 +1028,7 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       reconcileTranscriptAppend: vi.fn(async () => undefined),
     };
     const deliveryRecorder = {
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn(async () => undefined),
       recordConsumed: vi.fn(async () => undefined),
       discardIfConsumed: vi.fn(async () => false),

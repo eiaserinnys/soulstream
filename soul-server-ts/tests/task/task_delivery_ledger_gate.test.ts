@@ -239,6 +239,7 @@ describe("TaskDeliveryLedgerGate", () => {
       beginDispatch: vi.fn(),
       get: vi.fn(),
       markQueued: vi.fn(),
+      markRunnerHandoff: vi.fn(),
       markDelivered: vi.fn(),
       markUncertain: vi.fn(),
       markConsumed: vi.fn(),
@@ -290,6 +291,7 @@ describe("TaskDeliveryLedgerGate", () => {
       beginDispatch: vi.fn(),
       get: vi.fn(),
       markQueued,
+      markRunnerHandoff: vi.fn(),
       markDelivered,
       markUncertain,
       markConsumed,
@@ -339,6 +341,7 @@ describe("TaskDeliveryLedgerGate", () => {
       beginDispatch: vi.fn(),
       get: vi.fn(),
       markQueued: vi.fn(),
+      markRunnerHandoff: vi.fn(),
       markDelivered: vi.fn(),
       markUncertain: vi.fn(),
       markConsumed: vi.fn(),
@@ -405,6 +408,7 @@ describe("TaskDeliveryLedgerGate", () => {
       beginDispatch: vi.fn(),
       get,
       markQueued: vi.fn(),
+      markRunnerHandoff: vi.fn(),
       markDelivered: vi.fn(),
       markUncertain: vi.fn(),
       markConsumed: vi.fn(),
@@ -458,6 +462,7 @@ describe("TaskDeliveryLedgerGate", () => {
       beginDispatch: vi.fn(),
       get: vi.fn(),
       markQueued: vi.fn(),
+      markRunnerHandoff: vi.fn(),
       markDelivered: vi.fn(),
       markUncertain: vi.fn(),
       markConsumed,
@@ -509,6 +514,7 @@ describe("TaskDeliveryLedgerGate", () => {
       beginDispatch: vi.fn(),
       get,
       markQueued: vi.fn(),
+      markRunnerHandoff: vi.fn(),
       markDelivered: vi.fn(),
       markUncertain: vi.fn(),
       markConsumed: vi.fn().mockResolvedValue(null),
@@ -590,6 +596,7 @@ describe("TaskDeliveryLedgerGate", () => {
       beginDispatch: vi.fn(),
       get: vi.fn(),
       markQueued: vi.fn(),
+      markRunnerHandoff: vi.fn(),
       markDelivered: vi.fn(),
       markUncertain: vi.fn(),
       markConsumed: vi.fn().mockRejectedValue(repositoryError),
@@ -641,6 +648,7 @@ describe("TaskDeliveryLedgerGate", () => {
       beginDispatch: vi.fn().mockResolvedValue(null),
       get: vi.fn().mockResolvedValue(row(deliveryId, state)),
       markQueued: vi.fn(),
+      markRunnerHandoff: vi.fn(),
       markDelivered: vi.fn(),
       markUncertain: vi.fn(),
       markConsumed: vi.fn(),
@@ -675,6 +683,7 @@ describe("TaskDeliveryLedgerGate", () => {
       beginDispatch: vi.fn().mockResolvedValue(null),
       get: vi.fn().mockResolvedValue(null),
       markQueued: vi.fn(),
+      markRunnerHandoff: vi.fn(),
       markDelivered: vi.fn(),
       markUncertain: vi.fn(),
       markConsumed: vi.fn(),
@@ -711,6 +720,7 @@ describe("TaskDeliveryLedgerGate", () => {
       beginDispatch: vi.fn(),
       get: vi.fn(),
       markQueued: vi.fn(),
+      markRunnerHandoff: vi.fn(),
       markDelivered: vi.fn(),
       markUncertain,
       markConsumed: vi.fn(),
@@ -771,6 +781,7 @@ describe("TaskDeliveryLedgerGate", () => {
       beginDispatch: vi.fn(),
       get,
       markQueued,
+      markRunnerHandoff: vi.fn(),
       markDelivered: vi.fn(),
       markUncertain: vi.fn(),
       markConsumed: vi.fn(),
@@ -824,6 +835,7 @@ describe("TaskDeliveryLedgerGate", () => {
         payload_hash: "different-hash",
       }),
       markQueued: vi.fn().mockResolvedValue(null),
+      markRunnerHandoff: vi.fn(),
       markDelivered: vi.fn(),
       markUncertain: vi.fn(),
       markConsumed: vi.fn(),
@@ -872,6 +884,7 @@ describe("TaskDeliveryLedgerGate", () => {
       beginDispatch: vi.fn(),
       get: vi.fn(),
       markQueued: vi.fn(),
+      markRunnerHandoff: vi.fn(),
       markDelivered: vi.fn(),
       markUncertain: vi.fn(),
       markConsumed: vi.fn(),
@@ -906,6 +919,7 @@ describe("TaskDeliveryLedgerGate", () => {
       beginDispatch: vi.fn(),
       get: vi.fn(),
       markQueued: vi.fn(),
+      markRunnerHandoff: vi.fn(),
       markDelivered: vi.fn(),
       markUncertain: vi.fn(),
       markConsumed: vi.fn(),
@@ -957,6 +971,7 @@ describe("TaskDeliveryLedgerGate", () => {
       beginDispatch: vi.fn(),
       get: vi.fn(),
       markQueued: vi.fn(),
+      markRunnerHandoff: vi.fn(),
       markDelivered: vi.fn(),
       markUncertain,
       markConsumed: vi.fn(),
@@ -1025,6 +1040,7 @@ describe("TaskDeliveryLedgerGate", () => {
       beginDispatch: vi.fn(),
       get: vi.fn().mockResolvedValue(existing),
       markQueued: vi.fn(),
+      markRunnerHandoff: vi.fn(),
       markDelivered: vi.fn(),
       markUncertain: vi.fn(),
       markConsumed: vi.fn(),
@@ -1074,6 +1090,7 @@ describe("TaskDeliveryLedgerGate", () => {
       beginDispatch: vi.fn(),
       get: vi.fn(),
       markQueued: vi.fn(),
+      markRunnerHandoff: vi.fn(),
       markDelivered: vi.fn(),
       markUncertain,
       markConsumed,
@@ -1112,6 +1129,7 @@ describe("TaskDeliveryLedgerGate", () => {
       beginDispatch: vi.fn(),
       get: vi.fn(),
       markQueued: vi.fn(),
+      markRunnerHandoff: vi.fn(),
       markDelivered: vi.fn(),
       markUncertain,
       markConsumed: vi.fn(),
@@ -1144,4 +1162,71 @@ describe("TaskDeliveryLedgerGate", () => {
     expect(markUncertain).not.toHaveBeenCalled();
   });
 
+});
+
+describe("TaskDeliveryLedgerGate runner handoff mark", () => {
+  function handoffSubject() {
+    const deliveryId = "abababab-abab-4bab-8bab-abababababab";
+    const markQueued = vi.fn().mockResolvedValue(row(deliveryId, "queued"));
+    const markRunnerHandoff = vi.fn().mockResolvedValue(1);
+    const gate = new TaskDeliveryLedgerGate(true, {
+      register: vi.fn(),
+      claimAttemptForTarget: vi.fn(),
+      beginDispatch: vi.fn(),
+      get: vi.fn().mockResolvedValue(row(deliveryId, "queued")),
+      markQueued,
+      markRunnerHandoff,
+      markDelivered: vi.fn(),
+      markUncertain: vi.fn(),
+      markConsumed: vi.fn(),
+      markConsumedByRelation: vi.fn(),
+      recordRelationConsumed: vi.fn(),
+      retryDeliveryAttempt: vi.fn(),
+      markPendingSuperseded: vi.fn(),
+      notifications: {
+        stageWithQueuedDelivery: vi.fn(),
+        get: vi.fn(),
+        markPublished: vi.fn(),
+        retry: vi.fn(),
+      },
+    });
+    const admission = {
+      kind: "admitted" as const,
+      deliveryId,
+      row: {
+        ...row(deliveryId, "dispatching"),
+        target_session_id: "caller-1",
+        intent: "durable_next_turn" as const,
+        attempt_token: "route-handoff",
+      },
+    };
+    return { deliveryId, markQueued, markRunnerHandoff, gate, admission };
+  }
+
+  it("marks the runner handoff once after the engine accepted the running intervention", async () => {
+    const { deliveryId, markQueued, markRunnerHandoff, gate, admission } = handoffSubject();
+
+    await gate.recordResult(admission, { delivered: true, reason: "active_turn" });
+
+    expect(markQueued).toHaveBeenCalledWith(deliveryId, "route-handoff");
+    expect(markRunnerHandoff).toHaveBeenCalledOnce();
+    expect(markRunnerHandoff).toHaveBeenCalledWith([deliveryId]);
+    expect(markQueued.mock.invocationCallOrder[0]!)
+      .toBeLessThan(markRunnerHandoff.mock.invocationCallOrder[0]!);
+  });
+
+  it("leaves the handoff unmarked when the engine did not take the intervention", async () => {
+    const { markQueued, markRunnerHandoff, gate, admission } = handoffSubject();
+
+    await gate.recordResult(admission, {
+      delivered: false,
+      queued: true,
+      queuePosition: 1,
+      consumeWhen: "next_turn",
+      reason: "execution_admission_in_flight",
+    });
+
+    expect(markQueued).toHaveBeenCalledOnce();
+    expect(markRunnerHandoff).not.toHaveBeenCalled();
+  });
 });

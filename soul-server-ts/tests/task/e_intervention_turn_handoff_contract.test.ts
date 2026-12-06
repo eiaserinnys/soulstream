@@ -93,6 +93,7 @@ function makeFullSlice(sessionId: string) {
   } as unknown as SessionBroadcaster;
   const delivery = {
     discardIfConsumed: vi.fn().mockResolvedValue(false),
+    recordRunnerHandoff: vi.fn(async () => undefined),
     recordTurnStarted: vi.fn().mockResolvedValue(undefined),
     recordConsumed: vi.fn().mockResolvedValue(undefined),
     recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(true),

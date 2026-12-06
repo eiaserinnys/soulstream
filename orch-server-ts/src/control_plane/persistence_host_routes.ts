@@ -65,6 +65,7 @@ const deliveryOperations = {
   mark_pending_superseded: ["deliveries", null, "markPendingSuperseded"],
   expire_stale_delivery_attempts: ["deliveries", null, "expireStaleDeliveryAttempts"],
   mark_queued: ["deliveries", null, "markQueued"],
+  mark_runner_handoff: ["deliveries", null, "markRunnerHandoff"],
   mark_delivered: ["deliveries", null, "markDelivered"],
   mark_consumed: ["deliveries", null, "markConsumed"],
   mark_consumed_by_relation: ["deliveries", null, "markConsumedByRelation"],

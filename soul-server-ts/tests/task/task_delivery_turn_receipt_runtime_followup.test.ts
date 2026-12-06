@@ -44,6 +44,7 @@ function makeHarness(
 ) {
   const recorder = {
     recordConsumed: vi.fn().mockResolvedValue(undefined),
+    recordRunnerHandoff: vi.fn(async () => undefined),
     recordTurnStarted: vi.fn().mockResolvedValue(undefined),
     discardIfConsumed: vi.fn().mockResolvedValue(false),
     recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),

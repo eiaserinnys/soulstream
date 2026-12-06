@@ -29,6 +29,7 @@ describe("TaskDeliveryConsumption", () => {
   it("records a delivery as consumed only after its foreground turn succeeds", async () => {
     const recorder = {
       recordConsumed: vi.fn().mockResolvedValue(undefined),
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn().mockResolvedValue(undefined),
       discardIfConsumed: vi.fn().mockResolvedValue(false),
       recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
@@ -51,6 +52,7 @@ describe("TaskDeliveryConsumption", () => {
   it("records delivered when the queued message becomes foreground input", async () => {
     const recorder = {
       recordConsumed: vi.fn().mockResolvedValue(undefined),
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn().mockResolvedValue(undefined),
       discardIfConsumed: vi.fn().mockResolvedValue(false),
       recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
@@ -76,6 +78,7 @@ describe("TaskDeliveryConsumption", () => {
     const subject = new TaskDeliveryConsumption(
       {
         recordConsumed: vi.fn().mockRejectedValue(new Error("db unavailable")),
+        recordRunnerHandoff: vi.fn(async () => undefined),
         recordTurnStarted: vi.fn().mockRejectedValue(new Error("db unavailable")),
         discardIfConsumed: vi.fn().mockRejectedValue(new Error("db unavailable")),
         recordConsumptionFailure,
